@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -162,14 +163,16 @@ func (p *parsed) formText(s string) {
 // declared as one (text padded with bytes that are not UTF-8, protobuf or
 // msgpack framing around strings) are inspected as text too, besides the
 // part: the upstream gets the bytes themselves, and a lenient reader reads
-// the text in them (B360). Nothing here can be written back, so a
+// the text in them (B360). A declaration counts as the sniffer reads it
+// (app.SniffMediaType): text padded under image/png is not a PNG, so its
+// label hides nothing (B435). Nothing here can be written back, so a
 // redaction of an upload blocks.
 func (p *parsed) addPayload(mediaType string, data []byte) error {
 	if len(data) == 0 {
 		return nil
 	}
 	if !p.addDecoded(domain.DirectionPrompt, "", mediaType, data) {
-		if binaryMedia(mediaType) || knownFormat(data) {
+		if binaryMedia(app.SniffMediaType(data, mediaType)) || knownFormat(data) {
 			return nil // a file: the extractors read it
 		}
 		p.segments = append(p.segments, segment{dir: domain.DirectionPrompt, text: string(data), ofPart: len(p.parts)})

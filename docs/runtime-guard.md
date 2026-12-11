@@ -143,6 +143,10 @@ Rules that hold for every format:
   image, audio, video, a font, a PDF, an archive) nor declared as one, are
   inspected as text too, besides the part: a lenient reader still reads the
   text in them (text padded with such bytes, protobuf or msgpack framing).
+  A declared PNG, JPEG, GIF, WebP or BMP counts only when the bytes are
+  one, since every such file starts with a signature the sniffer reads:
+  text padded under `image/png` is inspected as text too (B435). A format
+  the sniffer cannot verify (HEIC, AVIF, TIFF, FLAC) is taken as declared.
   An image never reaches a text detector unless most of its bytes are
   text. Nothing in a form is rewritten, so
   a redaction in one blocks. At most 256 fields or parts per body

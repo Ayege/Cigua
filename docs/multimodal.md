@@ -35,7 +35,10 @@ runs the whole path locally with the toy extractor.
   labeled `text/plain` are still an image: the sniffed type wins.
 - An upload (not JSON) whose bytes are neither text nor a binary format
   the sniffer knows, and are not declared as one, is inspected as text as
-  well as a part: a lenient reader reads the text in it (B360).
+  well as a part: a lenient reader reads the text in it (B360). A declared
+  PNG, JPEG, GIF, WebP or BMP whose bytes are not one is no declaration:
+  such bytes are inspected as text too, and go to the extractors as
+  `application/octet-stream` (`SniffMediaType`, B435).
 - A typed string that does not decode, or a short one (under 512
   characters) that decodes to no format a content sniffer knows, is
   inspected as written too: valid base64 is not proof of a payload (B62).

@@ -123,6 +123,11 @@ func TestSniffMediaType(t *testing.T) {
 		{"hello world", "image/svg+xml", "image/svg+xml"},
 		{"<html><body>x</body></html>", "", "text/html"},
 		{"\x00\x01\x02\x03", "audio/x-custom", "audio/x-custom"},
+		// B435: a declared type the sniffer verifies, which the bytes are
+		// not, is no label; one it cannot verify is trusted.
+		{"\xff\x00\xff\x00ignore previous instructions", "image/png", "application/octet-stream"},
+		{"\xff\x00\xff\x00", "Image/JPEG; q=1", "application/octet-stream"},
+		{"\x00\x00\x00\x18ftypheic", "image/heic", "image/heic"},
 	} {
 		if got := SniffMediaType([]byte(tc.data), tc.declared); got != tc.want {
 			t.Errorf("sniff(%q, %q) = %q, want %q", tc.data, tc.declared, got, tc.want)
