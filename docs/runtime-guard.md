@@ -1052,7 +1052,8 @@ first of these that applies:
 - The earlier actors a claim nests inside `act` (the parent's parent, and
   so on) count like the parent, each checked as the parent is, at most
   four actors in all; a longer chain is refused with 403, so no ancestor is
-  left out unseen. A grandchild is therefore held by untrusted content the
+  left out unseen. A refusal names the actor by its path (`act`,
+  `act.act`, ...; B474). A grandchild is therefore held by untrusted content the
   root read even when its parent never recorded it. Decisions record
   `parent_agent`, `parent_session` and `root_session` (the claim's `txn`),
   all searchable (B303).
