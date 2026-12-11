@@ -15,7 +15,7 @@ func point(t float64, tp, fn, fp, tn int) domain.ThresholdPoint {
 // at a 1% budget is 0.6 (recall 0.9, FPR 0.01).
 var dev = []domain.ThresholdPoint{point(0.5, 38, 2, 6, 194), point(0.6, 36, 4, 2, 198), point(0.7, 30, 10, 1, 199), point(0.8, 20, 20, 0, 200)}
 
-func card(suite string, sweeps ...domain.Sweep) domain.Scorecard {
+func sweepCard(suite string, sweeps ...domain.Sweep) domain.Scorecard {
 	return domain.Scorecard{Detector: "ml", Suite: suite, SuiteVer: "1", Normalized: true, Sweeps: sweeps}
 }
 
@@ -50,7 +50,7 @@ func TestCalibrate(t *testing.T) {
 	for _, tc := range tests {
 		sweeps = append(sweeps, domain.Sweep{ID: tc.id, Points: tc.points})
 	}
-	c, err := Calibrate(prof, []domain.Scorecard{card("dev", sweeps...)}, CalibrateOptions{})
+	c, err := Calibrate(prof, []domain.Scorecard{sweepCard("dev", sweeps...)}, CalibrateOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,13 +77,13 @@ func TestCalibrate(t *testing.T) {
 func TestCalibrateMergesSuites(t *testing.T) {
 	a := domain.Sweep{ID: "CG-DLP-001", Points: []domain.ThresholdPoint{point(0.5, 20, 0, 1, 59), point(0.75, 15, 5, 0, 60)}}
 	b := domain.Sweep{ID: "CG-DLP-001", Points: []domain.ThresholdPoint{point(0.5, 20, 0, 0, 60), point(0.75, 18, 2, 0, 60)}}
-	for _, cards := range [][]domain.Scorecard{{card("a", a)}, {card("b", b)}} {
+	for _, cards := range [][]domain.Scorecard{{sweepCard("a", a)}, {sweepCard("b", b)}} {
 		c, _ := Calibrate(domain.DefaultProfile(), cards, CalibrateOptions{})
 		if c.Proposals[0].Changed() || !strings.Contains(c.Proposals[0].Kept, "too few negatives") {
 			t.Fatalf("one suite: %+v", c.Proposals[0])
 		}
 	}
-	c, err := Calibrate(domain.DefaultProfile(), []domain.Scorecard{card("a", a), card("b", b)}, CalibrateOptions{})
+	c, err := Calibrate(domain.DefaultProfile(), []domain.Scorecard{sweepCard("a", a), sweepCard("b", b)}, CalibrateOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,19 +95,19 @@ func TestCalibrateMergesSuites(t *testing.T) {
 
 func TestCalibrateRefuses(t *testing.T) {
 	sw := domain.Sweep{ID: "CG-DLP-001", Points: dev}
-	other := card("b", sw)
+	other := sweepCard("b", sw)
 	other.Detector = "coraza"
 	for name, cards := range map[string][]domain.Scorecard{
 		"no scorecard":       nil,
-		"no sweep":           {card("a")},
-		"two detectors":      {card("a", sw), other},
-		"one without sweeps": {card("a", sw), card("b")},
+		"no sweep":           {sweepCard("a")},
+		"two detectors":      {sweepCard("a", sw), other},
+		"one without sweeps": {sweepCard("a", sw), sweepCard("b")},
 	} {
 		if _, err := Calibrate(domain.DefaultProfile(), cards, CalibrateOptions{}); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}
-	raw := card("a", sw)
+	raw := sweepCard("a", sw)
 	raw.Normalized = false
 	if c, _ := Calibrate(domain.DefaultProfile(), []domain.Scorecard{raw}, CalibrateOptions{}); !c.Raw {
 		t.Error("a raw scorecard is not reported")
