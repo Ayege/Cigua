@@ -111,6 +111,21 @@ func TestPolicyTestThreshold(t *testing.T) {
 	}
 }
 
+// B394: a passing test's line is "PASS package.name", with no trailing space
+// where a failing test's error would go.
+func TestPolicyTestLinesHaveNoTrailingSpace(t *testing.T) {
+	dir := filepath.Join("..", "..", "adapters", "outbound", "opa", "testdata", "coverage")
+	code, out := runCLI(t, "policy", "test", "--policy-dir", dir)
+	if code != 0 || !strings.Contains(out, "\nPASS ") {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.TrimRight(line, " ") != line {
+			t.Errorf("line ends in a space: %q", line)
+		}
+	}
+}
+
 // B401: the help names --policy-dir's argument DIR, as cigua scan does, not
 // the flag package's generic "value".
 func TestPolicyTestHelpNamesTheDirectory(t *testing.T) {

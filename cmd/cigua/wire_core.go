@@ -84,7 +84,11 @@ func runPolicyTest(ctx context.Context, env *cli.Env, args []string) int {
 		if !r.Pass {
 			status, failed = "FAIL", failed+1
 		}
-		fmt.Fprintf(env.Out, "%s %s.%s %s\n", status, r.Package, r.Name, r.Error)
+		line := status + " " + r.Package + "." + r.Name
+		if r.Error != "" {
+			line += " " + r.Error
+		}
+		fmt.Fprintln(env.Out, line)
 	}
 	fmt.Fprintf(env.Out, "%d tests, %d failed\n", len(rep.Results), failed)
 	c := rep.Coverage
