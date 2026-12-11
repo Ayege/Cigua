@@ -5,6 +5,44 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (follow-ups 3, 2026-12-11)
+
+- MCP and A2A `tasks/get` and `tasks/cancel` are read by the task id their
+  params name on routes that name neither or both protocols: an MCP task
+  status is a tool result and fails closed; any other stays A2A with its id
+  bound. **Upgrade note:** a message naming both `id` and `taskId` is
+  refused with 400 there (ADR-0048 amendment 4, T130, B364).
+- A request in UTF-16 or UTF-32 whose text starts like JSON is refused with
+  400 on every path, as replies already were; other UTF-16 or UTF-32 text,
+  form values, files and base64 payloads are inspected decoded, with one
+  encoding detector for requests and replies. **Upgrade note:** such bodies
+  were forwarded before (ADR-0015 amendment, T191, B361).
+- A body the guard changed (a redaction) is forwarded without the request's
+  digest and checksum headers (Content-MD5, Digest, Content-Digest,
+  Repr-Digest, `x-amz-checksum-*`, `x-goog-hash`, `x-ms-content-crc64`)
+  (T208, B362).
+- A document's text as written and its extracted text are inspected
+  together, so one instruction is one detection, one finding and one count;
+  hidden ranges travel in `Content.Hidden`. **Upgrade note:** an
+  attachment's text as written is now untrusted and can derive CG-PI-004 and
+  CG-DLP-003 (ADR-0014 amendment, B413, B468).
+
+### Fixed (follow-ups 3, 2026-12-11)
+
+- `POST /v1/scan/message` reads a reply given without its request as the
+  route's JSON-RPC protocol when the route carries only MCP or only A2A
+  (B365).
+- cigua-guard drains on SIGTERM: it reports NOT_SERVING and keeps answering
+  ext_proc, the Scan API and metrics for `-drain-delay` (5s), then lets
+  calls finish for up to `-grace` (10s); a second signal ends it at once.
+  The cloud-guardrails plugin's drain is shared from `internal/drain`.
+  **Upgrade note:** chart values `guard.drain.delaySeconds` and
+  `graceSeconds`; the guard pod's `terminationGracePeriodSeconds` is now 40
+  (T266, B352).
+- Each guard call resolves its route's profile, protocols, MCP
+  authorization and credential audience once, from one configuration
+  (`guard.Route`, `Engine.Routes`, `Engine.Reply`); a windowed stream
+  resolves it once when it starts (internal Go API) (B366).
 ### Added (registries, frameworks and CRS, 2026-12-11)
 
 - Model fetches from OCI registries unpack tar layers (KServe modelcars,
