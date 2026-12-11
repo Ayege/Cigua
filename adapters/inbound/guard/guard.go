@@ -82,6 +82,11 @@ type Meta struct {
 	Agent     string // SPIFFE id of the caller
 	Peer      string // A2A target agent identity or MCP server name
 	Session   string // task or session id, as Engine.Session resolved it (ADR-0044)
+	// Config is Route's configuration as Engine.Resolve resolved it for the
+	// whole exchange: the adapters resolve it at request headers, so the
+	// header, body and reply phases of one request read one configuration
+	// (B553). Nil: each call resolves Route (B366).
+	Config *Route
 	// SessionSource says where Session came from; decisions record it.
 	SessionSource domain.SessionOrigin
 	// Lineage is the task that started this one, as Engine.Session
@@ -195,7 +200,8 @@ func (o Outcome) held() bool {
 // Route is what the configuration says about one route: its
 // SecurityProfile and what its GatewayPolicy sets. Each call of the Engine
 // resolves it once (Engine.Route), so a configuration reloaded during the
-// call cannot give it parts of two configurations (B366).
+// call cannot give it parts of two configurations (B366); an adapter
+// resolves it once for a whole exchange (Engine.Resolve, B553).
 type Route struct {
 	// Profile is the route's SecurityProfile, or the default one.
 	Profile domain.Profile
@@ -218,6 +224,24 @@ func (e *Engine) Route(route string) Route {
 		return Route{Profile: domain.DefaultProfile()}
 	}
 	return e.Routes(route)
+}
+
+// Resolve resolves m's route for the whole exchange (Meta.Config). The
+// adapters call it at request headers, so a configuration reloaded between
+// the phases of one request cannot give its headers, its body and its reply
+// two configurations (B553).
+func (e *Engine) Resolve(m *Meta) {
+	rt := e.Route(m.Route)
+	m.Config = &rt
+}
+
+// routeOf is m's route: as resolved for its exchange (Meta.Config), or
+// resolved now.
+func (e *Engine) routeOf(m Meta) Route {
+	if m.Config != nil {
+		return *m.Config
+	}
+	return e.Route(m.Route)
 }
 
 // agentPolicy is the AgentPolicy of agent; ok is false when none covers it
@@ -243,7 +267,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	if derr != nil {
 		return e.refuseEncoding(m, DetectFormat(m.Path, nil), domain.DirectionPrompt, derr)
 	}
-	rt := e.Route(m.Route)
+	rt := e.routeOf(m)
 	f, p, err := readRequest(m.Path, m.ContentType, rt.jsonRPC(), body)
 	out := Outcome{Format: f, Decoded: decoded}
 	if err != nil {
@@ -398,7 +422,7 @@ func (rpc jsonRPC) of(f Format) Format {
 
 // Response inspects a response body for a request of format reqFormat.
 func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, contentType string, body []byte) Outcome {
-	return e.response(ctx, m, e.Route(m.Route), reqFormat, contentType, body)
+	return e.response(ctx, m, e.routeOf(m), reqFormat, contentType, body)
 }
 
 // Reply is Response for a reply given without its request (the Scan API's
@@ -406,7 +430,7 @@ func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, content
 // (DetectFormat), with a JSON-RPC message read as the route's protocol when
 // the route carries only one, as Request reads a request (B60, B365).
 func (e *Engine) Reply(ctx context.Context, m Meta, contentType string, body []byte) Outcome {
-	rt := e.Route(m.Route)
+	rt := e.routeOf(m)
 	return e.response(ctx, m, rt, rt.jsonRPC().of(DetectFormat(m.Path, body)), contentType, body)
 }
 

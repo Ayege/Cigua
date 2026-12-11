@@ -53,6 +53,8 @@ func (p *Proxy) Handler() http.Handler {
 		m := guard.Meta{RequestID: p.IDs.NewID(), Path: r.URL.RequestURI(), Method: r.Method, Route: p.Route, Agent: p.Agent, Peer: p.Upstream.Host,
 			RequestEncoding: guard.HeaderList(r.Header.Values("Content-Encoding")), ContentType: r.Header.Get("Content-Type"),
 			SignedBody: guard.SignsBody(r.URL.RequestURI(), r.Header.Values("Authorization")), BodyDigests: guard.BodyDigests(maps.Keys(r.Header))}
+		// One configuration for the request and its reply (B553).
+		p.Engine.Resolve(&m)
 		// The session and its parent come from a signed claim, or from the
 		// client's headers only where its policy accepts them (ADR-0044,
 		// B235); the claim is for the guard, not the upstream.
