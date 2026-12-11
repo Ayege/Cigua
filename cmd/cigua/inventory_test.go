@@ -22,7 +22,7 @@ func TestInventoryCommandsNameTheirFlagSet(t *testing.T) {
 func TestInventoryAndPostureFlagsAreRegistered(t *testing.T) {
 	for cmd, flags := range map[string][]string{
 		"inventory": {"-format string"},
-		"posture":   {"-format string", "-fail-on string", "-policyreport FILE"},
+		"posture":   {"-format string", "-fail-on SEVERITY", "-policyreport FILE"},
 	} {
 		_, out := runCLI(t, cmd, "-h")
 		for _, f := range flags {
