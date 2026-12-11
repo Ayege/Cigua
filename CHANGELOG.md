@@ -5,6 +5,35 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (agent stores and bench typing, 2026-12-11)
+
+- Encrypted reasoning items (ADR-0049) are shared across guard replicas and
+  survive a restart with `-flow-store=jetstream`: a fifth bucket,
+  `<bucket>-reasoning`, keyed with the deployment's HMAC key; a counted
+  index holds the store-wide bound (`-reasoning-max-items`) and never
+  under-counts; a lost record fails closed (B227, ADR-0049 amendment 2,
+  T262).
+- An AgentPolicy can declare A2A delegates: `spec.a2a.delegates` lists SPIFFE
+  ids or patterns within one trust domain that may use the A2A contexts and
+  tasks its agents own. Delegation is one hop, a delegate's use keeps the
+  owner and renews nothing, and each delegated exchange is an
+  `a2a_delegated` decision searchable by `a2a_delegated_by` (B227, ADR-0048
+  amendment 3, T263).
+
+### Changed (agent stores and bench typing, 2026-12-11)
+
+- The Bench gate rule takes a typed input, `app.BenchGateInput`,
+  type-checked at load against `policies/schemas/bench_gate_input.json`; a
+  custom bench rule that reads a field the gate does not send fails to load
+  (B140, ADR-0040 amendment 2).
+- **Upgrade notes:** cigua-guard refuses zero or negative
+  `-a2a-binding-ttl`, `-a2a-max-bindings`, `-reasoning-ttl` and
+  `-reasoning-max-items` (a zero TTL used to keep the store out of the
+  shared bucket silently). With `-flow-store=jetstream` the NATS user also
+  needs `KV_<bucket>-reasoning` (unless `-reasoning-bind=false`), and every
+  replica must use the same `-reasoning-ttl` and `-reasoning-max-items`.
+  Apply the CRDs before upgrading: the AgentPolicy CRD gains
+  `spec.a2a.delegates`, and an older CRD drops the field.
 ### Added (inventory and posture sources, 2026-12-11)
 
 - Scanner plugins can run in the cluster as sandboxed Jobs launched by the
