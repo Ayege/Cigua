@@ -179,14 +179,26 @@ func policies(t *testing.T, c client.Client, ns string) map[string]int {
 // B456: a failed policy review does not stop the posture reports. The run
 // still publishes the posture findings and reports the review error; the
 // last review's findings stand in for the failed one.
+// B510: cigua_policy_review_failed is 1 while the last policy review
+// failed and 0 once one ran, so the chart's alert sees a review that keeps
+// failing.
 func TestFailedPolicyReviewStillPublishesPosture(t *testing.T) {
 	assets := []domain.Asset{vllm}
 	rv := &reviewer{err: errors.New("plugins file: unreadable")}
 	l, c := postureLoop(t, &assets, rv)
+	reg := prometheus.NewRegistry()
+	l.ReviewFailed = PolicyReviewFailed(reg)
+	failed := func(want float64) {
+		t.Helper()
+		if n := gauge(t, reg, "cigua_policy_review_failed"); n != want {
+			t.Fatalf("cigua_policy_review_failed = %v, want %v", n, want)
+		}
+	}
 	ctx := context.Background()
 	if err := l.RunOnce(ctx); err == nil || !strings.Contains(err.Error(), "policy review") || !strings.Contains(err.Error(), "unreadable") {
 		t.Fatalf("the run reports the review error: %v", err)
 	}
+	failed(1)
 	if got := policies(t, c, "ai"); got["CG-POS-001"] != 1 || len(got) != 1 {
 		t.Fatalf("posture is published without review findings: %v", got)
 	}
@@ -194,6 +206,7 @@ func TestFailedPolicyReviewStillPublishesPosture(t *testing.T) {
 	if err := l.RunOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
+	failed(0)
 	reviewed := policies(t, c, "ai")
 	if reviewed["CG-POS-001"] != 1 || len(reviewed) < 2 {
 		t.Fatalf("posture and review findings: %v", reviewed)
@@ -202,6 +215,7 @@ func TestFailedPolicyReviewStillPublishesPosture(t *testing.T) {
 	if err := l.RunOnce(ctx); err == nil {
 		t.Fatal("the second failure is reported too")
 	}
+	failed(1)
 	if got := policies(t, c, "ai"); !maps.Equal(got, reviewed) {
 		t.Fatalf("a failed review keeps the last review's findings: %v, want %v", got, reviewed)
 	}

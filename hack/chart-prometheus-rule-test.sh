@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# The chart's PrometheusRule (B280, B450): none by default; with
-# prometheusRule.enabled it renders the guard alerts, the operator's alert on
-# posture findings it could not publish (CiguaPostureFindingsUnpublished) and,
+# The chart's PrometheusRule (B280, B450, B510): none by default; with
+# prometheusRule.enabled it renders the guard alerts, the operator's alerts on
+# posture findings it could not publish (CiguaPostureFindingsUnpublished) and
+# on a policy review that keeps failing (CiguaPolicyReviewFailing, B510) and,
 # unless prometheusRule.scoreDrift.enabled is false, the score-drift
 # recording rule and alert (CiguaDetectionScoreDrift). Every metric a rule
 # reads is one the binaries export (docs/reference/metrics.md, generated from
@@ -24,6 +25,7 @@ check "no PrometheusRule by default" '[ -z "$(doc PrometheusRule cigua)" ]'
 r=$(doc PrometheusRule cigua --set prometheusRule.enabled=true)
 check "the guard alerts render" '[[ $r == *"alert: CiguaBlockedRateHigh"* && $r == *"alert: CiguaDetectorFailures"* && $r == *"alert: CiguaGoalHijackDetected"* ]]'
 check "unpublished posture findings alert (B450)" '[[ $r == *"alert: CiguaPostureFindingsUnpublished"* && $r == *"expr: max(cigua_posture_findings_unpublished) > 0"* ]]'
+check "failing policy review alert (B510)" '[[ $r == *"alert: CiguaPolicyReviewFailing"* && $r == *"expr: max(cigua_policy_review_failed) > 0"* ]]'
 missing=$(grep -o 'cigua_[a-z_]*' <<<"$r" | sort -u | while read -r m; do exported "$m" || echo "$m"; done)
 check "every metric a rule reads is exported${missing:+ (missing: $missing)}" '[ -z "$missing" ]'
 check "score drift: recording rule and alert" '[[ $r == *"record: detection_id_route:cigua_detection_score:mean1h"* && $r == *"alert: CiguaDetectionScoreDrift"* ]]'

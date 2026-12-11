@@ -209,6 +209,14 @@ spec:
           for: 15m
           labels: {severity: warning}
           annotations: {summary: "Posture findings are not published: the API server serves no PolicyReport kind. Install Kyverno or the wgpolicyk8s.io CRDs (docs/operations.md, Posture PolicyReports are missing)"}
+        # The operator's gauge (B510): 1 while the last policy review
+        # failed, so the PolicyReports keep that review's findings; three
+        # inventory runs at the default 5m interval.
+        - alert: CiguaPolicyReviewFailing
+          expr: max(cigua_policy_review_failed) > 0
+          for: 15m
+          labels: {severity: warning}
+          annotations: {summary: "The operator's policy review keeps failing: the posture PolicyReports carry the last review's coverage findings. See the operator log, policy review (docs/operations.md, The policy review fails)"}
 {{- with .Values.prometheusRule.scoreDrift }}
 {{- if .enabled }}
     - name: cigua-score-drift
