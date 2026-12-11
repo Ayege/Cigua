@@ -202,6 +202,13 @@ spec:
           expr: increase(cigua_detections_total{detection_id=~"CG-AG-001|CG-PI-003"}[5m]) > 0
           labels: {severity: critical}
           annotations: {summary: "Agent goal hijack / indirect injection detected"}
+        # The operator's gauge (B383, B450); three inventory runs at the
+        # default 5m interval.
+        - alert: CiguaPostureFindingsUnpublished
+          expr: max(cigua_posture_findings_unpublished) > 0
+          for: 15m
+          labels: {severity: warning}
+          annotations: {summary: "Posture findings are not published: the API server serves no PolicyReport kind. Install Kyverno or the wgpolicyk8s.io CRDs (docs/operations.md, Posture PolicyReports are missing)"}
 {{- with .Values.prometheusRule.scoreDrift }}
 {{- if .enabled }}
     - name: cigua-score-drift
