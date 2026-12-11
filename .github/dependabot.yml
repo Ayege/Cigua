@@ -12,6 +12,16 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # npm lockfiles: the TypeScript Scan API client (TypeScript, its only and
+  # dev dependency) and the Backstage console plugin (B390).
+  - package-ecosystem: npm
+    directory: /sdk/typescript
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /console/backstage-plugin-cigua
+    schedule:
+      interval: weekly
   # Coraza and the OWASP Core Rule Set (new SQLi / command-injection rules).
   - package-ecosystem: gomod
     directory: /plugins/coraza-detector

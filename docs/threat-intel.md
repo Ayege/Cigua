@@ -223,7 +223,8 @@ Cigua follows the same practice for its own code:
 
 - CI runs `govulncheck` on every shipped binary (`make vuln`) and fails on a
   reachable known vulnerability.
-- Dependabot updates Go modules and GitHub Actions weekly.
+- Dependabot updates Go modules, GitHub Actions and the npm packages
+  (`sdk/typescript`, `console/backstage-plugin-cigua`) weekly.
 - Releases are signed with cosign and carry SLSA provenance and SBOMs.
 
 Report a vulnerability in Cigua privately, as described in
