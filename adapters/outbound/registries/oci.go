@@ -23,9 +23,11 @@ import (
 //
 // Reference: oci://HOST[:PORT]/REPOSITORY[:TAG][@sha256:HEX].
 //
-// A layer with an org.opencontainers.image.title annotation is written under
-// that name; any other layer is written as blobs/sha256/HEX. Layers are not
-// unpacked.
+// Tar layers (container images such as KServe modelcars, KitOps ModelKits,
+// ModelPack) are unpacked into one tree, a raw layer is written under its
+// org.cncf.model.filepath, a layer with an org.opencontainers.image.title
+// annotation under that name, and any other layer as blobs/sha256/HEX
+// (planLayer in ocilayer.go).
 type OCI struct {
 	AuthFile    string // docker-config-style JSON ("auths" only; no credential helpers)
 	UserEnv     string // variables for references the user typed
@@ -513,17 +515,24 @@ func (o *OCI) fetch(ctx context.Context, ref string, untrusted bool) (art ports.
 		}
 	}()
 	for _, l := range m.Layers {
-		hexDigest := l.Digest[len(digestPrefix):]
-		name := "blobs/sha256/" + hexDigest
-		if title, ok := l.Annotations[ociTitle]; ok {
-			if name, err = safeRelPath(title); err != nil {
-				return art, err
-			}
-		} else if _, dup := dst.sums[name]; dup {
+		p, perr := planLayer(l)
+		if perr != nil {
+			return art, perr
+		}
+		if _, dup := dst.sums[p.name]; dup && p.blob {
 			continue // the same untitled blob listed twice
 		}
-		if err = s.blob(ctx, dst, name, l.Digest, l.Size); err != nil {
+		skipped := 0
+		if p.tar || p.gzip {
+			skipped, err = s.unpack(ctx, dst, l, p)
+		} else {
+			err = s.blob(ctx, dst, p.name, l.Digest, l.Size)
+		}
+		if err != nil {
 			return art, fmt.Errorf("oci %s/%s: %w", r.Host, r.Repo, err)
+		}
+		if skipped > 0 {
+			o.logf("oci layer %s: %d links, devices and whiteouts not written", l.Digest, fmt.Sprint(skipped))
 		}
 	}
 	dir, err := dst.finish()
@@ -534,20 +543,30 @@ func (o *OCI) fetch(ctx context.Context, ref string, untrusted bool) (art ports.
 	return ports.Artifact{Ref: r.String(), Path: dir, Digest: top}, nil
 }
 
-// blob downloads one blob and checks its size and digest.
+// blob downloads one blob as one file and checks its size and digest.
 func (s *ociSession) blob(ctx context.Context, dst *dest, name, digest string, size int64) error {
 	if _, err := dst.reserve(name, size); err != nil {
 		return err
 	}
-	resp, err := s.get(ctx, "/blobs/"+digest, "")
+	body, err := s.blobBody(ctx, digest)
 	if err != nil {
 		return err
 	}
-	defer drainClose(resp.Body)
-	if err := statusErr(resp); err != nil {
-		return err
+	defer drainClose(body)
+	return dst.write(name, body, size, digest[len(digestPrefix):])
+}
+
+// blobBody requests a blob. The caller closes the body.
+func (s *ociSession) blobBody(ctx context.Context, digest string) (io.ReadCloser, error) {
+	resp, err := s.get(ctx, "/blobs/"+digest, "")
+	if err != nil {
+		return nil, err
 	}
-	return dst.write(name, io.Reader(resp.Body), size, digest[len(digestPrefix):])
+	if err := statusErr(resp); err != nil {
+		drainClose(resp.Body)
+		return nil, err
+	}
+	return resp.Body, nil
 }
 
 // pickPlatform chooses one manifest of an index: the only one, or the one for

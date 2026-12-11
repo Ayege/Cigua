@@ -235,3 +235,16 @@ parameter has no default.
   checked. `base.yaml` alone stays plain HTTP for a collector on loopback.
   The collector side is still configuration: kustomize ships with kubectl,
   and no dependency was added. `hack/e2e/siem-k8s.sh` runs the manifest on kind.
+
+## Amendment (2026-12-11): registry gaps without a cloud account (B33)
+
+- **OCI layers are unpacked** with `archive/tar` and `compress/gzip` from the
+  standard library, so no dependency was added. A tar layer (container
+  images such as KServe modelcars, KitOps ModelKits, ModelPack) is unpacked
+  into one tree through the fetch directory's `os.Root`, under the existing
+  limits, with links, devices and whiteouts never created (T264). A layer
+  with an `org.opencontainers.image.title` stays one file, because ORAS
+  gives files a tar media type whatever they hold; ORAS's packed directories
+  (`io.deis.oras.content.unpack`) are unpacked. zstd and encrypted layers
+  are refused: the standard library has no zstd decoder, and a compressed
+  layer stored as it is would pass a scan without being read.

@@ -1,6 +1,9 @@
 package registries
 
 import (
+	"archive/tar"
+	"bytes"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -137,6 +140,49 @@ func FuzzSafeRelPath(f *testing.F) {
 		if got != name || !filepath.IsLocal(filepath.FromSlash(got)) || strings.ContainsAny(got, "\\\x00:") ||
 			strings.HasPrefix(got, "/") || strings.Contains("/"+got+"/", "/../") {
 			t.Fatalf("accepted an unsafe name: %q", name)
+		}
+	})
+}
+
+// FuzzUnpackTar feeds untrusted layer archives to the tar unpacker and checks
+// that whatever it writes is plain directories and regular files inside the
+// fetch directory, within the limits.
+func FuzzUnpackTar(f *testing.F) {
+	for _, seed := range [][]tarEntry{
+		{{name: "model/weights.pkl", body: "PICKLE"}, {name: "./src/", typ: tar.TypeDir}},
+		{{name: "../../x", body: "x"}, {name: "/abs", body: "x"}},
+		{{name: "l", typ: tar.TypeSymlink, link: "/etc"}, {name: "l/passwd", body: "x"}, {name: "h", typ: tar.TypeLink, link: "/etc/shadow"}},
+		{{name: "m", body: "a"}, {name: "m", body: "b"}, {name: "bin/.wh.ls"}},
+		{{name: "p", body: "P", pax: map[string]string{"comment": strings.Repeat("c", 4096)}}},
+	} {
+		f.Add([]byte(tarball(f, false, seed...)))
+	}
+	parent := f.TempDir() // one parent: a temporary directory per input is slow on macOS
+	f.Fuzz(func(t *testing.T, b []byte) {
+		lim := Limits{MaxTotalBytes: 1 << 16, MaxFileBytes: 1 << 14, MaxFiles: 64}.withDefaults()
+		dst, err := newDest(lim, parent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer dst.discard()
+		_, _ = unpackTar(dst, bytes.NewReader(b))
+		if dst.total > lim.MaxTotalBytes || len(dst.sums) > lim.MaxFiles || dst.entries > lim.MaxFiles+1 {
+			t.Fatalf("limits passed: %d bytes, %d files, %d entries", dst.total, len(dst.sums), dst.entries)
+		}
+		err = filepath.WalkDir(dst.dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !d.Type().IsDir() && !d.Type().IsRegular() {
+				t.Fatalf("wrote %s with type %v", p, d.Type())
+			}
+			if rel, rerr := filepath.Rel(dst.dir, p); rerr != nil || !filepath.IsLocal(rel) && rel != "." {
+				t.Fatalf("wrote %s outside the directory", p)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
 	})
 }

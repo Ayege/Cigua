@@ -196,6 +196,7 @@ fuzz:
 	$(GO) test ./adapters/outbound/registries/ -run '^$$' -fuzz '^FuzzDecodeReplies$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/registries/ -run '^$$' -fuzz '^FuzzSafeRelPath$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/registries/ -run '^$$' -fuzz '^FuzzParseRef$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/outbound/registries/ -run '^$$' -fuzz '^FuzzUnpackTar$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/events/ -run '^$$' -fuzz '^FuzzReceive$$' -fuzztime $(FUZZTIME)
 
 # Every fuzz target must run in `make fuzz` (SEC-03): fails on one that does not.

@@ -28,7 +28,8 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   inventory loop keeps the AIAsset resources through, B214),
   intel (OSV threat-intel source and registry-name snapshots, ADR-0011),
   registries (model fetch from Hugging Face, MLflow, Kubeflow Model Registry,
-  OCI registries and https, behind `ports.ArtifactFetcher`; ADR-0037; and
+  OCI registries and https, behind `ports.ArtifactFetcher`, with OCI tar
+  layers such as modelcars and KitOps ModelKits unpacked; ADR-0037; and
   `HFProvenance`, the `ports.InventorySource` that lists Hub models with
   their author, gating, last change and pickle files over the same client,
   B268),
