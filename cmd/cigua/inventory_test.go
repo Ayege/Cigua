@@ -79,3 +79,13 @@ func TestPostureOutputIsPure(t *testing.T) {
 		}
 	}
 }
+
+// B462: scan refuses an unknown format before it scans, as posture and
+// inventory do.
+func TestScanRefusesAnUnknownFormatFirst(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	code, out := runCLI(t, "scan", "--format", "bogus", missing)
+	if code != 2 || !strings.Contains(out, `unknown format "bogus"`) || strings.Contains(out, "no such file") {
+		t.Fatalf("exit %d, want 2 before the scan:\n%s", code, out)
+	}
+}

@@ -154,6 +154,11 @@ func runScan(ctx context.Context, env *cli.Env, args []string) int {
 	if len(paths) == 0 {
 		paths = []string{"."}
 	}
+	// Refused before the scan, as posture and inventory do (B462).
+	if err := cli.CheckFormat(sf.format, cli.FindingFormats); err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
 	profile, err := cli.LoadProfile(sf.profile)
 	if err != nil {
 		fmt.Fprintln(env.Err, "profile:", err)
