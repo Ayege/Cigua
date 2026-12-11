@@ -46,3 +46,39 @@ and the policy file passes `custodian validate`.
   files only, bounded and sanitised values, fuzzed (`FuzzCustodianIngest`).
 - Not covered because Custodian has no resource type: Vertex AI Agent Engine
   (reasoning engines); Vector Search index endpoints are not in a release yet.
+
+## Update (2026-12-11): Databricks and Snowflake Cortex stay uncovered (B275)
+
+Re-checked on 2026-12-10 and 2026-12-11 for a mature collector whose output
+Cigua could read as it reads Custodian's:
+
+- Cloud Custodian has no Databricks or Snowflake provider (none in its
+  `tools/`). `azure.databricks` covers the Azure Databricks workspace as an
+  ARM resource, nothing inside it. A Snowflake provider is an open
+  work-in-progress pull request (cloud-custodian#10311, last updated
+  2025-08-25).
+- Prowler has neither provider (a Snowflake provider is an open pull
+  request, prowler#12653); its Azure checks cover only the Databricks
+  workspace, as Custodian's resource does.
+- Databricks' Security Analysis Tool is under the Databricks License, not an
+  open-source license (GitHub reports no SPDX license), and its checks are
+  moving into a Databricks product in private preview.
+- Steampipe's Databricks and Snowflake plugins are Apache-2.0 but kept by one
+  company (Turbot), the Steampipe CLI that runs them is AGPL-3.0, and the
+  Snowflake plugin has no Cortex tables.
+- Snowflake's Trust Center, which has checks for Cortex, is built into
+  Snowflake and proprietary; Snowflake-Labs/Sentry is a set of queries, not a
+  posture scanner.
+- Writing Cigua's own collector would put two vendor SDKs in `go.mod`
+  (databricks-sdk-go, Apache-2.0 and beta; gosnowflake, a SQL driver), which
+  this ADR avoided for the clouds, and it could be neither built nor tested
+  without a live account.
+
+Decision: no collector. Databricks (inside the workspace: clusters, tokens,
+Unity Catalog, model serving) and Snowflake Cortex are listed as not covered
+in `docs/inventory-posture.md`. Revisit when Custodian or Prowler ships a
+Databricks or Snowflake provider, or a CNCF or foundation project covers
+them. The one step that needs no new tool, Azure Databricks workspace facts
+through `azure.databricks` (public network access, customer-managed keys),
+needs that resource's output from a real account to map without guessing, so
+it stays a backlog item.
