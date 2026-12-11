@@ -62,6 +62,22 @@ func TestParseFlags(t *testing.T) {
 	}
 }
 
+// B459: a flag whose usage names no argument shows Go's generic "string"
+// or "value", which says nothing about what to pass; refgen refuses it.
+func TestCheckArgs(t *testing.T) {
+	flags, _, err := parseFlags("Usage of x:\n  -dir DIR\n    \tcache DIR\n  -v\tverbose\n  -n int\n    \tcount\n" +
+		"  -format string\n    \toutput\n  -key value\n    \tkey (repeatable)\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkArgs(flags[:3]); err != nil {
+		t.Errorf("named, boolean and int flags: %v", err)
+	}
+	if err := checkArgs(flags); err == nil || !strings.HasPrefix(err.Error(), "-format string, -key value: ") {
+		t.Errorf("err = %v", err)
+	}
+}
+
 func TestParseCommands(t *testing.T) {
 	help := "cigua: open-source AI security platform\n\nCommands:\n" +
 		"  catalog      list detection ids\n" +

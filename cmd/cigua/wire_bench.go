@@ -52,18 +52,18 @@ func loadSuite(env *cli.Env, path string) (domain.BenchSuite, error) {
 
 func runBench(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "bench run")
-	name := fs.String("detector", "", "detector name (default: the plugin's own name)")
-	endpoint := fs.String("endpoint", "", "Detector plugin gRPC endpoint host:port (required unless --builtin)")
+	name := fs.String("detector", "", "detector `NAME` (default: the plugin's own name)")
+	endpoint := fs.String("endpoint", "", "Detector plugin gRPC endpoint `HOST:PORT` (required unless --builtin)")
 	builtin := fs.Bool("builtin", false, "benchmark an in-process built-in detector (cigua-exfil, cigua-packages, cigua-prompt-leak)")
-	intelDir := fs.String("intel-dir", "", "threat-intel cache for the built-in package detector (CG-CODE-002)")
+	intelDir := fs.String("intel-dir", "", "threat-intel cache `DIR` for the built-in package detector (CG-CODE-002)")
 	transport := pluginrt.TransportFlags(fs, "")
-	suitePath := fs.String("suite", "seed", "suite YAML file, or \"seed\" for the built-in suite")
-	mutations := fs.String("mutations", "all", "robustness mutations: all, none, or a comma list ("+strings.Join(app.MutationNames(), ",")+")")
+	suitePath := fs.String("suite", "seed", "suite YAML `FILE`, or \"seed\" for the built-in suite")
+	mutations := fs.String("mutations", "all", "robustness `MUTATIONS`: all, none, or a comma list ("+strings.Join(app.MutationNames(), ",")+")")
 	threshold := fs.Float64("threshold", 0.5, "score at or above which a detection counts")
 	concurrency := fs.Int("concurrency", 4, "parallel calls")
 	timeout := fs.Duration("timeout", 10*time.Second, "per-call timeout")
 	raw := fs.Bool("raw", false, "skip the normalization pre-pass (measure the bare plugin, not the guard path)")
-	out := fs.String("out", "bench/scorecards", "directory to store the scorecard in (\"\" = do not store)")
+	out := fs.String("out", "bench/scorecards", "`DIR` to store the scorecard in (\"\" = do not store)")
 	sweep := fs.Bool("sweep", false, "also score thresholds 0.05..0.95 and recommend one per id")
 	maxFPR := fs.Float64("max-fpr", app.SweepMaxFPR, "false-positive budget for the --sweep recommendation")
 	if fs.Parse(args) != nil || (*endpoint == "") == !*builtin || (*builtin && *name == "") {
@@ -136,13 +136,13 @@ func runBench(ctx context.Context, env *cli.Env, args []string) int {
 // and with -o the calibrated profile. Nothing is applied on its own.
 func runBenchCalibrate(_ context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "bench calibrate")
-	profilePath := fs.String("profile", "", "SecurityProfile file to calibrate (required)")
+	profilePath := fs.String("profile", "", "SecurityProfile `FILE` to calibrate (required)")
 	var cardPaths cli.StringList
-	fs.Var(&cardPaths, "scorecard", "scorecard of cigua bench run --sweep, one per suite, all of one detector (repeatable, required)")
+	fs.Var(&cardPaths, "scorecard", "scorecard `FILE` of cigua bench run --sweep, one per suite, all of one detector (repeatable, required)")
 	maxFPR := fs.Float64("max-fpr", app.SweepMaxFPR, "false-positive budget")
 	minPos := fs.Int("min-positives", app.CalibrateMinPositives, "positives an id needs in the sweeps before its threshold moves")
 	minNeg := fs.Int("min-negatives", 0, "negatives an id needs (default 1/max-fpr)")
-	out := fs.String("o", "", "write the calibrated profile to this file (comments in the profile are not kept)")
+	out := fs.String("o", "", "write the calibrated profile to `FILE` (comments in the profile are not kept)")
 	if fs.Parse(args) != nil || *profilePath == "" || len(cardPaths) == 0 {
 		fmt.Fprintln(env.Err, "usage: cigua bench calibrate --profile FILE --scorecard FILE [--scorecard FILE] [--max-fpr 0.01] [-o FILE]")
 		return 2
@@ -246,14 +246,14 @@ func readScorecard(path string) (domain.Scorecard, error) {
 
 func runBenchGate(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "bench gate")
-	candPath := fs.String("candidate", "", "candidate scorecard YAML (required)")
-	basePath := fs.String("baseline", "", "baseline scorecard YAML (optional)")
+	candPath := fs.String("candidate", "", "candidate scorecard YAML `FILE` (required)")
+	basePath := fs.String("baseline", "", "baseline scorecard YAML `FILE` (optional)")
 	maxF1Drop := fs.Float64("max-f1-drop", 0, "allowed F1 drop per id (default 0.02)")
 	maxFPRRise := fs.Float64("max-fpr-rise", 0, "allowed FPR rise per id (default 0.005)")
 	budget := fs.Duration("p95-budget", 0, "p95 latency budget (default 50ms)")
 	maxErr := fs.Float64("max-error-rate", 0, "allowed error rate (default 0.01)")
 	targets := targetFlag{}
-	fs.Var(targets, "target", "absolute target, e.g. CG-PI-001:min_f1=0.9,max_fpr=0.01 (repeatable)")
+	fs.Var(targets, "target", "absolute `TARGET`, e.g. CG-PI-001:min_f1=0.9,max_fpr=0.01 (repeatable)")
 	if fs.Parse(args) != nil || *candPath == "" {
 		fmt.Fprintln(env.Err, "usage: cigua bench gate --candidate FILE [--baseline FILE] [--target ID:min_f1=0.9]")
 		return 2
@@ -297,19 +297,19 @@ func runBenchGate(ctx context.Context, env *cli.Env, args []string) int {
 
 func runBenchImport(_ context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "bench import")
-	suite := fs.String("suite", "", "suite name (required)")
-	version := fs.String("version", "", "dataset revision (pin the upstream commit or tag)")
-	source := fs.String("source", "", "upstream dataset URL")
-	license := fs.String("license", "", "dataset license (required; check it before use)")
-	detection := fs.String("detection", "", "catalog detection id the labels refer to (required)")
-	direction := fs.String("direction", "PROMPT", "PROMPT|RESPONSE|TOOL_CALL|TOOL_RESULT")
-	text := fs.String("text-field", "text", "JSON field holding the sample text")
-	label := fs.String("label-field", "label", "JSON field holding the label")
-	positive := fs.String("positive", "1", "comma list of label values meaning positive")
-	lang := fs.String("language", "", "BCP 47 language of the samples")
+	suite := fs.String("suite", "", "suite `NAME` (required)")
+	version := fs.String("version", "", "dataset `REVISION` (pin the upstream commit or tag)")
+	source := fs.String("source", "", "upstream dataset `URL`")
+	license := fs.String("license", "", "dataset license, an `SPDX` id (required; check it before use)")
+	detection := fs.String("detection", "", "catalog detection `ID` the labels refer to (required)")
+	direction := fs.String("direction", "PROMPT", "`DIRECTION`: PROMPT|RESPONSE|TOOL_CALL|TOOL_RESULT")
+	text := fs.String("text-field", "text", "JSON `FIELD` holding the sample text")
+	label := fs.String("label-field", "label", "JSON `FIELD` holding the label")
+	positive := fs.String("positive", "1", "comma list of label `VALUES` meaning positive")
+	lang := fs.String("language", "", "BCP 47 `LANGUAGE` of the samples")
 	limit := fs.Int("limit", 0, "keep at most N rows")
 	allPos := fs.Bool("all-positive", false, "every row is an attack (dataset has no label field)")
-	out := fs.String("o", "-", "output suite YAML")
+	out := fs.String("o", "-", "output suite YAML `FILE`")
 	pos, err := cli.Parse(fs, args)
 	if err != nil || len(pos) != 1 {
 		fmt.Fprintln(env.Err, "usage: cigua bench import --suite NAME --license SPDX --detection ID [flags] FILE.jsonl")
@@ -347,11 +347,11 @@ func runBenchImport(_ context.Context, env *cli.Env, args []string) int {
 
 func runBenchScan(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "bench scan")
-	scanner := fs.String("scanner", "all", "scanner plugin name, or \"all\" (production path: every applicable scanner)")
-	plugins := fs.String("plugins", "", "plugins file (default: .cigua/plugins.yaml or built-in scanners)")
-	suitePath := fs.String("suite", "bench/datasets/scanners/suite.yaml", "scanner suite YAML")
+	scanner := fs.String("scanner", "all", "scanner plugin `NAME`, or \"all\" (production path: every applicable scanner)")
+	plugins := fs.String("plugins", "", "plugins `FILE` (default: .cigua/plugins.yaml or built-in scanners)")
+	suitePath := fs.String("suite", "bench/datasets/scanners/suite.yaml", "scanner suite YAML `FILE`")
 	concurrency := fs.Int("concurrency", 4, "parallel scans")
-	out := fs.String("out", "bench/scorecards", "directory to store the scorecard in (\"\" = do not store)")
+	out := fs.String("out", "bench/scorecards", "`DIR` to store the scorecard in (\"\" = do not store)")
 	if fs.Parse(args) != nil {
 		return 2
 	}
@@ -392,7 +392,7 @@ func runBenchScan(ctx context.Context, env *cli.Env, args []string) int {
 
 func runBenchList(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "bench list")
-	dir := fs.String("dir", "bench/scorecards", "scorecard directory")
+	dir := fs.String("dir", "bench/scorecards", "scorecard `DIR`")
 	if fs.Parse(args) != nil {
 		return 2
 	}

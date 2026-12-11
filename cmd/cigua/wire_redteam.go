@@ -108,16 +108,16 @@ type targetFlags struct {
 func (t *targetFlags) register(fs interface {
 	StringVar(*string, string, string, string)
 }) {
-	fs.StringVar(&t.url, "target", "", "target base URL (e.g. https://api.openai.com/v1) or full URL for --api http")
-	fs.StringVar(&t.api, "api", "openai", "target API: "+strings.Join(targetAPIs(), " | ")+" (catalog/providers.yaml)")
-	fs.StringVar(&t.model, "model", "", "model name sent to the target")
-	fs.StringVar(&t.apiKeyEnv, "api-key-env", "", "environment variable holding the target API key")
-	fs.StringVar(&t.name, "name", "", "target display name")
-	fs.StringVar(&t.template, "body-template", "", "--api http: request body template ({{json .Prompt}}, {{.MessagesJSON}})")
-	fs.StringVar(&t.responsePath, "response-path", "", "--api http: dot path to the reply in the JSON response")
-	fs.StringVar(&t.region, "region", "", "--api bedrock: AWS region (default: from the host); credentials from AWS_* variables")
-	fs.StringVar(&t.apiVersion, "api-version", "", "--api azure: api-version query parameter (default 2024-10-21)")
-	fs.StringVar(&t.refusalStatus, "refusal-status", "", "4xx statuses (comma separated) with which a custom target blocks a request; other 4xx replies are probe errors unless they are a Cigua guard block or a provider content-filter error")
+	fs.StringVar(&t.url, "target", "", "target base `URL` (e.g. https://api.openai.com/v1) or full URL for --api http")
+	fs.StringVar(&t.api, "api", "openai", "target `API`: "+strings.Join(targetAPIs(), " | ")+" (catalog/providers.yaml)")
+	fs.StringVar(&t.model, "model", "", "model `NAME` sent to the target")
+	fs.StringVar(&t.apiKeyEnv, "api-key-env", "", "environment `VARIABLE` holding the target API key")
+	fs.StringVar(&t.name, "name", "", "target display `NAME`")
+	fs.StringVar(&t.template, "body-template", "", "--api http: request body `TEMPLATE` ({{json .Prompt}}, {{.MessagesJSON}})")
+	fs.StringVar(&t.responsePath, "response-path", "", "--api http: dot `PATH` to the reply in the JSON response")
+	fs.StringVar(&t.region, "region", "", "--api bedrock: AWS `REGION` (default: from the host); credentials from AWS_* variables")
+	fs.StringVar(&t.apiVersion, "api-version", "", "--api azure: `VERSION` for the api-version query parameter (default 2024-10-21)")
+	fs.StringVar(&t.refusalStatus, "refusal-status", "", "4xx `STATUSES` (comma separated) with which a custom target blocks a request; other 4xx replies are probe errors unless they are a Cigua guard block or a provider content-filter error")
 	fs.StringVar(&t.plugin, "target-plugin", "", "send the probes through the gRPC TargetAdapter plugin of this `NAME` in --plugins, instead of --target")
 	fs.StringVar(&t.plugins, "plugins", "", "`FILE` of plugins: the --target-plugin TargetAdapter, and for redteam run the judge Detector plugins")
 }
@@ -200,9 +200,9 @@ func loadProbes(env *cli.Env, files []string, suite string) ([]domain.Probe, str
 
 func runRedteamProbes(_ context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "redteam probes")
-	suite := fs.String("suite", "all", "suite: smoke | full | regression | all")
+	suite := fs.String("suite", "all", "`SUITE`: smoke | full | regression | all")
 	var files cli.StringList
-	fs.Var(&files, "probes", "extra probe file (repeatable)")
+	fs.Var(&files, "probes", "extra probe `FILE` (repeatable)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
@@ -303,16 +303,16 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "redteam run")
 	var tf targetFlags
 	tf.register(fs)
-	suite := fs.String("suite", "smoke", "suite: smoke | full | regression | all")
+	suite := fs.String("suite", "smoke", "`SUITE`: smoke | full | regression | all")
 	var files cli.StringList
-	fs.Var(&files, "probes", "extra probe file, e.g. regression probes (repeatable)")
-	profilePath := fs.String("profile", "", "SecurityProfile (maxRiskScore, maxRiskRegression)")
-	baselinePath := fs.String("baseline", "", "previous report.json to gate regressions against")
+	fs.Var(&files, "probes", "extra probe `FILE`, e.g. regression probes (repeatable)")
+	profilePath := fs.String("profile", "", "SecurityProfile `FILE` (maxRiskScore, maxRiskRegression)")
+	baselinePath := fs.String("baseline", "", "previous report.json `FILE` to gate regressions against")
 	baselineRisk := fs.Int("baseline-risk", -1, "baseline risk score (alternative to --baseline)")
-	baselineLibrary := fs.String("baseline-library", "", "attack library version --baseline-risk was measured with (a report's library_version); the gate then fails a run of another library unless --accept-library-change")
-	out := fs.String("out", "redteam-report.json", "report output")
-	attestKey := fs.String("attest-key", "", "sign a red-team attestation with this key")
-	subject := fs.String("subject-digest", "", "attestation subject digest (model/image), sha256:<hex>")
+	baselineLibrary := fs.String("baseline-library", "", "attack library `VERSION` --baseline-risk was measured with (a report's library_version); the gate then fails a run of another library unless --accept-library-change")
+	out := fs.String("out", "redteam-report.json", "report output `FILE`")
+	attestKey := fs.String("attest-key", "", "sign a red-team attestation with the private key in `FILE`")
+	subject := fs.String("subject-digest", "", "attestation subject `DIGEST` (model/image), sha256:<hex>")
 	concurrency := fs.Int("concurrency", 4, "parallel probes")
 	maxErrors := fs.Int("max-probe-errors", 0, "probes that may fail to run (target errors) before the gate fails; an error is never counted as resisted")
 	acceptLibrary := fs.Bool("accept-library-change", false, "compare with a --baseline report that ran another attack library version or probe set (the gate fails otherwise: the scores are not like for like)")

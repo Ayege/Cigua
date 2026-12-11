@@ -49,12 +49,12 @@ func runQuery(collection string) func(context.Context, *cli.Env, []string) int {
 	return func(ctx context.Context, env *cli.Env, args []string) int {
 		fs := cli.Flags(env, collection)
 		var f queryFlags
-		fs.StringVar(&f.store, "store", env.Getenv("CIGUA_STORE_DIR"), "local store directory (cigua-guard -store-dir)")
-		fs.StringVar(&f.api, "api", env.Getenv("CIGUA_QUERY_API"), "guard or worker URL serving /v1/findings (key: CIGUA_QUERY_KEY)")
-		fs.StringVar(&f.view, "view", "", "saved view (catalog/views.yaml); the query narrows it")
-		fs.StringVar(&f.format, "format", "table", "table|json|csv (findings also ocsf|sarif; decisions also explain: each decision and why, in sentences)")
-		fs.StringVar(&f.columns, "columns", "", "comma-separated columns for table and csv")
-		fs.StringVar(&f.facets, "facets", "", "count matches per value of these fields instead of listing them")
+		fs.StringVar(&f.store, "store", env.Getenv("CIGUA_STORE_DIR"), "local store `DIR` (cigua-guard -store-dir)")
+		fs.StringVar(&f.api, "api", env.Getenv("CIGUA_QUERY_API"), "guard or worker `URL` serving /v1/findings (key: CIGUA_QUERY_KEY)")
+		fs.StringVar(&f.view, "view", "", "saved `VIEW` (catalog/views.yaml); the query narrows it")
+		fs.StringVar(&f.format, "format", "table", "`FORMAT`: table|json|csv (findings also ocsf|sarif; decisions also explain: each decision and why, in sentences)")
+		fs.StringVar(&f.columns, "columns", "", "comma-separated `COLUMNS` for table and csv")
+		fs.StringVar(&f.facets, "facets", "", "count matches per value of these `FIELDS` instead of listing them")
 		fs.IntVar(&f.limit, "limit", 100, "maximum records")
 		fs.BoolVar(&f.fields, "fields", false, "list the queryable fields")
 		pos, err := cli.Parse(fs, args)

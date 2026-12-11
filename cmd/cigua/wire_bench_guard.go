@@ -26,16 +26,16 @@ import (
 // windowing, detectors and policy (SEC-19, ADR-0015).
 func runBenchGuard(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "bench guard")
-	suitePath := fs.String("suite", "bench/datasets/guard/suite.yaml", "guard suite YAML")
-	config := fs.String("config", "bench/datasets/guard/config", "directory of SecurityProfile/AgentPolicy YAML")
-	plugins := fs.String("plugins", "", "plugins file with Detector endpoints (required)")
-	profile := fs.String("profile", "default", "profile name from --config")
-	intelDir := fs.String("intel-dir", "", "threat-intel cache for CG-CODE-002 (optional)")
+	suitePath := fs.String("suite", "bench/datasets/guard/suite.yaml", "guard suite YAML `FILE`")
+	config := fs.String("config", "bench/datasets/guard/config", "`DIR` of SecurityProfile/AgentPolicy YAML")
+	plugins := fs.String("plugins", "", "plugins `FILE` with Detector endpoints (required)")
+	profile := fs.String("profile", "default", "profile `NAME` from --config")
+	intelDir := fs.String("intel-dir", "", "threat-intel cache `DIR` for CG-CODE-002 (optional)")
 	noBuiltins := fs.Bool("no-builtin-detectors", false, "turn off the built-in rules; measure the plugins and flow control only")
-	name := fs.String("name", "cigua-guard", "name of the configuration under test (scorecard detector field)")
+	name := fs.String("name", "cigua-guard", "`NAME` of the configuration under test (scorecard detector field)")
 	concurrency := fs.Int("concurrency", 4, "parallel exchanges")
 	timeout := fs.Duration("timeout", 60*time.Second, "per-exchange timeout")
-	out := fs.String("out", "bench/scorecards", "directory to store the scorecard in (\"\" = do not store)")
+	out := fs.String("out", "bench/scorecards", "`DIR` to store the scorecard in (\"\" = do not store)")
 	verbose := fs.Bool("v", false, "print the action of every sample")
 	if fs.Parse(args) != nil || *plugins == "" {
 		fmt.Fprintln(env.Err, "usage: cigua bench guard --plugins plugins.yaml [--suite FILE] [--config DIR]")

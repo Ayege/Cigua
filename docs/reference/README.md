@@ -35,7 +35,12 @@ page stale.
 
 To improve a description, edit its source:
 
-- the flag's usage string, in `cmd/`;
+- the flag's usage string, in `cmd/`. It names the flag's argument in
+  backquotes (`` `FILE` ``, `` `DIR` ``, `` `URL` ``), which the help and
+  the page show after the flag; refgen fails on a flag that shows Go's
+  generic `string` or `value` instead (B459). A default that is looked up
+  (the plugin index, the scorecards) stays empty and is stated in the
+  usage as `(default ...)` (B453);
 - the Go doc comment on the API type, in `api/` (then `make crds`);
 - the comment above the key in `values.yaml`;
 - the `Help` text of the metric;

@@ -24,6 +24,8 @@ Each reader fails on input it doesn't understand, so a page never has a
 silent gap:
 
 - a help line in another format;
+- a flag whose argument shows as Go's generic `string` or `value`: its
+  usage must name the argument in backquotes, such as `` `FILE` `` (B459);
 - a `values.yaml` line that isn't a key, a comment or part of a block
   sequence, or a value the line scanner missed (it checks itself against the
   parsed YAML);

@@ -26,18 +26,18 @@ func guardCommands() []cli.Command {
 func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "guard")
 	local := fs.Bool("local", false, "run the local reverse-proxy guard (required)")
-	listen := fs.String("listen", "127.0.0.1:8787", "listen address")
-	upstream := fs.String("upstream", "https://api.openai.com", "upstream LLM or MCP base URL")
-	config := fs.String("config", "", "directory of SecurityProfile/AgentPolicy YAML")
-	plugins := fs.String("plugins", "", "plugins file with Detector endpoints")
-	profile := fs.String("profile", "", "profile name from --config")
-	agent := fs.String("agent", "spiffe://local/developer", "identity attributed to local traffic")
+	listen := fs.String("listen", "127.0.0.1:8787", "listen `ADDR`")
+	upstream := fs.String("upstream", "https://api.openai.com", "upstream LLM or MCP base `URL`")
+	config := fs.String("config", "", "`DIR` of SecurityProfile/AgentPolicy YAML")
+	plugins := fs.String("plugins", "", "plugins `FILE` with Detector endpoints")
+	profile := fs.String("profile", "", "profile `NAME` from --config")
+	agent := fs.String("agent", "spiffe://local/developer", "identity `ID` attributed to local traffic")
 	noResp := fs.Bool("no-response-inspection", false, "inspect requests only")
-	retain := fs.String("retain-blocked-prompts", "", "append blocked prompts to this red-team regression probe file (opt-in)")
-	intelDir := fs.String("intel-dir", defaultIntelDir(env), "threat-intel cache for the malicious-package detector (CG-CODE-002)")
+	retain := fs.String("retain-blocked-prompts", "", "append blocked prompts to this red-team regression probe `FILE` (opt-in)")
+	intelDir := fs.String("intel-dir", defaultIntelDir(env), "threat-intel cache `DIR` for the malicious-package detector (CG-CODE-002)")
 	noBuiltins := fs.Bool("no-builtin-detectors", false, "turn off the built-in rules; detection comes from plugins only")
 	maxRequest := fs.Int64("max-request-bytes", guard.DefaultMaxRequestBytes, "largest request body inspected, as received or decoded; a larger one is refused with 413")
-	sessionKeys := fs.String("session-keys", env.Getenv("CIGUA_SESSION_KEYS_DIR"), "directory of session keys (one file per key id) to verify the session claims an SDK hook signs (ADR-0044)")
+	sessionKeys := fs.String("session-keys", env.Getenv("CIGUA_SESSION_KEYS_DIR"), "`DIR` of session keys (one file per key id) to verify the session claims an SDK hook signs (ADR-0044)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}

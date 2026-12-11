@@ -30,24 +30,24 @@ type stringVarer interface {
 }
 
 func (o *coverageOpts) register(fs stringVarer) {
-	fs.StringVar(&o.profile, "profile", "", "SecurityProfile YAML or name in --config (default profile when empty)")
-	fs.StringVar(&o.plugins, "plugins", "", "deployed plugins file (detectors, scanners, extractors)")
+	fs.StringVar(&o.profile, "profile", "", "SecurityProfile YAML `FILE` or name in --config (default profile when empty)")
+	fs.StringVar(&o.plugins, "plugins", "", "deployed plugins `FILE` (detectors, scanners, extractors)")
 	o.registerShared(fs)
 }
 
 // registerShared registers the flags that do not clash with scan flags.
 func (o *coverageOpts) registerShared(fs stringVarer) {
-	fs.StringVar(&o.config, "config", "", "directory of SecurityProfile/AgentPolicy/GatewayPolicy YAML (deterministic controls)")
-	fs.StringVar(&o.index, "plugin-index", "", "plugin index with the ids each plugin covers (default "+wiring.PluginIndexDefault+")")
-	fs.StringVar(&o.bench, "bench", "", "directory of Bench scorecards (default "+wiring.ScorecardDirDefault+")")
+	fs.StringVar(&o.config, "config", "", "`DIR` of SecurityProfile/AgentPolicy/GatewayPolicy YAML (deterministic controls)")
+	fs.StringVar(&o.index, "plugin-index", "", "plugin index `FILE` with the ids each plugin covers (default "+wiring.PluginIndexDefault+")")
+	fs.StringVar(&o.bench, "bench", "", "`DIR` of Bench scorecards (default "+wiring.ScorecardDirDefault+")")
 }
 
 func runCoverage(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "coverage")
 	var o coverageOpts
 	o.register(fs)
-	format := fs.String("format", "table", "table|json")
-	fs.StringVar(&o.require, "require", "", "exit 1 when an id at or above this severity is not covered (critical|high|medium)")
+	format := fs.String("format", "table", "`FORMAT`: table|json")
+	fs.StringVar(&o.require, "require", "", "exit 1 when an id at or above this `SEVERITY` is not covered (critical|high|medium)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}

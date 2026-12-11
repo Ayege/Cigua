@@ -13,10 +13,10 @@ import (
 // returns a function that sets them on a spec; Dial checks the result.
 func TransportFlags(fs *flag.FlagSet, prefix string) func(PluginSpec) PluginSpec {
 	useTLS := fs.Bool(prefix+"tls", false, "mTLS to the plugin (needs --"+prefix+"identity and the --"+prefix+"tls-* files)")
-	cert := fs.String(prefix+"tls-cert", "", "this client's certificate for mTLS to the plugin (X.509-SVID or cert-manager tls.crt)")
-	key := fs.String(prefix+"tls-key", "", "its private key")
-	bundle := fs.String(prefix+"tls-bundle", "", "trust bundle that signs the plugin's certificate")
-	identity := fs.String(prefix+"identity", "", "who the plugin must be over TLS: SPIFFE ids (trailing * allowed) or DNS names, comma-separated")
+	cert := fs.String(prefix+"tls-cert", "", "this client's certificate `FILE` for mTLS to the plugin (X.509-SVID or cert-manager tls.crt)")
+	key := fs.String(prefix+"tls-key", "", "its private key `FILE`")
+	bundle := fs.String(prefix+"tls-bundle", "", "trust bundle `FILE` that signs the plugin's certificate")
+	identity := fs.String(prefix+"identity", "", "`IDS` the plugin must present over TLS: SPIFFE ids (trailing * allowed) or DNS names, comma-separated")
 	plaintext := fs.Bool(prefix+"plaintext", false, "allow plaintext to a plugin that is not on loopback or a Unix socket (development only)")
 	return func(sp PluginSpec) PluginSpec {
 		sp.TLS, sp.Plaintext = *useTLS, *plaintext

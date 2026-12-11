@@ -37,7 +37,7 @@ func supplyCommands() []cli.Command {
 
 func runKeygen(_ context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "keygen")
-	out := fs.String("out", "cigua", "output prefix: <prefix>.key and <prefix>.pub")
+	out := fs.String("out", "cigua", "output `PREFIX`: PREFIX.key and PREFIX.pub")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
@@ -96,10 +96,10 @@ func writeEnvelope(env *cli.Env, e domain.Envelope, out string) error {
 
 func runSign(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "sign")
-	key := fs.String("key", "", "private key PEM (required)")
-	out := fs.String("o", "", "signature output (default <path>.sig.json)")
+	key := fs.String("key", "", "private key PEM `FILE` (required)")
+	out := fs.String("o", "", "signature output `FILE` (default <path>.sig.json)")
 	var ignore cli.StringList
-	fs.Var(&ignore, "ignore", "path pattern to exclude (repeatable)")
+	fs.Var(&ignore, "ignore", "path `PATTERN` to exclude (repeatable)")
 	paths, err := cli.Parse(fs, args)
 	if err != nil || len(paths) != 1 || *key == "" {
 		fmt.Fprintln(env.Err, "usage: cigua sign MODEL_PATH --key signing.key [-o model.sig.json]")
@@ -135,8 +135,8 @@ func runSign(ctx context.Context, env *cli.Env, args []string) int {
 func runVerify(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "verify")
 	var keys cli.StringList
-	fs.Var(&keys, "key", "trusted public key PEM (repeatable, required)")
-	sig := fs.String("signature", "", "signature file (default <path>.sig.json)")
+	fs.Var(&keys, "key", "trusted public key PEM `FILE` (repeatable, required)")
+	sig := fs.String("signature", "", "signature `FILE` (default <path>.sig.json)")
 	paths, err := cli.Parse(fs, args)
 	if err != nil || len(paths) != 1 || len(keys) == 0 {
 		fmt.Fprintln(env.Err, "usage: cigua verify MODEL_PATH --key signer.pub [--signature model.sig.json]")
@@ -186,10 +186,10 @@ func runAttestScan(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "attest scan")
 	var sf scanFlags
 	sf.register(fs)
-	key := fs.String("key", "", "private key PEM; omit with --predicate-only")
-	subjectDigest := fs.String("subject-digest", "", "artifact digest sha256:<hex> (default: digest of PATH if it is a file)")
-	subjectName := fs.String("subject-name", "", "subject name (default: PATH)")
-	out := fs.String("o", "", "envelope output (default stdout)")
+	key := fs.String("key", "", "private key PEM `FILE`; omit with --predicate-only")
+	subjectDigest := fs.String("subject-digest", "", "artifact `DIGEST` sha256:<hex> (default: digest of PATH if it is a file)")
+	subjectName := fs.String("subject-name", "", "subject `NAME` (default: PATH)")
+	out := fs.String("o", "", "envelope output `FILE` (default stdout)")
 	predOnly := fs.String("predicate-only", "", "write only the predicate JSON to `FILE` (for cosign attest --predicate)")
 	paths, err := cli.Parse(fs, args)
 	if err != nil || len(paths) != 1 {
@@ -295,12 +295,12 @@ var predicateAliases = map[string]string{
 
 func runAdmit(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "admit")
-	digest := fs.String("digest", "", "artifact digest sha256:<hex> (or --file)")
-	file := fs.String("file", "", "compute the digest of this file")
+	digest := fs.String("digest", "", "artifact `DIGEST` sha256:<hex> (or --file)")
+	file := fs.String("file", "", "compute the digest of this `FILE`")
 	var keys, atts, require cli.StringList
-	fs.Var(&keys, "key", "trusted public key PEM (repeatable)")
-	fs.Var(&atts, "attestation", "DSSE attestation file (repeatable)")
-	fs.Var(&require, "require", "required predicate: scan|redteam|oms|<uri> (repeatable)")
+	fs.Var(&keys, "key", "trusted public key PEM `FILE` (repeatable)")
+	fs.Var(&atts, "attestation", "DSSE attestation `FILE` (repeatable)")
+	fs.Var(&require, "require", "required `PREDICATE`: scan|redteam|oms|<uri> (repeatable)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}

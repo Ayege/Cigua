@@ -45,7 +45,7 @@ func runSkillEvaluate(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "skill evaluate")
 	var sf scanFlags
 	sf.register(fs)
-	storePath := fs.String("store", "", "trust store file (default .cigua/trust.json)")
+	storePath := fs.String("store", "", "trust store `FILE` (default .cigua/trust.json)")
 	paths, err := cli.Parse(fs, args)
 	if err != nil || len(paths) != 1 {
 		fmt.Fprintln(env.Err, "usage: cigua skill evaluate SKILL_DIR")
@@ -83,8 +83,8 @@ func runSkillEvaluate(ctx context.Context, env *cli.Env, args []string) int {
 
 func runSkillRevoke(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "skill revoke")
-	reason := fs.String("reason", "revoked by operator", "reason")
-	storePath := fs.String("store", "", "trust store file")
+	reason := fs.String("reason", "revoked by operator", "`REASON` for the decision")
+	storePath := fs.String("store", "", "trust store `FILE`")
 	pos, err := cli.Parse(fs, args)
 	if err != nil || len(pos) != 1 {
 		fmt.Fprintln(env.Err, "usage: cigua skill revoke sha256:DIGEST --reason ...")
@@ -102,7 +102,7 @@ func runSkillRevoke(ctx context.Context, env *cli.Env, args []string) int {
 
 func runSkillList(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "skill list")
-	storePath := fs.String("store", "", "trust store file")
+	storePath := fs.String("store", "", "trust store `FILE`")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}

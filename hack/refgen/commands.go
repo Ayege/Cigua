@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -129,6 +130,26 @@ func parseFlags(help string) (flags []flagDoc, synopsis []string, err error) {
 	return flags, synopsis, nil
 }
 
+// genericArgs are the argument names flag.PrintDefaults falls back to when
+// a usage names none: "string" for a string flag, "value" for any other
+// flag.Value. They say nothing about what to pass.
+var genericArgs = []string{"string", "value"}
+
+// checkArgs fails when a flag shows a generic argument name: its usage must
+// name what to pass in backquotes, such as `FILE`, `DIR` or `URL` (B459).
+func checkArgs(flags []flagDoc) error {
+	var bad []string
+	for _, f := range flags {
+		if slices.Contains(genericArgs, f.Arg) {
+			bad = append(bad, "-"+f.Name+" "+f.Arg)
+		}
+	}
+	if len(bad) > 0 {
+		return fmt.Errorf("%s: name each argument in its usage in backquotes, such as `FILE`", strings.Join(bad, ", "))
+	}
+	return nil
+}
+
 // cliCommands runs `cigua help`, then `cigua <command> -h` for each command.
 func cliCommands(bin string) ([]command, error) {
 	help, err := runHelp(bin, "help")
@@ -147,7 +168,10 @@ func cliCommands(bin string) ([]command, error) {
 		if !strings.HasPrefix(out, "Usage of ") {
 			continue // no flag set: -h is not a flag (cigua version)
 		}
-		if cmds[i].Flags, cmds[i].Usage, err = parseFlags(out); err != nil {
+		if cmds[i].Flags, cmds[i].Usage, err = parseFlags(out); err == nil {
+			err = checkArgs(cmds[i].Flags)
+		}
+		if err != nil {
 			return nil, fmt.Errorf("cigua %s -h: %w", c.Name, err)
 		}
 	}
@@ -202,6 +226,9 @@ func serversPage(dir string) ([]byte, error) {
 			return nil, err
 		}
 		flags, _, err := parseFlags(out)
+		if err == nil {
+			err = checkArgs(flags)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("%s -h: %w", name, err)
 		}

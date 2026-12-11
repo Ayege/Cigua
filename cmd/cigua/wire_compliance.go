@@ -83,19 +83,19 @@ type sources struct {
 func addSourceFlags(env *cli.Env, name string) (*sources, *flag.FlagSet) {
 	fs := cli.Flags(env, name)
 	s := &sources{}
-	fs.StringVar(&s.config, "config", "", "directory of SecurityProfile/AgentPolicy/GatewayPolicy YAML (policy evidence)")
-	fs.StringVar(&s.plugins, "plugins", "", "plugins file of the deployment (detection evidence, resolved via --plugin-index)")
-	fs.StringVar(&s.index, "plugin-index", "", "plugin index with the detection ids of each plugin (default "+wiring.PluginIndexDefault+")")
+	fs.StringVar(&s.config, "config", "", "`DIR` of SecurityProfile/AgentPolicy/GatewayPolicy YAML (policy evidence)")
+	fs.StringVar(&s.plugins, "plugins", "", "plugins `FILE` of the deployment (detection evidence, resolved via --plugin-index)")
+	fs.StringVar(&s.index, "plugin-index", "", "plugin index `FILE` with the detection ids of each plugin (default "+wiring.PluginIndexDefault+")")
 	fs.BoolVar(&s.noBuiltinScanners, "no-builtin-scanners", false, "do not count the CLI's reference scanners as detection coverage")
-	fs.Var(&s.register, "register", "AIAsset manifests with spec.register (file or directory, repeatable)")
-	fs.Var(&s.bench, "bench", "Cigua Bench scorecards (file or directory, repeatable)")
-	fs.Var(&s.redteam, "redteam", "red-team report.json (file or directory, repeatable)")
-	fs.StringVar(&s.bom, "bom", "", "CycloneDX AI-BOM (cigua bom)")
-	fs.StringVar(&s.audit, "audit", "", "audit log directory (cigua audit)")
-	fs.Var(&s.auditKeys, "audit-key", "public key trusted for audit checkpoints (repeatable)")
-	fs.Var(&s.models, "signed-model", "model path whose <path>.sig.json must verify (repeatable)")
-	fs.Var(&s.atts, "attestation", "DSSE attestation that must verify (repeatable)")
-	fs.Var(&s.trusted, "trusted-key", "public key trusted for --signed-model and --attestation (repeatable)")
+	fs.Var(&s.register, "register", "AIAsset manifests with spec.register (`PATH`, a file or directory; repeatable)")
+	fs.Var(&s.bench, "bench", "Cigua Bench scorecards (`PATH`, a file or directory; repeatable)")
+	fs.Var(&s.redteam, "redteam", "red-team report.json (`PATH`, a file or directory; repeatable)")
+	fs.StringVar(&s.bom, "bom", "", "CycloneDX AI-BOM `FILE` (cigua bom)")
+	fs.StringVar(&s.audit, "audit", "", "audit log `DIR` (cigua audit)")
+	fs.Var(&s.auditKeys, "audit-key", "public key `FILE` trusted for audit checkpoints (repeatable)")
+	fs.Var(&s.models, "signed-model", "model `PATH` whose PATH.sig.json must verify (repeatable)")
+	fs.Var(&s.atts, "attestation", "DSSE attestation `FILE` that must verify (repeatable)")
+	fs.Var(&s.trusted, "trusted-key", "public key `FILE` trusted for --signed-model and --attestation (repeatable)")
 	return s, fs
 }
 
@@ -221,9 +221,9 @@ func (f fixed) Now() time.Time { return f.t }
 
 func runComplianceReport(ctx context.Context, env *cli.Env, args []string) int {
 	s, fs := addSourceFlags(env, "compliance report")
-	framework := fs.String("framework", "", "framework id (cigua compliance frameworks)")
-	out := fs.String("o", "", "output directory: assessment-results.json (OSCAL), report.md and, with --key, the signed attestation")
-	key := fs.String("key", "", "sign the OSCAL file as an in-toto attestation with this private key")
+	framework := fs.String("framework", "", "framework `ID` (cigua compliance frameworks)")
+	out := fs.String("o", "", "output `DIR`: assessment-results.json (OSCAL), report.md and, with --key, the signed attestation")
+	key := fs.String("key", "", "sign the OSCAL file as an in-toto attestation with the private key in `FILE`")
 	failOnGap := fs.Bool("fail-on-gap", false, "exit 1 when any control has a gap")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
@@ -319,7 +319,7 @@ func signReport(ctx context.Context, keyPath, file string, r domain.ComplianceRe
 func runComplianceVerify(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "compliance verify")
 	var keys cli.StringList
-	fs.Var(&keys, "key", "trusted public key (repeatable, required)")
+	fs.Var(&keys, "key", "trusted public key `FILE` (repeatable, required)")
 	pos, err := cli.Parse(fs, args)
 	if err != nil || len(pos) != 1 || len(keys) == 0 {
 		fmt.Fprintln(env.Err, "usage: cigua compliance verify REPORT_DIR --key signer.pub")
@@ -392,7 +392,7 @@ func cell(s string) string { return strings.NewReplacer("|", "\\|", "\n", " ").R
 
 func runComplianceCards(ctx context.Context, env *cli.Env, args []string) int {
 	s, fs := addSourceFlags(env, "compliance cards")
-	out := fs.String("o", "system-cards", "output directory")
+	out := fs.String("o", "system-cards", "output `DIR`")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
@@ -460,9 +460,9 @@ type auditFlags struct {
 }
 
 func (f *auditFlags) register(fs *flag.FlagSet) {
-	fs.StringVar(&f.log, "log", "", "audit log: a directory, or s3://BUCKET/PREFIX?region=R (S3 Object Lock; AWS_* credentials)")
-	fs.StringVar(&f.rekor, "rekor", "", "Rekor URL: anchor checkpoints in the transparency log (checkpoint) or require valid receipts (verify)")
-	fs.StringVar(&f.rekorKey, "rekor-key", "", "Rekor public key PEM, to verify signed entry timestamps")
+	fs.StringVar(&f.log, "log", "", "audit log `LOCATION`: a directory, or s3://BUCKET/PREFIX?region=R (S3 Object Lock; AWS_* credentials)")
+	fs.StringVar(&f.rekor, "rekor", "", "Rekor `URL`: anchor checkpoints in the transparency log (checkpoint) or require valid receipts (verify)")
+	fs.StringVar(&f.rekorKey, "rekor-key", "", "Rekor public key PEM `FILE`, to verify signed entry timestamps")
 }
 
 func auditTrail(f auditFlags, priv string, pubs []string) (*app.AuditTrail, error) {
@@ -511,11 +511,11 @@ func runAuditAppend(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "audit append")
 	var af auditFlags
 	af.register(fs)
-	actor := fs.String("actor", "", "who acted (required)")
-	action := fs.String("action", "", "what they did (required)")
-	subject := fs.String("subject", "", "what it was done to")
+	actor := fs.String("actor", "", "`NAME`: who acted (required)")
+	action := fs.String("action", "", "`ACTION`: what they did (required)")
+	subject := fs.String("subject", "", "`SUBJECT`: what it was done to")
 	var details cli.StringList
-	fs.Var(&details, "detail", "key=value detail (repeatable)")
+	fs.Var(&details, "detail", "`KEY=VALUE` detail (repeatable)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
@@ -553,7 +553,7 @@ func runAuditCheckpoint(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "audit checkpoint")
 	var af auditFlags
 	af.register(fs)
-	key := fs.String("key", "", "private key that signs the checkpoint (required)")
+	key := fs.String("key", "", "private key `FILE` that signs the checkpoint (required)")
 	if _, err := cli.Parse(fs, args); err != nil || *key == "" {
 		fmt.Fprintln(env.Err, "usage: cigua audit checkpoint --log DIR --key signing.key")
 		return 2
@@ -577,7 +577,7 @@ func runAuditVerify(ctx context.Context, env *cli.Env, args []string) int {
 	var af auditFlags
 	af.register(fs)
 	var keys cli.StringList
-	fs.Var(&keys, "key", "public key trusted for checkpoints (repeatable, required)")
+	fs.Var(&keys, "key", "public key `FILE` trusted for checkpoints (repeatable, required)")
 	asJSON := fs.Bool("json", false, "print the result as JSON")
 	if _, err := cli.Parse(fs, args); err != nil || len(keys) == 0 {
 		fmt.Fprintln(env.Err, "usage: cigua audit verify --log DIR --key signer.pub")

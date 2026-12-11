@@ -60,17 +60,17 @@ type invFlags struct {
 func registerInv(env *cli.Env, name string) (*invFlags, *flag.FlagSet) {
 	fs := cli.Flags(env, name)
 	f := &invFlags{}
-	fs.Var(&f.paths, "path", "source tree to inventory (repeatable)")
+	fs.Var(&f.paths, "path", "source tree `DIR` to inventory (repeatable)")
 	fs.BoolVar(&f.cluster, "cluster", false, "inventory the current Kubernetes cluster (kubeconfig)")
-	fs.Var(&f.otlp, "otlp", "OTLP JSON-lines span export (OBI / OTel Collector file exporter) (repeatable)")
-	fs.Var(&f.gateways, "gateway-host", "host of the Cigua gateway; LLM calls through it are governed (repeatable)")
-	fs.StringVar(&f.custodian, "custodian", "", "Cloud Custodian output directory (deploy/custodian policies)")
+	fs.Var(&f.otlp, "otlp", "OTLP JSON-lines span export `FILE` (OBI / OTel Collector file exporter) (repeatable)")
+	fs.Var(&f.gateways, "gateway-host", "`HOST` of the Cigua gateway; LLM calls through it are governed (repeatable)")
+	fs.StringVar(&f.custodian, "custodian", "", "Cloud Custodian output `DIR` (deploy/custodian policies)")
 	fs.Var(&f.hfModels, "hf-model", "Hugging Face model `hf://ORG/REPO[@REVISION][/PATH]` to list with its author, gating, last change and pickle files under PATH (repeatable; HF_ENDPOINT and HF_TOKEN apply)")
-	fs.Var(&f.hfTrusted, "hf-trusted-author", "Hugging Face user or organization whose models count as from a known author (repeatable; CG-POS-029)")
-	fs.Var(&f.aiboms, "aibom", "CycloneDX AI-BOM written by Cisco AI BOM (cisco-aibom) or k8s-aibom, or a directory of them; merged with the other sources by asset (repeatable)")
-	fs.StringVar(&f.trustDomain, "trust-domain", "cluster.local", "SPIFFE trust domain for agent identities")
-	fs.StringVar(&f.policyNamespaces, "policy-namespaces", v1alpha1.DefaultPolicyNamespace, "with --cluster: comma-separated namespaces whose AgentPolicies count, as the operator's -policy-namespaces (ADR-0047); an AgentPolicy elsewhere covers no agent")
-	fs.StringVar(&f.trust, "trust-store", filepath.Join(".cigua", "trust.json"), "skill trust store")
+	fs.Var(&f.hfTrusted, "hf-trusted-author", "Hugging Face user or organization `NAME` whose models count as from a known author (repeatable; CG-POS-029)")
+	fs.Var(&f.aiboms, "aibom", "CycloneDX AI-BOM `FILE` written by Cisco AI BOM (cisco-aibom) or k8s-aibom, or a directory of them; merged with the other sources by asset (repeatable)")
+	fs.StringVar(&f.trustDomain, "trust-domain", "cluster.local", "SPIFFE trust `DOMAIN` for agent identities")
+	fs.StringVar(&f.policyNamespaces, "policy-namespaces", v1alpha1.DefaultPolicyNamespace, "with --cluster: comma-separated `NAMESPACES` whose AgentPolicies count, as the operator's -policy-namespaces (ADR-0047); an AgentPolicy elsewhere covers no agent")
+	fs.StringVar(&f.trust, "trust-store", filepath.Join(".cigua", "trust.json"), "skill trust store `FILE`")
 	fs.StringVar(&f.intelDir, "intel-dir", defaultIntelDir(env), "threat-intel cache `DIR` from cigua intel sync (CG-POS-012/013)")
 	return f, fs
 }
@@ -154,7 +154,7 @@ func localDiscoverer(env *cli.Env, pol ports.PolicyDecider, paths []string, trus
 func runInventory(ctx context.Context, env *cli.Env, args []string) int {
 	f, fs := registerInv(env, "inventory")
 	formats := []string{"table", "json", "bom"}
-	format := fs.String("format", "table", "output format: "+strings.Join(formats, "|")+" (CycloneDX 1.7 AI-BOM, as cigua bom)")
+	format := fs.String("format", "table", "output `FORMAT`: "+strings.Join(formats, "|")+" (CycloneDX 1.7 AI-BOM, as cigua bom)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
@@ -219,12 +219,12 @@ func keyProps(a domain.Asset) string {
 
 func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 	f, fs := registerInv(env, "posture")
-	format := fs.String("format", "table", "output format: "+strings.Join(cli.FindingFormats, "|"))
+	format := fs.String("format", "table", "output `FORMAT`: "+strings.Join(cli.FindingFormats, "|"))
 	var g gate
 	g.register(fs, "a posture finding")
 	reportOut := fs.String("policyreport", "", "also write the findings as Kubernetes PolicyReports (YAML) to `FILE`")
 	var kubescapeReports cli.StringList
-	fs.Var(&kubescapeReports, "kubescape", "Kubescape JSON report (kubescape scan --format json); its failed controls on inventoried assets join the findings (ADR-0073) (repeatable)")
+	fs.Var(&kubescapeReports, "kubescape", "Kubescape JSON report `FILE` (kubescape scan --format json); its failed controls on inventoried assets join the findings (ADR-0073) (repeatable)")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}

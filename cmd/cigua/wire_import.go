@@ -31,8 +31,8 @@ func importCommands() []cli.Command {
 func runImport(imp ports.FindingImporter) func(context.Context, *cli.Env, []string) int {
 	return func(ctx context.Context, env *cli.Env, args []string) int {
 		fs := cli.Flags(env, "import "+imp.Format())
-		format := fs.String("format", "table", "output format: "+strings.Join(cli.FindingFormats, "|"))
-		output := fs.String("o", "", "write findings to this file instead of stdout")
+		format := fs.String("format", "table", "output `FORMAT`: "+strings.Join(cli.FindingFormats, "|"))
+		output := fs.String("o", "", "write findings to `FILE` instead of stdout")
 		var g gate
 		g.register(fs, "an imported finding")
 		files, err := cli.Parse(fs, args)

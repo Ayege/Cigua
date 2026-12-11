@@ -112,7 +112,7 @@ func runPolicyTest(ctx context.Context, env *cli.Env, args []string) int {
 // every other file in DIR, signed with an ECDSA P-256 key (`cigua keygen`).
 func runPolicySign(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "policy sign")
-	key := fs.String("key", "", "private key PEM (required)")
+	key := fs.String("key", "", "private key PEM `FILE` (required)")
 	dirs, err := cli.Parse(fs, args)
 	if err != nil || len(dirs) != 1 || *key == "" {
 		fmt.Fprintln(env.Err, "usage: cigua policy sign DIR --key signing.key")
@@ -148,7 +148,7 @@ func runPolicySign(ctx context.Context, env *cli.Env, args []string) int {
 func runPolicyVerify(_ context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "policy verify")
 	var keys cli.StringList
-	fs.Var(&keys, "key", "trusted public key PEM (repeatable, required)")
+	fs.Var(&keys, "key", "trusted public key PEM `FILE` (repeatable, required)")
 	dirs, err := cli.Parse(fs, args)
 	if err != nil || len(dirs) != 1 || len(keys) == 0 {
 		fmt.Fprintln(env.Err, "usage: cigua policy verify DIR --key signer.pub")
@@ -172,13 +172,13 @@ func runPolicyVerify(_ context.Context, env *cli.Env, args []string) int {
 
 func runPluginVerify(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "plugin verify")
-	endpoint := fs.String("endpoint", "", "plugin gRPC endpoint host:port (required)")
-	kind := fs.String("kind", "detector", "plugin kind: detector | extractor")
+	endpoint := fs.String("endpoint", "", "plugin gRPC endpoint `HOST:PORT` (required)")
+	kind := fs.String("kind", "detector", "plugin `KIND`: detector | extractor")
 	transport := pluginrt.TransportFlags(fs, "")
 	budget := fs.Duration("budget", 0, "p95 latency budget (default 50ms for detectors, 2s for extractors)")
-	fixture := fs.String("fixture", "", "extractor only: sample file whose extracted text must contain --expect")
-	fixtureType := fs.String("fixture-type", "", "extractor only: media type of --fixture")
-	expect := fs.String("expect", "", "extractor only: text expected in the extraction of --fixture")
+	fixture := fs.String("fixture", "", "extractor only: sample `FILE` whose extracted text must contain --expect")
+	fixtureType := fs.String("fixture-type", "", "extractor only: media `TYPE` of --fixture")
+	expect := fs.String("expect", "", "extractor only: `TEXT` expected in the extraction of --fixture")
 	if fs.Parse(args) != nil || *endpoint == "" || (*kind != "detector" && *kind != "extractor") {
 		fmt.Fprintln(env.Err, "usage: cigua plugin verify --endpoint host:port [--kind detector|extractor]")
 		return 2
