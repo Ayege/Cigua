@@ -6,6 +6,7 @@ an injection is blocked, and "mail a@b.c" is redacted in place.
 
 import asyncio
 import base64
+from types import SimpleNamespace as NS
 
 import pytest
 from test_integrations import BAD, SEEN, media
@@ -45,6 +46,45 @@ def test_llamaindex(cigua):
                   types.DocumentBlock(data=BAD.encode(), document_mimetype="text/plain")):
         with pytest.raises(CiguaBlocked):
             h.on_event_start("llm", {"messages": [types.ChatMessage(role="user", blocks=[types.TextBlock(text="what?"), block])]})
+
+
+def test_llamaindex_local_files(cigua, tmp_path):
+    # A block given by its path is read as LlamaIndex reads it to send, and LlamaIndex then sends those bytes (B116).
+    types = pytest.importorskip("llama_index.core.base.llms.types")
+    from cigua_sdk.integrations.llamaindex import CiguaCallbackHandler
+
+    (tmp_path / "bad.png").write_bytes(PICTURE)
+    (tmp_path / "bad.txt").write_text(BAD)
+    for block in (types.ImageBlock(path=tmp_path / "bad.png"), types.DocumentBlock(path=tmp_path / "bad.txt")):
+        with pytest.raises(CiguaBlocked):
+            CiguaCallbackHandler(cigua).on_event_start("llm", {"messages": [types.ChatMessage(role="user", blocks=[block])]})
+    ok = tmp_path / "ok.txt"
+    ok.write_text("fine")
+    block = types.DocumentBlock(path=ok)
+    CiguaCallbackHandler(cigua).on_event_start("llm", {"messages": [types.ChatMessage(role="user", blocks=[block])]})
+    ok.write_text("changed after the inspection")
+    assert block.resolve_document().read() == b"fine"
+
+
+def test_semantic_kernel_chat_prompt(cigua):
+    # A rendered chat prompt goes whole, as Semantic Kernel parses it for a chat service (B116).
+    contents = pytest.importorskip("semantic_kernel.contents")
+    from cigua_sdk.integrations.semantic_kernel import cigua_filters
+
+    def render(prompt):
+        context = NS(rendered_prompt=prompt)
+        asyncio.run(cigua_filters(cigua)["prompt_rendering"](context, lambda c: asyncio.sleep(0)))
+        return context.rendered_prompt
+
+    out = render('<message role="system">be nice</message><message role="user">mail a@b.c</message>')
+    assert [m["role"] for m in SEEN[-1]["body"]["messages"]] == ["system", "user"] and SEEN[-1]["_path"] == "/v1/scan/message"
+    assert [m.content for m in contents.ChatHistory.from_rendered_prompt(out).messages] == ["be nice", "mail a[REDACTED]"]
+    with pytest.raises(CiguaBlocked):  # the picture is read, not only the text
+        render(f'<message role="user"><text>what?</text><image>{media(BAD)}</image></message>')
+    with pytest.raises(CiguaBlocked):  # a function result cannot be rewritten: a redaction blocks
+        render('<message role="tool"><function_result id="c1" name="p-f">mail a@b.c</function_result></message>')
+    kept = '<message role="user">hello</message>'
+    assert render(kept) == kept and render("plain hello") == "plain hello" and SEEN[-1]["_path"] == "/v1/scan"
 
 
 def test_autogen_core(cigua):

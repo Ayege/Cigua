@@ -9,6 +9,7 @@ denied tool call, and a tool output redacted in its own shape.
 """
 
 import asyncio
+import base64
 import json
 import subprocess
 import sys
@@ -148,6 +149,32 @@ def test_llamaindex_callback_handler_inspects_media(cigua, block):
     with pytest.raises(CiguaBlocked):  # ImageBlock, AudioBlock and DocumentBlock payloads, not only the text blocks
         CiguaCallbackHandler(cigua).on_event_start("llm", {"messages": [message]}, event_id="e")
     assert SEEN[-1]["_path"] == "/v1/scan/message" and SEEN[-1]["path"] == "/v1/chat/completions"
+
+
+def test_llamaindex_callback_handler_reads_a_local_file(cigua, tmp_path):
+    # A block given only by a local path is read, as LlamaIndex reads it to send, within a bound (B116).
+    from cigua_sdk.integrations.llamaindex import CiguaCallbackHandler
+
+    def send(block, limit=1 << 20):
+        message = NS(role=NS(value="user"), content=None, blocks=[block])
+        CiguaCallbackHandler(cigua, max_file_bytes=limit).on_event_start("llm", {"messages": [message]}, event_id="e")
+
+    bad, ok = tmp_path / "bad.txt", tmp_path / "ok.png"
+    bad.write_text(BAD)
+    ok.write_bytes(b"\x89PNG fine")
+    with pytest.raises(CiguaBlocked):
+        send(NS(block_type="document", data=None, path=bad, document_mimetype=None, url=None))
+    image = NS(block_type="image", image=None, path=ok, image_mimetype=None, url="https://example.com/x.png")
+    send(image)
+    (part,) = SEEN[-1]["body"]["messages"][0]["content"]
+    assert part["image_url"]["url"].startswith("data:image/png;base64,")  # the path, not the URL, as LlamaIndex reads them
+    assert image.image == base64.b64encode(b"\x89PNG fine")  # the model is sent the bytes inspected here
+    for block, why in ((NS(block_type="document", data=None, path=ok, document_mimetype=None), "over"),
+                       (NS(block_type="image", image=None, path=tmp_path / "gone.png", image_mimetype=None), "cannot be read"),
+                       (NS(block_type="image", image=None, path=tmp_path, image_mimetype=None), "not a regular file")):
+        with pytest.raises(CiguaBlocked) as e:
+            send(block, limit=4)
+        assert why in e.value.verdict.reasons[0]
 
 
 class LiOutput:

@@ -130,7 +130,7 @@ replace the content forwards the redacted text; one that cannot blocks:
 | LangChain callbacks | raises `CiguaBlocked` (callbacks cannot rewrite text) |
 | OpenAI Agents guardrails | the input and output guardrails trip (they cannot rewrite text); the tool output guardrail hands the model the redacted output |
 | LiteLLM guardrail | messages (`pre_call`) and the reply (`post_call`) are redacted; a streamed reply is blocked (a stream cannot be redacted) |
-| Claude Agent SDK hooks | `UserPromptSubmit` blocks; `PostToolUse` puts the redacted text in place of each string the guard redacts |
+| Claude Agent SDK hooks | `UserPromptSubmit` blocks; `PostToolUse` puts the redacted text in place of each string the guard redacts; `guarded_prompts` redacts a streamed user message in place |
 | LlamaIndex | the callback handler raises `CiguaBlocked` (it cannot rewrite text); `guard_tool` and `CiguaQueryEngine` put the redacted text in place |
 | Google ADK callbacks | request parts, the reply and tool results are redacted in place |
 | Semantic Kernel filters | the rendered prompt, a prompt function's reply and tool results are redacted in place |
@@ -287,7 +287,11 @@ The model calls of the other frameworks are sent whole too, converted to the
 provider format the guard reads, so images, audio and files in their messages
 are inspected and tool messages count as tool results: LangChain chat models
 (`convert_to_openai_messages`, as a chat request), the LlamaIndex callback
-handler (its image, audio, video and document blocks), Google ADK's
+handler (its image, audio, video and document blocks, a block given by a
+local path read as LlamaIndex reads it, up to `max_file_bytes`, 16 MiB, or
+blocked), a Semantic Kernel chat prompt (parsed with
+`ChatHistory.from_rendered_prompt`, as Semantic Kernel parses it for a chat
+service, and rendered again after a redaction), Google ADK's
 `before_model_callback` (a Gemini request, with inline data), CrewAI's
 `before_llm_call`, the AG2 / pyautogen hooks and reply function (their
 messages are OpenAI chat dicts already), and `guard_model_client` (autogen-core
@@ -296,10 +300,13 @@ redacted strings are put back in place; a redaction that changes anything
 else blocks. The replies of these hooks are inspected as text, and the tool
 calls a model asks for are decided when the tool runs, by each framework's
 tool hook or `guard_tool` (`/v1/toolcall` inspects the arguments as well).
-What these hooks cannot see is not inspected: Semantic Kernel's rendered
-prompt and the Claude Agent SDK's prompt are text, and a LlamaIndex block
-given only by a local path is not read. Route such calls through the gateway,
-or send the message to `scan_message` yourself.
+The Claude Agent SDK's `UserPromptSubmit` hook is given the prompt's text
+only; stream the prompt through `claude_agent_sdk.guarded_prompts(cigua,
+messages)` to have each user message inspected whole (a Messages API request,
+images and documents too) and redacted in place before the SDK sends it. A
+Semantic Kernel prompt without `<message>` tags is inspected as text, as a
+text service sends it. Route anything else through the gateway, or send the
+message to `scan_message` yourself.
 
 The Claude Agent SDK hooks answer for themselves when the guard gives no
 verdict: the prompt is blocked, the tool call denied, the tool output withheld

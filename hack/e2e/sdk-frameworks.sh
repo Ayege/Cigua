@@ -9,8 +9,10 @@
 #     a denied call and a blocked prompt do (B117);
 #   - litellm: the real CustomGuardrail, GuardrailRaisedException counted as
 #     an intervention (B318), redaction in real responses and streams;
-#   - LangChain, LlamaIndex, autogen-core, Google ADK and CrewAI: their own
-#     message classes converted to provider requests, media and all (B116).
+#   - LangChain, LlamaIndex, autogen-core, Google ADK, CrewAI and Semantic
+#     Kernel: their own message classes converted to provider requests, media
+#     and all, a LlamaIndex block given by its local path, a Semantic Kernel
+#     rendered chat prompt (B116).
 #
 # Nothing leaves the machine but the package downloads; the guard is the
 # tests' fake guard. Needs uv.
@@ -40,3 +42,4 @@ run llamaindex test_frameworks.py --with llama-index-core==0.14.26
 run autogen test_frameworks.py --with autogen-core==0.7.5 --with pillow==12.0.0
 run google_adk test_frameworks.py --with google-adk==2.16.0
 run crewai test_frameworks.py --with crewai==1.15.49
+run semantic_kernel test_frameworks.py --prerelease=allow --with semantic-kernel==1.47.0

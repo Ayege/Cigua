@@ -18,7 +18,7 @@ from ._text import slots
 
 
 # Request paths that name a message format for /v1/scan/message (catalog/providers.yaml).
-CHAT, RESPONSES = "/v1/chat/completions", "/v1/responses"
+CHAT, RESPONSES, MESSAGES = "/v1/chat/completions", "/v1/responses", "/v1/messages"
 
 
 def scan_each(client: CiguaScan, items: Sequence[tuple[Any, ...]], limit: int = 8) -> list[Verdict]:

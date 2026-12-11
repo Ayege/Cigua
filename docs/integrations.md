@@ -212,10 +212,10 @@ result sent as a plain PROMPT is not recorded.
 | LangChain / LangGraph | `CiguaCallbackHandler(cigua)` | chat model calls sent whole (images, audio and files too), prompts, tool calls and replies; callbacks cannot rewrite text, so a redact verdict blocks |
 | OpenAI Agents SDK | `cigua_input_guardrail`, `cigua_output_guardrail`, `cigua_tool_guardrails` (openai-agents 0.3.3 or later) | a block or redact verdict trips an agent guardrail (guardrails cannot rewrite text); the input is sent whole, so images and files are inspected. The tool guardrails ask the AgentPolicy before a function tool runs (a denial becomes the result the model reads) and inspect its output as TOOL_RESULT (the model reads the redacted output or a notice). Hosted tools, handoffs and `Agent.as_tool` do not run tool guardrails |
 | LiteLLM proxy | `cigua_sdk.integrations.litellm_guardrail.CiguaGuardrail` | each call and reply is sent whole (`/v1/scan/message`): text, images, audio, files and the tool calls of a reply, each call decided by the AgentPolicy of the guardrail's `agent` (without one, a guard with AgentPolicies blocks replies that call a tool). `pre_call` and `post_call` redact in place; a reply goes with its request's system prompt and model, for the prompt-leak rule and CG-AG-009. A streamed reply is held until it ends and inspected whole before the first chunk is sent; one the guard does not pass, or longer than `max_stream_bytes` (4 MiB), fails and sends nothing. A block raises LiteLLM's `GuardrailRaisedException` (400, logged as an intervention); no verdict stays a guardrail failure (500) |
-| Claude Agent SDK | `cigua_hooks(cigua)` | `UserPromptSubmit` (blocks, also on a redact verdict), `PreToolUse` (deny), `PostToolUse` (every string of the tool output is inspected; the strings the guard blocks or redacts are replaced in the tool's own output shape; every string but the constants the shape depends on, a short `type`, `mode`, `status` or `kind`, is withheld and the run stopped when none can be singled out or there is no verdict). The hooks fail closed themselves; register them with `on_failure="block"` as well, so a hook that fails for another reason blocks |
+| Claude Agent SDK | `cigua_hooks(cigua)`, `guarded_prompts(cigua, messages)` for a streamed prompt | `UserPromptSubmit` (blocks, also on a redact verdict), `PreToolUse` (deny), `PostToolUse` (every string of the tool output is inspected; the strings the guard blocks or redacts are replaced in the tool's own output shape; every string but the constants the shape depends on, a short `type`, `mode`, `status` or `kind`, is withheld and the run stopped when none can be singled out or there is no verdict). The hooks fail closed themselves; register them with `on_failure="block"` as well, so a hook that fails for another reason blocks |
 | LlamaIndex | `cigua_sdk.integrations.llamaindex`: `CiguaCallbackHandler`, `guard_tools`, `CiguaQueryEngine` | LLM messages sent whole (image, audio, video and document blocks too), prompts and replies (a redact verdict blocks), tool calls and outputs (wrapper), queries and answers (engine wrapper). The instrumentation API cannot block, so it has no hook |
 | Google ADK | `LlmAgent(..., **cigua_callbacks(cigua))` (`google_adk`) | the four model and tool callbacks; a model request is sent whole as a Gemini request (inline images, audio and files too); redacts in place and answers in place of what it blocks |
-| Semantic Kernel | `add_cigua_filters(kernel, cigua)` (`semantic_kernel`) | rendered prompts, function results, model-chosen function calls; streamed results are not inspected |
+| Semantic Kernel | `add_cigua_filters(kernel, cigua)` (`semantic_kernel`) | rendered prompts (a chat prompt whole, with its roles and images), function results, model-chosen function calls; streamed results are not inspected |
 | CrewAI | `register(cigua)`, `cigua_guardrail(cigua)`, `guard_tool(cigua, tool)` (`crewai`) | every LLM call (sent whole, with its images, audio and files), tool call and result, and task output. The hooks answer and never raise, because CrewAI discards what a hook raises and carries on |
 | AutoGen / AG2 (classic `ConversableAgent`) | `register(agent, cigua)`, `cigua_reply(cigua)` (`autogen`) | messages before a reply (sent whole, with their images, audio and files) and when sent; tool calls and results on the synchronous path only, so guard the tool functions too. AG2 1.x has a different API and is not covered |
 | autogen-agentchat / autogen-core | `guard_model_client(cigua, client)`, `guard_tool(cigua, tool)` (`autogen`) | model messages (sent whole, images too) and replies (a stream is held until inspected), tool calls and results |
@@ -231,10 +231,14 @@ inspected as text, and the tool calls a model asks for are decided when the
 tool runs (their tool hooks, or `guard_tool`, call `/v1/toolcall`, which
 inspects the arguments too). A structured tool output is one `/v1/scan`
 request with its strings as `parts`: the guard records it once and says
-what may stand in for each string (ADR-0072). Semantic Kernel's rendered prompt and the Claude
-Agent SDK's prompt are text, and a LlamaIndex block given only by a local
-path is not read: route such calls through the gateway, or send the message
-to `CiguaScan.scan_message` (`/v1/scan/message`) yourself.
+what may stand in for each string (ADR-0072). A LlamaIndex block given by a
+local path is read as LlamaIndex reads it to send, up to 16 MiB
+(`max_file_bytes`; a larger file or one that is not a regular file blocks the
+call), and a Semantic Kernel chat prompt is parsed as Semantic Kernel parses
+it and sent whole (B116). The Claude Agent SDK's `UserPromptSubmit` hook gets
+the prompt's text only: stream the prompt through `guarded_prompts` to have
+its images and documents inspected. Route anything else through the gateway,
+or send the message to `CiguaScan.scan_message` (`/v1/scan/message`) yourself.
 
 The hooks hold no logic of their own and import no framework; `sdk/python/tests`
 runs them against stand-ins. `hack/e2e/sdk-frameworks.sh` (nightly) runs
