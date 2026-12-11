@@ -396,7 +396,7 @@ write a CycloneDX 1.7 AI-BOM (same inputs as inventory)
 
 | Flag | Default | Description |
 |---|---|---|
-| `-aibom FILE` |  | CycloneDX AI-BOM FILE written by Cisco AI BOM (cisco-aibom) or k8s-aibom, or a directory of them; merged with the other sources by asset (repeatable) |
+| `-aibom PATH` |  | CycloneDX AI-BOM written by Cisco AI BOM (cisco-aibom) or k8s-aibom (PATH, a file or a directory of them); merged with the other sources by asset (repeatable) |
 | `-cluster` |  | inventory the current Kubernetes cluster (kubeconfig) |
 | `-custodian DIR` |  | Cloud Custodian output DIR (deploy/custodian policies) |
 | `-gateway-host HOST` |  | HOST of the Cigua gateway; LLM calls through it are governed (repeatable) |
@@ -612,7 +612,7 @@ local guard: inspect AI assistant / agent traffic to an LLM or MCP upstream
 
 | Flag | Default | Description |
 |---|---|---|
-| `-agent ID` | `"spiffe://local/developer"` | identity ID attributed to local traffic |
+| `-agent ID` | `"spiffe://local/developer"` | SPIFFE ID attributed to local traffic |
 | `-config DIR` |  | DIR of SecurityProfile/AgentPolicy YAML |
 | `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR for the malicious-package detector (CG-CODE-002) |
 | `-listen ADDR` | `"127.0.0.1:8787"` | listen ADDR |
@@ -670,7 +670,7 @@ refresh the threat-intel cache (OSV: vulnerable and malicious AI packages, MCP s
 | `-no-watchlist` |  | skip the built-in AI package watchlist (catalog/ai-packages.yaml) |
 | `-npm-names-url URL` | `"https://registry.npmjs.org/all-the-package-names/latest"` | registry metadata URL of the all-the-package-names npm package, or a mirror |
 | `-osv-url URL` | `"https://api.osv.dev"` | OSV API base URL (mirror or proxy) |
-| `-path PATH` |  | also sync the packages and MCP servers found in the tree at PATH (repeatable) |
+| `-path DIR` |  | also sync the packages and MCP servers found in the source tree DIR (repeatable) |
 | `-pypi-names-url URL` | `"https://pypi.org/simple/"` | PyPI Simple API (PEP 691) URL or mirror |
 | `-report FILE` |  | write new and updated advisories as Markdown to FILE |
 | `-timeout duration` | `5m0s` | overall timeout |
@@ -681,7 +681,7 @@ discover AI assets (paths, cluster, traffic, cloud) as a table, JSON or AI-BOM
 
 | Flag | Default | Description |
 |---|---|---|
-| `-aibom FILE` |  | CycloneDX AI-BOM FILE written by Cisco AI BOM (cisco-aibom) or k8s-aibom, or a directory of them; merged with the other sources by asset (repeatable) |
+| `-aibom PATH` |  | CycloneDX AI-BOM written by Cisco AI BOM (cisco-aibom) or k8s-aibom (PATH, a file or a directory of them); merged with the other sources by asset (repeatable) |
 | `-cluster` |  | inventory the current Kubernetes cluster (kubeconfig) |
 | `-custodian DIR` |  | Cloud Custodian output DIR (deploy/custodian policies) |
 | `-format FORMAT` | `"table"` | output FORMAT: table\|json\|bom (CycloneDX 1.7 AI-BOM, as cigua bom) |
@@ -717,14 +717,14 @@ serve Cigua as an MCP server (stdio) for AI coding assistants
 
 scaffold a Python Detector plugin (SDK wiring, detector, tests, README)
 
-Usage: `cigua plugin new NAME --detection ID [--dir DIR] [--sdk PATH]`
+Usage: `cigua plugin new NAME --detection ID [--dir DIR] [--sdk DIR]`
 
 | Flag | Default | Description |
 |---|---|---|
 | `-detection ID` |  | catalog detection ID the plugin reports, e.g. CG-DLP-002 (see cigua catalog) |
 | `-dir DIR` |  | DIR to create (default: ./NAME) |
 | `-listen ADDR` | `"127.0.0.1:50061"` | ADDR the generated plugin serves on |
-| `-sdk PATH` |  | PATH to a Cigua checkout's sdk/python (default: found from the current directory, else the GitHub repository) |
+| `-sdk DIR` |  | a Cigua checkout's sdk/python DIR (default: found from the current directory, else the GitHub repository) |
 
 ## cigua plugin verify
 
@@ -783,7 +783,7 @@ evaluate AI posture rules over the inventory; PolicyReports
 
 | Flag | Default | Description |
 |---|---|---|
-| `-aibom FILE` |  | CycloneDX AI-BOM FILE written by Cisco AI BOM (cisco-aibom) or k8s-aibom, or a directory of them; merged with the other sources by asset (repeatable) |
+| `-aibom PATH` |  | CycloneDX AI-BOM written by Cisco AI BOM (cisco-aibom) or k8s-aibom (PATH, a file or a directory of them); merged with the other sources by asset (repeatable) |
 | `-cluster` |  | inventory the current Kubernetes cluster (kubeconfig) |
 | `-custodian DIR` |  | Cloud Custodian output DIR (deploy/custodian policies) |
 | `-fail-on SEVERITY` |  | exit 1 when a posture finding is at or above this SEVERITY: info\|low\|medium\|high\|critical |
@@ -992,7 +992,7 @@ web console: approvals, alerts, findings, activity, tool calls, agents, routes, 
 | `-policy-namespaces NAMESPACES` | `"cigua-system"` | cluster mode: comma-separated NAMESPACES whose SecurityProfiles, AgentPolicies, GatewayPolicies and AgentQuarantines count, as the operator's -policy-namespaces (ADR-0047); objects elsewhere are not shown |
 | `-prometheus URL` |  | Prometheus base URL for guard metrics |
 | `-scan-api URL` |  | cigua-guard Scan API URL for approvals; the approver key is read from CIGUA\_CONSOLE\_APPROVER\_KEY |
-| `-scorecards DIR` | `"bench/scorecards"` | Cigua Bench scorecard DIR |
+| `-scorecards DIR` | `$CIGUA_SCORECARDS, else bench/scorecards in the working directory, else the image's /usr/share/cigua/scorecards` | Cigua Bench scorecard DIR |
 | `-store-api URL` |  | findings store URL (a guard with -store-dir, or cigua-store) for search and activity; the query key is read from CIGUA\_CONSOLE\_QUERY\_KEY |
 | `-trust FILE` | `".cigua/trust.json"` | FILE: the local skill trust store (cigua skill evaluate); cluster mode reads SkillTrust |
 | `-views-file FILE` |  | FILE: saved views added to catalog/views.yaml (same format; a shipped name is refused); give the store the same file with -views-file |

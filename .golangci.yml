@@ -52,7 +52,8 @@ linters:
             - pkg: github.com/ayege/cigua/adapters/outbound/flowstore
               desc: only the core reads and writes flow state; inbound adapters report facts
         # hack/arch-lint's test-helper rule (B432): only test files, and the
-        # helpers themselves, import them. arch-lint holds the list.
+        # helpers themselves, import them. arch-lint holds the list, and its
+        # TestDepguardMirrorsTestHelpers fails when this rule differs from it.
         no-test-helpers:
           files: ["$all", "!$test", "!**/core/ports/fakes/**", "!**/credtest/**", "!**/flowstoretest/**", "!**/sessionstoretest/**"]
           deny:

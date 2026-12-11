@@ -179,10 +179,10 @@ unmeasured, external suites beat internal ones, then the higher F1, as
 then does not run. The choice is made when the guard loads its profiles,
 at start and on each reload, from the scorecards it read at start
 (`$CIGUA_SCORECARDS`, else `bench/scorecards` in the working directory,
-else the image's `/usr/share/cigua/scorecards`, the order `cigua coverage`
-and the operator use too, B458; a
-new scorecard takes effect at restart, and a plugin that was down at
-start is a candidate from the next profile reload): an unmeasured
+else the image's `/usr/share/cigua/scorecards`, the order `cigua coverage`,
+the console and the operator use too, B458; a new scorecard takes effect
+at restart, and a plugin that was down at start is a candidate from the
+next profile reload): an unmeasured
 detector never qualifies, and when none qualifies, or the chosen
 detector does not handle the content's direction, every detector that
 implements the id counts, as without the field. `cigua coverage` rates the

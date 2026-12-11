@@ -139,19 +139,7 @@ func mismatch(signed, disk map[string]string) error {
 	if signed == nil {
 		return errors.New(msg + " (files added, removed or modified)")
 	}
-	var modified, added, removed []string
-	for name, d := range disk {
-		if s, ok := signed[name]; !ok {
-			added = append(added, name)
-		} else if s != d {
-			modified = append(modified, name)
-		}
-	}
-	for name := range signed {
-		if _, ok := disk[name]; !ok {
-			removed = append(removed, name)
-		}
-	}
+	modified, added, removed := diffDigests(signed, disk)
 	var parts []string
 	for _, k := range []struct {
 		verb  string
@@ -160,7 +148,6 @@ func mismatch(signed, disk map[string]string) error {
 		if len(k.names) == 0 {
 			continue
 		}
-		sort.Strings(k.names)
 		quoted := make([]string, 0, maxNamed)
 		for _, n := range k.names[:min(len(k.names), maxNamed)] {
 			quoted = append(quoted, strconv.Quote(n))

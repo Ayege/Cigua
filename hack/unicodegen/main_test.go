@@ -102,7 +102,7 @@ func TestGenerateNamesScriptsAndInputs(t *testing.T) {
 
 // The letter and script filters come from Go's unicode tables, so another
 // Unicode version than Go's would mix two versions.
-func TestRunRefusesAnotherUnicodeVersion(t *testing.T) {
+func TestSourceRefusesAnotherUnicodeVersion(t *testing.T) {
 	if _, err := source("1.1.0", t.TempDir()); err == nil || !strings.Contains(err.Error(), unicode.Version) {
 		t.Fatalf("err = %v, want a refusal naming Go's Unicode version", err)
 	}

@@ -68,4 +68,5 @@ the tree (hidden directories, `testdata`, `vendor` and `node_modules` are
 skipped), except inside the helpers themselves (a contract suite runs over
 the fakes). The list of helpers is `testHelpers` in `hack/arch-lint`; a test
 fails when a listed helper no longer exists, and a new helper package is
-added there. depguard mirrors it (`no-test-helpers` in `.golangci.yml`).
+added there. depguard mirrors it (`no-test-helpers` in `.golangci.yml`),
+and a test fails when the two lists differ.

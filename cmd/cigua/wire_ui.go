@@ -48,7 +48,7 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 	policyNS := fs.String("policy-namespaces", v1alpha1.DefaultPolicyNamespace, "cluster mode: comma-separated `NAMESPACES` whose SecurityProfiles, AgentPolicies, GatewayPolicies and AgentQuarantines count, as the operator's -policy-namespaces (ADR-0047); objects elsewhere are not shown")
 	scan := fs.String("scan-api", env.Getenv("CIGUA_CONSOLE_SCAN_API"), "cigua-guard Scan API `URL` for approvals; the approver key is read from CIGUA_CONSOLE_APPROVER_KEY")
 	prom := fs.String("prometheus", env.Getenv("CIGUA_CONSOLE_PROMETHEUS"), "Prometheus base `URL` for guard metrics")
-	scorecards := fs.String("scorecards", "bench/scorecards", "Cigua Bench scorecard `DIR`")
+	scorecards := fs.String("scorecards", "", "Cigua Bench scorecard `DIR` (default "+wiring.ScorecardDirDefault+")")
 	storeAPI := fs.String("store-api", env.Getenv("CIGUA_CONSOLE_STORE_API"), "findings store `URL` (a guard with -store-dir, or cigua-store) for search and activity; the query key is read from CIGUA_CONSOLE_QUERY_KEY")
 	complianceDir := fs.String("compliance", "", "`DIR`: an evidence report directory (cigua compliance report -o), or a directory of them")
 	intelDir := fs.String("intel", defaultIntelDir(env), "`DIR`: the threat-intel cache (cigua intel sync); used when it exists or is given")
@@ -98,8 +98,12 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 		src.Cluster = c
 		src.PolicyNamespaces = v1alpha1.PolicyNamespaces(v1alpha1.DefaultPolicyNamespace, *policyNS)
 	}
-	if st, err := os.Stat(*scorecards); err == nil && st.IsDir() {
-		src.Scorecards, src.ScorecardsDir = store.Scorecards{Dir: *scorecards}, *scorecards
+	// The scorecards are found as cigua coverage finds them (B458); a
+	// --scorecards that is not a directory leaves them unconfigured.
+	if dir := wiring.ScorecardDir(*scorecards); dir != "" {
+		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+			src.Scorecards, src.ScorecardsDir = store.Scorecards{Dir: dir}, dir
+		}
 	}
 	// Optional local sources: used when given explicitly or when they exist.
 	given := map[string]bool{}

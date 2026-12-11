@@ -31,7 +31,7 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 	config := fs.String("config", "", "`DIR` of SecurityProfile/AgentPolicy YAML")
 	plugins := fs.String("plugins", "", "plugins `FILE` with Detector endpoints")
 	profile := fs.String("profile", "", "profile `NAME` from --config")
-	agent := fs.String("agent", "spiffe://local/developer", "identity `ID` attributed to local traffic")
+	agent := fs.String("agent", "spiffe://local/developer", "SPIFFE `ID` attributed to local traffic")
 	noResp := fs.Bool("no-response-inspection", false, "inspect requests only")
 	retain := fs.String("retain-blocked-prompts", "", "append blocked prompts to this red-team regression probe `FILE` (opt-in)")
 	intelDir := fs.String("intel-dir", defaultIntelDir(env), "threat-intel cache `DIR` for the malicious-package detector (CG-CODE-002)")
