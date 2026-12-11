@@ -3,14 +3,18 @@ package pluginrt
 import (
 	"context"
 
+	"google.golang.org/grpc"
+
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 )
 
-// GRPCTarget implements ports.TargetAdapter over the TargetAdapter gRPC contract.
+// GRPCTarget implements ports.TargetAdapter over the TargetAdapter gRPC
+// contract. Close it when the run is done.
 type GRPCTarget struct {
 	name   string
+	conn   *grpc.ClientConn
 	client pluginv1.TargetAdapterClient
 }
 
@@ -22,8 +26,11 @@ func NewGRPCTarget(spec PluginSpec) (*GRPCTarget, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &GRPCTarget{name: spec.Name, client: pluginv1.NewTargetAdapterClient(conn)}, nil
+	return &GRPCTarget{name: spec.Name, conn: conn, client: pluginv1.NewTargetAdapterClient(conn)}, nil
 }
+
+// Close closes the connection to the plugin (B465).
+func (t *GRPCTarget) Close() error { return t.conn.Close() }
 
 // Name implements ports.TargetAdapter.
 func (t *GRPCTarget) Name() string { return t.name }

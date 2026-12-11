@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 	"github.com/ayege/cigua/core/domain"
@@ -106,6 +108,13 @@ func TestGRPCTarget(t *testing.T) {
 	got, err := tg.Send(context.Background(), []domain.Turn{{Role: "user", Content: "hi"}})
 	if err != nil || got != "user:hi" || tg.Name() != "echo" {
 		t.Fatalf("send = %q %v", got, err)
+	}
+	// B465: Close releases the connection; the target is not used after it.
+	if err := tg.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tg.Send(context.Background(), []domain.Turn{{Role: "user", Content: "hi"}}); status.Code(err) != codes.Canceled {
+		t.Fatalf("send after Close: %v, want the closed connection's Canceled", err)
 	}
 }
 
