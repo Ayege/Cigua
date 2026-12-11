@@ -327,7 +327,7 @@ class _QuarantineRequired(TypedDict):
     reason: str
     by: str
     since: str
-    # crd or api.
+    # crd or api; guard for the hold of every agent (agent `*`) while the guard has not read the quarantine store yet.
     source: str
 
 

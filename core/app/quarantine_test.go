@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -484,6 +485,89 @@ func TestQuarantineStoreErrorKeepsLast(t *testing.T) {
 	if _, ok := cold.Get(""); ok {
 		t.Fatal("a request without an identity is not an agent's")
 	}
+}
+
+// B344: the cold-start hold is visible. Until the guard has read the shared
+// store once it holds every agent identity; List shows that as one entry
+// for "*" (to every caller, since it holds each caller's agents too), and
+// OnHold reports its start and its end once each.
+func TestColdStartHoldIsListedAndReported(t *testing.T) {
+	clk := &fakes.Clock{T: t0}
+	st := &flakyStore{listErr: errors.New("not synced")}
+	var held []bool
+	q := &Quarantines{Clock: clk, Store: st, OnHold: func(h bool) { held = append(held, h) }}
+	for range 3 {
+		if _, ok := q.Get("spiffe://a/b"); !ok {
+			t.Fatal("a guard that never read the list must hold agent traffic")
+		}
+	}
+	clk.T = t0.Add(time.Second)
+	for _, l := range [][]domain.Quarantine{q.List(), q.ListWithin("spiffe://a/b*")} {
+		if len(l) != 1 || l[0].Agent != "*" || l[0].Source != "guard" || l[0].By != "cigua-guard" ||
+			!strings.Contains(l[0].Reason, "could not be read") || !l[0].Since.Equal(t0) {
+			t.Fatalf("the hold must be listed as one entry for every agent since it began: %+v", l)
+		}
+	}
+	if fmt.Sprint(held) != "[true]" {
+		t.Fatalf("the start of the hold must be reported once: %v", held)
+	}
+	st.listErr = nil
+	if _, ok := q.Get("spiffe://a/b"); ok {
+		t.Fatal("the hold outlived the first read")
+	}
+	if l := q.List(); len(l) != 0 {
+		t.Fatalf("the hold is still listed: %+v", l)
+	}
+	// A later read error keeps the last list: no hold.
+	st.listErr = errors.New("cache read timed out")
+	q.Get("spiffe://a/b")
+	if l := q.List(); len(l) != 0 || fmt.Sprint(held) != "[true false]" {
+		t.Fatalf("the end of the hold must be reported once: %v, list %+v", held, l)
+	}
+}
+
+// The hold's start and end are reported in order under concurrent checks
+// while the store's first read succeeds: a reported start always gets its
+// end.
+func TestColdStartHoldReportsUnderConcurrency(t *testing.T) {
+	for range 50 {
+		st := &switchedStore{}
+		st.err.Store(errors.New("not synced"))
+		var mu sync.Mutex
+		var held []bool
+		q := &Quarantines{Clock: &fakes.Clock{T: t0}, Store: st, OnHold: func(h bool) { mu.Lock(); held = append(held, h); mu.Unlock() }}
+		var wg sync.WaitGroup
+		for i := range 8 {
+			wg.Go(func() {
+				for j := range 20 {
+					if i == 0 && j == 10 {
+						st.err.Store(errNone)
+					}
+					q.Get("spiffe://a/b")
+				}
+			})
+		}
+		wg.Wait()
+		q.Get("spiffe://a/b")
+		if got := fmt.Sprint(held); got != "[true false]" && got != "[]" {
+			t.Fatalf("hold reports out of order or unmatched: %s", got)
+		}
+	}
+}
+
+var errNone = errors.New("")
+
+// switchedStore lists nothing, or fails with err (errNone: no error).
+type switchedStore struct {
+	sharedQuarantines
+	err atomic.Value
+}
+
+func (s *switchedStore) List(ctx context.Context) ([]domain.Quarantine, error) {
+	if err := s.err.Load().(error); err != errNone {
+		return nil, err
+	}
+	return s.sharedQuarantines.List(ctx)
 }
 
 // An expiry is written to the audit log that holds the manual quarantine

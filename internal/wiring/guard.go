@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -143,6 +144,21 @@ type GuardOptions struct {
 	// MaxRequestBytes is the largest request the guard inspects, as
 	// received or decoded (B317; default guard.DefaultMaxRequestBytes).
 	MaxRequestBytes int64
+}
+
+// quarantineHold logs the start and the end of the cold-start hold and sets
+// its gauge (B344).
+func quarantineHold(metrics *guard.Metrics, held bool) {
+	v := 0.0
+	if held {
+		v = 1
+		slog.Warn("the quarantine store has not been read yet: the traffic of every agent identity is held until it is")
+	} else {
+		slog.Info("the quarantine store was read: agent traffic is no longer held")
+	}
+	if metrics != nil {
+		metrics.QuarantineHold.Set(v)
+	}
 }
 
 // SharedState is guard state shared across replicas. Nil fields fall back
@@ -584,6 +600,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 			reasoning.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("reasoning_" + op).Inc() }
 		}
 	}
+	quarantines.OnHold = func(held bool) { quarantineHold(metrics, held) }
 	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, Store: pubs.store, opts: o, policy: pol,
 		selectDetectors: selectDetectors, plugins: dets}
 	g.snap.Store(sn)

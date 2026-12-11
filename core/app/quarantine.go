@@ -34,6 +34,11 @@ type Quarantines struct {
 	// stored entry could not be ended, and with "audit" when the audit log
 	// refused the record of a release by expiry. Optional.
 	OnError func(op string)
+	// OnHold is called with true when the guard starts holding every agent
+	// identity because it has not read the shared store yet, and with false
+	// when the first read ends that hold: once each, in that order (B344).
+	// Optional.
+	OnHold func(held bool)
 
 	mu      sync.Mutex
 	runtime map[string]domain.Quarantine
@@ -58,6 +63,12 @@ type Quarantines struct {
 	// lastStored is the last list read from the shared store: a read error
 	// keeps it rather than lifting every stored quarantine (B80).
 	lastStored atomic.Pointer[[]domain.Quarantine]
+	// holdNoted is the cold-start hold as reported through OnHold: 0 not
+	// reported, 1 its start reported, 2 done (B344). It changes under
+	// holdMu; heldSince is when the hold was first seen (Unix nanoseconds).
+	holdNoted atomic.Int32
+	heldSince atomic.Int64
+	holdMu    sync.Mutex
 }
 
 const (
@@ -225,7 +236,7 @@ func (q *Quarantines) Get(agent string) (domain.Quarantine, bool) {
 	if store != nil {
 		es, read := q.stored(store, now)
 		if !read {
-			return domain.Quarantine{Agent: agent, Reason: storeUnread, By: guardActor}, true
+			return q.hold(agent, now), true
 		}
 		for _, e := range es {
 			if e.Agent == agent {
@@ -243,12 +254,17 @@ func (q *Quarantines) Get(agent string) (domain.Quarantine, bool) {
 
 // ListWithin is List for a caller bound to the identity pattern scope ("" for
 // any agent): another agent's quarantine and reason are not listed, as for
-// approvals (B130).
+// approvals (B130). The cold-start hold holds the caller's agents too, so it
+// is listed to every caller.
 func (q *Quarantines) ListWithin(scope string) []domain.Quarantine {
-	return slices.DeleteFunc(q.List(), func(e domain.Quarantine) bool { return !domain.InScope(scope, e.Agent) })
+	return slices.DeleteFunc(q.List(), func(e domain.Quarantine) bool {
+		return e.Source != holdSource && !domain.InScope(scope, e.Agent)
+	})
 }
 
-// List returns the live entries, sorted by agent.
+// List returns the live entries, sorted by agent. While the shared store has
+// not been read, every agent is held, and List shows that hold as one entry
+// for "*" with source "guard" (B344).
 func (q *Quarantines) List() []domain.Quarantine {
 	if q == nil {
 		return nil
@@ -276,7 +292,10 @@ func (q *Quarantines) List() []domain.Quarantine {
 		}
 	}
 	if store != nil {
-		es, _ := q.stored(store, now)
+		es, read := q.stored(store, now)
+		if !read {
+			out = append(out, q.hold("*", now))
+		}
 		add(es)
 	}
 	add(crd)
@@ -350,7 +369,60 @@ const (
 	storeUnread = "the quarantine store could not be read yet; agent traffic is held until it can be"
 	// guardActor is who holds and releases on the guard's own account.
 	guardActor = "cigua-guard"
+	// holdSource is the source of the cold-start hold's entry (B344).
+	holdSource = "guard"
 )
+
+// hold is the entry that holds agent while the shared store has not been
+// read (agent "*" in a listing: every agent), since the hold began (now
+// when it was not reported).
+func (q *Quarantines) hold(agent string, now time.Time) domain.Quarantine {
+	since := now
+	if ns := q.heldSince.Load(); ns != 0 {
+		since = time.Unix(0, ns).UTC()
+	}
+	return domain.Quarantine{Agent: agent, Reason: storeUnread, By: guardActor, Source: holdSource, Since: since}
+}
+
+// holdStarted reports the start of the cold-start hold once, at now. The
+// state is set before lastStored is read, so a first read that succeeds
+// meanwhile either is seen here (no hold to report) or sees the state and
+// reports the end (holdEnded).
+func (q *Quarantines) holdStarted(now time.Time) {
+	if q.holdNoted.Load() != 0 {
+		return
+	}
+	q.holdMu.Lock()
+	defer q.holdMu.Unlock()
+	if q.holdNoted.Load() != 0 {
+		return
+	}
+	q.holdNoted.Store(1)
+	if q.lastStored.Load() != nil {
+		q.holdNoted.Store(2)
+		return
+	}
+	q.heldSince.Store(now.UnixNano())
+	if q.OnHold != nil {
+		q.OnHold(true)
+	}
+}
+
+// holdEnded reports the end of a reported hold once: the store was read.
+func (q *Quarantines) holdEnded() {
+	if q.holdNoted.Load() != 1 {
+		return
+	}
+	q.holdMu.Lock()
+	defer q.holdMu.Unlock()
+	if q.holdNoted.Load() != 1 {
+		return
+	}
+	q.holdNoted.Store(2)
+	if q.OnHold != nil {
+		q.OnHold(false)
+	}
+}
 
 // stored returns the live entries of the shared store and queues the expiry
 // of the others. The store ends them (ports.QuarantineStore.Expire): what
@@ -366,11 +438,13 @@ func (q *Quarantines) stored(store ports.QuarantineStore, now time.Time) (out []
 		q.failed("list")
 		last := q.lastStored.Load()
 		if last == nil {
+			q.holdStarted(now)
 			return nil, false
 		}
 		es = *last
 	} else {
 		q.lastStored.Store(&es)
+		q.holdEnded()
 	}
 	out = make([]domain.Quarantine, 0, len(es))
 	var expired []domain.Quarantine

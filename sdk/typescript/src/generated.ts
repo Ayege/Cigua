@@ -277,7 +277,7 @@ export interface Quarantine {
   reason: string;
   by: string;
   since: string;
-  /** crd or api. */
+  /** crd or api; guard for the hold of every agent (agent `*`) while the guard has not read the quarantine store yet. */
   source: string;
   until?: string;
 }

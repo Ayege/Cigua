@@ -1341,7 +1341,9 @@ components:
         by: {type: string}
         since: {type: string, format: date-time}
         source:
-          description: crd or api.
+          description: >-
+            crd or api; guard for the hold of every agent (agent `*`) while
+            the guard has not read the quarantine store yet.
           type: string
         until: {type: string, format: date-time}
 
