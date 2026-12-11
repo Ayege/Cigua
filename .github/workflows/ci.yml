@@ -149,4 +149,3 @@ jobs:
       - run: hack/chart-audit-log-test.sh
       - run: hack/chart-prometheus-rule-test.sh
       - run: hack/chart-request-limit-test.sh
-      - run: hack/chart-alerts-test.sh

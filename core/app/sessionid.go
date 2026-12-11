@@ -333,12 +333,11 @@ func (s *SessionIdentity) verifyClaim(pol domain.AgentPolicy, agent, token strin
 // it. An error names the act by its path in the claim (act, act.act, ...),
 // so a refused earlier actor does not read as the parent (B474).
 func checkClaimActor(act claimActor, pos int, agent, kid string, policyOf func(string) (domain.AgentPolicy, bool)) error {
-	path := strings.TrimSuffix(strings.Repeat("act.", pos), ".")
 	if act.Sub == "" {
-		return claimError("%s names no agent (sub)", path)
+		return claimError("%s names no agent (sub)", actPath(pos))
 	}
 	if err := ValidSessionID(act.Sid); err != nil {
-		return claimError("%s session id: %v", path, err)
+		return claimError("%s session id: %v", actPath(pos), err)
 	}
 	if act.Sub == agent {
 		return nil
@@ -348,8 +347,12 @@ func checkClaimActor(act claimActor, pos int, agent, kid string, policyOf func(s
 			return nil
 		}
 	}
-	return claimError("%s: the AgentPolicy of %s does not name key %q", path, act.Sub, kid)
+	return claimError("%s: the AgentPolicy of %s does not name key %q", actPath(pos), act.Sub, kid)
 }
+
+// actPath is the path of the act at pos in a claim: act, act.act, ... It is
+// built for an error only, so an accepted claim costs no allocation.
+func actPath(pos int) string { return strings.TrimSuffix(strings.Repeat("act.", pos), ".") }
 
 func decodeClaimPart(enc *base64.Encoding, part string, v any) error {
 	b, err := enc.DecodeString(part)
