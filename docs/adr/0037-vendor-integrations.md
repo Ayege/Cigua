@@ -262,3 +262,11 @@ parameter has no default.
   replaces the earlier "no proxy" rule, which made the fetcher unusable on
   networks where only a proxy reaches the internet; the residual (the proxy
   resolves again) is T265.
+- **MLflow aliases** (`MODEL@ALIAS`) are resolved through
+  `registered-models/alias` and the artifact is pinned to the version, so an
+  attestation never names a mutable alias. Artifact stores the tracking
+  server does not proxy stay refused: each is a cloud object store with its
+  own credentials and listing API (S3, GCS, Azure Blob, DBFS), so following
+  them would mean a cloud SDK or a hand-written signer per store, and the
+  `--serve-artifacts` proxy already serves them under the server's access
+  control.

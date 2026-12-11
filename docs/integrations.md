@@ -305,7 +305,7 @@ the tutorial [Sign and verify a model](guides/11-sign-and-verify-a-model.md).
 | Registry | Reference | Environment |
 |---|---|---|
 | Hugging Face Hub | `hf://ORG/REPO[@REVISION][/PATH]` | `HF_TOKEN`, `HF_ENDPOINT` |
-| MLflow Model Registry | `mlflow://MODEL/VERSION` or `models:/MODEL/VERSION` | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_TOKEN` (or `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD`) |
+| MLflow Model Registry | `mlflow://MODEL/VERSION` or `models:/MODEL/VERSION`, or `MODEL@ALIAS` in either form | `MLFLOW_TRACKING_URI`, `MLFLOW_TRACKING_TOKEN` (or `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD`) |
 | Kubeflow Model Registry | `kfmr://REGISTERED_MODEL/VERSION` | `CIGUA_KFMR_URL`, `CIGUA_KFMR_TOKEN` |
 | OCI (ECR, Artifact Registry, ACR, Harbor, GHCR) | `oci://HOST/REPO[:TAG][@sha256:HEX]` | `CIGUA_REGISTRY_USERNAME`, `CIGUA_REGISTRY_PASSWORD`, or `CIGUA_REGISTRY_AUTH_FILE` (default `$DOCKER_CONFIG/config.json` or `~/.docker/config.json`: credential helpers and `auths`), `CIGUA_REGISTRY_PLATFORM` |
 | HTTPS file | `https://HOST/PATH` | none |
@@ -316,8 +316,13 @@ cigua scan oci://harbor.example.com/models/fraud:v1
 ```
 
 - A token is never part of a reference.
-- MLflow needs the tracking server to serve artifacts
-  (`mlflow server --serve-artifacts`); a model stored elsewhere is refused.
+- MLflow: an alias (`models:/fraud@champion`) is resolved to its version
+  number, and the artifact is pinned to that version
+  (`mlflow://fraud/3`), because an alias can move. The tracking server must
+  serve artifacts (`mlflow server --serve-artifacts`). A model stored
+  elsewhere (`s3://`, `gs://`, `wasbs://`, `dbfs:/`, `file://`) is refused:
+  reading it needs that cloud's credentials and listing API, which the
+  server's proxy already applies with its own access control.
 - Kubeflow stores only a URI. Cigua follows it when it is `oci://`, `hf://`
   or `https://`, and refuses any other scheme.
 - OCI credentials: ECR uses user `AWS` and the output of

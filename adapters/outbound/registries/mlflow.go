@@ -17,8 +17,15 @@ import (
 // MLflow fetches a registered model version through an MLflow tracking
 // server (REST API 2.0) and its mlflow-artifacts proxy.
 //
-// Reference: mlflow://MODEL/VERSION or models:/MODEL/VERSION. VERSION is a
-// number. Percent-encode special characters of MODEL (a space is %20).
+// Reference: mlflow://MODEL/VERSION, models:/MODEL/VERSION, or MODEL@ALIAS
+// in either form. VERSION is a number; an alias is resolved to its version,
+// which the artifact is pinned to. Percent-encode special characters of
+// MODEL (a space is %20).
+//
+// An artifact store the tracking server does not proxy (s3://, gs://,
+// wasbs://, dbfs:/, file://) is refused: reading it needs the cloud's own
+// credentials and listing API, which the server's --serve-artifacts proxy
+// already applies.
 type MLflow struct {
 	BaseURL     string // tracking server; never taken from the reference
 	TokenEnv    string // bearer token variable
@@ -34,8 +41,10 @@ type MLflow struct {
 var _ ports.ArtifactFetcher = (*MLflow)(nil)
 
 // ModelVersionRef names a model version in MLflow or Kubeflow Model Registry.
+// Alias is MLflow's MODEL@ALIAS; Version is then empty until it is resolved.
 type ModelVersionRef struct {
 	Model, Version string
+	Alias          string
 }
 
 const (
@@ -44,8 +53,10 @@ const (
 	maxRegistryName = 256
 )
 
-// ParseMLflowRef parses mlflow://MODEL/VERSION and models:/MODEL/VERSION.
+// ParseMLflowRef parses mlflow://MODEL/VERSION and models:/MODEL/VERSION,
+// and MODEL@ALIAS in either form (split at the last "@", as MLflow does).
 func ParseMLflowRef(ref string) (ModelVersionRef, error) {
+	const want = "want mlflow://MODEL/VERSION or mlflow://MODEL@ALIAS"
 	var rest string
 	switch {
 	case hasPrefixFold(ref, mlflowPrefix):
@@ -53,21 +64,52 @@ func ParseMLflowRef(ref string) (ModelVersionRef, error) {
 	case hasPrefixFold(ref, modelsPrefix):
 		rest = ref[len(modelsPrefix):]
 	default:
-		return ModelVersionRef{}, fmt.Errorf("%w: want mlflow://MODEL/VERSION", ErrBadReference)
+		return ModelVersionRef{}, fmt.Errorf("%w: %s", ErrBadReference, want)
+	}
+	if i := strings.LastIndexByte(rest, '@'); i >= 0 && !strings.Contains(rest, "/") {
+		r, err := parseModelVersion(rest[:i] + "/" + rest[i+1:])
+		if err != nil {
+			return ModelVersionRef{}, fmt.Errorf("%w (%s)", err, want)
+		}
+		if !validMLflowAlias(r.Version) {
+			return ModelVersionRef{}, fmt.Errorf("%w: an MLflow alias is letters, digits, '_' and '-'", ErrBadReference)
+		}
+		return ModelVersionRef{Model: r.Model, Alias: r.Version}, nil
 	}
 	r, err := parseModelVersion(rest)
 	if err != nil {
-		return r, fmt.Errorf("%w (want mlflow://MODEL/VERSION)", err)
+		return r, fmt.Errorf("%w (%s)", err, want)
 	}
-	if len(r.Version) > 18 {
+	if !validMLflowVersion(r.Version) {
 		return ModelVersionRef{}, fmt.Errorf("%w: MLflow version must be a number", ErrBadReference)
 	}
-	for i := 0; i < len(r.Version); i++ {
-		if r.Version[i] < '0' || r.Version[i] > '9' {
-			return ModelVersionRef{}, fmt.Errorf("%w: MLflow version must be a number", ErrBadReference)
+	return r, nil
+}
+
+// validMLflowVersion: a version number of at most 18 digits.
+func validMLflowVersion(v string) bool {
+	if v == "" || len(v) > 18 {
+		return false
+	}
+	for i := 0; i < len(v); i++ {
+		if v[i] < '0' || v[i] > '9' {
+			return false
 		}
 	}
-	return r, nil
+	return true
+}
+
+// validMLflowAlias follows MLflow's alias rule: letters, digits, '_' and '-'.
+func validMLflowAlias(a string) bool {
+	if a == "" || len(a) > maxRegistryName {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		if c := a[i]; !isAlnum(c) && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 func hasPrefixFold(s, prefix string) bool {
@@ -145,6 +187,23 @@ func decodeMLflowVersion(b []byte) (status string, err error) {
 		return "", fmt.Errorf("%w: MLflow reply has no model_version", ErrBadResponse)
 	}
 	return v.ModelVersion.Status, nil
+}
+
+// decodeMLflowAlias reads registered-models/alias and returns the version
+// the alias points to.
+func decodeMLflowAlias(b []byte) (string, error) {
+	var v struct {
+		ModelVersion *struct {
+			Version string `json:"version"`
+		} `json:"model_version"`
+	}
+	if err := decodeJSON(b, &v, "MLflow alias"); err != nil {
+		return "", err
+	}
+	if v.ModelVersion == nil || !validMLflowVersion(v.ModelVersion.Version) {
+		return "", fmt.Errorf("%w: MLflow alias reply has no version number", ErrBadResponse)
+	}
+	return v.ModelVersion.Version, nil
 }
 
 // decodeMLflowDownloadURI reads model-versions/get-download-uri.
@@ -251,6 +310,7 @@ func (m *MLflow) Fetch(ctx context.Context, ref string) (ports.Artifact, error) 
 
 const (
 	mlflowAPI       = "/api/2.0/mlflow/model-versions/"
+	mlflowAlias     = "/api/2.0/mlflow/registered-models/alias"
 	mlflowArtifacts = "/api/2.0/mlflow-artifacts/artifacts"
 	mlflowReady     = "READY"
 )
@@ -267,20 +327,33 @@ func (m *MLflow) fetch(ctx context.Context, ref string, _ bool) (art ports.Artif
 	auth := m.auth()
 	c := newClient(m.Options, base)
 	defer c.close()
-	q := url.Values{"name": {r.Model}, "version": {r.Version}}
-
-	call := func(endpoint string) ([]byte, error) {
-		u, jerr := join(base, mlflowAPI+endpoint, q)
+	call := func(endpoint string, q url.Values) ([]byte, error) {
+		u, jerr := join(base, endpoint, q)
 		if jerr != nil {
 			return nil, jerr
 		}
 		b, _, gerr := c.getBody(ctx, u, auth, nil)
 		if gerr != nil {
-			return nil, fmt.Errorf("mlflow model %q version %s: %w", r.Model, r.Version, gerr)
+			what := "version " + r.Version
+			if r.Version == "" {
+				what = "alias " + r.Alias
+			}
+			return nil, fmt.Errorf("mlflow model %q %s: %w", r.Model, what, gerr)
 		}
 		return b, nil
 	}
-	b, err := call("get")
+	if r.Alias != "" {
+		b, err := call(mlflowAlias, url.Values{"name": {r.Model}, "alias": {r.Alias}})
+		if err != nil {
+			return art, err
+		}
+		if r.Version, err = decodeMLflowAlias(b); err != nil {
+			return art, err
+		}
+		m.logf("mlflow model %q alias %q pinned to version %s", r.Model, r.Alias, r.Version)
+	}
+	q := url.Values{"name": {r.Model}, "version": {r.Version}}
+	b, err := call(mlflowAPI+"get", q)
 	if err != nil {
 		return art, err
 	}
@@ -291,7 +364,7 @@ func (m *MLflow) fetch(ctx context.Context, ref string, _ bool) (art ports.Artif
 	if status != "" && status != mlflowReady {
 		return art, fmt.Errorf("%w: MLflow model version is not READY", ErrBadResponse)
 	}
-	if b, err = call("get-download-uri"); err != nil {
+	if b, err = call(mlflowAPI+"get-download-uri", q); err != nil {
 		return art, err
 	}
 	uri, err := decodeMLflowDownloadURI(b)

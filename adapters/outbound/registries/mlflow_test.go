@@ -10,11 +10,13 @@ import (
 )
 
 // mlflowFake is shaped after the MLflow REST API 2.0 replies:
-// model-versions/get, model-versions/get-download-uri and the
-// mlflow-artifacts proxy (list with ?path=, download under /artifacts/).
+// registered-models/alias, model-versions/get,
+// model-versions/get-download-uri and the mlflow-artifacts proxy (list with
+// ?path=, download under /artifacts/).
 type mlflowFake struct {
 	status  string
 	uri     string
+	alias   string            // registered-models/alias reply for alias "champion" ("" = the version 3 reply)
 	lists   map[string]string // listed path -> JSON
 	files   map[string]string // artifact path -> body
 	mu      sync.Mutex
@@ -30,6 +32,16 @@ func (f *mlflowFake) server(t *testing.T) *httptest.Server {
 		q := r.URL.Query()
 		w.Header().Set("Content-Type", mimeJSON)
 		switch {
+		case r.URL.Path == "/api/2.0/mlflow/registered-models/alias":
+			if q.Get("name") != "fraud model" || q.Get("alias") != "champion" {
+				http.Error(w, `{"error_code":"RESOURCE_DOES_NOT_EXIST"}`, http.StatusNotFound)
+				return
+			}
+			reply := f.alias
+			if reply == "" {
+				reply = `{"model_version":{"name":"fraud model","version":"3","aliases":["champion"],"status":"READY"}}`
+			}
+			_, _ = w.Write([]byte(reply))
 		case r.URL.Path == "/api/2.0/mlflow/model-versions/get":
 			if q.Get("name") != "fraud model" || q.Get("version") != "3" {
 				http.Error(w, `{"error_code":"RESOURCE_DOES_NOT_EXIST"}`, http.StatusNotFound)
@@ -72,9 +84,13 @@ func TestMLflowFetch(t *testing.T) {
 		files: map[string]string{mlRoot + "/MLmodel": "flavors", mlRoot + "/model.pkl": "pickle", mlRoot + "/data/weights.bin": "www"},
 	}
 	srv := fake.server(t)
+	var log logBuf
 	o := testOpts(t)
+	o.Log = log.logf
 	m := &MLflow{BaseURL: srv.URL + "/", TokenEnv: "TOK", Getenv: env("TOK", secretToken), Options: o}
-	for _, ref := range []string{"mlflow://fraud%20model/3", "models:/fraud%20model/3"} {
+	// An alias is resolved to its version, and the version is what the
+	// artifact is pinned to.
+	for _, ref := range []string{"mlflow://fraud%20model/3", "models:/fraud%20model/3", "models:/fraud%20model@champion", "mlflow://fraud%20model@champion"} {
 		art, err := m.Fetch(context.Background(), ref)
 		if err != nil {
 			t.Fatal(ref, err)
@@ -91,6 +107,9 @@ func TestMLflowFetch(t *testing.T) {
 		if a != bearer+secretToken {
 			t.Fatalf("request without the bearer token: %q", a)
 		}
+	}
+	if !strings.Contains(log.String(), "champion") || !strings.Contains(log.String(), "3") {
+		t.Errorf("the alias and its version are not logged: %s", log.String())
 	}
 	// Basic auth when no token is set.
 	fake.sawAuth = nil
@@ -155,6 +174,31 @@ func TestMLflowHostileReplies(t *testing.T) {
 	}
 }
 
+func TestMLflowHostileAliasReplies(t *testing.T) {
+	for name, tc := range map[string]struct {
+		alias, reply string
+		want         error
+	}{
+		"version not a number":    {alias: "champion", reply: `{"model_version":{"version":"../3"}}`, want: ErrBadResponse},
+		"version with a slash":    {alias: "champion", reply: `{"model_version":{"version":"3/4"}}`, want: ErrBadResponse},
+		"version empty":           {alias: "champion", reply: `{"model_version":{"version":""}}`, want: ErrBadResponse},
+		"version too long":        {alias: "champion", reply: `{"model_version":{"version":"99999999999999999999"}}`, want: ErrBadResponse},
+		"no model_version":        {alias: "champion", reply: `{}`, want: ErrBadResponse},
+		"not json":                {alias: "champion", reply: `<html>`, want: ErrBadResponse},
+		"alias that is not there": {alias: "other", want: ErrNotFound},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := &mlflowFake{status: "READY", uri: "mlflow-artifacts:/" + mlRoot, alias: tc.reply}
+			o := testOpts(t)
+			m := &MLflow{BaseURL: fake.server(t).URL, TokenEnv: "TOK", Getenv: env("TOK", secretToken), Options: o}
+			_, err := m.Fetch(context.Background(), "models:/fraud%20model@"+tc.alias)
+			wantErr(t, err, tc.want)
+			assertNoSecret(t, err)
+			assertClean(t, o)
+		})
+	}
+}
+
 func TestMLflowStatusAndConfig(t *testing.T) {
 	for _, sc := range statusCases {
 		o := testOpts(t)
@@ -175,24 +219,29 @@ func TestMLflowStatusAndConfig(t *testing.T) {
 
 func TestParseModelVersionRefs(t *testing.T) {
 	for ref, want := range map[string]ModelVersionRef{
-		"mlflow://fraud/12":           {"fraud", "12"},
-		"models:/fraud%20model/1":     {"fraud model", "1"},
-		"MLflow://Fraud.Model-v2/007": {"Fraud.Model-v2", "007"},
+		"mlflow://fraud/12":             {Model: "fraud", Version: "12"},
+		"models:/fraud%20model/1":       {Model: "fraud model", Version: "1"},
+		"MLflow://Fraud.Model-v2/007":   {Model: "Fraud.Model-v2", Version: "007"},
+		"models:/fraud@champion":        {Model: "fraud", Alias: "champion"},
+		"mlflow://fraud%20model@prod_2": {Model: "fraud model", Alias: "prod_2"},
+		"models:/a%40b@Prod-1":          {Model: "a@b", Alias: "Prod-1"},
+		"models:/a@b@c":                 {Model: "a@b", Alias: "c"},
 	} {
 		if got, err := ParseMLflowRef(ref); err != nil || got != want {
 			t.Errorf("ParseMLflowRef(%q) = %+v, %v", ref, got, err)
 		}
 	}
 	for _, ref := range []string{"mlflow://", "mlflow://m", "mlflow://m/", "mlflow:///1", "mlflow://m/latest", "mlflow://m/1/2", "mlflow://m/-1",
-		"mlflow://m/1?x", "mlflow://a%2Fb/1", "mlflow://a%00/1", "mlflow://m/99999999999999999999", "models://m/1", "models:/m@prod", "mlflow://m /1",
-		"mlflow://https:%2F%2Fevil/1/1", "hf://m/1"} {
+		"mlflow://m/1?x", "mlflow://a%2Fb/1", "mlflow://a%00/1", "mlflow://m/99999999999999999999", "models://m/1", "mlflow://m /1",
+		"mlflow://https:%2F%2Fevil/1/1", "hf://m/1", "models:/m@", "models:/@prod", "models:/m@pr%20od", "models:/m@a%2Fb", "models:/m@a.b",
+		"models:/m@" + strings.Repeat("a", 300), "models:/m@prod#x"} {
 		if got, err := ParseMLflowRef(ref); err == nil {
 			t.Errorf("ParseMLflowRef(%q) accepted: %+v", ref, got)
 		} else {
 			wantErr(t, err, ErrBadReference)
 		}
 	}
-	if got, err := ParseKubeflowRef("kfmr://fraud%20model/v1.2"); err != nil || got != (ModelVersionRef{"fraud model", "v1.2"}) {
+	if got, err := ParseKubeflowRef("kfmr://fraud%20model/v1.2"); err != nil || got != (ModelVersionRef{Model: "fraud model", Version: "v1.2"}) {
 		t.Errorf("ParseKubeflowRef = %+v, %v", got, err)
 	}
 	for _, ref := range []string{"kfmr://", "kfmr://m", "kfmr://m/", "kfmr://m/a/b", "kfmr://m%2F../v", "kfmr://m/v#x", "mlflow://m/1"} {

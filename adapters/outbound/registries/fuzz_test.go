@@ -14,7 +14,7 @@ import (
 func FuzzParseRef(f *testing.F) {
 	for _, s := range []string{
 		"hf://acme/model", "hf://acme/model@refs%2Fpr%2F1/onnx/model.onnx", "hf://acme/model@../../x", "hf://a/b/../../../etc/passwd",
-		"mlflow://fraud%20model/3", "models:/m/1", "kfmr://fraud/v2", "kfmr://a%2Fb/v",
+		"mlflow://fraud%20model/3", "models:/m/1", "models:/m@champion", "mlflow://a%40b@c@d", "kfmr://fraud/v2", "kfmr://a%2Fb/v",
 		"oci://ghcr.io/acme/model:v1@sha256:2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881", "oci://user:pw@host/repo",
 		"https://example.com/m.bin?sig=abc", "https://user:pw@example.com/", "http://127.0.0.1/x", "file:///etc/passwd", "", "://", "hf://\x00/\x00",
 	} {
@@ -35,7 +35,7 @@ func FuzzParseRef(f *testing.F) {
 		}
 		for _, parse := range []func(string) (ModelVersionRef, error){ParseMLflowRef, ParseKubeflowRef} {
 			if r, err := parse(ref); err == nil {
-				if r.Model == "" || r.Version == "" || strings.ContainsAny(r.Model+r.Version, "/\\\x00") {
+				if r.Model == "" || (r.Version == "") == (r.Alias == "") || strings.ContainsAny(r.Model+r.Version+r.Alias, "/\\\x00") {
 					t.Fatalf("accepted an invalid model version: %+v", r)
 				}
 			}
@@ -69,6 +69,7 @@ func FuzzDecodeReplies(f *testing.F) {
 		`{"sha":"0123456789abcdef0123456789abcdef01234567","siblings":[{"rfilename":"a/b","size":3,"lfs":{"sha256":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","size":3}}]}`,
 		`{"sha":"0123456789abcdef0123456789abcdef01234567","siblings":[{"rfilename":"../../x"}]}`,
 		`{"model_version":{"name":"m","version":"1","status":"READY","source":"mlflow-artifacts:/1/a/artifacts/model"}}`,
+		`{"model_version":{"name":"m","version":"../1","aliases":["champion"]}}`,
 		`{"artifact_uri":"mlflow-artifacts:/1/a/artifacts/model"}`,
 		`{"files":[{"path":"MLmodel","is_dir":false,"file_size":"12"},{"path":"../x","is_dir":true}]}`,
 		`{"id":"7","name":"v2","state":"LIVE"}`,
@@ -95,6 +96,9 @@ func FuzzDecodeReplies(f *testing.F) {
 			_ = selectHFFiles(repo.Files, "a")
 		}
 		_, _ = decodeMLflowVersion(b)
+		if v, err := decodeMLflowAlias(b); err == nil && !validMLflowVersion(v) {
+			t.Fatalf("accepted alias version %q", v)
+		}
 		if uri, err := decodeMLflowDownloadURI(b); err == nil {
 			if root, ok, err := mlflowProxyRoot(uri, mustURL("https://mlflow.example")); err == nil && ok && !filepath.IsLocal(filepath.FromSlash(root)) {
 				t.Fatalf("accepted an artifact root that is not local: %q", root)
