@@ -20,9 +20,10 @@ import (
 // is gated, when it last changed and how many of its files a pickle loader
 // reads. Posture rule CG-POS-029 reads these. It asks the Hub for the
 // model-info reply the fetcher reads, with the same client, limits and
-// network rules, and downloads no file.
+// network rules, and downloads no file. Hub is a named field, not embedded,
+// so HFProvenance has no Fetch.
 type HFProvenance struct {
-	HuggingFace
+	Hub    HuggingFace
 	Models []string // hf://ORG/REPO[@REVISION][/PATH]
 	// TrustedAuthors are the Hub users and organizations whose models count
 	// as from a known author (compared without case).
@@ -34,7 +35,7 @@ var _ ports.InventorySource = (*HFProvenance)(nil)
 // NewHFProvenance reads the Hub endpoint, token and limits from cfg, as
 // the fetcher does.
 func NewHFProvenance(cfg Config, models, trustedAuthors []string) *HFProvenance {
-	return &HFProvenance{HuggingFace: *cfg.huggingFace(), Models: models, TrustedAuthors: trustedAuthors}
+	return &HFProvenance{Hub: *cfg.huggingFace(), Models: models, TrustedAuthors: trustedAuthors}
 }
 
 // Name implements ports.InventorySource.
@@ -43,9 +44,9 @@ func (p *HFProvenance) Name() string { return "huggingface" }
 // Discover implements ports.InventorySource. A model it cannot read is in
 // the error and not in the assets; the others are still listed.
 func (p *HFProvenance) Discover(ctx context.Context) ([]domain.Asset, error) {
-	ctx, cancel := withTotal(ctx, p.Options)
+	ctx, cancel := withTotal(ctx, p.Hub.Options)
 	defer cancel()
-	s, err := p.open()
+	s, err := p.Hub.open()
 	if err != nil {
 		return nil, err
 	}

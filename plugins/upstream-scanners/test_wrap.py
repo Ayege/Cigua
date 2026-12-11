@@ -37,10 +37,11 @@ def modelscan_report(issues=(), errors=(), skipped=(), show_skipped=True):
 
 
 class WrapTest(unittest.TestCase):
-    def run_tool(self, tool, returncode=0, report=None, stdout=""):
-        """Runs a wrapper with subprocess.run faked. The fake writes report
-        where the command line names its report file (-o or --report-path);
-        self.run_kwargs keeps the keyword arguments of the last call."""
+    def run_tool(self, tool, returncode=0, report=None, stdout="", target=None):
+        """Runs a wrapper on target (default TARGET) with subprocess.run
+        faked. The fake writes report where the command line names its report
+        file (-o or --report-path); self.run_kwargs keeps the keyword
+        arguments of the last call."""
         calls = []
 
         def fake_run(args, **kw):
@@ -55,7 +56,7 @@ class WrapTest(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.object(wrap.subprocess, "run", fake_run), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = getattr(wrap, tool)(TARGET)
+            rc = getattr(wrap, tool)(target or TARGET)
         findings = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
         return rc, findings, calls
 
@@ -242,6 +243,16 @@ class BetterleaksTest(WrapTest):
         ignore = args[args.index("--gitleaks-ignore-path") + 1]
         self.assertEqual(self.run_kwargs.get("cwd"), ignore)
         self.assertFalse(os.path.realpath(ignore).startswith(os.path.realpath(TARGET)))
+
+    def test_relative_target_is_made_absolute(self):
+        # Betterleaks runs in the wrapper's own directory, where a relative
+        # target (a command plugin's CIGUA_TARGET) would name an empty path.
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(os.path.dirname(TARGET))
+        _, _, calls = self.run_tool("betterleaks", report=[], target=os.path.basename(TARGET))
+        scanned = calls[0][2]
+        self.assertTrue(os.path.isabs(scanned), scanned)
+        self.assertEqual(os.path.realpath(scanned), os.path.realpath(TARGET))
 
     def test_ignore_file_in_the_target_is_reported(self):
         # Betterleaks always loads the first of these in the target root and
