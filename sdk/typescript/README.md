@@ -10,7 +10,7 @@ has no runtime dependency (Node 18+, Deno, Bun, browsers).
   signs the claims the Python and Go SDKs sign, byte for byte, with Web
   Crypto (`globalThis.crypto`, or `node:crypto`'s on Node 18), so `claim`
   returns a promise. The client option `session: {agent, id,
-  parentSession, parentAgent, signer}` sends a fresh claim with every
+  parentSession, parentAgent, ancestors, signer}` sends a fresh claim with every
   request; `sessionHeaders` gives the headers for the agent's requests
   through the gateway.
 - `test/client.test.mjs`: the client against a fake guard (`node:test`);

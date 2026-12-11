@@ -198,15 +198,7 @@ func (s Scorecards) Put(_ context.Context, c domain.Scorecard) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(s.Dir, 0o750); err != nil {
-		return err
-	}
-	p := s.path(c)
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, p)
+	return writeAtomic(s.path(c), b)
 }
 
 // List reads every scorecard in Dir, newest first.

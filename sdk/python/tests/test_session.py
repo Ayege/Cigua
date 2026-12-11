@@ -4,8 +4,8 @@ The expected claims are in sdk/testdata/session-claims.json, built with
 openssl, not with this SDK (header and payload are compact JSON with sorted
 keys, base64url without padding, HMAC-SHA256 over "header.payload"). The Go
 and TypeScript SDKs sign the same vectors, sdk/go/scanapi checks that the
-guard verifies them, and core/app/sessionid_test.go verifies the first two in
-the guard.
+guard verifies them, and core/app/sessionid_test.go verifies the first three
+(no parent, a parent, a parent and an ancestor) in the guard.
 """
 
 import json
@@ -27,41 +27,40 @@ VECTOR = VECTORS["vectors"][0]["claim"]
 # A sub-agent's claim (B235): the payload adds
 # {"act":{"sid":"task-41","sub":AGENT}} and {"txn":"task-41"}.
 PARENT_VECTOR = VECTORS["vectors"][1]["claim"]
-# A grandchild's claim, built with openssl (B303): the parent's act nests
+# A grandchild's claim (B303): the parent's act nests
 # {"act":{"sid":"task-40","sub":PLANNER}}, and txn is the root, "task-40".
-PLANNER = "spiffe://acme.dev/ns/support/sa/planner"
-ANCESTOR_VECTOR = (
-    "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ."
-    "eyJhY3QiOnsiYWN0Ijp7InNpZCI6InRhc2stNDAiLCJzdWIiOiJzcGlmZmU6Ly9hY21lLmRldi9ucy9zdXBwb3J0L3NhL3BsYW5uZXIifSwic2lkIjoidGFzay00MSIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0sImV4cCI6MTc5NjczMTUwMCwiaWF0IjoxNzk2NzMxMjAwLCJzaWQiOiJ0YXNrLTQyIiwic3ViIjoic3BpZmZlOi8vYWNtZS5kZXYvbnMvc3VwcG9ydC9zYS9ib3QiLCJ0eG4iOiJ0YXNrLTQwIn0."
-    "lNnknHl_8KmweLo7V2ZmNseW1DLAH_V7teDqGLynThE"
-)
+ANCESTOR = VECTORS["vectors"][2]
+PLANNER = ANCESTOR["ancestors"][0]["agent"]
+ANCESTOR_VECTOR = ANCESTOR["claim"]
+
+
+def _ancestors(v: dict) -> list[tuple[str, str]]:
+    return [(a["agent"], a["session"]) for a in v.get("ancestors", [])]
 
 
 @pytest.mark.parametrize("v", VECTORS["vectors"], ids=lambda v: v["name"])
 def test_claims_match_the_shared_vectors(v):
     s = SessionSigner(KEY, VECTORS["key_id"], ttl=VECTORS["ttl"])
-    assert s.claim(AGENT, v["session"], now=ISSUED, parent_session=v.get("parent_session", "")) == v["claim"]
+    assert s.claim(AGENT, v["session"], now=ISSUED, parent_session=v.get("parent_session", ""),
+                   ancestors=_ancestors(v)) == v["claim"]
 
 
-def test_claim_matches_the_openssl_vector():
-    s = SessionSigner(KEY, "k1", ttl=300)
-    assert s.claim(AGENT, "task-42", now=ISSUED) == VECTOR
+def test_key_may_be_bytes_with_white_space():
     # The key may be bytes, and is used without surrounding white space,
     # as the guard reads a key file.
     assert SessionSigner(("  " + KEY + "\n").encode(), "k1").claim(AGENT, "task-42", now=ISSUED + 0.9) == VECTOR
 
 
-def test_parent_claim_matches_the_openssl_vector():
+def test_parent_agent_and_root_default():
+    # The parent's agent and the root default to the agent and the parent.
     s = SessionSigner(KEY, "k1", ttl=300)
-    assert s.claim(AGENT, "task-42", now=ISSUED, parent_session="task-41") == PARENT_VECTOR
     assert s.claim(AGENT, "task-42", now=ISSUED, parent_session="task-41", parent_agent=AGENT, root="task-41") == PARENT_VECTOR
     # Without a parent the claim is the one older guards verify.
     assert s.claim(AGENT, "task-42", now=ISSUED, parent_session="") == VECTOR
 
 
-def test_ancestor_claim_matches_the_openssl_vector():
+def test_ancestor_root_defaults_to_the_earliest_actor():
     s = SessionSigner(KEY, "k1", ttl=300)
-    assert s.claim(AGENT, "task-42", now=ISSUED, parent_session="task-41", ancestors=[(PLANNER, "task-40")]) == ANCESTOR_VECTOR
     assert s.claim(AGENT, "task-42", now=ISSUED, parent_session="task-41", root="task-40",
                    ancestors=((PLANNER, "task-40"),)) == ANCESTOR_VECTOR
 

@@ -569,9 +569,7 @@ func (s *Store) Collect(ctx context.Context, now time.Time, grace time.Duration,
 		return deleted, err
 	}
 	session := map[string]string{} // grant id -> its session, for the grants in effect
-	for id, sess := range policyGrants {
-		session[id] = sess
-	}
+	maps.Copy(session, policyGrants)
 	for i := range gl.Items {
 		if gl.Items[i].Spec.ExpiresAt.Time.Before(cutoff) {
 			deleted += s.gone(ctx, &gl.Items[i])
@@ -588,9 +586,9 @@ func (s *Store) Collect(ctx context.Context, now time.Time, grace time.Duration,
 		if !u.FirstUse.Time.Before(cutoff) {
 			continue
 		}
+		// A runtime grant's id has no "/"; a policy grant's is "<policy>/<grant>".
 		sess, known := session[u.GrantID]
-		policy := strings.Contains(u.GrantID, "/")
-		if known && sess != u.Session || !known && !policy {
+		if (known && sess != u.Session) || (!known && !strings.Contains(u.GrantID, "/")) {
 			deleted += s.gone(ctx, &ul.Items[i])
 		}
 	}

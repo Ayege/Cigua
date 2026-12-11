@@ -1,5 +1,5 @@
 {
-  "about": "Session claim vectors (ADR-0044) every SDK signer must produce. Each claim was built with openssl (header and payload are compact JSON with sorted keys and non-ASCII escaped as in Python's json.dumps, base64url without padding, HMAC-SHA256 over header.payload with key), not with an SDK. sdk/go/scanapi checks that the guard verifies every one.",
+  "about": "Session claim vectors (ADR-0044) every SDK signer must produce, from session, parent_session and ancestors (agent and session of each earlier actor, the parent's parent first). Each claim was built with openssl (header and payload are compact JSON with sorted keys and non-ASCII escaped as in Python's json.dumps, base64url without padding, HMAC-SHA256 over header.payload with key), not with an SDK. sdk/go/scanapi checks that the guard verifies every one.",
   "key": "0123456789abcdef0123456789abcdef",
   "key_id": "k1",
   "ttl": 300,
@@ -16,6 +16,13 @@
       "session": "task-42",
       "parent_session": "task-41",
       "claim": "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ.eyJhY3QiOnsic2lkIjoidGFzay00MSIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0sImV4cCI6MTc5NjczMTUwMCwiaWF0IjoxNzk2NzMxMjAwLCJzaWQiOiJ0YXNrLTQyIiwic3ViIjoic3BpZmZlOi8vYWNtZS5kZXYvbnMvc3VwcG9ydC9zYS9ib3QiLCJ0eG4iOiJ0YXNrLTQxIn0.YwNIk_Bn4Hf8z6pfgmwfSaLewkUAucM_BwI6X4_iiPA"
+    },
+    {
+      "name": "a grandchild's session (the earlier actor nested in act, txn its session, B303)",
+      "session": "task-42",
+      "parent_session": "task-41",
+      "ancestors": [{"agent": "spiffe://acme.dev/ns/support/sa/planner", "session": "task-40"}],
+      "claim": "eyJhbGciOiJIUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiY2lndWEtc2Vzc2lvbitqd3QifQ.eyJhY3QiOnsiYWN0Ijp7InNpZCI6InRhc2stNDAiLCJzdWIiOiJzcGlmZmU6Ly9hY21lLmRldi9ucy9zdXBwb3J0L3NhL3BsYW5uZXIifSwic2lkIjoidGFzay00MSIsInN1YiI6InNwaWZmZTovL2FjbWUuZGV2L25zL3N1cHBvcnQvc2EvYm90In0sImV4cCI6MTc5NjczMTUwMCwiaWF0IjoxNzk2NzMxMjAwLCJzaWQiOiJ0YXNrLTQyIiwic3ViIjoic3BpZmZlOi8vYWNtZS5kZXYvbnMvc3VwcG9ydC9zYS9ib3QiLCJ0eG4iOiJ0YXNrLTQwIn0.lNnknHl_8KmweLo7V2ZmNseW1DLAH_V7teDqGLynThE"
     },
     {
       "name": "a session with quotes, non-ASCII and a character outside the BMP",

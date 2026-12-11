@@ -128,9 +128,10 @@ type GuardOptions struct {
 	PlanTTL                  time.Duration
 	PlanMax, PlanMaxPerAgent int
 	// FlowStores, when set, replaces process memory for flow state, plans
-	// and (when it has one) A2A bindings with stores every replica shares (cigua-guard -flow-store=jetstream,
-	// ADR-0041). Those stores key the value hashes with the deployment's
-	// key, so the core hashes without a key of its own.
+	// and (when it has one) A2A bindings with stores every replica shares
+	// (cigua-guard -flow-store=jetstream, ADR-0041). Those stores key the
+	// value hashes with the deployment's key, so the core hashes without a
+	// key of its own.
 	FlowStores *FlowStores
 	// MaxRequestBytes is the largest request the guard inspects, as
 	// received or decoded (B317; default guard.DefaultMaxRequestBytes).
@@ -431,9 +432,6 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	}
 	tools.Approvals = &app.ApproveToolCalls{Store: approvals, Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions,
 		MaxPending: o.ApprovalMaxPending, Retention: o.ApprovalRetention}
-	// A2A contexts and tasks are bound to the identity that first used
-	// them, in this replica's memory or the shared store (B209, B227,
-	// ADR-0048).
 	// Session ids come from a source the agent does not control (ADR-0044).
 	sessions := &app.SessionIdentity{Clock: sys.Clock{}}
 	if o.SessionKeysDir != "" {
@@ -442,13 +440,16 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 			return nil, err
 		}
 	}
+	// A2A contexts and tasks are bound to the identity that first used
+	// them, in this replica's memory or the shared store (B209, B227,
+	// ADR-0048).
 	var a2a *app.A2ABindings
 	if !o.NoA2ABinding {
-		var store ports.A2ABindingStore = &flowstore.A2ABindings{}
+		var bindings ports.A2ABindingStore = &flowstore.A2ABindings{}
 		if fs := o.FlowStores; fs != nil && fs.A2A != nil {
-			store = fs.A2A
+			bindings = fs.A2A
 		}
-		a2a = &app.A2ABindings{Store: store, Clock: sys.Clock{}, TTL: o.A2ABindingTTL, MaxBindings: o.A2AMaxBindings}
+		a2a = &app.A2ABindings{Store: bindings, Clock: sys.Clock{}, TTL: o.A2ABindingTTL, MaxBindings: o.A2AMaxBindings}
 	}
 	// Encrypted reasoning items are bound to the agent, session and model
 	// whose reply carried them, in this replica's memory and under a key of

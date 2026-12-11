@@ -8,6 +8,7 @@ import { test } from "node:test";
 
 import {
   CiguaClient,
+  MAX_SESSION_CLAIM_ACTORS,
   PARENT_SESSION_HEADER,
   SESSION_CLAIM_HEADER,
   SESSION_HEADER,
@@ -22,13 +23,17 @@ test("the signer writes the openssl vectors", async () => {
   for (const key of [V.key, " " + V.key + "\n", bytes]) {
     const s = new SessionSigner(key, V.key_id, V.ttl);
     for (const v of V.vectors) {
-      assert.equal(await s.claim(V.agent, v.session, { session: v.parent_session }, V.iat + 0.9), v.claim, v.name);
+      assert.equal(await s.claim(V.agent, v.session, { session: v.parent_session, ancestors: v.ancestors }, V.iat + 0.9), v.claim, v.name);
     }
   }
-  // The parent's agent and the root default to the agent and the parent.
+  // The parent's agent defaults to the agent, and the root to the earliest
+  // actor's session.
   const s = new SessionSigner(V.key, V.key_id);
-  const sub = V.vectors[1];
-  assert.equal(await s.claim(V.agent, sub.session, { session: sub.parent_session, agent: V.agent, root: sub.parent_session }, V.iat), sub.claim);
+  for (const v of V.vectors.filter((v) => v.parent_session)) {
+    const root = (v.ancestors ?? []).at(-1)?.session ?? v.parent_session;
+    const parent = { session: v.parent_session, agent: V.agent, ancestors: v.ancestors, root };
+    assert.equal(await s.claim(V.agent, v.session, parent, V.iat), v.claim, v.name);
+  }
   // A fresh claim per call, from the clock.
   const now = await s.claim(V.agent, "task-42");
   const payload = JSON.parse(Buffer.from(now.split(".")[1], "base64url").toString());
@@ -60,10 +65,21 @@ test("the signer refuses what the guard would", async () => {
     [V.agent, "s", { root: "r" }],
     [V.agent, "s", { session: "a\nb" }],
     [V.agent, "s", { session: "p", root: "x".repeat(1025) }],
+    [V.agent, "s", { ancestors: [{ agent: V.agent, session: "p" }] }], // ancestors without a parent session
+    [V.agent, "s", { session: "p", ancestors: [{ agent: "", session: "q" }] }],
+    [V.agent, "s", { session: "p", ancestors: [{ agent: V.agent, session: "a\tb" }] }],
+    [V.agent, "s", { session: "p", ancestors: chain(MAX_SESSION_CLAIM_ACTORS) }], // five actors
   ]) {
     await assert.rejects(s.claim(agent, session, parent), TypeError, JSON.stringify([agent, session, parent]));
   }
+  // The longest chain the signer takes is four actors.
+  await s.claim(V.agent, "s", { session: "p", ancestors: chain(MAX_SESSION_CLAIM_ACTORS - 1) });
 });
+
+/** n earlier actors of the vectors' agent, in sessions a1 to an. */
+function chain(n) {
+  return Array.from({ length: n }, (_, i) => ({ agent: V.agent, session: `a${i + 1}` }));
+}
 
 test("fromEnv", () => {
   assert.equal(SessionSigner.fromEnv({}), undefined);
@@ -106,7 +122,12 @@ test("session headers for a request through the gateway", async () => {
   const signer = new SessionSigner(V.key, V.key_id);
   let h = await sessionHeaders({ agent: V.agent, id: "task-42", parentSession: "task-41", signer });
   assert.deepEqual(Object.keys(h).sort(), [SESSION_HEADER, SESSION_CLAIM_HEADER].sort());
-  h = await sessionHeaders({ agent: V.agent, id: "task-42", parentSession: "task-41" });
+  // The claim nests the ancestors (B303); without a signer they are not sent.
+  const ancestors = [{ agent: "spiffe://acme.dev/ns/support/sa/planner", session: "task-40" }];
+  h = await sessionHeaders({ agent: V.agent, id: "task-42", parentSession: "task-41", ancestors, signer });
+  const payload = JSON.parse(Buffer.from(h[SESSION_CLAIM_HEADER].split(".")[1], "base64url").toString());
+  assert.deepEqual([payload.act.act, payload.txn], [{ sid: "task-40", sub: ancestors[0].agent }, "task-40"]);
+  h = await sessionHeaders({ agent: V.agent, id: "task-42", parentSession: "task-41", ancestors });
   assert.deepEqual(h, { [SESSION_HEADER]: "task-42", [PARENT_SESSION_HEADER]: "task-41" });
   assert.deepEqual(await sessionHeaders({ agent: V.agent, id: "" }), {});
 });

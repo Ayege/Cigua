@@ -1910,9 +1910,9 @@ type stream struct {
 	corder []string
 	raw    strings.Builder // data lines that are not JSON
 	// frags are streamed reasoning items by content block and kind (B208,
-	// B243).
-	frags     map[string]*reasoningFrag
-	fragOrder []string
+	// B243), made on the first fragment.
+	frags     map[fragKey]*strings.Builder
+	fragOrder []fragKey
 }
 
 func (s *stream) call(key string) *streamCall {
@@ -1936,8 +1936,7 @@ func (s *stream) add(path, v string) {
 }
 
 func newStream(f Format) *stream {
-	return &stream{p: &parsed{format: f, stream: true}, text: map[string]*strings.Builder{}, calls: map[string]*streamCall{},
-		frags: map[string]*reasoningFrag{}}
+	return &stream{p: &parsed{format: f, stream: true}, text: map[string]*strings.Builder{}, calls: map[string]*streamCall{}}
 }
 
 // maxStreamEvents bounds the events of one response: the reply limit at its
@@ -2131,15 +2130,16 @@ func (s *stream) event(ev any) {
 		}
 	}
 	if cbd := obj(m["contentBlockDelta"]); cbd != nil {
-		block := "bedrock/" + strconv.Itoa(intOf(cbd["contentBlockIndex"]))
-		if tu := obj(obj(cbd["delta"])["toolUse"]); tu != nil {
+		d := obj(cbd["delta"])
+		// The block key is built only for a tool use or reasoning delta, not
+		// for each text delta.
+		if tu, rc := obj(d["toolUse"]), obj(d["reasoningContent"]); tu != nil || rc != nil {
+			block := "bedrock/" + strconv.Itoa(intOf(cbd["contentBlockIndex"]))
 			if in, ok := str(tu["input"]); ok {
 				s.call(block).args.WriteString(in)
 				p.claimSlot(claim{ptrOf(tu), "input"})
 			}
-		}
-		// B243: a reasoning block's signature or redacted content.
-		if rc := obj(obj(cbd["delta"])["reasoningContent"]); rc != nil {
+			// B243: a reasoning block's signature or redacted content.
 			if sg, ok := str(rc["signature"]); ok {
 				s.reasoningFragment(block, domain.ReasoningConverseSignature, sg)
 			}

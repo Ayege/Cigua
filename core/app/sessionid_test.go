@@ -22,7 +22,8 @@ import (
 //	header  {"alg":"HS256","kid":"k1","typ":"cigua-session+jwt"}
 //	payload {"exp":1796731500,"iat":1796731200,"sid":"task-42","sub":"spiffe://acme.dev/ns/support/sa/bot"}
 //
-// The Python SDK's signer test asserts that it produces the same string.
+// The SDK signers' tests assert that they produce the same strings
+// (sdk/testdata/session-claims.json).
 //
 // vectorParentClaim is a sub-agent's claim, built the same way (B235): the
 // payload adds the parent (act, RFC 8693) and the root session (txn):

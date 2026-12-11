@@ -146,12 +146,8 @@ func a2aListedRefs(m map[string]any) []domain.A2ARef {
 // identity, and its session too under AgentPolicy a2aBinding: session
 // (B236).
 func (e *Engine) a2aCaller(m Meta) app.A2ACaller {
-	c := app.A2ACaller{Agent: m.Agent, Session: m.Session}
-	if e.AgentPolicy != nil {
-		pol, ok := e.AgentPolicy(m.Agent)
-		c.PerSession = ok && pol.A2ABinding == domain.A2ABindSession
-	}
-	return c
+	pol, ok := e.agentPolicy(m.Agent)
+	return app.A2ACaller{Agent: m.Agent, Session: m.Session, PerSession: ok && pol.A2ABinding == domain.A2ABindSession}
 }
 
 // bindA2A claims the A2A ids an exchange names for its caller and blocks
