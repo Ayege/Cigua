@@ -69,8 +69,8 @@ type GuardOptions struct {
 	Shared *SharedState
 	// ScorecardDir holds Bench scorecards; verdicts then carry each fired
 	// detector's measured recall and FPR (ADR-0018). Empty: the first of
-	// $CIGUA_SCORECARDS, /usr/share/cigua/scorecards, bench/scorecards
-	// that exists.
+	// $CIGUA_SCORECARDS, bench/scorecards, /usr/share/cigua/scorecards
+	// that exists (ScorecardDir).
 	ScorecardDir string
 	// NoBuiltinDetectors disables the built-in rules (CG-EXF-001,
 	// CG-CODE-001..004, CG-AG-006, CG-SPL-001).
@@ -651,22 +651,6 @@ func BuiltinDetectors(intelDir string) *app.BuiltinDetectors {
 		pg.Names = names
 	}
 	return &app.BuiltinDetectors{Packages: pg}
-}
-
-// ScorecardDir returns explicit, else the first Bench scorecards directory
-// found: $CIGUA_SCORECARDS, the copy in the Cigua image, bench/scorecards in
-// the working directory; "" when there is none.
-func ScorecardDir(explicit string) string {
-	cands := []string{explicit, os.Getenv("CIGUA_SCORECARDS"), "/usr/share/cigua/scorecards", filepath.Join("bench", "scorecards")}
-	for _, c := range cands {
-		if c == "" {
-			continue
-		}
-		if st, err := os.Stat(c); err == nil && st.IsDir() { // #nosec G703 -- operator-chosen directory, only stat
-			return c
-		}
-	}
-	return ""
 }
 
 // guardPublishers are where findings and decisions go: the bus (Sink), a

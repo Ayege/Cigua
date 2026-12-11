@@ -96,7 +96,7 @@ Source: [`cmd/cigua-operator`](../../cmd/cigua-operator).
 | `-policy-bundle-render string` | `"cigua-guard-policy"` | ConfigMap the guards mount at -policy-dir |
 | `-policy-key value` |  | public key PEM trusted to sign the policy bundle (repeatable) |
 | `-policy-namespaces string` |  | comma-separated namespaces whose SecurityProfiles, GatewayPolicies, AgentPolicies and AgentQuarantines count (default: -namespace); objects elsewhere are ignored (B193) |
-| `-scorecards string` | `"bench/scorecards"` | directory of Bench scorecards the policy review rates detectors with (default: $CIGUA\_SCORECARDS, else the image's /usr/share/cigua/scorecards, else bench/scorecards) |
+| `-scorecards string` | `"bench/scorecards"` | directory of Bench scorecards the policy review rates detectors with (default: $CIGUA\_SCORECARDS, else bench/scorecards in the working directory, else the image's /usr/share/cigua/scorecards) |
 | `-trust-domain string` | `"cluster.local"` | SPIFFE trust domain |
 | `-zap-devel` |  | Development Mode defaults(encoder=consoleEncoder,logLevel=Debug,stackTraceLevel=Warn). Production Mode defaults(encoder=jsonEncoder,logLevel=Info,stackTraceLevel=Error) |
 | `-zap-encoder value` |  | Zap log encoding (one of 'json' or 'console') |
