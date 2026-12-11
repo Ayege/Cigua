@@ -320,10 +320,12 @@ Tests: `core/app/audit_test.go`, `core/app/capfield_test.go`,
 - A pending approval is admitted as it is created, by the rule every
   approval store applies (`ports.AdmitApproval`, B88): no more pending
   calls per agent than the cap, and no second pending approval for one
-  call. The memory store holds its lock; the Kubernetes store creates,
-  reads the agent's approvals back from the API server and withdraws its
-  own approval when a replica raced it past the cap or to the same call
-  (two identical requests that do not see each other can both stay).
+  call. The memory store holds its lock. The Kubernetes store names a
+  request after its call hash and the call's requests so far, so the API
+  server creates one of two identical requests and the other returns it;
+  then it reads the agent's approvals back from the API server and
+  withdraws its own approval, also after its caller left, when a replica
+  raced it past the cap (`Store.Create`, `requestNames`, `withdraw`).
 - `ToolApproval` resources are deleted only by the approval use case's
   prune (`ApproveToolCalls.sweep`, `Store.Prune`), which keeps a denial for
   at least the approval TTL so a retry of a denied call stays blocked;

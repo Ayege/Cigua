@@ -11,9 +11,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -129,44 +131,126 @@ func fromApproval(a domain.Approval, ns string) (*v1alpha1.ToolApproval, error) 
 	return t, nil
 }
 
+const (
+	// nameAttempts bounds the names one request tries: a name is taken
+	// again only by an approval of the call that finished after the
+	// request listed the agent's approvals.
+	nameAttempts = 4
+	// withdrawTimeout bounds the delete that withdraws a refused request.
+	withdrawTimeout = 10 * time.Second
+)
+
 // Create implements ports.ApprovalStore. Kubernetes has no transaction over
-// several objects, so a pending approval is checked against the agent's
-// approvals in the cache, created, then checked again against a listing
-// from the API server, which shows every request that created before this
-// one read back. A request refused by that second check withdraws its own
-// resource (B88). Of the requests that stay, the last one created saw all
-// the others, so the cap holds; racing requests at the cap may all be
-// refused. Of two identical requests that see each other, the newer
-// withdraws; both stay when one read back before the other created and the
-// other ranks first (ADR-0027). A withdrawal that fails leaves one approval
-// over the cap until it expires.
+// several objects. A request (a pending approval) is checked against the
+// agent's approvals as the API server lists them and named after its call
+// and the call's requests listed so far, so identical racing requests
+// derive one name and the API server creates one of them; the others
+// return it (B88). The id a carries is kept for a record only. Then the
+// agent's approvals are listed again, which shows every request that
+// created before this one read back, and a request that check refuses
+// withdraws its own resource. Of the requests that stay, the last one
+// created saw all the others, so the cap holds; racing requests at the cap
+// may all be refused, and one that returned an identical request's
+// approval may find it withdrawn. Two identical requests derive different
+// names only when a prune removed the call's newest approval between
+// their listings; then the newer that sees the other withdraws (ADR-0027).
 func (s *Store) Create(ctx context.Context, a domain.Approval, now time.Time, perAgent int) (domain.Approval, error) {
 	a.Version = ""
+	if a.StatusAt(now) != domain.ApprovalPending {
+		return s.create(ctx, a) // a record, not a request
+	}
+	agents, got, err := s.admit(ctx, a, now, perAgent)
+	if err != nil {
+		return got, err
+	}
+	if a, err = s.createRequest(ctx, a, now, agents); err != nil {
+		return a, err
+	}
+	if _, got, err := s.admit(ctx, a, now, perAgent); err != nil {
+		s.withdraw(ctx, a)
+		return got, err
+	}
+	return a, nil
+}
+
+// admit applies ports.AdmitApproval to a's agent's approvals as the API
+// server lists them, and returns them.
+func (s *Store) admit(ctx context.Context, a domain.Approval, now time.Time, perAgent int) ([]domain.Approval, domain.Approval, error) {
+	agents, err := s.selectFrom(ctx, s.direct(), domain.ApprovalQuery{Agent: a.Agent})
+	if err != nil {
+		return nil, a, err
+	}
+	got, err := ports.AdmitApproval(a, now, perAgent, agents)
+	return agents, got, err
+}
+
+// createRequest creates request a under the first free name of its call
+// from the generation after agents' and returns it as stored. A pending
+// approval of the call under that name is returned with ErrExists.
+func (s *Store) createRequest(ctx context.Context, a domain.Approval, now time.Time, agents []domain.Approval) (domain.Approval, error) {
+	prefix, gen := requestNames(a.CallHash, agents)
+	for range nameAttempts {
+		a.ID = prefix + strconv.Itoa(gen)
+		created, err := s.create(ctx, a)
+		if !errors.Is(err, ports.ErrConflict) {
+			return created, err
+		}
+		held, ok, err := s.Get(ctx, a.ID)
+		switch {
+		case err != nil:
+			return a, err
+		case ok && held.CallHash == a.CallHash && held.StatusAt(now) == domain.ApprovalPending:
+			return held, ports.ErrExists // an identical request created it first
+		case ok:
+			gen++ // finished since the listing, or another call's: the next name
+		}
+	}
+	return a, fmt.Errorf("%w: no free name for a request of call %s", ports.ErrConflict, a.CallHash)
+}
+
+// create creates a's ToolApproval as given and returns it as stored.
+func (s *Store) create(ctx context.Context, a domain.Approval) (domain.Approval, error) {
 	t, err := fromApproval(a, s.Namespace)
 	if err != nil {
 		return a, err
 	}
-	if got, err := s.admit(ctx, s.Client, a, now, perAgent); err != nil {
-		return got, err
-	}
 	if err := conflict(s.Client.Create(ctx, t)); err != nil {
 		return a, err
-	}
-	if got, err := s.admit(ctx, s.direct(), a, now, perAgent); err != nil {
-		_ = client.IgnoreNotFound(s.Client.Delete(ctx, t))
-		return got, err
 	}
 	return toApproval(t), nil
 }
 
-// admit applies ports.AdmitApproval to a's agent's approvals as r lists
-// them.
-func (s *Store) admit(ctx context.Context, r client.Reader, a domain.Approval, now time.Time, perAgent int) (domain.Approval, error) {
-	agents, err := s.selectFrom(ctx, r, domain.ApprovalQuery{Agent: a.Agent})
-	if err != nil {
-		return a, err
+// requestNames returns the name prefix of the ToolApprovals requested for
+// the call hash and the generation of its next request: one past the
+// highest among agents. Every request of the call derives the same prefix,
+// so the API server's name uniqueness keeps one of two identical requests.
+func requestNames(hash string, agents []domain.Approval) (prefix string, gen int) {
+	h := sha256.Sum256([]byte(hash))
+	prefix = "approval-" + hex.EncodeToString(h[:16]) + "-"
+	for _, a := range agents {
+		if g, ok := strings.CutPrefix(a.ID, prefix); ok {
+			if n, err := strconv.Atoi(g); err == nil && n >= gen {
+				gen = n + 1
+			}
+		}
 	}
-	return ports.AdmitApproval(a, now, perAgent, agents)
+	return prefix, gen
+}
+
+// withdraw deletes the ToolApproval of refused request a, also when the
+// request's context ended (its caller left), and only at the version
+// created, so a decision made in between stays.
+func (s *Store) withdraw(ctx context.Context, a domain.Approval) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), withdrawTimeout)
+	defer cancel()
+	s.drop(ctx, a)
+}
+
+// drop deletes a's ToolApproval at a's version and returns 1, or 0 when the
+// delete fails.
+func (s *Store) drop(ctx context.Context, a domain.Approval) int {
+	t := &v1alpha1.ToolApproval{ObjectMeta: metav1.ObjectMeta{Name: a.ID, Namespace: s.Namespace}}
+	return s.gone(ctx, t, client.Preconditions{ResourceVersion: &a.Version})
 }
 
 // Get implements ports.ApprovalStore.
@@ -232,8 +316,7 @@ func (s *Store) Prune(ctx context.Context, drop func(domain.Approval) bool) (int
 	}
 	n := 0
 	for _, a := range as {
-		t := &v1alpha1.ToolApproval{ObjectMeta: metav1.ObjectMeta{Name: a.ID, Namespace: s.Namespace}}
-		n += s.gone(ctx, t, client.Preconditions{ResourceVersion: &a.Version})
+		n += s.drop(ctx, a)
 	}
 	return n, nil
 }

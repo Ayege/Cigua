@@ -86,10 +86,11 @@ func TestSingleUseApprovalAcrossReplicas(t *testing.T) {
 func TestStaleUpdateConflicts(t *testing.T) {
 	st := newStore(t)
 	a := domain.Approval{ID: "a1", CallHash: "h", Agent: "x", Tool: "t", Status: domain.ApprovalPending, Created: now, ExpiresAt: now.Add(time.Hour)}
-	if _, err := st.Create(context.Background(), a, now, 0); err != nil {
+	a, err := st.Create(context.Background(), a, now, 0)
+	if err != nil {
 		t.Fatal(err)
 	}
-	first, _, _ := st.Get(context.Background(), "a1")
+	first, _, _ := st.Get(context.Background(), a.ID)
 	second := first
 	first.Status = domain.ApprovalApproved
 	if err := st.Update(context.Background(), first); err != nil {
@@ -99,7 +100,7 @@ func TestStaleUpdateConflicts(t *testing.T) {
 	if err := st.Update(context.Background(), second); !errors.Is(err, ports.ErrConflict) {
 		t.Fatalf("stale update must conflict: %v", err)
 	}
-	if err := st.Update(context.Background(), domain.Approval{ID: "a1"}); !errors.Is(err, ports.ErrConflict) {
+	if err := st.Update(context.Background(), domain.Approval{ID: a.ID}); !errors.Is(err, ports.ErrConflict) {
 		t.Fatal("an update without a version must be refused")
 	}
 	if l, _ := st.List(context.Background(), domain.ApprovalApproved); len(l) != 1 {
@@ -651,14 +652,18 @@ func racing(t *testing.T, racer *domain.Approval) *Store {
 		}})
 }
 
-// A request that another replica raced past the cap, or to the same call,
-// withdraws its own ToolApproval after creating it (B88).
+func pendingApproval(id, hash string, created time.Time) domain.Approval {
+	return domain.Approval{ID: id, CallHash: hash, Agent: "spiffe://x/bot", Tool: "refund", Status: domain.ApprovalPending,
+		Created: created, ExpiresAt: now.Add(time.Hour)}
+}
+
+// A request that another replica raced past the cap, or to the same call
+// under another name (written by an older guard, or after a prune removed
+// the call's newest approval), withdraws its own ToolApproval after
+// creating it (B88).
 func TestApprovalCreateWithdrawsWhenAReplicaRacedIt(t *testing.T) {
 	ctx := context.Background()
-	pending := func(id, hash string, created time.Time) domain.Approval {
-		return domain.Approval{ID: id, CallHash: hash, Agent: "spiffe://x/bot", Tool: "refund", Status: domain.ApprovalPending,
-			Created: created, ExpiresAt: now.Add(time.Hour)}
-	}
+	pending := pendingApproval
 	t.Run("over the cap", func(t *testing.T) {
 		other := pending("other", "h-other", now)
 		st := racing(t, &other)
@@ -683,10 +688,114 @@ func TestApprovalCreateWithdrawsWhenAReplicaRacedIt(t *testing.T) {
 	t.Run("a newer request for the same call", func(t *testing.T) {
 		newer := pending("newer", "h", now.Add(time.Minute))
 		st := racing(t, &newer)
-		if got, err := st.Create(ctx, pending("mine", "h", now), now, 10); err != nil || got.ID != "mine" {
+		if got, err := st.Create(ctx, pending("mine", "h", now), now, 10); err != nil || got.ID == "newer" {
 			t.Fatalf("create = %+v %v, want mine kept (the newer request withdraws)", got, err)
 		}
 	})
+}
+
+// A request is named after its call and the call's requests so far, so the
+// API server creates one of two identical requests; a name taken by a
+// finished approval or by another call moves to the next (B88).
+func TestApprovalRequestNames(t *testing.T) {
+	ctx := context.Background()
+	prefix, _ := requestNames("h", nil)
+	used := pendingApproval(prefix+"0", "h", now.Add(-time.Minute))
+	used.Status = domain.ApprovalUsed
+	for _, tc := range []struct {
+		name    string
+		stored  *domain.Approval // stored before the request lists
+		racer   *domain.Approval // created between the listing and the create
+		want    string
+		wantErr error
+	}{
+		{name: "first request", want: prefix + "0"},
+		{name: "after a finished request", stored: &used, want: prefix + "1"},
+		{name: "taken by a request that finished since the listing", racer: &used, want: prefix + "1"},
+		{name: "taken by an identical request", racer: ptr(pendingApproval(prefix+"0", "h", now)), want: prefix + "0", wantErr: ports.ErrExists},
+		{name: "taken by another call", racer: ptr(pendingApproval(prefix+"0", "h-other", now)), want: prefix + "1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := racing(t, tc.racer)
+			if tc.stored != nil {
+				if _, err := st.create(ctx, *tc.stored); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := st.Create(ctx, pendingApproval("from-the-id-generator", "h", now), now, 10)
+			if !errors.Is(err, tc.wantErr) || got.ID != tc.want {
+				t.Fatalf("create = %s %v, want %s %v", got.ID, err, tc.want, tc.wantErr)
+			}
+		})
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// A refused request withdraws its ToolApproval also when its context ended
+// before the second check: the client left, and the cap must not keep the
+// orphan until it expires (B88).
+func TestApprovalWithdrawalOutlivesTheRequest(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ended := func(ctx context.Context) error { return ctx.Err() }
+	st := storeWith(t, interceptor.Funcs{
+		Create: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.CreateOption) error {
+			err := c.Create(ctx, o, opts...)
+			cancel()
+			return err
+		},
+		List: func(ctx context.Context, c client.WithWatch, l client.ObjectList, opts ...client.ListOption) error {
+			if err := ended(ctx); err != nil {
+				return err
+			}
+			return c.List(ctx, l, opts...)
+		},
+		Delete: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.DeleteOption) error {
+			if err := ended(ctx); err != nil {
+				return err
+			}
+			return c.Delete(ctx, o, opts...)
+		}})
+	if _, err := st.Create(ctx, pendingApproval("mine", "h", now), now, 10); !errors.Is(err, context.Canceled) {
+		t.Fatalf("create = %v, want the ended context", err)
+	}
+	if left, _ := st.List(context.Background(), ""); len(left) != 0 {
+		t.Fatalf("stored %+v after the request ended, want it withdrawn", left)
+	}
+}
+
+// Two identical first calls on two replicas keep one pending approval, also
+// when the request that began first is the slower one: the other created
+// and read back before it created, and it ranks first by its clock (B88).
+func TestIdenticalFirstCallsOnTwoReplicasKeepOneApproval(t *testing.T) {
+	ctx := context.Background()
+	call := domain.ToolCall{Agent: "spiffe://x/bot", Server: "billing", Tool: "refund", Arguments: map[string]any{"order": "o1"}}
+	var faster *app.ApproveToolCalls
+	var other domain.Approval
+	raced := false
+	st := storeWith(t, interceptor.Funcs{
+		Create: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.CreateOption) error {
+			if _, ok := o.(*v1alpha1.ToolApproval); ok && !raced {
+				raced = true
+				var err error
+				if other, err = faster.Request(ctx, call, "refund needs approval"); err != nil {
+					return err
+				}
+			}
+			return c.Create(ctx, o, opts...)
+		}})
+	ids := &fakes.IDGen{}
+	slower := &app.ApproveToolCalls{Store: st, Clock: fakes.Clock{T: now}, IDs: ids}
+	faster = &app.ApproveToolCalls{Store: &Store{Client: st.Client, Namespace: st.Namespace},
+		Clock: fakes.Clock{T: now.Add(time.Second)}, IDs: ids}
+	mine, err := slower.Request(ctx, call, "refund needs approval")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := st.List(ctx, domain.ApprovalPending); len(l) != 1 || mine.ID != other.ID {
+		t.Fatalf("two identical first calls left %d pending approvals (%s and %s), want one shared", len(l), mine.ID, other.ID)
+	}
 }
 
 // Replicas racing requests of one agent never leave more pending approvals

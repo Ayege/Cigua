@@ -1346,9 +1346,9 @@ sequenceDiagram
 In strict mode the call in step 8 is blocked, not held. An expired approval
 answers 410; at most 100 undecided approvals are kept per agent, a limit the
 store checks as it creates an approval, so racing calls cannot pass it, and
-identical racing calls share one approval (B88; on the Kubernetes store two
-can stay when one was read back before the other was created); an approver
-key cannot make the call it approves.
+identical racing calls share one approval (B88; the Kubernetes store names
+a request after its call, so the API server creates one of them); an
+approver key cannot make the call it approves.
 
 ### Model admission
 
