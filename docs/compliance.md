@@ -150,7 +150,9 @@ longer matches) and a checkpoint from an untrusted key.
 every approval, grant and quarantine (a change that cannot be recorded is
 refused), and every quarantine the guard releases when its `until` passes
 (`agent.release` by `cigua-guard` with `cause: expired`, written by the
-replica that released it; B82). A change that fails after its record gets a
+replica that released it; B82), and every hand-made `AgentQuarantine` its
+owner deletes before its end (`cause: deleted`, with the resource in `by`,
+written by each replica that applied it; B343). A change that fails after its record gets a
 second record: `<action>.refused` when it was refused, so nothing changed,
 and `<action>.unknown` when the store failed in a way that may have made it
 (a timeout after the write reached the store); read the record's state

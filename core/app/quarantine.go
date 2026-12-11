@@ -43,6 +43,10 @@ type Quarantines struct {
 	// one that ended before was this guard's predecessor's to record (B81).
 	crdFrom  time.Time
 	crdEnded map[endKey]bool
+	// crdLive and storeLive are the hand-made entries of the rendered
+	// config and of the shared store that were live at the last look: one
+	// no longer listed before its end was deleted by its owner (B343).
+	crdLive, storeLive liveHandMade
 	// soonest is the earliest end among runtime entries (zero: none ends),
 	// so a check scans them only when one may have expired.
 	soonest time.Time
@@ -313,6 +317,7 @@ func (q *Quarantines) handMade(now time.Time) []domain.Quarantine {
 		return nil
 	}
 	es := q.fromCRD()
+	q.crdLive.removed(es, now, q.enqueue)
 	for _, e := range es {
 		if live(e, now) || !e.Until.After(q.crdFrom) {
 			continue
@@ -376,11 +381,15 @@ func (q *Quarantines) stored(store ports.QuarantineStore, now time.Time) (out []
 			expired = append(expired, e)
 		}
 	}
-	if err != nil || len(expired) == 0 {
+	if err != nil {
 		return out, true
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	q.storeLive.removed(es, now, q.enqueue)
+	if len(expired) == 0 {
+		return out, true
+	}
 	for agent, at := range q.tried {
 		if now.Sub(at) >= expireRetry {
 			delete(q.tried, agent)
@@ -402,11 +411,57 @@ func (q *Quarantines) stored(store ports.QuarantineStore, now time.Time) (out []
 
 // expiry is an entry seen past its end: in memory (a runtime entry already
 // dropped, or a CRD-backed one its owner deletes) or in the shared store
-// (still to end).
+// (still to end). deleted marks a hand-made entry its owner deleted before
+// its end (B343).
 type expiry struct {
-	e     domain.Quarantine
-	at    time.Time
-	store ports.QuarantineStore
+	e       domain.Quarantine
+	at      time.Time
+	store   ports.QuarantineStore
+	deleted bool
+}
+
+// liveHandMade holds the hand-made entries of one source that were live at
+// the last look, by agent and resource.
+type liveHandMade map[handKey]domain.Quarantine
+
+type handKey struct{ agent, by string }
+
+// removed queues, as deleted, the release of each entry of l that es no
+// longer lists although it has not ended at now, and keeps the live
+// hand-made entries of es for the next look. One whose release cannot be
+// queued stays, and is tried again. An entry that ended is not a removal:
+// its expiry records it. The caller holds q.mu; when es lists what l holds
+// it allocates nothing.
+func (l *liveHandMade) removed(es []domain.Quarantine, now time.Time, enqueue func(expiry) bool) {
+	n, same := 0, true
+	for _, e := range es {
+		if e.Source == "crd" && live(e, now) {
+			n++
+			_, ok := (*l)[handKey{e.Agent, e.By}]
+			same = same && ok
+		}
+	}
+	if same && n == len(*l) {
+		return
+	}
+	listed := make(map[handKey]bool, len(es))
+	next := make(liveHandMade, n)
+	for _, e := range es {
+		if e.Source != "crd" {
+			continue
+		}
+		k := handKey{e.Agent, e.By}
+		listed[k] = true
+		if live(e, now) {
+			next[k] = e
+		}
+	}
+	for k, e := range *l {
+		if !listed[k] && live(e, now) && !enqueue(expiry{e: e, at: now, deleted: true}) {
+			next[k] = e
+		}
+	}
+	*l = next
 }
 
 // enqueue hands an expiry to the worker, starting it when it is not running;
@@ -454,7 +509,9 @@ func (q *Quarantines) Wait() {
 // expire is quarantined -> released by expiry, for runtime, hand-made and
 // store entries alike: the release is recorded once, as Lift does for a
 // manual one, in the decision log and in the audit log the Scan API writes
-// (B82). With a store only the replica whose Expire ended it records it.
+// (B82). With a store only the replica whose Expire ended it records it. A
+// hand-made entry its owner deleted is recorded by each guard that applied
+// it, as nothing is left to mark (B343).
 func (q *Quarantines) expire(x expiry) {
 	if x.store != nil {
 		ctx, cancel := storeCtx()
@@ -467,18 +524,28 @@ func (q *Quarantines) expire(x expiry) {
 			return // another replica ended it, it was renewed, or the store failed
 		}
 	}
-	until := x.e.Until.UTC().Format(time.RFC3339)
+	reason, detail := x.cause()
 	q.record(domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow,
-		Control: domain.ControlPolicy, Agent: x.e.Agent, Reasons: []string{"quarantine expired at " + until}})
+		Control: domain.ControlPolicy, Agent: x.e.Agent, Reasons: []string{reason}})
 	if q.Audit == nil {
 		return
 	}
 	ctx, cancel := storeCtx()
 	defer cancel()
 	if err := q.Audit.Record(ctx, domain.AuditRecord{Time: q.Clock.Now(), Actor: guardActor, Action: "agent.release", Subject: x.e.Agent,
-		Detail: map[string]string{"cause": "expired", "until": until, "source": x.e.Source}}); err != nil {
+		Detail: detail}); err != nil {
 		q.failed("audit")
 	}
+}
+
+// cause is the reason a release records and its audit detail: the end the
+// entry reached, or the resource its owner deleted.
+func (x expiry) cause() (string, map[string]string) {
+	if x.deleted {
+		return "quarantine deleted by its owner (" + x.e.By + ")", map[string]string{"cause": "deleted", "by": x.e.By, "source": x.e.Source}
+	}
+	until := x.e.Until.UTC().Format(time.RFC3339)
+	return "quarantine expired at " + until, map[string]string{"cause": "expired", "until": until, "source": x.e.Source}
 }
 
 func (q *Quarantines) failed(op string) {

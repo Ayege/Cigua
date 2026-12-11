@@ -160,7 +160,7 @@ func (s *sharedQuarantines) List(context.Context) ([]domain.Quarantine, error) {
 	defer s.mu.Unlock()
 	out := make([]domain.Quarantine, 0, len(s.entries))
 	for _, e := range s.entries {
-		if e.Source == "api" || !s.ended[e.Agent].Equal(e.Until) {
+		if until, ok := s.ended[e.Agent]; e.Source == "api" || !ok || !until.Equal(e.Until) {
 			out = append(out, e)
 		}
 	}
@@ -576,6 +576,88 @@ func TestHandMadeQuarantineExpiryIsRecordedOnce(t *testing.T) {
 	q.Wait()
 	if n := releases(sink.events, byHand.Agent); n != 2 {
 		t.Fatalf("want the renewed quarantine's end recorded too, got %d: %+v", n, sink.events)
+	}
+}
+
+// B343: a hand-made quarantine its owner deletes before its end is released
+// like one that expires: a release event and an audit record with cause
+// deleted, once per guard that applied it. One that ended first, and a
+// runtime quarantine another replica lifted, record nothing more.
+func TestDeletedHandMadeQuarantineIsReleased(t *testing.T) {
+	byHand := domain.Quarantine{Agent: "spiffe://a/byhand", Reason: "manual", By: "AgentQuarantine x", Source: "crd"}
+	ending := domain.Quarantine{Agent: "spiffe://a/ending", By: "AgentQuarantine y", Source: "crd", Until: t0.Add(time.Minute)}
+	runtime := domain.Quarantine{Agent: "spiffe://a/runtime", By: "alice", Source: "api"}
+	type source struct {
+		set    func(q *Quarantines, es ...domain.Quarantine)
+		shared *sharedQuarantines
+	}
+	rendered := func() source {
+		var mu sync.Mutex
+		var src []domain.Quarantine
+		return source{set: func(q *Quarantines, es ...domain.Quarantine) {
+			mu.Lock()
+			defer mu.Unlock()
+			if q.fromCRD == nil {
+				q.SetSource(func() []domain.Quarantine { mu.Lock(); defer mu.Unlock(); return src })
+			}
+			src = es
+		}}
+	}
+	stored := func() source {
+		st := &sharedQuarantines{}
+		return source{shared: st, set: func(q *Quarantines, es ...domain.Quarantine) {
+			q.Store = st
+			st.mu.Lock()
+			defer st.mu.Unlock()
+			st.entries = map[string]domain.Quarantine{}
+			for _, e := range es {
+				st.entries[e.Agent] = e
+			}
+		}}
+	}
+	for name, src := range map[string]source{"rendered config": rendered(), "shared store": stored()} {
+		t.Run(name, func(t *testing.T) {
+			clk := &fakes.Clock{T: t0}
+			sink, audit := &decisionSink{}, &fakes.Auditor{}
+			q := &Quarantines{Clock: clk, Audit: audit, Decisions: &DecisionLog{Publisher: sink, Clock: clk, IDs: &fakes.IDGen{}}}
+			all := []domain.Quarantine{byHand, ending}
+			if src.shared != nil {
+				all = append(all, runtime)
+			}
+			src.set(q, all...)
+			for _, e := range all {
+				if _, ok := q.Get(e.Agent); !ok {
+					t.Fatalf("%s not quarantined", e.Agent)
+				}
+			}
+			// ending ends; then every entry is deleted.
+			clk.T = t0.Add(2 * time.Minute)
+			q.Get(ending.Agent)
+			q.Wait()
+			src.set(q)
+			for range 3 {
+				if _, ok := q.Get(byHand.Agent); ok {
+					t.Fatal("a deleted quarantine still applies")
+				}
+				q.Wait()
+			}
+			for agent, want := range map[string]int{byHand.Agent: 1, ending.Agent: 1, runtime.Agent: 0} {
+				if n := releases(sink.events, agent); n != want {
+					t.Errorf("%s: %d release events, want %d: %+v", agent, n, want, sink.events)
+				}
+			}
+			var deleted []domain.AuditRecord
+			for _, r := range audit.Records {
+				if r.Detail["cause"] == "deleted" {
+					deleted = append(deleted, r)
+				}
+			}
+			want := domain.AuditRecord{Time: clk.T, Actor: "cigua-guard", Action: "agent.release", Subject: byHand.Agent,
+				Detail: map[string]string{"cause": "deleted", "by": byHand.By, "source": "crd"}}
+			if len(deleted) != 1 || fmt.Sprint(deleted[0]) != fmt.Sprint(want) {
+				t.Fatalf("want the deletion audited once as %+v, got %+v", want, audit.Records)
+			}
+		})
 	}
 }
 
