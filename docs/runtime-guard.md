@@ -98,7 +98,12 @@ Rules that hold for every format:
   takes only the first line or every line sees it, and the raw text is
   inspected too. Nothing can be written back into them, so a redaction
   blocks; a line that claims JSON-RPC is refused, and so are JSON lines on
-  a route configured for MCP or A2A. A raw-text reply on an MCP route is a
+  a route configured for MCP or A2A: JSON-RPC over HTTP (MCP streamable
+  HTTP, A2A) carries one message or one batch array per body, so no server
+  there defines JSON lines, and which line it would run is a guess (B363).
+  A text body that only begins with a bracket (`[INST] ...`) has no way
+  through either; a per-route opt-in waits for a deployment that needs
+  one. A raw-text reply on an MCP route is a
   tool result for flow control. Numbers keep the digits they were written
   with, so an approval names one exact call. A request with no body at all
   (length 0: a `GET` that lists or fetches) on a JSON API has nothing to
