@@ -582,8 +582,15 @@ func isConstant(k, s string) bool {
 // result block types: content a tool returned, wherever it appears.
 var resultTypes = map[string]bool{
 	"tool_result": true, "function_call_output": true, "mcp_call_output": true, "custom_tool_call_output": true,
-	"mcp_tool_result": true, "web_search_tool_result": true, "code_execution_tool_result": true,
-	"web_fetch_tool_result": true, "computer_call_output": true, "local_shell_call_output": true,
+	"computer_call_output": true, "local_shell_call_output": true,
+}
+
+// isResultType reports a block type that holds what a tool returned: one of
+// resultTypes or any Anthropic server-tool result (web_search_tool_result,
+// bash_code_execution_tool_result, tool_search_tool_result, ...), so a
+// server tool added later is never read as the model's text (B437).
+func isResultType(ty string) bool {
+	return resultTypes[ty] || strings.HasSuffix(ty, "_tool_result")
 }
 
 // resultKeys hold what a tool returned, keyed by the field that wraps it:
@@ -923,7 +930,7 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 			ty, _ := str(t["type"])
 			r, hasRole := str(t["role"])
 			switch {
-			case resultTypes[ty], resultKeys[parentKey], hasRole && (r == "tool" || r == "function"):
+			case isResultType(ty), resultKeys[parentKey], hasRole && (r == "tool" || r == "function"):
 				dir, role, o.result, o.origin = domain.DirectionToolResult, "", true, ""
 			case !hasRole && modelItemTypes[ty]:
 				// Responses history items without a role (calls, reasoning)
@@ -1653,7 +1660,7 @@ func (p *parsed) hostedResults(v any) {
 			return
 		}
 		ty, _ := str(t["type"])
-		if resultTypes[ty] {
+		if isResultType(ty) {
 			p.walk(t, domain.DirectionToolResult, "", walkOpts{result: true})
 			p.skipTree(t)
 			return
