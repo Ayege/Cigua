@@ -162,8 +162,8 @@ func mayActFor(r *http.Request, agent string) bool {
 // may act for no other (ADR-0016 decision 2). A key bound to a pattern names
 // no single identity, so the call keeps its empty agent.
 func actingAgent(r *http.Request, named string) string {
-	if p, _ := principalOf(r); named == "" && p.Agents != "" && !strings.Contains(p.Agents, "*") {
-		return p.Agents
+	if scope := agentScope(r); named == "" && scope != "" && !strings.Contains(scope, "*") {
+		return scope
 	}
 	return named
 }

@@ -4,11 +4,13 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -100,8 +102,23 @@ func LoadProfile(path string) (domain.Profile, error) {
 	return p.ToDomain()
 }
 
-// WriteFindings renders findings in the requested format: table|json|ocsf|sarif.
+// FindingFormats are the formats WriteFindings writes ("" is table).
+var FindingFormats = []string{"table", "json", "ocsf", "sarif"}
+
+// CheckFormat refuses a format that is not one of formats, naming them, so
+// a command can refuse it before doing any work.
+func CheckFormat(format string, formats []string) error {
+	if slices.Contains(formats, format) {
+		return nil
+	}
+	return fmt.Errorf("unknown format %q (%s)", format, strings.Join(formats, "|"))
+}
+
+// WriteFindings renders findings in one of FindingFormats.
 func WriteFindings(env *Env, format, outPath string, fs []domain.Finding) error {
+	if err := CheckFormat(cmp.Or(format, "table"), FindingFormats); err != nil {
+		return err // before an output file is created
+	}
 	w := env.Out
 	if outPath != "" && outPath != "-" {
 		f, err := os.Create(outPath)
@@ -112,8 +129,6 @@ func WriteFindings(env *Env, format, outPath string, fs []domain.Finding) error 
 		w = f
 	}
 	switch format {
-	case "", "table":
-		return table.Findings(w, fs)
 	case "ocsf", "json":
 		b, err := ocsf.MarshalLines(fs, env.Catalog, ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: env.Version})
 		if err != nil {
@@ -129,7 +144,7 @@ func WriteFindings(env *Env, format, outPath string, fs []domain.Finding) error 
 		_, err = w.Write(append(b, '\n'))
 		return err
 	}
-	return fmt.Errorf("unknown format %q (table|json|ocsf|sarif)", format)
+	return table.Findings(w, fs)
 }
 
 // StringList is a repeatable string flag.

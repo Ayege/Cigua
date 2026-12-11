@@ -39,7 +39,16 @@ func TestInventoryAndPostureFlagsAreRegistered(t *testing.T) {
 	if code, out := runCLI(t, "posture", "--path", dir, "-format=json", "-policyreport="+report, "-fail-on=critical"); code != 0 || strings.Contains(out, "flag provided but not defined") {
 		t.Errorf("posture with single-dash and = forms: exit %d:\n%s", code, out)
 	}
-	if code, out := runCLI(t, "posture", "--path", dir, "--fail-on", "bogus"); code != 2 {
-		t.Errorf("posture --fail-on bogus: exit %d, want 2:\n%s", code, out)
+	// An unknown format or severity is refused before discovery, which
+	// would warn about the missing path.
+	missing := filepath.Join(dir, "missing")
+	for _, args := range [][]string{
+		{"posture", "--fail-on", "bogus"},
+		{"posture", "--format", "bogus"},
+		{"inventory", "--format", "sarif"},
+	} {
+		if code, out := runCLI(t, append(args, "--path", missing)...); code != 2 || strings.Contains(out, "no such file") || strings.Contains(out, "assets") {
+			t.Errorf("%s: exit %d, want 2 before discovery:\n%s", strings.Join(args, " "), code, out)
+		}
 	}
 }

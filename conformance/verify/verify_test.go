@@ -38,7 +38,7 @@ func TestFixturesNameCatalogIDs(t *testing.T) {
 		switch {
 		case !ok:
 			t.Errorf("fixture %d: id %q is not in catalog/detections.yaml", i, f.ID)
-		case pluginrt.DirectionToProto(d) == pluginv1.Direction_DIRECTION_UNSPECIFIED:
+		case !d.Valid():
 			t.Errorf("fixture %d (%s): unknown direction %q", i, f.ID, f.Direction)
 		case len(e.Directions) > 0 && !slices.Contains(e.Directions, d):
 			// An entry without directions is evaluated in every one.

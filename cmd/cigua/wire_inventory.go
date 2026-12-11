@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -143,8 +142,8 @@ func runInventory(ctx context.Context, env *cli.Env, args []string) int {
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
-	if !slices.Contains(formats, *format) {
-		fmt.Fprintf(env.Err, "unknown format %q (%s)\n", *format, strings.Join(formats, "|"))
+	if err := cli.CheckFormat(*format, formats); err != nil {
+		fmt.Fprintln(env.Err, err)
 		return 2
 	}
 	return writeInventory(ctx, env, f, *format)
@@ -204,16 +203,21 @@ func keyProps(a domain.Asset) string {
 
 func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 	f, fs := registerInv(env, "posture")
-	format := fs.String("format", "table", "output format: table|json|ocsf|sarif")
+	format := fs.String("format", "table", "output format: "+strings.Join(cli.FindingFormats, "|"))
 	failOn := fs.String("fail-on", "", "exit 1 when a posture finding is at or above this `SEVERITY`: info|low|medium|high|critical")
 	reportOut := fs.String("policyreport", "", "also write the findings as Kubernetes PolicyReports (YAML) to `FILE`")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
-	var min domain.Severity
+	// Refused before discovery, which may scan a cluster or a cloud.
+	if err := cli.CheckFormat(*format, cli.FindingFormats); err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	var failAt domain.Severity
 	if *failOn != "" {
 		var err error
-		if min, err = domain.ParseSeverity(*failOn); err != nil {
+		if failAt, err = domain.ParseSeverity(*failOn); err != nil {
 			fmt.Fprintln(env.Err, err)
 			return 2
 		}
@@ -256,7 +260,7 @@ func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 		}
 		fmt.Fprintln(env.Out, "PolicyReports written to", *reportOut)
 	}
-	if *failOn != "" && domain.MaxSeverity(findings) >= min {
+	if *failOn != "" && domain.MaxSeverity(findings) >= failAt {
 		return 1
 	}
 	return 0
