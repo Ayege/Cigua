@@ -16,7 +16,7 @@ import (
 	"strings"
 
 	corazaconf "github.com/corazawaf/coraza-coreruleset/coraza/v3"
-	lts "github.com/corazawaf/coraza-coreruleset/lts/v4"
+	crs "github.com/corazawaf/coraza-coreruleset/crs/v4"
 	"github.com/corazawaf/coraza/v3"
 	"github.com/corazawaf/coraza/v3/types"
 	"github.com/jcchavezs/mergefs"
@@ -79,10 +79,11 @@ type Server struct {
 	waf coraza.WAF
 }
 
-// rulesFS is the CRS LTS line (lts/v4, v4.25.x) merged with Coraza's
-// coraza.conf-recommended (coraza/v3), the two modules coraza-coreruleset
-// split into in 2026 (B201).
-var rulesFS = mergefs.Merge(lts.FS, corazaconf.FS)
+// rulesFS is the current CRS line (crs/v4, v4.31.x) merged with Coraza's
+// coraza.conf-recommended (coraza/v3), modules of coraza-coreruleset since
+// 2026 (B201). It replaced the LTS line (lts/v4, v4.25.x) in plugin 0.4.0
+// (B298); the two lines share rule ids, so only one can load.
+var rulesFS = mergefs.Merge(crs.FS, corazaconf.FS)
 
 // New builds the WAF with CRS at the given paranoia level (1-4).
 func New(paranoia int) (*Server, error) {
@@ -103,10 +104,10 @@ func New(paranoia int) (*Server, error) {
 Include @coraza.conf-recommended
 SecArgumentsLimit %d
 %s
-Include @crs-setup-lts.conf.example
+Include @crs-setup.conf.example
 SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level=%d"
 SecAction "id:900110,phase:1,pass,t:none,nolog,setvar:tx.inbound_anomaly_score_threshold=5"
-Include @owasp_crs_lts/*.conf
+Include @owasp_crs/*.conf
 SecRuleEngine DetectionOnly
 SecRequestBodyAccess On
 SecResponseBodyAccess Off
@@ -121,7 +122,7 @@ SecResponseBodyAccess Off
 // Describe lists the catalog ids this plugin implements.
 func (s *Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	return &pluginv1.PluginDescriptor{
-		Name: "coraza-crs", Version: "0.3.1", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
+		Name: "coraza-crs", Version: "0.4.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
 		DetectionIds: []string{"CG-SQL-001", "CG-CODE-001"},
 		Upstream:     "corazawaf/coraza v3 + coreruleset/coreruleset v4 (OWASP)",
 	}, nil

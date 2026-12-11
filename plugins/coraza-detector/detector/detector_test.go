@@ -2,6 +2,9 @@ package detector
 
 import (
 	"context"
+	"fmt"
+	"io/fs"
+	"regexp"
 	"testing"
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
@@ -133,5 +136,62 @@ func TestBacktickSubstitutionInToolCalls(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s: got %q, want %q", c.content, got, c.want)
 		}
+	}
+}
+
+// TestAllowedMethods: CRS 4.31 writes tx.allowed_methods as |METHOD| tokens,
+// where 4.25 wrote them space-separated (B298). The plugin sets no methods of
+// its own, so the default in CRS must admit the POST each inspection is:
+// method enforcement (911100) must not match it at any paranoia level, and
+// must still match a method outside the default, so the rule is loaded.
+func TestAllowedMethods(t *testing.T) {
+	for paranoia := 1; paranoia <= 4; paranoia++ {
+		s, err := New(paranoia)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for method, want := range map[string]bool{"POST": false, "PATCH": true} {
+			tx := s.waf.NewTransaction()
+			tx.ProcessConnection("127.0.0.1", 50000, "127.0.0.1", 80)
+			tx.ProcessURI("/cigua/inspect", method, "HTTP/1.1")
+			tx.AddRequestHeader("Host", "cigua.local")
+			tx.ProcessRequestHeaders()
+			matched := false
+			for _, mr := range tx.MatchedRules() {
+				matched = matched || mr.Rule().ID() == 911100
+			}
+			_ = tx.Close()
+			if matched != want {
+				t.Errorf("paranoia %d, %s: rule 911100 matched=%v, want %v", paranoia, method, matched, want)
+			}
+		}
+	}
+}
+
+// TestCRSFloor: the rules the WAF loads are CRS 4.31.0 or later, the current
+// line (crs/v4), not the 4.25 LTS line (B298). The version is read from the
+// SecComponentSignature in the loaded rules, not from the module path.
+func TestCRSFloor(t *testing.T) {
+	signature := regexp.MustCompile(`SecComponentSignature "OWASP_CRS/(\d+)\.(\d+)\.(\d+)"`)
+	var found []string
+	err := fs.WalkDir(rulesFS, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(rulesFS, path)
+		if m := signature.FindSubmatch(b); err == nil && m != nil {
+			found = append(found, fmt.Sprintf("%s.%s.%s", m[1], m[2], m[3]))
+		}
+		return err
+	})
+	if err != nil || len(found) != 1 {
+		t.Fatalf("CRS signatures %v (%v), want one", found, err)
+	}
+	var major, minor, patch int
+	if _, err := fmt.Sscanf(found[0], "%d.%d.%d", &major, &minor, &patch); err != nil {
+		t.Fatal(err)
+	}
+	if major != 4 || minor < 31 {
+		t.Fatalf("CRS %s, want 4.31.0 or later on the 4.x line", found[0])
 	}
 }
