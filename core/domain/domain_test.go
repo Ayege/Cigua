@@ -165,3 +165,19 @@ func TestParseDirection(t *testing.T) {
 		}
 	}
 }
+
+// B509: an input that names a protocol is refused unless it is one of the
+// three, with an invalid-request error that lists them.
+func TestParseProtocol(t *testing.T) {
+	for _, p := range Protocols() {
+		if got, err := ParseProtocol(string(p)); err != nil || got != p {
+			t.Errorf("ParseProtocol(%s) = %q, %v", p, got, err)
+		}
+	}
+	for _, s := range []string{"", "mcp", "LLM-CHAT", "GRPC"} {
+		_, err := ParseProtocol(s)
+		if err == nil || !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "LLM_CHAT, MCP, A2A") {
+			t.Errorf("ParseProtocol(%q): %v, want an invalid-request error naming the three", s, err)
+		}
+	}
+}

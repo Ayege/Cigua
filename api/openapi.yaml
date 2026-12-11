@@ -986,6 +986,10 @@ components:
       type: string
       enum: [PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT]
 
+    Protocol:
+      type: string
+      enum: [LLM_CHAT, MCP, A2A]
+
     Collection:
       type: string
       enum: [findings, decisions]
@@ -1013,8 +1017,8 @@ components:
           description: Default PROMPT. Any other value than the four is refused with 400.
           $ref: "#/components/schemas/Direction"
         protocol:
-          description: LLM_CHAT (default), MCP or A2A.
-          type: string
+          description: Default LLM_CHAT. Any other value than the three is refused with 400.
+          $ref: "#/components/schemas/Protocol"
         grounding_context:
           description: Source text a response is checked against.
           type: string
@@ -1104,8 +1108,8 @@ components:
           additionalProperties: true
         route: {type: string}
         protocol:
-          description: Default MCP.
-          type: string
+          description: Default MCP. Any other value than the three is refused with 400.
+          $ref: "#/components/schemas/Protocol"
         session:
           description: >-
             Task or session id. Information-flow control and plans are per

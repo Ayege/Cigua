@@ -268,6 +268,9 @@ export interface PlanRequest {
   session?: string;
 }
 
+export type Protocol = "LLM_CHAT" | "MCP" | "A2A";
+export const ProtocolValues = ["LLM_CHAT", "MCP", "A2A"] as const;
+
 export interface Quarantine {
   agent: string;
   reason: string;
@@ -319,8 +322,8 @@ export interface ScanRequest {
   grounding_context?: string;
   /** The strings of one structured value, such as a tool output, in order; `content` must be them joined by two newlines (400 otherwise). The joined content is inspected and recorded once. When it does not pass, the verdict's `parts` says what may be forwarded in place of each (ADR-0072). */
   parts?: string[];
-  /** LLM_CHAT (default), MCP or A2A. */
-  protocol?: string;
+  /** Default LLM_CHAT. Any other value than the three is refused with 400. */
+  protocol?: Protocol;
   /** Generated when empty. */
   request_id?: string;
   /** Selects the SecurityProfile. */
@@ -365,8 +368,8 @@ export interface ToolCallRequest {
   parent_agent?: string;
   /** Session of the task that started this one (a sub-agent): its flow state counts for this call under the AgentPolicy's `sessionSource: client`, or with the key's task binding when the agent was already recorded in it. Otherwise it is ignored (`parent_source`); a signed claim's `act` takes its place. */
   parent_session?: string;
-  /** Default MCP. */
-  protocol?: string;
+  /** Default MCP. Any other value than the three is refused with 400. */
+  protocol?: Protocol;
   route?: string;
   server?: string;
   /** Task or session id. Information-flow control and plans are per (agent, session); without one, every task of the agent shares one flow state (the decision says so). Counts only under the AgentPolicy's `sessionSource: client`; a signed session claim or the key's task binding takes its place (see Sessions above). */
