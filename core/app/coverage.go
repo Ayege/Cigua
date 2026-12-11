@@ -197,16 +197,22 @@ func better(a, b CoverageRow) bool {
 }
 
 // preferCard reports whether scorecard a is better evidence than b for id on
-// a source that runs version running: a scorecard of the running version
-// first; then the newer release (current scorecards share one release, so
-// this decides only when the running version is unknown or both are stale,
-// B304); then external suites; then the worse one (the claim must hold on
-// every external suite).
+// a source that runs version running: a scorecard that is not stale first;
+// then one that names a release over an unversioned one, so an unversioned
+// scorecard has one place in the order and the pick does not depend on file
+// order (B457); then the newer release (current scorecards share one
+// release, so this decides only when the running version is unknown or both
+// are stale, B304); then external suites; then the worse one (the claim
+// must hold on every external suite).
 func preferCard(a, b domain.Scorecard, running string, targets domain.QualityTargets, id domain.DetectionID, target domain.QualityTarget) bool {
 	if ca, cb := !staleFor(running, a.Version), !staleFor(running, b.Version); ca != cb {
 		return ca
 	}
-	if !unversioned(a.Version) && !unversioned(b.Version) {
+	ua, ub := unversioned(a.Version), unversioned(b.Version)
+	if ua != ub {
+		return ub
+	}
+	if !ua {
 		if c := domain.CompareVersions(a.Version, b.Version); c != 0 {
 			return c > 0
 		}
