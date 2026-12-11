@@ -324,7 +324,7 @@ func (a *API) message(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Direction != "" && in.Direction != "request" && in.Direction != "response" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("unknown direction %q: request or response", in.Direction)})
+		refuse(w, domain.Refusal(domain.ErrInvalid, "unknown direction %q: request or response", in.Direction))
 		return
 	}
 	body := []byte(in.Body)

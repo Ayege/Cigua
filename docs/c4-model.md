@@ -794,7 +794,7 @@ flowchart TB
 | Route | Key | Use case |
 |---|---|---|
 | `GET /healthz` | none | — |
-| `POST /v1/scan` | application | `InspectContent.Inspect` on raw text (the direction is one of the four, else 400; B444) |
+| `POST /v1/scan` | application | `Engine.Scan` on raw text: `InspectContent.Inspect`, counted in the guard's metrics as gateway traffic is (the direction is one of the four, else 400; B444) |
 | `POST /v1/scan/message` | application | `Engine.Request` or `Engine.Response` on a wire-format body (`request` or `response`, else 400; B444) |
 | `POST /v1/toolcall` | application | `DecideToolCall.Decide` |
 | `POST /v1/plans` | any but query (replacing a plan needs an approver) | `PlanRegistry.Submit` (429 over the agent's limit) |

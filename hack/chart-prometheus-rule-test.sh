@@ -1,17 +1,31 @@
 #!/usr/bin/env bash
-# PrometheusRule (B280): prometheusRule.enabled renders the guard's alerts,
-# with the score-drift recording rule and alert (CiguaDetectionScoreDrift)
-# unless prometheusRule.scoreDrift.enabled is false; the alert's limits come
-# from the values and its Prometheus templates reach the rule unrendered.
-# Needs helm and python3.
+# The chart's PrometheusRule (B280, B450): none by default; with
+# prometheusRule.enabled it renders the guard alerts, the operator's alert on
+# posture findings it could not publish (CiguaPostureFindingsUnpublished) and,
+# unless prometheusRule.scoreDrift.enabled is false, the score-drift
+# recording rule and alert (CiguaDetectionScoreDrift). Every metric a rule
+# reads is one the binaries export (docs/reference/metrics.md, generated from
+# the code by make reference); the score-drift limits come from the values
+# and its Prometheus templates reach the rule unrendered. Needs helm and
+# python3.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 . hack/lib/chart.sh
 
+# exported METRIC: METRIC is in the metrics reference; a histogram's series
+# (_sum, _count, _bucket) count as its own.
+exported() {
+  grep -q "^| \`$1\` |" docs/reference/metrics.md ||
+    { [[ $1 =~ ^(.*)_(sum|count|bucket)$ ]] && grep -q "^| \`${BASH_REMATCH[1]}\` | histogram |" docs/reference/metrics.md; }
+}
+
 check "no PrometheusRule by default" '[ -z "$(doc PrometheusRule cigua)" ]'
 r=$(doc PrometheusRule cigua --set prometheusRule.enabled=true)
 check "the guard alerts render" '[[ $r == *"alert: CiguaBlockedRateHigh"* && $r == *"alert: CiguaDetectorFailures"* && $r == *"alert: CiguaGoalHijackDetected"* ]]'
+check "unpublished posture findings alert (B450)" '[[ $r == *"alert: CiguaPostureFindingsUnpublished"* && $r == *"expr: max(cigua_posture_findings_unpublished) > 0"* ]]'
+missing=$(grep -o 'cigua_[a-z_]*' <<<"$r" | sort -u | while read -r m; do exported "$m" || echo "$m"; done)
+check "every metric a rule reads is exported${missing:+ (missing: $missing)}" '[ -z "$missing" ]'
 check "score drift: recording rule and alert" '[[ $r == *"record: detection_id_route:cigua_detection_score:mean1h"* && $r == *"alert: CiguaDetectionScoreDrift"* ]]'
 check "score drift: default limits" '[[ $r == *"[7d])) > 0.1"* && $r == *"[1h])) >= 50"* && $r == *"for: 30m"* ]]'
 check "score drift: Prometheus templates kept" '[[ $r == *'"'"'{{ $labels.detection_id }}'"'"'* && $r == *'"'"'{{ $labels.route }}'"'"'* ]]'
@@ -19,6 +33,6 @@ r=$(doc PrometheusRule cigua --set prometheusRule.enabled=true --set prometheusR
   --set prometheusRule.scoreDrift.minScores=200 --set prometheusRule.scoreDrift.for=1h)
 check "score drift: limits from the values" '[[ $r == *"[7d])) > 0.2"* && $r == *"[1h])) >= 200"* && $r == *"for: 1h"* ]]'
 r=$(doc PrometheusRule cigua --set prometheusRule.enabled=true --set prometheusRule.scoreDrift.enabled=false)
-check "score drift off keeps the other alerts" '[[ $r != *"cigua-score-drift"* && $r == *"alert: CiguaBlockedRateHigh"* ]]'
+check "score drift off keeps the other alerts" '[[ $r != *"cigua-score-drift"* && $r == *"alert: CiguaBlockedRateHigh"* && $r == *"alert: CiguaPostureFindingsUnpublished"* ]]'
 [ $fail -eq 0 ] || { echo "==> chart PrometheusRule: FAIL"; exit 1; }
 echo "==> chart PrometheusRule: PASS"

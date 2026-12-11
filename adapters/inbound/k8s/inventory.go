@@ -105,23 +105,22 @@ func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 		return err
 	}
 	var reviewErr error
-	clear := true
 	if l.Policies != nil {
 		// A failed review does not stop the posture reports (B456): the
 		// run publishes them with the last review's findings, so no
 		// weakness drops out of a report because the review could not
 		// run, and returns the error for the log.
-		// A run without any review since the operator started cannot tell
-		// which reports hold review findings, so it clears none (B449).
 		if pf, err := l.reviewPolicies(ctx); err != nil {
 			reviewErr = fmt.Errorf("policy review: %w", err)
-			clear = l.reviewed
 		} else {
 			l.review, l.reviewed = pf, true
 		}
 		fs = append(fs, l.review...)
 	}
-	return errors.Join(l.writeReports(ctx, fs, clear), reviewErr)
+	// A run without any review since the operator started cannot tell
+	// which reports hold review findings, so it empties none (B449).
+	prune := l.Policies == nil || l.reviewed
+	return errors.Join(l.writeReports(ctx, fs, prune), reviewErr)
 }
 
 var (
@@ -133,9 +132,9 @@ var (
 // and a ClusterPolicyReport for the rest. A report whose kind the API server
 // does not serve is skipped, so the run still succeeds: the PolicyReport CRD
 // ships with Kyverno, which is optional (B383). Its findings are counted in
-// Unpublished. With clear, Cigua's reports this run wrote nothing to are
+// Unpublished. With prune, Cigua's reports this run wrote nothing to are
 // emptied (clearReports).
-func (l *InventoryLoop) writeReports(ctx context.Context, fs []domain.Finding, clear bool) error {
+func (l *InventoryLoop) writeReports(ctx context.Context, fs []domain.Finding, prune bool) error {
 	unpublished := 0
 	written := map[string]bool{} // namespaces written to; "" is the ClusterPolicyReport
 	for _, r := range policyreport.Render(fs, time.Now()) {
@@ -156,7 +155,7 @@ func (l *InventoryLoop) writeReports(ctx context.Context, fs []domain.Finding, c
 			return err
 		}
 	}
-	if clear {
+	if prune {
 		if err := l.clearReports(ctx, written); err != nil {
 			return err
 		}
