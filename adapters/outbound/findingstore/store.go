@@ -97,7 +97,7 @@ type Options struct {
 	ReadOnly bool
 }
 
-// Open loads (or creates) a collection in dir.
+// Open loads a collection in dir, creating it unless o.ReadOnly.
 func Open[T any](dir string, fields *app.FieldSet[T], o Options) (*Collection[T], error) {
 	if o.ReadOnly {
 		if _, err := os.Stat(dir); err != nil {

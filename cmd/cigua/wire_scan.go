@@ -144,7 +144,7 @@ func runScan(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "scan")
 	var sf scanFlags
 	sf.register(fs)
-	fs.StringVar(&sf.format, "format", "table", "output format: table|json|ocsf|sarif")
+	fs.StringVar(&sf.format, "format", "table", "output format: "+strings.Join(cli.FindingFormats, "|"))
 	fs.StringVar(&sf.output, "o", "", "write findings to this file instead of stdout")
 	fs.BoolVar(&sf.noFail, "no-fail", false, "always exit 0 (report only)")
 	paths, err := cli.Parse(fs, args)
