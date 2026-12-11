@@ -5,6 +5,46 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (SDK and docs, 2026-12-11)
+
+- Kubernetes approval store: two replicas handling the same first tool call
+  keep one approval. Each ToolApproval is named after its call hash and a
+  generation, so the API server creates only one; a refused request
+  withdraws its own approval even after its caller has gone (B88, ADR-0027
+  amendment, T15, T182).
+- Scan API `parts` (ADR-0072, T254): the strings of a structured tool output
+  are one recorded scan. After a value that did not pass, the guard returns
+  what may stand in for each string, checked together, and records nothing
+  more. The Python SDK sends a tool output as one request, not one per
+  string. **Upgrade note:** with a guard older than this change, the SDK
+  withholds the whole tool output (B118).
+
+### Fixed (SDK and docs, 2026-12-11)
+
+- Python SDK hooks inspect structure: a LlamaIndex block given by a local
+  path is read within `max_file_bytes` (default 16 MiB) and the inspected
+  bytes are what gets sent; Semantic Kernel chat prompts are parsed as
+  messages; `guarded_prompts` inspects a streamed Claude Agent SDK prompt
+  (B116).
+- `docs/threat-model.md` has rows T248 and T249 again; the follow-ups 1
+  change dropped them by mistake.
+- Guide tests 9, 10 and 14 wait for mockllm before using it.
+
+### Changed (SDK and docs, 2026-12-11)
+
+- A LiteLLM stream through the Python SDK stays whole until the reply
+  passes, by design: windowed release is the route profile's choice and goes
+  through the gateway or `cigua guard --local`. A full-duplex
+  `POST /v1/scan/stream` is designed (ADR-0031 amendment) but not built
+  (B319, T148).
+
+### Added (SDK and docs, 2026-12-11)
+
+- Generated plugin-contract reference (`docs/reference/plugin-contract.md`)
+  from the proto descriptor set, which `make proto` writes to
+  `contracts/gen/descriptor-set.binpb`; `make reference-check` fails on a
+  stale page (B293).
+- Guide 20, "Add an alert channel", with its test script (B294).
 ### Added (scanner and intel wrappers, 2026-12-11)
 
 - Secrets in agent repositories (CG-SC-005): a Betterleaks 1.10.1 scanner
