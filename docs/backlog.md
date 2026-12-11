@@ -84,6 +84,8 @@ Closed on 2026-12-10 (agent flow control): B307 `AgentPolicy.spec.profile` depre
 
 Closed on 2026-12-10 (agent identity and bindings): B232 a restarted guard refuses an older signed policy bundle (`-policy-state`, ADR-0045 amendment 2); B243 Gemini and Bedrock Converse reasoning bound (ADR-0049 amendment); B237 grant counters of another session collected; B234 the Go and TypeScript SDKs sign session claims as the Python SDK does, on shared vectors. Narrowed: B227 ListTasks replies scoped and A2A bindings shared through JetStream; B236 `a2aBinding: session` built, the connection source designed (ADR-0044 amendment 3). B231 stays key-only with a plan (ADR-0045 amendment 3). New: B476 to B484.
 
+Closed on 2026-12-10 (engine features): B214 asset persistence goes through `ports.AssetStore` (`inventory.AIAssets`, called by `app.DiscoverAssets`); B260 `detector: auto` resolved by `app.SelectDetectors` when the guard loads its profiles. Narrowed: B282, the `FindingImporter` port and the SARIF 2.1.0 importer (`cigua import sarif`) are built. New: B485 to B492.
+
 Owner `user` means a decision or an account only the maintainer can provide.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
@@ -212,6 +214,14 @@ Owner `user` means a decision or an account only the maintainer can provide.
 | B482 | JetStream A2A renewals write three keys per owner use | The owner's index key can reach about 160 KB at 10,000 bindings; the latency cost is not measured | Measure with the B302 load baseline; consider a renewal slack that keeps "expired bindings make room" |
 | B483 | Session keys are trimmed differently by the guard and two SDKs | The guard and the Go SDK trim with `bytes.TrimSpace` (which also drops U+0085 and U+00A0); Python and TypeScript trim ASCII only, so a key ending in NBSP yields claims that fail closed | Trim ASCII white space only everywhere, with a shared vector |
 | B484 | The Go SDK repeats the session key name pattern | `sdk/go/scanapi/session.go` writes `domain.SessionKeyNamePattern` out literally, and no test compares the two | Add a test that pins the SDK pattern to the domain one |
+| B485 | The Kubernetes inventory source swallows some list errors | If listing StatefulSets (`inventory/k8s.go`) or InferenceServices (KServe) fails, those assets vanish from the run with no error, so their AIAssets and registers are pruned | Return the partial list with an error, which `DiscoverAssets` already treats as an incomplete run |
+| B486 | Imported findings are not stored or published | `cigua import sarif` only prints or writes a file, so imports never reach the finding store, the bus or the SIEM | Add `--store DIR` and publishing through `FindingPublisher`, as `cigua scan` does |
+| B487 | `detector: NAME` pinning is not offered | The domain supports a named pin, but the CRD enum allows only `auto` | Decide whether to allow a plugin name, validated against the plugin index |
+| B488 | The guard does not say which detector `detector: auto` chose | Only `cigua coverage` shows it; there is no log, metric or verdict attribute | Log the resolution at load and reload and expose it, with a wiring test |
+| B489 | `detector: auto` is resolved from what was known at load | Scorecards are read once at guard start, and a plugin that answers Describe only after start is not considered until the next reload, so auto may pin a weaker detector meanwhile | Re-read scorecards and re-resolve on Reload and when a plugin's Describe arrives; include scorecards in the config fingerprint |
+| B490 | Coverage for `detector: auto` ignores direction | Coverage rates the id on the chosen detector even for directions it does not handle, where the guard counts every detector | Rate per direction, or note the fallback in the coverage row |
+| B491 | SARIF output writes info findings as low | The presenter writes info as `security-severity` 1.0, which GitHub and the importer read as low | Leave `security-severity` out for info, or map it as GitHub documents |
+| B492 | The design rules do not list `FindingImporter` | `thureon.skill` section 3.1 lists the ports without it, while docs/strategy.md and core/ports have it | Add the port to the skill's port list (the project owner's file) |
 
 ## Pre-production review of Phase 11 (2026-12-03)
 
@@ -376,7 +386,6 @@ Found while checking the [C4 model](c4-model.md) against the code.
 
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
-| B214 | `ports.AssetStore` has no adapter | `core/ports/ports.go` declares it and `app.DiscoverAssets` has a `Store` field, but nothing implements it. The operator's `InventoryLoop` (`adapters/inbound/k8s/inventory.go`) writes `AIAsset` CRs itself, so asset persistence lives in an inbound adapter instead of behind the port | Add an `AIAsset` adapter behind `AssetStore` and let `DiscoverAssets` call it, or remove the port |
 | B367 | The SIEM Docker and kind e2e runs were not repeated after the last changes | Docker was down: the full `hack/e2e/siem.sh` last passed before its certificate helper moved from `pki_svid` to `pki_cert` (same `DNS:localhost` name), and `hack/e2e/siem-k8s.sh` passed 8/8 on kind before a docs-only rebase. The nightly e2e job runs both | Run both once Docker is up (or watch the next nightly), and check that `kind get clusters` lists no leftover `cigua-b128` |
 | B368 | Nothing in the chart reads the guard's per-pod audit chains together | With `guard.auditLog` each guard pod writes its own hash chain, so verifying the log means one `cigua audit verify` per pod prefix | Add a verify job or a console reader over all per-pod chains, or document the per-prefix verify in `docs/compliance.md` |
 | B369 | The release archive layout for the pickle scanner is not checked | `install-cigua.sh` now requires `plugins/pickle-scanner/scanner.py` in the archive, but `actions/tests/install_test.sh` uses a synthetic archive, so a goreleaser change could break every CI template | Add a release-workflow step that lists the archive, or run `install_test.sh` against a snapshot build |
@@ -413,7 +422,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 | B257 | Scanner false positives were never measured on popular public models | No benign top-N model corpus in `bench/datasets/scanners` | Pin a top-N Hugging Face model list in a scanner suite and run `bench scan` |
 | B258 | No external suites beyond prompt injection | `bench/datasets/external` holds deepset-pi, gandalf and jailbreak-cls; DLP, toxicity, grounding, SQLi, code safety, indirect injection and over-blocking have none (B6 and B26 cover two) | Add license-cleared sets from the candidate table in [bench.md](bench.md) to `hack/bench/fetch-datasets.sh`. Prompt P19 builds a credential-leak DLP suite from the CAI Dataset paper's leak taxonomy. |
 | B259 | No published nightly scorecards | No scheduled Bench workflow on `main`; modelscan, picklescan and asr-extractor are `unscored` in `plugins/index.yaml` | Add a scheduled Bench workflow and scan suites for the two wrappers |
-| B260 | `detector: auto` is not built | Named in `core/ports/ports.go` only; a profile cannot pick the best plugin within its latency budget | Add the field and select from stored scorecards |
 | B261 | ML detectors are slow on CPU (F5) | About 600 ms p95 against the 50 ms per-detector budget ([load baseline](operations.md#load-baseline)) | Serve ml-detectors through KServe (ADR-0013) or a quantized model and measure with Bench. A calibrated cascade (P11: the small model decides alone outside an uncertain band) is a second route; see the [research log](research-log.md). |
 | B262 | No multilingual prompt-injection model; bracketed indirect injection missed (F3, F9) | No per-language thresholds (B5 is partial); F9 is in `bench/reports/2026-12-02-after-fixes.md` | Run a multilingual model through the ADR-0017 cycle; add BIPIA-style samples. Prompts P8 (native German overrides, visible-prose and tool-result injections) and P18 (envelope, position and evasion suite). |
 
@@ -459,7 +467,7 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 
 | # | Item | Gap | Next step |
 |---|---|---|---|
-| B282 | Phase 13 adapters are not started | OpenShell/Cedar, Agent Substrate, tested agentgateway and Istio waypoint, and importers (SARIF, garak, PyRIT, DefenseClaw, A.I.G, cloud guardrail logs) | Start with a `FindingImporter` port and a SARIF importer |
+| B282 | Most Phase 13 adapters are not started | Since 2026-12-10 the `FindingImporter` port and a SARIF 2.1.0 importer (`cigua import sarif`) exist; OpenShell/Cedar, Agent Substrate, the tested agentgateway and Istio waypoint, and the garak, PyRIT, DefenseClaw, A.I.G and cloud guardrail log importers are not built | Next: a garak report importer on the same port |
 | B283 | No `v1` CRDs yet | ADR-0066 plans them (same schema as v1beta1 without `AgentPolicy.spec.profile`, strategy None, webhook design for later); nothing is built | After B35 and B307, ship the v1beta1 CEL rules and the `profile` deprecation, then v1 per ADR-0066 |
 | B428 | Chart NetworkPolicies have no ambient-mesh allowances | Under Istio ambient the guard's policy blocks HBONE port 15008 and kubelet probes from 169.254.7.127, so the components Istio row and real ambient installs fail | An opt-in chart value that allows both, verified with `components.sh istio` |
 | B429 | Envoy Gateway and OPA pins are behind | Envoy Gateway v1.10.1 (2026-12-10) and OPA v1.23.2 (2026-12-09) came out after the current pins | Bump `EG_PIN`, e2e.yml and go.mod, and move the components matrix N values with them |
