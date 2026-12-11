@@ -507,7 +507,7 @@ func (o *OCI) fetch(ctx context.Context, ref string, untrusted bool) (art ports.
 			return art, fmt.Errorf("oci %s/%s: %w", r.Host, r.Repo, err)
 		}
 		if skipped > 0 {
-			o.logf("oci layer %s: %d links, devices and whiteouts not written", l.Digest, fmt.Sprint(skipped))
+			o.logf("oci layer %s: %d links, devices and whiteouts not written", l.Digest, skipped)
 		}
 	}
 	dir, err := dst.finish()

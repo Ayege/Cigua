@@ -172,7 +172,7 @@ func TestAllowedMethods(t *testing.T) {
 // line (crs/v4), not the 4.25 LTS line (B298). The version is read from the
 // SecComponentSignature in the loaded rules, not from the module path.
 func TestCRSFloor(t *testing.T) {
-	signature := regexp.MustCompile(`SecComponentSignature "OWASP_CRS/(\d+)\.(\d+)\.(\d+)"`)
+	signature := regexp.MustCompile(`SecComponentSignature "OWASP_CRS/(\d+\.\d+\.\d+)"`)
 	var found []string
 	err := fs.WalkDir(rulesFS, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -180,7 +180,7 @@ func TestCRSFloor(t *testing.T) {
 		}
 		b, err := fs.ReadFile(rulesFS, path)
 		if m := signature.FindSubmatch(b); err == nil && m != nil {
-			found = append(found, fmt.Sprintf("%s.%s.%s", m[1], m[2], m[3]))
+			found = append(found, string(m[1]))
 		}
 		return err
 	})

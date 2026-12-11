@@ -122,8 +122,9 @@ func (s *ociSession) unpack(ctx context.Context, dst *dest, l ociDescriptor, p l
 	}
 	defer drainClose(body)
 	h := sha256.New()
-	stored := &countReader{r: io.TeeReader(io.LimitReader(body, l.Size+1), h)}
-	var content io.Reader = stored
+	limited := &io.LimitedReader{R: body, N: l.Size + 1}
+	stored := io.TeeReader(limited, h)
+	content := stored
 	if p.gzip {
 		zr, zerr := gzip.NewReader(stored)
 		if zerr != nil {
@@ -144,8 +145,9 @@ func (s *ociSession) unpack(ctx context.Context, dst *dest, l ociDescriptor, p l
 	if _, err := io.Copy(io.Discard, stored); err != nil {
 		return skipped, layerErr(err)
 	}
-	if got := hex.EncodeToString(h.Sum(nil)); stored.n != l.Size || got != l.Digest[len(digestPrefix):] {
-		return skipped, fmt.Errorf("%w: layer %s is %d bytes with sha256 %s", ErrDigestMismatch, l.Digest, stored.n, got)
+	n := l.Size + 1 - limited.N
+	if got := hex.EncodeToString(h.Sum(nil)); n != l.Size || got != l.Digest[len(digestPrefix):] {
+		return skipped, fmt.Errorf("%w: layer %s is %d bytes with sha256 %s", ErrDigestMismatch, l.Digest, n, got)
 	}
 	return skipped, nil
 }
@@ -157,8 +159,9 @@ func (s *ociSession) unpack(ctx context.Context, dst *dest, l ociDescriptor, p l
 // name. A whiteout does not remove anything, so a file a later layer deletes
 // is still scanned. A regular file replaces one of the same name from an
 // earlier layer, as in the image's file system; a name twice in one layer is
-// refused. The decompressed stream is bounded by what the remaining byte
-// budget and the entry count allow, so a flood of headers is a limit error.
+// refused. The decompressed stream is bounded by the remaining byte budget plus
+// tarEntryOverhead for each entry MaxFiles allows, so a flood of headers is a
+// limit error.
 func unpackTar(dst *dest, r io.Reader) (skipped int, err error) {
 	budget := dst.lim.MaxTotalBytes - dst.total + int64(dst.lim.MaxFiles)*tarEntryOverhead
 	tr := tar.NewReader(&capReader{r: r, left: budget})
@@ -219,18 +222,6 @@ func layerErr(err error) error {
 		return err
 	}
 	return fmt.Errorf("%w: layer: %w", ErrBadResponse, err)
-}
-
-// countReader counts the bytes read through it.
-type countReader struct {
-	r io.Reader
-	n int64
-}
-
-func (c *countReader) Read(p []byte) (int, error) {
-	n, err := c.r.Read(p)
-	c.n += int64(n)
-	return n, err
 }
 
 // capReader fails with ErrLimit once more than left bytes were read.

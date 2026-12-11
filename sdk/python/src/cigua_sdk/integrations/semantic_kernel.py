@@ -46,7 +46,7 @@ import inspect
 from typing import Any, AsyncIterator, Awaitable, Callable
 
 from ..scan import PROMPT, RESPONSE, CiguaScan
-from ._scan import CHAT, Attr, converted, denied, document, redact, safe_output, slot
+from ._scan import CHAT, Attr, converted, denied, document, media, redact, safe_output, slot
 
 Filter = Callable[[Any, Callable[[Any], Awaitable[None]]], Awaitable[None]]
 
@@ -135,7 +135,7 @@ def _rendered(client: CiguaScan, prompt: str) -> str:
             return document(m.to_dict())  # function calls and results: inspected, never rewritten
         return {"role": str(getattr(m.role, "value", m.role)), "content": [
             {"type": "text", "text": slot(Attr(i), "text")} if isinstance(i, TextContent)
-            else {"type": "image_url", "image_url": {"url": i.data_uri or str(i.uri or "")}} for i in m.items]}
+            else media(i.data_uri or str(i.uri or ""), image=True) for i in m.items]}
 
     v = converted(client, {"messages": [chat(m) for m in history.messages]}, "request", CHAT)
     return prompt if v.passes else history.to_prompt()

@@ -190,7 +190,7 @@ func TestOCIUnpacksLayers(t *testing.T) {
 					t.Errorf("%s = %q, want %q (tree %v)", name, got[name], body, got)
 				}
 			}
-			if tc.name == "modelcar image" && !strings.Contains(log.String(), "not written") {
+			if tc.name == "modelcar image" && !strings.Contains(log.String(), ": 4 links, devices and whiteouts not written") {
 				t.Errorf("skipped entries are not logged: %s", log.String())
 			}
 		})

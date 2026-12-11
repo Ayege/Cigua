@@ -178,6 +178,12 @@ def document(obj: Any) -> Any:
     return json.loads(json.dumps(obj, default=_dump))
 
 
+def media(ref: str, image: bool, key: str = "file_data") -> dict[str, Any]:
+    """Media as a chat content part: an image_url for an image, else a file part whose key is file_data (a data
+    URI), file_url or file_id."""
+    return {"type": "image_url", "image_url": {"url": ref}} if image else {"type": "file", "file": {key: ref}}
+
+
 def _changes(before: Any, after: Any) -> list[tuple[tuple[Any, ...], str]]:
     """(path, text) for each string of before that after changes; ValueError when anything else differs.
 
