@@ -66,6 +66,10 @@ const (
 	propExcessive  = "excessive_permissions" // true (CG-POS-006)
 	propPublic     = "public"                // dataset readable by anyone (CG-POS-008)
 	propNamespace  = "namespace"             // a Kubernetes asset's namespace (its PolicyReport's)
+	propRoles      = "roles"                 // the broad roles an identity holds, comma-separated
+	propIdentity   = "identity_type"         // serviceAccount, role, ServicePrincipal...
+	propPolicy     = "custodian_policy"      // the policies that matched, comma-separated
+	propCloudType  = "cloud_resource"        // the Custodian resource type
 
 	valTrue    = "true"
 	valPublic  = "public"
@@ -99,6 +103,9 @@ type custodianSpec struct {
 	// factsOnly: the resource is an account or project, an asset only when
 	// the policy declares a fact about it.
 	factsOnly bool
+	// identities, when set, turns one resource into the identities it
+	// grants roles to (IAM bindings) instead of one asset for the resource.
+	identities func(r map[string]any, meta custodianMeta) []domain.Asset
 }
 
 // resource type -> asset kind and the fields carrying name, id and facts.
@@ -125,7 +132,7 @@ var custodianKinds = map[string]custodianSpec{
 	"gcp.vertex-ai-dataset":  {kind: domain.AssetDataset, name: []string{fieldDisplayName, fieldName}, id: []string{fieldName}, facts: gcpEncryptionSpec},
 	"gcp.notebook":           {kind: domain.AssetEndpoint, name: []string{fieldName}, id: []string{fieldName}, facts: gcpNotebookV1},
 	"gcp.notebook-v2":        {kind: domain.AssetEndpoint, name: []string{fieldName}, id: []string{fieldName}, facts: gcpNotebookV2},
-	"gcp.project":            {kind: domain.AssetAgent, name: []string{"projectId"}, factsOnly: true},
+	"gcp.project":            {kind: domain.AssetAgent, name: []string{"projectId"}, factsOnly: true, identities: gcpBroadBindings},
 }
 
 type custodianMeta struct {
@@ -258,8 +265,8 @@ func custodianAssets(b []byte, meta custodianMeta, spec custodianSpec) ([]domain
 		if json.Unmarshal(raw, &r) != nil || r == nil {
 			continue // not an object: skip the entry, keep the rest
 		}
-		if meta.rtype == "gcp.project" {
-			out = append(out, gcpBroadBindings(r, meta)...)
+		if spec.identities != nil {
+			out = append(out, spec.identities(r, meta)...)
 			continue
 		}
 		if a, ok := custodianAsset(r, meta, spec); ok {
@@ -274,7 +281,7 @@ func custodianAsset(r map[string]any, meta custodianMeta, spec custodianSpec) (d
 	if name == "" {
 		return domain.Asset{}, false
 	}
-	props := map[string]string{"cloud_resource": meta.rtype, "custodian_policy": meta.policy, propProvider: meta.provider}
+	props := map[string]string{propCloudType: meta.rtype, propPolicy: meta.policy, propProvider: meta.provider}
 	account, region := meta.account, meta.region
 	switch meta.provider {
 	case providerAzure:
@@ -334,14 +341,13 @@ func custodianAsset(r map[string]any, meta custodianMeta, spec custodianSpec) (d
 }
 
 // mergeCustodian folds a second policy's view of the same resource into the
-// first: facts add up, and the policy names are both kept.
+// first: facts add up, and the policy names and an identity's roles are both
+// kept.
 func mergeCustodian(dst *domain.Asset, src domain.Asset) {
 	for k, v := range src.Properties {
 		switch {
-		case k == "custodian_policy":
-			if !strings.Contains(","+dst.Properties[k]+",", ","+v+",") {
-				dst.Properties[k] = clean(dst.Properties[k] + "," + v)
-			}
+		case k == propPolicy || k == propRoles:
+			dst.Properties[k] = roleList(append(strings.Split(dst.Properties[k], ","), strings.Split(v, ",")...))
 		case dst.Properties[k] == "" || declaredFacts[k][v]:
 			dst.Properties[k] = v
 		}
@@ -513,20 +519,17 @@ func gcpBroadBindings(r map[string]any, meta custodianMeta) []domain.Asset {
 		if member == "" || role == "" || strings.ContainsAny(member+role, ", ") {
 			continue
 		}
-		if !strings.Contains(","+strings.Join(roles[member], ",")+",", ","+role+",") {
-			roles[member] = append(roles[member], role)
-		}
+		roles[member] = append(roles[member], role)
 	}
 	out := make([]domain.Asset, 0, len(roles))
 	for member, rs := range roles {
-		sort.Strings(rs)
 		typ, name, _ := strings.Cut(member, ":")
 		if name == "" {
 			typ, name = "", member
 		}
-		props := map[string]string{"cloud_resource": "gcp.iam-binding", "custodian_policy": meta.policy, propProvider: providerGCP,
-			"roles": clean(strings.Join(rs, ",")), propExcessive: valTrue}
-		setIf(props, "identity_type", typ)
+		props := map[string]string{propCloudType: "gcp.iam-binding", propPolicy: meta.policy, propProvider: providerGCP,
+			propRoles: roleList(rs), propExcessive: valTrue}
+		setIf(props, propIdentity, typ)
 		setIf(props, propAccount, project)
 		out = append(out, domain.Asset{Kind: domain.AssetAgent, Name: name, Location: "gcp.iam-binding/" + project + "/" + member, Source: sourceCustodian, Properties: props})
 	}

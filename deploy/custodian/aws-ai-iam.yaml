@@ -1,0 +1,69 @@
+# Cloud Custodian (CNCF Incubating, ADR-0007) policies that find excessive
+# permissions on the IAM roles AWS AI services run as. Run them with the
+# inventory policies, then ingest:
+#   custodian run -s out deploy/custodian/aws-ai-inventory.yaml deploy/custodian/aws-ai-iam.yaml
+#   cigua posture --custodian out --policyreport cloud-posture.yaml
+#
+# A SageMaker job, notebook or endpoint, a Bedrock agent or knowledge base
+# and an AgentCore runtime act with the permissions of the role they assume,
+# so a broad role is what a prompt-injected or compromised AI workload
+# inherits. The roles are found by their trust policy: one that SageMaker,
+# Bedrock or Bedrock AgentCore may assume. Each policy declares
+# excessive_permissions under metadata.cigua; Cigua reports one identity per
+# role with what matched in "roles" (CG-POS-006), and the two policies' views
+# of one role merge (adapters/outbound/inventory/custodian_iam.go).
+#
+# Resource types, filters and annotations were checked against the c7n
+# source at release 0.9.53.0 (c7n/resources/iam.py: aws.iam-role,
+# has-specific-managed-policy annotating c7n:MatchedPolicies,
+# check-permissions annotating c7n:perm-matches; c7n/filters/core.py: the
+# intersect operator). NOT validated with `custodian validate` and not run
+# against an account. check-permissions calls iam:SimulatePrincipalPolicy for
+# each role the trust filter keeps.
+policies:
+  # Roles an AI service assumes that hold an AWS managed policy granting
+  # full access: administrator, power user, IAM, or all of SageMaker or
+  # Bedrock. The SageMaker console attaches AmazonSageMakerFullAccess to the
+  # execution roles it creates; replace it with a policy for the buckets,
+  # images and keys the jobs use.
+  - name: aws-ai-roles-with-broad-policies
+    resource: aws.iam-role
+    metadata:
+      cigua: {excessive_permissions: "true"}
+    filters:
+      - type: value
+        key: "AssumeRolePolicyDocument.Statement[].Principal.Service[]"
+        op: intersect
+        value: &ai-services [sagemaker.amazonaws.com, bedrock.amazonaws.com, bedrock-agentcore.amazonaws.com]
+      - type: has-specific-managed-policy
+        key: PolicyName
+        op: in
+        value:
+          - AdministratorAccess
+          - PowerUserAccess
+          - IAMFullAccess
+          - AmazonSageMakerFullAccess
+          - AmazonBedrockFullAccess
+
+  # Roles an AI service assumes that may change IAM, through any attached
+  # or inline policy (the policy simulator, with permission boundaries): a
+  # workload that can rewrite its own permissions can grant itself anything.
+  - name: aws-ai-roles-that-can-change-iam
+    resource: aws.iam-role
+    metadata:
+      cigua: {excessive_permissions: "true"}
+    filters:
+      - type: value
+        key: "AssumeRolePolicyDocument.Statement[].Principal.Service[]"
+        op: intersect
+        value: *ai-services
+      - type: check-permissions
+        match: allowed
+        match-operator: or
+        actions:
+          - iam:AttachRolePolicy
+          - iam:PutRolePolicy
+          - iam:CreatePolicyVersion
+          - iam:UpdateAssumeRolePolicy
+          - iam:CreateUser
+          - iam:CreateAccessKey

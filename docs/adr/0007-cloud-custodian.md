@@ -82,3 +82,31 @@ them. The one step that needs no new tool, Azure Databricks workspace facts
 through `azure.databricks` (public network access, customer-managed keys),
 needs that resource's output from a real account to map without guessing, so
 it stays a backlog item.
+
+## Update (2026-12-11): AWS and Azure identities with broad roles (B33)
+
+- `CG-POS-006` covered only Google Cloud service accounts. Two new files
+  cover the other clouds, kept apart from the inventory files so that they
+  can be run, or left out, on their own:
+  - `aws-ai-iam.yaml` reads `aws.iam-role`. A role is kept only when its
+    trust policy names `sagemaker.amazonaws.com`, `bedrock.amazonaws.com` or
+    `bedrock-agentcore.amazonaws.com` as a service principal, so a broad role
+    no AI service can assume is not reported. One policy matches broad
+    managed policies by name (`has-specific-managed-policy`, annotated as
+    `c7n:MatchedPolicies`); the other simulates IAM write actions
+    (`check-permissions` with `match-operator: or`, annotated as
+    `c7n:perm-matches`). The adapter lists both annotations as the role's
+    roles.
+  - `azure-ai-iam.yaml` reads `azure.roleassignment`: service principals with
+    a broad built-in role at subscription or management-group scope. The
+    role is matched by its built-in id, which is the same in every tenant
+    (the `role` filter would need a lookup per assignment and leaves no
+    annotation). Like the GCP bindings, assignments become one identity per
+    principal and subscription that lists the role names. A Go test checks
+    that the ids in the file are the ones the adapter names.
+- The remediation text of `CG-POS-006` now depends on the provider.
+- A Go test parses every file in `deploy/custodian/` and checks resource
+  types, declared facts and policy names against the adapter. It does not
+  replace `custodian validate`, which CI does not run because Custodian is
+  not installed there; the new files were checked against the 0.9.53.0
+  source only.

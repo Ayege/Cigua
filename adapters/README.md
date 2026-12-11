@@ -23,7 +23,8 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   containers, and `JobScanners`, which runs Scanner plugins as sandboxed
   Jobs in the cluster, B274), opa, knative, otel, cosign, k8s, oci,
   inventory (the inventory sources: Kubernetes, files, OTLP traffic, Cloud
-  Custodian output, and the CycloneDX AI-BOMs Cisco AI BOM and k8s-aibom
+  Custodian output, which includes AWS, Azure and Google Cloud identities
+  with broad roles, and the CycloneDX AI-BOMs Cisco AI BOM and k8s-aibom
   write, `AIBOM`, B272; and `AIAssets`, the `ports.AssetStore` the operator's
   inventory loop keeps the AIAsset resources through, B214),
   intel (OSV threat-intel source and registry-name snapshots, ADR-0011),
