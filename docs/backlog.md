@@ -88,6 +88,8 @@ Closed on 2026-12-10 (engine features): B214 asset persistence goes through `por
 
 Closed on 2026-12-10 (calibration and feedback): B280 a detector score histogram per id and route, with a chart drift alert and dashboard panels. Narrowed: B281 two-reviewer quorum for high-severity ids, reporter bursts and label flips, and no accepting a contradiction of an accepted case; B279 `cigua bench calibrate` turns sweeps into a SecurityProfile threshold change to review. New: B493 to B499.
 
+Closed on 2026-12-10 (session assessment): B24 session features shared across guard replicas in the JetStream flow store's `<bucket>-sessions` bucket (ADR-0041 amendment 5). Narrowed: B25 Responses `conversation` ids and `previous_response_id` link turns into one session, and `CG-MT-003` lets strict profiles refuse provider-held history; B28 the `ResponsePlaybook` slice of 18.6 is built (T113 live); B27 a session profile sends its floor to detectors as `report_floor`. New: B500 to B507.
+
 Owner `user` means a decision or an account only the maintainer can provide.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
@@ -119,11 +121,10 @@ Owner `user` means a decision or an account only the maintainer can provide.
 
 | # | Item | Why it matters | Next step |
 |---|---|---|---|
-| B24 | Session features are per replica | Session assessment features (ADR-0036: hashes, scores and times per session) stay in each replica's memory, so a session spread over guard replicas is assessed in parts and can slip under the thresholds. Flow state and plans are shared since 2026-12-07 (ADR-0041, `-flow-store=jetstream`); session features are not | Envoy gives no affinity on ext_proc (P5, measured). Put a `ports.SessionStore` adapter on the ADR-0041 bucket: the same compare-and-swap, deployment key and write counter |
-| B25 | Stateful APIs keep the history at the provider | With `previous_response_id`, threads or the Conversations API the guard sees only the new turn: split payloads across turns are not seen joined, and there is no fingerprint | Key on the Responses `conversation` id; consider a short in-memory window of earlier prompts for these APIs only (content in memory: needs an ADR amendment, SEC-08) |
+| B25 | Other provider-held conversations are not linked | Since 2026-12-10 Responses `conversation` ids and `previous_response_id` link turns into one session (ADR-0036 amendment); OpenAI Assistants threads, Bedrock agent sessions and similar handles still need a client session id | Read `thread_id`, Bedrock `sessionId` and similar handles and link them as conversation ids |
 | B26 | No multi-turn Bench suite (SEC-19) | Thresholds (`floor`, `minRise`, `minTurns`) are set by reasoning and synthetic tests, not measured on real crescendo transcripts and benign long conversations | Build a suite of multi-turn attacks (crescendo, many-shot) and benign conversations; add a session replay mode to `cigua bench run`; report trip rate and false trips. Built by prompt P20 (session replay mode, calibration on real long sessions, a pacing attacker). |
-| B27 | Escalation needs sub-threshold scores | ml-detectors reports only scores ≥ 0.5 by default, so `CG-MT-001` sees nothing from it unless `CIGUA_REPORT_FLOOR` is lowered | Measure the cost of `CIGUA_REPORT_FLOOR=0.2`; consider making it the default when a profile turns sessions on |
-| B28 | Phase 18 WP 18.4–18.8 | Behavioral baselines (`CG-AG-007`), OCSF incident correlation, `ResponsePlaybook`, forensic replay and model abuse (`CG-ABU-001/002`) are not built | Next slice: playbooks (quarantine on `CG-MT-002`, ticket) with dry-run and rate limits (T113) |
+| B27 | The cost of the session report floor is not measured | Since 2026-12-10 a session profile sends its floor to detectors as `report_floor` (ADR-0036 amendment); the extra translation latency and the `CG-MT-001` false-positive rate with the real models on benign multi-turn conversations are not measured | Measure both with ml-detectors on a benign multi-turn suite (B26) |
+| B28 | Phase 18 WP 18.4, 18.5, 18.7 and 18.8 are not built | Since 2026-12-10 `ResponsePlaybook` (18.6: quarantine and ticket, dry run, scope, per-replica limit) exists; behavioural baselines (`CG-AG-007`), OCSF incident correlation, forensic replay and model abuse (`CG-ABU-001/002`) are not | Next slice: OCSF incident correlation (18.5) |
 
 ## Vendor integrations (ADR-0037, Phase 11)
 
@@ -231,6 +232,14 @@ Owner `user` means a decision or an account only the maintainer can provide.
 | B497 | The score-drift rule has no promtool test | Its PromQL was parsed but never evaluated against series | Add `promtool test rules` with synthetic series to the helm CI job (build time only) |
 | B498 | Quorum rules cannot be calibrated | `bench calibrate` leaves rules with `minDetectors` above 1 alone, since one detector's sweep cannot show what the quorum does | Add a sweep mode to `cigua bench guard`, which replays through the whole guard |
 | B499 | `DetectionRule.String` writes the rule's fields by hand | A new field is caught by a field-count test, but the line still duplicates the json tags | Write the line from the json tags, if the CLI output can change |
+| B500 | The playbook rate limit is per replica | N guards allow N times `maxRuns` (T113 residual) | Keep playbook counters in a shared store (a JetStream bucket like sessions, or kubestate) with compare-and-swap |
+| B501 | A playbook quarantine is not create-only | Check then add leaves a narrow window in which a quarantine a person sets at the same time could be replaced; the kubestate `Put` overwrites | Add a create-only `QuarantineStore` put and use it for playbooks |
+| B502 | Findings the guard reports itself do not trigger playbooks | `InspectContent.Report` (A2A binding, reasoning binding, `CG-MT-003`) bypasses `Playbooks.Observe` | Call `Observe` from `Engine.guardVerdict` or `Report` |
+| B503 | Playbooks have no Rego trigger and only two actions | Revoke skill, block session, red-team replay and secret rotation with approval are not built | A `cigua.playbook` rule input and an approval-gated action port |
+| B504 | Profile thresholds below 0.5 are inert with ml-detectors | A rule with `threshold: 0.3` on `CG-PI-001` never fires, because the plugin reports only from 0.5 unless sessions are on | Send the lower of the rule thresholds and the session floor as `report_floor`, or flag it in the protection review (`CG-POS-028`) |
+| B505 | A full sessions bucket disables escalation | The `<bucket>-sessions` stream is bounded by MaxBytes; when full, writes fail and session signals fail open, so a session flood could disable escalation fleet-wide (T166, T246) | Decide the discard policy, add a per-identity cap, and alert on `cigua_session_store_errors_total` |
+| B506 | Shared session features have not run on a real NATS cluster | Only an embedded single NATS server is tested | Add a two-guard, three-node NATS run to `hack/e2e` (with B301) |
+| B507 | Session turn hashes are encrypted deterministically | A raw AES block per hash shows when two records hold the same turn; nothing can be matched without the key, and flow-state hashes behave the same | Decide whether GCM (28 bytes per turn, a record format change) is worth it |
 
 ## Pre-production review of Phase 11 (2026-12-03)
 

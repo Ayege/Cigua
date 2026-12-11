@@ -5,6 +5,46 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (session assessment, 2026-12-10)
+
+- Session features are shared across guard replicas: with
+  `-flow-store=jetstream` the session store lives in the `<bucket>-sessions`
+  bucket, with compare-and-swap, a MAC and a write counter per record,
+  per-message TTLs, and turn hashes encrypted under the deployment key, so a
+  crescendo spread over replicas is assessed whole. New metric
+  `cigua_session_store_errors_total`; session store errors still fail open.
+  **Upgrade note:** guards also create the `KV_<bucket>-sessions` stream with
+  per-message TTLs, so the NATS account must allow it (NATS 2.14 or later)
+  (B24, ADR-0041 amendment 5, T246).
+- Conversations held at the provider are linked into one session: a
+  Responses `conversation` id keys the session, and `previous_response_id`
+  continues the session its reply was linked to (whole and streamed replies,
+  per caller identity). No prompt text is kept. The new detection
+  `CG-MT-003` is reported only to profiles that list it, so a strict profile
+  can refuse provider-held history (B25, ADR-0036 amendment, T247).
+- The `ResponsePlaybook` CRD (Phase 18.6) quarantines an agent for 1 minute
+  to 24 hours and opens a ticket when the guard fires a listed detection (for
+  example `CG-MT-002`) for an identity in its scope, from gateway traffic or
+  the Scan API. It is a dry run until `spec.enforce`, is rate limited per
+  replica (5 an hour by default) and once per agent per window, never
+  replaces a quarantine in force, and audits every action first. New:
+  `cigua-guard -playbook-channels`, `cigua_playbook_runs_total`, decision
+  kinds `playbook_run`, `playbook_dry_run` and `playbook_limited`, and the
+  saved view `playbook-runs`. **Upgrade note:** apply the CRDs before
+  `helm upgrade` (the new `responseplaybooks.cigua.dev`); the operator and
+  console policy Roles gain read access to it (B28, ADR-0036 and ADR-0030
+  amendments, T113).
+
+### Changed (session assessment, 2026-12-10)
+
+- A profile with sessions on sends its session floor to detectors as the
+  `report_floor` attribute; ml-detectors reports injection scores down to it
+  (it never raises its own floor) and translates what it reports, so
+  escalation (`CG-MT-001`) works without changing `CIGUA_REPORT_FLOOR`, and
+  session profiles see sub-threshold `CG-PI-001` scores in the Rego input
+  (B27, ADR-0036 amendment). **Go API change:** `ports.SessionStore.Update`
+  takes the caller's `now`, and `domain.SessionTurn.Hash` is `[16]byte`.
+
 ### Security (calibration and feedback, 2026-12-10)
 
 - Feedback review quorum against label poisoning: two different approvers,
