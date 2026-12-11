@@ -6,6 +6,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/events"
@@ -19,7 +20,8 @@ import (
 )
 
 // GuardConfigReconciler renders SecurityProfiles, GatewayPolicies,
-// AgentPolicies and AgentQuarantines into one ConfigMap that every
+// AgentPolicies, AgentQuarantines and ResponsePlaybooks into one ConfigMap
+// that every
 // cigua-guard mounts at --config and hot-reloads. One declaration drives the
 // whole fleet.
 type GuardConfigReconciler struct {
@@ -37,6 +39,12 @@ type GuardConfigReconciler struct {
 	// Recorder receives a Warning event on each object left out (optional;
 	// SetupWithManager sets the manager's).
 	Recorder events.EventRecorder
+
+	// playbooks watches ResponsePlaybooks once the kind is served. Its CRD
+	// is newer than the others, and CRDs are applied by hand before an
+	// upgrade (docs/compatibility.md): a watch set up on a kind that is not
+	// served would stop the manager (B359).
+	playbooks *optionalWatch
 }
 
 // GuardChecks are the checks a guard runs on each object when it loads its
@@ -47,14 +55,16 @@ type GuardChecks interface {
 	GatewayPolicy(gp *v1alpha1.GatewayPolicy, profiles map[string]bool) error
 	AgentPolicy(*v1alpha1.AgentPolicy) error
 	AgentQuarantine(*v1alpha1.AgentQuarantine) error
+	ResponsePlaybook(*v1alpha1.ResponsePlaybook) error
 }
 
-// +kubebuilder:rbac:groups=cigua.dev,resources=securityprofiles;gatewaypolicies;agentpolicies;agentquarantines,verbs=get;list;watch
+// +kubebuilder:rbac:groups=cigua.dev,resources=securityprofiles;gatewaypolicies;agentpolicies;agentquarantines;responseplaybooks,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=configmaps,verbs=get;list;watch;create;update
 // +kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=create;patch
 
 // Reconcile implements reconcile.Reconciler (single-key: always renders all).
 func (r *GuardConfigReconciler) Reconcile(ctx context.Context, _ ctrl.Request) (ctrl.Result, error) {
+	r.playbooks.start(ctx)
 	cm := &corev1.ConfigMap{}
 	key := types.NamespacedName{Namespace: r.Namespace, Name: r.Name}
 	err := r.Client.Get(ctx, key, cm)
@@ -78,7 +88,7 @@ func (r *GuardConfigReconciler) Reconcile(ctx context.Context, _ ctrl.Request) (
 	return ctrl.Result{}, r.Client.Update(ctx, cm)
 }
 
-// render returns the ConfigMap data: each object of the four kinds in the
+// render returns the ConfigMap data: each object of the five kinds in the
 // policy namespaces that passes the guard's checks. prev is the data
 // rendered before; an object that fails may keep its version from there.
 func (r *GuardConfigReconciler) render(ctx context.Context, prev map[string]string) (map[string]string, error) {
@@ -134,6 +144,20 @@ func (r *GuardConfigReconciler) render(ctx context.Context, prev map[string]stri
 		p := &qs[i]
 		doc := &v1alpha1.AgentQuarantine{TypeMeta: typeMeta("AgentQuarantine"), ObjectMeta: clean(p.ObjectMeta), Spec: p.Spec}
 		if _, err := renderOne(r, data, prev, "agentquarantine", p, doc, chk.AgentQuarantine); err != nil {
+			return nil, err
+		}
+	}
+	pbs, err := inNamespaces(ctx, r.Client, nss, func(l *v1alpha1.ResponsePlaybookList) []v1alpha1.ResponsePlaybook { return l.Items })
+	if meta.IsNoMatchError(err) {
+		pbs, err = nil, nil // the CRD is not applied yet: there can be no playbooks
+	}
+	if err != nil {
+		return nil, err
+	}
+	for i := range pbs {
+		p := &pbs[i]
+		doc := &v1alpha1.ResponsePlaybook{TypeMeta: typeMeta("ResponsePlaybook"), ObjectMeta: clean(p.ObjectMeta), Spec: p.Spec}
+		if _, err := renderOne(r, data, prev, "responseplaybook", p, doc, chk.ResponsePlaybook); err != nil {
 			return nil, err
 		}
 	}
@@ -197,6 +221,7 @@ func (noChecks) SecurityProfile(*v1alpha1.SecurityProfile) error              { 
 func (noChecks) GatewayPolicy(*v1alpha1.GatewayPolicy, map[string]bool) error { return nil }
 func (noChecks) AgentPolicy(*v1alpha1.AgentPolicy) error                      { return nil }
 func (noChecks) AgentQuarantine(*v1alpha1.AgentQuarantine) error              { return nil }
+func (noChecks) ResponsePlaybook(*v1alpha1.ResponsePlaybook) error            { return nil }
 
 func typeMeta(kind string) metav1.TypeMeta {
 	return metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: kind}
@@ -218,7 +243,8 @@ func equalData(a, b map[string]string) bool {
 	return true
 }
 
-// SetupWithManager watches the four kinds and funnels events to one key.
+// SetupWithManager watches the five kinds and funnels events to one key;
+// ResponsePlaybooks from the first reconcile at which the kind is served.
 func (r *GuardConfigReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	one := handler.EnqueueRequestsFromMapFunc(func(context.Context, client.Object) []reconcile.Request {
 		return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: r.Namespace, Name: r.Name}}}
@@ -226,10 +252,15 @@ func (r *GuardConfigReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.Recorder == nil {
 		r.Recorder = mgr.GetEventRecorder("cigua-operator")
 	}
-	return ctrl.NewControllerManagedBy(mgr).Named("guardconfig").
+	c, err := ctrl.NewControllerManagedBy(mgr).Named("guardconfig").
 		Watches(&v1alpha1.SecurityProfile{}, one).
 		Watches(&v1alpha1.GatewayPolicy{}, one).
 		Watches(&v1alpha1.AgentPolicy{}, one).
 		Watches(&v1alpha1.AgentQuarantine{}, one).
-		Complete(r)
+		Build(r)
+	if err != nil {
+		return err
+	}
+	r.playbooks = watchWhenServed(mgr, c, mgr.GetCache(), v1alpha1.GroupVersion.WithKind("ResponsePlaybook"), one)
+	return nil
 }

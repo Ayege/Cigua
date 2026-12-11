@@ -49,6 +49,7 @@ Source: [`cmd/cigua-guard`](../../cmd/cigua-guard).
 | `-plan-max int` | `10000` | live task plans the plan store keeps (every replica must use the same value with -flow-store=jetstream); when all are live, a new plan is refused |
 | `-plan-max-per-agent int` | `1000` | live task plans of one agent identity; past it the agent's new plan is refused until one expires |
 | `-plan-ttl duration` | `8h0m0s` | how long a task plan lives (with -flow-store=jetstream every replica must use the same value) |
+| `-playbook-channels string` |  | alert channels file (ADR-0030 format, channels only; secrets by env name) where ResponsePlaybooks open tickets; without it a ticket action fails and its run says so |
 | `-plugins string` |  | plugins file (Detector endpoints) |
 | `-policy-dir DIR` |  | extra Rego directory DIR, signed with cigua policy sign (repeatable; reloaded when it changes) |
 | `-policy-key value` |  | public key PEM trusted to sign -policy-dir bundles (repeatable) |

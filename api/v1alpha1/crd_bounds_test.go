@@ -169,7 +169,7 @@ func TestCRDSessionIdentityAgreesWithTheGoValidation(t *testing.T) {
 var userKinds = []string{
 	"cigua.dev_agentpolicies.yaml", "cigua.dev_agentquarantines.yaml", "cigua.dev_ciguaplugins.yaml",
 	"cigua.dev_gatewaypolicies.yaml", "cigua.dev_redteamcampaigns.yaml", "cigua.dev_scanpolicies.yaml",
-	"cigua.dev_securityprofiles.yaml", "cigua.dev_skilltrusts.yaml",
+	"cigua.dev_responseplaybooks.yaml", "cigua.dev_securityprofiles.yaml", "cigua.dev_skilltrusts.yaml",
 }
 
 // TestCRDFieldsAreBounded: every string in the spec of a user-written kind

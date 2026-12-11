@@ -63,6 +63,10 @@ type Metrics struct {
 	// audit log refused the record of a release by expiry). None lifts a
 	// quarantine (B80).
 	QuarantineErrors *prometheus.CounterVec
+	// PlaybookRuns counts triggered response playbooks (Phase 18.6) by
+	// playbook and outcome: run, dry_run, limited (past the rate limit, no
+	// action) and failed (an action was refused or failed).
+	PlaybookRuns *prometheus.CounterVec
 	// PolicyRejected counts policy directory reloads that were refused
 	// (ADR-0045; reason: read, unsigned, signature, contents, rollback,
 	// compile). The bundles in effect stay.
@@ -235,6 +239,8 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 			Help: "Session store failures; the turn was decided without session signals (fail open)."}),
 		QuarantineErrors: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_quarantine_errors_total",
 			Help: "Kill switch failures (list: store read, the last list read stands; expire: an expired entry not ended; audit: an expiry not in the audit log); none lifts a quarantine."}, []string{"op"}),
+		PlaybookRuns: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_playbook_runs_total",
+			Help: "Triggered response playbooks by outcome (run, dry_run, limited: past the rate limit, failed: an action refused or failed)."}, []string{"playbook", "outcome"}),
 		PolicyRejected: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_policy_bundle_rejected_total",
 			Help: "Policy directory reloads refused (unsigned, signature, contents, rollback, read, compile); the bundles in effect stay."}, []string{"reason"}),
 		PolicyUnsigned: prometheus.NewGauge(prometheus.GaugeOpts{Name: "cigua_policy_bundles_unsigned",
@@ -257,7 +263,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 	}
 	if reg != nil {
 		reg.MustRegister(m.Verdicts, m.Detections, m.Latency, m.Tokens, m.CostUSD, m.FailedCalls, m.Shadow, m.ApprovalStoreErrors,
-			m.DecisionPublishErrors, m.FlowStoreErrors, m.SessionStoreErrors, m.QuarantineErrors, m.PolicyRejected, m.PolicyUnsigned,
+			m.DecisionPublishErrors, m.FlowStoreErrors, m.SessionStoreErrors, m.QuarantineErrors, m.PlaybookRuns, m.PolicyRejected, m.PolicyUnsigned,
 			m.FlowChecks, m.ApprovalsRequested, m.ToolCallSessions, m.ApprovalWait, m.Scores)
 	}
 	return m

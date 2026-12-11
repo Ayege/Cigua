@@ -5,8 +5,9 @@
 # namespace, ADR-0047), inventory reads, events, and RedTeamCampaigns (read
 # everywhere so a campaign outside the campaign namespaces is refused with
 # an event, ADR-0051). ConfigMaps and leases are a Role in the release
-# namespace, the four policy kinds a Role in each policy namespace, and Argo
-# Workflows a Role in each campaign namespace (templates/operator.yaml).
+# namespace, the four policy kinds and ResponsePlaybooks a Role in each
+# policy namespace, and Argo Workflows a Role in each campaign namespace
+# (templates/operator.yaml).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:

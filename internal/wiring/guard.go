@@ -117,8 +117,13 @@ type GuardOptions struct {
 	ReasoningMaxItems  int
 	ReasoningTTL       time.Duration
 	// Audit is the Phase 20 audit log the Scan API writes; quarantine
-	// releases by expiry are recorded in it too (B82). Nil: none.
+	// releases by expiry and response playbook actions are recorded in it
+	// too (B82, Phase 18.6). Nil: none.
 	Audit ports.Auditor
+	// Tickets delivers the tickets of ResponsePlaybooks to alert channels
+	// (cigua-guard -playbook-channels, ADR-0030). Nil: a ticket action
+	// fails, and the run says so.
+	Tickets ports.AlertNotifier
 	// PlanTTL is how long a task plan lives (default app.DefaultPlanTTL).
 	// PlanMax bounds the live plans (default app.DefaultMaxPlans; a
 	// registry full of live plans refuses a new one, no live plan is
@@ -192,6 +197,8 @@ type snapshot struct {
 	mcpAuth     map[string]*guard.MCPAuthPolicy
 	credAud     map[string]string
 	quarantines []domain.Quarantine
+	// playbooks are the ResponsePlaybooks (Phase 18.6).
+	playbooks []domain.Playbook
 	// protocols are the protocols each route is configured for
 	// (domain.GatewayRoute.Carries), for guard.Engine.Protocols.
 	protocols map[string][]domain.Protocol
@@ -270,6 +277,13 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 			return nil, err
 		}
 		sn.quarantines = append(sn.quarantines, e)
+	}
+	for _, rp := range b.Playbooks {
+		p, err := playbookOf(rp)
+		if err != nil {
+			return nil, err
+		}
+		sn.playbooks = append(sn.playbooks, p)
 	}
 	if o.DefaultProfile != "" {
 		p, ok := profiles[o.DefaultProfile]
@@ -451,6 +465,12 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	// expires it.
 	closePubs := closeAll
 	closeAll = func() { waitAtMost(quarantines.Wait, quarantineDrainLimit); closePubs() }
+	// Response playbooks (Phase 18.6) quarantine through the same kill
+	// switch; their running actions finish before it drains.
+	playbooks := &app.Playbooks{Quarantines: quarantines, Tickets: o.Tickets, Decisions: decisions, Audit: o.Audit, Clock: sys.Clock{}}
+	inspect.Playbooks = playbooks
+	drainQuarantines := closeAll
+	closeAll = func() { waitAtMost(playbooks.Wait, quarantineDrainLimit); drainQuarantines() }
 	if sh := o.Shared; sh != nil {
 		if sh.Approvals != nil {
 			approvals = sh.Approvals
@@ -504,6 +524,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		inspect.Sessions.OnError = func(error) { metrics.SessionStoreErrors.Inc() }
 		tools.Plans.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("plan_" + op).Inc() }
 		quarantines.OnError = func(op string) { metrics.QuarantineErrors.WithLabelValues(op).Inc() }
+		playbooks.OnRun = func(name, outcome string) { metrics.PlaybookRuns.WithLabelValues(name, outcome).Inc() }
 		if a2a != nil {
 			a2a.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("a2a_" + op).Inc() }
 		}
@@ -533,6 +554,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		// quarantine alive, so it is not merged.
 		quarantines.SetSource(func() []domain.Quarantine { return g.snap.Load().quarantines })
 	}
+	playbooks.Source = func() []domain.Playbook { return g.snap.Load().playbooks }
 	g.Engine = &guard.Engine{
 		Inspect: inspect, ToolCalls: tools, Metrics: metrics,
 		PriceFor:   func(m string) (guard.Price, bool) { p, ok := g.snap.Load().prices[m]; return p, ok },

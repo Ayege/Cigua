@@ -90,6 +90,8 @@ from disk. Indexed fields are answered from in-memory postings.
 - `approval_requested`, `approval_decided`, `approval_used`;
 - `grant_created`, `grant_used`, `plan_submitted`;
 - `quarantined`, `released`;
+- `playbook_run`, `playbook_dry_run`, `playbook_limited` (a response
+  playbook acted, would have acted, or was past its rate limit; Phase 18.6);
 - `suppression_created`, `suppression_removed`, `alert_fired`,
   `alert_delivered` (a channel took an alert on a retry),
   `alert_delivery_failed` (one failed attempt: retried later, or the
@@ -108,6 +110,7 @@ Defined once in `catalog/views.yaml`:
 - `pending-approvals`
 - `blocked-tool-calls`
 - `kill-switch`
+- `playbook-runs`: response playbook runs, dry runs and rate-limited triggers (Phase 18.6)
 - `shadow-disagreements`: a shadow detector would have decided differently (ADR-0035)
 - `bench-regressions`: a scheduled Bench check failed its gate (ADR-0035)
 

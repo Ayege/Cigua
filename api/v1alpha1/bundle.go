@@ -23,6 +23,7 @@ type Bundle struct {
 	Campaigns       []*RedTeamCampaign
 	Plugins         []*CiguaPlugin
 	Quarantines     []*AgentQuarantine
+	Playbooks       []*ResponsePlaybook
 	// Warnings name deprecated fields the documents set, with their file
 	// (AgentPolicy.Warnings). They do not stop the load; the guard logs
 	// them and the CLI prints them.
@@ -115,6 +116,12 @@ func (b *Bundle) add(doc []byte) error {
 			return fmt.Errorf("AgentQuarantine %s: spec.agent must name one SPIFFE id (no globs): %w", q.Name, err)
 		}
 		b.Quarantines = append(b.Quarantines, &q)
+	case "ResponsePlaybook":
+		var p ResponsePlaybook
+		if err := strict(&p); err != nil {
+			return err
+		}
+		b.Playbooks = append(b.Playbooks, &p)
 	case "GatewayPolicy":
 		var p GatewayPolicy
 		if err := strict(&p); err != nil {

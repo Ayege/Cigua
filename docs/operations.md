@@ -300,6 +300,20 @@ made yourself stays until you delete it; the guard only marks it
 With `guard.state: kubernetes`, one `--api` is enough: every replica shares
 the quarantine. With memory state, repeat `--api` for every replica.
 
+### A response playbook quarantined an agent
+A `ResponsePlaybook` (Phase 18.6) quarantines with `by: playbook <name>`
+and an `until` at most 24 hours away. To undo one at once:
+`cigua agent release --api … --agent spiffe://…` (audited like any
+release). To see what playbooks did or would have done, search
+`cigua decisions --view playbook-runs`: `playbook_run` (acted),
+`playbook_dry_run` (`spec.enforce` is off) and `playbook_limited` (past
+`rateLimit`, nothing done). `cigua_playbook_runs_total{playbook,outcome}`
+counts them; `outcome="failed"` means an action was refused (the audit log
+was unavailable, the agent was already quarantined) or failed (the ticket
+channel), and the run's reasons say which. A playbook that triggers where
+it should not: set `enforce: false` or delete it; the rate limit is per
+guard replica.
+
 ### A policy bundle is refused
 Custom Rego rules load only from a signed directory
 ([ADR-0045](adr/0045-signed-policy-bundles.md)). When a new bundle is

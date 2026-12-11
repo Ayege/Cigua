@@ -517,7 +517,7 @@ Data stores:
 | I11 | Console → guard Scan API | HTTP `:8080` | Bearer approver key | `GET /v1/approvals`, `POST /v1/approvals/{id}/{approve,deny}`, `GET /v1/quarantine` |
 | I12 | Console → store | HTTP `:8080` | Bearer query key | `GET /v1/export`, `/v1/facets`, `/v1/activity`, `/v1/alerts`, `/v1/suppressions` |
 | I13 | Gateway → console | HTTP `:8090` | Trusted identity and groups headers from gateway OIDC; NetworkPolicy `console.allowFrom`; CSRF HMAC and Origin check on POST | Pages; API tokens only on `/api/v1/*` |
-| I14 | Console → Kubernetes API, Prometheus | HTTPS; HTTP | ClusterRole `cigua-console` (get, list); Role `cigua-console-policies` in each policy namespace for the four policy kinds (B217) | CRDs, PolicyReports; `cigua_verdicts_total`, `cigua_detections_total` |
+| I14 | Console → Kubernetes API, Prometheus | HTTPS; HTTP | ClusterRole `cigua-console` (get, list); Role `cigua-console-policies` in each policy namespace for the four policy kinds and ResponsePlaybooks (B217, B28) | CRDs, PolicyReports; `cigua_verdicts_total`, `cigua_detections_total` |
 | I15 | Knative Broker → worker | HTTP CloudEvents (Trigger) | NetworkPolicy | `scan.requested.v1`, `scanner.output.v1` |
 | I16 | Worker → OSV, PyPI, npm | HTTPS | None | `POST /v1/querybatch`; name lists |
 | I17 | Store → alert channels | HTTPS (HTTP only for loopback or in-cluster webhook and CloudEvents) | Channel secrets via `envFrom` | Alerts; retried 30 s doubling to 15 min, 6 attempts |
@@ -787,7 +787,7 @@ flowchart TB
 | Credential injection | `credentials.go`, `sigv4.go` | Removes the agent's own credential headers, mints through the broker, sets the header or SigV4-signs |
 | `httpapi.API` | `adapters/inbound/httpapi` | Scan API. Key roles: `agentAuth` (application keys only), `auth` (any key but query keys), `queryAuth` (query or approver keys). Locked when there are no keys and it listens beyond loopback. Audits state changes before making them |
 | `Metrics` | `metrics.go` | Verdicts, latency, detections, failed calls, tokens, cost, shadow results, store errors |
-| `Guard.Reload` | `internal/wiring` | Loads `SecurityProfile`, `GatewayPolicy`, `AgentPolicy` and `AgentQuarantine` from the operator's ConfigMap when its fingerprint changes |
+| `Guard.Reload` | `internal/wiring` | Loads `SecurityProfile`, `GatewayPolicy`, `AgentPolicy`, `AgentQuarantine` and `ResponsePlaybook` from the operator's ConfigMap when its fingerprint changes |
 
 **Scan API routes** (`adapters/inbound/httpapi/api.go`, `query.go`):
 
@@ -875,7 +875,7 @@ flowchart LR
   kapi -->|"ScanPolicy"| r1
   kapi -->|"SkillTrust"| r2
   kapi -->|"RedTeamCampaign, Workflows"| r3
-  kapi -->|"SecurityProfile, GatewayPolicy,<br/>AgentPolicy, AgentQuarantine"| r4
+  kapi -->|"SecurityProfile, GatewayPolicy,<br/>AgentPolicy, AgentQuarantine,<br/>ResponsePlaybook"| r4
   kapi -->|"AgentQuarantine, Pods"| r5
   kr -->|"ImageValidatingPolicy cigua-name"| kapi
   tt -->|"SkillTrust status"| kapi
@@ -894,7 +894,7 @@ flowchart LR
 | `ScanPolicyReconciler` | `ScanPolicy`; owns the policy it renders (watched once Kyverno is installed) | `policies.kyverno.io/v1` `ImageValidatingPolicy` `cigua-<name>` with cosign or keyless attestors ([ADR-0005](adr/0005-kyverno-imagevalidatingpolicy.md)) | `Ready` (KyvernoReady when Kyverno reports the policy ready, B384; KyvernoNotReady, InvalidSpec, KyvernoNotInstalled: not enforced, retried every minute), `status.generatedPolicy` |
 | `SkillTrustReconciler` | `SkillTrust` | Status only, through `domain.TrustDecision.Transition`; actor from annotation `cigua.dev/actor` | `state`, `reason`, `actor`, `history` |
 | `RedTeamCampaignReconciler` | `RedTeamCampaign`; Argo Workflows by campaign label in the campaign namespaces (once Argo is installed) | CronWorkflow (scheduled) or Workflow `cigua-rt-<name>` running `cigua redteam run`; deletes the stale kind | `Ready`, `LastRunSucceeded`, `riskScore`, `passed`, `attempted`, `succeeded`, `lastRun` |
-| `GuardConfigReconciler` | `SecurityProfile`, `GatewayPolicy`, `AgentPolicy`, `AgentQuarantine` in the policy namespaces (`-policy-namespaces`, default the release namespace; ADR-0047) | ConfigMap `cigua-guard-config`, one key per object. An invalid object keeps its last valid key and gets a Warning Event `InvalidConfig` (checks: `wiring.ConfigChecks`, B194) | — |
+| `GuardConfigReconciler` | `SecurityProfile`, `GatewayPolicy`, `AgentPolicy`, `AgentQuarantine`, `ResponsePlaybook` in the policy namespaces (`-policy-namespaces`, default the release namespace; ADR-0047) | ConfigMap `cigua-guard-config`, one key per object. An invalid object keeps its last valid key and gets a Warning Event `InvalidConfig` (checks: `wiring.ConfigChecks`, B194) | — |
 | `QuarantineReconciler` | `AgentQuarantine` in the policy namespaces, Pods in every namespace | Patches the quarantined label and annotation on agent pods matched by SPIFFE id; Events; requeues at `until` | — |
 | `InventoryLoop` | Timer (`--inventory-interval`) | `AIAsset` CRs from Deployments, StatefulSets, Services, ServiceAccounts, Namespaces, Ingresses, ClusterRoleBindings, KServe InferenceServices and Cigua policies; PolicyReports from `cigua.posture`, with the coverage gaps and weak settings of the policy objects (`CG-POS-020`, `CG-POS-021`, `CG-POS-028`; ADR-0018 amendment, B308); a report kind that is not served is skipped and counted (B383) | — |
 
