@@ -17,9 +17,12 @@ What each one can do:
 - CiguaCallbackHandler (the CallbackManager API): every LLM call's messages
   or prompt, and its reply, are inspected. The messages go to the guard
   whole, as a chat completions request (/v1/scan/message): text blocks,
-  image, audio, video and document blocks (their inline data; a URL is a
-  reference the guard never fetches, and a block given only by a local path
-  is not read), and tool messages as tool results. CallbackManager does not
+  image, audio, video and document blocks (their inline data, or the local
+  file at their path, read as LlamaIndex reads it to send, up to
+  max_file_bytes, 16 MiB by default: a larger file, or a path that is not a
+  regular file, blocks the call, and the bytes read are put in the block so
+  the model gets what was inspected; a URL is a reference the guard never
+  fetches), and tool messages as tool results. CallbackManager does not
   catch what a handler raises, so CiguaBlocked stops the call. A handler
   cannot rewrite the text, so a redact verdict blocks too.
 - The instrumentation API (dispatcher event and span handlers) is
@@ -44,6 +47,9 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import mimetypes
+import os
+import stat
 from typing import Any, Iterable
 
 from ..scan import PROMPT, RESPONSE, CiguaBlocked, CiguaScan, Verdict
@@ -77,25 +83,60 @@ def _base64(data: bytes) -> str:
         return base64.b64encode(data).decode()
 
 
-def _block(b: Any) -> Any:
-    """A content block as a chat content part: text, media inline as a data URI, a URL as a reference."""
+def _refused(why: str) -> CiguaBlocked:
+    return CiguaBlocked(Verdict(action="block", reasons=[why]))
+
+
+def _local(path: Any, limit: int) -> bytes:
+    """The bytes of a block's local file, read as LlamaIndex reads them to send; CiguaBlocked when they cannot be inspected."""
+    try:
+        # O_NONBLOCK: a FIFO put at the path opens at once and is refused below, instead of waiting for a writer.
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise _refused(f"the local file of a message block is not a regular file: {path}")
+            with open(fd, "rb", closefd=False) as f:
+                data = f.read(limit + 1)
+        finally:
+            os.close(fd)
+    except OSError as e:
+        raise _refused(f"the local file of a message block cannot be read: {e}") from None
+    if len(data) > limit:
+        raise _refused(f"the local file of a message block is over {limit} bytes, the most that is inspected: {path}")
+    return data
+
+
+def _block(b: Any, max_file_bytes: int) -> Any:
+    """A content block as a chat content part: text, media inline as a data URI, a URL as a reference.
+
+    A block given by a local path is read here (resolve_binary reads the
+    bytes, then the path, then the URL), and the bytes go into the block.
+    """
     if isinstance(getattr(b, "text", None), str):
         return {"type": "text", "text": b.text}
+    path = getattr(b, "path", None)
     for field, kind in _MEDIA:
         data = getattr(b, field, None)
+        if data is None and path and hasattr(b, field):
+            data = base64.b64encode(_local(path, max_file_bytes))  # encoded, as LlamaIndex keeps a payload
+            setattr(b, field, data)
         if isinstance(data, (bytes, bytearray)):
             mime = str(getattr(b, kind, None) or "")
-            uri = f"data:{'audio/' + mime if field == 'audio' else mime};base64,{_base64(bytes(data))}"
+            if field == "audio" and mime and "/" not in mime:
+                mime = "audio/" + mime  # AudioBlock.format: wav, mp3
+            if not mime and path:
+                mime = mimetypes.guess_type(str(path))[0] or ""
+            uri = f"data:{mime};base64,{_base64(bytes(data))}"
             return {"type": "image_url", "image_url": {"url": uri}} if field == "image" else {"type": "file", "file": {"file_data": uri}}
     url = getattr(b, "url", None)
     return {"type": "image_url", "image_url": {"url": str(url)}} if url else document(b)
 
 
-def _chat(m: Any) -> dict[str, Any]:
+def _chat(m: Any, max_file_bytes: int) -> dict[str, Any]:
     """A ChatMessage as an OpenAI chat message."""
     role = {"chatbot": "assistant", "model": "assistant"}.get(_role(m), _role(m) or "user")
     blocks = getattr(m, "blocks", None)
-    out: dict[str, Any] = {"role": role, "content": [_block(b) for b in blocks] if blocks else _text(m)}
+    out: dict[str, Any] = {"role": role, "content": [_block(b, max_file_bytes) for b in blocks] if blocks else _text(m)}
     call_id = (getattr(m, "additional_kwargs", None) or {}).get("tool_call_id")
     if role == "tool" and call_id:
         out["tool_call_id"] = str(call_id)
@@ -105,8 +146,8 @@ def _chat(m: Any) -> dict[str, Any]:
 class CiguaCallbackHandler:
     """CallbackManager handler (the shape of llama_index.core.callbacks.base_handler.BaseCallbackHandler)."""
 
-    def __init__(self, client: CiguaScan):
-        self.client = client
+    def __init__(self, client: CiguaScan, max_file_bytes: int = 16 << 20):
+        self.client, self.max_file_bytes = client, max_file_bytes
         self.event_starts_to_ignore: list[Any] = []
         self.event_ends_to_ignore: list[Any] = []
 
@@ -121,7 +162,7 @@ class CiguaCallbackHandler:
         if str(getattr(event_type, "value", event_type)) == "llm" and payload:
             messages = payload.get("messages")
             if messages:
-                v = self.client.scan_message({"messages": document([_chat(m) for m in messages])}, "request", CHAT)
+                v = self.client.scan_message({"messages": document([_chat(m, self.max_file_bytes) for m in messages])}, "request", CHAT)
                 if not v.passes:
                     raise CiguaBlocked(v)
             self._scan(payload.get("formatted_prompt"), PROMPT)

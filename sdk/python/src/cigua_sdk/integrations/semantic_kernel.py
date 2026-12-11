@@ -9,7 +9,13 @@ or one at a time, kernel.add_filter(filter_type, filter), from cigua_filters:
 
 - prompt_rendering: the rendered prompt is inspected before it reaches the
   model and replaced by the redacted text when the guard redacts.
-  CiguaBlocked stops the function.
+  CiguaBlocked stops the function. A chat prompt (one with <message> tags)
+  is parsed as Semantic Kernel parses it for a chat service
+  (ChatHistory.from_rendered_prompt) and sent whole as a chat completions
+  request: each message with its role, images too (B116); a redacted text
+  goes back into the history, which becomes the rendered prompt. A message
+  with function calls or results is inspected but cannot be rewritten: a
+  redaction there blocks.
 - function_invocation: the result of every function is inspected after it
   ran: a prompt function's reply as RESPONSE (redacted in place,
   CiguaBlocked on a block), any other function's value as TOOL_RESULT,
@@ -22,7 +28,8 @@ or one at a time, kernel.add_filter(filter_type, filter), from cigua_filters:
 
 A streamed result (invoke_stream) is an async generator when the filter sees
 it: its text is not inspected here, only the prompt and the tool calls are.
-Use the gateway for streamed replies. No import of Semantic Kernel is needed.
+Use the gateway for streamed replies. Importing this module imports no
+Semantic Kernel; a chat prompt and a denied call use its classes.
 """
 
 from __future__ import annotations
@@ -32,7 +39,7 @@ import contextvars
 from typing import Any, Awaitable, Callable
 
 from ..scan import PROMPT, RESPONSE, CiguaScan
-from ._scan import Attr, denied, redact, safe_output
+from ._scan import CHAT, Attr, converted, denied, document, redact, safe_output, slot
 
 Filter = Callable[[Any, Callable[[Any], Awaitable[None]]], Awaitable[None]]
 
@@ -58,11 +65,33 @@ def _reply(result: Any) -> list[tuple[Any, Any]] | None:
     return out
 
 
+def _rendered(client: CiguaScan, prompt: str) -> str:
+    """The rendered prompt to send: prompt, or the guard's redaction of it. Raises CiguaBlocked."""
+    if "<message" not in prompt:  # a text prompt: a chat service sends it as one user message, a text service as text
+        return client.check(prompt, PROMPT)
+    from semantic_kernel.contents import ChatHistory, ImageContent, TextContent
+
+    try:
+        history = ChatHistory.from_rendered_prompt(prompt)
+    except Exception:  # not a history Semantic Kernel can send either: inspected as the text it is
+        return client.check(prompt, PROMPT)
+
+    def chat(m: Any) -> Any:
+        if not all(isinstance(i, (TextContent, ImageContent)) for i in m.items):
+            return document(m.to_dict())  # function calls and results: inspected, never rewritten
+        return {"role": str(getattr(m.role, "value", m.role)), "content": [
+            {"type": "text", "text": slot(Attr(i), "text")} if isinstance(i, TextContent)
+            else {"type": "image_url", "image_url": {"url": i.data_uri or str(i.uri or "")}} for i in m.items]}
+
+    v = converted(client, {"messages": [chat(m) for m in history.messages]}, "request", CHAT)
+    return prompt if v.passes else history.to_prompt()
+
+
 def cigua_filters(client: CiguaScan, max_concurrency: int = 8) -> dict[str, Filter]:
     async def prompt_rendering(context: Any, next: Callable[[Any], Awaitable[None]]) -> None:
         await next(context)
         if isinstance(context.rendered_prompt, str) and context.rendered_prompt.strip():
-            context.rendered_prompt = await asyncio.to_thread(client.check, context.rendered_prompt, PROMPT)
+            context.rendered_prompt = await asyncio.to_thread(_rendered, client, context.rendered_prompt)
 
     async def function_invocation(context: Any, next: Callable[[Any], Awaitable[None]]) -> None:
         await next(context)

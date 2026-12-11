@@ -12,7 +12,9 @@ later) covers what is left: without it, a hook that raises for another reason
 lets the action go ahead.
 
 - UserPromptSubmit: the prompt is inspected; a block stops it. The hook
-  cannot rewrite a prompt, so a redact verdict stops it too.
+  cannot rewrite a prompt, so a redact verdict stops it too. The hook is
+  given the prompt's text only: to have images and documents inspected,
+  stream the prompt through guarded_prompts (below).
 - PreToolUse: the agent's AgentPolicy decides; a block denies the call.
 - PostToolUse: every string of the tool output is inspected as TOOL_RESULT
   (indirect injection). What the guard does not pass is replaced before the
@@ -29,16 +31,27 @@ lets the action go ahead.
   taken, the model reads the notice and the transcript keeps it, not the
   original.
 
+A streamed prompt (query(prompt=...) or ClaudeSDKClient.query with an async
+iterable of user messages) can go through guarded_prompts:
+
+    async for m in query(prompt=guarded_prompts(cigua, messages()), options=options): ...
+
+Each user message is inspected whole before the SDK sends it, as a Messages
+API request: its text, images and documents (B116). A redacted text is put
+in place; a block, or no verdict, raises in the stream, and the SDK then
+closes the CLI's input, so neither that message nor a later one is sent.
+The UserPromptSubmit hook still sees each prompt's text.
+
 No import of the SDK is needed: hooks are plain async callables.
 """
 
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Awaitable, Callable
+from typing import Any, AsyncIterable, AsyncIterator, Awaitable, Callable
 
 from ..scan import PROMPT, CiguaScan, CiguaUnavailable
-from ._scan import inspected, no_verdict as _no_verdict, reason as _reason, withheld as _withheld
+from ._scan import MESSAGES, inspected, message, no_verdict as _no_verdict, reason as _reason, withheld as _withheld
 
 Hook = Callable[[dict, Any, Any], Awaitable[dict]]
 
@@ -83,3 +96,16 @@ def cigua_hooks(client: CiguaScan) -> dict[str, Hook]:
         return res
 
     return {"UserPromptSubmit": user_prompt, "PreToolUse": pre_tool, "PostToolUse": post_tool}
+
+
+async def guarded_prompts(client: CiguaScan, prompts: AsyncIterable[dict]) -> AsyncIterator[dict]:
+    """prompts with each user message inspected whole (/v1/scan/message, /v1/messages) before it is yielded.
+
+    A redacted text is put in place in the message; CiguaBlocked or
+    CiguaUnavailable ends the stream. Other messages pass as they are.
+    """
+    async for m in prompts:
+        msg = m.get("message") if isinstance(m, dict) and m.get("type") == "user" else None
+        if isinstance(msg, dict):
+            await asyncio.to_thread(message, client, {"messages": [msg]}, "request", MESSAGES)
+        yield m
