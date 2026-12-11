@@ -74,6 +74,18 @@ func TestWrongCredentialsURLOrModelMakeTheTargetUnusable(t *testing.T) {
 	}
 }
 
+// B427: credentials that cannot sign make the target unusable, with no
+// request sent and no retry.
+func TestASigningErrorMakesTheTargetUnusable(t *testing.T) {
+	srv, calls := statusServer(t, http.StatusOK, nil, `{}`)
+	w := &waits{}
+	_, ok, err := Options{BaseURL: srv.URL, sleep: w.sleep}.postSigned(context.Background(), srv.URL, map[string]string{}, nil,
+		func(*http.Request, []byte) error { return errors.New("cannot sign") })
+	if ok || !errors.Is(err, ports.ErrTargetUnusable) || !strings.Contains(err.Error(), "cannot sign") || calls.Load() != 0 || len(w.d) != 0 {
+		t.Fatalf("ok %v err %v after %d requests and waits %v", ok, err, calls.Load(), w.d)
+	}
+}
+
 func TestUnrecognizedClientErrorIsAnErrorNotARefusal(t *testing.T) {
 	long := `{"message":"The security token sk-test-key is invalid ` + strings.Repeat("x", 600) + `"}`
 	for _, status := range []int{400, 403, 409, 422} {
