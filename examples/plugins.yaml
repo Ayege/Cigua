@@ -9,5 +9,8 @@ plugins:
   # sandbox block overrides the defaults (plugins/README.md).
   - {name: modelscan, kind: Scanner, image: cigua/modelscan, kinds: [model], timeoutSeconds: 600,
      sandbox: {memory: 6g, cpus: "2"}}
+  # Secrets in agent repositories (CG-SC-005): `make plugin-images` tags it
+  # cigua-betterleaks:dev.
+  - {name: betterleaks, kind: Scanner, image: cigua-betterleaks:dev}
   # Runtime detectors (cigua guard, plugin verify):
   - {name: toy, kind: Detector, endpoint: "127.0.0.1:50051"}

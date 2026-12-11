@@ -177,8 +177,9 @@ Detection logic changes through releases, each one measured before it ships.
 
 - **Upstream detectors and scanners.** Dependabot opens a pull request every
   week for each upstream project Cigua wraps: Coraza and the OWASP Core Rule
-  Set, garak, ModelScan, picklescan, and the ML detectors (Presidio,
-  transformers). Upstream releases often add rules, signatures and probes.
+  Set, garak, ModelScan, picklescan, Betterleaks (its upstream image), and
+  the ML detectors (Presidio, transformers). Upstream releases often add
+  rules, signatures and probes.
   Each pull request runs the [Cigua Bench](bench.md) gate, so an upgrade
   merges only if detection quality holds.
 - **The AI package watchlist.** Adding a package is a one-line change to

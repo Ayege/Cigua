@@ -1,0 +1,17 @@
+# Cigua plugin image: betterleaks/betterleaks (MIT), secrets in agent
+# repositories (CG-SC-005, B267). Build with `make plugin-images` (context:
+# plugins/upstream-scanners). Reference the published image by digest in
+# plugins/index.yaml.
+# Betterleaks is a Go binary, so the pin is the upstream image's tag and
+# digest below (a multi-arch index; Dependabot's docker entry for this
+# directory proposes upgrades). Betterleaks 2 writes another report format
+# (docs/v2_migration.md upstream): wrap.py refuses it until it is ported.
+FROM ghcr.io/betterleaks/betterleaks:v1.10.1@sha256:f345c1ac502abc51ec334c3d815ad18a79fb1509555fc4496b2cb88e760681b3 AS upstream
+
+FROM python:3.13-slim
+# Static (CGO_ENABLED=0 in upstream's .goreleaser.yml), so it runs on Debian.
+COPY --from=upstream /usr/bin/betterleaks /usr/local/bin/betterleaks
+RUN useradd -u 65532 -M scanner
+COPY wrap.py /usr/local/bin/cigua-wrap
+USER 65532
+ENTRYPOINT ["python3", "/usr/local/bin/cigua-wrap", "betterleaks"]

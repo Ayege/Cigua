@@ -1,0 +1,51 @@
+[
+ {
+  "RuleID": "github-pat",
+  "Description": "Uncovered a GitHub Personal Access Token, potentially leading to unauthorized repository access and sensitive content exposure.",
+  "StartLine": 6,
+  "EndLine": 6,
+  "StartColumn": 26,
+  "EndColumn": 65,
+  "Match": "REDACTED",
+  "Secret": "REDACTED",
+  "Attributes": {
+   "fs.first_fragment": "true",
+   "path": "/target/.mcp.json"
+  },
+  "Tags": [],
+  "Fingerprint": "/target/.mcp.json:github-pat:6",
+  "File": "/target/.mcp.json",
+  "SymlinkFile": "",
+  "Commit": "",
+  "Entropy": 4.7,
+  "Author": "",
+  "Email": "",
+  "Date": "",
+  "Message": ""
+ },
+ {
+  "RuleID": "generic-api-key",
+  "Description": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
+  "StartLine": 3,
+  "EndLine": 3,
+  "StartColumn": 1,
+  "EndColumn": 41,
+  "Match": "OPENAI_API_KEY=REDACTED",
+  "Secret": "REDACTED",
+  "Attributes": {
+   "confidence": "medium",
+   "fs.first_fragment": "true",
+   "path": "/target/skills/deploy/.env"
+  },
+  "Tags": null,
+  "Fingerprint": "/target/skills/deploy/.env:generic-api-key:3",
+  "File": "/target/skills/deploy/.env",
+  "SymlinkFile": "",
+  "Commit": "",
+  "Entropy": 4.1,
+  "Author": "",
+  "Email": "",
+  "Date": "",
+  "Message": ""
+ }
+]

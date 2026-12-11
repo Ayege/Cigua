@@ -85,6 +85,37 @@ plugins:
     scorecard: unscored
     detections: [CG-SC-006]
     status: candidate
+  # Secrets in agent repositories (B267). Checked 2026-12-11 on GitHub.
+  - name: betterleaks
+    kind: Scanner
+    source: plugins/upstream-scanners/Dockerfile.betterleaks
+    upstream: betterleaks/betterleaks v1.10.1 (2026-11-12)
+    license: MIT
+    scorecard: unscored
+    note: >-
+      Gitleaks' successor by its author; development supported by Aikido
+      Security; public members from Aikido and Red Hat and one other;
+      .github/SECURITY.md; releases signed with cosign. Runs on the built-in
+      rules with no config, ignore file or allow comment from the target (a
+      target's root ignore file is reported), no live validation, secrets
+      redacted.
+    detections: [CG-SC-005]
+    status: unpublished
+    tier: community
+    owner: cigua-maintainers
+  - name: gitleaks
+    kind: Scanner
+    upstream: gitleaks/gitleaks
+    license: MIT
+    scorecard: unscored
+    note: >-
+      Last release v8.30.1 on 2026-03-21, so it fails "a release in the last 6
+      months"; the README says it is feature complete with security patches
+      only, and its author moved to Betterleaks (wrapped above, same report
+      format). Also loads .gitleaks.toml from the scanned directory by default.
+    detections: [CG-SC-005]
+    status: rejected
+  # TruffleHog stays rejected (AGPL-3.0, docs/expansion-plan.md).
 
   # --- Runtime detectors (M2/M3) ----------------------------------------------------
   - name: presidio
