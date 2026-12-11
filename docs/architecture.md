@@ -66,7 +66,7 @@ plugin SDK. Plugins never link into Go binaries.
 | Admission policy | Generated from `ScanPolicy` / `SecurityProfile` → Kyverno ClusterPolicies | Users never hand-write Kyverno |
 | Engine | `core/app` use cases | Every surface |
 | Finding model | `core/domain.Finding` | OCSF (bus/SIEM), SARIF (code scanning), PolicyReport (K8s), CLI table |
-| Plugin runtime | `adapters/outbound/pluginrt` | Local containers (CLI/CI) or Pods/Jobs (cluster), same `DetectorRunner` port |
+| Plugin runtime | `adapters/outbound/pluginrt` | Local containers (CLI/CI); in the cluster, detector and extractor Deployments and the scanner Jobs the worker launches (`JobScanners`, B274), behind the same `DetectorRunner` and `ScannerRunner` ports |
 | Risk score | `core/app.ScoreRisk` | Red-team reports, asset posture, console |
 | Protection risks | `core/app/protection.go` (`ReviewAgentPolicy`, `ReviewProfile`, `ReviewRoute`; posture id `CG-POS-028`) | `cigua coverage`, the console's agent, agents, route and routes pages |
 | Decision explanations | `adapters/present/activity.Explain` | The console's record page and timeline, `cigua decisions --format explain`, `GET /v1/export?format=explain` |
@@ -196,8 +196,10 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
 
 ## Scanner output and OCSF
 
-Scanner plugins emit Cigua *scanner findings* (JSON lines on stdout locally,
-CloudEvents `dev.cigua.scanner.output.v1` to `K_SINK` in-cluster), not OCSF.
+Scanner plugins emit Cigua *scanner findings* (JSON lines on stdout locally
+and in the scanner Jobs the worker launches, which it reads from the pod log;
+or CloudEvents `dev.cigua.scanner.output.v1` to `K_SINK` in-cluster), not
+OCSF.
 Cigua converts them to OCSF in `adapters/present/ocsf` only, so the OCSF
 mapping exists once (ADR-0002) and plugin authors never track OCSF versions.
 

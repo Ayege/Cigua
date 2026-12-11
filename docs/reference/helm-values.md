@@ -108,6 +108,12 @@ Cigua Helm values. Images must be pinned by digest in production (set image.dige
 | `worker.keda.enabled` | `false` | KEDA (CNCF Graduated) ScaledObject on the worker |
 | `worker.keda.minReplicas` | `0` |  |
 | `worker.keda.maxReplicas` | `10` |  |
+| `worker.scannerJobs` |  | Scanner Jobs (B274, ADR-0046 amendment): with scannerJobs.enabled the worker runs each scan request through worker.scanners, each scanner as a sandboxed Job in scannerJobs.namespace (empty: the release namespace, which must exist): non-root, read-only root filesystem, no capabilities, no service account token (account cigua-scanner), the scanner's sandbox limits, and its timeoutSeconds as the deadline. A target is an OCI artifact pinned by digest (oci://name@sha256:..., mounted read-only as an image volume: Kubernetes 1.35 or later) or an http(s) endpoint. The worker gets a Role there to create and delete Jobs and read their pods' logs, where the scanners write their findings. With networkPolicies.enabled scanner pods get no ingress and no egress; an endpoint scan may reach DNS and endpointEgressTo only. maxJobs caps the Jobs that run at once. |
+| `worker.scannerJobs.enabled` | `false` |  |
+| `worker.scannerJobs.namespace` | `""` |  |
+| `worker.scannerJobs.maxJobs` | `4` |  |
+| `worker.scannerJobs.endpointEgressTo` | `[]` |  |
+| `worker.scanners` | `[]` | Scanner plugins for scannerJobs (as in a plugins file, kind Scanner): an image pinned by digest, the target kinds, env, timeoutSeconds and sandbox (user, memory, cpus, tmpSize). For example:<br><code>- {name: modelscan, image: "ghcr.io/ayege/cigua-modelscan@sha256:&lt;64 hex&gt;", kinds: &#91;model&#93;}</code> |
 
 ## store
 

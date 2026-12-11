@@ -288,3 +288,78 @@ and a guardrail configured without a check still claimed it. Now:
 
 Tests: `TestDetectCoverageFollowsWhatAppliesToTheContent`,
 `TestOperatorConfiguredDetections`, `TestModelArmorFilterTheTemplateDoesNotRun`.
+
+## Amendment (2026-12-11): scanner plugins in the cluster run as sandboxed Jobs
+
+Scanner plugins parse hostile artifacts. Locally they run as containers
+with no network, a read-only root, a non-root user and limits (B177). In
+the cluster the worker ran them in its own process: a command in its pod,
+or `docker run`, which a pod cannot do, and the chart gave it no scanners
+(B274). SEC-02 of the [expansion plan](../expansion-plan.md) asks for a
+plugin or Job with no network, a read-only root filesystem, a non-root
+user, `seccomp: RuntimeDefault`, no capabilities, and CPU, memory and time
+limits. Now:
+
+1. **The worker launches the Jobs.** Scan requests reach the worker
+   (`dev.cigua.scan.requested.v1`) and `app.ScanArtifact` applies the CI
+   gate there, so `pluginrt.JobScanners`, a `ports.ScannerRunner`, runs in
+   the worker when `-scanner-namespace` names a namespace. The use case, the
+   gate and the rule that a failed scanner fails the gate stay the same.
+   The backlog row named the operator, but the operator consumes no events
+   ([C4 model](../c4-model.md)): it would need an event path or a new
+   request kind. The worker gets a Role in the scanner namespace with only
+   `create`, `get` and `delete` on Jobs, `list` on pods and `get` on
+   `pods/log`.
+2. **The pod meets SEC-02.** It runs as the sandbox's uid and gid (default
+   65532) with `runAsNonRoot`, a read-only root, no privilege escalation, no
+   capabilities and `seccomp: RuntimeDefault`. It has no service account
+   token (account `cigua-scanner`, which has no Role) and no service links.
+   Memory and CPU limits come from the sandbox block (requests default to
+   the limits), and `/tmp` is an `emptyDir` of `tmpSize`. The deadline is
+   `activeDeadlineSeconds` set to the plugin's `timeoutSeconds`, with
+   `backoffLimit: 0`. The Job is deleted when the scan ends, and a TTL of
+   10 minutes removes it if the worker dies first. The PID limit is the
+   node's (kubelet `podPidsLimit`).
+3. **Two kinds of target.** An OCI artifact pinned by digest
+   (`oci://name@sha256:<64 hex>`) is mounted read-only at `/target` as an
+   image volume. That needs Kubernetes 1.35 or later (on by default in
+   1.35, stable in 1.36) and containerd 2.1 or CRI-O 1.33 or later. An
+   http(s) endpoint (a red-team target) is passed as the target. A path or
+   any other scheme is refused, because it names a file on the worker's
+   disk. Scanner images must be pinned by digest and may not be commands,
+   which would run inside the worker's pod.
+4. **The network is the chart's.** The pods carry
+   `cigua.dev/scanner-network: none` or `endpoint`. The chart's
+   `cigua-scanners` NetworkPolicy gives every scanner pod no ingress and no
+   egress. `cigua-scanner-endpoints` lets endpoint scans reach DNS and
+   `worker.scannerJobs.endpointEgressTo`, and is rendered only when that
+   list has peers. The kubelet pulls the artifact, outside any
+   NetworkPolicy.
+5. **The output is untrusted.** The scanner writes JSON lines to stdout,
+   as it does locally, and the runner reads the pod's log. There stdout and
+   stderr are one stream, so a line that is a JSON object must be a finding
+   (otherwise the scan fails), and any other line is the scanner's own
+   message. The last such message goes into the error of a failed Job. A
+   scanner must not write JSON objects to stderr. The runner reads at most
+   16 MiB, and a longer log fails the scan, because findings past the cut
+   would be lost. A location under `/target` names the artifact
+   (`oci://name@sha256:.../model.pkl`). `K_SINK` is not set on a Job, which
+   has no egress. The `dev.cigua.scanner.output.v1` path is unchanged.
+6. **Bounded.** Each worker runs at most `-scanner-max-jobs` Jobs at once
+   (default 4). Further scans wait for a slot until their event's
+   15-minute context ends.
+
+Consequences:
+
+- Whoever can deliver a `scan.requested` event to the worker can start
+  scanner Jobs of the configured images and make the kubelet pull any OCI
+  artifact named by digest into the scanner namespace. The worker's
+  NetworkPolicy admits events from the release namespace and
+  `worker.allowFrom` only. Each KEDA replica applies its own cap (T256).
+- Not yet run on a live cluster: the chart is checked with `helm template`
+  and the runner with the controller-runtime fake client. A kind e2e needs
+  a node image with containerd 2.1 or later.
+- Tests: `TestJobScannersRunASandboxedJob`,
+  `TestJobScannersEndpointAndSandbox`, `TestJobScannersRefuse`,
+  `TestJobScannersFailures`, `TestJobScannersCapJobs`, `TestScannerRunner`,
+  `hack/chart-scanner-jobs-test.sh`.

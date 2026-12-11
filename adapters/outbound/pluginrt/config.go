@@ -1,7 +1,8 @@
 // Package pluginrt is the plugin runtime: it runs Detector, Scanner and
 // TargetAdapter plugins behind the core ports. Locally (CLI/CI) plugins are
-// gRPC endpoints, local commands or containers; in the cluster the operator
-// runs them as Pods/Jobs and passes the same configuration.
+// gRPC endpoints, local commands or containers; in the cluster detectors and
+// extractors are Deployments the chart runs, and the worker runs Scanner
+// plugins as sandboxed Jobs (JobScanners), from the same configuration.
 package pluginrt
 
 import (
@@ -50,9 +51,9 @@ type PluginSpec struct {
 	// ShadowPercent is the share of inspections the shadow sees, 1 to 100
 	// (default 100): each shadow adds one plugin call per inspection.
 	ShadowPercent int `json:"shadowPercent,omitempty"`
-	// Sandbox bounds an image-based scanner run by the local container
-	// runtime (user, memory, CPUs, PIDs, /tmp size). Local runtime only: in
-	// the cluster the Pod's securityContext and resources apply.
+	// Sandbox bounds an image-based scanner (user, memory, CPUs, PIDs, /tmp
+	// size): run by the local container runtime, or as a Job in the cluster,
+	// where the PID limit is the node's (B274).
 	Sandbox Sandbox `json:"sandbox,omitempty"`
 	// MaxInputBytes is a Detector's size budget: the largest content it
 	// answers within its deadline (default app.WindowBytes, the largest

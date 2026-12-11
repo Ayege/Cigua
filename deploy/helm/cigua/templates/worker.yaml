@@ -1,4 +1,6 @@
 {{- if .Values.worker.enabled }}
+{{- $sj := .Values.worker.scannerJobs }}
+{{- $sns := $sj.namespace | default .Release.Namespace }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -6,6 +8,63 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels: {{- include "cigua.labels" . | nindent 4 }}
 ---
+{{- if $sj.enabled }}
+{{- if not .Values.worker.scanners }}
+{{- fail "worker.scannerJobs.enabled needs worker.scanners: without a scanner every scan request fails" }}
+{{- end }}
+# The worker's Scanner plugins (B274): each runs as a sandboxed Job.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cigua-worker-plugins
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+data:
+  plugins.yaml: |
+    plugins:
+    {{- range .Values.worker.scanners }}
+      - {{ merge (dict "kind" "Scanner") . | toJson }}
+    {{- end }}
+---
+# Scanner pods run as this account with no token: a scanner never calls the
+# Kubernetes API.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cigua-scanner
+  namespace: {{ $sns }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+# The worker creates and deletes the scanner Jobs and reads what their pods
+# wrote (pods/log); nothing else in the scanner namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cigua-worker-scanner-jobs
+  namespace: {{ $sns }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [create, get, delete]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cigua-worker-scanner-jobs
+  namespace: {{ $sns }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: cigua-worker-scanner-jobs}
+subjects: [{kind: ServiceAccount, name: cigua-worker, namespace: {{ .Release.Namespace }}}]
+---
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -27,6 +86,11 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - -listen=:8080
+            {{- if $sj.enabled }}
+            - -plugins=/etc/cigua/plugins/plugins.yaml
+            - -scanner-namespace={{ $sns }}
+            - -scanner-max-jobs={{ $sj.maxJobs }}
+            {{- end }}
             {{- if .Values.intel.enabled }}
             - -intel-dir={{ .Values.intel.mountPath }}
             - -sync-names={{ .Values.intel.syncNames }}
@@ -44,6 +108,9 @@ spec:
           readinessProbe: {httpGet: {path: /healthz, port: http}}
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
+            {{- if $sj.enabled }}
+            - {name: plugins, mountPath: /etc/cigua/plugins, readOnly: true}
+            {{- end }}
             {{- if .Values.intel.enabled }}
             - {name: intel, mountPath: {{ .Values.intel.mountPath }}}
             {{- end }}
@@ -53,6 +120,9 @@ spec:
           {{- include "cigua.securityContext" . | nindent 10 }}
       volumes:
         - {name: tmp, emptyDir: {}}
+        {{- if $sj.enabled }}
+        - {name: plugins, configMap: {name: cigua-worker-plugins}}
+        {{- end }}
         {{- if .Values.intel.enabled }}
         {{- include "cigua.intelVolume" . | nindent 8 }}
         {{- end }}

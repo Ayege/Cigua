@@ -122,12 +122,32 @@ func (p *ProcessScanners) Scan(ctx context.Context, name string, t ports.ScanTar
 // ParseScannerOutput converts JSON-lines scanner output into domain findings.
 // Locations under reportedRoot are rewritten relative to the user's target.
 func ParseScannerOutput(out []byte, scanner, reportedRoot, localRoot string) ([]domain.Finding, error) {
+	wd, wdErr := os.Getwd()
+	return readFindings(out, scanner, nil, func(loc string, line int) domain.Resource {
+		isURL := strings.Contains(loc, "://")
+		if !isURL && reportedRoot != localRoot && strings.HasPrefix(loc, reportedRoot) {
+			loc = filepath.Join(localRoot, strings.TrimPrefix(loc, reportedRoot))
+		}
+		if wdErr == nil && !isURL {
+			if rel, err := filepath.Rel(wd, loc); err == nil && !strings.HasPrefix(rel, "..") {
+				loc = rel
+			}
+		}
+		return resourceFor(loc, line)
+	})
+}
+
+// readFindings reads JSON-lines scanner output. A line for which skip
+// reports true is not a finding (the scanner's own messages in a pod log,
+// where stdout and stderr are one stream); every other line must be one.
+// resource names what a finding's location and line point at.
+func readFindings(out []byte, scanner string, skip func([]byte) bool, resource func(loc string, line int) domain.Resource) ([]domain.Finding, error) {
 	var fs []domain.Finding
 	sc := bufio.NewScanner(bytes.NewReader(out))
-	sc.Buffer(make([]byte, 1024*1024), 16*1024*1024)
+	sc.Buffer(make([]byte, 1024*1024), maxScannerOutput)
 	for n := 1; sc.Scan(); n++ {
 		line := bytes.TrimSpace(sc.Bytes())
-		if len(line) == 0 {
+		if len(line) == 0 || skip != nil && skip(line) {
 			continue
 		}
 		var sf ScannerFinding
@@ -137,22 +157,12 @@ func ParseScannerOutput(out []byte, scanner, reportedRoot, localRoot string) ([]
 		if sf.DetectionID == "" {
 			return nil, fmt.Errorf("scanner %s: output line %d has no detection_id", scanner, n)
 		}
-		loc := sf.Location
-		isURL := strings.Contains(loc, "://")
-		if !isURL && reportedRoot != localRoot && strings.HasPrefix(loc, reportedRoot) {
-			loc = filepath.Join(localRoot, strings.TrimPrefix(loc, reportedRoot))
-		}
-		if wd, err := os.Getwd(); err == nil && !isURL {
-			if rel, err := filepath.Rel(wd, loc); err == nil && !strings.HasPrefix(rel, "..") {
-				loc = rel
-			}
-		}
 		f := domain.Finding{
 			DetectionID: domain.DetectionID(sf.DetectionID),
 			Message:     sf.Message,
 			Evidence:    sf.Evidence,
 			Source:      scanner,
-			Resource:    resourceFor(loc, sf.Line),
+			Resource:    resource(sf.Location, sf.Line),
 			Attributes:  sf.Attributes,
 		}
 		if sf.Severity != "" {
@@ -164,6 +174,9 @@ func ParseScannerOutput(out []byte, scanner, reportedRoot, localRoot string) ([]
 	}
 	return fs, sc.Err()
 }
+
+// maxScannerOutput bounds what one scanner run may write (16 MiB).
+const maxScannerOutput = 16 << 20
 
 func lastLine(s string) string {
 	s = strings.TrimSpace(s)

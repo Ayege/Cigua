@@ -19,7 +19,9 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   web console (`console/`: server-rendered pages, no JavaScript, filters and
   CSV/JSON downloads on every list; ADR-0025,
   ADR-0033).
-- `outbound/`: plugin runtime, opa, knative, otel, cosign, k8s, oci,
+- `outbound/`: plugin runtime (gRPC plugins, local commands and
+  containers, and `JobScanners`, which runs Scanner plugins as sandboxed
+  Jobs in the cluster, B274), opa, knative, otel, cosign, k8s, oci,
   inventory (the inventory sources: Kubernetes, files, OTLP traffic, Cloud
   Custodian output; and `AIAssets`, the `ports.AssetStore` the operator's
   inventory loop keeps the AIAsset resources through, B214),

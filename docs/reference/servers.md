@@ -124,9 +124,13 @@ Source: [`cmd/cigua-worker`](../../cmd/cigua-worker).
 | `-feedback-mask-tls-key string` |  | its private key |
 | `-intel-dir string` | `"<user cache dir>/cigua/intel"` | threat-intel cache to keep registry name lists in (shared with the guard, e.g. a volume) |
 | `-intel-interval duration` | `24h0m0s` | how often to sync the name lists and advisories |
+| `-kubeconfig string` |  | Paths to a kubeconfig. Only required if out-of-cluster. |
 | `-listen string` | `":8080"` | CloudEvents receiver address |
 | `-plugins string` |  | plugins file (Scanner plugins) |
 | `-retention duration` | `720h0m0s` | how long findings and decisions are kept |
+| `-scanner-max-jobs int` | `4` | with -scanner-namespace: scanner Jobs that run at once; further scans wait |
+| `-scanner-namespace string` |  | run the Scanner plugins of -plugins as sandboxed Kubernetes Jobs in this namespace (B274; each an image pinned by digest; targets oci://name@sha256:... or http(s) endpoints); empty: run them in this process |
+| `-scanner-service-account string` | `"cigua-scanner"` | with -scanner-namespace: the service account of the scanner pods (no token is mounted) |
 | `-store-dir string` |  | store findings and decisions from the bus here and serve search over them |
 | `-sync-advisories` |  | sync OSV advisories (vulnerable and malicious packages) for the built-in AI package watchlist into -intel-dir, for the console and posture rules |
 | `-sync-names` |  | sync the PyPI and npm name lists into -intel-dir for the hallucinated-package check (CG-CODE-004) |

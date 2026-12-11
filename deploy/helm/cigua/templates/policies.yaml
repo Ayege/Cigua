@@ -151,10 +151,45 @@ spec:
   egress:
     - ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
     - ports: [{port: 443, protocol: TCP}]
+    {{- if .Values.worker.scannerJobs.enabled }}
+    # The Kubernetes API for the scanner Jobs (B274).
+    - ports: [{port: 6443, protocol: TCP}]
+    {{- end }}
     - to: [{podSelector: {}}]
     {{- with .Values.worker.egressTo }}
     - to: {{- toYaml . | nindent 8 }}
     {{- end }}
+{{- if .Values.worker.scannerJobs.enabled }}
+{{- $sj := .Values.worker.scannerJobs }}
+{{- $sns := $sj.namespace | default .Release.Namespace }}
+---
+# Scanner pods parse hostile artifacts (SEC-02, B274): no ingress, no egress.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cigua-scanners
+  namespace: {{ $sns }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: cigua-scanner}}
+  policyTypes: [Ingress, Egress]
+{{- with $sj.endpointEgressTo }}
+---
+# An endpoint scan (a red-team target) may reach DNS and the listed peers.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cigua-scanner-endpoints
+  namespace: {{ $sns }}
+  labels: {{- include "cigua.labels" $ | nindent 4 }}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: cigua-scanner, cigua.dev/scanner-network: endpoint}}
+  policyTypes: [Egress]
+  egress:
+    - ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - to: {{- toYaml . | nindent 8 }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- if .Values.broker.enabled }}
 ---
