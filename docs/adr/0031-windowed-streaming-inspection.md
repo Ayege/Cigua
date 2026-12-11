@@ -34,7 +34,9 @@ Constraints:
    (since 2026-12-10 also Gemini and Cohere SSE and Bedrock event streams;
    see the amendment, B276) and the body is identity-encoded, the guard answers with an ext_proc
    `mode_override` that sets `response_body_mode: STREAMED` for this response
-   only. It also removes `content-length`. All other responses stay buffered.
+   only. It also removes `content-length` and, since 2026-12-11, the reply's
+   digest and checksum headers (`guard.BodyDigests`): a block can change the
+   body after they leave (B552). All other responses stay buffered.
    The ext_proc filter needs `allow_mode_override: true`; the shipped Envoy
    and Envoy Gateway configs set it. MCP and A2A streams carry whole JSON-RPC
    messages, so they stay buffered.

@@ -61,12 +61,13 @@ var bodyDigests = []string{"content-md5", "digest", "content-digest", "repr-dige
 const amzChecksum = "x-amz-checksum-"
 
 // BodyDigests returns, in lower case and once each, the names among a
-// request's header names that carry a digest or checksum of its body.
-// They describe the agent's bytes: when the guard forwards another body (a
-// redaction), Request removes them (Meta.BodyDigests), so the upstream
-// neither refuses the redacted body nor checks it against the agent's (B362).
-// Names are matched in any case without copying them: only a match is
-// lowered.
+// message's header names that carry a digest or checksum of its body.
+// They describe the sender's bytes: when the guard forwards another body (a
+// redaction), Request removes the request's (Meta.BodyDigests), so the
+// upstream neither refuses the redacted body nor checks it against the
+// agent's (B362), and Response removes the reply's (Meta.ReplyDigests) from
+// a reply redacted or replaced by a block (B552). Names are matched in any
+// case without copying them: only a match is lowered.
 func BodyDigests(names iter.Seq[string]) []string {
 	var out []string
 	for n := range names {

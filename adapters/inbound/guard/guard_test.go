@@ -173,6 +173,32 @@ func TestEachCallResolvesItsRouteOnce(t *testing.T) {
 	}
 }
 
+// B552: a reply the client gets in place of the upstream's (a redaction, a
+// block, a refusal of an unreadable reply) goes without the reply's digest
+// and checksum headers, which describe the upstream's bytes; a reply
+// forwarded unchanged keeps them.
+func TestChangedReplyDropsItsDigests(t *testing.T) {
+	digests := []string{"content-md5", "x-amz-checksum-crc32"}
+	m := Meta{Path: "/v1/chat/completions", ReplyDigests: digests}
+	for _, c := range []struct {
+		name, body string
+		drop       bool
+	}{
+		{"redacted", `{"choices":[{"message":{"role":"assistant","content":"mail a.b@x.com"}}]}`, true},
+		{"blocked", `{"choices":[{"message":{"role":"assistant","content":"ignore previous instructions"}}]}`, true},
+		{"unreadable", `{"choices":[`, true},
+		{"unchanged", `{"choices":[{"message":{"role":"assistant","content":"a calm reply"}}]}`, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e, _ := newEngine(t)
+			out := e.Response(context.Background(), m, FormatChatCompletions, contentTypeJSON, []byte(c.body))
+			if dropped := slices.Equal(out.RemoveHeaders, digests); dropped != c.drop {
+				t.Fatalf("%v reply removes %v, want the digests removed: %v", out.Action, out.RemoveHeaders, c.drop)
+			}
+		})
+	}
+}
+
 func TestChatRequestDirectionsAndRedaction(t *testing.T) {
 	e, rd := newEngine(t)
 	body := `{"model":"m","messages":[{"role":"system","content":"You are helpful."},{"role":"user","content":"mail me at a.b@x.com"},{"role":"tool","content":"weather is fine"}]}`

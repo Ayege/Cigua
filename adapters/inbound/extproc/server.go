@@ -171,12 +171,13 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 			x.phase = phaseResponseHeaders
 			x.contentType = header(r.ResponseHeaders.GetHeaders(), "content-type")
 			x.meta.ResponseEncoding = headerList(r.ResponseHeaders.GetHeaders(), "content-encoding")
+			x.meta.ReplyDigests = guard.BodyDigests(headerNames(r.ResponseHeaders.GetHeaders()))
 			// The reply reports the request's action until its body is
 			// inspected; a reply with no body, or one not inspected, keeps it.
 			resp = responseHeaders(x.action.String())
 			if s.InspectResponses {
 				if x.stream = s.Engine.NewStream(x.meta, x.format, x.contentType); x.stream != nil {
-					resp = streamedHeaders(guard.StreamedAction(x.action))
+					resp = streamedHeaders(guard.StreamedAction(x.action), x.meta.ReplyDigests)
 				}
 			}
 		case *extprocv3.ProcessingRequest_ResponseBody:
@@ -457,12 +458,13 @@ func responseHeaders(action string) *extprocv3.ProcessingResponse {
 }
 
 // streamedHeaders is responseHeaders that also switches this response's
-// body to STREAMED mode and drops content-length, since released windows
-// change the body's size. The headers go out before the reply is
-// inspected: they report action (guard.StreamedAction).
-func streamedHeaders(action string) *extprocv3.ProcessingResponse {
+// body to STREAMED mode and drops content-length and the reply's digests,
+// since released windows change the body's size and a block changes its
+// bytes (B552). The headers go out before the reply is inspected: they
+// report action (guard.StreamedAction).
+func streamedHeaders(action string, digests []string) *extprocv3.ProcessingResponse {
 	r := responseHeaders(action)
-	r.GetResponseHeaders().GetResponse().GetHeaderMutation().RemoveHeaders = []string{"content-length"}
+	r.GetResponseHeaders().GetResponse().GetHeaderMutation().RemoveHeaders = append([]string{"content-length"}, digests...)
 	r.ModeOverride = &filterv3.ProcessingMode{
 		ResponseHeaderMode:  filterv3.ProcessingMode_SEND,
 		ResponseBodyMode:    filterv3.ProcessingMode_STREAMED,
