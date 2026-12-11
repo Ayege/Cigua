@@ -3,6 +3,7 @@ package v1alpha1
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -405,22 +406,27 @@ func TestLoadDirRefusesInvalidQuarantineAgent(t *testing.T) {
 // its other fields, an id without a rule gets one after the others, and the
 // profile it was called on is not changed.
 func TestWithThresholds(t *testing.T) {
+	// String writes each field by hand: a new DetectionRule field must be
+	// added there too, or the calibration's before and after lines omit it.
+	if n := reflect.TypeOf(DetectionRule{}).NumField(); n != 6 {
+		t.Fatalf("DetectionRule has %d fields: add the new one to DetectionRule.String and to this count", n)
+	}
 	off := false
 	p := &SecurityProfile{Spec: SecurityProfileSpec{Detections: []DetectionRule{
-		{ID: "CG-DLP-001", Action: "redact", Threshold: "0.7"},
+		{ID: "CG-DLP-001", Action: "redact", Threshold: "0.7", Detector: domain.DetectorAuto},
 		{ID: "CG-TOX-001", Enabled: &off, MinDetectors: 2},
 	}}}
 	got, changes := p.WithThresholds(map[domain.DetectionID]float64{"CG-PI-001": 0.35, "CG-DLP-001": 0.6})
 	if p.Spec.Detections[0].Threshold != "0.7" || len(p.Spec.Detections) != 2 {
 		t.Fatalf("the original changed: %+v", p.Spec.Detections)
 	}
-	want := []string{`{id: CG-DLP-001, action: redact, threshold: "0.6"}`, `{id: CG-TOX-001, enabled: false, minDetectors: 2}`, `{id: CG-PI-001, threshold: "0.35"}`}
+	want := []string{`{id: CG-DLP-001, action: redact, threshold: "0.6", detector: auto}`, `{id: CG-TOX-001, enabled: false, minDetectors: 2}`, `{id: CG-PI-001, threshold: "0.35"}`}
 	for i, r := range got.Spec.Detections {
 		if r.String() != want[i] {
 			t.Errorf("rule %d = %s, want %s", i, r, want[i])
 		}
 	}
-	if len(changes) != 2 || changes[0].Old.String() != `{id: CG-DLP-001, action: redact, threshold: "0.7"}` || changes[1].Old != nil || changes[1].New.ID != "CG-PI-001" {
+	if len(changes) != 2 || changes[0].Old.String() != `{id: CG-DLP-001, action: redact, threshold: "0.7", detector: auto}` || changes[1].Old != nil || changes[1].New.ID != "CG-PI-001" {
 		t.Fatalf("changes = %+v", changes)
 	}
 }
