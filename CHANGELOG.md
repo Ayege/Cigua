@@ -5,6 +5,47 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (posture and metrics, 2026-12-10)
+
+- The operator publishes coverage findings in PolicyReports. Each inventory
+  run rates every SecurityProfile in `operator.policyNamespaces` (the
+  built-in profile when none named `default` loads) from the inputs
+  `cigua coverage` uses, and writes `CG-POS-020` and `CG-POS-021` on the
+  profile and `CG-POS-028` on the object with the weak setting; a ScanPolicy
+  counts as a control only when Ready. New operator flags `--plugins`,
+  `--plugin-index` and `--scorecards`; with `guard.enabled` the chart mounts
+  `cigua-guard-plugins` into the operator, and the image ships
+  `plugins/index.yaml`, which `cigua coverage` and `cigua compliance` now
+  find there. **Upgrade note:** the chart change rolls the operator (B308,
+  ADR-0018 amendment).
+- Guard metrics for flow-control noise and approvals:
+  `cigua_flow_checks_total{mode,outcome}`, `cigua_approvals_requested_total`,
+  `cigua_tool_call_sessions_total` and `cigua_approval_wait_seconds{decision}`,
+  with three Grafana and Perses panels. No series has an agent or session
+  label; sessions are counted in a bounded set of hashes (B248).
+- Operator gauge `cigua_posture_findings_unpublished` (B383).
+
+### Changed (posture and metrics, 2026-12-10)
+
+- A ScanPolicy is `Ready=True` only once Kyverno reports the generated
+  ImageValidatingPolicy ready (`status.conditionStatus.ready`). Until then it
+  reads `Ready=False`, reason `KyvernoNotReady`, with Kyverno's message, and
+  is checked again every minute. **Upgrade note:** the Ready reason
+  `Rendered` is now `KyvernoReady`; alerts or scripts that match `Rendered`
+  must change (B384, ADR-0005 amendment).
+
+### Fixed (posture and metrics, 2026-12-10)
+
+- Coverage rates a plugin whose index entry has no `version:` from the
+  newest release's scorecards, not the worst one, so coraza-crs no longer
+  reads CG-SQL-001 below target from its 0.1.0 scorecard (B304).
+- An inventory run without the PolicyReport CRD, or after it was removed,
+  succeeds: the findings it cannot publish are counted, logged once, and
+  published once the CRD is back (B383, T237).
+- A RedTeamCampaign reports `ArgoNotInstalled` when the Argo CRDs are
+  removed while the operator runs, instead of retrying a NotFound (B385,
+  ADR-0051 amendment).
+
 ### Security (priority correctness fixes, 2026-12-10)
 
 - SecurityProfile `failureModes` refuses a key other than `PROMPT`,
