@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
-	"path/filepath"
 	"sync"
 
 	"sigs.k8s.io/yaml"
@@ -49,14 +48,7 @@ func (r *RegressionProbes) Add(p domain.Probe) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(r.Path), 0o750); err != nil {
-		return err
-	}
-	tmp := r.Path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, r.Path)
+	return writeAtomic(r.Path, b)
 }
 
 func (r *RegressionProbes) load() ([]domain.Probe, error) {

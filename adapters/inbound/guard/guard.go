@@ -167,6 +167,15 @@ func (e *Engine) profile(route string) domain.Profile {
 	return domain.DefaultProfile()
 }
 
+// agentPolicy is the AgentPolicy of agent; ok is false when none covers it
+// or no resolver is set.
+func (e *Engine) agentPolicy(agent string) (domain.AgentPolicy, bool) {
+	if e.AgentPolicy == nil {
+		return domain.AgentPolicy{}, false
+	}
+	return e.AgentPolicy(agent)
+}
+
 // Request inspects a request body.
 func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	if out, ok := e.quarantined(m, domain.DirectionPrompt); ok {
@@ -602,10 +611,7 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 	if e.ToolCalls == nil || len(p.calls) == 0 {
 		return
 	}
-	pol, ok := domain.AgentPolicy{}, false
-	if e.AgentPolicy != nil {
-		pol, ok = e.AgentPolicy(m.Agent)
-	}
+	pol, ok := e.agentPolicy(m.Agent)
 	if !ok {
 		if e.RequireAgentPolicy && (e.HasAgentPolicies == nil || e.HasAgentPolicies()) {
 			server := p.calls[0].server

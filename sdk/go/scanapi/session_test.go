@@ -2,9 +2,12 @@ package scanapi_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http/httptest"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -27,7 +30,8 @@ type claimVectors struct {
 	Agent   string `json:"agent"`
 	Vectors []struct {
 		Name, Session, Claim string
-		ParentSession        string `json:"parent_session"`
+		ParentSession        string               `json:"parent_session"`
+		Ancestors            []scanapi.ClaimActor `json:"ancestors"`
 	} `json:"vectors"`
 }
 
@@ -45,36 +49,60 @@ func loadVectors(t *testing.T) claimVectors {
 }
 
 // TestSessionSignerMatchesTheVectors (B234): the Go signer writes the bytes
-// the openssl vectors hold, with and without a parent, for a session that
-// needs escaping, and with a key read from a file with white space around
-// it; the guard's verifier accepts each one.
+// the openssl vectors hold, with and without a parent and its ancestors, for
+// a session that needs escaping, and with a key read from a file with white
+// space around it; the guard's verifier accepts each one and reads the same
+// lineage.
 func TestSessionSignerMatchesTheVectors(t *testing.T) {
 	v := loadVectors(t)
 	iat := time.Unix(v.Iat, 0)
 	ids := &app.SessionIdentity{Keys: map[string][]byte{v.KeyID: []byte(v.Key)}, Clock: fakes.Clock{T: iat}}
 	pol := domain.AgentPolicy{Name: "p", SessionKeys: []string{v.KeyID}}
+	// Every agent's policy names the key, so a claim may name another
+	// agent as an earlier actor.
+	policyOf := func(string) (domain.AgentPolicy, bool) { return pol, true }
 	for _, key := range []string{v.Key, "  " + v.Key + "\n"} {
 		s, err := scanapi.NewSessionSigner([]byte(key), v.KeyID, time.Duration(v.TTL)*time.Second)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, vec := range v.Vectors {
-			got, err := s.ClaimAt(iat.Add(900*time.Millisecond), v.Agent, vec.Session, scanapi.ClaimParent{Session: vec.ParentSession})
+			got, err := s.ClaimAt(iat.Add(900*time.Millisecond), v.Agent, vec.Session, scanapi.ClaimParent{Session: vec.ParentSession, Ancestors: vec.Ancestors})
 			if err != nil || got != vec.Claim {
 				t.Fatalf("%s: %q %v, want %q", vec.Name, got, err, vec.Claim)
 			}
-			sess, err := ids.Resolve(pol, v.Agent, app.SessionSources{Claim: got}, nil)
-			if err != nil || sess.ID != vec.Session || sess.Origin != domain.SessionFromClaim || sess.ParentSession != vec.ParentSession {
+			sess, err := ids.Resolve(pol, v.Agent, app.SessionSources{Claim: got}, policyOf)
+			if err != nil || sess.ID != vec.Session || sess.Origin != domain.SessionFromClaim || sess.ParentSession != vec.ParentSession ||
+				!slices.Equal(ancestors(sess.Ancestors), vec.Ancestors) {
 				t.Fatalf("%s: the guard resolved %+v %v", vec.Name, sess, err)
 			}
 		}
 	}
-	// The parent's agent and the root default to the agent and the parent.
+	// The parent's agent defaults to the agent, and the root to the
+	// earliest actor's session.
 	s, _ := scanapi.NewSessionSigner([]byte(v.Key), v.KeyID, 0)
-	got, err := s.ClaimAt(iat, v.Agent, "task-42", scanapi.ClaimParent{Session: "task-41", Agent: v.Agent, Root: "task-41"})
-	if err != nil || got != v.Vectors[1].Claim {
-		t.Fatalf("explicit parent agent and root: %q %v", got, err)
+	for _, vec := range v.Vectors {
+		if vec.ParentSession == "" {
+			continue
+		}
+		root := vec.ParentSession
+		if n := len(vec.Ancestors); n > 0 {
+			root = vec.Ancestors[n-1].Session
+		}
+		p := scanapi.ClaimParent{Session: vec.ParentSession, Agent: v.Agent, Ancestors: vec.Ancestors, Root: root}
+		if got, err := s.ClaimAt(iat, v.Agent, vec.Session, p); err != nil || got != vec.Claim {
+			t.Fatalf("%s with an explicit parent agent and root: %q %v", vec.Name, got, err)
+		}
 	}
+}
+
+// ancestors are a resolved claim's earlier actors as the SDK names them.
+func ancestors(keys []domain.ProvenanceKey) []scanapi.ClaimActor {
+	var out []scanapi.ClaimActor
+	for _, k := range keys {
+		out = append(out, scanapi.ClaimActor{Agent: k.Agent, Session: k.Session})
+	}
+	return out
 }
 
 // TestSessionSignerLimitsAreTheGuards: the signer refuses what the guard
@@ -119,11 +147,36 @@ func TestSessionSignerLimitsAreTheGuards(t *testing.T) {
 		{"a root without a parent session", agent, "s", scanapi.ClaimParent{Root: "r"}},
 		{"a bad parent session", agent, "s", scanapi.ClaimParent{Session: "a\nb"}},
 		{"a root too long", agent, "s", scanapi.ClaimParent{Session: "p", Root: strings.Repeat("x", 1025)}},
+		{"ancestors without a parent session", agent, "s", scanapi.ClaimParent{Ancestors: []scanapi.ClaimActor{{Agent: agent, Session: "p"}}}},
+		{"an ancestor without an agent", agent, "s", scanapi.ClaimParent{Session: "p", Ancestors: []scanapi.ClaimActor{{Session: "q"}}}},
+		{"a bad ancestor session", agent, "s", scanapi.ClaimParent{Session: "p", Ancestors: []scanapi.ClaimActor{{Agent: agent, Session: "a\tb"}}}},
+		{"five actors", agent, "s", scanapi.ClaimParent{Session: "p", Ancestors: chain(agent, scanapi.MaxSessionClaimActors)}},
 	} {
 		if _, err := s.Claim(tt.agent, tt.session, tt.parent); err == nil {
 			t.Errorf("%s: signed", tt.name)
 		}
 	}
+	// The longest chain the signer takes, four actors, is one the guard
+	// verifies (it refuses a fifth, TestSessionClaimActChain).
+	now := time.Now()
+	c, err := s.ClaimAt(now, agent, "s", scanapi.ClaimParent{Session: "p", Ancestors: chain(agent, scanapi.MaxSessionClaimActors-1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := &app.SessionIdentity{Keys: map[string][]byte{"k1": key}, Clock: fakes.Clock{T: now}}
+	sess, err := ids.Resolve(domain.AgentPolicy{Name: "p", SessionKeys: []string{"k1"}}, agent, app.SessionSources{Claim: c}, nil)
+	if err != nil || len(sess.Ancestors) != scanapi.MaxSessionClaimActors-1 {
+		t.Fatalf("four actors: %+v %v", sess, err)
+	}
+}
+
+// chain is n earlier actors of agent, in sessions a1 to an.
+func chain(agent string, n int) []scanapi.ClaimActor {
+	out := make([]scanapi.ClaimActor, n)
+	for i := range out {
+		out[i] = scanapi.ClaimActor{Agent: agent, Session: "a" + strconv.Itoa(i+1)}
+	}
+	return out
 }
 
 func TestSessionSignerFromEnv(t *testing.T) {
@@ -191,7 +244,22 @@ func TestSessionHeaders(t *testing.T) {
 		len(strings.Split(h.Get(scanapi.SessionClaimHeader), ".")) != 3 {
 		t.Fatalf("signed: %v %v", h, err)
 	}
-	h, err = scanapi.Session{Agent: v.Agent, ID: "task-42", ParentSession: "task-41"}.Headers()
+	// The claim nests the ancestors (B303); without a signer they are not
+	// sent.
+	anc := []scanapi.ClaimActor{{Agent: "spiffe://acme.dev/ns/support/sa/planner", Session: "task-40"}}
+	h, err = scanapi.Session{Agent: v.Agent, ID: "task-42", ParentSession: "task-41", Ancestors: anc, Signer: signer}.Headers()
+	var claim struct {
+		Act struct{ Act struct{ Sid, Sub string } }
+		Txn string
+	}
+	if err == nil {
+		b, _ := base64.RawURLEncoding.DecodeString(strings.Split(h.Get(scanapi.SessionClaimHeader), ".")[1])
+		err = json.Unmarshal(b, &claim)
+	}
+	if err != nil || claim.Act.Act.Sid != "task-40" || claim.Act.Act.Sub != anc[0].Agent || claim.Txn != "task-40" {
+		t.Fatalf("signed with ancestors: %v %+v %v", h, claim, err)
+	}
+	h, err = scanapi.Session{Agent: v.Agent, ID: "task-42", ParentSession: "task-41", Ancestors: anc}.Headers()
 	if err != nil || h.Get(scanapi.ParentSessionHeader) != "task-41" || h.Get(scanapi.SessionClaimHeader) != "" {
 		t.Fatalf("unsigned: %v %v", h, err)
 	}

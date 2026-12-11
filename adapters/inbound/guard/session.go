@@ -33,10 +33,7 @@ const (
 // (multi-turn assessment, the broker's task) took the client's id before
 // ADR-0044 too.
 func (e *Engine) Session(agent string, in app.SessionSources) (app.Session, error) {
-	pol, ok := domain.AgentPolicy{}, false
-	if e.AgentPolicy != nil {
-		pol, ok = e.AgentPolicy(agent)
-	}
+	pol, ok := e.agentPolicy(agent)
 	if !ok {
 		pol = domain.AgentPolicy{SessionSource: domain.SessionSourceClient}
 	}

@@ -119,8 +119,9 @@ func (s *Suppressions) save() error {
 	return writeAtomic(s.Path, b)
 }
 
-// writeAtomic writes b to a temporary file beside path and renames it over
-// path, so a reader never sees a partial file.
+// writeAtomic writes b to a temporary file beside path (mode 0600, synced)
+// and renames it over path, so a reader never sees a partial file. It
+// creates path's directory. Every file this package writes goes through it.
 func writeAtomic(path string, b []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err

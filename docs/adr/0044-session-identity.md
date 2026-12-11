@@ -140,12 +140,14 @@ A vector built with openssl checks that the SDK and the guard agree, in
 Since 2026-12-10 the Go and TypeScript SDKs sign claims too (B234):
 `scanapi.SessionSigner` with `scanapi.WithSession` or `Session.Headers`, and
 `SessionSigner` with the client option `session` or `sessionHeaders` in
-`@cigua/scan-api`, both with the parent arguments of B235. All three SDKs
+`@cigua/scan-api`, both with the parent arguments of B235 and the
+ancestors of B303 (amendment 2). All three SDKs
 write the JSON compact, with sorted keys and every character outside
 printable ASCII escaped (Python's `json.dumps` default), so they sign the
 same bytes. The openssl vectors live in `sdk/testdata/session-claims.json`
-(a session, a sub-agent's session, and a session with quotes, non-ASCII
-and a character outside the BMP); each SDK's tests sign them, and the Go
+(a session, a sub-agent's session, a grandchild's session with one
+ancestor, and a session with quotes, non-ASCII and a character outside the
+BMP); each SDK's tests sign them, and the Go
 SDK's tests also verify them with the guard's `SessionIdentity` and check
 that its limits are the guard's. The TypeScript signer uses Web Crypto
 (`globalThis.crypto`, or `node:crypto`'s `webcrypto` on Node 18), so
@@ -249,10 +251,12 @@ Not covered: a client-named parent carries no ancestors, and a hook that
 leaves an ancestor out of the claim leaves its state out. The SDK takes the
 chain from the framework (`SessionSigner.claim(ancestors=...)`,
 `CiguaScan(ancestors=...)`, `CiguaAgent.session_headers(ancestors=...)`),
-and `txn` defaults to the last ancestor.
+and `txn` defaults to the last ancestor. The Go and TypeScript SDKs sign
+the same chain (`ClaimParent.Ancestors` and `Session.Ancestors` in Go,
+`ancestors` in TypeScript; B234).
 
-Tests: `TestSessionClaimActChain` (with a third openssl vector that the
-Python SDK's `test_ancestor_claim_matches_the_openssl_vector` produces too),
+Tests: `TestSessionClaimActChain` (with a third openssl vector, which every
+SDK signs too from `sdk/testdata/session-claims.json`),
 `TestFlowClaimAncestors`, `TestScanAPIParentSession` (the decision fields).
 
 ## Amendment 3 (2026-12-10): the downstream connection, designed (B236)

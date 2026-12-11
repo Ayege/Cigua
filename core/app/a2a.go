@@ -82,8 +82,11 @@ func (uc *A2ABindings) Check(ctx context.Context, c A2ACaller, refs []domain.A2A
 // without a session, binds nothing. An error means the check could not be
 // made: the caller fails closed.
 func (uc *A2ABindings) Claim(ctx context.Context, c A2ACaller, refs []domain.A2ARef) ([]domain.A2ABinding, error) {
+	if uc == nil || uc.Store == nil || len(refs) == 0 {
+		return nil, nil
+	}
 	others, err := uc.Check(ctx, c, refs)
-	if err != nil || len(others) > 0 || c.Agent == "" || c.PerSession && c.Session == "" || uc == nil || uc.Store == nil {
+	if err != nil || len(others) > 0 || c.Agent == "" || (c.PerSession && c.Session == "") {
 		return others, err
 	}
 	now := uc.Clock.Now()

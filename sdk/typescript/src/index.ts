@@ -6,7 +6,9 @@ export * from "./generated.js";
 export { CiguaRefusedError, CiguaUnavailableError, type ClientOptions } from "./runtime.js";
 export {
   checkSessionId,
+  type ClaimActor,
   type ClaimParent,
+  MAX_SESSION_CLAIM_ACTORS,
   MAX_SESSION_CLAIM_TTL,
   MAX_SESSION_ID_LEN,
   MIN_SESSION_KEY_LEN,

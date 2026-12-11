@@ -6,7 +6,7 @@
 - `go/scanapi/`, `typescript/` (`@cigua/scan-api`) and `python/` (`cigua_sdk.scanapi`): Scan API clients generated from `api/openapi.yaml` by `make sdk` (`hack/sdkgen`). No runtime dependencies; they fail closed, do not follow redirects and require https except to loopback unless told otherwise. Do not edit the generated files (`zz_generated.go`, `generated.ts`, `_generated.py`): `make sdk-check` fails when they are stale. CI runs each client's tests: Go in `make ci`, Python and TypeScript on the runtimes in [compatibility.md](../docs/compatibility.md). `/v1/scan/message` takes `model` for a response scanned on its own, so its encrypted reasoning items bind to the request's model (`CG-AG-009`, ADR-0049). `cigua_sdk.integrations` also has hooks for LlamaIndex, Google ADK, Semantic Kernel, CrewAI and AutoGen. The hooks are tested against stand-ins in `python/tests` and against the real frameworks in `python/tests-frameworks` (`hack/e2e/sdk-frameworks.sh`, nightly).
 - Session claims (ADR-0044): `cigua_sdk.session.SessionSigner`,
   `scanapi.SessionSigner` (Go) and `SessionSigner` (TypeScript) sign the
-  session a framework hook runs, with the parent of a sub-agent (B235), and
-  write the same bytes. `testdata/session-claims.json` holds the openssl
+  session a framework hook runs, with the parent of a sub-agent (B235) and
+  its earlier ancestors (B303), and write the same bytes. `testdata/session-claims.json` holds the openssl
   vectors every SDK's tests sign; the Go tests also verify them with the
   guard (B234).

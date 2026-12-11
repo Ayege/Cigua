@@ -14,7 +14,8 @@
 // {"exp","iat","sid","sub"}, where sub is the agent's SPIFFE id and sid the
 // session. A sub-agent's claim also carries act ({"sub": PARENT_AGENT,
 // "sid": PARENT_SESSION}, the RFC 8693 actor claim) and txn (the root
-// session). The JSON is compact with sorted keys and non-ASCII escaped, the
+// session); a grandchild's nests the earlier actors inside act (B303), at
+// most MAX_SESSION_CLAIM_ACTORS in all. The JSON is compact with sorted keys and non-ASCII escaped, the
 // bytes the Python and Go SDKs sign, so the three SDKs produce the same claim
 // (sdk/testdata/session-claims.json). Keep the key where the model cannot
 // read it. Signing uses Web Crypto: globalThis.crypto, or node:crypto's
@@ -32,18 +33,32 @@ export const MIN_SESSION_KEY_LEN = 32;
 export const MAX_SESSION_CLAIM_TTL = 24 * 3600;
 /** Bytes of UTF-8. */
 export const MAX_SESSION_ID_LEN = 1024;
+/** A claim's act chain: the parent and three earlier actors; the guard refuses a longer one. */
+export const MAX_SESSION_CLAIM_ACTORS = 4;
 
 const KEY_ID = /^[A-Za-z0-9][-._A-Za-z0-9]*$/;
 const encoder = new TextEncoder();
 
-/** The task that started a sub-agent's session (B235). */
+/** The task that started a sub-agent's session (B235) and the tasks before it (B303). */
 export interface ClaimParent {
   /** The parent's session: its flow state counts for this session's tool calls. */
   session?: string;
   /** The parent's agent (default the agent itself; another agent's AgentPolicy must name this key too). */
   agent?: string;
-  /** The session at the top of the chain (default session); informational. */
+  /**
+   * The earlier tasks, the parent's parent first: their flow state counts
+   * too, so a grandchild is held by what the root read (at most
+   * MAX_SESSION_CLAIM_ACTORS - 1; they need session).
+   */
+  ancestors?: readonly ClaimActor[];
+  /** The session at the top of the chain (default the last ancestor's, else session); decisions record it for search. */
   root?: string;
+}
+
+/** An earlier task in a claim's act chain: an agent and the session it ran. */
+export interface ClaimActor {
+  agent: string;
+  session: string;
 }
 
 /** Throws unless the guard accepts id as a session id. */
@@ -73,7 +88,7 @@ export class SessionSigner {
    * valid (a fresh claim is signed for every request).
    */
   constructor(key: string | Uint8Array, keyId: string, ttl = 300) {
-    const k = typeof key === "string" ? encoder.encode(key.trim()) : trimAscii(key);
+    const k = trimAscii(typeof key === "string" ? encoder.encode(key) : key);
     if (k.length < MIN_SESSION_KEY_LEN) {
       throw new TypeError(`cigua: session key must be at least ${MIN_SESSION_KEY_LEN} bytes, got ${k.length}`);
     }
@@ -109,15 +124,28 @@ export class SessionSigner {
     if (agent === "") throw new TypeError("cigua: a session claim names the agent");
     checkSessionId(session);
     const ps = parent.session ?? "";
+    const ancestors = parent.ancestors ?? [];
     let act: string | undefined;
     let txn: string | undefined;
     if (ps !== "") {
-      checkSessionId(ps, "parent session id");
-      txn = parent.root || ps;
+      if (ancestors.length >= MAX_SESSION_CLAIM_ACTORS) {
+        throw new TypeError(`cigua: at most ${MAX_SESSION_CLAIM_ACTORS - 1} ancestors: the guard refuses a longer act chain`);
+      }
+      const actors = [{ agent: parent.agent || agent, session: ps }, ...ancestors];
+      // The innermost act is the earliest actor; each one wraps the next.
+      for (let i = actors.length - 1; i >= 0; i--) {
+        const a = actors[i]!;
+        const what = i === 0 ? "parent" : "ancestor";
+        if (a.agent === "") throw new TypeError(`cigua: the ${what}'s agent is empty`);
+        checkSessionId(a.session, `${what} session id`);
+        const members: [string, string][] = act === undefined ? [] : [["act", act]];
+        members.push(["sid", jsonString(a.session)], ["sub", jsonString(a.agent)]);
+        act = jsonObject(members);
+      }
+      txn = parent.root || actors[actors.length - 1]!.session;
       checkSessionId(txn, "root session id");
-      act = jsonObject([["sid", jsonString(ps)], ["sub", jsonString(parent.agent || agent)]]);
-    } else if (parent.agent || parent.root) {
-      throw new TypeError("cigua: a parent agent or root needs a parent session");
+    } else if (parent.agent || parent.root || ancestors.length > 0) {
+      throw new TypeError("cigua: a parent agent, ancestors or root need a parent session");
     }
     const iat = Math.floor(now);
     const members: [string, string][] = [];
@@ -129,8 +157,10 @@ export class SessionSigner {
   }
 
   #cryptoKey(): Promise<CryptoKey> {
+    // new Uint8Array: Web Crypto's types (TypeScript 5.7 and later) take an
+    // ArrayBuffer-backed view only, which a copy is.
     this.#hmac ??= subtle().then((s) =>
-      s.importKey("raw", this.#key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]),
+      s.importKey("raw", new Uint8Array(this.#key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]),
     );
     return this.#hmac;
   }
@@ -148,6 +178,8 @@ export interface SessionBinding {
    */
   parentSession?: string;
   parentAgent?: string;
+  /** The earlier tasks, the parent's parent first (B303). Only a claim carries them: they need signer and parentSession. */
+  ancestors?: readonly ClaimActor[];
   /** Signs a fresh claim for every request. Without one the session counts only under sessionSource: client. */
   signer?: SessionSigner;
 }
@@ -155,7 +187,7 @@ export interface SessionBinding {
 /** Throws what sessionHeaders would refuse, without signing. */
 export function checkSessionBinding(s: SessionBinding): void {
   if (s.signer !== undefined) {
-    s.signer.signingInput(s.agent, s.id, { session: s.parentSession, agent: s.parentAgent }, 0);
+    s.signer.signingInput(s.agent, s.id, { session: s.parentSession, agent: s.parentAgent, ancestors: s.ancestors }, 0);
   } else if (s.id !== "") {
     checkSessionId(s.id);
   }
@@ -170,7 +202,7 @@ export async function sessionHeaders(s: SessionBinding): Promise<Record<string, 
   if (s.id === "") return {};
   const h: Record<string, string> = { [SESSION_HEADER]: s.id };
   if (s.signer !== undefined) {
-    h[SESSION_CLAIM_HEADER] = await s.signer.claim(s.agent, s.id, { session: s.parentSession, agent: s.parentAgent });
+    h[SESSION_CLAIM_HEADER] = await s.signer.claim(s.agent, s.id, { session: s.parentSession, agent: s.parentAgent, ancestors: s.ancestors });
   } else if (s.parentSession) {
     h[PARENT_SESSION_HEADER] = s.parentSession;
   }

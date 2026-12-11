@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"sort"
 	"sync"
 
@@ -57,14 +56,7 @@ func (f *FileTrust) Put(_ context.Context, d domain.TrustDecision) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(f.Path), 0o750); err != nil {
-		return err
-	}
-	tmp := f.Path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, f.Path)
+	return writeAtomic(f.Path, b)
 }
 
 // List implements ports.TrustStore.

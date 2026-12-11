@@ -95,10 +95,10 @@ func (p *parsed) addReasoningItem(it domain.ReasoningItem) {
 	}
 }
 
-// reasoningFrag is a streamed item of one content block, in fragments.
-type reasoningFrag struct {
-	kind domain.ReasoningItemKind
-	b    strings.Builder
+// fragKey names a streamed reasoning item: its content block and kind.
+type fragKey struct {
+	block string
+	kind  domain.ReasoningItemKind
 }
 
 // reasoningFragment adds a streamed fragment of the item of kind in the
@@ -106,22 +106,24 @@ type reasoningFrag struct {
 // reasoningContent signature or redactedContent delta); finishReasoning
 // joins them.
 func (s *stream) reasoningFragment(block string, kind domain.ReasoningItemKind, frag string) {
-	key := block + "\x00" + string(kind)
-	f, ok := s.frags[key]
+	k := fragKey{block, kind}
+	b, ok := s.frags[k]
 	if !ok {
-		f = &reasoningFrag{kind: kind}
-		s.frags[key] = f
-		s.fragOrder = append(s.fragOrder, key)
+		if s.frags == nil {
+			s.frags = map[fragKey]*strings.Builder{}
+		}
+		b = &strings.Builder{}
+		s.frags[k] = b
+		s.fragOrder = append(s.fragOrder, k)
 	}
-	f.b.WriteString(frag)
+	b.WriteString(frag)
 }
 
 // finishReasoning adds the streamed items, joined, in the order their
 // blocks began.
 func (s *stream) finishReasoning() {
-	for _, key := range s.fragOrder {
-		f := s.frags[key]
-		s.p.addReasoningValue(f.kind, f.b.String())
+	for _, k := range s.fragOrder {
+		s.p.addReasoningValue(k.kind, s.frags[k].String())
 	}
 }
 

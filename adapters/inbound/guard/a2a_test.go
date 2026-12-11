@@ -140,10 +140,6 @@ func TestA2AIdsAreBoundToTheirIdentity(t *testing.T) {
 	}
 }
 
-// TestA2AListTasksIsScoped (B227): a ListTasks reply that lists a task or
-// context bound to another identity is blocked, as any reply that names one
-// is. Listing is not use: a listed task nobody bound stays unbound, so a
-// server that lists every task does not hand them to the first lister.
 // TestA2ABindingPerSession (B236): under AgentPolicy a2aBinding: session an
 // id belongs to the identity and the verified session that used it first.
 // Another session of the same identity is blocked, and so is an exchange
@@ -196,6 +192,10 @@ func TestA2ABindingPerSession(t *testing.T) {
 	}
 }
 
+// TestA2AListTasksIsScoped (B227): a ListTasks reply that lists a task or
+// context bound to another identity is blocked, as any reply that names one
+// is. Listing is not use: a listed task nobody bound stays unbound, so a
+// server that lists every task does not hand them to the first lister.
 func TestA2AListTasksIsScoped(t *testing.T) {
 	e, pub := a2aEngine(t, &flowstore.A2ABindings{})
 	ctx := context.Background()

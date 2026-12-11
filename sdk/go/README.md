@@ -7,7 +7,7 @@
 - `scanapi/session.go`: session claims (ADR-0044, B234).
   `SessionSignerFromEnv(os.Getenv, 0)` reads `CIGUA_SESSION_KEY` and
   `CIGUA_SESSION_KEY_ID`; `WithSession(scanapi.Session{Agent, ID,
-  ParentSession, ParentAgent, Signer})` sends a fresh claim with every
+  ParentSession, ParentAgent, Ancestors, Signer})` sends a fresh claim with every
   request, and `Session.Headers()` gives the headers for the agent's
   requests through the gateway. The claims are the Python SDK's, byte for
   byte (`../testdata/session-claims.json`), and the tests check them with

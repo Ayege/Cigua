@@ -33,7 +33,8 @@ import (
 // {"exp","iat","sid","sub"}, where sub is the agent's SPIFFE id and sid the
 // session. A sub-agent's claim also carries act ({"sub": PARENT_AGENT,
 // "sid": PARENT_SESSION}, the RFC 8693 actor claim) and txn (the root
-// session). The JSON is compact with sorted keys and non-ASCII escaped, the
+// session); a grandchild's nests the earlier actors inside act (B303), at
+// most MaxSessionClaimActors in all. The JSON is compact with sorted keys and non-ASCII escaped, the
 // bytes the Python and TypeScript SDKs sign, so the three SDKs produce the
 // same claim (sdk/testdata/session-claims.json). Keep the key where the
 // model cannot read it.
@@ -48,6 +49,9 @@ const (
 	MaxSessionClaimTTL  = 24 * time.Hour
 	DefaultSessionTTL   = 5 * time.Minute
 	MaxSessionIDLen     = 1024 // bytes of UTF-8
+	// MaxSessionClaimActors bounds a claim's act chain: the parent and
+	// three earlier actors.
+	MaxSessionClaimActors = 4
 )
 
 var sessionKeyName = regexp.MustCompile(`^[A-Za-z0-9][-._A-Za-z0-9]*$`)
@@ -98,7 +102,8 @@ func SessionSignerFromEnv(getenv func(string) string, ttl time.Duration) (*Sessi
 	return NewSessionSigner([]byte(key), id, ttl)
 }
 
-// ClaimParent names the task that started a sub-agent's session (B235).
+// ClaimParent names the task that started a sub-agent's session (B235)
+// and the tasks before it (B303).
 type ClaimParent struct {
 	// Session is the parent's session: its flow state counts for this
 	// session's tool calls. Empty: no parent.
@@ -106,9 +111,19 @@ type ClaimParent struct {
 	// Agent is the parent's agent (default the agent itself; another
 	// agent's AgentPolicy must name this key too).
 	Agent string
-	// Root is the session at the top of the chain (default Session); it is
-	// informational.
+	// Ancestors are the earlier tasks, the parent's parent first: their
+	// flow state counts too, so a grandchild is held by what the root read
+	// (at most MaxSessionClaimActors-1; they need Session).
+	Ancestors []ClaimActor
+	// Root is the session at the top of the chain (default the last
+	// ancestor's session, else Session); decisions record it for search.
 	Root string
+}
+
+// ClaimActor is an earlier task in a claim's act chain: an agent and the
+// session it ran.
+type ClaimActor struct {
+	Agent, Session string
 }
 
 // Claim returns the claim that agent runs session, valid for the signer's
@@ -125,19 +140,41 @@ func (s *SessionSigner) ClaimAt(now time.Time, agent, session string, parent Cla
 	if err := checkSessionID("session id", session); err != nil {
 		return "", err
 	}
-	pa, root := parent.Agent, parent.Root
-	if parent.Session == "" && (pa != "" || root != "") {
-		return "", errors.New("scanapi: a parent agent or root needs a parent session")
+	if parent.Session == "" && (parent.Agent != "" || parent.Root != "" || len(parent.Ancestors) > 0) {
+		return "", errors.New("scanapi: a parent agent, ancestors or root need a parent session")
 	}
+	var act, root string
 	if parent.Session != "" {
-		if err := checkSessionID("parent session id", parent.Session); err != nil {
-			return "", err
+		if len(parent.Ancestors) >= MaxSessionClaimActors {
+			return "", fmt.Errorf("scanapi: at most %d ancestors: the guard refuses a longer act chain", MaxSessionClaimActors-1)
 		}
+		pa := parent.Agent
 		if pa == "" {
 			pa = agent
 		}
-		if root == "" {
-			root = parent.Session
+		actors := append([]ClaimActor{{Agent: pa, Session: parent.Session}}, parent.Ancestors...)
+		// The innermost act is the earliest actor; each one wraps the next.
+		for i := len(actors) - 1; i >= 0; i-- {
+			a, what := actors[i], "ancestor"
+			if i == 0 {
+				what = "parent"
+			}
+			if a.Agent == "" || !utf8.ValidString(a.Agent) {
+				return "", fmt.Errorf("scanapi: the %s's agent is empty or not UTF-8", what)
+			}
+			if err := checkSessionID(what+" session id", a.Session); err != nil {
+				return "", err
+			}
+			var w claimJSON // members in sorted order, as the other SDKs write them
+			if act != "" {
+				w.raw("act", act)
+			}
+			w.str("sid", a.Session)
+			w.str("sub", a.Agent)
+			act = w.String()
+		}
+		if root = parent.Root; root == "" {
+			root = actors[len(actors)-1].Session // the earliest actor's
 		}
 		if err := checkSessionID("root session id", root); err != nil {
 			return "", err
@@ -145,17 +182,14 @@ func (s *SessionSigner) ClaimAt(now time.Time, agent, session string, parent Cla
 	}
 	iat := now.Unix()
 	var p claimJSON // members in sorted order, as the other SDKs write them
-	if parent.Session != "" {
-		var act claimJSON
-		act.str("sid", parent.Session)
-		act.str("sub", pa)
-		p.raw("act", act.String())
+	if act != "" {
+		p.raw("act", act)
 	}
 	p.raw("exp", strconv.FormatInt(iat+int64(s.ttl/time.Second), 10))
 	p.raw("iat", strconv.FormatInt(iat, 10))
 	p.str("sid", session)
 	p.str("sub", agent)
-	if parent.Session != "" {
+	if act != "" {
 		p.str("txn", root)
 	}
 	var h claimJSON
@@ -249,6 +283,9 @@ type Session struct {
 	// (a sub-agent). With Signer the claim carries them; without one they
 	// count only under the AgentPolicy's sessionSource: client.
 	ParentSession, ParentAgent string
+	// Ancestors are the earlier tasks, the parent's parent first (B303).
+	// Only a claim carries them: they need Signer and ParentSession.
+	Ancestors []ClaimActor
 	// Signer signs a fresh claim for every request. Nil: the session
 	// counts only under the AgentPolicy's sessionSource: client.
 	Signer *SessionSigner
@@ -265,7 +302,7 @@ func (s Session) Headers() (http.Header, error) {
 	h.Set(SessionHeader, s.ID)
 	switch {
 	case s.Signer != nil:
-		c, err := s.Signer.Claim(s.Agent, s.ID, ClaimParent{Session: s.ParentSession, Agent: s.ParentAgent})
+		c, err := s.Signer.Claim(s.Agent, s.ID, ClaimParent{Session: s.ParentSession, Agent: s.ParentAgent, Ancestors: s.Ancestors})
 		if err != nil {
 			return nil, err
 		}
