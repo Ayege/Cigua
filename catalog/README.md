@@ -33,7 +33,9 @@ implemented by the guard's built-in detectors (`core/app/exfil.go`,
 session and model) comes from the guard's reasoning binding
 (`adapters/inbound/guard/reasoning.go`, ADR-0049). It maps to `LLM01:2025`,
 `LLM01:2026`, `ASI06` and ATLAS `AML.T0080.001` (Thread), and
-`TestReasoningReplayEntry` holds the mapping.
+`TestReasoningReplayEntry` holds the mapping. `CG-MT-003` (a request that
+continues a conversation the provider holds) is reported by the guard
+(`adapters/inbound/guard/stateful.go`, B25) only to a profile that lists it.
 
 `views.yaml` holds the saved views every surface renders (ADR-0028),
 including `shadow-disagreements` and `bench-regressions` for the detector

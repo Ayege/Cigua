@@ -224,7 +224,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 		return out
 	}
 	if m.Session == "" && m.Conversation == "" {
-		m.Conversation = conversationOf(m, p)
+		m.Conversation = e.conversation(ctx, m, prof, p, &out)
 	}
 	out.Conversation = m.Conversation
 	e.extractParts(ctx, m, prof, p, protocolOf(f), &out)
@@ -236,6 +236,10 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 		// Encrypted reasoning issued to another agent, session or model
 		// (B208).
 		e.checkReasoning(ctx, m, prof, p, &out)
+	}
+	if out.Action != domain.ActionBlock {
+		// History held at the provider, for profiles that list CG-MT-003 (B25).
+		e.checkProviderHistory(ctx, m, prof, p, &out)
 	}
 	if out.Action != domain.ActionBlock {
 		// Only a request that may go on claims its A2A ids (B209).
@@ -271,6 +275,22 @@ func (e *Engine) keepSignature(m Meta, out *Outcome) {
 		return
 	}
 	out.block(m.RequestID, "the agent signed the request body (AWS SigV4) and the guard holds no credential to sign it again; a redaction would break the signature, so the request is blocked")
+}
+
+// guardVerdict adds a verdict the guard decided itself on c: action, for
+// reason. With finding, the finding for id is published too, so the decision
+// reaches the bus and the reports like a detector's.
+func (e *Engine) guardVerdict(ctx context.Context, m Meta, c domain.Content, id domain.DetectionID, reason string, action domain.Action, finding bool, out *Outcome) {
+	v := domain.Verdict{RequestID: m.RequestID, Action: action, Reasons: []string{reason}}
+	if finding && e.Inspect != nil {
+		if det, f, ok := e.Inspect.Report(ctx, id, reason, c, action); ok {
+			v.Detections, v.Findings = append(v.Detections, det), append(v.Findings, f)
+		}
+	}
+	e.observe(m.Route, c.Protocol, c.Direction, v)
+	out.Verdicts = append(out.Verdicts, v)
+	out.Reasons = append(out.Reasons, v.Reasons...)
+	out.Action = domain.Stricter(out.Action, action)
 }
 
 // block makes out a block for reason, recorded as a verdict of its own.
@@ -356,6 +376,7 @@ func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, content
 	}
 	e.recordUsage(m.Route, p)
 	prof := e.profile(m.Route)
+	m.Conversation = e.replyConversation(ctx, m, prof, p, &out) // B25
 	e.extractParts(ctx, m, prof, p, protocolOf(reqFormat), &out)
 	e.inspect(ctx, m, prof, p, protocolOf(reqFormat), &out)
 	if out.Action != domain.ActionBlock {

@@ -158,7 +158,6 @@ func (e *Engine) checkReasoning(ctx context.Context, m Meta, prof domain.Profile
 		return
 	}
 	unknown, err := e.Reasoning.Check(ctx, m.Agent, m.Session, p.model, p.reasoning)
-	v := domain.Verdict{RequestID: m.RequestID, Action: action}
 	var reason string
 	switch {
 	case err != nil:
@@ -169,18 +168,9 @@ func (e *Engine) checkReasoning(ctx context.Context, m Meta, prof domain.Profile
 	default:
 		return
 	}
-	v.Reasons = []string{reason}
-	if err == nil && e.Inspect != nil {
-		c := domain.Content{RequestID: m.RequestID, Direction: domain.DirectionPrompt, Protocol: domain.ProtocolLLMChat,
-			Attributes: map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "model": domain.CapField(p.model)}}
-		if det, f, ok := e.Inspect.Report(ctx, IDReasoningReplay, reason, c, action); ok {
-			v.Detections, v.Findings = append(v.Detections, det), append(v.Findings, f)
-		}
-	}
-	e.observe(m.Route, domain.ProtocolLLMChat, domain.DirectionPrompt, v)
-	out.Verdicts = append(out.Verdicts, v)
-	out.Reasons = append(out.Reasons, v.Reasons...)
-	out.Action = domain.Stricter(out.Action, action)
+	c := domain.Content{RequestID: m.RequestID, Direction: domain.DirectionPrompt, Protocol: domain.ProtocolLLMChat,
+		Attributes: map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "model": domain.CapField(p.model)}}
+	e.guardVerdict(ctx, m, c, IDReasoningReplay, reason, action, err == nil, out)
 }
 
 // issueReasoning records the encrypted reasoning items of a reply as issued

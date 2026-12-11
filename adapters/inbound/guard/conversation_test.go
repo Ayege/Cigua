@@ -45,6 +45,7 @@ func sessionEngine(t *testing.T, on bool) *Engine {
 	cat, err := domain.NewCatalog([]domain.CatalogEntry{
 		{ID: "CG-PI-002", Title: "Jailbreak", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
 		{ID: "CG-MT-001", Title: "Escalation", Category: "multi_turn", DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
+		{ID: "CG-MT-003", Title: "Provider-held history", Category: "multi_turn", DefaultSeverity: domain.SeverityLow, OCSFClass: 2004},
 	})
 	if err != nil {
 		t.Fatal(err)

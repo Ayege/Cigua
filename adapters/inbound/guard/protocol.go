@@ -147,6 +147,10 @@ type parsed struct {
 	// once each (B208).
 	reasoning     []domain.ReasoningItem
 	reasoningSeen map[domain.ReasoningItem]bool
+	// previousResponse and providerConversation are the provider-held
+	// conversation a Responses request continues; replyID is a Responses
+	// reply's id (B25).
+	previousResponse, providerConversation, replyID string
 	// parts are images, audio and files found in the document. They are
 	// turned into text by the extractor pre-pass (ADR-0014) and inspected
 	// like any other text; remote references are never fetched (SEC-05).
@@ -1316,6 +1320,7 @@ func (p *parsed) requestDoc(doc any) {
 		if stream, _ := root["stream"].(bool); stream {
 			p.stream = true
 		}
+		p.providerState(root) // B25
 	}
 	req := walkOpts{request: true, strict: strictFormat(f)}
 	switch f {
@@ -1599,6 +1604,7 @@ func (p *parsed) responseDoc(doc any) {
 		return
 	}
 	p.addReasoning(doc) // B208
+	p.addReplyID(root)  // B25
 	p.findCalls(doc)
 	if p.format == FormatResponses && root != nil {
 		// The Responses API echoes the request's own instructions and tool
@@ -2059,6 +2065,7 @@ func (s *stream) event(ev any) {
 		// carries fragments of one, joined below.
 		p.addReasoning(ev)
 	}
+	p.addReplyID(m) // B25
 	if m == nil {
 		p.findCalls(ev)
 		s.collect(ev, "")

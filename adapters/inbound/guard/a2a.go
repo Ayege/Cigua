@@ -168,11 +168,10 @@ func (e *Engine) bindA2A(ctx context.Context, m Meta, refs, listed []domain.A2AR
 			others, err = e.A2A.Claim(ctx, c, refs)
 		}
 	}
-	v := domain.Verdict{RequestID: m.RequestID, Action: domain.ActionBlock}
 	var reason string
 	switch {
 	case err != nil:
-		v.Reasons = []string{"A2A binding: " + err.Error() + "; blocked (fail closed)"}
+		reason = "A2A binding: " + err.Error() + "; blocked (fail closed)"
 	case unverified:
 		reason = "A2A contexts and tasks of this agent are bound per session (AgentPolicy a2aBinding: session) and the request has no verified session"
 	case len(others) > 0:
@@ -185,18 +184,7 @@ func (e *Engine) bindA2A(ctx context.Context, m Meta, refs, listed []domain.A2AR
 	default:
 		return
 	}
-	if reason != "" {
-		v.Reasons = []string{reason}
-		if e.Inspect != nil {
-			content := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: domain.ProtocolA2A,
-				Attributes: map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "server": m.Peer}, UntrustedInputs: m.Untrusted}
-			if det, f, ok := e.Inspect.Report(ctx, IDA2ABinding, reason, content, v.Action); ok {
-				v.Detections, v.Findings = append(v.Detections, det), append(v.Findings, f)
-			}
-		}
-	}
-	e.observe(m.Route, domain.ProtocolA2A, d, v)
-	out.Verdicts = append(out.Verdicts, v)
-	out.Reasons = append(out.Reasons, v.Reasons...)
-	out.Action = domain.Stricter(out.Action, domain.ActionBlock)
+	content := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: domain.ProtocolA2A,
+		Attributes: map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "server": m.Peer}, UntrustedInputs: m.Untrusted}
+	e.guardVerdict(ctx, m, content, IDA2ABinding, reason, domain.ActionBlock, err == nil, out)
 }

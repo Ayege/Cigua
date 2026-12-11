@@ -86,6 +86,11 @@ detections:
   # spec.session; the rule sets the action (score is always 1).
   - {id: CG-MT-001, title: "Multi-turn escalation (suspicious turns with rising scores)", category: multi_turn, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], atlas: [AML.T0054], directions: [PROMPT, RESPONSE]}
   - {id: CG-MT-002, title: "Probing after blocks (repeated blocked prompts in a session or from an identity)", category: multi_turn, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], directions: [PROMPT]}
+  # Reported by the guard on a request that continues a conversation the
+  # provider holds (Responses previous_response_id or conversation), only
+  # when a profile lists it (B25): a strict profile blocks such requests so
+  # that clients resend the history and every turn is inspected with it.
+  - {id: CG-MT-003, title: "Conversation history held at the provider (earlier turns not inspected with the request)", category: multi_turn, severity: low, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], directions: [PROMPT]}
   - {id: CG-EXF-003, title: "Slow exfiltration (personal data passing repeatedly within a session)", category: data_exfiltration, severity: high, ocsf_class: 2004, owasp_llm: [LLM02:2025], owasp_llm_2026: [LLM02:2026], atlas: [AML.T0085.002, AML.T0136], directions: [RESPONSE, TOOL_CALL]}
   # --- Imported findings (Phase 13, B282) -----------------------------------
   # A finding another tool wrote (`cigua import sarif`) whose rule id and tags

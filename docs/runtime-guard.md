@@ -696,6 +696,24 @@ spec:
   in `/rerank`) get none: they carry batches of documents, not a
   conversation. Probing is also counted per identity across sessions, because an
   attacker can open a new conversation for every retry.
+- **History at the provider (B25).** A Responses request that names a
+  Conversations API id (`conversation`) is keyed on that id and the
+  caller's identity. One that names `previous_response_id` sends only the
+  new turn: the guard links every reply's `id` (whole or streamed) to the
+  session in the session store, and a request that continues a reply
+  continues its session; a chain the guard never saw starts a session at
+  the reply it names. The turns are then assessed together (escalation,
+  probing, slow exfiltration). Their text is not kept, so a payload split
+  across such turns is still not inspected joined. A profile that needs
+  that lists `CG-MT-003` (reported on every request that continues
+  provider-held history): `action: block` refuses them, so clients resend
+  the history (`store: false`, the full `input`), and `action: flag` marks
+  them:
+
+  ```yaml
+  detections:
+    - {id: CG-MT-003, action: block}   # strict: no provider-held history
+  ```
 - **No content is kept.** Per turn: a hash of the text, its highest
   suspicious score, its direction and time. Plus the times of recent blocks
   and leaks, 30 minutes after the last turn. In memory, per replica, at most
@@ -722,10 +740,11 @@ spec:
   the error and `cigua_session_store_errors_total` counts it. A shared
   record that was lost or forged is reported once and replaced.
 - Limits: with the memory store, state is per replica (use
-  `-flow-store=jetstream`, session affinity, or accept partial views), and
-  stateful APIs that keep the history at the provider
-  (`previous_response_id`) need a session id ([session identity](#session-identity)). Streaming window passes
-  record nothing; the final pass over the stream does.
+  `-flow-store=jetstream`, session affinity, or accept partial views).
+  Other provider-held conversations (Assistants threads, Bedrock agent
+  sessions) need a session id ([session identity](#session-identity)).
+  Streaming window passes record nothing; the final pass over the stream
+  does.
 
 ## MCP authorization (OAuth 2.1)
 

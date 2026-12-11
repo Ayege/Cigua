@@ -87,6 +87,9 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 	// The guard binds encrypted reasoning items by default (-reasoning-bind,
 	// B208, ADR-0049).
 	in.Deterministic["CG-AG-009"] = "reasoning binding (guard)"
+	// The guard reports provider-held history to a profile that lists it
+	// (B25).
+	in.Deterministic[domain.DetectionProviderHistory] = "provider-held history (guard)"
 	for _, gp := range b.GatewayPolicies {
 		if gp.Spec.MCPAuth != nil {
 			in.Deterministic["CG-AG-008"] = "mcp-auth (OAuth 2.1)"
