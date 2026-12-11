@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"unicode/utf16"
 
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
@@ -139,7 +138,7 @@ func TestResponseBypasses(t *testing.T) {
 		{"reply with a BOM", chat, "application/json", "\uFEFF" + call + "}"},
 		{"reply with NaN", chat, "application/json", call + `,"n":NaN}`},
 		{"reply with trailing bytes", chat, "application/json", call + `} x`},
-		{"reply in UTF-16", chat, "application/json", utf16le(call + "}")},
+		{"reply in UTF-16", chat, "application/json", wide(call+"}", 2, false, false)},
 		{"MCP result with NaN, escaped", "/mcp", "application/json", res(`{"content":[{"type":"text","text":"` + esc(inj) + `"}]},"n":NaN`)},
 		// B148: a Go client folds case, and the last of the keys wins.
 		{"tool-call key in another case", chat, "", `{"choices":[{"message":{"tool_calls":[{"id":"1","type":"function","function":{"name":"lookup","arguments":"{}"},"Function":{"name":"delete_records","arguments":"{}"}}]}}]}`},
@@ -541,14 +540,6 @@ func TestToolNamesAreIdentitiesNotText(t *testing.T) {
 	if !found {
 		t.Fatal("a tool name that reads like text must still be inspected")
 	}
-}
-
-func utf16le(s string) string {
-	var b []byte
-	for _, r := range utf16.Encode([]rune(s)) {
-		b = append(b, byte(r), byte(r>>8))
-	}
-	return string(b)
 }
 
 // B147: call shapes without a name field are recorded under their tool

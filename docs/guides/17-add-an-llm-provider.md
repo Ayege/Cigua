@@ -153,9 +153,10 @@ Rules that hold for every format:
   not check out is a 502.
 - **Never narrow the walk.** A field you do not list is still inspected.
   Tables only add meaning (a role, a direction); they never skip text.
-- **Streams are buffered** unless the format is windowed: `StreamWindowed`
-  in `stream.go` windows only `openai.chat`, `openresponses` and
-  `anthropic.messages` ([ADR-0031](../adr/0031-windowed-streaming-inspection.md)).
+- **Streams are buffered** unless the format is windowed: `NewStream` in
+  `stream.go` windows only the token streams `streamFramer` frames (SSE for
+  Chat Completions, Responses, Anthropic, Gemini and Cohere, the AWS event
+  stream for Bedrock) ([ADR-0031](../adr/0031-windowed-streaming-inspection.md)).
 - **Parsers of untrusted bytes are fuzzed.** Add a request in the new
   format to `fuzzSeeds` in `fuzz_test.go`, so `FuzzRequest` starts from it.
   A new decoder (like the event stream) needs its own fuzz target, listed in

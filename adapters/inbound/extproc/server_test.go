@@ -75,7 +75,6 @@ func respBody(b string) *extprocv3.ProcessingRequest {
 	return &extprocv3.ProcessingRequest{Request: &extprocv3.ProcessingRequest_ResponseBody{ResponseBody: &extprocv3.HttpBody{Body: []byte(b), EndOfStream: true}}}
 }
 
-// engine: "attack" -> CG-PI-001 block, e-mail -> CG-DLP-001 redact, tools named delete_* denied.
 // routesWith is Engine.Routes with the default profile on every route
 // and what set adds to each.
 func routesWith(set func(route string, r *guard.Route)) func(string) guard.Route {
@@ -93,6 +92,7 @@ func windowed(string) guard.Route {
 	return guard.Route{Profile: p}
 }
 
+// engine: "attack" -> CG-PI-001 block, e-mail -> CG-DLP-001 redact, tools named delete_* denied.
 func newServer(t *testing.T) (*Server, *string) {
 	t.Helper()
 	cat, _ := domain.NewCatalog([]domain.CatalogEntry{

@@ -61,9 +61,9 @@ func (d Drain) Serve(ctx context.Context, s *grpc.Server, lis net.Listener, also
 	}
 	grace, cancel := context.WithTimeout(context.Background(), d.Grace)
 	defer cancel()
-	var https sync.WaitGroup
+	var httpStopped sync.WaitGroup
 	for _, h := range also {
-		https.Go(func() {
+		httpStopped.Go(func() {
 			if h.Shutdown(grace) != nil {
 				_ = h.Close()
 			}
@@ -83,7 +83,7 @@ func (d Drain) Serve(ctx context.Context, s *grpc.Server, lis net.Listener, also
 		s.Stop()
 		<-drained
 	}
-	https.Wait()
+	httpStopped.Wait()
 	return <-served
 }
 

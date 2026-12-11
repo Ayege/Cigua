@@ -38,14 +38,14 @@ func (e *Engine) extractParts(ctx context.Context, m Meta, prof domain.Profile, 
 		part.Data = nil
 		exs = append(exs, domain.Extraction{Part: part, Unresolved: fmt.Sprintf("more than %d parts in one message", MaxParts)})
 	}
-	kinds := make(map[int]string, len(exs))
+	kinds := make([]string, len(p.parts)) // by part index, for ofPart
 	for _, ex := range exs {
 		part := ex.Part
 		kind := part.Kind
 		if kind == "" {
 			kind = app.PartKindOf(part.MediaType)
 		}
-		kinds[part.Index+1] = string(kind)
+		kinds[part.Index] = string(kind)
 		if ex.Unresolved != "" {
 			act := prof.Multimodal.UnresolvedAction(part.Direction)
 			reason := fmt.Sprintf("%s part %d (%s) not inspected: %s", kind, part.Index, mediaOr(part.MediaType), ex.Unresolved)
@@ -68,7 +68,7 @@ func (e *Engine) extractParts(ctx context.Context, m Meta, prof domain.Profile, 
 	}
 	for i := range p.segments {
 		if s := &p.segments[i]; s.ofPart > 0 {
-			s.source = kinds[s.ofPart]
+			s.source = kinds[s.ofPart-1]
 		}
 	}
 }

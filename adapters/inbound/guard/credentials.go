@@ -30,8 +30,7 @@ func (e *Engine) injectCredential(ctx context.Context, m Meta, rt Route, p *pars
 	if out.Action == domain.ActionBlock || out.Action == domain.ActionRequireApproval {
 		return
 	}
-	cr, ok := e.credentialRoute(rt)
-	if !ok {
+	if !e.injects(rt) {
 		return
 	}
 	var reason string
@@ -50,7 +49,7 @@ func (e *Engine) injectCredential(ctx context.Context, m Meta, rt Route, p *pars
 		// the guard does not ask (T189, ADR-0042).
 		reason = noIdentityReason
 	default:
-		reason = e.mint(ctx, m, p, cr.Audience, body, out)
+		reason = e.mint(ctx, m, p, rt.Credential.Audience, body, out)
 	}
 	if reason != "" {
 		out.block(m.RequestID, reason)
@@ -92,11 +91,10 @@ func (e *Engine) mint(ctx context.Context, m Meta, p *parsed, audience string, b
 	return ""
 }
 
-// credentialRoute returns the credential binding of a route on which the
-// guard injects the upstream credential: a broker is set and the route
-// names an audience.
-func (e *Engine) credentialRoute(rt Route) (CredentialRoute, bool) {
-	return rt.Credential, e.Broker != nil && rt.Credential.Audience != ""
+// injects reports a route on which the guard injects the upstream
+// credential: a broker is set and the route names an audience.
+func (e *Engine) injects(rt Route) bool {
+	return e.Broker != nil && rt.Credential.Audience != ""
 }
 
 // mintFailedReason is all an agent learns about a failed mint.

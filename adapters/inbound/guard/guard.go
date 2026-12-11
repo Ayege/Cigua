@@ -317,7 +317,7 @@ func (e *Engine) keepSignature(m Meta, rt Route, out *Outcome) {
 	if !m.SignedBody || out.Action != domain.ActionRedact || !out.Mutated {
 		return
 	}
-	if _, injects := e.credentialRoute(rt); injects {
+	if e.injects(rt) {
 		return
 	}
 	out.block(m.RequestID, "the agent signed the request body (AWS SigV4) and the guard holds no credential to sign it again; a redaction would break the signature, so the request is blocked")
@@ -384,17 +384,18 @@ func (rpc jsonRPC) of(f Format) Format {
 	return f
 }
 
-// Format returns the format of a message on the route as Request reads it:
-// what its path and body say (DetectFormat), with a JSON-RPC message read as
-// the route's protocol when the route carries only one (B60). The Scan API
-// reads a reply given without its request in this format (B365).
-func (r Route) Format(path string, body []byte) Format {
-	return r.jsonRPC().of(DetectFormat(path, body))
-}
-
 // Response inspects a response body for a request of format reqFormat.
 func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, contentType string, body []byte) Outcome {
 	return e.response(ctx, m, e.Route(m.Route), reqFormat, contentType, body)
+}
+
+// Reply is Response for a reply given without its request (the Scan API's
+// POST /v1/scan/message): its format is what m.Path and the body say
+// (DetectFormat), with a JSON-RPC message read as the route's protocol when
+// the route carries only one, as Request reads a request (B60, B365).
+func (e *Engine) Reply(ctx context.Context, m Meta, contentType string, body []byte) Outcome {
+	rt := e.Route(m.Route)
+	return e.response(ctx, m, rt, rt.jsonRPC().of(DetectFormat(m.Path, body)), contentType, body)
 }
 
 // response is Response on the route rt, resolved by the caller.
@@ -522,16 +523,11 @@ func readResponse(path string, reqFormat Format, contentType string, body []byte
 }
 
 // claimsJSON reports a body that some client reads as a JSON document: it
-// starts like one (after a BOM), or it is UTF-16 or UTF-32, which Python's
-// json.loads detects by a BOM or by NUL bytes in the first two bytes (B144).
+// starts like one (after a BOM), or it is UTF-16 or UTF-32 as Python's
+// json.loads and Jackson tell it (wideEncoding, B144).
 func claimsJSON(body []byte) bool {
-	switch {
-	case looksJSON(body):
-		return true
-	case len(body) >= 2 && (body[0] == 0 || body[1] == 0):
-		return true
-	}
-	return bytes.HasPrefix(body, []byte{0xFF, 0xFE}) || bytes.HasPrefix(body, []byte{0xFE, 0xFF})
+	width, _, _ := wideEncoding(body)
+	return width > 0 || looksJSON(body)
 }
 
 func protocolOf(f Format) domain.Protocol {
@@ -565,11 +561,13 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		role, source, _ := strings.Cut(rest, "\x00")
 		d := domain.Direction(ds)
 		idx := groups[key]
-		// Hidden text goes first: the part's text as written holds it too,
-		// and a detector that reports its first match then points into the
-		// hidden range (CG-PI-005). Text of parts has no setter, so the
-		// order changes no redaction.
-		slices.SortStableFunc(idx, func(a, b int) int { return cmpHidden(p.segments[a], p.segments[b]) })
+		if source != "" {
+			// Hidden text goes first: the part's text as written holds it
+			// too, and a detector that reports its first match then points
+			// into the hidden range (CG-PI-005). The text of parts has no
+			// setter, so the order changes no redaction.
+			slices.SortStableFunc(idx, func(a, b int) int { return hiddenFirst(p.segments[a].hidden, p.segments[b].hidden) })
+		}
 		texts := make([]string, len(idx))
 		var origins []domain.Origin
 		var hidden []domain.Span
@@ -634,12 +632,12 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 	}
 }
 
-// cmpHidden orders hidden segments before the others.
-func cmpHidden(a, b segment) int {
+// hiddenFirst orders hidden text before the rest.
+func hiddenFirst(a, b bool) int {
 	switch {
-	case a.hidden == b.hidden:
+	case a == b:
 		return 0
-	case a.hidden:
+	case a:
 		return -1
 	}
 	return 1

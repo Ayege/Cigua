@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
-	"slices"
 	"strconv"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
@@ -53,7 +52,7 @@ func (p *Proxy) Handler() http.Handler {
 		// (RFC 9110 §5.3): Header.Get would see only the first (B152).
 		m := guard.Meta{RequestID: p.IDs.NewID(), Path: r.URL.RequestURI(), Method: r.Method, Route: p.Route, Agent: p.Agent, Peer: p.Upstream.Host,
 			RequestEncoding: guard.HeaderList(r.Header.Values("Content-Encoding")), ContentType: r.Header.Get("Content-Type"),
-			SignedBody: guard.SignsBody(r.URL.RequestURI(), r.Header.Values("Authorization")), BodyDigests: guard.BodyDigests(slices.Collect(maps.Keys(r.Header)))}
+			SignedBody: guard.SignsBody(r.URL.RequestURI(), r.Header.Values("Authorization")), BodyDigests: guard.BodyDigests(maps.Keys(r.Header))}
 		// The session and its parent come from a signed claim, or from the
 		// client's headers only where its policy accepts them (ADR-0044,
 		// B235); the claim is for the guard, not the upstream.
@@ -137,11 +136,11 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 	}
 	meta := st.meta
 	meta.ResponseEncoding = guard.HeaderList(resp.Header.Values("Content-Encoding"))
-	if p.Engine.StreamWindowed(meta.Route, st.format, resp.Header.Get("Content-Type"), meta.ResponseEncoding) {
+	if s := p.Engine.NewStream(meta, st.format, resp.Header.Get("Content-Type")); s != nil {
 		// Windowed streaming (ADR-0031): release inspected windows as they
 		// arrive. ReverseProxy flushes a body of unknown length at once,
 		// SSE or an AWS event stream (B276).
-		resp.Body = &streamBody{ctx: resp.Request.Context(), up: resp.Body, s: p.Engine.NewStream(meta, st.format, resp.Header.Get("Content-Type"))}
+		resp.Body = &streamBody{ctx: resp.Request.Context(), up: resp.Body, s: s}
 		resp.ContentLength = -1
 		resp.Header.Del("Content-Length")
 		// The reply's verdict is not known when the headers go out.

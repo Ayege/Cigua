@@ -200,7 +200,6 @@ func awsEvent(kind, payload string) []byte {
 	return binary.BigEndian.AppendUint32(b, crc32.ChecksumIEEE(b))
 }
 
-// attackEngine blocks any text containing "attack".
 // windowed is Engine.Routes with streams inspected in 64-byte windows.
 func windowed(string) guard.Route {
 	p := domain.DefaultProfile()
@@ -208,6 +207,7 @@ func windowed(string) guard.Route {
 	return guard.Route{Profile: p}
 }
 
+// attackEngine blocks any text containing "attack".
 func attackEngine() *guard.Engine {
 	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
 	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {

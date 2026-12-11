@@ -884,37 +884,46 @@ func isText(b []byte) bool {
 	return n > 0 && bad*10 <= n
 }
 
-// wideText decodes b when a reader would read it as UTF-32 or UTF-16 text,
-// as Python's json.loads tells them (json.detect_encoding; Jackson and RFC
-// 4627 §3 do the same): by a byte order mark, or by NUL bytes among the
-// first four bytes (in a two-byte body, the first two). It reports whether
-// the result is text: a code unit that is no character (a lone surrogate
-// in UTF-16, a value past U+10FFFF in UTF-32) counts as one that is not
-// printable, and a trailing partial unit is dropped (B361).
-func wideText(b []byte) (string, bool) {
-	width, big, skip := 0, false, 0
+// wideEncoding tells whether a reader reads b as UTF-32 or UTF-16 text, as
+// Python's json.loads (json.detect_encoding) and Jackson tell it (RFC 4627
+// §3): by a byte order mark, or by NUL bytes among the first four bytes,
+// and in a body of two or three bytes among the first two (Jackson; Python
+// reads a three-byte body as UTF-8). width is 4 or 2, and 0 for neither;
+// big is the byte order; skip is the length of the byte order mark.
+func wideEncoding(b []byte) (width int, big bool, skip int) {
 	switch {
 	case bytes.HasPrefix(b, []byte{0, 0, 0xFE, 0xFF}):
-		width, big, skip = 4, true, 4
+		return 4, true, 4
 	case bytes.HasPrefix(b, []byte{0xFF, 0xFE, 0, 0}):
-		width, skip = 4, 4
+		return 4, false, 4
 	case bytes.HasPrefix(b, []byte{0xFE, 0xFF}):
-		width, big, skip = 2, true, 2
+		return 2, true, 2
 	case bytes.HasPrefix(b, []byte{0xFF, 0xFE}):
-		width, skip = 2, 2
+		return 2, false, 2
 	case len(b) >= 4 && b[0] == 0:
-		width, big = 4, true
 		if b[1] != 0 {
-			width = 2
+			return 2, true, 0
 		}
+		return 4, true, 0
 	case len(b) >= 4 && b[1] == 0:
-		width = 4
 		if b[2] != 0 || b[3] != 0 {
-			width = 2
+			return 2, false, 0
 		}
-	case len(b) == 2 && (b[0] == 0 || b[1] == 0):
-		width, big = 2, b[0] == 0
-	default:
+		return 4, false, 0
+	case len(b) >= 2 && (b[0] == 0 || b[1] == 0):
+		return 2, b[0] == 0, 0
+	}
+	return 0, false, 0
+}
+
+// wideText decodes b when a reader would read it as UTF-32 or UTF-16 text
+// (wideEncoding). It reports whether the result is text: a code unit that
+// is no character (a lone surrogate in UTF-16, a value past U+10FFFF in
+// UTF-32) counts as one that is not printable, and a trailing partial unit
+// is dropped (B361).
+func wideText(b []byte) (string, bool) {
+	width, big, skip := wideEncoding(b)
+	if width == 0 {
 		return "", false
 	}
 	units := make([]uint32, 0, (len(b)-skip)/width)

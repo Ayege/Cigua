@@ -358,9 +358,7 @@ func (a *API) message(w http.ResponseWriter, r *http.Request) {
 		System: []byte(in.System), Model: in.Model}
 	var out guard.Outcome
 	if in.Direction == "response" {
-		// No request to take the format from: the reply's, read as the
-		// route's protocol (B365).
-		out = a.Engine.Response(r.Context(), m, a.Engine.Route(in.Route).Format(in.Path, body), in.ContentType, body)
+		out = a.Engine.Reply(r.Context(), m, in.ContentType, body) // no request to take the format from (B365)
 	} else {
 		m.ContentType = in.ContentType // a form is split as its upstream reads it (B150)
 		out = a.Engine.Request(r.Context(), m, body)
