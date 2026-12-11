@@ -91,7 +91,7 @@ func main() {
 	flag.StringVar(&fso.KeysDir, "flow-store-keys", "", "directory with the deployment's HMAC keys for flow-state keys and hashes: current, and previous while rotating (a mounted Secret; at least 32 bytes each; required with -flow-store=jetstream)")
 	flag.Int64Var(&fso.MaxBytes, "flow-store-max-bytes", 0, "size limit of each bucket in bytes; a full bucket refuses new records, which fail closed (0: the server's limits)")
 	a2aBind := flag.Bool("a2a-bind", true, "bind A2A contexts and tasks to the identity that first used them and block another identity's use (CG-AG-005)")
-	a2aMaxBindings := flag.Int("a2a-max-bindings", 100000, "live A2A context and task bindings this replica keeps; when all are live, an exchange that names a new id is blocked")
+	a2aMaxBindings := flag.Int("a2a-max-bindings", 100000, "live A2A context and task bindings the binding store keeps (every replica must use the same value with -flow-store=jetstream); when all are live, an exchange that names a new id is blocked")
 	a2aBindingTTL := flag.Duration("a2a-binding-ttl", 24*time.Hour, "how long an A2A binding lives after its owner's last use")
 	reasoningBind := flag.Bool("reasoning-bind", true, "bind encrypted reasoning items to the agent, session and model whose reply carried them; a request that carries another is flagged (CG-AG-009; a profile rule for CG-AG-009 with action block blocks it)")
 	reasoningMaxItems := flag.Int("reasoning-max-items", 200000, "encrypted reasoning items this replica keeps; past it new items are not recorded, so a request that carries them is flagged")
@@ -118,6 +118,9 @@ func main() {
 		os.Exit(1)
 	}
 	fso.MaxSessions, fso.MaxValues, fso.MaxPlans, fso.PlanTTL = *flowMaxSessions, *flowMaxValues, *planMax, *planTTL
+	if *a2aBind {
+		fso.A2ATTL, fso.MaxA2ABindings = *a2aBindingTTL, *a2aMaxBindings
+	}
 	flows, closeFlows, err := flowStores(ctx, fso)
 	if err != nil {
 		log.Error("flow store", "err", err)
@@ -125,7 +128,7 @@ func main() {
 	}
 	defer closeFlows()
 	if flows != nil {
-		log.Info("flow state and plans are shared through NATS JetStream", "url", fso.URL, "bucket", fso.Bucket, "replicas", fso.Replicas)
+		log.Info("flow state, plans and A2A bindings are shared through NATS JetStream", "url", fso.URL, "bucket", fso.Bucket, "replicas", fso.Replicas, "a2a", flows.A2A != nil)
 	}
 	// The audit log takes the Scan API's changes and the guard's own
 	// quarantine releases by expiry (B82).

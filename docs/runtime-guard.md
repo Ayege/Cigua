@@ -553,8 +553,8 @@ later in the stream ends it with an error event (B396).
   sessions; a new session's untrusted content is blocked when full, no live
   session is evicted) and `-flow-max-values` (default 50,000 values per
   session; past it every argument of a sensitive call counts as tainted).
-  `-flow-store=jetstream` shares flow state and plans across replicas
-  through NATS JetStream 2.14 or later (`-flow-store-url`,
+  `-flow-store=jetstream` shares flow state, plans and A2A bindings across
+  replicas through NATS JetStream 2.14 or later (`-flow-store-url`,
   `-flow-store-keys`, `-flow-store-creds`, `-flow-store-bucket`,
   `-flow-store-replicas`, `-flow-store-max-bytes`; [ADR-0041](adr/0041-shared-flow-state.md),
   [operations](operations.md#flow-state-across-replicas-nats-jetstream)).
@@ -563,13 +563,17 @@ later in the stream ends it with an error event (B396).
   and `-plan-max-per-agent` (default 1,000), chart `guard.plans`. With
   `-flow-store=jetstream` the plan bucket is sized by `-plan-ttl` and its
   index by `-plan-max`, so every replica must use the same values.
-- A2A ids per replica (B209, [ADR-0048](adr/0048-a2a-ids-bound-to-identity.md)):
+- A2A ids (B209, [ADR-0048](adr/0048-a2a-ids-bound-to-identity.md)):
   a context or task id belongs to the identity that first used it, and
-  another identity's use is blocked as `CG-AG-005`. `-a2a-bind` (default
-  on), `-a2a-max-bindings` (default 100,000 live bindings; a full store
-  blocks an exchange that names a new id, no live binding is evicted) and
-  `-a2a-binding-ttl` (default 24h after the owner's last use). Store errors
-  count in `cigua_flow_store_errors_total{op="a2a_get"|"a2a_bind"}`.
+  another identity's use is blocked as `CG-AG-005`, as is a `ListTasks`
+  reply that lists another identity's task or context (listing binds
+  nothing; B227). `-a2a-bind` (default on), `-a2a-max-bindings` (default
+  100,000 live bindings; a full store blocks an exchange that names a new
+  id, no live binding is evicted) and `-a2a-binding-ttl` (default 24h
+  after the owner's last use). Bindings are per replica, or shared with
+  `-flow-store=jetstream` in the `<bucket>-a2a` bucket; then every replica
+  must use the same `-a2a-max-bindings` and `-a2a-binding-ttl`. Store
+  errors count in `cigua_flow_store_errors_total{op="a2a_get"|"a2a_bind"}`.
 - Sessions for flow control: the session id names the task, from a signed
   claim, the gateway or `X-Cigua-Session` under `sessionSource: client`
   ([session identity](#session-identity)). The parent session (the task

@@ -3,7 +3,6 @@ package jetstream
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
 
@@ -45,16 +44,7 @@ type planValue struct {
 	Writes     uint64    `json:"writes"`
 }
 
-func decodePlan(b []byte, ok bool) (planValue, error) {
-	var v planValue
-	if !ok {
-		return v, nil
-	}
-	if err := json.Unmarshal(b, &v); err != nil {
-		return v, fmt.Errorf("%w: %v", errBadRecord, err)
-	}
-	return v, nil
-}
+func (v planValue) counts() (uint64, time.Time) { return v.Writes, v.ExpiresAt }
 
 func (v planValue) plan(agent, session string) domain.Plan {
 	return domain.Plan{Agent: agent, Session: session, Tools: v.Tools, Submitted: v.Submitted, ExpiresAt: v.ExpiresAt, ReplacedBy: v.ReplacedBy}
@@ -95,26 +85,18 @@ func (s *Plans) put(ctx context.Context, p domain.Plan, now time.Time, lim ports
 	exp := p.ExpiresAt.UnixNano()
 	snap := s.witness.before(pk, t)
 	for range maxRetries {
-		cur, rev, ok, err := s.b.get(ctx, pk)
+		old, rev, ok, live, err := readRecord[planValue](ctx, s.b, s.witness, pk, snap, t, "plan of agent "+p.Agent)
 		if err != nil {
 			return p, err
 		}
-		old, err := decodePlan(cur, ok)
-		if err != nil {
-			return p, err
-		}
-		if s.witness.check(pk, snap, ok, old.Writes, old.ExpiresAt.UnixNano(), t) {
-			return p, fmt.Errorf("%w (plan of agent %s)", ErrStateLost, p.Agent)
-		}
-		live := ok && old.ExpiresAt.After(now)
 		switch {
 		case live && !replace:
 			return old.plan(p.Agent, p.Session), ports.ErrExists
 		case live:
 			// Same key: the counts do not change, the counted expiry may grow.
-			err = s.reserve(ctx, k, p.Agent, id, exp, t, ports.PlanLimits{})
+			err = s.b.reserveOwned(ctx, k, p.Agent, id, exp, t, 0, 0, s.shards)
 		default:
-			err = s.reserve(ctx, k, p.Agent, id, exp, t, lim)
+			err = s.b.reserveOwned(ctx, k, p.Agent, id, exp, t, lim.PerAgent, lim.Max, s.shards)
 		}
 		if err != nil {
 			return p, err
@@ -136,27 +118,6 @@ func (s *Plans) put(ctx context.Context, p domain.Plan, now time.Time, lim ports
 	return p, fmt.Errorf("flow store: plan of agent %s: %d concurrent writes in a row", p.Agent, maxRetries)
 }
 
-// reserve counts the plan in the agent's index and in its shard of the
-// store-wide index, within lim (zero limits: never refused). The agent limit
-// is checked first; a store-wide refusal releases the agent's entry.
-func (s *Plans) reserve(ctx context.Context, k []byte, agent string, id [8]byte, exp, now int64, lim ports.PlanLimits) error {
-	ak := "r." + keyID(mac(k, "agent", agent))
-	if _, err := s.b.reserve(ctx, ak, id, exp, exp, now, lim.PerAgent, ports.ErrLimit); err != nil {
-		return err
-	}
-	per := 0
-	if lim.Max > 0 {
-		per = (lim.Max + s.shards - 1) / s.shards
-	}
-	_, err := s.b.reserve(ctx, shardKey("q.", id, s.shards), id, exp, exp, now, per, ports.ErrCapacity)
-	if errors.Is(err, ports.ErrCapacity) {
-		if rerr := s.b.release(ctx, ak, id); rerr != nil {
-			return errors.Join(err, rerr)
-		}
-	}
-	return err
-}
-
 // Get implements ports.PlanStore. During a key rotation it also reads the
 // plan written under the previous key.
 func (s *Plans) Get(ctx context.Context, agent, session string, now time.Time) (domain.Plan, bool, error) {
@@ -172,20 +133,9 @@ func (s *Plans) Get(ctx context.Context, agent, session string, now time.Time) (
 
 func (s *Plans) get(ctx context.Context, k []byte, agent, session string, now int64) (domain.Plan, bool, error) {
 	pk, _ := planKey(k, agent, session)
-	snap := s.witness.before(pk, now)
-	cur, _, ok, err := s.b.get(ctx, pk)
-	if err != nil {
+	v, _, _, live, err := readRecord[planValue](ctx, s.b, s.witness, pk, s.witness.before(pk, now), now, "plan of agent "+agent)
+	if err != nil || !live {
 		return domain.Plan{}, false, err
-	}
-	v, err := decodePlan(cur, ok)
-	if err != nil {
-		return domain.Plan{}, false, err
-	}
-	if s.witness.check(pk, snap, ok, v.Writes, v.ExpiresAt.UnixNano(), now) {
-		return domain.Plan{}, false, fmt.Errorf("%w (plan of agent %s)", ErrStateLost, agent)
-	}
-	if !ok || v.ExpiresAt.UnixNano() <= now {
-		return domain.Plan{}, false, nil
 	}
 	return v.plan(agent, session), true, nil
 }

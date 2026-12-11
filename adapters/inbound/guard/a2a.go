@@ -122,14 +122,38 @@ func a2aReplyRefs(m map[string]any) []domain.A2ARef {
 	return refs
 }
 
+// a2aListedRefs returns the tasks and contexts a ListTasks reply lists
+// (A2A 1.0.0: result.tasks, each a Task). The server chose to list them,
+// so they are checked against the caller (A2A 1.0.0 §13.1: "appropriate
+// scope limitation based on the authenticated caller's authorization
+// boundaries"), but listing is not use: they are not bound to it (B227).
+func a2aListedRefs(m map[string]any) []domain.A2ARef {
+	var refs []domain.A2ARef
+	for _, t := range arr(obj(m["result"])["tasks"]) {
+		o := obj(t)
+		if o == nil {
+			continue
+		}
+		refs = a2aIDs(refs, o)
+		if id, ok := o["id"].(string); ok && id != "" {
+			refs = append(refs, domain.A2ARef{Kind: domain.A2ATask, ID: id})
+		}
+	}
+	return refs
+}
+
 // bindA2A claims the A2A ids an exchange names for its caller and blocks
-// it when one belongs to another identity, or when the check cannot be made
-// (fail closed, ADR-0040).
-func (e *Engine) bindA2A(ctx context.Context, m Meta, refs []domain.A2ARef, d domain.Direction, out *Outcome) {
-	if e.A2A == nil || len(refs) == 0 {
+// it when one of them, or of the ids it lists (checked, not bound), belongs
+// to another identity, or when the check cannot be made (fail closed,
+// ADR-0040).
+func (e *Engine) bindA2A(ctx context.Context, m Meta, refs, listed []domain.A2ARef, d domain.Direction, out *Outcome) {
+	if e.A2A == nil || len(refs)+len(listed) == 0 {
 		return
 	}
-	others, err := e.A2A.Claim(ctx, m.Agent, m.Session, refs)
+	others, err := e.A2A.Check(ctx, m.Agent, listed)
+	if err == nil && len(others) == 0 {
+		others, err = e.A2A.Claim(ctx, m.Agent, m.Session, refs)
+	}
 	v := domain.Verdict{RequestID: m.RequestID, Action: domain.ActionBlock}
 	switch {
 	case err != nil:

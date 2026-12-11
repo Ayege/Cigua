@@ -1,7 +1,7 @@
-// Package jetstream keeps information-flow state and task plans in NATS
-// JetStream key-value buckets that every guard replica shares (ADR-0041),
-// behind ports.ProvenanceStore and ports.PlanStore. It needs NATS server 2.14
-// or later.
+// Package jetstream keeps information-flow state, task plans and A2A
+// bindings in NATS JetStream key-value buckets that every guard replica
+// shares (ADR-0041), behind ports.ProvenanceStore, ports.PlanStore and
+// ports.A2ABindingStore. It needs NATS server 2.14 or later.
 //
 //   - Every update is a compare-and-swap on the key's revision, so records
 //     from two replicas union instead of overwriting each other.
@@ -105,7 +105,8 @@ type Config struct {
 	URL       string // nats://host:4222, or tls://host:4222
 	CredsFile string // NATS user credentials (JWT and NKey seed); optional
 	CAFile    string // CA of the server certificate for tls://; optional
-	// Bucket names the flow-state bucket; plans live in Bucket+"-plans".
+	// Bucket names the flow-state bucket; plans live in Bucket+"-plans",
+	// A2A bindings in Bucket+"-a2a".
 	Bucket   string
 	Replicas int // JetStream replicas of each bucket (default 3)
 	Keys     Keys
@@ -114,6 +115,12 @@ type Config struct {
 	// counted session and agent expiries, one for clock skew between the
 	// guards and NATS), so a key outlives its last write's expiry.
 	LabelTTL, PlanTTL time.Duration
+	// A2ATTL is the core's A2A binding TTL (ADR-0048). Zero keeps A2A
+	// bindings out of the store (and creates no bucket for them);
+	// MaxA2ABindings is the core's bound (default 100000), which sets how
+	// many keys the binding index spans (B227).
+	A2ATTL         time.Duration
+	MaxA2ABindings int
 	// MaxBytes limits each bucket (0: the server's limits). A full bucket
 	// refuses new records, which then fail closed.
 	MaxBytes int64
@@ -129,6 +136,7 @@ type Config struct {
 type Stores struct {
 	Provenance *Provenance
 	Plans      *Plans
+	A2A        *A2ABindings // nil without Config.A2ATTL
 	close      func()
 }
 
@@ -164,7 +172,7 @@ func Open(ctx context.Context, cfg Config) (*Stores, error) {
 	return s, nil
 }
 
-// Attach checks the server version, creates or updates both buckets on nc
+// Attach checks the server version, creates or updates the buckets on nc
 // and returns the stores. Each call is one replica: it has its own memory of
 // the write counters it saw.
 func Attach(ctx context.Context, nc *nats.Conn, cfg Config) (*Stores, error) {
@@ -201,10 +209,18 @@ func Attach(ctx context.Context, nc *nats.Conn, cfg Config) (*Stores, error) {
 	maxSessions := orInt(cfg.MaxSessions, defaultMaxSessions)
 	// A value set is one key: it must fit the server's message size.
 	maxValues := min(orInt(cfg.MaxValues, defaultMaxValues), int((nc.MaxPayload()-labelHeader-tagLen)/hashLen))
-	return &Stores{
+	s := &Stores{
 		Provenance: newProvenance(&bucketKV{kv: flowKV, timeout: timeout, keys: cfg.Keys}, cfg.Keys, cfg.LabelTTL, maxSessions, maxValues),
 		Plans:      newPlans(&bucketKV{kv: planKV, timeout: timeout, keys: cfg.Keys}, cfg.Keys, cfg.PlanTTL, orInt(cfg.MaxPlans, defaultMaxPlans)),
-	}, nil
+	}
+	if cfg.A2ATTL > 0 {
+		a2aKV, err := ensure(ctx, js, bucket+"-a2a", bucketTTL(cfg.A2ATTL), replicas, cfg.MaxBytes)
+		if err != nil {
+			return nil, err
+		}
+		s.A2A = newA2ABindings(&bucketKV{kv: a2aKV, timeout: timeout, keys: cfg.Keys}, cfg.Keys, cfg.A2ATTL, orInt(cfg.MaxA2ABindings, defaultMaxA2ABindings))
+	}
+	return s, nil
 }
 
 // slack is the renewal slack for ttl: counted expiries are written ttl/40
