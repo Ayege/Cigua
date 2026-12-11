@@ -96,6 +96,35 @@ guard replica. For a fleet-wide ceiling, also set Envoy Gateway global rate
 limiting on the route (a `BackendTrafficPolicy` with `rateLimit.global`). Or
 divide the budget by the replica count.
 
+### Rollouts and shutdown
+
+On SIGTERM (a rollout, a node drain, a scale-down) the guard drains like the
+cloud-guardrails plugin (B99, B352; `internal/drain`):
+
+1. It reports `NOT_SERVING` on the gRPC health service.
+2. It keeps answering ext_proc, the Scan API and metrics for `-drain-delay`
+   (`guard.drain.delaySeconds`, default 5s), while Kubernetes removes the
+   pod's endpoint and Envoy and the Service stop sending it new calls. A call
+   that reaches the pod in that window is answered: refused, it would fail
+   closed (`failure_mode_allow: false`) and the agent would see an error.
+3. It refuses new calls, ends open health `Watch` streams and lets the calls
+   in flight finish for up to `-grace` (`guard.drain.graceSeconds`, default
+   10s). Then it cuts them, and Envoy fails each cut request closed. An
+   ext_proc stream lasts as long as its request, so a streamed reply that
+   runs longer than the grace is cut: raise `graceSeconds` if your replies
+   stream for longer.
+4. It records queued playbook actions and quarantine releases (up to 10
+   seconds each, B84), flushes its publishers and closes the stores.
+
+Before, the guard refused new calls at the first signal and waited for the
+calls in flight without a limit, so a long stream held the shutdown until
+the kubelet killed the process, and the queued quarantine releases and
+findings of step 4 were lost. The chart sets the pod's
+`terminationGracePeriodSeconds` to the delay plus the grace plus 25 seconds
+(40 with the defaults); set it yourself to at least that much when you run
+the guard another way. A second signal ends the process at once.
+`-drain-delay 0` refuses new calls at once.
+
 ## SLOs and alerts
 
 | SLO | Target | Signal |

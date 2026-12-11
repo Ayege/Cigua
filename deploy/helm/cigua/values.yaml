@@ -115,6 +115,19 @@ guard:
   # Envoy request_body_buffer_limit; B434), and the install notes warn when
   # this value is larger.
   maxRequestBytes: 33554432
+  # Shutdown (-drain-delay, -grace; B352). On SIGTERM the guard reports
+  # NOT_SERVING and keeps answering ext_proc, the Scan API and metrics for
+  # delaySeconds, while the gateway and the Service drop the pod. Then it
+  # refuses new calls and lets the calls in flight finish for up to
+  # graceSeconds before it cuts them: Envoy fails a cut request closed, and
+  # an ext_proc stream lasts as long as its request, so raise graceSeconds
+  # for streamed replies that run longer. The pod's
+  # terminationGracePeriodSeconds is their sum plus 25 seconds for queued
+  # playbook actions and quarantine releases (up to 10 seconds each, B84)
+  # and closing the stores.
+  drain:
+    delaySeconds: 5   # -drain-delay: still answering, with health NOT_SERVING
+    graceSeconds: 10  # -grace: calls in flight may finish, then are cut
   # CPU-based HorizontalPodAutoscaler. Requires metrics-server; state must be
   # kubernetes (every replica shares state).
   autoscaling: {enabled: false, minReplicas: 2, maxReplicas: 10, cpuUtilization: 70}

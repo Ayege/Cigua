@@ -19,8 +19,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/health"
-	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
 	"github.com/ayege/cigua/adapters/inbound/extproc"
 	"github.com/ayege/cigua/adapters/inbound/guard"
@@ -33,6 +31,7 @@ import (
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/ports"
 	"github.com/ayege/cigua/internal/commalist"
+	"github.com/ayege/cigua/internal/drain"
 	"github.com/ayege/cigua/internal/wiring"
 )
 
@@ -100,6 +99,7 @@ func main() {
 	noBuiltins := flag.Bool("no-builtin-detectors", false, "turn off the built-in rules (exfiltration URLs, code safety, agent rules, package names); detection comes from plugins only")
 	maxRequest := flag.Int64("max-request-bytes", guard.DefaultMaxRequestBytes, "largest request body inspected, as received or decoded; a larger one is refused with 413 (ext_proc and the Scan API; behind Envoy, its request body buffer limit must be at least as large)")
 	flag.Var(&credRoutes, "credential-route", "`ROUTE=AUDIENCE`: inject a broker-minted credential for AUDIENCE on ROUTE (repeatable)")
+	shutdown := drain.Flags(flag.CommandLine)
 	wiring.NameLibraryFlags(flag.CommandLine)
 	flag.Parse()
 
@@ -236,9 +236,6 @@ func main() {
 	ep.TrustGatewayHeaders = *trustGatewayHeaders
 	ep.SessionHeader = *sessionHeader
 	extprocv3.RegisterExternalProcessorServer(gs, ep)
-	hs := health.NewServer()
-	healthpb.RegisterHealthServer(gs, hs)
-	go func() { _ = gs.Serve(lis) }()
 
 	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, Principals: principals, Locked: locked, Ready: g.Readiness}
 	if g.Store != nil {
@@ -261,6 +258,15 @@ func main() {
 	mux.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
 	metSrv := &http.Server{Addr: *metricsAddr, Handler: mux, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() { _ = metSrv.ListenAndServe() }()
+	// ext_proc and the gRPC health service; on SIGTERM all three servers
+	// drain together (B352).
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		if err := shutdown.Serve(ctx, gs, lis, apiSrv, metSrv); err != nil {
+			log.Error("ext_proc", "err", err)
+		}
+	}()
 
 	// Hot reload: the operator renders CRDs into the ConfigMap mounted at
 	// --config, and signed policy bundles into the one at --policy-dir.
@@ -294,12 +300,10 @@ func main() {
 	log.Info("cigua-guard ready", "extproc", *extprocAddr, "scan_api", *httpAddr, "metrics", *metricsAddr,
 		"detectors", len(g.Detectors.Detectors()), "profiles", len(g.Bundle.Profiles), "agent_policies", len(g.Bundle.AgentPolicies))
 	<-ctx.Done()
-	hs.Shutdown()
-	sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	_ = apiSrv.Shutdown(sctx)
-	_ = metSrv.Shutdown(sctx)
-	gs.GracefulStop()
+	stop() // a second signal ends the process at once
+	log.Info("cigua-guard shutting down: not serving; answering calls for the drain delay, then draining for up to the grace period",
+		"drain_delay", shutdown.Delay.String(), "grace", shutdown.Grace.String())
+	<-served
 }
 
 type stringList []string
