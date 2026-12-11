@@ -78,7 +78,7 @@ grep -q cigua_console "$WORK/jar" || fail "no session cookie after the token exc
 step "5. read the overview"
 OUT="$(page /)"
 contains "Needs attention 1 Urgent: 1 critical or high posture check fails"
-contains "Detection coverage 27 /64 ids meeting target"
+contains "Detection coverage 27 /67 ids meeting target"
 contains "Pending approvals 0"
 contains "CG-POS-003 Plaintext secrets in AI workload configuration mcp_server github has plaintext secrets"
 contains "Gaps to close"
@@ -121,12 +121,12 @@ shot tool-calls tool-calls 900
 step "9. check detectors, coverage and routes"
 OUT="$(page /detectors)"
 contains "Meets target 27"
-contains "Not measured 36"
+contains "Not measured 39"
 contains "CG-PI-002 Jailbreak attempt"
 shot detectors detectors
 
 OUT="$(page /routes)"
-contains "chat default LLM_CHAT MCP A2A 20 meet · 1 deterministic · 0 below · 9 not measured medium MCP without OAuth (mcpAuth)"
+contains "chat default LLM_CHAT MCP A2A 20 meet · 1 deterministic · 0 below · 10 not measured medium MCP without OAuth (mcpAuth)"
 OUT="$(page /routes/chat)"
 contains "MCP OAuth not set"
 

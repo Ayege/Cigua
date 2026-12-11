@@ -19,7 +19,7 @@ run_expect 0 bash -c "./bin/cigua catalog | grep -E 'CG-SC-001|CG-SC-008'"
 contains "CG-SC-001   critical  supply_chain     Unsafe deserialization in model file  [LLM03:2025 LLM04:2025 LLM04:2026 LLM05:2026 ASI04 AML.T0011.000 AML.T0010 AML.T0148]"
 contains "CG-SC-008   critical  supply_chain     MCP tool poisoning (instructions hidden in tool metadata)  [LLM01:2025 LLM01:2026 ASI04 AML.T0110.000]"
 run_expect 0 ./bin/cigua catalog
-[ "$(wc -l <<<"$OUT" | tr -d ' ')" = 64 ] || fail "want 64 catalog ids"
+[ "$(wc -l <<<"$OUT" | tr -d ' ')" = 67 ] || fail "want 67 catalog ids"
 
 step "4. understand the gate"
 run_expect 0 bash -c './bin/cigua scan examples/vulnerable-agent-repo > /dev/null 2>&1; echo "exit code: $?"'
@@ -38,9 +38,9 @@ contains "RESULT: PASS"
 
 step "7. check what Cigua covers"
 run_expect 0 ./bin/cigua coverage
-contains "1 deterministic, 10 covered, 9 below target, 20 not covered."
+contains "2 deterministic, 10 covered, 9 below target, 21 not covered."
 run_expect 0 ./bin/cigua coverage --config examples/guard/config --plugins examples/guard/plugins.yaml
-contains "5 deterministic, 19 covered, 5 below target, 11 not covered."
+contains "6 deterministic, 19 covered, 5 below target, 12 not covered."
 contains "deterministic  policy (AgentPolicy)"
 
 step "8. scan your own project"

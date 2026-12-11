@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (guides, 2026-12-11)
+
+- Guides 01, 07 and 15 match the current output again: the catalog has 67
+  ids since CG-EXT-001, CG-MT-003 and CG-POS-029, which moved guide 01's
+  count and coverage summaries and the console's coverage counts, and the
+  provider-held history control widened the coverage table in guide 15. All
+  20 guide tests pass (`make docs-test`).
 ### Security (follow-ups 2, 2026-12-11)
 
 - Every Anthropic block type that ends in `_tool_result`
