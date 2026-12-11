@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 	"unicode/utf8"
 
@@ -36,7 +37,21 @@ const (
 	// the number of windows: content of more than ten windows (about
 	// 480 KiB) needs a plugin that answers windows side by side.
 	maxDeadlineFactor = 10
+	// GroundingBytes is the most grounding context sent with one detector
+	// call (B508, ADR-0015). Every window carries the grounding, so a whole
+	// context multiplied with the window count and could pass a plugin's
+	// gRPC receive limit (Python SDK 8 MiB, Go 4 MiB), which failed every
+	// call. The ml-detectors NLI pipeline reads less than this anyway: the
+	// head of the context that fits beside a response window in 512 tokens.
+	GroundingBytes = WindowBytes
 )
+
+// AttrGroundingTruncated is set on a detector call whose grounding context
+// was cut to GroundingBytes: its value is the full context's length in
+// bytes. A plugin that cannot judge a response against part of the context
+// reports its grounding id unchecked (ADR-0046), and the failure mode
+// applies. The guard owns the attribute: a caller's value is dropped.
+const AttrGroundingTruncated = "grounding_truncated"
 
 // windowBounds returns [start, end) offsets covering body, cut on UTF-8
 // boundaries.
@@ -80,6 +95,38 @@ func deadlineFactor(n int) int {
 	return min(maxDeadlineFactor, (n+step-1)/step)
 }
 
+// capGrounding cuts the grounding context of c to its first GroundingBytes,
+// on a UTF-8 boundary, and then sets AttrGroundingTruncated to the full
+// length; a value of the attribute that c already holds is dropped. The
+// attributes are copied before a change: detectors share them.
+//
+// The head is kept, as the detectors keep it when they truncate: a context
+// cut short supports fewer responses, so a grounding check flags more, not
+// less (ADR-0015 amendment, B508).
+func capGrounding(c domain.Content) domain.Content {
+	_, claimed := c.Attributes[AttrGroundingTruncated]
+	cut := len(c.Grounding) > GroundingBytes
+	if !cut && !claimed {
+		return c
+	}
+	attrs := make(map[string]string, len(c.Attributes)+1)
+	for k, v := range c.Attributes {
+		if k != AttrGroundingTruncated {
+			attrs[k] = v
+		}
+	}
+	if cut {
+		n := GroundingBytes
+		for n > 0 && !utf8.RuneStart(c.Grounding[n]) {
+			n--
+		}
+		attrs[AttrGroundingTruncated] = strconv.Itoa(len(c.Grounding))
+		c.Grounding = c.Grounding[:n]
+	}
+	c.Attributes = attrs
+	return c
+}
+
 // errWindowFailed marks a windowed answer in which a window failed. The
 // detector failed: the failure mode applies, and content over one window
 // blocks whatever the mode (T129). What the other windows found still
@@ -94,6 +141,7 @@ var errWindowFailed = errors.New("a window failed")
 // too: skipped ranges move to body offsets, and an id left unchecked in any
 // window is unchecked.
 func detectWindowed(ctx context.Context, r ports.DetectorRunner, name string, c domain.Content, normalize bool) (ports.DetectResult, error) {
+	c = capGrounding(c)
 	bounds := windowBounds(c.Body)
 	if len(bounds) == 1 {
 		return detectNormalized(ctx, r, name, c, normalize)

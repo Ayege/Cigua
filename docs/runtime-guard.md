@@ -217,6 +217,24 @@ cost is more windows for content over 64 KiB: 21 instead of 17 for 1 MiB,
 171 instead of 131 for 8 MiB. A payload longer than 16 KiB on a boundary is
 still seen only in parts by a detector that needs it whole.
 
+**Grounding.** A detector call carries at most 64 KiB of grounding context
+(`GroundingBytes`, B508): the head of a longer one, cut on a UTF-8
+boundary, with the attribute `grounding_truncated` set to its full length
+in bytes. The grounding went whole with every window, so a prompt over
+8 MiB, which ext_proc and the local guard use as a reply's grounding with
+`x-cigua-grounding: prompt`, made every Python detector refuse every call
+on the reply (gRPC receive limit; Go plugins refuse over 4 MiB), and the
+reply fell under the route's failure mode. A context cut short supports
+fewer responses, so a grounding check flags more, not less; a plugin that
+cannot judge a response against part of the context leaves its grounding
+id out of `checked_ids`, and the failure mode applies. The `ml-detectors`
+NLI check reads only the head that fits beside a response window in 512
+tokens, so the cap never changes what it reads; Bedrock contextual
+grounding takes a source of 50 or 100 text units by Region and fails the
+call past it ([ADR-0015](adr/0015-inspect-by-default.md) amendment,
+2026-12-11). A caller's `grounding_truncated` attribute never reaches a
+detector.
+
 If a detector still fails on content larger than one window, the content is
 **blocked**, whatever the profile's failure mode. Padding a prompt past a
 detector's limit must not turn detection off (threat T129). Content up to one

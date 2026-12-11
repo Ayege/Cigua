@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -212,6 +214,64 @@ func TestWindowedDetectionFailsWhenAnyWindowFails(t *testing.T) {
 			c := input["content"].(map[string]any)
 			if c["bytes"] != 2*WindowBytes || c["window_bytes"] != WindowBytes || len(input["failed_detectors"].([]any)) != 1 {
 				t.Fatalf("policy input lacks the content size or the failure: %v", input)
+			}
+		})
+	}
+}
+
+// B508: every detector call carries at most GroundingBytes of grounding,
+// the head of the context cut on a UTF-8 boundary, and says the context was
+// cut in AttrGroundingTruncated (the full length). It went whole with every
+// window, so a long prompt multiplied by the window count and passed the
+// plugins' gRPC receive limits. The guard owns the attribute: a caller's
+// value never reaches a detector.
+func TestGroundingIsCappedPerCall(t *testing.T) {
+	long := strings.Repeat("é", GroundingBytes) // 2-byte runes: twice the cap
+	tests := []struct {
+		name, grounding, callerAttr string
+		body                        int
+		want                        string // the attribute a detector sees
+	}{
+		{"short context, one window", "Paris is the capital of France.", "", 100, ""},
+		{"short context, many windows", "Paris is the capital of France.", "", 3 * WindowBytes, ""},
+		{"long context, one window", long, "", 100, "131072"},
+		{"long context, many windows", long, "", 3 * WindowBytes, "131072"},
+		{"a caller's attribute is dropped", "short", "999", 100, ""},
+		{"a caller's attribute is replaced", long, "1", 100, "131072"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var calls atomic.Int64
+			det := func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+				calls.Add(1)
+				if len(c.Grounding) > GroundingBytes || !utf8.Valid(c.Grounding) || !strings.HasPrefix(tt.grounding, string(c.Grounding)) {
+					return ports.DetectResult{}, fmt.Errorf("grounding of %d bytes is not a prefix of at most %d valid bytes", len(c.Grounding), GroundingBytes)
+				}
+				if len(tt.grounding) <= GroundingBytes && string(c.Grounding) != tt.grounding {
+					return ports.DetectResult{}, errors.New("a short context was cut")
+				}
+				if got := c.Attributes[AttrGroundingTruncated]; got != tt.want {
+					return ports.DetectResult{}, fmt.Errorf("%s = %q, want %q", AttrGroundingTruncated, got, tt.want)
+				}
+				return ports.DetectResult{}, nil
+			}
+			uc, _ := newInspect(t, &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": det}},
+				&fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleRuntimeDecision: runtimePolicy}})
+			uc.NoNormalize = true
+			attrs := map[string]string{"route": "r"}
+			if tt.callerAttr != "" {
+				attrs[AttrGroundingTruncated] = tt.callerAttr
+			}
+			v, err := uc.Inspect(context.Background(), domain.DefaultProfile(), domain.Content{Direction: domain.DirectionResponse,
+				Body: bytes.Repeat([]byte("a"), tt.body), Grounding: []byte(tt.grounding), Attributes: attrs})
+			if err != nil || len(v.FailedDetectors) != 0 {
+				t.Fatalf("failed %v err %v reasons %v", v.FailedDetectors, err, v.Reasons)
+			}
+			if calls.Load() == 0 {
+				t.Fatal("the detector was not called")
+			}
+			if attrs[AttrGroundingTruncated] != tt.callerAttr {
+				t.Fatal("the caller's attributes were changed")
 			}
 		})
 	}

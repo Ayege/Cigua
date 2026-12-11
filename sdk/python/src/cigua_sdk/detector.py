@@ -27,6 +27,17 @@ DIRECTIONS = {
 _DIRECTION_ENUM = {v: k for k, v in DIRECTIONS.items()}
 PROTOCOLS = {pb.PROTOCOL_LLM_CHAT: "LLM_CHAT", pb.PROTOCOL_MCP: "MCP", pb.PROTOCOL_A2A: "A2A"}
 
+# The guard sends at most a 64 KiB window of content per call (up to four
+# times that in the normalized copy) and at most 64 KiB of grounding context:
+# the head of a longer context, with ``attributes[GROUNDING_TRUNCATED]`` set
+# to its full length in bytes (B508). A detector that cannot judge a
+# response against part of the context reports its grounding id unchecked
+# (``Result.checked_ids``), and the guard applies the failure mode.
+GROUNDING_TRUNCATED = "grounding_truncated"
+# The largest Detect request the server accepts: far above what the guard
+# sends, so attributes a profile adds fit too.
+MAX_RECEIVE_BYTES = 8 * 1024 * 1024
+
 
 @dataclass
 class Span:
@@ -259,7 +270,7 @@ def build_server(detector: Detector, address: str = "127.0.0.1:50051", workers: 
     tls = _tls.from_env(os.environ if env is None else env)
     server = grpc.server(
         futures.ThreadPoolExecutor(max_workers=workers),
-        options=[("grpc.max_receive_message_length", 8 * 1024 * 1024)],
+        options=[("grpc.max_receive_message_length", MAX_RECEIVE_BYTES)],
         interceptors=tls.interceptors,
     )
     pbg.add_DetectorServicer_to_server(_Servicer(detector), server)

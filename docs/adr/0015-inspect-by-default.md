@@ -390,3 +390,49 @@ leave generic JSON APIs working.
   stream (131,072 chunks, B65), and, as in every stream, a redaction there
   blocks (it was rewritten in place before). Test:
   `TestGeminiArrayStreamIsReadAsStream`.
+
+## Amendment (2026-12-11): grounding sent to detectors (B508)
+
+Every window of a body went to a detector with the whole grounding
+context. On ext_proc and the local guard a reply's grounding is the
+request's prompt text (`x-cigua-grounding: prompt`), up to the 32 MiB
+request limit, and the Scan API takes `grounding_context` up to its body
+limit. So a prompt over 8 MiB made every Python detector refuse every call
+on the reply (the SDK's gRPC receive limit; a Go plugin's default is
+4 MiB), and the reply fell under the route's failure mode, open for chat;
+the bytes sent grew with the window count.
+
+Sending the grounding once per body is not possible without a contract
+change: every Detect call stands alone, and a plugin keeps no state between
+the windows of one body. Decision: the guard caps it. A detector call
+carries at most `GroundingBytes` (64 KiB, one window) of grounding: the
+head of a longer context, cut on a UTF-8 boundary, with the attribute
+`grounding_truncated` set to the full length in bytes (`capGrounding` in
+`detectWindowed`, so Bench sends what the guard sends). The guard owns the
+attribute: a caller's value never reaches a detector. A call is then at
+most a window, up to four times that in the normalized copy, plus 64 KiB
+of grounding and the attributes, far below the Python SDK's 8 MiB, which
+stays (`MAX_RECEIVE_BYTES`) and is tested against that size.
+
+What happens past the cap, on security grounds. Grounding only ever
+exempts a response: a grounding check (`CG-GND-001`) flags a response the
+context does not support. A context cut short supports fewer responses,
+so the check flags more, not less, and an attacker who pads the prompt to
+push context out only makes the replies in their own session look less
+grounded. Dropping the grounding past the cap was rejected: a check with
+no context does not run (ml-detectors returns nothing), so padding would
+turn it off. Calling every cut context a coverage gap was rejected too: a
+detector that reads less than the cap (the ml-detectors NLI check reads
+only the head that fits beside a response window in 512 tokens) would
+fail every reply to a long prompt for nothing. The head is kept because
+that is what detectors keep when they truncate themselves, so the cap
+never changes what such a detector reads. Residual: an NLI model that
+weighs a contradicting passage could rate a response better grounded
+against the head when the cut drops that passage. A plugin that reads
+past 64 KiB, and cannot accept that, leaves its grounding id out of
+`checked_ids` when `grounding_truncated` is set, and the failure mode
+applies (ADR-0046). Bedrock contextual grounding (cloud-guardrails) takes
+a source of 50 or 100 text units by Region and fails the call past it, so
+in Regions with 50 a 64 KiB head of ASCII still fails, as the whole
+context did. Tests: `TestGroundingIsCappedPerCall`,
+`test_receives_the_largest_request_the_guard_sends`.
