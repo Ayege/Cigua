@@ -34,7 +34,7 @@ number, index and amend one: [Write an ADR](../guides/19-write-an-adr.md).
 | [0028](0028-findings-store-and-query.md) | Findings and decisions store with one query language | Accepted |
 | [0029](0029-activity-log.md) | Activity and decision log | Accepted |
 | [0030](0030-alerting-and-suppression.md) | Alerting and suppression | Accepted |
-| [0031](0031-windowed-streaming-inspection.md) | Windowed inspection of streamed responses | Accepted |
+| [0031](0031-windowed-streaming-inspection.md) | Windowed inspection of streamed responses | Accepted (amended 2026-12-10: streams and limits; streams through the Scan API stay whole, B319) |
 | [0032](0032-translation-pass.md) | Translation pass for non-English prompts | Accepted |
 | [0033](0033-console-pages-and-api-tokens.md) | Console pages for stored data, and read-only API tokens | Accepted |
 | [0034](0034-documentation-site.md) | Documentation site built from docs/ with MkDocs | Accepted |

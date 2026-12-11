@@ -153,3 +153,44 @@ Constraints:
   `TestStreamWindowedSelection`, `TestEventFramer`,
   `TestStreamWindowedRefusesBrokenFrame`, `TestStreamErrorEventPerProtocol`,
   `TestLocalGuardWindowedStream`.
+
+## Amendment (2026-12-10): streams inspected through the Scan API (B319)
+
+The LiteLLM guardrail of the Python SDK holds a streamed reply until it
+ends and sends it to `/v1/scan/message` whole, so its client sees no token
+until the reply is over, whatever the route's profile says. Decided:
+
+- **The client never windows a stream itself.** Windowed release trades
+  safety for latency (Consequences above: text released before a late
+  detection cannot be recalled), and decision 1 makes that trade the
+  profile's, chosen by whoever writes policy for the route. A client that
+  cut a stream into windows and released each one that passed would make
+  the trade on the profile's behalf. Each window would also be a full,
+  recorded inspection: a decision and its findings per window, a session
+  turn per window, and values recorded for information flow per window,
+  where a gateway stream has partial passes and one recorded final pass
+  (decision 3). So the guardrail keeps holding the stream whole: the
+  buffered rules, the stricter mode, for every profile.
+- **Windowed release through LiteLLM goes through the gateway.** A LiteLLM
+  proxy whose upstream calls go through Envoy with the guard's ext_proc
+  filter, or through `cigua guard --local`, gets the route's
+  `streaming.mode` as any other client does. The guardrail then needs no
+  post-call hook for those routes.
+- **A guard-side stream mode is designed, not built.** The shape that keeps
+  the decision with the profile is one full-duplex exchange,
+  `POST /v1/scan/stream`: the client sends the reply's bytes as they
+  arrive (a chunked request body) and reads back the bytes the guard
+  releases (a streamed response), the guard running the same
+  `guard.Stream` as the gateway with the route's profile, its partial
+  window passes and one recorded final pass, and answering a buffered
+  profile with nothing until the end. It is not built because none of its
+  parts is in place: Go's HTTP/1.1 server needs full duplex turned on per
+  request (`http.ResponseController.EnableFullDuplex`), a proxy in front of
+  the Scan API may buffer either body, and the SDK's standard-library
+  transport (`http.client`) sends the whole request body before it reads
+  the response, so the SDK would need an HTTP/2 or asynchronous client it
+  does not have. A stream mode spread over several requests instead would
+  keep per-stream state in one replica, which breaks behind a load
+  balancer without session affinity or a shared store. Build it when the
+  Scan API has a full-duplex path tested end to end through the chart's
+  ingress, with a cap on open streams per key and a deadline per stream.

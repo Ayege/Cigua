@@ -429,7 +429,9 @@ spec:
 ```
 
 - **buffered** holds the whole reply and inspects it once. Users see no tokens
-  until the reply ends.
+  until the reply ends. A stream sent to the Scan API (the Python SDK's
+  LiteLLM guardrail) is always inspected this way: a client never windows a
+  stream itself (ADR-0031 amendment, B319).
 - **windowed** releases complete events (SSE events, AWS event-stream
   messages) once they pass inspection,
   always holding back the newest window: text is released only after the

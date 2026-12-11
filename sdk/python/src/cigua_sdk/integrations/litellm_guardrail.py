@@ -31,6 +31,9 @@ and the agent's AgentPolicy for each call).
   that hook cannot stop one. A stream cannot be redacted: the guard blocks
   it instead. A stream longer than max_stream_bytes (4 MiB of events) is
   blocked unread; keep it below the guard's request limit (8 MiB).
+  The guardrail never releases a stream window by window: that trade is the
+  route profile's (streaming.mode, ADR-0031 amendment of 2026-12-10). For
+  windowed streams, send LiteLLM's upstream calls through the gateway.
 
 agent is the identity whose AgentPolicy decides the tool calls of a reply.
 Without one, a guard that has any AgentPolicy blocks every reply that calls a
