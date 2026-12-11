@@ -102,7 +102,15 @@ cigua intel list --malicious       # what the cache knows
   removes the operator's AIAssets that were not found again (B214). A run
   in which a source failed (listing deployments was refused, say) removes
   none: what that source would have found is unknown, not gone, and the
-  operator logs the source's error.
+  operator logs the source's error. The Kubernetes source fails when any
+  list it reads fails (Deployments, StatefulSets, Services, Ingresses,
+  ClusterRoleBindings, AgentPolicies, ScanPolicies, KServe
+  InferenceServices; KServe that is not installed is not an error), and
+  still returns what the other lists found. A property read from a list
+  that failed is `unknown` rather than a guess (`exposure` without
+  Services or Ingresses, `cluster_admin` without ClusterRoleBindings,
+  `agent_policy` without AgentPolicies), and no posture rule fires on
+  `unknown` (B485).
   The same reports carry the coverage gaps of each SecurityProfile in the
   policy namespaces (`CG-POS-020`, `CG-POS-021`) and the settings that
   weaken protection (`CG-POS-028`), rated as `cigua coverage` rates them,
