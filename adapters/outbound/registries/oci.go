@@ -55,6 +55,7 @@ const (
 	dockerHubAPI    = "registry-1.docker.io"
 	dockerHubAuth   = "index.docker.io"
 	hdrWWWAuth      = "WWW-Authenticate"
+	ociClientID     = "cigua" // OAuth2 client_id of a refresh-token request
 	hdrContentDgst  = "Docker-Content-Digest"
 	mtOCIManifest   = "application/vnd.oci.image.manifest.v1+json"
 	mtOCIIndex      = "application/vnd.oci.image.index.v1+json"
@@ -260,7 +261,9 @@ func decodeOCIToken(b []byte) (string, error) {
 	return t, nil
 }
 
-type ociCred struct{ user, pass string }
+// ociCred is a user name and password, or an identity token: a refresh
+// token, exchanged at the registry's token service (B545).
+type ociCred struct{ user, pass, token string }
 
 // cred finds credentials for host. Environment credentials are for the
 // registry the user named, so they are not offered to a registry that another
@@ -336,7 +339,10 @@ func (s *ociSession) get(ctx context.Context, escapedPath, accept string) (*http
 }
 
 // authenticate turns a challenge into an Authorization value. The scope is
-// always "pull" on this repository, whatever the registry asks for.
+// always "pull" on this repository, whatever the registry asks for. An
+// identity token goes only to a token service (Bearer), in an OAuth2 POST
+// (Docker registry token spec: grant_type=refresh_token), so it is never
+// in a URL or a header; user name and password go in a GET with Basic.
 func (s *ociSession) authenticate(ctx context.Context, challenge string) (string, error) {
 	scheme, p := parseChallenge(challenge)
 	basic := ""
@@ -346,7 +352,7 @@ func (s *ociSession) authenticate(ctx context.Context, challenge string) (string
 	switch scheme {
 	case "basic":
 		if basic == "" {
-			return "", fmt.Errorf("%w: %s needs credentials", ErrUnauthorized, s.base.Host)
+			return "", fmt.Errorf("%w: %s needs credentials (an identity token needs a token service)", ErrUnauthorized, s.base.Host)
 		}
 		return basic, nil
 	case "bearer":
@@ -354,13 +360,25 @@ func (s *ociSession) authenticate(ctx context.Context, challenge string) (string
 		if err != nil || checkScheme(realm) != nil {
 			return "", fmt.Errorf("%w: registry token realm is not an https URL", ErrBadResponse)
 		}
-		q := realm.Query()
-		q.Set("scope", "repository:"+s.repo+":pull")
+		realm.Fragment = ""
+		form := url.Values{"scope": {"repository:" + s.repo + ":pull"}}
 		if svc := p["service"]; svc != "" {
-			q.Set("service", svc)
+			form.Set("service", svc)
 		}
-		realm.RawQuery, realm.Fragment = q.Encode(), ""
-		b, _, err := s.c.getBody(ctx, realm, basic, nil)
+		var b []byte
+		if s.cred.token != "" {
+			form.Set("grant_type", "refresh_token")
+			form.Set("refresh_token", s.cred.token)
+			form.Set("client_id", ociClientID)
+			b, err = s.c.postForm(ctx, realm, form)
+		} else {
+			q := realm.Query()
+			for k, v := range form {
+				q[k] = v
+			}
+			realm.RawQuery = q.Encode()
+			b, _, err = s.c.getBody(ctx, realm, basic, nil)
+		}
 		if err != nil {
 			return "", fmt.Errorf("registry token service: %w", err)
 		}

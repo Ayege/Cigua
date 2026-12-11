@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -143,7 +146,6 @@ func TestOCICredentialHelpers(t *testing.T) {
 		want      error
 	}{
 		{name: "helper has nothing and no auths entry", cfg: `{"credsStore":"missing"}`, want: ErrUnauthorized},
-		{name: "identity token", cfg: `{"credsStore":"token"}`, want: ErrNotConfigured},
 		{name: "helper fails", cfg: `{"credsStore":"fail"}`, want: ErrNotConfigured},
 		{name: "helper output too large", cfg: `{"credsStore":"big"}`, want: ErrNotConfigured},
 		{name: "helper output not JSON", cfg: `{"credsStore":"garbage"}`, want: ErrNotConfigured},
@@ -201,5 +203,72 @@ func TestDecodeDockerConfigHelpers(t *testing.T) {
 		if validHelperName(name) {
 			t.Errorf("validHelperName(%q) = true", name)
 		}
+	}
+}
+
+// TestOCIIdentityTokens (B545): an identity token, from a credential helper
+// (user name "<token>", as ACR's) or an auths entry's identitytoken, is a
+// refresh token. It is exchanged at the registry's token service with an
+// OAuth2 POST (grant_type=refresh_token, Docker registry token spec), in
+// the body only, never in a URL, a header or an error, and never to a
+// redirect target or a registry that only takes Basic.
+func TestOCIIdentityTokens(t *testing.T) {
+	fakeHelpers(t)
+	const card, refresh = "# card", "refresh-" + secretToken
+	registry := func(mod func(*ociFake)) *ociFake {
+		f := &ociFake{manifests: map[string]string{"v1": ociManifestJSON(ociLayer(card, "README.md"))},
+			blobs: map[string]string{digestPrefix + sha(card): card}, refresh: refresh, wantBasic: basicAuth("robot", secretToken)} // no anonymous pull
+		if mod != nil {
+			mod(f)
+		}
+		return f.start(t)
+	}
+	var leaked []string
+	var mu sync.Mutex
+	sink := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		leaked = append(leaked, string(b))
+		mu.Unlock()
+	}))
+	defer sink.Close()
+	cases := []struct {
+		name string
+		mod  func(*ociFake)
+		cfg  func(host string) string
+		want error
+	}{
+		{name: "credential helper", cfg: func(string) string { return `{"credsStore":"token"}` }},
+		{name: "auths identitytoken", cfg: func(host string) string { return fmt.Sprintf(`{"auths":{%q:{"identitytoken":%q}}}`, host, refresh) }},
+		{name: "wrong token", mod: func(f *ociFake) { f.refresh = "other" }, cfg: func(string) string { return `{"credsStore":"token"}` }, want: ErrUnauthorized},
+		{name: "registry takes only Basic", mod: func(f *ociFake) { f.basicOnly = true }, cfg: func(string) string { return `{"credsStore":"token"}` }, want: ErrUnauthorized},
+		{name: "token service redirects", mod: func(f *ociFake) { f.tokenTo = sink.URL + "/token" }, cfg: func(string) string { return `{"credsStore":"token"}` }, want: ErrRedirect},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := registry(tc.mod)
+			o := testOpts(t)
+			art, err := (&OCI{AuthFile: writeDockerConfig(t, tc.cfg(strings.TrimPrefix(f.srv.URL, "http://"))), Options: o}).Fetch(context.Background(), f.ref(":v1"))
+			if tc.want != nil {
+				wantErr(t, err, tc.want)
+				assertNoSecret(t, err)
+				assertClean(t, o)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := readTree(t, art.Path); got["README.md"] != card {
+				t.Errorf("tree = %v", got)
+			}
+			for _, s := range f.scopes {
+				if s != "repository:"+ociRepo+":pull" {
+					t.Errorf("token requested with scope %q; only pull may be asked for", s)
+				}
+			}
+		})
+	}
+	if len(leaked) != 0 {
+		t.Errorf("the token request followed a redirect: %q", leaked)
 	}
 }

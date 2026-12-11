@@ -17,13 +17,16 @@ const ociRepo = "models/fraud"
 
 // ociFake is a registry v2 fake with the token flow of the distribution
 // spec: 401 + WWW-Authenticate: Bearer, a token endpoint that takes basic
-// credentials, manifests by tag or digest and blobs by digest.
+// credentials (GET) or an identity token (OAuth2 POST), manifests by tag or
+// digest and blobs by digest.
 type ociFake struct {
 	manifests  map[string]string // tag or digest -> body
 	blobs      map[string]string // digest -> body
 	redirect   map[string]string // digest -> absolute URL
 	basicOnly  bool              // challenge with Basic instead of Bearer
 	wantBasic  string            // credentials the token endpoint or registry expects ("" = anonymous)
+	refresh    string            // identity token the token endpoint takes in a POST ("" = none)
+	tokenTo    string            // a POST to the token endpoint is redirected here (307)
 	headerDgst string            // Docker-Content-Digest override
 	mu         sync.Mutex
 	scopes     []string
@@ -33,6 +36,24 @@ type ociFake struct {
 func (f *ociFake) start(t *testing.T) *ociFake {
 	t.Helper()
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" && r.Method == http.MethodPost {
+			if f.tokenTo != "" {
+				http.Redirect(w, r, f.tokenTo, http.StatusTemporaryRedirect)
+				return
+			}
+			_ = r.ParseForm()
+			form := r.PostForm
+			f.mu.Lock()
+			f.scopes = append(f.scopes, form.Get("scope"))
+			f.mu.Unlock()
+			if f.refresh == "" || form.Get("grant_type") != "refresh_token" || form.Get("refresh_token") != f.refresh || form.Get("service") != "registry.test" ||
+				form.Get("client_id") == "" || r.URL.RawQuery != "" || r.Header.Get(hdrAuth) != "" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_, _ = w.Write([]byte(`{"access_token":"` + secretToken + `","expires_in":300,"refresh_token":"rotated"}`))
+			return
+		}
 		if r.URL.Path == "/token" {
 			f.mu.Lock()
 			f.scopes = append(f.scopes, r.URL.Query().Get("scope"))

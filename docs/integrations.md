@@ -340,9 +340,13 @@ cigua scan oci://harbor.example.com/models/fraud:v1
   `docker-credential-NAME get` from `PATH` with no shell, within 30 seconds,
   and never shows its output. A helper that is not installed, fails or
   times out is an error, not anonymous access; a helper that has no
-  credentials for the registry falls back to `auths`. Identity tokens
-  (`<token>`, ACR's refresh tokens) are not used: set the user name and
-  password variables instead.
+  credentials for the registry falls back to `auths`. An identity token
+  (a helper's `<token>` answer, as ACR's helper gives, or an `auths`
+  entry's `identitytoken`) is a refresh token: Cigua exchanges it for a pull
+  token at the registry's token service with an OAuth2 POST
+  (`grant_type=refresh_token`, client id `cigua`; Docker registry token
+  spec), in the request body only. The POST is never redirected, and a
+  registry that asks for Basic gets no identity token (B545).
 - OCI layers: a tar layer (a container image such as a KServe modelcar, a
   KitOps ModelKit, a ModelPack artifact; uncompressed or gzip) is unpacked
   into one tree, so the scanners see the files it holds. A raw KitOps or
