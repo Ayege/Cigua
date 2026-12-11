@@ -76,6 +76,7 @@ plugin tests and the chart checks.
 - How-tos for common changes: [add a detection id](docs/guides/15-add-a-detection-id.md),
   [write a posture rule](docs/guides/16-write-a-posture-rule.md),
   [add an LLM provider](docs/guides/17-add-an-llm-provider.md),
+  [add an alert channel](docs/guides/20-add-an-alert-channel.md),
   [cut a release](docs/guides/18-cut-a-release.md).
 - End to end: the suites in `hack/e2e/` (some need Docker and kind); what
   each one proves is in [docs/test-suites.md](docs/test-suites.md).

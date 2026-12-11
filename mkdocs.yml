@@ -117,6 +117,7 @@ nav:
       - Add an LLM provider: guides/17-add-an-llm-provider.md
       - Cut a release: guides/18-cut-a-release.md
       - Write an ADR: guides/19-write-an-adr.md
+      - Add an alert channel: guides/20-add-an-alert-channel.md
       - How to contribute: https://github.com/Ayege/Cigua/blob/main/CONTRIBUTING.md
   - Reference:
       - Runtime guard: runtime-guard.md

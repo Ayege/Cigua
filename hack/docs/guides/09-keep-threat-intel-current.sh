@@ -69,6 +69,7 @@ spec:
     - {id: CG-CODE-004, action: block, threshold: "0.4"}
 YAML
 bg ./bin/mockllm -listen "$U"
+wait_port "$U" # the guard forwards to it at once
 start_guard() {
   ./bin/cigua guard --local --listen "$G" --upstream "http://$U" \
     --config "$WORK/config" --profile packages >"$WORK/guard.log" 2>&1 &

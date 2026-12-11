@@ -42,6 +42,7 @@ mkdir -p "$P/config"
 heredoc plugins.yaml > "$P/plugins.yaml"
 heredoc config/profile.yaml > "$P/config/profile.yaml"
 bg ./bin/mockllm -listen "$U"
+wait_port "$U" # the guard forwards to it at once
 ./bin/cigua guard --local --listen "$G" --upstream "http://$U" \
   --config "$P/config" --plugins "$P/plugins.yaml" --profile pii >"$WORK/guard.log" 2>&1 &
 PIDS+=($!); wait_port "$G"

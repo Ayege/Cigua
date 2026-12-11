@@ -58,6 +58,7 @@ step "5. use it in the guard"
 heredoc plugins.yaml | sed "s#127.0.0.1:18680#$PLUG#" > "$P/plugins.yaml"
 heredoc config/profile.yaml > "$P/config/profile.yaml"
 bg ./bin/mockllm -listen "$U"
+wait_port "$U" # the guard forwards to it at once
 ./bin/cigua guard --local --listen "$G" --upstream "http://$U" \
   --config "$P/config" --plugins "$P/plugins.yaml" --profile secrets >"$WORK/guard.log" 2>&1 &
 PIDS+=($!); wait_port "$G"
