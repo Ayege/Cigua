@@ -188,8 +188,8 @@ An ADR nobody can find from the code does not get read:
   folder it affects. [CLAUDE.md](../../CLAUDE.md) asks for the doc update
   and a `CHANGELOG.md` entry in the same change.
 - **Allowlist.** For a new `A-adr` dependency, name the ADR in the line's
-  note. The gate reads only the first three fields, so nothing else checks
-  that the note is there.
+  note. The maturity gate fails an `A-adr` line whose note names no
+  `ADR-NNNN`, or names one with no file in `docs/adr`.
 
 From `docs/`, link `adr/NNNN-short-title.md`; from `docs/adr/`, link
 `NNNN-short-title.md`. `make docs-site` builds the site with strict links,
