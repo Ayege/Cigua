@@ -43,7 +43,7 @@ sources describe one asset rather than two:
 
 `app.DiscoverAssets` merges every report of one asset id, from one source
 or several: the properties add up, the source listed first wins a conflict
-(in `cigua inventory`: filesystem, Kubernetes, traffic, Custodian, then AI-BOM files), and the
+(in `cigua inventory`: filesystem, Kubernetes, traffic, Custodian, Hugging Face, then AI-BOM files), and the
 merged asset lists its sources in the `sources` property. A risk flag's
 `true` (`secrets_in_config`, `privileged`, `executes_code`,
 `cluster_admin`, `excessive_permissions`, `public`, `malicious`) wins
