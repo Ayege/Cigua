@@ -16,6 +16,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
+	"github.com/ayege/cigua/adapters/outbound/inventory"
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
@@ -32,9 +33,16 @@ func publicEndpointLoop(c client.Client) *InventoryLoop {
 	}}}
 	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-POS-001", Title: "Public endpoint", Category: domain.CategoryPosture, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2003}})
 	return &InventoryLoop{Client: c, Fallback: "cigua-system",
-		Discover: &app.DiscoverAssets{Clock: fakes.Clock{T: time.Unix(0, 0)}, Sources: []ports.InventorySource{staticSource{[]domain.Asset{
-			{Kind: domain.AssetEndpoint, Name: "vllm", Location: "ai/deployment/vllm", Properties: map[string]string{"namespace": "ai", "exposure": "public"}}}}}},
+		Discover: discoverer(c, domain.Asset{Kind: domain.AssetEndpoint, Name: "vllm", Location: "ai/deployment/vllm",
+			Properties: map[string]string{"namespace": "ai", "exposure": "public"}}),
 		Posture: &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}}
+}
+
+// discoverer discovers assets and keeps them as AIAssets in c, as the
+// operator wires it.
+func discoverer(c client.Client, assets ...domain.Asset) *app.DiscoverAssets {
+	return &app.DiscoverAssets{Clock: fakes.Clock{T: time.Unix(0, 0)}, Sources: []ports.InventorySource{staticSource{assets}},
+		Store: &inventory.AIAssets{Client: c, Namespace: "cigua-system"}}
 }
 
 // reportResults returns the results of Cigua's PolicyReport in ns.

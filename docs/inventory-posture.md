@@ -92,6 +92,10 @@ cigua intel list --malicious       # what the cache knows
 - `AIAsset` resources and `wgpolicyk8s.io/v1alpha2` PolicyReports
   (`cigua-ai-posture` per namespace, ClusterPolicyReport for cloud/files),
   maintained by the operator's inventory loop (`--inventory-interval`).
+  The loop keeps the AIAssets through `app.DiscoverAssets` and its
+  `ports.AssetStore` (`inventory.AIAssets`): each run creates and updates
+  them, keeps the `register` people wrote and hands it to posture, and
+  removes the operator's AIAssets that were not found again (B214).
   The same reports carry the coverage gaps of each SecurityProfile in the
   policy namespaces (`CG-POS-020`, `CG-POS-021`) and the settings that
   weaken protection (`CG-POS-028`), rated as `cigua coverage` rates them,

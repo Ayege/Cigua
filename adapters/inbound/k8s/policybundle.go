@@ -15,6 +15,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+
+	"github.com/ayege/cigua/api/v1alpha1"
 )
 
 // PolicyEnvelopeKey is the ConfigMap key of a policy bundle's envelope
@@ -83,7 +85,7 @@ func (r *PolicyBundleReconciler) Reconcile(ctx context.Context, _ ctrl.Request) 
 	}
 	if !found {
 		out = &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: r.Namespace, Name: r.Name,
-			Labels: map[string]string{ManagedByLabelKey: ManagedByValue}}, Data: data, BinaryData: binary}
+			Labels: map[string]string{v1alpha1.ManagedByLabelKey: v1alpha1.ManagedByValue}}, Data: data, BinaryData: binary}
 		err = r.Client.Create(ctx, out)
 	} else {
 		out.Data, out.BinaryData = data, binary

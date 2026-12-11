@@ -68,7 +68,7 @@ func (r *GuardConfigReconciler) Reconcile(ctx context.Context, _ ctrl.Request) (
 	}
 	if !found {
 		cm = &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: r.Namespace, Name: r.Name,
-			Labels: map[string]string{ManagedByLabelKey: ManagedByValue}}, Data: data}
+			Labels: map[string]string{v1alpha1.ManagedByLabelKey: v1alpha1.ManagedByValue}}, Data: data}
 		return ctrl.Result{}, r.Client.Create(ctx, cm)
 	}
 	if equalData(cm.Data, data) {
@@ -201,12 +201,6 @@ func (noChecks) AgentQuarantine(*v1alpha1.AgentQuarantine) error              { 
 func typeMeta(kind string) metav1.TypeMeta {
 	return metav1.TypeMeta{APIVersion: v1alpha1.GroupVersion.String(), Kind: kind}
 }
-
-// ManagedByLabelKey marks resources the operator owns, with ManagedByValue.
-const (
-	ManagedByLabelKey = "app.kubernetes.io/managed-by"
-	ManagedByValue    = "cigua"
-)
 
 func clean(m metav1.ObjectMeta) metav1.ObjectMeta {
 	return metav1.ObjectMeta{Name: m.Name, Namespace: m.Namespace, Labels: m.Labels}

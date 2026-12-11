@@ -24,7 +24,6 @@ import (
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
-	"github.com/ayege/cigua/core/ports"
 	"github.com/ayege/cigua/core/ports/fakes"
 )
 
@@ -300,7 +299,7 @@ func (s staticSource) Name() string                                     { return
 func (s staticSource) Discover(context.Context) ([]domain.Asset, error) { return s.assets, nil }
 
 func TestInventoryLoop(t *testing.T) {
-	stale := &v1alpha1.AIAsset{ObjectMeta: metav1.ObjectMeta{Name: "endpoint-gone-abcdef", Namespace: "ai", Labels: map[string]string{ManagedByLabelKey: "cigua"}}}
+	stale := &v1alpha1.AIAsset{ObjectMeta: metav1.ObjectMeta{Name: "endpoint-gone-abcdef", Namespace: "ai", Labels: map[string]string{v1alpha1.ManagedByLabelKey: "cigua"}}}
 	c := fake.NewClientBuilder().WithScheme(scheme(t)).WithObjects(stale).Build()
 	l := publicEndpointLoop(c)
 	if err := l.RunOnce(context.Background()); err != nil {
@@ -329,9 +328,8 @@ func TestInventoryLoopKeepsTheRegister(t *testing.T) {
 	}}}
 	cat, _ := domain.NewCatalog(nil)
 	l := &InventoryLoop{Client: c, Fallback: "ai",
-		Discover: &app.DiscoverAssets{Clock: fakes.Clock{T: time.Unix(0, 0)}, Sources: []ports.InventorySource{staticSource{[]domain.Asset{
-			{Kind: domain.AssetEndpoint, Name: "vllm", Location: "ai/deployment/vllm", Properties: map[string]string{"namespace": "ai"}}}}}},
-		Posture: &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}}
+		Discover: discoverer(c, domain.Asset{Kind: domain.AssetEndpoint, Name: "vllm", Location: "ai/deployment/vllm", Properties: map[string]string{"namespace": "ai"}}),
+		Posture:  &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}}
 	if err := l.RunOnce(context.Background()); err != nil {
 		t.Fatal(err)
 	}
