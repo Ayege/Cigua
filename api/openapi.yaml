@@ -785,7 +785,9 @@ paths:
     post:
       operationId: reviewFeedback
       tags: [feedback]
-      summary: Accept or reject a case. Never the reporter's own case.
+      summary: >-
+        Accept or reject a case. Never the reporter's own case. A case whose
+        quorum asks for two approvers stays pending after the first accept.
       security:
         - bearerAuth: [approver]
         - localApprover: []
@@ -808,13 +810,17 @@ paths:
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: Not an approver key, or the reporter reviewing their own case.
+          description: >-
+            Not an approver key, the reporter reviewing their own case, or an
+            approver accepting a second time a case that waits for another.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409":
-          description: Already reviewed, or reviewed by another approver at the same time.
+          description: >-
+            Already reviewed, reviewed by another approver at the same time, or
+            an accept of a case that contradicts an accepted case.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -1558,9 +1564,43 @@ components:
         reviewer: {type: string}
         reason: {type: string}
         reviewedAt: {type: string, format: date-time}
+        approvals:
+          description: >-
+            Accepts given while the case waits for more reviewers. The accept
+            that completes the quorum is the reviewer.
+          type: array
+          items: {$ref: "#/components/schemas/FeedbackApproval"}
+        quorum: {$ref: "#/components/schemas/FeedbackQuorum"}
         content:
           description: The masked content; only in listings, for an approver.
           type: string
+
+    FeedbackApproval:
+      type: object
+      required: [reviewer, at]
+      properties:
+        reviewer: {type: string}
+        at: {type: string, format: date-time}
+
+    FeedbackQuorum:
+      description: >-
+        How many different approvers, none of them the reporter, must accept
+        the case. Two for a detection id of high or critical severity, for
+        one of a burst of reports by one reporter with one label on one id,
+        and for a case another case contradicts. In listings and review
+        replies, not in the reply to a new report.
+      type: object
+      required: [reviewers]
+      properties:
+        reviewers: {type: integer}
+        reasons:
+          description: Why more than one.
+          type: array
+          items: {type: string}
+        contradicts:
+          description: Cases, not rejected, with the same content and id and the other label.
+          type: array
+          items: {type: string}
 
     FeedbackList:
       type: object

@@ -112,9 +112,13 @@ func runFeedbackList(ctx context.Context, env *cli.Env, args []string) int {
 		return 1
 	}
 	tw := tabwriter.NewWriter(env.Out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tSTATUS\tLABEL\tDETECTION\tDIRECTION\tREPORTER\tREVIEWER\tCONTENT")
+	fmt.Fprintln(tw, "ID\tSTATUS\tACCEPTS\tLABEL\tDETECTION\tDIRECTION\tREPORTER\tREVIEWER\tCONTENT")
 	for _, c := range cases {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", c.ID, c.Status, c.Label, c.DetectionID, c.Direction, c.Reporter, c.Reviewer, preview(c.Content, 60))
+		accepts := "-"
+		if c.Status == domain.FeedbackPending {
+			accepts = fmt.Sprintf("%d/%d", len(c.Approvals), c.Quorum.Reviewers)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", c.ID, c.Status, accepts, c.Label, c.DetectionID, c.Direction, c.Reporter, c.Reviewer, preview(c.Content, 60))
 	}
 	_ = tw.Flush()
 	return 0
@@ -143,8 +147,12 @@ func runFeedbackReview(ctx context.Context, env *cli.Env, args []string) int {
 		}
 		for _, c := range cases {
 			if c.ID == pos[0] {
-				fmt.Fprintf(env.Out, "%s  %s  %s  %s  %s\nreporter: %s  note: %s  decision: %s  masked: %d\n---\n%s\n---\n",
-					c.ID, c.Status, c.Label, c.DetectionID, c.Direction, c.Reporter, c.Note, c.DecisionRef, c.Masked, c.Content)
+				fmt.Fprintf(env.Out, "%s  %s  %s  %s  %s\nreporter: %s  note: %s  decision: %s  masked: %d\n",
+					c.ID, c.Status, c.Label, c.DetectionID, c.Direction, c.Reporter, c.Note, c.DecisionRef, c.Masked)
+				if c.Quorum.Reviewers > 1 {
+					fmt.Fprintln(env.Out, waiting(c))
+				}
+				fmt.Fprintf(env.Out, "---\n%s\n---\n", c.Content)
 				fmt.Fprintln(env.Out, "Check that no personal data or secret is left, then run again with --accept or --reject --reason.")
 				return 0
 			}
@@ -161,8 +169,23 @@ func runFeedbackReview(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
+	if c.Status == domain.FeedbackPending {
+		fmt.Fprintf(env.Out, "%s still pending: %s\n", c.ID, waiting(c))
+		return 0
+	}
 	fmt.Fprintf(env.Out, "%s %s by %s\n", c.ID, c.Status, c.Reviewer)
 	return 0
+}
+
+// waiting says how many reviewers a case needs, why, and who accepted it
+// so far (B281).
+func waiting(c domain.FeedbackCase) string {
+	names := make([]string, 0, len(c.Approvals))
+	for _, a := range c.Approvals {
+		names = append(names, a.Reviewer)
+	}
+	return fmt.Sprintf("needs %d reviewers (%s); accepted so far by: %s", c.Quorum.Reviewers,
+		strings.Join(c.Quorum.Reasons, "; "), strings.Join(names, ", "))
 }
 
 func runFeedbackExport(ctx context.Context, env *cli.Env, args []string) int {
@@ -237,6 +260,8 @@ func listFeedback(ctx context.Context, env *cli.Env, api, file string, status do
 			ID, Label, Detection, Direction, Content, Language, Note, Decision, Reporter, Status, Reviewer, Reason string
 			Masked                                                                                                 int
 			Time                                                                                                   time.Time
+			Approvals                                                                                              []domain.FeedbackApproval
+			Quorum                                                                                                 domain.FeedbackQuorum
 		} `json:"cases"`
 	}
 	if err := json.Unmarshal(b, &resp); err != nil {
@@ -249,7 +274,8 @@ func listFeedback(ctx context.Context, env *cli.Env, api, file string, status do
 	for _, x := range resp.Cases {
 		out = append(out, domain.FeedbackCase{ID: x.ID, Time: x.Time, Label: domain.FeedbackLabel(x.Label), DetectionID: domain.DetectionID(x.Detection),
 			Direction: domain.Direction(x.Direction), Content: x.Content, Language: x.Language, Note: x.Note, DecisionRef: x.Decision,
-			Reporter: x.Reporter, Masked: x.Masked, Status: domain.FeedbackStatus(x.Status), Reviewer: x.Reviewer, Reason: x.Reason})
+			Reporter: x.Reporter, Masked: x.Masked, Status: domain.FeedbackStatus(x.Status), Reviewer: x.Reviewer, Reason: x.Reason,
+			Approvals: x.Approvals, Quorum: x.Quorum})
 	}
 	return out, nil
 }

@@ -19,8 +19,10 @@ import (
 // Query and approver keys may report and list. Cases hold masked
 // reproductions of prompts, so only approver keys see their content; a
 // query key sees the metadata. Only an approver key may review, never the
-// reporter's own case. Reports and reviews are audited (refused when the
-// audit log is set and unavailable).
+// reporter's own case. A case whose quorum asks for two reviewers stays
+// pending after the first accept, with the accept in its approvals (B281).
+// Reports and reviews are audited (refused when the audit log is set and
+// unavailable).
 
 func (a *API) registerFeedback(rs *routes) {
 	if a.Query.Feedback == nil {
@@ -147,6 +149,23 @@ func feedbackJSON(c domain.FeedbackCase, content bool) map[string]any {
 	}
 	if !c.ReviewedAt.IsZero() {
 		m["reviewedAt"] = c.ReviewedAt.UTC().Format(time.RFC3339)
+	}
+	if len(c.Approvals) > 0 {
+		approvals := make([]map[string]any, 0, len(c.Approvals))
+		for _, a := range c.Approvals {
+			approvals = append(approvals, map[string]any{"reviewer": a.Reviewer, "at": a.At.UTC().Format(time.RFC3339)})
+		}
+		m["approvals"] = approvals
+	}
+	if c.Quorum.Reviewers > 0 { // set on cases read back, not on a new one
+		q := map[string]any{"reviewers": c.Quorum.Reviewers}
+		if len(c.Quorum.Reasons) > 0 {
+			q["reasons"] = c.Quorum.Reasons
+		}
+		if len(c.Quorum.Contradicts) > 0 {
+			q["contradicts"] = c.Quorum.Contradicts
+		}
+		m["quorum"] = q
 	}
 	if content {
 		m["content"] = c.Content

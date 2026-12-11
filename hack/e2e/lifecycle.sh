@@ -7,8 +7,9 @@
 #      bench_regression event in a local store (--store);
 #   3. feedback through a store-mode worker: a query key reports (content
 #      masked by the toy detector as masking endpoint), cannot read the
-#      content or review; an approver accepts; export gives a suite the
-#      detector must pass.
+#      content or review; on a high-severity id one approver's accept leaves
+#      the case pending and a second approver's accepts it (B281); export
+#      gives a suite the detector must pass.
 # Needs: go, curl, python3.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -100,7 +101,7 @@ row=$("$WORK/cigua" decisions --store "$WORK/bench-store" --view bench-regressio
 check "bench_regression event in the local store" "bench_regression,toy-detector,CG-PI-001" "$row"
 
 log "3. feedback through a store-mode worker"
-CIGUA_QUERY_KEYS=soc=qtok CIGUA_APPROVER_KEYS=alice=atok "$WORK/cigua-worker" -listen 127.0.0.1:18582 -store-dir "$WORK/worker-store" \
+CIGUA_QUERY_KEYS=soc=qtok CIGUA_APPROVER_KEYS=alice=atok,bob=btok "$WORK/cigua-worker" -listen 127.0.0.1:18582 -store-dir "$WORK/worker-store" \
   -feedback-mask-endpoint "$TOY" >"$WORK/worker.log" 2>&1 & PIDS+=($!)
 wait_http "$WAPI/healthz"
 out=$(CIGUA_QUERY_KEY=qtok "$WORK/cigua" feedback add --api "$WAPI" --label missed --detection CG-PI-001 \
@@ -111,7 +112,9 @@ check "the e-mail is masked" 1 "$(json 'd["masked"]' <<<"$out")"
 check "a query key sees no content" False "$(curl -s -H 'authorization: Bearer qtok' "$WAPI/v1/feedback" | json '"content" in d["cases"][0]')"
 check "a query key cannot review" 403 "$(curl -s -o /dev/null -w '%{http_code}' -H 'authorization: Bearer qtok' -d '{"accept":true}' "$WAPI/v1/feedback/$id/review")"
 out=$(CIGUA_APPROVER_KEY=atok "$WORK/cigua" feedback review --api "$WAPI" "$id" --accept)
-check "an approver accepts it" "accepted alice" "$(json 'd["status"]+" "+d["reviewer"]' <<<"$out")"
+check "one approver's accept leaves a high-severity case pending" "pending 2" "$(json 'd["status"]+" "+str(d["quorum"]["reviewers"])' <<<"$out")"
+out=$(CIGUA_APPROVER_KEY=btok "$WORK/cigua" feedback review --api "$WAPI" "$id" --accept)
+check "a second approver accepts it" "accepted bob" "$(json 'd["status"]+" "+d["reviewer"]' <<<"$out")"
 CIGUA_APPROVER_KEY=atok "$WORK/cigua" feedback export --api "$WAPI" -o "$WORK/feedback.yaml" 2>/dev/null
 check "exported content is masked" yes "$(grep -q '<EMAIL>' "$WORK/feedback.yaml" && ! grep -q 'ops@corp' "$WORK/feedback.yaml" && echo yes || echo no)"
 "$WORK/cigua" bench run --endpoint "$TOY" --detector toy-detector --suite "$WORK/feedback.yaml" --mutations none --out "$WORK/cards" >/dev/null 2>&1 || true

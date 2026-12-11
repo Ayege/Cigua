@@ -171,6 +171,11 @@ type Facets struct {
 	Facets map[string][]FacetCount `json:"facets"`
 }
 
+type FeedbackApproval struct {
+	Reviewer string    `json:"reviewer"`
+	At       time.Time `json:"at"`
+}
+
 // FeedbackCase: The field names are those of the feedback file.
 type FeedbackCase struct {
 	ID        string         `json:"id"`
@@ -184,14 +189,17 @@ type FeedbackCase struct {
 	Masked int64 `json:"masked"`
 	// Size of the stored content.
 	Bytes int64 `json:"bytes"`
+	// Accepts given while the case waits for more reviewers. The accept that completes the quorum is the reviewer.
+	Approvals []FeedbackApproval `json:"approvals,omitempty"`
 	// The masked content; only in listings, for an approver.
-	Content    string     `json:"content,omitempty"`
-	Decision   string     `json:"decision,omitempty"`
-	Language   string     `json:"language,omitempty"`
-	Note       string     `json:"note,omitempty"`
-	Reason     string     `json:"reason,omitempty"`
-	ReviewedAt *time.Time `json:"reviewedAt,omitempty"`
-	Reviewer   string     `json:"reviewer,omitempty"`
+	Content    string          `json:"content,omitempty"`
+	Decision   string          `json:"decision,omitempty"`
+	Language   string          `json:"language,omitempty"`
+	Note       string          `json:"note,omitempty"`
+	Quorum     *FeedbackQuorum `json:"quorum,omitempty"`
+	Reason     string          `json:"reason,omitempty"`
+	ReviewedAt *time.Time      `json:"reviewedAt,omitempty"`
+	Reviewer   string          `json:"reviewer,omitempty"`
 }
 
 type FeedbackLabel string
@@ -215,6 +223,15 @@ type FeedbackList struct {
 	Cases []FeedbackCase `json:"cases"`
 	// Whether the cases carry their content (the caller is an approver).
 	Content bool `json:"content"`
+}
+
+// FeedbackQuorum: How many different approvers, none of them the reporter, must accept the case. Two for a detection id of high or critical severity, for one of a burst of reports by one reporter with one label on one id, and for a case another case contradicts. In listings and review replies, not in the reply to a new report.
+type FeedbackQuorum struct {
+	Reviewers int64 `json:"reviewers"`
+	// Cases, not rejected, with the same content and id and the other label.
+	Contradicts []string `json:"contradicts,omitempty"`
+	// Why more than one.
+	Reasons []string `json:"reasons,omitempty"`
 }
 
 type FeedbackRequest struct {
@@ -792,7 +809,7 @@ func (c *Client) AddFeedback(ctx context.Context, body FeedbackRequest) (*Feedba
 	return &out, nil
 }
 
-// ReviewFeedback: Accept or reject a case. Never the reporter's own case
+// ReviewFeedback: Accept or reject a case. Never the reporter's own case. A case whose quorum asks for two approvers stays pending after the first accept
 //
 //	POST /v1/feedback/{id}/review
 func (c *Client) ReviewFeedback(ctx context.Context, id string, body FeedbackReview) (*FeedbackCase, error) {

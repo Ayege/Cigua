@@ -171,3 +171,43 @@ lifecycle uses reporter-supplied reproductions, as before, and ADR-0029
 still holds. Opt-in capture with redaction and a 30-day limit can be a later
 ADR if a user asks. B12 and B13: the console may write feedback reviews for
 approver identities only, as it already does for approvals.
+
+## Amendment (2026-12-10): review quorum against feedback poisoning
+
+Closes the review part of B281. A reviewer who accepts a bad case was the
+residual of T162, and one person could accept a flood of reports. Some
+cases now need two different reviewers, neither of them the reporter:
+
+- **High severity.** The detection id has a default severity of high or
+  critical in `catalog/detections.yaml`. A wrong label there silences, or
+  over-tightens, a control for the worst attacks.
+- **Label-source anomaly.** The reporter filed `app.FeedbackBurst` (5) or
+  more cases with the same label on the same id within
+  `app.FeedbackBurstWindow` (7 days) of the case, rejected cases included.
+  This is the mass false-positive attack: one source labels many attack
+  variants benign so that the suite keeps the detector quiet on them.
+- **Label flip.** Another case, not rejected, has the same text (spacing
+  aside), the same id and the other label.
+
+The use case derives the quorum each time it reads the cases
+(`FeedbackCase.Quorum`, never stored), so a burst counts for its first
+cases too, and a catalog change applies at the next review. The first
+accept goes in `approvals` and the case stays pending; the accept that
+completes the quorum is the reviewer. The same reviewer cannot accept twice
+(403). A rejection still needs one reviewer and a reason: it never reaches
+the suite.
+
+A case that contradicts an **accepted** case is refused on accept (409).
+The suite cannot hold both samples: no detector keeps one caught and the
+other quiet, so every later gate would fail. Accepted cases are final, so a
+wrong accepted case is removed by hand from the feedback file.
+
+The worker API returns `approvals` and `quorum` (`reviewers`, `reasons`,
+`contradicts`) on listed and reviewed cases; `cigua feedback list` shows
+an ACCEPTS column.
+
+Limits: the burst counts one reporter name, so several keys (or several
+names on a local file, where anyone who can write the file can do anything)
+spread a flood below the threshold. The flip check compares exact text, so
+a changed word escapes it. The label audit in a frozen embedding space,
+judged by retraining, stays open as model work (B281).

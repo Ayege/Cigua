@@ -50,6 +50,24 @@ func (c *FeedbackCase) Transition(to FeedbackStatus) error {
 	return fmt.Errorf("%w: case is already %s", ErrFeedbackTransition, from)
 }
 
+// FeedbackApproval is one reviewer's accept of a case that needs more
+// than one (B281).
+type FeedbackApproval struct {
+	Reviewer string
+	At       time.Time
+}
+
+// FeedbackQuorum is how many different reviewers, none of them the
+// reporter, must accept a case before it counts, and why more than one
+// (B281).
+type FeedbackQuorum struct {
+	Reviewers int
+	Reasons   []string
+	// Contradicts are the cases, not rejected, with the same content and
+	// detection id and the opposite label.
+	Contradicts []string
+}
+
 // FeedbackCase is one reported miss or false positive, reviewed by a person
 // before it becomes a Bench regression sample. Content is a reproduction:
 // personal data and secrets are masked when the case is added, and the
@@ -73,6 +91,14 @@ type FeedbackCase struct {
 	Reviewer   string
 	ReviewedAt time.Time
 	Reason     string // reviewer's reason (required to reject)
+	// Approvals are the accepts given while the case waits for more
+	// reviewers (B281). The accept that completes the quorum is Reviewer,
+	// so a case that needs one reviewer has none.
+	Approvals []FeedbackApproval
+	// Quorum is how many different reviewers must accept the case. The
+	// feedback use case derives it from the catalog and the other cases
+	// each time it reads them; stores never keep it.
+	Quorum FeedbackQuorum
 
 	// Version is the store's optimistic-concurrency token (opaque), as on
 	// Approval. Empty adds a new case; otherwise the store replaces the case
