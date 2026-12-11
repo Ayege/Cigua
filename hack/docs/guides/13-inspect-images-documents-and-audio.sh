@@ -32,8 +32,8 @@ OUT="$(cat "$WORK/guard.log")"; printf '%s\n' "$OUT"
 contains '"msg":"cigua-guard ready","extproc":"127.0.0.1:18761","scan_api":"127.0.0.1:18760","metrics":"127.0.0.1:18762","detectors":5,"profiles":1,"agent_policies":0'
 
 step "3. make a document with a hidden instruction"
-# The guide's printf writes the header and the binary marker line.
-eval "$(grep -m1 "^printf '%%PDF" "$MD")"
+# The guide's first line writes the header and the binary comment line.
+eval "$(grep -m1 "^{ printf '%%PDF" "$MD")"
 heredoc invoice.pdf >> "$F/invoice.pdf"
 head -c 8 "$F/invoice.pdf" | grep -q '%PDF-1.4' || fail "invoice.pdf is not a PDF"
 chatfile() {
