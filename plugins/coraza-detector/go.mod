@@ -10,7 +10,7 @@ require (
 	github.com/corazawaf/coraza-coreruleset/crs/v4 v4.31.0
 	github.com/corazawaf/coraza/v3 v3.8.1
 	github.com/jcchavezs/mergefs v0.1.1
-	google.golang.org/grpc v1.85.0
+	google.golang.org/grpc v1.86.0
 )
 
 require (
