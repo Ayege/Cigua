@@ -120,7 +120,7 @@ func TestScanFailureIsRecorded(t *testing.T) {
 			sa := &app.ScanArtifact{Scanners: scanners, Decisions: decisions, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{},
 				Policy: &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleCIGate: gate}}}
 			rc := &Receiver{Scan: sa, Catalog: cat, IDs: &fakes.IDGen{}, Log: slog.New(slog.NewJSONHandler(&logs, nil))}
-			req := httptest.NewRequest(http.MethodPost, "/", bytes.NewBufferString(`{"kind":"model","ref":"oci://reg/m@sha256:aa","profile":"strict"}`))
+			req := httptest.NewRequest(http.MethodPost, "/", bytes.NewBufferString(`{"kind":"model","ref":"https://u:s3cret@reg/m?X-Amz-Signature=s1g","profile":"strict"}`))
 			req.Header.Set("Ce-Type", TypeScanRequested)
 			rec := httptest.NewRecorder()
 			rc.ServeHTTP(rec, req)
@@ -132,8 +132,11 @@ func TestScanFailureIsRecorded(t *testing.T) {
 			}
 			d := decisions.events[0]
 			if d.Kind != domain.KindScanFailed || d.Action != domain.ActionBlock || d.ID == "" || d.Time.IsZero() ||
-				!slices.Equal(d.Reasons, []string{"scan of model oci://reg/m@sha256:aa did not complete", "scanner broken failed"}) {
+				!slices.Equal(d.Reasons, []string{"scan of model https://reg/m did not complete", "scanner broken failed"}) {
 				t.Errorf("decision %+v", d)
+			}
+			if strings.Contains(logs.String(), "s3cret") || strings.Contains(logs.String(), "s1g") {
+				t.Errorf("log holds the credentials of the URL: %s", logs.String())
 			}
 			if !strings.Contains(logs.String(), `"broken":"scanner broken: `) || !strings.Contains(logs.String(), missing) {
 				t.Errorf("log does not name the failed scanner and its error: %s", logs.String())

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"net/url"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -115,8 +116,22 @@ func (uc *ScanArtifact) recordFailure(ctx context.Context, p domain.Profile, rep
 		action = domain.ActionAllow
 	}
 	e := domain.DecisionEvent{ID: uc.IDs.NewID(), Time: now, Kind: domain.KindScanFailed, Action: action, Control: domain.ControlPolicy,
-		Profile: p.Name, Reasons: append([]string{"scan of " + rep.Target.Kind + " " + target + " did not complete"}, rep.Reasons...)}
+		Profile: p.Name, Reasons: append([]string{"scan of " + rep.Target.Kind + " " + RedactRef(target) + " did not complete"}, rep.Reasons...)}
 	return uc.Decisions.PublishDecisions(ctx, e.Capped())
+}
+
+// RedactRef renders a scan target's reference for a record or a log: a URL
+// loses its user info, query (a signed URL) and fragment, which can carry
+// credentials. A path or an image reference is returned as given.
+func RedactRef(ref string) string {
+	if !strings.Contains(ref, "://") {
+		return ref
+	}
+	u, err := url.Parse(ref)
+	if err != nil {
+		return "(unparsable URL)"
+	}
+	return u.Scheme + "://" + u.Host + u.EscapedPath()
 }
 
 func handles(s ports.ScannerRef, kind string) bool {

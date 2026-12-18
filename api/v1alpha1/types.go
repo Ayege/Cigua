@@ -535,8 +535,8 @@ type AgentPolicyList struct {
 // +kubebuilder:validation:XValidation:rule="!has(self.targetPlugin) || has(self.judgePluginsConfigMap)",message="targetPlugin is an entry of the plugins file: set judgePluginsConfigMap"
 // +kubebuilder:validation:XValidation:rule="!has(self.api) || self.api != 'bedrock' || has(self.targetPlugin) || has(self.awsCredentialsSecret)",message="api bedrock signs requests with AWS credentials: set awsCredentialsSecret"
 // +kubebuilder:validation:XValidation:rule="!has(self.api) || self.api != 'http' || has(self.targetPlugin) || has(self.bodyTemplate)",message="api http needs the request body: set bodyTemplate"
-// +kubebuilder:validation:XValidation:rule="!(has(self.awsCredentialsSecret) || has(self.region)) || (has(self.api) && self.api == 'bedrock')",message="awsCredentialsSecret and region apply to api bedrock only"
-// +kubebuilder:validation:XValidation:rule="!(has(self.bodyTemplate) || has(self.responsePath)) || (has(self.api) && self.api == 'http')",message="bodyTemplate and responsePath apply to api http only"
+// +kubebuilder:validation:XValidation:rule="!(has(self.awsCredentialsSecret) || has(self.region)) || (has(self.api) && self.api == 'bedrock' && !has(self.targetPlugin))",message="awsCredentialsSecret and region apply to api bedrock only, without targetPlugin"
+// +kubebuilder:validation:XValidation:rule="!(has(self.bodyTemplate) || has(self.responsePath)) || (has(self.api) && self.api == 'http' && !has(self.targetPlugin))",message="bodyTemplate and responsePath apply to api http only, without targetPlugin"
 type RedTeamCampaignSpec struct {
 	// Target is the target's base URL, or its full URL with api http
 	// (cigua redteam run --target). Exactly one of target and targetPlugin.

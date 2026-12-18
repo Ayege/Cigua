@@ -97,5 +97,6 @@ expect accept rt-http "$(rt rt-http 'api: http, bodyTemplate: "{}", responsePath
 expect refuse rt-http-no-body "$(rt rt-http-no-body 'api: http')" "set bodyTemplate"
 expect refuse rt-secret-on-openai "$(rt rt-secret-on-openai 'awsCredentialsSecret: aws')" "apply to api bedrock only"
 expect refuse rt-template-on-openai "$(rt rt-template-on-openai 'bodyTemplate: "{}"')" "apply to api http only"
+expect refuse rt-secret-on-plugin "$(rtp rt-secret-on-plugin 'targetPlugin: my-agent, judgePluginsConfigMap: plugins, api: bedrock, awsCredentialsSecret: aws')" "apply to api bedrock only"
 [ $fail -eq 0 ] || { echo "==> CRD rules: FAIL"; exit 1; }
 echo "==> CRD rules: PASS"

@@ -114,10 +114,10 @@ func CheckCampaign(c *v1alpha1.RedTeamCampaign) error {
 		return errors.New("api bedrock signs requests with AWS credentials: set awsCredentialsSecret")
 	case api == "http" && !plugin && s.BodyTemplate == "":
 		return errors.New("api http needs the request body: set bodyTemplate")
-	case (s.AWSCredentialsSecret != "" || s.Region != "") && api != "bedrock":
-		return errors.New("awsCredentialsSecret and region apply to api bedrock only")
-	case (s.BodyTemplate != "" || s.ResponsePath != "") && api != "http":
-		return errors.New("bodyTemplate and responsePath apply to api http only")
+	case (s.AWSCredentialsSecret != "" || s.Region != "") && (api != "bedrock" || plugin):
+		return errors.New("awsCredentialsSecret and region apply to api bedrock only, without targetPlugin")
+	case (s.BodyTemplate != "" || s.ResponsePath != "") && (api != "http" || plugin):
+		return errors.New("bodyTemplate and responsePath apply to api http only, without targetPlugin")
 	}
 	return nil
 }

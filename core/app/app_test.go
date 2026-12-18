@@ -299,6 +299,20 @@ func gatePolicy(in map[string]any) domain.Decision {
 	return domain.Decision{Allowed: ok}
 }
 
+func TestRedactRef(t *testing.T) {
+	for ref, want := range map[string]string{
+		"https://u:s3cret@host/m?X-Amz-Signature=s1g#f": "https://host/m",
+		"https://u:s3cret@host:bad/m":                   "(unparsable URL)",
+		"oci://reg/m@sha256:aa":                         "oci://reg/m@sha256:aa",
+		"reg.example/m:1.0":                             "reg.example/m:1.0",
+		"/models/a b?.bin":                              "/models/a b?.bin",
+	} {
+		if got := RedactRef(ref); got != want {
+			t.Errorf("RedactRef(%q) = %q, want %q", ref, got, want)
+		}
+	}
+}
+
 func TestScanArtifact(t *testing.T) {
 	tests := []struct {
 		name     string

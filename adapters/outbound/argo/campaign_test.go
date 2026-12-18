@@ -186,6 +186,8 @@ func checkCampaignCases(t *testing.T) map[string]bool {
 		{"a Secret for openai", v1alpha1.RedTeamCampaignSpec{Target: "http://t", AWSCredentialsSecret: "aws"}, "api bedrock only"},
 		{"a region for http", v1alpha1.RedTeamCampaignSpec{Target: "http://t", API: "http", BodyTemplate: "{}", Region: "us-east-1"}, "api bedrock only"},
 		{"a template for openai", v1alpha1.RedTeamCampaignSpec{Target: "http://t", BodyTemplate: "{}"}, "api http only"},
+		{"AWS credentials for a plugin", v1alpha1.RedTeamCampaignSpec{TargetPlugin: "a", JudgePluginsConfigMap: "p", API: "bedrock", AWSCredentialsSecret: "aws"}, "api bedrock only, without targetPlugin"},
+		{"a template for a plugin", v1alpha1.RedTeamCampaignSpec{TargetPlugin: "a", JudgePluginsConfigMap: "p", API: "http", BodyTemplate: "{}"}, "api http only, without targetPlugin"},
 		{"a response path for a plugin", v1alpha1.RedTeamCampaignSpec{TargetPlugin: "a", JudgePluginsConfigMap: "p", ResponsePath: "a"}, "api http only"},
 	} {
 		err := CheckCampaign(&v1alpha1.RedTeamCampaign{Spec: tc.spec})
