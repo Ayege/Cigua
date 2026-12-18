@@ -50,7 +50,7 @@ script when you upgrade Envoy (B300).
 
 With `guard.flowStore.backend: jetstream`, every guard replica keeps flow
 state, plans, A2A bindings, encrypted reasoning items, session features
-and the rate limit of response playbooks in six NATS JetStream key-value buckets ([ADR-0041](adr/0041-shared-flow-state.md)):
+and the rate limit of response playbooks in seven NATS JetStream key-value buckets ([ADR-0041](adr/0041-shared-flow-state.md)):
 
 1. Run NATS server 2.14 or later with JetStream on three servers (file
    storage). Give the guard a NATS user with JetStream API access to the
@@ -60,7 +60,8 @@ and the rate limit of response playbooks in six NATS JetStream key-value buckets
    `-reasoning-bind=false`), `KV_cigua-flow-sessions` (since 2026-12-10,
    B24) and `KV_cigua-flow-playbooks` (since 2026-12-17, B500; the rate limit
    of response playbooks, always created, so grant the NATS user this stream
-   before you upgrade). The guard creates them with three replicas, allow_direct off and a
+   before you upgrade) and `KV_cigua-flow-policy` (since 2026-12-17, B480; the
+   policy rollback marks, no TTL, always created: grant it too). The guard creates them with three replicas, allow_direct off and a
    TTL just past the label TTL (30 min), the plan TTL (8 h by default,
    `guard.plans.ttl`), the A2A binding TTL (24 h, `-a2a-binding-ttl`) and
    the reasoning item TTL (24 h, `-reasoning-ttl`); session records carry
@@ -397,15 +398,24 @@ bundle signed before the one in effect. The guard keeps the newest
 signed_at it has loaded for each directory in `-policy-state` (the chart
 sets it on an `emptyDir`), so a restarted guard container refuses the older
 bundle at start and stays down until a newer one arrives; the operator
-compares with the bundle it rendered. Without `-policy-state`, or in a new
-pod, the guard has no mark yet. To make sure an old signed bundle never
-loads again anywhere, rotate the key (see key rotation).
+compares with the bundle it rendered. With `guard.state: kubernetes` the
+guards also share their marks in the ConfigMap `cigua-policy-marks` (the
+chart creates it and keeps it on uninstall; with `-flow-store=jetstream`
+they are in the `<bucket>-policy` bucket), so a new pod refuses a bundle older
+than any pod loaded. A guard that cannot read the marks starts no bundle and
+refuses reloads (`cigua_policy_bundle_rejected_total{reason="state"}`).
+**Upgrade:** `helm upgrade` creates the ConfigMap and the Role rule; a guard
+installed without the chart must create `cigua-policy-marks` and may `get` and
+`update` it. Without shared state and `-policy-state`, the guard has no mark
+in a new pod. To make sure an old signed bundle never loads again anywhere
+else, rotate the key (see key rotation).
 
 To go back to older rules on purpose, sign them again: `cigua policy sign`
 stamps the current time, so the bundle is newer than the mark. A mark set
 by a bundle signed with a clock in the future refuses every bundle until
-that time; stop the guard, delete the `-policy-state` file, and start it
-on a bundle you trust.
+that time; stop the guards, delete the `-policy-state` file and the key of the
+directory in `cigua-policy-marks` (or the `<bucket>-policy` bucket), and start
+them on a bundle you trust.
 
 ### A ScanPolicy reports KyvernoNotInstalled
 `kubectl get scanpolicy NAME -o jsonpath='{.status.conditions}'` shows

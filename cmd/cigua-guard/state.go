@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
@@ -40,6 +41,10 @@ func sharedState(ctx context.Context, backend, namespace string) (*wiring.Shared
 	if err := v1alpha1.AddToScheme(s); err != nil {
 		return nil, nil, err
 	}
+	// The policy rollback marks are a ConfigMap (B480).
+	if err := corev1.AddToScheme(s); err != nil {
+		return nil, nil, err
+	}
 	cl, err := cluster.New(cfg, func(o *cluster.Options) {
 		o.Scheme = s
 		o.Cache = cache.Options{DefaultNamespaces: map[string]cache.Config{namespace: {}}}
@@ -62,7 +67,7 @@ func sharedState(ctx context.Context, backend, namespace string) (*wiring.Shared
 	} else if n > 0 {
 		slog.Info("labelled the ToolApprovals written before the agent label", "count", n)
 	}
-	return &wiring.SharedState{Approvals: st, Quarantines: st.QuarantineStore(), Grants: st.GrantStore(), Namespace: namespace}, st, nil
+	return &wiring.SharedState{Approvals: st, Quarantines: st.QuarantineStore(), Grants: st.GrantStore(), PolicyMarks: st.PolicyMarkStore(), Namespace: namespace}, st, nil
 }
 
 // collect removes grant objects that can never matter again every 10

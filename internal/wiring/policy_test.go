@@ -14,6 +14,8 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/attest"
 	"github.com/ayege/cigua/adapters/outbound/opa"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 func policyRule(reason string) string {
@@ -372,4 +374,140 @@ func TestGuardRestartRefusesOlderPolicy(t *testing.T) {
 	if _, err := start(state); err == nil || !strings.Contains(err.Error(), "policy state") {
 		t.Fatalf("restart with a corrupt state file: %v", err)
 	}
+}
+
+// B480: the rollback marks are shared. A pod that starts later, with no state
+// file of its own, refuses a bundle older than the one any pod loaded; a
+// pod's reload counts the marks of the others; an older bundle written to
+// the directory never lowers the mark; and a mark that cannot be read or
+// written fails closed.
+func TestGuardSharedPolicyMarks(t *testing.T) {
+	t0 := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	f := newPolicyFixture(t)
+	f.write("bundle.rego", policyRule("v1"))
+	v1Env := f.sign(t0)
+	v1 := func() { // the older bundle, validly signed, put back
+		f.write("bundle.rego", policyRule("v1"))
+		f.write(attest.PolicyEnvelopeFile, string(v1Env))
+	}
+	newer := func(rule string, at time.Time) {
+		f.write("bundle.rego", policyRule(rule))
+		f.sign(at)
+	}
+	marks := &fakes.PolicyMarks{}
+	start := func(m ports.PolicyMarkStore) (*Guard, error) {
+		return BuildGuard(context.Background(), GuardOptions{PluginsFile: emptyPlugins(t), NoBuiltinDetectors: true,
+			PolicyDirs: []string{f.dir}, PolicyTrust: PolicyTrust{Keys: []string{f.pubFile}},
+			Shared: &SharedState{PolicyMarks: m}})
+	}
+	mark := func() time.Time {
+		t.Helper()
+		got, err := marks.Marks(context.Background(), []string{f.dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got[f.dir]
+	}
+
+	podA, err := start(marks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer podA.Close()
+	if !mark().Equal(t0) {
+		t.Fatalf("pod A did not raise the shared mark: %v", mark())
+	}
+	newer("v2", t0.Add(time.Hour))
+	if changed, err := podA.ReloadPolicy(); !changed || err != nil {
+		t.Fatalf("reload of a newer bundle: %v %v", changed, err)
+	}
+	if !mark().Equal(t0.Add(time.Hour)) {
+		t.Fatalf("the reload did not raise the shared mark: %v", mark())
+	}
+
+	t.Run("a new pod refuses an older bundle", func(t *testing.T) {
+		v1()
+		var be *opa.BundleError
+		if _, err := start(marks); !errors.As(err, &be) || be.Reason != opa.ReasonRollback {
+			t.Fatalf("a new pod on the older bundle: %v, want a rollback refusal", err)
+		}
+		// The same pod without the shared store has no mark: the gap B480 closes.
+		g, err := start(nil)
+		if err != nil {
+			t.Fatalf("a pod without a shared store: %v", err)
+		}
+		g.Close()
+		if !mark().Equal(t0.Add(time.Hour)) {
+			t.Fatalf("the older bundle lowered the mark to %v", mark())
+		}
+	})
+	t.Run("a running pod counts the marks of the others", func(t *testing.T) {
+		newer("v3", t0.Add(2*time.Hour))
+		podB, err := start(marks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer podB.Close()
+		// A bundle newer than pod A's, older than pod B's, arrives at pod A.
+		newer("v2b", t0.Add(90*time.Minute))
+		var be *opa.BundleError
+		if changed, err := podA.ReloadPolicy(); changed || !errors.As(err, &be) || be.Reason != opa.ReasonRollback {
+			t.Fatalf("pod A reloads a bundle below pod B's mark: %v %v", changed, err)
+		}
+		if got := decisionReason(t, podA); got != "v2" {
+			t.Fatalf("pod A runs %q after the refusal, want v2", got)
+		}
+	})
+	t.Run("a mark that cannot be read fails closed", func(t *testing.T) {
+		newer("v4", t0.Add(3*time.Hour))
+		broken := &fakes.PolicyMarks{ReadErr: errors.New("api down")}
+		if _, err := start(broken); err == nil {
+			t.Fatal("a pod started without being able to read the marks")
+		}
+		// A running pod refuses the reload, keeps its bundle, and loads the
+		// bundle once the marks can be read again.
+		marksFail := &fakes.PolicyMarks{}
+		reg := prometheus.NewRegistry()
+		pod, err := BuildGuard(context.Background(), GuardOptions{PluginsFile: emptyPlugins(t), NoBuiltinDetectors: true, Registry: reg,
+			PolicyDirs: []string{f.dir}, PolicyTrust: PolicyTrust{Keys: []string{f.pubFile}}, Shared: &SharedState{PolicyMarks: marksFail}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pod.Close()
+		newer("v5", t0.Add(4*time.Hour))
+		marksFail.ReadErr = errors.New("api down")
+		if changed, err := pod.ReloadPolicy(); changed || err == nil {
+			t.Fatalf("a reload with unreadable marks: %v %v", changed, err)
+		}
+		if got := decisionReason(t, pod); got != "v4" {
+			t.Fatalf("the pod runs %q after the failed read, want v4", got)
+		}
+		if n := counter(t, reg, "cigua_policy_bundle_rejected_total", "reason", reasonState); n != 1 {
+			t.Fatalf("rejected{reason=state} = %v, want 1", n)
+		}
+		marksFail.ReadErr = nil
+		if changed, err := pod.ReloadPolicy(); !changed || err != nil {
+			t.Fatalf("the reload is not retried once the marks can be read: %v %v", changed, err)
+		}
+	})
+	t.Run("a mark that cannot be written is written again", func(t *testing.T) {
+		flaky := &fakes.PolicyMarks{}
+		pod, err := start(flaky)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pod.Close()
+		newer("v6", t0.Add(5*time.Hour))
+		flaky.RaiseErr = errors.New("api down")
+		if changed, err := pod.ReloadPolicy(); !changed || err != nil {
+			t.Fatalf("the verified, newer bundle is loaded although its mark was not written: %v %v", changed, err)
+		}
+		flaky.RaiseErr = nil
+		if _, err := pod.ReloadPolicy(); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := flaky.Marks(context.Background(), []string{f.dir}); !got[f.dir].Equal(t0.Add(5 * time.Hour)) {
+			t.Fatalf("the mark was not written at the next reload: %v", got[f.dir])
+		}
+	})
 }

@@ -354,6 +354,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   stops the playbook (`playbook_limited`, outcome `failed`,
   `cigua_flow_store_errors_total{op="playbook_admit"}`). With the memory
   flow store the limit stays per replica (ADR-0041 amendment 8, T113, B500).
+- A new guard pod no longer starts without a rollback mark for the policy
+  bundle: the guards share the newest `signed_at` loaded for each directory,
+  in the ConfigMap `cigua-policy-marks` with `-state=kubernetes` (the chart
+  creates it and the Role gives the guard `get` and `update` on that name)
+  and in a new `<bucket>-policy` bucket with `-flow-store=jetstream` (always
+  created; **upgrade note:** grant the NATS user `KV_cigua-flow-policy`). A
+  mark is only raised, so an older bundle written to the directory cannot
+  lower it. Marks that cannot be read stop the start and refuse reloads
+  (`cigua_policy_bundle_rejected_total{reason="state"}`), and a ConfigMap that
+  is missing stops the guard. A guard installed without the chart creates the
+  ConfigMap itself (ADR-0045 amendment 4, T5, B480).
 
 ### Fixed (operator, quarantine, approvals and stores, 2026-12-17)
 

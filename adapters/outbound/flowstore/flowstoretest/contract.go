@@ -1,6 +1,6 @@
 // Package flowstoretest is the contract every ports.ProvenanceStore,
 // ports.PlanStore, ports.A2ABindingStore, ports.ReasoningItemStore and
-// ports.SessionSeenStore and ports.PlaybookRunStore implementation must pass (ADR-0040). Import it only
+// ports.SessionSeenStore, ports.PlaybookRunStore and ports.PolicyMarkStore implementation must pass (ADR-0040). Import it only
 // from tests.
 package flowstoretest
 
@@ -669,6 +669,104 @@ func PlaybookRuns(t *testing.T, mk func() (a, b ports.PlaybookRunStore)) {
 		wg.Wait()
 		if acted.Load() != 1 {
 			t.Fatalf("%d of 16 concurrent triggers for one agent acted, want 1", acted.Load())
+		}
+	})
+}
+
+// PolicyMarks runs the PolicyMarkStore contract (B480). mk returns two
+// handles on one empty store, as two guard pods see it.
+func PolicyMarks(t *testing.T, mk func() (a, b ports.PolicyMarkStore)) {
+	ctx := context.Background()
+	const dir = "/etc/cigua/policy"
+	raise := func(t *testing.T, s ports.PolicyMarkStore, d string, at time.Time) time.Time {
+		t.Helper()
+		got, err := s.Raise(ctx, d, at)
+		if err != nil {
+			t.Fatalf("Raise(%q): %v", d, err)
+		}
+		return got
+	}
+	marks := func(t *testing.T, s ports.PolicyMarkStore, dirs ...string) map[string]time.Time {
+		t.Helper()
+		got, err := s.Marks(ctx, dirs)
+		if err != nil {
+			t.Fatalf("Marks(%q): %v", dirs, err)
+		}
+		return got
+	}
+
+	t.Run("a new pod reads the mark another pod raised", func(t *testing.T) {
+		a, b := mk()
+		if got := marks(t, b, dir); len(got) != 0 {
+			t.Fatalf("an empty store holds marks: %v", got)
+		}
+		if got := raise(t, a, dir, t0); !got.Equal(t0) {
+			t.Fatalf("Raise returned %v, want %v", got, t0)
+		}
+		if got := marks(t, b, dir); len(got) != 1 || !got[dir].Equal(t0) {
+			t.Fatalf("the other pod reads %v, want %s at %v", got, dir, t0)
+		}
+	})
+	t.Run("a mark is never lowered", func(t *testing.T) {
+		a, b := mk()
+		raise(t, a, dir, t0)
+		for name, s := range map[string]ports.PolicyMarkStore{"same pod": a, "other pod": b} {
+			// An older signed bundle, written by whoever can write bundles.
+			if got := raise(t, s, dir, t0.Add(-time.Hour)); !got.Equal(t0) {
+				t.Fatalf("%s: Raise to an older time returned %v, want the mark %v", name, got, t0)
+			}
+			if got := raise(t, s, dir, t0); !got.Equal(t0) {
+				t.Fatalf("%s: Raise to the same time returned %v", name, got)
+			}
+			if got := marks(t, s, dir); !got[dir].Equal(t0) {
+				t.Fatalf("%s: the mark is %v after an older Raise, want %v", name, got[dir], t0)
+			}
+		}
+		if got := raise(t, b, dir, t0.Add(time.Hour)); !got.Equal(t0.Add(time.Hour)) {
+			t.Fatalf("a later Raise returned %v", got)
+		}
+		if got := marks(t, a, dir); !got[dir].Equal(t0.Add(time.Hour)) {
+			t.Fatalf("the mark is %v, want it raised", got[dir])
+		}
+	})
+	t.Run("directories are told apart", func(t *testing.T) {
+		a, b := mk()
+		dirs := []string{"/etc/policy", "/etc/policy/", "/etc/Policy", "/etc/policy/x", "/etc", "", "a", "A", "é", "e\u0301"}
+		for i, d := range dirs {
+			raise(t, a, d, t0.Add(time.Duration(i)*time.Minute))
+		}
+		got := marks(t, b, dirs...)
+		if len(got) != len(dirs) {
+			t.Fatalf("%d marks, want %d: %v", len(got), len(dirs), got)
+		}
+		for i, d := range dirs {
+			if !got[d].Equal(t0.Add(time.Duration(i) * time.Minute)) {
+				t.Fatalf("mark of %q is %v: directories share a mark", d, got[d])
+			}
+		}
+		if only := marks(t, b, "/etc/policy"); len(only) != 1 {
+			t.Fatalf("Marks of one directory returned %v", only)
+		}
+	})
+	t.Run("concurrent raises keep the latest", func(t *testing.T) {
+		a, b := mk()
+		const raisers = 16
+		var wg sync.WaitGroup
+		for i := range raisers {
+			s := []ports.PolicyMarkStore{a, b}[i%2]
+			at := t0.Add(time.Duration(i) * time.Minute)
+			wg.Go(func() {
+				if got, err := s.Raise(ctx, dir, at); err != nil {
+					t.Error(err)
+				} else if got.Before(at) {
+					t.Errorf("Raise(%v) returned the earlier mark %v", at, got)
+				}
+			})
+		}
+		wg.Wait()
+		want := t0.Add((raisers - 1) * time.Minute)
+		if got := marks(t, a, dir); !got[dir].Equal(want) {
+			t.Fatalf("mark %v, want the latest raise %v", got[dir], want)
 		}
 	})
 }

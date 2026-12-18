@@ -593,6 +593,23 @@ type PlaybookRunStore interface {
 	Admit(ctx context.Context, playbook, agent string, now time.Time, window time.Duration, maxRuns int) (domain.PlaybookAdmission, error)
 }
 
+// PolicyMarkStore keeps the rollback marks of signed policy directories
+// (B232, B480, ADR-0045): for each directory the newest signed_at a guard
+// loaded, so a guard refuses a bundle signed before it. A mark is only
+// raised: Raise to a time that is not later changes nothing and returns the
+// mark that holds, so an older bundle, however it got there, cannot lower
+// it. Marks fails when a mark cannot be read, and the guard then loads no
+// bundle it cannot prove is not a rollback; a store that cannot tell a lost
+// mark from none says so with an error. A shared store (Kubernetes, JetStream)
+// makes a new pod start from the marks of the others.
+type PolicyMarkStore interface {
+	// Marks returns the mark of each of dirs that has one.
+	Marks(ctx context.Context, dirs []string) (map[string]time.Time, error)
+	// Raise raises dir's mark to at and returns the mark after: at, or the
+	// later mark already there.
+	Raise(ctx context.Context, dir string, at time.Time) (time.Time, error)
+}
+
 // SessionStore keeps per-session features for assessment across turns
 // (ADR-0036): hashes, scores and times, never content (SEC-08).
 type SessionStore interface {

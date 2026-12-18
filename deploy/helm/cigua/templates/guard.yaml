@@ -390,6 +390,15 @@ rules:
   - apiGroups: [cigua.dev]
     resources: [agentquarantines]
     verbs: [get, list, watch, create, update, delete]   # update: quarantining again replaces the stored entry, and a hand-made one is marked when its expiry is recorded (B81)
+{{- if $.Values.guard.policyBundle.configMap }}
+  # The policy rollback marks every guard shares (B480): that ConfigMap only,
+  # read and raised, never created or deleted by a guard (a missing one stops
+  # the guard, which is how a deletion shows).
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [cigua-policy-marks]
+    verbs: [get, update]
+{{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -399,6 +408,22 @@ metadata:
   labels: {{- include "cigua.labels" . | nindent 4 }}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: cigua-guard-state}
 subjects: [{kind: ServiceAccount, name: cigua-guard, namespace: {{ .Release.Namespace }}}]
+{{- if .Values.guard.policyBundle.configMap }}
+---
+# The policy rollback marks (B480): the newest signed_at any guard loaded for
+# the policy directory, so a new pod refuses an older signed bundle too. Only
+# the guards write it (Role cigua-guard-state); `helm upgrade` keeps what the
+# guards wrote, and `helm uninstall` leaves it, so a reinstall keeps the marks.
+# Delete it only to start over, and then restart the guards.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cigua-policy-marks
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+{{- end }}
 {{- else if gt (int .Values.guard.replicas) 1 }}
 {{- fail "guard.state=memory with more than one replica splits approvals, grants and quarantines across replicas; use guard.state=kubernetes or guard.replicas=1" }}
 {{- end }}

@@ -23,6 +23,9 @@ check "default: no policy directory, key or flag" '! grep -qE -- "-policy-dir|-p
 out=$(render --set guard.policyBundle.configMap=my-policy --set-file guard.policyBundle.publicKey="$tmp/key.pub")
 check "guard loads the rendered bundle" 'grep -q -- "- -policy-dir=/etc/cigua/policy$" <<<"$out" && grep -q "{name: policy, configMap: {name: cigua-guard-policy}}" <<<"$out"'
 check "guard keeps its rollback mark across container restarts" 'grep -q -- "- -policy-state=/var/lib/cigua/policy-state/marks.json$" <<<"$out" && grep -q "{name: policy-state, mountPath: /var/lib/cigua/policy-state}" <<<"$out" && grep -q "{name: policy-state, emptyDir:" <<<"$out"'
+check "the guards share their rollback marks through one ConfigMap they can only read and raise (state kubernetes)" '[ "$(grep -c "name: cigua-policy-marks$" <<<"$out")" = 1 ] && grep -q "resourceNames: \[cigua-policy-marks\]" <<<"$out" && grep -A3 "resourceNames: \[cigua-policy-marks\]" <<<"$out" | grep -q "verbs: \[get, update\]" && grep -q "helm.sh/resource-policy: keep" <<<"$out"'
+check "no marks ConfigMap without a policy bundle" '! render | grep -q "cigua-policy-marks"'
+check "no marks ConfigMap with memory state" '! render --set guard.state=memory --set guard.replicas=1 --set guard.policyBundle.configMap=my-policy --set-file guard.policyBundle.publicKey="$tmp/key.pub" | grep -q "cigua-policy-marks"'
 check "guard and operator verify with the key" '[ "$(grep -c -- "-policy-key=/etc/cigua/policy-key/key.pub$" <<<"$out")" = 2 ] && grep -q "name: cigua-policy-key" <<<"$out"'
 check "the key ConfigMap holds the PEM" 'grep -q "    MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE" <<<"$out"'
 check "operator renders the named ConfigMap" 'grep -q -- "- --policy-bundle=my-policy$" <<<"$out"'
