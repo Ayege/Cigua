@@ -5,6 +5,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (SDK session key names, 2026-12-17)
+
+- The session key id pattern is in `sdk/testdata/session-claims.json`
+  (`key_name`: the pattern, the 253-character bound and ids every signer must
+  accept and refuse, among them a trailing newline, a leading dot, a
+  non-ASCII letter and Arabic-Indic digits). The Python and TypeScript SDKs
+  export the pattern (`cigua_sdk.session.KEY_NAME_PATTERN`,
+  `SESSION_KEY_NAME_PATTERN`) and compare it with the file in their tests, as
+  the Go SDK and the guard do, so a change to one pattern fails the others
+  (B511).
+
 ### Fixed (credential broker, 2026-12-17)
 
 - The broker's mint rate is no longer multiplied by its replicas: the broker

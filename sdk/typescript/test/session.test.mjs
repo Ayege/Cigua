@@ -12,6 +12,7 @@ import {
   PARENT_SESSION_HEADER,
   SESSION_CLAIM_HEADER,
   SESSION_HEADER,
+  SESSION_KEY_NAME_PATTERN,
   SessionSigner,
   sessionHeaders,
 } from "../dist/index.js";
@@ -49,6 +50,15 @@ test("only ASCII white space around a key is dropped (B483)", async () => {
       assert.equal(await s.claim(V.agent, V.vectors[0].session, {}, V.iat), k.claim, k.name);
     }
   }
+});
+
+test("the key id pattern is the guard's (B511)", () => {
+  assert.equal(SESSION_KEY_NAME_PATTERN, V.key_name.pattern);
+  for (const id of V.key_name.valid) new SessionSigner(V.key, id);
+  for (const id of [...V.key_name.invalid, "k".repeat(V.key_name.max_len + 1)]) {
+    assert.throws(() => new SessionSigner(V.key, id), TypeError, JSON.stringify(id));
+  }
+  new SessionSigner(V.key, "k".repeat(V.key_name.max_len));
 });
 
 test("the signer refuses what the guard would", async () => {
