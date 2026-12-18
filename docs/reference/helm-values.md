@@ -222,7 +222,7 @@ Scheduled Bench checks (ADR-0035): nightly `cigua bench check` against the runni
 | `bench.suitesConfigMap` | `""` | e.g. a ConfigMap holding feedback.yaml from `cigua feedback export` |
 | `bench.egressTo` | `[]` |  |
 | `bench.resources` | `{"limits":{"memory":"512Mi"},"requests":{"cpu":"100m","memory":"128Mi"}}` |  |
-| `bench.checks` | `[{"baseline":"/usr/share/cigua/scorecards/coraza-crs@0.3.0.seed.yaml","detector":"coraza-crs","endpoint":"cigua-coraza:50061","limits":{"maxF1Drop":0.02,"maxFPRRise":0.005,"p95Budget":"250ms"},"name":"coraza-seed","suite":"seed"}]` |  |
+| `bench.checks` | `[{"baselineDir":"/usr/share/cigua/scorecards","detector":"coraza-crs","endpoint":"cigua-coraza:50061","limits":{"maxF1Drop":0.02,"maxFPRRise":0.005,"p95Budget":"250ms"},"name":"coraza-seed","suite":"seed"}]` |  |
 
 ## coraza
 
@@ -285,6 +285,8 @@ PrometheusRule (Prometheus Operator CRD) with the guard's alerts: block-rate spi
 | `prometheusRule.scoreDrift.enabled` | `true` |  |
 | `prometheusRule.scoreDrift.maxShift` | `0.1` | largest move of the 1h mean from the 7-day mean (scores are 0..1) |
 | `prometheusRule.scoreDrift.minScores` | `50` | scores an id needs on a route in the hour before it can alert |
+| `prometheusRule.scoreDrift.maxRateShift` | `0.5` | largest relative move of an id's reports per verdict (1h) from its 7-day mean, 0.5 = 50% (B496) |
+| `prometheusRule.scoreDrift.minVerdicts` | `200` | verdicts a route needs in the hour before the report rate can alert |
 | `prometheusRule.scoreDrift.for` | `"30m"` |  |
 
 ## console
