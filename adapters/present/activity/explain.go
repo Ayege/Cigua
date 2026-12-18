@@ -89,7 +89,7 @@ func (r record) flag(k string) bool {
 // record's columns explain as well as the rendered decision. A finding's
 // detection column is its own id, not a decision's list.
 var columnNames = map[string]string{
-	"flow_hits": "flow_hit", "tainted_args": "tainted_arg", "unexplained_args": "unexplained_arg",
+	"flow_hits": "flow_hit", "tainted_args": "tainted_arg", "unexplained_args": "unexplained_arg", "unsourced_ids": "unsourced_id",
 	"destinations": "destination", "detections": "detection",
 }
 
@@ -285,6 +285,9 @@ func (r record) flowContext() []string {
 	}
 	if a := r.list("unexplained_args"); len(a) > 0 && r.str("flow_match") == domain.FlowMatchExplained {
 		out = append(out, plural(len(a), "Argument ", "Arguments ")+quoted(a)+" have values no user input, trusted instruction or policy constant explains"+unchecked+".")
+	}
+	if a := r.list("unsourced_ids"); len(a) > 0 && r.str("flow_match") != domain.FlowMatchExplained {
+		out = append(out, plural(len(a), "Argument ", "Arguments ")+quoted(a)+plural(len(a), " holds", " hold")+" an identifier or address no content the session read carries"+unchecked+".")
 	}
 	if d := r.list("off_allowlist"); len(d) > 0 {
 		s := "Destinations outside the egress allowlist: " + strings.Join(d, ", ")

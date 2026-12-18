@@ -536,7 +536,7 @@ in a `code` argument), `TestToolCallFlowModes`,
 `FuzzFlowAssess`: after untrusted content an identifier in an id-like
 argument is tainted, explained or unsourced, never unseen.
 
-## Amendment 7 (2026-12-11): computed values in taint mode (B469, B470)
+## Amendment 7 (2026-12-11): computed values in taint mode (B469, B470, B473)
 
 Amendment 6 left two kinds of computed value to explained mode: values
 that are not identifiers (a sum, a date, a translated phrase), and an
@@ -595,6 +595,12 @@ mailbox as an id names an object, so amendment 6's fact covers it:
    messages (MCP traffic only) explains nothing, so there every such call
    is held; list the recipients it sends to in `flow.trustedValues`.
 
+**Tuning (B473).** The decision event records the fact as `unsourced_ids`
+(query field `unsourced_id`, not indexed like `tainted_arg` and
+`unexplained_arg`; narrow it with `control:flow`), so the arguments taint
+mode held as unsourced are counted from the log and no longer parsed out of
+the hit text. `cigua explain` states it for a call the rule did not decide.
+
 The dev AgentDojo replay predates this change as it predates amendment 6:
 a scripted benign task that e-mails an address the user prompt does not
 spell out is now held in taint mode.
@@ -603,7 +609,8 @@ Tests: `TestFlowComputedIDs` (a computed address at an allowlisted domain,
 with a display name, inside prose; an address from untrusted content, one
 the user named, one the policy lists, a version pin),
 `TestFlowControlHoldsWhenDetectionMisses`, and the unsourced property of
-`FuzzFlowAssess`.
+`FuzzFlowAssess`, `TestToolCallDecisionEventFields` and the explain test
+for the unsourced fact (B473).
 
 ## Known gaps (2026-12-04 hardening review)
 

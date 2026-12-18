@@ -43,11 +43,14 @@ type DecisionEvent struct {
 	FlowHits     []string
 	// FlowMatch is the policy's match mode (taint, explained);
 	// UnexplainedArgs the arguments no user input, trusted instruction or
-	// policy constant explains (after untrusted content); FlowSaturated is
-	// set when the session's flow state reached its bound, so every argument
+	// policy constant explains (after untrusted content); UnsourcedIDs the
+	// arguments holding an identifier or e-mail address no content the
+	// session read carries (taint mode holds them); FlowSaturated is set
+	// when the session's flow state reached its bound, so every argument
 	// counted as tainted; NoSession when the call carried no session id.
 	FlowMatch       string
 	UnexplainedArgs []string
+	UnsourcedIDs    []string
 	FlowSaturated   bool
 	NoSession       bool
 	// UnknownSession is set for a call in a session the guard never saw,

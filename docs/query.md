@@ -67,8 +67,8 @@ from disk. Indexed fields are answered from in-memory postings.
   `provenance`, `provenance_error`, `session_source`, `parent_source`,
   `parent_agent`, `parent_session`, `root_session`, `a2a_delegated_by`.
 - Not indexed: `live_action`, `protocol`, `profile`, `tainted_name`,
-  `tainted_arg`, `unexplained_arg`, `destination`, `off_allowlist`,
-  `flow_hit`, `flow_saturated`, `no_session`, `unknown_session`, `grant`,
+  `tainted_arg`, `unexplained_arg`, `unsourced_id`, `destination`,
+  `off_allowlist`, `flow_hit`, `flow_saturated`, `no_session`, `unknown_session`, `grant`,
   `approval`, `args_digest`, `request`, `uid`.
 - Tool-call events record the flow facts in every flow mode: in `monitor`
   mode `flow_hit` lists what the rule would have held while `control` stays

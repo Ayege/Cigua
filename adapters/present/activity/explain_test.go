@@ -55,6 +55,11 @@ func TestExplain(t *testing.T) {
 			outcome: "Allowed.",
 			want: []string{`Arguments "q", "page" carry values seen in untrusted content; flow control checks only privileged and egress tools, and this one is read.`,
 				"This session had read untrusted content (tool results, retrieved text, files, other agents or extracted media)."}},
+		{name: "unsourced address of a read tool does not decide", e: toolCall(func(e *domain.DecisionEvent) {
+			e.Action, e.ToolClass, e.Untrusted, e.UnsourcedIDs = domain.ActionAllow, domain.ClassRead, true, []string{"to"}
+		}),
+			outcome: "Allowed.",
+			want:    []string{`Argument "to" holds an identifier or address no content the session read carries; flow control checks only privileged and egress tools, and this one is read.`}},
 		{name: "fail closed", e: toolCall(func(e *domain.DecisionEvent) {
 			e.Action, e.Control, e.ProvenanceError, e.FlowSaturated = domain.ActionRequireApproval, domain.ControlFlow, "lookup", true
 			e.FlowHits = []string{"flow state for mail/send could not be read (fail closed)"}
