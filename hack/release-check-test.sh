@@ -188,6 +188,10 @@ for p in $(sh "$repo/hack/release-archive-check.sh" --paths); do
     *) name="the installer extracts $p"; check sh -c "grep -E '^tar -xzof .* $p( |\$)' '$inst' || grep -E '^tar -xzof .*[ ]$p[ ]' '$inst'" ;;
   esac
 done
+# ...and the check requires every path the installer extracts.
+want=$(sh "$repo/hack/release-archive-check.sh" --paths | sort | tr '\n' ' ')
+got=$(grep -E '^tar -xzof ' "$inst" | sed 's/.*-C "\$stage" //; s/ *||.*//; s/"\$pickle"/plugins\/pickle-scanner\/scanner.py/' | tr ' ' '\n' | grep . | sort | tr '\n' ' ')
+name="the check requires each path the installer extracts"; check [ -n "$got" ] && [ "$got" = "$want" ]
 name="goreleaser puts the scanner in the archive at the same path"; check sh -c "grep -qE 'files: \[.*plugins/pickle-scanner/scanner.py' '$repo/.goreleaser.yaml'"
 for j in binaries snapshot; do
   job_text=$(awk -v n="$j" '$0 == "  " n ":" { on = 1; next } /^  [a-z][a-z-]*:/ { on = 0 } on' "$repo/.github/workflows/release.yml")
@@ -196,7 +200,13 @@ for j in binaries snapshot; do
   name="$j lists the archives after goreleaser built them"; check [ -n "$gr" ] && [ -n "$ck" ] && [ "$ck" -gt "$gr" ]
 done
 job_text=$(awk '$0 == "  binaries:" { on = 1; next } /^  [a-z][a-z-]*:/ { on = 0 } on' "$repo/.github/workflows/release.yml")
-name="the release job checks the archives before it attests them"; check [ "$(printf '%s\n' "$job_text" | grep -n 'release-archive-check.sh' | head -1 | cut -d: -f1)" -lt "$(printf '%s\n' "$job_text" | grep -n 'attest-build-provenance' | head -1 | cut -d: -f1)" ]
+name="the release job checks the archives before it attests them"; check [ "$(printf '%s\n' "$job_text" | grep -n 'release-archive-check.sh' | tail -1 | cut -d: -f1)" -lt "$(printf '%s\n' "$job_text" | grep -n 'attest-build-provenance' | head -1 | cut -d: -f1)" ]
+# goreleaser release publishes as it builds: a snapshot's archives are
+# checked before the step that publishes.
+pub=$(printf '%s\n' "$job_text" | grep -n 'args: release --clean}' | head -1 | cut -d: -f1)
+snap=$(printf '%s\n' "$job_text" | grep -n 'args: "release --snapshot' | head -1 | cut -d: -f1)
+ck=$(printf '%s\n' "$job_text" | grep -n 'release-archive-check.sh' | head -1 | cut -d: -f1)
+name="the release job checks a snapshot's archives before it publishes"; check [ -n "$pub" ] && [ -n "$snap" ] && [ -n "$ck" ] && [ "$snap" -lt "$ck" ] && [ "$ck" -lt "$pub" ]
 
 # --- release-image.sh, with a stub docker --------------------------------------
 echo "==> release-image.sh"

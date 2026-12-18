@@ -20,12 +20,16 @@ step() { awk -v n="      - name: $1" '$0 == n { on = 1; print; next } /^      - 
 script() { step "$1" | awk '/^        run: \|/ { on = 1; next } on { sub(/^          /, ""); print }'; }
 
 echo "==> intel.yml"
-canaries="Sync registry name lists|Check Bench dataset pins|Diff the catalog against MITRE ATLAS"
-echo "$canaries" | tr '|' '\n' | while IFS= read -r n; do
+# Not `echo | while`: a loop in a pipeline runs in a subshell, where a
+# failed check would not reach $fail.
+for n in "Sync registry name lists" "Check Bench dataset pins" "Diff the catalog against MITRE ATLAS"; do
   step "$n" >"$work/step"
   name="canary [$n] is continue-on-error"; check grep -q '^        continue-on-error: true' "$work/step"
   name="canary [$n] has an id the issue step reads"; check grep -q '^        id: [a-z]' "$work/step"
 done
+name="the workflow's token is read-only"; check grep -qx 'permissions: read-all' "$wf"
+name="the job may write issues and nothing else"
+if [ "$(awk '/^    permissions:/ { on = 1; next } on && /^      / { print; next } { on = 0 }' "$wf")" = "$(printf '      contents: read\n      issues: write')" ]; then ok "$name"; else ko "$name"; fi
 step "Sync advisories" >"$work/step"
 name="the advisory sync itself is not continue-on-error"; if grep -q '^        continue-on-error' "$work/step"; then ko "$name"; else ok "$name"; fi
 script "Sync registry name lists" >"$work/s"
@@ -38,8 +42,9 @@ for c in names bench atlas; do
   name="the issue step takes the outcome of $c through env:"; check grep -qE "^          [A-Z]+_OUTCOME: \\$\\{\\{ steps\\.$c\\.outcome \\}\\}" "$work/step"
 done
 step "Fail when a canary failed" >"$work/step"
-name="a last step turns the job red when a canary failed"; check grep -q "steps.names.outcome == 'failure'" "$work/step"
-name="  for the bench and ATLAS canaries too"; check sh -c "grep -q \"steps.bench.outcome == 'failure'\" '$work/step' && grep -q \"steps.atlas.outcome == 'failure'\" '$work/step'"
+name="a last step turns the job red when a canary failed"
+check grep -qF "if: \${{ !cancelled() && (steps.names.outcome == 'failure' || steps.bench.outcome == 'failure' || steps.atlas.outcome == 'failure') }}" "$work/step"
+name="  and its script exits non-zero"; if script "Fail when a canary failed" | bash -e >/dev/null 2>&1; then ko "$name"; else ok "$name"; fi
 name="  and it comes after the issue step"; check [ "$(grep -n 'name: Fail when a canary failed' "$wf" | cut -d: -f1)" -gt "$(grep -n "name: $issue" "$wf" | cut -d: -f1)" ]
 
 # No ${{ }} inside any run script: step output and inputs reach a shell line
@@ -65,6 +70,7 @@ chmod +x "$work/bin/gh"
 run() {
   rm -rf "$work/r"; mkdir -p "$work/r/gh"; cd "$work/r"
   if [ "$5" = 1 ]; then printf 'advisories: **3 new**\n' >intel.md; else printf 'advisories: **0 new**\n' >intel.md; fi
+  [ ! -f "$work/extra" ] || cat "$work/extra" >>intel.md
   status=0
   env PATH="$work/bin:$PATH" GH_DIR="$work/r/gh" GITHUB_STEP_SUMMARY="$work/r/summary" GITHUB_REPOSITORY=o/r \
     NAMES_OUTCOME="$1" BENCH_OUTCOME="$2" ATLAS_OUTCOME="$3" RUN_URL=https://example.test/run/1 \
@@ -101,6 +107,18 @@ name="  as skipped"; check body_has "MITRE ATLAS diff: skipped"
 run 'success$(touch /tmp/intel-pwned-$$)' success success true 0 ""
 name="an outcome value with shell syntax is data"; check issued
 name="  and ran nothing"; if ls /tmp/intel-pwned-* >/dev/null 2>&1; then ko "$name"; rm -f /tmp/intel-pwned-*; else ok "$name"; fi
+# Advisory text is not ours: an @name in a summary or a scoped npm package
+# notifies nobody, and a report past GitHub's body limit is cut, not lost.
+printf '| [MAL-1](u) | high | **malicious** | @someone/pkg | ping @octocat and @org/team |\n' >"$work/extra"
+run success success success true 1 ""
+name="an @name in the report is not a mention"; if grep -qE '@[A-Za-z0-9]' "$work/r/gh/body0"; then ko "$name"; else ok "$name"; fi
+name="  and still reads as the name"; check body_has "octocat"
+awk 'BEGIN { for (i = 0; i < 3000; i++) printf "| [GHSA-%04d](u) | high | vulnerability | pkg | a long summary of an advisory |\n", i }' >"$work/extra"
+run failure success success true 1 ""
+rm -f "$work/extra"
+name="a report past the body limit is cut"; check [ "$(wc -c <"$work/r/gh/body0")" -le 61000 ]
+name="  keeps the canary section"; check body_has "Registry name lists (CG-CODE-004): failure"
+name="  and says where the rest is"; check body_has "cut at 60000 bytes"
 GH_FAIL_FIRST=1 run success failure success true 0 ""
 name="when the labelled issue cannot be made, one without the label is"; check [ -f "$work/r/gh/call1" ]
 name="  and the retry does not carry the label"; if grep -q -- --label "$work/r/gh/call1"; then ko "$name"; else ok "$name"; fi

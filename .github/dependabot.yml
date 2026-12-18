@@ -12,6 +12,16 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # The composite actions users run pin actions too; the entry at / reads
+  # only .github/workflows, so each action directory has its own (B539).
+  - package-ecosystem: github-actions
+    directory: /actions/scan
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /actions/redteam
+    schedule:
+      interval: weekly
   # npm lockfiles: the TypeScript Scan API client (TypeScript, its only and
   # dev dependency) and the Backstage console plugin (B390).
   - package-ecosystem: npm

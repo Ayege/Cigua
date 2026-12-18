@@ -93,8 +93,11 @@ After goreleaser builds the archives, the release workflow and its dry run
 run `hack/release-archive-check.sh dist` (B369): one archive for each of
 linux and darwin on amd64 and arm64, each listing `cigua`,
 `cigua-agent-config-scanner` and `plugins/pickle-scanner/scanner.py` by exact
-name, the paths `install-cigua.sh` extracts. `hack/release-check-test.sh`
-keeps the list equal to the installer's.
+name, the paths `install-cigua.sh` extracts. `goreleaser release` publishes
+as it builds, so the release job checks a snapshot built with the same
+goreleaser first and stops before anything is published, then checks the
+published archives before it attests them. `hack/release-check-test.sh`
+keeps the list equal to the installer's, both ways.
 
 ### `install-cigua.sh`
 

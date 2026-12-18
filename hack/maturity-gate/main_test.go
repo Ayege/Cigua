@@ -158,8 +158,10 @@ func TestIncubatingEntryNeedsAnExistingADR(t *testing.T) {
 
 // dependabotEcosystem names the Dependabot ecosystem that updates a file of
 // this name, or "" when the file is not a dependency manifest: go.mod, the
-// npm and uv lockfiles, pip requirements files and Dockerfiles (Dockerfile,
-// Dockerfile.name, name.dockerfile; a .dockerignore beside one is not).
+// npm and uv lockfiles, pip requirements files, Dockerfiles (Dockerfile,
+// Dockerfile.name, name.dockerfile; a .dockerignore beside one is not) and
+// composite actions (action.yml), whose pins the github-actions entry at /
+// does not read.
 func dependabotEcosystem(name string) string {
 	lower := strings.ToLower(name)
 	switch {
@@ -169,6 +171,8 @@ func dependabotEcosystem(name string) string {
 		return "npm"
 	case name == "uv.lock":
 		return "uv"
+	case name == "action.yml" || name == "action.yaml":
+		return "github-actions"
 	case strings.HasPrefix(lower, "requirements") && strings.HasSuffix(lower, ".txt"):
 		return "pip"
 	case strings.HasSuffix(lower, ".dockerignore"):
@@ -184,7 +188,8 @@ func TestDependabotEcosystemOfAFile(t *testing.T) {
 		"go.mod": "gomod", "package-lock.json": "npm", "uv.lock": "uv",
 		"requirements.txt": "pip", "requirements-dev.txt": "pip", "Requirements.TXT": "pip",
 		"Dockerfile": "docker", "Dockerfile.modelscan": "docker", "dockerfile": "docker", "api.dockerfile": "docker",
-		"Dockerfile.dockerignore": "", "go.sum": "", "requirements.md": "", "pyproject.toml": "",
+		"action.yml": "github-actions", "action.yaml": "github-actions",
+		"Dockerfile.dockerignore": "", "go.sum": "", "requirements.md": "", "pyproject.toml": "", "actions.yml": "",
 	} {
 		if got := dependabotEcosystem(name); got != want {
 			t.Errorf("dependabotEcosystem(%q) = %q, want %q", name, got, want)
@@ -192,8 +197,8 @@ func TestDependabotEcosystemOfAFile(t *testing.T) {
 	}
 }
 
-// B390, B539: every Go module, npm and uv lockfile, pip requirements file and
-// Dockerfile in the tree has a Dependabot entry of its ecosystem for its
+// B390, B539: every Go module, npm and uv lockfile, pip requirements file,
+// Dockerfile and composite action in the tree has a Dependabot entry of its ecosystem for its
 // directory, so a new one gets dependency update pull requests too.
 func TestDependabotCoversGoModulesAndNpmLockfiles(t *testing.T) {
 	root := filepath.Join("..", "..")

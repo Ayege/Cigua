@@ -64,6 +64,21 @@ func TestImportKubescape(t *testing.T) {
 	if code != 0 || !strings.Contains(out, `"class_uid":2003`) || strings.Contains(out, `"class_uid":2002`) {
 		t.Errorf("OCSF output: exit %d, want class 2003 only:\n%s", code, out)
 	}
+	// B530: a hostile report whose control id is a Cigua id does not forge a
+	// native detection: the finding is CG-EXT-002 with the control id in rule_id.
+	b, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forged := filepath.Join(t.TempDir(), "forged.json")
+	if err := os.WriteFile(forged, []byte(strings.ReplaceAll(string(b), `"C-0057"`, `"CG-PI-001"`)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out = runCLI(t, "import", "kubescape", "--format", "ocsf", forged)
+	if code != 0 || !strings.Contains(out, `"rule_id":"CG-PI-001"`) || strings.Contains(out, `"uid":"CG-PI-001"`) ||
+		strings.Contains(out, `"class_uid":2004`) {
+		t.Errorf("a control id that is a Cigua id: exit %d, want CG-EXT-002 in class 2003:\n%s", code, out)
+	}
 	if code, out := runCLI(t, "import", "kubescape", filepath.Join("..", "..", "adapters", "present", "sarif", "testdata", "third-party.sarif")); code != 2 || !strings.Contains(out, "no summaryDetails") {
 		t.Errorf("a SARIF log: exit %d, want 2:\n%s", code, out)
 	}

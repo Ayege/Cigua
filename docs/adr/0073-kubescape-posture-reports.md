@@ -81,8 +81,11 @@ the SARIF of a cluster scan holds none of its findings, and
   Cigua's own posture findings and not among vulnerabilities. This amends
   the first version of this decision, which gave them `CG-EXT-001` (OCSF
   2002, vulnerability finding) (B530). `app.ImportFindings` picks the id
-  from the posture category the Kubescape reader sets; SARIF results keep
-  `CG-EXT-001`.
+  from the posture category the Kubescape reader sets, whatever the control
+  id says: a hostile report whose control id is a Cigua id (`CG-PI-001`)
+  still gives `CG-EXT-002`, with that id in `rule_id`, so it cannot forge a
+  native detection in the SIEM, a PolicyReport or anything keyed on the id.
+  SARIF results keep `CG-EXT-001` and the catalog id a log names (T248).
 - The operator does not read Kubescape reports: in the cluster, Kubescape's
   own operator reports its results.
 
