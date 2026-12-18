@@ -19,14 +19,22 @@ const maxWrites = 32
 // or by a command that writes the file it is given (writers, B374), in the
 // line itself and in the command lines of the launchers it runs (sh -c,
 // cmd /c, PowerShell -Command), up to maxUnwrapDepth levels (B244), each
-// file once and at most maxWrites. The line is read with no escape
+// file once and at most maxWrites. whole is false when the line writes more
+// files or nests more launchers than that: the files returned are then not
+// all it writes, and the caller fails closed. The line is read with no escape
 // character, so a Windows path keeps its backslashes. Devices (/dev/null,
 // NUL) are not files.
-func commandWrites(line string) []string {
-	var out []string
+func commandWrites(line string) (out []string, whole bool) {
+	whole = true
 	add := func(files ...string) {
 		for _, f := range files {
-			if len(out) < maxWrites && !isDevice(f) && !slices.Contains(out, f) {
+			switch {
+			case !whole:
+				return
+			case isDevice(f) || slices.Contains(out, f):
+			case len(out) == maxWrites:
+				whole = false
+			default:
 				out = append(out, f)
 			}
 		}
@@ -41,7 +49,11 @@ func commandWrites(line string) []string {
 			name, args := CommandName(c.words[0]), c.words[1:]
 			if name == "tee" || name == "tee-object" {
 				add(teeFiles(args)...)
-			} else if inner, _, ok := unwrap(name, args); ok && depth < maxUnwrapDepth {
+			} else if inner, _, ok := unwrap(name, args); ok {
+				if depth == maxUnwrapDepth {
+					whole = false
+					return
+				}
 				walk(inner, depth+1)
 			} else {
 				add(writtenBy(name, args)...)
@@ -49,7 +61,7 @@ func commandWrites(line string) []string {
 		}
 	}
 	walk(commandWords(line, 0, true), 0)
-	return out
+	return out, whole
 }
 
 // teeFiles are the files tee writes: its operands (GNU tee, and PowerShell's
@@ -344,7 +356,7 @@ var (
 func pythonWrites(code string) []string {
 	var out []string
 	for _, rx := range []*regexp.Regexp{pyOpen, pyWrite} {
-		for _, m := range rx.FindAllStringSubmatch(code, maxWrites) {
+		for _, m := range rx.FindAllStringSubmatch(code, maxWrites+1) {
 			out = append(out, m[1])
 		}
 	}
