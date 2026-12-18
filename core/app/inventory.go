@@ -153,16 +153,19 @@ const AttrAssetID = "asset_id"
 // resource location is an asset's takes that asset's kind, name and
 // asset_id, as a posture finding has them, and the others are left out and
 // counted. Of several assets at one location the first is used. The
-// findings passed in are not changed.
+// findings passed in are not changed. A finding's location was cleaned and
+// capped when it was imported (ImportFindings, domain.Finding.Capped), so an
+// asset's is cleaned and capped the same way to be compared with it (B533).
 func FindingsOnAssets(fs []domain.Finding, assets []domain.Asset) (kept []domain.Finding, dropped int) {
 	at := make(map[string]domain.Asset, len(assets))
 	for _, a := range assets {
-		if _, ok := at[a.Location]; !ok {
-			at[a.Location] = a
+		k := importedLocation(a.Location)
+		if _, ok := at[k]; !ok {
+			at[k] = a
 		}
 	}
 	for _, f := range fs {
-		a, ok := at[f.Resource.Location]
+		a, ok := at[importedLocation(f.Resource.Location)]
 		if !ok || f.Resource.Location == "" {
 			dropped++
 			continue
@@ -176,6 +179,11 @@ func FindingsOnAssets(fs []domain.Finding, assets []domain.Asset) (kept []domain
 		kept = append(kept, f)
 	}
 	return kept, dropped
+}
+
+// importedLocation is a location as an imported finding has it.
+func importedLocation(loc string) string {
+	return domain.CapFieldN(StripInvisible(loc), domain.MaxTextBytes)
 }
 
 // EvaluatePosture applies Rego posture rules to assets and returns findings.

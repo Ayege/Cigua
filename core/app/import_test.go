@@ -76,3 +76,68 @@ func (i *testImporter) Format() string { return "test" }
 func (i *testImporter) Import(context.Context, io.Reader) ([]ports.ImportedFinding, error) {
 	return i.out, i.err
 }
+
+// B533: an imported text is capped on every field (the remediation too) and
+// loses its format characters: a bidirectional override or isolate, a
+// zero-width or tag character reorders or hides what an operator reads in a
+// finding table. A location a Kubernetes object gives, with a long name, is
+// not cut before FindingsOnAssets joins it to its asset.
+func TestImportedTextsAreClean(t *testing.T) {
+	bidi := "\u202e" // right-to-left override
+	zw := "\u200b"   // zero width space
+	tag := "\U000e0041"
+	long := strings.Repeat("y", 3000)
+	in := ports.ImportedFinding{RuleID: "R" + zw + "1", Tool: "to" + bidi + "ol",
+		Finding: domain.Finding{Title: "ti" + bidi + "tle", Message: "mes" + zw + "sage\nline two" + tag, Remediation: long + bidi,
+			Evidence: long, Resource: domain.Resource{Kind: "Dep" + zw, Name: "na" + bidi + "me", Location: "ns/dep/na" + zw + "me"},
+			Attributes: map[string]string{"k" + bidi: "v" + zw}}}
+	uc := &ImportFindings{Importer: importerOf(in), Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
+	fs, err := uc.Import(context.Background(), strings.NewReader(""))
+	if err != nil || len(fs) != 1 {
+		t.Fatalf("got %+v, %v", fs, err)
+	}
+	f := fs[0]
+	for name, v := range map[string]string{"title": f.Title, "message": f.Message, "remediation": f.Remediation, "evidence": f.Evidence,
+		"source": f.Source, "kind": f.Resource.Kind, "name": f.Resource.Name, "location": f.Resource.Location, "rule_id": f.Attributes["rule_id"]} {
+		if strings.ContainsAny(v, bidi+zw+tag) {
+			t.Errorf("%s keeps a format character: %q", name, v)
+		}
+	}
+	for k, v := range f.Attributes {
+		if strings.ContainsAny(k+v, bidi+zw) {
+			t.Errorf("attribute %q=%q keeps a format character", k, v)
+		}
+	}
+	if len(f.Remediation) > domain.MaxTextBytes || len(f.Evidence) > domain.MaxFieldBytes {
+		t.Errorf("remediation %d bytes, evidence %d bytes: not capped", len(f.Remediation), len(f.Evidence))
+	}
+	if f.Title != "title" || f.Message != "message\nline two" || f.Resource.Location != "ns/dep/name" || f.Attributes["k"] != "v" {
+		t.Errorf("texts changed beyond the format characters: %+v", f)
+	}
+}
+
+func TestImportedLongLocationStillJoinsItsAsset(t *testing.T) {
+	name := strings.Repeat("n", 253) // a Kubernetes name is at most 253 bytes
+	loc := ObjectLocation("team-a", "Deployment", name)
+	if len(loc) <= 256 {
+		t.Fatalf("setup: location is %d bytes", len(loc))
+	}
+	in := ports.ImportedFinding{RuleID: "C-0017", Finding: domain.Finding{Title: "C-0017", Resource: domain.Resource{Kind: "Deployment", Name: name, Location: loc}}}
+	uc := &ImportFindings{Importer: importerOf(in), Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
+	fs, err := uc.Import(context.Background(), strings.NewReader(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset := domain.Asset{ID: "agent-1", Kind: domain.AssetAgent, Name: name, Location: loc}
+	if kept, dropped := FindingsOnAssets(fs, []domain.Asset{asset}); len(kept) != 1 || dropped != 0 {
+		t.Fatalf("a finding on an object with a long name was left out: kept %d, dropped %d (location %d bytes)", len(kept), dropped, len(fs[0].Resource.Location))
+	}
+	// An asset whose location holds a character the finding lost still joins
+	// it, and two assets cut to the same text do not shift a finding to the
+	// wrong one: the first stays the one used (as for equal locations).
+	odd := domain.Asset{ID: "a2", Kind: domain.AssetAgent, Name: "x", Location: "ns/deployment/a\u200bb"}
+	f := domain.Finding{Resource: domain.Resource{Location: "ns/deployment/ab"}}
+	if kept, _ := FindingsOnAssets([]domain.Finding{f}, []domain.Asset{odd}); len(kept) != 1 {
+		t.Fatalf("the cleaned location did not join the asset it names")
+	}
+}

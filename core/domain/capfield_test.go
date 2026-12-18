@@ -56,6 +56,11 @@ func TestCappedRecords(t *testing.T) {
 		f.Title != "t" || f.Resource.Kind != "content" {
 		t.Fatalf("finding not capped: %+v", f)
 	}
+	// Remediation and evidence are capped too (B533).
+	r := Finding{Remediation: longText + longText, Evidence: longText}.Capped()
+	if len(r.Remediation) > MaxTextBytes || len(r.Evidence) > MaxFieldBytes {
+		t.Fatalf("remediation %d, evidence %d bytes", len(r.Remediation), len(r.Evidence))
+	}
 	e := DecisionEvent{Agent: long, Session: long, Route: long, RequestID: long, Server: long, Tool: long, Actor: long,
 		Reasons: []string{longText, "ok"}, TaintedArgs: []string{long}, Destinations: []string{long}, OffAllowlist: []string{long},
 		UnexplainedArgs: []string{long}, UnsourcedIDs: []string{long}, FlowHits: []string{longText}, Time: time.Unix(1, 0)}.Capped()

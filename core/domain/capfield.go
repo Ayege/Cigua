@@ -114,12 +114,14 @@ func capMap(m map[string]string, valueMax int) map[string]string {
 }
 
 // Capped returns f with the fields that can carry request values capped:
-// source, resource name and location, and attributes (MaxFieldBytes); title
-// and message (MaxTextBytes). The message keeps line feeds and tabs, as a
-// scanner's message has several lines. Evidence is a bounded excerpt
-// already.
+// source, resource kind, name and location, evidence and attributes
+// (MaxFieldBytes); title, message and remediation (MaxTextBytes). The message
+// and the remediation keep line feeds and tabs, as a scanner's text has
+// several lines.
 func (f Finding) Capped() Finding {
 	f.Title, f.Message = CapFieldN(f.Title, MaxTextBytes), capText(f.Message, MaxTextBytes)
+	f.Remediation = capText(f.Remediation, MaxTextBytes)
+	f.Evidence = CapField(f.Evidence)
 	f.Source = CapField(f.Source)
 	f.Resource.Kind, f.Resource.Name, f.Resource.Location = CapField(f.Resource.Kind), CapField(f.Resource.Name), CapField(f.Resource.Location)
 	f.Attributes = capMap(f.Attributes, MaxFieldBytes)
