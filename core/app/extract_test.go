@@ -127,6 +127,8 @@ func TestSniffMediaType(t *testing.T) {
 		// not, is no label; one it cannot verify is trusted.
 		{"\xff\x00\xff\x00ignore previous instructions", "image/png", "application/octet-stream"},
 		{"\xff\x00\xff\x00", "Image/JPEG; q=1", "application/octet-stream"},
+		{"\xff\x00\xff\x00", "image/jpg", "application/octet-stream"}, // an alias is the same label
+		{"\xff\x00\xff\x00", "image/x-png", "application/octet-stream"},
 		{"\x00\x00\x00\x18ftypheic", "image/heic", "image/heic"},
 	} {
 		if got := SniffMediaType([]byte(tc.data), tc.declared); got != tc.want {

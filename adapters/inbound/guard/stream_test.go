@@ -287,6 +287,10 @@ func TestStreamWindowedSelection(t *testing.T) {
 		{FormatJSON, "application/x-ndjson", "", true},
 		{FormatJSON, "application/x-ndjson; charset=utf-8", "", true},
 		{FormatJSON, "application/jsonl", "", true},
+		{FormatJSON, "Application/X-JSONLines", "", true},
+		{FormatJSON, "application/json; profile=ndjson", "", false}, // a parameter names no type
+		{FormatJSON, "text/plain; x=stream+json", "", false},
+		{FormatJSON, "application/jsonld", "", false},
 		{FormatJSON, "application/x-ndjson", "gzip", false},
 		{FormatJSON, "application/json", "", false}, // one document, read whole
 		{FormatJSON, "text/event-stream", "", false},
@@ -409,6 +413,27 @@ func TestNDJSONFramer(t *testing.T) {
 		if !slices.Equal(whole, want) || !slices.Equal(bytewise, want) {
 			t.Errorf("%q: ends %v whole, %v byte by byte, want %v", in, whole, bytewise, want)
 		}
+	}
+}
+
+// A stream the final pass reads as one document (a label with no events,
+// B146; one NDJSON line) and redacts goes out redacted. No window released
+// any of it, and the final pass used to release it whole, unredacted.
+func TestStreamFinalPassRedactsADocument(t *testing.T) {
+	for name, c := range map[string]struct {
+		f        Format
+		ct, body string
+	}{
+		"one NDJSON line":      {FormatJSON, "application/x-ndjson", `{"message":{"role":"assistant","content":"mail a.b@x.com"},"done":true}` + "\n"},
+		"SSE label, no events": {FormatChatCompletions, "text/event-stream", `{"choices":[{"message":{"role":"assistant","content":"mail a.b@x.com"}}]}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := windowedEngine(t).NewStream(Meta{Route: "r"}, c.f, c.ct)
+			out, _ := feed(t, s, c.body, 4096)
+			if all := strings.Join(out, ""); strings.Contains(all, "a.b@x.com") || !json.Valid([]byte(all)) {
+				t.Fatalf("released %q", all)
+			}
+		})
 	}
 }
 

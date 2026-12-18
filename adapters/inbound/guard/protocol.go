@@ -2030,12 +2030,22 @@ func allJSON(lines [][]byte) bool {
 	return true
 }
 
-// isNDJSONType reports a newline-delimited JSON content type: Ollama sends
-// application/x-ndjson; application/jsonl and application/stream+json are
-// the other names of the format.
+// ndjsonTypes are the media types of newline-delimited JSON: Ollama sends
+// application/x-ndjson; jsonl, jsonlines and stream+json are the format's
+// other names.
+var ndjsonTypes = map[string]bool{
+	"application/x-ndjson": true, "application/ndjson": true,
+	"application/jsonl": true, "application/x-jsonl": true,
+	"application/jsonlines": true, "application/x-jsonlines": true,
+	"application/stream+json": true,
+}
+
+// isNDJSONType reports a newline-delimited JSON content type. The media
+// type decides, not its parameters: application/json; profile=ndjson is
+// one document.
 func isNDJSONType(contentType string) bool {
-	ct := strings.ToLower(contentType)
-	return strings.Contains(ct, "ndjson") || strings.Contains(ct, "jsonl") || strings.Contains(ct, "jsonlines") || strings.Contains(ct, "stream+json")
+	mt, _ := mediaTypeOf(contentType)
+	return ndjsonTypes[mt]
 }
 
 // streamCall is a tool call reassembled from stream fragments.

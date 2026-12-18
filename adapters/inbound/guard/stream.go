@@ -230,12 +230,21 @@ func (s *Stream) lookBack(body []byte, ends []int) {
 
 // finish runs the final pass over the whole stream and releases what is
 // still pending, or ends the stream with an error event.
+//
+// The final pass redacts only a stream it reads as one document (a label
+// with no events, B146; one NDJSON line): one it reads as events blocks
+// instead. Nothing of such a stream was released, so the redacted body
+// goes in its place; were anything released, the stream is refused.
 func (s *Stream) finish(ctx context.Context) StreamChunk {
 	out := s.e.response(ctx, s.m, s.route, s.format, s.contentType, s.all)
 	s.state = streamDone
-	switch out.Action {
-	case domain.ActionBlock, domain.ActionRequireApproval:
+	switch {
+	case out.Action == domain.ActionBlock, out.Action == domain.ActionRequireApproval:
 		return StreamChunk{Body: s.errorEvent(out), Done: true, Outcome: &out}
+	case out.Mutated && s.base > 0:
+		return s.refuse("redaction of a stream already partly released is not supported")
+	case out.Mutated:
+		return StreamChunk{Body: out.Body, Done: true, Outcome: &out}
 	}
 	return StreamChunk{Body: s.pending, Done: true, Outcome: &out}
 }
@@ -393,7 +402,7 @@ func (f *ndjsonFramer) parse(fm Format, events []byte) (*parsed, error) {
 // stream: its protocol's (streamError), or for NDJSON the error line that
 // Ollama's clients raise.
 func (s *Stream) errorEvent(out Outcome) []byte {
-	if isNDJSONType(s.contentType) {
+	if _, ok := s.frames.(*ndjsonFramer); ok {
 		d, _ := json.Marshal(map[string]string{"error": blockMessage(out)})
 		return append(d, '\n')
 	}

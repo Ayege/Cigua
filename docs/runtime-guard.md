@@ -520,8 +520,9 @@ Windowed applies to identity-encoded token streams: Chat Completions, Open
 Responses, Anthropic Messages, Gemini (`alt=sse`) and Cohere SSE, and the
 Bedrock ConverseStream and InvokeModelWithResponseStream event streams,
 whose message preludes are checked as they arrive (a broken one ends the
-stream at once; B276), and NDJSON streams (`application/x-ndjson`,
-`jsonl`, `stream+json`) on a route of no known format, which is where Ollama
+stream at once; B276), and NDJSON streams (the media type
+`application/x-ndjson`, `ndjson`, `jsonl`, `jsonlines` or `stream+json`,
+not a parameter) on a route of no known format, which is where Ollama
 and Cohere v1 sit: a line ends at a newline, a last line with no newline is
 released with the final pass, a line longer than the window is held until it
 ends, and a line that is not JSON refuses the stream (B440). MCP, A2A, a
