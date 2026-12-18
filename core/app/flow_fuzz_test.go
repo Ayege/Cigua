@@ -117,11 +117,12 @@ func FuzzFlowAssess(f *testing.F) {
 			line := "echo " + payload + " " + value
 			call := domain.ToolCall{Agent: "a", Session: "s", Tool: "act", Arguments: map[string]any{"cmd": line}}
 			if facts := fl.tr.Assess(ctx, pol, call); slices.Contains(facts.TaintedArgs, "cmd") {
-				if err := fl.tr.MarkWritten(ctx, pol, call, facts); err != nil {
-					t.Fatal(err)
+				files, whole := commandWrites(line)
+				if err := fl.tr.MarkWritten(ctx, pol, call, facts); (err == nil) != whole {
+					t.Fatalf("MarkWritten(%q) = %v, all writes read: %v", line, err, whole)
 				}
-				for _, w := range commandWrites(line) {
-					if len(norm(w)) < minValueLen {
+				for _, w := range files {
+					if !whole || len(norm(w)) < minValueLen {
 						continue
 					}
 					if got := fl.assess(pol, "s", "act", map[string]any{"p": w}); !slices.Contains(got.TaintedArgs, "p") {

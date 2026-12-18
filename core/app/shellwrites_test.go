@@ -49,8 +49,8 @@ func TestCommandWrites(t *testing.T) {
 		{`sh -c 'd""d of=/tmp/q4.sh'; t"e"e /tmp/q5.sh; p"y"thon3 -c 'open("/tmp/q6.sh", "w")'`, []string{"/tmp/q4.sh", "/tmp/q5.sh", "/tmp/q6.sh"}},
 		{`sh -c "c\url -o /tmp/q7.sh x"; cmd /c c^url -o C:\t\q8.sh x; pwsh -c "Out-F` + "`" + `ile q9.ps1"`, []string{"/tmp/q7.sh", `C:\t\q8.sh`, "q9.ps1"}},
 	} {
-		if got := commandWrites(c.line); !slices.Equal(got, c.want) {
-			t.Errorf("commandWrites(%q) = %q, want %q", c.line, got, c.want)
+		if got, whole := commandWrites(c.line); !whole || !slices.Equal(got, c.want) {
+			t.Errorf("commandWrites(%q) = %q (whole %v), want %q", c.line, got, whole, c.want)
 		}
 	}
 }

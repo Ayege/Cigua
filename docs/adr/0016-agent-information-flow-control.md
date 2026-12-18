@@ -505,9 +505,17 @@ A file marked this way is tainted exactly like a redirected one. Still not
 covered: `curl -O` and `wget` without `-O` (the name comes from the URL),
 a copy into an existing directory named without a separator, PowerShell's
 `cp`/`mv` aliases with `-Destination`, `sed -i`, `tar`, `unzip`, `git
-clone`, and code the agent runs from a file or in another language.
+clone`, launchers that are not unwrapped (`xargs`, `nice -n1`, `busybox`),
+`curl --output-dir`, and code the agent runs from a file or in another
+language.
 
-Tests: `TestCommandWrites`, `TestFlowShellWritesAndPathSpellings`.
+A command line that writes more than 32 files, or nests more than four
+launchers, is not read to its end. With untrusted values in it the call is
+blocked, as when the store cannot record a location: before, the files past
+the bound were dropped in silence, so 32 dummy redirects hid a real one.
+
+Tests: `TestCommandWrites`, `TestFlowShellWritesAndPathSpellings`,
+`TestFlowUnreadWritesAreRefused`.
 
 ## Amendment 6 (2026-12-10): identifiers no content carried (B141)
 

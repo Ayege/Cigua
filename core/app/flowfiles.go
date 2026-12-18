@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"path"
 	"slices"
 	"strings"
@@ -23,14 +24,20 @@ import (
 // Reading the file back needs nothing new: a tool result is untrusted
 // whatever the tool's class.
 
+// errUnreadWrites is returned for a command line that writes more than
+// maxWrites files or nests launchers deeper than maxUnwrapDepth: dummy writes
+// or wrappers must not hide the file that matters.
+var errUnreadWrites = errors.New("the command writes more files, or nests more launchers, than are read")
+
 // MarkWritten records the written locations of call when its facts f show
 // untrusted values: a tainted argument, a saturated value set, or (explained
 // mode, after untrusted content) an argument nothing explains. The locations
 // are its writesTo arguments and, for a privileged call (code execution, and
 // every tool the policy does not name), the files its string arguments
 // write by redirection, tee or a command that writes a file it is given
-// (commandWrites). A store error is returned: the caller fails closed,
-// since a location it could not record would launder the value.
+// (commandWrites). A store error, and a command line whose writes are not all
+// read (errUnreadWrites), is returned: the caller fails closed, since a
+// location it could not record would launder the value.
 func (t *ProvenanceTracker) MarkWritten(ctx context.Context, pol domain.AgentPolicy, call domain.ToolCall, f FlowFacts) error {
 	if t == nil || t.Store == nil || call.Hosted || f.StoreError {
 		return nil
@@ -45,6 +52,7 @@ func (t *ProvenanceTracker) MarkWritten(ctx context.Context, pol domain.AgentPol
 		return nil
 	}
 	var vals []nsv
+	all := true
 	for _, name := range tc.WritesTo {
 		walkLeaves(call.Arguments[name], func(v any) {
 			if s, _, ok := scalar(v); ok {
@@ -56,12 +64,17 @@ func (t *ProvenanceTracker) MarkWritten(ctx context.Context, pol domain.AgentPol
 		for _, name := range sortedArgNames(call.Arguments) {
 			walkLeaves(call.Arguments[name], func(v any) {
 				if s, ok := v.(string); ok {
-					for _, w := range commandWrites(s) {
+					files, whole := commandWrites(s)
+					all = all && whole
+					for _, w := range files {
 						vals = append(vals, locationValues(w)...)
 					}
 				}
 			})
 		}
+	}
+	if !all {
+		return errUnreadWrites
 	}
 	if len(vals) == 0 {
 		return nil
