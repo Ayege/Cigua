@@ -5,6 +5,42 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (registries, broker and worker, 2026-12-17)
+
+- A scan the worker was asked for that does not complete is recorded as a
+  `scan_failed` decision (action block), in the store and on the bus, and
+  answered 5xx when that record cannot be published. Before, the request
+  answered 202 and an artifact that was never scanned looked clean. New
+  `scan-failures` view. The record and the log name a URL without its user
+  info and query (ADR-0046 amendment, T273, B519).
+- The guard's broker client follows no redirect and refuses a `-broker` URL
+  that is not https, so a mint request's token is never sent in clear or to
+  another host. **Upgrade note:** a plain-http `-broker` URL stops the guard
+  at start (T110, B372).
+
+### Added (registries, broker and worker, 2026-12-17)
+
+- A RedTeamCampaign can probe a TargetAdapter plugin (`spec.targetPlugin`)
+  and run `api: bedrock` (`awsCredentialsSecret`, `region`) and `api: http`
+  (`bodyTemplate`, `responsePath`). Credentials come from a Secret only.
+  The CRD and the operator refuse a campaign that cannot run
+  (`Ready=False`, `InvalidSpec`). **Upgrade note:** apply the CRDs before
+  the chart. New flag `cigua redteam run --body-template-base64`
+  (ADR-0051, T274, B464).
+- Identity tokens from Docker credential helpers and `auths` entries (Azure
+  Container Registry) are exchanged for a pull token; the token goes in the
+  POST body only and is never sent to a redirect (T265, B545).
+- `docs/integrations.md` gives the egress rules a registry proxy needs, with
+  a Squid example (ADR-0037 amendment, T265, B546).
+
+### Fixed (registries, broker and worker, 2026-12-17)
+
+- OCI whiteouts are applied in container image layers, so a file a later
+  layer deletes is not reported; the fetch log names each file removed
+  (T264, B544).
+- The guard's broker client honours `HTTPS_PROXY` and `NO_PROXY` and uses
+  HTTP/2 (B372).
+
 ### Changed (backlog, 2026-12-17)
 
 - `docs/backlog.md` holds rated defects (high, medium, low), and new rows

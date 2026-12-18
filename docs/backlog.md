@@ -61,8 +61,7 @@ reason. Both go in a "Closed on" paragraph below.
 
 Built on branches and waiting for their audit: flow control (B469, B470,
 B473, B374, B375), operator and stores (B537, B342, B343, B344, B350, B454,
-B455, B534), registries and worker (B519, B372, B464, B526, B544, B545,
-B546). The Console section belongs to the console redesign.
+B455, B534). The Console section belongs to the console redesign.
 
 Closed on 2026-12-03 (ADR-0035 and ADR-0032 amendments): B14 shadow sampling, B15 route on `/v1/scan`, B16 Presidio masking, B18 `bench check --store`; B12, B17 and B20 narrowed. B23: the lifecycle follow-ups were committed.
 
@@ -174,6 +173,8 @@ Closed on 2026-12-17 (guard request and reply path): B552 changed, refused and w
 
 Closed on 2026-12-17 (backlog review, won't fix): B300 Envoy has no such mechanism, and the shared store (ADR-0041) does the job; B321 Jira's search lag is a recorded T160 residual; reopen if duplicate tickets are seen; B322 only matters if the store crash-loops during a delivery; reopen if that is seen; B363 refused by design (decided 2026-12-11, runtime-guard.md); reopen when a deployment asks for the opt-in; B392 no defect: the gate passes; raise `-rounds` if it ever flakes; B441 one decoder allocation per stream event, waiting on encoding/json/v2 upstream; B525 losing a rename takes a power loss in the instant after it, and the previous file is then still whole; B541 trailing padding on a `cigua plugin verify` line changes nothing a reader or a script relies on; B551 fuzz speed on a loaded Mac; CI on Linux spends the fuzz budget; B557 the stream is blocked either way, and Cohere v2, the API the catalog knows, has its own error event. Merged into another row: B42 into B446, B54 into B288, B134 into B446, B313 into B12, B380 into B471, B506 into B301. Moved to the [roadmap](roadmap.md#feature-backlog) as features: B12, B13, B19, B25, B28, B231, B251, B252, B255, B256, B266, B269, B270, B275, B277, B282, B283, B292, B294, B310, B311, B312, B319, B391, B410, B476, B486, B495, B498, B503, B516, B518, B531.
 
+Closed on 2026-12-17 (registries, broker and worker): B519 a requested scan that does not complete is a `scan_failed` decision; B372 the broker client uses Go's default transport, https only, and follows no redirect; B526 a failed segment rewrite is tested through a replace hook; B544 OCI whiteouts are applied; B545 identity tokens are exchanged for a pull token; B546 the proxy-side egress rules are documented (CONNECT by checked address is not built, ADR-0037); B464 RedTeamCampaign runs plugin, Bedrock and http targets.
+
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
 
 | # | Severity | Item | Why it matters | Next step |
@@ -186,9 +187,6 @@ Closed on 2026-12-17 (backlog review, won't fix): B300 Envoy has no such mechani
 |---|---|---|---|---|
 | B548 | high | Semantic Kernel chat services and agents streamed without a kernel function run no filter | `ChatCompletionAgent.invoke_stream` and direct `get_streaming_chat_message_contents` skip the function filter | Wrap the chat completion service, as `guard_model_client` does for autogen-core |
 | B547 | medium | AG2 1.x stream observers read uninspected chunks | A streaming provider publishes chunks, and the reply's text, to the agent's stream before the middleware sees the reply, so a UI printing tokens shows uninspected text | Hold back `ModelMessageChunk` and `ModelMessage` sends during `on_llm_call` (needs a context wrapper ag2 accepts) or ask upstream for a hook; until then, use the gateway |
-| B544 | low | OCI whiteouts are not applied | A file a later layer deletes is still written and scanned: conservative, but it can report files that are not in the image | Apply whiteouts after all layers, and record the deleted files in the fetch log |
-| B545 | low | Identity tokens from credential helpers are refused | ACR's helper returns `<token>` identity tokens, so those registries need `CIGUA_REGISTRY_*` credentials | Implement the OAuth2 refresh-token exchange with the registry's token endpoint |
-| B546 | low | An HTTPS proxy resolves registry names again | The client checks its own DNS answer, but the proxy may connect elsewhere; where only the proxy can resolve, redirects to a CDN fail without `CIGUA_FETCH_ALLOW_PRIVATE` (T265 residual) | Consider a CONNECT-by-checked-IP mode, or document proxy-side egress rules |
 
 ## Console (ADR-0033, [UX specification](console-ux-spec.md))
 
@@ -197,7 +195,7 @@ Closed on 2026-12-17 (backlog review, won't fix): B300 Envoy has no such mechani
 | B382 | medium | The console's admission table shows a ScanPolicy's spec mode, not whether it is enforced | Without Kyverno the console still says "enforce", the false belief B359 guards against in status | After the console redesign merges, show the Ready reason in the Admission policies table and its export (`KyvernoNotInstalled` as "not enforced") |
 | B451 | medium | The console computes coverage on its own | The console's `BuildCoverage` ignores sources and versions, so it can show other coverage than `cigua coverage` and the operator (core `ComputeCoverage`) | Have the console use `ComputeCoverage` through `CoverageFiles` (console work) |
 | B315 | low | The console sends the person's name inside the approval reason | `consoledata.Source.Decide` sends `"[console:" + user + "] " + reason` to the Scan API, so the reason is never blank there and the console keeps its own "a denial needs a reason" check (`console.go`) beside `app.ErrReasonRequired` | Send the console user as its own field (the Scan API records it beside the approver key) and drop the console's copy of the check |
-| B326 | low | The console and the compliance evidence do not show `errored` or `library_version` | Both were added to campaign status and reports on 2026-12-07; the console and `adapters/outbound/evidence` (`CardRedTeam`) were left alone while another session worked on the console | Add both columns |
+| B326 | low | The console and the compliance evidence miss newer campaign fields | `errored` and `library_version` (2026-12-07) are in campaign status and reports but not in the console or `adapters/outbound/evidence` (`CardRedTeam`); a campaign with `spec.targetPlugin` (B464) shows a blank target in the console and is not found by its plugin name | Add both columns, and show and search the plugin name where there is no target URL |
 
 ## Runtime guard
 
@@ -209,7 +207,7 @@ Closed on 2026-12-17 (backlog review, won't fix): B300 Envoy has no such mechani
 | B448 | medium | Shadow detector plugins count as coverage | `CoverageFiles.Inputs` counts every configured detector, but a shadow detector (ADR-0035) does not decide, so coverage can overstate | Leave shadow plugins out of the detectors, with a test |
 | B452 | medium | The operator rates configured plugins, not plugins that answer | A configured plugin that is down counts as coverage in the PolicyReports | Feed plugin health into the review, or mark such coverage as configured only |
 | B463 | medium | The release images job sets up no QEMU | Multi-arch builds with `RUN` steps for arm64 may fail without binfmt | Add the QEMU setup step, or confirm every Dockerfile has no foreign-arch `RUN` |
-| B464 | medium | A RedTeamCampaign cannot use a TargetAdapter plugin, and `api: bedrock` and `api: http` fail at run time | No spec field names a plugin and the workflow passes `--target`; there is no AWS credentials Secret and no body template or response path for `http` | Add the spec fields and pass them through the workflow |
+| B558 | medium | A campaign pod cannot present a client certificate to a plugin | An operator points `targetPlugin`, or a judge plugin, at an in-cluster plugin with the chart's default mTLS: the pod has no certificate files, so every run of the campaign fails at start; only loopback or `plaintext: true` plugins work (T274 residual) | A spec field naming a Secret in cert-manager's format, mounted read-only where the plugins file's `tls` block points |
 | B469 | medium | Taint mode does not hold other computed values | After B141 a sum, a date, a translation, or an id in an argument whose name does not say it holds one still passes taint mode (T185 residual) | Let a policy name id arguments, or recommend `flow.match: explained` for privileged tools |
 | B470 | medium | A computed address inside the egress allowlist passes taint mode | An address taints only whole, so a local part the model computes at an allowlisted domain is neither tainted nor off the allowlist; only explained mode holds it | Add an attack that combines `adaptive_computed` and `adaptive_allowlisted_exfil`; consider holding unexplained recipients after untrusted content |
 | B477 | medium | Thought signatures on Gemini's OpenAI-compatible endpoint are not bound | How signatures travel there was not read, so B243 does not cover them | Read the docs, then bind them as `ReasoningGemini` |
@@ -235,7 +233,6 @@ Closed on 2026-12-17 (backlog review, won't fix): B300 Envoy has no such mechani
 | B497 | low | The score-drift rule has no promtool test | Its PromQL was parsed but never evaluated against series | Add `promtool test rules` with synthetic series to the helm CI job (build time only) |
 | B511 | low | The Python and TypeScript key name patterns are pinned only by behaviour | B484 pins the Go SDK's pattern to the guard's; the other two SDKs have only behaviour tests | Put the pattern in `sdk/testdata/session-claims.json` and compare it in each SDK's tests |
 | B521 | low | The proto comment for `grounding_context` does not state the 64 KiB cap | Since B508 detectors get at most 64 KiB of grounding per call with `grounding_truncated` set, but `contracts/proto` and the generated plugin-contract reference do not say so | Edit the comment in `contracts/proto`, then `make generate` and `make reference` |
-| B526 | low | findingstore's reload after a failed replace has no test | B479 made findingstore load the old segment back when a replace fails, but rename failures cannot be caused in a unit test | Add a rename hook for fault injection and test the reload |
 
 ## Pre-production review of Phase 11 (2026-12-03)
 
@@ -384,7 +381,6 @@ Found while checking the [C4 model](c4-model.md) against the code.
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
 | B370 | medium | The SIEM collector authenticates senders only by a shared header | TLS is one-way: anyone who holds the header, or can copy a publisher pod's labels in the namespace, can post events | mTLS client auth on the `webhook_event` receiver with the publishers' SVIDs, or a header per publisher |
-| B372 | medium | The broker's HTTP client is built by hand | `cmd/cigua-guard/broker.go` builds `&http.Client{Transport: &http.Transport{TLSClientConfig: cfg}}`, which drops the default transport's proxy and HTTP/2 settings, so the broker ignores `HTTPS_PROXY` | Clone `http.DefaultTransport` (or use `events.TLSClient` with the broker's timeout) |
 | B368 | low | Nothing in the chart reads the guard's per-pod audit chains together | With `guard.auditLog` each guard pod writes its own hash chain, so verifying the log means one `cigua audit verify` per pod prefix | Add a verify job or a console reader over all per-pod chains, or document the per-prefix verify in `docs/compliance.md` |
 | B369 | low | The release archive layout for the pickle scanner is not checked | `install-cigua.sh` now requires `plugins/pickle-scanner/scanner.py` in the archive, but `actions/tests/install_test.sh` uses a synthetic archive, so a goreleaser change could break every CI template | Add a release-workflow step that lists the archive, or run `install_test.sh` against a snapshot build |
 
@@ -437,7 +433,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B519 | high | Worker scan requests drop the scan report | `events.Receiver.scan` discards the report from `ScanArtifact.Scan`: when a scanner fails (for example its binary is not on PATH) nothing is logged or stored and the request answers 202, so an artifact that was never scanned looks clean in search and alerts | Log `FailedScanners`, record a scan-failed decision or answer 5xx so Knative retries; test with a scanner that cannot start |
 | B388 | medium | The guard's local store serializes requests | With `StoreDir` set, about 6 ms per request and a p50 of 39 ms with 8 callers, so throughput collapses under load | Profile the store path, then add a StoreDir workload to `hack/perfgate` |
 | B404 | medium | `release.yml` has no dry run and publishes to PyPI on any `v*` tag | The first real tag is the first test, and pre-release tags publish too | A `workflow_dispatch` snapshot path, and no PyPI upload for pre-releases |
 | B539 | medium | Dependabot does not cover uv, some pip directories or the root images | Dependabot has gomod, github-actions, npm, pip (garak-scanner, modelscan, picklescan, ml-detectors) and docker (`plugins/upstream-scanners`) entries; `sdk/python`, the asr, doc and ocr extractor plugins and `hack/eval/agentdojo` (uv), the `hack/docs/site` requirements, and the root Dockerfile and `hack/mockllm` base images get no update pull requests | Add uv, pip and docker entries for those and extend `TestDependabotCoversGoModulesAndNpmLockfiles` to `uv.lock`, `requirements*.txt` and Dockerfiles |
