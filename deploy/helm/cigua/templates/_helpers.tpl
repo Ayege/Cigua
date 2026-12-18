@@ -194,6 +194,18 @@ plaintext: true
 {{- end -}}
 
 {{/*
+Ingress rules of a NetworkPolicy under Istio ambient (networkPolicies.ambient,
+B428): HBONE on 15008, and the kubelet's probes, which ztunnel sends from the
+link-local 169.254.7.127. Each begins on a new line, 4 spaces in.
+*/}}
+{{- define "cigua.ambientIngress" -}}
+{{- if .Values.networkPolicies.ambient }}
+    - ports: [{port: 15008, protocol: TCP}]
+    - from: [{ipBlock: {cidr: 169.254.7.127/32}}]
+{{- end }}
+{{- end -}}
+
+{{/*
 A plugin pod's TLS environment: its certificate, and the callers it accepts
 (the guard, plus the Bench job when bench.enabled and the plugin is a
 detector). Arguments: root, detector (bool).

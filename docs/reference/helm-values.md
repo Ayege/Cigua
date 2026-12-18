@@ -269,6 +269,7 @@ Credential broker (Phase 17): mints short-lived, audience-bound upstream credent
 | Key | Default | Description |
 |---|---|---|
 | `networkPolicies.enabled` | `true` |  |
+| `networkPolicies.ambient` | `false` | Istio ambient mode (B428). With the namespace enrolled (istio.io/dataplane-mode=ambient), ztunnel carries pod-to-pod traffic as HBONE on TCP 15008 and sends the kubelet's probes from 169.254.7.127, so a policy that names only the application ports blocks both: the pods never become ready and calls between them time out. true adds, to every Cigua policy that limits ingress, an ingress rule for 15008 (from any peer: ztunnel authenticates it with mTLS) and for the probe address, and to the guard's policy an egress rule for 15008. Off by default: outside ambient mode it only opens a port nothing listens on. |
 
 ## prometheusRule
 

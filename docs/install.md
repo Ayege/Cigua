@@ -77,6 +77,14 @@ namespace (`envoy-gateway-system`). If your gateway's proxies run elsewhere
 (Envoy Gateway's Gateway namespace mode, another gateway), name them:
 `--set-json 'guard.networkPolicy.extprocFrom=[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"my-gateway-ns"}}}]'`.
 
+In an Istio ambient namespace (`istio.io/dataplane-mode=ambient`), ztunnel
+carries pod-to-pod traffic as HBONE on TCP 15008 and sends the kubelet's
+probes from `169.254.7.127`, which the policies would block: the pods would
+not become ready. Set `networkPolicies.ambient=true` to admit both (an
+ingress rule for 15008 and for the probe address on each policy that limits
+ingress, and an egress rule for 15008 on the guard's). It is off by default
+(B428).
+
 Policies (SecurityProfile, GatewayPolicy, AgentPolicy, AgentQuarantine, ResponsePlaybook)
 count only in the release namespace, unless you list other namespaces in
 `operator.policyNamespaces`, for example

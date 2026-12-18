@@ -145,5 +145,6 @@ spec:
   ingress:
     - from: {{- toYaml .Values.console.allowFrom | nindent 8 }}
       ports: [{port: 8090, protocol: TCP}]
+    {{- include "cigua.ambientIngress" . }}
 {{- end }}
 {{- end }}
