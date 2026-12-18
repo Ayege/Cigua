@@ -382,7 +382,9 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   is described at most once per 30 seconds, so one that restarts in a loop
   cannot make the guard resolve `auto` on every request. The same holds for
   extractor and scanner plugins. A plugin that answered with no detection id
-  at start is asked again too (B576). Tests:
+  at start is asked again too (B576). A changed answer is logged as a
+  warning with the ref before and after, so ids a new version dropped or
+  added are named. Tests:
   `TestDetectorRestartedWithoutAnIdIsDescribedAgain`,
   `TestDetectorRestartedWithAnIdIsDescribedAgain`,
   `TestDetectorIsDescribedOnTheSlowTimer`, `TestDetectorRestartsAreDebounced`,
@@ -395,8 +397,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   detector}` (1 per id and chosen detector over the profiles in force;
   `unresolved` when no measured detector qualified, so every detector counts;
   ids outside the catalog are `other`). Before, only `cigua coverage` showed
-  it (B488). Tests: `TestAutoChoiceIsLoggedAndExported`,
-  `TestAutoChoiceUnresolvedIsExported`, `TestAutoChoiceLabelsAreBounded`.
+  it (B488). A request that began before a reload and resolves its older
+  snapshot again does not replace the choice of the configuration in force.
+  Tests: `TestAutoChoiceIsLoggedAndExported`,
+  `TestAutoChoiceUnresolvedIsExported`, `TestAutoChoiceLabelsAreBounded`,
+  `TestAutoChoiceOfAReplacedSnapshotIsNotExported`.
 - The operator's policy review no longer rates every detector plugin of the
   chart `configured` and publishes CG-POS-021 for every id in every install
   (B575): the plugins accept the guard and the Bench job only, so the
@@ -411,12 +416,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   operator reads it with the ConfigMap access it has (no new grant, nothing
   widens who may call the plugins). What is read is a claim, written by a
   guard or anyone who can patch the ConfigMap: entries are size, shape and
-  age checked and used only for plugins of the plugins file (T276). Tests:
+  age checked and used only for plugins of the plugins file (T276). Every
+  replica writes the same key of a plugin, and a guard publishes only answers
+  younger than 15 minutes, so a replica that lost a plugin does not
+  overwrite the entry of the replicas that reach it. Tests:
   `TestPluginStatusRoundTrip`, `TestPluginStatusStaleEntryReadsAsAbsent`,
   `TestPluginStatusHostileEntriesAreRefused`,
   `TestReviewRatesAPluginFromWhatTheGuardsPublished`,
   `TestReviewRatesFromAGuardsPublishedStatusUntilItIsStale`,
-  `TestGuardPublishesWhatItsPluginsAnswered`, `hack/chart-rbac-test.sh`.
+  `TestGuardPublishesWhatItsPluginsAnswered`,
+  `TestGuardDoesNotPublishAnAnswerPastTheBound`, `hack/chart-rbac-test.sh`.
 - A profile threshold below what a detector reports is no longer inert: the
   guard sends the lowest of the enabled rules' thresholds (those below 0.5)
   and the session floor as `report_floor`, which ml-detectors lowers its own
@@ -425,7 +434,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   detector that does not read `report_floor`, the plugin index can say where
   it reports from (`reportsFrom`, `readsReportFloor`) and the protection
   review (CG-POS-028, the operator's and `cigua coverage`'s) flags a
-  threshold below it as a rule that never fires (B504). Tests:
+  threshold below it as a rule that never fires, a threshold of 0.5 or more
+  below a higher stated floor included (B504). Tests:
   `TestProfileThresholdsSetTheReportFloor`,
   `TestReviewThresholdsBelowWhatDetectorsReport`,
   `TestReviewFlagsAThresholdBelowWhatAPluginReports`.
@@ -433,7 +443,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   (it was not moved for 0.3.1 or 0.4.0): a check can name `baselineDir`, and
   the chart's default check uses the image's scorecards. The check gates
   against the scorecard of its detector and suite for the version that runs,
-  else the newest release (by version, not by date or file name); a directory
+  else the newest release (by version, not by date or file name; a
+  pre-release ranks below every release); a directory
   with no such scorecard fails the check instead of gating nothing, and a
   check cannot name both `baseline` and `baselineDir` (B550). Tests:
   `TestScorecardsBaselinePicksTheNewestForTheRunningVersion`,
@@ -446,7 +457,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   `CiguaDetectionReportRateDrift` alerts when it moves more than
   `maxRateShift` (0.5, relative) from its 7-day average on a route with at
   least `minVerdicts` (200) verdicts in the hour, a detector that stopped
-  reporting included. Test: `hack/chart-prometheus-rule-test.sh`. Not tested
+  reporting included. Both drift rules divide only by a rate above zero, so a
+  quiet hour records no NaN sample, which made the 7-day average NaN and the
+  score-drift alert silent for a week. Test:
+  `hack/chart-prometheus-rule-test.sh`. Not tested
   against Prometheus itself (B497: promtool).
 
 ### Security (coverage and detector selection, 2026-12-17)

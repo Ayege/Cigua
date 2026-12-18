@@ -327,7 +327,7 @@ func (g *Guard) selection(sn *snapshot) *selection {
 			Scorecards: sn.cards, Targets: g.targets})
 	})
 	sn.sel.Store(s) // concurrent callers compute the same choice; the last store stands
-	g.chosen.report(sn, s, why)
+	g.chosen.report(sn, s, why, func() bool { return g.snap.Load() == sn })
 	return s
 }
 

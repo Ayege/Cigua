@@ -289,6 +289,9 @@ route) and `CiguaDetectionReportRateDrift` fires when it moves more than
 `minVerdicts` (200) verdicts on the route in the hour; a detector that stops
 reporting reads as -100%. Routes past the 32 the score histogram keeps are
 `other` there and have no verdict series to join, so they are not alerted.
+Both rules of the group divide only by a rate above zero: an hour with no
+score or no verdict records no sample, where 0/0 recorded NaN and made the
+7-day average NaN, and the alert silent, for a week.
 Test: `hack/chart-prometheus-rule-test.sh` (the rule text; promtool is not
 run, B497).
 

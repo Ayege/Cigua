@@ -98,13 +98,19 @@ func (s *pluginSet[C, R]) describeOne(ctx context.Context, i int, name string, d
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	first := s.at[i].IsZero()
 	s.at[i] = time.Now()
 	if reflect.DeepEqual(s.refs[i], ref) {
 		return true
 	}
+	if !first {
+		// Say what changed, so ids a new version dropped (coverage that
+		// shrank) or added (ids it is now trusted to report) are in the log.
+		slog.Warn("plugin described itself again: its answer changed", "kind", s.kind, "plugin", name,
+			"was", fmt.Sprintf("%+v", s.refs[i]), "now", fmt.Sprintf("%+v", ref))
+	}
 	s.refs[i] = ref
 	s.gen.Add(1)
-	slog.Info("plugin described itself again: its answer changed", "kind", s.kind, "plugin", name)
 	return true
 }
 

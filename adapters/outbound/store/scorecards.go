@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
 
 	"sigs.k8s.io/yaml"
@@ -276,14 +277,15 @@ func (s Scorecards) Baseline(ctx context.Context, detector, suite, running strin
 }
 
 // newerBaseline reports whether a is a better baseline than b: a release
-// beats an unversioned scorecard, a higher release a lower one, and the
-// later one wins a tie.
+// beats a pre-release (0.5.0-rc.1: not what is released, though it sorts
+// above 0.4.0), which beats an unversioned scorecard; a higher version beats
+// a lower one, and the later one wins a tie. A running pre-release still
+// gets its own scorecard (Baseline).
 func newerBaseline(a, b domain.Scorecard) bool {
-	ua, ub := unversioned(a.Version), unversioned(b.Version)
-	if ua != ub {
-		return ub
+	if ra, rb := baselineRank(a.Version), baselineRank(b.Version); ra != rb {
+		return ra > rb
 	}
-	if !ua {
+	if !unversioned(a.Version) {
 		if c := domain.CompareVersions(a.Version, b.Version); c != 0 {
 			return c > 0
 		}
@@ -292,3 +294,17 @@ func newerBaseline(a, b domain.Scorecard) bool {
 }
 
 func unversioned(v string) bool { return v == "" || v == "unversioned" }
+
+// baselineRank is 2 for a release (digits and dots, an optional leading v),
+// 1 for any other version (a pre-release, a build suffix) and 0 for an
+// unversioned scorecard.
+func baselineRank(v string) int {
+	if unversioned(v) {
+		return 0
+	}
+	n := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(v)), "v")
+	if n == "" || strings.ContainsFunc(n, func(r rune) bool { return r != '.' && (r < '0' || r > '9') }) {
+		return 1
+	}
+	return 2
+}

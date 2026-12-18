@@ -221,17 +221,19 @@ func TestReviewThresholdsBelowWhatDetectorsReport(t *testing.T) {
 		"CG-D-001": rule(0.3, false), // off
 		"CG-E-001": rule(0.6, true),  // above the floor
 		"CG-F-001": rule(0.4, true),  // two detectors, both above it: flagged at the lower floor
+		"CG-G-001": rule(0.6, true),  // above the default floor, below the only detector's stated one: flagged
 	}}
 	src := []CoverageSource{
 		{Name: "fixed", IDs: []domain.DetectionID{"CG-A-001", "CG-B-001", "CG-D-001", "CG-E-001", "CG-F-001"}, ReportsFrom: 0.5},
 		{Name: "all", IDs: []domain.DetectionID{"CG-B-001"}},
 		{Name: "fixed2", IDs: []domain.DetectionID{"CG-F-001"}, ReportsFrom: 0.45},
+		{Name: "high", IDs: []domain.DetectionID{"CG-G-001"}, ReportsFrom: 0.7},
 	}
 	var got []string
 	for _, r := range ReviewThresholds(p, src) {
 		got = append(got, r.Setting+" "+r.Severity.String())
 	}
-	want := []string{"spec.detections[CG-A-001].threshold medium", "spec.detections[CG-F-001].threshold medium"}
+	want := []string{"spec.detections[CG-A-001].threshold medium", "spec.detections[CG-F-001].threshold medium", "spec.detections[CG-G-001].threshold medium"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("risks = %v, want %v", got, want)
 	}

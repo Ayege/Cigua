@@ -512,3 +512,47 @@ func TestGuardDoesNotPublishAPluginThatNeverAnswered(t *testing.T) {
 		t.Fatalf("published %+v for a plugin that never answered", pub.got)
 	}
 }
+
+// A request that began before a reload holds the older snapshot; when a
+// plugin's answer changes it resolves that snapshot again, and its choice
+// must not replace, in the gauge, the choice of the configuration in force
+// (B488).
+func TestAutoChoiceOfAReplacedSnapshotIsNotExported(t *testing.T) {
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := lis.Addr().String()
+	_ = lis.Close() // the plugin is down at start
+	reg := prometheus.NewRegistry()
+	g, cards := autoGuardReg(t, addr, reg)
+	old := g.snap.Load()
+	if err := (store.Scorecards{Dir: cards}).Put(context.Background(), lateScorecard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	if g.snap.Load() == old {
+		t.Fatal("the reload kept the snapshot")
+	}
+	lis, err = net.Listen("tcp", addr)
+	if err != nil {
+		t.Skipf("the port was taken: %v", err)
+	}
+	s := grpc.NewServer()
+	pluginv1.RegisterDetectorServer(s, lateDetector{})
+	go func() { _ = s.Serve(lis) }()
+	t.Cleanup(s.Stop)
+	if err := g.WaitReady(context.Background(), 20*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	pinOf(g)
+	if got := selected(t, reg); len(got) != 1 || got[0] != "CG-CODE-001=late" {
+		t.Fatalf("the configuration in force chose %v, want CG-CODE-001=late", got)
+	}
+	g.selection(old) // an in-flight request on the replaced snapshot
+	if got := selected(t, reg); len(got) != 1 || got[0] != "CG-CODE-001=late" {
+		t.Fatalf("the replaced snapshot's choice was exported: %v", got)
+	}
+}
