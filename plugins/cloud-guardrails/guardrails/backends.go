@@ -247,7 +247,41 @@ func (a *Azure) Check(ctx context.Context, in Input) ([]*pluginv1.Detection, err
 			return a.shieldPrompt(ctx, part, in)
 		})
 	}
-	return perChunk(ctx, in.Text, chunkChars, requests...)
+	dets, err := perChunk(ctx, in.Text, chunkChars, requests...)
+	return azureHighestPerCategory(dets), err
+}
+
+// azureSeverity separates a harm category from its severity in a detection's
+// message.
+const azureSeverity = " severity "
+
+// azureHighestPerCategory keeps one detection per id and harm category, the
+// one with the highest severity: the message carries the severity, so the
+// same category at two severities in overlapping chunks would be two
+// detections of one id (B357). Detections that carry no severity (Prompt
+// Shields) are one per message.
+func azureHighestPerCategory(dets []*pluginv1.Detection) []*pluginv1.Detection {
+	best := map[string]*pluginv1.Detection{}
+	var order []string
+	for _, d := range dets {
+		key := d.DetectionId + " "
+		if i := strings.LastIndex(d.Message, azureSeverity); i >= 0 {
+			key += d.Message[:i]
+		} else {
+			key += d.Message
+		}
+		if cur, ok := best[key]; !ok {
+			order = append(order, key)
+			best[key] = d
+		} else if d.Score > cur.Score {
+			best[key] = d
+		}
+	}
+	out := make([]*pluginv1.Detection, 0, len(order))
+	for _, k := range order {
+		out = append(out, best[k])
+	}
+	return out
 }
 
 func (a *Azure) post(ctx context.Context, op string, body any) ([]byte, error) {
@@ -319,7 +353,7 @@ func (a *Azure) analyze(ctx context.Context, text string) ([]*pluginv1.Detection
 		return nil, nil
 	}
 	// Severity 0, 2, 4, 6: 2 is "low", reported below a 0.5 threshold.
-	return []*pluginv1.Detection{det("azure", idToxic, float64(worst)/6, fmt.Sprintf("%s severity %d", strings.ToLower(cat), worst))}, nil
+	return []*pluginv1.Detection{det("azure", idToxic, float64(worst)/6, fmt.Sprintf("%s%s%d", strings.ToLower(cat), azureSeverity, worst))}, nil
 }
 
 // --------------------------------------------------- Google Model Armor

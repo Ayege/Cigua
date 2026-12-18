@@ -179,7 +179,8 @@ can map (for example automated reasoning or image policies).
 **Azure AI Content Safety.** Prompt Shields receives a user prompt as
 `userPrompt`, and third-party content (a tool result, text extracted from an
 attachment, content the guard labelled untrusted) as a document. System
-instructions skip Prompt Shields (above); text analysis still runs.
+instructions skip Prompt Shields (above); text analysis still runs. Text analysis
+reports a harm category once, at the highest severity any chunk gave it.
 
 **OpenAI Moderation.** Each chunk's highest category score counts, from 0.1;
 a category that tops several chunks is reported once, at its highest score.

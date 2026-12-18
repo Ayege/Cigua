@@ -131,6 +131,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   is now reported as not checked, as for the URL limit; the other ids stand
   and what they found is kept. A failed invocation, or a filter with no
   catalog id that did not run, still fails the backend (B354).
+- cloud-guardrails: Azure reported one CG-TOX-001 detection per severity of
+  the same harm category when overlapping chunks read it at different
+  severities, because the severity is in the message. A category is now one
+  detection at its highest severity; another category stays its own (B357).
 
 ### Fixed (feedback, findings and evidence, 2026-12-17)
 
