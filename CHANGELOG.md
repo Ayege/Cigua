@@ -5,6 +5,38 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (flow control and URL parsing, 2026-12-17)
+
+- An allow rule's argument constraint takes `explain: required`. After
+  untrusted content, a privileged or egress call is held when such an
+  argument holds a value that no user input, trusted instruction or policy
+  constant explains, such as a sum, a date, a translation or an id under
+  another name. `required` wins over `exempt` (ADR-0016 amendment 7, T185,
+  B469).
+- Taint mode holds an e-mail address that nothing explains, in any
+  argument, after untrusted content: an address the model puts together at
+  an allowlisted domain is reported in `unsourced_ids`. **Upgrade note:** a
+  call that sends to such an address is now held for approval (ADR-0016
+  amendment 7, T203, B470).
+- Flow control marks the files that `curl -o`, `wget -O`, `cp`, `mv`,
+  `install`, `dd of=`, PowerShell's `Out-File`, `Set-Content`,
+  `Copy-Item` and `-OutFile`, and `python -c 'open(f, "w")'` write. It reads
+  past shell reserved words and assignments (`if ...; then`, `A=1`) and into
+  command substitutions. A call with untrusted values whose command writes
+  more than 32 files, or nests more than four launchers, is blocked. Before,
+  the files past the bound were dropped, so dummy writes hid the one that
+  mattered (ADR-0016, T204, B374).
+- The egress allowlist and the package guard map fullwidth digits and
+  ideographic dots before they read an IPv4 host. A scheme-less shorthand
+  followed by a port or a path (`127.1/x`, `0x7f.1:8080`) reads as a host
+  (T194, B375).
+
+### Fixed (flow control and URL parsing, 2026-12-17)
+
+- Decision events record the arguments that taint mode held as unsourced
+  (`unsourced_ids`, query field `unsourced_id`), and `cigua explain` shows
+  them (B473).
+
 ### Security (operator, quarantine, approvals and stores, 2026-12-17)
 
 - The ScanPolicy reconciler leaves an ImageValidatingPolicy it does not
