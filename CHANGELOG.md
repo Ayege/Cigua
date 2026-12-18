@@ -87,6 +87,9 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - Backlog rows rated high are fixed on the strongest model, and the rules
   line tells every session to look for an existing helper before writing
   one and to test each fix against a hostile input.
+- Backlog sessions commit each row as soon as its tests pass and do not
+  refactor code a fix does not need; an audit reports, and does not make, a
+  change that needs more than three files outside the audited commits.
 
 ### Security (guard request and reply path, 2026-12-17)
 
