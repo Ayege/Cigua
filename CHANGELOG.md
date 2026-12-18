@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Removed (repository clean-up, 2026-12-18)
+
+- `plugins/ml-detectors` no longer depends on `presidio-anonymizer`, which
+  nothing imported; its lock drops that package with `cryptography`, `cffi`
+  and `pycparser`.
+- Two Go functions nothing called: `credentials.NewWriterAuditor` and
+  `app.EqualityValues`.
+
 ### Changed (backlog close-out, 2026-12-18)
 
 - The backlog closes B415, B418, B561, B617, B626, B524, B400, B523, B424,

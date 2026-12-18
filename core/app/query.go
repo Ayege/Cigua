@@ -477,21 +477,6 @@ func matchOne(k FieldKind, flt domain.Filter, v string) bool {
 	return false
 }
 
-// EqualityValues returns, for a non-negated plain equality filter on an
-// indexed field, the exact values it accepts (no globs). Stores intersect
-// postings for these; everything else is checked per record.
-func EqualityValues(flt domain.Filter) ([]string, bool) {
-	if flt.Negate || flt.Op != domain.OpEq {
-		return nil, false
-	}
-	for _, v := range flt.Values {
-		if strings.Contains(v, "*") {
-			return nil, false
-		}
-	}
-	return flt.Values, true
-}
-
 // DefaultFacetTop is how many values per field a facet count keeps when the
 // caller names no number: the Scan API's /v1/facets and cigua --facets.
 const DefaultFacetTop = 10

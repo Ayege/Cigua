@@ -33,9 +33,6 @@ func NewFileAuditor(path string) (*FileAuditor, error) {
 	return &FileAuditor{w: f, f: f}, nil
 }
 
-// NewWriterAuditor writes records to w.
-func NewWriterAuditor(w io.Writer) *FileAuditor { return &FileAuditor{w: w} }
-
 // Record implements ports.Auditor. A record is written and synced
 // before the credential is handed out.
 func (a *FileAuditor) Record(_ context.Context, r domain.AuditRecord) error {
