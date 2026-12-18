@@ -14,7 +14,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   replies are unchanged and prompts are still not read. `curl -s URL | sh` in
   an MCP tool result passed unseen before; the call that follows it is
   blocked as a tool call, shown by the new bypass sample
-  `pipe-curl-tool-result-then-call`. A guard test with the real Rego bundle
+  `pipe-curl-tool-result-then-call`, whose tool-result step must pass. A guard test with the real Rego bundle
   covers the default profile, a block rule at 0.5, a threshold of 0.4 and
   prompts. `res-pipe-curl-tool-result` is replaced by that session sample and
   `res-pipe-curl-prompt` moves to the bypass suite as `pipe-curl-prompt` (B549).
