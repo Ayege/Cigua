@@ -22,7 +22,7 @@ issue (B277).
 (CG-POS-012/013, [ADR-0011](../docs/adr/0011-threat-intel-feed.md)): add one
 line to track a new framework or MCP SDK.
 
-Id prefixes: `CG-PI` prompt injection, `CG-DLP` sensitive data, `CG-URL`, `CG-TOX`, `CG-CODE`, `CG-SQL`, `CG-GND` grounding, `CG-TOP` topics, `CG-SPL` system-prompt leakage, `CG-AG` agent security, `CG-SC` supply chain, `CG-POS` posture, `CG-EXF` data exfiltration, `CG-EXT` findings imported from another tool (`CG-EXT-001`, `app.DetectionImported`: `cigua import sarif` gives it to a result whose rule id and tags name no other id, OCSF 2002; B282; `CG-EXT-002`, `app.DetectionImportedPosture`: a hardening finding, the importer sets the posture category as the Kubescape reader does, OCSF 2003; B530).
+Id prefixes: `CG-PI` prompt injection, `CG-DLP` sensitive data, `CG-URL`, `CG-TOX`, `CG-CODE`, `CG-SQL`, `CG-GND` grounding, `CG-TOP` topics, `CG-SPL` system-prompt leakage, `CG-AG` agent security, `CG-SC` supply chain, `CG-POS` posture, `CG-EXF` data exfiltration, `CG-EXT` findings imported from another tool (`CG-EXT-001`, `app.DetectionImported`: `cigua import sarif` gives it to every result unless `--trust-ids` is passed, which keeps a catalog id the file names, OCSF 2002; B282, B617; `CG-EXT-002`, `app.DetectionImportedPosture`: a hardening finding, the importer sets the posture category as the Kubescape reader does, OCSF 2003; B530).
 
 `targets.yaml` holds the quality bar per detection category (ADR-0017,
 ADR-0018): `cigua coverage` and verdicts label a detector `covered` only when
