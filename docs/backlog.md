@@ -57,7 +57,16 @@ or left in their own class; a change that needs more than three files those
 commits did not touch is reported, not made. Neither refactors code a fix
 does not need.
 
-**Batches**, three or four rows per prompt, high rows first:
+**Medium and low rows go in larger batches.** A prompt with no high row takes
+six rows (`go run ./hack/backlog batch <n> 6`), all in one area of the code,
+and low rows of that area ride along with its medium ones. Before a batch is
+started each row is sorted: one that code can close goes in; one that waits
+on a choice gets the choice made in the prompt, from the catalog, an ADR or
+the maintainer; one that needs a cluster, an account, a Bench run or a
+document that is not in the repository goes to the blocked rows at once, not
+through a fix session that can only leave it open.
+
+**Batches**, three or four rows per prompt with a high row, six without:
 
 1. Package runners and scanners: B414, B416, B417, B418, B376, B415, B561,
    B419, B377, B378, B379, B514.
