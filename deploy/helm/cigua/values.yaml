@@ -649,6 +649,8 @@ prometheusRule:
     enabled: true
     maxShift: 0.1    # largest move of the 1h mean from the 7-day mean (scores are 0..1)
     minScores: 50    # scores an id needs on a route in the hour before it can alert
+    maxRateShift: 0.5   # largest relative move of an id's reports per verdict (1h) from its 7-day mean, 0.5 = 50% (B496)
+    minVerdicts: 200    # verdicts a route needs in the hour before the report rate can alert
     for: 30m
 
 # Built-in web console (ADR-0025): coverage, approvals, agents, inventory,

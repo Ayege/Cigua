@@ -276,3 +276,19 @@ FILE --scorecard FILE...` closes that step:
 Still open in B279: the Phase 12 exit e2e on a cluster (a labeled false
 positive producing a calibrated profile change and a regression case).
 Shadow promotion stays a manual decision, as decided above.
+
+## Amendment (2026-12-17): score drift sees the report rate (B496)
+
+The mean above sees only the reported tail: scores that fall below a
+detector's floor show as fewer reports, not as a lower mean. The same group
+records the reports per verdict of each id and route
+(`detection_id_route:cigua_detection_score:reports_per_verdict1h`, the rate of
+`cigua_detection_score_count` over that of `cigua_verdicts_total` on the
+route) and `CiguaDetectionReportRateDrift` fires when it moves more than
+`maxRateShift` (0.5, relative) from its 7-day average with at least
+`minVerdicts` (200) verdicts on the route in the hour; a detector that stops
+reporting reads as -100%. Routes past the 32 the score histogram keeps are
+`other` there and have no verdict series to join, so they are not alerted.
+Test: `hack/chart-prometheus-rule-test.sh` (the rule text; promtool is not
+run, B497).
+
