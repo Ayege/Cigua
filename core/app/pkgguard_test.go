@@ -502,12 +502,16 @@ func TestUnknownPackages(t *testing.T) {
 // to the end, so a hostile line of such flags is read in linear time and the
 // package after the last one is still found.
 func TestParseInstallsManagerFlagsBounded(t *testing.T) {
-	for _, c := range []struct{ unit, last string }{
-		{" --regi exec", " evil-last"},
-		{" --regi install", " evil-last"},
-		{" --regi exec -p", " evil-last"},
+	for _, c := range []struct{ start, unit, last string }{
+		{"npm", " --regi exec", " evil-last"},
+		{"npm", " --regi install", " evil-last"},
+		{"npm", " --regi exec -p", " evil-last"},
+		// B419: a runner flag the table lacks is read both ways too.
+		{"npx", " --frob x", " evil-last"},
+		{"npm", " --regi exec --frob", " evil-last"},
+		{"npm", " --frob exec --frob x", " evil-last"},
 	} {
-		text := "npm" + strings.Repeat(c.unit, 50_000) + c.last
+		text := c.start + strings.Repeat(c.unit, 50_000) + c.last
 		start := time.Now()
 		got := ParseInstalls(text)
 		if d := time.Since(start); d > 20*time.Second {
@@ -580,6 +584,37 @@ func TestPackageGuardJSONEscapes(t *testing.T) {
 		ds := g.Detect(context.Background(), text)
 		if len(ds) != 1 || ds[0].ID != IDMaliciousPackage {
 			t.Errorf("%q: %+v, want CG-CODE-002", text, ds)
+		}
+	}
+}
+
+// TestParseInstallsRunnerFlags (B419): the package guard reads a runner's
+// own value flags from the launch reader's table, and a flag the table lacks
+// both ways.
+func TestParseInstallsRunnerFlags(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		want []string
+	}{
+		{"npx --loglevel warn evil-pkg", []string{"npm evil-pkg evil-pkg"}},
+		{"npx -c 'eslint .' evil-pkg", []string{"npm evil-pkg evil-pkg"}},
+		{`npx --call "eslint ." evil-pkg`, []string{"npm evil-pkg evil-pkg"}},
+		{"npx --yes true evil-pkg", []string{"npm evil-pkg evil-pkg"}},
+		{"npm exec --loglevel=warn --tag beta evil-pkg", []string{"npm evil-pkg evil-pkg"}},
+		{"npm init --scope @x foo", []string{"npm create-foo foo"}},
+		{"pnpm dlx -c evil-pkg", []string{"npm evil-pkg evil-pkg"}},
+		{"pnpm -c dlx evil-pkg", []string{"npm evil-pkg evil-pkg"}},
+		{"uvx --prerelease allow evil", []string{"PyPI evil evil"}},
+		{"uvx --isolated evil serve", []string{"PyPI evil evil"}},
+		{"npx --frobnicate x-pkg evil-pkg", []string{"npm x-pkg x-pkg", "npm evil-pkg evil-pkg"}},
+		{`{"command":"npx --loglevel\twarn evil-pkg"}`, []string{"npm evil-pkg evil-pkg"}},
+	} {
+		var got []string
+		for _, in := range ParseInstalls(c.text) {
+			got = append(got, in.Ref.Ecosystem+" "+in.Ref.Name+" "+c.text[in.Start:in.End])
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%q: got %q, want %q", c.text, got, c.want)
 		}
 	}
 }

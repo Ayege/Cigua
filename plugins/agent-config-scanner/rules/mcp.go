@@ -52,12 +52,17 @@ func scanMCPServers(path string, b []byte, servers map[string]app.MCPServer) []F
 			if len(l.Via) > 0 {
 				via = " (launched through " + strings.Join(l.Via, ", then ") + ")"
 			}
-			if eco, pkg, ok := l.Package(); ok { // the runner table the inventory reads too (B333)
-				switch {
-				case eco == domain.EcosystemNPM && !npmPinned.MatchString(pkg):
-					add("CG-SC-010", "", fmt.Sprintf("package %s is not pinned to a version (supply-chain drift)%s", pkg, via))
-				case eco == domain.EcosystemPyPI && !pyPinned.MatchString(pkg):
-					add("CG-SC-010", "", fmt.Sprintf("package %s is not pinned to a version%s", pkg, via))
+			// The runner table the inventory reads too (B333); every package
+			// the launch may run, when a flag may or may not take a value
+			// (B419).
+			if eco, pkgs := l.Packages(); len(pkgs) > 0 {
+				for _, pkg := range pkgs {
+					switch {
+					case eco == domain.EcosystemNPM && !npmPinned.MatchString(pkg):
+						add("CG-SC-010", "", fmt.Sprintf("package %s is not pinned to a version (supply-chain drift)%s", pkg, via))
+					case eco == domain.EcosystemPyPI && !pyPinned.MatchString(pkg):
+						add("CG-SC-010", "", fmt.Sprintf("package %s is not pinned to a version%s", pkg, via))
+					}
 				}
 				continue
 			}

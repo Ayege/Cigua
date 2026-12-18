@@ -165,8 +165,11 @@ cigua intel list --malicious       # what the cache knows
   `npm init`/`create`, `pnpm create`, `yarn create` and `bun create` (B416;
   for `yarn create` the Yarn 1 name, which always adds `create-`),
   `uvx`, `uv tool run`,
-  `pipx run`, also behind `cmd /c`, a shell, `env` or PowerShell; read by
-  the agent-config scanner's launch reader, `core/app.Launches`, B333;
+  `pipx run`, also behind `cmd /c`, a shell, `env`, PowerShell or `npx -c`,
+  after the runner's own value flags (`npx --loglevel L X`, B419; when a
+  flag the table lacks may or may not take a value, the reading without
+  one); read by the agent-config scanner's launch reader,
+  `core/app.Launches`, B333;
   Claude, Cursor and VS Code formats), and the AI packages in
   [`catalog/ai-packages.yaml`](../catalog/ai-packages.yaml) found in
   requirements, pyproject, `uv.lock`, `poetry.lock`, `package.json` and
