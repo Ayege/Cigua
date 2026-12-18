@@ -34,7 +34,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   mark) is now a part for the extractors as well as text, so the hidden
   element check runs and CG-PI-005 can fire; with no extractor for HTML the
   part is unresolved (flagged in a prompt, blocked in a tool result). HTML in
-  a plain JSON string stays text only.
+  a plain JSON string stays text only. Upgrade note: the chart ships the
+  extractors disabled, so a tool result that carries an HTML file (an MCP
+  resource blob, a base64 field that decodes to HTML) is now blocked until
+  `doc-extractor` is enabled ([multimodal](docs/multimodal.md)).
 
 ### Fixed (B524)
 

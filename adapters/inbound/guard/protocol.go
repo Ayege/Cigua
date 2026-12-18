@@ -681,8 +681,9 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 }
 
 // markup reports a part that is HTML: declared text/html or
-// application/xhtml+xml, or bytes that sniff as HTML under any label
-// (app.SniffMediaType). A reader renders it, so an element a style hides is
+// application/xhtml+xml, or bytes that sniff as HTML under no label, a
+// binary one or text/plain (app.SniffMediaType keeps another text type,
+// JSON or XML as declared). A reader renders it, so an element a style hides is
 // in the text it reads: only an extractor that parses HTML tells hidden text
 // from visible (CG-PI-005, B400).
 func markup(data []byte, mediaType string) bool {

@@ -500,7 +500,8 @@ cigua import sarif --fail-on high tool.sarif                 # exit 1 at high or
 - **Source**: always `import/sarif/<tool>` (the tool is the run's driver
   name), whatever the log says, so an imported finding is never taken for
   one of Cigua's detectors. A PolicyReport result written for an imported
-  finding (`cigua posture --kubescape`) carries that source, not `cigua`.
+  finding carries its import source, not `cigua` (`import/kubescape` for
+  `cigua posture --kubescape`).
 - **Severity**: Cigua's own `severity` property, else GitHub's
   `security-severity` (critical from 9.0, high from 7.0, medium from 4.0,
   low above 0), else the level: `error` high, `warning` (the default)
