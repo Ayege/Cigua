@@ -138,8 +138,14 @@ type Config struct {
 	ReasoningTTL                          time.Duration
 	MaxReasoningItems, MaxReasoningPerKey int
 	// MaxBytes limits each bucket (0: the server's limits). A full bucket
-	// refuses new records, which then fail closed.
+	// refuses new records, which then fail closed; a full session bucket
+	// drops its least recently written records instead (B505).
 	MaxBytes int64
+	// SessionMaxPerAgent bounds the live session keys of one agent identity
+	// in the session bucket, and apart from them its first-seen keys
+	// (default app.DefaultSessionMaxPerAgent, held to what one index record
+	// holds), so one identity cannot fill the bucket (B505).
+	SessionMaxPerAgent int
 	// MaxSessions and MaxValues bound flow state as in the memory store.
 	// MaxPlans is the core's plan bound (default 10000); it sets how many
 	// keys the plan index spans. Every replica must use the same bounds.
@@ -232,14 +238,18 @@ func Attach(ctx context.Context, nc *nats.Conn, cfg Config) (*Stores, error) {
 	kv := func(b jetstream.KeyValue) *bucketKV {
 		return &bucketKV{kv: b, js: js, subject: "$KV." + b.Bucket() + ".", timeout: timeout, keys: cfg.Keys}
 	}
+	sessions := kv(sessionKV)
+	sessions.ownTTL = true
+	// An agent's index holds a lease per key (B505).
+	perAgent := min(orInt(cfg.SessionMaxPerAgent, app.DefaultSessionMaxPerAgent), int((nc.MaxPayload()-1-tagLen)/16))
 	maxSessions := orInt(cfg.MaxSessions, defaultMaxSessions)
 	// A value set is one key: it must fit the server's message size.
 	maxValues := min(orInt(cfg.MaxValues, defaultMaxValues), int((nc.MaxPayload()-labelHeader-tagLen)/hashLen))
 	s := &Stores{
 		Provenance: newProvenance(kv(flowKV), cfg.Keys, cfg.LabelTTL, maxSessions, maxValues),
 		Plans:      newPlans(kv(planKV), cfg.Keys, cfg.PlanTTL, orInt(cfg.MaxPlans, defaultMaxPlans)),
-		Sessions:   newSessions(kv(sessionKV), cfg.Keys),
-		Seen:       &SeenSessions{b: kv(sessionKV), keys: cfg.Keys},
+		Sessions:   newSessions(sessions, cfg.Keys, newAgentLeases(sessions, cfg.Keys, "session-agent", perAgent)),
+		Seen:       &SeenSessions{b: sessions, keys: cfg.Keys, leases: newAgentLeases(sessions, cfg.Keys, "first-seen-agent", perAgent)},
 	}
 	if cfg.A2ATTL > 0 {
 		a2aKV, err := ensure(ctx, js, streamConfig(bucket+"-a2a", bucketTTL(cfg.A2ATTL), replicas, cfg.MaxBytes))
@@ -298,11 +308,15 @@ func streamConfig(bucket string, ttl time.Duration, replicas int, maxBytes int64
 
 // sessionStreamConfig is the session-features bucket: no bucket TTL, since
 // every record carries its own (a per-message TTL past the session's), so a
-// profile's session TTL needs no bucket setting.
+// profile's session TTL needs no bucket setting. Session assessment fails
+// open, so a full bucket that refused writes would turn it off for every
+// agent: this one drops its least recently written records instead, as the
+// memory store evicts its least recently updated session (B505).
 func sessionStreamConfig(bucket string, replicas int, maxBytes int64) jetstream.StreamConfig {
 	c := streamConfig(bucket, 0, replicas, maxBytes)
 	c.Description = "Cigua session features (ADR-0036)"
 	c.AllowMsgTTL = true
+	c.Discard = jetstream.DiscardOld
 	return c
 }
 
@@ -385,6 +399,9 @@ type bucketKV struct {
 	subject string // "$KV.<bucket>.": a key's subject is subject+key
 	timeout time.Duration
 	keys    Keys
+	// ownTTL: the bucket has no bucket TTL, so every record carries its
+	// own (the session bucket); reserve writes its index with one.
+	ownTTL bool
 }
 
 // tagLen is the length of a record's MAC.
@@ -498,16 +515,31 @@ func unlessConflict(err error) error {
 // concurrent write from another replica is merged, never overwritten. fn may
 // run more than once; a nil value writes nothing.
 func (b *bucketKV) update(ctx context.Context, key string, fn func(cur []byte, ok bool) ([]byte, error)) error {
+	return b.updateUntil(ctx, key, 0, func(cur []byte, ok bool) ([]byte, int64, error) {
+		next, err := fn(cur, ok)
+		return next, 0, err
+	})
+}
+
+// updateUntil is update for a record that fn says is needed until a time
+// (Unix nanoseconds; 0: as long as the bucket keeps it): NATS removes it
+// then, a per-message TTL from now.
+func (b *bucketKV) updateUntil(ctx context.Context, key string, now int64, fn func(cur []byte, ok bool) ([]byte, int64, error)) error {
 	for range maxRetries {
 		cur, rev, ok, err := b.get(ctx, key)
 		if err != nil {
 			return err
 		}
-		next, err := fn(cur, ok)
+		next, until, err := fn(cur, ok)
 		if err != nil || next == nil {
 			return err
 		}
-		conflict, err := b.put(ctx, key, next, rev, ok)
+		var conflict bool
+		if until > 0 {
+			conflict, err = b.putTTL(ctx, key, next, rev, ok, max(time.Duration(until-now), time.Second))
+		} else {
+			conflict, err = b.put(ctx, key, next, rev, ok)
+		}
 		if !conflict {
 			return err
 		}

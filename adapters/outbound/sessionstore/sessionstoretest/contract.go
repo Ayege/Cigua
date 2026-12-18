@@ -4,6 +4,7 @@ package sessionstoretest
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -15,6 +16,9 @@ import (
 
 var t0 = time.Date(2026, 12, 10, 9, 0, 0, 123, time.UTC)
 
+// agent is the identity whose keys Run writes.
+const agent = "spiffe://x/a"
+
 // Run runs the SessionStore contract. open returns two handles on one empty
 // store: two guard replicas of a shared store, or the same store twice.
 func Run(t *testing.T, open func(t *testing.T) (a, b ports.SessionStore)) {
@@ -22,7 +26,7 @@ func Run(t *testing.T, open func(t *testing.T) (a, b ports.SessionStore)) {
 	ttl := 30 * time.Minute
 	update := func(t *testing.T, s ports.SessionStore, key string, at time.Time, fn func(*domain.SessionState)) domain.SessionState {
 		t.Helper()
-		st, err := s.Update(ctx, key, at, ttl, fn)
+		st, err := s.Update(ctx, agent, key, at, ttl, fn)
 		if err != nil {
 			t.Fatalf("Update: %v", err)
 		}
@@ -99,7 +103,7 @@ func Run(t *testing.T, open func(t *testing.T) (a, b ports.SessionStore)) {
 			wg.Go(func() {
 				for i := range each {
 					at := t0.Add(time.Duration(w*each+i) * time.Millisecond)
-					if _, err := s.Update(ctx, "shared", t0, ttl, func(st *domain.SessionState) { st.Blocks = append(st.Blocks, at) }); err != nil {
+					if _, err := s.Update(ctx, agent, "shared", t0, ttl, func(st *domain.SessionState) { st.Blocks = append(st.Blocks, at) }); err != nil {
 						errs <- err
 					}
 				}
@@ -114,6 +118,45 @@ func Run(t *testing.T, open func(t *testing.T) (a, b ports.SessionStore)) {
 			t.Fatalf("lost updates: %d of %d", len(st.Blocks), writers*each)
 		}
 	})
+}
+
+// PerAgent runs the per-identity bound of the contract (B505). open
+// returns two handles on one empty store that keeps at most perAgent live
+// keys of one agent.
+func PerAgent(t *testing.T, open func(t *testing.T, perAgent int) (a, b ports.SessionStore)) {
+	ctx := context.Background()
+	ttl := 30 * time.Minute
+	a, b := open(t, 2)
+	upd := func(s ports.SessionStore, agent, key string, at time.Time) error {
+		_, err := s.Update(ctx, agent, key, at, ttl, func(st *domain.SessionState) { st.Blocks = append(st.Blocks, at) })
+		return err
+	}
+	const flood, other = "spiffe://x/flood", "spiffe://x/other"
+	for _, k := range []string{"k1", "k2"} {
+		if err := upd(a, flood, k, t0); err != nil {
+			t.Fatalf("key %s within the bound: %v", k, err)
+		}
+	}
+	if err := upd(b, flood, "k3", t0); !errors.Is(err, ports.ErrLimit) {
+		t.Fatalf("a third live key of one agent, on another replica: %v, want ErrLimit", err)
+	}
+	if st, err := b.Update(ctx, flood, "k3", t0, ttl, func(*domain.SessionState) {}); !errors.Is(err, ports.ErrLimit) || !Same(st, domain.SessionState{}) {
+		t.Fatalf("a refused key returns no state: %+v, %v", st, err)
+	}
+	if err := upd(b, flood, "k1", t0.Add(time.Minute)); err != nil {
+		t.Fatalf("a live key is never refused: %v", err)
+	}
+	if err := upd(a, other, "k3", t0); err != nil {
+		t.Fatalf("another agent is not held by the first one's bound: %v", err)
+	}
+	if err := upd(a, "", "k4", t0); err != nil {
+		t.Fatalf("the anonymous identity has a bound of its own: %v", err)
+	}
+	// A shared store may count a key for up to twice its ttl.
+	later := t0.Add(3*ttl + time.Minute)
+	if err := upd(a, flood, "k3", later); err != nil {
+		t.Fatalf("expired keys make room: %v", err)
+	}
 }
 
 // Same reports whether two states hold the same features; times compare as

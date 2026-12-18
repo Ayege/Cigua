@@ -19,6 +19,13 @@ func TestMemoryContract(t *testing.T) {
 	})
 }
 
+func TestMemoryPerAgentContract(t *testing.T) {
+	sessionstoretest.PerAgent(t, func(_ *testing.T, perAgent int) (a, b ports.SessionStore) {
+		s := &Memory{MaxPerAgent: perAgent}
+		return s, s
+	})
+}
+
 func addTurn(st *domain.SessionState) {
 	st.Turns = append(st.Turns, domain.SessionTurn{Hash: [16]byte{1}})
 }
@@ -28,7 +35,7 @@ func TestMemoryEviction(t *testing.T) {
 	s := &Memory{MaxSessions: 2}
 	update := func(key string, fn func(*domain.SessionState)) domain.SessionState {
 		t.Helper()
-		st, err := s.Update(context.Background(), key, now, time.Minute, fn)
+		st, err := s.Update(context.Background(), "spiffe://x/a", key, now, time.Minute, fn)
 		if err != nil {
 			t.Fatal(err)
 		}

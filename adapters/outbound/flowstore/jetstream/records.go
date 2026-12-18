@@ -404,30 +404,38 @@ func shardKey(prefix string, id [8]byte, n int) string {
 
 // reserve counts id in the index at key until want. An id counted until at
 // least need is left alone; a live id is extended and never refused; a new id
-// is refused with full when the index holds max live ids (0: no bound).
-// Expired ids make room. It returns the expiry the index holds for id.
-func (b *bucketKV) reserve(ctx context.Context, key string, id [8]byte, need, want, now int64, max int, full error) (int64, error) {
+// is refused with full when the index holds limit live ids (0: no bound).
+// Expired ids make room. It returns the expiry the index holds for id. In a
+// bucket whose records carry their own TTL the index lives until its last
+// id expires.
+func (b *bucketKV) reserve(ctx context.Context, key string, id [8]byte, need, want, now int64, limit int, full error) (int64, error) {
 	var held int64
-	err := b.update(ctx, key, func(cur []byte, ok bool) ([]byte, error) {
+	err := b.updateUntil(ctx, key, now, func(cur []byte, ok bool) ([]byte, int64, error) {
 		l, err := decodeLeases(cur, ok)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
+		var until int64 // the last expiry, when the bucket keeps records by their own TTL
 		for k, exp := range l {
 			if exp <= now {
 				delete(l, k)
+			} else if b.ownTTL {
+				until = max(until, exp)
 			}
 		}
 		e, live := l[id]
 		switch {
 		case live && e >= need:
 			held = e
-			return nil, nil
-		case !live && max > 0 && len(l) >= max:
-			return nil, full
+			return nil, 0, nil
+		case !live && limit > 0 && len(l) >= limit:
+			return nil, 0, full
 		}
 		l[id], held = want, want
-		return l.encode(), nil
+		if b.ownTTL {
+			until = max(until, want)
+		}
+		return l.encode(), until, nil
 	})
 	return held, err
 }

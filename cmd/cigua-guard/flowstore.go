@@ -20,6 +20,7 @@ type flowStoreOptions struct {
 	Replicas                                                            int
 	MaxBytes                                                            int64
 	MaxSessions, MaxValues, MaxPlans, MaxA2ABindings, MaxReasoningItems int
+	SessionMaxPerAgent                                                  int
 	PlanTTL, A2ATTL, ReasoningTTL                                       time.Duration
 }
 
@@ -46,7 +47,7 @@ func flowStores(ctx context.Context, o flowStoreOptions) (stores *wiring.FlowSto
 		LabelTTL: wiring.FlowTTL, PlanTTL: o.PlanTTL, MaxBytes: o.MaxBytes,
 		MaxSessions: o.MaxSessions, MaxValues: o.MaxValues, MaxPlans: o.MaxPlans,
 		A2ATTL: o.A2ATTL, MaxA2ABindings: o.MaxA2ABindings,
-		ReasoningTTL: o.ReasoningTTL, MaxReasoningItems: o.MaxReasoningItems}
+		ReasoningTTL: o.ReasoningTTL, MaxReasoningItems: o.MaxReasoningItems, SessionMaxPerAgent: o.SessionMaxPerAgent}
 	if o.CredsDir != "" {
 		cfg.CredsFile = existing(filepath.Join(o.CredsDir, "nats.creds"))
 		cfg.CAFile = existing(filepath.Join(o.CredsDir, "ca.crt"))

@@ -181,4 +181,49 @@ session first:
    while it remembers the session. It counts in
    `cigua_flow_store_errors_total{op="session_seen"}`, the one operation
    there that does not fail closed.
-5. **Bound.** Only the bucket's size limit (T271).
+5. **Bound.** Only the bucket's size limit (T271); since amendment 7, also a per-identity bound.
+
+## Amendment 7 (2026-12-17): a per-identity bound and the session bucket's discard (B505)
+
+The sessions bucket was bounded only by `-flow-store-max-bytes`, and also
+held the first-seen keys (amendment 6). A client that opened sessions
+without end filled it; NATS then refused every write (`DiscardNew`), and
+since session assessment fails open, escalation, probing and slow
+exfiltration were off for every agent.
+
+1. **A per-identity bound.** `-session-max-per-agent` (default 10000,
+   `guard.sessions.maxPerAgent`) bounds the live session keys of one agent
+   identity: its sessions, conversations, reply links and identity record.
+   A counted index per agent, `a.<mac(k, session-agent, agent)>`, holds a
+   lease per key, updated by compare-and-swap so racing replicas cannot
+   pass the bound; a new key past it is `ports.ErrLimit`, nothing is
+   written, and a live key is never refused. A lease is held one TTL past
+   the key's write, so a busy session renews it once per TTL, and the
+   replica remembers its leases, so a turn reads the index only then; a key
+   counts for up to twice its TTL after its last write. First-seen keys
+   have their own index under the same bound (`first-seen-agent`), so a
+   busy agent's 24-hour first-seen keys never crowd out its session
+   features. The memory session store keeps the same bound per replica.
+   The index records carry a per-message TTL, their last lease's.
+2. **Discard.** The sessions bucket drops its least recently written
+   records when full (`DiscardOld`); the other buckets still refuse new
+   records, which fail closed (`DiscardNew`). A refused write turned
+   assessment off for every new session; a dropped record costs only the
+   history of the stalest session, as the memory store's eviction of its
+   least recently updated session does, and the replica that knew the record
+   reports it once (`ErrStateLost`). With the bound, one identity holds at
+   most its own share, so its flood drops no one else's records unless the
+   bucket is smaller than the bounds of its active identities. An existing
+   bucket is updated on attach.
+3. **Alert.** The chart's PrometheusRule has `CiguaSessionStoreErrors`
+   (`cigua_session_store_errors_total` above 0 for 10 minutes).
+
+Residuals: an identity past its bound has its own new sessions decided
+turn by turn (fail open), so a flooding identity evades session signals in
+the sessions it opens after the flood; whether it should fail closed
+instead (a detection its profile acts on, as `CG-AG-009` for reasoning
+items) is a decision for the maintainer. Callers without an identity
+share one bound. A dropped index record under-counts until its keys
+expire. Tests: `TestSessionsPerAgentContract`, `TestMemoryPerAgentContract`,
+`TestSessionsSeenPerAgent`, `TestFullSessionBucketDropsOldest`,
+`TestSessionFloodByOneIdentity`, `hack/chart-prometheus-rule-test.sh`.

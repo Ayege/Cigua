@@ -137,6 +137,10 @@ type GuardOptions struct {
 	// with the same TTL and PlanMax (B79).
 	PlanTTL                  time.Duration
 	PlanMax, PlanMaxPerAgent int
+	// SessionMaxPerAgent bounds the live session keys of one agent identity
+	// in the memory session store (default app.DefaultSessionMaxPerAgent,
+	// B505); a shared session store is opened with the same bound.
+	SessionMaxPerAgent int
 	// FlowStores, when set, replaces process memory for flow state, plans,
 	// session features and (when it has them) A2A bindings and reasoning
 	// items with stores every replica shares (cigua-guard
@@ -468,7 +472,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	// Session assessment (ADR-0036) runs only for profiles that set
 	// spec.session. Its state is in this replica's memory, or in the shared
 	// flow store (B24).
-	var sessionStore ports.SessionStore = &sessionstore.Memory{}
+	var sessionStore ports.SessionStore = &sessionstore.Memory{MaxPerAgent: o.SessionMaxPerAgent}
 	if o.FlowStores != nil && o.FlowStores.Sessions != nil {
 		sessionStore = o.FlowStores.Sessions
 	}

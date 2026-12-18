@@ -141,6 +141,7 @@ spec:
             - -plan-ttl={{ .Values.guard.plans.ttl }}
             - -plan-max={{ int .Values.guard.plans.max }}
             - -plan-max-per-agent={{ int .Values.guard.plans.maxPerAgent }}
+            - -session-max-per-agent={{ int .Values.guard.sessions.maxPerAgent }}
             - -max-request-bytes={{ int64 .Values.guard.maxRequestBytes }}
             - -drain-delay={{ int $drain.delaySeconds }}s
             - -grace={{ int $drain.graceSeconds }}s

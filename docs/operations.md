@@ -89,8 +89,13 @@ it, until the state would have expired (amendment 3). So does a record that
 was not written with the deployment's key. Session features are the
 exception: session assessment fails open (ADR-0036), so a NATS error leaves
 the turn to the single-turn checks, and a lost or forged session record is
-reported once and replaced (`cigua_session_store_errors_total`; alert on
-it).
+reported once and replaced (`cigua_session_store_errors_total`; the chart's
+`CiguaSessionStoreErrors` alerts on it). One agent identity keeps at most
+`-session-max-per-agent` live session keys (default 10000; chart
+`guard.sessions.maxPerAgent`), and apart from them as many first-seen keys;
+past it its new sessions are not assessed and count as store errors. A full
+sessions bucket drops its least recently written records instead of
+refusing writes (ADR-0041 amendment 7, B505).
 
 
 guard replica. For a fleet-wide ceiling, also set Envoy Gateway global rate

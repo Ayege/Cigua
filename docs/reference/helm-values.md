@@ -47,12 +47,14 @@ Cigua Helm values. Images must be pinned by digest in production (set image.dige
 | `guard.flowStore.replicas` | `3` | JetStream replicas of each bucket |
 | `guard.flowStore.credentialsSecret` | `""` | Secret with nats.creds (NATS user JWT and seed) and, for tls:// with a private CA, ca.crt. Empty: connect without credentials. |
 | `guard.flowStore.hmacKeySecret` | `""` | Secret with "current" (at least 32 random bytes) and, while you rotate, "previous" (the old key, kept for at least the plan TTL, plans.ttl). Required with jetstream. The guard reads it at start: restart the guard after you change it (docs/operations.md#key-rotation). |
-| `guard.flowStore.maxBytes` | `0` | size limit of each bucket in bytes; 0: the server's limits |
+| `guard.flowStore.maxBytes` | `0` | size limit of each bucket in bytes; 0: the server's limits. A full bucket refuses new records (fail closed), except &lt;bucket&gt;-sessions, which drops its least recently written records (B505) |
 | `guard.flowStore.egressTo` | `[]` | NetworkPolicy peers for NATS (TCP 4222); empty: any address on 4222. |
 | `guard.plans` |  | Task plans (Phase 17.6): how long a plan lives (-plan-ttl), and how many live plans the guard keeps in all (-plan-max) and per agent identity (-plan-max-per-agent). No live plan is evicted: a full registry refuses a new plan. With flowStore.backend: jetstream, ttl sizes the plan bucket and max its index, and every replica gets the same values (B79). |
 | `guard.plans.ttl` | `"8h"` |  |
 | `guard.plans.max` | `10000` |  |
 | `guard.plans.maxPerAgent` | `1000` |  |
+| `guard.sessions` |  | Session assessment (ADR-0036): the live session keys (sessions, conversations, reply links) one agent identity keeps in the session store (-session-max-per-agent, B505), and with flowStore.backend: jetstream, apart from them, its first-seen session keys (24 h each). Past it that identity's new sessions are not assessed (fail open, counted in cigua\_session\_store\_errors\_total), so one identity cannot fill the store for the others. Callers without an identity share one bound: raise it for a gateway with many anonymous users. |
+| `guard.sessions.maxPerAgent` | `10000` |  |
 | `guard.maxRequestBytes` | `33554432` | Largest request body the guard inspects, as received or decoded (-max-request-bytes, B317); a larger one is refused with 413. 32 MiB holds several base64 images. Envoy refuses a body past its own request body buffer limit before the guard sees it: the shipped gateway configs set it to 33554432 (Envoy Gateway BackendTrafficPolicy requestBuffer, Envoy request\_body\_buffer\_limit; B434), and the install notes warn when this value is larger. |
 | `guard.drain` |  | Shutdown (-drain-delay, -grace; B352). On SIGTERM the guard reports NOT\_SERVING and keeps answering ext\_proc, the Scan API and metrics for delaySeconds, while the gateway and the Service drop the pod. Then it refuses new calls and lets the calls in flight finish for up to graceSeconds before it cuts them: Envoy fails a cut request closed, and an ext\_proc stream lasts as long as its request, so raise graceSeconds for streamed replies that run longer. The pod's terminationGracePeriodSeconds is their sum plus 25 seconds for queued playbook actions and quarantine releases (up to 10 seconds each, B84) and closing the stores. |
 | `guard.drain.delaySeconds` | `5` | -drain-delay: still answering, with health NOT\_SERVING |
@@ -266,7 +268,7 @@ Credential broker (Phase 17): mints short-lived, audience-bound upstream credent
 
 ## prometheusRule
 
-PrometheusRule (Prometheus Operator CRD) with the guard's alerts: block-rate spikes, detector failures, goal-hijack detections and score drift, and the operator's alerts on posture findings it could not publish (B450) and on a policy review that keeps failing (B510). Needs the guards' and the operator's metrics scraped.
+PrometheusRule (Prometheus Operator CRD) with the guard's alerts: block-rate spikes, detector failures, goal-hijack detections, session store errors (session assessment failing open, B505) and score drift, and the operator's alerts on posture findings it could not publish (B450) and on a policy review that keeps failing (B510). Needs the guards' and the operator's metrics scraped.
 
 | Key | Default | Description |
 |---|---|---|

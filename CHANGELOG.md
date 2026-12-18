@@ -12,6 +12,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   namespaces no longer share a `maxCalls` budget. Calls counted under the
   old id still count after the upgrade, against every namespace that shared
   it. A grant name with `/` is refused (ADR-0047 amendment, T111, B478).
+- One agent identity keeps at most `-session-max-per-agent` live session
+  keys (default 10000, chart `guard.sessions.maxPerAgent`), in memory and in
+  JetStream, and with JetStream as many first-seen keys apart from them; a
+  full sessions bucket drops its least recently written records instead of
+  refusing every write. Before, a client that opened sessions without end
+  filled the bucket and turned session assessment off for every agent. The
+  chart's PrometheusRule alerts on `cigua_session_store_errors_total`
+  (`CiguaSessionStoreErrors`). **Upgrade note:** an identity with more live
+  sessions has its new ones decided turn by turn until the value is raised
+  (ADR-0041 amendment 7, T166, T246, T271, B505).
 
 ### Security (flow control and URL parsing, 2026-12-17)
 

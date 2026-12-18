@@ -19,19 +19,28 @@ import (
 //
 // A key holds an expiry only, and NATS removes it just past that (a
 // per-message TTL), so the bucket keeps live sessions whatever the TTL. The
-// ids are in the key's MAC only. The count is not bounded beyond the
-// bucket's size (-flow-store-max-bytes): a full bucket refuses the write,
-// FirstSeen then fails and the session stays uncounted. During a key
+// ids are in the key's MAC only. One agent holds at most
+// Config.SessionMaxPerAgent keys, in an index apart from its session
+// features' so they never crowd those out (B505): past it FirstSeen fails
+// with ports.ErrLimit and the session stays uncounted. During a key
 // rotation a session seen under the previous key is not new.
 type SeenSessions struct {
-	b    *bucketKV
-	keys Keys
+	b      *bucketKV
+	keys   Keys
+	leases *agentLeases
 }
 
 var _ ports.SessionSeenStore = (*SeenSessions)(nil)
 
 func seenKey(k []byte, agent, session string) string {
-	return "f." + keyID(mac(k, "first-seen", agent, session))
+	key, _ := seenKeyID(k, agent, session)
+	return key
+}
+
+// seenKeyID is seenKey with the key's lease id.
+func seenKeyID(k []byte, agent, session string) (string, [8]byte) {
+	sum := mac(k, "first-seen", agent, session)
+	return "f." + keyID(sum), leaseID(sum)
 }
 
 // seenLen is the length of a key's value: version and expiry in Unix
@@ -66,11 +75,15 @@ func (s *SeenSessions) FirstSeen(ctx context.Context, agent, session string, now
 			return false, err
 		}
 	}
-	sk := seenKey(s.keys.Current, agent, session)
+	sk, id := seenKeyID(s.keys.Current, agent, session)
 	val := binary.BigEndian.AppendUint64([]byte{recordVersion}, uint64(exp)) // #nosec G115 -- Unix nanoseconds
 	for range maxRetries {
 		until, rev, present, err := s.seenUntil(ctx, sk)
 		if err != nil || until > t {
+			return false, err
+		}
+		// A key is written once, so its lease ends with it.
+		if err := s.leases.hold(ctx, agent, id, exp, t, 0); err != nil {
 			return false, err
 		}
 		conflict, err := s.b.putTTL(ctx, sk, val, rev, present, max(bucketTTL(ttl), time.Second))

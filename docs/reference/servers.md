@@ -34,7 +34,7 @@ Source: [`cmd/cigua-guard`](../../cmd/cigua-guard).
 | `-flow-store-bucket BUCKET` | `"cigua-flow"` | key-value BUCKET for flow state; plans use BUCKET-plans, A2A bindings BUCKET-a2a, reasoning items BUCKET-reasoning and session features BUCKET-sessions |
 | `-flow-store-creds DIR` |  | DIR with nats.creds (NATS user credentials) and, for tls:// with a private CA, ca.crt (a mounted Secret) |
 | `-flow-store-keys DIR` |  | DIR with the deployment's HMAC keys for flow-state keys and hashes: current, and previous while rotating (a mounted Secret; at least 32 bytes each; required with -flow-store=jetstream) |
-| `-flow-store-max-bytes int` |  | size limit of each bucket in bytes; a full bucket refuses new records, which fail closed (0: the server's limits) |
+| `-flow-store-max-bytes int` |  | size limit of each bucket in bytes; a full bucket refuses new records, which fail closed, except the session bucket, which drops its least recently written records (0: the server's limits) |
 | `-flow-store-replicas int` | `3` | JetStream replicas of each bucket (file storage, allow\_direct off) |
 | `-flow-store-url URL` |  | NATS URL for -flow-store=jetstream (nats://host:4222, or tls://host:4222) |
 | `-gateway-id ID` |  | SPIFFE ID the gateway's client certificate must carry (comma-separated; a trailing \* matches any suffix): ext\_proc is served with mTLS using -svid-cert/-svid-key, client certificates are verified against -svid-bundle, and only that peer's identity and x-cigua-\* headers are read (ADR-0042) |
@@ -68,6 +68,7 @@ Source: [`cmd/cigua-guard`](../../cmd/cigua-guard).
 | `-retention duration` | `720h0m0s` | how long the local store keeps findings and decisions |
 | `-session-header HEADER` |  | trusted HEADER with the session id the gateway asserts (a JWT sid it verified; ext\_proc only; the gateway must strip it from client input) (ADR-0044) |
 | `-session-keys DIR` |  | DIR of session keys, one file per key named by its id (a mounted Secret): verifies the session claims SDK hooks sign for AgentPolicies that name sessionKeys (ADR-0044) |
+| `-session-max-per-agent int` | `10000` | live session keys (sessions, conversations, reply links) one agent identity keeps in the session store, and with -flow-store=jetstream apart from them its first-seen session keys (every replica must use the same value); past it that agent's new sessions are not assessed (an error in cigua\_session\_store\_errors\_total), so one identity cannot fill the store for the others |
 | `-state BACKEND` | `"memory"` | BACKEND that holds approvals, runtime grants and runtime quarantines: memory (one replica) or kubernetes (shared by every replica; needs RBAC) |
 | `-state-namespace NAMESPACE` |  | NAMESPACE of the shared state resources (--state=kubernetes) |
 | `-store-dir DIR` |  | keep findings and decisions in a local store DIR searchable through the Scan API (/v1/findings; single replica or local use; in a cluster the worker stores) |
