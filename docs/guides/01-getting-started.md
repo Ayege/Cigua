@@ -180,7 +180,7 @@ things. `cigua coverage` lists every detection id and says how it is covered:
 The last lines summarize the result:
 
 ```text
-2 deterministic, 10 covered, 9 below target, 21 not covered. Nothing is shown as protected without evidence (ADR-0018).
+2 deterministic, 10 covered, 9 below target, 22 not covered. Nothing is shown as protected without evidence (ADR-0018).
 ```
 
 With no configuration, many ids are `not-covered`. Most of them are runtime
@@ -192,7 +192,7 @@ difference:
 ./bin/cigua coverage --config examples/guard/config --plugins examples/guard/plugins.yaml
 ```
 
-![Terminal output of cigua coverage with the example guard configuration: one row per detection id with status deterministic, covered, below-target or not-covered, and a summary of 6 deterministic, 19 covered, 5 below target, 12 not covered](../assets/guides/01-coverage.png)
+![Terminal output of cigua coverage with the example guard configuration: one row per detection id with status deterministic, covered, below-target or not-covered, and a summary of 6 deterministic, 19 covered, 5 below target, 13 not covered](../assets/guides/01-coverage.png)
 
 Each status means:
 
