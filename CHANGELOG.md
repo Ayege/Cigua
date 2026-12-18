@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (B524)
+
+- The credential broker trims a client secret file and a JWT-SVID file with
+  `keyfile.Trim` (ASCII white space only, as the guard's session keys), not
+  `strings.TrimSpace`: a secret that ends in U+00A0 keeps its bytes.
+
 ### Fixed (B626)
 
 - A request with no session id no longer mints a credential a call: the guard

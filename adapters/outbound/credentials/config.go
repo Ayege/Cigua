@@ -15,6 +15,7 @@ import (
 
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/keyfile"
 )
 
 // Config is the cigua-broker configuration file. Secret values are never
@@ -165,7 +166,7 @@ func (c Config) Build(d Deps) (map[string]ports.CredentialBroker, error) {
 				if err != nil {
 					return nil, fmt.Errorf("source %q: client secret: %w", s.Audience, err)
 				}
-				te.Secret = strings.TrimSpace(string(sec))
+				te.Secret = string(keyfile.Trim(sec))
 			}
 			if t.ActorToken {
 				te.Actor = jwt

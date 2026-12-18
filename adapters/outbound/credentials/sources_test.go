@@ -395,3 +395,45 @@ func TestClientCallsBroker(t *testing.T) {
 func auditRec(action string) domainAuditRecord {
 	return domainAuditRecord{Time: fixedNow, Actor: "cigua-broker", Action: action, Subject: "spiffe://acme/agent", Detail: map[string]string{"audience": "a"}}
 }
+
+// B524: a secret or token read from a file loses only the ASCII white space
+// around it (keyfile.Trim). strings.TrimSpace also strips U+00A0 or U+3000,
+// which would shorten a client secret that ends in such a character and make
+// the token exchange fail.
+func TestFileSecretsLoseOnlyASCIISpace(t *testing.T) {
+	for name, tc := range map[string]struct{ in, want string }{
+		"newline":                        {"s3cret\n", "s3cret"},
+		"ASCII space around":             {" \t s3cret \r\n", "s3cret"},
+		"no-break space at end":          {"s3cret\u00a0", "s3cret\u00a0"},
+		"no-break space, then a newline": {"s3cret\u00a0\n", "s3cret\u00a0"},
+		"no-break space at start":        {"\u00a0s3cret\n", "\u00a0s3cret"},
+		"ideographic space at end":       {"s3cret\u3000\n", "s3cret\u3000"},
+		"next line (U+0085) at end":      {"s3cret\u0085", "s3cret\u0085"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			secret := filepath.Join(dir, "client")
+			if err := os.WriteFile(secret, []byte(tc.in), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			c := Config{Sources: []Source{{Audience: "kc", Type: "tokenExchange",
+				TokenExchange: &TokenExchangeSrc{Endpoint: "https://kc/token", ClientID: "b", ClientSecretFile: secret}}}}
+			srcs, err := c.Build(Deps{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := srcs["kc"].(*TokenExchange).Secret; got != tc.want {
+				t.Errorf("client secret %q, want %q", got, tc.want)
+			}
+			jwt := filepath.Join(dir, "svid.jwt")
+			if err := os.WriteFile(jwt, []byte(strings.Replace(tc.in, "s3cret", "h.p.s3cret", 1)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			want := strings.Replace(tc.want, "s3cret", "h.p.s3cret", 1)
+			tok, err := FileJWTSource{Path: jwt}.FetchJWT(context.Background(), "")
+			if err != nil || tok != want {
+				t.Errorf("token %q, %v, want %q", tok, err, want)
+			}
+		})
+	}
+}

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/ayege/cigua/internal/keyfile"
 )
 
 // JWTSource returns the broker's own JWT-SVID for an audience. Cloud
@@ -39,7 +41,7 @@ func (f FileJWTSource) FetchJWT(_ context.Context, audience string) (string, err
 	if err != nil {
 		return "", fmt.Errorf("read JWT-SVID: %w", err)
 	}
-	tok := strings.TrimSpace(string(b))
+	tok := string(keyfile.Trim(b))
 	if strings.Count(tok, ".") != 2 {
 		return "", errors.New("JWT-SVID file does not hold a JWT")
 	}
