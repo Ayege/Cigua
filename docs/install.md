@@ -83,7 +83,15 @@ probes from `169.254.7.127`, which the policies would block: the pods would
 not become ready. Set `networkPolicies.ambient=true` to admit both (an
 ingress rule for 15008 and for the probe address on each policy that limits
 ingress, and an egress rule for 15008 on the guard's). It is off by default
-(B428).
+(B428). All of a peer's traffic then arrives on 15008, so the policies no
+longer tell a pod's ports apart: the console, plugin, store and worker
+policies admit 15008 only from the peers they already admit, while the
+guard's and the broker's admit it from any peer, as they have ports open to
+any. ztunnel's mTLS authenticates the caller's mesh identity but authorizes
+nothing, so in ambient mode the guard's ext_proc is no longer limited to the
+gateway by the policy: serve it with `guard.extprocTLS` or add an Istio
+AuthorizationPolicy that admits only the gateway on 9002. The guard's HBONE
+egress reaches any meshed pod.
 
 Policies (SecurityProfile, GatewayPolicy, AgentPolicy, AgentQuarantine, ResponsePlaybook)
 count only in the release namespace, unless you list other namespaces in

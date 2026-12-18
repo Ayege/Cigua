@@ -73,7 +73,7 @@ spec:
     - ports: [{port: 8080, protocol: TCP}]
     {{- end }}
     - ports: [{port: 9090, protocol: TCP}]
-    {{- include "cigua.ambientIngress" . }}
+    {{- include "cigua.ambientIngress" (dict "root" .) }}
 {{- end }}
 ---
 # Detector and extractor plugins see all inspected content (extractors parse
@@ -93,7 +93,11 @@ spec:
         {{- if .Values.bench.enabled }}
         - podSelector: {matchLabels: {app.kubernetes.io/name: cigua-bench}}
         {{- end }}
-    {{- include "cigua.ambientIngress" . }}
+    {{- $from := list (dict "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" "cigua-guard"))) }}
+    {{- if .Values.bench.enabled }}
+    {{- $from = append $from (dict "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" "cigua-bench"))) }}
+    {{- end }}
+    {{- include "cigua.ambientIngress" (dict "root" . "from" $from) }}
   egress: []
 {{- if .Values.store.enabled }}
 ---
@@ -117,7 +121,8 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
       ports: [{port: 8080, protocol: TCP}]
-    {{- include "cigua.ambientIngress" . }}
+    {{- $from := concat (list (dict "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" "cigua-guard"))) (dict "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" "cigua-console")))) (.Values.store.allowFrom | default list) }}
+    {{- include "cigua.ambientIngress" (dict "root" . "from" $from) }}
   {{- if or .Values.store.alerts.rules .Values.store.feedback.maskEndpoint }}
   egress:
     - ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
@@ -156,7 +161,8 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
       ports: [{port: 8080, protocol: TCP}]
-    {{- include "cigua.ambientIngress" . }}
+    {{- $from := concat (list (dict "podSelector" dict)) (.Values.worker.allowFrom | default list) }}
+    {{- include "cigua.ambientIngress" (dict "root" . "from" $from) }}
   egress:
     - ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
     - ports: [{port: 443, protocol: TCP}]
@@ -216,7 +222,7 @@ spec:
     - from: [{podSelector: {matchLabels: {app.kubernetes.io/name: cigua-guard}}}]
       ports: [{port: 8443, protocol: TCP}]
     - ports: [{port: 9090, protocol: TCP}]
-    {{- include "cigua.ambientIngress" . }}
+    {{- include "cigua.ambientIngress" (dict "root" .) }}
   egress:
     - ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
     - ports: [{port: 443, protocol: TCP}, {port: 6443, protocol: TCP}]

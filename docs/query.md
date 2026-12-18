@@ -26,6 +26,12 @@ error and the old segment is loaded back, so its records stay searchable;
 the segments already rewritten stay deleted (B479; tested with a failing
 rename, `TestFailedReplaceReloadsTheSegment`, B526).
 
+A write returns once an fsync that began after it has finished, and callers
+share that fsync (B388). A record is searchable from the moment it is
+appended, before that fsync: a query or an alert rule can count a record
+that a crash in the next few milliseconds then loses, or whose write fails.
+The audit log does not go through this store; it fsyncs each entry itself.
+
 ## Query language
 
 ```

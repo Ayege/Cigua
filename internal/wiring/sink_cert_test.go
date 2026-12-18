@@ -90,6 +90,16 @@ func TestSinkPublisherPresentsAClientCertificate(t *testing.T) {
 	if err := p.Publish(context.Background(), finding); err != nil {
 		t.Errorf("the renewed certificate was not read: %v", err)
 	}
+	// A pair that is gone or unreadable at a later connection fails that
+	// handshake: nothing is sent, with no certificate or in clear (audit).
+	sent := got.Load()
+	if err := os.Remove(rotKey); err != nil {
+		t.Fatal(err)
+	}
+	p.Client.CloseIdleConnections()
+	if err := p.Publish(context.Background(), finding); err == nil || got.Load() != sent {
+		t.Errorf("a publisher whose key file is gone still sent: %v (%d received, %d before)", err, got.Load(), sent)
+	}
 
 	for name, tc := range map[string]struct {
 		sink string

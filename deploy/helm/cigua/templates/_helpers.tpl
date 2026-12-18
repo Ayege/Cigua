@@ -196,11 +196,22 @@ plaintext: true
 {{/*
 Ingress rules of a NetworkPolicy under Istio ambient (networkPolicies.ambient,
 B428): HBONE on 15008, and the kubelet's probes, which ztunnel sends from the
-link-local 169.254.7.127. Each begins on a new line, 4 spaces in.
+link-local 169.254.7.127. Each begins on a new line, 4 spaces in. Called with
+a dict: root, and from, the peers of the policy's application rules. All of a
+peer's traffic arrives on 15008, so the policy's port rules no longer tell its
+ports apart; with from, 15008 is still admitted only from those peers (the
+source of HBONE is the calling pod). Without from (a policy with a port open
+to any peer) 15008 is open to any peer, and only the mesh's mTLS, which
+authenticates and does not authorize, stands before the pod's ports.
 */}}
 {{- define "cigua.ambientIngress" -}}
-{{- if .Values.networkPolicies.ambient }}
+{{- if .root.Values.networkPolicies.ambient }}
+{{- with .from }}
+    - from: {{- toYaml . | nindent 8 }}
+      ports: [{port: 15008, protocol: TCP}]
+{{- else }}
     - ports: [{port: 15008, protocol: TCP}]
+{{- end }}
     - from: [{ipBlock: {cidr: 169.254.7.127/32}}]
 {{- end }}
 {{- end -}}

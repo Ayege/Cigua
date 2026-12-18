@@ -104,12 +104,35 @@ type segment struct {
 	written atomic.Uint64
 	syncMu  sync.Mutex
 	synced  uint64
-	// failed is the append count the last failed fsync was to cover, and
-	// failure its error: a Put whose appends are within it fails with that
-	// error instead of fsyncing again, as a later fsync may report success
-	// for pages the failed one gave up on.
-	failed  uint64
-	failure error
+	// failLo..failHi spans the appends that failed fsyncs were to cover
+	// (failHi 0: none failed), and failure is the last such error. A Put
+	// with an append in that span fails with it, before the synced count is
+	// looked at: a later fsync may report success for pages the failed one
+	// gave up on, so its success says nothing about them.
+	failLo, failHi uint64
+	failure        error
+}
+
+// coveredByFailure reports whether a failed fsync was to cover one of the
+// appends first..last (caller holds syncMu).
+func (s *segment) coveredByFailure(first, last uint64) bool {
+	return s.failHi > 0 && first <= s.failHi && last >= s.failLo
+}
+
+// fsyncLocked fsyncs f and records what it covered: every append up to the
+// count read before it began on success, and the appends no earlier fsync
+// had made durable on failure (caller holds syncMu).
+func (s *segment) fsyncLocked(sync func(*os.File) error, f *os.File) error {
+	lo, upto := s.synced+1, s.written.Load()
+	if err := sync(f); err != nil {
+		if s.failHi == 0 || lo < s.failLo {
+			s.failLo = lo
+		}
+		s.failHi, s.failure = max(s.failHi, upto), err
+		return err
+	}
+	s.synced = upto
+	return nil
 }
 
 // Options configure a collection.
@@ -266,10 +289,14 @@ func (c *Collection[T]) Put(_ context.Context, recs ...T) error {
 		return nil
 	}
 	type pending struct {
-		f   *os.File
-		seq uint64 // the segment's append count after this Put's last append
+		s           *segment
+		f           *os.File
+		first, last uint64 // the segment's append counts of this Put's first and last append
 	}
-	touched := map[*segment]pending{}
+	// In the order the records first reach each segment, so the fsyncs of
+	// one Put run in a known order.
+	var touched []pending
+	at := map[*segment]int{}
 	err := func() error {
 		c.mu.Lock()
 		defer c.mu.Unlock()
@@ -301,15 +328,21 @@ func (c *Collection[T]) Put(_ context.Context, recs ...T) error {
 			}
 			c.index(s, rec, s.size, int32(len(b)))
 			s.size += int64(len(b))
-			touched[s] = pending{s.f, s.written.Add(1)}
+			seq := s.written.Add(1)
+			if i, ok := at[s]; ok {
+				touched[i].last = seq
+			} else {
+				at[s] = len(touched)
+				touched = append(touched, pending{s, s.f, seq, seq})
+			}
 		}
 		return nil
 	}()
 	if err != nil {
 		return err
 	}
-	for s, p := range touched {
-		if err := c.syncSegment(s, p.f, p.seq); err != nil {
+	for _, p := range touched {
+		if err := c.syncSegment(p.s, p.f, p.first, p.last); err != nil {
 			return err
 		}
 	}
@@ -319,26 +352,22 @@ func (c *Collection[T]) Put(_ context.Context, recs ...T) error {
 	return nil
 }
 
-// syncSegment returns once the first seq appends to s are durable. When an
-// fsync that began after them has already run, there is nothing to do;
-// otherwise it fsyncs f, which covers every append made before it began (the
-// count is read first), so the callers queued behind it return at once.
-func (c *Collection[T]) syncSegment(s *segment, f *os.File, seq uint64) error {
+// syncSegment returns once the appends first..last to s are durable. When a
+// failed fsync was to cover one of them, it fails with that error, even if a
+// later fsync succeeded. When an fsync that began after them has already
+// run, there is nothing to do; otherwise it fsyncs f, which covers every
+// append made before it began (the count is read first), so the callers
+// queued behind it return at once.
+func (c *Collection[T]) syncSegment(s *segment, f *os.File, first, last uint64) error {
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
-	if s.synced >= seq {
-		return nil
-	}
-	if seq <= s.failed {
+	if s.coveredByFailure(first, last) {
 		return s.failure
 	}
-	upto := s.written.Load()
-	if err := c.syncFile(f); err != nil {
-		s.failed, s.failure = upto, err
-		return err
+	if s.synced >= last {
+		return nil
 	}
-	s.synced = upto
-	return nil
+	return s.fsyncLocked(c.syncFile, f)
 }
 
 // Retention is how long a record is kept at least: a segment goes once its
@@ -368,7 +397,7 @@ func (c *Collection[T]) dropSegment(s *segment) {
 // forget drops a segment from memory and closes its handle; the file stays.
 // What was appended and not yet fsynced is fsynced first, so a Put waiting
 // for that fsync does not return with its record in the page cache only; a
-// failure is left for that Put to see (its fsync on the closed handle fails).
+// failure is recorded on the segment, where that Put finds it.
 func (c *Collection[T]) forget(s *segment) {
 	if s.f != nil {
 		_ = c.syncUnsynced(s)
@@ -395,16 +424,10 @@ func (c *Collection[T]) forget(s *segment) {
 func (c *Collection[T]) syncUnsynced(s *segment) error {
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
-	upto := s.written.Load()
-	if s.synced >= upto {
+	if s.synced >= s.written.Load() {
 		return nil
 	}
-	if err := c.syncFile(s.f); err != nil {
-		s.failed, s.failure = upto, err
-		return err
-	}
-	s.synced = upto
-	return nil
+	return s.fsyncLocked(c.syncFile, s.f)
 }
 
 // Close closes append handles, after an fsync of what Puts are still
