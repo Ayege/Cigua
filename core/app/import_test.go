@@ -65,6 +65,53 @@ func TestImportFindings(t *testing.T) {
 	}
 }
 
+// B530: a hardening finding (the importer sets the posture category, as the
+// Kubescape reader does) with no catalog id takes DetectionImportedPosture, a
+// compliance finding (OCSF 2003), not the vulnerability class of
+// DetectionImported. Another tool's finding keeps DetectionImported, and a
+// catalog without the posture id falls back to it rather than to an id the
+// catalog does not hold.
+func TestImportedHardeningFindingsAreCompliance(t *testing.T) {
+	both := append(testCatalog(t).All(),
+		domain.CatalogEntry{ID: DetectionImported, Title: "Imported", Category: domain.CategorySupplyChain, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2002},
+		domain.CatalogEntry{ID: DetectionImportedPosture, Title: "Imported hardening", Category: domain.CategoryPosture, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2003})
+	withBoth, err := domain.NewCatalog(both)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withoutPosture, err := domain.NewCatalog(both[:len(both)-1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	posture := domain.Finding{Category: domain.CategoryPosture}
+	for name, tc := range map[string]struct {
+		cat  *domain.Catalog
+		in   ports.ImportedFinding
+		want domain.DetectionID
+	}{
+		"posture category, no catalog id":            {withBoth, ports.ImportedFinding{RuleID: "C-0057", Finding: posture}, DetectionImportedPosture},
+		"posture category, a tag that is not an id":  {withBoth, ports.ImportedFinding{RuleID: "C-0057", Tags: []string{"CG-NOPE-001"}, Finding: posture}, DetectionImportedPosture},
+		"no category (SARIF)":                        {withBoth, ports.ImportedFinding{RuleID: "B301"}, DetectionImported},
+		"another category":                           {withBoth, ports.ImportedFinding{RuleID: "B301", Finding: domain.Finding{Category: domain.CategorySupplyChain}}, DetectionImported},
+		"posture category, a rule id in the catalog": {withBoth, ports.ImportedFinding{RuleID: "CG-POS-001", Finding: posture}, "CG-POS-001"},
+		"posture category, catalog without the id":   {withoutPosture, ports.ImportedFinding{RuleID: "C-0057", Finding: posture}, DetectionImported},
+	} {
+		t.Run(name, func(t *testing.T) {
+			uc := &ImportFindings{Importer: importerOf(tc.in), Catalog: tc.cat, Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
+			fs, err := uc.Import(context.Background(), strings.NewReader(""))
+			if err != nil || len(fs) != 1 {
+				t.Fatalf("got %+v, %v", fs, err)
+			}
+			if fs[0].DetectionID != tc.want {
+				t.Errorf("detection %s, want %s", fs[0].DetectionID, tc.want)
+			}
+			if fs[0].Title != "C-0057" && tc.in.RuleID == "C-0057" {
+				t.Errorf("title %q: the catalog title would say only %q", fs[0].Title, "imported")
+			}
+		})
+	}
+}
+
 type testImporter struct {
 	out []ports.ImportedFinding
 	err error

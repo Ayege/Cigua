@@ -38,6 +38,19 @@ func TestImportedDetectionIsInTheCatalog(t *testing.T) {
 	}
 }
 
+// B530: a hardening finding another tool wrote is a compliance finding
+// (OCSF 2003, posture), the other imported findings stay vulnerability
+// findings (2002).
+func TestImportedHardeningDetectionIsCompliance(t *testing.T) {
+	e, ok := Default().Lookup(app.DetectionImportedPosture)
+	if !ok || e.Category != domain.CategoryPosture || e.OCSFClass != 2003 {
+		t.Fatalf("%s: %+v, %v", app.DetectionImportedPosture, e, ok)
+	}
+	if e, _ := Default().Lookup(app.DetectionImported); e.OCSFClass != 2002 {
+		t.Fatalf("%s moved to OCSF %d", app.DetectionImported, e.OCSFClass)
+	}
+}
+
 func TestParseRejectsBadInput(t *testing.T) {
 	const ok = "id: X, title: t, category: c, severity: high, ocsf_class: 2004"
 	for _, src := range []string{

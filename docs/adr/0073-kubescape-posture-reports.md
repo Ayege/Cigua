@@ -51,7 +51,8 @@ the SARIF of a cluster scan holds none of its findings, and
    severities and the paths and fixes Kubescape names are read: no value from
    the scanned objects (`evidence`, `resources`) reaches a finding.
    `app.ImportFindings` gives every finding the source `import/kubescape`, the
-   catalog id `CG-EXT-001` (a Kubescape control id is never a Cigua id) and
+   catalog id `CG-EXT-002` (a Kubescape control id is never a Cigua id; B530,
+   see Consequences) and
    capped texts, as for SARIF (T248).
 3. **Two entry points, both off by default.** `cigua import kubescape FILE`
    lists every failed control. `cigua posture --kubescape FILE` keeps the
@@ -75,8 +76,13 @@ the SARIF of a cluster scan holds none of its findings, and
 - Posture keeps only controls on inventoried objects: run it with `--cluster`
   (or k8s-aibom BOMs, `--aibom`). Without an inventory of Kubernetes objects
   every Kubescape finding is left out and the run says so.
-- Imported findings take `CG-EXT-001`, whose catalog class is OCSF 2002
-  (vulnerability finding), not 2003 (compliance finding).
+- Imported hardening findings take `CG-EXT-002`, a posture id whose catalog
+  class is OCSF 2003 (compliance finding), so they reach a SIEM beside
+  Cigua's own posture findings and not among vulnerabilities. This amends
+  the first version of this decision, which gave them `CG-EXT-001` (OCSF
+  2002, vulnerability finding) (B530). `app.ImportFindings` picks the id
+  from the posture category the Kubescape reader sets; SARIF results keep
+  `CG-EXT-001`.
 - The operator does not read Kubescape reports: in the cluster, Kubescape's
   own operator reports its results.
 
