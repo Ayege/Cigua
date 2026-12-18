@@ -70,7 +70,7 @@ func bedrockFromEnv(getenv func(string) string) (Backend, error) {
 }
 
 // Name implements Backend.
-func (*Bedrock) Name() string { return "bedrock" }
+func (*Bedrock) Name() string { return nameBedrock }
 
 // IDs implements Backend.
 func (b *Bedrock) IDs() []string { return bedrockMapping.ids(b.Detections) }
@@ -132,7 +132,7 @@ func (b *Bedrock) apply(ctx context.Context, dir pluginv1.Direction, source, tex
 		now = b.Now
 	}
 	sign := func(r *http.Request, body []byte) error {
-		return credentials.SigV4{Region: b.Region, Service: "bedrock"}.Sign(r.Method, r.URL, r.Header, body, b.Creds, now())
+		return credentials.SigV4{Region: b.Region, Service: bedrockService}.Sign(r.Method, r.URL, r.Header, body, b.Creds, now())
 	}
 	raw, err := b.limit.postJSON(ctx, u, map[string]any{"source": source, "content": content}, nil, sign)
 	if err != nil {
@@ -174,7 +174,7 @@ func (b *Bedrock) apply(ctx context.Context, dir pluginv1.Direction, source, tex
 		for _, e := range entries {
 			if e.hit() {
 				id, score, what := f(e)
-				out = append(out, det("bedrock", id, score, e.msg(what)))
+				out = append(out, det(nameBedrock, id, score, e.msg(what)))
 			}
 		}
 	}
@@ -447,6 +447,15 @@ func armorFilters(raw json.RawMessage) (map[string]armorFilter, error) {
 // armorURLs is how many URLs of a request Model Armor's malicious URI filter
 // reads: "only the first 256" (https://docs.cloud.google.com/model-armor/quotas).
 const armorURLs = 256
+
+const (
+	// nameBedrock is the Bedrock backend's name in config and detections.
+	nameBedrock = "bedrock"
+	// bedrockService is the AWS service name requests are signed for.
+	bedrockService = "bedrock"
+	// armorEnabled is the value of a Model Armor filter that is on.
+	armorEnabled = "ENABLED"
+)
 
 // Check implements Backend. The text goes out in overlapping chunks, each
 // well within the filters' token limits. When the URL id is wanted, a chunk
