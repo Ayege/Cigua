@@ -105,6 +105,8 @@ check "a comma-separated string gives one policy Role per namespace" '[ "$(echo 
 role=$(doc Role cigua-guard-plugin-status -n cigua-system)
 check "the guard may only patch the plugin status ConfigMap, by name" '[[ $role == *"resources: [configmaps]"* && $role == *"resourceNames: [cigua-plugin-status]"* && $role == *"verbs: [patch]"* ]] && [ "$(grep -c "^  - apiGroups" <<<"$role")" = 1 ]'
 check "the guard Role for shared state has no configmaps" '! has configmaps "$(strip "$(rbac Role cigua-guard-state)")"'
+pb=(--set guard.policyBundle.configMap=p --set guard.policyBundle.allowUnsigned=true)
+check "with the policy marks, the shared-state Role still does not name the plugin status ConfigMap" '[[ $(doc Role cigua-guard-state -n cigua-system "${pb[@]}") == *"resourceNames: [cigua-policy-marks]"* && $(doc Role cigua-guard-state -n cigua-system "${pb[@]}") != *"cigua-plugin-status"* ]]'
 check "the plugin status ConfigMap is rendered empty, for the guards to fill" '[[ $(doc ConfigMap cigua-plugin-status -n cigua-system) == *"data: {}"* ]]'
 check "the plugin status Role is bound to the guard's service account" '[[ $(doc RoleBinding cigua-guard-plugin-status -n cigua-system) == *"name: cigua-guard-plugin-status"*"name: cigua-guard, namespace: cigua-system"* ]]'
 check "the guard and the operator name the plugin status ConfigMap" '[ "$(flag plugin-status)" = "--plugin-status=cigua-plugin-status" ] && [ "$(helm template t "$C" -n cigua-system | grep -c -- "-plugin-status=cigua-plugin-status")" = 2 ]'

@@ -168,10 +168,13 @@ Instead the guards, which do call them, publish what answered:
   ConfigMap `cigua-plugin-status` (`kubestate.PluginStatus`: one key per
   plugin, a JSON entry with version, ids, directions and `answeredAt`). It is
   on with `-plugin-status` and `--state=kubernetes`; a failure is logged and
-  the entries age out.
+  the entries age out. Every replica writes the same key of a plugin, and a
+  guard publishes only answers younger than 15 minutes, so a replica that
+  lost a plugin does not overwrite the entry of the replicas that reach it
+  (a replica-local failure shows in that guard's detector health).
 - `kubestate.PluginStatus.Read` returns only entries fresh within
   `--plugin-status-max-age` (default 15 minutes: the plugins are asked again
-  every 5), not dated ahead, within size bounds, with valid directions and at
+  every 5), not dated more than a minute ahead, within size bounds, with valid directions and at
   least one id. `CoverageFiles.Published` feeds them to `probe`: a plugin the
   probe could not reach is rated on its entry (version, ids and directions,
   as the guard counts it); a probe that answers always wins; an entry for a

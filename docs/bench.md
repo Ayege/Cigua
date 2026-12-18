@@ -529,7 +529,7 @@ for each failed gate (`--sink`, default `$K_SINK`, with the headers
 the bundle in `CIGUA_SINK_CA_FILE`; `--store DIR` also
 records it in a local store, searchable with `cigua decisions --store DIR`). An alert rule on the
 `bench-regressions` view notifies. In the cluster, Helm `bench.enabled`
-runs it nightly; see the `bench` values for the file format. `baselineDir` gates a check against the scorecard of its detector and suite for the version that runs, else the newest release (by version, not date), so an upgrade does not keep an old file's name; a directory with no such scorecard is an error, not a check that gates nothing (B550).
+runs it nightly; see the `bench` values for the file format. `baselineDir` gates a check against the scorecard of its detector and suite for the version that runs, else the newest release (by version, not date; a pre-release ranks below every release), so an upgrade does not keep an old file's name; a directory with no such scorecard is an error, not a check that gates nothing (B550).
 
 ```yaml
 checks:

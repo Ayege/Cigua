@@ -72,12 +72,14 @@ func TestScorecardsBaselinePicksTheNewestForTheRunningVersion(t *testing.T) {
 	put("coraza-crs", "unversioned", "seed", 900)
 	put("coraza-crs", "9.9.9", "other", 900)
 	put("ml-detectors", "5.0.0", "seed", 900)
+	put("coraza-crs", "0.11.0-rc.1", "seed", 950) // a pre-release: above 0.10.0 by version, never the newest release
 	for _, tc := range []struct{ running, want string }{
-		{"0.4.0", "0.4.0"},        // the running version's own scorecard
-		{"0.3.0", "0.3.0"},        // an older running version keeps its own
-		{"", "0.10.0"},            // unknown: the newest release, by version and not by date
-		{"0.5.0", "0.10.0"},       // no scorecard of it yet: the newest release
-		{"unversioned", "0.10.0"}, // an unversioned plugin: a release still outranks an unversioned card
+		{"0.4.0", "0.4.0"},             // the running version's own scorecard
+		{"0.3.0", "0.3.0"},             // an older running version keeps its own
+		{"", "0.10.0"},                 // unknown: the newest release, by version and not by date
+		{"0.5.0", "0.10.0"},            // no scorecard of it yet: the newest release
+		{"unversioned", "0.10.0"},      // an unversioned plugin: a release still outranks an unversioned card
+		{"0.11.0-rc.1", "0.11.0-rc.1"}, // a running pre-release gets its own
 	} {
 		got, ok, err := st.Baseline(ctx, "coraza-crs", "seed", tc.running)
 		if err != nil || !ok || got.Version != tc.want {

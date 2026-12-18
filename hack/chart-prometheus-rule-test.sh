@@ -36,6 +36,7 @@ check "every metric a rule reads is exported${missing:+ (missing: $missing)}" '[
 check "score drift: recording rule and alert" '[[ $r == *"record: detection_id_route:cigua_detection_score:mean1h"* && $r == *"alert: CiguaDetectionScoreDrift"* ]]'
 check "score drift: default limits" '[[ $r == *"[7d])) > 0.1"* && $r == *"[1h])) >= 50"* && $r == *"for: 30m"* ]]'
 check "report-rate drift: recording rule and alert (B496)" '[[ $r == *"record: detection_id_route:cigua_detection_score:reports_per_verdict1h"* && $r == *"alert: CiguaDetectionReportRateDrift"* && $r == *"cigua_verdicts_total"* ]]'
+check "score and report-rate drift: an hour with no score or verdict records no sample, not 0/0" '[[ $r == *"(rate(cigua_detection_score_count[1h])) > 0)"* && $r == *"(rate(cigua_verdicts_total[1h])) > 0)"* ]]'
 check "report-rate drift: default limits" '[[ $r == *"[7d]) - 1) > 0.5"* && $r == *"[1h])) >= 200"* ]]'
 check "score drift: Prometheus templates kept" '[[ $r == *'"'"'{{ $labels.detection_id }}'"'"'* && $r == *'"'"'{{ $labels.route }}'"'"'* ]]'
 r=$(doc PrometheusRule cigua --set prometheusRule.enabled=true --set prometheusRule.scoreDrift.maxShift=0.2 \

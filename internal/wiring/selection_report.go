@@ -83,8 +83,13 @@ func describeChoices(c map[domain.DetectionID][]string) string {
 // report logs and exports the selection s of sn. A load and a reload always
 // say what was chosen; a change (a plugin described itself again) says it
 // only when the choice differs from the one reported before. why is "load",
-// "reload" or "change".
-func (r *selectionReport) report(sn *snapshot, s *selection, why string) {
+// "reload" or "change". current reports whether sn is still the snapshot in
+// force: a request that began before a reload resolves its own, older
+// snapshot again when a plugin's answer changes, and its choice must not
+// replace the one of the configuration that replaced it. It is asked under
+// the lock, so a reload's report, which comes after its store, is never
+// overwritten by one that checked before it.
+func (r *selectionReport) report(sn *snapshot, s *selection, why string, current func() bool) {
 	if r == nil {
 		return
 	}
@@ -95,7 +100,7 @@ func (r *selectionReport) report(sn *snapshot, s *selection, why string) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if why == whyChange && text == r.last {
+	if !current() || (why == whyChange && text == r.last) {
 		return
 	}
 	r.last = text

@@ -32,7 +32,7 @@ type PluginStatusPublisher interface {
 func (g *Guard) PublishPluginStatus(ctx context.Context, pub PluginStatusPublisher, every time.Duration) {
 	failing := false
 	publish := func() {
-		answers := g.plugins.Answers()
+		answers := freshAnswers(g.plugins.Answers(), time.Now(), PluginStatusMaxAge)
 		if len(answers) == 0 {
 			return
 		}
@@ -58,4 +58,20 @@ func (g *Guard) PublishPluginStatus(ctx context.Context, pub PluginStatusPublish
 			publish()
 		}
 	}
+}
+
+// freshAnswers keeps the answers given within maxAge before now. Every
+// replica writes the same key of a plugin, so a replica that lost a plugin
+// would otherwise keep overwriting, every minute, the fresh entry of the
+// replicas that reach it with its own old one, and the review would rate the
+// plugin covered or configured by which replica wrote last. A replica that
+// cannot reach a plugin shows in its own detector health, not here (T276).
+func freshAnswers(answers []ports.DetectorAnswer, now time.Time, maxAge time.Duration) []ports.DetectorAnswer {
+	out := answers[:0:0]
+	for _, a := range answers {
+		if now.Sub(a.At) <= maxAge {
+			out = append(out, a)
+		}
+	}
+	return out
 }

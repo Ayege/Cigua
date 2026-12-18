@@ -177,12 +177,15 @@ func ReviewProfile(p domain.Profile) []ProtectionRisk {
 // reports (CoverageSource.ReportsFrom): such a detector sends nothing near
 // the threshold. A detector that reports every score, or lowers its floor to
 // the guard's report_floor, or a source with no stated floor, means the rule
-// can fire (B504). Shadow and unknown ids are not reviewed.
+// can fire (B504). Shadow and unknown ids are not reviewed. A threshold of
+// 0.5 or more is reviewed too: a detector that states a higher floor than
+// the default leaves a rule between the two inert, and the guard sends no
+// report_floor for it.
 func ReviewThresholds(p domain.Profile, sources []CoverageSource) []ProtectionRisk {
 	var out []ProtectionRisk
 	for _, id := range slices.Sorted(maps.Keys(p.Detections)) {
 		r := p.Detections[id]
-		if !r.Enabled || r.Threshold >= DefaultReportFloor {
+		if !r.Enabled {
 			continue
 		}
 		floor, served := math.Inf(1), false

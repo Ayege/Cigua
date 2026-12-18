@@ -161,3 +161,21 @@ func TestReviewFlagsAThresholdBelowWhatAPluginReports(t *testing.T) {
 		t.Errorf("a threshold the detector lowers its floor to is flagged: %v", settings)
 	}
 }
+
+// Every replica writes the same key of a plugin: one that lost the plugin
+// publishes nothing for it once its last answer is past the bound, so it does
+// not overwrite the fresh entry of the replicas that still reach it (T276).
+func TestGuardDoesNotPublishAnAnswerPastTheBound(t *testing.T) {
+	now := time.Now()
+	in := []ports.DetectorAnswer{
+		{Ref: ports.DetectorRef{Name: "fresh"}, At: now.Add(-PluginStatusMaxAge)},
+		{Ref: ports.DetectorRef{Name: "stale"}, At: now.Add(-PluginStatusMaxAge - time.Second)},
+	}
+	got := freshAnswers(in, now, PluginStatusMaxAge)
+	if len(got) != 1 || got[0].Ref.Name != "fresh" {
+		t.Fatalf("published %+v, want only the answer within the bound", got)
+	}
+	if len(in) != 2 || in[1].Ref.Name != "stale" {
+		t.Fatalf("the guard's answers were changed: %+v", in)
+	}
+}

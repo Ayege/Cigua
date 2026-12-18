@@ -287,10 +287,13 @@ spec:
 {{- if .enabled }}
     - name: cigua-score-drift
       rules:
+        # An hour with no score (or, below, no verdict) records no sample, not
+        # 0/0: a NaN sample would make the 7-day average NaN, and the alert
+        # silent, for a week after every quiet hour.
         - record: detection_id_route:cigua_detection_score:mean1h
           expr: >-
             sum by (detection_id, route) (rate(cigua_detection_score_sum[1h]))
-            / sum by (detection_id, route) (rate(cigua_detection_score_count[1h]))
+            / (sum by (detection_id, route) (rate(cigua_detection_score_count[1h])) > 0)
         - alert: CiguaDetectionScoreDrift
           expr: >-
             abs(detection_id_route:cigua_detection_score:mean1h
@@ -310,7 +313,7 @@ spec:
           expr: >-
             sum by (detection_id, route) (rate(cigua_detection_score_count[1h]))
             / on (route) group_left
-            sum by (route) (rate(cigua_verdicts_total[1h]))
+            (sum by (route) (rate(cigua_verdicts_total[1h])) > 0)
         - alert: CiguaDetectionReportRateDrift
           expr: >-
             abs(detection_id_route:cigua_detection_score:reports_per_verdict1h

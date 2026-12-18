@@ -1,8 +1,12 @@
 package pluginrt
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"net"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -97,6 +101,7 @@ func newRolling(t *testing.T, r *rolling) (*GRPCDetectors, string, func()) {
 // `detector: auto` is resolved again (B576).
 func TestDetectorRestartedWithoutAnIdIsDescribedAgain(t *testing.T) {
 	fastDescribe(t, 200*time.Millisecond, time.Hour, 0)
+	logs := captureLogs(t)
 	old := &rolling{}
 	old.set("1.0.0", "CG-PI-001", "CG-PI-002")
 	g, addr, stop := newRolling(t, old)
@@ -112,6 +117,37 @@ func TestDetectorRestartedWithoutAnIdIsDescribedAgain(t *testing.T) {
 	if g.Generation() == gen {
 		t.Fatal("the generation did not change, so `detector: auto` would stay pinned to the old version")
 	}
+	// The shrink is not silent: the log names the ids before and after.
+	if out := logs.String(); !strings.Contains(out, "its answer changed") || !strings.Contains(out, "CG-PI-002") || !strings.Contains(out, "2.0.0") {
+		t.Fatalf("the change was not logged with what changed:\n%s", out)
+	}
+}
+
+// captureLogs sends the default logger to a buffer while a test runs.
+func captureLogs(t *testing.T) *lockedBuffer {
+	t.Helper()
+	b := &lockedBuffer{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(b, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return b
+}
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }
 
 // An id that the new version adds is declared after the restart: a reply that
