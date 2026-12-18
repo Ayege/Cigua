@@ -251,6 +251,19 @@ func TestPassedThroughTokenIsReported(t *testing.T) {
 	}
 }
 
+// B527: the finding of a refused token names the session, so a playbook on
+// it records the session too.
+func TestPassedThroughTokenFindingNamesTheSession(t *testing.T) {
+	e, s := authEngine(t)
+	pub := &fakes.Publisher{}
+	e.Inspect.Publisher = pub
+	tok := s.token(t, "ES256", "ec1", claims(map[string]any{"aud": "https://api.github.com"}))
+	e.AuthorizeHeaders(Meta{RequestID: "r", Route: "mcp", Path: "/mcp", Agent: "spiffe://a/b", Session: "sess-9"}, "POST", "h", "Bearer "+tok)
+	if len(pub.Findings) != 1 || pub.Findings[0].Attributes["session"] != "sess-9" {
+		t.Fatalf("finding attributes: %+v", pub.Findings)
+	}
+}
+
 // tokenWithHeader signs claims with ES256 under a JOSE header of the test's
 // choosing (typ given or left out).
 func (s signer) tokenWithHeader(t testing.TB, hdr map[string]any, claims map[string]any) string {

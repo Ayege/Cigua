@@ -340,6 +340,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - A session keeps the last 16 turns of each direction. Before, tool results
   shared one ring with prompts and pushed a crescendo's prompt turns out of
   the window, so `CG-MT-001` never tripped (ADR-0036, T114, B348).
+- The playbook decision event of a tool-call finding (an agent-policy denial,
+  a flow or plan finding, a refused MCP token) names the session and where
+  its id came from. Before, the content of those findings carried no session
+  attribute, so the event and the finding's `session` attribute were empty
+  (B527).
 
 ### Fixed (operator, quarantine, approvals and stores, 2026-12-17)
 

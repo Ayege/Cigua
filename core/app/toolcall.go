@@ -300,6 +300,10 @@ func orStar(s string) string {
 // toolCallContent is the content for findings and argument inspection of a
 // tool call (one place for the attributes every report carries).
 func toolCallContent(call domain.ToolCall, body []byte) domain.Content {
+	attrs := map[string]string{AttrAgent: call.Agent, AttrSession: call.Session, "tool": call.Tool, "server": call.Server}
+	if call.SessionSource != "" {
+		attrs[AttrSessionSource] = string(call.SessionSource)
+	}
 	return domain.Content{RequestID: call.RequestID, Direction: domain.DirectionToolCall, Protocol: call.Protocol, Body: body,
-		Attributes: map[string]string{AttrAgent: call.Agent, "tool": call.Tool, "server": call.Server}, UntrustedInputs: call.UntrustedInputs}
+		Attributes: attrs, UntrustedInputs: call.UntrustedInputs}
 }
