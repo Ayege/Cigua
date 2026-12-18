@@ -174,11 +174,13 @@ policy-test:
 	$(GO) run ./cmd/cigua policy test --threshold $(POLICY_COVER)
 
 # Coverage ratchet (Phase 9). Raise the floors as coverage grows, never lower
-# them; the targets are in hack/coverage-gate.sh.
+# them; the targets are in hack/coverage-gate.sh. Core is measured over
+# core/app, core/domain and core/ports only: the fakes in core/ports/fakes are
+# test code, and counting them moved the figure (B389).
 COVER_CORE     ?= 92
-COVER_ADAPTERS ?= 75
+COVER_ADAPTERS ?= 87
 coverage:
-	$(GO) test -coverpkg=./core/... -coverprofile=coverage.core.out ./core/...
+	$(GO) test -coverpkg=./core/app/...,./core/domain/...,./core/ports -coverprofile=coverage.core.out ./core/...
 	$(GO) test -coverpkg=./adapters/... -coverprofile=coverage.adapters.out ./adapters/...
 	hack/coverage-gate.sh coverage.core.out $(COVER_CORE) core
 	hack/coverage-gate.sh coverage.adapters.out $(COVER_ADAPTERS) adapters
