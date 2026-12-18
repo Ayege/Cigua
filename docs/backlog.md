@@ -51,8 +51,9 @@ stays stated in the README until it is done)
   cannot be tested until the benign suite is larger (roadmap row B632).
 - External review: no audit, OpenSSF Scorecard or second maintainer until
   the repository is public (B287, B288).
-- The later decision rows (B356, B535, B543, B140) and the console usability
-  features (roadmap rows B618 to B623).
+- The later decision rows (B356, B535, B543, B140) and console/policy
+  lifecycle work (roadmap rows B618 to B624 and B638 to B640): guided policy
+  authoring, preview, behavior scenarios, safe provenance, and rollout status.
 
 ## How this list works
 
@@ -135,6 +136,47 @@ whole suite runs in CI on every push, and here before a push.
 7. Kubernetes and operations: B447, B349, B368.
 8. Detection quality: B549, B615, B616, B11, B421, B436, B471.
 9. Docs and tests: B528, B412, B433, B446, B520, B521, B538.
+
+## Code review cross-check (2026-12-18)
+
+Static review of the open rows against the current code. This records where the
+gap appears and flags rows whose implementation may have caught up; it does not
+close a row or replace its failure scenario and next step. No tests were run
+for this review. `go run ./hack/backlog stats` reports 1 high, 15 medium and
+22 low open rows; 13 `Area` and 73 `Needs` rows are held separately and are not
+all code defects.
+
+### High and medium rows
+
+- **B565** — [`scanner.py`](../plugins/pickle-scanner/scanner.py#L520): The evaluator folds many literal Jinja constructs, but an unmodeled computed value becomes unknown and can pass without CG-SC-001. Track values derived from literals separately from context values, then fail closed at dangerous sinks while preserving benign context subscripts.
+- **B377** — [`scanner.py`](../plugins/pickle-scanner/scanner.py#L1580): Archive members recurse through `scan_bytes`, but safetensors header checking is separate from that path. Hidden archive members can escape the header check.
+- **B415** — [`launch.go`](../core/app/launch.go#L672), [`pkgguard.go`](../core/app/pkgguard.go#L570): The runtime guard reads `argWith`; `Launch.Packages` does not. Static agent-config scanning and inventory can therefore miss `uvx --with`, `uv run --with` and create-command `-p` packages.
+- **B418** — [`launch.go`](../core/app/launch.go#L340), [`pkgguard.go`](../core/app/pkgguard.go#L471): `--index` is recognized as a source in part of the parser but is still read as an install by the general command parser. This can name the index URL as a package and lose source context for following packages.
+- **B561** — [`launch.go`](../core/app/launch.go#L70), [`shellwrites.go`](../core/app/shellwrites.go): Launch reading stops at 32 commands or four wrapper levels without reporting truncation, and misses shell branches, assignments and substitutions. The scanner can miss a launch and the inventory can appear complete when it is not.
+- **B625** — [`api.go`](../adapters/inbound/httpapi/api.go#L101), [`policy.go`](../internal/wiring/policy.go#L447): Unauthenticated `/readyz` returns detailed readiness data that includes policy deployment and reload state. Limit readiness output and expose operational detail through authenticated status. O1 is still marked as a recommendation, although B625 describes the endpoint choice as decided; reconcile that decision state.
+- **B626** — [`guard credentials.go`](../adapters/inbound/guard/credentials.go#L62), [`core credentials.go`](../core/app/credentials.go#L62): Sessionless requests use each request ID as the cache task key, so each request misses the cache and can exhaust the broker's mint rate limit. Use a stable sessionless key while continuing to check each grant.
+- **B447** — [`scanpolicy.go`](../adapters/inbound/k8s/scanpolicy.go#L99), [`phase3-admission.sh`](../hack/e2e/phase3-admission.sh): The code already reads Kyverno's `status.conditionStatus.ready`, and e2e waits on it. The remaining check appears narrower: assert the generated `KyvernoReady` reason, then reassess whether this row can close.
+- **B549** — [`builtin.go`](../core/app/builtin.go#L45): Code safety runs on replies and tool calls, not tool results. Tool-result text is left to CRS, which the recorded measurements show misses some pipe-to-shell cases. Add the measured report-level tool-result path and session test.
+- **B616** — [`detector.go`](../plugins/coraza-detector/detector/detector.go#L139): The detector receives direction but does not pass it into inspection. CRS therefore blocks ordinary shell pipelines in tool calls. Make inspection direction-aware and add the three uncovered attack residuals from the row.
+- **B615** — [`agentflow_corpus.py`](../hack/bench/agentflow_corpus.py#L42), [`ci-gate.sh`](../hack/bench/ci-gate.sh#L75): The suite omits user turns assumed by its benign notes; the backlog measurement reports 10 of 19 benign holds against a baseline of 6. Prepend those turns and refresh the generated suite/version as described in the row.
+- **B617** — [`import.go`](../core/app/import.go#L116): SARIF imports can retain a claimed native catalog ID. Default untrusted imports to `CG-EXT-001` and preserve claimed IDs only with an explicit opt-in; keep imported source attribution distinct.
+- **B528** — `docs/guides/` and docs workflow: Guide checks pin counts and rendered widths, and the docs check is not part of every ordinary CI path. Derive counts/layout expectations and wire the check to relevant changes.
+- **B382** — [`supply-chain.html`](../adapters/inbound/console/templates/supply-chain.html#L22): The page renders configured mode without reflecting policy readiness or Kyverno enforcement, so “enforce” can overstate active protection.
+- **B451** — [`views.go`](../adapters/inbound/console/views.go#L134): Console coverage is calculated separately and does not follow the core source/version semantics. Reuse the core coverage calculation.
+- **B344** — [`quarantine.go`](../core/app/quarantine.go), [`quarantines.html`](../adapters/inbound/console/templates/quarantines.html): The API, hold listing and template appear to carry the hold through to the console. The remaining evidence gap is an integrated page assertion; reassess the row after confirming cold-start rendering.
+
+### Low rows and stale-row checks
+
+- **B11, B378, B379, B514:** Training can leave no record after a crash; scanner corpus coverage is missing for newer checks; content-based inventory recognition costs about 3× on the Go module cache; Betterleaks is tested against a fixture rather than its real binary.
+- **B421, B436, B471, B497:** The Bench lacks examples for the named Unicode folds; cached-token pricing uses ordinary input pricing; the AgentDojo baseline predates later changes; PromQL is parsed but not evaluated against synthetic series.
+- **B443, B429, B433, B520, B556:** CEL rules lack in-process validation; Envoy Gateway and OPA pins are behind as recorded in the row; e2e scripts duplicate cluster/log/check helpers; bounded fan-out loops have inconsistent cancellation; the internal-package architecture rule is not enforced.
+- **B446, B349, B412, B521, B538:** Screenshots are stale; alert/runbook examples lack re-read-before-action guidance; ADR numbers have no reservation process; the proto comment omits the 64 KiB cap; threat-model rows omit the final verification column.
+- **B315, B326, B540:** The approver is embedded in the denial reason rather than a separate field; campaign error/version/plugin-target details are not surfaced; GitHub ranking may ignore result-level SARIF severity because its documentation places that property on rules.
+- **B368:** The requested per-pod audit-chain instructions already appear in [`compliance.md`](compliance.md#L159). This looks ready for closure by documenting that evidence in the row's closed paragraph.
+
+Do not close B344, B447 or B368 solely from this static review: verify the
+console rendering and Kyverno reason assertion, and record the documentation
+evidence for B368 in the normal close-out entry.
 
 The Console section belongs to the console redesign.
 

@@ -1,7 +1,9 @@
 # Compatibility, upgrades and FIPS
 
 What Cigua promises from v1.0, how to upgrade, and how to build for FIPS
-140-3. Decision record: [ADR-0038](adr/0038-api-versions-and-compatibility.md).
+140-3. Production deployment profiles, qualification status, and operational
+targets are in [production-support.md](production-support.md). Decision
+record: [ADR-0038](adr/0038-api-versions-and-compatibility.md).
 
 ## Supported versions
 

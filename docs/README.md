@@ -31,6 +31,7 @@
 | [compliance.md](compliance.md) | Control frameworks, OSCAL evidence reports, AI system register, system cards, audit log |
 | [brand.md](brand.md) | Name, logo and color system: palette, light and dark tokens, status and severity colors, computed WCAG contrast, terminal and print |
 | [operations.md](operations.md) | Running in production: HA, SLOs, runbooks, key rotation, backups, air-gapped installs |
+| [production-support.md](production-support.md) | Draft: which deployment and integration combinations may be called production-supported, the qualification rule for each state (supported, conditional, preview, unsupported), version and integration matrices, and proposed service objectives |
 | [test-suites.md](test-suites.md) | The end-to-end, chart and replay suites, and the claim each one proves |
 | [live-testing-and-training.md](live-testing-and-training.md) | Plan of 2026-12-18: live tests on real cloud assets (parameters by name, order, permissions, safety rules, the recorder to write) and the training cycle of the prompt-injection model (data, compute, gate, decisions). Nothing in it has been run |
 | [console.md](console.md) | Built-in web console: `cigua ui`, Helm, pages, security model |

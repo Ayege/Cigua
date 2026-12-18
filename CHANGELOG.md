@@ -5,6 +5,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (production support draft and roadmap rows, 2026-12-18)
+
+- `docs/production-support.md` (draft): deployment profiles, the rule for
+  calling a combination supported, conditional, preview or unsupported, the
+  component and integration matrices, and proposed service objectives. Linked
+  from the README and `docs/compatibility.md`.
+- Roadmap rows B633 to B640: agent verification against implementation and
+  behavior, a telemetry conformance pack, a host-conformance gate for developer
+  hooks, a support bundle, a behavioral probe for indirect injection, policy
+  scenarios through the guard, decision provenance, and rollout convergence.
+  B622 to B624, B632 and B282 are reworded.
+- The backlog gains "Code review cross-check (2026-12-18)": where each open
+  row's gap sits in the code, from a static read; it closes no row.
+
 ### Fixed (package launch reader, 2026-12-18)
 
 - The packages a launch installs beside the one it runs are read by the

@@ -136,6 +136,7 @@ nav:
       - Cigua Bench: bench.md
       - Operations: operations.md
       - Compatibility and upgrades: compatibility.md
+      - Production support profiles (draft): production-support.md
       - Test suites: test-suites.md
       - Live tests and model training (plan): live-testing-and-training.md
       - Generated references:
