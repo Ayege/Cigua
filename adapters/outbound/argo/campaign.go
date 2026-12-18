@@ -94,12 +94,16 @@ func repository(name string) string {
 	return name
 }
 
-// CheckCampaign returns why a campaign's spec cannot run: the rules the CRD
-// states in CEL, checked again because Helm never upgrades crds/. It names
-// the spec fields, not the CLI flags they become.
+// defaultAPI is spec.api when it is empty, as the CRD defaults it.
+const defaultAPI = "openai"
+
+// CheckCampaign returns why a campaign's target cannot run: the target rules
+// the CRD states in CEL (B464), checked again because Helm never upgrades
+// crds/, with the CRD's messages (TestCheckCampaignAgreesWithTheCRD). It
+// names the spec fields, not the CLI flags they become.
 func CheckCampaign(c *v1alpha1.RedTeamCampaign) error {
 	s := c.Spec
-	api := cmp.Or(s.API, "openai")
+	api := cmp.Or(s.API, defaultAPI)
 	plugin := s.TargetPlugin != ""
 	switch {
 	case (s.Target == "") == !plugin:
@@ -124,20 +128,17 @@ func Name(c *v1alpha1.RedTeamCampaign) string { return "cigua-rt-" + c.Name }
 // WorkflowSpec renders the workflow that runs one campaign.
 func WorkflowSpec(c *v1alpha1.RedTeamCampaign) map[string]any {
 	s := c.Spec
-	api := s.API
-	if api == "" {
-		api = "openai"
-	}
+	api := cmp.Or(s.API, defaultAPI)
 	suite := "full"
 	if len(s.Suites) > 0 {
 		suite = s.Suites[0]
 	}
-	args := []any{"redteam", "run", "--suite", suite, "--out", "/tmp/report.json", "--name", c.Name}
+	target := []any{"--target", s.Target, "--api", api}
 	if s.TargetPlugin != "" {
-		args = append(args, "--target-plugin", s.TargetPlugin)
-	} else {
-		args = append(args, "--target", s.Target, "--api", api)
+		target = []any{"--target-plugin", s.TargetPlugin}
 	}
+	args := append([]any{"redteam", "run"}, target...)
+	args = append(args, "--suite", suite, "--out", "/tmp/report.json", "--name", c.Name)
 	if s.Model != "" {
 		args = append(args, "--model", s.Model)
 	}

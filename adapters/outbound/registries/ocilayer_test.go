@@ -6,10 +6,12 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -273,6 +275,46 @@ func TestOCIWhiteouts(t *testing.T) {
 				t.Errorf("log %q, want %q", log.String(), tc.log)
 			}
 		})
+	}
+}
+
+// TestWhiteoutOfAnotherSpelling (B544): a whiteout removes files by the
+// exact name they were written under. On a file system that ignores case
+// (macOS, Windows), .wh.A must not reach the file a, which the image keeps:
+// the file would be counted but missing from the scan.
+func TestWhiteoutOfAnotherSpelling(t *testing.T) {
+	for _, tc := range []struct {
+		upper []tarEntry
+		want  []string
+	}{
+		{[]tarEntry{{name: ".wh.A"}}, []string{"a", "d/x", "d/y"}},
+		{[]tarEntry{{name: "d/own", body: "O"}, {name: "D/.wh.OWN"}}, []string{"a", "d/own", "d/x", "d/y"}},
+		{[]tarEntry{{name: ".wh.D"}}, []string{"a", "d/x", "d/y"}},
+		{[]tarEntry{{name: ".wh.d"}}, []string{"a"}},
+	} {
+		dst, err := newDest(Limits{}.withDefaults(), t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer dst.discard()
+		lower := tarball(t, false, tarEntry{name: "a", body: "A"}, tarEntry{name: "d/x", body: "X"}, tarEntry{name: "d/y", body: "Y"}, tarEntry{name: "d/empty/", typ: tar.TypeDir})
+		if _, err := unpackTar(dst, strings.NewReader(lower), true); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := unpackTar(dst, strings.NewReader(tarball(t, false, tc.upper...)), true); err != nil {
+			t.Errorf("%v: %v", tc.upper, err)
+		}
+		if got := slices.Sorted(maps.Keys(dst.sums)); !slices.Equal(got, tc.want) {
+			t.Errorf("%v: counted %q, want %q", tc.upper, got, tc.want)
+		}
+		for name := range dst.sums {
+			if fi, err := os.Lstat(filepath.Join(dst.dir, name)); err != nil || !fi.Mode().IsRegular() {
+				t.Errorf("%v: %s is counted but not on disk: %v", tc.upper, name, err)
+			}
+		}
+		if _, err := os.Lstat(filepath.Join(dst.dir, "d")); tc.want[len(tc.want)-1] == "a" && !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%v: directory d is left (%v), so a later layer cannot write a file d", tc.upper, err)
+		}
 	}
 }
 

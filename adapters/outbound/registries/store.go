@@ -232,35 +232,48 @@ func (d *dest) drop(name string) error {
 
 // whiteout removes what an OCI whiteout hides (B544): the file or directory
 // target, or with opaque the children of directory target ("" for the
-// root). Files in keep, which the whiteout's own layer wrote, stay. A
-// directory goes with what is left in it, so a later layer can write a file
-// of its name. It returns the files removed; the bytes they took still count
-// toward MaxTotalBytes.
+// root). Files in keep, which the whiteout's own layer wrote, stay. Only
+// counted files are removed, by the exact name they were written under, and
+// then the directories left empty in target (pruneDirs), so a later layer
+// can write a file of its name. It returns the files removed; the bytes they
+// took still count toward MaxTotalBytes.
 func (d *dest) whiteout(target string, opaque bool, keep map[string]bool) ([]string, error) {
 	var removed []string
-	kept := false
 	for name := range d.sums {
-		hides := target == "" || strings.HasPrefix(name, target+"/") || !opaque && name == target
-		if !hides {
-			continue
+		if !keep[name] && (target == "" || strings.HasPrefix(name, target+"/") || !opaque && name == target) {
+			removed = append(removed, name)
 		}
-		if keep[name] {
-			kept = true
-			continue
-		}
-		removed = append(removed, name)
 	}
 	for _, name := range removed {
 		if err := d.drop(name); err != nil {
 			return nil, err
 		}
 	}
-	if !opaque && !kept {
-		if err := d.root.RemoveAll(target); err != nil {
-			return nil, fmt.Errorf("%w: cannot remove %q", ErrUnsafePath, target)
-		}
+	if !opaque {
+		d.pruneDirs(target)
 	}
 	return removed, nil
+}
+
+// pruneDirs removes the directory name and the directories in it that hold
+// no file, deepest first. It never removes a file: on a file system that
+// ignores case or Unicode normalization (macOS, Windows) name can reach a
+// directory that also holds a file written under another spelling, which the
+// image keeps, so it must stay counted and scanned.
+func (d *dest) pruneDirs(name string) {
+	if fi, err := d.root.Lstat(name); err != nil || !fi.IsDir() {
+		return
+	}
+	if f, err := d.root.Open(name); err == nil {
+		entries, _ := f.ReadDir(-1)
+		_ = f.Close()
+		for _, e := range entries {
+			if e.IsDir() {
+				d.pruneDirs(path.Join(name, e.Name()))
+			}
+		}
+	}
+	_ = d.root.Remove(name) // refused while a file is left in it
 }
 
 // digest is the artifact digest. One file: the SHA-256 of the file. Several

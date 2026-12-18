@@ -394,7 +394,7 @@ The API key comes from a Kubernetes Secret, never from the YAML. The same
 holds for the AWS credentials of `api: bedrock`, which `awsCredentialsSecret`
 names (a Secret with the keys `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`,
 and optionally `AWS_SESSION_TOKEN`). An `api: http` target needs `bodyTemplate`
-and `responsePath`, and `targetPlugin` takes the place of `target` and `api`
+and takes `responsePath`, and `targetPlugin` takes the place of `target` and `api`
 to send the probes through a TargetAdapter plugin of the plugins file in
 `judgePluginsConfigMap`; the commented lines of the example show each. If you
 apply the `RedTeamCampaign` itself in a cluster, the Cigua operator does the
