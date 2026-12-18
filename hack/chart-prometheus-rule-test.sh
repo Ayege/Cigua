@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The chart's PrometheusRule (B280, B450, B510, B505): none by default; with
 # prometheusRule.enabled it renders the guard alerts (with session store
-# errors, CiguaSessionStoreErrors, B505), the operator's alerts on
+# errors, CiguaSessionStoreErrors, B505, and a playbook rate limit the flow
+# store could not check, CiguaPlaybookLimitUnavailable, B500), the operator's alerts on
 # posture findings it could not publish (CiguaPostureFindingsUnpublished) and
 # on a policy review that keeps failing (CiguaPolicyReviewFailing, B510) and,
 # unless prometheusRule.scoreDrift.enabled is false, the score-drift
@@ -28,6 +29,7 @@ check "the guard alerts render" '[[ $r == *"alert: CiguaBlockedRateHigh"* && $r 
 check "unpublished posture findings alert (B450)" '[[ $r == *"alert: CiguaPostureFindingsUnpublished"* && $r == *"expr: max(cigua_posture_findings_unpublished) > 0"* ]]'
 check "session store errors alert (B505)" '[[ $r == *"alert: CiguaSessionStoreErrors"* && $r == *"expr: sum(rate(cigua_session_store_errors_total[5m])) > 0"* ]]'
 check "the session bound reaches the guard (B505)" '[[ $(doc Deployment cigua-guard) == *"-session-max-per-agent=10000"* && $(doc Deployment cigua-guard --set guard.sessions.maxPerAgent=500) == *"-session-max-per-agent=500"* ]]'
+check "playbook rate limit unavailable alert (B500)" '[[ $r == *"alert: CiguaPlaybookLimitUnavailable"* && $r == *'"'"'expr: sum(increase(cigua_flow_store_errors_total{op="playbook_admit"}[10m])) > 0'"'"'* ]]'
 check "failing policy review alert (B510)" '[[ $r == *"alert: CiguaPolicyReviewFailing"* && $r == *"expr: max(cigua_policy_review_failed) > 0"* ]]'
 missing=$(grep -o 'cigua_[a-z_]*' <<<"$r" | sort -u | while read -r m; do exported "$m" || echo "$m"; done)
 check "every metric a rule reads is exported${missing:+ (missing: $missing)}" '[ -z "$missing" ]'

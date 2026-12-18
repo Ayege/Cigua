@@ -192,6 +192,11 @@ func (p *policySlot) reload() (bool, error) {
 		p.fp = ""
 		return false, p.reject(reasonState, err)
 	}
+	// A store that holds less than this pod knows (the ConfigMap deleted and
+	// created again, an empty bucket) gets this pod's marks back before the
+	// new contents are decided, so a pod that starts next refuses what this
+	// one refuses.
+	p.saveMarks(p.status.Bundles)
 	d, err := p.load()
 	if err != nil {
 		reason := "compile"
@@ -201,9 +206,27 @@ func (p *policySlot) reload() (bool, error) {
 		}
 		return false, p.reject(reason, err)
 	}
-	p.set(d)
+	// The raise comes before the bundle is put in effect: the stores answer
+	// with the newest mark, which another pod may have raised since refresh.
 	p.saveMarks(d.Bundles())
+	if err := p.overtaken(d.Bundles()); err != nil {
+		return false, p.reject(opa.ReasonRollback, err)
+	}
+	p.set(d)
 	return true, nil
+}
+
+// overtaken refuses a bundle of bs signed before its directory's mark: a
+// mark another pod raised between refresh and raise, when both loaded at
+// once (B480).
+func (p *policySlot) overtaken(bs []opa.Bundle) error {
+	for _, b := range bs {
+		if at := p.marks[b.Dir]; b.Signed && b.SignedAt.Before(at) {
+			return &opa.BundleError{Dir: b.Dir, Reason: opa.ReasonRollback, Err: fmt.Errorf("signed at %s, before the bundle another guard loaded for it meanwhile (signed at %s): an older bundle is not loaded",
+				b.SignedAt.UTC().Format(time.RFC3339), at.UTC().Format(time.RFC3339))}
+		}
+	}
+	return nil
 }
 
 // load loads the directories, refusing any signed before its mark.
@@ -389,6 +412,9 @@ func newPolicySlot(o GuardOptions) (*policySlot, error) {
 	}
 	if err := p.raise(d.Bundles()); err != nil {
 		return nil, fmt.Errorf("policy state: %w", err)
+	}
+	if err := p.overtaken(d.Bundles()); err != nil {
+		return nil, err
 	}
 	p.cur.Store(d)
 	p.status.Bundles = d.Bundles()

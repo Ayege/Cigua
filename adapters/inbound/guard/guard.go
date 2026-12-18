@@ -756,7 +756,8 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 			if server == "" {
 				server = m.Peer
 			}
-			v := e.ToolCalls.Unmatched(ctx, prof, domain.ToolCall{RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: p.calls[0].tool, Protocol: protocolOf(p.format), UntrustedInputs: m.Untrusted})
+			v := e.ToolCalls.Unmatched(ctx, prof, domain.ToolCall{RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: p.calls[0].tool, Protocol: protocolOf(p.format),
+				Session: m.Session, SessionSource: m.SessionSource, UntrustedInputs: m.Untrusted})
 			e.observe(m.Route, protocolOf(p.format), domain.DirectionToolCall, v)
 			out.Verdicts = append(out.Verdicts, v)
 			out.Reasons = append(out.Reasons, v.Reasons...)

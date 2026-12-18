@@ -344,11 +344,23 @@ signed bundle until the key was rotated.
   could not be written after a verified, newer bundle loaded is written again
   at the next reload. A running pod counts the marks of the others at each
   reload, so a bundle older than any pod's is refused everywhere.
+- Two pods at once. A pod raises the mark before it puts a bundle in effect,
+  and the store answers with the newest mark; when another pod raised it
+  after this one read the marks, the bundle is refused as a rollback, at
+  start and on reload. At each reload of changed contents a pod first writes
+  the marks it holds back to the stores, so a store that lost them (the
+  ConfigMap deleted and created again) has them again before an older
+  bundle written with it is decided.
 - Residual: someone who can update the ConfigMap, or write the bucket with
-  the HMAC key, can lower a mark; someone who can delete the JetStream
-  record without a replica having seen it leaves a new pod with no mark. Deny
-  the guard delete and purge on the bucket, and keep update rights on the
-  ConfigMap to the guards. Rotation of the signing key remains the control
+  the HMAC key, can lower a mark. Someone who can delete the ConfigMap or the
+  JetStream record leaves a pod that starts before a running pod's next
+  reload with no mark: a missing ConfigMap stops the guards, but
+  `helm upgrade` (or anyone who may create ConfigMaps there) creates it
+  again empty, and a replica that saw a JetStream record refuses, while a new
+  one reads none. Deny the guard delete and purge on the bucket, and keep
+  update, delete and create rights on ConfigMaps in the guard's namespace to
+  the guards and the release. Rotation of the signing key remains the control
   for a signing key that leaked. Tests: `TestGuardSharedPolicyMarks`,
+  `TestGuardPolicyMarksRaisedMeanwhile`,
   `TestPolicyMarksContract`, `TestPolicyMarksFailClosed`,
   `TestPolicyMarksKeyRotation`, `hack/chart-policy-bundle-test.sh`.

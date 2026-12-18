@@ -343,16 +343,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The playbook decision event of a tool-call finding (an agent-policy denial,
   a flow or plan finding, a refused MCP token) names the session and where
   its id came from. Before, the content of those findings carried no session
-  attribute, so the event and the finding's `session` attribute were empty
-  (B527).
+  attribute, so the event and the finding's `session` attribute were empty.
+  A tool call no AgentPolicy covers (`CG-AG-004`) and the guard's own
+  findings on a prompt (`CG-AG-009`, `CG-MT-003`) carry them too (B527).
 - The rate limit of a `ResponsePlaybook` is shared by every guard replica
   that shares the JetStream flow store: `rateLimit.maxRuns` per window and
   one trigger per agent per window hold over all replicas, in one record of
   a new bucket (`KV_cigua-flow-playbooks`, always created: **upgrade note:**
   grant the guard's NATS user the stream before you upgrade). Before, N
   replicas allowed N times `maxRuns`. A limit that cannot be read or written
-  stops the playbook (`playbook_limited`, outcome `failed`,
-  `cigua_flow_store_errors_total{op="playbook_admit"}`). With the memory
+  stops the playbook, its quarantine included (`playbook_limited`, outcome
+  `failed`, `cigua_flow_store_errors_total{op="playbook_admit"}` and the
+  PrometheusRule alert `CiguaPlaybookLimitUnavailable`). With the memory
   flow store the limit stays per replica (ADR-0041 amendment 8, T113, B500).
 - A new guard pod no longer starts without a rollback mark for the policy
   bundle: the guards share the newest `signed_at` loaded for each directory,
@@ -363,8 +365,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   mark is only raised, so an older bundle written to the directory cannot
   lower it. Marks that cannot be read stop the start and refuse reloads
   (`cigua_policy_bundle_rejected_total{reason="state"}`), and a ConfigMap that
-  is missing stops the guard. A guard installed without the chart creates the
-  ConfigMap itself (ADR-0045 amendment 4, T5, B480).
+  is missing stops the guard. A pod whose raise finds a later mark another
+  pod wrote meanwhile refuses its bundle as a rollback, and a running pod
+  writes its marks back to a store that lost them at its next reload. A
+  guard installed without the chart creates the ConfigMap itself (ADR-0045
+  amendment 4, T5, B480).
 
 ### Fixed (operator, quarantine, approvals and stores, 2026-12-17)
 

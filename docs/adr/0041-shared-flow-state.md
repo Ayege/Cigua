@@ -257,10 +257,25 @@ different replicas got them.
 3. **Fail closed.** A limit that cannot be read or written (an error, a lost
    or forged record, no store) stops the playbook: a `playbook_limited`
    decision names the failure, the run counts as `failed` and
-   `cigua_flow_store_errors_total{op="playbook_admit"}` rises. An attacker
-   who breaks the store cannot make the guard act without a limit.
+   `cigua_flow_store_errors_total{op="playbook_admit"}` rises, and the
+   chart's `CiguaPlaybookLimitUnavailable` alert fires. An attacker who
+   breaks the store cannot make the guard act without a limit. The price is
+   said plainly: while the store is down every playbook stops, its
+   quarantine of an attacking agent among them, and so does a trigger whose
+   swap lost 32 times in a row. Verdicts do not change (a blocked request
+   stays blocked); the automatic response is what is lost, and the alert
+   asks for a quarantine by hand. Failing open instead would let whoever can
+   cut the guard from NATS make playbooks act on every agent they can trip.
 4. **Memory.** With `-flow-store=memory` the limit stays per replica, as
    before; `docs/operations.md` says so.
+5. **Clocks and keys.** The state is per playbook, with one entry per agent
+   (a keyed hash), as `domain.PlaybookRuns` says; one playbook's runs never
+   count against another's. Each replica stamps a run with its own clock and
+   decides the window on it, so a skew of s moves a window's end by up to s;
+   a record's expiry is never moved back by a replica whose clock is behind.
+   Because `maxRuns` now holds over all replicas, identities that trip a
+   playbook use up its runs for every replica at once (T113: the bound on
+   what an attacker can make the guard do, not a quota per agent).
 
 Residual: a NATS server that loses the bucket's data loses the limit once
 the replicas that wrote it restart; the replicas that did not lose their

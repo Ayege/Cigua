@@ -129,3 +129,22 @@ func TestPlaybookRunsBoundFitsTheMessageSize(t *testing.T) {
 		t.Fatalf("bound at 64 KiB = %d: a full record does not fit", n)
 	}
 }
+
+// Each replica stamps runs with its own clock. A replica whose clock is
+// behind does not end the record before the entries a replica ahead of it
+// wrote: the agent acted on is still skipped within its window.
+func TestPlaybookRunsClockSkew(t *testing.T) {
+	ctx := context.Background()
+	bucket := freshBucket()
+	ahead, behind := playbookReplica(t, bucket, Keys{Current: key1}), playbookReplica(t, bucket, Keys{Current: key1})
+	const skew = 10 * time.Minute
+	if got, err := ahead.Admit(ctx, "p", pbAgent, t0.Add(skew), pbWindow, 5); err != nil || got != domain.AdmitRun {
+		t.Fatalf("first trigger: %v %v", got, err)
+	}
+	if got, err := behind.Admit(ctx, "p", "spiffe://x/b", t0, pbWindow, 5); err != nil || got != domain.AdmitRun {
+		t.Fatalf("a trigger on the replica behind: %v %v", got, err)
+	}
+	if got, err := ahead.Admit(ctx, "p", pbAgent, t0.Add(pbWindow+skew/2), pbWindow, 5); err != nil || got != domain.AdmitSkip {
+		t.Fatalf("an agent within its window after a write by the replica behind: %v %v, want skip", got, err)
+	}
+}

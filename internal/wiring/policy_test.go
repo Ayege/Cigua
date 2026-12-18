@@ -511,3 +511,82 @@ func TestGuardSharedPolicyMarks(t *testing.T) {
 		}
 	})
 }
+
+// overtakingMarks is a shared mark store in which another pod raises the
+// mark to at between this pod's read and its raise, once.
+type overtakingMarks struct {
+	ports.PolicyMarkStore
+	at   time.Time
+	done bool
+}
+
+func (s *overtakingMarks) Raise(ctx context.Context, dir string, at time.Time) (time.Time, error) {
+	if !s.done && !s.at.IsZero() {
+		s.done = true
+		if _, err := s.PolicyMarkStore.Raise(ctx, dir, s.at); err != nil {
+			return time.Time{}, err
+		}
+	}
+	return s.PolicyMarkStore.Raise(ctx, dir, at)
+}
+
+// B480 audit: two guards that load at once. A pod that read the marks
+// before another pod raised them refuses its bundle when its raise answers
+// with the later mark, at start and on reload; and a shared store that lost
+// its marks (the ConfigMap deleted and created again) gets a running pod's
+// marks back at its next reload, so a new pod refuses the older bundle too.
+func TestGuardPolicyMarksRaisedMeanwhile(t *testing.T) {
+	t0 := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	f := newPolicyFixture(t)
+	f.write("bundle.rego", policyRule("v1"))
+	v1Env := f.sign(t0)
+	start := func(m ports.PolicyMarkStore) (*Guard, error) {
+		return BuildGuard(context.Background(), GuardOptions{PluginsFile: emptyPlugins(t), NoBuiltinDetectors: true,
+			PolicyDirs: []string{f.dir}, PolicyTrust: PolicyTrust{Keys: []string{f.pubFile}},
+			Shared: &SharedState{PolicyMarks: m}})
+	}
+	var be *opa.BundleError
+
+	t.Run("at start", func(t *testing.T) {
+		m := &overtakingMarks{PolicyMarkStore: &fakes.PolicyMarks{}, at: t0.Add(time.Hour)}
+		if _, err := start(m); !errors.As(err, &be) || be.Reason != opa.ReasonRollback {
+			t.Fatalf("a pod whose raise answers with a later mark started: %v", err)
+		}
+	})
+	t.Run("on reload", func(t *testing.T) {
+		m := &overtakingMarks{PolicyMarkStore: &fakes.PolicyMarks{}}
+		pod, err := start(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pod.Close()
+		f.write("bundle.rego", policyRule("v2"))
+		f.sign(t0.Add(time.Hour))
+		m.at = t0.Add(2 * time.Hour)
+		if changed, err := pod.ReloadPolicy(); changed || !errors.As(err, &be) || be.Reason != opa.ReasonRollback {
+			t.Fatalf("a reload overtaken by another pod's mark: %v %v", changed, err)
+		}
+		if got := decisionReason(t, pod); got != "v1" {
+			t.Fatalf("the pod runs %q, want v1", got)
+		}
+	})
+	t.Run("a store that lost its marks is filled again", func(t *testing.T) {
+		shared := &overtakingMarks{PolicyMarkStore: &fakes.PolicyMarks{}}
+		f.write("bundle.rego", policyRule("v3"))
+		f.sign(t0.Add(3 * time.Hour))
+		pod, err := start(shared)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pod.Close()
+		shared.PolicyMarkStore = &fakes.PolicyMarks{} // deleted and created empty
+		f.write("bundle.rego", policyRule("v1"))
+		f.write(attest.PolicyEnvelopeFile, string(v1Env))
+		if changed, err := pod.ReloadPolicy(); changed || !errors.As(err, &be) || be.Reason != opa.ReasonRollback {
+			t.Fatalf("the running pod reloads the older bundle: %v %v", changed, err)
+		}
+		if _, err := start(shared); !errors.As(err, &be) || be.Reason != opa.ReasonRollback {
+			t.Fatalf("a new pod on the older bundle after the store lost its marks: %v", err)
+		}
+	})
+}
