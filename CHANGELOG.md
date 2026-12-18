@@ -13,6 +13,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   bad reply counted toward degrading the plugin, and a success of theirs
   reset the failure count live traffic had built up (B345).
 
+### Security (feedback, findings and evidence, 2026-12-17)
+
+- A flood of feedback labels split over reporter keys or ids no longer
+  passes with one reviewer: a case needs two reviewers also when 10 or more
+  cases with its label on its id came from any reporters within 7 days, or
+  20 or more with its label from its reporter on any id. Before, only one
+  reporter's 5 cases on one id counted (ADR-0035 amendment, T162, B494).
+
 ### Security (sessions, grants and shared state, 2026-12-17)
 
 - AgentPolicy grant ids hold the policy's namespace

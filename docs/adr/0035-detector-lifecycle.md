@@ -186,6 +186,12 @@ cases now need two different reviewers, neither of them the reporter:
   `app.FeedbackBurstWindow` (7 days) of the case, rejected cases included.
   This is the mass false-positive attack: one source labels many attack
   variants benign so that the suite keeps the detector quiet on them.
+- **Volume (2026-12-17, B494).** `app.FeedbackVolume` (10) or more cases
+  with the same label on the same id from any reporters within the window,
+  or `app.FeedbackReporterVolume` (20) or more with the label by the same
+  reporter on any id. The first catches a flood spread over reporter keys,
+  the second one spread over ids; each key or id alone stays under the
+  burst.
 - **Label flip.** Another case, not rejected, has the same text (spacing
   aside), the same id and the other label.
 
@@ -208,7 +214,9 @@ an ACCEPTS column.
 
 Limits: the burst counts one reporter name, so several keys (or several
 names on a local file, where anyone who can write the file can do anything)
-spread a flood below the threshold. The flip check compares exact text, so
+spread a flood below it; since 2026-12-17 (B494) the volume reasons catch a
+flood past 10 cases on one id or 20 by one reporter, and a flood below
+those stays one reviewer's work. The flip check compares exact text, so
 a changed word escapes it. The label audit in a frozen embedding space,
 judged by retraining, stays open as model work (B281).
 

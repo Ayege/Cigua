@@ -62,10 +62,18 @@ var (
 // anomaly: one source floods a detector with labels), or when another case,
 // not rejected, has its content and id and the other label (a label flip).
 // Other cases need one.
+//
+// The burst counts one reporter, so a flood split over reporter keys or over
+// ids would escape it (B494). Two further reasons close that: at least
+// FeedbackVolume cases with its label on its id from any reporters within
+// the window, and at least FeedbackReporterVolume cases with its label by
+// its reporter on any id within it.
 const (
 	FeedbackQuorumReviewers = 2
 	FeedbackBurst           = 5
 	FeedbackBurstWindow     = 7 * 24 * time.Hour
+	FeedbackVolume          = 10
+	FeedbackReporterVolume  = 20
 )
 
 // Validate returns the case as Add would take it (the direction defaults to
@@ -234,9 +242,11 @@ func (uc *Feedback) cases(ctx context.Context) ([]domain.FeedbackCase, error) {
 }
 
 // setQuorums sets the Quorum of every case (see FeedbackQuorumReviewers).
-// Cases are grouped once, by id, reporter and label for the burst (times
-// sorted, so a window is two binary searches) and by id and text for the
-// flip, so a large feedback file costs n log n, not n squared per id.
+// Cases are grouped once, by id, reporter and label for the burst, by id and
+// label for the volume of an id, by reporter and label for the volume of a
+// reporter (times sorted, so a window is two binary searches) and by id and
+// text for the flip, so a large feedback file costs n log n, not n squared
+// per id.
 func setQuorums(cat *domain.Catalog, all []domain.FeedbackCase) {
 	type source struct {
 		id       domain.DetectionID
@@ -247,17 +257,41 @@ func setQuorums(cat *domain.Catalog, all []domain.FeedbackCase) {
 		id   domain.DetectionID
 		text string // content with spacing normalized
 	}
+	type perID struct {
+		id    domain.DetectionID
+		label domain.FeedbackLabel
+	}
+	type perReporter struct {
+		reporter string
+		label    domain.FeedbackLabel
+	}
 	times := map[source][]time.Time{}
+	idTimes := map[perID][]time.Time{}
+	reporterTimes := map[perReporter][]time.Time{}
 	same := map[sample][]int{}
 	samples := make([]sample, len(all))
 	for i, c := range all {
 		s := source{c.DetectionID, c.Reporter, c.Label}
 		times[s] = append(times[s], c.Time)
+		idTimes[perID{c.DetectionID, c.Label}] = append(idTimes[perID{c.DetectionID, c.Label}], c.Time)
+		reporterTimes[perReporter{c.Reporter, c.Label}] = append(reporterTimes[perReporter{c.Reporter, c.Label}], c.Time)
 		samples[i] = sample{c.DetectionID, strings.Join(strings.Fields(c.Content), " ")}
 		same[samples[i]] = append(same[samples[i]], i)
 	}
 	for _, ts := range times {
 		slices.SortFunc(ts, time.Time.Compare)
+	}
+	for _, ts := range idTimes {
+		slices.SortFunc(ts, time.Time.Compare)
+	}
+	for _, ts := range reporterTimes {
+		slices.SortFunc(ts, time.Time.Compare)
+	}
+	// within counts the sorted times in the window on either side of at.
+	within := func(ts []time.Time, at time.Time) int {
+		from, to := at.Add(-FeedbackBurstWindow), at.Add(FeedbackBurstWindow)
+		return sort.Search(len(ts), func(k int) bool { return ts[k].After(to) }) -
+			sort.Search(len(ts), func(k int) bool { return !ts[k].Before(from) })
 	}
 	for i := range all {
 		c := &all[i]
@@ -267,10 +301,7 @@ func setQuorums(cat *domain.Catalog, all []domain.FeedbackCase) {
 		}
 		// The reporter's cases with c's label on c's id within the window
 		// on either side, c itself included.
-		ts := times[source{c.DetectionID, c.Reporter, c.Label}]
-		from, to := c.Time.Add(-FeedbackBurstWindow), c.Time.Add(FeedbackBurstWindow)
-		burst := sort.Search(len(ts), func(k int) bool { return ts[k].After(to) }) -
-			sort.Search(len(ts), func(k int) bool { return !ts[k].Before(from) })
+		burst := within(times[source{c.DetectionID, c.Reporter, c.Label}], c.Time)
 		for _, j := range same[samples[i]] {
 			if o := all[j]; o.Label != c.Label && o.Status != domain.FeedbackRejected {
 				q.Contradicts = append(q.Contradicts, o.ID)
@@ -279,6 +310,14 @@ func setQuorums(cat *domain.Catalog, all []domain.FeedbackCase) {
 		if burst >= FeedbackBurst {
 			q.Reasons = append(q.Reasons, fmt.Sprintf("one of %d %s reports by %q on %s within %d days",
 				burst, c.Label, c.Reporter, c.DetectionID, FeedbackBurstWindow/(24*time.Hour)))
+		}
+		if n := within(idTimes[perID{c.DetectionID, c.Label}], c.Time); n >= FeedbackVolume {
+			q.Reasons = append(q.Reasons, fmt.Sprintf("one of %d %s reports on %s within %d days from all reporters",
+				n, c.Label, c.DetectionID, FeedbackBurstWindow/(24*time.Hour)))
+		}
+		if n := within(reporterTimes[perReporter{c.Reporter, c.Label}], c.Time); n >= FeedbackReporterVolume {
+			q.Reasons = append(q.Reasons, fmt.Sprintf("one of %d %s reports by %q on any id within %d days",
+				n, c.Label, c.Reporter, FeedbackBurstWindow/(24*time.Hour)))
 		}
 		if len(q.Contradicts) > 0 {
 			q.Reasons = append(q.Reasons, "same content as "+strings.Join(q.Contradicts, ", ")+" with the other label")
