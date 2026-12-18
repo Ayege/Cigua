@@ -2002,17 +2002,40 @@ func (d *sseDoc) complete(cur [][]byte) bool {
 // ndjsonEvents splits a newline-delimited JSON stream (Ollama, some gateways).
 // ok is false unless every non-empty line is a JSON document.
 func ndjsonEvents(body []byte) (events [][]byte, ok bool) {
-	for _, line := range bytes.Split(body, []byte("\n")) {
-		line = bytes.TrimSpace(line)
-		if len(line) == 0 {
-			continue
-		}
-		if !json.Valid(line) {
-			return nil, false
-		}
-		events = append(events, line)
+	events = ndjsonLines(body)
+	if !allJSON(events) {
+		return nil, false
 	}
 	return events, len(events) > 1
+}
+
+// ndjsonLines returns the lines of body that have something on them, each
+// trimmed.
+func ndjsonLines(body []byte) (lines [][]byte) {
+	for _, line := range bytes.Split(body, []byte("\n")) {
+		if line = bytes.TrimSpace(line); len(line) > 0 {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+// allJSON reports whether every line is a JSON document.
+func allJSON(lines [][]byte) bool {
+	for _, line := range lines {
+		if !json.Valid(line) {
+			return false
+		}
+	}
+	return true
+}
+
+// isNDJSONType reports a newline-delimited JSON content type: Ollama sends
+// application/x-ndjson; application/jsonl and application/stream+json are
+// the other names of the format.
+func isNDJSONType(contentType string) bool {
+	ct := strings.ToLower(contentType)
+	return strings.Contains(ct, "ndjson") || strings.Contains(ct, "jsonl") || strings.Contains(ct, "jsonlines") || strings.Contains(ct, "stream+json")
 }
 
 // streamCall is a tool call reassembled from stream fragments.

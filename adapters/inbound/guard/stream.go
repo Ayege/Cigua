@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
@@ -21,7 +22,7 @@ import (
 // in chunks and releases it in windows:
 //
 //   - Only complete events are released (SSE events, AWS event-stream
-//     messages); a partial event stays pending.
+//     messages, NDJSON lines); a partial event stays pending.
 //   - Once the pending complete events reach two windows, they are inspected
 //     together with the tail of what was already released (look-back).
 //   - Allow and flag release the older events and hold back the newest
@@ -120,10 +121,15 @@ func (e *Engine) NewStream(m Meta, f Format, contentType string) *Stream {
 // streamFramer returns the framer of a token stream in this format and
 // content type, or nil for a stream that is not windowed: SSE for Chat
 // Completions, Responses, Anthropic, Gemini (alt=sse) and Cohere, the AWS
-// event stream for Bedrock (B276). A Gemini stream without alt=sse is one
-// JSON array, which only the final pass can read.
+// event stream for Bedrock (B276), NDJSON lines for a route of no known
+// format, which is where Ollama and Cohere v1 sit (B440). A Gemini stream
+// without alt=sse is one JSON array, which only the final pass can read.
 func streamFramer(f Format, contentType string) framer {
 	switch f {
+	case FormatJSON:
+		if isNDJSONType(contentType) {
+			return &ndjsonFramer{}
+		}
 	case FormatChatCompletions, FormatResponses, FormatAnthropic, FormatGemini, FormatCohere:
 		if isSSEType(contentType) {
 			return &sseFramer{}
@@ -229,7 +235,7 @@ func (s *Stream) finish(ctx context.Context) StreamChunk {
 	s.state = streamDone
 	switch out.Action {
 	case domain.ActionBlock, domain.ActionRequireApproval:
-		return StreamChunk{Body: streamError(s.format, out), Done: true, Outcome: &out}
+		return StreamChunk{Body: s.errorEvent(out), Done: true, Outcome: &out}
 	}
 	return StreamChunk{Body: s.pending, Done: true, Outcome: &out}
 }
@@ -240,14 +246,14 @@ func (s *Stream) refuse(reason string) StreamChunk {
 	out.Stream = true
 	s.state = streamDone
 	s.pending, s.released, s.all = nil, nil, nil
-	return StreamChunk{Body: streamError(s.format, out), Done: true, Outcome: &out}
+	return StreamChunk{Body: s.errorEvent(out), Done: true, Outcome: &out}
 }
 
 func (s *Stream) block(p *parsed, out Outcome) StreamChunk {
 	s.state = streamDone
 	out.Action = domain.Stricter(out.Action, domain.ActionBlock)
 	out.Status, out.Body = blockReply(p, &out)
-	return StreamChunk{Body: streamError(s.format, out), Done: true, Outcome: &out}
+	return StreamChunk{Body: s.errorEvent(out), Done: true, Outcome: &out}
 }
 
 // framer finds where complete events end as a stream arrives, reading each
@@ -347,13 +353,66 @@ func (f *eventFramer) parse(fm Format, events []byte) (*parsed, error) {
 	return parseEventStream(fm, events)
 }
 
-// streamError renders a block as the error event of the stream's protocol,
-// so clients end the stream the way they end an upstream error.
-func streamError(f Format, out Outcome) []byte {
+// ndjsonFramer frames NDJSON: a line ends at a newline, as ndjsonEvents
+// splits it. A line with nothing on it is no event: the final pass skips it,
+// and it ends none here, so blank lines cost no event.
+type ndjsonFramer struct {
+	read    int  // stream offset of the next byte
+	content bool // the current line has a byte besides spaces, tabs and CRs
+}
+
+func (f *ndjsonFramer) feed(ends []int, chunk []byte) ([]int, error) {
+	for _, c := range chunk {
+		f.read++
+		switch c {
+		case '\n':
+			if f.content {
+				ends = append(ends, f.read)
+			}
+			f.content = false
+		case ' ', '\t', '\r':
+		default:
+			f.content = true
+		}
+	}
+	return ends, nil
+}
+
+// parse reads whole lines as the final pass does. A line that is not JSON
+// refuses the stream: a reply that starts like JSON never falls back to
+// text (SEC-22), and a window would release what the final pass refuses.
+func (f *ndjsonFramer) parse(fm Format, events []byte) (*parsed, error) {
+	lines := ndjsonLines(events)
+	if !allJSON(lines) {
+		return nil, fmt.Errorf("%w: a line of the stream is not JSON", errMalformed)
+	}
+	return parseStream(fm, lines)
+}
+
+// errorEvent renders a block as the error event the client reads in this
+// stream: its protocol's (streamError), or for NDJSON the error line that
+// Ollama's clients raise.
+func (s *Stream) errorEvent(out Outcome) []byte {
+	if isNDJSONType(s.contentType) {
+		d, _ := json.Marshal(map[string]string{"error": blockMessage(out)})
+		return append(d, '\n')
+	}
+	return streamError(s.format, out)
+}
+
+// blockMessage is the text of the error event of a blocked stream.
+func blockMessage(out Outcome) string {
 	msg := "Blocked by Cigua security policy"
 	if ids := detectionIDs(out.Verdicts); len(ids) > 0 {
 		msg += " (" + strings.Join(ids, ", ") + ")"
 	}
+	return msg
+}
+
+// streamError renders a block as the error event of the stream's protocol,
+// so clients end the stream the way they end an upstream error.
+func streamError(f Format, out Outcome) []byte {
+	msg := blockMessage(out)
 	switch f {
 	case FormatAnthropic:
 		return sseEvent("error", map[string]any{"type": "error", "error": map[string]any{"type": "permission_error", "message": msg}})

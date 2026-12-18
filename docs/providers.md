@@ -66,9 +66,12 @@ blind spot, but roles and tool results are not told apart.
 
 Streamed replies in every format are buffered and inspected whole by
 default; a windowed profile (ADR-0031) releases inspected windows of
-OpenAI, Responses, Anthropic, Gemini (`alt=sse`) and Cohere SSE streams and
-of Bedrock event streams, and ends a blocked one with the provider's own
-stream error (B276). A Gemini stream without `alt=sse` stays buffered.
+OpenAI, Responses, Anthropic, Gemini (`alt=sse`) and Cohere SSE streams, of
+Bedrock event streams, and of NDJSON streams on a route of no known format
+(Ollama, Cohere v1: `application/x-ndjson`, `jsonl` or `stream+json`), a
+line at a time, and ends a blocked one with the provider's own stream error
+(B276) or, for NDJSON, an `{"error": ...}` line, which Ollama's clients raise
+(B440). A Gemini stream without `alt=sse` stays buffered.
 
 ## Credentials
 

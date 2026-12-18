@@ -137,7 +137,7 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
   measured p95 fits the profile's `detectorTimeoutMs`; the guard resolves
   it when profiles load (`app.SelectDetectors`, B260).
 - **Streamed replies:** buffered by default. With `streaming.mode: windowed`
-  the guard switches matching token streams (SSE, Bedrock event streams) to
+  the guard switches matching token streams (SSE, Bedrock event streams, NDJSON) to
   ext_proc STREAMED mode with a per-response mode override and releases
   inspected windows (`guard.Stream`, shared by ext_proc and the local proxy;
   [ADR-0031](adr/0031-windowed-streaming-inspection.md)).

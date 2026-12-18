@@ -483,7 +483,7 @@ spec:
   LiteLLM guardrail) is always inspected this way: a client never windows a
   stream itself (ADR-0031 amendment, B319).
 - **windowed** releases complete events (SSE events, AWS event-stream
-  messages) once they pass inspection,
+  messages, NDJSON lines) once they pass inspection,
   always holding back the newest window: text is released only after the
   window that follows it was inspected with it, so an attack shorter than
   `windowBytes` is caught before any part of it is released. The newest
@@ -495,7 +495,8 @@ spec:
   `[DONE]`, Anthropic `event: error`, Open Responses `event: error`, Gemini
   an error object as a `data:` event, Cohere `message-end` with
   `finish_reason: ERROR`, Bedrock an exception message,
-  `modelStreamErrorException`), and later chunks are dropped. Tool-call fragments and redactions hold the rest
+  `modelStreamErrorException`, NDJSON a line `{"error": "Blocked by Cigua
+  security policy (...)"}`), and later chunks are dropped. Tool-call fragments and redactions hold the rest
   of the reply until the end, then follow the buffered rules. At the end the
   whole reply is inspected once more; that pass records usage and authorizes
   tool calls. The reply is kept for that pass up to the decoded body limit
@@ -519,8 +520,13 @@ Windowed applies to identity-encoded token streams: Chat Completions, Open
 Responses, Anthropic Messages, Gemini (`alt=sse`) and Cohere SSE, and the
 Bedrock ConverseStream and InvokeModelWithResponseStream event streams,
 whose message preludes are checked as they arrive (a broken one ends the
-stream at once; B276). MCP, A2A, a Gemini stream without `alt=sse` (one
-JSON array) and encoded streams stay buffered. With Envoy, the ext_proc
+stream at once; B276), and NDJSON streams (`application/x-ndjson`,
+`jsonl`, `stream+json`) on a route of no known format, which is where Ollama
+and Cohere v1 sit: a line ends at a newline, a last line with no newline is
+released with the final pass, a line longer than the window is held until it
+ends, and a line that is not JSON refuses the stream (B440). MCP, A2A, a
+Gemini stream without `alt=sse` (one JSON array) and encoded streams stay
+buffered. With Envoy, the ext_proc
 filter needs `allow_mode_override: true` (set in `deploy/envoy` and
 `deploy/gateway`); the guard switches only the matching responses to
 STREAMED. The local guard streams the same way.
