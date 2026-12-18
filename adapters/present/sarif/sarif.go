@@ -141,7 +141,7 @@ func Render(fs []domain.Finding, cat *domain.Catalog, toolVersion string) ([]byt
 			PartialFingerprints: map[string]string{
 				"cigua/v1": fmt.Sprintf("%s:%s:%d:%s", f.DetectionID, f.Resource.Location, f.Resource.Line, f.Source),
 			},
-			Properties: properties{Source: f.Source, Severity: f.Severity.String()}})
+			Properties: properties{Source: f.Source, Severity: f.Severity.String(), SecuritySeverity: resultSecuritySeverity(f.Severity, cat.Severity(f.DetectionID))}})
 	}
 	return json.MarshalIndent(logFile{Schema: schema, Version: "2.1.0", Runs: []run{{
 		Tool: tool{Driver: component{Name: "Cigua", Version: toolVersion,
@@ -158,6 +158,21 @@ func level(s domain.Severity) string {
 		return "warning"
 	}
 	return "note"
+}
+
+// resultSecuritySeverity is the security-severity of a result: its own
+// finding's, which GitHub ranks by before the rule's catalog default (an
+// imported finding keeps its own severity, B540). An info finding has no
+// value on the scale, but under a rule that has one it gets 0.0, so GitHub
+// does not show it at the rule's severity.
+func resultSecuritySeverity(s, ruleSeverity domain.Severity) any {
+	if v := securitySeverity(s); v != nil {
+		return v
+	}
+	if s == domain.SeverityInfo && securitySeverity(ruleSeverity) != nil {
+		return "0.0"
+	}
+	return nil
 }
 
 // securitySeverity follows GitHub's 0-10 scale for code-scanning severity
