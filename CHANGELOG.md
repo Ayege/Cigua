@@ -53,6 +53,9 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   batches that name open rows only. `stats`, `show` and `batch` print the
   counts and single rows, so a session reads the rows it works on and not
   the whole file.
+- Backlog rows rated high are fixed on the strongest model, and the rules
+  line tells every session to look for an existing helper before writing
+  one and to test each fix against a hostile input.
 
 ### Security (guard request and reply path, 2026-12-17)
 

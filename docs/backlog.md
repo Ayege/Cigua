@@ -41,6 +41,14 @@ twice, a new row rated low, or a batch that names a closed row.
 **Closing.** A row closes when it is fixed, or as "won't fix" with a one-line
 reason. Both go in a "Closed on" paragraph below.
 
+**Who fixes what.** A prompt with a high row runs on the strongest model,
+for the fix as well as the audit: the audits of 2026-12-11 and 2026-12-17
+each found a fix that worked on the normal path and opened a hole on a
+hostile one (a delete by name on a case-insensitive disk, a redirect that
+carried a token, a stream that went out unredacted). Medium and low rows
+run on the cheaper model. Every batch is audited on the strongest model
+before it is merged.
+
 **Batches**, three or four rows per prompt, high rows first:
 
 1. Package runners and scanners: B414, B416, B417, B418, B376, B415, B419,
