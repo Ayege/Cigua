@@ -5,6 +5,40 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (package runners and scanners, 2026-12-17)
+
+- The package guard reads a uv `--with` value as the comma list uv reads
+  (`uvx --with a,b X` installs `a`, `b` and `X`; a comma inside extras or
+  before a version bound stays in one requirement), reads `uv tool install`
+  as `uvx` and the `--with` packages of `uv run`, and keeps a quoted value
+  with a space as one word, as the shell does, so the package after it is
+  still read; a quoted requirement (`pip install "X >= 1"`) is read without
+  its spaces or environment marker (T128, B414).
+- The create commands are read as the package they fetch and run: `npm
+  init`, `npm create` and `npm innit`, `pnpm create`, `yarn create` and
+  `bun create`, in the package guard, the agent-config scanner and the
+  inventory. npm and bun add `create-` to every name (`npm init create-x`
+  runs `create-create-x`), pnpm keeps a name that starts with it, and
+  `yarn create` is read with both the Yarn 1 and the Yarn 2 name; `@s/x` is
+  `@s/create-x` and `@s` is `@s/create` (T128, T133, B416).
+- A package manager's own flags before and between its subcommand words no
+  longer hide an install (`npm --prefix /x exec X`, `pip -q install X`,
+  `uv tool -q run X`, `yarn workspace W add X`, `cargo +nightly install
+  X`): the guard and the launch reader read them from one table, and a
+  flag the table does not list is read both with and without a value. The
+  manager may be written in any case, with a path or a Windows extension
+  (`NPM`, `/usr/bin/npm`, `npm.cmd`), and an install command inside the
+  arguments of another (`npm install a and then pip install X`) is read as
+  its own (T128, T133, B417).
+- The pickle scanner's chat-template check reads names Jinja builds with
+  string filters and methods (`|join`, `|format`, `|replace`, `|reverse`,
+  `|lower`, `.format()`, `.center()`, ...), `%`, `*`, slices and indexes, and
+  from values given in separate `{% set %}` (also `ns.x`, tuple and block
+  form) and `{% with %}` statements; `{% raw %}` text is skipped as Jinja
+  skips it. It reads in one linear pass of at most 1,000,000 tokens per
+  file; a file past that fails closed (high) instead of taking 9 s per
+  16 MiB (T133, B376).
+
 ### Security (SDKs and plugins, 2026-12-17)
 
 - Python SDK, Semantic Kernel: `guard_chat_service(cigua, service)` puts
