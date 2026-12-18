@@ -276,7 +276,7 @@ func (s *AssessSession) Record(ctx context.Context, t *sessionTurn, c domain.Con
 		}
 	}
 	if t.idK != "" && blockedByOthers {
-		if _, err := s.Store.Update(ctx, t.agent, t.idK, now, t.pol.BlockWindow, func(st *domain.SessionState) {
+		if _, err := s.Store.Update(ctx, identityBound(t.agent), t.idK, now, t.pol.BlockWindow, func(st *domain.SessionState) {
 			st.Blocks = capTimes(append(st.Blocks, now))
 		}); err != nil {
 			return s.storeErr(err)
