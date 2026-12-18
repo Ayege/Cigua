@@ -239,7 +239,9 @@ func TestLoadConfig(t *testing.T) {
 	}
 }
 
-type noIDs struct{ pluginv1.UnimplementedDetectorServer }
+type noIDs struct {
+	pluginv1.UnimplementedDetectorServer
+}
 
 func (noIDs) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	return &pluginv1.PluginDescriptor{Name: "n", Version: "1"}, nil
