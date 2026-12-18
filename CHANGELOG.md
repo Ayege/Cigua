@@ -10,6 +10,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The README's status section states the backlog counts after the pass of
   2026-12-17 and 2026-12-18 and lists three more known gaps (B565, B549,
   B615); its contributing section names `make test-changed`.
+- The README has a contents list, a note on the pre-1.0 status at the top,
+  the threats and the known gaps as tables, shorter capability rows (the
+  [feature map](docs/feature-map.md) keeps the detail), the quick start
+  ahead of the capabilities, and a security section.
 
 ### Fixed (policy bundle errors, 2026-12-17)
 
