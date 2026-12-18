@@ -522,3 +522,73 @@ func TestFailureCauseOf(t *testing.T) {
 		t.Fatalf("input refusals degraded the plugin: %v", d)
 	}
 }
+
+// countingClient answers every call with one gRPC status and counts the calls.
+type countingClient struct {
+	pluginv1.DetectorClient
+	code  codes.Code
+	calls int
+}
+
+func (c *countingClient) Detect(context.Context, *pluginv1.DetectRequest, ...grpc.CallOption) (*pluginv1.DetectResponse, error) {
+	c.calls++
+	if c.code == codes.OK {
+		return &pluginv1.DetectResponse{}, nil
+	}
+	return nil, status.Error(c.code, "failed")
+}
+
+// B345: calls that are not live traffic (bench, red-team campaigns) do not
+// count for or against a plugin's health, whatever way they fail: a bench run
+// that ends `unavailable` or with a bad reply must not degrade the plugin
+// live traffic uses, and a success of theirs must not restore one that live
+// traffic found broken, nor hide its failures by resetting the counts.
+func TestCallsOffTheLivePathDoNotTouchHealth(t *testing.T) {
+	c := domain.Content{Direction: domain.DirectionPrompt, Body: []byte("x")}
+	for _, code := range []codes.Code{codes.Unavailable, codes.Internal, codes.Unknown} {
+		cl := &countingClient{code: code}
+		g := &GRPCDetectors{
+			set:    &pluginSet[pluginv1.DetectorClient, ports.DetectorRef]{clients: map[string]pluginv1.DetectorClient{"p": cl}, stop: make(chan struct{})},
+			health: health{DegradeAfter: 2},
+		}
+		bench := ports.WithoutHealth(context.Background())
+		for range 6 {
+			_, _ = g.Detect(bench, "p", c)
+		}
+		if d := g.Degraded(); len(d) != 0 {
+			t.Fatalf("code %v: bench calls degraded the plugin: %v", code, d)
+		}
+		if cl.calls != 6 {
+			t.Fatalf("code %v: %d bench calls reached the plugin, want 6", code, cl.calls)
+		}
+		// Live calls still degrade it, and bench calls do not restore it.
+		for range 2 {
+			_, _ = g.Detect(context.Background(), "p", c)
+		}
+		if d := g.Degraded(); len(d) != 1 {
+			t.Fatalf("code %v: live failures must degrade the plugin: %v", code, d)
+		}
+		cl.code = codes.OK
+		if _, err := g.Detect(bench, "p", c); err != nil {
+			t.Fatalf("code %v: a bench call is not held back by a degraded plugin: %v", code, err)
+		}
+		if d := g.Degraded(); len(d) != 1 {
+			t.Fatalf("code %v: a bench success restored a plugin live traffic found broken", code)
+		}
+	}
+
+	// A bench success between live failures does not reset their count.
+	cl := &countingClient{code: codes.Unavailable}
+	g := &GRPCDetectors{
+		set:    &pluginSet[pluginv1.DetectorClient, ports.DetectorRef]{clients: map[string]pluginv1.DetectorClient{"p": cl}, stop: make(chan struct{})},
+		health: health{DegradeAfter: 2},
+	}
+	_, _ = g.Detect(context.Background(), "p", c)
+	cl.code = codes.OK
+	_, _ = g.Detect(ports.WithoutHealth(context.Background()), "p", c)
+	cl.code = codes.Unavailable
+	_, _ = g.Detect(context.Background(), "p", c)
+	if d := g.Degraded(); len(d) != 1 {
+		t.Fatalf("a bench success reset the live failure count: %v", d)
+	}
+}

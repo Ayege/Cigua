@@ -67,6 +67,23 @@ func WithDetectorDeadline(ctx context.Context, d time.Duration) (context.Context
 	return context.WithTimeoutCause(ctx, d, ErrDetectorDeadline)
 }
 
+type offTheLivePath struct{}
+
+// WithoutHealth marks ctx as carrying calls that are not live traffic (a
+// bench run, a red-team campaign): a DetectorRunner neither counts them for
+// or against a plugin's health (ADR-0019) nor holds them back for a degraded
+// plugin, so a measurement cannot degrade a plugin that live traffic shares,
+// nor restore one live traffic found broken (B345).
+func WithoutHealth(ctx context.Context) context.Context {
+	return context.WithValue(ctx, offTheLivePath{}, true)
+}
+
+// OffTheLivePath reports whether ctx was marked by WithoutHealth.
+func OffTheLivePath(ctx context.Context) bool {
+	v, _ := ctx.Value(offTheLivePath{}).(bool)
+	return v
+}
+
 // ScanTarget is something a batch scanner inspects.
 type ScanTarget struct {
 	Kind   string // "path", "model", "mcp_config", "skill", "agents_md", "image"

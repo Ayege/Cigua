@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (feedback, findings and evidence, 2026-12-17)
+
+- Calls of a bench run (`cigua bench`, `bench guard`) and of a red-team
+  campaign are outside plugin health, whatever way they fail
+  (`ports.WithoutHealth`): before, ones that ended `unavailable` or with a
+  bad reply counted toward degrading the plugin, and a success of theirs
+  reset the failure count live traffic had built up (B345).
+
 ### Security (sessions, grants and shared state, 2026-12-17)
 
 - AgentPolicy grant ids hold the policy's namespace

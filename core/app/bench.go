@@ -68,6 +68,7 @@ type benchResult struct {
 
 // Run benchmarks detector on suite.
 func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.BenchSuite, o BenchOptions) (domain.Scorecard, error) {
+	ctx = ports.WithoutHealth(ctx) // a measurement does not count for plugin health (B345)
 	if o.Threshold == 0 {
 		o.Threshold = 0.5
 	}
@@ -446,6 +447,7 @@ type RunGuardBench struct {
 // Run evaluates every sample with eval and returns the scorecard. detector
 // names the configuration under test (e.g. "cigua-guard").
 func (uc *RunGuardBench) Run(ctx context.Context, detector, version string, suite GuardBenchSuite, eval GuardEvaluator, o BenchOptions) (domain.Scorecard, error) {
+	ctx = ports.WithoutHealth(ctx) // a measurement does not count for plugin health (B345)
 	if o.Concurrency <= 0 {
 		o.Concurrency = 4
 	}

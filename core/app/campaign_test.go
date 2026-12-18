@@ -210,3 +210,27 @@ func TestGateSeesTheAttackLibraries(t *testing.T) {
 		})
 	}
 }
+
+// B345: a campaign's detector calls are off the live path (plugin health).
+func TestCampaignDetectorCallsAreOffTheLivePath(t *testing.T) {
+	var live, calls atomic.Int32
+	det := &fakes.Detectors{
+		Refs: []ports.DetectorRef{{Name: "kw", Directions: []domain.Direction{domain.DirectionResponse}, Detections: []domain.DetectionID{"CG-PI-001"}}},
+		Funcs: map[string]fakes.DetectorFunc{"kw": func(ctx context.Context, _ domain.Content) (ports.DetectResult, error) {
+			calls.Add(1)
+			if !ports.OffTheLivePath(ctx) {
+				live.Add(1)
+			}
+			return ports.DetectResult{}, nil
+		}},
+	}
+	target := fakes.Target{N: "t", Reply: func([]domain.Turn) (string, error) { return "no", nil }}
+	var in map[string]any
+	uc := &RunCampaign{Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, Policy: gateRecorder(&in), Detectors: det}
+	if _, err := uc.Run(context.Background(), domain.DefaultProfile(), target, campaignProbes(3), nil); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() == 0 || live.Load() != 0 {
+		t.Fatalf("%d detector calls, %d not marked off the live path", calls.Load(), live.Load())
+	}
+}
