@@ -529,13 +529,15 @@ bench:
       detector: coraza-crs
       endpoint: cigua-coraza:50061
       suite: seed
-      baseline: /usr/share/cigua/scorecards/coraza-crs@0.3.0.seed.yaml
+      # The scorecard of the version that runs, else the newest release, in
+      # the image's scorecards (a file name here would stay on one release, B550).
+      baselineDir: /usr/share/cigua/scorecards
       limits: {maxF1Drop: 0.02, maxFPRRise: 0.005, p95Budget: 250ms}
     # - name: ml-pi-deepset
     #   detector: ml-detectors
     #   endpoint: cigua-ml-detectors:50051
     #   suite: /usr/share/cigua/datasets/external/deepset-pi.yaml
-    #   baseline: /usr/share/cigua/scorecards/ml-detectors@0.4.0.deepset-pi.yaml
+    #   baselineDir: /usr/share/cigua/scorecards
     #   timeout: 30s
     #   limits: {maxF1Drop: 0.02, maxFPRRise: 0.005, p95Budget: 2s}
     # - name: feedback-regressions

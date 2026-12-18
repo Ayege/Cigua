@@ -529,7 +529,7 @@ for each failed gate (`--sink`, default `$K_SINK`, with the headers
 the bundle in `CIGUA_SINK_CA_FILE`; `--store DIR` also
 records it in a local store, searchable with `cigua decisions --store DIR`). An alert rule on the
 `bench-regressions` view notifies. In the cluster, Helm `bench.enabled`
-runs it nightly; see the `bench` values for the file format.
+runs it nightly; see the `bench` values for the file format. `baselineDir` gates a check against the scorecard of its detector and suite for the version that runs, else the newest release (by version, not date), so an upgrade does not keep an old file's name; a directory with no such scorecard is an error, not a check that gates nothing (B550).
 
 ```yaml
 checks:
@@ -537,7 +537,7 @@ checks:
     detector: ml-detectors
     endpoint: cigua-ml-detectors:50051
     suite: /usr/share/cigua/datasets/external/deepset-pi.yaml
-    baseline: /usr/share/cigua/scorecards/ml-detectors@0.4.0.deepset-pi.yaml
+    baselineDir: /usr/share/cigua/scorecards   # or baseline: FILE (not both)
     timeout: 30s
     limits: {maxF1Drop: 0.02, maxFPRRise: 0.005, p95Budget: 2s}
   - name: feedback-regressions
