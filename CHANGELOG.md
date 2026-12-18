@@ -438,6 +438,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   check cannot name both `baseline` and `baselineDir` (B550). Tests:
   `TestScorecardsBaselinePicksTheNewestForTheRunningVersion`,
   `TestCheckBaselineFollowsTheRunningVersion`, `hack/chart-bench-test.sh`.
+- Score drift also sees the report rate (B496): detectors report only above a
+  floor, so scores that fall below it showed as fewer reports and not as a
+  lower mean. The chart's PrometheusRule (`prometheusRule.scoreDrift`) records
+  the reports per verdict of each detection id and route
+  (`detection_id_route:cigua_detection_score:reports_per_verdict1h`) and
+  `CiguaDetectionReportRateDrift` alerts when it moves more than
+  `maxRateShift` (0.5, relative) from its 7-day average on a route with at
+  least `minVerdicts` (200) verdicts in the hour, a detector that stopped
+  reporting included. Test: `hack/chart-prometheus-rule-test.sh`. Not tested
+  against Prometheus itself (B497: promtool).
 
 ### Security (coverage and detector selection, 2026-12-17)
 

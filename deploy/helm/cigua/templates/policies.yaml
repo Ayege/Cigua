@@ -302,6 +302,26 @@ spec:
           annotations:
             summary: "Detector scores for {{ "{{" }} $labels.detection_id {{ "}}" }} on route {{ "{{" }} $labels.route {{ "}}" }} moved more than {{ .maxShift }} from their 7-day mean"
             description: "Score drift: recall and false positives may have moved. Re-run cigua bench check, then cigua bench run --sweep and cigua bench calibrate for the affected id."
+        # Detectors report only scores above a floor (ml-detectors: 0.5), so
+        # scores that fall below it show as fewer reports, not as a lower
+        # mean (B496): the reports per verdict of an id on a route, against
+        # its 7-day average. A detector that stopped reporting reads as -100%.
+        - record: detection_id_route:cigua_detection_score:reports_per_verdict1h
+          expr: >-
+            sum by (detection_id, route) (rate(cigua_detection_score_count[1h]))
+            / on (route) group_left
+            sum by (route) (rate(cigua_verdicts_total[1h]))
+        - alert: CiguaDetectionReportRateDrift
+          expr: >-
+            abs(detection_id_route:cigua_detection_score:reports_per_verdict1h
+            / avg_over_time(detection_id_route:cigua_detection_score:reports_per_verdict1h[7d]) - 1) > {{ .maxRateShift }}
+            and on (route)
+            sum by (route) (increase(cigua_verdicts_total[1h])) >= {{ .minVerdicts }}
+          for: {{ .for }}
+          labels: {severity: warning}
+          annotations:
+            summary: "Detections of {{ "{{" }} $labels.detection_id {{ "}}" }} on route {{ "{{" }} $labels.route {{ "}}" }} are reported {{ .maxRateShift | mulf 100 }}% more or less often than their 7-day rate"
+            description: "Report-rate drift: a detector reports only above its floor, so scores that fall below it show here and not in the mean. The traffic may have changed, or a model or plugin version moved recall. Re-run cigua bench check, then cigua bench run --sweep for the affected id."
 {{- end }}
 {{- end }}
 {{- end }}

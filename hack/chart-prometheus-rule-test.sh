@@ -35,11 +35,16 @@ missing=$(grep -o 'cigua_[a-z_]*' <<<"$r" | sort -u | while read -r m; do export
 check "every metric a rule reads is exported${missing:+ (missing: $missing)}" '[ -z "$missing" ]'
 check "score drift: recording rule and alert" '[[ $r == *"record: detection_id_route:cigua_detection_score:mean1h"* && $r == *"alert: CiguaDetectionScoreDrift"* ]]'
 check "score drift: default limits" '[[ $r == *"[7d])) > 0.1"* && $r == *"[1h])) >= 50"* && $r == *"for: 30m"* ]]'
+check "report-rate drift: recording rule and alert (B496)" '[[ $r == *"record: detection_id_route:cigua_detection_score:reports_per_verdict1h"* && $r == *"alert: CiguaDetectionReportRateDrift"* && $r == *"cigua_verdicts_total"* ]]'
+check "report-rate drift: default limits" '[[ $r == *"[7d]) - 1) > 0.5"* && $r == *"[1h])) >= 200"* ]]'
 check "score drift: Prometheus templates kept" '[[ $r == *'"'"'{{ $labels.detection_id }}'"'"'* && $r == *'"'"'{{ $labels.route }}'"'"'* ]]'
 r=$(doc PrometheusRule cigua --set prometheusRule.enabled=true --set prometheusRule.scoreDrift.maxShift=0.2 \
   --set prometheusRule.scoreDrift.minScores=200 --set prometheusRule.scoreDrift.for=1h)
+r2=$(doc PrometheusRule cigua --set prometheusRule.enabled=true --set prometheusRule.scoreDrift.maxRateShift=0.25 \
+  --set prometheusRule.scoreDrift.minVerdicts=1000)
+check "report-rate drift: limits from the values" '[[ $r2 == *"[7d]) - 1) > 0.25"* && $r2 == *"[1h])) >= 1000"* ]]'
 check "score drift: limits from the values" '[[ $r == *"[7d])) > 0.2"* && $r == *"[1h])) >= 200"* && $r == *"for: 1h"* ]]'
 r=$(doc PrometheusRule cigua --set prometheusRule.enabled=true --set prometheusRule.scoreDrift.enabled=false)
-check "score drift off keeps the other alerts" '[[ $r != *"cigua-score-drift"* && $r == *"alert: CiguaBlockedRateHigh"* && $r == *"alert: CiguaPostureFindingsUnpublished"* ]]'
+check "score drift off keeps the other alerts" '[[ $r != *"cigua-score-drift"* && $r != *"CiguaDetectionReportRateDrift"* && $r == *"alert: CiguaBlockedRateHigh"* && $r == *"alert: CiguaPostureFindingsUnpublished"* ]]'
 [ $fail -eq 0 ] || { echo "==> chart PrometheusRule: FAIL"; exit 1; }
 echo "==> chart PrometheusRule: PASS"

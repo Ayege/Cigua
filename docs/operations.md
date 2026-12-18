@@ -164,7 +164,7 @@ mean moves more than `prometheusRule.scoreDrift.maxShift` (0.1) from its
 7-day average, for 30 minutes, with at least `minScores` (50) scores in
 the hour. A new model or plugin version, a dependency upgrade or a change
 in the traffic moves recall and false positives before the verdict counts
-show it. When it fires, see [A detector's scores drift](#a-detectors-scores-drift).
+show it. Detectors report only above a floor (ml-detectors: 0.5), so scores that fall below it lower the report rate and not the mean: a second rule records the reports per verdict of each id on a route (`detection_id_route:cigua_detection_score:reports_per_verdict1h`) and alerts (`CiguaDetectionReportRateDrift`, B496) when that moves more than `maxRateShift` (50%, relative) from its 7-day average, with at least `minVerdicts` (200) verdicts on the route in the hour; a detector that stops reporting reads as -100%. When it fires, see [A detector's scores drift](#a-detectors-scores-drift).
 Measure your own baseline with the load generator:
 
 ```sh
