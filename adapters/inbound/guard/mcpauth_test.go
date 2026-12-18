@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports/fakes"
 )
@@ -261,6 +262,26 @@ func TestPassedThroughTokenFindingNamesTheSession(t *testing.T) {
 	e.AuthorizeHeaders(Meta{RequestID: "r", Route: "mcp", Path: "/mcp", Agent: "spiffe://a/b", Session: "sess-9"}, "POST", "h", "Bearer "+tok)
 	if len(pub.Findings) != 1 || pub.Findings[0].Attributes["session"] != "sess-9" {
 		t.Fatalf("finding attributes: %+v", pub.Findings)
+	}
+}
+
+// B527, the other caller: a tool call no AgentPolicy covers (CG-AG-004) is
+// a finding with the session and its source too, and so is its decision.
+func TestUnmatchedToolCallNamesTheSession(t *testing.T) {
+	e, _ := newEngine(t)
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-AG-004", Title: "no policy", Category: domain.CategoryAgent, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	pub, sink := &fakes.Publisher{}, &eventSink{}
+	log := &app.DecisionLog{Publisher: sink, Clock: fakes.Clock{}, IDs: &fakes.IDGen{}}
+	e.Inspect.Catalog, e.Inspect.Publisher, e.ToolCalls.Decisions = cat, pub, log
+	e.AgentPolicy = func(string) (domain.AgentPolicy, bool) { return domain.AgentPolicy{}, false }
+	e.RequireAgentPolicy = true
+	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"lookup","arguments":{"q":"x"}}}`
+	e.Request(context.Background(), Meta{Path: "/mcp", Agent: "spiffe://a/b", Session: "sess-4", SessionSource: domain.SessionOrigin("claim")}, []byte(call))
+	if len(pub.Findings) != 1 || pub.Findings[0].DetectionID != "CG-AG-004" || pub.Findings[0].Attributes["session"] != "sess-4" {
+		t.Fatalf("findings: %+v", pub.Findings)
+	}
+	if len(sink.events) != 1 || sink.events[0].Session != "sess-4" || sink.events[0].SessionSource != "claim" {
+		t.Fatalf("decision events: %+v", sink.events)
 	}
 }
 

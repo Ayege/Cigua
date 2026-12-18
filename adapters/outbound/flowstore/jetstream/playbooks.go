@@ -121,7 +121,9 @@ func (s *PlaybookRuns) Admit(ctx context.Context, playbook, agent string, now ti
 			return adm, nil // nothing to record
 		}
 		rec.Writes++
-		rec.ExpiresAt = now.Add(window)
+		// Each replica stamps with its own clock: a replica behind the
+		// others does not end the record before the entries they wrote.
+		rec.ExpiresAt = laterOf(rec.ExpiresAt, now.Add(window))
 		v, err := json.Marshal(rec)
 		if err != nil {
 			return 0, err

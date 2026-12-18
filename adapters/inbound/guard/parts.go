@@ -101,8 +101,11 @@ func contentFor(m Meta) domain.Content {
 // itself is about: reasoning replay (CG-AG-009), provider-held history
 // (CG-MT-003).
 func promptContent(m Meta, p *parsed) domain.Content {
-	return domain.Content{RequestID: m.RequestID, Direction: domain.DirectionPrompt, Protocol: domain.ProtocolLLMChat,
-		Attributes: map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "model": domain.CapField(p.model)}}
+	attrs := map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "model": domain.CapField(p.model)}
+	if m.SessionSource != "" {
+		attrs[app.AttrSessionSource] = string(m.SessionSource)
+	}
+	return domain.Content{RequestID: m.RequestID, Direction: domain.DirectionPrompt, Protocol: domain.ProtocolLLMChat, Attributes: attrs}
 }
 
 // quarantined returns the refusal for a quarantined identity.

@@ -242,6 +242,13 @@ spec:
           for: 10m
           labels: {severity: warning}
           annotations: {summary: "Session store errors: multi-turn escalation, probing and slow exfiltration are not assessed for some sessions"}
+        # Response playbooks fail closed (ADR-0041 amendment 8, B500): a rate
+        # limit the shared flow store cannot read or write stops the playbook,
+        # its quarantine among its actions.
+        - alert: CiguaPlaybookLimitUnavailable
+          expr: sum(increase(cigua_flow_store_errors_total{op="playbook_admit"}[10m])) > 0
+          labels: {severity: critical}
+          annotations: {summary: "Response playbooks did not run: their rate limit could not be read or written in the flow store, so a detection that should have quarantined an agent or opened a ticket did nothing (docs/operations.md, A response playbook did not run)"}
         - alert: CiguaGoalHijackDetected
           expr: increase(cigua_detections_total{detection_id=~"CG-AG-001|CG-PI-003"}[5m]) > 0
           labels: {severity: critical}

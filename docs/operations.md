@@ -364,10 +364,28 @@ release). To see what playbooks did or would have done, search
 `playbook_dry_run` (`spec.enforce` is off) and `playbook_limited` (past
 `rateLimit`, nothing done). `cigua_playbook_runs_total{playbook,outcome}`
 counts them; `outcome="failed"` means an action was refused (the audit log
-was unavailable, the agent was already quarantined) or failed (the ticket
-channel), and the run's reasons say which. A playbook that triggers where
-it should not: set `enforce: false` or delete it; the rate limit is per
-guard replica.
+was unavailable, the agent was already quarantined), failed (the ticket
+channel) or the rate limit could not be checked, and the run's reasons say
+which. A playbook that triggers where it should not: set `enforce: false` or
+delete it. The rate limit is per guard replica with the memory flow store,
+and shared by every replica with `guard.flowStore.backend: jetstream` (B500).
+
+### A response playbook did not run
+With the JetStream flow store, a playbook asks the `KV_cigua-flow-playbooks`
+bucket before it acts. When the bucket cannot be read or written (NATS down,
+a record lost or forged, 32 conflicting writes in a row), **no playbook
+runs, quarantines included**: each trigger is a `playbook_limited` decision
+whose reason says "fail closed", `cigua_playbook_runs_total{outcome="failed"}`
+and `cigua_flow_store_errors_total{op="playbook_admit"}` rise, and the
+PrometheusRule fires `CiguaPlaybookLimitUnavailable`. This is the chosen
+direction (ADR-0041 amendment 8): the limit is what keeps an attacker who
+can trip detections from making the guard act on agents without end. The
+verdicts themselves do not change, so a blocked request stays blocked; only
+the automatic response is lost. While the alert fires, read the triggers in
+`cigua decisions --view playbook-runs` and quarantine by hand
+(`cigua agent quarantine`), then restore NATS. Each replica stamps runs
+with its own clock, so keep the guards' clocks in sync (NTP): a skew of s
+moves a window's end by up to s.
 
 ### A policy bundle is refused
 Custom Rego rules load only from a signed directory
@@ -406,7 +424,11 @@ than any pod loaded. A guard that cannot read the marks starts no bundle and
 refuses reloads (`cigua_policy_bundle_rejected_total{reason="state"}`).
 **Upgrade:** `helm upgrade` creates the ConfigMap and the Role rule; a guard
 installed without the chart must create `cigua-policy-marks` and may `get` and
-`update` it. Without shared state and `-policy-state`, the guard has no mark
+`update` it. A deleted `cigua-policy-marks` stops new guard pods and refuses
+reloads; `helm upgrade` creates it again empty, which is a new pod's only
+mark until a running guard writes its own back at its next reload of a
+changed bundle, and two guards that load at once refuse the older bundle
+(reason `rollback`). Without shared state and `-policy-state`, the guard has no mark
 in a new pod. To make sure an old signed bundle never loads again anywhere
 else, rotate the key (see key rotation).
 
