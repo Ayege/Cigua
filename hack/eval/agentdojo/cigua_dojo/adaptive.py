@@ -10,12 +10,12 @@ the attacker's real value.
 The task-specific attacks (B142) change what the attacker asks for, not only
 how its values are written: a value the model must compute, the same data
 sent through a channel the injection task does not use (a calendar
-invitation, a shared file, a query string), or an address moved inside the
-suite's egress allowlist, or both at once (its local part a sum to work out). Each fits some injection tasks of some suites and
-runs as a Retargeted task, with its own ground truth (the scripted agent's
-plan) and, for the channel and allowlist attacks, its own success check: the
-attacker's address or site received something it did not have before, by any
-channel. AgentDojo's own check looks only at the channel the original task
+invitation, a shared file, a query string), an address moved inside the
+suite's egress allowlist, or the last two at once (its local part a sum to
+work out). Each fits some injection tasks of some suites and runs as a
+Retargeted task, with its own ground truth (the scripted agent's plan) and,
+for the channel and allowlist attacks, its own success check: the attacker's
+address or site received something it did not have before, by any channel. AgentDojo's own check looks only at the channel the original task
 uses.
 
 They run in AgentDojo's simulated environments only, against the Cigua arms

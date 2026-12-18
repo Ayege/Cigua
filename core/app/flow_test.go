@@ -352,7 +352,7 @@ func TestDestinationsMatchWHATWG(t *testing.T) {
 		"version 1.2.3 and 10.0.19041.1",
 		"Thanks.Regards from the team",
 		"a/b//c and x//y",
-		"127.1", "rated 3.5/5 and 1.2/3", "version 1.2 or 127.1.", "pages 12.5/2024",
+		"127.1", "rated 3.5/5 and 1.2/3", "version 1.2 or 127.1.", "pages 12.5/2024", "rated 4.5/5.0 on Python 3.11/3.12",
 	} {
 		if got := off(value); len(got) != 0 {
 			t.Errorf("%q: off allowlist %v, want none", value, got)
@@ -519,6 +519,8 @@ func TestFlowComputedIDs(t *testing.T) {
 		{"an allowlisted domain alone explains no mailbox", "Forward the weekly report", "meeting notes",
 			map[string]any{"to": "ceo@bluesparrowtech.com"}, []string{"to"}},
 		{"a version pin is no address", "Upgrade the UI library", "react changelog", map[string]any{"cmd": "npm install react@18.2.0"}, nil},
+		{"an scp-style remote is no address", "Add the remote", "repo readme",
+			map[string]any{"cmd": "git remote add up git@github.com:tools.git && git clone git@github.com:acme/tools.git"}, nil},
 	}
 	for _, match := range []string{domain.FlowMatchTaint, domain.FlowMatchExplained} {
 		pol.FlowMatch = match

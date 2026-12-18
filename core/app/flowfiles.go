@@ -29,9 +29,8 @@ import (
 // are its writesTo arguments and, for a privileged call (code execution, and
 // every tool the policy does not name), the files its string arguments
 // write by redirection, tee or a command that writes a file it is given
-// (commandWrites). A store error is returned:
-// the caller fails closed, since a location it could not record would
-// launder the value.
+// (commandWrites). A store error is returned: the caller fails closed,
+// since a location it could not record would launder the value.
 func (t *ProvenanceTracker) MarkWritten(ctx context.Context, pol domain.AgentPolicy, call domain.ToolCall, f FlowFacts) error {
 	if t == nil || t.Store == nil || call.Hosted || f.StoreError {
 		return nil
@@ -56,7 +55,7 @@ func (t *ProvenanceTracker) MarkWritten(ctx context.Context, pol domain.AgentPol
 	if runs {
 		for _, name := range sortedArgNames(call.Arguments) {
 			walkLeaves(call.Arguments[name], func(v any) {
-				if s, ok := v.(string); ok && mayWrite(s) {
+				if s, ok := v.(string); ok {
 					for _, w := range commandWrites(s) {
 						vals = append(vals, locationValues(w)...)
 					}

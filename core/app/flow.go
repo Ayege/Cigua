@@ -1345,11 +1345,17 @@ func mailDomain(tok string) string {
 	return d
 }
 
-// isMailbox reports an e-mail address whose domain ends in a TLD of two or
-// more letters (or an IDN TLD), so a mailbox can exist at it. A version pin
-// ("react@18.2.0") is not one.
+// isMailbox reports an e-mail address whose domain is a dotted name ending
+// in a TLD of two or more letters (or an IDN TLD), so a mailbox can exist at
+// it. A version pin ("react@18.2.0") is not one, nor is an scp-style remote
+// ("git@github.com:repo.git").
 func isMailbox(tok string) bool {
 	d := mailDomain(tok)
+	if strings.ContainsFunc(d, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(".-_", r)
+	}) {
+		return false
+	}
 	tld := d[strings.LastIndexByte(d, '.')+1:]
 	return strings.HasPrefix(tld, "xn--") || utf8.RuneCountInString(tld) >= 2 && isLetters(tld)
 }
@@ -1410,9 +1416,9 @@ func bareHost(tok string, whole bool) string {
 	}
 	if ip := ipv4Host(host); ip != host {
 		// Shorthand ("127.1", "0x7f.1") with no scheme: prose has many
-		// numbers like it (3.5/5, 1.2), so only a port or a path that is
-		// more than a number marks it as a host.
-		if m[2] != "" || strings.HasPrefix(m[3], "/") && strings.Trim(m[3], "/0123456789") != "" || m[3] == "/" {
+		// numbers like it (3.5/5, 4.5/5.0, 1.2), so only a port or a path
+		// that is more than numbers marks it as a host.
+		if m[2] != "" || m[3] == "/" || strings.HasPrefix(m[3], "/") && strings.Trim(m[3], "/.0123456789") != "" {
 			return ip
 		}
 		return ""
