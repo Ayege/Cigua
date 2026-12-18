@@ -3,6 +3,7 @@ package console
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -185,10 +186,21 @@ func do(h http.Handler, method, target string, form url.Values, hdr map[string]s
 
 var cookie = map[string]string{"Cookie": cookieName + "=tok"}
 
+// pinCoverage is the catalog the pages are tested against, counted from the
+// catalog so that a new detection id does not break the page tests.
+var pinCoverage = BuildCoverage(catalog.Default(), newFake().snap)
+
+// pageTotal and pageUnmeasured are the numbers the Overview and the detectors
+// table print for the test snapshot.
+var (
+	pageTotal      = len(pinCoverage.Rows)
+	pageUnmeasured = pinCoverage.Counts[StatusUnmeasured]
+)
+
 // pages are every GET page with content each must show.
 var pages = map[string][]string{
-	"/": {"of 64", "10% blocked", "Verdicts per hour", "Needs attention", "1 tool call waits for a human decision", "CG-POS-010",
-		"Riskiest assets", "vllm", "Malicious package", "Most frequent detections", "detection%3ACG-TOX-001", "61 not measured", "Finish setup", `class="btn btn-sm btn-primary"`},
+	"/": {fmt.Sprintf("of %d", pageTotal), "10% blocked", "Verdicts per hour", "Needs attention", "1 tool call waits for a human decision", "CG-POS-010",
+		"Riskiest assets", "vllm", "Malicious package", "Most frequent detections", "detection%3ACG-TOX-001", fmt.Sprintf("%d not measured", pageUnmeasured), "Finish setup", `class="btn btn-sm btn-primary"`},
 	"/approvals":                         {"Approve once</button>", "sha256:", "Recent decisions", `<span class="trunc">alice</span>`, `title="ok">ok</span>`, "Exact arguments", "All waiting", "Why was this held?"},
 	"/alerts":                            {"1 rule is firing. 1 mute hides findings from alerts.", `aria-current="page">Firing <span class="tab-n">1</span>`, "slack", "Can fire again", "1 or more in 10m"},
 	"/alerts?tab=rules":                  {"quiet-rule", ">Quiet</span>", ">Firing</span>", "Last fired", "No channel"},
@@ -205,7 +217,7 @@ var pages = map[string][]string{
 	"/inventory":                         {"AI system register", "expired", "drop privileges", "data categories"},
 	"/redteam":                           {"nightly", "+24", "40%"},
 	"/redteam/nightly":                   {"Baseline", "4<span>/10", "Conditions"},
-	"/detectors":                         {"Meets target", "CG-TOX-001", "1–25 of 64", `class="sortable"`},
+	"/detectors":                         {"Meets target", "CG-TOX-001", fmt.Sprintf("1–25 of %d", pageTotal), `class="sortable"`},
 	"/detectors?status=below+target&sort=f1&dir=desc": {`aria-sort="descending"`, `Status: <b>below target</b>`, "Clear all"},
 	"/detectors/CG-PI-001":                            {"Measurements", "95%", "Controls it serves", "<h1>CG-PI-001</h1>", `href="/detectors"`},
 	"/compliance":                                     {"eu-ai-act", "not a certification", "cigua compliance verify"},
