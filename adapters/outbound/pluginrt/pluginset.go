@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"google.golang.org/grpc"
@@ -19,6 +20,8 @@ type pluginSet[C any, R any] struct {
 	clients map[string]C
 	conns   []*grpc.ClientConn
 	stop    chan struct{}
+	// gen counts the answers to Describe: it changes whenever a ref does.
+	gen atomic.Uint64
 }
 
 // newPluginSet dials specs. placeholder builds the ref listed before Describe
@@ -61,6 +64,7 @@ func (s *pluginSet[C, R]) describeOne(ctx context.Context, i int, name string, d
 	}
 	s.mu.Lock()
 	s.refs[i] = ref
+	s.gen.Add(1)
 	s.mu.Unlock()
 	return true
 }

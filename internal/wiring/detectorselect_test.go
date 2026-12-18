@@ -2,12 +2,17 @@ package wiring
 
 import (
 	"context"
+	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
+	"google.golang.org/grpc"
+
 	"github.com/ayege/cigua/adapters/outbound/store"
+	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
@@ -50,5 +55,213 @@ func TestGuardResolvesDetectorAuto(t *testing.T) {
 	}
 	if p := g.Engine.Route("").Profile; p.DefaultAction != domain.ActionFlag || p.Rule("CG-CODE-001").Detector != app.DetectorCodeSafety {
 		t.Fatalf("after a reload: %+v", p)
+	}
+}
+
+// lateDetector is a plugin that implements CG-CODE-001.
+type lateDetector struct {
+	pluginv1.UnimplementedDetectorServer
+}
+
+func (lateDetector) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
+	return &pluginv1.PluginDescriptor{Name: "late", Version: "1.0.0", DetectionIds: []string{"CG-CODE-001"}}, nil
+}
+
+func (lateDetector) Detect(context.Context, *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
+	return &pluginv1.DetectResponse{}, nil
+}
+
+// autoGuard builds a guard whose default profile asks for `detector: auto`
+// on CG-CODE-001, with the built-in code-safety detector measured on its own
+// (internal) suite, and a plugin "late" at addr.
+func autoGuard(t *testing.T, addr string) (g *Guard, cards string) {
+	t.Helper()
+	ctx := context.Background()
+	dir, cards := t.TempDir(), t.TempDir()
+	y := "apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata:\n  name: default\nspec:\n  detectorTimeoutMs: 50\n  detections:\n  - {id: CG-CODE-001, detector: auto}\n"
+	if err := os.WriteFile(filepath.Join(dir, "p.yaml"), []byte(y), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	put := func(sc domain.Scorecard) {
+		if err := (store.Scorecards{Dir: cards}).Put(ctx, sc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(domain.Scorecard{Detector: app.DetectorCodeSafety, Version: "0.1.0", Suite: "builtins-seed", P95: time.Millisecond,
+		Detections: []domain.DetectionScore{{ID: "CG-CODE-001", F1: 1, Recall: 1}}})
+	plugins := filepath.Join(t.TempDir(), "plugins.yaml")
+	if err := os.WriteFile(plugins, []byte("plugins:\n  - {name: late, kind: Detector, endpoint: \""+addr+"\"}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	g, err := BuildGuard(ctx, GuardOptions{ConfigDir: dir, PluginsFile: plugins, ScorecardDir: cards})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(g.Close)
+	return g, cards
+}
+
+func pinOf(g *Guard) string { return g.Engine.Route("").Profile.Rule("CG-CODE-001").Detector }
+
+// lateScorecard is an external-suite scorecard for the plugin "late": it
+// outranks the built-in detector's internal one.
+var lateScorecard = domain.Scorecard{Detector: "late", Version: "1.0.0", Suite: "ext", P95: time.Millisecond,
+	Detections: []domain.DetectionScore{{ID: "CG-CODE-001", F1: 1, Recall: 1}}}
+
+// B489: a plugin that answers Describe only after the guard started is
+// considered as soon as it answers, not at the next reload: `detector: auto`
+// is resolved again for the detectors that run now.
+func TestAutoIsResolvedAgainWhenAPluginDescribesLate(t *testing.T) {
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := lis.Addr().String()
+	_ = lis.Close() // nothing listens at start: the plugin is down
+	g, cards := autoGuard(t, addr)
+	if err := (store.Scorecards{Dir: cards}).Put(context.Background(), lateScorecard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Reload(); err != nil { // the scorecard is read; the plugin is still down
+		t.Fatal(err)
+	}
+	if got := pinOf(g); got != app.DetectorCodeSafety {
+		t.Fatalf("with the plugin down: pinned to %q, want %s", got, app.DetectorCodeSafety)
+	}
+	lis, err = net.Listen("tcp", addr)
+	if err != nil {
+		t.Skipf("the port was taken: %v", err)
+	}
+	s := grpc.NewServer()
+	pluginv1.RegisterDetectorServer(s, lateDetector{})
+	go func() { _ = s.Serve(lis) }()
+	t.Cleanup(s.Stop)
+	if err := g.WaitReady(context.Background(), 20*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if got := pinOf(g); got != "late" {
+		t.Fatalf("after the plugin described itself: pinned to %q, want late, with no reload", got)
+	}
+}
+
+// B489: a scorecard that appears after start is read on the next reload,
+// which its presence triggers (the scorecards are in the fingerprint), and
+// `detector: auto` is resolved against it.
+func TestAutoIsResolvedAgainWhenScorecardsChange(t *testing.T) {
+	addr := serveDetector(t)
+	g, cards := autoGuard(t, addr)
+	if err := g.WaitReady(context.Background(), 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := g.Reload(); err != nil || changed {
+		t.Fatalf("nothing changed: changed=%v err=%v", changed, err)
+	}
+	if got := pinOf(g); got != app.DetectorCodeSafety {
+		t.Fatalf("at start: pinned to %q, want %s", got, app.DetectorCodeSafety)
+	}
+	if err := (store.Scorecards{Dir: cards}).Put(context.Background(), lateScorecard); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := g.Reload(); err != nil || !changed {
+		t.Fatalf("a new scorecard is not a change: changed=%v err=%v", changed, err)
+	}
+	if got := pinOf(g); got != "late" {
+		t.Fatalf("after the scorecard appeared: pinned to %q, want late", got)
+	}
+	// A scorecard that goes away is a change too: the choice falls back.
+	if err := os.RemoveAll(cards); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(cards, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := g.Reload(); err != nil || !changed {
+		t.Fatalf("scorecards removed: changed=%v err=%v", changed, err)
+	}
+	if got := pinOf(g); got != domain.DetectorAuto {
+		t.Fatalf("no scorecards: %q, want auto (every detector counts)", got)
+	}
+}
+
+// serveDetector serves lateDetector on a free port.
+func serveDetector(t *testing.T) string {
+	t.Helper()
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := grpc.NewServer()
+	pluginv1.RegisterDetectorServer(s, lateDetector{})
+	go func() { _ = s.Serve(lis) }()
+	t.Cleanup(s.Stop)
+	return lis.Addr().String()
+}
+
+// B489: one request sees one selection. Reloads and Describe answers that
+// arrive while requests run never hand out a profile that is neither the
+// old selection nor the new one.
+func TestAutoSelectionIsOnePerCall(t *testing.T) {
+	addr := serveDetector(t)
+	g, cards := autoGuard(t, addr)
+	if err := g.WaitReady(context.Background(), 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	bad := make(chan string, 1)
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				rt := g.Engine.Route("")
+				if got := rt.Profile.Rule("CG-CODE-001").Detector; got != app.DetectorCodeSafety && got != "late" {
+					select {
+					case bad <- got:
+					default:
+					}
+					return
+				}
+			}
+		}()
+	}
+	for i := range 5 {
+		sc := lateScorecard
+		sc.Version = "1.0." + string(rune('0'+i))
+		if err := (store.Scorecards{Dir: cards}).Put(context.Background(), sc); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := g.Reload(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(stop)
+	wg.Wait()
+	select {
+	case got := <-bad:
+		t.Fatalf("a request got a profile pinned to %q", got)
+	default:
+	}
+}
+
+// B489: a scorecards directory that does not exist, or cannot be read, is
+// as no scorecards: the guard starts, reloads without error, and `auto`
+// stays `auto` (every detector counts).
+func TestAutoWithUnreadableScorecards(t *testing.T) {
+	addr := serveDetector(t)
+	g, cards := autoGuard(t, addr)
+	if err := os.RemoveAll(cards); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Reload(); err != nil {
+		t.Fatalf("a missing scorecards directory fails the reload: %v", err)
+	}
+	if got := pinOf(g); got != domain.DetectorAuto {
+		t.Errorf("without scorecards: pinned to %q", got)
 	}
 }

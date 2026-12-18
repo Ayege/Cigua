@@ -63,11 +63,8 @@ built. A SecurityProfile detection rule may set `detector: auto`:
   detector qualifies the rule stays `auto` and every detector that
   implements the id counts, so a missing scorecard never removes
   detection.
-- The guard resolves profiles when it loads them, at start and on each
-  reload, from the detectors that run and the scorecards it read at start
-  (a new scorecard takes effect at restart, as for the quality index). A
-  plugin that answers Describe only after the start (it was down) is a
-  candidate from the next reload of the profiles, not before. At
+- The guard resolves profiles from the detectors that run and its
+  scorecards (see the 2026-12-17 amendment for when it resolves again). At
   inspection only the pinned detector's detections of the id count, and a
   detector whose enabled ids are all pinned to others does not run. A pin
   holds only for the directions the pinned detector handles; for any other
@@ -81,3 +78,26 @@ built. A SecurityProfile detection rule may set `detector: auto`:
 
 The pinned detector is the only one for its id, so its failure or timeout
 takes the route's failure mode, as any detector's does (T249).
+
+## Amendment (2026-12-17): `detector: auto` follows what answers and what is measured (B489)
+
+The choice of `detector: auto` is no longer fixed at load:
+
+- A reload reads the Bench scorecards again, and they are part of the
+  snapshot's fingerprint (with the configuration directory): a scorecard that
+  appears, changes or goes away is a change, and the next reload resolves
+  every profile against them. The quality index that annotates findings reads
+  the scorecards of the snapshot in force.
+- The guard resolves a snapshot's profiles again whenever a plugin has
+  answered Describe since (`GRPCDetectors.Generation`), so a plugin that was
+  down at start is a candidate from its first answer, not from the next
+  reload. The profiles keep `auto` as loaded; `Guard.selection` caches the
+  resolution per snapshot and generation.
+- A request takes one snapshot and its selection once (`Engine.Routes`, as
+  for B366), so a reload or a Describe answer during a request never mixes
+  two choices. A scorecard directory that cannot be read is as none: `auto`
+  stays `auto` and every detector counts.
+
+Tests: `TestAutoIsResolvedAgainWhenAPluginDescribesLate`,
+`TestAutoIsResolvedAgainWhenScorecardsChange`,
+`TestAutoSelectionIsOnePerCall`.

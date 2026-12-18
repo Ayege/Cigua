@@ -176,14 +176,14 @@ that implement it and whose measured p95 fits the profile's
 `detectorTimeoutMs` (covered beats below target, measured beats
 unmeasured, external suites beat internal ones, then the higher F1, as
 `cigua coverage` ranks them). A detector that serves no other enabled id
-then does not run. The choice is made when the guard loads its profiles,
-at start and on each reload, from the scorecards it read at start
+then does not run. The choice is made for the detectors that answer and
+the scorecards read now: when the guard loads its profiles, again when a
+plugin that was down at start answers Describe, and on every reload, which
+reads the scorecards again and treats a changed scorecards directory
 (`$CIGUA_SCORECARDS`, else `bench/scorecards` in the working directory,
 else the image's `/usr/share/cigua/scorecards`, the order `cigua coverage`,
-the console and the operator use too, B458; a new scorecard takes effect
-at restart, and a plugin that was down at start is a candidate from the
-next profile reload): an unmeasured
-detector never qualifies, and when none qualifies, or the chosen
+the console and the operator use too, B458) as a change (B489). An
+unmeasured detector never qualifies, and when none qualifies, or the chosen
 detector does not handle the content's direction, every detector that
 implements the id counts, as without the field. `cigua coverage` rates each
 id per direction it applies to, on what the guard counts in that direction:

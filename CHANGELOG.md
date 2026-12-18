@@ -82,6 +82,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   20 or more with its label from its reporter on any id. Before, only one
   reporter's 5 cases on one id counted (ADR-0035 amendment, T162, B494).
 
+### Fixed (coverage and detector selection, 2026-12-17)
+
+- `detector: auto` follows what answers and what is measured: a guard reload
+  reads the Bench scorecards again (they are part of the snapshot
+  fingerprint, so a new, changed or removed scorecard is a change), and the
+  profiles are resolved again when a plugin that was down at start answers
+  Describe, not at the next reload. A request takes one snapshot and its
+  selection once, so a reload or an answer during a request never mixes two
+  choices. Until then `auto` pinned a weaker detector, or none, for as long
+  as the guard ran (B489). Tests: `TestAutoIsResolvedAgainWhenAPluginDescribesLate`,
+  `TestAutoIsResolvedAgainWhenScorecardsChange`, `TestAutoSelectionIsOnePerCall`.
+
 ### Security (coverage and detector selection, 2026-12-17)
 
 - The operator's policy review and `cigua coverage` leave shadow detector

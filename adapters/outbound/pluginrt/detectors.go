@@ -147,6 +147,12 @@ func ProbeDetector(ctx context.Context, sp PluginSpec) (ports.DetectorRef, error
 	return ref, nil
 }
 
+// Generation changes whenever a detector's answer to Describe changes what
+// Detectors lists, so a caller that derives something from the refs (the
+// guard's `detector: auto` choice) can tell when to derive it again without
+// listing them on every request (B489).
+func (g *GRPCDetectors) Generation() uint64 { return g.set.gen.Load() }
+
 // Ready reports whether every detector has answered Describe.
 func (g *GRPCDetectors) Ready() bool { return len(g.Waiting()) == 0 }
 
