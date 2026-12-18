@@ -82,6 +82,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   20 or more with its label from its reporter on any id. Before, only one
   reporter's 5 cases on one id counted (ADR-0035 amendment, T162, B494).
 
+### Security (coverage and detector selection, 2026-12-17)
+
+- The operator's policy review and `cigua coverage` leave shadow detector
+  plugins (ADR-0035) out of the coverage sources: a shadow detector never
+  decides, so an id only a shadow detector implemented was rated covered and
+  raised no CG-POS-021. The guard already left shadows out (B448). Test:
+  `TestCoverageInputsLeaveShadowDetectorsOut`.
+
 ### Security (sessions, grants and shared state, 2026-12-17)
 
 - AgentPolicy grant ids hold the policy's namespace
