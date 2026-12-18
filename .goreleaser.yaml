@@ -48,3 +48,4 @@ changelog:
 release:
   # Repository: github.com/Ayege/Cigua (ADR-0026).
   github: {owner: Ayege, name: Cigua}
+  prerelease: auto   # a v1.0.0-rc.1 tag is a pre-release on GitHub, not the latest release (B404)

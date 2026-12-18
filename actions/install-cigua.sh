@@ -8,7 +8,7 @@
 # GitHub Action does: cigua-agent-config-scanner and cigua-pickle-scanner (a
 # Python script; `cigua ci` needs python3 to run it).
 # POSIX sh; needs curl, tar, sha256sum or shasum, and cosign.
-#   CIGUA_VERSION=0.2.0 sh install-cigua.sh   -> ./.cigua/bin/cigua
+#   CIGUA_VERSION=0.1.0 sh install-cigua.sh   -> ./.cigua/bin/cigua
 # CIGUA_BIN                        install directory (default ./.cigua/bin)
 # CIGUA_BASE_URL                   https mirror of the release assets
 # CIGUA_INSECURE_SKIP_SIGNATURE=1  install without cosign, on the checksum alone
@@ -20,7 +20,7 @@ die() { echo "install-cigua: $*" >&2; exit 1; }
 repo=Ayege/Cigua
 version=${CIGUA_VERSION:-}
 case $version in
-  ''|[!0-9]*|*[!0-9A-Za-z.+-]*) die "set CIGUA_VERSION to a release such as 0.2.0 (without the v)" ;;
+  ''|[!0-9]*|*[!0-9A-Za-z.+-]*) die "set CIGUA_VERSION to a release such as 0.1.0 (without the v)" ;;
 esac
 identity="https://github.com/${repo}/.github/workflows/release.yml@refs/tags/v${version}"
 case $(uname -s) in Linux) os=linux ;; Darwin) os=darwin ;; *) die "unsupported OS $(uname -s)" ;; esac
