@@ -76,9 +76,16 @@ AG2 1.x (the `ag2` package: Agent and middleware):
   passes, one chunk and one message of the redacted text when the guard
   redacted it, and nothing of a blocked reply, a failed call, or text with
   no message in the reply. Held chunks arrive together at the end of the
-  call, not as they stream. Reasoning (ModelReasoning) and the other events
-  a provider publishes (tool calls, provider replay events) are not held and
-  not inspected.
+  call, not as they stream. A provider's own copy of the whole turn (a
+  ProviderReplay "turn" item, xAI's XAIAssistantEvent), which goes into the
+  history and is replayed to the model in place of the reply, is held too:
+  it is released with a reply that passes, and dropped with one that is
+  redacted or blocked, so the model is replayed the redacted text (without
+  that turn's tool calls, which only the provider's copy carries). On a
+  request the guard redacts, a turn item whose reply was redacted is left out
+  of the model's copy for the same reason. Reasoning (ModelReasoning, and
+  the "anchor" replay items) and the other events a provider publishes (tool
+  calls) are not held and not inspected.
 
 Neither framework is imported; a denied AG2 1.x tool call uses its
 ToolErrorEvent.
@@ -361,6 +368,26 @@ def _ag2_output(client: CiguaScan, result: Any) -> None:
 _AG2_STREAMED = ("ModelMessageChunk", "ModelMessage", "MultipartModelMessage")
 
 
+def _ag2_turn_item(event: Any) -> bool:
+    """event is a provider's own copy of a whole turn (ag2 ProviderReplay, role "turn": xAI's XAIAssistantEvent).
+    The provider is replayed it in place of the turn's ModelResponse, so it carries the reply's text as the model
+    wrote it."""
+    return _is(event, "ProviderReplay") and getattr(type(event), "__replay_role__", None) == "turn"
+
+
+def _ag2_unreplayed(events: list[Any], new: list[Any]) -> list[Any]:
+    """new (the redacted copy of events) without the turn items whose ModelResponse the redaction changed: the
+    provider would be replayed the turn item, with the original text, and skip the redacted response."""
+    out: list[Any] = []
+    for i, e in enumerate(new):
+        if _ag2_turn_item(e):
+            j = next((j for j in range(i + 1, len(new)) if _is(new[j], "ModelResponse")), None)
+            if j is not None and _ag2_text(new[j]) != _ag2_text(events[j]):
+                continue
+        out.append(e)
+    return out
+
+
 def _ag2_text(response: Any) -> str:
     """The text of a ModelResponse's message, parts joined."""
     msg = getattr(response, "message", None)
@@ -378,28 +405,33 @@ def _ag2_holding_context() -> type:
         streams, and every subscriber of the agent's stream reads them as they come, before the middleware has
         the reply. The text events are held until the reply passed; release sends them, or, when the guard
         redacted the reply, the redacted text in their place. A reply that is blocked, or a call that fails,
-        sends none of them, nor does a reply with no message. Any other event goes through at once."""
+        sends none of them, nor does a reply with no message. A provider's copy of the turn (a turn item) is held
+        with them and dropped with a reply that is redacted or blocked. Any other event goes through at once."""
 
         origin: Any
         held: list[Any]
 
         async def send(self, event: Any) -> None:
-            if any(_is(event, name) for name in _AG2_STREAMED):
+            if any(_is(event, name) for name in _AG2_STREAMED) or _ag2_turn_item(event):
                 self.held.append(event)
             else:
                 await self.origin.send(event)
 
         async def release(self, response: Any, redacted: bool) -> None:
-            if getattr(response, "message", None) is None:
-                return  # text with no message in the reply was never inspected: it is not shown
+            no_text = getattr(response, "message", None) is None
             chunked = messaged = False
             for event in self.held:
-                if redacted:  # what was held holds the original text: one chunk and one message of the redacted
+                if _ag2_turn_item(event):
+                    if redacted:
+                        continue  # it holds the original text: the provider is replayed the redacted response
+                elif no_text:
+                    continue  # text with no message in the reply was never inspected: it is not shown
+                elif redacted:  # what was held holds the original text: one chunk and one message of the redacted
                     if _is(event, "ModelMessageChunk"):
                         if chunked:
                             continue
                         chunked, event = True, type(event)(_ag2_text(response))
-                    elif messaged or getattr(response, "message", None) is None:
+                    elif messaged:
                         continue
                     else:
                         messaged, event = True, response.message
@@ -430,6 +462,8 @@ class _Ag2Guard:
     async def on_llm_call(self, call_next: Any, events: Any, context: Any) -> Any:
         new = copy.deepcopy(list(events))  # the history keeps the original; the model reads the redacted copy
         v = await asyncio.to_thread(converted, self.client, _ag2_messages(new), "request", CHAT)
+        if not v.passes:
+            new = _ag2_unreplayed(list(events), new)
         # A streaming client's chunks wait in a holding context until the reply is inspected (B547). ag2 always
         # has a context; none is a hook called by hand.
         held = None if context is None else _ag2_holding(context)

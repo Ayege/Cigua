@@ -446,3 +446,49 @@ func TestPartlyCheckedErrorsMerge(t *testing.T) {
 		t.Fatalf("want one partly checked error for %s and %s: %v", idToxic, idURL, err)
 	}
 }
+
+// Chunks that leave different filters unchecked are one partly checked
+// error with the ids of every chunk; a chunk that failed whole fails the
+// whole check, whatever the others say.
+func TestModelArmorChunksThatDisagreeMerge(t *testing.T) {
+	filter := func(key, result, state string) string {
+		return `"` + key + `":{"` + result + `":{` + state + `}}`
+	}
+	ran, skipped := armorOK+`,"matchState":"NO_MATCH_FOUND"`, `"executionState":"EXECUTION_SKIPPED"`
+	reply := func(invocation, uri, rai string) string {
+		return `{"sanitizationResult":{"filterMatchState":"NO_MATCH_FOUND","invocationResult":"` + invocation + `","filterResults":{` +
+			filter("pi_and_jailbreak", "piAndJailbreakFilterResult", ran) + "," + filter("malicious_uris", "maliciousUriFilterResult", uri) + "," +
+			filter("rai", "raiFilterResult", rai) + `,"sdp":{"sdpFilterResult":{"inspectResult":{` + ran + `}}}}}}`
+	}
+	text := strings.Repeat("word ", 5000) // three chunks
+	for _, tt := range []struct {
+		name          string
+		first, others string
+		partly        []string // nil: the whole check failed
+	}{
+		{"each chunk skips another filter", reply("PARTIAL", ran, skipped), reply("PARTIAL", skipped, ran), []string{idToxic, idURL}},
+		{"a chunk that failed whole", reply("PARTIAL", ran, skipped), reply("FAILURE", ran, ran), nil},
+	} {
+		var n atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			body := tt.others
+			if n.Add(1) == 1 {
+				body = tt.first
+			}
+			_, _ = w.Write([]byte(body))
+		}))
+		m := &ModelArmor{Endpoint: srv.URL, Template: "projects/p/locations/us/templates/t", Token: func() (string, error) { return "tok", nil }}
+		_, err := m.Check(context.Background(), Input{Direction: pluginv1.Direction_DIRECTION_PROMPT, Text: text})
+		srv.Close()
+		var p *partlyChecked
+		isPartly := errors.As(err, &p) && err == error(p)
+		switch {
+		case n.Load() < 2:
+			t.Fatalf("%s: %d requests, want one per chunk", tt.name, n.Load())
+		case tt.partly == nil && (err == nil || isPartly):
+			t.Errorf("%s: %v, want a failure of the whole check", tt.name, err)
+		case tt.partly != nil && (!isPartly || !slices.Equal(p.ids, tt.partly)):
+			t.Errorf("%s: %v, want partly checked for %v", tt.name, err, tt.partly)
+		}
+	}
+}

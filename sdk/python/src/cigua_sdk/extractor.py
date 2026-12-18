@@ -201,8 +201,9 @@ def build_extractor_server(extractor: Extractor, address: str = "127.0.0.1:50071
     ``os.environ``), plaintext otherwise; see :mod:`cigua_sdk._tls`.
     """
     tls = _tls.from_env(os.environ if env is None else env)
+    pool = futures.ThreadPoolExecutor(max_workers=workers)
     server = grpc.server(
-        futures.ThreadPoolExecutor(max_workers=workers),
+        pool,
         options=[
             # The guard's per-part byte budget is 10 MiB by default; allow headroom.
             ("grpc.max_receive_message_length", 32 * 1024 * 1024),
@@ -211,6 +212,7 @@ def build_extractor_server(extractor: Extractor, address: str = "127.0.0.1:50071
         interceptors=tls.interceptors,
     )
     pbg.add_ExtractorServicer_to_server(_Servicer(extractor), server)
+    _drain.track(server, pool)
     return server, tls.bind(server, address)
 
 
@@ -219,7 +221,8 @@ def serve_extractor(extractor: Extractor, address: str = "127.0.0.1:50071", work
                     drain_delay: float = _drain.DRAIN_DELAY, grace: float = _drain.GRACE) -> None:
     """Serve the extractor until SIGTERM or SIGINT, then drain it (B555): it keeps
     answering for ``drain_delay`` seconds, then refuses new calls and lets
-    those in flight finish for up to ``grace`` seconds. mTLS from the CIGUA_TLS_*
+    those in flight finish for up to ``grace`` seconds; a call still running
+    then ends the process (exit 0) instead of holding it. mTLS from the CIGUA_TLS_*
     files (ADR-0046 decision 1), or plaintext, which the guard accepts on
     loopback and Unix sockets only."""
     env = os.environ if env is None else env
@@ -227,6 +230,7 @@ def serve_extractor(extractor: Extractor, address: str = "127.0.0.1:50071", work
     server.start()
     log.info("%s listening on port %d (%s)", extractor.name, port, "mTLS" if env.get(_tls.ENV_CERT) else "plaintext")
     _drain.run(server, extractor.name, drain_delay, grace)
+    _drain.end(server, extractor.name)
 
 
 # --- process isolation ------------------------------------------------------

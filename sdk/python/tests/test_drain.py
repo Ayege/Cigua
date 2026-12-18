@@ -96,3 +96,76 @@ def test_a_call_that_outlives_the_grace_is_cut():
     det.release.set()
     assert time.monotonic() - started < 5, "a call must not hold the shutdown past the grace"
     assert errs, "the call that outlived the grace cannot have succeeded"
+
+
+# A plugin process whose call never ends: serve with the delay and grace in argv, the client in a thread, and
+# SIGTERM to itself as many times as argv says, the first once the call is in flight.
+_NEVER = r"""
+import os, signal, sys, threading, time
+import grpc
+from cigua.plugin.v1 import plugin_pb2 as pb
+from cigua.plugin.v1 import plugin_pb2_grpc as pbg
+import cigua_sdk.detector as d
+
+class Never(d.Detector):
+    name = "never"
+    detection_ids = ["CG-PI-001"]
+    def detect(self, request):
+        entered.set()
+        threading.Event().wait()
+
+entered, port = threading.Event(), []
+build = d.build_server
+def built(*a, **k):
+    server, p = build(*a, **k)
+    port.append(p)
+    return server, p
+d.build_server = built
+
+def client():
+    while not port:
+        time.sleep(0.01)
+    with grpc.insecure_channel(f"127.0.0.1:{port[0]}") as ch:
+        try:
+            pbg.DetectorStub(ch).Detect(pb.DetectRequest(content=b"x"), timeout=60)
+        except grpc.RpcError:
+            pass
+
+def term(times):
+    entered.wait()
+    while signal.getsignal(signal.SIGTERM) is signal.SIG_DFL:  # run has not put its handler in yet
+        time.sleep(0.01)
+    for _ in range(times):
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(0.3)
+
+threading.Thread(target=client, daemon=True).start()
+threading.Thread(target=term, args=(int(sys.argv[3]),), daemon=True).start()
+d.serve(Never(), "127.0.0.1:0", drain_delay=float(sys.argv[1]), grace=float(sys.argv[2]))
+print("serve returned")
+"""
+
+
+def _never(tmp_path, delay: str, grace: str, signals: str):
+    import subprocess
+    import sys
+
+    script = tmp_path / "never.py"
+    script.write_text(_NEVER)
+    started = time.monotonic()
+    done = subprocess.run([sys.executable, str(script), delay, grace, signals], capture_output=True, text=True,
+                          timeout=30, cwd=tmp_path)
+    return done, time.monotonic() - started
+
+
+def test_a_call_that_never_ends_does_not_hold_the_process_past_the_grace(tmp_path):
+    # The server cuts the call at the grace, but its thread runs on and the interpreter waits for it at exit:
+    # the process hung until the kubelet killed it. It exits 0, as a Go plugin does after its drain.
+    done, took = _never(tmp_path, "0.1", "0.3", "1")
+    assert done.returncode == 0 and took < 10, (done.returncode, took, done.stderr)
+    assert "still running after the grace" in done.stderr and "serve returned" not in done.stdout
+
+
+def test_a_second_signal_ends_the_drain_at_once(tmp_path):
+    done, took = _never(tmp_path, "0", "60", "2")
+    assert done.returncode == -signal.SIGTERM and took < 10, (done.returncode, took, done.stderr)
