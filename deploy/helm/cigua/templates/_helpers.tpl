@@ -250,10 +250,22 @@ arguments.
 {{- fail (printf "%s.sinkCA needs one of secret and configMap" $name) -}}
 {{- end -}}
 {{- end -}}
+{{- with $v.sinkClientCert -}}
+{{- if not $v.sinkCA -}}
+{{- fail (printf "%s.sinkClientCert needs %s.sinkCA: the client certificate goes only to a sink whose CA is pinned" $name $name) -}}
+{{- end -}}
+{{- if not .secret -}}
+{{- fail (printf "%s.sinkClientCert needs secret: a Secret with tls.crt and tls.key" $name) -}}
+{{- end -}}
+{{- end -}}
 {{- if $v.sink -}}
 - {name: K_SINK, value: {{ $v.sink | quote }}}
 {{- if $v.sinkCA }}
 - {name: CIGUA_SINK_CA_FILE, value: {{ include "cigua.sinkCADir" . }}/ca.crt}
+{{- end }}
+{{- if $v.sinkClientCert }}
+- {name: CIGUA_SINK_CERT_FILE, value: {{ include "cigua.sinkClientDir" . }}/tls.crt}
+- {name: CIGUA_SINK_KEY_FILE, value: {{ include "cigua.sinkClientDir" . }}/tls.key}
 {{- end }}
 {{- $names := list -}}
 {{- range $i, $h := keys ($v.sinkHeaders | default dict) | sortAlpha }}
@@ -273,7 +285,9 @@ arguments.
 
 {{- define "cigua.sinkCADir" -}}/var/run/cigua/sink-ca{{- end -}}
 
-{{/* The sink's CA bundle as the volume sink-ca, key mapped to ca.crt (see cigua.sinkEnv). */}}
+{{- define "cigua.sinkClientDir" -}}/var/run/cigua/sink-client{{- end -}}
+
+{{/* The sink's CA bundle as the volume sink-ca, key mapped to ca.crt, and with sinkClientCert (B370) the Secret sink-client with tls.crt and tls.key (see cigua.sinkEnv). */}}
 {{- define "cigua.sinkCAVolume" -}}
 {{- with (index .root.Values .name).sinkCA -}}
 {{- $items := printf "items: [{key: %s, path: ca.crt}]" (.key | default "ca.crt" | quote) -}}
@@ -282,12 +296,18 @@ arguments.
 {{- else -}}
 - {name: sink-ca, configMap: {name: {{ .configMap }}, {{ $items }}}}
 {{- end -}}
+{{- with (index $.root.Values $.name).sinkClientCert }}
+- {name: sink-client, secret: {secretName: {{ .secret }}, items: [{key: tls.crt, path: tls.crt}, {key: tls.key, path: tls.key}]}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 
 {{- define "cigua.sinkCAMount" -}}
 {{- if (index .root.Values .name).sinkCA -}}
 - {name: sink-ca, mountPath: {{ include "cigua.sinkCADir" . }}, readOnly: true}
+{{- if (index .root.Values .name).sinkClientCert }}
+- {name: sink-client, mountPath: {{ include "cigua.sinkClientDir" . }}, readOnly: true}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 

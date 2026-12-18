@@ -6,7 +6,10 @@
 # over https the way Cigua's publisher does, and checks that all three
 # received it. Also checks that the receiver refuses events without the
 # shared Authorization header and in plain http (B128), and that the
-# exporters queue on disk.
+# exporters queue on disk. With mtls.yaml (B370) a second collector requires a
+# client certificate from its own CA on top of the header: no certificate and
+# one from another CA fail the handshake, and a valid one without the header
+# is still refused.
 # Needs: python3, curl, openssl, and either otelcol-contrib on PATH or Docker
 # (OTELCOL_IMAGE, default the pinned contrib image below).
 # SIEM_STATIC_ONLY=1 stops after the configuration checks (no collector).
@@ -15,7 +18,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 WORK=$(mktemp -d)
 PIDS=()
-cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; [ -n "${CID:-}" ] && docker rm -f "$CID" >/dev/null 2>&1; [ -n "${KEEP:-}" ] && echo "kept $WORK" && return; rm -rf "$WORK"; }
+cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; [ -n "${CID:-}" ] && docker rm -f "$CID" >/dev/null 2>&1; [ -n "${MCID:-}" ] && docker rm -f "$MCID" >/dev/null 2>&1; [ -n "${KEEP:-}" ] && echo "kept $WORK" && return; rm -rf "$WORK"; }
 trap cleanup EXIT
 fail=0
 check() { if [ "$2" = "$3" ]; then printf '  PASS %-50s %s\n' "$1" "$3"; else printf '  FAIL %-50s want %s, got %s\n' "$1" "$2" "$3"; fail=1; fi; }
@@ -28,6 +31,11 @@ has() { grep -qE -- "$2" "$1" && echo yes || echo no; }
 echo "==> configuration"
 check "receiver requires a header from the environment" yes "$(has $SIEM/base.yaml '^[^#]*required_header:.*\$\{env:CIGUA_SIEM_AUTHORIZATION\}')"
 check "file_storage extension is enabled" yes "$(has $SIEM/base.yaml '^  extensions: \[.*file_storage')"
+check "mtls.yaml requires client certificates from a CA file" yes "$(has $SIEM/mtls.yaml '^      client_ca_file: .*\$\{env:CIGUA_SIEM_CLIENT_CA_DIR')"
+check "mtls.yaml reads the CA again when it changes" yes "$(has $SIEM/mtls.yaml '^      client_ca_file_reload: true')"
+check "mtls.yaml leaves the shared header required" no "$(has $SIEM/mtls.yaml '^[^#]*required_header')"
+check "the mtls component loads mtls.yaml and mounts the client CA" yes "$(has $SIEM/mtls/kustomization.yaml 'value: --config=/etc/otelcol/config/mtls.yaml')"
+check "the Kubernetes manifest does not load mtls.yaml by itself" no "$(has $SIEM/kubernetes/collector.yaml 'mtls.yaml')"
 check "tls.yaml serves the receiver over TLS" yes "$(has $SIEM/tls.yaml '^      cert_file: .*\$\{env:CIGUA_SIEM_TLS_DIR')"
 # The Kubernetes manifest (B128; run on kind by siem-k8s.sh) always serves
 # TLS, and its ConfigMap holds every config a destination can name.
@@ -147,4 +155,35 @@ for api in splunk elastic datadog; do
 done
 check "refused events reached no SIEM" no "$(grep -qx refused "$WORK/seen" 2>/dev/null && echo yes || echo no)"
 check "the sending queues are on disk" yes "$([ -n "$(ls -A "$QUEUE")" ] && echo yes || echo no)"
+
+# mTLS (B370): a second collector with mtls.yaml on port 8089, the same
+# Splunk fake behind it. Its client CA is not the one that signs the
+# receiver's certificate.
+echo "==> mTLS on the receiver"
+pki_ca "$WORK/clients" && pki_cert "$WORK/clients" publisher "DNS:cigua-guard"
+pki_ca "$WORK/foreign" && pki_cert "$WORK/foreign" publisher "DNS:cigua-guard"
+MFILES=(base tls mtls splunk)
+if command -v otelcol-contrib >/dev/null; then
+  CFG=(); for f in "${MFILES[@]}"; do CFG+=(--config "deploy/otel/siem/$f.yaml"); done
+  env "${ENVS[@]}" CIGUA_SIEM_QUEUE_DIR="$WORK/queue-mtls" CIGUA_SIEM_TLS_DIR="$TLS" CIGUA_SIEM_CLIENT_CA_DIR="$WORK/clients" SPLUNK_HEC_URL=http://$HOST:$FAKE/services/collector \
+    otelcol-contrib "${CFG[@]}" --set "receivers::webhook_event::endpoint=0.0.0.0:8089" --set "extensions::health_check::endpoint=0.0.0.0:13134" >"$WORK/otel-mtls.log" 2>&1 & PIDS+=($!)
+else
+  mkdir -p "$WORK/queue-mtls" && chmod 777 "$WORK/queue-mtls"
+  CFG=(); for f in "${MFILES[@]}"; do CFG+=(--config "/siem/$f.yaml"); done
+  MCID=$(docker run -d -p 8089:8088 --add-host host.docker.internal:host-gateway -v "$ROOT/deploy/otel/siem:/siem:ro" -v "$WORK/queue-mtls:/queue" -v "$TLS:/tls:ro" -v "$WORK/clients:/client-ca:ro" \
+    -e CIGUA_SIEM_QUEUE_DIR=/queue -e CIGUA_SIEM_TLS_DIR=/tls -e CIGUA_SIEM_CLIENT_CA_DIR=/client-ca "${args[@]}" \
+    -e SPLUNK_HEC_URL=http://$HOST:$FAKE/services/collector "$OTELCOL_IMAGE" "${CFG[@]}")
+fi
+# mpost ID [curl options]: like post, to the mTLS collector; 000 is a failed
+# handshake.
+mpost() {
+  local id=$1; shift
+  curl -s -o /dev/null -w '%{http_code}' -XPOST --cacert "$TLS/ca.crt" https://localhost:8089/events -H 'Content-Type: application/cloudevents+json' "$@" -d '{"specversion":"1.0","id":"'"$id"'","source":"cigua/guard","type":"dev.cigua.finding.v1","data":{"class_uid":2004}}' || true
+}
+for _ in $(seq 150); do [ "$(mpost cigua-e2e-mtls -H "Authorization: $AUTH" --cert "$WORK/clients/publisher.crt" --key "$WORK/clients/publisher.key")" = 200 ] && break; sleep 0.2; done
+check "a client certificate of the client CA and the header: accepted" 200 "$(mpost cigua-e2e-mtls -H "Authorization: $AUTH" --cert "$WORK/clients/publisher.crt" --key "$WORK/clients/publisher.key")"
+check "no client certificate: the handshake fails" 000 "$(mpost cigua-e2e-mtls -H "Authorization: $AUTH")"
+check "a certificate of another CA: the handshake fails" 000 "$(mpost cigua-e2e-mtls -H "Authorization: $AUTH" --cert "$WORK/foreign/publisher.crt" --key "$WORK/foreign/publisher.key")"
+check "a valid certificate without the header is still refused" 401 "$(mpost cigua-e2e-mtls --cert "$WORK/clients/publisher.crt" --key "$WORK/clients/publisher.key")"
+[ -z "${MCID:-}" ] || docker rm -f "$MCID" >/dev/null 2>&1
 [ $fail = 0 ] && echo "==> siem e2e: PASS" || { echo "==> siem e2e: FAIL"; [ -f "$WORK/otel.log" ] && tail -30 "$WORK/otel.log"; exit 1; }

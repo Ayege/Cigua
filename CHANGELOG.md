@@ -5,6 +5,23 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (Kubernetes and operations, 2026-12-17)
+
+- The SIEM collector can authenticate Cigua's publishers by a certificate,
+  not only by the shared `Authorization` header: `deploy/otel/siem/mtls.yaml`
+  (opt in, the kustomize component `deploy/otel/siem/mtls`) sets
+  `client_ca_file` on the `webhook_event` receiver (verified against the
+  pinned collector v0.166.0 in `hack/e2e/siem.sh`: no certificate and a
+  certificate of another CA fail the handshake, and the header stays
+  required). The publishers present a client certificate with
+  `CIGUA_SINK_CERT_FILE` and `CIGUA_SINK_KEY_FILE`, from the chart's
+  `guard.sinkClientCert`, `worker.sinkClientCert` and `bench.sinkClientCert`
+  (a Secret with `tls.crt` and `tls.key`, read again for each connection);
+  they refuse to start with half a pair, no sink CA or a plain http sink. A
+  pod that copied a publisher's labels or read the header no longer posts
+  events. The CA is the boundary (the receiver does not match names), and the
+  findings store's alert channel cannot present a certificate (B370).
+
 ### Fixed (Kubernetes and operations, 2026-12-17)
 
 - `networkPolicies.ambient: true` (off by default) lets the chart's

@@ -42,7 +42,9 @@ not cross the network in clear (B128); the publishers trust a private CA with
 `CIGUA_SINK_CA_FILE`). On Kubernetes, `kubectl -n cigua-system apply -k
 deploy/otel/siem` runs the collector with TLS always on, its queue on a
 PersistentVolumeClaim and a NetworkPolicy that admits only Cigua's
-publishers. The [SIEM README](https://github.com/Ayege/Cigua/tree/main/deploy/otel/siem)
+publishers. `mtls.yaml` (B370, opt in) also requires a client certificate on the receiver,
+which the publishers present with `guard.sinkClientCert`, `worker.sinkClientCert`
+and `bench.sinkClientCert`. The [SIEM README](https://github.com/Ayege/Cigua/tree/main/deploy/otel/siem)
 says how the publishers check the certificate and, under
 [On Kubernetes](https://github.com/Ayege/Cigua/tree/main/deploy/otel/siem#on-kubernetes),
 which Secrets the collector needs and the guard's egress rule.

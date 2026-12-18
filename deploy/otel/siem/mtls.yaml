@@ -1,0 +1,23 @@
+# mTLS on the receiver (B370): load after tls.yaml, when Cigua's publishers
+# present a client certificate (Helm guard.sinkClientCert, worker.sinkClientCert,
+# bench.sinkClientCert; CIGUA_SINK_CERT_FILE and CIGUA_SINK_KEY_FILE),
+#   otelcol-contrib --config base.yaml --config tls.yaml --config mtls.yaml --config splunk.yaml
+# The receiver then completes a handshake only with a client whose certificate
+# chains to the CA in CIGUA_SIEM_CLIENT_CA_DIR/ca.crt (a Secret key, for
+# example the ca.crt of a cert-manager Certificate), read again when the file
+# changes. That is the same trust model as the plugins' mTLS: the CA is the
+# trust boundary, so use a CA that signs only Cigua's publishers, not a
+# cluster-wide one. The collector's receiver does not match a certificate's
+# SPIFFE id or name, so every certificate of that CA may post.
+#
+# Nothing is dropped: the shared Authorization header (CIGUA_SIEM_AUTHORIZATION)
+# is still required, and plain http is still refused. A sender needs both.
+# The findings store's alert channel cannot present a certificate: with this
+# file it no longer reaches the collector.
+#
+# Status: run by hack/e2e/siem.sh with a throwaway CA (collector v0.166.0).
+receivers:
+  webhook_event:
+    tls:
+      client_ca_file: "${env:CIGUA_SIEM_CLIENT_CA_DIR:-/etc/otelcol/client-ca}/ca.crt"
+      client_ca_file_reload: true

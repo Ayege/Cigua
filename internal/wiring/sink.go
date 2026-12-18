@@ -26,10 +26,21 @@ const SinkHeadersEnv = "CIGUA_SINK_HEADERS_ENV"
 // read the file again for each new connection.
 const SinkCAEnv = "CIGUA_SINK_CA_FILE"
 
+// SinkCertEnv and SinkKeyEnv are the PEM files of the client certificate the
+// publishers present to an https sink that requires one (B370: mTLS on the
+// SIEM collector's receiver, deploy/otel/siem/mtls.yaml), such as a
+// cert-manager Secret's tls.crt and tls.key. Both or neither; they need the
+// sink's CA (SinkCAEnv). The files are read again for each new connection.
+const (
+	SinkCertEnv = "CIGUA_SINK_CERT_FILE"
+	SinkKeyEnv  = "CIGUA_SINK_KEY_FILE"
+)
+
 // SinkPublisher is the CloudEvents publisher for a K_SINK URL. getenv
-// resolves SinkHeadersEnv and SinkCAEnv. It refuses, at start, a variable
+// resolves SinkHeadersEnv, SinkCAEnv, SinkCertEnv and SinkKeyEnv. It refuses, at start, a variable
 // that is named but empty, a header named twice, a CA file without a
-// certificate or for a plain http sink, and an invalid sink
+// certificate or for a plain http sink, a half-set or unusable client
+// certificate pair, one without the CA or for a plain http sink, and an invalid sink
 // (events.CloudEvents Validate); no error shows a header value or the URL.
 func SinkPublisher(sink, source string, getenv func(string) string, cat *domain.Catalog, product ocsf.Product) (*events.CloudEvents, error) {
 	headers := map[string]string{}
@@ -53,6 +64,13 @@ func SinkPublisher(sink, source string, getenv func(string) string, cat *domain.
 	if err := p.Validate(); err != nil {
 		return nil, fmt.Errorf("K_SINK: %w", err)
 	}
+	cert, key := getenv(SinkCertEnv), getenv(SinkKeyEnv)
+	switch {
+	case (cert == "") != (key == ""):
+		return nil, fmt.Errorf("%s and %s are set together: a client certificate needs its key", SinkCertEnv, SinkKeyEnv)
+	case cert != "" && getenv(SinkCAEnv) == "":
+		return nil, fmt.Errorf("%s needs %s: the client certificate goes only to a sink whose CA is pinned", SinkCertEnv, SinkCAEnv)
+	}
 	if ca := getenv(SinkCAEnv); ca != "" {
 		u, _ := url.Parse(sink) // Validate parsed it
 		if u.Scheme != "https" {
@@ -61,6 +79,11 @@ func SinkPublisher(sink, source string, getenv func(string) string, cat *domain.
 		cfg, err := mtls.BundleTLS(ca, u.Hostname())
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", SinkCAEnv, err)
+		}
+		if cert != "" {
+			if err := mtls.PresentCertificate(cfg, cert, key); err != nil {
+				return nil, fmt.Errorf("%s: %w", SinkCertEnv, err)
+			}
 		}
 		p.Client = events.TLSClient(cfg)
 	}

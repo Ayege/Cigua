@@ -92,6 +92,7 @@ Cigua Helm values. Images must be pinned by digest in production (set image.dige
 | `guard.sink` | `""` | CloudEvents sink for findings (Knative Broker URL) |
 | `guard.sinkHeaders` | `{}` | Headers sent with every event to guard.sink, each value from a key of a Secret (B46): {Header: {secret: NAME, key: KEY}}. For the SIEM collector (deploy/otel/siem): {Authorization: {secret: cigua-siem, key: authorization}}. Use this, not user:password in the sink URL, which puts the credential in the Helm values; the guard refuses an Authorization header next to URL credentials. Needs guard.sink: the headers never go to the store. |
 | `guard.sinkCA` | `{}` | The CA that signs an https guard.sink's certificate, when it is your own (B128): the images trust only public CAs. One of secret or configMap, and the key holding the PEM bundle (default ca.crt), e.g. for the collector in deploy/otel/siem/kubernetes: {configMap: cigua-siem-ca, key: ca.crt}. The guard checks the sink's host name against the certificate and re-reads the bundle on every new connection, so a rotated CA needs no restart. |
+| `guard.sinkClientCert` | `{}` | Client certificate for an https sink that requires one (mTLS on the SIEM collector's receiver, deploy/otel/siem/mtls.yaml; B370): {secret: NAME}, a Secret with tls.crt and tls.key (a cert-manager Certificate's), mounted read-only and read again for each connection. Needs sinkCA. The worker and the bench job have their own, as with sinkHeaders. |
 | `guard.resources` | `{"limits":{"memory":"512Mi"},"requests":{"cpu":"100m","memory":"128Mi"}}` |  |
 | `guard.networkPolicy` |  | NetworkPolicy (with networkPolicies.enabled). ext\_proc (9002) carries and decides every request, so only the gateway's proxies may open it; any other pod could send its own identity headers (T9). Envoy Gateway runs its proxies in envoy-gateway-system unless its Gateway namespace mode is on: then name the Gateway's namespace. The Scan API (8080) stays open to the cluster and needs a key; list peers in scanAPIFrom to narrow it (the console is always allowed). Metrics (9090) stay open for scraping.<br>Egress (ADR-0046): DNS, the Kubernetes API with state: kubernetes, the plugin pods (label cigua.dev/plugin), the store and the broker when enabled, and egressTo. Add to egressTo the event sink when guard.sink points outside the namespace (the default allows knative-eventing) and detectors the chart does not deploy. apiServerTo narrows the API rule to the API server's address (ipBlock peers); empty: any address on 443 and 6443. |
 | `guard.networkPolicy.extprocFrom` | `[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"envoy-gateway-system"}}}]` |  |
@@ -112,6 +113,7 @@ Cigua Helm values. Images must be pinned by digest in production (set image.dige
 | `worker.sink` | `""` |  |
 | `worker.sinkHeaders` | `{}` | headers for worker.sink, from Secrets (as guard.sinkHeaders) |
 | `worker.sinkCA` | `{}` | CA for an https worker.sink (as guard.sinkCA) |
+| `worker.sinkClientCert` | `{}` | client certificate for worker.sink (as guard.sinkClientCert, B370) |
 | `worker.allowFrom` | `[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"knative-eventing"}}}]` | NetworkPolicy (with networkPolicies.enabled): pods in the release namespace may deliver events; add the namespace that delivers them (the Knative broker) and where K\_SINK points if it is outside the namespace. |
 | `worker.egressTo` | `[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"knative-eventing"}}}]` |  |
 | `worker.keda.enabled` | `false` | KEDA (CNCF Graduated) ScaledObject on the worker |
@@ -216,6 +218,7 @@ Scheduled Bench checks (ADR-0035): nightly `cigua bench check` against the runni
 | `bench.sink` | `""` |  |
 | `bench.sinkHeaders` | `{}` | headers for bench.sink, from Secrets (as guard.sinkHeaders) |
 | `bench.sinkCA` | `{}` | CA for an https bench.sink (as guard.sinkCA) |
+| `bench.sinkClientCert` | `{}` | client certificate for bench.sink (as guard.sinkClientCert, B370) |
 | `bench.suitesConfigMap` | `""` | e.g. a ConfigMap holding feedback.yaml from `cigua feedback export` |
 | `bench.egressTo` | `[]` |  |
 | `bench.resources` | `{"limits":{"memory":"512Mi"},"requests":{"cpu":"100m","memory":"128Mi"}}` |  |

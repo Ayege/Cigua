@@ -290,6 +290,12 @@ guard:
   # guard checks the sink's host name against the certificate and re-reads the
   # bundle on every new connection, so a rotated CA needs no restart.
   sinkCA: {}
+  # Client certificate for an https sink that requires one (mTLS on the SIEM
+  # collector's receiver, deploy/otel/siem/mtls.yaml; B370): {secret: NAME},
+  # a Secret with tls.crt and tls.key (a cert-manager Certificate's), mounted
+  # read-only and read again for each connection. Needs sinkCA. The worker
+  # and the bench job have their own, as with sinkHeaders.
+  sinkClientCert: {}
   resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
   # NetworkPolicy (with networkPolicies.enabled). ext_proc (9002) carries and
   # decides every request, so only the gateway's proxies may open it; any
@@ -331,6 +337,7 @@ worker:
   sink: ""
   sinkHeaders: {}    # headers for worker.sink, from Secrets (as guard.sinkHeaders)
   sinkCA: {}         # CA for an https worker.sink (as guard.sinkCA)
+  sinkClientCert: {} # client certificate for worker.sink (as guard.sinkClientCert, B370)
   # NetworkPolicy (with networkPolicies.enabled): pods in the release
   # namespace may deliver events; add the namespace that delivers them (the
   # Knative broker) and where K_SINK points if it is outside the namespace.
@@ -513,6 +520,7 @@ bench:
   sink: ""
   sinkHeaders: {}       # headers for bench.sink, from Secrets (as guard.sinkHeaders)
   sinkCA: {}            # CA for an https bench.sink (as guard.sinkCA)
+  sinkClientCert: {}    # client certificate for bench.sink (as guard.sinkClientCert, B370)
   suitesConfigMap: ""   # e.g. a ConfigMap holding feedback.yaml from `cigua feedback export`
   egressTo: []
   resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
