@@ -232,6 +232,10 @@ type Guard struct {
 	plugins *pluginrt.GRPCDetectors
 	// chosen reports what `detector: auto` chose (B488).
 	chosen *selectionReport
+	// deployed is what Status reports that does not change after the
+	// start: how the plugins are reached and whether session keys loaded
+	// (ADR-0074).
+	deployed deployedFacts
 }
 
 // WaitReady waits until every detector plugin has described itself, for at
@@ -715,7 +719,9 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	}
 	quarantines.OnHold = func(held bool) { quarantineHold(metrics, held) }
 	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, Store: pubs.store, opts: o, policy: pol,
-		targets: targets, plugins: dets, chosen: &selectionReport{metrics: metrics, cat: inspect.Catalog}}
+		targets: targets, plugins: dets, chosen: &selectionReport{metrics: metrics, cat: inspect.Catalog},
+		deployed: deployedFacts{sessionKeys: len(sessions.Keys) > 0}}
+	g.deployed.pluginTLS, g.deployed.pluginsPinned = pluginrt.Transports(append(cfg.OfKind("Detector"), cfg.OfKind("Extractor")...))
 	g.snap.Store(sn)
 	g.selection(sn) // resolve `detector: auto` now, and say what it chose (B488)
 	current = g.snap.Load

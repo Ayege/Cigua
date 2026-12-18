@@ -13,6 +13,26 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   names, header names, URLs or key ids; `/readyz` says ready or not with a
   reason code. `scan_api_authenticated` is dropped from the researched
   field list: the route answers only an authenticated caller.
+- `GET /v1/status` on the guard's Scan API (ADR-0074), for query and
+  approver keys only (an application key is 403; no key, a wrong key and a
+  guard with no keys configured are 401): the version, ext_proc trust,
+  identity and session sources (set or not, never their names), the policy
+  bundles in effect and the last refused reload as a reason code, plugin
+  transport, the state and flow stores, the default profile, the bindings,
+  response inspection and the broker. OpenAPI `deploymentStatus`, the SDK
+  clients regenerated (`DeploymentStatus`).
+
+### Security (guard readiness, 2026-12-18)
+
+- B625: `/readyz`, which needs no key, answers only `{"status":"ready"}` or
+  503 `{"status":"not_ready","reason":"draining"}`. It no longer shows the
+  policy directories' paths and file counts, the signer, digest and signing
+  time, `allow_unsigned`, the last refused reload with its error text or the
+  coverage gaps; those facts, without paths or error text, are on
+  `/v1/status`. Breaking for a reader of the old body: the draining status
+  is `not_ready` with reason `draining` (it was `draining`), and the
+  `policy` and `coverage_gaps` fields are gone (no shipped reader parsed
+  them: the chart probes the guard over gRPC).
 
 ### Changed (pipe-to-shell in tool results, 2026-12-18)
 

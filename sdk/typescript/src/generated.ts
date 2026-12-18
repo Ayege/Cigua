@@ -60,6 +60,32 @@ export interface DecisionRequest {
   reason?: string;
 }
 
+/** How the guard is deployed (ADR-0074). */
+export interface DeploymentStatus {
+  /** The guard's build version. */
+  version: string;
+  extproc: ExtprocStatus;
+  identity: IdentityStatus;
+  policy: PolicyStatus;
+  plugins: PluginsStatus;
+  /** Where approvals, grants and quarantines are held. */
+  state: "memory" | "kubernetes";
+  /** Where flow state, plans and bindings are held (ADR-0041). */
+  flow_store: "memory" | "jetstream";
+  /** The profile routes that name none run. */
+  default_profile: string;
+  /** `-reasoning-bind` (CG-AG-009, ADR-0049). */
+  reasoning_bind: boolean;
+  /** `-a2a-bind` (CG-AG-005, ADR-0048). */
+  a2a_bind: boolean;
+  /** `-require-agent-policy`. */
+  require_agent_policy: boolean;
+  /** Replies are inspected (not `-no-response-inspection`). */
+  response_inspection: boolean;
+  /** Upstream credential injection through the broker (`-broker`). */
+  broker_enabled: boolean;
+}
+
 export interface Detection {
   id: string;
   /** Confidence, 0 to 1. */
@@ -83,6 +109,16 @@ export const DirectionValues = ["PROMPT", "RESPONSE", "TOOL_CALL", "TOOL_RESULT"
 
 export interface Error {
   error: string;
+}
+
+/** How ext_proc trusts its peer (ADR-0042, ADR-0043). */
+export interface ExtprocStatus {
+  /** ext_proc is served over mTLS. */
+  mtls: boolean;
+  /** `-gateway-id` is set: only that peer's identity and x-cigua-* headers are read. */
+  gateway_id_set: boolean;
+  /** `-trust-gateway-headers`. */
+  trust_gateway_headers: boolean;
 }
 
 /** A value and how many records have it. */
@@ -203,6 +239,16 @@ export interface GrantRequest {
   session?: string;
 }
 
+/** Which identity sources are set, never their names (ADR-0044). */
+export interface IdentityStatus {
+  /** `-identity-header` is set. */
+  identity_header_set: boolean;
+  /** `-session-header` is set. */
+  session_header_set: boolean;
+  /** At least one session key was loaded. */
+  session_keys_loaded: boolean;
+}
+
 /** The decision for a whole message. A reply without a known `action` is not a verdict. */
 export interface MessageOutcome {
   action: Action;
@@ -269,6 +315,39 @@ export interface PlanRequest {
   session?: string;
 }
 
+/** How the guard reaches its Detector and Extractor plugins (ADR-0046); both true with none. */
+export interface PluginsStatus {
+  /** No plugin is reached in plaintext beyond loopback or a Unix socket. */
+  tls: boolean;
+  /** Every plugin is reached over mTLS with a pinned identity. */
+  identities_pinned: boolean;
+}
+
+/** One policy directory. */
+export interface PolicyBundleStatus {
+  signed: boolean;
+  /** `sha256:<hex>` manifest digest. */
+  digest?: string;
+  signed_at?: string;
+  /** `key <fingerprint>` of the public key that signed it. */
+  signer?: string;
+}
+
+/** The last refused reload, without its error text; the bundles in effect did not change. */
+export interface PolicyRejection {
+  reason: "read" | "unsigned" | "signature" | "contents" | "rollback" | "state" | "compile";
+  at: string;
+}
+
+/** The policy in effect (ADR-0045). */
+export interface PolicyStatus {
+  /** `-allow-unsigned-policy`: a directory may run without a verified signature (CG-POS-027). */
+  allow_unsigned: boolean;
+  /** The policy directories in effect, in flag order, without their paths. One with `signed` false is coverage gap CG-POS-027. */
+  bundles: PolicyBundleStatus[];
+  last_rejected?: PolicyRejection;
+}
+
 export type Protocol = "LLM_CHAT" | "MCP" | "A2A";
 export const ProtocolValues = ["LLM_CHAT", "MCP", "A2A"] as const;
 
@@ -294,12 +373,10 @@ export interface QuarantineRequest {
 }
 
 export interface Readiness {
-  /** `ready`, or `draining` from SIGTERM. */
-  status: string;
-  /** Coverage gaps of the configuration (ADR-0018), such as CG-POS-027 for an unsigned policy directory. */
-  coverage_gaps?: (Record<string, unknown>)[];
-  /** The policy in effect (guard only): `embedded`, `allow_unsigned`, `directories` (each with `dir`, `signed`, `files` and either `signer`, `signed_at` and `digest`, or `unsigned`, the reason it runs without a verified signature), and `last_rejected` (`reason`, `error`, `at`) after a refused reload. */
-  policy?: Record<string, unknown>;
+  /** `ready`, or `not_ready` (with `reason`). */
+  status: "ready" | "not_ready";
+  /** Why the process is not ready, from a fixed list. `draining` from SIGTERM (B554). */
+  reason?: "draining";
 }
 
 export interface Released {
@@ -427,7 +504,7 @@ export class CiguaClient extends Transport {
     return this.request<string>(call);
   }
 
-  /** Readiness details. Never needs a key. `GET /readyz` */
+  /** Ready or not, with a reason code. Never needs a key. `GET /readyz` */
   readiness(): Promise<Readiness> {
     const call: Call = { method: "GET", path: `/readyz` };
     return this.request<Readiness>(call);
@@ -551,6 +628,12 @@ export class CiguaClient extends Transport {
   scanMessage(body: MessageRequest): Promise<MessageOutcome> {
     const call: Call = { method: "POST", path: `/v1/scan/message`, body, verdict: { action: ActionValues } };
     return this.request<MessageOutcome>(call);
+  }
+
+  /** How the guard is deployed. Query and approver keys only. `GET /v1/status` */
+  deploymentStatus(): Promise<DeploymentStatus> {
+    const call: Call = { method: "GET", path: `/v1/status` };
+    return this.request<DeploymentStatus>(call);
   }
 
   /** All suppressions, each with whether it is active now. `GET /v1/suppressions` */

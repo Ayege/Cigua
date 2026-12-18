@@ -234,7 +234,7 @@ guard:
     # while you rotate the signing key (docs/operations.md#key-rotation).
     publicKey: ""
     # Run a bundle without a verified signature (local development only).
-    # The guard reports coverage gap CG-POS-027 and shows it in /readyz.
+    # The guard reports coverage gap CG-POS-027 and shows it in GET /v1/status.
     allowUnsigned: false
   # Secret with key "keys": comma-separated Scan API keys, each "token",
   # "name=token" or "name=token@spiffe://trust.domain/agents/*" (the agent

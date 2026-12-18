@@ -437,37 +437,13 @@ func dirsFingerprint(dirs []string) (string, error) {
 // ReloadPolicy loads the policy directories again when they changed (the
 // operator renders a new signed bundle into the mounted ConfigMap). On any
 // error the bundles in effect stay: the error says why, and PolicyStatus,
-// the readiness details and cigua_policy_bundle_rejected_total report it.
+// the deployment status (Status) and cigua_policy_bundle_rejected_total
+// report it.
 func (g *Guard) ReloadPolicy() (bool, error) { return g.policy.reload() }
 
 // PolicyStatus returns the policy directories in effect and the last
 // refused reload.
 func (g *Guard) PolicyStatus() PolicyStatus { return g.policy.snapshot() }
-
-// Readiness is the guard's readiness details (GET /readyz): the policy
-// bundles in effect, the last refused reload and the coverage gaps.
-func (g *Guard) Readiness() map[string]any {
-	st := g.PolicyStatus()
-	dirs := []map[string]any{}
-	for _, b := range st.Bundles {
-		d := map[string]any{"dir": b.Dir, "signed": b.Signed, "files": b.Files}
-		if b.Signed {
-			d["signer"], d["signed_at"], d["digest"] = b.Signer, b.SignedAt.UTC().Format(time.RFC3339), b.Digest
-		} else {
-			d["unsigned"] = b.Unsigned
-		}
-		dirs = append(dirs, d)
-	}
-	pol := map[string]any{"embedded": true, "directories": dirs, "allow_unsigned": st.AllowUnsigned}
-	if st.LastError != "" {
-		pol["last_rejected"] = map[string]any{"reason": st.LastReason, "error": st.LastError, "at": st.LastErrorAt.Format(time.RFC3339)}
-	}
-	gaps := []map[string]any{}
-	for _, f := range PolicyGaps(st.Bundles) {
-		gaps = append(gaps, map[string]any{"id": string(f.DetectionID), "severity": f.Severity.String(), "message": f.Message})
-	}
-	return map[string]any{"policy": pol, "coverage_gaps": gaps}
-}
 
 // publishGaps sends the coverage gaps of bs as posture findings, so they
 // reach the SIEM and the store like any other (ADR-0018). Best effort, in

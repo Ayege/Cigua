@@ -2,7 +2,11 @@ package wiring
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +15,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/ayege/cigua/adapters/inbound/httpapi"
 	"github.com/ayege/cigua/adapters/outbound/attest"
 	"github.com/ayege/cigua/adapters/outbound/opa"
 	"github.com/ayege/cigua/core/domain"
@@ -192,10 +197,18 @@ func TestGuardPolicyReloadKeepsLastGood(t *testing.T) {
 		if n := counter(t, reg, "cigua_policy_bundle_rejected_total", "reason", tt.reason); n != 1 {
 			t.Fatalf("%s: rejected{reason=%s} = %v, want 1", tt.name, tt.reason, n)
 		}
-		rej, _ := g.Readiness()["policy"].(map[string]any)["last_rejected"].(map[string]any)
-		if rej["reason"] != tt.reason || !strings.Contains(rej["error"].(string), f.dir) {
-			t.Fatalf("%s: readiness last_rejected %v", tt.name, rej)
+		// The refusal is on /v1/status as a reason code, with no file;
+		// /readyz, which needs no key, still says only "ready" (B625).
+		ready, status := readyAndStatus(t, g)
+		if ready != `{"status":"ready"}` {
+			t.Fatalf("%s: readyz %s", tt.name, ready)
 		}
+		var st2 httpapi.DeploymentStatus
+		if err := json.Unmarshal([]byte(status), &st2); err != nil || st2.Policy.LastRejected == nil ||
+			st2.Policy.LastRejected.Reason != tt.reason || len(st2.Policy.Bundles) != 1 || !st2.Policy.Bundles[0].Signed {
+			t.Fatalf("%s: status %v %s", tt.name, err, status)
+		}
+		noFiles(t, tt.name, status, f.dir, "bundle.rego", attest.PolicyEnvelopeFile, f.pubFile)
 		// The same refused contents are not retried or counted again.
 		if changed, err := g.ReloadPolicy(); changed || err != nil {
 			t.Fatalf("%s: second reload of the same contents: %v %v", tt.name, changed, err)
@@ -256,7 +269,7 @@ func TestPolicyKeyFileHoldsTheRotation(t *testing.T) {
 }
 
 // TestGuardUnsignedPolicyIsACoverageGap (ADR-0018): with
-// --allow-unsigned-policy the directory runs, and the readiness details,
+// --allow-unsigned-policy the directory runs, and the deployment status,
 // the gauge and the published posture findings show CG-POS-027.
 func TestGuardUnsignedPolicyIsACoverageGap(t *testing.T) {
 	f := newPolicyFixture(t)
@@ -271,13 +284,17 @@ func TestGuardUnsignedPolicyIsACoverageGap(t *testing.T) {
 	if r := decisionReason(t, g); r != "dev" {
 		t.Fatalf("decision %q", r)
 	}
-	rd := g.Readiness()
-	gaps, _ := rd["coverage_gaps"].([]map[string]any)
-	pol, _ := rd["policy"].(map[string]any)
-	dirs, _ := pol["directories"].([]map[string]any)
-	if len(gaps) != 1 || gaps[0]["id"] != "CG-POS-027" || pol["allow_unsigned"] != true ||
-		len(dirs) != 1 || dirs[0]["signed"] != false || dirs[0]["unsigned"] != "no bundle.dsse" {
-		t.Fatalf("readiness %v", rd)
+	// CG-POS-027 is read from /v1/status: an unsigned bundle and
+	// allow_unsigned, without the directory or the reason's file name.
+	ready, status := readyAndStatus(t, g)
+	var st httpapi.DeploymentStatus
+	if err := json.Unmarshal([]byte(status), &st); err != nil || ready != `{"status":"ready"}` || !st.Policy.AllowUnsigned ||
+		len(st.Policy.Bundles) != 1 || st.Policy.Bundles[0].Signed || st.Policy.Bundles[0].SignedAt != nil || st.Policy.LastRejected != nil {
+		t.Fatalf("readyz %s, status %v %s", ready, err, status)
+	}
+	noFiles(t, "unsigned", status, f.dir, "bundle.rego", attest.PolicyEnvelopeFile)
+	if gaps := PolicyGaps(g.PolicyStatus().Bundles); len(gaps) != 1 || gaps[0].DetectionID != "CG-POS-027" {
+		t.Fatalf("gaps %+v", gaps)
 	}
 	if n := counter(t, reg, "cigua_policy_bundles_unsigned", "", ""); n != 1 {
 		t.Fatalf("unsigned gauge = %v, want 1", n)
@@ -589,4 +606,47 @@ func TestGuardPolicyMarksRaisedMeanwhile(t *testing.T) {
 			t.Fatalf("a new pod on the older bundle after the store lost its marks: %v", err)
 		}
 	})
+}
+
+// readyAndStatus serves g's Scan API with a query key and returns the
+// bodies of /readyz without a key and /v1/status with the key.
+func readyAndStatus(t *testing.T, g *Guard) (ready, status string) {
+	t.Helper()
+	api := &httpapi.API{Engine: g.Engine, Principals: httpapi.ParsePrincipals("bot=apptok", "", "soc=qtok"),
+		Status: func() httpapi.DeploymentStatus { return g.Status(httpapi.DeploymentStatus{}) }}
+	srv := httptest.NewServer(api.Handler())
+	defer srv.Close()
+	get := func(path, key string, want int) string {
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+path, nil)
+		if key != "" {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != want {
+			t.Fatalf("%s: %d, want %d: %s", path, resp.StatusCode, want, b)
+		}
+		return strings.TrimSpace(string(b))
+	}
+	if body := get("/v1/status", "apptok", http.StatusForbidden); strings.Contains(body, "policy") {
+		t.Fatalf("an application key read the status: %s", body)
+	}
+	return get("/readyz", "", http.StatusOK), get("/v1/status", "qtok", http.StatusOK)
+}
+
+// noFiles fails when body names one of the paths or file names, or its
+// base name.
+func noFiles(t *testing.T, name, body string, paths ...string) {
+	t.Helper()
+	for _, p := range paths {
+		for _, s := range []string{p, filepath.Base(p)} {
+			if strings.Contains(body, s) {
+				t.Errorf("%s: the status names %q: %s", name, s, body)
+			}
+		}
+	}
 }

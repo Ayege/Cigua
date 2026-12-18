@@ -43,6 +43,24 @@ func checkTransport(sp PluginSpec) error {
 	return nil
 }
 
+// Transports reports how specs are reached (ADR-0074): tls is false when
+// one is reached in plaintext beyond loopback or a Unix socket
+// (plaintext: true), pinned is false when one is reached without mTLS at
+// all, on loopback too. Both are true for no specs.
+func Transports(specs []PluginSpec) (tls, pinned bool) {
+	tls, pinned = true, true
+	for _, sp := range specs {
+		if sp.TLS {
+			continue // checkTransport: tls always pins an identity
+		}
+		pinned = false
+		if !localEndpoint(sp.Endpoint) {
+			tls = false
+		}
+	}
+	return tls, pinned
+}
+
 // localEndpoint reports a gRPC target on a Unix socket or a loopback
 // address (127.0.0.0/8, ::1 or "localhost").
 func localEndpoint(target string) bool {

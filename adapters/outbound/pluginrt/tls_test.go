@@ -144,3 +144,28 @@ plugins:
 		}
 	}
 }
+
+// Transports (ADR-0074): plaintext beyond loopback clears tls, any
+// plaintext clears pinned, and a hostile endpoint that only looks local
+// (a name that starts with localhost, a loopback-looking DNS name) is not.
+func TestTransports(t *testing.T) {
+	pinned := PluginSpec{Name: "a", Endpoint: "coraza:50061", TLS: true, Identity: []string{"spiffe://c/a"}}
+	for _, tc := range []struct {
+		name        string
+		specs       []PluginSpec
+		tls, pinned bool
+	}{
+		{"none", nil, true, true},
+		{"mtls", []PluginSpec{pinned}, true, true},
+		{"loopback plaintext", []PluginSpec{pinned, {Endpoint: "127.0.0.1:5000"}}, true, false},
+		{"unix socket", []PluginSpec{{Endpoint: "unix:/run/p.sock"}}, true, false},
+		{"remote plaintext", []PluginSpec{pinned, {Endpoint: "coraza:50061", Plaintext: true}}, false, false},
+		{"localhost lookalike", []PluginSpec{{Endpoint: "localhost.evil.example:50061", Plaintext: true}}, false, false},
+		{"loopback name lookalike", []PluginSpec{{Endpoint: "127.0.0.1.nip.io:50061", Plaintext: true}}, false, false},
+	} {
+		tls, pin := Transports(tc.specs)
+		if tls != tc.tls || pin != tc.pinned {
+			t.Errorf("%s: tls=%v pinned=%v, want %v %v", tc.name, tls, pin, tc.tls, tc.pinned)
+		}
+	}
+}

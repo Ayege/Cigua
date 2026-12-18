@@ -119,6 +119,32 @@ type DecisionRequest struct {
 	Reason string `json:"reason,omitempty"`
 }
 
+// DeploymentStatus: How the guard is deployed (ADR-0074).
+type DeploymentStatus struct {
+	// The guard's build version.
+	Version  string         `json:"version"`
+	Extproc  ExtprocStatus  `json:"extproc"`
+	Identity IdentityStatus `json:"identity"`
+	Policy   PolicyStatus   `json:"policy"`
+	Plugins  PluginsStatus  `json:"plugins"`
+	// Where approvals, grants and quarantines are held.
+	State string `json:"state"`
+	// Where flow state, plans and bindings are held (ADR-0041).
+	FlowStore string `json:"flow_store"`
+	// The profile routes that name none run.
+	DefaultProfile string `json:"default_profile"`
+	// `-reasoning-bind` (CG-AG-009, ADR-0049).
+	ReasoningBind bool `json:"reasoning_bind"`
+	// `-a2a-bind` (CG-AG-005, ADR-0048).
+	A2aBind bool `json:"a2a_bind"`
+	// `-require-agent-policy`.
+	RequireAgentPolicy bool `json:"require_agent_policy"`
+	// Replies are inspected (not `-no-response-inspection`).
+	ResponseInspection bool `json:"response_inspection"`
+	// Upstream credential injection through the broker (`-broker`).
+	BrokerEnabled bool `json:"broker_enabled"`
+}
+
 type Detection struct {
 	ID string `json:"id"`
 	// Confidence, 0 to 1.
@@ -158,6 +184,16 @@ func (e Direction) Valid() bool {
 
 type Error struct {
 	Error string `json:"error"`
+}
+
+// ExtprocStatus: How ext_proc trusts its peer (ADR-0042, ADR-0043).
+type ExtprocStatus struct {
+	// ext_proc is served over mTLS.
+	Mtls bool `json:"mtls"`
+	// `-gateway-id` is set: only that peer's identity and x-cigua-* headers are read.
+	GatewayIDSet bool `json:"gateway_id_set"`
+	// `-trust-gateway-headers`.
+	TrustGatewayHeaders bool `json:"trust_gateway_headers"`
 }
 
 // FacetCount: A value and how many records have it.
@@ -307,6 +343,16 @@ type GrantRequest struct {
 	Session string `json:"session,omitempty"`
 }
 
+// IdentityStatus: Which identity sources are set, never their names (ADR-0044).
+type IdentityStatus struct {
+	// `-identity-header` is set.
+	IdentityHeaderSet bool `json:"identity_header_set"`
+	// `-session-header` is set.
+	SessionHeaderSet bool `json:"session_header_set"`
+	// At least one session key was loaded.
+	SessionKeysLoaded bool `json:"session_keys_loaded"`
+}
+
 // MessageOutcome: The decision for a whole message. A reply without a known `action` is not a verdict.
 type MessageOutcome struct {
 	Action Action `json:"action"`
@@ -386,6 +432,39 @@ type PlanRequest struct {
 	Session string `json:"session,omitempty"`
 }
 
+// PluginsStatus: How the guard reaches its Detector and Extractor plugins (ADR-0046); both true with none.
+type PluginsStatus struct {
+	// No plugin is reached in plaintext beyond loopback or a Unix socket.
+	Tls bool `json:"tls"`
+	// Every plugin is reached over mTLS with a pinned identity.
+	IdentitiesPinned bool `json:"identities_pinned"`
+}
+
+// PolicyBundleStatus: One policy directory.
+type PolicyBundleStatus struct {
+	Signed bool `json:"signed"`
+	// `sha256:<hex>` manifest digest.
+	Digest   string     `json:"digest,omitempty"`
+	SignedAt *time.Time `json:"signed_at,omitempty"`
+	// `key <fingerprint>` of the public key that signed it.
+	Signer string `json:"signer,omitempty"`
+}
+
+// PolicyRejection: The last refused reload, without its error text; the bundles in effect did not change.
+type PolicyRejection struct {
+	Reason string    `json:"reason"`
+	At     time.Time `json:"at"`
+}
+
+// PolicyStatus: The policy in effect (ADR-0045).
+type PolicyStatus struct {
+	// `-allow-unsigned-policy`: a directory may run without a verified signature (CG-POS-027).
+	AllowUnsigned bool `json:"allow_unsigned"`
+	// The policy directories in effect, in flag order, without their paths. One with `signed` false is coverage gap CG-POS-027.
+	Bundles      []PolicyBundleStatus `json:"bundles"`
+	LastRejected *PolicyRejection     `json:"last_rejected,omitempty"`
+}
+
 type Protocol string
 
 // Values of Protocol.
@@ -426,12 +505,10 @@ type QuarantineRequest struct {
 }
 
 type Readiness struct {
-	// `ready`, or `draining` from SIGTERM.
+	// `ready`, or `not_ready` (with `reason`).
 	Status string `json:"status"`
-	// Coverage gaps of the configuration (ADR-0018), such as CG-POS-027 for an unsigned policy directory.
-	CoverageGaps []map[string]any `json:"coverage_gaps,omitempty"`
-	// The policy in effect (guard only): `embedded`, `allow_unsigned`, `directories` (each with `dir`, `signed`, `files` and either `signer`, `signed_at` and `digest`, or `unsigned`, the reason it runs without a verified signature), and `last_rejected` (`reason`, `error`, `at`) after a refused reload.
-	Policy map[string]any `json:"policy,omitempty"`
+	// Why the process is not ready, from a fixed list. `draining` from SIGTERM (B554).
+	Reason string `json:"reason,omitempty"`
 }
 
 type Released struct {
@@ -570,7 +647,7 @@ func (c *Client) Health(ctx context.Context) ([]byte, error) {
 	return out, nil
 }
 
-// Readiness: Readiness details. Never needs a key
+// Readiness: Ready or not, with a reason code. Never needs a key
 //
 //	GET /readyz
 func (c *Client) Readiness(ctx context.Context) (*Readiness, error) {
@@ -989,6 +1066,18 @@ func (c *Client) ScanMessage(ctx context.Context, body MessageRequest) (*Message
 	in := call{method: "POST", path: "/v1/scan/message"}
 	in.body = body
 	var out MessageOutcome
+	if err := c.do(ctx, in, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeploymentStatus: How the guard is deployed. Query and approver keys only
+//
+//	GET /v1/status
+func (c *Client) DeploymentStatus(ctx context.Context) (*DeploymentStatus, error) {
+	in := call{method: "GET", path: "/v1/status"}
+	var out DeploymentStatus
 	if err := c.do(ctx, in, &out); err != nil {
 		return nil, err
 	}

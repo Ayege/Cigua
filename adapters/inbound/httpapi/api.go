@@ -5,7 +5,8 @@
 //	POST /v1/scan/message  {path, body, direction: request|response, content_type, route, agent}
 //	POST /v1/toolcall      {agent, server, tool, arguments, route}
 //	GET  /healthz
-//	GET  /readyz           readiness details (policy bundles in effect, ADR-0045); 503 while draining
+//	GET  /readyz           ready, or 503 not_ready with a reason code (draining)
+//	GET  /v1/status        how the guard is deployed (query and approver keys; ADR-0074)
 package httpapi
 
 import (
@@ -47,13 +48,14 @@ type API struct {
 	// Query serves search over stored findings and decisions (ADR-0028).
 	// Optional; with a nil Engine the API serves only these routes (worker).
 	Query *QueryAPI
-	// Ready adds details to GET /readyz: the policy bundles in effect, the
-	// last refused reload and coverage gaps (ADR-0045). Optional.
-	Ready func() map[string]any
+	// Status reports how the guard is deployed (GET /v1/status, ADR-0074),
+	// to query and approver keys only. Served with the engine's routes,
+	// whether or not a store is attached. Nil: not served.
+	Status func() DeploymentStatus
 	// Draining is closed when the process starts to drain (SIGTERM, the
 	// context pluginserve.Drain's Serve ends on): from then on GET /readyz
-	// answers 503 "draining", while calls are still answered for the drain
-	// delay (B554). Nil: never.
+	// answers 503 "not_ready" with reason "draining", while calls are
+	// still answered for the drain delay (B554). Nil: never.
 	Draining <-chan struct{}
 }
 
@@ -84,6 +86,9 @@ func (a *API) routes() routes {
 	if a.Engine == nil {
 		return rs
 	}
+	if a.Status != nil {
+		rs.add("GET /v1/status", a.statusAuth(a.status))
+	}
 	rs.add("POST /v1/scan", a.agentAuth(a.scan))
 	rs.add("POST /v1/scan/message", a.agentAuth(a.message))
 	rs.add("POST /v1/toolcall", a.agentAuth(a.toolcall))
@@ -96,27 +101,6 @@ func (a *API) routes() routes {
 	rs.add("GET /v1/approvals/{id}", a.auth(a.getApproval))
 	rs.add("POST /v1/approvals/{id}/{decision}", a.auth(a.decideApproval))
 	return rs
-}
-
-// readyz answers 200 with the readiness details. It stays 200 after a
-// refused policy reload: the guard still serves with the bundles in effect,
-// and failing every replica's readiness at once would stop all traffic.
-// Once the process drains it answers 503 "draining" (B554).
-func (a *API) readyz(w http.ResponseWriter, _ *http.Request) {
-	out := map[string]any{}
-	if a.Ready != nil {
-		for k, v := range a.Ready() {
-			out[k] = v
-		}
-	}
-	select {
-	case <-a.Draining:
-		out["status"] = "draining"
-		writeJSON(w, http.StatusServiceUnavailable, out)
-	default:
-		out["status"] = "ready"
-		writeJSON(w, http.StatusOK, out)
-	}
 }
 
 // Handler returns the HTTP handler.

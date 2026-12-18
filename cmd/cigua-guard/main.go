@@ -58,7 +58,7 @@ func main() {
 	var policyDirs, policyKeys, credRoutes stringList
 	flag.Var(&policyDirs, "policy-dir", "extra Rego directory `DIR`, signed with cigua policy sign (repeatable; reloaded when it changes)")
 	flag.Var(&policyKeys, "policy-key", "public key PEM `FILE` trusted to sign -policy-dir bundles (repeatable)")
-	allowUnsigned := flag.Bool("allow-unsigned-policy", false, "load a -policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027 and in /readyz)")
+	allowUnsigned := flag.Bool("allow-unsigned-policy", false, "load a -policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027 and in GET /v1/status)")
 	policyState := flag.String("policy-state", os.Getenv("CIGUA_POLICY_STATE"), "`FILE` that keeps the newest signed_at loaded for each -policy-dir, so a restarted guard refuses an older signed bundle as a rollback; keep it where the bundle writer cannot write (empty: the mark lives in memory only, or in the shared state: -state=kubernetes keeps it in the ConfigMap cigua-policy-marks, -flow-store=jetstream in the <bucket>-policy bucket, so a new pod starts from the marks of the others)")
 	brokerURL := flag.String("broker", "", "credential broker `URL` (https://cigua-broker:8443); enables upstream credential injection")
 	brokerID := flag.String("broker-id", "", "SPIFFE `ID` the broker must present")
@@ -247,8 +247,16 @@ func main() {
 	ep.SessionHeader = *sessionHeader
 	extprocv3.RegisterExternalProcessorServer(gs, ep)
 
+	// What only this command knows of the deployment status (ADR-0074):
+	// whether a header or the broker is set, never its name or URL.
+	deployed := httpapi.DeploymentStatus{
+		Extproc:            httpapi.ExtprocStatus{MTLS: len(trust.GatewayIDs) > 0, GatewayIDSet: len(trust.GatewayIDs) > 0, TrustGatewayHeaders: *trustGatewayHeaders},
+		Identity:           httpapi.IdentityStatus{IdentityHeaderSet: *identityHeader != "", SessionHeaderSet: *sessionHeader != ""},
+		ResponseInspection: !*noResp, BrokerEnabled: *brokerURL != "",
+	}
 	// The drain starts when ctx ends (shutdown.Serve): /readyz says so (B554).
-	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, Principals: principals, Locked: locked, Ready: g.Readiness, Draining: ctx.Done()}
+	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, Principals: principals, Locked: locked, Draining: ctx.Done(),
+		Status: func() httpapi.DeploymentStatus { return g.Status(deployed) }}
 	if g.Store != nil {
 		api.Query = &httpapi.QueryAPI{Findings: g.Store.Findings, Decisions: g.Store.Decisions, Catalog: catalog.Default(),
 			Views: catalog.Views(), Product: ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: version}}

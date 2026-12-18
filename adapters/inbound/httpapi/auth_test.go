@@ -116,32 +116,17 @@ func TestLockedAPIRefusesCallsButAnswersHealth(t *testing.T) {
 	}
 }
 
-// TestReadyzDetails (ADR-0045): /readyz answers 200 without a key, with the
-// details the guard supplies; status is always "ready" and cannot be
-// overridden by a detail.
-func TestReadyzDetails(t *testing.T) {
-	srv, _ := approvalAPI(t, &API{Locked: true, Ready: func() map[string]any {
-		return map[string]any{"status": "broken", "policy": map[string]any{"last_rejected": map[string]any{"reason": "contents"}}}
-	}})
-	code, out := do(t, srv, "GET", "/readyz", "", "")
-	pol, _ := out["policy"].(map[string]any)
-	rej, _ := pol["last_rejected"].(map[string]any)
-	if code != http.StatusOK || out["status"] != "ready" || rej["reason"] != "contents" {
-		t.Fatalf("readyz: %d %v", code, out)
-	}
-}
-
-// B554: from SIGTERM (Draining closed) /readyz answers 503 "draining",
-// with its details, so a load balancer that probes it rather than following
-// the endpoints stops sending calls during the drain delay.
+// B554: from SIGTERM (Draining closed) /readyz answers 503 "not_ready"
+// with reason "draining", so a load balancer that probes it rather than
+// following the endpoints stops sending calls during the drain delay.
 func TestReadyzAnswers503WhileDraining(t *testing.T) {
 	draining := make(chan struct{})
-	srv, _ := approvalAPI(t, &API{Draining: draining, Ready: func() map[string]any { return map[string]any{"policy": map[string]any{}} }})
+	srv, _ := approvalAPI(t, &API{Draining: draining})
 	if code, out := do(t, srv, "GET", "/readyz", "", ""); code != http.StatusOK || out["status"] != "ready" {
 		t.Fatalf("before the drain: %d %v", code, out)
 	}
 	close(draining)
-	if code, out := do(t, srv, "GET", "/readyz", "", ""); code != http.StatusServiceUnavailable || out["status"] != "draining" || out["policy"] == nil {
+	if code, out := do(t, srv, "GET", "/readyz", "", ""); code != http.StatusServiceUnavailable || out["status"] != "not_ready" || out["reason"] != ReasonDraining {
 		t.Fatalf("draining: %d %v", code, out)
 	}
 }

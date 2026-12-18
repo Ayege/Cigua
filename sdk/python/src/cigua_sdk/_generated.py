@@ -90,6 +90,33 @@ class DecisionRequest(TypedDict, total=False):
     reason: str
 
 
+class DeploymentStatus(TypedDict):
+    """How the guard is deployed (ADR-0074)."""
+
+    # The guard's build version.
+    version: str
+    extproc: ExtprocStatus
+    identity: IdentityStatus
+    policy: PolicyStatus
+    plugins: PluginsStatus
+    # Where approvals, grants and quarantines are held.
+    state: Literal["memory", "kubernetes"]
+    # Where flow state, plans and bindings are held (ADR-0041).
+    flow_store: Literal["memory", "jetstream"]
+    # The profile routes that name none run.
+    default_profile: str
+    # `-reasoning-bind` (CG-AG-009, ADR-0049).
+    reasoning_bind: bool
+    # `-a2a-bind` (CG-AG-005, ADR-0048).
+    a2a_bind: bool
+    # `-require-agent-policy`.
+    require_agent_policy: bool
+    # Replies are inspected (not `-no-response-inspection`).
+    response_inspection: bool
+    # Upstream credential injection through the broker (`-broker`).
+    broker_enabled: bool
+
+
 class Detection(TypedDict):
     id: str
     # Confidence, 0 to 1.
@@ -111,6 +138,17 @@ class DetectorQuality(TypedDict):
 
 class Error(TypedDict):
     error: str
+
+
+class ExtprocStatus(TypedDict):
+    """How ext_proc trusts its peer (ADR-0042, ADR-0043)."""
+
+    # ext_proc is served over mTLS.
+    mtls: bool
+    # `-gateway-id` is set: only that peer's identity and x-cigua-* headers are read.
+    gateway_id_set: bool
+    # `-trust-gateway-headers`.
+    trust_gateway_headers: bool
 
 
 class FacetCount(TypedDict):
@@ -243,6 +281,17 @@ class GrantRequest(_GrantRequestRequired, total=False):
     session: str
 
 
+class IdentityStatus(TypedDict):
+    """Which identity sources are set, never their names (ADR-0044)."""
+
+    # `-identity-header` is set.
+    identity_header_set: bool
+    # `-session-header` is set.
+    session_header_set: bool
+    # At least one session key was loaded.
+    session_keys_loaded: bool
+
+
 class _MessageOutcomeRequired(TypedDict):
     action: Action
 
@@ -322,6 +371,49 @@ class PlanRequest(_PlanRequestRequired, total=False):
     session: str
 
 
+class PluginsStatus(TypedDict):
+    """How the guard reaches its Detector and Extractor plugins (ADR-0046); both true with none."""
+
+    # No plugin is reached in plaintext beyond loopback or a Unix socket.
+    tls: bool
+    # Every plugin is reached over mTLS with a pinned identity.
+    identities_pinned: bool
+
+
+class _PolicyBundleStatusRequired(TypedDict):
+    signed: bool
+
+
+class PolicyBundleStatus(_PolicyBundleStatusRequired, total=False):
+    """One policy directory."""
+
+    # `sha256:<hex>` manifest digest.
+    digest: str
+    signed_at: str
+    # `key <fingerprint>` of the public key that signed it.
+    signer: str
+
+
+class PolicyRejection(TypedDict):
+    """The last refused reload, without its error text; the bundles in effect did not change."""
+
+    reason: Literal["read", "unsigned", "signature", "contents", "rollback", "state", "compile"]
+    at: str
+
+
+class _PolicyStatusRequired(TypedDict):
+    # `-allow-unsigned-policy`: a directory may run without a verified signature (CG-POS-027).
+    allow_unsigned: bool
+    # The policy directories in effect, in flag order, without their paths. One with `signed` false is coverage gap CG-POS-027.
+    bundles: list[PolicyBundleStatus]
+
+
+class PolicyStatus(_PolicyStatusRequired, total=False):
+    """The policy in effect (ADR-0045)."""
+
+    last_rejected: PolicyRejection
+
+
 class _QuarantineRequired(TypedDict):
     agent: str
     reason: str
@@ -350,15 +442,13 @@ class QuarantineRequest(_QuarantineRequestRequired, total=False):
 
 
 class _ReadinessRequired(TypedDict):
-    # `ready`, or `draining` from SIGTERM.
-    status: str
+    # `ready`, or `not_ready` (with `reason`).
+    status: Literal["ready", "not_ready"]
 
 
 class Readiness(_ReadinessRequired, total=False):
-    # Coverage gaps of the configuration (ADR-0018), such as CG-POS-027 for an unsigned policy directory.
-    coverage_gaps: list[dict[str, Any]]
-    # The policy in effect (guard only): `embedded`, `allow_unsigned`, `directories` (each with `dir`, `signed`, `files` and either `signer`, `signed_at` and `digest`, or `unsigned`, the reason it runs without a verified signature), and `last_rejected` (`reason`, `error`, `at`) after a refused reload.
-    policy: dict[str, Any]
+    # Why the process is not ready, from a fixed list. `draining` from SIGTERM (B554).
+    reason: Literal["draining"]
 
 
 class Released(TypedDict):
@@ -502,7 +592,7 @@ class Client(Transport):
         return self._request("GET", "/healthz", raw=True)
 
     def readiness(self) -> Readiness:
-        """Readiness details. Never needs a key.
+        """Ready or not, with a reason code. Never needs a key.
 
         GET /readyz
         """
@@ -647,6 +737,13 @@ class Client(Transport):
         POST /v1/scan/message
         """
         return self._request("POST", "/v1/scan/message", body=body, verdict={"action": ACTION_VALUES})
+
+    def deployment_status(self) -> DeploymentStatus:
+        """How the guard is deployed. Query and approver keys only.
+
+        GET /v1/status
+        """
+        return self._request("GET", "/v1/status")
 
     def list_suppressions(self) -> SuppressionList:
         """All suppressions, each with whether it is active now.

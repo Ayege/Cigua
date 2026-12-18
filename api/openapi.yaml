@@ -116,25 +116,51 @@ paths:
     get:
       operationId: readiness
       tags: [health]
-      summary: Readiness details. Never needs a key.
+      summary: Ready or not, with a reason code. Never needs a key.
       description: |
-        Answers 200 while the process serves, also after a refused policy
-        reload: the bundles in effect did not change, and the details say
-        which they are and why the reload was refused (ADR-0045). From
-        SIGTERM it answers 503 with status `draining`, while calls are still
-        answered for the drain delay (B554).
+        Answers 200 `ready` while the process serves, also after a refused
+        policy reload: the bundles in effect did not change (ADR-0045).
+        From SIGTERM it answers 503 `not_ready` with reason `draining`,
+        while calls are still answered for the drain delay (B554). It
+        carries no path, file name or error text (B625); the policy in
+        effect is on `GET /v1/status`.
       security: []
       responses:
         "200":
-          description: Readiness details.
+          description: Ready.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Readiness"}
         "503":
-          description: The process is draining; the same details.
+          description: Not ready; `reason` says why.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Readiness"}
+
+  /v1/status:
+    get:
+      operationId: deploymentStatus
+      tags: [health]
+      summary: How the guard is deployed. Query and approver keys only.
+      description: |
+        The settings that decide whether the guard's identity, policy and
+        flow state can be trusted, as the running process holds them
+        (ADR-0074): booleans, enumerations, identifiers, versions and times
+        only, never a path, file name, header name, URL or key id. An
+        application key is refused (403): it acts as an agent. A guard with
+        no keys configured answers 401 to every caller. Served by the guard
+        only, whether or not it has a store.
+      security:
+        - bearerAuth: [query]
+        - bearerAuth: [approver]
+      responses:
+        "200":
+          description: The deployment status.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DeploymentStatus"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
 
   /v1/scan:
     post:
@@ -963,26 +989,102 @@ components:
 
     Readiness:
       type: object
+      additionalProperties: false
       required: [status]
       properties:
         status:
-          description: "`ready`, or `draining` from SIGTERM."
+          description: "`ready`, or `not_ready` (with `reason`)."
           type: string
-        policy:
-          description: |
-            The policy in effect (guard only): `embedded`, `allow_unsigned`,
-            `directories` (each with `dir`, `signed`, `files` and either
-            `signer`, `signed_at` and `digest`, or `unsigned`, the reason it
-            runs without a verified signature), and `last_rejected`
-            (`reason`, `error`, `at`) after a refused reload.
-          type: object
-          additionalProperties: true
-        coverage_gaps:
-          description: Coverage gaps of the configuration (ADR-0018), such as CG-POS-027 for an unsigned policy directory.
+          enum: [ready, not_ready]
+        reason:
+          description: Why the process is not ready, from a fixed list. `draining` from SIGTERM (B554).
+          type: string
+          enum: [draining]
+
+    DeploymentStatus:
+      description: How the guard is deployed (ADR-0074).
+      type: object
+      additionalProperties: false
+      required: [version, extproc, identity, policy, plugins, state, flow_store, default_profile,
+        reasoning_bind, a2a_bind, require_agent_policy, response_inspection, broker_enabled]
+      properties:
+        version: {type: string, description: The guard's build version.}
+        extproc: {$ref: "#/components/schemas/ExtprocStatus"}
+        identity: {$ref: "#/components/schemas/IdentityStatus"}
+        policy: {$ref: "#/components/schemas/PolicyStatus"}
+        plugins: {$ref: "#/components/schemas/PluginsStatus"}
+        state: {type: string, enum: [memory, kubernetes], description: "Where approvals, grants and quarantines are held."}
+        flow_store: {type: string, enum: [memory, jetstream], description: "Where flow state, plans and bindings are held (ADR-0041)."}
+        default_profile: {type: string, description: The profile routes that name none run.}
+        reasoning_bind: {type: boolean, description: "`-reasoning-bind` (CG-AG-009, ADR-0049)."}
+        a2a_bind: {type: boolean, description: "`-a2a-bind` (CG-AG-005, ADR-0048)."}
+        require_agent_policy: {type: boolean, description: "`-require-agent-policy`."}
+        response_inspection: {type: boolean, description: Replies are inspected (not `-no-response-inspection`).}
+        broker_enabled: {type: boolean, description: Upstream credential injection through the broker (`-broker`).}
+
+    ExtprocStatus:
+      description: How ext_proc trusts its peer (ADR-0042, ADR-0043).
+      type: object
+      additionalProperties: false
+      required: [mtls, gateway_id_set, trust_gateway_headers]
+      properties:
+        mtls: {type: boolean, description: ext_proc is served over mTLS.}
+        gateway_id_set: {type: boolean, description: "`-gateway-id` is set: only that peer's identity and x-cigua-* headers are read."}
+        trust_gateway_headers: {type: boolean, description: "`-trust-gateway-headers`."}
+
+    IdentityStatus:
+      description: Which identity sources are set, never their names (ADR-0044).
+      type: object
+      additionalProperties: false
+      required: [identity_header_set, session_header_set, session_keys_loaded]
+      properties:
+        identity_header_set: {type: boolean, description: "`-identity-header` is set."}
+        session_header_set: {type: boolean, description: "`-session-header` is set."}
+        session_keys_loaded: {type: boolean, description: At least one session key was loaded.}
+
+    PolicyStatus:
+      description: The policy in effect (ADR-0045).
+      type: object
+      additionalProperties: false
+      required: [allow_unsigned, bundles]
+      properties:
+        allow_unsigned: {type: boolean, description: "`-allow-unsigned-policy`: a directory may run without a verified signature (CG-POS-027)."}
+        bundles:
+          description: The policy directories in effect, in flag order, without their paths. One with `signed` false is coverage gap CG-POS-027.
           type: array
-          items:
-            type: object
-            additionalProperties: true
+          items: {$ref: "#/components/schemas/PolicyBundleStatus"}
+        last_rejected: {$ref: "#/components/schemas/PolicyRejection"}
+
+    PolicyBundleStatus:
+      description: One policy directory.
+      type: object
+      additionalProperties: false
+      required: [signed]
+      properties:
+        signed: {type: boolean}
+        signer: {type: string, description: "`key <fingerprint>` of the public key that signed it."}
+        digest: {type: string, description: "`sha256:<hex>` manifest digest."}
+        signed_at: {type: string, format: date-time}
+
+    PolicyRejection:
+      description: The last refused reload, without its error text; the bundles in effect did not change.
+      type: object
+      additionalProperties: false
+      required: [reason, at]
+      properties:
+        reason:
+          type: string
+          enum: [read, unsigned, signature, contents, rollback, state, compile]
+        at: {type: string, format: date-time}
+
+    PluginsStatus:
+      description: How the guard reaches its Detector and Extractor plugins (ADR-0046); both true with none.
+      type: object
+      additionalProperties: false
+      required: [tls, identities_pinned]
+      properties:
+        tls: {type: boolean, description: No plugin is reached in plaintext beyond loopback or a Unix socket.}
+        identities_pinned: {type: boolean, description: Every plugin is reached over mTLS with a pinned identity.}
 
     Action:
       description: The guard's decision, least to most restrictive.

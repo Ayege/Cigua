@@ -985,7 +985,9 @@ rules come from `-policy-dir` (repeatable), and each directory must be signed
   effect. It is logged
   (`policy reload rejected; keeping the policy bundles in effect`), counted
   in `cigua_policy_bundle_rejected_total{reason}` (`read`, `unsigned`,
-  `signature`, `contents`, `rollback`) and shown in `/readyz`. The same
+  `signature`, `contents`, `rollback`) and shown on `GET /v1/status`
+  under `policy.last_rejected` (the reason code and the time, not the
+  error text). The same
   contents are not checked again until they change. A bundle signed before
   the newest one loaded for its directory is refused (`rollback`).
 - `-policy-state FILE` (or `CIGUA_POLICY_STATE`) keeps that newest
@@ -998,22 +1000,43 @@ rules come from `-policy-dir` (repeatable), and each directory must be signed
   pod loaded; marks that cannot be read stop the start and refuse reloads
   (B480). Without any of them the mark lives in memory, and the guard logs a
   warning at start for each signed directory.
-- `GET /readyz` (no key) answers 200 with `status`, the embedded bundle,
-  each directory (`signed`, `signer`, `signed_at`, `digest`, `files`, or
-  `unsigned` with the reason), `allow_unsigned`, the last refused reload
-  (`last_rejected`: `reason`, `error`, `at`) and the open coverage gaps
-  (`coverage_gaps`). It
-  does not fail readiness on a refused reload, because every replica would
-  fail at once and stop all traffic while the last good bundle still
-  decides. Alert on `cigua_policy_bundle_rejected_total` and
-  `cigua_policy_bundles_unsigned` (directories running unsigned) instead.
-  From SIGTERM it answers 503 with `status: draining` and the same
-  details, so a load balancer that probes it stops sending Scan API calls
-  during the drain delay ([operations](operations.md#rollouts-and-shutdown),
-  B554).
+- `GET /readyz` (no key) answers 200 `{"status":"ready"}` and nothing
+  else: no path, file name or error text (B625). It does not fail
+  readiness on a refused reload, because every replica would fail at once
+  and stop all traffic while the last good bundle still decides. Alert on
+  `cigua_policy_bundle_rejected_total` and `cigua_policy_bundles_unsigned`
+  (directories running unsigned) instead. From SIGTERM it answers 503
+  `{"status":"not_ready","reason":"draining"}`, so a load balancer that
+  probes it stops sending Scan API calls during the drain delay
+  ([operations](operations.md#rollouts-and-shutdown), B554).
+- The policy in effect is on `GET /v1/status`
+  ([deployment status](#deployment-status)): `allow_unsigned`, and per
+  directory in flag order `signed` and, when signed, `signer`, `digest` and
+  `signed_at`. A directory with `signed: false` is coverage gap
+  CG-POS-027.
 - In Kubernetes the operator renders the bundle (chart
   `guard.policyBundle`; see [install](install.md#on-kubernetes) and the
   [runbook](operations.md#a-policy-bundle-is-refused)).
+
+## Deployment status
+
+`GET /v1/status` on the Scan API reports how the running guard is deployed
+(ADR-0074), for query and approver keys only: an application key is
+refused (403), it acts as an agent; no key or a wrong key is 401, and a
+guard with no keys configured answers 401 to everyone. It holds booleans,
+enumerations, identifiers, versions and times, never a path, file name,
+header name, URL or key id:
+
+| Field | Meaning |
+|---|---|
+| `version` | the guard's build version |
+| `extproc` | `mtls`, `gateway_id_set` (`-gateway-id`), `trust_gateway_headers` |
+| `identity` | `identity_header_set`, `session_header_set` (whether `-identity-header` and `-session-header` are set, not their names), `session_keys_loaded` |
+| `policy` | `allow_unsigned`; `bundles` in `-policy-dir` order with `signed`, `signer`, `digest`, `signed_at`; `last_rejected` (`reason`, `at`) after a refused reload |
+| `plugins` | `tls` (no Detector or Extractor plugin in plaintext beyond loopback), `identities_pinned` (every one over mTLS with a pinned identity) |
+| `state`, `flow_store` | `memory` or `kubernetes`; `memory` or `jetstream` |
+| `default_profile` | the profile routes that name none run (`-profile`, else `default`) |
+| `reasoning_bind`, `a2a_bind`, `require_agent_policy`, `response_inspection`, `broker_enabled` | as the flags set them |
 
 ## Scan API authentication
 
@@ -1028,7 +1051,8 @@ rules come from `-policy-dir` (repeatable), and each directory must be signed
 - With no key configured, the Scan API refuses every `/v1` call unless it
   listens on a loopback address or the guard runs with
   `-allow-unauthenticated-scan-api`. `/healthz` and `/readyz` always
-  answer.
+  answer. `GET /v1/status` never answers without a query or approver key,
+  even then.
 - An application key cannot decide approvals, so the credential an agent
   holds never approves the agent's own action. `X-Cigua-Approver` is read
   only when the API has no keys at all (local use).

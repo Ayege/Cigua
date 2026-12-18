@@ -5,7 +5,7 @@ WARNING: guard.policyBundle.allowUnsigned is on. The policy bundle in
 ConfigMap {{ .Values.guard.policyBundle.configMap }} runs without a verified
 signature: anyone who can write that ConfigMap changes what the guard
 allows (T5). The guard reports coverage gap CG-POS-027 and shows it in
-/readyz. Sign the bundle (`cigua policy sign`), set
+GET /v1/status (query key). Sign the bundle (`cigua policy sign`), set
 guard.policyBundle.publicKey and turn allowUnsigned off (ADR-0045).
 {{- end }}
 {{- if .Values.plugins.tls }}

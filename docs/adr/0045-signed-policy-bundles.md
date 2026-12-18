@@ -364,3 +364,15 @@ signed bundle until the key was rotated.
   `TestGuardPolicyMarksRaisedMeanwhile`,
   `TestPolicyMarksContract`, `TestPolicyMarksFailClosed`,
   `TestPolicyMarksKeyRotation`, `hack/chart-policy-bundle-test.sh`.
+
+## Amendment 5 (2026-12-18): the policy facts leave `/readyz` (B625)
+
+`/readyz` needs no key, so it no longer shows the directories, their files,
+the signer, digest and signing time, `allow_unsigned`, the last refused
+reload or the coverage gaps: it answers `ready`, or `not_ready` with a
+reason code (`draining`). The same facts, without the directory paths and
+the refusal's error text, are on `GET /v1/status` for query and approver
+keys ([ADR-0074](0074-guard-deployment-status.md)); `policy.last_rejected`
+gives the reason code and the time. CG-POS-027 is read there (a bundle with
+`signed: false`), in `cigua_policy_bundles_unsigned` and as a posture
+finding. `/readyz` still answers 200 after a refused reload.

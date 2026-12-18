@@ -116,7 +116,8 @@ cloud-guardrails plugin (B99, B352; `sdk/go/pluginserve`, shared with every Go
 plugin and, as a delay and a grace without a health status, the Python SDK, B555):
 
 1. It reports `NOT_SERVING` on the gRPC health service, and the Scan API's
-   `/readyz` answers 503 `draining` for a load balancer that probes it
+   `/readyz` answers 503 `not_ready` with reason `draining` for a load
+   balancer that probes it
    rather than following the pod's endpoints (B554).
 2. It keeps answering ext_proc, the Scan API and metrics for `-drain-delay`
    (`guard.drain.delaySeconds`, default 5s), while Kubernetes removes the
@@ -425,8 +426,9 @@ Custom Rego rules load only from a signed directory
 refused, the bundle in effect keeps deciding, so nothing fails open, but the
 change you shipped is not running.
 1. Find the reason: `kubectl -n cigua-system get events --field-selector
-   reason=PolicyBundleRefused` (operator), the guard's `/readyz` details
-   (`policy.last_rejected`), its log line `policy reload rejected; keeping
+   reason=PolicyBundleRefused` (operator), the guard's `GET /v1/status`
+   with a query key (`policy.last_rejected.reason`; `/readyz` stays
+   `ready` and names nothing, B625), its log line `policy reload rejected; keeping
    the policy bundles in effect`, and `cigua_policy_bundle_rejected_total`
    by `reason`:
    - `unsigned`: no `bundle.dsse`, or no trusted key configured.

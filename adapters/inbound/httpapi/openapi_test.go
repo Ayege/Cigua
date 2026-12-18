@@ -26,7 +26,8 @@ func fullAPI() *API {
 	return &API{
 		Engine: &guard.Engine{Quarantine: &app.Quarantines{}, Approvals: &app.ApproveToolCalls{},
 			ToolCalls: &app.DecideToolCall{Plans: &app.PlanRegistry{Store: &fakes.Plans{}}, Grants: &app.GrantLedger{}}},
-		Query: &QueryAPI{Alerts: &app.Alerts{}, Suppressions: &app.Suppressions{}, Feedback: &app.Feedback{}},
+		Status: func() DeploymentStatus { return DeploymentStatus{} },
+		Query:  &QueryAPI{Alerts: &app.Alerts{}, Suppressions: &app.Suppressions{}, Feedback: &app.Feedback{}},
 	}
 }
 
@@ -98,7 +99,7 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 		registered[r.pattern] = true
 	}
 	// A process without an engine or a store serves a subset of the same table.
-	for _, a := range []*API{{}, {Engine: &guard.Engine{}}, {Query: &QueryAPI{}}} {
+	for _, a := range []*API{{}, {Engine: &guard.Engine{}}, {Query: &QueryAPI{}}, {Engine: &guard.Engine{}, Status: fullAPI().Status}} {
 		for _, r := range a.routes() {
 			if !registered[r.pattern] {
 				t.Errorf("route %q is not registered by the full API", r.pattern)
