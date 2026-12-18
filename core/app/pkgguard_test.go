@@ -125,6 +125,29 @@ func TestParseInstallsRunners(t *testing.T) {
 		// uvx --with installs another package beside the one it runs.
 		{"uvx --with helper evil", []string{"PyPI helper helper", "PyPI evil evil"}},
 		{"uvx --python 3.12 -w=helper evil", []string{"PyPI helper helper", "PyPI evil evil"}},
+		// B414: uv reads a --with value as a comma list, split outside
+		// extras and before a version bound ("a>=1,<2" is one requirement).
+		{"uvx --with a-pkg,b-pkg evil", []string{"PyPI a-pkg a-pkg", "PyPI b-pkg b-pkg", "PyPI evil evil"}},
+		{"uvx --with=a-pkg,b-pkg evil", []string{"PyPI a-pkg a-pkg", "PyPI b-pkg b-pkg", "PyPI evil evil"}},
+		{"uvx -w a-pkg,b-pkg evil", []string{"PyPI a-pkg a-pkg", "PyPI b-pkg b-pkg", "PyPI evil evil"}},
+		{`uvx --with "a-pkg[x,y],b-pkg>=1,<2,c-pkg" evil`, []string{"PyPI a-pkg a-pkg[x,y]", "PyPI b-pkg b-pkg>=1,<2", "PyPI c-pkg c-pkg", "PyPI evil evil"}},
+		{"uvx --with a-pkg --with b-pkg,c-pkg evil", []string{"PyPI a-pkg a-pkg", "PyPI b-pkg b-pkg", "PyPI c-pkg c-pkg", "PyPI evil evil"}},
+		{"uvx --with ,,b-pkg, evil", []string{"PyPI b-pkg b-pkg", "PyPI evil evil"}},
+		{"uvx --with 'a-pkg, b-pkg' evil", []string{"PyPI a-pkg a-pkg", "PyPI b-pkg b-pkg", "PyPI evil evil"}},
+		{`{"cmd":"uvx --with=\"a-pkg,b-pkg\" evil"}`, []string{"PyPI a-pkg a-pkg", "PyPI b-pkg b-pkg", "PyPI evil evil"}},
+		{"uv tool run --with a-pkg,b-pkg evil", []string{"PyPI a-pkg a-pkg", "PyPI b-pkg b-pkg", "PyPI evil evil"}},
+		// The other uv commands that take --with: uv tool install installs
+		// the package as uvx runs it; uv run runs a program, not a package.
+		{"uv tool install --with a-pkg,b-pkg evil", []string{"PyPI a-pkg a-pkg", "PyPI b-pkg b-pkg", "PyPI evil evil"}},
+		{"uv tool install --from evil-cli==1.0 run-it", []string{"PyPI evil-cli evil-cli==1.0"}},
+		{"uv run --with a-pkg,b-pkg script.py", []string{"PyPI a-pkg a-pkg", "PyPI b-pkg b-pkg"}},
+		{"uv run --python 3.12 --with=evil python -m evil_mod", []string{"PyPI evil evil"}},
+		{"uv run pytest", nil},
+		// A quoted value with a space is one word, as the shell reads it, so
+		// the package after it is still the package (B414).
+		{`pipx run --pip-args "--pre --no-cache-dir" evil`, []string{"PyPI evil evil"}},
+		{`{"cmd":"pipx run --pip-args=\"--pre --no-cache-dir\" evil"}`, []string{"PyPI evil evil"}},
+		{`pip install "evil" --no-deps "x y`, []string{"PyPI evil evil", "PyPI x x", "PyPI y y"}}, // an unclosed quote is text
 		// pipx install takes several packages.
 		{"pipx install black ruff", []string{"PyPI black black", "PyPI ruff ruff"}},
 		// A runner's name must be a whole word.
