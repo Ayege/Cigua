@@ -5,6 +5,21 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog and roadmap, 2026-12-18)
+
+- Research into the open decisions is recorded where each one lives: O1
+  (the console reads the guard's settings from a read-only `GET /v1/status`,
+  with its field list), B535 (a view, then an expiry, then lineage scope for
+  A2A delegation), B287 (the conditions for going public), B270 (PyRIT
+  first, A.I.G as an importer), B275 and B472.
+- New defect rows: B625 (`/readyz` tells an unauthenticated caller how the
+  policy is deployed) and B626 (a request with no session mints a fresh
+  credential every time).
+- New feature rows: B627 to B630 (coding assistants on developer machines:
+  hooks, local inventory, managed configuration, fleet reporting), B631
+  (feedback quorum metrics) and B632 (the prompt-injection model's card and
+  a benign suite large enough to test its target).
+
 ### Fixed (console redesign audit, 2026-12-18)
 
 - A table download keeps every filter of the redesigned bar: several values
