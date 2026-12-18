@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strings"
 	"sync"
-	"unicode/utf8"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -122,20 +121,20 @@ func capSegments(segs []domain.ExtractedSegment, max int64) ([]domain.ExtractedS
 			total += int64(len(s.Text))
 			continue
 		}
-		keep := int(max - total)
-		for keep > 0 && !utf8.RuneStart(s.Text[keep]) {
-			keep--
-		}
-		s.Text = s.Text[:keep]
+		s.Text = domain.CutUTF8(s.Text, int(max-total))
 		return append(append([]domain.ExtractedSegment(nil), segs[:i]...), s), true
 	}
 	return segs, false
 }
 
 // signedTypes are the image types whose files always start with a
-// signature http.DetectContentType reads: bytes declared as one that do not
-// sniff as it are not that format, whatever the label says (B435).
-var signedTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true, "image/bmp": true}
+// signature http.DetectContentType reads, under their names and the aliases
+// clients still send: bytes declared as one that do not sniff as it are not
+// that format, whatever the label says (B435).
+var signedTypes = map[string]bool{
+	"image/png": true, "image/x-png": true, "image/jpeg": true, "image/jpg": true, "image/pjpeg": true,
+	"image/gif": true, "image/webp": true, "image/bmp": true, "image/x-bmp": true, "image/x-ms-bmp": true,
+}
 
 // SniffMediaType returns the media type of data. The sniffed type wins over
 // the declared one, so a PDF labeled "image/png" still reaches the document

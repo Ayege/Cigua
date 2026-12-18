@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"time"
-	"unicode/utf8"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -262,7 +261,7 @@ func validate(ref ports.DetectorRef, body []byte, resp *pluginv1.DetectResponse)
 		checked[id] = true
 	}
 	if u := resp.GetUninspected(); u != nil {
-		reason := truncateUTF8(u.GetReason(), maxMessageBytes)
+		reason := domain.CutUTF8(u.GetReason(), maxMessageBytes)
 		if len(u.GetSpans()) == 0 {
 			out.Uninspected = []domain.Uninspected{{Span: domain.Span{Start: 0, End: len(body)}, Reason: reason}}
 		}
@@ -286,7 +285,7 @@ func validate(ref ports.DetectorRef, body []byte, resp *pluginv1.DetectResponse)
 		} else if score < 0 {
 			score = 0
 		}
-		det := domain.Detection{ID: id, Score: score, Message: truncateUTF8(d.GetMessage(), maxMessageBytes), Detector: name}
+		det := domain.Detection{ID: id, Score: score, Message: domain.CutUTF8(d.GetMessage(), maxMessageBytes), Detector: name}
 		for _, s := range d.GetSpans() {
 			start, end := int(s.GetStart()), int(s.GetEnd())
 			if start < 0 || start > end || end > len(body) {
@@ -304,17 +303,6 @@ func validate(ref ports.DetectorRef, body []byte, resp *pluginv1.DetectResponse)
 		}
 	}
 	return out, nil
-}
-
-// truncateUTF8 cuts s to at most n bytes without splitting a character.
-func truncateUTF8(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	for n > 0 && !utf8.RuneStart(s[n]) {
-		n--
-	}
-	return s[:n]
 }
 
 // Close closes all connections.

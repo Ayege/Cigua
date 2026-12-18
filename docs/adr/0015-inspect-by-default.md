@@ -474,7 +474,8 @@ policy decided (a flag in prompts), while the upstream got the bytes and a
 lenient reader reads the text in them. Decision: a declaration counts as
 the content sniffer reads it. PNG, JPEG, GIF, WebP and BMP files always
 start with a signature `http.DetectContentType` reads, so bytes declared as
-one that do not sniff as any known format are no such image:
+one (or as an alias clients still send: `image/jpg`, `image/pjpeg`,
+`image/x-png`, `image/x-bmp`, `image/x-ms-bmp`) that do not sniff as any known format are no such image:
 `SniffMediaType` returns `application/octet-stream` for them, and an
 upload of them is inspected as text besides the part, as an upload of no
 declared type is. A format the sniffer cannot verify (HEIC, AVIF, TIFF,

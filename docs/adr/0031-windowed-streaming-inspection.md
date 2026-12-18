@@ -59,7 +59,9 @@ Constraints:
      `event: error` with `type: error`.
    - On a tool-call fragment or a redact verdict, nothing more is released
      until the end of the stream. The decision then follows buffered rules:
-     a redaction in a stream becomes a block.
+     a redaction in a stream becomes a block. A reply the final pass reads
+     as one document (an SSE label with no events, B146; one NDJSON line)
+     was never released, so its redacted body goes in its place.
    - At the end of the stream, the whole stream goes through
      `Engine.Response` once. This records usage and cost, authorizes tool
      calls and catches what only the whole text shows. If that pass blocks,
@@ -159,7 +161,9 @@ Constraints:
 - **NDJSON streams are windowed too (B440).** Ollama (`/api/chat`,
   `/api/generate`) and Cohere v1 stream JSON lines, not SSE, on a route of
   no known format (`FormatJSON`), so a windowed profile still buffered them
-  whole. `ndjsonFramer` ends an event at each newline that closes a line
+  whole. The media type decides (`ndjsonTypes`: `application/x-ndjson`,
+  `ndjson`, `jsonl`, `x-jsonl`, `jsonlines`, `x-jsonlines` and `stream+json`),
+  not a parameter. `ndjsonFramer` ends an event at each newline that closes a line
   with something on it (blank lines end none, so they cost no event; the
   final pass skips them as well), reading each byte once as the other
   framers do. A window is read by the same line splitter as the final pass
@@ -174,7 +178,7 @@ Constraints:
   Tests: `TestStreamWindowedNDJSON`, `TestStreamWindowedNDJSONAttacks`,
   `TestStreamWindowedNDJSONRefusesBadLines`, `TestNDJSONFramer`,
   `TestNDJSONStreamError`, `TestStreamWindowedSelection`,
-  `TestLocalGuardWindowedStream`.
+  `TestStreamFinalPassRedactsADocument`, `TestLocalGuardWindowedStream`.
 
 ## Amendment (2026-12-10): streams inspected through the Scan API (B319)
 

@@ -67,9 +67,9 @@ func capN(s string, max int, lines bool) string {
 		return s
 	}
 	if max < len(ellipsis) {
-		return cutUTF8(s, max)
+		return CutUTF8(s, max)
 	}
-	return cutUTF8(s, max-len(ellipsis)) + ellipsis
+	return CutUTF8(s, max-len(ellipsis)) + ellipsis
 }
 
 // unsafeRune reports a character that may break or forge a record line.
@@ -77,9 +77,9 @@ func unsafeRune(r rune) bool {
 	return unicode.IsControl(r) || r == ' ' || r == ' '
 }
 
-// cutUTF8 returns the longest prefix of s of at most n bytes that ends on a
+// CutUTF8 returns the longest prefix of s of at most n bytes that ends on a
 // rune boundary.
-func cutUTF8(s string, n int) string {
+func CutUTF8[T ~string | ~[]byte](s T, n int) T {
 	if len(s) <= n {
 		return s
 	}

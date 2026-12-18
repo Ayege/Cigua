@@ -127,7 +127,7 @@ func capGrounding(c domain.Content) domain.Content {
 	}
 	if cut {
 		attrs[AttrGroundingTruncated] = strconv.Itoa(len(c.Grounding))
-		c.Grounding = utf8Head(c.Grounding, GroundingBytes)
+		c.Grounding = domain.CutUTF8(c.Grounding, GroundingBytes)
 	}
 	c.Attributes = attrs
 	return c
@@ -146,23 +146,12 @@ func capAttributes(c domain.Content) domain.Content {
 		if attrs == nil {
 			attrs = maps.Clone(c.Attributes)
 		}
-		attrs[k] = utf8Head(v, AttributeBytes)
+		attrs[k] = domain.CutUTF8(v, AttributeBytes)
 	}
 	if attrs != nil {
 		c.Attributes = attrs
 	}
 	return c
-}
-
-// utf8Head returns at most the first n bytes of s, cut on a UTF-8 boundary.
-func utf8Head[T ~string | ~[]byte](s T, n int) T {
-	if len(s) <= n {
-		return s
-	}
-	for n > 0 && !utf8.RuneStart(s[n]) {
-		n--
-	}
-	return s[:n]
 }
 
 // errWindowFailed marks a windowed answer in which a window failed. The
