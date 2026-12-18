@@ -20,6 +20,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   Kubescape finding on an object whose location is longer than 256 bytes
   (a long object name) is no longer cut before `FindingsOnAssets` matches
   it, so it no longer drops out of posture (B533).
+- The evidence bundle lists each AgentPolicy's `a2a.delegates` beside its
+  allowed peers (`a2a-delegates`) and counts the patterns that reach a whole
+  trust domain or more than one. The protection review (`CG-POS-028`,
+  `cigua coverage`) reports, as medium, an `a2a.delegates` pattern of a
+  whole trust domain (`spiffe://acme/*`) and an `allowedPeers` pattern that
+  reaches more than one trust domain (`spiffe://*`, `spiffe://acme*`; only
+  `*` was reported) (ADR-0048 amendment 3 residual, T263, B536).
 
 ### Security (feedback, findings and evidence, 2026-12-17)
 

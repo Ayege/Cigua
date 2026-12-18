@@ -141,3 +141,31 @@ func TestAgentMatches(t *testing.T) {
 		t.Error("second pattern should match")
 	}
 }
+
+// B536: how far a pattern reaches, for the posture review.
+func TestPatternScope(t *testing.T) {
+	for _, tc := range []struct {
+		p            string
+		spans, whole bool
+	}{
+		{"*", true, false},
+		{"spiffe://*", true, false},
+		{"spiffe://acme*", true, false},
+		{"spiffe://acme.dev/*", false, true},
+		{"spiffe://acme.dev/ns/*", false, false},
+		{"spiffe://acme.dev/ns/work*", false, false},
+		{"spiffe://acme.dev/ns/workers/sa/bot", false, false},
+		{"spiffe://acme.dev", false, false},
+		{"spiffe://acme.dev/", false, false},
+		{"spiffe:///*", false, false},
+		{"acme.dev/*", false, false},
+		{"", false, false},
+	} {
+		if got := PatternSpansTrustDomains(tc.p); got != tc.spans {
+			t.Errorf("PatternSpansTrustDomains(%q) = %v, want %v", tc.p, got, tc.spans)
+		}
+		if got := PatternIsWholeTrustDomain(tc.p); got != tc.whole {
+			t.Errorf("PatternIsWholeTrustDomain(%q) = %v, want %v", tc.p, got, tc.whole)
+		}
+	}
+}
