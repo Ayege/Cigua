@@ -52,3 +52,49 @@ func TestScorecardPathIsSanitized(t *testing.T) {
 		t.Fatalf("path = %s", p)
 	}
 }
+
+// B550: a check's baseline is the scorecard of the version that runs, else
+// the newest release, of its detector on its suite, whatever the file names
+// say and whatever order the files were written in. Another detector's, or
+// another suite's, never counts, and an unversioned one comes after a release.
+func TestScorecardsBaselinePicksTheNewestForTheRunningVersion(t *testing.T) {
+	ctx := context.Background()
+	st := Scorecards{Dir: t.TempDir()}
+	put := func(detector, version, suite string, created int64) {
+		t.Helper()
+		if err := st.Put(ctx, domain.Scorecard{Detector: detector, Version: version, Suite: suite, Created: time.Unix(created, 0), Threshold: 0.5}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("coraza-crs", "0.3.0", "seed", 300) // written last, but not the newest release
+	put("coraza-crs", "0.10.0", "seed", 100)
+	put("coraza-crs", "0.4.0", "seed", 200)
+	put("coraza-crs", "unversioned", "seed", 900)
+	put("coraza-crs", "9.9.9", "other", 900)
+	put("ml-detectors", "5.0.0", "seed", 900)
+	for _, tc := range []struct{ running, want string }{
+		{"0.4.0", "0.4.0"},        // the running version's own scorecard
+		{"0.3.0", "0.3.0"},        // an older running version keeps its own
+		{"", "0.10.0"},            // unknown: the newest release, by version and not by date
+		{"0.5.0", "0.10.0"},       // no scorecard of it yet: the newest release
+		{"unversioned", "0.10.0"}, // an unversioned plugin: a release still outranks an unversioned card
+	} {
+		got, ok, err := st.Baseline(ctx, "coraza-crs", "seed", tc.running)
+		if err != nil || !ok || got.Version != tc.want {
+			t.Errorf("running %q: baseline %q ok=%v err=%v, want %q", tc.running, got.Version, ok, err, tc.want)
+		}
+	}
+	if _, ok, _ := st.Baseline(ctx, "coraza-crs", "nope", ""); ok {
+		t.Error("a baseline of another suite")
+	}
+	if _, ok, _ := st.Baseline(ctx, "nope", "seed", ""); ok {
+		t.Error("a baseline of another detector")
+	}
+	only := Scorecards{Dir: t.TempDir()}
+	if err := only.Put(ctx, domain.Scorecard{Detector: "d", Version: "unversioned", Suite: "s", Threshold: 0.5}); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok, _ := only.Baseline(ctx, "d", "s", "1.0.0"); !ok || got.Version != "unversioned" {
+		t.Errorf("an unversioned scorecard is the baseline when it is the only one: %+v %v", got, ok)
+	}
+}

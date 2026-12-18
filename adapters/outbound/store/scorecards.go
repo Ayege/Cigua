@@ -248,3 +248,47 @@ func (s Scorecards) Latest(ctx context.Context, detector, suite string) (domain.
 	}
 	return domain.Scorecard{}, false, nil
 }
+
+// Baseline returns the scorecard of detector on suite that a check gates
+// against (B550): the one of the version that runs, else the newest release
+// (by version, not by date: a scorecard is often written for an older release
+// after a newer one), and an unversioned one only when no release has a
+// scorecard. running may be empty when it is not known.
+func (s Scorecards) Baseline(ctx context.Context, detector, suite, running string) (domain.Scorecard, bool, error) {
+	all, err := s.List(ctx)
+	if err != nil {
+		return domain.Scorecard{}, false, err
+	}
+	var best domain.Scorecard
+	found := false
+	for _, c := range all {
+		if c.Detector != detector || c.Suite != suite {
+			continue
+		}
+		if !unversioned(running) && c.Version == running {
+			return c, true, nil
+		}
+		if !found || newerBaseline(c, best) {
+			best, found = c, true
+		}
+	}
+	return best, found, nil
+}
+
+// newerBaseline reports whether a is a better baseline than b: a release
+// beats an unversioned scorecard, a higher release a lower one, and the
+// later one wins a tie.
+func newerBaseline(a, b domain.Scorecard) bool {
+	ua, ub := unversioned(a.Version), unversioned(b.Version)
+	if ua != ub {
+		return ub
+	}
+	if !ua {
+		if c := domain.CompareVersions(a.Version, b.Version); c != 0 {
+			return c > 0
+		}
+	}
+	return a.Created.After(b.Created)
+}
+
+func unversioned(v string) bool { return v == "" || v == "unversioned" }

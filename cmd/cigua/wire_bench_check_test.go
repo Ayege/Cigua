@@ -61,3 +61,37 @@ func TestBenchCheckSinkHeadersComeFromTheEnvironment(t *testing.T) {
 		t.Fatalf("exit %d, want 2 naming the unset variable:\n%s", code, out.String())
 	}
 }
+
+// B550: a check names a directory of scorecards, not one file: it gates
+// against the scorecard of the version that runs, else the newest release,
+// so the chart's baseline does not stay on the file of an old release. It
+// cannot name both, and a directory without a scorecard for the check is an
+// error, not a check that gates nothing.
+func TestCheckBaselineFollowsTheRunningVersion(t *testing.T) {
+	ctx := context.Background()
+	dir := filepath.Join("..", "..", "bench", "scorecards")
+	c := benchCheckSpec{Name: "coraza-seed", Detector: "coraza-crs", BaselineDir: dir}
+	for running, want := range map[string]string{"0.3.0": "0.3.0", "0.3.1": "0.3.1", "0.4.0": "0.4.0", "": "0.4.0", "9.0.0": "0.4.0"} {
+		got, err := checkBaseline(ctx, c, "seed", running)
+		if err != nil || got == nil || got.Version != want {
+			t.Errorf("running %q: baseline %+v err %v, want version %s", running, got, err, want)
+		}
+	}
+	if _, err := checkBaseline(ctx, c, "no-such-suite", "0.4.0"); err == nil {
+		t.Error("a baselineDir with no scorecard for the suite gates nothing and must be an error")
+	}
+	c.BaselineDir = filepath.Join(t.TempDir(), "missing")
+	if _, err := checkBaseline(ctx, c, "seed", ""); err == nil {
+		t.Error("a baselineDir that does not exist must be an error")
+	}
+	if b, err := checkBaseline(ctx, benchCheckSpec{}, "seed", ""); b != nil || err != nil {
+		t.Errorf("a check with no baseline: %v %v", b, err)
+	}
+	p := filepath.Join(t.TempDir(), "checks.yaml")
+	if err := os.WriteFile(p, []byte("checks:\n  - {name: a, detector: d, builtin: true, suite: seed, baseline: /x.yaml, baselineDir: /y}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadBenchChecks(p); err == nil || !strings.Contains(err.Error(), "choose one") {
+		t.Errorf("baseline and baselineDir together: %v", err)
+	}
+}

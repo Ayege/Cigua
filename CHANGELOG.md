@@ -429,6 +429,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   `TestProfileThresholdsSetTheReportFloor`,
   `TestReviewThresholdsBelowWhatDetectorsReport`,
   `TestReviewFlagsAThresholdBelowWhatAPluginReports`.
+- The Helm `bench.checks` baseline no longer names `coraza-crs@0.3.0.seed.yaml`
+  (it was not moved for 0.3.1 or 0.4.0): a check can name `baselineDir`, and
+  the chart's default check uses the image's scorecards. The check gates
+  against the scorecard of its detector and suite for the version that runs,
+  else the newest release (by version, not by date or file name); a directory
+  with no such scorecard fails the check instead of gating nothing, and a
+  check cannot name both `baseline` and `baselineDir` (B550). Tests:
+  `TestScorecardsBaselinePicksTheNewestForTheRunningVersion`,
+  `TestCheckBaselineFollowsTheRunningVersion`, `hack/chart-bench-test.sh`.
 
 ### Security (coverage and detector selection, 2026-12-17)
 

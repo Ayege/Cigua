@@ -47,11 +47,16 @@ type benchCheckSpec struct {
 	Identity  []string `json:"identity,omitempty"`
 	Plaintext bool     `json:"plaintext,omitempty"`
 	clientTLS credentials.TLSFiles
-	Builtin   bool    `json:"builtin,omitempty"`
-	Suite     string  `json:"suite"`
-	Baseline  string  `json:"baseline,omitempty"`
-	Threshold float64 `json:"threshold,omitempty"`
-	Mutations string  `json:"mutations,omitempty"`
+	Builtin   bool   `json:"builtin,omitempty"`
+	Suite     string `json:"suite"`
+	Baseline  string `json:"baseline,omitempty"`
+	// BaselineDir is a directory of scorecards: the check gates against the
+	// one of its detector and suite for the version that runs, else the newest
+	// release, so a plugin upgrade does not keep an old file's name (B550).
+	// Not with baseline.
+	BaselineDir string  `json:"baselineDir,omitempty"`
+	Threshold   float64 `json:"threshold,omitempty"`
+	Mutations   string  `json:"mutations,omitempty"`
 	// Timeout is the per-call timeout (default 10s); Concurrency defaults to 2.
 	Timeout     string `json:"timeout,omitempty"`
 	Concurrency int    `json:"concurrency,omitempty"`
@@ -92,6 +97,8 @@ func loadBenchChecks(path string) ([]benchCheckSpec, error) {
 			return nil, fmt.Errorf("%s: check %d needs name, detector and suite", path, i)
 		case (c.Endpoint == "") == !c.Builtin:
 			return nil, fmt.Errorf("%s: check %s needs exactly one of endpoint and builtin", path, c.Name)
+		case c.Baseline != "" && c.BaselineDir != "":
+			return nil, fmt.Errorf("%s: check %s names baseline and baselineDir; choose one", path, c.Name)
 		case seen[c.Name]:
 			return nil, fmt.Errorf("%s: duplicate check %s", path, c.Name)
 		}
@@ -180,15 +187,8 @@ func runOneCheck(ctx context.Context, env *cli.Env, c benchCheckSpec, pol ports.
 	if err != nil {
 		return app.BenchCheckResult{}, fmt.Errorf("suite: %w", err)
 	}
-	var base *domain.Scorecard
-	if c.Baseline != "" {
-		b, err := readScorecard(c.Baseline)
-		if err != nil {
-			return app.BenchCheckResult{}, fmt.Errorf("baseline: %w", err)
-		}
-		base = &b
-	}
 	var dets ports.DetectorRunner
+	running := ""
 	if c.Builtin {
 		dets = wiring.BuiltinDetectors(intelDir)
 	} else {
@@ -199,6 +199,13 @@ func runOneCheck(ctx context.Context, env *cli.Env, c benchCheckSpec, pol ports.
 		}
 		defer g.Close()
 		dets = g
+		if refs := g.Detectors(); len(refs) == 1 {
+			running = refs[0].Version
+		}
+	}
+	base, err := checkBaseline(ctx, c, suite.Name, running)
+	if err != nil {
+		return app.BenchCheckResult{}, err
 	}
 	opts := app.BenchOptions{Threshold: c.Threshold, Concurrency: c.Concurrency, Timeout: 10 * time.Second}
 	if opts.Threshold == 0 {
@@ -238,4 +245,30 @@ func runOneCheck(ctx context.Context, env *cli.Env, c benchCheckSpec, pol ports.
 	}
 	uc := &app.CheckBench{Bench: run, Gate: &app.GateBench{Policy: pol}, Decisions: decisions}
 	return uc.Check(ctx, c.Name, c.Detector, suite, opts, base, limits)
+}
+
+// checkBaseline is the scorecard c gates against: its baseline file, or the
+// scorecard of its detector on the suite, for the version that runs, from
+// its baselineDir (B550). None: the check has no baseline. A baselineDir with
+// no scorecard for the detector and suite is an error, not a pass: a check
+// that gates nothing would report green forever.
+func checkBaseline(ctx context.Context, c benchCheckSpec, suiteName, running string) (*domain.Scorecard, error) {
+	switch {
+	case c.Baseline != "":
+		b, err := readScorecard(c.Baseline)
+		if err != nil {
+			return nil, fmt.Errorf("baseline: %w", err)
+		}
+		return &b, nil
+	case c.BaselineDir != "":
+		b, ok, err := (store.Scorecards{Dir: c.BaselineDir}).Baseline(ctx, c.Detector, suiteName, running)
+		if err != nil {
+			return nil, fmt.Errorf("baselineDir: %w", err)
+		}
+		if !ok {
+			return nil, fmt.Errorf("baselineDir %s has no scorecard of %s on suite %s", c.BaselineDir, c.Detector, suiteName)
+		}
+		return &b, nil
+	}
+	return nil, nil
 }
