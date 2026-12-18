@@ -130,13 +130,17 @@ func TestCoverageInputsSeparateAnsweringFromConfigured(t *testing.T) {
 		if sp.Name == "down-det" {
 			return ports.DetectorRef{}, errors.New("connection refused")
 		}
-		return ports.DetectorRef{Name: sp.Name, Version: "1.5.0", Directions: []domain.Direction{domain.DirectionPrompt}}, nil
+		return ports.DetectorRef{Name: sp.Name, Version: "1.5.0", Detections: []domain.DetectionID{"CG-DLP-001"},
+			Directions: []domain.Direction{domain.DirectionPrompt}}, nil
 	}
 	if in, _, err = f.Inputs(context.Background(), &v1alpha1.Bundle{}); err != nil {
 		t.Fatal(err)
 	}
 	got = byName(in)
-	if l := got["live-det"]; l.Unverified || l.Version != "1.5.0" || !slices.Equal(l.Directions, []domain.Direction{domain.DirectionPrompt}) {
+	// The index says CG-PI-001; the plugin that answers says CG-DLP-001, and
+	// the guard counts what it says.
+	if l := got["live-det"]; l.Unverified || l.Version != "1.5.0" || !slices.Equal(l.Directions, []domain.Direction{domain.DirectionPrompt}) ||
+		!slices.Equal(l.IDs, []domain.DetectionID{"CG-DLP-001"}) {
 		t.Errorf("an answering plugin is rated on its Describe: %+v", l)
 	}
 	if !got["down-det"].Unverified {
@@ -184,10 +188,18 @@ func TestReviewRatesAnAnsweringPluginCoveredAndADownOneConfigured(t *testing.T) 
 		return app.CoverageRow{}
 	}
 	f.Probe = func(_ context.Context, sp pluginrt.PluginSpec) (ports.DetectorRef, error) {
-		return ports.DetectorRef{Name: sp.Name}, nil
+		return ports.DetectorRef{Name: sp.Name, Detections: []domain.DetectionID{"CG-SQL-001"}}, nil
 	}
 	if r := rate(); r.Status != app.CovCovered {
 		t.Errorf("a plugin that answers: %+v", r)
+	}
+	// A plugin that answers without the id (an upgrade dropped it) does not
+	// cover it, whatever the index says: the guard counts its Describe.
+	f.Probe = func(_ context.Context, sp pluginrt.PluginSpec) (ports.DetectorRef, error) {
+		return ports.DetectorRef{Name: sp.Name, Detections: []domain.DetectionID{"CG-CODE-001"}}, nil
+	}
+	if r := rate(); r.Status != app.CovNotCovered {
+		t.Errorf("a plugin that answers without the id: %+v", r)
 	}
 	f.Probe = func(context.Context, pluginrt.PluginSpec) (ports.DetectorRef, error) {
 		return ports.DetectorRef{}, errors.New("down")

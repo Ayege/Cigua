@@ -194,6 +194,14 @@ difference:
 
 ![Terminal output of cigua coverage with the example guard configuration: one row per detection id with status deterministic, covered, below-target or not-covered, and a summary of 6 deterministic, 19 covered, 5 below target, 13 not covered](../assets/guides/01-coverage.png)
 
+Nothing runs the two plugins of that file here, so their ids read as
+configured only:
+
+```text
+6 deterministic, 10 covered, 5 below target, 13 not covered. Nothing is shown as protected without evidence (ADR-0018).
+9 more are configured only: a plugin that is not known to answer is no coverage (pass --probe to ask the Detector plugins).
+```
+
 Each status means:
 
 | Status | Meaning |
@@ -201,6 +209,7 @@ Each status means:
 | `deterministic` | A rule enforces it, such as an `AgentPolicy`. It does not depend on a classifier |
 | `covered` | A detector or scanner handles it and meets its measured target |
 | `below-target` | A detector exists but is unmeasured or misses its target. The `NOTE` column says which |
+| `configured` | A plugin of `--plugins` would meet its target, but nothing showed it answers. Pass `--probe` to ask each Detector plugin; one that answers is rated `covered` |
 | `not-covered` | Nothing handles it in this setup |
 
 The last line counts posture findings about the setup itself. For example,

@@ -162,3 +162,26 @@ spec:
 		t.Fatalf("peers evidence = %q", peers)
 	}
 }
+
+// B448: a shadow detector (ADR-0035) never decides, so the evidence bundle
+// does not count what it implements as detection coverage.
+func TestDetectionLeavesShadowDetectorsOut(t *testing.T) {
+	plugins := write(t, t.TempDir(), "plugins.yaml", `plugins:
+  - {name: coraza-crs, kind: Detector, endpoint: "127.0.0.1:1"}
+  - {name: presidio, kind: Detector, endpoint: "127.0.0.1:2", shadow: true, replaces: coraza-crs}
+`)
+	ev, err := Detection(now, "../../../plugins/index.yaml", plugins, false, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all []domain.DetectionID
+	for _, e := range ev {
+		all = append(all, e.Covers...)
+	}
+	if !slices.Contains(all, "CG-SQL-001") {
+		t.Errorf("the live detector's ids are missing: %v", all)
+	}
+	if slices.Contains(all, "CG-DLP-002") {
+		t.Errorf("a shadow detector's ids count as coverage: %v", all)
+	}
+}

@@ -197,9 +197,12 @@ func serveDetector(t *testing.T) string {
 	return lis.Addr().String()
 }
 
-// B489: one request sees one selection. Reloads and Describe answers that
-// arrive while requests run never hand out a profile that is neither the
-// old selection nor the new one.
+// B489: requests resolve the selection of a new snapshot while reloads
+// replace it. Run under -race (make test), it checks that the cached
+// selection is shared without a data race, and that no request is handed a
+// profile that is neither the old choice nor the new one. That a request
+// takes its snapshot and selection once is Routes' doing (Engine.Resolve,
+// B553); no interleaving forces it here.
 func TestAutoSelectionIsOnePerCall(t *testing.T) {
 	addr := serveDetector(t)
 	g, cards := autoGuard(t, addr)
@@ -263,5 +266,34 @@ func TestAutoWithUnreadableScorecards(t *testing.T) {
 	}
 	if got := pinOf(g); got != domain.DetectorAuto {
 		t.Errorf("without scorecards: pinned to %q", got)
+	}
+	// A directory with a file that does not parse cannot be read: the
+	// reload succeeds, nothing is measured (logged), and the next reload
+	// after the file is fixed measures again.
+	if err := os.MkdirAll(cards, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := (store.Scorecards{Dir: cards}).Put(context.Background(), domain.Scorecard{Detector: app.DetectorCodeSafety, Version: "0.1.0",
+		Suite: "builtins-seed", P95: time.Millisecond, Detections: []domain.DetectionScore{{ID: "CG-CODE-001", F1: 1, Recall: 1}}}); err != nil {
+		t.Fatal(err)
+	}
+	bad := filepath.Join(cards, "broken@1.seed.yaml")
+	if err := os.WriteFile(bad, []byte("detections: [\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Reload(); err != nil {
+		t.Fatalf("an unreadable scorecard fails the reload: %v", err)
+	}
+	if got := pinOf(g); got != domain.DetectorAuto {
+		t.Errorf("with an unreadable scorecard: pinned to %q", got)
+	}
+	if err := os.Remove(bad); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := g.Reload(); err != nil || !changed {
+		t.Fatalf("the fixed directory is not a change: changed=%v err=%v", changed, err)
+	}
+	if got := pinOf(g); got != app.DetectorCodeSafety {
+		t.Errorf("after the file is fixed: pinned to %q", got)
 	}
 }

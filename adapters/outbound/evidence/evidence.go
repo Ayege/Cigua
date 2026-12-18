@@ -83,7 +83,8 @@ func stamp(e domain.Evidence, now time.Time) domain.Evidence {
 // cover. builtin are the in-process rules (always present); pluginsFile names
 // the deployed plugins, resolved through the plugin index; with
 // builtinScanners, the index's reference scanners (shipped in the CLI) count
-// too. Ids a profile disables are removed.
+// too. A shadow detector (ADR-0035) never decides and is no coverage (B448).
+// Ids a profile disables are removed.
 func Detection(now time.Time, indexPath, pluginsFile string, builtinScanners bool, builtin []domain.DetectionID, disabled map[domain.DetectionID]bool) ([]domain.Evidence, error) {
 	keep := func(ids []domain.DetectionID) []domain.DetectionID {
 		var out []domain.DetectionID
@@ -143,7 +144,7 @@ func Detection(now time.Time, indexPath, pluginsFile string, builtinScanners boo
 		}
 		var names []string
 		for _, p := range cfg.Plugins {
-			if p.Kind == "Detector" || p.Kind == "Scanner" {
+			if (p.Kind == "Detector" || p.Kind == "Scanner") && !p.Shadow {
 				names = append(names, p.Name)
 			}
 		}

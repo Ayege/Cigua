@@ -90,17 +90,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   profiles are resolved again when a plugin that was down at start answers
   Describe, not at the next reload. A request takes one snapshot and its
   selection once, so a reload or an answer during a request never mixes two
-  choices. Until then `auto` pinned a weaker detector, or none, for as long
-  as the guard ran (B489). Tests: `TestAutoIsResolvedAgainWhenAPluginDescribesLate`,
+  choices. A scorecards directory that cannot be read (a file that does not
+  parse) reads as no scorecards, and the guard logs it. Until then `auto`
+  pinned a weaker detector, or none, for as long as the guard ran (B489). Tests: `TestAutoIsResolvedAgainWhenAPluginDescribesLate`,
   `TestAutoIsResolvedAgainWhenScorecardsChange`, `TestAutoSelectionIsOnePerCall`.
 
 ### Security (coverage and detector selection, 2026-12-17)
 
 - The operator's policy review and `cigua coverage` leave shadow detector
-  plugins (ADR-0035) out of the coverage sources: a shadow detector never
-  decides, so an id only a shadow detector implemented was rated covered and
-  raised no CG-POS-021. The guard already left shadows out (B448). Test:
-  `TestCoverageInputsLeaveShadowDetectorsOut`.
+  plugins (ADR-0035) out of the coverage sources, and the compliance
+  evidence bundle (`cigua compliance report`) out of its detection evidence:
+  a shadow detector never decides, so an id only a shadow detector
+  implemented was rated covered and raised no CG-POS-021. The guard already
+  left shadows out (B448). Tests: `TestCoverageInputsLeaveShadowDetectorsOut`,
+  `TestDetectionLeavesShadowDetectorsOut`.
 - Coverage is rated per direction an id applies to (the catalog's, or all
   four), on the sources that handle that direction, as the guard counts them:
   a pin (`detector: auto` or named) holds only where its detector handles the
@@ -115,7 +118,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   plugin nothing reached, and raises CG-POS-021 as a gap. The operator
   asks each live Detector plugin of its plugins file to Describe itself on
   every review (3 s each, in parallel) and rates one that answers on what it
-  says (version, directions); `cigua coverage --probe` does the same, without
+  says (version, detection ids, directions), as the guard counts it, so an
+  upgrade that drops an id no longer covers it; `cigua coverage --probe` does the same, without
   it every plugin of the plugins file is `configured`. A scanner of the
   plugins file cannot be asked and is `configured`; the reference scanners
   that run in the CLI stay `covered`. A plugin that was down counted as
