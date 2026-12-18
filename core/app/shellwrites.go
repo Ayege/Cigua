@@ -83,7 +83,13 @@ func commandWrites(line string) (out []string, whole bool) {
 
 // shellPrefixes are the reserved words a POSIX shell reads before the
 // command they precede: `if x; then curl ...; fi` runs curl.
-var shellPrefixes = map[string]bool{"if": true, "then": true, "else": true, "elif": true, "while": true, "until": true, "do": true, "!": true, "{": true}
+var shellPrefixes = func() map[string]bool {
+	set := map[string]bool{}
+	for _, w := range strings.Fields("if then else elif while until do ! {") {
+		set[w] = true
+	}
+	return set
+}()
 
 // commandStart drops what a POSIX shell reads before a command's name: its
 // reserved words and variable assignments (`A=1 curl ...`).
