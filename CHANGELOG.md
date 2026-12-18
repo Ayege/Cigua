@@ -5,6 +5,27 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (console redesign audit, 2026-12-18)
+
+- A table download keeps every filter of the redesigned bar: several values
+  of a field, "is not" (`op.KEY=not`, and no other value), tool class,
+  tool, server, expiry, decided by, muted by and the alerts tab. Before, a
+  download from "agent is not X" held exactly agent X's rows, one from
+  "Privileged tools" held every decision, and one from the Muted tab held
+  no mute.
+- On the approvals queue Deny comes before Approve, so pressing Enter in the
+  reason field denies (which needs the reason) and never approves.
+- Recent decisions name the approver key beside the person the
+  `[console:USER]` tag names ("alice via console"), since any approver key
+  can write that tag.
+- Activity sentences isolate each name (`<bdi>`), so a direction override in
+  an agent, tool, server or route name cannot reorder the rest; the volume
+  chart draws nothing for `since:10m` or `since:11m`, whose steps would be
+  under a minute.
+- The redesign's backlog rows B335 to B341 are features, not defects: B335,
+  B336, B337, B339 and B341 moved to the feature backlog in
+  `docs/roadmap.md`; B338 is decided by B624 and B340 is B620.
+
 ### Changed (roadmap, 2026-12-18)
 
 - The feature backlog has the console usability work as rows B618 to B624:
@@ -2001,7 +2022,7 @@ updated or age out (one TTL). Audit consumers will see `.unknown` actions.
   announced at the top. Views: All waiting, Expiring within 1 hour,
   Privileged tools, Decided by me. Filters: agent, tool, tool class, and
   for decisions status and decided by. Recent decisions show who decided
-  without the `[console:USER]` tag. A call that expired undecided shows
+  without the `[console:USER]` tag, and the approver key beside it. A call that expired undecided shows
   "Nobody" and says why.
 - **Alerts** has tabs Firing, Muted and All rules with counts. A rule
   reads "3 or more in 1h", says when it can fire again and opens in a

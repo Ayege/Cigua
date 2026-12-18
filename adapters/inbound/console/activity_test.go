@@ -145,7 +145,8 @@ func TestVolumeChartCountsEachStep(t *testing.T) {
 	if _, _, step := s.volume(context.Background(), SearchView{Query: "since:30d"}, now); step != "day" {
 		t.Errorf("30d steps by %q", step)
 	}
-	for _, sv := range []SearchView{{Query: "since:2026-12-01 until:2026-12-03"}, {Query: "since:24h", View: "kill-switch"}, {Query: "tool:refund"}} {
+	for _, sv := range []SearchView{{Query: "since:2026-12-01 until:2026-12-03"}, {Query: "since:24h", View: "kill-switch"}, {Query: "tool:refund"},
+		{Query: "since:10m"}, {Query: "since:11m"}} {
 		if c, _, _ := s.volume(context.Background(), sv, now); len(c.Cols) != 0 {
 			t.Errorf("%+v draws no chart", sv)
 		}
@@ -160,5 +161,21 @@ func TestActivityPageShowsVolumeAndBlocked(t *testing.T) {
 		if !strings.Contains(b, want) {
 			t.Errorf("activity misses %q", want)
 		}
+	}
+}
+
+// TestSentencesIsolateNames: a name from a request may carry a direction
+// override (U+202E); each phrase is its own bdi, so the override cannot
+// reorder the verb or the other names of the sentence.
+func TestSentencesIsolateNames(t *testing.T) {
+	s, _ := newServer(t, newFake(), Auth{LocalToken: "tok"})
+	e := sayEvent(evToolCall, actBlock, "spiffe://x/ns/a/bot\u202e", "", "refund\u202e", "billing\u202e", "", "", false)
+	var b strings.Builder
+	if err := s.pages[pageActivity].ExecuteTemplate(&b, "says", e.Says); err != nil {
+		t.Fatal(err)
+	}
+	want := `<b title="spiffe://x/ns/a/bot\u202e"><bdi>bot\u202e</bdi></b><bdi> called </bdi><b><bdi>refund\u202e</bdi></b><bdi> on billing\u202e</bdi>`
+	if want = strings.ReplaceAll(want, `\u202e`, "\u202e"); b.String() != want {
+		t.Fatalf("got  %s\nwant %s", b.String(), want)
 	}
 }

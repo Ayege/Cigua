@@ -56,7 +56,7 @@ type Event struct {
 	Current   bool
 }
 
-// Text is the sentence as plain text, for headings and titles.
+// Text is the sentence as plain text.
 func (e Event) Text() string {
 	var b strings.Builder
 	for _, p := range e.Says {
@@ -666,6 +666,11 @@ func (s *Server) volume(ctx context.Context, sv SearchView, now time.Time) (Char
 		n = 14
 	}
 	step := (span / time.Duration(n)).Truncate(time.Minute)
+	if step < time.Minute {
+		// since:10m or 11m: steps under a minute truncate to nothing, and
+		// every column but the last would count an empty range.
+		return Chart{}, nil, ""
+	}
 	rest := stripTime(sv.Query)
 	start := now.UTC().Truncate(step).Add(-time.Duration(n-1) * step)
 	buckets := make([]Bucket, n)

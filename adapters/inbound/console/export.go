@@ -104,16 +104,25 @@ func writeExport(w http.ResponseWriter, q url.Values, page string, body any, now
 // and sort of the pages (and path-like ids of detail pages). Anything else
 // in the URL is dropped, so a crafted link cannot put its own text into the
 // page through the download links.
-var exportKeys = []string{"q", "action", fieldActor, "agent", fieldCategory, keyDefault, "detector", "dir", "gate", "kind",
-	"name", "ns", "protocol", "result", keyRisk, "session", keySeverity, fieldSince, "sort", "source", keyState, "status", "suite", keyTrust, "view"}
+// A filter's several values (?k=a&k=b) and its "is not" (?op.k=not) are
+// kept too, and the alerts page's tab, so the download is never wider than
+// the page, nor its inverse.
+var exportKeys = []string{"q", "action", fieldActor, "agent", keyApprover, keyBy, fieldCategory, fieldClass, keyDefault, "detector", "dir",
+	keyExpires, "gate", "kind", "name", "ns", "protocol", "result", keyRisk, "server", "session", keySeverity, fieldSince, "sort", "source",
+	keyState, "status", "suite", keyTab, "tool", keyTrust, "view"}
 
 // exportHref is the download link of a table in format, with the page's
 // filters.
 func exportHref(q url.Values, table, format string) string {
 	v := url.Values{}
 	for _, k := range exportKeys {
-		if x := q.Get(k); x != "" {
-			v.Set(k, x)
+		for _, x := range q[k] {
+			if x != "" {
+				v.Add(k, x)
+			}
+		}
+		if q.Get("op."+k) == "not" {
+			v.Set("op."+k, "not")
 		}
 	}
 	v.Set("format", format)

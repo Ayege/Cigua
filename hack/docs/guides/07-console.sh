@@ -107,7 +107,7 @@ code="$(curl -s -b "$WORK/jar" -o /dev/null -w '%{http_code}' -H "Origin: $UI" \
 [ "$code" = 303 ] || fail "approve answered $code, want 303"
 OUT="$(page /approvals)"
 contains "No call waits for a decision."
-contains "Approved refund on billing bot-1 local customer confirmed by phone"
+contains "Approved refund on billing bot-1 local via oncall customer confirmed by phone"
 OUT="$(toolcall)"; printf '%s\n' "$OUT"
 contains '"action":"allow"'
 contains "\"approval_id\":\"$id\""

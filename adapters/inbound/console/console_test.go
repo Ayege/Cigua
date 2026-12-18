@@ -201,7 +201,7 @@ var (
 var pages = map[string][]string{
 	"/": {fmt.Sprintf("of %d", pageTotal), "10% blocked", "Verdicts per hour", "Needs attention", "1 tool call waits for a human decision", "CG-POS-010",
 		"Riskiest assets", "vllm", "Malicious package", "Most frequent detections", "detection%3ACG-TOX-001", fmt.Sprintf("%d not measured", pageUnmeasured), "Finish setup", `class="btn btn-sm btn-primary"`},
-	"/approvals":                         {"Approve once</button>", "sha256:", "Recent decisions", `<span class="trunc">alice</span>`, `title="ok">ok</span>`, "Exact arguments", "All waiting", "Why was this held?"},
+	"/approvals":                         {"Approve once</button>", "sha256:", "Recent decisions", `>alice <span class="muted">via console</span></span>`, `title="ok">ok</span>`, "Exact arguments", "All waiting", "Why was this held?"},
 	"/alerts":                            {"1 rule is firing. 1 mute hides findings from alerts.", `aria-current="page">Firing <span class="tab-n">1</span>`, "slack", "Can fire again", "1 or more in 10m"},
 	"/alerts?tab=rules":                  {"quiet-rule", ">Quiet</span>", ">Firing</span>", "Last fired", "No channel"},
 	"/alerts?tab=muted":                  {"agent:spiffe://x/test", "amy", ">Soon</span>", "1 expired mute", "open=mute%3Asup-1"},
@@ -210,7 +210,7 @@ var pages = map[string][]string{
 	"/sources":                           {"Findings store", "connected", "not connected", "--prometheus URL", "http://store", `href="/detectors">Coverage</a>`},
 	"/findings":                          {"CG-PI-001", "Download", "high-severity-24h", "severity%3Ahigh"},
 	"/activity":                          {"Changes by people", "2 events", "Newest first, times in UTC", "Decision"},
-	"/activity?agent=spiffe:%2F%2Fx%2Fa": {"Called <b>send</b> on mail", "tainted:to", "CG-PI-001", ">Today<", "Stop this agent"},
+	"/activity?agent=spiffe:%2F%2Fx%2Fa": {"<bdi>Called </bdi><b><bdi>send</bdi></b><bdi> on mail</bdi>", "tainted:to", "CG-PI-001", ">Today<", "Stop this agent"},
 	"/quarantines":                       {"spiffe://x/a", "billing/refund", "cigua agent release"},
 	"/agents":                            {"support", "rogue-agent", "CG-POS-010"},
 	"/agents/support":                    {`aria-label="Breadcrumb"`, "<h1>support</h1>", "Require approval", "quarantined", "billing/refund", "Timeline of"},

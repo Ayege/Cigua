@@ -28,8 +28,9 @@
         <input type="hidden" name="csrf" value="{{$csrf}}">{{if $watch}}<input type="hidden" name="watch" value="1">{{end}}
         <label class="sr" for="reason-{{.ID}}">Reason, needed to deny and recorded with your name</label>
         <input id="reason-{{.ID}}" type="text" name="reason" maxlength="500" required placeholder="Reason, needed to deny" autocomplete="off">
-        <button formaction="/approvals/{{.ID}}/approve" formnovalidate class="btn btn-primary">{{if .Privileged}}Review and approve{{else}}Approve once{{end}}</button>
+        {{/* Deny comes first: Enter in the reason field submits the first button, and must never approve. */}}
         <button formaction="/approvals/{{.ID}}/deny" class="btn btn-danger">Deny</button>
+        <button formaction="/approvals/{{.ID}}/approve" formnovalidate class="btn btn-primary">{{if .Privileged}}Review and approve{{else}}Approve once{{end}}</button>
       </form>
       {{else}}<p class="quiet">You can see this call but not decide it: your account is not in an approver group.</p>{{end}}
       <details class="tech"><summary>Technical details</summary>
@@ -50,7 +51,7 @@
   <table class="table"><caption class="sr">Recently decided approvals, newest first</caption>
   <thead><tr><th scope="col" class="w-verdict">Status</th><th scope="col">Tool</th><th scope="col" class="w-agent">Agent</th><th scope="col" class="w-id">Decided by</th><th scope="col">Reason</th><th scope="col" class="w-time">When</th></tr></thead><tbody>
   {{range $b.Decisions}}<tr><td>{{template "status" (print .Status)}}</td><td><span class="trunc" title="{{.Server}}/{{.Tool}}">{{.Tool}} <span class="muted">on {{.Server}}</span></span></td>
-  <td><a class="trunc" href="/activity?agent={{.Agent}}" title="{{.Agent}}">{{agentName .Agent}}</a></td><td><span class="trunc">{{.Who}}</span></td><td><span class="trunc" title="{{.Why}}">{{.Why}}</span></td>
+  <td><a class="trunc" href="/activity?agent={{.Agent}}" title="{{.Agent}}">{{agentName .Agent}}</a></td><td><span class="trunc" title="{{.Who}}{{with .Key}} with the approver key {{.}}{{end}}">{{.Who}}{{with .Key}} <span class="muted">via {{.}}</span>{{end}}</span></td><td><span class="trunc" title="{{.Why}}">{{.Why}}</span></td>
   <td><time title="{{stamp .When}}">{{template "ago" .When}}</time></td></tr>{{end}}
   </tbody></table></div>
   {{template "export" (list $.Query "decided" "decisions")}}

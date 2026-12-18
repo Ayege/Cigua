@@ -99,6 +99,39 @@ func TestApprovalCardDecidesInOneScreen(t *testing.T) {
 	}
 }
 
+// TestDecidedByNamesTheKey: the console's tag is text in the reason, which
+// any approver key can write, so the key the guard recorded stays on the
+// page beside the name the tag gives.
+func TestDecidedByNamesTheKey(t *testing.T) {
+	d := newFake()
+	d.approvals = append(d.approvals, domain.Approval{ID: "ap-9", Status: domain.ApprovalApproved, Agent: "spiffe://x/a", Server: "billing", Tool: "refund",
+		Approver: "oncall", Reason: ApproverTag("alice") + "looks fine", Created: time.Now().Add(-time.Hour), Decided: time.Now()})
+	_, h, hdr := local(t, d)
+	b := do(h, "GET", "/approvals", nil, hdr).Body.String()
+	for _, want := range []string{`alice <span class="muted">via console</span>`, `alice <span class="muted">via oncall</span>`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	v := FilterApprovals(BuildApprovals([]domain.Approval{{ID: "cli", Status: domain.ApprovalDenied, Approver: "oncall", Reason: "no"}}), url.Values{}, nil, "", time.Now())
+	if v.Decisions[0].Who != "oncall" || v.Decisions[0].Key != "" {
+		t.Fatalf("an untagged decision names its key once: %+v", v.Decisions[0])
+	}
+}
+
+// TestEnterInTheReasonNeverApproves: pressing Enter in a form submits its
+// first button, so Deny comes before Approve (and Deny needs the reason).
+func TestEnterInTheReasonNeverApproves(t *testing.T) {
+	_, h, hdr := local(t, newFake())
+	b := do(h, "GET", "/approvals", nil, hdr).Body.String()
+	form := b[strings.Index(b, `<form method="post" class="decide">`):]
+	form = form[:strings.Index(form, "</form>")]
+	deny, approve := strings.Index(form, `formaction="/approvals/ap-1/deny"`), strings.Index(form, `formaction="/approvals/ap-1/approve"`)
+	if deny < 0 || approve < 0 || deny > approve {
+		t.Fatalf("the first button of the decision form must deny: %s", form)
+	}
+}
+
 func TestFilterBarCountAgreesWithTotal(t *testing.T) {
 	chip := []Chip{{Key: "q", Value: "refund"}}
 	for _, c := range []struct {

@@ -81,6 +81,45 @@ func TestDownloadsAreSafe(t *testing.T) {
 	if got != "?format=csv&q=x&table=assets" {
 		t.Fatalf("exportHref: %s", got)
 	}
+	// "is not" stays "not" and nothing else: a crafted op. value is dropped.
+	if got := exportHref(url.Values{"op.agent": {"<b>"}, "agent": {"a"}}, "decided", "csv"); got != "?agent=a&format=csv&table=decided" {
+		t.Fatalf("exportHref: %s", got)
+	}
+}
+
+// TestDownloadsKeepTheBarsFilters downloads each table with the link the
+// filtered page builds (exportHref): the redesign's filters (several values,
+// "is not", tool class, the alerts tab) must reach the download, or it holds
+// rows the page leaves out, or exactly the ones it excludes.
+func TestDownloadsKeepTheBarsFilters(t *testing.T) {
+	_, h := newServer(t, newFake(), Auth{IdentityHeader: "X-User"})
+	rows := func(page, table string) int {
+		t.Helper()
+		path, raw, _ := strings.Cut(page, "?")
+		q, err := url.ParseQuery(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		href := exportHref(q, table, fmtCSV)
+		recs, err := csv.NewReader(strings.NewReader(do(h, "GET", path+href, nil, alice).Body.String())).ReadAll()
+		if err != nil {
+			t.Fatalf("%s %s: %v", page, href, err)
+		}
+		return len(recs) - 1
+	}
+	for page, want := range map[string]int{
+		"/approvals": 1, // ap-0
+		"/approvals?agent=spiffe://x/a&op.agent=not":       0, // the page excludes the only agent
+		"/approvals?class=privileged":                      0, // no tool is classed privileged
+		"/approvals?agent=spiffe://x/b&agent=spiffe://x/a": 1,
+	} {
+		if got := rows(page, "decided"); got != want {
+			t.Errorf("%s: the download has %d decided rows, the page %d", page, got, want)
+		}
+	}
+	if got := rows("/alerts?tab=muted", "suppressions"); got != 2 {
+		t.Errorf("muted tab: the download has %d mutes, the page 2", got)
+	}
 }
 
 func TestPageFilters(t *testing.T) {

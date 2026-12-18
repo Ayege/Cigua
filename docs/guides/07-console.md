@@ -192,9 +192,10 @@ full SPIFFE id is under **Technical details**), the tool's class, and the
 
 Check the arguments: they are what will run. Type a reason, for example
 `customer confirmed by phone`, and select **Approve once**. A denial needs a
-reason; an approval does not. The call moves to **Recent decisions** with
-you (`local`) under **Decided by** and your reason. The guard records the
-console's approver key, `oncall`, with your name in the reason.
+reason; an approval does not (Enter in the reason field denies, so select
+the button). The call moves to **Recent decisions** with `local via oncall`
+under **Decided by**, and your reason. The guard records the console's
+approver key, `oncall`, with your name in the reason; the page names both.
 
 Back in the third terminal, run the same `curl` command again. This time the
 guard allows it:

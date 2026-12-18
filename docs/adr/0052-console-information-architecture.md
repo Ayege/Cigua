@@ -92,7 +92,7 @@ audited command line.
   light/dark behavior.
 - Without JavaScript there are no keyboard shortcuts (j/k, ⌘K), no column
   reordering, no bulk selection, and filter forms need a submit button.
-  Adding a small script is an open decision (backlog B335).
+  Adding a small script is an open decision (feature backlog B335, B621).
 - Some requested views need data the findings store does not have: an
   owner, a status, an environment, an assignee. They wait for store fields
   (B337) and are not faked from other fields.

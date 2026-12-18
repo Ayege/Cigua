@@ -40,7 +40,7 @@
 </div>
 
 {{with $a.Open}}{{$v := .}}{{$e := $a.OpenEvent}}<aside class="drawer" aria-labelledby="dr-h">
-  <div class="drawer-head"><div><span class="kicker"><span class="ev-ico {{$e.Icon}}" aria-hidden="true"></span>{{$e.Label}}</span><h2 id="dr-h">{{$e.Text}}</h2></div>{{template "drawer-close" $a.Closed}}</div>
+  <div class="drawer-head"><div><span class="kicker"><span class="ev-ico {{$e.Icon}}" aria-hidden="true"></span>{{$e.Label}}</span><h2 id="dr-h">{{template "says" $e.Says}}</h2></div>{{template "drawer-close" $a.Closed}}</div>
   {{if $v.Error}}<p class="notice bad">The findings store did not answer: {{$v.Error}}</p>{{else}}
   {{with $v.Why}}{{if .Outcome}}<p><strong>{{.Outcome}}</strong></p>{{end}}{{with .Why}}<ul class="why-list">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}
   {{template "record-facts" $v}}
@@ -59,8 +59,10 @@
 {{end}}
 {{end}}
 
-{{/* A sentence of Phrases. */}}
-{{define "says"}}{{range .}}{{if .Strong}}<b{{with .Title}} title="{{.}}"{{end}}>{{.Text}}</b>{{else}}{{.Text}}{{end}}{{end}}{{end}}
+{{/* A sentence of Phrases. Each phrase is isolated (bdi): agent, tool, server
+     and route names come from requests, and a direction override in one must
+     not reorder the rest of the sentence. */}}
+{{define "says"}}{{range .}}{{if .Strong}}<b{{with .Title}} title="{{.}}"{{end}}><bdi>{{.Text}}</bdi></b>{{else}}<bdi>{{.Text}}</bdi>{{end}}{{end}}{{end}}
 
 {{/* One timeline line: an event, or a folded run of like events. */}}
 {{define "ev-group"}}{{if eq .N 1}}{{template "ev" .Lead}}{{else}}<li class="ev ev-fold{{if eq .Worst "block"}} is-bad{{end}}">

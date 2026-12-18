@@ -26,10 +26,13 @@ type Held struct {
 }
 
 // Decision is a decided approval: who decided, and the reason they gave.
+// Who comes from the console's tag in the reason when there is one; any
+// holder of an approver key can write that tag, so Key names the key the
+// guard recorded whenever it is not Who.
 type Decision struct {
 	domain.Approval
-	Who, Why string
-	When     time.Time
+	Who, Why, Key string
+	When          time.Time
 }
 
 // Approval filter keys and values.
@@ -207,7 +210,11 @@ func FilterApprovals(v ApprovalsView, q url.Values, classes map[string]string, m
 		if when.IsZero() {
 			when = a.Created
 		}
-		v.Decisions = append(v.Decisions, Decision{Approval: a, Who: who, Why: why, When: when})
+		d := Decision{Approval: a, Who: who, Why: why, When: when}
+		if a.Approver != who {
+			d.Key = a.Approver
+		}
+		v.Decisions = append(v.Decisions, d)
 	}
 	v.Decided = dec
 	v.Filters.Shown = len(v.Pending) + len(v.Decided)
