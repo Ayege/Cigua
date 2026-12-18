@@ -114,8 +114,15 @@ func abbrev(p, name string, n int) bool { return len(p) >= n && strings.HasPrefi
 // commands are runners of their own, named by their subcommand, that read
 // the name they are given by their createRule (B416).
 var managerRunners = map[string]string{"npm exec": "npx", "npm x": "npx", "pnpm dlx": "pnpx", "yarn dlx": "npx", "bun x": "bunx",
-	"npm init": "npm init", "npm create": "npm init", "npm innit": "npm init", "pnpm create": "pnpm create",
+	npmInit: npmInit, "npm create": npmInit, "npm innit": npmInit, "pnpm create": "pnpm create",
 	"yarn create": "yarn create", "bun create": "bun create"}
+
+// npmInit is the runner npm init, npm create and npm innit act as;
+// flagPython is the interpreter flag of the Python tools.
+const (
+	npmInit    = "npm init"
+	flagPython = "--python"
+)
 
 // createRule is how a create command (npm init foo) names the package it
 // fetches and runs from the name it is given: create-foo, @scope/create-foo
@@ -199,7 +206,8 @@ var (
 	npmPackageFlags = []string{"--package", "-p"}
 	npmValueFlags   = []string{"--registry", "--cache", "--userconfig", "--prefix", "--workspace", "-w"}
 	pipIndexFlags   = []string{"--index-url", "-i"}
-	uvValueFlags    = append([]string{"--python", "-p", "--with-editable", "--with-requirements", "--index",
+	pipxValueFlags  = append([]string{flagPython, "--pip-args"}, pipIndexFlags...)
+	uvValueFlags    = append([]string{flagPython, "-p", "--with-editable", "--with-requirements", "--index",
 		"--default-index", "--extra-index-url", "--find-links", "-f", "--directory", "--env-file"}, pipIndexFlags...)
 )
 
@@ -214,11 +222,11 @@ var managerValueFlags = func() map[string][]string {
 		"--store-dir", "--reporter", "--cwd", "--cache-folder", "--modules-folder", "--global-folder",
 		"--network-timeout", "--mutex", "--config", "--env-file"}, append(npmPackageFlags, npmValueFlags...)...)
 	pip := []string{"--proxy", "--log", "--cert", "--client-cert", "--cache-dir", "--timeout", "--retries",
-		"--exists-action", "--trusted-host", "--python", "--keyring-provider", "--use-feature", "--use-deprecated"}
+		"--exists-action", "--trusted-host", "--keyring-provider", "--use-feature", "--use-deprecated", flagPython}
 	return map[string][]string{
 		"npm": npm, "pnpm": npm, "yarn": npm, "bun": npm, "pip": pip, "pip3": pip,
 		"uv":     append([]string{"--project", "--cache-dir", "--config-file", "--color", "--allow-insecure-host"}, uvValueFlags...),
-		"pipx":   {"--python", "--pip-args", "--spec"},
+		"pipx":   append([]string{"--spec"}, pipxValueFlags...),
 		"poetry": {"-C", "--directory", "-P", "--project"},
 		"cargo":  {"-Z", "--config", "--color", "-C"},
 		"go":     {"-C"},
@@ -272,10 +280,10 @@ var packageRunners = map[string]packageRunner{
 	"pnpx": {eco: domain.EcosystemNPM, pkgFlags: npmPackageFlags[:1], valueFlags: npmValueFlags}, // pnpm dlx takes no -p
 	"uvx":  {eco: domain.EcosystemPyPI, pkgFlags: []string{"--from"}, withFlags: []string{"--with", "-w"}, valueFlags: uvValueFlags},
 	"uv":   {eco: domain.EcosystemPyPI, sub: []string{"tool", "run"}, pkgFlags: []string{"--from"}, withFlags: []string{"--with", "-w"}, valueFlags: uvValueFlags},
-	"pipx": {eco: domain.EcosystemPyPI, sub: []string{"run"}, pkgFlags: []string{"--spec"}, valueFlags: append([]string{"--python", "--pip-args"}, pipIndexFlags...)},
+	"pipx": {eco: domain.EcosystemPyPI, sub: []string{"run"}, pkgFlags: []string{"--spec"}, valueFlags: pipxValueFlags},
 	// The create commands (managerRunners). npm init and yarn create take
 	// --package/-p for a package to install beside the create- one.
-	"npm init":    {eco: domain.EcosystemNPM, withFlags: npmPackageFlags, valueFlags: npmValueFlags, create: createNPM},
+	npmInit:       {eco: domain.EcosystemNPM, withFlags: npmPackageFlags, valueFlags: npmValueFlags, create: createNPM},
 	"yarn create": {eco: domain.EcosystemNPM, withFlags: npmPackageFlags, valueFlags: npmValueFlags, create: createKeep},
 	"pnpm create": {eco: domain.EcosystemNPM, valueFlags: npmValueFlags, create: createKeep},
 	"bun create":  {eco: domain.EcosystemNPM, valueFlags: npmValueFlags, create: createBun},
