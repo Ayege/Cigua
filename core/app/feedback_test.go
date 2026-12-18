@@ -290,3 +290,109 @@ func TestFeedbackMassFalsePositives(t *testing.T) {
 		})
 	}
 }
+
+// TestFeedbackFloodAcrossReporters (B494): the burst counts one reporter, so
+// a flood split over many reporter keys, each under FeedbackBurst, used to
+// pass with one reviewer. The cases on one id with one label, from any
+// reporters, within the window need two once there are FeedbackVolume of
+// them; one reporter's cases on any id need two once there are
+// FeedbackReporterVolume, so a flood split across ids does not escape the
+// per-id burst either.
+func TestFeedbackFloodAcrossReporters(t *testing.T) {
+	ctx := context.Background()
+	var entries []domain.CatalogEntry // medium ids only: a high one needs two reviewers anyway
+	for _, id := range []domain.DetectionID{"CG-DLP-001", "CG-DLP-002", "CG-DLP-003", "CG-DLP-004", "CG-DLP-005", "CG-DLP-006"} {
+		entries = append(entries, domain.CatalogEntry{ID: id, Title: string(id), Category: domain.CategorySensitiveData, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2004})
+	}
+	cat, err := domain.NewCatalog(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newUC := func() *Feedback {
+		return &Feedback{Store: &fakes.Feedback{}, Catalog: cat, Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
+	}
+	add := func(uc *Feedback, label domain.FeedbackLabel, id domain.DetectionID, reporter string, n int) {
+		t.Helper()
+		if _, err := uc.Add(ctx, domain.FeedbackCase{Label: label, DetectionID: id, Reporter: reporter, Content: fmt.Sprintf("benign text %d", n)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	quorums := func(uc *Feedback) (one, two int) {
+		t.Helper()
+		all, err := uc.List(ctx, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range all {
+			if c.Quorum.Reviewers == 1 {
+				one++
+			} else {
+				two++
+			}
+		}
+		return one, two
+	}
+
+	// Many keys, none near FeedbackBurst: below the volume one reviewer is
+	// enough, at it every case needs two.
+	for _, tc := range []struct {
+		n        int
+		wantTwo  int
+		wantReas string
+	}{{FeedbackVolume - 1, 0, ""}, {FeedbackVolume, FeedbackVolume, "reports on CG-DLP-001 within 7 days from all reporters"}} {
+		uc := newUC()
+		for i := range tc.n {
+			add(uc, domain.FeedbackFalsePositive, "CG-DLP-001", fmt.Sprintf("key-%d", i%5), i) // 5 keys, under the burst each
+		}
+		if _, two := quorums(uc); two != tc.wantTwo {
+			t.Fatalf("%d cases from 5 reporters: %d need two reviewers, want %d", tc.n, two, tc.wantTwo)
+		}
+		if tc.wantReas != "" {
+			all, _ := uc.List(ctx, "")
+			if r := strings.Join(all[0].Quorum.Reasons, "; "); !strings.Contains(r, tc.wantReas) {
+				t.Fatalf("reasons %q, want %q", r, tc.wantReas)
+			}
+		}
+	}
+
+	// The other label, and the same label on another id, do not add up.
+	uc := newUC()
+	for i := range FeedbackVolume - 1 {
+		add(uc, domain.FeedbackFalsePositive, "CG-DLP-001", fmt.Sprintf("key-%d", i), i)
+	}
+	add(uc, domain.FeedbackMissed, "CG-DLP-001", "other", 100)
+	add(uc, domain.FeedbackFalsePositive, "CG-DLP-002", "other", 101)
+	if _, two := quorums(uc); two != 0 {
+		t.Fatalf("a case of another label or id counted toward the volume: %d need two", two)
+	}
+
+	// The window: a case past it does not add up; one inside it does.
+	uc = newUC()
+	for i := range FeedbackVolume - 1 {
+		add(uc, domain.FeedbackFalsePositive, "CG-DLP-001", fmt.Sprintf("key-%d", i), i)
+	}
+	uc.Clock = fakes.Clock{T: t0.Add(FeedbackBurstWindow + time.Hour)}
+	add(uc, domain.FeedbackFalsePositive, "CG-DLP-001", "late", 200)
+	if _, two := quorums(uc); two != 0 {
+		t.Fatalf("a case past the window counted toward the volume: %d need two", two)
+	}
+	uc.Clock = fakes.Clock{T: t0.Add(FeedbackBurstWindow - time.Hour)}
+	add(uc, domain.FeedbackFalsePositive, "CG-DLP-001", "edge", 201)
+	if _, two := quorums(uc); two != FeedbackVolume {
+		t.Fatalf("a case inside the window did not count: %d need two, want %d", two, FeedbackVolume)
+	}
+
+	// One reporter splitting its flood across ids, each id under the burst.
+	uc = newUC()
+	ids := []domain.DetectionID{"CG-DLP-001", "CG-DLP-002", "CG-DLP-003", "CG-DLP-004", "CG-DLP-005", "CG-DLP-006"}
+	for i := range FeedbackReporterVolume - 1 {
+		add(uc, domain.FeedbackFalsePositive, ids[i%len(ids)], "mallory", i)
+	}
+	if _, two := quorums(uc); two != 0 {
+		t.Fatalf("%d cases of one reporter over %d ids: %d need two, want none", FeedbackReporterVolume-1, len(ids), two)
+	}
+	add(uc, domain.FeedbackFalsePositive, "CG-DLP-001", "mallory", 300)
+	if one, two := quorums(uc); one != 0 || two != FeedbackReporterVolume {
+		t.Fatalf("a reporter's flood split across ids: %d need one, %d need two; want all %d to need two", one, two, FeedbackReporterVolume)
+	}
+}
