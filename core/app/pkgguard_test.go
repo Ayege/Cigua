@@ -170,6 +170,36 @@ func TestParseInstallsRunners(t *testing.T) {
 		{"npm init -y", nil},
 		{"npm initialize foo", nil},
 		{"pnpm init foo; yarn init foo; bun init foo", nil},
+		// B417: a manager's own flags may come before its subcommand. A
+		// flag it takes a value with takes the next word; a flag that only
+		// abbreviates one (npm reads --regi as --registry) is read both ways.
+		{"npm --yes exec evil", []string{"npm evil evil"}},
+		{"npm -y exec x-pkg evil", []string{"npm x-pkg x-pkg"}},
+		{"npm --prefix /x exec evil", []string{"npm evil evil"}},
+		{"npm --cache exec exec evil", []string{"npm evil evil"}},
+		{"npm --yes true exec evil", []string{"npm evil evil"}},
+		{"npm --regi exec exec evil", []string{"npm exec exec", "npm evil evil"}},
+		{"npm --loglevel warn install evil", []string{"npm evil evil"}},
+		{"npm -g i evil", []string{"npm evil evil"}},
+		{"npm --workspace=a create vite", []string{"npm create-vite vite"}},
+		{"pnpm --dir /x dlx evil", []string{"npm evil evil"}},
+		{"pnpm -C /x add evil", []string{"npm evil evil"}},
+		{"yarn --cwd /x dlx evil", []string{"npm evil evil"}},
+		{"yarn --cwd /x global add evil", []string{"npm evil evil"}},
+		{"bun --cwd=/x x evil", []string{"npm evil evil"}},
+		{"pip -q install evil", []string{"PyPI evil evil"}},
+		{"python -m pip --proxy http://p.example:3128 install evil", []string{"PyPI evil evil"}},
+		{"pip3 --disable-pip-version-check install evil", []string{"PyPI evil evil"}},
+		{"uv -q tool run evil", []string{"PyPI evil evil"}},
+		{"uv --directory /x pip install evil", []string{"PyPI evil evil"}},
+		{"uv --offline add evil", []string{"PyPI evil evil"}},
+		{"poetry -C /x add evil", []string{"PyPI evil evil"}},
+		{"cargo +nightly install evil-crate", []string{"crates.io evil-crate evil-crate"}},
+		{"go -C /x get example.com/evil/mod", []string{"Go example.com/evil/mod example.com/evil/mod"}},
+		{"go  get example.com/evil/mod", []string{"Go example.com/evil/mod example.com/evil/mod"}},
+		{"npm -v and npm --version", nil},
+		{"npm -y run build", nil},
+		{"use npm -g to install it", nil},
 		// pipx install takes several packages.
 		{"pipx install black ruff", []string{"PyPI black black", "PyPI ruff ruff"}},
 		// A runner's name must be a whole word.
@@ -429,6 +459,29 @@ func TestUnknownPackages(t *testing.T) {
 	for _, d := range (&PackageGuard{}).Detect(context.Background(), "pip install fastapi-llm-autotools-pro") {
 		if d.ID == IDUnknownPackage {
 			t.Fatal("no snapshot: no CG-CODE-004")
+		}
+	}
+}
+
+// TestParseInstallsManagerFlagsBounded (B417): every flag that may or may not
+// take a value doubles the readings of a command, but each reading of a
+// runner stops at its first package and only the first install command reads
+// to the end, so a hostile line of such flags is read in linear time and the
+// package after the last one is still found.
+func TestParseInstallsManagerFlagsBounded(t *testing.T) {
+	for _, c := range []struct{ unit, last string }{
+		{" --regi exec", " evil-last"},
+		{" --regi install", " evil-last"},
+		{" --regi exec -p", " evil-last"},
+	} {
+		text := "npm" + strings.Repeat(c.unit, 50_000) + c.last
+		start := time.Now()
+		got := ParseInstalls(text)
+		if d := time.Since(start); d > 20*time.Second {
+			t.Errorf("%q x 50000: %v", c.unit, d)
+		}
+		if len(got) == 0 || got[len(got)-1].Ref.Name != "evil-last" {
+			t.Errorf("%q x 50000: the last package is not read", c.unit)
 		}
 	}
 }

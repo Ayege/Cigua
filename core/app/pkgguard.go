@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"iter"
 	"maps"
 	"net"
 	"regexp"
@@ -325,16 +326,80 @@ type Install struct {
 	Tool string
 }
 
-// reInstall finds install commands and package runners; the runners come
-// from the launch reader's tables (installRunners, B373). A command ends at
-// a word boundary, so a word that only starts with one (npm initialize,
-// npm executes) names no package and npm init is not read as npm i (B416).
-var reInstall = regexp.MustCompile(`(?m)(?:^|[\s;&|(` + "`" + `$"'\\])` +
-	`(?P<cmd>(?:python3?\s+-m\s+)?pip3?\s+install|uv\s+pip\s+install|uv\s+add|poetry\s+add|pipx\s+install|` +
-	`(?:conda|mamba|micromamba)\s+install|` +
-	`npm\s+(?:install|i|add)|yarn\s+(?:global\s+)?add|pnpm\s+(?:add|install|i)|bun\s+(?:add|install|i)|` +
-	`cargo\s+(?:add|install)|go\s+(?:get|install)|gem\s+install|bundle\s+add|` + runnerAlts + `)\b` +
-	`(?P<args>(?:[ \t][^\n;&|]*)?)`)
+// installCommands are the commands that install the packages they name,
+// read by commandInstalls, by their command words.
+var installCommands = map[string]bool{"pip install": true, "pip3 install": true, "uv pip install": true,
+	"uv add": true, "poetry add": true, "pipx install": true, "conda install": true, "mamba install": true,
+	"micromamba install": true, "npm install": true, "npm i": true, "npm add": true, "yarn add": true,
+	"yarn global add": true, "pnpm add": true, "pnpm install": true, "pnpm i": true, "bun add": true,
+	"bun install": true, "bun i": true, "cargo add": true, "cargo install": true, "go get": true,
+	"go install": true, "gem install": true, "bundle add": true}
+
+// reInstall finds where an install command or a package runner may be
+// (installCommands, and installRunners from the launch reader's tables,
+// B373), with the manager's flags allowed before its subcommand (npm
+// --prefix /x exec, pip -q install, B417); ParseInstalls reads the words
+// after the manager with managerSubcommands, as the launch reader does. A
+// command ends at a word boundary, so a word that only starts with one (npm
+// initialize, npm executes) names no package and npm init is not read as
+// npm i (B416). Every command contains one of installHints, so the (usual)
+// text with none of them skips the expression.
+var reInstall, installHints = installPattern()
+
+// installPattern returns reInstall and installHints. A manager's
+// subcommands are tried longest first, so that none stops at a shorter one.
+// A command's hint is the longer of its manager and its last word (npm for
+// npm i, get for go get).
+func installPattern() (*regexp.Regexp, []string) {
+	subs := map[string][]string{} // manager -> the words after it
+	var hints []string
+	for c := range iterConcat(maps.Keys(installCommands), maps.Keys(installRunners)) {
+		name, rest, _ := strings.Cut(c, " ")
+		subs[name] = append(subs[name], rest)
+		hints = append(hints, slices.MaxFunc([]string{name, c[strings.LastIndexByte(c, ' ')+1:]}, func(a, b string) int { return len(a) - len(b) }))
+	}
+	const flags = `(?:[ \t]+[-+][^\s;&|]*(?:[ \t]+[^\s;&|+-][^\s;&|]*)?)*`
+	var alts []string
+	for _, name := range slices.Sorted(maps.Keys(subs)) {
+		rests := slices.SortedFunc(slices.Values(subs[name]), func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
+		if rests[0] == "" { // a runner of its own: npx reads its flags itself
+			alts = append(alts, regexp.QuoteMeta(name))
+			continue
+		}
+		for i, r := range rests {
+			rests[i] = strings.ReplaceAll(regexp.QuoteMeta(r), " ", `[ \t]+`)
+		}
+		alts = append(alts, regexp.QuoteMeta(name)+flags+`[ \t]+(?:`+strings.Join(rests, "|")+`)`)
+	}
+	re := regexp.MustCompile(`(?m)(?:^|[\s;&|(` + "`" + `$"'\\])(?P<cmd>` + strings.Join(alts, "|") + `)\b(?P<args>[^\n;&|]*)`)
+	slices.Sort(hints)
+	return re, shortestHints(slices.Compact(hints))
+}
+
+// iterConcat yields the values of each sequence in turn.
+func iterConcat[V any](seqs ...iter.Seq[V]) iter.Seq[V] {
+	return func(yield func(V) bool) {
+		for _, seq := range seqs {
+			for v := range seq {
+				if !yield(v) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// commandAt returns the command a manager's words start with, longest
+// first ("uv tool run"), and how many words after the manager it takes; ""
+// when they start none.
+func commandAt(manager string, words []string) (string, int) {
+	for n := min(2, len(words)); n >= 1; n-- {
+		if c := manager + " " + strings.Join(words[:n], " "); installCommands[c] || installRunners[c].eco != "" {
+			return c, n
+		}
+	}
+	return "", 0
+}
 
 // installRunners are the package runners the launch reader knows, by their
 // command words, single-spaced: each packageRunners entry with its
@@ -357,24 +422,6 @@ var installRunners = func() map[string]packageRunner {
 	return m
 }()
 
-// runnerAlts and runnerNames are how installRunners appear in reInstall and
-// installHints.
-var runnerAlts, runnerNames = runnerPattern()
-
-// runnerPattern returns the regular expression alternatives for
-// installRunners, longest first so that no runner stops at a shorter one,
-// and the names that start them.
-func runnerPattern() (alts string, names []string) {
-	cmds := slices.SortedFunc(maps.Keys(installRunners), func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
-	for i, c := range cmds {
-		name, _, _ := strings.Cut(c, " ")
-		names = append(names, name)
-		cmds[i] = strings.ReplaceAll(regexp.QuoteMeta(c), " ", `\s+`)
-	}
-	slices.Sort(names)
-	return strings.Join(cmds, "|"), slices.Compact(names)
-}
-
 // Flags whose next token is a value, not a package.
 var flagValue = map[string]bool{"-r": true, "--requirement": true, "-c": true, "--constraint": true, "-e": true,
 	"--editable": true, "-i": true, "--index-url": true, "--extra-index-url": true, "--default-index": true, "-f": true,
@@ -395,10 +442,6 @@ var sourceFlag = map[string]bool{"-i": true, "--index-url": true, "--extra-index
 // quoteChars are the quotes around a word or a flag value in free text,
 // backslash-escaped in a JSON string.
 const quoteChars = `"'\`
-
-// Every install command and runner contains one of these: the (usual) text
-// that names none of them skips the command regular expression.
-var installHints = shortestHints(append([]string{"install", "add", "npm i", "pnpm i", "bun i", "go get"}, runnerNames...))
 
 // shortestHints leaves out every hint that contains another, since text
 // that has it has the other too (npm covers "npm i" and pnpm).
@@ -430,9 +473,9 @@ func ParseInstalls(text string) []Install {
 		cmds = reInstall.FindAllStringSubmatchIndex(text, -1)
 	}
 	for _, m := range cmds {
-		cmd := strings.Join(strings.Fields(text[m[2]:m[3]]), " ")
-		tool, _, _ := strings.Cut(cmd, " ")
-		args, base := text[m[4]:m[5]], m[4]
+		tool := strings.Fields(text[m[2]:m[3]])[0]
+		base := m[2] + len(tool)
+		args := text[base:m[5]] // the manager's flags, its subcommand and its arguments
 		// Stop at the end of inline code or a shell comment.
 		if i := strings.IndexAny(args, "`#"); i >= 0 && !strings.HasPrefix(args[i:], "#egg=") {
 			args = args[:i]
@@ -450,42 +493,65 @@ func ParseInstalls(text string) []Install {
 			words[i] = strings.Trim(strings.TrimRight(strings.Trim(raw, quoteChars), "}),.:"), quoteChars)
 			ends[i] = base + tok[0] + strings.Index(raw, words[i]) + len(words[i])
 		}
-		first := len(out)
 		// addAt records the package spec val, which ends at byte end of
 		// text; add the one that ends word i.
 		addAt := func(end int, val string, ref domain.PackageRef, src string) {
 			out = append(out, Install{Ref: ref, Start: end - len(val), End: end, Direct: src, Tool: tool})
 		}
 		add := func(i int, val string, ref domain.PackageRef, src string) { addAt(ends[i], val, ref, src) }
-		index, direct := "", ""
-		if r, ok := installRunners[cmd]; ok {
-			r.read(words, func(i int, flag, val string, kind runnerArg) bool {
-				val = strings.TrimLeft(val, quoteChars) // --package="pkg"
-				switch kind {
-				case argValue:
-					if sourceFlag[flag] && strings.Contains(val, "://") {
-						index = val
-					}
-				case argWith:
-					at := ends[i] - len(val)
-					withSpecs(val, func(off int, spec string) {
-						if ref, src, ok := parsePackage(r.eco, spec); ok {
-							addAt(at+off+len(spec), spec, ref, src)
+		// read records the installs of one reading of the command, the words
+		// from start: by r for a package runner, else as tool's install
+		// command; the index and repository it names go to its own installs.
+		read := func(start int, r packageRunner, runner bool) {
+			first := len(out)
+			index, direct := "", ""
+			at := func(i int, val string, ref domain.PackageRef, src string) { add(start+i, val, ref, src) }
+			if !runner {
+				index, direct = commandInstalls(tool, words[start:], at)
+			} else {
+				r.read(words[start:], func(i int, flag, val string, kind runnerArg) bool {
+					val = strings.TrimLeft(val, quoteChars) // --package="pkg"
+					switch kind {
+					case argValue:
+						if sourceFlag[flag] && strings.Contains(val, "://") {
+							index = val
 						}
-					})
-				default:
-					if ref, src, ok := parsePackage(r.eco, r.spec(val)); ok {
-						add(i, val, ref, src)
+					case argWith:
+						end := ends[start+i] - len(val)
+						withSpecs(val, func(off int, spec string) {
+							if ref, src, ok := parsePackage(r.eco, spec); ok {
+								addAt(end+off+len(spec), spec, ref, src)
+							}
+						})
+					default:
+						if ref, src, ok := parsePackage(r.eco, r.spec(val)); ok {
+							at(i, val, ref, src)
+						}
 					}
+					return true
+				})
+			}
+			for i := first; i < len(out); i++ {
+				if out[i].Direct == "" {
+					out[i].Index, out[i].Direct = index, direct
 				}
-				return true
-			})
-		} else {
-			index, direct = commandInstalls(tool, words, add)
+			}
 		}
-		for i := first; i < len(out); i++ {
-			if out[i].Direct == "" {
-				out[i].Index, out[i].Direct = index, direct
+		if r, ok := installRunners[tool]; ok { // npx reads its own flags
+			read(0, r, true)
+			continue
+		}
+		// Each reading of the manager's flags that starts a command
+		// (managerSubcommands, B417); the first install command reads every
+		// word after it, so a later one would add nothing.
+		installed := false
+		for p := range managerSubcommands(tool, words) {
+			c, n := commandAt(tool, words[p:])
+			if r, ok := installRunners[c]; ok {
+				read(p+n, r, true)
+			} else if c != "" && !installed {
+				installed = true
+				read(p+n, packageRunner{}, false)
 			}
 		}
 	}
