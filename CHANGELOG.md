@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog, 2026-12-17)
+
+- `docs/backlog.md` holds rated defects (high, medium, low), and new rows
+  need a concrete failure scenario and a severity of high or medium.
+  Features moved to the roadmap's feature backlog; decisions and blocked
+  rows have their own sections. Ten rows closed as "won't fix" with a reason,
+  and six merged into others.
+
 ### Security (guard request and reply path, 2026-12-17)
 
 - A windowed stream the final pass redacts as one document goes out
