@@ -444,6 +444,24 @@ public repository.
   released before a late detection has already reached the client, so
   profiles that cannot accept this keep the default, buffered mode.
 
+- **The chat-template scan can be evaded.** The pickle scanner follows
+  literal values through a Jinja chat template, but a name built by an
+  operation it does not compute (a macro's output, a `{% set %}` block,
+  arithmetic on a string) still passes without CG-SC-001 (B565, the one
+  open row rated high).
+- **Pipe-to-shell in prompts and tool results.** `cigua-code-safety` blocks
+  `curl URL | sh` in replies and tool calls; in prompts and tool results
+  only the Coraza rule set looks, and it misses the plain form (B549).
+- **The Bench agentflow gate fails.** `make bench-gate` holds 10 of 19
+  benign sessions against a baseline of 6, so that CI job is red until the
+  suite is fixed or the baseline is recorded again (B615).
+
+**Backlog.** A backlog pass on 2026-12-17 and 2026-12-18 fixed and audited
+the open defects batch by batch: open rows went from 11 high, 46 medium and
+42 low to 1 high, 13 medium and 22 low. `go run ./hack/backlog stats` prints
+the current counts, and rows on hold name what they wait for (a decision, a
+cluster, a vendor account or an upstream release).
+
 **Next.** Open defects, each with a severity and a next step, are in the
 [backlog](docs/backlog.md), and features not yet in a phase are in the
 [roadmap](docs/roadmap.md#feature-backlog). The decisions behind them have a
@@ -468,6 +486,7 @@ contribution is a detector plugin:
 [write one in 30 minutes](docs/guides/10-write-a-detector-plugin.md).
 
 ```sh
+make test-changed  # vet, test and lint only the packages a change affects, plus the check that owns each changed path
 make ci          # CI's gates job: vet, arch-lint, maturity-gate, backlog-check, fuzz-gate, sdk-check, reference-check, actions-test, build, tests
 make lint        # golangci-lint with the depguard layer rules and gosec
 make docs-test   # run every guide end to end and check its output

@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (README, 2026-12-18)
+
+- The README's status section states the backlog counts after the pass of
+  2026-12-17 and 2026-12-18 and lists three more known gaps (B565, B549,
+  B615); its contributing section names `make test-changed`.
+
 ### Fixed (policy bundle errors, 2026-12-17)
 
 - A policy bundle that does not match its signed manifest names the missing,
