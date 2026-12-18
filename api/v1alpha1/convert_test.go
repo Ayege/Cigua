@@ -478,3 +478,36 @@ func TestWithThresholds(t *testing.T) {
 		t.Fatalf("changes = %+v", changes)
 	}
 }
+
+// B478: a grant id holds the AgentPolicy's namespace, so same-name policies
+// in two policy namespaces (ADR-0047) keep their own budgets; LegacyID is
+// the id counters were written under before. A grant name may not hold "/",
+// or one id could name two grants.
+func TestAgentPolicyGrantIDHoldsNamespace(t *testing.T) {
+	grant := func(ns, name string) (domain.Grant, error) {
+		p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, Grants: []Grant{{Name: name, Tools: []ToolRule{{Tool: "refund"}}, MaxCalls: 2}}}}
+		p.Name, p.Namespace = "support", ns
+		dp, err := p.ToDomain()
+		if err != nil {
+			return domain.Grant{}, err
+		}
+		return dp.Grants[0], nil
+	}
+	a, _ := grant("team-a", "refund")
+	b, _ := grant("team-b", "refund")
+	if a.ID != "team-a/support/refund" || b.ID != "team-b/support/refund" {
+		t.Fatalf("ids %q, %q: want the namespace in each", a.ID, b.ID)
+	}
+	if a.LegacyID != "support/refund" || b.LegacyID != "support/refund" {
+		t.Fatalf("legacy ids %q, %q: want the id before B478", a.LegacyID, b.LegacyID)
+	}
+	if a.GrantedBy != "AgentPolicy team-a/support" {
+		t.Fatalf("granted by %q: want the namespaced policy", a.GrantedBy)
+	}
+	if s, _ := grant("", "refund"); s.ID != "support/refund" || s.LegacyID != "" {
+		t.Fatalf("a policy without a namespace keeps its id: %q legacy %q", s.ID, s.LegacyID)
+	}
+	if _, err := grant("team-a", "x/y"); err == nil || !strings.Contains(err.Error(), "/") {
+		t.Fatalf("a grant name with \"/\" must be refused: %v", err)
+	}
+}

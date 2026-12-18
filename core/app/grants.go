@@ -157,6 +157,14 @@ func (l *GrantLedger) findShared(pol domain.AgentPolicy, call domain.ToolCall, c
 		if err != nil {
 			continue
 		}
+		lc, lf, err := l.legacyUses(ctx, g, call)
+		if err != nil {
+			continue
+		}
+		if lc > 0 && (calls == 0 || lf.Before(first)) {
+			first = lf
+		}
+		calls += lc
 		if calls > 0 && ((g.MaxCalls > 0 && calls >= g.MaxCalls) || (g.TTL > 0 && now.Sub(first) > g.TTL)) {
 			continue
 		}
@@ -185,7 +193,24 @@ func (l *GrantLedger) use(ctx context.Context, g domain.Grant, call domain.ToolC
 	if l.Store != nil {
 		sctx, cancel := context.WithTimeout(ctx, storeTimeout)
 		defer cancel()
-		ok, err := l.Store.Use(sctx, useOf(g, call), g.MaxCalls, g.TTL, l.Clock.Now())
+		now, maxCalls := l.Clock.Now(), g.MaxCalls
+		lc, lf, err := l.legacyUses(sctx, g, call)
+		if err != nil {
+			return false
+		}
+		if lc > 0 {
+			if g.TTL > 0 && now.Sub(lf) > g.TTL {
+				return false
+			}
+			// The claim on the new counter leaves room only for what the old
+			// one has not spent.
+			if maxCalls > 0 {
+				if maxCalls -= lc; maxCalls <= 0 {
+					return false
+				}
+			}
+		}
+		ok, err := l.Store.Use(sctx, useOf(g, call), maxCalls, g.TTL, now)
 		return err == nil && ok
 	}
 	l.mu.Lock()
@@ -225,6 +250,22 @@ func storeCtx() (context.Context, context.CancelFunc) {
 // maxCalls or the TTL since first use (B158).
 func useOf(g domain.Grant, call domain.ToolCall) ports.GrantUse {
 	return ports.GrantUse{GrantID: g.ID, Agent: call.Agent, Session: g.Session}
+}
+
+// legacyUses reads the counter an AgentPolicy grant wrote under its id
+// before the namespace was in it (domain.Grant.LegacyID, B478), so a budget
+// spent before an upgrade still counts; a grant without one has none. Two
+// same-name policies in two namespaces shared that counter, so it counts
+// against both. Only the shared store needs it: process memory starts empty
+// with the new binary. While old and new replicas run side by side, calls
+// racing on the two counters can pass maxCalls by the calls in flight.
+func (l *GrantLedger) legacyUses(ctx context.Context, g domain.Grant, call domain.ToolCall) (int, time.Time, error) {
+	if g.LegacyID == "" {
+		return 0, time.Time{}, nil
+	}
+	u := useOf(g, call)
+	u.GrantID = g.LegacyID
+	return l.Store.Uses(ctx, u)
 }
 
 // useKey is useOf as a map key of the in-memory ledger.

@@ -329,9 +329,23 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 		out.Containment = &domain.Containment{Enforce: c.Enforce}
 	}
 	out.RequireGrant = p.Spec.RequireGrant
+	policy := p.Name
+	if p.Namespace != "" {
+		policy = p.Namespace + "/" + p.Name
+	}
 	for _, g := range p.Spec.Grants {
-		dg := domain.Grant{ID: p.Name + "/" + g.Name, Name: g.Name, Tools: conv(g.Tools), MaxCalls: g.MaxCalls,
-			DataScopes: g.DataScopes, Session: g.Session, GrantedBy: "AgentPolicy " + p.Name}
+		// The id names the grant's counters: with the namespace in it,
+		// same-name policies in two policy namespaces (ADR-0047) keep budgets
+		// of their own, and a "/" in a grant name could make one id name two
+		// grants (B478).
+		if strings.Contains(g.Name, "/") {
+			return out, fmt.Errorf("grant %s: a grant name must not hold \"/\"", g.Name)
+		}
+		dg := domain.Grant{ID: policy + "/" + g.Name, Name: g.Name, Tools: conv(g.Tools), MaxCalls: g.MaxCalls,
+			DataScopes: g.DataScopes, Session: g.Session, GrantedBy: "AgentPolicy " + policy}
+		if p.Namespace != "" {
+			dg.LegacyID = p.Name + "/" + g.Name
+		}
 		if g.TTL != "" {
 			d, err := time.ParseDuration(g.TTL)
 			if err != nil || d <= 0 {
