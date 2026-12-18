@@ -154,3 +154,37 @@ for the direction asked about, at the moment asked about.
   no certificate for) shows as `configured`, which is the safe error (B452).
   Tests: `TestCoverageConfiguredOnlyIsNotCovered`,
   `TestCoverageInputsSeparateAnsweringFromConfigured`.
+
+## Amendment (2026-12-17): the guards say which plugins answered (B575)
+
+The operator cannot call the chart's detector plugins (`plugins.tls` gives it
+no SVID, the plugins accept the guard and the Bench job, and the
+`cigua-plugins` NetworkPolicy admits only those pods), so its review rated
+every one of them `configured`. Who may call the plugins is not widened.
+Instead the guards, which do call them, publish what answered:
+
+- `GRPCDetectors.Answers` lists the plugins that answered Describe, with the
+  ref and when. `Guard.PublishPluginStatus` patches them every minute into the
+  ConfigMap `cigua-plugin-status` (`kubestate.PluginStatus`: one key per
+  plugin, a JSON entry with version, ids, directions and `answeredAt`). It is
+  on with `-plugin-status` and `--state=kubernetes`; a failure is logged and
+  the entries age out.
+- `kubestate.PluginStatus.Read` returns only entries fresh within
+  `--plugin-status-max-age` (default 15 minutes: the plugins are asked again
+  every 5), not dated ahead, within size bounds, with valid directions and at
+  least one id. `CoverageFiles.Published` feeds them to `probe`: a plugin the
+  probe could not reach is rated on its entry (version, ids and directions,
+  as the guard counts it); a probe that answers always wins; an entry for a
+  plugin not in the plugins file is never read.
+- The guard's Role is `patch` on that one ConfigMap by name; the chart
+  creates it (empty) and Helm does not own its keys. The operator reads it
+  with the ConfigMap access it has.
+
+An entry is a claim by a guard (T276): whoever can patch the ConfigMap can
+make a plugin that does not answer read `covered` for the ids it names,
+until the entry is 15 minutes old. That changes the review's rating, not what
+a guard decides, and the same writer could change the guard's configuration
+in the same namespace. With `guard.state: memory` nothing is published and
+the plugins stay `configured`. Tests: `TestPluginStatus*`,
+`TestReviewRatesAPluginFromWhatTheGuardsPublished`,
+`TestReviewRatesFromAGuardsPublishedStatusUntilItIsStale`.

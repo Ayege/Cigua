@@ -142,6 +142,11 @@ spec:
             {{- end }}
             - -require-agent-policy={{ .Values.guard.requireAgentPolicy }}
             - -state={{ .Values.guard.state }}
+            {{- if eq .Values.guard.state "kubernetes" }}
+            # What its detector plugins answered, for the operator's policy
+            # review (B575): this ConfigMap, patched by the guard only.
+            - -plugin-status=cigua-plugin-status
+            {{- end }}
             - -plan-ttl={{ .Values.guard.plans.ttl }}
             - -plan-max={{ int .Values.guard.plans.max }}
             - -plan-max-per-agent={{ int .Values.guard.plans.maxPerAgent }}
@@ -431,6 +436,42 @@ metadata:
   annotations:
     helm.sh/resource-policy: keep
 {{- end }}
+---
+# The detector plugins accept the guard and the Bench job only, so the operator
+# cannot ask them to Describe themselves. Each guard says which of them
+# answered it, with the version, ids and directions they declared and when, in
+# this ConfigMap, and the operator's policy review reads it with the ConfigMap
+# access it has already (B575, T276). The guard may patch this one object and
+# nothing else: not create it, not read it, not touch another ConfigMap. Helm
+# owns the object and not its keys, so an upgrade keeps what the guards wrote.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cigua-plugin-status
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+data: {}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cigua-guard-plugin-status
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [cigua-plugin-status]
+    verbs: [patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cigua-guard-plugin-status
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "cigua.labels" . | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: cigua-guard-plugin-status}
+subjects: [{kind: ServiceAccount, name: cigua-guard, namespace: {{ .Release.Namespace }}}]
 {{- else if gt (int .Values.guard.replicas) 1 }}
 {{- fail "guard.state=memory with more than one replica splits approvals, grants and quarantines across replicas; use guard.state=kubernetes or guard.replicas=1" }}
 {{- end }}

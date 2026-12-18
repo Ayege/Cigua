@@ -32,9 +32,12 @@ var (
 // reconnect, and close everything on Close.
 // R is the runner's ref type; it is filled by the describe callback.
 type pluginSet[C any, R any] struct {
-	mu      sync.RWMutex
-	kind    string
-	refs    []R
+	mu   sync.RWMutex
+	kind string
+	refs []R
+	// at is when each plugin last gave an acceptable answer to Describe, the
+	// zero time before the first.
+	at      []time.Time
 	clients map[string]C
 	conns   []*grpc.ClientConn
 	stop    chan struct{}
@@ -72,6 +75,7 @@ func newPluginSet[C any, R any](ctx context.Context, kind string, specs []Plugin
 		s.conns = append(s.conns, conn)
 		s.clients[sp.Name] = newClient(conn)
 		s.refs = append(s.refs, placeholder(sp.Name))
+		s.at = append(s.at, time.Time{})
 		answered[i] = s.describeOne(ctx, i, sp.Name, describe)
 	}
 	for i, sp := range specs {
@@ -94,6 +98,7 @@ func (s *pluginSet[C, R]) describeOne(ctx context.Context, i int, name string, d
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.at[i] = time.Now()
 	if reflect.DeepEqual(s.refs[i], ref) {
 		return true
 	}
@@ -180,6 +185,14 @@ func (s *pluginSet[C, R]) list() []R {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return append([]R(nil), s.refs...)
+}
+
+// answers returns each plugin's ref and when it last answered Describe (the
+// zero time: never).
+func (s *pluginSet[C, R]) answers() ([]R, []time.Time) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return append([]R(nil), s.refs...), append([]time.Time(nil), s.at...)
 }
 
 // client returns the client for a plugin name.

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"github.com/ayege/cigua/adapters/inbound/k8s"
 	"github.com/ayege/cigua/adapters/outbound/argo"
 	"github.com/ayege/cigua/adapters/outbound/inventory"
+	"github.com/ayege/cigua/adapters/outbound/kubestate"
 	"github.com/ayege/cigua/adapters/outbound/opa"
 	"github.com/ayege/cigua/adapters/outbound/sys"
 	"github.com/ayege/cigua/api/v1alpha1"
@@ -52,6 +54,8 @@ func main() {
 	plugins := flag.String("plugins", "", "the guards' plugins `FILE`: the detectors and extractors the policy review rates coverage with (B308; empty: no detector or extractor plugins)")
 	pluginIndex := flag.String("plugin-index", "", "plugin index `FILE` with the ids each plugin covers (default "+wiring.PluginIndexDefault+")")
 	scorecards := flag.String("scorecards", "", "`DIR` of Bench scorecards the policy review rates detectors with (default "+wiring.ScorecardDirDefault+")")
+	pluginStatus := flag.String("plugin-status", "", "ConfigMap `NAME` in -namespace where the guards publish the detector plugins that answered them; the policy review rates a plugin it cannot call itself on that report (B575; empty: none is read)")
+	pluginStatusAge := flag.Duration("plugin-status-max-age", wiring.PluginStatusMaxAge, "how old a plugin's entry in -plugin-status may be and still count; an older one reads as configured")
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
 	wiring.NameLibraryFlags(flag.CommandLine)
@@ -120,14 +124,21 @@ func main() {
 		pol, err := opa.New()
 		must(err)
 		cat := catalog.Default()
+		files := wiring.CoverageFiles{Plugins: *plugins, Index: wiring.PluginIndexPath(*pluginIndex), Scorecards: wiring.ScorecardDir(*scorecards),
+			Probe: wiring.ProbeDetectors}
+		if *pluginStatus != "" {
+			status := &kubestate.PluginStatus{Reader: mgr.GetClient(), Namespace: *ns, Name: *pluginStatus}
+			files.Published = func(ctx context.Context) (map[string]ports.DetectorAnswer, error) {
+				return status.Read(ctx, time.Now(), *pluginStatusAge)
+			}
+		}
 		must(mgr.Add(&k8s.InventoryLoop{Client: mgr.GetClient(), Interval: *invEvery, Fallback: *ns, Unpublished: k8s.UnpublishedFindings(ctrlmetrics.Registry),
 			Discover: &app.DiscoverAssets{Clock: sys.Clock{}, Sources: []ports.InventorySource{&inventory.Kubernetes{Client: mgr.GetClient(), TrustDomain: *trustDomain, PolicyNamespaces: nss}},
 				Store: &inventory.AIAssets{Client: mgr.GetClient(), Namespace: *ns}},
 			Posture: &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}},
 			// Coverage gaps and weak settings of the policy objects, rated
 			// as `cigua coverage` rates them (ADR-0018 item 3, B308).
-			Policies: wiring.CoverageFiles{Plugins: *plugins, Index: wiring.PluginIndexPath(*pluginIndex), Scorecards: wiring.ScorecardDir(*scorecards),
-				Probe: wiring.ProbeDetectors}, PolicyNamespaces: nss,
+			Policies: files, PolicyNamespaces: nss,
 			ReviewFailed: k8s.PolicyReviewFailed(ctrlmetrics.Registry)}))
 	}
 	for _, r := range extraReconcilers {

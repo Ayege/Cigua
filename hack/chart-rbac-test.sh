@@ -98,5 +98,18 @@ check "a comma-separated string also works, trimmed, without duplicates" '[ "$(a
 spol=$(rbac Role cigua-operator-policies --set 'operator.policyNamespaces=policies\,platform')
 check "a comma-separated string gives one policy Role per namespace" '[ "$(echo "$spol" | cut -d: -f1 | sort | tr "\n" " ")" = "platform policies " ]'
 
+# The guards publish which detector plugins answered them in one ConfigMap,
+# for the operator's policy review (B575, T276): a guard may patch that one
+# object and nothing else, and the operator reads it with the ConfigMap access
+# it has. Without shared state there is no API access for it, and no flag.
+role=$(doc Role cigua-guard-plugin-status -n cigua-system)
+check "the guard may only patch the plugin status ConfigMap, by name" '[[ $role == *"resources: [configmaps]"* && $role == *"resourceNames: [cigua-plugin-status]"* && $role == *"verbs: [patch]"* ]] && [ "$(grep -c "^  - apiGroups" <<<"$role")" = 1 ]'
+check "the guard Role for shared state has no configmaps" '! has configmaps "$(strip "$(rbac Role cigua-guard-state)")"'
+check "the plugin status ConfigMap is rendered empty, for the guards to fill" '[[ $(doc ConfigMap cigua-plugin-status -n cigua-system) == *"data: {}"* ]]'
+check "the plugin status Role is bound to the guard's service account" '[[ $(doc RoleBinding cigua-guard-plugin-status -n cigua-system) == *"name: cigua-guard-plugin-status"*"name: cigua-guard, namespace: cigua-system"* ]]'
+check "the guard and the operator name the plugin status ConfigMap" '[ "$(flag plugin-status)" = "--plugin-status=cigua-plugin-status" ] && [ "$(helm template t "$C" -n cigua-system | grep -c -- "-plugin-status=cigua-plugin-status")" = 2 ]'
+mem=(--set guard.state=memory --set guard.replicas=1)
+check "with guard.state=memory there is no plugin status object, Role or flag" '[ -z "$(doc ConfigMap cigua-plugin-status -n cigua-system "${mem[@]}")" ] && [ -z "$(doc Role cigua-guard-plugin-status -n cigua-system "${mem[@]}")" ] && ! helm template t "$C" -n cigua-system "${mem[@]}" | grep -q -- "plugin-status"'
+
 [ $fail -eq 0 ] || { echo "==> chart RBAC: FAIL"; exit 1; }
 echo "==> chart RBAC: PASS"

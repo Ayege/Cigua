@@ -3,6 +3,7 @@ package wiring
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"os"
@@ -22,6 +23,7 @@ import (
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // B260: the guard resolves `detector: auto` when it loads profiles, from
@@ -441,5 +443,72 @@ func TestAutoChoiceLabelsAreBounded(t *testing.T) {
 	sort.Strings(got)
 	if len(got) != 2 || got[0] != "CG-CODE-001=a" || got[1] != "other=b" {
 		t.Fatalf("gauge = %v, want the catalog id and other", got)
+	}
+}
+
+type recordingPublisher struct {
+	mu   sync.Mutex
+	got  [][]ports.DetectorAnswer
+	fail bool
+}
+
+func (r *recordingPublisher) Publish(_ context.Context, a []ports.DetectorAnswer) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.got = append(r.got, a)
+	if r.fail {
+		return errors.New("forbidden")
+	}
+	return nil
+}
+
+func (r *recordingPublisher) calls() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.got)
+}
+
+// B575: a guard publishes the plugins that answered Describe, with what they
+// declared and when; a plugin that has not answered is not published, and a
+// publisher that fails is retried on the next tick without stopping the guard.
+func TestGuardPublishesWhatItsPluginsAnswered(t *testing.T) {
+	g, _ := autoGuard(t, serveDetector(t))
+	if err := g.WaitReady(context.Background(), 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	pub := &recordingPublisher{fail: true}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { g.PublishPluginStatus(ctx, pub, 20*time.Millisecond); close(done) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for pub.calls() < 3 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	if pub.calls() < 3 {
+		t.Fatalf("a failing publisher was tried %d times, want a retry on each tick", pub.calls())
+	}
+	a := pub.got[0]
+	if len(a) != 1 || a[0].Ref.Name != "late" || a[0].Ref.Version != "1.0.0" || len(a[0].Ref.Detections) != 1 || time.Since(a[0].At) > time.Minute || a[0].At.IsZero() {
+		t.Fatalf("published %+v", a)
+	}
+}
+
+// A plugin that never answered is not published: there is nothing to claim.
+func TestGuardDoesNotPublishAPluginThatNeverAnswered(t *testing.T) {
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := lis.Addr().String()
+	_ = lis.Close()
+	g, _ := autoGuard(t, addr)
+	pub := &recordingPublisher{}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	g.PublishPluginStatus(ctx, pub, 20*time.Millisecond)
+	if pub.calls() != 0 {
+		t.Fatalf("published %+v for a plugin that never answered", pub.got)
 	}
 }
