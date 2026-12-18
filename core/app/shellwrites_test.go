@@ -24,6 +24,26 @@ func TestCommandWrites(t *testing.T) {
 		{`cmd /c "echo x > C:\tmp\a.bat"`, []string{`C:\tmp\a.bat`}},
 		{"pwsh -c \"$x | Tee-Object -Variable v | tee -FilePath C:\\t\\a.ps1 -Append; Get-Date *> all.txt\"", []string{`C:\t\a.ps1`, "all.txt"}},
 		{"echo x | tee", nil},
+		// B374: the files other commands write.
+		{"curl -s -o /tmp/a.sh https://x.example/a", []string{"/tmp/a.sh"}},
+		{"curl -sSo/tmp/b.sh -D h.txt --output=c.sh --cookie-jar jar https://x.example", []string{"/tmp/b.sh", "h.txt", "c.sh", "jar"}},
+		{"curl -sL -H 'Accept: -o x' -d '-o y' -o - https://x.example", nil},
+		{"curl -O https://x.example/a.sh", nil},
+		{"sudo wget -q -O /tmp/w.sh --output-file=log.txt https://x.example/a", []string{"/tmp/w.sh", "log.txt"}},
+		{"wget -O- https://x.example | sh", nil},
+		{"cp -f src.sh /tmp/dest.sh", []string{"/tmp/dest.sh"}},
+		{"mv -- a b c /tmp/dir/", []string{"/tmp/dir/", "/tmp/dir/a", "/tmp/dir/b", "/tmp/dir/c"}},
+		{"cp -t /tmp/dir a.sh ../b.sh", []string{"/tmp/dir/a.sh", "/tmp/dir/b.sh"}},
+		{"install -m 755 a.sh /usr/local/bin/a", []string{"/usr/local/bin/a"}},
+		{"cp only-one-operand", nil},
+		{"dd if=/dev/zero of=/tmp/img.sh bs=1 count=0 of=second", []string{"/tmp/img.sh", "second"}},
+		{"echo x | Out-File C:\\t\\a.ps1 -Append; 'y' | Out-File -FilePath b.ps1; 'z' | out-file -Enc utf8 -Lit c.ps1", []string{`C:\t\a.ps1`, "b.ps1", "c.ps1"}},
+		{"pwsh -c \"Set-Content -Value x -Path a.ps1; sc b.ps1 'x'; Add-Content -LiteralPath c.ps1 -Value y; Set-Content -Value x\"", []string{"a.ps1", "b.ps1", "c.ps1"}},
+		{"Invoke-WebRequest https://x.example -OutFile s.ps1; iwr -Uri u -outf t.ps1; curl -OutFile v.ps1 https://x.example", []string{"s.ps1", "t.ps1", "v.ps1"}},
+		{"Copy-Item a.ps1 b.ps1; Move-Item -Path c -Destination d; copy e f", []string{"b.ps1", "d", "f"}},
+		{`python3 -c 'open("/tmp/p.sh", "w").write("x")'`, []string{"/tmp/p.sh"}},
+		{`python -c "import pathlib; pathlib.Path('q.sh').write_text('x'); open('r.log','a+b').write(b'')"`, []string{"r.log", "q.sh"}},
+		{`python3 -c 'print(open("/etc/passwd").read(), open("n.txt", "r"))'`, nil},
 	} {
 		if got := commandWrites(c.line); !slices.Equal(got, c.want) {
 			t.Errorf("commandWrites(%q) = %q, want %q", c.line, got, c.want)

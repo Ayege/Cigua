@@ -154,8 +154,8 @@ Tests: `adapters/inbound/guard/*_test.go`, `adapters/inbound/extproc/server_test
   value. An entry that could be read two ways is refused at load
   (`FuzzEgressScope`, a `net/url` differential).
 - A write with untrusted values to a `writesTo` location, or to a file a
-  privileged call's command line redirects or tees into (`commandWrites`,
-  B244), makes the location an untrusted value of the session, in every
+  privileged call's command line redirects, tees or writes with `curl -o`,
+  `cp`, `dd of=`, `Out-File` and the like (`commandWrites`, B244, B374), makes the location an untrusted value of the session, in every
   spelling of the same file (`filePath`, `pathKeys`). If it cannot be
   recorded, the write is blocked (B207, amendment 5).
 - A parent session's labels count only when `SessionIdentity.Resolve`
