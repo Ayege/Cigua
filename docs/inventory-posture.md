@@ -171,7 +171,11 @@ cigua intel list --malicious       # what the cache knows
   without a value is the asset's `package`, the others are listed in
   `also_packages` as `ecosystem:name@version` and matched against the
   advisories too, as are the packages of the line `npx -c` runs, B419
-  audit; and the packages it installs beside the one it runs: `uvx --with`,
+  audit; and a launch behind a reserved word, an assignment or a command
+  substitution of a shell line, B561; a line with more than 32 commands or
+  4 launchers deep is read as far as that, and the server is marked
+  `launch_unread: "true"`, the agent-config scanner reports it as
+  `CG-SC-004` (high); and the packages it installs beside the one it runs: `uvx --with`,
   `uv run --with`, the `-p` of a create command, B415); read by the
   agent-config scanner's launch reader,
   `core/app.Launches`, B333;

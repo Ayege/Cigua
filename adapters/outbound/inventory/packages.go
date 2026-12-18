@@ -20,7 +20,7 @@ import (
 // of them behind cmd /c, a shell, env or PowerShell. Version is empty when
 // unpinned. It is the first of PackagesFromCommand.
 func PackageFromCommand(command string, args []string) (domain.PackageRef, bool) {
-	refs := PackagesFromCommand(command, args)
+	refs, _ := PackagesFromCommand(command, args)
 	if len(refs) == 0 {
 		return domain.PackageRef{}, false
 	}
@@ -31,17 +31,20 @@ func PackageFromCommand(command string, args []string) (domain.PackageRef, bool)
 // reading of each launch (Launch.Packages), when a runner flag the table
 // lacks may or may not take a value (npx --fetch-retries 3 pkg) or npx -c
 // runs a line of its own, so the inventory matches advisories against all
-// of them, not the one the command's author put first (B419 audit).
-func PackagesFromCommand(command string, args []string) []domain.PackageRef {
+// of them, not the one the command's author put first (B419 audit). whole
+// is false when the line has more commands or launchers than the reader
+// follows (app.Launches, B561): the packages are then not all it runs.
+func PackagesFromCommand(command string, args []string) (refs []domain.PackageRef, whole bool) {
 	if len(args) == 0 { // command given as one string
 		f := strings.Fields(command)
 		if len(f) == 0 {
-			return nil
+			return nil, true
 		}
 		command, args = f[0], f[1:]
 	}
 	var out []domain.PackageRef
-	for _, l := range app.Launches(command, args) {
+	launches, whole := app.Launches(command, args)
+	for _, l := range launches {
 		eco, specs := l.Packages()
 		for _, spec := range specs {
 			if p, ok := parseSpec(eco, spec); ok && !slices.Contains(out, p) {
@@ -49,7 +52,7 @@ func PackagesFromCommand(command string, args []string) []domain.PackageRef {
 			}
 		}
 	}
-	return out
+	return out, whole
 }
 
 var (

@@ -20,6 +20,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   package named `simple`: a well-known name installed from another index is
   reported (`CG-CODE-003`), a plaintext index is named by its URL, and the
   packages after the flag keep their index (T128, B418).
+- The MCP launch reader reads a launch inside a shell line as the flow
+  reader reads one: past `if`/`then`/`do`/`{`/`!` and `A=1` before a
+  command, and in command substitutions (`$(...)`, backticks, also
+  double-quoted), so `sh -c 'if true; then npx -y evil-pkg; fi'` and `sh -c
+  'echo "$(npx -y evil-pkg)"'` get CG-SC-010 and are listed. A line with
+  more than 32 commands or 4 launchers deep is no longer dropped without a
+  word: `app.Launches` says it stopped early, the agent-config scanner
+  reports it as `CG-SC-004` (high), and the inventory marks the server
+  `launch_unread` (T133, B561).
 
 ### Added (plan for live tests and model training, 2026-12-18)
 

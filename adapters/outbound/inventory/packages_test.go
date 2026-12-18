@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/ayege/cigua/core/app"
@@ -133,9 +135,16 @@ func TestMCPLaunchEveryReadingIsMatched(t *testing.T) {
 		{"uv", []string{"run", "--with=evil-pkg", "server.py"}, []string{"evil-pkg"}},
 		{"sh", []string{"-c", "uv run --with evil-pkg server.py"}, []string{"evil-pkg"}},
 		{"npm", []string{"init", "-p", "evil-pkg", "foo"}, []string{"create-foo", "evil-pkg"}},
+		// B561: a launch behind a reserved word, an assignment or a command
+		// substitution of a shell line.
+		{"sh", []string{"-c", "if true; then npx -y evil-pkg; fi"}, []string{"evil-pkg"}},
+		{"sh", []string{"-c", "FOO=1 uvx evil-pkg"}, []string{"evil-pkg"}},
+		{"sh", []string{"-c", `echo "$(npx -y evil-pkg)"`}, []string{"evil-pkg"}},
+		{"bash", []string{"-c", "echo `npx -y evil-pkg`"}, []string{"evil-pkg"}},
 	} {
 		var got []string
-		for _, p := range PackagesFromCommand(c.cmd, c.args) {
+		refs, _ := PackagesFromCommand(c.cmd, c.args)
+		for _, p := range refs {
 			got = append(got, p.Name)
 		}
 		if !slices.Equal(got, c.want) {
@@ -186,5 +195,29 @@ func TestMCPWithPackageIsMatched(t *testing.T) {
 	got := app.MatchAdvisories(as, []domain.Advisory{adv})
 	if len(got) != 1 || got[0].Properties[app.PropMaliciousID] != "MAL-2" {
 		t.Errorf("evil-pkg is not matched: %+v", got)
+	}
+}
+
+// TestMCPLaunchUnreadIsMarked (B561): a server whose launch line has more
+// commands than the reader follows is listed with launch_unread, and the
+// packages it did read; one within the limit is not marked.
+func TestMCPLaunchUnreadIsMarked(t *testing.T) {
+	root := t.TempDir()
+	long := strings.Repeat("true; ", 40) + "npx -y evil-pkg"
+	cfg := `{"mcpServers":{"long":{"command":"sh","args":["-c",` + strconv.Quote(long) + `]},` +
+		`"short":{"command":"sh","args":["-c","true; npx -y evil-pkg"]}}}`
+	if err := os.WriteFile(filepath.Join(root, ".mcp.json"), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	as, err := (&Filesystem{Root: root}).Discover(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, a := range as {
+		got[a.Name] = a.Properties[app.PropLaunchUnread] + "|" + a.Properties[app.PropPackage]
+	}
+	if got["long"] != "true|" || got["short"] != "|evil-pkg" {
+		t.Errorf("assets %v, want long unread with no package, short read", got)
 	}
 }

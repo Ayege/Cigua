@@ -46,7 +46,13 @@ func scanMCPServers(path string, b []byte, servers map[string]app.MCPServer) []F
 		joined := strings.Join(append([]string{s.Command}, s.Args...), " ")
 		lines := []string{joined} // the launch line, and every command line unwrapped from it
 		shell := app.IsShell(app.CommandName(s.Command))
-		for _, l := range app.Launches(s.Command, s.Args) {
+		launches, whole := app.Launches(s.Command, s.Args)
+		if !whole {
+			// The commands past the limit are not checked: a launch line
+			// that long or nested that deep is no honest one (B561).
+			add("CG-SC-004", sevHigh, "launch line has more commands or launchers than the scanner reads (the commands past that are not checked)")
+		}
+		for _, l := range launches {
 			lines = append(lines, l.Line)
 			via := ""
 			if len(l.Via) > 0 {

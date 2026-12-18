@@ -7,6 +7,12 @@ import (
 	"time"
 )
 
+// launchesOf is Launches without whether it read the whole line.
+func launchesOf(command string, args []string) []Launch {
+	ls, _ := Launches(command, args)
+	return ls
+}
+
 // TestLaunchPackage (B333): the one runner table the agent-config scanner
 // and the filesystem inventory read. Expected values are hand-built.
 func TestLaunchPackage(t *testing.T) {
@@ -65,7 +71,7 @@ func TestLaunchPackage(t *testing.T) {
 		{"NPM.CMD", []string{"exec", "pkg"}, "npm", "pkg", true},
 		{"yarn", []string{"create", "create-foo"}, "npm", "create-create-foo", true},
 	} {
-		ls := Launches(c.cmd, c.args)
+		ls := launchesOf(c.cmd, c.args)
 		if len(ls) != 1 {
 			t.Fatalf("%s %v: %d launches", c.cmd, c.args, len(ls))
 		}
@@ -79,7 +85,7 @@ func TestLaunchPackage(t *testing.T) {
 // TestLaunchesUnwrap: a launch line through cmd /c, a shell and env gives
 // the commands it runs, with the launchers they came through.
 func TestLaunchesUnwrap(t *testing.T) {
-	ls := Launches(`C:\Windows\System32\CMD.EXE`, []string{"/c", `bash -c "env A=1 npx -y pkg && docker run img"`})
+	ls := launchesOf(`C:\Windows\System32\CMD.EXE`, []string{"/c", `bash -c "env A=1 npx -y pkg && docker run img"`})
 	var got []string
 	for _, l := range ls {
 		got = append(got, l.Cmd)
@@ -92,7 +98,7 @@ func TestLaunchesUnwrap(t *testing.T) {
 	}
 	// sudo is unwrapped, and a redirection target is no argument of the
 	// command it follows.
-	ls = Launches("sudo", []string{"-E", "--", "sh", "-c", "docker run img > /tmp/log"})
+	ls = launchesOf("sudo", []string{"-E", "--", "sh", "-c", "docker run img > /tmp/log"})
 	if len(ls) != 1 || ls[0].Cmd != "docker" || !slices.Equal(ls[0].Args, []string{"run", "img"}) || !slices.Equal(ls[0].Via, []string{"sudo", "sh -c"}) {
 		t.Fatalf("launches %+v", ls)
 	}
@@ -106,7 +112,7 @@ func TestLaunchesUnwrap(t *testing.T) {
 // both ways, so the launch reader lists both packages.
 func TestLaunchesAmbiguousManagerFlag(t *testing.T) {
 	var got []string
-	for _, l := range Launches("npm", []string{"--regi", "exec", "exec", "pkg"}) {
+	for _, l := range launchesOf("npm", []string{"--regi", "exec", "exec", "pkg"}) {
 		if _, spec, ok := l.Package(); ok {
 			got = append(got, spec)
 		}
@@ -160,7 +166,7 @@ func TestLaunchRunnerFlags(t *testing.T) {
 		{"pipx", []string{"run", "--spe", "evil", "cowsay"}, []string{"evil"}},
 		{"pipx", []string{"run", "--p=3.12", "evil"}, []string{"evil"}},
 	} {
-		ls := Launches(c.cmd, c.args) // npx -c: npx, then the commands of its line
+		ls := launchesOf(c.cmd, c.args) // npx -c: npx, then the commands of its line
 		_, got := ls[0].Packages()
 		if _, first, ok := ls[0].Package(); ok != (len(c.want) > 0) || ok && first != c.want[0] {
 			t.Errorf("%s %v: Package() = %q %v, want the first of %q", c.cmd, c.args, first, ok, c.want)
@@ -175,7 +181,7 @@ func TestLaunchRunnerFlags(t *testing.T) {
 // read for launches as a shell's is, beside npx itself.
 func TestLaunchesNpxCall(t *testing.T) {
 	var got []string
-	for _, l := range Launches("npx", []string{"-p", "a-pkg", "--call", "uvx evil-py && pnpm dlx evil-js"}) {
+	for _, l := range launchesOf("npx", []string{"-p", "a-pkg", "--call", "uvx evil-py && pnpm dlx evil-js"}) {
 		_, specs := l.Packages()
 		got = append(got, l.Cmd+" "+strings.Join(specs, ",")+" "+strings.Join(l.Via, ","))
 	}
@@ -184,7 +190,7 @@ func TestLaunchesNpxCall(t *testing.T) {
 		t.Fatalf("launches %q, want %q", got, want)
 	}
 	// The -c after the package is the program's own.
-	if ls := Launches("npx", []string{"pkg", "-c", "uvx evil-py"}); len(ls) != 1 {
+	if ls := launchesOf("npx", []string{"pkg", "-c", "uvx evil-py"}); len(ls) != 1 {
 		t.Fatalf("launches %+v", ls)
 	}
 }
@@ -199,7 +205,7 @@ func TestLaunchPackagesBounded(t *testing.T) {
 	}
 	args = append(args, "evil-last")
 	start := time.Now()
-	ls := Launches("uv", args)
+	ls := launchesOf("uv", args)
 	_, got := ls[0].Packages()
 	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("uv --f tool (--f run) x 25000: %v", d)
@@ -248,7 +254,7 @@ func TestLaunchWithPackages(t *testing.T) {
 		// npx names its packages with -p: all of them, not beside another.
 		{"npx", []string{"-p", "a", "-p", "b", "bin"}, []string{"a", "b"}},
 	} {
-		ls := Launches(c.cmd, c.args)
+		ls := launchesOf(c.cmd, c.args)
 		_, got := ls[0].Packages()
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s %q: Packages() = %q, want %q", c.cmd, c.args, got, c.want)
@@ -268,11 +274,154 @@ func TestLaunchWithPackagesBounded(t *testing.T) {
 	}
 	args = append(args, "evil-last")
 	start := time.Now()
-	_, got := Launches("uvx", args)[0].Packages()
+	_, got := launchesOf("uvx", args)[0].Packages()
 	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("uvx --with x 20000: %v", d)
 	}
 	if len(got) == 0 || got[0] != "evil-last" || !slices.Contains(got, "wxxxxxx") {
 		t.Errorf("packages not read: %q", got[:min(3, len(got))])
+	}
+}
+
+// pkgsOf lists the packages every launch of a launch line may run.
+func pkgsOf(ls []Launch) (out []string) {
+	for _, l := range ls {
+		_, specs := l.Packages()
+		out = append(out, specs...)
+	}
+	return out
+}
+
+// TestLaunchesShellLine (B561): a launch behind what a POSIX shell reads
+// before a command (a reserved word, an assignment) or inside a command
+// substitution is read, as the flow reader reads it (commandStart,
+// substitutions).
+func TestLaunchesShellLine(t *testing.T) {
+	for _, c := range []struct {
+		name, line string
+		want       []string
+	}{
+		{"if then fi", "if true; then npx -y evil-pkg; fi", []string{"evil-pkg"}},
+		{"while do done", "while true; do uvx evil-pkg; done", []string{"evil-pkg"}},
+		{"negation", "! npx evil-pkg", []string{"evil-pkg"}},
+		{"brace group", "{ npx evil-pkg; }", []string{"evil-pkg"}},
+		{"assignment", "FOO=1 BAR=2 npx -y evil-pkg", []string{"evil-pkg"}},
+		{"reserved word after an assignment", "A=1 if true; then B=2 npx evil-pkg; fi", []string{"evil-pkg"}},
+		{"after a semicolon", "true; npx evil-pkg", []string{"evil-pkg"}},
+		{"after and", "true && npx evil-pkg", []string{"evil-pkg"}},
+		{"command substitution", "echo $(npx -y evil-pkg)", []string{"evil-pkg"}},
+		{"command substitution in double quotes", `echo "$(npx -y evil-pkg)"`, []string{"evil-pkg"}},
+		{"backticks", "echo `npx -y evil-pkg`", []string{"evil-pkg"}},
+		{"backticks in double quotes", "echo \"`npx -y evil-pkg`\"", []string{"evil-pkg"}},
+		{"substitution in an assignment", `X="$(npx -y evil-pkg)" true`, []string{"evil-pkg"}},
+		{"substitution in a redirection target", `true > "$(uvx evil-pkg)"`, []string{"evil-pkg"}},
+		{"substitution in the substitution", `echo "$(echo "$(npx evil-pkg)")"`, []string{"evil-pkg"}},
+		{"substitution in an argument of a runner", `npx pkg-a "$(uvx evil-pkg)"`, []string{"evil-pkg", "pkg-a"}}, // the substitution runs first
+		{"in a nested shell", `sh -c "if true; then npx evil-pkg; fi"`, []string{"evil-pkg"}},
+		{"nested shell inside a substitution", `echo "$(sh -c 'npx evil-pkg')"`, []string{"evil-pkg"}},
+		{"sudo inside an if", "if true; then sudo -u x uvx evil-pkg; fi", []string{"evil-pkg"}},
+		{"a word that only looks like a reserved word", "ifnpx evil-pkg", nil},
+		{"an argument that is an assignment is not a start", "echo A=1 npx evil-pkg", nil},
+		// The tokenizer drops the quotes: a single-quoted $( ) is read as a
+		// substitution too, the safe way, as the flow reader reads it.
+		{"single quotes are read as a substitution", `echo '$(npx evil-pkg)'`, []string{"evil-pkg"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ls, whole := Launches("sh", []string{"-c", c.line})
+			if !whole {
+				t.Errorf("a short line is read whole")
+			}
+			if got := pkgsOf(ls); !slices.Equal(got, c.want) {
+				t.Errorf("packages %q, want %q (launches %+v)", got, c.want, ls)
+			}
+			// The same line behind cmd and PowerShell is read by the same walk.
+			ls, _ = Launches("bash", []string{"-lc", c.line})
+			if got := pkgsOf(ls); !slices.Equal(got, c.want) {
+				t.Errorf("bash -lc: packages %q, want %q", got, c.want)
+			}
+		})
+	}
+	// Outside a shell nothing expands: an argument of a program is no line.
+	ls, _ := Launches("npx", []string{"pkg-a", "$(uvx evil-pkg)", "`uvx evil-pkg-2`"})
+	if got := pkgsOf(ls); !slices.Equal(got, []string{"pkg-a"}) {
+		t.Errorf("npx arguments are read as a shell line: %q", got)
+	}
+	ls, _ = Launches("sudo", []string{"npx", "pkg-a", "$(uvx evil-pkg)"})
+	if got := pkgsOf(ls); !slices.Equal(got, []string{"pkg-a"}) {
+		t.Errorf("sudo arguments are read as a shell line: %q", got)
+	}
+	// PowerShell runs $( ) too.
+	ls, _ = Launches("pwsh", []string{"-Command", `echo "$(npx evil-pkg)"`})
+	if got := pkgsOf(ls); !slices.Equal(got, []string{"evil-pkg"}) {
+		t.Errorf("pwsh $(...): %q", got)
+	}
+}
+
+// TestLaunchesSaysWhenItStoppedEarly (B561): a line with more commands or
+// launchers than the reader follows is not read whole, and the reader says
+// so; a line within the limits is.
+func TestLaunchesSaysWhenItStoppedEarly(t *testing.T) {
+	many := func(n int) string { return strings.Repeat("true; ", n) + "npx -y evil-pkg" }
+	nest := func(n int) string {
+		line := "npx -y evil-pkg"
+		for range n {
+			line = "sh -c '" + strings.ReplaceAll(line, "'", `'\''`) + "'"
+		}
+		return line
+	}
+	for _, c := range []struct {
+		name, line string
+		whole      bool
+		evil       bool
+	}{
+		{"few commands", many(10), true, true},
+		{"the last command read", many(maxLaunches - 1), true, true},
+		{"one command too many", many(maxLaunches), false, false},
+		{"too many commands", many(maxLaunches + 5), false, false},
+		{"the last launcher read", nest(maxUnwrapDepth - 1), true, true},
+		{"one launcher too deep", nest(maxUnwrapDepth), false, false},
+		{"too many launchers deep", nest(maxUnwrapDepth + 2), false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ls, whole := Launches("sh", []string{"-c", c.line})
+			if whole != c.whole {
+				t.Errorf("whole = %v, want %v (%d launches)", whole, c.whole, len(ls))
+			}
+			if got := slices.Contains(pkgsOf(ls), "evil-pkg"); got != c.evil {
+				t.Errorf("evil-pkg read = %v, want %v", got, c.evil)
+			}
+		})
+	}
+	// The top-level launch alone, and a launch with a launcher that names no line.
+	if _, whole := Launches("npx", []string{"pkg"}); !whole {
+		t.Error("npx pkg is read whole")
+	}
+	if _, whole := Launches("sh", []string{"-c"}); !whole {
+		t.Error("sh -c without a line is read whole")
+	}
+}
+
+// TestLaunchesBoundedOnShellLines (B561): a hostile line is read in linear
+// time: 50,000 commands, 50,000 substitutions and 50,000 reserved words.
+func TestLaunchesBoundedOnShellLines(t *testing.T) {
+	for name, line := range map[string]string{
+		"commands":      strings.Repeat("true; ", 50_000) + "npx evil-pkg",
+		"substitutions": strings.Repeat(`"$(true)" `, 50_000),
+		"quoted":        `echo "` + strings.Repeat("$(true) ", 50_000) + `"`,
+		"reserved":      strings.Repeat("if ", 50_000) + "npx evil-pkg",
+		"backticks":     strings.Repeat("` ", 50_000),
+		"parens":        strings.Repeat("$( ", 50_000),
+	} {
+		start := time.Now()
+		ls, whole := Launches("sh", []string{"-c", line})
+		if d := time.Since(start); d > 2*time.Second {
+			t.Errorf("%s: %v", name, d)
+		}
+		if name == "reserved" && (len(pkgsOf(ls)) != 1 || !whole) {
+			t.Errorf("reserved words hide the launch: %q", pkgsOf(ls))
+		}
+		if name == "commands" && whole {
+			t.Errorf("%s: read whole", name)
+		}
 	}
 }

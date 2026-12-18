@@ -242,6 +242,13 @@ func TestWindowsLaunchersUnwrapped(t *testing.T) {
 		}
 		return fmt.Sprintf(`{"mcpServers":{"x":{"command":%q,"args":[%s]}}}`, command, strings.Join(q, ","))
 	}
+	nest := func(n int) string { // npx inside n shell launchers (the one the server names is outside)
+		line := "npx -y evil-pkg"
+		for range n {
+			line = "sh -c '" + strings.ReplaceAll(line, "'", `'\''`) + "'"
+		}
+		return line
+	}
 	for _, c := range []struct {
 		name, doc string
 		want      []string // id/severity pairs that must be reported, as "id severity"
@@ -313,6 +320,18 @@ func TestWindowsLaunchersUnwrapped(t *testing.T) {
 		{"uv run without --with runs a program", server("uv", "run", "server.py"), nil, []string{"CG-SC-010"}},
 		{"sh -c uv run --with unpinned", server("sh", "-c", "uv run --with evil-pkg server.py"), []string{"CG-SC-010 "}, nil},
 		{"npm init -p unpinned", server("npm", "init", "-p", "evil-pkg", "foo@1.2.3"), []string{"CG-SC-010 "}, nil},
+		// B561: a launch behind a reserved word, an assignment or a command
+		// substitution of a shell line is read; one past the limits is reported.
+		{"sh -c if then", server("sh", "-c", "if true; then npx -y evil-pkg; fi"), []string{"CG-SC-010 "}, nil},
+		{"sh -c while do", server("sh", "-c", "while true; do uvx evil-pkg; done"), []string{"CG-SC-010 "}, nil},
+		{"sh -c assignment", server("sh", "-c", "FOO=1 npx -y evil-pkg"), []string{"CG-SC-010 "}, nil},
+		{"sh -c substitution in quotes", server("sh", "-c", `echo "$(npx -y evil-pkg)"`), []string{"CG-SC-010 "}, nil},
+		{"sh -c backticks", server("sh", "-c", "echo `npx -y evil-pkg`"), []string{"CG-SC-010 "}, nil},
+		{"sh -c pinned inside an if", server("sh", "-c", "if true; then npx -y evil-pkg@1.2.3; fi"), []string{"CG-SC-004 medium"}, []string{"CG-SC-010"}},
+		{"sh -c 33 commands before the package", server("sh", "-c", strings.Repeat("true; ", 33)+"npx -y evil-pkg"), []string{"CG-SC-004 high"}, nil},
+		{"five nested sh -c", server("sh", "-c", nest(4)), []string{"CG-SC-004 high"}, nil},
+		{"four nested sh -c", server("sh", "-c", nest(3)), []string{"CG-SC-010 "}, nil},
+		{"31 commands before the package", server("sh", "-c", strings.Repeat("true; ", 30)+"npx -y evil-pkg"), []string{"CG-SC-010 "}, nil},
 		// B244: sudo is unwrapped, and a redirection's target is no argument
 		// (here it was read as the image).
 		{"sudo docker --privileged", server("sudo", "-u", "svc", "docker", "run", "--privileged", "img"+digest), []string{"CG-SC-004 critical"}, nil},

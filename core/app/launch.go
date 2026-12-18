@@ -66,42 +66,87 @@ func CommandName(cmd string) string {
 // launchers unwrapped up to maxUnwrapDepth levels and each command list
 // split at its operators (&&, ||, &, |, ;). A command that is not a known
 // launcher, or a launcher whose command line cannot be found, is returned
-// as itself.
-func Launches(command string, args []string) []Launch {
-	var out []Launch
-	var walk func(cmd string, args, via []string, line string, depth int)
-	walk = func(cmd string, args, via []string, line string, depth int) {
-		if len(out) >= maxLaunches {
-			return
+// as itself. A command line a shell runs (sh -c, cmd /c, PowerShell
+// -Command, npx -c) is read as the flow reader reads one (shellwrites.go,
+// B561): past the reserved words and assignments before a command (if,
+// then, do, {, A=1), and into its command substitutions ($(...), `...`,
+// also double-quoted). whole is false when the line has more commands than
+// maxLaunches or nests more launchers than maxUnwrapDepth: the launches
+// returned are then not all it runs, and the caller reports that and does
+// not trust them as the whole.
+func Launches(command string, args []string) (out []Launch, whole bool) {
+	whole = true
+	var walk func(cmd string, args, pre, via []string, line string, depth int, sh bool)
+	var commands func(words, via []string, line string, depth int, sh bool)
+	// expand walks the command substitutions in words, which a shell runs
+	// before the command they belong to.
+	expand := func(words, via []string, depth int) {
+		for _, s := range substitutions(words) {
+			if depth >= maxUnwrapDepth {
+				whole = false
+				continue
+			}
+			inner := commandWords(s, '\\', true)
+			commands(inner, append(via[:len(via):len(via)], "command substitution"), plainLine(inner), depth+1, true)
 		}
+	}
+	// commands walks each command of a command line's words. sh is set for
+	// a line a shell reads: what comes before a command's name (reserved
+	// words, assignments) and its redirections are read, and so are the
+	// command substitutions in them and in the words of a command that is
+	// not a launcher (a launcher's line is read whole, by its unwrapping).
+	commands = func(words, via []string, line string, depth int, sh bool) {
+		for _, c := range split(words) {
+			if len(out) >= maxLaunches {
+				whole = false
+				return
+			}
+			start, pre := c.words, c.writes
+			if sh {
+				start = commandStart(c.words)
+				pre = slices.Concat(c.words[:len(c.words)-len(start)], c.writes)
+			}
+			if len(start) == 0 {
+				expand(pre, via, depth)
+				continue
+			}
+			walk(start[0], start[1:], pre, via, line, depth, sh)
+		}
+	}
+	// walk reads one command: pre are the words of a shell line that belong
+	// to it but are not its name or arguments.
+	walk = func(cmd string, args, pre, via []string, line string, depth int, sh bool) {
 		name := CommandName(cmd)
-		if depth < maxUnwrapDepth {
-			if words, wrapper, ok := unwrap(name, args); ok {
+		words, wrapper, launcher := unwrap(name, args)
+		if sh {
+			expand(pre, via, depth)
+			if !launcher {
+				expand(append([]string{cmd}, args...), via, depth)
+			}
+		}
+		if launcher {
+			if depth >= maxUnwrapDepth {
+				whole = false // the line it runs is not read
+			} else {
 				via = append(via[:len(via):len(via)], wrapper)
-				inner := plainLine(words)
-				for _, c := range split(words) {
-					if len(c.words) > 0 {
-						walk(c.words[0], c.words[1:], via, inner, depth+1)
-					}
-				}
+				commands(words, via, plainLine(words), depth+1, sh || IsShell(name))
 				return
 			}
 		}
 		out = append(out, Launch{Cmd: name, Args: args, Via: via, Line: line})
 		// npx -c and --call run a command line in a shell beside the
 		// packages npx fetches (B419): its commands are launches too.
-		if call, ok := npxCall(name, args); ok && depth < maxUnwrapDepth {
-			words := commandWords(call, '\\', true)
-			via = append(via[:len(via):len(via)], name+" -c")
-			for _, c := range split(words) {
-				if len(c.words) > 0 {
-					walk(c.words[0], c.words[1:], via, plainLine(words), depth+1)
-				}
+		if call, ok := npxCall(name, args); ok {
+			if depth >= maxUnwrapDepth {
+				whole = false
+				return
 			}
+			words := commandWords(call, '\\', true)
+			commands(words, append(via[:len(via):len(via)], name+" -c"), plainLine(words), depth+1, true)
 		}
 	}
-	walk(command, args, nil, strings.Join(append([]string{command}, args...), " "), 0)
-	return out
+	walk(command, args, nil, nil, strings.Join(append([]string{command}, args...), " "), 0, false)
+	return out, whole
 }
 
 // npxCall returns the command line npx runs with -c or --call, read as npx

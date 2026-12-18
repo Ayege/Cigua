@@ -26,6 +26,10 @@ const (
 	// space-separated ecosystem:name or ecosystem:name@version. They are
 	// matched against advisories as the asset's package is.
 	PropAlsoPackages = "also_packages"
+	// PropLaunchUnread is "true" on an MCP server whose launch line has more
+	// commands or launchers than the launch reader follows (app.Launches,
+	// B561): the packages listed are not all it runs.
+	PropLaunchUnread = "launch_unread"
 )
 
 // SyncIntel refreshes the local threat-intel cache from an advisory source.
