@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
@@ -108,10 +109,7 @@ func (s *AssessSession) Assess(ctx context.Context, p domain.Profile, c domain.C
 		st, err := s.Store.Update(ctx, t.agent, key, now, pol.TTL, func(st *domain.SessionState) {
 			st.Last = now
 			if !hasTurn(st.Turns, turn.Hash) {
-				st.Turns = append(st.Turns, turn)
-				if len(st.Turns) > domain.MaxSessionTurns {
-					st.Turns = st.Turns[len(st.Turns)-domain.MaxSessionTurns:]
-				}
+				st.Turns = keepTurns(append(st.Turns, turn), turn.Direction)
 			}
 			st.Blocks = since(st.Blocks, now.Add(-pol.BlockWindow))
 			st.Exfil = since(st.Exfil, now.Add(-pol.TTL))
@@ -332,6 +330,29 @@ func firedOther(v domain.Verdict) bool {
 
 func exfilDirection(d domain.Direction) bool {
 	return d == domain.DirectionResponse || d == domain.DirectionToolCall
+}
+
+// keepTurns drops the oldest turns of direction d past
+// domain.MaxSessionTurns. Each direction keeps its own last turns (B348):
+// with one ring for all of them, tool results pushed a crescendo's prompts
+// out of the window before it tripped. Escalation is counted per direction
+// anyway, and the state stays bounded, at MaxSessionTurns per direction.
+func keepTurns(turns []domain.SessionTurn, d domain.Direction) []domain.SessionTurn {
+	n := 0
+	for _, t := range turns {
+		if t.Direction == d {
+			n++
+		}
+	}
+	for i := 0; n > domain.MaxSessionTurns && i < len(turns); {
+		if turns[i].Direction == d {
+			turns = slices.Delete(turns, i, i+1)
+			n--
+			continue
+		}
+		i++
+	}
+	return turns
 }
 
 func hasTurn(turns []domain.SessionTurn, hash [16]byte) bool {

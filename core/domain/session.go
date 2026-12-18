@@ -78,7 +78,8 @@ func (s SessionPolicy) WithDefaults() SessionPolicy {
 	return s
 }
 
-// MaxSessionTurns bounds the turns a session keeps.
+// MaxSessionTurns bounds the turns of each direction a session keeps, so a
+// session keeps at most MaxSessionTurns times the four directions (B348).
 const MaxSessionTurns = 16
 
 // SessionTurn is what a session keeps of one turn: never the text (SEC-08).
