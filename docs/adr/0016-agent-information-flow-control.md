@@ -483,6 +483,32 @@ another.
 Tests: `TestFlowShellWritesAndPathSpellings`, `TestCommandWrites`, and the
 written-location property of `FuzzFlowAssess`.
 
+### Update (2026-12-17): commands that write the file they are given (B374)
+
+`core/app/shellwrites.go` also reads a table of the commands that write a
+file named in their arguments, in the same command lines and launchers:
+`curl` (`-o`, `-D`, `-c`, `--output`, `--dump-header`, `--cookie-jar`,
+`--stderr`, `--trace`), `wget` (`-O`, `-o`, `-a` and their long forms),
+`cp`, `mv` and `install` (the last operand, and each source inside it when
+it ends in a separator or there are several; each operand inside the
+directory of `-t`), `dd of=`, PowerShell's `Out-File`, `Set-Content`,
+`Add-Content`, `Export-Csv`, `Export-Clixml` (`-Path`, `-FilePath`,
+`-LiteralPath` or the first positional argument), `Copy-Item` and
+`Move-Item` (`-Destination`, or the last positional), `Invoke-WebRequest`
+and `Invoke-RestMethod` (`-OutFile`; `curl` and `wget` also take it, as
+PowerShell's aliases), and the literal path of `open(file, "w")` and
+`Path(file).write_text(...)` in `python -c` code. Options are read as the
+tools read them (clustered short flags, an attached value, `--flag=value`,
+PowerShell abbreviations); `-` is standard output. An option whose value
+is another value (`curl -H`, `-d`) is skipped, so it is not read as a file.
+A file marked this way is tainted exactly like a redirected one. Still not
+covered: `curl -O` and `wget` without `-O` (the name comes from the URL),
+a copy into an existing directory named without a separator, PowerShell's
+`cp`/`mv` aliases with `-Destination`, `sed -i`, `tar`, `unzip`, `git
+clone`, and code the agent runs from a file or in another language.
+
+Tests: `TestCommandWrites`, `TestFlowShellWritesAndPathSpellings`.
+
 ## Amendment 6 (2026-12-10): identifiers no content carried (B141)
 
 The dev replay's 20 attacker calls that ran in taint mode were all one

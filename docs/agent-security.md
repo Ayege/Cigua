@@ -92,7 +92,10 @@ Reduce them without weakening the rule:
   untrusted, so a later call that runs, uploads or sends that path needs
   approval. A privileged call (a shell, and every tool not named) needs no
   `writesTo`: the files its command line redirects into (`>`, `>>`, `2>`,
-  `&>`) or pipes into `tee` count the same, also behind `sh -c`, `cmd /c`,
+  `&>`) or pipes into `tee`, `curl -o`, `wget -O`, the destination of `cp`,
+  `mv` and `install`, `dd of=`, PowerShell's `Out-File`, `Set-Content`,
+  `Copy-Item` and `-OutFile`, and the literal path of `open(file, "w")` in
+  `python -c` code count the same (B374), also behind `sh -c`, `cmd /c`,
   PowerShell or `sudo`. A `file://` URL, `./` and `..`, and a relative
   spelling of a written absolute path (or the reverse) name the same file
   (B244);
@@ -211,6 +214,7 @@ Flow control is a deterministic rule over values. It does not claim:
 - **Data the agent never sends through a tool**, such as a value written
   into a later prompt to another model outside the guard.
 - **Files the guard does not see written.** A location is tracked for
-  tools with `writesTo` and for redirections and `tee` in privileged calls
-  (above); a file written by a program that takes the path as an option
-  (`curl -o`, `cp`, `dd of=`, `Out-File`) or by code the agent runs is not.
+  tools with `writesTo` and for redirections, `tee` and the commands listed
+  above in privileged calls; a file written by another program that takes
+  the path as an option (`tar`, `sed -i`, `git clone`), by a download named
+  from its URL (`curl -O`), or by code the agent runs from a file is not.
