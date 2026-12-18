@@ -571,6 +571,18 @@ _JINJA_PICK = frozenset(("get", "default", "d"))  # their result is one of their
 # Filters that read an attribute named by an argument: attribute=, and the
 # first argument of selectattr, rejectattr and groupby.
 _JINJA_ATTR_FILTERS = frozenset(("map", "selectattr", "rejectattr", "groupby", "sort", "unique", "sum", "min", "max"))
+# Filters whose attribute is also a positional argument, at this index among
+# the positional arguments (Jinja 3.1: sort(value, reverse, case_sensitive,
+# attribute), sum(iterable, attribute, start), unique/min/max(value,
+# case_sensitive, attribute)). selectattr, rejectattr, groupby and map take
+# theirs first and are handled on their own below.
+_JINJA_ATTR_POS = {"sort": 2, "sum": 0, "unique": 1, "min": 1, "max": 1}
+# Methods that change a list or dict in place (B565): the reader cannot
+# follow the change, so once one is called on a tracked name the reader no
+# longer trusts the literal it folded for that name (x.append('bals__')).
+_JINJA_MUTATORS = frozenset(("append", "extend", "insert", "remove", "pop", "clear", "sort", "reverse",
+                             "add", "discard", "update", "setdefault", "popitem",
+                             "__setitem__", "__delitem__", "__iadd__"))
 
 
 class _Built:
@@ -1369,7 +1381,7 @@ class _Reader:
         self.env, self.log, self.budget = {}, None, budget
         self.macros, self.side, self.memo, self.choices = {}, [], {}, None
         self.calls, self.active, self.depth = {}, set(), 0
-        self.reads, self.unsure = set(), False
+        self.reads, self.unsure, self.poisoned = set(), False, set()
 
     # The values of names, with an undo log.
 
@@ -1413,6 +1425,13 @@ class _Reader:
 
     def value(self, name: str):
         self.reads.add(name)
+        if name in self.poisoned:
+            # B565: a list or dict a mutating method changed (append, sort,
+            # update, ...) no longer holds the literal the reader folded, so
+            # a name later built from it cannot be computed: fail closed if
+            # it reaches an attribute sink, as for any value the reader
+            # cannot compute.
+            return _Built([name])
         vals = self.env.get(name)
         if not vals:
             return None
@@ -1446,7 +1465,8 @@ class _Reader:
         reader cannot check fails the file closed (unsure). A subscript may
         take a value of the context, as real templates do (messages[i],
         type_map[spec.type]), but no _Built; attr(), attribute= and the
-        attribute of selectattr, rejectattr and groupby take literals only,
+        attribute of selectattr, rejectattr, groupby, sort, unique, sum, min
+        and max take literals only, whether named (attribute=) or positional,
         since no real template builds them (and a context value there is a
         name the user picks); so does the filter name of map."""
         if kind == "sub":
@@ -1460,6 +1480,8 @@ class _Reader:
                 attrs += pos[:1] + (pos[1:2] if pos and type(pos[0]) is _Lit and pos[0].v == "attr" else [])
             elif name in ("selectattr", "rejectattr", "groupby"):
                 attrs += pos[:1]
+            elif (i := _JINJA_ATTR_POS.get(name)) is not None and i < len(pos):
+                attrs.append(pos[i])
             bad = any(type(a) is not _Lit for a in attrs)
         else:
             return
@@ -1504,6 +1526,9 @@ class _Reader:
                 _apply(fr, pending, self)
                 pending = None
             operand = bool(fr.cur) and type(fr.cur[-1]) is not str
+            if kind == "n" and tok not in _JINJA_WORDS and k + 3 < len(toks) and toks[k + 1] == ("o", ".") \
+                    and toks[k + 2][0] == "n" and toks[k + 2][1] in _JINJA_MUTATORS and toks[k + 3] == ("o", "("):
+                self.poisoned.add(tok)  # B565: x.append(...), x.update(...): x is no longer the folded literal
             if kind == "d":
                 fr.cur.append(_Lit(int(tok)) if len(tok) < 6 else tok)
             elif kind == "s":

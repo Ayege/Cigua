@@ -16,8 +16,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   `{% set %}` block with code, `caller()`, `|batch`, `|slice`, `.format`
   keywords, Jinja's own text (`lipsum|string`, `__name__`), a namespace
   attribute grown over a loop of unknown length, or `~` of characters of
-  context values; `attr()`, `attribute=`, `selectattr` and `rejectattr`
-  take literals only. It now folds `and`/`or`, int arithmetic,
+  context values, or a list or dict changed in place (`append`, `sort`,
+  `update`, `__setitem__`, ...) after the reader folded its literal;
+  `attr()`, `attribute=`, `selectattr`, `rejectattr`, and the positional
+  `attribute` of `sort`, `sum`, `unique`, `min` and `max` too, take
+  literals only. It now folds `and`/`or`, int arithmetic,
   `|map('lower')`, a macro whose body is text, `%` with a dict, tuple loop
   targets, repeated items and loops over ints, reads Unicode names and
   `true`/`false`/`none` as Jinja does, and decodes GGUF and `.jinja`

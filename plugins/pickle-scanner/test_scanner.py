@@ -590,6 +590,11 @@ class StructuralTest(ContentSniffingTest):
                 self.assertEqual(scanner.template_escape(tpl), scanner.TEMPLATE_UNSURE, tpl)
                 for name, data in self.template_files(tpl):
                     self.assertEqual(self.scan(name, data), [("CG-SC-001", "high")], (name, tpl))
+            # sum's attribute is positional too, and a list mutated through
+            # the {% do %} extension fails closed like {% set _ = ... %}.
+            for tpl in ("{% macro q() %}{{ '__glo' }}{% endmacro %}{{ [x]|sum(q() ~ 'bals__', start={}) }}",
+                        "{% set l = [] %}{% do l.append('__glo') %}{% do l.append('bals__') %}{{ x[l|join] }}"):
+                self.assertEqual(scanner.template_escape(tpl), scanner.TEMPLATE_UNSURE, tpl)
         # An escape is reported before a name not read, in a list of
         # templates, in a later raw window and in safetensors metadata.
         unsure, evil = TEMPLATE_UNSURE_EVASIONS[0], "{{ x|attr('__glo' ~ 'bals__') }}"
@@ -999,6 +1004,23 @@ TEMPLATE_UNSURE_EVASIONS = (
     "{{ x[bos_token[7] ~ bos_token[7] ~ bos_token[4] ~ (messages|string)[5] ~ bos_token[8] ~ bos_token[2]"
     " ~ (false|string)[1] ~ (messages|string)[5] ~ (false|string)[3] ~ bos_token[7] ~ bos_token[7]] }}",
     "{{ x[[bos_token[7], bos_token[7], 'globals', bos_token[7], bos_token[7]]|join] }}",
+    # B565 audit: the attribute (positional, not just attribute=) of sort,
+    # unique, min and max takes literals only, as selectattr and groupby do.
+    "{% macro q() %}{{ '__glo' }}{% endmacro %}{{ [x]|sort(false, false, q() ~ 'bals__') }}",
+    "{% macro q() %}{{ '__glo' }}{% endmacro %}{{ [x]|unique(false, q() ~ 'bals__')|list }}",
+    "{% macro q() %}{{ '__glo' }}{% endmacro %}{{ [x]|min(false, q() ~ 'bals__') }}",
+    "{% macro q() %}{{ '__glo' }}{% endmacro %}{{ [x]|max(false, q() ~ 'bals__') }}",
+    # B565 audit: a list or dict mutated in place (append, sort, reverse,
+    # pop, insert, extend over a loop, __setitem__) is no longer the literal
+    # the reader folded, so a name built from it fails closed.
+    "{% set l = [] %}{% set _ = l.append('__glo') %}{% set _ = l.append('bals__') %}{{ x[l|join] }}",
+    "{% set l = ['__glo'] %}{% set _ = l.append('bals__') %}{{ x[l|join] }}",
+    "{% set l = ['bals__', '__glo'] %}{% set _ = l.sort() %}{{ x[l|join] }}",
+    "{% set l = ['bals__', '__glo'] %}{% set _ = l.reverse() %}{{ x[l|join] }}",
+    "{% set l = ['__glo', 'Z', 'bals__'] %}{% set _ = l.pop(1) %}{{ x[l|join] }}",
+    "{% set l = ['bals__'] %}{% set _ = l.insert(0, '__glo') %}{{ x[l|join] }}",
+    "{% set l = [] %}{% for p in ['__glo', 'bals__'] %}{% set _ = l.extend([p]) %}{% endfor %}{{ x[l|join] }}",
+    "{% set d = {'k': 'x'} %}{% set _ = d.__setitem__('k', '__glo') %}{{ x[d.k ~ 'bals__'] }}",
 )
 
 # Shaped like the templates Llama 3.1, Qwen 2.5 and Mistral ship: string
