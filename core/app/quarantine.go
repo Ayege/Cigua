@@ -52,6 +52,10 @@ type Quarantines struct {
 	// config and of the shared store that were live at the last look: one
 	// no longer listed before its end was deleted by its owner (B343).
 	crdLive, storeLive liveHandMade
+	// storeSeq is the number (from listSeq) of the store read storeLive was
+	// last updated from: a read that a later one overtook is stale, and
+	// would bring back an entry already released (B343).
+	storeSeq uint64
 	// soonest is the earliest end among runtime entries (zero: none ends),
 	// so a check scans them only when one may have expired.
 	soonest time.Time
@@ -63,6 +67,7 @@ type Quarantines struct {
 	// lastStored is the last list read from the shared store: a read error
 	// keeps it rather than lifting every stored quarantine (B80).
 	lastStored atomic.Pointer[[]domain.Quarantine]
+	listSeq    atomic.Uint64
 	// holdNoted is the cold-start hold as reported through OnHold: 0 not
 	// reported, 1 its start reported, 2 done (B344). It changes under
 	// holdMu; heldSince is when the hold was first seen (Unix nanoseconds).
@@ -431,6 +436,7 @@ func (q *Quarantines) holdEnded() {
 // read stands (its entries still end on time) and nothing is queued; read
 // is false when there is none.
 func (q *Quarantines) stored(store ports.QuarantineStore, now time.Time) (out []domain.Quarantine, read bool) {
+	seq := q.listSeq.Add(1)
 	ctx, cancel := storeCtx()
 	es, err := store.List(ctx)
 	cancel()
@@ -460,7 +466,10 @@ func (q *Quarantines) stored(store ports.QuarantineStore, now time.Time) (out []
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.storeLive.removed(es, now, q.enqueue)
+	if seq > q.storeSeq {
+		q.storeSeq = seq
+		q.storeLive.removed(es, now, q.enqueue)
+	}
 	if len(expired) == 0 {
 		return out, true
 	}
@@ -511,8 +520,8 @@ func (l *liveHandMade) removed(es []domain.Quarantine, now time.Time, enqueue fu
 	for _, e := range es {
 		if e.Source == "crd" && live(e, now) {
 			n++
-			_, ok := (*l)[handKey{e.Agent, e.By}]
-			same = same && ok
+			was, ok := (*l)[handKey{e.Agent, e.By}]
+			same = same && ok && was.Until.Equal(e.Until)
 		}
 	}
 	if same && n == len(*l) {

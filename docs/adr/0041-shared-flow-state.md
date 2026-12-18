@@ -182,4 +182,3 @@ session first:
    `cigua_flow_store_errors_total{op="session_seen"}`, the one operation
    there that does not fail closed.
 5. **Bound.** Only the bucket's size limit (T271).
-

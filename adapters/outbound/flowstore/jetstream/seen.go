@@ -38,7 +38,8 @@ func seenKey(k []byte, agent, session string) string {
 // nanoseconds.
 const seenLen = 1 + 8
 
-// seenUntil reads the expiry of the record at key under k, 0 if none.
+// seenUntil reads the expiry of the record at key, 0 if none, and the
+// revision to replace when ok.
 func (s *SeenSessions) seenUntil(ctx context.Context, key string) (until int64, rev uint64, ok bool, err error) {
 	val, rev, ok, err := s.b.get(ctx, key)
 	if err != nil || !ok {
