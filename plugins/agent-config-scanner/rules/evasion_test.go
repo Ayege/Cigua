@@ -295,6 +295,12 @@ func TestWindowsLaunchersUnwrapped(t *testing.T) {
 		{"uv tool run", server("uv", "tool", "run", "some-mcp"), []string{"CG-SC-010 "}, nil},
 		{"uv tool run pinned", server("uv", "tool", "run", "some-mcp==1.2.3"), nil, []string{"CG-SC-010"}},
 		{"pipx run pinned", server("pipx", "run", "--spec", "some-mcp==1.2.3", "some-mcp-bin"), nil, []string{"CG-SC-010"}},
+		// B419: a runner's own value flag is not the package, and a flag
+		// the table lacks is read both ways.
+		{"npx --loglevel before an unpinned package", server("npx", "--loglevel", "warn", "some-mcp"), []string{"CG-SC-010 "}, nil},
+		{"npx --loglevel before a pinned package", server("npx", "--loglevel", "warn", "some-mcp@1.2.3"), nil, []string{"CG-SC-010"}},
+		{"npx unknown flag before a pinned package", server("npx", "--frob", "x@1.0.0", "some-mcp"), []string{"CG-SC-010 "}, nil},
+		{"npx -c runs a command line", server("npx", "-c", "uvx some-mcp"), []string{"CG-SC-010 "}, nil},
 		// B244: sudo is unwrapped, and a redirection's target is no argument
 		// (here it was read as the image).
 		{"sudo docker --privileged", server("sudo", "-u", "svc", "docker", "run", "--privileged", "img"+digest), []string{"CG-SC-004 critical"}, nil},

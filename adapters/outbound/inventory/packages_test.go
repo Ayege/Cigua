@@ -43,6 +43,10 @@ func TestPackageFromCommand(t *testing.T) {
 		{"uvx", []string{"-p", "3.12", "--from", "mcp-server-fetch==0.6.2", "mcp-server-fetch"}, domain.PackageRef{Ecosystem: "PyPI", Name: "mcp-server-fetch", Version: "0.6.2"}, true},
 		{"npm", []string{"run", "start"}, domain.PackageRef{}, false},
 		{"pnpm", []string{"exec", "some-mcp"}, domain.PackageRef{}, false},
+		// B419: a runner's own value flags, from the launch reader's table.
+		{"npx", []string{"--loglevel", "warn", "-y", "mcp-remote@0.1.15"}, domain.PackageRef{Ecosystem: "npm", Name: "mcp-remote", Version: "0.1.15"}, true},
+		{"npm", []string{"init", "--scope", "@acme", "mcp@1.2.0"}, domain.PackageRef{Ecosystem: "npm", Name: "create-mcp", Version: "1.2.0"}, true},
+		{"uvx", []string{"--prerelease", "allow", "mcp-server-git==2025.1.14"}, domain.PackageRef{Ecosystem: "PyPI", Name: "mcp-server-git", Version: "2025.1.14"}, true},
 	} {
 		got, ok := PackageFromCommand(c.cmd, c.args)
 		if ok != c.ok || got != c.want {

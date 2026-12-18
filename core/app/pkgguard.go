@@ -560,14 +560,19 @@ func parseInstalls(text string) []Install {
 		// read records the installs of one reading of the command, the words
 		// from start: by r for a package runner, else as tool's install
 		// command; the index and repository it names go to its own installs.
-		read := func(start int, r packageRunner, runner bool) {
+		// The readings of one runner share what they have read (seen, B419).
+		seen := map[string]map[[2]int]bool{}
+		read := func(start int, name string, r packageRunner, runner bool) {
 			first := len(out)
 			index, direct := "", ""
 			at := func(i int, val string, ref domain.PackageRef, src string) { add(start+i, val, ref, src) }
 			if !runner {
 				index, direct = commandInstalls(tool, words[start:], at)
 			} else {
-				r.read(words[start:], func(i int, flag, val string, kind runnerArg) bool {
+				if seen[name] == nil {
+					seen[name] = map[[2]int]bool{}
+				}
+				r.readOnce(words[start:], &runnerSeen{base: start, at: seen[name]}, func(i int, flag, val string, kind runnerArg) bool {
 					val = strings.TrimLeft(val, quoteChars) // --package="pkg"
 					switch kind {
 					case argValue:
@@ -598,7 +603,7 @@ func parseInstalls(text string) []Install {
 			}
 		}
 		if r, ok := installRunners[tool]; ok { // npx reads its own flags
-			read(0, r, true)
+			read(0, tool, r, true)
 			continue
 		}
 		// Each reading of the manager's flags that starts a command
@@ -607,10 +612,10 @@ func parseInstalls(text string) []Install {
 		installed := false
 		for c, at := range managerCommands(tool, words, isInstallCommand, isInstallStart) {
 			if r, ok := installRunners[c]; ok {
-				read(at, r, true)
+				read(at, c, r, true)
 			} else if !installed {
 				installed = true
-				read(at, packageRunner{}, false)
+				read(at, "", packageRunner{}, false)
 			}
 		}
 	}

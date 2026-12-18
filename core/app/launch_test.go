@@ -2,6 +2,7 @@ package app
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -111,5 +112,70 @@ func TestLaunchesAmbiguousManagerFlag(t *testing.T) {
 	}
 	if !slices.Equal(got, []string{"exec", "pkg"}) {
 		t.Fatalf("packages %v, want [exec pkg]", got)
+	}
+}
+
+// TestLaunchRunnerFlags (B419): a package runner's own value flags are read
+// from the managers' table, so their value is not the package; a flag the
+// table lacks is read both with and without a value, the reading without
+// first, so every package it may run is listed.
+func TestLaunchRunnerFlags(t *testing.T) {
+	for _, c := range []struct {
+		cmd  string
+		args []string
+		want []string // Packages(), in order; Package() is the first
+	}{
+		{"npx", []string{"--loglevel", "warn", "evil-pkg"}, []string{"evil-pkg"}},
+		{"npx", []string{"-c", "eslint .", "evil-pkg"}, []string{"evil-pkg"}},
+		{"npx", []string{"--call", "eslint .", "evil-pkg"}, []string{"evil-pkg"}},
+		{"npx", []string{"--call=eslint", "evil-pkg"}, []string{"evil-pkg"}},
+		{"npx", []string{"-c", "eslint ."}, nil},
+		{"npx", []string{"--yes", "true", "evil-pkg"}, []string{"evil-pkg"}},
+		{"npx", []string{"--tag", "beta", "evil-pkg"}, []string{"evil-pkg"}},
+		{"npm", []string{"exec", "--loglevel", "warn", "evil-pkg"}, []string{"evil-pkg"}},
+		{"npm", []string{"init", "--scope", "@x", "foo"}, []string{"create-foo"}},
+		{"npm", []string{"init", "--scope=@x", "foo"}, []string{"create-foo"}},
+		{"pnpm", []string{"dlx", "-c", "evil-pkg"}, []string{"evil-pkg"}},
+		{"pnpx", []string{"--shell-mode", "evil-pkg"}, []string{"evil-pkg"}},
+		{"pnpm", []string{"-c", "dlx", "evil-pkg"}, []string{"evil-pkg"}},
+		{"bunx", []string{"--bun", "evil-pkg"}, []string{"evil-pkg"}},
+		{"uvx", []string{"--prerelease", "allow", "evil"}, []string{"evil"}},
+		{"uvx", []string{"--isolated", "evil", "serve"}, []string{"evil"}},
+		{"uvx", []string{"--no-cache", "evil", "serve"}, []string{"evil"}},
+		{"uvx", []string{"--no-binary-package", "numpy", "evil"}, []string{"evil"}},
+		{"pipx", []string{"run", "--backend", "uv", "evil"}, []string{"evil"}},
+		// A flag the table lacks: both readings.
+		{"npx", []string{"--frobnicate", "x-pkg", "evil-pkg"}, []string{"x-pkg", "evil-pkg"}},
+		{"uvx", []string{"--frobnicate", "x", "evil"}, []string{"x", "evil"}},
+		{"npm", []string{"init", "--frobnicate", "x", "foo"}, []string{"create-x", "create-foo"}},
+		// After the package flag, the next word is the program, not a package.
+		{"npx", []string{"-p", "evil-pkg", "--frobnicate", "x", "bin"}, []string{"evil-pkg"}},
+	} {
+		ls := Launches(c.cmd, c.args) // npx -c: npx, then the commands of its line
+		_, got := ls[0].Packages()
+		if _, first, ok := ls[0].Package(); ok != (len(c.want) > 0) || ok && first != c.want[0] {
+			t.Errorf("%s %v: Package() = %q %v, want the first of %q", c.cmd, c.args, first, ok, c.want)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s %v: Packages() = %q, want %q", c.cmd, c.args, got, c.want)
+		}
+	}
+}
+
+// TestLaunchesNpxCall (B419): the command line npx -c or --call runs is
+// read for launches as a shell's is, beside npx itself.
+func TestLaunchesNpxCall(t *testing.T) {
+	var got []string
+	for _, l := range Launches("npx", []string{"-p", "a-pkg", "--call", "uvx evil-py && pnpm dlx evil-js"}) {
+		_, specs := l.Packages()
+		got = append(got, l.Cmd+" "+strings.Join(specs, ",")+" "+strings.Join(l.Via, ","))
+	}
+	want := []string{"npx a-pkg ", "uvx evil-py npx -c", "pnpx evil-js npx -c,pnpm dlx"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("launches %q, want %q", got, want)
+	}
+	// The -c after the package is the program's own.
+	if ls := Launches("npx", []string{"pkg", "-c", "uvx evil-py"}); len(ls) != 1 {
+		t.Fatalf("launches %+v", ls)
 	}
 }

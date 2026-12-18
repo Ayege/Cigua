@@ -240,6 +240,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   `https:\/\/` and Go's `\u003cimg` are read as the tool reads them; the
   spans point at the text as written, which is still read too (T101, T128,
   B566).
+- A package runner's own value flags no longer hide its package: `npx
+  --loglevel warn X`, `npx -c CMD X`, `npm init --scope @s X` (runs
+  `create-X`) and `uvx --prerelease allow X` are read with the managers'
+  value-flag table in the package guard, the agent-config scanner and the
+  inventory; a runner flag the table does not list is read both with and
+  without a value, as the managers' flags are, and the scanner checks every
+  package either reading runs; `pnpm -c` and `pnpm dlx -c` take no value;
+  the command line of `npx -c` is read for launches as a shell's is
+  (T128, T133, B419).
 
 ### Security (SDKs and plugins, 2026-12-17)
 
