@@ -135,6 +135,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   the same harm category when overlapping chunks read it at different
   severities, because the severity is in the message. A category is now one
   detection at its highest severity; another category stays its own (B357).
+- Detector and extractor plugins drain on SIGTERM. `coraza-detector`,
+  `toy-detector` and `toy-extractor` refused calls as soon as they got
+  SIGTERM, and the Python SDK's `serve` and `serve_extractor` ended the
+  process at once, so a plugin rollout cut the calls in flight and refused
+  the ones the guard still routed to the pod, and the route's failure mode
+  decided (open for chat). The drain moved from `internal/drain` to
+  `sdk/go/pluginserve` (`Drain`, `DrainFlags`, `Drain.Run`; the guard and
+  cloud-guardrails use the same one): NOT_SERVING and still answering for
+  `-drain-delay` (5s), then calls in flight finish for up to `-grace` (10s).
+  The Python server keeps answering for `drain_delay` and `grace` seconds the
+  same way, without a health status (B555).
 
 ### Fixed (feedback, findings and evidence, 2026-12-17)
 

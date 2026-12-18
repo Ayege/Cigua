@@ -17,14 +17,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ayege/cigua/internal/drain"
 	"github.com/ayege/cigua/plugins/cloud-guardrails/guardrails"
 	"github.com/ayege/cigua/sdk/go/pluginserve"
 )
 
 func main() {
 	addr := flag.String("listen", "127.0.0.1:50071", "listen address")
-	d := drain.Flags(flag.CommandLine)
+	d := pluginserve.DrainFlags(flag.CommandLine)
 	flag.Parse()
 	backends, err := guardrails.FromEnv(os.Getenv)
 	if err != nil {

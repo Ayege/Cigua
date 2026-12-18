@@ -108,7 +108,8 @@ divide the budget by the replica count.
 ### Rollouts and shutdown
 
 On SIGTERM (a rollout, a node drain, a scale-down) the guard drains like the
-cloud-guardrails plugin (B99, B352; `internal/drain`):
+cloud-guardrails plugin (B99, B352; `sdk/go/pluginserve`, shared with every Go
+plugin and, as a delay and a grace without a health status, the Python SDK, B555):
 
 1. It reports `NOT_SERVING` on the gRPC health service, and the Scan API's
    `/readyz` answers 503 `draining` for a load balancer that probes it

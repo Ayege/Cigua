@@ -31,8 +31,8 @@ import (
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/ports"
 	"github.com/ayege/cigua/internal/commalist"
-	"github.com/ayege/cigua/internal/drain"
 	"github.com/ayege/cigua/internal/wiring"
+	"github.com/ayege/cigua/sdk/go/pluginserve"
 )
 
 var version = "0.0.0-dev"
@@ -101,7 +101,7 @@ func main() {
 	noBuiltins := flag.Bool("no-builtin-detectors", false, "turn off the built-in rules (exfiltration URLs, code safety, agent rules, package names); detection comes from plugins only")
 	maxRequest := flag.Int64("max-request-bytes", guard.DefaultMaxRequestBytes, "largest request body inspected, as received or decoded; a larger one is refused with 413 (ext_proc and the Scan API; behind Envoy, its request body buffer limit must be at least as large)")
 	flag.Var(&credRoutes, "credential-route", "`ROUTE=AUDIENCE`: inject a broker-minted credential for AUDIENCE on ROUTE (repeatable)")
-	shutdown := drain.Flags(flag.CommandLine)
+	shutdown := pluginserve.DrainFlags(flag.CommandLine)
 	wiring.NameLibraryFlags(flag.CommandLine)
 	flag.Parse()
 

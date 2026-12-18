@@ -14,7 +14,7 @@ import grpc
 from cigua.plugin.v1 import plugin_pb2 as pb
 from cigua.plugin.v1 import plugin_pb2_grpc as pbg
 
-from . import _tls
+from . import _drain, _tls
 
 log = logging.getLogger("cigua_sdk")
 
@@ -278,12 +278,15 @@ def build_server(detector: Detector, address: str = "127.0.0.1:50051", workers: 
 
 
 def serve(detector: Detector, address: str = "127.0.0.1:50051", workers: int = 8,
-          env: Mapping[str, str] | None = None) -> None:
-    """Serve the detector until interrupted: mTLS from the CIGUA_TLS_* files
+          env: Mapping[str, str] | None = None,
+          drain_delay: float = _drain.DRAIN_DELAY, grace: float = _drain.GRACE) -> None:
+    """Serve the detector until SIGTERM or SIGINT, then drain it (B555): it keeps
+    answering for ``drain_delay`` seconds, then refuses new calls and lets
+    those in flight finish for up to ``grace`` seconds. mTLS from the CIGUA_TLS_* files
     (ADR-0046 decision 1), or plaintext, which the guard accepts on loopback
     and Unix sockets only."""
     env = os.environ if env is None else env
     server, port = build_server(detector, address, workers, env)
     server.start()
     log.info("%s listening on port %d (%s)", detector.name, port, "mTLS" if env.get(_tls.ENV_CERT) else "plaintext")
-    server.wait_for_termination()
+    _drain.run(server, detector.name, drain_delay, grace)

@@ -1,14 +1,14 @@
-// Package drain stops a gRPC server, and the HTTP servers beside it, so
-// that a rollout or a node drain does not turn calls into errors (B99,
-// B352). The cloud-guardrails plugin and cigua-guard both use it.
-package drain
+package pluginserve
 
 import (
 	"context"
 	"flag"
+	"log"
 	"net"
 	"net/http"
+	"os/signal"
 	"sync"
+	"syscall"
 	"time"
 
 	"google.golang.org/grpc"
@@ -16,7 +16,14 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
-// Drain is how Serve stops once its context ends. It reports NOT_SERVING
+// Drain stops a gRPC server, and the HTTP servers beside it, so that a
+// rollout or a node drain does not turn calls into errors (B99, B352, B555).
+// Every Go plugin, the cloud-guardrails plugin and cigua-guard use this one
+// implementation. A plugin that refuses calls at SIGTERM fails every call
+// the guard still routes to it while its endpoint is removed, and the route's
+// failure mode decides (open for chat).
+//
+// Serve is how it stops once its context ends. It reports NOT_SERVING
 // and keeps answering calls for Delay, while the endpoint is removed and
 // callers that read health and endpoint updates move new calls elsewhere.
 // Then it refuses new calls, ends the health Watch streams, and lets the
@@ -26,13 +33,27 @@ type Drain struct {
 	Delay, Grace time.Duration
 }
 
-// Flags defines -drain-delay (default 5s) and -grace (default 10s) on fs and
-// returns the Drain they set.
-func Flags(fs *flag.FlagSet) *Drain {
+// DrainFlags defines -drain-delay (default 5s) and -grace (default 10s) on fs
+// and returns the Drain they set.
+func DrainFlags(fs *flag.FlagSet) *Drain {
 	d := &Drain{}
 	fs.DurationVar(&d.Delay, "drain-delay", 5*time.Second, "how long calls are still answered after SIGTERM or SIGINT, with health already NOT_SERVING")
 	fs.DurationVar(&d.Grace, "grace", 10*time.Second, "how long calls in flight may finish once new calls are refused")
 	return d
+}
+
+// Run is Serve until SIGTERM or SIGINT, for a plugin's main: it logs the
+// shutdown as name and, once the signal came, lets a second one end the
+// process at once. It returns Serve's error, nil after a clean drain.
+func (d Drain) Run(name string, s *grpc.Server, lis net.Listener, also ...*http.Server) error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		log.Printf("%s shutting down: not serving; answering calls for %s, then draining for up to %s", name, d.Delay, d.Grace)
+		stop() // a second signal ends the process at once
+	}()
+	return d.Serve(ctx, s, lis, also...)
 }
 
 // Serve registers the gRPC health service on s and serves s on lis until

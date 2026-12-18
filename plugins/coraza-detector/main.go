@@ -8,8 +8,6 @@ import (
 	"os"
 
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/health"
-	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 	"github.com/ayege/cigua/plugins/coraza-detector/detector"
@@ -19,6 +17,7 @@ import (
 func main() {
 	addr := flag.String("listen", "127.0.0.1:50061", "listen address")
 	paranoia := flag.Int("paranoia", 1, "CRS paranoia level 1-4")
+	d := pluginserve.DrainFlags(flag.CommandLine)
 	flag.Parse()
 	srv, err := detector.New(*paranoia)
 	if err != nil {
@@ -34,7 +33,8 @@ func main() {
 	}
 	s := grpc.NewServer(opts...)
 	pluginv1.RegisterDetectorServer(s, srv)
-	healthpb.RegisterHealthServer(s, health.NewServer())
 	log.Printf("coraza-detector (CRS paranoia %d) listening on %s (%s)", *paranoia, lis.Addr(), mode)
-	log.Fatal(s.Serve(lis))
+	if err := d.Run("coraza-detector", s, lis); err != nil {
+		log.Fatal(err)
+	}
 }

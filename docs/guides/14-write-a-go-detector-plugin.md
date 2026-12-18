@@ -177,8 +177,9 @@ What each part does:
 ## 3. Serve it
 
 Create `/tmp/cigua-go-plugin/main.go`. It is the same as
-`plugins/toy-detector/main.go`: a gRPC server with the detector, the gRPC
-health service, and TLS from `pluginserve.Options`:
+`plugins/toy-detector/main.go`: a gRPC server with the detector, TLS from
+`pluginserve.Options` and the drain and gRPC health service from
+`pluginserve.Drain`:
 
 ```sh
 cat > /tmp/cigua-go-plugin/main.go <<'EOF'
@@ -193,8 +194,6 @@ import (
 	"os"
 
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/health"
-	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 	"github.com/ayege/cigua/sdk/go/pluginserve"
@@ -202,6 +201,7 @@ import (
 
 func main() {
 	addr := flag.String("listen", "127.0.0.1:18770", "listen address")
+	d := pluginserve.DrainFlags(flag.CommandLine) // -drain-delay, -grace
 	flag.Parse()
 	lis, err := net.Listen("tcp", *addr)
 	if err != nil {
@@ -215,14 +215,17 @@ func main() {
 	}
 	s := grpc.NewServer(opts...)
 	pluginv1.RegisterDetectorServer(s, Server{})
-	healthpb.RegisterHealthServer(s, health.NewServer())
 	log.Printf("acme-iban-detector listening on %s (%s)", lis.Addr(), mode)
-	log.Fatal(s.Serve(lis))
+	// Serves until SIGTERM, then drains: a rollout must not turn the guard's
+	// calls into errors. Run also registers the gRPC health service.
+	if err := d.Run("acme-iban-detector", s, lis); err != nil {
+		log.Fatal(err)
+	}
 }
 EOF
 ```
 
-The health service answers Kubernetes gRPC readiness probes, as the chart's
+The health service (registered by `Drain.Run`, NOT_SERVING while the plugin drains) answers Kubernetes gRPC readiness probes, as the chart's
 coraza Deployment uses (`readinessProbe: {grpc: {port: 50061}}`).
 
 ## 4. Build it and check it
