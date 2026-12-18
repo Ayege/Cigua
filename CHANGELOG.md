@@ -10,8 +10,9 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The feature backlog has the console usability work as rows B618 to B624:
   click-to-filter, a visual query builder, saving a view from the page,
   column choice, guided forms that generate a profile or policy, a preview
-  of a policy change against recorded decisions, and the decision on
-  whether the console may write more than approvals.
+  of a policy change against recorded decisions, and the decision (made on
+  2026-12-18) that the console writes nothing beyond approvals and feedback
+  reviews, so these features generate YAML and the command to apply it.
 
 ### Changed (README, 2026-12-18)
 
