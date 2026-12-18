@@ -60,6 +60,16 @@ func TestReviewAgentPolicy(t *testing.T) {
 		{"client session source", with(func(p *domain.AgentPolicy) { p.SessionSource = domain.SessionSourceClient }), "spec.sessionSource", domain.SeverityMedium},
 		{"verified session source is not a risk", with(func(p *domain.AgentPolicy) { p.SessionSource = domain.SessionSourceVerified }), "", domain.SeverityUnknown},
 		{"any A2A peer", with(func(p *domain.AgentPolicy) { p.AllowedPeers = []string{"spiffe://acme/b", "*"} }), "spec.allowedPeers", domain.SeverityMedium},
+		{"any trust domain as a peer (spiffe://*)", with(func(p *domain.AgentPolicy) { p.AllowedPeers = []string{"spiffe://*"} }), "spec.allowedPeers", domain.SeverityMedium},
+		{"a trust-domain prefix as a peer", with(func(p *domain.AgentPolicy) { p.AllowedPeers = []string{"spiffe://acme*"} }), "spec.allowedPeers", domain.SeverityMedium},
+		{"a whole trust domain as a peer is not a risk", with(func(p *domain.AgentPolicy) { p.AllowedPeers = []string{"spiffe://acme/*", "spiffe://acme/ns/b/*"} }), "", domain.SeverityUnknown},
+		{"every identity of a trust domain as a delegate (B536)", with(func(p *domain.AgentPolicy) {
+			p.A2ADelegates = []string{"spiffe://acme/ns/workers/*", "spiffe://acme/*"}
+		}), "spec.a2a.delegates", domain.SeverityMedium},
+		{"a namespace or an id as a delegate is not a risk", with(func(p *domain.AgentPolicy) {
+			p.A2ADelegates = []string{"spiffe://acme/ns/workers/*", "spiffe://acme/ns/b/sa/bot", "spiffe://acme/ns/work*"}
+		}), "", domain.SeverityUnknown},
+		{"any identity as a delegate, as a policy built by hand has it", with(func(p *domain.AgentPolicy) { p.A2ADelegates = []string{"*"} }), "spec.a2a.delegates", domain.SeverityMedium},
 		{"approval tool without a class (B40)", with(func(p *domain.AgentPolicy) {
 			p.RequireApproval = []domain.ToolRule{{Server: "bank", Tool: "pay"}, {Server: "bank", Tool: "refund"}}
 			p.ToolClasses = []domain.ToolClass{{Server: "bank", Tool: "pay", Class: domain.ClassPrivileged}}

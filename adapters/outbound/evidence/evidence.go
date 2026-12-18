@@ -157,6 +157,22 @@ func dedupe(ids []domain.DetectionID) []domain.DetectionID {
 	return slices.Compact(slices.Sorted(slices.Values(ids)))
 }
 
+// reaching names how many of patterns match the wide kind of identity: the
+// evidence says what is allowed, so a pattern as wide as a trust domain is
+// not left to a reader to find (B536).
+func reaching(patterns []string, wide func(string) bool, what string) string {
+	n := 0
+	for _, p := range patterns {
+		if wide(p) {
+			n++
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" (%d reach %s)", n, what)
+}
+
 // Policy reports the runtime policy configuration in a config directory and
 // the ids its SecurityProfiles disable.
 func Policy(now time.Time, dir string) ([]domain.Evidence, map[domain.DetectionID]bool, error) {
@@ -195,7 +211,14 @@ func Policy(now time.Time, dir string) ([]domain.Evidence, map[domain.DetectionI
 		if len(ap.Spec.RequireApproval) > 0 {
 			add("approvals", fmt.Sprintf("AgentPolicy %s: %d human-approval rule(s)", ap.Name, len(ap.Spec.RequireApproval)), "CG-AG-002")
 		}
-		add("a2a-peers", fmt.Sprintf("AgentPolicy %s: %d allowed A2A peer pattern(s); others denied", ap.Name, len(ap.Spec.AllowedPeers)), "CG-AG-005")
+		add("a2a-peers", fmt.Sprintf("AgentPolicy %s: %d allowed A2A peer pattern(s)%s; others denied", ap.Name, len(ap.Spec.AllowedPeers),
+			reaching(ap.Spec.AllowedPeers, domain.PatternSpansTrustDomains, "beyond one trust domain")), "CG-AG-005")
+		if a := ap.Spec.A2A; a != nil && len(a.Delegates) > 0 {
+			add("a2a-delegates", fmt.Sprintf("AgentPolicy %s: %d A2A delegate pattern(s)%s may use the A2A contexts and tasks its agents own",
+				ap.Name, len(a.Delegates), reaching(a.Delegates, func(p string) bool {
+					return domain.PatternIsWholeTrustDomain(p) || domain.PatternSpansTrustDomains(p)
+				}, "a whole trust domain")), "CG-AG-005")
+		}
 	}
 	for _, gp := range b.GatewayPolicies {
 		if gp.Spec.TokensPerMinute > 0 || gp.Spec.RequestsPerMinute > 0 {

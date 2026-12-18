@@ -234,6 +234,20 @@ and the decision search), `TestAgentPolicyA2ADelegates` (conversion) and
 `TestCRDIdentityPatternsAgreeWithTheGoValidation` (the CRD's pattern
 against the Go check).
 
+## Amendment 3, residual decided (2026-12-17, B536)
+
+A delegate pattern as wide as the validation allows, `spiffe://acme/*`,
+gives every identity of the trust domain the policy's A2A contexts and
+tasks (T263). It stays valid, because a trust domain can be the unit a
+team runs, but it is now a protection risk: `app.ReviewAgentPolicy` reports
+`spec.a2a.delegates` as medium (posture id `CG-POS-028`, `cigua coverage`,
+the console), and so does an `allowedPeers` pattern that reaches more than
+one trust domain (`spiffe://*`, `spiffe://acme*`; before only `*`). The
+evidence bundle lists each policy's delegates beside its allowed peers and
+counts the wide patterns in both (`a2a-delegates`, `a2a-peers`). The
+review is Go (`core/app/protection.go`), as the delegation is: no Rego rule
+reads `a2a.delegates`.
+
 ## Amendment 4 (2026-12-11): shared task methods read by their task id (B364)
 
 `tasks/get` and `tasks/cancel` exist in A2A 0.3 and in MCP 2025-11-25.

@@ -105,9 +105,19 @@ func ReviewAgentPolicy(p domain.AgentPolicy) []ProtectionRisk {
 			"use verified (the default): a session claim signed with spec.sessionKeys, the gateway's session or the Scan API key's task")
 	}
 	for _, r := range p.AllowedPeers {
-		if r == "*" {
-			add("spec.allowedPeers", domain.SeverityMedium, "these agents may call any agent over A2A (allowedPeers: *)",
+		if domain.PatternSpansTrustDomains(r) {
+			add("spec.allowedPeers", domain.SeverityMedium, "these agents may call agents of more than one trust domain over A2A (allowedPeers: "+r+")",
 				"list the peers' SPIFFE ids, or a glob inside your trust domain")
+		}
+	}
+	// a2a.go: a delegate uses the A2A contexts and tasks these agents own
+	// (ADR-0048 amendment 3). A pattern is within one trust domain, but
+	// "spiffe://td/*" hands them to every identity of it.
+	for _, r := range p.A2ADelegates {
+		if domain.PatternIsWholeTrustDomain(r) || domain.PatternSpansTrustDomains(r) {
+			add("spec.a2a.delegates", domain.SeverityMedium,
+				"every identity of a trust domain may use the A2A contexts and tasks these agents own (a2a.delegates: "+r+")",
+				"list the delegates' SPIFFE ids, or a glob for one namespace or service account")
 		}
 	}
 	// B40: the console asks to confirm only calls of tools classed

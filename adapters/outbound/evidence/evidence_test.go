@@ -114,3 +114,51 @@ func TestRegisterAndRuleIDs(t *testing.T) {
 		t.Fatalf("an empty audit log is not evidence: %+v %v", ev, err)
 	}
 }
+
+// B536: the bundle lists an AgentPolicy's A2A delegates as it lists its
+// allowed peers, and says how many reach a whole trust domain.
+func TestPolicyEvidenceListsA2ADelegates(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "p.yaml", `apiVersion: cigua.dev/v1beta1
+kind: AgentPolicy
+metadata:
+  name: supervisors
+spec:
+  agents: ["spiffe://acme.dev/ns/sup/*"]
+  defaultAction: block
+  allowedPeers: ["spiffe://acme.dev/ns/billing/*", "spiffe://other*"]
+  a2a:
+    delegates: ["spiffe://acme.dev/ns/workers/*", "spiffe://acme.dev/*"]
+---
+apiVersion: cigua.dev/v1beta1
+kind: AgentPolicy
+metadata:
+  name: plain
+spec:
+  agents: ["spiffe://acme.dev/ns/plain/*"]
+  defaultAction: block
+`)
+	pol, _, err := Policy(now, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	details := map[string][]string{}
+	for _, e := range pol {
+		for _, tg := range e.Tags {
+			details[tg] = append(details[tg], e.Detail)
+		}
+	}
+	if d := details["a2a-delegates"]; len(d) != 1 ||
+		!strings.Contains(d[0], "AgentPolicy supervisors: 2 A2A delegate pattern(s) (1 reach a whole trust domain)") {
+		t.Fatalf("delegates evidence = %q, want one line for the policy that has delegates, naming the wide one", d)
+	}
+	var peers []string
+	for _, d := range details["a2a-peers"] {
+		if strings.Contains(d, "supervisors") {
+			peers = append(peers, d)
+		}
+	}
+	if len(peers) != 1 || !strings.Contains(peers[0], "2 allowed A2A peer pattern(s) (1 reach beyond one trust domain)") {
+		t.Fatalf("peers evidence = %q", peers)
+	}
+}

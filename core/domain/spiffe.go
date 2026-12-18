@@ -117,6 +117,32 @@ func ValidateTrustDomainPattern(p string) error {
 	return nil
 }
 
+// PatternSpansTrustDomains reports whether the identity pattern p can match
+// identities of more than one trust domain: "*", "spiffe://*", or a glob
+// inside the trust domain's name ("spiffe://acme*"). The patterns an
+// AgentPolicy's allowedPeers take can (ValidateSPIFFEPattern); delegates
+// cannot (ValidateTrustDomainPattern).
+func PatternSpansTrustDomains(p string) bool {
+	prefix, glob := strings.CutSuffix(p, spiffeGlob)
+	if !glob {
+		return false
+	}
+	if prefix == "" {
+		return true
+	}
+	rest, ok := strings.CutPrefix(prefix, spiffeScheme)
+	return ok && !strings.Contains(rest, "/")
+}
+
+// PatternIsWholeTrustDomain reports whether p, "spiffe://acme.dev/*", matches
+// every identity of one trust domain, which is as wide as a pattern within
+// one trust domain (ValidateTrustDomainPattern) gets.
+func PatternIsWholeTrustDomain(p string) bool {
+	prefix, glob := strings.CutSuffix(p, "/"+spiffeGlob)
+	rest, ok := strings.CutPrefix(prefix, spiffeScheme)
+	return glob && ok && rest != "" && !strings.Contains(rest, "/")
+}
+
 // AgentMatches reports whether pattern matches id, an agent identity. An
 // identity that is not a valid SPIFFE id matches no pattern, not even "*"
 // (B192): an empty, mixed-case, dot-segment or percent-encoded identity
