@@ -69,9 +69,16 @@ AG2 1.x (the `ag2` package: Agent and middleware):
   request and replaced in their own shape. Binary parts of a result are not
   inspected.
 - A provider client that streams publishes its chunks, and the reply's
-  text, to the agent's stream before the middleware has the reply: an
-  observer of the stream reads them uninspected. Use the gateway for what
-  observers show.
+  text, to the agent's stream while it runs, before the middleware has the
+  reply. The model call gets a context whose `send` holds the text events
+  (ModelMessageChunk, ModelMessage, MultipartModelMessage) until the reply
+  passed: an observer of the stream reads the reply as it streamed when it
+  passes, one chunk and one message of the redacted text when the guard
+  redacted it, and nothing of a blocked reply, a failed call, or text with
+  no message in the reply. Held chunks arrive together at the end of the
+  call, not as they stream. Reasoning (ModelReasoning) and the other events
+  a provider publishes (tool calls, provider replay events) are not held and
+  not inspected.
 
 Neither framework is imported; a denied AG2 1.x tool call uses its
 ToolErrorEvent.
@@ -82,6 +89,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import copy
+import dataclasses
 import functools
 import inspect
 from typing import Any, Callable
@@ -350,6 +358,63 @@ def _ag2_output(client: CiguaScan, result: Any) -> None:
         setattr(p, key, new[i] if isinstance(new, list) else new)
 
 
+_AG2_STREAMED = ("ModelMessageChunk", "ModelMessage", "MultipartModelMessage")
+
+
+def _ag2_text(response: Any) -> str:
+    """The text of a ModelResponse's message, parts joined."""
+    msg = getattr(response, "message", None)
+    parts = getattr(msg, "parts", None)
+    return "".join(parts) if isinstance(parts, list) else str(getattr(msg, "content", None) or "")
+
+
+@functools.cache
+def _ag2_holding_context() -> type:
+    """ag2's ConversationContext with a send that holds back the text events a provider client publishes."""
+    from ag2.context import ConversationContext
+
+    class HoldingContext(ConversationContext):
+        """The context a model call gets (B547). A client sends the reply's chunks and message on it while it
+        streams, and every subscriber of the agent's stream reads them as they come, before the middleware has
+        the reply. The text events are held until the reply passed; release sends them, or, when the guard
+        redacted the reply, the redacted text in their place. A reply that is blocked, or a call that fails,
+        sends none of them, nor does a reply with no message. Any other event goes through at once."""
+
+        origin: Any
+        held: list[Any]
+
+        async def send(self, event: Any) -> None:
+            if any(_is(event, name) for name in _AG2_STREAMED):
+                self.held.append(event)
+            else:
+                await self.origin.send(event)
+
+        async def release(self, response: Any, redacted: bool) -> None:
+            if getattr(response, "message", None) is None:
+                return  # text with no message in the reply was never inspected: it is not shown
+            chunked = messaged = False
+            for event in self.held:
+                if redacted:  # what was held holds the original text: one chunk and one message of the redacted
+                    if _is(event, "ModelMessageChunk"):
+                        if chunked:
+                            continue
+                        chunked, event = True, type(event)(_ag2_text(response))
+                    elif messaged or getattr(response, "message", None) is None:
+                        continue
+                    else:
+                        messaged, event = True, response.message
+                await self.origin.send(event)
+
+    return HoldingContext
+
+
+def _ag2_holding(context: Any) -> Any:
+    """context as a holding context: the same fields, so the model call reads and writes the same state."""
+    held = _ag2_holding_context()(**{f.name: getattr(context, f.name) for f in dataclasses.fields(context)})
+    held.origin, held.held = context, []
+    return held
+
+
 class _Ag2Guard:
     """One turn's middleware: ag2 BaseMiddleware's four hooks, made per turn by cigua_middleware."""
 
@@ -365,10 +430,16 @@ class _Ag2Guard:
     async def on_llm_call(self, call_next: Any, events: Any, context: Any) -> Any:
         new = copy.deepcopy(list(events))  # the history keeps the original; the model reads the redacted copy
         v = await asyncio.to_thread(converted, self.client, _ag2_messages(new), "request", CHAT)
-        response = await call_next(events if v.passes else new, context)
+        # A streaming client's chunks wait in a holding context until the reply is inspected (B547). ag2 always
+        # has a context; none is a hook called by hand.
+        held = None if context is None else _ag2_holding(context)
+        response = await call_next(events if v.passes else new, context if held is None else held)
+        text = _ag2_text(response)
         if getattr(response, "message", None) is not None:
             doc = {"choices": [{"index": 0, "message": _ag2_reply(response)}]}
             await asyncio.to_thread(converted, self.client, doc, "response", CHAT)
+        if held is not None:
+            await held.release(response, _ag2_text(response) != text)
         return response
 
     async def on_tool_execution(self, call_next: Any, event: Any, context: Any) -> Any:

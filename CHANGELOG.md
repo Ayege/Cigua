@@ -146,6 +146,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   `-drain-delay` (5s), then calls in flight finish for up to `-grace` (10s).
   The Python server keeps answering for `drain_delay` and `grace` seconds the
   same way, without a health status (B555).
+- Python SDK, AG2 1.x: a streaming provider client published the reply's
+  chunks and message to the agent's stream while it ran, before the
+  middleware had the reply, so an observer printing tokens showed uninspected
+  text, a blocked reply included. The model call now gets a context that
+  holds `ModelMessageChunk`, `ModelMessage` and `MultipartModelMessage` until
+  the reply is inspected: observers read the reply as streamed when it
+  passes, the redacted text when the guard redacted it, and nothing when it
+  is blocked or the call fails. The chunks arrive together at the end of the
+  call. Reasoning and provider replay events are not held (B547).
 
 ### Fixed (feedback, findings and evidence, 2026-12-17)
 
