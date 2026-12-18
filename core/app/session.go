@@ -31,6 +31,12 @@ const AttrConversation = "conversation"
 // caller's value. A detector may only lower its own floor to it.
 const AttrReportFloor = "report_floor"
 
+// DefaultSessionMaxPerAgent bounds the live session keys of one agent
+// identity in a session store (B505): its sessions, conversations, reply
+// links and identity record, and, in a shared store, apart from those, its
+// first-seen session keys.
+const DefaultSessionMaxPerAgent = 10000
+
 // AssessSession keeps session features and emits session detections.
 type AssessSession struct {
 	Store   ports.SessionStore
@@ -51,9 +57,9 @@ func (s *AssessSession) storeErr(err error) error {
 
 // sessionTurn carries what Assess learned to Record.
 type sessionTurn struct {
-	pol      domain.SessionPolicy
-	key, idK string
-	facts    domain.SessionFacts
+	pol             domain.SessionPolicy
+	agent, key, idK string
+	facts           domain.SessionFacts
 }
 
 // riskCategories are the categories whose scores make a turn suspicious.
@@ -95,11 +101,11 @@ func (s *AssessSession) Assess(ctx context.Context, p domain.Profile, c domain.C
 	pol := p.Session.WithDefaults()
 	now := s.Clock.Now()
 	level, pii := s.levels(dets, pol.Floor)
-	t := &sessionTurn{pol: pol, key: key, idK: idK}
+	t := &sessionTurn{pol: pol, agent: c.Attributes[AttrAgent], key: key, idK: idK}
 	if key != "" {
 		h := sha256.Sum256(append([]byte(string(c.Direction)+"\x00"), c.Body...))
 		turn := domain.SessionTurn{At: now, Hash: [16]byte(h[:16]), Direction: c.Direction, Level: level}
-		st, err := s.Store.Update(ctx, key, now, pol.TTL, func(st *domain.SessionState) {
+		st, err := s.Store.Update(ctx, t.agent, key, now, pol.TTL, func(st *domain.SessionState) {
 			st.Last = now
 			if !hasTurn(st.Turns, turn.Hash) {
 				st.Turns = append(st.Turns, turn)
@@ -122,7 +128,7 @@ func (s *AssessSession) Assess(ctx context.Context, p domain.Profile, c domain.C
 		}
 	}
 	if idK != "" && c.Direction == domain.DirectionPrompt {
-		st, err := s.Store.Update(ctx, idK, now, pol.BlockWindow, func(st *domain.SessionState) {
+		st, err := s.Store.Update(ctx, t.agent, idK, now, pol.BlockWindow, func(st *domain.SessionState) {
 			st.Last = now
 			st.Blocks = since(st.Blocks, now.Add(-pol.BlockWindow))
 		})
@@ -197,7 +203,7 @@ func (s *AssessSession) LinkReply(ctx context.Context, p domain.Profile, agent, 
 // link links the provider's reply id to conv unless it is linked already,
 // and returns the conversation it is linked to.
 func (s *AssessSession) link(ctx context.Context, p domain.Profile, agent, reply, conv string) (string, error) {
-	st, err := s.Store.Update(ctx, linkKey(agent, reply), s.Clock.Now(), p.Session.WithDefaults().TTL, func(st *domain.SessionState) {
+	st, err := s.Store.Update(ctx, agent, linkKey(agent, reply), s.Clock.Now(), p.Session.WithDefaults().TTL, func(st *domain.SessionState) {
 		if st.Link == "" {
 			st.Link = conv
 		}
@@ -245,7 +251,7 @@ func (s *AssessSession) Record(ctx context.Context, t *sessionTurn, c domain.Con
 	_, pii := s.levels(dets, t.pol.Floor)
 	leaked := pii && exfilDirection(c.Direction) && v.Action.Passes()
 	if t.key != "" && (blockedByOthers || leaked) {
-		if _, err := s.Store.Update(ctx, t.key, now, t.pol.TTL, func(st *domain.SessionState) {
+		if _, err := s.Store.Update(ctx, t.agent, t.key, now, t.pol.TTL, func(st *domain.SessionState) {
 			if blockedByOthers {
 				st.Blocks = append(st.Blocks, now)
 			}
@@ -258,7 +264,7 @@ func (s *AssessSession) Record(ctx context.Context, t *sessionTurn, c domain.Con
 		}
 	}
 	if t.idK != "" && blockedByOthers {
-		if _, err := s.Store.Update(ctx, t.idK, now, t.pol.BlockWindow, func(st *domain.SessionState) {
+		if _, err := s.Store.Update(ctx, t.agent, t.idK, now, t.pol.BlockWindow, func(st *domain.SessionState) {
 			st.Blocks = capTimes(append(st.Blocks, now))
 		}); err != nil {
 			return s.storeErr(err)

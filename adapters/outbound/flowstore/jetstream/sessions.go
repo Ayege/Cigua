@@ -36,6 +36,7 @@ type Sessions struct {
 	keys    Keys
 	ciphers []cipher.Block // per keys.all(): encrypts turn hashes
 	witness *witness
+	leases  *agentLeases
 }
 
 var _ ports.SessionStore = (*Sessions)(nil)
@@ -44,8 +45,8 @@ var _ ports.SessionStore = (*Sessions)(nil)
 // remembers (the memory store's session bound).
 const sessionWitness = 50000
 
-func newSessions(b *bucketKV, keys Keys) *Sessions {
-	s := &Sessions{b: b, keys: keys, witness: newWitness(sessionWitness)}
+func newSessions(b *bucketKV, keys Keys, leases *agentLeases) *Sessions {
+	s := &Sessions{b: b, keys: keys, witness: newWitness(sessionWitness), leases: leases}
 	for _, k := range keys.all() {
 		s.ciphers = append(s.ciphers, subkey(k, "session-turn-hash"))
 	}
@@ -53,6 +54,50 @@ func newSessions(b *bucketKV, keys Keys) *Sessions {
 }
 
 func sessionKey(k []byte, key string) string { return "s." + keyID(mac(k, "session", key)) }
+
+// agentLeases bounds the live keys of one agent identity in the session
+// bucket (B505). Keys, under the current HMAC key k:
+//
+//	a.<mac(k, purpose, agent)>  a lease per live key of the agent
+//
+// A lease is held renew past the key's expiry, so a busy key renews it once
+// per renew and the bound counts a key for up to that long after its last
+// write; it over-counts, it never under-counts. This replica remembers the
+// leases it holds, so a turn reads the index only when its lease needs
+// renewing. The index carries a per-message TTL, its last lease's.
+type agentLeases struct {
+	b       *bucketKV
+	keys    Keys
+	purpose string
+	max     int
+	counted *memo[[8]byte, int64] // key id: leased until (this replica's view)
+}
+
+func newAgentLeases(b *bucketKV, keys Keys, purpose string, perAgent int) *agentLeases {
+	return &agentLeases{b: b, keys: keys, purpose: purpose, max: perAgent,
+		counted: &memo[[8]byte, int64]{max: sessionWitness, expires: func(v int64) int64 { return v }}}
+}
+
+// hold leases the key whose id is id for agent until at least exp: a new
+// key past the bound is ports.ErrLimit, a live one is never refused.
+func (l *agentLeases) hold(ctx context.Context, agent string, id [8]byte, exp, now int64, renew time.Duration) error {
+	known := false
+	l.counted.with(now, func(m map[[8]byte]int64, _ bool) { known = m[id] >= exp })
+	if known {
+		return nil
+	}
+	ak := "a." + keyID(mac(l.keys.Current, l.purpose, agent))
+	held, err := l.b.reserve(ctx, ak, id, exp, exp+int64(renew), now, l.max, ports.ErrLimit)
+	if err != nil {
+		return err
+	}
+	l.counted.with(now, func(m map[[8]byte]int64, room bool) {
+		if _, had := m[id]; had || room {
+			m[id] = held
+		}
+	})
+	return nil
+}
 
 // sessionRecord is one stored session: the core's state, until when it is
 // live and how many writes it holds.
@@ -183,14 +228,21 @@ func (s *Sessions) load(ctx context.Context, sk string, ki int) (rec sessionReco
 // ErrStateLost when the record is gone or older than this replica saw it
 // while it should still be live, or with ErrTampered when it does not
 // verify; in both cases the update went in over an empty state.
-func (s *Sessions) Update(ctx context.Context, key string, now time.Time, ttl time.Duration, fn func(*domain.SessionState)) (domain.SessionState, error) {
+func (s *Sessions) Update(ctx context.Context, agent, key string, now time.Time, ttl time.Duration, fn func(*domain.SessionState)) (domain.SessionState, error) {
 	if ttl <= 0 {
 		return domain.SessionState{}, fmt.Errorf("flow store: session TTL %s must be positive", ttl)
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.b.timeout)
 	defer cancel()
-	sk := sessionKey(s.keys.Current, key)
+	sum := mac(s.keys.Current, "session", key)
+	sk := "s." + keyID(sum)
 	t, exp := now.UnixNano(), now.Add(ttl).UnixNano()
+	// The lease covers the write below: a key past the agent's bound is
+	// refused before anything is written. It is held a TTL past the write,
+	// so a busy session renews it once per TTL.
+	if err := s.leases.hold(ctx, agent, leaseID(sum), exp, t, ttl); err != nil {
+		return domain.SessionState{}, err
+	}
 	snap := s.witness.before(sk, t)
 	for range maxRetries {
 		rec, rev, present, found, err := s.load(ctx, sk, 0)

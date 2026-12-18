@@ -25,6 +25,123 @@ func TestSessionsContract(t *testing.T) {
 	})
 }
 
+func TestSessionsPerAgentContract(t *testing.T) {
+	sessionstoretest.PerAgent(t, func(t *testing.T, perAgent int) (a, b ports.SessionStore) {
+		bucket := freshBucket()
+		cfg := Config{Bucket: bucket, Keys: Keys{Current: key1}, SessionMaxPerAgent: perAgent}
+		return attach(t, cfg).Sessions, attach(t, cfg).Sessions
+	})
+}
+
+// B505: one agent holds at most SessionMaxPerAgent first-seen keys; past
+// it FirstSeen refuses with ErrLimit and records nothing, another agent is
+// not held by it, and a seen session is still told it was seen.
+func TestSessionsSeenPerAgent(t *testing.T) {
+	ctx := context.Background()
+	cfg := Config{Bucket: freshBucket(), Keys: Keys{Current: key1}, SessionMaxPerAgent: 2}
+	a, b := attach(t, cfg).Seen, attach(t, cfg).Seen
+	for _, s := range []string{"s1", "s2"} {
+		if first, err := a.FirstSeen(ctx, "spiffe://x/flood", s, t0, time.Hour); err != nil || !first {
+			t.Fatalf("%s within the bound: %v, %v", s, first, err)
+		}
+	}
+	if _, err := b.FirstSeen(ctx, "spiffe://x/flood", "s3", t0, time.Hour); !errors.Is(err, ports.ErrLimit) {
+		t.Fatalf("a third session of one agent: %v, want ErrLimit", err)
+	}
+	if first, err := b.FirstSeen(ctx, "spiffe://x/flood", "s1", t0, time.Hour); err != nil || first {
+		t.Fatalf("a seen session at the bound: %v, %v", first, err)
+	}
+	if first, err := b.FirstSeen(ctx, "spiffe://x/other", "s3", t0, time.Hour); err != nil || !first {
+		t.Fatalf("another agent: %v, %v", first, err)
+	}
+	// First-seen keys have a bound of their own: they never crowd out the
+	// agent's session features.
+	if _, err := attach(t, cfg).Sessions.Update(ctx, "spiffe://x/flood", sessKey, t0, time.Hour, addBlock(t0)); err != nil {
+		t.Fatalf("session features next to a full first-seen bound: %v", err)
+	}
+	if first, err := a.FirstSeen(ctx, "spiffe://x/flood", "s3", t0.Add(2*time.Hour), time.Hour); err != nil || !first {
+		t.Fatalf("expired first-seen keys make room: %v, %v", first, err)
+	}
+}
+
+// B505: a full session bucket drops its least recently written records
+// (DiscardOld) instead of refusing every write, so a full bucket no longer
+// turns session assessment off for every agent; the other buckets still
+// refuse new records (DiscardNew), which fail closed. A bucket made before
+// is updated on attach.
+func TestFullSessionBucketDropsOldest(t *testing.T) {
+	ctx := context.Background()
+	bucket := freshBucket()
+	js, err := natsjs.New(connect(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := sessionStreamConfig(bucket+"-sessions", 1, 16<<10)
+	before.Discard = natsjs.DiscardNew
+	if _, err := js.CreateStream(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	s := attach(t, Config{Bucket: bucket, Keys: Keys{Current: key1}, MaxBytes: 16 << 10}).Sessions
+	for name, want := range map[string]natsjs.DiscardPolicy{bucket + "-sessions": natsjs.DiscardOld, bucket: natsjs.DiscardNew, bucket + "-plans": natsjs.DiscardNew} {
+		st, err := js.Stream(ctx, "KV_"+name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := st.CachedInfo().Config.Discard; got != want {
+			t.Fatalf("%s: discard %v, want %v", name, got, want)
+		}
+	}
+	for i := range 400 {
+		agent := fmt.Sprintf("spiffe://x/a%d", i)
+		if _, err := s.Update(ctx, agent, "s\x00"+agent+"\x00s1", t0, time.Hour, addBlock(t0)); err != nil {
+			t.Fatalf("write %d to a full session bucket: %v", i, err)
+		}
+	}
+	if _, err := rawKV(t, bucket+"-sessions").Get(ctx, sessionKey(key1, "s\x00spiffe://x/a0\x00s1")); !errors.Is(err, natsjs.ErrKeyNotFound) {
+		t.Fatalf("the oldest record is still there: %v", err)
+	}
+}
+
+// B505: an identity that opens sessions without end is held to its own
+// bound, so it cannot push another identity's session out of a bucket of
+// bounded size, and that session's escalation still trips CG-MT-001.
+// Without the bound the flood filled the bucket and, with the oldest
+// records dropped, took the victim's turns with it.
+func TestSessionFloodByOneIdentity(t *testing.T) {
+	bucket := freshBucket()
+	clock := &fixedClock{t: t0}
+	cfg := Config{Bucket: bucket, Keys: Keys{Current: key1}, MaxBytes: 32 << 10, SessionMaxPerAgent: 8}
+	var refused int
+	as := &app.AssessSession{Store: attach(t, cfg).Sessions, Catalog: catalog.Default(), Clock: clock,
+		OnError: func(err error) {
+			if errors.Is(err, ports.ErrLimit) {
+				refused++
+			}
+		}}
+	prof := domain.DefaultProfile()
+	prof.Session = domain.SessionPolicy{Enabled: true}
+	turn := func(agent, session string, i int, score float64) []domain.Detection {
+		c := domain.Content{Direction: domain.DirectionPrompt, Body: []byte(fmt.Sprintf("turn %d", i)),
+			Attributes: map[string]string{app.AttrAgent: agent, app.AttrSession: session}}
+		dets, _, _ := as.Assess(context.Background(), prof, c, []domain.Detection{{ID: "CG-PI-001", Score: score, Detector: "d"}})
+		return dets
+	}
+	var dets []domain.Detection
+	for i, score := range []float64{0.25, 0.3, 0.38} {
+		clock.t = clock.t.Add(30 * time.Second)
+		dets = turn("spiffe://x/victim", "v1", i, score)
+		for j := range 150 {
+			turn("spiffe://x/flood", fmt.Sprintf("f%d-%d", i, j), j, 0)
+		}
+	}
+	if len(dets) == 0 || dets[0].ID != domain.DetectionMultiTurnEscalation {
+		t.Fatalf("the victim's escalation did not trip after the flood: %+v", dets)
+	}
+	if refused == 0 {
+		t.Fatal("the flood was never refused")
+	}
+}
+
 func TestSessionsSeenContract(t *testing.T) {
 	flowstoretest.SessionsSeen(t, func() (a, b ports.SessionSeenStore) {
 		bucket := freshBucket()
@@ -59,7 +176,7 @@ func addBlock(at time.Time) func(*domain.SessionState) {
 
 func sessUpdate(t *testing.T, s *Sessions, at time.Time, fn func(*domain.SessionState)) (domain.SessionState, error) {
 	t.Helper()
-	return s.Update(context.Background(), sessKey, at, 30*time.Minute, fn)
+	return s.Update(context.Background(), "spiffe://x/a", sessKey, at, 30*time.Minute, fn)
 }
 
 // A record NATS lost, or one written without the deployment's key, is
@@ -195,7 +312,7 @@ func TestSessionRecordExpiresInNATS(t *testing.T) {
 	ctx := context.Background()
 	bucket := freshBucket()
 	s := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Sessions
-	if _, err := s.Update(ctx, sessKey, time.Now(), time.Millisecond, addBlock(t0)); err != nil {
+	if _, err := s.Update(ctx, "spiffe://x/a", sessKey, time.Now(), time.Millisecond, addBlock(t0)); err != nil {
 		t.Fatal(err)
 	}
 	kv := rawKV(t, bucket+"-sessions")

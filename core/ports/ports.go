@@ -559,7 +559,8 @@ type ReasoningItemStore interface {
 // whether (agent, session) was not seen live before, and records it as
 // seen until now+ttl; of several replicas asking at once, exactly one is
 // told true. A session seen again after ttl is new. The store keeps only
-// keyed hashes, never the ids.
+// keyed hashes, never the ids. A store may bound the live sessions of one
+// agent; a new one past the bound is ErrLimit and is not recorded (B505).
 type SessionSeenStore interface {
 	FirstSeen(ctx context.Context, agent, session string, now time.Time, ttl time.Duration) (bool, error)
 }
@@ -567,10 +568,15 @@ type SessionSeenStore interface {
 // SessionStore keeps per-session features for assessment across turns
 // (ADR-0036): hashes, scores and times, never content (SEC-08).
 type SessionStore interface {
-	// Update applies fn to the state under key atomically (a key missing or
-	// expired at now starts empty) and returns the state fn left. The state
-	// is kept until now+ttl. A shared store may run fn more than once (a
-	// concurrent write from another replica); fn must then start from the
-	// state it is given each time.
-	Update(ctx context.Context, key string, now time.Time, ttl time.Duration, fn func(*domain.SessionState)) (domain.SessionState, error)
+	// Update applies fn to the state under key, a key of agent's (the
+	// anonymous identity is ""), atomically (a key missing or expired at now
+	// starts empty) and returns the state fn left. The state is kept until
+	// now+ttl. A shared store may run fn more than once (a concurrent write
+	// from another replica); fn must then start from the state it is given
+	// each time. The store bounds the live keys of one agent, so one
+	// identity cannot fill it for the others (B505): a new key past the
+	// bound is refused with ErrLimit and nothing is written, while a live key
+	// is never refused. A shared store may count a key for up to twice its
+	// ttl past its last update.
+	Update(ctx context.Context, agent, key string, now time.Time, ttl time.Duration, fn func(*domain.SessionState)) (domain.SessionState, error)
 }

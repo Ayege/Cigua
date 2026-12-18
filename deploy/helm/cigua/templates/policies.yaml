@@ -234,6 +234,14 @@ spec:
           for: 5m
           labels: {severity: critical}
           annotations: {summary: "Detector plugins are failing or timing out (failure modes apply)"}
+        # Session assessment fails open (ADR-0036): a store that is down or
+        # lost records, or an identity past guard.sessions.maxPerAgent,
+        # leaves turns to the single-turn checks (B505).
+        - alert: CiguaSessionStoreErrors
+          expr: sum(rate(cigua_session_store_errors_total[5m])) > 0
+          for: 10m
+          labels: {severity: warning}
+          annotations: {summary: "Session store errors: multi-turn escalation, probing and slow exfiltration are not assessed for some sessions"}
         - alert: CiguaGoalHijackDetected
           expr: increase(cigua_detections_total{detection_id=~"CG-AG-001|CG-PI-003"}[5m]) > 0
           labels: {severity: critical}
