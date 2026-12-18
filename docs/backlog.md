@@ -30,8 +30,13 @@ Ratings are a first pass from each row's text, not a new look at the code.
 Correct one when you work on it.
 
 **What to watch.** The number of open high rows, not the total:
-`grep -cE '^\| B[0-9]+ \| high \|' docs/backlog.md`. Blocked rows and
-decisions keep their severity in a later column, so this does not count them.
+`go run ./hack/backlog stats`. Blocked rows and decisions are on hold and
+counted apart.
+
+**Reading rows.** `go run ./hack/backlog show B414 B416` prints rows, and
+`batch 1` the next four of a batch, high first. `make ci` runs `check`,
+which fails on a row that breaks these rules: an unrated row, an id used
+twice, a new row rated low, or a batch that names a closed row.
 
 **Closing.** A row closes when it is fixed, or as "won't fix" with a one-line
 reason. Both go in a "Closed on" paragraph below.
