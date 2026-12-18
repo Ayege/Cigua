@@ -707,7 +707,9 @@ rewritten request carried it to the upstream (B466).
   reads OpenAI Responses `reasoning` items (`encrypted_content`),
   Anthropic `thinking` (`signature`) and `redacted_thinking` (`data`)
   blocks, Gemini part `thoughtSignature` values and Bedrock Converse
-  `reasoningContent` signatures and `redactedContent` (B243) in whole and
+  `reasoningContent` signatures and `redactedContent` (B243), and the
+  `extra_content.google.thought_signature` of a `tool_calls` entry on
+  Gemini's OpenAI-compatible endpoint (B477), in whole and
   streamed replies, and records a keyed hash of each as
   issued to the request's agent, session and model. A request that carries
   an item not issued to its agent, session and model is flagged as

@@ -5,6 +5,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (reasoning items, 2026-12-17)
+
+- Gemini's OpenAI-compatible endpoint is pinned as a `ReasoningGemini`
+  source: the `extra_content.google.thought_signature` of a `tool_calls`
+  entry (reply, stream delta and the history a request sends back; the
+  field path is from Google's thought-signatures page, read 2026-12-17) is
+  bound and flagged as `CG-AG-009` like the native `thoughtSignature`. The
+  walk already read the key at any depth; a test now pins the three shapes
+  and that a tool schema property of that name is not an item (B477,
+  ADR-0049 amendment).
+
 ### Security (Kubernetes and operations, 2026-12-17)
 
 - The SIEM collector can authenticate Cigua's publishers by a certificate,

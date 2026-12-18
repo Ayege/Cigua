@@ -32,6 +32,16 @@ const IDReasoningReplay = "CG-AG-009"
 //     2026-12-10); whole in each streamed chunk. A proto3 JSON parser also
 //     accepts the proto field name, thought_signature (protobuf.dev JSON
 //     mapping), so a request is read under both.
+//   - Gemini's OpenAI-compatible Chat Completions endpoint: on each
+//     tool_calls entry of a reply, a stream delta and the history a request
+//     sends back, at extra_content.google.thought_signature (B477; the
+//     Chat Completions examples at docs.cloud.google.com/gemini-enterprise-
+//     agent-platform/models/thinking/thought-signatures, read 2026-12-17;
+//     ai.google.dev/gemini-api/docs/openai only says Gemini 3 supports
+//     them there). The walk below reads the key at any depth, so it is the
+//     same ReasoningGemini item as the native shape, and an item issued by
+//     one shape is known to the other. Only a string binds: a tool schema
+//     may name a property thought_signature.
 //   - Bedrock Converse: a {"reasoningContent": {"reasoningText": {"text",
 //     "signature"}}} or {"reasoningContent": {"redactedContent"}} content
 //     block, "encrypted by the model provider"; ConverseStream sends a

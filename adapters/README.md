@@ -14,7 +14,8 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   for `app.A2ABindings`, ADR-0048; encrypted reasoning items, OpenAI
   `encrypted_content`, Anthropic thinking signatures and redacted data,
   Gemini part `thoughtSignature` values and Bedrock Converse
-  `reasoningContent` signatures and redacted content (B243),
+  `reasoningContent` signatures and redacted content (B243), Gemini's
+  OpenAI-compatible `extra_content.google.thought_signature` (B477),
   whole and streamed, which it reads for `app.ReasoningBindings`, ADR-0049),
   k8s reconcilers (the guard config holds SecurityProfiles, GatewayPolicies,
   AgentPolicies, AgentQuarantines and ResponsePlaybooks), and the

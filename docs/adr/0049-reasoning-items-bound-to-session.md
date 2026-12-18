@@ -300,3 +300,17 @@ Upgrade: an agent that keeps more than 20,000 live items (24h after the last
 use) now has its new items refused and its requests flagged `CG-AG-009`;
 raise `-reasoning-max-per-agent` for it. The chart does not pass the
 reasoning flags, so its deployments use the default.
+
+## Amendment (2026-12-17): Gemini's OpenAI-compatible endpoint (B477)
+
+On the Chat Completions endpoint the signature travels "on each `tool_calls`
+entry at `extra_content.google.thought_signature`", in a reply and in the
+assistant message a request sends back (Chat Completions examples,
+docs.cloud.google.com/gemini-enterprise-agent-platform/models/thinking/
+thought-signatures, read 2026-12-17; ai.google.dev/gemini-api/docs/openai
+says only that Gemini 3 supports thought signatures there). It is kind
+`gemini.part.thought_signature`, the same item as the native shape, bound,
+hashed and flagged the same way (CG-AG-009), in a reply, a stream delta and a
+request. The walk reads `thought_signature` at any depth, so no new path
+was needed; a test pins the three shapes. Only a string binds: a tool
+schema that names a property `thought_signature` is not an item.

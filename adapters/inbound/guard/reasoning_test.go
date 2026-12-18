@@ -346,3 +346,63 @@ func TestReasoningStoreErrors(t *testing.T) {
 		t.Fatalf("unchecked request with blocking on: %v %v", out.Action, out.Reasons)
 	}
 }
+
+// TestReasoningItemsGeminiOpenAICompat (B477): on Gemini's OpenAI-compatible
+// endpoint the signature travels on a tool_calls entry at
+// extra_content.google.thought_signature, in a reply, a stream chunk and
+// the history a request sends back (docs.cloud.google.com/gemini-enterprise-
+// agent-platform/models/thinking/thought-signatures, Chat Completions
+// examples, read 2026-12-17). It is the same Gemini item as the native
+// shape, so one issued by either shape is known to the other.
+func TestReasoningItemsGeminiOpenAICompat(t *testing.T) {
+	gm := func(v string) domain.ReasoningItem {
+		return domain.ReasoningItem{Kind: domain.ReasoningGemini, Value: v}
+	}
+	call := func(id, sig string) string {
+		s := `{"id":"` + id + `","type":"function","function":{"name":"f","arguments":"{}"}`
+		if sig != "" {
+			s += `,"extra_content":{"google":{"thought_signature":"` + sig + `"}}`
+		}
+		return s + `}`
+	}
+	const path = "/v1beta/openai/chat/completions"
+	reqBody := `{"model":"gemini-3-pro","messages":[{"role":"user","content":"hi"},` +
+		`{"role":"assistant","tool_calls":[` + call("c1", gsA) + `,` + call("c2", "") + `]},` +
+		`{"role":"tool","tool_call_id":"c1","content":"ok"},{"role":"tool","tool_call_id":"c2","content":"ok"}]}`
+	_, p, err := readRequest(path, "application/json", jsonRPC{}, []byte(reqBody))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := itemsOf(t, p); !slices.Equal(got, []domain.ReasoningItem{gm(gsA)}) {
+		t.Errorf("request: %v", got)
+	}
+	reply := `{"id":"x","model":"gemini-3-pro","choices":[{"index":0,"message":{"role":"assistant","tool_calls":[` + call("c1", gsB) + `]},"finish_reason":"tool_calls"}]}`
+	p, err = readResponse(path, FormatChatCompletions, "application/json", []byte(reply))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := itemsOf(t, p); !slices.Equal(got, []domain.ReasoningItem{gm(gsB)}) {
+		t.Errorf("reply: %v", got)
+	}
+	stream := "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"type\":\"function\"," +
+		"\"function\":{\"name\":\"f\",\"arguments\":\"{}\"},\"extra_content\":{\"google\":{\"thought_signature\":\"" + gsA + "\"}}}]}}]}\n\n" +
+		"data: [DONE]\n\n"
+	p, err = readResponse(path, FormatChatCompletions, "text/event-stream", []byte(stream))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := itemsOf(t, p); !slices.Equal(got, []domain.ReasoningItem{gm(gsA)}) {
+		t.Errorf("stream: %v", got)
+	}
+	// A tool schema that names a property thought_signature is a definition,
+	// not a signature: only a string binds.
+	schema := `{"model":"gemini-3-pro","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"f",` +
+		`"parameters":{"type":"object","properties":{"thought_signature":{"type":"string"},"thoughtSignature":{"type":"string"}}}}}]}`
+	_, p, err = readRequest(path, "application/json", jsonRPC{}, []byte(schema))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := itemsOf(t, p); len(got) != 0 {
+		t.Errorf("schema: %v", got)
+	}
+}
