@@ -53,7 +53,11 @@ func retryAfter(h http.Header) time.Duration {
 }
 
 // httpClient is shared by the backends; the guard's deadline is the context.
-var httpClient = &http.Client{Timeout: 10 * time.Second}
+// It follows no redirect: a cloud API never needs one, and a redirect would
+// carry the content, and a token the host keeps, somewhere new. A 3xx is a
+// failed request.
+var httpClient = &http.Client{Timeout: 10 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 // do sends req and returns the body of a 2xx reply.
 func do(req *http.Request) ([]byte, error) {

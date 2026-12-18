@@ -284,7 +284,10 @@ and a guardrail configured without a check still claimed it. Now:
   finding outside the list fails that backend rather than the whole reply
   (the guard refuses an undeclared id). Model Armor's reply names the filters
   that ran, so a listed id without its filter's result fails the backend.
-  Bedrock's reply does not name the policies, so its list is not checked.
+  Bedrock's reply does not name the policies, so its list is not checked
+  there; `CIGUA_CLOUD_GUARDRAILS_VERIFY=warn|refuse` reads the guardrail
+  (GetGuardrail) and the template (GetTemplate) at start instead and logs or
+  refuses a list that does not match (B353, 2026-12-17).
 
 Tests: `TestDetectCoverageFollowsWhatAppliesToTheContent`,
 `TestOperatorConfiguredDetections`, `TestModelArmorFilterTheTemplateDoesNotRun`.

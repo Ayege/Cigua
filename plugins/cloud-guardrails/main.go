@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/ayege/cigua/internal/drain"
 	"github.com/ayege/cigua/plugins/cloud-guardrails/guardrails"
@@ -26,6 +27,14 @@ func main() {
 	d := drain.Flags(flag.CommandLine)
 	flag.Parse()
 	backends, err := guardrails.FromEnv(os.Getenv)
+	if err != nil {
+		log.Fatal(err)
+	}
+	// Opt in: read what each guardrail or template checks and compare it with
+	// the configured detections (needs bedrock:GetGuardrail, modelarmor.templates.get).
+	verify, cancelVerify := context.WithTimeout(context.Background(), 30*time.Second)
+	err = guardrails.CheckConfigs(verify, backends, os.Getenv("CIGUA_CLOUD_GUARDRAILS_VERIFY"), log.Printf)
+	cancelVerify()
 	if err != nil {
 		log.Fatal(err)
 	}

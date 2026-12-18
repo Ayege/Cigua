@@ -525,7 +525,10 @@ cloud-guardrails -listen 0.0.0.0:50071
 The ids column is what a backend can map. A Bedrock guardrail or a Model
 Armor template checks what it is configured with: list those ids in
 `CIGUA_BEDROCK_DETECTIONS` or `CIGUA_MODEL_ARMOR_DETECTIONS` (comma
-separated), or the backend claims all of them. What a backend checks also
+separated), or the backend claims all of them; with
+`CIGUA_CLOUD_GUARDRAILS_VERIFY=warn` or `refuse` the plugin reads the
+guardrail (GetGuardrail) and the template (GetTemplate) at start and logs or
+refuses a list that does not match (B353). What a backend checks also
 depends on the content: Azure runs Prompt Shields only on what is sent to
 the model, and no backend reports injection in system instructions (nor
 Bedrock a denied topic), while third-party text in a system message is

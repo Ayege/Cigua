@@ -30,6 +30,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   of its URLs, 256 at most each; past the 16-request cap CG-URL-001 alone is
   reported as not checked, and the route's failure mode applies to it
   (B351).
+- cloud-guardrails: `CIGUA_CLOUD_GUARDRAILS_VERIFY=warn|refuse` reads the
+  Bedrock guardrail (GetGuardrail) and the Model Armor template
+  (GetTemplate) at start and logs, or refuses to start on, a
+  `CIGUA_*_DETECTIONS` list that claims an id the configuration does not
+  check or leaves out one it does; off by default, as it needs read IAM.
+  The plugin follows no redirect, so a redirect cannot carry content or a
+  token to another host (B353).
 
 ### Fixed (feedback, findings and evidence, 2026-12-17)
 
