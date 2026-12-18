@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (sessions, grants and shared state, 2026-12-17)
+
+- AgentPolicy grant ids hold the policy's namespace
+  (`<namespace>/<policy>/<grant>`), so same-name AgentPolicies in two policy
+  namespaces no longer share a `maxCalls` budget. Calls counted under the
+  old id still count after the upgrade, against every namespace that shared
+  it. A grant name with `/` is refused (ADR-0047 amendment, T111, B478).
+
 ### Security (flow control and URL parsing, 2026-12-17)
 
 - An allow rule's argument constraint takes `explain: required`. After

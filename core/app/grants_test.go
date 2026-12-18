@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 	"github.com/ayege/cigua/core/ports/fakes"
 )
 
@@ -74,5 +75,76 @@ func TestSharedGrantLedger(t *testing.T) {
 	clk.T = g.ExpiresAt
 	if _, ok := b.Find(none, export); ok {
 		t.Fatal("an expired runtime grant covers nothing")
+	}
+}
+
+// legacyDown fails reads of one counter: the one a grant wrote before B478.
+type legacyDown struct {
+	*fakes.Grants
+	id string
+}
+
+func (s legacyDown) Uses(ctx context.Context, u ports.GrantUse) (int, time.Time, error) {
+	if u.GrantID == s.id {
+		return 0, time.Time{}, errStoreDown
+	}
+	return s.Grants.Uses(ctx, u)
+}
+
+// TestPolicyGrantNamespaceAndUpgrade (B478): same-name AgentPolicies in two
+// policy namespaces spend their own budgets, and on upgrade the counter a
+// grant wrote under its old id ("<policy>/<grant>") still counts: a spent
+// budget is not spent again, an old counter two namespaces share counts
+// against both, its first use starts the TTL, and a failed read of it fails
+// closed.
+func TestPolicyGrantNamespaceAndUpgrade(t *testing.T) {
+	clk := &fakes.Clock{T: t0}
+	st := &fakes.Grants{}
+	l := &GrantLedger{Clock: clk, IDs: &fakes.IDGen{}, Store: st}
+	pol := func(ns string, ttl time.Duration) domain.AgentPolicy {
+		return domain.AgentPolicy{Grants: []domain.Grant{{ID: ns + "/support/refund", LegacyID: "support/refund",
+			Tools: []domain.ToolRule{{Tool: "refund"}}, MaxCalls: 2, TTL: ttl}}}
+	}
+	a, b := pol("team-a", 0), pol("team-b", 0)
+	fresh := domain.ToolCall{Agent: "spiffe://a/fresh", Server: "crm", Tool: "refund"}
+	if !spendGrant(l, a, fresh) || !spendGrant(l, a, fresh) || spendGrant(l, a, fresh) {
+		t.Fatal("team-a's grant allows 2 calls")
+	}
+	if !spendGrant(l, b, fresh) || !spendGrant(l, b, fresh) {
+		t.Fatal("team-b's same-name policy has a budget of its own")
+	}
+
+	// Before the upgrade, one call was spent under the old id.
+	old := domain.ToolCall{Agent: "spiffe://a/old", Server: "crm", Tool: "refund"}
+	if ok, _ := st.Use(context.Background(), ports.GrantUse{GrantID: "support/refund", Agent: old.Agent}, 2, 0, t0); !ok {
+		t.Fatal("seed")
+	}
+	if !spendGrant(l, a, old) || spendGrant(l, a, old) {
+		t.Fatal("the call spent under the old id counts: one call left for team-a")
+	}
+	if !spendGrant(l, b, old) || spendGrant(l, b, old) {
+		t.Fatal("an old counter two namespaces share counts against both")
+	}
+
+	// The old counter's first use starts the TTL.
+	late := domain.ToolCall{Agent: "spiffe://a/late", Server: "crm", Tool: "refund"}
+	if ok, _ := st.Use(context.Background(), ports.GrantUse{GrantID: "support/refund", Agent: late.Agent}, 2, time.Minute, t0); !ok {
+		t.Fatal("seed")
+	}
+	clk.T = t0.Add(2 * time.Minute)
+	if _, ok := l.Find(pol("team-a", time.Minute), late); ok {
+		t.Fatal("the TTL since the old counter's first use has passed")
+	}
+	if l.Use(context.Background(), pol("team-a", time.Minute).Grants[0], late) {
+		t.Fatal("a use past the old counter's TTL must not be claimed")
+	}
+
+	down := &GrantLedger{Clock: clk, IDs: &fakes.IDGen{}, Store: legacyDown{st, "support/refund"}}
+	other := domain.ToolCall{Agent: "spiffe://a/other", Server: "crm", Tool: "refund"}
+	if _, ok := down.Find(a, other); ok {
+		t.Fatal("a failed read of the old counter must not cover the call")
+	}
+	if down.Use(context.Background(), a.Grants[0], other) {
+		t.Fatal("a failed read of the old counter must not claim a use")
 	}
 }

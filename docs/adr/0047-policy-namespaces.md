@@ -90,3 +90,24 @@ objects. Tenant teams do not create them in their own namespaces.
   (B221, B222): campaigns run only in listed campaign namespaces, where the
   operator gets Argo Workflows by a Role (no longer in the ClusterRole),
   and `spec.image` must be a digest on the operator's list.
+
+## Amendment (2026-12-17, B478): grant ids hold the namespace
+
+An AgentPolicy grant's id names its use counters. It was
+`<policy>/<grant>`, so same-name AgentPolicies in two policy namespaces
+spent one budget and their counters were collected as one (B237). The id
+is now `<namespace>/<policy>/<grant>` (a policy without a namespace, as in
+a standalone config directory, keeps `<policy>/<grant>`), and a grant name
+may not hold `/`, so one id names one grant. Decisions record the new id,
+and a policy grant's `grantedBy` is `AgentPolicy <namespace>/<policy>`.
+
+Upgrade, decided with the change: a spent budget is not spent again and no
+live grant is lost. With shared state the ledger reads the counter written
+under the old id as well, never writes it, and adds its calls; its first
+use starts the TTL. An old counter that two namespaces shared counts
+against both. A failed read of it fails closed, as any counter read does.
+Old counters are kept by the collector, as counters of a policy grant that
+is not loaded are. Residual: while old and new replicas run side by side,
+calls racing on the two counters can pass `maxCalls` by the calls in
+flight. Tests: `TestPolicyGrantNamespaceAndUpgrade`,
+`TestAgentPolicyGrantIDHoldsNamespace`.

@@ -139,7 +139,14 @@ type ProvenanceView struct {
 // Grant is a task-scoped permission. Grants come from the AgentPolicy (whoever
 // may edit it) or from an approver at runtime; never from the agent itself.
 type Grant struct {
-	ID         string
+	// ID names the grant's use counters. A runtime grant's is a generated
+	// id; an AgentPolicy grant's is "<namespace>/<policy>/<grant>", or
+	// "<policy>/<grant>" for a policy without a namespace (B478).
+	ID string
+	// LegacyID is the id an AgentPolicy grant's counters were written under
+	// before the namespace was in ID ("<policy>/<grant>"): read so a budget
+	// spent before an upgrade is not spent again, never written (B478).
+	LegacyID   string
 	Name       string
 	Agent      string // runtime grants: the identity granted
 	Tools      []ToolRule
