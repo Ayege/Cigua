@@ -101,8 +101,9 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 		}
 	}
 	// Each live detector plugin is asked whether it answers: one that does
-	// is rated on what it says (version, directions); one that does not, or
-	// that is not asked, is configured only (B452).
+	// is rated on what it says (version, detection ids, directions), as the
+	// guard counts it; one that does not, or that is not asked, is
+	// configured only (B452).
 	answers := f.probe(ctx, live)
 	for i, p := range live {
 		for _, e := range index {
@@ -114,7 +115,9 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 				if ref.Version != "" {
 					src.Version = ref.Version
 				}
-				src.Directions = ref.Directions
+				// The guard counts the ids of Describe, not of the index: an
+				// upgrade that drops an id no longer covers it.
+				src.IDs, src.Directions = ref.Detections, ref.Directions
 			} else {
 				src.Unverified = true
 			}

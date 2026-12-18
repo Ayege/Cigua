@@ -95,8 +95,9 @@ The choice of `detector: auto` is no longer fixed at load:
   resolution per snapshot and generation.
 - A request takes one snapshot and its selection once (`Engine.Routes`, as
   for B366), so a reload or a Describe answer during a request never mixes
-  two choices. A scorecard directory that cannot be read is as none: `auto`
-  stays `auto` and every detector counts.
+  two choices. A scorecard directory that cannot be read (one file that
+  does not parse is enough) is as none, and the guard logs it: `auto` stays
+  `auto` and every detector counts.
 
 Tests: `TestAutoIsResolvedAgainWhenAPluginDescribesLate`,
 `TestAutoIsResolvedAgainWhenScorecardsChange`,

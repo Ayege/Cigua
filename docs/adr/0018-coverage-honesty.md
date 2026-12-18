@@ -130,8 +130,10 @@ for the direction asked about, at the moment asked about.
 
 - Shadow detector plugins (ADR-0035) are left out of the coverage sources
   of `internal/wiring.CoverageFiles.Inputs`, as `app.DetectorSources` leaves
-  them out for the guard: a shadow never decides (B448). Test:
-  `TestCoverageInputsLeaveShadowDetectorsOut`.
+  them out for the guard, and the evidence bundle's detection evidence
+  leaves them out too: a shadow never decides (B448). Tests:
+  `TestCoverageInputsLeaveShadowDetectorsOut`,
+  `TestDetectionLeavesShadowDetectorsOut`.
 - An id is rated per direction it applies to (the catalog entry's, else all
   four), on the sources that handle it there: a pin, from `detector: auto` or
   named, holds only where its detector handles the direction and every
@@ -144,7 +146,8 @@ for the direction asked about, at the moment asked about.
   `CoverageFiles.Probe` asks each live Detector plugin to Describe itself
   (`pluginrt.ProbeDetector`, 3 s, in parallel): the operator always asks;
   `cigua coverage --probe` asks on request; a plugin that answers is rated
-  on its Describe version and directions. A scanner of the plugins file
+  on its Describe version, detection ids and directions, as the guard counts
+  it, not on the ids the plugin index lists. A scanner of the plugins file
   cannot be asked and stays `configured`; the reference scanners that run in
   the CLI are `covered`. The operator reaches the plugins from its own pod: a
   plugin only the guards can reach (a network policy, mTLS the operator has

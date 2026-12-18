@@ -378,13 +378,18 @@ func fingerprint(dir string) (string, error) {
 }
 
 // loadScorecards reads the Bench scorecards of the guard; unreadable ones
-// are as none: nothing is measured, and `detector: auto` stays auto.
+// are as none: nothing is measured, and `detector: auto` stays auto. That is
+// logged, since one bad file drops every scorecard.
 func loadScorecards(o GuardOptions) []domain.Scorecard {
 	dir := ScorecardDir(o.ScorecardDir)
 	if dir == "" {
 		return nil
 	}
-	cards, _ := (store.Scorecards{Dir: dir}).List(context.Background()) // a local directory
+	cards, err := (store.Scorecards{Dir: dir}).List(context.Background()) // a local directory
+	if err != nil {
+		slog.Warn("the Bench scorecards cannot be read: nothing is measured, and detector: auto stays auto (every detector counts)", "dir", dir, "err", err)
+		return nil
+	}
 	return cards
 }
 
