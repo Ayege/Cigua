@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // Sessions is an in-memory ports.SessionStore without expiry.
@@ -14,19 +15,29 @@ type Sessions struct {
 	m  map[string]domain.SessionState
 	// Err, if set, is returned by every Update.
 	Err error
+	// MaxPerAgent, if set, refuses a new key past that many of one agent
+	// with ports.ErrLimit, as the real stores' bound does (B505).
+	MaxPerAgent int
+	agents      map[string]int
 }
 
 // Update implements ports.SessionStore.
-func (s *Sessions) Update(_ context.Context, _, key string, _ time.Time, _ time.Duration, fn func(*domain.SessionState)) (domain.SessionState, error) {
+func (s *Sessions) Update(_ context.Context, agent, key string, _ time.Time, _ time.Duration, fn func(*domain.SessionState)) (domain.SessionState, error) {
 	if s.Err != nil {
 		return domain.SessionState{}, s.Err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.m == nil {
-		s.m = map[string]domain.SessionState{}
+		s.m, s.agents = map[string]domain.SessionState{}, map[string]int{}
 	}
-	st := s.m[key]
+	st, ok := s.m[key]
+	if !ok {
+		if s.MaxPerAgent > 0 && s.agents[agent] >= s.MaxPerAgent {
+			return domain.SessionState{}, ports.ErrLimit
+		}
+		s.agents[agent]++
+	}
 	fn(&st)
 	s.m[key] = st
 	return st, nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -33,10 +34,17 @@ const AttrConversation = "conversation"
 const AttrReportFloor = "report_floor"
 
 // DefaultSessionMaxPerAgent bounds the live session keys of one agent
-// identity in a session store (B505): its sessions, conversations, reply
-// links and identity record, and, in a shared store, apart from those, its
-// first-seen session keys.
+// identity in a session store (B505): its sessions, conversations and reply
+// links, and, in a shared store, apart from those, its first-seen session
+// keys. The identity record is counted apart (identityBound).
 const DefaultSessionMaxPerAgent = 10000
+
+// identityBound is the bound an identity's probing record counts against:
+// one of its own, which holds only that record, so an identity at its
+// session bound is still counted across sessions (CG-MT-002). Sharing the
+// agent's bound, a flood of sessions followed by a pause past the block
+// window refused the record and turned identity probing off.
+func identityBound(agent string) string { return "id\x00" + agent }
 
 // AssessSession keeps session features and emits session detections.
 type AssessSession struct {
@@ -103,6 +111,7 @@ func (s *AssessSession) Assess(ctx context.Context, p domain.Profile, c domain.C
 	now := s.Clock.Now()
 	level, pii := s.levels(dets, pol.Floor)
 	t := &sessionTurn{pol: pol, agent: c.Attributes[AttrAgent], key: key, idK: idK}
+	var serr error
 	if key != "" {
 		h := sha256.Sum256(append([]byte(string(c.Direction)+"\x00"), c.Body...))
 		turn := domain.SessionTurn{At: now, Hash: [16]byte(h[:16]), Direction: c.Direction, Level: level}
@@ -114,7 +123,12 @@ func (s *AssessSession) Assess(ctx context.Context, p domain.Profile, c domain.C
 			st.Blocks = since(st.Blocks, now.Add(-pol.BlockWindow))
 			st.Exfil = since(st.Exfil, now.Add(-pol.TTL))
 		})
-		if err != nil {
+		switch {
+		case errors.Is(err, ports.ErrLimit):
+			// The agent is at its session bound: this session is not
+			// assessed, but the identity still counts its blocks.
+			serr, t.key = s.storeErr(err), ""
+		case err != nil:
 			return nil, nil, s.storeErr(err)
 		}
 		t.facts.Turns = len(st.Turns)
@@ -126,7 +140,7 @@ func (s *AssessSession) Assess(ctx context.Context, p domain.Profile, c domain.C
 		}
 	}
 	if idK != "" && c.Direction == domain.DirectionPrompt {
-		st, err := s.Store.Update(ctx, t.agent, idK, now, pol.BlockWindow, func(st *domain.SessionState) {
+		st, err := s.Store.Update(ctx, identityBound(t.agent), idK, now, pol.BlockWindow, func(st *domain.SessionState) {
 			st.Last = now
 			st.Blocks = since(st.Blocks, now.Add(-pol.BlockWindow))
 		})
@@ -135,7 +149,7 @@ func (s *AssessSession) Assess(ctx context.Context, p domain.Profile, c domain.C
 		}
 		t.facts.IdentityBlocks = len(st.Blocks)
 	}
-	return s.trips(c, t.facts, pol, pii), t, nil
+	return s.trips(c, t.facts, pol, pii), t, serr
 }
 
 // Provider-held conversations (B25). With the OpenAI Responses API a request

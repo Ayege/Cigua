@@ -193,7 +193,10 @@ exfiltration were off for every agent.
 
 1. **A per-identity bound.** `-session-max-per-agent` (default 10000,
    `guard.sessions.maxPerAgent`) bounds the live session keys of one agent
-   identity: its sessions, conversations, reply links and identity record.
+   identity: its sessions, conversations and reply links. Its identity
+   record (probing across sessions) has a bound of its own that holds only
+   it, so an identity at its bound is still counted across sessions
+   (`CG-MT-002`; `TestSessionProbingPastTheSessionBound`).
    A counted index per agent, `a.<mac(k, session-agent, agent)>`, holds a
    lease per key, updated by compare-and-swap so racing replicas cannot
    pass the bound; a new key past it is `ports.ErrLimit`, nothing is

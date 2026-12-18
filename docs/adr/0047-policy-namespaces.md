@@ -109,5 +109,8 @@ against both. A failed read of it fails closed, as any counter read does.
 Old counters are kept by the collector, as counters of a policy grant that
 is not loaded are. Residual: while old and new replicas run side by side,
 calls racing on the two counters can pass `maxCalls` by the calls in
-flight. Tests: `TestPolicyGrantNamespaceAndUpgrade`,
+flight, and a rollback to a guard from before this change reads only the
+old counter, so calls spent after the upgrade count again. An AgentPolicy
+whose grant name holds `/` is refused after the upgrade (the operator
+renders no version of it): rename the grant first. Tests: `TestPolicyGrantNamespaceAndUpgrade`,
 `TestAgentPolicyGrantIDHoldsNamespace`.
