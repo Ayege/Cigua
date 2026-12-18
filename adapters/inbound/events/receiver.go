@@ -138,7 +138,7 @@ func (rc *Receiver) scan(ctx context.Context, ev event) error {
 			log = slog.Default()
 		}
 		log.ErrorContext(ctx, "scan did not complete", "event", domain.CapField(ev.ID), "kind", domain.CapField(req.Kind),
-			"ref", domain.CapField(req.Ref), "profile", domain.CapField(req.Profile), "failed_scanners", rep.FailedScanners)
+			"ref", domain.CapField(app.RedactRef(req.Ref)), "profile", domain.CapField(req.Profile), "failed_scanners", rep.FailedScanners)
 	}
 	return err // findings and the scan_failed decision are published by ScanArtifact
 }

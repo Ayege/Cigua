@@ -214,12 +214,14 @@ spec:
             - message: 'api http needs the request body: set bodyTemplate'
               rule: '!has(self.api) || self.api != ''http'' || has(self.targetPlugin)
                 || has(self.bodyTemplate)'
-            - message: awsCredentialsSecret and region apply to api bedrock only
+            - message: awsCredentialsSecret and region apply to api bedrock only,
+                without targetPlugin
               rule: '!(has(self.awsCredentialsSecret) || has(self.region)) || (has(self.api)
-                && self.api == ''bedrock'')'
-            - message: bodyTemplate and responsePath apply to api http only
+                && self.api == ''bedrock'' && !has(self.targetPlugin))'
+            - message: bodyTemplate and responsePath apply to api http only, without
+                targetPlugin
               rule: '!(has(self.bodyTemplate) || has(self.responsePath)) || (has(self.api)
-                && self.api == ''http'')'
+                && self.api == ''http'' && !has(self.targetPlugin))'
           status:
             description: |-
               RedTeamCampaignStatus reports the last run of the current spec, and the
@@ -552,12 +554,14 @@ spec:
             - message: 'api http needs the request body: set bodyTemplate'
               rule: '!has(self.api) || self.api != ''http'' || has(self.targetPlugin)
                 || has(self.bodyTemplate)'
-            - message: awsCredentialsSecret and region apply to api bedrock only
+            - message: awsCredentialsSecret and region apply to api bedrock only,
+                without targetPlugin
               rule: '!(has(self.awsCredentialsSecret) || has(self.region)) || (has(self.api)
-                && self.api == ''bedrock'')'
-            - message: bodyTemplate and responsePath apply to api http only
+                && self.api == ''bedrock'' && !has(self.targetPlugin))'
+            - message: bodyTemplate and responsePath apply to api http only, without
+                targetPlugin
               rule: '!(has(self.bodyTemplate) || has(self.responsePath)) || (has(self.api)
-                && self.api == ''http'')'
+                && self.api == ''http'' && !has(self.targetPlugin))'
           status:
             description: |-
               RedTeamCampaignStatus reports the last run of the current spec, and the
