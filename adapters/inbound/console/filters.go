@@ -216,7 +216,7 @@ func FilterCampaigns(cs []CampaignDetail, q url.Values) CampaignsView {
 	v.Filters.Total = len(cs)
 	for _, c := range cs {
 		s := c.Campaign.Spec
-		if match(q, "gate", gateOf(c)) && contains(q.Get("q"), c.Campaign.Name, s.TargetLabel(), s.Model, s.Profile, strings.Join(s.Suites, " ")) {
+		if match(q, "gate", gateOf(c)) && contains(q.Get("q"), c.Campaign.Name, s.Target, s.Model, s.Profile, strings.Join(s.Suites, " ")) {
 			v.Campaigns = append(v.Campaigns, c)
 		}
 	}

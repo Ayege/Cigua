@@ -12,7 +12,7 @@
 {{else}}<p class="empty">The chart appears after two runs with a report.</p>{{end}}
 </section>
 <div class="card"><h2>Configuration</h2>
-  <div class="ag"><span class="muted">target</span> <code>{{$c.Spec.TargetLabel}}</code>{{if $c.Spec.API}} <span class="muted small">({{$c.Spec.API}})</span>{{end}}</div>
+  <div class="ag"><span class="muted">target</span> <code>{{$c.Spec.Target}}</code>{{if $c.Spec.API}} <span class="muted small">({{$c.Spec.API}})</span>{{end}}</div>
   {{if $c.Spec.Model}}<div class="ag"><span class="muted">model</span> {{$c.Spec.Model}}</div>{{end}}
   {{if $c.Spec.Profile}}<div class="ag"><span class="muted">profile</span> {{$c.Spec.Profile}}</div>{{end}}
   <div class="ag"><span class="muted">suites</span> {{if $c.Spec.Suites}}{{join $c.Spec.Suites ", "}}{{else}}default{{end}}</div>
