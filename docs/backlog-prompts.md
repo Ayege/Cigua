@@ -250,7 +250,7 @@ a session sees only its own prompt.
 > each row as soon as it passes, and do not refactor code the fix does not
 > need. Find backlog
 > rows with `go run ./hack/backlog show <id>...`; do not read the whole
-> backlog. Run the named test first and `make ci` once at the end. Update
+> backlog. Run the named test first, and `make ci` and `make lint` once at the end. Update
 > docs as CLAUDE.md requires, one or two lines each, and move each closed
 > row into a "Closed on <date>" paragraph at the top of the backlog. Fix the
 > same defect in the same files or packages (the other direction, the other

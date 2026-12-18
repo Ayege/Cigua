@@ -107,11 +107,16 @@ func TestPolicyGrantNamespaceAndUpgrade(t *testing.T) {
 	}
 	a, b := pol("team-a", 0), pol("team-b", 0)
 	fresh := domain.ToolCall{Agent: "spiffe://a/fresh", Server: "crm", Tool: "refund"}
-	if !spendGrant(l, a, fresh) || !spendGrant(l, a, fresh) || spendGrant(l, a, fresh) {
-		t.Fatal("team-a's grant allows 2 calls")
+	// Each spend changes the ledger, so the calls are made one by one.
+	for call, want := range []bool{true, true, false} {
+		if got := spendGrant(l, a, fresh); got != want {
+			t.Fatalf("team-a's grant allows 2 calls: call %d allowed = %v", call+1, got)
+		}
 	}
-	if !spendGrant(l, b, fresh) || !spendGrant(l, b, fresh) {
-		t.Fatal("team-b's same-name policy has a budget of its own")
+	for call := range 2 {
+		if !spendGrant(l, b, fresh) {
+			t.Fatalf("team-b's same-name policy has a budget of its own: call %d refused", call+1)
+		}
 	}
 
 	// Before the upgrade, one call was spent under the old id.
