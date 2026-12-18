@@ -17,6 +17,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   `query` field in the plugin contract), B400 (HTML parts go to an
   extractor too), B543 (decode-only zstd under an ADR), B140, B424, B487,
   B507, B523 and B524.
+- The root `AGENTS.md`, a fixture left behind by a run of guide 02 that told
+  coding agents to use a placeholder key, is deleted (B287).
 - Measured answers on B549 (code safety on tool results at report level,
   not on prompts), B616 (two CRS rule ids excluded for tool calls only) and
   B615 (the agentflow suite's four new holds lack the user request their
