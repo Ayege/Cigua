@@ -243,6 +243,31 @@ func TestSessionProbingAcrossSessions(t *testing.T) {
 	}
 }
 
+// B505: an identity at its session bound still has its blocks counted
+// across sessions. Its identity record has a bound of its own, so a flood
+// of sessions, and a pause until the record expired, does not refuse it,
+// and a refused session key does not skip it.
+func TestSessionProbingPastTheSessionBound(t *testing.T) {
+	r := newSessionRig(t, scored("CG-PI-001"), nil)
+	r.store.MaxPerAgent = 2
+	r.prof.Session.MaxIdentityBlocks = 4
+	// Tool results fill the identity's session bound and write no identity
+	// record, as when the record expired before the sessions did.
+	for i := range 2 {
+		r.turn(t, context.Background(), domain.DirectionToolResult, "result", map[string]string{AttrAgent: "spiffe://a", AttrSession: fmt.Sprint("flood", i)})
+	}
+	for i := range 4 {
+		v := r.turn(t, context.Background(), domain.DirectionPrompt, "x score=0.9", map[string]string{AttrAgent: "spiffe://a", AttrSession: fmt.Sprint("s", i)})
+		if !strings.Contains(strings.Join(v.Reasons, " "), "limit") {
+			t.Fatalf("a session past the bound is not reported: %v", v.Reasons)
+		}
+	}
+	v := r.turn(t, context.Background(), domain.DirectionPrompt, "hello", map[string]string{AttrAgent: "spiffe://a", AttrSession: "fresh"})
+	if !fired(v, domain.DetectionProbing) {
+		t.Fatalf("identity probing off past the session bound: %v", v.Reasons)
+	}
+}
+
 func TestSessionSlowExfiltration(t *testing.T) {
 	r := newSessionRig(t, scored("CG-DLP-001"), map[string]domain.Action{"CG-DLP-001": domain.ActionFlag})
 	for i := range 5 {

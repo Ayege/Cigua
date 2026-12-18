@@ -138,6 +138,20 @@ func TestPolicyGrantNamespaceAndUpgrade(t *testing.T) {
 	if l.Use(context.Background(), pol("team-a", time.Minute).Grants[0], late) {
 		t.Fatal("a use past the old counter's TTL must not be claimed")
 	}
+	// With both counters, the older first use starts the TTL: a counter
+	// begun under the new id does not restart it.
+	both := domain.ToolCall{Agent: "spiffe://a/both", Server: "crm", Tool: "refund"}
+	if ok, _ := st.Use(context.Background(), ports.GrantUse{GrantID: "support/refund", Agent: both.Agent}, 0, time.Minute, t0); !ok {
+		t.Fatal("seed")
+	}
+	if ok, _ := st.Use(context.Background(), ports.GrantUse{GrantID: "team-a/support/refund", Agent: both.Agent}, 0, time.Minute, clk.T.Add(-30*time.Second)); !ok {
+		t.Fatal("seed")
+	}
+	roomy := pol("team-a", time.Minute)
+	roomy.Grants[0].MaxCalls = 5
+	if _, ok := l.Find(roomy, both); ok {
+		t.Fatal("the TTL since the old counter's first use has passed, whatever the new counter's")
+	}
 
 	down := &GrantLedger{Clock: clk, IDs: &fakes.IDGen{}, Store: legacyDown{st, "support/refund"}}
 	other := domain.ToolCall{Agent: "spiffe://a/other", Server: "crm", Tool: "refund"}
