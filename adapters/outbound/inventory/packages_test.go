@@ -4,8 +4,10 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -109,5 +111,51 @@ func TestFilesystemPackages(t *testing.T) {
 	as, _ = (&Filesystem{Root: root}).Discover(context.Background())
 	if len(as) != 1 {
 		t.Fatalf("no watchlist: %d assets", len(as))
+	}
+}
+
+// TestMCPLaunchEveryReadingIsMatched (B419 audit): when a runner flag the
+// table lacks may or may not take a value, the inventory lists every
+// package the launch may run, so an advisory on the one the author put
+// second is still matched (npx --fetch-retries 3 evil-pkg runs evil-pkg).
+func TestMCPLaunchEveryReadingIsMatched(t *testing.T) {
+	for _, c := range []struct {
+		cmd  string
+		args []string
+		want []string
+	}{
+		{"npx", []string{"--fetch-retries", "3", "evil-pkg"}, []string{"3", "evil-pkg"}},
+		{"npx", []string{"-c", "npx evil-pkg", "lodash"}, []string{"lodash", "evil-pkg"}},
+		{"npx", []string{"-y", "mcp-remote@0.1.15"}, []string{"mcp-remote"}},
+	} {
+		var got []string
+		for _, p := range PackagesFromCommand(c.cmd, c.args) {
+			got = append(got, p.Name)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s %v: %q, want %q", c.cmd, c.args, got, c.want)
+		}
+	}
+	root := t.TempDir()
+	cfg := `{"mcpServers":{"x":{"command":"npx","args":["--fetch-retries","3","evil-pkg"]}}}`
+	if err := os.WriteFile(filepath.Join(root, ".mcp.json"), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	as, err := (&Filesystem{Root: root}).Discover(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	adv := domain.Advisory{ID: "MAL-1", Malicious: true, Affected: []domain.AffectedPackage{{Ecosystem: "npm", Name: "evil-pkg"}}}
+	if !slices.ContainsFunc(app.PackagesOf(as), func(p domain.PackageRef) bool { return p.Name == "evil-pkg" }) {
+		t.Errorf("evil-pkg is not among the packages to query: %+v", app.PackagesOf(as))
+	}
+	var mal []string
+	for _, a := range app.MatchAdvisories(as, []domain.Advisory{adv}) {
+		if a.Kind == domain.AssetMCPServer {
+			mal = append(mal, a.Properties[app.PropMaliciousID])
+		}
+	}
+	if !slices.Equal(mal, []string{"MAL-1"}) {
+		t.Errorf("malicious advisories %q, want [MAL-1]", mal)
 	}
 }

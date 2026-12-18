@@ -175,8 +175,12 @@ func mcpServers(p, rel string, d fs.DirEntry) []domain.Asset {
 		props := map[string]string{"config": rel, "transport": "stdio", "command": strings.TrimSpace(s.Command + " " + strings.Join(s.Args, " "))}
 		if s.URL != "" {
 			props["transport"], props["url"] = "http", s.URL
-		} else if pkg, ok := PackageFromCommand(s.Command, s.Args); ok {
+		} else if pkgs := PackagesFromCommand(s.Command, s.Args); len(pkgs) > 0 {
+			pkg := pkgs[0]
 			props[app.PropEcosystem], props[app.PropPackage], props[app.PropVersion] = pkg.Ecosystem, pkg.Name, pkg.Version
+			if len(pkgs) > 1 { // every package the command may run is matched (B419 audit)
+				props[app.PropAlsoPackages] = app.AlsoPackages(pkgs[1:])
+			}
 		}
 		props["secrets_in_config"] = "false"
 		for _, v := range s.Env {

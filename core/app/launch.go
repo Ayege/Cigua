@@ -265,7 +265,10 @@ func createName(name string, keep func(string) bool) string {
 // same way, and a comma is no npm name character), and the common flags whose value is something
 // else (uvx -p is --python, not a package). program is set for a command
 // whose first word that is not a flag is a program to run, not a package
-// (uv run --with pkg script.py).
+// (uv run --with pkg script.py). short is set for a runner whose parser
+// reads a cluster of short flags and a short flag's value in the same word
+// (clap and argparse: uvx -qw X, uvx -wX), abbrev for one that takes a
+// unique prefix of a long flag for the flag (argparse: pipx run --spe=X).
 type packageRunner struct {
 	eco        string
 	sub        []string
@@ -273,7 +276,53 @@ type packageRunner struct {
 	withFlags  []string
 	valueFlags []string
 	program    bool
+	short      bool
+	abbrev     bool
 	create     createRule
+}
+
+// flagOf reads a runner's argument a that is not a flag of its table as
+// the flag of the table it stands for, with the value written in the same
+// word (B419 audit): a cluster of short flags whose first letter that takes
+// a value comes after letters that take none, its value the rest of the
+// word (uvx -qwX and -wX are -w X; inline is false when the word ends
+// there, uvx -qw X), or a unique prefix of a long flag (pipx run --spe=X is
+// --spec=X). ok is false when a is neither.
+func (r packageRunner) flagOf(a string) (flag, val string, inline, ok bool) {
+	known := func(f string) bool {
+		return slices.Contains(r.pkgFlags, f) || slices.Contains(r.withFlags, f) || slices.Contains(r.valueFlags, f)
+	}
+	name, v, eq := strings.Cut(a, "=")
+	switch {
+	case known(name):
+	case r.short && len(a) > 2 && a[0] == '-' && a[1] != '-':
+		for k := 1; k < len(a); k++ {
+			f := "-" + a[k:k+1]
+			if known(f) {
+				val = strings.TrimPrefix(a[k+1:], "=")
+				return f, val, val != "", true
+			}
+			if !isBoolFlag(f) {
+				break
+			}
+		}
+	case r.abbrev && len(name) > 3 && strings.HasPrefix(name, "--"):
+		for _, l := range [][]string{r.pkgFlags, r.withFlags, r.valueFlags} {
+			for _, f := range l {
+				if !strings.HasPrefix(f, name) {
+					continue
+				}
+				if flag != "" && flag != f {
+					return "", "", false, false // ambiguous: argparse refuses it
+				}
+				flag = f
+			}
+		}
+		if flag != "" {
+			return flag, v, eq, true
+		}
+	}
+	return "", "", false, false
 }
 
 // specs returns the package specs a package argument val names: val, or
@@ -443,9 +492,9 @@ var packageRunners = map[string]packageRunner{
 	"npx":  {eco: domain.EcosystemNPM, pkgFlags: npmPackageFlags, valueFlags: managerValueFlags["npm"]},
 	"bunx": {eco: domain.EcosystemNPM, pkgFlags: npmPackageFlags, valueFlags: managerValueFlags["bun"]},
 	"pnpx": {eco: domain.EcosystemNPM, pkgFlags: npmPackageFlags[:1], valueFlags: managerValueFlags["pnpm"]}, // pnpm dlx takes no -p
-	"uvx":  {eco: domain.EcosystemPyPI, pkgFlags: []string{"--from"}, withFlags: []string{"--with", "-w"}, valueFlags: uvValueFlags},
-	"uv":   {eco: domain.EcosystemPyPI, sub: []string{"tool", "run"}, pkgFlags: []string{"--from"}, withFlags: []string{"--with", "-w"}, valueFlags: uvValueFlags},
-	"pipx": {eco: domain.EcosystemPyPI, sub: []string{"run"}, pkgFlags: []string{"--spec"}, valueFlags: pipxValueFlags},
+	"uvx":  {eco: domain.EcosystemPyPI, pkgFlags: []string{"--from"}, withFlags: []string{"--with", "-w"}, valueFlags: uvValueFlags, short: true},
+	"uv":   {eco: domain.EcosystemPyPI, sub: []string{"tool", "run"}, pkgFlags: []string{"--from"}, withFlags: []string{"--with", "-w"}, valueFlags: uvValueFlags, short: true},
+	"pipx": {eco: domain.EcosystemPyPI, sub: []string{"run"}, pkgFlags: []string{"--spec"}, valueFlags: pipxValueFlags, short: true, abbrev: true},
 	// The create commands (managerRunners). npm init and yarn create take
 	// --package/-p for a package to install beside the create- one.
 	npmInit:       {eco: domain.EcosystemNPM, withFlags: npmPackageFlags, valueFlags: managerValueFlags["npm"], create: createNPM},
@@ -533,6 +582,9 @@ func (r packageRunner) readOnce(args []string, seen *runnerSeen, yield func(i in
 			return
 		}
 		flag, val, eq := strings.Cut(args[i], "=")
+		if f, v, inline, ok := r.flagOf(args[i]); ok { // uvx -wX, pipx run --spe=X
+			flag, val, eq = f, v, inline
+		}
 		var kind runnerArg
 		switch {
 		case slices.Contains(r.pkgFlags, flag):
@@ -626,9 +678,13 @@ func (l Launch) packages(first bool) (string, []string) {
 		return "", nil
 	}
 	var specs []string
-	from := func(args []string) bool { // false: stop
+	// The readings of the manager's flags share what they read, so that
+	// together they take one pass over the words (B419 audit), as in the
+	// package guard.
+	seen := map[[2]int]bool{}
+	from := func(base int) bool { // false: stop
 		more := true
-		r.read(args, func(_ int, _, val string, kind runnerArg) bool {
+		r.readOnce(l.Args[base:], &runnerSeen{base: base, at: seen}, func(_ int, _, val string, kind runnerArg) bool {
 			switch {
 			case kind != argPackage:
 				return true
@@ -650,14 +706,14 @@ func (l Launch) packages(first bool) (string, []string) {
 		return more
 	}
 	if len(r.sub) == 0 {
-		from(l.Args)
+		from(0)
 		return r.eco, specs
 	}
 	// After the manager's flags: uv -q tool --offline run pkg (B417).
 	want := strings.Join(append([]string{l.Cmd}, r.sub...), " ")
 	for _, n := range managerCommands(l.Cmd, l.Args, func(c string) bool { return c == want },
 		func(c string) bool { return strings.HasPrefix(want, c+" ") }) {
-		if !from(l.Args[n:]) || first {
+		if !from(n) || first {
 			break
 		}
 	}

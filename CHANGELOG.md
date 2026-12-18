@@ -249,6 +249,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   package either reading runs; `pnpm -c` and `pnpm dlx -c` take no value;
   the command line of `npx -c` is read for launches as a shell's is
   (T128, T133, B419).
+- Audit of B566 and B419: any white space separates the words of an
+  install command in the package guard, as shlex, PowerShell and
+  `str.split` read it (a CRLF line end, `\r`, `\v`, `\f`, a no-break or
+  ideographic space, escaped or as written), so `{"command":"npm install
+  evil\r\n"}` is read; a short flag's value in its word and a cluster of
+  short flags are read as uv and pipx read them (`uvx -wevil X`, `uvx
+  -qwevil X`, `uvx -qp 3.12 X`), and a unique prefix of a pipx long flag as
+  argparse reads it (`pipx run --spe=evil X`); the inventory lists every
+  package an MCP launch may run (`also_packages`) and matches advisories
+  against each, not only the reading the config's author put first (`npx
+  --fetch-retries 3 evil`); `Launch.Packages` shares what its readings read,
+  so 50,000 words take milliseconds, not 12 s (T128, T133, B566, B419).
 - The pickle scanner's chat-template check tracks the literal values each
   name may hold, so a sandbox-escape name built through them is found: a
   loop over a literal list (each item in turn, as Jinja runs it, and nested
@@ -260,7 +272,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   real Jinja. A name holds at most 16 values and a block is read at most 16
   times; past that, or past 100 nested statements, the file fails closed
   (high), as past the token budget; a value from the template's context
-  stays unknown (T133, B565).
+  stays unknown (T133, B565). A value the reader cannot compute passes as
+  unknown too, so a name built through a macro's output, a `{% set %}`
+  block with code, `caller()`, `and`/`or`, arithmetic or `|map` still
+  passes; B565 stays open for that (T133, B565 audit).
 
 ### Security (SDKs and plugins, 2026-12-17)
 

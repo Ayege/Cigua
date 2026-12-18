@@ -167,8 +167,11 @@ cigua intel list --malicious       # what the cache knows
   `uvx`, `uv tool run`,
   `pipx run`, also behind `cmd /c`, a shell, `env`, PowerShell or `npx -c`,
   after the runner's own value flags (`npx --loglevel L X`, B419; when a
-  flag the table lacks may or may not take a value, the reading without
-  one); read by the agent-config scanner's launch reader,
+  flag the table lacks may or may not take a value, both readings: the one
+  without a value is the asset's `package`, the others are listed in
+  `also_packages` as `ecosystem:name@version` and matched against the
+  advisories too, as are the packages of the line `npx -c` runs, B419
+  audit); read by the agent-config scanner's launch reader,
   `core/app.Launches`, B333;
   Claude, Cursor and VS Code formats), and the AI packages in
   [`catalog/ai-packages.yaml`](../catalog/ai-packages.yaml) found in

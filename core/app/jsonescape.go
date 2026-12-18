@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -61,6 +62,29 @@ func jsonReadings(text string) []*jsonReading {
 		prev, cur = r, dec
 	}
 	return out
+}
+
+// blankSpaces returns s with each white space other than a space, a tab
+// and a newline (\r, \v, \f, U+00A0, U+2000-U+200A, U+3000, ...) written as
+// spaces of the same length in bytes, so the package guard's words split at
+// it as the tools that split a command at any white space do (shlex,
+// PowerShell, str.split; \r of a CRLF line ending, \u00a0 decoded from a
+// tool call's JSON), and every offset stays the offset in s (B566 audit).
+func blankSpaces(s string) string {
+	if !strings.ContainsFunc(s, func(r rune) bool { return r != ' ' && r != '\t' && r != '\n' && unicode.IsSpace(r) }) {
+		return s
+	}
+	b := []byte(s)
+	for i := 0; i < len(b); {
+		r, n := utf8.DecodeRune(b[i:])
+		if r != ' ' && r != '\t' && r != '\n' && unicode.IsSpace(r) {
+			for k := range n {
+				b[i+k] = ' '
+			}
+		}
+		i += n
+	}
+	return string(b)
 }
 
 // jsonUnescape decodes the escapes of a JSON string anywhere in s, as a JSON

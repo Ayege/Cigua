@@ -550,6 +550,15 @@ func TestParseInstallsJSONEscapes(t *testing.T) {
 		{`{"content":"Install with:\n\n    npm install\tevil-pkg\n"}`, "npm evil-pkg evil-pkg"},
 		// The text as written is still read: a Windows path is not an escape.
 		{`C:\nodejs\npm.cmd exec evil`, "npm evil evil"},
+		// Any white space separates words, as shlex, PowerShell and
+		// str.split read it: a CRLF line end, \r, \v, \f, a no-break space,
+		// escaped or as written (B566 audit).
+		{`{"command":"npm install evil-pkg\r\nls"}`, "npm evil-pkg evil-pkg"},
+		{`{"command":"npm install\revil-pkg"}`, "npm evil-pkg evil-pkg"},
+		{`{"command":"npm\u000binstall\fevil-pkg"}`, "npm evil-pkg evil-pkg"},
+		{`{"command":"npx\u00a0evil-pkg"}`, "npm evil-pkg evil-pkg"},
+		{"npm install evil-pkg\r\nls\r\n", "npm evil-pkg evil-pkg"},
+		{"pip\u00a0install\u3000evil", "PyPI evil evil"},
 	} {
 		var got []string
 		for _, in := range ParseInstalls(c.text) {
@@ -608,6 +617,12 @@ func TestParseInstallsRunnerFlags(t *testing.T) {
 		{"uvx --isolated evil serve", []string{"PyPI evil evil"}},
 		{"npx --frobnicate x-pkg evil-pkg", []string{"npm x-pkg x-pkg", "npm evil-pkg evil-pkg"}},
 		{`{"command":"npx --loglevel\twarn evil-pkg"}`, []string{"npm evil-pkg evil-pkg"}},
+		// A short flag's value in its word, alone or after a cluster, and a
+		// prefix of pipx's --spec (B419 audit).
+		{"uvx -wevil-pkg cowsay", []string{"PyPI evil-pkg evil-pkg", "PyPI cowsay cowsay"}},
+		{"uvx -qwevil-pkg cowsay", []string{"PyPI evil-pkg evil-pkg", "PyPI cowsay cowsay"}},
+		{"uv run -qw=evil-pkg app.py", []string{"PyPI evil-pkg evil-pkg"}},
+		{"pipx run --spe=evil-pkg cowsay", []string{"PyPI evil-pkg evil-pkg"}},
 	} {
 		var got []string
 		for _, in := range ParseInstalls(c.text) {

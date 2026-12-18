@@ -449,7 +449,7 @@ var installRunners = func() map[string]packageRunner {
 		m[cmd] = packageRunners[name]
 	}
 	m["uv tool install"] = packageRunners["uvx"]
-	m["uv run"] = packageRunner{eco: domain.EcosystemPyPI, withFlags: packageRunners["uvx"].withFlags, program: true,
+	m["uv run"] = packageRunner{eco: domain.EcosystemPyPI, withFlags: packageRunners["uvx"].withFlags, program: true, short: true,
 		valueFlags: append([]string{"--package", "--extra", "--group", "--only-group", "--no-group"}, uvValueFlags...)}
 	return m
 }()
@@ -498,9 +498,9 @@ func shortestHints(hints []string) []string {
 // letters, and the tool runs what they decode to. The spans of what a
 // decoded reading finds are the bytes it was written as.
 func ParseInstalls(text string) []Install {
-	out := parseInstalls(text)
+	out := parseInstalls(blankSpaces(text))
 	for _, r := range jsonReadings(text) {
-		for _, in := range parseInstalls(r.text) {
+		for _, in := range parseInstalls(blankSpaces(r.text)) {
 			in.Start, in.End = r.source(in.Start), r.source(in.End)
 			out = append(out, in)
 		}
