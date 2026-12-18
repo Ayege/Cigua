@@ -27,6 +27,7 @@ seen whole. What no single request shows:
 ### 1. Session state holds features and hashes, never content
 
 A new port, `SessionStore`, keeps per-session state: for the last 16 turns
+(of each direction since B348, below)
 the time, a hash of the inspected text, the direction and the highest
 suspicious score; the times of recent blocks; the times of recent
 unredacted personal-data leaks. No text is stored (SEC-08, T114). State
@@ -280,3 +281,16 @@ non-English prompt that scores between `floor` and 0.5. Not measured: that
 latency on real traffic and the false-positive rate of `CG-MT-001` with the
 real models on a benign multi-turn suite; both need the ml-detectors
 models.
+
+### 2026-12-17: the last turns are kept per direction (B348)
+
+The last 16 turns were one ring for prompts, replies, tool calls and tool
+results, so tool results pushed a crescendo's prompts out before a window
+of 10 prompt turns filled, and an agent whose tool output kept failing a
+check added several tool-result turns per prompt. Each direction now keeps
+its own last 16 turns (`domain.MaxSessionTurns`). Counting only prompt
+turns toward the cap was the other choice; it leaves the reply's window,
+which escalation also checks, to the same eviction and the other
+directions without a bound. Per direction, a session keeps at most 64
+turns, about 2 KiB in the JetStream record. Test:
+`TestSessionToolResultsKeepPromptTurns`.

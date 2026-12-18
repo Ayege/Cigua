@@ -70,6 +70,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   ones refused and its requests flagged `CG-AG-009` until the flag is raised
   (ADR-0049 amendment 3, T262, B534).
 
+### Fixed (sessions, grants and shared state, 2026-12-17)
+
+- A session keeps the last 16 turns of each direction. Before, tool results
+  shared one ring with prompts and pushed a crescendo's prompt turns out of
+  the window, so `CG-MT-001` never tripped (ADR-0036, T114, B348).
+
 ### Fixed (operator, quarantine, approvals and stores, 2026-12-17)
 
 - A hand-made AgentQuarantine deleted before its end records its release,

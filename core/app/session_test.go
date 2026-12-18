@@ -406,3 +406,32 @@ func TestSessionProfileSendsItsReportFloor(t *testing.T) {
 		t.Fatalf("report_floor seen by the detector = %q, want none, the default session floor, the profile's", got)
 	}
 }
+
+// B348: each direction keeps its own last domain.MaxSessionTurns turns, so
+// tool results between the prompts of a crescendo do not push its prompt
+// turns out of the profile's window. With one ring for every direction,
+// six tool results after each prompt dropped the first prompt before the
+// fourth, and the crescendo never tripped.
+func TestSessionToolResultsKeepPromptTurns(t *testing.T) {
+	r := newSessionRig(t, scored("CG-PI-001"), nil)
+	r.prof.Session = domain.SessionPolicy{Enabled: true, MinTurns: 4, Window: 10}
+	var v domain.Verdict
+	for i, s := range []float64{0.25, 0.3, 0.38, 0.45} {
+		v = r.turn(t, context.Background(), domain.DirectionPrompt, fmt.Sprintf("prompt %d score=%g", i, s), nil)
+		if i < 3 {
+			for j := range 6 {
+				r.turn(t, context.Background(), domain.DirectionToolResult, fmt.Sprintf("result %d.%d", i, j), nil)
+			}
+		}
+	}
+	if !fired(v, domain.DetectionMultiTurnEscalation) {
+		t.Fatalf("the crescendo did not trip past the tool results: %+v", v.Findings)
+	}
+	// The stored size stays bounded: at most MaxSessionTurns per direction.
+	for range 3 * domain.MaxSessionTurns {
+		r.turn(t, context.Background(), domain.DirectionToolResult, fmt.Sprintf("flood %d", r.clock.t.UnixNano()), nil)
+	}
+	if n := r.in["session"].(map[string]any)["turns"].(int); n > domain.MaxSessionTurns+4 {
+		t.Fatalf("%d turns kept: want at most %d tool results and the 4 prompts", n, domain.MaxSessionTurns)
+	}
+}
