@@ -6,6 +6,9 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
+	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -273,4 +276,89 @@ func TestRunDrainsOnSIGTERM(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not return after the drain")
 	}
+}
+
+// A second SIGTERM ends a draining plugin at once, even with a call in
+// flight that would hold it for the whole grace: Run is in a child process
+// (this test binary again), as a signal's default action ends the process.
+func TestRunEndsAtASecondSignal(t *testing.T) {
+	if os.Getenv("PLUGINSERVE_RUN_CHILD") == "1" {
+		runChild()
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestRunEndsAtASecondSignal$") // #nosec G204,G702 -- this test binary
+	cmd.Env = append(os.Environ(), "PLUGINSERVE_RUN_CHILD=1")
+	out := &lockedBuffer{}
+	cmd.Stderr = out
+	ready, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	if _, err := ready.Read(make([]byte, 1)); err != nil { // the call is in flight
+		t.Fatal(err)
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- cmd.Wait() }()
+	_ = cmd.Process.Signal(syscall.SIGTERM)
+	deadline := time.After(5 * time.Second) // the grace is a minute
+	for {
+		select {
+		case err := <-ended:
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGTERM || !strings.Contains(out.String(), "shutting down") {
+				t.Fatalf("the second SIGTERM must end the drain: %v\n%s", err, out.String())
+			}
+			return
+		case <-deadline:
+			t.Fatalf("a second SIGTERM did not end the process during the grace:\n%s", out.String())
+		case <-time.After(100 * time.Millisecond):
+			if strings.Contains(out.String(), "shutting down") {
+				_ = cmd.Process.Signal(syscall.SIGTERM) // the second one, until the first was handled
+			}
+		}
+	}
+}
+
+// lockedBuffer is a child's stderr, written by exec's copy and read by the
+// test.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+// runChild serves a call that never ends under Run with a minute's grace,
+// writes one byte to stdout once the call is in flight, and waits.
+func runChild() {
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		os.Exit(2)
+	}
+	b := &blocking{entered: make(chan struct{}, 1), release: make(chan struct{})}
+	gs := grpc.NewServer()
+	pluginv1.RegisterDetectorServer(gs, b)
+	go func() { _ = Drain{Grace: time.Minute}.Run("child", gs, lis) }()
+	conn, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		os.Exit(2)
+	}
+	call(conn)
+	<-b.entered
+	_, _ = os.Stdout.Write([]byte{1})
+	select {}
 }

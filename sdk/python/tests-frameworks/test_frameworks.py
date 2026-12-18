@@ -318,33 +318,38 @@ def test_ag2_stream_observers_read_only_inspected_text(cigua):
     # streams, before the middleware has the reply. They are held until the reply passed: an observer sees
     # the redacted text, and nothing of a reply that is blocked or of a call that fails.
     pytest.importorskip("ag2")
-    from ag2 import Agent
-    from ag2.events import ModelMessage, ModelMessageChunk, ToolCallEvent
+    from ag2 import Agent, TextInput
+    from ag2.events import BaseEvent, Field, ModelMessage, ModelMessageChunk, ModelRequest, ModelResponse, ProviderReplay, ToolCallEvent
     from ag2.stream import MemoryStream
     from ag2.testing import TestConfig
 
-    from cigua_sdk.integrations.autogen import cigua_middleware
+    from cigua_sdk.integrations.autogen import _Ag2Guard, cigua_middleware
+
+    class Turn(BaseEvent, ProviderReplay):
+        """A provider's copy of the whole turn, replayed to it in place of the reply (xAI's XAIAssistantEvent)."""
+        __replay_role__ = "turn"
+        text: str = Field(kw_only=False)
 
     def watched(*script):
         seen = []
 
         async def observe(event):
-            seen.append(event.content)
+            seen.append(f"turn:{event.text}" if isinstance(event, Turn) else event.content)
 
         stream = MemoryStream()
-        stream.where(ModelMessageChunk | ModelMessage).subscribe(observe)
+        stream.where(ModelMessageChunk | ModelMessage | Turn).subscribe(observe)
         bot = Agent("bot", config=TestConfig(*script, raise_tool_errors=False), middleware=[cigua_middleware(cigua)])
         return bot, stream, seen
 
-    bot, stream, seen = watched(ModelMessageChunk("mail x@"), ModelMessageChunk("y.z"), "mail x@y.z")
+    bot, stream, seen = watched(ModelMessageChunk("mail x@"), ModelMessageChunk("y.z"), Turn("mail x@y.z"), "mail x@y.z")
     assert asyncio.run(bot.ask("hello", stream=stream)).body == "mail x[REDACTED]"
     assert seen and all("x@y.z" not in text for text in seen) and "mail x[REDACTED]" in seen, seen  # redacted text, never the original
 
-    bot, stream, seen = watched(ModelMessageChunk("fine "), ModelMessageChunk("so far"), "fine so far")
+    bot, stream, seen = watched(ModelMessageChunk("fine "), ModelMessageChunk("so far"), Turn("fine so far"), "fine so far")
     assert asyncio.run(bot.ask("hello", stream=stream)).body == "fine so far"
-    assert seen[:2] == ["fine ", "so far"], seen  # a reply that passes reaches the observers as it streamed
+    assert seen[:2] == ["fine ", "so far"] and "turn:fine so far" in seen, seen  # a reply that passes reaches the observers as it streamed
 
-    bot, stream, seen = watched(ModelMessageChunk(BAD), BAD)
+    bot, stream, seen = watched(ModelMessageChunk(BAD), Turn(BAD), BAD)
     with pytest.raises(CiguaBlocked):
         asyncio.run(bot.ask("hello", stream=stream))
     assert seen == [], seen  # a blocked reply is never shown
@@ -357,6 +362,20 @@ def test_ag2_stream_observers_read_only_inspected_text(cigua):
     bot, stream, seen = watched(ModelMessageChunk("mail x@y.z"), ToolCallEvent("lookup", arguments="{}"), "done")
     assert asyncio.run(bot.ask("hello", stream=stream)).body == "done"
     assert all("x@y.z" not in text for text in seen), seen  # text streamed before a tool call is inspected by no one: not shown
+
+    # A request the guard redacts: the model reads the redacted reply of an earlier turn, not the provider's copy
+    # of that turn, which it would be replayed in the reply's place with the original text.
+    sent = []
+
+    async def model(events, context):
+        sent.extend(events)
+        return ModelResponse(ModelMessage("ok"))
+
+    history = [ModelRequest([TextInput("hi")]), Turn("mail x@y.z"), ModelResponse(ModelMessage("mail x@y.z")),
+               Turn("fine"), ModelResponse(ModelMessage("fine")), ModelRequest([TextInput("again")])]
+    asyncio.run(_Ag2Guard(cigua, "").on_llm_call(model, history, None))
+    assert [e.text for e in sent if isinstance(e, Turn)] == ["fine"], sent  # the turn of a reply left as it was stays
+    assert history[1].text == "mail x@y.z"  # the history keeps the original
 
 
 def test_google_adk(cigua):

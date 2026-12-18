@@ -85,8 +85,9 @@ at start. Without `CIGUA_TLS_CERT` it serves plaintext, for loopback.
 
 On SIGTERM or SIGINT `serve` and `serve_extractor` drain (B555): they keep
 answering for `drain_delay` seconds (5), then refuse new calls and let the
-calls in flight finish for up to `grace` seconds (10), then cut them; a second
-signal ends the process at once. Keep the pod's `terminationGracePeriodSeconds`
+calls in flight finish for up to `grace` seconds (10), then cut them; a call
+whose thread is still running then ends the process (exit 0, as a Go plugin
+after its drain), and a second signal ends it at once. Keep the pod's `terminationGracePeriodSeconds`
 above their sum. Unlike the Go plugins, they report no gRPC health status.
 
 Check it with `cigua plugin verify --endpoint localhost:50051`. Over mTLS,

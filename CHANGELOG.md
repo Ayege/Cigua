@@ -123,7 +123,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   CG-PI-001, which the catalog lists for prompts only. A response is
   CG-PI-003 (indirect injection), as a tool result is; a tool call stays
   CG-PI-001. Azure and Bedrock read no injection in a response, so they
-  report none (B355).
+  report none (B355). **Upgrade note:** a `CIGUA_MODEL_ARMOR_DETECTIONS`
+  that lists `CG-PI-001` without `CG-PI-003` no longer checks responses for
+  injection, and a profile rule for `CG-PI-001` no longer applies to a
+  response's injection, which takes the profile's `defaultAction` unless
+  `CG-PI-003` has a rule: add `CG-PI-003` to both.
 - cloud-guardrails: a Model Armor filter that did not run (a skipped filter,
   or one the template lacks while its id is listed) failed every id the
   request needs, so one skipped filter made the guard apply its failure mode
@@ -145,7 +149,9 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   cloud-guardrails use the same one): NOT_SERVING and still answering for
   `-drain-delay` (5s), then calls in flight finish for up to `-grace` (10s).
   The Python server keeps answering for `drain_delay` and `grace` seconds the
-  same way, without a health status (B555).
+  same way, without a health status; a call whose thread still runs after the
+  grace ends the process (exit 0, as the Go plugins), where the interpreter
+  would wait for it at exit until the kubelet killed the pod (B555).
 - Python SDK, AG2 1.x: a streaming provider client published the reply's
   chunks and message to the agent's stream while it ran, before the
   middleware had the reply, so an observer printing tokens showed uninspected
@@ -154,7 +160,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   the reply is inspected: observers read the reply as streamed when it
   passes, the redacted text when the guard redacted it, and nothing when it
   is blocked or the call fails. The chunks arrive together at the end of the
-  call. Reasoning and provider replay events are not held (B547).
+  call. A provider's own copy of the turn (an ag2 `ProviderReplay` turn
+  item: xAI's `XAIAssistantEvent`, which carries the reply as written and is
+  replayed to the model in the reply's place) went to the stream and the
+  history at once, so a redacted or blocked xAI reply was kept and sent back
+  to the model whole. It is held with the text and dropped when the reply is
+  redacted or blocked, and a request the guard redacts leaves out the turn
+  item of a reply it redacted, so the model is replayed the redacted text
+  (without that turn's tool calls, which only the turn item carries).
+  Reasoning is not held (B547).
 
 ### Fixed (feedback, findings and evidence, 2026-12-17)
 

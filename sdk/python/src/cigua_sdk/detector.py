@@ -268,12 +268,14 @@ def build_server(detector: Detector, address: str = "127.0.0.1:50051", workers: 
     ``os.environ``), plaintext otherwise; see :mod:`cigua_sdk._tls`.
     """
     tls = _tls.from_env(os.environ if env is None else env)
+    pool = futures.ThreadPoolExecutor(max_workers=workers)
     server = grpc.server(
-        futures.ThreadPoolExecutor(max_workers=workers),
+        pool,
         options=[("grpc.max_receive_message_length", MAX_RECEIVE_BYTES)],
         interceptors=tls.interceptors,
     )
     pbg.add_DetectorServicer_to_server(_Servicer(detector), server)
+    _drain.track(server, pool)
     return server, tls.bind(server, address)
 
 
@@ -282,7 +284,8 @@ def serve(detector: Detector, address: str = "127.0.0.1:50051", workers: int = 8
           drain_delay: float = _drain.DRAIN_DELAY, grace: float = _drain.GRACE) -> None:
     """Serve the detector until SIGTERM or SIGINT, then drain it (B555): it keeps
     answering for ``drain_delay`` seconds, then refuses new calls and lets
-    those in flight finish for up to ``grace`` seconds. mTLS from the CIGUA_TLS_* files
+    those in flight finish for up to ``grace`` seconds; a call still running
+    then ends the process (exit 0) instead of holding it. mTLS from the CIGUA_TLS_* files
     (ADR-0046 decision 1), or plaintext, which the guard accepts on loopback
     and Unix sockets only."""
     env = os.environ if env is None else env
@@ -290,3 +293,4 @@ def serve(detector: Detector, address: str = "127.0.0.1:50051", workers: int = 8
     server.start()
     log.info("%s listening on port %d (%s)", detector.name, port, "mTLS" if env.get(_tls.ENV_CERT) else "plaintext")
     _drain.run(server, detector.name, drain_delay, grace)
+    _drain.end(server, detector.name)

@@ -26,7 +26,9 @@ content (B96), not from every id it can report:
 
 Injection is `CG-PI-003` for a tool result and a response (the catalog's ids
 for indirect injection) and `CG-PI-001` otherwise. Only Model Armor reads one in a
-response.
+response. Until B355 a response's injection was `CG-PI-001`: a
+`CIGUA_MODEL_ARMOR_DETECTIONS` list or a profile rule written for that id
+needs `CG-PI-003` beside it to keep checking and acting on responses.
 
 System instructions are trusted (B97): an injection filter reads them as an
 attack, and they name the topics they forbid. Azure does not send them to
