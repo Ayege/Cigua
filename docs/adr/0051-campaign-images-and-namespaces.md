@@ -59,7 +59,10 @@ operator list, by digest, and only in listed namespaces.
    target, the judge plugins and nothing else. The API key (and, since B464,
    the AWS credentials of `api: bedrock`) comes from a
    Secret through environment variables, and the judges' plugins file
-   comes from a ConfigMap volume. The kubelet provides both, so the
+   comes from a ConfigMap volume. Since B558 a campaign that reaches a
+   plugin over mTLS also mounts its client certificate (`spec.pluginTLSSecret`:
+   `tls.crt`, `tls.key` and `ca.crt` of a Secret of its namespace, read-only
+   at `/etc/cigua/plugin-tls`). The kubelet provides all of them, so the
    container never calls the Kubernetes API. The Workflow sets
    `automountServiceAccountToken: false` and runs as `cigua-redteam`, an
    account with no token and no Role. Argo requires an executor service

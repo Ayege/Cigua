@@ -536,6 +536,7 @@ type AgentPolicyList struct {
 // +kubebuilder:validation:XValidation:rule="!has(self.baselineLibrary) || has(self.baseline)",message="baselineLibrary names the attack library of baseline: set baseline too"
 // +kubebuilder:validation:XValidation:rule="has(self.target) != has(self.targetPlugin)",message="set exactly one of target and targetPlugin"
 // +kubebuilder:validation:XValidation:rule="!has(self.targetPlugin) || has(self.judgePluginsConfigMap)",message="targetPlugin is an entry of the plugins file: set judgePluginsConfigMap"
+// +kubebuilder:validation:XValidation:rule="!has(self.pluginTLSSecret) || has(self.judgePluginsConfigMap)",message="pluginTLSSecret is the certificate of the plugins file's tls block: set judgePluginsConfigMap"
 // +kubebuilder:validation:XValidation:rule="!has(self.api) || self.api != 'bedrock' || has(self.targetPlugin) || has(self.awsCredentialsSecret)",message="api bedrock signs requests with AWS credentials: set awsCredentialsSecret"
 // +kubebuilder:validation:XValidation:rule="!has(self.api) || self.api != 'http' || has(self.targetPlugin) || has(self.bodyTemplate)",message="api http needs the request body: set bodyTemplate"
 // +kubebuilder:validation:XValidation:rule="!(has(self.awsCredentialsSecret) || has(self.region)) || (has(self.api) && self.api == 'bedrock' && !has(self.targetPlugin))",message="awsCredentialsSecret and region apply to api bedrock only, without targetPlugin"
@@ -636,6 +637,19 @@ type RedTeamCampaignSpec struct {
 	// and the TargetAdapter plugin targetPlugin names.
 	// +kubebuilder:validation:MaxLength=253
 	JudgePluginsConfigMap string `json:"judgePluginsConfigMap,omitempty"`
+	// PluginTLSSecret names a Secret in the campaign's namespace that holds
+	// the client certificate the campaign presents to a plugin over mTLS
+	// (ADR-0046), in cert-manager's format: tls.crt, tls.key and ca.crt (the
+	// bundle that signs the plugin's certificate). The workflow mounts
+	// those three keys read-only at /etc/cigua/plugin-tls, and the plugins
+	// file's tls block names them: cert /etc/cigua/plugin-tls/tls.crt, key
+	// /etc/cigua/plugin-tls/tls.key, bundle /etc/cigua/plugin-tls/ca.crt. The
+	// plugin must accept the certificate's identity (its
+	// CIGUA_TLS_CLIENTS). Never an environment variable or an argument.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`
+	PluginTLSSecret string `json:"pluginTLSSecret,omitempty"`
 	// Image overrides the cigua image used by the workflow. It must be
 	// pinned by digest (name@sha256:<64 hex>), and the operator runs it only
 	// if its -campaign-images list names it (ADR-0051). Empty: the

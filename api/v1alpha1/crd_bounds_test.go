@@ -391,7 +391,7 @@ func TestCRDCampaignTargetRules(t *testing.T) {
 	if plugin == "" || !regexp.MustCompile(plugin).MatchString("my-agent") || regexp.MustCompile(plugin).MatchString("-x") {
 		t.Errorf("targetPlugin pattern %q", plugin)
 	}
-	for _, f := range []string{"target", "targetPlugin", "awsCredentialsSecret", "region", "bodyTemplate", "responsePath"} {
+	for _, f := range []string{"target", "targetPlugin", "awsCredentialsSecret", "region", "bodyTemplate", "responsePath", "pluginTLSSecret"} {
 		if m := child(spec, f); m["minLength"] != float64(1) || m["maxLength"] == nil {
 			t.Errorf("%s: %v, want a length of at least 1 and a maximum, so has() means a value", f, m)
 		}
@@ -400,7 +400,7 @@ func TestCRDCampaignTargetRules(t *testing.T) {
 	for _, r := range spec["x-kubernetes-validations"].([]any) {
 		got = append(got, r.(map[string]any)["message"].(string))
 	}
-	for _, want := range []string{"set exactly one of target and targetPlugin", "set judgePluginsConfigMap", "set awsCredentialsSecret", "set bodyTemplate",
+	for _, want := range []string{"set exactly one of target and targetPlugin", "set judgePluginsConfigMap", "pluginTLSSecret is the certificate", "set awsCredentialsSecret", "set bodyTemplate",
 		"awsCredentialsSecret and region apply to api bedrock only", "bodyTemplate and responsePath apply to api http only"} {
 		if !slices.ContainsFunc(got, func(m string) bool { return strings.Contains(m, want) }) {
 			t.Errorf("no rule says %q; rules: %q", want, got)

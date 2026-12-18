@@ -130,6 +130,21 @@ spec:
               model:
                 maxLength: 256
                 type: string
+              pluginTLSSecret:
+                description: |-
+                  PluginTLSSecret names a Secret in the campaign's namespace that holds
+                  the client certificate the campaign presents to a plugin over mTLS
+                  (ADR-0046), in cert-manager's format: tls.crt, tls.key and ca.crt (the
+                  bundle that signs the plugin's certificate). The workflow mounts
+                  those three keys read-only at /etc/cigua/plugin-tls, and the plugins
+                  file's tls block names them: cert /etc/cigua/plugin-tls/tls.crt, key
+                  /etc/cigua/plugin-tls/tls.key, bundle /etc/cigua/plugin-tls/ca.crt. The
+                  plugin must accept the certificate's identity (its
+                  CIGUA_TLS_CLIENTS). Never an environment variable or an argument.
+                maxLength: 253
+                minLength: 1
+                pattern: ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$
+                type: string
               profile:
                 maxLength: 253
                 type: string
@@ -208,6 +223,9 @@ spec:
               rule: has(self.target) != has(self.targetPlugin)
             - message: 'targetPlugin is an entry of the plugins file: set judgePluginsConfigMap'
               rule: '!has(self.targetPlugin) || has(self.judgePluginsConfigMap)'
+            - message: 'pluginTLSSecret is the certificate of the plugins file''s
+                tls block: set judgePluginsConfigMap'
+              rule: '!has(self.pluginTLSSecret) || has(self.judgePluginsConfigMap)'
             - message: 'api bedrock signs requests with AWS credentials: set awsCredentialsSecret'
               rule: '!has(self.api) || self.api != ''bedrock'' || has(self.targetPlugin)
                 || has(self.awsCredentialsSecret)'
@@ -470,6 +488,21 @@ spec:
               model:
                 maxLength: 256
                 type: string
+              pluginTLSSecret:
+                description: |-
+                  PluginTLSSecret names a Secret in the campaign's namespace that holds
+                  the client certificate the campaign presents to a plugin over mTLS
+                  (ADR-0046), in cert-manager's format: tls.crt, tls.key and ca.crt (the
+                  bundle that signs the plugin's certificate). The workflow mounts
+                  those three keys read-only at /etc/cigua/plugin-tls, and the plugins
+                  file's tls block names them: cert /etc/cigua/plugin-tls/tls.crt, key
+                  /etc/cigua/plugin-tls/tls.key, bundle /etc/cigua/plugin-tls/ca.crt. The
+                  plugin must accept the certificate's identity (its
+                  CIGUA_TLS_CLIENTS). Never an environment variable or an argument.
+                maxLength: 253
+                minLength: 1
+                pattern: ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$
+                type: string
               profile:
                 maxLength: 253
                 type: string
@@ -548,6 +581,9 @@ spec:
               rule: has(self.target) != has(self.targetPlugin)
             - message: 'targetPlugin is an entry of the plugins file: set judgePluginsConfigMap'
               rule: '!has(self.targetPlugin) || has(self.judgePluginsConfigMap)'
+            - message: 'pluginTLSSecret is the certificate of the plugins file''s
+                tls block: set judgePluginsConfigMap'
+              rule: '!has(self.pluginTLSSecret) || has(self.judgePluginsConfigMap)'
             - message: 'api bedrock signs requests with AWS credentials: set awsCredentialsSecret'
               rule: '!has(self.api) || self.api != ''bedrock'' || has(self.targetPlugin)
                 || has(self.awsCredentialsSecret)'

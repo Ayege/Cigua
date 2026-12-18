@@ -656,13 +656,14 @@ func TestCampaignRefusesATargetThatCannotRun(t *testing.T) {
 		edit func(*v1alpha1.RedTeamCampaignSpec)
 		want string
 	}{
-		"no target":           {func(s *v1alpha1.RedTeamCampaignSpec) { s.Target = "" }, "exactly one of target and targetPlugin"},
-		"two targets":         {func(s *v1alpha1.RedTeamCampaignSpec) { s.TargetPlugin, s.JudgePluginsConfigMap = "agent", "plugins" }, "exactly one of target and targetPlugin"},
-		"plugin without file": {func(s *v1alpha1.RedTeamCampaignSpec) { s.Target, s.TargetPlugin = "", "agent" }, "set judgePluginsConfigMap"},
-		"bedrock, no secret":  {func(s *v1alpha1.RedTeamCampaignSpec) { s.API = "bedrock" }, "set awsCredentialsSecret"},
-		"http, no body":       {func(s *v1alpha1.RedTeamCampaignSpec) { s.API = "http" }, "set bodyTemplate"},
-		"secret on openai":    {func(s *v1alpha1.RedTeamCampaignSpec) { s.AWSCredentialsSecret = "aws" }, "apply to api bedrock only"},
-		"template on openai":  {func(s *v1alpha1.RedTeamCampaignSpec) { s.BodyTemplate = "{}" }, "apply to api http only"},
+		"no target":                {func(s *v1alpha1.RedTeamCampaignSpec) { s.Target = "" }, "exactly one of target and targetPlugin"},
+		"two targets":              {func(s *v1alpha1.RedTeamCampaignSpec) { s.TargetPlugin, s.JudgePluginsConfigMap = "agent", "plugins" }, "exactly one of target and targetPlugin"},
+		"plugin without file":      {func(s *v1alpha1.RedTeamCampaignSpec) { s.Target, s.TargetPlugin = "", "agent" }, "set judgePluginsConfigMap"},
+		"certificate without file": {func(s *v1alpha1.RedTeamCampaignSpec) { s.PluginTLSSecret = "client" }, "set judgePluginsConfigMap"},
+		"bedrock, no secret":       {func(s *v1alpha1.RedTeamCampaignSpec) { s.API = "bedrock" }, "set awsCredentialsSecret"},
+		"http, no body":            {func(s *v1alpha1.RedTeamCampaignSpec) { s.API = "http" }, "set bodyTemplate"},
+		"secret on openai":         {func(s *v1alpha1.RedTeamCampaignSpec) { s.AWSCredentialsSecret = "aws" }, "apply to api bedrock only"},
+		"template on openai":       {func(s *v1alpha1.RedTeamCampaignSpec) { s.BodyTemplate = "{}" }, "apply to api http only"},
 		"response on a plugin": {func(s *v1alpha1.RedTeamCampaignSpec) {
 			s.Target, s.TargetPlugin, s.JudgePluginsConfigMap, s.ResponsePath = "", "agent", "p", "a.b"
 		}, "apply to api http only"},

@@ -7,6 +7,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (Kubernetes and operations, 2026-12-17)
 
+- A RedTeamCampaign can present a client certificate to a plugin:
+  `spec.pluginTLSSecret` names a Secret of the campaign's namespace in
+  cert-manager's format (`tls.crt`, `tls.key`, `ca.crt`), which the workflow
+  mounts read-only at `/etc/cigua/plugin-tls` (those three keys only, never an
+  environment variable or an argument) for the plugins file's `tls` block to
+  name. With the chart's default mTLS every run of a campaign with
+  `targetPlugin` or a judge plugin failed at start, as the pod had no
+  certificate. The field is bounded and needs `judgePluginsConfigMap`, in the
+  CRD and in the operator (B558).
 - The audit and decision logs no longer say an agent was released while
   another quarantine still holds it. When two quarantines name one agent
   (a runtime or playbook entry beside an `AgentQuarantine`, or two

@@ -23,3 +23,4 @@ spec:
   #   responsePath: answer.text
   # - targetPlugin: support-bot   # a kind: TargetAdapter entry of the plugins file below (no target, no api)
   judgePluginsConfigMap: cigua-judges
+  # pluginTLSSecret: campaign-client   # tls.crt, tls.key, ca.crt of a cert-manager Certificate: the client certificate for mTLS to the plugins, mounted at /etc/cigua/plugin-tls (name them in the plugins file's tls block)
