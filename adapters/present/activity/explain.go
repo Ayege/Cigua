@@ -337,6 +337,19 @@ func (r record) sessionContext() []string {
 	if s, ok := parentOrigins[r.str("parent_source")]; ok {
 		out = append(out, s)
 	}
+	// The parent a call named and the root session of a signed claim
+	// (B303): their ids are client-supplied, so quoted and bounded. The
+	// recorded event keeps no more of the chain than these.
+	if ps := r.str("parent_session"); ps != "" {
+		line := "Parent: session " + boundedQuote(ps)
+		if pa := r.str("parent_agent"); pa != "" {
+			line += " of agent " + boundedQuote(pa)
+		}
+		out = append(out, line+".")
+	}
+	if rs := r.str("root_session"); rs != "" {
+		out = append(out, "Root session of the chain: "+boundedQuote(rs)+".")
+	}
 	if in := r.list("untrusted_inputs"); len(in) > 0 {
 		names := make([]string, 0, len(in))
 		for _, h := range in {
@@ -416,6 +429,21 @@ func quoted(xs []string) string {
 		q[i] = fmt.Sprintf("%q", x)
 	}
 	return strings.Join(q, ", ")
+}
+
+// maxNameRunes bounds a client-supplied id printed in an explanation (a
+// session id may be 1024 bytes).
+const maxNameRunes = 80
+
+// boundedQuote quotes s as the presenter quotes other names (%q, which
+// escapes control characters and bidirectional overrides) after cutting it
+// to maxNameRunes, and says it did.
+func boundedQuote(s string) string {
+	cut := ""
+	if utf8.RuneCountInString(s) > maxNameRunes {
+		s, cut = string([]rune(s)[:maxNameRunes]), " (cut)"
+	}
+	return fmt.Sprintf("%q", s) + cut
 }
 
 func plural(n int, one, many string) string {
