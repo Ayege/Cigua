@@ -25,7 +25,13 @@ metadata:
 data:
   broker.yaml: |
     maxTTL: {{ .Values.broker.maxTTL }}
-    ratePerMinute: {{ .Values.broker.ratePerMinute }}
+    {{- /* The broker keeps no shared state: each replica counts its own mints
+         (B590). Each gets its share of the bound, rounded up, at least 1; 0
+         or less means the broker's default of 60. */}}
+    {{- $rate := int .Values.broker.ratePerMinute }}
+    {{- if le $rate 0 }}{{ $rate = 60 }}{{ end }}
+    {{- $n := max 1 (int .Values.broker.replicas) }}
+    ratePerMinute: {{ max 1 (div (add $rate (sub $n 1)) $n) }}
     {{- with .Values.broker.jwtSVID }}
     jwtSVID: {{- toYaml . | nindent 6 }}
     {{- end }}
