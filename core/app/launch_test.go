@@ -208,3 +208,71 @@ func TestLaunchPackagesBounded(t *testing.T) {
 		t.Errorf("the last package is not read: %q", got[max(0, len(got)-3):])
 	}
 }
+
+// TestLaunchWithPackages (B415): the packages a launch installs beside the
+// one it runs (uvx --with, uv run --with, the -p of a create command) are
+// among Packages, after the package it runs, so the scanner and the
+// inventory read what the package guard reads; Package stays the one it
+// runs.
+func TestLaunchWithPackages(t *testing.T) {
+	for _, c := range []struct {
+		cmd  string
+		args []string
+		want []string
+	}{
+		{"uvx", []string{"--with", "evil-pkg", "mcp-server-fetch"}, []string{"mcp-server-fetch", "evil-pkg"}},
+		{"uvx", []string{"--with=evil-pkg", "mcp-server-fetch"}, []string{"mcp-server-fetch", "evil-pkg"}},
+		{"uvx", []string{"-wevil-pkg", "mcp-server-fetch"}, []string{"mcp-server-fetch", "evil-pkg"}},
+		{"uvx", []string{"-qwevil-pkg", "mcp-server-fetch"}, []string{"mcp-server-fetch", "evil-pkg"}},
+		{"uvx", []string{"-w", "evil-pkg", "mcp-server-fetch"}, []string{"mcp-server-fetch", "evil-pkg"}},
+		{"uvx", []string{"--with", "a", "--with", "b", "mcp-server-fetch"}, []string{"mcp-server-fetch", "a", "b"}},
+		{"uvx", []string{"--with", "a,b", "mcp-server-fetch"}, []string{"mcp-server-fetch", "a", "b"}},
+		{"uvx", []string{"--with", "a>=1,<2,b[x,y]", "mcp-server-fetch"}, []string{"mcp-server-fetch", "a>=1,<2", "b[x,y]"}},
+		{"uvx", []string{"--with", " a , b ", "mcp-server-fetch"}, []string{"mcp-server-fetch", "a", "b"}},
+		{"uvx", []string{"--with", "", "mcp-server-fetch"}, []string{"mcp-server-fetch"}},
+		{"uvx", []string{"--with", "mcp-server-fetch", "mcp-server-fetch"}, []string{"mcp-server-fetch"}},
+		{"uvx", []string{"--from", "main-pkg", "--with", "evil-pkg", "bin"}, []string{"main-pkg", "evil-pkg"}},
+		{"uv", []string{"tool", "run", "--with", "evil-pkg", "x"}, []string{"x", "evil-pkg"}},
+		{"uv", []string{"-q", "tool", "run", "--with", "evil-pkg", "x"}, []string{"x", "evil-pkg"}},
+		// uv run runs a program: only the --with packages are packages.
+		{"uv", []string{"run", "--with", "evil-pkg", "server.py"}, []string{"evil-pkg"}},
+		{"uv", []string{"-q", "run", "--with=evil-pkg", "server.py"}, []string{"evil-pkg"}},
+		{"uv", []string{"--directory", "/x", "run", "-wevil-pkg", "--", "server.py"}, []string{"evil-pkg"}},
+		{"uv", []string{"run", "--with-requirements", "r.txt", "server.py"}, nil},
+		{"uv", []string{"run", "server.py", "--with", "not-a-package"}, nil},
+		{"uv", []string{"run", "server.py"}, nil},
+		{"uv", []string{"sync"}, nil},
+		// The -p of a create command installs a package beside the create- one.
+		{"npm", []string{"init", "-p", "evil-pkg", "foo"}, []string{"create-foo", "evil-pkg"}},
+		{"yarn", []string{"create", "--package=evil-pkg", "foo"}, []string{"create-foo", "evil-pkg"}},
+		// npx names its packages with -p: all of them, not beside another.
+		{"npx", []string{"-p", "a", "-p", "b", "bin"}, []string{"a", "b"}},
+	} {
+		ls := Launches(c.cmd, c.args)
+		_, got := ls[0].Packages()
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s %q: Packages() = %q, want %q", c.cmd, c.args, got, c.want)
+		}
+		if _, first, ok := ls[0].Package(); ok && first != c.want[0] {
+			t.Errorf("%s %q: Package() = %q, want the package it runs, %q", c.cmd, c.args, first, c.want[0])
+		}
+	}
+}
+
+// TestLaunchWithPackagesBounded (B415): many --with flags are read in a
+// pass, and each requirement of a long comma list is read.
+func TestLaunchWithPackagesBounded(t *testing.T) {
+	var args []string
+	for i := range 20_000 {
+		args = append(args, "--with", "w"+strings.Repeat("x", i%7))
+	}
+	args = append(args, "evil-last")
+	start := time.Now()
+	_, got := Launches("uvx", args)[0].Packages()
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("uvx --with x 20000: %v", d)
+	}
+	if len(got) == 0 || got[0] != "evil-last" || !slices.Contains(got, "wxxxxxx") {
+		t.Errorf("packages not read: %q", got[:min(3, len(got))])
+	}
+}

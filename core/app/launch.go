@@ -503,6 +503,23 @@ var packageRunners = map[string]packageRunner{
 	"bun create":  {eco: domain.EcosystemNPM, valueFlags: managerValueFlags["bun"], create: createBun},
 }
 
+// uvRun is uv run: it runs a program (uv run --with pkg script.py), so the
+// packages it names are the --with ones. It is read by Launch.Packages
+// (B415) and the package guard.
+var uvRun = packageRunner{eco: domain.EcosystemPyPI, sub: []string{"run"}, withFlags: packageRunners["uvx"].withFlags, program: true, short: true,
+	valueFlags: append([]string{"--package", "--extra", "--group", "--only-group", "--no-group"}, uvValueFlags...)}
+
+// launchRunners are the runners a launch of each command may be read as:
+// the package runners, and uv run beside uv tool run.
+var launchRunners = func() map[string][]packageRunner {
+	m := make(map[string][]packageRunner, len(packageRunners))
+	for name, r := range packageRunners {
+		m[name] = []packageRunner{r}
+	}
+	m["uv"] = append(m["uv"], uvRun)
+	return m
+}()
+
 // runnerSeen is the words of one command that a runner's readings have
 // come to (readOnce), by their index in the command and whether the package
 // was named there.
@@ -668,56 +685,71 @@ func (l Launch) Package() (eco, spec string, ok bool) {
 // Packages returns every package spec the launch may fetch and run: each
 // value of the package flag, and each reading of a flag the table lacks
 // (npx --frobnicate x pkg may run x or pkg, B419) and of a create command
-// (yarn create foo, Yarn 1 and 2). The agent-config scanner checks them all.
+// (yarn create foo, Yarn 1 and 2), then the packages it installs beside the
+// one it runs (uvx --with, uv run --with, the -p of a create command, B415).
+// The agent-config scanner checks them all, and the inventory lists them.
 func (l Launch) Packages() (eco string, specs []string) { return l.packages(false) }
 
 // packages is Packages, or Package when first is set.
 func (l Launch) packages(first bool) (string, []string) {
-	r, known := packageRunners[l.Cmd]
-	if !known {
-		return "", nil
+	eco := ""
+	var specs, with []string
+	have := map[string]bool{}
+	// A package the launch names twice is read once.
+	note := func(into *[]string, spec string) {
+		if !have[spec] {
+			have[spec] = true
+			*into = append(*into, spec)
+		}
 	}
-	var specs []string
-	// The readings of the manager's flags share what they read, so that
-	// together they take one pass over the words (B419 audit), as in the
-	// package guard.
-	seen := map[[2]int]bool{}
-	from := func(base int) bool { // false: stop
-		more := true
-		r.readOnce(l.Args[base:], &runnerSeen{base: base, at: seen}, func(_ int, _, val string, kind runnerArg) bool {
-			switch {
-			case kind != argPackage:
-				return true
-			case first:
-				if val != "" {
-					specs = append(specs, r.specs(val)[0]) // the first reading (Yarn 1 for yarn create)
-				}
-				more = false
-				return false
-			case val != "":
-				for _, s := range r.specs(val) {
-					if !slices.Contains(specs, s) {
-						specs = append(specs, s)
+	for _, r := range launchRunners[l.Cmd] {
+		eco = r.eco
+		// The readings of the manager's flags share what they read, so that
+		// together they take one pass over the words (B419 audit), as in the
+		// package guard.
+		seen := map[[2]int]bool{}
+		from := func(base int) bool { // false: stop
+			more := true
+			r.readOnce(l.Args[base:], &runnerSeen{base: base, at: seen}, func(_ int, _, val string, kind runnerArg) bool {
+				switch {
+				case kind == argWith && !first && val != "":
+					// The packages installed beside the one it runs (B415).
+					withSpecs(val, func(_ int, spec string) { note(&with, spec) })
+				case kind != argPackage:
+				case first:
+					if val != "" {
+						specs = append(specs, r.specs(val)[0]) // the first reading (Yarn 1 for yarn create)
+					}
+					more = false
+					return false
+				case val != "":
+					for _, s := range r.specs(val) {
+						note(&specs, s)
 					}
 				}
+				return true
+			})
+			return more
+		}
+		if len(r.sub) == 0 {
+			from(0)
+		} else {
+			// After the manager's flags: uv -q tool --offline run pkg (B417).
+			want := strings.Join(append([]string{l.Cmd}, r.sub...), " ")
+			for _, n := range managerCommands(l.Cmd, l.Args, func(c string) bool { return c == want },
+				func(c string) bool { return strings.HasPrefix(want, c+" ") }) {
+				if !from(n) || first {
+					break
+				}
 			}
-			return true
-		})
-		return more
-	}
-	if len(r.sub) == 0 {
-		from(0)
-		return r.eco, specs
-	}
-	// After the manager's flags: uv -q tool --offline run pkg (B417).
-	want := strings.Join(append([]string{l.Cmd}, r.sub...), " ")
-	for _, n := range managerCommands(l.Cmd, l.Args, func(c string) bool { return c == want },
-		func(c string) bool { return strings.HasPrefix(want, c+" ") }) {
-		if !from(n) || first {
+		}
+		if first && len(specs) > 0 {
 			break
 		}
 	}
-	return r.eco, specs
+	// The packages it runs come before those beside them, so the first is
+	// the one it runs.
+	return eco, append(specs, with...)
 }
 
 // unwrap returns the command line a launcher runs, as words and operator

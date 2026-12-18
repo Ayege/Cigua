@@ -171,7 +171,9 @@ cigua intel list --malicious       # what the cache knows
   without a value is the asset's `package`, the others are listed in
   `also_packages` as `ecosystem:name@version` and matched against the
   advisories too, as are the packages of the line `npx -c` runs, B419
-  audit); read by the agent-config scanner's launch reader,
+  audit; and the packages it installs beside the one it runs: `uvx --with`,
+  `uv run --with`, the `-p` of a create command, B415); read by the
+  agent-config scanner's launch reader,
   `core/app.Launches`, B333;
   Claude, Cursor and VS Code formats), and the AI packages in
   [`catalog/ai-packages.yaml`](../catalog/ai-packages.yaml) found in

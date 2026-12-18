@@ -127,6 +127,12 @@ func TestMCPLaunchEveryReadingIsMatched(t *testing.T) {
 		{"npx", []string{"--fetch-retries", "3", "evil-pkg"}, []string{"3", "evil-pkg"}},
 		{"npx", []string{"-c", "npx evil-pkg", "lodash"}, []string{"lodash", "evil-pkg"}},
 		{"npx", []string{"-y", "mcp-remote@0.1.15"}, []string{"mcp-remote"}},
+		// B415: the packages installed beside the one a launch runs.
+		{"uvx", []string{"--with", "evil-pkg", "mcp-server-fetch"}, []string{"mcp-server-fetch", "evil-pkg"}},
+		{"uvx", []string{"-wevil-pkg,other==1", "mcp-server-fetch"}, []string{"mcp-server-fetch", "evil-pkg", "other"}},
+		{"uv", []string{"run", "--with=evil-pkg", "server.py"}, []string{"evil-pkg"}},
+		{"sh", []string{"-c", "uv run --with evil-pkg server.py"}, []string{"evil-pkg"}},
+		{"npm", []string{"init", "-p", "evil-pkg", "foo"}, []string{"create-foo", "evil-pkg"}},
 	} {
 		var got []string
 		for _, p := range PackagesFromCommand(c.cmd, c.args) {
@@ -157,5 +163,28 @@ func TestMCPLaunchEveryReadingIsMatched(t *testing.T) {
 	}
 	if !slices.Equal(mal, []string{"MAL-1"}) {
 		t.Errorf("malicious advisories %q, want [MAL-1]", mal)
+	}
+}
+
+// TestMCPWithPackageIsMatched (B415): a package a launch installs beside
+// the one it runs (uvx --with) is listed, so a malicious advisory on it is
+// matched, and the server stays listed under the package it runs.
+func TestMCPWithPackageIsMatched(t *testing.T) {
+	root := t.TempDir()
+	cfg := `{"mcpServers":{"x":{"command":"uvx","args":["--with","evil-pkg","mcp-server-fetch"]}}}`
+	if err := os.WriteFile(filepath.Join(root, ".mcp.json"), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	as, err := (&Filesystem{Root: root}).Discover(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(as) != 1 || as[0].Properties[app.PropPackage] != "mcp-server-fetch" {
+		t.Fatalf("the server is listed under the package it runs: %+v", as)
+	}
+	adv := domain.Advisory{ID: "MAL-2", Malicious: true, Affected: []domain.AffectedPackage{{Ecosystem: "PyPI", Name: "evil-pkg"}}}
+	got := app.MatchAdvisories(as, []domain.Advisory{adv})
+	if len(got) != 1 || got[0].Properties[app.PropMaliciousID] != "MAL-2" {
+		t.Errorf("evil-pkg is not matched: %+v", got)
 	}
 }

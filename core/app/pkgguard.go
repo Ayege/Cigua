@@ -449,8 +449,7 @@ var installRunners = func() map[string]packageRunner {
 		m[cmd] = packageRunners[name]
 	}
 	m["uv tool install"] = packageRunners["uvx"]
-	m["uv run"] = packageRunner{eco: domain.EcosystemPyPI, withFlags: packageRunners["uvx"].withFlags, program: true, short: true,
-		valueFlags: append([]string{"--package", "--extra", "--group", "--only-group", "--no-group"}, uvValueFlags...)}
+	m["uv run"] = uvRun
 	return m
 }()
 

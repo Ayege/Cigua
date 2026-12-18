@@ -5,6 +5,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (package launch reader, 2026-12-18)
+
+- The packages a launch installs beside the one it runs are read by the
+  agent-config scanner and the inventory, as the package guard reads them:
+  `uvx --with evil-pkg X`, `uv run --with evil-pkg server.py` (also `-w`,
+  `--with=`, `-wevil`, repeated and comma lists) and the `-p` of `npm init`
+  and `yarn create` get CG-SC-010 when unpinned and are listed in
+  `also_packages`, so an advisory on them is matched; the package a launch
+  runs stays the asset's `package` (T128, T133, B415).
+
 ### Added (plan for live tests and model training, 2026-12-18)
 
 - `docs/live-testing-and-training.md`: the plan for testing the vendor

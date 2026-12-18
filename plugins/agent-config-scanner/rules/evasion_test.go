@@ -301,6 +301,18 @@ func TestWindowsLaunchersUnwrapped(t *testing.T) {
 		{"npx --loglevel before a pinned package", server("npx", "--loglevel", "warn", "some-mcp@1.2.3"), nil, []string{"CG-SC-010"}},
 		{"npx unknown flag before a pinned package", server("npx", "--frob", "x@1.0.0", "some-mcp"), []string{"CG-SC-010 "}, nil},
 		{"npx -c runs a command line", server("npx", "-c", "uvx some-mcp"), []string{"CG-SC-010 "}, nil},
+		// B415: the packages installed beside the one a launch runs.
+		{"uvx --with unpinned beside a pinned package", server("uvx", "--with", "evil-pkg", "some-mcp==1.2.3"), []string{"CG-SC-010 "}, nil},
+		{"uvx --with= unpinned", server("uvx", "--with=evil-pkg", "some-mcp==1.2.3"), []string{"CG-SC-010 "}, nil},
+		{"uvx -w attached unpinned", server("uvx", "-wevil-pkg", "some-mcp==1.2.3"), []string{"CG-SC-010 "}, nil},
+		{"uvx --with a comma list", server("uvx", "--with", "a==1,evil-pkg", "some-mcp==1.2.3"), []string{"CG-SC-010 "}, nil},
+		{"uvx --with repeated", server("uvx", "--with", "a==1", "--with", "evil-pkg", "some-mcp==1.2.3"), []string{"CG-SC-010 "}, nil},
+		{"uvx --with pinned", server("uvx", "--with", "a==1,b==2", "some-mcp==1.2.3"), nil, []string{"CG-SC-010"}},
+		{"uv run --with unpinned", server("uv", "run", "--with", "evil-pkg", "server.py"), []string{"CG-SC-010 "}, nil},
+		{"uv run --with pinned", server("uv", "run", "--with", "evil-pkg==1.0", "server.py"), nil, []string{"CG-SC-010"}},
+		{"uv run without --with runs a program", server("uv", "run", "server.py"), nil, []string{"CG-SC-010"}},
+		{"sh -c uv run --with unpinned", server("sh", "-c", "uv run --with evil-pkg server.py"), []string{"CG-SC-010 "}, nil},
+		{"npm init -p unpinned", server("npm", "init", "-p", "evil-pkg", "foo@1.2.3"), []string{"CG-SC-010 "}, nil},
 		// B244: sudo is unwrapped, and a redirection's target is no argument
 		// (here it was read as the image).
 		{"sudo docker --privileged", server("sudo", "-u", "svc", "docker", "run", "--privileged", "img"+digest), []string{"CG-SC-004 critical"}, nil},
