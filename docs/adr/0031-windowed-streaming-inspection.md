@@ -156,6 +156,26 @@ Constraints:
   `TestStreamWindowedRefusesBrokenFrame`, `TestStreamErrorEventPerProtocol`,
   `TestLocalGuardWindowedStream`.
 
+- **NDJSON streams are windowed too (B440).** Ollama (`/api/chat`,
+  `/api/generate`) and Cohere v1 stream JSON lines, not SSE, on a route of
+  no known format (`FormatJSON`), so a windowed profile still buffered them
+  whole. `ndjsonFramer` ends an event at each newline that closes a line
+  with something on it (blank lines end none, so they cost no event; the
+  final pass skips them as well), reading each byte once as the other
+  framers do. A window is read by the same line splitter as the final pass
+  (`ndjsonLines`, `parseStream`); a line that is not JSON refuses the
+  stream, as the final pass refuses a reply that starts like JSON. A last
+  line with no newline stays pending and is released with the final pass; a
+  line longer than the window is held until it ends, within the reply
+  limit. A block ends the stream with the line Ollama's clients raise,
+  `{"error": "Blocked by Cigua security policy (...)"}`. NDJSON under MCP,
+  A2A or a known provider format, and an `application/json` reply, stay
+  buffered. No new ADR: the decision, hold-back and trade-off are unchanged.
+  Tests: `TestStreamWindowedNDJSON`, `TestStreamWindowedNDJSONAttacks`,
+  `TestStreamWindowedNDJSONRefusesBadLines`, `TestNDJSONFramer`,
+  `TestNDJSONStreamError`, `TestStreamWindowedSelection`,
+  `TestLocalGuardWindowedStream`.
+
 ## Amendment (2026-12-10): streams inspected through the Scan API (B319)
 
 The LiteLLM guardrail of the Python SDK holds a streamed reply until it

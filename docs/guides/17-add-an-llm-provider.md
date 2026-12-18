@@ -156,7 +156,8 @@ Rules that hold for every format:
 - **Streams are buffered** unless the format is windowed: `NewStream` in
   `stream.go` windows only the token streams `streamFramer` frames (SSE for
   Chat Completions, Responses, Anthropic, Gemini and Cohere, the AWS event
-  stream for Bedrock) ([ADR-0031](../adr/0031-windowed-streaming-inspection.md)).
+  stream for Bedrock, NDJSON lines for a route of no known format, such as
+  Ollama) ([ADR-0031](../adr/0031-windowed-streaming-inspection.md)).
 - **Parsers of untrusted bytes are fuzzed.** Add a request in the new
   format to `fuzzSeeds` in `fuzz_test.go`, so `FuzzRequest` starts from it.
   A new decoder (like the event stream) needs its own fuzz target, listed in

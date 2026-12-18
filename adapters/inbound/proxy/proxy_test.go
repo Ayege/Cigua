@@ -132,7 +132,7 @@ func gzipBytes(s string) []byte {
 // the first window while the upstream is still streaming, and an attack later
 // in the stream ends it with an error event (ADR-0031). This holds for SSE
 // and, since the body's length is unknown, for a Bedrock event stream too
-// (B276).
+// (B276) and for an Ollama NDJSON stream (B440).
 func TestLocalGuardWindowedStream(t *testing.T) {
 	sse := func(w string) string { return `data: {"choices":[{"delta":{"content":"` + w + `"}}]}` + "\n\n" }
 	for _, c := range []struct {
@@ -143,6 +143,9 @@ func TestLocalGuardWindowedStream(t *testing.T) {
 		{"/v1/chat/completions", "text/event-stream", `"code":"blocked"`, sse, "data: [DONE]\n\n"},
 		{"/model/m/converse-stream", "application/vnd.amazon.eventstream", "modelStreamErrorException", func(w string) string {
 			return string(awsEvent("contentBlockDelta", `{"contentBlockIndex":0,"delta":{"text":"`+w+`"}}`))
+		}, ""},
+		{"/api/chat", "application/x-ndjson", `{"error":"Blocked by Cigua`, func(w string) string {
+			return `{"message":{"role":"assistant","content":"` + w + `"},"done":false}` + "\n"
 		}, ""},
 	} {
 		t.Run(c.contentType, func(t *testing.T) {
