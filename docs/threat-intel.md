@@ -223,8 +223,11 @@ Cigua follows the same practice for its own code:
 
 - CI runs `govulncheck` on every shipped binary (`make vuln`) and fails on a
   reachable known vulnerability.
-- Dependabot updates Go modules, GitHub Actions and the npm packages
-  (`sdk/typescript`, `console/backstage-plugin-cigua`) weekly.
+- Dependabot updates Go modules, GitHub Actions, the npm packages
+  (`sdk/typescript`, `console/backstage-plugin-cigua`), the uv and pip
+  projects and the Dockerfiles weekly; a maturity-gate test fails on a
+  `go.mod`, lockfile, requirements file or Dockerfile whose directory has no
+  entry.
 - Releases are signed with cosign and carry SLSA provenance and SBOMs.
 
 Report a vulnerability in Cigua privately, as described in

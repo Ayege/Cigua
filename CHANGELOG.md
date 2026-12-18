@@ -160,6 +160,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (release, CI and supply chain, 2026-12-17)
 
+- Dependabot has uv entries (`sdk/python`, the asr, doc, ocr and ML plugins,
+  `hack/eval/agentdojo`), a pip entry for `hack/docs/site` and docker entries
+  for the root image, `hack/mockllm` and the plugin images; before, their
+  dependencies and base images got no update pull requests.
+  `TestDependabotCoversGoModulesAndNpmLockfiles` now walks the tree for
+  `uv.lock`, `requirements*.txt` and Dockerfiles (`Dockerfile`,
+  `Dockerfile.x`, `x.dockerfile`, any case) as well as `go.mod` and npm
+  lockfiles, and fails on any directory without an entry of that ecosystem
+  (B539).
 - The daily `intel.yml` no longer loses the advisory report when a canary
   fails: the name-list, Bench-pin and ATLAS-diff steps are
   `continue-on-error` with an id, the issue step runs after them
