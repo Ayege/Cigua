@@ -565,9 +565,11 @@ Phase 9 also added:
   formats and SSE), DSSE/in-toto decoders, and the agent-config scanner.
 - `make coverage`: a coverage ratchet, measured with `-coverpkg` so tests in
   sibling packages count. Floors are `COVER_CORE` and `COVER_ADAPTERS` in the
-  Makefile: core 92% since 2026-12-09 (measured 92.6%; 88% before),
-  adapters 75% since 2026-12-02. Both meet the targets in
-  `hack/coverage-gate.sh`.
+  Makefile: core 92% since 2026-12-09 (measured 93.9% on 2026-12-17 over
+  `core/app`, `core/domain` and `core/ports` only; the test fakes in
+  `core/ports/fakes` no longer count, and the gate fails a core profile that
+  includes them), adapters 87% since 2026-12-17 (measured 89.1%; 75%
+  before). Both meet the targets in `hack/coverage-gate.sh`.
 - `make policy-test` (also in CI): the Rego unit tests with a rule-coverage
   ratchet, `cigua policy test --threshold $(POLICY_COVER)`. It counts the
   policy lines (rule heads and expressions) the tests evaluate, as `opa test

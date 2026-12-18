@@ -160,6 +160,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (release, CI and supply chain, 2026-12-17)
 
+- `make coverage` measures core over `core/app`, `core/domain` and `core/ports`
+  only (`core/ports/fakes` is test code and moved the figure), and
+  `hack/coverage-gate.sh` fails a core profile that counts the fakes. The
+  adapters floor is 87% (measured 89.1%; it was 75% against 88%), the core
+  floor stays 92% (measured 93.9% without the fakes) (B389).
 - The release workflow, and its dry run, list the built archives
   (`hack/release-archive-check.sh dist`, after goreleaser and before the
   attestation) and fail when a linux or darwin amd64/arm64 archive is
