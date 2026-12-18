@@ -61,3 +61,72 @@ updates:
     schedule:
       interval: weekly
     labels: [detector-update]
+  # B539: every uv.lock, requirements file and Dockerfile in the tree has an
+  # entry of its ecosystem (TestDependabotCoversGoModulesAndNpmLockfiles
+  # walks the tree and fails on a directory without one).
+  # uv: the Python SDK, the extractor and ML plugins, the AgentDojo harness.
+  - package-ecosystem: uv
+    directory: /sdk/python
+    schedule:
+      interval: weekly
+  - package-ecosystem: uv
+    directory: /plugins/asr-extractor
+    schedule:
+      interval: weekly
+  - package-ecosystem: uv
+    directory: /plugins/doc-extractor
+    schedule:
+      interval: weekly
+  - package-ecosystem: uv
+    directory: /plugins/ocr-extractor
+    schedule:
+      interval: weekly
+  - package-ecosystem: uv
+    directory: /plugins/ml-detectors
+    schedule:
+      interval: weekly
+    labels: [detector-update]
+  - package-ecosystem: uv
+    directory: /hack/eval/agentdojo
+    schedule:
+      interval: weekly
+  # pip: the documentation site's requirements.
+  - package-ecosystem: pip
+    directory: /hack/docs/site
+    schedule:
+      interval: weekly
+  # docker: base images of the root image, the mock LLM and the plugin images.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /hack/mockllm
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /plugins/asr-extractor
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /plugins/cloud-guardrails
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /plugins/coraza-detector
+    schedule:
+      interval: weekly
+    labels: [detector-update]
+  - package-ecosystem: docker
+    directory: /plugins/doc-extractor
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /plugins/garak-scanner
+    schedule:
+      interval: weekly
+    labels: [detector-update]
+  - package-ecosystem: docker
+    directory: /plugins/ocr-extractor
+    schedule:
+      interval: weekly

@@ -156,10 +156,45 @@ func TestIncubatingEntryNeedsAnExistingADR(t *testing.T) {
 	}
 }
 
-// B390: every Go module and npm lockfile in the tree has a Dependabot entry
-// for its directory, so a new one gets dependency update pull requests too.
-// The uv projects, pip requirements and Dockerfiles are not all covered yet
-// and are not checked here.
+// dependabotEcosystem names the Dependabot ecosystem that updates a file of
+// this name, or "" when the file is not a dependency manifest: go.mod, the
+// npm and uv lockfiles, pip requirements files and Dockerfiles (Dockerfile,
+// Dockerfile.name, name.dockerfile; a .dockerignore beside one is not).
+func dependabotEcosystem(name string) string {
+	lower := strings.ToLower(name)
+	switch {
+	case name == "go.mod":
+		return "gomod"
+	case name == "package-lock.json":
+		return "npm"
+	case name == "uv.lock":
+		return "uv"
+	case strings.HasPrefix(lower, "requirements") && strings.HasSuffix(lower, ".txt"):
+		return "pip"
+	case strings.HasSuffix(lower, ".dockerignore"):
+		return ""
+	case strings.HasPrefix(lower, "dockerfile") || strings.HasSuffix(lower, ".dockerfile"):
+		return "docker"
+	}
+	return ""
+}
+
+func TestDependabotEcosystemOfAFile(t *testing.T) {
+	for name, want := range map[string]string{
+		"go.mod": "gomod", "package-lock.json": "npm", "uv.lock": "uv",
+		"requirements.txt": "pip", "requirements-dev.txt": "pip", "Requirements.TXT": "pip",
+		"Dockerfile": "docker", "Dockerfile.modelscan": "docker", "dockerfile": "docker", "api.dockerfile": "docker",
+		"Dockerfile.dockerignore": "", "go.sum": "", "requirements.md": "", "pyproject.toml": "",
+	} {
+		if got := dependabotEcosystem(name); got != want {
+			t.Errorf("dependabotEcosystem(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// B390, B539: every Go module, npm and uv lockfile, pip requirements file and
+// Dockerfile in the tree has a Dependabot entry of its ecosystem for its
+// directory, so a new one gets dependency update pull requests too.
 func TestDependabotCoversGoModulesAndNpmLockfiles(t *testing.T) {
 	root := filepath.Join("..", "..")
 	b, err := os.ReadFile(filepath.Join(root, ".github", "dependabot.yml"))
@@ -179,7 +214,6 @@ func TestDependabotCoversGoModulesAndNpmLockfiles(t *testing.T) {
 	for _, u := range cfg.Updates {
 		covered[u.Ecosystem+" "+u.Directory] = true
 	}
-	ecosystems := map[string]string{"go.mod": "gomod", "package-lock.json": "npm"}
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -190,8 +224,8 @@ func TestDependabotCoversGoModulesAndNpmLockfiles(t *testing.T) {
 			}
 			return nil
 		}
-		eco, ok := ecosystems[d.Name()]
-		if !ok {
+		eco := dependabotEcosystem(d.Name())
+		if eco == "" {
 			return nil
 		}
 		rel, _ := filepath.Rel(root, filepath.Dir(p))
