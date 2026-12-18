@@ -35,6 +35,19 @@ func TestLaunchPackage(t *testing.T) {
 		{"pipx", []string{"run", "--spec", "pkg==1", "bin"}, "PyPI", "pkg==1", true},
 		{"pipx", []string{"install", "pkg"}, "", "", false},
 		{"docker", []string{"run", "img"}, "", "", false},
+		// B416: the create commands fetch and run the create- package of
+		// the name they are given.
+		{"npm", []string{"init", "foo", "my-app"}, "npm", "create-foo", true},
+		{"npm", []string{"create", "@scope/foo@1.0.0"}, "npm", "@scope/create-foo@1.0.0", true},
+		{"npm", []string{"innit", "-y", "@scope"}, "npm", "@scope/create", true},
+		{"npm", []string{"create", "create-foo"}, "npm", "create-create-foo", true},
+		{"npm", []string{"init"}, "", "", false},
+		{"npm", []string{"init", "-y"}, "", "", false},
+		{"pnpm", []string{"create", "create-vite"}, "npm", "create-vite", true},
+		{"pnpm", []string{"create", "vite@5"}, "npm", "create-vite@5", true},
+		{"yarn", []string{"create", "@scope@2"}, "npm", "@scope/create@2", true},
+		{"bun", []string{"create", "hono", "app"}, "npm", "create-hono", true},
+		{"cmd", []string{"/c", "npm create vite@latest app"}, "npm", "create-vite@latest", true},
 	} {
 		ls := Launches(c.cmd, c.args)
 		if len(ls) != 1 {
