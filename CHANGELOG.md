@@ -160,6 +160,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (release, CI and supply chain, 2026-12-17)
 
+- `cigua-code-safety` sees a download piped to a shell when the shell word
+  carries a closing quote or a clause's punctuation: `"wget -O- URL | bash"`,
+  `'curl URL | sh'` and `... | sh.` in prose were not detected (the shell word
+  was compared with the quote still on it). The seed suite has plain and
+  quoted `curl URL | sh` and `wget -O- URL | bash` samples in all four
+  directions with benign counter-samples, the bypass suite has the reply and
+  tool-call forms, the residual suite the tool-result and prompt forms and a
+  CRS false alarm (`wget -qO- URL | tar xz`). Measured: CRS 4.31 at paranoia 1
+  catches 4 of 7 positives and false-alarms on 3 of 6 benign samples;
+  `cigua-code-safety` does not run on prompts and tool results, and on this
+  repository's Markdown it would fire on 8 of 197 files (4.1%, all prose naming
+  the pattern). The Coraza seed, guard-bypass and guard-residuals scorecards
+  are re-recorded; `docs/bench.md` has the figures. Widening the rule to
+  prompts and tool results is left open as a decision (B549, narrowed).
 - An imported hardening finding (`cigua import kubescape`, `cigua posture
   --kubescape`) takes the new catalog id `CG-EXT-002` (category posture,
   OCSF 2003 compliance finding) instead of `CG-EXT-001` (OCSF 2002
