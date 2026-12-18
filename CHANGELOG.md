@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog, 2026-12-18)
+
+- Row B657 (medium): `make perf-gate` fails on GitHub's hosted runner (guard p95 29× and 40× a bare gRPC call against a limit of 25×, store scaling 5.04× against 4×) and has never passed there; its limits were set on one machine. It is in batch 6 and named in the first-release item "CI is green on GitHub".
+
 ### Changed (first-release plan, 2026-12-18)
 
 - The first-release list in `docs/backlog.md` is rewritten around goals the maintainer can finish alone and prove with a command, a green run or a committed file. The real-repository scan is 20 pinned repositories with full triage (was 50 to 100); "an outsider tries it" becomes a clean-machine install script and a run of the Action from a second repository; outside users, the larger scan with its write-up, starter issues and a second maintainer move to launch goals after the tag. The target is four to six weeks.
