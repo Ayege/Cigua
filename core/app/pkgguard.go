@@ -491,7 +491,25 @@ func shortestHints(hints []string) []string {
 // fences, and from package.json and pyproject dependency lists. Local paths
 // are skipped; URLs and VCS references are returned with Direct set and the
 // name taken from the URL.
+//
+// The text is read as it is written and as a JSON decoder reads it
+// (jsonReadings, B566): a tool call's raw arguments can separate the words
+// of a command with an escaped tab or space, or spell them with escaped
+// letters, and the tool runs what they decode to. The spans of what a
+// decoded reading finds are the bytes it was written as.
 func ParseInstalls(text string) []Install {
+	out := parseInstalls(text)
+	for _, r := range jsonReadings(text) {
+		for _, in := range parseInstalls(r.text) {
+			in.Start, in.End = r.source(in.Start), r.source(in.End)
+			out = append(out, in)
+		}
+	}
+	return dedupInstalls(out)
+}
+
+// parseInstalls is ParseInstalls on one reading of the text.
+func parseInstalls(text string) []Install {
 	hasHint := func(text string) bool {
 		return slices.ContainsFunc(installHints, func(h string) bool { return strings.Contains(text, h) })
 	}
@@ -524,13 +542,13 @@ func ParseInstalls(text string) []Install {
 			args = args[:i]
 		}
 		// Quotes, sentence punctuation and the closing punctuation of a JSON
-		// tool-call argument are not part of a word; ends[i] is where word i
-		// ends in text.
+		// tool-call argument (of each level, in a JSON string decoded twice)
+		// are not part of a word; ends[i] is where word i ends in text.
 		toks := argSpans(args)
 		words, ends := make([]string, len(toks)), make([]int, len(toks))
 		for i, tok := range toks {
 			raw := args[tok[0]:tok[1]]
-			words[i] = strings.Trim(strings.TrimRight(strings.Trim(raw, quoteChars), "}),.:"), quoteChars)
+			words[i] = strings.TrimRight(strings.TrimLeft(raw, quoteChars), quoteChars+"}),.:")
 			ends[i] = base + tok[0] + strings.Index(raw, words[i]) + len(words[i])
 		}
 		// addAt records the package spec val, which ends at byte end of

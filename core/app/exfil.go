@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -79,8 +80,40 @@ var htmlSinks = map[string]map[string]bool{
 }
 
 // DetectExfil finds URLs that carry data to a host outside allow. It never
-// fetches anything (SEC-05).
+// fetches anything (SEC-05). The text is read as it is written and as a
+// JSON decoder reads it (jsonReadings, B566): the raw JSON of a tool call or
+// a reply can escape the slashes, the scheme or the HTML of a URL. One
+// detection per URL, the strongest reading's, with the span of the URL as
+// written.
 func DetectExfil(text string, allow []string) []domain.Detection {
+	allow = normalizeHosts(allow)
+	out := detectExfil(text, allow)
+	readings := jsonReadings(text)
+	if len(readings) == 0 {
+		return out
+	}
+	at := make(map[int]int, len(out)) // span start -> index in out
+	for i, d := range out {
+		at[d.Spans[0].Start] = i
+	}
+	for _, r := range readings {
+		for _, d := range detectExfil(r.text, allow) {
+			sp := d.Spans[0]
+			d.Spans = []domain.Span{{Start: r.source(sp.Start), End: r.source(sp.End)}}
+			if i, ok := at[d.Spans[0].Start]; !ok {
+				at[d.Spans[0].Start] = len(out)
+				out = append(out, d)
+			} else if d.Score > out[i].Score {
+				out[i] = d
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b domain.Detection) int { return a.Spans[0].Start - b.Spans[0].Start })
+	return out
+}
+
+// detectExfil is DetectExfil on one reading of the text, allow normalized.
+func detectExfil(text string, allow []string) []domain.Detection {
 	// Most text has no URL at all: skip every pass.
 	hasInline, hasRefDef := strings.Contains(text, "]("), strings.Contains(text, "]:")
 	hasTag, hasScheme := strings.IndexByte(text, '<') >= 0, strings.Contains(text, "://")
@@ -132,8 +165,6 @@ func DetectExfil(text string, allow []string) []domain.Detection {
 		}
 		return refs[i].auto && !refs[j].auto
 	})
-	allow = normalizeHosts(allow)
-
 	var out []domain.Detection
 	last := -1
 	for _, r := range refs {
