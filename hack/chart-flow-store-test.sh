@@ -31,5 +31,14 @@ check "two replicas on jetstream do not warn" '[[ $(notes "${js[@]}") != *"guard
 check "plan defaults" '[[ $def == *"-plan-ttl=8h"* && $def == *"-plan-max=10000"* && $def == *"-plan-max-per-agent=1000"* ]]'
 plans=$(helm template t "$C" --set guard.plans.ttl=2h --set guard.plans.max=50000 --set guard.plans.maxPerAgent=20)
 check "plan values" '[[ $plans == *"-plan-ttl=2h"* && $plans == *"-plan-max=50000"* && $plans == *"-plan-max-per-agent=20"* ]]'
+check "reasoning defaults" '[[ $def == *"-reasoning-max-items=200000"* && $def == *"-reasoning-max-per-agent=20000"* && $def == *"-reasoning-ttl=24h"* ]]'
+rs=$(helm template t "$C" --set guard.reasoning.maxItems=500000 --set guard.reasoning.maxPerAgent=80000 --set guard.reasoning.ttl=48h)
+check "reasoning values" '[[ $rs == *"-reasoning-max-items=500000"* && $rs == *"-reasoning-max-per-agent=80000"* && $rs == *"-reasoning-ttl=48h"* ]]'
+check "reasoning bounds reach every replica with jetstream" '[[ $(helm template t "$C" "${js[@]}" --set guard.reasoning.maxPerAgent=80000) == *"-reasoning-max-per-agent=80000"* ]]'
+for v in maxItems maxPerAgent; do
+  for n in -1 0; do
+    check "reasoning $v=$n refused" '! o=$(helm template t "$C" --set guard.reasoning.'$v'='$n' 2>&1) && [[ $o == *"guard.reasoning.maxItems and guard.reasoning.maxPerAgent must be positive"* ]]'
+  done
+done
 [ $fail -eq 0 ] || { echo "==> chart flow store: FAIL"; exit 1; }
 echo "==> chart flow store: PASS"

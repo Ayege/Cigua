@@ -78,7 +78,8 @@ and the rate limit of response playbooks in seven NATS JetStream key-value bucke
    `-plan-ttl`, `-a2a-max-bindings`, `-a2a-binding-ttl`,
    `-reasoning-max-items`, `-reasoning-max-per-agent` and `-reasoning-ttl`
    (the chart passes the same
-   values to every replica).
+   values to every replica: `guard.reasoning.maxItems`, `maxPerAgent` and
+   `ttl`, B559).
 4. Keep the guards' and NATS servers' clocks in sync (NTP). The buckets
    allow ttl/40 of skew (45 s for flow state).
 

@@ -5,6 +5,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (Kubernetes and operations, 2026-12-17)
+
+- The chart sets the reasoning store limits: `guard.reasoning.maxItems`
+  (200000), `maxPerAgent` (20000) and `ttl` (24h) render
+  `-reasoning-max-items`, `-reasoning-max-per-agent` and `-reasoning-ttl` on
+  every guard replica. A busy agent past 20,000 live items had its new items
+  refused and its requests flagged (CG-AG-009), with no chart value to raise
+  the bound. The chart refuses a bound below 1, which the guard refuses at
+  start too (B559).
+
 ### Fixed (release, CI and supply chain, 2026-12-17)
 
 - `release.yml` starts with a `check` job (`hack/release-check.sh`, tested
