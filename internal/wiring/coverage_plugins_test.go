@@ -2,12 +2,18 @@ package wiring
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 
+	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // coverageFixture writes a plugins file and its index into a temporary
@@ -64,5 +70,133 @@ func TestCoverageInputsLeaveShadowDetectorsOut(t *testing.T) {
 	}
 	if got["shadow-det"] {
 		t.Errorf("a shadow detector counts as coverage: %v", got)
+	}
+}
+
+// B452: the review rates a plugin that answers from one that is only
+// configured. A Detector plugin the probe reaches is rated on what it says
+// (version, directions); one it does not reach, or that is not asked, is
+// configured only, and so is a scanner of the plugins file, which cannot be
+// asked. The reference scanners that run in the CLI stay verified, and a
+// shadow detector is never asked.
+func TestCoverageInputsSeparateAnsweringFromConfigured(t *testing.T) {
+	f := coverageFixture(t, `plugins:
+  - {name: live-det, kind: Detector, endpoint: "127.0.0.1:1"}
+  - {name: down-det, kind: Detector, endpoint: "127.0.0.1:3"}
+  - {name: shadow-det, kind: Detector, endpoint: "127.0.0.1:2", shadow: true}
+  - {name: file-scan, kind: Scanner, command: ["/bin/true"]}
+`, fixtureIndex+`  - name: down-det
+    kind: Detector
+    version: "3.0.0"
+    detections: [CG-PI-001]
+    status: reference
+  - name: file-scan
+    kind: Scanner
+    detections: [CG-SC-004]
+    status: reference-candidate
+  - name: ref-scan
+    kind: Scanner
+    detections: [CG-SC-005]
+    status: reference
+`)
+	byName := func(in app.CoverageInput) map[string]app.CoverageSource {
+		m := map[string]app.CoverageSource{}
+		for _, s := range in.Sources {
+			m[s.Name] = s
+		}
+		return m
+	}
+	// Not asked: nothing configured counts as answering.
+	in, _, err := f.Inputs(context.Background(), &v1alpha1.Bundle{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := byName(in)
+	for _, name := range []string{"live-det", "down-det", "file-scan"} {
+		if !got[name].Unverified {
+			t.Errorf("%s is rated as answering without being asked: %+v", name, got[name])
+		}
+	}
+	if got["ref-scan"].Unverified {
+		t.Errorf("the reference scanner that runs in the CLI is unverified: %+v", got["ref-scan"])
+	}
+	// Asked: the answering plugin is verified and rated on its Describe.
+	var asked []string
+	var mu sync.Mutex
+	f.Probe = func(_ context.Context, sp pluginrt.PluginSpec) (ports.DetectorRef, error) {
+		mu.Lock()
+		asked = append(asked, sp.Name)
+		mu.Unlock()
+		if sp.Name == "down-det" {
+			return ports.DetectorRef{}, errors.New("connection refused")
+		}
+		return ports.DetectorRef{Name: sp.Name, Version: "1.5.0", Directions: []domain.Direction{domain.DirectionPrompt}}, nil
+	}
+	if in, _, err = f.Inputs(context.Background(), &v1alpha1.Bundle{}); err != nil {
+		t.Fatal(err)
+	}
+	got = byName(in)
+	if l := got["live-det"]; l.Unverified || l.Version != "1.5.0" || !slices.Equal(l.Directions, []domain.Direction{domain.DirectionPrompt}) {
+		t.Errorf("an answering plugin is rated on its Describe: %+v", l)
+	}
+	if !got["down-det"].Unverified {
+		t.Errorf("a plugin that does not answer is verified: %+v", got["down-det"])
+	}
+	slices.Sort(asked)
+	if !slices.Equal(asked, []string{"down-det", "live-det"}) {
+		t.Errorf("asked %v: only live detector plugins are asked", asked)
+	}
+}
+
+// B452 end to end: with a scorecard that meets target, the review rates the
+// id covered when the plugin answers, and configured only, with a CG-POS-021
+// finding, when it does not.
+func TestReviewRatesAnAnsweringPluginCoveredAndADownOneConfigured(t *testing.T) {
+	bench := t.TempDir()
+	name := "coraza-crs@0.3.0.seed.yaml"
+	b, err := os.ReadFile(filepath.Join("..", "..", "bench", "scorecards", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bench, name), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := coverageFixture(t, "plugins:\n  - {name: coraza-crs, kind: Detector, endpoint: \"127.0.0.1:1\"}\n", `plugins:
+  - name: coraza-crs
+    kind: Detector
+    detections: [CG-SQL-001]
+    bench: bench/scorecards/coraza-crs@0.3.0.seed.yaml
+    status: reference
+`)
+	f.Scorecards = bench
+	rate := func() app.CoverageRow {
+		in, _, err := f.Inputs(context.Background(), &v1alpha1.Bundle{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.Profile = domain.DefaultProfile()
+		for _, r := range app.ComputeCoverage(in).Rows {
+			if r.ID == "CG-SQL-001" {
+				return r
+			}
+		}
+		t.Fatal("no row for CG-SQL-001")
+		return app.CoverageRow{}
+	}
+	f.Probe = func(_ context.Context, sp pluginrt.PluginSpec) (ports.DetectorRef, error) {
+		return ports.DetectorRef{Name: sp.Name}, nil
+	}
+	if r := rate(); r.Status != app.CovCovered {
+		t.Errorf("a plugin that answers: %+v", r)
+	}
+	f.Probe = func(context.Context, pluginrt.PluginSpec) (ports.DetectorRef, error) {
+		return ports.DetectorRef{}, errors.New("down")
+	}
+	if r := rate(); r.Status != app.CovConfigured {
+		t.Errorf("a plugin that is down: %+v", r)
+	}
+	f.Probe = nil
+	if r := rate(); r.Status != app.CovConfigured {
+		t.Errorf("a plugin nothing asked: %+v", r)
 	}
 }

@@ -119,10 +119,9 @@ posture findings in the same PolicyReports (`cigua-ai-posture`):
   reports hold review findings and clears none. Test:
   `TestReportsWithoutFindingsAreCleared`.
 
-Residual: the operator rates the plugins the guards are configured with,
-not the plugins that answer; a plugin that is down still counts until its
-scorecard or the console says otherwise. Guard settings that live in flags
-are still not reviewed (B306).
+Residual: guard settings that live in flags are still not reviewed (B306).
+The operator used to rate the plugins the guards are configured with, not
+the plugins that answer; the 2026-12-17 amendment closes that (B452).
 
 ## Amendment (2026-12-17): coverage rates what decides, here and now
 
@@ -140,3 +139,15 @@ for the direction asked about, at the moment asked about.
   row is the weakest direction, names the detectors the others fall back to,
   and is `below-target` when a direction has no detector (B490). Test:
   `TestCoverageRatesEachDirection`.
+- A plugin that is configured but not known to answer is rated
+  `configured` (`app.CovConfigured`), never `covered`, and raises CG-POS-021.
+  `CoverageFiles.Probe` asks each live Detector plugin to Describe itself
+  (`pluginrt.ProbeDetector`, 3 s, in parallel): the operator always asks;
+  `cigua coverage --probe` asks on request; a plugin that answers is rated
+  on its Describe version and directions. A scanner of the plugins file
+  cannot be asked and stays `configured`; the reference scanners that run in
+  the CLI are `covered`. The operator reaches the plugins from its own pod: a
+  plugin only the guards can reach (a network policy, mTLS the operator has
+  no certificate for) shows as `configured`, which is the safe error (B452).
+  Tests: `TestCoverageConfiguredOnlyIsNotCovered`,
+  `TestCoverageInputsSeparateAnsweringFromConfigured`.

@@ -510,6 +510,7 @@ show, per detection id, whether a deterministic control or a measured detector c
 | `-format FORMAT` | `"table"` | FORMAT: table\|json |
 | `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE with the ids each plugin covers |
 | `-plugins FILE` |  | deployed plugins FILE (detectors, scanners, extractors) |
+| `-probe` |  | ask each Detector plugin of --plugins to describe itself: one that does not answer is rated as configured only |
 | `-profile FILE` | `profile when empty` | SecurityProfile YAML FILE or name in --config |
 | `-require SEVERITY` |  | exit 1 when an id at or above this SEVERITY is not covered (critical\|high\|medium) |
 

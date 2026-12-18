@@ -923,7 +923,11 @@ directory, else the image's `/usr/share/cigua/scorecards`. `cigua coverage`
 in, so they all rate a detector on the same scorecards (B458).
 
 `cigua coverage --config DIR --plugins plugins.yaml` lists every enabled
-detection as `deterministic`, `covered`, `below-target` or `not-covered`.
+detection as `deterministic`, `covered`, `below-target`, `configured` or
+`not-covered`. `configured` is evidence at target for a plugin that is
+configured but not known to answer: nothing asks it unless you pass
+`--probe` (the operator always asks the Detector plugins of its plugins
+file), and only a plugin that answers Describe is `covered` (B452).
 External suites decide; a detector measured only on Cigua's own suites is
 labeled so; a scorecard for another version than the one running counts as
 below target. Targets are in `catalog/targets.yaml`. Gaps are posture

@@ -98,6 +98,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   handles any). `detector: auto` rated an id on the chosen detector alone,
   even for directions it does not handle (B490). Test:
   `TestCoverageRatesEachDirection`.
+- A plugin that is configured but not known to answer is no longer rated
+  `covered`: the new status `configured` marks evidence at target for a
+  plugin nothing reached, and raises CG-POS-021 as a gap. The operator
+  asks each live Detector plugin of its plugins file to Describe itself on
+  every review (3 s each, in parallel) and rates one that answers on what it
+  says (version, directions); `cigua coverage --probe` does the same, without
+  it every plugin of the plugins file is `configured`. A scanner of the
+  plugins file cannot be asked and is `configured`; the reference scanners
+  that run in the CLI stay `covered`. A plugin that was down counted as
+  coverage in the PolicyReports (B452). Tests:
+  `TestCoverageConfiguredOnlyIsNotCovered`,
+  `TestCoverageInputsSeparateAnsweringFromConfigured`,
+  `TestReviewRatesAnAnsweringPluginCoveredAndADownOneConfigured`,
+  `TestProbeDetector`.
 
 ### Security (sessions, grants and shared state, 2026-12-17)
 

@@ -23,6 +23,9 @@ func coverageCommands() []cli.Command {
 
 type coverageOpts struct {
 	config, profile, plugins, index, bench, require string
+	// probe asks each Detector plugin of the plugins file whether it
+	// answers (B452).
+	probe bool
 }
 
 type stringVarer interface {
@@ -48,6 +51,7 @@ func runCoverage(ctx context.Context, env *cli.Env, args []string) int {
 	o.register(fs)
 	format := fs.String("format", "table", "`FORMAT`: table|json")
 	fs.StringVar(&o.require, "require", "", "exit 1 when an id at or above this `SEVERITY` is not covered (critical|high|medium)")
+	fs.BoolVar(&o.probe, "probe", false, "ask each Detector plugin of --plugins to describe itself: one that does not answer is rated as configured only")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
@@ -106,6 +110,9 @@ func printCoverage(env *cli.Env, rep app.CoverageReport) {
 	c := rep.Counts()
 	fmt.Fprintf(env.Out, "\n%d deterministic, %d covered, %d below target, %d not covered. Nothing is shown as protected without evidence (ADR-0018).\n",
 		c[app.CovDeterministic], c[app.CovCovered], c[app.CovBelowTarget], c[app.CovNotCovered])
+	if n := c[app.CovConfigured]; n > 0 {
+		fmt.Fprintf(env.Out, "%d more are configured only: a plugin that is not known to answer is no coverage (pass --probe to ask the Detector plugins).\n", n)
+	}
 	if len(rep.Findings) > 0 {
 		fmt.Fprintf(env.Out, "%d posture finding(s): ", len(rep.Findings))
 		ids := map[string]int{}
@@ -183,7 +190,11 @@ func coverageReport(ctx context.Context, env *cli.Env, o coverageOpts) (app.Cove
 			return app.CoverageReport{}, err
 		}
 	}
-	in, protection, err := wiring.CoverageFiles{Plugins: o.plugins, Index: wiring.PluginIndexPath(o.index), Scorecards: wiring.ScorecardDir(o.bench)}.Inputs(ctx, bundle)
+	files := wiring.CoverageFiles{Plugins: o.plugins, Index: wiring.PluginIndexPath(o.index), Scorecards: wiring.ScorecardDir(o.bench)}
+	if o.probe {
+		files.Probe = wiring.ProbeDetectors
+	}
+	in, protection, err := files.Inputs(ctx, bundle)
 	if err != nil {
 		return app.CoverageReport{}, err
 	}
