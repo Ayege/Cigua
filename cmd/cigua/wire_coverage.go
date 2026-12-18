@@ -13,6 +13,7 @@ import (
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/internal/wiring"
+	"github.com/ayege/cigua/sdk/go/scanapi"
 )
 
 func init() { registry = append(registry, coverageCommands) }
@@ -26,6 +27,46 @@ type coverageOpts struct {
 	// probe asks each Detector plugin of the plugins file whether it
 	// answers (B452).
 	probe bool
+	// scanAPI is the guard whose GET /v1/status says which profile it runs
+	// for routes that name none (B309, ADR-0074); guard is what was read
+	// from it, or assumed without it.
+	scanAPI string
+	guard   guardSettings
+}
+
+// guardSettings are the guard's settings a coverage report depends on:
+// read from its GET /v1/status, or assumed (ADR-0074).
+type guardSettings struct {
+	// Source is "scan-api" when read from the guard, "assumed" otherwise.
+	Source         string `json:"source"`
+	DefaultProfile string `json:"default_profile"`
+}
+
+// assumedGuard is what a report without --scan-api assumes: the guard's
+// defaults.
+var assumedGuard = guardSettings{Source: "assumed", DefaultProfile: "default"}
+
+// readGuard reads the guard's settings from its GET /v1/status with a
+// query key (CIGUA_QUERY_KEY), else an approver key (CIGUA_APPROVER_KEY).
+// Without api it returns assumedGuard.
+func readGuard(ctx context.Context, env *cli.Env, api string) (guardSettings, error) {
+	if api == "" {
+		return assumedGuard, nil
+	}
+	// The generated client: https, or http to loopback only, and no
+	// redirect, so the key goes nowhere but api.
+	c, err := scanapi.New(api, scanapi.WithAPIKey(firstKey(env, "CIGUA_QUERY_KEY", "CIGUA_APPROVER_KEY")))
+	if err != nil {
+		return guardSettings{}, fmt.Errorf("--scan-api: %w", err)
+	}
+	st, err := c.DeploymentStatus(ctx)
+	if err != nil {
+		return guardSettings{}, fmt.Errorf("--scan-api: the guard's status (GET /v1/status needs a query or approver key in CIGUA_QUERY_KEY or CIGUA_APPROVER_KEY): %w", err)
+	}
+	if st.DefaultProfile == "" {
+		return guardSettings{}, fmt.Errorf("--scan-api: the guard's status names no default profile")
+	}
+	return guardSettings{Source: "scan-api", DefaultProfile: st.DefaultProfile}, nil
 }
 
 type stringVarer interface {
@@ -52,7 +93,13 @@ func runCoverage(ctx context.Context, env *cli.Env, args []string) int {
 	format := fs.String("format", "table", "`FORMAT`: table|json")
 	fs.StringVar(&o.require, "require", "", "exit 1 when an id at or above this `SEVERITY` is not covered (critical|high|medium)")
 	fs.BoolVar(&o.probe, "probe", false, "ask each Detector plugin of --plugins to describe itself: one that does not answer is rated as configured only")
+	fs.StringVar(&o.scanAPI, "scan-api", "", "cigua-guard Scan API `URL`: read the default profile the guard runs from its GET /v1/status (key: CIGUA_QUERY_KEY, else CIGUA_APPROVER_KEY); without it the profile named default is assumed")
 	if _, err := cli.Parse(fs, args); err != nil {
+		return 2
+	}
+	var err error
+	if o.guard, err = readGuard(ctx, env, o.scanAPI); err != nil {
+		fmt.Fprintln(env.Err, err)
 		return 2
 	}
 	rep, err := coverageReport(ctx, env, o)
@@ -63,9 +110,10 @@ func runCoverage(ctx context.Context, env *cli.Env, args []string) int {
 	if *format == "json" {
 		enc := json.NewEncoder(env.Out)
 		enc.SetIndent("", "  ")
-		_ = enc.Encode(map[string]any{"rows": rep.Rows, "counts": rep.Counts(), "findings": rep.Findings})
+		_ = enc.Encode(map[string]any{"rows": rep.Rows, "counts": rep.Counts(), "findings": rep.Findings, "guard": o.guard})
 	} else {
 		printCoverage(env, rep)
+		printGuard(env, o)
 	}
 	return requireCoverage(env, rep, o.require)
 }
@@ -158,6 +206,20 @@ func printProtection(env *cli.Env, fs []domain.Finding) {
 	_ = tw.Flush()
 }
 
+// printGuard says which guard settings the report used, and whether they
+// were read from the guard or assumed (B309).
+func printGuard(env *cli.Env, o coverageOpts) {
+	prof := "default profile " + o.guard.DefaultProfile
+	if o.profile != "" {
+		prof = "profile " + o.profile + " (--profile)"
+	}
+	if o.guard.Source == "scan-api" {
+		fmt.Fprintf(env.Out, "\nGuard settings read from the guard (GET /v1/status): %s.\n", prof)
+		return
+	}
+	fmt.Fprintf(env.Out, "\nGuard settings assumed, not read: %s. Pass --scan-api URL to read them from the guard.\n", prof)
+}
+
 func dash(s string) string {
 	if s == "" {
 		return "-"
@@ -176,19 +238,28 @@ func coverageReport(ctx context.Context, env *cli.Env, o coverageOpts) (app.Cove
 		return app.CoverageReport{}, err
 	}
 	cli.Warn(env, bundle.Warnings...)
+	gs := o.guard
+	if gs.Source == "" {
+		gs = assumedGuard
+	}
+	// The profile: --profile, else the one the guard runs for routes that
+	// name none, as the guard resolves it: that name in --config, or the
+	// built-in profile when the name is default and --config has none.
 	profile := domain.DefaultProfile()
-	if o.profile != "" {
-		if p, ok := bundle.Profiles[o.profile]; ok {
-			if profile, err = p.ToDomain(); err != nil {
-				return app.CoverageReport{}, err
-			}
-		} else if profile, err = cli.LoadProfile(o.profile); err != nil {
-			return app.CoverageReport{}, err
-		}
-	} else if p, ok := bundle.Profiles["default"]; ok {
+	name := o.profile
+	if name == "" {
+		name = gs.DefaultProfile
+	}
+	if p, ok := bundle.Profiles[name]; ok {
 		if profile, err = p.ToDomain(); err != nil {
 			return app.CoverageReport{}, err
 		}
+	} else if o.profile != "" {
+		if profile, err = cli.LoadProfile(o.profile); err != nil {
+			return app.CoverageReport{}, err
+		}
+	} else if name != "default" {
+		return app.CoverageReport{}, fmt.Errorf("the guard runs default profile %q, which --config does not hold: pass the guard's configuration directory", name)
 	}
 	files := wiring.CoverageFiles{Plugins: o.plugins, Index: wiring.PluginIndexPath(o.index), Scorecards: wiring.ScorecardDir(o.bench)}
 	if o.probe {

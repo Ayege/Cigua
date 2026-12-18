@@ -47,13 +47,7 @@ func runApprovals(op string) func(context.Context, *cli.Env, []string) int {
 // JSON answer indented: 0 on success, 1 on an error status, 2 when the call
 // fails. as names the approver on a keyless local API.
 func callAPI(ctx context.Context, env *cli.Env, api, method, path string, body []byte, as string, keyVars ...string) int {
-	var k string
-	for _, v := range keyVars {
-		if k = env.Getenv(v); k != "" {
-			break
-		}
-	}
-	c := &scanapi.Client{BaseURL: api, Token: k}
+	c := &scanapi.Client{BaseURL: api, Token: firstKey(env, keyVars...)}
 	b, code, err := c.Raw(ctx, method, path, body, http.Header{"X-Cigua-Approver": {as}})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
@@ -68,4 +62,14 @@ func callAPI(ctx context.Context, env *cli.Env, api, method, path string, body [
 		return 1
 	}
 	return 0
+}
+
+// firstKey is the value of the first of keyVars that is set.
+func firstKey(env *cli.Env, keyVars ...string) string {
+	for _, v := range keyVars {
+		if k := env.Getenv(v); k != "" {
+			return k
+		}
+	}
+	return ""
 }

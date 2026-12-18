@@ -22,6 +22,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   response inspection and the broker. OpenAPI `deploymentStatus`, the SDK
   clients regenerated (`DeploymentStatus`).
 
+- B309 (CLI side): `cigua coverage --scan-api URL` reads the default
+  profile the guard runs from its `GET /v1/status` (query key in
+  `CIGUA_QUERY_KEY`, else an approver key in `CIGUA_APPROVER_KEY`) and rates
+  that profile; a name `--config` does not hold, a refused key or a
+  redirect stops the report. Without the flag it rates the profile named
+  `default` as before and says in its output that it assumed so. The
+  console half stays open.
+
 ### Security (guard readiness, 2026-12-18)
 
 - B625: `/readyz`, which needs no key, answers only `{"status":"ready"}` or

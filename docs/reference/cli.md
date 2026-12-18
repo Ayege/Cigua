@@ -513,6 +513,7 @@ show, per detection id, whether a deterministic control or a measured detector c
 | `-probe` |  | ask each Detector plugin of --plugins to describe itself: one that does not answer is rated as configured only |
 | `-profile FILE` | `profile when empty` | SecurityProfile YAML FILE or name in --config |
 | `-require SEVERITY` |  | exit 1 when an id at or above this SEVERITY is not covered (critical\|high\|medium) |
+| `-scan-api URL` |  | cigua-guard Scan API URL: read the default profile the guard runs from its GET /v1/status (key: CIGUA\_QUERY\_KEY, else CIGUA\_APPROVER\_KEY); without it the profile named default is assumed |
 
 ## cigua decisions
 

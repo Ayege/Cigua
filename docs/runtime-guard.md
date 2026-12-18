@@ -1038,6 +1038,12 @@ header name, URL or key id:
 | `default_profile` | the profile routes that name none run (`-profile`, else `default`) |
 | `reasoning_bind`, `a2a_bind`, `require_agent_policy`, `response_inspection`, `broker_enabled` | as the flags set them |
 
+`cigua coverage --scan-api URL` rates the profile the guard reports in
+`default_profile` (key: `CIGUA_QUERY_KEY`, else `CIGUA_APPROVER_KEY`;
+https, or http to loopback, and no redirect is followed); a name its
+`--config` does not hold stops the report (B309). Without the flag it rates
+the profile named `default` and says so in its output.
+
 ## Scan API authentication
 
 | Variable | Meaning |
