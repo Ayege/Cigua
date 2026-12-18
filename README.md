@@ -281,7 +281,7 @@ a source that is not connected reads "Not measured", not zero
 
 </details>
 
-<sub>The screenshots show the console against <code>examples/guard/config</code>, the committed Bench scorecards, a compliance report and an audit log written by the CLI, and approvals and findings from a local guard.</sub>
+<sub>The overview, approvals, tool calls, supply chain, coverage and compliance images are rendered by the console guide's own script (<code>SCREENSHOTS=1 hack/docs/guides/07-console.sh</code>) against the guide's sample data, so they follow the code. The other pages are older captures and may differ from the current layout.</sub>
 
 ### Agent security: a goal hijack hidden in a tool result is blocked
 
@@ -473,14 +473,15 @@ public repository.
 | **Non-English prompts** | The injection classifiers flag 36% of benign non-English prompts. The opt-in translation pass (`CIGUA_TRANSLATE=1`) cuts that to 4% at the same recall, at about 0.7 s more per flagged prompt on CPU (0.3 s with the CTranslate2 int8 model). A mistranslation can hide an attack | [ADR-0032](docs/adr/0032-translation-pass.md) |
 | **Windowed streaming is opt-in** | Text released before a late detection has already reached the client, so profiles that cannot accept this keep the default, buffered mode | [ADR-0031](docs/adr/0031-windowed-streaming-inspection.md) |
 | **The chat-template scan can be evaded** | The pickle scanner follows literal values through a Jinja chat template, but a name built by an operation it does not compute (a macro's output, a `{% set %}` block, arithmetic on a string) still passes without CG-SC-001 | B565, the one open row rated high |
-| **Pipe-to-shell in prompts and tool results** | `cigua-code-safety` blocks `curl URL \| sh` in replies and tool calls; in prompts and tool results only the Coraza rule set looks, and it misses the plain form | B549 |
-| **The Bench agentflow gate fails** | `make bench-gate` holds 10 of 19 benign sessions against a baseline of 6, so that CI job is red until the suite is fixed or the baseline is recorded again | B615 |
+| **Pipe-to-shell in prompts and tool results** | `cigua-code-safety` blocks `curl URL \| sh` in replies and tool calls, so the call that follows a poisoned tool result is blocked; the tool result itself is read by the Coraza rule set only, which misses the plain form. Decided: report it on tool results, not on prompts | B549 |
+| **The Bench agentflow gate fails** | `make bench-gate` holds 10 of 19 benign sessions against a baseline of 6, so that CI job is red. Four sessions in the suite lack the user request they assume; the fix is in the suite, not the rule | B615 |
 
 ### Backlog and next steps
 
 A backlog pass on 2026-12-17 and 2026-12-18 fixed and audited
 the open defects batch by batch: open rows went from 11 high, 46 medium and
-42 low to 1 high, 13 medium and 22 low. `go run ./hack/backlog stats` prints
+42 low to 1 high, 15 medium and 22 low (two of the mediums were found by
+the research into the open decisions on 2026-12-18). `go run ./hack/backlog stats` prints
 the current counts, and rows on hold name what they wait for (a decision, a
 cluster, a vendor account or an upstream release).
 
