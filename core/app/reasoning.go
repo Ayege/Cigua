@@ -34,27 +34,31 @@ type ReasoningBindings struct {
 	TTL time.Duration
 	// MaxItems bounds the store (default DefaultReasoningMaxItems item
 	// hashes); MaxPerKey one (agent, session, model) (default
-	// DefaultReasoningMaxPerKey). A full store records no new item and never
-	// evicts a live one.
-	MaxItems, MaxPerKey int
+	// DefaultReasoningMaxPerKey); MaxPerAgent one agent identity over all its
+	// sessions and models (default DefaultReasoningMaxPerAgent, B534). A full
+	// store records no new item and never evicts a live one.
+	MaxItems, MaxPerKey, MaxPerAgent int
 	// OnError is called with "record" or "known" when the store fails.
 	OnError func(op string)
 }
 
-// Reasoning binding defaults (cigua-guard -reasoning-ttl and
-// -reasoning-max-items; the per-key bound has no flag). A shared store sizes
-// its bucket and its counted index by them.
+// Reasoning binding defaults (cigua-guard -reasoning-ttl,
+// -reasoning-max-items and -reasoning-max-per-agent; the per-key bound has
+// no flag). A shared store sizes its bucket and its counted index by them.
 const (
 	DefaultReasoningTTL       = 24 * time.Hour
 	DefaultReasoningMaxItems  = 200000
 	DefaultReasoningMaxPerKey = 4096
+	// DefaultReasoningMaxPerAgent is a tenth of the store: ten agent
+	// identities, not one, fill it (T262).
+	DefaultReasoningMaxPerAgent = 20000
 )
 
 // Reasoning binding errors.
 var (
 	ErrReasoningStore   = errors.New("the reasoning item store failed")
 	ErrReasoningFull    = errors.New("the reasoning item store is full of live items")
-	ErrReasoningKeyFull = errors.New("this agent, session and model hold too many live reasoning items")
+	ErrReasoningKeyFull = errors.New("this agent, session and model, or this agent over all its sessions, hold too many live reasoning items")
 )
 
 func (uc *ReasoningBindings) failed(op string, err error) error {
@@ -62,7 +66,8 @@ func (uc *ReasoningBindings) failed(op string, err error) error {
 }
 
 func (uc *ReasoningBindings) limits() ports.ReasoningItemLimits {
-	return ports.ReasoningItemLimits{Max: positive(uc.MaxItems, DefaultReasoningMaxItems), PerKey: positive(uc.MaxPerKey, DefaultReasoningMaxPerKey)}
+	return ports.ReasoningItemLimits{Max: positive(uc.MaxItems, DefaultReasoningMaxItems), PerKey: positive(uc.MaxPerKey, DefaultReasoningMaxPerKey),
+		PerAgent: positive(uc.MaxPerAgent, DefaultReasoningMaxPerAgent)}
 }
 
 func (uc *ReasoningBindings) ttl() time.Duration { return positive(uc.TTL, DefaultReasoningTTL) }

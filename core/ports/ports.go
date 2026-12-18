@@ -535,16 +535,19 @@ type A2ABindingStore interface {
 }
 
 // ReasoningItemLimits bound a ReasoningItemStore: live item hashes in all
-// (Max) and per key (PerKey).
-type ReasoningItemLimits struct{ Max, PerKey int }
+// (Max), per key (PerKey) and per agent, over all its keys (PerAgent). A
+// zero bound is no bound.
+type ReasoningItemLimits struct{ Max, PerKey, PerAgent int }
 
 // ReasoningItemStore keeps keyed hashes of the encrypted reasoning items the
 // guard saw in replies, per agent, session and model (B208, ADR-0049),
 // under the store rules of ADR-0040. Record adds hashes under key, each live
 // until now+ttl; a hash already live under key is renewed. It stops at the
 // first new hash that does not fit and returns ErrCapacity (the store holds
-// lim.Max live hashes) or ErrLimit (key holds lim.PerKey); the hashes before
-// it are kept, expired hashes make room, and a live hash is never evicted.
+// lim.Max live hashes) or ErrLimit (key holds lim.PerKey, or key's agent
+// holds lim.PerAgent over all its keys); the hashes before it are kept,
+// expired hashes make room (a shared store may keep counting one for a
+// renewal slack, ttl/40, past its expiry), and a live hash is never evicted.
 // Known reports, for each of hashes, whether it is live under key.
 type ReasoningItemStore interface {
 	Record(ctx context.Context, key domain.ReasoningKey, hashes []domain.ValueHash, now time.Time, ttl time.Duration, lim ReasoningItemLimits) error

@@ -95,6 +95,7 @@ func main() {
 	a2aBindingTTL := flag.Duration("a2a-binding-ttl", 24*time.Hour, "how long an A2A binding lives after its owner's last use")
 	reasoningBind := flag.Bool("reasoning-bind", true, "bind encrypted reasoning items to the agent, session and model whose reply carried them; a request that carries another is flagged (CG-AG-009; a profile rule for CG-AG-009 with action block blocks it)")
 	reasoningMaxItems := flag.Int("reasoning-max-items", app.DefaultReasoningMaxItems, "encrypted reasoning items the reasoning store keeps (every replica must use the same value with -flow-store=jetstream); past it new items are not recorded, so a request that carries them is flagged")
+	reasoningMaxPerAgent := flag.Int("reasoning-max-per-agent", app.DefaultReasoningMaxPerAgent, "encrypted reasoning items one agent identity keeps over all its sessions and models (every replica must use the same value with -flow-store=jetstream); past it that agent's new items are not recorded, so one agent cannot fill the store for the others")
 	reasoningTTL := flag.Duration("reasoning-ttl", app.DefaultReasoningTTL, "how long an encrypted reasoning item is known after its last use (with -flow-store=jetstream every replica must use the same value)")
 	noBuiltins := flag.Bool("no-builtin-detectors", false, "turn off the built-in rules (exfiltration URLs, code safety, agent rules, package names); detection comes from plugins only")
 	maxRequest := flag.Int64("max-request-bytes", guard.DefaultMaxRequestBytes, "largest request body inspected, as received or decoded; a larger one is refused with 413 (ext_proc and the Scan API; behind Envoy, its request body buffer limit must be at least as large)")
@@ -108,7 +109,7 @@ func main() {
 	// A shared store sizes its buckets by the A2A and reasoning bounds: zero
 	// would keep the bindings out of it, in this replica's memory (B227).
 	if n := nonPositive(flag.CommandLine, "plan-ttl", "plan-max", "plan-max-per-agent", "max-request-bytes",
-		"a2a-binding-ttl", "a2a-max-bindings", "reasoning-ttl", "reasoning-max-items"); n != "" {
+		"a2a-binding-ttl", "a2a-max-bindings", "reasoning-ttl", "reasoning-max-items", "reasoning-max-per-agent"); n != "" {
 		log.Error("-" + n + " must be positive")
 		os.Exit(1)
 	}
@@ -169,7 +170,7 @@ func main() {
 		NoBuiltinDetectors: *noBuiltins, FlowMaxSessions: *flowMaxSessions, FlowMaxValues: *flowMaxValues,
 		NoA2ABinding: !*a2aBind, A2AMaxBindings: *a2aMaxBindings, A2ABindingTTL: *a2aBindingTTL,
 		SessionKeysDir:     *sessionKeys,
-		NoReasoningBinding: !*reasoningBind, ReasoningMaxItems: *reasoningMaxItems, ReasoningTTL: *reasoningTTL,
+		NoReasoningBinding: !*reasoningBind, ReasoningMaxItems: *reasoningMaxItems, ReasoningMaxPerAgent: *reasoningMaxPerAgent, ReasoningTTL: *reasoningTTL,
 		PlanTTL: *planTTL, PlanMax: *planMax, PlanMaxPerAgent: *planMaxPerAgent,
 		FlowStores: flows, Audit: auditor, Tickets: tickets, MaxRequestBytes: *maxRequest,
 	})

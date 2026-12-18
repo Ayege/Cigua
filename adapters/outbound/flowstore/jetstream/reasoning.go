@@ -17,6 +17,7 @@ import (
 //
 //	i.<mac(k, reasoning, agent, session, model)>  the key's item hashes, keyed, each with its expiry
 //	c.<shard>                                     live hashes per key (ReasoningItemLimits.Max)
+//	g.<mac(k, reasoning-agent, agent)>            live hashes per key of one agent (ReasoningItemLimits.PerAgent)
 //
 // The per-key bound is checked in the key's own record. The store-wide
 // bound is a counted index: a shard entry counts a whole (agent, session,
@@ -26,25 +27,48 @@ import (
 // under-counts. The index has as many shards as leave each one at least
 // MaxReasoningPerKey of the bound, so one conversation can reach its own
 // bound in any shard.
+//
+// The per-agent bound (B534) is the same counted index in one key per agent:
+// an entry per (agent, session, model) with its count of hashes, summed over
+// the agent's entries. Racing replicas update it by compare-and-swap, so
+// none passes the bound. The index renews its entries once per renewal
+// slack, so an agent's busy conversations do not each rewrite it, and it
+// over-counts, for up to the slack, what has expired. Its record holds
+// one entry per key, so a bound past what fits the server's message size is
+// held to it (agentBound).
 type ReasoningItems struct {
-	b         *bucketKV
-	keys      Keys
-	ttl       time.Duration
-	shards    int
-	perRecord int // the hashes one record holds within the server's message size
-	witness   *witness
+	b            *bucketKV
+	keys         Keys
+	ttl          time.Duration
+	shards       int
+	perRecord    int // the hashes one record holds within the server's message size
+	agentEntries int // the keys one agent's index record holds within the server's message size
+	witness      *witness
 }
 
 var _ ports.ReasoningItemStore = (*ReasoningItems)(nil)
 
-func newReasoningItems(b *bucketKV, keys Keys, ttl time.Duration, maxItems, maxPerKey, maxPerRecord int) *ReasoningItems {
+func newReasoningItems(b *bucketKV, keys Keys, ttl time.Duration, maxItems, maxPerKey, maxPerRecord, maxAgentEntries int) *ReasoningItems {
 	return &ReasoningItems{b: b, keys: keys, ttl: ttl, shards: max(1, maxItems/max(maxPerKey, shardSize)),
-		perRecord: maxPerRecord, witness: newWitness(maxItems)}
+		perRecord: maxPerRecord, agentEntries: maxAgentEntries, witness: newWitness(maxItems)}
+}
+
+// agentBound is the per-agent bound of lim, held to what the agent's index
+// record can count (0: none).
+func (s *ReasoningItems) agentBound(lim ports.ReasoningItemLimits) int {
+	if lim.PerAgent <= 0 {
+		return 0
+	}
+	return min(lim.PerAgent, s.agentEntries)
 }
 
 func itemKey(k []byte, key domain.ReasoningKey) (string, [8]byte) {
 	sum := mac(k, "reasoning", key.Agent, key.Session, key.Model)
 	return "i." + keyID(sum), leaseID(sum)
+}
+
+func agentIndexKey(k []byte, agent string) string {
+	return "g." + keyID(mac(k, "reasoning-agent", agent))
 }
 
 func reasoningWhat(key domain.ReasoningKey) string { return "reasoning items of agent " + key.Agent }
@@ -69,6 +93,7 @@ func (s *ReasoningItems) Record(ctx context.Context, key domain.ReasoningKey, ha
 	if lim.PerKey > 0 {
 		perKey = min(perKey, lim.PerKey)
 	}
+	perAgent := s.agentBound(lim)
 	share := 0
 	if lim.Max > 0 {
 		share = (lim.Max + s.shards - 1) / s.shards
@@ -93,7 +118,15 @@ func (s *ReasoningItems) Record(ctx context.Context, key domain.ReasoningKey, ha
 		if _, live := set.expiry(hs[0]); cut == 0 && !live {
 			return full // the first hash is new and does not fit: nothing to write
 		}
-		granted, err := s.b.tally(ctx, shardKey("c.", id, s.shards), id, base, base+cut, max(set.expires(), exp), t, share)
+		until := max(set.expires(), exp)
+		if perAgent > 0 {
+			granted, err := s.b.tally(ctx, agentIndexKey(k, key.Agent), id, base, base+cut, until, t, perAgent, slack(ttl))
+			if err != nil {
+				return err
+			}
+			cut = min(cut, granted-base) // full stays ErrLimit
+		}
+		granted, err := s.b.tally(ctx, shardKey("c.", id, s.shards), id, base, base+cut, until, t, share, 0)
 		if err != nil {
 			return err
 		}

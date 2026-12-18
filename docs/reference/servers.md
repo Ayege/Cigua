@@ -59,6 +59,7 @@ Source: [`cmd/cigua-guard`](../../cmd/cigua-guard).
 | `-profile NAME` |  | default profile NAME |
 | `-reasoning-bind` | `true` | bind encrypted reasoning items to the agent, session and model whose reply carried them; a request that carries another is flagged (CG-AG-009; a profile rule for CG-AG-009 with action block blocks it) |
 | `-reasoning-max-items int` | `200000` | encrypted reasoning items the reasoning store keeps (every replica must use the same value with -flow-store=jetstream); past it new items are not recorded, so a request that carries them is flagged |
+| `-reasoning-max-per-agent int` | `20000` | encrypted reasoning items one agent identity keeps over all its sessions and models (every replica must use the same value with -flow-store=jetstream); past it that agent's new items are not recorded, so one agent cannot fill the store for the others |
 | `-reasoning-ttl duration` | `24h0m0s` | how long an encrypted reasoning item is known after its last use (with -flow-store=jetstream every replica must use the same value) |
 | `-rekor URL` |  | Rekor URL: anchor every audit checkpoint in the transparency log |
 | `-reload-interval duration` | `2s` | how often the config and policy directories are checked for changes |
