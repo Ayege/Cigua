@@ -91,7 +91,11 @@ A request may lower it with the `report_floor` attribute, which the guard
 sets to `session.floor` (default 0.2) for a profile that turns sessions on,
 so escalation (`CG-MT-001`) sees sub-threshold scores (B27); the attribute
 never raises the floor, and a value that is not a number in [0, 1] is
-ignored.
+ignored. The guard also sends the lowest threshold below 0.5 among the
+profile's enabled rules, so a rule with `threshold: 0.3` can fire (B504). A
+detector that reports from a floor and does not read `report_floor` should say
+so in its index entry (`reportsFrom`, `readsReportFloor`): the protection
+review then flags thresholds below it.
 `CIGUA_TRANSLATE=1` turns on the translation pass: non-English prompts are
 translated to English (`facebook/m2m100_418M`, MIT; language ID by lingua,
 Apache-2.0) before the injection classifiers score them. It cuts false

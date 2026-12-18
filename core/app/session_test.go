@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -458,5 +459,54 @@ func TestSessionToolResultsKeepPromptTurns(t *testing.T) {
 	}
 	if n := r.in["session"].(map[string]any)["turns"].(int); n > domain.MaxSessionTurns+4 {
 		t.Fatalf("%d turns kept: want at most %d tool results and the 4 prompts", n, domain.MaxSessionTurns)
+	}
+}
+
+// B504: a rule whose threshold is below the floor a detector reports from
+// (0.5 for ml-detectors) never fires, because the detector reports nothing
+// near it. The guard sends the lowest enabled threshold of the profile, and
+// the session floor when sessions are on, as report_floor; it sends none when
+// no threshold is below the default floor, and a caller cannot set it.
+func TestProfileThresholdsSetTheReportFloor(t *testing.T) {
+	var seen []string
+	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{
+		"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+			v, ok := c.Attributes[AttrReportFloor]
+			seen = append(seen, fmt.Sprintf("%s/%v", v, ok))
+			return ports.DetectResult{}, nil
+		}}}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleRuntimeDecision: runtimePolicy}}
+	uc := &InspectContent{Detectors: det, Policy: pol, Catalog: testCatalog(t), Clock: &fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
+	with := func(rules map[domain.DetectionID]domain.DetectionRule, session bool) domain.Profile {
+		p := domain.DefaultProfile()
+		p.Detections = rules
+		p.Session.Enabled = session
+		return p
+	}
+	rule := func(th float64, on bool) domain.DetectionRule {
+		return domain.DetectionRule{Enabled: on, Action: domain.ActionBlock, Threshold: th}
+	}
+	for _, tc := range []struct {
+		name string
+		p    domain.Profile
+		want string
+	}{
+		{"a threshold below the default floor", with(map[domain.DetectionID]domain.DetectionRule{"CG-PI-001": rule(0.3, true)}, false), "0.3/true"},
+		{"the lowest of several", with(map[domain.DetectionID]domain.DetectionRule{"CG-PI-001": rule(0.3, true), "CG-DLP-001": rule(0.1, true)}, false), "0.1/true"},
+		{"thresholds at or above the default floor", with(map[domain.DetectionID]domain.DetectionRule{"CG-PI-001": rule(0.5, true), "CG-DLP-001": rule(0.9, true)}, false), "/false"},
+		{"a disabled rule does not lower it", with(map[domain.DetectionID]domain.DetectionRule{"CG-PI-001": rule(0.1, false)}, false), "/false"},
+		{"a threshold of zero", with(map[domain.DetectionID]domain.DetectionRule{"CG-PI-001": rule(0, true)}, false), "0/true"},
+		{"nonsense thresholds are not sent", with(map[domain.DetectionID]domain.DetectionRule{"CG-PI-001": rule(-1, true), "CG-DLP-001": rule(math.NaN(), true), "CG-PII-001": rule(7, true)}, false), "/false"},
+		{"the session floor is lower than the thresholds", with(map[domain.DetectionID]domain.DetectionRule{"CG-PI-001": rule(0.3, true)}, true), "0.2/true"},
+		{"a threshold is lower than the session floor", with(map[domain.DetectionID]domain.DetectionRule{"CG-PI-001": rule(0.05, true)}, true), "0.05/true"},
+	} {
+		seen = nil
+		c := domain.Content{Direction: domain.DirectionPrompt, Body: []byte("hello"), Attributes: map[string]string{AttrReportFloor: "0"}}
+		if _, err := uc.Inspect(context.Background(), tc.p, c); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(seen, " "); got != tc.want {
+			t.Errorf("%s: report_floor seen by the detector = %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }

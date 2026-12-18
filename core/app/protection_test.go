@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -202,5 +203,50 @@ func TestReviewConfig(t *testing.T) {
 	}
 	if !ProfileLoaded("", nil) || !ProfileLoaded("default", nil) || ProfileLoaded("gone", nil) || BuiltinProfile("default", map[string]bool{"default": true}) {
 		t.Fatal("profile resolution")
+	}
+}
+
+// B504: a rule whose threshold is below the lowest score every detector of
+// its id reports never fires; the review says so. A detector that reports
+// every score, one that lowers its floor to the guard's report_floor, and an
+// id nothing serves are not flagged.
+func TestReviewThresholdsBelowWhatDetectorsReport(t *testing.T) {
+	rule := func(th float64, on bool) domain.DetectionRule {
+		return domain.DetectionRule{Enabled: on, Threshold: th}
+	}
+	p := domain.Profile{Name: "p", Detections: map[domain.DetectionID]domain.DetectionRule{
+		"CG-A-001": rule(0.3, true),  // below the only detector's floor: flagged
+		"CG-B-001": rule(0.3, true),  // a second detector reports everything: fine
+		"CG-C-001": rule(0.3, true),  // nothing serves it: not this review's business
+		"CG-D-001": rule(0.3, false), // off
+		"CG-E-001": rule(0.6, true),  // above the floor
+		"CG-F-001": rule(0.4, true),  // two detectors, both above it: flagged at the lower floor
+	}}
+	src := []CoverageSource{
+		{Name: "fixed", IDs: []domain.DetectionID{"CG-A-001", "CG-B-001", "CG-D-001", "CG-E-001", "CG-F-001"}, ReportsFrom: 0.5},
+		{Name: "all", IDs: []domain.DetectionID{"CG-B-001"}},
+		{Name: "fixed2", IDs: []domain.DetectionID{"CG-F-001"}, ReportsFrom: 0.45},
+	}
+	var got []string
+	for _, r := range ReviewThresholds(p, src) {
+		got = append(got, r.Setting+" "+r.Severity.String())
+	}
+	want := []string{"spec.detections[CG-A-001].threshold medium", "spec.detections[CG-F-001].threshold medium"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("risks = %v, want %v", got, want)
+	}
+	if risks := ReviewThresholds(p, nil); len(risks) != 0 {
+		t.Fatalf("with no detectors known: %v", risks)
+	}
+	// The whole-configuration review carries it as CG-POS-028 findings.
+	fs := ReviewConfig(ProtectionConfig{Profiles: []domain.Profile{p}, Sources: src})
+	n := 0
+	for _, f := range fs {
+		if f.Attributes["setting"] == "spec.detections[CG-A-001].threshold" && f.DetectionID == IDWeakProtection {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("the review has %d findings for the threshold, want 1: %v", n, fs)
 	}
 }

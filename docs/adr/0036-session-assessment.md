@@ -332,3 +332,21 @@ probing and slow exfiltration. Maintainer decision: fail closed.
 Tests: the `sessionstoretest.PerAgent` contract (memory and JetStream:
 another replica, another identity, the identity record, expiry),
 `TestSessionBoundEntry`, the `runtime_test.rego` cases for `CG-MT-004`.
+
+## Amendment (2026-12-17): thresholds below 0.5 lower the report floor (B504)
+
+`report_floor` is no longer the session floor alone. `reportFloor` sends the
+lowest of the session floor (sessions on) and the thresholds of the enabled
+rules that are below `DefaultReportFloor` (0.5, ml-detectors' default); a
+profile with neither sends none. Before, a rule with `threshold: 0.3` never
+fired with ml-detectors unless sessions were on, because the plugin reported
+nothing below 0.5. The floor is the profile's lowest, not per detector: a
+rule on one id lowers the floor every detector gets, which costs the
+sub-threshold detections it reports (and, with `CIGUA_TRANSLATE=1`, the
+translation they trigger). A detector that does not read the attribute cannot
+be known to the guard; the plugin index states it (`reportsFrom`,
+`readsReportFloor`) and `ReviewThresholds` raises CG-POS-028 for a threshold
+below the floor of every detector that implements the id and ignores the
+attribute. Tests: `TestProfileThresholdsSetTheReportFloor`,
+`TestReviewThresholdsBelowWhatDetectorsReport`.
+
