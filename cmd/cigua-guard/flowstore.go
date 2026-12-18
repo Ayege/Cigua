@@ -26,7 +26,8 @@ type flowStoreOptions struct {
 
 // flowStores builds the flow-state backend (ADR-0040, ADR-0041). "memory"
 // keeps flow state, plans, A2A bindings, reasoning items and session
-// features in this replica (nil stores); "jetstream" shares them through
+// features, and the rate limit of response playbooks, in this replica (nil
+// stores); "jetstream" shares them through
 // NATS JetStream key-value buckets. close releases the connection.
 func flowStores(ctx context.Context, o flowStoreOptions) (stores *wiring.FlowStores, closeFn func(), err error) {
 	switch o.Backend {
@@ -56,7 +57,7 @@ func flowStores(ctx context.Context, o flowStoreOptions) (stores *wiring.FlowSto
 	if err != nil {
 		return nil, nil, err
 	}
-	fs := &wiring.FlowStores{Provenance: s.Provenance, Plans: s.Plans, Sessions: s.Sessions, Seen: s.Seen}
+	fs := &wiring.FlowStores{Provenance: s.Provenance, Plans: s.Plans, Sessions: s.Sessions, Seen: s.Seen, Playbooks: s.Playbooks}
 	// A nil pointer is not a nil interface.
 	if s.A2A != nil {
 		fs.A2A = s.A2A

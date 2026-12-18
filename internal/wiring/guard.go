@@ -182,8 +182,8 @@ type SharedState struct {
 }
 
 // FlowStores are flow-state, plan, session, A2A binding and reasoning item
-// stores shared across replicas (ADR-0041, ADR-0036). A nil Sessions, A2A or
-// Reasoning keeps those in process memory. Seen, when set, makes the metrics
+// stores shared across replicas (ADR-0041, ADR-0036). A nil Sessions, A2A,
+// Reasoning or Playbooks keeps those in process memory. Seen, when set, makes the metrics
 // count a session once across replicas (B454); nil counts per replica.
 type FlowStores struct {
 	Provenance ports.ProvenanceStore
@@ -192,6 +192,9 @@ type FlowStores struct {
 	A2A        ports.A2ABindingStore
 	Reasoning  ports.ReasoningItemStore
 	Seen       ports.SessionSeenStore
+	// Playbooks keeps the rate limit of response playbooks (B500); nil keeps
+	// it in this replica.
+	Playbooks ports.PlaybookRunStore
 }
 
 // FlowTTL is how long a provenance label lives after its last content; a
@@ -611,7 +614,12 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	closeAll = func() { waitAtMost(quarantines.Wait, quarantineDrainLimit); closePubs() }
 	// Response playbooks (Phase 18.6) quarantine through the same kill
 	// switch; their running actions finish before it drains.
-	playbooks := &app.Playbooks{Quarantines: quarantines, Tickets: o.Tickets, Decisions: decisions, Audit: o.Audit, Clock: sys.Clock{}}
+	// Their rate limit is this replica's memory, or the shared store's (B500).
+	var playbookRuns ports.PlaybookRunStore = &flowstore.PlaybookRuns{}
+	if fs := o.FlowStores; fs != nil && fs.Playbooks != nil {
+		playbookRuns = fs.Playbooks
+	}
+	playbooks := &app.Playbooks{Quarantines: quarantines, Tickets: o.Tickets, Decisions: decisions, Audit: o.Audit, Clock: sys.Clock{}, Runs: playbookRuns}
 	inspect.Playbooks = playbooks
 	drainQuarantines := closeAll
 	closeAll = func() { waitAtMost(playbooks.Wait, quarantineDrainLimit); drainQuarantines() }
@@ -677,6 +685,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		tools.Plans.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("plan_" + op).Inc() }
 		quarantines.OnError = func(op string) { metrics.QuarantineErrors.WithLabelValues(op).Inc() }
 		playbooks.OnRun = func(name, outcome string) { metrics.PlaybookRuns.WithLabelValues(name, outcome).Inc() }
+		playbooks.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues(op).Inc() }
 		if a2a != nil {
 			a2a.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues("a2a_" + op).Inc() }
 		}

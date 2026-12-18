@@ -56,7 +56,7 @@ type MintCredential struct {
 
 	mu    sync.Mutex
 	cache map[string]ports.Credential
-	mints map[string]slidingWindow
+	mints map[string]domain.SlidingWindow
 }
 
 // Mint returns a credential for r, from the cache when one is still fresh.
@@ -158,10 +158,10 @@ func (uc *MintCredential) allowMint(agent string, now time.Time) bool {
 		limit = 60
 	}
 	if uc.mints == nil {
-		uc.mints = map[string]slidingWindow{}
+		uc.mints = map[string]domain.SlidingWindow{}
 	}
 	w := uc.mints[agent]
-	ok := w.admit(now, time.Minute, limit)
+	ok := w.Admit(now, time.Minute, limit)
 	uc.mints[agent] = w
 	return ok
 }
