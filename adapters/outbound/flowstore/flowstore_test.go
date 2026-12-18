@@ -84,3 +84,10 @@ func TestFakePlaybookRunsContract(t *testing.T) {
 		return s, s
 	})
 }
+
+func TestFakePolicyMarksContract(t *testing.T) {
+	flowstoretest.PolicyMarks(t, func() (a, b ports.PolicyMarkStore) {
+		s := &fakes.PolicyMarks{}
+		return s, s
+	})
+}

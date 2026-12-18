@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -17,6 +18,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	"github.com/ayege/cigua/adapters/outbound/flowstore/flowstoretest"
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
@@ -913,4 +915,86 @@ func TestApprovalsWithoutTheAgentLabelAreLabelledAtStart(t *testing.T) {
 	if n, err := st.LabelApprovals(ctx); err != nil || n != 1 {
 		t.Fatalf("a second start labelled %d, %v; want only the one a conflict skipped", n, err)
 	}
+}
+
+// marksStore is a Store on a fake API server that holds the policy marks
+// ConfigMap, as the chart creates it.
+func marksStore(t *testing.T, f interceptor.Funcs, objs ...client.Object) *Store {
+	t.Helper()
+	s := runtime.NewScheme()
+	if err := v1alpha1.AddToScheme(s); err != nil {
+		t.Fatal(err)
+	}
+	if err := corev1.AddToScheme(s); err != nil {
+		t.Fatal(err)
+	}
+	return &Store{Client: fake.NewClientBuilder().WithScheme(s).WithObjects(objs...).WithInterceptorFuncs(f).Build(), Namespace: "cigua-system"}
+}
+
+func marksConfigMap(data map[string]string) *corev1.ConfigMap {
+	return &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: PolicyMarksName, Namespace: "cigua-system"}, Data: data}
+}
+
+func TestPolicyMarksContract(t *testing.T) {
+	flowstoretest.PolicyMarks(t, func() (a, b ports.PolicyMarkStore) {
+		st := marksStore(t, interceptor.Funcs{}, marksConfigMap(nil))
+		return st.PolicyMarkStore(), st.PolicyMarkStore()
+	})
+}
+
+// B480: a missing ConfigMap, an unreadable value and an API error are errors,
+// never "no marks": the guard loads no bundle it cannot prove is not a
+// rollback. A raise that conflicts is retried against the fresh value and
+// never lowers what a concurrent raise wrote.
+func TestPolicyMarksFailClosed(t *testing.T) {
+	ctx := context.Background()
+	const dir = "/etc/cigua/policy"
+	t.Run("no ConfigMap", func(t *testing.T) {
+		m := marksStore(t, interceptor.Funcs{}).PolicyMarkStore()
+		if _, err := m.Marks(ctx, []string{dir}); !errors.Is(err, ErrPolicyMarksMissing) {
+			t.Fatalf("Marks without the ConfigMap: %v", err)
+		}
+		if _, err := m.Raise(ctx, dir, now); !errors.Is(err, ErrPolicyMarksMissing) {
+			t.Fatalf("Raise without the ConfigMap: %v", err)
+		}
+	})
+	t.Run("an unreadable value", func(t *testing.T) {
+		for name, v := range map[string]string{"not a time": "yesterday " + dir, "another path": now.Format(time.RFC3339Nano) + " /other", "no path": now.Format(time.RFC3339Nano)} {
+			m := marksStore(t, interceptor.Funcs{}, marksConfigMap(map[string]string{markKey(dir): v})).PolicyMarkStore()
+			if _, err := m.Marks(ctx, []string{dir}); err == nil {
+				t.Errorf("%s: Marks returned no error", name)
+			}
+			if _, err := m.Raise(ctx, dir, now.Add(time.Hour)); err == nil {
+				t.Errorf("%s: Raise over it returned no error, and would have replaced the mark", name)
+			}
+		}
+	})
+	t.Run("the API server fails", func(t *testing.T) {
+		boom := errors.New("api down")
+		m := marksStore(t, interceptor.Funcs{Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
+			return boom
+		}}).PolicyMarkStore()
+		if _, err := m.Marks(ctx, []string{dir}); !errors.Is(err, boom) {
+			t.Fatalf("Marks: %v", err)
+		}
+	})
+	t.Run("a conflict is retried and never lowers", func(t *testing.T) {
+		st := marksStore(t, interceptor.Funcs{}, marksConfigMap(nil))
+		conflicts := 0
+		// Another pod raises the mark between this one's read and its update.
+		other := st.PolicyMarkStore()
+		st.Client = interceptor.NewClient(st.Client.(client.WithWatch), interceptor.Funcs{Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+			if conflicts == 0 {
+				conflicts++
+				if _, err := other.Raise(ctx, dir, now.Add(2*time.Hour)); err != nil {
+					t.Error(err)
+				}
+			}
+			return c.Update(ctx, obj, opts...)
+		}})
+		got, err := st.PolicyMarkStore().Raise(ctx, dir, now.Add(time.Hour))
+		if err != nil || !got.Equal(now.Add(2*time.Hour)) {
+			t.Fatalf("Raise after a conflict: %v %v, want the concurrent mark %v", got, err, now.Add(2*time.Hour))
+		}
+	})
 }

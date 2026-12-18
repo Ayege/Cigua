@@ -2,8 +2,8 @@
 // encrypted reasoning items and session features in NATS JetStream
 // key-value buckets that every guard replica shares (ADR-0041, ADR-0036),
 // behind ports.ProvenanceStore, ports.PlanStore, ports.A2ABindingStore,
-// ports.ReasoningItemStore, ports.SessionStore, ports.SessionSeenStore and
-// ports.PlaybookRunStore. It needs NATS server 2.14 or later.
+// ports.ReasoningItemStore, ports.SessionStore, ports.SessionSeenStore,
+// ports.PlaybookRunStore and ports.PolicyMarkStore. It needs NATS server 2.14 or later.
 //
 //   - Every update is a compare-and-swap on the key's revision, so records
 //     from two replicas union instead of overwriting each other.
@@ -116,7 +116,8 @@ type Config struct {
 	// Bucket names the flow-state bucket; plans live in Bucket+"-plans",
 	// A2A bindings in Bucket+"-a2a", reasoning items in
 	// Bucket+"-reasoning", session features in Bucket+"-sessions" and the
-	// rate limit of response playbooks in Bucket+"-playbooks" (B500).
+	// rate limit of response playbooks in Bucket+"-playbooks" (B500) and
+	// the policy rollback marks in Bucket+"-policy" (B480).
 	Bucket   string
 	Replicas int // JetStream replicas of each bucket (default 3)
 	Keys     Keys
@@ -165,6 +166,7 @@ type Stores struct {
 	Sessions   *Sessions
 	Seen       *SeenSessions
 	Playbooks  *PlaybookRuns
+	Policy     *PolicyMarks
 	close      func()
 }
 
@@ -242,6 +244,12 @@ func Attach(ctx context.Context, nc *nats.Conn, cfg Config) (*Stores, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Marks never expire and are never dropped to make room: no bucket TTL,
+	// and a full bucket refuses writes.
+	policyKV, err := ensure(ctx, js, streamConfig(bucket+"-policy", 0, replicas, cfg.MaxBytes))
+	if err != nil {
+		return nil, err
+	}
 	kv := func(b jetstream.KeyValue) *bucketKV {
 		return &bucketKV{kv: b, js: js, subject: "$KV." + b.Bucket() + ".", timeout: timeout, keys: cfg.Keys}
 	}
@@ -256,6 +264,7 @@ func Attach(ctx context.Context, nc *nats.Conn, cfg Config) (*Stores, error) {
 		Provenance: newProvenance(kv(flowKV), cfg.Keys, cfg.LabelTTL, maxSessions, maxValues),
 		Plans:      newPlans(kv(planKV), cfg.Keys, cfg.PlanTTL, orInt(cfg.MaxPlans, defaultMaxPlans)),
 		Sessions:   newSessions(sessions, cfg.Keys, newAgentLeases(sessions, cfg.Keys, "session-agent", perAgent)),
+		Policy:     newPolicyMarks(kv(policyKV), cfg.Keys),
 		Playbooks:  newPlaybookRuns(kv(playbookKV), cfg.Keys, nc.MaxPayload()),
 		Seen:       &SeenSessions{b: sessions, keys: cfg.Keys, leases: newAgentLeases(sessions, cfg.Keys, "first-seen-agent", perAgent)},
 	}

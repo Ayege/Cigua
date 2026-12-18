@@ -314,3 +314,41 @@ live Fulcio or Rekor to test: sigstore-go's `pkg/testing/ca`
    the integrated time and a tampered statement are refused; key-only
    bundles still load.
 
+
+## Amendment 4 (2026-12-17): the rollback marks are shared (B480)
+
+`-policy-state` is per pod, so a new pod had no mark and loaded an older
+signed bundle until the key was rotated.
+
+- `ports.PolicyMarkStore` (`Marks`, `Raise`) keeps the marks. A mark is only
+  raised: `Raise` to a time that is not later changes nothing and returns the
+  mark that holds, so an older bundle written to the directory, or a store
+  that answers with less, cannot lower it. The pod's file (`store.PolicyMarks`),
+  the Kubernetes store and the JetStream store implement it, and one contract
+  (`flowstoretest.PolicyMarks`) runs on each.
+- With `-state=kubernetes` the marks are keys of the ConfigMap
+  `cigua-policy-marks` (`kubestate`), raised by an update on its
+  resourceVersion. The chart creates it (kept on uninstall) and gives the
+  guard's Role `get` and `update` on that name only; a missing ConfigMap
+  stops the guard rather than reading as no marks. With
+  `-flow-store=jetstream` they are records of the `<bucket>-policy` bucket
+  (no TTL, `DiscardNew`), sealed with the deployment's HMAC key: a record
+  without the key is `ErrTampered`, a record that is gone or older than this
+  replica saw it is `ErrStateLost` (ADR-0041 amendment 3), and an older record
+  put back is read as lost. The guard reads the file and every shared store
+  and keeps the latest mark of any.
+- Fail closed. At start, marks that cannot be read, or a mark that cannot be
+  written for a bundle that loads, stop the guard. On reload, marks that
+  cannot be read refuse the reload (`cigua_policy_bundle_rejected_total{reason="state"}`),
+  the bundle in effect stays, and the next reload tries again. A mark that
+  could not be written after a verified, newer bundle loaded is written again
+  at the next reload. A running pod counts the marks of the others at each
+  reload, so a bundle older than any pod's is refused everywhere.
+- Residual: someone who can update the ConfigMap, or write the bucket with
+  the HMAC key, can lower a mark; someone who can delete the JetStream
+  record without a replica having seen it leaves a new pod with no mark. Deny
+  the guard delete and purge on the bucket, and keep update rights on the
+  ConfigMap to the guards. Rotation of the signing key remains the control
+  for a signing key that leaked. Tests: `TestGuardSharedPolicyMarks`,
+  `TestPolicyMarksContract`, `TestPolicyMarksFailClosed`,
+  `TestPolicyMarksKeyRotation`, `hack/chart-policy-bundle-test.sh`.

@@ -130,9 +130,12 @@ type policySlot struct {
 	status PolicyStatus
 	// marks is the newest signed_at loaded for each directory: a bundle
 	// signed before it is refused as a rollback. state keeps it across
-	// restarts (B232); nil: process memory only.
-	marks map[string]time.Time
-	state *store.PolicyMarks
+	// restarts (B232), and with a shared store across pods (B480); nil:
+	// process memory only. unsaved says a mark could not be written to
+	// state, and is tried again at the next reload.
+	marks   map[string]time.Time
+	state   ports.PolicyMarkStore
+	unsaved bool
 
 	onReject func(reason string)   // metric, optional
 	onLoad   func(bs []opa.Bundle) // metric and gap findings, optional
@@ -165,6 +168,9 @@ func (p *policySlot) reload() (bool, error) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.unsaved {
+		p.saveMarks(p.status.Bundles)
+	}
 	// The fingerprint is taken before the files are read: a ConfigMap
 	// update in between changes it again, so the next reload retries.
 	fp, err := dirsFingerprint(p.opts.Dirs)
@@ -179,6 +185,13 @@ func (p *policySlot) reload() (bool, error) {
 		return false, nil
 	}
 	p.fp = fp
+	// The newest mark of any pod counts: another pod may have loaded a
+	// newer bundle than this one has seen. Marks that cannot be read refuse
+	// the reload, and the next one tries again (B480).
+	if err := p.refresh(); err != nil {
+		p.fp = ""
+		return false, p.reject(reasonState, err)
+	}
 	d, err := p.load()
 	if err != nil {
 		reason := "compile"
@@ -189,11 +202,7 @@ func (p *policySlot) reload() (bool, error) {
 		return false, p.reject(reason, err)
 	}
 	p.set(d)
-	if err := p.raise(d.Bundles()); err != nil {
-		// The bundle verified and is newer: it stays in effect, and the
-		// mark in memory still refuses an older one until a restart.
-		slog.Warn("could not persist the policy rollback mark", "err", err)
-	}
+	p.saveMarks(d.Bundles())
 	return true, nil
 }
 
@@ -207,19 +216,130 @@ func (p *policySlot) load() (*opa.Decider, error) {
 	return opa.Load(o)
 }
 
-// raise moves each signed directory's mark up to bs and persists the marks
-// when they changed and a state file is set.
-func (p *policySlot) raise(bs []opa.Bundle) error {
-	changed := false
-	for _, b := range bs {
-		if b.Signed && b.SignedAt.After(p.marks[b.Dir]) {
-			p.marks[b.Dir], changed = b.SignedAt.UTC(), true
-		}
-	}
-	if !changed || p.state == nil {
+// markTimeout bounds one read or write of the marks.
+const markTimeout = 10 * time.Second
+
+// reasonState is the reason of a reload refused because the rollback marks
+// could not be read.
+const reasonState = "state"
+
+// refresh raises the marks in memory to the newest of those the stores hold:
+// the file of this pod, and the shared store when there is one. A mark is
+// never lowered, so an older bundle written to the directory, or a store
+// that answers with less, changes nothing. An error means a mark could not
+// be read (p.mu is held, or the slot is not shared yet).
+func (p *policySlot) refresh() error {
+	if p.state == nil {
 		return nil
 	}
-	return p.state.Save(p.marks)
+	ctx, cancel := context.WithTimeout(context.Background(), markTimeout)
+	defer cancel()
+	got, err := p.state.Marks(ctx, p.opts.Dirs)
+	if err != nil {
+		return err
+	}
+	for dir, at := range got {
+		if at.After(p.marks[dir]) {
+			p.marks[dir] = at.UTC()
+		}
+	}
+	return nil
+}
+
+// raise moves each signed directory's mark up to bs, in memory and in the
+// stores. An error means a store did not take a mark; the mark in memory is
+// raised all the same.
+func (p *policySlot) raise(bs []opa.Bundle) error {
+	var errs []error
+	for _, b := range bs {
+		if !b.Signed {
+			continue
+		}
+		if at := b.SignedAt.UTC(); at.After(p.marks[b.Dir]) {
+			p.marks[b.Dir] = at
+		}
+		if p.state == nil {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), markTimeout)
+		got, err := p.state.Raise(ctx, b.Dir, p.marks[b.Dir])
+		cancel()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", b.Dir, err))
+		} else if got.After(p.marks[b.Dir]) {
+			p.marks[b.Dir] = got.UTC()
+		}
+	}
+	p.unsaved = len(errs) > 0
+	return errors.Join(errs...)
+}
+
+// saveMarks raises the marks to bs after a load that is already in effect.
+// A failure leaves the bundle in effect, which verified and is newer: the
+// mark in memory still refuses an older one, and the next reload writes the
+// mark again.
+func (p *policySlot) saveMarks(bs []opa.Bundle) {
+	if err := p.raise(bs); err != nil {
+		slog.Warn("could not persist the policy rollback mark; it is tried again at the next reload", "err", err)
+	}
+}
+
+// policyMarkStores is the stores of the rollback marks: the file of this pod
+// (-policy-state), and the shared one when the guard has one (B480). Nil:
+// the marks live in memory only.
+func (o GuardOptions) policyMarkStores() ports.PolicyMarkStore {
+	var set policyMarkSet
+	if o.PolicyState != "" {
+		set = append(set, &store.PolicyMarks{Path: o.PolicyState})
+	}
+	if o.Shared != nil && o.Shared.PolicyMarks != nil {
+		set = append(set, o.Shared.PolicyMarks)
+	}
+	if o.FlowStores != nil && o.FlowStores.PolicyMarks != nil {
+		set = append(set, o.FlowStores.PolicyMarks)
+	}
+	if len(set) == 0 {
+		return nil
+	}
+	return set
+}
+
+// policyMarkSet reads and writes every store it holds: a mark is the latest
+// any of them has, and a store that fails fails the whole.
+type policyMarkSet []ports.PolicyMarkStore
+
+var _ ports.PolicyMarkStore = policyMarkSet(nil)
+
+// Marks implements ports.PolicyMarkStore.
+func (s policyMarkSet) Marks(ctx context.Context, dirs []string) (map[string]time.Time, error) {
+	out := map[string]time.Time{}
+	for _, st := range s {
+		got, err := st.Marks(ctx, dirs)
+		if err != nil {
+			return nil, err
+		}
+		for dir, at := range got {
+			if at.After(out[dir]) {
+				out[dir] = at
+			}
+		}
+	}
+	return out, nil
+}
+
+// Raise implements ports.PolicyMarkStore. It writes every store, even after
+// one fails.
+func (s policyMarkSet) Raise(ctx context.Context, dir string, at time.Time) (time.Time, error) {
+	var errs []error
+	for _, st := range s {
+		got, err := st.Raise(ctx, dir, at)
+		if err != nil {
+			errs = append(errs, err)
+		} else if got.After(at) {
+			at = got
+		}
+	}
+	return at, errors.Join(errs...)
 }
 
 // reject records a refused reload; p.mu is held.
@@ -254,9 +374,11 @@ func newPolicySlot(o GuardOptions) (*policySlot, error) {
 		if p.fp, err = dirsFingerprint(opts.Dirs); err != nil {
 			return nil, err
 		}
-		if o.PolicyState != "" {
-			p.state = &store.PolicyMarks{Path: o.PolicyState}
-			if p.marks, err = p.state.Load(); err != nil {
+		p.state = o.policyMarkStores()
+		if p.state != nil {
+			// A mark that cannot be read stops the start: the guard loads no
+			// bundle it cannot prove is not a rollback.
+			if err := p.refresh(); err != nil {
 				return nil, err
 			}
 		}

@@ -211,8 +211,10 @@ guard:
   # on the ConfigMap and the guards keep the bundle in effect. The guard
   # verifies cigua-guard-policy again at start and on every reload, and
   # keeps the newest signed_at it loaded on an emptyDir (-policy-state), so
-  # a restarted guard container refuses an older bundle too (B232). Guard
-  # pods wait for cigua-guard-policy before they start.
+  # a restarted guard container refuses an older bundle too (B232). With
+  # state: kubernetes the guards also share the marks in the ConfigMap
+  # cigua-policy-marks, so a new pod refuses it as well (B480). Guard pods wait
+  # for cigua-guard-policy before they start.
   policyBundle:
     configMap: ""      # the ConfigMap you write; empty: the embedded bundle only
     # PEM of the trusted public key (`cigua keygen`); required unless

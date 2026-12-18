@@ -174,6 +174,9 @@ type SharedState struct {
 	Approvals   ports.ApprovalStore
 	Quarantines ports.QuarantineStore
 	Grants      ports.GrantStore
+	// PolicyMarks keeps the policy rollback marks every guard shares
+	// (B480); nil: each pod's own.
+	PolicyMarks ports.PolicyMarkStore
 	// Namespace is the one the stores read and write (--state-namespace).
 	// Quarantines reads its AgentQuarantines live, so the rendered copies
 	// from it are not merged; those from the other policy namespaces come
@@ -195,6 +198,9 @@ type FlowStores struct {
 	// Playbooks keeps the rate limit of response playbooks (B500); nil keeps
 	// it in this replica.
 	Playbooks ports.PlaybookRunStore
+	// PolicyMarks keeps the policy rollback marks every guard shares (B480);
+	// nil: each pod's own.
+	PolicyMarks ports.PolicyMarkStore
 }
 
 // FlowTTL is how long a provenance label lives after its last content; a
