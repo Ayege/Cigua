@@ -260,8 +260,11 @@ no release in the decision or audit log.
   by its owner (or its `spec.agent` was changed): the guard records a
   `released` decision, reason "quarantine deleted by its owner", and an
   `agent.release` audit record with `cause: deleted` and the resource in
-  `by`. An entry that ended first is not a removal; its expiry was
-  recorded.
+  `by`. An entry that ended first is not a removal: its expiry is
+  recorded if the guard looked between its end and its deletion, and
+  nothing is recorded otherwise. The end compared is the one the resource
+  had last, and a store read overtaken by a later one is not applied, so
+  a late read does not record a deletion twice.
 - Nothing is left to mark once the resource is gone, so every guard
   replica that applied it records it, in its own audit chain; the decision
   log then holds one release per replica. A runtime entry (`source: api`)

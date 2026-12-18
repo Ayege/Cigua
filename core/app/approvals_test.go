@@ -743,6 +743,50 @@ func TestApprovalsThatExpireUndecidedAreCountedOnce(t *testing.T) {
 	}
 }
 
+// B455: of two replicas that list the same expired approval at once, only
+// the one whose update is stored counts it.
+func TestApprovalExpiryIsCountedByTheUpdateThatWins(t *testing.T) {
+	ctx := context.Background()
+	clock := &fakes.Clock{T: t0}
+	st := &fakes.PrunedApprovals{}
+	expired := 0
+	replica := func(s ports.ApprovalStore) *ApproveToolCalls {
+		return &ApproveToolCalls{Store: s, Clock: clock, IDs: &fakes.IDGen{}, TTL: time.Hour, OnExpired: func() { expired++ }}
+	}
+	a := replica(st)
+	if _, err := a.Request(ctx, domain.ToolCall{Agent: "spiffe://a/bot", Tool: "refund"}, "needs approval"); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := st.List(ctx, "")
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("listed %+v, %v", listed, err)
+	}
+	b := replica(staleApprovals{PrunedApprovals: st, listed: listed}) // listed before a's update
+	clock.T = t0.Add(2 * time.Hour)
+	for _, uc := range []*ApproveToolCalls{a, b} {
+		if _, err := uc.List(ctx, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if st.Sweeps != 3 { // a's request, then a and b
+		t.Fatalf("%d sweeps, want one per replica after the expiry", st.Sweeps)
+	}
+	if expired != 1 {
+		t.Fatalf("counted %d times, want once by the update that won", expired)
+	}
+}
+
+// staleApprovals lists what it was given, as a replica's cache that has not
+// seen another's write.
+type staleApprovals struct {
+	*fakes.PrunedApprovals
+	listed []domain.Approval
+}
+
+func (s staleApprovals) List(context.Context, domain.ApprovalStatus) ([]domain.Approval, error) {
+	return s.listed, nil
+}
+
 // Metrics learn of every tool call decided (its session and how flow control
 // saw it), of every approval requested (a retry of a pending call asks
 // nothing new) and of how long a human took to decide (B248).

@@ -692,8 +692,8 @@ rewritten request carried it to the upstream (B466).
   `-flow-store=jetstream` in the `<bucket>-a2a` bucket; then every replica
   must use the same `-a2a-max-bindings` and `-a2a-binding-ttl`. The guard
   refuses a zero or negative value of either, and of `-reasoning-max-items`,
-  `-reasoning-max-per-agent` and `-reasoning-ttl`, since 2026-12-11: a zero TTL used to keep the
-  bindings out of the shared store without a word (B227). Store
+  `-reasoning-max-per-agent` and `-reasoning-ttl`: a zero TTL used to keep
+  the bindings out of the shared store without a word (B227). Store
   errors count in `cigua_flow_store_errors_total{op="a2a_get"|"a2a_bind"}`.
 - Sessions for flow control: the session id names the task, from a signed
   claim, the gateway or `X-Cigua-Session` under `sessionSource: client`

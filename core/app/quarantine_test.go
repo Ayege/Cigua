@@ -745,6 +745,93 @@ func TestDeletedHandMadeQuarantineIsReleased(t *testing.T) {
 	}
 }
 
+// B343: a read of the shared store that lists a hand-made entry, and is
+// overtaken by a later read that no longer lists it, is stale: applied
+// last, it would bring the entry back and record its deletion twice.
+func TestStaleStoreReadDoesNotReleaseTwice(t *testing.T) {
+	clk := &fakes.Clock{T: t0}
+	sink := &decisionSink{}
+	byHand := domain.Quarantine{Agent: "spiffe://a/byhand", Reason: "manual", By: "AgentQuarantine x", Source: "crd"}
+	st := &heldList{}
+	st.keep(byHand)
+	q := &Quarantines{Clock: clk, Store: st, Decisions: &DecisionLog{Publisher: sink, Clock: clk, IDs: &fakes.IDGen{}}}
+	if _, ok := q.Get(byHand.Agent); !ok {
+		t.Fatal("not quarantined")
+	}
+	st.hold, st.listed = make(chan struct{}), make(chan struct{})
+	done := make(chan struct{})
+	go func() { defer close(done); q.Get(byHand.Agent) }() // reads the entry, then waits
+	<-st.listed
+	if _, err := st.Delete(context.Background(), byHand.Agent); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := q.Get(byHand.Agent); ok {
+		t.Fatal("a deleted quarantine still applies")
+	}
+	close(st.hold)
+	<-done
+	q.Get(byHand.Agent)
+	q.Wait()
+	if n := releases(sink.events, byHand.Agent); n != 1 {
+		t.Fatalf("%d release events, want 1: %+v", n, sink.events)
+	}
+}
+
+// B343: the owner may change the end of a hand-made quarantine. Its deletion
+// is told from its expiry by the end it had last, not the one first seen.
+func TestDeletionIsToldFromExpiryByTheLastEnd(t *testing.T) {
+	for name, tc := range map[string]struct {
+		first, last time.Time
+		want        int
+	}{
+		"extended, then deleted":                {t0.Add(time.Minute), t0.Add(time.Hour), 1},
+		"end removed, then deleted":             {t0.Add(time.Minute), time.Time{}, 1},
+		"shortened, ended on the other replica": {time.Time{}, t0.Add(time.Minute), 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clk := &fakes.Clock{T: t0}
+			sink, st := &decisionSink{}, &sharedQuarantines{}
+			q := &Quarantines{Clock: clk, Store: st, Decisions: &DecisionLog{Publisher: sink, Clock: clk, IDs: &fakes.IDGen{}}}
+			e := domain.Quarantine{Agent: "spiffe://a/byhand", By: "AgentQuarantine x", Source: "crd"}
+			for _, until := range []time.Time{tc.first, tc.last} {
+				e.Until = until
+				if err := st.Put(context.Background(), e); err != nil {
+					t.Fatal(err)
+				}
+				if _, ok := q.Get(e.Agent); !ok {
+					t.Fatal("not quarantined")
+				}
+			}
+			clk.T = t0.Add(2 * time.Minute)
+			if _, err := st.Delete(context.Background(), e.Agent); err != nil { // no longer listed
+				t.Fatal(err)
+			}
+			q.Get(e.Agent)
+			q.Wait()
+			if n := releases(sink.events, e.Agent); n != tc.want {
+				t.Fatalf("%d deletions recorded, want %d: %+v", n, tc.want, sink.events)
+			}
+		})
+	}
+}
+
+// heldList is a shared store whose first List after hold is set returns
+// what it read only once hold is closed, and closes listed when it has read.
+type heldList struct {
+	sharedQuarantines
+	hold, listed chan struct{}
+	held         atomic.Bool
+}
+
+func (s *heldList) List(ctx context.Context) ([]domain.Quarantine, error) {
+	es, err := s.sharedQuarantines.List(ctx)
+	if s.hold != nil && s.held.CompareAndSwap(false, true) {
+		close(s.listed)
+		<-s.hold
+	}
+	return es, err
+}
+
 // brokenDelete is a shared store whose deletes fail.
 type brokenDelete struct{ *sharedQuarantines }
 

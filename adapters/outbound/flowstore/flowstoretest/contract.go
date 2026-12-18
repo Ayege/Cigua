@@ -1,6 +1,7 @@
 // Package flowstoretest is the contract every ports.ProvenanceStore,
 // ports.PlanStore, ports.A2ABindingStore, ports.ReasoningItemStore and
-// ports.SessionSeenStore implementation must pass (ADR-0040). Import it only from tests.
+// ports.SessionSeenStore implementation must pass (ADR-0040). Import it only
+// from tests.
 package flowstoretest
 
 import (
