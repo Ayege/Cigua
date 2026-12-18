@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (B424)
+
+- `docs/operations.md` states the sizing rule for large documents (a route
+  with large documents uses a profile with a higher `detectorTimeoutMs`; ten
+  timeouts stay under the gateway's 30 s `ext_proc` timeout) and T225 records
+  the residual: content over ten windows gets no more time, by decision.
+
 ### Changed (B523)
 
 - The cloud-guardrails README says the grounding source is the first 64 KiB

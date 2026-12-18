@@ -266,11 +266,23 @@ To size a deployment:
 1. Run `cigua bench guard` on the guard's and plugins' nodes, with the
    CPU they get at peak, and read the slowest plugin's time for one window.
 2. Set `detectorTimeoutMs` at least that high.
-3. For documents over ten windows (about 480 KiB), give the plugins enough
-   CPU to answer windows side by side, or give the routes that carry them
-   a profile with a longer `detectorTimeoutMs`.
+3. A route that carries large documents uses a SecurityProfile with a
+   higher `detectorTimeoutMs`, not the profile of the chat routes. A body of
+   ten windows or more (about 480 KiB) gets ten timeouts in all and no
+   more (B424): a detector needs about its one-window time for every window
+   of the document, so for a document of N windows set
+   `detectorTimeoutMs * min(N, 10)` above N times the slowest window at
+   peak, or give the plugins enough CPU to answer windows side by side.
 4. Keep ten timeouts under the gateway's `ext_proc` message timeout (30 s
-   in the shipped configs).
+   in the shipped configs), that is `detectorTimeoutMs` under 3,000,
+   and lower when Coraza and the other detectors run in the same
+   request. The guard cannot read the gateway's timeout, so it does not
+   check this at load: a product over it ends as the gateway's timeout, not
+   as the guard's block.
+
+An 11-window document was still blocked in 1 of 3 runs with 12 busy loops on
+the 10 cores (the table above): the failure is a block, never a pass, and
+the rule above is the remedy, not a larger built-in budget.
 
 ## Runbooks
 
