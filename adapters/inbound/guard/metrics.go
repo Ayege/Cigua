@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"context"
 	"hash/maphash"
 	"strings"
 	"sync"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -83,8 +85,9 @@ type Metrics struct {
 	// is the flow-control hit rate (ADR-0016).
 	FlowChecks *prometheus.CounterVec
 	// ApprovalsRequested counts the approvals requested for tool calls, and
-	// ToolCallSessions the sessions this replica decided tool calls in,
-	// each once; the first over the second is approvals per session.
+	// ToolCallSessions the sessions the guard decided tool calls in, each
+	// once (across replicas with a shared flow store, B454; otherwise once
+	// per replica); the first over the second is approvals per session.
 	ApprovalsRequested prometheus.Counter
 	ToolCallSessions   prometheus.Counter
 	// ApprovalWait is how long an approval waited for a human (decision:
@@ -104,10 +107,24 @@ type Metrics struct {
 	sessionMu             sync.Mutex
 	sessionSeed           maphash.Seed
 	sessions, oldSessions map[uint64]bool // hashes of agent and session, never labels
+	seen                  ports.SessionSeenStore
+	seenTTL               time.Duration
+}
+
+// ShareSessions makes the sessions count once across replicas (B454): a
+// session this replica sees for the first time counts when the shared store
+// says no replica saw it live before, within ttl. The store is asked once per
+// session per replica, never on a later call. A store error leaves that
+// session uncounted, never counted twice, and the call is decided as usual;
+// it counts in cigua_flow_store_errors_total{op="session_seen"}. Without a
+// store each replica counts its own sessions.
+func (m *Metrics) ShareSessions(store ports.SessionSeenStore, ttl time.Duration) {
+	m.seen, m.seenTTL = store, ttl
 }
 
 // ToolCallDecided counts one decided tool call: its flow check and, the
-// first time this replica sees it, its session. Calls without a session id
+// first time it is seen (by this replica, or by any with ShareSessions), its
+// session. Calls without a session id
 // share the agent's one session, as their flow state does.
 func (m *Metrics) ToolCallDecided(o app.ToolCallOutcome) {
 	mode := o.FlowMode
@@ -121,9 +138,23 @@ func (m *Metrics) ToolCallDecided(o app.ToolCallOutcome) {
 		outcome = "hit"
 	}
 	m.FlowChecks.WithLabelValues(mode, outcome).Inc()
-	if m.newSession(o.Agent, o.Session) {
+	if m.newSession(o.Agent, o.Session) && m.firstAnywhere(o.Agent, o.Session) {
 		m.ToolCallSessions.Inc()
 	}
+}
+
+// firstAnywhere reports whether no replica counted the session: always when
+// the sessions are not shared. The store bounds the wait itself.
+func (m *Metrics) firstAnywhere(agent, session string) bool {
+	if m.seen == nil {
+		return true
+	}
+	first, err := m.seen.FirstSeen(context.Background(), agent, session, time.Now(), m.seenTTL)
+	if err != nil {
+		m.FlowStoreErrors.WithLabelValues("session_seen").Inc()
+		return false
+	}
+	return first
 }
 
 // newSession reports whether the session was not seen in this generation or
@@ -241,7 +272,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 		DecisionPublishErrors: prometheus.NewCounter(prometheus.CounterOpts{Name: "cigua_decision_publish_errors_total",
 			Help: "Decision events that could not be published (the decision stood; its record was lost)."}),
 		FlowStoreErrors: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_flow_store_errors_total",
-			Help: "Information-flow and plan store failures; each fails closed."}, []string{"op"}),
+			Help: "Information-flow and plan store failures; each fails closed, except session_seen, which leaves a session uncounted in cigua_tool_call_sessions_total."}, []string{"op"}),
 		SessionStoreErrors: prometheus.NewCounter(prometheus.CounterOpts{Name: "cigua_session_store_errors_total",
 			Help: "Session store failures; the turn was decided without session signals (fail open)."}),
 		QuarantineErrors: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cigua_quarantine_errors_total",
@@ -259,7 +290,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 		ApprovalsRequested: prometheus.NewCounter(prometheus.CounterOpts{Name: "cigua_approvals_requested_total",
 			Help: "Approvals requested for tool calls; over cigua_tool_call_sessions_total, approvals per session."}),
 		ToolCallSessions: prometheus.NewCounter(prometheus.CounterOpts{Name: "cigua_tool_call_sessions_total",
-			Help: "Sessions this replica decided tool calls in, each counted once (by agent and session id, neither a label)."}),
+			Help: "Sessions the guard decided tool calls in, each counted once (by agent and session id, neither a label): across replicas with -flow-store=jetstream, per replica with memory."}),
 		ApprovalWait: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "cigua_approval_wait_seconds",
 			Help:    "Time an approval waited for a human decision (approved, denied); expired approvals are in cigua_approvals_expired_total.",
 			Buckets: []float64{5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200}}, []string{"decision"}),

@@ -2,8 +2,8 @@
 // encrypted reasoning items and session features in NATS JetStream
 // key-value buckets that every guard replica shares (ADR-0041, ADR-0036),
 // behind ports.ProvenanceStore, ports.PlanStore, ports.A2ABindingStore,
-// ports.ReasoningItemStore and ports.SessionStore. It needs NATS server 2.14
-// or later.
+// ports.ReasoningItemStore, ports.SessionStore and ports.SessionSeenStore. It
+// needs NATS server 2.14 or later.
 //
 //   - Every update is a compare-and-swap on the key's revision, so records
 //     from two replicas union instead of overwriting each other.
@@ -155,6 +155,7 @@ type Stores struct {
 	A2A        *A2ABindings    // nil without Config.A2ATTL
 	Reasoning  *ReasoningItems // nil without Config.ReasoningTTL
 	Sessions   *Sessions
+	Seen       *SeenSessions
 	close      func()
 }
 
@@ -238,6 +239,7 @@ func Attach(ctx context.Context, nc *nats.Conn, cfg Config) (*Stores, error) {
 		Provenance: newProvenance(kv(flowKV), cfg.Keys, cfg.LabelTTL, maxSessions, maxValues),
 		Plans:      newPlans(kv(planKV), cfg.Keys, cfg.PlanTTL, orInt(cfg.MaxPlans, defaultMaxPlans)),
 		Sessions:   newSessions(kv(sessionKV), cfg.Keys),
+		Seen:       &SeenSessions{b: kv(sessionKV), keys: cfg.Keys},
 	}
 	if cfg.A2ATTL > 0 {
 		a2aKV, err := ensure(ctx, js, streamConfig(bucket+"-a2a", bucketTTL(cfg.A2ATTL), replicas, cfg.MaxBytes))

@@ -179,19 +179,25 @@ type SharedState struct {
 
 // FlowStores are flow-state, plan, session, A2A binding and reasoning item
 // stores shared across replicas (ADR-0041, ADR-0036). A nil Sessions, A2A or
-// Reasoning keeps those in process memory.
+// Reasoning keeps those in process memory. Seen, when set, makes the metrics
+// count a session once across replicas (B454); nil counts per replica.
 type FlowStores struct {
 	Provenance ports.ProvenanceStore
 	Plans      ports.PlanStore
 	Sessions   ports.SessionStore
 	A2A        ports.A2ABindingStore
 	Reasoning  ports.ReasoningItemStore
+	Seen       ports.SessionSeenStore
 }
 
 // FlowTTL is how long a provenance label lives after its last content; a
 // shared store sizes its flow bucket by it (and its plan bucket by
 // GuardOptions.PlanTTL).
 const FlowTTL = 30 * time.Minute
+
+// SessionSeenTTL is how long a session counts as seen in a shared store: one
+// seen again after it counts again in cigua_tool_call_sessions_total (B454).
+const SessionSeenTTL = 24 * time.Hour
 
 // Guard is a built runtime guard.
 type Guard struct {
@@ -591,6 +597,9 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		tools.Approvals.OnRequested, tools.Approvals.OnDecided = metrics.ApprovalsRequested.Inc, metrics.ApprovalDecided
 		tools.Approvals.OnExpired = metrics.ApprovalsExpired.Inc
 		tools.OnDecided = metrics.ToolCallDecided
+		if fs := o.FlowStores; fs != nil && fs.Seen != nil {
+			metrics.ShareSessions(fs.Seen, SessionSeenTTL)
+		}
 		decisions.OnError = func(error) { metrics.DecisionPublishErrors.Inc() }
 		inspect.Flow.OnError = func(op string) { metrics.FlowStoreErrors.WithLabelValues(op).Inc() }
 		inspect.Sessions.OnError = func(error) { metrics.SessionStoreErrors.Inc() }

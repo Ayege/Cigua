@@ -63,3 +63,10 @@ func TestProvenanceTotalBound(t *testing.T) {
 		t.Fatalf("expired values were not released: %+v", v)
 	}
 }
+
+func TestFakeSessionsSeenContract(t *testing.T) {
+	flowstoretest.SessionsSeen(t, func() (a, b ports.SessionSeenStore) {
+		s := &fakes.SessionsSeen{}
+		return s, s
+	})
+}

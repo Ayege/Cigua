@@ -1,11 +1,13 @@
 // Package flowstoretest is the contract every ports.ProvenanceStore,
-// ports.PlanStore, ports.A2ABindingStore and ports.ReasoningItemStore
-// implementation must pass (ADR-0040). Import it only from tests.
+// ports.PlanStore, ports.A2ABindingStore, ports.ReasoningItemStore and
+// ports.SessionSeenStore implementation must pass (ADR-0040). Import it only from tests.
 package flowstoretest
 
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -474,6 +476,77 @@ func ReasoningItems(t *testing.T, mk func() ports.ReasoningItemStore) {
 		later := t0.Add(2 * ttl)
 		if err := s.Record(ctx, a3, []domain.ValueHash{h(6), h(7)}, later, ttl, agentLim); err != nil {
 			t.Fatalf("expired hashes did not make room for the agent: %v", err)
+		}
+	})
+}
+
+// SessionsSeen runs the SessionSeenStore contract (B454). mk returns two
+// handles on one empty store, as two replicas see it.
+func SessionsSeen(t *testing.T, mk func() (a, b ports.SessionSeenStore)) {
+	ctx := context.Background()
+	ttl := time.Hour
+	const agent = "spiffe://x/a"
+	first := func(t *testing.T, s ports.SessionSeenStore, who, session string, at time.Time) bool {
+		t.Helper()
+		got, err := s.FirstSeen(ctx, who, session, at, ttl)
+		if err != nil {
+			t.Fatalf("FirstSeen(%q, %q): %v", who, session, err)
+		}
+		return got
+	}
+
+	t.Run("a session is first seen once, whichever replica asks", func(t *testing.T) {
+		a, b := mk()
+		if !first(t, a, agent, "s1", t0) {
+			t.Fatal("the first call must be told it is first")
+		}
+		for name, s := range map[string]ports.SessionSeenStore{"same replica": a, "other replica": b} {
+			if first(t, s, agent, "s1", t0.Add(time.Minute)) {
+				t.Fatalf("%s: a session seen is first again", name)
+			}
+		}
+	})
+	t.Run("agents and sessions are told apart", func(t *testing.T) {
+		a, b := mk()
+		for _, id := range [][2]string{
+			{agent, "s1"}, {otherAgent, "s1"}, {agent, "s2"}, {agent, ""},
+			// Joining agent and session would make these two one.
+			{"ab", "c"}, {"a", "bc"},
+		} {
+			if !first(t, a, id[0], id[1], t0) || first(t, b, id[0], id[1], t0) {
+				t.Fatalf("%q: not first once, then seen", id)
+			}
+		}
+	})
+	t.Run("a session seen again after the TTL is new, and renewed", func(t *testing.T) {
+		a, b := mk()
+		first(t, a, agent, "s1", t0)
+		later := t0.Add(2 * ttl)
+		if !first(t, b, agent, "s1", later) {
+			t.Fatal("an expired session is not new")
+		}
+		if first(t, a, agent, "s1", later.Add(time.Minute)) {
+			t.Fatal("a session seen again after its expiry is new twice")
+		}
+	})
+	t.Run("one of many replicas asking at once is first", func(t *testing.T) {
+		a, b := mk()
+		const askers = 16
+		var wg sync.WaitGroup
+		var firsts atomic.Int32
+		for i := range askers {
+			s := []ports.SessionSeenStore{a, b}[i%2]
+			wg.Go(func() {
+				if got, err := s.FirstSeen(ctx, agent, "race", t0, ttl); err != nil {
+					t.Error(err)
+				} else if got {
+					firsts.Add(1)
+				}
+			})
+		}
+		wg.Wait()
+		if n := firsts.Load(); n != 1 {
+			t.Fatalf("%d of %d concurrent askers were told they were first, want exactly 1", n, askers)
 		}
 	})
 }

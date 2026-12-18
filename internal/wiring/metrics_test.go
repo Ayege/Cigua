@@ -7,7 +7,10 @@ import (
 	"testing"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
+	"github.com/ayege/cigua/adapters/outbound/flowstore"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports/fakes"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -80,5 +83,39 @@ func TestGuardCountsApprovalsAndFlowChecks(t *testing.T) {
 	}
 	if waits != 1 {
 		t.Errorf("approval waits observed = %d, want 1", waits)
+	}
+}
+
+// B454: guards on one shared flow store count a session once between them,
+// where each used to count it. Without Seen each counts its own.
+func TestGuardsCountASessionOnceWithASharedStore(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "p.yaml"), []byte(flowPolicy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	send := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"send_email","arguments":{"to":"a@acme.example","body":"weekly report"}}}`)
+	sessions := func(seen ports.SessionSeenStore) (total float64) {
+		var regs []*prometheus.Registry
+		for range 2 {
+			reg := prometheus.NewRegistry()
+			stores := &FlowStores{Provenance: &flowstore.Provenance{}, Plans: &flowstore.Plans{}, Seen: seen}
+			g, err := BuildGuard(context.Background(), GuardOptions{ConfigDir: dir, PluginsFile: emptyPlugins(t), NoBuiltinDetectors: true, Registry: reg, FlowStores: stores})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(g.Close)
+			g.Engine.Request(context.Background(), guard.Meta{Agent: "spiffe://acme/bot", Session: "task-1", Path: "/mcp"}, send)
+			regs = append(regs, reg)
+		}
+		for _, reg := range regs {
+			total += counter(t, reg, "cigua_tool_call_sessions_total", "", "")
+		}
+		return total
+	}
+	if got := sessions(nil); got != 2 {
+		t.Errorf("without a shared store: %v, want 2 (one per replica)", got)
+	}
+	if got := sessions(&fakes.SessionsSeen{}); got != 1 {
+		t.Errorf("with a shared store: %v, want 1", got)
 	}
 }

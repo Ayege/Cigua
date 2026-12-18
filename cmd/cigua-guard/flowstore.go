@@ -55,7 +55,7 @@ func flowStores(ctx context.Context, o flowStoreOptions) (stores *wiring.FlowSto
 	if err != nil {
 		return nil, nil, err
 	}
-	fs := &wiring.FlowStores{Provenance: s.Provenance, Plans: s.Plans, Sessions: s.Sessions}
+	fs := &wiring.FlowStores{Provenance: s.Provenance, Plans: s.Plans, Sessions: s.Sessions, Seen: s.Seen}
 	// A nil pointer is not a nil interface.
 	if s.A2A != nil {
 		fs.A2A = s.A2A

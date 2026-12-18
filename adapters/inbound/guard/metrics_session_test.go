@@ -1,12 +1,16 @@
 package guard
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports/fakes"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -126,5 +130,84 @@ func TestToolCallSessionsAreBounded(t *testing.T) {
 	seen(0) // forgotten two generations ago: counts again
 	if got, _ := sample(t, reg, "cigua_tool_call_sessions_total", nil); got != 3*maxSessionsSeen+1 {
 		t.Fatalf("cigua_tool_call_sessions_total = %v, want %d", got, 3*maxSessionsSeen+1)
+	}
+}
+
+// countingSeen counts the questions its store is asked.
+type countingSeen struct {
+	ports.SessionSeenStore
+	asked int
+}
+
+func (c *countingSeen) FirstSeen(ctx context.Context, agent, session string, now time.Time, ttl time.Duration) (bool, error) {
+	c.asked++
+	return c.SessionSeenStore.FirstSeen(ctx, agent, session, now, ttl)
+}
+
+// B454: replicas with a shared store count a session once between them, and
+// ask the store once per session each, not on every call.
+func TestToolCallSessionsAreCountedOnceAcrossReplicas(t *testing.T) {
+	shared := &fakes.SessionsSeen{}
+	var replicas []*Metrics
+	var regs []*prometheus.Registry
+	var asks []*countingSeen
+	for range 3 {
+		reg := prometheus.NewRegistry()
+		m := NewMetrics(reg)
+		c := &countingSeen{SessionSeenStore: shared}
+		m.ShareSessions(c, time.Hour)
+		replicas, regs, asks = append(replicas, m), append(regs, reg), append(asks, c)
+	}
+	call := func(m *Metrics, session string) {
+		m.ToolCallDecided(app.ToolCallOutcome{Agent: "spiffe://a/bot", Session: session, FlowMode: domain.FlowApprove})
+	}
+	// Ten sessions, each reaching every replica, three calls each.
+	for range 3 {
+		for i := range 10 {
+			for _, m := range replicas {
+				call(m, fmt.Sprint("task-", i))
+			}
+		}
+	}
+	total := 0.0
+	for _, reg := range regs {
+		got, _ := sample(t, reg, "cigua_tool_call_sessions_total", nil)
+		total += got
+	}
+	if total != 10 {
+		t.Fatalf("cigua_tool_call_sessions_total sums to %v over three replicas, want 10", total)
+	}
+	for i, c := range asks {
+		if c.asked != 10 {
+			t.Errorf("replica %d asked the shared store %d times, want once per session (10)", i, c.asked)
+		}
+	}
+}
+
+// B454: a store error neither blocks the call nor counts the session twice.
+func TestToolCallSessionsSurviveAStoreError(t *testing.T) {
+	shared := &fakes.SessionsSeen{Err: errors.New("nats is down")}
+	reg := prometheus.NewRegistry()
+	m := NewMetrics(reg)
+	m.ShareSessions(shared, time.Hour)
+	call := func(session string) {
+		m.ToolCallDecided(app.ToolCallOutcome{Agent: "spiffe://a/bot", Session: session, FlowMode: domain.FlowApprove})
+	}
+	call("task-1")
+	call("task-1")
+	if got, _ := sample(t, reg, "cigua_tool_call_sessions_total", nil); got != 0 {
+		t.Fatalf("a session the store could not place is counted: %v", got)
+	}
+	if got, _ := sample(t, reg, "cigua_flow_store_errors_total", map[string]string{"op": "session_seen"}); got != 1 {
+		t.Fatalf("session_seen errors = %v, want 1 (the replica does not ask again for a session it asked about)", got)
+	}
+	if got, _ := sample(t, reg, "cigua_flow_checks_total", map[string]string{"mode": "approve", "outcome": "clear"}); got != 2 {
+		t.Fatalf("the flow check of a call is lost with the store: %v", got)
+	}
+	shared.Err = nil
+	call("task-1") // seen by this replica: not asked, not counted
+	call("task-2")
+	if got, _ := sample(t, reg, "cigua_tool_call_sessions_total", nil); got != 1 {
+		t.Fatalf("after the store recovers: %v sessions, want 1 (task-2)", got)
 	}
 }
