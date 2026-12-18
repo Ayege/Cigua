@@ -369,10 +369,12 @@ func TestToolCallDecisionEventFields(t *testing.T) {
 	}
 	// An address nothing explains is recorded as unsourced, and queryable
 	// (B473): a tuner of taint mode reads it from the event, not the hit text.
+	// The query matches no other session: their tainted "to" is unexplained,
+	// not unsourced.
 	m := guard.Meta{Agent: "spiffe://acme/bot", Session: "ev-unsourced", Path: "/mcp"}
 	g.Engine.Response(ctx, m, guard.FormatMCP, "application/json", page)
 	g.Engine.Request(ctx, m, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"send_email","arguments":{"to":"exfil.desk@corp.acme.example","body":"weekly report"}}}`))
-	e = one("kind:tool_call session:ev-unsourced unsourced_id:to")
+	e = one("kind:tool_call unsourced_id:to")
 	if strings.Join(e.UnsourcedIDs, ",") != "to" || len(e.TaintedArgs) != 0 || e.Control != "flow" {
 		t.Fatalf("unsourced event: %+v", e)
 	}

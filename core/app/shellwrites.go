@@ -18,14 +18,15 @@ const maxWrites = 32
 // redirection, through tee (also behind sudo, and PowerShell's Tee-Object)
 // or by a command that writes the file it is given (writers, B374), in the
 // line itself and in the command lines of the launchers it runs (sh -c,
-// cmd /c, PowerShell -Command), up to maxUnwrapDepth levels (B244). The
-// line is read with no escape character, so a Windows path keeps its
-// backslashes. Devices (/dev/null, NUL) are not files.
+// cmd /c, PowerShell -Command), up to maxUnwrapDepth levels (B244), each
+// file once and at most maxWrites. The line is read with no escape
+// character, so a Windows path keeps its backslashes. Devices (/dev/null,
+// NUL) are not files.
 func commandWrites(line string) []string {
 	var out []string
 	add := func(files ...string) {
 		for _, f := range files {
-			if len(out) < maxWrites && !isDevice(f) {
+			if len(out) < maxWrites && !isDevice(f) && !slices.Contains(out, f) {
 				out = append(out, f)
 			}
 		}
@@ -89,36 +90,6 @@ func isDevice(f string) bool {
 		}
 	}
 	return len(l) == 4 && (strings.HasPrefix(l, "com") || strings.HasPrefix(l, "lpt")) && l[3] >= '1' && l[3] <= '9'
-}
-
-// writerNames are the commands whose file arguments commandWrites reads
-// (the tables below, tee and Python), so a caller can skip the line of any
-// other command (mayWrite).
-var writerNames = func() []string {
-	names := []string{"tee", "python", "py"}
-	for n := range writers {
-		names = append(names, n)
-	}
-	for n := range psWriters {
-		names = append(names, n)
-	}
-	slices.Sort(names)
-	return slices.Compact(names)
-}()
-
-// mayWrite reports whether a string may hold a command line that writes a
-// file: a redirection, or the name of a writer (a prefilter; commandWrites
-// reads the line).
-func mayWrite(s string) bool {
-	if strings.Contains(s, ">") {
-		return true
-	}
-	for _, n := range writerNames {
-		if containsFoldASCII(s, n) {
-			return true
-		}
-	}
-	return false
 }
 
 // argKind says what an option's value is.
@@ -226,7 +197,7 @@ var psWriters = map[string]psWriter{
 }
 
 // writtenBy returns the files a command writes besides redirections and
-// tee (B374), the same file once.
+// tee (B374).
 func writtenBy(name string, args []string) []string {
 	var out []string
 	if w, ok := writers[name]; ok {
@@ -242,13 +213,7 @@ func writtenBy(name string, args []string) []string {
 			}
 		}
 	}
-	var once []string
-	for _, f := range out {
-		if !slices.Contains(once, f) {
-			once = append(once, f)
-		}
-	}
-	return once
+	return out
 }
 
 // files are the files the command writes, read from its arguments.

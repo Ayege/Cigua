@@ -7,7 +7,8 @@ import (
 
 // TestCommandWrites (B244): the files a command line writes by output
 // redirection or tee, through launchers and sudo; duplications and devices
-// write none, and a quoted ">" is text.
+// write none, and a quoted ">" is text. Quotes and escape characters inside
+// a command's name do not hide it.
 func TestCommandWrites(t *testing.T) {
 	for _, c := range []struct {
 		line string
@@ -44,6 +45,9 @@ func TestCommandWrites(t *testing.T) {
 		{`python3 -c 'open("/tmp/p.sh", "w").write("x")'`, []string{"/tmp/p.sh"}},
 		{`python -c "import pathlib; pathlib.Path('q.sh').write_text('x'); open('r.log','a+b').write(b'')"`, []string{"r.log", "q.sh"}},
 		{`python3 -c 'print(open("/etc/passwd").read(), open("n.txt", "r"))'`, nil},
+		{`c"ur"l -o /tmp/q1.sh https://x.example; w''get -O /tmp/q2.sh u; "c"p a /tmp/q3.sh`, []string{"/tmp/q1.sh", "/tmp/q2.sh", "/tmp/q3.sh"}},
+		{`sh -c 'd""d of=/tmp/q4.sh'; t"e"e /tmp/q5.sh; p"y"thon3 -c 'open("/tmp/q6.sh", "w")'`, []string{"/tmp/q4.sh", "/tmp/q5.sh", "/tmp/q6.sh"}},
+		{`sh -c "c\url -o /tmp/q7.sh x"; cmd /c c^url -o C:\t\q8.sh x; pwsh -c "Out-F` + "`" + `ile q9.ps1"`, []string{"/tmp/q7.sh", `C:\t\q8.sh`, "q9.ps1"}},
 	} {
 		if got := commandWrites(c.line); !slices.Equal(got, c.want) {
 			t.Errorf("commandWrites(%q) = %q, want %q", c.line, got, c.want)

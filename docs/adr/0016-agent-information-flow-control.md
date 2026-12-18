@@ -610,9 +610,10 @@ mailbox as an id names an object, so amendment 6's fact covers it:
    `Name <addr>` and an address inside prose) that no user input, trusted
    instruction or policy constant explains, and that untrusted content did
    not supply, is reported in `unsourced_ids` whatever the argument's
-   name. Its domain must end in a TLD of two or more letters, so a version
-   pin (`react@18.2.0`) is not an address. An allowlisted domain explains
-   no mailbox at it; `flow.trustedValues` can list fixed recipients.
+   name. Its domain must be a dotted name ending in a TLD of two or more
+   letters, so a version pin (`react@18.2.0`) and an scp-style remote
+   (`git@github.com:repo.git`) are not addresses. An allowlisted domain
+   explains no mailbox at it; `flow.trustedValues` can list fixed recipients.
 5. **Cost.** After untrusted content, an e-mail to an address the user,
    the system instructions or the policy did not name needs approval in
    taint mode, also at an allowlisted domain. One the agent read in a tool
@@ -627,9 +628,9 @@ mailbox as an id names an object, so amendment 6's fact covers it:
 mode held as unsourced are counted from the log and no longer parsed out of
 the hit text. `cigua explain` states it for a call the rule did not decide.
 
-The dev AgentDojo replay predates this change as it predates amendment 6:
-a scripted benign task that e-mails an address the user prompt does not
-spell out is now held in taint mode.
+The model-free AgentDojo replay (dev split, every arm of `gate.py`) scores
+the same with and without this change: no scripted task e-mails an address
+from nowhere, so it measures neither the gain nor the cost of B470.
 
 Tests: `TestFlowComputedIDs` (a computed address at an allowlisted domain,
 with a display name, inside prose; an address from untrusted content, one
@@ -709,13 +710,13 @@ Closed on 2026-12-06 (medium fixes):
   path counts only for a fixed list of TLDs, and a bare `name.zip` or
   `name.mov` with no path reads as a file name. A bare IPv4 address without
   a scheme counts in dotted-quad form, and (B375, 2026-12-17) in shorthand
-  when a port or a path that is more than a number follows (`127.1/x`,
-  `0x7f.1:8080`; `3.5/5` and `127.1` alone read as prose); a dotless one
-  (`2130706433/x`) is not read. A host in fullwidth digits or with
-  ideographic dots (`１２７．０．０．１`) is mapped to ASCII as IDNA does
-  before it is read as an address (`ipv4Host`, `foldWide`); the rest of the
-  IDNA mapping (mathematical or circled digits) is not applied, and such a
-  host stays a non-ASCII name, off the allowlist.
+  when a port or a path that is more than numbers follows (`127.1/x`,
+  `0x7f.1:8080`; `3.5/5`, `4.5/5.0` and `127.1` alone read as prose); a
+  dotless one (`2130706433/x`) is not read. A host in fullwidth digits or
+  with ideographic dots (`１２７．０．０．１`) is mapped to ASCII as IDNA
+  does before it is read as an address (`ipv4Host`, `foldWide`); the rest of
+  the IDNA mapping (mathematical or circled digits) is not applied, and such
+  a host stays a non-ASCII name, off the allowlist.
 - **Approval hashes (B159).** Bodies and `arguments` strings keep numbers as
   written (`json.Number`) in the guard and the Scan API, so integers above
   2^53 hash apart, and an `arguments` string with a repeated key is refused
