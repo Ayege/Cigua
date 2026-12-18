@@ -42,6 +42,7 @@ var facetFields = map[string][]string{
 // Field names that both collections facet on.
 const (
 	fieldAction   = "action"
+	fieldActor    = "actor"
 	fieldAgent    = "agent"
 	fieldControl  = "control"
 	fieldCoverage = "coverage"
@@ -133,7 +134,7 @@ func (s *Server) search(r *http.Request, collection string, cols ...string) Sear
 		}
 	}
 	if v.View == "" && !q.Has("q") {
-		v.Query = "since:24h"
+		v.Query = since24h
 	}
 	if n, err := strconv.Atoi(q.Get("limit")); err == nil && n > 0 {
 		v.Limit = min(n, MaxRows)

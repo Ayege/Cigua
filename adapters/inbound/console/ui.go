@@ -326,7 +326,7 @@ func viewTabs(path string, q url.Values, keys []string, views ...ViewTab) []Link
 
 // verdictWords say what the guard did, as a past-tense word.
 var verdictWords = map[string]string{
-	"allow": "Allowed", "block": "Blocked", "require_approval": "Held", "redact": "Redacted", "flag": "Flagged",
+	actAllow: "Allowed", "block": "Blocked", "require_approval": "Held", "redact": "Redacted", "flag": "Flagged",
 }
 
 // verdictLabel is the word shown for an action ("Blocked").

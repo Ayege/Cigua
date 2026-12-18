@@ -104,7 +104,7 @@ func writeExport(w http.ResponseWriter, q url.Values, page string, body any, now
 // and sort of the pages (and path-like ids of detail pages). Anything else
 // in the URL is dropped, so a crafted link cannot put its own text into the
 // page through the download links.
-var exportKeys = []string{"q", "action", "actor", "agent", fieldCategory, keyDefault, "detector", "dir", "gate", "kind",
+var exportKeys = []string{"q", "action", fieldActor, "agent", fieldCategory, keyDefault, "detector", "dir", "gate", "kind",
 	"name", "ns", "protocol", "result", keyRisk, "session", keySeverity, fieldSince, "sort", "source", keyState, "status", "suite", keyTrust, "view"}
 
 // exportHref is the download link of a table in format, with the page's

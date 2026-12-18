@@ -93,7 +93,7 @@ var pageTitles = map[string]string{
 	pageAudit: "Audit log", "alerts": "Alerts", "sources": "Settings",
 	"tool-calls": "Tool calls", pageRoutes: "Routes", "route": "Route", pageSupply: "Supply chain", pageIntel: "Threat intel",
 	pagePlugins: "Plugins", pageBenchmarks: "Benchmarks", "library": "Attack library", pageAsset: "AI asset",
-	"finding": "Finding", "decision": "Decision", pageConfirm: "Approve this call?",
+	"finding": "Finding", "decision": labelDecision, pageConfirm: "Approve this call?",
 }
 
 // pageConfirm is the confirm step before approving a privileged tool call.

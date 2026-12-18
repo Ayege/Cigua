@@ -102,7 +102,7 @@ var defaultFindingCols = []string{colAsset, colVerdict, "age"}
 
 // findingTabs are the findings page's default views.
 var findingTabs = []queryTab{
-	{"Last 24 hours", "since:24h"},
+	{"Last 24 hours", since24h},
 	{"Critical and high", "severity>=high since:7d"},
 	{"Blocked", "action:block since:7d"},
 	{"From red teaming", "source:redteam since:30d"},
@@ -113,7 +113,7 @@ var fieldLabels = map[string]string{
 	keySeverity: "Severity", fieldDetection: "Detection", fieldCategory: "Category", "action": "Verdict", fieldControl: "Decided by",
 	fieldCoverage: "Detector quality", "agent": "Agent", "route": "Route", "tool": "Tool", "server": "Server", "source": "Source",
 	"owasp": "OWASP LLM 2025", "owasp_2026": "OWASP LLM 2026", "agentic": "OWASP Agentic", "atlas": "MITRE ATLAS",
-	fieldKind: "Event type", "actor": "Person", "resource_kind": "Resource kind", "resource": "Resource", "model": "Model", fieldRequest: "Request", "uid": "Finding id", "": "Text",
+	fieldKind: "Event type", fieldActor: "Person", "resource_kind": "Resource kind", "resource": "Resource", "model": "Model", fieldRequest: "Request", "uid": "Finding id", "": "Text",
 }
 
 // fieldLabel names a query field, or the field itself when unnamed.
@@ -146,7 +146,7 @@ func (s *Server) findings(r *http.Request, _ *Snapshot, _ user) any {
 	if from != "" || to != "" {
 		base := q.Get("q")
 		if base == "" && q.Get("view") == "" {
-			base = "since:24h"
+			base = since24h
 		}
 		q.Set("q", withRange(base, from, to))
 		q.Del("from")
@@ -207,7 +207,7 @@ func (s *Server) buildFindings(r *http.Request, sv SearchView) FindingsPage {
 	p := FindingsPage{SearchView: sv, Group: q.Get("group"), Compact: q.Get("density") == "compact", Show: map[string]bool{}}
 	// The page's own links drop the panel, the paging and the custom dates.
 	p.Bar = s.queryBar("/findings", sv, q, findingTabs, []string{"view", "cols", "density", "group"}, keySeverity)
-	p.Bar.Noun, p.Bar.NounOne, p.Bar.Placeholder = "findings", "finding", "Search findings, or type severity:high"
+	p.Bar.Noun, p.Bar.NounOne, p.Bar.Placeholder = "findings", evFinding, "Search findings, or type severity:high"
 	base := url.Values{}
 	for _, k := range p.Bar.Keep {
 		base.Set(k[0], k[1])

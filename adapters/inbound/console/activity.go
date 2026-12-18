@@ -94,14 +94,14 @@ const foldAt = 3
 
 // activityTabs are the activity page's default views.
 var activityTabs = []queryTab{
-	{"Last 24 hours", "since:24h"},
+	{"Last 24 hours", since24h},
 	{"Blocked", "action:block since:7d"},
 	{"Held for approval", "kind:approval_requested since:7d"},
 	{"Changes by people", "kind:approval_decided,grant_created,quarantined,released,suppression_created,suppression_removed since:7d"},
 }
 
 // activityCols are the decision columns the timeline reads.
-var activityCols = []string{fieldKind, fieldAction, fieldControl, fieldAgent, "actor", "tool", "server", "route", fieldDetection, "detector", "session", "uid"}
+var activityCols = []string{fieldKind, fieldAction, fieldControl, fieldAgent, fieldActor, "tool", "server", "route", fieldDetection, "detector", "session", "uid"}
 
 // Decision kinds the page names (core/domain.DecisionKind).
 const (
@@ -130,33 +130,42 @@ const (
 	evShadow    = "shadow_disagreement"
 	evBench     = "bench_regression"
 	actBlock    = "block"
+	actAllow    = "allow"
+)
+
+// Words the page repeats.
+const (
+	since24h      = "since:24h"
+	labelDecision = "Decision"
+	iconApproval  = "ev-approval"
+	iconAlert     = "ev-alert"
 )
 
 // eventKinds name each kind (label, noun for one and for many) and its
 // icon.
 var eventKinds = map[string]struct{ label, one, noun, icon string }{
-	evFinding:   {"Finding", "finding", "findings", "ev-finding"},
+	evFinding:   {"Finding", evFinding, "findings", "ev-finding"},
 	evToolCall:  {"Tool call", "tool call", "tool calls", "ev-tool"},
 	evInspect:   {"Inspection", "inspection", "inspections", "ev-inspect"},
-	evAskApp:    {"Approval requested", "approval request", "approval requests", "ev-approval"},
-	evDecided:   {"Approval decided", "approval decision", "approval decisions", "ev-approval"},
-	evUsedApp:   {"Approved call", "approved call", "approved calls", "ev-approval"},
+	evAskApp:    {"Approval requested", "approval request", "approval requests", iconApproval},
+	evDecided:   {"Approval decided", "approval decision", "approval decisions", iconApproval},
+	evUsedApp:   {"Approved call", "approved call", "approved calls", iconApproval},
 	evGrant:     {"Temporary access granted", "grant", "grants", "ev-grant"},
 	evUsedGrant: {"Call under a grant", "call under a grant", "calls under a grant", "ev-grant"},
 	evPlan:      {"Plan submitted", "plan", "plans", "ev-plan"},
 	evQuar:      {"Agent quarantined", "quarantine", "quarantines", "ev-lock"},
 	evRelease:   {"Agent released", "release", "releases", "ev-unlock"},
 	evQuarEnd:   {"Quarantine ended", "quarantine that ended", "quarantines that ended", "ev-lock"},
-	evPlayRun:   {"Playbook acted", "playbook run", "playbook runs", "ev-alert"},
-	evPlayDry:   {"Playbook dry run", "playbook dry run", "playbook dry runs", "ev-alert"},
-	evPlayLimit: {"Playbook rate limited", "rate-limited playbook", "rate-limited playbooks", "ev-alert"},
+	evPlayRun:   {"Playbook acted", "playbook run", "playbook runs", iconAlert},
+	evPlayDry:   {"Playbook dry run", "playbook dry run", "playbook dry runs", iconAlert},
+	evPlayLimit: {"Playbook rate limited", "rate-limited playbook", "rate-limited playbooks", iconAlert},
 	evScanFail:  {"Scan failed", "failed scan", "failed scans", "ev-inspect"},
-	evDelegated: {"Delegated A2A call", "delegated A2A call", "delegated A2A calls", "ev-approval"},
+	evDelegated: {"Delegated A2A call", "delegated A2A call", "delegated A2A calls", iconApproval},
 	evMute:      {"Alerts muted", "mute", "mutes", "ev-mute"},
 	evUnmute:    {"Mute ended", "ended mute", "ended mutes", "ev-mute"},
-	evAlert:     {"Alert fired", "alert fired", "alerts fired", "ev-alert"},
-	evSent:      {"Alert delivered", "alert delivered", "alerts delivered", "ev-alert"},
-	evNotSent:   {"Alert not delivered", "failed alert delivery", "failed alert deliveries", "ev-alert"},
+	evAlert:     {"Alert fired", "alert fired", "alerts fired", iconAlert},
+	evSent:      {"Alert delivered", "alert delivered", "alerts delivered", iconAlert},
+	evNotSent:   {"Alert not delivered", "failed alert delivery", "failed alert deliveries", iconAlert},
 	evShadow:    {"Shadow detector disagreed", "shadow disagreement", "shadow disagreements", "ev-detector"},
 	evBench:     {"Benchmark regression", "benchmark regression", "benchmark regressions", "ev-detector"},
 }
@@ -192,7 +201,7 @@ func controlLabel(c string) string {
 }
 
 // actionOrder ranks verdicts from least to most severe.
-var actionOrder = []string{"allow", "flag", "redact", "require_approval", actBlock}
+var actionOrder = []string{actAllow, "flag", "redact", "require_approval", actBlock}
 
 func actionRank(a string) int {
 	for i, x := range actionOrder {
@@ -212,7 +221,7 @@ func (s *Server) activity(r *http.Request, _ *Snapshot, _ user) any {
 	if from != "" || to != "" {
 		base := q.Get("q")
 		if base == "" && q.Get("view") == "" {
-			base = "since:24h"
+			base = since24h
 		}
 		q.Set("q", withRange(base, from, to))
 		q.Del("from")
@@ -260,7 +269,7 @@ func (s *Server) activity(r *http.Request, _ *Snapshot, _ user) any {
 				}
 			}
 			if v.OpenEvent == nil {
-				e := Event{UID: uid, Label: "Decision"}
+				e := Event{UID: uid, Label: labelDecision}
 				for _, f := range rec.Fields {
 					if f[0] == fieldKind {
 						e.Label = eventLabel(f[1])
@@ -316,7 +325,7 @@ func (s *Server) decisionEvents(sv SearchView, links url.Values, open string) []
 			}
 			return ""
 		}
-		e := sayEvent(get(fieldKind), get(fieldAction), get(fieldAgent), get("actor"), get("tool"), get("server"), get("route"), get("detector"), false)
+		e := sayEvent(get(fieldKind), get(fieldAction), get(fieldAgent), get(fieldActor), get("tool"), get("server"), get("route"), get("detector"), false)
 		e.UID = get("uid")
 		for _, layout := range []string{time.RFC3339, TableTime} {
 			if t, err := time.Parse(layout, get("time")); err == nil {
@@ -344,7 +353,7 @@ func (s *Server) itemEvent(it *ActivityItem) Event {
 	}
 	e := sayEvent(it.Kind, it.Action, "", it.Actor, it.Tool, it.Server, "", "", true)
 	e.Time, e.Item = it.Time, it
-	if why := it.Explanation.Why; len(why) > 0 && (len(it.Flags) > 0 || it.Action != "allow") {
+	if why := it.Explanation.Why; len(why) > 0 && (len(it.Flags) > 0 || it.Action != actAllow) {
 		e.Lead = why[0]
 	}
 	return e
@@ -357,7 +366,7 @@ func sayEvent(kind, action, agent, actor, tool, server, route, detector string, 
 	if !ok {
 		k.label, k.icon = kindLabel(kind), "ev-other"
 		if kind == "" {
-			k.label = "Decision"
+			k.label = labelDecision
 		}
 	}
 	e := Event{Kind: kind, Label: k.label, Icon: k.icon, Action: action, Target: tool}
@@ -414,7 +423,7 @@ func sayEvent(kind, action, agent, actor, tool, server, route, detector string, 
 	case evDecided:
 		verb := " decided on a call to "
 		switch action {
-		case "allow":
+		case actAllow:
 			verb = " approved a call to "
 		case actBlock:
 			verb = " denied a call to "
