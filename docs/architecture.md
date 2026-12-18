@@ -135,7 +135,7 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
   many distinct detectors to agree (k-of-n). A rule's `detector: auto`
   counts only the detector with the best Bench scorecard for the id whose
   measured p95 fits the profile's `detectorTimeoutMs`; the guard resolves
-  it when profiles load (`app.SelectDetectors`, B260).
+  it when profiles load and when a plugin describes itself or the scorecards change (`app.SelectDetectors`, B260, B489).
 - **Streamed replies:** buffered by default. With `streaming.mode: windowed`
   the guard switches matching token streams (SSE, Bedrock event streams, NDJSON) to
   ext_proc STREAMED mode with a per-response mode override and releases

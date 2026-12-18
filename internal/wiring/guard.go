@@ -216,8 +216,8 @@ type Guard struct {
 	opts   GuardOptions
 	snap   atomic.Pointer[snapshot]
 	policy *policySlot
-	// selectDetectors resolves `detector: auto` in a loaded profile (B260).
-	selectDetectors func(domain.Profile) domain.Profile
+	// targets are the quality targets `detector: auto` rates detectors by.
+	targets domain.QualityTargets
 	// plugins are the detector plugins, which describe themselves in the
 	// background (WaitReady).
 	plugins *pluginrt.GRPCDetectors
@@ -254,6 +254,13 @@ type snapshot struct {
 	prices       map[string]guard.Price
 	bundle       *v1alpha1.Bundle
 	fingerprint  string
+	// cards are the Bench scorecards read with this configuration: a reload
+	// reads them again (B489).
+	cards []domain.Scorecard
+	// sel is what `detector: auto` resolved to in def and routeProfile, for
+	// the detectors that ran when it was resolved (B489). Those profiles
+	// keep `auto` as loaded.
+	sel atomic.Pointer[selection]
 	// Phase 17: per-route MCP authorization and credential audience, and
 	// CRD-backed quarantines.
 	mcpAuth     map[string]*guard.MCPAuthPolicy
@@ -266,21 +273,50 @@ type snapshot struct {
 	protocols map[string][]domain.Protocol
 }
 
-// selectDetectors resolves `detector: auto` in every profile of the snapshot.
-func (sn *snapshot) selectDetectors(resolve func(domain.Profile) domain.Profile) {
-	sn.def = resolve(sn.def)
+// selection is `detector: auto` resolved in the profiles of one snapshot,
+// against the scorecards of the snapshot and the detectors that answered
+// Describe by generation gen of the plugin runtime (B260, B489).
+type selection struct {
+	gen    uint64
+	def    domain.Profile
+	routes map[string]domain.Profile
+}
+
+// resolve resolves `detector: auto` in every profile of the snapshot.
+func (sn *snapshot) resolve(gen uint64, resolve func(domain.Profile) domain.Profile) *selection {
+	s := &selection{gen: gen, def: resolve(sn.def), routes: make(map[string]domain.Profile, len(sn.routeProfile))}
 	for route, p := range sn.routeProfile {
-		sn.routeProfile[route] = resolve(p)
+		s.routes[route] = resolve(p)
 	}
+	return s
+}
+
+// selection returns the choices of `detector: auto` for sn: resolved when
+// sn loads and again when a plugin has described itself since, because a
+// plugin that answers Describe after start can be the better detector for
+// an id, or the only one. Callers take it once per call, with the snapshot
+// it is for, so one request never mixes two (B489).
+func (g *Guard) selection(sn *snapshot) *selection {
+	gen := g.plugins.Generation() // before the refs: an answer in between shows as a newer generation next time
+	if s := sn.sel.Load(); s != nil && s.gen == gen {
+		return s
+	}
+	sources := app.DetectorSources(g.Detectors.Detectors())
+	s := sn.resolve(gen, func(p domain.Profile) domain.Profile {
+		return app.SelectDetectors(app.CoverageInput{Catalog: g.Inspect.Catalog, Profile: p, Sources: sources,
+			Scorecards: sn.cards, Targets: g.targets})
+	})
+	sn.sel.Store(s) // concurrent callers compute the same choice; the last store stands
+	return s
 }
 
 // route is what the snapshot says about route: its profile, or the default
-// one, and its GatewayPolicy's protocols, MCP authorization and credential
-// audience, from one configuration (B366).
-func (sn *snapshot) route(route string) guard.Route {
-	p, ok := sn.routeProfile[route]
+// one, as sel resolved `detector: auto`, and its GatewayPolicy's protocols,
+// MCP authorization and credential audience, from one configuration (B366).
+func (sn *snapshot) route(sel *selection, route string) guard.Route {
+	p, ok := sel.routes[route]
 	if !ok {
-		p = sn.def
+		p = sel.def
 	}
 	return guard.Route{Profile: p, Protocols: sn.protocols[route], MCPAuth: sn.mcpAuth[route],
 		Credential: guard.CredentialRoute{Audience: sn.credAud[route]}}
@@ -289,7 +325,7 @@ func (sn *snapshot) route(route string) guard.Route {
 // Reload re-reads the config directory; on error the previous configuration
 // stays active. It returns true when the configuration changed.
 func (g *Guard) Reload() (bool, error) {
-	fp, err := fingerprint(g.opts.ConfigDir)
+	fp, err := snapshotFingerprint(g.opts)
 	if err != nil {
 		return false, err
 	}
@@ -300,11 +336,25 @@ func (g *Guard) Reload() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	sn.selectDetectors(g.selectDetectors)
 	sn.fingerprint = fp
 	g.snap.Store(sn)
 	g.Engine.Budget.SetLimits(sn.budget)
 	return true, nil
+}
+
+// snapshotFingerprint is the fingerprint of everything a snapshot is loaded
+// from: the configuration directory and the Bench scorecards, which
+// `detector: auto` is resolved against (B489).
+func snapshotFingerprint(o GuardOptions) (string, error) {
+	fp, err := fingerprint(o.ConfigDir)
+	if err != nil {
+		return "", err
+	}
+	cards, err := fingerprint(ScorecardDir(o.ScorecardDir))
+	if err != nil {
+		cards = "unreadable" // the scorecards read as none (loadSnapshot); a change shows when they read again
+	}
+	return fp + "|" + cards, nil
 }
 
 // fingerprint hashes file names, sizes and mtimes (ConfigMap updates swap a symlink).
@@ -327,6 +377,17 @@ func fingerprint(dir string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), err
 }
 
+// loadScorecards reads the Bench scorecards of the guard; unreadable ones
+// are as none: nothing is measured, and `detector: auto` stays auto.
+func loadScorecards(o GuardOptions) []domain.Scorecard {
+	dir := ScorecardDir(o.ScorecardDir)
+	if dir == "" {
+		return nil
+	}
+	cards, _ := (store.Scorecards{Dir: dir}).List(context.Background()) // a local directory
+	return cards
+}
+
 func loadSnapshot(o GuardOptions) (*snapshot, error) {
 	b, err := v1alpha1.LoadDir(o.ConfigDir)
 	if err != nil {
@@ -343,6 +404,7 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		profiles[name] = dp
 	}
 	sn := &snapshot{def: domain.DefaultProfile(), routeProfile: map[string]domain.Profile{}, budget: map[string]int{},
+		cards:  loadScorecards(o),
 		prices: map[string]guard.Price{}, bundle: b, mcpAuth: map[string]*guard.MCPAuthPolicy{}, credAud: map[string]string{},
 		protocols: map[string][]domain.Protocol{}}
 	for _, q := range b.Quarantines {
@@ -438,13 +500,16 @@ func routeKeys(gp *v1alpha1.GatewayPolicy) []string {
 
 // BuildGuard wires the guard engine from configuration.
 func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
+	// The fingerprint is taken before the files are read, as in Reload.
+	fp, err := snapshotFingerprint(o)
+	if err != nil {
+		return nil, err
+	}
 	sn, err := loadSnapshot(o)
 	if err != nil {
 		return nil, err
 	}
-	if sn.fingerprint, err = fingerprint(o.ConfigDir); err != nil {
-		return nil, err
-	}
+	sn.fingerprint = fp
 	cfg, _, err := pluginrt.ResolveConfig(o.PluginsFile)
 	if err != nil {
 		return nil, err
@@ -478,29 +543,26 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	}
 	inspect := &app.InspectContent{Detectors: runner, Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{},
 		Sessions: &app.AssessSession{Store: sessionStore, Catalog: cat, Clock: sys.Clock{}}}
-	var cards []domain.Scorecard
-	if dir := ScorecardDir(o.ScorecardDir); dir != "" {
-		cards, _ = (store.Scorecards{Dir: dir}).List(ctx) // unreadable: nothing is measured
-	}
 	targets := catalog.Targets()
-	if len(cards) > 0 {
-		qi := &app.QualityIndex{Catalog: cat, Scorecards: cards, Targets: targets, Versions: func(name string) string {
-			for _, r := range runner.Detectors() {
-				if r.Name == name {
-					return r.Version
-				}
+	// `detector: auto` is resolved against the detectors that run and the
+	// scorecards of the snapshot in force (Guard.selection, B260, B489), and
+	// verdicts carry the measured quality from the same scorecards.
+	versionOf := func(name string) string {
+		for _, r := range runner.Detectors() {
+			if r.Name == name {
+				return r.Version
 			}
-			return ""
-		}}
-		inspect.Quality = qi.Quality
+		}
+		return ""
 	}
-	// `detector: auto` is resolved when profiles load, at start and on each
-	// reload, against the detectors that run and their scorecards (B260).
-	selectDetectors := func(p domain.Profile) domain.Profile {
-		return app.SelectDetectors(app.CoverageInput{Catalog: cat, Profile: p, Sources: app.DetectorSources(runner.Detectors()),
-			Scorecards: cards, Targets: targets})
+	var current func() *snapshot
+	inspect.Quality = func(detector string, id domain.DetectionID) (domain.DetectorQuality, bool) {
+		cards := current().cards
+		if len(cards) == 0 {
+			return domain.DetectorQuality{}, false
+		}
+		return (&app.QualityIndex{Catalog: cat, Scorecards: cards, Targets: targets, Versions: versionOf}).Quality(detector, id)
 	}
-	sn.selectDetectors(selectDetectors)
 	pubs, err := publishers(o, cat)
 	if err != nil {
 		closeAll()
@@ -619,8 +681,9 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	}
 	quarantines.OnHold = func(held bool) { quarantineHold(metrics, held) }
 	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, Store: pubs.store, opts: o, policy: pol,
-		selectDetectors: selectDetectors, plugins: dets}
+		targets: targets, plugins: dets}
 	g.snap.Store(sn)
+	current = g.snap.Load
 	if a2a != nil {
 		// The owner's AgentPolicy may list delegates (ADR-0048 amendment 3).
 		a2a.Policy = g.agentPolicy
@@ -645,14 +708,17 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	playbooks.Source = func() []domain.Playbook { return g.snap.Load().playbooks }
 	g.Engine = &guard.Engine{
 		Inspect: inspect, ToolCalls: tools, Metrics: metrics,
-		PriceFor:           func(m string) (guard.Price, bool) { p, ok := g.snap.Load().prices[m]; return p, ok },
-		Budget:             &guard.TokenBudget{Limits: sn.budget},
-		Extract:            &app.ExtractParts{Extractors: exts},
-		Quarantine:         quarantines,
-		A2A:                a2a,
-		Sessions:           sessions,
-		Reasoning:          reasoning,
-		Routes:             func(route string) guard.Route { return g.snap.Load().route(route) },
+		PriceFor:   func(m string) (guard.Price, bool) { p, ok := g.snap.Load().prices[m]; return p, ok },
+		Budget:     &guard.TokenBudget{Limits: sn.budget},
+		Extract:    &app.ExtractParts{Extractors: exts},
+		Quarantine: quarantines,
+		A2A:        a2a,
+		Sessions:   sessions,
+		Reasoning:  reasoning,
+		Routes: func(route string) guard.Route {
+			sn := g.snap.Load() // one snapshot and one selection for the call (B366, B489)
+			return sn.route(g.selection(sn), route)
+		},
 		Approvals:          tools.Approvals,
 		Decode:             guard.DecodeLimits{MaxRequestBytes: o.MaxRequestBytes},
 		RequireAgentPolicy: o.RequireAgentPolicy,
