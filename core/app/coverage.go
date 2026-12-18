@@ -56,6 +56,11 @@ type CoverageSource struct {
 	// (it was not asked, or did not reply): its evidence is rated as
 	// configured only, never as covered (B452).
 	Unverified bool
+	// ReportsFrom is the lowest score the detector reports at, whatever the
+	// guard asks, or 0 when it reports every score, is not known to report
+	// from a floor, or lowers its floor to the guard's `report_floor`
+	// attribute (B504).
+	ReportsFrom float64
 }
 
 // CoverageInput is everything the report is computed from.

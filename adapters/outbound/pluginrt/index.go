@@ -21,6 +21,13 @@ type IndexEntry struct {
 	// ADR-0019 lifecycle: support tier and owner.
 	Tier  string `json:"tier,omitempty"`  // supported | community | deprecated
 	Owner string `json:"owner,omitempty"` // a maintainer handle or team
+	// ReportsFrom is the lowest score the detector reports at (0: unknown, or
+	// it reports every score); ReadsReportFloor says it lowers that to the
+	// `report_floor` attribute the guard sends (B504). The protection review
+	// flags a profile threshold below ReportsFrom of a detector that does
+	// not read it: the rule never fires.
+	ReportsFrom      float64 `json:"reportsFrom,omitempty"`
+	ReadsReportFloor bool    `json:"readsReportFloor,omitempty"`
 	// ScoredAs is the detector name in the plugin's Bench scorecards (from
 	// its `bench:` paths, e.g. "all-scanners" for the reference scanners).
 	ScoredAs string `json:"-"`

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"maps"
+	"math"
 	"net/netip"
 	"slices"
 	"sort"
@@ -170,6 +172,42 @@ func ReviewProfile(p domain.Profile) []ProtectionRisk {
 	return sortRisks(out)
 }
 
+// ReviewThresholds returns the rules of p that never fire because their
+// threshold is below the lowest score every detector that implements the id
+// reports (CoverageSource.ReportsFrom): such a detector sends nothing near
+// the threshold. A detector that reports every score, or lowers its floor to
+// the guard's report_floor, or a source with no stated floor, means the rule
+// can fire (B504). Shadow and unknown ids are not reviewed.
+func ReviewThresholds(p domain.Profile, sources []CoverageSource) []ProtectionRisk {
+	var out []ProtectionRisk
+	for _, id := range slices.Sorted(maps.Keys(p.Detections)) {
+		r := p.Detections[id]
+		if !r.Enabled || r.Threshold >= DefaultReportFloor {
+			continue
+		}
+		floor, served := math.Inf(1), false
+		for _, s := range sources {
+			if !slices.Contains(s.IDs, id) {
+				continue
+			}
+			served = true
+			if s.ReportsFrom <= r.Threshold { // 0: reports every score, or lowers its floor
+				floor = 0
+				break
+			}
+			floor = min(floor, s.ReportsFrom)
+		}
+		if !served || floor == 0 {
+			continue
+		}
+		out = append(out, ProtectionRisk{Setting: "spec.detections[" + string(id) + "].threshold", Severity: domain.SeverityMedium,
+			Message: string(id) + " has threshold " + strconv.FormatFloat(r.Threshold, 'f', -1, 64) + ", below " + strconv.FormatFloat(floor, 'f', -1, 64) +
+				", the lowest score its detectors report: the rule never fires",
+			Fix: "raise the threshold to " + strconv.FormatFloat(floor, 'f', -1, 64) + ", or use a detector that reads the report_floor attribute"})
+	}
+	return out
+}
+
 // ReviewRoute returns the settings of a gateway route that weaken its
 // protection, most severe first. The route's profile is reviewed apart
 // (ReviewProfile).
@@ -233,6 +271,9 @@ type ProtectionConfig struct {
 	Profiles []domain.Profile
 	// Unloadable are objects the guard refuses to load.
 	Unloadable []UnloadableObject
+	// Sources are the detectors that run, to review thresholds against what
+	// they report (ReviewThresholds); none: thresholds are not reviewed.
+	Sources []CoverageSource
 }
 
 // UnloadableObject is a policy object that does not convert.
@@ -267,7 +308,7 @@ func ReviewConfig(c ProtectionConfig) []domain.Finding {
 		profiles = append(slices.Clone(profiles), domain.DefaultProfile())
 	}
 	for _, p := range profiles {
-		out = append(out, ProtectionFindings("SecurityProfile", p.Name, ReviewProfile(p))...)
+		out = append(out, ProtectionFindings("SecurityProfile", p.Name, sortRisks(append(ReviewProfile(p), ReviewThresholds(p, c.Sources)...)))...)
 	}
 	return out
 }

@@ -162,7 +162,9 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 			return in, app.ProtectionConfig{}, err
 		}
 	}
-	return in, protectionConfig(b), nil
+	pc := protectionConfig(b)
+	pc.Sources = in.Sources
+	return in, pc, nil
 }
 
 // probe asks every plugin of specs at once; the answer at i is nil for a
@@ -231,6 +233,9 @@ func protectionConfig(b *v1alpha1.Bundle) app.ProtectionConfig {
 // in its Bench scorecards.
 func coverageSource(e pluginrt.IndexEntry) app.CoverageSource {
 	src := app.CoverageSource{Name: e.ScoredAs, Version: e.Version}
+	if !e.ReadsReportFloor {
+		src.ReportsFrom = e.ReportsFrom
+	}
 	for _, id := range e.Detections {
 		src.IDs = append(src.IDs, domain.DetectionID(id))
 	}

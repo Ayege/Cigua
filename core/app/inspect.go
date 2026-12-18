@@ -391,10 +391,38 @@ func withProfileAttributes(p domain.Profile, attrs map[string]string) map[string
 		out[AttrAllowedRenderDomains] = strings.Join(p.AllowedRenderDomains, ",")
 	}
 	delete(out, AttrReportFloor)
-	if p.Session.Enabled {
-		out[AttrReportFloor] = strconv.FormatFloat(p.Session.WithDefaults().Floor, 'f', -1, 64)
+	if floor, ok := reportFloor(p); ok {
+		out[AttrReportFloor] = strconv.FormatFloat(floor, 'f', -1, 64)
 	}
 	return out
+}
+
+// DefaultReportFloor is the score below which detectors report nothing
+// unless asked to (ml-detectors, CIGUA_REPORT_FLOOR): a rule with a lower
+// threshold never fires without report_floor (B504).
+const DefaultReportFloor = 0.5
+
+// reportFloor is the lowest score p needs its detectors to report (B27,
+// B504): the session floor, when sessions are on, and the threshold of each
+// enabled rule below DefaultReportFloor. A threshold that is not a number in
+// [0, 1] is left out; with none of them below the default floor nothing is
+// sent, so a profile of ordinary thresholds costs nothing.
+func reportFloor(p domain.Profile) (float64, bool) {
+	floor, ok := 0.0, false
+	lower := func(v float64) {
+		if v >= 0 && v <= 1 && (!ok || v < floor) {
+			floor, ok = v, true
+		}
+	}
+	if p.Session.Enabled {
+		lower(p.Session.WithDefaults().Floor)
+	}
+	for _, r := range p.Detections {
+		if r.Enabled && r.Threshold < DefaultReportFloor {
+			lower(r.Threshold)
+		}
+	}
+	return floor, ok
 }
 
 func attrs(m map[string]string) map[string]any {

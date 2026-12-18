@@ -417,6 +417,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   `TestReviewRatesAPluginFromWhatTheGuardsPublished`,
   `TestReviewRatesFromAGuardsPublishedStatusUntilItIsStale`,
   `TestGuardPublishesWhatItsPluginsAnswered`, `hack/chart-rbac-test.sh`.
+- A profile threshold below what a detector reports is no longer inert: the
+  guard sends the lowest of the enabled rules' thresholds (those below 0.5)
+  and the session floor as `report_floor`, which ml-detectors lowers its own
+  floor to, so `threshold: 0.3` on `CG-PI-001` fires. A profile with no
+  threshold below 0.5 and no session assessment still sends none. For a
+  detector that does not read `report_floor`, the plugin index can say where
+  it reports from (`reportsFrom`, `readsReportFloor`) and the protection
+  review (CG-POS-028, the operator's and `cigua coverage`'s) flags a
+  threshold below it as a rule that never fires (B504). Tests:
+  `TestProfileThresholdsSetTheReportFloor`,
+  `TestReviewThresholdsBelowWhatDetectorsReport`,
+  `TestReviewFlagsAThresholdBelowWhatAPluginReports`.
 
 ### Security (coverage and detector selection, 2026-12-17)
 

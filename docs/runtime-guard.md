@@ -852,7 +852,8 @@ spec:
 - **Escalation needs sub-threshold scores.** Detectors must report scores
   below their firing threshold. A profile that turns sessions on sends its
   `floor` (default 0.2) to every detector as the `report_floor` attribute
-  (B27; the guard drops a caller's value), and ml-detectors reports
+  (B27; the guard drops a caller's value; a rule threshold below 0.5 lowers it
+  too, B504), and ml-detectors reports
   injection scores down to it, so no plugin setting is needed:
   `CIGUA_REPORT_FLOOR` (default 0.5) stays the floor for every other
   profile, and the attribute can only lower it. A plugin of your own must

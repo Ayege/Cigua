@@ -3,6 +3,7 @@ package wiring
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -118,5 +119,45 @@ func TestReviewRatesFromAGuardsPublishedStatusUntilItIsStale(t *testing.T) {
 	at = time.Now().Add(PluginStatusMaxAge + time.Minute)
 	if s := publishedSources(t, f)["late"]; !s.Unverified {
 		t.Fatalf("a stale entry still rates the plugin as answering: %+v", s)
+	}
+}
+
+// B504: the plugin index says from which score a detector reports and
+// whether it lowers that to the guard's report_floor; the review flags a
+// threshold below the floor of a detector that does not, and not one below
+// the floor of a detector that does.
+func TestReviewFlagsAThresholdBelowWhatAPluginReports(t *testing.T) {
+	f := coverageFixture(t, "plugins:\n  - {name: fixed-det, kind: Detector, endpoint: \"127.0.0.1:1\"}\n  - {name: lowering-det, kind: Detector, endpoint: \"127.0.0.1:2\"}\n",
+		`plugins:
+  - name: fixed-det
+    kind: Detector
+    version: "1.0.0"
+    detections: [CG-PI-001]
+    reportsFrom: 0.5
+    status: reference
+  - name: lowering-det
+    kind: Detector
+    version: "1.0.0"
+    detections: [CG-DLP-001]
+    reportsFrom: 0.5
+    readsReportFloor: true
+    status: reference
+`)
+	b := &v1alpha1.Bundle{}
+	_, pc, err := f.Inputs(context.Background(), b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := func(th float64) domain.DetectionRule { return domain.DetectionRule{Enabled: true, Threshold: th} }
+	pc.Profiles = []domain.Profile{{Name: "p", Detections: map[domain.DetectionID]domain.DetectionRule{"CG-PI-001": rule(0.3), "CG-DLP-001": rule(0.3)}}}
+	var settings []string
+	for _, fd := range app.ReviewConfig(pc) {
+		settings = append(settings, fd.Attributes["setting"])
+	}
+	if !slices.Contains(settings, "spec.detections[CG-PI-001].threshold") {
+		t.Errorf("a threshold below a fixed floor is not flagged: %v", settings)
+	}
+	if slices.Contains(settings, "spec.detections[CG-DLP-001].threshold") {
+		t.Errorf("a threshold the detector lowers its floor to is flagged: %v", settings)
 	}
 }
