@@ -65,7 +65,7 @@ func finding(i int) domain.Finding {
 // durability of Put is the one it had with the lock held across the sync.
 func TestConcurrentPutsShareAnFsyncAndEachIsDurableWhenItReturns(t *testing.T) {
 	c := openFindings(t, t.TempDir(), testCatalog())
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	disk := &slowSync{d: 30 * time.Millisecond}
 	c.syncFile = disk.sync
 	const callers = 16
@@ -100,7 +100,7 @@ func TestConcurrentPutsShareAnFsyncAndEachIsDurableWhenItReturns(t *testing.T) {
 // A failed fsync fails the Puts it was to cover, and the next Put syncs again.
 func TestFailedFsyncFailsEveryPutItCovered(t *testing.T) {
 	c := openFindings(t, t.TempDir(), testCatalog())
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	disk := &slowSync{d: 20 * time.Millisecond, err: errors.New("disk full")}
 	c.syncFile = disk.sync
 	var wg sync.WaitGroup

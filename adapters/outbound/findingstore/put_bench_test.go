@@ -21,7 +21,7 @@ func BenchmarkPutCallers(b *testing.B) {
 	for _, callers := range []int{1, 8, 64} {
 		b.Run(fmt.Sprintf("callers=%d", callers), func(b *testing.B) {
 			c := openFindings(b, b.TempDir(), testCatalog())
-			defer c.Close()
+			defer func() { _ = c.Close() }()
 			var n atomic.Int64
 			var wg sync.WaitGroup
 			b.ResetTimer()
