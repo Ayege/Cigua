@@ -49,6 +49,14 @@ carried a token, a stream that went out unredacted). Medium and low rows
 run on the cheaper model. Every batch is audited on the strongest model
 before it is merged.
 
+**Keeping a session on its rows.** One row, one commit, made as soon as its
+tests pass, so progress shows in `git log` while the session runs. A fix
+session opens the files its prompt names and writes its first failing test
+before it reads further. An audit fixes what the audited commits introduced
+or left in their own class; a change that needs more than three files those
+commits did not touch is reported, not made. Neither refactors code a fix
+does not need.
+
 **Batches**, three or four rows per prompt, high rows first:
 
 1. Package runners and scanners: B414, B416, B417, B418, B376, B415, B419,

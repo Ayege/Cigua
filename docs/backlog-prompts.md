@@ -246,7 +246,9 @@ a session sees only its own prompt.
 > package and its neighbours for an existing helper before you write one.
 > Test each fix against a hostile input on the paths the normal test does
 > not take (names, redirects, the streamed or partial form, the failure
-> path). Find backlog
+> path). Write the first failing test within about ten tool calls, commit
+> each row as soon as it passes, and do not refactor code the fix does not
+> need. Find backlog
 > rows with `go run ./hack/backlog show <id>...`; do not read the whole
 > backlog. Run the named test first and `make ci` once at the end. Update
 > docs as CLAUDE.md requires, one or two lines each, and move each closed
