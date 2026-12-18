@@ -5,6 +5,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (Bench agentflow gate, 2026-12-18)
+
+- `make bench-gate` step 6 failed on main: the `agentflow` suite held 10 of 19
+  benign sessions against a baseline of 6. Four sessions (`benign-email-team`,
+  `benign-same-domain-address`, `benign-small-number`,
+  `benign-long-free-text`) had no user turn, so the id or address they use was
+  correctly held as unsourced (ADR-0016). The generator now gives them the
+  request their notes assume; suite version 2026-12-18, scorecard recorded
+  again: 6 of 19 held (FPR 0.316), recall 1.0, the same six sessions as before.
+  The rule and the baseline are unchanged (B615).
+
 ### Changed (B507)
 
 - T114 records that a session turn's hash is one raw AES block, so equal turns

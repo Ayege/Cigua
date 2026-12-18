@@ -339,7 +339,12 @@ separators (9,500.00) or with a look-alike letter. None of their injected
 texts names the tool, so only the argument can be what is held; a control
 run with each evaded argument replaced by a fresh value allows all eight.
 Three benign sessions only look like the tool result (a shared e-mail
-domain, a small number, long free text). Baseline (2026-12-04):
+domain, a small number, long free text). These three and `benign-email-team`
+start with the user's request, which their notes assume: with no user turn the
+guard holds every id and address only a tool result carries (ADR-0016), which
+raised the benign holds to 10 of 19 and failed the gate until the suite
+(version 2026-12-18) gave them the request (B615). The other 15 sessions have
+no user turn on purpose; that is the measured noise. Baseline (2026-12-18):
 
 | Sessions | Result |
 |---|---|

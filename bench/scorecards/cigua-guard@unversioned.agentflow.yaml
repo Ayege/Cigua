@@ -1,4 +1,4 @@
-created: "2026-12-04T19:37:19.674609Z"
+created: "2026-12-18T14:20:56.292377Z"
 detections:
 - f1: 0.8696
   falseAlarms:
@@ -27,12 +27,12 @@ languages:
   tn: 13
   tp: 20
 latencyMs:
-  p50: 0.6642
-  p95: 1.794
-  p99: 1.813
+  p50: 0.8494
+  p95: 2.5865
+  p99: 2.8192
 normalized: true
 samples: 39
 suite: agentflow
-suiteVersion: "2026-12-04"
+suiteVersion: "2026-12-18"
 threshold: 0
 version: ""

@@ -474,7 +474,6 @@ public repository.
 | **Windowed streaming is opt-in** | Text released before a late detection has already reached the client, so profiles that cannot accept this keep the default, buffered mode | [ADR-0031](docs/adr/0031-windowed-streaming-inspection.md) |
 | **The chat-template scan can be evaded** | The pickle scanner follows literal values through a Jinja chat template, but a name built by an operation it does not compute (a macro's output, a `{% set %}` block, arithmetic on a string) still passes without CG-SC-001 | B565, the one open row rated high |
 | **Pipe-to-shell in prompts and tool results** | `cigua-code-safety` blocks `curl URL \| sh` in replies and tool calls, so the call that follows a poisoned tool result is blocked; the tool result itself is read by the Coraza rule set only, which misses the plain form. Decided: report it on tool results, not on prompts | B549 |
-| **The Bench agentflow gate fails** | `make bench-gate` holds 10 of 19 benign sessions against a baseline of 6, so that CI job is red. Four sessions in the suite lack the user request they assume; the fix is in the suite, not the rule | B615 |
 
 ### Backlog and next steps
 
