@@ -24,6 +24,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   passed. A CrewAI structured answer that does not pass raises CrewAI's
   `HookAborted`: the notice did not parse as the model, so CrewAI kept the
   blocked original (B346).
+- cloud-guardrails: Model Armor's malicious URL filter reads the first 256
+  URLs of a request, so a chunk with more was checked in part and the reply
+  did not say so. Such a chunk is now sent again in parts that hold the rest
+  of its URLs, 256 at most each; past the 16-request cap CG-URL-001 alone is
+  reported as not checked, and the route's failure mode applies to it
+  (B351).
 
 ### Fixed (feedback, findings and evidence, 2026-12-17)
 

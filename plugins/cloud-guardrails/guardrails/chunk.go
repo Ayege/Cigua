@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
+	"strings"
 	"sync"
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
@@ -82,6 +84,11 @@ func perChunk(ctx context.Context, text string, size int, requests ...func(ctx c
 	if err != nil {
 		return nil, err
 	}
+	return perPart(ctx, parts, requests...)
+}
+
+// perPart runs each request on each part and collects what they found.
+func perPart(ctx context.Context, parts []string, requests ...func(ctx context.Context, part string) ([]*pluginv1.Detection, error)) ([]*pluginv1.Detection, error) {
 	var calls []check
 	for _, part := range parts {
 		for _, request := range requests {
@@ -135,4 +142,39 @@ func collect(ctx context.Context, calls []check) ([]*pluginv1.Detection, error) 
 		return out, nil
 	}
 	return out, fmt.Errorf("%d of %d requests failed, first: %w", failed, len(calls), first)
+}
+
+// partlyChecked is a check that answered for every id but these: the service
+// read them in part only. Detect leaves them out of the ids it checked, so
+// the guard's failure mode applies to them, and keeps the others. Joined
+// with another error, it is a failure of the whole check.
+type partlyChecked struct {
+	ids []string
+	why error
+}
+
+func (p *partlyChecked) Error() string {
+	return fmt.Sprintf("%s checked in part only: %v", strings.Join(p.ids, ", "), p.why)
+}
+
+func (p *partlyChecked) Unwrap() error { return p.why }
+
+// urlish matches what may count as a URL: a scheme and what follows it, a
+// host name (Unicode labels and dots too) or an IPv4 address. It counts more
+// than a service may, never fewer: a part split on its count holds at most
+// as many URLs as the service reads.
+var urlish = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://[^\s]+|(?:[\p{L}\p{N}](?:[\p{L}\p{N}_-]*[\p{L}\p{N}])?[.\x{3002}\x{FF0E}\x{FF61}])+\p{L}[\p{L}\p{N}-]*(?:[:/][^\s]*)?|\d{1,3}(?:\.\d{1,3}){3}`)
+
+// urlParts is, for each part with more than limit URLs, the parts that hold
+// its URLs past the first limit, at most limit each: a service that reads the
+// first limit URLs of a request reads the part whole and these after it.
+func urlParts(parts []string, limit int) []string {
+	var out []string
+	for _, part := range parts {
+		found := urlish.FindAllStringIndex(part, -1)
+		for k := limit; k < len(found); k += limit {
+			out = append(out, part[found[k][0]:found[min(k+limit, len(found))-1][1]])
+		}
+	}
+	return out
 }

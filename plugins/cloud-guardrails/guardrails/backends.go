@@ -438,17 +438,47 @@ func armorFilters(raw json.RawMessage) (map[string]armorFilter, error) {
 	return out, nil
 }
 
+// armorURLs is how many URLs of a request Model Armor's malicious URI filter
+// reads: "only the first 256" (https://docs.cloud.google.com/model-armor/quotas).
+const armorURLs = 256
+
 // Check implements Backend. The text goes out in overlapping chunks, each
-// well within the filters' token limits.
+// well within the filters' token limits. When the URL id is wanted, a chunk
+// with more URLs than the filter reads goes out whole and then in parts that
+// hold the rest of its URLs, at most armorURLs each (B351). When that takes
+// more requests than the cap, the chunks go out alone and the URL id is
+// checked in part only (partlyChecked): the guard's failure mode applies to
+// it, the other ids stand.
 func (m *ModelArmor) Check(ctx context.Context, in Input) ([]*pluginv1.Detection, error) {
 	tok, err := m.Token()
 	if err != nil {
 		return nil, err
 	}
 	want := m.Checks(in)
-	return perChunk(ctx, in.Text, chunkChars, func(ctx context.Context, part string) ([]*pluginv1.Detection, error) {
+	parts, err := capped(in.Text, chunkChars)
+	if err != nil {
+		return nil, err
+	}
+	var partly error
+	if slices.Contains(want, idURL) {
+		if extra := urlParts(parts, armorURLs); len(parts)+len(extra) <= maxChunks {
+			parts = append(parts, extra...)
+		} else {
+			partly = &partlyChecked{ids: []string{idURL}, why: fmt.Errorf(
+				"the malicious URI filter reads the first %d URLs of a request, and reading every URL needs %d requests, the cap is %d",
+				armorURLs, len(parts)+len(extra), maxChunks)}
+		}
+	}
+	dets, err := perPart(ctx, parts, func(ctx context.Context, part string) ([]*pluginv1.Detection, error) {
 		return m.sanitize(ctx, tok, in.Direction, want, part)
 	})
+	switch {
+	case partly != nil && err == nil:
+		err = partly
+	case partly != nil:
+		err = errors.Join(err, partly) // a failure of the whole check
+	}
+	return dets, err
 }
 
 // sanitize asks the template about one chunk. A filter the request needs

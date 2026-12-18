@@ -186,9 +186,15 @@ Regions), so a full 64 KiB guard window, about 66 text units per policy, can
 exceed one second of that quota and come back throttled (see Rate limits); a
 grounding source is counted again with every chunk.
 
-Known gap: Model Armor's malicious URL filter "scans only the first 256 URLs"
-of a request ([quotas](https://docs.cloud.google.com/model-armor/quotas)),
-and a 10,000-character chunk can hold more.
+Model Armor's malicious URL filter "scans only the first 256 URLs" of a
+request ([quotas](https://docs.cloud.google.com/model-armor/quotas)), and a
+10,000-character chunk can hold more. When CG-URL-001 is checked, a chunk
+with more goes out whole and then in parts that hold the rest of its URLs,
+at most 256 each; the count errs high (scheme URLs, host names with Unicode
+labels and dots, IPv4 addresses). When that needs more than 16 requests, the
+chunks go out alone and CG-URL-001 alone is reported as not checked
+(`checked_ids`), so the route's failure mode applies to it while the other
+filters' answers stand (B351).
 
 ## Shutdown
 

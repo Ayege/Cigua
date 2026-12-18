@@ -197,6 +197,21 @@ type outcome struct {
 	b      Backend
 	checks []string
 	result
+	// partly lists the ids the backend checked in part only, when that is
+	// all that failed (partlyChecked alone): the others it checked.
+	partly []string
+}
+
+// failed lists the ids o did not check: none when it answered, those it
+// checked in part only, or all of them when it failed.
+func (o *outcome) failed() []string {
+	switch {
+	case o.err == nil:
+		return nil
+	case o.partly != nil:
+		return slices.DeleteFunc(slices.Clone(o.checks), func(id string) bool { return !slices.Contains(o.partly, id) })
+	}
+	return o.checks
 }
 
 // keepApplicable keeps the detections of ids o checks for the content. One
@@ -218,6 +233,7 @@ func (o *outcome) keepApplicable() {
 	}
 	o.dets = kept
 	if len(stray) > 0 {
+		o.partly = nil // a failure of the whole check
 		slices.Sort(stray)
 		o.err = errors.Join(o.err, fmt.Errorf("found %s, which its configured detections do not list", strings.Join(slices.Compact(stray), ", ")))
 	}
@@ -274,6 +290,9 @@ gather:
 	}
 	for i := range outs {
 		o := &outs[i]
+		if p := (*partlyChecked)(nil); errors.As(o.err, &p) && o.err == error(p) {
+			o.partly = p.ids
+		}
 		o.keepApplicable()
 		if o.err != nil {
 			o.err = fmt.Errorf("%s: %w", o.b.Name(), o.err)
@@ -314,9 +333,12 @@ func (s *Server) merge(outs []outcome, readsCoverage bool) (*pluginv1.DetectResp
 	someAnswered := false
 	for _, o := range outs {
 		resp.Detections = append(resp.Detections, o.dets...)
-		if o.err == nil {
+		failed := o.failed()
+		if len(failed) < len(o.checks) {
 			someAnswered = true
-			for _, id := range o.checks {
+		}
+		for _, id := range o.checks {
+			if !slices.Contains(failed, id) {
 				answered[id] = true
 			}
 		}
@@ -328,7 +350,7 @@ func (s *Server) merge(outs []outcome, readsCoverage bool) (*pluginv1.DetectResp
 			continue
 		}
 		covered := true
-		for _, id := range o.checks {
+		for _, id := range o.failed() {
 			if !answered[id] {
 				covered, unchecked[id] = false, true
 			}
