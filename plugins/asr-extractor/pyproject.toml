@@ -7,7 +7,7 @@ license = "Apache-2.0"
 dependencies = [
   "cigua-sdk",
   "faster-whisper==1.2.1",
-  "av==19.0.2",
+  "av==19.1.0",
   "numpy==2.5.5",
 ]
 
