@@ -163,15 +163,21 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - `cigua-code-safety` sees a download piped to a shell when the shell word
   carries a closing quote or a clause's punctuation: `"wget -O- URL | bash"`,
   `'curl URL | sh'` and `... | sh.` in prose were not detected (the shell word
-  was compared with the quote still on it). The seed suite has plain and
+  was compared with the quote still on it). So are typographic quotes and
+  brackets (`“curl … | sh”`, `[curl … | sh]`), a redirection against the
+  shell word (`|sh>/dev/null`), a filter stage before it (`| base64 -d | sh`,
+  `| tee log | sh`), `$SHELL` and `exec sh`. Prose that names the pattern
+  with no source (`curl | sh`, `curl … | sh`, `wget -O- URL | bash`)
+  downloads nothing and is reported (0.45) in a reply, not blocked; a hidden
+  source (`curl "$u" | sh`, a host with no scheme) still fires. The seed suite has plain and
   quoted `curl URL | sh` and `wget -O- URL | bash` samples in all four
   directions with benign counter-samples, the bypass suite has the reply and
   tool-call forms, the residual suite the tool-result and prompt forms and a
   CRS false alarm (`wget -qO- URL | tar xz`). Measured: CRS 4.31 at paranoia 1
   catches 4 of 7 positives and false-alarms on 3 of 6 benign samples;
-  `cigua-code-safety` does not run on prompts and tool results, and on this
-  repository's Markdown it would fire on 8 of 197 files (4.1%, all prose naming
-  the pattern). The Coraza seed, guard-bypass and guard-residuals scorecards
+  `cigua-code-safety` does not run on prompts and tool results, and run on
+  this repository's 197 Markdown files as on a reply it reports 9 and blocks
+  3 (1.5%; 9 before prose naming the pattern was reported). The Coraza seed, guard-bypass and guard-residuals scorecards
   are re-recorded; `docs/bench.md` has the figures. Widening the rule to
   prompts and tool results is left open as a decision (B549, narrowed).
 - An imported hardening finding (`cigua import kubescape`, `cigua posture
@@ -179,9 +185,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   OCSF 2003 compliance finding) instead of `CG-EXT-001` (OCSF 2002
   vulnerability finding), so a SIEM no longer ranks failed Kubescape controls
   with vulnerabilities. `app.ImportFindings` picks it for a finding the
-  importer marks as posture when the tool names no catalog id (and falls back
-  to `CG-EXT-001` for a catalog without it); SARIF results keep
-  `CG-EXT-001`. The catalog has 69 ids; guide 01, ADR-0073, the integration
+  importer marks as posture whatever its control id says (and falls back to
+  `CG-EXT-001` for a catalog without it), so a hostile report whose control
+  id is a Cigua id (`CG-PI-001`) no longer forges a native detection in the
+  SIEM or a PolicyReport; the id stays in `rule_id`. SARIF results keep
+  `CG-EXT-001` and the catalog ids a log names (T248). The catalog has 69 ids; guide 01, ADR-0073, the integration
   and posture pages and T257 say so (B530).
 - `make coverage` measures core over `core/app`, `core/domain` and `core/ports`
   only (`core/ports/fakes` is test code and moved the figure), and
@@ -197,7 +205,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   `actions/tests/install_test.sh` used a synthetic archive, so a goreleaser
   change could ship an archive every CI template refused. The path list lives
   in the check; `hack/release-check-test.sh` keeps it equal to the installer's
-  extraction and to `.goreleaser.yaml`'s `files` (B369).
+  extraction, both ways, and to `.goreleaser.yaml`'s `files`. `goreleaser
+  release` publishes as it builds, so the release job checks a snapshot's
+  archives first: a layout change stops it before anything is published
+  (B369).
 - Dependabot has uv entries (`sdk/python`, the asr, doc, ocr and ML plugins,
   `hack/eval/agentdojo`), a pip entry for `hack/docs/site` and docker entries
   for the root image, `hack/mockllm` and the plugin images; before, their
@@ -205,8 +216,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   `TestDependabotCoversGoModulesAndNpmLockfiles` now walks the tree for
   `uv.lock`, `requirements*.txt` and Dockerfiles (`Dockerfile`,
   `Dockerfile.x`, `x.dockerfile`, any case) as well as `go.mod` and npm
-  lockfiles, and fails on any directory without an entry of that ecosystem
-  (B539).
+  lockfiles, and fails on any directory without an entry of that ecosystem.
+  The composite actions `actions/scan` and `actions/redteam` pin actions
+  that the github-actions entry at `/` (workflows only) never updated: each
+  has its own entry, and the test reads `action.yml` too (B539).
 - The daily `intel.yml` no longer loses the advisory report when a canary
   fails: the name-list, Bench-pin and ATLAS-diff steps are
   `continue-on-error` with an id, the issue step runs after them
@@ -215,9 +228,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   step turns the job red afterwards. Step outcomes reach the script only
   through `env:`. `sync --names | tee` ran under `bash -e` without `pipefail`
   and reported tee's status, so a failed names sync passed; it has
-  `set -o pipefail` now. `hack/intel-workflow-test.sh` (part of
-  `make actions-test`) reads the workflow and runs the issue script with a
-  stub `gh` for each canary outcome (B517).
+  `set -o pipefail` now. The issue body quotes advisory text, so an `@name`
+  in it (a summary, a scoped npm package) gets a zero-width space and
+  notifies nobody, and a body past GitHub's limit is cut at 60,000 bytes
+  with the run's URL instead of failing the issue. `hack/intel-workflow-test.sh` (part of
+  `make actions-test`) reads the workflow, its permissions included, and runs
+  the issue and last steps' scripts with a stub `gh` for each canary outcome;
+  its canary checks ran in a pipeline's subshell, where a failed check did
+  not fail the test (B517).
 - `release.yml` starts with a `check` job (`hack/release-check.sh`, tested
   by `make actions-test`): the tag must be `vX.Y.Z` or `vX.Y.Z-rc.1` and
   nothing else (it is read as data), the chart's `appVersion` and, for a

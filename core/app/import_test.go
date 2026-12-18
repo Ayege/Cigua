@@ -89,12 +89,17 @@ func TestImportedHardeningFindingsAreCompliance(t *testing.T) {
 		in   ports.ImportedFinding
 		want domain.DetectionID
 	}{
-		"posture category, no catalog id":            {withBoth, ports.ImportedFinding{RuleID: "C-0057", Finding: posture}, DetectionImportedPosture},
-		"posture category, a tag that is not an id":  {withBoth, ports.ImportedFinding{RuleID: "C-0057", Tags: []string{"CG-NOPE-001"}, Finding: posture}, DetectionImportedPosture},
-		"no category (SARIF)":                        {withBoth, ports.ImportedFinding{RuleID: "B301"}, DetectionImported},
-		"another category":                           {withBoth, ports.ImportedFinding{RuleID: "B301", Finding: domain.Finding{Category: domain.CategorySupplyChain}}, DetectionImported},
-		"posture category, a rule id in the catalog": {withBoth, ports.ImportedFinding{RuleID: "CG-POS-001", Finding: posture}, "CG-POS-001"},
-		"posture category, catalog without the id":   {withoutPosture, ports.ImportedFinding{RuleID: "C-0057", Finding: posture}, DetectionImported},
+		"posture category, no catalog id":           {withBoth, ports.ImportedFinding{RuleID: "C-0057", Finding: posture}, DetectionImportedPosture},
+		"posture category, a tag that is not an id": {withBoth, ports.ImportedFinding{RuleID: "C-0057", Tags: []string{"CG-NOPE-001"}, Finding: posture}, DetectionImportedPosture},
+		"no category (SARIF)":                       {withBoth, ports.ImportedFinding{RuleID: "B301"}, DetectionImported},
+		"another category":                          {withBoth, ports.ImportedFinding{RuleID: "B301", Finding: domain.Finding{Category: domain.CategorySupplyChain}}, DetectionImported},
+		// A hostile report whose control id or tag is a catalog id does not
+		// pass its finding off as a native detection.
+		"posture category, a rule id in the catalog":   {withBoth, ports.ImportedFinding{RuleID: "CG-PI-001", Finding: posture}, DetectionImportedPosture},
+		"posture category, a tag in the catalog":       {withBoth, ports.ImportedFinding{RuleID: "C-0057", Tags: []string{"CG-PI-001"}, Finding: posture}, DetectionImportedPosture},
+		"posture category, catalog id, no CG-EXT-002":  {withoutPosture, ports.ImportedFinding{RuleID: "CG-PI-001", Finding: posture}, DetectionImported},
+		"no category, a rule id in the catalog (T248)": {withBoth, ports.ImportedFinding{RuleID: "CG-PI-001"}, "CG-PI-001"},
+		"posture category, catalog without the id":     {withoutPosture, ports.ImportedFinding{RuleID: "C-0057", Finding: posture}, DetectionImported},
 	} {
 		t.Run(name, func(t *testing.T) {
 			uc := &ImportFindings{Importer: importerOf(tc.in), Catalog: tc.cat, Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}

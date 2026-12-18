@@ -133,6 +133,17 @@ jobs:
           elif [ ! -s failed.md ]; then
             echo "nothing new or first run"; exit 0
           fi
+          # The report quotes advisory text: an @name in a summary or a scoped
+          # npm package would notify that account, so a zero-width space
+          # follows each @; and GitHub refuses a body over 65,536 characters,
+          # so the body is cut at 60,000 bytes (the canary section comes first).
+          zw=$(printf '\342\200\213')
+          sed "s/@\([A-Za-z0-9_-]\)/@$zw\1/g" body.md > body.tmp && mv body.tmp body.md
+          if [ "$(wc -c < body.md)" -gt 60000 ]; then
+            head -c 60000 body.md > body.tmp
+            printf '\n\n(cut at 60000 bytes; the run summary has the whole report: %s)\n' "$RUN_URL" >> body.tmp
+            mv body.tmp body.md
+          fi
           gh issue create --repo "$GITHUB_REPOSITORY" --label threat-intel \
             --title "$title" --body-file body.md \
             || gh issue create --repo "$GITHUB_REPOSITORY" \

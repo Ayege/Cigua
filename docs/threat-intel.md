@@ -169,7 +169,7 @@ last sync time.
 | Laptop or VM | You: run `cigua intel sync` daily, for example from cron |
 | CI | The scan action with `intel: true` syncs on each run, before the gate |
 | Kubernetes (Helm, `intel.enabled=true`) | The worker refreshes advisories (`intel.syncAdvisories`, on by default) and the registry name lists (`intel.syncNames`) in a shared volume every `intel.interval` (24 hours). The guard and the console read that volume. Add packages beyond the watchlist, such as the ones your MCP servers launch, with `intel.advisoryPackages` (`ECOSYSTEM:NAME`). The worker needs egress to `api.osv.dev`, `pypi.org` and `registry.npmjs.org`, or mirrors |
-| The Cigua project | A daily workflow syncs, checks the Bench datasets for new samples, compares the catalog's MITRE ATLAS mappings with the latest ATLAS release, and opens one GitHub issue listing what is new. A canary step that fails (names, Bench pins, ATLAS) does not stop the issue: it is listed there and the job ends red |
+| The Cigua project | A daily workflow syncs, checks the Bench datasets for new samples, compares the catalog's MITRE ATLAS mappings with the latest ATLAS release, and opens one GitHub issue listing what is new. A canary step that fails (names, Bench pins, ATLAS) does not stop the issue: it is listed there and the job ends red. An `@name` in the quoted advisory text notifies nobody, and a body past GitHub's limit is cut at 60,000 bytes |
 
 ## How detection logic stays current
 
@@ -223,11 +223,12 @@ Cigua follows the same practice for its own code:
 
 - CI runs `govulncheck` on every shipped binary (`make vuln`) and fails on a
   reachable known vulnerability.
-- Dependabot updates Go modules, GitHub Actions, the npm packages
+- Dependabot updates Go modules, GitHub Actions (the workflows and the
+  composite actions in `actions/`), the npm packages
   (`sdk/typescript`, `console/backstage-plugin-cigua`), the uv and pip
   projects and the Dockerfiles weekly; a maturity-gate test fails on a
-  `go.mod`, lockfile, requirements file or Dockerfile whose directory has no
-  entry.
+  `go.mod`, lockfile, requirements file, Dockerfile or `action.yml` whose
+  directory has no entry.
 - Releases are signed with cosign and carry SLSA provenance and SBOMs.
 
 Report a vulnerability in Cigua privately, as described in
