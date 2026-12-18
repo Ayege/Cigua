@@ -32,8 +32,13 @@ whether unsigned policy is accepted and where the files are.
    serve it.
 2. **Query and approver keys only.** An application key acts as an agent,
    and the agent is the adversary (T151): it is answered 403. No key, a
-   wrong key, and a key with anything added (a trailing space, another
-   case of `Bearer`) are answered 401. A guard with no keys configured
+   wrong key, and a key with anything added inside the header value (a
+   doubled space, another case of `Bearer`, a second key after a comma)
+   are answered 401. The key check is the Scan API's own
+   (`API.authenticated`), as on every `/v1` route: HTTP drops whitespace
+   around a header value, so a trailing space does not change the key, and
+   a bare token without `Bearer ` is read as the token. With two
+   `Authorization` headers the first counts. A guard with no keys configured
    (keyless loopback, or `-allow-unauthenticated-scan-api`) answers 401 as
    well: the route never answers an unauthenticated caller, so set
    `CIGUA_QUERY_KEYS` to read it. `HEAD` takes the same check; other
@@ -78,13 +83,21 @@ whether unsigned policy is accepted and where the files are.
    keeps it ready, as ADR-0045 decided: the bundles in effect did not
    change. The policy facts moved to `/v1/status`; CG-POS-027 is read
    there (a bundle with `signed: false`), in `cigua_policy_bundles_unsigned`
-   and as a posture finding.
+   and as a posture finding. The guard's `/metrics` (port 9090) needs no
+   key either, and the chart's NetworkPolicy admits any peer to it: it
+   still shows whether a directory runs unsigned
+   (`cigua_policy_bundles_unsigned`) and refused reloads by reason
+   (`cigua_policy_bundle_rejected_total{reason}`), without paths.
 
 ## Consequences
 
 - `cigua coverage --scan-api URL` reads `default_profile` and
   `reasoning_bind` from the guard (B309, B247); the console's deployment
-  trust card (B306) reads the same answer in a later change.
+  trust card (B306) reads the same answer in a later change. The report
+  trusts the guard it is pointed at, which https authenticates: a server
+  that answers in its place can pick which profile of `--config` is rated,
+  though never one `--config` does not hold, and `reasoning_bind: true`
+  only gives the rating the report assumes without the flag.
 - A reader that parsed `/readyz` for `policy` or `coverage_gaps` must call
   `/v1/status` with a query key. No shipped reader did: the chart probes the
   guard over gRPC and its liveness on `/healthz`.

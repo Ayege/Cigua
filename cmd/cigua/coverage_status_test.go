@@ -125,6 +125,29 @@ func TestCoverageScanAPIDoesNotFollowARedirect(t *testing.T) {
 	}
 }
 
+// The query key goes over https, or http to a loopback address: a name
+// that only looks local is refused before any connection, and a guard that
+// echoes the key in its refusal does not get it printed.
+func TestCoverageScanAPIKeepsTheKey(t *testing.T) {
+	const secret = "q-secret-7f3a"
+	base := []string{"coverage", "--config", coverageConfig(t), "--bench", "", "--plugin-index", ""}
+	key := map[string]string{"CIGUA_QUERY_KEY": secret}
+	for _, u := range []string{"http://localhost.evil.example:1", "http://127.0.0.1.nip.io:1", "http://0.0.0.0:1", "http://192.0.2.1:1", "http://u:p@127.0.0.1:1"} {
+		code, out := runCLIEnv(t, key, append(base, "--scan-api", u)...)
+		if code != 2 || strings.Contains(out, secret) || strings.Contains(out, "CG-TOX-001") || strings.Contains(out, "unavailable") {
+			t.Errorf("%s: exit %d\n%s", u, code, out)
+		}
+	}
+	echo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "refused " + r.Header.Get("Authorization")})
+	}))
+	t.Cleanup(echo.Close)
+	if code, out := runCLIEnv(t, key, append(base, "--scan-api", echo.URL)...); code != 2 || strings.Contains(out, secret) || !strings.Contains(out, "403") {
+		t.Errorf("echoing guard: exit %d\n%s", code, out)
+	}
+}
+
 // B247: CG-AG-009 is deterministic only while the guard binds reasoning
 // items; with --scan-api the guard's reasoning_bind decides, without it the
 // output says the binding was assumed on.

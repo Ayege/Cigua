@@ -1045,7 +1045,9 @@ https, or http to loopback, and no redirect is followed); a name its
 deterministic only when `reasoning_bind` is true, and not covered when the
 guard runs with `-reasoning-bind=false` (B247). Without the flag it rates
 the profile named `default` with reasoning binding on, and says in its
-output that it assumed both.
+output that it assumed both. The report believes the guard it is pointed
+at: a server answering in its place can choose which profile of `--config`
+is rated, so point it at your guard over https.
 
 ## Scan API authentication
 
