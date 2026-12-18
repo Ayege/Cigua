@@ -27,6 +27,19 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   whose identity record has a bound of its own (ADR-0041 amendment 7, T166,
   T246, T271, B505).
 
+### Security (session bound fails closed, 2026-12-17)
+
+- A turn whose session the store refuses because its identity holds
+  `-session-max-per-agent` live sessions gets the new detection `CG-MT-004`.
+  Unlisted, it takes the profile's default action (block by default);
+  callers without an identity, who share one bound, are flagged, so one
+  client's flood does not block the others. A profile rule for `CG-MT-004`
+  sets the action. A refused session also records its blocks for the
+  identity's probing (`CG-MT-002`). **Upgrade note:** an identified caller
+  past the bound is now blocked; raise the bound or add a `CG-MT-004` rule
+  with action `flag` for an app identity that serves many users (ADR-0036
+  amendment, T166, B505).
+
 ### Security (flow control and URL parsing, 2026-12-17)
 
 - An allow rule's argument constraint takes `explain: required`. After

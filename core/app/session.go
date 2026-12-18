@@ -68,6 +68,7 @@ func (s *AssessSession) storeErr(err error) error {
 type sessionTurn struct {
 	pol             domain.SessionPolicy
 	agent, key, idK string
+	bound           bool // the session key was refused at the agent's bound (CG-MT-004)
 	facts           domain.SessionFacts
 }
 
@@ -126,8 +127,9 @@ func (s *AssessSession) Assess(ctx context.Context, p domain.Profile, c domain.C
 		switch {
 		case errors.Is(err, ports.ErrLimit):
 			// The agent is at its session bound: this session is not
-			// assessed, but the identity still counts its blocks.
-			serr, t.key = s.storeErr(err), ""
+			// assessed, so the turn gets CG-MT-004 for the profile to decide
+			// (fail closed); the identity still counts its blocks.
+			serr, t.key, t.bound = s.storeErr(err), "", true
 		case err != nil:
 			return nil, nil, s.storeErr(err)
 		}
@@ -149,7 +151,12 @@ func (s *AssessSession) Assess(ctx context.Context, p domain.Profile, c domain.C
 		}
 		t.facts.IdentityBlocks = len(st.Blocks)
 	}
-	return s.trips(c, t.facts, pol, pii), t, serr
+	out := s.trips(c, t.facts, pol, pii)
+	if t.bound {
+		out = append(out, domain.Detection{ID: domain.DetectionSessionBound, Score: 1, Detector: domain.SessionDetector,
+			Message: "this identity holds as many live sessions as allowed (-session-max-per-agent); this session is not assessed across turns"})
+	}
+	return out, t, serr
 }
 
 // Provider-held conversations (B25). With the OpenAI Responses API a request
@@ -405,5 +412,5 @@ func sessionInput(t *sessionTurn) map[string]any {
 	}
 	f := t.facts
 	return map[string]any{"turns": f.Turns, "suspicious": f.Suspicious, "rise": f.Rise, "blocks": f.Blocks,
-		"identity_blocks": f.IdentityBlocks, "exfil": f.Exfil}
+		"identity_blocks": f.IdentityBlocks, "exfil": f.Exfil, "anonymous": t.agent == ""}
 }

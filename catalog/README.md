@@ -33,6 +33,10 @@ frameworks (Phase 20, [compliance.md](../docs/compliance.md)).
 implemented by the guard's built-in detectors (`core/app/exfil.go`,
 `pkgguard.go`, `codesafety.go`, `promptleak.go`); see
 [runtime-guard.md](../docs/runtime-guard.md#built-in-detectors).
+`CG-MT-004` (a session the store cannot track, its identity at
+`-session-max-per-agent`) comes from the session detector `cigua-session`;
+unlisted it takes the profile's default action, except for callers without
+an identity, which it flags (`runtime.rego`, B505, `TestSessionBoundEntry`).
 `CG-AG-009` (an encrypted reasoning item not issued to the request's agent,
 session and model) comes from the guard's reasoning binding
 (`adapters/inbound/guard/reasoning.go`, ADR-0049). It maps to `LLM01:2025`,

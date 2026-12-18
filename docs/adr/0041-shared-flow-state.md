@@ -221,12 +221,11 @@ exfiltration were off for every agent.
 3. **Alert.** The chart's PrometheusRule has `CiguaSessionStoreErrors`
    (`cigua_session_store_errors_total` above 0 for 10 minutes).
 
-Residuals: an identity past its bound has its own new sessions decided
-turn by turn (fail open), so a flooding identity evades session signals in
-the sessions it opens after the flood; whether it should fail closed
-instead (a detection its profile acts on, as `CG-AG-009` for reasoning
-items) is a decision for the maintainer. Callers without an identity
-share one bound. A dropped index record under-counts until its keys
+Residuals: an identity past its bound had its own new sessions decided
+turn by turn (fail open), so a flooding identity evaded session signals in
+the sessions it opened after the flood. Decided 2026-12-17 (maintainer):
+fail closed, with `CG-MT-004` (ADR-0036 amendment of that date). Callers
+without an identity share one bound. A dropped index record under-counts until its keys
 expire. Tests: `TestSessionsPerAgentContract`, `TestMemoryPerAgentContract`,
 `TestSessionsSeenPerAgent`, `TestFullSessionBucketDropsOldest`,
 `TestSessionFloodByOneIdentity`, `hack/chart-prometheus-rule-test.sh`.

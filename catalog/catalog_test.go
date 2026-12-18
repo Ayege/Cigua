@@ -311,3 +311,20 @@ func TestDeprecatedControlsPointAtReplacements(t *testing.T) {
 		t.Errorf("%d deprecated controls for %d ATLAS aliases", n, len(ATLASAliases()))
 	}
 }
+
+// CG-MT-004 (B505): a turn whose session the store cannot track because
+// its identity holds as many live sessions as allowed. Flooding sessions to
+// switch the multi-turn checks off evades prompt-injection detection
+// (LLM01) and consumes the store without bound (LLM10:2025, LLM06:2026
+// Unbounded Consumption). Hand-built expectations.
+func TestSessionBoundEntry(t *testing.T) {
+	e, ok := Default().Lookup(domain.DetectionSessionBound)
+	if !ok {
+		t.Fatal("CG-MT-004 is not in the catalog")
+	}
+	if e.Category != "multi_turn" || e.DefaultSeverity != domain.SeverityMedium || e.OCSFClass != 2004 ||
+		!slices.Equal(e.OWASPLLM, []string{"LLM01:2025", "LLM10:2025"}) || !slices.Equal(e.OWASPLLM2026, []string{"LLM01:2026", "LLM06:2026"}) ||
+		!slices.Equal(e.Directions, domain.Directions()) {
+		t.Fatalf("CG-MT-004: %+v", e)
+	}
+}

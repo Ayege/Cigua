@@ -73,6 +73,7 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 | `CG-MT-001` | Multi-turn escalation (suspicious turns with rising scores) | high | `PROMPT`, `RESPONSE` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` |  | `AML.T0054` |
 | `CG-MT-002` | Probing after blocks (repeated blocked prompts in a session or from an identity) | high | `PROMPT` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` |  |  |
 | `CG-MT-003` | Conversation history held at the provider (earlier turns not inspected with the request) | low | `PROMPT` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` |  |  |
+| `CG-MT-004` | Session not tracked: the identity holds as many live sessions as allowed | medium | `PROMPT`, `RESPONSE`, `TOOL_CALL`, `TOOL_RESULT` | 2004 Detection Finding | `LLM01:2025`, `LLM10:2025` | `LLM01:2026`, `LLM06:2026` |  |  |
 
 ## prompt_injection
 

@@ -19,7 +19,7 @@ run_expect 0 bash -c "./bin/cigua catalog | grep -E 'CG-SC-001|CG-SC-008'"
 contains "CG-SC-001   critical  supply_chain     Unsafe deserialization in model file  [LLM03:2025 LLM04:2025 LLM04:2026 LLM05:2026 ASI04 AML.T0011.000 AML.T0010 AML.T0148]"
 contains "CG-SC-008   critical  supply_chain     MCP tool poisoning (instructions hidden in tool metadata)  [LLM01:2025 LLM01:2026 ASI04 AML.T0110.000]"
 run_expect 0 ./bin/cigua catalog
-[ "$(wc -l <<<"$OUT" | tr -d ' ')" = 67 ] || fail "want 67 catalog ids"
+[ "$(wc -l <<<"$OUT" | tr -d ' ')" = 68 ] || fail "want 68 catalog ids"
 
 step "4. understand the gate"
 run_expect 0 bash -c './bin/cigua scan examples/vulnerable-agent-repo > /dev/null 2>&1; echo "exit code: $?"'
