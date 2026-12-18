@@ -536,6 +536,43 @@ class StructuralTest(ContentSniffingTest):
                 for name, data in self.template_files(tpl):
                     self.assertCritical(name, data)
 
+    def test_template_names_built_with_filters(self):
+        # B376: Jinja builds a name with literal-only filter chains (join,
+        # format, replace, reverse, lower, upper) and from parts set in
+        # separate {% set %} statements.
+        with limits(MAX_TEMPLATE=8192):
+            for tpl in TEMPLATE_FILTER_EVASIONS:
+                for name, data in self.template_files(tpl):
+                    self.assertCritical(name, data)
+
+    def test_template_subscript_chain_is_bounded(self):
+        # B376: names built from parts are read in one pass over the tokens,
+        # at most MAX_TEMPLATE_TOKENS per file (about 3 s at worst); past
+        # it the file fails closed. The 16 MiB subscript chain took 9 s.
+        import time
+        chain = "{{ x" + "['a']" * (scanner.MAX_TEMPLATE // 5) + " }}"
+        for tpl, want in ((chain, [("CG-SC-001", "high")]),
+                          ("{{ " + "(" * 2_000_000 + "'a'" + ")" * 2_000_000 + " }}", [("CG-SC-001", "high")]),
+                          ("{{ x" + "['a']" * 300_000 + " }}", []),
+                          ("{% set a = 'xx' %}" + "{% set a = a ~ a %}" * 100_000 + "{{ x|attr(a) }}", []),
+                          ("{{ " + "('a'|lower)" * 100_000 + " }}", [])):
+            start = time.monotonic()
+            with limits(MAX_TEMPLATE=len(tpl) + 1):
+                got = self.scan_files({"m/chat_template.jinja": tpl})
+            self.assertEqual(got, want, tpl[:30])
+            self.assertLess(time.monotonic() - start, 10, tpl[:30])
+        # A fold cannot build a huge value: a width, a replace or a join
+        # past the bound is not folded, and a value is kept to MAX_LITERAL.
+        start = time.monotonic()
+        tpl = ("{{ ('%999999999s'|format('a')) ~ ('%.999999999f' % ('1',)) }}{{ ('" + "a" * 1000 + "'|replace('a', '"
+               + "b" * 100_000 + "')) }}{{ (('" + "a" * 200 + "',) * 9)|join('" + "c" * 100_000 + "') }}")
+        self.assertEqual(scanner.template_escape(tpl), "")
+        self.assertLess(time.monotonic() - start, 1)
+        # Over budget in a GGUF or a tokenizer config fails closed too.
+        with limits(MAX_TEMPLATE_TOKENS=10):
+            for name, data in self.template_files("{{ x" + "['a']" * 20 + " }}"):
+                self.assertIn(("CG-SC-001", "high"), self.scan(name, data), name)
+
     def test_real_chat_templates_stay_clean(self):
         with limits(MAX_TEMPLATE=8192):
             for tpl in BENIGN_TEMPLATES:
@@ -641,6 +678,33 @@ TEMPLATE_EVASIONS = (
     "{{ '}}' ~ lipsum|attr('__glo'~'bals__') }}",
     "{{ {'a': {'b': 1}} ~ lipsum|attr('__glo'~'bals__') }}",
     "{# '}} #}{{ lipsum|attr('__glo'~'bals__') }}",
+)
+
+TEMPLATE_FILTER_EVASIONS = (
+    "{{ lipsum|attr(('__glo', 'bals__')|join) }}",
+    "{{ lipsum|attr(['__glo', 'bals', '__']|join('')) }}",
+    "{{ lipsum|attr('%sglobals%s'|format('__', '__')) }}",
+    "{{ lipsum|attr('__gloXals__'|replace('X', 'b')) }}",
+    "{{ lipsum|attr('__slabolg__'|reverse) }}",
+    "{{ lipsum|attr('__GLOBALS__'|lower) }}",
+    "{{ x.os|attr('POPEN'|lower)('id') }}",
+    "{{ lipsum|attr(('__glo' ~ 'BALS__'|lower)) }}",
+    "{{ lipsum|attr('__glo' ~ ('slab'|reverse) ~ '__') }}",
+    "{{ lipsum|attr(('_', '_glo')|join ~ 'bals__') }}",
+    "{% set a = '__glo' %}{% set b = 'bals__' %}{{ lipsum|attr(a ~ b) }}",
+    "{% set a = '__glo' %}{% set a = a ~ 'bals__' %}{{ lipsum|attr(a) }}",
+    "{% set p = ('po', 'pen')|join %}{{ x.os|attr(p)('id') }}",
+    "{%- set a = '__glo' -%}{%- set b = 'SLAB'|lower|reverse -%}{{ lipsum[a ~ b ~ '__'] }}",
+    "{% set a %}__glo{% endset %}{% set b %}bals__{% endset %}{{ lipsum|attr(a ~ b) }}",
+    "{{ lipsum|attr('__GLOBALS__'.lower()) }}",
+    "{{ lipsum|attr(''.join(['__glo', 'bals__'])) }}",
+    "{{ lipsum|attr('__slabolg__'[::-1]) }}",
+    "{{ lipsum|attr('%sglobals%s' % ('__', '__')) }}",
+    "{{ lipsum|attr('%sglobals__' % '__') }}",
+    "{{ lipsum|attr(('" + "A" * 300 + "' ~ '__glo' ~ 'bals__')[300:]) }}",
+    "{{ " + "(" * 50 + "lipsum|attr('__glo' ~ 'bals__'|lower)" + ")" * 50 + " }}",
+    "{% set ns = namespace(a='') %}{% set ns.a = '__glo' %}{{ lipsum|attr(ns.a ~ 'bals__') }}",
+    "{% with a = '__glo' %}{{ lipsum|attr(a ~ 'bals__') }}{% endwith %}",
 )
 
 # Shaped like the templates Llama 3.1, Qwen 2.5 and Mistral ship: string
