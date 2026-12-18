@@ -3,6 +3,7 @@ package guardrails
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -130,16 +131,23 @@ func collect(ctx context.Context, calls []check) ([]*pluginv1.Detection, error) 
 	})
 	failed := 0
 	var first error
+	var partly []*partlyChecked
 	for _, err := range errs {
 		if err != nil {
 			failed++
 			if first == nil {
 				first = err
 			}
+			if p, ok := err.(*partlyChecked); ok {
+				partly = append(partly, p)
+			}
 		}
 	}
 	if failed == 0 {
 		return out, nil
+	}
+	if len(partly) == failed {
+		return out, mergePartly(partly...) // every failure read in part only
 	}
 	return out, fmt.Errorf("%d of %d requests failed, first: %w", failed, len(calls), first)
 }
@@ -158,6 +166,19 @@ func (p *partlyChecked) Error() string {
 }
 
 func (p *partlyChecked) Unwrap() error { return p.why }
+
+// mergePartly is the one partlyChecked of several: every id once, and every
+// reason once.
+func mergePartly(ps ...*partlyChecked) *partlyChecked {
+	var ids, whys []string
+	for _, p := range ps {
+		ids = append(ids, p.ids...)
+		whys = append(whys, p.why.Error())
+	}
+	slices.Sort(ids)
+	slices.Sort(whys)
+	return &partlyChecked{ids: slices.Compact(ids), why: errors.New(strings.Join(slices.Compact(whys), "; "))}
+}
 
 // urlRest is what a match takes past a scheme or a host. It stops at a
 // character no URL holds unencoded, at one that separates the URLs of a list

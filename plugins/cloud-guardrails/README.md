@@ -156,10 +156,14 @@ jailbreak, malicious URI, CSAM, responsible AI, and Sensitive Data Protection
 (inspect, de-identify and redact results; the detection names the info types,
 never the data). Prompt injection and jailbreak are one filter, reported as
 `CG-PI-001` (`CG-PI-003` for tool results and responses), so Model Armor does not claim
-`CG-PI-002` and coverage does not count it for that id. The backend fails when `invocationResult` is not `SUCCESS`,
-when a filter reports anything but `EXECUTION_SUCCESS` (for example "Detection
-skipped as token limit exceeded", or a language a region does not support),
-when a filter for a listed id has no result (above), or when the reply says a
+`CG-PI-002` and coverage does not count it for that id. A filter that reports
+anything but `EXECUTION_SUCCESS` (for example "Detection skipped as token limit
+exceeded", or a language a region does not support), or that a template lacks
+while its id is listed (above), leaves only its own id unchecked: the guard's
+failure mode applies to that id, the ids of the filters that ran stand, and
+a log line names the filter. The whole backend fails when `invocationResult`
+is not `SUCCESS` (`PARTIAL` counts when a filter did not run), when a filter
+with no catalog id (the virus scan) did not run, or when the reply says a
 filter matched that the plugin cannot map.
 Detections from the filters that did run are kept.
 

@@ -487,10 +487,13 @@ func (m *ModelArmor) Check(ctx context.Context, in Input) ([]*pluginv1.Detection
 	dets, err := perPart(ctx, parts, func(ctx context.Context, part string) ([]*pluginv1.Detection, error) {
 		return m.sanitize(ctx, tok, in.Direction, want, part)
 	})
-	switch {
-	case partly != nil && err == nil:
+	switch p, isPartly := err.(*partlyChecked); {
+	case partly == nil:
+	case err == nil:
 		err = partly
-	case partly != nil:
+	case isPartly:
+		err = mergePartly(p, partly.(*partlyChecked))
+	default:
 		err = errors.Join(err, partly) // a failure of the whole check
 	}
 	return dets, err
@@ -530,13 +533,14 @@ func (m *ModelArmor) sanitize(ctx context.Context, tok string, dir pluginv1.Dire
 	sort.Strings(names)
 	var (
 		out     []*pluginv1.Detection
-		skipped []string
+		skipped []armorSkip
 	)
-	// read reports a match. For a filter the request needs, it also records
-	// one that neither matched nor ran; for the others (the injection filter
-	// on system instructions, a filter for an id not listed) only a match
-	// counts, and Detect drops it or reports it as outside the list.
-	read := func(name string, needed bool, s *armorState) bool {
+	// read reports a match. For a filter the request needs (needed, for id),
+	// it also records one that neither matched nor ran; for the others (the
+	// injection filter on system instructions, a filter for an id not listed)
+	// only a match counts, and Detect drops it or reports it as outside the
+	// list. A filter with no catalog id (the virus scan) has id "".
+	read := func(name, id string, needed bool, s *armorState) bool {
 		if s == nil {
 			return false
 		}
@@ -548,23 +552,23 @@ func (m *ModelArmor) sanitize(ctx context.Context, tok string, dir pluginv1.Dire
 			if len(s.MessageItems) > 0 {
 				why = s.MessageItems[0].Message
 			}
-			skipped = append(skipped, strings.TrimSpace(name+" did not run: "+why))
+			skipped = append(skipped, armorSkip{id, strings.TrimSpace(name + " did not run: " + why)})
 		}
 		return false
 	}
 	need := func(id string) bool { return slices.Contains(want, id) }
 	for _, name := range names {
 		f := filters[name]
-		if read(name, need(injectionID(dir)), f.PI) {
+		if read(name, injectionID(dir), need(injectionID(dir)), f.PI) {
 			out = append(out, det("modelarmor", injectionID(dir), confidence(f.PI.ConfidenceLevel), "prompt injection or jailbreak"))
 		}
-		if read(name, need(idURL), f.URI) {
+		if read(name, idURL, need(idURL), f.URI) {
 			out = append(out, det("modelarmor", idURL, 0.9, "malicious URI"))
 		}
-		if read(name, need(idToxic), f.CSAM) {
+		if read(name, idToxic, need(idToxic), f.CSAM) {
 			out = append(out, det("modelarmor", idToxic, 1, "csam"))
 		}
-		if f.RAI != nil && read(name, need(idToxic), &f.RAI.armorState) {
+		if f.RAI != nil && read(name, idToxic, need(idToxic), &f.RAI.armorState) {
 			n := len(out)
 			for kind, t := range f.RAI.Types {
 				if t.matched() {
@@ -577,12 +581,12 @@ func (m *ModelArmor) sanitize(ctx context.Context, tok string, dir pluginv1.Dire
 		}
 		if f.SDP != nil {
 			for _, s := range []*armorState{f.SDP.Inspect, f.SDP.Deidentify, f.SDP.Redact} {
-				if read(name, need(idPII), s) {
+				if read(name, idPII, need(idPII), s) {
 					out = append(out, det("modelarmor", idPII, 0.9, strings.TrimSpace("sensitive data "+s.infoTypes())))
 				}
 			}
 		}
-		read(name, true, f.Virus) // no catalog id: a match is caught below
+		read(name, "", true, f.Virus) // no catalog id: a match is caught below
 	}
 	for _, filter := range []struct {
 		id, name string
@@ -594,19 +598,52 @@ func (m *ModelArmor) sanitize(ctx context.Context, tok string, dir pluginv1.Dire
 		{idPII, "Sensitive Data Protection", func(f armorFilter) bool { return f.SDP != nil }},
 	} {
 		if need(filter.id) && !slices.ContainsFunc(names, func(n string) bool { return filter.ran(filters[n]) }) {
-			skipped = append(skipped, "no "+filter.name+" result: the template does not run that filter (CIGUA_MODEL_ARMOR_DETECTIONS lists what it checks)")
+			skipped = append(skipped, armorSkip{filter.id, "no " + filter.name + " result: the template does not run that filter (CIGUA_MODEL_ARMOR_DETECTIONS lists what it checks)"})
 		}
 	}
-	res := r.SanitizationResult
-	switch {
-	case len(skipped) > 0:
-		return out, errors.New(strings.Join(skipped, "; "))
-	case res.InvocationResult != "SUCCESS":
-		return out, fmt.Errorf("invocation result %q, want SUCCESS", res.InvocationResult)
-	case res.FilterMatchState == "MATCH_FOUND" && len(out) == 0:
-		return nil, errors.New("a filter matched that this plugin cannot map")
+	return out, armorVerdict(r.SanitizationResult.InvocationResult, r.SanitizationResult.FilterMatchState, len(out), skipped)
+}
+
+// armorSkip is a filter a request needs that did not run, for the id it
+// checks ("" for one with no catalog id), and why.
+type armorSkip struct{ id, why string }
+
+// armorVerdict is what a reply says about the whole check, beyond what it
+// found (found detections). A filter that did not run leaves its own id
+// unchecked (partlyChecked) when everything else is in order: the invocation
+// is PARTIAL, as Model Armor reports it for a skipped filter, or a success
+// with a filter missing, and no match is left unexplained. A filter with no
+// id, a failed invocation, or a PARTIAL one that names no skipped filter is
+// a failure of the whole check.
+func armorVerdict(invocation, matchState string, found int, skipped []armorSkip) error {
+	var ids, whys []string
+	whole := false
+	for _, s := range skipped {
+		whys = append(whys, s.why)
+		if s.id == "" {
+			whole = true
+		} else {
+			ids = append(ids, s.id)
+		}
 	}
-	return out, nil
+	why := strings.Join(whys, "; ")
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	switch {
+	case invocation != "SUCCESS" && (invocation != "PARTIAL" || len(ids) == 0):
+		whole = true
+		whys = append(whys, fmt.Sprintf("invocation result %q, want SUCCESS", invocation))
+	case matchState == "MATCH_FOUND" && found == 0:
+		whole = true
+		whys = append(whys, "a filter matched that this plugin cannot map")
+	}
+	switch {
+	case whole:
+		return errors.New(strings.Join(whys, "; "))
+	case len(ids) > 0:
+		return &partlyChecked{ids: ids, why: errors.New(why)}
+	}
+	return nil
 }
 
 // ------------------------------------------------------ OpenAI Moderation
