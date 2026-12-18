@@ -377,3 +377,31 @@ func TestRuntimeGrants(t *testing.T) {
 		t.Fatalf("bad ttl: %d", code)
 	}
 }
+
+// B560: lifting the runtime quarantine of an agent that an AgentQuarantine
+// made by hand still holds is audited as the end of one entry, not as a
+// release, and the reply says the agent is still quarantined.
+func TestReleaseWhileAHandMadeQuarantineHoldsIsNotARelease(t *testing.T) {
+	var recs []domain.AuditRecord
+	a := &API{Principals: ParsePrincipals("bot=apptok@spiffe://acme/*", "alice=atok"),
+		Audit: func(_ context.Context, r domain.AuditRecord) error { recs = append(recs, r); return nil }}
+	srv, _ := approvalAPI(t, a)
+	q := &app.Quarantines{Clock: fakes.Clock{T: time.Unix(0, 0)}}
+	q.SetSource(func() []domain.Quarantine {
+		return []domain.Quarantine{{Agent: "spiffe://acme/bot", By: "AgentQuarantine hold", Source: "crd"}}
+	})
+	a.Engine.Quarantine = q
+	if code, _ := do(t, srv, "POST", "/v1/quarantine", "atok", `{"agent":"spiffe://acme/bot","reason":"hijack"}`); code != http.StatusCreated {
+		t.Fatalf("quarantine: %d", code)
+	}
+	code, out := do(t, srv, "DELETE", "/v1/quarantine?agent=spiffe://acme/bot", "atok", "")
+	if code != http.StatusOK || out["still_quarantined_by"] == nil {
+		t.Fatalf("release: %d %v", code, out)
+	}
+	if len(recs) != 2 || recs[1].Action != "agent.quarantine.end" || recs[1].Detail["still_held_by"] != "AgentQuarantine hold" {
+		t.Fatalf("audit records: %+v", recs)
+	}
+	if _, held := q.Get("spiffe://acme/bot"); !held {
+		t.Fatal("the AgentQuarantine must still hold the agent")
+	}
+}

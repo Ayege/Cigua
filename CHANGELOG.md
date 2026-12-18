@@ -7,6 +7,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (Kubernetes and operations, 2026-12-17)
 
+- The audit and decision logs no longer say an agent was released while
+  another quarantine still holds it. When two quarantines name one agent
+  (a runtime or playbook entry beside an `AgentQuarantine`, or two
+  resources) and one expires, is deleted or is lifted by `cigua agent
+  release`, the guard records the new decision kind `quarantine_ended` and
+  the audit action `agent.quarantine.end` with `still_held_by`;
+  `agent.release` and `released` are recorded only when no live entry is
+  left, once when two end together. An end whose holders cannot be read
+  (the shared store is down and was never read) is recorded as an end with
+  `unknown`, not as a release. `DELETE /v1/quarantine` answers
+  `still_quarantined_by` in that case (B560).
 - The chart sets the reasoning store limits: `guard.reasoning.maxItems`
   (200000), `maxPerAgent` (20000) and `ttl` (24h) render
   `-reasoning-max-items`, `-reasoning-max-per-agent` and `-reasoning-ttl` on
