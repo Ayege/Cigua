@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/ayege/cigua/core/app"
@@ -17,21 +18,38 @@ import (
 // Launch.Package, B333): npx, bunx, pnpx, uvx, uv tool run and pipx run, the
 // package managers' runners (npm exec, pnpm dlx, yarn dlx, bun x), and any
 // of them behind cmd /c, a shell, env or PowerShell. Version is empty when
-// unpinned.
+// unpinned. It is the first of PackagesFromCommand.
 func PackageFromCommand(command string, args []string) (domain.PackageRef, bool) {
+	refs := PackagesFromCommand(command, args)
+	if len(refs) == 0 {
+		return domain.PackageRef{}, false
+	}
+	return refs[0], true
+}
+
+// PackagesFromCommand returns every package the command may run: each
+// reading of each launch (Launch.Packages), when a runner flag the table
+// lacks may or may not take a value (npx --fetch-retries 3 pkg) or npx -c
+// runs a line of its own, so the inventory matches advisories against all
+// of them, not the one the command's author put first (B419 audit).
+func PackagesFromCommand(command string, args []string) []domain.PackageRef {
 	if len(args) == 0 { // command given as one string
 		f := strings.Fields(command)
 		if len(f) == 0 {
-			return domain.PackageRef{}, false
+			return nil
 		}
 		command, args = f[0], f[1:]
 	}
+	var out []domain.PackageRef
 	for _, l := range app.Launches(command, args) {
-		if eco, spec, ok := l.Package(); ok {
-			return parseSpec(eco, spec)
+		eco, specs := l.Packages()
+		for _, spec := range specs {
+			if p, ok := parseSpec(eco, spec); ok && !slices.Contains(out, p) {
+				out = append(out, p)
+			}
 		}
 	}
-	return domain.PackageRef{}, false
+	return out
 }
 
 var (

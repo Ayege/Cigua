@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestLaunchPackage (B333): the one runner table the agent-config scanner
@@ -150,6 +151,14 @@ func TestLaunchRunnerFlags(t *testing.T) {
 		{"npm", []string{"init", "--frobnicate", "x", "foo"}, []string{"create-x", "create-foo"}},
 		// After the package flag, the next word is the program, not a package.
 		{"npx", []string{"-p", "evil-pkg", "--frobnicate", "x", "bin"}, []string{"evil-pkg"}},
+		// A value in the word of its short flag and a cluster of short flags,
+		// as clap and argparse read them, and a prefix of a long flag, as
+		// argparse reads it (B419 audit).
+		{"uvx", []string{"-qp", "3.12", "evil"}, []string{"evil"}},
+		{"uvx", []string{"-qp3.12", "evil"}, []string{"evil"}},
+		{"pipx", []string{"run", "--spe=evil", "cowsay"}, []string{"evil"}},
+		{"pipx", []string{"run", "--spe", "evil", "cowsay"}, []string{"evil"}},
+		{"pipx", []string{"run", "--p=3.12", "evil"}, []string{"evil"}},
 	} {
 		ls := Launches(c.cmd, c.args) // npx -c: npx, then the commands of its line
 		_, got := ls[0].Packages()
@@ -177,5 +186,25 @@ func TestLaunchesNpxCall(t *testing.T) {
 	// The -c after the package is the program's own.
 	if ls := Launches("npx", []string{"pkg", "-c", "uvx evil-py"}); len(ls) != 1 {
 		t.Fatalf("launches %+v", ls)
+	}
+}
+
+// TestLaunchPackagesBounded (B419 audit): the readings of a manager's flags
+// that each start the runner share what they read, so Packages reads a
+// hostile line in linear time (it took 12 s for 50,000 words).
+func TestLaunchPackagesBounded(t *testing.T) {
+	args := []string{"--f", "tool"}
+	for range 25_000 {
+		args = append(args, "--f", "run")
+	}
+	args = append(args, "evil-last")
+	start := time.Now()
+	ls := Launches("uv", args)
+	_, got := ls[0].Packages()
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("uv --f tool (--f run) x 25000: %v", d)
+	}
+	if len(got) == 0 || got[len(got)-1] != "evil-last" {
+		t.Errorf("the last package is not read: %q", got[max(0, len(got)-3):])
 	}
 }

@@ -20,6 +20,12 @@ const (
 	PropFixedIn     = "fixed_in"
 	PropMalicious   = "malicious"
 	PropMaliciousID = "malicious_advisories"
+	// PropAlsoPackages lists the other packages an asset may run when its
+	// command reads more than one way (an MCP launch with a runner flag the
+	// table lacks: npx --fetch-retries 3 pkg runs 3 or pkg, B419 audit), as
+	// space-separated ecosystem:name or ecosystem:name@version. They are
+	// matched against advisories as the asset's package is.
+	PropAlsoPackages = "also_packages"
 )
 
 // SyncIntel refreshes the local threat-intel cache from an advisory source.
@@ -94,16 +100,40 @@ func sortAdvisories(as []domain.Advisory) {
 func PackagesOf(assets []domain.Asset) []domain.PackageRef {
 	var out []domain.PackageRef
 	for _, a := range assets {
-		if p, ok := packageOf(a); ok {
+		out = append(out, packagesOf(a)...)
+	}
+	return out
+}
+
+// packagesOf returns the asset's package, then those PropAlsoPackages lists.
+func packagesOf(a domain.Asset) []domain.PackageRef {
+	var out []domain.PackageRef
+	if p := (domain.PackageRef{Ecosystem: a.Properties[PropEcosystem], Name: a.Properties[PropPackage], Version: a.Properties[PropVersion]}); p.Ecosystem != "" && p.Name != "" {
+		out = append(out, p)
+	}
+	for _, e := range strings.Fields(a.Properties[PropAlsoPackages]) {
+		eco, spec, _ := strings.Cut(e, ":")
+		p := domain.PackageRef{Ecosystem: eco, Name: spec}
+		if at := strings.LastIndexByte(spec, '@'); at > 0 {
+			p.Name, p.Version = spec[:at], spec[at+1:]
+		}
+		if p.Ecosystem != "" && p.Name != "" {
 			out = append(out, p)
 		}
 	}
 	return out
 }
 
-func packageOf(a domain.Asset) (domain.PackageRef, bool) {
-	p := domain.PackageRef{Ecosystem: a.Properties[PropEcosystem], Name: a.Properties[PropPackage], Version: a.Properties[PropVersion]}
-	return p, p.Ecosystem != "" && p.Name != ""
+// AlsoPackages is the PropAlsoPackages value that lists refs.
+func AlsoPackages(refs []domain.PackageRef) string {
+	parts := make([]string, len(refs))
+	for i, p := range refs {
+		parts[i] = p.Ecosystem + ":" + p.Name
+		if p.Version != "" {
+			parts[i] += "@" + p.Version
+		}
+	}
+	return strings.Join(parts, " ")
 }
 
 // MatchAdvisories returns a copy of assets where every package-bearing asset
@@ -122,33 +152,32 @@ func MatchAdvisories(assets []domain.Asset, advs []domain.Advisory) []domain.Ass
 	out := make([]domain.Asset, len(assets))
 	for i, a := range assets {
 		out[i] = a
-		p, ok := packageOf(a)
-		if !ok {
-			continue
-		}
+		refs := packagesOf(a)
 		var vulns, mal []string
 		maxSev := domain.SeverityUnknown
 		fixed := ""
 		covered := map[string]bool{} // ids and aliases already reported
-		for _, adv := range preferGHSA(byPkg[p.Key()]) {
-			hit, fix := adv.Affects(p)
-			if !hit || covered[adv.ID] {
-				continue
-			}
-			covered[adv.ID] = true
-			for _, al := range adv.Aliases {
-				covered[al] = true
-			}
-			if adv.Malicious {
-				mal = append(mal, adv.ID)
-				continue
-			}
-			vulns = append(vulns, adv.ID)
-			if adv.Severity > maxSev {
-				maxSev = adv.Severity
-			}
-			if fix != "" && (fixed == "" || domain.CompareVersions(fix, fixed) > 0) {
-				fixed = fix
+		for n, p := range refs {
+			for _, adv := range preferGHSA(byPkg[p.Key()]) {
+				hit, fix := adv.Affects(p)
+				if !hit || covered[adv.ID] {
+					continue
+				}
+				covered[adv.ID] = true
+				for _, al := range adv.Aliases {
+					covered[al] = true
+				}
+				if adv.Malicious {
+					mal = append(mal, adv.ID)
+					continue
+				}
+				vulns = append(vulns, adv.ID)
+				if adv.Severity > maxSev {
+					maxSev = adv.Severity
+				}
+				if n == 0 && fix != "" && (fixed == "" || domain.CompareVersions(fix, fixed) > 0) {
+					fixed = fix // the fix of the asset's own package
+				}
 			}
 		}
 		if len(vulns) == 0 && len(mal) == 0 {
