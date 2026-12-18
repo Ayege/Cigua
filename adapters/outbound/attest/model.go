@@ -110,6 +110,22 @@ func VerifyModel(path string, st domain.Statement) error {
 // maxNamed bounds the files of each kind a mismatch names.
 const maxNamed = 8
 
+// namedFiles lists the first maxNamed of names, quoted so that a name cannot
+// pass a control character to a terminal or a condition, and how many more
+// there are. Models and policy bundles both name their differing files with
+// it.
+func namedFiles(names []string) string {
+	quoted := make([]string, 0, maxNamed)
+	for _, n := range names[:min(len(names), maxNamed)] {
+		quoted = append(quoted, strconv.Quote(n))
+	}
+	s := strings.Join(quoted, ", ")
+	if more := len(names) - maxNamed; more > 0 {
+		s += fmt.Sprintf(" and %d more", more)
+	}
+	return s
+}
+
 // resourceDigests maps each resource of a model-signing predicate to its
 // SHA-256, or returns nil when the predicate has no resource list or a
 // resource is not a name with a SHA-256 digest.
@@ -148,15 +164,7 @@ func mismatch(signed, disk map[string]string) error {
 		if len(k.names) == 0 {
 			continue
 		}
-		quoted := make([]string, 0, maxNamed)
-		for _, n := range k.names[:min(len(k.names), maxNamed)] {
-			quoted = append(quoted, strconv.Quote(n))
-		}
-		part := k.verb + " " + strings.Join(quoted, ", ")
-		if more := len(k.names) - maxNamed; more > 0 {
-			part += fmt.Sprintf(" and %d more", more)
-		}
-		parts = append(parts, part)
+		parts = append(parts, k.verb+" "+namedFiles(k.names))
 	}
 	if len(parts) == 0 {
 		return errors.New(msg + ": every file matches its signed digest, but not the signed manifest digest")

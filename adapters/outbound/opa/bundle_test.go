@@ -106,15 +106,15 @@ func TestLoadRefusesTamperedDir(t *testing.T) {
 	}{
 		{"one changed byte", func(t *testing.T, dir string) {
 			write(t, dir, map[string]string{"bundle.rego": strings.Replace(customRule, "block", "allow", 1)})
-		}, s, ReasonContents, "changed: bundle.rego"},
+		}, s, ReasonContents, `changed: "bundle.rego"`},
 		{"missing file", func(t *testing.T, dir string) {
 			if err := os.Remove(filepath.Join(dir, "more.rego")); err != nil {
 				t.Fatal(err)
 			}
-		}, s, ReasonContents, "missing: more.rego"},
+		}, s, ReasonContents, `missing: "more.rego"`},
 		{"extra file", func(t *testing.T, dir string) {
 			write(t, dir, map[string]string{"override.rego": "package custom.extra\n\nimport rego.v1\n\nx := 1\n"})
-		}, s, ReasonContents, "not in the manifest: override.rego"},
+		}, s, ReasonContents, `not in the manifest: "override.rego"`},
 		{"wrong key", func(*testing.T, string) {}, testKey(t), ReasonSignature, "no signature verified"},
 		{"unsigned", func(t *testing.T, dir string) {
 			if err := os.Remove(filepath.Join(dir, attest.PolicyEnvelopeFile)); err != nil {

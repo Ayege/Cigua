@@ -288,7 +288,7 @@ OK /tmp/my-agent/policies: 2 files signed by key 3f9c… at 2026-12-07T10:00:00Z
 
 From now on pass the public key instead of `--allow-unsigned-policy`. If a
 rule changes and is not signed again, the scan stops (exit `2`) with
-`contents do not match the signed manifest: changed: pin_mcp.rego`, so a
+`contents do not match the signed manifest: changed: "pin_mcp.rego"`, so a
 pull request cannot weaken the gate that checks it.
 
 ## 7. Choose your outputs
