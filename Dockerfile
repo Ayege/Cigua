@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Cigua images. Build: docker build --target cigua -t cigua:dev .
 #                        docker build --target worker  -t cigua-worker:dev .
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 FROM golang:${GO_VERSION} AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath

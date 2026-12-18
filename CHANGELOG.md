@@ -5,6 +5,25 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (dependencies, 2026-12-18)
+
+- The Go toolchain moves from 1.27.4 to 1.27.5 in both modules and the four
+  Dockerfiles: `govulncheck` reported six standard-library vulnerabilities
+  reachable from the binaries (`net/http`, HTTP/2, `mime/multipart`,
+  `encoding/json`; GO-2026-7037, 7038, 7039, 7049 and two more), all fixed
+  in 1.27.5.
+- `golang.org/x/net` 0.62.0 to 0.65.0 (GO-2026-7051 and GO-2026-7052, fixed
+  in 0.64.0), gRPC 1.85.0 to 1.86.0, the MCP Go SDK 1.9.0 to 1.9.1, OPA
+  1.23.0 to 1.23.3, NATS server 2.15.3 to 2.15.4 and the Kubernetes
+  libraries to 0.37.4. The Kubernetes 0.38 minor and Coraza 3.8.2 with its
+  rule set are not taken: the first needs the compatibility matrix, the
+  second changes detection results and needs a Bench run.
+
+### Removed (repository clean-up, 2026-12-18, second pass)
+
+- `bench/reports/2026-12-02-detection-quality.md`, which nothing linked to,
+  and one unused import in a Python SDK test.
+
 ### Changed (roadmap, 2026-12-18)
 
 - Roadmap row B655 records the two readability changes of the deleted branch

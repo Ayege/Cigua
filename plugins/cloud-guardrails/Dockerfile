@@ -1,6 +1,6 @@
 # Cigua detector plugin (Tier D, ADR-0037): cloud guardrail APIs. Build from the repo root:
 #   docker build -f plugins/cloud-guardrails/Dockerfile -t cigua-cloud-guardrails:dev .
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 FROM golang:${GO_VERSION} AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath

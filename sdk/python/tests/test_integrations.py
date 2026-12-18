@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from cigua_sdk.scan import PROMPT, RESPONSE, TOOL_RESULT, CiguaBlocked, CiguaScan, CiguaUnavailable
+from cigua_sdk.scan import PROMPT, TOOL_RESULT, CiguaBlocked, CiguaScan, CiguaUnavailable
 
 SEEN: list[dict] = []
 
