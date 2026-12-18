@@ -5,6 +5,37 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (operator, quarantine, approvals and stores, 2026-12-17)
+
+- The ScanPolicy reconciler leaves an ImageValidatingPolicy it does not
+  control alone and reports `Ready=False`, `NameConflict`. Before, a
+  ScanPolicy author could replace a Kyverno policy they cannot write, and
+  deleting the ScanPolicy deleted it (ADR-0005 amendment, T8, B537).
+- With shared state, hand-made AgentQuarantines in every policy namespace
+  take effect. Before, one outside the guard's namespace silently did
+  nothing (ADR-0027 amendment, T200, B342).
+- The reasoning item store bounds one agent identity over all its sessions
+  and models (`-reasoning-max-per-agent`, default 20000), in memory and in
+  JetStream. **Upgrade note:** an agent that holds more live items has new
+  ones refused and its requests flagged `CG-AG-009` until the flag is raised
+  (ADR-0049 amendment 3, T262, B534).
+
+### Fixed (operator, quarantine, approvals and stores, 2026-12-17)
+
+- A hand-made AgentQuarantine deleted before its end records its release,
+  with cause `deleted`, in the decision and audit logs (ADR-0027 amendment,
+  T112, B343).
+- The hold on every agent until the guard has read the quarantine store is
+  visible: `GET /v1/quarantine` lists it, the guard logs its start and end,
+  and `cigua_quarantine_store_unread` is 1 while it lasts (T210, B344).
+- ToolApprovals written by an older guard are labelled when the guard
+  starts, so the per-agent cap counts them (T182, B350).
+- Approvals that expire undecided are counted in
+  `cigua_approvals_expired_total` (T182, B455).
+- `cigua_tool_call_sessions_total` counts a session once across replicas
+  with `-flow-store=jetstream`. A store error leaves it uncounted and never
+  blocks the call (ADR-0041 amendment 6, T271, B454).
+
 ### Security (registries, broker and worker, 2026-12-17)
 
 - A scan the worker was asked for that does not complete is recorded as a
