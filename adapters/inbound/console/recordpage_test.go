@@ -64,6 +64,29 @@ func TestRecordPageExplainsTheDecision(t *testing.T) {
 	}
 }
 
+// The parent a call named and the root session of a signed claim (B303) are
+// facts of the decision: the record page and the activity drawer say them in
+// the redesigned layout too, with a client-supplied id quoted and bounded.
+func TestRecordAndDrawerShowTheParentAndRootSession(t *testing.T) {
+	ev := flowHold()
+	ev.ParentAgent, ev.ParentSession, ev.RootSession = "spiffe://x/parent", "sess-parent", "sess-root\u202e"
+	_, h := newServer(t, &recordData{fakeData: newFake(), event: ev}, Auth{LocalToken: "tok"})
+	for _, path := range []string{"/decisions/d-1", "/activity?open=d-1"} {
+		b := do(h, "GET", path, nil, cookie).Body.String()
+		for _, want := range []string{
+			"<li>Parent: session &#34;sess-parent&#34; of agent &#34;spiffe://x/parent&#34;.</li>",
+			"<li>Root session of the chain: &#34;sess-root\\u202e&#34;.</li>",
+		} {
+			if !strings.Contains(b, want) {
+				t.Errorf("%s lacks %q", path, want)
+			}
+		}
+		if strings.Contains(b, "\u202e") && !strings.Contains(b, "\\u202e") {
+			t.Errorf("%s: a bidirectional override reached the page unescaped", path)
+		}
+	}
+}
+
 func TestRecordPageExplainsTheFinding(t *testing.T) {
 	_, h := newServer(t, newFake(), Auth{LocalToken: "tok"})
 	b := do(h, "GET", "/findings/f-1", nil, cookie).Body.String()

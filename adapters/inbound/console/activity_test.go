@@ -39,6 +39,31 @@ func TestEventSentences(t *testing.T) {
 	}
 }
 
+// Kinds the guard added after the page was designed must be named in plain
+// words and attributed to the system or the agent they concern, not shown
+// as a bare "Quarantine ended" by the agent itself.
+func TestEventSentencesNameEveryDecisionKind(t *testing.T) {
+	for _, c := range []struct {
+		kind, want, icon, actor string
+	}{
+		{string(domain.KindQuarantineEnded), "One quarantine of bot ended; another still holds it", "ev-lock", "system|"},
+		{string(domain.KindPlaybookRun), "A response playbook acted on bot", "ev-alert", "system|"},
+		{string(domain.KindPlaybookDryRun), "A response playbook would have acted on bot (dry run: nothing changed)", "ev-alert", "system|"},
+		{string(domain.KindPlaybookLimited), "A response playbook was triggered past its rate limit and did nothing", "ev-alert", "system|"},
+		{string(domain.KindScanFailed), "A requested scan did not complete: the artifact is not known to be clean", "ev-inspect", "system|"},
+		{string(domain.KindA2ADelegated), "bot called another agent under a delegation", "ev-approval", "agent|spiffe://x/bot"},
+	} {
+		e := sayEvent(c.kind, "allow", "spiffe://x/bot", "", "", "", "", "", false)
+		if got := e.Text(); got != c.want || e.Icon != c.icon || e.Actor != c.actor {
+			t.Errorf("%s: %q icon %q actor %q, want %q %q %q", c.kind, got, e.Icon, e.Actor, c.want, c.icon, c.actor)
+		}
+	}
+	// The quarantine that ended is not a release: the agent stays blocked.
+	if got := sayEvent(string(domain.KindQuarantineEnded), "", "spiffe://x/bot", "", "", "", "", "", true).Text(); got != "One quarantine of this agent ended; another still holds it" {
+		t.Errorf("on the agent's own page: %q", got)
+	}
+}
+
 func TestGroupEventsFoldsRunsOfOneActor(t *testing.T) {
 	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 	at := func(e Event, min int) Event { e.Time = now.Add(-time.Duration(min) * time.Minute); return e }

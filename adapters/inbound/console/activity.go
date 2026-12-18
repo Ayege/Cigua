@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // ActivityView is the activity page (ADR-0052): "What happened recently,
@@ -115,6 +116,12 @@ const (
 	evPlan      = "plan_submitted"
 	evQuar      = "quarantined"
 	evRelease   = "released"
+	evQuarEnd   = string(domain.KindQuarantineEnded)
+	evPlayRun   = string(domain.KindPlaybookRun)
+	evPlayDry   = string(domain.KindPlaybookDryRun)
+	evPlayLimit = string(domain.KindPlaybookLimited)
+	evScanFail  = string(domain.KindScanFailed)
+	evDelegated = string(domain.KindA2ADelegated)
 	evMute      = "suppression_created"
 	evUnmute    = "suppression_removed"
 	evAlert     = "alert_fired"
@@ -139,6 +146,12 @@ var eventKinds = map[string]struct{ label, one, noun, icon string }{
 	evPlan:      {"Plan submitted", "plan", "plans", "ev-plan"},
 	evQuar:      {"Agent quarantined", "quarantine", "quarantines", "ev-lock"},
 	evRelease:   {"Agent released", "release", "releases", "ev-unlock"},
+	evQuarEnd:   {"Quarantine ended", "quarantine that ended", "quarantines that ended", "ev-lock"},
+	evPlayRun:   {"Playbook acted", "playbook run", "playbook runs", "ev-alert"},
+	evPlayDry:   {"Playbook dry run", "playbook dry run", "playbook dry runs", "ev-alert"},
+	evPlayLimit: {"Playbook rate limited", "rate-limited playbook", "rate-limited playbooks", "ev-alert"},
+	evScanFail:  {"Scan failed", "failed scan", "failed scans", "ev-inspect"},
+	evDelegated: {"Delegated A2A call", "delegated A2A call", "delegated A2A calls", "ev-approval"},
 	evMute:      {"Alerts muted", "mute", "mutes", "ev-mute"},
 	evUnmute:    {"Mute ended", "ended mute", "ended mutes", "ev-mute"},
 	evAlert:     {"Alert fired", "alert fired", "alerts fired", "ev-alert"},
@@ -152,7 +165,8 @@ var eventKinds = map[string]struct{ label, one, noun, icon string }{
 var personKinds = map[string]bool{evDecided: true, evGrant: true, evQuar: true, evRelease: true, evMute: true, evUnmute: true}
 
 // systemKinds are events of Cigua itself: no agent or person did them.
-var systemKinds = map[string]bool{evAlert: true, evSent: true, evNotSent: true, evShadow: true, evBench: true}
+var systemKinds = map[string]bool{evAlert: true, evSent: true, evNotSent: true, evShadow: true, evBench: true,
+	evQuarEnd: true, evPlayRun: true, evPlayDry: true, evPlayLimit: true, evScanFail: true}
 
 // eventLabel names a decision kind ("Tool call").
 func eventLabel(k string) string {
@@ -437,6 +451,19 @@ func sayEvent(kind, action, agent, actor, tool, server, route, detector string, 
 		} else {
 			e.Says = append(e.Says, ag)
 		}
+	case evQuarEnd:
+		// One of several quarantines ended: the agent is not released (B560).
+		e.Says = []Phrase{{Text: "One quarantine of "}, thisAgent(self, ag), {Text: " ended; another still holds it"}}
+	case evPlayRun:
+		e.Says = []Phrase{{Text: "A response playbook acted on "}, thisAgent(self, ag)}
+	case evPlayDry:
+		e.Says = []Phrase{{Text: "A response playbook would have acted on "}, thisAgent(self, ag), {Text: " (dry run: nothing changed)"}}
+	case evPlayLimit:
+		e.Says = []Phrase{{Text: "A response playbook was triggered past its rate limit and did nothing"}}
+	case evScanFail:
+		e.Says = []Phrase{{Text: "A requested scan did not complete: the artifact is not known to be clean"}}
+	case evDelegated:
+		e.Says = subj(Phrase{Text: " called another agent under a delegation"})
 	case evMute:
 		e.Says = []Phrase{who, {Text: " muted alerts"}}
 	case evUnmute:
@@ -457,6 +484,15 @@ func sayEvent(kind, action, agent, actor, tool, server, route, detector string, 
 		e.Says = []Phrase{{Text: e.Label}}
 	}
 	return e
+}
+
+// thisAgent names the agent a sentence is about: "this agent" on its own
+// page.
+func thisAgent(self bool, ag Phrase) Phrase {
+	if self {
+		return Phrase{Text: "this agent"}
+	}
+	return ag
 }
 
 // groupEvents splits newest-first events into days and folds each run of
