@@ -2,9 +2,15 @@ package guardrails
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
@@ -147,5 +153,138 @@ func TestModelArmorInjectionFilterDoesNotApplyToSystemText(t *testing.T) {
 	system.Role = ""
 	if _, err := armorCheck(t, system, body); err == nil {
 		t.Fatal("for a user prompt the skipped injection filter still fails the backend")
+	}
+}
+
+// armorURLServer is a Model Armor whose malicious URI filter reads, as the
+// service does, only the first 256 URLs of a request: it matches when one of
+// them names evil.example. Every other filter runs and finds nothing.
+func armorURLServer(t *testing.T, requests *atomic.Int64) *ModelArmor {
+	t.Helper()
+	urls := regexp.MustCompile(`https?://\S+`)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			UserPromptData struct {
+				Text string `json:"text"`
+			} `json:"userPromptData"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		requests.Add(1)
+		found := urls.FindAllString(body.UserPromptData.Text, armorURLs)
+		match := "NO_MATCH_FOUND"
+		if slices.ContainsFunc(found, func(u string) bool { return strings.Contains(u, "evil.example") }) {
+			match = "MATCH_FOUND"
+		}
+		_, _ = fmt.Fprintf(w, `{"sanitizationResult":{"filterMatchState":%q,"invocationResult":"SUCCESS","filterResults":{
+			"pi_and_jailbreak":{"piAndJailbreakFilterResult":{`+armorOK+`,"matchState":"NO_MATCH_FOUND"}},
+			"malicious_uris":{"maliciousUriFilterResult":{`+armorOK+`,"matchState":%q}},
+			"rai":{"raiFilterResult":{`+armorOK+`,"matchState":"NO_MATCH_FOUND"}},
+			"sdp":{"sdpFilterResult":{"inspectResult":{`+armorOK+`,"matchState":"NO_MATCH_FOUND"}}}}}}`, match, match)
+	}))
+	t.Cleanup(srv.Close)
+	return &ModelArmor{Endpoint: srv.URL, Template: "projects/p/locations/us/templates/t", Token: func() (string, error) { return "tok", nil }}
+}
+
+// manyURLs is n short URLs and then evil, in one chunk.
+func manyURLs(n int, evil string) string {
+	var b strings.Builder
+	for i := range n {
+		fmt.Fprintf(&b, "http://%d.io ", i)
+	}
+	return b.String() + evil
+}
+
+// B351: Model Armor's URL filter reads the first 256 URLs of a request. A
+// chunk with more is checked further in requests of at most 256 URLs each.
+func TestModelArmorReadsEveryURLOfAChunk(t *testing.T) {
+	for _, n := range []int{10, 255, 256, 300, 700} {
+		var requests atomic.Int64
+		m := armorURLServer(t, &requests)
+		text := manyURLs(n, "http://evil.example/x")
+		if len([]rune(text)) > chunkChars {
+			t.Fatalf("the test text must be one chunk: %d", len(text))
+		}
+		got, err := m.Check(context.Background(), Input{Direction: pluginv1.Direction_DIRECTION_PROMPT, Text: text})
+		if err != nil || ids(got)[idURL] == 0 {
+			t.Fatalf("%d URLs before the malicious one: %v %v (%d requests)", n, ids(got), err, requests.Load())
+		}
+		if want := int64(1 + n/armorURLs); requests.Load() != want {
+			t.Errorf("%d URLs: %d requests, want %d", n, requests.Load(), want)
+		}
+	}
+}
+
+// Past the request cap the URLs are read only in part: Check says so for the
+// URL id alone, and the guard's failure mode applies to it, while the other
+// filters' answers stand.
+func TestModelArmorSaysWhenItReadTheURLsOnlyInPart(t *testing.T) {
+	var requests atomic.Int64
+	m := armorURLServer(t, &requests)
+	text := strings.Repeat("http://a.example ", 3600) // 7 chunks, each with more than 512 URLs
+	got, err := m.Check(context.Background(), Input{Direction: pluginv1.Direction_DIRECTION_PROMPT, Text: text})
+	var p *partlyChecked
+	if !errors.As(err, &p) || err != error(p) || !slices.Equal(p.ids, []string{idURL}) || !strings.Contains(err.Error(), "256") {
+		t.Fatalf("a text whose URLs need more requests than the cap must be partly checked, for %s only: %v %v", idURL, got, err)
+	}
+	if requests.Load() > maxChunks {
+		t.Fatalf("%d requests, the cap is %d", requests.Load(), maxChunks)
+	}
+	req := &pluginv1.DetectRequest{Direction: pluginv1.Direction_DIRECTION_PROMPT, Content: []byte(text), ReadsCoverage: true}
+	resp, err := (&logs{}).server(m).Detect(context.Background(), req)
+	if err != nil || slices.Contains(resp.GetCheckedIds(), idURL) || !slices.Contains(resp.GetCheckedIds(), idInjection) {
+		t.Fatalf("checked_ids must leave out %s and keep the rest: %v %v", idURL, resp.GetCheckedIds(), err)
+	}
+	req.ReadsCoverage = false
+	if _, err := (&logs{}).server(m).Detect(context.Background(), req); err == nil {
+		t.Fatal("an older guard must get an error when nothing was found and an id was left unchecked")
+	}
+	// Another backend that checks URLs covers it.
+	resp, err = (&logs{}).server(m, clean("openai", idURL)).Detect(context.Background(), &pluginv1.DetectRequest{
+		Direction: pluginv1.Direction_DIRECTION_PROMPT, Content: []byte(text)})
+	if err != nil || len(resp.GetCheckedIds()) != 0 {
+		t.Fatalf("a partial check another backend covers is no failure: %v %v", resp, err)
+	}
+	// A template that is not asked for the URL id is not partly checked.
+	m.Detections = []string{idInjection}
+	if _, err := m.Check(context.Background(), Input{Direction: pluginv1.Direction_DIRECTION_PROMPT, Text: text}); err != nil {
+		t.Fatalf("the URL limit must not fail a check that does not read URLs: %v", err)
+	}
+}
+
+// A partial check joined with another failure is a failure of the whole
+// backend: only the partial check alone leaves the other ids checked.
+func TestAPartialCheckWithAnotherFailureFailsTheBackend(t *testing.T) {
+	both := stub{"modelarmor", []string{idInjection, idURL}, func(context.Context, Input) ([]*pluginv1.Detection, error) {
+		return nil, errors.Join(errors.New("HTTP 500"), &partlyChecked{ids: []string{idURL}, why: errors.New("too many URLs")})
+	}}
+	req := promptReq("text")
+	req.ReadsCoverage = true
+	resp, err := (&logs{}).server(both, clean("openai", idToxic)).Detect(context.Background(), req)
+	if err != nil || slices.Contains(resp.GetCheckedIds(), idInjection) || slices.Contains(resp.GetCheckedIds(), idURL) {
+		t.Fatalf("a backend that failed and read in part has checked nothing: %v %v", resp.GetCheckedIds(), err)
+	}
+}
+
+// The URL count errs high: every form a service may read as a URL counts,
+// so a part never holds more URLs than the count says.
+func TestURLCountCountsEveryForm(t *testing.T) {
+	for _, tt := range []struct {
+		text string
+		n    int
+	}{
+		{"see https://a.example/x?y=1 and HTTP://B.EXAMPLE", 2},
+		{"evil.example/path, www.evil.example and evil.example:8080", 3},
+		{"\u4f8b\u3048\u3002jp and b\uff0eexample and c\uff61example", 3}, // ideographic and fullwidth dots
+		{"\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444 and xn--e1afmkfd.xn--p1ai", 2},
+		{"127.0.0.1 and 10.0.0.1:80", 2},
+		{"no hosts here", 0},
+	} {
+		if got := len(urlish.FindAllStringIndex(tt.text, -1)); got != tt.n {
+			t.Errorf("%q: %d URLs, want %d", tt.text, got, tt.n)
+		}
+	}
+	parts := urlParts([]string{strings.Repeat("a.example ", 2*armorURLs+1)}, armorURLs)
+	if len(parts) != 2 || len(urlish.FindAllStringIndex(parts[0], -1)) != armorURLs || len(urlish.FindAllStringIndex(parts[1], -1)) != 1 {
+		t.Fatalf("the URLs past the first %d go out %d at a time: %d parts", armorURLs, armorURLs, len(parts))
 	}
 }
