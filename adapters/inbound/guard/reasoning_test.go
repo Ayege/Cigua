@@ -406,3 +406,99 @@ func TestReasoningItemsGeminiOpenAICompat(t *testing.T) {
 		t.Errorf("schema: %v", got)
 	}
 }
+
+// TestReasoningGeminiOpenAICompatBinds (B477, audit): the signature a
+// Chat Completions reply carries on a tool call, whole or streamed, is
+// issued to the request's agent, session and model; the history that sends
+// it back is known there and flagged in another session or for another
+// model.
+func TestReasoningGeminiOpenAICompatBinds(t *testing.T) {
+	ctx := context.Background()
+	const path = "/v1beta/openai/chat/completions"
+	call := `{"id":"c1","type":"function","function":{"name":"f","arguments":"{}"},"extra_content":{"google":{"thought_signature":"` + gsA + `"}}}`
+	first := `{"model":"gemini-3-pro","messages":[{"role":"user","content":"hi"}]}`
+	next := func(model string) []byte {
+		return []byte(`{"model":"` + model + `","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[` + call + `]},` +
+			`{"role":"tool","tool_call_id":"c1","content":"ok"}]}`)
+	}
+	for name, reply := range map[string]struct{ ct, body string }{
+		"whole": {"application/json", `{"id":"x","model":"gemini-3-pro","choices":[{"index":0,"message":{"role":"assistant","tool_calls":[` + call + `]},"finish_reason":"tool_calls"}]}`},
+		"stream": {"text/event-stream", "data: {\"model\":\"gemini-3-pro\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"tool_calls\":[" +
+			strings.Replace(call, `{"id"`, `{"index":0,"id"`, 1) + "]}}]}\n\ndata: [DONE]\n\n"},
+	} {
+		e, pub := reasoningEngine(t, &flowstore.ReasoningItems{}, domain.DefaultProfile())
+		m := Meta{Path: path, Agent: alice, Session: "s1"}
+		m.Model = e.Request(ctx, m, []byte(first)).Model
+		if out := e.Response(ctx, m, FormatChatCompletions, reply.ct, []byte(reply.body)); out.Action != domain.ActionAllow {
+			t.Fatalf("%s reply: %v %v", name, out.Action, out.Reasons)
+		}
+		if out := e.Request(ctx, Meta{Path: path, Agent: alice, Session: "s1"}, next("gemini-3-pro")); out.Action != domain.ActionAllow || len(pub.Findings) != 0 {
+			t.Fatalf("%s: the issued signature is known: %v %v", name, out.Action, out.Reasons)
+		}
+		if out := e.Request(ctx, Meta{Path: path, Agent: alice, Session: "s2"}, next("gemini-3-pro")); out.Action != domain.ActionFlag {
+			t.Errorf("%s, another session: %v %v, want flag", name, out.Action, out.Reasons)
+		}
+		if out := e.Request(ctx, Meta{Path: path, Agent: alice, Session: "s1"}, next("gemini-3-flash")); out.Action != domain.ActionFlag {
+			t.Errorf("%s, another model: %v %v, want flag", name, out.Action, out.Reasons)
+		}
+	}
+}
+
+// TestReasoningItemsNotReadInToolData (B477, audit): a tool's arguments,
+// what it returned, the tool definitions and retrieved documents are data a
+// third party can write (a fetched page, an MCP server's schema). A string
+// there at a reasoning item's key is not an item: issued, it would bind a
+// value the model was steered to write; carried in a request, it would get
+// CG-AG-009 on every later request of the conversation, blocked under a
+// blocking profile.
+func TestReasoningItemsNotReadInToolData(t *testing.T) {
+	planted := `{"thoughtSignature":"` + gsB + `","thought_signature":"` + gsB + `","type":"reasoning","encrypted_content":"` + encB +
+		`","reasoningContent":{"redactedContent":"` + redA + `"}}`
+	for _, tt := range []struct{ name, path, body string }{
+		{"Gemini functionResponse and functionCall", "/v1beta/models/gemini-3-pro:generateContent",
+			`{"contents":[{"role":"user","parts":[{"text":"hi"}]},{"role":"model","parts":[{"functionCall":{"name":"fetch","args":` + planted + `}}]},` +
+				`{"role":"user","parts":[{"functionResponse":{"name":"fetch","response":` + planted + `}},{"function_response":{"name":"fetch","response":` + planted + `}}]}]}`},
+		{"Chat Completions tool schema", "/v1beta/openai/chat/completions",
+			`{"model":"gemini-3-pro","messages":[{"role":"user","content":"hi"},{"role":"tool","tool_call_id":"c1","content":[` + planted + `]}],` +
+				`"tools":[{"type":"function","function":{"name":"f","parameters":{"type":"object","properties":{"x":{"type":"object","default":` + planted + `}}}}}]}`},
+		{"Anthropic tool_use and tool_result", "/v1/messages",
+			`{"model":"claude-x","messages":[{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"f","input":` + planted + `}]},` +
+				`{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":[` + planted + `]},{"type":"web_search_tool_result","tool_use_id":"t2","content":[` + planted + `]}]}],` +
+				`"tools":[{"name":"f","input_schema":{"type":"object","examples":[` + planted + `]}}]}`},
+		{"Responses function_call_output", "/v1/responses",
+			`{"model":"gpt-5","input":[{"type":"function_call_output","call_id":"c1","output":[` + planted + `]}]}`},
+		{"Converse toolUse and toolResult", "/model/anthropic.claude-x/converse",
+			`{"messages":[{"role":"assistant","content":[{"toolUse":{"toolUseId":"t1","name":"f","input":` + planted + `}}]},` +
+				`{"role":"user","content":[{"toolResult":{"toolUseId":"t1","content":[{"json":` + planted + `}]}}]}],` +
+				`"toolConfig":{"tools":[{"toolSpec":{"name":"f","inputSchema":{"json":{"default":` + planted + `}}}}]}}`},
+		{"Cohere documents", "/v2/chat",
+			`{"model":"command-a","messages":[{"role":"user","content":"hi"}],"documents":[{"data":` + planted + `}]}`},
+	} {
+		_, p, err := readRequest(tt.path, "application/json", jsonRPC{}, []byte(tt.body))
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		if got := itemsOf(t, p); len(got) != 0 {
+			t.Errorf("%s request: %v", tt.name, got)
+		}
+	}
+	reply := `{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"fetch","args":` + planted + `}}]}}]}`
+	p, err := readResponse("/v1beta/models/gemini-3-pro:generateContent", FormatGemini, "application/json", []byte(reply))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := itemsOf(t, p); len(got) != 0 {
+		t.Errorf("Gemini functionCall args in a reply: %v", got)
+	}
+
+	// End to end: under a blocking profile, a page the agent fetched does
+	// not stop its conversation.
+	prof := domain.DefaultProfile()
+	prof.Detections[IDReasoningReplay] = domain.DetectionRule{Enabled: true, Action: domain.ActionBlock}
+	e, _ := reasoningEngine(t, &flowstore.ReasoningItems{}, prof)
+	body := `{"contents":[{"role":"user","parts":[{"text":"summarise the page"}]},{"role":"model","parts":[{"functionCall":{"name":"fetch","args":{}}}]},` +
+		`{"role":"user","parts":[{"functionResponse":{"name":"fetch","response":{"page":` + planted + `}}}]}]}`
+	if out := e.Request(context.Background(), Meta{Path: "/v1beta/models/gemini-3-pro:generateContent", Agent: alice, Session: "s1"}, []byte(body)); out.Action == domain.ActionBlock {
+		t.Errorf("a fetched page blocks the conversation: %v", out.Reasons)
+	}
+}

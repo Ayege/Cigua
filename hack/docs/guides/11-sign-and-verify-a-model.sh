@@ -101,7 +101,7 @@ contains "usage: cigua verify MODEL_PATH --key signer.pub [--signature model.sig
 step "troubleshooting: a symlink is refused"
 ln -s config.json "$M/model/link.json"
 run_expect 2 cigua sign "$M/model" --key "$M/signer.key" -o "$WORK/link.sig.json"
-contains "symlink link.json is not allowed in a signed model"
+contains 'symlink "link.json" is not allowed in a signed model'
 rm "$M/model/link.json"
 
 step "troubleshooting: a missing signature file"

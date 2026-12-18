@@ -447,11 +447,14 @@ and critical, `warning` for medium and `note` for low and info, and its
 `security-severity` for the detection's catalog severity: 9.5 critical,
 8.0 high, 5.5 medium, 3.0 low. Info gets none, because GitHub reads any
 score of 3.9 or less as low; its results show as notes (B491). Each
-result carries the same value for its own finding's severity, which GitHub
-ranks by before the rule's, so a finding with a severity of its own
-(CG-EXT-001 from Kubescape or a SARIF import) is not shown at the catalog
-default. An info finding under a rule that has a score gets 0.0, so that
-it is not shown at the rule's (B540).
+result carries the same value for its own finding's severity, and an info
+finding under a rule that has a score gets 0.0 (B540), for SARIF readers
+that take a result's value before its rule's (`cigua` reads its own SARIF
+back that way). GitHub documents `security-severity` on rules only
+([SARIF support for code scanning](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/sarif-support-for-code-scanning),
+read 2026-12-18), so in GitHub a finding with a severity of its own
+(CG-EXT-001 from Kubescape or a SARIF import) may still be ranked at the
+catalog default; its `level` and `severity` property are its own.
 
 The release image is distroless (no shell), so the shell-based systems
 install a pinned release with `actions/install-cigua.sh`. It requires both

@@ -17,6 +17,12 @@ check "a remainder rounds up" '[[ $(rate --set broker.replicas=4 --set broker.ra
 check "never below 1" '[[ $(rate --set broker.replicas=10 --set broker.ratePerMinute=3) == 1 ]]'
 check "zero replicas do not divide by zero" '[[ $(rate --set broker.replicas=0) == 60 ]]'
 check "0 is the broker default of 60, shared" '[[ $(rate --set broker.ratePerMinute=0) == 30 ]]'
+# A value that is not a whole number fails the install instead of being
+# read as 0, the default.
+fails() { ! helm template t "$C" --set broker.enabled=true "$@" >/dev/null 2>&1; }
+check "a word fails" 'fails --set broker.ratePerMinute=abc'
+check "a fraction fails" 'fails --set broker.ratePerMinute=2.5 && fails --set-json broker.ratePerMinute=2.5'
+check "a number written as a string is read" '[[ $(rate --set-string broker.ratePerMinute=120) == 60 ]]'
 bounded=1
 for n in 1 2 3 4 5 7 8; do
   for r in 1 2 5 10 59 60 61 100; do

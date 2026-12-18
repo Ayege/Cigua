@@ -312,5 +312,26 @@ says only that Gemini 3 supports thought signatures there). It is kind
 `gemini.part.thought_signature`, the same item as the native shape, bound,
 hashed and flagged the same way (CG-AG-009), in a reply, a stream delta and a
 request. The walk reads `thought_signature` at any depth, so no new path
-was needed; a test pins the three shapes. Only a string binds: a tool
-schema that names a property `thought_signature` is not an item.
+was needed and the change added no code: tests pin the three shapes and
+that the reply's signature is known in its session and flagged in another
+session or for another model. Only a string binds: a tool schema that names
+a property `thought_signature` is not an item.
+
+The path was read from that one page, through a fetch summary, and has not
+been checked against a live call. The page says nothing of streaming on this
+endpoint: a signature is taken whole from each delta, as on the native
+stream, and one split across deltas would be flagged, not let through.
+
+Audit (2026-12-18): "any depth" also read tool data, which a third party
+can write. A fetched page returned in a Gemini `functionResponse`, an MCP
+server's tool schema in `tools`, or arguments an injection had the model
+write, holding a string at `thoughtSignature`, `encrypted_content` under
+`"type": "reasoning"` or `reasoningContent`, was read as an item: on a
+request it got `CG-AG-009` on every later request of the conversation,
+blocked under a blocking profile; on a reply it bound the value. The walk
+no longer enters tool arguments (`functionCall`, `toolUse`, a `tool_use`
+input), tool results (`functionResponse`, `toolResult`, the content or
+output of a result block or a `tool` message), tool definitions (`tools`,
+`functions`, `toolConfig`) or retrieved `documents`, for every provider
+shape. Items beside that data, such as a part's `thoughtSignature` next to
+its `functionCall`, are read as before.
