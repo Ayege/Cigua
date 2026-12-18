@@ -12,6 +12,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   with its field list), B535 (a view, then an expiry, then lineage scope for
   A2A delegation), B287 (the conditions for going public), B270 (PyRIT
   first, A.I.G as an importer), B275 and B472.
+- More researched answers on their rows: B617 (a SARIF import never keeps a
+  catalog id; the row's claim about PolicyReports is corrected), B356 (a
+  `query` field in the plugin contract), B400 (HTML parts go to an
+  extractor too), B543 (decode-only zstd under an ADR), B140, B424, B487,
+  B507, B523 and B524.
 - New defect rows: B625 (`/readyz` tells an unauthenticated caller how the
   policy is deployed) and B626 (a request with no session mints a fresh
   credential every time).
