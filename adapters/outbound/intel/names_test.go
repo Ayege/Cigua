@@ -91,9 +91,11 @@ func TestNameSyncAndLookup(t *testing.T) {
 		t.Fatalf("sync: %+v %v", res, err)
 	}
 	x := &NameIndex{Dir: dir}
-	if _, covered := x.Lookup("PyPI", "requests"); covered {
-		t.Fatal("Lookup must not block on the first load")
-	}
+	// The first Lookup starts the load in the background and returns. Whether
+	// that load has finished when Lookup reads the index depends on the
+	// scheduler (on a GitHub runner under -race it often has), so its answer
+	// is not asserted; the call runs beside the load for the race detector.
+	x.Lookup("PyPI", "requests")
 	if err := x.Load(); err != nil {
 		t.Fatal(err)
 	}

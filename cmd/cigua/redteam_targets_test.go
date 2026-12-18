@@ -42,7 +42,7 @@ func TestCatalogRedteamAPIsBuild(t *testing.T) {
 // TestCampaignAPIsAreTheCLIAPIs (B408): RedTeamCampaign spec.api is passed to
 // --api, so its CRD comment names exactly the APIs build accepts.
 func TestCampaignAPIsAreTheCLIAPIs(t *testing.T) {
-	aws := map[string]string{"AWS_ACCESS_KEY_ID": "AKID", "AWS_SECRET_ACCESS_KEY": "secret"}
+	aws := map[string]string{"AWS_ACCESS_KEY_ID": "AKID", "AWS_SECRET_ACCESS_KEY": credtest.AWSSecret}
 	env := &cli.Env{Getenv: func(k string) string { return aws[k] }}
 	for _, api := range targetAPIs() {
 		tf := targetFlags{url: "https://example.com/v1", api: api, model: "m", region: "us-east-1", template: "{{json .Prompt}}"}
