@@ -158,6 +158,59 @@ signature headers, which change on every call.
 - **Result of the ensemble (0.4.0)**: F1 0.91 on deepset-pi, 1.00 on gandalf,
   0.99 on jailbreak-cls with 2 of 123 benign prompts flagged.
 
+### State of the model repository on 2026-12-18
+
+Read on 2026-12-18 from the working tree of `cigua-models`; nothing was run
+for this review. Twelve files are changed and six are new, **none committed**,
+and the repository still has no remote.
+
+What the changes add:
+
+- **Whole-document windows.** Training, scoring and the Bench serving wrapper
+  read a document in 512-token windows with 64 of overlap and take the
+  maximum; content over 256 windows is reported uninspected. Checked here: a
+  1,530-token text gives four windows of at most 512 tokens, and the bound
+  refuses an 897-window text.
+- **A training record that survives a crash**, and `--resume` from an epoch
+  checkpoint (B11, B4).
+- **A stricter validation split:** the whole `jailbreak-train` source and
+  whole template families are held out.
+- **Better reporting:** Wilson intervals, score distributions, breakdowns by
+  language, direction, carrier and attack family; the threshold is chosen
+  from observed scores under a 1% dev budget (it was a coarse grid at 2%).
+- **A reference comparison** with ProtectAI, Arch-Guard, ArsGuard and the
+  shipped two-member ensemble on the same suites.
+- **A serving smoke suite** of two attacks and two benign texts, gated at
+  recall 1 and no false positive.
+- **A validator for reviewed, human-written carrier pairs** that needs at
+  least 300 benign rows; no such file exists yet.
+
+What it does not change:
+
+- No model has been trained, scored or gated with the new recipe. The shipped
+  model is still v2, trained at 256 tokens; its card says so.
+- The suites are the same small ones. The frozen benign suite, NotInject and
+  the preregistration are not started.
+- `cycle.sh` still gates the single model, not the ensemble that ships.
+- `train.py` records no data hash, commit or lock hash, has no mixed
+  precision, and runs one seed.
+
+What to fix before the first run:
+
+1. **The output directory (B656).** A run without `--out` writes into the
+   shipped v2 model's directory, and now does so from its first second.
+2. **The backup.** Commit the changes, push to a remote and copy `artifacts/`.
+3. **The windowing mismatch.** The plugin reads 2,000-character windows; the
+   new recipe trains and scores on 512-token windows. Align them, or measure
+   the difference (B229).
+4. **The held-out source.** Holding out `jailbreak-train` removes 435 real
+   attacks and 968 benign prompts from training. It makes validation honest
+   and may cost recall on jailbreak-style attacks: run with and without it
+   (B2).
+5. **The resume load.** `--resume` loads its checkpoint with
+   `weights_only=False`; store the random-number states apart from the
+   weights so the load can be restricted.
+
 ### What is wrong with the present cycle
 
 1. **No backup.** `cigua-models` has no remote.

@@ -5,6 +5,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (model review, 2026-12-18)
+
+- The backlog records a review of the uncommitted changes in `cigua-models`
+  (whole-document windows, a crash-safe training record with `--resume`, a
+  family-held-out validation split, interval reporting, a reference
+  comparison): B11, B4, B10, B229, B6 and B2 say what is written and what is
+  still unrun, and the new row B656 (medium) says a run without `--out`
+  overwrites the shipped model's record and then its weights.
+  `docs/live-testing-and-training.md` gains the state of the model
+  repository and what to fix before the first run. Open rows: 2 high, 12
+  medium, 22 low.
+
 ### Security (dependencies, 2026-12-18)
 
 - The Go toolchain moves from 1.27.4 to 1.27.5 in both modules and the four
