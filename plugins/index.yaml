@@ -278,7 +278,9 @@ plugins:
       OpenAI Moderation. Content leaves the cluster; the plugin refuses to start until
       CIGUA_CLOUD_GUARDRAILS names backends. The detections are the most it can
       declare: Describe lists those of the enabled backends, narrowed to what the
-      operator configured (CIGUA_BEDROCK_DETECTIONS, CIGUA_MODEL_ARMOR_DETECTIONS).
+      operator configured (CIGUA_BEDROCK_DETECTIONS, CIGUA_MODEL_ARMOR_DETECTIONS);
+      CIGUA_CLOUD_GUARDRAILS_VERIFY checks those lists against the guardrail and
+      the template at start.
       No scorecard yet (needs cloud accounts).
     status: unpublished
     tier: community

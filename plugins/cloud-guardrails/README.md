@@ -58,8 +58,28 @@ Model Armor's reply shows which filters ran, so the plugin checks the list
 against it: a listed id whose filter has no result in the reply (prompt
 injection and jailbreak, malicious URI, responsible AI, Sensitive Data
 Protection) fails the backend, like a filter that did not run. Bedrock's reply
-does not show which policies a guardrail has, so keep its list in step by
-hand.
+does not show which policies a guardrail has.
+
+To check the lists against the cloud at start, set
+`CIGUA_CLOUD_GUARDRAILS_VERIFY` (B353). The plugin then reads the guardrail
+version with GetGuardrail (needs `bedrock:GetGuardrail`; endpoint
+`https://bedrock.<region>.amazonaws.com`, or `CIGUA_BEDROCK_CONTROL_ENDPOINT`)
+and the template with GetTemplate (needs `modelarmor.templates.get`), maps
+their policies and filters onto ids as their findings are mapped, and
+compares them with what each backend declares:
+
+| Value | A mismatch, or a read that fails |
+|---|---|
+| unset or `off` | nothing is read |
+| `warn` | logged; the plugin starts |
+| `refuse` | the plugin does not start |
+
+A mismatch is a declared id the configuration does not check (coverage would
+be overstated; with no list, every id the backend maps is declared) or one it
+checks that is not declared (its findings would fail the backend). The check
+is made once, at start: a guardrail or template changed afterwards is caught
+only by Model Armor's per-reply check or a finding outside the list. The
+plugin follows no redirect, here or when it inspects.
 
 ## When a backend fails
 

@@ -22,7 +22,10 @@ import (
 // Bedrock calls ApplyGuardrail on a guardrail the operator configured in AWS.
 type Bedrock struct {
 	Endpoint, Region, ID, Version string
-	Creds                         credentials.AWSCredentials
+	// ControlEndpoint serves GetGuardrail, read at start when
+	// CIGUA_CLOUD_GUARDRAILS_VERIFY is set.
+	ControlEndpoint string
+	Creds           credentials.AWSCredentials
 	// Detections are the ids the guardrail's policies check
 	// (CIGUA_BEDROCK_DETECTIONS); empty means every id Bedrock maps.
 	Detections []string
@@ -41,7 +44,7 @@ var bedrockMapping = mapping{
 
 func bedrockFromEnv(getenv func(string) string) (Backend, error) {
 	b := &Bedrock{ID: getenv("CIGUA_BEDROCK_GUARDRAIL_ID"), Version: getenv("CIGUA_BEDROCK_GUARDRAIL_VERSION"),
-		Region: getenv("AWS_REGION"), Endpoint: getenv("CIGUA_BEDROCK_ENDPOINT")}
+		Region: getenv("AWS_REGION"), Endpoint: getenv("CIGUA_BEDROCK_ENDPOINT"), ControlEndpoint: getenv("CIGUA_BEDROCK_CONTROL_ENDPOINT")}
 	if b.Version == "" {
 		b.Version = "DRAFT"
 	}
@@ -59,6 +62,9 @@ func bedrockFromEnv(getenv func(string) string) (Backend, error) {
 	}
 	if b.Endpoint == "" {
 		b.Endpoint = "https://bedrock-runtime." + b.Region + ".amazonaws.com"
+	}
+	if b.ControlEndpoint == "" {
+		b.ControlEndpoint = "https://bedrock." + b.Region + ".amazonaws.com"
 	}
 	return b, nil
 }
