@@ -521,8 +521,8 @@ On GitHub, a change that touches documentation only (`docs/`, `mkdocs.yml`,
 root Markdown, a folder's `README.md`) skips the CI jobs that only code can
 break (`contracts`, `quality`, `lint`, `compliance`, `plugins`); the `gates`
 job (`make ci`), the chart checks, the SDK jobs and the docs build always run
-([hack/ci-changes.sh](hack/ci-changes.sh)). A newer push replaces the run in
-progress, and each Go job keeps a cache of its own
+([hack/ci-changes.sh](hack/ci-changes.sh)). A newer push to a pull request replaces its
+run in progress, and each Go job keeps a cache of its own
 ([.github/actions/go](.github/actions/go/action.yml)).
 
 [CONTRIBUTING.md](CONTRIBUTING.md) lists every `make` target and the

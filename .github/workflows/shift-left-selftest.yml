@@ -10,8 +10,9 @@ on:
 permissions:
   contents: read
 
+# Pull requests only: a push to main is never cancelled (see ci.yml).
 concurrency:
-  group: shift-left-${{ github.ref }}
+  group: shift-left-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:

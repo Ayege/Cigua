@@ -8,9 +8,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same branch or pull request replaces the run in progress.
+# A newer push to a pull request replaces its run in progress. A push to main
+# is its own group and is never cancelled: every commit there is tested, also
+# one that a documentation-only commit follows within the minute.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 # Caches: Go jobs use ./.github/actions/go (one cache per job, saved on main
