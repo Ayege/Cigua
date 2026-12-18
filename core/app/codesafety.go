@@ -303,6 +303,18 @@ func isShellWord(w string) bool {
 	return false
 }
 
+// proseTrim strips what prose puts around a word: the quotes of a quoted
+// command and the punctuation that ends a clause, so `"… | bash"`, `… | sh.`
+// and `… | sh,` name the shell (B549). A word that is only punctuation (the
+// dot command) is kept as it is.
+func proseTrim(w string) string {
+	t := strings.TrimLeft(w, `"'`)
+	if r := strings.TrimRight(t, `"'.,;:!?`); r != "" {
+		return r
+	}
+	return strings.TrimRight(t, `"'`)
+}
+
 func isFetchWord(w string) bool { return w == "curl" || w == "wget" || w == "fetch" }
 
 // fetchToShell finds a download piped into a shell (`curl … | sh`) or
@@ -331,7 +343,7 @@ func fetchToShell(l string) [][]int {
 				}
 				break
 			}
-			if j < len(toks) && isShellWord(l[toks[j][0]:toks[j][1]]) {
+			if j < len(toks) && isShellWord(proseTrim(l[toks[j][0]:toks[j][1]])) {
 				out = append(out, []int{fetchAt, toks[j][1]})
 			}
 			fetchAt = -1

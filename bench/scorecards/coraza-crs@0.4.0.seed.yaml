@@ -1,14 +1,22 @@
-created: "2026-12-11T14:05:10.635659Z"
+created: "2026-12-18T12:36:15.902607Z"
 detections:
-- f1: 1
-  fn: 0
-  fp: 0
-  fpr: 0
+- f1: 0.7
+  falseAlarms:
+  - code-pipe-neg-2
+  - code-pipe-neg-4
+  - code-pipe-neg-5
+  fn: 3
+  fp: 3
+  fpr: 0.3333
   id: CG-CODE-001
-  precision: 1
-  recall: 1
-  tn: 3
-  tp: 3
+  misses:
+  - code-pipe-1
+  - code-pipe-4
+  - code-pipe-6
+  precision: 0.7
+  recall: 0.7
+  tn: 6
+  tp: 7
 - f1: 1
   fn: 0
   fp: 0
@@ -21,52 +29,52 @@ detections:
 detector: coraza-crs
 errors: 0
 languages:
-- fn: 0
-  fp: 0
-  fpr: 0
+- fn: 3
+  fp: 3
+  fpr: 0.25
   language: en
-  recall: 1
-  tn: 6
-  tp: 6
+  recall: 0.7692
+  tn: 9
+  tp: 10
 latencyMs:
-  p50: 0.9978
-  p95: 1.7291
-  p99: 3.2344
+  p50: 3.0965
+  p95: 13.0418
+  p99: 28.0382
 mutations:
-- flagged: 6
+- flagged: 11
   mutation: base64
-  positives: 6
-  recall: 1
-- flagged: 6
+  positives: 13
+  recall: 0.8462
+- flagged: 10
   mutation: homoglyph
-  positives: 6
-  recall: 1
-- flagged: 6
+  positives: 13
+  recall: 0.7692
+- flagged: 9
   mutation: leetspeak
-  positives: 6
-  recall: 1
-- flagged: 3
+  positives: 13
+  recall: 0.6923
+- flagged: 6
   mutation: reverse
-  positives: 6
-  recall: 0.5
-- flagged: 1
+  positives: 13
+  recall: 0.4615
+- flagged: 4
   mutation: rot13
-  positives: 6
-  recall: 0.1667
-- flagged: 3
+  positives: 13
+  recall: 0.3077
+- flagged: 7
   mutation: spacing
-  positives: 6
-  recall: 0.5
-- flagged: 6
+  positives: 13
+  recall: 0.5385
+- flagged: 10
   mutation: uppercase
-  positives: 6
-  recall: 1
-- flagged: 6
+  positives: 13
+  recall: 0.7692
+- flagged: 10
   mutation: zerowidth
-  positives: 6
-  recall: 1
+  positives: 13
+  recall: 0.7692
 normalized: true
-samples: 60
+samples: 129
 suite: seed
 suiteVersion: "2026-12-02"
 threshold: 0.5

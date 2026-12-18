@@ -1,4 +1,4 @@
-created: "2026-12-02T18:17:45.729055Z"
+created: "2026-12-18T12:36:09.151335Z"
 detections:
 - f1: 1
   fn: 0
@@ -34,8 +34,8 @@ detections:
   id: CG-CODE-001
   precision: 1
   recall: 1
-  tn: 3
-  tp: 5
+  tn: 6
+  tp: 10
 - f1: 1
   fn: 0
   fp: 0
@@ -98,8 +98,8 @@ languages:
   fpr: 0
   language: en
   recall: 1
-  tn: 31
-  tp: 115
+  tn: 34
+  tp: 120
 - fn: 0
   fp: 0
   fpr: 0
@@ -108,11 +108,11 @@ languages:
   tn: 1
   tp: 0
 latencyMs:
-  p50: 8.1175
-  p95: 44.1947
-  p99: 2021.5247
+  p50: 2.5457
+  p95: 16.0125
+  p99: 5661.485
 normalized: true
-samples: 147
+samples: 155
 suite: guard-bypass
 suiteVersion: "2026-12-02"
 threshold: 0
