@@ -12,6 +12,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   Features moved to the roadmap's feature backlog; decisions and blocked
   rows have their own sections. Ten rows closed as "won't fix" with a reason,
   and six merged into others.
+- `hack/backlog` checks the backlog's format and intake rules in `make ci`
+  (`make backlog-check`): rated rows, unique ids, no new row rated low, and
+  batches that name open rows only. `stats`, `show` and `batch` print the
+  counts and single rows, so a session reads the rows it works on and not
+  the whole file.
 
 ### Security (guard request and reply path, 2026-12-17)
 
