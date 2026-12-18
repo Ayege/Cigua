@@ -61,7 +61,7 @@ does not need.
 
 1. Package runners and scanners: B414, B416, B417, B418, B376, B415, B561,
    B419, B377, B378, B379, B514.
-2. Sessions, grants and shared state: B505, B477, B480, B500, B527, B511.
+2. Sessions, grants and shared state: B477, B480, B500, B527, B511.
 3. SDKs and plugins: B548, B547, B346, B351, B353, B354, B355, B555, B356,
    B357.
 4. Coverage and detector selection: B448, B452, B489, B490, B504, B550,
@@ -193,7 +193,7 @@ Closed on 2026-12-17 (operator, quarantine, approvals and stores): B537 the Scan
 
 Closed on 2026-12-17 (flow control and URL parsing): B469 an allow rule's argument takes `explain: required`, so a computed value nothing explains is held after untrusted content; B470 an e-mail address nothing explains is held as unsourced in taint mode, with the `adaptive_computed_allowlisted_exfil` attack in the AgentDojo harness; B473 decisions record `unsourced_ids` (query field `unsourced_id`, not indexed, like `tainted_arg`); B374 flow marks the files `curl -o`, `wget -O`, `cp`/`mv`/`install`, `dd of=`, PowerShell's file commands and `python -c` write, past reserved words, assignments and command substitutions, and blocks a command whose writes are not all read (the rest is the T204 residual); B375 fullwidth digits and ideographic dots are mapped before `ipv4Host`, and a scheme-less shorthand with a port or path is a host (the rest is the T194 residual). New: B561.
 
-Closed on 2026-12-17 (sessions, grants and shared state): B478 AgentPolicy grant ids are `<namespace>/<policy>/<grant>`, the counter written under the old id is read (never written) so a spent budget is not spent again, a grant name with `/` is refused (rollback and in-flight races are ADR-0047 residuals); B348 each direction keeps its own last 16 session turns, at most 64. Narrowed: B505 (a per-identity bound in memory and JetStream, first-seen keys apart, the identity probing record counted apart, `DiscardOld` on the sessions bucket and the `CiguaSessionStoreErrors` alert; left: an identity past the bound fails open, decided to fail closed).
+Closed on 2026-12-17 (sessions, grants and shared state): B478 AgentPolicy grant ids are `<namespace>/<policy>/<grant>`, the counter written under the old id is read (never written) so a spent budget is not spent again, a grant name with `/` is refused (rollback and in-flight races are ADR-0047 residuals); B348 each direction keeps its own last 16 session turns, at most 64. B505 one identity keeps at most `-session-max-per-agent` live session keys in memory and JetStream (first-seen keys and the identity probing record apart), a full sessions bucket drops its oldest records (`DiscardOld`) with the `CiguaSessionStoreErrors` alert, and a session past the bound fails closed with `CG-MT-004`, which by the maintainer's standing default only flags callers without an identity, since they share one bound.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
 
@@ -222,7 +222,6 @@ Closed on 2026-12-17 (sessions, grants and shared state): B478 AgentPolicy grant
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B505 | high | An identity at its session bound has its new sessions decided turn by turn | Decided 2026-12-17: fail closed. Since the bound (`-session-max-per-agent`, default 10000, ADR-0041 amendment 7), an identity that opens 10000 sessions, then about that many per TTL, has every later new session decided turn by turn: escalation (CG-MT-001), session probing and slow exfiltration are off in them (only probing across sessions still counts). Callers without an identity share one bound, as do the users behind one app identity, so with the chart's defaults (no caller identity) and a profile that turns sessions on, one client turns these signals off for every new session | Add a session detection for a turn past the bound (catalog id, profile action, memory and JetStream stores, docs), as CG-AG-009 does for reasoning items; decide how a shared identity (anonymous, or an app serving many users) is kept from being blocked by one user's flood, and note that a key counts for up to twice its TTL |
 | B447 | medium | Kyverno 1.20 status fields are not checked | B384 reads `status.conditionStatus.message` and `.conditions` from the Kyverno 1.19.2 CRD; the pinned chart 3.10.0 (1.20.0) is not in the repo | Check them against the 1.20.0 CRD, and have `hack/e2e/phase3-admission.sh` wait for reason `KyvernoReady` |
 | B448 | medium | Shadow detector plugins count as coverage | `CoverageFiles.Inputs` counts every configured detector, but a shadow detector (ADR-0035) does not decide, so coverage can overstate | Leave shadow plugins out of the detectors, with a test |
 | B452 | medium | The operator rates configured plugins, not plugins that answer | A configured plugin that is down counts as coverage in the PolicyReports | Feed plugin health into the review, or mark such coverage as configured only |
