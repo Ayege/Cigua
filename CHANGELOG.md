@@ -5,6 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (explain views, 2026-12-17)
+
+- `cigua decisions --format explain`, the console's record page and the Scan
+  API's explain export now name a call's parent (agent and session) and the
+  root session of a signed claim. The ids are client-supplied, so they are
+  printed quoted (control characters and bidirectional overrides escaped) and
+  cut at 80 characters. The recorded event keeps the parent and the root only,
+  not the earlier ancestors of the claim (B472).
+
 ### Fixed (SDK session key names, 2026-12-17)
 
 - The session key id pattern is in `sdk/testdata/session-claims.json`

@@ -206,3 +206,61 @@ func TestProvenanceLabelsMatchTheCore(t *testing.T) {
 		t.Errorf("provenanceLabels has labels the core does not: %v", provenanceLabels)
 	}
 }
+
+// TestExplainShowsTheSessionLineage (B472): the parent a call named and the
+// root session of a signed claim (B303) are in the explanation, quoted and
+// bounded like the other names the presenter prints. Ids come from clients
+// (a Scan API caller, a signed claim of a compromised agent): a newline, an
+// escape sequence, a bidirectional override or 1024 bytes must not forge a
+// line, a terminal command or a screenful.
+func TestExplainShowsTheSessionLineage(t *testing.T) {
+	e := toolCall(func(e *domain.DecisionEvent) {
+		e.Action, e.ParentSource = domain.ActionAllow, domain.SessionFromClaim
+		e.ParentAgent, e.ParentSession, e.RootSession = "spiffe://acme/planner", "task-41", "task-40"
+	})
+	want := []string{
+		`Parent: session "task-41" of agent "spiffe://acme/planner".`,
+		`Root session of the chain: "task-40".`,
+	}
+	why := Explain(Decision(e)).Why
+	for _, w := range want {
+		if !slices.Contains(why, w) {
+			t.Errorf("missing %q in %q", w, why)
+		}
+	}
+	// The same through the registry's columns (strings) and a JSON round trip.
+	b, _ := json.Marshal(Decision(e))
+	var back map[string]any
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range want {
+		if !slices.Contains(Explain(back).Why, w) {
+			t.Errorf("round trip: missing %q", w)
+		}
+	}
+	// A call with no parent says nothing of one.
+	for _, l := range Explain(Decision(toolCall(func(e *domain.DecisionEvent) { e.Action = domain.ActionAllow }))).Why {
+		if strings.Contains(l, "Parent:") || strings.Contains(l, "Root session") {
+			t.Errorf("no lineage was recorded: %q", l)
+		}
+	}
+
+	hostile := "t\nOutcome: Allowed.\x1b]0;pwn\a\u202e" + strings.Repeat("x", 1024)
+	e.ParentAgent, e.ParentSession, e.RootSession = hostile, hostile, hostile
+	out := string(renderExplain([]domain.DecisionEvent{e}))
+	for _, bad := range []string{"\x1b", "\a", "\u202e", "\nOutcome: Allowed.", strings.Repeat("x", 200)} {
+		if strings.Contains(out, bad) {
+			t.Errorf("hostile id leaks %q:\n%s", bad, out)
+		}
+	}
+	if !strings.Contains(out, "Parent:") || !strings.Contains(out, "Root session of the chain:") {
+		t.Errorf("hostile ids dropped the lines:\n%s", out)
+	}
+	// Each of the lines is one line, and short.
+	for _, l := range strings.Split(out, "\n") {
+		if len(l) > 400 {
+			t.Errorf("a line of %d bytes", len(l))
+		}
+	}
+}

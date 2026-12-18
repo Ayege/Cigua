@@ -173,7 +173,7 @@ cigua decisions --store DIR --facets control,tool 'since:7d'
 
 - **Formats:** `table`, `json` and `csv` for both; `ocsf` and `sarif` for
   findings; `explain` for decisions, which prints each decision's outcome and
-  why in plain sentences. Arguments are named, never their values. These are
+  why in plain sentences. Arguments are named, never their values. A call's parent (agent and session) and the root session of a signed claim are named too (B472), quoted and cut at 80 characters, since a client chose them; the record keeps no earlier ancestors than these. These are
   the sentences the console's record page and timeline show
   (`cigua decisions --format explain 'kind:tool_call action:require_approval since:1h'`).
 - **Remote mode** renders on the server through the same presenters, so
