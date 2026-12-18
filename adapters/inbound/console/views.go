@@ -316,14 +316,17 @@ type Bar struct {
 	Level, Block   int
 }
 
-func bars(bs []Bucket) []Bar {
+func bars(bs []Bucket) []Bar { return barsAt(bs, "15:04") }
+
+// barsAt labels each bar with its start in the given time layout (UTC).
+func barsAt(bs []Bucket, layout string) []Bar {
 	peak := 0.0
 	for _, b := range bs {
 		peak = max(peak, b.Total)
 	}
 	out := make([]Bar, 0, len(bs))
 	for _, b := range bs {
-		bar := Bar{Label: b.Start.UTC().Format("15:04"), Total: b.Total, Blocked: b.Blocked}
+		bar := Bar{Label: b.Start.UTC().Format(layout), Total: b.Total, Blocked: b.Blocked}
 		if peak > 0 {
 			bar.Level = level(b.Total / peak)
 			bar.Block = level(b.Blocked / peak)

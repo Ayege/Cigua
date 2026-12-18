@@ -339,7 +339,11 @@ type Col struct {
 
 const chartW, chartH = 960, 120
 
-func columns(bs []Bucket) Chart {
+func columns(bs []Bucket) Chart { return columnsAt(bs, "15:04", "15:04") }
+
+// columnsAt draws the chart with each column's label and its axis ticks in
+// the given time layouts (UTC).
+func columnsAt(bs []Bucket, layout, tickLayout string) Chart {
 	var c Chart
 	if len(bs) == 0 {
 		return c
@@ -358,11 +362,11 @@ func columns(bs []Bucket) Chart {
 	every := max(1, len(bs)/4)
 	for i, b := range bs {
 		h, bh := scale(b.Total), scale(b.Blocked)
-		label := b.Start.UTC().Format("15:04")
+		label := b.Start.UTC().Format(layout)
 		c.Cols = append(c.Cols, Col{X: i*slot + (slot-w)/2, W: w, Y: chartH - h, H: h, BY: chartH - bh, BH: bh, Label: label, Total: b.Total, Blocked: b.Blocked})
 		tick := ""
 		if i%every == 0 {
-			tick = label
+			tick = b.Start.UTC().Format(tickLayout)
 		}
 		c.Ticks = append(c.Ticks, tick)
 	}

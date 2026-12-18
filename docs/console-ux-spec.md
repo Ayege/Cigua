@@ -444,23 +444,24 @@ Edge cases:
 
 | | |
 |---|---|
-| **Goal** | See which rules fire, what they count, and what is being hidden from alerting |
-| **Layout** | Filter bar (search; rule state). Card "Alert rules": State, Rule, Counts (link to records), Fires when, Severity, Channels, Last fired. Card "Active suppressions": Hides (link), Reason, By, Created, Expires, Id. Card "Expired suppressions". Command card |
-| **Primary CTA** | The "Counts" link (opens the matching records) |
-| **Secondary** | Command card: `cigua alerts --api URL`, `cigua suppressions add --api URL --reason TEXT --ttl 24h 'QUERY'`, `cigua suppressions remove --api URL ID` |
-| **Lead** | "Alert rules count records of a saved view and notify a channel when a threshold is crossed. Suppressions hide matching records from alerts for a while, never from enforcement: a blocked request always counts (ADR-0030)." |
+| **Question** | "Which rules are firing, and which ones have we muted on purpose?" |
+| **Layout** | Filter bar with tabs **Firing** (default when a rule fires), **Muted** and **All rules**, each with its count. Firing and All rules: Severity, Rule (opens the side panel), State (All rules only), Fires when ("3 or more in 1h", a link to the records it counts), Notifies, Last fired; Firing adds "Can fire again". Muted: Hides (opens the side panel), Why, Muted by, Expires; expired mutes fold under "N expired mutes". "Change rules or mutes" (Technical details) holds the commands |
+| **Filters** | Rules: severity, source (findings or decisions), state (All rules). Mutes: source, muted by, expires within 24 hours. Search on every tab (rule, view, query, reason). Tab, filters and the open item live in the URL |
+| **Side panel** | Rule (`?open=rule:NAME`): state and when it can fire again, what it counts, fires when, then waits, notifies, last fired; primary "Open the records it counts"; "Mute alerts like these" fills `cigua suppressions add --ttl 24h` with its query. Mute (`?open=mute:ID`): Muted or Expired, why, muted by, muted, expires; "A mute hides matching records from alerts only, never from enforcement"; primary "Open what it hides"; "End it now" with `cigua suppressions remove`; the id under Technical details |
+| **Primary CTA** | The side panel's button to the records |
+| **Words** | The page says "mute" for a suppression (the data and the commands keep the name). A rule that never fired leaves Last fired blank, and a window of whole days reads "30d" |
 
-States: not connected ("Connect the findings store"); store without
-alerting ("Alerting is not enabled on this store"); empty rules ("The rules
-file has no rules."); no suppressions ("No suppression is active: every
-matching record counts toward alerts."); error ("**Alerting:** MESSAGE").
+States: not connected (one setup panel, "Connect the findings store");
+store without alerting ("Alerting is not enabled on this store"); no rule
+fires ("No rule is firing.", the all-clear); empty rules ("The rules file
+has no rules yet."); nothing muted ("Nothing is muted: every matching
+finding counts toward alerts."); filters match nothing ("No rule matches
+these filters." / "No mute matches these filters."); an opened item that
+is gone ("Nothing on this page has that name any more"); error
+("Alerting did not answer.").
 
-Each active suppression shows "end it now: `cigua suppressions remove --api
-URL THIS-ID`" under its id.
-
-Edge cases: a firing rule shows "can fire again in 50m" (the end of its
-cooldown) under its state; a suppression expiring within 5 minutes gets a
-"soon" pill.
+Edge cases: a firing rule says "can fire again in 50m" (the end of its
+cooldown); a mute expiring within 5 minutes gets a "Soon" status.
 
 ### 6.4 Findings `/findings`
 

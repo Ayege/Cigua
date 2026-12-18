@@ -5,7 +5,6 @@ import (
 	"net/url"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -19,13 +18,7 @@ import (
 // presets all read and write the q parameter, so every state is a URL.
 type FindingsPage struct {
 	SearchView
-	Tabs       []Link      // default views
-	Saved      []Link      // saved views (catalog and --views-file)
-	Terms      []TermChip  // the query's terms as removable chips
-	ClearAll   string      // the query with only its time range
-	Menu       []FacetMenu // + Filter: each field's values, to include or exclude
-	Custom     bool        // the time range is custom dates
-	From, To   string      // the custom range, for the date inputs
+	Bar        QueryBar
 	Rows       []FindingRow
 	Groups     []FindingGroup // Rows grouped by ?group=; one unnamed group when not grouped
 	Group      string
@@ -33,16 +26,13 @@ type FindingsPage struct {
 	Cols       []ColumnOpt // optional columns and whether each is shown
 	Show       map[string]bool
 	Compact    bool
-	Total      int // findings matching the query (the severity facet's sum)
 	Open       *RecordView
 	OpenTitle  string
 	OpenSev    string
 	OpenAction string
-	Closed     string      // the page without the side panel
-	Missing    string      // the side panel's record is gone
-	SaveYAML   string      // the current query as a views-file entry
-	Suppress   string      // the command that suppresses alerts for the current query
-	Keep       [][2]string // hidden fields of the page's forms: view and display choices
+	Closed     string // the page without the side panel
+	Missing    string // the side panel's record is gone
+	Suppress   string // the command that suppresses alerts for the current query
 }
 
 // ColCount is the number of table columns shown, for group headings.
@@ -111,7 +101,7 @@ var findingCols = []ColumnOpt{{Key: colAsset, Label: "Asset"}, {Key: colVerdict,
 var defaultFindingCols = []string{colAsset, colVerdict, "age"}
 
 // findingTabs are the findings page's default views.
-var findingTabs = []struct{ name, query string }{
+var findingTabs = []queryTab{
 	{"Last 24 hours", "since:24h"},
 	{"Critical and high", "severity>=high since:7d"},
 	{"Blocked", "action:block since:7d"},
@@ -123,7 +113,7 @@ var fieldLabels = map[string]string{
 	keySeverity: "Severity", fieldDetection: "Detection", fieldCategory: "Category", "action": "Verdict", fieldControl: "Decided by",
 	fieldCoverage: "Detector quality", "agent": "Agent", "route": "Route", "tool": "Tool", "server": "Server", "source": "Source",
 	"owasp": "OWASP LLM 2025", "owasp_2026": "OWASP LLM 2026", "agentic": "OWASP Agentic", "atlas": "MITRE ATLAS",
-	"resource_kind": "Resource kind", "resource": "Resource", "model": "Model", fieldRequest: "Request", "uid": "Finding id", "": "Text",
+	fieldKind: "Event type", "actor": "Person", "resource_kind": "Resource kind", "resource": "Resource", "model": "Model", fieldRequest: "Request", "uid": "Finding id", "": "Text",
 }
 
 // fieldLabel names a query field, or the field itself when unnamed.
@@ -216,84 +206,11 @@ func (s *Server) buildFindings(r *http.Request, sv SearchView) FindingsPage {
 	q := r.URL.Query()
 	p := FindingsPage{SearchView: sv, Group: q.Get("group"), Compact: q.Get("density") == "compact", Show: map[string]bool{}}
 	// The page's own links drop the panel, the paging and the custom dates.
+	p.Bar = s.queryBar("/findings", sv, q, findingTabs, []string{"view", "cols", "density", "group"}, keySeverity)
+	p.Bar.Noun, p.Bar.NounOne, p.Bar.Placeholder = "findings", "finding", "Search findings, or type severity:high"
 	base := url.Values{}
-	for _, k := range []string{"view", "cols", "density", "group"} {
-		if v := q.Get(k); v != "" {
-			base.Set(k, v)
-		}
-	}
-	for _, k := range []string{"view", "cols", "density", "group"} {
-		if v := base.Get(k); v != "" {
-			p.Keep = append(p.Keep, [2]string{k, v})
-		}
-	}
-	link := func(query string) string { return "/findings" + qset(base, "q", query) }
-	norm := normQuery(sv.Query)
-	for _, t := range findingTabs {
-		p.Tabs = append(p.Tabs, Link{Label: t.name, Href: "/findings" + qset(url.Values{}, "q", t.query),
-			Current: sv.View == "" && norm == normQuery(t.query)})
-	}
-	for _, v := range sv.Views {
-		p.Saved = append(p.Saved, Link{Label: v.Name, Href: "/findings" + qset(url.Values{}, "view", v.Name), Current: v.Name == sv.View})
-	}
-	terms, _ := app.SplitQuery(sv.Query)
-	var timeTerms []app.QueryTerm
-	for i, t := range terms {
-		if t.Field == fieldSince || t.Field == fieldUntil {
-			timeTerms = append(timeTerms, t)
-			if strings.Contains(t.Value, "-") {
-				p.Custom = true
-				if t.Field == fieldSince {
-					p.From = t.Value
-				} else if d, err := time.Parse(time.DateOnly, t.Value); err == nil {
-					p.To = d.AddDate(0, 0, -1).Format(time.DateOnly)
-				}
-			}
-			continue
-		}
-		rest := slices.Delete(slices.Clone(terms), i, i+1)
-		p.Terms = append(p.Terms, TermChip{Field: fieldLabel(t.Field), Op: opWords[t.Op], Value: termValue(t), Neg: t.Neg, Href: link(app.JoinQuery(rest))})
-	}
-	if len(timeTerms) == 0 && sv.View == "" {
-		timeTerms = []app.QueryTerm{{Field: fieldSince, Op: domain.OpEq, Value: "24h"}}
-	}
-	p.ClearAll = link(app.JoinQuery(timeTerms))
-	if p.Custom {
-		for i := range p.Ranges {
-			p.Ranges[i].Current = false
-		}
-	}
-	for i := range p.Ranges {
-		p.Ranges[i].Href = link(withSince(sv.Query, p.Ranges[i].Label))
-	}
-	active := map[string]bool{}
-	for _, t := range terms {
-		if t.Op == domain.OpEq && t.Field != "" {
-			active[t.Field+":"+t.Value] = true
-		}
-	}
-	for _, g := range sv.Facets {
-		m := FacetMenu{Field: g.Field, Label: fieldLabel(g.Field)}
-		for _, v := range g.Values {
-			term := g.Field + ":" + quoteTerm(v.Value)
-			label, title := v.Value, ""
-			switch g.Field {
-			case keySeverity:
-				label = sevLabel(v.Value)
-			case "action":
-				label = verdictLabel(v.Value)
-			case "agent":
-				label, title = agentName(v.Value), v.Value
-			case fieldDetection:
-				title = s.findingTitle(v.Value)
-			}
-			m.Values = append(m.Values, FacetChoice{Value: v.Value, Label: label, Title: title, Count: v.Count, Active: active[g.Field+":"+v.Value],
-				Include: link(strings.TrimSpace(sv.Query + " " + term)), Exclude: link(strings.TrimSpace(sv.Query + " -" + term))})
-			if g.Field == keySeverity {
-				p.Total += v.Count
-			}
-		}
-		p.Menu = append(p.Menu, m)
+	for _, k := range p.Bar.Keep {
+		base.Set(k[0], k[1])
 	}
 	// Columns: ?cols= names the optional columns shown.
 	shown := defaultFindingCols
@@ -305,19 +222,17 @@ func (s *Server) buildFindings(r *http.Request, sv SearchView) FindingsPage {
 		p.Show[c.Key] = c.On
 		p.Cols = append(p.Cols, c)
 	}
-	p.GroupOpts = []Option{{Value: "", Label: "None"}, {Value: keySeverity, Label: "Severity"}, {Value: fieldDetection, Label: "Detection"},
+	p.GroupOpts = []Option{{Value: "", Label: "None"}, {Value: keySeverity, Label: filterLabels[keySeverity]}, {Value: fieldDetection, Label: "Detection"},
 		{Value: colAsset, Label: "Asset"}, {Value: colVerdict, Label: "Verdict"}}
 	for i := range p.GroupOpts {
 		p.GroupOpts[i].Selected = p.GroupOpts[i].Value == p.Group
 	}
 	p.Rows = s.findingRows(sv, q, base, time.Now())
+	p.Bar.Shown = len(p.Rows)
 	p.Groups = groupFindings(p.Rows, p.Group)
 	p.Closed = "/findings" + qset(q, "open", "")
-	if sv.Query != "" {
-		p.SaveYAML = "views:\n  - name: my-view\n    collection: findings\n    query: " + strconv.Quote(sv.Query) + "\n    description: What this view is for\n"
-		if m := stripTime(sv.Query); m != "" {
-			p.Suppress = "cigua suppressions add --reason \"why these are expected\" --ttl 7d " + shellArg(m, "QUERY")
-		}
+	if m := stripTime(sv.Query); m != "" {
+		p.Suppress = "cigua suppressions add --reason \"why these are expected\" --ttl 7d " + shellArg(m, "QUERY")
 	}
 	return p
 }
@@ -356,8 +271,14 @@ func termValue(t app.QueryTerm) string {
 			vs[i] = verdictLabel(v)
 		}
 		return strings.Join(vs, ", ")
-	case "agent":
+	case fieldAgent:
 		return agentName(t.Value)
+	case fieldKind:
+		vs := strings.Split(t.Value, ",")
+		for i, v := range vs {
+			vs[i] = eventLabel(v)
+		}
+		return strings.Join(vs, ", ")
 	}
 	return t.Value
 }

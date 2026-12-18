@@ -36,13 +36,16 @@ const (
 var facetFields = map[string][]string{
 	collFindings: {keySeverity, fieldDetection, fieldCategory, "action", fieldControl, fieldCoverage, "agent", "route", "tool",
 		"owasp", "owasp_2026", "agentic", "atlas"},
-	collDecisions: {"kind", "action", fieldControl, fieldCoverage, fieldDetection, "agent", "route", "tool"},
+	collDecisions: {fieldKind, fieldAgent, "tool", fieldAction, fieldControl, "route", fieldDetection, fieldCoverage},
 }
 
 // Field names that both collections facet on.
 const (
+	fieldAction   = "action"
+	fieldAgent    = "agent"
 	fieldControl  = "control"
 	fieldCoverage = "coverage"
+	fieldKind     = "kind"
 )
 
 // Other field names the console reads or writes in queries.
@@ -91,6 +94,7 @@ type FacetValue struct {
 type Link struct {
 	Label, Href string
 	Current     bool
+	Count       int // shown beside a view tab when not zero
 }
 
 // sinceTerm matches a since: term of a query.
@@ -118,7 +122,9 @@ func quoteTerm(v string) string {
 	return v
 }
 
-func (s *Server) search(r *http.Request, collection string) SearchView {
+// search runs the page's query; cols names the columns to read (the
+// collection's or the saved view's when none).
+func (s *Server) search(r *http.Request, collection string, cols ...string) SearchView {
 	q := r.URL.Query()
 	v := SearchView{Collection: collection, Query: q.Get("q"), View: q.Get("view"), Limit: DefaultRows, Configured: true}
 	for _, x := range s.Views {
@@ -143,6 +149,9 @@ func (s *Server) search(r *http.Request, collection string) SearchView {
 		v.Examples = append(v.Examples, Link{Label: e, Href: qset(url.Values{}, "q", e)})
 	}
 	req := s.withView(Search{Collection: collection, Query: v.Query, View: v.View, Limit: v.Limit, Format: fmtCSV, Columns: s.columnsFor(collection, v.View)})
+	if len(cols) > 0 {
+		req.Columns = cols
+	}
 	v.UIDCol, v.RecordBase = -1, "/"+collection+"/"
 	// The query travels in the URL of every link on the page; a very long
 	// one breaks them before the store sees it.
@@ -193,38 +202,6 @@ func (s *Server) search(r *http.Request, collection string) SearchView {
 	for _, f := range formats {
 		v.Exports = append(v.Exports, Link{Label: strings.ToUpper(f),
 			Href: "/findings/export" + qset(url.Values{"collection": {collection}}, "q", v.Query, "view", v.View, "format", f)})
-	}
-	return v
-}
-
-// ActivityView is the decision log, or one agent's timeline.
-type ActivityView struct {
-	Agent, Session, Since string
-	Items                 []ActivityItem
-	Search                SearchView
-	Configured            bool
-	Error                 string
-}
-
-func (s *Server) activity(r *http.Request, _ *Snapshot, _ user) any {
-	q := r.URL.Query()
-	v := ActivityView{Agent: strings.TrimSpace(q.Get("agent")), Session: strings.TrimSpace(q.Get("session")), Since: q.Get(fieldSince), Configured: true}
-	if v.Since == "" {
-		v.Since = "24h"
-	}
-	if v.Agent == "" {
-		v.Search = s.search(r, collDecisions)
-		v.Configured = v.Search.Configured
-		return v
-	}
-	items, err := s.Data.Activity(r.Context(), v.Agent, v.Session, v.Since)
-	switch {
-	case errors.Is(err, ErrNotConfigured):
-		v.Configured = false
-	case err != nil:
-		v.Error = err.Error()
-	default:
-		v.Items = items
 	}
 	return v
 }

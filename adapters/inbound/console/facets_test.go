@@ -36,10 +36,12 @@ func TestFacetFieldsAreIndexed(t *testing.T) {
 type facetData struct {
 	*fakeData
 	asked []string
+	all   [][]string
 }
 
 func (f *facetData) Facets(_ context.Context, _ Search, fields []string) (map[string][]domain.FacetCount, error) {
 	f.asked = fields
+	f.all = append(f.all, fields)
 	out := map[string][]domain.FacetCount{}
 	for _, n := range fields {
 		out[n] = []domain.FacetCount{{Value: n + "-value", Count: 2}}
@@ -61,8 +63,9 @@ func TestFacetsShownAndNarrowTheQuery(t *testing.T) {
 			t.Errorf("findings page misses %q", want)
 		}
 	}
+	d.all = nil
 	b = do(h, "GET", "/activity?q=since%3A7d", nil, cookie).Body.String()
-	if !slices.Equal(d.asked, facetFields[collDecisions]) || !strings.Contains(b, "<h3>tool</h3>") {
-		t.Fatalf("decisions facets %v", d.asked)
+	if !slices.Equal(d.all[0], facetFields[collDecisions]) || !strings.Contains(b, "<summary>Event type<") || !strings.Contains(b, "<summary>Tool<") {
+		t.Fatalf("decisions facets %v", d.all)
 	}
 }

@@ -75,7 +75,7 @@ var statusTones = map[string]string{
 	// skill and MCP server trust
 	"trusted": toneOK, "revoked": toneBad, "reevaluate": toneWarn, "unknown": toneWarn,
 	// alert rules
-	"firing": toneWarn, "quiet": toneNeutral, "never": toneOff,
+	"firing": toneWarn, "quiet": toneNeutral, "never": toneOff, "muted": toneOff,
 	// red-team gates and plugins
 	"passed": toneOK, "failed": toneBad, "not run": toneOff, "ready": toneOK, "not ready": toneBad,
 	"verified": toneOK, "unverified": toneWarn,

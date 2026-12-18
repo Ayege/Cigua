@@ -1,48 +1,7 @@
 {{define "sub"}}<p class="sub">What your detectors, scanners and red-team runs caught. Prompts and tool arguments are never stored.</p>{{end}}
 {{define "content"}}{{$p := .Body}}
 {{if not $p.Configured}}{{template "search-unconfigured"}}{{else}}
-<div class="fbar">
-  <nav class="tabs" aria-label="Views">{{range $p.Tabs}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
-  <div class="fbar-row">
-    <form class="fbar-search" method="get" role="search" aria-label="Search findings">
-      {{range $p.Keep}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}
-      <label class="sr" for="f-q">Search findings</label>
-      <input id="f-q" type="search" name="q" value="{{$p.Query}}" placeholder="Search findings, or type severity:high" autocomplete="off" spellcheck="false" aria-describedby="q-help">
-      <button type="submit" class="btn">Search</button>
-    </form>
-    {{with $p.Menu}}<details class="fmenu"><summary class="btn btn-sm"><span class="ico ico-plus" aria-hidden="true"></span>Filter</summary>
-      <div class="pop">{{range .}}<details class="ffield"><summary>{{.Label}}<span class="on">{{len .Values}}</span></summary>
-        <ul class="choices">{{range .Values}}<li{{if .Active}} class="on"{{end}}>
-          <a class="inc" href="{{.Include}}"{{with .Title}} title="{{.}}"{{end}}><span class="trunc">{{.Label}}</span><span class="n">{{.Count}}</span></a>
-          <a class="exc" href="{{.Exclude}}">Exclude<span class="sr"> {{.Label}}</span></a>
-        </li>{{end}}</ul>
-      </details>{{end}}</div>
-    </details>{{end}}
-    <details class="fmenu"><summary class="btn btn-sm">Saved views</summary>
-      <div class="pop">
-        {{with $p.Saved}}<ul class="choices">{{range .}}<li{{if .Current}} class="on"{{end}}><a class="inc" href="{{.Href}}"><span class="trunc">{{.Label}}</span></a></li>{{end}}</ul>{{end}}
-        {{with $p.SaveYAML}}<details class="ffield"><summary>Save this view</summary>
-          <div class="pop-body"><p class="small">Add this to your views file and restart the console. Every surface then shows it: this page, the command line and alert rules.</p>
-          <pre class="cmd small">{{.}}</pre></div></details>{{end}}
-      </div>
-    </details>
-    <div class="seg" role="group" aria-label="Time range">{{range $p.Ranges}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
-    <details class="fmenu"><summary class="btn btn-sm{{if $p.Custom}} is-on{{end}}">{{if $p.Custom}}{{$p.From}} to {{or $p.To "now"}}{{else}}Custom range{{end}}</summary>
-      <form class="pop right custom-range" method="get" aria-label="Custom time range">
-        <input type="hidden" name="q" value="{{$p.Query}}">{{range $p.Keep}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}
-        <label>From <input type="date" name="from" value="{{$p.From}}" required></label>
-        <label>To <input type="date" name="to" value="{{$p.To}}"></label>
-        <button type="submit" class="btn btn-sm">Apply</button>
-      </form></details>
-    <span class="count-line" role="status">{{if $p.Total}}{{if lt (len $p.Rows) $p.Total}}{{len $p.Rows}} of {{$p.Total}} findings{{else}}{{plural $p.Total "finding" "findings"}}{{end}}{{else}}{{plural (len $p.Rows) "finding" "findings"}}{{end}}</span>
-  </div>
-  {{if $p.Terms}}<div class="chips" role="group" aria-label="Active filters">
-    {{range $p.Terms}}<a class="chip" href="{{.Href}}"><span>{{.Field}} {{if .Neg}}is not{{else}}{{.Op}}{{end}} <b>{{.Value}}</b></span><span class="x" aria-hidden="true"></span><span class="sr">, remove this filter</span></a>{{end}}
-    <a class="clear" href="{{$p.ClearAll}}">Clear all</a>
-  </div>{{end}}
-  <details class="qhelp" id="q-help"><summary>How to write a query</summary>
-    <p class="small">Write <code>field:value</code>, <code>field&gt;=value</code>, <code>field~text</code> or <code>-field:value</code> to exclude, and <code>since:7d</code> for time. Quote free text: <code>"refund"</code>. A saved view's query comes first and your terms narrow it.</p></details>
-</div>
+{{template "qbar" $p.Bar}}
 
 {{if $p.Error}}<div class="notice bad" role="alert"><strong>Search failed.</strong> {{$p.Error}}{{with $p.Suggest}} Did you mean <a href="{{.Href}}"><code>{{.Label}}</code></a>?{{end}}</div>{{end}}
 {{if $p.Named}}<div class="notice" role="note">More than one thing is named <strong>{{$p.Name}}</strong>: {{range $i, $n := $p.Named}}{{if $i}}, {{end}}<a href="{{$n.Href}}">{{$n.Label}}</a>{{end}}. The findings below mention the name.</div>{{end}}
@@ -94,21 +53,14 @@
     </tbody>{{end}}
   </table></div>
   <div class="table-foot"><span>{{if $p.More}}The newest {{len $p.Rows}} are shown.{{end}}</span>{{with $p.More}}<a class="btn btn-sm" href="{{.}}">Show more</a>{{end}}</div>
-  {{else if not $p.Error}}{{template "empty" (list "No findings match these filters." "Clear all filters" $p.ClearAll)}}{{end}}
+  {{else if not $p.Error}}{{template "empty" (list "No findings match these filters." "Clear all filters" $p.Bar.ClearAll)}}{{end}}
 </div>
 
 {{with $p.Open}}{{$v := .}}<aside class="drawer" aria-labelledby="dr-h">
   <div class="drawer-head"><div>{{template "sev" $p.OpenSev}}<h2 id="dr-h">{{$p.OpenTitle}}</h2></div>{{template "drawer-close" $p.Closed}}</div>
   {{if $v.Error}}<p class="notice bad">The findings store did not answer: {{$v.Error}}</p>{{else}}
   {{with $v.Why}}{{if .Outcome}}<p><strong>{{.Outcome}}</strong></p>{{end}}{{with .Why}}<ul class="why-list">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}
-  <dl class="facts">{{range $v.Fields}}{{$k := index . 0}}{{$val := index . 1}}{{if and (ne $k "severity") (ne $k "uid") (ne $k "request")}}
-    <dt>{{fieldLabel $k}}</dt><dd>{{if eq $k "detection"}}<a href="/detectors/{{$val}}"><code>{{$val}}</code></a>
-    {{else if eq $k "action"}}{{template "verdict" $val}}
-    {{else if eq $k "agent"}}<a href="/activity?agent={{$val}}" title="{{$val}}">{{agentName $val}}</a>
-    {{else if eq $k "route"}}<a href="/routes/{{$val}}">{{$val}}</a>
-    {{else if or (eq $k "category") (eq $k "resource_kind")}}{{words $val}}
-    {{else}}{{$val}}{{end}}</dd>{{end}}{{end}}
-  </dl>
+  {{template "record-facts" $v}}
   <div class="drawer-actions">
     <a class="btn btn-primary btn-sm" href="/findings/{{$v.UID}}">Open full record</a>
     {{with $v.Agent}}<a class="btn btn-sm" href="/activity?agent={{.}}">Agent timeline</a>{{end}}

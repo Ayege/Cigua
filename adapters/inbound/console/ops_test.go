@@ -99,7 +99,7 @@ func TestBuildAttention(t *testing.T) {
 	joined := strings.Join(text, "\n")
 	for _, want := range []string{"bad:1 tool call waits", "bad:1 agent is quarantined", "bad:1 agent has no policy",
 		"bad:Red-team gate failed", "bad:1 critical or high posture check fails", "warn:1 alert is firing",
-		"warn:1 AI system's approval has expired", "info:1 suppression hides"} {
+		"warn:1 AI system's approval has expired", "info:1 mute hides"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("missing %q in\n%s", want, joined)
 		}
@@ -146,12 +146,12 @@ func TestSearchHelpers(t *testing.T) {
 }
 
 func TestDur(t *testing.T) {
-	for in, want := range map[string]string{"1h0m0s": "1h", "10m0s": "10m", "1h30m0s": "1h30m", "45s": "45s", "soon": "soon", "": ""} {
+	for in, want := range map[string]string{"1h0m0s": "1h", "10m0s": "10m", "1h30m0s": "1h30m", "45s": "45s", "soon": "soon", "": "", "720h": "30d", "24h0m0s": "1d", "36h": "36h"} {
 		if got := dur(in); got != want {
 			t.Fatalf("dur(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if dur(1500*time.Microsecond) != "1.5ms" || dur(time.Duration(0)) != "–" || dur(90*time.Second) != "1m30s" || dur(1586580600*time.Nanosecond) != "1.59s" {
+	if dur(1500*time.Microsecond) != "1.5ms" || dur(time.Duration(0)) != "" || dur(90*time.Second) != "1m30s" || dur(1586580600*time.Nanosecond) != "1.59s" {
 		t.Fatalf("durations: %q %q %q", dur(1500*time.Microsecond), dur(time.Duration(0)), dur(90*time.Second))
 	}
 }
@@ -161,5 +161,45 @@ func TestAlertLinksToDecisionsRedirect(t *testing.T) {
 	w := do(h, "GET", "/decisions?q=action%3Ablock+since%3A1h", nil, nil)
 	if w.Code != http.StatusFound || w.Header().Get("Location") != "/activity?q=action%3Ablock+since%3A1h" {
 		t.Fatalf("alert links to /decisions open the decision log: %d %q", w.Code, w.Header().Get("Location"))
+	}
+}
+
+func TestFilterAlertsTabs(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	rules := []AlertRule{
+		{Name: "hot", Window: "1h", Severity: "high", LastFired: now.Add(-time.Minute)},
+		{Name: "calm", Window: "1h", Severity: "low", LastFired: now.Add(-3 * time.Hour)},
+		{Name: "new", Window: "1h"},
+	}
+	sups := []Suppression{
+		{Suppression: domain.Suppression{ID: "today", Collection: "findings", By: "amy", Expires: now.Add(2 * time.Hour)}, Active: true},
+		{Suppression: domain.Suppression{ID: "later", Collection: "decisions", By: "bob", Expires: now.Add(72 * time.Hour)}, Active: true},
+	}
+	base := BuildAlerts(rules, sups, nil, now)
+	v := FilterAlerts(base, url.Values{}, now)
+	if v.Tab != tabFiring || len(v.Rules) != 1 || v.Rules[0].Name != "hot" || v.Active != nil {
+		t.Fatalf("a firing rule opens the Firing tab with only firing rules: %s %+v", v.Tab, v.Rules)
+	}
+	if v.Filters.Views[0].Count != 1 || v.Filters.Views[1].Count != 2 || v.Filters.Views[2].Count != 3 {
+		t.Fatalf("tabs count firing rules, active mutes and all rules: %+v", v.Filters.Views)
+	}
+	if v = FilterAlerts(base, url.Values{"tab": {"rules"}, "severity": {"low"}}, now); len(v.Rules) != 1 || v.Rules[0].Name != "calm" {
+		t.Fatalf("All rules filters by severity: %+v", v.Rules)
+	}
+	if v = FilterAlerts(base, url.Values{"state": {"never"}}, now); v.Tab != tabRules || len(v.Rules) != 1 || v.Rules[0].Name != "new" {
+		t.Fatalf("a state filter without a tab opens All rules: %s %+v", v.Tab, v.Rules)
+	}
+	v = FilterAlerts(base, url.Values{"tab": {"muted"}, "expires": {"24h"}}, now)
+	if len(v.Active) != 1 || v.Active[0].ID != "today" || v.Rules != nil || v.Filters.Count() != "1 of 2 mutes" {
+		t.Fatalf("Muted filters active mutes by expiry: %+v %q", v.Active, v.Filters.Count())
+	}
+	if v = FilterAlerts(base, url.Values{"tab": {"muted"}, "by": {"bob"}, "op.by": {"not"}}, now); len(v.Active) != 1 || v.Active[0].ID != "today" {
+		t.Fatalf("Muted by takes is not: %+v", v.Active)
+	}
+	if v = openAlert(base, url.Values{"open": {"mute:later"}}); v.OpenMute == nil || v.OpenMute.ID != "later" || v.Closed != "/alerts" {
+		t.Fatalf("?open=mute:ID opens the mute: %+v %q", v.OpenMute, v.Closed)
+	}
+	if v = openAlert(base, url.Values{"open": {"rule:gone"}, "tab": {"rules"}}); v.Missing == "" || v.Closed != "/alerts?tab=rules" {
+		t.Fatalf("an unknown name says so and keeps the tab: %q %q", v.Missing, v.Closed)
 	}
 }

@@ -51,6 +51,6 @@
 </section>
 <div class="card"><h2>Activity</h2>
   {{if $d.Concrete}}<ul class="plain">{{range $d.Concrete}}<li><a href="/activity?agent={{.}}">Timeline of <code>{{.}}</code> →</a></li>{{end}}</ul>
-  {{else}}<p class="empty">This policy names agents by glob only. Open a timeline from the <a href="/activity">decision log</a>.</p>{{end}}
+  {{else}}<p class="empty">This policy names agents by glob only. Open a timeline from <a href="/activity">Activity</a>.</p>{{end}}
 </div>
 {{end}}

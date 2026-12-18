@@ -214,12 +214,14 @@ func New(s *Server) (*Server, error) {
 			}
 			return (n*100 + total/2) / total
 		},
-		"list":       func(v ...any) []any { return v },
-		"joinAnd":    joinAnd,
-		"fieldLabel": fieldLabel,
-		"words":      kindLabel,
-		"classLabel": classLabel,
-		"on":         func(active, name string) bool { return active == name || navParent[active] == name },
+		"list":         func(v ...any) []any { return v },
+		"joinAnd":      joinAnd,
+		"fieldLabel":   fieldLabel,
+		"words":        kindLabel,
+		"eventLabel":   eventLabel,
+		"controlLabel": controlLabel,
+		"classLabel":   classLabel,
+		"on":           func(active, name string) bool { return active == name || navParent[active] == name },
 	}
 	s.pages = map[string]*template.Template{}
 	for name := range pageTitles {
@@ -247,7 +249,7 @@ func dur(v any) string {
 	switch x := v.(type) {
 	case time.Duration:
 		if x <= 0 {
-			return "–"
+			return "" // nothing to show, never a dash
 		}
 		d = x
 		if d < time.Second {
@@ -264,6 +266,9 @@ func dur(v any) string {
 		d = p
 	default:
 		return fmt.Sprint(v)
+	}
+	if d >= 24*time.Hour && d%(24*time.Hour) == 0 {
+		return strconv.Itoa(int(d/(24*time.Hour))) + "d"
 	}
 	out := d.String()
 	for _, z := range []string{"m0s", "h0m"} {

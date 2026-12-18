@@ -2,8 +2,11 @@ package console
 
 import (
 	"net/url"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/domain"
@@ -298,32 +301,114 @@ func FilterQuarantines(v QuarantinesView, q url.Values) QuarantinesView {
 	return v
 }
 
-// FilterAlerts filters rules by ?q= ?state= and suppressions by ?q=.
-func FilterAlerts(v AlertsView, q url.Values) AlertsView {
-	v.Filters = newFilterBar("/alerts", "alert rules and suppressions", "rule, view, query, reason", q,
-		FilterSelect{Key: keyState, Label: "Rule state", Options: options(q, keyState, stateFiring, "quiet", "never")})
-	v.Filters.Total = len(v.Rules) + len(v.Active) + len(v.Expired)
-	needle := q.Get("q")
-	rules := v.Rules[:0:0]
-	for _, r := range v.Rules {
-		if match(q, keyState, r.State) && contains(needle, r.Name, r.View, r.Query, r.Severity, strings.Join(r.Channels, " ")) {
-			rules = append(rules, r)
+// Tabs of the alerts page, and its filter keys.
+const (
+	keyTab    = "tab"
+	tabFiring = stateFiring
+	tabMuted  = "muted"
+	tabRules  = "rules"
+	keyBy     = "by"
+	keySource = "source"
+	within24h = "24h"
+)
+
+// FilterAlerts picks the alerts page's tab and applies its filters. Firing
+// and All rules filter rules by severity, source and (All rules) state;
+// Muted filters active mutes by source, who muted and expiry. With no tab,
+// the page opens on Firing when a rule fires, else on All rules.
+func FilterAlerts(v AlertsView, q url.Values, now time.Time) AlertsView {
+	v.RulesTotal, v.MutedTotal = len(v.Rules), len(v.Active)
+	tab := q.Get(keyTab)
+	if tab != tabFiring && tab != tabMuted && tab != tabRules {
+		tab = tabRules
+		if v.Firing > 0 && q.Get(keyState) == "" {
+			tab = tabFiring
 		}
 	}
-	sup := func(xs []Suppression) []Suppression {
-		out := xs[:0:0]
-		if q.Get(keyState) != "" {
-			return out // the state filter is about rules
+	v.Tab = tab
+	needle := q.Get("q")
+	if tab == tabMuted {
+		var srcs, by []string
+		for _, s := range v.Active {
+			srcs, by = append(srcs, s.Collection), append(by, s.By)
 		}
-		for _, s := range xs {
-			if contains(needle, s.ID, s.Collection, s.Query, s.Reason, s.By) {
-				out = append(out, s)
+		sel, _ := filterSet(q, keyExpires)
+		expires := []Option{{Value: "", Label: "All", Selected: len(sel) == 0},
+			{Value: within24h, Label: "Within 24 hours", Selected: inFold(sel, within24h)}}
+		v.Filters = newFilterBar("/alerts", "mutes", "Search what is muted, why or by whom", q,
+			FilterSelect{Key: keySource, Label: filterLabels[keySource], Options: options(q, keySource, srcs...), Counted: true},
+			FilterSelect{Key: keyBy, Label: "Muted by", Options: options(q, keyBy, by...), Counted: true, Verbatim: true},
+			FilterSelect{Key: keyExpires, Label: "Expires", Options: expires})
+		v.Filters.Noun, v.Filters.NounOne = "mutes", "mute"
+		keep := func(s Suppression) bool {
+			return matchAny(q, keySource, []string{s.Collection}) && matchAny(q, keyBy, []string{s.By}) &&
+				contains(needle, s.ID, s.Query, s.Reason, s.By)
+		}
+		soon := func(s Suppression) bool { return s.Expires.Sub(now) <= 24*time.Hour }
+		active := v.Active[:0:0]
+		for _, s := range v.Active {
+			if keep(s) && (len(sel) == 0 || soon(s)) {
+				active = append(active, s)
 			}
 		}
-		return out
+		expired := v.Expired[:0:0]
+		for _, s := range v.Expired {
+			if keep(s) {
+				expired = append(expired, s)
+			}
+		}
+		v.Filters.Total, v.Filters.Shown = len(v.Active), len(active)
+		v.Rules, v.Active, v.Expired = nil, active, expired
+	} else {
+		rows := v.Rules[:0:0]
+		for _, r := range v.Rules {
+			if tab == tabRules || r.State == stateFiring {
+				rows = append(rows, r)
+			}
+		}
+		var sevs, srcs, states []string
+		for _, r := range rows {
+			sevs, srcs, states = append(sevs, sevKey(r.Severity)), append(srcs, r.Source), append(states, r.State)
+		}
+		sort.SliceStable(sevs, func(i, j int) bool { return sevRank[sevs[i]] > sevRank[sevs[j]] })
+		selects := []FilterSelect{
+			{Key: keySeverity, Label: filterLabels[keySeverity], Options: options(q, keySeverity, slices.DeleteFunc(sevs, func(s string) bool { return s == "none" })...), Counted: true},
+			{Key: keySource, Label: filterLabels[keySource], Options: options(q, keySource, srcs...), Counted: true}}
+		if tab == tabRules {
+			st := options(q, keyState, states...)
+			for i := range st {
+				if st[i].Value != "" {
+					st[i].Label = statusLabel(st[i].Value)
+				}
+			}
+			selects = append(selects, FilterSelect{Key: keyState, Label: "State", Options: st, Counted: true})
+		}
+		v.Filters = newFilterBar("/alerts", "alert rules", "Search rules, queries or channels", q, selects...)
+		v.Filters.Noun, v.Filters.NounOne = "rules", "rule"
+		shown := rows[:0:0]
+		for _, r := range rows {
+			if matchAny(q, keySeverity, []string{sevKey(r.Severity)}) && matchAny(q, keySource, []string{r.Source}) &&
+				(tab != tabRules || matchAny(q, keyState, []string{r.State})) &&
+				contains(needle, r.Name, r.View, r.Query, strings.Join(r.Channels, " ")) {
+				shown = append(shown, r)
+			}
+		}
+		v.Filters.Total, v.Filters.Shown = len(rows), len(shown)
+		v.Rules, v.Active, v.Expired = shown, nil, nil
 	}
-	v.Rules, v.Active, v.Expired = rules, sup(v.Active), sup(v.Expired)
-	v.Filters.Shown = len(v.Rules) + len(v.Active) + len(v.Expired)
+	for i, c := range v.Filters.Chips {
+		switch c.Key {
+		case keyExpires:
+			v.Filters.Chips[i].Value = "within 24 hours"
+		case keyState:
+			v.Filters.Chips[i].Value = strings.ToLower(statusLabel(c.Value))
+		}
+	}
+	v.Filters.Extra = []string{keyTab}
+	tabLink := func(name, label string, n int) Link {
+		return Link{Label: label, Href: "/alerts?tab=" + name, Current: tab == name, Count: n}
+	}
+	v.Filters.Views = []Link{tabLink(tabFiring, "Firing", v.Firing), tabLink(tabMuted, "Muted", v.MutedTotal), tabLink(tabRules, "All rules", v.RulesTotal)}
 	return v
 }
 

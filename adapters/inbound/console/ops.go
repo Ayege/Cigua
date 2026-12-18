@@ -55,11 +55,14 @@ const (
 type AlertRow struct {
 	AlertRule
 	State      string    // domain.AlertRuleState: firing (within its cooldown), quiet, never
+	Source     string    // the collection it counts: findings or decisions
 	ViewHref   string    // the saved view's records
 	QuietUntil time.Time // firing: when the cooldown ends and the rule can fire again
 }
 
-// AlertsView is the alerts and suppressions page.
+// AlertsView is the alerts page (ADR-0052). Its one question: which rules
+// are firing, and what have we muted on purpose? A mute is a suppression:
+// it hides matching records from alerts, never from enforcement.
 type AlertsView struct {
 	Rules           []AlertRow
 	Firing          int
@@ -68,6 +71,13 @@ type AlertsView struct {
 	Alerting        bool          // and serves alerting
 	Error           string
 	Filters         FilterBar
+	Tab             string // tabFiring, tabMuted or tabRules
+	RulesTotal      int    // rules before filters
+	MutedTotal      int    // active mutes before filters
+	OpenRule        *AlertRow
+	OpenMute        *Suppression
+	Closed          string // this page without ?open=
+	Missing         string // ?open= names nothing on this page
 }
 
 // searchHref links to the records of a collection's query or saved view.
@@ -96,7 +106,11 @@ func BuildAlerts(rules []AlertRule, sups []Suppression, views []domain.View, now
 		coll[x.Name] = x.Collection
 	}
 	for _, r := range rules {
-		row := AlertRow{AlertRule: r, State: string(r.state(now)), ViewHref: searchHref(coll[r.View], r.View, r.Query)}
+		src := coll[r.View]
+		if src == "" {
+			src = collFindings
+		}
+		row := AlertRow{AlertRule: r, State: string(r.state(now)), Source: src, ViewHref: searchHref(coll[r.View], r.View, r.Query)}
 		if row.State == stateFiring {
 			v.Firing++
 			if c, err := time.ParseDuration(r.Cooldown); err == nil && c > 0 {
@@ -137,12 +151,45 @@ func (s *Server) alerts(r *http.Request, _ *Snapshot, _ user) any {
 	if errors.Is(rerr, ErrNoAlerting) && errors.Is(serr, ErrNoAlerting) {
 		return AlertsView{Configured: true}
 	}
-	v := FilterAlerts(BuildAlerts(rules, sups, s.Views, s.now()), r.URL.Query())
+	q := r.URL.Query()
+	v := openAlert(BuildAlerts(rules, sups, s.Views, s.now()), q)
+	v = FilterAlerts(v, q, s.now())
 	for _, e := range []error{rerr, serr} {
 		if t := errText(e); t != "" && !errors.Is(e, ErrNoAlerting) {
 			v.Error = t
 		}
 	}
+	return v
+}
+
+// openAlert finds the rule or mute named by ?open= ("rule:NAME" or
+// "mute:ID") for the side panel. It looks before any filter, so a shared
+// link opens the panel whatever the tab.
+func openAlert(v AlertsView, q url.Values) AlertsView {
+	open := q.Get("open")
+	if open == "" {
+		return v
+	}
+	v.Closed = strings.TrimSuffix("/alerts"+qset(q, "open", ""), "?")
+	if name, ok := strings.CutPrefix(open, "rule:"); ok {
+		for i := range v.Rules {
+			if v.Rules[i].Name == name {
+				r := v.Rules[i]
+				v.OpenRule = &r
+				return v
+			}
+		}
+	}
+	if id, ok := strings.CutPrefix(open, "mute:"); ok {
+		for _, s := range append(append([]Suppression(nil), v.Active...), v.Expired...) {
+			if s.ID == id {
+				m := s
+				v.OpenMute = &m
+				return v
+			}
+		}
+	}
+	v.Missing = "Nothing on this page has that name any more. It may have been removed or expired."
 	return v
 }
 
@@ -338,7 +385,7 @@ func BuildAttention(o Overview, snap Snapshot, l live, now time.Time) []Attentio
 			}
 		}
 		if active > 0 {
-			add(lvlNote, plural(active, "suppression hides", "suppressions hide")+" findings from alerts", "Blocked requests always count.", "/alerts#suppressions", "Review")
+			add(lvlNote, plural(active, "mute hides", "mutes hide")+" findings from alerts", "Blocked requests always count.", "/alerts?tab=muted", "Review")
 		}
 	}
 	rank := map[string]int{lvlUrgent: 0, lvlSoon: 1, lvlNote: 2}

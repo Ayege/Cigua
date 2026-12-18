@@ -83,15 +83,15 @@ func TestTimelineLeadsWithTheFirstReason(t *testing.T) {
 	}}
 	_, h := newServer(t, d, Auth{LocalToken: "tok"})
 	b := do(h, "GET", "/activity?agent=spiffe:%2F%2Fx%2Fa", nil, cookie).Body.String()
-	lead := `<span class="small">Argument &#34;to&#34; of mail/send comes from untrusted content (class egress).</span>`
+	lead := `<span class="ev-lead">Argument &#34;to&#34; of mail/send comes from untrusted content (class egress).</span>`
 	if !strings.Contains(b, lead) {
 		t.Fatalf("a held call shows its first reason beside the chips")
 	}
-	if strings.Count(b, "<summary>Why, in full</summary>") != 2 {
+	if strings.Count(b, `<ul class="why-list">`) != 2 {
 		t.Fatal("every explained decision has the full reasons")
 	}
 	// An allowed call without chips adds no line to the timeline.
-	if strings.Contains(b, `<span class="small">This session had read untrusted content`) {
+	if strings.Contains(b, `<span class="ev-lead">This session had read untrusted content`) {
 		t.Fatal("an allowed call must not lead with a sentence")
 	}
 }

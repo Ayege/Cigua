@@ -42,7 +42,7 @@
 
 {{/* A list page's filter bar (FilterBar): views, search, "+ Filter", time range, count and chips. */}}
 {{define "fbar"}}{{$f := .}}<div class="fbar">
-{{with $f.Views}}<nav class="tabs" aria-label="Views">{{range .}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>{{end}}
+{{with $f.Views}}<nav class="tabs" aria-label="Views">{{range .}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}{{if .Count}} <span class="tab-n">{{.Count}}</span>{{end}}</a>{{end}}</nav>{{end}}
 <div class="fbar-row">
 <form class="fbar-search" method="get" role="search" aria-label="Search {{$f.Label}}">
 {{range hidden $f.Query $f.Keep "q"}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}
@@ -59,3 +59,61 @@
 
 {{/* The close link of a side panel: the list URL without ?open=. */}}
 {{define "drawer-close"}}<a class="close" href="{{.}}"><span class="ico ico-close" aria-hidden="true"></span><span class="sr">Close the panel</span></a>{{end}}
+
+{{/* The filter bar of the pages over the findings store (QueryBar). */}}
+{{define "qbar"}}{{$b := .}}
+<div class="fbar">
+  <nav class="tabs" aria-label="Views">{{range $b.Tabs}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
+  <div class="fbar-row">
+    <form class="fbar-search" method="get" role="search" aria-label="Search {{$b.Noun}}">
+      {{range $b.Keep}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}
+      <label class="sr" for="f-q">Search {{$b.Noun}}</label>
+      <input id="f-q" type="search" name="q" value="{{$b.Query}}" placeholder="{{$b.Placeholder}}" autocomplete="off" spellcheck="false" aria-describedby="q-help">
+      <button type="submit" class="btn">Search</button>
+    </form>
+    {{with $b.Menu}}<details class="fmenu"><summary class="btn btn-sm"><span class="ico ico-plus" aria-hidden="true"></span>Filter</summary>
+      <div class="pop">{{range .}}<details class="ffield"><summary>{{.Label}}<span class="on">{{len .Values}}</span></summary>
+        <ul class="choices">{{range .Values}}<li{{if .Active}} class="on"{{end}}>
+          <a class="inc" href="{{.Include}}"{{with .Title}} title="{{.}}"{{end}}><span class="trunc">{{.Label}}</span><span class="n">{{.Count}}</span></a>
+          <a class="exc" href="{{.Exclude}}">Exclude<span class="sr"> {{.Label}}</span></a>
+        </li>{{end}}</ul>
+      </details>{{end}}</div>
+    </details>{{end}}
+    <details class="fmenu"><summary class="btn btn-sm">Saved views</summary>
+      <div class="pop">
+        {{with $b.Saved}}<ul class="choices">{{range .}}<li{{if .Current}} class="on"{{end}}><a class="inc" href="{{.Href}}"><span class="trunc">{{.Label}}</span></a></li>{{end}}</ul>{{end}}
+        {{with $b.SaveYAML}}<details class="ffield"><summary>Save this view</summary>
+          <div class="pop-body"><p class="small">Add this to your views file and restart the console. Every surface then shows it: this page, the command line and alert rules.</p>
+          <pre class="cmd small">{{.}}</pre></div></details>{{end}}
+      </div>
+    </details>
+    <div class="seg" role="group" aria-label="Time range">{{range $b.Ranges}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
+    <details class="fmenu"><summary class="btn btn-sm{{if $b.Custom}} is-on{{end}}">{{if $b.Custom}}{{$b.From}} to {{or $b.To "now"}}{{else}}Custom range{{end}}</summary>
+      <form class="pop right custom-range" method="get" aria-label="Custom time range">
+        <input type="hidden" name="q" value="{{$b.Query}}">{{range $b.Keep}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}
+        <label>From <input type="date" name="from" value="{{$b.From}}" required></label>
+        <label>To <input type="date" name="to" value="{{$b.To}}"></label>
+        <button type="submit" class="btn btn-sm">Apply</button>
+      </form></details>
+    <span class="count-line" role="status">{{$b.Count}}</span>
+  </div>
+  {{if $b.Terms}}<div class="chips" role="group" aria-label="Active filters">
+    {{range $b.Terms}}<a class="chip" href="{{.Href}}"><span>{{.Field}} {{if .Neg}}is not{{else}}{{.Op}}{{end}} <b>{{.Value}}</b></span><span class="x" aria-hidden="true"></span><span class="sr">, remove this filter</span></a>{{end}}
+    <a class="clear" href="{{$b.ClearAll}}">Clear all</a>
+  </div>{{end}}
+  <details class="qhelp" id="q-help"><summary>How to write a query</summary>
+    <p class="small">Write <code>field:value</code>, <code>field&gt;=value</code>, <code>field~text</code> or <code>-field:value</code> to exclude, and <code>since:7d</code> for time. Quote free text: <code>"refund"</code>. A saved view's query comes first and your terms narrow it.</p></details>
+</div>
+{{end}}
+
+{{/* A record's fields in a side panel; argument: a RecordView. */}}
+{{define "record-facts"}}<dl class="facts">{{range .Fields}}{{$k := index . 0}}{{$val := index . 1}}{{if and $val (ne $val "false") (ne $k "severity") (ne $k "uid") (ne $k "request")}}
+    <dt>{{fieldLabel $k}}</dt><dd>{{if eq $k "detection"}}<a href="/detectors/{{$val}}"><code>{{$val}}</code></a>
+    {{else if eq $k "action"}}{{template "verdict" $val}}
+    {{else if eq $k "agent"}}<a href="/activity?agent={{$val}}" title="{{$val}}">{{agentName $val}}</a>
+    {{else if eq $k "route"}}<a href="/routes/{{$val}}">{{$val}}</a>
+    {{else if eq $k "kind"}}{{eventLabel $val}}
+    {{else if eq $k "control"}}{{controlLabel $val}}
+    {{else if or (eq $k "category") (eq $k "resource_kind")}}{{words $val}}
+    {{else}}{{$val}}{{end}}</dd>{{end}}{{end}}
+  </dl>{{end}}

@@ -2003,6 +2003,15 @@ updated or age out (one TTL). Audit consumers will see `.unknown` actions.
   for decisions status and decided by. Recent decisions show who decided
   without the `[console:USER]` tag. A call that expired undecided shows
   "Nobody" and says why.
+- **Alerts** has tabs Firing, Muted and All rules with counts. A rule
+  reads "3 or more in 1h", says when it can fire again and opens in a
+  side panel with "Open the records it counts" and the command to mute
+  alerts like it. Suppressions are called mutes on the page: each shows
+  what it hides, why, who muted it and when it expires, and opens with
+  "Open what it hides" and the command to end it. Filters: severity,
+  source and state for rules; source, muted by and expiry for mutes.
+  Without alerting the page is one setup panel. A duration of whole days
+  shows as days ("30d").
 - `core/app.SplitQuery` and `JoinQuery` split a query into the terms
   `Parse` reads and write them back. The console uses them for chips. The
   query language is unchanged.

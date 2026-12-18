@@ -1,40 +1,122 @@
-{{define "lead"}}<p class="lead">Every decision the guard made (inspections, tool calls, approvals, grants, plans, quarantines) and the control that decided it (ADR-0029). Enter an agent id for its timeline. No content is kept: tool arguments are a <code>sha256:</code> digest.</p>{{end}}
+{{define "sub"}}{{with .Body}}<p class="sub">{{if .Agent}}Everything this agent did, and every finding about it, newest first.{{else}}Every decision the guard made and every change a person made, newest first. Tool arguments are kept only as a digest.{{end}}</p>{{end}}{{end}}
 {{define "content"}}{{$a := .Body}}
-<form class="filters" method="get" aria-label="Agent timeline">
-  <div class="grow"><label for="f-agent">Agent id</label><input id="f-agent" type="text" name="agent" autocomplete="off" spellcheck="false" value="{{$a.Agent}}" placeholder="spiffe://example.org/ns/support/sa/agent"></div>
-  <div><label for="f-session">Session</label><input id="f-session" type="text" name="session" value="{{$a.Session}}" placeholder="optional"></div>
-  <div><label for="f-since">Since</label><select id="f-since" name="since">{{range list "1h" "24h" "7d" "30d"}}<option{{if eq . $a.Since}} selected{{end}}>{{.}}</option>{{end}}</select></div>
-  <div class="actions"><button type="submit" class="primary">Show timeline</button>{{if $a.Agent}} <a href="/activity">Back to the decision log</a>{{end}}</div>
-</form>
 {{if not $a.Configured}}{{template "search-unconfigured"}}
-{{else if $a.Agent}}
-  {{if $a.Error}}<div class="warn" role="alert">Activity: {{$a.Error}}</div>{{end}}
-  <div class="card">
-    <h2><code>{{$a.Agent}}</code>{{if $a.Session}} <span class="muted small">session {{$a.Session}}</span>{{end}} <span class="muted small">last {{$a.Since}}, newest first</span></h2>
-    {{if $a.Items}}<ol class="timeline">{{$day := ""}}
-    {{range $a.Items}}{{$d := day .Time}}{{if ne $d $day}}<li class="day" role="presentation"><h3>{{$d}}</h3></li>{{$day = $d}}{{end}}<li class="{{.Type}}">
-      <div class="when small muted nowrap"><time datetime="{{iso .Time}}" title="{{stamp .Time}}">{{.Time.UTC.Format "15:04:05"}} UTC</time></div>
-      <div class="what">
-        {{if eq .Type "finding"}}<span class="pill">finding</span> <a href="/detectors/{{.Detection}}"><code>{{.Detection}}</code></a> <span class="sev {{.Severity}}">{{.Severity}}</span> <span class="act {{.Action}}">{{.Action}}</span>
-          {{if .Message}}<div class="small">{{.Message}}</div>{{end}}
-        {{else}}<span class="pill">{{.Kind}}</span> <span class="act {{.Action}}">{{.Action}}</span>{{if .Control}} <span class="muted small">by {{.Control}}</span>{{end}}
-          {{if .Tool}} <span class="pill">{{.Server}}</span> <strong>{{.Tool}}</strong>{{end}}
-          {{range .Detections}} <a href="/detectors/{{.}}"><code>{{.}}</code></a>{{end}}
-          {{$why := .Explanation.Why}}{{$lead := and $why (or .Flags (ne .Action "allow"))}}
-          {{if or .Flags $lead}}<div>{{template "flags" .Flags}}{{if $lead}}<span class="small">{{index $why 0}}</span>{{end}}</div>{{end}}
-          {{if $why}}<details class="small"><summary>Why, in full</summary><ul class="plain">{{range $why}}<li>{{.}}</li>{{end}}</ul></details>
-          {{else if .Reasons}}<div class="small muted">{{join .Reasons "; "}}</div>{{end}}
-          {{if or .Approval .Grant .Actor}}<div class="small muted">{{if .Approval}}approval <code>{{.Approval}}</code> {{end}}{{if .Grant}}grant <code>{{.Grant}}</code> {{end}}{{if .Actor}}by {{.Actor}}{{end}}</div>{{end}}
-        {{end}}
-        {{if .Session}}<div class="small muted">session <a href="/activity?agent={{$a.Agent}}&amp;session={{.Session}}&amp;since={{$a.Since}}">{{.Session}}</a>{{if .Request}} · request {{.Request}}{{end}}</div>{{end}}
-      </div>
-    </li>{{end}}
-    </ol>
-    <p class="muted small foot">To stop this agent's tool calls on every guard: <code class="cmd">cigua agent quarantine --api URL --agent {{sharg $a.Agent "ID"}} --reason TEXT</code> The command is audited, and the agent then shows under <a href="/quarantines">Quarantines &amp; grants</a>.</p>
-    {{else if not $a.Error}}<div class="empty-state"><p><strong>No decisions for this agent in the last {{$a.Since}}.</strong></p><p class="muted small">Check the id (it is the agent's SPIFFE id), choose a longer range, or find the agent in the <a href="/activity">decision log</a>.</p></div>{{end}}
-  </div>
+{{else if $a.Agent}}{{template "agent-timeline" $a}}
 {{else}}
-  <h2 class="section">Decision log</h2>
-  {{template "search" $a.Search}}
+{{template "qbar" $a.Bar}}
+{{if $a.Error}}<div class="notice bad" role="alert"><strong>Search failed.</strong> {{$a.Error}}{{with $a.Suggest}} Did you mean <a href="{{.Href}}"><code>{{.Label}}</code></a>?{{end}}</div>{{end}}
+{{if $a.Missing}}<div class="notice" role="status">{{$a.Missing}} <a href="{{$a.Closed}}">Close</a></div>{{end}}
+
+{{if and $a.Chart.Cols (gt $a.Chart.Peak 0.0)}}<section class="panel volume" aria-labelledby="vol-h">
+  <div class="section-head"><h2 id="vol-h">Events per {{$a.Step}}</h2>{{if $a.Blocked}}<a class="meta" href="{{$a.BlockedHref}}">{{plural $a.Blocked "blocked" "blocked"}}</a>{{else}}<span class="meta">None blocked</span>{{end}}</div>
+  <svg class="cols cols-sm" viewBox="0 0 960 120" preserveAspectRatio="none" role="img" aria-label="Events per {{$a.Step}}, highest {{$a.Chart.PeakLabel}}. Show the numbers for the table.">
+    <line class="base" x1="0" y1="119.5" x2="960" y2="119.5"/>
+    {{range $a.Chart.Cols}}<g><title>{{.Label}}: {{num .Total}} events, {{num .Blocked}} blocked</title><rect class="total" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}"/>{{if .BH}}<rect class="blocked" x="{{.X}}" y="{{.BY}}" width="{{.W}}" height="{{.BH}}"/>{{end}}</g>{{end}}
+  </svg>
+  <div class="ticks" aria-hidden="true">{{range $a.Chart.Ticks}}<span>{{.}}</span>{{end}}</div>
+  <ul class="legend"><li><span class="key k-total" aria-hidden="true"></span>All events</li><li><span class="key k-blocked" aria-hidden="true"></span>Blocked</li><li class="muted">Times in UTC</li></ul>
+  <details class="numbers"><summary>Show the numbers</summary>
+  <table class="table compact"><caption class="sr">Events per {{$a.Step}}</caption><thead><tr><th scope="col">From, UTC</th><th scope="col" class="num">Events</th><th scope="col" class="num">Blocked</th></tr></thead><tbody>
+  {{range $a.Volume}}<tr><td>{{.Label}}</td><td class="num">{{num .Total}}</td><td class="num">{{num .Blocked}}</td></tr>{{end}}</tbody></table></details>
+</section>{{end}}
+
+<div{{if $a.Open}} class="split"{{end}}>
+<div class="list">
+  <div class="table-tools">
+    <span class="muted small">{{if $a.Days}}Newest first, times in UTC{{end}}</span>
+    <div class="tools">
+      {{with $a.Exports}}<details class="fmenu"><summary class="btn btn-sm btn-quiet">Download</summary>
+        <div class="pop right"><ul class="choices">{{range .}}<li><a class="inc" href="{{.Href}}" download><span>{{.Label}}</span></a></li>{{end}}</ul>
+        <p class="small muted pop-note">Every matching event, up to 10,000.</p></div></details>{{end}}
+    </div>
+  </div>
+  {{if $a.Days}}<div class="panel flush timeline-panel">
+  {{range $a.Days}}<section class="ev-day" aria-label="{{.Label}}"><h2 class="ev-day-h">{{.Label}}</h2>
+    <ol class="events">{{range .Groups}}{{template "ev-group" .}}{{end}}</ol>
+  </section>{{end}}
+  </div>
+  <div class="table-foot"><span>{{if $a.More}}The newest {{$a.Bar.Shown}} are shown.{{end}}</span>{{with $a.More}}<a class="btn btn-sm" href="{{.}}">Show more</a>{{end}}</div>
+  {{else if not $a.Error}}{{if $a.Bar.Terms}}{{template "empty" (list "No events match these filters." "Clear all filters" $a.Bar.ClearAll)}}{{else}}{{template "empty" (list "Nothing happened in this time range. The guard records a decision for every inspection and tool call." "" "")}}{{end}}{{end}}
+</div>
+
+{{with $a.Open}}{{$v := .}}{{$e := $a.OpenEvent}}<aside class="drawer" aria-labelledby="dr-h">
+  <div class="drawer-head"><div><span class="kicker"><span class="ev-ico {{$e.Icon}}" aria-hidden="true"></span>{{$e.Label}}</span><h2 id="dr-h">{{$e.Text}}</h2></div>{{template "drawer-close" $a.Closed}}</div>
+  {{if $v.Error}}<p class="notice bad">The findings store did not answer: {{$v.Error}}</p>{{else}}
+  {{with $v.Why}}{{if .Outcome}}<p><strong>{{.Outcome}}</strong></p>{{end}}{{with .Why}}<ul class="why-list">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}{{end}}
+  {{template "record-facts" $v}}
+  <div class="drawer-actions">
+    <a class="btn btn-primary btn-sm" href="/decisions/{{$v.UID}}">Open full record</a>
+    {{with $v.Agent}}<a class="btn btn-sm" href="/activity?agent={{.}}">Agent timeline</a>{{end}}
+  </div>
+  {{if $v.Agent}}<details class="act-on"><summary>Stop this agent</summary>
+    <p class="small">Every guard refuses the agent's tool calls until someone releases it. The command is audited.</p>
+    <pre class="cmd small">cigua agent quarantine --api URL --agent {{sharg $v.Agent "ID"}} --reason TEXT</pre></details>{{end}}
+  {{with $v.Related}}<h3>Related</h3><ul class="plain">{{range .}}<li><a href="{{.Href}}">{{.Label}}</a></li>{{end}}</ul>{{end}}
+  {{if $v.JSON}}<details class="act-on"><summary>Technical details</summary><p class="small muted">Decision id <code>{{$v.UID}}</code>:</p><pre tabindex="0" aria-label="Full record" class="small">{{$v.JSON}}</pre></details>{{end}}
+  {{end}}
+</aside>{{end}}
+</div>
 {{end}}
+{{end}}
+
+{{/* A sentence of Phrases. */}}
+{{define "says"}}{{range .}}{{if .Strong}}<b{{with .Title}} title="{{.}}"{{end}}>{{.Text}}</b>{{else}}{{.Text}}{{end}}{{end}}{{end}}
+
+{{/* One timeline line: an event, or a folded run of like events. */}}
+{{define "ev-group"}}{{if eq .N 1}}{{template "ev" .Lead}}{{else}}<li class="ev ev-fold{{if eq .Worst "block"}} is-bad{{end}}">
+  <details><summary class="ev-row">
+    <span class="ev-ico {{.Lead.Icon}}" aria-hidden="true"></span>
+    <span class="ev-time"><time datetime="{{iso .Lead.Time}}" title="{{stamp .First}} to {{stamp .Lead.Time}}">{{.First.UTC.Format "15:04"}}–{{.Lead.Time.UTC.Format "15:04"}}</time></span>
+    <span class="ev-what trunc">{{template "says" .Says}}</span>
+    <span class="ev-verdicts small">{{.Verdicts}}</span>
+  </summary>
+  <ol class="events nested">{{range .Events}}{{template "ev" .}}{{end}}</ol></details>
+</li>{{end}}{{end}}
+
+{{define "ev"}}<li class="ev{{if eq .Action "block"}} is-bad{{end}}{{if .Current}} is-open{{end}}"{{if .Current}} aria-current="true"{{end}}>
+  {{if .Item}}<details><summary class="ev-row">{{template "ev-row" .}}</summary>{{template "ev-item" .Item}}</details>
+  {{else}}<div class="ev-row">{{template "ev-row" .}}</div>{{end}}
+</li>{{end}}
+
+{{define "ev-row"}}<span class="ev-ico {{.Icon}}" aria-hidden="true"></span>
+  <span class="ev-time"><time datetime="{{iso .Time}}" title="{{stamp .Time}}">{{.Time.UTC.Format "15:04:05"}}</time></span>
+  <span class="ev-what trunc">{{if .Open}}<a class="row-link" href="{{.Open}}"><span class="sr">{{.Label}}: </span>{{template "says" .Says}}</a>{{else}}<span class="sr">{{.Label}}: </span>{{template "says" .Says}}{{end}}</span>
+  <span class="ev-verdict">{{with .Severity}}{{template "sev" .}} {{end}}{{with .Action}}{{template "verdict" .}}{{end}}</span>
+  {{with .Lead}}<span class="ev-lead">{{.}}</span>{{end}}{{end}}
+
+{{/* Why an item of an agent's timeline was decided. */}}
+{{define "ev-item"}}<div class="ev-body small">
+  {{with .Explanation.Why}}<ul class="why-list">{{range .}}<li>{{.}}</li>{{end}}</ul>{{else}}{{with .Reasons}}<p>{{join . "; "}}</p>{{end}}{{end}}
+  {{with .Message}}<p>{{.}}</p>{{end}}
+  <dl class="facts">
+    {{with .Control}}<dt>Decided by</dt><dd>{{controlLabel .}}</dd>{{end}}
+    {{with .Detection}}<dt>Detection</dt><dd><a href="/detectors/{{.}}"><code>{{.}}</code></a></dd>{{end}}
+    {{with .Detections}}<dt>Detections</dt><dd>{{range $i, $d := .}}{{if $i}}, {{end}}<a href="/detectors/{{$d}}"><code>{{$d}}</code></a>{{end}}</dd>{{end}}
+    {{with .Flags}}<dt>Flow facts</dt><dd>{{template "flags" .}}</dd>{{end}}
+    {{with .Session}}<dt>Session</dt><dd>{{.}}</dd>{{end}}
+    {{with .Approval}}<dt>Approval</dt><dd><code>{{.}}</code></dd>{{end}}
+    {{with .Grant}}<dt>Grant</dt><dd><code>{{.}}</code></dd>{{end}}
+    {{with .Request}}<dt>Request</dt><dd><code>{{.}}</code></dd>{{end}}
+  </dl>
+</div>{{end}}
+
+{{/* One agent's timeline (?agent=). */}}
+{{define "agent-timeline"}}{{$a := .}}
+<div class="agent-head">
+  <div><a class="back small" href="/activity">All activity</a>
+  <h2 class="agent-name" title="{{$a.Agent}}">{{agentName $a.Agent}}</h2>
+  <p class="muted small"><code>{{$a.Agent}}</code></p></div>
+  <div class="seg" role="group" aria-label="Time range">{{range $a.SinceRanges}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
+</div>
+{{if $a.Session}}<div class="chips" role="group" aria-label="Active filters"><a class="chip" href="{{$a.AllSessions}}"><span>Session is <b>{{$a.Session}}</b></span><span class="x" aria-hidden="true"></span><span class="sr">, remove this filter</span></a></div>{{end}}
+{{if $a.Error}}<div class="notice bad" role="alert"><strong>The findings store did not answer.</strong> {{$a.Error}}</div>
+{{else if $a.Days}}<div class="panel flush timeline-panel">
+  {{range $a.Days}}<section class="ev-day" aria-label="{{.Label}}"><h2 class="ev-day-h">{{.Label}}</h2>
+    <ol class="events">{{range .Groups}}{{template "ev-group" .}}{{end}}</ol>
+  </section>{{end}}
+</div>
+<details class="act-on more-section"><summary>Stop this agent</summary>
+  <p class="small">Every guard refuses the agent's tool calls until someone releases it. The command is audited, and the agent then shows under <a href="/quarantines">Access control</a>.</p>
+  <pre class="cmd small">cigua agent quarantine --api URL --agent {{sharg $a.Agent "ID"}} --reason TEXT</pre></details>
+{{else}}{{template "empty" (list (print "Nothing from this agent in the last " $a.Since ". Check the id, or choose a longer range.") "Search all activity" "/activity")}}{{end}}
 {{end}}

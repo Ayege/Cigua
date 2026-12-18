@@ -1,61 +1,94 @@
-{{define "lead"}}<p class="lead">Alert rules count records of a saved view and notify a channel when a threshold is crossed. Suppressions hide matching records from alerts for a while, never from enforcement: a blocked request always counts (ADR-0030).</p>{{end}}
-{{define "content"}}{{$v := .Body}}
-{{if not $v.Configured}}{{template "setup" (list "Connect the findings store" "Alert rules and suppressions live on the cigua-store worker. Start the console with its URL and a read-only query key." "CIGUA_CONSOLE_QUERY_KEY=… cigua ui --store-api URL")}}
-{{else if not $v.Alerting}}{{template "setup" (list "Alerting is not enabled on this store" "The findings store answers searches but has no alert rules. Give the cigua-store worker a rules file (Helm: store.alerts), then reload this page. A guard's own store mode does not alert." "cigua-worker -store-dir DIR -alerts alerts.yaml")}}
+{{define "sub"}}{{with .Body}}<p class="sub">{{if and .Configured .Alerting}}{{if .Firing}}{{plural .Firing "rule is" "rules are"}} firing{{else}}No rule is firing{{end}}{{with .MutedTotal}}. {{plural . "mute hides" "mutes hide"}} findings from alerts{{end}}.{{else}}Alert rules watch your findings and notify a channel when too many match.{{end}}</p>{{end}}{{end}}
+{{define "content"}}{{$v := .Body}}{{$q := .Query}}
+{{if not $v.Configured}}{{template "setup" (list "Connect the findings store" "Alert rules watch your findings and notify a channel. Connect the findings store to see which rules fire." "CIGUA_CONSOLE_QUERY_KEY=… cigua ui --store-api URL")}}
+{{else if not $v.Alerting}}{{template "setup" (list "Alerting is not enabled on this store" "The findings store is connected but has no alert rules. Give it a rules file to see which rules fire." "cigua-worker -store-dir DIR -alerts alerts.yaml")}}
 {{else}}
-{{if $v.Error}}<div class="warn" role="alert"><strong>Alerting:</strong> {{$v.Error}}</div>{{end}}
-<section class="kpis small" aria-label="Alerting summary">
-  <div class="kpi"><div class="k">Rules</div><div class="v">{{len $v.Rules}}</div></div>
-  <div class="kpi"><div class="k">Firing now</div><div class="v {{if $v.Firing}}warnc{{else}}good{{end}}">{{$v.Firing}}</div><div class="s">fired within the rule's window</div></div>
-  <div class="kpi"><div class="k">Active suppressions</div><div class="v {{if $v.Active}}warnc{{end}}">{{len $v.Active}}</div><div class="s">hiding records from alerts</div></div>
-  <div class="kpi"><div class="k">Expired</div><div class="v muted">{{len $v.Expired}}</div><div class="s">kept for review</div></div>
-</section>
-{{if $v.Filters.Total}}{{template "filterbar" $v.Filters}}{{end}}
+{{if $v.Error}}<div class="notice bad" role="alert"><strong>Alerting did not answer.</strong> {{$v.Error}}</div>{{end}}
+{{template "filterbar" $v.Filters}}
+{{if $v.Missing}}<div class="notice" role="status">{{$v.Missing}} <a href="{{$v.Closed}}">Close</a></div>{{end}}
 
-<div class="card" id="rules">
-  <h2>Alert rules <span class="muted small">firing first</span></h2>
-  {{if $v.Rules}}<div class="tw" {{template "tw" "Alert rules"}}><table><caption class="sr">Alert rules, firing first</caption>
-  <thead><tr><th scope="col">State</th><th scope="col">Rule</th><th scope="col">Counts</th><th scope="col">Fires when</th><th scope="col">Severity</th><th scope="col">Channels</th><th scope="col">Last fired</th></tr></thead><tbody>
-  {{range $v.Rules}}<tr class="{{if eq .State "firing"}}hl{{end}}">
-    <td><span class="st al-{{.State}}">{{if eq .State "never"}}never fired{{else}}{{.State}}{{end}}</span>{{if not .QuietUntil.IsZero}}<div class="small muted nowrap">can fire again {{template "until" .QuietUntil}}</div>{{end}}</td>
-    <td><strong>{{.Name}}</strong></td>
-    <td><a href="{{.ViewHref}}" title="Open the records this rule counts">{{if .View}}view <code>{{.View}}</code>{{end}}{{if .Query}} <code>{{.Query}}</code>{{end}}</a></td>
-    <td class="small">≥ {{.Threshold}} in {{dur .Window}}{{if .Cooldown}}<div class="muted">then quiet for {{dur .Cooldown}}</div>{{end}}</td>
-    <td>{{if .Severity}}<span class="sev {{.Severity}}">{{.Severity}}</span>{{else}}<span class="muted">–</span>{{end}}</td>
-    <td>{{range .Channels}}<span class="pill">{{.}}</span> {{else}}<span class="muted">none</span>{{end}}</td>
-    <td class="small nowrap">{{if .LastFired.IsZero}}<span class="muted">never</span>{{else}}{{template "ago" .LastFired}}{{end}}</td>
-  </tr>{{end}}
-  </tbody></table></div>
-  {{template "export" (list $.Query "rules" "rules")}}
-  {{else if $v.Filters.Active}}<p class="empty">No rule matches these filters.</p>{{else}}<p class="empty">The rules file has no rules.</p>{{end}}
-  <p class="muted small foot">Rules come from the worker's rules file (Helm <code>store.alerts</code>). List them with <code class="cmd">cigua alerts --api URL</code>.</p>
-</div>
-
-<div class="card" id="suppressions">
-  <h2>Active suppressions <span class="muted small">expiring soonest first</span></h2>
-  {{if $v.Active}}<div class="tw" {{template "tw" "Active suppressions"}}><table><caption class="sr">Active suppressions</caption>
-  <thead><tr><th scope="col">Hides</th><th scope="col">Reason</th><th scope="col">By</th><th scope="col">Created</th><th scope="col">Expires</th><th scope="col">Id</th></tr></thead><tbody>
+<div{{if or $v.OpenRule $v.OpenMute}} class="split"{{end}}>
+<div class="list">
+{{if eq $v.Tab "muted"}}
+  {{if $v.Active}}<div class="tw panel flush" tabindex="0" role="region" aria-label="Active mutes">
+  <table class="table"><caption class="sr">Active mutes, expiring soonest first</caption>
+  <thead><tr><th scope="col">Hides</th><th scope="col">Why</th><th scope="col" class="w-agent">Muted by</th><th scope="col" class="w-time">Expires</th></tr></thead><tbody>
   {{range $v.Active}}<tr>
-    <td><span class="pill">{{.Collection}}</span> <a href="{{if eq .Collection "decisions"}}/activity{{else}}/findings{{end}}?q={{.Query}}" title="Open the records it hides"><code>{{.Query}}</code></a></td>
-    <td>{{.Reason}}</td><td>{{.By}}</td>
-    <td class="small nowrap">{{if not .Created.IsZero}}{{template "ago" .Created}}{{end}}</td>
-    <td class="small nowrap">{{template "until" .Expires}}{{if urgent .Expires}} <span class="pill warnc">soon</span>{{end}}</td>
-    <td><code class="cmd small">{{.ID}}</code><div class="small muted">end it now: <code class="cmd">cigua suppressions remove --api URL {{sharg .ID "ID"}}</code></div></td>
+    <td><a class="trunc" href="/alerts{{qset $q "open" (print "mute:" .ID)}}" title="{{.Query}}">{{if eq .Collection "decisions"}}Decisions{{else}}Findings{{end}} matching <code>{{.Query}}</code></a></td>
+    <td><span class="trunc" title="{{.Reason}}">{{.Reason}}</span></td>
+    <td><span class="trunc">{{.By}}</span></td>
+    <td class="nowrap">{{template "until" .Expires}}{{if urgent .Expires}} <span class="status t-warn">Soon</span>{{end}}</td>
   </tr>{{end}}
   </tbody></table></div>
-  {{template "export" (list $.Query "suppressions" "suppressions (active and expired)")}}
-  {{else}}<p class="empty">No suppression is active: every matching record counts toward alerts.</p>{{end}}
-  <p class="muted small foot">This page is read-only. Changes need an approver key and are audited:
-  add <code class="cmd">cigua suppressions add --api URL --reason TEXT --ttl 24h 'QUERY'</code>,
-  remove <code class="cmd">cigua suppressions remove --api URL ID</code>.</p>
+  {{template "export" (list $q "suppressions" "mutes, active and expired")}}
+  {{else if $v.Filters.Active}}{{template "empty" (list "No mute matches these filters." "Clear all filters" "/alerts?tab=muted")}}
+  {{else}}<p class="quiet">Nothing is muted: every matching finding counts toward alerts.</p>{{end}}
+  {{if $v.Expired}}<details class="more-section"><summary>{{plural (len $v.Expired) "expired mute" "expired mutes"}}</summary>
+  <div class="tw panel flush" tabindex="0" role="region" aria-label="Expired mutes">
+  <table class="table"><caption class="sr">Expired mutes, newest first</caption>
+  <thead><tr><th scope="col">Hid</th><th scope="col">Why</th><th scope="col" class="w-agent">Muted by</th><th scope="col" class="w-time">Expired</th></tr></thead><tbody>
+  {{range $v.Expired}}<tr><td><a class="trunc" href="/alerts{{qset $q "open" (print "mute:" .ID)}}" title="{{.Query}}">{{if eq .Collection "decisions"}}Decisions{{else}}Findings{{end}} matching <code>{{.Query}}</code></a></td>
+  <td><span class="trunc" title="{{.Reason}}">{{.Reason}}</span></td><td><span class="trunc">{{.By}}</span></td>
+  <td class="nowrap">{{template "ago" .Expires}}</td></tr>{{end}}
+  </tbody></table></div></details>{{end}}
+{{else}}
+  {{if $v.Rules}}<div class="tw panel flush" tabindex="0" role="region" aria-label="Alert rules">
+  <table class="table"><caption class="sr">{{if eq $v.Tab "firing"}}Firing rules, most recent first{{else}}Alert rules, firing first{{end}}</caption>
+  <thead><tr><th scope="col" class="w-sev">Severity</th><th scope="col">Rule</th>{{if eq $v.Tab "rules"}}<th scope="col" class="w-verdict">State</th>{{end}}<th scope="col">Fires when</th><th scope="col">Notifies</th>
+  <th scope="col" class="w-time">{{if eq $v.Tab "firing"}}Fired{{else}}Last fired{{end}}</th>{{if eq $v.Tab "firing"}}<th scope="col" class="w-time">Can fire again</th>{{end}}</tr></thead><tbody>
+  {{range $v.Rules}}<tr>
+    <td>{{if .Severity}}{{template "sev" .Severity}}{{end}}</td>
+    <td><a class="trunc" href="/alerts{{qset $q "open" (print "rule:" .Name)}}" title="{{.Name}}">{{.Name}}</a></td>
+    {{if eq $v.Tab "rules"}}<td>{{template "status" .State}}</td>{{end}}
+    <td class="nowrap"><a href="{{.ViewHref}}" title="Open the records this rule counts">{{.Threshold}} or more in {{dur .Window}}</a></td>
+    <td>{{if .Channels}}<span class="trunc">{{join .Channels ", "}}</span>{{else}}<span class="quiet">No channel</span>{{end}}</td>
+    <td class="nowrap">{{if not .LastFired.IsZero}}{{template "ago" .LastFired}}{{end}}</td>
+    {{if eq $v.Tab "firing"}}<td class="nowrap">{{if .QuietUntil.IsZero}}Now{{else}}{{template "until" .QuietUntil}}{{end}}</td>{{end}}
+  </tr>{{end}}
+  </tbody></table></div>
+  {{template "export" (list $q "rules" "rules")}}
+  {{else if $v.Filters.Active}}{{template "empty" (list "No rule matches these filters." "Clear all filters" (print "/alerts?tab=" $v.Tab))}}
+  {{else if eq $v.Tab "firing"}}<p class="all-clear">{{template "status" "pass"}} <span>No rule is firing.</span></p>
+  {{else}}<p class="quiet">The rules file has no rules yet.</p>{{end}}
+{{end}}
+  <details class="tech foot"><summary>Change rules or mutes</summary>
+    <p class="small">This page is read-only. Rules come from the findings store's rules file. Muting needs an approver key, and every change is audited.</p>
+    <pre class="cmd small">cigua alerts --api URL
+cigua suppressions add --api URL --reason TEXT --ttl 24h 'QUERY'
+cigua suppressions remove --api URL ID</pre></details>
 </div>
 
-{{if $v.Expired}}<details class="card">
-  <summary><h2>Expired suppressions <span class="muted small">{{len $v.Expired}}, newest first</span></h2></summary>
-  <div class="tw" {{template "tw" "Expired suppressions"}}><table><caption class="sr">Expired suppressions</caption>
-  <thead><tr><th scope="col">Hid</th><th scope="col">Reason</th><th scope="col">By</th><th scope="col">Expired</th></tr></thead><tbody>
-  {{range $v.Expired}}<tr><td><span class="pill">{{.Collection}}</span> <code>{{.Query}}</code></td><td>{{.Reason}}</td><td>{{.By}}</td><td class="small nowrap">{{template "ago" .Expires}}</td></tr>{{end}}
-  </tbody></table></div>
-</details>{{end}}
+{{with $v.OpenRule}}<aside class="drawer" aria-labelledby="dr-h">
+  <div class="drawer-head"><div>{{if .Severity}}{{template "sev" .Severity}}{{end}}<h2 id="dr-h">{{.Name}}</h2></div>{{template "drawer-close" $v.Closed}}</div>
+  <dl class="facts">
+    <dt>State</dt><dd>{{template "status" .State}}{{if not .QuietUntil.IsZero}} <span class="quiet">can fire again {{template "until" .QuietUntil}}</span>{{end}}</dd>
+    <dt>Counts</dt><dd>{{if eq .Source "decisions"}}Decisions{{else}}Findings{{end}}{{with .View}} in the view <code>{{.}}</code>{{end}}{{with .Query}} matching <code>{{.}}</code>{{end}}</dd>
+    <dt>Fires when</dt><dd>{{.Threshold}} or more in {{dur .Window}}</dd>
+    {{with .Cooldown}}<dt>Then waits</dt><dd>{{dur .}} before it can fire again</dd>{{end}}
+    <dt>Notifies</dt><dd>{{if .Channels}}{{join .Channels ", "}}{{else}}No channel{{end}}</dd>
+    <dt>Last fired</dt><dd>{{if .LastFired.IsZero}}Never{{else}}{{template "ago" .LastFired}}{{end}}</dd>
+  </dl>
+  <div class="drawer-actions"><a class="btn btn-primary btn-sm" href="{{.ViewHref}}">Open the records it counts</a></div>
+  {{if .Query}}<details class="act-on"><summary>Mute alerts like these</summary>
+    <p class="small">Hides matching records from alerts for a day. Blocked requests still count. Run with an approver key:</p>
+    <pre class="cmd small">cigua suppressions add --api URL --reason "why these are expected" --ttl 24h {{sharg .Query "QUERY"}}</pre></details>{{end}}
+</aside>{{end}}
+
+{{with $v.OpenMute}}<aside class="drawer" aria-labelledby="dr-h">
+  <div class="drawer-head"><div>{{if .Active}}{{template "status" "muted"}}{{else}}{{template "status" "expired"}}{{end}}<h2 id="dr-h">{{if eq .Collection "decisions"}}Decisions{{else}}Findings{{end}} matching <code>{{.Query}}</code></h2></div>{{template "drawer-close" $v.Closed}}</div>
+  <dl class="facts">
+    <dt>Why</dt><dd>{{.Reason}}</dd>
+    <dt>Muted by</dt><dd>{{.By}}</dd>
+    {{if not .Created.IsZero}}<dt>Muted</dt><dd>{{template "ago" .Created}}</dd>{{end}}
+    <dt>{{if .Active}}Expires{{else}}Expired{{end}}</dt><dd><time title="{{stamp .Expires}}">{{if .Active}}{{template "until" .Expires}}{{else}}{{template "ago" .Expires}}{{end}}</time></dd>
+  </dl>
+  <p class="small quiet">A mute hides matching records from alerts only. The guard still blocks them, and blocked requests always count.</p>
+  <div class="drawer-actions"><a class="btn btn-primary btn-sm" href="{{if eq .Collection "decisions"}}/activity{{else}}/findings{{end}}?q={{.Query}}">Open what it hides</a></div>
+  {{if .Active}}<details class="act-on"><summary>End it now</summary>
+    <p class="small">Run with an approver key. The change is audited.</p>
+    <pre class="cmd small">cigua suppressions remove --api URL {{sharg .ID "ID"}}</pre></details>{{end}}
+  <details class="act-on"><summary>Technical details</summary><dl class="facts small"><dt>Suppression id</dt><dd><code>{{.ID}}</code></dd></dl></details>
+</aside>{{end}}
+</div>
 {{end}}
 {{end}}

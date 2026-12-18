@@ -63,7 +63,7 @@ turns it on.
 |---|---|
 | Overview | "What needs a person now, and how protected are we?" **Needs attention** first: one line per thing a person should act on, most severe first, each with a button to the page that handles it (pending approvals, quarantined agents, agents without a policy or, on the same line, AgentPolicies and routes with a high-severity risk, a failed red-team gate, failing posture checks, firing alert rules, expired register approvals, detection ids below target, active suppressions). The first button is the primary one, and what is fine is one quiet line. Beside it: **Posture** (the share of checks that pass, failures by severity; "Not measured" without an inventory), **Findings** of the last 7 days by severity (each bar opens them), **Coverage** (meets target or rule-based, with the not-measured count in the header), **Riskiest assets** (malicious packages, advisories, failing checks), and verdicts per hour with the most frequent detections when Prometheus is connected |
 | Approvals | (Reads AgentPolicies for each tool's class.) A queue of held tool calls, least time left first. Each shows the time left, the tool and server, the agent by name, the tool's class, "Why was this held?" (each of the guard's reasons on its own line), the exact arguments, and **Approve once** or **Deny**; the argument digest and ids are under Technical details. Calls expiring within 5 minutes are announced at the top. Views: All waiting, Expiring within 1 hour, Privileged tools, Decided by me; filters for agent, tool and tool class, and for decisions status and decided by. Recent decisions (approved, denied, used, expired) show who decided, or "Nobody" for a call that expired undecided |
-| Alerts | Alert rules, firing first (fired and still within the cooldown in which the evaluator will not fire it again), with what they count (a link to the records), threshold, window, channels and when each last fired. Active suppressions expiring soonest first, with the records each hides, and expired ones. Read-only: the page shows the audited `cigua suppressions` commands |
+| Alerts | "Which rules are firing, and which have we muted on purpose?" Tabs **Firing**, **Muted** and **All rules**, each with its count. A rule shows its severity, what it counts (a link to the records), the threshold and window ("3 or more in 1h"), its channels and when it last fired; a firing rule says when it can fire again. A mute shows what it hides, why, who muted it and when it expires ("Soon" within 5 minutes), and expired mutes fold away under the list. Selecting a rule or mute opens it in a side panel (`?open=rule:NAME`, `?open=mute:ID`) with one primary button to the records and the `cigua` command to mute or end the mute. Without a store, or a store without alerting, the page is one setup panel. Read-only: changes go through the audited `cigua alerts` and `cigua suppressions` commands |
 | Tool calls | Every tool call an agent made in a time range (1h to 30d), grouped by tool, MCP server and agent, with how many were blocked or held for approval, the classes and controls that decided, and how many came from sessions that read untrusted content or left the plan. Each row opens those calls in the decision log |
 | Findings | Search over stored findings with the [query language](query.md). Views as tabs (Last 24 hours, Critical and high, Blocked, From red teaming), then saved views (`catalog/views.yaml` and your `--views-file`). "+ Filter" adds or excludes a value of an indexed field, with its count: severity, detection, category, action, control, coverage, agent, route, tool, OWASP (2025 and 2026), agentic (ASI) and ATLAS. Every query term is a removable chip; a time range (1h, 24h, 7d, 30d, custom dates); Display groups rows (severity, detection, agent, asset), picks columns and sets density; CSV, OCSF or SARIF downloads. The table shows severity, the finding and its id, asset, verdict and age. A row opens the finding in a side panel (`?open=`) with the suppress, false-positive and quarantine commands filled in; "Open full record" opens the record's page: why it happened in plain words (the outcome, then the facts behind it; arguments are named, never their values), its fields, its full OCSF record, and the decisions and findings of the same request |
 | Activity | The decision log (same search, over decisions; facets: kind, action, control, coverage, detection, agent, route, tool). With an agent id: the agent's timeline, which shows decisions, the control that decided, flow facts (tainted arguments, off-allowlist destinations, off-plan calls) and the findings of the same requests. A decision that did not allow, or that has flow chips, shows its first reason in plain words beside the chips; "Why, in full" lists the rest. The same sentences come from `cigua decisions --format explain` |
@@ -182,7 +182,7 @@ bookmarked or shared.
 | Agents | search (policy, agent id, profile, tool, risk), default action, risks (with / none) |
 | Red team | search (name, target, suite), gate (passed, failed, not run) |
 | Approvals | views (all waiting, expiring within 1 hour, privileged tools, decided by me), search, agent, tool, tool class; status and decided by (decided calls only) |
-| Alerts | search (rule, view, query, reason), rule state |
+| Alerts | tabs (firing, muted, all rules), search (rule, view, query, reason); rules: severity, source (findings or decisions), state (all rules only); mutes: source, muted by, expires within 24 hours |
 | Quarantines | search (agent, reason, tool, who) over quarantines and grants |
 | Supply chain | search over every section, trust state |
 | Detectors, inventory, threat intel, benchmarks, attack library, audit | as before (search, selects, sort, paging) |
@@ -198,7 +198,7 @@ with `'` so a spreadsheet does not run them as formulas.
 
 ![Approvals](assets/console-approvals.png)
 
-![Alerts and suppressions](assets/console-alerts.png)
+![Alerts: firing rules, mutes and all rules as tabs](assets/console-alerts.png)
 
 ![Tool calls by tool, server and agent](assets/console-tool-calls.png)
 
@@ -300,7 +300,7 @@ sign-in.
 
 - Findings, decisions and timelines need the findings store (ADR-0028).
   Without it, use Prometheus (aggregates) and the SIEM (OCSF findings).
-- Alerts and suppressions need a store-mode worker with alert rules
+- Alerts and mutes (suppressions) need a store-mode worker with alert rules
   (`-alerts`, Helm `store.alerts`). A guard's own store mode serves search
   but not alerting.
 - Grants are listed in cluster mode only. A single guard with in-memory
