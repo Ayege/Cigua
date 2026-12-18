@@ -172,6 +172,25 @@ go run ./hack/load -url http://<guard-or-envoy>/v1/chat/completions -c 32 -d 60s
 go run ./hack/load -url http://<guard>:8080/v1/scan -scan -token "$CIGUA_API_KEY" -c 16 -d 60s
 ```
 
+Credential brokers are not covered by the shipped rules. If routes inject
+credentials, add an alert on the broker's refusals for rate limiting, which
+the guard shows an agent only as a blocked call (B626):
+
+```yaml
+- alert: CiguaBrokerMintRateLimited
+  expr: sum by (audience) (increase(cigua_broker_mints_total{result="rate_limited"}[10m])) > 0
+  for: 10m
+  labels: {severity: warning}
+  annotations:
+    summary: The credential broker refuses to mint for {{ $labels.audience }}
+```
+
+A steady count means an agent needs more than its allowance of fresh
+credentials a minute (`ratePerMinute`; per broker replica, see
+[credentials](credentials.md#rules-the-broker-enforces)), for example many
+sessions at once, or a loop that sends a new session id for each request.
+Requests with no session id share one credential and do not count.
+
 ### Load baseline
 
 Measured on 2026-12-02 with `hack/load`, on one laptop (Apple M2 Pro, 10

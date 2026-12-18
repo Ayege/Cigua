@@ -64,11 +64,13 @@ func (e *Engine) mint(ctx context.Context, m Meta, p *parsed, audience string, b
 	if len(p.calls) > 0 {
 		tool = p.calls[0].tool
 	}
-	task := m.Session
-	if task == "" {
-		task = m.RequestID
-	}
-	cred, err := e.Broker.Mint(ctx, ports.MintRequest{Agent: m.Agent, Audience: audience, Tool: tool, Task: task})
+	// A request with no session has an empty task, which the broker keys its
+	// cache on (agent, audience, tool, task): the credential is reused until
+	// it expires. The request id as the task minted a credential a request
+	// and cut the agent off at the broker's rate limit (B626). The task is
+	// the cache key and an audit and session-name label; no grant or token
+	// claim depends on it, so an empty one widens nothing.
+	cred, err := e.Broker.Mint(ctx, ports.MintRequest{Agent: m.Agent, Audience: audience, Tool: tool, Task: m.Session})
 	switch {
 	case err != nil:
 		// The broker's error can name sources, grants and token endpoints:

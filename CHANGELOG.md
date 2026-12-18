@@ -5,6 +5,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (B626)
+
+- A request with no session id no longer mints a credential a call: the guard
+  keys it on an empty task, so the broker reuses the credential until it
+  expires and the agent is not cut off at the per-agent rate limit. The task
+  only labels the cache, the audit and the AWS session name, so no grant or
+  claim widens. `docs/credentials.md` says a guard replica's connection stays
+  on one broker replica (an agent's allowance is `ceil(rate/replicas)` to
+  `rate`), and `docs/operations.md` has an alert on `rate_limited` mints.
+
 ### Fixed (B617)
 
 - `cigua import sarif` never keeps a Cigua detection id a log names: every

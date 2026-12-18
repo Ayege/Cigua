@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/ayege/cigua/adapters/outbound/credentials"
 	"github.com/ayege/cigua/adapters/outbound/credentials/credtest"
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 	"github.com/ayege/cigua/core/ports/fakes"
@@ -348,5 +350,73 @@ func TestSignsBody(t *testing.T) {
 		if got := SignsBody(c.path, c.auth); got != c.want {
 			t.Errorf("%s %v: %v, want %v", c.path, c.auth, got, c.want)
 		}
+	}
+}
+
+// B626: a request with no session is keyed on an empty task, so the broker
+// reuses its credential until it expires: with the request id as the task, an
+// agent that sends no session was cut off at the broker's per-agent rate
+// limit and cost the issuer a token exchange a call. A session, another
+// agent and another tool still get their own credential, and the limit still
+// holds for what really is fresh.
+// stepClock is a clock a test moves.
+type stepClock struct{ t time.Time }
+
+func (c *stepClock) Now() time.Time { return c.t }
+
+func TestSessionlessRequestsShareACredential(t *testing.T) {
+	clk := &stepClock{t: time.Unix(1_000_000, 0)}
+	src := &fakes.Broker{Clock: clk, TTL: time.Hour}
+	aud := &fakes.Auditor{}
+	mint := &app.MintCredential{Sources: map[string]ports.CredentialBroker{"https://crm.example": src}, Auditor: aud, Clock: clk, RatePerMinute: 3,
+		Grant: func(context.Context, ports.MintRequest) error { return nil }}
+	e := brokerEngine(t, src)
+	e.Broker = mint
+	ask := func(agent, session string, i int) Outcome {
+		m := Meta{Route: "crm", Path: "/mcp", Agent: agent, Session: session, RequestID: fmt.Sprintf("req-%d", i)}
+		return e.Request(context.Background(), m, []byte(lookupCall))
+	}
+	var first string
+	for i := range 20 { // far above the rate limit of 3 a minute
+		out := ask("spiffe://a/b", "", i)
+		if out.Action != domain.ActionAllow {
+			t.Fatalf("sessionless request %d: %v %v", i, out.Action, out.Reasons)
+		}
+		if i == 0 {
+			first = out.SetHeaders["authorization"]
+		} else if out.SetHeaders["authorization"] != first {
+			t.Fatalf("sessionless request %d minted another credential", i)
+		}
+	}
+	if src.Calls != 1 {
+		t.Fatalf("the source was asked %d times for 20 sessionless requests, want 1", src.Calls)
+	}
+	for _, r := range aud.Records {
+		if r.Detail["task"] != "" {
+			t.Errorf("a sessionless request audits an empty task, not its request id: %v", r.Detail)
+		}
+	}
+	// Another session, another agent and a request carrying a session id
+	// that looks like a request id each get a credential of their own.
+	got := map[string]bool{first: true}
+	for name, out := range map[string]Outcome{
+		"a session":                   ask("spiffe://a/b", "t1", 100),
+		"another agent":               ask("spiffe://a/c", "", 101),
+		"a request id as the session": ask("spiffe://a/b", "req-0", 102),
+	} {
+		if out.Action != domain.ActionAllow || got[out.SetHeaders["authorization"]] {
+			t.Errorf("%s: %v %v, want a credential of its own", name, out.Action, out.SetHeaders)
+		}
+		got[out.SetHeaders["authorization"]] = true
+	}
+	// The limit is still the broker's: a 4th fresh mint a minute is refused
+	// (fail closed, no credential), and the request is blocked.
+	if out := ask("spiffe://a/b", "t2", 103); out.Action != domain.ActionBlock || len(out.SetHeaders) != 0 {
+		t.Errorf("over the rate limit: %v %v, want a block and no credential", out.Action, out.SetHeaders)
+	}
+	// An expired credential is minted again for the next sessionless request.
+	clk.t = clk.t.Add(2 * time.Hour)
+	if out := ask("spiffe://a/b", "", 104); out.Action != domain.ActionAllow || out.SetHeaders["authorization"] == first {
+		t.Errorf("after expiry: %v %v, want a fresh credential", out.Action, out.SetHeaders)
 	}
 }
