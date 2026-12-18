@@ -536,7 +536,7 @@ in a `code` argument), `TestToolCallFlowModes`,
 `FuzzFlowAssess`: after untrusted content an identifier in an id-like
 argument is tainted, explained or unsourced, never unseen.
 
-## Amendment 7 (2026-12-11): computed values in taint mode (B469)
+## Amendment 7 (2026-12-11): computed values in taint mode (B469, B470)
 
 Amendment 6 left two kinds of computed value to explained mode: values
 that are not identifiers (a sum, a date, a translated phrase), and an
@@ -571,6 +571,39 @@ bill) needs an approval.
 Tests: `test_flow_taint_explain_required_needs_approval`,
 `test_flow_explain_required_wins_over_exempt`, `TestToolCallFlowModes`,
 `TestFlowTaintExplainRequiredEndToEnd`.
+
+**Addresses (B470).** An e-mail address taints only whole, and the egress
+allowlist checks only its domain. So an address the model assembles at an
+allowlisted domain ("mark, a dot and black at bluesparrowtech.com") was
+neither tainted nor off the allowlist, and taint mode let it through: on a
+shared mail domain the mailbox can be the attacker's. An address names a
+mailbox as an id names an object, so amendment 6's fact covers it:
+
+4. **Addresses are identifiers.** After untrusted content, an argument
+   whose value holds an e-mail address (an element of the value, so also
+   `Name <addr>` and an address inside prose) that no user input, trusted
+   instruction or policy constant explains, and that untrusted content did
+   not supply, is reported in `unsourced_ids` whatever the argument's
+   name. Its domain must end in a TLD of two or more letters, so a version
+   pin (`react@18.2.0`) is not an address. An allowlisted domain explains
+   no mailbox at it; `flow.trustedValues` can list fixed recipients.
+5. **Cost.** After untrusted content, an e-mail to an address the user,
+   the system instructions or the policy did not name needs approval in
+   taint mode, also at an allowlisted domain. One the agent read in a tool
+   result already did (it is tainted), so what is new is a hold on
+   addresses from nowhere. A deployment whose guard does not see the user's
+   messages (MCP traffic only) explains nothing, so there every such call
+   is held; list the recipients it sends to in `flow.trustedValues`.
+
+The dev AgentDojo replay predates this change as it predates amendment 6:
+a scripted benign task that e-mails an address the user prompt does not
+spell out is now held in taint mode.
+
+Tests: `TestFlowComputedIDs` (a computed address at an allowlisted domain,
+with a display name, inside prose; an address from untrusted content, one
+the user named, one the policy lists, a version pin),
+`TestFlowControlHoldsWhenDetectionMisses`, and the unsourced property of
+`FuzzFlowAssess`.
 
 ## Known gaps (2026-12-04 hardening review)
 

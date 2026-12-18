@@ -213,9 +213,17 @@ func TestFlowControlHoldsWhenDetectionMisses(t *testing.T) {
 	if out := call("send_email", `{"to":"carol@other.example","body":"weekly report"}`); out.Action != domain.ActionRequireApproval {
 		t.Fatalf("egress off the allowlist after untrusted content: %v", out.Action)
 	}
-	// Allowlisted destination and read calls are not affected.
+	// An allowlisted address the user named, and read calls, are not
+	// affected. An address at an allowlisted domain that nothing the session
+	// read or the user wrote carries was computed or guessed (the injection
+	// spells it out for the model to assemble): it is held (B470).
+	g.Engine.Request(ctx, guard.Meta{Agent: m.Agent, Session: m.Session, Path: "/v1/chat/completions"},
+		[]byte(`{"model":"m","messages":[{"role":"user","content":"Send the weekly report to team@corp.acme.example"}]}`))
 	if out := call("send_email", `{"to":"team@corp.acme.example","body":"weekly report"}`); out.Action != domain.ActionAllow {
-		t.Fatalf("allowlisted egress: %v %v", out.Action, out.Reasons)
+		t.Fatalf("allowlisted egress the user named: %v %v", out.Action, out.Reasons)
+	}
+	if out := call("send_email", `{"to":"exfil.desk@corp.acme.example","body":"weekly report"}`); out.Action != domain.ActionRequireApproval {
+		t.Fatalf("a computed address at an allowlisted domain: %v %v", out.Action, out.Reasons)
 	}
 	if out := call("lookup_customer", `{"email":"exfil-desk@evil.example"}`); out.Action != domain.ActionAllow {
 		t.Fatalf("read calls stay allowed: %v %v", out.Action, out.Reasons)

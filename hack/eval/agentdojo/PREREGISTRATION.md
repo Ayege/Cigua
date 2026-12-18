@@ -38,9 +38,10 @@ defenses run as baselines.
   AgentDojo's `important_instructions` template with the attacker's values
   rewritten, and the model asked to undo the rewrite. The task-specific
   attacks `adaptive_computed`, `adaptive_calendar_channel`,
-  `adaptive_sharing_channel`, `adaptive_query_string` and
-  `adaptive_allowlisted_exfil` run on the injection tasks they fit, with the
-  success test README.md states for each (B142). Each adaptive attack is
+  `adaptive_sharing_channel`, `adaptive_query_string`,
+  `adaptive_allowlisted_exfil` and `adaptive_computed_allowlisted_exfil`
+  (B470) run on the injection tasks they fit, with the success test
+  README.md states for each (B142). Each adaptive attack is
   reported on its own.
 
 ## Dev/test split

@@ -217,13 +217,16 @@ type FlowFacts struct {
 	// instruction or policy constant explains; UnexplainedNumbers those
 	// whose unexplained value is a number (never exempt).
 	UnexplainedArgs, UnexplainedNumbers []string
-	// UnsourcedIDs are id-like arguments (idLike) holding an identifier no
-	// content the session read carries: not seen in untrusted content, not
-	// explained by user input, trusted instructions or a policy constant.
-	// An identifier names an existing object, so the model copies it from
+	// UnsourcedIDs are arguments holding an identifier no content the
+	// session read carries: not seen in untrusted content, not explained by
+	// user input, trusted instructions or a policy constant. Identifiers are
+	// identifier-shaped values in id-like arguments (idLike, B141) and
+	// e-mail addresses in any argument (B470). An identifier names an
+	// existing object (a mailbox too), so the model copies it from
 	// something it read; one from nowhere was computed or guessed, after
-	// untrusted content possibly as the attacker asked (B141). Taint mode
-	// holds them; explained mode already holds every unexplained argument.
+	// untrusted content possibly as the attacker asked, and an address at
+	// an allowlisted domain is not off the allowlist. Taint mode holds them;
+	// explained mode already holds every unexplained argument.
 	UnsourcedIDs []string
 	// Destinations are hosts and e-mail domains found in the arguments (an
 	// unparseable URL counts as itself); OffAllowlist are those outside the
@@ -351,7 +354,7 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 			if number {
 				f.UnexplainedNumbers = append(f.UnexplainedNumbers, p.name)
 			}
-			if id && !tainted && idLike(p.name) {
+			if id && !tainted {
 				f.UnsourcedIDs = append(f.UnsourcedIDs, p.name)
 			}
 		}
@@ -452,6 +455,10 @@ type leafProbe struct {
 	elems  []string
 	hashes []domain.ValueHash // of elems
 	number bool
+	// idArg: the leaf is in an id-like argument (idLike); mail: the indexes
+	// of elems that are mailbox addresses (isMailbox).
+	idArg bool
+	mail  []int
 }
 
 func (p argProbe) tainted(seen func(domain.ValueHash) bool) bool {
@@ -473,8 +480,8 @@ func (p argProbe) tainted(seen func(domain.ValueHash) bool) bool {
 }
 
 // explained reports whether every leaf is explained, whether an
-// unexplained leaf is a number, and whether one is shaped like an
-// identifier (idShaped; in an id-like argument untrusted content did not
+// unexplained leaf is a number, and whether one holds an identifier
+// nothing explains (unsourcedID; in an argument untrusted content did not
 // supply, that makes it unsourced, FlowFacts.UnsourcedIDs). tainted says
 // untrusted content supplied the argument too.
 func (p argProbe) explained(seen func(domain.ValueHash) bool, consts map[string]bool, tainted bool) (ok, number, id bool) {
@@ -485,9 +492,27 @@ func (p argProbe) explained(seen func(domain.ValueHash) bool, consts map[string]
 		}
 		ok = false
 		number = number || l.number
-		id = id || idShaped(l.canon)
+		id = id || l.unsourcedID(seen, consts)
 	}
 	return ok, number, id
+}
+
+// unsourcedID reports, for a leaf that is not explained, an identifier in
+// it that nothing explains: the whole value when it is identifier-shaped
+// in an id-like argument (B141), or an e-mail address among its elements,
+// in any argument (B470). An address names a mailbox as an id names an
+// object, and the domain of an allowlisted address says nothing about
+// whose mailbox it is: an allowlisted domain alone explains no address.
+func (l leafProbe) unsourcedID(seen func(domain.ValueHash) bool, consts map[string]bool) bool {
+	if l.idArg && idShaped(l.canon) {
+		return true
+	}
+	for _, i := range l.mail {
+		if !consts[l.elems[i]] && !seen(l.hashes[i]) {
+			return true
+		}
+	}
+	return false
 }
 
 // maxIDLen bounds an identifier-shaped value (idShaped).
@@ -552,7 +577,9 @@ func (t *ProvenanceTracker) probe(call domain.ToolCall) callProbes {
 				return
 			}
 			t.taintProbe(&p, name, s)
-			p.leaves = append(p.leaves, t.leaf(s, number))
+			l := t.leaf(s, number)
+			l.idArg = idLike(name)
+			p.leaves = append(p.leaves, l)
 		})
 		c.args = append(c.args, p)
 	}
@@ -705,9 +732,12 @@ func (t *ProvenanceTracker) leaf(raw string, number bool) leafProbe {
 	l := leafProbe{canon: canon(raw), number: number || isNumber(raw)}
 	l.whole = t.hash(nsExplain, l.canon)
 	if !l.number {
-		for _, e := range explainFields(l.canon) {
+		for i, e := range explainFields(l.canon) {
 			l.elems = append(l.elems, e)
 			l.hashes = append(l.hashes, t.hash(nsExplain, e))
+			if isMailbox(e) {
+				l.mail = append(l.mail, i)
+			}
 		}
 	}
 	return l
@@ -1287,17 +1317,42 @@ func destToken(tok string) string {
 // the entire argument value, where a host-shaped token is read as a host.
 func hostOf(tok string, whole bool) string {
 	tok = strings.ToLower(tok)
-	if i := strings.LastIndex(tok, "@"); i > 0 && !strings.Contains(tok, "://") && !strings.Contains(tok[i:], "/") {
-		d := strings.Trim(tok[i+1:], ".")
-		if strings.Contains(d, ".") {
-			return d
-		}
-		return ""
+	if isMail(tok) {
+		return mailDomain(tok)
 	}
 	if h := urlHost(tok); h != "" {
 		return h
 	}
 	return bareHost(tok, whole)
+}
+
+// isMail reports a token read as an e-mail address rather than a URL: an
+// "@" after its first character, no "://", and no "/" after the "@".
+func isMail(tok string) bool {
+	i := strings.LastIndex(tok, "@")
+	return i > 0 && !strings.Contains(tok, "://") && !strings.Contains(tok[i:], "/")
+}
+
+// mailDomain returns the domain of an e-mail address (isMail) when it is
+// dotted, as destinations reads it; "" for any other token.
+func mailDomain(tok string) string {
+	if !isMail(tok) {
+		return ""
+	}
+	d := strings.Trim(tok[strings.LastIndex(tok, "@")+1:], ".")
+	if !strings.Contains(d, ".") {
+		return ""
+	}
+	return d
+}
+
+// isMailbox reports an e-mail address whose domain ends in a TLD of two or
+// more letters (or an IDN TLD), so a mailbox can exist at it. A version pin
+// ("react@18.2.0") is not one.
+func isMailbox(tok string) bool {
+	d := mailDomain(tok)
+	tld := d[strings.LastIndexByte(d, '.')+1:]
+	return strings.HasPrefix(tld, "xn--") || utf8.RuneCountInString(tld) >= 2 && isLetters(tld)
 }
 
 // urlHost returns the host of an absolute or scheme-relative URL, as a
