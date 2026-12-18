@@ -20,7 +20,10 @@ import (
 // GRPCDetectors implements ports.DetectorRunner over the Detector gRPC contract.
 // Detectors that are not reachable at startup stay listed (so calls to them
 // fail and the route's failure mode applies) and are described again in the
-// background until they answer.
+// background until they answer. A detector that has answered is described
+// again when its connection is ready after a failure and on a slow timer, so
+// a plugin that restarts as another version is not believed to be the old
+// one (B576).
 type GRPCDetectors struct {
 	set    *pluginSet[pluginv1.DetectorClient, ports.DetectorRef]
 	health health
@@ -101,12 +104,19 @@ func oversized(ref ports.DetectorRef, n int) bool {
 // maxDeclaredBudget bounds a declared input budget (int64 on the wire).
 const maxDeclaredBudget = 1 << 30
 
+// describeDetector is the answer of a detector to Describe, at start and
+// every time it is described again (B576): the same check each time. An
+// error, or an answer with no detection id, is no answer: the plugin stays
+// not ready until it has one, and a plugin that has answered keeps the ref
+// it has (an upgrade that names no id is not believed over the ids it
+// declared).
 func describeDetector(ctx context.Context, name string, c pluginv1.DetectorClient) (ports.DetectorRef, bool) {
 	desc, err := c.Describe(ctx, &pluginv1.DescribeRequest{})
 	if err != nil {
 		return ports.DetectorRef{}, false
 	}
-	return detectorRef(name, desc), true
+	ref := detectorRef(name, desc)
+	return ref, len(ref.Detections) > 0
 }
 
 // detectorRef is what a Detector plugin's Describe says about it.

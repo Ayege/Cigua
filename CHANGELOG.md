@@ -371,6 +371,22 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   parse) reads as no scorecards, and the guard logs it. Until then `auto`
   pinned a weaker detector, or none, for as long as the guard ran (B489). Tests: `TestAutoIsResolvedAgainWhenAPluginDescribesLate`,
   `TestAutoIsResolvedAgainWhenScorecardsChange`, `TestAutoSelectionIsOnePerCall`.
+- A detector plugin that restarts as another version is described again:
+  the guard asks Describe when the plugin's connection is ready after a
+  failure and every 5 minutes, replaces its ref (version, detection ids,
+  directions) and changes the generation, so `detector: auto` is resolved
+  again and an id the new version dropped stops counting as checked, and one
+  it added no longer fails every call that reports it. An answer is checked
+  as the first one is (an error or an answer with no detection id is no
+  answer: the plugin keeps the ref it has), and a plugin that has answered
+  is described at most once per 30 seconds, so one that restarts in a loop
+  cannot make the guard resolve `auto` on every request. The same holds for
+  extractor and scanner plugins. A plugin that answered with no detection id
+  at start is asked again too (B576). Tests:
+  `TestDetectorRestartedWithoutAnIdIsDescribedAgain`,
+  `TestDetectorRestartedWithAnIdIsDescribedAgain`,
+  `TestDetectorIsDescribedOnTheSlowTimer`, `TestDetectorRestartsAreDebounced`,
+  `TestDetectorEmptyDescribeIsNotAccepted`.
 
 ### Security (coverage and detector selection, 2026-12-17)
 

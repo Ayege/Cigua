@@ -178,7 +178,7 @@ unmeasured, external suites beat internal ones, then the higher F1, as
 `cigua coverage` ranks them). A detector that serves no other enabled id
 then does not run. The choice is made for the detectors that answer and
 the scorecards read now: when the guard loads its profiles, again when a
-plugin that was down at start answers Describe, and on every reload, which
+plugin that was down at start answers Describe or one that answered restarts as another version (described again when its connection is ready after a failure, and every 5 minutes, B576), and on every reload, which
 reads the scorecards again and treats a changed scorecards directory
 (`$CIGUA_SCORECARDS`, else `bench/scorecards` in the working directory,
 else the image's `/usr/share/cigua/scorecards`, the order `cigua coverage`,
