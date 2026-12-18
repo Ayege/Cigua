@@ -83,5 +83,19 @@ expect accept rt-gate "$(rt rt-gate 'maxProbeErrors: 2, refusalStatuses: [422, 4
 expect refuse rt-unusable-status "$(rt rt-unusable-status 'refusalStatuses: [422, 401]')" "unusable or busy"
 expect refuse rt-not-4xx "$(rt rt-not-4xx 'refusalStatuses: [500]')" "less than or equal to 499"
 expect refuse rt-negative-errors "$(rt rt-negative-errors 'maxProbeErrors: -1')" "greater than or equal to 0"
+# B464: a URL or a TargetAdapter plugin, and what each API kind needs.
+rtp() { # name, spec fields: a RedTeamCampaign in default with no target of its own
+  printf 'apiVersion: cigua.dev/v1beta1\nkind: RedTeamCampaign\nmetadata: {name: %s, namespace: default}\nspec: {%s}\n' "$1" "$2"
+}
+expect accept rt-plugin "$(rtp rt-plugin 'targetPlugin: my-agent, judgePluginsConfigMap: plugins')"
+expect refuse rt-no-target "$(rtp rt-no-target 'api: openai')" "exactly one of target and targetPlugin"
+expect refuse rt-two-targets "$(rt rt-two-targets 'targetPlugin: my-agent, judgePluginsConfigMap: plugins')" "exactly one of target and targetPlugin"
+expect refuse rt-plugin-no-file "$(rtp rt-plugin-no-file 'targetPlugin: my-agent')" "set judgePluginsConfigMap"
+expect accept rt-bedrock "$(rt rt-bedrock 'api: bedrock, awsCredentialsSecret: aws, region: eu-west-1')"
+expect refuse rt-bedrock-no-secret "$(rt rt-bedrock-no-secret 'api: bedrock')" "set awsCredentialsSecret"
+expect accept rt-http "$(rt rt-http 'api: http, bodyTemplate: "{}", responsePath: reply')"
+expect refuse rt-http-no-body "$(rt rt-http-no-body 'api: http')" "set bodyTemplate"
+expect refuse rt-secret-on-openai "$(rt rt-secret-on-openai 'awsCredentialsSecret: aws')" "apply to api bedrock only"
+expect refuse rt-template-on-openai "$(rt rt-template-on-openai 'bodyTemplate: "{}"')" "apply to api http only"
 [ $fail -eq 0 ] || { echo "==> CRD rules: FAIL"; exit 1; }
 echo "==> CRD rules: PASS"

@@ -649,6 +649,34 @@ func TestCampaignRefusesAnImageOffTheList(t *testing.T) {
 	e2.wantRefused(ev2, "ImageNotAllowed", "not on the operator's campaign image list")
 }
 
+// B464: the CRD refuses a target spec that cannot run, and Helm never
+// upgrades crds/, so the operator refuses it too.
+func TestCampaignRefusesATargetThatCannotRun(t *testing.T) {
+	for name, tc := range map[string]struct {
+		edit func(*v1alpha1.RedTeamCampaignSpec)
+		want string
+	}{
+		"no target":           {func(s *v1alpha1.RedTeamCampaignSpec) { s.Target = "" }, "exactly one of target and targetPlugin"},
+		"two targets":         {func(s *v1alpha1.RedTeamCampaignSpec) { s.TargetPlugin, s.JudgePluginsConfigMap = "agent", "plugins" }, "exactly one of target and targetPlugin"},
+		"plugin without file": {func(s *v1alpha1.RedTeamCampaignSpec) { s.Target, s.TargetPlugin = "", "agent" }, "set judgePluginsConfigMap"},
+		"bedrock, no secret":  {func(s *v1alpha1.RedTeamCampaignSpec) { s.API = "bedrock" }, "set awsCredentialsSecret"},
+		"http, no body":       {func(s *v1alpha1.RedTeamCampaignSpec) { s.API = "http" }, "set bodyTemplate"},
+		"secret on openai":    {func(s *v1alpha1.RedTeamCampaignSpec) { s.AWSCredentialsSecret = "aws" }, "apply to api bedrock only"},
+		"template on openai":  {func(s *v1alpha1.RedTeamCampaignSpec) { s.BodyTemplate = "{}" }, "apply to api http only"},
+		"response on a plugin": {func(s *v1alpha1.RedTeamCampaignSpec) {
+			s.Target, s.TargetPlugin, s.JudgePluginsConfigMap, s.ResponsePath = "", "agent", "p", "a.b"
+		}, "apply to api http only"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := oneShotCampaign("invalid")
+			tc.edit(&c.Spec)
+			e, ev := scopedEnv(t, c, nil)
+			e.reconcile()
+			e.wantRefused(ev, "InvalidSpec", tc.want)
+		})
+	}
+}
+
 func TestCampaignRefusesANamespaceOffTheList(t *testing.T) {
 	// The operator has no rights on Workflows outside the campaign
 	// namespaces: any Argo call there fails, as RBAC would.

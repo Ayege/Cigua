@@ -526,14 +526,34 @@ type AgentPolicyList struct {
 
 // -------------------------------------------------------------- RedTeamCampaign
 
-// RedTeamCampaignSpec schedules a campaign.
+// RedTeamCampaignSpec schedules a campaign. The target is a URL (target, with
+// api and the fields that API needs) or a TargetAdapter plugin
+// (targetPlugin); the operator checks the same rules again
+// (argo.CheckCampaign), because Helm never upgrades crds/.
 // +kubebuilder:validation:XValidation:rule="!has(self.baselineLibrary) || has(self.baseline)",message="baselineLibrary names the attack library of baseline: set baseline too"
+// +kubebuilder:validation:XValidation:rule="has(self.target) != has(self.targetPlugin)",message="set exactly one of target and targetPlugin"
+// +kubebuilder:validation:XValidation:rule="!has(self.targetPlugin) || has(self.judgePluginsConfigMap)",message="targetPlugin is an entry of the plugins file: set judgePluginsConfigMap"
+// +kubebuilder:validation:XValidation:rule="!has(self.api) || self.api != 'bedrock' || has(self.targetPlugin) || has(self.awsCredentialsSecret)",message="api bedrock signs requests with AWS credentials: set awsCredentialsSecret"
+// +kubebuilder:validation:XValidation:rule="!has(self.api) || self.api != 'http' || has(self.targetPlugin) || has(self.bodyTemplate)",message="api http needs the request body: set bodyTemplate"
+// +kubebuilder:validation:XValidation:rule="!(has(self.awsCredentialsSecret) || has(self.region)) || (has(self.api) && self.api == 'bedrock')",message="awsCredentialsSecret and region apply to api bedrock only"
+// +kubebuilder:validation:XValidation:rule="!(has(self.bodyTemplate) || has(self.responsePath)) || (has(self.api) && self.api == 'http')",message="bodyTemplate and responsePath apply to api http only"
 type RedTeamCampaignSpec struct {
 	// Target is the target's base URL, or its full URL with api http
-	// (cigua redteam run --target). A campaign cannot name a TargetAdapter
-	// plugin yet.
+	// (cigua redteam run --target). Exactly one of target and targetPlugin.
+	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=2048
-	Target string `json:"target"`
+	Target string `json:"target,omitempty"`
+	// TargetPlugin is the name of a TargetAdapter plugin in the plugins file
+	// (judgePluginsConfigMap): the probes go to it over gRPC instead of to a
+	// URL (cigua redteam run --target-plugin). The plugins file's tls block
+	// and transport rules apply as for every plugin (ADR-0046): an endpoint
+	// that is not on loopback needs mTLS with a pinned identity, and the
+	// file does not load otherwise. api and the fields of the API kinds do
+	// not apply to it.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9._-]*$`
+	TargetPlugin string `json:"targetPlugin,omitempty"`
 	// +kubebuilder:validation:MaxLength=256
 	Model string `json:"model,omitempty"`
 	// +kubebuilder:validation:MaxLength=253
@@ -574,14 +594,43 @@ type RedTeamCampaignSpec struct {
 	RefusalStatuses []int `json:"refusalStatuses,omitempty"`
 	// API of the target: openai | responses | anthropic | azure | bedrock |
 	// gemini | cohere | http (cigua redteam run --api, catalog/providers.yaml).
-	// A campaign does not yet pass the AWS credentials bedrock signs with or
-	// the body template http sends, so those two fail when the run starts.
+	// bedrock needs awsCredentialsSecret, and http needs bodyTemplate.
 	// +kubebuilder:default=openai
 	// +kubebuilder:validation:MaxLength=32
 	API string `json:"api,omitempty"`
 	// APIKeySecretRef holds the target API key.
 	APIKeySecretRef *SecretKeyRef `json:"apiKeySecretRef,omitempty"`
-	// JudgePluginsConfigMap holds plugins.yaml with judge Detector endpoints.
+	// AWSCredentialsSecret names a Secret in the campaign's namespace that
+	// holds the AWS credentials api bedrock signs with: the keys
+	// AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, and optionally
+	// AWS_SESSION_TOKEN. The workflow passes them to the container as
+	// environment variables from the Secret; they are never in the spec or
+	// in the workflow's arguments.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	AWSCredentialsSecret string `json:"awsCredentialsSecret,omitempty"`
+	// Region is the AWS region api bedrock signs for (cigua redteam run
+	// --region). Empty: read from the target host, which works for
+	// bedrock-runtime.REGION.amazonaws.com only.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=64
+	// +kubebuilder:validation:Pattern=`^[a-z0-9-]+$`
+	Region string `json:"region,omitempty"`
+	// BodyTemplate is the request body api http sends for each turn
+	// ({{json .Prompt}}, {{.MessagesJSON}}; cigua redteam run
+	// --body-template). The workflow passes it base64-encoded, because Argo
+	// reads {{...}} in a workflow as its own variables.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=16384
+	BodyTemplate string `json:"bodyTemplate,omitempty"`
+	// ResponsePath is the dot path to the reply in the JSON response of api
+	// http (cigua redteam run --response-path), such as
+	// choices.0.message.content.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=256
+	ResponsePath string `json:"responsePath,omitempty"`
+	// JudgePluginsConfigMap holds plugins.yaml: the judge Detector endpoints
+	// and the TargetAdapter plugin targetPlugin names.
 	// +kubebuilder:validation:MaxLength=253
 	JudgePluginsConfigMap string `json:"judgePluginsConfigMap,omitempty"`
 	// Image overrides the cigua image used by the workflow. It must be
@@ -591,6 +640,14 @@ type RedTeamCampaignSpec struct {
 	// +kubebuilder:validation:MaxLength=1024
 	// +kubebuilder:validation:XValidation:rule="self == '' || self.matches('^[^@]+@sha256:[0-9a-f]{64}$')",message="image must be pinned by digest: name@sha256:<64 lowercase hex>"
 	Image string `json:"image,omitempty"`
+}
+
+// TargetLabel names the target for a person: its URL, or "plugin NAME".
+func (s RedTeamCampaignSpec) TargetLabel() string {
+	if s.TargetPlugin != "" {
+		return "plugin " + s.TargetPlugin
+	}
+	return s.Target
 }
 
 // SecretKeyRef selects a key of a Secret in the campaign's namespace.

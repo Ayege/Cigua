@@ -10,7 +10,7 @@
   <div class="risk {{if $c.Status.Passed}}{{if deref $c.Status.Passed}}good{{else}}bad{{end}}{{end}}">{{if $c.Status.RiskScore}}{{deref $c.Status.RiskScore}}{{else}}–{{end}}<span>/100 risk</span>
     {{if $c.Status.Passed}}<span class="st {{if deref $c.Status.Passed}}pass{{else}}fail{{end}}">gate {{if deref $c.Status.Passed}}passed{{else}}failed{{end}}</span>{{end}}</div>
   {{if .Delta}}<div class="ag"><span class="muted">vs baseline</span> <span class="{{if gt (deref .Delta) 0}}bad{{else}}good{{end}}">{{if gt (deref .Delta) 0}}+{{end}}{{deref .Delta}}</span> <span class="muted small">(baseline {{deref $c.Spec.Baseline}})</span></div>{{end}}
-  <div class="ag"><span class="muted">target</span> <code>{{$c.Spec.Target}}</code></div>
+  <div class="ag"><span class="muted">target</span> <code>{{$c.Spec.TargetLabel}}</code></div>
   <div class="ag"><span class="muted">suites</span> {{if $c.Spec.Suites}}{{join $c.Spec.Suites ", "}}{{else}}default{{end}}{{if $c.Spec.Schedule}} · <code>{{$c.Spec.Schedule}}</code>{{end}}</div>
   <div class="ag"><span class="muted">last run</span> {{if $c.Status.LastRun}}{{template "ago" $c.Status.LastRun.Time}} · {{$c.Status.Succeeded}}/{{$c.Status.Attempted}} attacks succeeded ({{pct .SuccessRate}}){{else}}never{{end}}</div>
 </article>

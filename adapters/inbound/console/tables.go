@@ -195,7 +195,7 @@ func (v CampaignsView) Tables() []ExportTable {
 		if k.Status.LastRun != nil {
 			last = cellTime(k.Status.LastRun.Time)
 		}
-		t.Rows = append(t.Rows, []string{k.Name, k.Namespace, k.Spec.Target, cellList(k.Spec.Suites), k.Spec.Schedule, risk, base, gateOf(c),
+		t.Rows = append(t.Rows, []string{k.Name, k.Namespace, k.Spec.TargetLabel(), cellList(k.Spec.Suites), k.Spec.Schedule, risk, base, gateOf(c),
 			strconv.Itoa(k.Status.Attempted), strconv.Itoa(k.Status.Succeeded), cellFloat(c.SuccessRate), last})
 	}
 	return []ExportTable{t}

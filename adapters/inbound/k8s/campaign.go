@@ -392,12 +392,17 @@ const (
 	reasonArgoNotInstalled    = "ArgoNotInstalled"
 	reasonNamespaceNotAllowed = "NamespaceNotAllowed"
 	reasonImageNotAllowed     = "ImageNotAllowed"
+	reasonInvalidSpec         = "InvalidSpec"
 )
 
-// refusal returns why the campaign may not run (ADR-0051), or "".
+// refusal returns why the campaign may not run (ADR-0051, or a spec the CRD
+// would refuse, B464), or "".
 func (r *RedTeamCampaignReconciler) refusal(c *v1alpha1.RedTeamCampaign) (reason, message string) {
 	if !slices.Contains(r.Namespaces, c.Namespace) {
 		return reasonNamespaceNotAllowed, fmt.Sprintf("campaigns run only in the operator's campaign namespaces (-campaign-namespaces, chart operator.campaignNamespaces), not in %q", c.Namespace)
+	}
+	if err := argo.CheckCampaign(c); err != nil {
+		return reasonInvalidSpec, "spec: " + err.Error()
 	}
 	if c.Spec.Image == "" {
 		return "", ""

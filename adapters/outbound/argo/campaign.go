@@ -4,6 +4,8 @@ package argo
 
 import (
 	"cmp"
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -92,6 +94,30 @@ func repository(name string) string {
 	return name
 }
 
+// CheckCampaign returns why a campaign's spec cannot run: the rules the CRD
+// states in CEL, checked again because Helm never upgrades crds/. It names
+// the spec fields, not the CLI flags they become.
+func CheckCampaign(c *v1alpha1.RedTeamCampaign) error {
+	s := c.Spec
+	api := cmp.Or(s.API, "openai")
+	plugin := s.TargetPlugin != ""
+	switch {
+	case (s.Target == "") == !plugin:
+		return errors.New("set exactly one of target and targetPlugin")
+	case plugin && s.JudgePluginsConfigMap == "":
+		return errors.New("targetPlugin is an entry of the plugins file: set judgePluginsConfigMap")
+	case api == "bedrock" && !plugin && s.AWSCredentialsSecret == "":
+		return errors.New("api bedrock signs requests with AWS credentials: set awsCredentialsSecret")
+	case api == "http" && !plugin && s.BodyTemplate == "":
+		return errors.New("api http needs the request body: set bodyTemplate")
+	case (s.AWSCredentialsSecret != "" || s.Region != "") && api != "bedrock":
+		return errors.New("awsCredentialsSecret and region apply to api bedrock only")
+	case (s.BodyTemplate != "" || s.ResponsePath != "") && api != "http":
+		return errors.New("bodyTemplate and responsePath apply to api http only")
+	}
+	return nil
+}
+
 // Name is the CronWorkflow / Workflow name for a campaign.
 func Name(c *v1alpha1.RedTeamCampaign) string { return "cigua-rt-" + c.Name }
 
@@ -106,7 +132,12 @@ func WorkflowSpec(c *v1alpha1.RedTeamCampaign) map[string]any {
 	if len(s.Suites) > 0 {
 		suite = s.Suites[0]
 	}
-	args := []any{"redteam", "run", "--target", s.Target, "--api", api, "--suite", suite, "--out", "/tmp/report.json", "--name", c.Name}
+	args := []any{"redteam", "run", "--suite", suite, "--out", "/tmp/report.json", "--name", c.Name}
+	if s.TargetPlugin != "" {
+		args = append(args, "--target-plugin", s.TargetPlugin)
+	} else {
+		args = append(args, "--target", s.Target, "--api", api)
+	}
 	if s.Model != "" {
 		args = append(args, "--model", s.Model)
 	}
@@ -126,6 +157,36 @@ func WorkflowSpec(c *v1alpha1.RedTeamCampaign) map[string]any {
 		}
 		args = append(args, "--refusal-status", strings.Join(codes, ","))
 	}
+	if s.Region != "" {
+		args = append(args, "--region", s.Region)
+	}
+	if s.BodyTemplate != "" {
+		// Argo reads {{...}} anywhere in a workflow as its own variable, and
+		// a body template is made of them: send it encoded.
+		args = append(args, "--body-template-base64", base64.StdEncoding.EncodeToString([]byte(s.BodyTemplate)))
+	}
+	if s.ResponsePath != "" {
+		args = append(args, "--response-path", s.ResponsePath)
+	}
+	// Credentials reach the container only as environment variables from a
+	// Secret, never as a value of the spec or an argument.
+	var env, volumes []any
+	if s.APIKeySecretRef != nil {
+		args = append(args, "--api-key-env", "TARGET_API_KEY")
+		env = append(env, secretEnv("TARGET_API_KEY", s.APIKeySecretRef.Name, s.APIKeySecretRef.Key, false))
+	}
+	if s.AWSCredentialsSecret != "" {
+		for _, key := range []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"} {
+			env = append(env, secretEnv(key, s.AWSCredentialsSecret, key, key == "AWS_SESSION_TOKEN"))
+		}
+	}
+	var mounts []any
+	if s.JudgePluginsConfigMap != "" {
+		args = append(args, "--plugins", "/etc/cigua/plugins/plugins.yaml")
+		mounts = append(mounts, map[string]any{"name": "plugins", "mountPath": "/etc/cigua/plugins", "readOnly": true})
+		volumes = append(volumes, map[string]any{"name": "plugins", "configMap": map[string]any{"name": s.JudgePluginsConfigMap}})
+	}
+	mounts = append(mounts, map[string]any{"name": "tmp", "mountPath": "/tmp"})
 	container := map[string]any{
 		"image":   cmp.Or(s.Image, DefaultImage),
 		"command": []any{"cigua"},
@@ -134,21 +195,11 @@ func WorkflowSpec(c *v1alpha1.RedTeamCampaign) map[string]any {
 			"runAsNonRoot": true, "allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true,
 			"capabilities": map[string]any{"drop": []any{"ALL"}},
 		},
+		"volumeMounts": mounts,
 	}
-	var volumes []any
-	if s.APIKeySecretRef != nil {
-		args = append(args, "--api-key-env", "TARGET_API_KEY")
-		container["args"] = args
-		container["env"] = []any{map[string]any{"name": "TARGET_API_KEY", "valueFrom": map[string]any{
-			"secretKeyRef": map[string]any{"name": s.APIKeySecretRef.Name, "key": s.APIKeySecretRef.Key}}}}
+	if env != nil {
+		container["env"] = env
 	}
-	if s.JudgePluginsConfigMap != "" {
-		args = append(args, "--plugins", "/etc/cigua/plugins/plugins.yaml")
-		container["args"] = args
-		container["volumeMounts"] = []any{map[string]any{"name": "plugins", "mountPath": "/etc/cigua/plugins", "readOnly": true}}
-		volumes = append(volumes, map[string]any{"name": "plugins", "configMap": map[string]any{"name": s.JudgePluginsConfigMap}})
-	}
-	container["volumeMounts"] = append(asSlice(container["volumeMounts"]), map[string]any{"name": "tmp", "mountPath": "/tmp"})
 	volumes = append(volumes, map[string]any{"name": "tmp", "emptyDir": map[string]any{}})
 	return map[string]any{
 		"entrypoint":         "campaign",
@@ -170,9 +221,13 @@ func WorkflowSpec(c *v1alpha1.RedTeamCampaign) map[string]any {
 	}
 }
 
-func asSlice(v any) []any {
-	s, _ := v.([]any)
-	return s
+// secretEnv is an environment variable taken from a key of a Secret.
+func secretEnv(name, secret, key string, optional bool) map[string]any {
+	ref := map[string]any{"name": secret, "key": key}
+	if optional {
+		ref["optional"] = true
+	}
+	return map[string]any{"name": name, "valueFrom": map[string]any{"secretKeyRef": ref}}
 }
 
 // CronWorkflow renders a scheduled campaign.

@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -80,10 +81,11 @@ var targetBuilders = []targetBuilder{
 		return targets.Cohere{Options: o}, nil
 	}},
 	{"http", func(t *targetFlags, _ *cli.Env, o targets.Options) (ports.TargetAdapter, error) {
-		if strings.TrimSpace(t.template) == "" {
-			return nil, fmt.Errorf("--body-template is required with --api http")
+		template, err := t.bodyTemplate()
+		if err != nil {
+			return nil, err
 		}
-		return targets.HTTPTemplate{Options: o, URL: t.url, BodyTemplate: t.template, ResponsePath: t.responsePath}, nil
+		return targets.HTTPTemplate{Options: o, URL: t.url, BodyTemplate: template, ResponsePath: t.responsePath}, nil
 	}},
 }
 
@@ -100,7 +102,7 @@ func targetAPIs() []string {
 // (--target, --api, ...) or a TargetAdapter plugin (--target-plugin, named
 // in --plugins).
 type targetFlags struct {
-	url, api, model, apiKeyEnv, name, template, responsePath, region, apiVersion, refusalStatus string
+	url, api, model, apiKeyEnv, name, template, templateBase64, responsePath, region, apiVersion, refusalStatus string
 
 	plugin, plugins string
 }
@@ -114,12 +116,33 @@ func (t *targetFlags) register(fs interface {
 	fs.StringVar(&t.apiKeyEnv, "api-key-env", "", "environment `VARIABLE` holding the target API key")
 	fs.StringVar(&t.name, "name", "", "target display `NAME`")
 	fs.StringVar(&t.template, "body-template", "", "--api http: request body `TEMPLATE` ({{json .Prompt}}, {{.MessagesJSON}})")
+	fs.StringVar(&t.templateBase64, "body-template-base64", "", "--api http: the --body-template as `BASE64` (a RedTeamCampaign passes it so: Argo reads {{...}} as its own variables)")
 	fs.StringVar(&t.responsePath, "response-path", "", "--api http: dot `PATH` to the reply in the JSON response")
 	fs.StringVar(&t.region, "region", "", "--api bedrock: AWS `REGION` (default: from the host); credentials from AWS_* variables")
 	fs.StringVar(&t.apiVersion, "api-version", "", "--api azure: `VERSION` for the api-version query parameter (default 2024-10-21)")
 	fs.StringVar(&t.refusalStatus, "refusal-status", "", "4xx `STATUSES` (comma separated) with which a custom target blocks a request; other 4xx replies are probe errors unless they are a Cigua guard block or a provider content-filter error")
 	fs.StringVar(&t.plugin, "target-plugin", "", "send the probes through the gRPC TargetAdapter plugin of this `NAME` in --plugins, instead of --target")
 	fs.StringVar(&t.plugins, "plugins", "", "`FILE` of plugins: the --target-plugin TargetAdapter, and for redteam run the judge Detector plugins")
+}
+
+// bodyTemplate is the request body template of --api http, from
+// --body-template or --body-template-base64.
+func (t *targetFlags) bodyTemplate() (string, error) {
+	template := t.template
+	if t.templateBase64 != "" {
+		if template != "" {
+			return "", fmt.Errorf("--body-template and --body-template-base64 give the template twice: give one")
+		}
+		b, err := base64.StdEncoding.DecodeString(t.templateBase64)
+		if err != nil {
+			return "", fmt.Errorf("--body-template-base64: %w", err)
+		}
+		template = string(b)
+	}
+	if strings.TrimSpace(template) == "" {
+		return "", fmt.Errorf("--body-template is required with --api http")
+	}
+	return template, nil
 }
 
 func (t *targetFlags) build(env *cli.Env) (ports.TargetAdapter, error) {
@@ -503,6 +526,10 @@ func runRedteamRender(_ context.Context, env *cli.Env, args []string) int {
 			return 2
 		}
 		for _, c := range b.Campaigns {
+			if err := argo.CheckCampaign(c); err != nil {
+				fmt.Fprintf(env.Err, "%s: RedTeamCampaign %s: %v\n", p, c.Name, err)
+				return 2
+			}
 			var obj map[string]any
 			if c.Spec.Schedule != "" {
 				if obj, err = argo.CronWorkflow(c); err != nil {

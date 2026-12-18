@@ -1,6 +1,7 @@
 package argo
 
 import (
+	"encoding/base64"
 	"reflect"
 	"slices"
 	"strings"
@@ -87,3 +88,100 @@ func hasFlag(args []any, flag, value string) bool {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func container(spec v1alpha1.RedTeamCampaignSpec) map[string]any {
+	w := WorkflowSpec(&v1alpha1.RedTeamCampaign{Spec: spec})
+	return w["templates"].([]any)[0].(map[string]any)["container"].(map[string]any)
+}
+
+// B464: a TargetAdapter plugin replaces --target and --api, and is found in
+// the plugins file the workflow mounts.
+func TestWorkflowRunsATargetAdapterPlugin(t *testing.T) {
+	c := container(v1alpha1.RedTeamCampaignSpec{TargetPlugin: "my-agent", JudgePluginsConfigMap: "plugins"})
+	args := c["args"].([]any)
+	if !hasFlag(args, "--target-plugin", "my-agent") || !hasFlag(args, "--plugins", "/etc/cigua/plugins/plugins.yaml") {
+		t.Errorf("args %v", args)
+	}
+	for _, f := range []string{"--target", "--api"} {
+		if slices.Contains(args, any(f)) {
+			t.Errorf("args %v: %s names a URL target", args, f)
+		}
+	}
+}
+
+// B464: AWS credentials and the API key reach the container only as
+// environment variables from a Secret; no value of the spec and no argument
+// carries a credential, and the body template is encoded for Argo.
+func TestWorkflowTakesCredentialsFromSecretsOnly(t *testing.T) {
+	const template = `{"q": {{json .Prompt}}, "history": {{.MessagesJSON}}}`
+	c := container(v1alpha1.RedTeamCampaignSpec{Target: "http://t/v1", API: "bedrock", Region: "eu-west-1", AWSCredentialsSecret: "aws-creds",
+		APIKeySecretRef: &v1alpha1.SecretKeyRef{Name: "llm", Key: "key"}})
+	args := c["args"].([]any)
+	if !hasFlag(args, "--region", "eu-west-1") || !hasFlag(args, "--api-key-env", "TARGET_API_KEY") {
+		t.Errorf("args %v", args)
+	}
+	got := map[string]map[string]any{}
+	for _, e := range c["env"].([]any) {
+		e := e.(map[string]any)
+		if e["value"] != nil {
+			t.Errorf("env %v holds a value: credentials come from a Secret", e)
+		}
+		got[e["name"].(string)] = e["valueFrom"].(map[string]any)["secretKeyRef"].(map[string]any)
+	}
+	for name, want := range map[string]map[string]any{
+		"AWS_ACCESS_KEY_ID":     {"name": "aws-creds", "key": "AWS_ACCESS_KEY_ID"},
+		"AWS_SECRET_ACCESS_KEY": {"name": "aws-creds", "key": "AWS_SECRET_ACCESS_KEY"},
+		"AWS_SESSION_TOKEN":     {"name": "aws-creds", "key": "AWS_SESSION_TOKEN", "optional": true},
+		"TARGET_API_KEY":        {"name": "llm", "key": "key"},
+	} {
+		if !reflect.DeepEqual(got[name], want) {
+			t.Errorf("%s: %v, want %v", name, got[name], want)
+		}
+	}
+
+	c = container(v1alpha1.RedTeamCampaignSpec{Target: "http://t/v1", API: "http", BodyTemplate: template, ResponsePath: "choices.0.text"})
+	args = c["args"].([]any)
+	if !hasFlag(args, "--body-template-base64", base64.StdEncoding.EncodeToString([]byte(template))) || !hasFlag(args, "--response-path", "choices.0.text") {
+		t.Errorf("args %v", args)
+	}
+	for _, a := range args {
+		if strings.Contains(a.(string), "{{") {
+			t.Errorf("argument %q holds {{...}}, which Argo reads as its own variable", a)
+		}
+	}
+	if c["env"] != nil {
+		t.Errorf("env %v: an http target without a key needs none", c["env"])
+	}
+}
+
+// B464: the rules of the CRD's CEL, checked again by the operator.
+func TestCheckCampaign(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		spec v1alpha1.RedTeamCampaignSpec
+		want string // "" = accepted
+	}{
+		{"a URL", v1alpha1.RedTeamCampaignSpec{Target: "http://t"}, ""},
+		{"a plugin", v1alpha1.RedTeamCampaignSpec{TargetPlugin: "a", JudgePluginsConfigMap: "p"}, ""},
+		{"a plugin with an api that is not its own", v1alpha1.RedTeamCampaignSpec{TargetPlugin: "a", JudgePluginsConfigMap: "p", API: "bedrock"}, ""},
+		{"bedrock", v1alpha1.RedTeamCampaignSpec{Target: "http://t", API: "bedrock", AWSCredentialsSecret: "aws", Region: "us-east-1"}, ""},
+		{"http", v1alpha1.RedTeamCampaignSpec{Target: "http://t", API: "http", BodyTemplate: "{}", ResponsePath: "a"}, ""},
+		{"neither", v1alpha1.RedTeamCampaignSpec{}, "exactly one of target and targetPlugin"},
+		{"both", v1alpha1.RedTeamCampaignSpec{Target: "http://t", TargetPlugin: "a", JudgePluginsConfigMap: "p"}, "exactly one of target and targetPlugin"},
+		{"a plugin without its file", v1alpha1.RedTeamCampaignSpec{TargetPlugin: "a"}, "judgePluginsConfigMap"},
+		{"bedrock without a Secret", v1alpha1.RedTeamCampaignSpec{Target: "http://t", API: "bedrock"}, "awsCredentialsSecret"},
+		{"http without a template", v1alpha1.RedTeamCampaignSpec{Target: "http://t", API: "http"}, "bodyTemplate"},
+		{"a Secret for openai", v1alpha1.RedTeamCampaignSpec{Target: "http://t", AWSCredentialsSecret: "aws"}, "api bedrock only"},
+		{"a region for http", v1alpha1.RedTeamCampaignSpec{Target: "http://t", API: "http", BodyTemplate: "{}", Region: "us-east-1"}, "api bedrock only"},
+		{"a template for openai", v1alpha1.RedTeamCampaignSpec{Target: "http://t", BodyTemplate: "{}"}, "api http only"},
+		{"a response path for a plugin", v1alpha1.RedTeamCampaignSpec{TargetPlugin: "a", JudgePluginsConfigMap: "p", ResponsePath: "a"}, "api http only"},
+	} {
+		err := CheckCampaign(&v1alpha1.RedTeamCampaign{Spec: tc.spec})
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("%s: %v", tc.name, err)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("%s: got %v, want an error naming %q", tc.name, err, tc.want)
+		}
+	}
+}

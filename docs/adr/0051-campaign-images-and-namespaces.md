@@ -56,8 +56,9 @@ operator list, by digest, and only in listed namespaces.
    its Workflow. For an image refusal it also deletes a CronWorkflow the
    campaign owns, so a schedule from an earlier spec stops.
 6. **The campaign container has no token.** `cigua redteam run` calls the
-   target, the judge plugins and nothing else. The API key comes from a
-   Secret through an environment variable, and the judges' plugins file
+   target, the judge plugins and nothing else. The API key (and, since B464,
+   the AWS credentials of `api: bedrock`) comes from a
+   Secret through environment variables, and the judges' plugins file
    comes from a ConfigMap volume. The kubelet provides both, so the
    container never calls the Kubernetes API. The Workflow sets
    `automountServiceAccountToken: false` and runs as `cigua-redteam`, an
