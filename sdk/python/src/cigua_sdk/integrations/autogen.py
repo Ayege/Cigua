@@ -41,9 +41,12 @@ autogen-agentchat / autogen-core (0.4 and later):
 
 - guard_model_client: the messages of create and create_stream are sent to
   the guard whole, as a chat completions request (images as data URIs,
-  function results as tool messages), and redacted in place; the reply's
-  text is inspected and redacted (CiguaBlocked on a block). A stream is held back until its end, when the
-  whole reply has been inspected: only the final CreateResult is yielded.
+  function results as tool messages), and redacted in place; the reply goes
+  as a chat completion, its text and thought with the request's system
+  prompt, and is redacted in place (CiguaBlocked on a block). Its function
+  calls are decided when the tool runs (guard_tool). A stream is held back
+  until its end, when the whole reply has been inspected: only the final
+  CreateResult is yielded, none of the chunks before it.
 - guard_tool: a function, or a tool with run_json. The agent's AgentPolicy
   decides before it runs (CiguaBlocked); the result is inspected as
   TOOL_RESULT and replaced in its own shape.
@@ -85,7 +88,7 @@ from typing import Any, Callable
 
 from ..scan import PROMPT, RESPONSE, CiguaBlocked, CiguaScan, CiguaUnavailable
 from ._scan import (CHAT, Attr, arguments, as_text, converted, denied, document, media, message, no_verdict, reason,
-                    redact, safe_output, slot, subclassed)
+                    safe_output, slot, subclassed)
 
 
 def _request(client: CiguaScan, messages: list[Any]) -> None:
@@ -238,24 +241,37 @@ def _llm_messages(messages: Any) -> dict[str, Any]:
 
 
 def guard_model_client(client: CiguaScan, model_client: Any, max_concurrency: int = 8) -> Any:
-    """An autogen-core ChatCompletionClient whose create and create_stream go through the guard."""
+    """An autogen-core ChatCompletionClient whose create and create_stream go through the guard.
+
+    The reply is one request to the guard, so max_concurrency is still accepted but no longer used.
+    """
     kind = type(model_client)
 
-    def reply(result: Any) -> Any:
-        redact(client, [(Attr(result), "content"), (Attr(result), "thought")], RESPONSE, max_concurrency)
+    def request(messages: Any) -> str:
+        """The messages inspected as a chat request, redacted in place; returns their system prompt."""
+        converted(client, _llm_messages(messages), "request", CHAT)
+        return "\n\n".join(m.content for m in messages or []
+                            if str(getattr(m, "type", type(m).__name__)) == "SystemMessage" and isinstance(m.content, str))
+
+    def reply(result: Any, system: str) -> Any:
+        box = Attr(result)  # a CreateResult: content is text or the FunctionCalls, decided when each tool runs
+        parts = [{"type": "text", "text": slot(box, key)} for key in ("content", "thought") if isinstance(box[key], str)]
+        if parts:
+            doc = {"choices": [{"index": 0, "message": {"role": "assistant", "content": parts}}]}
+            converted(client, doc, "response", CHAT, **({"system": system} if system else {}))
         return result
 
     async def create(self: Any, messages: Any, *a: Any, **kw: Any) -> Any:
-        await asyncio.to_thread(converted, client, _llm_messages(messages), "request", CHAT)
-        return await asyncio.to_thread(reply, await kind.create(self, messages, *a, **kw))
+        system = await asyncio.to_thread(request, messages)
+        return await asyncio.to_thread(reply, await kind.create(self, messages, *a, **kw), system)
 
     async def create_stream(self: Any, messages: Any, *a: Any, **kw: Any) -> Any:
-        await asyncio.to_thread(converted, client, _llm_messages(messages), "request", CHAT)
+        system = await asyncio.to_thread(request, messages)
         last: Any = None
         async for item in kind.create_stream(self, messages, *a, **kw):
             last = item  # the chunks are held back: the reply is inspected whole
         if last is not None and not isinstance(last, str):  # the CreateResult that ends the stream
-            yield await asyncio.to_thread(reply, last)
+            yield await asyncio.to_thread(reply, last, system)
 
     return subclassed(model_client, create=create, create_stream=create_stream)
 

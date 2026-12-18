@@ -16,9 +16,15 @@ in place of what was stopped:
   function responses as tool results. Redacted text replaces the original
   in the request. A block, or no verdict, returns an LlmResponse that says
   so: ADK then skips the model call.
-- after_model_callback: the text parts of the reply are inspected and
-  redacted in place; a block returns an LlmResponse in place of the reply.
-  With streaming, ADK calls this for each partial reply as well.
+- after_model_callback: the reply is sent to the guard whole, as a Gemini
+  generateContent response: its text and thought parts, and its images,
+  audio and files (inline data). Redacted text replaces the original in
+  place; a block, or no verdict, returns an LlmResponse in place of the
+  reply. Its function calls are decided when the tool runs. With streaming
+  (StreamingMode.SSE, or live), each partial reply is held back: the hook
+  answers it with an empty partial, so no text of it reaches the caller,
+  and the whole reply ADK aggregates when the model's stream ends is
+  inspected before it is yielded. A streaming caller sees nothing until then.
 - before_tool_callback: the agent's AgentPolicy decides. A denial, or no
   verdict, returns {"error": ...}: ADK then skips the tool and hands that to
   the model as the tool's result.
@@ -36,8 +42,8 @@ import asyncio
 import base64
 from typing import Any, Callable
 
-from ..scan import RESPONSE, CiguaBlocked, CiguaScan, CiguaUnavailable
-from ._scan import Attr, converted, denied, document, no_verdict, reason, redact, safe_output, slot, slotted
+from ..scan import CiguaBlocked, CiguaScan, CiguaUnavailable
+from ._scan import Attr, converted, denied, document, no_verdict, reason, safe_output, slot, slotted
 
 
 def _part(part: Any) -> dict[str, Any]:
@@ -78,9 +84,17 @@ def _request(req: Any) -> dict[str, Any]:
     return doc
 
 
-def _path(req: Any) -> str:
-    """The generateContent path of the request's model: it names the Gemini format for the guard."""
-    return f"/v1beta/models/{getattr(req, 'model', None) or 'gemini'}:generateContent"
+def _path(model: Any) -> str:
+    """The generateContent path of a model: it names the Gemini format for the guard."""
+    return f"/v1beta/models/{model or 'gemini'}:generateContent"
+
+
+def _response(resp: Any) -> dict[str, Any]:
+    """An LlmResponse as a Gemini generateContent response whose strings are slots of it; its function calls are
+    left out (before_tool_callback decides each)."""
+    parts = getattr(getattr(resp, "content", None), "parts", None) or []
+    return {"candidates": [{"content": {"role": "model", "parts": [
+        _part(p) for p in parts if getattr(p, "function_call", None) is None]}}]}
 
 
 def _reply(text: str) -> Any:
@@ -88,6 +102,15 @@ def _reply(text: str) -> Any:
     from google.genai import types
 
     return LlmResponse(content=types.Content(role="model", parts=[types.Part(text=text)]))
+
+
+def _held() -> Any:
+    """An empty partial reply, in place of a streamed chunk the guard has not seen whole yet."""
+    from google.adk.models import LlmResponse
+
+    held = LlmResponse(content=None)
+    held.partial = True
+    return held
 
 
 def cigua_callbacks(client: CiguaScan, server: str = "", max_concurrency: int = 8) -> dict[str, Callable]:
@@ -101,11 +124,14 @@ def cigua_callbacks(client: CiguaScan, server: str = "", max_concurrency: int = 
         return None
 
     async def before_model_callback(callback_context: Any, llm_request: Any) -> Any:
-        return await model(converted, _request(llm_request), "request", _path(llm_request))
+        return await model(converted, _request(llm_request), "request", _path(getattr(llm_request, 'model', None)))
 
     async def after_model_callback(callback_context: Any, llm_response: Any) -> Any:
-        parts = getattr(getattr(llm_response, "content", None), "parts", None) or []
-        return await model(redact, [(Attr(p), "text") for p in parts], RESPONSE, max_concurrency)
+        if getattr(llm_response, "partial", None):  # held: the aggregated reply that ends the stream is inspected
+            return _held()
+        if not getattr(getattr(llm_response, "content", None), "parts", None):
+            return None
+        return await model(converted, _response(llm_response), "response", _path(getattr(llm_response, 'model_version', None)))
 
     async def before_tool_callback(tool: Any, args: dict[str, Any], tool_context: Any) -> dict[str, Any] | None:
         why = await asyncio.to_thread(denied, client, str(getattr(tool, "name", "")), args, server)
