@@ -2,10 +2,14 @@ package argo
 
 import (
 	"encoding/base64"
+	"maps"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"sigs.k8s.io/yaml"
 
 	"github.com/ayege/cigua/api/v1alpha1"
 )
@@ -154,8 +158,16 @@ func TestWorkflowTakesCredentialsFromSecretsOnly(t *testing.T) {
 	}
 }
 
-// B464: the rules of the CRD's CEL, checked again by the operator.
-func TestCheckCampaign(t *testing.T) {
+// B464: the target rules of the CRD's CEL, checked again by the operator.
+// Every refusal is in the words of one CRD rule, and every target rule of
+// the CRD is met by a case here (TestCheckCampaignAgreesWithTheCRD).
+func TestCheckCampaign(t *testing.T) { checkCampaignCases(t) }
+
+// checkCampaignCases runs the CheckCampaign table and returns the messages
+// of the refusals.
+func checkCampaignCases(t *testing.T) map[string]bool {
+	t.Helper()
+	refused := map[string]bool{}
 	for _, tc := range []struct {
 		name string
 		spec v1alpha1.RedTeamCampaignSpec
@@ -182,6 +194,51 @@ func TestCheckCampaign(t *testing.T) {
 			t.Errorf("%s: %v", tc.name, err)
 		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
 			t.Errorf("%s: got %v, want an error naming %q", tc.name, err, tc.want)
+		case err != nil:
+			refused[err.Error()] = true
+		}
+	}
+	return refused
+}
+
+// CheckCampaign and the CRD's CEL state the same target rules (B464), in
+// the same words: a rule added on one side only, or reworded, fails here.
+// The CEL itself is run by hack/e2e/crd-rules.sh against an API server.
+func TestCheckCampaignAgreesWithTheCRD(t *testing.T) {
+	b, err := os.ReadFile("../../../deploy/helm/cigua/crds/cigua.dev_redteamcampaigns.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var crd struct {
+		Spec struct {
+			Versions []struct {
+				Schema struct {
+					OpenAPIV3Schema struct {
+						Properties struct {
+							Spec struct {
+								Rules []struct{ Message string } `json:"x-kubernetes-validations"`
+							}
+						}
+					} `json:"openAPIV3Schema"`
+				}
+			}
+		}
+	}
+	if err := yaml.Unmarshal(b, &crd); err != nil {
+		t.Fatal(err)
+	}
+	refused := checkCampaignCases(t)
+	for _, v := range crd.Spec.Versions {
+		cel := map[string]bool{}
+		for _, r := range v.Schema.OpenAPIV3Schema.Properties.Spec.Rules {
+			// baselineLibrary is not a target rule: WorkflowSpec passes it
+			// only with baseline, and the CLI refuses it alone.
+			if !strings.HasPrefix(r.Message, "baselineLibrary ") {
+				cel[r.Message] = true
+			}
+		}
+		if !maps.Equal(cel, refused) {
+			t.Errorf("CRD target rules %q, CheckCampaign refusals %q", slices.Sorted(maps.Keys(cel)), slices.Sorted(maps.Keys(refused)))
 		}
 	}
 }

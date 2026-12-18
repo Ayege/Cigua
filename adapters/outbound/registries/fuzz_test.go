@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"io/fs"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -153,7 +154,10 @@ func FuzzSafeRelPath(f *testing.F) {
 // layer extracted and an upper one applied as an image layer (its whiteouts
 // remove what the lower one wrote, B544), and checks that whatever it writes
 // is plain directories and regular files inside the fetch directory, within
-// the limits, and that the files on disk are the files it counts.
+// the limits. When both layers are accepted (an error discards the
+// directory), every file it counts is on disk and no other, and every file
+// the upper layer wrote is still counted: a whiteout never removes its own
+// layer's files.
 func FuzzUnpackTar(f *testing.F) {
 	for _, seed := range [][2][]tarEntry{
 		{{{name: "model/weights.pkl", body: "PICKLE"}, {name: "./src/", typ: tar.TypeDir}}, {{name: "model/.wh.weights.pkl"}, {name: "src/.wh..wh..opq"}}},
@@ -162,6 +166,7 @@ func FuzzUnpackTar(f *testing.F) {
 		{{{name: "m", body: "a"}, {name: "m", body: "b"}, {name: "bin/.wh.ls"}}, {{name: ".wh..wh..opq"}, {name: "m", body: "c"}}},
 		{{{name: "d/a", body: "A"}, {name: "d/e/b", body: "B"}}, {{name: ".wh.d"}, {name: "d", body: "file where a directory was"}}},
 		{{{name: "p", body: "P", pax: map[string]string{"comment": strings.Repeat("c", 4096)}}}, nil},
+		{{{name: "a", body: "A"}, {name: "d/x", body: "X"}}, {{name: ".wh.A"}, {name: "d/a", body: "own"}, {name: "D/.wh.A"}}}, // another spelling
 	} {
 		f.Add([]byte(tarball(f, false, seed[0]...)), []byte(tarball(f, false, seed[1]...)))
 	}
@@ -173,9 +178,11 @@ func FuzzUnpackTar(f *testing.F) {
 			t.Fatal(err)
 		}
 		defer dst.discard()
-		if _, err := unpackTar(dst, bytes.NewReader(lower), false); err == nil {
-			_, _ = unpackTar(dst, bytes.NewReader(upper), true)
+		_, err = unpackTar(dst, bytes.NewReader(lower), false)
+		if err == nil {
+			_, err = unpackTar(dst, bytes.NewReader(upper), true)
 		}
+		accepted := err == nil
 		if dst.total > lim.MaxTotalBytes || len(dst.sums) > lim.MaxFiles || dst.entries > lim.MaxFiles+1 {
 			t.Fatalf("limits passed: %d bytes, %d files, %d entries", dst.total, len(dst.sums), dst.entries)
 		}
@@ -187,14 +194,10 @@ func FuzzUnpackTar(f *testing.F) {
 			if !d.Type().IsDir() && !d.Type().IsRegular() {
 				t.Fatalf("wrote %s with type %v", p, d.Type())
 			}
-			rel, rerr := filepath.Rel(dst.dir, p)
-			if rerr != nil || !filepath.IsLocal(rel) && rel != "." {
+			if rel, rerr := filepath.Rel(dst.dir, p); rerr != nil || !filepath.IsLocal(rel) && rel != "." {
 				t.Fatalf("wrote %s outside the directory", p)
 			}
 			if d.Type().IsRegular() {
-				if _, ok := dst.sums[filepath.ToSlash(rel)]; !ok {
-					t.Fatalf("%s is on disk but not counted", rel)
-				}
 				files++
 			}
 			return nil
@@ -202,8 +205,43 @@ func FuzzUnpackTar(f *testing.F) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if !accepted {
+			return
+		}
+		// By the counted names, not the names on disk: on a file system that
+		// ignores case, D/x is written into an earlier layer's d.
+		for name := range dst.sums {
+			if fi, err := dst.root.Lstat(name); err != nil || !fi.Mode().IsRegular() {
+				t.Fatalf("%s is counted but not on disk: %v", name, err)
+			}
+		}
 		if files != len(dst.sums) {
 			t.Fatalf("%d files on disk, %d counted", files, len(dst.sums))
 		}
+		for _, name := range layerFiles(upper) {
+			if _, ok := dst.sums[name]; !ok {
+				t.Fatalf("%s of the upper layer is gone", name)
+			}
+		}
 	})
+}
+
+// layerFiles lists the regular files an accepted image layer writes: every
+// regular entry with a valid name that is not a whiteout.
+func layerFiles(b []byte) []string {
+	var names []string
+	tr := tar.NewReader(bytes.NewReader(b))
+	for {
+		hdr, err := tr.Next()
+		if err != nil {
+			return names
+		}
+		name, err := entryName(hdr.Name)
+		if err != nil || name == "" || strings.HasPrefix(path.Base(name), whiteout) {
+			continue
+		}
+		if hdr.Typeflag == tar.TypeReg || hdr.Typeflag == tar.TypeGNUSparse {
+			names = append(names, name)
+		}
+	}
 }

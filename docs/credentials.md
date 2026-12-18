@@ -167,7 +167,9 @@ helm upgrade --install cigua deploy/helm/cigua --set broker.enabled=true -f brok
   transport with the guard's certificate, as its sink's client (B372):
   `HTTPS_PROXY` and `NO_PROXY` apply, through a CONNECT tunnel, so mTLS
   stays end to end with the broker. If the guard's pods set a proxy, list
-  the broker's service (for example `.svc`) in `NO_PROXY`.
+  the broker's service (for example `.svc`) in `NO_PROXY`. The client does
+  not follow redirects: a mint request carries the agent's subject token, and
+  a broker's 3xx answer is an error.
 
 ## Open items
 

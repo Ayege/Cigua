@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -329,6 +330,13 @@ func TestScanArtifact(t *testing.T) {
 			}
 			if failed := len(decisions.events) == 1 && decisions.events[0].Kind == domain.KindScanFailed; failed != tt.wantFailed || len(decisions.events) > 1 {
 				t.Errorf("decisions %+v, want scan_failed: %v", decisions.events, tt.wantFailed)
+			}
+			for _, d := range decisions.events {
+				for _, err := range tt.errs {
+					if strings.Contains(strings.Join(d.Reasons, "\n"), err.Error()) {
+						t.Errorf("decision %+v quotes the scanner's error %q", d, err)
+					}
+				}
 			}
 			for _, f := range rep.Findings {
 				if f.Severity != domain.SeverityCritical || f.Title == "" || f.ID == "" {

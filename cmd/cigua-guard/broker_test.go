@@ -1,14 +1,20 @@
 package main
 
 import (
+	"context"
+	"crypto/tls"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
 	"github.com/ayege/cigua/adapters/outbound/credentials"
 	"github.com/ayege/cigua/adapters/outbound/credentials/credtest"
+	"github.com/ayege/cigua/core/ports"
 )
 
 func TestParseCredentialRoutes(t *testing.T) {
@@ -55,5 +61,47 @@ func TestWireBrokerClient(t *testing.T) {
 		if err := wireBroker(&guard.Engine{}, u, brokerID, files, nil); err == nil || !strings.Contains(err.Error(), "https") {
 			t.Errorf("-broker %s: %v, want it refused", u, err)
 		}
+	}
+}
+
+// A mint request carries the agent's subject token: a broker that answers
+// with a redirect gets an error, and the request is never sent again to the
+// redirect's URL.
+func TestWireBrokerDoesNotFollowRedirects(t *testing.T) {
+	pki := credtest.New(t)
+	cert, key := pki.SVID(t, "guard", "spiffe://acme.dev/ns/cigua-system/sa/cigua-guard")
+	const brokerID = "spiffe://acme.dev/ns/cigua-system/sa/cigua-broker"
+	bcert, bkey := pki.SVID(t, "broker", brokerID)
+	pair, err := tls.LoadX509KeyPair(bcert, bkey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var followed []string
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/mint" {
+			http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		followed = append(followed, string(b))
+		mu.Unlock()
+	}))
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}
+	srv.StartTLS()
+	defer srv.Close()
+	e := &guard.Engine{}
+	if err := wireBroker(e, srv.URL, brokerID, credentials.TLSFiles{Cert: cert, Key: key, Bundle: pki.Bundle}, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.Broker.Mint(context.Background(), ports.MintRequest{Agent: "spiffe://acme.dev/ns/a/sa/b", Audience: "api.example", SubjectToken: "subject-secret"})
+	if err == nil || !strings.Contains(err.Error(), "HTTP 307") {
+		t.Errorf("mint through a redirect: %v, want HTTP 307", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(followed) != 0 {
+		t.Errorf("the mint request followed the redirect: %q", followed)
 	}
 }

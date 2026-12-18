@@ -360,7 +360,9 @@ cigua scan oci://harbor.example.com/models/fraud:v1
   container runtime applies them: `.wh.NAME` removes the file or directory
   NAME an earlier layer wrote, `.wh..wh..opq` the children of its directory,
   never what the whiteout's own layer wrote, and the fetch log names every
-  file removed (B544). KitOps, ModelPack and ORAS layers are extracted, not
+  file removed (B544). A file goes only by the exact name it was written
+  under, so on a file system that ignores case (macOS, Windows) `.wh.A`
+  leaves the file `a`, as the image does. KitOps, ModelPack and ORAS layers are extracted, not
   applied, so there a `.wh.` name is an ordinary file and is scanned. zstd
   and encrypted layers are refused.
 - Limits: `CIGUA_FETCH_MAX_BYTES` (default 20 GiB), `CIGUA_FETCH_MAX_FILES`
@@ -380,17 +382,17 @@ cigua scan oci://harbor.example.com/models/fraud:v1
   `CIGUA_FETCH_ALLOW_PRIVATE=true`, which leaves the check to the proxy.
 - Proxy egress rules (B546): the proxy, not Cigua, connects to the address
   its own DNS gives, so it must refuse what the fetcher refuses. Deny
-  CONNECT to any port but 443, and to private, loopback, link-local and
-  metadata addresses after the proxy's own resolution: `0.0.0.0/8`,
-  `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`,
-  `172.16.0.0/12`, `192.168.0.0/16`, `::1`, `fc00::/7`, `fe80::/10` and
-  `fd00:ec2::/32` (the full list is `blockedIP` in
-  `adapters/outbound/registries/http.go`). Where you can, also allow only
-  the registries and their blob CDNs by name. In Squid:
+  CONNECT to any port but 443, and, after the proxy's own resolution, to the
+  private, loopback, link-local, metadata, multicast, reserved and
+  IPv4-embedding (NAT64, 6to4, Teredo) ranges of `blockedIP` in
+  `adapters/outbound/registries/http.go`. Where you can, also allow only the
+  registries and their blob CDNs by name. In Squid:
 
   ```
   acl SSL_ports port 443
-  acl internal dst 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 ::1 fc00::/7 fe80::/10 fd00:ec2::/32
+  acl internal dst 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12
+  acl internal dst 192.0.0.0/24 192.168.0.0/16 198.18.0.0/15 224.0.0.0/4 240.0.0.0/4
+  acl internal dst ::/128 ::1/128 64:ff9b::/96 64:ff9b:1::/48 2001::/32 2002::/16 fc00::/7 fe80::/10 fec0::/10 ff00::/8
   http_access deny CONNECT !SSL_ports
   http_access deny CONNECT internal
   ```

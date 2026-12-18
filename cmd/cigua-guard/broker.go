@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -40,6 +41,10 @@ func wireBroker(e *guard.Engine, endpoint, brokerID string, files credentials.TL
 	// timeouts are kept (B372).
 	hc := events.TLSClient(cfg)
 	hc.Timeout = brokerTimeout
+	// A mint request carries the caller's subject token, which a followed
+	// redirect would send again to another URL, http included: the broker
+	// answers itself, and a redirect is an error (HTTP 3xx).
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	e.Broker = &credentials.Client{Endpoint: strings.TrimRight(endpoint, "/"), HTTPClient: hc}
 	crd := &guard.Engine{Routes: e.Routes} // GatewayPolicy.spec.credentialAudience
 	e.Routes = func(route string) guard.Route {
