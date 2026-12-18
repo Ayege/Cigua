@@ -15,6 +15,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   function-calling loop ran no filter before. The history is sent whole,
   media and function results included; the reply, streamed or not, is
   inspected as a chat completion, and a stream is held until it ends (B548).
+- Python SDK hooks send a model's reply whole, as the content of a chat
+  completion or a Gemini response, as they send requests: the images,
+  audio, files and reasoning of a reply are read, not only its text, in the
+  Google ADK, autogen-core, CrewAI, LangChain, LlamaIndex and Semantic
+  Kernel function hooks, with the request's system prompt where the hook
+  has it. A Google ADK streamed reply is held until ADK's aggregated reply
+  passed. A CrewAI structured answer that does not pass raises CrewAI's
+  `HookAborted`: the notice did not parse as the model, so CrewAI kept the
+  blocked original (B346).
 
 ### Fixed (feedback, findings and evidence, 2026-12-17)
 

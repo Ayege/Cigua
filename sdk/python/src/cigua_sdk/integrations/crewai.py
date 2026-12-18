@@ -12,14 +12,20 @@
 
 - register(cigua) adds the four hooks of cigua_hooks to CrewAI's global
   hooks. CrewAI discards whatever a hook raises and goes on (it fails open),
-  so these hooks never raise: they answer.
+  except its own HookAborted, so these hooks answer and raise nothing else.
   - before_llm_call: the messages (OpenAI chat dicts) are sent to the
     guard whole, as a chat completions request (/v1/scan/message), so their
     images, audio and files are inspected too, and tool messages count as
     tool results. Redacted strings are put back in place. A block, or no
     verdict, returns False: CrewAI does not call the model.
-  - after_llm_call: the reply is inspected. The hook returns the redacted
-    text, or a notice in place of a reply that is blocked or has no verdict.
+  - after_llm_call: the reply is inspected as the content of a chat
+    completion, with the messages' system prompt. The hook returns the
+    redacted text, or a notice in place of a reply that is blocked or has no
+    verdict. A structured answer (output_pydantic) reaches the hook as JSON,
+    and CrewAI keeps its original model when the text the hook returns does
+    not parse as it, so a structured answer that does not pass, redacted or
+    not, raises CrewAI's HookAborted, which stops the call (crewai 1.15 and
+    later; an older CrewAI gets the notice).
   - before_tool_call: the agent's AgentPolicy decides. A denial, or no
     verdict, returns False: CrewAI does not run the tool.
   - after_tool_call: the tool's result (a string) is inspected as
@@ -39,10 +45,11 @@ crewai is imported only by register().
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any, Callable
 
 from ..scan import RESPONSE, CiguaBlocked, CiguaScan, CiguaUnavailable
-from ._scan import CHAT, arguments, denied, message, no_verdict, reason, safe_output, subclassed
+from ._scan import CHAT, Slot, arguments, converted, denied, message, no_verdict, reason, safe_output, subclassed
 
 _FAILED = "Blocked: the Cigua hook failed"
 
@@ -65,15 +72,25 @@ def cigua_hooks(client: CiguaScan, server: str = "", max_concurrency: int = 8) -
         text = getattr(context, "response", None)
         if not isinstance(text, str) or not text.strip():
             return None
+        box = {"text": text}
         try:
-            new = client.check(text, RESPONSE)
+            system = "\n\n".join(m["content"] for m in getattr(context, "messages", None) or []
+                                  if isinstance(m, dict) and m.get("role") == "system" and isinstance(m.get("content"), str))
+            doc = {"choices": [{"index": 0, "message": {"role": "assistant", "content": [{"type": "text", "text": Slot(box, "text")}]}}]}
+            converted(client, doc, "response", CHAT, **({"system": system} if system else {}))
         except CiguaBlocked as e:
-            return reason(e.verdict)
+            why = reason(e.verdict)
         except CiguaUnavailable as e:
-            return no_verdict(e)
+            why = no_verdict(e)
         except Exception:
-            return _FAILED
-        return None if new == text else new
+            why = _FAILED
+        else:
+            if box["text"] == text:
+                return None
+            if not _structured(text):
+                return box["text"]  # redacted
+            why = "Blocked: Cigua redacted a structured answer, which CrewAI could not parse back"
+        return _aborted(why) if _structured(text) else why
 
     def before_tool_call(context: Any) -> bool | None:
         try:
@@ -93,6 +110,25 @@ def cigua_hooks(client: CiguaScan, server: str = "", max_concurrency: int = 8) -
 
     return {"before_llm_call": before_llm_call, "after_llm_call": after_llm_call,
             "before_tool_call": before_tool_call, "after_tool_call": after_tool_call}
+
+
+def _structured(text: str) -> bool:
+    """text is a structured answer: the JSON of an object or array, as CrewAI hands the hook an output_pydantic model."""
+    if text.lstrip()[:1] not in ("{", "["):
+        return False
+    try:
+        return isinstance(json.loads(text), (dict, list))
+    except ValueError:
+        return False
+
+
+def _aborted(why: str) -> str:
+    """Raise CrewAI's HookAborted, which stops the call; the notice where this CrewAI has none."""
+    try:
+        from crewai.hooks.dispatch import HookAborted
+    except ImportError:
+        return why
+    raise HookAborted(why, source="cigua")
 
 
 def register(client: CiguaScan, server: str = "", max_concurrency: int = 8) -> dict[str, Callable]:

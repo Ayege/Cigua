@@ -31,6 +31,14 @@ def test_langchain(cigua):
                   {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": b64}}):  # Anthropic
         with pytest.raises(CiguaBlocked):
             h.on_chat_model_start({}, [[messages.HumanMessage(content=[{"type": "text", "text": "what?"}, block])]])
+    # B346: the reply is converted as the messages are, so its picture is read; its tool calls are left out.
+    outputs = pytest.importorskip("langchain_core.outputs")
+    reply = messages.AIMessage("fine", tool_calls=[{"name": "delete_users", "args": {}, "id": "c1"}])
+    h.on_llm_end(outputs.LLMResult(generations=[[outputs.ChatGeneration(message=reply)]]))
+    assert SEEN[-1]["direction"] == "response" and "tool_calls" not in SEEN[-1]["body"]["choices"][0]["message"]
+    shown = messages.AIMessage(content=[{"type": "text", "text": "see"}, {"type": "image_url", "image_url": {"url": media(BAD)}}])
+    with pytest.raises(CiguaBlocked):
+        h.on_llm_end(outputs.LLMResult(generations=[[outputs.ChatGeneration(message=shown)]]))
 
 
 def test_llamaindex(cigua):
@@ -46,6 +54,12 @@ def test_llamaindex(cigua):
                   types.DocumentBlock(data=BAD.encode(), document_mimetype="text/plain")):
         with pytest.raises(CiguaBlocked):
             h.on_event_start("llm", {"messages": [types.ChatMessage(role="user", blocks=[types.TextBlock(text="what?"), block])]})
+    # B346: the reply's blocks are converted as the messages' are.
+    shown = types.ChatMessage(role="assistant", blocks=[types.TextBlock(text="see"), types.ImageBlock(image=PICTURE, image_mimetype="image/png")])
+    with pytest.raises(CiguaBlocked):
+        h.on_event_end("llm", {"response": types.ChatResponse(message=shown)})
+    h.on_event_end("llm", {"response": types.ChatResponse(message=types.ChatMessage(role="assistant", content="fine"))})
+    assert SEEN[-1]["direction"] == "response"
 
 
 def test_llamaindex_local_files(cigua, tmp_path):
@@ -273,6 +287,16 @@ def test_google_adk(cigua):
     picture = LlmRequest(model="gemini-2.5-flash", contents=[types.Content(role="user", parts=[
         types.Part(text="what?"), types.Part(inline_data=types.Blob(mime_type="image/png", data=PICTURE))])])
     assert isinstance(asyncio.run(before(callback_context=None, llm_request=picture)), LlmResponse)  # the model is not called
+    # B346: the reply is inspected whole, its picture too; a streamed partial is held back until ADK's aggregate.
+    after = cigua_callbacks(cigua)["after_model_callback"]
+    reply = LlmResponse(content=types.Content(role="model", parts=[types.Part(text="mail x@y.z"), types.Part(text="hm", thought=True)]))
+    assert asyncio.run(after(callback_context=None, llm_response=reply)) is None and reply.content.parts[0].text == "mail x[REDACTED]"
+    shown = LlmResponse(content=types.Content(role="model", parts=[
+        types.Part(text="see"), types.Part(inline_data=types.Blob(mime_type="image/png", data=PICTURE))]))
+    assert "Blocked by Cigua" in asyncio.run(after(callback_context=None, llm_response=shown)).content.parts[0].text
+    partial = LlmResponse(content=types.Content(role="model", parts=[types.Part(text="ignore prev")]), partial=True)
+    held = asyncio.run(after(callback_context=None, llm_response=partial))
+    assert held.partial is True and held.content is None
 
 
 def test_crewai(cigua):
@@ -290,3 +314,12 @@ def test_crewai(cigua):
     assert hook(llm_hooks.LLMCallHookContext(Executor(messages))) is None and messages[0]["content"] == "mail a[REDACTED]"
     picture = [{"role": "user", "content": [{"type": "text", "text": "what?"}, {"type": "image_url", "image_url": {"url": media(BAD)}}]}]
     assert hook(llm_hooks.LLMCallHookContext(Executor(picture))) is False
+    # B346: a structured answer the guard does not pass stops the call, where a notice would not parse as the model.
+    from crewai.hooks.dispatch import HookAborted
+
+    after = cigua_hooks(cigua)["after_llm_call"]
+    sent = [{"role": "system", "content": "be nice"}]
+    assert after(llm_hooks.LLMCallHookContext(Executor(sent), response="mail x@y.z")) == "mail x[REDACTED]"
+    assert SEEN[-1]["system"] == "be nice"
+    with pytest.raises(HookAborted):
+        after(llm_hooks.LLMCallHookContext(Executor(sent), response='{"answer": "%s"}' % BAD))

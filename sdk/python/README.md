@@ -141,9 +141,9 @@ replace the content forwards the redacted text; one that cannot blocks:
 | LiteLLM guardrail | messages (`pre_call`) and the reply (`post_call`) are redacted; a streamed reply is blocked (a stream cannot be redacted) |
 | Claude Agent SDK hooks | `UserPromptSubmit` blocks; `PostToolUse` puts the redacted text in place of each string the guard redacts; `guarded_prompts` redacts a streamed user message in place |
 | LlamaIndex | the callback handler raises `CiguaBlocked` (it cannot rewrite text); `guard_tool` and `CiguaQueryEngine` put the redacted text in place |
-| Google ADK callbacks | request parts, the reply and tool results are redacted in place |
+| Google ADK callbacks | request parts, the reply (sent whole, as a Gemini response: images and thoughts too; streamed partials held until the aggregated reply passed) and tool results are redacted in place |
 | Semantic Kernel filters | the rendered prompt, a prompt function's reply (streamed too: held until it ends) and tool results are redacted in place; `guard_chat_service` redacts every model call's history and reply in place, an agent's or a direct call's too (a stream is held until it ends) |
-| CrewAI | hooks redact messages, replies and tool results; the task guardrail returns the redacted output |
+| CrewAI | hooks redact messages, replies and tool results; a structured answer that does not pass raises `HookAborted`; the task guardrail returns the redacted output |
 | AutoGen / AG2 | hooks return the messages redacted; `guard_tool`, `guard_model_client` and the AG2 1.x middleware put the redacted text in place |
 
 The hooks added for these five frameworks handle tool outputs alike: every
@@ -355,19 +355,28 @@ What a framework lets a hook do differs, and each module's docstring says it:
 - LlamaIndex's instrumentation dispatcher discards what a handler raises, so
   it cannot block and has no hook; the `CallbackManager` handler can. Agents
   do not report tool calls to it: guard the tools.
-- CrewAI discards what an execution hook raises and goes on. The CrewAI hooks
-  therefore never raise: they return `False` (the call does not happen) or the
-  text to use.
+- CrewAI discards what an execution hook raises and goes on, except its own
+  `HookAborted`. The CrewAI hooks therefore return `False` (the call does not
+  happen) or the text to use, and raise `HookAborted` only for a structured
+  answer that does not pass.
 - ADK callbacks and the Semantic Kernel auto function filter answer in place
   of what they stop, so the run goes on with the guard's notice.
 - Streams: `guard_model_client` holds an autogen-core stream back until the
-  whole reply is inspected, as the LiteLLM guardrail does, and so do the
+  whole reply is inspected, as the LiteLLM guardrail does; the ADK
+  callbacks answer each partial with an empty one until ADK's aggregated
+  reply passed; and so do the
   Semantic Kernel function filter (`kernel.invoke_stream`) and
   `guard_chat_service` (an agent's `invoke_stream`, or
   `get_streaming_chat_message_contents` called directly): nothing is yielded
-  before the model's stream ended and the whole reply passed. A LlamaIndex
-  streaming response is not inspected by these hooks (the query engine
-  wrapper blocks one); use the gateway for it.
+  before the model's stream ended and the whole reply passed. LangChain and
+  LlamaIndex callbacks cannot hold a stream back: the chunks reach the caller
+  and the callback raises when it ends. A LlamaIndex streaming query response
+  is not inspected (the query engine wrapper blocks one); use the gateway
+  for these.
+- Replies are sent whole, as the content of a chat completion or a Gemini
+  response, as requests are: their images, audio, files and reasoning are
+  read, not only their text (B346). Their tool calls are decided when the
+  tool runs.
 
 goose needs no code: see [examples/goose](../../examples/goose/README.md).
 All of them import no framework when imported, and none of them is a

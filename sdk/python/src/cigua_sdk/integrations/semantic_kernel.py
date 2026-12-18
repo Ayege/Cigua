@@ -17,9 +17,10 @@ or one at a time, kernel.add_filter(filter_type, filter), from cigua_filters:
   with function calls or results is inspected but cannot be rewritten: a
   redaction there blocks.
 - function_invocation: the result of every function is inspected after it
-  ran: a prompt function's reply as RESPONSE (redacted in place,
-  CiguaBlocked on a block), any other function's value as TOOL_RESULT,
-  replaced in its own shape.
+  ran: a prompt function's reply as the content of a chat completion, its
+  text, reasoning, images, audio and files (redacted in place, CiguaBlocked
+  on a block), any other function's value as TOOL_RESULT, replaced in its
+  own shape.
 - auto_function_invocation (a function the model chose to call): the agent's
   AgentPolicy decides first. A denial, or no verdict, skips the function
   (next is not awaited) and its result becomes the reason, which the model
@@ -60,31 +61,13 @@ import contextvars
 import inspect
 from typing import Any, AsyncIterator, Awaitable, Callable
 
-from ..scan import PROMPT, RESPONSE, CiguaScan
-from ._scan import CHAT, Attr, Slot, as_text, converted, denied, document, media, redact, safe_output, slot, subclassed
+from ..scan import PROMPT, CiguaScan
+from ._scan import CHAT, Attr, Slot, as_text, converted, denied, document, media, safe_output, slot, subclassed
 
 Filter = Callable[[Any, Callable[[Any], Awaitable[None]]], Awaitable[None]]
 
 # Set while a function the model called runs, so its result is inspected once (by the auto filter).
 _auto: contextvars.ContextVar[bool] = contextvars.ContextVar("cigua_sk_auto", default=False)
-
-
-def _reply(result: Any) -> list[tuple[Any, Any]] | None:
-    """The (container, key) of each text of a prompt function's result; None when it holds something that is not text."""
-    value = result.value
-    if isinstance(value, str):
-        return [(Attr(result), "value")]
-    out: list[tuple[Any, Any]] = []
-    for i, x in enumerate(value if isinstance(value, list) else [value]):
-        if isinstance(x, str) and isinstance(value, list):
-            out.append((value, i))
-        elif isinstance(getattr(x, "content", None), str):  # ChatMessageContent
-            out.append((Attr(x), "content"))
-        elif isinstance(getattr(x, "text", None), str):  # TextContent
-            out.append((Attr(x), "text"))
-        else:
-            return None
-    return out
 
 
 # The kinds of content item that are text (TextContent, ReasoningContent and their streamed forms).
@@ -155,11 +138,25 @@ def _choices(replies: Any) -> dict[str, Any]:
     """
     choices = []
     for i, m in enumerate(replies or []):
-        items = getattr(m, "items", None)
-        items = [m] if items is None else items
-        choices.append({"index": i, "message": {"role": "assistant", "content": [
-            _part(x) for x in items if _kind(x) != "function_call"]}})
+        if isinstance(m, str):
+            content = [{"type": "text", "text": slot(replies, i)}]
+        else:
+            items = getattr(m, "items", None)
+            content = [_part(x) for x in ([m] if items is None else items) if _kind(x) != "function_call"]
+        choices.append({"index": i, "message": {"role": "assistant", "content": content}})
     return {"choices": choices}
+
+
+def _prompt_reply(result: Any) -> dict[str, Any] | None:
+    """A prompt function's result as a chat completion whose strings are slots of it; None when it holds something
+    that is not a reply (inspected as a tool's output then)."""
+    value = result.value
+    if isinstance(value, str):
+        return {"choices": [{"index": 0, "message": {"role": "assistant", "content": [{"type": "text", "text": slot(Attr(result), "value")}]}}]}
+    replies = value if isinstance(value, list) else [value]
+    if not all(isinstance(x, str) or getattr(x, "items", None) is not None or _kind(x) in _TEXT for x in replies):
+        return None
+    return _choices(replies)
 
 
 def _streamed(held: list[Any]) -> tuple[list[tuple[int, list[tuple[Any, Any]]]], dict[int, list[Any]]]:
@@ -263,9 +260,9 @@ def cigua_filters(client: CiguaScan, max_concurrency: int = 8) -> dict[str, Filt
         if hasattr(result.value, "__aiter__") or inspect.isgenerator(result.value):  # invoke_stream
             result.value = _held_reply(client, result.value) if prompt else _held_output(client, result.value)
             return
-        texts = _reply(result) if prompt else None
-        if texts is not None:
-            await asyncio.to_thread(redact, client, texts, RESPONSE, max_concurrency)
+        doc = _prompt_reply(result) if prompt else None
+        if doc is not None:
+            await asyncio.to_thread(converted, client, doc, "response", CHAT)
         else:
             new = await asyncio.to_thread(safe_output, client, result.value)
             if new is not result.value:

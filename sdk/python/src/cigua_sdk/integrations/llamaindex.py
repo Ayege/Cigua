@@ -23,8 +23,11 @@ What each one can do:
   regular file, blocks the call, and the bytes read are put in the block so
   the model gets what was inspected; a URL is a reference the guard never
   fetches), and tool messages as tool results. CallbackManager does not
-  catch what a handler raises, so CiguaBlocked stops the call. A handler
-  cannot rewrite the text, so a redact verdict blocks too.
+  catch what a handler raises, so CiguaBlocked stops the call. The reply
+  goes as the content of a chat completion, its blocks converted the same
+  way. A handler cannot rewrite the text, so a redact verdict blocks too, and
+  it cannot hold a stream back: a streamed reply (stream_chat, astream_chat)
+  reaches the caller as it comes, and the handler sees it only when it ends.
 - The instrumentation API (dispatcher event and span handlers) is
   observe-only: the dispatcher discards whatever a handler raises
   ("except BaseException: pass"), so nothing can be blocked there and no
@@ -173,9 +176,14 @@ class CiguaCallbackHandler:
         if str(getattr(event_type, "value", event_type)) == "llm" and payload:
             chat, completion = payload.get("response"), payload.get("completion")
             if chat is not None:
-                self._scan(_text(getattr(chat, "message", chat)), RESPONSE)
-            if completion is not None:
-                self._scan(_text(completion), RESPONSE)
+                reply = {**_chat(getattr(chat, "message", chat), self.max_file_bytes), "role": "assistant"}
+            elif completion is not None:
+                reply = {"role": "assistant", "content": _text(completion)}
+            else:
+                return
+            v = self.client.scan_message({"choices": [{"index": 0, "message": document(reply)}]}, "response", CHAT)
+            if not v.passes:
+                raise CiguaBlocked(v)
 
     def start_trace(self, trace_id: str | None = None) -> None:
         pass
