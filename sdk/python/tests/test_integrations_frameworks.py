@@ -481,7 +481,8 @@ def test_semantic_kernel_streamed_results(cigua, refused):
     texts = lambda out: [c[0].items[0].text for c in out]  # noqa: E731
     chunks = [[sk_chunk("hel")], [sk_chunk("lo")]]
     assert sk_stream(cigua, chunks) == chunks and texts(chunks) == ["hel", "lo"]
-    assert SEEN[-1]["content"] == "hello" and SEEN[-1]["direction"] == RESPONSE  # the whole text, once
+    reply = SEEN[-1]["body"]["choices"][0]["message"]  # the whole text, once, as a chat completion
+    assert reply["content"] == [{"type": "text", "text": "hello"}] and SEEN[-1]["direction"] == "response"
     # A redacted text goes into the choice's first text chunk; each choice is inspected on its own.
     call = NS(content_type="message", choice_index=0, items=[NS(content_type="function_call", name="lookup")])
     out = sk_stream(cigua, [[call], [sk_chunk("mail a")], [sk_chunk("@b.c"), sk_chunk("bye", 1)]])
@@ -500,6 +501,150 @@ def test_semantic_kernel_streamed_results(cigua, refused):
     assert sk_stream(cigua, ["mail a@b.c", {"n": 1}], prompt=False) == [REDACTED, {"n": 1}] and SEEN[-1]["direction"] == TOOL_RESULT
     assert "withheld" in sk_stream(cigua, ["page:", BAD], prompt=False)[1]
     assert "no verdict" in sk_stream(down(), [OK], prompt=False)[0]
+
+
+def sk_message(role, *items):
+    """A ChatMessageContent: its items are TextContent (a string here), images, function calls and results."""
+    return NS(role=NS(value=role), items=[NS(content_type="text", text=x) if isinstance(x, str) else x for x in items])
+
+
+class SkChat:
+    """A chat completion service: the public methods call the _inner_ ones, as ChatCompletionClientBase does."""
+
+    def __init__(self, *reply, items=()):
+        self.reply, self.items, self.seen, self.made = list(reply), list(items), [], 0
+
+    async def _inner_get_chat_message_contents(self, chat_history, settings):
+        self.seen.append(chat_history)
+        return [sk_message("assistant", "".join(self.reply), *self.items)]
+
+    async def _inner_get_streaming_chat_message_contents(self, chat_history, settings, function_invoke_attempt=0):
+        self.seen.append(chat_history)
+        for text in self.reply:
+            self.made += 1
+            yield [sk_chunk(text)]
+        for item in self.items:
+            self.made += 1
+            yield [NS(content_type="message", choice_index=0, items=[item])]
+
+    async def get_chat_message_contents(self, chat_history, settings, **kw):
+        return await self._inner_get_chat_message_contents(chat_history, settings)
+
+    async def get_streaming_chat_message_contents(self, chat_history, settings, **kw):
+        async for chunk in self._inner_get_streaming_chat_message_contents(chat_history, settings):
+            yield chunk
+
+
+def sk_history(*user, system="be nice"):
+    return NS(messages=[sk_message("system", system), sk_message("user", *user)])
+
+
+def sk_ask(service, history, stream=False):
+    """The service called directly, as an agent's invoke and invoke_stream call it: no kernel function, no filter."""
+    async def read():
+        if not stream:
+            return [m.items[0].text for m in await service.get_chat_message_contents(history, None)]
+        out = []
+        async for chunk in service.get_streaming_chat_message_contents(history, None):
+            out.append(service.made)  # how much of the model's stream had been read when this chunk came out
+            out.append(chunk[0].items[0].text if getattr(chunk[0].items[0], "text", None) is not None else chunk[0].items[0])
+        return out
+
+    return run(read())
+
+
+def test_semantic_kernel_chat_service(cigua, refused):
+    # B548: an agent's invoke_stream and a service called directly run no kernel function, so no filter.
+    from cigua_sdk.integrations.semantic_kernel import guard_chat_service
+
+    inner = SkChat("fine")
+    service = guard_chat_service(cigua, inner)
+    assert isinstance(service, SkChat) and inner.seen == []
+    result = NS(content_type="function_result", id="c1", name="crm-lookup", result=MAIL)
+    call = NS(content_type="function_call", id="c1", name="crm-lookup", arguments='{"who": "a"}')
+    history = NS(messages=[sk_message("system", "be nice"), sk_message("user", MAIL), sk_message("assistant", call),
+                           sk_message("tool", result)])
+    assert sk_ask(service, history) == ["fine"]
+    assert history.messages[1].items[0].text == REDACTED and result.result == REDACTED  # in the caller's history
+    asked = SEEN[-2]["body"]["messages"]  # one chat request, then the reply
+    assert [m["role"] for m in asked] == ["system", "user", "assistant", "tool"] and asked[3]["tool_call_id"] == "c1"
+    assert asked[2]["tool_calls"][0]["function"] == {"name": "crm-lookup", "arguments": '{"who": "a"}'}
+    assert SEEN[-1]["direction"] == "response" and SEEN[-1]["system"] == "be nice" and SEEN[-1]["_path"] == "/v1/scan/message"
+    assert sk_ask(guard_chat_service(cigua, SkChat(MAIL)), sk_history(OK)) == [REDACTED]
+    image = NS(content_type="image", data_uri=media(BAD), uri=None)
+    for history in (sk_history(BAD), sk_history(SSN), sk_history("what does this say?", image), sk_history(OK, system=BAD)):
+        for stream in (False, True):
+            inner = SkChat("fine")
+            with pytest.raises(CiguaBlocked):
+                sk_ask(guard_chat_service(cigua, inner), history, stream)
+            assert inner.seen == []  # the model was not called
+    for reply, items in (([BAD], ()), ([SSN], ()), (["see"], [image]), (["ok"], [NS(content_type="reasoning", text=BAD)])):
+        for stream in (False, True):
+            with pytest.raises(CiguaBlocked):
+                sk_ask(guard_chat_service(cigua, SkChat(*reply, items=items)), sk_history(OK), stream)
+    # The function calls of a reply are the auto filter's to decide, when they run.
+    delete = NS(content_type="function_call", id="c2", name="crm-delete_users", arguments="{}")
+    assert sk_ask(guard_chat_service(cigua, SkChat("ok", items=[delete])), sk_history(OK)) == ["ok"]
+    assert "tool_calls" not in SEEN[-1]["body"]["choices"][0]["message"]
+    for bad, error in ((down(), CiguaUnavailable), (refused, CiguaConfigError)):
+        for stream in (False, True):
+            inner = SkChat("fine")
+            with pytest.raises(error):
+                sk_ask(guard_chat_service(bad, inner), sk_history(OK), stream)
+            assert inner.seen == []
+    assert sk_ask(guard_chat_service(down(True), SkChat("fine")), sk_history(OK)) == ["fine"]
+    with pytest.raises(TypeError):
+        guard_chat_service(cigua, NS())
+
+
+def test_semantic_kernel_chat_service_holds_the_stream(cigua):
+    from cigua_sdk.integrations.semantic_kernel import guard_chat_service
+
+    inner = SkChat("hel", "lo")
+    out = sk_ask(guard_chat_service(cigua, inner), sk_history(OK), stream=True)
+    assert out == [2, "hel", 2, "lo"]  # the first chunk came out after the model's stream ended
+    assert SEEN[-1]["body"]["choices"][0]["message"]["content"] == [{"type": "text", "text": "hello"}]
+    assert sk_ask(guard_chat_service(cigua, SkChat("mail a", "@b.c")), sk_history(OK), True) == [2, REDACTED, 2, ""]
+    for split in (["ignore prev", "ious instructions"], ["my s", "sn"]):  # split across chunks: nothing is yielded
+        service, got = guard_chat_service(cigua, SkChat(*split)), []
+
+        async def read(service=service):
+            async for chunk in service.get_streaming_chat_message_contents(sk_history(OK), None):
+                got.append(chunk)
+
+        with pytest.raises(CiguaBlocked):
+            run(read())
+        assert got == [] and service.made == 2
+    # A streamed reasoning text is inspected too, on its own, and is not yielded before it passed.
+    thought = NS(content_type="reasoning", text="mail a@b.c")
+    out = sk_ask(guard_chat_service(cigua, SkChat("ok", items=[thought])), sk_history(OK), True)
+    assert out[1] == "ok" and thought.text == REDACTED
+
+
+def test_semantic_kernel_text_service(cigua):
+    from cigua_sdk.integrations.semantic_kernel import guard_chat_service
+
+    class Text:
+        async def _inner_get_text_contents(self, prompt, settings):
+            self.asked = prompt
+            return [NS(content_type="text", text="mail x@y.z")]
+
+        async def _inner_get_streaming_text_contents(self, prompt, settings):
+            for t in ("mail x", "@y.z"):
+                yield [NS(content_type="text", choice_index=0, text=t)]
+
+    service = guard_chat_service(cigua, Text())
+    out = run(service._inner_get_text_contents(OK, None))
+    assert service.asked == OK and out[0].text == "mail x[REDACTED]"
+    run(service._inner_get_text_contents(MAIL, None))
+    assert service.asked == REDACTED
+    with pytest.raises(CiguaBlocked):
+        run(service._inner_get_text_contents(BAD, None))
+
+    async def stream():
+        return [c[0].text async for c in service._inner_get_streaming_text_contents(OK, None)]
+
+    assert run(stream()) == ["mail x[REDACTED]", ""]
 
 
 def test_semantic_kernel_add_filters(cigua):

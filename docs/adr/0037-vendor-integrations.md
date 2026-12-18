@@ -289,7 +289,8 @@ parameter has no default.
   `guard_model_client` does for autogen-core. Splitting a redacted text back
   into chunks has no right answer, so it goes into the choice's first text
   chunk and the others are emptied. A chat service or agent streamed
-  without a kernel function runs no function filter; the gateway covers it.
+  without a kernel function runs no function filter; `guard_chat_service`
+  covers it (amendment of 2026-12-17).
 
 ## Amendment (2026-12-11): OCI whiteouts, identity tokens and the proxy (B544, B545, B546)
 
@@ -335,3 +336,20 @@ parameter has no default.
   ports other than 443 and to the ranges the fetcher refuses, after the
   proxy's own resolution, with a Squid example. `TestProxy` checks that the
   CONNECT names the host.
+
+## Amendment (2026-12-17): Semantic Kernel chat services (B548)
+
+`ChatCompletionAgent.invoke_stream` and a direct
+`get_streaming_chat_message_contents` call run no kernel function, so no
+filter. `guard_chat_service(cigua, service)` wraps the two methods every
+connector implements (`_inner_get_chat_message_contents` and its streaming
+form, or the text ones), as `guard_model_client` wraps autogen-core's
+`create`: every public method, an agent, and each round of the service's own
+function-calling loop go through them. The history is sent whole as a chat
+completions request; the reply goes as the content of a chat completion with
+the history's system prompt. A stream is held until the model's stream ends:
+holding it is the only way a redaction or a block split across chunks is
+seen before any chunk reaches the caller. The function calls of a reply are
+left to the auto filter, which decides each with the plugin as its server;
+the wrapper does not decide them a second time under another name.
+

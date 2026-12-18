@@ -27,26 +27,41 @@ or one at a time, kernel.add_filter(filter_type, filter), from cigua_filters:
   replaced in its own shape.
 
 A streamed result (kernel.invoke_stream) is held until it ends, then
-inspected whole, then yielded: a prompt function's text, joined per choice,
-as RESPONSE (a redacted text goes into the choice's first text chunk, the
-others are emptied; CiguaBlocked, raised where the stream is read, on a
-block), any other function's chunks as TOOL_RESULT in their own shape.
-Function calls and results in a streamed reply are not text: the auto filter
-decides and inspects them. A chat service called without a kernel function
-(get_streaming_chat_message_contents, or an agent's invoke_stream) runs no
-function filter: use the gateway there. Importing this module imports no
+inspected whole, then yielded: a prompt function's reply as the content of a
+chat completion (each choice's text and reasoning, joined; a redacted text
+goes into the choice's first chunk of that kind, the others are emptied;
+CiguaBlocked, raised where the stream is read, on a block), any other
+function's chunks as TOOL_RESULT in their own shape. Function calls in a
+streamed reply are decided by the auto filter when they run.
+
+guard_chat_service(cigua, service) is a chat completion service (or a text
+completion service) whose every model call goes through the guard, with or
+without a kernel function: an agent's invoke and invoke_stream
+(ChatCompletionAgent(service=...)), get_chat_message_contents and
+get_streaming_chat_message_contents called directly, and each round of the
+service's own function-calling loop. The chat history is sent whole, as a
+chat completions request (text, reasoning, images, audio and files, function
+calls and results), and redacted in place; the reply's text, reasoning and
+media are inspected as the content of a chat completion, with the history's
+system prompt, and redacted in place. A streamed reply is held back until
+the model's stream ends: nothing is yielded before the whole reply passed,
+and CiguaBlocked is raised where the stream is read. The function calls the
+model makes are not decided here: the kernel's auto filter decides them, so
+add the filters to the kernel the service runs in. With both on, a prompt
+function's reply is inspected twice. Importing this module imports no
 Semantic Kernel; a chat prompt and a denied call use its classes.
 """
 
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextvars
 import inspect
 from typing import Any, AsyncIterator, Awaitable, Callable
 
 from ..scan import PROMPT, RESPONSE, CiguaScan
-from ._scan import CHAT, Attr, converted, denied, document, media, redact, safe_output, slot
+from ._scan import CHAT, Attr, Slot, as_text, converted, denied, document, media, redact, safe_output, slot, subclassed
 
 Filter = Callable[[Any, Callable[[Any], Awaitable[None]]], Awaitable[None]]
 
@@ -72,23 +87,103 @@ def _reply(result: Any) -> list[tuple[Any, Any]] | None:
     return out
 
 
-def _streamed_texts(held: list[Any]) -> list[list[tuple[Any, Any]]]:
-    """The (container, key) of each text of a streamed reply's chunks, grouped by choice, in order.
+# The kinds of content item that are text (TextContent, ReasoningContent and their streamed forms).
+_TEXT = ("text", "reasoning")
 
-    A chunk is a list of StreamingChatMessageContent (their text items) or of
-    StreamingTextContent; anything else in it (function calls and results) is
-    not text.
+
+def _kind(item: Any) -> str:
+    return str(getattr(item, "content_type", "") or "")
+
+
+def _part(item: Any) -> dict[str, Any]:
+    """A content item as a chat content part: text as a slot, media as a data URI or a reference, anything else as
+    the JSON text it is (a redaction there cannot be put back: it blocks)."""
+    kind = _kind(item)
+    if kind in _TEXT and isinstance(getattr(item, "text", None), str):
+        return {"type": "text", "text": slot(Attr(item), "text")}
+    if kind in ("image", "audio", "binary"):
+        data = getattr(item, "data", None)  # the bytes, as base64: SK's own data_uri of bytes may not be
+        if isinstance(data, (bytes, bytearray)) and data:
+            uri = f"data:{getattr(item, 'mime_type', '') or ''};base64,{base64.b64encode(bytes(data)).decode()}"
+        else:
+            uri = getattr(item, "data_uri", "") or str(getattr(item, "uri", "") or "")
+        if uri:
+            return media(uri, kind == "image", "file_data" if uri.startswith("data:") else "file_url")
+    return {"type": "text", "text": as_text(document(item))}
+
+
+def _role(m: Any) -> str:
+    role = getattr(m, "role", "")
+    return str(getattr(role, "value", role) or "user")
+
+
+def _messages(history: Any) -> tuple[dict[str, Any], str]:
+    """A ChatHistory as a chat completions request whose strings are slots of the history, and its system prompt."""
+    out: list[dict[str, Any]] = []
+    system: list[str] = []
+    for m in getattr(history, "messages", None) or []:
+        parts: list[Any] = []
+        calls: list[dict[str, Any]] = []
+        for item in getattr(m, "items", None) or []:
+            kind = _kind(item)
+            if kind == "function_call":
+                args = getattr(item, "arguments", None)
+                calls.append({"id": str(getattr(item, "id", "") or ""), "type": "function", "function": {
+                    "name": str(getattr(item, "name", "") or ""),
+                    "arguments": slot(Attr(item), "arguments") if isinstance(args, str) else as_text(args or {})}})
+            elif kind == "function_result":  # what SK sends: the result as text
+                result = getattr(item, "result", None)
+                out.append({"role": "tool", "tool_call_id": str(getattr(item, "id", "") or ""),
+                            "content": slot(Attr(item), "result") if isinstance(result, str) else str(result)})
+            else:
+                parts.append(_part(item))
+        role = _role(m)
+        if role in ("system", "developer"):
+            system += [str(getattr(i, "text", "")) for i in getattr(m, "items", None) or [] if _kind(i) == "text"]
+        if parts or calls:
+            msg: dict[str, Any] = {"role": role, "content": parts or None}
+            if calls:
+                msg["tool_calls"] = calls
+            out.append(msg)
+    return {"messages": out}, "\n\n".join(system)
+
+
+def _choices(replies: Any) -> dict[str, Any]:
+    """A service's replies (ChatMessageContent or TextContent) as a chat completion whose strings are slots of them.
+
+    Function calls are left out: the auto filter decides each when it runs.
     """
-    choices: dict[int, list[tuple[Any, Any]]] = {}
+    choices = []
+    for i, m in enumerate(replies or []):
+        items = getattr(m, "items", None)
+        items = [m] if items is None else items
+        choices.append({"index": i, "message": {"role": "assistant", "content": [
+            _part(x) for x in items if _kind(x) != "function_call"]}})
+    return {"choices": choices}
+
+
+def _streamed(held: list[Any]) -> tuple[list[tuple[int, list[tuple[Any, Any]]]], dict[int, list[Any]]]:
+    """A streamed reply's text slots, (choice, slots) by choice and kind (text, reasoning), in order; and each choice's
+    other items (not function calls) as chat content parts.
+
+    A chunk is a list of StreamingChatMessageContent (their items) or of
+    StreamingTextContent, or a string.
+    """
+    groups: dict[tuple[int, str], list[tuple[Any, Any]]] = {}
+    others: dict[int, list[Any]] = {}
     for i, chunk in enumerate(held):
         for j, x in enumerate(chunk if isinstance(chunk, list) else [chunk]):
             if isinstance(x, str):
-                choices.setdefault(0, []).append((chunk, j) if isinstance(chunk, list) else (held, i))
+                groups.setdefault((0, "text"), []).append((chunk, j) if isinstance(chunk, list) else (held, i))
                 continue
-            items = [x] if getattr(x, "content_type", None) == "text" else getattr(x, "items", None) or []
-            choices.setdefault(getattr(x, "choice_index", 0) or 0, []).extend(
-                (Attr(t), "text") for t in items if getattr(t, "content_type", None) == "text" and isinstance(t.text, str))
-    return list(choices.values())
+            choice = getattr(x, "choice_index", 0) or 0
+            for t in [x] if _kind(x) in _TEXT else getattr(x, "items", None) or []:
+                kind = _kind(t)
+                if kind in _TEXT and isinstance(getattr(t, "text", None), str):
+                    groups.setdefault((choice, kind), []).append((Attr(t), "text"))
+                elif kind != "function_call":
+                    others.setdefault(choice, []).append(_part(t))
+    return [(choice, texts) for (choice, _), texts in groups.items()], others
 
 
 async def _drained(stream: Any) -> list[Any]:
@@ -96,17 +191,30 @@ async def _drained(stream: Any) -> list[Any]:
     return [chunk async for chunk in stream] if hasattr(stream, "__aiter__") else await asyncio.to_thread(list, stream)
 
 
-async def _held_reply(client: CiguaScan, stream: Any, limit: int) -> AsyncIterator[Any]:
-    """A prompt function's streamed reply, yielded after its whole text, per choice, was inspected as RESPONSE."""
-    held = await _drained(stream)
-    choices = _streamed_texts(held)
-    before = ["".join(box[key] for box, key in texts) for texts in choices]
-    whole = [{"text": text} for text in before]
-    await asyncio.to_thread(redact, client, [(w, "text") for w in whole], RESPONSE, limit)
-    for w, text, texts in zip(whole, before, choices):
-        if w["text"] != text:  # redacted: the choice's text goes into its first text chunk
+def _put_back(client: CiguaScan, held: list[Any], system: str) -> None:
+    """A held streamed reply inspected whole as a chat completion; each redacted text goes into its first chunk."""
+    groups, others = _streamed(held)
+    if not groups and not others:
+        return
+    whole = [{"text": "".join(box[key] for box, key in texts)} for _, texts in groups]
+    choices: dict[int, list[Any]] = {}
+    for (choice, _), w in zip(groups, whole):
+        choices.setdefault(choice, []).append({"type": "text", "text": Slot(w, "text")})
+    for choice, parts in others.items():
+        choices.setdefault(choice, []).extend(parts)
+    before = [w["text"] for w in whole]
+    doc = {"choices": [{"index": c, "message": {"role": "assistant", "content": parts}} for c, parts in sorted(choices.items())]}
+    converted(client, doc, "response", CHAT, **({"system": system} if system else {}))
+    for w, text, (_, texts) in zip(whole, before, groups):
+        if w["text"] != text:  # redacted: the text goes into its first chunk
             for n, (box, key) in enumerate(texts):
                 box[key] = w["text"] if n == 0 else ""
+
+
+async def _held_reply(client: CiguaScan, stream: Any, system: str = "") -> AsyncIterator[Any]:
+    """A streamed reply, yielded after the whole of it was inspected as the content of a chat completion."""
+    held = await _drained(stream)
+    await asyncio.to_thread(_put_back, client, held, system)
     for chunk in held:
         yield chunk
 
@@ -134,8 +242,7 @@ def _rendered(client: CiguaScan, prompt: str) -> str:
         if not all(isinstance(i, (TextContent, ImageContent)) for i in m.items):
             return document(m.to_dict())  # function calls and results: inspected, never rewritten
         return {"role": str(getattr(m.role, "value", m.role)), "content": [
-            {"type": "text", "text": slot(Attr(i), "text")} if isinstance(i, TextContent)
-            else media(i.data_uri or str(i.uri or ""), image=True) for i in m.items]}
+            {"type": "text", "text": slot(Attr(i), "text")} if isinstance(i, TextContent) else _part(i) for i in m.items]}
 
     v = converted(client, {"messages": [chat(m) for m in history.messages]}, "request", CHAT)
     return prompt if v.passes else history.to_prompt()
@@ -154,7 +261,7 @@ def cigua_filters(client: CiguaScan, max_concurrency: int = 8) -> dict[str, Filt
             return
         prompt = getattr(context.function, "is_prompt", False)
         if hasattr(result.value, "__aiter__") or inspect.isgenerator(result.value):  # invoke_stream
-            result.value = _held_reply(client, result.value, max_concurrency) if prompt else _held_output(client, result.value)
+            result.value = _held_reply(client, result.value) if prompt else _held_output(client, result.value)
             return
         texts = _reply(result) if prompt else None
         if texts is not None:
@@ -194,3 +301,56 @@ def cigua_filters(client: CiguaScan, max_concurrency: int = 8) -> dict[str, Filt
 def add_cigua_filters(kernel: Any, client: CiguaScan, max_concurrency: int = 8) -> None:
     for kind, f in cigua_filters(client, max_concurrency).items():
         kernel.add_filter(kind, f)
+
+
+def _replied(client: CiguaScan, replies: Any, system: str) -> Any:
+    """A service's replies inspected as a chat completion, redacted in place; CiguaBlocked on a block."""
+    converted(client, _choices(replies), "response", CHAT, **({"system": system} if system else {}))
+    return replies
+
+
+def _request(client: CiguaScan, history: Any) -> str:
+    """A chat history inspected whole as a chat request, redacted in place; returns its system prompt."""
+    doc, system = _messages(history)
+    converted(client, doc, "request", CHAT)
+    return system
+
+
+def guard_chat_service(client: CiguaScan, service: Any) -> Any:
+    """A Semantic Kernel chat (or text) completion service whose every model call goes through the guard.
+
+    The service given is left as it is; the one returned is still an
+    instance of its class. It wraps the methods each connector implements
+    (_inner_get_chat_message_contents and its streaming form, or the text
+    ones), which every public method and the function-calling loop call.
+    """
+    kind = type(service)
+    methods: dict[str, Any] = {}
+
+    async def chat(self: Any, chat_history: Any, settings: Any, *a: Any, **kw: Any) -> Any:
+        system = await asyncio.to_thread(_request, client, chat_history)
+        replies = await kind._inner_get_chat_message_contents(self, chat_history, settings, *a, **kw)
+        return await asyncio.to_thread(_replied, client, replies, system)
+
+    async def chat_stream(self: Any, chat_history: Any, settings: Any, *a: Any, **kw: Any) -> AsyncIterator[Any]:
+        system = await asyncio.to_thread(_request, client, chat_history)
+        async for chunk in _held_reply(client, kind._inner_get_streaming_chat_message_contents(
+                self, chat_history, settings, *a, **kw), system):
+            yield chunk
+
+    async def text(self: Any, prompt: str, settings: Any, *a: Any, **kw: Any) -> Any:
+        prompt = await asyncio.to_thread(client.check, prompt, PROMPT) if prompt.strip() else prompt
+        return await asyncio.to_thread(_replied, client, await kind._inner_get_text_contents(self, prompt, settings, *a, **kw), "")
+
+    async def text_stream(self: Any, prompt: str, settings: Any, *a: Any, **kw: Any) -> AsyncIterator[Any]:
+        prompt = await asyncio.to_thread(client.check, prompt, PROMPT) if prompt.strip() else prompt
+        async for chunk in _held_reply(client, kind._inner_get_streaming_text_contents(self, prompt, settings, *a, **kw)):
+            yield chunk
+
+    for name, method in (("_inner_get_chat_message_contents", chat), ("_inner_get_streaming_chat_message_contents", chat_stream),
+                         ("_inner_get_text_contents", text), ("_inner_get_streaming_text_contents", text_stream)):
+        if hasattr(kind, name):
+            methods[name] = method
+    if not methods:
+        raise TypeError(f"{kind.__name__} is not a Semantic Kernel chat or text completion service")
+    return subclassed(service, **methods)
