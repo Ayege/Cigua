@@ -23,6 +23,10 @@
 {{- if and (eq $fs.backend "jetstream") (or (not $fs.url) (not $fs.hmacKeySecret)) }}
 {{- fail "guard.flowStore.backend=jetstream needs guard.flowStore.url (NATS server 2.14 or later) and guard.flowStore.hmacKeySecret (ADR-0041)" }}
 {{- end }}
+{{- $rs := .Values.guard.reasoning }}
+{{- if or (lt (int $rs.maxItems) 1) (lt (int $rs.maxPerAgent) 1) }}
+{{- fail "guard.reasoning.maxItems and guard.reasoning.maxPerAgent must be positive: the guard refuses to start with a bound of zero or less" }}
+{{- end }}
 {{- $drain := .Values.guard.drain }}
 {{- if or (lt (int $drain.delaySeconds) 0) (lt (int $drain.graceSeconds) 0) }}
 {{- fail "guard.drain.delaySeconds and guard.drain.graceSeconds must not be negative" }}
@@ -142,6 +146,9 @@ spec:
             - -plan-max={{ int .Values.guard.plans.max }}
             - -plan-max-per-agent={{ int .Values.guard.plans.maxPerAgent }}
             - -session-max-per-agent={{ int .Values.guard.sessions.maxPerAgent }}
+            - -reasoning-max-items={{ int .Values.guard.reasoning.maxItems }}
+            - -reasoning-max-per-agent={{ int .Values.guard.reasoning.maxPerAgent }}
+            - -reasoning-ttl={{ .Values.guard.reasoning.ttl }}
             - -max-request-bytes={{ int64 .Values.guard.maxRequestBytes }}
             - -drain-delay={{ int $drain.delaySeconds }}s
             - -grace={{ int $drain.graceSeconds }}s

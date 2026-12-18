@@ -121,6 +121,18 @@ guard:
   # users shares one bound too: raise it, or set CG-MT-004 to flag.
   sessions:
     maxPerAgent: 10000
+  # Encrypted reasoning items (ADR-0049, B559): how many live items the
+  # reasoning store keeps in all (-reasoning-max-items) and per agent identity
+  # over all its sessions and models (-reasoning-max-per-agent), and how long
+  # an item is known after its last use (-reasoning-ttl). Past a bound new
+  # items are not recorded, so a request that carries them gets CG-AG-009
+  # (flagged, or blocked under a profile rule with action block): raise the
+  # bounds for a busy agent. Every replica gets the same values, as
+  # flowStore.backend: jetstream needs. Each bound must be positive.
+  reasoning:
+    maxItems: 200000
+    maxPerAgent: 20000
+    ttl: 24h
   # Largest request body the guard inspects, as received or decoded
   # (-max-request-bytes, B317); a larger one is refused with 413. 32 MiB
   # holds several base64 images. Envoy refuses a body past its own request
