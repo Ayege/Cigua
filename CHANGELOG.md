@@ -119,6 +119,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   on input and output); off by default, as it needs read IAM.
   The plugin follows no redirect, so a redirect cannot carry content or a
   token to another host (B353).
+- cloud-guardrails: Model Armor reported an injection in a response as
+  CG-PI-001, which the catalog lists for prompts only. A response is
+  CG-PI-003 (indirect injection), as a tool result is; a tool call stays
+  CG-PI-001. Azure and Bedrock read no injection in a response, so they
+  report none (B355).
 
 ### Fixed (feedback, findings and evidence, 2026-12-17)
 

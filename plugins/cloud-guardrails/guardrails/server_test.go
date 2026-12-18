@@ -332,6 +332,7 @@ func TestChecksFollowDirectionAndTrust(t *testing.T) {
 	prompt := Input{Direction: pluginv1.Direction_DIRECTION_PROMPT}
 	tool := Input{Direction: pluginv1.Direction_DIRECTION_TOOL_RESULT}
 	response := Input{Direction: pluginv1.Direction_DIRECTION_RESPONSE}
+	toolCall := Input{Direction: pluginv1.Direction_DIRECTION_TOOL_CALL}
 	grounded := Input{Direction: pluginv1.Direction_DIRECTION_RESPONSE, Grounding: "the source"}
 	system := Input{Direction: pluginv1.Direction_DIRECTION_PROMPT, Role: "system"}
 	for _, tt := range []struct {
@@ -345,7 +346,8 @@ func TestChecksFollowDirectionAndTrust(t *testing.T) {
 		{&Azure{}, system, "CG-TOX-001"},
 		{&ModelArmor{}, prompt, "CG-DLP-001 CG-PI-001 CG-TOX-001 CG-URL-001"},
 		{&ModelArmor{}, tool, "CG-DLP-001 CG-PI-003 CG-TOX-001 CG-URL-001"},
-		{&ModelArmor{}, response, "CG-DLP-001 CG-PI-001 CG-TOX-001 CG-URL-001"},
+		{&ModelArmor{}, response, "CG-DLP-001 CG-PI-003 CG-TOX-001 CG-URL-001"},
+		{&ModelArmor{}, toolCall, "CG-DLP-001 CG-PI-001 CG-TOX-001 CG-URL-001"},
 		{&ModelArmor{}, system, "CG-DLP-001 CG-TOX-001 CG-URL-001"},
 		{&ModelArmor{Detections: []string{idURL, idInjection}}, prompt, "CG-PI-001 CG-URL-001"},
 		{&Bedrock{}, prompt, "CG-DLP-001 CG-PI-001 CG-TOP-001 CG-TOX-001"},

@@ -417,10 +417,12 @@ func det(backend, id string, score float64, msg string) *pluginv1.Detection {
 	return &pluginv1.Detection{DetectionId: id, Score: score, Message: backend + ": " + msg}
 }
 
-// injectionID is the injection id for a direction: content a tool or
-// retrieval returned is indirect injection.
+// injectionID is the injection id for a direction. The catalog lists
+// CG-PI-001 for a prompt and CG-PI-003 (indirect injection) for content a
+// tool or retrieval returned and for a response (B355). A tool call is
+// neither, and stays CG-PI-001.
 func injectionID(d pluginv1.Direction) string {
-	if d == pluginv1.Direction_DIRECTION_TOOL_RESULT {
+	if d == pluginv1.Direction_DIRECTION_TOOL_RESULT || d == pluginv1.Direction_DIRECTION_RESPONSE {
 		return idIndirect
 	}
 	return idInjection

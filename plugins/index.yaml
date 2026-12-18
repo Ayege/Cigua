@@ -280,7 +280,8 @@ plugins:
       declare: Describe lists those of the enabled backends, narrowed to what the
       operator configured (CIGUA_BEDROCK_DETECTIONS, CIGUA_MODEL_ARMOR_DETECTIONS);
       CIGUA_CLOUD_GUARDRAILS_VERIFY checks those lists against the guardrail and
-      the template at start.
+      the template at start. Injection is CG-PI-003 for a tool result and a
+      response, CG-PI-001 otherwise.
       No scorecard yet (needs cloud accounts).
     status: unpublished
     tier: community
