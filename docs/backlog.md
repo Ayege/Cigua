@@ -5,47 +5,120 @@ Defects found while building, with enough context to pick them up. Started
 
 ## First release (v0.1): must have
 
-Added on 2026-12-18. v0.1 is the shift-left release the [roadmap](roadmap.md)
-names: the CLI and the GitHub Action that scan a repository and gate CI. This
-list is what stands between main and that tag. Tick an item in the change
-that finishes it.
+Rewritten on 2026-12-18. **v0.1 is a tool, not the platform:** the `cigua` CLI
+and the GitHub Action. They scan a repository's model files, MCP
+configurations and agent skills, fail CI on findings and upload the results to
+GitHub code scanning. Nothing is deployed. The target is a tag six to eight
+weeks from this date. Tick an item in the change that finishes it.
+
+**The freeze.** Until the tag, only rows in the scanning path are worked: the
+pickle scanner, the agent-config scanner, the launch reader, the CLI, the
+Action, the installer and the release workflow. Guard, broker, console,
+detection-quality and model rows wait, whatever their severity; they are
+stated as gaps of the preview.
+
+**What the release publishes.** The CLI binaries, the installer, the Action
+and the scanner plugins the CLI runs. The guard, operator, console and Helm
+chart stay in the repository, labelled preview and built from source; they
+are not release artifacts of v0.1 (maintainer to confirm).
 
 **Must have**
+
+*Works and is safe to run*
 
 - [ ] **CI runs on GitHub.** No workflow has run on the remote since the push
   of 2026-12-18: the account's billing blocks every job. Owner: the
   maintainer.
-- [ ] **No open row rated high.** B565 (the chat-template scan can be
-  evaded) is the last one, and it is in the scanning path v0.1 ships.
-- [ ] **The scanner rows rated medium are closed:** B377 (fixed on a
-  branch, in audit). B415, B418 and B561 were closed on 2026-12-18; the
-  audit opened B641 and B642 in the same reader.
+- [ ] **No open row rated high in the scanning path.** B565 (a model file
+  can supply the escape name to its own chat template) and B645 (an escape
+  past 64 KiB of a GGUF template is not read).
+- [ ] **The scanner rows rated medium are closed:** B641 and B642. B377,
+  B415, B418 and B561 were closed on 2026-12-18. B642 needs a decision;
+  the recommendation is to read any command that holds a known runner as a
+  launch, reported at a lower severity.
 - [x] **`make bench-gate` passes on main** (B615, closed on 2026-12-18).
+- [ ] **Dependencies are current.** All 23 Dependabot pull requests were
+  closed unmerged; take the updates in one pass and run `govulncheck` and
+  the scanners on this repository before it is public.
+- [ ] **The fixtures can be redistributed.** Six of the 21 chat-template
+  fixtures of the pickle scanner are verbatim text under restrictive terms:
+  three Llama templates, two Gemma templates and one Cohere Command R
+  template (non-commercial). Replace them with hashes fetched at test time,
+  or with templates under Apache-2.0 or MIT, or get the maintainer's decision
+  to keep them. Owner: the maintainer.
+
+*Can be installed by someone else*
+
 - [ ] **One release dry run is clean** (B284):
   `gh workflow run release.yml --ref BRANCH -f tag=v0.1.0`. The release
   workflow has never run, so signing, the archive check and the installer's
   verification (B125) are unproven; fix what it finds and run it again.
-- [ ] **The repository is public, or v0.1 is declared a private release.**
-  The installer fetches release assets, so outside users cannot install from
-  a private repository. The conditions for going public are on B287; the
-  fixture and the commit trailers were dealt with on 2026-12-18.
+- [ ] **The outsider test.** On a clean machine, with a repository that is
+  not this one, from the README alone: install, scan, and add the Action to a
+  workflow, in under five minutes. Record the platforms tried (macOS, Linux,
+  Windows) and what failed.
+- [ ] **The repository is public.** The installer fetches release assets, so
+  outside users cannot install from a private repository. The conditions are
+  on B287.
+
+*Is worth using*
+
+- [ ] **The real-repository scan.** Run `cigua scan` on 50 to 100 public
+  repositories (MCP servers, agent-skill collections, a sample of Hugging
+  Face models), triage every finding, and publish the counts: findings by
+  detection id, confirmed, false alarms, and what was fixed in the scanner as
+  a result. Every scanner number today is on fixtures. This is also the
+  launch write-up. If the false-alarm rate is high, this item moves the
+  date.
+- [ ] **Three to five people outside the project have used it** on their own
+  repository before the tag, and what stopped them is fixed. Owner: the
+  maintainer.
+- [ ] **The README leads with the one use case** and the five-minute path,
+  says scanning and the CI gate are the release and the rest is a preview
+  built from source, and lists what v0.1 ships without (below).
+
+*Is worth contributing to*
+
+- [ ] **Ten to fifteen starter issues** on GitHub, each self-contained (one
+  scanner rule, one posture rule, one alert channel), labelled
+  `good first issue`, with the file to start in and the test to copy. The
+  backlog and the changelog are too long to be an entry point.
+- [ ] **CONTRIBUTING points at the plugin guides** and at the starter
+  issues, and the issue and pull request templates exist.
+
+*The tag*
+
 - [ ] **The tag:** the version, release notes taken from the
-  [changelog](../CHANGELOG.md), and digest-pinned image values
-  (`values-digests.yaml`).
-- [ ] **The README says what v0.1 is:** scanning and the CI gate are the
-  release; the runtime guard is a preview. It lists what v0.1 ships without
-  (below).
+  [changelog](../CHANGELOG.md), the Action published, and the write-up of
+  the real-repository scan.
+
+**Order**
+
+| Weeks | Work |
+|---|---|
+| 1 | Billing, so CI runs. B565, B645 and B641 closed; B642 decided. Dependency updates. The fixture decision |
+| 2 | The release dry run until clean; the installer and the Action tried from its assets |
+| 3 to 4 | The real-repository scan: the list, the runs, triage, scanner fixes, the numbers |
+| 4 | README around the one use case; starter issues; templates |
+| 5 | Outside users try it; fix what stops them |
+| 6 | Public, the tag, the Action published, the write-up posted |
+| 7 to 8 | Slack for what weeks 2 to 5 uncover |
 
 **After the first tag**
 
 - [ ] The upgrade e2e runs from a release (B38).
 - [ ] The published builtins-seed scorecards are refreshed (B420).
+- [ ] The guard rows the audits of 2026-12-18 opened: B643, B644, B648,
+  B653.
+- [ ] The prompt-injection model and the live vendor tests, by the
+  [plan](live-testing-and-training.md).
 
 **v0.1 ships without** (none of these blocks a scanning release, and each
 stays stated in the README until it is done)
 
-- The runtime guard proven on a cluster: 25 blocked rows wait on an
-  end-to-end run.
+- The runtime guard, the operator, the console and the chart as release
+  artifacts: they are a preview, built from source. 25 blocked rows wait on
+  an end-to-end run on a cluster.
 - Any run against a live vendor: SIEM pipelines, cloud guardrails and cloud
   posture are tested against fakes (B30, B32, B353).
 - The prompt-injection model: not published, and its false-positive target
@@ -127,7 +200,7 @@ whole suite runs in CI on every push, and here before a push.
 
 **Batches**, three or four rows per prompt with a high row, six without:
 
-1. Package runners and scanners: B565, B377, B641, B642, B378, B379, B514.
+1. Package runners and scanners: B565, B645, B641, B642, B378, B379, B514.
 2. Sessions, grants and shared state: B653.
 3. SDKs and plugins: none open (closed on 2026-12-17; the Bedrock query waits on a decision).
 4. Coverage and detector selection: B497.
@@ -148,8 +221,8 @@ all code defects.
 
 Since this review was written, the batch of 2026-12-18 closed B415, B418,
 B561, B625, B626, B549, B615, B616 and B617 (see the closed paragraphs below);
-their entries here describe the code before those fixes. B565 and B377 are
-fixed on a branch that is still in audit.
+their entries here describe the code before those fixes. B377 is closed too,
+and B565 is narrowed to one route (see its row).
 
 ### High and medium rows
 
@@ -332,6 +405,8 @@ Closed on 2026-12-18 (imports, broker and decided rows): B617 an imported findin
 Closed on 2026-12-18 (detection decisions): B615 the agentflow suite gives four benign sessions the user request their notes assumed; `make bench-gate` passes with 6 of 19 benign sessions held (FPR 0.316, recall 1.0), the same six as the baseline. B616 Coraza plugin 0.5.0 skips CRS 932250 and 932260 for tool calls only (seed CG-CODE-001 FPR 0.33 to 0.11, recall 0.70 unchanged); the audit measured the cost at 9 of 57 attack commands now allowed with defaults (row B643) and found ordinary pipelines still blocked by two other rules (row B644). B549 `cigua-code-safety` reads tool results with every score capped at 0.45: with the default threshold of 0.5 the detection is recorded and nothing fires, a profile threshold at or below 0.45 flags it, and the verbatim tool call that follows is blocked as before.
 
 Closed on 2026-12-18 (deployment status): B625 `/readyz` answers only ready or not ready, and the policy facts are on `GET /v1/status` for query and approver keys (ADR-0074, decision O1); the draining body changed shape, which the changelog marks as breaking. The audit probed a live guard in four states and found nothing on an unauthenticated route of the Scan API; the metrics port is the new row B653. B309 and B247 are narrowed to their console halves.
+
+Closed on 2026-12-18 (pickle scanner): B377 a safetensors file inside a zip or tar archive, a compressed stream (`model.safetensors.gz`) or nested to the depth limit gets the header check of one on disk, a member past the size limit has only its header read, and each bad file is reported once; the audit tried nested and concatenated gzip, bz2 and xz, a gzip bomb, a lying header length and the size boundaries. B565 is narrowed, not closed: the reader fails closed on computed names and the audit closed two more sinks (the positional `attribute` of five filters, and containers changed in place), but a file's own special tokens can still supply the name, so the row stays high; the 64 KiB window on a GGUF template is the new high row B645.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
 
@@ -519,8 +594,8 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B565 | high | Jinja names built through values the reader cannot compute | Since B565 the reader follows literal loops, macro arguments, `namespace()`, `dict()`, dict literals and both branches of `{% if %}` and of a conditional expression, but a value it cannot compute passes as unknown, so a GGUF, tokenizer config or `.jinja` file still passes the scan (no CG-SC-001) with `{% macro m() %}__glo{% endmacro %}{{ lipsum\|attr(m() ~ 'bals__') }}`, `{% set a %}{{ '__glo' }}bals__{% endset %}`, `{% call %}` and `caller()`, `{% set a = c and '__glo' or 'x' %}`, `'_' * (1 + 1) ~ 'globals__'`, `['__GLO', 'BALS__']\|map('lower')\|join`, `\|batch(2)\|first\|join`, `'__%(a)s__' % {'a': 'globals'}`, `'__{a}__'.format(a='globals')`, `{% for a, b in [('__glo', 'bals__')] %}`, and a namespace attribute built up over a loop of ints, of repeated items (the items are read once each) or of unknown length (`{% for m in messages %}{% set ns.a = ns.a ~ '_' %}{% endfor %}{{ lipsum\|attr(ns.a ~ 'globals__') }}` builds `__globals__` with two messages); each checked against real Jinja (B565 audit). Failing closed on every computed `attr()` argument is still no fix: benign templates subscript with context values (`messages[i]`) | Tell a value computed from a literal by an operation the reader does not fold (macro output, set blocks, `caller()`, `and`/`or`, arithmetic, an unfolded filter or method, a tuple target, a loop of unknown length that changes a namespace attribute) from a value of the template's context, and fail closed when one reaches `attr()`, a subscript or `map(attribute=)`; keep repeated loop items; then fold `and`/`or`, int arithmetic, `map` with a string filter and macro output, checked against the real templates in the tests |
-| B377 | medium | safetensors inside archives are not checked | zip and tar members are not header-checked, and an unnamed file is recognized only when a tensor key is in its first 512 bytes | Call the check from `scan_bytes` for members |
+| B565 | high | A model file can supply the escape name to its own chat template | Since 2026-12-18 the template reader fails closed (high) on an attribute name built by an operation it does not compute, on a non-literal `attr()`, `attribute=`, `selectattr` or `rejectattr` argument, on the positional `attribute` of `sort`, `sum`, `unique`, `min` and `max`, and on a list or dict changed in place; 21 published templates stay clean. One route is left, and a model file alone can use it: a subscript whose key is one whole context value is allowed because real templates do it (`x[messages[0].content]`), but `bos_token`, `eos_token`, `unk_token`, `pad_token` and the other special tokens come from the same file. A `tokenizer_config.json` with `bos_token: "__class__"`, `eos_token: "__mro__"`, `unk_token: "__subclasses__"` and the template `{{ ''[bos_token][eos_token][unk_token] }}` scans clean while unsandboxed Jinja walks the chain; the same holds for GGUF token metadata and a `.jinja` file beside `special_tokens_map.json`. Two smaller gaps in the escape vocabulary: `obj.__getattribute__(built)` and `gi_frame.f_globals` (unsandboxed only) are not names the check looks for | Give the reader the file's declared special tokens (`bos`, `eos`, `pad`, `unk`, `sep`, `cls`, `mask`, `additional_special_tokens`, as a string or `{"content"}`) as known literals on the JSON path, the GGUF token strings on the GGUF path, and the sibling `special_tokens_map.json` for a `.jinja` file; where a token's value is not available, treat a subscript by a special-token name as built. Add `__getattribute__`, `__getattr__`, `gi_frame`, `f_globals` and `f_builtins` to the escape names. Each with a test checked against Jinja 3.1.6 |
+| B645 | high | A chat-template escape beyond 64 KiB of a GGUF template is not read | `raw_template_escape` reads `TEMPLATE_WINDOW` (64 KiB) after the `chat_template` key, not the length-prefixed string. A GGUF whose template is 64 KiB of benign text followed by `{{ cycler.__init__.__globals__.os.popen(...) }}` scans clean, and llama.cpp renders the whole string. The raw-window read of tokenizer JSON has the same bound. Confirmed by the audit of B565 on 2026-12-18; it predates that batch (B264, B330) | Read the whole length-prefixed GGUF string, and the whole JSON string, into the reader, which is already bounded by its token budget and fails closed when it is exceeded; a test at 64 KiB minus one, at it and past it |
 | B641 | medium | A shell given options after `-c` hides the package it launches | The shell unwrap in `unwrap` (`core/app/launch.go`) reads the word after `-c` as the command line, but bash and dash accept options and `--` there. `{"command":"bash","args":["-c","--","npx -y evil-pkg"]}` (also `-c -e ...`) gets only the medium "launched through a shell" finding: no CG-SC-010 and no inventory package. Found by the audit of B561 on 2026-12-18; it predates that batch | Skip the options and `--` that follow `-c` before reading the command line, in the shared `unwrap`, with scanner, inventory and flow-reader tests |
 | B642 | medium | Wrapper commands outside the launch reader's table still hide a package | Since B561 the reader unwraps a table of prefix commands (`exec`, `nohup`, `time`, `timeout`, `nice`, `setsid`, `command`, `coproc`, `cmd /c call`). A wrapper outside it is not unwrapped: `stdbuf -oL npx -y evil-pkg`, `eval npx -y evil-pkg`, `xargs`, `strace`, `cmd /c start npx ...`, `cmd /c if 1==1 npx ...`, PowerShell `iex` and `Start-Process` all report no CG-SC-010 and no inventory package. A table of wrappers can never be complete | Needs a maintainer decision: keep extending the table, or read any command whose arguments hold a known runner (`npx`, `uvx`, ...) as a launch, which closes the class and adds false positives such as `echo npx foo` (those could be reported at a lower severity) |
 | B378 | low | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |

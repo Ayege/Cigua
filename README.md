@@ -472,7 +472,7 @@ public repository.
 | **Prompt injection is below target on one external suite** | ml-detectors 0.4.0, with Cigua's own open model, reaches F1 0.91 on deepset-pi and 1.00 on gandalf, but flags 2 of 123 benign prompts on jailbreak-cls (FPR 0.016, target 0.01), so `cigua coverage` shows `below-target`. The model is not published yet: run it with `CIGUA_MODEL_PI3=<model dir>`; without it the plugin is 0.3.0 | [Bench](docs/bench.md) |
 | **Non-English prompts** | The injection classifiers flag 36% of benign non-English prompts. The opt-in translation pass (`CIGUA_TRANSLATE=1`) cuts that to 4% at the same recall, at about 0.7 s more per flagged prompt on CPU (0.3 s with the CTranslate2 int8 model). A mistranslation can hide an attack | [ADR-0032](docs/adr/0032-translation-pass.md) |
 | **Windowed streaming is opt-in** | Text released before a late detection has already reached the client, so profiles that cannot accept this keep the default, buffered mode | [ADR-0031](docs/adr/0031-windowed-streaming-inspection.md) |
-| **The chat-template scan can be evaded** | The pickle scanner follows literal values through a Jinja chat template, but a name built by an operation it does not compute (a macro's output, a `{% set %}` block, arithmetic on a string) still passes without CG-SC-001 | B565, the one open row rated high |
+| **The chat-template scan can be evaded by the file's own metadata** | The pickle scanner fails closed on an attribute name a chat template builds by an operation it cannot compute. Two routes are open: a template that subscripts with the file's own special tokens (`bos_token` set to `__class__` in the same `tokenizer_config.json`) scans clean, and an escape placed past the first 64 KiB of a GGUF template is not read | B565 and B645, the two open rows rated high |
 | **Pipe-to-shell in prompts and tool results** | `cigua-code-safety` blocks `curl URL \| sh` in replies and tool calls. In a tool result it only reports it (score 0.45, recorded, below the default threshold), and a prompt is not read, so both rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows a poisoned tool result is blocked either way | [Bench](docs/bench.md#pipe-to-shell-installers-b549) |
 | **Some attack commands in tool calls pass the default profile** | Coraza plugin 0.5.0 no longer applies two rules to tool calls, because they blocked ordinary download pipelines. Of 57 attack commands sent as tool calls, 9 that the earlier plugin blocked are now allowed where an agent may use a shell tool without flow control, among them `rsync` of a credential directory and an environment dump piped to `nc`. Other ordinary pipelines (`curl ... \| jq .status`) are still blocked | B643, B644 |
 | **Guard metrics are open inside the cluster** | The metrics port needs no key and the chart admits any source, so a pod can read whether policy runs unsigned and when a detector is failing | B653 |
@@ -481,8 +481,8 @@ public repository.
 
 A backlog pass on 2026-12-17 and 2026-12-18 fixed and audited
 the open defects batch by batch: open rows went from 11 high, 46 medium and
-42 low to 1 high, 11 medium and 22 low (five of the mediums were found by
-the audits of 2026-12-18). `go run ./hack/backlog stats` prints
+42 low to 2 high, 10 medium and 22 low (one of the highs and five of the
+mediums were found by the audits of 2026-12-18). `go run ./hack/backlog stats` prints
 the current counts, and rows on hold name what they wait for (a decision, a
 cluster, a vendor account or an upstream release).
 

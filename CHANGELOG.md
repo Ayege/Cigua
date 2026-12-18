@@ -5,6 +5,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (first-release plan and scanner close-out, 2026-12-18)
+
+- The backlog's "First release (v0.1): must have" is rewritten: v0.1 is the
+  CLI and the GitHub Action only, work outside the scanning path is frozen
+  until the tag, and the list adds a scan of 50 to 100 public repositories
+  with published counts, an install test by an outsider, dependency updates,
+  starter issues, the fixture licence decision and a week-by-week order.
+- The backlog closes B377, narrows B565 to the route a file's own special
+  tokens leave open, and opens B645 (high): an escape past 64 KiB of a GGUF
+  chat template is not read. Open rows: 2 high, 10 medium, 22 low. The
+  README's known gap says the same.
+
 ### Security (pickle scanner, 2026-12-18)
 
 - A safetensors file inside a zip or tar archive, in a compressed stream
