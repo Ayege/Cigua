@@ -7,6 +7,31 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (release, CI and supply chain, 2026-12-17)
 
+- `release.yml` starts with a `check` job (`hack/release-check.sh`, tested
+  by `make actions-test`): the tag must be `vX.Y.Z` or `vX.Y.Z-rc.1` and
+  nothing else (it is read as data), the chart's `appVersion` and, for a
+  stable tag, the Python SDK version must match it, every 64-character hash
+  in the four shell CI templates must be this tree's `actions/install-cigua.sh`
+  and every version written in `actions/` must be the release's. Before, a
+  release cut from a tree whose installer differed from the pinned hash, or
+  whose templates still named another version, shipped templates that refused
+  to run the installer or fetched another release. The examples in `actions/`
+  named 0.2.0 against a chart at 0.1.0; they say 0.1.0 now, with the
+  installer's new hash in the templates (B126).
+- `release.yml` has a `workflow_dispatch` dry run: the same check for a tag
+  you give, a `goreleaser release --snapshot --skip=sign` and the multi-arch
+  build of all seven images, in jobs with read-only contents, no secret, no
+  `id-token` and no environment. A pre-release tag (`v1.0.0-rc.1`) no longer
+  uploads to PyPI, and goreleaser marks its GitHub release a pre-release.
+  Pushing, signing, attesting and the upload run only on a pushed tag. The
+  images share one build script (`hack/release-image.sh`) with the dry run
+  (B404).
+- The release images job sets up QEMU (`docker/setup-qemu-action` v4.4.0,
+  pinned by commit, arm64 only) before the multi-arch build, as does the dry
+  run: the Go build stages and the `apt-get`, `useradd` and `chmod` steps of
+  the Python images run in the target architecture. A test keeps QEMU ahead of
+  the builds and every action in `.github/workflows` pinned by a 40-character
+  commit (B463).
 - The maturity gate reviews the modules `go list -deps ./cmd/cigua-guard`
   links, not only the direct requires of `go.mod`: a transitive module
   outside the `go` prefixes needs a `linked <module> T # via <dependency>`

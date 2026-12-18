@@ -10,9 +10,10 @@ the Python SDK. This guide is for maintainers
 > **No release has run yet.** The workflow and `.goreleaser.yaml` exist,
 > but no tag has been pushed, so none of it has run end to end (backlog
 > B284). Known gaps are listed in
-> [What is not checked yet](#what-is-not-checked-yet). Treat the first tag
-> as a test: verify every artifact as a user would (step 5), and fix what
-> fails before you announce it.
+> [What is not checked yet](#what-is-not-checked-yet). Run the
+> [dry run](#rehearse-the-release-dry-run) first, treat the first tag as a
+> test, verify every artifact as a user would (step 5), and fix what fails
+> before you announce it.
 
 > **Time:** an hour for the first release
 >
@@ -102,10 +103,11 @@ appears:
 
 | File | Field | Checked by |
 |---|---|---|
-| `sdk/python/pyproject.toml` | `version` | the `python-sdk` job: the tag must be `v` plus this version, or the job fails before publishing |
-| `deploy/helm/cigua/Chart.yaml` | `version` and `appVersion` | `appVersion`: the `binaries` job, which fails before anything is built unless the tag is `v` plus `appVersion`. `appVersion` is the default image tag (`cigua.image` in `templates/_helpers.tpl`). `version` (the chart's own): nothing |
+| `sdk/python/pyproject.toml` | `version` | the `check` job, for a stable tag: the tag must be `v` plus this version, or nothing is built (a pre-release tag is not published to PyPI) |
+| `deploy/helm/cigua/Chart.yaml` | `version` and `appVersion` | `appVersion`: the `check` job, which fails before anything is built unless the tag is `v` plus `appVersion`. `appVersion` is the default image tag (`cigua.image` in `templates/_helpers.tpl`). `version` (the chart's own): nothing |
 | `sdk/typescript/package.json` | `version` | nothing; the workflow does not publish the TypeScript SDK |
-| the `0.2.0` examples in `actions/` (GitLab, Azure DevOps, Jenkins, Tekton templates and `install-cigua.sh`) | release version | nothing (backlog B126) |
+| every version written in `actions/` (the examples in the GitLab, Azure DevOps, Jenkins, Bitbucket and Tekton templates, `install-cigua.sh` and the README) | release version | the `check` job, and `make actions-test` against the chart's `appVersion` |
+| the SHA-256 of `actions/install-cigua.sh` in the four shell templates | the installer's hash in the tagged tree | the `check` job, and `make actions-test` |
 
 Every artifact carries the version without the `v`. The binaries get it
 from the tag: goreleaser sets `main.version` from `{{.Version}}` (the tag
@@ -132,14 +134,41 @@ The tag starts the workflow. Its jobs:
 
 | Job | What it does |
 |---|---|
+| `check` | `hack/release-check.sh` on the tag: its shape (`vX.Y.Z` or `vX.Y.Z-rc.1`, nothing else), the chart's `appVersion`, the SDK version of a stable tag, the installer hash pinned in the four CI templates and every version written in `actions/`. Any mismatch fails the run before a binary or image exists. It also says whether the tag is a pre-release |
 | `binaries` | goreleaser (`.goreleaser.yaml`): builds `cigua` for Linux, macOS and Windows on amd64 and arm64, `cigua-guard` for Linux, and the agent-config scanner; packs the CLI archives `cigua_X.Y.Z_OS_ARCH` with the pickle scanner; writes `checksums.txt`, SBOMs (syft) and a keyless cosign signature of `checksums.txt` (`checksums.txt.sigstore.json`); creates the GitHub release. Then a build provenance attestation over every file in `checksums.txt` |
 | `images` | for `cigua`, `cigua-worker`, `cigua-coraza`, `cigua-cloud-guardrails` and the extractors `cigua-doc-extractor`, `cigua-ocr-extractor` and `cigua-asr-extractor`: a multi-arch build (linux/amd64, linux/arm64) pushed to `ghcr.io/ayege/NAME:X.Y.Z` with an SBOM and provenance, a keyless cosign signature by digest, a provenance attestation, and `NAME.digest` attached to the release |
 | `chart-values` | assembles `values-digests.yaml` from the digests: every Cigua image of the chart pinned by digest (the extractors too, though they are off by default), and `image.requireDigest: true` |
-| `python-sdk` | checks the tag against `sdk/python/pyproject.toml`, builds the package with `uv` and publishes `cigua-sdk` to PyPI with trusted publishing (no stored token; the PyPI project needs a trusted publisher for `release.yml` and the `pypi` environment, set up once) |
+| `python-sdk` | builds the package with `uv` and publishes `cigua-sdk` to PyPI with trusted publishing (no stored token; the PyPI project needs a trusted publisher for `release.yml` and the `pypi` environment, set up once). It does not run for a pre-release tag |
+
+The `images` job sets up QEMU (`docker/setup-qemu-action`, arm64 only) before
+the multi-arch build, because every Dockerfile has a `RUN` that executes in
+the target architecture (the Go stages are not cross-compiled, the Python
+images run `apt-get`, `useradd` and `chmod`) and a runner without binfmt
+cannot run them (B463). A pre-release tag (`v1.0.0-rc.1`) builds, signs and
+publishes everything except the Python SDK, and goreleaser marks the GitHub
+release a pre-release.
 
 Every signature is keyless: the certificate names the workflow
 `https://github.com/Ayege/Cigua/.github/workflows/release.yml@refs/tags/vX.Y.Z`,
 so nobody holds a long-lived signing key.
+
+### Rehearse the release (dry run)
+
+Before the first tag, and before any release that changes the workflow, run
+the workflow by hand: Actions, `release`, Run workflow, on the branch you
+mean to release from, with the tag you mean to cut as `tag` (or
+`gh workflow run release.yml --ref BRANCH -f tag=vX.Y.Z`). It runs `check`
+against that tree and tag, `goreleaser release --snapshot --clean
+--skip=sign` and the multi-arch build of all seven images (QEMU included),
+and publishes nothing: its jobs have read-only `contents`, no secret, no
+`id-token` and no environment, so they cannot push, sign, attest or upload,
+and the tag input only reaches a script through an environment variable.
+What it cannot show is signing, attestation, the push and the PyPI upload;
+those run only on a pushed tag. To run the same check without GitHub:
+
+```sh
+sh hack/release-check.sh vX.Y.Z      # prints version=... and prerelease=...
+```
 
 ## 5. Verify it as a user would
 
@@ -173,14 +202,12 @@ release:
 
 These are open, and the first release should settle them:
 
-- The workflow has never run (B284). There is no dry-run path: no
-  `workflow_dispatch` trigger and no snapshot job, so the first run is a
-  real tag, and the `python-sdk` job publishes to PyPI on every `v*` tag,
-  pre-releases included.
-- Nothing checks that the version examples in `actions/` match the tag, or
-  that the release is cut from a tree whose `install-cigua.sh` matches the
-  hash the templates pin (B126; `make actions-test` checks the pins against
-  the installer in the same tree only).
+- The workflow has never run (B284), and the dry run, the check job and the
+  QEMU step were written without being able to run GitHub Actions: their
+  scripts are tested (`make actions-test`), the workflow's YAML is read, not
+  run. Run the dry run first.
+- Signing, the attestations, the push and the PyPI upload have no dry run;
+  they run only on a pushed tag.
 - Only the seven images above are published. The other plugin images are
   not, and `plugins/index.yaml` has no digest-pinned `image:` lines yet
   (B284). The Helm chart is installed from the repository, not from a chart
@@ -190,7 +217,7 @@ These are open, and the first release should settle them:
 
 | Symptom | Fix |
 |---|---|
-| `python-sdk` fails with `tag vX.Y.Z but sdk/python version ...` | Bump `sdk/python/pyproject.toml` to the tag's version, merge, and tag again with a new version. Never move a published tag. |
+| `check` fails with `tag vX.Y.Z but ... appVersion`, `pyproject.toml version`, a pinned hash or an example version | Bump what it names (the hash is the SHA-256 of `actions/install-cigua.sh`, which `make actions-test` prints), merge, and tag again with a new version. Never move a published tag. |
 | PyPI refuses the upload as untrusted | The trusted publisher for `release.yml` and the `pypi` environment is not set up on pypi.org, or the environment name differs. |
 | `cosign verify` fails on the identity | The image was not built by `release.yml` at this tag. Do not announce the release; find out what pushed it. |
 | `helm install` fails with `image.requireDigest is set but ... has no digest` | Pass `-f values-digests.yaml`, or set every `image.digest`. |
@@ -199,8 +226,9 @@ These are open, and the first release should settle them:
 
 - A release is a signed tag; `release.yml` builds, signs, attests and
   publishes everything from it.
-- Only the Python SDK version is checked against the tag; the chart, the
-  TypeScript SDK and the CI templates are bumped by hand.
+- The `check` job holds the tag to the chart, the Python SDK, the pinned
+  installer hash and the version examples in `actions/`; the TypeScript
+  SDK and the chart's own `version` are bumped by hand.
 - Verify every artifact as users do before you announce, and treat the
   first release as a test of the workflow.
 

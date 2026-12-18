@@ -5,7 +5,7 @@
 # (B127). The image has no default: give it by digest (the release asset
 # cigua-worker.digest), which cannot move, and check its signature first:
 #   cosign verify ghcr.io/ayege/cigua-worker@sha256:... \
-#     --certificate-identity https://github.com/Ayege/Cigua/.github/workflows/release.yml@refs/tags/v0.2.0 \
+#     --certificate-identity https://github.com/Ayege/Cigua/.github/workflows/release.yml@refs/tags/v0.1.0 \
 #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 apiVersion: tekton.dev/v1
 kind: Task

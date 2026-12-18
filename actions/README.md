@@ -81,10 +81,18 @@ When `install-cigua.sh` changes, put its new SHA-256 in the four templates;
 `sh actions/tests/templates_test.sh` fails until they match and prints the
 value. `make ci` runs it and `install_test.sh` (`make actions-test`).
 
+The release workflow runs `hack/release-check.sh` on the tag before it builds
+anything (B126): the pinned hash must be this tree's installer, and every
+version written in this folder (the examples in the templates, here and in
+`install-cigua.sh`, the Tekton and Jenkins tag references) must be the
+release's. Bump them with the chart's `appVersion`, then the installer's new
+hash into the four templates; `make actions-test` runs the same check on this
+tree for the chart's version.
+
 ### `install-cigua.sh`
 
 ```sh
-CIGUA_VERSION=0.2.0 sh install-cigua.sh   # -> ./.cigua/bin/cigua
+CIGUA_VERSION=0.1.0 sh install-cigua.sh   # -> ./.cigua/bin/cigua
 ```
 
 It installs `cigua`, `cigua-agent-config-scanner` and `cigua-pickle-scanner`

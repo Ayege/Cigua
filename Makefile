@@ -93,10 +93,14 @@ ci: vet arch-lint maturity-gate backlog-check fuzz-gate sdk-check reference-chec
 # The CI installer and templates in actions/ (POSIX sh, no network): the
 # installer verifies what it installs, and each template runs it only when
 # its SHA-256 equals the pinned one, so an installer edit that leaves a pin
-# stale fails here instead of failing closed for users.
+# stale fails here instead of failing closed for users. The last line tests
+# the release workflow's checks (hack/release-check.sh) and its shape, and runs
+# them on this tree, so a version bump that leaves the examples in actions/
+# behind fails here and not on the tag (B126).
 actions-test:
 	sh actions/tests/install_test.sh
 	sh actions/tests/templates_test.sh
+	sh hack/release-check-test.sh
 
 tools:
 	GOBIN=$(CURDIR)/bin/tools $(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)
