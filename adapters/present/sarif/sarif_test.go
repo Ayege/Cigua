@@ -66,11 +66,12 @@ func TestRenderSecuritySeverity(t *testing.T) {
 }
 
 // B540: each result carries the security-severity of its own finding, since
-// GitHub ranks by it and an imported finding (CG-EXT-001 from Kubescape or a
-// SARIF import) has its own severity, not the rule's catalog default. A
-// finding below its rule's default that the 0-10 scale cannot name (info)
-// gets 0.0, not the rule's value, which GitHub would show instead. Every
-// value reads back as the finding's severity in Importer.
+// an imported finding (CG-EXT-001 from Kubescape or a SARIF import) has its
+// own severity, not the rule's catalog default, and a reader that takes a
+// result's value before its rule's (Importer) should get it. A finding below
+// its rule's default that the 0-10 scale cannot name (info) gets 0.0, not
+// the rule's value. Every value reads back as the finding's severity in
+// Importer. GitHub documents the property on rules only.
 func TestRenderResultSecuritySeverity(t *testing.T) {
 	cat, err := domain.NewCatalog([]domain.CatalogEntry{
 		{ID: "CG-T-HIGH", Category: domain.CategoryPosture, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2003},

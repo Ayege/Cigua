@@ -709,11 +709,15 @@ rewritten request carried it to the upstream (B466).
   blocks, Gemini part `thoughtSignature` values and Bedrock Converse
   `reasoningContent` signatures and `redactedContent` (B243), and the
   `extra_content.google.thought_signature` of a `tool_calls` entry on
-  Gemini's OpenAI-compatible endpoint (B477), in whole and
+  Gemini's OpenAI-compatible endpoint (B477; path from Google's
+  thought-signatures page, not checked on a live call), in whole and
   streamed replies, and records a keyed hash of each as
   issued to the request's agent, session and model. A request that carries
   an item not issued to its agent, session and model is flagged as
-  `CG-AG-009`. To block it, add a profile rule:
+  `CG-AG-009`. Tool arguments, tool results, tool definitions and
+  retrieved documents are not read, so a value a fetched page or an MCP
+  server's schema plants at an item's key neither binds nor flags (B477
+  audit). To block it, add a profile rule:
 
   ```yaml
   spec:

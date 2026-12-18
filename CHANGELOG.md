@@ -21,10 +21,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - Each SARIF result now carries `security-severity` for its own finding's
   severity (9.5 critical, 8.0 high, 5.5 medium, 3.0 low), not only the rule
-  for the catalog default, so findings that keep their own severity
-  (CG-EXT-001 from Kubescape or a SARIF import) rank as they are in GitHub. An
-  info finding under a rule that has a score gets 0.0, so that it is not shown
-  at the rule's (B540).
+  for the catalog default, for SARIF readers that take a result's value
+  first (Cigua's importer does). An info finding under a rule that has a
+  score gets 0.0. GitHub documents `security-severity` on rules only, so
+  there a finding that keeps its own severity (CG-EXT-001 from Kubescape or
+  a SARIF import) may still rank at the catalog default; B540 stays open
+  for that (B540).
 
 ### Fixed (explain views, 2026-12-17)
 
@@ -56,6 +58,9 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   (`kubectl scale`, your own HPA; the chart has none for the broker) still
   multiplies it; `broker.ratePerMinute`, the credentials guide, T110 and the
   chart README say so. `hack/chart-broker-rate-test.sh` pins it (B590).
+  A `broker.ratePerMinute` that is not a whole number (`abc`, `2.5`) fails
+  the install instead of being read as 0 and so as the default; a rollout's
+  surge pod adds one share while it runs (B590 audit).
 
 ### Fixed (reasoning items, 2026-12-17)
 
@@ -66,7 +71,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   bound and flagged as `CG-AG-009` like the native `thoughtSignature`. The
   walk already read the key at any depth; a test now pins the three shapes
   and that a tool schema property of that name is not an item (B477,
-  ADR-0049 amendment).
+  ADR-0049 amendment). The path was read from that one page through a fetch
+  summary and is not checked on a live call; a signature split across
+  stream deltas would be flagged, not let through.
+- The reasoning walk no longer reads tool data: tool arguments, tool
+  results, tool definitions and retrieved documents, in every provider
+  shape. A fetched page in a Gemini `functionResponse`, or an MCP server's
+  tool schema, that held a string at `thoughtSignature`,
+  `encrypted_content` or `reasoningContent` got `CG-AG-009` on every later
+  request of the conversation, blocked under a blocking profile (B477
+  audit, ADR-0049).
 
 ### Security (Kubernetes and operations, 2026-12-17)
 

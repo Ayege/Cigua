@@ -339,3 +339,16 @@ func TestReadPolicyDirQuotesTheOddFileName(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// B542 audit: a model's symlink is named quoted too.
+func TestModelStatementQuotesTheSymlinkName(t *testing.T) {
+	dir := t.TempDir()
+	writePolicyFiles(t, dir, map[string]string{"config.json": "{}"})
+	if err := os.Symlink("config.json", filepath.Join(dir, "evil\x1b[2J\u202elink")); err != nil {
+		t.Skip("no symlinks:", err)
+	}
+	_, err := ModelStatement(dir, nil)
+	if err == nil || strings.ContainsAny(err.Error(), "\x1b\u202e") || !strings.Contains(err.Error(), `symlink "evil\x1b[2J\u202elink" is not allowed`) {
+		t.Fatalf("err = %v", err)
+	}
+}

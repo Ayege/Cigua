@@ -38,10 +38,14 @@ const IDReasoningReplay = "CG-AG-009"
 //     Chat Completions examples at docs.cloud.google.com/gemini-enterprise-
 //     agent-platform/models/thinking/thought-signatures, read 2026-12-17;
 //     ai.google.dev/gemini-api/docs/openai only says Gemini 3 supports
-//     them there). The walk below reads the key at any depth, so it is the
-//     same ReasoningGemini item as the native shape, and an item issued by
-//     one shape is known to the other. Only a string binds: a tool schema
-//     may name a property thought_signature.
+//     them there). The path comes from that one page, read through a fetch
+//     summary, not from a live call; the page says nothing of streaming, so
+//     a signature is taken whole from each delta, as on the native stream,
+//     and one split across deltas would be flagged, never let through. The
+//     walk below reads the key at any depth outside tool data (toolData),
+//     so it is the same ReasoningGemini item as the native shape, and an
+//     item issued by one shape is known to the other. Only a string binds:
+//     a tool schema may name a property thought_signature.
 //   - Bedrock Converse: a {"reasoningContent": {"reasoningText": {"text",
 //     "signature"}}} or {"reasoningContent": {"redactedContent"}} content
 //     block, "encrypted by the model provider"; ConverseStream sends a
@@ -62,11 +66,12 @@ var typedItems = map[string]struct {
 
 // addReasoning adds the encrypted reasoning items in a decoded document or
 // stream event. Only objects count: an item's JSON quoted inside a string is
-// text, not an item.
+// text, not an item. Tool data is not read (toolData).
 func (p *parsed) addReasoning(v any) {
 	switch t := v.(type) {
 	case map[string]any:
-		if f, ok := typedItems[strOf(t["type"])]; ok {
+		ty := strOf(t["type"])
+		if f, ok := typedItems[ty]; ok {
 			p.addReasoningValue(f.kind, t[f.field])
 		}
 		p.addReasoningValue(domain.ReasoningGemini, t["thoughtSignature"])
@@ -75,8 +80,11 @@ func (p *parsed) addReasoning(v any) {
 			p.addReasoningValue(domain.ReasoningConverseSignature, obj(rc["reasoningText"])["signature"])
 			p.addReasoningValue(domain.ReasoningConverseRedacted, rc["redactedContent"])
 		}
-		for _, c := range t {
-			p.addReasoning(c)
+		role := strOf(t["role"])
+		for k, c := range t {
+			if !toolData(k, ty, role) {
+				p.addReasoning(c)
+			}
 		}
 	case []any:
 		for _, c := range t {
@@ -84,6 +92,36 @@ func (p *parsed) addReasoning(v any) {
 		}
 	}
 }
+
+// toolData reports a field of an object of type ty and role whose value is
+// a tool's arguments, what a tool returned, tool definitions or retrieved
+// documents (B477 audit). No provider puts a reasoning item there, and a
+// third party can write it: a fetched page in a Gemini functionResponse, an
+// MCP server's schema in tools, arguments an injection steered the model to
+// write. Read at any depth, a string there at an item's key would bind a
+// value the guard never saw issued, or get CG-AG-009 on every later request
+// of the conversation (blocked under a blocking profile). The items that
+// sit beside such data (a part's thoughtSignature next to its functionCall,
+// a tool_calls entry's extra_content) are still read.
+func toolData(k, ty, role string) bool {
+	switch k {
+	case keyTools, "functions", "toolConfig", "documents", // definitions, RAG
+		"functionCall", keyFunctionCall, "toolUse": // Gemini and Converse arguments
+		return true
+	case "input":
+		return ty == "tool_use" || strings.HasSuffix(ty, "_tool_use")
+	case "content", "output":
+		return isResultType(ty) || role == "tool" || role == roleFunction
+	}
+	return resultKeys[k]
+}
+
+// keyTools holds a request's tool definitions; roleFunction is the legacy
+// Chat Completions role of a tool's result.
+const (
+	keyTools     = "tools"
+	roleFunction = "function"
+)
 
 // addReasoningValue adds v as an item of kind when it is a non-empty
 // string.

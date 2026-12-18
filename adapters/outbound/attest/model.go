@@ -40,7 +40,7 @@ func ModelStatement(path string, ignore []string) (domain.Statement, error) {
 				return nil
 			}
 			if d.Type()&fs.ModeSymlink != 0 {
-				return fmt.Errorf("symlink %s is not allowed in a signed model", rel)
+				return fmt.Errorf("symlink %q is not allowed in a signed model", rel)
 			}
 			if !matchesAny(rel, ignore) {
 				files = append(files, rel)

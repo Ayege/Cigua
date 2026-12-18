@@ -27,7 +27,11 @@ data:
     maxTTL: {{ .Values.broker.maxTTL }}
     {{- /* The broker keeps no shared state: each replica counts its own mints
          (B590). Each gets its share of the bound, rounded up, at least 1; 0
-         or less means the broker's default of 60. */}}
+         or less means the broker's default of 60. A value that is not a whole
+         number fails, rather than read as 0 and so as the default. */}}
+    {{- if not (regexMatch "^-?[0-9]+$" (toString .Values.broker.ratePerMinute)) }}
+    {{- fail (printf "broker.ratePerMinute must be a whole number, not %q" (toString .Values.broker.ratePerMinute)) }}
+    {{- end }}
     {{- $rate := int .Values.broker.ratePerMinute }}
     {{- if le $rate 0 }}{{ $rate = 60 }}{{ end }}
     {{- $n := max 1 (int .Values.broker.replicas) }}
