@@ -735,6 +735,64 @@ class SafetensorsTest(ContentSniffingTest):
                      {"blob": EVIL.decode("latin-1")}, {"chat_template": "{{ lipsum|attr('__glo' ~ 'bals__') }}"}):
             self.assertEqual(self.scan("model.safetensors", safetensors(t, b"\x00", meta)), [("CG-SC-001", "medium")], meta)
 
+    def test_archive_members(self):
+        # B377: a safetensors file in a zip or a tar, compressed, or nested
+        # up to MAX_DEPTH is checked as one on disk; a member past the size
+        # limit has only its header read.
+        overlap = safetensors({"a": F32x2, "b": {**F32x2, "data_offsets": [4, 12]}}, bytes(12))
+        oversized = (200_000_000).to_bytes(8, "little") + b"{}"
+        good = safetensors({"w": F32x2}, bytes(8))
+
+        def zipped(members: dict) -> bytes:
+            b = io.BytesIO()
+            with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+                for n, d in members.items():
+                    z.writestr(n, d)
+            return b.getvalue()
+
+        def tarred(members: dict) -> bytes:
+            b = io.BytesIO()
+            with tarfile.open(fileobj=b, mode="w") as t:
+                for n, d in members.items():
+                    info = tarfile.TarInfo(n)
+                    info.size = len(d)
+                    t.addfile(info, io.BytesIO(d))
+            return b.getvalue()
+
+        for bad in (overlap, oversized, safetensors({"w": F32x2}, bytes(8) + EVIL)):
+            for name, data in (("m.zip", zipped({"model.safetensors": bad})),
+                               ("m.tar", tarred({"model.safetensors": bad})),
+                               ("m.zip", zipped({"weights.data": bad} if bad is not oversized else {"m.safetensors": bad})),
+                               ("m.safetensors.gz", gzip.compress(bad)),
+                               ("m.zip", zipped({"a.zip": zipped({"b.tar": tarred({"model.safetensors": bad})})}))):
+                got = scanner.scan_bytes("loc", name, data, False)
+                self.assertIn(("CG-SC-001", "high"), [(f["detection_id"], f["severity"]) for f in got], name)
+        got = scanner.scan_bytes("loc", "m.zip", zipped({"w/model.safetensors": overlap}), False)
+        sf = [f for f in got if f.get("evidence") == "tensors overlap"]
+        self.assertEqual(len(sf), 1, got)
+        self.assertEqual(sf[0]["attributes"], {"member": "w/model.safetensors"})
+        self.assertTrue(sf[0]["message"].endswith("(in w/model.safetensors)"), sf[0])
+        # One level past MAX_DEPTH the member is reported as not scanned.
+        deep = zipped({"a.zip": zipped({"b.zip": zipped({"c.zip": zipped({"model.safetensors": overlap})})})})
+        got = scanner.scan_bytes("loc", "m.zip", deep, False)
+        self.assertNotIn("tensors overlap", [f.get("evidence") for f in got])
+        self.assertTrue(any("nested more than" in f["message"] for f in got), got)
+        # A member past MAX_DECOMPRESSED: only the header is read, in a zip and a tar.
+        big = safetensors({"w": {"dtype": "U8", "shape": [4096], "data_offsets": [0, 4096]}}, bytes(4096))
+        with limits(MAX_DECOMPRESSED=1024):
+            for name, data in (("m.zip", zipped({"model.safetensors": big})), ("m.tar", tarred({"model.safetensors": big}))):
+                self.assertEqual(scanner.scan_bytes("loc", name, data, False), [], name)
+                got = scanner.scan_bytes("loc", name, (zipped if name.endswith("zip") else tarred)(
+                    {"model.safetensors": big + EVIL}), False)
+                self.assertIn(("CG-SC-001", "high"), [(f["detection_id"], f["severity"]) for f in got], name)
+        # Valid members and the same archive on disk stay clean, and a bad
+        # safetensors file on disk is reported once.
+        self.assertEqual(self.scan("m.zip", zipped({"model.safetensors": good})), [])
+        self.assertEqual(self.scan("m.safetensors.gz", gzip.compress(good)), [])
+        self.assertEqual(self.scan("m.zip", zipped({"x.safetensors.gz": gzip.compress(good)})), [])
+        self.assertEqual(self.scan("m.tar", tarred({"model.safetensors": good, "x/model.safetensors": good})), [])
+        self.assertEqual(self.scan("model.safetensors", overlap), [("CG-SC-001", "high")])
+
     def test_other_files_are_not_safetensors(self):
         for name, data in (("blob.bin", (5).to_bytes(8, "little") + b'{"a":1}'), ("notes.txt", b"\x05" + b"\x00" * 7 + b"{}")):
             self.assertEqual(self.scan(name, data), [], name)

@@ -403,12 +403,17 @@ SAFETENSORS_MESSAGES = {
 B64_URLSAFE = str.maketrans("-_", "+/")
 
 
-def model_ext(name: str) -> bool:
+def uncompressed_name(name: str) -> str:
+    """name in lower case without a compression suffix (model.pkl.gz is model.pkl)."""
     low = name.lower()
     for comp in (".gz", ".bz2", ".xz", ".lzma", ".zst", ".z"):
         if low.endswith(comp):
             low = low[: -len(comp)]
-    base = os.path.basename(low)
+    return low
+
+
+def model_ext(name: str) -> bool:
+    base = os.path.basename(uncompressed_name(name))
     return os.path.splitext(base)[1] in EXTENSIONS or base in ("pickle", "data.pkl", "storages", "tensors")
 
 
@@ -1604,10 +1609,14 @@ def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: in
             if cut:
                 out.append(not_scanned(location, f"stream decompresses to more than {MAX_DECOMPRESSED} bytes; "
                                                  "only the start was scanned", member))
-            return out + scan_bytes(location, name.rsplit(".", 1)[0] if model_ext(name) and not core_ext(name) else name,
-                                    inner, legacy_ok or model_ext(name), depth + 1, member)
+            bare = uncompressed_name(name)  # model.safetensors.gz holds model.safetensors (B377)
+            if bare == name.lower():
+                bare = name.rsplit(".", 1)[0] if model_ext(name) and not core_ext(name) else name
+            return out + scan_bytes(location, bare, inner, legacy_ok or model_ext(name), depth + 1, member)
     elif is_zip or is_tar or unwrap(data)[0] is not None:
         out.append(not_scanned(location, f"archive or compressed stream nested more than {MAX_DEPTH} levels deep", member))
+    if depth:  # B377: a member or a decompressed stream; a file on disk is checked by scan_file
+        out += safetensors_findings(location, io.BytesIO(data), len(data), data[:HEAD_BYTES], member, name)
     if head[:6] == b"\x93NUMPY" and len(data) > 12:
         major = data[6]
         hlen = int.from_bytes(data[8:10], "little") if major == 1 else int.from_bytes(data[8:12], "little")
@@ -1657,6 +1666,7 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
             try:
                 with z.open(info) as f:
                     head = f.read(HEAD_BYTES)
+                    out += safetensors_findings(location, f, info.file_size, head, inner, info.filename)
             except Exception:
                 head = b"\x80\x05"  # unreadable: assume the worst
             if could_hold_code(info.filename, head):
@@ -1685,7 +1695,10 @@ def scan_tar(location: str, name: str, t: tarfile.TarFile, depth: int, member: s
             inner = f"{member}/{info.name}" if member else info.name
             if info.size > MAX_DECOMPRESSED:
                 f = t.extractfile(info)
-                if f is None or could_hold_code(info.name, f.read(HEAD_BYTES)):
+                head = f.read(HEAD_BYTES) if f is not None else b""
+                if f is not None:
+                    out += safetensors_findings(location, f, info.size, head, inner, info.name)
+                if f is None or could_hold_code(info.name, head):
                     out.append(not_scanned(location, f"archive member larger than {MAX_DECOMPRESSED} bytes", inner))
                 continue
             f = t.extractfile(info)  # reads bytes only; nothing is written to disk
@@ -1754,12 +1767,14 @@ def b64_head(v: str) -> bytes:
         return b""
 
 
-def safetensors_findings(path: str, f, size: int, head: bytes) -> list[dict]:
+def safetensors_findings(path: str, f, size: int, head: bytes, member: str = "", name: str = "") -> list[dict]:
     """B265: a .safetensors file, or any file whose head reads as a
     safetensors header (a length, then a JSON object with tensor keys), is
-    checked as the loader would check it. Only the header is read."""
+    checked as the loader would check it. Only the header is read. B377: f
+    may be an archive member or a decompressed stream, named name, at
+    member in the file at path."""
     n = int.from_bytes(head[:8], "little") if len(head) >= 8 else -1
-    if not path.lower().endswith(".safetensors") and not (
+    if not (name or path).lower().endswith(".safetensors") and not (
             2 <= n <= SAFETENSORS_MAX_HEADER and head[8:9] == b"{" and SAFETENSORS_KEYS.search(head, 8)):
         return []
     if n < 0 or n > SAFETENSORS_MAX_HEADER or 8 + n > size:
@@ -1769,8 +1784,11 @@ def safetensors_findings(path: str, f, size: int, head: bytes) -> list[dict]:
         severity, reason = safetensors_problem(f.read(n), size - 8 - n)
     if not severity:
         return []
-    return [{"detection_id": "CG-SC-001", "severity": severity, "location": path, "evidence": reason[:120],
-             "message": SAFETENSORS_MESSAGES[severity]}]
+    rec = {"detection_id": "CG-SC-001", "severity": severity, "location": path, "evidence": reason[:120],
+           "message": SAFETENSORS_MESSAGES[severity] + (f" (in {member})" if member else "")}
+    if member:
+        rec["attributes"] = {"member": member}
+    return [rec]
 
 
 def chat_template_file(path: str) -> bool:

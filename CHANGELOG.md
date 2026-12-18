@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (pickle scanner, 2026-12-18)
+
+- A safetensors file inside a zip or tar archive, in a compressed stream
+  (`model.safetensors.gz`) or nested up to the depth limit gets the same
+  header check as one on disk, reported with its member; a member past the
+  size limit has only its header read (T198, B377).
+
 ### Removed (repository clean-up, 2026-12-18)
 
 - `plugins/ml-detectors` no longer depends on `presidio-anonymizer`, which
