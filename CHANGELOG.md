@@ -5,6 +5,19 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (Coraza plugin 0.5.0, tool calls, 2026-12-18)
+
+- CRS rules 932250 and 932260 (direct Unix command execution) match a value
+  that is itself a command, so `wget -qO- URL | tar xz` and
+  `curl -s URL | jq .` were blocked as CG-CODE-001 on every shell tool call.
+  The plugin now skips those two ids for tool calls only (its `inspect` step
+  is given the direction); prompts, replies and tool results and every other
+  rule id are unchanged. Seed CG-CODE-001 false-positive rate 0.33 to 0.11,
+  recall 0.70 unchanged, bypass suite clean. Three attacks that only these
+  rules caught (`useradd -o -u 0 -g 0`, `printenv SECRET | nc`,
+  `nohup ./xmrig`) are now residual Bench samples; the two benign pipelines
+  are bypass samples (guard suites version 2026-12-18) (B616).
+
 ### Fixed (Bench agentflow gate, 2026-12-18)
 
 - `make bench-gate` step 6 failed on main: the `agentflow` suite held 10 of 19

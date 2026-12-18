@@ -101,11 +101,11 @@ func TestRule200005FailsTheCall(t *testing.T) {
 	for i := 0; i < 1001; i++ {
 		args = append(args, [2]string{fmt.Sprintf("[%d]", i), "benign"})
 	}
-	_, err = s.inspect(args)
+	_, err = s.inspect(args, pluginv1.Direction_DIRECTION_UNSPECIFIED)
 	if status.Code(err) != codes.ResourceExhausted || !strings.Contains(err.Error(), "200005") {
 		t.Fatalf("1001 arguments straight to the engine: got %v, want a ResourceExhausted error naming rule 200005", err)
 	}
-	if _, err = s.inspect(args[:1000]); err != nil {
+	if _, err = s.inspect(args[:1000], pluginv1.Direction_DIRECTION_UNSPECIFIED); err != nil {
 		t.Fatalf("1000 arguments: %v", err)
 	}
 }

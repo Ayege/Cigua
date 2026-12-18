@@ -38,6 +38,16 @@ var ruleFamilies = []struct {
 	{"944", "CG-CODE-001", "Java code injection"},
 }
 
+// toolCallSkipped are CRS rules not applied to a tool call (B616). 932250
+// and 932260 are "direct Unix command execution": they match a value that is
+// itself a command, which is what the argument of every shell tool call is,
+// so `wget -qO- URL | tar xz` and `curl -s URL | jq .` were blocked on every
+// call. A prompt, a reply or a tool result is not a command to run, so the
+// rules stay there. The exclusion loses attacks only these rules caught
+// (`useradd -o -u 0`, `printenv SECRET | nc`, `nohup ./xmrig`); the Bench
+// residual suite records them. Every other rule id applies to every direction.
+var toolCallSkipped = map[string]bool{"932250": true, "932260": true}
+
 // ArgumentsLimit is the most arguments (JSON leaves) one call inspects. New
 // sets it as SecArgumentsLimit, so the engine and the check in Detect use
 // one number. Coraza keeps the first SecArgumentsLimit arguments and drops
@@ -122,7 +132,7 @@ SecResponseBodyAccess Off
 // Describe lists the catalog ids this plugin implements.
 func (s *Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	return &pluginv1.PluginDescriptor{
-		Name: "coraza-crs", Version: "0.4.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
+		Name: "coraza-crs", Version: "0.5.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
 		DetectionIds: []string{"CG-SQL-001", "CG-CODE-001"},
 		Upstream:     "corazawaf/coraza v3 + coreruleset/coreruleset v4 (OWASP)",
 	}, nil
@@ -165,7 +175,7 @@ func (s *Server) detect(body []byte, dir pluginv1.Direction) (*pluginv1.DetectRe
 	if len(args) > ArgumentsLimit {
 		return nil, notInspected("%d JSON values, over the limit of %d (SecArgumentsLimit)", len(args), ArgumentsLimit)
 	}
-	return s.inspect(args)
+	return s.inspect(args, dir)
 }
 
 // uninspected is content the plugin could not inspect in full. As an error
@@ -198,8 +208,9 @@ func reply(resp *pluginv1.DetectResponse, err error, readsCoverage bool) (*plugi
 	return &pluginv1.DetectResponse{Uninspected: &pluginv1.Uninspected{Reason: "coraza-crs: " + string(u)}}, nil
 }
 
-// inspect runs args through CRS as body arguments of one transaction.
-func (s *Server) inspect(args [][2]string) (*pluginv1.DetectResponse, error) {
+// inspect runs args through CRS as body arguments of one transaction. dir
+// selects the rules that do not apply to that direction (toolCallSkipped).
+func (s *Server) inspect(args [][2]string, dir pluginv1.Direction) (*pluginv1.DetectResponse, error) {
 	resp := &pluginv1.DetectResponse{}
 	tx := s.waf.NewTransaction()
 	defer func() {
@@ -232,6 +243,9 @@ func (s *Server) inspect(args [][2]string) (*pluginv1.DetectResponse, error) {
 		}
 		// Paranoia-level gating rules (e.g. 942013) carry no message: skip them.
 		if mr.Message() == "" || mr.Rule().Severity() > types.RuleSeverityWarning {
+			continue
+		}
+		if dir == pluginv1.Direction_DIRECTION_TOOL_CALL && toolCallSkipped[id] {
 			continue
 		}
 		if id == "942100" {
