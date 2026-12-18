@@ -97,6 +97,22 @@ func BundleTLS(path, host string) (*tls.Config, error) {
 	}, nil
 }
 
+// PresentCertificate makes cfg send the certificate in the files cert and
+// key to a server that asks for one (mTLS to an https endpoint, such as the
+// SIEM collector's receiver). The files are read again for every new
+// connection, so a renewed certificate needs no restart; the pair is read
+// once now, so a bad one is an error at start.
+func PresentCertificate(cfg *tls.Config, cert, key string) error {
+	if _, err := tls.LoadX509KeyPair(cert, key); err != nil {
+		return fmt.Errorf("load client certificate: %w", err)
+	}
+	cfg.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+		c, err := tls.LoadX509KeyPair(cert, key)
+		return &c, err
+	}
+	return nil
+}
+
 // ServerTLS requires a client certificate from the bundle whose SPIFFE id
 // matches allowed (mTLS, SEC-07). The files are read again on each
 // handshake so rotated SVIDs need no restart.

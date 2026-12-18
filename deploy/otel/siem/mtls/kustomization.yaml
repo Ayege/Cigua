@@ -1,0 +1,25 @@
+# mTLS on the SIEM collector's receiver (B370), as a component of
+# deploy/otel/siem: in your own kustomization,
+#   resources: [github.com/.../deploy/otel/siem]   # or a copy of this folder
+#   components: [mtls]                             # a path to this folder
+# Create the Secret cigua-siem-client-ca first, with the key ca.crt: the CA
+# that signs the publishers' certificates (guard.sinkClientCert, ...). The
+# collector then also loads mtls.yaml and reads that CA from
+# /etc/otelcol/client-ca. The shared Authorization header stays required.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: {kind: Deployment, name: cigua-siem}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --config=/etc/otelcol/config/mtls.yaml
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: CIGUA_SIEM_CLIENT_CA_DIR, value: /etc/otelcol/client-ca}
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value: {name: client-ca, mountPath: /etc/otelcol/client-ca, readOnly: true}
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value: {name: client-ca, secret: {secretName: cigua-siem-client-ca, items: [{key: ca.crt, path: ca.crt}]}}

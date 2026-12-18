@@ -37,6 +37,27 @@ on every new connection (to rotate a CA, publish the old and the new one
 together first), and refuses to start when the file is missing or holds no
 certificate, or when the sink is not `https://`.
 
+`mtls.yaml` comes third when the receiver should also authenticate Cigua's
+publishers by a certificate (B370, opt in). It sets `client_ca_file`
+(`CIGUA_SIEM_CLIENT_CA_DIR/ca.crt`, default `/etc/otelcol/client-ca`, read
+again when it changes), so the receiver completes a handshake only with a
+client whose certificate chains to that CA; the shared header stays required,
+and a sender needs both. The CA is the whole boundary: the receiver does not
+match a certificate's name or SPIFFE id, so every certificate of that CA may
+post. Use a CA that signs only the publishers (a cert-manager Issuer of its
+own), and give each publisher a certificate: `guard.sinkClientCert`,
+`worker.sinkClientCert` and `bench.sinkClientCert` take `{secret: NAME}`, a
+Secret with `tls.crt` and `tls.key` (a cert-manager Certificate's), mounted
+read-only and named in `CIGUA_SINK_CERT_FILE` and `CIGUA_SINK_KEY_FILE`
+(outside the chart, set them to PEM files); they need `*.sinkCA`, and the
+publisher refuses to start with only one of the two files, with a pair that
+does not load, or for an http sink. The files are read again for each new
+connection. The findings store's alert channel cannot present a certificate:
+with `mtls.yaml` it no longer reaches the collector. On Kubernetes, add the
+component: `components: [mtls]` (the folder `mtls/`) in a kustomization that
+lists this folder as a resource, after creating the Secret
+`cigua-siem-client-ca` with the key `ca.crt`.
+
 The guard, the worker and the Bench job send the header from a Secret:
 `guard.sinkHeaders`, `worker.sinkHeaders` and `bench.sinkHeaders` map a header
 name to a Secret key, for their own `sink` only (B46). The chart passes each
@@ -273,6 +294,7 @@ Limits to know:
   `CIGUA_SINK_CA_FILE`: chain, host name and a rotated bundle; the sink
   publisher with the header and the CA was also run once, by hand, against
   the TLS collector.
+- `hack/e2e/siem.sh` also runs a second collector with `mtls.yaml` (v0.166.0, in Docker): a certificate of the client CA with the header is accepted, no certificate and a certificate of another CA fail the handshake, and a valid certificate without the header gets 401. `TestSinkPublisherPresentsAClientCertificate` checks the publisher: the certificate reaches a receiver that requires one, one from another CA does not, a renewed pair in the same files is used, and a half-set pair stops it at start. The `mtls` kustomize component was rendered with `kubectl kustomize`, not applied on a cluster.
 - Component names and settings were read from the v0.166.0 component
   documentation and the Microsoft and AWS documentation cited in each file.
 - **Not checked:** the Sentinel and Security Lake pipelines have not been

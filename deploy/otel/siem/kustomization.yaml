@@ -14,6 +14,7 @@ configMapGenerator:
     files:
       - base.yaml
       - tls.yaml
+      - mtls.yaml
       - splunk.yaml
       - elastic.yaml
       - datadog.yaml

@@ -3,7 +3,9 @@
 # and bench.sinkHeaders send each header from a Secret key to their own sink
 # only (K_SINK, CIGUA_SINK_HEADER_<n>, CIGUA_SINK_HEADERS_ENV), never to the
 # store; *.sinkCA mounts the CA bundle of an https sink (CIGUA_SINK_CA_FILE).
-# The chart refuses headers or a CA without their sink. Needs helm and
+# The chart refuses headers or a CA without their sink. *.sinkClientCert
+# (B370, mTLS on the collector's receiver) mounts a Secret's tls.crt and
+# tls.key and names them (CIGUA_SINK_CERT_FILE, CIGUA_SINK_KEY_FILE). Needs helm and
 # python3.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -58,5 +60,30 @@ b=$(doc CronJob cigua-bench --set bench.enabled=true --set bench.sink=$SIEM --se
 check "bench.sinkHeaders go to bench.sink" '[[ $b == *"{name: K_SINK, value: \"$SIEM\"}"* && $b == *"$named"* ]]'
 check "bench headers without bench.sink are refused" 'refused "bench.sinkHeaders is set without bench.sink" --set bench.enabled=true --set guard.sink=$SIEM --set-json "bench.sinkHeaders=$AUTH"'
 
+
+echo "==> client certificate (B370)"
+cert='{"secret":"cigua-siem-client"}'
+certenv='{name: CIGUA_SINK_CERT_FILE, value: /var/run/cigua/sink-client/tls.crt}'
+keyenv='{name: CIGUA_SINK_KEY_FILE, value: /var/run/cigua/sink-client/tls.key}'
+certmount='{name: sink-client, mountPath: /var/run/cigua/sink-client, readOnly: true}'
+certvol='{name: sink-client, secret: {secretName: cigua-siem-client, items: [{key: tls.crt, path: tls.crt}, {key: tls.key, path: tls.key}]}}'
+all='[[ $X == *"$certenv"* && $X == *"$keyenv"* && $X == *"$certmount"* && $X == *"$certvol"* && $X == *"$caenv"* ]]'
+g=$(doc Deployment cigua-guard --set guard.sink=$SIEM --set-json "guard.sinkCA=$CA" --set-json "guard.sinkClientCert=$cert")
+check "guard.sinkClientCert is mounted read-only and named" "X=\$g; $all"
+w=$(doc Deployment cigua-worker --set worker.sink=$SIEM --set-json "worker.sinkCA=$CA" --set-json "worker.sinkClientCert=$cert")
+check "worker.sinkClientCert reaches the worker" "X=\$w; $all"
+b=$(doc CronJob cigua-bench --set bench.enabled=true --set bench.sink=$SIEM --set-json "bench.sinkCA=$CA" --set-json "bench.sinkClientCert=$cert")
+check "bench.sinkClientCert reaches the job" "X=\$b; $all"
+b=$(doc CronJob cigua-bench --set bench.enabled=true --set guard.sink=$SIEM --set-json "guard.sinkCA=$CA" --set-json "guard.sinkClientCert=$cert")
+check "without bench.sink the job uses guard's certificate" "X=\$b; $all"
+b=$(doc CronJob cigua-bench --set bench.enabled=true --set bench.sink=http://other.svc/ --set guard.sink=$SIEM --set-json "guard.sinkCA=$CA" --set-json "guard.sinkClientCert=$cert")
+check "guard's certificate never goes to another bench.sink" '[[ $b == *"http://other.svc/"* && $b != *"sink-client"* && $b != *"CIGUA_SINK_CERT_FILE"* ]]'
+g=$(doc Deployment cigua-guard --set guard.sink=$SIEM --set-json "guard.sinkCA=$CA")
+check "no client certificate without sinkClientCert" '[[ $g != *"sink-client"* && $g != *"CIGUA_SINK_CERT_FILE"* ]]'
+g=$(doc Deployment cigua-guard --set store.enabled=true)
+check "the store sink carries no client certificate" '[[ $g != *"sink-client"* ]]'
+check "a client certificate without the CA is refused" 'refused "guard.sinkClientCert needs guard.sinkCA" --set guard.sink=$SIEM --set-json "guard.sinkClientCert=$cert"'
+check "a client certificate without a secret is refused" 'refused "guard.sinkClientCert needs secret" --set guard.sink=$SIEM --set-json "guard.sinkCA=$CA" --set guard.sinkClientCert.x=y'
+check "worker: a client certificate without the CA is refused" 'refused "worker.sinkClientCert needs worker.sinkCA" --set worker.sink=$SIEM --set-json "worker.sinkClientCert=$cert"'
 [ $fail -eq 0 ] || { echo "==> chart sink: FAIL"; exit 1; }
 echo "==> chart sink: PASS"

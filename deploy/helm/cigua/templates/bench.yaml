@@ -77,7 +77,7 @@ spec:
               args: [bench, check, --config=/etc/cigua/bench/checks.yaml, --out=/tmp/scorecards]
               {{- /* bench.sink with its headers and CA, else guard.sink with guard's: headers go only to their own sink. */}}
               {{- $sink := dict "root" . "name" "bench" }}
-              {{- if not (or .Values.bench.sink .Values.bench.sinkHeaders .Values.bench.sinkCA) }}
+              {{- if not (or .Values.bench.sink .Values.bench.sinkHeaders .Values.bench.sinkCA .Values.bench.sinkClientCert) }}
               {{- $_ := set $sink "name" "guard" }}
               {{- end }}
               {{- with include "cigua.sinkEnv" $sink }}
