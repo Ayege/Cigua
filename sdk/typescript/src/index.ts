@@ -16,6 +16,7 @@ export {
   SESSION_CLAIM_HEADER,
   SESSION_CLAIM_TYPE,
   SESSION_HEADER,
+  SESSION_KEY_NAME_PATTERN,
   type SessionBinding,
   sessionHeaders,
   SessionSigner,

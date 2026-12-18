@@ -36,6 +36,14 @@ type claimVectors struct {
 	// Keys are key values, each with the claim of the first vector it
 	// signs (B483).
 	Keys []struct{ Name, Key, Claim string } `json:"keys"`
+	// KeyName is the form of a key id and the ids every signer takes and
+	// refuses (B511).
+	KeyName struct {
+		Pattern string   `json:"pattern"`
+		MaxLen  int      `json:"max_len"`
+		Valid   []string `json:"valid"`
+		Invalid []string `json:"invalid"`
+	} `json:"key_name"`
 }
 
 func loadVectors(t *testing.T) claimVectors {
@@ -289,5 +297,32 @@ func TestSessionHeaders(t *testing.T) {
 	}
 	if h, err := (scanapi.Session{Agent: v.Agent}).Headers(); err != nil || len(h) != 0 {
 		t.Fatalf("no session: %v %v", h, err)
+	}
+}
+
+// TestSessionKeyNamesAreTheSharedVectors (B511): the pattern and the ids in
+// the shared vectors, which the Python and TypeScript SDKs run too, are the
+// ones this signer and the guard's own check take and refuse.
+func TestSessionKeyNamesAreTheSharedVectors(t *testing.T) {
+	kn := loadVectors(t).KeyName
+	for _, p := range []string{scanapi.SessionKeyNamePattern, domain.SessionKeyNamePattern} {
+		if kn.Pattern != p {
+			t.Fatalf("the vectors' key name pattern %q differs from %q", kn.Pattern, p)
+		}
+	}
+	if kn.MaxLen != 253 {
+		t.Fatalf("the vectors' key name length %d", kn.MaxLen)
+	}
+	key := []byte("0123456789abcdef0123456789abcdef")
+	long := strings.Repeat("k", kn.MaxLen+1)
+	for _, id := range append(kn.Valid, long[:kn.MaxLen]) {
+		if _, err := scanapi.NewSessionSigner(key, id, time.Minute); err != nil || !domain.ValidSessionKeyName(id) {
+			t.Errorf("%q: signer %v, guard %v", id, err, domain.ValidSessionKeyName(id))
+		}
+	}
+	for _, id := range append(kn.Invalid, long) {
+		if _, err := scanapi.NewSessionSigner(key, id, time.Minute); err == nil || domain.ValidSessionKeyName(id) {
+			t.Errorf("%q: signer %v, guard %v, want both to refuse", id, err, domain.ValidSessionKeyName(id))
+		}
 	}
 }

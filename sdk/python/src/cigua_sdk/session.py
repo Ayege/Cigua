@@ -48,7 +48,10 @@ MIN_KEY_LEN = 32  # the hash output length (RFC 2104 §3); the guard refuses sho
 MAX_TTL = 24 * 3600  # the guard refuses a claim that expires further ahead
 MAX_SESSION_LEN = 1024  # bytes of UTF-8
 MAX_ACTORS = 4  # the parent and three earlier actors; the guard refuses a longer act chain
-_KEY_ID = re.compile(r"[A-Za-z0-9][-._A-Za-z0-9]*")
+# The form of a key id, as the guard takes it (sdk/testdata/session-claims.json,
+# key_name, B511). fullmatch: Python's $ would also match before a final newline.
+KEY_NAME_PATTERN = r"^[A-Za-z0-9][-._A-Za-z0-9]*$"
+_KEY_ID = re.compile(KEY_NAME_PATTERN)
 
 
 def _b64(b: bytes) -> str:
@@ -85,7 +88,7 @@ class SessionSigner:
         if len(k) < MIN_KEY_LEN:
             raise ValueError(f"session key must be at least {MIN_KEY_LEN} bytes, got {len(k)}")
         if len(key_id) > 253 or not _KEY_ID.fullmatch(key_id):
-            raise ValueError(f"session key id {key_id!r} is not a key name ({_KEY_ID.pattern})")
+            raise ValueError(f"session key id {key_id!r} is not a key name ({KEY_NAME_PATTERN})")
         if not 0 < ttl <= MAX_TTL:
             raise ValueError(f"ttl must be 1 to {MAX_TTL} seconds")
         self._key, self.key_id, self.ttl = k, key_id, int(ttl)

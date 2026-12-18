@@ -37,6 +37,8 @@ export const MAX_SESSION_ID_LEN = 1024;
 export const MAX_SESSION_CLAIM_ACTORS = 4;
 
 const KEY_ID = /^[A-Za-z0-9][-._A-Za-z0-9]*$/;
+/** The form of a key id, as the guard takes it (sdk/testdata/session-claims.json, key_name, B511). */
+export const SESSION_KEY_NAME_PATTERN = KEY_ID.source;
 const encoder = new TextEncoder();
 
 /** The task that started a sub-agent's session (B235) and the tasks before it (B303). */

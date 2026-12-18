@@ -17,7 +17,7 @@ import pytest
 
 from cigua_sdk.agent import CiguaAgent
 from cigua_sdk.scan import CiguaScan
-from cigua_sdk.session import CLAIM_HEADER, PARENT_HEADER, SessionSigner
+from cigua_sdk.session import CLAIM_HEADER, KEY_NAME_PATTERN, PARENT_HEADER, SessionSigner
 
 VECTORS = json.loads((Path(__file__).resolve().parents[2] / "testdata" / "session-claims.json").read_text())
 KEY = VECTORS["key"]
@@ -99,6 +99,20 @@ def test_parent_claim_refuses_what_the_guard_would(kwargs):
 def test_signer_refuses_what_the_guard_would(kwargs):
     with pytest.raises(ValueError):
         SessionSigner(**kwargs)
+
+
+KEY_NAME = VECTORS["key_name"]
+
+
+def test_key_name_pattern_is_the_guards():
+    """B511: the pattern is the one in the shared vectors, and the lists in them hold."""
+    assert KEY_NAME_PATTERN == KEY_NAME["pattern"]
+    for name in KEY_NAME["valid"]:
+        SessionSigner(KEY, name)
+    for name in KEY_NAME["invalid"] + ["k" * (KEY_NAME["max_len"] + 1)]:
+        with pytest.raises(ValueError):
+            SessionSigner(KEY, name)
+    SessionSigner(KEY, "k" * KEY_NAME["max_len"])
 
 
 @pytest.mark.parametrize("agent,session", [("", "s"), (AGENT, ""), (AGENT, "a\tb"), (AGENT, "x" * 1025)])
