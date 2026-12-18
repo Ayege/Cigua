@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -235,5 +236,37 @@ func TestLoadConfig(t *testing.T) {
 	}
 	if len(BuiltinConfig().Plugins) == 0 {
 		t.Fatal("no built-in scanners")
+	}
+}
+
+type noIDs struct{ pluginv1.UnimplementedDetectorServer }
+
+func (noIDs) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
+	return &pluginv1.PluginDescriptor{Name: "n", Version: "1"}, nil
+}
+
+// B452: ProbeDetector tells a plugin that answers (with what it implements
+// and where) from one that is down or names no detection id.
+func TestProbeDetector(t *testing.T) {
+	addr := serve(t, func(s *grpc.Server) { pluginv1.RegisterDetectorServer(s, versioned{}) })
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ref, err := ProbeDetector(ctx, PluginSpec{Name: "cfg-name", Kind: "Detector", Endpoint: addr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref.Name != "cfg-name" || ref.Version != "1.2.3" || len(ref.Detections) != 1 ||
+		len(ref.Directions) != 2 || ref.Directions[0] != domain.DirectionPrompt {
+		t.Errorf("ref %+v", ref)
+	}
+	if _, err := ProbeDetector(ctx, PluginSpec{Name: "down", Kind: "Detector", Endpoint: "127.0.0.1:1"}); err == nil {
+		t.Error("a plugin that is down answered")
+	}
+	empty := serve(t, func(s *grpc.Server) { pluginv1.RegisterDetectorServer(s, noIDs{}) })
+	if _, err := ProbeDetector(ctx, PluginSpec{Name: "n", Kind: "Detector", Endpoint: empty}); err == nil {
+		t.Error("a plugin that names no detection id counts as answering")
+	}
+	if _, err := ProbeDetector(ctx, PluginSpec{Name: "x", Kind: "Detector"}); err == nil {
+		t.Error("a plugin with no endpoint answered")
 	}
 }

@@ -16,8 +16,12 @@ import (
 const (
 	CovDeterministic = "deterministic"
 	CovCovered       = "covered"
-	CovBelowTarget   = "below-target"
-	CovNotCovered    = "not-covered"
+	// CovConfigured is evidence at or above target for a plugin that is
+	// configured but not known to answer (B452): it is not coverage until
+	// something shows the plugin runs.
+	CovConfigured  = "configured"
+	CovBelowTarget = "below-target"
+	CovNotCovered  = "not-covered"
 )
 
 // Posture ids for coverage gaps.
@@ -48,6 +52,10 @@ type CoverageSource struct {
 	// Directions are the directions it handles; empty means all (or not
 	// known). A detector is rated only for the directions it handles.
 	Directions []domain.Direction
+	// Unverified marks a plugin that is configured but not known to answer
+	// (it was not asked, or did not reply): its evidence is rated as
+	// configured only, never as covered (B452).
+	Unverified bool
 }
 
 // CoverageInput is everything the report is computed from.
@@ -171,7 +179,7 @@ func ratePerDirection(in CoverageInput, e domain.CatalogEntry) (CoverageRow, boo
 		worst.Reason = joinReason(worst.Reason, "rated per direction: "+strings.Join(rated, ", "))
 	}
 	if len(missing) > 0 {
-		if worst.Status == CovCovered {
+		if worst.Status == CovCovered || worst.Status == CovConfigured {
 			worst.Status = CovBelowTarget
 		}
 		worst.Reason = joinReason(worst.Reason, "no detector handles "+strings.Join(missing, ", "))
@@ -259,18 +267,34 @@ func evidence(in CoverageInput, e domain.CatalogEntry, src CoverageSource) (Cove
 		if !external {
 			row.Reason = "measured on internal suites only"
 		}
+		if src.Unverified {
+			row.Status = CovConfigured
+			row.Reason = joinReason("plugin not verified to answer", row.Reason)
+		}
 	default:
 		row.Reason = "below target on " + sc.Suite
 	}
 	return row, sc
 }
 
+// statusRank orders the ratings of a detector: covered, then configured only
+// (evidence of a plugin not known to answer), then the rest.
+func statusRank(status string) int {
+	switch status {
+	case CovCovered:
+		return 2
+	case CovConfigured:
+		return 1
+	}
+	return 0
+}
+
 // better reports whether row a is better evidence than b: covered beats
-// below target, measured beats unmeasured; then external suites beat
+// configured only beats below target, measured beats unmeasured; then external suites beat
 // internal ones, then higher F1.
 func better(a, b CoverageRow) bool {
-	if (a.Status == CovCovered) != (b.Status == CovCovered) {
-		return a.Status == CovCovered
+	if ra, rb := statusRank(a.Status), statusRank(b.Status); ra != rb {
+		return ra > rb
 	}
 	if (a.Suite != "") != (b.Suite != "") {
 		return a.Suite != "" // measured beats unmeasured
@@ -341,7 +365,7 @@ func hasID(ids []domain.DetectionID, id domain.DetectionID) bool {
 func coverageFindings(row CoverageRow) []domain.Finding {
 	var out []domain.Finding
 	res := domain.Resource{Kind: "detection", Name: string(row.ID)}
-	if row.Status == CovNotCovered || row.Status == CovBelowTarget {
+	if row.Status == CovNotCovered || row.Status == CovBelowTarget || row.Status == CovConfigured {
 		msg := string(row.ID) + " is enabled but " + row.Status
 		if row.Reason != "" {
 			msg += ": " + row.Reason

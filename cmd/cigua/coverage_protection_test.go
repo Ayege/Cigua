@@ -130,8 +130,25 @@ func TestCoverageUnversionedPluginUsesNewestScorecard(t *testing.T) {
 	}
 	for _, r := range rep.Rows {
 		if r.ID == "CG-SQL-001" {
-			if r.Status != "covered" || r.Detector != "coraza-crs" || r.FPR != 0 {
-				t.Fatalf("CG-SQL-001 is rated from the 0.3.0 scorecard: %+v", r)
+			// Nothing asks the plugin, or reaches it at this endpoint: its
+			// numbers are those of the 0.3.0 scorecard, rated as configured
+			// only (B452).
+			if r.Status != "configured" || r.Detector != "coraza-crs" || r.FPR != 0 {
+				t.Fatalf("CG-SQL-001 is rated from the 0.3.0 scorecard, as configured only: %+v", r)
+			}
+			// --probe asks the plugin: nothing listens, so it stays so.
+			code, probed := runCLI(t, "coverage", "--bench", bench, "--plugin-index", filepath.Join(dir, "index.yaml"),
+				"--plugins", filepath.Join(dir, "plugins.yaml"), "--probe", "--format", "json")
+			var again struct {
+				Rows []struct{ ID, Status string } `json:"rows"`
+			}
+			if code != 0 || json.Unmarshal([]byte(probed[strings.Index(probed, "{"):]), &again) != nil {
+				t.Fatalf("--probe (exit %d):\n%s", code, probed)
+			}
+			for _, p := range again.Rows {
+				if p.ID == "CG-SQL-001" && p.Status != "configured" {
+					t.Fatalf("a plugin nothing answers for is %s with --probe", p.Status)
+				}
 			}
 			return
 		}

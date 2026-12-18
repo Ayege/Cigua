@@ -280,3 +280,42 @@ func TestCoverageRatesEachDirection(t *testing.T) {
 		t.Errorf("a pin that does not handle the response: %+v", r)
 	}
 }
+
+// B452: a plugin that is configured but not known to answer (down, or not
+// asked) is no coverage: its evidence rates as configured only, the id
+// raises CG-POS-021, and a plugin that answers outranks it.
+func TestCoverageConfiguredOnlyIsNotCovered(t *testing.T) {
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{
+		{ID: "CG-PI-001", Title: "pi", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
+	})
+	targets := domain.QualityTargets{ByCategory: map[domain.Category]domain.QualityTarget{"prompt_injection": {MinF1: 0.9, MaxFPR: 0.01}}}
+	card := func(det string, f1 float64) domain.Scorecard {
+		return domain.Scorecard{Detector: det, Version: "1", Suite: "ext",
+			Detections: []domain.DetectionScore{{ID: "CG-PI-001", F1: f1, Recall: f1}}}
+	}
+	ids := []domain.DetectionID{"CG-PI-001"}
+	rate := func(srcs ...CoverageSource) CoverageReport {
+		return ComputeCoverage(CoverageInput{Catalog: cat, Profile: domain.DefaultProfile(), Targets: targets, Sources: srcs,
+			Scorecards: []domain.Scorecard{card("down", 0.99), card("up", 0.95), card("weak", 0.3)}})
+	}
+	down := rate(CoverageSource{Name: "down", Version: "1", IDs: ids, Unverified: true})
+	if r := down.Rows[0]; r.Status != CovConfigured || !strings.Contains(r.Reason, "not verified to answer") {
+		t.Fatalf("a plugin not known to answer is covered: %+v", r)
+	}
+	if len(down.Findings) == 0 || down.Findings[0].DetectionID != IDNotCovered {
+		t.Errorf("configured only raises no CG-POS-021: %+v", down.Findings)
+	}
+	if got := down.Counts()[CovCovered]; got != 0 {
+		t.Errorf("configured only counts as covered: %v", down.Counts())
+	}
+	both := rate(CoverageSource{Name: "down", Version: "1", IDs: ids, Unverified: true}, CoverageSource{Name: "up", Version: "1", IDs: ids})
+	if r := both.Rows[0]; r.Status != CovCovered || r.Detector != "up" {
+		t.Errorf("a plugin that answers outranks one that does not: %+v", r)
+	}
+	// Evidence below target stays below target; it is not upgraded to
+	// configured.
+	weak := rate(CoverageSource{Name: "weak", Version: "1", IDs: ids, Unverified: true})
+	if r := weak.Rows[0]; r.Status != CovBelowTarget {
+		t.Errorf("weak evidence of an unverified plugin: %+v", r)
+	}
+}

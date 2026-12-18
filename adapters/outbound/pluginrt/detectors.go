@@ -106,6 +106,11 @@ func describeDetector(ctx context.Context, name string, c pluginv1.DetectorClien
 	if err != nil {
 		return ports.DetectorRef{}, false
 	}
+	return detectorRef(name, desc), true
+}
+
+// detectorRef is what a Detector plugin's Describe says about it.
+func detectorRef(name string, desc *pluginv1.PluginDescriptor) ports.DetectorRef {
 	ref := ports.DetectorRef{Name: name, Version: desc.GetVersion()}
 	if b := desc.GetMaxInputBytes(); b > 0 {
 		ref.MaxInputBytes = int(min(b, maxDeclaredBudget))
@@ -116,7 +121,30 @@ func describeDetector(ctx context.Context, name string, c pluginv1.DetectorClien
 	for _, d := range desc.GetDirections() {
 		ref.Directions = append(ref.Directions, DirectionFromProto(d))
 	}
-	return ref, true
+	return ref
+}
+
+// ProbeDetector asks a Detector plugin to describe itself, as the guard
+// does, and returns what it says: its version, the detection ids and the
+// directions it handles. An error means the plugin does not answer, or
+// answers with no detection id (the guard treats that plugin as not ready
+// too). The coverage review uses it to tell a plugin that answers from one
+// that is only configured (B452).
+func ProbeDetector(ctx context.Context, sp PluginSpec) (ports.DetectorRef, error) {
+	conn, err := Dial(sp)
+	if err != nil {
+		return ports.DetectorRef{}, err
+	}
+	defer conn.Close()
+	desc, err := pluginv1.NewDetectorClient(conn).Describe(ctx, &pluginv1.DescribeRequest{})
+	if err != nil {
+		return ports.DetectorRef{}, fmt.Errorf("describe %s: %w", sp.Endpoint, err)
+	}
+	ref := detectorRef(sp.Name, desc)
+	if len(ref.Detections) == 0 {
+		return ports.DetectorRef{}, fmt.Errorf("describe %s: the plugin names no detection id", sp.Endpoint)
+	}
+	return ref, nil
 }
 
 // Ready reports whether every detector has answered Describe.

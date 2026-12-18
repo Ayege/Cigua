@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
+	"time"
 
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	"github.com/ayege/cigua/adapters/outbound/store"
@@ -13,6 +15,7 @@ import (
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // CoverageFiles name what a configuration is rated against (ADR-0018): the
@@ -30,6 +33,21 @@ type CoverageFiles struct {
 	// Scorecards is the Bench scorecards directory. Empty: nothing is
 	// measured.
 	Scorecards string
+	// Probe asks a Detector plugin of the plugins file whether it answers
+	// (ProbeDetector, or a stand-in). Nil: nothing is asked, and no
+	// configured plugin counts as coverage (B452).
+	Probe func(ctx context.Context, sp pluginrt.PluginSpec) (ports.DetectorRef, error)
+}
+
+// probeTimeout bounds one plugin's answer in ProbeDetectors.
+const probeTimeout = 3 * time.Second
+
+// ProbeDetectors is a CoverageFiles.Probe that dials the plugin and calls
+// Describe, as the guard does, within probeTimeout.
+func ProbeDetectors(ctx context.Context, sp pluginrt.PluginSpec) (ports.DetectorRef, error) {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	return pluginrt.ProbeDetector(ctx, sp)
 }
 
 // Inputs returns what b is rated with: the coverage input without its
@@ -61,18 +79,46 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 		}
 	}
 	extractors := 0
+	var live []pluginrt.PluginSpec // detectors that decide: shadows never do (ADR-0035, B448)
 	for _, p := range cfg.Plugins {
-		if p.Kind == "Extractor" {
+		switch {
+		case p.Kind == "Extractor":
 			extractors++ // extractors produce text, not detections
-			continue
-		}
-		if p.Shadow {
-			continue // a shadow detector never decides (ADR-0035, B448)
-		}
-		for _, e := range index {
-			if e.Name == p.Name {
-				in.Sources = append(in.Sources, coverageSource(e))
+		case p.Shadow:
+		case p.Kind == "Detector":
+			live = append(live, p)
+		default:
+			// A scanner of the plugins file cannot be asked: it is rated
+			// as configured only, unless it is the reference scanner that
+			// runs in the CLI.
+			for _, e := range index {
+				if e.Name == p.Name && !slices.ContainsFunc(in.Sources, func(s app.CoverageSource) bool { return s.Name == e.ScoredAs }) {
+					src := coverageSource(e)
+					src.Unverified = true
+					in.Sources = append(in.Sources, src)
+				}
 			}
+		}
+	}
+	// Each live detector plugin is asked whether it answers: one that does
+	// is rated on what it says (version, directions); one that does not, or
+	// that is not asked, is configured only (B452).
+	answers := f.probe(ctx, live)
+	for i, p := range live {
+		for _, e := range index {
+			if e.Name != p.Name {
+				continue
+			}
+			src := coverageSource(e)
+			if ref := answers[i]; ref != nil {
+				if ref.Version != "" {
+					src.Version = ref.Version
+				}
+				src.Directions = ref.Directions
+			} else {
+				src.Unverified = true
+			}
+			in.Sources = append(in.Sources, src)
 		}
 	}
 	if extractors == 0 {
@@ -107,6 +153,27 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 		}
 	}
 	return in, protectionConfig(b), nil
+}
+
+// probe asks every plugin of specs at once; the answer at i is nil for a
+// plugin that did not answer, and for all of them when f.Probe is nil.
+func (f CoverageFiles) probe(ctx context.Context, specs []pluginrt.PluginSpec) []*ports.DetectorRef {
+	out := make([]*ports.DetectorRef, len(specs))
+	if f.Probe == nil {
+		return out
+	}
+	var wg sync.WaitGroup
+	for i, sp := range specs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if ref, err := f.Probe(ctx, sp); err == nil {
+				out[i] = &ref
+			}
+		}()
+	}
+	wg.Wait()
+	return out
 }
 
 // protectionConfig converts a configuration for app.ReviewConfig. An object
