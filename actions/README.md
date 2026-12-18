@@ -89,6 +89,13 @@ release's. Bump them with the chart's `appVersion`, then the installer's new
 hash into the four templates; `make actions-test` runs the same check on this
 tree for the chart's version.
 
+After goreleaser builds the archives, the release workflow and its dry run
+run `hack/release-archive-check.sh dist` (B369): one archive for each of
+linux and darwin on amd64 and arm64, each listing `cigua`,
+`cigua-agent-config-scanner` and `plugins/pickle-scanner/scanner.py` by exact
+name, the paths `install-cigua.sh` extracts. `hack/release-check-test.sh`
+keeps the list equal to the installer's.
+
 ### `install-cigua.sh`
 
 ```sh

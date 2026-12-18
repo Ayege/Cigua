@@ -160,6 +160,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (release, CI and supply chain, 2026-12-17)
 
+- The release workflow, and its dry run, list the built archives
+  (`hack/release-archive-check.sh dist`, after goreleaser and before the
+  attestation) and fail when a linux or darwin amd64/arm64 archive is
+  missing or lacks `cigua`, `cigua-agent-config-scanner` or
+  `plugins/pickle-scanner/scanner.py` by exact name (a `./` prefix or a
+  wrapping directory fails too, as it does in the installer's `tar`). Before,
+  `actions/tests/install_test.sh` used a synthetic archive, so a goreleaser
+  change could ship an archive every CI template refused. The path list lives
+  in the check; `hack/release-check-test.sh` keeps it equal to the installer's
+  extraction and to `.goreleaser.yaml`'s `files` (B369).
 - Dependabot has uv entries (`sdk/python`, the asr, doc, ocr and ML plugins,
   `hack/eval/agentdojo`), a pip entry for `hack/docs/site` and docker entries
   for the root image, `hack/mockllm` and the plugin images; before, their
