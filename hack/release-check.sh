@@ -7,8 +7,9 @@
 #   - TAG is vX.Y.Z or vX.Y.Z-prerelease (no build metadata, no newline)
 #   - deploy/helm/cigua/Chart.yaml appVersion is the version (the default
 #     image tag)
-#   - for a stable tag, sdk/python/pyproject.toml version is the version; a
-#     pre-release tag is not published to PyPI, so it is not checked
+#   - for a stable tag, sdk/python/pyproject.toml version and the package's
+#     __version__ are the version; a pre-release tag is not published to
+#     PyPI, so they are not checked
 #   - every 64-character token in the four shell CI templates is the SHA-256
 #     of actions/install-cigua.sh in this tree, and each template has one:
 #     a release cut from a tree whose installer changed ships templates that
@@ -47,6 +48,9 @@ v=$(sed -n 's/^appVersion: "\(.*\)"/\1/p' "$chart" | head -1)
 if [ "$prerelease" = false ]; then
   v=$(sed -n 's/^version = "\(.*\)"/\1/p' sdk/python/pyproject.toml | head -1)
   [ "$v" = "$version" ] || bad "tag $tag but sdk/python/pyproject.toml version is \"$v\": bump it"
+  init=sdk/python/src/cigua_sdk/__init__.py
+  v=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$init" 2>/dev/null | head -1)
+  [ "$v" = "$version" ] || bad "tag $tag but $init __version__ is \"$v\": bump it with pyproject.toml"
 fi
 
 installer=actions/install-cigua.sh
@@ -59,10 +63,11 @@ for t in gitlab/templates/scan.yml azure-devops/cigua-scan.yml jenkins/vars/cigu
   [ "$found" = 1 ] || bad "actions/$t does not pin $installer ($pin)"
 done
 
-# Every semver in actions/ (not the tests, not a pinned action's own version
-# comment on a "uses:" line) is this release's.
+# Every semver in actions/ (not the tests, not the version comment of an
+# action pinned by a 40-character commit) is this release's; an example such
+# as "uses: ayege/cigua/actions/scan@v0.2.0" is checked like any other.
 for f in $(find actions -type f ! -path 'actions/tests/*' | sort); do
-  for tok in $(grep -v 'uses:' "$f" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?' || true); do
+  for tok in $(grep -vE 'uses: *[^ ]+@[0-9a-f]{40}( |$)' "$f" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?' || true); do
     [ "$tok" = "$version" ] || bad "$f names version $tok but the tag is $tag: the examples must name the release they ship in"
   done
 done

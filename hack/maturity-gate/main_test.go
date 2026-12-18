@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -216,7 +217,7 @@ func TestLinkedModulesAreReviewed(t *testing.T) {
 		t.Fatal(err)
 	}
 	errs, warns := linkedProblems(al,
-		[]string{"github.com/direct/dep"},
+		[]string{"github.com/direct/dep", "github.com/open-policy-agent/opa", "k8s.io/client-go"},
 		[]string{
 			"k8s.io/utils",                 // under a go prefix
 			"github.com/direct/dep",        // a direct require
@@ -235,6 +236,24 @@ func TestLinkedModulesAreReviewed(t *testing.T) {
 	}
 	if len(warns) != 1 || !strings.Contains(warns[0], "github.com/gone/away") {
 		t.Fatalf("warns = %v, want the stale entry", warns)
+	}
+}
+
+// The note of a linked line names a direct require after "via": a line
+// copied or generated with a module that go.mod does not require fails.
+func TestLinkedEntryNamesADirectRequire(t *testing.T) {
+	al, err := parseAllowlist(strings.NewReader(
+		"linked github.com/gobwas/glob T # via github.com/open-policy-agent/opa\n" +
+			"linked github.com/x/y T # via k8s.io/apimachinery (not required)\n" +
+			"linked github.com/x/z T # via (see opa)\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	errs, _ := linkedProblems(al, []string{"github.com/open-policy-agent/opa"},
+		[]string{"github.com/gobwas/glob", "github.com/x/y", "github.com/x/z"})
+	if len(errs) != 2 || !strings.Contains(errs[0], "github.com/x/y") || !strings.Contains(errs[0], `"k8s.io/apimachinery"`) ||
+		!strings.Contains(errs[1], "github.com/x/z") {
+		t.Fatalf("errs = %v, want the two lines whose via is not a direct require", errs)
 	}
 }
 
@@ -291,10 +310,20 @@ func TestParseAllowlistLinkedEntries(t *testing.T) {
 
 // The real call, against this repository: the guard links modules, none of
 // them is the main module, and the list is sorted and has no duplicates.
+//
+// It lists what the release platforms link, whatever the host sets: with GOOS,
+// GOARCH and GOFLAGS set to something else, it still has
+// github.com/prometheus/procfs, which only a linux build links.
 func TestLinkedModulesAgainstThisRepository(t *testing.T) {
+	t.Setenv("GOOS", "windows")
+	t.Setenv("GOARCH", "386")
+	t.Setenv("GOFLAGS", "-tags=maturitygate_none")
 	mods, err := linkedModules(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !slices.Contains(mods, "github.com/prometheus/procfs") {
+		t.Errorf("github.com/prometheus/procfs is missing: the list followed the host's GOOS, not linux (%v)", mods)
 	}
 	if len(mods) < 10 {
 		t.Fatalf("only %d linked modules: %v", len(mods), mods)

@@ -81,13 +81,16 @@ transitive, among them `lestrrat-go/jwx`, `gobwas/glob` and `sirupsen/logrus`
 (through OPA), and a dependency that adds a module, as sigstore-go would with
 32 (ADR-0045 amendment 3), changed nothing the gate saw.
 
-The gate now runs one `go list -deps ./cmd/cigua-guard` and checks every
-module it prints, other than this one. A module passes when it is a direct
+The gate runs `go list -deps ./cmd/cigua-guard` for each platform the guard
+is released for (linux/amd64 and linux/arm64, cgo off, `GOFLAGS` and
+`GOWORK` overridden, so the host's settings do not change the list) and
+checks every module they print, other than this one. A module passes when it is a direct
 require (checked as before), when a `go` prefix covers it (so every
 `k8s.io/`, `golang.org/x/`, `github.com/prometheus/`, ... module a
 Graduated project brings needs nothing new), or when the allowlist lists it.
 
-The allowlist lists it as `linked <module> T # via <direct dependency>`.
+The allowlist lists it as `linked <module> T # via <direct dependency>`, and
+the module after "via" must be a direct require in `go.mod`.
 We chose a list over "owned by the direct dependency" because ownership
 cannot be read from `go list`, and a prefix rule for a project would admit
 whatever that project adds next release: the point is that a new transitive

@@ -229,9 +229,17 @@ func matches(prefix, ref string) bool {
 	return false
 }
 
+// guardPlatforms are the platforms the guard is released for (.goreleaser.yaml
+// and the multi-arch images). The gate lists what those builds link, with
+// cgo off and no build tags, not what the host's GOOS, GOARCH, cgo setting or
+// GOFLAGS would link: a laptop and CI see the same set, and a module only one
+// release platform links is still reviewed.
+var guardPlatforms = []string{"linux/amd64", "linux/arm64"}
+
 // linkedModules lists the modules, other than the main one, that
-// `go list -deps ./cmd/cigua-guard` links into the guard: one go list call.
-// A root without a go.mod has none. A variable so tests can stand in for go.
+// `go list -deps ./cmd/cigua-guard` links into the guard, one go list call
+// per release platform. A root without a go.mod has none. A variable so tests
+// can stand in for go.
 var linkedModules = func(root string) ([]string, error) {
 	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
 		if os.IsNotExist(err) {
@@ -239,30 +247,39 @@ var linkedModules = func(root string) ([]string, error) {
 		}
 		return nil, err
 	}
-	cmd := exec.Command("go", "list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{.Path}}{{end}}{{end}}", "./cmd/cigua-guard")
-	cmd.Dir = root
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("go list -deps ./cmd/cigua-guard: %w: %s", err, strings.TrimSpace(stderr.String()))
-	}
 	seen := map[string]bool{}
 	var mods []string
-	for _, m := range strings.Fields(stdout.String()) {
-		if !seen[m] {
-			seen[m] = true
-			mods = append(mods, m)
+	for _, p := range guardPlatforms {
+		goos, goarch, _ := strings.Cut(p, "/")
+		cmd := exec.Command("go", "list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{.Path}}{{end}}{{end}}", "./cmd/cigua-guard")
+		cmd.Dir = root
+		// Non-empty values, so a `go env -w` setting cannot stand in either.
+		cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0", "GOFLAGS=-mod=readonly", "GOWORK=off")
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		if err := cmd.Run(); err != nil {
+			return nil, fmt.Errorf("go list -deps ./cmd/cigua-guard (%s): %w: %s", p, err, strings.TrimSpace(stderr.String()))
+		}
+		for _, m := range strings.Fields(stdout.String()) {
+			if !seen[m] {
+				seen[m] = true
+				mods = append(mods, m)
+			}
 		}
 	}
 	sort.Strings(mods)
 	return mods, nil
 }
 
+// viaRef reads the direct dependency a linked entry's note names.
+var viaRef = regexp.MustCompile(`(?i)\bvia\s+(\S+)`)
+
 // linkedProblems reports a linked module that is neither a direct require
 // under a go prefix nor listed as linked, and (as warnings) linked entries
 // the guard no longer links, which a tidy-up should drop (B481). A linked
 // entry matches its module exactly: a new submodule of a reviewed module is
-// a new module to review.
+// a new module to review. The dependency a linked entry names after "via"
+// must be a direct require, so the note says who brings the module in.
 func linkedProblems(al allowlist, direct, linked []string) (errs, warns []string) {
 	isDirect := map[string]bool{}
 	for _, m := range direct {
@@ -283,7 +300,17 @@ func linkedProblems(al allowlist, direct, linked []string) (errs, warns []string
 		errs = append(errs, fmt.Sprintf("cmd/cigua-guard: linked module %q is not on the allowlist (a direct require is checked under go.mod; a transitive one needs a \"linked %s T # via <direct dependency>\" line, ADR-0001)", m, m))
 	}
 	for _, e := range al {
-		if e.kind == "linked" && !links[e.prefix] {
+		if e.kind != "linked" {
+			continue
+		}
+		if v := viaRef.FindStringSubmatch(e.note); v == nil || !isDirect[v[1]] {
+			via := ""
+			if v != nil {
+				via = v[1]
+			}
+			errs = append(errs, fmt.Sprintf("allowlist line %d: linked module %s names %q after via, which is not a direct require in go.mod", e.line, e.prefix, via))
+		}
+		if !links[e.prefix] {
 			warns = append(warns, fmt.Sprintf("allowlist line %d: linked module %s is not linked into cmd/cigua-guard any more; drop it", e.line, e.prefix))
 		}
 	}

@@ -103,7 +103,7 @@ appears:
 
 | File | Field | Checked by |
 |---|---|---|
-| `sdk/python/pyproject.toml` | `version` | the `check` job, for a stable tag: the tag must be `v` plus this version, or nothing is built (a pre-release tag is not published to PyPI) |
+| `sdk/python/pyproject.toml` and `sdk/python/src/cigua_sdk/__init__.py` | `version` and `__version__` | the `check` job, for a stable tag: the tag must be `v` plus this version, or nothing is built (a pre-release tag is not published to PyPI) |
 | `deploy/helm/cigua/Chart.yaml` | `version` and `appVersion` | `appVersion`: the `check` job, which fails before anything is built unless the tag is `v` plus `appVersion`. `appVersion` is the default image tag (`cigua.image` in `templates/_helpers.tpl`). `version` (the chart's own): nothing |
 | `sdk/typescript/package.json` | `version` | nothing; the workflow does not publish the TypeScript SDK |
 | every version written in `actions/` (the examples in the GitLab, Azure DevOps, Jenkins, Bitbucket and Tekton templates, `install-cigua.sh` and the README) | release version | the `check` job, and `make actions-test` against the chart's `appVersion` |
@@ -140,7 +140,8 @@ The tag starts the workflow. Its jobs:
 | `chart-values` | assembles `values-digests.yaml` from the digests: every Cigua image of the chart pinned by digest (the extractors too, though they are off by default), and `image.requireDigest: true` |
 | `python-sdk` | builds the package with `uv` and publishes `cigua-sdk` to PyPI with trusted publishing (no stored token; the PyPI project needs a trusted publisher for `release.yml` and the `pypi` environment, set up once). It does not run for a pre-release tag |
 
-The `images` job sets up QEMU (`docker/setup-qemu-action`, arm64 only) before
+The `images` job sets up QEMU (`docker/setup-qemu-action`, arm64 only, its
+binfmt image pinned by digest and never taken from the Actions cache) before
 the multi-arch build, because every Dockerfile has a `RUN` that executes in
 the target architecture (the Go stages are not cross-compiled, the Python
 images run `apt-get`, `useradd` and `chmod`) and a runner without binfmt

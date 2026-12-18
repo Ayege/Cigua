@@ -10,7 +10,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - `release.yml` starts with a `check` job (`hack/release-check.sh`, tested
   by `make actions-test`): the tag must be `vX.Y.Z` or `vX.Y.Z-rc.1` and
   nothing else (it is read as data), the chart's `appVersion` and, for a
-  stable tag, the Python SDK version must match it, every 64-character hash
+  stable tag, the Python SDK version and its `__version__` must match it, every 64-character hash
   in the four shell CI templates must be this tree's `actions/install-cigua.sh`
   and every version written in `actions/` must be the release's. Before, a
   release cut from a tree whose installer differed from the pinned hash, or
@@ -29,17 +29,21 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The release images job sets up QEMU (`docker/setup-qemu-action` v4.4.0,
   pinned by commit, arm64 only) before the multi-arch build, as does the dry
   run: the Go build stages and the `apt-get`, `useradd` and `chmod` steps of
-  the Python images run in the target architecture. A test keeps QEMU ahead of
-  the builds and every action in `.github/workflows` pinned by a 40-character
-  commit (B463).
+  the Python images run in the target architecture. The binfmt image the
+  action runs privileged is pinned by digest (`tonistiigi/binfmt:qemu-v10.2.3`,
+  not the default `:latest`) and pulled, not restored from the Actions cache.
+  A test keeps QEMU ahead of the builds and every action in
+  `.github/workflows` pinned by a 40-character commit (B463).
 - The maturity gate reviews the modules `go list -deps ./cmd/cigua-guard`
   links, not only the direct requires of `go.mod`: a transitive module
   outside the `go` prefixes needs a `linked <module> T # via <dependency>`
   line in `hack/maturity-gate/allowlist.txt`, so a dependency that brings a
   new module (sigstore-go would bring 32) fails `make maturity-gate` until a
-  person reviews it. 53 transitive modules are listed; a line for a module
-  no longer linked is a warning, and a failing `go list` fails the gate
-  (B481, ADR-0001 amendment).
+  person reviews it. The list is the release platforms' (linux/amd64 and
+  linux/arm64, cgo off), whatever the host's `GOOS` or `GOFLAGS`, so a laptop
+  and CI agree. 53 transitive modules are listed, each with a "via" that must
+  be a direct require; a line for a module no longer linked is a warning, and
+  a failing `go list` fails the gate (B481, ADR-0001 amendment).
 
 ### Security (package runners and scanners, 2026-12-17)
 
