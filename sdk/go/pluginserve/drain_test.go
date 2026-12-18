@@ -1,10 +1,12 @@
-package drain
+package pluginserve
 
 import (
 	"context"
 	"errors"
 	"net"
 	"net/http"
+	"os"
+	"syscall"
 	"testing"
 	"time"
 
@@ -222,5 +224,53 @@ func TestServeStopsHTTPServersWithTheDrain(t *testing.T) {
 		t.Fatal("the HTTP server must be stopped when Serve returns")
 	} else if errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("the HTTP server must refuse, not hang: %v", err)
+	}
+}
+
+// B555: a plugin's main calls Run, which drains on SIGTERM: health goes
+// NOT_SERVING, the call in flight finishes, a new call is still answered
+// during the delay, and Run returns nil.
+func TestRunDrainsOnSIGTERM(t *testing.T) {
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &blocking{entered: make(chan struct{}, 8), release: make(chan struct{})}
+	gs := grpc.NewServer()
+	pluginv1.RegisterDetectorServer(gs, b)
+	stopped := make(chan error, 1)
+	go func() {
+		stopped <- Drain{Delay: 300 * time.Millisecond, Grace: time.Minute}.Run("test-plugin", gs, lis)
+	}()
+	s := &served{blocking: b, addr: lis.Addr().String()}
+	s.conn = s.dial(t)
+	s.watch, err = healthpb.NewHealthClient(s.conn).Watch(context.Background(), &healthpb.HealthCheckRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, err := s.watch.Recv(); err != nil || st.GetStatus() != healthpb.HealthCheckResponse_SERVING {
+		t.Fatalf("before SIGTERM: %v %v", st, err)
+	}
+	inflight := call(s.conn)
+	<-b.entered
+	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	s.notServing(t)
+	fresh := call(s.dial(t)) // a caller that resolved the pod late, during the delay
+	<-b.entered
+	close(b.release)
+	for _, c := range []chan error{inflight, fresh} {
+		if err := <-c; err != nil {
+			t.Fatalf("a call during the drain must be answered: %v", err)
+		}
+	}
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after the drain")
 	}
 }

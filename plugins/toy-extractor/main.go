@@ -9,8 +9,6 @@ import (
 	"os"
 
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/health"
-	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 	"github.com/ayege/cigua/plugins/toy-extractor/toy"
@@ -19,6 +17,7 @@ import (
 
 func main() {
 	addr := flag.String("listen", "127.0.0.1:50071", "listen address")
+	d := pluginserve.DrainFlags(flag.CommandLine)
 	flag.Parse()
 	lis, err := net.Listen("tcp", *addr)
 	if err != nil {
@@ -30,7 +29,8 @@ func main() {
 	}
 	s := grpc.NewServer(opts...)
 	pluginv1.RegisterExtractorServer(s, toy.Server{})
-	healthpb.RegisterHealthServer(s, health.NewServer())
 	log.Printf("toy-extractor listening on %s (%s)", lis.Addr(), mode)
-	log.Fatal(s.Serve(lis))
+	if err := d.Run("toy-extractor", s, lis); err != nil {
+		log.Fatal(err)
+	}
 }

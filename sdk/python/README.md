@@ -83,6 +83,12 @@ new connection, so rotation needs no restart; a bad setting stops the plugin
 at start. Without `CIGUA_TLS_CERT` it serves plaintext, for loopback.
 `build_server(..., env=...)` takes the variables from a mapping in tests.
 
+On SIGTERM or SIGINT `serve` and `serve_extractor` drain (B555): they keep
+answering for `drain_delay` seconds (5), then refuse new calls and let the
+calls in flight finish for up to `grace` seconds (10), then cut them; a second
+signal ends the process at once. Keep the pod's `terminationGracePeriodSeconds`
+above their sum. Unlike the Go plugins, they report no gRPC health status.
+
 Check it with `cigua plugin verify --endpoint localhost:50051`. Over mTLS,
 add `--tls --identity PLUGIN_ID --tls-cert CERT --tls-key KEY --tls-bundle CA`.
 

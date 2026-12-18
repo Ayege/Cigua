@@ -22,7 +22,12 @@
   plaintext otherwise, which the guard accepts on loopback and Unix sockets
   only. The files are read again on every handshake. It imports only
   `adapters/outbound/credentials/mtls` (standard library and `core/domain`),
-  so a plugin with its own module stays small. Walkthrough:
+  so a plugin with its own module stays small. `pluginserve.DrainFlags` and
+  `Drain.Run(name, s, lis)` serve the gRPC server and its health service until
+  SIGTERM or SIGINT, then stop as a rollout needs (B99, B352, B555): NOT_SERVING
+  and still answering for `-drain-delay` (5s), then refusing new calls and
+  letting calls in flight finish for up to `-grace` (10s); `Drain.Serve` takes a
+  context and HTTP servers to stop with it (the guard's). Walkthrough:
   [guide 14](../../docs/guides/14-write-a-go-detector-plugin.md).
 
 ```go

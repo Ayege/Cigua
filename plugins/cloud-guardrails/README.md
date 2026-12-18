@@ -247,5 +247,6 @@ On SIGTERM or SIGINT the plugin:
 A second signal ends the process at once. Keep the pod's
 `terminationGracePeriodSeconds` above `-drain-delay` plus `-grace` (15s with
 the defaults; the Kubernetes default is 30s). `-drain-delay 0` refuses new
-calls at once, as before. The guard drains the same way (`internal/drain`,
-B352).
+calls at once, as before. The guard and every Go plugin (`coraza-detector`, `toy-detector`,
+`toy-extractor`) drain the same way (`sdk/go/pluginserve`, B352, B555), and the
+Python SDK's `serve` and `serve_extractor` do too (`drain_delay`, `grace`).

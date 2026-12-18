@@ -31,7 +31,7 @@ import grpc
 from cigua.plugin.v1 import plugin_pb2 as pb
 from cigua.plugin.v1 import plugin_pb2_grpc as pbg
 
-from . import _tls
+from . import _drain, _tls
 
 log = logging.getLogger("cigua_sdk")
 
@@ -215,15 +215,18 @@ def build_extractor_server(extractor: Extractor, address: str = "127.0.0.1:50071
 
 
 def serve_extractor(extractor: Extractor, address: str = "127.0.0.1:50071", workers: int = 4,
-                    env: Mapping[str, str] | None = None) -> None:
-    """Serve the extractor until interrupted: mTLS from the CIGUA_TLS_*
+                    env: Mapping[str, str] | None = None,
+                    drain_delay: float = _drain.DRAIN_DELAY, grace: float = _drain.GRACE) -> None:
+    """Serve the extractor until SIGTERM or SIGINT, then drain it (B555): it keeps
+    answering for ``drain_delay`` seconds, then refuses new calls and lets
+    those in flight finish for up to ``grace`` seconds. mTLS from the CIGUA_TLS_*
     files (ADR-0046 decision 1), or plaintext, which the guard accepts on
     loopback and Unix sockets only."""
     env = os.environ if env is None else env
     server, port = build_extractor_server(extractor, address, workers, env)
     server.start()
     log.info("%s listening on port %d (%s)", extractor.name, port, "mTLS" if env.get(_tls.ENV_CERT) else "plaintext")
-    server.wait_for_termination()
+    _drain.run(server, extractor.name, drain_delay, grace)
 
 
 # --- process isolation ------------------------------------------------------

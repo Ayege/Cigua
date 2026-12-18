@@ -51,7 +51,7 @@ type API struct {
 	// last refused reload and coverage gaps (ADR-0045). Optional.
 	Ready func() map[string]any
 	// Draining is closed when the process starts to drain (SIGTERM, the
-	// context internal/drain's Serve ends on): from then on GET /readyz
+	// context pluginserve.Drain's Serve ends on): from then on GET /readyz
 	// answers 503 "draining", while calls are still answered for the drain
 	// delay (B554). Nil: never.
 	Draining <-chan struct{}

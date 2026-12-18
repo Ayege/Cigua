@@ -11,11 +11,11 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
-	"github.com/ayege/cigua/internal/drain"
+	"github.com/ayege/cigua/sdk/go/pluginserve"
 )
 
 // Serve answers Detect and health checks until its context ends, then stops
-// as its drain says (the drain itself is tested in internal/drain).
+// as its drain says (the drain itself is tested in sdk/go/pluginserve).
 func TestServeServesTheDetectorUntilItsContextEnds(t *testing.T) {
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -27,7 +27,7 @@ func TestServeServesTheDetectorUntilItsContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stopped := make(chan error, 1)
-	go func() { stopped <- Serve(ctx, lis, (&logs{}).server(toxic), drain.Drain{Grace: time.Second}) }()
+	go func() { stopped <- Serve(ctx, lis, (&logs{}).server(toxic), pluginserve.Drain{Grace: time.Second}) }()
 	conn, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		t.Fatal(err)
