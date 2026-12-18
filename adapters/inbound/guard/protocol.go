@@ -25,6 +25,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -679,6 +680,19 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 	}
 }
 
+// markup reports a part that is HTML: declared text/html or
+// application/xhtml+xml, or bytes that sniff as HTML under any label
+// (app.SniffMediaType). A reader renders it, so an element a style hides is
+// in the text it reads: only an extractor that parses HTML tells hidden text
+// from visible (CG-PI-005, B400).
+func markup(data []byte, mediaType string) bool {
+	switch app.SniffMediaType(data, mediaType) {
+	case "text/html", "application/xhtml+xml":
+		return true
+	}
+	return false
+}
+
 // knownFormat reports bytes a content sniffer recognizes as a binary file
 // format (an image, audio, video, a font, a PDF, an archive): not unknown
 // binary, and not text (plain, HTML, XML), which a reader reads as text.
@@ -692,14 +706,15 @@ func knownFormat(b []byte) bool {
 // and text under a binary media type, or in a binary format a sniffer
 // knows, is both, so a label neither hides text from the detectors nor
 // keeps a document (an SVG, an ASCII PDF, an image with long text chunks)
-// from its extractor (B62, B360). Bytes that are UTF-16 or UTF-32 text as
+// from its extractor (B62, B360). HTML (markup) is both too: its hidden
+// elements are an extractor's to find (B400). Bytes that are UTF-16 or UTF-32 text as
 // wideText reads them are a part whose text is inspected decoded (B361);
 // they are not reported as text, so the callers that read bytes of no known
 // format as written still do. Decoded bytes cannot be written back in
 // place: no setter, so a redaction of them becomes a block.
 func (p *parsed) addDecoded(dir domain.Direction, role, mediaType string, data []byte) bool {
 	text := isText(data)
-	part := !text || binaryMedia(mediaType) || knownFormat(data)
+	part := !text || binaryMedia(mediaType) || knownFormat(data) || markup(data, mediaType)
 	seg := segment{dir: dir, role: role, text: string(data), origin: p.origin}
 	if part {
 		seg.ofPart = len(p.parts) + 1 // the part added below

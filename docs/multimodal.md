@@ -33,6 +33,14 @@ runs the whole path locally with the toy extractor.
   type (an SVG, an ASCII PDF), or in a binary format the sniffer knows, it
   is also a part for the extractor, as an upload is (B62). Binary bytes
   labeled `text/plain` are still an image: the sniffed type wins.
+- HTML is both too (B400): a payload declared `text/html` or
+  `application/xhtml+xml`, or whose bytes sniff as HTML under any label (a
+  file declared `text/plain` that starts with `<!doctype html>`, `<html>` and
+  the like, also after white space or a byte order mark), is inspected as
+  text and is a part for the extractor, so an element a style hides is
+  found and CG-PI-005 can fire. When no extractor serves HTML, the part is
+  unresolved (flagged in a prompt, blocked in a tool result). HTML in a
+  plain JSON string is text only: it is not a file.
 - An upload (not JSON) whose bytes are neither text nor a binary format
   the sniffer knows, and are not declared as one, is inspected as text as
   well as a part: a lenient reader reads the text in it (B360). A declared

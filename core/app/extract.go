@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -136,6 +137,10 @@ var signedTypes = map[string]bool{
 	"image/gif": true, "image/webp": true, "image/bmp": true, "image/x-bmp": true, "image/x-ms-bmp": true,
 }
 
+// utf8BOM starts a UTF-8 file some editors and exporters write; the sniffer
+// reads text after it as plain, whatever the text is (B400).
+var utf8BOM = []byte("\xef\xbb\xbf")
+
 // SniffMediaType returns the media type of data. The sniffed type wins over
 // the declared one, so a PDF labeled "image/png" still reaches the document
 // extractor. The declared type is kept only when sniffing is generic and the
@@ -144,7 +149,7 @@ var signedTypes = map[string]bool{
 // format the sniffer knows, declared as one it does verify (signedTypes),
 // are application/octet-stream: the label hides nothing (B435).
 func SniffMediaType(data []byte, declared string) string {
-	sniffed := baseType(http.DetectContentType(data))
+	sniffed := baseType(http.DetectContentType(bytes.TrimPrefix(data, utf8BOM)))
 	declared = baseType(declared)
 	switch sniffed {
 	case "application/zip":
@@ -156,7 +161,15 @@ func SniffMediaType(data []byte, declared string) string {
 		if declared != "" && !strings.HasPrefix(declared, "text/") && !signedTypes[declared] {
 			return declared // unknown binary: trust the declaration, the extractor validates it
 		}
-	case "text/plain", "text/xml", "text/html":
+	case "text/html":
+		// A file declared plain text whose bytes are HTML is HTML: a reader
+		// renders it and an extractor that reads HTML finds its hidden
+		// elements (B400).
+		if declared == "text/plain" {
+			return sniffed
+		}
+		fallthrough
+	case "text/plain", "text/xml":
 		if strings.HasPrefix(declared, "text/") || strings.HasSuffix(declared, "+xml") || declared == "application/json" {
 			return declared
 		}

@@ -5,6 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (B400)
+
+- An HTML attachment (declared `text/html` or `application/xhtml+xml`, or
+  bytes that sniff as HTML, also under `text/plain` or after a byte order
+  mark) is now a part for the extractors as well as text, so the hidden
+  element check runs and CG-PI-005 can fire; with no extractor for HTML the
+  part is unresolved (flagged in a prompt, blocked in a tool result). HTML in
+  a plain JSON string stays text only.
+
 ### Fixed (B524)
 
 - The credential broker trims a client secret file and a JWT-SVID file with
