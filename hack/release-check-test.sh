@@ -139,6 +139,65 @@ name="an example in a file added under actions/ is checked too"; check refused
 restore; mkdir -p "$work/tree/actions/tests"; echo 'CIGUA_VERSION=1.2.3 in a fixture' >"$work/tree/actions/tests/x.sh"; rc v7.8.9
 name="the tests of actions/ may use any version"; check passes
 
+# --- release-archive-check.sh ---------------------------------------------------
+echo "==> release-archive-check.sh (B369)"
+arch() { sh "$repo/hack/release-archive-check.sh" "$work/dist" >"$work/stdout" 2>"$work/stderr"; }
+# dist [OMIT]: archives as goreleaser writes them, without the path OMIT in the linux_amd64 one.
+dist() {
+  rm -rf "$work/dist" "$work/pl"; mkdir -p "$work/dist" "$work/pl/plugins/pickle-scanner"
+  for os in linux darwin windows; do for a in amd64 arm64; do
+    x=; [ "$os" = windows ] && x=.exe
+    (cd "$work/pl" && : >"cigua$x" && : >"cigua-agent-config-scanner$x" && : >plugins/pickle-scanner/scanner.py)
+    files="cigua$x cigua-agent-config-scanner$x plugins/pickle-scanner/scanner.py"
+    if [ "$os-$a" = linux-amd64 ] && [ -n "${1:-}" ]; then files=$(printf '%s\n' $files | grep -vxF "$1" | tr '\n' ' '); fi
+    (cd "$work/pl" && tar -czf "$work/dist/cigua_1.2.3_${os}_$a.tar.gz" $files)
+  done; done
+}
+dist
+name="an archive set with the required paths passes"; status=0; arch || status=$?; check [ "$status" = 0 ]
+for p in cigua cigua-agent-config-scanner plugins/pickle-scanner/scanner.py; do
+  dist "$p"; status=0; arch || status=$?
+  name="an archive without $p fails"; check [ "$status" != 0 ]
+  name="  and names it"; check grep -qF "does not contain $p" "$work/stderr"
+done
+dist; rm "$work/dist/cigua_1.2.3_darwin_arm64.tar.gz"; status=0; arch || status=$?
+name="a missing platform archive fails"; check [ "$status" != 0 ]
+name="  and names it"; check grep -qF "darwin_arm64" "$work/stderr"
+dist; cp "$work/dist/cigua_1.2.3_linux_arm64.tar.gz" "$work/dist/cigua_1.2.4_linux_arm64.tar.gz"; status=0; arch || status=$?
+name="two archives for one platform fail (the installer needs one)"; check [ "$status" != 0 ]
+dist; rm "$work/dist/"*; status=0; arch || status=$?
+name="an empty dist fails"; check [ "$status" != 0 ]
+rm -rf "$work/dist"; status=0; arch || status=$?
+name="a missing dist fails"; check [ "$status" != 0 ]
+# "./cigua" or a wrapping directory is not what the installer extracts.
+dist; rm -rf "$work/pl2"; mkdir -p "$work/pl2/cigua_1.2.3_linux_amd64/plugins/pickle-scanner"
+(cd "$work/pl2/cigua_1.2.3_linux_amd64" && : >cigua && : >cigua-agent-config-scanner && : >plugins/pickle-scanner/scanner.py)
+(cd "$work/pl2" && tar -czf "$work/dist/cigua_1.2.3_linux_amd64.tar.gz" cigua_1.2.3_linux_amd64)
+status=0; arch || status=$?
+name="archives wrapped in a directory fail"; check [ "$status" != 0 ]
+dist; (cd "$work/pl" && tar -czf "$work/dist/cigua_1.2.3_linux_amd64.tar.gz" ./cigua ./cigua-agent-config-scanner ./plugins/pickle-scanner/scanner.py)
+status=0; arch || status=$?
+name="entries named with a leading ./ fail"; check [ "$status" != 0 ]
+dist; printf 'not a tar' >"$work/dist/cigua_1.2.3_linux_amd64.tar.gz"; status=0; arch || status=$?
+name="an archive that cannot be read fails"; check [ "$status" != 0 ]
+# One list of paths: the installer extracts what the check requires.
+inst=$repo/actions/install-cigua.sh
+for p in $(sh "$repo/hack/release-archive-check.sh" --paths); do
+  case $p in
+    */*) name="the installer extracts $p"; check sh -c "grep -qxF 'pickle=$p' '$inst'" ;;
+    *) name="the installer extracts $p"; check sh -c "grep -E '^tar -xzof .* $p( |\$)' '$inst' || grep -E '^tar -xzof .*[ ]$p[ ]' '$inst'" ;;
+  esac
+done
+name="goreleaser puts the scanner in the archive at the same path"; check sh -c "grep -qE 'files: \[.*plugins/pickle-scanner/scanner.py' '$repo/.goreleaser.yaml'"
+for j in binaries snapshot; do
+  job_text=$(awk -v n="$j" '$0 == "  " n ":" { on = 1; next } /^  [a-z][a-z-]*:/ { on = 0 } on' "$repo/.github/workflows/release.yml")
+  gr=$(printf '%s\n' "$job_text" | grep -n 'goreleaser/goreleaser-action@' | head -1 | cut -d: -f1)
+  ck=$(printf '%s\n' "$job_text" | grep -n 'release-archive-check.sh' | head -1 | cut -d: -f1)
+  name="$j lists the archives after goreleaser built them"; check [ -n "$gr" ] && [ -n "$ck" ] && [ "$ck" -gt "$gr" ]
+done
+job_text=$(awk '$0 == "  binaries:" { on = 1; next } /^  [a-z][a-z-]*:/ { on = 0 } on' "$repo/.github/workflows/release.yml")
+name="the release job checks the archives before it attests them"; check [ "$(printf '%s\n' "$job_text" | grep -n 'release-archive-check.sh' | head -1 | cut -d: -f1)" -lt "$(printf '%s\n' "$job_text" | grep -n 'attest-build-provenance' | head -1 | cut -d: -f1)" ]
+
 # --- release-image.sh, with a stub docker --------------------------------------
 echo "==> release-image.sh"
 mkdir -p "$work/stubs"
