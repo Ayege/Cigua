@@ -21,6 +21,7 @@ A change without the doc update is not finished.
 
 - `make ci`: vet, arch-lint, maturity-gate, backlog-check, fuzz-gate, sdk-check, build, tests (same as CI)
 - Backlog rows: `go run ./hack/backlog show B<n>...` or `batch <n>`; do not read `docs/backlog.md` whole
+- `make test-changed`: vet, test and lint only the packages a change affects (changed packages and their dependents), plus the check that owns each changed path; `make ci` stays the full gate that CI runs
 - `make lint`: golangci-lint with depguard layer rules
 - New dependency: add it to `hack/maturity-gate/allowlist.txt` (with an ADR if
   it is CNCF Incubating) before adding it to `go.mod`.

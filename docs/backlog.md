@@ -66,6 +66,12 @@ the maintainer; one that needs a cluster, an account, a Bench run or a
 document that is not in the repository goes to the blocked rows at once, not
 through a fix session that can only leave it open.
 
+**Testing a change.** A session runs `make test-changed`, not `make ci`: it
+vets, tests and lints the packages the change touches and every package that
+depends on them, and runs the check that owns each changed path outside Go
+(chart scripts, policy tests, the Python suites, this file's check). The
+whole suite runs in CI on every push, and here before a push.
+
 **Batches**, three or four rows per prompt with a high row, six without:
 
 1. Package runners and scanners: B414, B416, B417, B418, B376, B415, B561,

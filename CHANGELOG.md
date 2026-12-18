@@ -284,6 +284,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - Backlog rows rated high are fixed on the strongest model, and the rules
   line tells every session to look for an existing helper before writing
   one and to test each fix against a hostile input.
+- `make test-changed` (`hack/affected`) runs the checks one change can
+  break: vet, tests and lint for the changed Go packages and the packages
+  that depend on them, and the check that owns each changed path outside
+  Go. Backlog sessions run it in place of `make ci`, which CI still runs
+  whole on every push.
 - Backlog sessions commit each row as soon as its tests pass and do not
   refactor code a fix does not need; an audit reports, and does not make, a
   change that needs more than three files outside the audited commits.

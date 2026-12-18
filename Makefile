@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: generate sdk sdk-check reference reference-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate backlog-check fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate perf-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-images actions-test unicode-check test-fips-only
+.PHONY: generate sdk sdk-check reference reference-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate backlog-check test-changed fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate perf-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-images actions-test unicode-check test-fips-only
 
 # Build tools are pinned: the generated-code check (make generate && git diff
 # --exit-code), the contract gate and the linters must not change their verdict
@@ -77,6 +77,13 @@ maturity-gate:
 # works"): rated rows, no new low row, batches that name open rows only.
 backlog-check:
 	$(GO) run ./hack/backlog check
+
+# The checks one change can break, and only those: the changed packages and
+# every package that depends on them, plus the check that owns each changed
+# path outside Go (hack/affected). BASE is what the change is compared with.
+BASE ?= main
+test-changed:
+	$(GO) run ./hack/affected -base $(BASE)
 
 fmt:
 	gofmt -w .
