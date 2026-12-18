@@ -44,6 +44,10 @@ type CoverageFiles struct {
 	// entry here, when it has one: the operator cannot call the chart's
 	// plugins, but the guards can (B575). Nil: no claim is read.
 	Published func(ctx context.Context) (map[string]ports.DetectorAnswer, error)
+	// NoReasoningBinding says the guard runs with -reasoning-bind=false
+	// (read from its GET /v1/status, ADR-0074): CG-AG-009 then has no
+	// control (B247). False: the guard's default, binding on.
+	NoReasoningBinding bool
 }
 
 // probeTimeout bounds one plugin's answer in ProbeDetectors.
@@ -144,8 +148,13 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 		in.Deterministic["CG-AG-001"] = "flow (ADR-0016)"
 	}
 	// The guard binds encrypted reasoning items by default (-reasoning-bind,
-	// B208, ADR-0049).
-	in.Deterministic["CG-AG-009"] = "reasoning binding (guard)"
+	// B208, ADR-0049); a guard that reports it off has no control for the
+	// id (B247).
+	if f.NoReasoningBinding {
+		in.Unresolved["CG-AG-009"] = "the guard runs with -reasoning-bind=false: encrypted reasoning items are not bound"
+	} else {
+		in.Deterministic["CG-AG-009"] = "reasoning binding (guard)"
+	}
 	// The guard reports provider-held history to a profile that lists it
 	// (B25).
 	in.Deterministic[domain.DetectionProviderHistory] = "provider-held history (guard)"

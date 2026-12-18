@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -121,5 +122,61 @@ func TestCoverageScanAPIDoesNotFollowARedirect(t *testing.T) {
 		"coverage", "--config", coverageConfig(t), "--bench", "", "--plugin-index", "", "--scan-api", redirect.URL)
 	if code != 2 || leaked.Load() || strings.Contains(out, "CG-TOX-001") {
 		t.Fatalf("redirect: exit %d leaked=%v\n%s", code, leaked.Load(), out)
+	}
+}
+
+// B247: CG-AG-009 is deterministic only while the guard binds reasoning
+// items; with --scan-api the guard's reasoning_bind decides, without it the
+// output says the binding was assumed on.
+func TestCoverageReadsTheGuardsReasoningBinding(t *testing.T) {
+	base := []string{"coverage", "--config", coverageConfig(t), "--bench", "", "--plugin-index", "", "--format", "json"}
+	row := func(out string) (string, string) {
+		t.Helper()
+		var rep struct {
+			Rows []struct {
+				ID, Status, Reason string
+			} `json:"rows"`
+			Guard struct {
+				Source        string `json:"source"`
+				ReasoningBind bool   `json:"reasoning_bind"`
+			} `json:"guard"`
+		}
+		if err := json.Unmarshal([]byte(out[strings.Index(out, "{"):]), &rep); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		for _, r := range rep.Rows {
+			if r.ID == "CG-AG-009" {
+				return r.Status, rep.Guard.Source
+			}
+		}
+		t.Fatalf("no CG-AG-009 row\n%s", out)
+		return "", ""
+	}
+	key := map[string]string{"CIGUA_QUERY_KEY": "qtok"}
+	for _, tc := range []struct {
+		name         string
+		args         []string
+		status, from string
+	}{
+		{"assumed", nil, "deterministic", "assumed"},
+		{"bound", []string{"--scan-api", statusGuard(t, httpapi.DeploymentStatus{DefaultProfile: "default", ReasoningBind: true})}, "deterministic", "scan-api"},
+		{"not bound", []string{"--scan-api", statusGuard(t, httpapi.DeploymentStatus{DefaultProfile: "default"})}, "not-covered", "scan-api"},
+	} {
+		code, out := runCLIEnv(t, key, append(base, tc.args...)...)
+		if code != 0 {
+			t.Fatalf("%s: exit %d\n%s", tc.name, code, out)
+		}
+		if st, from := row(out); st != tc.status || from != tc.from {
+			t.Errorf("%s: CG-AG-009 %s from %s, want %s from %s", tc.name, st, from, tc.status, tc.from)
+		}
+	}
+	code, out := runCLI(t, base[:len(base)-2]...)
+	if code != 0 || !strings.Contains(out, "reasoning binding on") || !strings.Contains(out, "assumed") {
+		t.Fatalf("table: exit %d\n%s", code, out)
+	}
+	u := statusGuard(t, httpapi.DeploymentStatus{DefaultProfile: "default"})
+	code, out = runCLIEnv(t, key, append(base[:len(base)-2], "--scan-api", u)...)
+	if code != 0 || !strings.Contains(out, "reasoning binding off") || !strings.Contains(out, "-reasoning-bind=false") {
+		t.Fatalf("table, not bound: exit %d\n%s", code, out)
 	}
 }

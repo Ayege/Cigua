@@ -29,6 +29,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   redirect stops the report. Without the flag it rates the profile named
   `default` as before and says in its output that it assumed so. The
   console half stays open.
+- B247 (CLI side): with `--scan-api`, `cigua coverage` rates CG-AG-009
+  deterministic only when the guard reports `reasoning_bind`, and not
+  covered (with the reason) for a guard run with `-reasoning-bind=false`;
+  the JSON output carries the settings used under `guard` (`source`
+  `assumed` or `scan-api`). The console's Detectors page still counts the
+  id as not measured: that half stays open.
 
 ### Security (guard readiness, 2026-12-18)
 

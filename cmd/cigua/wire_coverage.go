@@ -40,11 +40,14 @@ type guardSettings struct {
 	// Source is "scan-api" when read from the guard, "assumed" otherwise.
 	Source         string `json:"source"`
 	DefaultProfile string `json:"default_profile"`
+	// ReasoningBind is -reasoning-bind: CG-AG-009 is deterministic only
+	// while it is on (B247).
+	ReasoningBind bool `json:"reasoning_bind"`
 }
 
 // assumedGuard is what a report without --scan-api assumes: the guard's
 // defaults.
-var assumedGuard = guardSettings{Source: "assumed", DefaultProfile: "default"}
+var assumedGuard = guardSettings{Source: "assumed", DefaultProfile: "default", ReasoningBind: true}
 
 // readGuard reads the guard's settings from its GET /v1/status with a
 // query key (CIGUA_QUERY_KEY), else an approver key (CIGUA_APPROVER_KEY).
@@ -66,7 +69,7 @@ func readGuard(ctx context.Context, env *cli.Env, api string) (guardSettings, er
 	if st.DefaultProfile == "" {
 		return guardSettings{}, fmt.Errorf("--scan-api: the guard's status names no default profile")
 	}
-	return guardSettings{Source: "scan-api", DefaultProfile: st.DefaultProfile}, nil
+	return guardSettings{Source: "scan-api", DefaultProfile: st.DefaultProfile, ReasoningBind: st.ReasoningBind}, nil
 }
 
 type stringVarer interface {
@@ -93,7 +96,7 @@ func runCoverage(ctx context.Context, env *cli.Env, args []string) int {
 	format := fs.String("format", "table", "`FORMAT`: table|json")
 	fs.StringVar(&o.require, "require", "", "exit 1 when an id at or above this `SEVERITY` is not covered (critical|high|medium)")
 	fs.BoolVar(&o.probe, "probe", false, "ask each Detector plugin of --plugins to describe itself: one that does not answer is rated as configured only")
-	fs.StringVar(&o.scanAPI, "scan-api", "", "cigua-guard Scan API `URL`: read the default profile the guard runs from its GET /v1/status (key: CIGUA_QUERY_KEY, else CIGUA_APPROVER_KEY); without it the profile named default is assumed")
+	fs.StringVar(&o.scanAPI, "scan-api", "", "cigua-guard Scan API `URL`: read the default profile the guard runs and whether it binds reasoning items from its GET /v1/status (key: CIGUA_QUERY_KEY, else CIGUA_APPROVER_KEY); without it the profile named default and -reasoning-bind on are assumed")
 	if _, err := cli.Parse(fs, args); err != nil {
 		return 2
 	}
@@ -213,6 +216,11 @@ func printGuard(env *cli.Env, o coverageOpts) {
 	if o.profile != "" {
 		prof = "profile " + o.profile + " (--profile)"
 	}
+	if o.guard.ReasoningBind {
+		prof += ", reasoning binding on (CG-AG-009 deterministic)"
+	} else {
+		prof += ", reasoning binding off (-reasoning-bind=false: CG-AG-009 not covered)"
+	}
 	if o.guard.Source == "scan-api" {
 		fmt.Fprintf(env.Out, "\nGuard settings read from the guard (GET /v1/status): %s.\n", prof)
 		return
@@ -261,7 +269,8 @@ func coverageReport(ctx context.Context, env *cli.Env, o coverageOpts) (app.Cove
 	} else if name != "default" {
 		return app.CoverageReport{}, fmt.Errorf("the guard runs default profile %q, which --config does not hold: pass the guard's configuration directory", name)
 	}
-	files := wiring.CoverageFiles{Plugins: o.plugins, Index: wiring.PluginIndexPath(o.index), Scorecards: wiring.ScorecardDir(o.bench)}
+	files := wiring.CoverageFiles{Plugins: o.plugins, Index: wiring.PluginIndexPath(o.index), Scorecards: wiring.ScorecardDir(o.bench),
+		NoReasoningBinding: !gs.ReasoningBind}
 	if o.probe {
 		files.Probe = wiring.ProbeDetectors
 	}

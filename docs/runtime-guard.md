@@ -1041,8 +1041,11 @@ header name, URL or key id:
 `cigua coverage --scan-api URL` rates the profile the guard reports in
 `default_profile` (key: `CIGUA_QUERY_KEY`, else `CIGUA_APPROVER_KEY`;
 https, or http to loopback, and no redirect is followed); a name its
-`--config` does not hold stops the report (B309). Without the flag it rates
-the profile named `default` and says so in its output.
+`--config` does not hold stops the report (B309). It rates CG-AG-009
+deterministic only when `reasoning_bind` is true, and not covered when the
+guard runs with `-reasoning-bind=false` (B247). Without the flag it rates
+the profile named `default` with reasoning binding on, and says in its
+output that it assumed both.
 
 ## Scan API authentication
 
