@@ -134,3 +134,17 @@ A request with the attribute `mask_only=true` runs only Presidio and
 returns the content with personal data, names and places masked; `cigua
 feedback` uses it before a reported prompt is stored (ADR-0035).
 `asr-extractor` and `garak` are `community` until they have scorecards.
+
+## Third-party test fixtures
+
+`pickle-scanner/test_scanner.py` holds the chat templates of 21 published
+models, copied verbatim from Hugging Face on 2026-12-18, to check that the
+template reader does not flag them. Each comes from a model repository under
+Apache-2.0 or MIT, as its model card stated on that date, and stays under that
+licence:
+
+- Apache-2.0: `teknium/OpenHermes-2.5-Mistral-7B`, `TinyLlama/TinyLlama-1.1B-Chat-v1.0`, `unsloth/mistral-7b-instruct-v0.3`, `unsloth/Mistral-Nemo-Instruct-2407`, `Qwen/Qwen2.5-7B-Instruct`, `Qwen/Qwen3-8B`, `HuggingFaceTB/SmolLM2-1.7B-Instruct`, `ibm-granite/granite-3.1-8b-instruct`, `NousResearch/Hermes-2-Pro-Mistral-7B`, `ibm-granite/granite-3.3-2b-instruct`, `HuggingFaceTB/SmolLM3-3B`, `mistralai/Mistral-Small-3.1-24B-Instruct-2503`, `Qwen/QwQ-32B`, `allenai/OLMo-2-1124-7B-Instruct`
+- MIT: `HuggingFaceH4/zephyr-7b-beta`, `microsoft/Phi-3-mini-4k-instruct`, `microsoft/phi-4`, `microsoft/Phi-4-mini-instruct`, `deepseek-ai/DeepSeek-R1`, `meetkai/functionary-small-v3.2`, `microsoft/Phi-4-reasoning`
+
+Templates of models under the Llama, Gemma or a non-commercial licence are not
+copied into the repository; test against those from a local download.

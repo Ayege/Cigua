@@ -5,6 +5,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (test fixtures, 2026-12-18)
+
+- The pickle scanner's 21 chat-template fixtures now come only from model
+  repositories under Apache-2.0 or MIT: the three Llama templates, the two
+  Gemma templates, the Hermes template taken from a Llama-licensed repository
+  and the Cohere Command R template (non-commercial) are replaced by Hermes 2
+  Pro on Mistral (the same text, from an Apache-2.0 repository), Granite 3.3,
+  SmolLM3, Mistral Small 3.1, QwQ, OLMo 2 and Phi-4-reasoning.
+  `plugins/README.md` lists every source with its licence.
+- Backlog row B654: the template reader flags Granite 4.0's published
+  template since the B565 change; found while choosing the replacements.
+
 ### Changed (first-release plan and scanner close-out, 2026-12-18)
 
 - The backlog's "First release (v0.1): must have" is rewritten: v0.1 is the
