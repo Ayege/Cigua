@@ -63,13 +63,13 @@ before it is merged.
    B540, B542.
 6. Release, CI and supply chain: B126, B404, B463, B481, B517, B539, B369,
    B389, B429, B443, B556.
-7. Kubernetes and operations: B370, B388, B428, B447, B349, B368.
+7. Kubernetes and operations: B370, B388, B428, B447, B558, B559, B560,
+   B349, B368.
 8. Detection quality: B549, B11, B421, B436, B471.
 9. Docs and tests: B528, B412, B433, B446, B520, B521, B538.
 
 Built on branches and waiting for their audit: flow control (B469, B470,
-B473, B374, B375), operator and stores (B537, B342, B343, B344, B350, B454,
-B455, B534). The Console section belongs to the console redesign.
+B473, B374, B375). The Console section belongs to the console redesign.
 
 Closed on 2026-12-03 (ADR-0035 and ADR-0032 amendments): B14 shadow sampling, B15 route on `/v1/scan`, B16 Presidio masking, B18 `bench check --store`; B12, B17 and B20 narrowed. B23: the lifecycle follow-ups were committed.
 
@@ -183,6 +183,8 @@ Closed on 2026-12-17 (backlog review, won't fix): B300 Envoy has no such mechani
 
 Closed on 2026-12-17 (registries, broker and worker): B519 a requested scan that does not complete is a `scan_failed` decision; B372 the broker client uses Go's default transport, https only, and follows no redirect; B526 a failed segment rewrite is tested through a replace hook; B544 OCI whiteouts are applied; B545 identity tokens are exchanged for a pull token; B546 the proxy-side egress rules are documented (CONNECT by checked address is not built, ADR-0037); B464 RedTeamCampaign runs plugin, Bedrock and http targets.
 
+Closed on 2026-12-17 (operator, quarantine, approvals and stores): B537 the ScanPolicy reconciler leaves a policy it does not control alone; B342 hand-made quarantines of every policy namespace apply with shared state; B343 a deleted hand-made quarantine records its release; B350 older ToolApprovals are labelled at guard start; B455 expired approvals are counted; B534 the reasoning stores bound each agent; B454 tool-call sessions are counted once across replicas. Narrowed: B344 (the hold shows in the API, the log and a metric; the console is left).
+
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
 
 | # | Severity | Item | Why it matters | Next step |
@@ -202,6 +204,7 @@ Closed on 2026-12-17 (registries, broker and worker): B519 a requested scan that
 |---|---|---|---|---|
 | B382 | medium | The console's admission table shows a ScanPolicy's spec mode, not whether it is enforced | Without Kyverno the console still says "enforce", the false belief B359 guards against in status | After the console redesign merges, show the Ready reason in the Admission policies table and its export (`KyvernoNotInstalled` as "not enforced") |
 | B451 | medium | The console computes coverage on its own | The console's `BuildCoverage` ignores sources and versions, so it can show other coverage than `cigua coverage` and the operator (core `ComputeCoverage`) | Have the console use `ComputeCoverage` through `CoverageFiles` (console work) |
+| B344 | medium | The console does not show the cold-start quarantine hold | While a guard has not read the quarantine store it blocks every agent; the API, the log and a metric say so since 2026-12-17, but an operator looking at the console sees no quarantine | Show the `GET /v1/quarantine` entry for agent `*` with source `guard` on the access control page |
 | B315 | low | The console sends the person's name inside the approval reason | `consoledata.Source.Decide` sends `"[console:" + user + "] " + reason` to the Scan API, so the reason is never blank there and the console keeps its own "a denial needs a reason" check (`console.go`) beside `app.ErrReasonRequired` | Send the console user as its own field (the Scan API records it beside the approver key) and drop the console's copy of the check |
 | B326 | low | The console and the compliance evidence miss newer campaign fields | `errored` and `library_version` (2026-12-07) are in campaign status and reports but not in the console or `adapters/outbound/evidence` (`CardRedTeam`); a campaign with `spec.targetPlugin` (B464) shows a blank target in the console and is not found by its plugin name | Add both columns, and show and search the plugin name where there is no target URL |
 
@@ -210,7 +213,7 @@ Closed on 2026-12-17 (registries, broker and worker): B519 a requested scan that
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
 | B478 | high | AgentPolicy grant ids lack the namespace | Grant ids are `<policy>/<grant>`, so same-name AgentPolicies in two policy namespaces (ADR-0047) share budgets and B237 collection | Put the namespace in the grant id, with a migration of existing counters |
-| B505 | high | A full sessions bucket disables escalation | The `<bucket>-sessions` stream is bounded by MaxBytes; when full, writes fail and session signals fail open, so a session flood could disable escalation fleet-wide (T166, T246) | Decide the discard policy, add a per-identity cap, and alert on `cigua_session_store_errors_total` |
+| B505 | high | A full sessions bucket disables escalation | The `<bucket>-sessions` stream is bounded by MaxBytes and holds the first-seen session keys too (B454); when a client that opens sessions without end fills it, writes fail and session signals fail open, so escalation is off for every agent (T166, T246, T271) | Decide the discard policy, add a per-identity cap that also counts first-seen keys (as B534 does for reasoning items), and alert on `cigua_session_store_errors_total` |
 | B447 | medium | Kyverno 1.20 status fields are not checked | B384 reads `status.conditionStatus.message` and `.conditions` from the Kyverno 1.19.2 CRD; the pinned chart 3.10.0 (1.20.0) is not in the repo | Check them against the 1.20.0 CRD, and have `hack/e2e/phase3-admission.sh` wait for reason `KyvernoReady` |
 | B448 | medium | Shadow detector plugins count as coverage | `CoverageFiles.Inputs` counts every configured detector, but a shadow detector (ADR-0035) does not decide, so coverage can overstate | Leave shadow plugins out of the detectors, with a test |
 | B452 | medium | The operator rates configured plugins, not plugins that answer | A configured plugin that is down counts as coverage in the PolicyReports | Feed plugin health into the review, or mark such coverage as configured only |
@@ -231,8 +234,6 @@ Closed on 2026-12-17 (registries, broker and worker): B519 a requested scan that
 | B436 | low | Cache tokens are priced at the input price | Cost is an upper bound: cache reads are about 0.1x and writes about 1.25x on Anthropic and Bedrock | Price cache reads and writes from catalog prices |
 | B443 | low | CRD CEL rules have no in-process test | CEL rules are checked offline only by string match and on kind by e2e; the apiextensions-apiserver validator could run them in `go test` | Add it as a test-only import (`k8s.io/apiserver` and `cel-go` as indirect requires, maturity gate first) and cover every CEL rule |
 | B446 | low | Guide and README screenshots are out of date | `docs/assets/guides/01-coverage.png`, `07-overview.png`, `07-detectors.png`, `05-redteam-run.png`, `05-redteam-gate.png` and `docs/assets/console-*.png` show old catalog counts, an old summary line or pages that have changed, while the guide text and its tests are current | Re-render them with the guides' scripts (headless Chrome); the console ones after the console redesign merges |
-| B454 | low | Approvals per session is counted per replica | With several guard replicas and no affinity, sessions are counted more than once and the ratio reads low | Count sessions as first seen in the shared flow store (JetStream) |
-| B455 | low | Expired approvals are not measured | `cigua_approval_wait_seconds` counts decided approvals only, so a slow approver pool shows as fewer observations, not long waits | Add `cigua_approvals_expired_total`, counted when an expired pending approval is found |
 | B471 | low | The AgentDojo replay baseline predates two flow-control changes | `baseline.json` and the harness README were measured before B141 (unsourced ids) and B244 (shell writes) changed what taint mode holds | Run `make agentdojo-gate` (model-free; needs uv and PyPI), review the difference, and update `baseline.json` |
 | B472 | low | Explain views show only the parent | `cigua explain` and the activity explain view do not show the ancestors or the root session B303 records | Add the chain to `adapters/present/activity/explain.go` |
 | B473 | low | Decisions do not record `unsourced_ids` as a field | It appears only in the flow hit text, which makes tuning taint mode hard | Add an indexed decision field if tuning needs it |
@@ -248,8 +249,6 @@ Deferred fixes, then problems noticed while fixing the review's findings and lef
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B342 | high | Hand-made AgentQuarantines outside the guard's namespace are ignored with shared state | The operator renders quarantines from every policy namespace (ADR-0047), but with `state=kubernetes` the guard reads only the store's namespace and does not merge the rendered ones, so such a kill switch silently does nothing (ADR-0027 states the limit) | Merge the rendered CRD source in shared mode, or watch every policy namespace, with a test |
-| B537 | high | The ScanPolicy reconciler takes over an ImageValidatingPolicy it does not own | `ScanPolicyReconciler.apply` overwrites any existing `cigua-<name>` policy and sets itself as controller, so a ScanPolicy author can replace a Kyverno policy they cannot write, and deleting the ScanPolicy then garbage-collects it (T8 residual) | Refuse an existing object without the ScanPolicy's controller reference, as the campaign reconciler's `isOwnedBy` and `NameConflict` do, with a test |
 | B126 | medium | `release.yml` does not check that the installer and templates match the tag | A release cut from a tree whose `install-cigua.sh` differs from the pinned hash, or whose templates still say `0.2.0`, ships an installer that refuses to run or fetches another version | Fail the release job when the hash or the version placeholders do not match the tag |
 | B345 | medium | Other failures still degrade a plugin during bench runs | Since B85 a bench timeout no longer counts, but bench calls that end `unavailable` or with a bad reply still degrade a plugin shared with live traffic | Give bench its own health tracker, or mark bench calls so they are not counted |
 | B346 | medium | Python SDK: hook replies are inspected as text | ADK `after_model_callback`, AutoGen `guard_model_client` replies and CrewAI `after_llm_call` scan reply text only, so media and structure in replies are not inspected | Convert replies with `_scan.converted()` as the requests now are |
@@ -259,10 +258,8 @@ Deferred fixes, then problems noticed while fixing the review's findings and lef
 | B354 | medium | cloud-guardrails: a missing or skipped Model Armor filter fails the whole backend | Since B96 a filter the template lacks fails every id Model Armor checks for the request, not just that filter's id | Report only that filter's id as unchecked and keep the others |
 | B355 | medium | cloud-guardrails: Model Armor injection on a response maps to CG-PI-001 | The catalog lists CG-PI-001 for prompts and CG-PI-003 for tool results and responses; the plugin reports CG-PI-003 only for tool results | Settle the id for a response and align the mapping, the plugin README and the index entry |
 | B555 | medium | Detector plugins other than cloud-guardrails have no drain | `coraza-detector` (its own module, cannot import `internal/`), `toy-detector` and `toy-extractor` refuse calls as soon as they get SIGTERM, so a plugin rollout triggers the route's failure mode and chat routes may fail open | Expose the drain in `sdk/go/pluginserve` and use it in those plugins |
-| B343 | low | A hand-made quarantine that its owner deletes records no release | The decision and audit logs show the quarantine but never its end | Record a release with cause `deleted` when a known entry disappears from the list |
-| B344 | low | The cold-start quarantine hold is invisible | Until the guard has read the quarantine store once it holds every agent identity (B80), but List and the console show nothing, so an operator cannot see why traffic is blocked | Show the hold in List and the console, or log it once per outage |
+| B560 | medium | The audit log says an agent was released while another quarantine still holds it | Two AgentQuarantines name the same agent and one is deleted or expires: the decision and audit logs record `agent.release`, so an operator or a SIEM rule takes the agent as free while the guard still blocks it | Record the release of one entry as such, and `agent.release` only when no live entry is left (`core/app/quarantine.go`) |
 | B349 | low | SIEM rules and runbooks do not mention `<action>.unknown` | Since B91 a Scan API write that fails after its audit record is recorded as `<action>.unknown`, meaning the change may have been made. `docs/compliance.md` explains it, but the alert-rule examples and `docs/operations.md` have no step for it | Add an `.unknown` example to the alert rules and a runbook step in `docs/operations.md` (re-read the resource before acting) |
-| B350 | low | ToolApprovals from before the agent label are not counted toward the cap | B86 lists one agent's approvals by `cigua.dev/agent-hash`; approvals written before the upgrade lack it, so they are not counted until they are updated or age out (one TTL) | Relabel them once at guard start, or document the one-TTL window in the upgrade notes only |
 | B356 | low | cloud-guardrails: Bedrock contextual grounding is sent without a query | `ApplyGuardrail` gets `guard_content` and `grounding_source` but no `query` qualifier, so relevance is judged without the question | Pass the prompt as `query` when the guard sends it with the reply |
 | B357 | low | cloud-guardrails: Azure can report one category twice | Azure's detection message includes the severity, so the same category at two severities in overlapping chunks gives two CG-TOX-001 detections | De-duplicate by id and category per backend, keeping the highest severity |
 | B538 | low | Threat rows T174 to T178 have no "Verified by" column | They have one cell fewer than the table header, so the table renders misaligned and the rows name no tests | Add the column with the tests each mitigation already has |
@@ -378,7 +375,7 @@ The rows below wait on a decision too; O1 covers B306, B247 and B309.
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B534 | medium | One identity can fill the shared reasoning store | The JetStream reasoning store (B227) bounds items store-wide and per (agent, session, model), not per identity: one agent with many sessions or models can fill it, and under a blocking profile other agents' new conversations are flagged until the items expire (T262 residual) | A per-agent counted index beside the store-wide one and a `-reasoning-max-per-agent` flag |
+| B559 | medium | The chart cannot set the reasoning store limits | A busy agent in a chart deployment passes 20,000 live reasoning items: its new items are refused and its requests flagged, or blocked under a blocking profile, and no chart value raises `-reasoning-max-per-agent` or `-reasoning-max-items` | Add `guard.reasoning` values and a `hack/chart-*-test.sh` case |
 | B536 | medium | Evidence and posture do not cover `a2a.delegates` | The evidence bundle lists each AgentPolicy's `allowedPeers` but not its delegates, and no posture rule flags a trust-domain-wide delegate pattern such as `spiffe://td/*` | Add delegates to `adapters/outbound/evidence` and consider a posture warning for trust-domain-wide patterns |
 | B421 | low | No Bench samples for the Cherokee, Coptic and Lisu folds | The guard-bypass suite covers only the Cyrillic, Greek and Armenian folds, so recall and false positives of the new folds are measured by unit tests only | Add attack and genuine-script benign samples to `hack/bench/guard_corpus.py`, regenerate, refresh the scorecard |
 
