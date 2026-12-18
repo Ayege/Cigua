@@ -432,7 +432,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   and six merged into others.
 - `hack/backlog` checks the backlog's format and intake rules in `make ci`
   (`make backlog-check`): rated rows, unique ids, no new row rated low, and
-  batches that name open rows only. `stats`, `show` and `batch` print the
+  batches that name open rows only; a file with no rated row (empty or
+  truncated) fails too. `stats`, `show` and `batch` print the
   counts and single rows, so a session reads the rows it works on and not
   the whole file.
 - Backlog rows rated high are fixed on the strongest model, and the rules

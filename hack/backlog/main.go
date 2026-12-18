@@ -479,6 +479,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "backlog: %s: %v\n", *path, err)
 		return 2
 	}
+	if len(b.rows) == 0 && len(b.problems) == 0 {
+		// A truncated or emptied file has nothing wrong in it and nothing
+		// in it: it must not pass as a clean backlog.
+		b.problems = append(b.problems, "no rated row found: the file is empty, truncated or not a backlog")
+	}
 	if len(b.problems) > 0 {
 		for _, p := range b.problems {
 			fmt.Fprintf(stderr, "%s: %s\n", *path, p)
