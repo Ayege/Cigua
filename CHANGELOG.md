@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog, first release, 2026-12-18)
+
+- The backlog opens with "First release (v0.1): must have": the checklist
+  between main and the first tag (CI running, no high row, the scanner rows,
+  the bench gate, a clean release dry run, public or private, the tag, the
+  README's label), what follows the tag, and what v0.1 ships without.
+
 ### Changed (backlog and roadmap, 2026-12-18)
 
 - Research into the open decisions is recorded where each one lives: O1

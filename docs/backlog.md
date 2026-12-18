@@ -3,6 +3,57 @@
 Defects found while building, with enough context to pick them up. Started
 2026-12-03; rated and split by kind on 2026-12-17.
 
+## First release (v0.1): must have
+
+Added on 2026-12-18. v0.1 is the shift-left release the [roadmap](roadmap.md)
+names: the CLI and the GitHub Action that scan a repository and gate CI. This
+list is what stands between main and that tag. Tick an item in the change
+that finishes it.
+
+**Must have**
+
+- [ ] **CI runs on GitHub.** No workflow has run on the remote since the push
+  of 2026-12-18: the account's billing blocks every job. Owner: the
+  maintainer.
+- [ ] **No open row rated high.** B565 (the chat-template scan can be
+  evaded) is the last one, and it is in the scanning path v0.1 ships.
+- [ ] **The scanner rows rated medium are closed:** B377, B415, B418 and
+  B561.
+- [ ] **`make bench-gate` passes on main** (B615).
+- [ ] **One release dry run is clean** (B284):
+  `gh workflow run release.yml --ref BRANCH -f tag=v0.1.0`. The release
+  workflow has never run, so signing, the archive check and the installer's
+  verification (B125) are unproven; fix what it finds and run it again.
+- [ ] **The repository is public, or v0.1 is declared a private release.**
+  The installer fetches release assets, so outside users cannot install from
+  a private repository. The conditions for going public are on B287; the
+  fixture and the commit trailers were dealt with on 2026-12-18.
+- [ ] **The tag:** the version, release notes taken from the
+  [changelog](../CHANGELOG.md), and digest-pinned image values
+  (`values-digests.yaml`).
+- [ ] **The README says what v0.1 is:** scanning and the CI gate are the
+  release; the runtime guard is a preview. It lists what v0.1 ships without
+  (below).
+
+**After the first tag**
+
+- [ ] The upgrade e2e runs from a release (B38).
+- [ ] The published builtins-seed scorecards are refreshed (B420).
+
+**v0.1 ships without** (none of these blocks a scanning release, and each
+stays stated in the README until it is done)
+
+- The runtime guard proven on a cluster: 25 blocked rows wait on an
+  end-to-end run.
+- Any run against a live vendor: SIEM pipelines, cloud guardrails and cloud
+  posture are tested against fakes (B30, B32, B353).
+- The prompt-injection model: not published, and its false-positive target
+  cannot be tested until the benign suite is larger (roadmap row B632).
+- External review: no audit, OpenSSF Scorecard or second maintainer until
+  the repository is public (B287, B288).
+- The later decision rows (B356, B535, B543, B140) and the console usability
+  features (roadmap rows B618 to B623).
+
 ## How this list works
 
 **What goes where.** The tables by area hold defects that code, tests and
