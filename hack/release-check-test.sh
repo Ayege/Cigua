@@ -18,10 +18,11 @@ sha256() { set -- "$(sha256sum "$1" 2>/dev/null || shasum -a 256 "$1")"; echo "$
 
 # tree: a fresh copy of the files the check reads, in $work/tree.
 tree() {
-  rm -rf "$work/tree"; mkdir -p "$work/tree/deploy/helm/cigua" "$work/tree/sdk/python"
+  rm -rf "$work/tree"; mkdir -p "$work/tree/deploy/helm/cigua" "$work/tree/sdk/python/src/cigua_sdk"
   cp -R "$repo/actions" "$work/tree/actions"
   cp "$repo/deploy/helm/cigua/Chart.yaml" "$work/tree/deploy/helm/cigua/"
   cp "$repo/sdk/python/pyproject.toml" "$work/tree/sdk/python/"
+  cp "$repo/sdk/python/src/cigua_sdk/__init__.py" "$work/tree/sdk/python/src/cigua_sdk/"
 }
 # rc TAG: runs the check on $work/tree; stdout in $work/stdout, stderr in $work/stderr.
 rc() { status=0; sh "$repo/hack/release-check.sh" "$1" "$work/tree" >"$work/stdout" 2>"$work/stderr" || status=$?; }
@@ -42,6 +43,8 @@ for bad in "" v v1 v1.2 1.2.3 vv1.2.3 v01.2.3 v1.2.3+meta v1.2.3- v1.2.3-rc..1 '
   "$(printf 'v1.2.3\nx')" "$(printf 'x\nv1.2.3')" "$(printf 'v1.2.3\nversion=9.9.9')" "v1.2.3-$(printf 'a%.0s' $(seq 1 70))"; do
   rc "$bad"
   name="a tag of shape [$(printf '%s' "$bad" | head -c 30 | tr '\n' '|')] is refused with no output"; check refused
+  # by the shape check itself, not only because no file names that version
+  name="  as a tag of the wrong shape"; check said "tag must look like"
 done
 name="a missing tag is refused"; status=0; sh "$repo/hack/release-check.sh" >"$work/stdout" 2>"$work/stderr" || status=$?; check refused
 
@@ -49,6 +52,7 @@ echo "==> versions"
 tree
 sed -i.bak 's/^appVersion: ".*"/appVersion: "7.8.9"/' "$work/tree/deploy/helm/cigua/Chart.yaml"
 sed -i.bak "s/^version = \".*\"/version = \"7.8.9\"/" "$work/tree/sdk/python/pyproject.toml"
+sed -i.bak 's/^__version__ = ".*"/__version__ = "7.8.9"/' "$work/tree/sdk/python/src/cigua_sdk/__init__.py"
 grep -rl "$appv" "$work/tree/actions" | xargs sed -i.bak "s/$appv/7.8.9/g"
 find "$work/tree" -name '*.bak' -delete
 pin=$(sha256 "$work/tree/actions/install-cigua.sh")
@@ -73,6 +77,11 @@ name="an SDK version other than the tag is refused for a stable tag"; check refu
 name="  and the SDK named"; check said "pyproject.toml"
 restore; rm "$work/tree/sdk/python/pyproject.toml"; rc v7.8.9
 name="a missing pyproject is refused for a stable tag"; check refused
+restore; sed -i.bak 's/^__version__ = ".*"/__version__ = "7.8.8"/' "$work/tree/sdk/python/src/cigua_sdk/__init__.py"; rc v7.8.9
+name="an SDK __version__ other than the tag is refused for a stable tag"; check refused
+name="  and the package named"; check said "__init__.py"
+restore; rm "$work/tree/sdk/python/src/cigua_sdk/__init__.py"; rc v7.8.9
+name="a missing SDK __init__.py is refused for a stable tag"; check refused
 
 echo "==> pre-release tags"
 restore
@@ -123,6 +132,8 @@ restore
 printf '      - uses: some/action@%s # v1.2.3\n' "$(printf 'a%.0s' $(seq 1 40))" >>"$work/tree/actions/scan/action.yml"
 rc v7.8.9
 name="the version comment of a pinned action in actions/ is not an example"; check passes
+restore; printf '  - uses: ayege/cigua/actions/scan@v0.2.0\n' >>"$work/tree/actions/README.md"; rc v7.8.9
+name="a uses: example that names another release by tag fails the release"; check refused
 restore; mkdir -p "$work/tree/actions/new"; echo 'install 0.0.1' >"$work/tree/actions/new/x.yml"; rc v7.8.9
 name="an example in a file added under actions/ is checked too"; check refused
 restore; mkdir -p "$work/tree/actions/tests"; echo 'CIGUA_VERSION=1.2.3 in a fixture' >"$work/tree/actions/tests/x.sh"; rc v7.8.9
@@ -163,6 +174,14 @@ for j in binaries images chart-values; do
   job $j >"$work/job"
   name="$j (it publishes) runs only on a pushed tag"; check grep -q "if: github.event_name == 'push'" "$work/job"
 done
+# A job that does not need check runs whether or not check passed: every job
+# but chart-values (which needs images) waits for it.
+for j in binaries images python-sdk snapshot snapshot-images; do
+  job $j >"$work/job"
+  name="$j needs the check"; check grep -qE '^    needs: \[(check|check, .*|.*, check|.*, check, .*)\]' "$work/job"
+done
+job chart-values >"$work/job"
+name="chart-values needs images, which needs the check"; check grep -q 'needs: \[images\]' "$work/job"
 job python-sdk >"$work/job"
 name="python-sdk runs only on a pushed stable tag"; check grep -q "if: github.event_name == 'push' && needs.check.outputs.prerelease == 'false'" "$work/job"
 name="python-sdk needs the check"; check grep -q "needs: \[check\]" "$work/job"
@@ -182,6 +201,11 @@ for j in images snapshot-images; do
   job $j >"$work/job"
   q=$(grep -n 'docker/setup-qemu-action@' "$work/job" | head -1 | cut -d: -f1); b=$(grep -n 'release-image.sh' "$work/job" | head -1 | cut -d: -f1)
   name="$j sets up QEMU for arm64 before it builds"; check [ -n "$q" ] && [ -n "$b" ] && [ "$q" -lt "$b" ] && grep -q 'platforms: arm64' "$work/job"
+  # The action runs its binfmt image privileged, and the default is a mutable
+  # :latest: pin the image by digest, and take it from the registry, not the
+  # Actions cache.
+  name="$j runs the binfmt image pinned by digest, not from the cache"
+  check sh -c "grep -A1 'docker/setup-qemu-action@' '$work/job' | grep -qE 'image: \"?docker.io/tonistiigi/binfmt:[^@\" ]+@sha256:[0-9a-f]{64}' && grep -A1 'docker/setup-qemu-action@' '$work/job' | grep -q 'cache-image: false'"
 done
 # Every action in every workflow is pinned by commit SHA, as the repository's others are.
 name="every external action is pinned by a 40-character commit"

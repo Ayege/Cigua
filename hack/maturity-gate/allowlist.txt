@@ -64,7 +64,8 @@ go  github.com/a2aproject/             L   # Agent2Agent protocol SDKs (AAIF)
 # --- the plugin index (Phase 1+).
 
 # --- Linked: transitive modules in cmd/cigua-guard (B481, ADR-0001 amendment) --
-# `go list -deps ./cmd/cigua-guard` is the list the gate checks. A module that
+# `go list -deps ./cmd/cigua-guard` on linux/amd64 and linux/arm64 is the list
+# the gate checks. A module that
 # a `go` prefix above covers needs no line here; any other module the guard
 # links needs one line, an exact module path (a new submodule is a new line),
 # tier T, and the direct dependency that brings it in the note. Reviewing a
@@ -76,7 +77,7 @@ linked github.com/beorn7/perks                         T   # via github.com/prom
 linked github.com/cespare/xxhash/v2                    T   # via github.com/open-policy-agent/opa
 linked github.com/cncf/xds/go                          T   # via github.com/envoyproxy/go-control-plane/envoy
 linked github.com/davecgh/go-spew                      T   # via k8s.io/apimachinery
-linked github.com/emicklei/go-restful/v3               T   # via k8s.io/apimachinery
+linked github.com/emicklei/go-restful/v3               T   # via k8s.io/client-go
 linked github.com/evanphx/json-patch/v5                T   # via sigs.k8s.io/controller-runtime
 linked github.com/fsnotify/fsnotify                    T   # via sigs.k8s.io/controller-runtime
 linked github.com/fxamacker/cbor/v2                    T   # via k8s.io/apimachinery
