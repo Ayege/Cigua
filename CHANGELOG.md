@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (B523)
+
+- The cloud-guardrails README says the grounding source is the first 64 KiB
+  (a cut source makes the check flag more, never less, ADR-0015) and gives
+  Bedrock's documented limits: 100,000 characters for the source, 1,000 for
+  a query and 5,000 for a response.
+
 ### Fixed (B400)
 
 - An HTML attachment (declared `text/html` or `application/xhtml+xml`, or

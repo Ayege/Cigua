@@ -202,7 +202,7 @@ overlapping chunks is reported once.
 |---|---|---|
 | Azure AI Content Safety | 10,000 characters for text analysis, and for a Prompt Shields prompt and its documents together ([service limits](https://learn.microsoft.com/en-us/azure/ai-services/content-safety/region-availability#service-limits)) | 10,000 characters |
 | Google Model Armor | 65,536 tokens for prompt injection and jailbreak, responsible AI and CSAM; 130,000 for Sensitive Data Protection; "a token of text is equivalent to about 4 characters" ([quotas](https://docs.cloud.google.com/model-armor/quotas)) | 10,000 characters: at most 40,000 bytes, so under 65,536 tokens even at one token per byte |
-| AWS Bedrock ApplyGuardrail | Each policy has a "maximum input size in text units" quota, from 25 to 1,000 text units by Region, policy and tier ([quotas](https://docs.aws.amazon.com/general/latest/gr/bedrock.html)); a text unit holds up to 1,000 characters ([pricing](https://aws.amazon.com/bedrock/pricing/)). Contextual grounding takes a response of at most 5 text units and a source of 50 (100 in us-east-1 and us-west-2) | 10,000 characters (10 text units); 5,000 with a grounding source, which every chunk carries |
+| AWS Bedrock ApplyGuardrail | Each policy has a "maximum input size in text units" quota, from 25 to 1,000 text units by Region, policy and tier ([quotas](https://docs.aws.amazon.com/general/latest/gr/bedrock.html)); a text unit holds up to 1,000 characters ([pricing](https://aws.amazon.com/bedrock/pricing/)). Contextual grounding takes at most 100,000 characters of grounding source, 1,000 of query and 5,000 of response ([contextual grounding check](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-contextual-grounding-check.html), read 2026-12-18) | 10,000 characters (10 text units); 5,000 with a grounding source, which every chunk carries |
 | OpenAI Moderation | None documented | 10,000 characters |
 
 Past a limit the plugin did not plan for (a raised or lowered quota, a
@@ -217,6 +217,13 @@ text units per policy per second (25 per second for content filters in many
 Regions), so a full 64 KiB guard window, about 66 text units per policy, can
 exceed one second of that quota and come back throttled (see Rate limits); a
 grounding source is counted again with every chunk.
+
+The grounding source a detector receives is the first 64 KiB of the
+source the guard found (the guard cuts it and sets `grounding_truncated`,
+B508), which is under Bedrock's 100,000 characters. The plugin does not
+report a cut source as unchecked: a shorter source makes the check flag
+more, not less, so a cut context never hides an ungrounded answer
+([ADR-0015](../../docs/adr/0015-inspect-by-default.md#amendment-2026-12-11-grounding-sent-to-detectors-b508); B523).
 
 Model Armor's malicious URL filter "scans only the first 256 URLs" of a
 request ([quotas](https://docs.cloud.google.com/model-armor/quotas)), and a
