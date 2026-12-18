@@ -188,3 +188,21 @@ func TestRunRefusesABrokenFile(t *testing.T) {
 		t.Errorf("a missing file gave status %d, want 2", status)
 	}
 }
+
+// An empty or truncated file has no malformed row, so only the absence of
+// rows can refuse it.
+func TestRunRefusesAFileWithNoRows(t *testing.T) {
+	for name, body := range map[string]string{"empty": "", "prose only": "# Backlog\n\nNothing here.\n"} {
+		path := filepath.Join(t.TempDir(), "backlog.md")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var out, errOut bytes.Buffer
+		if status := run([]string{"-f", path, "check"}, &out, &errOut); status != 1 || out.Len() != 0 {
+			t.Errorf("%s: check = %d with stdout %q; want 1 and nothing printed", name, status, out.String())
+		}
+		if !strings.Contains(errOut.String(), "no rated row") {
+			t.Errorf("%s: stderr %q does not say why", name, errOut.String())
+		}
+	}
+}
