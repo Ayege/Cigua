@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The guard's NetworkPolicy (B188, T9): ext_proc only from the gateway's
 # proxies, the Scan API narrowed when scanAPIFrom is set, and no render with
-# an empty extprocFrom. Needs helm and python3.
+# an empty extprocFrom, and the Istio ambient allowances (B428: HBONE 15008
+# and the kubelet's probe address, off by default). Needs helm and python3.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
@@ -45,5 +46,29 @@ check "metrics open for scraping" '[ "$(rule 9090)" = open ]'
 check "no policy with networkPolicies.enabled=false" '[ "$(rule 9002 --set networkPolicies.enabled=false)" = "no policy" ]'
 check "empty extprocFrom refused with an instruction" \
   '! out=$(helm template t "$C" --set-json "guard.networkPolicy.extprocFrom=[]" 2>&1) && [[ $out == *"extprocFrom is empty"* ]]'
+
+# B428: Istio ambient. ztunnel carries pod-to-pod traffic as HBONE on 15008
+# and sends kubelet probes from 169.254.7.127; off, no policy names either.
+all=(--set store.enabled=true --set broker.enabled=true --set worker.enabled=true --set worker.scannerJobs.enabled=true
+  --set worker.scanners[0].name=trivy --set worker.scanners[0].image=reg/trivy@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+  --set console.enabled=true --set console.identityHeader=x-user --set bench.enabled=true)
+off=$(helm template t "$C" "${all[@]}")
+check "ambient is off by default: no HBONE port, no probe address" '[[ $off != *15008* && $off != *169.254.7.127* ]]'
+on=(--set networkPolicies.ambient=true)
+for np in cigua-guard cigua-plugins cigua-store cigua-worker cigua-broker cigua-console; do
+  d=$(doc NetworkPolicy "$np" "${all[@]}" "${on[@]}")
+  check "ambient: $np admits HBONE and the kubelet probe address" '[[ $d == *"- ports: [{port: 15008, protocol: TCP}]"* && $d == *"- from: [{ipBlock: {cidr: 169.254.7.127/32}}]"* ]]'
+done
+d=$(doc NetworkPolicy cigua-guard "${on[@]}")
+eg=${d#*$'\n'  egress:}
+eg=${eg%%$'\n'  ingress:*}
+check "ambient: the guard may send HBONE" '[[ $eg == *"port: 15008"* ]]'
+check "no ambient egress rule by default" '[[ $(doc NetworkPolicy cigua-guard) != *15008* ]]'
+check "ambient: the rest of the guard policy is kept" '[[ $d == *"port: 9002"* && $d == *"port: 9090"* && $d == *"port: 53,"* ]]'
+check "ambient: scanner pods stay closed (no ingress, no egress)" \
+  '[[ $(doc NetworkPolicy cigua-scanners "${all[@]}" "${on[@]}") != *15008* ]]'
+check "ambient: the probe address is one host, not a range" '[[ $(helm template t "$C" "${all[@]}" "${on[@]}" | grep -o "169\.254[0-9./]*" | sort -u) == "169.254.7.127/32" ]]'
+check "ambient=false renders as the default" '[[ $(helm template t "$C" "${all[@]}" --set networkPolicies.ambient=false) == "$off" ]]'
+check "ambient adds nothing with networkPolicies off" '[[ $(helm template t "$C" "${all[@]}" "${on[@]}" --set networkPolicies.enabled=false) != *15008* ]]'
 [ $fail -eq 0 ] || { echo "==> chart guard NetworkPolicy: FAIL"; exit 1; }
 echo "==> chart guard NetworkPolicy: PASS"

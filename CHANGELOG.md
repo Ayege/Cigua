@@ -7,6 +7,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (Kubernetes and operations, 2026-12-17)
 
+- `networkPolicies.ambient: true` (off by default) lets the chart's
+  NetworkPolicies work in an Istio ambient namespace: an ingress rule for
+  HBONE (TCP 15008, from any peer, which ztunnel authenticates) and for the
+  kubelet's probes (the single address 169.254.7.127) on the guard, plugin,
+  store, worker, broker and console policies, and an egress rule for 15008 on
+  the guard's. Without them the guard's policy blocked both and the pods
+  never became ready. Rendered and checked with `helm template`; the check
+  on a cluster (`hack/e2e/components.sh istio` with the policies on) is still
+  owed (B428).
 - A RedTeamCampaign can present a client certificate to a plugin:
   `spec.pluginTLSSecret` names a Secret of the campaign's namespace in
   cert-manager's format (`tls.crt`, `tls.key`, `ca.crt`), which the workflow
