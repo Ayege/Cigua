@@ -5,6 +5,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (policy bundle errors, 2026-12-17)
+
+- A policy bundle that does not match its signed manifest names the missing,
+  extra and changed files quoted and at most eight of each kind, with a count
+  of the rest, as `cigua verify` has named a model's files since B399 (one
+  helper, `attest.namedFiles`, serves both). The text is what the operator's
+  Kubernetes condition and events and the guard's start-up error carry, so a
+  file name can no longer pass a control character to them nor make them
+  thousands of names long. A bundle file that is not a regular file is named
+  quoted too. The lines read `changed: "a.rego"`, not `changed: a.rego`
+  (B542).
+
 ### Fixed (SARIF, 2026-12-17)
 
 - Each SARIF result now carries `security-severity` for its own finding's

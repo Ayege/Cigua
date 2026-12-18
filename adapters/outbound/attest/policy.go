@@ -114,7 +114,7 @@ func ReadPolicyDir(dir string) (PolicyDir, error) {
 			return err
 		}
 		if !info.Mode().IsRegular() {
-			return fmt.Errorf("%s is not a regular file (a symlink to a directory, or a special file)", p)
+			return fmt.Errorf("%q is not a regular file (a symlink to a directory, or a special file)", p)
 		}
 		if total += int(info.Size()); total > MaxPolicyBytes {
 			return fmt.Errorf("more than %d bytes of files", MaxPolicyBytes)
@@ -159,8 +159,8 @@ func PolicyStatement(pd PolicyDir, signedAt time.Time) domain.Statement {
 
 // VerifyPolicyDir checks pd: its envelope verifies with v, it carries a
 // policy-bundle statement, and that statement lists exactly the files of pd
-// with the same digests. The error names every missing, extra and changed
-// file.
+// with the same digests. The error names the missing, extra and changed
+// files, quoted and at most maxNamed of each kind.
 func VerifyPolicyDir(ctx context.Context, pd PolicyDir, v EnvelopeVerifier) (PolicyManifest, error) {
 	if pd.Envelope == nil {
 		return PolicyManifest{}, fmt.Errorf("%w: no %s", ErrPolicyUnsigned, PolicyEnvelopeFile)
@@ -190,7 +190,7 @@ func VerifyPolicyDir(ctx context.Context, pd PolicyDir, v EnvelopeVerifier) (Pol
 			names []string
 		}{{"missing", missing}, {"not in the manifest", extra}, {"changed", changed}} {
 			if len(p.names) > 0 {
-				parts = append(parts, p.label+": "+strings.Join(p.names, ", "))
+				parts = append(parts, p.label+": "+namedFiles(p.names))
 			}
 		}
 		return PolicyManifest{}, fmt.Errorf("%w: %s", ErrPolicyContents, strings.Join(parts, "; "))

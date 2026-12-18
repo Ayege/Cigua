@@ -128,9 +128,9 @@ func TestPolicyBundleRendersOnlySignedBundles(t *testing.T) {
 		data map[string]string
 		want string
 	}{
-		{"one changed byte", with(v1, "bundle.rego", bundleRule("v2")), "changed: bundle.rego"},
-		{"missing file", without(v1, "bundle.rego"), "missing: bundle.rego"},
-		{"extra file", with(v1, "override.rego", "package custom.extra\n"), "not in the manifest: override.rego"},
+		{"one changed byte", with(v1, "bundle.rego", bundleRule("v2")), `changed: "bundle.rego"`},
+		{"missing file", without(v1, "bundle.rego"), `missing: "bundle.rego"`},
+		{"extra file", with(v1, "override.rego", "package custom.extra\n"), `not in the manifest: "override.rego"`},
 		{"no envelope", without(v1, PolicyEnvelopeKey), "not signed"},
 		{"wrong key", wrong.signed(t, map[string]string{"bundle.rego": bundleRule("v2")}, t0.Add(time.Hour)), "no signature verified"},
 		{"replayed older bundle", v0, "before the newest bundle loaded"},

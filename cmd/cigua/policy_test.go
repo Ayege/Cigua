@@ -55,10 +55,10 @@ func TestPolicySignAndVerify(t *testing.T) {
 	if err := os.WriteFile(rule, []byte(strings.Replace(customGate, "house", "House", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := runCLI(t, "policy", "verify", dir, "--key", key+".pub"); code != 1 || !strings.Contains(out, "changed: gate.rego") {
+	if code, out := runCLI(t, "policy", "verify", dir, "--key", key+".pub"); code != 1 || !strings.Contains(out, `changed: "gate.rego"`) {
 		t.Fatalf("verify after a change: %d %s", code, out)
 	}
-	if code, out := runCLI(t, "scan", "--no-fail", "--policy-dir", dir, "--policy-key", key+".pub", tmp); code != 2 || !strings.Contains(out, "changed: gate.rego") {
+	if code, out := runCLI(t, "scan", "--no-fail", "--policy-dir", dir, "--policy-key", key+".pub", tmp); code != 2 || !strings.Contains(out, `changed: "gate.rego"`) {
 		t.Fatalf("scan with a changed dir: %d %s", code, out)
 	}
 }

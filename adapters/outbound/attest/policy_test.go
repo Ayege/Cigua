@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -108,15 +109,15 @@ func TestPolicyBundleRefusals(t *testing.T) {
 	}{
 		{"one changed byte", func(t *testing.T, dir string) {
 			writePolicyFiles(t, dir, map[string]string{"a.rego": "package A\n"})
-		}, trusted, ErrPolicyContents, "changed: a.rego"},
+		}, trusted, ErrPolicyContents, `changed: "a.rego"`},
 		{"missing file", func(t *testing.T, dir string) {
 			if err := os.Remove(filepath.Join(dir, "data.json")); err != nil {
 				t.Fatal(err)
 			}
-		}, trusted, ErrPolicyContents, "missing: data.json"},
+		}, trusted, ErrPolicyContents, `missing: "data.json"`},
 		{"extra file", func(t *testing.T, dir string) {
 			writePolicyFiles(t, dir, map[string]string{"sub/evil.rego": "package evil\n"})
-		}, trusted, ErrPolicyContents, "not in the manifest: sub/evil.rego"},
+		}, trusted, ErrPolicyContents, `not in the manifest: "sub/evil.rego"`},
 		{"wrong key", func(*testing.T, string) {}, KeyVerifier{Keys: []*ecdsa.PublicKey{&keys(t).Private.PublicKey}}, ErrPolicySignature, "no signature verified"},
 		{"no trusted key", func(*testing.T, string) {}, KeyVerifier{}, ErrPolicySignature, "no trusted keys"},
 		{"no envelope", func(t *testing.T, dir string) {
@@ -153,7 +154,7 @@ func TestPolicyBundleRefusals(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, PolicyEnvelopeFile), old, 0o600); err != nil {
 				t.Fatal(err)
 			}
-		}, trusted, ErrPolicyContents, "changed: a.rego"},
+		}, trusted, ErrPolicyContents, `changed: "a.rego"`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -281,5 +282,60 @@ func TestParsePublicKeysForRotation(t *testing.T) {
 		if _, err := ParsePublicKeys(b); err == nil {
 			t.Errorf("%s: parsed", name)
 		}
+	}
+}
+
+// B542: the names in a bundle mismatch are quoted and at most maxNamed of
+// each kind are named, as for a model (B399): the error becomes a
+// Kubernetes condition and an event, and a file name is the author's
+// choice. A name cannot pass a control character, and a bundle of
+// thousands of files cannot make the message thousands of names long.
+func TestPolicyBundleMismatchNamesAreQuotedAndBounded(t *testing.T) {
+	s := keys(t)
+	trusted := KeyVerifier{Keys: []*ecdsa.PublicKey{&s.Private.PublicKey}}
+	at := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	writePolicyFiles(t, dir, map[string]string{"a.rego": "package a\n", "gone\n.json": "{}"})
+	signPolicyDir(t, s, dir, at)
+	if err := os.Remove(filepath.Join(dir, "gone\n.json")); err != nil {
+		t.Fatal(err)
+	}
+	writePolicyFiles(t, dir, map[string]string{"a.rego": "package A\n", "evil\x1b[2J\u202e.rego": "package evil\n"})
+	for i := range maxNamed + 2 {
+		writePolicyFiles(t, dir, map[string]string{fmt.Sprintf("extra-%02d.rego", i): "package x\n"})
+	}
+	pd, err := ReadPolicyDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = VerifyPolicyDir(context.Background(), pd, trusted)
+	if !errors.Is(err, ErrPolicyContents) {
+		t.Fatalf("err = %v", err)
+	}
+	msg := err.Error()
+	for _, want := range []string{`missing: "gone\n.json"`, `changed: "a.rego"`, `"evil\x1b[2J\u202e.rego"`, ` and 3 more`} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("%q is missing from %q", want, msg)
+		}
+	}
+	for _, bad := range []string{"\x1b", "\u202e", "\n", "extra-09"} {
+		if strings.Contains(msg, bad) {
+			t.Errorf("%q leaks into %q", bad, msg)
+		}
+	}
+}
+
+// B542: a file that is not a regular file is named quoted too.
+func TestReadPolicyDirQuotesTheOddFileName(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("sub", filepath.Join(dir, "evil\x1b[2Jlink")); err != nil {
+		t.Skip("no symlinks:", err)
+	}
+	_, err := ReadPolicyDir(dir)
+	if err == nil || strings.Contains(err.Error(), "\x1b") || !strings.Contains(err.Error(), `"evil\x1b[2Jlink" is not a regular file`) {
+		t.Fatalf("err = %v", err)
 	}
 }

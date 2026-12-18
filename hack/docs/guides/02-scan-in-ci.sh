@@ -132,7 +132,7 @@ contains '  - custom rule: MCP server "github" is not pinned'
 cp "$D/policies/pin_mcp.rego" "$WORK/pin_mcp.rego.orig"
 sed -i.bak 's/not pinned/unpinned/' "$D/policies/pin_mcp.rego" && rm -f "$D/policies/pin_mcp.rego.bak"
 run_expect 2 ./bin/cigua ci "$D" --policy-dir "$D/policies" --policy-key "$K/policy.pub" --sarif ""
-contains "contents do not match the signed manifest: changed: pin_mcp.rego"
+contains 'contents do not match the signed manifest: changed: "pin_mcp.rego"'
 cp "$WORK/pin_mcp.rego.orig" "$D/policies/pin_mcp.rego"
 
 step "7. choose your outputs"

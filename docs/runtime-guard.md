@@ -953,7 +953,9 @@ rules come from `-policy-dir` (repeatable), and each directory must be signed
   signed manifest lists, with the same SHA-256. It compiles those same
   bytes, so a file swapped after the check is never compiled. A missing,
   extra or changed file, or a signature no trusted key made, stops the
-  guard at start.
+  guard at start. The refusal names the files that differ, quoted and at
+  most eight of each kind with a count of the rest, because it becomes a
+  Kubernetes condition and an event (B542).
 - With a key set, `-allow-unsigned-policy` does not excuse a bad
   signature: a directory that has a `bundle.dsse` must verify.
 - The guard checks policy directories for changes every
