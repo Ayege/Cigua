@@ -708,10 +708,14 @@ Closed on 2026-12-06 (medium fixes):
   net/url differential). Residual: inside prose, a bare `name.tld` with no
   path counts only for a fixed list of TLDs, and a bare `name.zip` or
   `name.mov` with no path reads as a file name. A bare IPv4 address without
-  a scheme counts only in dotted-quad form (`127.1/x` reads like a version
-  number), and IDNA mapping is not applied, so fullwidth digits stay a
-  non-ASCII name: off the allowlist, but not a bare IP to the package
-  guard.
+  a scheme counts in dotted-quad form, and (B375, 2026-12-17) in shorthand
+  when a port or a path that is more than a number follows (`127.1/x`,
+  `0x7f.1:8080`; `3.5/5` and `127.1` alone read as prose); a dotless one
+  (`2130706433/x`) is not read. A host in fullwidth digits or with
+  ideographic dots (`１２７．０．０．１`) is mapped to ASCII as IDNA does
+  before it is read as an address (`ipv4Host`, `foldWide`); the rest of the
+  IDNA mapping (mathematical or circled digits) is not applied, and such a
+  host stays a non-ASCII name, off the allowlist.
 - **Approval hashes (B159).** Bodies and `arguments` strings keep numbers as
   written (`json.Number`) in the guard and the Scan API, so integers above
   2^53 hash apart, and an `arguments` string with a repeated key is refused

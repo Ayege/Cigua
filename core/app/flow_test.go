@@ -328,6 +328,14 @@ func TestDestinationsMatchWHATWG(t *testing.T) {
 		{"evil.zip/x", "evil.zip"},           // any TLD before a path
 		{"attacker.ninja", "attacker.ninja"}, // the whole value is one host
 		{"evil.com?x=1", "evil.com"},         // a bare host with a query
+		// B375: shorthand without a scheme is read as a host with a port or a path; a host that needs IDNA to be
+		// an address (fullwidth digits and dots) is the address.
+		{"127.1/x", "127.0.0.1"},
+		{"curl 0x7f.1:8080", "127.0.0.1"},
+		{"see 10.1.2/admin", "10.1.0.2"},
+		{"http://１２７．０．０．１/x", "127.0.0.1"},
+		{"http://127。0。0。1/x", "127.0.0.1"},
+		{"http://０ｘ７ｆ．１/x", "127.0.0.1"},
 	} {
 		if got := off(tt.value); !slices.Contains(got, tt.host) {
 			t.Errorf("%q: off allowlist %v, want it to include %q", tt.value, got, tt.host)
@@ -344,6 +352,7 @@ func TestDestinationsMatchWHATWG(t *testing.T) {
 		"version 1.2.3 and 10.0.19041.1",
 		"Thanks.Regards from the team",
 		"a/b//c and x//y",
+		"127.1", "rated 3.5/5 and 1.2/3", "version 1.2 or 127.1.", "pages 12.5/2024",
 	} {
 		if got := off(value); len(got) != 0 {
 			t.Errorf("%q: off allowlist %v, want none", value, got)

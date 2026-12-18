@@ -74,6 +74,13 @@ func TestIPv4Hosts(t *testing.T) {
 		{"0x", "0.0.0.0"},
 		{"00", "0.0.0.0"},
 		{"3405803783", "203.0.113.7"},
+		// A host UTS 46 maps to an address: fullwidth ASCII and ideographic dots (B375).
+		{"１２７．０．０．１", "127.0.0.1"},
+		{"127。0。0。1", "127.0.0.1"},
+		{"127｡1", "127.0.0.1"},
+		{"０ｘ７ｆ０００００１", "127.0.0.1"},
+		{"２１３０７０６４３３", "127.0.0.1"},
+		{"ｅｖｉｌ．ｃｏｍ", "ｅｖｉｌ．ｃｏｍ"}, // a name stays as it is
 		// Not an address: kept, as browsers refuse it and other clients
 		// look it up as a name.
 		{"1.2.3.4.5", "1.2.3.4.5"},
