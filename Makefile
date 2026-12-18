@@ -101,6 +101,7 @@ actions-test:
 	sh actions/tests/install_test.sh
 	sh actions/tests/templates_test.sh
 	sh hack/release-check-test.sh
+	sh hack/intel-workflow-test.sh
 
 tools:
 	GOBIN=$(CURDIR)/bin/tools $(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)

@@ -169,7 +169,7 @@ last sync time.
 | Laptop or VM | You: run `cigua intel sync` daily, for example from cron |
 | CI | The scan action with `intel: true` syncs on each run, before the gate |
 | Kubernetes (Helm, `intel.enabled=true`) | The worker refreshes advisories (`intel.syncAdvisories`, on by default) and the registry name lists (`intel.syncNames`) in a shared volume every `intel.interval` (24 hours). The guard and the console read that volume. Add packages beyond the watchlist, such as the ones your MCP servers launch, with `intel.advisoryPackages` (`ECOSYSTEM:NAME`). The worker needs egress to `api.osv.dev`, `pypi.org` and `registry.npmjs.org`, or mirrors |
-| The Cigua project | A daily workflow syncs, checks the Bench datasets for new samples, compares the catalog's MITRE ATLAS mappings with the latest ATLAS release, and opens one GitHub issue listing what is new |
+| The Cigua project | A daily workflow syncs, checks the Bench datasets for new samples, compares the catalog's MITRE ATLAS mappings with the latest ATLAS release, and opens one GitHub issue listing what is new. A canary step that fails (names, Bench pins, ATLAS) does not stop the issue: it is listed there and the job ends red |
 
 ## How detection logic stays current
 

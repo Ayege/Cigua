@@ -160,6 +160,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (release, CI and supply chain, 2026-12-17)
 
+- The daily `intel.yml` no longer loses the advisory report when a canary
+  fails: the name-list, Bench-pin and ATLAS-diff steps are
+  `continue-on-error` with an id, the issue step runs after them
+  (`!cancelled()`) and lists each canary that did not succeed with the run's
+  URL (also on a first run, when no advisory issue is opened), and a last
+  step turns the job red afterwards. Step outcomes reach the script only
+  through `env:`. `sync --names | tee` ran under `bash -e` without `pipefail`
+  and reported tee's status, so a failed names sync passed; it has
+  `set -o pipefail` now. `hack/intel-workflow-test.sh` (part of
+  `make actions-test`) reads the workflow and runs the issue script with a
+  stub `gh` for each canary outcome (B517).
 - `release.yml` starts with a `check` job (`hack/release-check.sh`, tested
   by `make actions-test`): the tag must be `vX.Y.Z` or `vX.Y.Z-rc.1` and
   nothing else (it is read as data), the chart's `appVersion` and, for a

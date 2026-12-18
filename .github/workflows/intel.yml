@@ -34,6 +34,7 @@ jobs:
           restore-keys: cigua-intel-
       - run: make build
       - name: Sync advisories
+        id: advisories
         run: |
           # A first run (no cache) reports the whole database: no issue then.
           [ -f .intel-cache/advisories.json ] && echo "had_cache=true" >> "$GITHUB_ENV"
@@ -42,11 +43,22 @@ jobs:
       # (CG-CODE-004). Run daily as a canary: a size floor and a 20% shrink
       # limit refuse a broken upstream list, so a format change in the PyPI
       # Simple API or the npm names package fails here, not in production.
+      #
+      # The three canary steps below are continue-on-error so that one broken
+      # upstream does not stop the issue step: the issue lists each canary's
+      # outcome (B517), and the last step turns the job red when one failed.
+      # pipefail: the default shell is `bash -e`, where `sync | tee` would
+      # report tee's status and hide a failed sync.
       - name: Sync registry name lists
+        id: names
+        continue-on-error: true
         run: |
+          set -o pipefail
           ./bin/cigua intel sync --names all --no-watchlist | tee names.txt
           { printf '\n## Registry name snapshots (CG-CODE-004)\n\n'; sed 's/^/- /' names.txt; } >> intel.md
       - name: Check Bench dataset pins
+        id: bench
+        continue-on-error: true
         run: |
           set +e
           drift=$(hack/bench/fetch-datasets.sh --check)
@@ -64,6 +76,8 @@ jobs:
       # fetches both releases from atlas-data (tag format checked, size
       # capped). The issue only reports: the catalog changes by a reviewed PR.
       - name: Diff the catalog against MITRE ATLAS
+        id: atlas
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -86,18 +100,46 @@ jobs:
           elif [ "$code" != 0 ]; then
             exit "$code"
           fi
-      - name: Open an issue when something is new
+      # Runs when the advisory sync worked, whatever the canaries did. Step
+      # outcomes and the run URL reach the script through env:, never through
+      # ${{ }} in the script: the body of the issue is built from them.
+      - name: Open an issue when something is new or a canary failed
+        if: ${{ !cancelled() && steps.advisories.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          NAMES_OUTCOME: ${{ steps.names.outcome }}
+          BENCH_OUTCOME: ${{ steps.bench.outcome }}
+          ATLAS_OUTCOME: ${{ steps.atlas.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           cat intel.md >> "$GITHUB_STEP_SUMMARY"
-          if [ "${had_cache:-}" != true ]; then
-            echo "initial sync: cache seeded, no issue"; exit 0
+          : > failed.md
+          for pair in "Registry name lists (CG-CODE-004):$NAMES_OUTCOME" \
+                      "Bench dataset pins:$BENCH_OUTCOME" \
+                      "MITRE ATLAS diff:$ATLAS_OUTCOME"; do
+            [ "${pair##*:}" = success ] || printf -- '- %s: %s\n' "${pair%:*}" "${pair##*:}" >> failed.md
+          done
+          title="Threat intel $(date -u +%F): new AI advisories"
+          : > body.md
+          if [ -s failed.md ]; then
+            title="Threat intel $(date -u +%F): canary failed"
+            { printf '## Canary steps that did not succeed\n\n'; cat failed.md
+              printf '\nRun: %s\n\n' "$RUN_URL"; } >> body.md
           fi
-          if grep -q '\*\*0 new\*\*' intel.md && [ "${drift:-}" != true ]; then
-            echo "nothing new"; exit 0
+          # A first run (no cache) reports the whole database: no advisory
+          # issue then, but a failed canary is still reported.
+          if [ "${had_cache:-}" = true ] && { [ "${drift:-}" = true ] || ! grep -q '\*\*0 new\*\*' intel.md; }; then
+            cat intel.md >> body.md
+          elif [ ! -s failed.md ]; then
+            echo "nothing new or first run"; exit 0
           fi
           gh issue create --repo "$GITHUB_REPOSITORY" --label threat-intel \
-            --title "Threat intel $(date -u +%F): new AI advisories" --body-file intel.md \
+            --title "$title" --body-file body.md \
             || gh issue create --repo "$GITHUB_REPOSITORY" \
-                 --title "Threat intel $(date -u +%F): new AI advisories" --body-file intel.md
+                 --title "$title" --body-file body.md
+      # After the issue is written: a failed canary is not a suppressor of the
+      # report, and it is not silent either.
+      - name: Fail when a canary failed
+        if: ${{ !cancelled() && (steps.names.outcome == 'failure' || steps.bench.outcome == 'failure' || steps.atlas.outcome == 'failure') }}
+        run: |
+          echo "a canary step failed; see the steps above and the issue"; exit 1
