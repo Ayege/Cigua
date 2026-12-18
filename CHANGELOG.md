@@ -5,6 +5,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (plan for live tests and model training, 2026-12-18)
+
+- `docs/live-testing-and-training.md`: the plan for testing the vendor
+  adapters on real cloud assets (the parameters to set, by name; the order
+  from free to costly; minimum permissions; safety rules; the opt-in recorder
+  to write) and for the training cycle of the prompt-injection model (backup,
+  a frozen benign suite and preregistration before training, data roles,
+  compute options, the gate, the decisions). Nothing in it has been run.
+- `.gitignore` ignores a root `.env*`, `/live.env` and `hack/live/*.env`, so a
+  parameter file of a live test cannot be committed by accident.
+- Backlog rows B30, B32, B33 and B353 point at the plan's step for each.
+
 ### Changed (backlog, first release, 2026-12-18)
 
 - The backlog opens with "First release (v0.1): must have": the checklist

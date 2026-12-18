@@ -137,6 +137,7 @@ nav:
       - Operations: operations.md
       - Compatibility and upgrades: compatibility.md
       - Test suites: test-suites.md
+      - Live tests and model training (plan): live-testing-and-training.md
       - Generated references:
           - reference/README.md
           - CLI: reference/cli.md
