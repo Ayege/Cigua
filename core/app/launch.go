@@ -16,7 +16,8 @@ import (
 // shims (npx.cmd), cmd /c and /k, sh -c and its relatives, PowerShell
 // -Command and env (B199), PowerShell -EncodedCommand, sudo and doas
 // (B244), and the package managers' own runners: npm exec, pnpm dlx, yarn
-// dlx and bun x (B224).
+// dlx and bun x (B224), and their create commands: npm init and create,
+// pnpm create, yarn create and bun create (B416).
 // Flow control reads the files a command line writes with the same
 // tokenizer and launchers (shellwrites.go, B244).
 
@@ -108,14 +109,74 @@ func pwshParam(a string) string {
 func abbrev(p, name string, n int) bool { return len(p) >= n && strings.HasPrefix(name, p) }
 
 // managerRunners are the package manager subcommands that fetch and run a
-// package as npx does, and the runner whose reading they get.
-var managerRunners = map[string]string{"npm exec": "npx", "npm x": "npx", "pnpm dlx": "pnpx", "yarn dlx": "npx", "bun x": "bunx"}
+// package as npx does, and the runner whose reading they get. The create
+// commands are runners of their own, named by their subcommand, that read
+// the name they are given by their createRule (B416).
+var managerRunners = map[string]string{"npm exec": "npx", "npm x": "npx", "pnpm dlx": "pnpx", "yarn dlx": "npx", "bun x": "bunx",
+	"npm init": "npm init", "npm create": "npm init", "npm innit": "npm init", "pnpm create": "pnpm create",
+	"yarn create": "yarn create", "bun create": "bun create"}
+
+// createRule is how a create command (npm init foo) names the package it
+// fetches and runs from the name it is given: create-foo, @scope/create-foo
+// for @scope/foo and @scope/create for @scope, with the version kept.
+type createRule uint8
+
+const (
+	createNone createRule = iota
+	// createNPM and createBun: npm init and bun create add create- to every name, so npm
+	// init create-foo runs create-create-foo. user/project is a GitHub
+	// repository: user/create-project for npm, user/project for bun.
+	createNPM
+	createBun
+	// createKeep: pnpm create and yarn create keep a name that already
+	// starts with create-.
+	createKeep
+)
+
+// pkg returns the package spec the create command runs for name. A URL or a
+// path is returned as written.
+func (c createRule) pkg(name string) string {
+	if c == createNone || name == "" || strings.Contains(name, ":") || strings.ContainsAny(name[:1], "./~") {
+		return name
+	}
+	prefixed := func(n string) string {
+		if c == createKeep && strings.HasPrefix(n, "create-") {
+			return n
+		}
+		return "create-" + n
+	}
+	if name[0] == '@' {
+		spec, ver := name, ""
+		if v := strings.IndexByte(name[1:], '@'); v >= 0 {
+			spec, ver = name[:1+v], name[1+v:]
+		}
+		if scope, n, ok := strings.Cut(spec, "/"); ok && n != "" {
+			return scope + "/" + prefixed(n) + ver
+		}
+		return strings.TrimSuffix(spec, "/") + "/create" + ver
+	}
+	if user, project, ok := strings.Cut(name, "/"); ok {
+		switch c {
+		case createNPM:
+			return "github:" + user + "/create-" + project
+		case createBun:
+			return "github:" + name
+		}
+		return name
+	}
+	n, ver, _ := strings.Cut(name, "@")
+	if ver != "" {
+		ver = "@" + ver
+	}
+	return prefixed(n) + ver
+}
 
 // packageRunner is a command that fetches a package and runs it: the
 // ecosystem it fetches from, the subcommand words that follow it (pipx run,
 // uv tool run), the flags whose value names the package, the flags whose
 // value is a comma list of other packages it installs beside it (uvx
-// --with, read by withSpecs), and the common flags whose value is something
+// --with, read by withSpecs; npm's -p beside a create command is read the
+// same way, and a comma is no npm name character), and the common flags whose value is something
 // else (uvx -p is --python, not a package). program is set for a command
 // whose first word that is not a flag is a program to run, not a package
 // (uv run --with pkg script.py).
@@ -126,7 +187,12 @@ type packageRunner struct {
 	withFlags  []string
 	valueFlags []string
 	program    bool
+	create     createRule
 }
+
+// spec returns the package spec a package argument val names: val, or the
+// package a create command runs for it.
+func (r packageRunner) spec(val string) string { return r.create.pkg(val) }
 
 var (
 	npmPackageFlags = []string{"--package", "-p"}
@@ -146,6 +212,12 @@ var packageRunners = map[string]packageRunner{
 	"uvx":  {eco: domain.EcosystemPyPI, pkgFlags: []string{"--from"}, withFlags: []string{"--with", "-w"}, valueFlags: uvValueFlags},
 	"uv":   {eco: domain.EcosystemPyPI, sub: []string{"tool", "run"}, pkgFlags: []string{"--from"}, withFlags: []string{"--with", "-w"}, valueFlags: uvValueFlags},
 	"pipx": {eco: domain.EcosystemPyPI, sub: []string{"run"}, pkgFlags: []string{"--spec"}, valueFlags: append([]string{"--python", "--pip-args"}, pipIndexFlags...)},
+	// The create commands (managerRunners). npm init and yarn create take
+	// --package/-p for a package to install beside the create- one.
+	"npm init":    {eco: domain.EcosystemNPM, withFlags: npmPackageFlags, valueFlags: npmValueFlags, create: createNPM},
+	"yarn create": {eco: domain.EcosystemNPM, withFlags: npmPackageFlags, valueFlags: npmValueFlags, create: createKeep},
+	"pnpm create": {eco: domain.EcosystemNPM, valueFlags: npmValueFlags, create: createKeep},
+	"bun create":  {eco: domain.EcosystemNPM, valueFlags: npmValueFlags, create: createBun},
 }
 
 // runnerArg is what a value in a package runner's arguments is.
@@ -245,7 +317,7 @@ func (l Launch) Package() (eco, spec string, ok bool) {
 		if kind != argPackage {
 			return true
 		}
-		spec, ok = val, val != ""
+		spec, ok = r.spec(val), val != ""
 		return false
 	})
 	if !ok {

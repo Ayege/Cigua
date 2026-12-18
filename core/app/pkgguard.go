@@ -326,14 +326,14 @@ type Install struct {
 }
 
 // reInstall finds install commands and package runners; the runners come
-// from the launch reader's tables (installRunners, B373). The arguments
-// start after a space or tab, so a word that only starts with a command
-// (npm init, npm executes) names no package.
+// from the launch reader's tables (installRunners, B373). A command ends at
+// a word boundary, so a word that only starts with one (npm initialize,
+// npm executes) names no package and npm init is not read as npm i (B416).
 var reInstall = regexp.MustCompile(`(?m)(?:^|[\s;&|(` + "`" + `$"'\\])` +
 	`(?P<cmd>(?:python3?\s+-m\s+)?pip3?\s+install|uv\s+pip\s+install|uv\s+add|poetry\s+add|pipx\s+install|` +
 	`(?:conda|mamba|micromamba)\s+install|` +
 	`npm\s+(?:install|i|add)|yarn\s+(?:global\s+)?add|pnpm\s+(?:add|install|i)|bun\s+(?:add|install|i)|` +
-	`cargo\s+(?:add|install)|go\s+(?:get|install)|gem\s+install|bundle\s+add|` + runnerAlts + `)` +
+	`cargo\s+(?:add|install)|go\s+(?:get|install)|gem\s+install|bundle\s+add|` + runnerAlts + `)\b` +
 	`(?P<args>(?:[ \t][^\n;&|]*)?)`)
 
 // installRunners are the package runners the launch reader knows, by their
@@ -474,7 +474,7 @@ func ParseInstalls(text string) []Install {
 						}
 					})
 				default:
-					if ref, src, ok := parsePackage(r.eco, val); ok {
+					if ref, src, ok := parsePackage(r.eco, r.spec(val)); ok {
 						add(i, val, ref, src)
 					}
 				}

@@ -148,6 +148,28 @@ func TestParseInstallsRunners(t *testing.T) {
 		{`pipx run --pip-args "--pre --no-cache-dir" evil`, []string{"PyPI evil evil"}},
 		{`{"cmd":"pipx run --pip-args=\"--pre --no-cache-dir\" evil"}`, []string{"PyPI evil evil"}},
 		{`pip install "evil" --no-deps "x y`, []string{"PyPI evil evil", "PyPI x x", "PyPI y y"}}, // an unclosed quote is text
+		// B416: the create commands run the create- package of the name
+		// given; the span is the word written.
+		{"npm init react-app my-app", []string{"npm create-react-app react-app"}},
+		{"npm create vite@5.1.0 my-app -- --template react", []string{"npm create-vite vite@5.1.0"}},
+		{"npm innit foo", []string{"npm create-foo foo"}},
+		{"npm init -w ./pkg foo", []string{"npm create-foo foo"}},
+		{"npm init @scope/foo", []string{"npm @scope/create-foo @scope/foo"}},
+		{"npm init @scope", []string{"npm @scope/create @scope"}},
+		{"npm init @scope@2.0.0", []string{"npm @scope/create @scope@2.0.0"}},
+		{"npm init create-foo", []string{"npm create-create-foo create-foo"}},
+		{"npm init user/proj", []string{"npm create-proj user/proj"}},
+		{"pnpm create create-vite", []string{"npm create-vite create-vite"}},
+		{"pnpm create vite", []string{"npm create-vite vite"}},
+		{"yarn create react-app x", []string{"npm create-react-app react-app"}},
+		{"yarn create -p helper foo", []string{"npm helper helper", "npm create-foo foo"}},
+		{"bun create hono x", []string{"npm create-hono hono"}},
+		{"bun create user/repo", []string{"npm repo user/repo"}},
+		{`{"cmd":"npm create vite@latest"}`, []string{"npm create-vite vite@latest"}},
+		{"npm init", nil},
+		{"npm init -y", nil},
+		{"npm initialize foo", nil},
+		{"pnpm init foo; yarn init foo; bun init foo", nil},
 		// pipx install takes several packages.
 		{"pipx install black ruff", []string{"PyPI black black", "PyPI ruff ruff"}},
 		// A runner's name must be a whole word.
