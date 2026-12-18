@@ -102,3 +102,13 @@ The choice of `detector: auto` is no longer fixed at load:
 Tests: `TestAutoIsResolvedAgainWhenAPluginDescribesLate`,
 `TestAutoIsResolvedAgainWhenScorecardsChange`,
 `TestAutoSelectionIsOnePerCall`.
+
+A plugin that restarts as another version is described again (B576): when
+its connection is ready after a failure and every 5 minutes
+(`pluginSet.maintain`), at most once per 30 seconds for a plugin that has
+answered. A changed answer replaces the ref and bumps the generation, so the
+selection above is resolved again against the new version's ids and
+scorecards. Describe answers are untrusted input (T275): an answer with no
+detection id is rejected as at start, and an unchanged answer does not bump
+the generation. Tests: `TestDetectorRestartedWithoutAnIdIsDescribedAgain`,
+`TestDetectorRestartsAreDebounced`.
