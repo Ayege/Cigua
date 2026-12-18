@@ -1,6 +1,9 @@
 package app
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -42,6 +45,9 @@ func UnsignedPolicyFinding(dir, why string) domain.Finding {
 type CoverageSource struct {
 	Name, Version string
 	IDs           []domain.DetectionID
+	// Directions are the directions it handles; empty means all (or not
+	// known). A detector is rated only for the directions it handles.
+	Directions []domain.Direction
 }
 
 // CoverageInput is everything the report is computed from.
@@ -91,7 +97,9 @@ func (r CoverageReport) Counts() map[string]int {
 }
 
 // ComputeCoverage builds the report. An id with `detector: auto` is rated
-// on the source SelectDetectors picks for it, as the guard runs it (B260).
+// on the source SelectDetectors picks for it, as the guard runs it (B260),
+// and every id is rated per direction it applies to, on the sources that
+// handle that direction, as the guard counts them (B490).
 func ComputeCoverage(in CoverageInput) CoverageReport {
 	in.Profile = SelectDetectors(in)
 	var rep CoverageReport
@@ -100,7 +108,7 @@ func ComputeCoverage(in CoverageInput) CoverageReport {
 			continue
 		}
 		row := CoverageRow{ID: e.ID, Severity: e.DefaultSeverity}
-		best, found := bestEvidence(in, e, nil)
+		best, found := ratePerDirection(in, e)
 		switch {
 		case in.Deterministic[e.ID] != "":
 			row.Status, row.Control = CovDeterministic, in.Deterministic[e.ID]
@@ -108,6 +116,9 @@ func ComputeCoverage(in CoverageInput) CoverageReport {
 			row.Status, row.Reason = CovNotCovered, in.Unresolved[e.ID]
 		case !found:
 			row.Status, row.Reason = CovNotCovered, "no detector or scanner for this id"
+			if slices.ContainsFunc(in.Sources, func(s CoverageSource) bool { return hasID(s.IDs, e.ID) }) {
+				row.Reason = "no detector handles " + joinDirections(entryDirections(e))
+			}
 		default:
 			row = best
 			row.Severity = e.DefaultSeverity
@@ -122,14 +133,82 @@ func ComputeCoverage(in CoverageInput) CoverageReport {
 	return rep
 }
 
+// entryDirections are the directions an id applies to: the catalog's, or
+// all four when it names none.
+func entryDirections(e domain.CatalogEntry) []domain.Direction {
+	if len(e.Directions) > 0 {
+		return e.Directions
+	}
+	return domain.Directions()
+}
+
+// ratePerDirection rates e in each direction it applies to, on what the
+// guard counts there (bestEvidence), and returns the weakest rating: a claim
+// must hold in every direction. A direction no source handles makes the id
+// at most below target, and says which. found is false when no source
+// implements the id in any direction.
+func ratePerDirection(in CoverageInput, e domain.CatalogEntry) (CoverageRow, bool) {
+	var worst CoverageRow
+	var missing, rated []string
+	detectors := map[string]bool{}
+	found := false
+	for _, d := range entryDirections(e) {
+		row, ok := bestEvidence(in, e, d, nil)
+		if !ok {
+			missing = append(missing, string(d))
+			continue
+		}
+		rated = append(rated, string(d)+" on "+row.Detector)
+		detectors[row.Detector] = true
+		if !found || better(worst, row) { // row is the weaker evidence
+			worst, found = row, true
+		}
+	}
+	if !found {
+		return worst, false
+	}
+	if len(detectors) > 1 { // directions fall back to other detectors: say so
+		worst.Reason = joinReason(worst.Reason, "rated per direction: "+strings.Join(rated, ", "))
+	}
+	if len(missing) > 0 {
+		if worst.Status == CovCovered {
+			worst.Status = CovBelowTarget
+		}
+		worst.Reason = joinReason(worst.Reason, "no detector handles "+strings.Join(missing, ", "))
+	}
+	return worst, true
+}
+
+// joinDirections lists directions for a message.
+func joinDirections(ds []domain.Direction) string {
+	names := make([]string, len(ds))
+	for i, d := range ds {
+		names[i] = string(d)
+	}
+	return strings.Join(names, ", ")
+}
+
+// joinReason appends note to reason.
+func joinReason(reason, note string) string {
+	if reason == "" {
+		return note
+	}
+	return reason + "; " + note
+}
+
 // bestEvidence picks the source with the best evidence for an id (better;
-// the first of equals) among those that implement it, are the one the
-// profile pins it to, if any, and whose scorecard passes qualifies (nil
-// passes every source).
-func bestEvidence(in CoverageInput, e domain.CatalogEntry, qualifies func(*domain.Scorecard) bool) (best CoverageRow, found bool) {
+// the first of equals) among those that implement it and handle direction d
+// ("" for any), and whose scorecard passes qualifies (nil passes every
+// source). When the profile pins the id to a source that implements it and
+// handles d, only that source counts; otherwise every one does, as the guard
+// counts them (pinned).
+func bestEvidence(in CoverageInput, e domain.CatalogEntry, d domain.Direction, qualifies func(*domain.Scorecard) bool) (best CoverageRow, found bool) {
 	pin := in.Profile.Rule(e.ID).Pin()
+	if pin != "" && !slices.ContainsFunc(in.Sources, func(s CoverageSource) bool { return s.serves(e.ID, d) && s.Name == pin }) {
+		pin = ""
+	}
 	for _, src := range in.Sources {
-		if !hasID(src.IDs, e.ID) || pin != "" && pin != src.Name {
+		if !src.serves(e.ID, d) || pin != "" && pin != src.Name {
 			continue
 		}
 		row, sc := evidence(in, e, src)
@@ -139,6 +218,12 @@ func bestEvidence(in CoverageInput, e domain.CatalogEntry, qualifies func(*domai
 		best, found = row, true
 	}
 	return best, found
+}
+
+// serves reports whether src implements id and handles direction d (any
+// direction when d is empty).
+func (s CoverageSource) serves(id domain.DetectionID, d domain.Direction) bool {
+	return hasID(s.IDs, id) && (d == "" || directionsInclude(s.Directions, d))
 }
 
 // evidence is the Bench evidence of src for an id it implements, with the

@@ -185,8 +185,12 @@ at restart, and a plugin that was down at start is a candidate from the
 next profile reload): an unmeasured
 detector never qualifies, and when none qualifies, or the chosen
 detector does not handle the content's direction, every detector that
-implements the id counts, as without the field. `cigua coverage` rates the
-id on the chosen detector. `detector: auto` and `minDetectors` above 1 are
+implements the id counts, as without the field. `cigua coverage` rates each
+id per direction it applies to, on what the guard counts in that direction:
+the chosen detector where it handles the direction, else every detector that
+does; the row shows the weakest direction and names the detector each
+direction falls back to, and a direction no detector handles makes the id
+`below-target` (B490). `detector: auto` and `minDetectors` above 1 are
 refused together.
 
 ```yaml

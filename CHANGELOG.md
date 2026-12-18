@@ -89,6 +89,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   decides, so an id only a shadow detector implemented was rated covered and
   raised no CG-POS-021. The guard already left shadows out (B448). Test:
   `TestCoverageInputsLeaveShadowDetectorsOut`.
+- Coverage is rated per direction an id applies to (the catalog's, or all
+  four), on the sources that handle that direction, as the guard counts them:
+  a pin (`detector: auto` or named) holds only where its detector handles the
+  direction, and every detector counts elsewhere. The row shows the weakest
+  direction and the detector each direction falls back to; a direction no
+  detector handles makes the id `below-target` (`not-covered` when none
+  handles any). `detector: auto` rated an id on the chosen detector alone,
+  even for directions it does not handle (B490). Test:
+  `TestCoverageRatesEachDirection`.
 
 ### Security (sessions, grants and shared state, 2026-12-17)
 
