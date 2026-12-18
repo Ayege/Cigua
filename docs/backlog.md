@@ -66,8 +66,7 @@ does not need.
    B357.
 4. Coverage and detector selection: B448, B452, B489, B490, B504, B550,
    B488, B496, B497.
-5. Feedback, findings and evidence: B345, B494, B533, B536, B472, B530,
-   B540, B542.
+5. Feedback, findings and evidence: B472, B530, B540, B542.
 6. Release, CI and supply chain: B126, B404, B463, B481, B517, B539, B369,
    B389, B429, B443, B556.
 7. Kubernetes and operations: B370, B388, B428, B447, B558, B559, B560,
@@ -195,6 +194,8 @@ Closed on 2026-12-17 (flow control and URL parsing): B469 an allow rule's argume
 
 Closed on 2026-12-17 (sessions, grants and shared state): B478 AgentPolicy grant ids are `<namespace>/<policy>/<grant>`, the counter written under the old id is read (never written) so a spent budget is not spent again, a grant name with `/` is refused (rollback and in-flight races are ADR-0047 residuals); B348 each direction keeps its own last 16 session turns, at most 64. B505 one identity keeps at most `-session-max-per-agent` live session keys in memory and JetStream (first-seen keys and the identity probing record apart), a full sessions bucket drops its oldest records (`DiscardOld`) with the `CiguaSessionStoreErrors` alert, and a session past the bound fails closed with `CG-MT-004`, which by the maintainer's standing default only flags callers without an identity, since they share one bound.
 
+Closed on 2026-12-17 (feedback, findings and evidence): B345 bench, guard-bench and campaign calls carry `ports.WithoutHealth` (set only by `RunBench`, `RunGuardBench` and `RunCampaign`, never by a request), so they neither count toward a plugin's health nor reset it, and are not held back by a degraded plugin; B494 a case needs two reviewers also at 10 cases with its label on its id from any reporters, or 20 by its reporter on any id, within 7 days (rejected cases included); B533 imported findings, scanner output and finding events lose their format characters, remediation and evidence are capped, an imported location keeps 1024 bytes, and `FindingsOnAssets` joins a location as written first and a cut one to no asset; B536 the evidence bundle lists `a2a.delegates`, and the protection review (CG-POS-028) reports a delegate as wide as a trust domain (`spiffe://td/*`, `spiffe://td/ns/*`) and an allowed peer past one.
+
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
 
 | # | Severity | Item | Why it matters | Next step |
@@ -232,7 +233,6 @@ Closed on 2026-12-17 (sessions, grants and shared state): B478 AgentPolicy grant
 | B481 | medium | The maturity gate reviews direct requires only | Transitive modules linked into the guard (32 for sigstore-go) are not reviewed; this is step 1 of the B231 plan | Gate on the modules `go list -deps ./cmd/cigua-guard` links |
 | B489 | medium | `detector: auto` is resolved from what was known at load | Scorecards are read once at guard start, and a plugin that answers Describe only after start is not considered until the next reload, so auto may pin a weaker detector meanwhile | Re-read scorecards and re-resolve on Reload and when a plugin's Describe arrives; include scorecards in the config fingerprint |
 | B490 | medium | Coverage for `detector: auto` ignores direction | Coverage rates the id on the chosen detector even for directions it does not handle, where the guard counts every detector | Rate per direction, or note the fallback in the coverage row |
-| B494 | medium | A feedback flood over several reporter keys escapes the burst check | The burst counts one reporter, so N keys each under 5 cases in 7 days pass with one reviewer (B281 residual) | Add a per-id volume check across reporters as a further quorum reason |
 | B500 | medium | The playbook rate limit is per replica | N guards allow N times `maxRuns` (T113 residual) | Keep playbook counters in a shared store (a JetStream bucket like sessions, or kubestate) with compare-and-swap |
 | B504 | medium | Profile thresholds below 0.5 are inert with ml-detectors | A rule with `threshold: 0.3` on `CG-PI-001` never fires, because the plugin reports only from 0.5 unless sessions are on | Send the lower of the rule thresholds and the session floor as `report_floor`, or flag it in the protection review (`CG-POS-028`) |
 | B527 | medium | Tool-call denials may reach playbooks without the session | `toolCallContent` carries no session attribute, so playbook decision events from agent-policy denials (B502) may lack it | Check, and add the session attribute if so |
@@ -255,7 +255,6 @@ Deferred fixes, then problems noticed while fixing the review's findings and lef
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
 | B126 | medium | `release.yml` does not check that the installer and templates match the tag | A release cut from a tree whose `install-cigua.sh` differs from the pinned hash, or whose templates still say `0.2.0`, ships an installer that refuses to run or fetches another version | Fail the release job when the hash or the version placeholders do not match the tag |
-| B345 | medium | Other failures still degrade a plugin during bench runs | Since B85 a bench timeout no longer counts, but bench calls that end `unavailable` or with a bad reply still degrade a plugin shared with live traffic | Give bench its own health tracker, or mark bench calls so they are not counted |
 | B346 | medium | Python SDK: hook replies are inspected as text | ADK `after_model_callback`, AutoGen `guard_model_client` replies and CrewAI `after_llm_call` scan reply text only, so media and structure in replies are not inspected | Convert replies with `_scan.converted()` as the requests now are |
 | B351 | medium | cloud-guardrails: the Model Armor URL filter reads only the first 256 URLs of a request | A chunk with more URLs is checked only in part, and the response does not say so | Count URLs per chunk and split further, or fail the backend above 256 |
 | B353 | medium | cloud-guardrails: the configured detection lists are the operator's word | `CIGUA_BEDROCK_DETECTIONS` and `CIGUA_MODEL_ARMOR_DETECTIONS` are not checked against the guardrail or template, so a wrong list overstates coverage until a finding outside it fails the backend | Optionally read GetGuardrail or GetTemplate at start (needs extra IAM) and warn or refuse on a mismatch |
@@ -380,7 +379,6 @@ The rows below wait on a decision too; O1 covers B306, B247 and B309.
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
 | B559 | medium | The chart cannot set the reasoning store limits | A busy agent in a chart deployment passes 20,000 live reasoning items: its new items are refused and its requests flagged, or blocked under a blocking profile, and no chart value raises `-reasoning-max-per-agent` or `-reasoning-max-items` | Add `guard.reasoning` values and a `hack/chart-*-test.sh` case |
-| B536 | medium | Evidence and posture do not cover `a2a.delegates` | The evidence bundle lists each AgentPolicy's `allowedPeers` but not its delegates, and no posture rule flags a trust-domain-wide delegate pattern such as `spiffe://td/*` | Add delegates to `adapters/outbound/evidence` and consider a posture warning for trust-domain-wide patterns |
 | B421 | low | No Bench samples for the Cherokee, Coptic and Lisu folds | The guard-bypass suite covers only the Cyrillic, Greek and Armenian folds, so recall and false positives of the new folds are measured by unit tests only | Add attack and genuine-script benign samples to `hack/bench/guard_corpus.py`, regenerate, refresh the scorecard |
 
 ## C4 model review (2026-12-07)
@@ -415,7 +413,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 | B377 | medium | safetensors inside archives are not checked | zip and tar members are not header-checked, and an unnamed file is recognized only when a tensor key is in its first 512 bytes | Call the check from `scan_bytes` for members |
 | B415 | medium | The scanner and inventory see only the package a runner runs | `Launch.Package` returns one spec, so `uvx --with` and repeated `npx --package` packages in MCP launch lines are not checked by CG-SC-010 or listed by the inventory | A `Launch.Packages` built on `packageRunner.read` |
 | B419 | medium | `npx -c` and `--call` are read as a package | Not a value flag in the runner table, so the first word of the command string is read as the package by all three readers; `pnpm dlx -c` is a boolean flag | A per-runner value flag for `-c`/`--call` |
-| B533 | medium | Imported finding texts keep long remediation and format characters | `domain.Finding.Capped` caps titles, messages and locations but not `Remediation`, and keeps bidirectional (Cf) characters; a location over 256 bytes is cut before `FindingsOnAssets` matches it, so a Kubescape finding on an object with a very long name drops out of posture | Cap `Remediation`, strip format characters in imported texts, and match assets before capping |
 | B378 | low | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |
 | B379 | low | Inventory cost on large dependency trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s) | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only |
 | B514 | low | The Betterleaks wrapper is tested only against a fixture | `testdata/betterleaks-1.10.1.json` was built from upstream source at the tag; running the real binary was not possible in the block, so a report change in a patch release would show only at runtime | Add a `RealBetterleaksTest` like `RealPicklescanTest`, with fake credentials generated at test time, in CI |
