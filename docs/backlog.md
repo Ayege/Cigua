@@ -81,8 +81,8 @@ whole suite runs in CI on every push, and here before a push.
 4. Coverage and detector selection: B504, B550, B575, B576, B488, B496,
    B497.
 5. Feedback, findings and evidence: B472, B530, B540, B542.
-6. Release, CI and supply chain: B126, B404, B463, B481, B517, B539, B369,
-   B389, B429, B443, B556.
+6. Release, CI and supply chain: B517, B539, B369, B389, B429, B443,
+   B556.
 7. Kubernetes and operations: B370, B388, B428, B447, B558, B559, B560,
    B349, B368.
 8. Detection quality: B549, B11, B421, B436, B471.
@@ -216,6 +216,8 @@ Closed on 2026-12-17 (coverage and detector selection): B448 shadow detector plu
 
 Closed on 2026-12-17 (package runners and scanners): B414 a uv `--with` value is the comma list uv reads (split outside extras and before a version bound), `uv tool install` and the `--with` packages of `uv run` are read, and a quoted value is one word, a quoted requirement read without its spaces or marker; B416 `npm init`/`create`/`innit`, `pnpm create`, `yarn create` and `bun create` are read as the `create-` package each tool runs (npm and bun always add `create-`, pnpm keeps it, `yarn create` is read as Yarn 1 and as Yarn 2); B417 a manager's flags before and between its subcommand words are read from one table in the guard and the launch reader, a flag the table lacks both ways, with the manager in any case or with a path or extension, and a command inside another's arguments is read as its own; B376 Jinja names built with string filters and methods, `%`, `*`, slices, indexes and separate `{% set %}`/`{% with %}` values are read in one pass of at most 1,000,000 tokens per file, past which the file fails closed, with `{% raw %}` text skipped. Narrowed: B418 (left: uv's `--index`). Raised: B419 to high (`npx --loglevel warn X`). New: B565, B566.
 
+Closed on 2026-12-17 (release, CI and supply chain): B126 a `check` job (`hack/release-check.sh`, tested by `make actions-test`, which also runs it on the tree for the chart's version) holds the tag to the tree before anything is built: a strict `vX.Y.Z[-pre]` shape read only through `env`, the chart `appVersion`, for a stable tag the Python SDK's `version` and `__version__`, the installer hash pinned in the four shell templates, and every version written in `actions/` (now 0.1.0, the chart's); B404 a `workflow_dispatch` dry run runs the check, a goreleaser snapshot and the seven multi-arch image builds in jobs with read-only contents and no secret, `id-token` or environment, every publishing job needs `check` and runs on a pushed tag only, and a pre-release tag skips PyPI and is a GitHub pre-release; B463 both image jobs set up QEMU for arm64 (`setup-qemu-action` checked against upstream v4.4.0, its binfmt image pinned by digest and not taken from the Actions cache); the workflow itself is first run by the dry run before the first tag. B481 the maturity gate checks the modules `go list -deps ./cmd/cigua-guard` links on linux/amd64 and linux/arm64, whatever the host's settings: under a `go` prefix, a direct require, or an exact `linked` line whose "via" is a direct require (53, the notes checked against the import graph); the other binaries are not gated, a scope ADR-0001's amendment leaves to a new decision.
+
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
 
 | # | Severity | Item | Why it matters | Next step |
@@ -243,11 +245,9 @@ Closed on 2026-12-17 (package runners and scanners): B414 a uv `--with` value is
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
 | B447 | medium | Kyverno 1.20 status fields are not checked | B384 reads `status.conditionStatus.message` and `.conditions` from the Kyverno 1.19.2 CRD; the pinned chart 3.10.0 (1.20.0) is not in the repo | Check them against the 1.20.0 CRD, and have `hack/e2e/phase3-admission.sh` wait for reason `KyvernoReady` |
-| B463 | medium | The release images job sets up no QEMU | Multi-arch builds with `RUN` steps for arm64 may fail without binfmt | Add the QEMU setup step, or confirm every Dockerfile has no foreign-arch `RUN` |
 | B558 | medium | A campaign pod cannot present a client certificate to a plugin | An operator points `targetPlugin`, or a judge plugin, at an in-cluster plugin with the chart's default mTLS: the pod has no certificate files, so every run of the campaign fails at start; only loopback or `plaintext: true` plugins work (T274 residual) | A spec field naming a Secret in cert-manager's format, mounted read-only where the plugins file's `tls` block points |
 | B477 | medium | Thought signatures on Gemini's OpenAI-compatible endpoint are not bound | How signatures travel there was not read, so B243 does not cover them | Read the docs, then bind them as `ReasoningGemini` |
 | B480 | medium | A new guard pod has no rollback mark | B232 residual: `-policy-state` is per pod, so a new pod loads an older signed bundle until the key is rotated | Keep the marks in the shared state backends (Kubernetes or JetStream) |
-| B481 | medium | The maturity gate reviews direct requires only | Transitive modules linked into the guard (32 for sigstore-go) are not reviewed; this is step 1 of the B231 plan | Gate on the modules `go list -deps ./cmd/cigua-guard` links |
 | B500 | medium | The playbook rate limit is per replica | N guards allow N times `maxRuns` (T113 residual) | Keep playbook counters in a shared store (a JetStream bucket like sessions, or kubestate) with compare-and-swap |
 | B504 | medium | Profile thresholds below 0.5 are inert with ml-detectors | A rule with `threshold: 0.3` on `CG-PI-001` never fires, because the plugin reports only from 0.5 unless sessions are on | Send the lower of the rule thresholds and the session floor as `report_floor`, or flag it in the protection review (`CG-POS-028`) |
 | B527 | medium | Tool-call denials may reach playbooks without the session | `toolCallContent` carries no session attribute, so playbook decision events from agent-policy denials (B502) may lack it | Check, and add the session attribute if so |
@@ -271,7 +271,6 @@ Deferred fixes, then problems noticed while fixing the review's findings and lef
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B126 | medium | `release.yml` does not check that the installer and templates match the tag | A release cut from a tree whose `install-cigua.sh` differs from the pinned hash, or whose templates still say `0.2.0`, ships an installer that refuses to run or fetches another version | Fail the release job when the hash or the version placeholders do not match the tag |
 | B354 | medium | cloud-guardrails: a missing or skipped Model Armor filter fails the whole backend | Since B96 a filter the template lacks fails every id Model Armor checks for the request, not just that filter's id | Report only that filter's id as unchecked and keep the others |
 | B355 | medium | cloud-guardrails: Model Armor injection on a response maps to CG-PI-001 | The catalog lists CG-PI-001 for prompts and CG-PI-003 for tool results and responses; the plugin reports CG-PI-003 only for tool results | Settle the id for a response and align the mapping, the plugin README and the index entry |
 | B555 | medium | Detector plugins other than cloud-guardrails have no drain | `coraza-detector` (its own module, cannot import `internal/`), `toy-detector` and `toy-extractor` refuse calls as soon as they get SIGTERM, so a plugin rollout triggers the route's failure mode and chat routes may fail open | Expose the drain in `sdk/go/pluginserve` and use it in those plugins |
@@ -451,7 +450,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
 | B388 | medium | The guard's local store serializes requests | With `StoreDir` set, about 6 ms per request and a p50 of 39 ms with 8 callers, so throughput collapses under load | Profile the store path, then add a StoreDir workload to `hack/perfgate` |
-| B404 | medium | `release.yml` has no dry run and publishes to PyPI on any `v*` tag | The first real tag is the first test, and pre-release tags publish too | A `workflow_dispatch` snapshot path, and no PyPI upload for pre-releases |
 | B539 | medium | Dependabot does not cover uv, some pip directories or the root images | Dependabot has gomod, github-actions, npm, pip (garak-scanner, modelscan, picklescan, ml-detectors) and docker (`plugins/upstream-scanners`) entries; `sdk/python`, the asr, doc and ocr extractor plugins and `hack/eval/agentdojo` (uv), the `hack/docs/site` requirements, and the root Dockerfile and `hack/mockllm` base images get no update pull requests | Add uv, pip and docker entries for those and extend `TestDependabotCoversGoModulesAndNpmLockfiles` to `uv.lock`, `requirements*.txt` and Dockerfiles |
 | B389 | low | Coverage floors leave regressions unnoticed | The adapters floor is 75% against a measured 88.0%, and the core gate counts `core/ports/fakes`, which moves the figure | Raise `COVER_ADAPTERS` to 87 and measure core with `-coverpkg` over core/app, core/domain and core/ports only |
 | B412 | low | ADR numbers can collide across parallel branches | Nothing reserves numbers, and the guide 19 docs-test fails when a file cites an `ADR-NNNN` whose file has not landed | A reservation rule in docs/adr/README.md, and land each ADR file with its first reference |
