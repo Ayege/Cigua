@@ -150,6 +150,7 @@ var managerRunners = map[string]string{"npm exec": "npx", "npm x": "npx", "pnpm 
 const (
 	npmInit     = "npm init"
 	flagPython  = "--python"
+	flagIndex   = "--index" // uv's index flag: URL or NAME=URL (B418)
 	managerYarn = "yarn"
 )
 
@@ -337,7 +338,7 @@ var (
 	// uv's flags with a value, before its subcommand and in uvx, uv tool
 	// run and uv run (B419): the interpreter, the indexes, the resolver's
 	// settings and the packages they name.
-	uvValueFlags = append([]string{flagPython, "-p", "--with-editable", "--with-requirements", "--index",
+	uvValueFlags = append([]string{flagPython, "-p", "--with-editable", "--with-requirements", flagIndex,
 		"--default-index", "--extra-index-url", "--find-links", "-f", "--directory", "--env-file", "--prerelease",
 		"--resolution", "--exclude-newer", "--index-strategy", "--keyring-provider", "--link-mode", "--config-setting",
 		"-C", "--constraints", "-c", "--overrides", "--build-constraints", "-b", "--refresh-package", "--reinstall-package",

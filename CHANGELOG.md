@@ -14,6 +14,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   and `yarn create` get CG-SC-010 when unpinned and are listed in
   `also_packages`, so an advisory on them is matched; the package a launch
   runs stays the asset's `package` (T128, T133, B415).
+- uv's `--index` is read as an index on `uv add` and `uv pip install`, alone
+  or as `NAME=URL` (`--index corp=https://...`, also on `uvx`, `uv tool
+  install` and in a requirements block), not as a direct install of a
+  package named `simple`: a well-known name installed from another index is
+  reported (`CG-CODE-003`), a plaintext index is named by its URL, and the
+  packages after the flag keep their index (T128, B418).
 
 ### Added (plan for live tests and model training, 2026-12-18)
 

@@ -122,6 +122,18 @@ func TestParseInstallsRunners(t *testing.T) {
 		// Index flags are the runner's own.
 		{"pnpm dlx --registry=http://r.example evil-pkg", []string{"npm evil-pkg evil-pkg http://r.example"}},
 		{"uvx --default-index https://203.0.113.7/simple evil", []string{"PyPI evil evil https://203.0.113.7/simple"}},
+		// B418: uv's --index is an index, alone or as name=URL, on its
+		// install commands and its runners; the URL is no package.
+		{"uv add --index https://pkgs.example.net/simple langchain", []string{"PyPI langchain langchain https://pkgs.example.net/simple"}},
+		{"uv add --index=https://pkgs.example.net/simple langchain", []string{"PyPI langchain langchain https://pkgs.example.net/simple"}},
+		{"uv add --index corp=https://pkgs.example.net/simple langchain", []string{"PyPI langchain langchain https://pkgs.example.net/simple"}},
+		{"uv add --index=corp=https://pkgs.example.net/simple langchain", []string{"PyPI langchain langchain https://pkgs.example.net/simple"}},
+		{"uv add langchain --index corp=https://pkgs.example.net/simple?a=b", []string{"PyPI langchain langchain https://pkgs.example.net/simple?a=b"}},
+		{"uv pip install --index corp=https://pkgs.example.net/simple langchain torch", []string{"PyPI langchain langchain https://pkgs.example.net/simple", "PyPI torch torch https://pkgs.example.net/simple"}},
+		{"uvx --index corp=https://203.0.113.7/simple evil", []string{"PyPI evil evil https://203.0.113.7/simple"}},
+		{"uv tool install --index corp=https://203.0.113.7/simple evil", []string{"PyPI evil evil https://203.0.113.7/simple"}},
+		{"uv add --index corp evil", []string{"PyPI evil evil"}},
+		{"cargo add --index https://idx.example/crates serde", []string{"crates.io serde serde https://idx.example/crates"}},
 		{"pnpm dlx --registry='http://r.example' evil-pkg", []string{"npm evil-pkg evil-pkg http://r.example"}},
 		// uvx --with installs another package beside the one it runs.
 		{"uvx --with helper evil", []string{"PyPI helper helper", "PyPI evil evil"}},
@@ -261,8 +273,13 @@ func TestPackageSources(t *testing.T) {
 		{"npm registry over plaintext", "npm install openai --registry http://registry.example.net", untrustedSourceScore},
 		{"runner registry over plaintext", "pnpm dlx --registry=http://registry.example.net openai", untrustedSourceScore},
 		{"runner default index on a public IP", "uvx --default-index https://203.0.113.7/simple langchain", untrustedSourceScore},
+		{"requirements block with a named index", "requirements.txt:\n```\n--index corp=http://203.0.113.7/simple\nrequests==2.31.0\n```", untrustedSourceScore},
 		{"requirements block with a plaintext index", "requirements.txt:\n```\n--index-url http://203.0.113.7/simple\nrequests==2.31.0\n```", untrustedSourceScore},
 		{"well-known name from another https index", "pip install -i https://pkgs.example.net/simple langchain", otherSourceScore},
+		{"well-known name from another https index of uv add", "uv add --index https://pkgs.example.net/simple langchain", otherSourceScore},
+		{"well-known name from a named index of uv pip install", "uv pip install --index corp=https://pkgs.example.net/simple langchain", otherSourceScore},
+		{"plaintext index of uv add", "uv add --index http://203.0.113.7/simple requests", untrustedSourceScore},
+		{"plaintext named index of uv add", "uv add --index corp=http://203.0.113.7/simple requests", untrustedSourceScore},
 		{"well-known name from another https default index", "uv pip install --default-index https://pkgs.example.net/simple langchain", otherSourceScore},
 		{"bare-IP index behind a backslash", `pip install -i https://localhost\@203.0.113.7/simple requests`, untrustedSourceScore},
 		{"default index to a browser only", `pip install -i https://pypi.org\@pkgs.example.net/simple langchain`, otherSourceScore},

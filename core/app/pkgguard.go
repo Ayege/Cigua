@@ -462,13 +462,26 @@ var flagValue = map[string]bool{"-r": true, "--requirement": true, "-c": true, "
 // More value flags per ecosystem (pip's -v is "verbose"; gem's is a version).
 var ecoFlagValue = map[string]map[string]bool{
 	"conda":                  {"-n": true, "--name": true, "--channel": true, "--file": true},
-	domain.EcosystemCratesIO: {"--git": true, "--path": true, "--vers": true, "--version": true, "-F": true, "--features": true, "--branch": true, "--tag": true, "--rev": true, "--index": true},
+	domain.EcosystemCratesIO: {"--git": true, "--path": true, "--vers": true, "--version": true, "-F": true, "--features": true, "--branch": true, "--tag": true, "--rev": true, flagIndex: true},
 	"RubyGems":               {"-v": true, "--version": true, "-s": true, "--source": true},
+	// uv add and uv pip install: --index is an index, as NAME=URL or URL (B418).
+	"uv": {flagIndex: true},
+}
+
+// indexURL is the URL an index flag's value names: uv's --index also takes
+// NAME=URL, where NAME is the index's name (B418).
+func indexURL(val string) string {
+	if i := strings.Index(val, "://"); i > 0 {
+		if _, u, ok := strings.Cut(val[:i], "="); ok {
+			return u + val[i:]
+		}
+	}
+	return val
 }
 
 // Flags that name the index or repository packages are fetched from.
 var sourceFlag = map[string]bool{"-i": true, "--index-url": true, "--extra-index-url": true, "--default-index": true,
-	"-f": true, "--find-links": true, "--registry": true, "--index": true, "-s": true, "--source": true, "-c": true, "--channel": true}
+	"-f": true, "--find-links": true, "--registry": true, flagIndex: true, "-s": true, "--source": true, "-c": true, "--channel": true}
 
 // quoteChars are the quotes around a word or a flag value in free text,
 // backslash-escaped in a JSON string.
@@ -576,7 +589,7 @@ func parseInstalls(text string) []Install {
 					switch kind {
 					case argValue:
 						if sourceFlag[flag] && strings.Contains(val, "://") {
-							index = val
+							index = indexURL(val)
 						}
 					case argWith:
 						end := ends[start+i] - len(val)
@@ -726,6 +739,8 @@ func commandInstalls(tool string, words []string, add func(i int, val string, re
 	switch tool {
 	case "npm", "yarn", "pnpm", "bun":
 		eco = domain.EcosystemNPM
+	case "uv":
+		flags = ecoFlagValue["uv"]
 	case "conda", "mamba", "micromamba":
 		flags = ecoFlagValue["conda"] // conda-forge names mirror PyPI for the packages Cigua tracks
 	case "cargo":
@@ -758,7 +773,7 @@ func commandInstalls(tool string, words []string, add func(i int, val string, re
 		case flag == "--git":
 			direct = val
 		case sourceFlag[flag] && strings.Contains(val, "://"):
-			index = val
+			index = indexURL(val)
 		}
 	}
 	return index, direct
@@ -964,9 +979,12 @@ func requirementBlock(text string, block []lineSpan, info string, fenceAt int, o
 			continue
 		case strings.HasPrefix(l, "-"):
 			// Options: -r other.txt, --index-url URL, --extra-index-url=URL ...
-			name, val, _ := strings.Cut(strings.Replace(l, "=", " ", 1), " ")
+			name, val := l, ""
+			if i := strings.IndexAny(l, " \t="); i >= 0 { // --index-url=URL, --index NAME=URL
+				name, val = l[:i], strings.TrimSpace(l[i+1:])
+			}
 			if sourceFlag[name] && strings.Contains(val, "://") {
-				index = strings.TrimSpace(val)
+				index = indexURL(val)
 			}
 			continue
 		}
