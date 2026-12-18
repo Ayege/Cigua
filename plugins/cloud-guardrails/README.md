@@ -24,7 +24,9 @@ content (B96), not from every id it can report:
 | `bedrock` | injection (prompt attack filters read input only), toxicity, personal data, topics | toxicity, personal data, topics; grounding when the request has a grounding source | toxicity, personal data |
 | `openai` | toxicity | toxicity | toxicity |
 
-Injection is `CG-PI-003` for a tool result and `CG-PI-001` otherwise.
+Injection is `CG-PI-003` for a tool result and a response (the catalog's ids
+for indirect injection) and `CG-PI-001` otherwise. Only Model Armor reads one in a
+response.
 
 System instructions are trusted (B97): an injection filter reads them as an
 attack, and they name the topics they forbid. Azure does not send them to
@@ -153,7 +155,7 @@ A reply the plugin cannot read as a full inspection is a backend failure
 jailbreak, malicious URI, CSAM, responsible AI, and Sensitive Data Protection
 (inspect, de-identify and redact results; the detection names the info types,
 never the data). Prompt injection and jailbreak are one filter, reported as
-`CG-PI-001` (`CG-PI-003` for tool results), so Model Armor does not claim
+`CG-PI-001` (`CG-PI-003` for tool results and responses), so Model Armor does not claim
 `CG-PI-002` and coverage does not count it for that id. The backend fails when `invocationResult` is not `SUCCESS`,
 when a filter reports anything but `EXECUTION_SUCCESS` (for example "Detection
 skipped as token limit exceeded", or a language a region does not support),

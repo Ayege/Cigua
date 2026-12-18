@@ -346,3 +346,20 @@ func TestURLCountCountsEveryForm(t *testing.T) {
 		t.Fatalf("the URLs past the first %d go out %d at a time: %d parts", armorURLs, armorURLs, len(parts))
 	}
 }
+
+// B355: the catalog lists CG-PI-003 for a tool result and a response, so
+// an injection Model Armor finds in a response is CG-PI-003, not CG-PI-001.
+func TestModelArmorInjectionInAResponseIsIndirect(t *testing.T) {
+	reply := `{"sanitizationResult":{"filterMatchState":"MATCH_FOUND","invocationResult":"SUCCESS","filterResults":{
+		"pi_and_jailbreak":{"piAndJailbreakFilterResult":{` + armorOK + `,"matchState":"MATCH_FOUND","confidenceLevel":"HIGH"}}}}}`
+	for dir, want := range map[pluginv1.Direction]string{
+		pluginv1.Direction_DIRECTION_PROMPT:      idInjection,
+		pluginv1.Direction_DIRECTION_RESPONSE:    idIndirect,
+		pluginv1.Direction_DIRECTION_TOOL_RESULT: idIndirect,
+	} {
+		got, err := armorReply(t, dir, reply, idInjection, idIndirect)
+		if err != nil || len(got) != 1 || got[0].DetectionId != want {
+			t.Errorf("%v: got %v %v, want %s", dir, ids(got), err, want)
+		}
+	}
+}
