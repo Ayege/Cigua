@@ -42,9 +42,11 @@ func (b *BuiltinDetectors) Detectors() []ports.DetectorRef {
 		Directions: []domain.Direction{domain.DirectionResponse, domain.DirectionToolCall}}}
 	refs = append(refs, ports.DetectorRef{Name: DetectorPromptLeak, Version: builtinVersion,
 		Detections: []domain.DetectionID{IDPromptLeak}, Directions: []domain.Direction{domain.DirectionResponse}})
+	// Prompts are not read: a user may paste a command to ask about it. Tool
+	// results are read at report level only (toolResultScore, B549).
 	refs = append(refs, ports.DetectorRef{Name: DetectorCodeSafety, Version: builtinVersion,
 		Detections: []domain.DetectionID{IDMaliciousCode, IDAgentCodeExec},
-		Directions: []domain.Direction{domain.DirectionResponse, domain.DirectionToolCall}})
+		Directions: []domain.Direction{domain.DirectionResponse, domain.DirectionToolCall, domain.DirectionToolResult}})
 	if b.Packages != nil {
 		refs = append(refs, ports.DetectorRef{Name: DetectorPackages, Version: builtinVersion,
 			Detections: []domain.DetectionID{IDMaliciousPackage, IDTyposquatPackage},

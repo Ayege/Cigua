@@ -473,7 +473,7 @@ public repository.
 | **Non-English prompts** | The injection classifiers flag 36% of benign non-English prompts. The opt-in translation pass (`CIGUA_TRANSLATE=1`) cuts that to 4% at the same recall, at about 0.7 s more per flagged prompt on CPU (0.3 s with the CTranslate2 int8 model). A mistranslation can hide an attack | [ADR-0032](docs/adr/0032-translation-pass.md) |
 | **Windowed streaming is opt-in** | Text released before a late detection has already reached the client, so profiles that cannot accept this keep the default, buffered mode | [ADR-0031](docs/adr/0031-windowed-streaming-inspection.md) |
 | **The chat-template scan can be evaded** | The pickle scanner follows literal values through a Jinja chat template, but a name built by an operation it does not compute (a macro's output, a `{% set %}` block, arithmetic on a string) still passes without CG-SC-001 | B565, the one open row rated high |
-| **Pipe-to-shell in prompts and tool results** | `cigua-code-safety` blocks `curl URL \| sh` in replies and tool calls, so the call that follows a poisoned tool result is blocked; the tool result itself is read by the Coraza rule set only, which misses the plain form. Decided: report it on tool results, not on prompts | B549 |
+| **Pipe-to-shell in prompts and tool results** | `cigua-code-safety` blocks `curl URL \| sh` in replies and tool calls. In a tool result it only reports it (score 0.45, recorded, below the default threshold), and a prompt is not read, so both rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows a poisoned tool result is blocked either way | [Bench](docs/bench.md#pipe-to-shell-installers-b549) |
 
 ### Backlog and next steps
 

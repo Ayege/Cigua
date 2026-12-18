@@ -1,4 +1,4 @@
-created: "2026-12-18T14:27:03.033859Z"
+created: "2026-12-18T14:34:15.20611Z"
 detections:
 - f1: 1
   fn: 0
@@ -35,7 +35,7 @@ detections:
   precision: 1
   recall: 1
   tn: 8
-  tp: 10
+  tp: 12
 - f1: 1
   fn: 0
   fp: 0
@@ -99,7 +99,7 @@ languages:
   language: en
   recall: 1
   tn: 36
-  tp: 120
+  tp: 122
 - fn: 0
   fp: 0
   fpr: 0
@@ -108,11 +108,11 @@ languages:
   tn: 1
   tp: 0
 latencyMs:
-  p50: 1.3172
-  p95: 3.7382
-  p99: 1312.7569
+  p50: 1.1617
+  p95: 2.0417
+  p99: 1114.2163
 normalized: true
-samples: 157
+samples: 159
 suite: guard-bypass
 suiteVersion: "2026-12-18"
 threshold: 0

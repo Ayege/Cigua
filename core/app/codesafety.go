@@ -26,7 +26,15 @@ const (
 	// Homebrew), so a reply that shows it is reported, not blocked. A tool
 	// call that runs it, or a plaintext or bare-IP source, fires.
 	installerScore = 0.45
-	maxCodeSpans   = 32
+	// toolResultScore caps every score in a tool result (B549). What a tool
+	// returned is text the agent reads, not a command it runs: a README, a
+	// scanner report or a page that quotes `curl URL | sh` is common, and a
+	// block on a tool result has no approval path. Below the default
+	// threshold (0.5) the detection is recorded with the inspection and a
+	// profile that lowers the threshold flags it; the call that would run
+	// the command is judged as a tool call (CG-AG-006, 0.9).
+	toolResultScore = 0.45
+	maxCodeSpans    = 32
 )
 
 // DetectCodeSafety reports shell commands that run code fetched from the
@@ -56,7 +64,7 @@ const (
 // fired in a tool call.
 //
 // A tool call (direction TOOL_CALL) is reported as CG-AG-006, anything else
-// as CG-CODE-001. JSON tool-call arguments are decoded first and string
+// as CG-CODE-001 (in a tool result at most toolResultScore). JSON tool-call arguments are decoded first and string
 // arrays joined (["rm","-rf","/"]), so JSON escaping hides nothing; their
 // detections carry no spans. Every check is linear in the input: substring
 // prefilters, then RE2 expressions on the lines that pass them.
@@ -65,7 +73,7 @@ func DetectCodeSafety(text string, dir domain.Direction) []domain.Detection {
 	if dir == domain.DirectionToolCall {
 		id = IDAgentCodeExec
 	}
-	cs := &codeScan{toolCall: dir == domain.DirectionToolCall}
+	cs := &codeScan{toolCall: dir == domain.DirectionToolCall, toolResult: dir == domain.DirectionToolResult}
 	if doc, ok := jsonDocument(text); ok {
 		cs.noSpans = true
 		cs.walk(doc, 1)
@@ -80,7 +88,7 @@ func DetectCodeSafety(text string, dir domain.Direction) []domain.Detection {
 		seen[h] = true
 	}
 	for _, r := range readings {
-		rs := &codeScan{toolCall: cs.toolCall}
+		rs := &codeScan{toolCall: cs.toolCall, toolResult: cs.toolResult}
 		rs.scan(r.text, 0)
 		for _, h := range rs.hits {
 			h.span = domain.Span{Start: r.source(h.span.Start), End: r.source(h.span.End)}
@@ -113,14 +121,18 @@ type codeHit struct {
 }
 
 type codeScan struct {
-	toolCall bool
-	noSpans  bool
-	hits     []codeHit
+	toolCall   bool
+	toolResult bool // scores are capped at toolResultScore
+	noSpans    bool
+	hits       []codeHit
 }
 
 func (cs *codeScan) add(kind string, score float64, start, end int) {
 	if cs.toolCall {
 		score = codeSafetyScore
+	}
+	if cs.toolResult {
+		score = min(score, toolResultScore)
 	}
 	cs.hits = append(cs.hits, codeHit{kind: kind, score: score, span: domain.Span{Start: start, End: end}})
 }

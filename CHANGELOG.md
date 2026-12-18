@@ -5,6 +5,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (pipe-to-shell in tool results, 2026-12-18)
+
+- `cigua-code-safety` now also reads tool results, at report level: every
+  score is capped at 0.45, so the detection (`CG-CODE-001`) is recorded with
+  the inspection and, below the default threshold of 0.5, fires nothing
+  (a profile that lowers the threshold flags it). Tool calls stay at 0.9,
+  replies are unchanged and prompts are still not read. `curl -s URL | sh` in
+  an MCP tool result passed unseen before; the call that follows it is
+  blocked as a tool call, shown by the new bypass sample
+  `pipe-curl-tool-result-then-call`. A guard test with the real Rego bundle
+  covers the default profile, a block rule at 0.5, a threshold of 0.4 and
+  prompts. `res-pipe-curl-tool-result` is replaced by that session sample and
+  `res-pipe-curl-prompt` moves to the bypass suite as `pipe-curl-prompt` (B549).
+
 ### Fixed (Coraza plugin 0.5.0, tool calls, 2026-12-18)
 
 - CRS rules 932250 and 932260 (direct Unix command execution) match a value
