@@ -273,7 +273,7 @@ not a capacity guarantee.
 
 | | |
 |---|---|
-| Ingest | about 96,000 findings/s, one fsync per batch of 1,000 |
+| Ingest | about 96,000 findings/s, one fsync per batch of 1,000; callers that publish one record at a time share an fsync (B388) |
 | Reopen and re-index | 4.6 s |
 | Indexed queries | p50 0.5 ms, p95 2 ms (target 300 ms) |
 | Facets over all 1M | 8 ms |

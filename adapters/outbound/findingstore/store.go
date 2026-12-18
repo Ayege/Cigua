@@ -28,6 +28,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ayege/cigua/core/app"
@@ -63,6 +64,9 @@ type Collection[T any] struct {
 	// replace renames a rewritten segment over the old one:
 	// (*atomicfile.Pending).Replace, or a failing rename in a test (B526).
 	replace func(*atomicfile.Pending) error
+	// syncFile makes a segment's appends durable: (*os.File).Sync, or a slow
+	// or failing disk in a test (B388).
+	syncFile func(*os.File) error
 
 	mu      sync.RWMutex
 	segs    map[int64]*segment // by hour start (unix seconds)
@@ -89,6 +93,23 @@ type segment struct {
 	rows     []row
 	postings []map[string][]int32 // per indexed field: value -> rows (ascending)
 	unsorted bool                 // a row arrived older than the previous one
+
+	// Appends and their fsync (B388). written counts the appends made, under
+	// Collection.mu. A Put fsyncs after it released that lock, so the callers
+	// of one collection share an fsync instead of each holding every other
+	// caller (and every query) for the length of its own. syncMu orders the
+	// fsyncs of this segment; synced is the count of appends that an fsync
+	// that began after them has made durable (or that were discarded with
+	// the segment).
+	written atomic.Uint64
+	syncMu  sync.Mutex
+	synced  uint64
+	// failed is the append count the last failed fsync was to cover, and
+	// failure its error: a Put whose appends are within it fails with that
+	// error instead of fsyncing again, as a later fsync may report success
+	// for pages the failed one gave up on.
+	failed  uint64
+	failure error
 }
 
 // Options configure a collection.
@@ -112,7 +133,7 @@ func Open[T any](dir string, fields *app.FieldSet[T], o Options) (*Collection[T]
 		return nil, err
 	}
 	c := &Collection[T]{dir: dir, fields: fields, indexed: fields.Indexed(), retention: o.Retention, now: o.Now, readOnly: o.ReadOnly,
-		replace: (*atomicfile.Pending).Replace, segs: map[int64]*segment{}, byID: map[uint64][]loc{}}
+		replace: (*atomicfile.Pending).Replace, syncFile: (*os.File).Sync, segs: map[int64]*segment{}, byID: map[uint64][]loc{}}
 	if c.retention <= 0 {
 		c.retention = DefaultRetention
 	}
@@ -231,7 +252,12 @@ func (c *Collection[T]) index(s *segment, rec T, off int64, n int32) {
 	}
 }
 
-// Put appends records, one fsync per call.
+// Put appends records and returns once they are on disk. The fsync is made
+// after the lock is released, and callers that wait for the same segment
+// share one: the first to take its sync lock fsyncs everything appended so
+// far, and the others find their appends covered (B388). No Put returns
+// before an fsync that began after its last append, and a failed fsync fails
+// every Put it was to cover.
 func (c *Collection[T]) Put(_ context.Context, recs ...T) error {
 	if c.readOnly {
 		return ErrReadOnly
@@ -239,45 +265,79 @@ func (c *Collection[T]) Put(_ context.Context, recs ...T) error {
 	if len(recs) == 0 {
 		return nil
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	touched := map[*segment]bool{}
-	for _, rec := range recs {
-		t := c.fields.Time(rec)
-		if t.IsZero() {
-			return errors.New("record has no time")
-		}
-		start := hourOf(t)
-		s := c.segs[start]
-		if s == nil {
-			s = c.newSegment(start)
-			c.segs[start] = s
-		}
-		if s.f == nil {
-			f, err := os.OpenFile(s.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	type pending struct {
+		f   *os.File
+		seq uint64 // the segment's append count after this Put's last append
+	}
+	touched := map[*segment]pending{}
+	err := func() error {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		for _, rec := range recs {
+			t := c.fields.Time(rec)
+			if t.IsZero() {
+				return errors.New("record has no time")
+			}
+			start := hourOf(t)
+			s := c.segs[start]
+			if s == nil {
+				s = c.newSegment(start)
+				c.segs[start] = s
+			}
+			if s.f == nil {
+				f, err := os.OpenFile(s.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+				if err != nil {
+					return err
+				}
+				s.f = f
+			}
+			b, err := json.Marshal(rec)
 			if err != nil {
 				return err
 			}
-			s.f = f
+			b = append(b, '\n')
+			if _, err := s.f.Write(b); err != nil {
+				return err
+			}
+			c.index(s, rec, s.size, int32(len(b)))
+			s.size += int64(len(b))
+			touched[s] = pending{s.f, s.written.Add(1)}
 		}
-		b, err := json.Marshal(rec)
-		if err != nil {
-			return err
-		}
-		b = append(b, '\n')
-		if _, err := s.f.Write(b); err != nil {
-			return err
-		}
-		c.index(s, rec, s.size, int32(len(b)))
-		s.size += int64(len(b))
-		touched[s] = true
+		return nil
+	}()
+	if err != nil {
+		return err
 	}
-	for s := range touched {
-		if err := s.f.Sync(); err != nil {
+	for s, p := range touched {
+		if err := c.syncSegment(s, p.f, p.seq); err != nil {
 			return err
 		}
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.expire()
+	return nil
+}
+
+// syncSegment returns once the first seq appends to s are durable. When an
+// fsync that began after them has already run, there is nothing to do;
+// otherwise it fsyncs f, which covers every append made before it began (the
+// count is read first), so the callers queued behind it return at once.
+func (c *Collection[T]) syncSegment(s *segment, f *os.File, seq uint64) error {
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+	if s.synced >= seq {
+		return nil
+	}
+	if seq <= s.failed {
+		return s.failure
+	}
+	upto := s.written.Load()
+	if err := c.syncFile(f); err != nil {
+		s.failed, s.failure = upto, err
+		return err
+	}
+	s.synced = upto
 	return nil
 }
 
@@ -296,13 +356,22 @@ func (c *Collection[T]) expire() {
 }
 
 func (c *Collection[T]) dropSegment(s *segment) {
+	// The records go with the file: a Put waiting for their fsync has
+	// nothing left to make durable.
+	s.syncMu.Lock()
+	s.synced = s.written.Load()
+	s.syncMu.Unlock()
 	c.forget(s)
 	_ = os.Remove(s.path)
 }
 
 // forget drops a segment from memory and closes its handle; the file stays.
+// What was appended and not yet fsynced is fsynced first, so a Put waiting
+// for that fsync does not return with its record in the page cache only; a
+// failure is left for that Put to see (its fsync on the closed handle fails).
 func (c *Collection[T]) forget(s *segment) {
 	if s.f != nil {
+		_ = c.syncUnsynced(s)
 		_ = s.f.Close()
 	}
 	delete(c.segs, s.start)
@@ -321,17 +390,36 @@ func (c *Collection[T]) forget(s *segment) {
 	}
 }
 
-// Close closes append handles.
+// syncUnsynced fsyncs the appends to s that no fsync has covered yet (the
+// caller holds mu, so no append is under way).
+func (c *Collection[T]) syncUnsynced(s *segment) error {
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+	upto := s.written.Load()
+	if s.synced >= upto {
+		return nil
+	}
+	if err := c.syncFile(s.f); err != nil {
+		s.failed, s.failure = upto, err
+		return err
+	}
+	s.synced = upto
+	return nil
+}
+
+// Close closes append handles, after an fsync of what Puts are still
+// waiting for; the first failure is returned.
 func (c *Collection[T]) Close() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	var errs []error
 	for _, s := range c.segs {
 		if s.f != nil {
-			_ = s.f.Close()
+			errs = append(errs, c.syncUnsynced(s), s.f.Close())
 			s.f = nil
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // read decodes one row from disk.
