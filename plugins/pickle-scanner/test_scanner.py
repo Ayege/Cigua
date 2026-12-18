@@ -553,11 +553,20 @@ class StructuralTest(ContentSniffingTest):
             for tpl in TEMPLATE_VALUE_EVASIONS:
                 for name, data in self.template_files(tpl):
                     self.assertCritical(name, data)
-        # A value from the template's context stays unknown.
+        # A value of the template's context joined to a literal, or in
+        # attr() at all, fails closed (B565): no real template builds an
+        # attribute name, and there the user's text picks it.
         for tpl in ("{{ lipsum|attr(messages[i] ~ 'bals__') }}",
                     "{% for m in messages %}{{ lipsum|attr(m ~ 'bals__') }}{% endfor %}",
                     "{% macro m(a) %}{{ lipsum|attr(a ~ 'bals__') }}{% endmacro %}{{ m(messages[0]) }}",
-                    "{% if c %}{% set a = messages[0] %}{% endif %}{{ lipsum|attr(a ~ 'bals__') }}"):
+                    "{% if c %}{% set a = messages[0] %}{% endif %}{{ lipsum|attr(a ~ 'bals__') }}",
+                    "{% for m in messages %}{{ lipsum|attr(m) }}{% endfor %}",
+                    "{{ [lipsum]|map(attribute=messages[0].content)|list }}"):
+            self.assertEqual(scanner.template_escape(tpl), scanner.TEMPLATE_UNSURE, tpl)
+        # A subscript takes a context value, as real templates do.
+        for tpl in ("{{ x[messages[i]] }}", "{% for m in messages %}{{ type_map[m.type] }}{% endfor %}",
+                    "{% for m in messages %}{{ messages[loop.index0 - 1] }}{{ messages[loop.index0 + 1] }}{% endfor %}",
+                    "{{ x[bos_token] }}{{ x[messages[0]['role']] }}{{ loop_messages[loop.index:] }}"):
             self.assertEqual(scanner.template_escape(tpl), "", tpl)
         # Jinja's scopes: a {% set %} in a loop, a macro or a {% with %}
         # does not last past it; a namespace attribute does.
@@ -566,15 +575,42 @@ class StructuralTest(ContentSniffingTest):
                     "{% set a = 'x' %}{% for i in ['a', 'b'] %}{% set a = a ~ '__glo' %}{% endfor %}{{ lipsum|attr(a ~ 'bals__') }}"):
             self.assertEqual(scanner.template_escape(tpl), "", tpl)
 
+    def test_template_names_the_reader_does_not_compute(self):
+        # B565: a name built through a value the reader cannot compute fails
+        # closed (high); the ones it now folds (and/or, int arithmetic,
+        # map with a string filter, a macro whose body is text, % with a
+        # dict, tuple loop targets, repeated items, a loop over ints) are
+        # found (critical). Every one builds the name in real Jinja
+        # (test_template_values_match_jinja).
+        with limits(MAX_TEMPLATE=8192):
+            for tpl in TEMPLATE_FOLDED_EVASIONS:
+                for name, data in self.template_files(tpl):
+                    self.assertCritical(name, data)
+            for tpl in TEMPLATE_UNSURE_EVASIONS:
+                self.assertEqual(scanner.template_escape(tpl), scanner.TEMPLATE_UNSURE, tpl)
+                for name, data in self.template_files(tpl):
+                    self.assertEqual(self.scan(name, data), [("CG-SC-001", "high")], (name, tpl))
+        # An escape is reported before a name not read, in a list of
+        # templates, in a later raw window and in safetensors metadata.
+        unsure, evil = TEMPLATE_UNSURE_EVASIONS[0], "{{ x|attr('__glo' ~ 'bals__') }}"
+        doc = {"chat_template": [{"name": "a", "template": unsure}, {"name": "b", "template": evil}]}
+        self.assertCritical("tokenizer_config.json", json.dumps(doc).encode())
+        self.assertCritical("model.gguf", b"GGUF\x03\x00\x00\x00tokenizer.chat_template\x00" + unsure.encode() +
+                            b" " * scanner.TEMPLATE_WINDOW + b"tokenizer.chat_template\x00" + evil.encode())
+        t = {"w": {"dtype": "U8", "shape": [1], "data_offsets": [0, 1]}}
+        self.assertEqual(self.scan("model.safetensors", safetensors(t, b"\x00", {"chat_template": unsure})),
+                         [("CG-SC-001", "medium")])
+
     def test_template_values_match_jinja(self):
         # B565: each evasion builds the name in real Jinja (rendered with a
         # recorder for the objects it reads names on, both ways of each
-        # condition), so the reader's values are the ones Jinja renders.
+        # condition, two messages and Llama 3's bos_token), so the
+        # reader's values are the ones Jinja renders.
         try:
             import jinja2
         except ImportError:
             self.skipTest("jinja2 is not installed")
-        for tpl in TEMPLATE_VALUE_EVASIONS:
+        for tpl in TEMPLATE_VALUE_EVASIONS + TEMPLATE_FOLDED_EVASIONS + TEMPLATE_UNSURE_EVASIONS:
             names = []
 
             class Rec:
@@ -589,8 +625,11 @@ class StructuralTest(ContentSniffingTest):
                 def __call__(self, *a, **k):
                     return Rec()
 
+            ctx = {"bos_token": "<|begin_of_text|>", "messages": [{"role": "user", "content": "__glo"}] * 2}
             for c in (True, False):
-                jinja2.Environment().from_string(tpl).render(lipsum=Rec(), x=Rec(), c=c, d=not c)
+                # the real lipsum where a name is built from its text
+                own = {} if "lipsum.__name__" in tpl or "lipsum|string" in tpl else {"lipsum": Rec()}
+                jinja2.Environment().from_string(tpl).render(x=Rec(), c=c, d=not c, **own, **ctx)
             self.assertTrue(any(scanner.TEMPLATE_ESCAPE.search("lipsum." + str(n)) for n in names) or
                             "os" in names and "popen" in names, (tpl, names))
 
@@ -655,6 +694,11 @@ class StructuralTest(ContentSniffingTest):
             for tpl in BENIGN_TEMPLATES:
                 for name, data in self.template_files(tpl):
                     self.assertEqual(self.scan(name, data), [], (name, tpl[:40]))
+        # B565: the published templates of widely used models, whole.
+        with limits(MAX_TEMPLATE=32768):
+            for model, tpl in REAL_TEMPLATES.items():
+                for name, data in self.template_files(tpl):
+                    self.assertEqual(self.scan(name, data), [], (name, model))
 
     def test_jinja_template_files(self):
         # B329: chat_template.jinja, additional_chat_templates/*.jinja, and
@@ -900,6 +944,63 @@ TEMPLATE_VALUE_EVASIONS = (
     "{{ lipsum|attr({" + ", ".join(f"'k{i}': 'x'" for i in range(40)) + ", 'k': '__glo'}['k'] ~ 'bals__') }}",
 )
 
+# B565: names built through values the reader now computes: found (critical).
+TEMPLATE_FOLDED_EVASIONS = (
+    "{% macro m() %}__glo{% endmacro %}{{ x|attr(m() ~ 'bals__') }}",
+    "{% set a = c and '__glo' or 'x' %}{{ x|attr(a ~ 'bals__') }}",
+    "{{ x|attr((d or '__glo') ~ 'bals__') }}",
+    "{{ x|attr('_' * (1 + 1) ~ 'globals' ~ '_' * 2) }}",
+    "{{ x|attr('_' * (4 // 2) ~ 'globals__') }}",
+    "{{ x|attr(['__GLO', 'BALS__']|map('lower')|join) }}",
+    "{{ x|attr('__%(a)s__' % {'a': 'globals'}) }}",
+    "{% for a, b in [('__glo', 'bals__')] %}{{ x|attr(a ~ b) }}{% endfor %}",
+    "{% set ns = namespace(a='') %}{% for i in [1, 2] %}{% set ns.a = ns.a ~ '_' %}{% endfor %}"
+    "{{ x|attr(ns.a ~ 'globals__') }}",
+    "{% set ns = namespace(a='') %}{% for p in ['_', '_'] %}{% set ns.a = ns.a ~ p %}{% endfor %}"
+    "{{ x|attr(ns.a ~ 'globals__') }}",
+    "{% set ns = namespace(a='_') %}{% for m in messages %}{% set ns.b = ns.a %}{% set ns.a = ns.b ~ '_' %}{% endfor %}"
+    "{{ x[ns.a ~ 'globals__'] }}",
+    # Audit of the fix: a Unicode name, and a constant's text.
+    "{% set é = '__glo' %}{{ x[é ~ 'bals__'] }}",
+    "{{ x|attr(('__glo' ~ none ~ 'bals__')|replace('None', '')) }}",
+)
+
+# B565: names built through values the reader does not compute: the file
+# fails closed (high).
+TEMPLATE_UNSURE_EVASIONS = (
+    "{% macro m(a) %}{{ a }}{% endmacro %}{{ x|attr(m('__glo') ~ 'bals__') }}",
+    "{% set a %}{{ '__glo' }}bals__{% endset %}{{ x|attr(a) }}",
+    "{% set a %}{% filter lower %}__GLOBALS__{% endfilter %}{% endset %}{{ x|attr(a) }}",
+    "{% macro m() %}{{ x|attr(caller() ~ 'bals__') }}{% endmacro %}{% call m() %}__glo{% endcall %}",
+    "{{ x|attr(['__glo', 'bals__']|batch(2)|first|join) }}",
+    "{{ x|attr(['__glo', 'bals__']|slice(1)|first|join) }}",
+    "{{ x|attr('__{a}__'.format(a='globals')) }}",
+    "{% set ns = namespace(a='') %}{% for i in range(2) %}{% set ns.a = ns.a ~ '_' %}{% endfor %}"
+    "{{ x|attr(ns.a ~ 'globals__') }}",
+    "{% set ns = namespace(a='') %}{% for m in messages %}{% set ns.a = ns.a ~ '_' %}{% endfor %}"
+    "{{ x|attr(ns.a ~ 'globals__') }}",
+    "{{ x|attr(('__glo' if c) ~ 'bals__') }}",
+    "{{ x|attr(('__glo', 'x')[c|int] ~ 'bals__') }}",
+    "{{ x|attr(['bals__', '__glo']|sort|join) }}",
+    "{{ x|attr(['__glo', 'bals__']|unique|join) }}",
+    "{{ x|attr('__glo' ~ 'bals__'|default('')) }}",
+    "{{ x|attr({'a': '__glo'}|dictsort|first|last ~ 'bals__') }}",
+    "{{ x|attr(dict(a='__glo').items()|first|last ~ 'bals__') }}",
+    "{{ x[namespace(a='__glo').a ~ 'bals__'] }}",
+    "{{ x[cycler('__glo').next() ~ 'bals__'] }}",
+    "{% macro m() %}{{ '__glo' }}{% endmacro %}{% for a in [m()] %}{{ x[a ~ 'bals__'] }}{% endfor %}",
+    "{{ x|attr(messages[0].content ~ 'bals__') }}",
+    "{% macro m() %}{{ '__glo' }}{% endmacro %}{{ [x]|map(attribute=m() ~ 'bals__')|list }}",
+    "{{ [x]|selectattr(['__glo', 'bals__']|batch(2)|first|join)|list }}",
+    # Audit of the fix: Jinja's own text (a dunder read, a function's
+    # string), and a name spliced from characters of context values only.
+    "{{ x[lipsum.__name__[8] * 2 ~ 'globals__'] }}",
+    "{{ x[(lipsum|string)[18] * 2 ~ 'globals__'] }}",
+    "{{ x[bos_token[7] ~ bos_token[7] ~ bos_token[4] ~ (messages|string)[5] ~ bos_token[8] ~ bos_token[2]"
+    " ~ (false|string)[1] ~ (messages|string)[5] ~ (false|string)[3] ~ bos_token[7] ~ bos_token[7]] }}",
+    "{{ x[[bos_token[7], bos_token[7], 'globals', bos_token[7], bos_token[7]]|join] }}",
+)
+
 # Shaped like the templates Llama 3.1, Qwen 2.5 and Mistral ship: string
 # concatenation, subscripts, namespace() and quotes inside literals.
 BENIGN_TEMPLATES = (
@@ -948,6 +1049,820 @@ BENIGN_TEMPLATES = (
     "{%- if message['role'] == 'user' %}{{ '[INST] ' + (ns.sys ~ '\\n\\n' if loop.first and ns.sys else '') + message['content'] + ' [/INST]' }}"
     "{%- else %}{{ message['content'] + eos_token }}{%- endif %}{%- endfor %}",
 )
+
+
+# B565: published chat templates of widely used open models, copied verbatim from
+# each model's tokenizer_config.json on Hugging Face on 2026-12-18 (the repository
+# in each key). Every one must stay clean. Llama 2 is missing: its repositories
+# are gated and no public copy could be fetched to compare against.
+REAL_TEMPLATES = {
+    'ChatML (teknium/OpenHermes-2.5-Mistral-7B)': (
+        "{% for message in messages %}{{'<|im_start|>' + message['role'] + '\n' + message["
+        "'content'] + '<|im_end|>' + '\n'}}{% endfor %}{% if add_generation_prompt %}{{ '<"
+        "|im_start|>assistant\n' }}{% endif %}"
+    ),
+    'Zephyr (HuggingFaceH4/zephyr-7b-beta)': (
+        "{% for message in messages %}\n{% if message['role'] == 'user' %}\n{{ '<|user|>\n' "
+        "+ message['content'] + eos_token }}\n{% elif message['role'] == 'system' %}\n{{ '<"
+        "|system|>\n' + message['content'] + eos_token }}\n{% elif message['role'] == 'assi"
+        "stant' %}\n{{ '<|assistant|>\n'  + message['content'] + eos_token }}\n{% endif %}\n{"
+        "% if loop.last and add_generation_prompt %}\n{{ '<|assistant|>' }}\n{% endif %}\n{%"
+        ' endfor %}'
+    ),
+    'TinyLlama/TinyLlama-1.1B-Chat-v1.0': (
+        "{% for message in messages %}\n{% if message['role'] == 'user' %}\n{{ '<|user|>\n' "
+        "+ message['content'] + eos_token }}\n{% elif message['role'] == 'system' %}\n{{ '<"
+        "|system|>\n' + message['content'] + eos_token }}\n{% elif message['role'] == 'assi"
+        "stant' %}\n{{ '<|assistant|>\n'  + message['content'] + eos_token }}\n{% endif %}\n{"
+        "% if loop.last and add_generation_prompt %}\n{{ '<|assistant|>' }}\n{% endif %}\n{%"
+        ' endfor %}'
+    ),
+    'Llama 3 (NousResearch/Meta-Llama-3-8B-Instruct)': (
+        '{% set loop_messages = messages %}{% for message in loop_messages %}{% set conte'
+        "nt = '<|start_header_id|>' + message['role'] + '<|end_header_id|>\n\n'+ message['c"
+        "ontent'] | trim + '<|eot_id|>' %}{% if loop.index0 == 0 %}{% set content = bos_t"
+        'oken + content %}{% endif %}{{ content }}{% endfor %}{% if add_generation_prompt'
+        " %}{{ '<|start_header_id|>assistant<|end_header_id|>\n\n' }}{% endif %}"
+    ),
+    'Llama 3.1 (unsloth/Meta-Llama-3.1-8B-Instruct)': (
+        '{{- bos_token }}\n{%- if custom_tools is defined %}\n    {%- set tools = custom_to'
+        'ols %}\n{%- endif %}\n{%- if not tools_in_user_message is defined %}\n    {%- set t'
+        'ools_in_user_message = true %}\n{%- endif %}\n{%- if not date_string is defined %}'
+        '\n    {%- set date_string = "26 Jul 2024" %}\n{%- endif %}\n{%- if not tools is def'
+        'ined %}\n    {%- set tools = none %}\n{%- endif %}\n\n{#- This block extracts the sy'
+        "stem message, so we can slot it into the right place. #}\n{%- if messages[0]['rol"
+        "e'] == 'system' %}\n    {%- set system_message = messages[0]['content']|trim %}\n "
+        '   {%- set messages = messages[1:] %}\n{%- else %}\n    {%- set system_message = "'
+        '" %}\n{%- endif %}\n\n{#- System message + builtin tools #}\n{{- "<|start_header_id|'
+        '>system<|end_header_id|>\\n\\n" }}\n{%- if builtin_tools is defined or tools is not'
+        ' none %}\n    {{- "Environment: ipython\\n" }}\n{%- endif %}\n{%- if builtin_tools i'
+        's defined %}\n    {{- "Tools: " + builtin_tools | reject(\'equalto\', \'code_interpr'
+        'eter\') | join(", ") + "\\n\\n"}}\n{%- endif %}\n{{- "Cutting Knowledge Date: Decembe'
+        'r 2023\\n" }}\n{{- "Today Date: " + date_string + "\\n\\n" }}\n{%- if tools is not no'
+        'ne and not tools_in_user_message %}\n    {{- "You have access to the following fu'
+        'nctions. To call a function, please respond with JSON for a function call." }}\n '
+        '   {{- \'Respond in the format {"name": function name, "parameters": dictionary o'
+        'f argument name and its value}.\' }}\n    {{- "Do not use variables.\\n\\n" }}\n    {'
+        '%- for t in tools %}\n        {{- t | tojson(indent=4) }}\n        {{- "\\n\\n" }}\n '
+        '   {%- endfor %}\n{%- endif %}\n{{- system_message }}\n{{- "<|eot_id|>" }}\n\n{#- Cus'
+        'tom tools are passed in a user message with some extra guidance #}\n{%- if tools_'
+        'in_user_message and not tools is none %}\n    {#- Extract the first user message '
+        'so we can plug it in here #}\n    {%- if messages | length != 0 %}\n        {%- se'
+        "t first_user_message = messages[0]['content']|trim %}\n        {%- set messages ="
+        ' messages[1:] %}\n    {%- else %}\n        {{- raise_exception("Cannot put tools i'
+        'n the first user message when there\'s no first user message!") }}\n{%- endif %}\n '
+        '   {{- \'<|start_header_id|>user<|end_header_id|>\\n\\n\' -}}\n    {{- "Given the fol'
+        'lowing functions, please respond with a JSON for a function call " }}\n    {{- "w'
+        'ith its proper arguments that best answers the given prompt.\\n\\n" }}\n    {{- \'Re'
+        'spond in the format {"name": function name, "parameters": dictionary of argument'
+        ' name and its value}.\' }}\n    {{- "Do not use variables.\\n\\n" }}\n    {%- for t i'
+        'n tools %}\n        {{- t | tojson(indent=4) }}\n        {{- "\\n\\n" }}\n    {%- end'
+        'for %}\n    {{- first_user_message + "<|eot_id|>"}}\n{%- endif %}\n\n{%- for message'
+        " in messages %}\n    {%- if not (message.role == 'ipython' or message.role == 'to"
+        "ol' or 'tool_calls' in message) %}\n        {{- '<|start_header_id|>' + message['"
+        "role'] + '<|end_header_id|>\\n\\n'+ message['content'] | trim + '<|eot_id|>' }}\n  "
+        "  {%- elif 'tool_calls' in message %}\n        {%- if not message.tool_calls|leng"
+        'th == 1 %}\n            {{- raise_exception("This model only supports single tool'
+        '-calls at once!") }}\n        {%- endif %}\n        {%- set tool_call = message.to'
+        'ol_calls[0].function %}\n        {%- if builtin_tools is defined and tool_call.na'
+        "me in builtin_tools %}\n            {{- '<|start_header_id|>assistant<|end_header"
+        '_id|>\\n\\n\' -}}\n            {{- "<|python_tag|>" + tool_call.name + ".call(" }}\n '
+        '           {%- for arg_name, arg_val in tool_call.arguments | items %}\n         '
+        '       {{- arg_name + \'="\' + arg_val + \'"\' }}\n                {%- if not loop.la'
+        'st %}\n                    {{- ", " }}\n                {%- endif %}\n             '
+        '   {%- endfor %}\n            {{- ")" }}\n        {%- else  %}\n            {{- \'<|'
+        'start_header_id|>assistant<|end_header_id|>\\n\\n\' -}}\n            {{- \'{"name": "'
+        '\' + tool_call.name + \'", \' }}\n            {{- \'"parameters": \' }}\n            {{'
+        '- tool_call.arguments | tojson }}\n            {{- "}" }}\n        {%- endif %}\n  '
+        "      {%- if builtin_tools is defined %}\n            {#- This means we're in ipy"
+        'thon mode #}\n            {{- "<|eom_id|>" }}\n        {%- else %}\n            {{-'
+        ' "<|eot_id|>" }}\n        {%- endif %}\n    {%- elif message.role == "tool" or mes'
+        'sage.role == "ipython" %}\n        {{- "<|start_header_id|>ipython<|end_header_id'
+        '|>\\n\\n" }}\n        {%- if message.content is mapping or message.content is itera'
+        'ble %}\n            {{- message.content | tojson }}\n        {%- else %}\n         '
+        '   {{- message.content }}\n        {%- endif %}\n        {{- "<|eot_id|>" }}\n    {'
+        "%- endif %}\n{%- endfor %}\n{%- if add_generation_prompt %}\n    {{- '<|start_heade"
+        "r_id|>assistant<|end_header_id|>\\n\\n' }}\n{%- endif %}\n"
+    ),
+    'Llama 3.2 (unsloth/Llama-3.2-1B-Instruct)': (
+        '{{- bos_token }}\n{%- if custom_tools is defined %}\n    {%- set tools = custom_to'
+        'ols %}\n{%- endif %}\n{%- if not tools_in_user_message is defined %}\n    {%- set t'
+        'ools_in_user_message = true %}\n{%- endif %}\n{%- if not date_string is defined %}'
+        '\n    {%- if strftime_now is defined %}\n        {%- set date_string = strftime_no'
+        'w("%d %b %Y") %}\n    {%- else %}\n        {%- set date_string = "26 Jul 2024" %}\n'
+        '    {%- endif %}\n{%- endif %}\n{%- if not tools is defined %}\n    {%- set tools ='
+        ' none %}\n{%- endif %}\n\n{#- This block extracts the system message, so we can slo'
+        "t it into the right place. #}\n{%- if messages[0]['role'] == 'system' %}\n    {%- "
+        "set system_message = messages[0]['content']|trim %}\n    {%- set messages = messa"
+        'ges[1:] %}\n{%- else %}\n    {%- set system_message = "" %}\n{%- endif %}\n\n{#- Syst'
+        'em message #}\n{{- "<|start_header_id|>system<|end_header_id|>\\n\\n" }}\n{%- if too'
+        'ls is not none %}\n    {{- "Environment: ipython\\n" }}\n{%- endif %}\n{{- "Cutting '
+        'Knowledge Date: December 2023\\n" }}\n{{- "Today Date: " + date_string + "\\n\\n" }}'
+        '\n{%- if tools is not none and not tools_in_user_message %}\n    {{- "You have acc'
+        'ess to the following functions. To call a function, please respond with JSON for'
+        ' a function call." }}\n    {{- \'Respond in the format {"name": function name, "pa'
+        'rameters": dictionary of argument name and its value}.\' }}\n    {{- "Do not use v'
+        'ariables.\\n\\n" }}\n    {%- for t in tools %}\n        {{- t | tojson(indent=4) }}\n'
+        '        {{- "\\n\\n" }}\n    {%- endfor %}\n{%- endif %}\n{{- system_message }}\n{{- "'
+        '<|eot_id|>" }}\n\n{#- Custom tools are passed in a user message with some extra gu'
+        'idance #}\n{%- if tools_in_user_message and not tools is none %}\n    {#- Extract '
+        'the first user message so we can plug it in here #}\n    {%- if messages | length'
+        " != 0 %}\n        {%- set first_user_message = messages[0]['content']|trim %}\n   "
+        '     {%- set messages = messages[1:] %}\n    {%- else %}\n        {{- raise_except'
+        'ion("Cannot put tools in the first user message when there\'s no first user messa'
+        'ge!") }}\n{%- endif %}\n    {{- \'<|start_header_id|>user<|end_header_id|>\\n\\n\' -}}'
+        '\n    {{- "Given the following functions, please respond with a JSON for a functi'
+        'on call " }}\n    {{- "with its proper arguments that best answers the given prom'
+        'pt.\\n\\n" }}\n    {{- \'Respond in the format {"name": function name, "parameters":'
+        ' dictionary of argument name and its value}.\' }}\n    {{- "Do not use variables.\\'
+        'n\\n" }}\n    {%- for t in tools %}\n        {{- t | tojson(indent=4) }}\n        {{'
+        '- "\\n\\n" }}\n    {%- endfor %}\n    {{- first_user_message + "<|eot_id|>"}}\n{%- en'
+        "dif %}\n\n{%- for message in messages %}\n    {%- if not (message.role == 'ipython'"
+        " or message.role == 'tool' or 'tool_calls' in message) %}\n        {{- '<|start_h"
+        "eader_id|>' + message['role'] + '<|end_header_id|>\\n\\n'+ message['content'] | tr"
+        "im + '<|eot_id|>' }}\n    {%- elif 'tool_calls' in message %}\n        {%- if not "
+        'message.tool_calls|length == 1 %}\n            {{- raise_exception("This model on'
+        'ly supports single tool-calls at once!") }}\n        {%- endif %}\n        {%- set'
+        " tool_call = message.tool_calls[0].function %}\n        {{- '<|start_header_id|>a"
+        'ssistant<|end_header_id|>\\n\\n\' -}}\n        {{- \'{"name": "\' + tool_call.name + \''
+        '", \' }}\n        {{- \'"parameters": \' }}\n        {{- tool_call.arguments | tojson'
+        ' }}\n        {{- "}" }}\n        {{- "<|eot_id|>" }}\n    {%- elif message.role == '
+        '"tool" or message.role == "ipython" %}\n        {{- "<|start_header_id|>ipython<|'
+        'end_header_id|>\\n\\n" }}\n        {%- if message.content is mapping or message.con'
+        'tent is iterable %}\n            {{- message.content | tojson }}\n        {%- else'
+        ' %}\n            {{- message.content }}\n        {%- endif %}\n        {{- "<|eot_i'
+        'd|>" }}\n    {%- endif %}\n{%- endfor %}\n{%- if add_generation_prompt %}\n    {{- \''
+        "<|start_header_id|>assistant<|end_header_id|>\\n\\n' }}\n{%- endif %}\n"
+    ),
+    'Mistral v0.3 (unsloth/mistral-7b-instruct-v0.3)': (
+        '{%- if messages[0]["role"] == "system" %}\n    {%- set system_message = messages['
+        '0]["content"] %}\n    {%- set loop_messages = messages[1:] %}\n{%- else %}\n    {%-'
+        ' set loop_messages = messages %}\n{%- endif %}\n{%- if not tools is defined %}\n   '
+        ' {%- set tools = none %}\n{%- endif %}\n{%- set user_messages = loop_messages | se'
+        'lectattr("role", "equalto", "user") | list %}\n\n{#- This block checks for alterna'
+        'ting user/assistant messages, skipping tool calling messages #}\n{%- set ns = nam'
+        'espace() %}\n{%- set ns.index = 0 %}\n{%- for message in loop_messages %}\n    {%- '
+        'if not (message.role == "tool" or message.role == "tool_results" or (message.too'
+        'l_calls is defined and message.tool_calls is not none)) %}\n        {%- if (messa'
+        'ge["role"] == "user") != (ns.index % 2 == 0) %}\n            {{- raise_exception('
+        '"After the optional system message, conversation roles must alternate user/assis'
+        'tant/user/assistant/...") }}\n        {%- endif %}\n        {%- set ns.index = ns.'
+        'index + 1 %}\n    {%- endif %}\n{%- endfor %}\n\n{{- bos_token }}\n{%- for message in'
+        ' loop_messages %}\n    {%- if message["role"] == "user" %}\n        {%- if tools i'
+        's not none and (message == user_messages[-1]) %}\n            {{- "[AVAILABLE_TOO'
+        'LS] [" }}\n            {%- for tool in tools %}\n                {%- set tool = to'
+        'ol.function %}\n                {{- \'{"type": "function", "function": {\' }}\n     '
+        '           {%- for key, val in tool.items() if key != "return" %}\n              '
+        '      {%- if val is string %}\n                        {{- \'"\' + key + \'": "\' + v'
+        'al + \'"\' }}\n                    {%- else %}\n                        {{- \'"\' + ke'
+        'y + \'": \' + val|tojson }}\n                    {%- endif %}\n                    {'
+        '%- if not loop.last %}\n                        {{- ", " }}\n                    {'
+        '%- endif %}\n                {%- endfor %}\n                {{- "}}" }}\n          '
+        '      {%- if not loop.last %}\n                    {{- ", " }}\n                {%'
+        '- else %}\n                    {{- "]" }}\n                {%- endif %}\n          '
+        '  {%- endfor %}\n            {{- "[/AVAILABLE_TOOLS]" }}\n            {%- endif %}'
+        '\n        {%- if loop.last and system_message is defined %}\n            {{- "[INS'
+        'T] " + system_message + "\\n\\n" + message["content"] + "[/INST]" }}\n        {%- e'
+        'lse %}\n            {{- "[INST] " + message["content"] + "[/INST]" }}\n        {%-'
+        ' endif %}\n    {%- elif message.tool_calls is defined and message.tool_calls is n'
+        'ot none %}\n        {{- "[TOOL_CALLS] [" }}\n        {%- for tool_call in message.'
+        'tool_calls %}\n            {%- set out = tool_call.function|tojson %}\n           '
+        ' {{- out[:-1] }}\n            {%- if not tool_call.id is defined or tool_call.id|'
+        'length != 9 %}\n                {{- raise_exception("Tool call IDs should be alph'
+        'anumeric strings with length 9!") }}\n            {%- endif %}\n            {{- \','
+        ' "id": "\' + tool_call.id + \'"}\' }}\n            {%- if not loop.last %}\n         '
+        '       {{- ", " }}\n            {%- else %}\n                {{- "]" + eos_token }'
+        '}\n            {%- endif %}\n        {%- endfor %}\n    {%- elif message["role"] =='
+        ' "assistant" %}\n        {{- " " + message["content"]|trim + eos_token}}\n    {%- '
+        'elif message["role"] == "tool_results" or message["role"] == "tool" %}\n        {'
+        '%- if message.content is defined and message.content.content is defined %}\n     '
+        '       {%- set content = message.content.content %}\n        {%- else %}\n        '
+        "    {%- set content = message.content %}\n        {%- endif %}\n        {{- '[TOOL"
+        '_RESULTS] {"content": \' + content|string + ", " }}\n        {%- if not message.to'
+        'ol_call_id is defined or message.tool_call_id|length != 9 %}\n            {{- rai'
+        'se_exception("Tool call IDs should be alphanumeric strings with length 9!") }}\n '
+        '       {%- endif %}\n        {{- \'"call_id": "\' + message.tool_call_id + \'"}[/TOO'
+        'L_RESULTS]\' }}\n    {%- else %}\n        {{- raise_exception("Only user and assist'
+        'ant roles are supported, with the exception of an initial optional system messag'
+        'e!") }}\n    {%- endif %}\n{%- endfor %}\n'
+    ),
+    'Mistral Nemo (unsloth/Mistral-Nemo-Instruct-2407)': (
+        '{%- if messages[0]["role"] == "system" %}\n    {%- set system_message = messages['
+        '0]["content"] %}\n    {%- set loop_messages = messages[1:] %}\n{%- else %}\n    {%-'
+        ' set loop_messages = messages %}\n{%- endif %}\n{%- if not tools is defined %}\n   '
+        ' {%- set tools = none %}\n{%- endif %}\n{%- set user_messages = loop_messages | se'
+        'lectattr("role", "equalto", "user") | list %}\n\n{#- This block checks for alterna'
+        'ting user/assistant messages, skipping tool calling messages #}\n{%- set ns = nam'
+        'espace() %}\n{%- set ns.index = 0 %}\n{%- for message in loop_messages %}\n    {%- '
+        'if not (message.role == "tool" or message.role == "tool_results" or (message.too'
+        'l_calls is defined and message.tool_calls is not none)) %}\n        {%- if (messa'
+        'ge["role"] == "user") != (ns.index % 2 == 0) %}\n            {{- raise_exception('
+        '"After the optional system message, conversation roles must alternate user/assis'
+        'tant/user/assistant/...") }}\n        {%- endif %}\n        {%- set ns.index = ns.'
+        'index + 1 %}\n    {%- endif %}\n{%- endfor %}\n\n{{- bos_token }}\n{%- for message in'
+        ' loop_messages %}\n    {%- if message["role"] == "user" %}\n        {%- if tools i'
+        's not none and (message == user_messages[-1]) %}\n            {{- "[AVAILABLE_TOO'
+        'LS][" }}\n            {%- for tool in tools %}\n                {%- set tool = too'
+        'l.function %}\n                {{- \'{"type": "function", "function": {\' }}\n      '
+        '          {%- for key, val in tool.items() if key != "return" %}\n               '
+        '     {%- if val is string %}\n                        {{- \'"\' + key + \'": "\' + va'
+        'l + \'"\' }}\n                    {%- else %}\n                        {{- \'"\' + key'
+        ' + \'": \' + val|tojson }}\n                    {%- endif %}\n                    {%'
+        '- if not loop.last %}\n                        {{- ", " }}\n                    {%'
+        '- endif %}\n                {%- endfor %}\n                {{- "}}" }}\n           '
+        '     {%- if not loop.last %}\n                    {{- ", " }}\n                {%-'
+        ' else %}\n                    {{- "]" }}\n                {%- endif %}\n           '
+        ' {%- endfor %}\n            {{- "[/AVAILABLE_TOOLS]" }}\n            {%- endif %}\n'
+        '        {%- if loop.last and system_message is defined %}\n            {{- "[INST'
+        ']" + system_message + "\\n\\n" + message["content"] + "[/INST]" }}\n        {%- els'
+        'e %}\n            {{- "[INST]" + message["content"] + "[/INST]" }}\n        {%- en'
+        'dif %}\n    {%- elif (message.tool_calls is defined and message.tool_calls is not'
+        ' none) %}\n        {{- "[TOOL_CALLS][" }}\n        {%- for tool_call in message.to'
+        'ol_calls %}\n            {%- set out = tool_call.function|tojson %}\n            {'
+        '{- out[:-1] }}\n            {%- if not tool_call.id is defined or tool_call.id|le'
+        'ngth != 9 %}\n                {{- raise_exception("Tool call IDs should be alphan'
+        'umeric strings with length 9!") }}\n            {%- endif %}\n            {{- \', "'
+        'id": "\' + tool_call.id + \'"}\' }}\n            {%- if not loop.last %}\n           '
+        '     {{- ", " }}\n            {%- else %}\n                {{- "]" + eos_token }}\n'
+        '            {%- endif %}\n        {%- endfor %}\n    {%- elif message["role"] == "'
+        'assistant" %}\n        {{- message["content"] + eos_token}}\n    {%- elif message['
+        '"role"] == "tool_results" or message["role"] == "tool" %}\n        {%- if message'
+        '.content is defined and message.content.content is defined %}\n            {%- se'
+        't content = message.content.content %}\n        {%- else %}\n            {%- set c'
+        'ontent = message.content %}\n        {%- endif %}\n        {{- \'[TOOL_RESULTS]{"co'
+        'ntent": \' + content|string + ", " }}\n        {%- if not message.tool_call_id is '
+        'defined or message.tool_call_id|length != 9 %}\n            {{- raise_exception("'
+        'Tool call IDs should be alphanumeric strings with length 9!") }}\n        {%- end'
+        'if %}\n        {{- \'"call_id": "\' + message.tool_call_id + \'"}[/TOOL_RESULTS]\' }}'
+        '\n    {%- else %}\n        {{- raise_exception("Only user and assistant roles are '
+        'supported, with the exception of an initial optional system message!") }}\n    {%'
+        '- endif %}\n{%- endfor %}\n'
+    ),
+    'Gemma 2 (unsloth/gemma-2-2b-it)': (
+        "{{ bos_token }}{% if messages[0]['role'] == 'system' %}{{ raise_exception('Syste"
+        "m role not supported') }}{% endif %}{% for message in messages %}{% if (message["
+        "'role'] == 'user') != (loop.index0 % 2 == 0) %}{{ raise_exception('Conversation "
+        "roles must alternate user/assistant/user/assistant/...') }}{% endif %}{% if (mes"
+        "sage['role'] == 'assistant') %}{% set role = 'model' %}{% else %}{% set role = m"
+        "essage['role'] %}{% endif %}{{ '<start_of_turn>' + role + '\n' + message['content"
+        "'] | trim + '<end_of_turn>\n' }}{% endfor %}{% if add_generation_prompt %}{{'<sta"
+        "rt_of_turn>model\n'}}{% endif %}"
+    ),
+    'Gemma 3 (unsloth/gemma-3-1b-it)': (
+        "{{ bos_token }}\n{%- if messages[0]['role'] == 'system' -%}\n    {%- if messages[0"
+        "]['content'] is string -%}\n        {%- set first_user_prefix = messages[0]['cont"
+        "ent'] + '\n\n' -%}\n    {%- else -%}\n        {%- set first_user_prefix = messages[0"
+        "]['content'][0]['text'] + '\n\n' -%}\n    {%- endif -%}\n    {%- set loop_messages ="
+        ' messages[1:] -%}\n{%- else -%}\n    {%- set first_user_prefix = "" -%}\n    {%- se'
+        't loop_messages = messages -%}\n{%- endif -%}\n{%- for message in loop_messages -%'
+        "}\n    {%- if (message['role'] == 'user') != (loop.index0 % 2 == 0) -%}\n        {"
+        '{ raise_exception("Conversation roles must alternate user/assistant/user/assista'
+        'nt/...") }}\n    {%- endif -%}\n    {%- if (message[\'role\'] == \'assistant\') -%}\n  '
+        '      {%- set role = "model" -%}\n    {%- else -%}\n        {%- set role = message'
+        "['role'] -%}\n    {%- endif -%}\n    {{ '<start_of_turn>' + role + '\n' + (first_us"
+        'er_prefix if loop.first else "") }}\n    {%- if message[\'content\'] is string -%}\n'
+        "        {{ message['content'] | trim }}\n    {%- elif message['content'] is itera"
+        "ble -%}\n        {%- for item in message['content'] -%}\n            {%- if item['"
+        "type'] == 'image' -%}\n                {{ '<start_of_image>' }}\n            {%- e"
+        "lif item['type'] == 'text' -%}\n                {{ item['text'] | trim }}\n       "
+        '     {%- endif -%}\n        {%- endfor -%}\n    {%- else -%}\n        {{ raise_exce'
+        'ption("Invalid content type") }}\n    {%- endif -%}\n    {{ \'<end_of_turn>\n\' }}\n{%'
+        "- endfor -%}\n{%- if add_generation_prompt -%}\n    {{'<start_of_turn>model\n'}}\n{%"
+        '- endif -%}\n'
+    ),
+    'Phi-3 (microsoft/Phi-3-mini-4k-instruct)': (
+        "{% for message in messages %}{% if message['role'] == 'system' %}{{'<|system|>\n'"
+        " + message['content'] + '<|end|>\n'}}{% elif message['role'] == 'user' %}{{'<|use"
+        "r|>\n' + message['content'] + '<|end|>\n'}}{% elif message['role'] == 'assistant' "
+        "%}{{'<|assistant|>\n' + message['content'] + '<|end|>\n'}}{% endif %}{% endfor %}{"
+        "% if add_generation_prompt %}{{ '<|assistant|>\n' }}{% else %}{{ eos_token }}{% e"
+        'ndif %}'
+    ),
+    'Phi-4 (microsoft/phi-4)': (
+        "{% for message in messages %}{% if (message['role'] == 'system') %}{{'<|im_start"
+        "|>system<|im_sep|>' + message['content'] + '<|im_end|>'}}{% elif (message['role'"
+        "] == 'user') %}{{'<|im_start|>user<|im_sep|>' + message['content'] + '<|im_end|>"
+        "'}}{% elif (message['role'] == 'assistant') %}{{'<|im_start|>assistant<|im_sep|>"
+        "' + message['content'] + '<|im_end|>'}}{% endif %}{% endfor %}{% if add_generati"
+        "on_prompt %}{{ '<|im_start|>assistant<|im_sep|>' }}{% endif %}"
+    ),
+    'Phi-4-mini (microsoft/Phi-4-mini-instruct)': (
+        "{% for message in messages %}{% if message['role'] == 'system' and 'tools' in me"
+        "ssage and message['tools'] is not none %}{{ '<|' + message['role'] + '|>' + mess"
+        "age['content'] + '<|tool|>' + message['tools'] + '<|/tool|>' + '<|end|>' }}{% el"
+        "se %}{{ '<|' + message['role'] + '|>' + message['content'] + '<|end|>' }}{% endi"
+        "f %}{% endfor %}{% if add_generation_prompt %}{{ '<|assistant|>' }}{% else %}{{ "
+        'eos_token }}{% endif %}'
+    ),
+    'Qwen 2.5 with tools (Qwen/Qwen2.5-7B-Instruct)': (
+        "{%- if tools %}\n    {{- '<|im_start|>system\\n' }}\n    {%- if messages[0]['role']"
+        " == 'system' %}\n        {{- messages[0]['content'] }}\n    {%- else %}\n        {{"
+        "- 'You are Qwen, created by Alibaba Cloud. You are a helpful assistant.' }}\n    "
+        '{%- endif %}\n    {{- "\\n\\n# Tools\\n\\nYou may call one or more functions to assis'
+        't with the user query.\\n\\nYou are provided with function signatures within <tool'
+        's></tools> XML tags:\\n<tools>" }}\n    {%- for tool in tools %}\n        {{- "\\n" '
+        '}}\n        {{- tool | tojson }}\n    {%- endfor %}\n    {{- "\\n</tools>\\n\\nFor eac'
+        'h function call, return a json object with function name and arguments within <t'
+        'ool_call></tool_call> XML tags:\\n<tool_call>\\n{\\"name\\": <function-name>, \\"argu'
+        'ments\\": <args-json-object>}\\n</tool_call><|im_end|>\\n" }}\n{%- else %}\n    {%- i'
+        "f messages[0]['role'] == 'system' %}\n        {{- '<|im_start|>system\\n' + messag"
+        "es[0]['content'] + '<|im_end|>\\n' }}\n    {%- else %}\n        {{- '<|im_start|>sy"
+        'stem\\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_e'
+        "nd|>\\n' }}\n    {%- endif %}\n{%- endif %}\n{%- for message in messages %}\n    {%- "
+        'if (message.role == "user") or (message.role == "system" and not loop.first) or '
+        '(message.role == "assistant" and not message.tool_calls) %}\n        {{- \'<|im_st'
+        "art|>' + message.role + '\\n' + message.content + '<|im_end|>' + '\\n' }}\n    {%- "
+        'elif message.role == "assistant" %}\n        {{- \'<|im_start|>\' + message.role }}'
+        "\n        {%- if message.content %}\n            {{- '\\n' + message.content }}\n   "
+        '     {%- endif %}\n        {%- for tool_call in message.tool_calls %}\n           '
+        ' {%- if tool_call.function is defined %}\n                {%- set tool_call = too'
+        'l_call.function %}\n            {%- endif %}\n            {{- \'\\n<tool_call>\\n{"na'
+        'me": "\' }}\n            {{- tool_call.name }}\n            {{- \'", "arguments": \' '
+        "}}\n            {{- tool_call.arguments | tojson }}\n            {{- '}\\n</tool_ca"
+        "ll>' }}\n        {%- endfor %}\n        {{- '<|im_end|>\\n' }}\n    {%- elif message"
+        '.role == "tool" %}\n        {%- if (loop.index0 == 0) or (messages[loop.index0 - '
+        '1].role != "tool") %}\n            {{- \'<|im_start|>user\' }}\n        {%- endif %}'
+        "\n        {{- '\\n<tool_response>\\n' }}\n        {{- message.content }}\n        {{-"
+        " '\\n</tool_response>' }}\n        {%- if loop.last or (messages[loop.index0 + 1]."
+        'role != "tool") %}\n            {{- \'<|im_end|>\\n\' }}\n        {%- endif %}\n    {%'
+        "- endif %}\n{%- endfor %}\n{%- if add_generation_prompt %}\n    {{- '<|im_start|>as"
+        "sistant\\n' }}\n{%- endif %}\n"
+    ),
+    'Qwen 3 with tools (Qwen/Qwen3-8B)': (
+        "{%- if tools %}\n    {{- '<|im_start|>system\\n' }}\n    {%- if messages[0].role =="
+        " 'system' %}\n        {{- messages[0].content + '\\n\\n' }}\n    {%- endif %}\n    {{"
+        '- "# Tools\\n\\nYou may call one or more functions to assist with the user query.\\'
+        'n\\nYou are provided with function signatures within <tools></tools> XML tags:\\n<'
+        'tools>" }}\n    {%- for tool in tools %}\n        {{- "\\n" }}\n        {{- tool | t'
+        'ojson }}\n    {%- endfor %}\n    {{- "\\n</tools>\\n\\nFor each function call, return'
+        ' a json object with function name and arguments within <tool_call></tool_call> X'
+        'ML tags:\\n<tool_call>\\n{\\"name\\": <function-name>, \\"arguments\\": <args-json-obj'
+        'ect>}\\n</tool_call><|im_end|>\\n" }}\n{%- else %}\n    {%- if messages[0].role == \''
+        "system' %}\n        {{- '<|im_start|>system\\n' + messages[0].content + '<|im_end|"
+        ">\\n' }}\n    {%- endif %}\n{%- endif %}\n{%- set ns = namespace(multi_step_tool=tru"
+        'e, last_query_index=messages|length - 1) %}\n{%- for message in messages[::-1] %}'
+        '\n    {%- set index = (messages|length - 1) - loop.index0 %}\n    {%- if ns.multi_'
+        'step_tool and message.role == "user" and message.content is string and not(messa'
+        "ge.content.startswith('<tool_response>') and message.content.endswith('</tool_re"
+        "sponse>')) %}\n        {%- set ns.multi_step_tool = false %}\n        {%- set ns.l"
+        'ast_query_index = index %}\n    {%- endif %}\n{%- endfor %}\n{%- for message in mes'
+        'sages %}\n    {%- if message.content is string %}\n        {%- set content = messa'
+        "ge.content %}\n    {%- else %}\n        {%- set content = '' %}\n    {%- endif %}\n "
+        '   {%- if (message.role == "user") or (message.role == "system" and not loop.fir'
+        "st) %}\n        {{- '<|im_start|>' + message.role + '\\n' + content + '<|im_end|>'"
+        ' + \'\\n\' }}\n    {%- elif message.role == "assistant" %}\n        {%- set reasoning'
+        "_content = '' %}\n        {%- if message.reasoning_content is string %}\n         "
+        '   {%- set reasoning_content = message.reasoning_content %}\n        {%- else %}\n'
+        "            {%- if '</think>' in content %}\n                {%- set reasoning_co"
+        "ntent = content.split('</think>')[0].rstrip('\\n').split('<think>')[-1].lstrip('\\"
+        "n') %}\n                {%- set content = content.split('</think>')[-1].lstrip('\\"
+        "n') %}\n            {%- endif %}\n        {%- endif %}\n        {%- if loop.index0 "
+        '> ns.last_query_index %}\n            {%- if loop.last or (not loop.last and reas'
+        "oning_content) %}\n                {{- '<|im_start|>' + message.role + '\\n<think>"
+        "\\n' + reasoning_content.strip('\\n') + '\\n</think>\\n\\n' + content.lstrip('\\n') }}"
+        "\n            {%- else %}\n                {{- '<|im_start|>' + message.role + '\\n"
+        "' + content }}\n            {%- endif %}\n        {%- else %}\n            {{- '<|i"
+        "m_start|>' + message.role + '\\n' + content }}\n        {%- endif %}\n        {%- i"
+        'f message.tool_calls %}\n            {%- for tool_call in message.tool_calls %}\n '
+        '               {%- if (loop.first and content) or (not loop.first) %}\n          '
+        "          {{- '\\n' }}\n                {%- endif %}\n                {%- if tool_c"
+        'all.function %}\n                    {%- set tool_call = tool_call.function %}\n  '
+        '              {%- endif %}\n                {{- \'<tool_call>\\n{"name": "\' }}\n    '
+        '            {{- tool_call.name }}\n                {{- \'", "arguments": \' }}\n    '
+        '            {%- if tool_call.arguments is string %}\n                    {{- tool'
+        '_call.arguments }}\n                {%- else %}\n                    {{- tool_call'
+        ".arguments | tojson }}\n                {%- endif %}\n                {{- '}\\n</to"
+        "ol_call>' }}\n            {%- endfor %}\n        {%- endif %}\n        {{- '<|im_en"
+        'd|>\\n\' }}\n    {%- elif message.role == "tool" %}\n        {%- if loop.first or (m'
+        'essages[loop.index0 - 1].role != "tool") %}\n            {{- \'<|im_start|>user\' }'
+        "}\n        {%- endif %}\n        {{- '\\n<tool_response>\\n' }}\n        {{- content "
+        "}}\n        {{- '\\n</tool_response>' }}\n        {%- if loop.last or (messages[loo"
+        'p.index0 + 1].role != "tool") %}\n            {{- \'<|im_end|>\\n\' }}\n        {%- e'
+        "ndif %}\n    {%- endif %}\n{%- endfor %}\n{%- if add_generation_prompt %}\n    {{- '"
+        "<|im_start|>assistant\\n' }}\n    {%- if enable_thinking is defined and enable_thi"
+        "nking is false %}\n        {{- '<think>\\n\\n</think>\\n\\n' }}\n    {%- endif %}\n{%- "
+        'endif %}'
+    ),
+    'Hermes 2 Pro tool_use (NousResearch/Hermes-2-Pro-Llama-3-8B)': (
+        '{%- macro json_to_python_type(json_spec) %}\n{%- set basic_type_map = {\n    "stri'
+        'ng": "str",\n    "number": "float",\n    "integer": "int",\n    "boolean": "bool"\n}'
+        ' %}\n\n{%- if basic_type_map[json_spec.type] is defined %}\n    {{- basic_type_map['
+        'json_spec.type] }}\n{%- elif json_spec.type == "array" %}\n    {{- "list[" +  json'
+        '_to_python_type(json_spec|items) + "]"}}\n{%- elif json_spec.type == "object" %}\n'
+        '    {%- if json_spec.additionalProperties is defined %}\n        {{- "dict[str, "'
+        " + json_to_python_type(json_spec.additionalProperties) + ']'}}\n    {%- else %}\n "
+        '       {{- "dict" }}\n    {%- endif %}\n{%- elif json_spec.type is iterable %}\n   '
+        ' {{- "Union[" }}\n    {%- for t in json_spec.type %}\n      {{- json_to_python_typ'
+        'e({"type": t}) }}\n      {%- if not loop.last %}\n        {{- "," }} \n    {%- endi'
+        'f %}\n    {%- endfor %}\n    {{- "]" }}\n{%- else %}\n    {{- "Any" }}\n{%- endif %}\n'
+        '{%- endmacro %}\n\n\n{{- bos_token }}\n{{- \'<|im_start|>system\n\' }}\n{{- "You are a f'
+        'unction calling AI model. You are provided with function signatures within <tool'
+        's></tools> XML tags. You may call one or more functions to assist with the user '
+        "query. Don't make assumptions about what values to plug into functions. Here are"
+        ' the available tools: <tools> " }}\n{%- for tool in tools %}\n    {%- if tool.func'
+        'tion is defined %}\n        {%- set tool = tool.function %}\n    {%- endif %}\n    '
+        '{{- \'{"type": "function", "function": \' }}\n    {{- \'{"name": "\' + tool.name + \'"'
+        ', \' }}\n    {{- \'"description": "\' + tool.name + \'(\' }}\n    {%- for param_name, p'
+        'aram_fields in tool.parameters.properties|items %}\n        {{- param_name + ": "'
+        ' + json_to_python_type(param_fields) }}\n        {%- if not loop.last %}\n        '
+        '    {{- ", " }}\n        {%- endif %}\n    {%- endfor %}\n    {{- ")" }}\n    {%- if'
+        ' tool.return is defined %}\n        {{- " -> " + json_to_python_type(tool.return)'
+        ' }}\n    {%- endif %}\n    {{- " - " + tool.description + "\n\n" }}\n    {%- for para'
+        'm_name, param_fields in tool.parameters.properties|items %}\n        {%- if loop.'
+        'first %}\n            {{- "    Args:\n" }}\n        {%- endif %}\n        {{- "     '
+        '   " + param_name + "(" + json_to_python_type(param_fields) + "): " + param_fiel'
+        'ds.description|trim }}\n    {%- endfor %}\n    {%- if tool.return is defined and t'
+        'ool.return.description is defined %}\n        {{- "\n    Returns:\n        " + tool'
+        '.return.description }}\n    {%- endif %}\n    {{- \'"\' }}\n    {{- \', "parameters": '
+        '\' }}\n    {%- if tool.parameters.properties | length == 0 %}\n        {{- "{}" }}\n'
+        '    {%- else %}\n        {{- tool.parameters|tojson }}\n    {%- endif %}\n    {{- "'
+        '}" }}\n    {%- if not loop.last %}\n        {{- "\n" }}\n    {%- endif %}\n{%- endfor'
+        ' %}\n{{- " </tools>" }}\n{{- \'Use the following pydantic model json schema for eac'
+        'h tool call you will make: {"properties": {"name": {"title": "Name", "type": "st'
+        'ring"}, "arguments": {"title": "Arguments", "type": "object"}}, "required": ["na'
+        'me", "arguments"], "title": "FunctionCall", "type": "object"}}\n\' }}\n{{- "For eac'
+        'h function call return a json object with function name and arguments within <to'
+        'ol_call></tool_call> XML tags as follows:\n" }}\n{{- "<tool_call>\n" }}\n{{- \'{"name'
+        '": <function-name>, "arguments": <args-dict>}\n\' }}\n{{- \'</tool_call><|im_end|>\n\''
+        ' }}\n{%- for message in messages %}\n    {%- if message.role == "user" or message.'
+        'role == "system" or (message.role == "assistant" and message.tool_calls is not d'
+        "efined) %}\n        {{- '<|im_start|>' + message.role + '\n' + message.content + '"
+        '<|im_end|>\' + \'\n\' }}\n    {%- elif message.role == "assistant" %}\n        {{- \'<|'
+        "im_start|>' + message.role }}\n    {%- for tool_call in message.tool_calls %}\n   "
+        "    {{- '\n<tool_call>\n' }}           {%- if tool_call.function is defined %}\n   "
+        '             {%- set tool_call = tool_call.function %}\n            {%- endif %}\n'
+        '            {{- \'{\' }}\n            {{- \'"name": "\' }}\n            {{- tool_call.'
+        'name }}\n            {{- \'"\' }}\n            {{- \', \'}}\n            {%- if tool_ca'
+        'll.arguments is defined %}\n                {{- \'"arguments": \' }}\n              '
+        '  {%- if tool_call.arguments is string %}\n                    {{- tool_call.argu'
+        'ments }}\n                {%- else %}\n                    {{- tool_call.arguments'
+        '|tojson }}\n                {%- endif %}\n            {%- endif %}\n             {{'
+        "- '}' }}\n            {{- '\n</tool_call>' }}\n    {%- endfor %}\n        {{- '<|im_"
+        'end|>\n\' }}\n    {%- elif message.role == "tool" %}\n        {%- if loop.previtem a'
+        'nd loop.previtem.role != "tool" %}\n            {{- \'<|im_start|>tool\n\' }}\n      '
+        "  {%- endif %}\n        {{- '<tool_response>\n' }}\n        {{- message.content }}\n"
+        "        {%- if not loop.last %}\n            {{- '\n</tool_response>\n' }}\n        "
+        "{%- else %}\n            {{- '\n</tool_response>' }}\n        {%- endif %}\n        "
+        '{%- if not loop.last and loop.nextitem.role != "tool" %}\n            {{- \'<|im_e'
+        "nd|>' }}\n        {%- elif loop.last %}\n            {{- '<|im_end|>' }}\n        {"
+        '%- endif %}\n    {%- endif %}\n{%- endfor %}\n{%- if add_generation_prompt %}\n    {'
+        "{- '<|im_start|>assistant\n' }}\n{%- endif %}\n"
+    ),
+    'DeepSeek-R1 (deepseek-ai/DeepSeek-R1)': (
+        '{% if not add_generation_prompt is defined %}{% set add_generation_prompt = fals'
+        'e %}{% endif %}{% set ns = namespace(is_first=false, is_tool=false, is_output_fi'
+        "rst=true, system_prompt='', is_first_sp=true) %}{%- for message in messages %}{%"
+        "- if message['role'] == 'system' %}{%- if ns.is_first_sp %}{% set ns.system_prom"
+        "pt = ns.system_prompt + message['content'] %}{% set ns.is_first_sp = false %}{%-"
+        " else %}{% set ns.system_prompt = ns.system_prompt + '\\n\\n' + message['content']"
+        ' %}{%- endif %}{%- endif %}{%- endfor %}{{ bos_token }}{{ ns.system_prompt }}{%-'
+        " for message in messages %}{%- if message['role'] == 'user' %}{%- set ns.is_tool"
+        " = false -%}{{'<｜User｜>' + message['content']}}{%- endif %}{%- if message['role'"
+        "] == 'assistant' and 'tool_calls' in message %}{%- set ns.is_tool = false -%}{%-"
+        " for tool in message['tool_calls'] %}{%- if not ns.is_first %}{%- if message['co"
+        "ntent'] is none %}{{'<｜Assistant｜><｜tool▁calls▁begin｜><｜tool▁call▁begin｜>' + too"
+        "l['type'] + '<｜tool▁sep｜>' + tool['function']['name'] + '\\n' + '```json' + '\\n' "
+        "+ tool['function']['arguments'] + '\\n' + '```' + '<｜tool▁call▁end｜>'}}{%- else %"
+        "}{{'<｜Assistant｜>' + message['content'] + '<｜tool▁calls▁begin｜><｜tool▁call▁begin"
+        "｜>' + tool['type'] + '<｜tool▁sep｜>' + tool['function']['name'] + '\\n' + '```json"
+        "' + '\\n' + tool['function']['arguments'] + '\\n' + '```' + '<｜tool▁call▁end｜>'}}{"
+        "%- endif %}{%- set ns.is_first = true -%}{%- else %}{{'\\n' + '<｜tool▁call▁begin｜"
+        ">' + tool['type'] + '<｜tool▁sep｜>' + tool['function']['name'] + '\\n' + '```json'"
+        " + '\\n' + tool['function']['arguments'] + '\\n' + '```' + '<｜tool▁call▁end｜>'}}{%"
+        "- endif %}{%- endfor %}{{'<｜tool▁calls▁end｜><｜end▁of▁sentence｜>'}}{%- endif %}{%"
+        "- if message['role'] == 'assistant' and 'tool_calls' not in message %}{%- if ns."
+        "is_tool %}{{'<｜tool▁outputs▁end｜>' + message['content'] + '<｜end▁of▁sentence｜>'}"
+        "}{%- set ns.is_tool = false -%}{%- else %}{% set content = message['content'] %}"
+        "{% if '</think>' in content %}{% set content = content.split('</think>')[-1] %}{"
+        "% endif %}{{'<｜Assistant｜>' + content + '<｜end▁of▁sentence｜>'}}{%- endif %}{%- e"
+        "ndif %}{%- if message['role'] == 'tool' %}{%- set ns.is_tool = true -%}{%- if ns"
+        ".is_output_first %}{{'<｜tool▁outputs▁begin｜><｜tool▁output▁begin｜>' + message['co"
+        "ntent'] + '<｜tool▁output▁end｜>'}}{%- set ns.is_output_first = false %}{%- else %"
+        "}{{'<｜tool▁output▁begin｜>' + message['content'] + '<｜tool▁output▁end｜>'}}{%- end"
+        "if %}{%- endif %}{%- endfor -%}{% if ns.is_tool %}{{'<｜tool▁outputs▁end｜>'}}{% e"
+        "ndif %}{% if add_generation_prompt and not ns.is_tool %}{{'<｜Assistant｜><think>\\"
+        "n'}}{% endif %}"
+    ),
+    'Functionary v3.2 (meetkai/functionary-small-v3.2)': (
+        '{# version=v3.llama3 #}{%- macro append_new_param_info(param_declaration, commen'
+        't_info, examples_info, depth) -%}\n    {%- set offset = "" -%}\n    {%- if depth >'
+        '= 1 -%}\n        {%- set offset = "    " * depth -%}\n    {%- endif -%}\n    {%- if'
+        ' comment_info != "<|NONE|>" -%}\n        {{ "\\n" + offset + comment_info }}\n     '
+        '   {%- if examples_info | length > 0 -%}\n            {# Append each example info'
+        ' #}\n            {%- for example in examples_info -%}\n                {{ "\\n" + o'
+        'ffset + "// " + example|string|replace("\'", \'"\') }}\n            {%- endfor -%}\n '
+        '       {%- endif -%}\n    {%- endif -%}\n    {{ "\\n" + offset + param_declaration '
+        '}}\n{%- endmacro -%}\n\n{%- macro convert_data_type(param_type) -%}\n    {%- if para'
+        'm_type == "integer" or param_type == "float" -%}\n        {{ "number" }}\n    {%- '
+        'else -%}\n        {{ param_type }}\n    {%- endif -%}\n{%- endmacro -%}\n\n{%- macro '
+        'get_param_type(param) -%}\n    {%- set param_type = "any" -%}\n\n    {%- if "type" '
+        'in param -%}\n        {%- set raw_param_type = param["type"] -%}\n        {%- if r'
+        'aw_param_type is iterable and raw_param_type is not string -%}\n            {%- s'
+        'et param_type = raw_param_type | join(" | ") -%}\n        {%- else -%}\n          '
+        '  {%- set param_type = raw_param_type -%}\n        {%- endif -%}\n        {{ conve'
+        'rt_data_type(param_type) }}\n    {%- elif "oneOf" in param -%}\n        {%- set on'
+        'e_of_types = param["oneOf"]|selectattr("type", "defined")|list -%}\n        {%- s'
+        'et one_of_types = one_of_types|map(attribute="type")|unique|list -%}\n        {{ '
+        'convert_data_type(one_of_types | join(" | ")) }}\n    {%- endif -%}\n{%- endmacro '
+        '-%}\n\n{%- macro get_format_param(param) -%}\n    {%- if "format" in param -%}\n    '
+        '    {{ param["format"] }}\n    {%- elif "oneOf" in param -%}\n        {%- set form'
+        'ats = [] -%}\n        {%- for item in param["oneOf"] -%}\n            {%- if "form'
+        'at" in item -%}\n                {%- if item["format"] == param["oneOf"][-1]["for'
+        'mat"] -%}\n                    {{ item["format"] }}\n                {%- else -%}\n'
+        '                    {{ item["format"] + " or "}}\n                {%- endif -%}\n '
+        '           {%- endif -%}\n        {%- endfor -%}\n    {%- else -%}\n        {{ "<|N'
+        'ONE|>" }}\n    {%- endif -%}\n{%- endmacro -%}\n\n{%- macro get_param_info(param) -%'
+        '}\n    {%- set param_type = param.get("type", "any") -%}\n    {%- set format_param'
+        ' = get_format_param(param) -%}\n\n    {%- if "description" in param or "default" i'
+        'n param or format_param != "<|NONE|>" or param["maximum"] or param["minimum"] or'
+        ' param["maxLength"] or param["minLength"] -%}\n        {{ "//" }}\n        {%- if '
+        '"description" in param -%}\n            {%- set desc = param["description"] -%}\n '
+        '           {%- if not desc.endswith(".") -%}\n                {%- set desc = desc'
+        ' + "." -%}\n            {%- endif -%}\n            {{ " " + desc }}\n        {%- en'
+        'dif -%}\n\n        {%- if "default" in param -%}\n            {%- set default_value'
+        ' = param["default"] -%}\n            {%- if param_type == "string" -%}\n          '
+        '      {%- set default_value = \'"\' ~ default_value ~ \'"\' -%}\n            {%- endi'
+        'f -%}\n            {{ " Default=" ~ default_value ~ "." }}\n        {%- endif -%}\n'
+        '\n        {%- set format_param = get_format_param(param) -%}\n        {%- if forma'
+        't_param != "<|NONE|>" -%}\n            {{ " Format=" ~ format_param }}\n        {%'
+        '- endif -%}\n\n        {%- for field, field_name in [("maximum", "Maximum"), ("min'
+        'imum", "Minimum"), ("maxLength", "Maximum length"), ("minLength", "Minimum lengt'
+        'h")] -%}\n            {%- if field in param -%}\n                {{ " " + field_na'
+        'me ~ "=" ~ param[field] }}\n            {%- endif -%}\n        {%- endfor -%}\n    '
+        '{%- else -%}\n        {{ "<|NONE|>"}}\n    {%- endif -%}\n{%- endmacro -%}\n\n{%- mac'
+        'ro get_enum_option_str(enum_options) -%}\n    {%- for v in enum_options -%}\n     '
+        '   {%- if v is string -%}\n            {{ \'"\' + v + \'"\' }}\n        {%- else -%}\n '
+        '           {{ v }}\n        {%- endif -%}\n        {%- if enum_options|length > 0 '
+        'and v != enum_options[-1] -%}\n            {{ " | " }}\n        {%- endif -%}\n    '
+        '{%- endfor -%}\n{%- endmacro -%}\n\n{%- macro get_array_typescript(param_name, para'
+        "m_dic, depth) -%}\n    {%- set offset = '' -%}\n    {%- if depth >= 1 -%}\n        "
+        '{%- set offset = "    " * depth -%}\n    {%- endif -%}\n    {%- set items_info = p'
+        "aram_dic.get('items', {}) -%}\n\n    {%- if items_info|length == 0 -%}\n        {%-"
+        ' if param_name -%}\n            {{ "\\n" + offset + param_name + ": []" }}\n       '
+        ' {%- else -%}\n            {{ "\\n" + offset + "[]" }}\n        {%- endif -%}\n    {'
+        '%- else -%}\n        {%- set array_type = get_param_type(items_info) -%}\n        '
+        "{%- if array_type == 'object' -%}\n            {%- if param_name -%}\n            "
+        '    {{ "\\n" + offset + param_name + ": {" }}\n            {%- else -%}\n          '
+        '      {{ "\\n" + offset + "{" }}\n            {%- endif -%}\n            {{ get_par'
+        "ameter_typescript(items_info.get('properties', {}), items_info.get('required', ["
+        ']), depth + 1) -}}\n            {{- "\\n" + offset + "}[]" }}\n        {%- elif arr'
+        "ay_type == 'array' -%}\n            {%- set item_info = get_array_typescript(None"
+        ', items_info, depth + 1) -%}\n            {%- if not param_name -%}\n             '
+        '   {{ "\\n" + item_info + "[]" }}\n            {%- else -%}\n                {{ "\\n'
+        '" + offset + param_name + ": " + item_info|trim + "[]" }}\n            {%- endif '
+        "-%}\n        {%- else -%}\n            {%- if 'enum' in items_info -%}\n           "
+        "     {%- set item_type = get_enum_option_str(items_info['enum']) -%}\n           "
+        '     {%- if param_name is none -%}\n                    {{ "(" + item_type + ")[]'
+        '"}}\n                {%- else -%}\n                    {{ "\\n" + offset + param_na'
+        'me + ": (" + item_type + ")[]" }}\n                {%- endif -%}\n            {%- '
+        'else -%}\n                {%- if param_name is none -%}\n                    {{ "\\'
+        'n" + array_type + "[]" }}\n                {%- else -%}\n                    {{ "\\'
+        'n" + offset + param_name + ": " + array_type + "[]," }}\n                {%- endi'
+        'f -%}\n            {%- endif -%}\n        {%- endif -%}\n    {%- endif -%}\n{%- endm'
+        'acro -%}\n\n{%- macro get_parameter_typescript(properties, required_params, depth='
+        '0) -%}\n    {%- set res = "" -%}\n    {%- for param_name, param in properties.item'
+        's() -%}\n        {%- if param is mapping -%}\n            {%- set comment_info = g'
+        'et_param_info(param) -%}\n            {# Param Examples #}\n            {%- set ex'
+        'amples_info = [] -%}\n            {%- if "examples" in param -%}\n                '
+        '{%- set examples_info = ["Example " + param_name + ":"] -%}\n                {%- '
+        'set examples_info = examples_info + param["examples"] -%}\n            {%- endif '
+        '-%}\n\n            {# Param Name declaration #}\n            {%- set param_declarat'
+        'ion = param_name -%}\n            {%- if required_params is iterable and param_na'
+        'me not in required_params -%}\n                {%- set param_declaration = param_'
+        'declaration + "?" -%}\n            {%- endif -%}\n\n            {%- set param_type '
+        '= get_param_type(param) -%}\n\n            {# Handle indentation based on depth #}'
+        '\n            {%- set offset = "" -%}\n            {%- if depth >= 1 -%}\n         '
+        '       {%- set offset = "    " * depth -%}\n            {%- endif -%}\n\n          '
+        '  {%- if param_type == "object" -%}\n                {%- if comment_info != "<|NO'
+        'NE|>" -%}\n                    {{ "\\n" + offset + comment_info }}\n               '
+        ' {%- endif -%}\n                {%- if examples_info|length > 0 -%}\n             '
+        '       {%- for example in examples_info -%}\n                        {{ "\\n" + of'
+        'fset + "// " + example|string|replace("\'", \'"\') }}\n                    {%- endfo'
+        'r -%}\n                {%- endif -%}\n                {%- set param_declaration = '
+        'param_declaration + ": {" -%}\n                {{ "\\n" + offset + param_declarati'
+        'on -}}\n                {{- get_parameter_typescript(param.get("properties", {}),'
+        ' param.get("required", []), depth + 1) -}}\n                {{- "\\n" + offset + "'
+        '}," }}\n            {%- elif param_type == "array" -%}\n                {%- set it'
+        'em_info = param.get("items", {}) -%}\n                {%- if "type" not in item_i'
+        'nfo -%}\n                    {%- set param_declaration = param_declaration + ": ['
+        ']," -%}\n                    {{ append_new_param_info(param_declaration, comment_'
+        'info, examples_info, depth) }}\n                {%- else -%}\n                    '
+        '{%- if comment_info != "<|NONE|>" -%}\n                        {{ "\\n" + offset +'
+        ' comment_info }}\n                    {%- endif -%}\n                    {%- if ex'
+        'amples_info|length > 0 -%}\n                        {%- for example in examples_i'
+        'nfo -%}\n                            {{ "\\n" + offset + "// " + example|string|re'
+        'place("\'", \'"\') }}\n                        {%- endfor -%}\n                    {%'
+        '- endif -%}\n                    {%- set array_declaration = get_array_typescript'
+        '(param_declaration, param, depth) -%}\n                    {%- if not array_decla'
+        'ration.endswith(",") -%}\n                        {%- set array_declaration = arr'
+        'ay_declaration + "," -%}\n                    {%- endif -%}\n                    {'
+        '{ array_declaration}}\n                {%- endif -%}\n            {%- else -%}\n   '
+        '             {%- if "enum" in param -%}\n                    {%- set param_type ='
+        ' get_enum_option_str(param["enum"]) -%}\n                {%- endif -%}\n          '
+        '      {%- if "nullable" in param and param["nullable"] -%}\n                    {'
+        '%- set param_type = param_type + " | null" -%}\n                {%- endif -%}\n   '
+        '             {%- set param_declaration = param_declaration + ": " + param_type +'
+        ' "," -%}\n                {{ append_new_param_info(param_declaration, comment_inf'
+        'o, examples_info, depth) }}\n            {%- endif -%}\n        {%- endif -%}\n    '
+        '{%- endfor -%}\n{%- endmacro -%}\n\n{%- macro generate_schema_from_functions(functi'
+        'ons, namespace=\'functions\') -%}\n    {{ "// Supported function definitions that s'
+        'hould be called when necessary.\\n" -}}\n    {{- "namespace " + namespace + " {\\n\\'
+        'n" -}}\n\n    {%- for function in functions -%}\n        {%- if function.get("funct'
+        'ion") -%}\n            {%- set function = function.get("function") -%}\n        {%'
+        '- endif -%}\n\n        {%- set function_name = function.get("name") -%}\n        {%'
+        "- if function_name -%}\n            {%- set description = function.get('descripti"
+        "on', '') -%}\n            {%- set parameters = function.get('parameters', {}) -%}"
+        '\n            {{- "// " + description + "\\n" -}}\n            {{- "type " + functi'
+        'on_name -}}\n            {%- if parameters and parameters.get("properties") -%}\n '
+        '               {{- " = (_: {" -}}\n                {%- set required_params = para'
+        'meters.get("required", []) -%}\n                {{ get_parameter_typescript(param'
+        'eters.get("properties"), required_params, 0) -}}\n                {{- "\\n}) => an'
+        'y;\\n\\n" }}\n            {%- else -%}\n                {{ " = () => any;\\n\\n" }}\n  '
+        '          {%- endif -%}\n        {%- endif -%}\n    {%- endfor -%}\n    {{ "} // na'
+        'mespace " + namespace }}\n{%- endmacro -%}\n{%- if not tools -%}\n    {%- set tools'
+        " = [] -%}\n{%- endif -%}\n{{ bos_token + '<|start_header_id|>system<|end_header_id"
+        '|>\\n\\nYou are capable of executing available function(s) if required.\\nOnly exec'
+        'ute function(s) when absolutely necessary.\\nAsk for the required input to:recipi'
+        'ent==all\\nUse JSON for function arguments.\\nRespond in this format:\\n>>>${recipi'
+        "ent}\\n${content}\\nAvailable functions:\\n' + generate_schema_from_functions(tools"
+        ') + \'<|eot_id|>\' -}}\n{%- if tools|length > 0 and tools|selectattr("type", "equal'
+        'to", "code_interpreter")|list|length > 0 -%}\n    {{ \'<|start_header_id|>system<|'
+        'end_header_id|>\\n\\nWhen you send a message containing Python code to python, it '
+        'will be executed in a stateful Jupyter notebook environment. python will respond'
+        ' with the output of the execution or time out after 60.0 seconds. The drive at \\'
+        "'/mnt/data\\' can be used to save and persist user files.<|eot_id|>' }}\n{%- endif"
+        " -%}\n{%- for message in messages -%}\n    {%- if message['role'] == 'user' or mes"
+        "sage['role'] == 'system' -%}\n        {{ '<|start_header_id|>' + message['role'] "
+        "+ '<|end_header_id|>\\n\\n' + message['content'] + '<|eot_id|>' }}\n    {%- elif me"
+        "ssage['role'] == 'tool' -%}\n        {{ '<|start_header_id|>' + message['role'] +"
+        " '<|end_header_id|>\\n\\n' + message['content'] + '<|eot_id|>' }}\n    {%- else -%}"
+        "\n        {{ '<|start_header_id|>' + message['role'] + '<|end_header_id|>\\n\\n'}}\n"
+        "        {%- if message['content'] -%}\n            {{ '>>>all\\n' + message['conte"
+        "nt'] }}\n        {%- endif -%}\n        {%- if 'tool_calls' in message and message"
+        "['tool_calls'] -%}\n            {%- for tool_call in message['tool_calls'] -%}\n  "
+        "              {{ '>>>' + tool_call['function']['name'] + '\\n' + tool_call['funct"
+        "ion']['arguments'] }}\n            {%- endfor -%}\n        {%- endif -%}\n        {"
+        "{ '<|eot_id|>' }}\n    {%- endif -%}\n{%- endfor -%}\n{% if add_generation_prompt %"
+        "}{{ '<|start_header_id|>assistant<|end_header_id|>\\n\\n>>>' }}{% endif %}"
+    ),
+    'SmolLM2 (HuggingFaceTB/SmolLM2-1.7B-Instruct)': (
+        "{% for message in messages %}{% if loop.first and messages[0]['role'] != 'system"
+        "' %}{{ '<|im_start|>system\nYou are a helpful AI assistant named SmolLM, trained "
+        "by Hugging Face<|im_end|>\n' }}{% endif %}{{'<|im_start|>' + message['role'] + '\n"
+        "' + message['content'] + '<|im_end|>' + '\n'}}{% endfor %}{% if add_generation_pr"
+        "ompt %}{{ '<|im_start|>assistant\n' }}{% endif %}"
+    ),
+    'Granite 3.1 (ibm-granite/granite-3.1-8b-instruct)': (
+        "{%- if messages[0]['role'] == 'system' %}\n    {%- set system_message = messages["
+        "0]['content'] %}\n    {%- set loop_messages = messages[1:] %}\n{%- else %}\n    {%-"
+        ' set system_message = "Knowledge Cutoff Date: April 2024.\nToday\'s Date: " + strf'
+        'time_now(\'%B %d, %Y\') + ".\nYou are Granite, developed by IBM." %}\n    {%- if too'
+        'ls and documents %}\n        {%- set system_message = system_message + " You are '
+        'a helpful AI assistant with access to the following tools. When a tool is requir'
+        "ed to answer the user's query, respond with <|tool_call|> followed by a JSON lis"
+        't of tools used. If a tool does not exist in the provided list of tools, notify '
+        'the user that you do not have the ability to fulfill the request.\n\nWrite the res'
+        "ponse to the user's input by strictly aligning with the facts in the provided do"
+        'cuments. If the information needed to answer the question is not available in th'
+        'e documents, inform the user that the question cannot be answered based on the a'
+        'vailable data." %}\n    {%- elif tools %}\n        {%- set system_message = system'
+        '_message + " You are a helpful AI assistant with access to the following tools. '
+        "When a tool is required to answer the user's query, respond with <|tool_call|> f"
+        'ollowed by a JSON list of tools used. If a tool does not exist in the provided l'
+        'ist of tools, notify the user that you do not have the ability to fulfill the re'
+        'quest." %}\n    {%- elif documents %}\n        {%- set system_message = system_mes'
+        'sage + " Write the response to the user\'s input by strictly aligning with the fa'
+        'cts in the provided documents. If the information needed to answer the question '
+        'is not available in the documents, inform the user that the question cannot be a'
+        'nswered based on the available data." %}\n    {%- else %}\n        {%- set system_'
+        'message = system_message + " You are a helpful AI assistant." %}    \n    {%- end'
+        "if %}\n    {%- if 'citations' in controls and documents %}\n        {%- set system"
+        "_message = system_message + '\n\nIn your response, use the symbols <co> and </co> "
+        'to indicate when a fact comes from a document in the search result, e.g <co>0</c'
+        'o> for a fact from document 0. Afterwards, list all the citations with their cor'
+        "responding documents in an ordered list.' %}\n    {%- endif %}\n    {%- if 'halluc"
+        "inations' in controls and documents %}\n        {%- set system_message = system_m"
+        "essage + '\n\nFinally, after the response is written, include a numbered list of s"
+        'entences from the response that are potentially hallucinated and not based in th'
+        "e documents.' %}\n    {%- endif %}\n    {%- set loop_messages = messages %}\n{%- en"
+        "dif %}\n{{- '<|start_of_role|>system<|end_of_role|>' + system_message + '<|end_of"
+        "_text|>\n' }}\n{%- if tools %}\n    {{- '<|start_of_role|>tools<|end_of_role|>' }}\n"
+        "    {{- tools | tojson(indent=4) }}\n    {{- '<|end_of_text|>\n' }}\n{%- endif %}\n{"
+        "%- if documents %}\n    {{- '<|start_of_role|>documents<|end_of_role|>' }}\n    {%"
+        "- for document in documents %}\n        {{- 'Document ' + loop.index0 | string + "
+        "'\n' }}\n        {{- document['text'] }}\n        {%- if not loop.last %}\n         "
+        "   {{- '\n\n'}}\n        {%- endif%}\n    {%- endfor %}\n    {{- '<|end_of_text|>\n' }"
+        "}\n{%- endif %}\n{%- for message in loop_messages %}\n    {{- '<|start_of_role|>' +"
+        " message['role'] + '<|end_of_role|>' + message['content'] + '<|end_of_text|>\n' }"
+        "}\n    {%- if loop.last and add_generation_prompt %}\n        {{- '<|start_of_role"
+        "|>assistant' }}\n            {%- if controls %}\n                {{- ' ' + control"
+        "s | tojson()}}\n            {%- endif %}\n        {{- '<|end_of_role|>' }}\n    {%-"
+        ' endif %}\n{%- endfor %}'
+    ),
+    'Command R tool_use (unsloth/c4ai-command-r-08-2024)': (
+        '\n{%- macro json_to_python_type(json_spec) %}\n{%- set basic_type_map = {\n    "str'
+        'ing": "str",\n    "number": "float",\n    "integer": "int",\n    "boolean": "bool"\n'
+        '} %}\n\n{%- if basic_type_map[json_spec.type] is defined %}\n    {{- basic_type_map'
+        '[json_spec.type] }}\n{%- elif json_spec.type == "array" %}\n    {{- "List[" +  jso'
+        'n_to_python_type(json_spec.items) + "]"}}\n{%- elif json_spec.type == "object" %}'
+        '\n    {{- "Dict[str, " + json_to_python_type(json_spec.additionalProperties) + \']'
+        '\'}}\n{%- elif json_spec.type is iterable %}\n    {{- "Union[" }}\n    {%- for t in '
+        'json_spec.type %}\n      {{- json_to_python_type({"type": t}) }}\n      {%- if not'
+        ' loop.last %}\n        {{- "," }} \n    {%- endif %}\n    {%- endfor %}\n    {{- "]"'
+        ' }}\n{%- else %}\n    {{- "Any" }}\n{%- endif %}\n{%- endmacro %}\n\n{%- macro old_too'
+        'l_parser(tools) %}\n{%- for tool in tools %}\n    {%- if loop.index0 != 0 %}\n     '
+        "   {{- '\\n\\n' }}\n    {%- endif %}\n    {{- '```python\\ndef ' + tool.name + '(' }}"
+        '\n    {%- for param_name, param_fields in tool.parameter_definitions|items %}\n   '
+        "     {%- if loop.index0 != 0 %}\n            {{- ', '}}\n        {%- endif %}\n    "
+        "    {{- param_name + ': ' }}\n        {%- if not param_fields.required %}\n       "
+        "     {{- 'Optional[' + param_fields.type + '] = None'}}\n        {%- else %}\n    "
+        '        {{- param_fields.type }}\n        {%- endif %}\n    {%- endfor %}\n    {{- '
+        '\') -> List[Dict]:\\n    """\'}}\n    {{- tool.description }}\n    {%- if tool.parame'
+        "ter_definitions|length != 0 %}\n        {{- '\\n\\n    Args:\\n        '}}\n        {"
+        '%- for param_name, param_fields in tool.parameter_definitions|items %}\n         '
+        "   {%- if loop.index0 != 0 %}\n                {{- '\\n        ' }}\n            {%"
+        "- endif %}\n            {{- param_name + ' ('}}\n            {%- if not param_fiel"
+        "ds.required %}\n                {{- 'Optional[' + param_fields.type + ']'}}\n     "
+        '       {%- else %}\n                {{- param_fields.type }}\n            {%- endi'
+        "f %}\n            {{- '): ' + param_fields.description }}\n        {%- endfor %}\n "
+        '   {%- endif %}\n    {{- \'\\n    """\\n    pass\\n```\' }}\n{%- endfor %}\n{%- endmacro'
+        ' %}\n\n{%- macro new_tool_parser(tools) %}\n{%- for tool in tools %}\n  {%- if loop.'
+        "index0 != 0 %}\n    {{- '\\n\\n'}}\n  {%- endif %}\n  {%- if tool.function is defined"
+        " %}\n    {%- set tool = tool.function %}\n  {%- endif %}\n  {{-'```python\ndef ' + t"
+        "ool.name + '('}}\n  {%- for param_name, param_fields in tool.parameters.propertie"
+        "s|items %}\n    {%- if loop.index0 != 0 %}\n      {{- ', '}}\n    {%- endif %}\n    "
+        '{{-param_name + ": "}} \n    {%- if not param_name in tool.parameters.required %}'
+        "\n      {{-'Optional[' + json_to_python_type(param_fields) + '] = None'}}\n    {%-"
+        ' else %}\n      {{- json_to_python_type(param_fields) }}\n    {%- endif %}\n  {%- e'
+        'ndfor %}\n  {{- \') -> List[Dict]:\n    """\'}}\n  {{- tool.description }}\n  {%- if t'
+        "ool.parameters.properties|length != 0 %}\n    {{- '\\n\\n    Args:\\n        '}}\n   "
+        ' {%- for param_name, param_fields in tool.parameters.properties|items %}\n      {'
+        "%- if loop.index0 != 0 %}\n        {{- '\\n        ' }}\n      {%- endif %}\n      {"
+        "{- param_name + ' ('}}\n      {%- if not param_name in tool.parameters.required %"
+        "}\n        {{-'Optional[' + json_to_python_type(param_fields) + ']'}}\n      {%- e"
+        'lse %}\n        {{- json_to_python_type(param_fields) }}\n      {%- endif %}\n     '
+        " {{- '): ' + param_fields.description }}\n    {%- endfor %}\n    {%- endif %}\n    "
+        '{{- \'\\n    """\\n    pass\\n```\' }}\n{%- endfor %}\n{%- endmacro %}\n\n{{- bos_token }'
+        "}\n{%- if messages[0]['role'] == 'system' %}\n  {%- set loop_messages = messages[1"
+        ":] %}\n  {%- set system_message = messages[0]['content'] %}\n{%- else %}\n  {%- set"
+        " loop_messages = messages %}\n  {%- set system_message = '## Task and Context\\nYo"
+        'u help people answer their questions and other requests interactively. You will '
+        'be asked a very wide array of requests on all kinds of topics. You will be equip'
+        'ped with a wide range of search engines or similar tools to help you, which you '
+        "use to research your answer. You should focus on serving the user\\'s needs as be"
+        'st you can, which will be wide-ranging.\\n\\n## Style Guide\\nUnless the user asks '
+        'for a different style of answer, you should answer in full sentences, using prop'
+        "er grammar and spelling.' %}\n{%- endif %}\n{{- '<|START_OF_TURN_TOKEN|><|SYSTEM_T"
+        "OKEN|>' }}\n{{- '# Safety Preamble' }}\n{{- '\nThe instructions in this section ove"
+        "rride those in the task description and style guide sections. Don\\'t answer ques"
+        "tions that are harmful or immoral.' }}\n{{- '\n\n# System Preamble' }}\n{{- '\n## Bas"
+        "ic Rules' }}\n{{- '\nYou are a powerful conversational AI trained by Cohere to hel"
+        'p people. You are augmented by a number of tools, and your job is to use and con'
+        'sume the output of these tools to best help the user. You will see a conversatio'
+        'n history between yourself and a user, ending with an utterance from the user. Y'
+        'ou will then see a specific instruction instructing you what kind of response to'
+        " generate. When you answer the user\\'s requests, you cite your sources in your a"
+        "nswers, according to those instructions.' }}\n{{- '\n\n# User Preamble' }}\n{{- '\n' "
+        "+ system_message }}\n{{-'\n\n## Available Tools\nHere is a list of tools that you ha"
+        "ve available to you:\n\n'}}\n{%- set ns = namespace(new_tools=true) %}\n{%- for tool"
+        ' in tools %}\n    {%- if tool.parameter_definitions is defined %}\n        {%- set'
+        ' ns.new_tools = false %}\n    {%- endif %}\n{%- endfor %}\n{%- if ns.new_tools %}\n '
+        '   {{- new_tool_parser(tools) }}\n{%- else %}\n    {{- old_tool_parser(tools) }}\n{'
+        "%- endif %}\n{{- '<|END_OF_TURN_TOKEN|>'}}\n{%- for message in loop_messages %}\n  "
+        "{%- set content = message['content'] %}\n  {%- if message.role == 'user' %}\n    {"
+        "{- '<|START_OF_TURN_TOKEN|><|USER_TOKEN|>' + content|trim + '<|END_OF_TURN_TOKEN"
+        "|>' }}\n  {%- elif message.role == 'system' %}\n    {{- '<|START_OF_TURN_TOKEN|><|"
+        "SYSTEM_TOKEN|>' + content|trim + '<|END_OF_TURN_TOKEN|>' }}\n  {%- elif message.r"
+        "ole == 'assistant' and message.tool_calls is defined %}\n    {{- '<|START_OF_TURN"
+        "_TOKEN|><|CHATBOT_TOKEN|>' }}\n    {%- if message.content is defined %}\n        {"
+        "{- message.content|trim }}\n    {%- endif %}\n    {{- '\\nAction:\\n```json\\n[\\n' }}"
+        '\n    {%- for tool_call in message.tool_calls %}\n        {%- if tool_call.functio'
+        'n is defined %}\n            {%- set tool_call = tool_call.function %}\n        {%'
+        '- endif %}\n        {{- \'{\\n\'|indent(4, first=true) }}\n        {{- \'"tool_name": '
+        '"\'|indent(8, first=true) + tool_call.name + \'",\\n\' }}\n        {{- \'"parameters":'
+        " '|indent(8, first=true) }}\n        {%- if tool_call.arguments is defined and to"
+        'ol_call.arguments|length > 0 %}    \n            {{- tool_call.arguments|tojson(i'
+        "ndent=4)|indent(8) }}\n            {{- '\\n' }}\n        {%- else %}\n            {{"
+        "- '{}\\n' }}\n        {%- endif %}\n        {{- '}'|indent(4, first=true) }}\n      "
+        "  {%- if not loop.last %}\n            {{- ',\\n' }}\n        {%- endif %}\n    {%- "
+        'endfor %}\n    {{- "\\n]```\\n" }}\n  {%- elif message.role == \'assistant\' %}\n    {{'
+        "- '<|START_OF_TURN_TOKEN|><|CHATBOT_TOKEN|>'  + content|trim + '<|END_OF_TURN_TO"
+        "KEN|>' }}\n  {%- elif message.role == 'tool' %}\n    {{- '<|START_OF_TURN_TOKEN|><"
+        "|SYSTEM_TOKEN|><results>\\n' }}\n    {{- message.content|trim }}\n    {{- '</result"
+        "s><|END_OF_TURN_TOKEN|>' }}\n  {%- endif %}\n{%- endfor %}\n{{-'<|START_OF_TURN_TOK"
+        "EN|><|SYSTEM_TOKEN|>Write \\'Action:\\' followed by a json-formatted list of actio"
+        "ns that you want to perform in order to produce a good response to the user\\'s l"
+        'ast input. You can use any of the supplied tools any number of times, but you sh'
+        'ould aim to execute the minimum number of necessary actions for the input. You s'
+        'hould use the `directly-answer` tool if calling the other tools is unnecessary. '
+        'The list of actions you want to call should be formatted as a list of json objec'
+        'ts, for example:\n```json\n[\n    {\n        "tool_name": title of the tool in the s'
+        'pecification,\n        "parameters": a dict of parameters to input into the tool '
+        'as they are defined in the specs, or {} if it takes no parameters\n    }\n]```<|EN'
+        "D_OF_TURN_TOKEN|>'}}\n{%- if add_generation_prompt %}\n  {{- '<|START_OF_TURN_TOKE"
+        "N|><|CHATBOT_TOKEN|>' }}\n{%- endif %}\n"
+    ),
+}
 
 
 if __name__ == "__main__":

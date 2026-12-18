@@ -11,6 +11,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   (`model.safetensors.gz`) or nested up to the depth limit gets the same
   header check as one on disk, reported with its member; a member past the
   size limit has only its header read (T198, B377).
+- The chat-template check fails closed (high) when an attribute name is
+  built from literals in a way it cannot compute: a macro's output, a
+  `{% set %}` block with code, `caller()`, `|batch`, `|slice`, `.format`
+  keywords, Jinja's own text (`lipsum|string`, `__name__`), a namespace
+  attribute grown over a loop of unknown length, or `~` of characters of
+  context values; `attr()`, `attribute=`, `selectattr` and `rejectattr`
+  take literals only. It now folds `and`/`or`, int arithmetic,
+  `|map('lower')`, a macro whose body is text, `%` with a dict, tuple loop
+  targets, repeated items and loops over ints, reads Unicode names and
+  `true`/`false`/`none` as Jinja does, and decodes GGUF and `.jinja`
+  templates as UTF-8. Every evasion is checked against Jinja 3.1.6, and
+  21 published templates of widely used models stay clean (T133, B565).
 
 ### Removed (repository clean-up, 2026-12-18)
 
