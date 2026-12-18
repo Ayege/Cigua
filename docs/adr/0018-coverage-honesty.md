@@ -123,3 +123,13 @@ Residual: the operator rates the plugins the guards are configured with,
 not the plugins that answer; a plugin that is down still counts until its
 scorecard or the console says otherwise. Guard settings that live in flags
 are still not reviewed (B306).
+
+## Amendment (2026-12-17): coverage rates what decides, here and now
+
+Coverage says an id is covered only when something that decides checks it,
+for the direction asked about, at the moment asked about.
+
+- Shadow detector plugins (ADR-0035) are left out of the coverage sources
+  of `internal/wiring.CoverageFiles.Inputs`, as `app.DetectorSources` leaves
+  them out for the guard: a shadow never decides (B448). Test:
+  `TestCoverageInputsLeaveShadowDetectorsOut`.

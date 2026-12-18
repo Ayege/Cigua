@@ -66,6 +66,9 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 			extractors++ // extractors produce text, not detections
 			continue
 		}
+		if p.Shadow {
+			continue // a shadow detector never decides (ADR-0035, B448)
+		}
 		for _, e := range index {
 			if e.Name == p.Name {
 				in.Sources = append(in.Sources, coverageSource(e))
