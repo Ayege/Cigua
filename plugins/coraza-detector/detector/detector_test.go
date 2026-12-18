@@ -226,8 +226,10 @@ func TestToolCallCommandRulesExcluded(t *testing.T) {
 		if detected(tc, call(cmd)) {
 			t.Errorf("tool call %q: flagged, want clean", cmd)
 		}
-		// The same text outside a tool call keeps the rules it had.
-		for _, dir := range []pluginv1.Direction{pluginv1.Direction_DIRECTION_RESPONSE, pluginv1.Direction_DIRECTION_PROMPT, pluginv1.Direction_DIRECTION_UNSPECIFIED} {
+		// The same text outside a tool call keeps the rules it had, and so does
+		// a direction the plugin does not know (zero).
+		for _, dir := range []pluginv1.Direction{pluginv1.Direction_DIRECTION_RESPONSE, pluginv1.Direction_DIRECTION_PROMPT,
+			pluginv1.Direction_DIRECTION_TOOL_RESULT, pluginv1.Direction_DIRECTION_UNSPECIFIED} {
 			if !detected(dir, cmd) {
 				t.Errorf("%v %q: not flagged, want the rule kept outside tool calls", dir, cmd)
 			}
