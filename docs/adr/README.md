@@ -59,3 +59,4 @@ number, index and amend one: [Write an ADR](../guides/19-write-an-adr.md).
 | [0066](0066-v1-crds.md) | The `v1` CRDs keep the `v1beta1` schema (strategy None); the conversion webhook design for the first schema that differs | Accepted (plan; not built) |
 | [0072](0072-structured-values-in-one-scan.md) | The strings of a structured value in one scan (`/v1/scan` `parts`) | Accepted |
 | [0073](0073-kubescape-posture-reports.md) | Kubescape reports as a Kubernetes hardening posture source (CNCF Incubating, read out of process, off by default) | Accepted |
+| [0074](0074-guard-deployment-status.md) | The guard reports how it is deployed on `GET /v1/status` (query and approver keys only; no paths or names); `/readyz` says ready or not with a reason code | Accepted |

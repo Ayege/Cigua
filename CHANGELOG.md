@@ -5,6 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (guard deployment status, 2026-12-18)
+
+- ADR-0074 (decision O1): the guard reports how it is deployed on a
+  read-only `GET /v1/status` for query and approver keys only, with
+  booleans, enumerations, identifiers and versions and no paths, file
+  names, header names, URLs or key ids; `/readyz` says ready or not with a
+  reason code. `scan_api_authenticated` is dropped from the researched
+  field list: the route answers only an authenticated caller.
+
 ### Changed (pipe-to-shell in tool results, 2026-12-18)
 
 - `cigua-code-safety` now also reads tool results, at report level: every
