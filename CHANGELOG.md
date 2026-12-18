@@ -5,6 +5,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (credential broker, 2026-12-17)
+
+- The broker's mint rate is no longer multiplied by its replicas: the broker
+  keeps no shared state, so the chart renders each replica's share,
+  `ceil(broker.ratePerMinute / broker.replicas)` and at least 1 (60 over the
+  default two replicas is 30 each, not 60 each), and the replicas together stay
+  within the value plus rounding. A replica count changed outside the chart
+  (`kubectl scale`, your own HPA; the chart has none for the broker) still
+  multiplies it; `broker.ratePerMinute`, the credentials guide, T110 and the
+  chart README say so. `hack/chart-broker-rate-test.sh` pins it (B590).
+
 ### Fixed (reasoning items, 2026-12-17)
 
 - Gemini's OpenAI-compatible endpoint is pinned as a `ReasoningGemini`

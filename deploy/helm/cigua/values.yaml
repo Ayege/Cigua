@@ -571,7 +571,14 @@ broker:
   # account in this namespace and operator.trustDomain.
   allowedCallers: []
   maxTTL: 15m          # never above 15m (SEC-06)
-  ratePerMinute: 60    # fresh mints per agent
+  # Fresh mints per agent per minute, in all replicas together. The broker keeps
+  # no shared state, so each replica enforces its own share, ceil(ratePerMinute /
+  # replicas) and at least 1: the sum is at most this value plus rounding (less
+  # than `replicas` more). A replica count changed outside the chart (kubectl
+  # scale, an HPA or KEDA object of your own; the chart has none for the broker)
+  # multiplies it: with N replicas the bound is N times the per-replica share.
+  # Keep broker.replicas at the real count.
+  ratePerMinute: 60
   # The broker's own JWT-SVID for cloud federation and RFC 8693 actor tokens
   # (written by spiffe-helper into an extra volume), e.g. {dir: /var/run/cigua/jwt}.
   jwtSVID: {}

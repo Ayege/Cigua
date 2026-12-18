@@ -151,3 +151,4 @@ jobs:
       - run: hack/chart-request-limit-test.sh
       - run: hack/chart-scanner-jobs-test.sh
       - run: hack/chart-drain-test.sh
+      - run: hack/chart-broker-rate-test.sh
