@@ -5,6 +5,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (release, CI and supply chain, 2026-12-17)
+
+- The maturity gate reviews the modules `go list -deps ./cmd/cigua-guard`
+  links, not only the direct requires of `go.mod`: a transitive module
+  outside the `go` prefixes needs a `linked <module> T # via <dependency>`
+  line in `hack/maturity-gate/allowlist.txt`, so a dependency that brings a
+  new module (sigstore-go would bring 32) fails `make maturity-gate` until a
+  person reviews it. 53 transitive modules are listed; a line for a module
+  no longer linked is a warning, and a failing `go list` fails the gate
+  (B481, ADR-0001 amendment).
+
 ### Security (package runners and scanners, 2026-12-17)
 
 - The package guard reads a uv `--with` value as the comma list uv reads

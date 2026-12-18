@@ -78,6 +78,7 @@ func TestRun(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	stubLinked(t, nil)
 	write("allow.txt", "go k8s.io/ A\nchart https://kyverno.github.io/kyverno/ A\nimage ghcr.io/ayege/presidio C\n")
 	write("go.mod", "module x\n\nrequire (\n\tk8s.io/api v0.32.0\n\tgithub.com/evil/lib v1.0.0\n)\n")
 	write("deploy/helm/cigua/Chart.yaml", "dependencies:\n  - name: kyverno\n    repository: https://kyverno.github.io/kyverno/\n  - name: x\n    repository: \"https://charts.example.com/\"\n")
@@ -98,6 +99,14 @@ func TestRun(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
+}
+
+// stubLinked replaces the go list call for the test.
+func stubLinked(t *testing.T, mods []string) {
+	t.Helper()
+	old := linkedModules
+	linkedModules = func(string) ([]string, error) { return mods, nil }
+	t.Cleanup(func() { linkedModules = old })
 }
 
 func TestRepositoryPassesGate(t *testing.T) {
@@ -193,5 +202,109 @@ func TestDependabotCoversGoModulesAndNpmLockfiles(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// B481: a module linked into the guard that is not a direct require is
+// reviewed too: under a go prefix, or listed as linked.
+func TestLinkedModulesAreReviewed(t *testing.T) {
+	al, err := parseAllowlist(strings.NewReader("go k8s.io/ A\n" +
+		"go github.com/direct/dep A\n" +
+		"linked github.com/gobwas/glob T # via github.com/open-policy-agent/opa\n" +
+		"linked github.com/gone/away T # via k8s.io/client-go\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	errs, warns := linkedProblems(al,
+		[]string{"github.com/direct/dep"},
+		[]string{
+			"k8s.io/utils",                 // under a go prefix
+			"github.com/direct/dep",        // a direct require
+			"github.com/gobwas/glob",       // listed
+			"github.com/gobwas/glob/extra", // a listed module's submodule is a new module
+			"github.com/gobwas/globby",     // not a path prefix match either
+			"github.com/evil/transitive",   // unknown
+		})
+	if len(errs) != 3 {
+		t.Fatalf("errs = %v, want the three unlisted modules", errs)
+	}
+	for i, m := range []string{"github.com/gobwas/glob/extra", "github.com/gobwas/globby", "github.com/evil/transitive"} {
+		if !strings.Contains(errs[i], `"`+m+`"`) {
+			t.Errorf("errs[%d] = %q, want it to name %s", i, errs[i], m)
+		}
+	}
+	if len(warns) != 1 || !strings.Contains(warns[0], "github.com/gone/away") {
+		t.Fatalf("warns = %v, want the stale entry", warns)
+	}
+}
+
+func TestRunReportsAnUnreviewedLinkedModule(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "allow.txt"), []byte("go k8s.io/ A\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "plugins"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "plugins", "index.yaml"), []byte("plugins: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stubLinked(t, []string{"k8s.io/utils", "github.com/new/transitive"})
+	got, err := run(root, filepath.Join(root, "allow.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], `linked module "github.com/new/transitive"`) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+// A go list that fails must fail the gate, never pass it.
+func TestRunFailsWhenGoListFails(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "allow.txt"), []byte("go k8s.io/ A\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := linkedModules
+	linkedModules = func(string) ([]string, error) { return nil, os.ErrInvalid }
+	t.Cleanup(func() { linkedModules = old })
+	if _, err := run(root, filepath.Join(root, "allow.txt")); err == nil {
+		t.Fatal("run succeeded although go list failed")
+	}
+}
+
+func TestParseAllowlistLinkedEntries(t *testing.T) {
+	for _, src := range []string{
+		"linked github.com/x/y A # via k8s.io/api\n", // linked needs tier T
+		"go github.com/x/y T # via k8s.io/api\n",     // T is for linked only
+		"linked github.com/x/y T\n",                  // names no direct dependency
+		"linked github.com/x/y T # because\n",        // names no direct dependency
+	} {
+		if _, err := parseAllowlist(strings.NewReader(src)); err == nil {
+			t.Errorf("parseAllowlist(%q) succeeded, want error", src)
+		}
+	}
+	if _, err := parseAllowlist(strings.NewReader("linked github.com/x/y T # via k8s.io/api\n")); err != nil {
+		t.Errorf("a valid linked line: %v", err)
+	}
+}
+
+// The real call, against this repository: the guard links modules, none of
+// them is the main module, and the list is sorted and has no duplicates.
+func TestLinkedModulesAgainstThisRepository(t *testing.T) {
+	mods, err := linkedModules(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mods) < 10 {
+		t.Fatalf("only %d linked modules: %v", len(mods), mods)
+	}
+	for i, m := range mods {
+		if m == "github.com/ayege/cigua" {
+			t.Error("the main module is listed")
+		}
+		if i > 0 && mods[i-1] >= m {
+			t.Errorf("not sorted and unique at %q", m)
+		}
 	}
 }

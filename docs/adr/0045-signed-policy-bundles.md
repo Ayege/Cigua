@@ -292,7 +292,8 @@ live Fulcio or Rekor to test: sigstore-go's `pkg/testing/ca`
 
 1. The maturity gate reviews the guard binary's transitive modules
    (`go list -deps ./cmd/cigua-guard`), not only direct requires, so the
-   modules sigstore-go brings are reviewed before it lands.
+   modules sigstore-go brings are reviewed before it lands. Built
+   2026-12-17 (B481, ADR-0001 amendment): `linked` allowlist lines.
 2. Raise the go line to 1.27 under ADR-0038 and require the sigstore-go
    release current then.
 3. `adapters/outbound/attest/sigstore`: an `attest.EnvelopeVerifier` that

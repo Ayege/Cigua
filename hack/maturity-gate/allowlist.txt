@@ -6,6 +6,9 @@
 #          chart  = Helm dependency repository URL (deploy/helm/*/Chart.yaml)
 #          image  = plugin image reference (plugins/index.yaml); must also be
 #                   pinned by @sha256 digest
+#          linked = a transitive Go module linked into cmd/cigua-guard
+#                   (`go list -deps`) that no `go` prefix covers; exact module
+#                   path, tier T, and "# via <direct dependency>" (B481)
 #   prefix ending in "/" matches the whole subtree; otherwise exact match or
 #          a sub-path of it.
 #   tier   A      = CNCF Graduated
@@ -16,6 +19,7 @@
 #          G      = Go project extended stdlib
 #          L      = Linux Foundation AAIF-hosted project, approved by ADR-0004
 #          C      = Tier C detector plugin (passes the plugin admission bar)
+#          T      = reviewed transitive module, kind linked only
 #
 # Re-verify levels at https://www.cncf.io/projects/ before adding a line.
 
@@ -58,3 +62,65 @@ go  github.com/a2aproject/             L   # Agent2Agent protocol SDKs (AAIF)
 
 # --- chart / image entries are added with the Helm chart (Phase 3+) and
 # --- the plugin index (Phase 1+).
+
+# --- Linked: transitive modules in cmd/cigua-guard (B481, ADR-0001 amendment) --
+# `go list -deps ./cmd/cigua-guard` is the list the gate checks. A module that
+# a `go` prefix above covers needs no line here; any other module the guard
+# links needs one line, an exact module path (a new submodule is a new line),
+# tier T, and the direct dependency that brings it in the note. Reviewing a
+# line means: permissive license, a maintained project, and nothing that opens
+# a network connection or runs a process on the request path. A line for a
+# module the guard no longer links is a warning, not an error: drop it.
+linked github.com/agnivade/levenshtein                 T   # via github.com/open-policy-agent/opa
+linked github.com/beorn7/perks                         T   # via github.com/prometheus/client_golang
+linked github.com/cespare/xxhash/v2                    T   # via github.com/open-policy-agent/opa
+linked github.com/cncf/xds/go                          T   # via github.com/envoyproxy/go-control-plane/envoy
+linked github.com/davecgh/go-spew                      T   # via k8s.io/apimachinery
+linked github.com/emicklei/go-restful/v3               T   # via k8s.io/apimachinery
+linked github.com/evanphx/json-patch/v5                T   # via sigs.k8s.io/controller-runtime
+linked github.com/fsnotify/fsnotify                    T   # via sigs.k8s.io/controller-runtime
+linked github.com/fxamacker/cbor/v2                    T   # via k8s.io/apimachinery
+linked github.com/go-logr/logr                         T   # via k8s.io/client-go
+linked github.com/go-openapi/jsonpointer               T   # via k8s.io/apimachinery
+linked github.com/go-openapi/jsonreference             T   # via k8s.io/apimachinery
+linked github.com/go-openapi/swag                      T   # via k8s.io/apimachinery
+linked github.com/go-openapi/swag/cmdutils             T   # via k8s.io/apimachinery
+linked github.com/go-openapi/swag/conv                 T   # via k8s.io/apimachinery
+linked github.com/go-openapi/swag/fileutils            T   # via k8s.io/apimachinery
+linked github.com/go-openapi/swag/jsonutils            T   # via k8s.io/apimachinery
+linked github.com/go-openapi/swag/loading              T   # via k8s.io/apimachinery
+linked github.com/go-openapi/swag/mangling             T   # via k8s.io/apimachinery
+linked github.com/go-openapi/swag/netutils             T   # via k8s.io/apimachinery
+linked github.com/go-openapi/swag/pools                T   # via k8s.io/apimachinery
+linked github.com/go-openapi/swag/stringutils          T   # via k8s.io/apimachinery
+linked github.com/go-openapi/swag/typeutils            T   # via k8s.io/apimachinery
+linked github.com/go-openapi/swag/yamlutils            T   # via k8s.io/apimachinery
+linked github.com/gobwas/glob                          T   # via github.com/open-policy-agent/opa
+linked github.com/google/gnostic-models                T   # via k8s.io/client-go
+linked github.com/google/uuid                          T   # via github.com/open-policy-agent/opa
+linked github.com/json-iterator/go                     T   # via k8s.io/apimachinery
+linked github.com/klauspost/compress                   T   # via github.com/nats-io/nats.go
+linked github.com/lestrrat-go/blackmagic               T   # via github.com/open-policy-agent/opa
+linked github.com/lestrrat-go/dsig                     T   # via github.com/open-policy-agent/opa
+linked github.com/lestrrat-go/httpcc                   T   # via github.com/open-policy-agent/opa
+linked github.com/lestrrat-go/httprc/v3                T   # via github.com/open-policy-agent/opa
+linked github.com/lestrrat-go/jwx/v3                   T   # via github.com/open-policy-agent/opa
+linked github.com/lestrrat-go/option/v2                T   # via github.com/open-policy-agent/opa
+linked github.com/modern-go/concurrent                 T   # via k8s.io/apimachinery
+linked github.com/modern-go/reflect2                   T   # via k8s.io/apimachinery
+linked github.com/munnerz/goautoneg                    T   # via k8s.io/client-go
+linked github.com/pmezard/go-difflib                   T   # via k8s.io/apimachinery
+linked github.com/sirupsen/logrus                      T   # via github.com/open-policy-agent/opa
+linked github.com/spf13/pflag                          T   # via k8s.io/client-go
+linked github.com/valyala/fastjson                     T   # via github.com/open-policy-agent/opa
+linked github.com/vektah/gqlparser/v2                  T   # via github.com/open-policy-agent/opa
+linked github.com/x448/float16                         T   # via k8s.io/apimachinery
+linked github.com/xeipuuv/gojsonpointer                T   # via github.com/open-policy-agent/opa
+linked github.com/xeipuuv/gojsonreference              T   # via github.com/open-policy-agent/opa
+linked github.com/yashtewari/glob-intersection         T   # via github.com/open-policy-agent/opa
+linked go.yaml.in/yaml/v2                              T   # via sigs.k8s.io/yaml
+linked go.yaml.in/yaml/v3                              T   # via github.com/open-policy-agent/opa
+linked gomodules.xyz/jsonpatch/v2                      T   # via sigs.k8s.io/controller-runtime
+linked google.golang.org/genproto/googleapis/rpc       T   # via google.golang.org/grpc
+linked gopkg.in/evanphx/json-patch.v4                  T   # via k8s.io/client-go
+linked gopkg.in/inf.v0                                 T   # via k8s.io/apimachinery

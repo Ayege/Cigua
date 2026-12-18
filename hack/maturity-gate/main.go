@@ -4,8 +4,10 @@
 // Checked inputs (missing files are skipped):
 //   - the allowlist itself: every A-adr (CNCF Incubating) line names an
 //     ADR-NNNN in its note, and docs/adr has that ADR's file
-//   - go.mod: every direct require (lines marked "// indirect" are skipped;
-//     transitive dependencies are owned by the direct dependency's project)
+//   - go.mod: every direct require (lines marked "// indirect" are skipped here)
+//   - the modules `go list -deps ./cmd/cigua-guard` links, the request path
+//     (B481): each is under a `go` prefix or listed as `linked`, so a new
+//     transitive module in the guard fails the build until someone reviews it
 //   - deploy/helm/*/Chart.yaml: every dependency "repository:" URL
 //   - plugins/index.yaml: every "image:" reference, which must also be pinned
 //     by @sha256 digest
@@ -15,10 +17,12 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -72,14 +76,24 @@ func run(root, allowPath string) ([]string, error) {
 
 	out := adrProblems(root, allowPath, al)
 
-	if mods, err := readLines(filepath.Join(root, "go.mod"), parseGoMod); err != nil {
+	mods, err := readLines(filepath.Join(root, "go.mod"), parseGoMod)
+	if err != nil {
 		return nil, err
-	} else {
-		for _, m := range mods {
-			if !al.allows("go", m) {
-				out = append(out, fmt.Sprintf("go.mod: module %q is not on the allowlist", m))
-			}
+	}
+	for _, m := range mods {
+		if !al.allows("go", m) {
+			out = append(out, fmt.Sprintf("go.mod: module %q is not on the allowlist", m))
 		}
+	}
+
+	linked, err := linkedModules(root)
+	if err != nil {
+		return nil, err
+	}
+	lerrs, lwarns := linkedProblems(al, mods, linked)
+	out = append(out, lerrs...)
+	for _, w := range lwarns {
+		fmt.Fprintln(os.Stderr, "maturity-gate: warning: "+w)
 	}
 
 	charts, _ := filepath.Glob(filepath.Join(root, "deploy", "helm", "*", "Chart.yaml"))
@@ -140,14 +154,22 @@ func parseAllowlist(r io.Reader) (allowlist, error) {
 			return nil, fmt.Errorf("line %d: want \"<kind> <prefix> <tier>\", got %q", n, strings.TrimSpace(line))
 		}
 		switch fields[0] {
-		case "go", "chart", "image":
+		case "go", "chart", "image", "linked":
 		default:
 			return nil, fmt.Errorf("line %d: unknown kind %q", n, fields[0])
 		}
 		switch fields[2] {
-		case "A", "A-adr", "F", "G", "L", "C":
+		case "A", "A-adr", "F", "G", "L", "C", "T":
 		default:
 			return nil, fmt.Errorf("line %d: unknown tier %q", n, fields[2])
+		}
+		// A linked module is reviewed one by one: tier T, and a note that
+		// names the direct dependency that brings it (B481).
+		if (fields[0] == "linked") != (fields[2] == "T") {
+			return nil, fmt.Errorf("line %d: kind linked and tier T go together, got %q", n, strings.TrimSpace(line))
+		}
+		if fields[0] == "linked" && !strings.Contains(strings.ToLower(note), "via ") {
+			return nil, fmt.Errorf("line %d: a linked entry names its direct dependency in the note (\"# via <module>\")", n)
 		}
 		al = append(al, entry{kind: fields[0], prefix: fields[1], tier: fields[2], note: note, line: n})
 	}
@@ -205,6 +227,67 @@ func matches(prefix, ref string) bool {
 		}
 	}
 	return false
+}
+
+// linkedModules lists the modules, other than the main one, that
+// `go list -deps ./cmd/cigua-guard` links into the guard: one go list call.
+// A root without a go.mod has none. A variable so tests can stand in for go.
+var linkedModules = func(root string) ([]string, error) {
+	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	cmd := exec.Command("go", "list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{.Path}}{{end}}{{end}}", "./cmd/cigua-guard")
+	cmd.Dir = root
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("go list -deps ./cmd/cigua-guard: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	seen := map[string]bool{}
+	var mods []string
+	for _, m := range strings.Fields(stdout.String()) {
+		if !seen[m] {
+			seen[m] = true
+			mods = append(mods, m)
+		}
+	}
+	sort.Strings(mods)
+	return mods, nil
+}
+
+// linkedProblems reports a linked module that is neither a direct require
+// under a go prefix nor listed as linked, and (as warnings) linked entries
+// the guard no longer links, which a tidy-up should drop (B481). A linked
+// entry matches its module exactly: a new submodule of a reviewed module is
+// a new module to review.
+func linkedProblems(al allowlist, direct, linked []string) (errs, warns []string) {
+	isDirect := map[string]bool{}
+	for _, m := range direct {
+		isDirect[m] = true
+	}
+	listed := map[string]bool{}
+	for _, e := range al {
+		if e.kind == "linked" {
+			listed[e.prefix] = true
+		}
+	}
+	links := map[string]bool{}
+	for _, m := range linked {
+		links[m] = true
+		if isDirect[m] || al.allows("go", m) || listed[m] {
+			continue
+		}
+		errs = append(errs, fmt.Sprintf("cmd/cigua-guard: linked module %q is not on the allowlist (a direct require is checked under go.mod; a transitive one needs a \"linked %s T # via <direct dependency>\" line, ADR-0001)", m, m))
+	}
+	for _, e := range al {
+		if e.kind == "linked" && !links[e.prefix] {
+			warns = append(warns, fmt.Sprintf("allowlist line %d: linked module %s is not linked into cmd/cigua-guard any more; drop it", e.line, e.prefix))
+		}
+	}
+	return errs, warns
 }
 
 // readLines applies parse to the file; a missing file yields no values.
