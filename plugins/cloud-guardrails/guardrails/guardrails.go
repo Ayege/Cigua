@@ -483,7 +483,7 @@ func FromEnv(getenv func(string) string) ([]Backend, error) {
 			err error
 		)
 		switch name {
-		case "bedrock":
+		case nameBedrock:
 			b, err = bedrockFromEnv(getenv)
 		case "azure":
 			b, err = azureFromEnv(getenv)

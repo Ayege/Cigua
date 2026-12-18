@@ -110,7 +110,7 @@ func (b *Bedrock) configured(ctx context.Context) ([]string, error) {
 		now = b.Now
 	}
 	raw, err := getJSON(ctx, u, nil, func(r *http.Request, body []byte) error {
-		return credentials.SigV4{Region: b.Region, Service: "bedrock"}.Sign(r.Method, r.URL, r.Header, body, b.Creds, now())
+		return credentials.SigV4{Region: b.Region, Service: bedrockService}.Sign(r.Method, r.URL, r.Header, body, b.Creds, now())
 	})
 	if err != nil {
 		return nil, err
@@ -211,9 +211,9 @@ func (m *ModelArmor) configured(ctx context.Context) ([]string, error) {
 	f := t.FilterConfig
 	advanced := len(f.SDP.Advanced) > 0 && string(f.SDP.Advanced) != "null" && string(f.SDP.Advanced) != "{}"
 	set := map[string]bool{
-		idInjection: f.PI.FilterEnforcement == "ENABLED", idIndirect: f.PI.FilterEnforcement == "ENABLED",
-		idURL: f.URI.FilterEnforcement == "ENABLED", idToxic: len(f.RAI.Filters) > 0,
-		idPII: f.SDP.Basic.FilterEnforcement == "ENABLED" || advanced,
+		idInjection: f.PI.FilterEnforcement == armorEnabled, idIndirect: f.PI.FilterEnforcement == armorEnabled,
+		idURL: f.URI.FilterEnforcement == armorEnabled, idToxic: len(f.RAI.Filters) > 0,
+		idPII: f.SDP.Basic.FilterEnforcement == armorEnabled || advanced,
 	}
 	return inOrder(modelArmorMapping, set), nil
 }
