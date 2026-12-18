@@ -246,7 +246,10 @@ one trust domain (`spiffe://*`, `spiffe://acme*`; before only `*`). The
 evidence bundle lists each policy's delegates beside its allowed peers and
 counts the wide patterns in both (`a2a-delegates`, `a2a-peers`). The
 review is Go (`core/app/protection.go`), as the delegation is: no Rego rule
-reads `a2a.delegates`.
+reads `a2a.delegates`. A glob no deeper than the `ns/` of the Kubernetes
+layout (`spiffe://acme/ns/*`, `spiffe://acme/ns*`) reaches every namespace,
+so it counts as the whole trust domain (`domain.PatternIsWholeTrustDomain`,
+audit of 2026-12-17).
 
 ## Amendment 4 (2026-12-11): shared task methods read by their task id (B364)
 

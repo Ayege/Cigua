@@ -66,6 +66,9 @@ func TestReviewAgentPolicy(t *testing.T) {
 		{"every identity of a trust domain as a delegate (B536)", with(func(p *domain.AgentPolicy) {
 			p.A2ADelegates = []string{"spiffe://acme/ns/workers/*", "spiffe://acme/*"}
 		}), "spec.a2a.delegates", domain.SeverityMedium},
+		{"every namespace of a trust domain as a delegate (B536 audit)", with(func(p *domain.AgentPolicy) {
+			p.A2ADelegates = []string{"spiffe://acme/ns/*"}
+		}), "spec.a2a.delegates", domain.SeverityMedium},
 		{"a namespace or an id as a delegate is not a risk", with(func(p *domain.AgentPolicy) {
 			p.A2ADelegates = []string{"spiffe://acme/ns/workers/*", "spiffe://acme/ns/b/sa/bot", "spiffe://acme/ns/work*"}
 		}), "", domain.SeverityUnknown},

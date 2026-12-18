@@ -165,7 +165,9 @@ func (rc *Receiver) scannerOutput(ctx context.Context, ev event) error {
 			f.ID = rc.IDs.NewID()
 		}
 		f.Time = now
-		*f = f.Capped() // a scanner's output names what it scanned (B174)
+		// A scanner's output names what it scanned (B174), and its texts lose
+		// their format characters as an import's do (B533).
+		*f = app.CleanFindingText(*f).Capped()
 	}
 	if rc.Publisher == nil || len(fs) == 0 {
 		return nil
@@ -182,8 +184,9 @@ func (rc *Receiver) storeFinding(ctx context.Context, ev event) error {
 	if err != nil {
 		return badEvent{err}
 	}
-	// Capped as the core sinks cap it: the sender may be old or forged (B174).
-	return rc.Findings.Publish(ctx, f.Capped())
+	// Cleaned as an import and capped as the core sinks cap it: the sender
+	// may be old or forged (B174, B533).
+	return rc.Findings.Publish(ctx, app.CleanFindingText(f).Capped())
 }
 
 // storeDecision stores a decision event (ADR-0029).

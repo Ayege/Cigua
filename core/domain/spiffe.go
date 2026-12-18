@@ -121,26 +121,36 @@ func ValidateTrustDomainPattern(p string) error {
 // identities of more than one trust domain: "*", "spiffe://*", or a glob
 // inside the trust domain's name ("spiffe://acme*"). The patterns an
 // AgentPolicy's allowedPeers take can (ValidateSPIFFEPattern); delegates
-// cannot (ValidateTrustDomainPattern).
+// cannot (ValidateTrustDomainPattern). The first '*' decides, as GlobMatch
+// reads it, so a pattern built by hand with several is judged too.
 func PatternSpansTrustDomains(p string) bool {
-	prefix, glob := strings.CutSuffix(p, spiffeGlob)
-	if !glob {
+	i := strings.Index(p, spiffeGlob)
+	if i < 0 {
 		return false
 	}
-	if prefix == "" {
-		return true
+	if strings.HasPrefix(spiffeScheme, p[:i]) {
+		return true // "*", "spiffe://*", "spi*"
 	}
-	rest, ok := strings.CutPrefix(prefix, spiffeScheme)
+	rest, ok := strings.CutPrefix(p[:i], spiffeScheme)
 	return ok && !strings.Contains(rest, "/")
 }
 
-// PatternIsWholeTrustDomain reports whether p, "spiffe://acme.dev/*", matches
-// every identity of one trust domain, which is as wide as a pattern within
-// one trust domain (ValidateTrustDomainPattern) gets.
+// PatternIsWholeTrustDomain reports whether p matches every workload
+// identity of one trust domain: "spiffe://acme.dev/*", or a glob no deeper
+// than the "ns/" of the Kubernetes layout (spiffe://<td>/ns/<namespace>/sa/
+// <account>, which SPIRE and Cigua's own ids use): "spiffe://acme.dev/ns/*",
+// "spiffe://acme.dev/ns*" and "spiffe://acme.dev/n*" reach every namespace.
+// That is as wide as a pattern within one trust domain
+// (ValidateTrustDomainPattern) gets. As in PatternSpansTrustDomains, the
+// first '*' decides.
 func PatternIsWholeTrustDomain(p string) bool {
-	prefix, glob := strings.CutSuffix(p, "/"+spiffeGlob)
-	rest, ok := strings.CutPrefix(prefix, spiffeScheme)
-	return glob && ok && rest != "" && !strings.Contains(rest, "/")
+	i := strings.Index(p, spiffeGlob)
+	if i < 0 {
+		return false
+	}
+	rest, ok := strings.CutPrefix(p[:i], spiffeScheme)
+	td, path, hasPath := strings.Cut(rest, "/")
+	return ok && td != "" && hasPath && strings.HasPrefix("ns/", path)
 }
 
 // AgentMatches reports whether pattern matches id, an agent identity. An

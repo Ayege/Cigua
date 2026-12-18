@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -155,17 +156,31 @@ const AttrAssetID = "asset_id"
 // counted. Of several assets at one location the first is used. The
 // findings passed in are not changed. A finding's location was cleaned and
 // capped when it was imported (ImportFindings, domain.Finding.Capped), so an
-// asset's is cleaned and capped the same way to be compared with it (B533).
+// asset's is cleaned the same way to be compared with it (B533). A location
+// equal to an asset's as written joins that asset first, so an asset whose
+// location differs only in a format character does not take another's
+// findings; and an asset whose cleaned location is past the cap is joined
+// only as written, so two long locations with one prefix are not one.
 func FindingsOnAssets(fs []domain.Finding, assets []domain.Asset) (kept []domain.Finding, dropped int) {
-	at := make(map[string]domain.Asset, len(assets))
+	exact := make(map[string]domain.Asset, len(assets))
+	cleaned := make(map[string]domain.Asset, len(assets))
 	for _, a := range assets {
-		k := importedLocation(a.Location)
-		if _, ok := at[k]; !ok {
-			at[k] = a
+		if _, ok := exact[a.Location]; !ok {
+			exact[a.Location] = a
+		}
+		if k, cut := importedLocation(a.Location); !cut {
+			if _, ok := cleaned[k]; !ok {
+				cleaned[k] = a
+			}
 		}
 	}
 	for _, f := range fs {
-		a, ok := at[importedLocation(f.Resource.Location)]
+		a, ok := exact[f.Resource.Location]
+		if !ok {
+			k, cut := importedLocation(f.Resource.Location)
+			a, ok = cleaned[k]
+			ok = ok && !cut
+		}
 		if !ok || f.Resource.Location == "" {
 			dropped++
 			continue
@@ -181,9 +196,12 @@ func FindingsOnAssets(fs []domain.Finding, assets []domain.Asset) (kept []domain
 	return kept, dropped
 }
 
-// importedLocation is a location as an imported finding has it.
-func importedLocation(loc string) string {
-	return domain.CapFieldN(StripInvisible(loc), domain.MaxTextBytes)
+// importedLocation is loc cleaned as an imported finding's is
+// (CleanFindingText, domain.CapFieldN), and whether the text bound
+// (MaxTextBytes) would cut it.
+func importedLocation(loc string) (string, bool) {
+	s := domain.CapFieldN(StripInvisible(loc), math.MaxInt)
+	return s, len(s) > domain.MaxTextBytes
 }
 
 // EvaluatePosture applies Rego posture rules to assets and returns findings.

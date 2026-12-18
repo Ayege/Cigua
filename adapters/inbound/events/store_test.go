@@ -11,6 +11,7 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/findingstore"
 	"github.com/ayege/cigua/adapters/present/ocsf"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 func TestReceiverStoresFindingsAndDecisions(t *testing.T) {
@@ -105,5 +106,54 @@ func TestReceiverCapsEventValues(t *testing.T) {
 	}
 	if gd.Agent != field || gd.Tool != field || len(gd.Reasons) != 1 || gd.Reasons[0] != text {
 		t.Errorf("decision agent %d bytes, tool %d bytes, reasons %d", len(gd.Agent), len(gd.Tool), len(gd.Reasons))
+	}
+}
+
+// B533: a finding event and a scanner's output are another program's texts,
+// as an import is: they lose their format characters (a bidirectional
+// override reorders a finding table, a zero-width or tag character hides
+// text) before they are capped and stored or published.
+func TestReceiverStripsFormatCharacters(t *testing.T) {
+	st, err := findingstore.OpenStore(t.TempDir(), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-SC-001", Title: "Pickle", Category: domain.CategorySupplyChain, DefaultSeverity: domain.SeverityCritical, OCSFClass: 2002}})
+	pub := &fakes.Publisher{}
+	srv := httptest.NewServer(&Receiver{Findings: st, Decisions: st, Publisher: pub, Catalog: cat, IDs: &fakes.IDGen{}})
+	defer srv.Close()
+	post := func(body string) {
+		t.Helper()
+		resp, err := http.Post(srv.URL, "application/cloudevents+json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusAccepted {
+			t.Fatalf("status %d", resp.StatusCode)
+		}
+	}
+	const hidden = "\u202e\u200b\U000e0041"
+	at := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	f := domain.Finding{ID: "f1", DetectionID: "CG-PI-001", Severity: domain.SeverityHigh, Action: domain.ActionBlock, Time: at,
+		Message: "mes\u202esage", Evidence: "ev\u200bidence", Resource: domain.Resource{Location: "lo\U000e0041cation"},
+		Attributes: map[string]string{"agent": "spiffe://a\u202e"}}
+	fb, _ := json.Marshal(ocsf.FindingEvent(f, cat, ocsf.Product{Name: "Cigua"}, "cigua/guard"))
+	post(string(fb))
+	gf, ok, _ := st.Findings.Get(t.Context(), "f1")
+	if !ok {
+		t.Fatal("finding not stored")
+	}
+	if gf.Message != "message" || gf.Evidence != "evidence" || gf.Resource.Location != "location" || gf.Attributes["agent"] != "spiffe://a" {
+		t.Errorf("finding event keeps format characters: %q %q %q %q", gf.Message, gf.Evidence, gf.Resource.Location, gf.Attributes["agent"])
+	}
+	post(`{"specversion":"1.0","id":"2","type":"` + TypeScannerOutput + `","source":"cigua/scanner/modelscan","data":` +
+		`{"detection_id":"CG-SC-001","message":"os.sys\u202etem","location":"m\u200b.pkl"}}`)
+	if len(pub.Findings) != 1 {
+		t.Fatalf("published %d findings", len(pub.Findings))
+	}
+	if g := pub.Findings[0]; strings.ContainsAny(g.Message+g.Resource.Location, hidden) || g.Message != "os.system" || g.Resource.Location != "m.pkl" {
+		t.Errorf("scanner output keeps format characters: %q %q", g.Message, g.Resource.Location)
 	}
 }

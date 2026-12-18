@@ -141,3 +141,28 @@ func TestImportedLongLocationStillJoinsItsAsset(t *testing.T) {
 		t.Fatalf("the cleaned location did not join the asset it names")
 	}
 }
+
+// B533 audit: cleaning and capping must not make two assets one. A finding on
+// "ns/deployment/ab" stays on that asset when another, listed first, differs
+// from it only by a zero-width space; and two locations past the text bound
+// that share its first MaxTextBytes do not give one's finding to the other.
+func TestFindingsOnAssetsKeepsCleanedLocationsApart(t *testing.T) {
+	odd := domain.Asset{ID: "odd", Kind: domain.AssetAgent, Location: "ns/deployment/a\u200bb"}
+	written := domain.Asset{ID: "real", Kind: domain.AssetAgent, Location: "ns/deployment/ab"}
+	f := domain.Finding{Resource: domain.Resource{Location: "ns/deployment/ab"}}
+	if kept, _ := FindingsOnAssets([]domain.Finding{f}, []domain.Asset{odd, written}); len(kept) != 1 || kept[0].Attributes[AttrAssetID] != "real" {
+		t.Fatalf("the finding joined %v, want the asset at its location as written", kept)
+	}
+	prefix := strings.Repeat("p", domain.MaxTextBytes)
+	a := domain.Asset{ID: "a", Kind: domain.AssetAgent, Location: prefix + "/a"}
+	b := domain.Asset{ID: "b", Kind: domain.AssetAgent, Location: prefix + "/b"}
+	in := ports.ImportedFinding{RuleID: "R1", Finding: domain.Finding{Title: "t", Resource: domain.Resource{Location: b.Location}}}
+	uc := &ImportFindings{Importer: importerOf(in), Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
+	fs, err := uc.Import(context.Background(), strings.NewReader(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kept, dropped := FindingsOnAssets(fs, []domain.Asset{a, b}); len(kept) != 0 || dropped != 1 {
+		t.Fatalf("a finding whose location was cut joined %v; a cut location names no one asset", kept)
+	}
+}
