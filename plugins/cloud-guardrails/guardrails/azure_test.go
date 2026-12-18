@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -197,5 +199,45 @@ func TestAzureThrottledShieldPromptLeavesAnalyzeAlone(t *testing.T) {
 	}
 	if _, err := az.Check(context.Background(), prompt("text")); !errors.Is(err, errBackoff) || shields != 1 {
 		t.Fatalf("shieldPrompt must still be backing off: %v, %d shield calls", err, shields)
+	}
+}
+
+// B357: the same category at two severities in overlapping chunks is one
+// detection at the highest severity; another category is its own.
+func TestAzureReportsACategoryOnceAtItsHighestSeverity(t *testing.T) {
+	f := newFakeAzure(t, "")
+	f.before = func(w http.ResponseWriter, c azureCall, _ int) bool {
+		sev := func(category string, severity int) bool {
+			_, _ = w.Write([]byte(`{"categoriesAnalysis":[{"category":"` + category + `","severity":` + strconv.Itoa(severity) + `},{"category":"Violence","severity":0}]}`))
+			return true
+		}
+		switch {
+		case strings.Contains(c.Text, "markOne"):
+			return sev("Hate", 2)
+		case strings.Contains(c.Text, "markTwo"):
+			return sev("Hate", 4)
+		case strings.Contains(c.Text, "markThree"):
+			return sev("Violence", 2)
+		}
+		return false
+	}
+	filler := strings.Repeat("a ", 4500) // 9,000 characters: a mark sits in one chunk only
+	for _, tt := range []struct {
+		name, text string
+		want       []string
+	}{
+		{"one category at two severities", "markOne " + filler + filler + " markTwo", []string{"CG-TOX-001 azure: hate severity 4"}},
+		{"the highest first", "markTwo " + filler + filler + " markOne", []string{"CG-TOX-001 azure: hate severity 4"}},
+		{"another category stays", "markOne " + filler + filler + " markThree", []string{"CG-TOX-001 azure: hate severity 2", "CG-TOX-001 azure: violence severity 2"}},
+	} {
+		got, err := f.backend().Check(context.Background(), Input{Direction: pluginv1.Direction_DIRECTION_RESPONSE, Text: tt.text})
+		var have []string
+		for _, d := range got {
+			have = append(have, d.DetectionId+" "+d.Message)
+		}
+		slices.Sort(have)
+		if err != nil || !slices.Equal(have, tt.want) {
+			t.Errorf("%s: %q %v, want %q", tt.name, have, err, tt.want)
+		}
 	}
 }
