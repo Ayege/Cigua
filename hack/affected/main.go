@@ -225,7 +225,7 @@ func (p plan) steps(lintBin string, chartScripts []string) []step {
 }
 
 func output(dir, name string, args ...string) ([]byte, error) {
-	cmd := exec.Command(name, args...)
+	cmd := exec.Command(name, args...) //nolint:gosec // name is "git" or "go" from this file; no shell
 	cmd.Dir = dir
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -352,7 +352,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if *dry {
 			continue
 		}
-		cmd := exec.Command(s.argv[0], s.argv[1:]...)
+		// The command is one of this file's own (go, make, sh, uv, python3, the
+		// pinned linter); packages come from go list and directories are
+		// prefixed with "./", so no argument reads as a flag, and no shell runs.
+		cmd := exec.Command(s.argv[0], s.argv[1:]...) //nolint:gosec // see above
 		cmd.Dir = filepath.Join(root, s.dir)
 		cmd.Stdout, cmd.Stderr = stdout, stderr
 		if err := cmd.Run(); err != nil {
