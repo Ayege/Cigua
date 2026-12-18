@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/ayege/cigua/catalog"
@@ -32,16 +33,21 @@ func TestFacetFieldsAreIndexed(t *testing.T) {
 	}
 }
 
-// facetData answers each requested facet field with one value.
+// facetData answers each requested facet field with one value. The Activity
+// page also asks for its volume chart, one call per bucket from several
+// goroutines, so the record of the calls is locked.
 type facetData struct {
 	*fakeData
+	mu    sync.Mutex
 	asked []string
 	all   [][]string
 }
 
 func (f *facetData) Facets(_ context.Context, _ Search, fields []string) (map[string][]domain.FacetCount, error) {
+	f.mu.Lock()
 	f.asked = fields
 	f.all = append(f.all, fields)
+	f.mu.Unlock()
 	out := map[string][]domain.FacetCount{}
 	for _, n := range fields {
 		out[n] = []domain.FacetCount{{Value: n + "-value", Count: 2}}
@@ -65,7 +71,8 @@ func TestFacetsShownAndNarrowTheQuery(t *testing.T) {
 	}
 	d.all = nil
 	b = do(h, "GET", "/activity?q=since%3A7d", nil, cookie).Body.String()
-	if !slices.Equal(d.all[0], facetFields[collDecisions]) || !strings.Contains(b, "<summary>Event type<") || !strings.Contains(b, "<summary>Tool<") {
+	// One of the calls is the page's facet menu; the others are the chart's.
+	if !slices.ContainsFunc(d.all, func(f []string) bool { return slices.Equal(f, facetFields[collDecisions]) }) || !strings.Contains(b, "<summary>Event type<") || !strings.Contains(b, "<summary>Tool<") {
 		t.Fatalf("decisions facets %v", d.all)
 	}
 }
