@@ -857,7 +857,13 @@ spec:
   CPU), so a classifier's over-flagging of non-English text does not count
   as a suspicious turn. Probing and slow exfiltration work without it.
 - Custom policy can use `input.session` (turns, suspicious, rise, blocks,
-  identity_blocks, exfil) in the runtime decision.
+  identity_blocks, exfil, anonymous) in the runtime decision.
+- A turn whose session the store cannot track, because its identity holds
+  `-session-max-per-agent` live sessions, gets `CG-MT-004` (fail closed,
+  B505). Unlisted it takes the profile's default action, except for callers
+  without an identity, who share one bound: those are flagged. A profile
+  rule for `CG-MT-004` decides both; blocking anonymous floods needs caller
+  identities.
 - Store errors fail open: the turn is decided on its own, the verdict names
   the error and `cigua_session_store_errors_total` counts it. A shared
   record that was lost or forged is reported once and replaced.

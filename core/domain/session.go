@@ -17,6 +17,14 @@ const (
 // profile that lists it gets it.
 const DetectionProviderHistory DetectionID = "CG-MT-003"
 
+// DetectionSessionBound is emitted by SessionDetector for a turn whose
+// session the store cannot track: its identity holds as many live session
+// keys as -session-max-per-agent allows (B505, decided 2026-12-17: fail
+// closed). Without it the identity's new sessions were decided turn by turn.
+// Unlisted, it takes the profile's default action, except for the anonymous
+// identity every caller without one shares, which it flags.
+const DetectionSessionBound DetectionID = "CG-MT-004"
+
 // SessionDetector names the built-in detector of session signals.
 const SessionDetector = "cigua-session"
 

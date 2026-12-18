@@ -78,7 +78,7 @@ grep -q cigua_console "$WORK/jar" || fail "no session cookie after the token exc
 step "5. read the overview"
 OUT="$(page /)"
 contains "Needs attention 1 Urgent: 1 critical or high posture check fails"
-contains "Detection coverage 27 /67 ids meeting target"
+contains "Detection coverage 27 /68 ids meeting target"
 contains "Pending approvals 0"
 contains "CG-POS-003 Plaintext secrets in AI workload configuration mcp_server github has plaintext secrets"
 contains "Gaps to close"

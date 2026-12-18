@@ -294,3 +294,41 @@ which escalation also checks, to the same eviction and the other
 directions without a bound. Per direction, a session keeps at most 64
 turns, about 2 KiB in the JetStream record. Test:
 `TestSessionToolResultsKeepPromptTurns`.
+
+### 2026-12-17: a session past its identity's bound fails closed (B505)
+
+Since ADR-0041 amendment 7 the session store bounds the live session keys
+of one identity (`-session-max-per-agent`). A turn whose session the store
+refuses at that bound was decided on its own, so an identity that opened
+sessions without end slipped its later sessions past escalation, session
+probing and slow exfiltration. Maintainer decision: fail closed.
+
+1. **A detection.** The turn gets `CG-MT-004` (session not tracked, medium,
+   all four directions) from `cigua-session`, score 1, and the profile's
+   rules decide it like the other session signals. Unlisted, it takes the
+   profile's default action (block in the default profile).
+2. **Shared identities.** Every caller without an identity shares one
+   bound, and with the chart's defaults callers have none, so blocking
+   would let one client's flood block every other. For the anonymous
+   identity the shipped default only flags (`runtime.rego`; the decision
+   input carries `input.session.anonymous`); a profile rule for `CG-MT-004`
+   sets the action for both kinds of caller, and blocking anonymous floods
+   needs caller identities. An app identity that serves many users is one
+   identity to the guard: its operator raises the bound or sets the rule to
+   `flag`. A custom runtime policy without the exception blocks the
+   anonymous identity too (its default action).
+3. **The identity still counts.** A refused session still updates the
+   identity's probing record (its own bound, CG-MT-002), on the turn and
+   when its block is recorded, so the flood does not hide the identity's
+   probing; a `CG-MT-004` block itself counts toward neither probing nor
+   exfiltration (session detections never do).
+4. **Failure modes.** `CG-MT-004` is a decision, not a store failure: the
+   route's failure mode does not apply to it. A store that fails otherwise
+   (NATS down, a lost record) still fails open, as decided above. A live
+   session of an identity at its bound is still assessed, and a key counts
+   for up to twice its TTL in the shared store (exactly its TTL in memory),
+   so the detection can fire for up to a TTL longer there, never shorter.
+
+Tests: the `sessionstoretest.PerAgent` contract (memory and JetStream:
+another replica, another identity, the identity record, expiry),
+`TestSessionBoundEntry`, the `runtime_test.rego` cases for `CG-MT-004`.

@@ -5,11 +5,14 @@ package sessionstoretest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 )
@@ -157,7 +160,76 @@ func PerAgent(t *testing.T, open func(t *testing.T, perAgent int) (a, b ports.Se
 	if err := upd(a, flood, "k3", later); err != nil {
 		t.Fatalf("expired keys make room: %v", err)
 	}
+	t.Run("a session past the bound raises CG-MT-004", func(t *testing.T) {
+		assessPastTheBound(t, open)
+	})
 }
+
+// assessPastTheBound (B505, decided 2026-12-17: fail closed): a turn whose
+// session the store refuses at its identity's bound gets CG-MT-004, so the
+// profile decides it; the identity still counts its blocks across sessions
+// (CG-MT-002), another identity's turns are not touched, a live session of
+// the identity at its bound is still assessed, and once its keys expire it
+// is assessed again.
+func assessPastTheBound(t *testing.T, open func(t *testing.T, perAgent int) (a, b ports.SessionStore)) {
+	ctx := context.Background()
+	a, b := open(t, 2)
+	clock := &stepClock{t: t0}
+	assess := func(s ports.SessionStore) *app.AssessSession {
+		return &app.AssessSession{Store: s, Catalog: catalog.Default(), Clock: clock}
+	}
+	ra, rb := assess(a), assess(b)
+	prof := domain.DefaultProfile()
+	prof.Session = domain.SessionPolicy{Enabled: true, MaxIdentityBlocks: 1}
+	const flood, other = "spiffe://x/flood", "spiffe://x/other"
+	n := 0
+	turn := func(r *app.AssessSession, agent, session string) ([]domain.Detection, domain.Content, error) {
+		t.Helper()
+		n++
+		clock.t = clock.t.Add(time.Second)
+		c := domain.Content{Direction: domain.DirectionPrompt, Body: []byte(fmt.Sprintf("turn %d", n)),
+			Attributes: map[string]string{app.AttrAgent: agent, app.AttrSession: session}}
+		dets, _, err := r.Assess(ctx, prof, c, nil)
+		return dets, c, err
+	}
+	has := func(dets []domain.Detection, id domain.DetectionID) bool {
+		return slices.ContainsFunc(dets, func(d domain.Detection) bool { return d.ID == id })
+	}
+	for _, s := range []string{"f1", "f2"} {
+		if dets, _, err := turn(ra, flood, s); err != nil || has(dets, domain.DetectionSessionBound) {
+			t.Fatalf("%s within the bound: %+v %v", s, dets, err)
+		}
+	}
+	dets, c, err := turn(rb, flood, "f3")
+	if !errors.Is(err, ports.ErrLimit) || !has(dets, domain.DetectionSessionBound) {
+		t.Fatalf("a session past the bound, on another replica: %+v %v, want CG-MT-004 and ErrLimit", dets, err)
+	}
+	// A prompt of the refused session blocked by another detection still
+	// counts for the identity: its probing is not hidden by the flood.
+	_, tr, _ := rb.Assess(ctx, prof, c, nil)
+	blocked := domain.Verdict{Action: domain.ActionBlock, Findings: []domain.Finding{{DetectionID: "CG-PI-001", Source: "d"}}}
+	if err := rb.Record(ctx, tr, c, nil, blocked); err != nil {
+		t.Fatal(err)
+	}
+	if dets, _, _ := turn(ra, flood, "f4"); !has(dets, domain.DetectionSessionBound) || !has(dets, domain.DetectionProbing) {
+		t.Fatalf("the identity's block was not counted past the bound: %+v", dets)
+	}
+	if dets, _, err := turn(ra, flood, "f1"); err != nil || has(dets, domain.DetectionSessionBound) {
+		t.Fatalf("a live session at the bound is still assessed: %+v %v", dets, err)
+	}
+	if dets, _, err := turn(rb, other, "f3"); err != nil || has(dets, domain.DetectionSessionBound) {
+		t.Fatalf("another identity is held by the flood: %+v %v", dets, err)
+	}
+	// A shared store may count a key for up to twice its TTL.
+	clock.t = clock.t.Add(3*prof.Session.WithDefaults().TTL + time.Minute)
+	if dets, _, err := turn(ra, flood, "f3"); err != nil || has(dets, domain.DetectionSessionBound) {
+		t.Fatalf("after its keys expired: %+v %v", dets, err)
+	}
+}
+
+type stepClock struct{ t time.Time }
+
+func (c *stepClock) Now() time.Time { return c.t }
 
 // Same reports whether two states hold the same features; times compare as
 // instants, whatever their location.

@@ -14,6 +14,14 @@ names := ["allow", "flag", "redact", "require_approval", "block"]
 
 rule(id) := r if {
 	r := input.profile.rules[id]
+} else := {"enabled": true, "action": "flag", "threshold": 0.5} if {
+	# CG-MT-004 (B505): a session past its identity's bound. Every caller
+	# without an identity shares one bound, so the shipped default only
+	# flags them: one client's flood must not block the others. An
+	# identified caller gets the default action below (fail closed); a
+	# profile rule for CG-MT-004 decides both.
+	id == "CG-MT-004"
+	input.session.anonymous
 } else := {"enabled": true, "action": input.profile.default_action, "threshold": 0.5}
 
 # Distinct detectors that report id at or above its threshold.

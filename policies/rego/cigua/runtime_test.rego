@@ -85,3 +85,27 @@ test_default_quorum_is_any_detector if {
 	p := object.union(profile, {"rules": {"CG-PI-001": {"enabled": true, "action": "block", "threshold": 0.5}}})
 	runtime.decision.action == "block" with input as {"profile": p, "failed_detectors": [], "detections": [{"id": "CG-PI-001", "score": 0.6, "detector": "ml"}]}
 }
+
+# CG-MT-004 (B505): a session past its identity's bound. An identified
+# caller gets the profile's default action (fail closed); the anonymous
+# identity, which every caller without an identity shares, is flagged, so
+# one client's flood does not block the others; a rule for CG-MT-004 sets
+# the action for both.
+bound := [{"id": "CG-MT-004", "score": 1, "detector": "cigua-session"}]
+
+test_session_bound_blocks_an_identified_caller if {
+	d := runtime.decision with input as {"profile": profile, "detections": bound, "failed_detectors": [], "session": {"anonymous": false}}
+	d.action == "block"
+	d.fired == ["CG-MT-004"]
+}
+
+test_session_bound_flags_the_anonymous_identity if {
+	d := runtime.decision with input as {"profile": profile, "detections": bound, "failed_detectors": [], "session": {"anonymous": true}}
+	d.action == "flag"
+	d.fired == ["CG-MT-004"]
+}
+
+test_session_bound_rule_sets_the_action if {
+	p := object.union(profile, {"rules": {"CG-MT-004": {"enabled": true, "action": "block", "threshold": 0.5}}})
+	runtime.decision.action == "block" with input as {"profile": p, "detections": bound, "failed_detectors": [], "session": {"anonymous": true}}
+}

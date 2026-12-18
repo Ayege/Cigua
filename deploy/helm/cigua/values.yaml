@@ -111,10 +111,14 @@ guard:
   # conversations, reply links) one agent identity keeps in the session
   # store (-session-max-per-agent, B505), and with flowStore.backend:
   # jetstream, apart from them, its first-seen session keys (24 h each).
-  # Past it that identity's new sessions are not assessed (fail open,
-  # counted in cigua_session_store_errors_total), so one identity cannot
-  # fill the store for the others. Callers without an identity share one
-  # bound: raise it for a gateway with many anonymous users.
+  # Past it the turns of that identity's new sessions get CG-MT-004 (fail
+  # closed): the profile's default action applies, or its rule for
+  # CG-MT-004, so one identity cannot fill the store for the others or slip
+  # its sessions past the multi-turn checks. Callers without an identity
+  # share one bound, so for them CG-MT-004 only flags unless a profile rule
+  # says block: blocking one client's flood needs caller identities
+  # (guard.identityHeader or ext_proc mTLS). An app identity that serves many
+  # users shares one bound too: raise it, or set CG-MT-004 to flag.
   sessions:
     maxPerAgent: 10000
   # Largest request body the guard inspects, as received or decoded

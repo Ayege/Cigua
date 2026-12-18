@@ -93,7 +93,10 @@ reported once and replaced (`cigua_session_store_errors_total`; the chart's
 `CiguaSessionStoreErrors` alerts on it). One agent identity keeps at most
 `-session-max-per-agent` live session keys (default 10000; chart
 `guard.sessions.maxPerAgent`), and apart from them as many first-seen keys;
-past it its new sessions are not assessed and count as store errors. A full
+past it the turns of its new sessions get `CG-MT-004`: blocked with the
+profile's default action, or flagged for callers without an identity, who
+share one bound, unless a profile rule for `CG-MT-004` says otherwise
+(ADR-0036 amendment 2026-12-17). A full
 sessions bucket drops its least recently written records instead of
 refusing writes (ADR-0041 amendment 7, B505).
 
