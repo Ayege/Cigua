@@ -126,12 +126,14 @@ func TestFailedFsyncFailsEveryPutItCovered(t *testing.T) {
 
 // Close and a rewrite (Delete) make what is still unsynced durable before
 // they release the file, so a Put waiting for its fsync is not left with a
-// closed file and a record that is in the page cache only.
+// closed file and a record that is in the page cache only. P1's fsync holds
+// the segment's sync lock; P2 has written and waits for it when Close or
+// Delete takes the collection's lock.
 func TestCloseAndDeleteSyncWhatPutsAreWaitingFor(t *testing.T) {
 	for name, act := range map[string]func(c *Collection[domain.Finding]) error{
 		"close": func(c *Collection[domain.Finding]) error { return c.Close() },
 		"delete": func(c *Collection[domain.Finding]) error {
-			q, err := app.FindingFields(testCatalog()).Parse("detection:CG-PI-001", base)
+			q, err := app.FindingFields(testCatalog()).Parse("detection:CG-PI-003", base)
 			if err != nil {
 				return err
 			}
@@ -141,31 +143,111 @@ func TestCloseAndDeleteSyncWhatPutsAreWaitingFor(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := openFindings(t, t.TempDir(), testCatalog())
-			disk := &slowSync{d: 100 * time.Millisecond}
-			c.syncFile = disk.sync
-			done := make(chan error, 1)
-			go func() { done <- c.Put(context.Background(), finding(1)) }()
-			for { // the record is written and the fsync is under way
-				disk.mu.Lock()
-				n := len(disk.began)
-				disk.mu.Unlock()
-				if n > 0 {
-					break
-				}
+			defer func() { _ = c.Close() }()
+			other := finding(3)
+			other.DetectionID = "CG-PI-003" // what Delete removes
+			if err := c.Put(context.Background(), other); err != nil {
+				t.Fatal(err)
+			}
+			disk := &slowSync{}
+			gate, entered := make(chan struct{}), make(chan struct{})
+			var once sync.Once
+			c.syncFile = func(f *os.File) error {
+				err := disk.sync(f)
+				once.Do(func() { close(entered); <-gate }) // P1's fsync
+				return err
+			}
+			p1 := make(chan error, 1)
+			go func() { p1 <- c.Put(context.Background(), finding(1)) }()
+			<-entered
+			p2 := make(chan error, 1)
+			go func() { p2 <- c.Put(context.Background(), finding(2)) }()
+			written := func() uint64 {
+				c.mu.RLock()
+				defer c.mu.RUnlock()
+				return c.segs[hourOf(base)].written.Load()
+			}
+			for written() < 3 { // P2 has written (after the other record and P1) and waits for the sync lock
 				time.Sleep(time.Millisecond)
 			}
-			if err := c.Put(context.Background(), finding(2)); err != nil { // writes while the first fsync runs
+			acted := make(chan error, 1)
+			go func() { acted <- act(c) }()
+			for c.mu.TryRLock() { // until act holds the collection's lock
+				c.mu.RUnlock()
+				select {
+				case err := <-acted:
+					acted <- err
+				default:
+					time.Sleep(time.Millisecond)
+					continue
+				}
+				break
+			}
+			// With the fix act now waits for P1's fsync; without it, it
+			// closes the file in this time.
+			time.Sleep(20 * time.Millisecond)
+			close(gate)
+			if err := <-acted; err != nil {
 				t.Fatal(err)
 			}
-			if err := act(c); err != nil {
-				t.Fatal(err)
-			}
-			if err := <-done; err != nil {
-				t.Fatalf("the waiting Put failed: %v", err)
+			for i, ch := range []chan error{p1, p2} {
+				if err := <-ch; err != nil {
+					t.Errorf("Put %d, waiting when %s ran, failed: %v", i+1, name, err)
+				}
 			}
 			if name == "close" && !disk.durable(c, "g-2") {
 				t.Errorf("Close left g-2 unsynced")
 			}
 		})
+	}
+}
+
+// A failed fsync is not masked by a later one that succeeds: a Put whose
+// record the failed fsync was to cover fails even when it reaches its own
+// check after another caller's fsync of the same segment succeeded. Here P
+// writes to two hours and waits on the first hour's fsync while F's fsync of
+// the second hour, which covers P's record there, fails and G's then
+// succeeds (B388 audit).
+func TestFailedFsyncIsNotMaskedByALaterSuccess(t *testing.T) {
+	c := openFindings(t, t.TempDir(), testCatalog())
+	defer func() { _ = c.Close() }()
+	gate, entered := make(chan struct{}), make(chan struct{})
+	var mu sync.Mutex
+	calls, first := map[string]int{}, ""
+	c.syncFile = func(f *os.File) error {
+		mu.Lock()
+		n := calls[f.Name()]
+		calls[f.Name()]++
+		if first == "" {
+			first = f.Name()
+		}
+		isFirst := f.Name() == first
+		mu.Unlock()
+		switch {
+		case isFirst && n == 0: // P's fsync of the first hour waits
+			close(entered)
+			<-gate
+		case !isFirst && n == 0: // F's fsync of the second hour fails
+			return errors.New("EIO")
+		}
+		return nil
+	}
+	at := func(id string, hour int) domain.Finding {
+		f := finding(0)
+		f.ID, f.Time = id, base.Add(time.Duration(hour)*time.Hour)
+		return f
+	}
+	done := make(chan error, 1)
+	go func() { done <- c.Put(context.Background(), at("p-1", 1), at("p-2", 2)) }()
+	<-entered
+	if err := c.Put(context.Background(), at("f", 2)); err == nil {
+		t.Fatal("F: the failed fsync was not reported")
+	}
+	if err := c.Put(context.Background(), at("g", 2)); err != nil {
+		t.Fatalf("G, written after the failure: %v", err)
+	}
+	close(gate)
+	if err := <-done; err == nil {
+		t.Error("P returned nil though the fsync that was to cover p-2 failed")
 	}
 }

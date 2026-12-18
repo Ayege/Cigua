@@ -152,7 +152,7 @@ refused), and every quarantine the guard releases when its `until` passes
 (`agent.release` by `cigua-guard` with `cause: expired`, written by the
 replica that released it; B82), and every hand-made `AgentQuarantine` its
 owner deletes before its end (`cause: deleted`, with the resource in `by`,
-written by each replica that applied it; B343). `agent.release` means no quarantine of the agent is left: while another entry (a hand-made `AgentQuarantine`, a runtime or playbook entry) still names it, the end of one is `agent.quarantine.end` with `still_held_by` (`unknown` when the store could not be read), and so is a manual release of the runtime entry (B560). A change that fails after its record gets a
+written by each replica that applied it; B343). `agent.release` means no quarantine of the agent is left: while another entry (a hand-made `AgentQuarantine`, a runtime or playbook entry) still names it, the end of one is `agent.quarantine.end` with `still_held_by` (`unknown` when the store could not be read, and then no `agent.release` follows when it can be read again: the guard does not look back), and so is a manual release of the runtime entry (B560). When two ends of one agent are handled together, the last records the release, or, when another replica ended that one in the store, the earlier one's record is followed by the release. A change that fails after its record gets a
 second record: `<action>.refused` when it was refused, so nothing changed,
 and `<action>.unknown` when the store failed in a way that may have made it
 (a timeout after the write reached the store); read the record's state

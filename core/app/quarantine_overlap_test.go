@@ -218,3 +218,61 @@ func TestEndWithUnreadableStoreIsNotARelease(t *testing.T) {
 		t.Fatalf("want an end with unknown holders: %+v %+v", o.sink.events, o.audit.Records)
 	}
 }
+
+// otherReplicaStore ends every expiry itself, as another replica that won the
+// Expire would: the entry is gone and this replica's Expire reports false.
+type otherReplicaStore struct{ sharedQuarantines }
+
+func (s *otherReplicaStore) Expire(ctx context.Context, agent string, _ time.Time) (bool, error) {
+	_, err := s.Delete(ctx, agent)
+	return false, err
+}
+
+// An end that leaves the release to one queued behind it must not lose the
+// release when that one is not this replica's to record (another replica
+// ended it in the store): the agent is free, so the log says so (B560 audit).
+func TestReleaseLeftToAnEndAnotherReplicaRecordedIsNotLost(t *testing.T) {
+	st := &otherReplicaStore{}
+	o := newOverlap(&st.sharedQuarantines)
+	o.q.Store = st
+	ended := t0.Add(time.Minute)
+	stored := domain.Quarantine{Agent: overlapAgent, By: "playbook", Source: "api", Until: ended}
+	if err := st.Put(context.Background(), stored); err != nil {
+		t.Fatal(err)
+	}
+	o.clk.T = t0.Add(2 * time.Minute)
+	// The hand-made entry's end and the stored entry's end are queued
+	// together, in that order.
+	o.q.mu.Lock()
+	o.q.enqueue(expiry{e: hand("AgentQuarantine one", ended), at: o.clk.T})
+	o.q.enqueue(expiry{e: stored, at: o.clk.T, store: st})
+	o.q.mu.Unlock()
+	o.q.Wait()
+	if _, ok := o.q.Get(overlapAgent); ok {
+		t.Fatal("nothing holds the agent")
+	}
+	if o.kinds(domain.KindReleased) != 1 || len(o.audited("agent.release")) != 1 {
+		t.Fatalf("the agent is free and no release was recorded: %+v %+v", o.sink.events, o.audit.Records)
+	}
+}
+
+// A manual lift whose other holders cannot be read (the shared store was
+// never read) is not claimed as a release either, in the decision log or in
+// what the Scan API audits (B560 audit).
+func TestManualLiftWithUnreadableStoreIsNotARelease(t *testing.T) {
+	st := &flakyStore{listErr: errors.New("api server down")}
+	o := newOverlap(&st.sharedQuarantines)
+	o.q.Store = st
+	if _, err := o.q.Add(domain.Quarantine{Agent: overlapAgent, By: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	if held := o.q.HeldAfterLift(overlapAgent); QuarantineActors(held) != "unknown" {
+		t.Fatalf("HeldAfterLift with the store unread: %+v", held)
+	}
+	if err := o.q.Lift(overlapAgent); err != nil {
+		t.Fatal(err)
+	}
+	if o.kinds(domain.KindReleased) != 0 || o.kinds(domain.KindQuarantineEnded) != 1 {
+		t.Fatalf("a release claimed with the store unread: %+v", o.sink.events)
+	}
+}

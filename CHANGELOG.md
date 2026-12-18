@@ -19,7 +19,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   (a Secret with `tls.crt` and `tls.key`, read again for each connection);
   they refuse to start with half a pair, no sink CA or a plain http sink. A
   pod that copied a publisher's labels or read the header no longer posts
-  events. The CA is the boundary (the receiver does not match names), and the
+  events, unless whoever made it may also mount the certificate's Secret
+  (anyone who may create pods in that namespace). The CA is the boundary (the receiver does not match names), and the
   findings store's alert channel cannot present a certificate (B370).
 
 ### Fixed (Kubernetes and operations, 2026-12-17)
@@ -31,17 +32,23 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   the lock is released, and callers that wait for the same segment share one,
   which covers every append made before it began. A `Put` still returns only
   after an fsync that began after its last append, a failed fsync fails every
-  `Put` it was to cover (none retries on a later success), and `Close` and a
-  `Delete`'s rewrite sync what is waiting first, so the durability is the one
-  it was. 8 callers now measure p50 12 ms (2.0 to 2.4× one caller's p95 against
+  `Put` it was to cover (none retries, and a later fsync that succeeds does
+  not clear it), and `Close` and a `Delete`'s rewrite sync what is waiting
+  first, so the durability is the one it was. A record is searchable before
+  its fsync ends, as `docs/query.md` says. 8 callers now measure p50 12 ms (2.0 to 2.4× one caller's p95 against
   6×). `make perf-gate` has a `store` workload, a guard with `StoreDir`,
   limited to 4× its one-caller p95 with 8 callers (B388).
 - `networkPolicies.ambient: true` (off by default) lets the chart's
   NetworkPolicies work in an Istio ambient namespace: an ingress rule for
-  HBONE (TCP 15008, from any peer, which ztunnel authenticates) and for the
-  kubelet's probes (the single address 169.254.7.127) on the guard, plugin,
-  store, worker, broker and console policies, and an egress rule for 15008 on
-  the guard's. Without them the guard's policy blocked both and the pods
+  HBONE (TCP 15008) and for the kubelet's probes (the single address
+  169.254.7.127) on the guard, plugin, store, worker, broker and console
+  policies, and an egress rule for 15008 on the guard's. HBONE carries all of
+  a peer's ports, so the console, plugin, store and worker policies admit it
+  only from the peers they already admit (a meshed pod cannot reach the
+  console, which trusts the gateway's identity header); the guard's and the
+  broker's, with ports open to any peer, admit it from any, and the guard's
+  ext_proc then needs `guard.extprocTLS` or an Istio AuthorizationPolicy to
+  stay the gateway's alone. Without them the guard's policy blocked both and the pods
   never became ready. Rendered and checked with `helm template`; the check
   on a cluster (`hack/e2e/components.sh istio` with the policies on) is still
   owed (B428).
@@ -61,9 +68,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   release`, the guard records the new decision kind `quarantine_ended` and
   the audit action `agent.quarantine.end` with `still_held_by`;
   `agent.release` and `released` are recorded only when no live entry is
-  left, once when two end together. An end whose holders cannot be read
-  (the shared store is down and was never read) is recorded as an end with
-  `unknown`, not as a release. `DELETE /v1/quarantine` answers
+  left, once when two end together (also when another replica ended the
+  last of them in the store). An end whose holders cannot be read (the
+  shared store is down and was never read), a manual release included, is
+  recorded as an end with `unknown`, not as a release. `DELETE /v1/quarantine` answers
   `still_quarantined_by` in that case (B560).
 - The chart sets the reasoning store limits: `guard.reasoning.maxItems`
   (200000), `maxPerAgent` (20000) and `ttl` (24h) render

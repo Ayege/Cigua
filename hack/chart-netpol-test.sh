@@ -55,10 +55,22 @@ all=(--set store.enabled=true --set broker.enabled=true --set worker.enabled=tru
 off=$(helm template t "$C" "${all[@]}")
 check "ambient is off by default: no HBONE port, no probe address" '[[ $off != *15008* && $off != *169.254.7.127* ]]'
 on=(--set networkPolicies.ambient=true)
-for np in cigua-guard cigua-plugins cigua-store cigua-worker cigua-broker cigua-console; do
+probe='- from: [{ipBlock: {cidr: 169.254.7.127/32}}]'
+anyhbone='    - ports: [{port: 15008, protocol: TCP}]'
+# The guard and the broker have ports open to any peer (Scan API, metrics),
+# so HBONE comes from any peer; the others admit HBONE only from the peers of
+# their own rules, so that a meshed pod cannot reach the console (which
+# trusts the gateway's identity header), a plugin or the store (audit).
+for np in cigua-guard cigua-broker; do
   d=$(doc NetworkPolicy "$np" "${all[@]}" "${on[@]}")
-  check "ambient: $np admits HBONE and the kubelet probe address" '[[ $d == *"- ports: [{port: 15008, protocol: TCP}]"* && $d == *"- from: [{ipBlock: {cidr: 169.254.7.127/32}}]"* ]]'
+  check "ambient: $np admits HBONE and the kubelet probe address" '[[ $d == *"$anyhbone"* && $d == *"$probe"* ]]'
 done
+for np in cigua-plugins cigua-store cigua-worker cigua-console; do
+  d=$(doc NetworkPolicy "$np" "${all[@]}" "${on[@]}")
+  check "ambient: $np admits HBONE from its own peers only, and the probe address" '[[ $d == *"      ports: [{port: 15008, protocol: TCP}]"* && $d != *"$anyhbone"* && $d == *"$probe"* ]]'
+done
+d=$(doc NetworkPolicy cigua-console "${all[@]}" "${on[@]}" --set-json 'console.allowFrom=[{"podSelector":{"matchLabels":{"app":"my-gw"}}}]')
+check "ambient: the console's HBONE rule names console.allowFrom" '[[ $d == *"app: my-gw"* && $(grep -c "app: my-gw" <<<"$d") == 2 ]]'
 d=$(doc NetworkPolicy cigua-guard "${on[@]}")
 eg=${d#*$'\n'  egress:}
 eg=${eg%%$'\n'  ingress:*}

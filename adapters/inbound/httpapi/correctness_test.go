@@ -96,11 +96,13 @@ func TestFailedWriteAfterAuditIsRecorded(t *testing.T) {
 		t.Fatalf("audit = %q, want %q", got, want)
 	}
 	// With a shared store only the delete knows whether there is a
-	// quarantine, so a failed release is followed by its second record.
+	// quarantine, so a failed release is followed by its second record. The
+	// store cannot be read, so whether another entry holds the agent is not
+	// known: it is the end of one entry, not a release (B560).
 	if code, _ := do(t, srv, "DELETE", "/v1/quarantine?agent=spiffe://acme/bot", "atok", ""); code != http.StatusServiceUnavailable {
 		t.Fatalf("a release while the store fails = %d, want 503", code)
 	}
-	want += ",agent.release spiffe://acme/bot,agent.release.unknown spiffe://acme/bot"
+	want += ",agent.quarantine.end spiffe://acme/bot,agent.quarantine.end.unknown spiffe://acme/bot"
 	if got := strings.Join(audited(), ","); got != want {
 		t.Fatalf("audit = %q, want %q", got, want)
 	}

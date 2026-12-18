@@ -197,9 +197,13 @@ func (q *Quarantines) liftEvent(agent string) domain.DecisionEvent {
 // its runtime entry is lifted: AgentQuarantines made by hand, in the
 // rendered config or in the shared store. A caller that audits the lift
 // calls it first, and records the end of one entry rather than a release
-// when it returns any (B560). Nothing is changed.
+// when it returns any (B560). When the holders cannot be read it returns one
+// entry by "unknown", so no release is claimed. Nothing is changed.
 func (q *Quarantines) HeldAfterLift(agent string) []domain.Quarantine {
-	held, _ := q.holders(agent, q.Clock.Now(), func(e domain.Quarantine) bool { return e.Source == "api" })
+	held, known := q.holders(agent, q.Clock.Now(), func(e domain.Quarantine) bool { return e.Source == "api" })
+	if !known && len(held) == 0 {
+		held = []domain.Quarantine{{Agent: agent, By: "unknown"}}
+	}
 	return held
 }
 
@@ -636,6 +640,11 @@ func (q *Quarantines) enqueue(x expiry) bool {
 }
 
 func (q *Quarantines) drain() {
+	// owed holds, by agent, an end that left the release to an end queued
+	// behind it. When the last of those is not this replica's to record
+	// (another replica ended it in the store), the release is recorded
+	// here, so it is not lost (B560).
+	owed := map[string]expiry{}
 	for {
 		q.mu.Lock()
 		if len(q.pending) == 0 {
@@ -649,7 +658,19 @@ func (q *Quarantines) drain() {
 		q.pending = q.pending[1:]
 		x.more = slices.ContainsFunc(q.pending, func(p expiry) bool { return p.e.Agent == x.e.Agent })
 		q.mu.Unlock()
-		q.expire(x)
+		deferred, skipped := q.expire(x)
+		agent := x.e.Agent
+		switch o, ok := owed[agent]; {
+		case deferred:
+			owed[agent] = x
+		case x.more:
+		case skipped && ok:
+			delete(owed, agent)
+			o.more = false
+			q.end(o, true)
+		default:
+			delete(owed, agent)
+		}
 	}
 }
 
@@ -670,7 +691,11 @@ func (q *Quarantines) Wait() {
 // (B82). With a store only the replica whose Expire ended it records it. A
 // hand-made entry its owner deleted is recorded by each guard that applied
 // it, as nothing is left to mark (B343).
-func (q *Quarantines) expire(x expiry) {
+//
+// deferred reports an end recorded as such only because another end of the
+// agent is queued behind it, which is to record the release; skipped, one
+// this replica did not end.
+func (q *Quarantines) expire(x expiry) (deferred, skipped bool) {
 	if x.store != nil {
 		ctx, cancel := storeCtx()
 		ok, err := x.store.Expire(ctx, x.e.Agent, x.at)
@@ -679,9 +704,17 @@ func (q *Quarantines) expire(x expiry) {
 			q.failed("expire")
 		}
 		if !ok {
-			return // another replica ended it, it was renewed, or the store failed
+			return false, true // another replica ended it, it was renewed, or the store failed
 		}
 	}
+	return q.end(x, false), false
+}
+
+// end records the end of x: a release when no live entry is left, else the
+// end of that one entry. With onlyRelease (a release an earlier end left to
+// one that this replica did not record) it records the release, if one is
+// due, and nothing else. deferred is as for expire.
+func (q *Quarantines) end(x expiry, onlyRelease bool) (deferred bool) {
 	reason, detail := x.cause()
 	ev := domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow, Control: domain.ControlPolicy, Agent: x.e.Agent}
 	action := "agent.release"
@@ -691,13 +724,16 @@ func (q *Quarantines) expire(x expiry) {
 	// records the release if it is due.
 	held, known := q.holders(x.e.Agent, q.Clock.Now(), func(e domain.Quarantine) bool { return e.By == x.e.By && e.Source == x.e.Source })
 	if len(held) > 0 || !known || x.more {
+		if onlyRelease {
+			return false
+		}
 		ev.Kind, action = domain.KindQuarantineEnded, "agent.quarantine.end"
 		still := "unknown"
 		switch {
 		case len(held) > 0:
 			still = QuarantineActors(held)
 		case known:
-			still = "another entry of the agent ending now"
+			still, deferred = "another entry of the agent ending now", true
 		}
 		reason += "; still held by " + still
 		detail["still_held_by"] = still
@@ -705,7 +741,7 @@ func (q *Quarantines) expire(x expiry) {
 	ev.Reasons = []string{reason}
 	q.record(ev)
 	if q.Audit == nil {
-		return
+		return deferred
 	}
 	ctx, cancel := storeCtx()
 	defer cancel()
@@ -713,6 +749,7 @@ func (q *Quarantines) expire(x expiry) {
 		Detail: detail}); err != nil {
 		q.failed("audit")
 	}
+	return deferred
 }
 
 // cause is the reason a release records and its audit detail: the end the
