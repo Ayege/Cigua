@@ -5,6 +5,40 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (guard request and reply path, 2026-12-17)
+
+- A windowed stream the final pass redacts as one document goes out
+  redacted. Before, the upstream's own bytes went out: a reply labelled an
+  event stream that is one JSON document, and now a stream of a single
+  NDJSON line (ADR-0031 amendment).
+- Each attribute a detector call carries is cut at 128 KiB, so a padded
+  model or tool name can no longer make every detector call fail under a
+  fail-open route. **Upgrade note:** the Scan API refuses `attributes` over
+  128 KiB together with 400 (ADR-0015 amendment, T267, B522).
+- A declared PNG, JPEG, GIF, WebP or BMP (aliases such as `image/jpg` too)
+  counts only when the bytes are one; other bytes under such a label are
+  inspected as text besides the part (ADR-0015 amendment, B435).
+
+### Fixed (guard request and reply path, 2026-12-17)
+
+- Under a windowed profile, NDJSON streams (Ollama, Cohere v1:
+  `application/x-ndjson`, `application/jsonl`, `application/stream+json`)
+  on a route of no known format are released line by line instead of
+  buffered whole. A line that is not JSON refuses the stream, and a block
+  ends it with an `{"error": ...}` line (ADR-0031 amendment, B440).
+- A reply the guard changed or refused, and every windowed reply, goes
+  without the upstream's digest and checksum headers (Content-MD5,
+  Digest, Content-Digest, Repr-Digest, `x-amz-checksum-*`), as requests
+  already did (T208, B552).
+- ext_proc and the local guard resolve a route once, at request headers,
+  so a config reload during a request cannot mix two configurations across
+  its header, body and reply phases (B553).
+- The Scan API's `/readyz` answers 503 `draining` from SIGTERM, for a load
+  balancer that probes it (T266, B554).
+- The Scan API accepts a body up to the larger of the guard's request and
+  reply limits plus 1 MiB, so a reply the guard inspects inline fits
+  (T252, B438).
+
 ### Security (follow-ups 3, 2026-12-11)
 
 - MCP and A2A `tasks/get` and `tasks/cancel` are read by the task id their
