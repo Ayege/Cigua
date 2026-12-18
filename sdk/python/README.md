@@ -142,7 +142,7 @@ replace the content forwards the redacted text; one that cannot blocks:
 | Claude Agent SDK hooks | `UserPromptSubmit` blocks; `PostToolUse` puts the redacted text in place of each string the guard redacts; `guarded_prompts` redacts a streamed user message in place |
 | LlamaIndex | the callback handler raises `CiguaBlocked` (it cannot rewrite text); `guard_tool` and `CiguaQueryEngine` put the redacted text in place |
 | Google ADK callbacks | request parts, the reply and tool results are redacted in place |
-| Semantic Kernel filters | the rendered prompt, a prompt function's reply (streamed too: held until it ends) and tool results are redacted in place |
+| Semantic Kernel filters | the rendered prompt, a prompt function's reply (streamed too: held until it ends) and tool results are redacted in place; `guard_chat_service` redacts every model call's history and reply in place, an agent's or a direct call's too (a stream is held until it ends) |
 | CrewAI | hooks redact messages, replies and tool results; the task guardrail returns the redacted output |
 | AutoGen / AG2 | hooks return the messages redacted; `guard_tool`, `guard_model_client` and the AG2 1.x middleware put the redacted text in place |
 
@@ -346,7 +346,7 @@ with `on_failure="block"`), and:
 |---|---|---|
 | LlamaIndex | `llamaindex` | `CallbackManager([CiguaCallbackHandler(cigua)])`, `guard_tools(cigua, tools)`, `CiguaQueryEngine(cigua, engine)` |
 | Google ADK | `google_adk` | `LlmAgent(..., **cigua_callbacks(cigua))` |
-| Semantic Kernel | `semantic_kernel` | `add_cigua_filters(kernel, cigua)` |
+| Semantic Kernel | `semantic_kernel` | `add_cigua_filters(kernel, cigua)`, `guard_chat_service(cigua, service)` (agents and direct service calls) |
 | CrewAI | `crewai` | `register(cigua)`, `Task(..., guardrail=cigua_guardrail(cigua))`, `guard_tool(cigua, tool)` |
 | AutoGen / AG2 | `autogen` | `register(agent, cigua)`, `cigua_reply(cigua)`, `guard_tool(cigua, tool)`, `guard_model_client(cigua, model_client)`; AG2 1.x: `Agent(..., middleware=[cigua_middleware(cigua)])` |
 
@@ -361,10 +361,13 @@ What a framework lets a hook do differs, and each module's docstring says it:
 - ADK callbacks and the Semantic Kernel auto function filter answer in place
   of what they stop, so the run goes on with the guard's notice.
 - Streams: `guard_model_client` holds an autogen-core stream back until the
-  whole reply is inspected, as the LiteLLM guardrail does. A Semantic Kernel
-  streamed result and a LlamaIndex streaming response are not inspected by
-  these hooks (the query engine wrapper blocks one); use the gateway for
-  streamed replies.
+  whole reply is inspected, as the LiteLLM guardrail does, and so do the
+  Semantic Kernel function filter (`kernel.invoke_stream`) and
+  `guard_chat_service` (an agent's `invoke_stream`, or
+  `get_streaming_chat_message_contents` called directly): nothing is yielded
+  before the model's stream ended and the whole reply passed. A LlamaIndex
+  streaming response is not inspected by these hooks (the query engine
+  wrapper blocks one); use the gateway for it.
 
 goose needs no code: see [examples/goose](../../examples/goose/README.md).
 All of them import no framework when imported, and none of them is a

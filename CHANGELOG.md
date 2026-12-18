@@ -5,6 +5,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (SDKs and plugins, 2026-12-17)
+
+- Python SDK, Semantic Kernel: `guard_chat_service(cigua, service)` puts
+  every model call of a chat or text completion service behind the guard,
+  with or without a kernel function: a `ChatCompletionAgent`'s `invoke` and
+  `invoke_stream`, direct `get_chat_message_contents` and
+  `get_streaming_chat_message_contents` calls, and each round of the
+  function-calling loop ran no filter before. The history is sent whole,
+  media and function results included; the reply, streamed or not, is
+  inspected as a chat completion, and a stream is held until it ends (B548).
+
 ### Fixed (feedback, findings and evidence, 2026-12-17)
 
 - Calls of a bench run (`cigua bench`, `bench guard`) and of a red-team
