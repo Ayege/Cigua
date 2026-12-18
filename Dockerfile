@@ -33,7 +33,7 @@ ENTRYPOINT ["/usr/local/bin/cigua"]
 
 # Worker: CloudEvents scan worker bundling the reference scanners (Python for
 # the pickle scanner). Upstream scanners run as their own plugin images.
-FROM python:3.13-slim AS worker
+FROM python:3.15-slim AS worker
 RUN useradd -u 65532 -M -s /usr/sbin/nologin cigua
 COPY --from=build /out/cigua-worker /out/cigua /out/cigua-agent-config-scanner /usr/local/bin/
 COPY plugins/pickle-scanner/scanner.py /usr/local/bin/cigua-pickle-scanner
