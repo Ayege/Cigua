@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (roadmap, 2026-12-18)
+
+- Roadmap row B655 records the two readability changes of the deleted branch
+  `wip/thureon-47-batch` that main does not have (the Why card repeating a
+  fact, and the wide `cigua coverage` table), so they can be redone after
+  v0.1.
+
 ### Changed (test fixtures, 2026-12-18)
 
 - The pickle scanner's 21 chat-template fixtures now come only from model
