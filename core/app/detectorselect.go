@@ -29,7 +29,7 @@ func SelectDetectors(in CoverageInput) domain.Profile {
 		if !ok {
 			continue
 		}
-		best, ok := bestEvidence(in, e, func(sc *domain.Scorecard) bool { return sc != nil && sc.P95 <= budget })
+		best, ok := bestEvidence(in, e, "", func(sc *domain.Scorecard) bool { return sc != nil && sc.P95 <= budget })
 		if !ok {
 			continue
 		}
@@ -48,7 +48,7 @@ func DetectorSources(refs []ports.DetectorRef) []CoverageSource {
 	var out []CoverageSource
 	for _, r := range refs {
 		if !r.Shadow {
-			out = append(out, CoverageSource{Name: r.Name, Version: r.Version, IDs: r.Detections})
+			out = append(out, CoverageSource{Name: r.Name, Version: r.Version, IDs: r.Detections, Directions: r.Directions})
 		}
 	}
 	return out

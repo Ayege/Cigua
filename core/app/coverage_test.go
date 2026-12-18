@@ -2,7 +2,9 @@ package app
 
 import (
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/ayege/cigua/core/domain"
 )
@@ -212,5 +214,69 @@ func TestCoverageNewestReleaseDecides(t *testing.T) {
 				t.Fatalf("the newest stale scorecard is named: %q", r.Reason)
 			}
 		})
+	}
+}
+
+// B490: coverage is rated per direction, on what the guard counts there. An
+// id that `detector: auto` pins to a detector that handles only some of the
+// directions the id applies to is rated on the detectors that handle the
+// rest, as the guard counts every detector there: it is not covered at the
+// chosen detector's numbers in all of them.
+func TestCoverageRatesEachDirection(t *testing.T) {
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{
+		{ID: "CG-PI-001", Title: "pi", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004,
+			Directions: []domain.Direction{domain.DirectionPrompt, domain.DirectionResponse}},
+	})
+	targets := domain.QualityTargets{ByCategory: map[domain.Category]domain.QualityTarget{"prompt_injection": {MinF1: 0.9, MaxFPR: 0.01}}}
+	card := func(det string, f1 float64) domain.Scorecard {
+		return domain.Scorecard{Detector: det, Version: "1", Suite: "ext", P95: time.Millisecond,
+			Detections: []domain.DetectionScore{{ID: "CG-PI-001", F1: f1, Recall: f1}}}
+	}
+	ids := []domain.DetectionID{"CG-PI-001"}
+	prompt, all := []domain.Direction{domain.DirectionPrompt}, []domain.Direction(nil)
+	auto := domain.DefaultProfile()
+	auto.Detections["CG-PI-001"] = domain.DetectionRule{Enabled: true, Detector: domain.DetectorAuto}
+	rate := func(p domain.Profile, srcs ...CoverageSource) CoverageRow {
+		t.Helper()
+		in := CoverageInput{Catalog: cat, Profile: p, Targets: targets, Sources: srcs,
+			Scorecards: []domain.Scorecard{card("strong", 0.97), card("weak", 0.5), card("strong-all", 0.97)}}
+		for _, r := range ComputeCoverage(in).Rows {
+			if r.ID == "CG-PI-001" {
+				return r
+			}
+		}
+		t.Fatal("no row for CG-PI-001")
+		return CoverageRow{}
+	}
+	for name, tc := range map[string]struct {
+		profile    domain.Profile
+		sources    []CoverageSource
+		wantStatus string
+		wantNote   string
+	}{
+		"auto picks a prompt-only detector: the response is rated on the weaker one": {auto, []CoverageSource{
+			{Name: "strong", Version: "1", IDs: ids, Directions: prompt}, {Name: "weak", Version: "1", IDs: ids, Directions: all}},
+			CovBelowTarget, "RESPONSE on weak"},
+		"a detector that handles every direction covers it": {auto, []CoverageSource{
+			{Name: "strong-all", Version: "1", IDs: ids, Directions: all}, {Name: "weak", Version: "1", IDs: ids}},
+			CovCovered, ""},
+		"no detector handles the response": {auto, []CoverageSource{{Name: "strong", Version: "1", IDs: ids, Directions: prompt}},
+			CovBelowTarget, "no detector handles RESPONSE"},
+		"a source for other directions only does not count": {auto, []CoverageSource{
+			{Name: "strong", Version: "1", IDs: ids, Directions: []domain.Direction{domain.DirectionToolCall}}},
+			CovNotCovered, "no detector handles PROMPT, RESPONSE"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := rate(tc.profile, tc.sources...)
+			if r.Status != tc.wantStatus || !strings.Contains(r.Reason, tc.wantNote) {
+				t.Errorf("status %q reason %q, want %q containing %q", r.Status, r.Reason, tc.wantStatus, tc.wantNote)
+			}
+		})
+	}
+	// An explicit pin that does not handle a direction does not hold there.
+	pinned := domain.DefaultProfile()
+	pinned.Detections["CG-PI-001"] = domain.DetectionRule{Enabled: true, Detector: "strong"}
+	if r := rate(pinned, CoverageSource{Name: "strong", Version: "1", IDs: ids, Directions: prompt}, CoverageSource{Name: "weak", Version: "1", IDs: ids}); r.Status != CovBelowTarget || !strings.Contains(r.Reason, "RESPONSE on weak") {
+		t.Errorf("a pin that does not handle the response: %+v", r)
 	}
 }

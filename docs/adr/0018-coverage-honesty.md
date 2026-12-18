@@ -133,3 +133,10 @@ for the direction asked about, at the moment asked about.
   of `internal/wiring.CoverageFiles.Inputs`, as `app.DetectorSources` leaves
   them out for the guard: a shadow never decides (B448). Test:
   `TestCoverageInputsLeaveShadowDetectorsOut`.
+- An id is rated per direction it applies to (the catalog entry's, else all
+  four), on the sources that handle it there: a pin, from `detector: auto` or
+  named, holds only where its detector handles the direction and every
+  detector counts elsewhere, as `app.pinned` counts them in the guard. The
+  row is the weakest direction, names the detectors the others fall back to,
+  and is `below-target` when a direction has no detector (B490). Test:
+  `TestCoverageRatesEachDirection`.
