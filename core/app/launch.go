@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/base64"
+	"iter"
 	"slices"
 	"strings"
 	"unicode/utf16"
@@ -202,6 +203,66 @@ var (
 		"--default-index", "--extra-index-url", "--find-links", "-f", "--directory", "--env-file"}, pipIndexFlags...)
 )
 
+// managerValueFlags are the flags a package manager takes before its
+// subcommand whose value is the next word (npm --prefix DIR exec pkg),
+// read by managerSubcommands (B417). Each list holds the runner value flags
+// of its manager, so no flag a runner reads a value with is one the manager
+// may read either way.
+var managerValueFlags = func() map[string][]string {
+	npm := append([]string{"--globalconfig", "-C", "--loglevel", "--call", "-c", "--tag", "--otp", "--scope",
+		"--include", "--omit", "--node-options", "--script-shell", "--location", "--dir", "--filter", "-F",
+		"--store-dir", "--reporter", "--cwd", "--cache-folder", "--modules-folder", "--global-folder",
+		"--network-timeout", "--mutex", "--config", "--env-file"}, append(npmPackageFlags, npmValueFlags...)...)
+	pip := []string{"--proxy", "--log", "--cert", "--client-cert", "--cache-dir", "--timeout", "--retries",
+		"--exists-action", "--trusted-host", "--python", "--keyring-provider", "--use-feature", "--use-deprecated"}
+	return map[string][]string{
+		"npm": npm, "pnpm": npm, "yarn": npm, "bun": npm, "pip": pip, "pip3": pip,
+		"uv":     append([]string{"--project", "--cache-dir", "--config-file", "--color", "--allow-insecure-host"}, uvValueFlags...),
+		"pipx":   {"--python", "--pip-args", "--spec"},
+		"poetry": {"-C", "--directory", "-P", "--project"},
+		"cargo":  {"-Z", "--config", "--color", "-C"},
+		"go":     {"-C"},
+	}
+}()
+
+// managerSubcommands yields each index of args where a package manager's
+// subcommand may start: the first word that is not a flag (-x, --x=v,
+// cargo's +toolchain) or a flag's value. A flag in managerValueFlags takes
+// the next word, and so does any flag before "true" or "false" (npm --yes
+// true). A long flag that only abbreviates one of them (npm and pip read
+// --regi as --registry) may or may not take it, so both readings are
+// yielded, the shorter first; any other flag takes none (B417).
+func managerSubcommands(manager string, args []string) iter.Seq[int] {
+	values := managerValueFlags[manager]
+	return func(yield func(int) bool) {
+		for i := 0; i < len(args); i++ {
+			a := args[i]
+			switch {
+			case a == "--":
+				if i+1 < len(args) {
+					yield(i + 1)
+				}
+				return
+			case !isManagerFlag(a):
+				yield(i)
+				return
+			case strings.Contains(a, "=") || i+1 >= len(args) || isManagerFlag(args[i+1]):
+			case slices.Contains(values, a) || args[i+1] == "true" || args[i+1] == "false":
+				i++
+			case strings.HasPrefix(a, "--") && slices.ContainsFunc(values, func(v string) bool { return strings.HasPrefix(v, a) }):
+				if !yield(i + 1) {
+					return
+				}
+				i++
+			}
+		}
+	}
+}
+
+// isManagerFlag reports a flag of a package manager: -x, --x, or a cargo
+// +toolchain.
+func isManagerFlag(a string) bool { return len(a) > 1 && (a[0] == '-' || a[0] == '+') }
+
 // packageRunners are read by Launch.Package, after unwrap has turned the
 // package managers' subcommands into the runner they act as, and by the
 // package guard's ParseInstalls (B373).
@@ -310,10 +371,23 @@ func withSpecs(val string, yield func(off int, spec string)) {
 // or when no package is named.
 func (l Launch) Package() (eco, spec string, ok bool) {
 	r, known := packageRunners[l.Cmd]
-	if !known || len(l.Args) < len(r.sub) || !slices.Equal(l.Args[:len(r.sub)], r.sub) {
+	if !known {
 		return "", "", false
 	}
-	r.read(l.Args[len(r.sub):], func(_ int, _, val string, kind runnerArg) bool {
+	args := l.Args
+	if len(r.sub) > 0 { // after the manager's flags: uv -q tool run pkg (B417)
+		found := false
+		for i := range managerSubcommands(l.Cmd, args) {
+			if found = len(args)-i >= len(r.sub) && slices.Equal(args[i:i+len(r.sub)], r.sub); found {
+				args = args[i+len(r.sub):]
+				break
+			}
+		}
+		if !found {
+			return "", "", false
+		}
+	}
+	r.read(args, func(_ int, _, val string, kind runnerArg) bool {
 		if kind != argPackage {
 			return true
 		}
@@ -378,23 +452,25 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 			}
 		}
 	case "npm", "pnpm", "yarn", "bun":
-		// The subcommand is the first word that is not a flag or a flag's
-		// value: npm -y exec pkg, npm --prefix /x exec pkg. Which flags take a
-		// value is not known here, so a word right after a flag without "="
-		// may be either; any other word ends the search (npm run x). The
-		// manager's own flags are dropped, so the runner's reading sees the
-		// package as its first word.
-		for i, a := range args {
-			if strings.HasPrefix(a, "-") {
+		// The subcommand comes after the manager's flags, as
+		// managerSubcommands reads them: npm -y exec pkg, npm --prefix /x
+		// exec pkg (B417). The manager's own flags are dropped, so the
+		// runner's reading sees the package as its first word. When a flag
+		// may be read either way, each reading is a command of its own.
+		wrapper := ""
+		for i := range managerSubcommands(name, args) {
+			runner, ok := managerRunners[name+" "+args[i]]
+			if !ok {
 				continue
 			}
-			if runner, ok := managerRunners[name+" "+a]; ok {
-				return append([]string{runner}, args[i+1:]...), name + " " + a, true
+			if wrapper == "" {
+				wrapper = name + " " + args[i]
+			} else {
+				words = append(words, opMark+";")
 			}
-			if i == 0 || !strings.HasPrefix(args[i-1], "-") || strings.Contains(args[i-1], "=") {
-				break
-			}
+			words = append(append(words, runner), args[i+1:]...)
 		}
+		return words, wrapper, wrapper != ""
 	case "sudo", "doas":
 		// sudo [-u user] [flags] [--] command [args]
 		for i := 0; i < len(args); i++ {

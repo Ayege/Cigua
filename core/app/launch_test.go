@@ -48,6 +48,13 @@ func TestLaunchPackage(t *testing.T) {
 		{"yarn", []string{"create", "@scope@2"}, "npm", "@scope/create@2", true},
 		{"bun", []string{"create", "hono", "app"}, "npm", "create-hono", true},
 		{"cmd", []string{"/c", "npm create vite@latest app"}, "npm", "create-vite@latest", true},
+		// B417: the manager's flags before its subcommand, read as the
+		// package guard reads them.
+		{"npm", []string{"--cache", "exec", "exec", "pkg"}, "npm", "pkg", true},
+		{"npm", []string{"--yes", "true", "exec", "pkg"}, "npm", "pkg", true},
+		{"pnpm", []string{"--dir", "dlx", "dlx", "pkg"}, "npm", "pkg", true},
+		{"uv", []string{"-q", "tool", "run", "pkg"}, "PyPI", "pkg", true},
+		{"uv", []string{"--directory", "/x", "tool", "run", "pkg"}, "PyPI", "pkg", true},
 	} {
 		ls := Launches(c.cmd, c.args)
 		if len(ls) != 1 {
@@ -82,5 +89,20 @@ func TestLaunchesUnwrap(t *testing.T) {
 	}
 	if !IsShell(CommandName("/bin/BASH")) || IsShell("npx") {
 		t.Fatal("IsShell")
+	}
+}
+
+// TestLaunchesAmbiguousManagerFlag (B417): a flag that only abbreviates one
+// the manager takes a value with (npm reads --regi as --registry) is read
+// both ways, so the launch reader lists both packages.
+func TestLaunchesAmbiguousManagerFlag(t *testing.T) {
+	var got []string
+	for _, l := range Launches("npm", []string{"--regi", "exec", "exec", "pkg"}) {
+		if _, spec, ok := l.Package(); ok {
+			got = append(got, spec)
+		}
+	}
+	if !slices.Equal(got, []string{"exec", "pkg"}) {
+		t.Fatalf("packages %v, want [exec pkg]", got)
 	}
 }
