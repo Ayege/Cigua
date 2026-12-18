@@ -444,9 +444,11 @@ public repository.
   released before a late detection has already reached the client, so
   profiles that cannot accept this keep the default, buffered mode.
 
-**Next.** Open items, each with context and a next step, are in the
-[backlog](docs/backlog.md). The decisions they wait on have a recommendation
-and a work prompt each in [backlog-prompts](docs/backlog-prompts.md).
+**Next.** Open defects, each with a severity and a next step, are in the
+[backlog](docs/backlog.md), and features not yet in a phase are in the
+[roadmap](docs/roadmap.md#feature-backlog). The decisions behind them have a
+recommendation and a work prompt each in
+[backlog-prompts](docs/backlog-prompts.md).
 
 ## Documentation
 

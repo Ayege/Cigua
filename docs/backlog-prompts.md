@@ -246,8 +246,12 @@ a session sees only its own prompt.
 > rows with `grep -n '<id>' docs/backlog.md`; do not read the whole
 > backlog. Run the named test first and `make ci` once at the end. Update
 > docs as CLAUDE.md requires, one or two lines each, and move each closed
-> row into a "Closed on <date>" paragraph at the top of the backlog. Log
-> anything deferred as a new B row. No subagents. Do not commit.
+> row into a "Closed on <date>" paragraph at the top of the backlog. Fix the
+> same defect in the same files or packages (the other direction, the other
+> callers) in this change. Add a new B row only for a defect that needs a
+> decision or sits elsewhere, with a concrete failure scenario and a severity
+> of high or medium; fix or drop anything smaller. No subagents. Do not
+> commit.
 
 ### P0. Record the accepted decisions (Haiku, docs only)
 
