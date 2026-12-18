@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
 	"github.com/ayege/cigua/adapters/outbound/credentials/credtest"
+	"github.com/ayege/cigua/adapters/outbound/targets"
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/redteam"
 )
@@ -365,5 +367,35 @@ func TestRedteamBaselineFromAnotherLibrary(t *testing.T) {
 				t.Fatalf("exit %d (want %d), baseline_library_version %q (want %q), library_version %q:\n%s", code, tc.code, rep.BaselineLibrary, tc.lib, rep.Library, out)
 			}
 		})
+	}
+}
+
+// B464: --body-template-base64 is --body-template for a caller that cannot
+// carry {{...}} (an Argo workflow), and the two are not given together.
+func TestRedteamBodyTemplateBase64(t *testing.T) {
+	const template = `{"q": {{json .Prompt}}}`
+	enc := base64.StdEncoding.EncodeToString([]byte(template))
+	for _, tc := range []struct {
+		name string
+		tf   targetFlags
+		want string // "" = a target is built
+	}{
+		{"encoded", targetFlags{templateBase64: enc}, ""},
+		{"plain", targetFlags{template: template}, ""},
+		{"both", targetFlags{template: template, templateBase64: enc}, "twice"},
+		{"not base64", targetFlags{templateBase64: "{{json .Prompt}}"}, "--body-template-base64"},
+		{"empty after decoding", targetFlags{templateBase64: base64.StdEncoding.EncodeToString([]byte("  "))}, "--body-template is required"},
+		{"none", targetFlags{}, "--body-template is required"},
+	} {
+		tc.tf.url, tc.tf.api = "https://example.com/v1", "http"
+		tgt, err := tc.tf.build(&cli.Env{Getenv: func(string) string { return "" }})
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("%s: %v", tc.name, err)
+		case tc.want == "" && tgt.(targets.HTTPTemplate).BodyTemplate != template:
+			t.Errorf("%s: template %q", tc.name, tgt.(targets.HTTPTemplate).BodyTemplate)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("%s: got %v, want an error naming %q", tc.name, err, tc.want)
+		}
 	}
 }

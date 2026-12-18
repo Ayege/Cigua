@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -375,6 +376,35 @@ func TestCRDCampaignGateFieldsAreBounded(t *testing.T) {
 	rs := child(spec, "refusalStatuses")
 	if it := items(rs); it["minimum"] != float64(400) || it["maximum"] != float64(499) || rs["maxItems"] == nil {
 		t.Fatalf("refusalStatuses: %v, want at most maxItems statuses from 400 to 499", rs)
+	}
+}
+
+// TestCRDCampaignTargetRules (B464): a campaign names a URL or a TargetAdapter
+// plugin, and the API server refuses an API kind without what it needs. The
+// operator checks the same rules (argo.CheckCampaign, TestCheckCampaign).
+func TestCRDCampaignTargetRules(t *testing.T) {
+	spec := crdSpec(t, "cigua.dev_redteamcampaigns.yaml")
+	if _, ok := spec["required"]; ok {
+		t.Errorf("spec.required %v: a plugin campaign has no target", spec["required"])
+	}
+	plugin, _ := child(spec, "targetPlugin")["pattern"].(string)
+	if plugin == "" || !regexp.MustCompile(plugin).MatchString("my-agent") || regexp.MustCompile(plugin).MatchString("-x") {
+		t.Errorf("targetPlugin pattern %q", plugin)
+	}
+	for _, f := range []string{"target", "targetPlugin", "awsCredentialsSecret", "region", "bodyTemplate", "responsePath"} {
+		if m := child(spec, f); m["minLength"] != float64(1) || m["maxLength"] == nil {
+			t.Errorf("%s: %v, want a length of at least 1 and a maximum, so has() means a value", f, m)
+		}
+	}
+	var got []string
+	for _, r := range spec["x-kubernetes-validations"].([]any) {
+		got = append(got, r.(map[string]any)["message"].(string))
+	}
+	for _, want := range []string{"set exactly one of target and targetPlugin", "set judgePluginsConfigMap", "set awsCredentialsSecret", "set bodyTemplate",
+		"awsCredentialsSecret and region apply to api bedrock only", "bodyTemplate and responsePath apply to api http only"} {
+		if !slices.ContainsFunc(got, func(m string) bool { return strings.Contains(m, want) }) {
+			t.Errorf("no rule says %q; rules: %q", want, got)
+		}
 	}
 }
 

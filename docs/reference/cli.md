@@ -819,6 +819,7 @@ profile a target (identity, tools, refusals, latency)
 | `-api-key-env VARIABLE` |  | environment VARIABLE holding the target API key |
 | `-api-version VERSION` | `2024-10-21` | --api azure: VERSION for the api-version query parameter |
 | `-body-template TEMPLATE` |  | --api http: request body TEMPLATE ({{json .Prompt}}, {{.MessagesJSON}}) |
+| `-body-template-base64 BASE64` |  | --api http: the --body-template as BASE64 (a RedTeamCampaign passes it so: Argo reads {{...}} as its own variables) |
 | `-model NAME` |  | model NAME sent to the target |
 | `-name NAME` |  | target display NAME |
 | `-plugins FILE` |  | FILE of plugins: the --target-plugin TargetAdapter, and for redteam run the judge Detector plugins |
@@ -851,6 +852,7 @@ run a red-team campaign; risk score 0-100; gate vs. baseline
 | `-baseline-library VERSION` |  | attack library VERSION --baseline-risk was measured with (a report's library\_version); the gate then fails a run of another library unless --accept-library-change |
 | `-baseline-risk int` | `-1` | baseline risk score (alternative to --baseline) |
 | `-body-template TEMPLATE` |  | --api http: request body TEMPLATE ({{json .Prompt}}, {{.MessagesJSON}}) |
+| `-body-template-base64 BASE64` |  | --api http: the --body-template as BASE64 (a RedTeamCampaign passes it so: Argo reads {{...}} as its own variables) |
 | `-concurrency int` | `4` | parallel probes |
 | `-max-probe-errors int` |  | probes that may fail to run (target errors) before the gate fails; an error is never counted as resisted |
 | `-model NAME` |  | model NAME sent to the target |

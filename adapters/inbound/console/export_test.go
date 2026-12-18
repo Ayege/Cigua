@@ -147,3 +147,18 @@ func TestFilteredPagesRender(t *testing.T) {
 		t.Fatal("trust filter ignored")
 	}
 }
+
+// B464: a campaign that sends its probes to a TargetAdapter plugin has no URL;
+// the console names the plugin where it names the target, and finds it by it.
+func TestCampaignWithAPluginTargetIsNamed(t *testing.T) {
+	c := &v1alpha1.RedTeamCampaign{ObjectMeta: metav1.ObjectMeta{Name: "agent-nightly"},
+		Spec: v1alpha1.RedTeamCampaignSpec{TargetPlugin: "my-agent", JudgePluginsConfigMap: "plugins"}}
+	cs := []CampaignDetail{{Campaign: c}}
+	v := FilterCampaigns(cs, url.Values{"q": {"my-agent"}})
+	if len(v.Campaigns) != 1 {
+		t.Fatalf("a search for the plugin found %d campaigns", len(v.Campaigns))
+	}
+	if rows := v.Tables()[0].Rows; len(rows) != 1 || rows[0][2] != "plugin my-agent" {
+		t.Fatalf("export rows %v", rows)
+	}
+}

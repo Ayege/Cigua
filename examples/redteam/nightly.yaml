@@ -14,4 +14,12 @@ spec:
   # maxProbeErrors: 2       # probes that may error before the gate fails (default 0)
   # refusalStatuses: [422]  # 4xx statuses with which a custom target blocks a request
   apiKeySecretRef: {name: support-bot-llm, key: api-key}
+  # Other targets (instead of target and api above):
+  # - api: bedrock          # signs with the Secret's AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN (optional)
+  #   awsCredentialsSecret: support-bot-aws
+  #   region: eu-west-1
+  # - api: http             # the request body per turn, and where the reply is in the JSON response
+  #   bodyTemplate: '{"question": {{json .Prompt}}}'
+  #   responsePath: answer.text
+  # - targetPlugin: support-bot   # a kind: TargetAdapter entry of the plugins file below (no target, no api)
   judgePluginsConfigMap: cigua-judges
