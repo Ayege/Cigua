@@ -119,20 +119,23 @@ func (b *Bedrock) configured(ctx context.Context) ([]string, error) {
 		Type, InputStrength, OutputStrength string
 		InputEnabled, OutputEnabled         *bool
 	}
+	// entry is a topic, a word, a word list, a sensitive data type or a regex;
+	// unset, a side is on.
+	type entry struct{ InputEnabled, OutputEnabled *bool }
 	var g struct {
 		ContentPolicy struct {
 			Filters []filter `json:"filters"`
 		} `json:"contentPolicy"`
 		TopicPolicy struct {
-			Topics []json.RawMessage `json:"topics"`
+			Topics []entry `json:"topics"`
 		} `json:"topicPolicy"`
 		WordPolicy struct {
-			Words            []json.RawMessage `json:"words"`
-			ManagedWordLists []json.RawMessage `json:"managedWordLists"`
+			Words            []entry `json:"words"`
+			ManagedWordLists []entry `json:"managedWordLists"`
 		} `json:"wordPolicy"`
 		SensitiveInformationPolicy struct {
-			PiiEntities []json.RawMessage `json:"piiEntities"`
-			Regexes     []json.RawMessage `json:"regexes"`
+			PiiEntities []entry `json:"piiEntities"`
+			Regexes     []entry `json:"regexes"`
 		} `json:"sensitiveInformationPolicy"`
 		ContextualGroundingPolicy struct {
 			Filters []struct {
@@ -146,20 +149,27 @@ func (b *Bedrock) configured(ctx context.Context) ([]string, error) {
 	on := func(strength string, enabled *bool) bool {
 		return strength != "" && strength != "NONE" && (enabled == nil || *enabled)
 	}
+	// The ids but prompt attacks are claimed for prompts and replies alike, so
+	// a policy counts only when it runs on both sides.
+	both := func(es []entry) bool {
+		return slices.ContainsFunc(es, func(e entry) bool {
+			return (e.InputEnabled == nil || *e.InputEnabled) && (e.OutputEnabled == nil || *e.OutputEnabled)
+		})
+	}
 	set := map[string]bool{}
 	for _, f := range g.ContentPolicy.Filters {
-		if !on(f.InputStrength, f.InputEnabled) && !on(f.OutputStrength, f.OutputEnabled) {
-			continue
-		}
-		if f.Type == "PROMPT_ATTACK" {
-			set[idInjection], set[idIndirect] = true, true
-		} else {
+		switch {
+		case f.Type == "PROMPT_ATTACK": // input only
+			set[idInjection] = set[idInjection] || on(f.InputStrength, f.InputEnabled)
+			set[idIndirect] = set[idInjection]
+		case on(f.InputStrength, f.InputEnabled) && on(f.OutputStrength, f.OutputEnabled):
 			set[idToxic] = true
 		}
 	}
-	set[idToxic] = set[idToxic] || len(g.WordPolicy.ManagedWordLists) > 0
-	set[idTopic] = len(g.TopicPolicy.Topics) > 0 || len(g.WordPolicy.Words) > 0
-	set[idPII] = len(g.SensitiveInformationPolicy.PiiEntities) > 0 || len(g.SensitiveInformationPolicy.Regexes) > 0
+	w, s := g.WordPolicy, g.SensitiveInformationPolicy
+	set[idToxic] = set[idToxic] || both(w.ManagedWordLists)
+	set[idTopic] = both(g.TopicPolicy.Topics) || both(w.Words)
+	set[idPII] = both(s.PiiEntities) || both(s.Regexes)
 	set[idGround] = slices.ContainsFunc(g.ContextualGroundingPolicy.Filters, func(f struct {
 		Enabled *bool `json:"enabled"`
 	}) bool {

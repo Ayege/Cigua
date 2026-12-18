@@ -21,10 +21,14 @@ in place of what was stopped:
   audio and files (inline data). Redacted text replaces the original in
   place; a block, or no verdict, returns an LlmResponse in place of the
   reply. Its function calls are decided when the tool runs. With streaming
-  (StreamingMode.SSE, or live), each partial reply is held back: the hook
-  answers it with an empty partial, so no text of it reaches the caller,
-  and the whole reply ADK aggregates when the model's stream ends is
-  inspected before it is yielded. A streaming caller sees nothing until then.
+  (StreamingMode.SSE), each partial reply is held back: the hook answers it
+  with an empty partial, so no text of it reaches the caller, and the whole
+  reply ADK aggregates when the model's stream ends is inspected before it
+  is yielded. A streaming caller sees nothing until then. Live (run_live)
+  calls the hook only with the model's output transcription so far, a copy
+  ADK reads any answer to as a block that ends the turn: that text is
+  inspected as the reply, a block or a redaction ends the turn, and the
+  audio itself reaches the caller as it comes, read by no hook.
 - before_tool_callback: the agent's AgentPolicy decides. A denial, or no
   verdict, returns {"error": ...}: ADK then skips the tool and hands that to
   the model as the tool's result.
@@ -127,11 +131,19 @@ def cigua_callbacks(client: CiguaScan, server: str = "", max_concurrency: int = 
         return await model(converted, _request(llm_request), "request", _path(getattr(llm_request, 'model', None)))
 
     async def after_model_callback(callback_context: Any, llm_response: Any) -> Any:
+        path = _path(getattr(llm_response, "model_version", None))
+        parts = getattr(getattr(llm_response, "content", None), "parts", None)
+        spoken = getattr(getattr(llm_response, "output_transcription", None), "text", None)
+        if not parts and isinstance(spoken, str):  # live: what the model said so far; ADK passes a copy, so it is
+            if not spoken.strip():                  # never held, and a redaction cannot be put back: it blocks
+                return None
+            return await model(converted, {"candidates": [{"content": {"role": "model", "parts": [{"text": spoken}]}}]},
+                               "response", path)
         if getattr(llm_response, "partial", None):  # held: the aggregated reply that ends the stream is inspected
             return _held()
-        if not getattr(getattr(llm_response, "content", None), "parts", None):
+        if not parts:
             return None
-        return await model(converted, _response(llm_response), "response", _path(getattr(llm_response, 'model_version', None)))
+        return await model(converted, _response(llm_response), "response", path)
 
     async def before_tool_callback(tool: Any, args: dict[str, Any], tool_context: Any) -> dict[str, Any] | None:
         why = await asyncio.to_thread(denied, client, str(getattr(tool, "name", "")), args, server)

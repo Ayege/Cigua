@@ -66,7 +66,10 @@ version with GetGuardrail (needs `bedrock:GetGuardrail`; endpoint
 `https://bedrock.<region>.amazonaws.com`, or `CIGUA_BEDROCK_CONTROL_ENDPOINT`)
 and the template with GetTemplate (needs `modelarmor.templates.get`), maps
 their policies and filters onto ids as their findings are mapped, and
-compares them with what each backend declares:
+compares them with what each backend declares. A Bedrock filter, topic, word
+list or sensitive data entry counts only when it runs on both input and
+output, since the id is claimed for prompts and replies alike (a prompt
+attack filter reads input only):
 
 | Value | A mismatch, or a read that fails |
 |---|---|
@@ -210,8 +213,11 @@ Model Armor's malicious URL filter "scans only the first 256 URLs" of a
 request ([quotas](https://docs.cloud.google.com/model-armor/quotas)), and a
 10,000-character chunk can hold more. When CG-URL-001 is checked, a chunk
 with more goes out whole and then in parts that hold the rest of its URLs,
-at most 256 each; the count errs high (scheme URLs, host names with Unicode
-labels and dots, IPv4 addresses). When that needs more than 16 requests, the
+at most 256 each, each running to where the next one's first URL starts;
+the count errs high (scheme URLs, host names with Unicode labels and dots,
+IPv4 addresses, each ending at a quote, comma, semicolon, bracket or colon,
+so the URLs of a compact JSON array, a comma separated list or another URL's
+query string each count). When that needs more than 16 requests, the
 chunks go out alone and CG-URL-001 alone is reported as not checked
 (`checked_ids`), so the route's failure mode applies to it while the other
 filters' answers stand (B351).

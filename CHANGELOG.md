@@ -15,26 +15,34 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   function-calling loop ran no filter before. The history is sent whole,
   media and function results included; the reply, streamed or not, is
   inspected as a chat completion, and a stream is held until it ends (B548).
+  The function calls of a reply stay the kernel's auto filter's to decide,
+  so a call that would run them on a kernel without `add_cigua_filters`
+  raises `CiguaBlocked` before the model is asked; a redacted reply drops the
+  connector's `inner_content`, which held the unredacted reply.
 - Python SDK hooks send a model's reply whole, as the content of a chat
   completion or a Gemini response, as they send requests: the images,
   audio, files and reasoning of a reply are read, not only its text, in the
   Google ADK, autogen-core, CrewAI, LangChain, LlamaIndex and Semantic
   Kernel function hooks, with the request's system prompt where the hook
   has it. A Google ADK streamed reply is held until ADK's aggregated reply
-  passed. A CrewAI structured answer that does not pass raises CrewAI's
+  passed; ADK live, which hands the hook only the output transcription and
+  ends the turn on any answer, gets that text inspected. A CrewAI structured answer (any JSON, a
+  `RootModel`'s string too) that does not pass raises CrewAI's
   `HookAborted`: the notice did not parse as the model, so CrewAI kept the
   blocked original (B346).
 - cloud-guardrails: Model Armor's malicious URL filter reads the first 256
   URLs of a request, so a chunk with more was checked in part and the reply
   did not say so. Such a chunk is now sent again in parts that hold the rest
-  of its URLs, 256 at most each; past the 16-request cap CG-URL-001 alone is
-  reported as not checked, and the route's failure mode applies to it
-  (B351).
+  of its URLs, 256 at most each; the count stops at quotes, commas and
+  colons, so the URLs of a compact JSON array, a list or a query string each
+  count. Past the 16-request cap CG-URL-001 alone is reported as not
+  checked, and the route's failure mode applies to it (B351).
 - cloud-guardrails: `CIGUA_CLOUD_GUARDRAILS_VERIFY=warn|refuse` reads the
   Bedrock guardrail (GetGuardrail) and the Model Armor template
   (GetTemplate) at start and logs, or refuses to start on, a
   `CIGUA_*_DETECTIONS` list that claims an id the configuration does not
-  check or leaves out one it does; off by default, as it needs read IAM.
+  check or leaves out one it does (a Bedrock policy counts only when it runs
+  on input and output); off by default, as it needs read IAM.
   The plugin follows no redirect, so a redirect cannot carry content or a
   token to another host (B353).
 

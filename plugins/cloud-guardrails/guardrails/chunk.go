@@ -159,21 +159,35 @@ func (p *partlyChecked) Error() string {
 
 func (p *partlyChecked) Unwrap() error { return p.why }
 
+// urlRest is what a match takes past a scheme or a host. It stops at a
+// character no URL holds unencoded, at one that separates the URLs of a list
+// or a JSON array (a quote, a comma, a semicolon, a bracket), and at a colon,
+// so a URL in another's query string ("?to=https://...") counts on its own.
+const urlRest = "[^\\s\"'<>\\\\^`{|}()\\[\\],;:]*"
+
 // urlish matches what may count as a URL: a scheme and what follows it, a
-// host name (Unicode labels and dots too) or an IPv4 address. It counts more
-// than a service may, never fewer: a part split on its count holds at most
-// as many URLs as the service reads.
-var urlish = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://[^\s]+|(?:[\p{L}\p{N}](?:[\p{L}\p{N}_-]*[\p{L}\p{N}])?[.\x{3002}\x{FF0E}\x{FF61}])+\p{L}[\p{L}\p{N}-]*(?:[:/][^\s]*)?|\d{1,3}(?:\.\d{1,3}){3}`)
+// host name (Unicode labels, combining marks and dots too) or an IPv4
+// address. It counts more than a service may, never fewer: a part split on
+// its count holds at most as many URLs as the service reads.
+var urlish = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://` + urlRest +
+	`|(?:[\p{L}\p{N}\p{M}](?:[\p{L}\p{N}\p{M}_-]*[\p{L}\p{N}\p{M}])?[.\x{3002}\x{FF0E}\x{FF61}])+\p{L}[\p{L}\p{N}\p{M}-]*(?:[:/]` + urlRest + `)?` +
+	`|\d{1,3}(?:\.\d{1,3}){3}`)
 
 // urlParts is, for each part with more than limit URLs, the parts that hold
 // its URLs past the first limit, at most limit each: a service that reads the
 // first limit URLs of a request reads the part whole and these after it.
+// Each runs to where the next one's first URL starts, the last to the end of
+// the part, so no URL is cut where a match of the count ends.
 func urlParts(parts []string, limit int) []string {
 	var out []string
 	for _, part := range parts {
 		found := urlish.FindAllStringIndex(part, -1)
 		for k := limit; k < len(found); k += limit {
-			out = append(out, part[found[k][0]:found[min(k+limit, len(found))-1][1]])
+			end := len(part)
+			if k+limit < len(found) {
+				end = found[k+limit][0]
+			}
+			out = append(out, part[found[k][0]:end])
 		}
 	}
 	return out

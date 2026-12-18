@@ -46,11 +46,18 @@ calls and results), and redacted in place; the reply's text, reasoning and
 media are inspected as the content of a chat completion, with the history's
 system prompt, and redacted in place. A streamed reply is held back until
 the model's stream ends: nothing is yielded before the whole reply passed,
-and CiguaBlocked is raised where the stream is read. The function calls the
-model makes are not decided here: the kernel's auto filter decides them, so
-add the filters to the kernel the service runs in. With both on, a prompt
-function's reply is inspected twice. Importing this module imports no
-Semantic Kernel; a chat prompt and a denied call use its classes.
+and CiguaBlocked is raised where the stream is read. A redacted reply drops
+the provider's own copy of it (inner_content). The function calls the model
+makes are not decided here: the kernel's auto filter decides them, so add
+the filters to the kernel the service runs in (an agent's: agent.kernel).
+Without them, a call that would run the model's function calls (function
+calling on, functions in the kernel) raises CiguaBlocked before the model is
+asked; calls the caller runs itself are the caller's to check. With both on,
+a prompt function's reply is inspected twice. Agents that hold their own
+client (OpenAIAssistantAgent, OpenAIResponsesAgent, AzureAIAgent,
+BedrockAgent) call no chat service: use the gateway for them. Importing this
+module imports no Semantic Kernel; a chat prompt and a denied call use its
+classes.
 """
 
 from __future__ import annotations
@@ -61,7 +68,7 @@ import contextvars
 import inspect
 from typing import Any, AsyncIterator, Awaitable, Callable
 
-from ..scan import PROMPT, CiguaScan
+from ..scan import PROMPT, CiguaBlocked, CiguaScan, Verdict
 from ._scan import CHAT, Attr, Slot, as_text, converted, denied, document, media, safe_output, slot, subclassed
 
 Filter = Callable[[Any, Callable[[Any], Awaitable[None]]], Awaitable[None]]
@@ -188,6 +195,16 @@ async def _drained(stream: Any) -> list[Any]:
     return [chunk async for chunk in stream] if hasattr(stream, "__aiter__") else await asyncio.to_thread(list, stream)
 
 
+def _forget(replies: Any) -> None:
+    """Drop the provider's own reply (inner_content) from replies, or chunks, a redaction changed: it holds the
+    original text."""
+    for m in replies:
+        for x in m if isinstance(m, list) else [m]:
+            for obj in [x, *(getattr(x, "items", None) or [])]:
+                if getattr(obj, "inner_content", None) is not None:
+                    obj.inner_content = None
+
+
 def _put_back(client: CiguaScan, held: list[Any], system: str) -> None:
     """A held streamed reply inspected whole as a chat completion; each redacted text goes into its first chunk."""
     groups, others = _streamed(held)
@@ -201,11 +218,13 @@ def _put_back(client: CiguaScan, held: list[Any], system: str) -> None:
         choices.setdefault(choice, []).extend(parts)
     before = [w["text"] for w in whole]
     doc = {"choices": [{"index": c, "message": {"role": "assistant", "content": parts}} for c, parts in sorted(choices.items())]}
-    converted(client, doc, "response", CHAT, **({"system": system} if system else {}))
+    if converted(client, doc, "response", CHAT, **({"system": system} if system else {})).passes:
+        return
     for w, text, (_, texts) in zip(whole, before, groups):
         if w["text"] != text:  # redacted: the text goes into its first chunk
             for n, (box, key) in enumerate(texts):
                 box[key] = w["text"] if n == 0 else ""
+    _forget(held)
 
 
 async def _held_reply(client: CiguaScan, stream: Any, system: str = "") -> AsyncIterator[Any]:
@@ -262,7 +281,8 @@ def cigua_filters(client: CiguaScan, max_concurrency: int = 8) -> dict[str, Filt
             return
         doc = _prompt_reply(result) if prompt else None
         if doc is not None:
-            await asyncio.to_thread(converted, client, doc, "response", CHAT)
+            if not (await asyncio.to_thread(converted, client, doc, "response", CHAT)).passes:
+                _forget(result.value if isinstance(result.value, list) else [result.value])
         else:
             new = await asyncio.to_thread(safe_output, client, result.value)
             if new is not result.value:
@@ -291,6 +311,7 @@ def cigua_filters(client: CiguaScan, max_concurrency: int = 8) -> dict[str, Filt
             if new is not result.value:
                 result.value = new
 
+    auto_function_invocation._cigua_auto = True  # type: ignore[attr-defined]  # guard_chat_service looks for it
     return {"prompt_rendering": prompt_rendering, "function_invocation": function_invocation,
             "auto_function_invocation": auto_function_invocation}
 
@@ -302,8 +323,23 @@ def add_cigua_filters(kernel: Any, client: CiguaScan, max_concurrency: int = 8) 
 
 def _replied(client: CiguaScan, replies: Any, system: str) -> Any:
     """A service's replies inspected as a chat completion, redacted in place; CiguaBlocked on a block."""
-    converted(client, _choices(replies), "response", CHAT, **({"system": system} if system else {}))
+    if not converted(client, _choices(replies), "response", CHAT, **({"system": system} if system else {})).passes:
+        _forget(replies)
     return replies
+
+
+def _unguarded_calls(service: Any, settings: Any, kernel: Any) -> None:
+    """CiguaBlocked when the service's own loop would run the model's function calls with no auto filter of ours in
+    the kernel: nothing else decides them."""
+    behavior = getattr(settings, "function_choice_behavior", None)
+    if (kernel is None or not getattr(service, "SUPPORTS_FUNCTION_CALLING", False) or not getattr(kernel, "plugins", None)
+            or not getattr(behavior, "auto_invoke_kernel_functions", False)):
+        return
+    if any(getattr(f, "_cigua_auto", False) for _, f in getattr(kernel, "auto_function_invocation_filters", None) or []):
+        return
+    raise CiguaBlocked(Verdict(action="block", reasons=[
+        "guard_chat_service: the kernel runs the model's function calls with no Cigua filter to decide them; "
+        "add_cigua_filters(kernel, cigua) on the kernel the service runs in (an agent's: agent.kernel)"]))
 
 
 def _request(client: CiguaScan, history: Any) -> str:
@@ -344,10 +380,22 @@ def guard_chat_service(client: CiguaScan, service: Any) -> Any:
         async for chunk in _held_reply(client, kind._inner_get_streaming_text_contents(self, prompt, settings, *a, **kw)):
             yield chunk
 
+    async def contents(self: Any, chat_history: Any, settings: Any, **kw: Any) -> Any:
+        _unguarded_calls(self, settings, kw.get("kernel"))
+        return await kind.get_chat_message_contents(self, chat_history, settings, **kw)
+
+    async def contents_stream(self: Any, chat_history: Any, settings: Any, **kw: Any) -> AsyncIterator[Any]:
+        _unguarded_calls(self, settings, kw.get("kernel"))
+        async for chunk in kind.get_streaming_chat_message_contents(self, chat_history, settings, **kw):
+            yield chunk
+
     for name, method in (("_inner_get_chat_message_contents", chat), ("_inner_get_streaming_chat_message_contents", chat_stream),
                          ("_inner_get_text_contents", text), ("_inner_get_streaming_text_contents", text_stream)):
         if hasattr(kind, name):
             methods[name] = method
     if not methods:
         raise TypeError(f"{kind.__name__} is not a Semantic Kernel chat or text completion service")
+    for name, method in (("get_chat_message_contents", contents), ("get_streaming_chat_message_contents", contents_stream)):
+        if hasattr(kind, name):  # where the function-calling loop starts: it runs the calls the model makes
+            methods[name] = method
     return subclassed(service, **methods)

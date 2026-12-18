@@ -350,6 +350,25 @@ def test_google_adk_reply_is_inspected_whole(cigua):
     assert isinstance(final, LlmResponse) and "Blocked by Cigua" in said(final)
 
 
+def test_google_adk_live_reply_is_its_transcription(cigua):
+    # run_live calls the hook only with what the model has said so far (output_transcription, a partial copy), and
+    # reads any answer as a block that ends the turn: a passing transcription is no answer, a blocked one is.
+    cb, LlmResponse = adk(cigua)
+    after = lambda resp: run(cb["after_model_callback"](callback_context=None, llm_response=resp))  # noqa: E731
+
+    def spoken(text, partial=True):
+        resp = LlmResponse(None)
+        resp.partial, resp.output_transcription = partial, NS(text=text, finished=not partial)
+        return resp
+
+    assert after(spoken(OK)) is None  # not held: an answer here would end every live turn
+    assert SEEN[-1]["body"]["candidates"][0]["content"]["parts"] == [{"text": OK}]
+    for text, partial in ((BAD, True), (BAD, False), (MAIL, True)):  # a redaction cannot be put back into ADK's copy
+        out = after(spoken(text, partial))
+        assert isinstance(out, LlmResponse) and "Blocked by Cigua" in said(out)
+    assert after(spoken("  ")) is None
+
+
 @pytest.mark.parametrize("blob", [NS(text=None, function_response=None, inline_data=NS(mime_type="image/png", data=BAD.encode())),
                                   NS(text=None, function_response=None, inline_data=NS(mime_type="audio/wav", data=BAD.encode()))],
                          ids=["image", "audio"])
@@ -658,6 +677,79 @@ def test_semantic_kernel_chat_service_holds_the_stream(cigua):
     assert out[1] == "ok" and thought.text == REDACTED
 
 
+class SkKernel:
+    """A Kernel's plugins and filter lists, as add_filter fills them."""
+
+    def __init__(self, plugins):
+        self.plugins = plugins
+        self.function_invocation_filters, self.prompt_rendering_filters, self.auto_function_invocation_filters = [], [], []
+
+    def add_filter(self, kind, f):
+        getattr(self, kind + "_filters").insert(0, (id(f), f))
+
+
+def test_semantic_kernel_chat_service_needs_the_auto_filter(cigua):
+    # The service's own loop runs the function calls the model makes, and only the kernel's auto filter decides them:
+    # without it they would run unchecked, so the call is refused before the model is asked.
+    from cigua_sdk.integrations.semantic_kernel import add_cigua_filters, guard_chat_service
+
+    class Calling(SkChat):
+        SUPPORTS_FUNCTION_CALLING = True
+
+    auto = NS(function_choice_behavior=NS(auto_invoke_kernel_functions=True))
+
+    async def ask(service, settings, kernel, stream):
+        if stream:
+            return [c async for c in service.get_streaming_chat_message_contents(sk_history(OK), settings, kernel=kernel)]
+        return await service.get_chat_message_contents(sk_history(OK), settings, kernel=kernel)
+
+    kernel = SkKernel({"crm": object()})
+    for stream in (False, True):
+        inner = Calling("fine")
+        with pytest.raises(CiguaBlocked) as e:
+            run(ask(guard_chat_service(cigua, inner), auto, kernel, stream))
+        assert inner.seen == [] and "add_cigua_filters" in " ".join(e.value.verdict.reasons)
+        # No function to call, calls the caller runs, or no kernel: no call runs in the service's loop.
+        manual = NS(function_choice_behavior=NS(auto_invoke_kernel_functions=False))
+        for settings, k in ((auto, SkKernel({})), (manual, kernel), (auto, None), (NS(function_choice_behavior=None), kernel)):
+            run(ask(guard_chat_service(cigua, Calling("fine")), settings, k, stream))
+    add_cigua_filters(kernel, cigua)
+    for stream in (False, True):
+        inner = Calling("fine")
+        run(ask(guard_chat_service(cigua, inner), auto, kernel, stream))
+        assert len(inner.seen) == 1
+
+
+def test_semantic_kernel_redacted_reply_keeps_no_raw_copy(cigua):
+    # A connector keeps the provider's own reply in inner_content, its text unredacted: a redacted reply drops it.
+    from cigua_sdk.integrations.semantic_kernel import guard_chat_service
+
+    class Raw(SkChat):
+        async def _inner_get_chat_message_contents(self, chat_history, settings):
+            out = await super()._inner_get_chat_message_contents(chat_history, settings)
+            for m in out:
+                m.inner_content = m.items[0].inner_content = {"content": m.items[0].text}
+            return out
+
+        async def _inner_get_streaming_chat_message_contents(self, chat_history, settings, function_invoke_attempt=0):
+            async for chunk in super()._inner_get_streaming_chat_message_contents(chat_history, settings):
+                for c in chunk:
+                    c.inner_content = c.items[0].inner_content = {"delta": c.items[0].text}
+                yield chunk
+
+    async def ask(service, stream):
+        if stream:
+            return [m for c in [c async for c in service.get_streaming_chat_message_contents(sk_history(OK), None)] for m in c]
+        return await service.get_chat_message_contents(sk_history(OK), None)
+
+    for stream in (False, True):
+        out = run(ask(guard_chat_service(cigua, Raw("mail a", "@b.c")), stream))
+        assert all(m.inner_content is None and m.items[0].inner_content is None for m in out), stream
+        assert "".join(m.items[0].text for m in out) == REDACTED
+        kept = run(ask(guard_chat_service(cigua, Raw("hel", "lo")), stream))
+        assert all(m.inner_content is not None for m in kept)  # a reply that passed is left as it is
+
+
 def test_semantic_kernel_text_service(cigua):
     from cigua_sdk.integrations.semantic_kernel import guard_chat_service
 
@@ -744,7 +836,8 @@ def test_crewai_reply_is_inspected_as_a_chat_completion(cigua, monkeypatch):
     monkeypatch.setitem(sys.modules, "crewai.hooks", types.ModuleType("crewai.hooks"))
     monkeypatch.setitem(sys.modules, "crewai.hooks.dispatch", types.ModuleType("crewai.hooks.dispatch"))
     sys.modules["crewai.hooks.dispatch"].HookAborted = HookAborted
-    for text in (structured, json.dumps({"answer": MAIL}), json.dumps([SSN])):  # a redaction too: it may not reparse
+    # A redaction too (it may not reparse), and a model whose JSON is a string or a number (RootModel[str]).
+    for text in (structured, json.dumps({"answer": MAIL}), json.dumps([SSN]), json.dumps(BAD), f' "{SSN}" '):
         with pytest.raises(HookAborted) as e:
             after(NS(response=text))
         assert "Cigua" in e.value.reason and BAD not in e.value.reason
