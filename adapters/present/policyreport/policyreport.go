@@ -53,6 +53,16 @@ func resourceRef(loc string) (map[string]any, string) {
 	return nil, ""
 }
 
+// source is who found the result: Cigua, or the tool an imported finding
+// came from (import/<format>/<tool>), so a dashboard or a rule on source
+// "cigua" does not take another tool's finding for Cigua's (B617).
+func source(f domain.Finding) string {
+	if f.Imported() {
+		return f.Source
+	}
+	return "cigua"
+}
+
 // Render returns one PolicyReport per namespace and a ClusterPolicyReport for
 // findings without a namespace (cloud and filesystem assets).
 func Render(fs []domain.Finding, now time.Time) []map[string]any {
@@ -61,7 +71,7 @@ func Render(fs []domain.Finding, now time.Time) []map[string]any {
 	for _, f := range fs {
 		ref, ns := resourceRef(f.Resource.Location)
 		r := map[string]any{
-			"source": "cigua", "policy": string(f.DetectionID), "rule": f.Title, "category": "AI posture",
+			"source": source(f), "policy": string(f.DetectionID), "rule": f.Title, "category": "AI posture",
 			"severity": severity(f.Severity), "result": "fail", "scored": true, "message": f.Message,
 			"timestamp":  map[string]any{"seconds": now.Unix(), "nanos": int64(0)},
 			"properties": map[string]any{"remediation": f.Remediation, "location": f.Resource.Location, "asset_kind": f.Resource.Kind},

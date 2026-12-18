@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -23,25 +24,37 @@ func TestImportFindings(t *testing.T) {
 	}
 	for name, tc := range map[string]struct {
 		in       ports.ImportedFinding
+		trust    bool // the operator passed --trust-ids (B617)
 		want     domain.DetectionID
 		severity domain.Severity
 		title    string
 	}{
-		"rule id in the catalog": {in: ports.ImportedFinding{RuleID: "CG-SC-001", Finding: domain.Finding{Severity: domain.SeverityLow}},
+		"rule id in the catalog, ids trusted": {in: ports.ImportedFinding{RuleID: "CG-SC-001", Finding: domain.Finding{Severity: domain.SeverityLow}}, trust: true,
 			want: "CG-SC-001", severity: domain.SeverityLow, title: "Pickle"},
+		"tag in the catalog, ids trusted": {in: ports.ImportedFinding{RuleID: "python.pickle.load", Tags: []string{"security", "CG-NOPE-001", "CG-SC-001"},
+			Finding: domain.Finding{Title: "pickle.load on untrusted data"}}, trust: true,
+			want: "CG-SC-001", severity: domain.SeverityCritical, title: "pickle.load on untrusted data"},
+		// B617: by default a log never says which Cigua detection a finding is.
+		"rule id in the catalog": {in: ports.ImportedFinding{RuleID: "CG-SC-001", Finding: domain.Finding{Severity: domain.SeverityLow}},
+			want: DetectionImported, severity: domain.SeverityLow, title: "CG-SC-001"},
 		"tag in the catalog": {in: ports.ImportedFinding{RuleID: "python.pickle.load", Tags: []string{"security", "CG-NOPE-001", "CG-SC-001"},
 			Finding: domain.Finding{Title: "pickle.load on untrusted data"}},
-			want: "CG-SC-001", severity: domain.SeverityCritical, title: "pickle.load on untrusted data"},
+			want: DetectionImported, severity: domain.SeverityMedium, title: "pickle.load on untrusted data"},
 		"no catalog id": {in: ports.ImportedFinding{RuleID: "B301", Tags: []string{"security"}, Finding: domain.Finding{Severity: domain.SeverityHigh}},
 			want: DetectionImported, severity: domain.SeverityHigh, title: "B301"},
 		"no catalog id and no severity": {in: ports.ImportedFinding{RuleID: "B302", Finding: domain.Finding{Title: "marshal.loads"}},
 			want: DetectionImported, severity: domain.SeverityMedium, title: "marshal.loads"},
-		"a source the tool claims is replaced": {in: ports.ImportedFinding{RuleID: "CG-PI-001", Finding: domain.Finding{Source: "guard"}},
+		"a source the tool claims is replaced": {in: ports.ImportedFinding{RuleID: "CG-PI-001", Finding: domain.Finding{Source: "guard"}}, trust: true,
 			want: "CG-PI-001", severity: domain.SeverityHigh, title: "Prompt injection"},
+		// B617: a log whose tool is named Cigua is as unsigned as any other.
+		"a forged id from a tool named Cigua": {in: ports.ImportedFinding{RuleID: "CG-AG-006", Tool: "Cigua", Finding: domain.Finding{Severity: domain.SeverityCritical}},
+			want: DetectionImported, severity: domain.SeverityCritical, title: "CG-AG-006"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			tc.in.Tool = "bandit\x1b[2J"
-			uc := &ImportFindings{Importer: importerOf(tc.in), Catalog: cat, Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
+			if tc.in.Tool == "" {
+				tc.in.Tool = "bandit\x1b[2J"
+			}
+			uc := &ImportFindings{Importer: importerOf(tc.in), Catalog: cat, Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, TrustIDs: tc.trust}
 			fs, err := uc.Import(context.Background(), strings.NewReader(""))
 			if err != nil || len(fs) != 1 {
 				t.Fatalf("got %+v, %v", fs, err)
@@ -50,7 +63,7 @@ func TestImportFindings(t *testing.T) {
 			if f.DetectionID != tc.want || f.Severity != tc.severity || f.Title != tc.title {
 				t.Errorf("got %s %s %q, want %s %s %q", f.DetectionID, f.Severity, f.Title, tc.want, tc.severity, tc.title)
 			}
-			if f.Source != "import/test/bandit\ufffd[2J" || f.Attributes["rule_id"] != tc.in.RuleID {
+			if !strings.HasPrefix(f.Source, "import/test/") || (tc.in.Tool == "Cigua") != (f.Source == "import/test/Cigua") || f.Attributes["rule_id"] != tc.in.RuleID {
 				t.Errorf("source %q, attributes %v: want import/test/ and the tool (capped), and the rule id", f.Source, f.Attributes)
 			}
 			if f.ID == "" || !f.Time.Equal(t0) || f.Action != domain.ActionFlag || f.Category == "" {
@@ -98,22 +111,28 @@ func TestImportedHardeningFindingsAreCompliance(t *testing.T) {
 		"posture category, a rule id in the catalog":   {withBoth, ports.ImportedFinding{RuleID: "CG-PI-001", Finding: posture}, DetectionImportedPosture},
 		"posture category, a tag in the catalog":       {withBoth, ports.ImportedFinding{RuleID: "C-0057", Tags: []string{"CG-PI-001"}, Finding: posture}, DetectionImportedPosture},
 		"posture category, catalog id, no CG-EXT-002":  {withoutPosture, ports.ImportedFinding{RuleID: "CG-PI-001", Finding: posture}, DetectionImported},
-		"no category, a rule id in the catalog (T248)": {withBoth, ports.ImportedFinding{RuleID: "CG-PI-001"}, "CG-PI-001"},
+		"no category, a rule id in the catalog (B617)": {withBoth, ports.ImportedFinding{RuleID: "CG-PI-001"}, DetectionImported},
 		"posture category, catalog without the id":     {withoutPosture, ports.ImportedFinding{RuleID: "C-0057", Finding: posture}, DetectionImported},
 	} {
-		t.Run(name, func(t *testing.T) {
-			uc := &ImportFindings{Importer: importerOf(tc.in), Catalog: tc.cat, Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
-			fs, err := uc.Import(context.Background(), strings.NewReader(""))
-			if err != nil || len(fs) != 1 {
-				t.Fatalf("got %+v, %v", fs, err)
-			}
-			if fs[0].DetectionID != tc.want {
-				t.Errorf("detection %s, want %s", fs[0].DetectionID, tc.want)
-			}
-			if fs[0].Title != "C-0057" && tc.in.RuleID == "C-0057" {
-				t.Errorf("title %q: the catalog title would say only %q", fs[0].Title, "imported")
-			}
-		})
+		for _, trust := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, trust %v", name, trust), func(t *testing.T) {
+				uc := &ImportFindings{Importer: importerOf(tc.in), Catalog: tc.cat, Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, TrustIDs: trust}
+				fs, err := uc.Import(context.Background(), strings.NewReader(""))
+				if err != nil || len(fs) != 1 {
+					t.Fatalf("got %+v, %v", fs, err)
+				}
+				want := tc.want
+				if trust && want == DetectionImported && tc.in.Finding.Category != domain.CategoryPosture && tc.in.RuleID == "CG-PI-001" {
+					want = "CG-PI-001" // --trust-ids keeps the id a log names (B617)
+				}
+				if fs[0].DetectionID != want {
+					t.Errorf("detection %s, want %s", fs[0].DetectionID, want)
+				}
+				if fs[0].Title != "C-0057" && tc.in.RuleID == "C-0057" {
+					t.Errorf("title %q: the catalog title would say only %q", fs[0].Title, "imported")
+				}
+			})
+		}
 	}
 }
 

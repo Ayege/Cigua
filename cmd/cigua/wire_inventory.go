@@ -238,7 +238,7 @@ func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	// Read before discovery too: a report that cannot be read stops the run.
-	hardening, err := importReports(ctx, env, kubescape.Importer{}, kubescapeReports)
+	hardening, err := importReports(ctx, env, kubescape.Importer{}, kubescapeReports, false)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2

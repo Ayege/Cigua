@@ -5,6 +5,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (B617)
+
+- `cigua import sarif` never keeps a Cigua detection id a log names: every
+  result is `CG-EXT-001` with the claimed id in `rule_id`, also for a log whose
+  tool is named Cigua (the log is unsigned), so a forged `CG-AG-006` raises no
+  SIEM rule or code-scanning rule keyed on a detection id. The new
+  `--trust-ids` flag (off by default; it trusts the file) keeps the old
+  mapping, for Cigua's own SARIF. A PolicyReport result of an imported
+  finding has its `import/...` source instead of `cigua`.
+
 ### Added (production support draft and roadmap rows, 2026-12-18)
 
 - `docs/production-support.md` (draft): deployment profiles, the rule for

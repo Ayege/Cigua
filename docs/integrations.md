@@ -487,13 +487,20 @@ cigua import sarif --format ocsf -o findings.jsonl tool.sarif
 cigua import sarif --fail-on high tool.sarif                 # exit 1 at high or above
 ```
 
-- **Detection id**: the first catalog id among the rule id and the tags
-  of the rule and the result (a rule tagged `CG-SC-001`, or Cigua's own
-  SARIF, keeps its id). Any other result is `CG-EXT-001` (Finding imported
-  from another tool, OCSF 2002), with the tool's rule id in the `rule_id` attribute.
+- **Detection id**: every result is `CG-EXT-001` (Finding imported from
+  another tool, OCSF 2002), with the tool's rule id in the `rule_id`
+  attribute, even when the log names a Cigua id (`CG-AG-006`) or its tool is
+  called Cigua: a log is unsigned and the name comes from the same file, so
+  no id it claims is kept (B617). `--trust-ids` (off by default) keeps today's
+  mapping instead: the first catalog id among the rule id and the tags of
+  the rule and the result, so Cigua's own SARIF round-trips. It **trusts the
+  file**: use it only for a log you wrote or fetched from a source you
+  verified, since any tool can then raise an alert, a SIEM rule or a code
+  scanning rule keyed on a Cigua detection id.
 - **Source**: always `import/sarif/<tool>` (the tool is the run's driver
   name), whatever the log says, so an imported finding is never taken for
-  one of Cigua's detectors.
+  one of Cigua's detectors. A PolicyReport result written for an imported
+  finding (`cigua posture --kubescape`) carries that source, not `cigua`.
 - **Severity**: Cigua's own `severity` property, else GitHub's
   `security-severity` (critical from 9.0, high from 7.0, medium from 4.0,
   low above 0), else the level: `error` high, `warning` (the default)

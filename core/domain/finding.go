@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Span marks a byte range in inspected content.
 type Span struct {
@@ -86,6 +89,13 @@ type Finding struct {
 	Remediation string
 	Attributes  map[string]string
 }
+
+// ImportSourcePrefix starts the Source of every finding another tool wrote
+// (app.ImportFindings sets it, whatever the file claims, B617).
+const ImportSourcePrefix = "import/"
+
+// Imported reports whether another tool wrote the finding.
+func (f Finding) Imported() bool { return strings.HasPrefix(f.Source, ImportSourcePrefix) }
 
 // AtLeast reports whether the finding's severity is >= min.
 func (f Finding) AtLeast(min Severity) bool { return f.Severity >= min }

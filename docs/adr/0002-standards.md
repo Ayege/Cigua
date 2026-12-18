@@ -52,9 +52,11 @@ tools wrote (and Cigua's own) into `domain.Finding`, behind the
   the level and `security-severity` mapping is read where it is written. It
   reads only 2.1.0, at most 128 MiB and 100,000 results a log, and refuses a
   log it cannot read whole rather than reading part of it (T248).
-- `app.ImportFindings` maps a result to the first catalog id its rule id or
-  tags name, else to `CG-EXT-001` (Finding imported from another tool), with
-  the tool's rule id in the `rule_id` attribute. The source is always
+- `app.ImportFindings` maps every result to `CG-EXT-001` (Finding imported
+  from another tool), with the tool's rule id in the `rule_id` attribute
+  (B617: a log is unsigned, so no id it names is kept; the operator's flag
+  `--trust-ids` maps the first catalog id its rule id or tags name, for
+  Cigua's own SARIF). The source is always
   `import/sarif/<tool>`, so an imported finding is never taken for one of
   Cigua's own detectors.
 - A result that reports no problem is left out: `kind` pass,

@@ -46,7 +46,7 @@ Generated from the `cigua` binary (`cigua help` and `cigua <command> -h`, built 
 | [`cigua findings`](#cigua-findings) | search stored findings (local store or a guard/worker API): cigua findings 'severity&gt;=high since:24h' |
 | [`cigua guard`](#cigua-guard) | local guard: inspect AI assistant / agent traffic to an LLM or MCP upstream |
 | [`cigua import kubescape`](#cigua-import-kubescape) | read a Kubescape JSON report (kubescape scan --format json) into Cigua findings, one per failed control (ADR-0073) |
-| [`cigua import sarif`](#cigua-import-sarif) | read another tool's SARIF 2.1.0 log into Cigua findings, mapped to the catalog (CG-EXT-001 when no id maps) |
+| [`cigua import sarif`](#cigua-import-sarif) | read another tool's SARIF 2.1.0 log into Cigua findings (CG-EXT-001; --trust-ids keeps a Cigua id the log names) |
 | [`cigua intel list`](#cigua-intel-list) | list cached advisories |
 | [`cigua intel sync`](#cigua-intel-sync) | refresh the threat-intel cache (OSV: vulnerable and malicious AI packages, MCP servers; --names: registry name lists) |
 | [`cigua inventory`](#cigua-inventory) | discover AI assets (paths, cluster, traffic, cloud) as a table, JSON or AI-BOM |
@@ -639,13 +639,14 @@ read a Kubescape JSON report (kubescape scan --format json) into Cigua findings,
 
 ## cigua import sarif
 
-read another tool's SARIF 2.1.0 log into Cigua findings, mapped to the catalog (CG-EXT-001 when no id maps)
+read another tool's SARIF 2.1.0 log into Cigua findings (CG-EXT-001; --trust-ids keeps a Cigua id the log names)
 
 | Flag | Default | Description |
 |---|---|---|
 | `-fail-on SEVERITY` |  | exit 1 when an imported finding is at or above this SEVERITY: info\|low\|medium\|high\|critical |
 | `-format FORMAT` | `"table"` | output FORMAT: table\|json\|ocsf\|sarif |
 | `-o FILE` |  | write findings to FILE instead of stdout |
+| `-trust-ids` |  | keep a Cigua detection id the file names (a CG-... rule id or tag) instead of CG-EXT-001: only for a file you trust, as the log is unsigned and any tool can name an id (B617) |
 
 ## cigua intel list
 

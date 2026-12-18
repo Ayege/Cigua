@@ -22,9 +22,13 @@ const DetectionImported domain.DetectionID = "CG-EXT-001"
 const DetectionImportedPosture domain.DetectionID = "CG-EXT-002"
 
 // ImportFindings brings the findings another tool wrote into Cigua's finding
-// model (Phase 13, B282). A finding takes the first catalog id its tool
-// names, its rule id and then its tags, or DetectionImported; a hardening
-// finding always takes DetectionImportedPosture (detection). It keeps the
+// model (Phase 13, B282). A finding is DetectionImported, or
+// DetectionImportedPosture for a hardening finding, whatever id its tool
+// names: a log is unsigned, and one that names CG-AG-006 would otherwise
+// pass for Cigua's own detection in the SIEM and in code scanning (B617).
+// With TrustIDs (the operator's word for the file, as for Cigua's own SARIF)
+// a finding takes the first catalog id its rule id and then its tags name
+// (detection). It keeps the
 // tool's rule id in the rule_id attribute. Its source is always
 // import/<format>/<tool>, whatever the tool claims, so an imported finding
 // never passes for one of Cigua's own detectors. Every text loses its format
@@ -36,6 +40,8 @@ type ImportFindings struct {
 	Catalog  *domain.Catalog
 	Clock    ports.Clock
 	IDs      ports.IDGen
+	// TrustIDs keeps the catalog id a log names. Off by default (B617).
+	TrustIDs bool
 }
 
 // Import reads r and returns its findings, the most severe first.
@@ -53,7 +59,7 @@ func (uc *ImportFindings) Import(ctx context.Context, r io.Reader) ([]domain.Fin
 		if (f.DetectionID == DetectionImported || f.DetectionID == DetectionImportedPosture) && f.Title == "" {
 			f.Title = x.RuleID // the catalog title would say only "imported"
 		}
-		f.Source = "import/" + uc.Importer.Format()
+		f.Source = domain.ImportSourcePrefix + uc.Importer.Format()
 		if x.Tool != "" {
 			f.Source += "/" + x.Tool
 		}
@@ -102,13 +108,16 @@ func CleanFindingText(f domain.Finding) domain.Finding {
 // (Kubescape's C-0057), so a report whose control id is a catalog id
 // (CG-PI-001) would otherwise pass a failed control off as a native detection
 // in the SIEM, a PolicyReport and anything keyed on the id (B530). Another
-// finding takes the first catalog id among its rule id and tags (T248), or
-// DetectionImported.
+// finding is DetectionImported, or with TrustIDs the first catalog id among
+// its rule id and tags (T248, B617).
 func (uc *ImportFindings) detection(x ports.ImportedFinding) domain.DetectionID {
 	if x.Finding.Category == domain.CategoryPosture {
 		if _, ok := uc.Catalog.Lookup(DetectionImportedPosture); ok {
 			return DetectionImportedPosture
 		}
+		return DetectionImported
+	}
+	if !uc.TrustIDs {
 		return DetectionImported
 	}
 	for _, n := range append([]string{x.RuleID}, x.Tags...) {

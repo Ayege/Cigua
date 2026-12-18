@@ -15,13 +15,43 @@ func TestImportSARIF(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
-	for _, want := range []string{"CG-SC-001", "CG-CODE-001", "CG-EXT-001", "import/sarif/Bandit", "src/load.py:12", "import/sarif/CodeQL", "5 findings imported"} {
+	// B617: no catalog id is kept by default, only with --trust-ids.
+	for _, want := range []string{"CG-EXT-001", "import/sarif/Bandit", "src/load.py:12", "import/sarif/CodeQL", "5 findings imported"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
 	}
-	if code, out := runCLI(t, "import", "sarif", "--fail-on", "high", "--format", "json", log); code != 1 || !strings.Contains(out, `"CG-SC-001"`) {
+	for _, not := range []string{"CG-SC-001", "CG-CODE-001"} {
+		if strings.Contains(out, not) {
+			t.Errorf("output holds %q without --trust-ids:\n%s", not, out)
+		}
+	}
+	code, out = runCLI(t, "import", "sarif", "--trust-ids", log)
+	for _, want := range []string{"CG-SC-001", "CG-CODE-001", "CG-EXT-001", "5 findings imported"} {
+		if code != 0 || !strings.Contains(out, want) {
+			t.Errorf("--trust-ids: exit %d, output lacks %q:\n%s", code, want, out)
+		}
+	}
+	if code, out := runCLI(t, "import", "sarif", "--fail-on", "high", "--format", "json", log); code != 1 || !strings.Contains(out, `"CG-EXT-001"`) {
 		t.Errorf("--fail-on high with a high finding: exit %d, want 1:\n%s", code, out)
+	}
+	if code, out := runCLI(t, "import", "kubescape", "--trust-ids", "x"); code != 2 || !strings.Contains(out, "trust-ids") {
+		t.Errorf("--trust-ids on kubescape: exit %d, want 2 (no such flag):\n%s", code, out)
+	}
+	// B617: a log from another scanner that names a native detection, under
+	// a tool named Cigua, forges no native id in OCSF or in re-exported SARIF.
+	dir0 := t.TempDir()
+	forged := filepath.Join(dir0, "forged.sarif")
+	doc := `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Cigua","rules":[{"id":"CG-AG-006","properties":{"tags":["CG-AG-006"]}}]}},` +
+		`"results":[{"ruleId":"CG-AG-006","level":"error","message":{"text":"x"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"a.py"}}}]}]}]}`
+	if err := os.WriteFile(forged, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []string{"ocsf", "sarif"} {
+		code, out := runCLI(t, "import", "sarif", "--format", format, forged)
+		if code != 0 || strings.Contains(out, `"uid":"CG-AG-006"`) || strings.Contains(out, `"id":"CG-AG-006"`) || !strings.Contains(out, "CG-EXT-001") {
+			t.Errorf("--format %s of a forged id: exit %d, want CG-EXT-001 only:\n%s", format, code, out)
+		}
 	}
 	dir := t.TempDir()
 	clean, bad := filepath.Join(dir, "clean.sarif"), filepath.Join(dir, "bad.sarif")

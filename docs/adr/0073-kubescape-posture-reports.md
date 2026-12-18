@@ -85,7 +85,7 @@ the SARIF of a cluster scan holds none of its findings, and
   id says: a hostile report whose control id is a Cigua id (`CG-PI-001`)
   still gives `CG-EXT-002`, with that id in `rule_id`, so it cannot forge a
   native detection in the SIEM, a PolicyReport or anything keyed on the id.
-  SARIF results keep `CG-EXT-001` and the catalog id a log names (T248).
+  SARIF results are `CG-EXT-001` whatever id a log names, unless `--trust-ids` (T248, B617).
 - The operator does not read Kubescape reports: in the cluster, Kubescape's
   own operator reports its results.
 

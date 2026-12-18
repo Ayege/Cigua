@@ -21,18 +21,24 @@ func init() { registry = append(registry, importCommands) }
 // importCommands has one command per FindingImporter (Phase 13, B282).
 func importCommands() []cli.Command {
 	return []cli.Command{
-		{Name: "import sarif", Summary: "read another tool's SARIF 2.1.0 log into Cigua findings, mapped to the catalog (CG-EXT-001 when no id maps)",
-			Run: runImport(sarif.Importer{})},
+		{Name: "import sarif", Summary: "read another tool's SARIF 2.1.0 log into Cigua findings (CG-EXT-001; --trust-ids keeps a Cigua id the log names)",
+			Run: runImport(sarif.Importer{}, true)},
 		{Name: "import kubescape", Summary: "read a Kubescape JSON report (kubescape scan --format json) into Cigua findings, one per failed control (ADR-0073)",
-			Run: runImport(kubescape.Importer{})},
+			Run: runImport(kubescape.Importer{}, false)},
 	}
 }
 
-func runImport(imp ports.FindingImporter) func(context.Context, *cli.Env, []string) int {
+// runImport runs one importer; ids says whether it has --trust-ids: a Kubescape
+// control id is never a Cigua id, so only the SARIF reader offers it (B617).
+func runImport(imp ports.FindingImporter, ids bool) func(context.Context, *cli.Env, []string) int {
 	return func(ctx context.Context, env *cli.Env, args []string) int {
 		fs := cli.Flags(env, "import "+imp.Format())
 		format := fs.String("format", "table", "output `FORMAT`: "+strings.Join(cli.FindingFormats, "|"))
 		output := fs.String("o", "", "write findings to `FILE` instead of stdout")
+		var trust *bool
+		if ids {
+			trust = fs.Bool("trust-ids", false, "keep a Cigua detection id the file names (a CG-... rule id or tag) instead of CG-EXT-001: only for a file you trust, as the log is unsigned and any tool can name an id (B617)")
+		}
 		var g gate
 		g.register(fs, "an imported finding")
 		files, err := cli.Parse(fs, args)
@@ -51,7 +57,7 @@ func runImport(imp ports.FindingImporter) func(context.Context, *cli.Env, []stri
 			fmt.Fprintln(env.Err, err)
 			return 2
 		}
-		findings, err := importReports(ctx, env, imp, files)
+		findings, err := importReports(ctx, env, imp, files, trust != nil && *trust)
 		if err != nil {
 			fmt.Fprintln(env.Err, err)
 			return 2
@@ -69,8 +75,8 @@ func runImport(imp ports.FindingImporter) func(context.Context, *cli.Env, []stri
 }
 
 // importReports reads every file with imp, through app.ImportFindings.
-func importReports(ctx context.Context, env *cli.Env, imp ports.FindingImporter, files []string) ([]domain.Finding, error) {
-	uc := &app.ImportFindings{Importer: imp, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{}}
+func importReports(ctx context.Context, env *cli.Env, imp ports.FindingImporter, files []string, trustIDs bool) ([]domain.Finding, error) {
+	uc := &app.ImportFindings{Importer: imp, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{}, TrustIDs: trustIDs}
 	var findings []domain.Finding
 	for _, name := range files {
 		got, err := importFile(ctx, uc, name)
