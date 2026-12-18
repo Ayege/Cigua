@@ -24,6 +24,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (Kubernetes and operations, 2026-12-17)
 
+- The guard's local store (`StoreDir`) no longer serializes requests: a `Put`
+  fsynced while holding the collection's lock, so every request (and every
+  query) waited one fsync after another, about 6 ms each; with 8 callers the
+  p50 was 48 to 80 ms against 6 to 8 ms for one. The fsync is now made after
+  the lock is released, and callers that wait for the same segment share one,
+  which covers every append made before it began. A `Put` still returns only
+  after an fsync that began after its last append, a failed fsync fails every
+  `Put` it was to cover (none retries on a later success), and `Close` and a
+  `Delete`'s rewrite sync what is waiting first, so the durability is the one
+  it was. 8 callers now measure p50 12 ms (2.0 to 2.4× one caller's p95 against
+  6×). `make perf-gate` has a `store` workload, a guard with `StoreDir`,
+  limited to 4× its one-caller p95 with 8 callers (B388).
 - `networkPolicies.ambient: true` (off by default) lets the chart's
   NetworkPolicies work in an Istio ambient namespace: an ingress rule for
   HBONE (TCP 15008, from any peer, which ztunnel authenticates) and for the

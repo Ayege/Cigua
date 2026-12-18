@@ -9,9 +9,16 @@
 //	guard   a chat request through the guard engine (parsing, normalization,
 //	        the detector fan-out and the OPA decision) with that detector as
 //	        its only one
+//	store   the same request through a guard with a local store (StoreDir),
+//	        which writes the request's decision to disk and returns once it
+//	        is on disk (B388)
 //
 // Every limit is a ratio to the grpc workload's p95 in the same round, never
 // an absolute time, so a slower or busier machine moves all three alike. The
+// store workload is bound by the disk's fsync, which no ratio to a gRPC call
+// tracks, so its limit is a ratio to itself: its p95 with several callers
+// over its p95 with one, in the same round (serialized, that is about the
+// number of callers; callers that share an fsync stay far below it). The
 // workloads run in interleaved rounds, first one caller at a time and then
 // several at once (a lock that serializes plugin calls shows there), and a
 // limit fails only when the median of the rounds' ratios is over it, so one
@@ -53,6 +60,9 @@ const (
 	baseline = "grpc"
 	plugin   = "plugin"
 	engine   = "guard"
+	// local is the guard with a local store; its limit is the scaling of
+	// its p95 with the callers, not a ratio to baseline.
+	local = "store"
 )
 
 // prompt is the text every workload inspects; body is the chat request the
@@ -67,8 +77,9 @@ func main() {
 	callers := flag.Int("concurrency", 8, "concurrent callers in the second half of each round")
 	maxPlugin := flag.Float64("max-plugin", 3, "limit on the plugin runtime's p95 over a bare gRPC call's")
 	maxGuard := flag.Float64("max-guard", 25, "limit on a guarded request's p95 over a bare gRPC call's")
+	maxStore := flag.Float64("max-store-scaling", 4, "limit on the store workload's p95 with -concurrency callers over its p95 with one (0: report only); about 6 when the callers' fsyncs run one after another, about 2 when they share one")
 	flag.Parse()
-	if err := run(os.Stdout, *rounds, *calls, *callers, map[string]float64{plugin: *maxPlugin, engine: *maxGuard}); err != nil {
+	if err := run(os.Stdout, *rounds, *calls, *callers, map[string]float64{plugin: *maxPlugin, engine: *maxGuard, local: *maxStore}); err != nil {
 		fmt.Fprintln(os.Stderr, "perfgate:", err)
 		os.Exit(1)
 	}
@@ -116,7 +127,13 @@ func run(w io.Writer, rounds, calls, callers int, limits map[string]float64) err
 func failures(rows []row) []string {
 	var out []string
 	for _, r := range rows {
-		if r.limit > 0 && r.ratio > r.limit {
+		switch {
+		case r.limit <= 0:
+		case r.workload == local:
+			if r.scale > r.limit {
+				out = append(out, fmt.Sprintf("%s with %d callers: p95 %.2f× its p95 with one caller, limit %.2f× (the callers wait for each other)", r.workload, r.callers, r.scale, r.limit))
+			}
+		case r.ratio > r.limit:
 			out = append(out, fmt.Sprintf("%s with %d caller(s): p95 %.2f× a bare gRPC call, limit %.2f×", r.workload, r.callers, r.ratio, r.limit))
 		}
 	}
@@ -172,6 +189,16 @@ func workloads(ctx context.Context) ([]workload, func(), error) {
 	if err := g.WaitReady(ctx, 15*time.Second); err != nil {
 		return fail(err)
 	}
+	// The same guard with a local store: the request's decision is written
+	// to dir/store and fsynced before the request returns (B388).
+	gs, err := wiring.BuildGuard(ctx, wiring.GuardOptions{PluginsFile: plugins, NoBuiltinDetectors: true, StoreDir: filepath.Join(dir, "store")})
+	if err != nil {
+		return fail(err)
+	}
+	undo = append(undo, gs.Close)
+	if err := gs.WaitReady(ctx, 15*time.Second); err != nil {
+		return fail(err)
+	}
 	client := pluginv1.NewDetectorClient(conn)
 	req := &pluginv1.DetectRequest{RequestId: "perf", Direction: pluginv1.Direction_DIRECTION_PROMPT, Content: []byte(prompt)}
 	content := domain.Content{Direction: domain.DirectionPrompt, Body: []byte(prompt)}
@@ -190,6 +217,13 @@ func workloads(ctx context.Context) ([]workload, func(), error) {
 			out := g.Engine.Request(ctx, guard.Meta{RequestID: "perf", Path: "/v1/chat/completions"}, body)
 			if out.Action != domain.ActionAllow {
 				return fmt.Errorf("the guard did not allow a clean request: %v %v", out.Action, out.Reasons)
+			}
+			return nil
+		}},
+		{local, func(ctx context.Context) error {
+			out := gs.Engine.Request(ctx, guard.Meta{RequestID: "perf", Path: "/v1/chat/completions"}, body)
+			if out.Action != domain.ActionAllow {
+				return fmt.Errorf("the guard with a store did not allow a clean request: %v %v", out.Action, out.Reasons)
 			}
 			return nil
 		}},
@@ -248,6 +282,7 @@ type row struct {
 	callers      int
 	p50, p95     time.Duration
 	ratio, limit float64
+	scale        float64 // the store workload's p95 over its p95 with one caller
 }
 
 // summarize turns the rounds into rows, one per workload and caller count:
@@ -259,15 +294,19 @@ func summarize(samples []sample, limits map[string]float64) []row {
 		workload       string
 		round, callers int
 	}
-	base := map[key]time.Duration{}
+	base, alone := map[key]time.Duration{}, map[int]time.Duration{} // by round, and for the store workload with one caller
 	for _, s := range samples {
 		if s.workload == baseline {
 			base[key{round: s.round, callers: s.callers}] = s.p95
+		}
+		if s.workload == local && s.callers == 1 {
+			alone[s.round] = s.p95
 		}
 	}
 	type group struct {
 		p50, p95 []time.Duration
 		ratios   []float64
+		scales   []float64
 	}
 	groups := map[key]*group{}
 	for _, s := range samples {
@@ -281,13 +320,16 @@ func summarize(samples []sample, limits map[string]float64) []row {
 		if b := base[key{round: s.round, callers: s.callers}]; b > 0 {
 			g.ratios = append(g.ratios, float64(s.p95)/float64(b))
 		}
+		if a := alone[s.round]; s.workload == local && s.callers > 1 && a > 0 {
+			g.scales = append(g.scales, float64(s.p95)/float64(a))
+		}
 	}
 	rows := make([]row, 0, len(groups))
 	for k, g := range groups {
 		rows = append(rows, row{workload: k.workload, callers: k.callers, p50: median(g.p50), p95: median(g.p95),
-			ratio: median(g.ratios), limit: limits[k.workload]})
+			ratio: median(g.ratios), limit: limits[k.workload], scale: median(g.scales)})
 	}
-	order := []string{baseline, plugin, engine}
+	order := []string{baseline, plugin, engine, local}
 	slices.SortFunc(rows, func(a, b row) int {
 		return cmp.Or(cmp.Compare(a.callers, b.callers), cmp.Compare(slices.Index(order, a.workload), slices.Index(order, b.workload)))
 	})
@@ -295,13 +337,16 @@ func summarize(samples []sample, limits map[string]float64) []row {
 }
 
 func report(w io.Writer, rows []row) {
-	fmt.Fprintf(w, "%-8s %-8s %10s %10s %10s %8s\n", "WORKLOAD", "CALLERS", "P50", "P95", "P95/GRPC", "LIMIT")
+	fmt.Fprintf(w, "%-8s %-8s %10s %10s %10s %8s %8s\n", "WORKLOAD", "CALLERS", "P50", "P95", "P95/GRPC", "SCALING", "LIMIT")
 	for _, r := range rows {
-		limit := "-"
+		limit, scaling := "-", "-"
 		if r.limit > 0 {
 			limit = fmt.Sprintf("%.2f", r.limit)
 		}
-		fmt.Fprintf(w, "%-8s %-8d %10s %10s %10.2f %8s\n", r.workload, r.callers, r.p50.Round(time.Microsecond), r.p95.Round(time.Microsecond), r.ratio, limit)
+		if r.scale > 0 {
+			scaling = fmt.Sprintf("%.2f", r.scale)
+		}
+		fmt.Fprintf(w, "%-8s %-8d %10s %10s %10.2f %8s %8s\n", r.workload, r.callers, r.p50.Round(time.Microsecond), r.p95.Round(time.Microsecond), r.ratio, scaling, limit)
 	}
 }
 

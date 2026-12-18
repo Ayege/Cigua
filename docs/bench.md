@@ -591,7 +591,14 @@ Phase 9 also added:
   moves every workload alike. A busy one raises the guard's ratio, since
   the guard does the most CPU work: 18× with every CPU taken by other
   processes, 22× at a load average four times the CPU count, still under
-  the limit. CI runs the gate alone, as one step of the `quality` job.
+  the limit. A fourth workload, `store` (B388), is the same request through a
+  guard with a local store (`StoreDir`), which writes the request's decision
+  and returns once it is fsynced. An fsync is a disk's, so its limit is a
+  ratio to itself: its p95 with 8 callers over its p95 with one, in the same
+  round, at most 4×. With the fsync made under the store's lock, so that the
+  callers waited one after another, it was 5.8 to 6.1× (p50 48 to 80 ms with
+  8 callers, 6 to 8 ms with one, on an Apple M2 Pro); callers that share an
+  fsync measure 2.0 to 2.4× (p50 12 ms). CI runs the gate alone, as one step of the `quality` job.
   Absolute throughput and latency stay with the load baseline
   ([operations.md](operations.md#load-baseline), `hack/load`). The gate is
   a Go harness rather than ghz: it also times the guard engine and the
