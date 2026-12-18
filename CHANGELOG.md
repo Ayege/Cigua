@@ -5,6 +5,19 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog close-out, 2026-12-18)
+
+- The backlog closes B415, B418, B561, B617, B626, B524, B400, B523, B424,
+  B507, B615, B616, B549 and B625, narrows B309 and B247 to their console
+  halves, and opens the rows the audits found: B641 (a shell given options
+  after `-c`), B642 (wrapper commands outside the launch reader's table),
+  B643 (tool-call attacks only CRS 932250 and 932260 caught), B644 (ordinary
+  pipelines still blocked), B653 (the open metrics port) and the decision row
+  B648 (HTML in a tool result on a default install). Open rows: 1 high, 11
+  medium, 22 low.
+- The first-release list ticks `make bench-gate`; the README's known gaps add
+  B643, B644 and B653.
+
 ### Added (guard deployment status, 2026-12-18)
 
 - ADR-0074 (decision O1): the guard reports how it is deployed on a
