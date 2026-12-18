@@ -41,7 +41,11 @@ moving dependencies of uneven quality.
      (`ports.WithDetectorDeadline`, cause `ports.ErrDetectorDeadline`), and
      a deadline of the caller's that ends first (a request deadline, or a
      `cigua bench` timeout, which sets no detector deadline) neither counts
-     nor resets. Since 2026-12-10 (B226) timeouts degrade a plugin only when
+     nor resets. Since 2026-12-17 (B345) calls that are not live traffic
+     (bench, guard bench, red-team campaigns; `ports.WithoutHealth`) are
+     outside health altogether, for every cause: they are not counted, do
+     not reset the counts or restore a degraded plugin, and are not held back
+     by one. Since 2026-12-10 (B226) timeouts degrade a plugin only when
      it is hung, not when it is slow: the fifth timeout starts a liveness
      check, a call with a few bytes and 10 s to answer (`AliveWithin`). An
      answer, an error status included, restarts the timeout count; no answer

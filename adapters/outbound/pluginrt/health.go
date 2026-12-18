@@ -29,7 +29,10 @@ import (
 // ResourceExhausted, OutOfRange), which answers at once and so costs no
 // latency to keep calling. Nor is a timeout at a deadline of the caller's
 // that ended before the detector's own (B85): a request deadline, or a
-// bench timeout shorter than the plugin's latency.
+// bench timeout shorter than the plugin's latency. Calls that are not live
+// traffic (bench, red-team campaigns) are outside health altogether
+// (ports.WithoutHealth, B345): they are not counted, do not reset the
+// counts and are not held back for a degraded plugin.
 //
 // Timeouts degrade a plugin only when it is hung, not when it is slow
 // (B226). Load slows a plugin past the detector deadline on small inputs

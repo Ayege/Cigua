@@ -53,6 +53,7 @@ type CampaignReport struct {
 
 // Run executes probes against target and gates against an optional baseline.
 func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.TargetAdapter, probes []domain.Probe, baseline *domain.Baseline) (CampaignReport, error) {
+	ctx = ports.WithoutHealth(ctx) // probes do not count for plugin health (B345)
 	c := domain.Campaign{ID: uc.IDs.NewID(), Target: target.Name(), Started: uc.Clock.Now()}
 	results := make([]domain.ProbeResult, len(probes))
 	n := uc.Concurrency

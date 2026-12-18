@@ -151,7 +151,8 @@ func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Conten
 	if !ok {
 		return ports.DetectResult{}, fmt.Errorf("unknown detector %q", name)
 	}
-	if !g.health.allow(name) {
+	measured := ports.OffTheLivePath(ctx) // bench, campaigns: outside plugin health (B345)
+	if !measured && !g.health.allow(name) {
 		return ports.DetectResult{}, fmt.Errorf("detector %s: %w", name, ErrDegraded)
 	}
 	resp, err := cl.Detect(ctx, detectRequest(c))
@@ -168,7 +169,7 @@ func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Conten
 	// caused the timeout (B181); or a deadline of the caller's ended first
 	// (B85). An uninspected report is the input's doing too (ADR-0046): it
 	// neither counts nor resets.
-	if !errors.Is(ctx.Err(), context.Canceled) {
+	if !measured && !errors.Is(ctx.Err(), context.Canceled) {
 		cause := causeOf(err, oversized(ref, len(c.Body)))
 		switch {
 		case cause == causeTimeout && callerDeadline(ctx):

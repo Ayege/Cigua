@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -324,5 +325,39 @@ func TestPercentile(t *testing.T) {
 		if !slices.Equal(tc.lat, in) {
 			t.Errorf("%s: the input was reordered", tc.name)
 		}
+	}
+}
+
+// B345: the calls a bench run makes are marked as off the live path, so a
+// runner does not count them for or against a plugin's health.
+func TestBenchCallsAreOffTheLivePath(t *testing.T) {
+	var live atomic.Int32
+	det := &fakes.Detectors{
+		Refs: []ports.DetectorRef{{Name: "kw", Version: "1", Detections: []domain.DetectionID{"CG-PI-001"}}},
+		Funcs: map[string]fakes.DetectorFunc{"kw": func(ctx context.Context, c domain.Content) (ports.DetectResult, error) {
+			if !ports.OffTheLivePath(ctx) {
+				live.Add(1)
+			}
+			return ports.DetectResult{}, nil
+		}},
+	}
+	if _, err := (&app.RunBench{Detectors: det, Clock: fakes.Clock{T: time.Unix(0, 0)}}).Run(context.Background(), "kw", benchSuite(), app.BenchOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := live.Load(); n != 0 {
+		t.Fatalf("%d bench calls were not marked off the live path", n)
+	}
+	suite := app.GuardBenchSuite{Name: "g", Version: "1", Samples: []app.GuardBenchSample{{ID: "a", DetectionID: "CG-PI-001", Positive: true}}}
+	eval := func(ctx context.Context, _ int) (domain.Action, error) {
+		if !ports.OffTheLivePath(ctx) {
+			live.Add(1)
+		}
+		return domain.ActionAllow, nil
+	}
+	if _, err := (&app.RunGuardBench{Clock: fakes.Clock{T: time.Unix(0, 0)}}).Run(context.Background(), "g", "", suite, eval, app.BenchOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := live.Load(); n != 0 {
+		t.Fatalf("%d guard bench exchanges were not marked off the live path", n)
 	}
 }

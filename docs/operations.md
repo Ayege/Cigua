@@ -277,7 +277,10 @@ To size a deployment:
      ADR-0046);
    - timeouts at a deadline of the caller's that ends before the detector
      deadline: a request deadline, or a `cigua bench --timeout` shorter
-     than the plugin's latency (B85).
+     than the plugin's latency (B85);
+   - calls that are not live traffic (`cigua bench`, `bench guard`, red-team
+     campaigns), whatever way they fail: they neither count nor reset, and
+     are not held back for a degraded plugin (B345).
 
    Timeouts degrade a plugin only when it is hung (B226): the fifth one
    starts a liveness check, a call with a few bytes (`cigua liveness check`,
