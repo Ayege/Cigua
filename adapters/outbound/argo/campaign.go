@@ -36,6 +36,11 @@ const (
 	ExecutorServiceAccount = "cigua-redteam-executor"
 )
 
+// PluginTLSDir is where a campaign's client certificate Secret is mounted
+// (spec.pluginTLSSecret, B558): the plugins file's tls block names tls.crt,
+// tls.key and ca.crt in it.
+const PluginTLSDir = "/etc/cigua/plugin-tls"
+
 // DefaultImage is the cigua image used when the campaign does not set one
 // (the CLI; the operator passes its -campaign-default-image).
 var DefaultImage = "ghcr.io/ayege/cigua:latest"
@@ -108,6 +113,8 @@ func CheckCampaign(c *v1alpha1.RedTeamCampaign) error {
 	switch {
 	case (s.Target == "") == !plugin:
 		return errors.New("set exactly one of target and targetPlugin")
+	case s.PluginTLSSecret != "" && s.JudgePluginsConfigMap == "":
+		return errors.New("pluginTLSSecret is the certificate of the plugins file's tls block: set judgePluginsConfigMap")
 	case plugin && s.JudgePluginsConfigMap == "":
 		return errors.New("targetPlugin is an entry of the plugins file: set judgePluginsConfigMap")
 	case api == "bedrock" && !plugin && s.AWSCredentialsSecret == "":
@@ -186,6 +193,17 @@ func WorkflowSpec(c *v1alpha1.RedTeamCampaign) map[string]any {
 		args = append(args, "--plugins", "/etc/cigua/plugins/plugins.yaml")
 		mounts = append(mounts, map[string]any{"name": "plugins", "mountPath": "/etc/cigua/plugins", "readOnly": true})
 		volumes = append(volumes, map[string]any{"name": "plugins", "configMap": map[string]any{"name": s.JudgePluginsConfigMap}})
+	}
+	if s.PluginTLSSecret != "" {
+		// The client certificate for mTLS to the plugins (B558): the three
+		// keys cert-manager writes, read-only, from a Secret of this
+		// namespace; none of it is an environment variable or an argument.
+		mounts = append(mounts, map[string]any{"name": "plugin-tls", "mountPath": PluginTLSDir, "readOnly": true})
+		items := make([]any, 0, 3)
+		for _, k := range []string{"tls.crt", "tls.key", "ca.crt"} {
+			items = append(items, map[string]any{"key": k, "path": k})
+		}
+		volumes = append(volumes, map[string]any{"name": "plugin-tls", "secret": map[string]any{"secretName": s.PluginTLSSecret, "items": items}})
 	}
 	mounts = append(mounts, map[string]any{"name": "tmp", "mountPath": "/tmp"})
 	container := map[string]any{

@@ -98,5 +98,9 @@ expect refuse rt-http-no-body "$(rt rt-http-no-body 'api: http')" "set bodyTempl
 expect refuse rt-secret-on-openai "$(rt rt-secret-on-openai 'awsCredentialsSecret: aws')" "apply to api bedrock only"
 expect refuse rt-template-on-openai "$(rt rt-template-on-openai 'bodyTemplate: "{}"')" "apply to api http only"
 expect refuse rt-secret-on-plugin "$(rtp rt-secret-on-plugin 'targetPlugin: my-agent, judgePluginsConfigMap: plugins, api: bedrock, awsCredentialsSecret: aws')" "apply to api bedrock only"
+# B558: the campaign's client certificate Secret needs the plugins file, and is a name.
+expect accept rt-plugin-cert "$(rtp rt-plugin-cert 'targetPlugin: my-agent, judgePluginsConfigMap: plugins, pluginTLSSecret: campaign-client')"
+expect refuse rt-cert-no-file "$(rt rt-cert-no-file 'pluginTLSSecret: campaign-client')" "set judgePluginsConfigMap"
+expect refuse rt-cert-bad-name "$(rtp rt-cert-bad-name 'targetPlugin: my-agent, judgePluginsConfigMap: plugins, pluginTLSSecret: "../x"')" "should match"
 [ $fail -eq 0 ] || { echo "==> CRD rules: FAIL"; exit 1; }
 echo "==> CRD rules: PASS"

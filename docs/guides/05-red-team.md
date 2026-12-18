@@ -396,7 +396,13 @@ names (a Secret with the keys `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`,
 and optionally `AWS_SESSION_TOKEN`). An `api: http` target needs `bodyTemplate`
 and takes `responsePath`, and `targetPlugin` takes the place of `target` and `api`
 to send the probes through a TargetAdapter plugin of the plugins file in
-`judgePluginsConfigMap`; the commented lines of the example show each. If you
+`judgePluginsConfigMap`; the commented lines of the example show each.
+A plugin that needs mTLS (the chart's default) also needs the campaign's own
+client certificate: `pluginTLSSecret` names a Secret of the campaign's
+namespace with `tls.crt`, `tls.key` and `ca.crt` (a cert-manager Certificate's
+Secret), which the workflow mounts read-only in `/etc/cigua/plugin-tls`. Point
+the `tls` block of the plugins file at those three files, and let the plugin
+accept the certificate's identity in its `CIGUA_TLS_CLIENTS`. If you
 apply the `RedTeamCampaign` itself in a cluster, the Cigua operator does the
 rendering and writes each run's result back into the resource's status.
 A campaign without `schedule` runs once and runs again when you change

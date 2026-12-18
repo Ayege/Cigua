@@ -2,6 +2,7 @@ package argo
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"maps"
 	"os"
 	"reflect"
@@ -113,6 +114,45 @@ func TestWorkflowRunsATargetAdapterPlugin(t *testing.T) {
 	}
 }
 
+// B558: a campaign that reaches a plugin over mTLS gets the certificate of
+// the plugins file's tls block from a Secret, mounted read-only (only the
+// three keys cert-manager writes), never as an environment variable or an
+// argument.
+func TestWorkflowMountsThePluginClientCertificate(t *testing.T) {
+	spec := WorkflowSpec(&v1alpha1.RedTeamCampaign{Spec: v1alpha1.RedTeamCampaignSpec{
+		TargetPlugin: "my-agent", JudgePluginsConfigMap: "plugins", PluginTLSSecret: "campaign-client"}})
+	tpl := spec["templates"].([]any)[0].(map[string]any)["container"].(map[string]any)
+	var mount map[string]any
+	for _, m := range tpl["volumeMounts"].([]any) {
+		if m := m.(map[string]any); m["mountPath"] == PluginTLSDir {
+			mount = m
+		}
+	}
+	if mount == nil || mount["readOnly"] != true {
+		t.Fatalf("mounts %v: want %s read-only", tpl["volumeMounts"], PluginTLSDir)
+	}
+	var vol map[string]any
+	for _, v := range spec["volumes"].([]any) {
+		if v := v.(map[string]any); v["name"] == mount["name"] {
+			vol = v
+		}
+	}
+	want := map[string]any{"secretName": "campaign-client", "items": []any{
+		map[string]any{"key": "tls.crt", "path": "tls.crt"}, map[string]any{"key": "tls.key", "path": "tls.key"}, map[string]any{"key": "ca.crt", "path": "ca.crt"}}}
+	if !reflect.DeepEqual(vol["secret"], want) {
+		t.Errorf("volume %v, want a secret %v", vol, want)
+	}
+	if b, _ := json.Marshal(spec); strings.Contains(string(b), "BEGIN") || tpl["env"] != nil {
+		t.Errorf("the certificate reached the workflow as a value: env %v", tpl["env"])
+	}
+	// Without the field there is no mount.
+	for _, m := range container(v1alpha1.RedTeamCampaignSpec{TargetPlugin: "a", JudgePluginsConfigMap: "p"})["volumeMounts"].([]any) {
+		if m.(map[string]any)["mountPath"] == PluginTLSDir {
+			t.Errorf("a client certificate is mounted without pluginTLSSecret")
+		}
+	}
+}
+
 // B464: AWS credentials and the API key reach the container only as
 // environment variables from a Secret; no value of the spec and no argument
 // carries a credential, and the body template is encoded for Argo.
@@ -188,6 +228,8 @@ func checkCampaignCases(t *testing.T) map[string]bool {
 		{"a template for openai", v1alpha1.RedTeamCampaignSpec{Target: "http://t", BodyTemplate: "{}"}, "api http only"},
 		{"AWS credentials for a plugin", v1alpha1.RedTeamCampaignSpec{TargetPlugin: "a", JudgePluginsConfigMap: "p", API: "bedrock", AWSCredentialsSecret: "aws"}, "api bedrock only, without targetPlugin"},
 		{"a template for a plugin", v1alpha1.RedTeamCampaignSpec{TargetPlugin: "a", JudgePluginsConfigMap: "p", API: "http", BodyTemplate: "{}"}, "api http only, without targetPlugin"},
+		{"a client certificate with its plugins file", v1alpha1.RedTeamCampaignSpec{TargetPlugin: "a", JudgePluginsConfigMap: "p", PluginTLSSecret: "c"}, ""},
+		{"a client certificate without a plugins file", v1alpha1.RedTeamCampaignSpec{Target: "http://t", PluginTLSSecret: "c"}, "set judgePluginsConfigMap"},
 		{"a response path for a plugin", v1alpha1.RedTeamCampaignSpec{TargetPlugin: "a", JudgePluginsConfigMap: "p", ResponsePath: "a"}, "api http only"},
 	} {
 		err := CheckCampaign(&v1alpha1.RedTeamCampaign{Spec: tc.spec})
