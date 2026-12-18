@@ -138,7 +138,7 @@ that `cigua ui` printed.
 
 The overview answers "does anything need me, and how protected are we?"
 
-![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button; beside it, posture at 0% with 1 high and 3 medium failing checks; below, no findings in the last 7 days yet, coverage at 28 of 64 detections with 36 not measured, and the riskiest assets led by the github MCP server](../assets/guides/07-overview.png)
+![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button; beside it, posture at 0% with 1 high and 3 medium failing checks; below, no findings in the last 7 days yet, coverage at 28 of 69 detections with 41 not measured, and the riskiest assets led by the github MCP server](../assets/guides/07-overview.png)
 
 **Needs attention** is the largest panel: one line per thing a person
 should act on, most urgent first, each with a button to the page that
@@ -237,7 +237,7 @@ Bench scorecard against the quality target of its category in
 rate ≤ 1%): **meets target**,
 **below target**, **not measured** or **deterministic**.
 
-![Coverage page: 27 meet target, 1 deterministic, 0 below target, 36 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
+![Coverage page: 27 meet target, 1 deterministic, 0 below target, 41 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
 
 Filter by **Status: not measured** and **Severity: high** to find the gaps
 that matter most. Open an id to see its OWASP and MITRE ATLAS mappings, the

@@ -80,7 +80,7 @@ OUT="$(page /)"
 contains "Needs attention 1 item Urgent 1 critical or high posture check fails"
 contains "All clear: no tool call waits for approval and no agent is quarantined."
 contains "Posture 0 % 0 of 4 posture checks pass"
-contains "Coverage 36 not measured 28 of 64 detections meet target or are rule-based"
+contains "Coverage 41 not measured 28 of 69 detections meet target or are rule-based"
 contains "Riskiest assets All assets github MCP server 1 failing check High"
 contains "Finish setup"
 lacks "Gaps to close"
@@ -124,7 +124,7 @@ shot tool-calls tool-calls 900
 step "9. check detectors, coverage and routes"
 OUT="$(page /detectors)"
 contains "Meets target 27"
-contains "Not measured 40"
+contains "Not measured 41"
 contains "CG-PI-002 Jailbreak attempt"
 shot detectors detectors
 

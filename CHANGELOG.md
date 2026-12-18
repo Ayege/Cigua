@@ -2015,6 +2015,18 @@ updated or age out (one TTL). Audit consumers will see `.unknown` actions.
 - `core/app.SplitQuery` and `JoinQuery` split a query into the terms
   `Parse` reads and write them back. The console uses them for chips. The
   query language is unchanged.
+- **Activity** is a timeline by day: each decision is a sentence with a kind
+  icon, runs of three or more like events of one actor fold into one line, a
+  volume chart sits above it, and an event opens in a side panel with its
+  explanation (including the parent and root session lines of B472).
+  Findings and Activity share one query bar (tabs, chips, "+ Filter", time
+  range). The events main added since the redesign was written are named in
+  plain words and attributed to Cigua, not to the agent: `quarantine_ended`
+  (another quarantine still holds the agent), response playbook runs, dry
+  runs and rate-limited runs, `scan_failed`, and delegated A2A calls.
+- The console's page tests count the catalog (ids, not measured) instead of
+  pinning 64 ids and 61 not measured, and the console guide and its
+  screenshots follow the 69 ids.
 - No API, field meaning, finding or rule id, or approval permission
   changed.
 
