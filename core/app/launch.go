@@ -18,7 +18,9 @@ import (
 // -Command and env (B199), PowerShell -EncodedCommand, sudo and doas
 // (B244), and the package managers' own runners: npm exec, pnpm dlx, yarn
 // dlx and bun x (B224), and their create commands: npm init and create,
-// pnpm create, yarn create and bun create (B416).
+// pnpm create, yarn create and bun create (B416), and the commands that run
+// the command after them: exec, command, time, coproc, nohup, nice, timeout,
+// setsid and cmd's call (B561 audit).
 // Flow control reads the files a command line writes with the same
 // tokenizer and launchers (shellwrites.go, B244).
 
@@ -103,7 +105,7 @@ func Launches(command string, args []string) (out []Launch, whole bool) {
 			}
 			start, pre := c.words, c.writes
 			if sh {
-				start = commandStart(c.words)
+				start = pwshAssigned(commandStart(c.words))
 				pre = slices.Concat(c.words[:len(c.words)-len(start)], c.writes)
 			}
 			if len(start) == 0 {
@@ -147,6 +149,31 @@ func Launches(command string, args []string) (out []Launch, whole bool) {
 	}
 	walk(command, args, nil, nil, strings.Join(append([]string{command}, args...), " "), 0, false)
 	return out, whole
+}
+
+// pwshAssigned drops a PowerShell assignment before the command whose
+// output it takes ($x = npx ..., $env:X += npx ..., $x=npx ...; B561 audit).
+// In a POSIX shell $x = npx runs the command $x names, so npx is read there
+// too, the safe way.
+func pwshAssigned(words []string) []string {
+	if len(words) == 0 || len(words[0]) < 2 || words[0][0] != '$' {
+		return words
+	}
+	name, val, inline := strings.Cut(words[0][1:], "=")
+	for _, c := range name {
+		if !isASCIILetter(c) && c != '_' && c != ':' && (c < '0' || c > '9') {
+			return words
+		}
+	}
+	switch {
+	case inline && val != "":
+		return append([]string{val}, words[1:]...)
+	case inline:
+		return words[1:]
+	case len(words) > 1 && strings.HasSuffix(words[1], "=") && len(words[1]) <= 3:
+		return words[2:] // =, +=, -=, *=, /=, %=, ??=
+	}
+	return words
 }
 
 // npxCall returns the command line npx runs with -c or --call, read as npx
@@ -812,6 +839,10 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 		}
 		return nil, "", false
 	}
+	if _, ok := prefixCommands[name]; ok { // the words that run the command after them (B561 audit)
+		words = prefixed(prefixCommands[name], args)
+		return words, name, len(words) > 0
+	}
 	switch name {
 	case "cmd":
 		// cmd [/s] [/q] [/d] ... /c|/k command line
@@ -900,6 +931,51 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 		}
 	}
 	return nil, "", false
+}
+
+// prefixCommand is a command that runs the command after it: the flags
+// whose value is the next word, the flags with which it runs none, and the
+// operands before the command.
+type prefixCommand struct {
+	values, none []string
+	operands     int
+}
+
+// prefixTime is the time command and reserved word.
+const prefixTime = "time"
+
+// prefixCommands are a shell's exec, command, time and coproc (bash's
+// reserved words time and coproc), cmd's call, and nohup, nice, timeout
+// (timeout DURATION command) and setsid. command -v and -V name a command
+// and run none.
+var prefixCommands = map[string]prefixCommand{"exec": {values: []string{"-a"}}, "command": {none: []string{"-v", "-V"}},
+	prefixTime: {values: []string{"-f", "--format", "-o", "--output"}}, "coproc": {}, "nohup": {}, "setsid": {}, "call": {},
+	"nice":    {values: []string{"-n", "--adjustment"}},
+	"timeout": {values: []string{"-s", "--signal", "-k", "--kill-after"}, operands: 1}}
+
+// prefixed returns the command line a prefix command p runs with args; nil
+// when it runs none.
+func prefixed(p prefixCommand, args []string) []string {
+	operands := p.operands
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "--":
+			if rest := args[i+1:]; len(rest) > operands {
+				return rest[operands:]
+			}
+			return nil
+		case slices.Contains(p.none, a):
+			return nil
+		case slices.Contains(p.values, a):
+			i++
+		case len(a) > 1 && a[0] == '-':
+		case operands > 0:
+			operands--
+		default:
+			return args[i:]
+		}
+	}
+	return nil
 }
 
 // sudoValueFlags are the sudo and doas flags whose value is the next word.

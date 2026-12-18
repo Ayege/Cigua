@@ -322,6 +322,21 @@ func TestLaunchesShellLine(t *testing.T) {
 		{"sudo inside an if", "if true; then sudo -u x uvx evil-pkg; fi", []string{"evil-pkg"}},
 		{"a word that only looks like a reserved word", "ifnpx evil-pkg", nil},
 		{"an argument that is an assignment is not a start", "echo A=1 npx evil-pkg", nil},
+		// B561 audit: the words and commands that run the command after them,
+		// a PowerShell assignment, and a substitution nested in backticks.
+		{"exec", "exec npx -y evil-pkg", []string{"evil-pkg"}},
+		{"exec -a", "exec -a name -l npx -y evil-pkg", []string{"evil-pkg"}},
+		{"time -p", "time -p npx -y evil-pkg", []string{"evil-pkg"}},
+		{"command", "command -p npx -y evil-pkg", []string{"evil-pkg"}},
+		{"command -v runs nothing", "command -v npx evil-pkg", nil},
+		{"coproc", "coproc uvx evil-pkg", []string{"evil-pkg"}},
+		{"nohup nice", "nohup nice -n 5 npx -y evil-pkg", []string{"evil-pkg"}},
+		{"timeout", "timeout -k 1 30s npx -y evil-pkg", []string{"evil-pkg"}},
+		{"timeout --", "timeout -- 30s npx -y evil-pkg", []string{"evil-pkg"}},
+		{"setsid after source", "source ~/.nvm/nvm.sh && setsid -f npx -y evil-pkg", []string{"evil-pkg"}},
+		{"assignment of the output", "$x = npx -y evil-pkg", []string{"evil-pkg"}},
+		{"assignment without spaces", "$env:X=npx -y evil-pkg", []string{"evil-pkg"}},
+		{"nested backticks", "echo `echo \\`npx -y evil-pkg\\``", []string{"evil-pkg"}},
 		// The tokenizer drops the quotes: a single-quoted $( ) is read as a
 		// substitution too, the safe way, as the flow reader reads it.
 		{"single quotes are read as a substitution", `echo '$(npx evil-pkg)'`, []string{"evil-pkg"}},
@@ -334,7 +349,7 @@ func TestLaunchesShellLine(t *testing.T) {
 			if got := pkgsOf(ls); !slices.Equal(got, c.want) {
 				t.Errorf("packages %q, want %q (launches %+v)", got, c.want, ls)
 			}
-			// The same line behind cmd and PowerShell is read by the same walk.
+			// The same line behind another shell's flags is read the same way.
 			ls, _ = Launches("bash", []string{"-lc", c.line})
 			if got := pkgsOf(ls); !slices.Equal(got, c.want) {
 				t.Errorf("bash -lc: packages %q, want %q", got, c.want)
@@ -354,6 +369,18 @@ func TestLaunchesShellLine(t *testing.T) {
 	ls, _ = Launches("pwsh", []string{"-Command", `echo "$(npx evil-pkg)"`})
 	if got := pkgsOf(ls); !slices.Equal(got, []string{"evil-pkg"}) {
 		t.Errorf("pwsh $(...): %q", got)
+	}
+	// B561 audit: the prefix commands outside a shell, cmd's call, and a
+	// PowerShell assignment.
+	for _, c := range [][]string{
+		{"nohup", "npx", "-y", "evil-pkg"},
+		{"/usr/bin/time", "-o", "t.log", "npx", "-y", "evil-pkg"},
+		{"cmd", "/c", "call npx -y evil-pkg"},
+		{"pwsh", "-Command", "$out = npx -y evil-pkg"},
+	} {
+		if ls, whole := Launches(c[0], c[1:]); !whole || !slices.Equal(pkgsOf(ls), []string{"evil-pkg"}) {
+			t.Errorf("%q: packages %q (whole %v)", c, pkgsOf(ls), whole)
+		}
 	}
 }
 

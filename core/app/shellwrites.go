@@ -118,13 +118,27 @@ func isAssignment(w string) bool {
 // substitutions are the words that hold a command substitution, $(...) or
 // `...`, which the shell runs before the command. Outside quotes the
 // tokenizer splits one at its parentheses or backticks; a double-quoted one
-// ("$(curl ...)") stays in its word and is read again.
+// ("$(curl ...)") stays in its word and is read again. An escaped backtick
+// is a word's text, so a substitution nested in backticks (an escaped
+// backtick inside a backtick substitution) leaves its words split at their
+// spaces: a word with an odd number of backticks is read with the words up
+// to the next such one (B561 audit).
 func substitutions(words []string) []string {
 	var out []string
-	for _, w := range words {
-		if strings.Contains(w, "$(") || strings.Contains(w, "`") {
-			out = append(out, w)
+	for i := 0; i < len(words); i++ {
+		w := words[i]
+		if !strings.Contains(w, "$(") && !strings.Contains(w, "`") {
+			continue
 		}
+		if strings.Count(w, "`")%2 == 1 {
+			for j := i + 1; j < len(words); j++ {
+				if strings.Count(words[j], "`")%2 == 1 {
+					w, i = strings.Join(words[i:j+1], " "), j
+					break
+				}
+			}
+		}
+		out = append(out, w)
 	}
 	return out
 }

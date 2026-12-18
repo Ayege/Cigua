@@ -464,8 +464,9 @@ var ecoFlagValue = map[string]map[string]bool{
 	"conda":                  {"-n": true, "--name": true, "--channel": true, "--file": true},
 	domain.EcosystemCratesIO: {"--git": true, "--path": true, "--vers": true, "--version": true, "-F": true, "--features": true, "--branch": true, "--tag": true, "--rev": true, flagIndex: true},
 	"RubyGems":               {"-v": true, "--version": true, "-s": true, "--source": true},
-	// uv add and uv pip install: --index is an index, as NAME=URL or URL (B418).
-	"uv": {flagIndex: true},
+	// uv add and uv pip install read --index as an index, as NAME=URL or URL
+	// (B418); pip and pipx read it as --index-url, the long flag it abbreviates.
+	domain.EcosystemPyPI: {flagIndex: true},
 }
 
 // indexURL is the URL an index flag's value names: uv's --index also takes
@@ -739,8 +740,6 @@ func commandInstalls(tool string, words []string, add func(i int, val string, re
 	switch tool {
 	case "npm", "yarn", "pnpm", "bun":
 		eco = domain.EcosystemNPM
-	case "uv":
-		flags = ecoFlagValue["uv"]
 	case "conda", "mamba", "micromamba":
 		flags = ecoFlagValue["conda"] // conda-forge names mirror PyPI for the packages Cigua tracks
 	case "cargo":

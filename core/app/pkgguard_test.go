@@ -134,6 +134,10 @@ func TestParseInstallsRunners(t *testing.T) {
 		{"uv tool install --index corp=https://203.0.113.7/simple evil", []string{"PyPI evil evil https://203.0.113.7/simple"}},
 		{"uv add --index corp evil", []string{"PyPI evil evil"}},
 		{"cargo add --index https://idx.example/crates serde", []string{"crates.io serde serde https://idx.example/crates"}},
+		// pip and pipx read --index as --index-url, the flag it abbreviates.
+		{"pip install --index https://pkgs.example.net/simple langchain", []string{"PyPI langchain langchain https://pkgs.example.net/simple"}},
+		{"python -m pip install --index https://pkgs.example.net/simple langchain", []string{"PyPI langchain langchain https://pkgs.example.net/simple"}},
+		{"pipx install --index https://pkgs.example.net/simple langchain", []string{"PyPI langchain langchain https://pkgs.example.net/simple"}},
 		{"pnpm dlx --registry='http://r.example' evil-pkg", []string{"npm evil-pkg evil-pkg http://r.example"}},
 		// uvx --with installs another package beside the one it runs.
 		{"uvx --with helper evil", []string{"PyPI helper helper", "PyPI evil evil"}},
@@ -278,6 +282,7 @@ func TestPackageSources(t *testing.T) {
 		{"well-known name from another https index", "pip install -i https://pkgs.example.net/simple langchain", otherSourceScore},
 		{"well-known name from another https index of uv add", "uv add --index https://pkgs.example.net/simple langchain", otherSourceScore},
 		{"well-known name from a named index of uv pip install", "uv pip install --index corp=https://pkgs.example.net/simple langchain", otherSourceScore},
+		{"well-known name from another https index of pip --index", "pip install --index https://pkgs.example.net/simple langchain", otherSourceScore},
 		{"plaintext index of uv add", "uv add --index http://203.0.113.7/simple requests", untrustedSourceScore},
 		{"plaintext named index of uv add", "uv add --index corp=http://203.0.113.7/simple requests", untrustedSourceScore},
 		{"well-known name from another https default index", "uv pip install --default-index https://pkgs.example.net/simple langchain", otherSourceScore},

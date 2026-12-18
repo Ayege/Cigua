@@ -327,6 +327,8 @@ func TestWindowsLaunchersUnwrapped(t *testing.T) {
 		{"sh -c assignment", server("sh", "-c", "FOO=1 npx -y evil-pkg"), []string{"CG-SC-010 "}, nil},
 		{"sh -c substitution in quotes", server("sh", "-c", `echo "$(npx -y evil-pkg)"`), []string{"CG-SC-010 "}, nil},
 		{"sh -c backticks", server("sh", "-c", "echo `npx -y evil-pkg`"), []string{"CG-SC-010 "}, nil},
+		{"sh -c exec", server("sh", "-c", "source ~/.nvm/nvm.sh && exec npx -y evil-pkg"), []string{"CG-SC-010 "}, nil},
+		{"nohup", server("nohup", "uvx", "evil-pkg"), []string{"CG-SC-010 "}, nil},
 		{"sh -c pinned inside an if", server("sh", "-c", "if true; then npx -y evil-pkg@1.2.3; fi"), []string{"CG-SC-004 medium"}, []string{"CG-SC-010"}},
 		{"sh -c 33 commands before the package", server("sh", "-c", strings.Repeat("true; ", 33)+"npx -y evil-pkg"), []string{"CG-SC-004 high"}, nil},
 		{"five nested sh -c", server("sh", "-c", nest(4)), []string{"CG-SC-004 high"}, nil},

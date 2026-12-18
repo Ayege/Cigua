@@ -19,7 +19,9 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   install` and in a requirements block), not as a direct install of a
   package named `simple`: a well-known name installed from another index is
   reported (`CG-CODE-003`), a plaintext index is named by its URL, and the
-  packages after the flag keep their index (T128, B418).
+  packages after the flag keep their index (T128, B418). pip and pipx read
+  `--index URL` as `--index-url`, the flag it abbreviates, and so does the
+  guard now (B418 audit).
 - The MCP launch reader reads a launch inside a shell line as the flow
   reader reads one: past `if`/`then`/`do`/`{`/`!` and `A=1` before a
   command, and in command substitutions (`$(...)`, backticks, also
@@ -28,7 +30,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   more than 32 commands or 4 launchers deep is no longer dropped without a
   word: `app.Launches` says it stopped early, the agent-config scanner
   reports it as `CG-SC-004` (high), and the inventory marks the server
-  `launch_unread` (T133, B561).
+  `launch_unread` (T133, B561). The commands that run the command after
+  them are unwrapped too, in a shell line and as the server's command:
+  `exec`, `command` (not `-v`), `time`, `coproc`, `nohup`, `nice`,
+  `timeout`, `setsid` and cmd's `call`; so are a PowerShell assignment
+  (`$x = npx ...`) and a substitution nested in backticks, in the launch
+  reader and the flow reader (T133, T204, B561 audit).
 
 ### Added (plan for live tests and model training, 2026-12-18)
 
