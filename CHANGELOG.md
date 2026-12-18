@@ -5,6 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (SARIF, 2026-12-17)
+
+- Each SARIF result now carries `security-severity` for its own finding's
+  severity (9.5 critical, 8.0 high, 5.5 medium, 3.0 low), not only the rule
+  for the catalog default, so findings that keep their own severity
+  (CG-EXT-001 from Kubescape or a SARIF import) rank as they are in GitHub. An
+  info finding under a rule that has a score gets 0.0, so that it is not shown
+  at the rule's (B540).
+
 ### Fixed (explain views, 2026-12-17)
 
 - `cigua decisions --format explain`, the console's record page and the Scan
