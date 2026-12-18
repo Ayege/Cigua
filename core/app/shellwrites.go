@@ -18,8 +18,10 @@ const maxWrites = 32
 // redirection, through tee (also behind sudo, and PowerShell's Tee-Object)
 // or by a command that writes the file it is given (writers, B374), in the
 // line itself and in the command lines of the launchers it runs (sh -c,
-// cmd /c, PowerShell -Command), up to maxUnwrapDepth levels (B244), each
-// file once and at most maxWrites. whole is false when the line writes more
+// cmd /c, PowerShell -Command) and of its command substitutions ($(...),
+// `...`, also double-quoted), up to maxUnwrapDepth levels (B244), past the
+// reserved words and assignments before a command (if, then, do, {, A=1),
+// each file once and at most maxWrites. whole is false when the line writes more
 // files or nests more launchers than that: the files returned are then not
 // all it writes, and the caller fails closed. The line is read with no escape
 // character, so a Windows path keeps its backslashes. Devices (/dev/null,
@@ -43,25 +45,82 @@ func commandWrites(line string) (out []string, whole bool) {
 	walk = func(words []string, depth int) {
 		for _, c := range split(words) {
 			add(c.writes...)
-			if len(c.words) == 0 {
-				continue
+			// The command lines it runs: a launcher's, and those of the
+			// command substitutions in its assignments, redirections and,
+			// unless it is a launcher (whose line is read whole), arguments.
+			start := commandStart(c.words)
+			var nested [][]string
+			for _, s := range substitutions(append(slices.Clip(c.words[:len(c.words)-len(start)]), c.writes...)) {
+				nested = append(nested, commandWords(s, '\\', true))
 			}
-			name, args := CommandName(c.words[0]), c.words[1:]
-			if name == "tee" || name == "tee-object" {
-				add(teeFiles(args)...)
-			} else if inner, _, ok := unwrap(name, args); ok {
-				if depth == maxUnwrapDepth {
-					whole = false
-					return
+			if len(start) > 0 {
+				name, args := CommandName(start[0]), start[1:]
+				if inner, _, ok := unwrap(name, args); ok {
+					nested = append(nested, inner)
+				} else {
+					if name == "tee" || name == "tee-object" {
+						add(teeFiles(args)...)
+					} else {
+						add(writtenBy(name, args)...)
+					}
+					for _, s := range substitutions(start) {
+						nested = append(nested, commandWords(s, '\\', true))
+					}
 				}
-				walk(inner, depth+1)
-			} else {
-				add(writtenBy(name, args)...)
+			}
+			if len(nested) > 0 && depth == maxUnwrapDepth {
+				whole = false
+				return
+			}
+			for _, n := range nested {
+				walk(n, depth+1)
 			}
 		}
 	}
 	walk(commandWords(line, 0, true), 0)
 	return out, whole
+}
+
+// shellPrefixes are the reserved words a POSIX shell reads before the
+// command they precede: `if x; then curl ...; fi` runs curl.
+var shellPrefixes = map[string]bool{"if": true, "then": true, "else": true, "elif": true, "while": true, "until": true, "do": true, "!": true, "{": true}
+
+// commandStart drops what a POSIX shell reads before a command's name: its
+// reserved words and variable assignments (`A=1 curl ...`).
+func commandStart(words []string) []string {
+	for len(words) > 0 && (shellPrefixes[words[0]] || isAssignment(words[0])) {
+		words = words[1:]
+	}
+	return words
+}
+
+// isAssignment reports a POSIX variable assignment: name=value, the name a
+// letter or _ followed by letters, digits or _.
+func isAssignment(w string) bool {
+	name, _, ok := strings.Cut(w, "=")
+	if !ok || name == "" || name[0] >= '0' && name[0] <= '9' {
+		return false
+	}
+	for _, c := range name {
+		if !isASCIILetter(c) && c != '_' && (c < '0' || c > '9') {
+			return false
+		}
+	}
+	return true
+}
+
+// substitutions are the words that hold a command substitution, $(...) or
+// `...`, which the shell runs before the command. Outside quotes the
+// tokenizer splits one at its parentheses or backticks; a double-quoted one
+// ("$(curl ...)") stays in its word and is read again.
+func substitutions(words []string) []string {
+	var out []string
+	for _, w := range words {
+		if strings.Contains(w, "$(") || strings.Contains(w, "`") {
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // teeFiles are the files tee writes: its operands (GNU tee, and PowerShell's
@@ -356,7 +415,9 @@ var (
 func pythonWrites(code string) []string {
 	var out []string
 	for _, rx := range []*regexp.Regexp{pyOpen, pyWrite} {
-		for _, m := range rx.FindAllStringSubmatch(code, maxWrites+1) {
+		// Every match: repeats of one file are counted once (commandWrites),
+		// so a limit here would let them hide the file after them.
+		for _, m := range rx.FindAllStringSubmatch(code, -1) {
 			out = append(out, m[1])
 		}
 	}

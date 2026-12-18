@@ -25,8 +25,9 @@ import (
 // whatever the tool's class.
 
 // errUnreadWrites is returned for a command line that writes more than
-// maxWrites files or nests launchers deeper than maxUnwrapDepth: dummy writes
-// or wrappers must not hide the file that matters.
+// maxWrites files or nests launchers or command substitutions deeper than
+// maxUnwrapDepth: dummy writes or wrappers must not hide the file that
+// matters.
 var errUnreadWrites = errors.New("the command writes more files, or nests more launchers, than are read")
 
 // MarkWritten records the written locations of call when its facts f show

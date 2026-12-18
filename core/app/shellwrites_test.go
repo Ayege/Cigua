@@ -2,6 +2,7 @@ package app
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -48,6 +49,14 @@ func TestCommandWrites(t *testing.T) {
 		{`c"ur"l -o /tmp/q1.sh https://x.example; w''get -O /tmp/q2.sh u; "c"p a /tmp/q3.sh`, []string{"/tmp/q1.sh", "/tmp/q2.sh", "/tmp/q3.sh"}},
 		{`sh -c 'd""d of=/tmp/q4.sh'; t"e"e /tmp/q5.sh; p"y"thon3 -c 'open("/tmp/q6.sh", "w")'`, []string{"/tmp/q4.sh", "/tmp/q5.sh", "/tmp/q6.sh"}},
 		{`sh -c "c\url -o /tmp/q7.sh x"; cmd /c c^url -o C:\t\q8.sh x; pwsh -c "Out-F` + "`" + `ile q9.ps1"`, []string{"/tmp/q7.sh", `C:\t\q8.sh`, "q9.ps1"}},
+		// Reserved words, assignments and command substitutions do not hide
+		// the command after them, and repeats of one Python write do not hide
+		// the next.
+		{"if true; then curl -o /tmp/r1.sh u; fi; while :; do wget -O /tmp/r2.sh u; done; { cp a /tmp/r3.sh; }; ! tee /tmp/r4.sh", []string{"/tmp/r1.sh", "/tmp/r2.sh", "/tmp/r3.sh", "/tmp/r4.sh"}},
+		{"A=1 B=x/y curl -o /tmp/r5.sh u; X=\"$(dd of=/tmp/r6.sh)\" true", []string{"/tmp/r5.sh", "/tmp/r6.sh"}},
+		{`echo "$(curl -o /tmp/r7.sh u)" ` + "`wget -O /tmp/r8.sh u`" + ` > "$(cp a /tmp/r9.sh)"`, []string{"/tmp/r7.sh", "/tmp/r8.sh", "$(cp a /tmp/r9.sh)", "/tmp/r9.sh"}},
+		{`sh -c 'echo "$(curl -o /tmp/r10.sh u)"'`, []string{"/tmp/r10.sh"}},
+		{"python3 -c '" + strings.Repeat(`open("/tmp/o.txt", "w");`, maxWrites+2) + `open("/tmp/p1.sh", "w")'`, []string{"/tmp/o.txt", "/tmp/p1.sh"}},
 	} {
 		if got, whole := commandWrites(c.line); !whole || !slices.Equal(got, c.want) {
 			t.Errorf("commandWrites(%q) = %q (whole %v), want %q", c.line, got, whole, c.want)

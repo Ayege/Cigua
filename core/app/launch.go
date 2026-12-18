@@ -383,7 +383,8 @@ const redirMark = opMark + ">"
 // followed by the operator). esc is the escape character (^ for cmd, \ for
 // POSIX shells, ` for PowerShell, 0 for none); single quotes group only when
 // single is true (not in cmd). Outside quotes, &, &&, |, ||, ;, newlines and
-// parentheses are operators, and an output redirection (>, >>, >|, &>, &>>,
+// parentheses are operators, as is a backtick (command substitution) when
+// single quotes group and it is no escape, and an output redirection (>, >>, >|, &>, &>>,
 // N>, N>>, *> and >&file) is redirMark (B244). A duplication (2>&1, >&2,
 // >&-) writes no file and is dropped.
 func commandWords(line string, esc byte, single bool) []string {
@@ -435,7 +436,7 @@ func commandWords(line string, esc byte, single bool) []string {
 			i += end + 1
 		case c == ' ' || c == '\t' || c == '\r':
 			flush()
-		case c == '&' || c == '|' || c == ';' || c == '\n' || c == '(' || c == ')':
+		case c == '&' || c == '|' || c == ';' || c == '\n' || c == '(' || c == ')' || c == '`' && single && esc != '`':
 			flush()
 			op := string(c)
 			if (c == '&' || c == '|') && i+1 < len(line) && line[i+1] == c {

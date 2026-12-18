@@ -163,7 +163,13 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 	if facts.StoreError {
 		v.Reasons = append(v.Reasons, "flow state could not be read; every argument counts as untrusted (fail closed)")
 	}
-	if markErr != nil {
+	switch {
+	case errors.Is(markErr, errUnreadWrites):
+		// The files past the bound would not be marked, so dummy writes could
+		// hide the one that matters (B374).
+		v.Action = domain.ActionBlock
+		v.Reasons = append(v.Reasons, "flow control: this call's command line writes more files, or nests more launchers, than are read; blocked (fail closed)")
+	case markErr != nil:
 		// The written location could not be recorded: using it later would
 		// launder the untrusted values written there.
 		v.Action = domain.ActionBlock
