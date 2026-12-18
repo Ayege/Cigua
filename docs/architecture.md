@@ -172,7 +172,8 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
   ADR-0041) passes it for flow state, plans, A2A bindings and reasoning
   items and shares them across replicas; it bounds reasoning items
   store-wide with a counted index, one entry per agent, session and model
-  (ADR-0049 amendment 2). It writes with
+  (ADR-0049 amendment 2), and per agent identity with the same index in one
+  key per agent (amendment 3, `-reasoning-max-per-agent`). It writes with
   compare-and-swap, keys names and hashes with the deployment's HMAC key,
   and returns an error for a lost or forged record. Every store error fails
   closed in the core.

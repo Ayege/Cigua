@@ -112,12 +112,15 @@ type GuardOptions struct {
 	// to the agent, session and model whose reply carried them (B208,
 	// ADR-0049; on by default). ReasoningMaxItems bounds the live item
 	// hashes (default 200000; past it new items are not recorded, so a
-	// request that carries them is flagged); ReasoningTTL is how long an item
-	// is known after its last use (default 24h). A shared reasoning store
-	// must be opened with the same TTL and bound (B227).
-	NoReasoningBinding bool
-	ReasoningMaxItems  int
-	ReasoningTTL       time.Duration
+	// request that carries them is flagged); ReasoningMaxPerAgent bounds one
+	// agent identity over all its sessions and models (default 20000, B534);
+	// ReasoningTTL is how long an item is known after its last use (default
+	// 24h). A shared reasoning store must be opened with the same TTL and
+	// bounds (B227).
+	NoReasoningBinding   bool
+	ReasoningMaxItems    int
+	ReasoningMaxPerAgent int
+	ReasoningTTL         time.Duration
 	// Audit is the Phase 20 audit log the Scan API writes; quarantine
 	// releases by expiry and response playbook actions are recorded in it
 	// too (B82, Phase 18.6). Nil: none.
@@ -578,7 +581,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 			return nil, err
 		}
 		reasoning = &app.ReasoningBindings{Store: items, Clock: sys.Clock{}, Key: key,
-			TTL: o.ReasoningTTL, MaxItems: o.ReasoningMaxItems}
+			TTL: o.ReasoningTTL, MaxItems: o.ReasoningMaxItems, MaxPerAgent: o.ReasoningMaxPerAgent}
 	}
 	var metrics *guard.Metrics
 	if o.Registry != nil {

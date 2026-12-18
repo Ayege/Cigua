@@ -257,3 +257,46 @@ restarted replica knows every item), `TestReasoningBoundAcrossReplicas`,
 `TestReasoningItemsSharedAcrossGuards` (two guards on one shared store:
 an item one issued passes on the other; with per-process keys it was
 flagged).
+
+## Amendment 3 (2026-12-17): a bound per agent identity (B534)
+
+Decisions 6 and 3 of amendment 2 bound the items store-wide and per
+(agent, session, model), so one agent identity with many sessions or models
+could fill the store, and under a blocking profile the other agents' new
+conversations were flagged until the items expired (T262). Both stores now
+also bound the live items of one agent identity over all its sessions and
+models:
+
+1. **A third bound, `-reasoning-max-per-agent`.** Default 20,000 (a tenth
+   of the default store, so ten identities fill it, not one). The port's
+   `ReasoningItemLimits` gains `PerAgent`; a hash past it is refused with
+   `ports.ErrLimit`, as the per-key bound is, and the use case reports it
+   as `ErrReasoningKeyFull` (its message names both). Order of the checks:
+   per key, per agent, store-wide. A zero or negative value is refused, and
+   with `-flow-store=jetstream` every replica must use the same value.
+   A renewal of a live hash is never refused, and nothing live is evicted.
+2. **A per-agent counted index.** The memory store keeps a count per agent
+   next to its total. The JetStream store keeps key
+   `g.<mac(k, reasoning-agent, agent)>`, the counted index of decision 3 in
+   one key per agent: an entry per (agent, session, model) with its count
+   of live hashes and until when, summed over the agent. It is updated by
+   compare-and-swap before the store-wide index, so two replicas racing
+   cannot both pass the bound (`TestReasoningAgentBoundRaces`). Like the
+   store-wide index it over-counts and never under-counts: an entry never
+   shrinks while live, and one the store-wide bound then cut stays at the
+   larger count until it expires.
+3. **Renewal slack.** One key takes every conversation of an agent, so its
+   entries are written ttl/40 past what is needed and rewritten once per
+   slack, not on every record. An agent's items count for up to that slack
+   (36 minutes at 24h) past their expiry.
+4. **The record fits the message.** The index holds an entry per
+   conversation (20 bytes); a bound past what fits the server's message
+   size (about 52,000 at 1 MiB) is held to it.
+5. **Rotation.** The key's name depends on the HMAC key, so during a key
+   rotation grace window an agent's count restarts under the new key and
+   may reach the bound again, up to twice it until the old entries expire.
+
+Upgrade: an agent that keeps more than 20,000 live items (24h after the last
+use) now has its new items refused and its requests flagged `CG-AG-009`;
+raise `-reasoning-max-per-agent` for it. The chart does not pass the
+reasoning flags, so its deployments use the default.

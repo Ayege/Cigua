@@ -108,8 +108,13 @@ func TestReasoningBindings(t *testing.T) {
 	if uc.hash(enc) == other.hash(enc) || uc.hash(enc) == uc.hash(sig) {
 		t.Fatal("hashes must depend on the key and the item")
 	}
-	if st.lim.Max != 200000 || st.lim.PerKey != 4096 {
+	if st.lim.Max != 200000 || st.lim.PerKey != 4096 || st.lim.PerAgent != 20000 {
 		t.Fatalf("default limits: %+v", st.lim)
+	}
+	custom := &ReasoningBindings{Store: st, Clock: &stepClock{t: t0}, MaxItems: 10, MaxPerKey: 3, MaxPerAgent: 5}
+	_ = custom.Issue(ctx, "a", "s", "m", []domain.ReasoningItem{enc})
+	if want := (ports.ReasoningItemLimits{Max: 10, PerKey: 3, PerAgent: 5}); st.lim != want {
+		t.Fatalf("configured limits: %+v, want %+v", st.lim, want)
 	}
 }
 

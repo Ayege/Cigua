@@ -684,8 +684,8 @@ rewritten request carried it to the upstream (B466).
   after the owner's last use). Bindings are per replica, or shared with
   `-flow-store=jetstream` in the `<bucket>-a2a` bucket; then every replica
   must use the same `-a2a-max-bindings` and `-a2a-binding-ttl`. The guard
-  refuses a zero or negative value of either, and of `-reasoning-max-items`
-  and `-reasoning-ttl`, since 2026-12-11: a zero TTL used to keep the
+  refuses a zero or negative value of either, and of `-reasoning-max-items`,
+  `-reasoning-max-per-agent` and `-reasoning-ttl`, since 2026-12-11: a zero TTL used to keep the
   bindings out of the shared store without a word (B227). Store
   errors count in `cigua_flow_store_errors_total{op="a2a_get"|"a2a_bind"}`.
 - Sessions for flow control: the session id names the task, from a signed
@@ -716,7 +716,10 @@ rewritten request carried it to the upstream (B466).
   `-reasoning-bind` (default on), `-reasoning-max-items` (default 200,000
   live items, 4,096 per agent, session and model; past it new items are not
   recorded, so a request that carries one is flagged, and no live item is
-  evicted) and `-reasoning-ttl` (default 24h after the item's last use).
+  evicted), `-reasoning-max-per-agent` (default 20,000 live items of one
+  agent identity over all its sessions and models, so one identity cannot
+  fill the store for the others, B534) and `-reasoning-ttl` (default 24h
+  after the item's last use).
   Store errors count in
   `cigua_flow_store_errors_total{op="reasoning_record"|"reasoning_known"}`.
   With the memory store the items are per replica: a restart or another
@@ -724,7 +727,8 @@ rewritten request carried it to the upstream (B466).
   `-flow-store=jetstream` shares them in the `<bucket>-reasoning` bucket,
   keyed with the deployment's key, so another replica and a restarted one
   know them (B227, ADR-0049 amendment 2); then every replica must use the
-  same `-reasoning-max-items` and `-reasoning-ttl`, and a record NATS lost
+  same `-reasoning-max-items`, `-reasoning-max-per-agent` and `-reasoning-ttl`,
+  and a record NATS lost
   makes the check fail, so the profile's action applies. On the
   Scan API, `POST /v1/scan/message` takes `model` for a response scanned on
   its own; the items bind to it (default: the model the response names).

@@ -280,9 +280,11 @@ func (t tallies) encode() []byte {
 // key, which holds at most share live hashes (0: no bound). base of them,
 // the hashes id holds already, are counted whatever the bound; of the rest
 // it grants as many as fit. A live entry never shrinks, so a lost race over
-// id's record over-counts and never under-counts. It returns base plus the
-// hashes granted.
-func (b *bucketKV) tally(ctx context.Context, key string, id [8]byte, base, want int, until, now int64, share int) (int, error) {
+// id's record over-counts and never under-counts. An entry held until at
+// least until is left alone, and one written is held renew past until, so a
+// busy id rewrites the record once per renew (0: at every extension). It
+// returns base plus the hashes granted.
+func (b *bucketKV) tally(ctx context.Context, key string, id [8]byte, base, want int, until, now int64, share int, renew time.Duration) (int, error) {
 	var granted int
 	err := b.update(ctx, key, func(cur []byte, ok bool) ([]byte, error) {
 		t, err := decodeTallies(cur, ok)
@@ -308,7 +310,7 @@ func (b *bucketKV) tally(ctx context.Context, key string, id [8]byte, base, want
 		if n == 0 || n == counted && held.until >= until {
 			return nil, nil
 		}
-		t[id] = tally{count: uint32(n), until: max(until, held.until)} // #nosec G115 -- bounded by the per-key bound
+		t[id] = tally{count: uint32(n), until: max(until+int64(renew), held.until)} // #nosec G115 -- bounded by the per-key bound
 		return t.encode(), nil
 	})
 	return granted, err

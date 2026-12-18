@@ -19,6 +19,9 @@ type ReasoningItems struct {
 	mu    sync.Mutex
 	keys  map[domain.ReasoningKey]map[domain.ValueHash]time.Time
 	total int
+	// agents counts the hashes each agent holds over all its keys, expired
+	// ones included until a sweep, as total does.
+	agents map[string]int
 }
 
 var _ ports.ReasoningItemStore = (*ReasoningItems)(nil)
@@ -29,6 +32,7 @@ func (s *ReasoningItems) Record(_ context.Context, key domain.ReasoningKey, hash
 	defer s.mu.Unlock()
 	if s.keys == nil {
 		s.keys = map[domain.ReasoningKey]map[domain.ValueHash]time.Time{}
+		s.agents = map[string]int{}
 	}
 	exp := now.Add(ttl)
 	swept := false
@@ -42,6 +46,9 @@ func (s *ReasoningItems) Record(_ context.Context, key domain.ReasoningKey, hash
 		}
 		full := func() error {
 			if lim.PerKey > 0 && s.live(key, now) >= lim.PerKey {
+				return ports.ErrLimit
+			}
+			if lim.PerAgent > 0 && s.agents[key.Agent] >= lim.PerAgent {
 				return ports.ErrLimit
 			}
 			if lim.Max > 0 && s.total >= lim.Max {
@@ -63,6 +70,7 @@ func (s *ReasoningItems) Record(_ context.Context, key domain.ReasoningKey, hash
 		}
 		if _, ok := set[h]; !ok {
 			s.total++ // an expired hash still in the set was counted already
+			s.agents[key.Agent]++
 		}
 		set[h] = exp
 	}
@@ -100,6 +108,9 @@ func (s *ReasoningItems) sweep(now time.Time) {
 			if !now.Before(e) {
 				delete(set, h)
 				s.total--
+				if s.agents[k.Agent]--; s.agents[k.Agent] == 0 {
+					delete(s.agents, k.Agent)
+				}
 			}
 		}
 		if len(set) == 0 {

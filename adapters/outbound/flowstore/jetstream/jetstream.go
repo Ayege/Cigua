@@ -253,8 +253,10 @@ func Attach(ctx context.Context, nc *nats.Conn, cfg Config) (*Stores, error) {
 		}
 		// A key's items are one record: it must fit the server's message size.
 		perRecord := int((nc.MaxPayload() - itemHeader - tagLen) / itemLen)
+		// An agent's index holds an entry per key (B534).
+		agentEntries := int((nc.MaxPayload() - 1 - tagLen) / tallyLen)
 		s.Reasoning = newReasoningItems(kv(itemKV), cfg.Keys, cfg.ReasoningTTL, orInt(cfg.MaxReasoningItems, app.DefaultReasoningMaxItems),
-			orInt(cfg.MaxReasoningPerKey, app.DefaultReasoningMaxPerKey), perRecord)
+			orInt(cfg.MaxReasoningPerKey, app.DefaultReasoningMaxPerKey), perRecord, agentEntries)
 	}
 	return s, nil
 }

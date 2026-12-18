@@ -73,7 +73,8 @@ in five NATS JetStream key-value buckets ([ADR-0041](adr/0041-shared-flow-state.
    The NetworkPolicy opens TCP 4222 (`guard.flowStore.egressTo` narrows it).
    Every replica must use the same `-flow-max-sessions`, `-plan-max`,
    `-plan-ttl`, `-a2a-max-bindings`, `-a2a-binding-ttl`,
-   `-reasoning-max-items` and `-reasoning-ttl` (the chart passes the same
+   `-reasoning-max-items`, `-reasoning-max-per-agent` and `-reasoning-ttl`
+   (the chart passes the same
    values to every replica).
 4. Keep the guards' and NATS servers' clocks in sync (NTP). The buckets
    allow ttl/40 of skew (45 s for flow state).

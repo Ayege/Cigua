@@ -440,4 +440,40 @@ func ReasoningItems(t *testing.T, mk func() ports.ReasoningItemStore) {
 			t.Fatalf("expired hashes still count against the key: %v", err)
 		}
 	})
+	t.Run("an agent's limit counts all its keys, and only its own", func(t *testing.T) {
+		s := mk()
+		agentLim := ports.ReasoningItemLimits{Max: 8, PerKey: 3, PerAgent: 4}
+		session := func(agent, id string) domain.ReasoningKey {
+			return domain.ReasoningKey{Agent: agent, Session: id, Model: "m1"}
+		}
+		a1, a2, a3 := session(agent, "s1"), session(agent, "s2"), session(agent, "s3")
+		for _, c := range []struct {
+			key domain.ReasoningKey
+			hs  []domain.ValueHash
+			err error
+		}{
+			{a1, []domain.ValueHash{h(1), h(2), h(3)}, nil},
+			{a2, []domain.ValueHash{h(4)}, nil},
+			{a2, []domain.ValueHash{h(5)}, ports.ErrLimit},
+			{a3, []domain.ValueHash{h(6)}, ports.ErrLimit},
+			{session(otherAgent, "s1"), []domain.ValueHash{h(7), h(8)}, nil},
+		} {
+			if err := s.Record(ctx, c.key, c.hs, t0, ttl, agentLim); !errors.Is(err, c.err) {
+				t.Fatalf("Record %+v: want %v, got %v", c.key, c.err, err)
+			}
+		}
+		if got := known(t, s, a2, t0, h(4), h(5)); !eq(got, []bool{true, false}) {
+			t.Fatalf("a refused hash is known, or a live one was evicted: %v", got)
+		}
+		// Renewing a hash the agent holds is not a new hash.
+		if err := s.Record(ctx, a1, []domain.ValueHash{h(1)}, t0.Add(30*time.Minute), ttl, agentLim); err != nil {
+			t.Fatalf("renewal at the agent's limit: %v", err)
+		}
+		// Every hash has expired by t0+90m, and a store may count one for a
+		// renewal slack (ttl/40) past that.
+		later := t0.Add(2 * ttl)
+		if err := s.Record(ctx, a3, []domain.ValueHash{h(6), h(7)}, later, ttl, agentLim); err != nil {
+			t.Fatalf("expired hashes did not make room for the agent: %v", err)
+		}
+	})
 }

@@ -105,6 +105,70 @@ func TestReasoningBoundAcrossReplicas(t *testing.T) {
 	}
 }
 
+// B534: the per-agent bound holds across replicas and across racing
+// writers: sixteen conversations of one agent, recorded through two
+// replicas at once, fit exactly the agent's bound, while another agent's
+// conversation still records.
+func TestReasoningAgentBoundRaces(t *testing.T) {
+	ctx := context.Background()
+	bucket := freshBucket()
+	replicas := []*ReasoningItems{
+		reasoningReplica(t, bucket, Keys{Current: key1}, 0),
+		reasoningReplica(t, bucket, Keys{Current: key1}, 0),
+	}
+	const writers, bound = 16, 5
+	lim := ports.ReasoningItemLimits{PerAgent: bound}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	recorded := 0
+	for w := range writers {
+		key := domain.ReasoningKey{Agent: conv.Agent, Session: "s" + string(rune('a'+w)), Model: conv.Model}
+		wg.Go(func() {
+			err := replicas[w%2].Record(ctx, key, hashes(w, w+1), t0, time.Hour, lim)
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case err == nil:
+				recorded++
+			case !errors.Is(err, ports.ErrLimit):
+				t.Errorf("writer %d: %v", w, err)
+			}
+		})
+	}
+	wg.Wait()
+	if recorded != bound {
+		t.Fatalf("%d conversations of one agent recorded, want exactly %d", recorded, bound)
+	}
+	other := domain.ReasoningKey{Agent: "spiffe://x/b", Session: "s1", Model: conv.Model}
+	if err := replicas[0].Record(ctx, other, hashes(100, 101), t0, time.Hour, lim); err != nil {
+		t.Fatalf("another agent is held by the first one's bound: %v", err)
+	}
+	// What the agent holds expires at t0+1h and makes room (plus the
+	// renewal slack the counted index keeps).
+	later := t0.Add(time.Hour + 2*slack(time.Hour))
+	if err := replicas[1].Record(ctx, conv, hashes(200, 201), later, time.Hour, lim); err != nil {
+		t.Fatalf("expired hashes did not make room for the agent: %v", err)
+	}
+}
+
+// The agent index holds one entry per conversation, so its record must fit
+// the server's message size: a bound past that is held to it.
+func TestReasoningAgentBoundFitsTheMessage(t *testing.T) {
+	s := attach(t, Config{Bucket: freshBucket(), Keys: Keys{Current: key1}, ReasoningTTL: reasoningTTL}).Reasoning
+	if s.agentEntries <= 0 || s.agentEntries*tallyLen+1+tagLen > 1<<20 {
+		t.Fatalf("the agent index holds up to %d entries: past the default 1 MiB message", s.agentEntries)
+	}
+	if got := s.agentBound(ports.ReasoningItemLimits{PerAgent: 10 * s.agentEntries}); got != s.agentEntries {
+		t.Fatalf("a bound past the message is held to %d, got %d", s.agentEntries, got)
+	}
+	if got := s.agentBound(ports.ReasoningItemLimits{PerAgent: 7}); got != 7 {
+		t.Fatalf("a bound within the message stays: got %d", got)
+	}
+	if got := s.agentBound(ports.ReasoningItemLimits{}); got != 0 {
+		t.Fatalf("no bound stays none: got %d", got)
+	}
+}
+
 // The counted index counts the items a key holds, not its bound: ten
 // conversations of one item each fit a store of ten.
 func TestReasoningIndexCountsHeldItems(t *testing.T) {
@@ -140,7 +204,7 @@ func TestReasoningKeyReachesItsBound(t *testing.T) {
 		t.Fatalf("past its bound: want ErrLimit, got %v", err)
 	}
 	// The default bounds: 48 shards, each holding more than a key's bound.
-	d := newReasoningItems(nil, Keys{}, time.Hour, 200000, 4096, 1<<20)
+	d := newReasoningItems(nil, Keys{}, time.Hour, 200000, 4096, 1<<20, 1<<15)
 	if share := (200000 + d.shards - 1) / d.shards; d.shards != 48 || share < 4096 {
 		t.Fatalf("default bounds: %d shards of %d", d.shards, share)
 	}
