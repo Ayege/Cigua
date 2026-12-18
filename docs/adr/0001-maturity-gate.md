@@ -50,7 +50,8 @@ golangci-lint, goreleaser and similar, if permissively licensed and widely adopt
 
 ### What the gate checks
 
-- `go.mod` direct requires (indirect ones are owned by the direct dependency).
+- `go.mod` direct requires, and (amended 2026-12-17, B481) the modules
+  `go list -deps ./cmd/cigua-guard` links; see the amendment below.
 - `deploy/helm/*/Chart.yaml` dependency repositories.
 - `plugins/index.yaml` images: must be allowlisted **and** pinned by `@sha256`.
 - The allowlist itself: every `A-adr` (CNCF Incubating) line must name an
@@ -71,3 +72,33 @@ golangci-lint, goreleaser and similar, if permissively licensed and widely adopt
 - **Any OSS with a permissive license**: too much supply-chain risk for a
   security product.
 - **Manual review only**: does not scale and is not visible in CI.
+
+## Amendment (2026-12-17): the guard's transitive modules (B481)
+
+"Indirect ones are owned by the direct dependency" left the modules the
+guard actually links unreviewed: 71 of the 84 modules in the guard binary are
+transitive, among them `lestrrat-go/jwx`, `gobwas/glob` and `sirupsen/logrus`
+(through OPA), and a dependency that adds a module, as sigstore-go would with
+32 (ADR-0045 amendment 3), changed nothing the gate saw.
+
+The gate now runs one `go list -deps ./cmd/cigua-guard` and checks every
+module it prints, other than this one. A module passes when it is a direct
+require (checked as before), when a `go` prefix covers it (so every
+`k8s.io/`, `golang.org/x/`, `github.com/prometheus/`, ... module a
+Graduated project brings needs nothing new), or when the allowlist lists it.
+
+The allowlist lists it as `linked <module> T # via <direct dependency>`.
+We chose a list over "owned by the direct dependency" because ownership
+cannot be read from `go list`, and a prefix rule for a project would admit
+whatever that project adds next release: the point is that a new transitive
+module fails the build until a person adds its line, which is the review. A
+`linked` line matches its module path exactly (a new submodule, such as a
+new `go-openapi/swag/...` package, is a new line), and a line for a module
+the guard no longer links is a warning to drop it, not an error. A `go list`
+that fails fails the gate. Reviewing a line means: permissive license, a
+maintained project, and nothing that opens a connection or starts a process
+on the request path.
+
+Only `cmd/cigua-guard`, the process on the request path, is covered. The
+other binaries (`cigua`, the worker, the operator) link more modules and are
+not gated; widening the list to them is a new decision.
