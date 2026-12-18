@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -1406,8 +1405,17 @@ func bareHost(tok string, whole bool) string {
 		return ""
 	}
 	host := m[1]
-	if a, err := netip.ParseAddr(host); err == nil && a.Is4() {
+	if isIPv4(host) {
 		return host
+	}
+	if ip := ipv4Host(host); ip != host {
+		// Shorthand ("127.1", "0x7f.1") with no scheme: prose has many
+		// numbers like it (3.5/5, 1.2), so only a port or a path that is
+		// more than a number marks it as a host.
+		if m[2] != "" || strings.HasPrefix(m[3], "/") && strings.Trim(m[3], "/0123456789") != "" || m[3] == "/" {
+			return ip
+		}
+		return ""
 	}
 	tld := host[strings.LastIndexByte(host, '.')+1:]
 	switch {

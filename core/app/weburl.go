@@ -152,8 +152,18 @@ func splitAuthority(auth string) (user, pass, host, port string) {
 // last filling the bytes left ("127.1", "2130706433", "0x7f000001"), and a
 // trailing dot. Any other h is returned as it is: a host that ends in a
 // number but is no address ("1.2.3.4.5", "09.1.1.1") is refused by
-// browsers and looked up as a name by other clients.
+// browsers and looked up as a name by other clients. A host written in
+// fullwidth digits or with ideographic dots is mapped to ASCII first, as
+// the IDNA mapping of the WHATWG parser does (B375).
 func ipv4Host(h string) string {
+	if !isASCII(h) {
+		if folded := foldWide(h); folded != h {
+			if ip := ipv4Host(folded); isIPv4(ip) {
+				return ip
+			}
+		}
+		return h
+	}
 	s := strings.TrimSuffix(h, ".")
 	if last := s[strings.LastIndexByte(s, '.')+1:]; last == "" || last[0] < '0' || last[0] > '9' {
 		return h // the last label is no number: a name
@@ -176,6 +186,26 @@ func ipv4Host(h string) string {
 		}
 	}
 	return netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)}).String()
+}
+
+func isIPv4(s string) bool {
+	a, err := netip.ParseAddr(s)
+	return err == nil && a.Is4()
+}
+
+// foldWide maps the fullwidth ASCII forms (U+FF01 to U+FF5E) to ASCII and
+// the dots UTS 46 maps to "." (U+3002, U+FF0E, U+FF61), the part of the
+// IDNA mapping that makes an address of a host written in other characters.
+func foldWide(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= 0xFF01 && r <= 0xFF5E:
+			return r - 0xFEE0
+		case r == 0x3002 || r == 0xFF61:
+			return '.'
+		}
+		return r
+	}, s)
 }
 
 // ipv4Number reads one part of an IPv4 host as WHATWG does: "0x" then hex,
