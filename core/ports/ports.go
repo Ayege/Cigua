@@ -582,6 +582,17 @@ type SessionSeenStore interface {
 	FirstSeen(ctx context.Context, agent, session string, now time.Time, ttl time.Duration) (bool, error)
 }
 
+// PlaybookRunStore keeps the rate limit of response playbooks (B500, T113),
+// shared by the guard replicas that share the store. Admit applies
+// domain.PlaybookRuns.Admit to playbook's state for agent atomically: at
+// most maxRuns runs per window over every replica, and one trigger per agent
+// per window. A playbook's state ends with its window; the store keeps no
+// agent id, only keyed hashes. An error means the limit could not be read or
+// written; the caller does not run the playbook (fail closed).
+type PlaybookRunStore interface {
+	Admit(ctx context.Context, playbook, agent string, now time.Time, window time.Duration, maxRuns int) (domain.PlaybookAdmission, error)
+}
+
 // SessionStore keeps per-session features for assessment across turns
 // (ADR-0036): hashes, scores and times, never content (SEC-08).
 type SessionStore interface {

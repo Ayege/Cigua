@@ -345,6 +345,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   its id came from. Before, the content of those findings carried no session
   attribute, so the event and the finding's `session` attribute were empty
   (B527).
+- The rate limit of a `ResponsePlaybook` is shared by every guard replica
+  that shares the JetStream flow store: `rateLimit.maxRuns` per window and
+  one trigger per agent per window hold over all replicas, in one record of
+  a new bucket (`KV_cigua-flow-playbooks`, always created: **upgrade note:**
+  grant the guard's NATS user the stream before you upgrade). Before, N
+  replicas allowed N times `maxRuns`. A limit that cannot be read or written
+  stops the playbook (`playbook_limited`, outcome `failed`,
+  `cigua_flow_store_errors_total{op="playbook_admit"}`). With the memory
+  flow store the limit stays per replica (ADR-0041 amendment 8, T113, B500).
 
 ### Fixed (operator, quarantine, approvals and stores, 2026-12-17)
 

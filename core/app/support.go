@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -34,27 +33,6 @@ func (e storeErrors) wrap(err error, op string, onError func(string)) error {
 
 // toStrings keeps the strings of a JSON list (policy output, MCP config
 // args).
-// slidingWindow is a sliding-window rate limit: the times of the events it
-// admitted that are still within the window.
-type slidingWindow []time.Time
-
-// admit drops the times span or more before now and admits an event at now
-// when fewer than limit remain.
-func (w *slidingWindow) admit(now time.Time, span time.Duration, limit int) bool {
-	kept := (*w)[:0]
-	for _, t := range *w {
-		if now.Sub(t) < span {
-			kept = append(kept, t)
-		}
-	}
-	*w = kept
-	if len(kept) >= limit {
-		return false
-	}
-	*w = append(kept, now)
-	return true
-}
-
 func toStrings(v any) []string {
 	arr, _ := v.([]any)
 	out := make([]string, 0, len(arr))

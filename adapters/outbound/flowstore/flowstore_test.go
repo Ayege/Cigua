@@ -70,3 +70,17 @@ func TestFakeSessionsSeenContract(t *testing.T) {
 		return s, s
 	})
 }
+
+func TestPlaybookRunsContract(t *testing.T) {
+	flowstoretest.PlaybookRuns(t, func() (a, b ports.PlaybookRunStore) {
+		s := &flowstore.PlaybookRuns{}
+		return s, s
+	})
+}
+
+func TestFakePlaybookRunsContract(t *testing.T) {
+	flowstoretest.PlaybookRuns(t, func() (a, b ports.PlaybookRunStore) {
+		s := &fakes.PlaybookRuns{}
+		return s, s
+	})
+}

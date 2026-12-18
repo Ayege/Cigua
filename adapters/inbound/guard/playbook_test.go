@@ -56,7 +56,7 @@ func TestGuardPlaybookStopsAProbingAgent(t *testing.T) {
 			tickets, audit := &fakes.Notifier{}, &fakes.Auditor{}
 			playbook := domain.Playbook{Name: "probe", Detections: []domain.DetectionID{domain.DetectionProbing},
 				Agents: []string{"spiffe://acme.dev/ns/support/*"}, Quarantine: time.Hour, Ticket: "jira", Enforce: true}.WithDefaults()
-			pbs := &app.Playbooks{Source: func() []domain.Playbook { return []domain.Playbook{playbook} }, Quarantines: q,
+			pbs := &app.Playbooks{Source: func() []domain.Playbook { return []domain.Playbook{playbook} }, Quarantines: q, Runs: &fakes.PlaybookRuns{},
 				Tickets: tickets, Audit: audit, Clock: clock}
 			insp := &app.InspectContent{Detectors: &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "inj"}}, Funcs: map[string]fakes.DetectorFunc{"inj": injection}},
 				Policy:  &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleRuntimeDecision: thresholdPolicy}},

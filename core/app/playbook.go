@@ -18,8 +18,8 @@ import (
 //
 // An attacker who can make an agent trip a detection can trigger its
 // playbooks (T113), so a playbook acts at most MaxRuns times per Window and
-// once per agent per Window on this replica, never replaces a quarantine in
-// force, ends its quarantine by itself, and takes no action the audit log
+// once per agent per Window, over every replica that shares Runs (B500),
+// never replaces a quarantine in force, ends its quarantine by itself, and takes no action the audit log
 // refused to record. Playbooks decide nothing about the request itself:
 // the verdict stands as the profile decided it.
 type Playbooks struct {
@@ -35,30 +35,27 @@ type Playbooks struct {
 	// an action it refuses to record is not taken.
 	Audit ports.Auditor
 	Clock ports.Clock
+	// Runs keeps the rate limit: this replica's memory, or a store the
+	// replicas share. Without it, or when it fails, no playbook runs (fail
+	// closed): the limit is what stops an attacker from making the guard
+	// act on agents without end.
+	Runs ports.PlaybookRunStore
+	// OnError is told when Runs failed. Optional.
+	OnError func(op string)
 	// OnRun is told the outcome of every triggered playbook: run, dry_run,
 	// limited or failed. For metrics. Optional.
 	OnRun func(playbook, outcome string)
 
-	mu    sync.Mutex
-	state map[string]*playbookRuns
-	wg    sync.WaitGroup
-}
-
-// playbookRuns is one playbook's rate limit on this replica.
-type playbookRuns struct {
-	runs slidingWindow        // runs within the window
-	seen map[string]time.Time // agent -> when it was last run on or limited
+	wg sync.WaitGroup
 }
 
 const (
 	// playbookTimeout bounds one run's actions (audit, store, channel).
 	playbookTimeout = 30 * time.Second
-	// maxPlaybookSeen bounds the agents one playbook remembers; past it, a
-	// trigger for a new agent is counted as limited and not recorded.
-	maxPlaybookSeen = 4096
 )
 
 var (
+	errNoRunStore       = errors.New("no rate limit store is configured")
 	errNoKillSwitch     = errors.New("no kill switch is configured")
 	errNoTicketChannels = errors.New("no ticket channels are configured")
 )
@@ -69,16 +66,6 @@ const (
 	PlaybookDryRun  = "dry_run"
 	PlaybookLimited = "limited"
 	PlaybookFailed  = "failed"
-)
-
-// admission is what the rate limit lets a triggered playbook do.
-type admission int
-
-const (
-	admitSkip    admission = iota // already acted on this agent in the window
-	admitRun                      // run
-	admitLimited                  // over the limit: record it once
-	admitDropped                  // over the limit, and the agent cannot be remembered
 )
 
 // Observe runs the playbooks that verdict v on content c triggers. It does
@@ -99,11 +86,11 @@ func (uc *Playbooks) Observe(ctx context.Context, c domain.Content, v domain.Ver
 			}
 		}
 		now := uc.Clock.Now()
-		admitted := uc.admit(p, agent, now)
-		switch admitted {
-		case admitSkip:
+		admitted, aerr := uc.admit(ctx, p, agent, now)
+		switch {
+		case aerr == nil && admitted == domain.AdmitSkip:
 			continue
-		case admitDropped:
+		case aerr == nil && admitted == domain.AdmitDropped:
 			uc.outcome(p, PlaybookLimited)
 			continue
 		}
@@ -111,9 +98,15 @@ func (uc *Playbooks) Observe(ctx context.Context, c domain.Content, v domain.Ver
 			Route: c.Attributes["route"], RequestID: c.RequestID, Direction: c.Direction, Profile: v.Profile,
 			Detections: []domain.DetectionID{f.DetectionID}, Actor: p.Actor()}
 		switch {
-		case admitted == admitLimited:
+		case aerr != nil:
 			e.Kind, e.Action = domain.KindPlaybookLimited, domain.ActionAllow
-			e.Reasons = []string{fmt.Sprintf("%s fired, but the playbook reached its rate limit (%d runs per %v on this guard)", f.DetectionID, p.MaxRuns, p.Window)}
+			e.Reasons = []string{fmt.Sprintf("%s fired, but the playbook's rate limit could not be checked, so it did not run (fail closed): %v", f.DetectionID, aerr)}
+			uc.Decisions.Record(ctx, e)
+			uc.outcome(p, PlaybookFailed)
+			continue
+		case admitted == domain.AdmitLimited:
+			e.Kind, e.Action = domain.KindPlaybookLimited, domain.ActionAllow
+			e.Reasons = []string{fmt.Sprintf("%s fired, but the playbook reached its rate limit (%d runs per %v)", f.DetectionID, p.MaxRuns, p.Window)}
 			uc.Decisions.Record(ctx, e)
 			uc.outcome(p, PlaybookLimited)
 			continue
@@ -141,37 +134,18 @@ func (uc *Playbooks) Wait() {
 	}
 }
 
-// admit applies the rate limit of p for agent at now.
-func (uc *Playbooks) admit(p domain.Playbook, agent string, now time.Time) admission {
-	uc.mu.Lock()
-	defer uc.mu.Unlock()
-	if uc.state == nil {
-		uc.state = map[string]*playbookRuns{}
+// admit applies the rate limit of p for agent at now. A missing or failing
+// store is an error: the playbook does not run.
+func (uc *Playbooks) admit(ctx context.Context, p domain.Playbook, agent string, now time.Time) (domain.PlaybookAdmission, error) {
+	if uc.Runs == nil {
+		return 0, errNoRunStore
 	}
-	s := uc.state[p.Name]
-	if s == nil {
-		s = &playbookRuns{seen: map[string]time.Time{}}
-		uc.state[p.Name] = s
+	// A request that ends first does not fail the check, which the store bounds.
+	a, err := uc.Runs.Admit(context.WithoutCancel(ctx), p.Name, agent, now, p.Window, p.MaxRuns)
+	if err != nil && uc.OnError != nil {
+		uc.OnError("playbook_admit")
 	}
-	cutoff := now.Add(-p.Window)
-	if t, ok := s.seen[agent]; ok && t.After(cutoff) {
-		return admitSkip
-	}
-	if len(s.seen) >= maxPlaybookSeen {
-		for a, t := range s.seen {
-			if !t.After(cutoff) {
-				delete(s.seen, a)
-			}
-		}
-		if len(s.seen) >= maxPlaybookSeen {
-			return admitDropped
-		}
-	}
-	s.seen[agent] = now
-	if !s.runs.admit(now, p.Window, p.MaxRuns) {
-		return admitLimited
-	}
-	return admitRun
+	return a, err
 }
 
 // run takes the actions of an enforcing playbook and records the run.

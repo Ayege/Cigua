@@ -25,6 +25,7 @@ func probing(enforce bool) domain.Playbook {
 
 type playbookRig struct {
 	uc      *Playbooks
+	limits  *fakes.PlaybookRuns
 	clk     *fakes.Clock
 	q       *Quarantines
 	tickets *fakes.Notifier
@@ -38,7 +39,8 @@ func newPlaybookRig(pbs ...domain.Playbook) *playbookRig {
 	r := &playbookRig{clk: &fakes.Clock{T: t0}, tickets: &fakes.Notifier{}, audit: &fakes.Auditor{}, sink: &decisionSink{}, runs: map[string]int{}}
 	log := &DecisionLog{Publisher: r.sink, Clock: r.clk, IDs: &fakes.IDGen{}}
 	r.q = &Quarantines{Clock: r.clk, Decisions: log}
-	r.uc = &Playbooks{Source: func() []domain.Playbook { return pbs }, Quarantines: r.q, Tickets: r.tickets,
+	r.limits = &fakes.PlaybookRuns{}
+	r.uc = &Playbooks{Source: func() []domain.Playbook { return pbs }, Runs: r.limits, Quarantines: r.q, Tickets: r.tickets,
 		Decisions: log, Audit: r.audit, Clock: r.clk, OnRun: func(_, outcome string) {
 			r.mu.Lock()
 			defer r.mu.Unlock()
@@ -421,5 +423,34 @@ func TestPlaybookEventOfAToolCallDenialNamesTheSession(t *testing.T) {
 	}
 	if e.Session != "sess-7" {
 		t.Fatalf("playbook event session = %q, want sess-7", e.Session)
+	}
+}
+
+// B500: a rate limit store that fails, or is missing, stops the playbook
+// (fail closed) and says so; the run is counted as failed.
+func TestPlaybookWithoutItsRateLimitDoesNotRun(t *testing.T) {
+	for name, set := range map[string]func(r *playbookRig){
+		"store error": func(r *playbookRig) { r.limits.Err = errors.New("nats down") },
+		"no store":    func(r *playbookRig) { r.uc.Runs = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newPlaybookRig(probing(true))
+			set(r)
+			var failed []string
+			r.uc.OnError = func(op string) { failed = append(failed, op) }
+			r.observe(pbAgent, domain.DetectionProbing)
+			if _, held := r.q.Get(pbAgent); held || len(r.tickets.Sent["jira"]) != 0 {
+				t.Fatal("a playbook whose rate limit could not be checked acted")
+			}
+			e := r.event(domain.KindPlaybookLimited)
+			if e.Kind == "" || !strings.Contains(strings.Join(e.Reasons, " "), "fail closed") {
+				t.Fatalf("decision events %v, want one playbook_limited naming the failure", r.kinds())
+			}
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			if r.runs[PlaybookFailed] != 1 {
+				t.Fatalf("outcomes %v, want one failed", r.runs)
+			}
+		})
 	}
 }

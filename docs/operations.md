@@ -49,16 +49,18 @@ script when you upgrade Envoy (B300).
 ### Flow state across replicas (NATS JetStream)
 
 With `guard.flowStore.backend: jetstream`, every guard replica keeps flow
-state, plans, A2A bindings, encrypted reasoning items and session features
-in five NATS JetStream key-value buckets ([ADR-0041](adr/0041-shared-flow-state.md)):
+state, plans, A2A bindings, encrypted reasoning items, session features
+and the rate limit of response playbooks in six NATS JetStream key-value buckets ([ADR-0041](adr/0041-shared-flow-state.md)):
 
 1. Run NATS server 2.14 or later with JetStream on three servers (file
    storage). Give the guard a NATS user with JetStream API access to the
    streams `KV_cigua-flow`, `KV_cigua-flow-plans`, `KV_cigua-flow-a2a`
    (since 2026-12-10, B227; not created with `-a2a-bind=false`),
    `KV_cigua-flow-reasoning` (since 2026-12-11, B227; not created with
-   `-reasoning-bind=false`) and `KV_cigua-flow-sessions` (since 2026-12-10,
-   B24). The guard creates them with three replicas, allow_direct off and a
+   `-reasoning-bind=false`), `KV_cigua-flow-sessions` (since 2026-12-10,
+   B24) and `KV_cigua-flow-playbooks` (since 2026-12-17, B500; the rate limit
+   of response playbooks, always created, so grant the NATS user this stream
+   before you upgrade). The guard creates them with three replicas, allow_direct off and a
    TTL just past the label TTL (30 min), the plan TTL (8 h by default,
    `guard.plans.ttl`), the A2A binding TTL (24 h, `-a2a-binding-ttl`) and
    the reasoning item TTL (24 h, `-reasoning-ttl`); session records carry

@@ -1,12 +1,14 @@
 // Package flowstoretest is the contract every ports.ProvenanceStore,
 // ports.PlanStore, ports.A2ABindingStore, ports.ReasoningItemStore and
-// ports.SessionSeenStore implementation must pass (ADR-0040). Import it only
+// ports.SessionSeenStore and ports.PlaybookRunStore implementation must pass (ADR-0040). Import it only
 // from tests.
 package flowstoretest
 
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -22,6 +24,9 @@ var t0 = time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 
 // otherAgent is a second agent identity for the isolation checks.
 const otherAgent = "spiffe://x/b"
+
+// agent0 is an agent identity for the playbook checks.
+const agent0 = "spiffe://x/a"
 
 func h(b byte) domain.ValueHash { return domain.ValueHash{b} }
 
@@ -548,6 +553,122 @@ func SessionsSeen(t *testing.T, mk func() (a, b ports.SessionSeenStore)) {
 		wg.Wait()
 		if n := firsts.Load(); n != 1 {
 			t.Fatalf("%d of %d concurrent askers were told they were first, want exactly 1", n, askers)
+		}
+	})
+}
+
+// PlaybookRuns runs the PlaybookRunStore contract (B500). mk returns two
+// handles on one empty store, as two replicas see it.
+func PlaybookRuns(t *testing.T, mk func() (a, b ports.PlaybookRunStore)) {
+	ctx := context.Background()
+	const window = time.Hour
+	admit := func(t *testing.T, s ports.PlaybookRunStore, pb, agent string, at time.Time, maxRuns int) domain.PlaybookAdmission {
+		t.Helper()
+		got, err := s.Admit(ctx, pb, agent, at, window, maxRuns)
+		if err != nil {
+			t.Fatalf("Admit(%q, %q): %v", pb, agent, err)
+		}
+		return got
+	}
+
+	t.Run("the limit counts runs over every replica", func(t *testing.T) {
+		a, b := mk()
+		var got []domain.PlaybookAdmission
+		for i, agent := range []string{"spiffe://x/a1", "spiffe://x/a2", "spiffe://x/a3", "spiffe://x/a4"} {
+			got = append(got, admit(t, []ports.PlaybookRunStore{a, b}[i%2], "p", agent, t0.Add(time.Duration(i)*time.Second), 2))
+		}
+		want := []domain.PlaybookAdmission{domain.AdmitRun, domain.AdmitRun, domain.AdmitLimited, domain.AdmitLimited}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("admissions %v, want %v: N replicas must not allow N times maxRuns", got, want)
+		}
+	})
+	t.Run("an agent is acted on once per window, whichever replica sees it", func(t *testing.T) {
+		a, b := mk()
+		if got := admit(t, a, "p", agent0, t0, 5); got != domain.AdmitRun {
+			t.Fatalf("first trigger: %v", got)
+		}
+		for name, s := range map[string]ports.PlaybookRunStore{"same replica": a, "other replica": b} {
+			if got := admit(t, s, "p", agent0, t0.Add(time.Minute), 5); got != domain.AdmitSkip {
+				t.Fatalf("%s: a second trigger in the window is %v, want skip", name, got)
+			}
+		}
+	})
+	t.Run("an agent over the limit is recorded once", func(t *testing.T) {
+		a, b := mk()
+		admit(t, a, "p", "spiffe://x/a1", t0, 1)
+		if got := admit(t, b, "p", agent0, t0, 1); got != domain.AdmitLimited {
+			t.Fatalf("over the limit: %v", got)
+		}
+		if got := admit(t, a, "p", agent0, t0.Add(time.Minute), 1); got != domain.AdmitSkip {
+			t.Fatalf("a limited agent triggers again: %v, want skip", got)
+		}
+	})
+	t.Run("the window ends the limit", func(t *testing.T) {
+		a, b := mk()
+		admit(t, a, "p", agent0, t0, 1)
+		later := t0.Add(window + time.Minute)
+		if got := admit(t, b, "p", agent0, later, 1); got != domain.AdmitRun {
+			t.Fatalf("after the window: %v, want run", got)
+		}
+	})
+	t.Run("playbooks and agents are told apart", func(t *testing.T) {
+		a, b := mk()
+		// Joining playbook and agent would make these two one.
+		for _, id := range [][2]string{{"p", agent0}, {"q", agent0}, {"p", otherAgent}, {"ab", "c"}, {"a", "bc"}, {"p", ""}} {
+			if got := admit(t, a, id[0], id[1], t0, 1000); got != domain.AdmitRun {
+				t.Fatalf("%q: %v, want run", id, got)
+			}
+			if got := admit(t, b, id[0], id[1], t0, 1000); got != domain.AdmitSkip {
+				t.Fatalf("%q again: %v, want skip", id, got)
+			}
+		}
+		// One playbook's runs do not count against another's limit.
+		if got := admit(t, b, "other", agent0, t0, 1); got != domain.AdmitRun {
+			t.Fatalf("another playbook: %v, want run", got)
+		}
+	})
+	t.Run("concurrent triggers from many replicas run at most maxRuns", func(t *testing.T) {
+		a, b := mk()
+		const askers, maxRuns = 24, 5
+		var wg sync.WaitGroup
+		var runs, limited atomic.Int32
+		for i := range askers {
+			s := []ports.PlaybookRunStore{a, b}[i%2]
+			wg.Go(func() {
+				got, err := s.Admit(ctx, "race", fmt.Sprintf("spiffe://x/c%d", i), t0, window, maxRuns)
+				switch {
+				case err != nil:
+					t.Error(err)
+				case got == domain.AdmitRun:
+					runs.Add(1)
+				case got == domain.AdmitLimited:
+					limited.Add(1)
+				}
+			})
+		}
+		wg.Wait()
+		if runs.Load() != maxRuns || limited.Load() != askers-maxRuns {
+			t.Fatalf("%d runs and %d limited of %d, want %d and %d", runs.Load(), limited.Load(), askers, maxRuns, askers-maxRuns)
+		}
+	})
+	t.Run("concurrent triggers for one agent act once", func(t *testing.T) {
+		a, b := mk()
+		var wg sync.WaitGroup
+		var acted atomic.Int32
+		for i := range 16 {
+			s := []ports.PlaybookRunStore{a, b}[i%2]
+			wg.Go(func() {
+				got, err := s.Admit(ctx, "same", agent0, t0, window, 5)
+				if err != nil {
+					t.Error(err)
+				} else if got != domain.AdmitSkip {
+					acted.Add(1)
+				}
+			})
+		}
+		wg.Wait()
+		if acted.Load() != 1 {
+			t.Fatalf("%d of 16 concurrent triggers for one agent acted, want 1", acted.Load())
 		}
 	})
 }

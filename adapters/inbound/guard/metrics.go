@@ -54,7 +54,7 @@ type Metrics struct {
 	// not be published: the decision stood, its record was lost.
 	DecisionPublishErrors prometheus.Counter
 	// FlowStoreErrors counts information-flow and plan store failures (op:
-	// record, lookup, plan_submit, plan_get). Every one fails closed.
+	// record, lookup, plan_submit, plan_get, playbook_admit). Every one fails closed.
 	FlowStoreErrors *prometheus.CounterVec
 	// SessionStoreErrors counts session store failures (ADR-0036): the
 	// turn was decided on its own, without session signals (fail open).

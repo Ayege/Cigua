@@ -229,3 +229,41 @@ without an identity share one bound. A dropped index record under-counts until i
 expire. Tests: `TestSessionsPerAgentContract`, `TestMemoryPerAgentContract`,
 `TestSessionsSeenPerAgent`, `TestFullSessionBucketDropsOldest`,
 `TestSessionFloodByOneIdentity`, `hack/chart-prometheus-rule-test.sh`.
+
+## Amendment 8 (2026-12-17): the playbook rate limit is shared (B500)
+
+A `ResponsePlaybook` acts at most `maxRuns` times per window and once per
+agent per window (T113). Each guard counted that in its own memory, so N
+replicas allowed N times the runs, and an attacker whose requests reached
+different replicas got them.
+
+1. **One port, two stores.** `ports.PlaybookRunStore.Admit` applies one rule,
+   `domain.PlaybookRuns.Admit`, to a playbook's state for an agent. The
+   memory store (`flowstore.PlaybookRuns`) and the JetStream store keep the
+   state; both pass `flowstoretest.PlaybookRuns`.
+2. **One record, one swap.** The JetStream store keeps a playbook's runs and
+   the agents it acted on (keyed hashes with times) in one record,
+   `p.<mac(k, playbook, name)>` in the `<bucket>-playbooks` bucket, and
+   decides a trigger by compare-and-swap on it: of replicas asking at once,
+   the swaps that fail read the record again, so the runs never pass
+   `maxRuns` and one agent is acted on once. The record carries the write
+   counter and MAC of the other buckets (amendment 3): a deleted or older
+   record is `ErrStateLost`, a record without the key `ErrTampered`. The
+   bucket is `DiscardNew` with a TTL past the longest window (24 hours), so
+   a full bucket refuses writes instead of dropping the limit. During a key
+   rotation an agent acted on under the previous key is not acted on again,
+   and its runs count toward the limit. The record holds at most
+   `domain.MaxPlaybookSeen` (4096) agents, held to the server's message size.
+3. **Fail closed.** A limit that cannot be read or written (an error, a lost
+   or forged record, no store) stops the playbook: a `playbook_limited`
+   decision names the failure, the run counts as `failed` and
+   `cigua_flow_store_errors_total{op="playbook_admit"}` rises. An attacker
+   who breaks the store cannot make the guard act without a limit.
+4. **Memory.** With `-flow-store=memory` the limit stays per replica, as
+   before; `docs/operations.md` says so.
+
+Residual: a NATS server that loses the bucket's data loses the limit once
+the replicas that wrote it restart; the replicas that did not lose their
+write counters read the loss. The same per-replica class remains in
+`MintCredential`'s per-agent mint rate (`ratePerMinute` of the broker), which
+lives in each broker replica's memory.

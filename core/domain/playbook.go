@@ -26,8 +26,9 @@ type Playbook struct {
 	// Enforce runs the actions. A playbook without it is a dry run: each
 	// run is recorded with what it would have done, and nothing changes.
 	Enforce bool
-	// MaxRuns runs per Window, per guard replica; an agent is acted on at
-	// most once per Window.
+	// MaxRuns runs per Window, over all guard replicas that share a flow
+	// store (-flow-store=jetstream) and per replica otherwise; an agent is
+	// acted on at most once per Window (B500).
 	MaxRuns int
 	Window  time.Duration
 }
@@ -110,3 +111,76 @@ func (p Playbook) Trigger(fs []Finding) (Finding, bool) {
 
 // Actor is how decisions, audit records and quarantines name the playbook.
 func (p Playbook) Actor() string { return "playbook " + p.Name }
+
+// SlidingWindow is a sliding-window rate limit: the times of the events it
+// admitted that are still within the window.
+type SlidingWindow []time.Time
+
+// Admit drops the times span or more before now and admits an event at now
+// when fewer than limit remain.
+func (w *SlidingWindow) Admit(now time.Time, span time.Duration, limit int) bool {
+	kept := (*w)[:0]
+	for _, t := range *w {
+		if now.Sub(t) < span {
+			kept = append(kept, t)
+		}
+	}
+	*w = kept
+	if len(kept) >= limit {
+		return false
+	}
+	*w = append(kept, now)
+	return true
+}
+
+// PlaybookAdmission is what a playbook's rate limit lets a trigger do.
+type PlaybookAdmission int
+
+const (
+	AdmitSkip    PlaybookAdmission = iota // already acted on this agent in the window
+	AdmitRun                              // run
+	AdmitLimited                          // over the limit: record it once
+	AdmitDropped                          // over the limit, and the agent cannot be remembered
+)
+
+// MaxPlaybookSeen bounds the agents one playbook remembers; past it, a
+// trigger for a new agent is dropped (AdmitDropped) and not recorded.
+const MaxPlaybookSeen = 4096
+
+// PlaybookRuns is one playbook's rate limit state: when it ran within the
+// window, and when each agent was last run on or limited. Every store
+// applies Admit to it, in memory or under a compare-and-swap, so the rule is
+// one (B500).
+type PlaybookRuns struct {
+	Runs SlidingWindow        `json:"runs,omitempty"`
+	Seen map[string]time.Time `json:"seen,omitempty"`
+}
+
+// Admit applies the rate limit for agent (a key of it: the store may keep a
+// keyed hash) at now: at most maxRuns runs per window, and one trigger per
+// agent per window, remembering at most maxSeen agents. A trigger over the
+// limit still marks the agent, so it is recorded once.
+func (s *PlaybookRuns) Admit(agent string, now time.Time, window time.Duration, maxRuns, maxSeen int) PlaybookAdmission {
+	if s.Seen == nil {
+		s.Seen = map[string]time.Time{}
+	}
+	cutoff := now.Add(-window)
+	if t, ok := s.Seen[agent]; ok && t.After(cutoff) {
+		return AdmitSkip
+	}
+	if len(s.Seen) >= maxSeen {
+		for a, t := range s.Seen {
+			if !t.After(cutoff) {
+				delete(s.Seen, a)
+			}
+		}
+		if len(s.Seen) >= maxSeen {
+			return AdmitDropped
+		}
+	}
+	s.Seen[agent] = now
+	if !s.Runs.Admit(now, window, maxRuns) {
+		return AdmitLimited
+	}
+	return AdmitRun
+}
