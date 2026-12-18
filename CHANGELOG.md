@@ -124,6 +124,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   CG-PI-003 (indirect injection), as a tool result is; a tool call stays
   CG-PI-001. Azure and Bedrock read no injection in a response, so they
   report none (B355).
+- cloud-guardrails: a Model Armor filter that did not run (a skipped filter,
+  or one the template lacks while its id is listed) failed every id the
+  request needs, so one skipped filter made the guard apply its failure mode
+  to injection, URLs, toxicity and personal data alike. Only that filter's id
+  is now reported as not checked, as for the URL limit; the other ids stand
+  and what they found is kept. A failed invocation, or a filter with no
+  catalog id that did not run, still fails the backend (B354).
 
 ### Fixed (feedback, findings and evidence, 2026-12-17)
 

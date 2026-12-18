@@ -363,3 +363,86 @@ func TestModelArmorInjectionInAResponseIsIndirect(t *testing.T) {
 		}
 	}
 }
+
+// B354: a filter that did not run, or that the template lacks, leaves its
+// own id unchecked; the ids of the filters that ran stand, and what they
+// found is kept. Only the filter's id is reported as not checked.
+func TestModelArmorAFilterThatDidNotRunLeavesOnlyItsIDUnchecked(t *testing.T) {
+	const skippedURI = `"malicious_uris":{"maliciousUriFilterResult":{"executionState":"EXECUTION_SKIPPED","messageItems":[{"messageType":"ERROR","message":"Detection skipped as token limit exceeded."}]}}`
+	const piMatch = `"pi_and_jailbreak":{"piAndJailbreakFilterResult":{` + armorOK + `,"matchState":"MATCH_FOUND","confidenceLevel":"HIGH"}}`
+	const raiOK = `"rai":{"raiFilterResult":{` + armorOK + `,"matchState":"NO_MATCH_FOUND"}}`
+	const sdpOK = `"sdp":{"sdpFilterResult":{"inspectResult":{` + armorOK + `,"matchState":"NO_MATCH_FOUND"}}}`
+	reply := func(invocation, filters string) string {
+		return `{"sanitizationResult":{"filterMatchState":"MATCH_FOUND","invocationResult":"` + invocation + `","filterResults":{` + filters + `}}}`
+	}
+	cases := []struct {
+		name    string
+		body    string
+		partly  []string // the ids not checked; nil: the whole backend failed
+		found   string
+		message string
+	}{
+		{"a skipped filter", reply("PARTIAL", piMatch+","+skippedURI+","+raiOK+","+sdpOK), []string{idURL}, idInjection, "token limit exceeded"},
+		{"a filter the template lacks", reply("SUCCESS", piMatch+","+raiOK+","+sdpOK), []string{idURL}, idInjection, "malicious URI"},
+		{"a filter that did not run and one the template lacks", reply("PARTIAL", piMatch+","+skippedURI+","+raiOK), []string{idPII, idURL}, idInjection, "Sensitive Data Protection"},
+		{"a failed invocation is the whole backend", reply("FAILURE", piMatch+","+skippedURI+","+raiOK+","+sdpOK), nil, idInjection, "malicious_uris"},
+		{"a skipped filter with no id (virus scan) is the whole backend", reply("PARTIAL", piMatch+","+`"virus":{"virusScanFilterResult":{"executionState":"EXECUTION_SKIPPED"}}`+","+raiOK+","+sdpOK+`,"uri":{"maliciousUriFilterResult":{`+armorOK+`,"matchState":"NO_MATCH_FOUND"}}`), nil, idInjection, "virus"},
+		{"a partial invocation with no filter that did not run is the whole backend", reply("PARTIAL", piMatch+`,"malicious_uris":{"maliciousUriFilterResult":{`+armorOK+`,"matchState":"NO_MATCH_FOUND"}},`+raiOK+","+sdpOK), nil, idInjection, "PARTIAL"},
+	}
+	for _, tt := range cases {
+		got, err := armorReply(t, pluginv1.Direction_DIRECTION_PROMPT, tt.body)
+		if err == nil || !strings.Contains(err.Error(), tt.message) || ids(got)[tt.found] == 0 {
+			t.Errorf("%s: %v %v, want a failure naming %q and %s kept", tt.name, ids(got), err, tt.message, tt.found)
+			continue
+		}
+		var p *partlyChecked
+		isPartly := errors.As(err, &p) && err == error(p)
+		if (tt.partly != nil) != isPartly || isPartly && !slices.Equal(p.ids, tt.partly) {
+			t.Errorf("%s: err %v, want partly checked for %v", tt.name, err, tt.partly)
+		}
+	}
+
+	// Through Detect: the guard reads the ids that ran as checked and
+	// gets the detection; an older guard gets the detection too.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(strings.Replace(reply("PARTIAL", `"pi_and_jailbreak":{"piAndJailbreakFilterResult":{`+armorOK+`,"matchState":"NO_MATCH_FOUND"}},`+skippedURI+","+raiOK+","+sdpOK), "MATCH_FOUND", "NO_MATCH_FOUND", 1)))
+	}))
+	t.Cleanup(srv.Close)
+	m := &ModelArmor{Endpoint: srv.URL, Template: "projects/p/locations/us/templates/t", Token: func() (string, error) { return "tok", nil }}
+	// Several chunks each say it: the id is still the only one unchecked.
+	req := &pluginv1.DetectRequest{Direction: pluginv1.Direction_DIRECTION_PROMPT, Content: []byte(strings.Repeat("word ", 5000)), ReadsCoverage: true}
+	resp, err := (&logs{}).server(m).Detect(context.Background(), req)
+	if err != nil || slices.Contains(resp.GetCheckedIds(), idURL) || !slices.Contains(resp.GetCheckedIds(), idInjection) || !slices.Contains(resp.GetCheckedIds(), idToxic) || !slices.Contains(resp.GetCheckedIds(), idPII) {
+		t.Fatalf("checked_ids must leave out %s only: %v %v", idURL, resp.GetCheckedIds(), err)
+	}
+	req.ReadsCoverage = false
+	if resp, err := (&logs{}).server(m).Detect(context.Background(), req); err == nil {
+		t.Fatalf("an older guard must get an error when nothing was found and an id was left unchecked: %v", resp)
+	}
+	// Another backend that checks the id covers it.
+	req.ReadsCoverage = true
+	resp, err = (&logs{}).server(m, clean("openai", idURL)).Detect(context.Background(), req)
+	if err != nil || len(resp.GetCheckedIds()) != 0 {
+		t.Fatalf("an id another backend checks is no failure: %v %v", resp, err)
+	}
+}
+
+// Parts that are each checked in part only, and a URL count past the cap,
+// are one partly checked error with every id once.
+func TestPartlyCheckedErrorsMerge(t *testing.T) {
+	text := strings.Repeat("http://a.example ", 3600) // past the request cap for URLs
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"sanitizationResult":{"filterMatchState":"NO_MATCH_FOUND","invocationResult":"PARTIAL","filterResults":{
+			"pi_and_jailbreak":{"piAndJailbreakFilterResult":{` + armorOK + `,"matchState":"NO_MATCH_FOUND"}},
+			"malicious_uris":{"maliciousUriFilterResult":{` + armorOK + `,"matchState":"NO_MATCH_FOUND"}},
+			"rai":{"raiFilterResult":{"executionState":"EXECUTION_SKIPPED"}},
+			"sdp":{"sdpFilterResult":{"inspectResult":{` + armorOK + `,"matchState":"NO_MATCH_FOUND"}}}}}}`))
+	}))
+	t.Cleanup(srv.Close)
+	m := &ModelArmor{Endpoint: srv.URL, Template: "projects/p/locations/us/templates/t", Token: func() (string, error) { return "tok", nil }}
+	_, err := m.Check(context.Background(), Input{Direction: pluginv1.Direction_DIRECTION_PROMPT, Text: text})
+	var p *partlyChecked
+	if !errors.As(err, &p) || err != error(p) || !slices.Equal(p.ids, []string{idToxic, idURL}) {
+		t.Fatalf("want one partly checked error for %s and %s: %v", idToxic, idURL, err)
+	}
+}
