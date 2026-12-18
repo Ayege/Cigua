@@ -100,6 +100,11 @@ type Metrics struct {
 	// not, by catalog id and route (B280): a shift is score drift, which
 	// moves recall and false positives before any verdict count does.
 	Scores *prometheus.HistogramVec
+	// DetectorSelected is 1 for each catalog id and detector that
+	// `detector: auto` chose, over every profile in force, and for each id
+	// it found no measured detector for with detector "unresolved" (every
+	// detector counts); it is replaced whenever the choice changes (B488).
+	DetectorSelected *prometheus.GaugeVec
 
 	models      boundedLabel // model label values, at most MaxModelLabels
 	scoreRoutes boundedLabel // route label values of Scores, at most MaxScoreRoutes
@@ -299,6 +304,8 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 		Scores: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "cigua_detection_score",
 			Help:    "Scores detectors reported, fired or not, by catalog id and route (both bounded; the rest is other); a shift is score drift.",
 			Buckets: scoreBuckets}, []string{"detection_id", "route"}),
+		DetectorSelected: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "cigua_detector_auto_selected",
+			Help: "1 for each catalog id and detector that `detector: auto` chose, in the profiles in force; detector unresolved: no measured detector, so every detector counts."}, []string{"detection_id", "detector"}),
 		models:      boundedLabel{max: MaxModelLabels},
 		scoreRoutes: boundedLabel{max: MaxScoreRoutes},
 		sessionSeed: maphash.MakeSeed(),
@@ -306,7 +313,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 	if reg != nil {
 		reg.MustRegister(m.Verdicts, m.Detections, m.Latency, m.Tokens, m.CostUSD, m.FailedCalls, m.Shadow, m.ApprovalStoreErrors,
 			m.DecisionPublishErrors, m.FlowStoreErrors, m.SessionStoreErrors, m.QuarantineErrors, m.QuarantineHold, m.PlaybookRuns, m.PolicyRejected, m.PolicyUnsigned,
-			m.FlowChecks, m.ApprovalsRequested, m.ToolCallSessions, m.ApprovalWait, m.ApprovalsExpired, m.Scores)
+			m.FlowChecks, m.ApprovalsRequested, m.ToolCallSessions, m.ApprovalWait, m.ApprovalsExpired, m.Scores, m.DetectorSelected)
 	}
 	return m
 }

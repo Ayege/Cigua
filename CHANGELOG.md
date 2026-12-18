@@ -387,6 +387,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   `TestDetectorRestartedWithAnIdIsDescribedAgain`,
   `TestDetectorIsDescribedOnTheSlowTimer`, `TestDetectorRestartsAreDebounced`,
   `TestDetectorEmptyDescribeIsNotAccepted`.
+- The guard says which detector `detector: auto` chose: it logs the choice
+  per id (`detector: auto resolved`, with why: load, reload or change) when a
+  snapshot loads, when it reloads and when a plugin that described itself
+  again changes it (a change that leaves the choice as it was is not
+  logged), and exports it as `cigua_detector_auto_selected{detection_id,
+  detector}` (1 per id and chosen detector over the profiles in force;
+  `unresolved` when no measured detector qualified, so every detector counts;
+  ids outside the catalog are `other`). Before, only `cigua coverage` showed
+  it (B488). Tests: `TestAutoChoiceIsLoggedAndExported`,
+  `TestAutoChoiceUnresolvedIsExported`, `TestAutoChoiceLabelsAreBounded`.
 
 ### Security (coverage and detector selection, 2026-12-17)
 
