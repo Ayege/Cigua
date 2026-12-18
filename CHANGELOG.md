@@ -249,6 +249,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   package either reading runs; `pnpm -c` and `pnpm dlx -c` take no value;
   the command line of `npx -c` is read for launches as a shell's is
   (T128, T133, B419).
+- The pickle scanner's chat-template check tracks the literal values each
+  name may hold, so a sandbox-escape name built through them is found: a
+  loop over a literal list (each item in turn, as Jinja runs it, and nested
+  loops), a macro's arguments at each call and its defaults, `namespace()`
+  and `dict()` keywords, dict literals and their subscripts, both branches
+  of an `{% if %}` and of a conditional expression, a namespace attribute
+  set in a loop or a macro, with Jinja's scopes kept, and a tuple or dict
+  of more than 256 characters by its ends; each case is checked against
+  real Jinja. A name holds at most 16 values and a block is read at most 16
+  times; past that, or past 100 nested statements, the file fails closed
+  (high), as past the token budget; a value from the template's context
+  stays unknown (T133, B565).
 
 ### Security (SDKs and plugins, 2026-12-17)
 
