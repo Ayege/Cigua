@@ -235,14 +235,18 @@ updated 2026-11-10); no special exporter is needed.
   repository.
 - **A cheaper model where the work is mechanical.** Each prompt names a
   suggestion: Haiku for docs and config, Sonnet for contained code, the
-  strongest model for security design.
+  strongest model for security design and for any backlog row rated high.
 - **Run them in order within a group.** Groups are independent of each
   other, except that P0 comes first.
 
 Every prompt ends with the same rules line. It is repeated on purpose:
 a session sees only its own prompt.
 
-> RULES: Read only the files named and what they import. Find backlog
+> RULES: Read only the files named and what they import, and grep the
+> package and its neighbours for an existing helper before you write one.
+> Test each fix against a hostile input on the paths the normal test does
+> not take (names, redirects, the streamed or partial form, the failure
+> path). Find backlog
 > rows with `go run ./hack/backlog show <id>...`; do not read the whole
 > backlog. Run the named test first and `make ci` once at the end. Update
 > docs as CLAUDE.md requires, one or two lines each, and move each closed
