@@ -124,7 +124,7 @@ and capabilities](https://docs.lakera.ai/guard)).
 Do not document session affinity as a substitute for shared flow state: the
 repository measured that Envoy's ext_proc side call is not pinned by the
 request's ring-hash or Maglev policy. See
-[operations.md](operations.md#session-affinity-behind-envoy-extproc) and
+[operations.md](operations.md#session-affinity-behind-envoy-ext_proc) and
 [B301](backlog.md).
 
 ## Proposed service and detection objectives

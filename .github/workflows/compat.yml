@@ -26,8 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {fetch-depth: 0} # tags, for the base release
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: {go-version-file: go.mod}
+      - uses: ./.github/actions/go
+        with: {cache-name: compat}
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       - run: go install sigs.k8s.io/kind@v0.33.0
       - run: hack/e2e/upgrade.sh
@@ -62,8 +62,8 @@ jobs:
           - {component: opa, n: N, version: v1.23.0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: {go-version-file: go.mod}
+      - uses: ./.github/actions/go
+        with: {cache-name: compat}
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       - run: go install sigs.k8s.io/kind@v0.33.0
       - run: hack/e2e/components.sh "$COMPONENT" "$VERSION"

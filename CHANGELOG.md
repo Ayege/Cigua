@@ -5,6 +5,23 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (CI build and caches, 2026-12-18)
+
+- **One Go cache per job.** `actions/setup-go` keys its cache on `go.sum` alone, so every job of every workflow shared one key and the first job to finish saved it. On the first run GitHub executed after the billing block (2026-12-18) that was the `plugins` job (89 MiB), the lint job started cold and stopped at golangci-lint's 5 minute limit. The new local action [`.github/actions/go`](.github/actions/go/action.yml) installs the toolchain of `go.mod` and gives each job a module and build cache of its own; `main` saves one per commit, pull requests only read `main`'s. `bin/tools` (the pinned buf, controller-gen, govulncheck) is cached under an exact key of the Makefile. `ci`, `docs`, `e2e` and `compat` use it; `release` builds without a cache, as before. `actions/cache` v6.1.0 is pinned by commit.
+- **One uv cache per job** (`cache-suffix`), for the same reason.
+- **A newer push replaces the run in progress** in `ci` and `shift-left self-test` (`concurrency`, as `docs` already had), and every job in `ci`, `docs` and `shift-left self-test` has a `timeout-minutes`.
+- **A change to documentation only skips the jobs that only code can break** (`contracts`, `quality`, `lint`, `compliance`, `plugins`). `hack/ci-changes.sh` decides from the changed paths and answers "code" whenever it is not certain; `hack/ci-changes-test.sh` is part of `make actions-test`. `gates` (`make ci`), the chart checks, the SDK jobs, `docs` and the self-test always run.
+- golangci-lint's `run.timeout` is 15 minutes (was 5), for a run that starts with no cache.
+- `README.md` follows: the Contributing section says which CI jobs a documentation-only change skips, the layout lists `.github/` and the change filter, and the known-gaps row of the chat-template scan names the Granite 4.0 false positive (B654).
+
+### Fixed (first CI run on GitHub since the billing block, 2026-12-18)
+
+- `TestOCIFetch` wrote `"credsStore":"osxkeychain"` in its docker config, so it passed only where `docker-credential-osxkeychain` is installed and asked the developer's real keychain. The line is gone; credential helpers keep their own tests with a fake helper.
+- `TestDetectorRestartsAreDebounced` and `TestDetectorRestartedWithAnIdIsDescribedAgain` waited for a restarted plugin with live calls. On a GitHub runner the reconnect is slow enough that five of them fail, the plugin is degraded for 30 seconds (ADR-0019) and the 20 second wait ends first. The waiting calls are now outside plugin health (`ports.WithoutHealth`), as Bench calls are.
+- `docs/production-support.md` linked an anchor that does not exist (`operations.md#session-affinity-behind-envoy-extproc`), which fails the strict site build.
+- Three user-guide checks (`make docs-test`) were stale. Guide 01 expected the coverage summary from before the built-in prompt-leak rule counted as below target (now `6 below target`, `8 more are configured only`). Guide 18 looked in `release.yml` for version checks that moved to `hack/release-check.sh` and `hack/release-image.sh` (B126, B404). Guide 19's ADR check read `Binary file ... matches` as ADR numbers with the git on the runner: its two `git grep` commands now skip binary files (`-I`).
+- `make test-changed` runs `make actions-test` for a change to a workflow or to a script that target reads, not only for `actions/`.
+
 ### Changed (model review, 2026-12-18)
 
 - The backlog records a review of the uncommitted changes in `cigua-models`

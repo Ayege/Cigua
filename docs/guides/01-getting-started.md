@@ -198,8 +198,8 @@ Nothing runs the two plugins of that file here, so their ids read as
 configured only:
 
 ```text
-6 deterministic, 10 covered, 5 below target, 13 not covered. Nothing is shown as protected without evidence (ADR-0018).
-9 more are configured only: a plugin that is not known to answer is no coverage (pass --probe to ask the Detector plugins).
+6 deterministic, 10 covered, 6 below target, 13 not covered. Nothing is shown as protected without evidence (ADR-0018).
+8 more are configured only: a plugin that is not known to answer is no coverage (pass --probe to ask the Detector plugins).
 ```
 
 Each status means:

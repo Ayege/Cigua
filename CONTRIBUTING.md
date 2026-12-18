@@ -68,6 +68,12 @@ CI ([ci.yml](.github/workflows/ci.yml)) runs `make ci` in its `gates` job
 and `coverage`, `policy-test`, `fuzz`, `bench-gate`, `perf-gate` and `vuln`
 in its `quality` job; other jobs run the linter, the FIPS build, the SDK and
 plugin tests and the chart checks.
+A change that touches documentation only (`docs/`, `mkdocs.yml`, root
+Markdown, a folder's `README.md`) skips `contracts`, `quality`, `lint`,
+`compliance` and `plugins`; `gates` always runs
+([hack/ci-changes.sh](hack/ci-changes.sh)). A Go job in a workflow starts with
+`uses: ./.github/actions/go` and a `cache-name`, not `actions/setup-go`: jobs
+that share a cache key overwrite each other's cache.
 
 - Use cases: table-driven tests with fakes from `core/ports/fakes`.
 - Adapters: contract tests. Plugins: `cigua plugin verify` (conformance kit).

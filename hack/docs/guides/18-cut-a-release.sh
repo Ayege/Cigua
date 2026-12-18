@@ -31,13 +31,14 @@ else
 fi
 
 step "3. the versions the release checks"
-cites $R '[ "v$v" = "$TAG" ] || { echo "tag $TAG but sdk/python version $v'
+cites hack/release-check.sh 'bad "tag $tag but sdk/python/pyproject.toml version is'
 cites sdk/python/pyproject.toml 'version = "'
 # One version form everywhere: the tag without the v (B405). Images are
 # tagged with it, which is the chart's appVersion and default image tag.
-cites $R '[ "v$v" = "$TAG" ] || { echo "tag $TAG but Chart.yaml appVersion $v'
-cites $R 'VERSION="${REF#v}"'
-cites $R '-t "$IMAGE:$VERSION"'
+cites hack/release-check.sh 'bad "tag $tag but $chart appVersion is'
+cites $R 'run: sh hack/release-check.sh "$TAG" >> "$GITHUB_OUTPUT"'
+cites $R 'VERSION: ${{ needs.check.outputs.version }}'
+cites hack/release-image.sh '-t "$image:$version"'
 grep -qE '^appVersion: "[0-9]' deploy/helm/cigua/Chart.yaml || fail "Chart.yaml appVersion must not carry the v"
 cites deploy/helm/cigua/templates/_helpers.tpl '$img.tag | default $root.Chart.AppVersion'
 cites .goreleaser.yaml '{{.Version}}'

@@ -154,8 +154,8 @@ bad=0
 for f in docs/adr/[0-9][0-9][0-9][0-9]-*.md; do
   grep -qF "](${f#docs/adr/})" docs/adr/README.md || { echo "not in docs/adr/README.md: $f"; bad=1; }
 done
-for id in $(git grep --untracked -ohE 'ADR-[0-9]{4}' | sort -u); do
-  ls docs/adr/"${id#ADR-}"-*.md >/dev/null 2>&1 || { echo "no file for $id: $(git grep --untracked -lF "$id" | head -1)"; bad=1; }
+for id in $(git grep --untracked -IohE 'ADR-[0-9]{4}' | sort -u); do
+  ls docs/adr/"${id#ADR-}"-*.md >/dev/null 2>&1 || { echo "no file for $id: $(git grep --untracked -IlF "$id" | head -1)"; bad=1; }
 done
 [ "$bad" = 0 ] && echo "ADR index and references: ok"
 exit "$bad"

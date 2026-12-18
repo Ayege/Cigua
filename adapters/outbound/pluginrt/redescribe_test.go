@@ -15,6 +15,7 @@ import (
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
 )
 
 // rolling is a detector whose answer to Describe is set by the test, like a
@@ -39,6 +40,13 @@ func (r *rolling) Detect(_ context.Context, _ *pluginv1.DetectRequest) (*pluginv
 	}
 	return &pluginv1.DetectResponse{Detections: out}, nil
 }
+
+// offLive is the context of the calls that wait for a restarted plugin. They
+// are outside plugin health: a call that reaches the plugin while it is down
+// would count against it, and after five the plugin is degraded for 30
+// seconds, longer than these tests wait (the first run on a GitHub runner,
+// 2026-12-18, where the reconnect is slower than on a laptop).
+var offLive = ports.WithoutHealth(context.Background())
 
 // listenAt serves r on addr (a free port when addr is empty) and returns the
 // address and a function that stops the server.
@@ -164,7 +172,7 @@ func TestDetectorRestartedWithAnIdIsDescribedAgain(t *testing.T) {
 	eventually(t, "the new id is declared", 20*time.Second, func() bool { return idsOf(g, "r")["CG-PI-003"] })
 	var res []string
 	eventually(t, "a call that reports the new id validates", 20*time.Second, func() bool {
-		r, err := g.Detect(context.Background(), "r", domain.Content{Body: []byte("x")})
+		r, err := g.Detect(offLive, "r", domain.Content{Body: []byte("x")})
 		res = res[:0]
 		for _, d := range r.Detections {
 			res = append(res, string(d.ID))
@@ -210,7 +218,7 @@ func TestDetectorRestartsAreDebounced(t *testing.T) {
 		_, stop = listenAt(t, addr, next)
 		// Use the plugin so its connection comes back.
 		eventually(t, "the plugin answers calls again", 20*time.Second, func() bool {
-			_, err := g.Detect(context.Background(), "r", domain.Content{Body: []byte("x")})
+			_, err := g.Detect(offLive, "r", domain.Content{Body: []byte("x")})
 			return err == nil
 		})
 	}

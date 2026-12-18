@@ -93,6 +93,8 @@ func TestBuildRules(t *testing.T) {
 		{"docs/backlog.md", "make backlog-check"},
 		{"policies/rego/cigua/runtime.rego", "make policy-test"},
 		{"actions/install-cigua.sh", "make actions-test"},
+		{".github/workflows/ci.yml", "make actions-test"},
+		{"hack/ci-changes.sh", "make actions-test"},
 		{"deploy/helm/cigua/values.yaml", "hack/chart-a-test.sh"},
 		{"deploy/helm/cigua/values.yaml", "make reference-check sdk-check"},
 		{"deploy/helm/cigua/Chart.yaml", "make maturity-gate"},

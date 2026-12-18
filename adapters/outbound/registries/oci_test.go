@@ -146,7 +146,7 @@ func TestOCIFetch(t *testing.T) {
 
 	authFile := filepath.Join(t.TempDir(), "config.json")
 	host := strings.TrimPrefix(f.srv.URL, "http://")
-	cfg := fmt.Sprintf(`{"auths":{%q:{"auth":%q},"other.example":{"username":"x","password":"y"}},"credsStore":"osxkeychain"}`,
+	cfg := fmt.Sprintf(`{"auths":{%q:{"auth":%q},"other.example":{"username":"x","password":"y"}}}`,
 		"http://"+host+"/v2/", base64.StdEncoding.EncodeToString([]byte("robot$ci:pw")))
 	if err := os.WriteFile(authFile, []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)

@@ -1,7 +1,7 @@
 # golangci-lint v2. depguard mirrors hack/arch-lint (ADR-0003).
 version: "2"
 run:
-  timeout: 5m
+  timeout: 15m # a cold run on a 2-vCPU runner needs more than 5m to load the packages
 linters:
   enable:
     - depguard

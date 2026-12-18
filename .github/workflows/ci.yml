@@ -8,15 +8,67 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch or pull request replaces the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Caches: Go jobs use ./.github/actions/go (one cache per job, saved on main
+# only); uv jobs give setup-uv a cache-suffix for the same reason. Every job
+# has a timeout, so a hung test costs minutes and not the six-hour default.
 jobs:
+  # The jobs that only code can break are skipped when a change touches
+  # documentation only (hack/ci-changes.sh). gates, the chart checks and the
+  # SDK jobs always run: they read docs/ (backlog-check, reference-check,
+  # docs/reference/metrics.md) or take seconds. A failure here skips nothing.
+  changes:
+    name: what the change touches
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: hack/ci-changes.sh
+          sparse-checkout-cone-mode: false
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          # Paths are data: a line break in one becomes a slash, so a path
+          # cannot be read as two documentation paths.
+          names='.filename, (.previous_filename // empty) | gsub("[\\r\\n]"; "/")'
+          list() {
+            if [ "$EVENT" = pull_request ]; then
+              gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq ".[] | $names"
+            else
+              case "$BEFORE" in ""|0000000*) return 1 ;; esac
+              gh api "repos/$REPO/compare/$BEFORE...$AFTER" --jq ".files[] | $names"
+            fi
+          }
+          if files=$(list); then
+            printf '%s\n' "$files" | sh hack/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "code=true" | tee -a "$GITHUB_OUTPUT"
+          fi
+
   gates:
     name: arch-lint, maturity-gate, test
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/go
+        with: {cache-name: gates, tools: "true"}
       - name: gofmt
         run: test -z "$(gofmt -l $(git ls-files '*.go' | grep -v contracts/gen))"
       - run: make ci
@@ -27,25 +79,29 @@ jobs:
 
   contracts:
     name: plugin contract stays v1-compatible, FIPS mode
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {fetch-depth: 0}
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/go
+        with: {cache-name: contracts, tools: "true"}
       - name: buf breaking against the base branch
         run: make proto-breaking BUF_AGAINST=".git#ref=${{ github.event.pull_request.base.sha || 'HEAD~1' }}"
       - run: make build-fips test-fips test-fips-only
 
   quality:
     name: coverage ratchet, fuzz, Bench gate
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/go
+        with: {cache-name: quality, tools: "true"}
       - run: make coverage
       - name: Rego unit tests and rule-coverage ratchet
         run: make policy-test
@@ -58,24 +114,30 @@ jobs:
 
   lint:
     name: golangci-lint v2 (depguard, gosec)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/go
+        with: {cache-name: lint}
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.15.0
 
   compliance:
     name: Phase 20 evidence report (OSCAL schema, signing, audit tamper)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: {go-version-file: go.mod}
+      - uses: ./.github/actions/go
+        with: {cache-name: compliance}
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with: {cache-suffix: compliance}
       - run: hack/e2e/phase20-compliance.sh
 
   # The SDK and its generated Scan API client (cigua_sdk.scanapi) on the
@@ -83,6 +145,7 @@ jobs:
   python-sdk:
     name: Python SDK on ${{ matrix.python }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -90,6 +153,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with: {cache-suffix: "sdk-${{ matrix.python }}"}
       - run: uv run --python ${{ matrix.python }} --project sdk/python --extra dev pytest -q sdk/python/tests
 
   # The generated TypeScript Scan API client on its engines minimum and the
@@ -97,6 +161,7 @@ jobs:
   typescript-sdk:
     name: TypeScript client on Node ${{ matrix.node }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -109,14 +174,18 @@ jobs:
 
   plugins:
     name: plugins (Coraza module, pickle scanner)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: {go-version-file: go.mod}
+      - uses: ./.github/actions/go
+        with: {cache-name: plugins}
       - run: cd plugins/coraza-detector && go test ./...
       - run: python3 -m unittest plugins/pickle-scanner/test_scanner.py
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with: {cache-suffix: plugins}
       # With the pinned picklescan, so RealPicklescanTest checks what it prints.
       - run: uv run --no-project --with-requirements plugins/upstream-scanners/picklescan/requirements.txt python -m unittest plugins/upstream-scanners/test_wrap.py
       # ml-detectors with stub models: no weights, torch or Presidio needed;
@@ -126,6 +195,7 @@ jobs:
   console:
     name: Backstage plugin type-check
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cd console/backstage-plugin-cigua && npm ci --no-audit --no-fund && npx tsc --noEmit
@@ -133,6 +203,7 @@ jobs:
   helm:
     name: Helm chart lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
