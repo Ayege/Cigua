@@ -55,6 +55,13 @@ func TestLaunchPackage(t *testing.T) {
 		{"pnpm", []string{"--dir", "dlx", "dlx", "pkg"}, "npm", "pkg", true},
 		{"uv", []string{"-q", "tool", "run", "pkg"}, "PyPI", "pkg", true},
 		{"uv", []string{"--directory", "/x", "tool", "run", "pkg"}, "PyPI", "pkg", true},
+		{"uv", []string{"tool", "-q", "run", "pkg"}, "PyPI", "pkg", true},
+		{"uv", []string{"--offline", "tool", "--python", "3.12", "run", "pkg"}, "PyPI", "pkg", true},
+		{"uv", []string{"tool", "list", "run"}, "", "", false},
+		{"npm", []string{"--before", "2024-01-01", "exec", "pkg"}, "npm", "pkg", true},
+		{"yarn", []string{"workspace", "web", "dlx", "pkg"}, "npm", "pkg", true},
+		{"NPM.CMD", []string{"exec", "pkg"}, "npm", "pkg", true},
+		{"yarn", []string{"create", "create-foo"}, "npm", "create-create-foo", true},
 	} {
 		ls := Launches(c.cmd, c.args)
 		if len(ls) != 1 {

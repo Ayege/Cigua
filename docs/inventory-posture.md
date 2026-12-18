@@ -162,7 +162,8 @@ cigua intel list --malicious       # what the cache knows
 
 - **What is checked:** every package an MCP server config launches (`npx`,
   `bunx`, `npm exec`, `pnpm dlx`, `yarn dlx`, `bun x`, the `create-` package of
-  `npm init`/`create`, `pnpm create`, `yarn create` and `bun create` (B416),
+  `npm init`/`create`, `pnpm create`, `yarn create` and `bun create` (B416;
+  for `yarn create` the Yarn 1 name, which always adds `create-`),
   `uvx`, `uv tool run`,
   `pipx run`, also behind `cmd /c`, a shell, `env` or PowerShell; read by
   the agent-config scanner's launch reader, `core/app.Launches`, B333;

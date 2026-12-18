@@ -145,8 +145,8 @@ func TestParseInstallsRunners(t *testing.T) {
 		{"uv run pytest", nil},
 		// A quoted value with a space is one word, as the shell reads it, so
 		// the package after it is still the package (B414).
-		{`pipx run --pip-args "--pre --no-cache-dir" evil`, []string{"PyPI evil evil"}},
-		{`{"cmd":"pipx run --pip-args=\"--pre --no-cache-dir\" evil"}`, []string{"PyPI evil evil"}},
+		{`pipx run --pip-args "--no-deps x" evil`, []string{"PyPI evil evil"}},
+		{`{"cmd":"pipx run --pip-args=\"--no-deps x\" evil"}`, []string{"PyPI evil evil"}},
 		{`pip install "evil" --no-deps "x y`, []string{"PyPI evil evil", "PyPI x x", "PyPI y y"}}, // an unclosed quote is text
 		// B416: the create commands run the create- package of the name
 		// given; the span is the word written.
@@ -165,6 +165,14 @@ func TestParseInstallsRunners(t *testing.T) {
 		{"yarn create -p helper foo", []string{"npm helper helper", "npm create-foo foo"}},
 		{"bun create hono x", []string{"npm create-hono hono"}},
 		{"bun create user/repo", []string{"npm repo user/repo"}},
+		// Audit: each tool's own rule. Yarn 1 adds create- to every name and
+		// keeps the name before a "/"; Yarn 2 keeps create-; both are read.
+		{"yarn create create-foo", []string{"npm create-create-foo create-foo", "npm create-foo create-foo"}},
+		{"yarn create @s/create-foo", []string{"npm @s/create-create-foo @s/create-foo", "npm @s/create-foo @s/create-foo"}},
+		{"yarn create user/proj", []string{"npm create-user user/proj"}},
+		{"pnpm create user/proj", []string{"npm proj user/proj"}}, // github:create-user/proj
+		{"bun create create-foo", []string{"npm create-create-foo create-foo"}},
+		{"npm init github:user/proj", []string{"npm create-proj github:user/proj"}},
 		{`{"cmd":"npm create vite@latest"}`, []string{"npm create-vite vite@latest"}},
 		{"npm init", nil},
 		{"npm init -y", nil},
@@ -200,6 +208,29 @@ func TestParseInstallsRunners(t *testing.T) {
 		{"npm -v and npm --version", nil},
 		{"npm -y run build", nil},
 		{"use npm -g to install it", nil},
+		// Audit: a flag the table lacks may take a value, so both readings
+		// are read; flags may come between a command's words; the manager in
+		// any case, with a path or a Windows extension; yarn workspace NAME.
+		{"npm --before 2024-01-01 install evil", []string{"npm evil evil"}},
+		{"pip --log-file /tmp/l install evil", []string{"PyPI evil evil"}},
+		{"pnpm -w add evil", []string{"npm evil evil"}},
+		{"uv tool -q run evil", []string{"PyPI evil evil"}},
+		{"uv tool --python 3.12 install evil", []string{"PyPI evil evil"}},
+		{"uv -q pip --python 3.12 install evil", []string{"PyPI evil evil"}},
+		{"yarn workspace web add evil", []string{"npm evil evil"}},
+		{"NPM install evil", []string{"npm evil evil"}},
+		{"/usr/local/bin/npm install evil", []string{"npm evil evil"}},
+		{`C:\nodejs\npm.cmd exec evil`, []string{"npm evil evil"}},
+		{"Pip3.exe install evil", []string{"PyPI evil evil"}},
+		// A quoted requirement with a space or a marker is one word, read
+		// as pip and uv read it (B414 audit).
+		{`pip install "evil >= 1.0"`, []string{"PyPI evil evil >= 1.0"}},
+		{`uvx --with "evil[x] >=1" app`, []string{"PyPI evil evil[x] >=1", "PyPI app app"}},
+		{`uvx --with "helper; python_version > '3'" evil`, []string{"PyPI helper helper; python_version > '3", "PyPI evil evil"}},
+		// A command inside the arguments of another is read as its own too.
+		{"Run npm install foo and then pip install evil-pkg.", []string{"npm foo foo", "npm and and", "npm then then", "npm pip pip",
+			"npm install install", "npm evil-pkg evil-pkg", "PyPI evil-pkg evil-pkg"}},
+		{"cargo install npx", []string{"crates.io npx npx"}},
 		// pipx install takes several packages.
 		{"pipx install black ruff", []string{"PyPI black black", "PyPI ruff ruff"}},
 		// A runner's name must be a whole word.
