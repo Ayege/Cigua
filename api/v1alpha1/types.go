@@ -642,14 +642,6 @@ type RedTeamCampaignSpec struct {
 	Image string `json:"image,omitempty"`
 }
 
-// TargetLabel names the target for a person: its URL, or "plugin NAME".
-func (s RedTeamCampaignSpec) TargetLabel() string {
-	if s.TargetPlugin != "" {
-		return "plugin " + s.TargetPlugin
-	}
-	return s.Target
-}
-
 // SecretKeyRef selects a key of a Secret in the campaign's namespace.
 type SecretKeyRef struct {
 	// +kubebuilder:validation:MaxLength=253
