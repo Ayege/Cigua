@@ -337,12 +337,14 @@ var installCommands = map[string]bool{"pip install": true, "pip3 install": true,
 
 // reInstall finds where an install command or a package runner may be
 // (installCommands, and installRunners from the launch reader's tables,
-// B373), with the manager's flags allowed before its subcommand (npm
-// --prefix /x exec, pip -q install, B417); ParseInstalls reads the words
-// after the manager with managerSubcommands, as the launch reader does. A
-// command ends at a word boundary, so a word that only starts with one (npm
-// initialize, npm executes) names no package and npm init is not read as
-// npm i (B416). Every command contains one of installHints, so the (usual)
+// B373), with the manager's flags allowed before each word of its
+// subcommand (npm --prefix /x exec, pip -q install, uv tool -q run, B417);
+// ParseInstalls reads the words after the manager with managerCommands, as
+// the launch reader does. The manager may be written in any case, with a
+// path or a Windows extension (NPM, /usr/bin/npm, npm.cmd). A command ends
+// at a word boundary, so a word that only starts with one (npm initialize,
+// npm executes) names no package and npm init is not read as npm i (B416).
+// Every command contains one of installHints in some case, so the (usual)
 // text with none of them skips the expression.
 var reInstall, installHints = installPattern()
 
@@ -359,19 +361,26 @@ func installPattern() (*regexp.Regexp, []string) {
 		hints = append(hints, slices.MaxFunc([]string{name, c[strings.LastIndexByte(c, ' ')+1:]}, func(a, b string) int { return len(a) - len(b) }))
 	}
 	const flags = `(?:[ \t]+[-+][^\s;&|]*(?:[ \t]+[^\s;&|+-][^\s;&|]*)?)*`
+	// yarn workspace NAME may come before yarn's subcommand.
+	const yarnFlags = `(?:[ \t]+(?:[-+][^\s;&|]*(?:[ \t]+[^\s;&|+-][^\s;&|]*)?|workspace[ \t]+[^\s;&|]+))*`
+	manager := func(name string) string { return `(?i:` + regexp.QuoteMeta(name) + `(?:\.(?:exe|cmd|bat|ps1))?)` }
 	var alts []string
 	for _, name := range slices.Sorted(maps.Keys(subs)) {
 		rests := slices.SortedFunc(slices.Values(subs[name]), func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
 		if rests[0] == "" { // a runner of its own: npx reads its flags itself
-			alts = append(alts, regexp.QuoteMeta(name))
+			alts = append(alts, manager(name))
 			continue
 		}
-		for i, r := range rests {
-			rests[i] = strings.ReplaceAll(regexp.QuoteMeta(r), " ", `[ \t]+`)
+		fl := flags
+		if name == managerYarn {
+			fl = yarnFlags
 		}
-		alts = append(alts, regexp.QuoteMeta(name)+flags+`[ \t]+(?:`+strings.Join(rests, "|")+`)`)
+		for i, r := range rests {
+			rests[i] = strings.ReplaceAll(regexp.QuoteMeta(r), " ", fl+`[ \t]+`)
+		}
+		alts = append(alts, manager(name)+fl+`[ \t]+(?:`+strings.Join(rests, "|")+`)`)
 	}
-	re := regexp.MustCompile(`(?m)(?:^|[\s;&|(` + "`" + `$"'\\])(?P<cmd>` + strings.Join(alts, "|") + `)\b(?P<args>[^\n;&|]*)`)
+	re := regexp.MustCompile(`(?m)(?:^|[\s;&|(` + "`" + `$"'/\\])(?P<cmd>` + strings.Join(alts, "|") + `)\b`)
 	slices.Sort(hints)
 	return re, shortestHints(slices.Compact(hints))
 }
@@ -389,16 +398,39 @@ func iterConcat[V any](seqs ...iter.Seq[V]) iter.Seq[V] {
 	}
 }
 
-// commandAt returns the command a manager's words start with, longest
-// first ("uv tool run"), and how many words after the manager it takes; ""
-// when they start none.
-func commandAt(manager string, words []string) (string, int) {
-	for n := min(2, len(words)); n >= 1; n-- {
-		if c := manager + " " + strings.Join(words[:n], " "); installCommands[c] || installRunners[c].eco != "" {
-			return c, n
+// isInstallCommand reports an install command or a package runner, by its
+// command words; isInstallStart reports the words a longer one starts with
+// ("uv tool" for uv tool run). managerCommands reads them.
+func isInstallCommand(c string) bool { return installCommands[c] || installRunners[c].eco != "" }
+
+func isInstallStart(c string) bool { return installStarts[c] }
+
+var installStarts = func() map[string]bool {
+	m := map[string]bool{}
+	for c := range iterConcat(maps.Keys(installCommands), maps.Keys(installRunners)) {
+		if w := strings.Fields(c); len(w) > 2 {
+			m[w[0]+" "+w[1]] = true
 		}
 	}
-	return "", 0
+	return m
+}()
+
+// installCommandSpans returns where the words of each install command and
+// runner reInstall finds in text start and end. A command inside the
+// arguments of another (npm install foo and then pip install bar) is found
+// too: the search goes on after the words of each command, not after its
+// arguments.
+func installCommandSpans(text string) [][2]int {
+	var out [][2]int
+	for pos := 0; pos < len(text); {
+		m := reInstall.FindStringSubmatchIndex(text[pos:])
+		if m == nil {
+			break
+		}
+		out = append(out, [2]int{pos + m[2], pos + m[3]})
+		pos += m[3]
+	}
+	return out
 }
 
 // installRunners are the package runners the launch reader knows, by their
@@ -460,22 +492,30 @@ func shortestHints(hints []string) []string {
 // are skipped; URLs and VCS references are returned with Direct set and the
 // name taken from the URL.
 func ParseInstalls(text string) []Install {
-	hit := false
-	for _, h := range installHints {
-		if strings.Contains(text, h) {
-			hit = true
-			break
-		}
+	hasHint := func(text string) bool {
+		return slices.ContainsFunc(installHints, func(h string) bool { return strings.Contains(text, h) })
 	}
 	var out []Install
-	var cmds [][]int
-	if hit {
-		cmds = reInstall.FindAllStringSubmatchIndex(text, -1)
+	var cmds [][2]int
+	if hasHint(text) || hasHint(strings.ToLower(text)) {
+		cmds = installCommandSpans(text)
 	}
-	for _, m := range cmds {
-		tool := strings.Fields(text[m[2]:m[3]])[0]
-		base := m[2] + len(tool)
-		args := text[base:m[5]] // the manager's flags, its subcommand and its arguments
+	line := -1 // where the line of the last command ends: a newline, ";", "&" or "|"
+	for k, c := range cmds {
+		raw := strings.Fields(text[c[0]:c[1]])[0]
+		tool := CommandName(raw) // NPM, npm.cmd
+		base := c[0] + len(raw)
+		// The first command of a line reads to its end; a command inside its
+		// arguments reads to the end of the next one's words, so no word is
+		// read more than three times.
+		end := line
+		if c[1] > line {
+			line = commandEnd(text, c[1])
+			end = line
+		} else if k+1 < len(cmds) && cmds[k+1][1] < line {
+			end = cmds[k+1][1]
+		}
+		args := text[base:end] // the manager's flags, its subcommand and its arguments
 		// Stop at the end of inline code or a shell comment.
 		if i := strings.IndexAny(args, "`#"); i >= 0 && !strings.HasPrefix(args[i:], "#egg=") {
 			args = args[:i]
@@ -524,8 +564,10 @@ func ParseInstalls(text string) []Install {
 							}
 						})
 					default:
-						if ref, src, ok := parsePackage(r.eco, r.spec(val)); ok {
-							at(i, val, ref, src)
+						for _, spec := range r.specs(val) { // each package a create command may run
+							if ref, src, ok := parsePackage(r.eco, spec); ok {
+								at(i, val, ref, src)
+							}
 						}
 					}
 					return true
@@ -542,19 +584,19 @@ func ParseInstalls(text string) []Install {
 			continue
 		}
 		// Each reading of the manager's flags that starts a command
-		// (managerSubcommands, B417); the first install command reads every
+		// (managerCommands, B417); the first install command reads every
 		// word after it, so a later one would add nothing.
 		installed := false
-		for p := range managerSubcommands(tool, words) {
-			c, n := commandAt(tool, words[p:])
+		for c, at := range managerCommands(tool, words, isInstallCommand, isInstallStart) {
 			if r, ok := installRunners[c]; ok {
-				read(p+n, r, true)
-			} else if c != "" && !installed {
+				read(at, r, true)
+			} else if !installed {
 				installed = true
-				read(p+n, packageRunner{}, false)
+				read(at, packageRunner{}, false)
 			}
 		}
 	}
+	out = dedupInstalls(out)
 	if strings.Contains(text, "ependencies") {
 		out = packageJSONDeps(text, out)
 	}
@@ -565,6 +607,53 @@ func ParseInstalls(text string) []Install {
 		out = requirementBlocks(text, out)
 	}
 	return out
+}
+
+// commandEnd returns where the command line that goes on at from ends: at
+// a newline, or at ";", "&" or "|" outside a quoted word, as the shell reads
+// it (--with "pkg; python_version > '3'" is one word, B414 audit). A quote
+// opens a word at its start or after a flag's "=", and may be
+// backslash-escaped in a JSON string; one not closed on its line is text.
+func commandEnd(text string, from int) int {
+	nl := strings.IndexByte(text[from:], '\n')
+	if nl < 0 {
+		nl = len(text)
+	} else {
+		nl += from
+	}
+	opens := func(i int) bool { return i == from || strings.IndexByte(" \t=", text[i-1]) >= 0 }
+	for i := from; i < nl; i++ {
+		switch c := text[i]; c {
+		case ';', '&', '|':
+			return i
+		case '"', '\'':
+			if opens(i) || text[i-1] == '\\' && opens(i-1) {
+				if j := strings.IndexByte(text[i+1:nl], c); j >= 0 {
+					i += 1 + j
+				}
+			}
+		}
+	}
+	return nl
+}
+
+// dedupInstalls drops an install read twice, by two readings of one
+// command or by a command and one inside its arguments: the same package at
+// the same place.
+func dedupInstalls(out []Install) []Install {
+	type key struct {
+		ref        domain.PackageRef
+		start, end int
+	}
+	seen := make(map[key]bool, len(out))
+	return slices.DeleteFunc(out, func(in Install) bool {
+		k := key{in.Ref, in.Start, in.End}
+		if seen[k] {
+			return true
+		}
+		seen[k] = true
+		return false
+	})
 }
 
 // argSpans splits the arguments of a command into words at spaces and tabs,
@@ -890,6 +979,12 @@ var (
 // parsePackage parses one install argument. src is the URL for a direct
 // (VCS, URL or remote archive) install; local paths and files are skipped.
 func parsePackage(eco, word string) (ref domain.PackageRef, src string, ok bool) {
+	if eco == domain.EcosystemPyPI { // a requirement's environment marker: "evil; python_version > '3'"
+		word, _, _ = strings.Cut(word, ";")
+	}
+	if strings.ContainsAny(word, " \t") { // a quoted spec: "evil >= 1.0", "evil@ 1" (B414 audit)
+		word = strings.Join(strings.Fields(word), "")
+	}
 	if word == "" || strings.HasPrefix(word, ".") || strings.HasPrefix(word, "/") || strings.HasPrefix(word, "~") {
 		return ref, "", false
 	}

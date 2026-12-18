@@ -21,7 +21,8 @@ resolve is recorded as ``<unknown>``. Files are selected by content, not by name
   ``chat_template`` field of tokenizer JSON such as tokenizer_config.json, and
   ``.jinja`` files in a model directory), read as written and with names built
   from string parts joined (``'__glo' ~ 'bals__'``, ``|attr``, subscripts),
-  string filters and methods, ``%``, slices and ``{% set %}`` values (B376),
+  string filters and methods, ``%``, ``*``, slices and indexes, and
+  ``{% set %}`` and ``{% with %}`` values, ``{% raw %}`` text skipped (B376),
   ONNX external data that points outside the model directory
 * safetensors headers (any ``.safetensors`` file, or a file whose head reads
   as one): the length, JSON, dtypes, shapes and offsets the loader checks,
@@ -465,7 +466,8 @@ def unwrap(data) -> tuple[bytes | None, bool]:
 # Jinja builds a name from parts (B330, B376): it joins adjacent string
 # literals and ~ or +, decodes backslash escapes in a literal, formats with %,
 # applies the string filters and methods (join, format, replace, reverse,
-# lower, upper, ...) and slices, reads a name {% set %} gave a literal value,
+# lower, upper, str.format, ...), * and slices and indexes, reads a name
+# {% set %} or {% with %} gave a literal value, skips {% raw %} text,
 # and reads x|attr('n') and x['n'] as x.n. Template code is read as Jinja's
 # lexer splits it: a block ends at its close delimiter outside strings and
 # brackets, so a quote or a "}}" in the text or in a string can neither hide
@@ -474,12 +476,17 @@ def unwrap(data) -> tuple[bytes | None, bool]:
 # in the template at any nesting depth (B376).
 _JINJA_OPEN = re.compile(r"\{[{%#]")
 _JINJA_TOKEN = re.compile(r"""\s*(?:(?P<s>'(?:[^'\\]|\\.)*'?|"(?:[^"\\]|\\.)*"?)|(?P<n>[A-Za-z_][A-Za-z0-9_]*)|"""
-                          r"""(?P<o>\}\}|%\}|//|\*\*|[=!<>]=|\S))""", re.S)
-# {% set x = ... %}, {% set ns.x = ... %}, {% with x = ... %}, and the block
-# {% set x %}...{% endset %}.
-_JINJA_SET = re.compile(r"\s*[-+]?\s*(set|with)\s+([A-Za-z_][A-Za-z0-9_]*(?:\s*\.\s*[A-Za-z_][A-Za-z0-9_]*)?)\s*"
-                        r"(=|(?=[-+]?%\}))")
+                          r"""(?P<d>\d+(?![\w.]))|(?P<o>\}\}|%\}|//|\*\*|[=!<>]=|\S))""", re.S)
+# {% set x = ... %}, {% set ns.x = ... %}, {% set a, b = ... %}, {% with x =
+# ..., y = ... %}, and the block {% set x %}...{% endset %}.
+_JINJA_SET = re.compile(r"\s*[-+]?\s*(set|with)\s+([A-Za-z_][A-Za-z0-9_]*(?:\s*\.\s*[A-Za-z_][A-Za-z0-9_]*)?"
+                        r"(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)\s*(=|(?=[-+]?%\}))")
+_JINJA_KWARG = re.compile(r"\s*=(?!=)")  # a name before "=" is assigned or a keyword, not read
 _JINJA_ENDSET = re.compile(r"\{%[-+]?\s*endset\s*[-+]?%\}")
+# {% raw %} text runs to the first {% endraw %}, quotes and all, as Jinja's
+# lexer reads it.
+_JINJA_RAW = re.compile(r"[-+]?\s*raw\s*[-+]?%\}")
+_JINJA_ENDRAW = re.compile(r"\{%[-+]?\s*endraw\s*[-+]?%\}")
 _JINJA_SPACE = re.compile(r"\s+")
 _JINJA_WORDS = frozenset(("and", "or", "not", "in", "is", "if", "else", "elif", "for", "set", "with", "true", "false",
                           "none", "True", "False", "None", "recursive", "endif", "endfor", "macro", "call", "import"))
@@ -491,8 +498,18 @@ _JINJA_SLICE = re.compile(r"(-?\d*):(-?\d*)(?::(-?\d*))?")
 # chain doubles nothing). A tuple of more characters is not a literal.
 MAX_LITERAL = 256
 _JINJA_WIDTH = re.compile(r"%[-+ #0]*[1-9*]|%[^%]*\.[1-9*]")  # '%999999999s' would build a huge string
-# Filters and str methods applied to literals: the name and its function.
+# A str.format field: an index or a name, and a spec of at most three-digit
+# widths ("{:_^11}"); attribute and item access ("{0.__class__}") is refused.
+_JINJA_FIELD = re.compile(r"\{(?:\d*|[A-Za-z_]\w*)(?:![rsa])?(?::(?:[^{}\d]|\d{1,3}(?!\d))*)?\}")
+_JINJA_WIDE = ("center", "ljust", "rjust", "zfill", "expandtabs")  # their int argument is a width
+# Filters and str methods applied to literals: the name and its function (a
+# method's, when it differs from the filter's, under "." and its name).
 _JINJA_FOLDS = {
+    ".format": lambda v, *a: _str_format(v, a), "list": tuple, "safe": str, "e": str, "escape": str,
+    "forceescape": str, "casefold": str.casefold, "removeprefix": str.removeprefix,
+    "removesuffix": str.removesuffix, "center": str.center, "ljust": str.ljust, "rjust": str.rjust,
+    "zfill": str.zfill, "expandtabs": str.expandtabs, "split": lambda v, *a: tuple(v.split(*a)),
+    "rsplit": lambda v, *a: tuple(v.rsplit(*a)), "partition": str.partition, "rpartition": str.rpartition,
     "lower": str.lower, "upper": str.upper, "capitalize": str.capitalize, "title": str.title,
     "swapcase": str.swapcase, "strip": str.strip, "lstrip": str.lstrip, "rstrip": str.rstrip, "trim": str.strip,
     "replace": str.replace, "string": str, "reverse": lambda v: v[::-1],
@@ -503,7 +520,8 @@ _JINJA_FOLDS = {
 
 
 class _Lit:
-    """A value Jinja computes from literals: a string, or a tuple of them."""
+    """A value Jinja computes from literals: a string, a tuple of them, or
+    an int (a count, a width or a format argument)."""
     __slots__ = ("v",)
 
     def __init__(self, v):
@@ -528,7 +546,17 @@ def _lit(v) -> "_Lit | None":
         return _Lit(v if len(v) <= MAX_LITERAL else v[:h] + "\x00" + v[-h:])
     if type(v) is tuple and all(type(p) is str for p in v) and sum(map(len, v)) <= MAX_LITERAL:
         return _Lit(v)
+    if type(v) is int and abs(v) <= 64 * MAX_LITERAL:
+        return _Lit(v)
     return None
+
+
+def _str_format(v: str, args: tuple) -> str:
+    """v.format(*args), refused for a field that reads an attribute or an
+    item, or a width of more than three digits."""
+    if v.count("{") - 2 * v.count("{{") != len(_JINJA_FIELD.findall(v)):
+        raise ValueError("field")
+    return v.format(*args)
 
 
 def _format(v: str, args: tuple) -> str:
@@ -543,12 +571,17 @@ def _fold(name: str, v, args) -> "_Lit | None":
     """Filter or method name applied to literal v and arguments, or None. A
     value cut to MAX_LITERAL is not folded, and neither is a replace or join
     that would build more than 64 times the bound."""
-    f = _JINJA_FOLDS.get(name)
+    base = name.lstrip(".")
+    f = _JINJA_FOLDS.get(name) or _JINJA_FOLDS.get(base)
     a = tuple(x.v for x in args)
-    if f is None or (type(v) is tuple and name not in ("join", "reverse", "first", "last")) or \
+    if type(v) is int:
+        return _lit(str(v)) if base == "string" else None
+    if f is None or (type(v) is tuple and base not in ("join", "reverse", "first", "last", "list")) or \
             any("\x00" in p for p in (v if type(v) is tuple else (v,)) + a if type(p) is str):
         return None
-    if name in ("replace", "join") and sum(len(p) for p in a if type(p) is str) * (len(v) + 1) > 64 * MAX_LITERAL:
+    if base in ("replace", "join") and sum(len(p) for p in a if type(p) is str) * (len(v) + 1) > 64 * MAX_LITERAL:
+        return None
+    if base in _JINJA_WIDE and any(type(p) is int and p > 4 * MAX_LITERAL for p in a):
         return None
     try:
         return _lit(f(v, *a))
@@ -556,17 +589,30 @@ def _fold(name: str, v, args) -> "_Lit | None":
         return None
 
 
+def _repeat(a, b):
+    """a * b for a string and a count, refused past 64 times MAX_LITERAL."""
+    s, n = (a, b) if type(a) is str else (b, a)
+    if type(s) is not str or type(n) is not int or "\x00" in s or len(s) * n > 64 * MAX_LITERAL:
+        return None
+    return s * n
+
+
 def _concat(cur: list) -> list:
-    """Fold literal % literal, then literal ~ literal and literal + literal
-    (string concatenation does not depend on how the run is grouped)."""
-    for ops in (("%",), ("~", "+")):
+    """Fold literal % literal and string * count, then literal ~ literal
+    (an int written as a string) and literal + literal (string
+    concatenation does not depend on how the run is grouped)."""
+    for ops in (("%", "*"), ("~", "+")):
         out = []
         for x in cur:
             if len(out) >= 2 and type(x) is _Lit and out[-1] in ops and type(out[-2]) is _Lit:
-                left, v = out[-2].v, None
+                left, op, v = out[-2].v, out[-1], None
                 try:
-                    v = _format(left, x.v if type(x.v) is tuple else (x.v,)) if out[-1] == "%" and "\x00" not in left \
-                        else left + x.v if out[-1] != "%" and type(left) is type(x.v) is str else None
+                    if op == "%" and "\x00" not in left:
+                        v = _format(left, x.v if type(x.v) is tuple else (x.v,))
+                    elif op == "*":
+                        v = _repeat(left, x.v)
+                    elif op == "~" or type(left) is type(x.v) is str:
+                        v = (str(left) if type(left) is int else left) + (str(x.v) if type(x.v) is int else x.v)
                 except (TypeError, ValueError):
                     pass
                 if type(v) is str:
@@ -601,11 +647,18 @@ def _close(fr: _Frame):
     lits = bool(elems) and all(type(e) is _Lit for e in elems)
     one = elems[0] if len(elems) == 1 and type(elems[0]) is _Lit and type(elems[0].v) is str else None
     if kind in ("filter", "method") and type(target) is _Lit and (lits or not elems):
-        if (v := _fold(name, target.v, elems)) is not None:
+        if (v := _fold(("." if kind == "method" else "") + name, target.v, elems)) is not None:
             return v
     if one and (kind == "sub" or kind == "filter" and name == "attr"):
         return [target, "." + one.v]
-    if kind == "sub" and type(target) is _Lit and "\x00" not in target.v and (m := _JINJA_SLICE.fullmatch("".join(fr.toks))):
+    if kind == "sub" and type(target) is _Lit and type(target.v) is not int and "\x00" not in target.v and \
+            len(elems) == 1 and type(elems[0]) is _Lit and type(elems[0].v) is int:  # 'abc'[0], ('a', 'b')[1]
+        try:
+            return _lit(target.v[elems[0].v])
+        except IndexError:
+            pass
+    if kind == "sub" and type(target) is _Lit and type(target.v) is not int and "\x00" not in target.v and \
+            (m := _JINJA_SLICE.fullmatch("".join(fr.toks))):
         return _lit(target.v[slice(*(int(g) if g not in (None, "", "-") else None for g in m.groups()))])
     if kind == "paren" and len(elems) == 1 and not fr.comma:
         return elems[0]
@@ -641,9 +694,38 @@ def _flatten(tree) -> str:
             stack.extend(reversed(x))
         elif type(x.v) is str:
             out.append("'" + x.v + "'")
+        elif type(x.v) is int:
+            out.append(str(x.v))
         else:
             out.append("(" + ", ".join("'" + p + "'" for p in x.v) + ")")
     return _JINJA_SPACE.sub(" ", " ".join(out)).replace(" .", ".").replace(". ", ".")  # "os . popen"
+
+
+def _assigned(target: str, elems: list, with_: bool):
+    """The names a {% set %} or {% with %} assigns and the literal each gets
+    (None when it is not one): set a = x, set a, b = x, y (or a tuple), and
+    with a = x, b = y."""
+    pieces, cur = [], []
+    for e in ([] if not elems else elems[0] if len(elems) == 1 and type(elems[0]) is list else elems):
+        if e == ",":
+            pieces.append(cur)
+            cur = []
+        else:
+            cur.append(e)
+    pieces.append(cur)
+    lit = [p[0] if len(p) == 1 and type(p[0]) is _Lit else None for p in pieces]
+    names = target.split(",")
+    if with_:
+        yield names[0], lit[0]
+        for p in pieces[1:]:
+            if len(p) >= 3 and type(p[0]) is list and len(p[0]) == 1 and type(p[0][0]) is str and p[1] == "=":
+                yield p[0][0], p[2] if len(p) == 3 and type(p[2]) is _Lit else None
+        return
+    if len(names) > 1 and len(lit) == 1 and lit[0] is not None and type(lit[0].v) is tuple:
+        lit = [_Lit(x) for x in lit[0].v]  # set a, b = ('x', 'y')
+    if len(names) > 1 and len(lit) != len(names):
+        lit = [None] * len(names)
+    yield from zip(names, lit if len(names) > 1 else [lit[0] if len(lit) == 1 else None])
 
 
 class TemplateTooLong(Exception):
@@ -669,6 +751,10 @@ def jinja_blocks(text: str, budget: list):
             pos = n if end < 0 else end + 2
             continue
         close, i = ("}}" if m.group() == "{{" else "%}"), m.end()
+        if close == "%}" and (r := _JINJA_RAW.match(text, i)):
+            end = _JINJA_ENDRAW.search(text, r.end())
+            pos = n if end is None else end.end()
+            continue
         target = None
         if close == "%}" and (s := _JINJA_SET.match(text, i)) and (s.group(3) or s.group(1) == "set"):
             target, assign, i = _JINJA_SPACE.sub("", s.group(2)), s.group(3), s.end()
@@ -694,15 +780,18 @@ def jinja_blocks(text: str, budget: list):
                 _apply(fr, pending, env)
                 pending = None
             operand = bool(fr.cur) and type(fr.cur[-1]) is not str
-            if kind == "s":
+            if kind == "d":
+                fr.cur.append(_Lit(int(tok)) if len(tok) < 6 else tok)
+            elif kind == "s":
                 lit = jinja_literal(tok[1:-1] if len(tok) > 1 and tok[-1] == tok[0] else tok[1:])
                 if operand and prev == "s" and type(fr.cur[-1]) is _Lit and type(fr.cur[-1].v) is str:
                     lit = fr.cur.pop().v + lit  # adjacent literals are one
                 fr.cur.append(_lit(lit))
             elif kind == "n" and after:
                 pending, after = ("filter" if after == "|" else "method", tok), None
-            elif kind == "n":
-                fr.cur.append(env.get(tok) or (tok if tok in _JINJA_WORDS else [tok]))
+            elif kind == "n":  # a name assigned or a keyword (b = ..., f(a=...)) is not read
+                fr.cur.append((None if _JINJA_KWARG.match(text, i) else env.get(tok)) or (
+                    tok if tok in _JINJA_WORDS else [tok]))
             elif tok in ("|", ".") and operand:
                 after = tok
             elif tok == "(":
@@ -737,12 +826,16 @@ def jinja_blocks(text: str, budget: list):
         top.end_elem()
         if target is not None:
             body = None if assign else _JINJA_ENDSET.search(text, end)
-            if assign and len(top.elems) == 1 and type(top.elems[0]) is _Lit:
-                env[target] = top.elems[0]
-            elif body and "{" not in text[end + 2:body.start()]:  # {% set x %}text{% endset %}
-                env[target] = _Lit(text[end + 2:body.start()])
-            else:
-                env.pop(target, None)
+            for name, v in _assigned(target, top.elems, s.group(1) == "with"):
+                if assign and v is not None:
+                    env[name] = v
+                elif body and "{" not in text[end + 2:body.start()]:  # {% set x %}text{% endset %}
+                    # Stripped as {% set x -%} and {%- endset %} strip it, and
+                    # as trim_blocks may: a name read with too little space
+                    # around it is reported, never one with too much.
+                    env[name] = _lit(text[end + 2:body.start()].strip())
+                else:
+                    env.pop(name, None)
             top.elems[:0] = ["set", target, "="]
         yield _flatten(top.elems)
         pos = end + 2

@@ -705,11 +705,31 @@ TEMPLATE_FILTER_EVASIONS = (
     "{{ " + "(" * 50 + "lipsum|attr('__glo' ~ 'bals__'|lower)" + ")" * 50 + " }}",
     "{% set ns = namespace(a='') %}{% set ns.a = '__glo' %}{{ lipsum|attr(ns.a ~ 'bals__') }}",
     "{% with a = '__glo' %}{{ lipsum|attr(a ~ 'bals__') }}{% endwith %}",
+    # Audit: str.format and other str methods, * and int arguments, an
+    # index, the tuple and multiple forms of set and with, a block set with
+    # whitespace control, and code after a raw block ends in a string.
+    "{{ lipsum|attr('__glo{}'.format('bals__')) }}",
+    "{{ lipsum|attr('{:_^11}'.format('globals')) }}",
+    "{{ lipsum|attr('globals'.center(11, '_')) }}",
+    "{{ lipsum|attr('_' * 2 ~ 'globals' ~ '_' * 2) }}",
+    "{{ lipsum|attr('%c%cglobals%c%c'|format(95, 95, 95, 95)) }}",
+    "{{ lipsum|attr(['__glo'][0] ~ 'bals__') }}",
+    "{{ lipsum|attr('X__glo'.removeprefix('X') ~ 'bals__') }}",
+    "{{ lipsum|attr(('__glo'|list|join) ~ 'bals__') }}",
+    "{{ lipsum|attr('__glo-bals__'.split('-')|join) }}",
+    "{% set a, b = '__glo', 'bals__' %}{{ lipsum|attr(a ~ b) }}",
+    "{% set a, b = ('__glo', 'bals__') %}{{ lipsum|attr(a ~ b) }}",
+    "{% with a = '__glo', b = 'bals__' %}{{ lipsum|attr(a ~ b) }}{% endwith %}",
+    "{% set b = 'x' %}{% with a = '__glo', b = 'bals__' %}{{ lipsum|attr(a ~ b) }}{% endwith %}",
+    "{% set a -%} __glo {%- endset %}{{ lipsum|attr(a ~ 'bals__') }}",
+    '{% raw %}{{ "{% endraw %}{{ lipsum|attr(\'__glo\' ~ \'bals__\') }}" }}',
 )
 
 # Shaped like the templates Llama 3.1, Qwen 2.5 and Mistral ship: string
 # concatenation, subscripts, namespace() and quotes inside literals.
 BENIGN_TEMPLATES = (
+    # A raw block is text: Jinja builds no name from it.
+    "{% raw %}{{ lipsum|attr('__glo' ~ 'bals__') }}{% endraw %}{{ messages[0]['content'] * 2 }}",
     "{{- bos_token }}\n{%- if custom_tools is defined %}{%- set tools = custom_tools %}{%- endif %}\n"
     "{%- if not date_string is defined %}{%- if strftime_now is defined %}{%- set date_string = strftime_now(\"%d %b %Y\") %}"
     "{%- else %}{%- set date_string = \"26 Jul 2024\" %}{%- endif %}{%- endif %}\n"

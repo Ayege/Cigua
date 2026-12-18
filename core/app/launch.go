@@ -118,65 +118,116 @@ var managerRunners = map[string]string{"npm exec": "npx", "npm x": "npx", "pnpm 
 	"yarn create": "yarn create", "bun create": "bun create"}
 
 // npmInit is the runner npm init, npm create and npm innit act as;
-// flagPython is the interpreter flag of the Python tools.
+// flagPython is the interpreter flag of the Python tools; managerYarn is
+// the manager whose workspace NAME comes before its subcommand.
 const (
-	npmInit    = "npm init"
-	flagPython = "--python"
+	npmInit     = "npm init"
+	flagPython  = "--python"
+	managerYarn = "yarn"
 )
 
 // createRule is how a create command (npm init foo) names the package it
 // fetches and runs from the name it is given: create-foo, @scope/create-foo
-// for @scope/foo and @scope/create for @scope, with the version kept.
+// for @scope/foo and @scope/create for @scope, with the version kept. Each
+// rule is read from the tool's own source (npm's lib/commands/init.js,
+// pnpm's convertToCreateName, Yarn 1's coerceCreatePackageName, Yarn 2's
+// plugin-dlx create) or, for bun, from the names it fetches.
 type createRule uint8
 
 const (
 	createNone createRule = iota
-	// createNPM and createBun: npm init and bun create add create- to every name, so npm
-	// init create-foo runs create-create-foo. user/project is a GitHub
-	// repository: user/create-project for npm, user/project for bun.
+	// createNPM and createBun: npm init and bun create add create- to every
+	// name, so npm init create-foo runs create-create-foo. A GitHub
+	// repository (user/project, github:user/project) is user/create-project
+	// for npm and user/project for bun.
 	createNPM
 	createBun
-	// createKeep: pnpm create and yarn create keep a name that already
+	// createPNPM: pnpm create keeps a name that already starts with create-
+	// and prefixes every other word whole, so user/project is the GitHub
+	// repository create-user/project.
+	createPNPM
+	// createYarn: which package yarn create runs depends on the yarn
+	// installed, so both are read: Yarn 1 adds create- to every name and
+	// keeps only the name before a "/" (user/project runs the npm package
+	// create-user), and Yarn 2 and later keep a name that is create or
 	// starts with create-.
-	createKeep
+	createYarn
 )
 
-// pkg returns the package spec the create command runs for name. A URL or a
-// path is returned as written.
-func (c createRule) pkg(name string) string {
-	if c == createNone || name == "" || strings.Contains(name, ":") || strings.ContainsAny(name[:1], "./~") {
-		return name
+// pkgs returns the package specs the create command may run for name, one
+// for each reading of it. A URL or a path is returned as written.
+func (c createRule) pkgs(name string) []string {
+	if c == createNone || name == "" || strings.ContainsAny(name[:1], "./~") {
+		return []string{name}
+	}
+	if c == createNPM { // npm replaces user/project in a hosted shorthand too
+		for _, host := range []string{"github:", "gitlab:", "bitbucket:"} {
+			if user, project, ok := strings.Cut(strings.TrimPrefix(name, host), "/"); ok && strings.HasPrefix(name, host) && user != "" && project != "" {
+				return []string{host + user + "/create-" + project}
+			}
+		}
+	}
+	if strings.Contains(name, ":") {
+		return []string{name}
+	}
+	repo := name[0] != '@' && strings.Contains(name, "/")
+	switch c {
+	case createNPM:
+		if repo {
+			user, project, _ := strings.Cut(name, "/")
+			return []string{"github:" + user + "/create-" + project}
+		}
+		return []string{createName(name, nil)}
+	case createBun:
+		if repo {
+			return []string{"github:" + name}
+		}
+		return []string{createName(name, nil)}
+	case createPNPM:
+		if repo {
+			if !strings.HasPrefix(name, "create-") {
+				name = "create-" + name
+			}
+			return []string{"github:" + name}
+		}
+		return []string{createName(name, func(n string) bool { return strings.HasPrefix(n, "create-") })}
+	}
+	// Yarn 1 reads the name before any further "/": @scope/foo/x is
+	// @scope/foo, user/project is user.
+	v1 := name
+	if i := strings.IndexByte(name, '/'); i >= 0 && name[0] != '@' {
+		v1 = name[:i]
+	} else if j := strings.IndexByte(name[i+1:], '/'); i >= 0 && j >= 0 {
+		v1 = name[:i+1+j]
+	}
+	out := []string{createName(v1, nil)}
+	if v2 := createName(name, func(n string) bool { return n == "create" || strings.HasPrefix(n, "create-") }); !repo && v2 != out[0] {
+		out = append(out, v2)
+	}
+	return out
+}
+
+// createName returns the create- package of a registry name (foo@1,
+// @scope/foo, @scope): the name with create- added, unless keep reports
+// that it is kept as it is.
+func createName(name string, keep func(string) bool) string {
+	spec, ver := name, ""
+	if v := strings.IndexByte(name[1:], '@'); v >= 0 {
+		spec, ver = name[:1+v], name[1+v:]
 	}
 	prefixed := func(n string) string {
-		if c == createKeep && strings.HasPrefix(n, "create-") {
+		if keep != nil && keep(n) {
 			return n
 		}
 		return "create-" + n
 	}
-	if name[0] == '@' {
-		spec, ver := name, ""
-		if v := strings.IndexByte(name[1:], '@'); v >= 0 {
-			spec, ver = name[:1+v], name[1+v:]
-		}
+	if spec[0] == '@' {
 		if scope, n, ok := strings.Cut(spec, "/"); ok && n != "" {
 			return scope + "/" + prefixed(n) + ver
 		}
 		return strings.TrimSuffix(spec, "/") + "/create" + ver
 	}
-	if user, project, ok := strings.Cut(name, "/"); ok {
-		switch c {
-		case createNPM:
-			return "github:" + user + "/create-" + project
-		case createBun:
-			return "github:" + name
-		}
-		return name
-	}
-	n, ver, _ := strings.Cut(name, "@")
-	if ver != "" {
-		ver = "@" + ver
-	}
-	return prefixed(n) + ver
+	return prefixed(spec) + ver
 }
 
 // packageRunner is a command that fetches a package and runs it: the
@@ -198,9 +249,9 @@ type packageRunner struct {
 	create     createRule
 }
 
-// spec returns the package spec a package argument val names: val, or the
-// package a create command runs for it.
-func (r packageRunner) spec(val string) string { return r.create.pkg(val) }
+// specs returns the package specs a package argument val names: val, or
+// the packages a create command may run for it (createRule.pkgs).
+func (r packageRunner) specs(val string) []string { return r.create.pkgs(val) }
 
 var (
 	npmPackageFlags = []string{"--package", "-p"}
@@ -213,9 +264,8 @@ var (
 
 // managerValueFlags are the flags a package manager takes before its
 // subcommand whose value is the next word (npm --prefix DIR exec pkg),
-// read by managerSubcommands (B417). Each list holds the runner value flags
-// of its manager, so no flag a runner reads a value with is one the manager
-// may read either way.
+// read by managerSubcommands (B417). A flag the list lacks is read both
+// ways, so the list only spares a second reading.
 var managerValueFlags = func() map[string][]string {
 	npm := append([]string{"--globalconfig", "-C", "--loglevel", "--call", "-c", "--tag", "--otp", "--scope",
 		"--include", "--omit", "--node-options", "--script-shell", "--location", "--dir", "--filter", "-F",
@@ -223,8 +273,10 @@ var managerValueFlags = func() map[string][]string {
 		"--network-timeout", "--mutex", "--config", "--env-file"}, append(npmPackageFlags, npmValueFlags...)...)
 	pip := []string{"--proxy", "--log", "--cert", "--client-cert", "--cache-dir", "--timeout", "--retries",
 		"--exists-action", "--trusted-host", "--keyring-provider", "--use-feature", "--use-deprecated", flagPython}
+	// pnpm -w is --workspace-root, without a value; npm -w is --workspace.
+	other := slices.DeleteFunc(slices.Clone(npm), func(f string) bool { return f == "-w" })
 	return map[string][]string{
-		"npm": npm, "pnpm": npm, "yarn": npm, "bun": npm, "pip": pip, "pip3": pip,
+		"npm": npm, "pnpm": other, managerYarn: other, "bun": other, "pip": pip, "pip3": pip,
 		"uv":     append([]string{"--project", "--cache-dir", "--config-file", "--color", "--allow-insecure-host"}, uvValueFlags...),
 		"pipx":   append([]string{"--spec"}, pipxValueFlags...),
 		"poetry": {"-C", "--directory", "-P", "--project"},
@@ -237,9 +289,11 @@ var managerValueFlags = func() map[string][]string {
 // subcommand may start: the first word that is not a flag (-x, --x=v,
 // cargo's +toolchain) or a flag's value. A flag in managerValueFlags takes
 // the next word, and so does any flag before "true" or "false" (npm --yes
-// true). A long flag that only abbreviates one of them (npm and pip read
-// --regi as --registry) may or may not take it, so both readings are
-// yielded, the shorter first; any other flag takes none (B417).
+// true). Any other flag before a word may or may not take it (a value flag
+// the table lacks, npm --before DATE, or one abbreviated, npm --regi), so
+// both readings are yielded, the shorter first; the shorter ends at that
+// word, so the readings together take one pass over args (B417). yarn
+// workspace NAME before the subcommand is read as a flag and its value.
 func managerSubcommands(manager string, args []string) iter.Seq[int] {
 	values := managerValueFlags[manager]
 	return func(yield func(int) bool) {
@@ -251,13 +305,16 @@ func managerSubcommands(manager string, args []string) iter.Seq[int] {
 					yield(i + 1)
 				}
 				return
+			case manager == managerYarn && a == "workspace" && i+1 < len(args):
+				i++
 			case !isManagerFlag(a):
 				yield(i)
 				return
 			case strings.Contains(a, "=") || i+1 >= len(args) || isManagerFlag(args[i+1]):
 			case slices.Contains(values, a) || args[i+1] == "true" || args[i+1] == "false":
 				i++
-			case strings.HasPrefix(a, "--") && slices.ContainsFunc(values, func(v string) bool { return strings.HasPrefix(v, a) }):
+			case managerBoolFlags[a]:
+			default:
 				if !yield(i + 1) {
 					return
 				}
@@ -266,6 +323,54 @@ func managerSubcommands(manager string, args []string) iter.Seq[int] {
 		}
 	}
 }
+
+// managerCommands yields each reading of a package manager's words as a
+// command that known reports (single-spaced, "uv tool run"), and the index
+// of the first word after it. The manager's flags may come before each
+// word of the command (uv -q tool --python 3.12 run pkg), read by
+// managerSubcommands; prefix reports the words that start a longer command
+// ("uv tool"), which are read both as their own command and as its start.
+// A word read as a flag's value continues the same reading as a word read
+// as the start of a command does, so a start is followed from the first
+// place it may be (and once more after the last word the reading ends at),
+// and all the readings take two passes over args (B417).
+func managerCommands(manager string, args []string, known, prefix func(string) bool) iter.Seq2[string, int] {
+	return func(yield func(string, int) bool) {
+		var starts []string
+		last := -1
+		for q := range managerSubcommands(manager, args) {
+			last = q
+			for _, st := range starts {
+				if c := st + " " + args[q]; known(c) && !yield(c, q+1) {
+					return
+				}
+			}
+			c := manager + " " + args[q]
+			if known(c) && !yield(c, q+1) {
+				return
+			}
+			if prefix(c) && !slices.Contains(starts, c) {
+				starts = append(starts, c)
+			}
+		}
+		if last < 0 || !prefix(manager+" "+args[last]) {
+			return
+		}
+		st := manager + " " + args[last]
+		for q := range managerSubcommands(manager, args[last+1:]) {
+			if c := st + " " + args[last+1+q]; known(c) && !yield(c, last+2+q) {
+				return
+			}
+		}
+	}
+}
+
+// managerBoolFlags are the common flags of the package managers that take
+// no value (npm -g, pip -q), so the word after one is not read as a value
+// too ("use npm -g to install it" is no install).
+var managerBoolFlags = map[string]bool{"-g": true, "--global": true, "-y": true, "--yes": true, "-D": true,
+	"--save-dev": true, "-f": true, "--force": true, "-s": true, "--silent": true, "-q": true, "--quiet": true,
+	"-v": true, "--verbose": true}
 
 // isManagerFlag reports a flag of a package manager: -x, --x, or a cargo
 // +toolchain.
@@ -284,8 +389,8 @@ var packageRunners = map[string]packageRunner{
 	// The create commands (managerRunners). npm init and yarn create take
 	// --package/-p for a package to install beside the create- one.
 	npmInit:       {eco: domain.EcosystemNPM, withFlags: npmPackageFlags, valueFlags: npmValueFlags, create: createNPM},
-	"yarn create": {eco: domain.EcosystemNPM, withFlags: npmPackageFlags, valueFlags: npmValueFlags, create: createKeep},
-	"pnpm create": {eco: domain.EcosystemNPM, valueFlags: npmValueFlags, create: createKeep},
+	"yarn create": {eco: domain.EcosystemNPM, withFlags: npmPackageFlags, valueFlags: npmValueFlags, create: createYarn},
+	"pnpm create": {eco: domain.EcosystemNPM, valueFlags: npmValueFlags, create: createPNPM},
 	"bun create":  {eco: domain.EcosystemNPM, valueFlags: npmValueFlags, create: createBun},
 }
 
@@ -383,23 +488,23 @@ func (l Launch) Package() (eco, spec string, ok bool) {
 		return "", "", false
 	}
 	args := l.Args
-	if len(r.sub) > 0 { // after the manager's flags: uv -q tool run pkg (B417)
-		found := false
-		for i := range managerSubcommands(l.Cmd, args) {
-			if found = len(args)-i >= len(r.sub) && slices.Equal(args[i:i+len(r.sub)], r.sub); found {
-				args = args[i+len(r.sub):]
-				break
-			}
+	if len(r.sub) > 0 { // after the manager's flags: uv -q tool --offline run pkg (B417)
+		want, at := strings.Join(append([]string{l.Cmd}, r.sub...), " "), -1
+		for _, n := range managerCommands(l.Cmd, args, func(c string) bool { return c == want },
+			func(c string) bool { return strings.HasPrefix(want, c+" ") }) {
+			at = n
+			break
 		}
-		if !found {
+		if at < 0 {
 			return "", "", false
 		}
+		args = args[at:]
 	}
 	r.read(args, func(_ int, _, val string, kind runnerArg) bool {
 		if kind != argPackage {
 			return true
 		}
-		spec, ok = r.spec(val), val != ""
+		spec, ok = r.specs(val)[0], val != "" // the first reading (Yarn 1 for yarn create)
 		return false
 	})
 	if !ok {
