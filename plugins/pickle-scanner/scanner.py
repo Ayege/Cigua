@@ -21,6 +21,7 @@ resolve is recorded as ``<unknown>``. Files are selected by content, not by name
   ``chat_template`` field of tokenizer JSON such as tokenizer_config.json, and
   ``.jinja`` files in a model directory), read as written and with names built
   from string parts joined (``'__glo' ~ 'bals__'``, ``|attr``, subscripts),
+  string filters and methods, ``%``, slices and ``{% set %}`` values (B376),
   ONNX external data that points outside the model directory
 * safetensors headers (any ``.safetensors`` file, or a file whose head reads
   as one): the length, JSON, dtypes, shapes and offsets the loader checks,
@@ -363,6 +364,11 @@ TEMPLATE_ESCAPE = re.compile(r"__class__|__globals__|__subclasses__|__builtins__
 TEMPLATE_WINDOW = 65536             # bytes read after each "chat_template" in raw metadata
 MAX_TEMPLATE = 16 * 1024**2         # template text read whole: tokenizer JSON, or a .jinja file
 TEMPLATE_ESCAPED = "contains a Jinja sandbox escape: code execution when rendered"
+# Names built from parts are read in at most this many tokens of template
+# code per file (B376): about 3 s at worst, some fifty times a large
+# real template. Past it the file fails closed (high), as past MAX_TEMPLATE.
+MAX_TEMPLATE_TOKENS = 1_000_000
+TEMPLATE_UNREAD = f"has more than {MAX_TEMPLATE_TOKENS} tokens of code: names built from parts were not read to the end"
 ONNX_LOCATION = re.compile(rb"location\x12([\x01-\x7f])")
 # Files that make a directory a model directory, where a .jinja file is a
 # chat template (B329); elsewhere .jinja is a web or config template.
@@ -456,89 +462,307 @@ def unwrap(data) -> tuple[bytes | None, bool]:
     return None, False
 
 
-# Jinja builds a name from parts (B330): it joins adjacent string literals and
-# ~ or +, decodes backslash escapes in a literal, and reads x|attr('n') and
-# x['n'] as x.n. Template code is read as Jinja's lexer splits it: a block
-# ends at its close delimiter outside strings and brackets, so a quote or a
-# "}}" in the text or in a string can neither hide code nor end a block.
+# Jinja builds a name from parts (B330, B376): it joins adjacent string
+# literals and ~ or +, decodes backslash escapes in a literal, formats with %,
+# applies the string filters and methods (join, format, replace, reverse,
+# lower, upper, ...) and slices, reads a name {% set %} gave a literal value,
+# and reads x|attr('n') and x['n'] as x.n. Template code is read as Jinja's
+# lexer splits it: a block ends at its close delimiter outside strings and
+# brackets, so a quote or a "}}" in the text or in a string can neither hide
+# code nor end a block. The reader is one pass over the tokens with a stack
+# for brackets and code kept as a tree flattened once, so its time is linear
+# in the template at any nesting depth (B376).
 _JINJA_OPEN = re.compile(r"\{[{%#]")
-_JINJA_SQ, _JINJA_DQ = r"'(?:[^'\\]|\\.)*'", r'"(?:[^"\\]|\\.)*"'
-_JINJA_STRING = _JINJA_SQ + "|" + _JINJA_DQ
-# A string left open runs to the end, as the block does.
-_JINJA_TOKEN = re.compile(_JINJA_SQ + "?|" + _JINJA_DQ + r"?|\}\}|%\}|[()\[\]{}]", re.S)
-# Literals joined by ~, + or nothing; parentheses do not separate them.
-_JINJA_JOINED = re.compile(rf"(?:{_JINJA_STRING})(?:[\s()~+]*(?:{_JINJA_STRING}))*", re.S)
-_JINJA_PART = re.compile(_JINJA_STRING, re.S)
-_JINJA_SLOT = re.compile(r"\x00(\d+)\x00")
-_JINJA_ACCESS = re.compile(r"\|\s*attr[\s(]*\x00(\d+)\x00[\s)]*|\[[\s(]*\x00(\d+)\x00[\s)]*\]")
+_JINJA_TOKEN = re.compile(r"""\s*(?:(?P<s>'(?:[^'\\]|\\.)*'?|"(?:[^"\\]|\\.)*"?)|(?P<n>[A-Za-z_][A-Za-z0-9_]*)|"""
+                          r"""(?P<o>\}\}|%\}|//|\*\*|[=!<>]=|\S))""", re.S)
+# {% set x = ... %}, {% set ns.x = ... %}, {% with x = ... %}, and the block
+# {% set x %}...{% endset %}.
+_JINJA_SET = re.compile(r"\s*[-+]?\s*(set|with)\s+([A-Za-z_][A-Za-z0-9_]*(?:\s*\.\s*[A-Za-z_][A-Za-z0-9_]*)?)\s*"
+                        r"(=|(?=[-+]?%\}))")
+_JINJA_ENDSET = re.compile(r"\{%[-+]?\s*endset\s*[-+]?%\}")
 _JINJA_SPACE = re.compile(r"\s+")
+_JINJA_WORDS = frozenset(("and", "or", "not", "in", "is", "if", "else", "elif", "for", "set", "with", "true", "false",
+                          "none", "True", "False", "None", "recursive", "endif", "endfor", "macro", "call", "import"))
+_JINJA_SLICE = re.compile(r"(-?\d*):(-?\d*)(?::(-?\d*))?")
+# A value computed from literals is kept up to MAX_LITERAL characters: past
+# it, its first and last halves around a NUL (no listed name holds one), so
+# a name built where two values meet is still read, and no fold costs more
+# than a few times the bound however values are reused (a {% set a = a ~ a %}
+# chain doubles nothing). A tuple of more characters is not a literal.
+MAX_LITERAL = 256
+_JINJA_WIDTH = re.compile(r"%[-+ #0]*[1-9*]|%[^%]*\.[1-9*]")  # '%999999999s' would build a huge string
+# Filters and str methods applied to literals: the name and its function.
+_JINJA_FOLDS = {
+    "lower": str.lower, "upper": str.upper, "capitalize": str.capitalize, "title": str.title,
+    "swapcase": str.swapcase, "strip": str.strip, "lstrip": str.lstrip, "rstrip": str.rstrip, "trim": str.strip,
+    "replace": str.replace, "string": str, "reverse": lambda v: v[::-1],
+    "first": lambda v: v[0], "last": lambda v: v[-1],
+    "join": lambda v, sep="": v.join(sep) if type(v) is str and type(sep) is tuple else sep.join(v),
+    "format": lambda v, *a: _format(v, a),
+}
 
 
-def jinja_code(text: str):
-    """The code of each {{ }} and {% %} block of a template, as Jinja's lexer
-    delimits it; comments are skipped and an unclosed block runs to the end."""
-    pos, n = 0, len(text)
-    while m := _JINJA_OPEN.search(text, pos):
-        start = m.end()
-        if m.group() == "{#":
-            end = text.find("#}", start)
-            pos = n if end < 0 else end + 2
-            continue
-        close = "}}" if m.group() == "{{" else "%}"
-        i, depth, end, tok = start, 0, n, ""
-        while t := _JINJA_TOKEN.search(text, i):
-            tok = t.group()
-            if tok == close and depth == 0:
-                end = t.start()
-                break
-            if tok in ("(", "[", "{"):
-                depth += 1
-            elif tok in (")", "]", "}", "}}") and depth:
-                depth -= 1
-            # Inside brackets "}}" is two "}": the second is read again.
-            i = t.start() + 1 if tok == "}}" else t.end()
-        code = text[start:end]
-        if end == n and tok[:1] in ("'", '"') and not _JINJA_PART.fullmatch(tok):
-            code += tok[0]  # close a string left open at the end, so each later regex reads it once
-        yield code
-        pos = end + 2
+class _Lit:
+    """A value Jinja computes from literals: a string, or a tuple of them."""
+    __slots__ = ("v",)
+
+    def __init__(self, v):
+        self.v = v
 
 
 def jinja_literal(s: str) -> str:
     """A string literal's value, its escapes decoded as Jinja's lexer does."""
+    if "\\" not in s:
+        return s
     try:
         return s.encode("ascii", "backslashreplace").decode("unicode-escape")
     except UnicodeDecodeError:
         return s
 
 
-def jinja_normalized(code: str) -> str:
-    """Template code with names built from parts written out: each run of
-    joined literals is one literal, and x|attr('n') and x['n'] are x.n."""
-    parts = []
-
-    def slot(m):
-        parts.append("".join(jinja_literal(p.group()[1:-1]) for p in _JINJA_PART.finditer(m.group())))
-        return f"\x00{len(parts) - 1}\x00"
-
-    code = _JINJA_JOINED.sub(slot, code.replace("\x00", " "))
-    code = _JINJA_ACCESS.sub(lambda m: "." + parts[int(m.group(1) or m.group(2))], code)
-    code = _JINJA_SPACE.sub(" ", code).replace(" .", ".").replace(". ", ".")  # "os . popen"
-    return _JINJA_SLOT.sub(lambda m: "'" + parts[int(m.group(1))] + "'", code)
+def _lit(v) -> "_Lit | None":
+    """A literal of value v, kept to MAX_LITERAL characters; None for a
+    tuple past the bound, or a value that is not a string or a tuple of them."""
+    if type(v) is str:
+        h = MAX_LITERAL // 2
+        return _Lit(v if len(v) <= MAX_LITERAL else v[:h] + "\x00" + v[-h:])
+    if type(v) is tuple and all(type(p) is str for p in v) and sum(map(len, v)) <= MAX_LITERAL:
+        return _Lit(v)
+    return None
 
 
-def template_escape(text) -> str:
+def _format(v: str, args: tuple) -> str:
+    """v % args, as Jinja's format filter and % read them, refused for a
+    width or precision."""
+    if _JINJA_WIDTH.search(v):
+        raise ValueError("width")
+    return v % args
+
+
+def _fold(name: str, v, args) -> "_Lit | None":
+    """Filter or method name applied to literal v and arguments, or None. A
+    value cut to MAX_LITERAL is not folded, and neither is a replace or join
+    that would build more than 64 times the bound."""
+    f = _JINJA_FOLDS.get(name)
+    a = tuple(x.v for x in args)
+    if f is None or (type(v) is tuple and name not in ("join", "reverse", "first", "last")) or \
+            any("\x00" in p for p in (v if type(v) is tuple else (v,)) + a if type(p) is str):
+        return None
+    if name in ("replace", "join") and sum(len(p) for p in a if type(p) is str) * (len(v) + 1) > 64 * MAX_LITERAL:
+        return None
+    try:
+        return _lit(f(v, *a))
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def _concat(cur: list) -> list:
+    """Fold literal % literal, then literal ~ literal and literal + literal
+    (string concatenation does not depend on how the run is grouped)."""
+    for ops in (("%",), ("~", "+")):
+        out = []
+        for x in cur:
+            if len(out) >= 2 and type(x) is _Lit and out[-1] in ops and type(out[-2]) is _Lit:
+                left, v = out[-2].v, None
+                try:
+                    v = _format(left, x.v if type(x.v) is tuple else (x.v,)) if out[-1] == "%" and "\x00" not in left \
+                        else left + x.v if out[-1] != "%" and type(left) is type(x.v) is str else None
+                except (TypeError, ValueError):
+                    pass
+                if type(v) is str:
+                    out[-2:] = [_lit(v)]
+                    continue
+            out.append(x)
+        cur = out
+    return cur
+
+
+class _Frame:
+    """A bracket of a block, or the block: what the bracket is (post), the
+    pieces of its current element (operands: _Lit or a code tree; and
+    operators and keywords as str), the elements before its commas, and for
+    a subscript of a literal its tokens (a slice)."""
+    __slots__ = ("post", "cur", "elems", "comma", "toks")
+
+    def __init__(self, post, toks=None):
+        self.post, self.cur, self.elems, self.comma, self.toks = post, [], [], False, toks
+
+    def end_elem(self, comma=False):
+        cur = _concat(self.cur)
+        if cur:
+            self.elems.append(cur[0] if len(cur) == 1 and type(cur[0]) is not str else cur)
+        self.cur, self.comma = [], self.comma or comma
+
+
+def _close(fr: _Frame):
+    """The operand a closed bracket is in its parent."""
+    fr.end_elem()
+    elems, (kind, target, name) = fr.elems, fr.post
+    lits = bool(elems) and all(type(e) is _Lit for e in elems)
+    one = elems[0] if len(elems) == 1 and type(elems[0]) is _Lit and type(elems[0].v) is str else None
+    if kind in ("filter", "method") and type(target) is _Lit and (lits or not elems):
+        if (v := _fold(name, target.v, elems)) is not None:
+            return v
+    if one and (kind == "sub" or kind == "filter" and name == "attr"):
+        return [target, "." + one.v]
+    if kind == "sub" and type(target) is _Lit and "\x00" not in target.v and (m := _JINJA_SLICE.fullmatch("".join(fr.toks))):
+        return _lit(target.v[slice(*(int(g) if g not in (None, "", "-") else None for g in m.groups()))])
+    if kind == "paren" and len(elems) == 1 and not fr.comma:
+        return elems[0]
+    if kind in ("paren", "list") and lits and (v := _lit(tuple(e.v for e in elems))):
+        return v
+    code = [] if target is None else [target]
+    code.append({"filter": "|" + name + "(", "method": "." + name + "(", "sub": "[", "list": "[", "dict": "{"}.get(kind, "("))
+    for e in elems:
+        code += (e, ",")
+    code[-1 if elems else len(code):] = [{"sub": "]", "list": "]", "dict": "}"}.get(kind, ")")]
+    return code
+
+
+def _apply(fr: _Frame, pending, env: dict) -> None:
+    """Filter or attribute pending (x|f, x.n) applied without arguments to
+    the operand it follows; ns.x is the literal {% set ns.x %} gave it."""
+    tgt = fr.cur.pop()
+    if pending[0] == "method" and type(tgt) is list and len(tgt) == 1 and (v := env.get(tgt[0] + "." + pending[1])):
+        fr.cur.append(v)
+        return
+    v = _fold(pending[1], tgt.v, ()) if type(tgt) is _Lit else None
+    fr.cur.append(v or [tgt, ("|" if pending[0] == "filter" else ".") + pending[1]])
+
+
+def _flatten(tree) -> str:
+    """A code tree written out, without recursion."""
+    out, stack = [], [tree]
+    while stack:
+        x = stack.pop()
+        if type(x) is str:
+            out.append(x)
+        elif type(x) is list:
+            stack.extend(reversed(x))
+        elif type(x.v) is str:
+            out.append("'" + x.v + "'")
+        else:
+            out.append("(" + ", ".join("'" + p + "'" for p in x.v) + ")")
+    return _JINJA_SPACE.sub(" ", " ".join(out)).replace(" .", ".").replace(". ", ".")  # "os . popen"
+
+
+class TemplateTooLong(Exception):
+    """Template code past the token budget of one file (MAX_TEMPLATE_TOKENS)."""
+
+
+def template_budget() -> list:
+    """The token budget one file's templates share."""
+    return [MAX_TEMPLATE_TOKENS]
+
+
+def jinja_blocks(text: str, budget: list):
+    """The code of each {{ }} and {% %} block of a template with names built
+    from parts written out: literal-only expressions folded to one literal,
+    a name {% set %} gave a literal value replaced by it, and x|attr('n') and
+    x['n'] written x.n. Comments are skipped and an unclosed block runs to
+    the end. Each token takes one from budget; TemplateTooLong is raised when
+    none is left."""
+    env, pos, n = {}, 0, len(text)
+    while m := _JINJA_OPEN.search(text, pos):
+        if m.group() == "{#":
+            end = text.find("#}", m.end())
+            pos = n if end < 0 else end + 2
+            continue
+        close, i = ("}}" if m.group() == "{{" else "%}"), m.end()
+        target = None
+        if close == "%}" and (s := _JINJA_SET.match(text, i)) and (s.group(3) or s.group(1) == "set"):
+            target, assign, i = _JINJA_SPACE.sub("", s.group(2)), s.group(3), s.end()
+        stack, end, after, pending, prev = [_Frame(None)], n, None, None, ""
+        left = budget[0]
+        while t := _JINJA_TOKEN.match(text, i):
+            if (left := left - 1) < 0:
+                raise TemplateTooLong
+            i, kind = t.end(), t.lastgroup
+            tok = t.group(kind)
+            if tok in ("}}", "%}"):
+                if tok == close and len(stack) == 1:
+                    end = t.start(kind)
+                    break
+                tok, i = tok[0], t.start(kind) + 1  # "}}" in brackets is two "}"
+            fr = stack[-1]
+            if fr.toks is not None:
+                fr.toks.append(tok)
+            if after and kind != "n":  # "|" or "." not before a name
+                fr.cur.append(after)
+                after = None
+            if pending and tok != "(":  # x|f or x.n without arguments
+                _apply(fr, pending, env)
+                pending = None
+            operand = bool(fr.cur) and type(fr.cur[-1]) is not str
+            if kind == "s":
+                lit = jinja_literal(tok[1:-1] if len(tok) > 1 and tok[-1] == tok[0] else tok[1:])
+                if operand and prev == "s" and type(fr.cur[-1]) is _Lit and type(fr.cur[-1].v) is str:
+                    lit = fr.cur.pop().v + lit  # adjacent literals are one
+                fr.cur.append(_lit(lit))
+            elif kind == "n" and after:
+                pending, after = ("filter" if after == "|" else "method", tok), None
+            elif kind == "n":
+                fr.cur.append(env.get(tok) or (tok if tok in _JINJA_WORDS else [tok]))
+            elif tok in ("|", ".") and operand:
+                after = tok
+            elif tok == "(":
+                post = (pending[0], fr.cur.pop(), pending[1]) if pending else ("call", fr.cur.pop(), "") if operand else (
+                    "paren", None, "")
+                pending = None
+                stack.append(_Frame(post))
+            elif tok == "[":
+                tgt = fr.cur.pop() if operand else None
+                stack.append(_Frame(("sub", tgt, "") if operand else ("list", None, ""), [] if type(tgt) is _Lit else None))
+            elif tok == "{":
+                stack.append(_Frame(("dict", None, "")))
+            elif tok in (")", "]", "}") and len(stack) > 1:
+                if fr.toks:
+                    fr.toks.pop()
+                stack.pop()
+                stack[-1].cur.append(_close(fr))
+            elif tok == "," and len(stack) > 1:
+                fr.end_elem(comma=True)
+            else:
+                fr.cur.append(tok)
+            prev = kind
+        budget[0] = left
+        if pending:
+            _apply(stack[-1], pending, env)
+        while len(stack) > 1:  # brackets left open at the end
+            fr = stack.pop()
+            stack[-1].cur.append(_close(fr))
+        top = stack[0]
+        if top.cur and top.cur[-1] in ("-", "+"):  # whitespace control: -%}
+            top.cur.pop()
+        top.end_elem()
+        if target is not None:
+            body = None if assign else _JINJA_ENDSET.search(text, end)
+            if assign and len(top.elems) == 1 and type(top.elems[0]) is _Lit:
+                env[target] = top.elems[0]
+            elif body and "{" not in text[end + 2:body.start()]:  # {% set x %}text{% endset %}
+                env[target] = _Lit(text[end + 2:body.start()])
+            else:
+                env.pop(target, None)
+            top.elems[:0] = ["set", target, "="]
+        yield _flatten(top.elems)
+        pos = end + 2
+
+
+def template_escape(text, budget: list | None = None) -> str:
     """The first Jinja sandbox escape in a chat template (bytes, or text), or
     "": a listed name as written, or in the template's code once names built
-    from parts are written out (B330). GGUF metadata, tokenizer JSON, .jinja
-    files and safetensors metadata share it."""
+    from parts are written out (B330, B376); TEMPLATE_UNREAD when the code
+    runs past budget (template_budget, shared by the templates of one file).
+    GGUF metadata, tokenizer JSON, .jinja files and safetensors metadata
+    share it."""
     if not isinstance(text, str):
         text = bytes(text).decode("latin-1")
     esc = TEMPLATE_ESCAPE.search(text)
     if not esc:
-        # Only a block with a literal or a "." can spell a name another way.
-        codes = (c for c in jinja_code(text) if "'" in c or '"' in c or "." in c)
-        esc = next(filter(None, (TEMPLATE_ESCAPE.search(jinja_normalized(c)) for c in codes)), None)
+        try:
+            esc = next(filter(None, map(TEMPLATE_ESCAPE.search, jinja_blocks(text, budget or template_budget()))), None)
+        except TemplateTooLong:
+            return TEMPLATE_UNREAD
     return esc.group() if esc else ""
 
 
@@ -548,15 +772,15 @@ def raw_template_escape(data, json_text: bool = False) -> str:
     In JSON text the window's escapes (\" \\ \u005f) are decoded first, as
     the loader decodes the string. Windows that overlap are read as one span
     of up to MAX_TEMPLATE bytes, so a key repeated every few bytes costs one
-    read of the bytes, not one per key."""
-    key = len("chat_template")
+    read of the bytes, not one per key. The windows share one token budget."""
+    key, budget = len("chat_template"), template_budget()
     m = CHAT_TEMPLATE.search(data)
     while m:
         start, end = m.start(), m.start() + TEMPLATE_WINDOW
         while (m := CHAT_TEMPLATE.search(data, m.end(), end + key - 1)) and end - start < MAX_TEMPLATE:
             end = m.start() + TEMPLATE_WINDOW
         span = bytes(data[start:end])
-        esc = template_escape(span.decode("unicode-escape", "replace") if json_text else span)
+        esc = template_escape(span.decode("unicode-escape", "replace") if json_text else span, budget)
         if esc:
             return esc
         m = m or CHAT_TEMPLATE.search(data, end)
@@ -604,7 +828,8 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
     elif head[:4] == b"GGUF":
         esc = raw_template_escape(data)
         if esc:
-            add("critical", "GGUF chat template " + TEMPLATE_ESCAPED, esc)
+            add(*(("high", "GGUF chat template " + TEMPLATE_UNREAD, "") if esc == TEMPLATE_UNREAD else
+                  ("critical", "GGUF chat template " + TEMPLATE_ESCAPED, esc)))
     elif low.endswith(".onnx"):
         for m in ONNX_LOCATION.finditer(data):
             n = m.group(1)[0]
@@ -621,12 +846,14 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
         if len(data) > MAX_TEMPLATE:
             found = [("", raw_template_escape(data, json_text=True))]
         elif CHAT_TEMPLATE.search(data) or data.find(b"\\u") >= 0:
-            found = [(f'"{n[:64]}" ' if n else "", template_escape(t)) for n, t in json_chat_templates(data)]
+            budget = template_budget()
+            found = [(f'"{n[:64]}" ' if n else "", template_escape(t, budget)) for n, t in json_chat_templates(data)]
         else:
             found = []
         for tname, esc in found:
             if esc:
-                add("critical", f"tokenizer chat template {tname}{TEMPLATE_ESCAPED}", esc)
+                add(*(("high", f"tokenizer chat template {tname}{TEMPLATE_UNREAD}", "") if esc == TEMPLATE_UNREAD else
+                      ("critical", f"tokenizer chat template {tname}{TEMPLATE_ESCAPED}", esc)))
                 break
     return out
 
@@ -785,11 +1012,13 @@ def safetensors_problem(header: bytes, buffer: int) -> tuple[str, str]:
         end = stop
     if end != buffer:
         return "high", ("bytes after the last tensor belong to none" if end < buffer else "a tensor ends past the file")
+    budget = template_budget()
     for key, v in meta.items():
         if looks_like_pickle(v[:2].encode("latin-1", "replace"), False) or looks_like_pickle(b64_head(v), False):
             return "medium", f"__metadata__ {key[:64]!r} holds a pickle"
-        if template_escape(v):
-            return "medium", f"__metadata__ {key[:64]!r} holds a Jinja sandbox escape"
+        if esc := template_escape(v, budget):
+            return "medium", f"__metadata__ {key[:64]!r} " + (
+                "holds template code longer than the read limit" if esc == TEMPLATE_UNREAD else "holds a Jinja sandbox escape")
     return "", ""
 
 
@@ -892,6 +1121,8 @@ def scan_open_file(path: str, f, head: bytes, size: int, legacy_ok: bool) -> lis
             return [not_scanned(path, f"chat template larger than the {MAX_TEMPLATE}-byte limit")]
         f.seek(0)
         esc = template_escape(f.read())
+        if esc == TEMPLATE_UNREAD:
+            return [not_scanned(path, "chat template " + TEMPLATE_UNREAD)]
         return [{"detection_id": "CG-SC-001", "severity": "critical", "location": path, "evidence": esc[:120],
                  "message": "chat template file " + TEMPLATE_ESCAPED}] if esc else []
     if legacy_ok and head[:1] in START_OPS:  # walked in place, so large weights cost no memory
