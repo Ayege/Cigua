@@ -129,6 +129,10 @@ const (
 	KindPlanSubmitted     DecisionKind = "plan_submitted"
 	KindQuarantined       DecisionKind = "quarantined"
 	KindReleased          DecisionKind = "released"
+	// KindQuarantineEnded is one quarantine of an agent ending (expired,
+	// deleted by its owner, or lifted) while another still holds the agent:
+	// the agent is not released (B560).
+	KindQuarantineEnded DecisionKind = "quarantine_ended"
 	// Alerting (ADR-0030).
 	KindSuppressionCreated DecisionKind = "suppression_created"
 	KindSuppressionRemoved DecisionKind = "suppression_removed"

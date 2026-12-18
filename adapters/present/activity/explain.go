@@ -146,6 +146,7 @@ var stateOutcomes = map[string]string{
 	string(domain.KindPlanSubmitted):       "A plan was submitted for this session",
 	string(domain.KindQuarantined):         "The agent was quarantined: its tool calls are blocked on every guard",
 	string(domain.KindReleased):            "The agent was released from quarantine",
+	string(domain.KindQuarantineEnded):     "One quarantine of the agent ended, but another still holds it: the agent is still blocked",
 	string(domain.KindPlaybookRun):         "A response playbook acted on the agent",
 	string(domain.KindPlaybookDryRun):      "A response playbook would have acted on the agent (dry run: nothing changed)",
 	string(domain.KindPlaybookLimited):     "A response playbook was triggered past its rate limit and did nothing",

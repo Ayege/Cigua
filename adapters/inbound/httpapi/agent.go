@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -154,10 +155,21 @@ func (a *API) release(w http.ResponseWriter, r *http.Request) {
 		refuse(w, err)
 		return
 	}
-	if !a.audited(w, r, by, "agent.release", agent, nil, func() error { return a.Engine.Quarantine.Lift(agent) }) {
+	// Another quarantine of the agent (one made by hand) outlives this
+	// lift: the audit log records the end of one entry, and "agent.release"
+	// only when the agent is free (B560).
+	action, detail, held := "agent.release", map[string]string(nil), a.Engine.Quarantine.HeldAfterLift(agent)
+	if len(held) > 0 {
+		action, detail = "agent.quarantine.end", map[string]string{"still_held_by": app.QuarantineActors(held)}
+	}
+	if !a.audited(w, r, by, action, agent, detail, func() error { return a.Engine.Quarantine.Lift(agent) }) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"agent": agent, "released_by": by})
+	out := map[string]any{"agent": agent, "released_by": by}
+	if len(held) > 0 {
+		out["still_quarantined_by"] = app.QuarantineActors(held)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // listQuarantines lists the quarantines of the agents the key is bound to

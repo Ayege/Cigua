@@ -95,7 +95,9 @@ from disk. Indexed fields are answered from in-memory postings.
 - `inspection`, `tool_call`;
 - `approval_requested`, `approval_decided`, `approval_used`;
 - `grant_created`, `grant_used`, `plan_submitted`;
-- `quarantined`, `released`;
+- `quarantined`, `released`, `quarantine_ended` (one of several quarantines
+  of the agent ended and another still holds it: the agent is not released,
+  B560);
 - `playbook_run`, `playbook_dry_run`, `playbook_limited` (a response
   playbook acted, would have acted, or was past its rate limit; Phase 18.6);
 - `suppression_created`, `suppression_removed`, `alert_fired`,

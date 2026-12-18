@@ -178,9 +178,29 @@ func (q *Quarantines) add(e domain.Quarantine, createOnly bool) (domain.Quaranti
 func (q *Quarantines) Lift(agent string) error {
 	err := q.lift(agent)
 	if err == nil {
-		q.record(domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow, Control: domain.ControlPolicy, Agent: agent})
+		q.record(q.liftEvent(agent))
 	}
 	return err
+}
+
+// liftEvent is the decision event of a lift that succeeded: a release when
+// nothing else holds the agent, else the end of that one entry (B560).
+func (q *Quarantines) liftEvent(agent string) domain.DecisionEvent {
+	e := domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow, Control: domain.ControlPolicy, Agent: agent}
+	if held := q.HeldAfterLift(agent); len(held) > 0 {
+		e.Kind, e.Reasons = domain.KindQuarantineEnded, []string{"still quarantined by " + QuarantineActors(held)}
+	}
+	return e
+}
+
+// HeldAfterLift returns the live entries that keep agent quarantined when
+// its runtime entry is lifted: AgentQuarantines made by hand, in the
+// rendered config or in the shared store. A caller that audits the lift
+// calls it first, and records the end of one entry rather than a release
+// when it returns any (B560). Nothing is changed.
+func (q *Quarantines) HeldAfterLift(agent string) []domain.Quarantine {
+	held, _ := q.holders(agent, q.Clock.Now(), func(e domain.Quarantine) bool { return e.Source == "api" })
+	return held
 }
 
 // Liftable returns ErrNoRuntimeQuarantine when Lift would surely release
@@ -219,6 +239,57 @@ func (q *Quarantines) lift(agent string) error {
 	defer q.mu.Unlock()
 	delete(q.runtime, agent)
 	return nil
+}
+
+// holders returns the live entries that name agent, without those skip
+// accepts (the entry that just ended or is being lifted), read afresh from
+// the shared store; with a store that cannot be read the last list read
+// stands. known is false when there is none: whether another entry holds
+// the agent is then not known, and the caller must not claim a release.
+// The cold-start hold is no entry: it ends by itself, and an entry that
+// ended during it is still recorded.
+func (q *Quarantines) holders(agent string, now time.Time, skip func(domain.Quarantine) bool) (out []domain.Quarantine, known bool) {
+	take := func(es []domain.Quarantine) {
+		for _, e := range es {
+			if e.Agent == agent && live(e, now) && !skip(e) && !slices.ContainsFunc(out, func(o domain.Quarantine) bool { return o.By == e.By && o.Source == e.Source }) {
+				out = append(out, e)
+			}
+		}
+	}
+	q.mu.Lock()
+	store := q.Store
+	if e, ok := q.runtime[agent]; ok {
+		take([]domain.Quarantine{e})
+	}
+	if q.fromCRD != nil {
+		take(q.fromCRD())
+	}
+	q.mu.Unlock()
+	if store == nil {
+		return out, true
+	}
+	ctx, cancel := storeCtx()
+	es, err := store.List(ctx)
+	cancel()
+	if err != nil {
+		q.failed("list")
+		last := q.lastStored.Load()
+		if last == nil {
+			return out, false
+		}
+		es = *last
+	}
+	take(es)
+	return out, true
+}
+
+// QuarantineActors lists who holds an agent: the actor of each entry.
+func QuarantineActors(es []domain.Quarantine) string {
+	names := make([]string, len(es))
+	for i, e := range es {
+		names[i] = e.By
+	}
+	return strings.Join(names, ", ")
 }
 
 // Get reports whether an identity is quarantined now. It runs on every
@@ -501,6 +572,9 @@ type expiry struct {
 	at      time.Time
 	store   ports.QuarantineStore
 	deleted bool
+	// more is set by the worker when another end of the same agent is
+	// queued behind this one: that one records the release, if one is due.
+	more bool
 }
 
 // liveHandMade holds the hand-made entries of one source that were live at
@@ -573,6 +647,7 @@ func (q *Quarantines) drain() {
 		}
 		x := q.pending[0]
 		q.pending = q.pending[1:]
+		x.more = slices.ContainsFunc(q.pending, func(p expiry) bool { return p.e.Agent == x.e.Agent })
 		q.mu.Unlock()
 		q.expire(x)
 	}
@@ -608,14 +683,33 @@ func (q *Quarantines) expire(x expiry) {
 		}
 	}
 	reason, detail := x.cause()
-	q.record(domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow,
-		Control: domain.ControlPolicy, Agent: x.e.Agent, Reasons: []string{reason}})
+	ev := domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow, Control: domain.ControlPolicy, Agent: x.e.Agent}
+	action := "agent.release"
+	// The agent is released only when no live entry is left (B560): one
+	// that still holds it, or one whose holders could not be read, makes
+	// this the end of that one entry. An end queued behind this one
+	// records the release if it is due.
+	held, known := q.holders(x.e.Agent, q.Clock.Now(), func(e domain.Quarantine) bool { return e.By == x.e.By && e.Source == x.e.Source })
+	if len(held) > 0 || !known || x.more {
+		ev.Kind, action = domain.KindQuarantineEnded, "agent.quarantine.end"
+		still := "unknown"
+		switch {
+		case len(held) > 0:
+			still = QuarantineActors(held)
+		case known:
+			still = "another entry of the agent ending now"
+		}
+		reason += "; still held by " + still
+		detail["still_held_by"] = still
+	}
+	ev.Reasons = []string{reason}
+	q.record(ev)
 	if q.Audit == nil {
 		return
 	}
 	ctx, cancel := storeCtx()
 	defer cancel()
-	if err := q.Audit.Record(ctx, domain.AuditRecord{Time: q.Clock.Now(), Actor: guardActor, Action: "agent.release", Subject: x.e.Agent,
+	if err := q.Audit.Record(ctx, domain.AuditRecord{Time: q.Clock.Now(), Actor: guardActor, Action: action, Subject: x.e.Agent,
 		Detail: detail}); err != nil {
 		q.failed("audit")
 	}
