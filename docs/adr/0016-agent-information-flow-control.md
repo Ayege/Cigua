@@ -513,6 +513,11 @@ A command line that writes more than 32 files, or nests more than four
 launchers, is not read to its end. With untrusted values in it the call is
 blocked, as when the store cannot record a location: before, the files past
 the bound were dropped in silence, so 32 dummy redirects hid a real one.
+Repeats of one Python write count once and do not hide the next. The
+reader also skips the reserved words and assignments before a command
+(`if x; then curl -o f u; fi`, `A=1 curl -o f u`) and reads command
+substitutions (`$(...)` and backticks, also inside double quotes) as one
+more launcher level.
 
 Tests: `TestCommandWrites`, `TestFlowShellWritesAndPathSpellings`,
 `TestFlowUnreadWritesAreRefused`.
