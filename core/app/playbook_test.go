@@ -392,3 +392,34 @@ func TestPlaybookValidate(t *testing.T) {
 		}
 	}
 }
+
+// B527: a policy denial of a tool call is a finding that playbooks see, and
+// the decision event it produces names the session and where the session id
+// came from, as it does for a detector's finding.
+func TestPlaybookEventOfAToolCallDenialNamesTheSession(t *testing.T) {
+	cat, err := domain.NewCatalog([]domain.CatalogEntry{
+		{ID: "CG-AG-002", Title: "Unauthorized call", Category: domain.CategoryAgent, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newPlaybookRig(domain.Playbook{Name: "deny", Detections: []domain.DetectionID{"CG-AG-002"},
+		Agents: []string{pbAgent}, Quarantine: time.Hour, Enforce: false}.WithDefaults())
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleToolCall: func(map[string]any) domain.Decision {
+		return domain.Decision{Action: domain.ActionBlock, Reasons: []string{"denied"}}
+	}}}
+	insp := &InspectContent{Policy: pol, Publisher: &fakes.Publisher{}, Catalog: cat, Clock: r.clk, IDs: &fakes.IDGen{}, Playbooks: r.uc}
+	uc := &DecideToolCall{Policy: pol, Inspect: insp}
+	_, err = uc.Decide(context.Background(), domain.DefaultProfile(), domain.AgentPolicy{Name: "p"},
+		domain.ToolCall{Agent: pbAgent, Server: "crm", Tool: "delete", Session: "sess-7", SessionSource: domain.SessionOrigin("signed")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.uc.Wait()
+	e := r.event(domain.KindPlaybookDryRun)
+	if e.Kind == "" {
+		t.Fatalf("no playbook event; kinds %v", r.kinds())
+	}
+	if e.Session != "sess-7" {
+		t.Fatalf("playbook event session = %q, want sess-7", e.Session)
+	}
+}

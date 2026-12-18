@@ -89,8 +89,12 @@ func mediaOr(t string) string {
 }
 
 func contentFor(m Meta) domain.Content {
+	attrs := map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "server": m.Peer}
+	if m.SessionSource != "" {
+		attrs[app.AttrSessionSource] = string(m.SessionSource)
+	}
 	return domain.Content{RequestID: m.RequestID, Direction: domain.DirectionToolCall, Protocol: domain.ProtocolMCP,
-		Attributes: map[string]string{app.AttrAgent: m.Agent, "route": m.Route, "server": m.Peer}, UntrustedInputs: m.Untrusted}
+		Attributes: attrs, UntrustedInputs: m.Untrusted}
 }
 
 // promptContent is what a finding the guard reports on an LLM request
