@@ -152,7 +152,16 @@ func TestPatternScope(t *testing.T) {
 		{"spiffe://*", true, false},
 		{"spiffe://acme*", true, false},
 		{"spiffe://acme.dev/*", false, true},
-		{"spiffe://acme.dev/ns/*", false, false},
+		{"spiffe://acme.dev/ns/*", false, true}, // every namespace (B536 audit)
+		{"spiffe://acme.dev/ns*", false, true},
+		{"spiffe://acme.dev/n*", false, true},
+		{"spiffe://acme.dev/ns/a*", false, false},
+		{"spiffe://acme.dev/sa/*", false, false},
+		{"spiffe://acme.dev/NS/*", false, false},
+		{"**", true, false}, // built by hand: the first '*' decides, as GlobMatch reads it
+		{"spi*", true, false},
+		{"spiffe://*/ns/a/*", true, false},
+		{"spiffe://acme.dev/*/sa/bot", false, true},
 		{"spiffe://acme.dev/ns/work*", false, false},
 		{"spiffe://acme.dev/ns/workers/sa/bot", false, false},
 		{"spiffe://acme.dev", false, false},
@@ -166,6 +175,11 @@ func TestPatternScope(t *testing.T) {
 		}
 		if got := PatternIsWholeTrustDomain(tc.p); got != tc.whole {
 			t.Errorf("PatternIsWholeTrustDomain(%q) = %v, want %v", tc.p, got, tc.whole)
+		}
+		// The helpers agree with the guard's match (AgentMatches) on the
+		// patterns a delegate may hold: a whole one takes any namespace's id.
+		if tc.whole && ValidateTrustDomainPattern(tc.p) == nil && !AgentMatches(tc.p, "spiffe://acme.dev/ns/zz/sa/x") {
+			t.Errorf("%q is reported whole but does not match an id in another namespace", tc.p)
 		}
 	}
 }

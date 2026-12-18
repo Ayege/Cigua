@@ -41,7 +41,7 @@ func (uc *ImportFindings) Import(ctx context.Context, r io.Reader) ([]domain.Fin
 	out := make([]domain.Finding, 0, len(in))
 	for _, x := range in {
 		x.Tool, x.RuleID = StripInvisible(x.Tool), StripInvisible(x.RuleID)
-		f := cleanFindingText(x.Finding)
+		f := CleanFindingText(x.Finding)
 		f.DetectionID = uc.detection(x)
 		if f.DetectionID == DetectionImported && f.Title == "" {
 			f.Title = x.RuleID // the catalog title would say only "imported"
@@ -69,9 +69,11 @@ func (uc *ImportFindings) Import(ctx context.Context, r io.Reader) ([]domain.Fin
 	return out, nil
 }
 
-// cleanFindingText returns f with the format characters removed from every
-// text field, its attributes included. The input is not changed.
-func cleanFindingText(f domain.Finding) domain.Finding {
+// CleanFindingText returns f with the format characters (StripInvisible)
+// removed from every text field, its attributes included, for a finding
+// another program wrote: an import, a scanner's output or a finding event
+// (B533). The input is not changed. Cap the result (domain.Finding.Capped).
+func CleanFindingText(f domain.Finding) domain.Finding {
 	for _, p := range []*string{&f.Title, &f.Message, &f.Remediation, &f.Evidence, &f.Source,
 		&f.Resource.Kind, &f.Resource.Name, &f.Resource.Location} {
 		*p = StripInvisible(*p)

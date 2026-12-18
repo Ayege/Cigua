@@ -189,7 +189,8 @@ cases now need two different reviewers, neither of them the reporter:
 - **Volume (2026-12-17, B494).** `app.FeedbackVolume` (10) or more cases
   with the same label on the same id from any reporters within the window,
   or `app.FeedbackReporterVolume` (20) or more with the label by the same
-  reporter on any id. The first catches a flood spread over reporter keys,
+  reporter on any id, rejected cases included, as for the burst. The first
+  catches a flood spread over reporter keys,
   the second one spread over ids; each key or id alone stays under the
   burst.
 - **Label flip.** Another case, not rejected, has the same text (spacing

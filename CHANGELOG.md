@@ -19,12 +19,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   reordered a finding table and a remediation of any size was kept. A
   Kubescape finding on an object whose location is longer than 256 bytes
   (a long object name) is no longer cut before `FindingsOnAssets` matches
-  it, so it no longer drops out of posture (B533).
+  it, so it no longer drops out of posture. Findings the worker receives as
+  events (a scanner's output, a finding event) lose their format characters
+  too, and a finding joins an asset at its location as written before one
+  that differs only by such a character; a location cut at the text bound
+  joins no asset (B533).
 - The evidence bundle lists each AgentPolicy's `a2a.delegates` beside its
   allowed peers (`a2a-delegates`) and counts the patterns that reach a whole
   trust domain or more than one. The protection review (`CG-POS-028`,
   `cigua coverage`) reports, as medium, an `a2a.delegates` pattern of a
-  whole trust domain (`spiffe://acme/*`) and an `allowedPeers` pattern that
+  whole trust domain (`spiffe://acme/*`, or every namespace of it:
+  `spiffe://acme/ns/*`) and an `allowedPeers` pattern that
   reaches more than one trust domain (`spiffe://*`, `spiffe://acme*`; only
   `*` was reported) (ADR-0048 amendment 3 residual, T263, B536).
 

@@ -128,7 +128,7 @@ spec:
   defaultAction: block
   allowedPeers: ["spiffe://acme.dev/ns/billing/*", "spiffe://other*"]
   a2a:
-    delegates: ["spiffe://acme.dev/ns/workers/*", "spiffe://acme.dev/*"]
+    delegates: ["spiffe://acme.dev/ns/workers/*", "spiffe://acme.dev/*", "spiffe://acme.dev/ns/*"]
 ---
 apiVersion: cigua.dev/v1beta1
 kind: AgentPolicy
@@ -149,7 +149,7 @@ spec:
 		}
 	}
 	if d := details["a2a-delegates"]; len(d) != 1 ||
-		!strings.Contains(d[0], "AgentPolicy supervisors: 2 A2A delegate pattern(s) (1 reach a whole trust domain)") {
+		!strings.Contains(d[0], "AgentPolicy supervisors: 3 A2A delegate pattern(s) (2 reach a whole trust domain)") {
 		t.Fatalf("delegates evidence = %q, want one line for the policy that has delegates, naming the wide one", d)
 	}
 	var peers []string

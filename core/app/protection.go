@@ -112,11 +112,11 @@ func ReviewAgentPolicy(p domain.AgentPolicy) []ProtectionRisk {
 	}
 	// a2a.go: a delegate uses the A2A contexts and tasks these agents own
 	// (ADR-0048 amendment 3). A pattern is within one trust domain, but
-	// "spiffe://td/*" hands them to every identity of it.
+	// "spiffe://td/*" or "spiffe://td/ns/*" hands them to every identity of it.
 	for _, r := range p.A2ADelegates {
 		if domain.PatternIsWholeTrustDomain(r) || domain.PatternSpansTrustDomains(r) {
 			add("spec.a2a.delegates", domain.SeverityMedium,
-				"every identity of a trust domain may use the A2A contexts and tasks these agents own (a2a.delegates: "+r+")",
+				"every identity of a trust domain, or of every namespace in it, may use the A2A contexts and tasks these agents own (a2a.delegates: "+r+")",
 				"list the delegates' SPIFFE ids, or a glob for one namespace or service account")
 		}
 	}
