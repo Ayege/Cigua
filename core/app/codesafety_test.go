@@ -194,3 +194,32 @@ func FuzzDetectCodeSafety(f *testing.F) {
 		}
 	})
 }
+
+// TestCodeSafetyJSONEscapes (B566): a command in a JSON string inside a
+// JSON document (a tool call's arguments string) is decoded again, and a
+// command in JSON escaped inside other text is read as it decodes, with the
+// span of what was written.
+func TestCodeSafetyJSONEscapes(t *testing.T) {
+	tool, resp := domain.DirectionToolCall, domain.DirectionResponse
+	for _, c := range []struct {
+		text string
+		dir  domain.Direction
+	}{
+		{`{"arguments":"{\"command\":\"rm -rf /\"}"}`, tool},
+		{`{"arguments":"{\"command\":\"rm\\t-rf\\t/\"}"}`, tool},
+		{`{"arguments":"[\"rm\",\"-rf\",\"/\"]"}`, tool},
+		{"The call was: rm\\t-rf\\t~ and then", resp},
+		{"Then \\u0072m -rf / runs.", resp},
+	} {
+		ds := DetectCodeSafety(c.text, c.dir)
+		if len(ds) != 1 {
+			t.Errorf("%q: got %+v, want one detection", c.text, ds)
+			continue
+		}
+		for _, s := range ds[0].Spans {
+			if s.Start < 0 || s.End > len(c.text) || s.Start >= s.End {
+				t.Errorf("%q: bad span %+v", c.text, s)
+			}
+		}
+	}
+}

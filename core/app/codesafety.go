@@ -65,16 +65,44 @@ func DetectCodeSafety(text string, dir domain.Direction) []domain.Detection {
 		id = IDAgentCodeExec
 	}
 	cs := &codeScan{toolCall: dir == domain.DirectionToolCall}
-	if t := strings.TrimLeft(text, " \t\r\n"); t != "" && (t[0] == '{' || t[0] == '[') {
-		var doc any
-		if json.Unmarshal([]byte(text), &doc) == nil {
-			cs.noSpans = true
-			cs.walk(doc)
-			return cs.result(id)
-		}
+	if doc, ok := jsonDocument(text); ok {
+		cs.noSpans = true
+		cs.walk(doc, 1)
+		return cs.result(id)
 	}
 	cs.scan(text, 0)
+	// JSON escaped in other text is read as it decodes too (B566), with
+	// the spans of what was written.
+	readings := jsonReadings(text)
+	seen := make(map[codeHit]bool, len(cs.hits))
+	for _, h := range cs.hits {
+		seen[h] = true
+	}
+	for _, r := range readings {
+		rs := &codeScan{toolCall: cs.toolCall}
+		rs.scan(r.text, 0)
+		for _, h := range rs.hits {
+			h.span = domain.Span{Start: r.source(h.span.Start), End: r.source(h.span.End)}
+			if !seen[h] {
+				seen[h] = true
+				cs.hits = append(cs.hits, h)
+			}
+		}
+	}
 	return cs.result(id)
+}
+
+// jsonDocument decodes text when it is a JSON object or array.
+func jsonDocument(text string) (any, bool) {
+	t := strings.TrimLeft(text, " \t\r\n")
+	if t == "" || t[0] != '{' && t[0] != '[' {
+		return nil, false
+	}
+	var doc any
+	if json.Unmarshal([]byte(t), &doc) != nil {
+		return nil, false
+	}
+	return doc, true
 }
 
 type codeHit struct {
@@ -119,22 +147,34 @@ func (cs *codeScan) result(id domain.DetectionID) []domain.Detection {
 }
 
 // walk scans every string of a decoded JSON document; an array of strings is
-// also scanned joined with spaces (an argv list).
-func (cs *codeScan) walk(v any) {
+// also scanned joined with spaces (an argv list). A string that is itself a
+// JSON document (the arguments string of a tool call) is walked too, up to
+// maxJSONDepth decodings (B566); depth is the decodings so far.
+func (cs *codeScan) walk(v any, depth int) {
 	switch t := v.(type) {
 	case string:
 		cs.scan(t, 0)
+		if depth < maxJSONDepth {
+			if doc, ok := jsonDocument(t); ok {
+				cs.walk(doc, depth+1)
+			}
+		}
 	case map[string]any:
 		for _, e := range t {
-			cs.walk(e)
+			cs.walk(e, depth)
 		}
 	case []any:
 		parts := make([]string, 0, len(t))
 		for _, e := range t {
 			if s, ok := e.(string); ok {
 				parts = append(parts, s)
+				if depth < maxJSONDepth {
+					if doc, ok := jsonDocument(s); ok {
+						cs.walk(doc, depth+1)
+					}
+				}
 			} else {
-				cs.walk(e)
+				cs.walk(e, depth)
 			}
 		}
 		if len(parts) > 0 {

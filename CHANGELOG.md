@@ -231,6 +231,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   skips it. It reads in one linear pass of at most 1,000,000 tokens per
   file; a file past that fails closed (high) instead of taking 9 s per
   16 MiB (T133, B376).
+- JSON escapes in the raw text of a tool call or a reply no longer hide an
+  install, a dangerous command or an exfiltration URL: the package guard,
+  the code-safety check and the exfiltration detector also read the text
+  as a JSON decoder reads it, once and, for a JSON string inside a JSON
+  string (a tool call's `arguments` in a reply), twice, so `npm
+  install\tevil`, `npm\u0020install evil`, `\u006epm i evil`,
+  `https:\/\/` and Go's `\u003cimg` are read as the tool reads them; the
+  spans point at the text as written, which is still read too (T101, T128,
+  B566).
 
 ### Security (SDKs and plugins, 2026-12-17)
 
