@@ -2513,7 +2513,7 @@ updated or age out (one TTL). Audit consumers will see `.unknown` actions.
 - Links now point to the roadmap and backlog. That includes the README and
   self-assessment links that sent readers to the 2026-12-01 session record
   for open items. Code comments and ADRs that cite the removed plans by
-  section refer to commit `273b7d0`, as `docs/roadmap.md` notes.
+  section refer to commit `e58aa83`, as `docs/roadmap.md` notes.
 
 ### Security (hardening review fixes, 2026-12-06)
 

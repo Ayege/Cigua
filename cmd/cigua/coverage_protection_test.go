@@ -79,7 +79,7 @@ spec: {targetRef: chat, failureMode: open, requestsPerMinute: 60}
 	}
 }
 
-// B304: at f1110e6 the coraza-crs index entry named no version, and with the
+// B304: at b467416 the coraza-crs index entry named no version, and with the
 // scorecards of 0.1.0, 0.2.0 and 0.3.0 in bench/scorecards `cigua coverage`
 // rated CG-SQL-001 from the 0.1.0 one (FPR 0.333). The newest release
 // decides when the running version is unknown.

@@ -42,7 +42,7 @@
 No code was changed. The diffs in section 4 are suggestions, written before
 any test. Each fix needs a test that fails first.
 
-Date: 2026-12-04. Scope: research published December 2025 to December 2026 (newest first), mapped to Cigua at commit `100f972` (branch `main`, clean tree). The review changed no code.
+Date: 2026-12-04. Scope: research published December 2025 to December 2026 (newest first), mapped to Cigua at commit `3337737` (branch `main`, clean tree). The review changed no code.
 
 ## How this was done, and how much to trust each part
 

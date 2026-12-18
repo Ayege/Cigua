@@ -34,7 +34,7 @@ Phases 15–22 (beyond parity: complete AI protection) are in the [expansion pla
 
 Open defects, each with a severity and a next step, are in the [backlog](backlog.md), and features not yet in a phase are in the [feature backlog](#feature-backlog); the decisions they wait on are under [Decisions](backlog.md#decisions-decided-2026-12-07).
 
-The maturity plan (Phases 9–14), the completion plan (items M*n*, G*n* and L*n*), the production-readiness tracker (PR-*n*) and the testing guide were removed on 2026-12-07: their status lines had gone stale, and their open items moved to the backlog. Code comments, ADRs and CHANGELOG entries that cite them by section refer to the versions in git history (commit `273b7d0`).
+The maturity plan (Phases 9–14), the completion plan (items M*n*, G*n* and L*n*), the production-readiness tracker (PR-*n*) and the testing guide were removed on 2026-12-07: their status lines had gone stale, and their open items moved to the backlog. Code comments, ADRs and CHANGELOG entries that cite them by section refer to the versions in git history (commit `e58aa83`).
 
 ## Feature backlog
 

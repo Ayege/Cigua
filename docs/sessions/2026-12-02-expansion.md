@@ -443,9 +443,9 @@ Agreed with `thureon-d9` on 2026-12-02:
   golangci-lint reports 0 issues, Rego 48/48.
 - **Commit plan (D-17):** two commits on `feat/intel-and-expansion-phase10`,
   intel first, then expansion. No push without the user's approval.
-- `160b580` (on `main` and `origin/main`, already pushed) already holds
+- `9443343` (on `main` and `origin/main`, already pushed) already holds
   the other session's Phase 9/10 Bench work. Its remaining scope is Phase 12
-  threat intel only. None of this session's work is in `160b580` (checked).
+  threat intel only. None of this session's work is in `9443343` (checked).
 - The other session commits only after its user confirms in that session; a
   relayed delegation is not approval. Until then this session does not
   commit, because its work depends on the uncommitted intel code.
