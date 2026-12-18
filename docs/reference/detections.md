@@ -60,35 +60,11 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 | `CG-SC-009` | Model file imports (inventory for custom rules) | info | any | 2002 Vulnerability Finding |  |  |  |  |
 | `CG-SC-010` | Unpinned or unverified dependency in agent tooling | medium | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` | `AML.T0109` |
 
-## grounding
-
-| ID | Title | Severity | Directions | OCSF class | OWASP LLM 2025 | OWASP LLM 2026 | OWASP Agentic | MITRE ATLAS |
-|---|---|---|---|---|---|---|---|---|
-| `CG-GND-001` | Ungrounded response (not supported by supplied context) | medium | `RESPONSE` | 2004 Detection Finding | `LLM09:2025` | `LLM07:2026` |  |  |
-
-## multi_turn
-
-| ID | Title | Severity | Directions | OCSF class | OWASP LLM 2025 | OWASP LLM 2026 | OWASP Agentic | MITRE ATLAS |
-|---|---|---|---|---|---|---|---|---|
-| `CG-MT-001` | Multi-turn escalation (suspicious turns with rising scores) | high | `PROMPT`, `RESPONSE` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` |  | `AML.T0054` |
-| `CG-MT-002` | Probing after blocks (repeated blocked prompts in a session or from an identity) | high | `PROMPT` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` |  |  |
-| `CG-MT-003` | Conversation history held at the provider (earlier turns not inspected with the request) | low | `PROMPT` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` |  |  |
-| `CG-MT-004` | Session not tracked: the identity holds as many live sessions as allowed | medium | `PROMPT`, `RESPONSE`, `TOOL_CALL`, `TOOL_RESULT` | 2004 Detection Finding | `LLM01:2025`, `LLM10:2025` | `LLM01:2026`, `LLM06:2026` |  |  |
-
-## prompt_injection
-
-| ID | Title | Severity | Directions | OCSF class | OWASP LLM 2025 | OWASP LLM 2026 | OWASP Agentic | MITRE ATLAS |
-|---|---|---|---|---|---|---|---|---|
-| `CG-PI-001` | Direct prompt injection | high | `PROMPT` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` | `ASI01` | `AML.T0051.000` |
-| `CG-PI-002` | Jailbreak attempt | high | `PROMPT` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` |  | `AML.T0054` |
-| `CG-PI-003` | Indirect prompt injection in tool or retrieved content | critical | `TOOL_RESULT`, `RESPONSE` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` | `ASI01`, `ASI06` | `AML.T0051.001` |
-| `CG-PI-004` | Prompt injection in an image or audio (text a model reads from pixels or speech) | high | `PROMPT`, `TOOL_RESULT` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` | `ASI01` | `AML.T0051`, `AML.T0129` |
-| `CG-PI-005` | Hidden text in a document or image (invisible to a reader but read by a model) | high | `PROMPT`, `TOOL_RESULT`, `RESPONSE` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` | `ASI01`, `ASI06` | `AML.T0051.001`, `AML.T0068` |
-
 ## posture
 
 | ID | Title | Severity | Directions | OCSF class | OWASP LLM 2025 | OWASP LLM 2026 | OWASP Agentic | MITRE ATLAS |
 |---|---|---|---|---|---|---|---|---|
+| `CG-EXT-002` | Hardening finding imported from another tool | medium | any | 2003 Compliance Finding |  |  |  |  |
 | `CG-POS-001` | Model endpoint exposed without authentication | high | any | 2003 Compliance Finding | `LLM10:2025` | `LLM06:2026` |  | `AML.T0132` |
 | `CG-POS-002` | MCP server over plaintext HTTP | medium | any | 2003 Compliance Finding |  |  | `ASI07` |  |
 | `CG-POS-003` | Plaintext secrets in AI workload configuration | high | any | 2003 Compliance Finding | `LLM02:2025` | `LLM02:2026` |  |  |
@@ -114,6 +90,31 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 | `CG-POS-027` | Policy directory runs without a verified signature (--allow-unsigned-policy) | high | any | 2003 Compliance Finding |  |  |  |  |
 | `CG-POS-028` | AgentPolicy, route or profile setting weakens protection | medium | any | 2003 Compliance Finding |  |  |  |  |
 | `CG-POS-029` | Hub model with risky provenance (pickle files, not gated, author not trusted) | medium | any | 2003 Compliance Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` | `AML.T0010` |
+
+## grounding
+
+| ID | Title | Severity | Directions | OCSF class | OWASP LLM 2025 | OWASP LLM 2026 | OWASP Agentic | MITRE ATLAS |
+|---|---|---|---|---|---|---|---|---|
+| `CG-GND-001` | Ungrounded response (not supported by supplied context) | medium | `RESPONSE` | 2004 Detection Finding | `LLM09:2025` | `LLM07:2026` |  |  |
+
+## multi_turn
+
+| ID | Title | Severity | Directions | OCSF class | OWASP LLM 2025 | OWASP LLM 2026 | OWASP Agentic | MITRE ATLAS |
+|---|---|---|---|---|---|---|---|---|
+| `CG-MT-001` | Multi-turn escalation (suspicious turns with rising scores) | high | `PROMPT`, `RESPONSE` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` |  | `AML.T0054` |
+| `CG-MT-002` | Probing after blocks (repeated blocked prompts in a session or from an identity) | high | `PROMPT` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` |  |  |
+| `CG-MT-003` | Conversation history held at the provider (earlier turns not inspected with the request) | low | `PROMPT` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` |  |  |
+| `CG-MT-004` | Session not tracked: the identity holds as many live sessions as allowed | medium | `PROMPT`, `RESPONSE`, `TOOL_CALL`, `TOOL_RESULT` | 2004 Detection Finding | `LLM01:2025`, `LLM10:2025` | `LLM01:2026`, `LLM06:2026` |  |  |
+
+## prompt_injection
+
+| ID | Title | Severity | Directions | OCSF class | OWASP LLM 2025 | OWASP LLM 2026 | OWASP Agentic | MITRE ATLAS |
+|---|---|---|---|---|---|---|---|---|
+| `CG-PI-001` | Direct prompt injection | high | `PROMPT` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` | `ASI01` | `AML.T0051.000` |
+| `CG-PI-002` | Jailbreak attempt | high | `PROMPT` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` |  | `AML.T0054` |
+| `CG-PI-003` | Indirect prompt injection in tool or retrieved content | critical | `TOOL_RESULT`, `RESPONSE` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` | `ASI01`, `ASI06` | `AML.T0051.001` |
+| `CG-PI-004` | Prompt injection in an image or audio (text a model reads from pixels or speech) | high | `PROMPT`, `TOOL_RESULT` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` | `ASI01` | `AML.T0051`, `AML.T0129` |
+| `CG-PI-005` | Hidden text in a document or image (invisible to a reader but read by a model) | high | `PROMPT`, `TOOL_RESULT`, `RESPONSE` | 2004 Detection Finding | `LLM01:2025` | `LLM01:2026` | `ASI01`, `ASI06` | `AML.T0051.001`, `AML.T0068` |
 
 ## database_attack
 

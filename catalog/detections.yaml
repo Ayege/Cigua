@@ -103,3 +103,9 @@ detections:
   # name no detection above (app.DetectionImported); the tool's rule id is in
   # its rule_id attribute and its source is import/<format>/<tool>.
   - {id: CG-EXT-001, title: Finding imported from another tool, category: supply_chain, severity: medium, ocsf_class: 2002}
+  # A hardening finding another tool wrote (`cigua import kubescape`, and
+  # `cigua posture --kubescape`): a failed control is a compliance finding, not
+  # a vulnerability, so it reaches the SIEM in OCSF class 2003 (B530). The
+  # importer sets the posture category; app.ImportFindings picks this id when
+  # the tool names no catalog id.
+  - {id: CG-EXT-002, title: Hardening finding imported from another tool, category: posture, severity: medium, ocsf_class: 2003}

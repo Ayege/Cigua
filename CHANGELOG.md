@@ -160,6 +160,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (release, CI and supply chain, 2026-12-17)
 
+- An imported hardening finding (`cigua import kubescape`, `cigua posture
+  --kubescape`) takes the new catalog id `CG-EXT-002` (category posture,
+  OCSF 2003 compliance finding) instead of `CG-EXT-001` (OCSF 2002
+  vulnerability finding), so a SIEM no longer ranks failed Kubescape controls
+  with vulnerabilities. `app.ImportFindings` picks it for a finding the
+  importer marks as posture when the tool names no catalog id (and falls back
+  to `CG-EXT-001` for a catalog without it); SARIF results keep
+  `CG-EXT-001`. The catalog has 69 ids; guide 01, ADR-0073, the integration
+  and posture pages and T257 say so (B530).
 - `make coverage` measures core over `core/app`, `core/domain` and `core/ports`
   only (`core/ports/fakes` is test code and moved the figure), and
   `hack/coverage-gate.sh` fails a core profile that counts the fakes. The

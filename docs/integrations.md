@@ -490,7 +490,7 @@ cigua import sarif --fail-on high tool.sarif                 # exit 1 at high or
 - **Detection id**: the first catalog id among the rule id and the tags
   of the rule and the result (a rule tagged `CG-SC-001`, or Cigua's own
   SARIF, keeps its id). Any other result is `CG-EXT-001` (Finding imported
-  from another tool), with the tool's rule id in the `rule_id` attribute.
+  from another tool, OCSF 2002), with the tool's rule id in the `rule_id` attribute.
 - **Source**: always `import/sarif/<tool>` (the tool is the run's driver
   name), whatever the log says, so an imported finding is never taken for
   one of Cigua's detectors.
@@ -508,7 +508,8 @@ cigua import sarif --fail-on high tool.sarif                 # exit 1 at high or
 The import writes findings out only; it does not store or publish them.
 
 `cigua import kubescape report.json` reads a Kubescape JSON report the same
-way (one finding per failed control, `CG-EXT-001`, source
+way (one finding per failed control, `CG-EXT-002` (hardening finding imported
+from another tool, OCSF 2003 compliance finding), source
 `import/kubescape`, the control id in `rule_id`), and `cigua posture
 --kubescape` adds those on the AI workloads Cigua inventoried to the posture
 findings ([inventory and posture](inventory-posture.md#kubernetes-hardening-kubescape-reports-off-by-default),

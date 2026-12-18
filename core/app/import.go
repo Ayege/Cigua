@@ -15,9 +15,16 @@ import (
 // names no catalog detection (catalog/detections.yaml, B282).
 const DetectionImported domain.DetectionID = "CG-EXT-001"
 
+// DetectionImportedPosture is the catalog id of an imported hardening finding
+// (the importer sets the posture category, as the Kubescape reader does) whose
+// tool names no catalog detection: a compliance finding, OCSF class 2003, not
+// the vulnerability class of DetectionImported (B530).
+const DetectionImportedPosture domain.DetectionID = "CG-EXT-002"
+
 // ImportFindings brings the findings another tool wrote into Cigua's finding
 // model (Phase 13, B282). A finding takes the first catalog id its tool
-// names, its rule id and then its tags, or DetectionImported, and keeps the
+// names, its rule id and then its tags, or DetectionImported (a hardening
+// finding takes DetectionImportedPosture), and keeps the
 // tool's rule id in the rule_id attribute. Its source is always
 // import/<format>/<tool>, whatever the tool claims, so an imported finding
 // never passes for one of Cigua's own detectors. Every text loses its format
@@ -43,7 +50,7 @@ func (uc *ImportFindings) Import(ctx context.Context, r io.Reader) ([]domain.Fin
 		x.Tool, x.RuleID = StripInvisible(x.Tool), StripInvisible(x.RuleID)
 		f := CleanFindingText(x.Finding)
 		f.DetectionID = uc.detection(x)
-		if f.DetectionID == DetectionImported && f.Title == "" {
+		if (f.DetectionID == DetectionImported || f.DetectionID == DetectionImportedPosture) && f.Title == "" {
 			f.Title = x.RuleID // the catalog title would say only "imported"
 		}
 		f.Source = "import/" + uc.Importer.Format()
@@ -88,11 +95,18 @@ func CleanFindingText(f domain.Finding) domain.Finding {
 	return f
 }
 
-// detection is the first catalog id among the rule id and tags of x.
+// detection is the first catalog id among the rule id and tags of x, or the
+// id of an imported finding: DetectionImportedPosture for a hardening finding
+// when the catalog holds it, DetectionImported otherwise.
 func (uc *ImportFindings) detection(x ports.ImportedFinding) domain.DetectionID {
 	for _, n := range append([]string{x.RuleID}, x.Tags...) {
 		if _, ok := uc.Catalog.Lookup(domain.DetectionID(n)); ok {
 			return domain.DetectionID(n)
+		}
+	}
+	if x.Finding.Category == domain.CategoryPosture {
+		if _, ok := uc.Catalog.Lookup(DetectionImportedPosture); ok {
+			return DetectionImportedPosture
 		}
 	}
 	return DetectionImported

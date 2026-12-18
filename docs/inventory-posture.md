@@ -133,7 +133,7 @@ cigua posture --cluster --kubescape report.json   # its findings on the AI workl
 cigua import kubescape report.json                # every failed control
 ```
 
-Each control that failed on an object is a finding: `CG-EXT-001`, source
+Each control that failed on an object is a finding: `CG-EXT-002` (OCSF 2003), source
 `import/kubescape`, the control id as `rule_id` and at the start of the title
 (`C-0017 Immutable container filesystem`), Kubescape's severity, and a
 message naming the paths and the fix Kubescape gives. Passed, skipped and
