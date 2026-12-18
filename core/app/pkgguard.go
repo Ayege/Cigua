@@ -339,15 +339,21 @@ var reInstall = regexp.MustCompile(`(?m)(?:^|[\s;&|(` + "`" + `$"'\\])` +
 // installRunners are the package runners the launch reader knows, by their
 // command words, single-spaced: each packageRunners entry with its
 // subcommand words ("uv tool run"), and each managerRunners subcommand
-// ("pnpm dlx") with the runner whose reading it gets.
+// ("pnpm dlx") with the runner whose reading it gets. Two uv commands that
+// launch no package are read here only (B414): uv tool install reads its
+// arguments as uvx does, and uv run runs a program with the --with
+// packages beside it.
 var installRunners = func() map[string]packageRunner {
-	m := make(map[string]packageRunner, len(packageRunners)+len(managerRunners))
+	m := make(map[string]packageRunner, len(packageRunners)+len(managerRunners)+2)
 	for name, r := range packageRunners {
 		m[strings.Join(append([]string{name}, r.sub...), " ")] = r
 	}
 	for cmd, name := range managerRunners {
 		m[cmd] = packageRunners[name]
 	}
+	m["uv tool install"] = packageRunners["uvx"]
+	m["uv run"] = packageRunner{eco: domain.EcosystemPyPI, withFlags: packageRunners["uvx"].withFlags, program: true,
+		valueFlags: append([]string{"--package", "--extra", "--group", "--only-group", "--no-group"}, uvValueFlags...)}
 	return m
 }()
 
@@ -405,7 +411,8 @@ func shortestHints(hints []string) []string {
 // ParseInstalls extracts packages from pip, uv, poetry, pipx, conda, npm,
 // yarn, pnpm, bun, cargo, go and gem commands, from the package runners the
 // launch reader knows (npx, bunx, pnpx, uvx, uv tool run, pipx run, npm
-// exec, pnpm dlx, yarn dlx, bun x), from requirements blocks in code
+// exec, pnpm dlx, yarn dlx, bun x), from uv tool install and the --with
+// packages of uv run, from requirements blocks in code
 // fences, and from package.json and pyproject dependency lists. Local paths
 // are skipped; URLs and VCS references are returned with Direct set and the
 // name taken from the URL.
@@ -436,7 +443,7 @@ func ParseInstalls(text string) []Install {
 		// Quotes, sentence punctuation and the closing punctuation of a JSON
 		// tool-call argument are not part of a word; ends[i] is where word i
 		// ends in text.
-		toks := wordSpans(args, spaceBreaks)
+		toks := argSpans(args)
 		words, ends := make([]string, len(toks)), make([]int, len(toks))
 		for i, tok := range toks {
 			raw := args[tok[0]:tok[1]]
@@ -444,20 +451,32 @@ func ParseInstalls(text string) []Install {
 			ends[i] = base + tok[0] + strings.Index(raw, words[i]) + len(words[i])
 		}
 		first := len(out)
-		// add records the package spec val, the end of word i.
-		add := func(i int, val string, ref domain.PackageRef, src string) {
-			out = append(out, Install{Ref: ref, Start: ends[i] - len(val), End: ends[i], Direct: src, Tool: tool})
+		// addAt records the package spec val, which ends at byte end of
+		// text; add the one that ends word i.
+		addAt := func(end int, val string, ref domain.PackageRef, src string) {
+			out = append(out, Install{Ref: ref, Start: end - len(val), End: end, Direct: src, Tool: tool})
 		}
+		add := func(i int, val string, ref domain.PackageRef, src string) { addAt(ends[i], val, ref, src) }
 		index, direct := "", ""
 		if r, ok := installRunners[cmd]; ok {
 			r.read(words, func(i int, flag, val string, kind runnerArg) bool {
 				val = strings.TrimLeft(val, quoteChars) // --package="pkg"
-				if kind == argValue {
+				switch kind {
+				case argValue:
 					if sourceFlag[flag] && strings.Contains(val, "://") {
 						index = val
 					}
-				} else if ref, src, ok := parsePackage(r.eco, val); ok {
-					add(i, val, ref, src)
+				case argWith:
+					at := ends[i] - len(val)
+					withSpecs(val, func(off int, spec string) {
+						if ref, src, ok := parsePackage(r.eco, spec); ok {
+							addAt(at+off+len(spec), spec, ref, src)
+						}
+					})
+				default:
+					if ref, src, ok := parsePackage(r.eco, val); ok {
+						add(i, val, ref, src)
+					}
 				}
 				return true
 			})
@@ -480,6 +499,45 @@ func ParseInstalls(text string) []Install {
 		out = requirementBlocks(text, out)
 	}
 	return out
+}
+
+// argSpans splits the arguments of a command into words at spaces and tabs,
+// as wordSpans does, except that a quote that opens a word or a flag's value
+// ("a, b", --with='a, b', or \"a, b\" in a JSON string) runs to its closing
+// quote, as the shell reads it, so a quoted value with a space in it does
+// not shift the words after it (B414). An apostrophe inside a word, and a
+// quote that is not closed, are read as text.
+func argSpans(args string) [][2]int {
+	toks := wordSpans(args, spaceBreaks)
+	out := toks[:0]
+	for i := 0; i < len(toks); i++ {
+		t := toks[i]
+		if q := openQuote(args[t[0]:t[1]]); q != "" {
+			after := t[0] + strings.Index(args[t[0]:t[1]], q) + len(q)
+			if c := strings.Index(args[after:], q); c >= 0 {
+				for end := after + c; i+1 < len(toks) && toks[i+1][0] < end; i++ {
+					t[1] = toks[i+1][1]
+				}
+			}
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// openQuote returns the quote that opens word, at its start or right after
+// a flag's "=" (\" or \' when it is backslash-escaped in a JSON string); ""
+// when none does.
+func openQuote(word string) string {
+	if _, v, ok := strings.Cut(word, "="); ok && strings.HasPrefix(word, "-") {
+		word = v
+	}
+	for _, q := range []string{`\"`, `\'`, `"`, `'`} {
+		if strings.HasPrefix(word, q) {
+			return q
+		}
+	}
+	return ""
 }
 
 // commandInstalls reads the words after an install command (pip install,

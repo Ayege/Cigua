@@ -114,15 +114,18 @@ var managerRunners = map[string]string{"npm exec": "npx", "npm x": "npx", "pnpm 
 // packageRunner is a command that fetches a package and runs it: the
 // ecosystem it fetches from, the subcommand words that follow it (pipx run,
 // uv tool run), the flags whose value names the package, the flags whose
-// value is another package it installs beside it (uvx --with), and the
-// common flags whose value is something else (uvx -p is --python, not a
-// package).
+// value is a comma list of other packages it installs beside it (uvx
+// --with, read by withSpecs), and the common flags whose value is something
+// else (uvx -p is --python, not a package). program is set for a command
+// whose first word that is not a flag is a program to run, not a package
+// (uv run --with pkg script.py).
 type packageRunner struct {
 	eco        string
 	sub        []string
 	pkgFlags   []string
 	withFlags  []string
 	valueFlags []string
+	program    bool
 }
 
 var (
@@ -163,7 +166,7 @@ const (
 // stops at the first argument that is not a flag, since the arguments after
 // it are the program's own, or when yield returns false.
 func (r packageRunner) read(args []string, yield func(i int, flag, val string, kind runnerArg) bool) {
-	named := false
+	named := r.program
 	for i := 0; i < len(args); i++ {
 		if !strings.HasPrefix(args[i], "-") {
 			if !named {
@@ -194,6 +197,36 @@ func (r packageRunner) read(args []string, yield func(i int, flag, val string, k
 			return
 		}
 	}
+}
+
+// withSpecs calls yield with each requirement of a --with value and its
+// byte offset in val, as uv reads the list: split at the commas outside
+// extras brackets, except a comma before a version bound ("a>=1,<2" is one
+// requirement), with spaces around each trimmed and empty ones dropped
+// (uv's CommaSeparatedRequirements, B414).
+func withSpecs(val string, yield func(off int, spec string)) {
+	emit := func(start, end int) {
+		part := strings.TrimSpace(val[start:end])
+		if part != "" {
+			yield(start+strings.Index(val[start:end], part), part)
+		}
+	}
+	depth, start := 0, 0
+	for i := 0; i < len(val); i++ {
+		switch val[i] {
+		case '[':
+			depth++
+		case ']':
+			depth = max(0, depth-1)
+		case ',':
+			if next := strings.TrimLeft(val[i+1:], " \t"); depth > 0 || next != "" && strings.IndexByte("!=<>~", next[0]) >= 0 {
+				continue
+			}
+			emit(start, i)
+			start = i + 1
+		}
+	}
+	emit(start, len(val))
 }
 
 // Package returns the ecosystem and the package spec, as written
