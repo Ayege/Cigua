@@ -82,6 +82,33 @@ func TestCheckConfigsComparesTheListWithTheCloud(t *testing.T) {
 	}
 }
 
+// The plugin claims a Bedrock id for prompts and replies alike, so a filter,
+// a topic, a word list or a sensitive data entry the guardrail runs on one
+// side only does not confirm it: the other side would read as checked. A
+// prompt attack filter reads input only, so input is all it needs.
+func TestCheckConfigsWantsBothDirectionsOfABedrockPolicy(t *testing.T) {
+	var asked []string
+	oneSided := `{"contentPolicy":{"filters":[
+		{"type":"PROMPT_ATTACK","inputStrength":"HIGH","outputStrength":"NONE"},
+		{"type":"HATE","inputStrength":"NONE","outputStrength":"HIGH"},
+		{"type":"VIOLENCE","inputStrength":"HIGH","outputStrength":"HIGH","outputEnabled":false}]},
+		"topicPolicy":{"topics":[{"name":"t","type":"DENY","inputEnabled":true,"outputEnabled":false}]},
+		"wordPolicy":{"words":[{"text":"w","outputEnabled":false}],"managedWordLists":[{"type":"PROFANITY","inputEnabled":false}]},
+		"sensitiveInformationPolicy":{"piiEntities":[{"type":"EMAIL","action":"ANONYMIZE","inputEnabled":false}],
+			"regexes":[{"name":"r","pattern":"x","outputEnabled":false}]}}`
+	bed := &Bedrock{ControlEndpoint: configServer(t, 200, oneSided, &asked), Region: "us-east-1", ID: "gr1", Version: "1",
+		Creds: testAWSCreds, Detections: []string{idInjection, idIndirect, idToxic, idTopic, idPII}}
+	err := CheckConfigs(context.Background(), []Backend{bed}, "refuse", t.Logf)
+	for _, id := range []string{idToxic, idTopic, idPII} {
+		if err == nil || !strings.Contains(err.Error(), id) {
+			t.Errorf("a guardrail that checks %s on one side only must not confirm it: %v", id, err)
+		}
+	}
+	if err != nil && strings.Contains(err.Error(), idInjection) {
+		t.Errorf("a prompt attack filter on input is the whole of it: %v", err)
+	}
+}
+
 // A read that fails (no permission to read the guardrail, a template that is
 // gone) refuses in refuse mode, is logged in warn mode, and nothing is read
 // when the check is off.

@@ -142,7 +142,7 @@ replace the content forwards the redacted text; one that cannot blocks:
 | Claude Agent SDK hooks | `UserPromptSubmit` blocks; `PostToolUse` puts the redacted text in place of each string the guard redacts; `guarded_prompts` redacts a streamed user message in place |
 | LlamaIndex | the callback handler raises `CiguaBlocked` (it cannot rewrite text); `guard_tool` and `CiguaQueryEngine` put the redacted text in place |
 | Google ADK callbacks | request parts, the reply (sent whole, as a Gemini response: images and thoughts too; streamed partials held until the aggregated reply passed) and tool results are redacted in place |
-| Semantic Kernel filters | the rendered prompt, a prompt function's reply (streamed too: held until it ends) and tool results are redacted in place; `guard_chat_service` redacts every model call's history and reply in place, an agent's or a direct call's too (a stream is held until it ends) |
+| Semantic Kernel filters | the rendered prompt, a prompt function's reply (streamed too: held until it ends) and tool results are redacted in place; `guard_chat_service` redacts every model call's history and reply in place, an agent's or a direct call's too (a stream is held until it ends); without `add_cigua_filters` on the kernel, a call that would run the model's function calls raises `CiguaBlocked` |
 | CrewAI | hooks redact messages, replies and tool results; a structured answer that does not pass raises `HookAborted`; the task guardrail returns the redacted output |
 | AutoGen / AG2 | hooks return the messages redacted; `guard_tool`, `guard_model_client` and the AG2 1.x middleware put the redacted text in place |
 
@@ -364,7 +364,8 @@ What a framework lets a hook do differs, and each module's docstring says it:
 - Streams: `guard_model_client` holds an autogen-core stream back until the
   whole reply is inspected, as the LiteLLM guardrail does; the ADK
   callbacks answer each partial with an empty one until ADK's aggregated
-  reply passed; and so do the
+  reply passed (ADK live hands them only the output transcription, which is
+  inspected; the audio is not held); and so do the
   Semantic Kernel function filter (`kernel.invoke_stream`) and
   `guard_chat_service` (an agent's `invoke_stream`, or
   `get_streaming_chat_message_contents` called directly): nothing is yielded

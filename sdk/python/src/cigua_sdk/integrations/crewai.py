@@ -23,9 +23,10 @@
     redacted text, or a notice in place of a reply that is blocked or has no
     verdict. A structured answer (output_pydantic) reaches the hook as JSON,
     and CrewAI keeps its original model when the text the hook returns does
-    not parse as it, so a structured answer that does not pass, redacted or
-    not, raises CrewAI's HookAborted, which stops the call (crewai 1.15 and
-    later; an older CrewAI gets the notice).
+    not parse as it, so an answer that is JSON (an object, an array, or the
+    string or number of a RootModel) and does not pass, redacted or not,
+    raises CrewAI's HookAborted, which stops the call (crewai 1.15 and later;
+    an older CrewAI gets the notice).
   - before_tool_call: the agent's AgentPolicy decides. A denial, or no
     verdict, returns False: CrewAI does not run the tool.
   - after_tool_call: the tool's result (a string) is inspected as
@@ -113,13 +114,13 @@ def cigua_hooks(client: CiguaScan, server: str = "", max_concurrency: int = 8) -
 
 
 def _structured(text: str) -> bool:
-    """text is a structured answer: the JSON of an object or array, as CrewAI hands the hook an output_pydantic model."""
-    if text.lstrip()[:1] not in ("{", "["):
-        return False
+    """text may be a structured answer: any JSON, as CrewAI hands the hook an output_pydantic model's JSON (a
+    RootModel's is a string or a number), so a notice in its place would not parse and CrewAI would keep it."""
     try:
-        return isinstance(json.loads(text), (dict, list))
+        json.loads(text)
     except ValueError:
         return False
+    return True
 
 
 def _aborted(why: str) -> str:

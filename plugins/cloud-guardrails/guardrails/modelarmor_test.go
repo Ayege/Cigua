@@ -161,7 +161,15 @@ func TestModelArmorInjectionFilterDoesNotApplyToSystemText(t *testing.T) {
 // them names evil.example. Every other filter runs and finds nothing.
 func armorURLServer(t *testing.T, requests *atomic.Int64) *ModelArmor {
 	t.Helper()
-	urls := regexp.MustCompile(`https?://\S+`)
+	re := regexp.MustCompile(`https?://\S+`)
+	return armorURLServerReading(t, requests, func(text string) []string { return re.FindAllString(text, -1) }, "evil.example")
+}
+
+// armorURLServerReading is armorURLServer with the service's own idea of the
+// URLs of a text, in order (urls), and of the malicious one (a URL that holds
+// evil).
+func armorURLServerReading(t *testing.T, requests *atomic.Int64, urls func(string) []string, evil string) *ModelArmor {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			UserPromptData struct {
@@ -170,9 +178,10 @@ func armorURLServer(t *testing.T, requests *atomic.Int64) *ModelArmor {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		requests.Add(1)
-		found := urls.FindAllString(body.UserPromptData.Text, armorURLs)
+		found := urls(body.UserPromptData.Text)
+		found = found[:min(len(found), armorURLs)]
 		match := "NO_MATCH_FOUND"
-		if slices.ContainsFunc(found, func(u string) bool { return strings.Contains(u, "evil.example") }) {
+		if slices.ContainsFunc(found, func(u string) bool { return strings.Contains(u, evil) }) {
 			match = "MATCH_FOUND"
 		}
 		_, _ = fmt.Fprintf(w, `{"sanitizationResult":{"filterMatchState":%q,"invocationResult":"SUCCESS","filterResults":{
@@ -210,6 +219,51 @@ func TestModelArmorReadsEveryURLOfAChunk(t *testing.T) {
 		}
 		if want := int64(1 + n/armorURLs); requests.Load() != want {
 			t.Errorf("%d URLs: %d requests, want %d", n, requests.Load(), want)
+		}
+	}
+}
+
+// The count errs high however the URLs are written. A service that reads a
+// quoted or comma separated URL as one finds the one past the first 256 of a
+// compact JSON array or a list with no spaces; and a part runs to where the
+// next starts, so a URL is not cut after its host where the count's match
+// ends (the filter reads the path too).
+func TestModelArmorReadsEveryURLOfAListOrJSON(t *testing.T) {
+	list := func(n int, format, sep, evil string) string {
+		var out []string
+		for i := range n {
+			out = append(out, fmt.Sprintf(format, fmt.Sprintf("http://%d.io/x", i)))
+		}
+		return strings.Join(append(out, fmt.Sprintf(format, evil)), sep)
+	}
+	// A service that reads every scheme as the start of a URL, to the next
+	// space, quote or comma: a URL in another's query string is one of its own.
+	linkify := func(text string) []string {
+		var out []string
+		for _, at := range regexp.MustCompile(`https?://`).FindAllStringIndex(text, -1) {
+			end := strings.IndexAny(text[at[0]:], " \"',")
+			if end < 0 {
+				end = len(text) - at[0]
+			}
+			out = append(out, text[at[0]:at[0]+end])
+		}
+		return out
+	}
+	spaced := list(511, "%s", " ", "http://evil.example/(phish)/x") + " " + list(8, "%s", " ", "http://9.io")
+	for name, text := range map[string]string{
+		"json":   "[" + list(300, "%q", ",", "http://evil.example/(phish)/x") + "]",
+		"commas": list(300, "%s", ",", "http://evil.example/(phish)/x"),
+		"query":  list(200, "http://r.example/?to=%s", " ", "http://evil.example/(phish)/x"),
+		"path":   spaced, // the malicious URL is the last of the second part
+	} {
+		var requests atomic.Int64
+		m := armorURLServerReading(t, &requests, linkify, "evil.example/(phish)/x")
+		if len([]rune(text)) > chunkChars {
+			t.Fatalf("%s: the test text must be one chunk: %d", name, len(text))
+		}
+		got, err := m.Check(context.Background(), Input{Direction: pluginv1.Direction_DIRECTION_PROMPT, Text: text})
+		if err != nil || ids(got)[idURL] == 0 {
+			t.Errorf("%s: the URL past the first %d was not read: %v %v (%d requests)", name, armorURLs, ids(got), err, requests.Load())
 		}
 	}
 }
@@ -277,6 +331,10 @@ func TestURLCountCountsEveryForm(t *testing.T) {
 		{"\u4f8b\u3048\u3002jp and b\uff0eexample and c\uff61example", 3}, // ideographic and fullwidth dots
 		{"\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444 and xn--e1afmkfd.xn--p1ai", 2},
 		{"127.0.0.1 and 10.0.0.1:80", 2},
+		{`["http://a.example/x","https://b.example/y"]`, 2}, // compact JSON
+		{"http://a.example/x,https://b.example;c.example/z", 3},
+		{"http://r.example/?to=https://e.example/p", 2}, // a URL in another's query string
+		{"cafe\u0301.example", 1},                       // a combining mark in a label
 		{"no hosts here", 0},
 	} {
 		if got := len(urlish.FindAllStringIndex(tt.text, -1)); got != tt.n {

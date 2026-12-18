@@ -351,5 +351,10 @@ the history's system prompt. A stream is held until the model's stream ends:
 holding it is the only way a redaction or a block split across chunks is
 seen before any chunk reaches the caller. The function calls of a reply are
 left to the auto filter, which decides each with the plugin as its server;
-the wrapper does not decide them a second time under another name.
+the wrapper does not decide them a second time under another name. Since
+nothing else decides them, the wrapper refuses (`CiguaBlocked`, before the
+model is asked) a call whose function-calling loop would run them on a
+kernel without the auto filter: function calling on with auto invoke, and
+functions in the kernel. A redacted reply drops the connector's
+`inner_content`, which holds the provider's unredacted reply.
 
