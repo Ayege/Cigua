@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (B507)
+
+- T114 records that a session turn's hash is one raw AES block, so equal turns
+  in the bucket show as equal blocks without the key, as an accepted residual
+  (no change of record format: GCM would reset session history in a mixed
+  rollout; a per-session subkey is the step if the bucket is ever shared
+  between tenants).
+
 ### Changed (B424)
 
 - `docs/operations.md` states the sizing rule for large documents (a route
