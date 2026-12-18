@@ -5,11 +5,16 @@ Defects found while building, with enough context to pick them up. Started
 
 ## First release (v0.1): must have
 
-Rewritten on 2026-12-18. **v0.1 is a tool, not the platform:** the `cigua` CLI
-and the GitHub Action. They scan a repository's model files, MCP
-configurations and agent skills, fail CI on findings and upload the results to
-GitHub code scanning. Nothing is deployed. The target is a tag six to eight
-weeks from this date. Tick an item in the change that finishes it.
+Rewritten on 2026-12-18 around reachable technical goals. **v0.1 is a tool,
+not the platform:** the `cigua` CLI and the GitHub Action. They scan a
+repository's model files, MCP configurations and agent skills, fail CI on
+findings and upload the results to GitHub code scanning. Nothing is deployed.
+
+**The rule for this list.** Every must-have is something the maintainer can
+finish alone and prove with a command, a green run or a committed file. What
+depends on other people (outside users, attention, contributors) is a launch
+goal: it is worked after the tag and does not block it. The target is a tag
+four to six weeks from this date. Tick an item in the change that finishes it.
 
 **The freeze.** Until the tag, only rows in the scanning path are worked: the
 pickle scanner, the agent-config scanner, the launch reader, the CLI, the
@@ -22,86 +27,103 @@ and the scanner plugins the CLI runs. The guard, operator, console and Helm
 chart stay in the repository, labelled preview and built from source; they
 are not release artifacts of v0.1 (maintainer to confirm).
 
-**Must have**
+**Must have** (each with its proof)
 
-*Works and is safe to run*
+*1. The scanner is correct on what is known*
 
-- [ ] **CI runs on GitHub.** No workflow has run on the remote since the push
-  of 2026-12-18: the account's billing blocks every job. Owner: the
-  maintainer.
 - [ ] **No open row rated high in the scanning path.** B565 (a model file
   can supply the escape name to its own chat template) and B645 (an escape
-  past 64 KiB of a GGUF template is not read).
+  past 64 KiB of a GGUF template is not read). Proof: both rows closed with
+  a test that fails before the fix.
 - [ ] **The scanner rows rated medium are closed:** B654, B641 and B642. B377,
   B415, B418 and B561 were closed on 2026-12-18. B642 needs a decision;
   the recommendation is to read any command that holds a known runner as a
-  launch, reported at a lower severity.
-- [x] **`make bench-gate` passes on main** (B615, closed on 2026-12-18).
-- [ ] **Dependencies are current.** All 23 Dependabot pull requests were
-  closed unmerged; take the updates in one pass and run `govulncheck` and
-  the scanners on this repository before it is public.
+  launch, reported at a lower severity. Proof: the rows closed, each with
+  its test.
 - [x] **The fixtures can be redistributed.** Done on 2026-12-18: seven
   chat-template fixtures under the Llama and Gemma terms and a non-commercial
   licence were replaced by templates from Apache-2.0 and MIT repositories,
   listed in `plugins/README.md`. They remain in the history of the commits
   of 2026-12-18 from `83908307` on; whether to rewrite those before going public is on B287.
 
-*Can be installed by someone else*
+*2. It builds and passes everywhere it is tested*
+
+- [ ] **CI is green on GitHub for the commit that is tagged.** The billing
+  block ended on 2026-12-18 and the first real run found four tests and
+  three guide checks that passed only on the maintainer's machine; they are
+  fixed. Proof: `ci`, `docs` and `shift-left self-test` all green on one
+  commit of `main`.
+- [x] **`make bench-gate` passes on main** (B615, closed on 2026-12-18).
+- [ ] **No known vulnerability is reachable.** Go: done on 2026-12-18
+  (Go 1.27.5 and patch updates; `govulncheck` reports none in both modules).
+  Still to do: the Python and npm updates Dependabot proposed, in one pass.
+  Proof: `make vuln` in CI, and a clean `uv` and `npm audit` on the SDKs.
+
+*3. A release can be made and installed*
 
 - [ ] **One release dry run is clean** (B284):
   `gh workflow run release.yml --ref BRANCH -f tag=v0.1.0`. The release
   workflow has never run, so signing, the archive check and the installer's
   verification (B125) are unproven; fix what it finds and run it again.
-- [ ] **The outsider test.** On a clean machine, with a repository that is
-  not this one, from the README alone: install, scan, and add the Action to a
-  workflow, in under five minutes. Record the platforms tried (macOS, Linux,
-  Windows) and what failed.
-- [ ] **The repository is public.** The installer fetches release assets, so
-  outside users cannot install from a private repository. The conditions are
-  on B287.
+  Proof: the run is green.
+- [ ] **A clean-machine install test, as a script.** In a fresh Linux
+  container with nothing but `curl` and `cosign`: run the installer from the
+  README, then `cigua scan` on a repository that is not this one, and get the
+  documented exit codes. It replaces "someone else tries it" with a check
+  that can be rerun. macOS and Windows are tried once by hand and the result
+  is recorded. Proof: the script in `hack/e2e/`, run after the dry run.
+- [ ] **The Action works from another repository.** A second repository of
+  the maintainer's uses the Action at the release ref, fails on a planted
+  finding and uploads SARIF. Proof: that repository's run.
 
-*Is worth using*
+*4. The numbers are measured on real files, at a size one person can triage*
 
-- [ ] **The real-repository scan.** Run `cigua scan` on 50 to 100 public
-  repositories (MCP servers, agent-skill collections, a sample of Hugging
-  Face models), triage every finding, and publish the counts: findings by
-  detection id, confirmed, false alarms, and what was fixed in the scanner as
-  a result. Every scanner number today is on fixtures. This is also the
-  launch write-up. If the false-alarm rate is high, this item moves the
-  date.
-- [ ] **Three to five people outside the project have used it** on their own
-  repository before the tag, and what stopped them is fixed. Owner: the
-  maintainer.
+- [ ] **A scan of 20 public repositories** (was 50 to 100): about ten MCP
+  server or agent-skill repositories and ten Hugging Face models with
+  published chat templates, pinned by commit. Every finding is triaged.
+  The bar: no false alarm rated high on a file a well-known publisher ships
+  (B654 is one such case), and every false alarm found is fixed or filed.
+  Proof: the list, the counts by detection id and the triage, committed
+  under `bench/reports/`.
+
+*5. The first page is true*
+
 - [ ] **The README leads with the one use case** and the five-minute path,
   says scanning and the CI gate are the release and the rest is a preview
-  built from source, and lists what v0.1 ships without (below).
+  built from source, and lists what v0.1 ships without (below). Proof: every
+  command in that path is one the clean-machine script runs.
+- [ ] **CONTRIBUTING points at the plugin guides,** and the issue and pull
+  request templates exist.
 
-*Is worth contributing to*
+*6. The tag*
 
-- [ ] **Ten to fifteen starter issues** on GitHub, each self-contained (one
-  scanner rule, one posture rule, one alert channel), labelled
-  `good first issue`, with the file to start in and the test to copy. The
-  backlog and the changelog are too long to be an entry point.
-- [ ] **CONTRIBUTING points at the plugin guides** and at the starter
-  issues, and the issue and pull request templates exist.
-
-*The tag*
-
-- [ ] **The tag:** the version, release notes taken from the
-  [changelog](../CHANGELOG.md), the Action published, and the write-up of
-  the real-repository scan.
+- [ ] **The repository is public and the tag is cut:** the version, release
+  notes taken from the [changelog](../CHANGELOG.md), and the Action
+  published. The installer fetches release assets, so outside users cannot
+  install from a private repository; the conditions are on B287.
 
 **Order**
 
 | Weeks | Work |
 |---|---|
-| 1 | Billing, so CI runs. B565, B645 and B641 closed; B642 decided. Dependency updates. The fixture decision |
-| 2 | The release dry run until clean; the installer and the Action tried from its assets |
-| 3 to 4 | The real-repository scan: the list, the runs, triage, scanner fixes, the numbers |
-| 4 | README around the one use case; starter issues; templates |
-| 5 | Outside users try it; fix what stops them |
-| 6 | Public, the tag, the Action published, the write-up posted |
-| 7 to 8 | Slack for what weeks 2 to 5 uncover |
+| 1 | CI green on GitHub. B565, B645, B654 and B641 closed; B642 decided |
+| 2 | Python and npm updates. The release dry run until clean |
+| 3 | The clean-machine install script; the Action from a second repository |
+| 4 | The 20-repository scan, triage and scanner fixes; README and templates |
+| 5 | Public, the tag, the Action published |
+| 6 | Slack for what weeks 2 to 4 uncover |
+
+**Launch goals** (after the tag; none blocks it, because none can be finished
+alone)
+
+- [ ] Three to five people outside the project use it on their own
+  repository, and what stopped them is fixed.
+- [ ] The scan grows to 50 to 100 repositories and its results are published
+  as the launch write-up.
+- [ ] Ten to fifteen starter issues, each self-contained (one scanner rule,
+  one posture rule, one alert channel), labelled `good first issue`, with the
+  file to start in and the test to copy.
+- [ ] A second maintainer, ideally from a project Cigua wraps (B287).
 
 **After the first tag**
 

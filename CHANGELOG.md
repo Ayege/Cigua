@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (first-release plan, 2026-12-18)
+
+- The first-release list in `docs/backlog.md` is rewritten around goals the maintainer can finish alone and prove with a command, a green run or a committed file. The real-repository scan is 20 pinned repositories with full triage (was 50 to 100); "an outsider tries it" becomes a clean-machine install script and a run of the Action from a second repository; outside users, the larger scan with its write-up, starter issues and a second maintainer move to launch goals after the tag. The target is four to six weeks.
+
 ### Changed (CI build and caches, 2026-12-18)
 
 - **One Go cache per job.** `actions/setup-go` keys its cache on `go.sum` alone, so every job of every workflow shared one key and the first job to finish saved it. On the first run GitHub executed after the billing block (2026-12-18) that was the `plugins` job (89 MiB), the lint job started cold and stopped at golangci-lint's 5 minute limit. The new local action [`.github/actions/go`](.github/actions/go/action.yml) installs the toolchain of `go.mod` and gives each job a module and build cache of its own; `main` saves one per commit, pull requests only read `main`'s. `bin/tools` (the pinned buf, controller-gen, govulncheck) is cached under an exact key of the Makefile. `ci`, `docs`, `e2e` and `compat` use it; `release` builds without a cache, as before. `actions/cache` v6.1.0 is pinned by commit.
