@@ -20,8 +20,10 @@ const DetectionImported domain.DetectionID = "CG-EXT-001"
 // names, its rule id and then its tags, or DetectionImported, and keeps the
 // tool's rule id in the rule_id attribute. Its source is always
 // import/<format>/<tool>, whatever the tool claims, so an imported finding
-// never passes for one of Cigua's own detectors. Every text is capped as a
-// record is (domain.Finding.Capped), as the input is untrusted.
+// never passes for one of Cigua's own detectors. Every text loses its format
+// characters (bidirectional controls, zero-width and tag characters: they
+// reorder or hide what a table shows, B533) and is capped as a record is
+// (domain.Finding.Capped), as the input is untrusted.
 type ImportFindings struct {
 	Importer ports.FindingImporter
 	Catalog  *domain.Catalog
@@ -38,7 +40,8 @@ func (uc *ImportFindings) Import(ctx context.Context, r io.Reader) ([]domain.Fin
 	now := uc.Clock.Now()
 	out := make([]domain.Finding, 0, len(in))
 	for _, x := range in {
-		f := x.Finding
+		x.Tool, x.RuleID = StripInvisible(x.Tool), StripInvisible(x.RuleID)
+		f := cleanFindingText(x.Finding)
 		f.DetectionID = uc.detection(x)
 		if f.DetectionID == DetectionImported && f.Title == "" {
 			f.Title = x.RuleID // the catalog title would say only "imported"
@@ -53,10 +56,34 @@ func (uc *ImportFindings) Import(ctx context.Context, r io.Reader) ([]domain.Fin
 			f.Attributes = map[string]string{}
 		}
 		f.Attributes["rule_id"] = x.RuleID
-		out = append(out, enrichFinding(uc.Catalog, uc.IDs, f, f.Source, now).Capped())
+		// A location holds a namespace, a kind and a name, which an object
+		// can make longer than a record's field, and a cut location no longer
+		// names its object: it keeps the text bound, so FindingsOnAssets
+		// still joins it (B533).
+		loc := domain.CapFieldN(f.Resource.Location, domain.MaxTextBytes)
+		f = enrichFinding(uc.Catalog, uc.IDs, f, f.Source, now).Capped()
+		f.Resource.Location = loc
+		out = append(out, f)
 	}
 	slices.SortStableFunc(out, func(a, b domain.Finding) int { return cmp.Compare(b.Severity, a.Severity) })
 	return out, nil
+}
+
+// cleanFindingText returns f with the format characters removed from every
+// text field, its attributes included. The input is not changed.
+func cleanFindingText(f domain.Finding) domain.Finding {
+	for _, p := range []*string{&f.Title, &f.Message, &f.Remediation, &f.Evidence, &f.Source,
+		&f.Resource.Kind, &f.Resource.Name, &f.Resource.Location} {
+		*p = StripInvisible(*p)
+	}
+	if f.Attributes != nil {
+		attrs := make(map[string]string, len(f.Attributes))
+		for k, v := range f.Attributes {
+			attrs[StripInvisible(k)] = StripInvisible(v)
+		}
+		f.Attributes = attrs
+	}
+	return f
 }
 
 // detection is the first catalog id among the rule id and tags of x.

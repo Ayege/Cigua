@@ -7,9 +7,12 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 var _ ports.FindingImporter = Importer{}
@@ -165,4 +168,41 @@ func FuzzImport(f *testing.F) {
 			}
 		}
 	})
+}
+
+// B533: a failed control on an object with a long name (a Kubernetes name is
+// at most 253 bytes, so the location is past a record's 256-byte field) is
+// still joined to the inventoried asset, and the asset's texts are bounded.
+func TestLongObjectNameStillJoinsItsAsset(t *testing.T) {
+	b, err := os.ReadFile("testdata/report.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := strings.Repeat("v", 253)
+	b = bytes.ReplaceAll(b, []byte("Deployment/vllm"), []byte("Deployment/"+name))
+	uc := &app.ImportFindings{Importer: Importer{}, Catalog: testCatalog(t), Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}
+	fs, err := uc.Import(context.Background(), bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	loc := app.ObjectLocation("team-a", "Deployment", name)
+	asset := domain.Asset{ID: "agent-1", Kind: domain.AssetAgent, Name: name, Location: loc}
+	kept, _ := app.FindingsOnAssets(fs, []domain.Asset{asset})
+	if len(kept) != 1 || kept[0].Attributes[app.AttrAssetID] != "agent-1" || kept[0].Attributes["rule_id"] != "C-0057" {
+		t.Fatalf("the C-0057 finding on the long-named object was left out: %d kept of %d", len(kept), len(fs))
+	}
+	for _, f := range fs {
+		if len(f.Remediation) > domain.MaxTextBytes {
+			t.Fatalf("remediation of %d bytes", len(f.Remediation))
+		}
+	}
+}
+
+func testCatalog(t *testing.T) *domain.Catalog {
+	t.Helper()
+	c, err := domain.NewCatalog([]domain.CatalogEntry{{ID: app.DetectionImported, Title: "Imported", Category: domain.CategoryPosture, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2003}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
 }

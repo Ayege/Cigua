@@ -526,6 +526,22 @@ func invisible(r rune) bool {
 	return unicode.Is(defaultIgnorable, r) || unicode.Is(unicode.Cf, r) && !unicode.Is(unicode.Prepended_Concatenation_Mark, r)
 }
 
+// StripInvisible returns s without the characters stripFormat removes as
+// invisible, and nothing else: no folding, no decoding of hidden text. It is
+// for texts shown to an operator (an imported finding), not for content
+// inspected by detectors.
+func StripInvisible(s string) string {
+	if !strings.ContainsFunc(s, invisible) {
+		return s
+	}
+	return strings.Map(func(r rune) rune {
+		if invisible(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
 // styled maps letters outside the regular blocks to ASCII: letterlike
 // symbols (the holes in the mathematical alphabets), small capitals and
 // superscript (modifier) letters.

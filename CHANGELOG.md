@@ -12,6 +12,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   (`ports.WithoutHealth`): before, ones that ended `unavailable` or with a
   bad reply counted toward degrading the plugin, and a success of theirs
   reset the failure count live traffic had built up (B345).
+- Imported findings (`cigua import`, `cigua inventory --kubescape`) lose
+  their format characters (bidirectional controls, zero-width and tag
+  characters) in every text, and a finding's remediation and evidence are
+  capped as the other texts are; before, a bidi override in a title
+  reordered a finding table and a remediation of any size was kept. A
+  Kubescape finding on an object whose location is longer than 256 bytes
+  (a long object name) is no longer cut before `FindingsOnAssets` matches
+  it, so it no longer drops out of posture (B533).
 
 ### Security (feedback, findings and evidence, 2026-12-17)
 
