@@ -554,6 +554,16 @@ type ReasoningItemStore interface {
 	Known(ctx context.Context, key domain.ReasoningKey, hashes []domain.ValueHash, now time.Time) ([]bool, error)
 }
 
+// SessionSeenStore tells which replica sees an agent session first, so a
+// metric counts a session once across replicas (B454). FirstSeen reports
+// whether (agent, session) was not seen live before, and records it as
+// seen until now+ttl; of several replicas asking at once, exactly one is
+// told true. A session seen again after ttl is new. The store keeps only
+// keyed hashes, never the ids.
+type SessionSeenStore interface {
+	FirstSeen(ctx context.Context, agent, session string, now time.Time, ttl time.Duration) (bool, error)
+}
+
 // SessionStore keeps per-session features for assessment across turns
 // (ADR-0036): hashes, scores and times, never content (SEC-08).
 type SessionStore interface {

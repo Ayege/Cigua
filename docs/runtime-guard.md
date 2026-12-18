@@ -613,9 +613,16 @@ rewritten request carried it to the upstream (B466).
   agent or a session. A session counts once per replica: the guard keeps a
   hash of agent and session id for the last 10,000 to 20,000 sessions and
   counts a session again only once it has forgotten it; calls without a
-  session id are one session per agent, as their flow state is. With more
-  than one replica and no session affinity a session counts at every
-  replica it reaches, so approvals per session reads low; an approval that
+  session id are one session per agent, as their flow state is. With
+  `-flow-store=jetstream` a session counts once across replicas: the first
+  replica to see it in the shared store counts it, whichever replica a
+  later call reaches, and one seen again after 24 hours counts again; a
+  store error leaves it uncounted
+  (`cigua_flow_store_errors_total{op="session_seen"}`) and never delays or
+  changes the decision beyond the store's timeout (B454, ADR-0041
+  amendment 6). With the memory store and more than one replica without
+  session affinity a session counts at every replica it reaches, so
+  approvals per session reads low; an approval that
   expires undecided has no wait, and is counted once across replicas in
   `cigua_approvals_expired_total` by the first approval sweep (at most one
   a minute, on a request or listing) that finds it expired (B455). The Grafana dashboard

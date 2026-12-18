@@ -42,3 +42,31 @@ func (s *Sessions) Keys() []string {
 	}
 	return out
 }
+
+// SessionsSeen is an in-memory ports.SessionSeenStore with expiry and error
+// injection. It passes the flowstoretest contract.
+type SessionsSeen struct {
+	// Err, if set, is returned by every call.
+	Err error
+
+	mu sync.Mutex
+	m  map[[2]string]time.Time
+}
+
+// FirstSeen implements ports.SessionSeenStore.
+func (s *SessionsSeen) FirstSeen(_ context.Context, agent, session string, now time.Time, ttl time.Duration) (bool, error) {
+	if s.Err != nil {
+		return false, s.Err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.m == nil {
+		s.m = map[[2]string]time.Time{}
+	}
+	key := [2]string{agent, session}
+	if exp, ok := s.m[key]; ok && now.Before(exp) {
+		return false, nil
+	}
+	s.m[key] = now.Add(ttl)
+	return true, nil
+}

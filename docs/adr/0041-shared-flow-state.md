@@ -150,3 +150,36 @@ crescendo alternating between two replicas trips `CG-MT-001` on its third
 suspicious turn; with per-replica memory stores it never tripped),
 `TestSessionLossAndForgeryReportedOnce`, `TestSessionKeyRotation`,
 `TestSessionStoredDataIsKeyed`, `TestSessionRecordExpiresInNATS`.
+
+## Amendment 6 (2026-12-17): sessions counted once across replicas (B454)
+
+`cigua_tool_call_sessions_total` counted a session at every replica it
+reached, so with several replicas and no session affinity the approvals per
+session ratio read low. The flow store now also tells which replica sees a
+session first:
+
+1. **A port, `ports.SessionSeenStore`.** `FirstSeen(agent, session, now,
+   ttl)` is true for exactly one of the replicas that ask, and false for
+   every later call until the session's entry expires after `ttl` (24 hours,
+   `wiring.SessionSeenTTL`; a session seen again after that counts again,
+   as the memory count forgets). The `flowstoretest.SessionsSeen` contract
+   covers it, with a fake and the JetStream adapter.
+2. **Keys in the sessions bucket.** `f.<mac(k, first-seen, agent,
+   session)>` holds an expiry and carries a per-message TTL, like the
+   session features. The adapter reads the key (and the previous key's,
+   while rotating) and creates it, or replaces an expired one, by
+   compare-and-swap: one of two racing replicas wins. The bucket keeps no
+   id, only the MAC.
+3. **Asked once per session per replica.** The metrics keep their own
+   bounded memory of the sessions they saw (the last 10,000 to 20,000) and
+   ask the store only for a session new to the replica, so the call path
+   pays one store round trip per session per replica, not per call. With
+   the memory store, or with the store unreachable, nothing changes in what
+   the call is decided on.
+4. **A store error leaves the session uncounted.** It never blocks the call
+   and never counts the session twice: the replica does not ask again for it
+   while it remembers the session. It counts in
+   `cigua_flow_store_errors_total{op="session_seen"}`, the one operation
+   there that does not fail closed.
+5. **Bound.** Only the bucket's size limit (T271).
+

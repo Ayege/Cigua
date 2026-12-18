@@ -10,6 +10,7 @@ import (
 
 	natsjs "github.com/nats-io/nats.go/jetstream"
 
+	"github.com/ayege/cigua/adapters/outbound/flowstore/flowstoretest"
 	"github.com/ayege/cigua/adapters/outbound/sessionstore/sessionstoretest"
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/app"
@@ -22,6 +23,32 @@ func TestSessionsContract(t *testing.T) {
 		bucket := freshBucket()
 		return replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Sessions, replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Sessions
 	})
+}
+
+func TestSessionsSeenContract(t *testing.T) {
+	flowstoretest.SessionsSeen(t, func() (a, b ports.SessionSeenStore) {
+		bucket := freshBucket()
+		return replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Seen, replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Seen
+	})
+}
+
+// B454: during a key rotation a session first seen under the previous key
+// is not new; after the grace window only the current key counts.
+func TestSessionsSeenKeyRotation(t *testing.T) {
+	ctx := context.Background()
+	bucket := freshBucket()
+	before := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Seen
+	during := replica(t, bucket, Keys{Current: key2, Previous: key1}, 0, 0, 0).Seen
+	after := replica(t, bucket, Keys{Current: key2}, 0, 0, 0).Seen
+	if first, err := before.FirstSeen(ctx, "spiffe://x/a", "s1", t0, time.Hour); err != nil || !first {
+		t.Fatalf("under the old key: %v, %v", first, err)
+	}
+	if first, err := during.FirstSeen(ctx, "spiffe://x/a", "s1", t0, time.Hour); err != nil || first {
+		t.Fatalf("during the grace window a session seen under the previous key is new: %v, %v", first, err)
+	}
+	if first, err := after.FirstSeen(ctx, "spiffe://x/a", "s1", t0, time.Hour); err != nil || !first {
+		t.Fatalf("after the grace window only the current key counts: %v, %v", first, err)
+	}
 }
 
 const sessKey = "s\x00spiffe://x/a\x00s1"
