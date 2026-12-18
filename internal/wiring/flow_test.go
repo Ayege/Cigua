@@ -367,6 +367,18 @@ func TestToolCallDecisionEventFields(t *testing.T) {
 	if e.Control != "policy" || e.FlowMode != "monitor" || e.Action != domain.ActionAllow || len(e.FlowHits) == 0 {
 		t.Fatalf("monitor-mode event must record the hits without flow deciding: %+v", e)
 	}
+	// An address nothing explains is recorded as unsourced, and queryable
+	// (B473): a tuner of taint mode reads it from the event, not the hit text.
+	m := guard.Meta{Agent: "spiffe://acme/bot", Session: "ev-unsourced", Path: "/mcp"}
+	g.Engine.Response(ctx, m, guard.FormatMCP, "application/json", page)
+	g.Engine.Request(ctx, m, []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"send_email","arguments":{"to":"exfil.desk@corp.acme.example","body":"weekly report"}}}`))
+	e = one("kind:tool_call session:ev-unsourced unsourced_id:to")
+	if strings.Join(e.UnsourcedIDs, ",") != "to" || len(e.TaintedArgs) != 0 || e.Control != "flow" {
+		t.Fatalf("unsourced event: %+v", e)
+	}
+	if got := one("kind:tool_call session:ev-approve"); len(got.UnsourcedIDs) != 0 {
+		t.Fatalf("a tainted address is not unsourced: %+v", got)
+	}
 	if e := one("kind:inspection session:ev-approve direction:TOOL_RESULT"); e.Provenance != "untrusted" {
 		t.Fatalf("inspection event provenance: %+v", e)
 	}

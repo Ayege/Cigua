@@ -58,10 +58,10 @@ func TestCappedRecords(t *testing.T) {
 	}
 	e := DecisionEvent{Agent: long, Session: long, Route: long, RequestID: long, Server: long, Tool: long, Actor: long,
 		Reasons: []string{longText, "ok"}, TaintedArgs: []string{long}, Destinations: []string{long}, OffAllowlist: []string{long},
-		UnexplainedArgs: []string{long}, FlowHits: []string{longText}, Time: time.Unix(1, 0)}.Capped()
+		UnexplainedArgs: []string{long}, UnsourcedIDs: []string{long}, FlowHits: []string{longText}, Time: time.Unix(1, 0)}.Capped()
 	for name, v := range map[string]string{"agent": e.Agent, "session": e.Session, "route": e.Route, "request": e.RequestID,
 		"server": e.Server, "tool": e.Tool, "actor": e.Actor, "tainted": e.TaintedArgs[0], "dest": e.Destinations[0],
-		"off": e.OffAllowlist[0], "unexplained": e.UnexplainedArgs[0]} {
+		"off": e.OffAllowlist[0], "unexplained": e.UnexplainedArgs[0], "unsourced": e.UnsourcedIDs[0]} {
 		if len(v) > MaxFieldBytes || strings.Contains(v, "\n") {
 			t.Errorf("event %s not capped: %d bytes", name, len(v))
 		}

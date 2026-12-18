@@ -125,6 +125,7 @@ func DecisionFields() *FieldSet[domain.DecisionEvent] {
 		F{Name: "flow_hit", Desc: "a hit of the flow rule, also in monitor mode", Get: func(d domain.DecisionEvent) []string { return d.FlowHits }},
 		F{Name: "flow_match", Desc: "flow match mode of the agent's policy: taint, explained", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.FlowMatch })},
 		F{Name: "unexplained_arg", Desc: "argument no user input, trusted instruction or policy constant explains", Get: func(d domain.DecisionEvent) []string { return d.UnexplainedArgs }},
+		F{Name: "unsourced_id", Desc: "argument holding an identifier or e-mail address no content the session read carries (after untrusted content)", Get: func(d domain.DecisionEvent) []string { return d.UnsourcedIDs }},
 		F{Name: "flow_saturated", Desc: "true when the session's flow state reached its bound (every argument counted as tainted)", Kind: FieldBool, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.FlowSaturated) })},
 		F{Name: "no_session", Desc: "true for a tool call without a session id", Kind: FieldBool, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.NoSession) })},
 		F{Name: "unknown_session", Desc: "true for a call in a session the guard never saw, after the agent read untrusted content in another session", Kind: FieldBool, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.UnknownSession) })},

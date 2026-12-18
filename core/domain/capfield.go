@@ -135,6 +135,7 @@ func (e DecisionEvent) Capped() DecisionEvent {
 		*p = CapField(*p)
 	}
 	e.TaintedArgs, e.UnexplainedArgs = capAll(e.TaintedArgs, MaxFieldBytes), capAll(e.UnexplainedArgs, MaxFieldBytes)
+	e.UnsourcedIDs = capAll(e.UnsourcedIDs, MaxFieldBytes)
 	e.Destinations, e.OffAllowlist = capAll(e.Destinations, MaxFieldBytes), capAll(e.OffAllowlist, MaxFieldBytes)
 	e.UntrustedInputs = capAll(e.UntrustedInputs, MaxFieldBytes)
 	e.Reasons, e.FlowHits = capAll(e.Reasons, MaxTextBytes), capAll(e.FlowHits, MaxTextBytes)
