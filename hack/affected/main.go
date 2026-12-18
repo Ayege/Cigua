@@ -218,7 +218,8 @@ func (p plan) steps(lintBin string, chartScripts []string) []step {
 	}
 	if p.charts {
 		for _, s := range chartScripts {
-			out = append(out, step{argv: []string{"sh", s}})
+			// Run by its own shebang, as CI does: the scripts are bash.
+			out = append(out, step{argv: []string{s}})
 		}
 	}
 	return out
@@ -296,6 +297,22 @@ func nestedModules(root string) ([]string, error) {
 	return dirs, nil
 }
 
+// lintBinary finds the pinned golangci-lint: in this tree, or, from a git
+// worktree, in the main checkout, which is where `make lint` installed it.
+func lintBinary(root string) string {
+	dirs := []string{root}
+	if common, err := output(root, "git", "rev-parse", "--path-format=absolute", "--git-common-dir"); err == nil {
+		dirs = append(dirs, filepath.Dir(strings.TrimSpace(string(common))))
+	}
+	for _, d := range dirs {
+		bin := filepath.Join(d, "bin", "tools", "golangci-lint")
+		if st, err := os.Stat(bin); err == nil && st.Mode().IsRegular() {
+			return bin
+		}
+	}
+	return ""
+}
+
 func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("affected", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -330,10 +347,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	lintBin := filepath.Join(root, "bin", "tools", "golangci-lint")
-	if _, err := os.Stat(lintBin); err != nil {
+	lintBin := lintBinary(root)
+	if lintBin == "" {
 		fmt.Fprintln(stderr, "affected: bin/tools/golangci-lint is not installed (make lint installs it); the lint step is skipped")
-		lintBin = ""
 	}
 	charts, err := filepath.Glob(filepath.Join(root, "hack", "chart-*-test.sh"))
 	if err != nil {
@@ -352,8 +368,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if *dry {
 			continue
 		}
-		// The command is one of this file's own (go, make, sh, uv, python3, the
-		// pinned linter); packages come from go list and directories are
+		// The command is one of this file's own (go, make, uv, python3, the
+		// pinned linter, a tracked chart script); packages come from go list and directories are
 		// prefixed with "./", so no argument reads as a flag, and no shell runs.
 		cmd := exec.Command(s.argv[0], s.argv[1:]...) //nolint:gosec // see above
 		cmd.Dir = filepath.Join(root, s.dir)
