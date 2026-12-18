@@ -41,7 +41,8 @@ func sharedState(ctx context.Context, backend, namespace string) (*wiring.Shared
 	if err := v1alpha1.AddToScheme(s); err != nil {
 		return nil, nil, err
 	}
-	// The policy rollback marks are a ConfigMap (B480).
+	// The policy rollback marks are a ConfigMap (B480); the plugin status
+	// ConfigMap is patched, never read through the cache (B575).
 	if err := corev1.AddToScheme(s); err != nil {
 		return nil, nil, err
 	}

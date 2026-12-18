@@ -66,6 +66,7 @@ func main() {
 	svidKey := flag.String("svid-key", "", "guard X.509-SVID key `FILE`")
 	svidBundle := flag.String("svid-bundle", "", "SPIFFE trust bundle `FILE`")
 	stateBackend := flag.String("state", "memory", "`BACKEND` that holds approvals, runtime grants and runtime quarantines: memory (one replica) or kubernetes (shared by every replica; needs RBAC)")
+	pluginStatus := flag.String("plugin-status", "", "ConfigMap `NAME` in --state-namespace that this guard patches with the detector plugins that answered it (version, ids, directions, when), so the operator's policy review can tell them from plugins that are only configured (B575; needs --state=kubernetes; the ConfigMap must exist, and the guard may only patch it)")
 	stateNS := flag.String("state-namespace", os.Getenv("POD_NAMESPACE"), "`NAMESPACE` of the shared state resources (--state=kubernetes)")
 	auditDir := flag.String("audit-log", "", "tamper-evident audit log `LOCATION` for approvals, grants and quarantines (Phase 20): a directory, or s3://BUCKET/PREFIX?region=R for S3 Object Lock (one chain per pod; AWS_* credentials)")
 	auditKey := flag.String("audit-key", "", "private key PEM `FILE`: sign a checkpoint of the audit log every -audit-checkpoint-every when it has new entries")
@@ -180,6 +181,13 @@ func main() {
 		os.Exit(1)
 	}
 	defer g.Close()
+	if *pluginStatus != "" {
+		if sharedStore == nil {
+			log.Error("-plugin-status needs --state=kubernetes")
+			os.Exit(1)
+		}
+		go g.PublishPluginStatus(ctx, sharedStore.PluginStatus(*pluginStatus), wiring.PluginStatusEvery)
+	}
 	if sharedStore != nil {
 		go collect(ctx, sharedStore, g.PolicyGrants)
 	}

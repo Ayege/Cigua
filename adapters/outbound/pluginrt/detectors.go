@@ -186,6 +186,20 @@ func (g *GRPCDetectors) SetClock(c ports.Clock) {
 	g.health.now = c.Now
 }
 
+// Answers lists the detectors that have answered Describe, with the ref of
+// the answer and when it came (B575). A detector that has not answered is
+// not listed.
+func (g *GRPCDetectors) Answers() []ports.DetectorAnswer {
+	refs, at := g.set.answers()
+	var out []ports.DetectorAnswer
+	for i, r := range refs {
+		if !at[i].IsZero() {
+			out = append(out, ports.DetectorAnswer{Ref: r, At: at[i]})
+		}
+	}
+	return out
+}
+
 // Detectors implements ports.DetectorRunner.
 func (g *GRPCDetectors) Detectors() []ports.DetectorRef { return g.set.list() }
 

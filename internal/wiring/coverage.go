@@ -2,6 +2,7 @@ package wiring
 
 import (
 	"context"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -37,6 +38,12 @@ type CoverageFiles struct {
 	// (ProbeDetector, or a stand-in). Nil: nothing is asked, and no
 	// configured plugin counts as coverage (B452).
 	Probe func(ctx context.Context, sp pluginrt.PluginSpec) (ports.DetectorRef, error)
+	// Published returns what the guards say their plugins answered, by
+	// plugin name, fresh ones only (kubestate.PluginStatus.Read). A plugin
+	// that Probe could not ask, or that did not answer, is rated on its
+	// entry here, when it has one: the operator cannot call the chart's
+	// plugins, but the guards can (B575). Nil: no claim is read.
+	Published func(ctx context.Context) (map[string]ports.DetectorAnswer, error)
 }
 
 // probeTimeout bounds one plugin's answer in ProbeDetectors.
@@ -159,23 +166,40 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 }
 
 // probe asks every plugin of specs at once; the answer at i is nil for a
-// plugin that did not answer, and for all of them when f.Probe is nil.
+// plugin that did not answer, and for all of them when f.Probe is nil. A
+// plugin that did not answer the probe is rated on what a guard published
+// for it (f.Published), when that is fresh: the probe, when it answers,
+// always wins.
 func (f CoverageFiles) probe(ctx context.Context, specs []pluginrt.PluginSpec) []*ports.DetectorRef {
 	out := make([]*ports.DetectorRef, len(specs))
-	if f.Probe == nil {
+	if f.Probe != nil {
+		var wg sync.WaitGroup
+		for i, sp := range specs {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if ref, err := f.Probe(ctx, sp); err == nil {
+					out[i] = &ref
+				}
+			}()
+		}
+		wg.Wait()
+	}
+	if f.Published == nil || !slices.Contains(out, nil) {
 		return out
 	}
-	var wg sync.WaitGroup
-	for i, sp := range specs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if ref, err := f.Probe(ctx, sp); err == nil {
-				out[i] = &ref
-			}
-		}()
+	claims, err := f.Published(ctx)
+	if err != nil {
+		slog.Warn("the guards' report of their detector plugins could not be read: plugins the review cannot ask are rated as configured", "err", err)
+		return out
 	}
-	wg.Wait()
+	for i, sp := range specs {
+		if c, ok := claims[sp.Name]; ok && out[i] == nil && len(c.Ref.Detections) > 0 {
+			ref := c.Ref
+			ref.Name = sp.Name
+			out[i] = &ref
+		}
+	}
 	return out
 }
 

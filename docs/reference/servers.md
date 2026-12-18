@@ -52,6 +52,7 @@ Source: [`cmd/cigua-guard`](../../cmd/cigua-guard).
 | `-plan-max-per-agent int` | `1000` | live task plans of one agent identity; past it the agent's new plan is refused until one expires |
 | `-plan-ttl duration` | `8h0m0s` | how long a task plan lives (with -flow-store=jetstream every replica must use the same value) |
 | `-playbook-channels FILE` |  | alert channels FILE (ADR-0030 format, channels only; secrets by env name) where ResponsePlaybooks open tickets; without it a ticket action fails and its run says so |
+| `-plugin-status NAME` |  | ConfigMap NAME in --state-namespace that this guard patches with the detector plugins that answered it (version, ids, directions, when), so the operator's policy review can tell them from plugins that are only configured (B575; needs --state=kubernetes; the ConfigMap must exist, and the guard may only patch it) |
 | `-plugins FILE` |  | plugins FILE (Detector endpoints) |
 | `-policy-dir DIR` |  | extra Rego directory DIR, signed with cigua policy sign (repeatable; reloaded when it changes) |
 | `-policy-key FILE` |  | public key PEM FILE trusted to sign -policy-dir bundles (repeatable) |
@@ -95,6 +96,8 @@ Source: [`cmd/cigua-operator`](../../cmd/cigua-operator).
 | `-metrics-bind-address ADDR` | `":8080"` | metrics endpoint ADDR |
 | `-namespace NAMESPACE` | `"cigua-system"` | NAMESPACE of the guard ConfigMap |
 | `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE with the ids each plugin covers |
+| `-plugin-status NAME` |  | ConfigMap NAME in -namespace where the guards publish the detector plugins that answered them; the policy review rates a plugin it cannot call itself on that report (B575; empty: none is read) |
+| `-plugin-status-max-age duration` | `15m0s` | how old a plugin's entry in -plugin-status may be and still count; an older one reads as configured |
 | `-plugins FILE` |  | the guards' plugins FILE: the detectors and extractors the policy review rates coverage with (B308; empty: no detector or extractor plugins) |
 | `-policy-bundle NAME` |  | ConfigMap NAME in -namespace holding a signed policy bundle (.rego files and bundle.dsse); rendered into -policy-bundle-render only when it verifies (ADR-0045) |
 | `-policy-bundle-render NAME` | `"cigua-guard-policy"` | ConfigMap NAME the guards mount at -policy-dir |

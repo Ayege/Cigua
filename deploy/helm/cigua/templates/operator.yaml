@@ -171,6 +171,11 @@ spec:
             # The guards' plugins file: the policy review rates coverage with
             # the detectors and extractors they run (B308).
             - --plugins=/etc/cigua/plugins/plugins.yaml
+            {{- if eq .Values.guard.state "kubernetes" }}
+            # The plugins the operator cannot call itself are rated on what
+            # the guards published here (B575).
+            - --plugin-status=cigua-plugin-status
+            {{- end }}
             {{- end }}
           ports: [{name: metrics, containerPort: 8080}, {name: probes, containerPort: 8081}]
           livenessProbe: {httpGet: {path: /healthz, port: probes}}

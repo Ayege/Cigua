@@ -397,6 +397,26 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   ids outside the catalog are `other`). Before, only `cigua coverage` showed
   it (B488). Tests: `TestAutoChoiceIsLoggedAndExported`,
   `TestAutoChoiceUnresolvedIsExported`, `TestAutoChoiceLabelsAreBounded`.
+- The operator's policy review no longer rates every detector plugin of the
+  chart `configured` and publishes CG-POS-021 for every id in every install
+  (B575): the plugins accept the guard and the Bench job only, so the
+  operator could not ask them. Each guard now publishes the plugins that
+  answered it (version, declared ids and directions, when) in the ConfigMap
+  `cigua-plugin-status` (`-plugin-status`, with `guard.state: kubernetes`),
+  every minute; the operator (`--plugin-status`) rates a plugin it cannot
+  call on that entry while it is no older than 15 minutes
+  (`--plugin-status-max-age`), and a stale, missing or unreadable entry reads
+  as `configured`, as before. A probe that answers wins over an entry. The
+  guard's Role patches that one ConfigMap by name and nothing else; the
+  operator reads it with the ConfigMap access it has (no new grant, nothing
+  widens who may call the plugins). What is read is a claim, written by a
+  guard or anyone who can patch the ConfigMap: entries are size, shape and
+  age checked and used only for plugins of the plugins file (T276). Tests:
+  `TestPluginStatusRoundTrip`, `TestPluginStatusStaleEntryReadsAsAbsent`,
+  `TestPluginStatusHostileEntriesAreRefused`,
+  `TestReviewRatesAPluginFromWhatTheGuardsPublished`,
+  `TestReviewRatesFromAGuardsPublishedStatusUntilItIsStale`,
+  `TestGuardPublishesWhatItsPluginsAnswered`, `hack/chart-rbac-test.sh`.
 
 ### Security (coverage and detector selection, 2026-12-17)
 

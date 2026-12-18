@@ -933,7 +933,7 @@ detection as `deterministic`, `covered`, `below-target`, `configured` or
 `not-covered`. `configured` is evidence at target for a plugin that is
 configured but not known to answer: nothing asks it unless you pass
 `--probe` (the operator always asks the Detector plugins of its plugins
-file), and only a plugin that answers Describe is `covered` (B452).
+file), and only a plugin that answers Describe is `covered` (B452). The operator cannot call the chart's plugins: it rates them on what the guards published in the ConfigMap `cigua-plugin-status` within the last 15 minutes (B575).
 External suites decide; a detector measured only on Cigua's own suites is
 labeled so; a scorecard for another version than the one running counts as
 below target. Targets are in `catalog/targets.yaml`. Gaps are posture

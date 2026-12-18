@@ -31,6 +31,14 @@ type DetectorRef struct {
 	MaxInputBytes int
 }
 
+// DetectorAnswer is what a detector said in Describe and when the guard heard
+// it. A guard publishes its answers so the operator's policy review can tell
+// a plugin that answers from one that is only configured (B575).
+type DetectorAnswer struct {
+	Ref DetectorRef
+	At  time.Time
+}
+
 // DetectResult is a detector's answer.
 type DetectResult struct {
 	Detections []domain.Detection
