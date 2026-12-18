@@ -230,6 +230,8 @@ type Guard struct {
 	// plugins are the detector plugins, which describe themselves in the
 	// background (WaitReady).
 	plugins *pluginrt.GRPCDetectors
+	// chosen reports what `detector: auto` chose (B488).
+	chosen *selectionReport
 }
 
 // WaitReady waits until every detector plugin has described itself, for at
@@ -266,6 +268,8 @@ type snapshot struct {
 	// cards are the Bench scorecards read with this configuration: a reload
 	// reads them again (B489).
 	cards []domain.Scorecard
+	// reloaded is set on a snapshot a reload loaded, not the first.
+	reloaded bool
 	// sel is what `detector: auto` resolved to in def and routeProfile, for
 	// the detectors that ran when it was resolved (B489). Those profiles
 	// keep `auto` as loaded.
@@ -310,12 +314,20 @@ func (g *Guard) selection(sn *snapshot) *selection {
 	if s := sn.sel.Load(); s != nil && s.gen == gen {
 		return s
 	}
+	why := whyChange
+	switch {
+	case sn.sel.Load() == nil && sn.reloaded:
+		why = whyReload
+	case sn.sel.Load() == nil:
+		why = whyLoad
+	}
 	sources := app.DetectorSources(g.Detectors.Detectors())
 	s := sn.resolve(gen, func(p domain.Profile) domain.Profile {
 		return app.SelectDetectors(app.CoverageInput{Catalog: g.Inspect.Catalog, Profile: p, Sources: sources,
 			Scorecards: sn.cards, Targets: g.targets})
 	})
 	sn.sel.Store(s) // concurrent callers compute the same choice; the last store stands
+	g.chosen.report(sn, s, why)
 	return s
 }
 
@@ -346,7 +358,9 @@ func (g *Guard) Reload() (bool, error) {
 		return false, err
 	}
 	sn.fingerprint = fp
+	sn.reloaded = true
 	g.snap.Store(sn)
+	g.selection(sn) // resolve `detector: auto` now, and say what it chose (B488)
 	g.Engine.Budget.SetLimits(sn.budget)
 	return true, nil
 }
@@ -701,8 +715,9 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	}
 	quarantines.OnHold = func(held bool) { quarantineHold(metrics, held) }
 	g := &Guard{Inspect: inspect, ToolCalls: tools, Bundle: sn.bundle, Detectors: runner, Close: closeAll, Store: pubs.store, opts: o, policy: pol,
-		targets: targets, plugins: dets}
+		targets: targets, plugins: dets, chosen: &selectionReport{metrics: metrics, cat: inspect.Catalog}}
 	g.snap.Store(sn)
+	g.selection(sn) // resolve `detector: auto` now, and say what it chose (B488)
 	current = g.snap.Load
 	if a2a != nil {
 		// The owner's AgentPolicy may list delegates (ADR-0048 amendment 3).

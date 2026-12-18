@@ -1,17 +1,24 @@
 package wiring
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"google.golang.org/grpc"
 
+	"github.com/ayege/cigua/adapters/inbound/guard"
 	"github.com/ayege/cigua/adapters/outbound/store"
+	"github.com/ayege/cigua/catalog"
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
@@ -76,6 +83,12 @@ func (lateDetector) Detect(context.Context, *pluginv1.DetectRequest) (*pluginv1.
 // (internal) suite, and a plugin "late" at addr.
 func autoGuard(t *testing.T, addr string) (g *Guard, cards string) {
 	t.Helper()
+	return autoGuardReg(t, addr, nil)
+}
+
+// autoGuardReg is autoGuard with its metrics on reg.
+func autoGuardReg(t *testing.T, addr string, reg prometheus.Registerer) (g *Guard, cards string) {
+	t.Helper()
 	ctx := context.Background()
 	dir, cards := t.TempDir(), t.TempDir()
 	y := "apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata:\n  name: default\nspec:\n  detectorTimeoutMs: 50\n  detections:\n  - {id: CG-CODE-001, detector: auto}\n"
@@ -93,7 +106,7 @@ func autoGuard(t *testing.T, addr string) (g *Guard, cards string) {
 	if err := os.WriteFile(plugins, []byte("plugins:\n  - {name: late, kind: Detector, endpoint: \""+addr+"\"}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	g, err := BuildGuard(ctx, GuardOptions{ConfigDir: dir, PluginsFile: plugins, ScorecardDir: cards})
+	g, err := BuildGuard(ctx, GuardOptions{ConfigDir: dir, PluginsFile: plugins, ScorecardDir: cards, Registry: reg})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,5 +308,138 @@ func TestAutoWithUnreadableScorecards(t *testing.T) {
 	}
 	if got := pinOf(g); got != app.DetectorCodeSafety {
 		t.Errorf("after the file is fixed: pinned to %q", got)
+	}
+}
+
+// logged captures what the guard logs while a test runs.
+func logged(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&lockedWriter{w: &buf}, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
+
+type lockedWriter struct {
+	mu sync.Mutex
+	w  *bytes.Buffer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
+}
+
+// selected is the detector the gauge says `auto` chose for CG-CODE-001,
+// "" when no series says so.
+func selected(t *testing.T, reg *prometheus.Registry) []string {
+	t.Helper()
+	fams, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, f := range fams {
+		if f.GetName() != "cigua_detector_auto_selected" {
+			continue
+		}
+		for _, m := range f.GetMetric() {
+			labels := map[string]string{}
+			for _, l := range m.GetLabel() {
+				labels[l.GetName()] = l.GetValue()
+			}
+			if m.GetGauge().GetValue() == 1 {
+				out = append(out, labels["detection_id"]+"="+labels["detector"])
+			}
+		}
+	}
+	return out
+}
+
+// B488: the guard says what `detector: auto` chose, at load, at a reload,
+// and when a plugin that describes itself later changes it; the gauge holds
+// the choice in force and drops the one it replaced.
+func TestAutoChoiceIsLoggedAndExported(t *testing.T) {
+	buf := logged(t)
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := lis.Addr().String()
+	_ = lis.Close() // the plugin is down at start
+	reg := prometheus.NewRegistry()
+	g, cards := autoGuardReg(t, addr, reg)
+	want := "CG-CODE-001=" + app.DetectorCodeSafety
+	if got := selected(t, reg); len(got) != 1 || got[0] != want {
+		t.Fatalf("at load the gauge says %v", got)
+	}
+	if out := buf.String(); !strings.Contains(out, "detector: auto resolved") || !strings.Contains(out, "why=load") {
+		t.Fatalf("the load logged no choice:\n%s", out)
+	}
+	if err := (store.Scorecards{Dir: cards}).Put(context.Background(), lateScorecard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	if out := buf.String(); !strings.Contains(out, "why=reload") {
+		t.Fatalf("the reload logged no choice:\n%s", out)
+	}
+	lis, err = net.Listen("tcp", addr)
+	if err != nil {
+		t.Skipf("the port was taken: %v", err)
+	}
+	s := grpc.NewServer()
+	pluginv1.RegisterDetectorServer(s, lateDetector{})
+	go func() { _ = s.Serve(lis) }()
+	t.Cleanup(s.Stop)
+	if err := g.WaitReady(context.Background(), 20*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	pinOf(g) // the first request after the plugin answered resolves again
+	if got := selected(t, reg); len(got) != 1 || got[0] != "CG-CODE-001=late" {
+		t.Fatalf("after the plugin described itself the gauge says %v, want only CG-CODE-001=late", got)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "why=change") || !strings.Contains(out, "CG-CODE-001=late") {
+		t.Fatalf("the change was not logged:\n%s", out)
+	}
+	// The same choice again is not logged again.
+	n := strings.Count(out, "detector: auto resolved")
+	pinOf(g)
+	if strings.Count(buf.String(), "detector: auto resolved") != n {
+		t.Fatal("a choice that did not change was logged again")
+	}
+}
+
+// An id `auto` finds no measured detector for is exported as unresolved, so
+// the operator sees every detector counts for it.
+func TestAutoChoiceUnresolvedIsExported(t *testing.T) {
+	reg := prometheus.NewRegistry()
+	g, cards := autoGuardReg(t, serveDetector(t), reg)
+	if err := os.RemoveAll(cards); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	if got := selected(t, reg); len(got) != 1 || got[0] != "CG-CODE-001=unresolved" {
+		t.Fatalf("with no scorecard the gauge says %v, want CG-CODE-001=unresolved", got)
+	}
+}
+
+// The gauge's id label is bounded by the catalog: an id it does not hold is
+// "other", so a profile cannot add series.
+func TestAutoChoiceLabelsAreBounded(t *testing.T) {
+	reg := prometheus.NewRegistry()
+	m := guard.NewMetrics(reg)
+	r := &selectionReport{metrics: m, cat: catalog.Default()}
+	r.set(map[domain.DetectionID][]string{"CG-CODE-001": {"a"}, "X-" + domain.DetectionID(strings.Repeat("z", 50)): {"b"}})
+	got := selected(t, reg)
+	sort.Strings(got)
+	if len(got) != 2 || got[0] != "CG-CODE-001=a" || got[1] != "other=b" {
+		t.Fatalf("gauge = %v, want the catalog id and other", got)
 	}
 }

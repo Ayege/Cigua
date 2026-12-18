@@ -182,7 +182,7 @@ plugin that was down at start answers Describe or one that answered restarts as 
 reads the scorecards again and treats a changed scorecards directory
 (`$CIGUA_SCORECARDS`, else `bench/scorecards` in the working directory,
 else the image's `/usr/share/cigua/scorecards`, the order `cigua coverage`,
-the console and the operator use too, B458) as a change (B489). An
+the console and the operator use too, B458) as a change (B489). The guard logs the choice (`detector: auto resolved`) and exports it as `cigua_detector_auto_selected` (B488). An
 unmeasured detector never qualifies, and when none qualifies, or the chosen
 detector does not handle the content's direction, every detector that
 implements the id counts, as without the field. `cigua coverage` rates each

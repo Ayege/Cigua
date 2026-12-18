@@ -112,3 +112,10 @@ scorecards. Describe answers are untrusted input (T275): an answer with no
 detection id is rejected as at start, and an unchanged answer does not bump
 the generation. Tests: `TestDetectorRestartedWithoutAnIdIsDescribedAgain`,
 `TestDetectorRestartsAreDebounced`.
+
+The guard says what the selection chose (B488): `internal/wiring.selectionReport`
+logs `detector: auto resolved` with the choice per id when a snapshot loads or
+reloads, and when a change of generation changes the choice, and sets
+`cigua_detector_auto_selected{detection_id,detector}` (an id no measured
+detector qualified for reads `unresolved`). Tests:
+`TestAutoChoiceIsLoggedAndExported`, `TestAutoChoiceLabelsAreBounded`.
