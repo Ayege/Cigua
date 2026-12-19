@@ -83,16 +83,51 @@ are not release artifacts of v0.1 (maintainer to confirm).
 
 *4. The numbers are measured on real files, at a size one person can triage*
 
-- [ ] **A scan of 20 public repositories** (done on 2026-12-19,
-  [report](../bench/reports/2026-12-19-twenty-repositories.md): 19 of 20 pass,
-  two false alarms fixed; one high false alarm waits on the decision in
-  B658, so this stays open) (was 50 to 100): about ten MCP
+- [x] **A scan of 20 public repositories** (2026-12-19,
+  [report](../bench/reports/2026-12-19-twenty-repositories.md): all 20 pass
+  after three false alarms were fixed, B658 among them) (was 50 to 100): about ten MCP
   server or agent-skill repositories and ten Hugging Face models with
   published chat templates, pinned by commit. Every finding is triaged.
   The bar: no false alarm rated high on a file a well-known publisher ships
   (B654 is one such case), and every false alarm found is fixed or filed.
   Proof: the list, the counts by detection id and the triage, committed
   under `bench/reports/`.
+- [x] **Detection and false alarms are measured on files from outside the
+  repository, beside two other scanners** (2026-12-19,
+  [report](../bench/reports/2026-12-19-outside-files.md)): 17 of 17
+  malicious pickles published on Hugging Face and 94 of 94 of picklescan's
+  own attack files are caught; 5 of 230 safe files from popular models fail
+  the gate.
+
+Added on 2026-12-19 from what that measurement showed. The release claims
+"catches poisoned AI tooling the common scanners miss, without failing the
+build on legitimate files", and each item below is a part of that claim
+that is not yet shown.
+
+- [ ] **At most 1 in 100 safe files fails the gate.** It is 5 of 230 today
+  (2.2%); picklescan and modelscan flag 1 each. Four of the five load a
+  second pickle through `torch.storage._load_from_bytes`. The scanner has
+  to read that inner pickle: it models the call's argument, scans the bytes
+  as a pickle and stays critical on anything it cannot read. This changes
+  the opcode walk, so it is one audited change with tests written first.
+  Proof: the 230 files rescanned, at most 2 flagged, and no attack lost in
+  the three outside sets.
+- [ ] **A malicious set large enough to quote.** The outside set has 23
+  malicious files and two come from reported attacks. Add at least 100
+  real malicious model files from a published research collection, read as
+  bytes and never loaded. Proof: the report extended, with the misses
+  listed.
+- [ ] **The MCP and skill checks are compared with one other scanner.**
+  Half of what v0.1 scans has no comparison at all. Run one open-source MCP
+  scanner beside Cigua on the configurations of the 20-repository scan and
+  on the corpus' MCP samples. Proof: a table in `bench/reports/`, with what
+  Cigua misses fixed or stated.
+- [ ] **The two format gaps are decided.** A TensorFlow SavedModel with a
+  file-writing operation passes Cigua and is caught by modelscan. Either
+  the Action and the installer run the modelscan plugin by default for
+  SavedModel files, or the README keeps saying that v0.1 does not read
+  them. A backdoor in a model graph stays a stated limit. Proof: the choice
+  written here and in the README.
 
 *5. The first page is true*
 
@@ -118,9 +153,10 @@ are not release artifacts of v0.1 (maintainer to confirm).
 | 1 | Done on 2026-12-19: CI green on GitHub; B565, B645, B654, B641, B642 and B657 closed |
 | 2 | Python and npm updates. The release dry run until clean |
 | 3 | The clean-machine install script; the Action from a second repository |
-| 4 | The 20-repository scan, triage and scanner fixes; README and templates |
-| 5 | Public, the tag, the Action published |
-| 6 | Slack for what weeks 2 to 4 uncover |
+| 4 | Done on 2026-12-19: the 20-repository scan, the outside-files comparison, scanner fixes, README and templates |
+| 5 | The inner-pickle read (audited); the larger malicious set; the MCP scanner comparison; the SavedModel decision |
+| 6 | Public, a pre-release tag, the install script and the Action against it, then the tag |
+| 7 | Slack for what weeks 5 and 6 uncover |
 
 **Launch goals** (after the tag; none blocks it, because none can be finished
 alone)
@@ -142,6 +178,15 @@ alone)
   B653.
 - [ ] The prompt-injection model and the live vendor tests, by the
   [plan](live-testing-and-training.md).
+- [ ] **The goal of the release after v0.1: agent flow control, proven on
+  AgentDojo.** Stopping a hijacked agent by rule is where a small project
+  can be ahead of classifier-only products, and the harness exists
+  (`hack/eval/agentdojo`). Three things stand between the present baseline
+  and a public claim: the attacks the baseline counts as succeeded in the
+  Slack suite, with no sensitive call run, are explained; the share of
+  legitimate tasks the agent completes under the strict modes goes up (5 of
+  8 in banking today); and the run is repeated with live models beside the
+  published numbers of other defences.
 
 **v0.1 ships without** (none of these blocks a scanning release, and each
 stays stated in the README until it is done)
@@ -440,6 +485,8 @@ Closed on 2026-12-19 (pickle scanner): B565 a chat template is read with the spe
 
 Closed on 2026-12-19 (launch reader): B641 the shell unwrap skips the options, `--` and option values that follow `-c` (every `o` of a cluster takes a value in bash and dash, every `O` in bash only; fish always runs the word after `-c`), so `bash -c -- "npx -y evil-pkg"` reports its package in the scanner, the inventory and the flow reader; B642 (decided: keep the table and add a fallback) a package runner found in the arguments of a command the reader does not unwrap (`stdbuf`, `eval`, `xargs`, `strace`, `cmd /c start`, `cmd /c if`, `iex`, `Start-Process` with an argument list) is a launch reported as CG-SC-010 at low, below the default gate, with every runner word tried up to a cap that reports CG-SC-004 when reached. Left open and stated in the threat model: a PowerShell `@(...)` array, and a runner named only by a variable, a file or an encoding the reader does not decode. Not verified on fish, cmd.exe or PowerShell hosts.
 
+Closed on 2026-12-19 (pickle scanner, false alarms): B658 (decided: narrow the rule) an import on neither list is high when its package is in the standard library or an ML package or its name is not a class name, and medium, below the default gate, when it is a class of any other package; packages whose classes run commands or open connections are on the deny list by name. On 230 safe files from 200 popular models the files failing the gate went from 27 to 5 with none of 117 outside attacks lost ([report](../bench/reports/2026-12-19-outside-files.md)). Left: four of the five load a second pickle through `torch.storage._load_from_bytes`, which the scanner does not read (first-release list).
+
 Closed on 2026-12-19 (CI): B657 (decided: recalibrate) CI runs the performance gate with limits measured on the hosted runner (`-max-guard 60 -max-store-scaling 7.5`, the highest of three runs times 1.5); the defaults stay for local runs. The store's scaling on the runner equals the guard's own (4.5 to 5.0× with 8 callers on 2 vCPUs), so it is the CPU queue, not the fsync. Not measured: whether 7.5× catches a serialized fsync on that runner.
 
 Closed on 2026-12-18 (pickle scanner): B377 a safetensors file inside a zip or tar archive, a compressed stream (`model.safetensors.gz`) or nested to the depth limit gets the header check of one on disk, a member past the size limit has only its header read, and each bad file is reported once; the audit tried nested and concatenated gzip, bz2 and xz, a gzip bomb, a lying header length and the size boundaries. B565 is narrowed, not closed: the reader fails closed on computed names and the audit closed two more sinks (the positional `attribute` of five filters, and containers changed in place), but a file's own special tokens can still supply the name, so the row stays high; the 64 KiB window on a GGUF template is the new high row B645.
@@ -631,7 +678,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B658 | medium | A training file that names its publisher's own class fails the default gate | `training_args.bin` of `HuggingFaceTB/SmolLM2-135M-Instruct` (revision 12fd25f7) imports `alignment.configs.DPOConfig`, a class of the publisher's training code, and any import outside the known-safe list is rated high, so the repository fails `cigua ci` on a file that is not malicious. Found by the 20-repository scan of 2026-12-19 ([report](../bench/reports/2026-12-19-twenty-repositories.md)); the other imports of that file (torch dtypes, accelerate's state and enums) are on the list since that day | Needs a maintainer decision: keep high (loading the file does import a module the scanner cannot vouch for, and the deny list is not complete) and document a per-file exception in the profile, which is the recommendation; or rate a class of an unlisted module medium |
 | B378 | low | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |
 | B379 | low | Inventory cost on large dependency trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s) | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only |
 | B514 | low | The Betterleaks wrapper is tested only against a fixture | `testdata/betterleaks-1.10.1.json` was built from upstream source at the tag; running the real binary was not possible in the block, so a report change in a patch release would show only at runtime | Add a `RealBetterleaksTest` like `RealPicklescanTest`, with fake credentials generated at test time, in CI |

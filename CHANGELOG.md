@@ -5,6 +5,25 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (model-file scanning on outside files, 2026-12-19)
+
+- [bench/reports/2026-12-19-outside-files.md](bench/reports/2026-12-19-outside-files.md): Cigua, picklescan 1.0.5 and modelscan 0.8.8 on malicious and test models published on Hugging Face, picklescan's own test files and 230 safe files from 200 popular models. Cigua catches 17 of 17 and 94 of 94 pickle attacks (picklescan 15 and 92, modelscan 11 and 28) and 4 of 6 attacks in other formats; 5 of the 230 safe files fail its gate (1 each for the others). The README's comparison now quotes these numbers, not those of Cigua's own corpus.
+- The first-release list gains four items from this measurement (false alarms at or below 1 in 100, a larger malicious set, a comparison of the MCP checks, the SavedModel decision), and the release after v0.1 has a stated goal: agent flow control proven on AgentDojo.
+
+### Changed (pickle scanner: imports on neither list, 2026-12-19)
+
+- **Behaviour change.** An import that is on neither the deny list nor the safe list was always high. It is now high when its package is in the standard library or an ML package (torch, numpy, pandas, transformers and the like) or when its name is not a class name, and **medium**, below the default gate, when it is a class of any other package, such as a publisher's own `TrainingArguments` in `training_args.bin`. On the 230 safe files this takes the files failing the gate from 27 to 5 and loses none of the 117 outside attacks (B658). A profile that fails on medium keeps the old result.
+- The deny list names third-party packages whose classes run commands, open connections or evaluate text (`sh`, `pexpect`, `ptyprocess`, `plumbum`, `paramiko`, `fabric`, `invoke`, `docker`, `psutil`, `pwn`, `urllib3`, `websocket`, `websockets`, `boto3`, `botocore`, `IPython`, `jinja2`, `yaml`, `jsonpickle`); `argparse.Namespace` and `accelerate.utils.deepspeed.HfDeepSpeedConfig` are on the safe list.
+
+### Fixed (pickle scanner, found by the outside files, 2026-12-19)
+
+- A 7z or RAR archive passed as clean; it is now a high "not scanned" finding, on disk, as an archive member or in a compressed stream.
+- An archive member whose path is absolute or holds `..`, or a tar link with such a target, is reported high (path traversal).
+
+### Fixed (flaky test, 2026-12-19)
+
+- `TestGuardPolicyReloadKeepsLastGood` failed on GitHub when the random key id or digest in the status held the digits of the test's temporary directory name (`001`); the path check now looks for such a short name only as part of the whole path.
+
 ### Added (scanner comparison, 2026-12-19)
 
 - [bench/reports/2026-12-19-scanner-comparison.md](bench/reports/2026-12-19-scanner-comparison.md): the model-file samples of the scanner corpus given to Cigua, picklescan 1.0.5 and modelscan 0.8.8. Cigua catches 30 of 30 attacks, picklescan 11, modelscan 6; none raises a false alarm on the 8 clean samples; on 10 published models Cigua has one (B658) and the others none. The corpus is Cigua's own, which the report and the README say. The README shows the table under "How it compares".

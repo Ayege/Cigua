@@ -644,6 +644,12 @@ func noFiles(t *testing.T, name, body string, paths ...string) {
 	t.Helper()
 	for _, p := range paths {
 		for _, s := range []string{p, filepath.Base(p)} {
+			// A t.TempDir ends in "001": three digits also occur by chance
+			// in a digest, a key id or a timestamp, so only the whole path
+			// of such a directory is looked for.
+			if len(s) <= 3 {
+				continue
+			}
 			if strings.Contains(body, s) {
 				t.Errorf("%s: the status names %q: %s", name, s, body)
 			}

@@ -13,6 +13,10 @@ the other two as plugins; this report is about what each finds alone.
 | False alarms on 8 clean samples | 0 | 0 | 0 |
 | False alarms on 10 published models | 1 (B658) | 0 | 0 |
 
+**Update.** The run on outside files this report asks for is done:
+[2026-12-19-outside-files.md](2026-12-19-outside-files.md). Its numbers, not
+these, are the ones to quote, and row B658 mentioned below is closed.
+
 **Read this first.** The 30 attacks are the model-file samples of Cigua's own
 [scanner corpus](../datasets/scanners/suite.yaml). Cigua's scanner was built
 and fixed against that corpus, and several samples exist because one of the

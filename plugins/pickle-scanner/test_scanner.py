@@ -334,6 +334,32 @@ class NotScannedTest(unittest.TestCase):
                 and reason in f.get("attributes", {}).get("not_scanned", "")]
         self.assertTrue(hits, f"no not-scanned finding with {reason!r} in {got}")
 
+    def test_archive_formats_that_are_not_read(self):
+        for name, magic in (("model.7z", b"7z\xbc\xaf\x27\x1c\x00\x04"), ("model.bin", b"7z\xbc\xaf\x27\x1c\x00\x04"),
+                            ("model.rar", b"Rar!\x1a\x07\x01\x00"), ("weights", b"Rar!\x1a\x07\x00")):
+            self.assertNotScanned(self.scan({name: magic + bytes(64)}), "archive format")
+        # the same archive as a member of a zip
+        self.assertNotScanned(self.scan({"bundle.zip": zip_of({"inner.7z": b"7z\xbc\xaf\x27\x1c\x00\x04" + bytes(64)})}), "archive format")
+        # text that merely starts with the letters is not an archive
+        self.assertEqual(self.scan({"notes.txt": b"7z is a format. Rar! is another."}), [])
+
+    def test_archive_member_that_leaves_the_directory(self):
+        def tar_of(names):
+            buf = io.BytesIO()
+            with tarfile.open(fileobj=buf, mode="w") as t:
+                for n in names:
+                    info = tarfile.TarInfo(n); info.size = 2
+                    t.addfile(info, io.BytesIO(b"hi"))
+            return buf.getvalue()
+        def slips(got):
+            return [f for f in got if f["detection_id"] == "CG-SC-001" and f["severity"] == "high" and "leaves the directory" in f["message"]]
+        for names in (["../../../../tmp/test.txt", "model_config.yaml"], ["/etc/cron.d/x"], ["a/../../b.txt"], ["ok/..\\..\\b.txt"]):
+            self.assertEqual(len(slips(self.scan({"slip.tar": tar_of(names)}))), 1, names)
+        self.assertEqual(len(slips(self.scan({"slip.zip": zip_of({"../../evil.txt": b"hi", "fine.txt": b"hi"})}))), 1)
+        for names in (["model/config.yaml", "a..b/c.txt", "..hidden", "dir/..name/x"],):
+            self.assertEqual(self.scan({"fine.tar": tar_of(names)}), [], names)
+        self.assertEqual(self.scan({"fine.zip": zip_of({"a/b.txt": b"hi", "c..d": b"hi"})}), [])
+
     def test_oversize_file(self):
         with limits(MAX_BYTES=64):
             self.assertNotScanned(self.scan({"big.pkl": EVIL + b"\x00" * 100}), "larger than")
@@ -433,13 +459,44 @@ class AllowlistTest(unittest.TestCase):
             self.assertEqual(self.sev(mod, name), "critical", f"{mod}.{name}")
 
     def test_unknown_imports_fail_the_gate(self):
-        for mod, name in (("builtins", "map"), ("builtins", "filter"), ("builtins", "print"), ("mypkg.model", "Net"),
+        for mod, name in (("builtins", "map"), ("builtins", "filter"), ("builtins", "print"),
                           ("torch.nn.functional", "relu"), ("sklearn.utils", "some_function"),
                           ("transformers.utils", "run_thing"), ("torch", "manual_seed"),
                           ("accelerate.state", "is_initialized"), ("accelerate.utils", "DistributedType"),
                           ("accelerate.commands.launch", "LaunchCommand"), ("torch", "float_power"),
-                          ("alignment.configs", "DPOConfig")):
+                          # an unknown function, whatever the package
+                          ("mypkg.model", "build"), ("mypkg", "_Helper"), ("mypkg.model", "Net.run"), ("__main__", "main"),
+                          # an unknown class of the standard library or of an ML package: the
+                          # published bypasses are these
+                          ("logging", "FileHandler"), ("uuid", "_get_command_stdout"), ("_aix_support", "_read_cmd_output"),
+                          ("torch.jit.unsupported_tensor_ops", "execWrapper"), ("argparse", "ArgumentParser"),
+                          ("torch.utils._config_module", "ConfigModule"), ("copy_reg", "Thing"), ("numpy.lib", "Thing")):
             self.assertEqual(self.sev(mod, name), "high", f"{mod}.{name}")
+
+    def test_a_class_of_a_package_the_scanner_does_not_know_is_reported_below_the_gate(self):
+        # What a publisher's own training code leaves in training_args.bin.
+        for mod, name in (("mypkg.model", "Net"), ("alignment.configs", "DPOConfig"), ("__main__", "TrainingArguments"),
+                          ("axolotl.core.trainer_builder", "AxolotlTrainingArguments"), ("axolotl.utils.dict", "DictDefault"),
+                          ("h4.training.config", "DPOTrainingArguments"), ("ultralytics.nn.modules.block", "Bottleneck")):
+            self.assertEqual(self.sev(mod, name), "medium", f"{mod}.{name}")
+
+    def test_nothing_is_lowered_when_the_scanner_cannot_tell(self):
+        self.assertEqual(scanner.unknown_severity(scanner.UNKNOWN, "Popen"), "high")
+        self.assertEqual(scanner.unknown_severity("mypkg", scanner.UNKNOWN), "high")
+        std = scanner._STDLIB
+        try:
+            scanner._STDLIB = None  # an interpreter older than 3.10
+            self.assertEqual(scanner.unknown_severity("mypkg.model", "Net"), "high")
+        finally:
+            scanner._STDLIB = std
+
+    def test_packages_that_run_commands_or_open_connections_are_dangerous(self):
+        for mod, name in (("sh", "Command"), ("pexpect", "spawn"), ("pexpect.pty_spawn", "spawn"), ("plumbum.machines.local", "LocalCommand"),
+                          ("paramiko.client", "SSHClient"), ("fabric.connection", "Connection"), ("invoke.context", "Context"),
+                          ("docker.client", "DockerClient"), ("psutil", "Popen"), ("urllib3", "PoolManager"),
+                          ("websocket", "WebSocketApp"), ("boto3.session", "Session"), ("IPython.terminal.embed", "InteractiveShellEmbed"),
+                          ("jinja2", "Template"), ("yaml", "load"), ("jsonpickle", "decode")):
+            self.assertEqual(self.sev(mod, name), "critical", f"{mod}.{name}")
 
     def test_training_arguments_pickles_stay_clean(self):
         # What transformers writes to training_args.bin: dtypes, and the
@@ -448,6 +505,7 @@ class AllowlistTest(unittest.TestCase):
                           ("torch", "bool"), ("torch", "complex64"), ("torch", "quint8"),
                           ("accelerate.state", "PartialState"), ("accelerate.utils.dataclasses", "DistributedType"),
                           ("accelerate.utils.dataclasses", "DeepSpeedPlugin"),
+                          ("accelerate.utils.deepspeed", "HfDeepSpeedConfig"), ("argparse", "Namespace"),
                           ("transformers.training_args", "TrainingArguments")):
             self.assertIsNone(self.sev(mod, name), f"{mod}.{name}")
 

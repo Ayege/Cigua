@@ -40,8 +40,10 @@ Output: scanner findings as JSON lines (contracts/schemas/scanner-finding.schema
                       scanned (attributes.not_scanned: too large, encrypted,
                       unreadable, nested too deep): an unscanned file fails the
                       gate, it is never read as clean
-  CG-SC-001 medium    unparseable pickle; safetensors metadata holding a pickle
-                      or a Jinja sandbox escape
+  CG-SC-001 medium    unparseable pickle; a class of a package outside the
+                      standard library and the ML packages, on neither list;
+                      safetensors metadata holding a pickle or a Jinja
+                      sandbox escape
   CG-SC-009 info      every import found (input for custom Rego rules)
 
 This is a reference implementation. Production deployments should add the
@@ -111,6 +113,12 @@ DANGEROUS = {
     "__builtin__": {"eval", "exec", "compile", "open", "__import__", "getattr", "setattr", "globals",
                     "execfile", "file", "input", "apply"},
     "operator": {"attrgetter", "methodcaller", "itemgetter"},
+    # Third-party packages whose classes run commands, open connections or
+    # evaluate text when built: an unknown class elsewhere is only medium, so
+    # these are named.
+    "sh": "*", "pexpect": "*", "ptyprocess": "*", "plumbum": "*", "paramiko": "*", "fabric": "*", "invoke": "*",
+    "docker": "*", "psutil": "*", "pwn": "*", "pwnlib": "*", "urllib3": "*", "websocket": "*", "websockets": "*",
+    "boto3": "*", "botocore": "*", "IPython": "*", "jinja2": "*", "yaml": "*", "jsonpickle": "*",
     "functools": {"partial", "reduce"},
 }
 
@@ -130,6 +138,8 @@ SAFE_EXACT = {
     "torch.Tensor", "torch.Size", "torch.device", "torch.dtype", "torch._tensor._rebuild_from_type_v2",
     "torch.nn.parameter.Parameter", "torch.nn.parameter.UninitializedParameter",
     "torch.torch_version.TorchVersion",
+    # plain holders of values that training code pickles with its arguments
+    "argparse.Namespace", "accelerate.utils.deepspeed.HfDeepSpeedConfig",
 }
 for _b in ("set", "frozenset", "slice", "complex", "bytearray", "range", "dict", "list", "tuple", "bytes",
            "int", "float", "str", "bool", "object", "long", "unicode"):
@@ -164,6 +174,32 @@ def is_dangerous(module: str, name: str) -> bool:
             if names == "*" or any(fnmatch.fnmatchcase(name, n) for n in names):
                 return True
     return False
+
+
+# Packages every loader's machine has: the standard library (with the names
+# Python 2 pickles use) and the ML packages. An unknown import under one of
+# them stays high, because the published scanner bypasses are functions and
+# classes of these packages that no list had named yet.
+_STDLIB = getattr(sys, "stdlib_module_names", None)  # Python 3.10 and later
+_COMMON_PACKAGES = frozenset(_STDLIB or ()) - {"__main__"} | {
+    "__builtin__", "copy_reg", "commands", "urllib2", "httplib", "cPickle", "Queue", "thread", "exceptions",
+    "torch", "torchvision", "torchaudio", "numpy", "pandas", "sklearn", "scipy", "transformers", "tokenizers",
+    "joblib", "xgboost", "lightgbm", "accelerate", "tensorflow", "keras", "jax", "flax", "onnx", "onnxruntime",
+    "safetensors", "huggingface_hub", "datasets", "diffusers", "peft", "PIL", "cv2", "setuptools", "pkg_resources",
+}
+
+
+def unknown_severity(module: str, name: str) -> str:
+    """Severity of an import on neither list. High, which fails the default
+    gate, unless it is a class of a package outside _COMMON_PACKAGES: a
+    publisher's own training code leaves such classes in training_args.bin,
+    and loading one runs code only where that package is installed. That
+    case is medium: reported, below the gate."""
+    if _STDLIB is None or UNKNOWN in (module, name):
+        return "high"  # without the list of standard modules, or the module's name, nothing is lowered
+    if module.split(".")[0] in _COMMON_PACKAGES or not _CLASS.match(name):
+        return "high"
+    return "medium"
 
 
 def is_safe(module: str, name: str) -> bool:
@@ -340,7 +376,11 @@ def findings_for(location: str, data, strict: bool = True, member: str = "", nam
         if is_dangerous(mod, name):
             add("critical", f"pickle imports {imp}: arbitrary code execution when loaded", evidence=imp)
         elif not is_safe(mod, name):
-            add("high", f"pickle imports {imp}, which is not on the known-safe list", evidence=imp)
+            if unknown_severity(mod, name) == "high":
+                add("high", f"pickle imports {imp}, which is not on the known-safe list", evidence=imp)
+            else:
+                add("medium", f"pickle imports {imp}, a class of a package the scanner does not know: "
+                              "loading the file imports that package", evidence=imp)
     if err:
         add("medium", f"pickle could not be fully parsed ({err}); possibly obfuscated")
     if imports:
@@ -350,6 +390,32 @@ def findings_for(location: str, data, strict: bool = True, member: str = "", nam
         out.append({"detection_id": "CG-SC-009", "severity": "info", "location": location,
                     "message": f"{len(set(imports))} import(s) in pickle" + where, "attributes": attrs})
     return out
+
+
+_UNREAD_ARCHIVES = ((b"7z\xbc\xaf\x27\x1c", "7z"), (b"Rar!\x1a\x07", "RAR"))
+_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
+
+
+def unread_archive(head: bytes) -> str:
+    """The name of an archive format the standard library cannot open, or ""."""
+    for magic, kind in _UNREAD_ARCHIVES:
+        if head.startswith(magic):
+            return kind
+    return ""
+
+
+def leaves_directory(name: str) -> bool:
+    """Whether unpacking a member under this name writes outside the target
+    directory: an absolute path, a drive, or a ".." component."""
+    n = name.replace("\\", "/")
+    return n.startswith("/") or bool(_DRIVE.match(name)) or ".." in n.split("/")
+
+
+def traversal(location: str, name: str, member: str) -> dict:
+    attrs = {"member": member} if member else {}
+    return {"detection_id": "CG-SC-001", "severity": "high", "location": location, "attributes": attrs,
+            "message": f"archive member path leaves the directory it is unpacked into: {name[:120]!r} (path traversal)"
+                       + (f" (in {member})" if member else "")}
 
 
 def not_scanned(location: str, reason: str, member: str = "") -> dict:
@@ -2317,6 +2383,9 @@ def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: in
     if not data:
         return []
     head = data[:8]
+    kind = unread_archive(head)
+    if kind:
+        return [not_scanned(location, f"{kind} archive format is not read", member)]
     out = []  # not-scanned records; the checks below still run
     is_zip = head[:4] in (b"PK\x03\x04", b"PK\x05\x06") or (name.lower().endswith((".zip", ".pt", ".pth", ".keras", ".npz", ".ckpt"))
                                                             and zipfile.is_zipfile(io.BytesIO(data)))
@@ -2385,6 +2454,9 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
     infos = z.infolist()
     if len(infos) > MAX_MEMBERS:
         out.append(not_scanned(location, f"archive has {len(infos)} members; only the first {MAX_MEMBERS} were scanned", member))
+    slip = next((i.filename for i in infos[:MAX_MEMBERS] if leaves_directory(i.filename)), None)
+    if slip is not None:
+        out.append(traversal(location, slip, member))
     for info in infos[:MAX_MEMBERS]:
         if info.is_dir():
             continue
@@ -2414,12 +2486,19 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
 def scan_tar(location: str, name: str, t: tarfile.TarFile, depth: int, member: str) -> list[dict]:
     out = []
     legacy = model_ext(name)
+    slipped = False
     try:
         for i, info in enumerate(t):
             if i >= MAX_MEMBERS:
                 out.append(not_scanned(location, f"archive has more than {MAX_MEMBERS} members; the rest were not scanned",
                                        member))
                 break
+            # A link is checked by its target too: a link that points out of
+            # the directory lets a later member write through it.
+            link = info.linkname if info.issym() or info.islnk() else ""
+            if not slipped and (leaves_directory(info.name) or (link and leaves_directory(link))):
+                out.append(traversal(location, info.name if leaves_directory(info.name) else link, member))
+                slipped = True
             if not info.isfile():
                 continue
             inner = f"{member}/{info.name}" if member else info.name
@@ -2572,6 +2651,9 @@ def scan_open_file(path: str, f, head: bytes, size: int, legacy_ok: bool) -> lis
                 return scan_tar(path, path, t, 0, "")
         except Exception as exc:
             return [not_scanned(path, f"tar archive could not be opened ({type(exc).__name__})")]
+    kind = unread_archive(head)
+    if kind:
+        return [not_scanned(path, f"{kind} archive format is not read")]
     is_stream = unwrap(head)[0] is not None or head[:2] == b"\x1f\x8b" or head[:3] == b"BZh" or head[:6] == b"\xfd7zXZ\x00"
     if is_stream or head[:6] == b"\x93NUMPY" or looks_like_pickle(head, legacy_ok):
         if size > MAX_BYTES:  # this path reads the whole file into memory

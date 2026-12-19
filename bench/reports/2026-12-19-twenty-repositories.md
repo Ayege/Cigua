@@ -7,6 +7,12 @@ or revision. Every finding was read by hand.
 
 ## Result
 
+**Update, same day.** The open false alarm (B658) is closed: a class of a
+package the scanner does not know is now reported medium, below the gate
+([outside-files report](2026-12-19-outside-files.md)). All 20 pass, and the
+SmolLM2 finding is one medium line. The table below is the state when the
+scan was first written up.
+
 | | Before the fixes of this scan | After |
 |---|---|---|
 | Repositories and models that pass the gate | 18 of 20 | 19 of 20 |
