@@ -46,11 +46,12 @@ are not release artifacts of v0.1 (maintainer to confirm).
 
 *2. It builds and passes everywhere it is tested*
 
-- [ ] **CI is green on GitHub for the commit that is tagged.** The billing
+- [x] **CI is green on GitHub for the commit that is tagged.** The billing
   block ended on 2026-12-18 and the first real run found four tests and
   three guide checks that passed only on the maintainer's machine; they are
   fixed. The performance gate, which had never passed on the runner, has
-  limits measured there since 2026-12-19 (B657). Proof: `ci`, `docs` and `shift-left self-test` all
+  limits measured there since 2026-12-19 (B657). First fully green commit:
+  `5966bea8` on 2026-12-19; it has to hold again on the tagged commit. Proof: `ci`, `docs` and `shift-left self-test` all
   green on one commit of `main`.
 - [x] **`make bench-gate` passes on main** (B615, closed on 2026-12-18).
 - [ ] **No known vulnerability is reachable.** Go: done on 2026-12-18
