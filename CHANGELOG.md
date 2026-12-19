@@ -5,6 +5,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (clean-machine install check, 2026-12-19)
+
+- `hack/e2e/clean-install.sh VERSION` installs a published release in a fresh Linux container that has only curl, python3 and cosign, with the installer of that release, and scans directories that are not this repository: a poisoned one fails the gate (exit 1, CG-SC-004 and CG-SC-001), a clean one passes (exit 0), a missing path is exit 2, and `cigua ci` writes SARIF. `CIGUA_E2E_REPO=owner/name@commit` adds a scan of a public repository. It needs a public release, because the installer trusts only checksums the release workflow signed, so it has not run yet; its scan checks were run against a local build.
+
+### Changed (dependencies, 2026-12-19)
+
+- Coraza 3.8.1 to 3.8.2 in `plugins/coraza-detector` (`make bench-gate` passes on the `coraza-crs@0.5.0` scorecard; `coraza.conf-recommended` stays at 3.8.1), `actions/upload-pages-artifact` 5.0.0 to 5.0.1, and the console's lockfile takes the patched `uuid` and Backstage patch releases.
+- The Kubernetes 0.38 libraries are not taken: controller-runtime 0.25.3, the newest release, does not compile against them (its fake client mixes structured-merge-diff v6 and v7). Dependabot now proposes `k8s.io/*` and `sigs.k8s.io/*` as one group, so the next proposal carries the controller-runtime release that fits.
+- Audits on 2026-12-19: `make vuln` reports nothing reachable; `uv audit` is clean for the Python SDK and the four Python plugins, `pip-audit` for the pinned garak, modelscan, picklescan and docs-site requirements, and `npm audit` for the TypeScript client. Two findings remain, neither in a release artifact: the console's `react-router-dom` 6.30.6, a type-check dependency (the Backstage host supplies the router) whose advisories are fixed only in 7.18, which Backstage does not accept; and `orjson`, `filelock` and `dnspython` in the AgentDojo evaluation harness, where no fixed version resolves.
+
 ### Changed (comments, 2026-12-19)
 
 - Code comments no longer carry project history. A comment says why the code is the way it is; when it changed and for which backlog row is in git and `docs/backlog.md`. `hack/commentlint` finds a backlog row number in a comment of any source file, and a date in a comment of a Go or Python file; `-fix` removes row numbers that are a list item in parentheses or a label at the start of a comment. It removed about 1,650 of them in 500 files, about 250 more were reworded by hand, `make comment-lint` is part of `make ci`, and the CRDs, stubs, reference pages and SDK clients were regenerated from the edited comments. ADR and threat numbers stay: they name documents that explain a decision.

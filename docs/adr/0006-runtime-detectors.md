@@ -14,7 +14,7 @@ Tier C bar (ADR-0001) on 2026-12-01:
 | LlamaFirewall / CodeShield (Meta) | 2025-05-29 / 2024-04-19 | **fails** (stale; Scorecard 5.4) |
 | Microsoft Presidio | 2.2.366, 2026-10-27 | passes |
 | NeMo Guardrails (NVIDIA) | 0.25.0, 2026-11-19 | passes (needs an LLM) |
-| OWASP Coraza + CRS | v3.8.1 / v4.31.0, 2026 | passes (Scorecard 9.3 / 6.7) |
+| OWASP Coraza + CRS | v3.8.2 / v4.31.0, 2026 | passes (Scorecard 9.3 / 6.7) |
 | Hugging Face transformers | active | passes |
 
 ## Decision

@@ -8,13 +8,13 @@ require (
 	github.com/ayege/cigua v0.0.0
 	github.com/corazawaf/coraza-coreruleset/coraza/v3 v3.8.1
 	github.com/corazawaf/coraza-coreruleset/crs/v4 v4.31.0
-	github.com/corazawaf/coraza/v3 v3.8.1
+	github.com/corazawaf/coraza/v3 v3.8.2
 	github.com/jcchavezs/mergefs v0.1.1
 	google.golang.org/grpc v1.86.0
 )
 
 require (
-	github.com/corazawaf/libinjection-go v0.3.7 // indirect; floor for GHSA-974q-67pr-5pc2 and GHSA-3xx6-w25q-cx8h, Coraza v3.8.1 asks for v0.3.3 (B201)
+	github.com/corazawaf/libinjection-go v0.3.7 // indirect; floor for GHSA-974q-67pr-5pc2 and GHSA-3xx6-w25q-cx8h
 	github.com/goccy/go-json v0.11.2 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/gotnospirit/makeplural v0.0.0-20180622080156-a5f48d94d976 // indirect
@@ -31,7 +31,7 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	rsc.io/binaryregexp v0.2.0 // indirect
 )

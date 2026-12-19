@@ -8,6 +8,14 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # The Kubernetes libraries and controller-runtime only build together:
+    # controller-runtime's fake client is written against one minor of
+    # k8s.io, so a k8s.io bump alone fails to compile.
+    groups:
+      kubernetes:
+        patterns:
+          - k8s.io/*
+          - sigs.k8s.io/*
   - package-ecosystem: github-actions
     directory: /
     schedule:

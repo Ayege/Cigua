@@ -12,7 +12,8 @@ import (
 // Libinjection-go before v0.3.4 parses SQLi string literals
 // in quadratic time (GHSA-974q-67pr-5pc2), and before v0.3.7 its XSS check
 // misses a javascript: scheme split by TAB, CR or &Tab;
-// (GHSA-3xx6-w25q-cx8h). Coraza v3.8.1 requires v0.3.3, so go.mod raises it.
+// (GHSA-3xx6-w25q-cx8h). Coraza v3.8.2 requires v0.3.7; the test keeps a
+// downgrade from passing.
 func TestLibinjectionFloor(t *testing.T) {
 	bi, ok := debug.ReadBuildInfo()
 	if !ok {

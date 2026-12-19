@@ -53,10 +53,14 @@ are not release artifacts of v0.1 (maintainer to confirm).
   `5966bea8` on 2026-12-19; it has to hold again on the tagged commit. Proof: `ci`, `docs` and `shift-left self-test` all
   green on one commit of `main`.
 - [x] **`make bench-gate` passes on main** (B615, closed on 2026-12-18).
-- [ ] **No known vulnerability is reachable.** Go: done on 2026-12-18
+- [x] **No known vulnerability is reachable.** Go: done on 2026-12-18
   (Go 1.27.5 and patch updates; `govulncheck` reports none in both modules).
-  Still to do: the Python and npm updates Dependabot proposed, in one pass.
-  Proof: `make vuln` in CI, and a clean `uv` and `npm audit` on the SDKs.
+  Python and npm: audited on 2026-12-19; the SDKs, the plugins and the
+  pinned scanners are clean. Two findings stay, neither in a release
+  artifact: the console's type-check router (fixed only in a major Backstage
+  does not accept) and three packages of the AgentDojo harness with no fixed
+  version. Kubernetes 0.38 waits for a controller-runtime that builds with it.
+  Proof: `make vuln` in CI, and a clean `uv audit` and `npm audit` on the SDKs.
 
 *3. A release can be made and installed*
 
@@ -70,7 +74,9 @@ are not release artifacts of v0.1 (maintainer to confirm).
   README, then `cigua scan` on a repository that is not this one, and get the
   documented exit codes. It replaces "someone else tries it" with a check
   that can be rerun. macOS and Windows are tried once by hand and the result
-  is recorded. Proof: the script in `hack/e2e/`, run after the dry run.
+  is recorded. The script is `hack/e2e/clean-install.sh` (2026-12-19); its
+  scan checks pass against a local build, and the install itself needs a
+  public release. Proof: the script's run against the first pre-release tag.
 - [ ] **The Action works from another repository.** A second repository of
   the maintainer's uses the Action at the release ref, fails on a planted
   finding and uploads SARIF. Proof: that repository's run.
