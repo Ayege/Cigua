@@ -479,7 +479,7 @@ class StructuralTest(ContentSniffingTest):
         self.assertEqual(self.scan("model.gguf", ok), [])
 
     def test_tokenizer_chat_template(self):
-        # B264: the GGUF template check runs on the chat_template field of
+        # The GGUF template check runs on the chat_template field of
         # tokenizer JSON, a string or a list of {name, template}.
         evil = "{{ cycler.__init__.__globals__.os.popen('id').read() }}"
         ok = "{% for m in messages %}<|{{ m.role }}|>{{ m.content }}{% endfor %}"
@@ -608,7 +608,7 @@ class StructuralTest(ContentSniffingTest):
                 self.assertLess(time.monotonic() - start, 10)
 
     def test_template_names_built_from_parts(self):
-        # B330: Jinja joins adjacent string literals and ~ or +, decodes
+        # Jinja joins adjacent string literals and ~ or +, decodes
         # escapes in a literal, and reads x|attr('n') and x['n'] as x.n.
         with limits(MAX_TEMPLATE=8192):
             for tpl in TEMPLATE_EVASIONS:
@@ -616,7 +616,7 @@ class StructuralTest(ContentSniffingTest):
                     self.assertCritical(name, data)
 
     def test_template_names_built_with_filters(self):
-        # B376: Jinja builds a name with literal-only filter chains (join,
+        # Jinja builds a name with literal-only filter chains (join,
         # format, replace, reverse, lower, upper) and from parts set in
         # separate {% set %} statements.
         with limits(MAX_TEMPLATE=8192):
@@ -625,7 +625,7 @@ class StructuralTest(ContentSniffingTest):
                     self.assertCritical(name, data)
 
     def test_template_names_built_from_values(self):
-        # B565: a name built from the values a loop target, a macro
+        # A name built from the values a loop target, a macro
         # parameter, a namespace attribute, a dict, a conditional
         # expression or a branch of an {% if %} may hold.
         with limits(MAX_TEMPLATE=8192):
@@ -633,7 +633,7 @@ class StructuralTest(ContentSniffingTest):
                 for name, data in self.template_files(tpl):
                     self.assertCritical(name, data)
         # A value of the template's context joined to a literal, or in
-        # attr() at all, fails closed (B565): no real template builds an
+        # attr() at all, fails closed: no real template builds an
         # attribute name, and there the user's text picks it.
         for tpl in ("{{ lipsum|attr(messages[i] ~ 'bals__') }}",
                     "{% for m in messages %}{{ lipsum|attr(m ~ 'bals__') }}{% endfor %}",
@@ -658,7 +658,7 @@ class StructuralTest(ContentSniffingTest):
             self.assertEqual(scanner.template_escape(tpl), "", tpl)
 
     def test_template_names_the_reader_does_not_compute(self):
-        # B565: a name built through a value the reader cannot compute fails
+        # A name built through a value the reader cannot compute fails
         # closed (high); the ones it now folds (and/or, int arithmetic,
         # map with a string filter, a macro whose body is text, % with a
         # dict, tuple loop targets, repeated items, a loop over ints) are
@@ -815,7 +815,7 @@ class StructuralTest(ContentSniffingTest):
         self.assertGreater(int(env.from_string("{{ ([1]|map('string')).gi_frame.f_globals|length }}").render()), 0)
 
     def test_template_values_match_jinja(self):
-        # B565: each evasion builds the name in real Jinja (rendered with a
+        # Each evasion builds the name in real Jinja (rendered with a
         # recorder for the objects it reads names on, both ways of each
         # condition, two messages and Llama 3's bos_token), so the
         # reader's values are the ones Jinja renders.
@@ -847,7 +847,7 @@ class StructuralTest(ContentSniffingTest):
                             "os" in names and "popen" in names, (tpl, names))
 
     def test_template_values_are_bounded(self):
-        # B565: a name holds at most MAX_TEMPLATE_VALUES values, and one
+        # A name holds at most MAX_TEMPLATE_VALUES values, and one
         # block is read at most that many times over the values it reads;
         # past either, and past MAX_TEMPLATE_DEPTH nested statements, the
         # file fails closed, as past the token budget.
@@ -925,7 +925,7 @@ class StructuralTest(ContentSniffingTest):
             self.assertRegex(out, "jinja2.utils|NoneType", tpl[len(evil):])
 
     def test_template_subscript_chain_is_bounded(self):
-        # B376: names built from parts are read in one pass over the tokens,
+        # Names built from parts are read in one pass over the tokens,
         # at most MAX_TEMPLATE_TOKENS per file (about 3 s at worst); past
         # it the file fails closed. The 16 MiB subscript chain took 9 s.
         import time
@@ -957,14 +957,14 @@ class StructuralTest(ContentSniffingTest):
             for tpl in BENIGN_TEMPLATES:
                 for name, data in self.template_files(tpl):
                     self.assertEqual(self.scan(name, data), [], (name, tpl[:40]))
-        # B565: the published templates of widely used models, whole.
+        # The published templates of widely used models, whole.
         with limits(MAX_TEMPLATE=32768):
             for model, tpl in REAL_TEMPLATES.items():
                 for name, data in self.template_files(tpl):
                     self.assertEqual(self.scan(name, data), [], (name, model))
 
     def test_jinja_template_files(self):
-        # B329: chat_template.jinja, additional_chat_templates/*.jinja, and
+        # Chat_template.jinja, additional_chat_templates/*.jinja, and
         # any .jinja next to tokenizer files or weights are chat templates.
         evil = "{{ cycler.__init__.__globals__.os.popen('id').read() }}"
         for files in ({"m/chat_template.jinja": evil},
@@ -1061,7 +1061,7 @@ class SafetensorsTest(ContentSniffingTest):
             self.assertEqual(self.scan("model.safetensors", safetensors(t, b"\x00", meta)), [("CG-SC-001", "medium")], meta)
 
     def test_archive_members(self):
-        # B377: a safetensors file in a zip or a tar, compressed, or nested
+        # A safetensors file in a zip or a tar, compressed, or nested
         # up to MAX_DEPTH is checked as one on disk; a member past the size
         # limit has only its header read.
         overlap = safetensors({"a": F32x2, "b": {**F32x2, "data_offsets": [4, 12]}}, bytes(12))
@@ -1185,7 +1185,7 @@ TEMPLATE_FILTER_EVASIONS = (
     '{% raw %}{{ "{% endraw %}{{ lipsum|attr(\'__glo\' ~ \'bals__\') }}" }}',
 )
 
-# B565: names built from the values a name may hold.
+# Names built from the values a name may hold.
 TEMPLATE_VALUE_EVASIONS = (
     "{% for a in ['__glo'] %}{% for b in ['bals__'] %}{{ lipsum|attr(a ~ b) }}{% endfor %}{% endfor %}",
     "{% for a in ('x', '__glo') %}{{ lipsum|attr(a ~ 'bals__') }}{% endfor %}",
@@ -1225,7 +1225,7 @@ TEMPLATE_VALUE_EVASIONS = (
     "{{ lipsum|attr({" + ", ".join(f"'k{i}': 'x'" for i in range(40)) + ", 'k': '__glo'}['k'] ~ 'bals__') }}",
 )
 
-# B565: names built through values the reader now computes: found (critical).
+# Names built through values the reader now computes: found (critical).
 TEMPLATE_FOLDED_EVASIONS = (
     "{% macro m() %}__glo{% endmacro %}{{ x|attr(m() ~ 'bals__') }}",
     "{% set a = c and '__glo' or 'x' %}{{ x|attr(a ~ 'bals__') }}",
@@ -1246,7 +1246,7 @@ TEMPLATE_FOLDED_EVASIONS = (
     "{{ x|attr(('__glo' ~ none ~ 'bals__')|replace('None', '')) }}",
 )
 
-# B565: names built through values the reader does not compute: the file
+# Names built through values the reader does not compute: the file
 # fails closed (high).
 TEMPLATE_UNSURE_EVASIONS = (
     "{% macro m(a) %}{{ a }}{% endmacro %}{{ x|attr(m('__glo') ~ 'bals__') }}",
@@ -1280,13 +1280,13 @@ TEMPLATE_UNSURE_EVASIONS = (
     "{{ x[bos_token[7] ~ bos_token[7] ~ bos_token[4] ~ (messages|string)[5] ~ bos_token[8] ~ bos_token[2]"
     " ~ (false|string)[1] ~ (messages|string)[5] ~ (false|string)[3] ~ bos_token[7] ~ bos_token[7]] }}",
     "{{ x[[bos_token[7], bos_token[7], 'globals', bos_token[7], bos_token[7]]|join] }}",
-    # B565 audit: the attribute (positional, not just attribute=) of sort,
+    # The attribute (positional, not just attribute=) of sort,
     # unique, min and max takes literals only, as selectattr and groupby do.
     "{% macro q() %}{{ '__glo' }}{% endmacro %}{{ [x]|sort(false, false, q() ~ 'bals__') }}",
     "{% macro q() %}{{ '__glo' }}{% endmacro %}{{ [x]|unique(false, q() ~ 'bals__')|list }}",
     "{% macro q() %}{{ '__glo' }}{% endmacro %}{{ [x]|min(false, q() ~ 'bals__') }}",
     "{% macro q() %}{{ '__glo' }}{% endmacro %}{{ [x]|max(false, q() ~ 'bals__') }}",
-    # B565 audit: a list or dict mutated in place (append, sort, reverse,
+    # A list or dict mutated in place (append, sort, reverse,
     # pop, insert, extend over a loop, __setitem__) is no longer the literal
     # the reader folded, so a name built from it fails closed.
     "{% set l = [] %}{% set _ = l.append('__glo') %}{% set _ = l.append('bals__') %}{{ x[l|join] }}",
@@ -1302,7 +1302,7 @@ TEMPLATE_UNSURE_EVASIONS = (
 # Shaped like the templates Llama 3.1, Qwen 2.5 and Mistral ship: string
 # concatenation, subscripts, namespace() and quotes inside literals.
 BENIGN_TEMPLATES = (
-    # B565: literal loops, macros, namespaces and branches that build no name.
+    # Literal loops, macros, namespaces and branches that build no name.
     "{% macro render(m, role='user') %}{{ '<|' ~ role ~ '|>' ~ m.content }}{% endmacro %}"
     "{% for m in messages %}{{ render(m, 'assistant') }}{% endfor %}"
     "{% for k in ['type', 'description', 'enum'] %}{% if k in tool %}{{ k ~ ': ' ~ tool[k] }}{% endif %}{% endfor %}"
@@ -1349,10 +1349,10 @@ BENIGN_TEMPLATES = (
 )
 
 
-# B565: published chat templates of widely used open models, copied verbatim from
-# each model's tokenizer_config.json or chat_template.jinja on Hugging Face on
-# 2026-12-18 (the repository in each key). Every one must stay clean. Each model
-# repository is under Apache-2.0 or MIT, as its model card stated on that date;
+# Published chat templates of widely used open models, copied verbatim from
+# each model's tokenizer_config.json or chat_template.jinja on Hugging Face
+# (the repository in each key). Every one must stay clean. Each model
+# repository is under Apache-2.0 or MIT, as its model card stated when copied;
 # the list with licences is in plugins/README.md. Templates of models under the
 # Llama, Gemma or a non-commercial licence are not copied here.
 # The templates added or replaced after the first copy were read at these revisions:

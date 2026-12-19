@@ -45,7 +45,7 @@ invariants each area must keep; review those pull requests with the
 
 ```sh
 make build           # build the binaries into bin/ (needs Go 1.21 or later; fetches the pinned toolchain)
-make ci              # CI's gates job: vet, arch-lint, maturity-gate, backlog-check, fuzz-gate, sdk-check, reference-check, actions-test, build, tests
+make ci              # CI's gates job: vet, arch-lint, maturity-gate, backlog-check, comment-lint, fuzz-gate, sdk-check, reference-check, actions-test, build, tests
 make lint            # golangci-lint v2 (depguard layer rules, gosec, dupl); rebuilt with go.mod's toolchain when stale
 make policy-test     # Rego unit tests and the rule-coverage ratchet (POLICY_COVER)
 make coverage        # coverage ratchet (core, adapters)
@@ -75,6 +75,12 @@ Markdown, a folder's `README.md`) skips `contracts`, `quality`, `lint`,
 `uses: ./.github/actions/go` and a `cache-name`, not `actions/setup-go`: jobs
 that share a cache key overwrite each other's cache.
 
+- Comments: write one only when it explains why the code is the way it is
+  and the code cannot show it. No backlog row number and no date of a
+  change: that history is in git and [docs/backlog.md](docs/backlog.md).
+  `make comment-lint` (part of `make ci`) fails on them, and
+  `go run ./hack/commentlint -fix` removes the mechanical ones. ADR and
+  threat numbers stay.
 - Use cases: table-driven tests with fakes from `core/ports/fakes`.
 - Adapters: contract tests. Plugins: `cigua plugin verify` (conformance kit).
   New Python detectors start from `cigua plugin new` ([guide 10](docs/guides/10-write-a-detector-plugin.md));

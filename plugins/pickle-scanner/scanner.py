@@ -385,19 +385,19 @@ TEMPLATE_WINDOW = 65536             # bytes read after each "chat_template" in r
 MAX_TEMPLATE = 16 * 1024**2         # template text read whole: tokenizer JSON, or a .jinja file
 TEMPLATE_ESCAPED = "contains a Jinja sandbox escape: code execution when rendered"
 # Names built from parts are read in at most this many tokens of template
-# code per file (B376): about 3 s at worst, some fifty times a large
+# code per file: about 3 s at worst, some fifty times a large
 # real template. Past it the file fails closed (high), as past MAX_TEMPLATE.
 MAX_TEMPLATE_TOKENS = 1_000_000
 # A name holds at most this many literal values (the items of a literal
 # loop, the arguments of a macro's calls, the branches of an {% if %} or a
 # conditional expression), and one block is read at most this many times
-# over the values it reads (B565); statements nest at most
+# over the values it reads; statements nest at most
 # MAX_TEMPLATE_DEPTH deep. Past either the file fails closed, as past the
 # token budget.
 MAX_TEMPLATE_VALUES = 16
 MAX_TEMPLATE_DEPTH = 100
 TEMPLATE_UNREAD = f"has more than {MAX_TEMPLATE_TOKENS} tokens of code: names built from parts were not read to the end"
-# B565: an attribute name built from literals by an operation the reader
+# An attribute name built from literals by an operation the reader
 # does not compute (a macro's output, a {% set %} block with code, and/or,
 # an unfolded filter or method): it fails closed (high), as past the budget.
 TEMPLATE_UNSURE = "builds an attribute name from literals in a way the reader does not compute: it may be a sandbox escape"
@@ -416,11 +416,11 @@ GGUF_SCALARS = {0: (1, False), 1: (1, True), 2: (2, False), 3: (2, True), 4: (4,
 GGUF_STRING, GGUF_ARRAY = 8, 9
 ONNX_LOCATION = re.compile(rb"location\x12([\x01-\x7f])")
 # Files that make a directory a model directory, where a .jinja file is a
-# chat template (B329); elsewhere .jinja is a web or config template.
+# chat template; elsewhere .jinja is a web or config template.
 MODEL_DIR_FILES = {"tokenizer_config.json", "tokenizer.json", "generation_config.json", "special_tokens_map.json",
                    "chat_template.json"}
 MODEL_DIR_EXTENSIONS = (".safetensors", ".gguf")
-# safetensors (B265): the reference loader's header bound, and each dtype's
+# safetensors: the reference loader's header bound, and each dtype's
 # size in bits.
 SAFETENSORS_MAX_HEADER = 100_000_000
 SAFETENSORS_DTYPES = {"BOOL": 8, "U8": 8, "I8": 8, "F8_E5M2": 8, "F8_E4M3": 8, "F8_E8M0": 8, "F4": 4, "F6_E2M3": 6,
@@ -512,7 +512,7 @@ def unwrap(data) -> tuple[bytes | None, bool]:
     return None, False
 
 
-# Jinja builds a name from parts (B330, B376): it joins adjacent string
+# Jinja builds a name from parts: it joins adjacent string
 # literals and ~ or +, decodes backslash escapes in a literal, formats with %,
 # applies the string filters and methods (join, format, replace, reverse,
 # lower, upper, str.format, ...), * and slices and indexes, reads a name
@@ -522,7 +522,7 @@ def unwrap(data) -> tuple[bytes | None, bool]:
 # brackets, so a quote or a "}}" in the text or in a string can neither hide
 # code nor end a block. The reader is one pass over the tokens with a stack
 # for brackets and code kept as a tree flattened once, so its time is linear
-# in the template at any nesting depth (B376).
+# in the template at any nesting depth.
 _JINJA_OPEN = re.compile(r"\{[{%#]")
 # A name is a Unicode identifier, as Jinja's lexer reads one ({% set é = ... %}).
 _JINJA_TOKEN = re.compile(r"""\s*(?:(?P<s>'(?:[^'\\]|\\.)*'?|"(?:[^"\\]|\\.)*"?)|(?P<n>[^\W\d]\w*)|"""
@@ -568,7 +568,7 @@ _JINJA_FOLDS = {
     "join": lambda v, sep="": v.join(sep) if type(v) is str and type(sep) is tuple else sep.join(v),
     "format": lambda v, *a: _format(v, a),
 }
-# B565: the classes of a value the reader does not fold. A value computed
+# The classes of a value the reader does not fold. A value computed
 # from a literal by an operation it does not compute is a _Built; a value of
 # the template's context (messages, tools, a loop over them, and what only
 # selects or reshapes them) is a plain code tree. A literal contributes when
@@ -604,7 +604,7 @@ _JINJA_ATTR_FILTERS = frozenset(("map", "selectattr", "rejectattr", "groupby", "
 # case_sensitive, attribute)). selectattr, rejectattr, groupby and map take
 # theirs first and are handled on their own below.
 _JINJA_ATTR_POS = {"sort": 2, "sum": 0, "unique": 1, "min": 1, "max": 1}
-# Methods that change a list or dict in place (B565): the reader cannot
+# Methods that change a list or dict in place: the reader cannot
 # follow the change, so once one is called on a tracked name the reader no
 # longer trusts the literal it folded for that name (x.append('bals__')).
 _JINJA_MUTATORS = frozenset(("append", "extend", "insert", "remove", "pop", "clear", "sort", "reverse",
@@ -779,7 +779,7 @@ def _fold(name: str, v, args) -> "_Lit | None":
     if type(v) is int:
         return _lit(str(v)) if base == "string" else None
     if name == "map" and type(v) in (str, tuple) and len(a) == 1 and type(a[0]) is str and a[0] in _JINJA_FOLDS:
-        # x|map('lower'): the filter on each item (B565)
+        # x|map('lower'): the filter on each item
         out = [_fold(a[0], p, ()) for p in v]
         return _lit(tuple(o.v for o in out)) if all(o is not None and type(o.v) is str for o in out) else None
     if f is None or (type(v) is tuple and base not in ("join", "reverse", "first", "last", "list")) or \
@@ -1047,7 +1047,7 @@ def _ternary(cur: list, ctx) -> list:
             return cur
         k = j + 3
     lits = [i for i in vals if type(cur[i]) in (_Lit, _Built)]
-    if not lits:  # B565: a choice of context values, or of a Jinja object's text
+    if not lits:  # A choice of context values, or of a Jinja object's text
         return [_Built(cur)] if any(_contributes(cur[i], ctx) for i in vals) else [cur]
     pick = lits[ctx.pick(len(lits))] if len(lits) > 1 else lits[0]
     ctx.side.append(cur[:pick] + cur[pick + 1:])
@@ -1081,7 +1081,7 @@ def _close(fr: _Frame, ctx):
         return v
     if one and (kind == "sub" or kind == "filter" and name == "attr"):
         ctx.formats(target, one.v)
-        # B565: a dunder read (__doc__, __name__) is text of Python's own
+        # A dunder read (__doc__, __name__) is text of Python's own
         attr = [target, "." + one.v]
         return _Built(attr) if one.v.startswith("__") or type(target) is _Built and target.risky else attr
     if index is not None and seq:  # 'abc'[0], ('a', 'b')[-1]
@@ -1108,7 +1108,7 @@ def _close(fr: _Frame, ctx):
     if callee:
         ctx.called(callee, elems)
         if (m := ctx.macros.get(callee)) is not None and m.text is not None:
-            return m.text  # B565: a macro whose body is text renders it
+            return m.text  # A macro whose body is text renders it
     ctx.names(kind, name, elems)
     if kind == "method":
         ctx.formats(target, name)
@@ -1178,7 +1178,7 @@ def _apply(fr: _Frame, pending, ctx) -> None:
         fr.cur.append(v)
         return
     v = _fold(pending[1], tgt.v, ()) if type(tgt) is _Lit else None
-    if v is None:  # B565: as _builds, for a filter or an attribute without arguments
+    if v is None:  # As _builds, for a filter or an attribute without arguments
         n = pending[1]
         if pending[0] == "method":
             ctx.formats(tgt, n)
@@ -1237,7 +1237,7 @@ def _assigned(target: str, elems: list, with_: bool):
         return
     if len(names) > 1 and len(lit) == 1 and type(lit[0]) is _Lit and type(lit[0].v) is tuple:
         lit = [_Lit(x) for x in lit[0].v]  # set a, b = ('x', 'y')
-    elif len(names) > 1 and len(lit) == 1 and type(lit[0]) is _Built:  # B565: set a, b = [x, y] or a _Built
+    elif len(names) > 1 and len(lit) == 1 and type(lit[0]) is _Built:  # Set a, b = [x, y] or a _Built
         rows = lit[0].rows
         lit = [_lit(x) for x in rows] if rows is not None and len(rows) == len(names) else [lit[0]] * len(names)
     if len(names) > 1 and len(lit) != len(names):
@@ -1318,7 +1318,7 @@ def _jinja_lex(text: str, budget: list) -> list:
                 # trim_blocks may: a name read with too little space around
                 # it is reported, never one with too much.
                 lit = _lit(text[end + 2:body.start()].strip())
-            elif kw != "macro":  # B565: a block with code renders what the reader does not compute
+            elif kw != "macro":  # A block with code renders what the reader does not compute
                 lit = _Built(["{% set %}"])
         out.append(_Block(toks, end, kw, target, assign, with_, lit))
         pos = end + 2
@@ -1480,7 +1480,7 @@ class _Reader:
     def value(self, name: str):
         self.reads.add(name)
         if name in self.poisoned:
-            # B565: a list or dict a mutating method changed (append, sort,
+            # A list or dict a mutating method changed (append, sort,
             # update, ...) no longer holds the literal the reader folded, so
             # a name later built from it cannot be computed: fail closed if
             # it reaches an attribute sink, as for any value the reader
@@ -1610,7 +1610,7 @@ class _Reader:
             operand = bool(fr.cur) and type(fr.cur[-1]) is not str
             if kind == "n" and tok not in _JINJA_WORDS and k + 3 < len(toks) and toks[k + 1] == ("o", ".") \
                     and toks[k + 2][0] == "n" and toks[k + 2][1] in _JINJA_MUTATORS and toks[k + 3] == ("o", "("):
-                self.poisoned.add(tok)  # B565: x.append(...), x.update(...): x is no longer the folded literal
+                self.poisoned.add(tok)  # X.append(...), x.update(...): x is no longer the folded literal
             if kind == "d":
                 fr.cur.append(_Lit(int(tok)) if len(tok) < 6 else tok)
             elif kind == "s":
@@ -1620,7 +1620,7 @@ class _Reader:
                 fr.cur.append(_lit(lit))
             elif kind == "n" and after:
                 pending, after = ("filter" if after == "|" else "method", tok), None
-            elif kind == "n" and tok in _JINJA_CONST_TEXT:  # B565: true ~ '' is 'True'
+            elif kind == "n" and tok in _JINJA_CONST_TEXT:  # True ~ '' is 'True'
                 fr.cur.append(_Lit(_JINJA_CONST_TEXT[tok]))
             elif kind == "n":  # a name assigned or a keyword (b = ..., f(a=...)) is not read
                 kwarg = k + 1 < len(toks) and toks[k + 1] == ("o", "=")
@@ -1938,7 +1938,7 @@ def template_escape(text, budget: list | None = None, tokens: "dict | None" = No
     when they are not known, and then each is a name the reader does not
     compute. GGUF metadata, tokenizer JSON, .jinja files and safetensors
     metadata share it."""
-    if not isinstance(text, str):  # UTF-8, as GGUF strings and .jinja files are: a name may be é (B565)
+    if not isinstance(text, str):  # UTF-8, as GGUF strings and .jinja files are: a name may be é
         text = bytes(text).decode("utf-8", "replace")
     esc = TEMPLATE_ESCAPE.search(text)
     if not esc:
@@ -2334,13 +2334,13 @@ def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: in
             if cut:
                 out.append(not_scanned(location, f"stream decompresses to more than {MAX_DECOMPRESSED} bytes; "
                                                  "only the start was scanned", member))
-            bare = uncompressed_name(name)  # model.safetensors.gz holds model.safetensors (B377)
+            bare = uncompressed_name(name)  # model.safetensors.gz holds model.safetensors
             if bare == name.lower():
                 bare = name.rsplit(".", 1)[0] if model_ext(name) and not core_ext(name) else name
             return out + scan_bytes(location, bare, inner, legacy_ok or model_ext(name), depth + 1, member)
     elif is_zip or is_tar or unwrap(data)[0] is not None:
         out.append(not_scanned(location, f"archive or compressed stream nested more than {MAX_DEPTH} levels deep", member))
-    if depth:  # B377: a member or a decompressed stream; a file on disk is checked by scan_file
+    if depth:  # A member or a decompressed stream; a file on disk is checked by scan_file
         out += safetensors_findings(location, io.BytesIO(data), len(data), data[:HEAD_BYTES], member, name)
     if head[:6] == b"\x93NUMPY" and len(data) > 12:
         major = data[6]

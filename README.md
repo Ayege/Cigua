@@ -482,8 +482,8 @@ public repository.
 
 A backlog pass on 2026-12-17 and 2026-12-18 fixed and audited
 the open defects batch by batch: open rows went from 11 high, 46 medium and
-42 low to 2 high, 10 medium and 22 low (one of the highs and eight of the
-mediums were found by the audits and reviews of 2026-12-18). `go run ./hack/backlog stats` prints
+42 low to no high, 9 medium and 22 low (the audits and reviews of
+2026-12-18 added one high and eight medium rows along the way). `go run ./hack/backlog stats` prints
 the current counts, and rows on hold name what they wait for (a decision, a
 cluster, a vendor account or an upstream release).
 
@@ -512,7 +512,7 @@ contribution is a detector plugin:
 
 ```sh
 make test-changed   # vet, test and lint only the packages a change affects, plus the check that owns each changed path
-make ci             # CI's gates job: vet, arch-lint, maturity-gate, backlog-check, fuzz-gate, sdk-check, reference-check, actions-test, build, tests
+make ci             # CI's gates job: vet, arch-lint, maturity-gate, backlog-check, comment-lint, fuzz-gate, sdk-check, reference-check, actions-test, build, tests
 make lint           # golangci-lint with the depguard layer rules and gosec
 make docs-test      # run every guide end to end and check its output
 ```

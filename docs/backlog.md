@@ -31,13 +31,12 @@ are not release artifacts of v0.1 (maintainer to confirm).
 
 *1. The scanner is correct on what is known*
 
-- [ ] **No open row rated high in the scanning path.** B565 (a model file
+- [x] **No open row rated high in the scanning path.** B565 (a model file
   can supply the escape name to its own chat template) and B645 (an escape
-  past 64 KiB of a GGUF template is not read). Proof: both rows closed with
-  a test that fails before the fix.
-- [ ] **The scanner rows rated medium are closed:** B654 is open. B641 and
-  B642 were closed on 2026-12-19, B377, B415, B418 and B561 on 2026-12-18.
-  Proof: the rows closed, each with its test.
+  past 64 KiB of a GGUF template is not read) were closed on 2026-12-19,
+  each with tests that fail before the fix and attacks that real Jinja runs.
+- [x] **The scanner rows rated medium are closed:** B654, B641 and B642 on
+  2026-12-19, B377, B415, B418 and B561 on 2026-12-18, each with its test.
 - [x] **The fixtures can be redistributed.** Done on 2026-12-18: seven
   chat-template fixtures under the Llama and Gemma terms and a non-commercial
   licence were replaced by templates from Apache-2.0 and MIT repositories,
@@ -106,7 +105,7 @@ are not release artifacts of v0.1 (maintainer to confirm).
 
 | Weeks | Work |
 |---|---|
-| 1 | CI green on GitHub. B565, B645 and B654 closed |
+| 1 | Done on 2026-12-19: CI green on GitHub; B565, B645, B654, B641, B642 and B657 closed |
 | 2 | Python and npm updates. The release dry run until clean |
 | 3 | The clean-machine install script; the Action from a second repository |
 | 4 | The 20-repository scan, triage and scanner fixes; README and templates |
@@ -221,7 +220,7 @@ whole suite runs in CI on every push, and here before a push.
 
 **Batches**, three or four rows per prompt with a high row, six without:
 
-1. Package runners and scanners: B565, B645, B654, B378, B379, B514.
+1. Package runners and scanners: B378, B379, B514.
 2. Sessions, grants and shared state: B653.
 3. SDKs and plugins: none open (closed on 2026-12-17; the Bedrock query waits on a decision).
 4. Coverage and detector selection: B497.
@@ -427,6 +426,8 @@ Closed on 2026-12-18 (detection decisions): B615 the agentflow suite gives four 
 
 Closed on 2026-12-18 (deployment status): B625 `/readyz` answers only ready or not ready, and the policy facts are on `GET /v1/status` for query and approver keys (ADR-0074, decision O1); the draining body changed shape, which the changelog marks as breaking. The audit probed a live guard in four states and found nothing on an unauthenticated route of the Scan API; the metrics port is the new row B653. B309 and B247 are narrowed to their console halves.
 
+Closed on 2026-12-19 (pickle scanner): B565 a chat template is read with the special tokens its model file declares (`tokenizer_config.json`, a `special_tokens_map.json` beside it, any `*_token` key, the GGUF token list by `*_token_id`), a macro default is read where a call leaves it out, and where a token's value is not known a subscript, a namespace attribute or `format` by it fails closed; `__getattribute__`, `__getattr__`, `gi_frame`, `f_globals` and `f_builtins` are escape names. B645 a template is read whole: a GGUF string to the end of its length prefix in either byte order, a JSON value to its close with an escaped key found too, a `chat_template` dict of named templates; metadata that does not parse before a template, and a template past the bound, are high. B654 a block with no sink is read to its last reading and no longer fails Granite 4.0, which is the 22nd fixture. The audit found and fixed 11 defects in the first fix, 7 of them misses that Jinja 3.1.6 executes. Checked by the maintainer's session: three hand-made attack files are critical where main reported nothing for two of them, and the tokenizer files of 12 widely used published models scan clean (main flagged Granite 4.0). Left open and stated in the README and the threat model: a subscript or `str.format` by one whole conversation value is accepted, as published templates do it. Not verified: llama.cpp's own reader, transformers 4.x, vLLM and minja, real GGUF downloads, and the scan of the 50 most downloaded templates, which moves to the first-release item on the 20-repository scan.
+
 Closed on 2026-12-19 (launch reader): B641 the shell unwrap skips the options, `--` and option values that follow `-c` (every `o` of a cluster takes a value in bash and dash, every `O` in bash only; fish always runs the word after `-c`), so `bash -c -- "npx -y evil-pkg"` reports its package in the scanner, the inventory and the flow reader; B642 (decided: keep the table and add a fallback) a package runner found in the arguments of a command the reader does not unwrap (`stdbuf`, `eval`, `xargs`, `strace`, `cmd /c start`, `cmd /c if`, `iex`, `Start-Process` with an argument list) is a launch reported as CG-SC-010 at low, below the default gate, with every runner word tried up to a cap that reports CG-SC-004 when reached. Left open and stated in the threat model: a PowerShell `@(...)` array, and a runner named only by a variable, a file or an encoding the reader does not decode. Not verified on fish, cmd.exe or PowerShell hosts.
 
 Closed on 2026-12-19 (CI): B657 (decided: recalibrate) CI runs the performance gate with limits measured on the hosted runner (`-max-guard 60 -max-store-scaling 7.5`, the highest of three runs times 1.5); the defaults stay for local runs. The store's scaling on the runner equals the guard's own (4.5 to 5.0× with 8 callers on 2 vCPUs), so it is the CPU queue, not the fsync. Not measured: whether 7.5× catches a serialized fsync on that runner.
@@ -620,9 +621,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B565 | high | A model file can supply the escape name to its own chat template | Since 2026-12-18 the template reader fails closed (high) on an attribute name built by an operation it does not compute, on a non-literal `attr()`, `attribute=`, `selectattr` or `rejectattr` argument, on the positional `attribute` of `sort`, `sum`, `unique`, `min` and `max`, and on a list or dict changed in place; 21 published templates stay clean. One route is left, and a model file alone can use it: a subscript whose key is one whole context value is allowed because real templates do it (`x[messages[0].content]`), but `bos_token`, `eos_token`, `unk_token`, `pad_token` and the other special tokens come from the same file. A `tokenizer_config.json` with `bos_token: "__class__"`, `eos_token: "__mro__"`, `unk_token: "__subclasses__"` and the template `{{ ''[bos_token][eos_token][unk_token] }}` scans clean while unsandboxed Jinja walks the chain; the same holds for GGUF token metadata and a `.jinja` file beside `special_tokens_map.json`. Two smaller gaps in the escape vocabulary: `obj.__getattribute__(built)` and `gi_frame.f_globals` (unsandboxed only) are not names the check looks for | Give the reader the file's declared special tokens (`bos`, `eos`, `pad`, `unk`, `sep`, `cls`, `mask`, `additional_special_tokens`, as a string or `{"content"}`) as known literals on the JSON path, the GGUF token strings on the GGUF path, and the sibling `special_tokens_map.json` for a `.jinja` file; where a token's value is not available, treat a subscript by a special-token name as built. Add `__getattribute__`, `__getattr__`, `gi_frame`, `f_globals` and `f_builtins` to the escape names. Each with a test checked against Jinja 3.1.6 |
-| B645 | high | A chat-template escape beyond 64 KiB of a GGUF template is not read | `raw_template_escape` reads `TEMPLATE_WINDOW` (64 KiB) after the `chat_template` key, not the length-prefixed string. A GGUF whose template is 64 KiB of benign text followed by `{{ cycler.__init__.__globals__.os.popen(...) }}` scans clean, and llama.cpp renders the whole string. The raw-window read of tokenizer JSON has the same bound. Confirmed by the audit of B565 on 2026-12-18; it predates that batch (B264, B330) | Read the whole length-prefixed GGUF string, and the whole JSON string, into the reader, which is already bounded by its token budget and fails closed when it is exceeded; a test at 64 KiB minus one, at it and past it |
-| B654 | medium | The chat-template reader flags a published template: Granite 4.0 | Since the B565 change of 2026-12-18, `ibm-granite/granite-4.0-micro`'s `chat_template.jinja` (6,418 characters, Apache-2.0, revision `56111ae135df`) is reported CG-SC-001 high with "more than 1000000 tokens of code: names built from parts were not read to the end"; the scanner before that change reported nothing. The template grows three namespace strings in loops over `tools` and `documents` and joins them, with no attribute name built anywhere, so the reader spends its budget on values that never reach a sink. A CI gate on a repository that ships this model fails on a benign file. Found on 2026-12-18 while replacing fixtures; Granite 3.1 and 3.3 stay clean | Find what multiplies the work (the lines that reproduce it are the `set ns.x = ns.x + ...` in the two loops and the final three-way join) and bound it without failing closed when no built value reaches an attribute, subscript or `attribute` sink; add the template as a fixture that must stay clean, and scan the chat templates of the 50 most downloaded permissively licensed models as part of the real-repository scan |
 | B378 | low | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |
 | B379 | low | Inventory cost on large dependency trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s) | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only |
 | B514 | low | The Betterleaks wrapper is tested only against a fixture | `testdata/betterleaks-1.10.1.json` was built from upstream source at the tag; running the real binary was not possible in the block, so a report change in a patch release would show only at runtime | Add a `RealBetterleaksTest` like `RealPicklescanTest`, with fake credentials generated at test time, in CI |

@@ -7,7 +7,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Changed (comments, 2026-12-19)
 
-- Code comments no longer carry project history. A comment says why the code is the way it is; when it changed and for which backlog row is in git and `docs/backlog.md`. `hack/commentlint` finds a backlog row number in a comment of any source file, and a date in a comment of a Go or Python file; `-fix` removes row numbers that are a list item in parentheses or a label at the start of a comment. It removed about 1,650 of them in 500 files, and the CRDs, stubs, reference pages and SDK clients were regenerated from the edited comments. ADR and threat numbers stay: they name documents that explain a decision.
+- Code comments no longer carry project history. A comment says why the code is the way it is; when it changed and for which backlog row is in git and `docs/backlog.md`. `hack/commentlint` finds a backlog row number in a comment of any source file, and a date in a comment of a Go or Python file; `-fix` removes row numbers that are a list item in parentheses or a label at the start of a comment. It removed about 1,650 of them in 500 files, about 250 more were reworded by hand, `make comment-lint` is part of `make ci`, and the CRDs, stubs, reference pages and SDK clients were regenerated from the edited comments. ADR and threat numbers stay: they name documents that explain a decision.
 
 ### Changed (performance gate in CI, 2026-12-19)
 
