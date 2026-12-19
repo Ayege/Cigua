@@ -24,10 +24,10 @@ KEY = VECTORS["key"]
 AGENT = VECTORS["agent"]
 ISSUED = VECTORS["iat"]  # 2026-12-08T12:00:00Z
 VECTOR = VECTORS["vectors"][0]["claim"]
-# A sub-agent's claim (B235): the payload adds
+# A sub-agent's claim: the payload adds
 # {"act":{"sid":"task-41","sub":AGENT}} and {"txn":"task-41"}.
 PARENT_VECTOR = VECTORS["vectors"][1]["claim"]
-# A grandchild's claim (B303): the parent's act nests
+# A grandchild's claim: the parent's act nests
 # {"act":{"sid":"task-40","sub":PLANNER}}, and txn is the root, "task-40".
 ANCESTOR = VECTORS["vectors"][2]
 PLANNER = ANCESTOR["ancestors"][0]["agent"]
@@ -54,7 +54,7 @@ def test_key_may_be_bytes_with_white_space():
 @pytest.mark.parametrize("k", VECTORS["keys"], ids=lambda k: k["name"])
 def test_key_trim_matches_the_shared_vectors(k):
     # Only ASCII white space around the key is dropped, as by the guard and
-    # the other SDKs (B483): a key ending in U+00A0 signs with those bytes.
+    # the other SDKs: a key ending in U+00A0 signs with those bytes.
     for key in (k["key"], k["key"].encode()):
         s = SessionSigner(key, VECTORS["key_id"], ttl=VECTORS["ttl"])
         assert s.claim(AGENT, VECTORS["vectors"][0]["session"], now=ISSUED) == k["claim"]
@@ -177,10 +177,10 @@ def test_agent_session_headers():
     a = CiguaAgent("http://guard", agent=AGENT, session_signer=signer)
     assert a.session_headers("task-42") == {"X-Cigua-Session": "task-42", CLAIM_HEADER: VECTOR}
     assert CiguaAgent("http://guard", agent=AGENT).session_headers("t1") == {"X-Cigua-Session": "t1"}
-    # A sub-agent's parent is signed into the claim (B235).
+    # A sub-agent's parent is signed into the claim.
     assert a.session_headers("task-42", parent_session="task-41") == {
         "X-Cigua-Session": "task-42", PARENT_HEADER: "task-41", CLAIM_HEADER: PARENT_VECTOR}
-    # A grandchild's earlier actors too (B303), in the claim only.
+    # A grandchild's earlier actors too, in the claim only.
     assert a.session_headers("task-42", parent_session="task-41", ancestors=[(PLANNER, "task-40")]) == {
         "X-Cigua-Session": "task-42", PARENT_HEADER: "task-41", CLAIM_HEADER: ANCESTOR_VECTOR}
 
@@ -198,7 +198,7 @@ def test_scan_client_signs_its_parent(base):
 
 
 def test_plan_carries_the_claim(base):
-    # The guard takes a plan's session from the claim, not the body (B235).
+    # The guard takes a plan's session from the claim, not the body.
     signer = SessionSigner(KEY, "k1")
     signer._now = lambda: ISSUED  # type: ignore[method-assign]
     SEEN.clear()

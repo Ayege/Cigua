@@ -26,7 +26,7 @@ import (
 	"github.com/ayege/cigua/core/ports"
 )
 
-// B260: the guard resolves `detector: auto` when it loads profiles, from
+// The guard resolves `detector: auto` when it loads profiles, from
 // the running detectors and the Bench scorecards, and again on a reload.
 func TestGuardResolvesDetectorAuto(t *testing.T) {
 	ctx := context.Background()
@@ -123,7 +123,7 @@ func pinOf(g *Guard) string { return g.Engine.Route("").Profile.Rule("CG-CODE-00
 var lateScorecard = domain.Scorecard{Detector: "late", Version: "1.0.0", Suite: "ext", P95: time.Millisecond,
 	Detections: []domain.DetectionScore{{ID: "CG-CODE-001", F1: 1, Recall: 1}}}
 
-// B489: a plugin that answers Describe only after the guard started is
+// A plugin that answers Describe only after the guard started is
 // considered as soon as it answers, not at the next reload: `detector: auto`
 // is resolved again for the detectors that run now.
 func TestAutoIsResolvedAgainWhenAPluginDescribesLate(t *testing.T) {
@@ -159,7 +159,7 @@ func TestAutoIsResolvedAgainWhenAPluginDescribesLate(t *testing.T) {
 	}
 }
 
-// B489: a scorecard that appears after start is read on the next reload,
+// A scorecard that appears after start is read on the next reload,
 // which its presence triggers (the scorecards are in the fingerprint), and
 // `detector: auto` is resolved against it.
 func TestAutoIsResolvedAgainWhenScorecardsChange(t *testing.T) {
@@ -212,7 +212,7 @@ func serveDetector(t *testing.T) string {
 	return lis.Addr().String()
 }
 
-// B489: requests resolve the selection of a new snapshot while reloads
+// Requests resolve the selection of a new snapshot while reloads
 // replace it. Run under -race (make test), it checks that the cached
 // selection is shared without a data race, and that no request is handed a
 // profile that is neither the old choice nor the new one. That a request
@@ -267,7 +267,7 @@ func TestAutoSelectionIsOnePerCall(t *testing.T) {
 	}
 }
 
-// B489: a scorecards directory that does not exist, or cannot be read, is
+// A scorecards directory that does not exist, or cannot be read, is
 // as no scorecards: the guard starts, reloads without error, and `auto`
 // stays `auto` (every detector counts).
 func TestAutoWithUnreadableScorecards(t *testing.T) {
@@ -360,7 +360,7 @@ func selected(t *testing.T, reg *prometheus.Registry) []string {
 	return out
 }
 
-// B488: the guard says what `detector: auto` chose, at load, at a reload,
+// The guard says what `detector: auto` chose, at load, at a reload,
 // and when a plugin that describes itself later changes it; the gauge holds
 // the choice in force and drops the one it replaced.
 func TestAutoChoiceIsLoggedAndExported(t *testing.T) {
@@ -468,7 +468,7 @@ func (r *recordingPublisher) calls() int {
 	return len(r.got)
 }
 
-// B575: a guard publishes the plugins that answered Describe, with what they
+// A guard publishes the plugins that answered Describe, with what they
 // declared and when; a plugin that has not answered is not published, and a
 // publisher that fails is retried on the next tick without stopping the guard.
 func TestGuardPublishesWhatItsPluginsAnswered(t *testing.T) {
@@ -515,8 +515,7 @@ func TestGuardDoesNotPublishAPluginThatNeverAnswered(t *testing.T) {
 
 // A request that began before a reload holds the older snapshot; when a
 // plugin's answer changes it resolves that snapshot again, and its choice
-// must not replace, in the gauge, the choice of the configuration in force
-// (B488).
+// must not replace, in the gauge, the choice of the configuration in force.
 func TestAutoChoiceOfAReplacedSnapshotIsNotExported(t *testing.T) {
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

@@ -13,7 +13,7 @@ import (
 )
 
 // TestAdmitRefusesMalformedDigests: only sha256 with 64 lowercase hex
-// characters reaches the policy (B175).
+// characters reaches the policy.
 func TestAdmitRefusesMalformedDigests(t *testing.T) {
 	called := false
 	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleAdmission: func(map[string]any) domain.Decision {

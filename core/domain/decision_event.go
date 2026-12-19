@@ -59,13 +59,12 @@ type DecisionEvent struct {
 	UnknownSession bool
 	SessionSource  SessionOrigin
 	// ParentSource says where a tool call's parent session came from, or
-	// why it was ignored (B235): claim, client, seen; unsigned,
+	// why it was ignored: claim, client, seen; unsigned,
 	// client_ignored, unseen. Empty when no parent was named.
 	ParentSource SessionOrigin
 	// ParentAgent and ParentSession are the parent a tool call named, when
 	// it counts or may count; RootSession is the root session a signed
-	// claim names (txn). They are search keys for a sub-agent's decisions
-	// (B303).
+	// claim names (txn). They are search keys for a sub-agent's decisions.
 	ParentAgent, ParentSession, RootSession string
 	// UntrustedInputs are request headers the guard did not read because
 	// no authenticated gateway set them, as "name=value" (ADR-0042,
@@ -131,7 +130,7 @@ const (
 	KindReleased          DecisionKind = "released"
 	// KindQuarantineEnded is one quarantine of an agent ending (expired,
 	// deleted by its owner, or lifted) while another still holds the agent:
-	// the agent is not released (B560).
+	// the agent is not released.
 	KindQuarantineEnded DecisionKind = "quarantine_ended"
 	// Alerting (ADR-0030).
 	KindSuppressionCreated DecisionKind = "suppression_created"
@@ -147,6 +146,6 @@ const (
 	KindA2ADelegated DecisionKind = "a2a_delegated"
 	// KindScanFailed: a requested scan of an artifact did not complete,
 	// because a scanner failed or none handles the artifact's kind, so the
-	// artifact is not known to be clean (B519).
+	// artifact is not known to be clean.
 	KindScanFailed DecisionKind = "scan_failed"
 )

@@ -47,16 +47,16 @@ func inventoryCommands() []cli.Command {
 
 type invFlags struct {
 	paths, otlp, gateways, aiboms cli.StringList
-	hfModels, hfTrusted           cli.StringList // Hugging Face provenance (B268)
+	hfModels, hfTrusted           cli.StringList // Hugging Face provenance
 	cluster                       bool
 	custodian, trustDomain, trust string
-	policyNamespaces              string // --cluster: where AgentPolicies count (B217)
+	policyNamespaces              string // --cluster: where AgentPolicies count
 	intelDir                      string
 	intelNote                     string // set by discover when packages exist but the cache is empty
 }
 
 // registerInv registers the discovery flags the inventory commands share on
-// a FlagSet named after the command used (B402); each command adds its own.
+// a FlagSet named after the command used; each command adds its own.
 func registerInv(env *cli.Env, name string) (*invFlags, *flag.FlagSet) {
 	fs := cli.Flags(env, name)
 	f := &invFlags{}
@@ -265,7 +265,7 @@ func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	// On stderr, so json, ocsf and sarif output stays pure (B461).
+	// On stderr, so json, ocsf and sarif output stays pure.
 	fmt.Fprintf(env.Err, "\n%d assets, %d posture findings\n", len(rep.Assets), len(findings))
 	if offInventory > 0 {
 		fmt.Fprintf(env.Err, "%d Kubescape findings are on objects the inventory does not hold and were left out (cigua import kubescape lists them)\n", offInventory)

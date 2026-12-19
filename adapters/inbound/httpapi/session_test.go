@@ -75,7 +75,7 @@ func sessionAPI(t *testing.T, pol *domain.AgentPolicy) (*httptest.Server, *decis
 	return srv, seen
 }
 
-// TestScanAPISessionIdentity (B158, ADR-0044 decision 1): on the Scan API
+// TestScanAPISessionIdentity (ADR-0044 decision 1): on the Scan API
 // the session comes from a signed claim (X-Cigua-Session-Claim), then from
 // the key's task binding; the body's session, or the session attribute of
 // /v1/scan, counts only under sessionSource client. Decisions record the
@@ -126,7 +126,7 @@ func TestScanAPISessionIdentity(t *testing.T) {
 	}
 }
 
-// TestScanAPIParentSession (B235, ADR-0044 amendment): on /v1/toolcall the
+// TestScanAPIParentSession (ADR-0044 amendment): on /v1/toolcall the
 // parent session comes from the signed claim (act). Under a policy with
 // session keys the body's parent_session is ignored and recorded as
 // unsigned; in a key session it counts only if the caller was recorded in
@@ -156,7 +156,7 @@ func TestScanAPIParentSession(t *testing.T) {
 			t.Errorf("%s: parent_source %q, want %q", tt.name, e.ParentSource, tt.want)
 		}
 	}
-	// B303: the decision records the signed parent and the claim's root
+	// The decision records the signed parent and the claim's root
 	// session (txn), for search.
 	if code, _ := do(t, srv, "POST", "/v1/toolcall", "apptok", call(""), "X-Cigua-Session-Claim", vectorParentClaim); code != http.StatusOK {
 		t.Fatalf("a signed parent: %d", code)
@@ -173,7 +173,7 @@ func TestScanAPIParentSession(t *testing.T) {
 	}
 }
 
-// TestPlanSessionIdentity (B235): /v1/plans takes the session as a call
+// TestPlanSessionIdentity: /v1/plans takes the session as a call
 // does, from the signed claim or the key's task binding; the body's session
 // counts only under sessionSource client, and a plan without a session is
 // refused.

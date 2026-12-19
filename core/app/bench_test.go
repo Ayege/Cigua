@@ -98,7 +98,7 @@ func TestRunBench(t *testing.T) {
 	}
 }
 
-// TestRunBenchWindowsLikeTheGuard (B186, S-NRM-5): Bench sends a sample to
+// TestRunBenchWindowsLikeTheGuard (S-NRM-5): Bench sends a sample to
 // the detector in the same windows the guard does, so a long sample is
 // measured as production inspects it, not failed as one oversized call.
 func TestRunBenchWindowsLikeTheGuard(t *testing.T) {
@@ -328,7 +328,7 @@ func TestPercentile(t *testing.T) {
 	}
 }
 
-// B345: the calls a bench run makes are marked as off the live path, so a
+// The calls a bench run makes are marked as off the live path, so a
 // runner does not count them for or against a plugin's health.
 func TestBenchCallsAreOffTheLivePath(t *testing.T) {
 	var live atomic.Int32

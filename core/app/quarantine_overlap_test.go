@@ -11,7 +11,7 @@ import (
 	"github.com/ayege/cigua/core/ports/fakes"
 )
 
-// B560: two quarantines may name one agent (an AgentQuarantine made by hand
+// Two quarantines may name one agent (an AgentQuarantine made by hand
 // beside a runtime or a playbook one, or two resources). The end of one is
 // recorded as that, and agent.release (and the "released" decision) only when
 // no live entry is left, so a SIEM rule that takes the agent as free on a
@@ -230,7 +230,7 @@ func (s *otherReplicaStore) Expire(ctx context.Context, agent string, _ time.Tim
 
 // An end that leaves the release to one queued behind it must not lose the
 // release when that one is not this replica's to record (another replica
-// ended it in the store): the agent is free, so the log says so (B560 audit).
+// ended it in the store): the agent is free, so the log says so.
 func TestReleaseLeftToAnEndAnotherReplicaRecordedIsNotLost(t *testing.T) {
 	st := &otherReplicaStore{}
 	o := newOverlap(&st.sharedQuarantines)
@@ -258,7 +258,7 @@ func TestReleaseLeftToAnEndAnotherReplicaRecordedIsNotLost(t *testing.T) {
 
 // A manual lift whose other holders cannot be read (the shared store was
 // never read) is not claimed as a release either, in the decision log or in
-// what the Scan API audits (B560 audit).
+// what the Scan API audits.
 func TestManualLiftWithUnreadableStoreIsNotARelease(t *testing.T) {
 	st := &flakyStore{listErr: errors.New("api server down")}
 	o := newOverlap(&st.sharedQuarantines)

@@ -31,9 +31,9 @@ func PackageFromCommand(command string, args []string) (domain.PackageRef, bool)
 // reading of each launch (Launch.Packages), when a runner flag the table
 // lacks may or may not take a value (npx --fetch-retries 3 pkg) or npx -c
 // runs a line of its own, so the inventory matches advisories against all
-// of them, not the one the command's author put first (B419 audit). whole
+// of them, not the one the command's author put first. whole
 // is false when the line has more commands or launchers than the reader
-// follows (app.Launches, B561): the packages are then not all it runs.
+// follows (app.Launches): the packages are then not all it runs.
 func PackagesFromCommand(command string, args []string) (refs []domain.PackageRef, whole bool) {
 	if len(args) == 0 { // command given as one string
 		f := strings.Fields(command)

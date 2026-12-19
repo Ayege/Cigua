@@ -130,7 +130,7 @@ func TestGlobMatch(t *testing.T) {
 	}
 }
 
-// B55: the guard reads a route's JSON-RPC protocols from its GatewayPolicy.
+// The guard reads a route's JSON-RPC protocols from its GatewayPolicy.
 func TestGatewayRouteCarries(t *testing.T) {
 	for _, c := range []struct {
 		r    GatewayRoute
@@ -150,7 +150,7 @@ func TestGatewayRouteCarries(t *testing.T) {
 	}
 }
 
-// B444: an input that names a direction is refused unless it is one of the
+// An input that names a direction is refused unless it is one of the
 // four, with an invalid-request error that lists them.
 func TestParseDirection(t *testing.T) {
 	for _, d := range Directions() {
@@ -166,7 +166,7 @@ func TestParseDirection(t *testing.T) {
 	}
 }
 
-// B509: an input that names a protocol is refused unless it is one of the
+// An input that names a protocol is refused unless it is one of the
 // three, with an invalid-request error that lists them.
 func TestParseProtocol(t *testing.T) {
 	for _, p := range Protocols() {

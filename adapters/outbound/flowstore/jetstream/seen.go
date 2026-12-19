@@ -9,7 +9,7 @@ import (
 	"github.com/ayege/cigua/core/ports"
 )
 
-// SeenSessions is a ports.SessionSeenStore on the session bucket (B454): the
+// SeenSessions is a ports.SessionSeenStore on the session bucket: the
 // guard counts a session once across replicas by asking which replica saw it
 // first.
 //
@@ -21,7 +21,7 @@ import (
 // per-message TTL), so the bucket keeps live sessions whatever the TTL. The
 // ids are in the key's MAC only. One agent holds at most
 // Config.SessionMaxPerAgent keys, in an index apart from its session
-// features' so they never crowd those out (B505): past it FirstSeen fails
+// features' so they never crowd those out: past it FirstSeen fails
 // with ports.ErrLimit and the session stays uncounted. During a key
 // rotation a session seen under the previous key is not new.
 type SeenSessions struct {

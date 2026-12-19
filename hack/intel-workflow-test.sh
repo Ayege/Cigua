@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests for .github/workflows/intel.yml (B517). The workflow cannot run here,
+# Tests for .github/workflows/intel.yml. The workflow cannot run here,
 # so its guarantees are checked as text, and the script of the issue step is
 # extracted and run with a stub `gh` for each outcome of the canary steps.
 #   sh hack/intel-workflow-test.sh

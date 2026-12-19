@@ -13,7 +13,7 @@ import (
 	"github.com/ayege/cigua/core/ports/fakes"
 )
 
-// B282: an imported finding takes the first catalog id its tool names (the
+// An imported finding takes the first catalog id its tool names (the
 // rule id, then its tags), or DetectionImported, and always says it was
 // imported, so it cannot pass for one of Cigua's own detectors.
 func TestImportFindings(t *testing.T) {
@@ -24,7 +24,7 @@ func TestImportFindings(t *testing.T) {
 	}
 	for name, tc := range map[string]struct {
 		in       ports.ImportedFinding
-		trust    bool // the operator passed --trust-ids (B617)
+		trust    bool // the operator passed --trust-ids
 		want     domain.DetectionID
 		severity domain.Severity
 		title    string
@@ -34,7 +34,7 @@ func TestImportFindings(t *testing.T) {
 		"tag in the catalog, ids trusted": {in: ports.ImportedFinding{RuleID: "python.pickle.load", Tags: []string{"security", "CG-NOPE-001", "CG-SC-001"},
 			Finding: domain.Finding{Title: "pickle.load on untrusted data"}}, trust: true,
 			want: "CG-SC-001", severity: domain.SeverityCritical, title: "pickle.load on untrusted data"},
-		// B617: by default a log never says which Cigua detection a finding is.
+		// By default a log never says which Cigua detection a finding is.
 		"rule id in the catalog": {in: ports.ImportedFinding{RuleID: "CG-SC-001", Finding: domain.Finding{Severity: domain.SeverityLow}},
 			want: DetectionImported, severity: domain.SeverityLow, title: "CG-SC-001"},
 		"tag in the catalog": {in: ports.ImportedFinding{RuleID: "python.pickle.load", Tags: []string{"security", "CG-NOPE-001", "CG-SC-001"},
@@ -46,7 +46,7 @@ func TestImportFindings(t *testing.T) {
 			want: DetectionImported, severity: domain.SeverityMedium, title: "marshal.loads"},
 		"a source the tool claims is replaced": {in: ports.ImportedFinding{RuleID: "CG-PI-001", Finding: domain.Finding{Source: "guard"}}, trust: true,
 			want: "CG-PI-001", severity: domain.SeverityHigh, title: "Prompt injection"},
-		// B617: a log whose tool is named Cigua is as unsigned as any other.
+		// A log whose tool is named Cigua is as unsigned as any other.
 		"a forged id from a tool named Cigua": {in: ports.ImportedFinding{RuleID: "CG-AG-006", Tool: "Cigua", Finding: domain.Finding{Severity: domain.SeverityCritical}},
 			want: DetectionImported, severity: domain.SeverityCritical, title: "CG-AG-006"},
 	} {
@@ -78,7 +78,7 @@ func TestImportFindings(t *testing.T) {
 	}
 }
 
-// B530: a hardening finding (the importer sets the posture category, as the
+// A hardening finding (the importer sets the posture category, as the
 // Kubescape reader does) with no catalog id takes DetectionImportedPosture, a
 // compliance finding (OCSF 2003), not the vulnerability class of
 // DetectionImported. Another tool's finding keeps DetectionImported, and a
@@ -123,7 +123,7 @@ func TestImportedHardeningFindingsAreCompliance(t *testing.T) {
 				}
 				want := tc.want
 				if trust && want == DetectionImported && tc.in.Finding.Category != domain.CategoryPosture && tc.in.RuleID == "CG-PI-001" {
-					want = "CG-PI-001" // --trust-ids keeps the id a log names (B617)
+					want = "CG-PI-001" // --trust-ids keeps the id a log names
 				}
 				if fs[0].DetectionID != want {
 					t.Errorf("detection %s, want %s", fs[0].DetectionID, want)
@@ -148,7 +148,7 @@ func (i *testImporter) Import(context.Context, io.Reader) ([]ports.ImportedFindi
 	return i.out, i.err
 }
 
-// B533: an imported text is capped on every field (the remediation too) and
+// An imported text is capped on every field (the remediation too) and
 // loses its format characters: a bidirectional override or isolate, a
 // zero-width or tag character reorders or hides what an operator reads in a
 // finding table. A location a Kubernetes object gives, with a long name, is

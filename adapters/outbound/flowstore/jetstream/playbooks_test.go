@@ -28,7 +28,7 @@ const (
 	pbAgent  = "spiffe://x/a"
 )
 
-// B500: during a key rotation an agent acted on under the previous key is
+// During a key rotation an agent acted on under the previous key is
 // not acted on again, and the runs under it count toward the limit; after
 // the grace window only the current key counts.
 func TestPlaybookRunsKeyRotation(t *testing.T) {

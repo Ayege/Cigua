@@ -85,7 +85,7 @@ func TestSuppressionRoutes(t *testing.T) {
 	if code, _ := send(t, srv, http.MethodDelete, "/v1/suppressions/"+id, "atok", ""); code != http.StatusNotFound {
 		t.Fatalf("remove twice: %d", code)
 	}
-	// The refused second removal is not in the log (B129).
+	// The refused second removal is not in the log.
 	if strings.Join(audited, ",") != "alice suppression.create,alice suppression.remove" {
 		t.Fatalf("audit: %v", audited)
 	}

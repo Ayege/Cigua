@@ -150,12 +150,12 @@ func TestCoverageFailingExternalSuiteDecides(t *testing.T) {
 	}
 }
 
-// Scorecards of several releases of one detector (B304): the newest release
+// Scorecards of several releases of one detector: the newest release
 // decides when the running version is unknown (a plugin index entry without
 // `version:`), and among stale scorecards the newest one is named. Before,
 // every release counted as current and the worst of them decided, so
 // coraza-crs read below target from its 0.1.0 scorecard while 0.3.0 ran.
-// B457: an unversioned scorecard ranks after every versioned one that is
+// An unversioned scorecard ranks after every versioned one that is
 // not stale, so the pick is the same in any file order. Before, unversioned
 // A lost to external B, A beat C (both internal, A weaker) and C beat B
 // (newer): a cycle, and the pick depended on the order.
@@ -217,7 +217,7 @@ func TestCoverageNewestReleaseDecides(t *testing.T) {
 	}
 }
 
-// B490: coverage is rated per direction, on what the guard counts there. An
+// Coverage is rated per direction, on what the guard counts there. An
 // id that `detector: auto` pins to a detector that handles only some of the
 // directions the id applies to is rated on the detectors that handle the
 // rest, as the guard counts every detector there: it is not covered at the
@@ -281,7 +281,7 @@ func TestCoverageRatesEachDirection(t *testing.T) {
 	}
 }
 
-// B452: a plugin that is configured but not known to answer (down, or not
+// A plugin that is configured but not known to answer (down, or not
 // asked) is no coverage: its evidence rates as configured only, the id
 // raises CG-POS-021, and a plugin that answers outranks it.
 func TestCoverageConfiguredOnlyIsNotCovered(t *testing.T) {

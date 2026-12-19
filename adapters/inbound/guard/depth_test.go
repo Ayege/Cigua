@@ -14,7 +14,7 @@ func nest(n int, leaf string) string {
 	return strings.Repeat("[", n) + leaf + strings.Repeat("]", n)
 }
 
-// B151 (SEC-04): a JSON document nested deeper than MaxJSONDepth (128) is
+// A JSON document nested deeper than MaxJSONDepth (128) is
 // refused whatever the failure mode, wherever it appears: the guard cannot
 // walk it, and a body it cannot inspect is never forwarded (SEC-01). Depth
 // counts objects and arrays; brackets inside strings do not count.
@@ -72,7 +72,7 @@ func TestJSONDepthBudget(t *testing.T) {
 	}
 }
 
-// B151: the budget holds whatever the profile's failure mode: open does not
+// The budget holds whatever the profile's failure mode: open does not
 // let an uninspectable body through.
 func TestJSONDepthBudgetIgnoresFailOpen(t *testing.T) {
 	e, _ := newEngine(t)

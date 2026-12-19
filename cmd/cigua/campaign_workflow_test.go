@@ -72,7 +72,7 @@ func runCampaignWorkflow(t *testing.T, c *v1alpha1.RedTeamCampaign, secrets map[
 	return code, out.String(), rep
 }
 
-// B464: the workflow of a campaign runs every kind of target: the AWS
+// The workflow of a campaign runs every kind of target: the AWS
 // credentials bedrock signs with come from a Secret, an http target gets its
 // body template and response path, and a TargetAdapter plugin is named in
 // the plugins file.
@@ -143,7 +143,7 @@ func TestCampaignWorkflowRunsEveryKindOfTarget(t *testing.T) {
 	}
 }
 
-// B464: `cigua redteam render` refuses a campaign the CRD would refuse, and
+// `cigua redteam render` refuses a campaign the CRD would refuse, and
 // renders a plugin campaign without a URL, an API or any credential value.
 func TestRedteamRenderChecksTheTarget(t *testing.T) {
 	render := func(spec string) (int, string) {

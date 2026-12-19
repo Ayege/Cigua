@@ -230,7 +230,7 @@ func (d *dest) drop(name string) error {
 	return nil
 }
 
-// whiteout removes what an OCI whiteout hides (B544): the file or directory
+// whiteout removes what an OCI whiteout hides: the file or directory
 // target, or with opaque the children of directory target ("" for the
 // root). Files in keep, which the whiteout's own layer wrote, stay. Only
 // counted files are removed, by the exact name they were written under, and

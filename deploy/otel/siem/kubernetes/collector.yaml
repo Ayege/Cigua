@@ -1,4 +1,4 @@
-# The SIEM collector on Kubernetes (B128), applied with the kustomization one
+# The SIEM collector on Kubernetes, applied with the kustomization one
 # folder up, which puts base.yaml, tls.yaml and the destination files in the
 # ConfigMap cigua-siem-config:
 #   kubectl -n cigua-system apply -k deploy/otel/siem

@@ -9,7 +9,7 @@
 // 2026-12-04): inbound adapters and presenters report facts and never name
 // the labeling API, the label types or the flow store. And it keeps the test
 // helpers out of production code: only test files, and the helpers
-// themselves, import them (ADR-0003, amendment of 2026-12-11, B432).
+// themselves, import them (ADR-0003, amendment of 2026-12-11).
 //
 // It complements the golangci-lint depguard rules so the check also runs
 // without golangci-lint installed. Usage: go run ./hack/arch-lint [-root .]

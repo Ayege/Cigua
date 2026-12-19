@@ -86,7 +86,7 @@ test_default_quorum_is_any_detector if {
 	runtime.decision.action == "block" with input as {"profile": p, "failed_detectors": [], "detections": [{"id": "CG-PI-001", "score": 0.6, "detector": "ml"}]}
 }
 
-# CG-MT-004 (B505): a session past its identity's bound. An identified
+# CG-MT-004: a session past its identity's bound. An identified
 # caller gets the profile's default action (fail closed); the anonymous
 # identity, which every caller without an identity shares, is flagged, so
 # one client's flood does not block the others; a rule for CG-MT-004 sets

@@ -155,7 +155,7 @@ func TestClusterMode(t *testing.T) {
 	}
 }
 
-// B217: the console reads SecurityProfiles, AgentPolicies, GatewayPolicies
+// The console reads SecurityProfiles, AgentPolicies, GatewayPolicies
 // and AgentQuarantines only from the policy namespaces, as the operator does
 // (ADR-0047), so it never shows a policy or quarantine the guard ignores.
 // Default: cigua-system.

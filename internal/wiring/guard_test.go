@@ -181,7 +181,7 @@ func TestOversizedContentFailsClosedWhenADetectorFails(t *testing.T) {
 	}
 }
 
-// Close waits for queued quarantine releases, but not past the limit (B84).
+// Close waits for queued quarantine releases, but not past the limit.
 func TestWaitAtMostReturnsWhenTheWaitEndsOrTheLimitPasses(t *testing.T) {
 	if !waitAtMost(func() {}, time.Second) {
 		t.Fatal("a wait that ends at once reported the limit")
@@ -197,7 +197,7 @@ func TestWaitAtMostReturnsWhenTheWaitEndsOrTheLimitPasses(t *testing.T) {
 	}
 }
 
-// B165: the GatewayPolicy key requireAtJwt reaches the guard's MCP OAuth
+// The GatewayPolicy key requireAtJwt reaches the guard's MCP OAuth
 // policy, and it stays off when the key is absent (RFC 9068 typ check).
 func TestMCPAuthRequireAtJWTIsWired(t *testing.T) {
 	for _, c := range []struct {
@@ -257,7 +257,7 @@ func TestGatewayPolicyRouteKeys(t *testing.T) {
 	if sn.budget["cigua-system/chat"] != 10 || sn.credAud["cigua-system/chat"] != "api.example" {
 		t.Errorf("budget %v credential audiences %v", sn.budget, sn.credAud)
 	}
-	// B55: the guard reads a route's JSON-RPC protocols.
+	// The guard reads a route's JSON-RPC protocols.
 	if got := sn.protocols["apps/mcp"]; len(got) != 1 || got[0] != domain.ProtocolMCP || sn.protocols["chat"] != nil {
 		t.Errorf("protocols %v", sn.protocols)
 	}
@@ -265,7 +265,7 @@ func TestGatewayPolicyRouteKeys(t *testing.T) {
 
 // ADR-0041: shared flow stores replace the memory stores, and the core then
 // hashes without a key of its own (the stores key with the deployment's).
-// Session features go to the shared store too (B24).
+// Session features go to the shared store too.
 func TestSharedFlowStores(t *testing.T) {
 	empty := filepath.Join(t.TempDir(), "plugins.yaml")
 	_ = os.WriteFile(empty, []byte("plugins: []\n"), 0o600)
@@ -316,7 +316,7 @@ func TestSharedFlowStores(t *testing.T) {
 	}
 }
 
-// The plan registry's bounds and TTL come from the options (B79), not only
+// The plan registry's bounds and TTL come from the options, not only
 // the defaults: one agent past its own bound is refused, and the plan lives
 // for the TTL given.
 func TestPlanLimitsAreOptions(t *testing.T) {
@@ -341,7 +341,7 @@ func TestPlanLimitsAreOptions(t *testing.T) {
 	}
 }
 
-// TestPolicyGrants (B237): the AgentPolicy grants in effect, with the
+// TestPolicyGrants: the AgentPolicy grants in effect, with the
 // session each names, for the shared state's counter collector.
 func TestPolicyGrants(t *testing.T) {
 	dir := t.TempDir()

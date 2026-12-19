@@ -1,5 +1,5 @@
 // Package atomicfile replaces files so that a reader, or a restart after a
-// crash, sees the old file or the new one and never a partial one (B479).
+// crash, sees the old file or the new one and never a partial one.
 // Every adapter that rewrites a file of its own goes through it, so the
 // steps cannot drift apart between copies.
 package atomicfile

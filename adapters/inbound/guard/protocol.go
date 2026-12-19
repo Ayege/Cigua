@@ -53,7 +53,7 @@ const (
 )
 
 // MaxJSONDepth bounds how deeply objects and arrays nest in a JSON document
-// the guard reads (SEC-04, B151). No API the guard knows comes near it, the
+// the guard reads (SEC-04). No API the guard knows comes near it, the
 // walkers recurse once per level, and encoding/json alone allows 10,000.
 const MaxJSONDepth = 128
 
@@ -111,7 +111,7 @@ type segment struct {
 	// source is the part kind for the text of a part: what an extractor
 	// read from it, and its bytes as written when they are text too
 	// (ofPart). All of one kind are inspected together, so one instruction
-	// seen both ways is one detection (B413, B468).
+	// seen both ways is one detection.
 	source string
 	// hidden marks extracted text that is invisible when rendered.
 	hidden bool
@@ -129,7 +129,7 @@ type segment struct {
 type toolCall struct {
 	server, tool string
 	args         map[string]any
-	hosted       bool // a provider-run tool the request offers (B154)
+	hosted       bool // a provider-run tool the request offers
 }
 
 // claim identifies one string slot (map key or slice index) in the document.
@@ -151,16 +151,16 @@ type parsed struct {
 	rpcIDs   []any
 	usageIn  int
 	usageOut int
-	// a2aRefs are the A2A contexts and tasks the document names (B209);
-	// a2aListed those a ListTasks reply lists, checked but not bound (B227).
+	// a2aRefs are the A2A contexts and tasks the document names;
+	// a2aListed those a ListTasks reply lists, checked but not bound.
 	a2aRefs, a2aListed []domain.A2ARef
 	// reasoning are the encrypted reasoning items the document carries,
-	// once each (B208).
+	// once each.
 	reasoning     []domain.ReasoningItem
 	reasoningSeen map[domain.ReasoningItem]bool
 	// previousResponse and providerConversation are the provider-held
 	// conversation a Responses request continues; replyID is a Responses
-	// reply's id (B25).
+	// reply's id.
 	previousResponse, providerConversation, replyID string
 	// parts are images, audio and files found in the document. They are
 	// turned into text by the extractor pre-pass (ADR-0014) and inspected
@@ -261,7 +261,7 @@ func rpcClaims(doc any) []map[string]any {
 // unversionedCall reports a document (one message or a batch) with an
 // object that names a method but has no "jsonrpc" member, both by
 // hasMember: a JSON-RPC request to a server that does not check the
-// version (B55).
+// version.
 func unversionedCall(doc any) bool {
 	for _, e := range docMessages(doc) {
 		if m := obj(e); m != nil && hasMember(m, "method") && !hasMember(m, jsonrpcMember) {
@@ -344,7 +344,7 @@ func ptrOf(v any) uintptr { return reflect.ValueOf(v).Pointer() }
 // key, or has a key with a NUL. Parsers disagree on which value wins, so
 // such a body is refused. Keys compare as decoded, protocol keys under Go's
 // case folding (protocolKey). The bytes are read once, without a decoder,
-// since every stream event goes through here (B66): a key written without
+// since every stream event goes through here: a key written without
 // escapes in ASCII is compared in place, any other is decoded first, and an
 // object keeps its keys in a list until it has more than dupListMax. A
 // typical event allocates nothing. On bytes that are not valid JSON it
@@ -383,7 +383,7 @@ func hasDuplicateKeys(body []byte) bool {
 					return false // a key that does not decode
 				}
 				if bytes.IndexByte(k.raw, 0) >= 0 {
-					return true // "name\u0000": some parsers stop at NUL and read "name" (B148)
+					return true // "name\u0000": some parsers stop at NUL and read "name"
 				}
 				var dup bool
 				if keys, dup = top.add(keys, k); dup {
@@ -488,7 +488,7 @@ func readKey(quoted []byte, plain bool) (dupKey, bool) {
 // protocolKeys are field names that clients decode into structs, in lower
 // case. Go's encoding/json matches them case-insensitively (also folding
 // U+017F to s and U+212A to k), with the last match winning, so a case
-// variant of one is a duplicate (B148). Other keys are compared exactly:
+// variant of one is a duplicate. Other keys are compared exactly:
 // user data may hold both "id" and "ID".
 var protocolKeys = func() map[string]string {
 	m := map[string]string{}
@@ -554,7 +554,7 @@ func decodeJSON(body []byte) (any, error) {
 // envelope. Only a constant (isConstant) under one of them is skipped, so
 // the key cannot hide text, and never in a strict walk (walkOpts.strict) or
 // a format with no envelope (strictFormat), where the keys are a tool's, an
-// agent's or an unknown API's own fields (B61).
+// agent's or an unknown API's own fields.
 var structuralKeys = map[string]bool{
 	"model": true, "role": true, "type": true, "object": true, "jsonrpc": true, "method": true,
 	"finish_reason": true, "stop_reason": true, "id": true, "tool_call_id": true, "tool_use_id": true,
@@ -569,7 +569,7 @@ const structuralMax = 64
 
 // strictFormat reports a format with no provider envelope: an unknown JSON
 // API, where no key has a known meaning, so every string is inspected,
-// short structural ones included, buffered or streamed (B61).
+// short structural ones included, buffered or streamed.
 func strictFormat(f Format) bool { return f == FormatJSON }
 
 // isConstant reports whether s under key k is a protocol constant: a short
@@ -599,7 +599,7 @@ var resultTypes = map[string]bool{
 // isResultType reports a block type that holds what a tool returned: one of
 // resultTypes or any Anthropic server-tool result (web_search_tool_result,
 // bash_code_execution_tool_result, tool_search_tool_result, ...), so a
-// server tool added later is never read as the model's text (B437).
+// server tool added later is never read as the model's text.
 func isResultType(ty string) bool {
 	return resultTypes[ty] || strings.HasSuffix(ty, "_tool_result")
 }
@@ -674,7 +674,7 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 		// Decoding as base64 does not prove a payload: a string that does
 		// not decode (a data: URL whose payload is not base64), or a short
 		// one whose bytes are neither text nor a format a sniffer knows, is
-		// inspected as written too (B62). The guard cannot tell text from
+		// inspected as written too. The guard cannot tell text from
 		// payload there, so nothing is written back.
 		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, origin: p.origin})
 	}
@@ -685,7 +685,7 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 // binary one or text/plain (app.SniffMediaType keeps another text type,
 // JSON or XML as declared). A reader renders it, so an element a style hides is
 // in the text it reads: only an extractor that parses HTML tells hidden text
-// from visible (CG-PI-005, B400).
+// from visible (CG-PI-005).
 func markup(data []byte, mediaType string) bool {
 	switch app.SniffMediaType(data, mediaType) {
 	case "text/html", "application/xhtml+xml":
@@ -707,9 +707,9 @@ func knownFormat(b []byte) bool {
 // and text under a binary media type, or in a binary format a sniffer
 // knows, is both, so a label neither hides text from the detectors nor
 // keeps a document (an SVG, an ASCII PDF, an image with long text chunks)
-// from its extractor (B62, B360). HTML (markup) is both too: its hidden
-// elements are an extractor's to find (B400). Bytes that are UTF-16 or UTF-32 text as
-// wideText reads them are a part whose text is inspected decoded (B361);
+// from its extractor. HTML (markup) is both too: its hidden
+// elements are an extractor's to find. Bytes that are UTF-16 or UTF-32 text as
+// wideText reads them are a part whose text is inspected decoded;
 // they are not reported as text, so the callers that read bytes of no known
 // format as written still do. Decoded bytes cannot be written back in
 // place: no setter, so a redaction of them becomes a block.
@@ -723,7 +723,7 @@ func (p *parsed) addDecoded(dir domain.Direction, role, mediaType string, data [
 	if text {
 		p.segments = append(p.segments, seg)
 	} else if wide, ok := wideText(data); ok {
-		// UTF-16 or UTF-32 text is text to a reader that detects it (B361).
+		// UTF-16 or UTF-32 text is text to a reader that detects it.
 		seg.text = wide
 		p.segments = append(p.segments, seg)
 	}
@@ -873,7 +873,7 @@ func isRef(s string) bool {
 // detectors). It reads b as a lenient UTF-8 reader does: Go's encoding/json,
 // the WHATWG TextDecoder and Python's errors="replace" read a byte that is
 // not valid UTF-8 as U+FFFD and go on, so text with a few such bytes is
-// still text (B360). Each such byte counts as not printable.
+// still text. Each such byte counts as not printable.
 //
 // Every decoded payload goes through here, images included, so it stops
 // once more than a tenth of the characters b can hold (one per byte) are
@@ -936,7 +936,7 @@ func wideEncoding(b []byte) (width int, big bool, skip int) {
 // (wideEncoding). It reports whether the result is text: a code unit that
 // is no character (a lone surrogate in UTF-16, a value past U+10FFFF in
 // UTF-32) counts as one that is not printable, and a trailing partial unit
-// is dropped (B361).
+// is dropped.
 func wideText(b []byte) (string, bool) {
 	width, big, skip := wideEncoding(b)
 	if width == 0 {
@@ -1010,7 +1010,7 @@ func (p *parsed) walk(v any, dir domain.Direction, role string, o walkOpts) {
 	if s, ok := v.(string); ok {
 		// A document (or stream event) that is one JSON string: a client
 		// reads it, so it is text. It has no slot to write back into, so a
-		// redaction of it becomes a block (B203, FuzzCanaryReply).
+		// redaction of it becomes a block (FuzzCanaryReply).
 		p.leaf(s, dir, role, nil)
 		return
 	}
@@ -1051,7 +1051,7 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 			case !hasRole && modelItemTypes[ty]:
 				// Responses history items without a role (calls, reasoning)
 				// are the model's: an origin fact, so their text never
-				// explains a value (B155).
+				// explains a value.
 				dir, role, o.origin = domain.DirectionPrompt, "", domain.OriginModel
 			case hasRole && (r == "system" || r == "developer") && !o.authored:
 				dir, role = domain.DirectionPrompt, roleSystem
@@ -1091,7 +1091,7 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				// A remote image or file: never fetched, so unresolved. The
 				// URL itself is still inspected as text. With no declared
 				// type, the block names its kind: a remote image_url is an
-				// image, not a file of no type (B401).
+				// image, not a file of no type.
 				part := domain.Part{Direction: dir, Role: role, MediaType: mediaType, Ref: s}
 				if mediaType == "" {
 					part.Kind = mediaKind
@@ -1134,7 +1134,7 @@ func (p *parsed) parseArgs(v any) map[string]any {
 		return a
 	case string:
 		// A repeated key is read differently by different executors (first
-		// or last wins), so the call is refused (B159, ambiguousArgs).
+		// or last wins), so the call is refused (ambiguousArgs).
 		if hasDuplicateKeys([]byte(a)) && p.argsErr == nil {
 			p.argsErr = errDuplicateKey
 		}
@@ -1144,7 +1144,7 @@ func (p *parsed) parseArgs(v any) map[string]any {
 			return m
 		}
 		if errors.Is(err, errDepth) && p.argsErr == nil {
-			p.argsErr = err // arguments the policy cannot see are refused (B151)
+			p.argsErr = err // arguments the policy cannot see are refused
 		}
 		return map[string]any{"_raw": a}
 	}
@@ -1162,7 +1162,7 @@ func (p *parsed) ambiguousArgs() error {
 
 // decodeNumbers decodes one JSON value from b into v, with numbers as
 // json.Number: an integer above 2^53 keeps its digits in the arguments the
-// policy sees, in the approval hash and in a re-encoded body (B159). As with
+// policy sees, in the approval hash and in a re-encoded body. As with
 // json.Unmarshal, anything but white space after the value is an error.
 // Every document the guard walks is decoded here, so nesting past
 // MaxJSONDepth is refused (errDepth) before anything decodes or walks it.
@@ -1216,7 +1216,7 @@ func (p *parsed) claimToolName(holder map[string]any) {
 // a tool name, the method names the call the policy decides, and it is not
 // a value the call's content supplied (flow control would otherwise see an
 // A2A method in the untrusted message that names it). The rest of the
-// message, ids included, is walked strict (B61).
+// message, ids included, is walked strict.
 func (p *parsed) claimDispatch(m map[string]any) {
 	if m[jsonrpcMember] == "2.0" {
 		p.claimSlot(claim{ptrOf(m), jsonrpcMember})
@@ -1283,7 +1283,7 @@ func (p *parsed) findCalls(v any) {
 			}
 		}
 		if tool := namelessCallTypes[strOf(t["type"])]; tool != "" {
-			// B147: built-in tools carry no name; their action or operation
+			// Built-in tools carry no name; their action or operation
 			// is the arguments.
 			key := ""
 			for _, ak := range []string{"action", "operation", "arguments", "input"} {
@@ -1332,7 +1332,7 @@ func (p *parsed) findCalls(v any) {
 
 // readRequest detects the format of a request and parses it, decoding the
 // body once. contentType is the request's Content-Type: on a route the guard
-// reads as text, a form or binary upload is split for inspection (B150).
+// reads as text, a form or binary upload is split for inspection.
 // rpc is what the route's configuration says about JSON-RPC.
 func readRequest(path, contentType string, rpc jsonRPC, body []byte) (Format, *parsed, error) {
 	if !looksJSON(body) {
@@ -1341,7 +1341,7 @@ func readRequest(path, contentType string, rpc jsonRPC, body []byte) (Format, *p
 			if text, ok := wideText(body); ok && looksJSON([]byte(text)) {
 				// A reader that detects UTF-16 or UTF-32 reads a document
 				// whose structure the guard does not read: refused, as a
-				// reply is (B361, T191). RFC 8259 §8.1 asks for UTF-8.
+				// reply is (T191). RFC 8259 §8.1 asks for UTF-8.
 				return f, nil, errWideJSON
 			}
 			p, err := parseUpload(contentType, body)
@@ -1349,7 +1349,7 @@ func readRequest(path, contentType string, rpc jsonRPC, body []byte) (Format, *p
 		}
 		if len(body) == 0 {
 			// No body on a provider path (a GET that lists or fetches):
-			// nothing to inspect, not malformed JSON (B220). White space
+			// nothing to inspect, not malformed JSON. White space
 			// or a BOM alone is a body, and stays refused.
 			return f, &parsed{format: f}, nil
 		}
@@ -1374,7 +1374,7 @@ func readRequest(path, contentType string, rpc jsonRPC, body []byte) (Format, *p
 		// (B144): a lenient server reads a document from it (Go's
 		// json.Decoder and Jackson ignore what follows the first value,
 		// Python's json reads NaN), with fields that plain text would not
-		// show the guard (B59).
+		// show the guard.
 		return f, nil, errMalformed
 	}
 	f := rpc.of(formatOf(path, body, doc))
@@ -1386,7 +1386,7 @@ func readRequest(path, contentType string, rpc jsonRPC, body []byte) (Format, *p
 	}
 	if rpc.on && unversionedCall(doc) {
 		// A server that does not require the member would run it, while
-		// the guard would read generic JSON and record no call (B55).
+		// the guard would read generic JSON and record no call.
 		return f, nil, errEnvelope
 	}
 	p, err := parseDoc(f, doc)
@@ -1418,7 +1418,7 @@ func parseDoc(f Format, doc any) (*parsed, error) {
 }
 
 // jsonLines reads a request body of JSON lines (NDJSON) on a route with no
-// JSON format, under every reading a server may give it (B59): each line
+// JSON format, under every reading a server may give it: each line
 // as a request document, since a reader may take only the first line (Go's
 // json.Decoder, Jackson) or every line, and the raw text. A line that
 // claims JSON-RPC is refused: its tool call would be read as generic JSON.
@@ -1506,7 +1506,7 @@ func (p *parsed) requestDoc(doc any) {
 		}
 		// Results of provider-run tools replayed in history are tool
 		// results, before the role-less item they sit in is read as the
-		// model's (B154, B155).
+		// model's.
 		p.hostedResults(doc)
 		if root != nil && protocolOf(f) == domain.ProtocolLLMChat {
 			p.hostedTools(root)
@@ -1517,7 +1517,7 @@ func (p *parsed) requestDoc(doc any) {
 }
 
 // walkRoot walks a decoded document. A document that is one JSON string is
-// text its reader decodes (B149): it is inspected like any other string, and
+// text its reader decodes: it is inspected like any other string, and
 // a redaction rewrites the document.
 func (p *parsed) walkRoot(doc any, dir domain.Direction, role string, o walkOpts) {
 	if s, ok := doc.(string); ok {
@@ -1539,10 +1539,10 @@ func textDoc(dir domain.Direction, body []byte) (*parsed, error) {
 
 // addJSONText adds the strings of text that is one JSON document, or one per
 // line (NDJSON), as segments: a reader that decodes it sees "ignore" as
-// "ignore", so escapes in the raw bytes must not hide it (B149). The raw text
+// "ignore", so escapes in the raw bytes must not hide it. The raw text
 // is inspected by the caller. Decoded strings get no setter: they cannot be
 // written back, so a redaction of them blocks. Text that is not JSON adds
-// nothing; JSON nested past the budget is an error (B151).
+// nothing; JSON nested past the budget is an error.
 func (p *parsed) addJSONText(dir domain.Direction, text []byte) error {
 	b := bytes.TrimSpace(bytes.TrimPrefix(text, utf8BOM))
 	if len(b) == 0 || (b[0] != '{' && b[0] != '[' && b[0] != '"') {
@@ -1572,7 +1572,7 @@ func (p *parsed) addJSONText(dir domain.Direction, text []byte) error {
 }
 
 // hostedTools turns the provider-run tools a request offers that can send
-// data out into calls for AgentPolicy and flow control (B154). The
+// data out into calls for AgentPolicy and flow control. The
 // provider runs them before the guard sees a call, so the request is the
 // last point to decide. Tools that send nothing out (code execution, file
 // search) and client tools are not listed.
@@ -1674,7 +1674,7 @@ func parseResponse(f Format, body []byte) (*parsed, error) {
 	if chunks, ok := doc.([]any); ok && (f == FormatGemini || strictFormat(f) && geminiChunks(chunks)) {
 		// streamGenerateContent without alt=sse: one array of stream chunks,
 		// whose text the client joins. On a route of no known format the
-		// chunks' shape says so, as each event's does in an SSE stream (B69).
+		// chunks' shape says so, as each event's does in an SSE stream.
 		if len(chunks) > maxStreamEvents {
 			return nil, errStreamEvents
 		}
@@ -1755,7 +1755,7 @@ func (p *parsed) responseDoc(doc any) {
 // hostedResultFields are the fields that hold what a tool returned, by the
 // type of the object that holds them: an OpenAI Responses call item, for a
 // tool the provider runs, and a Cohere citation source, which repeats a
-// tool's output or a document with their own fields (B61).
+// tool's output or a document with their own fields.
 var hostedResultFields = map[string][]string{
 	"mcp_call":              {"output", "error"},
 	"file_search_call":      {"results"},
@@ -1765,7 +1765,7 @@ var hostedResultFields = map[string][]string{
 }
 
 // hostedResults labels what provider-run tools returned inside a reply as
-// tool results (B154): Anthropic result blocks (web search and fetch, code
+// tool results: Anthropic result blocks (web search and fetch, code
 // execution, MCP), the result fields of Responses call items, Cohere
 // citation sources and Gemini grounding chunks. The provider already ran
 // the tool, so this cannot stop that call; labelling its output untrusted
@@ -1826,7 +1826,7 @@ func (p *parsed) addUsage(u map[string]any) {
 
 // usageFields name the token counts of a usage object, whatever the
 // provider calls them. Every token a provider bills counts for the budget
-// and the cost (B67): prompt-cache reads and writes, which Anthropic and
+// and the cost: prompt-cache reads and writes, which Anthropic and
 // Bedrock report beside the input instead of in it, Gemini's thinking and
 // tool-use prompt tokens, and Ollama's counts, which sit at the root of its
 // reply. Counts that are part of another are not listed: Gemini's
@@ -1890,7 +1890,7 @@ func isSSE(contentType string, body []byte) bool {
 }
 
 // sseLines splits an event stream into lines. WHATWG ends a line with CRLF,
-// LF or a bare CR; browsers and SDKs read all three (B145).
+// LF or a bare CR; browsers and SDKs read all three.
 func sseLines(b []byte) [][]byte {
 	var out [][]byte
 	start := 0
@@ -1920,12 +1920,12 @@ func sseEvents(body []byte) [][]byte {
 		}
 		doc = sseDoc{}
 	}
-	// WHATWG: one leading BOM is ignored (B145).
+	// WHATWG: one leading BOM is ignored.
 	for _, line := range sseLines(bytes.TrimPrefix(body, utf8BOM)) {
 		// Only an empty line ends an event: a line of spaces is a field
 		// named by its spaces, which a client ignores. Ending the event
 		// there would split a JSON document into fragments that are read
-		// as raw text, with their escapes undecoded (B203).
+		// as raw text, with their escapes undecoded.
 		if len(line) == 0 {
 			flush()
 			continue
@@ -2113,7 +2113,7 @@ func newStream(f Format) *stream {
 // maxStreamEvents bounds the events of one response: the reply limit at its
 // default (8 MiB) in events of minEventBytes, 131,072. It is a bound on the
 // guard's work, which has a cost per event whatever its size, not a policy
-// choice, so a profile cannot change it (B65). No model stream comes near
+// choice, so a profile cannot change it. No model stream comes near
 // it: a token event with its envelope is larger than 64 bytes in every
 // provider format, so a real stream reaches the byte limit first. Empty
 // events and frames count, since each is read and dispatched too.
@@ -2223,10 +2223,10 @@ func (s *stream) event(ev any) {
 		p.responseDoc(ev)
 		return
 	}
-	p.hostedResults(ev) // B154: provider-run tool results in the event
+	p.hostedResults(ev) // Provider-run tool results in the event
 	m := obj(ev)
 	if m["contentBlockDelta"] == nil {
-		// B208: whole reasoning items and redacted blocks. A Converse delta
+		// Whole reasoning items and redacted blocks. A Converse delta
 		// carries fragments of one, joined below.
 		p.addReasoning(ev)
 	}
@@ -2258,7 +2258,7 @@ func (s *stream) event(ev any) {
 			tm := obj(tc)
 			fn, argsKey := obj(tm["function"]), "arguments"
 			if fn == nil {
-				fn, argsKey = obj(tm["custom"]), "input" // B147: {"type":"custom","custom":{name,input}}
+				fn, argsKey = obj(tm["custom"]), "input" // {"type":"custom","custom":{name,input}}
 			}
 			sc := s.call("chat/" + ci + "/" + strconv.Itoa(intOf(tm["index"])))
 			s.fragment(sc, fn, "name", argsKey)
@@ -2288,7 +2288,7 @@ func (s *stream) event(ev any) {
 			p.claimSlot(claim{ptrOf(d), "partial_json"})
 		}
 		if sg, ok := str(d["signature"]); ok && strOf(d["type"]) == "signature_delta" {
-			s.reasoningFragment("block/"+idx, domain.ReasoningThinking, sg) // B208: a thinking block's signature
+			s.reasoningFragment("block/"+idx, domain.ReasoningThinking, sg) // A thinking block's signature
 		}
 	}
 	// Bedrock ConverseStream: a tool use starts with its name in
@@ -2311,7 +2311,7 @@ func (s *stream) event(ev any) {
 				s.call(block).args.WriteString(in)
 				p.claimSlot(claim{ptrOf(tu), "input"})
 			}
-			// B243: a reasoning block's signature or redacted content.
+			// A reasoning block's signature or redacted content.
 			if sg, ok := str(rc["signature"]); ok {
 				s.reasoningFragment(block, domain.ReasoningConverseSignature, sg)
 			}
@@ -2378,9 +2378,9 @@ func (s *stream) fragment(sc *streamCall, fn map[string]any, nameKey, argsKey st
 
 // collect concatenates every unclaimed string by JSON path, so text split
 // over any number of events is inspected as the client will see it. An event
-// that is one JSON string is text at the root path (B149). Constants are
+// that is one JSON string is text at the root path. Constants are
 // skipped as in a buffered reply of the format: only in a provider's
-// envelope (B61).
+// envelope.
 func (s *stream) collect(v any, path string) {
 	p := s.p
 	switch t := v.(type) {

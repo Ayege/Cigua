@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestParseEgressDestination (B206): plain host entries read as before; a
+// TestParseEgressDestination: plain host entries read as before; a
 // scoped entry keeps its path prefix and required query values; an entry
 // that could be read two ways is refused. Expected values are hand-built.
 func TestParseEgressDestination(t *testing.T) {

@@ -20,7 +20,7 @@ import (
 // reproductions of prompts, so only approver keys see their content; a
 // query key sees the metadata. Only an approver key may review, never the
 // reporter's own case. A case whose quorum asks for two reviewers stays
-// pending after the first accept, with the accept in its approvals (B281).
+// pending after the first accept, with the accept in its approvals.
 // Reports and reviews are audited (refused when the audit log is set and
 // unavailable).
 

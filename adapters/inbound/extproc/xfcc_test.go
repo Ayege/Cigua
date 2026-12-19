@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// B189 (S-ID-3): XFCC is read per Envoy's grammar (configuration/http/
+// XFCC is read per Envoy's grammar (configuration/http/
 // http_conn_man/headers, Envoy v1.40.2): elements split on ",", pairs on ";",
 // a value with "," ";" or "=" is double-quoted, a quote inside it is \". The
 // last element is the one the nearest proxy appended. An element with more

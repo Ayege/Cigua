@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# User saved views (B253): the views value renders one cigua-views ConfigMap
+# User saved views: the views value renders one cigua-views ConfigMap
 # that the console and the store both mount and load with -views-file, and
 # nothing when it is empty. Needs helm and python3.
 set -euo pipefail

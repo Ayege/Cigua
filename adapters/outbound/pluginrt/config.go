@@ -53,12 +53,12 @@ type PluginSpec struct {
 	ShadowPercent int `json:"shadowPercent,omitempty"`
 	// Sandbox bounds an image-based scanner (user, memory, CPUs, PIDs, /tmp
 	// size): run by the local container runtime, or as a Job in the cluster,
-	// where the PID limit is the node's (B274).
+	// where the PID limit is the node's.
 	Sandbox Sandbox `json:"sandbox,omitempty"`
 	// MaxInputBytes is a Detector's size budget: the largest content it
 	// answers within its deadline (default app.WindowBytes, the largest
 	// content the guard sends in one call). A timeout on larger content is
-	// the input's doing and never degrades the plugin (B181).
+	// the input's doing and never degrades the plugin.
 	MaxInputBytes int `json:"maxInputBytes,omitempty"`
 }
 

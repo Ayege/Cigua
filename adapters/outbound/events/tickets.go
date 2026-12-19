@@ -32,7 +32,7 @@ const ciguaLabel = "cigua"
 
 // githubMarker finds the ticket key in a GitHub issue body, where it is an
 // HTML comment (GitHub does not render it): a label per ticket would pile
-// up in the repository (B323).
+// up in the repository.
 var githubMarker = regexp.MustCompile(`<!-- (cigua-alert-[0-9a-f]{16}) -->`)
 
 // GitHub lookup bounds. Every attempt of one firing carries the firing's

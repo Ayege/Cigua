@@ -94,7 +94,7 @@ func checkReasoning(g *Guard, model string) guard.Outcome {
 	return g.Engine.Request(context.Background(), guard.Meta{Path: "/v1/responses", Agent: "spiffe://acme/bot", Session: "task-1"}, []byte(withItem(model)))
 }
 
-// TestReasoningBindingEndToEnd (B208, ADR-0049): through the local proxy
+// TestReasoningBindingEndToEnd (ADR-0049): through the local proxy
 // with the real catalog, an encrypted reasoning item the upstream issued
 // for gpt-5 (reply model "gpt-5-2026-08-07") passes when the same session
 // sends it back to gpt-5, and is flagged CG-AG-009 when it is sent to
@@ -129,7 +129,7 @@ func TestReasoningBindingEndToEnd(t *testing.T) {
 	}
 }
 
-// B227: with a shared reasoning store (-flow-store=jetstream), an item one
+// With a shared reasoning store (-flow-store=jetstream), an item one
 // guard replica issued is known to another replica and to a restarted one,
 // because the store, not each process, keys the hashes. With per-process
 // keys the second guard flagged it.

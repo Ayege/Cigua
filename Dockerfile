@@ -22,7 +22,7 @@ RUN mkdir -p /out && \
 FROM gcr.io/distroless/static-debian12:nonroot AS cigua
 COPY --from=build /out/cigua /out/cigua-guard /out/cigua-operator /out/cigua-broker /out/cigua-agent-config-scanner /usr/local/bin/
 # Published Bench scorecards for the console's coverage view (ADR-0025) and
-# coverage ratings (`cigua coverage`, the operator's policy review, B308).
+# coverage ratings (`cigua coverage`, the operator's policy review).
 COPY bench/scorecards /usr/share/cigua/scorecards
 # The plugin index: which ids each plugin covers, for coverage ratings.
 COPY plugins/index.yaml /usr/share/cigua/plugins/index.yaml

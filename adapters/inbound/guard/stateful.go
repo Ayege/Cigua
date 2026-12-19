@@ -7,7 +7,7 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// Conversations the provider holds (B25, ADR-0036 amendment). With the
+// Conversations the provider holds (ADR-0036 amendment). With the
 // OpenAI Responses API (and Open Responses) a request may name its
 // previous_response_id, or a Conversations API id, and send only the new
 // turn: there is no history to fingerprint, and a payload split across turns

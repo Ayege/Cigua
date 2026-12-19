@@ -123,7 +123,7 @@ func TestCompressedResponseIsInspected(t *testing.T) {
 	}
 }
 
-// B64: a reply over Decode.MaxBytes is refused when it arrives identity
+// A reply over Decode.MaxBytes is refused when it arrives identity
 // encoded, the way one that decodes past the limit is (413, the same
 // reason), whatever the failure mode. A reply of exactly the limit passes.
 func TestOversizedReplyIsRefusedLikeAnEncodedOne(t *testing.T) {
@@ -157,7 +157,7 @@ func TestOversizedReplyIsRefusedLikeAnEncodedOne(t *testing.T) {
 	}
 }
 
-// B317: a request has one limit, Decode.MaxRequestBytes, as received and as
+// A request has one limit, Decode.MaxRequestBytes, as received and as
 // decoded, apart from the reply limit, so an adapter that reads a body raw
 // cannot pass more than one that arrives encoded.
 func TestRequestHasOneLimit(t *testing.T) {

@@ -206,7 +206,7 @@ func TestDecodeDockerConfigHelpers(t *testing.T) {
 	}
 }
 
-// TestOCIIdentityTokens (B545): an identity token, from a credential helper
+// TestOCIIdentityTokens: an identity token, from a credential helper
 // (user name "<token>", as ACR's) or an auths entry's identitytoken, is a
 // refresh token. It is exchanged at the registry's token service with an
 // OAuth2 POST (grant_type=refresh_token, Docker registry token spec), in

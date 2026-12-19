@@ -127,7 +127,7 @@ func audience(aud string) func(string) Route {
 	return routesWith(func(_ string, r *Route) { r.Credential.Audience = aud })
 }
 
-// B366: each call of the Engine resolves its route once, so a configuration
+// Each call of the Engine resolves its route once, so a configuration
 // reloaded during the call cannot give it the protocols, MCP authorization,
 // credential audience and profile of two configurations. A windowed stream
 // resolves it when it starts, for every window and the final pass.
@@ -173,7 +173,7 @@ func TestEachCallResolvesItsRouteOnce(t *testing.T) {
 	}
 }
 
-// B552: a reply the client gets in place of the upstream's (a redaction, a
+// A reply the client gets in place of the upstream's (a redaction, a
 // block, a refusal of an unreadable reply) goes without the reply's digest
 // and checksum headers, which describe the upstream's bytes; a reply
 // forwarded unchanged keeps them.

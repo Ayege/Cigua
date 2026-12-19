@@ -28,12 +28,12 @@ func (d *decisionLog) PublishDecisions(_ context.Context, es ...domain.DecisionE
 	return nil
 }
 
-// FuzzReceive posts arbitrary CloudEvents to the worker's receiver (B263):
+// FuzzReceive posts arbitrary CloudEvents to the worker's receiver:
 // the body, its content type (structured or binary mode) and the Ce-Type and
 // Ce-Source headers come from the broker, so from any sender that can
 // publish to it. The receiver must not panic, must answer 202 or 400 (the
 // fakes never fail, so a 500 is a malformed event the broker would retry),
-// and everything it stores or publishes must already be capped (B174). The
+// and everything it stores or publishes must already be capped. The
 // seed corpus in testdata/fuzz/FuzzReceive holds one event of each type in
 // both modes.
 func FuzzReceive(f *testing.F) {

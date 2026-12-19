@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The SIEM collector manifest on kind (B128): applies deploy/otel/siem
+# The SIEM collector manifest on kind: applies deploy/otel/siem
 # (kubectl apply -k) with a throwaway CA and the Elastic destination, then
 # checks what the manifest promises:
 #   - the collector serves the events port over TLS only, with the Service's

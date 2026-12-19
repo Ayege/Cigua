@@ -38,7 +38,7 @@ type Receiver struct {
 	// (ADR-0028). They are never re-forwarded to Publisher, which would loop.
 	Findings  ports.FindingPublisher
 	Decisions ports.DecisionPublisher
-	// Log receives the scanners that failed in a requested scan (B519);
+	// Log receives the scanners that failed in a requested scan;
 	// nil logs to slog.Default.
 	Log *slog.Logger
 }
@@ -132,7 +132,7 @@ func (rc *Receiver) scan(ctx context.Context, ev event) error {
 	if len(rep.FailedScanners) > 0 {
 		// ScanArtifact records a scan_failed decision; a retry would fail
 		// the same way and publish the other scanners' findings again, so
-		// the request is retried only when that record fails (B519).
+		// the request is retried only when that record fails.
 		log := rc.Log
 		if log == nil {
 			log = slog.Default()
@@ -165,8 +165,8 @@ func (rc *Receiver) scannerOutput(ctx context.Context, ev event) error {
 			f.ID = rc.IDs.NewID()
 		}
 		f.Time = now
-		// A scanner's output names what it scanned (B174), and its texts lose
-		// their format characters as an import's do (B533).
+		// A scanner's output names what it scanned, and its texts lose
+		// their format characters as an import's do.
 		*f = app.CleanFindingText(*f).Capped()
 	}
 	if rc.Publisher == nil || len(fs) == 0 {
@@ -185,7 +185,7 @@ func (rc *Receiver) storeFinding(ctx context.Context, ev event) error {
 		return badEvent{err}
 	}
 	// Cleaned as an import and capped as the core sinks cap it: the sender
-	// may be old or forged (B174, B533).
+	// may be old or forged.
 	return rc.Findings.Publish(ctx, app.CleanFindingText(f).Capped())
 }
 
@@ -198,7 +198,7 @@ func (rc *Receiver) storeDecision(ctx context.Context, ev event) error {
 	if err := json.Unmarshal(ev.Data, &d); err != nil || d.ID == "" || d.Time.IsZero() {
 		return badEvent{fmt.Errorf("decision event needs an id and a time: %v", err)}
 	}
-	return rc.Decisions.PublishDecisions(ctx, d.Capped()) // as storeFinding (B174)
+	return rc.Decisions.PublishDecisions(ctx, d.Capped()) // as storeFinding
 }
 
 // badEvent marks a malformed event: 400, so the broker does not retry it.

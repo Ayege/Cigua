@@ -9,7 +9,7 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 )
 
-// B274: with -scanner-namespace the worker runs its Scanner plugins as Jobs
+// With -scanner-namespace the worker runs its Scanner plugins as Jobs
 // and refuses one that cannot run sandboxed; without it they run in process.
 func TestScannerRunner(t *testing.T) {
 	kc := filepath.Join(t.TempDir(), "kubeconfig")

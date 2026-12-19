@@ -70,7 +70,7 @@ func TestModelLabelCardinalityIsBounded(t *testing.T) {
 	}
 }
 
-// TestRouteLabelIsCapped (B174): extproc takes the route from x-cigua-route
+// TestRouteLabelIsCapped: extproc takes the route from x-cigua-route
 // or :authority, so a client can choose it. The verdict and token metrics
 // carry it capped by domain.CapField. Cardinality stays open as B57.
 func TestRouteLabelIsCapped(t *testing.T) {
@@ -153,7 +153,7 @@ func TestModelComesFromProviderPathsOnly(t *testing.T) {
 		t.Errorf("bedrock model %q, want m7", out.Model)
 	}
 	// The reply follows the request's format: a JSON-RPC reply on a
-	// provider path names no model either (B56).
+	// provider path names no model either.
 	for _, f := range []Format{FormatMCP, FormatA2A} {
 		out := e.Response(context.Background(), Meta{Path: "/mcp/model/m7/invoke"}, f, "application/json", []byte(`{"jsonrpc":"2.0","id":1,"result":{}}`))
 		if out.Model != "" {
@@ -189,7 +189,7 @@ func scoreSeries(t *testing.T, reg *prometheus.Registry) map[string][2]float64 {
 	return out
 }
 
-// TestDetectionScoreHistogram (B280): every score a detector reports is
+// TestDetectionScoreHistogram: every score a detector reports is
 // observed per catalog id and route, whether it fired or not, so a shift of
 // the distribution shows before the verdicts change. An id outside the
 // catalog is "other", and so is every route after MaxScoreRoutes (T202).

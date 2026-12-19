@@ -18,7 +18,7 @@ import (
 	"github.com/ayege/cigua/plugins/toy-detector/toy"
 )
 
-// TestFixturesNameCatalogIDs (B411): the kit runs a fixture only for an id a
+// TestFixturesNameCatalogIDs: the kit runs a fixture only for an id a
 // plugin claims, and a plugin may claim only catalog ids, so a fixture whose
 // id, direction or expectation is mistyped would never run. Every embedded
 // fixture names a catalog id, a direction that id is evaluated in, and

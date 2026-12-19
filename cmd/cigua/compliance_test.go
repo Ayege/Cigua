@@ -98,7 +98,7 @@ func TestComplianceReportSignedAndVerified(t *testing.T) {
 	}
 }
 
-// B210: the catalog and the compliance commands show the OWASP Top 10 for
+// The catalog and the compliance commands show the OWASP Top 10 for
 // LLM Applications 2026 next to 2025, and ATLAS ids as of ATLAS 2026.11.
 func TestCatalogShowsOWASP2026(t *testing.T) {
 	code, out := runCLI(t, "catalog", "--json")

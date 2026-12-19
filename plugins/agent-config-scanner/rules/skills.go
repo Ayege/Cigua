@@ -89,7 +89,7 @@ func scanInstructions(path string, b []byte, kind string) []Finding {
 	out = append(out, matchUnquoted(path, b, hiddenInstruction, "CG-SC-007", sevHigh, "hidden instruction: ")...)
 	out = append(out, revealed(path, b, "CG-SC-007", sevHigh, "hidden instruction: ")...)
 	if kind == "prompt" {
-		// Every placeholder: delimited ones before cannot hide a raw one (B199).
+		// Every placeholder: delimited ones before cannot hide a raw one.
 		var c collector
 		lines := lineCounter{b: b}
 		cached, delimited := -1, false // whether the line starting at cached is delimited

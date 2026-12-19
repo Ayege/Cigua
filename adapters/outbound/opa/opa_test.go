@@ -10,7 +10,7 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// TestDecideRequiresAction (B173, S-REGO-6): a rule output with no "action",
+// TestDecideRequiresAction (S-REGO-6): a rule output with no "action",
 // or an action that is not one of the known names, is a block whose reason
 // names the rule and its package. It never decodes as allow (the zero
 // Action), whatever "allowed" says.
@@ -81,7 +81,7 @@ func TestBundleUnitTests(t *testing.T) {
 	}
 }
 
-// TestCoverageCountsPolicyFilesOnly (B295): Test reports the lines of each
+// TestCoverageCountsPolicyFilesOnly: Test reports the lines of each
 // policy file its tests evaluated; a test file is not counted, and the
 // total is the sum of the files. testdata/coverage has one rule its test
 // evaluates and one it never reaches.

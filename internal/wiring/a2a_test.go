@@ -21,7 +21,7 @@ spec:
   allowedPeers: ["spiffe://acme/peer"]
 `
 
-// TestA2ABindingEndToEnd (B209): with the real catalog and Rego bundle, a
+// TestA2ABindingEndToEnd: with the real catalog and Rego bundle, a
 // context alice opened is refused to bob with a CG-AG-005 finding; with
 // -a2a-bind=false it is not.
 func TestA2ABindingEndToEnd(t *testing.T) {
@@ -67,7 +67,7 @@ func TestA2ABindingEndToEnd(t *testing.T) {
 	}
 }
 
-// TestA2ADelegatesEndToEnd (B227, ADR-0048 amendment 3): an AgentPolicy's
+// TestA2ADelegatesEndToEnd (ADR-0048 amendment 3): an AgentPolicy's
 // a2a.delegates, loaded from its YAML, let the listed identities use the
 // contexts its agents own; the use is a searchable a2a_delegated decision,
 // and an identity it does not list is still refused.

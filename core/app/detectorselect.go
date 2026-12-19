@@ -9,7 +9,7 @@ import (
 	"github.com/ayege/cigua/core/ports"
 )
 
-// SelectDetectors resolves `detector: auto` (B260): each rule of in.Profile
+// SelectDetectors resolves `detector: auto`: each rule of in.Profile
 // that asks for it is pinned to the source with the best Bench evidence for
 // its id (bestEvidence, as coverage ranks them) among those that implement
 // the id and have a scorecard for it whose p95 latency fits the profile's

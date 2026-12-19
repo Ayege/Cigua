@@ -84,7 +84,7 @@ func TestQuarantineRequeuesAtExpiry(t *testing.T) {
 	}
 }
 
-// B193 (S-OP-1, S-OP-2): Cigua objects count only in the policy namespaces
+// Cigua objects count only in the policy namespaces
 // (by default the operator's own). A tenant who can create objects in their
 // namespace cannot change guard decisions or quarantine other teams' pods.
 func TestOperatorHonoursPolicyNamespacesOnly(t *testing.T) {

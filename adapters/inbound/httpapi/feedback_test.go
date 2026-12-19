@@ -57,7 +57,7 @@ func TestFeedbackRoutes(t *testing.T) {
 	if code, _ := send(t, srv, http.MethodPost, "/v1/feedback/fb-none/review", "atok", `{"accept":true}`); code != http.StatusNotFound {
 		t.Fatalf("unknown case: %d", code)
 	}
-	// CG-PI-001 is of high severity: two approvers must accept (B281).
+	// CG-PI-001 is of high severity: two approvers must accept.
 	code, m = send(t, srv, http.MethodPost, "/v1/feedback/"+id+"/review", "atok", `{"accept":true}`)
 	if q, _ := m["quorum"].(map[string]any); code != http.StatusOK || m["status"] != "pending" || q["reviewers"] != float64(2) ||
 		m["approvals"].([]any)[0].(map[string]any)["reviewer"] != "alice" {
@@ -74,7 +74,7 @@ func TestFeedbackRoutes(t *testing.T) {
 		t.Fatalf("review a decided case: %d", code)
 	}
 
-	// Reporters cannot review their own case: acting on yourself is 403 (B314).
+	// Reporters cannot review their own case: acting on yourself is 403.
 	_, m = send(t, srv, http.MethodPost, "/v1/feedback", "btok", body)
 	if code, _ := send(t, srv, http.MethodPost, "/v1/feedback/"+m["id"].(string)+"/review", "btok", `{"accept":true}`); code != http.StatusForbidden {
 		t.Fatalf("self review: %d", code)
@@ -84,7 +84,7 @@ func TestFeedbackRoutes(t *testing.T) {
 	}
 }
 
-// TestFeedbackMassFalsePositivesOverTheAPI (B281): a query key files a burst
+// TestFeedbackMassFalsePositivesOverTheAPI: a query key files a burst
 // of false-positive reports on one medium-severity id. One approver's
 // accepts leave every case pending, and the listing says why; a second
 // approver's accept decides.

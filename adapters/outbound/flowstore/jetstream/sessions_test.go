@@ -33,7 +33,7 @@ func TestSessionsPerAgentContract(t *testing.T) {
 	})
 }
 
-// B505: one agent holds at most SessionMaxPerAgent first-seen keys; past
+// One agent holds at most SessionMaxPerAgent first-seen keys; past
 // it FirstSeen refuses with ErrLimit and records nothing, another agent is
 // not held by it, and a seen session is still told it was seen.
 func TestSessionsSeenPerAgent(t *testing.T) {
@@ -64,7 +64,7 @@ func TestSessionsSeenPerAgent(t *testing.T) {
 	}
 }
 
-// B505: a full session bucket drops its least recently written records
+// A full session bucket drops its least recently written records
 // (DiscardOld) instead of refusing every write, so a full bucket no longer
 // turns session assessment off for every agent; the other buckets still
 // refuse new records (DiscardNew), which fail closed. A bucket made before
@@ -102,7 +102,7 @@ func TestFullSessionBucketDropsOldest(t *testing.T) {
 	}
 }
 
-// B505: an identity that opens sessions without end is held to its own
+// An identity that opens sessions without end is held to its own
 // bound, so it cannot push another identity's session out of a bucket of
 // bounded size, and that session's escalation still trips CG-MT-001.
 // Without the bound the flood filled the bucket and, with the oldest
@@ -149,7 +149,7 @@ func TestSessionsSeenContract(t *testing.T) {
 	})
 }
 
-// B454: during a key rotation a session first seen under the previous key
+// During a key rotation a session first seen under the previous key
 // is not new; after the grace window only the current key counts.
 func TestSessionsSeenKeyRotation(t *testing.T) {
 	ctx := context.Background()
@@ -332,7 +332,7 @@ func TestSessionRecordExpiresInNATS(t *testing.T) {
 	}
 }
 
-// B24: a crescendo whose turns alternate between two guard replicas trips
+// A crescendo whose turns alternate between two guard replicas trips
 // CG-MT-001 on its third suspicious turn, as on one replica. With each
 // replica's own memory store (the wiring before B24) neither replica saw
 // more than two turns, and it never tripped.

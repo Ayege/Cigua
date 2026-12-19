@@ -1,4 +1,4 @@
-# The SIEM collector on Kubernetes (B128): kubernetes/collector.yaml, with the
+# The SIEM collector on Kubernetes: kubernetes/collector.yaml, with the
 # collector configs in this folder as the ConfigMap cigua-siem-config. Apply
 # in Cigua's namespace after creating the Secrets cigua-siem-tls and
 # cigua-siem-env (README.md, "On Kubernetes"):

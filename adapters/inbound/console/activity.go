@@ -461,7 +461,7 @@ func sayEvent(kind, action, agent, actor, tool, server, route, detector string, 
 			e.Says = append(e.Says, ag)
 		}
 	case evQuarEnd:
-		// One of several quarantines ended: the agent is not released (B560).
+		// One of several quarantines ended: the agent is not released.
 		e.Says = []Phrase{{Text: "One quarantine of "}, thisAgent(self, ag), {Text: " ended; another still holds it"}}
 	case evPlayRun:
 		e.Says = []Phrase{{Text: "A response playbook acted on "}, thisAgent(self, ag)}

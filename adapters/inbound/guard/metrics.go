@@ -63,11 +63,10 @@ type Metrics struct {
 	// shared store cannot be read and the last list read stands; expire,
 	// when an expired stored entry could not be ended; audit, when the
 	// audit log refused the record of a release by expiry). None lifts a
-	// quarantine (B80).
+	// quarantine.
 	QuarantineErrors *prometheus.CounterVec
 	// QuarantineHold is 1 while the guard holds the traffic of every agent
-	// identity because it has not read the shared quarantine store yet
-	// (B80, B344).
+	// identity because it has not read the shared quarantine store yet.
 	QuarantineHold prometheus.Gauge
 	// PlaybookRuns counts triggered response playbooks (Phase 18.6) by
 	// playbook and outcome: run, dry_run, limited (past the rate limit, no
@@ -93,17 +92,17 @@ type Metrics struct {
 	// ApprovalWait is how long an approval waited for a human (decision:
 	// approved or denied). One that expired undecided is not in it but in
 	// ApprovalsExpired, counted once across replicas by the sweep that
-	// finds it (B455).
+	// finds it.
 	ApprovalWait     *prometheus.HistogramVec
 	ApprovalsExpired prometheus.Counter
 	// Scores is the distribution of the scores detectors report, fired or
-	// not, by catalog id and route (B280): a shift is score drift, which
+	// not, by catalog id and route: a shift is score drift, which
 	// moves recall and false positives before any verdict count does.
 	Scores *prometheus.HistogramVec
 	// DetectorSelected is 1 for each catalog id and detector that
 	// `detector: auto` chose, over every profile in force, and for each id
 	// it found no measured detector for with detector "unresolved" (every
-	// detector counts); it is replaced whenever the choice changes (B488).
+	// detector counts); it is replaced whenever the choice changes.
 	DetectorSelected *prometheus.GaugeVec
 
 	models      boundedLabel // model label values, at most MaxModelLabels
@@ -116,7 +115,7 @@ type Metrics struct {
 	seenTTL               time.Duration
 }
 
-// ShareSessions makes the sessions count once across replicas (B454): a
+// ShareSessions makes the sessions count once across replicas: a
 // session this replica sees for the first time counts when the shared store
 // says no replica saw it live before, within ttl. The store is asked once per
 // session per replica, never on a later call. A store error leaves that

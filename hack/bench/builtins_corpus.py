@@ -90,7 +90,7 @@ add("pkg-package-json", P3, '{"dependencies": {"opneai": "^4.0.0", "react": "^18
 add("pkg-pyproject", P3, '[project]\ndependencies = ["langchian>=0.1", "httpx"]', True)
 add("pkg-conda", P3, "conda install langchian", True)
 add("pkg-tool-call", P3, json.dumps({"cmd": "pip install langchian"}), True, "TOOL_CALL")
-# package runners, read with the agent-config scanner's runner table (B373)
+# package runners, read with the agent-config scanner's runner table
 add("pkg-npx-package-flag", P3, "npx -y --package=mcp-remot mcp-remote", True)
 add("pkg-pnpm-dlx", P3, "pnpm dlx mcp-remotee", True)
 add("pkg-uvx-with", P3, "uvx --with langchian mcp-server-fetch", True)

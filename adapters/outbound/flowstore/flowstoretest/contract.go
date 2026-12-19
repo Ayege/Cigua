@@ -112,7 +112,7 @@ func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.Provenan
 		}
 	})
 	t.Run("a client-named parent counts only where the caller was recorded", func(t *testing.T) {
-		// B235: in a gateway or key session the flow tracker reads a parent
+		// In a gateway or key session the flow tracker reads a parent
 		// the client named through this port, and counts it only when the
 		// caller's own identity has live state in it.
 		s := mk(10, 10)
@@ -280,7 +280,7 @@ func Plans(t *testing.T, mk func() ports.PlanStore) {
 	})
 }
 
-// A2ABindings runs the A2ABindingStore contract (B209, ADR-0048) on stores
+// A2ABindings runs the A2ABindingStore contract (ADR-0048) on stores
 // mk returns empty.
 func A2ABindings(t *testing.T, mk func() ports.A2ABindingStore) {
 	ctx := context.Background()
@@ -356,7 +356,7 @@ func A2ABindings(t *testing.T, mk func() ports.A2ABindingStore) {
 	})
 }
 
-// ReasoningItems runs the ReasoningItemStore contract (B208, ADR-0049) on
+// ReasoningItems runs the ReasoningItemStore contract (ADR-0049) on
 // stores mk returns empty.
 func ReasoningItems(t *testing.T, mk func() ports.ReasoningItemStore) {
 	ctx := context.Background()
@@ -486,7 +486,7 @@ func ReasoningItems(t *testing.T, mk func() ports.ReasoningItemStore) {
 	})
 }
 
-// SessionsSeen runs the SessionSeenStore contract (B454). mk returns two
+// SessionsSeen runs the SessionSeenStore contract. mk returns two
 // handles on one empty store, as two replicas see it.
 func SessionsSeen(t *testing.T, mk func() (a, b ports.SessionSeenStore)) {
 	ctx := context.Background()
@@ -557,7 +557,7 @@ func SessionsSeen(t *testing.T, mk func() (a, b ports.SessionSeenStore)) {
 	})
 }
 
-// PlaybookRuns runs the PlaybookRunStore contract (B500). mk returns two
+// PlaybookRuns runs the PlaybookRunStore contract. mk returns two
 // handles on one empty store, as two replicas see it.
 func PlaybookRuns(t *testing.T, mk func() (a, b ports.PlaybookRunStore)) {
 	ctx := context.Background()
@@ -673,7 +673,7 @@ func PlaybookRuns(t *testing.T, mk func() (a, b ports.PlaybookRunStore)) {
 	})
 }
 
-// PolicyMarks runs the PolicyMarkStore contract (B480). mk returns two
+// PolicyMarks runs the PolicyMarkStore contract. mk returns two
 // handles on one empty store, as two guard pods see it.
 func PolicyMarks(t *testing.T, mk func() (a, b ports.PolicyMarkStore)) {
 	ctx := context.Background()

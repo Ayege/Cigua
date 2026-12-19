@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// TestDecisionLogCapsRequestValues (B174): the console logs every approval
+// TestDecisionLogCapsRequestValues: the console logs every approval
 // decision with the approval id from the URL path and the approver's name
 // from the identity header. Both are capped by domain.CapField. The reason
 // is cut at 500 bytes on a UTF-8 boundary, not inside a character.

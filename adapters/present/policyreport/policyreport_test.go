@@ -7,7 +7,7 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// B617: a PolicyReport result says who found it: "cigua" for Cigua's own
+// A PolicyReport result says who found it: "cigua" for Cigua's own
 // findings, the finding's import source for another tool's, so a Kyverno
 // dashboard or a rule on source "cigua" does not take an imported finding for
 // Cigua's. A source that only looks like an import is not one.

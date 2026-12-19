@@ -69,7 +69,7 @@ func dnsChar(c byte) bool {
 }
 
 // MatchIdentity reports whether cert is one of identities: its SPIFFE id
-// (valid by the standard, B192) matches a SPIFFE pattern, or it is valid
+// (valid by the standard) matches a SPIFFE pattern, or it is valid
 // for a DNS name in identities.
 func MatchIdentity(identities []string, cert *x509.Certificate) bool {
 	id := SPIFFEID(cert)

@@ -132,7 +132,7 @@ func gzipBytes(s string) []byte {
 // the first window while the upstream is still streaming, and an attack later
 // in the stream ends it with an error event (ADR-0031). This holds for SSE
 // and, since the body's length is unknown, for a Bedrock event stream too
-// (B276) and for an Ollama NDJSON stream (B440).
+// and for an Ollama NDJSON stream.
 func TestLocalGuardWindowedStream(t *testing.T) {
 	sse := func(w string) string { return `data: {"choices":[{"delta":{"content":"` + w + `"}}]}` + "\n\n" }
 	for _, c := range []struct {
@@ -228,7 +228,7 @@ func attackEngine() *guard.Engine {
 	return &guard.Engine{Inspect: &app.InspectContent{Detectors: det, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}}
 }
 
-// B153: the local guard refuses CONNECT and protocol upgrades with 403 and
+// The local guard refuses CONNECT and protocol upgrades with 403 and
 // never contacts the upstream: httputil.ReverseProxy would otherwise splice
 // an upgraded connection to the upstream uninspected.
 func TestLocalGuardRefusesTunnels(t *testing.T) {
@@ -254,7 +254,7 @@ func TestLocalGuardRefusesTunnels(t *testing.T) {
 	}
 }
 
-// B152: the local guard reads every Content-Encoding line, of the request
+// The local guard reads every Content-Encoding line, of the request
 // and of the reply (RFC 9110 §5.3).
 func TestLocalGuardMergesContentEncodingLines(t *testing.T) {
 	upstreamCalls := 0
@@ -289,7 +289,7 @@ func TestLocalGuardMergesContentEncodingLines(t *testing.T) {
 	}
 }
 
-// B220: the local guard forwards a GET on a provider JSON path (OpenAI lists
+// The local guard forwards a GET on a provider JSON path (OpenAI lists
 // stored chat completions with GET /v1/chat/completions): an empty body is
 // nothing to inspect, not malformed JSON.
 func TestLocalGuardForwardsABodylessGetOnAProviderPath(t *testing.T) {
@@ -309,7 +309,7 @@ func TestLocalGuardForwardsABodylessGetOnAProviderPath(t *testing.T) {
 	}
 }
 
-// B64: the local guard reads a buffered reply only up to the engine's limit
+// The local guard reads a buffered reply only up to the engine's limit
 // (one byte more), and the engine refuses a longer one as it refuses one
 // that decodes past the limit (413). The rest of the reply is never read.
 func TestLocalGuardBoundsABufferedReply(t *testing.T) {
@@ -329,7 +329,7 @@ func TestLocalGuardBoundsABufferedReply(t *testing.T) {
 	}
 }
 
-// B317: the local guard reads a request only up to the engine's request
+// The local guard reads a request only up to the engine's request
 // limit (one byte more), and the engine refuses a longer one (413) with its
 // protocol's error; the upstream never sees it.
 func TestLocalGuardBoundsARequest(t *testing.T) {
@@ -367,7 +367,7 @@ func redactingEngine() *guard.Engine {
 	return &guard.Engine{Inspect: &app.InspectContent{Detectors: det, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}}}
 }
 
-// B49: the local guard does not redact a body the agent signed with SigV4
+// The local guard does not redact a body the agent signed with SigV4
 // (the upstream would refuse the changed body): it blocks it.
 func TestLocalGuardBlocksARedactionOfASignedBody(t *testing.T) {
 	upstreamCalls := 0
@@ -384,7 +384,7 @@ func TestLocalGuardBlocksARedactionOfASignedBody(t *testing.T) {
 	}
 }
 
-// B396: X-Cigua-Action carries the stricter of the request and response
+// X-Cigua-Action carries the stricter of the request and response
 // actions. A request that was flagged keeps its flag when the reply is clean,
 // when replies are not inspected, and when the reply streams in windows.
 func TestLocalGuardActionHeaderIsTheStricterOfBothLegs(t *testing.T) {
@@ -441,7 +441,7 @@ func TestLocalGuardActionHeaderIsTheStricterOfBothLegs(t *testing.T) {
 	}
 }
 
-// B362: the local guard forwards a redacted body without the digest and
+// The local guard forwards a redacted body without the digest and
 // checksum headers of the agent's body; an unchanged body keeps them.
 func TestLocalGuardRemovesDigestsOfARedactedBody(t *testing.T) {
 	var saw http.Header
@@ -471,7 +471,7 @@ func TestLocalGuardRemovesDigestsOfARedactedBody(t *testing.T) {
 	}
 }
 
-// B552: the local guard returns a redacted reply without the upstream's
+// The local guard returns a redacted reply without the upstream's
 // digest and checksum headers, and a windowed one too, whose headers leave
 // before a block can change its body; a reply returned unchanged keeps
 // them.
@@ -515,7 +515,7 @@ func TestLocalGuardRemovesDigestsOfARedactedReply(t *testing.T) {
 	}
 }
 
-// B553: the local guard resolves the route once for an exchange, at its
+// The local guard resolves the route once for an exchange, at its
 // request headers: a reload while the request is upstream cannot give its
 // reply another configuration. Here the reload makes the route buffered,
 // and the reply is still windowed.

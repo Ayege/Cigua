@@ -51,7 +51,7 @@ var uuidNS = [16]byte{0x6b, 0x9e, 0x2c, 0x1a, 0x7d, 0x3f, 0x4e, 0x58, 0x9a, 0x01
 // which FIPS 140-only mode refuses, and RFC 9562's SHA-256 name-based form
 // (version 8) does not match the schema. The schema's version 4 is "random
 // or pseudorandom"; the 122 bits taken from SHA-256 are pseudorandom
-// (ADR-0038 amendment, B37).
+// (ADR-0038 amendment).
 func UUID(name string) string {
 	h := sha256.New()
 	h.Write(uuidNS[:])

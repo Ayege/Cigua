@@ -41,8 +41,8 @@ func sharedState(ctx context.Context, backend, namespace string) (*wiring.Shared
 	if err := v1alpha1.AddToScheme(s); err != nil {
 		return nil, nil, err
 	}
-	// The policy rollback marks are a ConfigMap (B480); the plugin status
-	// ConfigMap is patched, never read through the cache (B575).
+	// The policy rollback marks are a ConfigMap; the plugin status
+	// ConfigMap is patched, never read through the cache.
 	if err := corev1.AddToScheme(s); err != nil {
 		return nil, nil, err
 	}
@@ -61,7 +61,7 @@ func sharedState(ctx context.Context, backend, namespace string) (*wiring.Shared
 	}
 	st := &kubestate.Store{Client: cl.GetClient(), Direct: cl.GetAPIReader(), Namespace: namespace}
 	// Approvals an older guard wrote get the agent label, so the per-agent
-	// cap counts them (B350). A failure leaves them uncounted until they
+	// cap counts them. A failure leaves them uncounted until they
 	// expire; it does not stop the guard.
 	if n, err := st.LabelApprovals(sctx); err != nil {
 		slog.Warn("ToolApprovals written before the agent label could not be labelled; they do not count toward the per-agent cap until they expire", "err", err)
@@ -74,9 +74,9 @@ func sharedState(ctx context.Context, backend, namespace string) (*wiring.Shared
 // collect removes grant objects that can never matter again every 10
 // minutes (one hour of grace), so AgentGrant and GrantUsage objects don't
 // accumulate: expired grants, and counters that no grant in effect reads
-// (policyGrants are the AgentPolicy grants this replica loaded, B237).
+// (policyGrants are the AgentPolicy grants this replica loaded).
 // ToolApprovals are pruned by the approval use case after its retention
-// (kubestate.Prune, B86).
+// (kubestate.Prune).
 func collect(ctx context.Context, st *kubestate.Store, policyGrants func() map[string]string) {
 	t := time.NewTicker(10 * time.Minute)
 	defer t.Stop()

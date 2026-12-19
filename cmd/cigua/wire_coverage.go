@@ -25,10 +25,10 @@ func coverageCommands() []cli.Command {
 type coverageOpts struct {
 	config, profile, plugins, index, bench, require string
 	// probe asks each Detector plugin of the plugins file whether it
-	// answers (B452).
+	// answers.
 	probe bool
 	// scanAPI is the guard whose GET /v1/status says which profile it runs
-	// for routes that name none (B309, ADR-0074); guard is what was read
+	// for routes that name none (ADR-0074); guard is what was read
 	// from it, or assumed without it.
 	scanAPI string
 	guard   guardSettings
@@ -41,7 +41,7 @@ type guardSettings struct {
 	Source         string `json:"source"`
 	DefaultProfile string `json:"default_profile"`
 	// ReasoningBind is -reasoning-bind: CG-AG-009 is deterministic only
-	// while it is on (B247).
+	// while it is on.
 	ReasoningBind bool `json:"reasoning_bind"`
 }
 
@@ -210,7 +210,7 @@ func printProtection(env *cli.Env, fs []domain.Finding) {
 }
 
 // printGuard says which guard settings the report used, and whether they
-// were read from the guard or assumed (B309).
+// were read from the guard or assumed.
 func printGuard(env *cli.Env, o coverageOpts) {
 	prof := "default profile " + o.guard.DefaultProfile
 	if o.profile != "" {
@@ -238,7 +238,7 @@ func dash(s string) string {
 // coverageReport rates the profile against the configuration directory, the
 // deployed plugins and the scorecards, and reviews the configuration for
 // settings that weaken protection (CG-POS-028), as the console shows them on
-// the agent and route pages and the operator publishes them (B308). Warnings
+// the agent and route pages and the operator publishes them. Warnings
 // about the --config files go to env.Err.
 func coverageReport(ctx context.Context, env *cli.Env, o coverageOpts) (app.CoverageReport, error) {
 	bundle, err := v1alpha1.LoadDir(o.config)

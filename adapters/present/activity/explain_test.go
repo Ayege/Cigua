@@ -97,7 +97,7 @@ func TestExplain(t *testing.T) {
 		{name: "a2a delegated use", e: domain.DecisionEvent{Kind: domain.KindA2ADelegated, Action: domain.ActionAllow, Control: domain.ControlPolicy,
 			Protocol: domain.ProtocolA2A, A2ADelegatedBy: "supervisors"},
 			outcome: "Allowed: the AgentPolicy supervisors of another agent identity lists this agent as a delegate of its A2A contexts and tasks."},
-		// B401: the approval control is named by who decides, so a hold
+		// The approval control is named by who decides, so a hold
 		// does not read "Held for approval by a person's approval".
 		{name: "held by the approval control", e: toolCall(func(e *domain.DecisionEvent) {
 			e.Action, e.Control = domain.ActionRequireApproval, domain.ControlApproval
@@ -207,8 +207,8 @@ func TestProvenanceLabelsMatchTheCore(t *testing.T) {
 	}
 }
 
-// TestExplainShowsTheSessionLineage (B472): the parent a call named and the
-// root session of a signed claim (B303) are in the explanation, quoted and
+// TestExplainShowsTheSessionLineage: the parent a call named and the
+// root session of a signed claim are in the explanation, quoted and
 // bounded like the other names the presenter prints. Ids come from clients
 // (a Scan API caller, a signed claim of a compromised agent): a newline, an
 // escape sequence, a bidirectional override or 1024 bytes must not forge a

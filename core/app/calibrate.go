@@ -13,7 +13,7 @@ import (
 // CalibrateMinPositives is the default of CalibrateOptions.MinPositives.
 const CalibrateMinPositives = 20
 
-// CalibrateOptions tune a calibration (B279).
+// CalibrateOptions tune a calibration.
 type CalibrateOptions struct {
 	// MaxFPR is the false-positive budget (default SweepMaxFPR).
 	MaxFPR float64

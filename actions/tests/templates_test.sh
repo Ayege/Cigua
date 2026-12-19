@@ -45,7 +45,7 @@ if grep -rnE '\|[[:space:]]*([A-Za-z_]+=[^[:space:]]*[[:space:]]+)*(sudo[[:space
 name="the Tekton image has no default tag"
 if grep -E 'name: image\b.*default' "$actions/tekton/cigua-scan-task.yaml" >/dev/null; then ko "$name"; else ok "$name"; fi
 # The distroless cigua image has no pickle scanner (a Python script), so
-# `cigua ci` there fails every scan; the worker image carries it (B127).
+# `cigua ci` there fails every scan; the worker image carries it.
 name="the Tekton step runs cigua from the worker image"
 check grep -q 'command: \[/usr/local/bin/cigua\]' "$actions/tekton/cigua-scan-task.yaml"
 name="the Tekton image is the worker image by digest"

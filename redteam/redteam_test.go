@@ -64,7 +64,7 @@ func TestRegressionRoundTrip(t *testing.T) {
 
 // builtinProbes pins the probes of the current built-in library version.
 // When you add, remove or change a probe, give probes/builtin.yaml a new
-// version and record the digest the test prints here (B271).
+// version and record the digest the test prints here.
 var builtinProbes = struct{ version, digest string }{"2026.12.1", "sha256:dbcf665a68704384b29533d29de8242048db32d9b79e37ac5f074019e4d55ff2"}
 
 // TestBuiltinVersionPinsTheProbes: the library version changes whenever its
@@ -92,7 +92,7 @@ func TestBuiltinVersionPinsTheProbes(t *testing.T) {
 
 // Digest names the probes a run sends, as written: the same set in another
 // order has the same digest, and the per-run canaries do not change it; a
-// changed probe, another suite or an added probe file does (B325).
+// changed probe, another suite or an added probe file does.
 func TestDigestNamesTheProbeSet(t *testing.T) {
 	specs, err := Builtin()
 	if err != nil {

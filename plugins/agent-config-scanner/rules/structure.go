@@ -30,7 +30,7 @@ func contentCandidate(path string) bool {
 // any JSON or YAML document with an MCP server map, a Codex TOML config, a
 // tool manifest, or markdown with HTML comments.
 func ClassifyContent(path string, b []byte) string {
-	switch app.MCPConfigFormat(path, b) { // the inventory's recognition too (B328)
+	switch app.MCPConfigFormat(path, b) { // the inventory's recognition too
 	case app.MCPTOML:
 		return "mcp_toml"
 	case app.MCPYAML:
@@ -189,7 +189,7 @@ func anyStrings(v any) []string {
 }
 
 // collectCommands gathers every "command" string below v. There is no count
-// limit: benign hooks before a malicious one must not hide it (B199); the
+// limit: benign hooks before a malicious one must not hide it; the
 // file size limit in ScanFile bounds the work.
 func collectCommands(v any, depth int, out *[]string) {
 	if depth > 8 {
@@ -265,11 +265,11 @@ func invisibleRune(r rune) bool { return app.VisibleText("a"+string(r)+"a") == "
 
 // revealed runs the instruction and command rules on what a human reviewer
 // cannot read. Each line goes through the normalizer the guard and Bench use
-// (core/app.Normalize, B186): invisible characters removed, look-alikes,
+// (core/app.Normalize): invisible characters removed, look-alikes,
 // leetspeak and escapes folded, and base64, hex, tag-character and other
 // hidden text decoded. Per line and pattern, matches beyond those the line
 // as written already has are findings, so a decoy written in the clear does
-// not hide a hidden phrase on its line (B199). Tag characters are a finding
+// not hide a hidden phrase on its line. Tag characters are a finding
 // by themselves: they have no use in an instruction file except hiding text.
 // Every tag run is reported or counted, so decoys before a payload cannot
 // hide it.

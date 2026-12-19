@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// The files a command line writes, for flow control (MarkWritten, B244). It
+// The files a command line writes, for flow control (MarkWritten). It
 // reads the line with the launch reader's tokenizer (commandWords, split)
 // and unwraps the same launchers (unwrap), so a redirection behind sh -c,
 // cmd /c, PowerShell or sudo counts as one in the line itself.
@@ -16,10 +16,10 @@ const maxWrites = 32
 
 // commandWrites returns the files a command line writes by output
 // redirection, through tee (also behind sudo, and PowerShell's Tee-Object)
-// or by a command that writes the file it is given (writers, B374), in the
+// or by a command that writes the file it is given (writers), in the
 // line itself and in the command lines of the launchers it runs (sh -c,
 // cmd /c, PowerShell -Command) and of its command substitutions ($(...),
-// `...`, also double-quoted), up to maxUnwrapDepth levels (B244), past the
+// `...`, also double-quoted), up to maxUnwrapDepth levels, past the
 // reserved words and assignments before a command (if, then, do, {, A=1),
 // each file once and at most maxWrites. whole is false when the line writes more
 // files or nests more launchers than that: the files returned are then not
@@ -122,7 +122,7 @@ func isAssignment(w string) bool {
 // is a word's text, so a substitution nested in backticks (an escaped
 // backtick inside a backtick substitution) leaves its words split at their
 // spaces: a word with an odd number of backticks is read with the words up
-// to the next such one (B561 audit).
+// to the next such one.
 func substitutions(words []string) []string {
 	var out []string
 	for i := 0; i < len(words); i++ {
@@ -201,7 +201,7 @@ const (
 	firstOperand
 )
 
-// writer describes how a command names the files it writes (B374):
+// writer describes how a command names the files it writes:
 // options holds those of its flags that take a value (POSIX: -o file,
 // -ofile, -so file in a cluster, --output file, --output=file; the short
 // flags are one letter, the long ones are at least two), operand the
@@ -288,7 +288,7 @@ var psWriters = map[string]psWriter{
 }
 
 // writtenBy returns the files a command writes besides redirections and
-// tee (B374).
+// tee.
 func writtenBy(name string, args []string) []string {
 	var out []string
 	if w, ok := writers[name]; ok {

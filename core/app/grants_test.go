@@ -91,7 +91,7 @@ func (s legacyDown) Uses(ctx context.Context, u ports.GrantUse) (int, time.Time,
 	return s.Grants.Uses(ctx, u)
 }
 
-// TestPolicyGrantNamespaceAndUpgrade (B478): same-name AgentPolicies in two
+// TestPolicyGrantNamespaceAndUpgrade: same-name AgentPolicies in two
 // policy namespaces spend their own budgets, and on upgrade the counter a
 // grant wrote under its old id ("<policy>/<grant>") still counts: a spent
 // budget is not spent again, an old counter two namespaces share counts

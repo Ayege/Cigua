@@ -30,7 +30,7 @@ var (
 )
 
 // Create implements ports.ApprovalStore: an id is created once, and the
-// checks of a pending approval and its write happen under one lock (B88).
+// checks of a pending approval and its write happen under one lock.
 func (s *MemoryApprovals) Create(_ context.Context, a domain.Approval, now time.Time, perAgent int) (domain.Approval, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

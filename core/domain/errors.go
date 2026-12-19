@@ -6,7 +6,7 @@ import (
 )
 
 // Error kinds say why a request was refused, so an adapter maps each kind
-// once (an HTTP status, an exit code) instead of every error (B314). A
+// once (an HTTP status, an exit code) instead of every error. A
 // specific error wraps its kind: errors.Is(err, ErrNotFound) holds for
 // every not-found error, and errors.Is on the specific error still works.
 // An error of no kind is a failure, such as a store that did not answer.

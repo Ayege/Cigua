@@ -45,7 +45,7 @@ func itemsOf(t *testing.T, p *parsed) []domain.ReasoningItem {
 	return p.reasoning
 }
 
-// TestReasoningItemsParsed (B208, B243): the encrypted reasoning items of
+// TestReasoningItemsParsed: the encrypted reasoning items of
 // requests, replies and streams, once each, with their kind. Expected
 // values are hand-built.
 func TestReasoningItemsParsed(t *testing.T) {
@@ -194,7 +194,7 @@ const (
 	respOut = `{"id":"resp_1","model":"gpt-5-2026-08-07","output":[{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"` + encA + `"},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"hello"}]}]}`
 )
 
-// TestReasoningItemsAreBound (B208, ADR-0049): an item is known to the
+// TestReasoningItemsAreBound (ADR-0049): an item is known to the
 // agent, session and model whose reply carried it (the model the request
 // named, not the dated name the reply gives). A request that carries one
 // issued elsewhere is flagged CG-AG-009 and forwarded; blocking is opt-in
@@ -278,7 +278,7 @@ func TestReasoningItemsStreamedAndAnthropic(t *testing.T) {
 	}
 }
 
-// TestReasoningItemsGeminiAndConverse (B243): a Gemini thought signature
+// TestReasoningItemsGeminiAndConverse: a Gemini thought signature
 // and a Converse reasoning signature issued in a reply are known to the
 // next request of the same agent, session and model (named in the path),
 // and flagged from another session or model.
@@ -347,7 +347,7 @@ func TestReasoningStoreErrors(t *testing.T) {
 	}
 }
 
-// TestReasoningItemsGeminiOpenAICompat (B477): on Gemini's OpenAI-compatible
+// TestReasoningItemsGeminiOpenAICompat: on Gemini's OpenAI-compatible
 // endpoint the signature travels on a tool_calls entry at
 // extra_content.google.thought_signature, in a reply, a stream chunk and
 // the history a request sends back (docs.cloud.google.com/gemini-enterprise-
@@ -407,7 +407,7 @@ func TestReasoningItemsGeminiOpenAICompat(t *testing.T) {
 	}
 }
 
-// TestReasoningGeminiOpenAICompatBinds (B477, audit): the signature a
+// TestReasoningGeminiOpenAICompatBinds (audit): the signature a
 // Chat Completions reply carries on a tool call, whole or streamed, is
 // issued to the request's agent, session and model; the history that sends
 // it back is known there and flagged in another session or for another
@@ -444,7 +444,7 @@ func TestReasoningGeminiOpenAICompatBinds(t *testing.T) {
 	}
 }
 
-// TestReasoningItemsNotReadInToolData (B477, audit): a tool's arguments,
+// TestReasoningItemsNotReadInToolData (audit): a tool's arguments,
 // what it returned, the tool definitions and retrieved documents are data a
 // third party can write (a fetched page, an MCP server's schema). A string
 // there at a reasoning item's key is not an item: issued, it would bind a

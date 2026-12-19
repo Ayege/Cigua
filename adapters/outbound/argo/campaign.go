@@ -37,7 +37,7 @@ const (
 )
 
 // PluginTLSDir is where a campaign's client certificate Secret is mounted
-// (spec.pluginTLSSecret, B558): the plugins file's tls block names tls.crt,
+// (spec.pluginTLSSecret): the plugins file's tls block names tls.crt,
 // tls.key and ca.crt in it.
 const PluginTLSDir = "/etc/cigua/plugin-tls"
 
@@ -103,7 +103,7 @@ func repository(name string) string {
 const defaultAPI = "openai"
 
 // CheckCampaign returns why a campaign's target cannot run: the target rules
-// the CRD states in CEL (B464), checked again because Helm never upgrades
+// the CRD states in CEL, checked again because Helm never upgrades
 // crds/, with the CRD's messages (TestCheckCampaignAgreesWithTheCRD). It
 // names the spec fields, not the CLI flags they become.
 func CheckCampaign(c *v1alpha1.RedTeamCampaign) error {
@@ -195,7 +195,7 @@ func WorkflowSpec(c *v1alpha1.RedTeamCampaign) map[string]any {
 		volumes = append(volumes, map[string]any{"name": "plugins", "configMap": map[string]any{"name": s.JudgePluginsConfigMap}})
 	}
 	if s.PluginTLSSecret != "" {
-		// The client certificate for mTLS to the plugins (B558): the three
+		// The client certificate for mTLS to the plugins: the three
 		// keys cert-manager writes, read-only, from a Secret of this
 		// namespace; none of it is an environment variable or an argument.
 		mounts = append(mounts, map[string]any{"name": "plugin-tls", "mountPath": PluginTLSDir, "readOnly": true})

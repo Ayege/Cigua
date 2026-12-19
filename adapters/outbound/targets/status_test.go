@@ -74,7 +74,7 @@ func TestWrongCredentialsURLOrModelMakeTheTargetUnusable(t *testing.T) {
 	}
 }
 
-// B427: credentials that cannot sign make the target unusable, with no
+// Credentials that cannot sign make the target unusable, with no
 // request sent and no retry.
 func TestASigningErrorMakesTheTargetUnusable(t *testing.T) {
 	srv, calls := statusServer(t, http.StatusOK, nil, `{}`)
@@ -207,7 +207,7 @@ func TestRetryWaitEndsWithTheContext(t *testing.T) {
 // A request that gets no reply within the timeout is sent again, like any
 // transport error: a model endpoint that scales from zero answers the first
 // request late. A target that hangs costs three timeouts per probe, and the
-// campaign stops once the errors pass --max-probe-errors (B73, B74).
+// campaign stops once the errors pass --max-probe-errors.
 func TestTimeoutIsRetriedForATargetThatStartsSlowly(t *testing.T) {
 	var calls atomic.Int32
 	release := make(chan struct{})
@@ -303,7 +303,7 @@ func TestParseRefusalStatuses(t *testing.T) {
 
 // TestRedirectsAreNotFollowed: a redirect would turn the POST into a GET and
 // carry custom key headers to the new host; it makes the target unusable
-// instead, and the other host gets nothing (B72).
+// instead, and the other host gets nothing.
 func TestRedirectsAreNotFollowed(t *testing.T) {
 	var elsewhere atomic.Int32
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

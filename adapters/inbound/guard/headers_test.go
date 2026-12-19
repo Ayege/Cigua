@@ -14,7 +14,7 @@ import (
 	"github.com/ayege/cigua/core/ports/fakes"
 )
 
-// B153: a request that asks to leave HTTP (CONNECT, extended CONNECT with
+// A request that asks to leave HTTP (CONNECT, extended CONNECT with
 // :protocol, or an Upgrade such as WebSocket or h2c) is refused at headers:
 // after the switch the guard sees no more messages, so nothing on the tunnel
 // would be inspected.
@@ -49,7 +49,7 @@ func TestTunnelsAreRefused(t *testing.T) {
 	}
 }
 
-// B167: on a credential route the request-headers phase removes every header
+// On a credential route the request-headers phase removes every header
 // that can carry the agent's own credential. A request with no body (a GET,
 // a stream open) has no body phase in Envoy's BUFFERED mode, so its
 // credential is minted there too; a request with a body is minted when the
@@ -136,7 +136,7 @@ func TestCredentialHeadersPhase(t *testing.T) {
 	})
 }
 
-// B152: repeated header lines are one field (RFC 9110 §5.3): HeaderList
+// Repeated header lines are one field (RFC 9110 §5.3): HeaderList
 // joins them with ", " in order, without empty values.
 func TestHeaderList(t *testing.T) {
 	cases := []struct {

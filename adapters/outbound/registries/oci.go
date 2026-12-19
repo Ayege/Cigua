@@ -262,7 +262,7 @@ func decodeOCIToken(b []byte) (string, error) {
 }
 
 // ociCred is a user name and password, or an identity token: a refresh
-// token, exchanged at the registry's token service (B545).
+// token, exchanged at the registry's token service.
 type ociCred struct{ user, pass, token string }
 
 // cred finds credentials for host. Environment credentials are for the

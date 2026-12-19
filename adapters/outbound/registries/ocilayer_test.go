@@ -201,7 +201,7 @@ func TestOCIUnpacksLayers(t *testing.T) {
 	}
 }
 
-// TestOCIWhiteouts (B544): in a container image layer a whiteout removes
+// TestOCIWhiteouts: in a container image layer a whiteout removes
 // what earlier layers wrote, as the container runtime does (OCI image spec,
 // layer.md): .wh.NAME a file or a directory, .wh..wh..opq the children of
 // its directory, never what its own layer wrote. The removed files are named
@@ -278,7 +278,7 @@ func TestOCIWhiteouts(t *testing.T) {
 	}
 }
 
-// TestWhiteoutOfAnotherSpelling (B544): a whiteout removes files by the
+// TestWhiteoutOfAnotherSpelling: a whiteout removes files by the
 // exact name they were written under. On a file system that ignores case
 // (macOS, Windows), .wh.A must not reach the file a, which the image keeps:
 // the file would be counted but missing from the scan.

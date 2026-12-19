@@ -265,7 +265,7 @@ name="no workflow uses pull_request_target"; if grep -rn "pull_request_target" "
 matrix() { job "$1" | grep -E '^\s+- \{name:' | sed -E 's/#.*//; s/[[:space:]]+/ /g; s/ $//' | sort; }
 name="the dry run builds the images the release pushes"; check [ -n "$(matrix images)" ]
 name="  with the same matrix"; check [ "$(matrix images)" = "$(matrix snapshot-images)" ]
-# B463: the arm64 half needs binfmt before the build, in both jobs.
+# The arm64 half needs binfmt before the build, in both jobs.
 for j in images snapshot-images; do
   job $j >"$work/job"
   q=$(grep -n 'docker/setup-qemu-action@' "$work/job" | head -1 | cut -d: -f1); b=$(grep -n 'release-image.sh' "$work/job" | head -1 | cut -d: -f1)
@@ -281,7 +281,7 @@ name="every external action is pinned by a 40-character commit"
 if grep -rhE '^\s*-?\s*uses:' "$repo/.github/workflows" | grep -vE 'uses: *\./' | grep -vE 'uses: *[A-Za-z0-9._/-]+@[0-9a-f]{40}( |$)' >"$work/hits"; then ko "$name: $(cat "$work/hits")"; else ok "$name"; fi
 name="every pinned action in release.yml names its version in a comment"
 if grep -E '^\s*-?\s*uses:' "$wf" | grep -vE '@[0-9a-f]{40} # v[0-9]' >"$work/hits"; then ko "$name: $(cat "$work/hits")"; else ok "$name"; fi
-# B404: a pre-release tag is a GitHub pre-release.
+# A pre-release tag is a GitHub pre-release.
 name="goreleaser marks a pre-release tag as a pre-release"; check grep -q 'prerelease: auto' "$repo/.goreleaser.yaml"
 # The snapshot must not sign: keyless signing needs the id-token it does not have.
 job snapshot >"$work/job"

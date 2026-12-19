@@ -83,7 +83,7 @@ func TestNestedRoleDoesNotRaiseTrust(t *testing.T) {
 	}
 }
 
-// B437: every Anthropic server-tool result block (a *_tool_result type) is
+// Every Anthropic server-tool result block (a *_tool_result type) is
 // content a tool returned, in a reply and in request history, including
 // block types added after this list was written.
 func TestAnthropicServerToolResultsAreToolResults(t *testing.T) {

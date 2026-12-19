@@ -35,7 +35,7 @@ const (
 		"maliciousUriFilterSettings":{"filterEnforcement":"DISABLED"}}}`
 )
 
-// B353: the detection lists are the operator's word. With
+// The detection lists are the operator's word. With
 // CIGUA_CLOUD_GUARDRAILS_VERIFY set, the plugin reads the guardrail or the
 // template at start and compares: refuse stops it on a mismatch, warn logs.
 func TestCheckConfigsComparesTheListWithTheCloud(t *testing.T) {

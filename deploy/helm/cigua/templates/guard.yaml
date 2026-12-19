@@ -113,7 +113,7 @@ spec:
     spec:
       serviceAccountName: cigua-guard
       # The drain, then queued playbook actions and quarantine releases (up
-      # to 10s each, B84) and closing the stores (guard.drain, B352).
+      # to 10s each, B84) and closing the stores (guard.drain).
       terminationGracePeriodSeconds: {{ add (int $drain.delaySeconds) (int $drain.graceSeconds) 25 }}
       {{- if $audit.volume }}
       # The audit volume is written as the image's user.
@@ -144,7 +144,7 @@ spec:
             - -state={{ .Values.guard.state }}
             {{- if eq .Values.guard.state "kubernetes" }}
             # What its detector plugins answered, for the operator's policy
-            # review (B575): this ConfigMap, patched by the guard only.
+            # review: this ConfigMap, patched by the guard only.
             - -plugin-status=cigua-plugin-status
             {{- end }}
             - -plan-ttl={{ .Values.guard.plans.ttl }}
@@ -322,7 +322,7 @@ spec:
         # it verifies (ADR-0045). Not optional: a guard starts only with a
         # verified bundle, and reloads it when the operator renders a new one.
         - {name: policy, configMap: {name: cigua-guard-policy}}
-        # The newest signed_at loaded (B232): a restarted guard container
+        # The newest signed_at loaded: a restarted guard container
         # refuses an older bundle put back into cigua-guard-policy. It lives
         # as long as the pod; a new pod starts from the operator's render.
         - {name: policy-state, emptyDir: {sizeLimit: 1Mi}}
@@ -398,12 +398,12 @@ metadata:
 rules:
   - apiGroups: [cigua.dev]
     resources: [toolapprovals, agentgrants, grantusages]
-    verbs: [get, list, watch, create, update, delete]   # delete: pruning finished approvals (B86), expired grants and counters
+    verbs: [get, list, watch, create, update, delete]   # delete: pruning finished approvals, expired grants and counters
   - apiGroups: [cigua.dev]
     resources: [agentquarantines]
-    verbs: [get, list, watch, create, update, delete]   # update: quarantining again replaces the stored entry, and a hand-made one is marked when its expiry is recorded (B81)
+    verbs: [get, list, watch, create, update, delete]   # update: quarantining again replaces the stored entry, and a hand-made one is marked when its expiry is recorded
 {{- if $.Values.guard.policyBundle.configMap }}
-  # The policy rollback marks every guard shares (B480): that ConfigMap only,
+  # The policy rollback marks every guard shares: that ConfigMap only,
   # read and raised, never created or deleted by a guard (a missing one stops
   # the guard, which is how a deletion shows).
   - apiGroups: [""]
@@ -422,7 +422,7 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: cigua-guard-sta
 subjects: [{kind: ServiceAccount, name: cigua-guard, namespace: {{ .Release.Namespace }}}]
 {{- if .Values.guard.policyBundle.configMap }}
 ---
-# The policy rollback marks (B480): the newest signed_at any guard loaded for
+# The policy rollback marks: the newest signed_at any guard loaded for
 # the policy directory, so a new pod refuses an older signed bundle too. Only
 # the guards write it (Role cigua-guard-state); `helm upgrade` keeps what the
 # guards wrote, and `helm uninstall` leaves it, so a reinstall keeps the marks.
@@ -441,7 +441,7 @@ metadata:
 # cannot ask them to Describe themselves. Each guard says which of them
 # answered it, with the version, ids and directions they declared and when, in
 # this ConfigMap, and the operator's policy review reads it with the ConfigMap
-# access it has already (B575, T276). The guard may patch this one object and
+# access it has already (T276). The guard may patch this one object and
 # nothing else: not create it, not read it, not touch another ConfigMap. Helm
 # owns the object and not its keys, so an upgrade keeps what the guards wrote.
 apiVersion: v1

@@ -9,7 +9,7 @@ import (
 	"github.com/ayege/cigua/core/ports"
 )
 
-// PlaybookRuns is an in-memory ports.PlaybookRunStore (B500): the rate limit
+// PlaybookRuns is an in-memory ports.PlaybookRunStore: the rate limit
 // of response playbooks is this replica's, like flow state (ADR-0040), so N
 // replicas allow N times a playbook's maxRuns until they share a store
 // (-flow-store=jetstream). The state of a playbook is bounded by

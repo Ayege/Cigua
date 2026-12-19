@@ -95,7 +95,7 @@ func TestVendorTargets(t *testing.T) {
 	}
 }
 
-// B427: an AWS secret too short for strict FIPS mode refuses the Bedrock
+// An AWS secret too short for strict FIPS mode refuses the Bedrock
 // target before any probe; signing the first probe used to panic.
 func TestBedrockRefusesAShortSecretUnderFIPSOnly(t *testing.T) {
 	if !credtest.FIPSOnly(t) {

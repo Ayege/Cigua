@@ -102,7 +102,7 @@ func TestVendoredSchemaIsPinned(t *testing.T) {
 	}
 }
 
-// UUID is reproducible, version 4 in layout and taken from SHA-256 (B37).
+// UUID is reproducible, version 4 in layout and taken from SHA-256.
 func TestUUIDIsDeterministicV4FromSHA256(t *testing.T) {
 	u := UUID("x")
 	if u != UUID("x") || u == UUID("y") {

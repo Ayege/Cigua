@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The guard's shutdown (B352): the chart passes guard.drain to -drain-delay
+# The guard's shutdown: the chart passes guard.drain to -drain-delay
 # and -grace, sets terminationGracePeriodSeconds to their sum plus 25
 # seconds (queued playbook actions and quarantine releases, B84, and closing
 # the stores), and refuses negative values. Needs helm and python3.

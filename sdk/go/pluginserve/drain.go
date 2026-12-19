@@ -17,7 +17,7 @@ import (
 )
 
 // Drain stops a gRPC server, and the HTTP servers beside it, so that a
-// rollout or a node drain does not turn calls into errors (B99, B352, B555).
+// rollout or a node drain does not turn calls into errors.
 // Every Go plugin, the cloud-guardrails plugin and cigua-guard use this one
 // implementation. A plugin that refuses calls at SIGTERM fails every call
 // the guard still routes to it while its endpoint is removed, and the route's

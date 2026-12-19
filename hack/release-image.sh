@@ -1,7 +1,7 @@
 #!/bin/sh
 # release-image.sh MODE FILE TARGET VERSION IMAGE: the one `docker buildx
 # build` of a Cigua image, for the release (push) and for its dry run (dry),
-# so both build the same platforms with the same build arguments (B404).
+# so both build the same platforms with the same build arguments.
 #   push: pushes IMAGE:VERSION with an SBOM and max provenance, and writes
 #         meta.json (the release workflow reads the digest from it)
 #   dry:  builds and discards; nothing leaves the runner

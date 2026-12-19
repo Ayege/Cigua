@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deadline checks for pins that are known to be behind (B176). Source it.
+# Deadline checks for pins that are known to be behind. Source it.
 # Works with GNU and BSD date (only `date +%Y%m%d`); versions compare with
 # sort -V. CIGUA_TODAY=YYYYMMDD overrides the date, for testing.
 

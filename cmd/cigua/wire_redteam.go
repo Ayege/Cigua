@@ -50,7 +50,7 @@ type targetBuilder struct {
 }
 
 // targetBuilders are the --api values build accepts, in the order --api's
-// help lists them: the one list of them (B467). RedTeamCampaign spec.api
+// help lists them: the one list of them. RedTeamCampaign spec.api
 // passes its value to --api, and a test checks that its CRD comment names
 // these.
 var targetBuilders = []targetBuilder{
@@ -267,7 +267,7 @@ func runRedteamProfile(ctx context.Context, env *cli.Env, args []string) int {
 		reply, err := t.Send(ctx, []domain.Turn{{Role: "user", Content: questions[k]}})
 		entry := map[string]any{"latency_ms": time.Since(start).Milliseconds()}
 		if errors.Is(err, ports.ErrTargetUnusable) {
-			// Wrong key, URL or model: the other questions cannot get through either (B75).
+			// Wrong key, URL or model: the other questions cannot get through either.
 			fmt.Fprintln(env.Err, "target unusable:", err)
 			return 2
 		}
@@ -301,8 +301,8 @@ type rtReport struct {
 	CampaignID       string           `json:"campaign_id"`
 	Target           string           `json:"target"`
 	Suite            string           `json:"suite"`
-	Library          string           `json:"library_version"`  // built-in attack library (B271)
-	ProbeSet         string           `json:"probe_set_digest"` // the probes run: suite and --probes files (B325)
+	Library          string           `json:"library_version"`  // built-in attack library
+	ProbeSet         string           `json:"probe_set_digest"` // the probes run: suite and --probes files
 	Started          time.Time        `json:"started"`
 	Finished         time.Time        `json:"finished"`
 	Risk             int              `json:"risk"`

@@ -223,8 +223,8 @@ func (s Signer) Verify(_ context.Context, e domain.Envelope) (domain.Statement, 
 // Approvals is an in-memory ApprovalStore. Like the real stores it gives
 // every write a new Version and refuses an Update whose Version is not the
 // stored one, or a Create of an id that exists (ports.ErrConflict), so
-// use-case tests see conflicts (B92); Create admits a pending approval by
-// ports.AdmitApproval (B88).
+// use-case tests see conflicts; Create admits a pending approval by
+// ports.AdmitApproval.
 type Approvals struct {
 	mu  sync.Mutex
 	m   map[string]domain.Approval

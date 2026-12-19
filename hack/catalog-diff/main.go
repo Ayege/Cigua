@@ -1,6 +1,6 @@
 // Command catalog-diff compares the detection catalog's MITRE ATLAS
 // mappings with ATLAS releases and prints what changed as Markdown, for the
-// daily intel workflow's issue (B277). It reads files only; the workflow
+// daily intel workflow's issue. It reads files only; the workflow
 // downloads them from mitre-atlas/atlas-data (dist/v6/ATLAS-<version>.yaml).
 //
 //	go run ./hack/catalog-diff -print-version

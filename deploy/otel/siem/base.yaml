@@ -13,7 +13,7 @@
 # Authorization header they must send, and the collector does not start
 # without it. Cigua's publishers send it from a Secret: guard.sinkHeaders
 # (worker.sinkHeaders, bench.sinkHeaders) for a sink, headersEnv for an
-# alert channel (B46):
+# alert channel:
 #   CIGUA_SIEM_AUTHORIZATION="Bearer $TOKEN"
 #   kubectl create secret generic cigua-siem --from-literal=authorization="Bearer $TOKEN"
 #   guard.sink=https://cigua-siem.cigua-system.svc:8088/events
@@ -23,7 +23,7 @@
 # auth, but put the token in the Helm values: README.md, "Moving the
 # credential out of the sink URL".
 # Load tls.yaml after this file whenever Cigua reaches the collector over a
-# network: without it the header and the findings cross in clear (B128).
+# network: without it the header and the findings cross in clear.
 # kubernetes/collector.yaml always loads it. Keep the port closed to
 # everything but Cigua.
 #

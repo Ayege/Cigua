@@ -275,7 +275,7 @@ func (d *Decider) Decide(ctx context.Context, rule string, input map[string]any)
 	}
 	a, err := outputAction(rule, out)
 	if err != nil {
-		// B173: an output without a known action is a broken rule. It must
+		// An output without a known action is a broken rule. It must
 		// not read as the zero Action (allow): it blocks, and says which
 		// rule broke, whatever "allowed" says.
 		dec.Action, dec.Allowed = domain.ActionBlock, false

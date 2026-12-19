@@ -89,7 +89,7 @@ func TestScanPolicyInvalidSpecSetsCondition(t *testing.T) {
 	}
 }
 
-// B384: Ready follows the readiness Kyverno reports for the generated
+// Ready follows the readiness Kyverno reports for the generated
 // ImageValidatingPolicy (status.conditionStatus.ready; Kyverno 1.20 has no
 // Ready condition). Until Kyverno reports it ready, nothing says the policy
 // is enforced, so the ScanPolicy is not Ready and is checked again.
@@ -144,7 +144,7 @@ func TestScanPolicyReadyFollowsKyverno(t *testing.T) {
 	}
 }
 
-// B537: an ImageValidatingPolicy with the generated name that the ScanPolicy
+// An ImageValidatingPolicy with the generated name that the ScanPolicy
 // does not control is someone else's: the reconciler never rewrites it or
 // makes itself its controller (which would let a ScanPolicy author replace
 // a Kyverno policy they cannot write, and delete it with the ScanPolicy).
@@ -208,7 +208,7 @@ func signedModels() v1alpha1.ScanPolicySpec {
 	return v1alpha1.ScanPolicySpec{ImageReferences: []string{"reg/models/*"}, RequireSignature: true, PublicKeys: []string{"PEM"}}
 }
 
-// B359: without Kyverno nothing enforces a ScanPolicy, so it never reads
+// Without Kyverno nothing enforces a ScanPolicy, so it never reads
 // Ready, and it is retried until Kyverno is installed.
 func TestScanPolicyReportsThatKyvernoIsNotInstalled(t *testing.T) {
 	rendered := v1alpha1.ScanPolicyStatus{GeneratedPolicy: "cigua-models", Conditions: []metav1.Condition{
@@ -287,7 +287,7 @@ func TestGuardConfigRendersConfigMap(t *testing.T) {
 	prof := &v1alpha1.SecurityProfile{ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: "cigua-system"}, Spec: v1alpha1.SecurityProfileSpec{DefaultAction: "block"}}
 	ap := &v1alpha1.AgentPolicy{ObjectMeta: metav1.ObjectMeta{Name: "support", Namespace: "agents"}, Spec: v1alpha1.AgentPolicySpec{Agents: []string{"spiffe://x/*"}}}
 	c := fake.NewClientBuilder().WithScheme(s).WithObjects(prof, ap).Build()
-	// "agents" is a second policy namespace (B193): its AgentPolicy counts.
+	// "agents" is a second policy namespace: its AgentPolicy counts.
 	r := &GuardConfigReconciler{Client: c, Namespace: "cigua-system", Name: "cigua-guard-config", PolicyNamespaces: []string{"cigua-system", "agents"}}
 	if _, err := r.Reconcile(context.Background(), ctrl.Request{}); err != nil {
 		t.Fatal(err)
@@ -348,7 +348,7 @@ func TestRedTeamCampaignSchedulesAndReports(t *testing.T) {
 	if cur.Status.RiskScore == nil || *cur.Status.RiskScore != 64 || *cur.Status.Passed || cur.Status.Conditions[0].Reason != "GateFailed" {
 		t.Fatalf("status not updated from the workflow report: %+v", cur.Status)
 	}
-	// B41: the errored probes are part of the result, in status and history.
+	// The errored probes are part of the result, in status and history.
 	if cur.Status.Attempted != 22 || cur.Status.Errored != 2 || len(cur.Status.RecentRuns) != 1 || cur.Status.RecentRuns[0].Errored != 2 {
 		t.Fatalf("status must show the errored probes: %+v", cur.Status)
 	}
@@ -381,7 +381,7 @@ func TestInventoryLoop(t *testing.T) {
 
 // The register is written by people: an inventory run keeps it and posture
 // sees it (Phase 20.4, CG-POS-017). A run in which the source fails finds
-// nothing, and removes neither the AIAsset nor its register (B214).
+// nothing, and removes neither the AIAsset nor its register.
 func TestInventoryLoopKeepsTheRegister(t *testing.T) {
 	s := scheme(t)
 	c := fake.NewClientBuilder().WithScheme(s).Build()

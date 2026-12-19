@@ -7,7 +7,7 @@ import (
 	"github.com/ayege/cigua/catalog"
 )
 
-// A saved view the console knows, shipped or from --views-file (B253), is
+// A saved view the console knows, shipped or from --views-file, is
 // expanded before the query reaches the store, as the store would expand it,
 // so a user view works against a store that does not have the file.
 func TestUserViewExpandedForTheStore(t *testing.T) {

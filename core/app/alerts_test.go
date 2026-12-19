@@ -194,8 +194,7 @@ func TestAlertRuleValidationAndFailingChannel(t *testing.T) {
 
 // The alert state is read back from the decision log, so a rule whose state
 // outlives the store's retention (its cooldown, or the retry window of its
-// deliveries) is refused at load: after a restart it could fire again
-// (B104).
+// deliveries) is refused at load: after a restart it could fire again.
 func TestAlertRuleStateMustFitTheRetention(t *testing.T) {
 	r := newAlertRig(t)
 	day := 24 * time.Hour
@@ -403,7 +402,7 @@ func (n *gateNotifier) Notify(ctx context.Context, ch string, a domain.Alert) er
 }
 
 // Rules are evaluated together, a bounded number at a time: rules whose
-// channels hang do not wait for one another (B102).
+// channels hang do not wait for one another.
 func TestAlertRulesAreEvaluatedTogetherUpToABound(t *testing.T) {
 	var rules []domain.AlertRule
 	for i := range alertRuleWorkers + 2 {
@@ -560,7 +559,7 @@ func TestAlertStateSurvivesARestart(t *testing.T) {
 
 // Every failed attempt is in the decision log, so a store that restarts
 // before each evaluation (a crash loop) keeps the backoff the channel asked
-// for and gives the channel up after alertDeliveryAttempts in all (B105).
+// for and gives the channel up after alertDeliveryAttempts in all.
 func TestAlertRetryLimitHoldsAcrossRestarts(t *testing.T) {
 	r := newAlertRig(t, domain.AlertRule{Name: "blocked", View: "blocked-calls", Window: 4 * time.Hour, Channels: []string{"teams", "jira"}})
 	r.alerts.Log = &DecisionLog{Publisher: storeLog{r.decisions}, Clock: r.clock, IDs: &fakes.IDGen{}}
@@ -643,8 +642,7 @@ func (f publishFunc) PublishDecisions(ctx context.Context, es ...domain.Decision
 
 // An error text that reads like a stored marker is never read as one after
 // a restart: the error is stored after "error: ", and an event written
-// before that, which ends with the bare error text, is read without it
-// (B327).
+// before that, which ends with the bare error text, is read without it.
 func TestAlertErrorTextIsNotReadAsAMarker(t *testing.T) {
 	for _, tc := range []struct {
 		name, text string

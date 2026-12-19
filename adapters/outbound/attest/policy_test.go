@@ -285,8 +285,8 @@ func TestParsePublicKeysForRotation(t *testing.T) {
 	}
 }
 
-// B542: the names in a bundle mismatch are quoted and at most maxNamed of
-// each kind are named, as for a model (B399): the error becomes a
+// The names in a bundle mismatch are quoted and at most maxNamed of
+// each kind are named, as for a model: the error becomes a
 // Kubernetes condition and an event, and a file name is the author's
 // choice. A name cannot pass a control character, and a bundle of
 // thousands of files cannot make the message thousands of names long.
@@ -325,7 +325,7 @@ func TestPolicyBundleMismatchNamesAreQuotedAndBounded(t *testing.T) {
 	}
 }
 
-// B542: a file that is not a regular file is named quoted too.
+// A file that is not a regular file is named quoted too.
 func TestReadPolicyDirQuotesTheOddFileName(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {

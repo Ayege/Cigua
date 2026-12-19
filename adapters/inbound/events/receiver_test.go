@@ -56,7 +56,7 @@ func TestReceiver(t *testing.T) {
 
 // A malformed scan request or scanner output is a 400, as a malformed finding
 // or decision is: a 5xx makes the broker retry bytes that cannot change
-// (found with FuzzReceive, B263).
+// (found with FuzzReceive).
 func TestMalformedEventsAreNotRetried(t *testing.T) {
 	cat, _ := domain.NewCatalog(nil)
 	sa := &app.ScanArtifact{Scanners: &fakes.Scanners{}, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}, Policy: &fakes.Policy{}}

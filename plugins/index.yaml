@@ -70,7 +70,7 @@ plugins:
     note: LGPL-3.0 is outside the Apache/MIT/BSD bar; run out-of-process only, needs an ADR exception.
     detections: [CG-SC-001, CG-SC-002]
     status: candidate
-  # Checked 2026-12-11 on GitHub (B266): Cisco steward, SECURITY.md, a
+  # Checked 2026-12-11 on GitHub: Cisco steward, SECURITY.md, a
   # release in the last month. Not wrapped yet; the notes say why.
   - name: cisco-mcp-scanner
     kind: Scanner
@@ -97,7 +97,7 @@ plugins:
       with the judge on a local model and score it with Bench first.
     detections: [CG-SC-006]
     status: candidate
-  # Secrets in agent repositories (B267). Checked 2026-12-11 on GitHub.
+  # Secrets in agent repositories. Checked 2026-12-11 on GitHub.
   - name: betterleaks
     kind: Scanner
     source: plugins/upstream-scanners/Dockerfile.betterleaks
@@ -189,7 +189,7 @@ plugins:
     bench: [bench/scorecards/ml-detectors@0.4.0.seed.yaml, bench/scorecards/ml-detectors@0.4.0.deepset-pi.yaml, bench/scorecards/ml-detectors@0.4.0.jailbreak-cls.yaml, bench/scorecards/ml-detectors@0.4.0.gandalf.yaml, bench/scorecards/ml-detectors@0.4.0.multilingual-pi.yaml,
             bench/scorecards/ml-detectors@0.3.0.seed.yaml, bench/scorecards/ml-detectors@0.3.0.deepset-pi.yaml, bench/scorecards/ml-detectors@0.3.0.jailbreak-cls.yaml, bench/scorecards/ml-detectors@0.3.0.gandalf.yaml]
     reportsFrom: 0.5  # CIGUA_REPORT_FLOOR
-    readsReportFloor: true  # lowered per request by the guard's report_floor attribute (B27, B504)
+    readsReportFloor: true  # lowered per request by the guard's report_floor attribute
     status: reference
     tier: community  # G14: below target on external suites. 0.4.0: CG-PI-001 F1 0.91 on deepset-pi and 1.00 on gandalf (target met), but FPR 0.016 on jailbreak-cls (target 0.01); 0.3.0: F1 0.65 on deepset-pi. Promoted when every external scorecard meets catalog/targets.yaml
     owner: cigua-maintainers

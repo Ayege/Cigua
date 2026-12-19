@@ -19,7 +19,7 @@ import (
 	"github.com/ayege/cigua/api/v1alpha1"
 )
 
-// B342: with shared state the guard reads the AgentQuarantines of its own
+// With shared state the guard reads the AgentQuarantines of its own
 // namespace live from the store, and takes those of the other policy
 // namespaces from the rendered config. The rendered copy of its own
 // namespace is not merged: it lags, and would keep a lifted quarantine.
@@ -57,7 +57,7 @@ func quarantineYAML(namespace, name, agent string) string {
 		"\nspec:\n  agent: " + agent + "\n  reason: incident\n"
 }
 
-// B344: the cold-start hold is logged and measured: the gauge is 1 while
+// The cold-start hold is logged and measured: the gauge is 1 while
 // the guard holds every agent because it has not read the store yet.
 func TestColdStartHoldIsMeasured(t *testing.T) {
 	var unsynced atomic.Bool

@@ -17,7 +17,7 @@ export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 export COSIGN_PASSWORD=""
 # Pinned like the Makefile tool versions; v3.1.6 is the version this test last passed with.
 COSIGN_VERSION=${COSIGN_VERSION:-v3.1.6}
-# Kyverno chart, pinned (B176). Kyverno verifies the attestations with the
+# Kyverno chart, pinned. Kyverno verifies the attestations with the
 # cosign it vendors, so the pin decides which cosign checks admission. The
 # floor is cosign v3.1.6 (GHSA-m887-h3mp-ww97 and three more advisories,
 # 2026-12-03). Chart 3.10.0 (2026-11-11) installs Kyverno v1.20.0
@@ -26,9 +26,9 @@ COSIGN_VERSION=${COSIGN_VERSION:-v3.1.6}
 # to the first release that does and update KYVERNO_COSIGN.
 KYVERNO_CHART_VERSION=${KYVERNO_CHART_VERSION:-3.10.0}
 # The cosign the chart's Kyverno vendors (its go.mod). The compat workflow
-# sets both for its other chart versions (hack/e2e/components.sh, B36).
+# sets both for its other chart versions (hack/e2e/components.sh).
 KYVERNO_COSIGN=${KYVERNO_COSIGN:-v3.1.3}
-# Deadline (B176, decision D8): after 2027-01-31 the run fails while the
+# Deadline (decision D8): after 2027-01-31 the run fails while the
 # vendored cosign is below the floor.
 . "$ROOT/hack/lib/pin-deadline.sh"
 if version_lt "$KYVERNO_COSIGN" v3.1.6; then

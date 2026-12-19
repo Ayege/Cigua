@@ -11,7 +11,7 @@ import (
 )
 
 // Serve serves srv and the gRPC health service on lis until ctx ends, then
-// stops as d says (B99). opts are the server's options, such as TLS
+// stops as d says. opts are the server's options, such as TLS
 // (pluginserve.Options).
 func Serve(ctx context.Context, lis net.Listener, srv *Server, d pluginserve.Drain, opts ...grpc.ServerOption) error {
 	s := grpc.NewServer(opts...)

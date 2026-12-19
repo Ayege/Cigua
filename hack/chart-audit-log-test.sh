@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Guard audit log in the chart (B216): guard.auditLog passes -audit-log so
+# Guard audit log in the chart: guard.auditLog passes -audit-log so
 # approvals, grants and quarantines changed in a cluster are in the
 # tamper-evident log (docs/compliance.md#audit-log). One chain per pod: a
 # volume holds /var/lib/cigua/audit/<pod name>, and on S3 the guard adds the

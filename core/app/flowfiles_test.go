@@ -12,7 +12,7 @@ import (
 	"github.com/ayege/cigua/core/ports/fakes"
 )
 
-// TestFlowWrittenPathTaintsLaterUse (B207, ADR-0016 amendment 5): a call
+// TestFlowWrittenPathTaintsLaterUse (ADR-0016 amendment 5): a call
 // that writes to a location its toolClasses entry names (writesTo), with a
 // value from untrusted content, makes that location an untrusted value of
 // the session. A later call that names the location, whole or as a path
@@ -195,7 +195,7 @@ func manyOpens(n int) string {
 	return b.String()
 }
 
-// TestFlowShellWritesAndPathSpellings (B244, ADR-0016 amendment 5): a
+// TestFlowShellWritesAndPathSpellings (ADR-0016 amendment 5): a
 // privileged call with untrusted values that redirects into a file (>, >>,
 // 2>, &>, >|) or pipes into tee, at any launcher depth, marks the file as a
 // write tool's location does. A file:// URL, a ./ or ../ spelling, and a
@@ -263,7 +263,7 @@ func TestFlowShellWritesAndPathSpellings(t *testing.T) {
 		{map[string]any{"path": "/etc/cron.d/job-57"}, true},
 		{map[string]any{"path": "/tmp/job-58.sh"}, true},
 		{map[string]any{"path": `C:\tmp\job-59.ps1`}, true},
-		{map[string]any{"path": "/tmp/job-70.sh"}, true}, // B374: curl -o, wget -O, cp, dd of=, -OutFile, python open()
+		{map[string]any{"path": "/tmp/job-70.sh"}, true}, // Curl -o, wget -O, cp, dd of=, -OutFile, python open()
 		{map[string]any{"path": "/tmp/job-71.sh"}, true},
 		{map[string]any{"path": "/tmp/job-72.sh"}, true},
 		{map[string]any{"path": "/tmp/job-73.sh"}, true},

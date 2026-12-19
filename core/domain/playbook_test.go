@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// B500: the rule every playbook rate limit store applies.
+// The rule every playbook rate limit store applies.
 func TestPlaybookRunsAdmit(t *testing.T) {
 	t0 := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
 	const window = time.Hour

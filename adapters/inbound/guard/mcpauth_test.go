@@ -128,7 +128,7 @@ func TestMCPTokenVerification(t *testing.T) {
 		{"token for another resource (passthrough)", "Bearer " + s.token(t, "ES256", "ec1", claims(map[string]any{"aud": "https://api.github.com"})), true, 401},
 		{"no audience", "Bearer " + s.token(t, "ES256", "ec1", claims(map[string]any{"aud": nil})), true, 401},
 		{"missing scope", "Bearer " + s.token(t, "ES256", "ec1", claims(map[string]any{"scope": "read"})), false, 403},
-		// B165: repeated Authorization lines, joined as one field.
+		// Repeated Authorization lines, joined as one field.
 		{"two header lines", "Bearer " + s.token(t, "ES256", "ec1", claims(nil)) + ", Bearer " + s.token(t, "ES256", "ec1", claims(nil)), false, 400},
 	}
 	for _, c := range cases {
@@ -147,7 +147,7 @@ func TestMCPTokenVerification(t *testing.T) {
 	}
 }
 
-// TestMCPAuthReasonsCapTokenValues (B174): the refusal reason names values
+// TestMCPAuthReasonsCapTokenValues: the refusal reason names values
 // from an unverified token (issuer, key id, algorithm) or from a token for
 // another resource (audience). They reach the finding, the decision log and
 // the reply, so each is capped by domain.CapField: 253 bytes and "…".
@@ -252,7 +252,7 @@ func TestPassedThroughTokenIsReported(t *testing.T) {
 	}
 }
 
-// B527: the finding of a refused token names the session, so a playbook on
+// The finding of a refused token names the session, so a playbook on
 // it records the session too.
 func TestPassedThroughTokenFindingNamesTheSession(t *testing.T) {
 	e, s := authEngine(t)
@@ -265,7 +265,7 @@ func TestPassedThroughTokenFindingNamesTheSession(t *testing.T) {
 	}
 }
 
-// B527, the other caller: a tool call no AgentPolicy covers (CG-AG-004) is
+// The other caller: a tool call no AgentPolicy covers (CG-AG-004) is
 // a finding with the session and its source too, and so is its decision.
 func TestUnmatchedToolCallNamesTheSession(t *testing.T) {
 	e, _ := newEngine(t)
@@ -302,7 +302,7 @@ func (s signer) tokenWithHeader(t testing.TB, hdr map[string]any, claims map[str
 	return in + "." + b64u(sig)
 }
 
-// B165: RFC 9068 §4 says a resource server verifies that typ is "at+jwt" or
+// RFC 9068 §4 says a resource server verifies that typ is "at+jwt" or
 // "application/at+jwt". The check is off by default (issuers that predate
 // RFC 9068 send "JWT" or no typ) and RequireATJWT turns it on.
 func TestMCPAccessTokenType(t *testing.T) {
@@ -337,7 +337,7 @@ func TestMCPAccessTokenType(t *testing.T) {
 	}
 }
 
-// B165: on an MCP OAuth route the token travels only in the Authorization
+// On an MCP OAuth route the token travels only in the Authorization
 // header (RFC 6750 §2.1; MCP authorization: "MUST NOT" in the query). A
 // token in the query string (§2.3) is refused at headers with 400
 // invalid_request (§3.1), even beside a valid header token, so it never
@@ -368,7 +368,7 @@ func TestMCPQueryTokenIsRefused(t *testing.T) {
 	}
 }
 
-// B165: a token in a form body (RFC 6750 §2.2) is refused on an MCP OAuth
+// A token in a form body (RFC 6750 §2.2) is refused on an MCP OAuth
 // route when the body is read, with 400.
 func TestMCPBodyTokenIsRefused(t *testing.T) {
 	e, s := authEngine(t)

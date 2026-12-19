@@ -11,7 +11,7 @@ import (
 
 // TestFlowAndExfilShareOneURLReader is the drift test for host parsing (B205,
 // S-AIS-6): flow control (destinations), the exfiltration detector
-// (DetectExfil) and the package guard's source check (sourceTrust, B218)
+// (DetectExfil) and the package guard's source check (sourceTrust)
 // must read the same hosts from the same URL, because all three go through
 // parseWebURL. A second parser in any of them breaks one of these rows. The
 // expected hosts are written by hand.
@@ -30,7 +30,7 @@ func TestFlowAndExfilShareOneURLReader(t *testing.T) {
 		{"//evil.example/p", []string{"evil.example"}},
 		{"https://ev%69l.example/p", []string{"evil.example"}},
 		{"https://ok.example" + bs + "@evil.example/p", []string{"ok.example", "evil.example"}},
-		// An IPv4 address in shorthand, octal or hex is one host (B331).
+		// An IPv4 address in shorthand, octal or hex is one host.
 		{"https://167772165/p", []string{"10.0.0.5"}},
 		{"https://0xa.0.0.5/p", []string{"10.0.0.5"}},
 		{"https://012.5./p", []string{"10.0.0.5"}},
@@ -74,7 +74,7 @@ func TestIPv4Hosts(t *testing.T) {
 		{"0x", "0.0.0.0"},
 		{"00", "0.0.0.0"},
 		{"3405803783", "203.0.113.7"},
-		// A host UTS 46 maps to an address: fullwidth ASCII and ideographic dots (B375).
+		// A host UTS 46 maps to an address: fullwidth ASCII and ideographic dots.
 		{"１２７．０．０．１", "127.0.0.1"},
 		{"127。0。0。1", "127.0.0.1"},
 		{"127｡1", "127.0.0.1"},

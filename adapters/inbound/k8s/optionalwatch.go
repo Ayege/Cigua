@@ -23,9 +23,9 @@ import (
 // manager starts, controller-runtime waits for every watch of a controller
 // to sync, a watch on a kind that is not served never does, and after the
 // cache sync timeout (2 minutes by default) the manager stops, with every
-// reconciler in it (B359). Reconcile calls start instead, which adds the
+// reconciler in it. Reconcile calls start instead, which adds the
 // watch to the running controller once the kind is served, whether its CRD
-// was there when the operator started or came later (B358). A watch added
+// was there when the operator started or came later. A watch added
 // this way is not waited for, so it never stops the manager either.
 type optionalWatch struct {
 	kind   schema.GroupVersionKind

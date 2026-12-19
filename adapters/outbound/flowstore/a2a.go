@@ -9,7 +9,7 @@ import (
 	"github.com/ayege/cigua/core/ports"
 )
 
-// A2ABindings is an in-memory ports.A2ABindingStore (B209, ADR-0048).
+// A2ABindings is an in-memory ports.A2ABindingStore (ADR-0048).
 // Expired bindings make room; a live binding is never evicted. The state
 // is this replica's, like flow state (ADR-0040).
 type A2ABindings struct {

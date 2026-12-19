@@ -194,14 +194,14 @@ spec:
         response: {body: Buffered}
 ---
 # Authentication: JWT; the subject becomes the caller identity the guard and
-# AgentPolicy use. The chart leaves the identity header off (B190): install
+# AgentPolicy use. The chart leaves the identity header off: install
 # it with --set guard.identityHeader=x-cigua-agent to use this. Envoy
 # removes a client's own x-cigua-agent before the claim is copied only
 # from Envoy 1.40.0 (changelog, 2026-10-13); Envoy Gateway v1.10.0 runs
 # Envoy 1.40.2, v1.9.x runs 1.39.x and must not be used with it. Keep
 # envoy.reloadable_features.jwt_authn_sanitize_payload_headers_filter_wide
 # at its default (true). The sub claim must be a SPIFFE id to match an
-# AgentPolicy (B192). ClientTrafficPolicy cigua-edge removes a client copy
+# AgentPolicy. ClientTrafficPolicy cigua-edge removes a client copy
 # early as well.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
@@ -238,7 +238,7 @@ spec:
   # hack/chart-request-limit-test.sh checks it). LimitOnly raises the
   # route's request_body_buffer_limit without making Envoy buffer requests
   # itself, so streaming keeps working, and leaves ClientTrafficPolicy's
-  # connection.bufferLimit as it is (B434). mode is new in Envoy Gateway
+  # connection.bufferLimit as it is. mode is new in Envoy Gateway
   # v1.10.0 (CRD); v1.9.x has no mode and buffers every request whole.
   requestBuffer:
     limit: 33554432

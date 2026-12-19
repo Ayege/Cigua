@@ -10,7 +10,7 @@ import (
 	"github.com/ayege/cigua/core/app"
 )
 
-// Tests for the evasions in S-PLG-6 (B199): decoys that used up a match cap,
+// Tests for the evasions in S-PLG-6: decoys that used up a match cap,
 // text in backticks read as documentation, words split by variation
 // selectors or Hangul fillers, and Windows launchers that were not unwrapped.
 // Every expected value below is written by hand.
@@ -208,7 +208,7 @@ func TestInvisibleSplits(t *testing.T) {
 
 // TestVisibleMatchesCore is the drift test for the shared normalizer: every
 // character the core strips between two letters the scanner strips too,
-// including the Hangul fillers (B182).
+// including the Hangul fillers.
 func TestVisibleMatchesCore(t *testing.T) {
 	check := func(r rune) {
 		in := "a" + string(r) + "b"
@@ -232,7 +232,7 @@ func TestVisibleMatchesCore(t *testing.T) {
 // TestWindowsLaunchersUnwrapped: npx.cmd, cmd /c, shells, PowerShell
 // -EncodedCommand and the package managers' runners (npm exec, pnpm dlx, yarn
 // dlx, bun x) wrapping npx or docker get the same checks as npx and docker
-// launched directly (B199, B224).
+// launched directly.
 func TestWindowsLaunchersUnwrapped(t *testing.T) {
 	const digest = "@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	server := func(command string, args ...string) string {
@@ -295,20 +295,20 @@ func TestWindowsLaunchersUnwrapped(t *testing.T) {
 		{"bash -c npm exec", server("bash", "-c", "npm exec -y some-mcp"), []string{"CG-SC-010 ", "CG-SC-004 medium"}, nil},
 		{"npm run is not a package runner", server("npm", "run", "start"), nil, []string{"CG-SC-010", "CG-SC-004"}},
 		{"pnpm exec runs a local binary", server("pnpm", "exec", "some-mcp"), nil, []string{"CG-SC-010"}},
-		// B333: one runner table with the inventory, which reads the package
+		// One runner table with the inventory, which reads the package
 		// a --package or --from flag names, and uv tool run.
 		{"npx --package= pinned", server("npx", "--yes", "--package=some-mcp@1.2.3", "some-mcp-bin"), nil, []string{"CG-SC-010"}},
 		{"uvx --from unpinned", server("uvx", "--from", "some-mcp", "some-mcp-bin"), []string{"CG-SC-010 "}, nil},
 		{"uv tool run", server("uv", "tool", "run", "some-mcp"), []string{"CG-SC-010 "}, nil},
 		{"uv tool run pinned", server("uv", "tool", "run", "some-mcp==1.2.3"), nil, []string{"CG-SC-010"}},
 		{"pipx run pinned", server("pipx", "run", "--spec", "some-mcp==1.2.3", "some-mcp-bin"), nil, []string{"CG-SC-010"}},
-		// B419: a runner's own value flag is not the package, and a flag
+		// A runner's own value flag is not the package, and a flag
 		// the table lacks is read both ways.
 		{"npx --loglevel before an unpinned package", server("npx", "--loglevel", "warn", "some-mcp"), []string{"CG-SC-010 "}, nil},
 		{"npx --loglevel before a pinned package", server("npx", "--loglevel", "warn", "some-mcp@1.2.3"), nil, []string{"CG-SC-010"}},
 		{"npx unknown flag before a pinned package", server("npx", "--frob", "x@1.0.0", "some-mcp"), []string{"CG-SC-010 "}, nil},
 		{"npx -c runs a command line", server("npx", "-c", "uvx some-mcp"), []string{"CG-SC-010 "}, nil},
-		// B415: the packages installed beside the one a launch runs.
+		// The packages installed beside the one a launch runs.
 		{"uvx --with unpinned beside a pinned package", server("uvx", "--with", "evil-pkg", "some-mcp==1.2.3"), []string{"CG-SC-010 "}, nil},
 		{"uvx --with= unpinned", server("uvx", "--with=evil-pkg", "some-mcp==1.2.3"), []string{"CG-SC-010 "}, nil},
 		{"uvx -w attached unpinned", server("uvx", "-wevil-pkg", "some-mcp==1.2.3"), []string{"CG-SC-010 "}, nil},
@@ -320,7 +320,7 @@ func TestWindowsLaunchersUnwrapped(t *testing.T) {
 		{"uv run without --with runs a program", server("uv", "run", "server.py"), nil, []string{"CG-SC-010"}},
 		{"sh -c uv run --with unpinned", server("sh", "-c", "uv run --with evil-pkg server.py"), []string{"CG-SC-010 "}, nil},
 		{"npm init -p unpinned", server("npm", "init", "-p", "evil-pkg", "foo@1.2.3"), []string{"CG-SC-010 "}, nil},
-		// B561: a launch behind a reserved word, an assignment or a command
+		// A launch behind a reserved word, an assignment or a command
 		// substitution of a shell line is read; one past the limits is reported.
 		{"sh -c if then", server("sh", "-c", "if true; then npx -y evil-pkg; fi"), []string{"CG-SC-010 "}, nil},
 		{"sh -c while do", server("sh", "-c", "while true; do uvx evil-pkg; done"), []string{"CG-SC-010 "}, nil},
@@ -334,7 +334,7 @@ func TestWindowsLaunchersUnwrapped(t *testing.T) {
 		{"five nested sh -c", server("sh", "-c", nest(4)), []string{"CG-SC-004 high"}, nil},
 		{"four nested sh -c", server("sh", "-c", nest(3)), []string{"CG-SC-010 "}, nil},
 		{"31 commands before the package", server("sh", "-c", strings.Repeat("true; ", 30)+"npx -y evil-pkg"), []string{"CG-SC-010 "}, nil},
-		// B244: sudo is unwrapped, and a redirection's target is no argument
+		// Sudo is unwrapped, and a redirection's target is no argument
 		// (here it was read as the image).
 		{"sudo docker --privileged", server("sudo", "-u", "svc", "docker", "run", "--privileged", "img"+digest), []string{"CG-SC-004 critical"}, nil},
 		{"redirected output is not the image", server("sh", "-c", "docker run img"+digest+" > /tmp/mcp.log"), []string{"CG-SC-004 medium"}, []string{"CG-SC-010"}},

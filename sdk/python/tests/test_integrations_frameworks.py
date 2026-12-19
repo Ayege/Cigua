@@ -119,7 +119,7 @@ def test_llamaindex_callback_handler(cigua, refused):
     assert SEEN[-1]["_path"] == "/v1/scan/message" and SEEN[-1]["body"]["messages"] == [
         {"role": "system", "content": "be nice"}, {"role": "user", "content": OK}]  # one chat request
     li_llm(h, messages=[user(OK)], reply="fine")
-    assert SEEN[-1]["direction"] == "response" and SEEN[-1]["_path"] == "/v1/scan/message"  # B346: as a chat completion
+    assert SEEN[-1]["direction"] == "response" and SEEN[-1]["_path"] == "/v1/scan/message"  # As a chat completion
     assert SEEN[-1]["body"]["choices"] == [{"index": 0, "message": {"role": "assistant", "content": "fine"}}]
     picture = NS(block_type="image", image=media(BAD).split(",", 1)[1].encode(), image_mimetype="image/png")
     shown = NS(role="assistant", content=None, blocks=[NS(block_type="text", text="see"), picture])
@@ -157,7 +157,7 @@ def test_llamaindex_callback_handler_inspects_media(cigua, block):
 
 
 def test_llamaindex_callback_handler_reads_a_local_file(cigua, tmp_path):
-    # A block given only by a local path is read, as LlamaIndex reads it to send, within a bound (B116).
+    # A block given only by a local path is read, as LlamaIndex reads it to send, within a bound.
     from cigua_sdk.integrations.llamaindex import CiguaCallbackHandler
 
     def send(block, limit=1 << 20):
@@ -324,7 +324,7 @@ def test_google_adk_model_callbacks(cigua, refused):
 
 
 def test_google_adk_reply_is_inspected_whole(cigua):
-    # B346: the reply goes as a Gemini response, so its images and thoughts are read, not only its text.
+    # The reply goes as a Gemini response, so its images and thoughts are read, not only its text.
     cb, LlmResponse = adk(cigua)
     after = lambda resp: run(cb["after_model_callback"](callback_context=None, llm_response=resp))  # noqa: E731
     picture = NS(text=None, function_response=None, function_call=None, inline_data=NS(mime_type="image/png", data=BAD.encode()))
@@ -470,7 +470,7 @@ def test_semantic_kernel_function_filter(cigua, refused):
     message = lambda *items: sk_message("assistant", *items)  # noqa: E731 (ChatMessageContent)
     reply = [message(MAIL)]
     assert sk_invoke(cigua, reply, prompt=True) is reply and reply[0].items[0].text == REDACTED
-    assert SEEN[-1]["direction"] == "response" and SEEN[-1]["_path"] == "/v1/scan/message"  # B346: as a chat completion
+    assert SEEN[-1]["direction"] == "response" and SEEN[-1]["_path"] == "/v1/scan/message"  # As a chat completion
     assert sk_invoke(cigua, MAIL, prompt=True) == REDACTED and sk_invoke(cigua, [MAIL], prompt=True) == [REDACTED]
     assert sk_invoke(cigua, [NS(content_type="text", text=OK)], prompt=True)[0].text == OK
     thought = NS(content_type="reasoning", text=MAIL)
@@ -497,7 +497,7 @@ def test_semantic_kernel_auto_function_filter(cigua, refused):
     assert value == {"mail": "a[REDACTED]", "n": 1} and ran == ["lookup"]
     calls = SEEN[before:]
     assert calls[0]["_path"] == "/v1/toolcall" and calls[0]["server"] == "crm" and calls[0]["arguments"] == {"who": "a"}
-    assert len(calls) == 2  # the result is inspected once, in one request (B118), not by both filters
+    assert len(calls) == 2  # the result is inspected once, in one request, not by both filters
     assert sk_auto(cigua, "lookup", MAIL, with_function_filter=False)[0] == REDACTED
     value, ran = sk_auto(cigua, "delete_users", "done")  # next is not awaited: the function does not run
     assert "Blocked by Cigua" in value and ran == []
@@ -610,7 +610,7 @@ def sk_ask(service, history, stream=False):
 
 
 def test_semantic_kernel_chat_service(cigua, refused):
-    # B548: an agent's invoke_stream and a service called directly run no kernel function, so no filter.
+    # An agent's invoke_stream and a service called directly run no kernel function, so no filter.
     from cigua_sdk.integrations.semantic_kernel import guard_chat_service
 
     inner = SkChat("fine")
@@ -814,7 +814,7 @@ def test_crewai_llm_hooks(cigua, refused):
 
 
 def test_crewai_reply_is_inspected_as_a_chat_completion(cigua, monkeypatch):
-    # B346: the reply goes as a chat completion, with the messages' system prompt.
+    # The reply goes as a chat completion, with the messages' system prompt.
     from cigua_sdk.integrations.crewai import cigua_hooks
 
     after = cigua_hooks(cigua)["after_llm_call"]
@@ -1123,7 +1123,7 @@ def test_autogen_core_model_client(cigua, refused):
     assert messages[1].content[0] == REDACTED and messages[2].content[0].content == REDACTED and len(inner.seen) == 1
     asked = SEEN[-2]["body"]["messages"]  # the messages in one chat request, then the reply
     assert [m["role"] for m in asked] == ["system", "user", "tool"] and asked[2]["tool_call_id"] == "1"
-    # B346: the reply goes as a chat completion, with the request's system prompt, its thought as a text of it.
+    # The reply goes as a chat completion, with the request's system prompt, its thought as a text of it.
     assert SEEN[-1]["direction"] == "response" and SEEN[-1]["_path"] == "/v1/scan/message" and SEEN[-1]["system"] == "be nice"
     assert SEEN[-1]["body"]["choices"][0]["message"]["content"] == [{"type": "text", "text": "fine"}]
     thinking = ModelClient(OK)

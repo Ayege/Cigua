@@ -244,7 +244,7 @@ func TestSessionProbingAcrossSessions(t *testing.T) {
 	}
 }
 
-// B505: an identity at its session bound still has its blocks counted
+// An identity at its session bound still has its blocks counted
 // across sessions. Its identity record has a bound of its own, so a flood
 // of sessions, and a pause until the record expired, does not refuse it,
 // and a refused session key does not skip it.
@@ -292,7 +292,7 @@ func TestSessionSlowExfiltration(t *testing.T) {
 
 // Tool results count toward neither probing nor slow exfiltration. The
 // Python SDK scans a tool output that does not pass whole, string by string
-// and whole again (B118), so one output would otherwise count several times.
+// and whole again, so one output would otherwise count several times.
 func TestSessionToolResultsCountNeitherProbingNorExfiltration(t *testing.T) {
 	ctx := context.Background()
 	r := newSessionRig(t, scored("CG-PI-001"), nil)
@@ -356,7 +356,7 @@ func TestSessionPolicyDefaults(t *testing.T) {
 	}
 }
 
-// B25: replies of a provider-held conversation are linked to it, so a
+// Replies of a provider-held conversation are linked to it, so a
 // request that continues any of them continues the conversation.
 func TestSessionProviderReplies(t *testing.T) {
 	ctx := context.Background()
@@ -402,7 +402,7 @@ func TestSessionProviderReplies(t *testing.T) {
 	}
 }
 
-// B27: escalation needs scores below the firing threshold, and ml-detectors
+// Escalation needs scores below the firing threshold, and ml-detectors
 // reports only scores at or above its report floor (0.5 by default). A
 // profile that turns sessions on sends its session floor to every detector
 // as report_floor, so the plugin reports what CG-MT-001 counts; a profile
@@ -433,7 +433,7 @@ func TestSessionProfileSendsItsReportFloor(t *testing.T) {
 	}
 }
 
-// B348: each direction keeps its own last domain.MaxSessionTurns turns, so
+// Each direction keeps its own last domain.MaxSessionTurns turns, so
 // tool results between the prompts of a crescendo do not push its prompt
 // turns out of the profile's window. With one ring for every direction,
 // six tool results after each prompt dropped the first prompt before the
@@ -462,7 +462,7 @@ func TestSessionToolResultsKeepPromptTurns(t *testing.T) {
 	}
 }
 
-// B504: a rule whose threshold is below the floor a detector reports from
+// A rule whose threshold is below the floor a detector reports from
 // (0.5 for ml-detectors) never fires, because the detector reports nothing
 // near it. The guard sends the lowest enabled threshold of the profile, and
 // the session floor when sessions are on, as report_floor; it sends none when

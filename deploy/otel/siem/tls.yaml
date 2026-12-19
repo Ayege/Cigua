@@ -1,4 +1,4 @@
-# TLS on the receiver (B128): load after base.yaml whenever Cigua reaches the
+# TLS on the receiver: load after base.yaml whenever Cigua reaches the
 # collector over a network,
 #   otelcol-contrib --config base.yaml --config tls.yaml --config splunk.yaml
 # so the shared Authorization header and the findings do not travel in clear.

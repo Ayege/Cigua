@@ -31,7 +31,7 @@ func decodeInput[T any](t *testing.T, in map[string]any) T {
 
 // TestProfileInputMatchesItsType: the runtime rule's profile map, built
 // apart from the typed ProfileInput the gates send, carries the same fields
-// and values (B140).
+// and values.
 func TestProfileInputMatchesItsType(t *testing.T) {
 	p := domain.DefaultProfile()
 	p.AllowedTopics = []string{"billing"}
@@ -49,7 +49,7 @@ func TestProfileInputMatchesItsType(t *testing.T) {
 			t.Fatalf("%s: profile map %v differs from ProfileInput %v", d, untyped, typed)
 		}
 	}
-	// Lists are never null (B395).
+	// Lists are never null.
 	in, err := inputMap(newProfileInput(domain.Profile{}, domain.DirectionPrompt))
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestProfileInputMatchesItsType(t *testing.T) {
 	}
 }
 
-// TestGateBenchInput (B140): the Bench gate's input is a BenchGateInput,
+// TestGateBenchInput: the Bench gate's input is a BenchGateInput,
 // with durations in milliseconds, the error rate derived, no baseline when
 // none is given, and the rule's decision returned as the gate's.
 func TestGateBenchInput(t *testing.T) {

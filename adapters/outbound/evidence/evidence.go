@@ -83,7 +83,7 @@ func stamp(e domain.Evidence, now time.Time) domain.Evidence {
 // cover. builtin are the in-process rules (always present); pluginsFile names
 // the deployed plugins, resolved through the plugin index; with
 // builtinScanners, the index's reference scanners (shipped in the CLI) count
-// too. A shadow detector (ADR-0035) never decides and is no coverage (B448).
+// too. A shadow detector (ADR-0035) never decides and is no coverage.
 // Ids a profile disables are removed.
 func Detection(now time.Time, indexPath, pluginsFile string, builtinScanners bool, builtin []domain.DetectionID, disabled map[domain.DetectionID]bool) ([]domain.Evidence, error) {
 	keep := func(ids []domain.DetectionID) []domain.DetectionID {
@@ -160,7 +160,7 @@ func dedupe(ids []domain.DetectionID) []domain.DetectionID {
 
 // reaching names how many of patterns match the wide kind of identity: the
 // evidence says what is allowed, so a pattern as wide as a trust domain is
-// not left to a reader to find (B536).
+// not left to a reader to find.
 func reaching(patterns []string, wide func(string) bool, what string) string {
 	n := 0
 	for _, p := range patterns {

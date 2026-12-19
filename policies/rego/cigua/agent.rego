@@ -45,7 +45,7 @@ pattern_v(rule) := {sprintf("argument %s does not match %s", [name, c.pattern]) 
 	not pattern_matches(c.pattern, argval(name))
 }
 
-# The whole value must match, not a part of it (B172). The pattern must be
+# The whole value must match, not a part of it. The pattern must be
 # valid on its own, so the anchors cannot change its grouping; the loader
 # refuses an invalid one too.
 pattern_matches(pattern, v) if {

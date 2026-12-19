@@ -14,7 +14,7 @@ import (
 	"github.com/ayege/cigua/core/ports"
 )
 
-// Sessions is a ports.SessionStore on a JetStream key-value bucket (B24):
+// Sessions is a ports.SessionStore on a JetStream key-value bucket:
 // the session features of ADR-0036, shared by every guard replica, so a
 // session spread over replicas is assessed whole.
 //
@@ -56,7 +56,7 @@ func newSessions(b *bucketKV, keys Keys, leases *agentLeases) *Sessions {
 func sessionKey(k []byte, key string) string { return "s." + keyID(mac(k, "session", key)) }
 
 // agentLeases bounds the live keys of one agent identity in the session
-// bucket (B505). Keys, under the current HMAC key k:
+// bucket. Keys, under the current HMAC key k:
 //
 //	a.<mac(k, purpose, agent)>  a lease per live key of the agent
 //
@@ -110,7 +110,7 @@ type sessionRecord struct {
 // Encoding (big endian, times in Unix nanoseconds, 0 for the zero time):
 // version, expires, writes, last, the counts of turns, blocks and exfil
 // times and the length of the link, then each turn (time, level, direction,
-// encrypted hash), the times and the link (a conversation hash, B25).
+// encrypted hash), the times and the link (a conversation hash).
 const (
 	sessionHeader = 1 + 8 + 8 + 8 + 4*2
 	turnLen       = 8 + 8 + 1 + hashLen

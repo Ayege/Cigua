@@ -1,7 +1,7 @@
 // Command cigua-worker processes CloudEvents from the bus (Knative Trigger
 // subscriber, scaled by KEDA): scan requests for artifacts, run through the
 // Scanner plugins in process or, with -scanner-namespace, as sandboxed
-// Jobs (B274), and raw scanner output, publishing OCSF findings to K_SINK.
+// Jobs, and raw scanner output, publishing OCSF findings to K_SINK.
 // With -store-dir it also stores the findings and decisions guards publish,
 // and serves search over them (GET /v1/findings, /v1/decisions, ...;
 // ADR-0028, ADR-0029).
@@ -91,7 +91,7 @@ func main() {
 		os.Exit(1)
 	}
 	var pub ports.FindingPublisher
-	// decisions takes the worker's own scan_failed decisions (B519).
+	// decisions takes the worker's own scan_failed decisions.
 	var decisions ports.DecisionPublisher
 	if sink := os.Getenv("K_SINK"); sink != "" {
 		ce, err := wiring.SinkPublisher(sink, "cigua/worker", os.Getenv, cat, product)
@@ -181,7 +181,7 @@ func main() {
 }
 
 // scannerRunner runs the Scanner plugins in this process, or as sandboxed
-// Jobs in namespace when one is named (B274).
+// Jobs in namespace when one is named.
 func scannerRunner(specs []pluginrt.PluginSpec, namespace, serviceAccount string, maxJobs int) (ports.ScannerRunner, error) {
 	if namespace == "" {
 		return pluginrt.NewProcessScanners(specs)

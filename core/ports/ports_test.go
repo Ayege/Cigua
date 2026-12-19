@@ -8,8 +8,7 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// AdmitApproval is the one rule every approval store applies on Create
-// (B88).
+// AdmitApproval is the one rule every approval store applies on Create.
 func TestAdmitApproval(t *testing.T) {
 	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	req := func(id, hash string) domain.Approval {

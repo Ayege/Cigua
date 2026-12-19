@@ -134,7 +134,7 @@ message PluginDescriptor {
   // deadline (its input budget). 0 means not declared: the guard assumes its
   // window, 64 KiB. maxInputBytes in the plugin config overrides it. A
   // timeout on larger content is the input's doing and never degrades the
-  // plugin (B181, B226).
+  // plugin.
   int64 max_input_bytes = 9;
 }
 

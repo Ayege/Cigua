@@ -10,7 +10,7 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// Locations the agent writes (ADR-0016 amendment 5, B207, B244). A value
+// Locations the agent writes (ADR-0016 amendment 5). A value
 // from untrusted content can be written to a file and then used by
 // reference: "run /tmp/job.sh" carries no tainted value, yet the script
 // holds the injected command. When a call writes to a location named in its
@@ -112,7 +112,7 @@ func locationValues(raw string) []nsv {
 }
 
 // pathProbe adds the hashes by which a token of a later call matches a
-// written location (B244): the path it names, cleaned, and its pathKeys in
+// written location: the path it names, cleaned, and its pathKeys in
 // the namespace of the other kind of spelling. A "name=value" token is also
 // read for its value (--script=/tmp/x.sh).
 func pathProbe(add func(byte, string), tok string) {

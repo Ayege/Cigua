@@ -50,7 +50,7 @@ func (s *memReasoning) Known(_ context.Context, k domain.ReasoningKey, hs []doma
 	return out, nil
 }
 
-// TestReasoningBindings (B208, ADR-0049): an encrypted reasoning item is
+// TestReasoningBindings (ADR-0049): an encrypted reasoning item is
 // known only to the agent, session and model whose reply carried it, and
 // only by its exact value and kind. A known item a request carries again is
 // renewed. Expected values are hand-built.

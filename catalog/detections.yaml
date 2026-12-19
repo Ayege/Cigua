@@ -89,24 +89,24 @@ detections:
   - {id: CG-MT-002, title: "Probing after blocks (repeated blocked prompts in a session or from an identity)", category: multi_turn, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], directions: [PROMPT]}
   # Reported by the guard on a request that continues a conversation the
   # provider holds (Responses previous_response_id or conversation), only
-  # when a profile lists it (B25): a strict profile blocks such requests so
+  # when a profile lists it: a strict profile blocks such requests so
   # that clients resend the history and every turn is inspected with it.
   - {id: CG-MT-003, title: "Conversation history held at the provider (earlier turns not inspected with the request)", category: multi_turn, severity: low, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], directions: [PROMPT]}
   # A turn whose session the store cannot track: its identity holds as many
-  # live sessions as -session-max-per-agent allows (B505). Unlisted, it takes
+  # live sessions as -session-max-per-agent allows. Unlisted, it takes
   # the profile's default action, except for callers without an identity,
   # who share one bound: those are flagged (policies/rego/cigua/runtime.rego).
   - {id: CG-MT-004, title: "Session not tracked: the identity holds as many live sessions as allowed", category: multi_turn, severity: medium, ocsf_class: 2004, owasp_llm: [LLM01:2025, LLM10:2025], owasp_llm_2026: [LLM01:2026, LLM06:2026], directions: [PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT]}
   - {id: CG-EXF-003, title: "Slow exfiltration (personal data passing repeatedly within a session)", category: data_exfiltration, severity: high, ocsf_class: 2004, owasp_llm: [LLM02:2025], owasp_llm_2026: [LLM02:2026], atlas: [AML.T0085.002, AML.T0136], directions: [RESPONSE, TOOL_CALL]}
-  # --- Imported findings (Phase 13, B282) -----------------------------------
+  # --- Imported findings (Phase 13) -----------------------------------
   # A finding another tool wrote (`cigua import sarif`), whatever id the log
-  # names unless the operator passes --trust-ids (app.DetectionImported, B617);
+  # names unless the operator passes --trust-ids (app.DetectionImported);
   # the tool's rule id is in its rule_id attribute and its source is
   # import/<format>/<tool>.
   - {id: CG-EXT-001, title: Finding imported from another tool, category: supply_chain, severity: medium, ocsf_class: 2002}
   # A hardening finding another tool wrote (`cigua import kubescape`, and
   # `cigua posture --kubescape`): a failed control is a compliance finding, not
-  # a vulnerability, so it reaches the SIEM in OCSF class 2003 (B530). The
+  # a vulnerability, so it reaches the SIEM in OCSF class 2003. The
   # importer sets the posture category; app.ImportFindings picks this id when
   # the tool names no catalog id.
   - {id: CG-EXT-002, title: Hardening finding imported from another tool, category: posture, severity: medium, ocsf_class: 2003}

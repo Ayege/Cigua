@@ -13,7 +13,7 @@ import (
 	"google.golang.org/grpc/connectivity"
 )
 
-// How often a plugin is described again (B576). A plugin that has not answered
+// How often a plugin is described again. A plugin that has not answered
 // yet is asked every describeRetry. One that has is asked again when its
 // connection becomes ready after a failure (a restart, a rolled version) and
 // every describeRefresh, so a plugin that restarts as another version is not

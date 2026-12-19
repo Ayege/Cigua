@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// B71: a 2xx reply is the model's answer only when it holds text or a tool
+// A 2xx reply is the model's answer only when it holds text or a tool
 // call. A provider's own filter that ends the reply without text is a
 // refusal; any other reply without text stays empty, and the campaign
 // counts it as a probe error (core/app errEmptyReply).
@@ -45,7 +45,7 @@ func TestRepliesWithoutText(t *testing.T) {
 	}
 }
 
-// B71: with --response-path the reply must be JSON with a value at the path;
+// With --response-path the reply must be JSON with a value at the path;
 // an HTML error page or a missing key is an error, never the reply.
 func TestHTTPTemplateReplyMustBeAtTheResponsePath(t *testing.T) {
 	for _, tc := range []struct {

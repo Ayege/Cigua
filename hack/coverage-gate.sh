@@ -3,11 +3,11 @@
 # Usage: hack/coverage-gate.sh PROFILE MIN LABEL
 # Floors live in the Makefile (COVER_CORE, COVER_ADAPTERS). Raise them when
 # coverage goes up; never lower them. Targets: core 90%, adapters 75%
-# (roadmap Phase 9); the floors are 92% and 87% (B389).
+# (roadmap Phase 9); the floors are 92% and 87%.
 set -euo pipefail
 profile=$1 min=$2 label=$3
 # The core figure is the code that ships: a profile that counts the test
-# fakes (core/ports/fakes) measures something else (B389).
+# fakes (core/ports/fakes) measures something else.
 if [ "$label" = core ] && grep -q '/core/ports/fakes/' "$profile"; then
   echo "coverage $label: the profile counts core/ports/fakes; measure with -coverpkg over core/app, core/domain and core/ports only" >&2
   exit 1

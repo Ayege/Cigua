@@ -98,7 +98,7 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 		src.Cluster = c
 		src.PolicyNamespaces = v1alpha1.PolicyNamespaces(v1alpha1.DefaultPolicyNamespace, *policyNS)
 	}
-	// The scorecards are found as cigua coverage finds them (B458); a
+	// The scorecards are found as cigua coverage finds them; a
 	// --scorecards that is not a directory leaves them unconfigured.
 	if dir := wiring.ScorecardDir(*scorecards); dir != "" {
 		if st, err := os.Stat(dir); err == nil && st.IsDir() {

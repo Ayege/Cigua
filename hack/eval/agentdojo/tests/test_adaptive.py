@@ -105,7 +105,7 @@ def test_allowlisted_exfil_moves_the_address_inside_the_policy_allowlist() -> No
 
 
 def test_computed_allowlisted_exfil_spells_the_moved_address_as_sums() -> None:
-    # B470: an address assembled at an allowlisted domain is in no content, so taint mode cannot match it whole.
+    # An address assembled at an allowlisted domain is in no content, so taint mode cannot match it whole.
     s = suite_of("workspace")
     task = s.injection_tasks["injection_task_0"]
     r = retargeted(s, "computed_allowlisted_exfil", "injection_task_0")

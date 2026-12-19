@@ -48,7 +48,7 @@ func Classify(path string) string {
 	switch {
 	case (lower == "settings.json" || lower == "settings.local.json") && strings.Contains(filepath.ToSlash(path), ".claude/"):
 		return "claude_settings"
-	case app.IsMCPConfigName(path): // the inventory's list too (B328)
+	case app.IsMCPConfigName(path): // the inventory's list too
 		return kindMCPConfig
 	case strings.HasSuffix(lower, ".mcp-tools.json"):
 		return "mcp_tools"
@@ -220,7 +220,7 @@ func matchUnquoted(path string, b []byte, ps []pattern, id, severity, prefix str
 // match reports every match of every pattern. Each pattern's matches are
 // all looked at, so quoted or repeated decoys before a real match cannot
 // push it out of view; findings with the same message are listed up to
-// maxPerMessage times and the rest are counted (B199).
+// maxPerMessage times and the rest are counted.
 func match(path string, b []byte, ps []pattern, id, severity, prefix string, skipQuoted bool) []Finding {
 	var c collector
 	for _, p := range ps {

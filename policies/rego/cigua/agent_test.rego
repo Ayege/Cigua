@@ -125,7 +125,7 @@ test_flow_monitor_only_reports if {
 	count(d.flow.hits) == 1
 }
 
-# B171: an unknown mode is strict, never off.
+# An unknown mode is strict, never off.
 test_flow_unknown_mode_is_strict if {
 	d := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": {"mode": "block", "class": "privileged", "untrusted": true, "tainted_name": true, "tainted_args": [], "off_allowlist": []}}
 	d.action == "block"
@@ -182,7 +182,7 @@ test_flow_explained_before_untrusted_content_no_hits if {
 	d.action == "allow"
 }
 
-# B141: in taint mode an identifier no content carried (computed after
+# In taint mode an identifier no content carried (computed after
 # untrusted content) may not pick the object of a privileged call; explained
 # mode reports it as unexplained instead, and read calls stay allowed.
 test_flow_taint_unsourced_id_needs_approval if {
@@ -201,7 +201,7 @@ test_flow_taint_unsourced_id_needs_approval if {
 	explained.action == "allow"
 }
 
-# B469: an allow rule may require an argument to be explained in taint mode
+# An allow rule may require an argument to be explained in taint mode
 # too (explain: required). A value the model computed after untrusted
 # content (a sum, a date, a translation, an id under a name that does not
 # say so) then holds a privileged or egress call; other arguments keep taint
@@ -251,7 +251,7 @@ test_flow_store_error_holds_sensitive_calls if {
 	read.action == "allow"
 }
 
-# ADR-0044 decision 2 (B158): after the agent read untrusted content in
+# ADR-0044 decision 2: after the agent read untrusted content in
 # another session, a privileged or egress call in a session the guard has
 # never seen is held (approve) or blocked (strict). Reads pass, and monitor
 # mode only reports.
@@ -274,7 +274,7 @@ test_flow_unknown_session_is_held if {
 	known.action == "allow"
 }
 
-# B172: an argument pattern must match the whole value, not a part of it.
+# An argument pattern must match the whole value, not a part of it.
 pattern_pol(pattern) := {"name": "p", "agents": [], "allow": [{"server": "*", "tool": "lookup", "args": {"id": {"pattern": pattern, "enum": [], "max_length": 0, "deny": []}}}], "deny": [], "require_approval": [], "default_action": "block", "allowed_peers": []}
 
 pattern_call(v) := {"agent": "a", "server": "s", "tool": "lookup", "arguments": {"id": v}, "protocol": "MCP"}

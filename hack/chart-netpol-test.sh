@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The guard's NetworkPolicy (B188, T9): ext_proc only from the gateway's
+# The guard's NetworkPolicy (T9): ext_proc only from the gateway's
 # proxies, the Scan API narrowed when scanAPIFrom is set, and no render with
 # an empty extprocFrom, and the Istio ambient allowances (B428: HBONE 15008
 # and the kubelet's probe address, off by default). Needs helm and python3.
@@ -47,7 +47,7 @@ check "no policy with networkPolicies.enabled=false" '[ "$(rule 9002 --set netwo
 check "empty extprocFrom refused with an instruction" \
   '! out=$(helm template t "$C" --set-json "guard.networkPolicy.extprocFrom=[]" 2>&1) && [[ $out == *"extprocFrom is empty"* ]]'
 
-# B428: Istio ambient. ztunnel carries pod-to-pod traffic as HBONE on 15008
+# Istio ambient. ztunnel carries pod-to-pod traffic as HBONE on 15008
 # and sends kubelet probes from 169.254.7.127; off, no policy names either.
 all=(--set store.enabled=true --set broker.enabled=true --set worker.enabled=true --set worker.scannerJobs.enabled=true
   --set worker.scanners[0].name=trivy --set worker.scanners[0].image=reg/trivy@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef

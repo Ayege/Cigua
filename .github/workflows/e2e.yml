@@ -68,7 +68,7 @@ jobs:
       # Docker, kind, helm and kubectl are on the runner image. The script
       # makes its own kind cluster and kubeconfig, and holds the canary for
       # Envoy Gateway #9726: it fails once upstream ships the fix (v1.11.0 at
-      # the earliest); then drop the caveat (B242).
+      # the earliest); then drop the caveat.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/go
         with: {cache-name: e2e-gateway}

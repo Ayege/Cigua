@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (comments, 2026-12-19)
+
+- Code comments no longer carry project history. A comment says why the code is the way it is; when it changed and for which backlog row is in git and `docs/backlog.md`. `hack/commentlint` finds a backlog row number in a comment of any source file, and a date in a comment of a Go or Python file; `-fix` removes row numbers that are a list item in parentheses or a label at the start of a comment. It removed about 1,650 of them in 500 files, and the CRDs, stubs, reference pages and SDK clients were regenerated from the edited comments. ADR and threat numbers stay: they name documents that explain a decision.
+
 ### Changed (performance gate in CI, 2026-12-19)
 
 - `make perf-gate` takes `PERF_FLAGS`, and CI runs it with `-max-guard 60 -max-store-scaling 7.5` (B657). The defaults (25× and 4×) were set on a developer machine and the gate had never passed on GitHub: on the 2-vCPU hosted runner three runs measured the guard at up to 40.1× a bare gRPC call and the store's scaling at up to 5.04×, because CPU work queues with 8 callers on 2 CPUs. The CI limits are the highest value seen times 1.5; the defaults are unchanged for local runs. `docs/bench.md` records the measurements and what the CI limits were not shown to catch.

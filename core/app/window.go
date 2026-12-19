@@ -39,14 +39,14 @@ const (
 	// 480 KiB) needs a plugin that answers windows side by side.
 	maxDeadlineFactor = 10
 	// GroundingBytes is the most grounding context sent with one detector
-	// call (B508, ADR-0015). Every window carries the grounding, so a whole
+	// call (ADR-0015). Every window carries the grounding, so a whole
 	// context multiplied with the window count and could pass a plugin's
 	// gRPC receive limit (Python SDK 8 MiB, Go 4 MiB), which failed every
 	// call. The ml-detectors NLI pipeline reads less than this anyway: the
 	// head of the context that fits beside a response window in 512 tokens.
 	GroundingBytes = WindowBytes
 	// AttributeBytes is the longest attribute value sent with one detector
-	// call (B522): a longer one goes as its head (capAttributes). Every
+	// call: a longer one goes as its head (capAttributes). Every
 	// window carries the attributes, so a long value, such as a model or
 	// tool name a client chose, multiplied with the window count and alone
 	// could pass a plugin's gRPC receive limit, which failed every call.
@@ -92,7 +92,7 @@ func windowBounds(body []byte) [][2]int {
 }
 
 // deadlineFactor is how many per-detector deadlines a body of n bytes gets:
-// one per window, up to maxDeadlineFactor (B233, ADR-0015 amendment). A
+// one per window, up to maxDeadlineFactor (ADR-0015 amendment). A
 // plugin that answers one window within the deadline then finishes in time
 // even when it answers the windows one after another, as it does when short
 // of CPU; a failed window blocks whatever the failure mode (T129). The
@@ -112,7 +112,7 @@ func deadlineFactor(n int) int {
 //
 // The head is kept, as the detectors keep it when they truncate: a context
 // cut short supports fewer responses, so a grounding check flags more, not
-// less (ADR-0015 amendment, B508).
+// less (ADR-0015 amendment).
 func capGrounding(c domain.Content) domain.Content {
 	_, claimed := c.Attributes[AttrGroundingTruncated]
 	cut := len(c.Grounding) > GroundingBytes
@@ -134,7 +134,7 @@ func capGrounding(c domain.Content) domain.Content {
 }
 
 // capAttributes cuts each attribute value of c longer than AttributeBytes
-// to its head, on a UTF-8 boundary (B522). The attributes are copied before
+// to its head, on a UTF-8 boundary. The attributes are copied before
 // a change: detectors share them. Only the detector calls get the cut
 // values: the decision and its records keep the whole attributes.
 func capAttributes(c domain.Content) domain.Content {
@@ -157,7 +157,7 @@ func capAttributes(c domain.Content) domain.Content {
 // errWindowFailed marks a windowed answer in which a window failed. The
 // detector failed: the failure mode applies, and content over one window
 // blocks whatever the mode (T129). What the other windows found still
-// counts, as for a late answer (B94): it can only make the verdict stricter.
+// counts, as for a late answer: it can only make the verdict stricter.
 var errWindowFailed = errors.New("a window failed")
 
 // detectWindowed runs a detector over c window by window and merges the

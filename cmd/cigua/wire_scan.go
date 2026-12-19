@@ -128,7 +128,7 @@ func scanFetched(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, pa
 		for _, s := range slices.Sorted(maps.Keys(rep.FailedScanners)) {
 			reasons = append(reasons, fmt.Sprintf("scanner %s failed on %s: %s", s, path, rep.FailedScanners[s]))
 			// The gate's own "scanner X failed" says the same without the
-			// path and cause, so it is not repeated (B133).
+			// path and cause, so it is not repeated.
 			said[fmt.Sprintf("scanner %s failed", s)] = true
 		}
 		for _, r := range rep.Reasons {
@@ -154,7 +154,7 @@ func runScan(ctx context.Context, env *cli.Env, args []string) int {
 	if len(paths) == 0 {
 		paths = []string{"."}
 	}
-	// Refused before the scan, as posture and inventory do (B462).
+	// Refused before the scan, as posture and inventory do.
 	if err := cli.CheckFormat(sf.format, cli.FindingFormats); err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2

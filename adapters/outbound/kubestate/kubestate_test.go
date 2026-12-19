@@ -185,7 +185,7 @@ func TestGrantCountersAcrossReplicas(t *testing.T) {
 }
 
 // A policy grant's maxCalls holds for the agent across its sessions on the
-// shared store too (B158, ADR-0044 decision 3): one GrantUsage counter per
+// shared store too (ADR-0044 decision 3): one GrantUsage counter per
 // (grant, agent), whatever session id the calls carry.
 func TestGrantBudgetSpansSessionsOnSharedStore(t *testing.T) {
 	st := newStore(t)
@@ -260,7 +260,7 @@ func TestCollect(t *testing.T) {
 	}
 }
 
-// TestCollectCountersOfAnotherSession (B237): before ADR-0044 a grant's
+// TestCollectCountersOfAnotherSession: before ADR-0044 a grant's
 // counter was keyed by the call's session; since, a grant counts every
 // session of the agent in one counter, or only its own session when it
 // names one. A counter whose session is not its grant's (a loaded policy
@@ -351,7 +351,7 @@ func TestQuarantinePutReplacesStoredEntry(t *testing.T) {
 }
 
 // A re-quarantine lists the time of the latest quarantine, not the time the
-// object was first created (B83).
+// object was first created.
 func TestQuarantineSinceIsTheLatestPut(t *testing.T) {
 	st := newStore(t)
 	clk := &fakes.Clock{T: now}
@@ -401,7 +401,7 @@ func TestQuarantinePutRetriesOnConflict(t *testing.T) {
 	}
 }
 
-// B501: Create stores a quarantine only when the agent has no live entry:
+// Create stores a quarantine only when the agent has no live entry:
 // a live one, from Put or Create, stays as it is (ports.ErrExists), an
 // expired one is replaced, and a conflict on the replace is retried.
 func TestQuarantineCreateKeepsALiveEntry(t *testing.T) {
@@ -457,7 +457,7 @@ func (d *decisions) PublishDecisions(_ context.Context, es ...domain.DecisionEve
 
 // An expired runtime quarantine is released for the whole fleet: one release
 // event, the object deleted, and the agent can be quarantined again. A
-// hand-made one gets one release event too and stays for its owner (B81).
+// hand-made one gets one release event too and stays for its owner.
 func TestExpiredQuarantineIsReleasedAndDeleted(t *testing.T) {
 	st := newStore(t)
 	clk := &fakes.Clock{T: now}
@@ -553,7 +553,7 @@ func TestExpireKeepsLiveAndHandMadeQuarantines(t *testing.T) {
 
 // The end of a hand-made AgentQuarantine is recorded by one replica: Expire
 // marks the resource with the end it reached, keeps it for its owner, and
-// List leaves it out until its owner sets another until (B81).
+// List leaves it out until its owner sets another until.
 func TestExpireMarksHandMadeQuarantine(t *testing.T) {
 	st := newStore(t)
 	ctx := context.Background()
@@ -709,7 +709,7 @@ func pendingApproval(id, hash string, created time.Time) domain.Approval {
 // A request that another replica raced past the cap, or to the same call
 // under another name (written by an older guard, or after a prune removed
 // the call's newest approval), withdraws its own ToolApproval after
-// creating it (B88).
+// creating it.
 func TestApprovalCreateWithdrawsWhenAReplicaRacedIt(t *testing.T) {
 	ctx := context.Background()
 	t.Run("over the cap", func(t *testing.T) {
@@ -744,7 +744,7 @@ func TestApprovalCreateWithdrawsWhenAReplicaRacedIt(t *testing.T) {
 
 // A request is named after its call and the call's requests so far, so the
 // API server creates one of two identical requests; a name taken by a
-// finished approval or by another call moves to the next (B88).
+// finished approval or by another call moves to the next.
 func TestApprovalRequestNames(t *testing.T) {
 	ctx := context.Background()
 	prefix, _ := requestNames("h", nil)
@@ -780,7 +780,7 @@ func TestApprovalRequestNames(t *testing.T) {
 
 // A refused request withdraws its ToolApproval also when its context ended
 // before the second check: the client left, and the cap must not keep the
-// orphan until it expires (B88).
+// orphan until it expires.
 func TestApprovalWithdrawalOutlivesTheRequest(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -813,7 +813,7 @@ func TestApprovalWithdrawalOutlivesTheRequest(t *testing.T) {
 
 // Two identical first calls on two replicas keep one pending approval, also
 // when the request that began first is the slower one: the other created
-// and read back before it created, and it ranks first by its clock (B88).
+// and read back before it created, and it ranks first by its clock.
 func TestIdenticalFirstCallsOnTwoReplicasKeepOneApproval(t *testing.T) {
 	ctx := context.Background()
 	call := domain.ToolCall{Agent: "spiffe://x/bot", Server: "billing", Tool: "refund", Arguments: map[string]any{"order": "o1"}}
@@ -845,7 +845,7 @@ func TestIdenticalFirstCallsOnTwoReplicasKeepOneApproval(t *testing.T) {
 }
 
 // Replicas racing requests of one agent never leave more pending approvals
-// than the cap (B88). Racing requests at the cap may all be refused.
+// than the cap. Racing requests at the cap may all be refused.
 func TestApprovalCapHoldsAcrossReplicas(t *testing.T) {
 	const parallel, limit = 12, 3
 	ctx := context.Background()
@@ -872,7 +872,7 @@ func TestApprovalCapHoldsAcrossReplicas(t *testing.T) {
 	}
 }
 
-// B350: a ToolApproval written before the agent label existed counts toward
+// A ToolApproval written before the agent label existed counts toward
 // its agent's cap once the guard has labelled it at start; one updated
 // meanwhile is left to the write that won.
 func TestApprovalsWithoutTheAgentLabelAreLabelledAtStart(t *testing.T) {
@@ -942,7 +942,7 @@ func TestPolicyMarksContract(t *testing.T) {
 	})
 }
 
-// B480: a missing ConfigMap, an unreadable value and an API error are errors,
+// A missing ConfigMap, an unreadable value and an API error are errors,
 // never "no marks": the guard loads no bundle it cannot prove is not a
 // rollback. A raise that conflicts is retried against the fresh value and
 // never lowers what a concurrent raise wrote.

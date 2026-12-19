@@ -74,7 +74,7 @@ type workload struct {
 // Discover implements ports.InventorySource. A list that fails does not stop
 // the others: Discover returns what they found with the errors, so
 // app.DiscoverAssets keeps the assets of a failed list instead of removing
-// them, and a property read from a failed list is "unknown" (B485).
+// them, and a property read from a failed list is "unknown".
 func (k *Kubernetes) Discover(ctx context.Context) ([]domain.Asset, error) {
 	td := k.TrustDomain
 	if td == "" {
@@ -279,7 +279,7 @@ func clusterAdmin(ns, sa string, crbs []rbacv1.ClusterRoleBinding) bool {
 
 func agentPolicyCovers(aps []v1alpha1.AgentPolicy, id string) bool {
 	for _, ap := range aps {
-		if domain.AgentMatchesAny(ap.Spec.Agents, id) { // as the guard matches (B192)
+		if domain.AgentMatchesAny(ap.Spec.Agents, id) { // as the guard matches
 			return true
 		}
 	}

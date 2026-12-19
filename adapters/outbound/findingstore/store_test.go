@@ -227,7 +227,7 @@ func TestCrashSafety(t *testing.T) {
 	}
 }
 
-// B398: a reader (cigua findings --store) opens a store a running guard
+// A reader (cigua findings --store) opens a store a running guard
 // writes without changing it: a last line still being written is skipped,
 // not truncated; segments past the retention stay; writes are refused; a
 // missing directory is an error, not a new empty store.
@@ -343,9 +343,9 @@ func TestStorePublishersAndTee(t *testing.T) {
 }
 
 // A segment whose rewritten copy cannot be renamed over it is loaded back
-// from the old file (B479): a delete that fails there keeps what it had
+// from the old file: a delete that fails there keeps what it had
 // already deleted, loses no other record, leaves no temporary file, and the
-// store keeps working. The rename fails through the replace hook (B526),
+// store keeps working. The rename fails through the replace hook,
 // since a real rename cannot be made to fail in a unit test.
 func TestFailedReplaceReloadsTheSegment(t *testing.T) {
 	ctx := context.Background()

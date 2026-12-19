@@ -1,6 +1,6 @@
 # CI / pre-commit gate over scan findings. Input contract:
 # core/app.CIGateInput, type-checked against
-# policies/schemas/ci_gate_input.json (B140).
+# policies/schemas/ci_gate_input.json.
 
 # METADATA
 # scope: package

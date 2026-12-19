@@ -17,7 +17,7 @@ import (
 // for a failed call, and what the detector did find still counts, because
 // it can only make the verdict stricter.
 
-// normalizedCopy prefixes the reason of a gap on the normalized copy (B223).
+// normalizedCopy prefixes the reason of a gap on the normalized copy.
 const normalizedCopy = "normalized copy: "
 
 // maxGapReason bounds a plugin's reason where it enters a verdict.

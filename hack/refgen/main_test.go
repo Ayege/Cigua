@@ -62,7 +62,7 @@ func TestParseFlags(t *testing.T) {
 	}
 }
 
-// B459: a flag whose usage names no argument shows Go's generic "string"
+// A flag whose usage names no argument shows Go's generic "string"
 // or "value", which says nothing about what to pass; refgen refuses it.
 func TestCheckArgs(t *testing.T) {
 	flags, _, err := parseFlags("Usage of x:\n  -dir DIR\n    \tcache DIR\n  -v\tverbose\n  -n int\n    \tcount\n" +

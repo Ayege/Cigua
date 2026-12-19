@@ -109,7 +109,7 @@ func metricLabels(t *testing.T, reg *prometheus.Registry) map[string]string {
 	return got
 }
 
-// B493: a verdict of POST /v1/toolcall counts in cigua_verdicts_total as a
+// A verdict of POST /v1/toolcall counts in cigua_verdicts_total as a
 // tool call the guard decides in traffic does, by the route the call names.
 func TestToolCallAPIRecordsMetrics(t *testing.T) {
 	a := &API{}
@@ -156,11 +156,11 @@ func TestScanAPICompressedRequests(t *testing.T) {
 	}
 }
 
-// TestScanAPIBodyFollowsRequestLimit (B317): a call has room for a message
+// TestScanAPIBodyFollowsRequestLimit: a call has room for a message
 // at the guard's request limit, so the Scan API takes what the guard
 // would inspect inline; MaxBody overrides it and the query API keeps its own.
 // A call may be as large as the largest message the guard inspects inline,
-// a request (B317) or a reply under a reply limit set above it (B438), plus
+// a request or a reply under a reply limit set above it, plus
 // the room of the call's other fields; MaxBody overrides it.
 func TestScanAPIBodyFollowsRequestLimit(t *testing.T) {
 	eng := &guard.Engine{Decode: guard.DecodeLimits{MaxRequestBytes: 4 << 20, MaxBytes: 2 << 20}}
@@ -181,7 +181,7 @@ func TestScanAPIBodyFollowsRequestLimit(t *testing.T) {
 	}
 }
 
-// B522: the Scan API refuses attributes whose names and values together
+// The Scan API refuses attributes whose names and values together
 // pass app.AttributeBytes, the most a detector call carries of one value:
 // many of them went whole with every window of the content.
 func TestScanAPIRefusesOversizedAttributes(t *testing.T) {
@@ -236,7 +236,7 @@ func TestScanAPIRouteAttribute(t *testing.T) {
 
 // The parts of a structured value come back with what may be forwarded for
 // each when the value does not pass, [] when none can be singled out, and
-// a content that is not the parts joined is refused (B118).
+// a content that is not the parts joined is refused.
 func TestScanAPIParts(t *testing.T) {
 	var seen map[string]string
 	srv := newAPI(t, &seen)
@@ -268,7 +268,7 @@ func TestScanAPIParts(t *testing.T) {
 	}
 }
 
-// B150: a request scanned with its content_type is read as the upstream
+// A request scanned with its content_type is read as the upstream
 // reads it: a urlencoded form is split and its values decoded, so a percent
 // escape does not hide text from the detectors.
 func TestScanMessageFormRequest(t *testing.T) {
@@ -289,7 +289,7 @@ func TestScanMessageFormRequest(t *testing.T) {
 	}
 }
 
-// B444: /v1/scan takes the four directions as the contract spells them and
+// /v1/scan takes the four directions as the contract spells them and
 // refuses any other with the list; /v1/scan/message takes request or
 // response. An unknown direction used to be inspected as given, so a
 // lower-case tool_call missed the rules and failure modes of TOOL_CALL.
@@ -326,7 +326,7 @@ func TestScanAPIRefusesAnUnknownDirection(t *testing.T) {
 	}
 }
 
-// B509: /v1/scan and /v1/toolcall take the three protocols as the contract
+// /v1/scan and /v1/toolcall take the three protocols as the contract
 // spells them and refuse any other with the list. An unknown protocol used
 // to be inspected as given, so it could miss protocol-specific detectors
 // and rules without a word.
@@ -358,9 +358,9 @@ func TestScanAPIRefusesAnUnknownProtocol(t *testing.T) {
 	}
 }
 
-// B365: a reply scanned without its request is read as the route's
+// A reply scanned without its request is read as the route's
 // JSON-RPC protocol when the route carries only one, as the guard reads a
-// request on it (B60): on an A2A route a JSON-RPC reply is A2A, not MCP.
+// request on it: on an A2A route a JSON-RPC reply is A2A, not MCP.
 func TestScanMessageReplyTakesTheRouteProtocol(t *testing.T) {
 	reply := `{"jsonrpc":"2.0","id":1,"result":{"kind":"message","role":"agent","messageId":"m1","parts":[{"kind":"text","text":"an attack"}]}}`
 	for _, c := range []struct {

@@ -34,7 +34,7 @@ func TestPackageFromCommand(t *testing.T) {
 		{"docker", []string{"run", "-i", "mcp/github"}, domain.PackageRef{}, false},
 		{"python", []string{"-m", "server"}, domain.PackageRef{}, false},
 		{"", nil, domain.PackageRef{}, false},
-		// B333: the scanner's launcher unwrapping and runner table (B224).
+		// The scanner's launcher unwrapping and runner table.
 		{"npm", []string{"exec", "--yes", "--", "mcp-remote@0.1.15"}, domain.PackageRef{Ecosystem: "npm", Name: "mcp-remote", Version: "0.1.15"}, true},
 		{"npm.cmd", []string{"--prefix", "/srv/app", "x", "fastmcp@3.1.0"}, domain.PackageRef{Ecosystem: "npm", Name: "fastmcp", Version: "3.1.0"}, true},
 		{"bun", []string{"x", "@playwright/mcp"}, domain.PackageRef{Ecosystem: "npm", Name: "@playwright/mcp"}, true},
@@ -47,7 +47,7 @@ func TestPackageFromCommand(t *testing.T) {
 		{"uvx", []string{"-p", "3.12", "--from", "mcp-server-fetch==0.6.2", "mcp-server-fetch"}, domain.PackageRef{Ecosystem: "PyPI", Name: "mcp-server-fetch", Version: "0.6.2"}, true},
 		{"npm", []string{"run", "start"}, domain.PackageRef{}, false},
 		{"pnpm", []string{"exec", "some-mcp"}, domain.PackageRef{}, false},
-		// B419: a runner's own value flags, from the launch reader's table.
+		// A runner's own value flags, from the launch reader's table.
 		{"npx", []string{"--loglevel", "warn", "-y", "mcp-remote@0.1.15"}, domain.PackageRef{Ecosystem: "npm", Name: "mcp-remote", Version: "0.1.15"}, true},
 		{"npm", []string{"init", "--scope", "@acme", "mcp@1.2.0"}, domain.PackageRef{Ecosystem: "npm", Name: "create-mcp", Version: "1.2.0"}, true},
 		{"uvx", []string{"--prerelease", "allow", "mcp-server-git==2025.1.14"}, domain.PackageRef{Ecosystem: "PyPI", Name: "mcp-server-git", Version: "2025.1.14"}, true},
@@ -116,7 +116,7 @@ func TestFilesystemPackages(t *testing.T) {
 	}
 }
 
-// TestMCPLaunchEveryReadingIsMatched (B419 audit): when a runner flag the
+// TestMCPLaunchEveryReadingIsMatched: when a runner flag the
 // table lacks may or may not take a value, the inventory lists every
 // package the launch may run, so an advisory on the one the author put
 // second is still matched (npx --fetch-retries 3 evil-pkg runs evil-pkg).
@@ -129,13 +129,13 @@ func TestMCPLaunchEveryReadingIsMatched(t *testing.T) {
 		{"npx", []string{"--fetch-retries", "3", "evil-pkg"}, []string{"3", "evil-pkg"}},
 		{"npx", []string{"-c", "npx evil-pkg", "lodash"}, []string{"lodash", "evil-pkg"}},
 		{"npx", []string{"-y", "mcp-remote@0.1.15"}, []string{"mcp-remote"}},
-		// B415: the packages installed beside the one a launch runs.
+		// The packages installed beside the one a launch runs.
 		{"uvx", []string{"--with", "evil-pkg", "mcp-server-fetch"}, []string{"mcp-server-fetch", "evil-pkg"}},
 		{"uvx", []string{"-wevil-pkg,other==1", "mcp-server-fetch"}, []string{"mcp-server-fetch", "evil-pkg", "other"}},
 		{"uv", []string{"run", "--with=evil-pkg", "server.py"}, []string{"evil-pkg"}},
 		{"sh", []string{"-c", "uv run --with evil-pkg server.py"}, []string{"evil-pkg"}},
 		{"npm", []string{"init", "-p", "evil-pkg", "foo"}, []string{"create-foo", "evil-pkg"}},
-		// B561: a launch behind a reserved word, an assignment or a command
+		// A launch behind a reserved word, an assignment or a command
 		// substitution of a shell line.
 		{"sh", []string{"-c", "if true; then npx -y evil-pkg; fi"}, []string{"evil-pkg"}},
 		{"sh", []string{"-c", "FOO=1 uvx evil-pkg"}, []string{"evil-pkg"}},
@@ -193,7 +193,7 @@ func TestMCPLaunchEveryReadingIsMatched(t *testing.T) {
 	}
 }
 
-// TestMCPWithPackageIsMatched (B415): a package a launch installs beside
+// TestMCPWithPackageIsMatched: a package a launch installs beside
 // the one it runs (uvx --with) is listed, so a malicious advisory on it is
 // matched, and the server stays listed under the package it runs.
 func TestMCPWithPackageIsMatched(t *testing.T) {
@@ -216,7 +216,7 @@ func TestMCPWithPackageIsMatched(t *testing.T) {
 	}
 }
 
-// TestMCPLaunchUnreadIsMarked (B561): a server whose launch line has more
+// TestMCPLaunchUnreadIsMarked: a server whose launch line has more
 // commands than the reader follows is listed with launch_unread, and the
 // packages it did read; one within the limit is not marked.
 func TestMCPLaunchUnreadIsMarked(t *testing.T) {

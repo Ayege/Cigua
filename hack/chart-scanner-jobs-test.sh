@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Scanner Jobs (B274, T256): off by default; worker.scannerJobs.enabled gives
+# Scanner Jobs (T256): off by default; worker.scannerJobs.enabled gives
 # the worker its scanners, the -scanner-* flags and a Role limited to Jobs
 # and pod logs in the scanner namespace, and the scanner pods a token-less
 # account and NetworkPolicies with no ingress and no egress (DNS and the

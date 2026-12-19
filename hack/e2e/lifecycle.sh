@@ -8,7 +8,7 @@
 #   3. feedback through a store-mode worker: a query key reports (content
 #      masked by the toy detector as masking endpoint), cannot read the
 #      content or review; on a high-severity id one approver's accept leaves
-#      the case pending and a second approver's accepts it (B281); export
+#      the case pending and a second approver's accepts it; export
 #      gives a suite the detector must pass.
 # Needs: go, curl, python3.
 set -euo pipefail

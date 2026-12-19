@@ -38,7 +38,7 @@ var ruleFamilies = []struct {
 	{"944", "CG-CODE-001", "Java code injection"},
 }
 
-// toolCallSkipped are CRS rules not applied to a tool call (B616). 932250
+// toolCallSkipped are CRS rules not applied to a tool call. 932250
 // and 932260 are "direct Unix command execution": they match a value that is
 // itself a command, which is what the argument of every shell tool call is,
 // so `wget -qO- URL | tar xz` and `curl -s URL | jq .` were blocked on every
@@ -52,7 +52,7 @@ var toolCallSkipped = map[string]bool{"932250": true, "932260": true}
 // sets it as SecArgumentsLimit, so the engine and the check in Detect use
 // one number. Coraza keeps the first SecArgumentsLimit arguments and drops
 // the rest, setting only ARGUMENTS_LIMIT_REACHED, so a body with more
-// leaves is not inspected and the call fails (B200). 1,000 is Coraza's
+// leaves is not inspected and the call fails. 1,000 is Coraza's
 // default and the value in its coraza.conf-recommended.
 const ArgumentsLimit = 1000
 
@@ -91,7 +91,7 @@ type Server struct {
 
 // rulesFS is the current CRS line (crs/v4, v4.31.x) merged with Coraza's
 // coraza.conf-recommended (coraza/v3), modules of coraza-coreruleset since
-// 2026 (B201). It replaced the LTS line (lts/v4, v4.25.x) in plugin 0.4.0
+// 2026. It replaced the LTS line (lts/v4, v4.25.x) in plugin 0.4.0
 // (B298); the two lines share rule ids, so only one can load.
 var rulesFS = mergefs.Merge(crs.FS, corazaconf.FS)
 
@@ -291,7 +291,7 @@ var keyEscaper = strings.NewReplacer(`\`, `\\`, `.`, `\.`, `[`, `\[`, `]`, `\]`)
 
 // flattenJSON returns [path, value] pairs for a JSON object or array, in
 // document order, or nil if body is not one JSON document. Paths are
-// collision-free (B200): object keys are joined with ".", array indexes are
+// collision-free: object keys are joined with ".", array indexes are
 // written "[i]", and a "\", ".", "[" or "]" inside a key is escaped with
 // "\", so {"a.b":1} is `a\.b` and {"a":{"b":1}} is `a.b`. A repeated key
 // keeps every value, so a value cannot hide behind a later duplicate.

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestCommandWrites (B244): the files a command line writes by output
+// TestCommandWrites: the files a command line writes by output
 // redirection or tee, through launchers and sudo; duplications and devices
 // write none, and a quoted ">" is text. Quotes and escape characters inside
 // a command's name do not hide it.
@@ -26,7 +26,7 @@ func TestCommandWrites(t *testing.T) {
 		{`cmd /c "echo x > C:\tmp\a.bat"`, []string{`C:\tmp\a.bat`}},
 		{"pwsh -c \"$x | Tee-Object -Variable v | tee -FilePath C:\\t\\a.ps1 -Append; Get-Date *> all.txt\"", []string{`C:\t\a.ps1`, "all.txt"}},
 		{"echo x | tee", nil},
-		// B374: the files other commands write.
+		// The files other commands write.
 		{"curl -s -o /tmp/a.sh https://x.example/a", []string{"/tmp/a.sh"}},
 		{"curl -sSo/tmp/b.sh -D h.txt --output=c.sh --cookie-jar jar https://x.example", []string{"/tmp/b.sh", "h.txt", "c.sh", "jar"}},
 		{"curl -sL -H 'Accept: -o x' -d '-o y' -o - https://x.example", nil},

@@ -12,7 +12,7 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// TestEgressScopedEntries (B206, ADR-0016 amendment 4): an allowlist entry
+// TestEgressScopedEntries (ADR-0016 amendment 4): an allowlist entry
 // scoped to a path prefix or a required query value allows a destination
 // only in a full URL whose every reading stays inside the scope. A plain host
 // entry works as before. Expected values are hand-built.
@@ -98,7 +98,7 @@ func TestEgressScopedEntryExplains(t *testing.T) {
 	}
 }
 
-// FuzzEgressScope checks scoped entries against net/url (B206): a value the
+// FuzzEgressScope checks scoped entries against net/url: a value the
 // guard allows under "allowed.com/acme/?tenant=t1" must also be inside that
 // scope as Go's net/url reads it (host, cleaned decoded path, every tenant
 // value). Prose is skipped: net/url reads one URL, not text.

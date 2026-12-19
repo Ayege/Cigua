@@ -62,14 +62,14 @@ type Engine struct {
 	// identity is blocked, requests and in-flight responses.
 	Quarantine *app.Quarantines
 	// A2A binds A2A contexts and tasks to the identity that first used
-	// them; another identity's use is blocked (B209, ADR-0048). Nil: off.
+	// them; another identity's use is blocked (ADR-0048). Nil: off.
 	A2A *app.A2ABindings
 	// Sessions resolves session ids (ADR-0044; see Session). Nil: no session
 	// keys, so claims are refused for a policy that names keys.
 	Sessions *app.SessionIdentity
 	// Reasoning binds encrypted reasoning items to the agent, session and
 	// model whose reply carried them; a request that carries another is
-	// flagged, or blocked when the profile says so (B208, ADR-0049). Nil:
+	// flagged, or blocked when the profile says so (ADR-0049). Nil:
 	// off.
 	Reasoning *app.ReasoningBindings
 }
@@ -93,7 +93,7 @@ type Meta struct {
 	// resolved it (a signed claim's act chain, or the client's
 	// x-cigua-parent-session where it counts): its flow state counts for
 	// this session's tool calls (ADR-0016). ParentSource says where the
-	// parent came from, or why the client's was ignored (B235, B303).
+	// parent came from, or why the client's was ignored.
 	domain.Lineage
 	// Conversation is the fingerprint of a chat conversation without a
 	// session id (Outcome.Conversation of the request), for session
@@ -108,18 +108,17 @@ type Meta struct {
 	// values; non-identity bodies are decoded before inspection.
 	RequestEncoding, ResponseEncoding string
 	// ContentType is the request's Content-Type: a form body is split into
-	// its fields and files for inspection (B150).
+	// its fields and files for inspection.
 	ContentType string
 	// SignedBody reports that the agent signed the request over its body
-	// (SignsBody): a redaction would break the signature (B49).
+	// (SignsBody): a redaction would break the signature.
 	SignedBody bool
 	// BodyDigests are the request's digest and checksum headers
-	// (guard.BodyDigests): removed when the guard forwards another body
-	// (B362).
+	// (guard.BodyDigests): removed when the guard forwards another body.
 	BodyDigests []string
 	// ReplyDigests are the reply's digest and checksum headers
 	// (guard.BodyDigests): removed when the client gets another body than
-	// the upstream's (B552).
+	// the upstream's.
 	ReplyDigests []string
 	// Untrusted lists, as "name=value", identity and x-cigua-* headers the
 	// guard did not read because no authenticated gateway set them
@@ -127,7 +126,7 @@ type Meta struct {
 	Untrusted []string
 	// Model is the model the request named (Outcome.Model of the request):
 	// the encrypted reasoning items of the reply are bound to it, not to the
-	// dated name a reply may give (B208). Empty: the reply's model.
+	// dated name a reply may give. Empty: the reply's model.
 	Model string
 }
 
@@ -163,7 +162,7 @@ type Outcome struct {
 
 // ActionHeader is the reply header that tells the client what the guard
 // decided on the exchange: the stricter of the request's and the reply's
-// actions (B396, B466). ext_proc and the local guard set it on replies only:
+// actions. ext_proc and the local guard set it on replies only:
 // on a forwarded request it would tell the upstream instead.
 const ActionHeader = "X-Cigua-Action"
 
@@ -179,7 +178,7 @@ func StreamedAction(request domain.Action) string {
 }
 
 // ReplyAction is the ActionHeader value of a reply inspected whole: the
-// stricter of the request's action and the reply's (B396, B466).
+// stricter of the request's action and the reply's.
 func ReplyAction(request, reply domain.Action) string {
 	return domain.Stricter(request, reply).String()
 }
@@ -200,8 +199,8 @@ func (o Outcome) held() bool {
 // Route is what the configuration says about one route: its
 // SecurityProfile and what its GatewayPolicy sets. Each call of the Engine
 // resolves it once (Engine.Route), so a configuration reloaded during the
-// call cannot give it parts of two configurations (B366); an adapter
-// resolves it once for a whole exchange (Engine.Resolve, B553).
+// call cannot give it parts of two configurations; an adapter
+// resolves it once for a whole exchange (Engine.Resolve).
 type Route struct {
 	// Profile is the route's SecurityProfile, or the default one.
 	Profile domain.Profile
@@ -229,7 +228,7 @@ func (e *Engine) Route(route string) Route {
 // Resolve resolves m's route for the whole exchange (Meta.Config). The
 // adapters call it at request headers, so a configuration reloaded between
 // the phases of one request cannot give its headers, its body and its reply
-// two configurations (B553).
+// two configurations.
 func (e *Engine) Resolve(m *Meta) {
 	rt := e.Route(m.Route)
 	m.Config = &rt
@@ -258,7 +257,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	if out, ok := e.quarantined(m, domain.DirectionPrompt); ok {
 		return out
 	}
-	// One limit, as received and decoded, whatever the adapter (B317).
+	// One limit, as received and decoded, whatever the adapter.
 	lim := e.Decode.requests()
 	if err := lim.bound(len(body)); err != nil {
 		return e.refuseEncoding(m, DetectFormat(m.Path, nil), domain.DirectionPrompt, err)
@@ -279,7 +278,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	}
 	if rt.MCPAuth != nil && bodyToken(m.ContentType, body, p) {
 		// RFC 6750 §2.2: a token in a form body. The MCP route takes it only
-		// in the Authorization header, so it never reaches the server (B165).
+		// in the Authorization header, so it never reaches the server.
 		return e.refuse(m, f, domain.DirectionPrompt, http.StatusBadRequest, "MCP authorization: access token in the request body")
 	}
 	if protocolOf(f) == domain.ProtocolLLMChat {
@@ -311,16 +310,15 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 		e.authorizeCalls(ctx, m, prof, p, &out)
 	}
 	if out.Action != domain.ActionBlock {
-		// Encrypted reasoning issued to another agent, session or model
-		// (B208).
+		// Encrypted reasoning issued to another agent, session or model.
 		e.checkReasoning(ctx, m, prof, p, &out)
 	}
 	if out.Action != domain.ActionBlock {
-		// History held at the provider, for profiles that list CG-MT-003 (B25).
+		// History held at the provider, for profiles that list CG-MT-003.
 		e.checkProviderHistory(ctx, m, prof, p, &out)
 	}
 	if out.Action != domain.ActionBlock {
-		// Only a request that may go on claims its A2A ids (B209).
+		// Only a request that may go on claims its A2A ids.
 		e.bindA2A(ctx, m, p.a2aRefs, nil, domain.DirectionPrompt, &out)
 	}
 	var prompt, system []string
@@ -344,7 +342,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	return out
 }
 
-// keepSignature blocks a redaction of a body the agent signed (B49): the
+// keepSignature blocks a redaction of a body the agent signed: the
 // signature covers the body's hash, so the upstream would refuse the
 // changed body, and the decision would claim a redaction that never
 // reached it. On a credential route the agent's signing headers are
@@ -385,11 +383,11 @@ func (o *Outcome) block(requestID, reason string) {
 // jsonRPC is what a route's configuration says about JSON-RPC.
 type jsonRPC struct {
 	// on: the route carries MCP or A2A, so a body that names a method is a
-	// JSON-RPC message and must be one (B55).
+	// JSON-RPC message and must be one.
 	on bool
 	// format is FormatMCP or FormatA2A when the route carries exactly one
 	// of them: every JSON-RPC message on it is read as that protocol, since
-	// the two share method names (B60).
+	// the two share method names.
 	format Format
 }
 
@@ -428,7 +426,7 @@ func (e *Engine) Response(ctx context.Context, m Meta, reqFormat Format, content
 // Reply is Response for a reply given without its request (the Scan API's
 // POST /v1/scan/message): its format is what m.Path and the body say
 // (DetectFormat), with a JSON-RPC message read as the route's protocol when
-// the route carries only one, as Request reads a request (B60, B365).
+// the route carries only one, as Request reads a request.
 func (e *Engine) Reply(ctx context.Context, m Meta, contentType string, body []byte) Outcome {
 	rt := e.routeOf(m)
 	return e.response(ctx, m, rt, rt.jsonRPC().of(DetectFormat(m.Path, body)), contentType, body)
@@ -436,7 +434,7 @@ func (e *Engine) Reply(ctx context.Context, m Meta, contentType string, body []b
 
 // response is Response on the route rt, resolved by the caller. A reply the
 // client gets in place of the upstream's goes without the upstream's digest
-// and checksum headers, which describe the upstream's bytes (B552).
+// and checksum headers, which describe the upstream's bytes.
 func (e *Engine) response(ctx context.Context, m Meta, rt Route, reqFormat Format, contentType string, body []byte) Outcome {
 	out := e.inspectReply(ctx, m, rt, reqFormat, contentType, body)
 	if out.Mutated || out.held() {
@@ -452,7 +450,7 @@ func (e *Engine) inspectReply(ctx context.Context, m Meta, rt Route, reqFormat F
 	}
 	// The reply is bounded as received too, not only once decoded: an
 	// identity reply over the limit is refused like one that decodes past
-	// it (B64), and an adapter can stop reading past MaxReply.
+	// it, and an adapter can stop reading past MaxReply.
 	if err := e.Decode.withDefaults().bound(len(body)); err != nil {
 		return e.refuseEncoding(m, reqFormat, domain.DirectionResponse, err)
 	}
@@ -467,7 +465,7 @@ func (e *Engine) inspectReply(ctx context.Context, m Meta, rt Route, reqFormat F
 	}
 	out.Stream = p.stream
 	if p.model == "" && protocolOf(reqFormat) == domain.ProtocolLLMChat {
-		// As in Request: not for a JSON-RPC reply on a provider path (B56).
+		// As in Request: not for a JSON-RPC reply on a provider path.
 		p.model = modelFromPath(m.Path)
 	}
 	out.Model = p.model
@@ -488,10 +486,10 @@ func (e *Engine) inspectReply(ctx context.Context, m Meta, rt Route, reqFormat F
 	}
 	if out.Action != domain.ActionBlock {
 		// A reply binds the new A2A ids it names to the caller, and is
-		// blocked when it names or lists another identity's (B209, B227).
+		// blocked when it names or lists another identity's.
 		e.bindA2A(ctx, m, p.a2aRefs, p.a2aListed, domain.DirectionResponse, &out)
 	}
-	e.issueReasoning(ctx, m, p, &out) // B208, whatever the verdict
+	e.issueReasoning(ctx, m, p, &out) // Whatever the verdict
 	if p.stream && out.Action == domain.ActionRedact {
 		// Cannot rewrite a reassembled stream faithfully: block instead.
 		out.Action = domain.ActionBlock
@@ -530,7 +528,7 @@ func readResponse(path string, reqFormat Format, contentType string, body []byte
 			if err == nil && !isSSEType(contentType) {
 				// Only the bytes said stream: a client that trusts the label
 				// reads the whole body as text, lines outside events included
-				// (B203, FuzzCanaryReply).
+				// (FuzzCanaryReply).
 				dir := domain.DirectionResponse
 				if reqFormat == FormatMCP {
 					dir = domain.DirectionToolResult
@@ -540,7 +538,7 @@ func readResponse(path string, reqFormat Format, contentType string, body []byte
 			return p, err
 		}
 		// Labelled a stream but a JSON document with no events: read it as
-		// a document, as a client that ignores the label does (B146).
+		// a document, as a client that ignores the label does.
 	}
 	f := reqFormat
 	if f == FormatText && looksJSON(body) {
@@ -571,7 +569,7 @@ func readResponse(path string, reqFormat Format, contentType string, body []byte
 
 // claimsJSON reports a body that some client reads as a JSON document: it
 // starts like one (after a BOM), or it is UTF-16 or UTF-32 as Python's
-// json.loads and Jackson tell it (wideEncoding, B144).
+// json.loads and Jackson tell it (wideEncoding).
 func claimsJSON(body []byte) bool {
 	width, _, _ := wideEncoding(body)
 	return width > 0 || looksJSON(body)
@@ -804,7 +802,7 @@ func (e *Engine) Scan(ctx context.Context, route string, prof domain.Profile, c 
 
 // ScanToolCall decides a tool call the Scan API was given (POST
 // /v1/toolcall) and records the verdict in the metrics as authorizeCalls
-// records the calls it finds in traffic (B493).
+// records the calls it finds in traffic.
 func (e *Engine) ScanToolCall(ctx context.Context, route string, prof domain.Profile, pol domain.AgentPolicy, call domain.ToolCall) (domain.Verdict, error) {
 	v, err := e.ToolCalls.Decide(ctx, prof, pol, call)
 	if err == nil {
@@ -856,7 +854,7 @@ func (e *Engine) recordUsage(route string, p *parsed) {
 	pr, priced := price(model)
 	// The model name is the client's: the label is bounded (MaxModelLabels).
 	label := e.Metrics.modelLabel(model, priced)
-	route = domain.CapField(route) // as in observe (B174)
+	route = domain.CapField(route) // as in observe
 	e.Metrics.Tokens.WithLabelValues(label, "input", route).Add(float64(p.usageIn))
 	e.Metrics.Tokens.WithLabelValues(label, "output", route).Add(float64(p.usageOut))
 	if priced {

@@ -1,5 +1,5 @@
 # Cigua Bench gate (Phase 9). Input contract: core/app.BenchGateInput,
-# type-checked against policies/schemas/bench_gate_input.json (B140).
+# type-checked against policies/schemas/bench_gate_input.json.
 # Blocks a detector (or a plugin upgrade) whose scorecard misses an absolute
 # target, regresses against the baseline, exceeds the latency budget, or errors.
 

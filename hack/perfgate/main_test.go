@@ -55,7 +55,7 @@ func TestSummarize(t *testing.T) {
 	}
 }
 
-// TestSummarizeScalesTheStoreWorkloadAgainstItself (B388): the store
+// TestSummarizeScalesTheStoreWorkloadAgainstItself: the store
 // workload's limit is its p95 with several callers over its own p95 with one
 // in the same round, the median round decides, and a workload without a
 // store row has none.

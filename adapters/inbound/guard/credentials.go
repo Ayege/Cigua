@@ -23,7 +23,7 @@ type CredentialRoute struct {
 
 // injectCredential runs after inspection and after finish, for requests
 // that will be forwarded: out.Body is then the body that goes upstream, so
-// a signature covers what is forwarded (B49). The credential value only
+// a signature covers what is forwarded. The credential value only
 // ever lives in Outcome.SetHeaders. body is the request body as inspected
 // (decoded). A refusal renders its own block reply.
 func (e *Engine) injectCredential(ctx context.Context, m Meta, rt Route, p *parsed, body []byte, out *Outcome) {
@@ -67,14 +67,14 @@ func (e *Engine) mint(ctx context.Context, m Meta, p *parsed, audience string, b
 	// A request with no session has an empty task, which the broker keys its
 	// cache on (agent, audience, tool, task): the credential is reused until
 	// it expires. The request id as the task minted a credential a request
-	// and cut the agent off at the broker's rate limit (B626). The task is
+	// and cut the agent off at the broker's rate limit. The task is
 	// the cache key and an audit and session-name label; no grant or token
 	// claim depends on it, so an empty one widens nothing.
 	cred, err := e.Broker.Mint(ctx, ports.MintRequest{Agent: m.Agent, Audience: audience, Tool: tool, Task: m.Session})
 	switch {
 	case err != nil:
 		// The broker's error can name sources, grants and token endpoints:
-		// it goes to the guard log, and the agent gets a fixed reason (B168).
+		// it goes to the guard log, and the agent gets a fixed reason.
 		slog.Warn("upstream credential mint failed", "route", domain.CapField(m.Route), "agent", domain.CapField(m.Agent),
 			"audience", audience, "request_id", domain.CapField(m.RequestID), "err", err)
 		return mintFailedReason
@@ -142,7 +142,7 @@ func dropAgentCredentials(out *Outcome) {
 // agentCredentialHeaders that an API also reads from the query is here
 // under that name: Google APIs read `oauth_token` beside `access_token`
 // (Gemini's discovery document, read 2026-12-08), Azure API Management
-// reads `subscription-key` (B48).
+// reads `subscription-key`.
 var queryCredentials = map[string]bool{
 	"key": true, "api_key": true, "apikey": true, "api-key": true, "x-api-key": true, "x-goog-api-key": true,
 	"subscription-key": true, "access_token": true, "oauth_token": true, "token": true, "id_token": true, "authorization": true,

@@ -27,13 +27,13 @@ type DetectorRef struct {
 	ShadowPercent int
 	// MaxInputBytes is the plugin's input budget: the largest content it
 	// answers within its deadline. The plugin declares it in Describe and
-	// the plugin config overrides it (B226); 0 means the guard's window.
+	// the plugin config overrides it; 0 means the guard's window.
 	MaxInputBytes int
 }
 
 // DetectorAnswer is what a detector said in Describe and when the guard heard
 // it. A guard publishes its answers so the operator's policy review can tell
-// a plugin that answers from one that is only configured (B575).
+// a plugin that answers from one that is only configured.
 type DetectorAnswer struct {
 	Ref DetectorRef
 	At  time.Time
@@ -65,7 +65,7 @@ type DetectorRunner interface {
 }
 
 // ErrDetectorDeadline is the cause of a context that ended at the
-// detector's own deadline (B85).
+// detector's own deadline.
 var ErrDetectorDeadline = errors.New("detector deadline")
 
 // WithDetectorDeadline bounds a Detect call by the detector's deadline d.
@@ -81,7 +81,7 @@ type offTheLivePath struct{}
 // bench run, a red-team campaign): a DetectorRunner neither counts them for
 // or against a plugin's health (ADR-0019) nor holds them back for a degraded
 // plugin, so a measurement cannot degrade a plugin that live traffic shares,
-// nor restore one live traffic found broken (B345).
+// nor restore one live traffic found broken.
 func WithoutHealth(ctx context.Context) context.Context {
 	return context.WithValue(ctx, offTheLivePath{}, true)
 }
@@ -119,7 +119,7 @@ type ScannerRunner interface {
 // PolicyDecider evaluates a rule of the Rego bundle (e.g. "cigua/runtime/decision").
 // Inputs are plain maps so the contract with Rego stays visible in the use case.
 // They reach Rego as JSON, so a nil slice is null there, not an empty list:
-// give an empty list for "none" (B395).
+// give an empty list for "none".
 type PolicyDecider interface {
 	Decide(ctx context.Context, rule string, input map[string]any) (domain.Decision, error)
 }
@@ -157,7 +157,7 @@ const (
 )
 
 // AssetStore keeps the discovered inventory; in the cluster, the operator's
-// AIAsset resources (B214).
+// AIAsset resources.
 type AssetStore interface {
 	// Replace adds or updates each of assets and, when complete is set,
 	// removes the stored assets that are not among them. app.DiscoverAssets
@@ -213,12 +213,12 @@ type TrustStore interface {
 
 // ApprovalStore persists human-approval requests. Create stores a and
 // returns it as stored. When a is pending at now, the store applies the
-// rules of AdmitApproval as it creates a (B88): an older pending approval
+// rules of AdmitApproval as it creates a: an older pending approval
 // for a's call is returned with ErrExists, and an agent with perAgent
 // other calls pending (0: no limit) gets ErrLimit, so racing requests do
 // not exceed the cap. A store without transactions checks again after it
 // writes, and may name a request itself so that identical requests collide
-// on one name (the Kubernetes store does, B88). An id that exists is
+// on one name (the Kubernetes store does). An id that exists is
 // ErrConflict.
 type ApprovalStore interface {
 	Create(ctx context.Context, a domain.Approval, now time.Time, perAgent int) (domain.Approval, error)
@@ -392,7 +392,7 @@ type CredentialBroker interface {
 
 // Auditor writes one record to an audit log: every credential issuance
 // (SEC-12; records never carry credential values) and every quarantine
-// release by expiry (B82). The Phase 20 audit log (app.AuditTrail)
+// release by expiry. The Phase 20 audit log (app.AuditTrail)
 // implements it.
 type Auditor interface {
 	Record(ctx context.Context, r domain.AuditRecord) error
@@ -413,7 +413,7 @@ type QuarantineStore interface {
 	// Create is Put, but leaves a runtime quarantine that is live at
 	// q.Since as it is and returns ErrExists; an expired one is replaced.
 	// An automatic action uses it, so it never replaces a quarantine a
-	// person set meanwhile (B501).
+	// person set meanwhile.
 	Create(ctx context.Context, q domain.Quarantine) error
 	// Delete lifts a runtime quarantine; false when there was none.
 	Delete(ctx context.Context, agent string) (bool, error)
@@ -497,7 +497,7 @@ type FeedbackStore interface {
 	// Put adds c when its Version is empty, and ErrConflict when the id
 	// exists. Otherwise it replaces the case with the same id only if that
 	// case still has c.Version, and returns ErrConflict when it does not or
-	// the case is gone (B50).
+	// the case is gone.
 	Put(ctx context.Context, c domain.FeedbackCase) error
 }
 
@@ -548,7 +548,7 @@ type PlanStore interface {
 type A2ABindingLimits struct{ Max, PerAgent int }
 
 // A2ABindingStore keeps which agent identity owns each A2A context and task
-// (B209, ADR-0048), under the store rules of ADR-0040. Bind stores b unless
+// (ADR-0048), under the store rules of ADR-0040. Bind stores b unless
 // a live binding exists for b.Ref; then it returns the live binding, and
 // when that binding is b's agent's, it takes b's ExpiresAt (renewed). A
 // binding for a new ref is refused with ErrCapacity when the store holds
@@ -565,7 +565,7 @@ type A2ABindingStore interface {
 type ReasoningItemLimits struct{ Max, PerKey, PerAgent int }
 
 // ReasoningItemStore keeps keyed hashes of the encrypted reasoning items the
-// guard saw in replies, per agent, session and model (B208, ADR-0049),
+// guard saw in replies, per agent, session and model (ADR-0049),
 // under the store rules of ADR-0040. Record adds hashes under key, each live
 // until now+ttl; a hash already live under key is renewed. It stops at the
 // first new hash that does not fit and returns ErrCapacity (the store holds
@@ -580,17 +580,17 @@ type ReasoningItemStore interface {
 }
 
 // SessionSeenStore tells which replica sees an agent session first, so a
-// metric counts a session once across replicas (B454). FirstSeen reports
+// metric counts a session once across replicas. FirstSeen reports
 // whether (agent, session) was not seen live before, and records it as
 // seen until now+ttl; of several replicas asking at once, exactly one is
 // told true. A session seen again after ttl is new. The store keeps only
 // keyed hashes, never the ids. A store may bound the live sessions of one
-// agent; a new one past the bound is ErrLimit and is not recorded (B505).
+// agent; a new one past the bound is ErrLimit and is not recorded.
 type SessionSeenStore interface {
 	FirstSeen(ctx context.Context, agent, session string, now time.Time, ttl time.Duration) (bool, error)
 }
 
-// PlaybookRunStore keeps the rate limit of response playbooks (B500, T113),
+// PlaybookRunStore keeps the rate limit of response playbooks (T113),
 // shared by the guard replicas that share the store. Admit applies
 // domain.PlaybookRuns.Admit to playbook's state for agent atomically: at
 // most maxRuns runs per window over every replica, and one trigger per agent
@@ -602,7 +602,7 @@ type PlaybookRunStore interface {
 }
 
 // PolicyMarkStore keeps the rollback marks of signed policy directories
-// (B232, B480, ADR-0045): for each directory the newest signed_at a guard
+// (ADR-0045): for each directory the newest signed_at a guard
 // loaded, so a guard refuses a bundle signed before it. A mark is only
 // raised: Raise to a time that is not later changes nothing and returns the
 // mark that holds, so an older bundle, however it got there, cannot lower
@@ -627,7 +627,7 @@ type SessionStore interface {
 	// The state is kept until now+ttl. A shared store may run fn more than
 	// once (a concurrent write from another replica); fn must then start
 	// from the state it is given each time. The store bounds the live keys
-	// of one agent, so one identity cannot fill it for the others (B505): a
+	// of one agent, so one identity cannot fill it for the others: a
 	// new key past the bound is refused with ErrLimit and nothing is
 	// written, while a live key is never refused. A shared store may count
 	// a key for up to twice its ttl past its last update.

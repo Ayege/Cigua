@@ -122,7 +122,7 @@ func ReviewAgentPolicy(p domain.AgentPolicy) []ProtectionRisk {
 				"list the delegates' SPIFFE ids, or a glob for one namespace or service account")
 		}
 	}
-	// B40: the console asks to confirm only calls of tools classed
+	// The console asks to confirm only calls of tools classed
 	// privileged; the guard treats an unclassified tool as privileged.
 	for _, r := range p.RequireApproval {
 		if !classNamed(p.ToolClasses, r.Server, r.Tool) {
@@ -177,7 +177,7 @@ func ReviewProfile(p domain.Profile) []ProtectionRisk {
 // reports (CoverageSource.ReportsFrom): such a detector sends nothing near
 // the threshold. A detector that reports every score, or lowers its floor to
 // the guard's report_floor, or a source with no stated floor, means the rule
-// can fire (B504). Shadow and unknown ids are not reviewed. A threshold of
+// can fire. Shadow and unknown ids are not reviewed. A threshold of
 // 0.5 or more is reviewed too: a detector that states a higher floor than
 // the default leaves a rule between the two inert, and the guard sends no
 // report_floor for it.

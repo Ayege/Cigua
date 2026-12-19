@@ -13,7 +13,7 @@ import (
 )
 
 // A2ABindings binds A2A contexts and tasks to the agent identity that
-// first used them, and finds another identity's use (B209, ADR-0048). A2A
+// first used them, and finds another identity's use (ADR-0048). A2A
 // leaves access control to the server ("Implementations MUST ensure
 // appropriate scope limitation based on the authenticated caller's
 // authorization boundaries", A2A 1.0.0 §13.1); the guard holds the line
@@ -41,7 +41,7 @@ type A2ABindings struct {
 }
 
 // A2ACaller is who names A2A ids: an agent identity and its session. With
-// PerSession (AgentPolicy a2aBinding: session, B236) an id belongs to the
+// PerSession (AgentPolicy a2aBinding: session) an id belongs to the
 // identity and the session that bound it; otherwise to the identity, from
 // any session, and the session is only recorded. An anonymous caller
 // (Agent "") owns nothing. Exchange is the request or reply that names the
@@ -90,7 +90,7 @@ func (uc *A2ABindings) failed(op string, err error) error {
 
 // Check returns the live bindings among refs that c neither owns nor may
 // use as a delegate, and binds nothing: a ListTasks reply names tasks the
-// caller did not use (B227). An error means the check could not be made:
+// caller did not use. An error means the check could not be made:
 // the caller fails closed.
 func (uc *A2ABindings) Check(ctx context.Context, c A2ACaller, refs []domain.A2ARef) ([]domain.A2ABinding, error) {
 	others, _, err := uc.check(ctx, c, refs)

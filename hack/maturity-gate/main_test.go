@@ -121,7 +121,7 @@ func TestRepositoryPassesGate(t *testing.T) {
 	}
 }
 
-// B406: an A-adr line must name an ADR whose file exists: the note was read
+// An A-adr line must name an ADR whose file exists: the note was read
 // as a comment, so an Incubating dependency passed with no ADR at all.
 func TestIncubatingEntryNeedsAnExistingADR(t *testing.T) {
 	root := t.TempDir()
@@ -197,7 +197,7 @@ func TestDependabotEcosystemOfAFile(t *testing.T) {
 	}
 }
 
-// B390, B539: every Go module, npm and uv lockfile, pip requirements file,
+// Every Go module, npm and uv lockfile, pip requirements file,
 // Dockerfile and composite action in the tree has a Dependabot entry of its ecosystem for its
 // directory, so a new one gets dependency update pull requests too.
 func TestDependabotCoversGoModulesAndNpmLockfiles(t *testing.T) {
@@ -245,7 +245,7 @@ func TestDependabotCoversGoModulesAndNpmLockfiles(t *testing.T) {
 	}
 }
 
-// B481: a module linked into the guard that is not a direct require is
+// A module linked into the guard that is not a direct require is
 // reviewed too: under a go prefix, or listed as linked.
 func TestLinkedModulesAreReviewed(t *testing.T) {
 	al, err := parseAllowlist(strings.NewReader("go k8s.io/ A\n" +

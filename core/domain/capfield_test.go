@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 )
 
-// TestCapField (B174, S-LOG-1): expected values written by hand.
+// TestCapField (S-LOG-1): expected values written by hand.
 func TestCapField(t *testing.T) {
 	r := "�" // the replacement character, 3 bytes
 	tests := []struct {
@@ -56,7 +56,7 @@ func TestCappedRecords(t *testing.T) {
 		f.Title != "t" || f.Resource.Kind != "content" {
 		t.Fatalf("finding not capped: %+v", f)
 	}
-	// Remediation and evidence are capped too (B533).
+	// Remediation and evidence are capped too.
 	r := Finding{Remediation: longText + longText, Evidence: longText}.Capped()
 	if len(r.Remediation) > MaxTextBytes || len(r.Evidence) > MaxFieldBytes {
 		t.Fatalf("remediation %d, evidence %d bytes", len(r.Remediation), len(r.Evidence))

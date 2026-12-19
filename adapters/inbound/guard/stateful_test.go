@@ -25,7 +25,7 @@ func responsesReply(t *testing.T, id, text string) []byte {
 		"output": []any{map[string]any{"type": "message", "role": "assistant", "content": []any{map[string]any{"type": "output_text", "text": text}}}}})
 }
 
-// B25: a crescendo on the Responses API, where each request sends only the
+// A crescendo on the Responses API, where each request sends only the
 // new turn and names previous_response_id. Each turn passes every
 // single-turn check; with session assessment the turns are linked through
 // the reply ids and the conversation is blocked by turn 4. Before B25 such a

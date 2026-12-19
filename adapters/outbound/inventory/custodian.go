@@ -76,7 +76,7 @@ const (
 	valEnabled = "enabled"
 	valNone    = "none"
 	valOff     = "off"
-	valUnknown = "unknown" // what a source could not establish: a list that failed (B485), no trust decision yet
+	valUnknown = "unknown" // what a source could not establish: a list that failed, no trust decision yet
 
 	fieldName        = "name"
 	fieldID          = "id"

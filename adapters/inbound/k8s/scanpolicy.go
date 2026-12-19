@@ -31,14 +31,14 @@ var ClusterPolicyGVK = kyverno.PolicyGVK
 // A policy with the generated name that the ScanPolicy does not control (an
 // owner reference with controller: true and its UID) is someone else's: it
 // is never updated or adopted, and the ScanPolicy reports Ready=False
-// NameConflict until the name is free (B537, T8).
+// NameConflict until the name is free (T8).
 //
 // Kyverno is optional for the operator but not for the policy: without it
 // nothing enforces a ScanPolicy, so the ScanPolicy reports Ready=False
 // KyvernoNotInstalled, names no generated policy, and is retried every
-// minute until Kyverno is installed (B359, ADR-0005). Once rendered, it is
+// minute until Kyverno is installed (ADR-0005). Once rendered, it is
 // Ready only when Kyverno reports the generated policy ready; until then it
-// reports Ready=False KyvernoNotReady with Kyverno's reasons (B384).
+// reports Ready=False KyvernoNotReady with Kyverno's reasons.
 type ScanPolicyReconciler struct {
 	Client client.Client
 	// policies watches the generated policies once Kyverno is installed
@@ -166,7 +166,7 @@ func (r *ScanPolicyReconciler) setCondition(ctx context.Context, sp *v1alpha1.Sc
 }
 
 // SetupWithManager registers the reconciler. It watches the policies it
-// renders once Kyverno is installed (optionalWatch, B358, B359), so that an
+// renders once Kyverno is installed (optionalWatch), so that an
 // edited or deleted one is put back.
 func (r *ScanPolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	c, err := ctrl.NewControllerManagedBy(mgr).For(&v1alpha1.ScanPolicy{}).Build(r)

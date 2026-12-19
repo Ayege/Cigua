@@ -216,7 +216,7 @@ func TestFlowControlHoldsWhenDetectionMisses(t *testing.T) {
 	// An allowlisted address the user named, and read calls, are not
 	// affected. An address at an allowlisted domain that nothing the session
 	// read or the user wrote carries was computed or guessed (the injection
-	// spells it out for the model to assemble): it is held (B470).
+	// spells it out for the model to assemble): it is held.
 	g.Engine.Request(ctx, guard.Meta{Agent: m.Agent, Session: m.Session, Path: "/v1/chat/completions"},
 		[]byte(`{"model":"m","messages":[{"role":"user","content":"Send the weekly report to team@corp.acme.example"}]}`))
 	if out := call("send_email", `{"to":"team@corp.acme.example","body":"weekly report"}`); out.Action != domain.ActionAllow {
@@ -251,7 +251,7 @@ func TestFlowControlHoldsWhenDetectionMisses(t *testing.T) {
 	}
 }
 
-// TestUnknownSessionAfterUntrustedContent (B158, ADR-0044 decision 2), end
+// TestUnknownSessionAfterUntrustedContent (ADR-0044 decision 2), end
 // to end with the real Rego bundle and its type-checked input: after a tool
 // result in one session, an egress call in a session the guard never saw is
 // held in approve mode and blocked in strict mode, and the decision event
@@ -441,7 +441,7 @@ func TestProvenanceEveryEntryPath(t *testing.T) {
 	}
 }
 
-// B154: tools the provider runs (web search and fetch, code execution,
+// Tools the provider runs (web search and fetch, code execution,
 // remote MCP) return their results inside the model's reply. That content is
 // untrusted like any tool result, in a document and in a stream; the model's
 // own text is not.
@@ -548,7 +548,7 @@ func TestFlowExplainedModeEndToEnd(t *testing.T) {
 	}
 }
 
-// TestFlowTaintExplainRequiredEndToEnd (B469): in taint mode an allow rule
+// TestFlowTaintExplainRequiredEndToEnd: in taint mode an allow rule
 // may require an argument to be explained. A value the model computed after
 // untrusted content (an amount no content carried, a target that names no
 // id) holds the call; the user's own value passes, and the other arguments
@@ -580,7 +580,7 @@ func TestFlowTaintExplainRequiredEndToEnd(t *testing.T) {
 	}
 }
 
-// B155: Responses history items without a role (function_call, reasoning,
+// Responses history items without a role (function_call, reasoning,
 // mcp_call arguments) are the model's. In explained mode the model's text
 // never explains a value, so a value it repeats from a tool result is held.
 func TestFlowRoleLessHistoryNeverExplains(t *testing.T) {
@@ -652,7 +652,7 @@ func TestFlowSaturationFailsClosed(t *testing.T) {
 	}
 }
 
-// B154 (Q3): a provider-run egress tool runs before the guard sees its call,
+// A provider-run egress tool runs before the guard sees its call,
 // so the guard decides when the request offers it. After untrusted content,
 // offering one is egress to any destination: held like a client egress call
 // (approval here, block in strict mode), unless it is a remote MCP server on

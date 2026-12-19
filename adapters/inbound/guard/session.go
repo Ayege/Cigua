@@ -21,7 +21,7 @@ const (
 	// counts only under AgentPolicy sessionSource: client.
 	ClientSessionHeader = "X-Cigua-Session"
 	// ClientParentHeader is the parent session the client named; it counts
-	// as app.SessionIdentity.Resolve says (B235).
+	// as app.SessionIdentity.Resolve says.
 	ClientParentHeader = "X-Cigua-Parent-Session"
 )
 

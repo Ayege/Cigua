@@ -1,5 +1,5 @@
 // Command perfgate is the performance gate for gRPC detector plugins and the
-// guard's own overhead (B296): `make perf-gate`, run by CI.
+// guard's own overhead: `make perf-gate`, run by CI.
 //
 // It serves a detector that answers at once over loopback gRPC and times
 // three workloads against it, in one process:
@@ -11,7 +11,7 @@
 //	        its only one
 //	store   the same request through a guard with a local store (StoreDir),
 //	        which writes the request's decision to disk and returns once it
-//	        is on disk (B388)
+//	        is on disk
 //
 // Every limit is a ratio to the grpc workload's p95 in the same round, never
 // an absolute time, so a slower or busier machine moves all three alike. The
@@ -190,7 +190,7 @@ func workloads(ctx context.Context) ([]workload, func(), error) {
 		return fail(err)
 	}
 	// The same guard with a local store: the request's decision is written
-	// to dir/store and fsynced before the request returns (B388).
+	// to dir/store and fsynced before the request returns.
 	gs, err := wiring.BuildGuard(ctx, wiring.GuardOptions{PluginsFile: plugins, NoBuiltinDetectors: true, StoreDir: filepath.Join(dir, "store")})
 	if err != nil {
 		return fail(err)

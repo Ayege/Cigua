@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The guard's ext_proc transport in the chart (ADR-0042, B188): plaintext
+# The guard's ext_proc transport in the chart (ADR-0042): plaintext
 # that trusts no peer by default, mTLS with the gateway id when
 # guard.extprocTLS.enabled, and no render when it is enabled without one.
 # Needs helm.

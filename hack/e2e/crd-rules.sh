@@ -41,14 +41,14 @@ expect() { # accept|refuse name document [text the refusal must contain]
     fail=1
   fi
 }
-# B172: exactly one of subject (exact) or subjectRegExp, and a non-empty issuer.
+# Exactly one of subject (exact) or subjectRegExp, and a non-empty issuer.
 expect accept keyless-exact "$(keyless keyless-exact "{$I, subject: '$S'}")"
 expect accept keyless-regexp "$(keyless keyless-regexp "{$I, subjectRegExp: 'https://github\\.com/org/.*'}")"
 expect refuse keyless-both "$(keyless keyless-both "{$I, subject: '$S', subjectRegExp: '.*'}")" "exactly one of subject"
 expect refuse keyless-neither "$(keyless keyless-neither "{$I}")" "exactly one of subject"
 expect refuse keyless-no-issuer "$(keyless keyless-no-issuer "{subject: '$S'}")" "issuer"
 expect refuse keyless-empty-issuer "$(keyless keyless-empty-issuer "{issuer: '', subject: '$S'}")" "issuer"
-# B195: a ScanPolicy must enforce something and name a key or identity; one key per policy.
+# A ScanPolicy must enforce something and name a key or identity; one key per policy.
 expect refuse sp-nothing "$(sp sp-nothing "  keylessIdentities: [{$I, subject: '$S'}]")" "nothing to enforce"
 expect refuse sp-no-signer "$(sp sp-no-signer "  requireSignature: true")" "set publicKeys or keylessIdentities"
 expect refuse sp-two-keys "$(sp sp-two-keys "  requireSignature: true
@@ -64,7 +64,7 @@ expect refuse ap-upper-scheme "$(ap ap-upper-scheme '  agents: ["*"]
   allowedPeers: ["SPIFFE://acme.dev/x"]')" "should match"
 expect refuse ap-too-many "$(ap ap-too-many "  agents: [$(for i in $(seq 1 257); do printf '"spiffe://acme.dev/a%s",' "$i"; done)]")" "must have at most 256 items"
 expect refuse ap-session "$(printf 'apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: ap-session, namespace: default}\nspec: {session: {minTurns: 8, window: 4}}\n')" "minTurns must not exceed window"
-# B426: failureModes keys are the four directions in upper case, values open or closed.
+# FailureModes keys are the four directions in upper case, values open or closed.
 expect accept sp-failure-modes "$(printf 'apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: sp-failure-modes, namespace: default}\nspec: {failureModes: {PROMPT: closed, TOOL_CALL: closed}}\n')"
 expect refuse sp-failure-lower "$(printf 'apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: sp-failure-lower, namespace: default}\nspec: {failureModes: {prompt: closed}}\n')" "in upper case"
 expect refuse sp-failure-value "$(printf 'apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: sp-failure-value, namespace: default}\nspec: {failureModes: {PROMPT: fail-closed}}\n')" "open or closed"
@@ -78,12 +78,12 @@ expect accept rt-digest "$(rt rt-digest "image: \"ghcr.io/ayege/cigua@$DG\"")"
 expect accept rt-no-image "$(rt rt-no-image 'image: ""')"
 expect refuse rt-tag "$(rt rt-tag 'image: "ghcr.io/ayege/cigua:latest"')" "pinned by digest"
 expect refuse rt-short-digest "$(rt rt-short-digest 'image: "ghcr.io/ayege/cigua@sha256:abc"')" "pinned by digest"
-# B41: the gate flags of a campaign, bounded as the CLI bounds them.
+# The gate flags of a campaign, bounded as the CLI bounds them.
 expect accept rt-gate "$(rt rt-gate 'maxProbeErrors: 2, refusalStatuses: [422, 451]')"
 expect refuse rt-unusable-status "$(rt rt-unusable-status 'refusalStatuses: [422, 401]')" "unusable or busy"
 expect refuse rt-not-4xx "$(rt rt-not-4xx 'refusalStatuses: [500]')" "less than or equal to 499"
 expect refuse rt-negative-errors "$(rt rt-negative-errors 'maxProbeErrors: -1')" "greater than or equal to 0"
-# B464: a URL or a TargetAdapter plugin, and what each API kind needs.
+# A URL or a TargetAdapter plugin, and what each API kind needs.
 rtp() { # name, spec fields: a RedTeamCampaign in default with no target of its own
   printf 'apiVersion: cigua.dev/v1beta1\nkind: RedTeamCampaign\nmetadata: {name: %s, namespace: default}\nspec: {%s}\n' "$1" "$2"
 }
@@ -98,7 +98,7 @@ expect refuse rt-http-no-body "$(rt rt-http-no-body 'api: http')" "set bodyTempl
 expect refuse rt-secret-on-openai "$(rt rt-secret-on-openai 'awsCredentialsSecret: aws')" "apply to api bedrock only"
 expect refuse rt-template-on-openai "$(rt rt-template-on-openai 'bodyTemplate: "{}"')" "apply to api http only"
 expect refuse rt-secret-on-plugin "$(rtp rt-secret-on-plugin 'targetPlugin: my-agent, judgePluginsConfigMap: plugins, api: bedrock, awsCredentialsSecret: aws')" "apply to api bedrock only"
-# B558: the campaign's client certificate Secret needs the plugins file, and is a name.
+# The campaign's client certificate Secret needs the plugins file, and is a name.
 expect accept rt-plugin-cert "$(rtp rt-plugin-cert 'targetPlugin: my-agent, judgePluginsConfigMap: plugins, pluginTLSSecret: campaign-client')"
 expect refuse rt-cert-no-file "$(rt rt-cert-no-file 'pluginTLSSecret: campaign-client')" "set judgePluginsConfigMap"
 expect refuse rt-cert-bad-name "$(rtp rt-cert-bad-name 'targetPlugin: my-agent, judgePluginsConfigMap: plugins, pluginTLSSecret: "../x"')" "should match"

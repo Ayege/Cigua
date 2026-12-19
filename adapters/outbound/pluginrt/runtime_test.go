@@ -110,7 +110,7 @@ func TestGRPCTarget(t *testing.T) {
 	if err != nil || got != "user:hi" || tg.Name() != "echo" {
 		t.Fatalf("send = %q %v", got, err)
 	}
-	// B465: Close releases the connection; the target is not used after it.
+	// Close releases the connection; the target is not used after it.
 	if err := tg.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func (noIDs) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.Plu
 	return &pluginv1.PluginDescriptor{Name: "n", Version: "1"}, nil
 }
 
-// B452: ProbeDetector tells a plugin that answers (with what it implements
+// ProbeDetector tells a plugin that answers (with what it implements
 // and where) from one that is down or names no detection id.
 func TestProbeDetector(t *testing.T) {
 	addr := serve(t, func(s *grpc.Server) { pluginv1.RegisterDetectorServer(s, versioned{}) })

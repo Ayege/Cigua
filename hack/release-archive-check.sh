@@ -1,6 +1,6 @@
 #!/bin/sh
 # Lists each release archive in a directory (goreleaser's dist/) and fails when
-# one lacks a path the installer extracts (B369): actions/install-cigua.sh
+# one lacks a path the installer extracts: actions/install-cigua.sh
 # unpacks cigua, cigua-agent-config-scanner and plugins/pickle-scanner/scanner.py
 # by exact name, so an archive that names them differently, wraps them in a
 # directory or drops the scanner makes every CI template fail at install time.

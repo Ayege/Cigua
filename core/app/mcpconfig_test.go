@@ -30,7 +30,7 @@ func TestStripJSONC(t *testing.T) {
 }
 
 // TestMCPServers reads the server maps of the clients the scanner and the
-// inventory support from one reader (B133). Expected commands are written by
+// inventory support from one reader. Expected commands are written by
 // hand, as "name: command args" or "name: url", sorted.
 func TestMCPServers(t *testing.T) {
 	for _, c := range []struct {
@@ -93,7 +93,7 @@ func FuzzStripJSONC(f *testing.F) {
 	})
 }
 
-// TestMCPConfigFormat (B328): the agent-config scanner and the inventory
+// TestMCPConfigFormat: the agent-config scanner and the inventory
 // pick MCP configs by one name list, and under any other name by a look at
 // the bytes that never decodes a JSON, TOML or YAML file without a server
 // map key. Expected values are hand-built.
@@ -128,7 +128,7 @@ func TestMCPConfigFormat(t *testing.T) {
 	}
 }
 
-// TestMCPServersTOML: the Codex reader moved from the scanner (B328) keeps
+// TestMCPServersTOML: the Codex reader moved from the scanner keeps
 // string values, arrays and env tables, and drops a table with neither a
 // command nor a URL.
 func TestMCPServersTOML(t *testing.T) {

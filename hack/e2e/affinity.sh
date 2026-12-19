@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Does a session stay on one guard replica behind Envoy ext_proc? (B24, B138)
+# Does a session stay on one guard replica behind Envoy ext_proc?
 #
 # Envoy computes the consistent hash of a side-call cluster from the side
 # call's own headers, not the client's (Envoy Gateway issue #10822 for

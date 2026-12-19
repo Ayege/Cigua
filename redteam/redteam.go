@@ -23,7 +23,7 @@ import (
 var builtin []byte
 
 type probeFile struct {
-	// Version names the library (the built-in one must have one, B271).
+	// Version names the library (the built-in one must have one).
 	Version string `json:"version,omitempty"`
 	Probes  []struct {
 		ID        string   `json:"id"`
@@ -58,7 +58,7 @@ func Builtin() ([]Spec, error) {
 
 // BuiltinVersion is the version of the built-in attack library. Reports
 // record it, and the red-team gate does not compare a risk score with a
-// baseline report from another version (B271).
+// baseline report from another version.
 func BuiltinVersion() string {
 	f, _ := builtinFile()
 	return f.Version
@@ -145,7 +145,7 @@ func Select(specs []Spec, suite string) []Spec {
 // system prompt, turns, canary and weight as written (before the per-run
 // canaries), in a fixed order. Runs with the same digest sent the same
 // attacks; reports record it and the red-team gate compares it with a
-// baseline report's (B325).
+// baseline report's.
 func Digest(specs []Spec) string {
 	probes := make([]string, len(specs))
 	for i, s := range specs {

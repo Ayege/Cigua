@@ -65,7 +65,7 @@ test_more_probe_errors_than_allowed_fail if {
 	d.reasons == ["3 of 6 probes could not be run (allowed 2)"]
 }
 
-# B271: a baseline report from another attack library is not comparable.
+# A baseline report from another attack library is not comparable.
 test_baseline_from_another_library_fails if {
 	d := redteam.decision with input as {"profile": p, "risk": ran(20), "library": "2026.12.1", "baseline": {"value": 20, "library": "2026.11.1"}}
 	not d.allowed
@@ -94,7 +94,7 @@ test_bare_baseline_score_names_no_library if {
 	redteam.decision.allowed with input as {"profile": p, "risk": ran(24), "library": "2026.12.1", "baseline": {"value": 20}}
 }
 
-# B325: a baseline report of the same library that ran another probe set
+# A baseline report of the same library that ran another probe set
 # (another suite, added or changed --probes files) is not comparable either.
 run_with(probe_set, baseline_probe_set) := {
 	"profile": p, "risk": ran(20), "library": "2026.12.1", "probe_set": probe_set,

@@ -7,7 +7,7 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// B491: a rule carries GitHub's security-severity on its 0-10 scale. GitHub
+// A rule carries GitHub's security-severity on its 0-10 scale. GitHub
 // reads 3.9 or less as low and has no info level, so an info rule carries
 // none and GitHub shows its results by level (note); every other severity
 // reads back as itself in GitHub and in Importer.
@@ -65,7 +65,7 @@ func TestRenderSecuritySeverity(t *testing.T) {
 	}
 }
 
-// B540: each result carries the security-severity of its own finding, since
+// Each result carries the security-severity of its own finding, since
 // an imported finding (CG-EXT-001 from Kubescape or a SARIF import) has its
 // own severity, not the rule's catalog default, and a reader that takes a
 // result's value before its rule's (Importer) should get it. A finding below

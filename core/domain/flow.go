@@ -79,7 +79,7 @@ var modelRoles = map[string]bool{"assistant": true, "model": true, "chatbot": tr
 
 // IsModelRole reports a message role, in any case, that marks history the
 // model wrote. It is the one definition the guard adapter (which marks such
-// text with OriginModel) and the core (ProvenanceOf) share (B205).
+// text with OriginModel) and the core (ProvenanceOf) share.
 func IsModelRole(role string) bool { return modelRoles[strings.ToLower(role)] }
 
 // Origin kinds.
@@ -141,11 +141,11 @@ type ProvenanceView struct {
 type Grant struct {
 	// ID names the grant's use counters. A runtime grant's is a generated
 	// id; an AgentPolicy grant's is "<namespace>/<policy>/<grant>", or
-	// "<policy>/<grant>" for a policy without a namespace (B478).
+	// "<policy>/<grant>" for a policy without a namespace.
 	ID string
 	// LegacyID is the id an AgentPolicy grant's counters were written under
 	// before the namespace was in ID ("<policy>/<grant>"): read so a budget
-	// spent before an upgrade is not spent again, never written (B478).
+	// spent before an upgrade is not spent again, never written.
 	LegacyID   string
 	Name       string
 	Agent      string // runtime grants: the identity granted

@@ -1,6 +1,6 @@
 // Package kubescape reads the JSON report Kubescape writes (kubescape scan
 // --format json) into findings, one per control that failed on a
-// Kubernetes object (ports.FindingImporter, B273, ADR-0073). The user runs
+// Kubernetes object (ports.FindingImporter, ADR-0073). The user runs
 // Kubescape; Cigua neither runs nor bundles it, and imports none of its
 // packages.
 package kubescape

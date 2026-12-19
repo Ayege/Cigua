@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The broker's mint rate (B590): the broker keeps no shared state, so each
+# The broker's mint rate: the broker keeps no shared state, so each
 # replica enforces its own share of broker.ratePerMinute, ceil(rate /
 # replicas) and at least 1, and the replicas together stay at or under the
 # value plus rounding. Needs helm.

@@ -13,7 +13,7 @@ func launchesOf(command string, args []string) []Launch {
 	return ls
 }
 
-// TestLaunchPackage (B333): the one runner table the agent-config scanner
+// TestLaunchPackage: the one runner table the agent-config scanner
 // and the filesystem inventory read. Expected values are hand-built.
 func TestLaunchPackage(t *testing.T) {
 	for _, c := range []struct {
@@ -43,7 +43,7 @@ func TestLaunchPackage(t *testing.T) {
 		{"pipx", []string{"run", "--spec", "pkg==1", "bin"}, "PyPI", "pkg==1", true},
 		{"pipx", []string{"install", "pkg"}, "", "", false},
 		{"docker", []string{"run", "img"}, "", "", false},
-		// B416: the create commands fetch and run the create- package of
+		// The create commands fetch and run the create- package of
 		// the name they are given.
 		{"npm", []string{"init", "foo", "my-app"}, "npm", "create-foo", true},
 		{"npm", []string{"create", "@scope/foo@1.0.0"}, "npm", "@scope/create-foo@1.0.0", true},
@@ -56,7 +56,7 @@ func TestLaunchPackage(t *testing.T) {
 		{"yarn", []string{"create", "@scope@2"}, "npm", "@scope/create@2", true},
 		{"bun", []string{"create", "hono", "app"}, "npm", "create-hono", true},
 		{"cmd", []string{"/c", "npm create vite@latest app"}, "npm", "create-vite@latest", true},
-		// B417: the manager's flags before its subcommand, read as the
+		// The manager's flags before its subcommand, read as the
 		// package guard reads them.
 		{"npm", []string{"--cache", "exec", "exec", "pkg"}, "npm", "pkg", true},
 		{"npm", []string{"--yes", "true", "exec", "pkg"}, "npm", "pkg", true},
@@ -107,7 +107,7 @@ func TestLaunchesUnwrap(t *testing.T) {
 	}
 }
 
-// TestLaunchesAmbiguousManagerFlag (B417): a flag that only abbreviates one
+// TestLaunchesAmbiguousManagerFlag: a flag that only abbreviates one
 // the manager takes a value with (npm reads --regi as --registry) is read
 // both ways, so the launch reader lists both packages.
 func TestLaunchesAmbiguousManagerFlag(t *testing.T) {
@@ -122,7 +122,7 @@ func TestLaunchesAmbiguousManagerFlag(t *testing.T) {
 	}
 }
 
-// TestLaunchRunnerFlags (B419): a package runner's own value flags are read
+// TestLaunchRunnerFlags: a package runner's own value flags are read
 // from the managers' table, so their value is not the package; a flag the
 // table lacks is read both with and without a value, the reading without
 // first, so every package it may run is listed.
@@ -159,7 +159,7 @@ func TestLaunchRunnerFlags(t *testing.T) {
 		{"npx", []string{"-p", "evil-pkg", "--frobnicate", "x", "bin"}, []string{"evil-pkg"}},
 		// A value in the word of its short flag and a cluster of short flags,
 		// as clap and argparse read them, and a prefix of a long flag, as
-		// argparse reads it (B419 audit).
+		// argparse reads it.
 		{"uvx", []string{"-qp", "3.12", "evil"}, []string{"evil"}},
 		{"uvx", []string{"-qp3.12", "evil"}, []string{"evil"}},
 		{"pipx", []string{"run", "--spe=evil", "cowsay"}, []string{"evil"}},
@@ -177,7 +177,7 @@ func TestLaunchRunnerFlags(t *testing.T) {
 	}
 }
 
-// TestLaunchesNpxCall (B419): the command line npx -c or --call runs is
+// TestLaunchesNpxCall: the command line npx -c or --call runs is
 // read for launches as a shell's is, beside npx itself.
 func TestLaunchesNpxCall(t *testing.T) {
 	var got []string
@@ -195,7 +195,7 @@ func TestLaunchesNpxCall(t *testing.T) {
 	}
 }
 
-// TestLaunchPackagesBounded (B419 audit): the readings of a manager's flags
+// TestLaunchPackagesBounded: the readings of a manager's flags
 // that each start the runner share what they read, so Packages reads a
 // hostile line in linear time (it took 12 s for 50,000 words).
 func TestLaunchPackagesBounded(t *testing.T) {
@@ -215,7 +215,7 @@ func TestLaunchPackagesBounded(t *testing.T) {
 	}
 }
 
-// TestLaunchWithPackages (B415): the packages a launch installs beside the
+// TestLaunchWithPackages: the packages a launch installs beside the
 // one it runs (uvx --with, uv run --with, the -p of a create command) are
 // among Packages, after the package it runs, so the scanner and the
 // inventory read what the package guard reads; Package stays the one it
@@ -265,7 +265,7 @@ func TestLaunchWithPackages(t *testing.T) {
 	}
 }
 
-// TestLaunchWithPackagesBounded (B415): many --with flags are read in a
+// TestLaunchWithPackagesBounded: many --with flags are read in a
 // pass, and each requirement of a long comma list is read.
 func TestLaunchWithPackagesBounded(t *testing.T) {
 	var args []string
@@ -292,7 +292,7 @@ func pkgsOf(ls []Launch) (out []string) {
 	return out
 }
 
-// TestLaunchesShellLine (B561): a launch behind what a POSIX shell reads
+// TestLaunchesShellLine: a launch behind what a POSIX shell reads
 // before a command (a reserved word, an assignment) or inside a command
 // substitution is read, as the flow reader reads it (commandStart,
 // substitutions).
@@ -384,7 +384,7 @@ func TestLaunchesShellLine(t *testing.T) {
 	}
 }
 
-// TestLaunchesSaysWhenItStoppedEarly (B561): a line with more commands or
+// TestLaunchesSaysWhenItStoppedEarly: a line with more commands or
 // launchers than the reader follows is not read whole, and the reader says
 // so; a line within the limits is.
 func TestLaunchesSaysWhenItStoppedEarly(t *testing.T) {
@@ -428,7 +428,7 @@ func TestLaunchesSaysWhenItStoppedEarly(t *testing.T) {
 	}
 }
 
-// TestLaunchesBoundedOnShellLines (B561): a hostile line is read in linear
+// TestLaunchesBoundedOnShellLines: a hostile line is read in linear
 // time: 50,000 commands, 50,000 substitutions and 50,000 reserved words.
 func TestLaunchesBoundedOnShellLines(t *testing.T) {
 	for name, line := range map[string]string{

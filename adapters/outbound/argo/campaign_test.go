@@ -47,7 +47,7 @@ func TestWorkflowPodHasNoToken(t *testing.T) {
 	}
 }
 
-// B41: a scheduled campaign sets the gate's error allowance and a custom
+// A scheduled campaign sets the gate's error allowance and a custom
 // target's refusal statuses like the CLI flags; the defaults add no flag.
 func TestWorkflowRendersTheGateFlags(t *testing.T) {
 	for _, tc := range []struct {
@@ -99,7 +99,7 @@ func container(spec v1alpha1.RedTeamCampaignSpec) map[string]any {
 	return w["templates"].([]any)[0].(map[string]any)["container"].(map[string]any)
 }
 
-// B464: a TargetAdapter plugin replaces --target and --api, and is found in
+// A TargetAdapter plugin replaces --target and --api, and is found in
 // the plugins file the workflow mounts.
 func TestWorkflowRunsATargetAdapterPlugin(t *testing.T) {
 	c := container(v1alpha1.RedTeamCampaignSpec{TargetPlugin: "my-agent", JudgePluginsConfigMap: "plugins"})
@@ -114,7 +114,7 @@ func TestWorkflowRunsATargetAdapterPlugin(t *testing.T) {
 	}
 }
 
-// B558: a campaign that reaches a plugin over mTLS gets the certificate of
+// A campaign that reaches a plugin over mTLS gets the certificate of
 // the plugins file's tls block from a Secret, mounted read-only (only the
 // three keys cert-manager writes), never as an environment variable or an
 // argument.
@@ -153,7 +153,7 @@ func TestWorkflowMountsThePluginClientCertificate(t *testing.T) {
 	}
 }
 
-// B464: AWS credentials and the API key reach the container only as
+// AWS credentials and the API key reach the container only as
 // environment variables from a Secret; no value of the spec and no argument
 // carries a credential, and the body template is encoded for Argo.
 func TestWorkflowTakesCredentialsFromSecretsOnly(t *testing.T) {
@@ -198,7 +198,7 @@ func TestWorkflowTakesCredentialsFromSecretsOnly(t *testing.T) {
 	}
 }
 
-// B464: the target rules of the CRD's CEL, checked again by the operator.
+// The target rules of the CRD's CEL, checked again by the operator.
 // Every refusal is in the words of one CRD rule, and every target rule of
 // the CRD is met by a case here (TestCheckCampaignAgreesWithTheCRD).
 func TestCheckCampaign(t *testing.T) { checkCampaignCases(t) }
@@ -245,7 +245,7 @@ func checkCampaignCases(t *testing.T) map[string]bool {
 	return refused
 }
 
-// CheckCampaign and the CRD's CEL state the same target rules (B464), in
+// CheckCampaign and the CRD's CEL state the same target rules, in
 // the same words: a rule added on one side only, or reworded, fails here.
 // The CEL itself is run by hack/e2e/crd-rules.sh against an API server.
 func TestCheckCampaignAgreesWithTheCRD(t *testing.T) {

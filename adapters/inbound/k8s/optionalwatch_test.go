@@ -35,7 +35,7 @@ import (
 	"github.com/ayege/cigua/api/v1alpha1"
 )
 
-// B359: a watch on a kind the API server does not serve never syncs, and
+// A watch on a kind the API server does not serve never syncs, and
 // controller-runtime then stops the manager, with every reconciler in it,
 // after the cache sync timeout. The operator runs without the optional CRDs
 // (Kyverno, Argo Workflows).
@@ -55,7 +55,7 @@ func TestOperatorRunsWithoutTheOptionalCRDs(t *testing.T) {
 	}
 }
 
-// B358: Kyverno installed after the operator started is watched without a
+// Kyverno installed after the operator started is watched without a
 // restart. The next reconcile adds the watch to the running controller, and
 // a change to a generated policy wakes the ScanPolicy that owns it.
 func TestOperatorWatchesKyvernoInstalledAfterItStarted(t *testing.T) {

@@ -107,7 +107,7 @@ func TestDuplicateKeys(t *testing.T) {
 	}
 }
 
-// FuzzDuplicateKeys (B66): on valid JSON the byte scanner and the tokenizer
+// FuzzDuplicateKeys: on valid JSON the byte scanner and the tokenizer
 // agree, and on any input the scanner finds every repeat the tokenizer
 // finds before its first syntax error.
 func FuzzDuplicateKeys(f *testing.F) {
@@ -123,7 +123,7 @@ func FuzzDuplicateKeys(f *testing.F) {
 }
 
 // BenchmarkDecodeStreamEvent decodes one small chat chunk the way every
-// stream event is decoded (B66): strict JSON, numbers kept, and no repeated
+// stream event is decoded: strict JSON, numbers kept, and no repeated
 // key.
 func BenchmarkDecodeStreamEvent(b *testing.B) {
 	ev := []byte(`{"id":"chatcmpl-1","object":"chat.completion.chunk","created":1733000000,"model":"gpt-4o","choices":[{"index":0,"delta":{"content":"token"},"finish_reason":null}]}`)

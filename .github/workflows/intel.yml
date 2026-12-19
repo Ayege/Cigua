@@ -46,7 +46,7 @@ jobs:
       #
       # The three canary steps below are continue-on-error so that one broken
       # upstream does not stop the issue step: the issue lists each canary's
-      # outcome (B517), and the last step turns the job red when one failed.
+      # outcome, and the last step turns the job red when one failed.
       # pipefail: the default shell is `bash -e`, where `sync | tee` would
       # report tee's status and hide a failed sync.
       - name: Sync registry name lists
@@ -70,7 +70,7 @@ jobs:
           elif [ "$code" != 0 ]; then
             exit "$code"
           fi
-      # The catalog's ATLAS mappings against MITRE's latest release (B277):
+      # The catalog's ATLAS mappings against MITRE's latest release:
       # mapped techniques it moved or removed, renames, changed descriptions
       # and new techniques. hack/catalog-diff reads files only; this step
       # fetches both releases from atlas-data (tag format checked, size

@@ -1,4 +1,4 @@
-# mTLS on the SIEM collector's receiver (B370), as a component of
+# mTLS on the SIEM collector's receiver, as a component of
 # deploy/otel/siem: in your own kustomization,
 #   resources: [github.com/.../deploy/otel/siem]   # or a copy of this folder
 #   components: [mtls]                             # a path to this folder

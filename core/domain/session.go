@@ -13,7 +13,7 @@ const (
 
 // DetectionProviderHistory is reported by the guard for a request that
 // continues a conversation the provider holds (previous_response_id,
-// conversation): its earlier turns are not inspected with it (B25). Only a
+// conversation): its earlier turns are not inspected with it. Only a
 // profile that lists it gets it.
 const DetectionProviderHistory DetectionID = "CG-MT-003"
 
@@ -87,7 +87,7 @@ func (s SessionPolicy) WithDefaults() SessionPolicy {
 }
 
 // MaxSessionTurns bounds the turns of each direction a session keeps, so a
-// session keeps at most MaxSessionTurns times the four directions (B348).
+// session keeps at most MaxSessionTurns times the four directions.
 const MaxSessionTurns = 16
 
 // SessionTurn is what a session keeps of one turn: never the text (SEC-08).
@@ -109,7 +109,7 @@ type SessionState struct {
 	Last   time.Time
 	// Link is the conversation a provider's reply belongs to (a hash, never
 	// the reply id itself), so a request that continues the reply continues
-	// the conversation (B25).
+	// the conversation.
 	Link string
 }
 

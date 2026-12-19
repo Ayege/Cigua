@@ -93,7 +93,7 @@ func TestModelArmorCleanReply(t *testing.T) {
 	}
 }
 
-// B96: a filter the template does not run leaves its id unchecked. With
+// A filter the template does not run leaves its id unchecked. With
 // every id claimed (the default) the reply cannot read as clean; with the
 // template's ids listed (CIGUA_MODEL_ARMOR_DETECTIONS) it does.
 func TestModelArmorFilterTheTemplateDoesNotRun(t *testing.T) {
@@ -110,7 +110,7 @@ func TestModelArmorFilterTheTemplateDoesNotRun(t *testing.T) {
 }
 
 // IDs claims only what Check can emit: the one injection and jailbreak
-// filter is reported as CG-PI-001 or CG-PI-003, never CG-PI-002 (B95).
+// filter is reported as CG-PI-001 or CG-PI-003, never CG-PI-002.
 func TestModelArmorIDsMatchWhatItEmits(t *testing.T) {
 	claimed := map[string]bool{}
 	for _, id := range (&ModelArmor{}).IDs() {
@@ -138,7 +138,7 @@ func TestModelArmorIDsMatchWhatItEmits(t *testing.T) {
 	}
 }
 
-// B97: the injection filter does not apply to system instructions, so a
+// The injection filter does not apply to system instructions, so a
 // skipped one does not fail the backend; the other filters still count.
 func TestModelArmorInjectionFilterDoesNotApplyToSystemText(t *testing.T) {
 	body := `{"sanitizationResult":{"filterMatchState":"NO_MATCH_FOUND","invocationResult":"SUCCESS","filterResults":{
@@ -203,7 +203,7 @@ func manyURLs(n int, evil string) string {
 	return b.String() + evil
 }
 
-// B351: Model Armor's URL filter reads the first 256 URLs of a request. A
+// Model Armor's URL filter reads the first 256 URLs of a request. A
 // chunk with more is checked further in requests of at most 256 URLs each.
 func TestModelArmorReadsEveryURLOfAChunk(t *testing.T) {
 	for _, n := range []int{10, 255, 256, 300, 700} {
@@ -347,7 +347,7 @@ func TestURLCountCountsEveryForm(t *testing.T) {
 	}
 }
 
-// B355: the catalog lists CG-PI-003 for a tool result and a response, so
+// The catalog lists CG-PI-003 for a tool result and a response, so
 // an injection Model Armor finds in a response is CG-PI-003, not CG-PI-001.
 func TestModelArmorInjectionInAResponseIsIndirect(t *testing.T) {
 	reply := `{"sanitizationResult":{"filterMatchState":"MATCH_FOUND","invocationResult":"SUCCESS","filterResults":{
@@ -364,7 +364,7 @@ func TestModelArmorInjectionInAResponseIsIndirect(t *testing.T) {
 	}
 }
 
-// B354: a filter that did not run, or that the template lacks, leaves its
+// A filter that did not run, or that the template lacks, leaves its
 // own id unchecked; the ids of the filters that ran stand, and what they
 // found is kept. Only the filter's id is reported as not checked.
 func TestModelArmorAFilterThatDidNotRunLeavesOnlyItsIDUnchecked(t *testing.T) {

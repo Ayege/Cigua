@@ -24,7 +24,7 @@ func TestPolicyMarksContract(t *testing.T) {
 
 const markDir = "/etc/cigua/policy"
 
-// B480: a pod that starts after the others reads their mark from the
+// A pod that starts after the others reads their mark from the
 // bucket; a mark kept under the previous key still counts during a rotation
 // and moves to the current key with the next raise.
 func TestPolicyMarksKeyRotation(t *testing.T) {

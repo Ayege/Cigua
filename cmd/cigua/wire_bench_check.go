@@ -52,7 +52,7 @@ type benchCheckSpec struct {
 	Baseline  string `json:"baseline,omitempty"`
 	// BaselineDir is a directory of scorecards: the check gates against the
 	// one of its detector and suite for the version that runs, else the newest
-	// release, so a plugin upgrade does not keep an old file's name (B550).
+	// release, so a plugin upgrade does not keep an old file's name.
 	// Not with baseline.
 	BaselineDir string  `json:"baselineDir,omitempty"`
 	Threshold   float64 `json:"threshold,omitempty"`
@@ -249,7 +249,7 @@ func runOneCheck(ctx context.Context, env *cli.Env, c benchCheckSpec, pol ports.
 
 // checkBaseline is the scorecard c gates against: its baseline file, or the
 // scorecard of its detector on the suite, for the version that runs, from
-// its baselineDir (B550). None: the check has no baseline. A baselineDir with
+// its baselineDir. None: the check has no baseline. A baselineDir with
 // no scorecard for the detector and suite is an error, not a pass: a check
 // that gates nothing would report green forever.
 func checkBaseline(ctx context.Context, c benchCheckSpec, suiteName, running string) (*domain.Scorecard, error) {

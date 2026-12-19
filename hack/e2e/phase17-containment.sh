@@ -23,7 +23,7 @@ export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 CLUSTER=${CLUSTER:-cigua-p17}
 TETRAGON_VERSION=${TETRAGON_VERSION:-1.5.0}
-# SPIRE charts (helm-charts-hardened), pinned (B176). spire 0.31.1
+# SPIRE charts (helm-charts-hardened), pinned. spire 0.31.1
 # (2026-11-27) installs SPIRE 1.16.0 (2026-11-05); spire-crds 0.6.1 is from
 # 2026-08-23. SPIRE 1.16.0's go.mod has cosign v3.1.4, below the v3.1.6
 # floor (GHSA-m887-h3mp-ww97 and three more, 2026-12-03). SPIRE uses cosign
@@ -32,7 +32,7 @@ TETRAGON_VERSION=${TETRAGON_VERSION:-1.5.0}
 # with cosign v3.1.6 or later (none as of 2026-12-07; main has v3.1.5).
 SPIRE_CHART_VERSION=${SPIRE_CHART_VERSION:-0.31.1}
 SPIRE_CRDS_CHART_VERSION=${SPIRE_CRDS_CHART_VERSION:-0.6.1}
-# Deadline (B176, decision D8): chart 0.31.1 (SPIRE 1.16.0, cosign v3.1.4) is
+# Deadline (decision D8): chart 0.31.1 (SPIRE 1.16.0, cosign v3.1.4) is
 # the last one checked. After 2027-01-31 a pin at 0.31.1 or older fails unless
 # SPIRE_PIN_VERIFIED=1 says someone checked that the pinned chart vendors
 # cosign v3.1.6 or later (set it only with a newer pin, and update the comment above).

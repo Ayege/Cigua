@@ -25,7 +25,7 @@ func noScanners(t *testing.T) (dir, plugins string) {
 }
 
 // A failed scanner is named once, with the path and the cause, not again by
-// the gate's shorter "scanner X failed" (B133).
+// the gate's shorter "scanner X failed".
 func TestFailedScannerIsReportedOnce(t *testing.T) {
 	dir, plugins := noScanners(t)
 	var out bytes.Buffer
@@ -46,7 +46,7 @@ type brokenWriter struct{}
 func (brokenWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
 
 // `cigua ci` exits 2 when the findings table cannot be written, as it does
-// for the SARIF and OCSF files (B133).
+// for the SARIF and OCSF files.
 func TestCIFailsWhenTheTableCannotBeWritten(t *testing.T) {
 	dir, plugins := noScanners(t)
 	var errOut bytes.Buffer

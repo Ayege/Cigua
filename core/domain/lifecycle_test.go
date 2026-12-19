@@ -110,7 +110,7 @@ func TestApprovalStatusAt(t *testing.T) {
 	}
 }
 
-// B455: only an approval still pending at its expiry is stored as expired,
+// Only an approval still pending at its expiry is stored as expired,
 // once; it then stays expired and finished at its expiry.
 func TestApprovalExpire(t *testing.T) {
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)

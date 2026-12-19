@@ -30,7 +30,7 @@ func TestDefault(t *testing.T) {
 	}
 }
 
-// B282: the id an imported finding takes when its tool names no detection
+// The id an imported finding takes when its tool names no detection
 // is in the catalog.
 func TestImportedDetectionIsInTheCatalog(t *testing.T) {
 	if e, ok := Default().Lookup(app.DetectionImported); !ok || e.Category != domain.CategorySupplyChain {
@@ -38,7 +38,7 @@ func TestImportedDetectionIsInTheCatalog(t *testing.T) {
 	}
 }
 
-// B530: a hardening finding another tool wrote is a compliance finding
+// A hardening finding another tool wrote is a compliance finding
 // (OCSF 2003, posture), the other imported findings stay vulnerability
 // findings (2002).
 func TestImportedHardeningDetectionIsCompliance(t *testing.T) {
@@ -138,7 +138,7 @@ func TestOWASP2026MatchesThe2025Mapping(t *testing.T) {
 
 // ATLAS ids follow MITRE ATLAS 2026.11 (atlas-data, 2026-11-27). Hand-built
 // expectations for the techniques added in 2026, for older techniques that
-// fit catalog entries (B225), and for the two ids ATLAS moved in 2026.10
+// fit catalog entries, and for the two ids ATLAS moved in 2026.10
 // (2026-10-28): AML.T0056 to AML.T0085.003 and AML.T0057 to AML.T0085.002.
 func TestATLASMappings(t *testing.T) {
 	cat := Default()
@@ -168,7 +168,7 @@ func TestATLASMappings(t *testing.T) {
 		{"CG-DLP-003", "AML.T0085.002"},
 		{"CG-EXF-001", "AML.T0085.002"},
 		{"CG-EXF-003", "AML.T0085.002"},
-		// Older techniques (B225), names and text from ATLAS 2026.11.
+		// Older techniques, names and text from ATLAS 2026.11.
 		{"CG-PI-005", "AML.T0068"},       // LLM Prompt Obfuscation: small, background-coloured or hidden text
 		{"CG-AG-003", "AML.T0080.000"},   // AI Agent Context Poisoning: Memory
 		{"CG-EXF-001", "AML.T0077"},      // LLM Response Rendering: data in a URL the client loads
@@ -194,7 +194,7 @@ func TestATLASMappings(t *testing.T) {
 	}
 }
 
-// CG-AG-009 (B208, ADR-0049): an encrypted reasoning item the guard did not
+// CG-AG-009 (ADR-0049): an encrypted reasoning item the guard did not
 // issue for the agent, session and model. Replayed reasoning steers the
 // model (LLM01 in both editions), poisons the agent's context (ASI06) and
 // introduces content into a chat thread (ATLAS AML.T0080.001 Thread, ATLAS
@@ -325,7 +325,7 @@ func TestDeprecatedControlsPointAtReplacements(t *testing.T) {
 	}
 }
 
-// CG-MT-004 (B505): a turn whose session the store cannot track because
+// CG-MT-004: a turn whose session the store cannot track because
 // its identity holds as many live sessions as allowed. Flooding sessions to
 // switch the multi-turn checks off evades prompt-injection detection
 // (LLM01) and consumes the store without bound (LLM10:2025, LLM06:2026

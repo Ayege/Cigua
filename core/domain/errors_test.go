@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// A refusal keeps its own text, is of its kind, and stays both when wrapped
-// (B314).
+// A refusal keeps its own text, is of its kind, and stays both when wrapped.
 func TestErrorKinds(t *testing.T) {
 	cause := errors.New("cause")
 	for _, tc := range []struct {

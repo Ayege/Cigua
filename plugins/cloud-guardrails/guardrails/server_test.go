@@ -109,7 +109,7 @@ func TestDetectKeepsWhatAFailedBackendFound(t *testing.T) {
 	}
 }
 
-// B43: a guard that reads checked_ids (ADR-0046) gets the detections that
+// A guard that reads checked_ids (ADR-0046) gets the detections that
 // were found together with the ids that were checked, so it applies the
 // failure mode to the ids a failed backend left uncovered. An older guard
 // still gets an error when nothing was found.
@@ -203,7 +203,7 @@ func TestDetectNamesABackendThatMissedTheDeadline(t *testing.T) {
 	}
 }
 
-// The deadlines run on synctest's fake clock (B240): on a loaded machine the
+// The deadlines run on synctest's fake clock: on a loaded machine the
 // backend's answer could reach the collector after the 8 ms between the
 // backends' deadline and the collection deadline, so the test failed though
 // the code was right. In the bubble each deadline fires only when every
@@ -249,7 +249,7 @@ func cloudBackends(f *fakeCloud, creds credentials.AWSCredentials) (az *Azure, o
 		&Bedrock{Endpoint: f.URL, Region: "us-east-1", ID: "gr1", Version: "DRAFT", Creds: creds}
 }
 
-// B96: a failed backend is covered only by backends that check its ids for
+// A failed backend is covered only by backends that check its ids for
 // this content, and checked_ids leaves out only the ids that apply to the
 // content and went unchecked.
 func TestDetectCoverageFollowsWhatAppliesToTheContent(t *testing.T) {
@@ -287,7 +287,7 @@ func TestDetectCoverageFollowsWhatAppliesToTheContent(t *testing.T) {
 	}
 }
 
-// B97: system instructions are trusted, so no backend reports injection in
+// System instructions are trusted, so no backend reports injection in
 // them (they read like an attack) and Bedrock reports no denied topic (they
 // name the topics they forbid); their other checks still run. Third-party
 // text is never trusted, even in a system message, and the guard's
@@ -327,7 +327,7 @@ func TestTrustDecidesWhatEveryBackendReports(t *testing.T) {
 }
 
 // What each backend checks for each kind of content, as the README's table
-// says (B96, B97).
+// says.
 func TestChecksFollowDirectionAndTrust(t *testing.T) {
 	prompt := Input{Direction: pluginv1.Direction_DIRECTION_PROMPT}
 	tool := Input{Direction: pluginv1.Direction_DIRECTION_TOOL_RESULT}

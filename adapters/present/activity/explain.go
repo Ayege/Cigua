@@ -316,7 +316,7 @@ var sessionOrigins = map[string]string{
 	string(domain.SessionUnsigned):      "The policy expects a signed session claim and the request carried none, so the request has no session id.",
 }
 
-// parentOrigins say whether a named parent session counted (B235).
+// parentOrigins say whether a named parent session counted.
 var parentOrigins = map[string]string{
 	string(domain.SessionFromClaim):     "The parent session came from the signed claim.",
 	string(domain.SessionFromClient):    "The parent session was named by the client (sessionSource: client).",

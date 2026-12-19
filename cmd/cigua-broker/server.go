@@ -94,7 +94,7 @@ func (s *server) handleMint(w http.ResponseWriter, r *http.Request) {
 	s.mints.WithLabelValues(result, label).Inc()
 	// Never log credential values, subject tokens or source error bodies
 	// (sources already strip them from errors). Tool and task names come
-	// from the agent's request: every request value is capped (B174).
+	// from the agent's request: every request value is capped.
 	attrs := []any{"caller", domain.CapField(caller), "agent", domain.CapField(in.Agent), "audience", domain.CapField(in.Audience),
 		"tool", domain.CapField(in.Tool), "task", domain.CapField(in.Task), "result", result}
 	if err != nil {

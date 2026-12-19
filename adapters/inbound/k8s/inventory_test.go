@@ -61,7 +61,7 @@ func reportResults(t *testing.T, c client.Client, ns string) []any {
 	return res
 }
 
-// B383: the PolicyReport CRD ships with Kyverno. Without it an inventory run
+// The PolicyReport CRD ships with Kyverno. Without it an inventory run
 // still mirrors the assets and succeeds; the findings it could not publish
 // are logged once and counted, and published once the CRD is installed.
 func TestInventoryLoopWithoutThePolicyReportCRD(t *testing.T) {
@@ -176,10 +176,10 @@ func policies(t *testing.T, c client.Client, ns string) map[string]int {
 	return n
 }
 
-// B456: a failed policy review does not stop the posture reports. The run
+// A failed policy review does not stop the posture reports. The run
 // still publishes the posture findings and reports the review error; the
 // last review's findings stand in for the failed one.
-// B510: cigua_policy_review_failed is 1 while the last policy review
+// Cigua_policy_review_failed is 1 while the last policy review
 // failed and 0 once one ran, so the chart's alert sees a review that keeps
 // failing.
 func TestFailedPolicyReviewStillPublishesPosture(t *testing.T) {
@@ -221,7 +221,7 @@ func TestFailedPolicyReviewStillPublishesPosture(t *testing.T) {
 	}
 }
 
-// B449: a report whose namespace has no finding left is emptied, so a fixed
+// A report whose namespace has no finding left is emptied, so a fixed
 // weakness stops showing as fail. While the review has never succeeded, the
 // run cannot tell what is fixed, and clears nothing.
 func TestReportsWithoutFindingsAreCleared(t *testing.T) {

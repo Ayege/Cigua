@@ -52,7 +52,7 @@ func (o SessionOrigin) Verified() bool {
 // the caller's identity was already recorded in it (ParentSeen). It is
 // ignored as SessionUnsigned (the policy names session keys and the claim
 // names no parent), SessionClientIgnored (the policy does not accept
-// client ids) or ParentUnseen (B235, ADR-0044 amendment).
+// client ids) or ParentUnseen (ADR-0044 amendment).
 const (
 	// ParentIfSeen marks a parent the client named in a gateway or key
 	// session, for the caller's own identity. The flow tracker counts it
@@ -65,7 +65,7 @@ const (
 	ParentUnseen SessionOrigin = "unseen"
 )
 
-// Lineage names the tasks that started a sub-agent's session (B235, B303).
+// Lineage names the tasks that started a sub-agent's session.
 // The parent's flow state counts for the session's tool calls when
 // ParentSource says it does; so does each earlier actor of a signed claim.
 type Lineage struct {

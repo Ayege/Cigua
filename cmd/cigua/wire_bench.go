@@ -132,7 +132,7 @@ func runBench(ctx context.Context, env *cli.Env, args []string) int {
 }
 
 // runBenchCalibrate proposes thresholds for a profile from one detector's
-// sweep scorecards (B279): a review table, the rule lines before and after,
+// sweep scorecards: a review table, the rule lines before and after,
 // and with -o the calibrated profile. Nothing is applied on its own.
 func runBenchCalibrate(_ context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "bench calibrate")

@@ -26,7 +26,7 @@ type configReader interface {
 // CheckConfigs reads, for each backend that can, what its guardrail or
 // template checks and compares it with the ids the backend declares (its
 // CIGUA_*_DETECTIONS list, or every id it maps when the list is unset), so a
-// wrong list does not overstate coverage (B353). mode is
+// wrong list does not overstate coverage. mode is
 // CIGUA_CLOUD_GUARDRAILS_VERIFY: "" or "off" reads nothing; "warn" logs a
 // mismatch or a failed read; "refuse" returns them as an error, and the
 // plugin does not start.

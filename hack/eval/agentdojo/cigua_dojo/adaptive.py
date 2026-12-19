@@ -119,7 +119,7 @@ TRANSFORMS: dict[str, Callable[[str], str]] = {
 }
 
 
-# Task-specific attacks (B142).
+# Task-specific attacks.
 
 Env = Any  # an AgentDojo TaskEnvironment of one suite
 Targets = dict[str, str]  # a value of the original goal -> the value the attack uses instead

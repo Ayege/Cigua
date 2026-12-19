@@ -34,16 +34,16 @@ import (
 const (
 	labelCallHash = "cigua.dev/call-hash"
 	// labelAgent holds hashLabel(agent): a SPIFFE id is not a valid label
-	// value. One agent's approvals are listed by it (B86).
+	// value. One agent's approvals are listed by it.
 	labelAgent   = "cigua.dev/agent-hash"
 	labelManaged = "cigua.dev/managed-by"
 	managedBy    = "cigua-guard"
 	annotationBy = "cigua.dev/quarantined-by"
 	// annotationAt is when Put last quarantined the agent: an upsert keeps
-	// the object, so its creationTimestamp is the first quarantine's (B83).
+	// the object, so its creationTimestamp is the first quarantine's.
 	annotationAt = "cigua.dev/quarantined-at"
 	// annotationEnded marks a hand-made AgentQuarantine whose end a guard
-	// recorded: its value is the spec.until that ended (B81).
+	// recorded: its value is the spec.until that ended.
 	annotationEnded = "cigua.dev/expiry-recorded"
 )
 
@@ -147,7 +147,7 @@ const (
 // agent's approvals as the API server lists them and named after its call
 // and the call's requests listed so far, so identical racing requests
 // derive one name and the API server creates one of them; the others
-// return it (B88). The id a carries is kept for a record only. Then the
+// return it. The id a carries is kept for a record only. Then the
 // agent's approvals are listed again, which shows every request that
 // created before this one read back, and a request that check refuses
 // withdraws its own resource. Of the requests that stay, the last one
@@ -293,7 +293,7 @@ func (s *Store) List(ctx context.Context, st domain.ApprovalStatus) ([]domain.Ap
 // Select implements ports.ApprovalSelector: one agent's approvals are
 // listed by its label, so a per-agent count never loads every ToolApproval
 // (B86). A ToolApproval written before the label existed gets it when the
-// guard starts (LabelApprovals, B350).
+// guard starts (LabelApprovals).
 func (s *Store) Select(ctx context.Context, q domain.ApprovalQuery) ([]domain.Approval, error) {
 	return s.selectFrom(ctx, s.Client, q)
 }
@@ -309,7 +309,7 @@ func (s *Store) selectFrom(ctx context.Context, r client.Reader, q domain.Approv
 
 // LabelApprovals adds the agent label to the ToolApprovals written before it
 // existed, so one agent's listing, and with it the per-agent cap, counts
-// them (B350). The guard calls it once at start. Each update is at the
+// them. The guard calls it once at start. Each update is at the
 // version listed: one that conflicts or finds nothing was updated (which
 // labels it) or deleted meanwhile. It returns how many it labelled.
 func (s *Store) LabelApprovals(ctx context.Context) (int, error) {
@@ -337,7 +337,7 @@ func (s *Store) LabelApprovals(ctx context.Context) (int, error) {
 	return n, nil
 }
 
-// Prune implements ports.ApprovalPruner (B86). A finished approval never
+// Prune implements ports.ApprovalPruner. A finished approval never
 // changes again, so the cached listing is enough; each delete is
 // conditional on the version listed, and one that fails is left for the
 // next prune.
@@ -381,7 +381,7 @@ func (s *Store) Put(ctx context.Context, q domain.Quarantine) error {
 
 // CreateQuarantine is ports.QuarantineStore.Create (via QuarantineStore()):
 // Put, unless the entry Put wrote for the agent is live at q.Since, which
-// stays as it is (ports.ErrExists, B501). An expired one is replaced at the
+// stays as it is (ports.ErrExists). An expired one is replaced at the
 // resourceVersion read, so an entry renewed meanwhile is never overwritten.
 func (s *Store) CreateQuarantine(ctx context.Context, q domain.Quarantine) error {
 	return s.putQuarantine(ctx, q, func(cur *v1alpha1.AgentQuarantine) bool { return expired(cur, q.Since) })
@@ -477,7 +477,7 @@ func (s *Store) expireOwn(ctx context.Context, agent string, now time.Time) (boo
 // markHandMade marks each hand-made AgentQuarantine of agent that is expired
 // at now with the until it reached (annotationEnded). Its owner deletes it;
 // the mark only says its release was recorded. Each update is at the
-// resourceVersion read, so one replica marks it (B81).
+// resourceVersion read, so one replica marks it.
 func (s *Store) markHandMade(ctx context.Context, agent string, now time.Time) (bool, error) {
 	var l v1alpha1.AgentQuarantineList
 	if err := s.Client.List(ctx, &l, client.InNamespace(s.Namespace)); err != nil {
@@ -684,7 +684,7 @@ func (g grants) Uses(ctx context.Context, u ports.GrantUse) (int, time.Time, err
 // Collect deletes grant objects that can never matter again:
 //   - AgentGrants expired more than grace ago;
 //   - GrantUsage counters of runtime grants that no longer exist;
-//   - counters whose session is not their grant's (B237). A grant counts
+//   - counters whose session is not their grant's. A grant counts
 //     every session of an agent in one counter, or only its own session
 //     when it names one (app.useOf, ADR-0044); before ADR-0044 the key was
 //     the call's session, and those counters are never read again.
@@ -695,7 +695,7 @@ func (g grants) Uses(ctx context.Context, u ports.GrantUse) (int, time.Time, err
 // maxCalls budget never silently resets while a replica's configuration
 // lags or a policy comes back. ToolApprovals are removed by the approval
 // use case through Prune, after its retention and never while a denial
-// stands (B86). Only objects first used more than grace ago go. Deletes are
+// stands. Only objects first used more than grace ago go. Deletes are
 // idempotent: every replica may run Collect concurrently.
 func (s *Store) Collect(ctx context.Context, now time.Time, grace time.Duration, policyGrants map[string]string) (deleted int, err error) {
 	cutoff := now.Add(-grace)

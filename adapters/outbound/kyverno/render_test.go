@@ -46,7 +46,7 @@ func TestRenderRejectsEmptyPolicy(t *testing.T) {
 	}
 }
 
-// B172: a keyless subject is pinned exactly; a subjectRegExp must match the
+// A keyless subject is pinned exactly; a subjectRegExp must match the
 // whole certificate subject, since cosign matches it unanchored.
 func TestRenderKeylessIdentities(t *testing.T) {
 	const issuer = "https://token.actions.githubusercontent.com"

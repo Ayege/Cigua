@@ -15,7 +15,7 @@ metadata:
   labels: {{- include "cigua.labels" . | nindent 4 }}
 rules:
   # The four policy kinds are read only in the policy namespaces, as the
-  # operator reads them (cigua.policyReader below, B217).
+  # operator reads them (cigua.policyReader below).
   - apiGroups: [cigua.dev]
     resources: [redteamcampaigns, aiassets, agentgrants, scanpolicies, ciguaplugins, skilltrusts]
     verbs: [get, list]

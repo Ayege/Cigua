@@ -450,7 +450,7 @@ type AgentDetail struct {
 	// CG-POS-028), most severe first.
 	Risks []app.ProtectionRisk
 	// Coverage rates the ids that inspect tool calls and results under the
-	// profile the guard runs when a route names none (B250): the guard picks
+	// profile the guard runs when a route names none: the guard picks
 	// a profile per route, not per agent.
 	Coverage ProfileRating
 	// CoverageProfile names that profile; BuiltinProfile is true when no

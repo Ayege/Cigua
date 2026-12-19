@@ -10,7 +10,7 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-// TestCRDRefusalStatusesAgreeWithTheCLI (B41): the API server refuses the
+// TestCRDRefusalStatusesAgreeWithTheCLI: the API server refuses the
 // RedTeamCampaign refusalStatuses that `cigua redteam run --refusal-status`
 // refuses, so a campaign the CRD admits never fails at run time on its flags.
 // A CEL rule cannot read ParseRefusalStatuses, so this test is what keeps the

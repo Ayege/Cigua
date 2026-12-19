@@ -19,7 +19,7 @@ import (
 const labelAssetKind = "cigua.dev/asset-kind"
 
 // AIAssets keeps the inventory as AIAsset resources, labelled as the
-// operator's (ports.AssetStore, B214). The register on an AIAsset is written
+// operator's (ports.AssetStore). The register on an AIAsset is written
 // by people, not discovered: Replace keeps it and returns it in the asset's
 // properties, so posture sees it (CG-POS-017).
 type AIAssets struct {

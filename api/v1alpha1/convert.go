@@ -26,7 +26,7 @@ type RuleChange struct {
 
 // WithThresholds returns a copy of the profile with the threshold of each
 // id in t set on its rule, or on a new rule after the others (which then
-// takes the default action), and the rules it changed, by id (B279).
+// takes the default action), and the rules it changed, by id.
 func (p *SecurityProfile) WithThresholds(t map[domain.DetectionID]float64) (*SecurityProfile, []RuleChange) {
 	out := p.DeepCopy()
 	var changes []RuleChange
@@ -48,7 +48,7 @@ func (p *SecurityProfile) WithThresholds(t map[domain.DetectionID]float64) (*Sec
 // String is the rule as a YAML flow mapping, the form the example profiles
 // use: {id: CG-DLP-001, action: redact, threshold: "0.7"}. It is written
 // from the rule's JSON form, so the keys are its json tags, in field order,
-// and a field the rule leaves empty is left out (B499). Each value is
+// and a field the rule leaves empty is left out. Each value is
 // written as YAML writes it: plain, or quoted when it would read as another
 // type, as a threshold would.
 func (r DetectionRule) String() string {
@@ -120,7 +120,7 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 	// Keys and values as the CRD rules spell them, so a file refused by the
 	// API server is refused on a laptop too. An unknown key, such as a
 	// lower-case "prompt", would otherwise leave its direction at the
-	// default while the profile reads as set (B426). Sorted, so the error
+	// default while the profile reads as set. Sorted, so the error
 	// names the same key every time.
 	for _, dir := range slices.Sorted(maps.Keys(s.FailureModes)) {
 		d, err := domain.ParseDirection(dir)
@@ -272,7 +272,7 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 		}
 		for i, e := range f.EgressDestinations {
 			// A scoped entry that could be read two ways would allow
-			// nothing at runtime; refuse it at load instead (B206).
+			// nothing at runtime; refuse it at load instead.
 			if _, err := domain.ParseEgressDestination(e); err != nil {
 				return out, fmt.Errorf("flow.egressDestinations[%d]: %w", i, err)
 			}
@@ -337,7 +337,7 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 		// The id names the grant's counters: with the namespace in it,
 		// same-name policies in two policy namespaces (ADR-0047) keep budgets
 		// of their own, and a "/" in a grant name could make one id name two
-		// grants (B478).
+		// grants.
 		if strings.Contains(g.Name, "/") {
 			return out, fmt.Errorf("grant %s: a grant name must not hold \"/\"", g.Name)
 		}
@@ -358,7 +358,7 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 	return out, nil
 }
 
-// validateIdentities checks an AgentPolicy's identity patterns (B192): at
+// validateIdentities checks an AgentPolicy's identity patterns: at
 // least one agent, and every agent and allowed peer a SPIFFE id or an id
 // with a trailing glob (domain.ValidateSPIFFEPattern). Before, `agents: []`
 // matched every identity and any string loaded.

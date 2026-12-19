@@ -50,7 +50,7 @@ func TestStoreRoundTrip(t *testing.T) {
 
 // TestStorePutChecksVersion: a case is added once, and replaced only by a
 // writer that read its current version, so two reviews of one case cannot
-// both succeed (B50).
+// both succeed.
 func TestStorePutChecksVersion(t *testing.T) {
 	ctx := context.Background()
 	s := &Store{Path: filepath.Join(t.TempDir(), "feedback.jsonl")}

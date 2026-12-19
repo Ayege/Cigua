@@ -29,7 +29,7 @@ import (
 // Labels of a scanner Job and its pod. The chart's NetworkPolicies select
 // the pods by them: every scanner pod gets no ingress and no egress, and a
 // pod with ScannerNetworkLabel "endpoint" may reach the endpoints the chart
-// lists (B274).
+// lists.
 const (
 	ScannerAppName      = "cigua-scanner"
 	ScannerLabel        = "cigua.dev/scanner"
@@ -66,7 +66,7 @@ func (c ClientsetLogs) Logs(ctx context.Context, namespace, pod, container strin
 }
 
 // JobScanners implements ports.ScannerRunner by running each image-based
-// Scanner plugin as a Kubernetes Job (B274, ADR-0046 amendment): the pod
+// Scanner plugin as a Kubernetes Job (ADR-0046 amendment): the pod
 // runs as a non-root user on a read-only root filesystem, without
 // capabilities, privilege escalation or a service account token, with the
 // plugin's sandbox limits, and with a deadline. It reads the target from

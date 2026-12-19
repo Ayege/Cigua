@@ -64,7 +64,7 @@ func TestRecordPageExplainsTheDecision(t *testing.T) {
 	}
 }
 
-// The parent a call named and the root session of a signed claim (B303) are
+// The parent a call named and the root session of a signed claim are
 // facts of the decision: the record page and the activity drawer say them in
 // the redesigned layout too, with a client-supplied id quoted and bounded.
 func TestRecordAndDrawerShowTheParentAndRootSession(t *testing.T) {

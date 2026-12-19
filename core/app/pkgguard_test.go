@@ -89,7 +89,7 @@ func TestParseInstallsForms(t *testing.T) {
 	}
 }
 
-// TestParseInstallsRunners (B373): package runners are read with the launch
+// TestParseInstallsRunners: package runners are read with the launch
 // reader's runner tables (packageRunners, managerRunners), so the package
 // guard finds the package the agent-config scanner and the inventory find.
 // Each entry is "ecosystem name span", then the index when one is named;
@@ -122,7 +122,7 @@ func TestParseInstallsRunners(t *testing.T) {
 		// Index flags are the runner's own.
 		{"pnpm dlx --registry=http://r.example evil-pkg", []string{"npm evil-pkg evil-pkg http://r.example"}},
 		{"uvx --default-index https://203.0.113.7/simple evil", []string{"PyPI evil evil https://203.0.113.7/simple"}},
-		// B418: uv's --index is an index, alone or as name=URL, on its
+		// Uv's --index is an index, alone or as name=URL, on its
 		// install commands and its runners; the URL is no package.
 		{"uv add --index https://pkgs.example.net/simple langchain", []string{"PyPI langchain langchain https://pkgs.example.net/simple"}},
 		{"uv add --index=https://pkgs.example.net/simple langchain", []string{"PyPI langchain langchain https://pkgs.example.net/simple"}},
@@ -142,7 +142,7 @@ func TestParseInstallsRunners(t *testing.T) {
 		// uvx --with installs another package beside the one it runs.
 		{"uvx --with helper evil", []string{"PyPI helper helper", "PyPI evil evil"}},
 		{"uvx --python 3.12 -w=helper evil", []string{"PyPI helper helper", "PyPI evil evil"}},
-		// B414: uv reads a --with value as a comma list, split outside
+		// Uv reads a --with value as a comma list, split outside
 		// extras and before a version bound ("a>=1,<2" is one requirement).
 		{"uvx --with a-pkg,b-pkg evil", []string{"PyPI a-pkg a-pkg", "PyPI b-pkg b-pkg", "PyPI evil evil"}},
 		{"uvx --with=a-pkg,b-pkg evil", []string{"PyPI a-pkg a-pkg", "PyPI b-pkg b-pkg", "PyPI evil evil"}},
@@ -161,11 +161,11 @@ func TestParseInstallsRunners(t *testing.T) {
 		{"uv run --python 3.12 --with=evil python -m evil_mod", []string{"PyPI evil evil"}},
 		{"uv run pytest", nil},
 		// A quoted value with a space is one word, as the shell reads it, so
-		// the package after it is still the package (B414).
+		// the package after it is still the package.
 		{`pipx run --pip-args "--no-deps x" evil`, []string{"PyPI evil evil"}},
 		{`{"cmd":"pipx run --pip-args=\"--no-deps x\" evil"}`, []string{"PyPI evil evil"}},
 		{`pip install "evil" --no-deps "x y`, []string{"PyPI evil evil", "PyPI x x", "PyPI y y"}}, // an unclosed quote is text
-		// B416: the create commands run the create- package of the name
+		// The create commands run the create- package of the name
 		// given; the span is the word written.
 		{"npm init react-app my-app", []string{"npm create-react-app react-app"}},
 		{"npm create vite@5.1.0 my-app -- --template react", []string{"npm create-vite vite@5.1.0"}},
@@ -195,7 +195,7 @@ func TestParseInstallsRunners(t *testing.T) {
 		{"npm init -y", nil},
 		{"npm initialize foo", nil},
 		{"pnpm init foo; yarn init foo; bun init foo", nil},
-		// B417: a manager's own flags may come before its subcommand. A
+		// A manager's own flags may come before its subcommand. A
 		// flag it takes a value with takes the next word; a flag that only
 		// abbreviates one (npm reads --regi as --registry) is read both ways.
 		{"npm --yes exec evil", []string{"npm evil evil"}},
@@ -240,7 +240,7 @@ func TestParseInstallsRunners(t *testing.T) {
 		{`C:\nodejs\npm.cmd exec evil`, []string{"npm evil evil"}},
 		{"Pip3.exe install evil", []string{"PyPI evil evil"}},
 		// A quoted requirement with a space or a marker is one word, read
-		// as pip and uv read it (B414 audit).
+		// as pip and uv read it.
 		{`pip install "evil >= 1.0"`, []string{"PyPI evil evil >= 1.0"}},
 		{`uvx --with "evil[x] >=1" app`, []string{"PyPI evil evil[x] >=1", "PyPI app app"}},
 		{`uvx --with "helper; python_version > '3'" evil`, []string{"PyPI helper helper; python_version > '3", "PyPI evil evil"}},
@@ -310,7 +310,7 @@ func TestPackageSources(t *testing.T) {
 }
 
 // TestSourceTrust: index and direct-install URLs are read by the shared URL
-// reader (B218). When WHATWG and RFC 3986 parsers find different hosts
+// reader. When WHATWG and RFC 3986 parsers find different hosts
 // (`https://a\@b`), the worse host decides. Expected values are written by hand.
 func TestSourceTrust(t *testing.T) {
 	for _, c := range []struct {
@@ -332,7 +332,7 @@ func TestSourceTrust(t *testing.T) {
 		{`https://pypi.org\@pkgs.example.net/simple`, "pkgs.example.net", false, false},
 		{`https://pkgs.example.net\@pypi.org/simple`, "pkgs.example.net", false, false},
 		{"https://pyp%69.org/simple", "pypi.org", false, true},
-		// An IPv4 address in shorthand, octal or hex (B331).
+		// An IPv4 address in shorthand, octal or hex.
 		{"https://3405803783/simple", "203.0.113.7", true, false},
 		{"https://0xcb.0.0x71.07/simple", "203.0.113.7", true, false},
 		{"http://2130706433/simple", "127.0.0.1", false, false},
@@ -518,7 +518,7 @@ func TestUnknownPackages(t *testing.T) {
 	}
 }
 
-// TestParseInstallsManagerFlagsBounded (B417): every flag that may or may not
+// TestParseInstallsManagerFlagsBounded: every flag that may or may not
 // take a value doubles the readings of a command, but each reading of a
 // runner stops at its first package and only the first install command reads
 // to the end, so a hostile line of such flags is read in linear time and the
@@ -528,7 +528,7 @@ func TestParseInstallsManagerFlagsBounded(t *testing.T) {
 		{"npm", " --regi exec", " evil-last"},
 		{"npm", " --regi install", " evil-last"},
 		{"npm", " --regi exec -p", " evil-last"},
-		// B419: a runner flag the table lacks is read both ways too.
+		// A runner flag the table lacks is read both ways too.
 		{"npx", " --frob x", " evil-last"},
 		{"npm", " --regi exec --frob", " evil-last"},
 		{"npm", " --frob exec --frob x", " evil-last"},
@@ -545,7 +545,7 @@ func TestParseInstallsManagerFlagsBounded(t *testing.T) {
 	}
 }
 
-// TestParseInstallsJSONEscapes (B566): a command in the raw JSON of a tool
+// TestParseInstallsJSONEscapes: a command in the raw JSON of a tool
 // call is read as the tool reads it once the JSON is decoded: an escaped
 // tab or space separates words, escaped letters spell the manager, and a
 // JSON string inside a JSON string is decoded twice. The span is the
@@ -574,7 +574,7 @@ func TestParseInstallsJSONEscapes(t *testing.T) {
 		{`C:\nodejs\npm.cmd exec evil`, "npm evil evil"},
 		// Any white space separates words, as shlex, PowerShell and
 		// str.split read it: a CRLF line end, \r, \v, \f, a no-break space,
-		// escaped or as written (B566 audit).
+		// escaped or as written.
 		{`{"command":"npm install evil-pkg\r\nls"}`, "npm evil-pkg evil-pkg"},
 		{`{"command":"npm install\revil-pkg"}`, "npm evil-pkg evil-pkg"},
 		{`{"command":"npm\u000binstall\fevil-pkg"}`, "npm evil-pkg evil-pkg"},
@@ -605,7 +605,7 @@ func TestParseInstallsJSONEscapes(t *testing.T) {
 	}
 }
 
-// TestPackageGuardJSONEscapes (B566): the guard checks the package a tool
+// TestPackageGuardJSONEscapes: the guard checks the package a tool
 // call's raw JSON installs behind an escaped separator.
 func TestPackageGuardJSONEscapes(t *testing.T) {
 	adv := &fakes.Advisories{Advs: []domain.Advisory{{ID: "MAL-1", Malicious: true,
@@ -619,7 +619,7 @@ func TestPackageGuardJSONEscapes(t *testing.T) {
 	}
 }
 
-// TestParseInstallsRunnerFlags (B419): the package guard reads a runner's
+// TestParseInstallsRunnerFlags: the package guard reads a runner's
 // own value flags from the launch reader's table, and a flag the table lacks
 // both ways.
 func TestParseInstallsRunnerFlags(t *testing.T) {
@@ -640,7 +640,7 @@ func TestParseInstallsRunnerFlags(t *testing.T) {
 		{"npx --frobnicate x-pkg evil-pkg", []string{"npm x-pkg x-pkg", "npm evil-pkg evil-pkg"}},
 		{`{"command":"npx --loglevel\twarn evil-pkg"}`, []string{"npm evil-pkg evil-pkg"}},
 		// A short flag's value in its word, alone or after a cluster, and a
-		// prefix of pipx's --spec (B419 audit).
+		// prefix of pipx's --spec.
 		{"uvx -wevil-pkg cowsay", []string{"PyPI evil-pkg evil-pkg", "PyPI cowsay cowsay"}},
 		{"uvx -qwevil-pkg cowsay", []string{"PyPI evil-pkg evil-pkg", "PyPI cowsay cowsay"}},
 		{"uv run -qw=evil-pkg app.py", []string{"PyPI evil-pkg evil-pkg"}},

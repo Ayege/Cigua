@@ -32,7 +32,7 @@ type ScanArtifact struct {
 	Policy    ports.PolicyDecider
 	Publisher ports.FindingPublisher // optional
 	// Decisions, when set, records a scan_failed decision for a scan in
-	// which a scanner failed or none ran (B519): the worker's scans have no
+	// which a scanner failed or none ran: the worker's scans have no
 	// one watching their report, and without the record an artifact that
 	// was never scanned looks clean in search and alerts.
 	Decisions ports.DecisionPublisher
@@ -97,7 +97,7 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 }
 
 // recordFailure records a scan_failed decision when a scanner failed or
-// none ran (B519). Its reasons are the gate's, which name the scanners; the
+// none ran. Its reasons are the gate's, which name the scanners; the
 // scanners' errors stay in the report, since a scanner's last stderr line
 // may quote the artifact and decision events hold no content. Unlike a
 // guard's decisions, the record is the only sign the artifact was not
@@ -147,7 +147,7 @@ func handles(s ports.ScannerRef, kind string) bool {
 }
 
 // relocate puts t.Origin in place of the local copy t.Ref in a finding's
-// location (B133): a finding in /tmp/cigua-fetch-1/model.bin is reported,
+// location: a finding in /tmp/cigua-fetch-1/model.bin is reported,
 // to the gate and to the user, at hf://acme/model@<commit>/model.bin.
 func relocate(f domain.Finding, t ports.ScanTarget) domain.Finding {
 	if t.Origin == "" {

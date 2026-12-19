@@ -132,7 +132,7 @@ func TestServeDrainsInFlightCallsAndReportsNotServingFirst(t *testing.T) {
 	s.returned(t, 5*time.Second)
 }
 
-// B352: a call that outlives the grace is cut, so it cannot hold the
+// A call that outlives the grace is cut, so it cannot hold the
 // shutdown until the kubelet kills the process.
 func TestServeCutsCallsThatOutliveTheGrace(t *testing.T) {
 	s := serve(t, Drain{Grace: 20 * time.Millisecond})
@@ -146,7 +146,7 @@ func TestServeCutsCallsThatOutliveTheGrace(t *testing.T) {
 	}
 }
 
-// B99: a health Watch stream never ends on its own; the shutdown must not
+// A health Watch stream never ends on its own; the shutdown must not
 // wait the whole grace period for it.
 func TestServeDoesNotWaitForHealthWatchStreams(t *testing.T) {
 	s := serve(t, Drain{Grace: time.Minute})
@@ -158,7 +158,7 @@ func TestServeDoesNotWaitForHealthWatchStreams(t *testing.T) {
 	}
 }
 
-// B99, B352: between NOT_SERVING and refusing calls, the server keeps
+// Between NOT_SERVING and refusing calls, the server keeps
 // serving for the drain delay, so a call routed to it before its endpoint is
 // removed is answered, not refused with Unavailable.
 func TestServeAnswersNewCallsDuringTheDrainDelay(t *testing.T) {
@@ -177,7 +177,7 @@ func TestServeAnswersNewCallsDuringTheDrainDelay(t *testing.T) {
 	}
 }
 
-// B352: the HTTP servers beside the gRPC server (the guard's Scan API and
+// The HTTP servers beside the gRPC server (the guard's Scan API and
 // metrics) answer during the drain delay, then stop with it, and a request
 // that outlives the grace is cut.
 func TestServeStopsHTTPServersWithTheDrain(t *testing.T) {
@@ -230,7 +230,7 @@ func TestServeStopsHTTPServersWithTheDrain(t *testing.T) {
 	}
 }
 
-// B555: a plugin's main calls Run, which drains on SIGTERM: health goes
+// A plugin's main calls Run, which drains on SIGTERM: health goes
 // NOT_SERVING, the call in flight finishes, a new call is still answered
 // during the delay, and Run returns nil.
 func TestRunDrainsOnSIGTERM(t *testing.T) {

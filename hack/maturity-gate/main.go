@@ -164,7 +164,7 @@ func parseAllowlist(r io.Reader) (allowlist, error) {
 			return nil, fmt.Errorf("line %d: unknown tier %q", n, fields[2])
 		}
 		// A linked module is reviewed one by one: tier T, and a note that
-		// names the direct dependency that brings it (B481).
+		// names the direct dependency that brings it.
 		if (fields[0] == "linked") != (fields[2] == "T") {
 			return nil, fmt.Errorf("line %d: kind linked and tier T go together, got %q", n, strings.TrimSpace(line))
 		}
@@ -180,7 +180,7 @@ func parseAllowlist(r io.Reader) (allowlist, error) {
 var adrRef = regexp.MustCompile(`ADR-(\d{4})`)
 
 // adrProblems reports A-adr entries whose note names no ADR, or an ADR with
-// no file in docs/adr: Incubating projects need an ADR (ADR-0001, B406).
+// no file in docs/adr: Incubating projects need an ADR (ADR-0001).
 func adrProblems(root, allowPath string, al allowlist) []string {
 	name := filepath.Base(allowPath)
 	if rel, err := filepath.Rel(root, allowPath); err == nil {
@@ -276,7 +276,7 @@ var viaRef = regexp.MustCompile(`(?i)\bvia\s+(\S+)`)
 
 // linkedProblems reports a linked module that is neither a direct require
 // under a go prefix nor listed as linked, and (as warnings) linked entries
-// the guard no longer links, which a tidy-up should drop (B481). A linked
+// the guard no longer links, which a tidy-up should drop. A linked
 // entry matches its module exactly: a new submodule of a reviewed module is
 // a new module to review. The dependency a linked entry names after "via"
 // must be a direct require, so the note says who brings the module in.

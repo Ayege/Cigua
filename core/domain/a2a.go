@@ -2,7 +2,7 @@ package domain
 
 import "time"
 
-// A2ARefKind is the kind of an A2A identifier the guard binds (B209).
+// A2ARefKind is the kind of an A2A identifier the guard binds.
 type A2ARefKind string
 
 // A2A identifiers: a context groups the tasks and messages of one
@@ -19,7 +19,7 @@ type A2ARef struct {
 	ID   string
 }
 
-// A2A binding scopes (AgentPolicy.A2ABinding, B236).
+// A2A binding scopes (AgentPolicy.A2ABinding).
 const (
 	// A2ABindIdentity, the default: an id belongs to the identity that
 	// first used it, from any of its sessions (ADR-0048).
@@ -31,7 +31,7 @@ const (
 )
 
 // A2ABinding records which agent identity owns an A2A context or task. The
-// session is recorded, and enforced only under A2ABindSession (B236).
+// session is recorded, and enforced only under A2ABindSession.
 type A2ABinding struct {
 	Ref       A2ARef
 	Agent     string

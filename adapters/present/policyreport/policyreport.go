@@ -29,7 +29,7 @@ func severity(s domain.Severity) string {
 
 // resourceKinds are the namespaced kinds a location may name ("ns/kind/name",
 // kind in lower case): the workloads inventory finds and the Cigua policy
-// objects the operator's policy review rates (B308).
+// objects the operator's policy review rates.
 var resourceKinds = map[string]struct{ kind, apiVersion string }{
 	"deployment":       {"Deployment", "apps/v1"},
 	"statefulset":      {"StatefulSet", "apps/v1"},
@@ -55,7 +55,7 @@ func resourceRef(loc string) (map[string]any, string) {
 
 // source is who found the result: Cigua, or the tool an imported finding
 // came from (import/<format>/<tool>), so a dashboard or a rule on source
-// "cigua" does not take another tool's finding for Cigua's (B617).
+// "cigua" does not take another tool's finding for Cigua's.
 func source(f domain.Finding) string {
 	if f.Imported() {
 		return f.Source

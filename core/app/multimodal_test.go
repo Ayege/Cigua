@@ -33,7 +33,7 @@ func TestDeriveMultimodal(t *testing.T) {
 	}
 	dlp := domain.Detection{ID: "CG-DLP-001", Score: 0.8}
 	doc := map[string]string{AttrPartKind: "document"}
-	hidden := []domain.Span{{Start: 10, End: 20}} // B468: hidden text inside the part's other text
+	hidden := []domain.Span{{Start: 10, End: 20}} // Hidden text inside the part's other text
 	cases := []struct {
 		name   string
 		cat    *domain.Catalog

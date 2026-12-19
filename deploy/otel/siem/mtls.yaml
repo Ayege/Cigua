@@ -1,4 +1,4 @@
-# mTLS on the receiver (B370): load after tls.yaml, when Cigua's publishers
+# mTLS on the receiver: load after tls.yaml, when Cigua's publishers
 # present a client certificate (Helm guard.sinkClientCert, worker.sinkClientCert,
 # bench.sinkClientCert; CIGUA_SINK_CERT_FILE and CIGUA_SINK_KEY_FILE),
 #   otelcol-contrib --config base.yaml --config tls.yaml --config mtls.yaml --config splunk.yaml

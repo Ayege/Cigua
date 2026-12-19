@@ -93,7 +93,7 @@ func TestStoreAlertingRefusesSubSecondDurations(t *testing.T) {
 }
 
 // A rule whose state would outlive the store's retention stops the store at
-// start (B104).
+// start.
 func TestStoreAlertingRefusesACooldownPastTheRetention(t *testing.T) {
 	st, err := findingstore.OpenStore(t.TempDir(), nil, 30*time.Minute)
 	if err != nil {

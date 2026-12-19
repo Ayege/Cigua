@@ -12,18 +12,18 @@ import (
 )
 
 // The launch-line reader the agent-config scanner and the filesystem
-// inventory share (B333): a command the scanner checks is the command the
+// inventory share: a command the scanner checks is the command the
 // inventory lists. It unwraps the launchers an MCP server's command goes
 // through, so the checks see the command that actually runs: npm's Windows
 // shims (npx.cmd), cmd /c and /k, sh -c and its relatives, PowerShell
-// -Command and env (B199), PowerShell -EncodedCommand, sudo and doas
+// -Command and env, PowerShell -EncodedCommand, sudo and doas
 // (B244), and the package managers' own runners: npm exec, pnpm dlx, yarn
-// dlx and bun x (B224), and their create commands: npm init and create,
-// pnpm create, yarn create and bun create (B416), and the commands that run
+// dlx and bun x, and their create commands: npm init and create,
+// pnpm create, yarn create and bun create, and the commands that run
 // the command after them: exec, command, time, coproc, nohup, nice, timeout,
-// setsid and cmd's call (B561 audit).
+// setsid and cmd's call.
 // Flow control reads the files a command line writes with the same
-// tokenizer and launchers (shellwrites.go, B244).
+// tokenizer and launchers (shellwrites.go).
 
 // posixShells run the command line given after -c.
 var posixShells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ash": true, "ksh": true, "fish": true}
@@ -179,7 +179,7 @@ func Launches(command string, args []string) (out []Launch, whole bool) {
 			}
 		}
 		// npx -c and --call run a command line in a shell beside the
-		// packages npx fetches (B419): its commands are launches too.
+		// packages npx fetches: its commands are launches too.
 		if call, ok := npxCall(name, args); ok {
 			if depth >= maxUnwrapDepth {
 				whole = false
@@ -290,7 +290,7 @@ func abbrev(p, name string, n int) bool { return len(p) >= n && strings.HasPrefi
 // managerRunners are the package manager subcommands that fetch and run a
 // package as npx does, and the runner whose reading they get. The create
 // commands are runners of their own, named by their subcommand, that read
-// the name they are given by their createRule (B416).
+// the name they are given by their createRule.
 var managerRunners = map[string]string{"npm exec": "npx", "npm x": "npx", "pnpm dlx": "pnpx", "yarn dlx": "npx", "bun x": "bunx",
 	npmInit: npmInit, "npm create": npmInit, "npm innit": npmInit, "pnpm create": "pnpm create",
 	"yarn create": "yarn create", "bun create": "bun create"}
@@ -301,7 +301,7 @@ var managerRunners = map[string]string{"npm exec": "npx", "npm x": "npx", "pnpm 
 const (
 	npmInit     = "npm init"
 	flagPython  = "--python"
-	flagIndex   = "--index" // uv's index flag: URL or NAME=URL (B418)
+	flagIndex   = "--index" // uv's index flag: URL or NAME=URL
 	managerYarn = "yarn"
 )
 
@@ -435,7 +435,7 @@ type packageRunner struct {
 
 // flagOf reads a runner's argument a that is not a flag of its table as
 // the flag of the table it stands for, with the value written in the same
-// word (B419 audit): a cluster of short flags whose first letter that takes
+// word: a cluster of short flags whose first letter that takes
 // a value comes after letters that take none, its value the rest of the
 // word (uvx -qwX and -wX are -w X; inline is false when the word ends
 // there, uvx -qw X), or a unique prefix of a long flag (pipx run --spe=X is
@@ -487,7 +487,7 @@ var (
 	pipIndexFlags   = []string{"--index-url", "-i"}
 	pipxValueFlags  = append([]string{flagPython, "--pip-args", "--backend"}, pipIndexFlags...)
 	// uv's flags with a value, before its subcommand and in uvx, uv tool
-	// run and uv run (B419): the interpreter, the indexes, the resolver's
+	// run and uv run: the interpreter, the indexes, the resolver's
 	// settings and the packages they name.
 	uvValueFlags = append([]string{flagPython, "-p", "--with-editable", "--with-requirements", flagIndex,
 		"--default-index", "--extra-index-url", "--find-links", "-f", "--directory", "--env-file", "--prerelease",
@@ -499,9 +499,9 @@ var (
 
 // managerValueFlags are the flags a package manager takes before its
 // subcommand whose value is the next word (npm --prefix DIR exec pkg),
-// read by managerSubcommands (B417), and that its package runners take
+// read by managerSubcommands, and that its package runners take
 // (npx --loglevel LEVEL pkg, npm init --scope @s name), read by
-// packageRunner.read (B419). A flag the list lacks is read both ways, so
+// packageRunner.read. A flag the list lacks is read both ways, so
 // the list only spares a second reading.
 var managerValueFlags = func() map[string][]string {
 	npm := append([]string{"--globalconfig", "-C", "--loglevel", "--call", "-c", "--tag", "--otp", "--scope",
@@ -513,7 +513,7 @@ var managerValueFlags = func() map[string][]string {
 		"--exists-action", "--trusted-host", "--keyring-provider", "--use-feature", "--use-deprecated", flagPython}
 	// pnpm -w is --workspace-root, without a value; npm -w is --workspace.
 	// npm -c is --call, a command line; pnpm -c is --shell-mode, without a
-	// value (pnpm -c dlx 'cmd', B419); bun -c is --config.
+	// value (pnpm -c dlx 'cmd'); bun -c is --config.
 	drop := func(flags ...string) []string {
 		return slices.DeleteFunc(slices.Clone(npm), func(f string) bool { return slices.Contains(flags, f) })
 	}
@@ -534,7 +534,7 @@ var managerValueFlags = func() map[string][]string {
 // true). Any other flag before a word may or may not take it (a value flag
 // the table lacks, npm --before DATE, or one abbreviated, npm --regi), so
 // both readings are yielded, the shorter first; the shorter ends at that
-// word, so the readings together take one pass over args (B417). yarn
+// word, so the readings together take one pass over args. yarn
 // workspace NAME before the subcommand is read as a flag and its value.
 func managerSubcommands(manager string, args []string) iter.Seq[int] {
 	values := managerValueFlags[manager]
@@ -575,7 +575,7 @@ func managerSubcommands(manager string, args []string) iter.Seq[int] {
 // A word read as a flag's value continues the same reading as a word read
 // as the start of a command does, so a start is followed from the first
 // place it may be (and once more after the last word the reading ends at),
-// and all the readings take two passes over args (B417).
+// and all the readings take two passes over args.
 func managerCommands(manager string, args []string, known, prefix func(string) bool) iter.Seq2[string, int] {
 	return func(yield func(string, int) bool) {
 		var starts []string
@@ -634,9 +634,9 @@ func isManagerFlag(a string) bool { return len(a) > 1 && (a[0] == '-' || a[0] ==
 
 // packageRunners are read by Launch.Package, after unwrap has turned the
 // package managers' subcommands into the runner they act as, and by the
-// package guard's ParseInstalls (B373).
+// package guard's ParseInstalls.
 //
-// A runner takes its manager's value flags (managerValueFlags, B419): npx
+// A runner takes its manager's value flags (managerValueFlags): npx
 // and npm's runners npm's, so npx -c and --call take the command line they
 // run (read for installs by the package guard as a command of its own);
 // pnpx and pnpm's runners pnpm's, whose -c takes no value.
@@ -657,7 +657,7 @@ var packageRunners = map[string]packageRunner{
 
 // uvRun is uv run: it runs a program (uv run --with pkg script.py), so the
 // packages it names are the --with ones. It is read by Launch.Packages
-// (B415) and the package guard.
+// and the package guard.
 var uvRun = packageRunner{eco: domain.EcosystemPyPI, sub: []string{"run"}, withFlags: packageRunners["uvx"].withFlags, program: true, short: true,
 	valueFlags: append([]string{"--package", "--extra", "--group", "--only-group", "--no-group"}, uvValueFlags...)}
 
@@ -718,7 +718,7 @@ const (
 // Any flag before "true" or "false" takes it (npx --yes true pkg). A flag
 // that is neither the runner's value flag nor a known boolean (isBoolFlag)
 // may or may not take the next word, so both readings are read, as the
-// managers' flags are (B417, B419): the word is yielded as the package of
+// managers' flags are: the word is yielded as the package of
 // the reading without a value, which ends there, and the reading with one
 // goes on after it, so the readings together take one pass over args.
 func (r packageRunner) read(args []string, yield func(i int, flag, val string, kind runnerArg) bool) {
@@ -726,7 +726,7 @@ func (r packageRunner) read(args []string, yield func(i int, flag, val string, k
 }
 
 // readOnce is read, for a caller that reads one command several times from
-// different words (one reading of the manager's flags each, B417): seen
+// different words (one reading of the manager's flags each): seen
 // holds each word a reading has come to, with whether the package was
 // named, and a reading that comes to one already in seen stops there, since
 // the reading before it read the same words the same way from there on.
@@ -793,7 +793,7 @@ func (r packageRunner) readOnce(args []string, seen *runnerSeen, yield func(i in
 // byte offset in val, as uv reads the list: split at the commas outside
 // extras brackets, except a comma before a version bound ("a>=1,<2" is one
 // requirement), with spaces around each trimmed and empty ones dropped
-// (uv's CommaSeparatedRequirements, B414).
+// (uv's CommaSeparatedRequirements).
 func withSpecs(val string, yield func(off int, spec string)) {
 	emit := func(start, end int) {
 		part := strings.TrimSpace(val[start:end])
@@ -836,9 +836,9 @@ func (l Launch) Package() (eco, spec string, ok bool) {
 
 // Packages returns every package spec the launch may fetch and run: each
 // value of the package flag, and each reading of a flag the table lacks
-// (npx --frobnicate x pkg may run x or pkg, B419) and of a create command
+// (npx --frobnicate x pkg may run x or pkg) and of a create command
 // (yarn create foo, Yarn 1 and 2), then the packages it installs beside the
-// one it runs (uvx --with, uv run --with, the -p of a create command, B415).
+// one it runs (uvx --with, uv run --with, the -p of a create command).
 // The agent-config scanner checks them all, and the inventory lists them.
 func (l Launch) Packages() (eco string, specs []string) { return l.packages(false) }
 
@@ -857,7 +857,7 @@ func (l Launch) packages(first bool) (string, []string) {
 	for _, r := range launchRunners[l.Cmd] {
 		eco = r.eco
 		// The readings of the manager's flags share what they read, so that
-		// together they take one pass over the words (B419 audit), as in the
+		// together they take one pass over the words, as in the
 		// package guard.
 		seen := map[[2]int]bool{}
 		from := func(base int) bool { // false: stop
@@ -865,7 +865,7 @@ func (l Launch) packages(first bool) (string, []string) {
 			r.readOnce(l.Args[base:], &runnerSeen{base: base, at: seen}, func(_ int, _, val string, kind runnerArg) bool {
 				switch {
 				case kind == argWith && !first && val != "":
-					// The packages installed beside the one it runs (B415).
+					// The packages installed beside the one it runs.
 					withSpecs(val, func(_ int, spec string) { note(&with, spec) })
 				case kind != argPackage:
 				case first:
@@ -886,7 +886,7 @@ func (l Launch) packages(first bool) (string, []string) {
 		if len(r.sub) == 0 {
 			from(0)
 		} else {
-			// After the manager's flags: uv -q tool --offline run pkg (B417).
+			// After the manager's flags: uv -q tool --offline run pkg.
 			want := strings.Join(append([]string{l.Cmd}, r.sub...), " ")
 			for _, n := range managerCommands(l.Cmd, l.Args, func(c string) bool { return c == want },
 				func(c string) bool { return strings.HasPrefix(want, c+" ") }) {
@@ -928,7 +928,7 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 		}
 		return nil, "", false
 	}
-	if _, ok := prefixCommands[name]; ok { // the words that run the command after them (B561 audit)
+	if _, ok := prefixCommands[name]; ok { // the words that run the command after them
 		words = prefixed(prefixCommands[name], args)
 		return words, name, len(words) > 0
 	}
@@ -972,7 +972,7 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 	case "npm", "pnpm", "yarn", "bun":
 		// The subcommand comes after the manager's flags, as
 		// managerSubcommands reads them: npm -y exec pkg, npm --prefix /x
-		// exec pkg (B417). The manager's own flags are dropped, so the
+		// exec pkg. The manager's own flags are dropped, so the
 		// runner's reading sees the package as its first word. When a flag
 		// may be read either way, each reading is a command of its own.
 		wrapper := ""
@@ -1164,7 +1164,7 @@ const redirMark = opMark + ">"
 // single is true (not in cmd). Outside quotes, &, &&, |, ||, ;, newlines and
 // parentheses are operators, as is a backtick (command substitution) when
 // single quotes group and it is no escape, and an output redirection (>, >>, >|, &>, &>>,
-// N>, N>>, *> and >&file) is redirMark (B244). A duplication (2>&1, >&2,
+// N>, N>>, *> and >&file) is redirMark. A duplication (2>&1, >&2,
 // >&-) writes no file and is dropped.
 func commandWords(line string, esc byte, single bool) []string {
 	var out []string

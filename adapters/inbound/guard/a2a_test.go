@@ -38,7 +38,7 @@ func a2aEngine(t *testing.T, store ports.A2ABindingStore) (*Engine, *fakes.Publi
 	return e, pub
 }
 
-// TestA2AIdsAreBoundToTheirIdentity (B209): a context or task id is bound
+// TestA2AIdsAreBoundToTheirIdentity: a context or task id is bound
 // to the identity that first used it, on a request or in a reply. Another
 // identity's use is blocked with CG-AG-005, whatever A2A version, method
 // or field spelling names the id.
@@ -140,7 +140,7 @@ func TestA2AIdsAreBoundToTheirIdentity(t *testing.T) {
 	}
 }
 
-// TestA2ABindingPerSession (B236): under AgentPolicy a2aBinding: session an
+// TestA2ABindingPerSession: under AgentPolicy a2aBinding: session an
 // id belongs to the identity and the verified session that used it first.
 // Another session of the same identity is blocked, and so is an exchange
 // without a verified session; agents under other policies are unchanged.
@@ -192,7 +192,7 @@ func TestA2ABindingPerSession(t *testing.T) {
 	}
 }
 
-// TestA2AListTasksIsScoped (B227): a ListTasks reply that lists a task or
+// TestA2AListTasksIsScoped: a ListTasks reply that lists a task or
 // context bound to another identity is blocked, as any reply that names one
 // is. Listing is not use: a listed task nobody bound stays unbound, so a
 // server that lists every task does not hand them to the first lister.
@@ -234,7 +234,7 @@ func TestA2AListTasksIsScoped(t *testing.T) {
 	}
 }
 
-// TestA2ADelegates (B227, ADR-0048 amendment 3): an identity the owner's
+// TestA2ADelegates (ADR-0048 amendment 3): an identity the owner's
 // AgentPolicy lists in a2a.delegates uses the owner's tasks, in requests,
 // replies and task lists, and each exchange is recorded as an a2a_delegated
 // decision naming the policy. Its use does not take the task: another

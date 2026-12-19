@@ -77,7 +77,7 @@ func (l *eventLog) about(name string) []string {
 	return out
 }
 
-// B307: an AgentPolicy that sets the deprecated spec.profile is still
+// An AgentPolicy that sets the deprecated spec.profile is still
 // rendered, with a Warning event on it (a CRD cannot warn per field,
 // ADR-0066); one without the field gets none.
 func TestGuardConfigWarnsOnDeprecatedProfile(t *testing.T) {
@@ -108,7 +108,7 @@ func TestGuardConfigWarnsOnDeprecatedProfile(t *testing.T) {
 	}
 }
 
-// B194 (S-OP-4): one invalid object no longer stops every guard's config
+// One invalid object no longer stops every guard's config
 // update. The operator renders the rest, leaves the invalid object out (or
 // keeps its last valid version, so a typo never lifts a quarantine or drops
 // a policy), and records a Warning event on it.
@@ -150,7 +150,7 @@ func TestGuardConfigSkipsInvalidObjects(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	update(edited, func() { edited.Spec.Agents = []string{"spiffe://acme.dev/ns/*/sa/x"} }) // a glob in the middle (B192)
+	update(edited, func() { edited.Spec.Agents = []string{"spiffe://acme.dev/ns/*/sa/x"} }) // a glob in the middle
 	update(q, func() { q.Spec.Until = "tomorrow" })
 	update(prof, func() { prof.Spec.DefaultAction = "deny" })
 	update(good, func() { good.Spec.DefaultAction = "flag" })

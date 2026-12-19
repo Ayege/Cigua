@@ -17,8 +17,8 @@ const MaxParts = 32
 // image, audio clip and file found in the message is turned into text once.
 // Extracted text becomes segments of the part's kind (no setter: media is
 // never redacted, so a redaction becomes a block), and so does the part's
-// own text as written, when its bytes are text too (B62, B360): both are
-// inspected together, so what both show is one detection (B413, B468). A
+// own text as written, when its bytes are text too: both are
+// inspected together, so what both show is one detection. A
 // part that cannot be inspected follows the profile's multimodal policy,
 // which always blocks in tool calls and tool results (SEC-01).
 func (e *Engine) extractParts(ctx context.Context, m Meta, prof domain.Profile, p *parsed, proto domain.Protocol, out *Outcome) {

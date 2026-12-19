@@ -10,7 +10,7 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// Calibration writes a threshold calibration for review (B279): per
+// Calibration writes a threshold calibration for review: per
 // detection id, the threshold the profile applies and the one proposed, with
 // recall and false-positive rate at each on the merged sweeps, or why the
 // threshold is kept.

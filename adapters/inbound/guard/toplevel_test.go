@@ -7,7 +7,7 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// B149: a document that is one JSON string is text. It is inspected, and a
+// A document that is one JSON string is text. It is inspected, and a
 // redaction rewrites it as a JSON string.
 func TestTopLevelJSONStringIsRedactedInPlace(t *testing.T) {
 	cases := []struct {
@@ -37,7 +37,7 @@ func TestTopLevelJSONStringIsRedactedInPlace(t *testing.T) {
 	}
 }
 
-// B149: on a route the guard reads as text, a body that is JSON strings is
+// On a route the guard reads as text, a body that is JSON strings is
 // also inspected as the text a JSON reader decodes from it.
 func TestTextBodyOfJSONStringsIsDecoded(t *testing.T) {
 	cases := []struct {

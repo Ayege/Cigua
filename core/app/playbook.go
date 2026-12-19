@@ -18,7 +18,7 @@ import (
 //
 // An attacker who can make an agent trip a detection can trigger its
 // playbooks (T113), so a playbook acts at most MaxRuns times per Window and
-// once per agent per Window, over every replica that shares Runs (B500),
+// once per agent per Window, over every replica that shares Runs,
 // never replaces a quarantine in force, ends its quarantine by itself, and takes no action the audit log
 // refused to record. Playbooks decide nothing about the request itself:
 // the verdict stands as the profile decided it.
@@ -168,7 +168,7 @@ func (uc *Playbooks) run(ctx context.Context, p domain.Playbook, f domain.Findin
 			}
 			// Checked again: a person may have quarantined the agent since.
 			// The add is create-only too, for a quarantine the check
-			// cannot see yet (B501).
+			// cannot see yet.
 			if q, held := uc.Quarantines.Get(e.Agent); held {
 				return fmt.Errorf("already quarantined by %s", q.By)
 			}

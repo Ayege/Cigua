@@ -46,7 +46,7 @@ type GuardOptions struct {
 	PolicyTrust PolicyTrust
 	// PolicyState is a file that keeps the newest signed_at loaded for each
 	// policy directory, so a restarted guard refuses an older, validly
-	// signed bundle as a rollback (B232, ADR-0045). Empty: the mark lives
+	// signed bundle as a rollback (ADR-0045). Empty: the mark lives
 	// in process memory only.
 	PolicyState        string
 	DefaultProfile     string // profile name used when no GatewayPolicy matches
@@ -94,7 +94,7 @@ type GuardOptions struct {
 	// it every argument counts as tainted).
 	FlowMaxSessions, FlowMaxValues int
 	// NoA2ABinding turns off the binding of A2A contexts and tasks to the
-	// identity that first used them (B209, ADR-0048; on by default).
+	// identity that first used them (ADR-0048; on by default).
 	// A2AMaxBindings bounds the live bindings (default 100000; a store full
 	// of live bindings blocks an exchange that names a new id; a shared
 	// store must be opened with the same bound and TTL);
@@ -113,17 +113,17 @@ type GuardOptions struct {
 	// ADR-0049; on by default). ReasoningMaxItems bounds the live item
 	// hashes (default 200000; past it new items are not recorded, so a
 	// request that carries them is flagged); ReasoningMaxPerAgent bounds one
-	// agent identity over all its sessions and models (default 20000, B534);
+	// agent identity over all its sessions and models (default 20000);
 	// ReasoningTTL is how long an item is known after its last use (default
 	// 24h). A shared reasoning store must be opened with the same TTL and
-	// bounds (B227).
+	// bounds.
 	NoReasoningBinding   bool
 	ReasoningMaxItems    int
 	ReasoningMaxPerAgent int
 	ReasoningTTL         time.Duration
 	// Audit is the Phase 20 audit log the Scan API writes; quarantine
 	// releases by expiry and response playbook actions are recorded in it
-	// too (B82, Phase 18.6). Nil: none.
+	// too (Phase 18.6). Nil: none.
 	Audit ports.Auditor
 	// Tickets delivers the tickets of ResponsePlaybooks to alert channels
 	// (cigua-guard -playbook-channels, ADR-0030). Nil: a ticket action
@@ -134,7 +134,7 @@ type GuardOptions struct {
 	// registry full of live plans refuses a new one, no live plan is
 	// evicted) and PlanMaxPerAgent those of one agent identity (default
 	// app.DefaultMaxPlansPerAgent). A shared plan store must be opened
-	// with the same TTL and PlanMax (B79).
+	// with the same TTL and PlanMax.
 	PlanTTL                  time.Duration
 	PlanMax, PlanMaxPerAgent int
 	// SessionMaxPerAgent bounds the live session keys of one agent identity
@@ -154,7 +154,7 @@ type GuardOptions struct {
 }
 
 // quarantineHold logs the start and the end of the cold-start hold and sets
-// its gauge (B344).
+// its gauge.
 func quarantineHold(metrics *guard.Metrics, held bool) {
 	v := 0.0
 	if held {
@@ -180,14 +180,14 @@ type SharedState struct {
 	// Namespace is the one the stores read and write (--state-namespace).
 	// Quarantines reads its AgentQuarantines live, so the rendered copies
 	// from it are not merged; those from the other policy namespaces come
-	// from the rendered config (B342).
+	// from the rendered config.
 	Namespace string
 }
 
 // FlowStores are flow-state, plan, session, A2A binding and reasoning item
 // stores shared across replicas (ADR-0041, ADR-0036). A nil Sessions, A2A,
 // Reasoning or Playbooks keeps those in process memory. Seen, when set, makes the metrics
-// count a session once across replicas (B454); nil counts per replica.
+// count a session once across replicas; nil counts per replica.
 type FlowStores struct {
 	Provenance ports.ProvenanceStore
 	Plans      ports.PlanStore
@@ -195,10 +195,10 @@ type FlowStores struct {
 	A2A        ports.A2ABindingStore
 	Reasoning  ports.ReasoningItemStore
 	Seen       ports.SessionSeenStore
-	// Playbooks keeps the rate limit of response playbooks (B500); nil keeps
+	// Playbooks keeps the rate limit of response playbooks; nil keeps
 	// it in this replica.
 	Playbooks ports.PlaybookRunStore
-	// PolicyMarks keeps the policy rollback marks every guard shares (B480);
+	// PolicyMarks keeps the policy rollback marks every guard shares;
 	// nil: each pod's own.
 	PolicyMarks ports.PolicyMarkStore
 }
@@ -209,7 +209,7 @@ type FlowStores struct {
 const FlowTTL = 30 * time.Minute
 
 // SessionSeenTTL is how long a session counts as seen in a shared store: one
-// seen again after it counts again in cigua_tool_call_sessions_total (B454).
+// seen again after it counts again in cigua_tool_call_sessions_total.
 const SessionSeenTTL = 24 * time.Hour
 
 // Guard is a built runtime guard.
@@ -230,7 +230,7 @@ type Guard struct {
 	// plugins are the detector plugins, which describe themselves in the
 	// background (WaitReady).
 	plugins *pluginrt.GRPCDetectors
-	// chosen reports what `detector: auto` chose (B488).
+	// chosen reports what `detector: auto` chose.
 	chosen *selectionReport
 	// deployed is what Status reports that does not change after the
 	// start: how the plugins are reached and whether session keys loaded
@@ -241,7 +241,7 @@ type Guard struct {
 // WaitReady waits until every detector plugin has described itself, for at
 // most within or until ctx ends; the error names the plugins still waiting.
 // The plugin runtime connects in the background, so a caller that scores
-// the first requests (a benchmark, a test) waits here first (B393).
+// the first requests (a benchmark, a test) waits here first.
 func (g *Guard) WaitReady(ctx context.Context, within time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
@@ -270,12 +270,12 @@ type snapshot struct {
 	bundle       *v1alpha1.Bundle
 	fingerprint  string
 	// cards are the Bench scorecards read with this configuration: a reload
-	// reads them again (B489).
+	// reads them again.
 	cards []domain.Scorecard
 	// reloaded is set on a snapshot a reload loaded, not the first.
 	reloaded bool
 	// sel is what `detector: auto` resolved to in def and routeProfile, for
-	// the detectors that ran when it was resolved (B489). Those profiles
+	// the detectors that ran when it was resolved. Those profiles
 	// keep `auto` as loaded.
 	sel atomic.Pointer[selection]
 	// Phase 17: per-route MCP authorization and credential audience, and
@@ -292,7 +292,7 @@ type snapshot struct {
 
 // selection is `detector: auto` resolved in the profiles of one snapshot,
 // against the scorecards of the snapshot and the detectors that answered
-// Describe by generation gen of the plugin runtime (B260, B489).
+// Describe by generation gen of the plugin runtime.
 type selection struct {
 	gen    uint64
 	def    domain.Profile
@@ -312,7 +312,7 @@ func (sn *snapshot) resolve(gen uint64, resolve func(domain.Profile) domain.Prof
 // sn loads and again when a plugin has described itself since, because a
 // plugin that answers Describe after start can be the better detector for
 // an id, or the only one. Callers take it once per call, with the snapshot
-// it is for, so one request never mixes two (B489).
+// it is for, so one request never mixes two.
 func (g *Guard) selection(sn *snapshot) *selection {
 	gen := g.plugins.Generation() // before the refs: an answer in between shows as a newer generation next time
 	if s := sn.sel.Load(); s != nil && s.gen == gen {
@@ -337,7 +337,7 @@ func (g *Guard) selection(sn *snapshot) *selection {
 
 // route is what the snapshot says about route: its profile, or the default
 // one, as sel resolved `detector: auto`, and its GatewayPolicy's protocols,
-// MCP authorization and credential audience, from one configuration (B366).
+// MCP authorization and credential audience, from one configuration.
 func (sn *snapshot) route(sel *selection, route string) guard.Route {
 	p, ok := sel.routes[route]
 	if !ok {
@@ -364,14 +364,14 @@ func (g *Guard) Reload() (bool, error) {
 	sn.fingerprint = fp
 	sn.reloaded = true
 	g.snap.Store(sn)
-	g.selection(sn) // resolve `detector: auto` now, and say what it chose (B488)
+	g.selection(sn) // resolve `detector: auto` now, and say what it chose
 	g.Engine.Budget.SetLimits(sn.budget)
 	return true, nil
 }
 
 // snapshotFingerprint is the fingerprint of everything a snapshot is loaded
 // from: the configuration directory and the Bench scorecards, which
-// `detector: auto` is resolved against (B489).
+// `detector: auto` is resolved against.
 func snapshotFingerprint(o GuardOptions) (string, error) {
 	fp, err := fingerprint(o.ConfigDir)
 	if err != nil {
@@ -426,7 +426,7 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		return nil, err
 	}
 	// Each object is checked as ConfigChecks checks it, which the operator
-	// runs before rendering (B194).
+	// runs before rendering.
 	profiles := map[string]domain.Profile{}
 	for name, p := range b.Profiles {
 		dp, err := profileOf(p)
@@ -445,7 +445,7 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 			return nil, err
 		}
 		if sh := o.Shared; sh != nil && sh.Quarantines != nil && q.Namespace == sh.Namespace {
-			continue // read live from the shared store (B342)
+			continue // read live from the shared store
 		}
 		sn.quarantines = append(sn.quarantines, e)
 	}
@@ -568,7 +568,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	}
 	// Session assessment (ADR-0036) runs only for profiles that set
 	// spec.session. Its state is in this replica's memory, or in the shared
-	// flow store (B24).
+	// flow store.
 	var sessionStore ports.SessionStore = &sessionstore.Memory{MaxPerAgent: o.SessionMaxPerAgent}
 	if o.FlowStores != nil && o.FlowStores.Sessions != nil {
 		sessionStore = o.FlowStores.Sessions
@@ -577,7 +577,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		Sessions: &app.AssessSession{Store: sessionStore, Catalog: cat, Clock: sys.Clock{}}}
 	targets := catalog.Targets()
 	// `detector: auto` is resolved against the detectors that run and the
-	// scorecards of the snapshot in force (Guard.selection, B260, B489), and
+	// scorecards of the snapshot in force (Guard.selection), and
 	// verdicts carry the measured quality from the same scorecards.
 	versionOf := func(name string) string {
 		for _, r := range runner.Detectors() {
@@ -631,14 +631,14 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	var approvals ports.ApprovalStore = &store.MemoryApprovals{}
 	quarantines := &app.Quarantines{Clock: sys.Clock{}, Decisions: decisions, Audit: o.Audit}
 	// Record the releases still queued before the publishers close: in memory
-	// mode they would be lost (B84). The wait is capped so a slow store cannot
+	// mode they would be lost. The wait is capped so a slow store cannot
 	// hold shutdown; a store entry stays and another replica or the next start
 	// expires it.
 	closePubs := closeAll
 	closeAll = func() { waitAtMost(quarantines.Wait, quarantineDrainLimit); closePubs() }
 	// Response playbooks (Phase 18.6) quarantine through the same kill
 	// switch; their running actions finish before it drains.
-	// Their rate limit is this replica's memory, or the shared store's (B500).
+	// Their rate limit is this replica's memory, or the shared store's.
 	var playbookRuns ports.PlaybookRunStore = &flowstore.PlaybookRuns{}
 	if fs := o.FlowStores; fs != nil && fs.Playbooks != nil {
 		playbookRuns = fs.Playbooks
@@ -676,9 +676,9 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		a2a = &app.A2ABindings{Store: bindings, Clock: sys.Clock{}, TTL: o.A2ABindingTTL, MaxBindings: o.A2AMaxBindings, Decisions: decisions}
 	}
 	// Encrypted reasoning items are bound to the agent, session and model
-	// whose reply carried them (B208, ADR-0049): in this replica's memory
+	// whose reply carried them (ADR-0049): in this replica's memory
 	// under a key drawn at start, or in the shared store, which keys the
-	// hashes with the deployment's key (B227).
+	// hashes with the deployment's key.
 	var reasoning *app.ReasoningBindings
 	if !o.NoReasoningBinding {
 		var items ports.ReasoningItemStore = &flowstore.ReasoningItems{}
@@ -723,7 +723,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		deployed: deployedFacts{sessionKeys: len(sessions.Keys) > 0}}
 	g.deployed.pluginTLS, g.deployed.pluginsPinned = pluginrt.Transports(append(cfg.OfKind("Detector"), cfg.OfKind("Extractor")...))
 	g.snap.Store(sn)
-	g.selection(sn) // resolve `detector: auto` now, and say what it chose (B488)
+	g.selection(sn) // resolve `detector: auto` now, and say what it chose
 	current = g.snap.Load
 	if a2a != nil {
 		// The owner's AgentPolicy may list delegates (ADR-0048 amendment 3).
@@ -744,7 +744,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	// AgentQuarantine resources arrive through the rendered config. With a
 	// shared store, those of its namespace are read live from the API (watch
 	// cache) instead: their rendered copy lags and would keep a lifted
-	// quarantine alive, so loadSnapshot leaves it out (B342).
+	// quarantine alive, so loadSnapshot leaves it out.
 	quarantines.SetSource(func() []domain.Quarantine { return g.snap.Load().quarantines })
 	playbooks.Source = func() []domain.Playbook { return g.snap.Load().playbooks }
 	g.Engine = &guard.Engine{
@@ -757,7 +757,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		Sessions:   sessions,
 		Reasoning:  reasoning,
 		Routes: func(route string) guard.Route {
-			sn := g.snap.Load() // one snapshot and one selection for the call (B366, B489)
+			sn := g.snap.Load() // one snapshot and one selection for the call
 			return sn.route(g.selection(sn), route)
 		},
 		Approvals:          tools.Approvals,
@@ -782,7 +782,7 @@ func (g *Guard) Current() *v1alpha1.Bundle { return g.snap.Load().bundle }
 
 // agentPolicy returns the loaded AgentPolicy that covers agent: the first
 // whose agents match it. An identity that is not a valid SPIFFE id takes no
-// policy (B192); every loaded policy names at least one agent.
+// policy; every loaded policy names at least one agent.
 func (g *Guard) agentPolicy(agent string) (domain.AgentPolicy, bool) {
 	for _, p := range g.snap.Load().policies {
 		if domain.AgentMatchesAny(p.Agents, agent) {
@@ -795,7 +795,7 @@ func (g *Guard) agentPolicy(agent string) (domain.AgentPolicy, bool) {
 // PolicyGrants returns the AgentPolicy grants in effect, by id, with the
 // session each names (empty: every session of the agent). The shared
 // state's collector keeps their counters and drops those of another
-// session (B237).
+// session.
 func (g *Guard) PolicyGrants() map[string]string {
 	out := map[string]string{}
 	for _, p := range g.snap.Load().policies {

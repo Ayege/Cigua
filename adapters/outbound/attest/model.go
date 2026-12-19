@@ -82,7 +82,7 @@ func ModelStatement(path string, ignore []string) (domain.Statement, error) {
 
 // VerifyModel recomputes the manifest of path and compares it with a
 // verified statement. The manifest digest decides; on a mismatch the error
-// names the files that differ from the statement's signed resources (B399).
+// names the files that differ from the statement's signed resources.
 func VerifyModel(path string, st domain.Statement) error {
 	if st.PredicateType != domain.PredicateModelSigning {
 		return fmt.Errorf("statement is %s, not a model signature", st.PredicateType)

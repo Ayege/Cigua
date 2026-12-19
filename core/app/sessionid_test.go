@@ -25,13 +25,13 @@ import (
 // The SDK signers' tests assert that they produce the same strings
 // (sdk/testdata/session-claims.json).
 //
-// vectorParentClaim is a sub-agent's claim, built the same way (B235): the
+// vectorParentClaim is a sub-agent's claim, built the same way: the
 // payload adds the parent (act, RFC 8693) and the root session (txn):
 //
 //	payload {"act":{"sid":"task-41","sub":"spiffe://acme.dev/ns/support/sa/bot"},"exp":1796731500,
 //	         "iat":1796731200,"sid":"task-42","sub":"spiffe://acme.dev/ns/support/sa/bot","txn":"task-41"}
 //
-// vectorAncestorClaim is a grandchild's claim, built the same way (B303):
+// vectorAncestorClaim is a grandchild's claim, built the same way:
 // the parent's act nests the earlier actor, and txn is the root session:
 //
 //	payload {"act":{"act":{"sid":"task-40","sub":"spiffe://acme.dev/ns/support/sa/planner"},
@@ -70,7 +70,7 @@ func testPayload(exp int64, sid, sub string) string {
 	return `{"exp":` + strconv.FormatInt(exp, 10) + `,"sid":"` + sid + `","sub":"` + sub + `"}`
 }
 
-// TestSessionIdentity (B158, ADR-0044 decision 1): the session id comes from
+// TestSessionIdentity (ADR-0044 decision 1): the session id comes from
 // a source the agent does not control, in order: a claim signed with a key
 // the AgentPolicy names, the gateway, the Scan API key's task binding. The
 // client's own id counts only under sessionSource client, and the origin is
@@ -112,7 +112,7 @@ func TestSessionIdentity(t *testing.T) {
 	}
 }
 
-// TestSessionParent (B235, ADR-0044 amendment): a parent session counts
+// TestSessionParent (ADR-0044 amendment): a parent session counts
 // when the signed claim names it (act), or under sessionSource client. In a
 // gateway or key session a client-named parent of the caller's own
 // identity may count, if the flow tracker finds the identity recorded in it
@@ -201,7 +201,7 @@ func actChain(exp int64, txn string, actors ...[2]string) string {
 	return out + "}"
 }
 
-// TestSessionClaimActChain (B303): a nested act names the parent's own
+// TestSessionClaimActChain: a nested act names the parent's own
 // parent, and so on. Each earlier actor is checked as the parent is and
 // becomes an ancestor whose flow state counts; txn is kept as the root,
 // for search. A chain longer than maxClaimActors is refused, not cut, so
@@ -240,7 +240,7 @@ func TestSessionClaimActChain(t *testing.T) {
 		want string
 	}{
 		"a chain past the bound": {claim("", append(long, [2]string{vectorAgent, "a5"})...), "act chain longer than 4"},
-		// B474: an earlier actor is named by its place in the chain, not as
+		// An earlier actor is named by its place in the chain, not as
 		// the parent.
 		"an earlier actor of an agent without the key": {claim("", [2]string{vectorAgent, "p"}, [2]string{"spiffe://acme.dev/ns/x/sa/y", "q"}),
 			`: act.act: the AgentPolicy of spiffe://acme.dev/ns/x/sa/y does not name key "k1"`},

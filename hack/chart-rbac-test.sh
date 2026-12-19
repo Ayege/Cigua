@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Operator and console RBAC (B217, ADR-0047): ConfigMaps and leases by a Role
+# Operator and console RBAC (ADR-0047): ConfigMaps and leases by a Role
 # in the release namespace, the four policy kinds and ResponsePlaybooks by a
 # Role in each policy namespace, Argo Workflows by a Role in each campaign
 # namespace (ADR-0051), and none of them in a ClusterRole. The console reads
@@ -99,7 +99,7 @@ spol=$(rbac Role cigua-operator-policies --set 'operator.policyNamespaces=polici
 check "a comma-separated string gives one policy Role per namespace" '[ "$(echo "$spol" | cut -d: -f1 | sort | tr "\n" " ")" = "platform policies " ]'
 
 # The guards publish which detector plugins answered them in one ConfigMap,
-# for the operator's policy review (B575, T276): a guard may patch that one
+# for the operator's policy review (T276): a guard may patch that one
 # object and nothing else, and the operator reads it with the ConfigMap access
 # it has. Without shared state there is no API access for it, and no flag.
 role=$(doc Role cigua-guard-plugin-status -n cigua-system)

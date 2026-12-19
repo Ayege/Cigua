@@ -115,7 +115,7 @@ func TestRegisterAndRuleIDs(t *testing.T) {
 	}
 }
 
-// B536: the bundle lists an AgentPolicy's A2A delegates as it lists its
+// The bundle lists an AgentPolicy's A2A delegates as it lists its
 // allowed peers, and says how many reach a whole trust domain.
 func TestPolicyEvidenceListsA2ADelegates(t *testing.T) {
 	dir := t.TempDir()
@@ -163,7 +163,7 @@ spec:
 	}
 }
 
-// B448: a shadow detector (ADR-0035) never decides, so the evidence bundle
+// A shadow detector (ADR-0035) never decides, so the evidence bundle
 // does not count what it implements as detection coverage.
 func TestDetectionLeavesShadowDetectorsOut(t *testing.T) {
 	plugins := write(t, t.TempDir(), "plugins.yaml", `plugins:

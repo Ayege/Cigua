@@ -28,7 +28,7 @@ const (
 		"veFXwS4glJ31W-2l9ZYb1INgvsyFZoNx9o89ZTXvmig"
 )
 
-// TestLocalGuardSessionIdentity (B158, ADR-0044 decision 1): the local guard
+// TestLocalGuardSessionIdentity (ADR-0044 decision 1): the local guard
 // takes the session from a signed claim, and the client's X-Cigua-Session
 // only under sessionSource client. An invalid claim is refused before the
 // upstream, and the claim header is not forwarded.

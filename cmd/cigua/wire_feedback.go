@@ -178,7 +178,7 @@ func runFeedbackReview(ctx context.Context, env *cli.Env, args []string) int {
 }
 
 // waiting says how many reviewers a case needs, why, and who accepted it
-// so far (B281).
+// so far.
 func waiting(c domain.FeedbackCase) string {
 	names := make([]string, 0, len(c.Approvals))
 	for _, a := range c.Approvals {

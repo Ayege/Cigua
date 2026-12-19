@@ -8,7 +8,7 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// B272: Parse reads what Render writes, the tools list in both of its
+// Parse reads what Render writes, the tools list in both of its
 // forms, and refuses a document that is not CycloneDX.
 func TestParse(t *testing.T) {
 	b, err := Render([]domain.Asset{{ID: "model-1", Kind: domain.AssetModel, Name: "m", Location: "m.pkl", Digest: "sha256:ab",

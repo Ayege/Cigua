@@ -27,14 +27,14 @@ import (
 const AttrConversation = "conversation"
 
 // AttrReportFloor is the score at or above which a detector reports a
-// detection even below its firing threshold (B27). The guard sets it to the
+// detection even below its firing threshold. The guard sets it to the
 // session floor of a profile that turns sessions on, so escalation
 // (CG-MT-001) sees the rising sub-threshold scores it counts; it drops a
 // caller's value. A detector may only lower its own floor to it.
 const AttrReportFloor = "report_floor"
 
 // DefaultSessionMaxPerAgent bounds the live session keys of one agent
-// identity in a session store (B505): its sessions, conversations and reply
+// identity in a session store: its sessions, conversations and reply
 // links, and, in a shared store, apart from those, its first-seen session
 // keys. The identity record is counted apart (identityBound).
 const DefaultSessionMaxPerAgent = 10000
@@ -159,7 +159,7 @@ func (s *AssessSession) Assess(ctx context.Context, p domain.Profile, c domain.C
 	return out, t, serr
 }
 
-// Provider-held conversations (B25). With the OpenAI Responses API a request
+// Provider-held conversations. With the OpenAI Responses API a request
 // may name previous_response_id, or a Conversations API id, instead of
 // resending the history, so there is no history to fingerprint. The guard
 // keys such a conversation on the provider's handle instead, and links each
@@ -354,7 +354,7 @@ func exfilDirection(d domain.Direction) bool {
 }
 
 // keepTurns drops the oldest turns of direction d past
-// domain.MaxSessionTurns. Each direction keeps its own last turns (B348):
+// domain.MaxSessionTurns. Each direction keeps its own last turns:
 // with one ring for all of them, tool results pushed a crescendo's prompts
 // out of the window before it tripped. Escalation is counted per direction
 // anyway, and the state stays bounded, at MaxSessionTurns per direction.

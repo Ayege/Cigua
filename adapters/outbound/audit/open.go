@@ -53,7 +53,7 @@ func Open(location, writer string, getenv func(string) string, clock ports.Clock
 		retention = time.Duration(days) * 24 * time.Hour
 	}
 	// The credentials are read again at each call; those set now must be
-	// able to sign (B427).
+	// able to sign.
 	if c, ok := credentials.AWSCredentialsFromEnv(getenv); ok {
 		if err := c.CheckSecret(); err != nil {
 			return nil, fmt.Errorf("audit: %w", err)

@@ -80,7 +80,7 @@ func TestKubernetesDiscovery(t *testing.T) {
 	}
 }
 
-// B217: an agent counts as covered only by an AgentPolicy in a policy
+// An agent counts as covered only by an AgentPolicy in a policy
 // namespace (default cigua-system), the only ones the guard loads.
 func TestKubernetesAgentPolicyFromPolicyNamespacesOnly(t *testing.T) {
 	s := runtime.NewScheme()
@@ -146,7 +146,7 @@ func TestCustodianIngest(t *testing.T) {
 	}
 }
 
-// B485: a list that fails is an error, so app.DiscoverAssets treats the run
+// A list that fails is an error, so app.DiscoverAssets treats the run
 // as incomplete and removes no AIAsset; the assets the other lists found are
 // still returned, and a property read from the failed list is "unknown".
 // KServe that is not installed (no match for its kind) is not an error.
@@ -212,7 +212,7 @@ func isKServe(l client.ObjectList) bool {
 	return ok && u.GroupVersionKind() == isvcGVK
 }
 
-// B485: KServe InferenceServices are listed when the CRD is installed.
+// KServe InferenceServices are listed when the CRD is installed.
 func TestKubernetesKServe(t *testing.T) {
 	s := runtime.NewScheme()
 	_ = clientgoscheme.AddToScheme(s)

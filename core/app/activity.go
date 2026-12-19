@@ -36,7 +36,7 @@ func (l *DecisionLog) Record(ctx context.Context, e domain.DecisionEvent) {
 	}
 	// Agent, session, route, tool and server names and the reasons that
 	// embed them come from requests: capped here, where every event enters
-	// the log (B174).
+	// the log.
 	e = e.Capped()
 	if err := l.Publisher.PublishDecisions(ctx, e); err != nil && l.OnError != nil {
 		l.OnError(err)

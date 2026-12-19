@@ -15,7 +15,7 @@ import (
 )
 
 // PolicyMarksName is the ConfigMap that keeps the rollback marks of signed
-// policy directories for every guard replica (B480, ADR-0045). The chart
+// policy directories for every guard replica (ADR-0045). The chart
 // creates it and lets the guard's account get and update it by that name.
 const PolicyMarksName = "cigua-policy-marks"
 

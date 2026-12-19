@@ -109,7 +109,7 @@ func TestQueryPagesFacetsAndErrors(t *testing.T) {
 		t.Fatalf("paged %d findings, want 125", len(seen))
 	}
 	code, b := get(t, srv, "/v1/facets?collection=findings&fields=severity,detection&q="+url.QueryEscape("agent:spiffe://acme/b"), "qtok")
-	// Keys are lower-case on the wire (B131); a map shows the exact names.
+	// Keys are lower-case on the wire; a map shows the exact names.
 	var f struct {
 		Facets map[string][]map[string]any `json:"facets"`
 	}

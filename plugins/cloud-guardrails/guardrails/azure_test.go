@@ -159,7 +159,7 @@ func TestAzureSendsThirdPartyTextAsDocumentsAndSkipsSystemText(t *testing.T) {
 	if _, n := shield(calls); n != 0 || len(calls) != 1 {
 		t.Fatalf("system instructions are not a user prompt: want text analysis only, got %+v", calls)
 	}
-	// B97: the guard's provenance label, and third-party text in a system message.
+	// The guard's provenance label, and third-party text in a system message.
 	if c, n := shield(req(pluginv1.Direction_DIRECTION_PROMPT, map[string]string{"role": "system", "part_kind": "image"})); n != 1 || len(c.Documents) != 1 {
 		t.Fatalf("text extracted from an attachment in a system message is still a document: %+v", c)
 	}
@@ -171,7 +171,7 @@ func TestAzureSendsThirdPartyTextAsDocumentsAndSkipsSystemText(t *testing.T) {
 	}
 }
 
-// B98: Azure rate-limits Prompt Shields and text analysis separately, so a
+// Azure rate-limits Prompt Shields and text analysis separately, so a
 // 429 on one must not pause the other.
 func TestAzureThrottledShieldPromptLeavesAnalyzeAlone(t *testing.T) {
 	f := newFakeAzure(t, "")
@@ -202,7 +202,7 @@ func TestAzureThrottledShieldPromptLeavesAnalyzeAlone(t *testing.T) {
 	}
 }
 
-// B357: the same category at two severities in overlapping chunks is one
+// The same category at two severities in overlapping chunks is one
 // detection at the highest severity; another category is its own.
 func TestAzureReportsACategoryOnceAtItsHighestSeverity(t *testing.T) {
 	f := newFakeAzure(t, "")

@@ -109,7 +109,7 @@ func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	slog.SetDefault(log) // adapters that log without a logger field write JSON too
 	// A shared store sizes its buckets by the A2A and reasoning bounds: zero
-	// would keep the bindings out of it, in this replica's memory (B227).
+	// would keep the bindings out of it, in this replica's memory.
 	if n := nonPositive(flag.CommandLine, "plan-ttl", "plan-max", "plan-max-per-agent", "max-request-bytes",
 		"a2a-binding-ttl", "a2a-max-bindings", "reasoning-ttl", "reasoning-max-items", "reasoning-max-per-agent"); n != "" {
 		log.Error("-" + n + " must be positive")
@@ -143,7 +143,7 @@ func main() {
 			"a2a", flows.A2A != nil, "reasoning", flows.Reasoning != nil)
 	}
 	// The audit log takes the Scan API's changes and the guard's own
-	// quarantine releases by expiry (B82).
+	// quarantine releases by expiry.
 	var trail *app.AuditTrail
 	var auditor ports.Auditor
 	if *auditDir != "" {
@@ -254,7 +254,7 @@ func main() {
 		Identity:           httpapi.IdentityStatus{IdentityHeaderSet: *identityHeader != "", SessionHeaderSet: *sessionHeader != ""},
 		ResponseInspection: !*noResp, BrokerEnabled: *brokerURL != "",
 	}
-	// The drain starts when ctx ends (shutdown.Serve): /readyz says so (B554).
+	// The drain starts when ctx ends (shutdown.Serve): /readyz says so.
 	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, Principals: principals, Locked: locked, Draining: ctx.Done(),
 		Status: func() httpapi.DeploymentStatus { return g.Status(deployed) }}
 	if g.Store != nil {
@@ -278,7 +278,7 @@ func main() {
 	metSrv := &http.Server{Addr: *metricsAddr, Handler: mux, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() { _ = metSrv.ListenAndServe() }()
 	// ext_proc and the gRPC health service; on SIGTERM all three servers
-	// drain together (B352).
+	// drain together.
 	served := make(chan struct{})
 	go func() {
 		defer close(served)

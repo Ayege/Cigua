@@ -89,7 +89,7 @@ func TestFindingsCLIEqualsAPI(t *testing.T) {
 	if code, _ := runCLI(t, "findings", "--store", dir, "bogus:x"); code == 0 {
 		t.Fatal("an unknown field must fail")
 	}
-	// B397: local facets render through the /v1/facets presenter, with the
+	// Local facets render through the /v1/facets presenter, with the
 	// same default of 10 values per field (uid has 60).
 	for _, c := range []struct{ collection, fields, query string }{
 		{"findings", "severity,detection,uid", "tool:send_email"},
@@ -105,7 +105,7 @@ func TestFindingsCLIEqualsAPI(t *testing.T) {
 	}
 }
 
-// B398: cigua findings --store reads a store a running guard writes without
+// Cigua findings --store reads a store a running guard writes without
 // changing it: a record still being written is not cut.
 func TestFindingsStoreIsReadOnly(t *testing.T) {
 	dir := t.TempDir()

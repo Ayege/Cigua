@@ -93,7 +93,7 @@ spec:
                         id then does not run. When no detector has a scorecard for the id
                         within the budget, or the chosen one does not handle the content's
                         direction, every detector that implements the id counts, as without
-                        the field (B260).
+                        the field.
                       enum:
                       - auto
                       type: string
@@ -356,7 +356,7 @@ spec:
                         id then does not run. When no detector has a scorecard for the id
                         within the budget, or the chosen one does not handle the content's
                         direction, every detector that implements the id counts, as without
-                        the field (B260).
+                        the field.
                       enum:
                       - auto
                       type: string

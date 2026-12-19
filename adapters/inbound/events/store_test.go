@@ -54,7 +54,7 @@ func TestReceiverStoresFindingsAndDecisions(t *testing.T) {
 	}
 }
 
-// TestReceiverCapsEventValues (B174): findings and decision events reach the
+// TestReceiverCapsEventValues: findings and decision events reach the
 // store from guards and scanners over the event broker, not through the core
 // sinks. The receiver caps them the same way (domain.Finding.Capped,
 // domain.DecisionEvent.Capped), so an old or forged sender cannot store an
@@ -109,7 +109,7 @@ func TestReceiverCapsEventValues(t *testing.T) {
 	}
 }
 
-// B533: a finding event and a scanner's output are another program's texts,
+// A finding event and a scanner's output are another program's texts,
 // as an import is: they lose their format characters (a bidirectional
 // override reorders a finding table, a zero-width or tag character hides
 // text) before they are capped and stored or published.

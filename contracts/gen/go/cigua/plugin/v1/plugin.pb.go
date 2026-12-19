@@ -602,7 +602,7 @@ type PluginDescriptor struct {
 	// deadline (its input budget). 0 means not declared: the guard assumes its
 	// window, 64 KiB. maxInputBytes in the plugin config overrides it. A
 	// timeout on larger content is the input's doing and never degrades the
-	// plugin (B181, B226).
+	// plugin.
 	MaxInputBytes int64 `protobuf:"varint,9,opt,name=max_input_bytes,json=maxInputBytes,proto3" json:"max_input_bytes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

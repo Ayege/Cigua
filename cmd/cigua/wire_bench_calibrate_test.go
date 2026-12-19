@@ -22,7 +22,7 @@ func sweepPoint(t float64, tp, fn, fp, tn int) domain.ThresholdPoint {
 	return p
 }
 
-// TestBenchCalibrate (B279): bench calibrate turns the sweeps of a scorecard
+// TestBenchCalibrate: bench calibrate turns the sweeps of a scorecard
 // (bench run --sweep) into a threshold change of a SecurityProfile to
 // review: a table, the rule lines before and after, and with -o the
 // calibrated profile, which loads. A quorum rule is left alone.

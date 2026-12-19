@@ -210,7 +210,7 @@ func normalize(s string, depth int) (string, bool) {
 	for _, d := range dec.out {
 		b.WriteByte('\n')
 		b.WriteString(d)
-		// Fold decoded text once more (B184), within the same budget. The
+		// Fold decoded text once more, within the same budget. The
 		// folded reading is added, never put in place of the decoded text:
 		// nothing else carries the decoded text as written, and a fold can
 		// break a match on it (leetspeak turns the 7 of a base64-hidden
@@ -229,7 +229,7 @@ func normalize(s string, depth int) (string, bool) {
 // unescapeUnicode decodes the \uXXXX escapes of JSON, JavaScript and Python
 // (surrogate pairs joined) and the JavaScript \u{X...} form, anywhere in s:
 // a JSON value inside a tool result or prompt text can spell a word with
-// them (B184). An escape of a lone surrogate or of a control character
+// them. An escape of a lone surrogate or of a control character
 // other than tab and newline is kept as it is. It reports whether anything
 // was decoded.
 func unescapeUnicode(s string) (string, bool) {
@@ -513,7 +513,7 @@ func stripFormat(s string) (string, []string, bool) {
 
 func isASCIILetter(r rune) bool { return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' }
 
-// invisible reports a character stripFormat removes (B182): every
+// invisible reports a character stripFormat removes: every
 // Default_Ignorable_Code_Point (generated from the Unicode data into
 // unicode_tables.go; TestDefaultIgnorableTable keeps it in step with Go's
 // unicode tables), and the format characters (Cf) Unicode leaves out of that
@@ -837,7 +837,7 @@ const decodeTrim = "\"'`.,;:()[]{}<>"
 // decodeSeps split a token into the values a compact JSON document or a
 // data: URI holds ({"k":"<base64>"}, data:text/plain;base64,<base64>). None
 // of them is a base64, base32 or hex character, so a split never cuts a
-// payload (B184).
+// payload.
 const decodeSeps = "\"'`,;:()[]{}<>"
 
 func (d *decoder) add(s string) {
@@ -1028,7 +1028,7 @@ func mostlyPrintable(b []byte) bool {
 // keeping the higher score. Variant detections carry no spans (they index the
 // normalized text) and redacted content only ever comes from the original.
 //
-// The normalized copy is inspected like the original (B223): a failed call
+// The normalized copy is inspected like the original: a failed call
 // on it, or a part of it the plugin skipped, is a gap over the whole
 // original body (its offsets index the normalized text), so the route's
 // failure mode applies, and the original's detections still count. Ids the

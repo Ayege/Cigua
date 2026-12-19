@@ -107,7 +107,7 @@ func TestStatusNeedsAQueryOrApproverKey(t *testing.T) {
 	}
 }
 
-// B625: /readyz needs no key, so it says only ready or not and why, from a
+// /readyz needs no key, so it says only ready or not and why, from a
 // fixed list; the status facts never reach it, nor /healthz.
 func TestReadyzSaysOnlyReadyOrNot(t *testing.T) {
 	draining := make(chan struct{})

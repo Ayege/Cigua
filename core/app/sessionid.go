@@ -18,7 +18,7 @@ import (
 	"github.com/ayege/cigua/core/ports"
 )
 
-// Session identity (ADR-0044, B158). Flow state, plans, approvals and
+// Session identity (ADR-0044). Flow state, plans, approvals and
 // session-bound grants are kept per (agent, session id). A session id the
 // agent picks lets a hijacked agent start a clean session, so the id comes
 // from a source the agent does not control, in this order:
@@ -39,12 +39,12 @@ import (
 // {"alg":"HS256","kid":KEY,"typ":"cigua-session+jwt"}: the alg is checked
 // exactly and the type is explicit (RFC 8725 §3.1, §3.11). Its payload names
 // the agent (sub), the session (sid) and an expiry (exp). A sub-agent's
-// claim also names its parent (B235): act, the RFC 8693 (§4.1) actor
+// claim also names its parent: act, the RFC 8693 (§4.1) actor
 // claim, holds the parent's agent (sub) and session (sid), and txn, the
 // transaction id of OAuth Transaction Tokens, the root session. A nested
 // act names an earlier actor (the parent's parent, and so on). RFC 8693
 // calls earlier actors informational for access control; for flow control
-// they count (B303): untrusted content the root read must hold a
+// they count: untrusted content the root read must hold a
 // grandchild's call as it holds the child's. Each actor is checked as the
 // parent is, and a chain of more than maxClaimActors is refused, so no
 // actor is silently left out. txn is recorded, not read: it names no
@@ -177,7 +177,7 @@ func (s *SessionIdentity) Resolve(pol domain.AgentPolicy, agent string, in Sessi
 	return clientParent(out, pol, agent, in)
 }
 
-// clientParent applies the rule for a parent the client named (B235) to a
+// clientParent applies the rule for a parent the client named to a
 // session resolved from any source but a claim's act. It counts under
 // sessionSource client. In a gateway or key session it may count, for the
 // caller's own identity only, if that identity was recorded in it
@@ -331,7 +331,7 @@ func (s *SessionIdentity) verifyClaim(pol domain.AgentPolicy, agent, token strin
 // It may be another agent only when that agent's AgentPolicy names the
 // claim's key too, so the owners of both agents trust the hook that signed
 // it. An error names the act by its path in the claim (act, act.act, ...),
-// so a refused earlier actor does not read as the parent (B474).
+// so a refused earlier actor does not read as the parent.
 func checkClaimActor(act claimActor, pos int, agent, kid string, policyOf func(string) (domain.AgentPolicy, bool)) error {
 	if act.Sub == "" {
 		return claimError("%s names no agent (sub)", actPath(pos))

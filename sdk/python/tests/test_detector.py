@@ -101,7 +101,7 @@ class Grounded(Detector):
 
 
 def test_receives_the_largest_request_the_guard_sends():
-    # B508: the guard sends a window of at most 64 KiB, up to four times that
+    # The guard sends a window of at most 64 KiB, up to four times that
     # once normalized, and at most 64 KiB of grounding, the head of a longer
     # context; the server must take all of it, with room for attributes.
     window, grounding = 4 * 64 * 1024, 64 * 1024

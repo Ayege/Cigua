@@ -75,7 +75,7 @@ func TestTicketingChannels(t *testing.T) {
 		t.Errorf("jira lookup: %v", q)
 	}
 	// GitHub files the key in the body, not as a label: a repository does
-	// not gain a label per ticket (B323).
+	// not gain a label per ticket.
 	if c := calls["/repos/o/r/issues"]; c.auth != "Bearer t" || !strings.Contains(c.body["body"].(string), "exfil:1") ||
 		!strings.HasSuffix(c.body["body"].(string), "\n\n<!-- "+ghKey+" -->") || !slices.Equal(c.body["labels"].([]any), []any{"cigua"}) {
 		t.Errorf("github: %+v", c)

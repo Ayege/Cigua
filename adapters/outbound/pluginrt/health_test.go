@@ -73,7 +73,7 @@ func hungDetector(t *testing.T) (*GRPCDetectors, *hung) {
 }
 
 // waitDegraded waits until the liveness check that the timeouts started has
-// degraded the plugin (B226).
+// degraded the plugin.
 func waitDegraded(t *testing.T, g *GRPCDetectors, name string) {
 	t.Helper()
 	waitUntil(t, name+" to be degraded", func() bool { d := g.Degraded(); return len(d) == 1 && d[0] == name })
@@ -120,7 +120,7 @@ func (s *slow) Detect(ctx context.Context, _ *pluginv1.DetectRequest) (*pluginv1
 	}
 }
 
-// B226: load that slows a plugin past the detector deadline on small inputs
+// Load that slows a plugin past the detector deadline on small inputs
 // does not degrade it. Any caller can add load, and a degraded plugin is
 // skipped for every caller until a probe, so on a fail-open route that would
 // be a bypass for everyone. After DegradeAfter timeouts the guard checks
@@ -234,7 +234,7 @@ func TestCallerCancellationDoesNotDegradePlugin(t *testing.T) {
 }
 
 // A deadline of the caller's that ends before the detector's own says
-// nothing about the plugin (B85): a request deadline on the guard path, or
+// nothing about the plugin: a request deadline on the guard path, or
 // a `cigua bench` timeout, which sets no detector deadline. Only a timeout
 // at the detector's own deadline (ports.WithDetectorDeadline) counts.
 func TestCallerDeadlineDoesNotDegradePlugin(t *testing.T) {
@@ -266,7 +266,7 @@ func TestCallerDeadlineDoesNotDegradePlugin(t *testing.T) {
 	}
 }
 
-// B181 (S-PLG-5): failures are counted per cause. A plugin degrades when one
+// Failures are counted per cause. A plugin degrades when one
 // cause reaches DegradeAfter since the last success; a mix of causes that
 // each stay below it does not degrade, and causes the input picks are not
 // counted at all.
@@ -311,7 +311,7 @@ func TestPluginHealthCountsPerCause(t *testing.T) {
 	}
 }
 
-// B226: the liveness check decides what timeouts do. An answer restarts the
+// The liveness check decides what timeouts do. An answer restarts the
 // timeout count, so a slow plugin is never degraded by them; no answer
 // degrades it, unless a success came in while the check ran.
 func TestLivenessCheckDecidesTimeouts(t *testing.T) {
@@ -405,7 +405,7 @@ func TestUninspectedRepliesDoNotDegrade(t *testing.T) {
 	}
 }
 
-// B226: the plugin declares its input budget in Describe; maxInputBytes in
+// The plugin declares its input budget in Describe; maxInputBytes in
 // the plugin config overrides it. Timeouts on content past the budget do
 // not degrade the plugin.
 func TestDescribeDeclaresTheInputBudget(t *testing.T) {
@@ -538,7 +538,7 @@ func (c *countingClient) Detect(context.Context, *pluginv1.DetectRequest, ...grp
 	return nil, status.Error(c.code, "failed")
 }
 
-// B345: calls that are not live traffic (bench, red-team campaigns) do not
+// Calls that are not live traffic (bench, red-team campaigns) do not
 // count for or against a plugin's health, whatever way they fail: a bench run
 // that ends `unavailable` or with a bad reply must not degrade the plugin
 // live traffic uses, and a success of theirs must not restore one that live

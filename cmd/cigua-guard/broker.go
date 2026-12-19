@@ -23,7 +23,7 @@ func wireBroker(e *guard.Engine, endpoint, brokerID string, files credentials.TL
 		return errors.New("-broker needs -broker-id, -svid-cert, -svid-key and -svid-bundle (mTLS is required)")
 	}
 	// The certificate and the pinned broker id apply only to https: an
-	// http URL would send the mint requests in clear (B372).
+	// http URL would send the mint requests in clear.
 	if u, err := url.Parse(endpoint); err != nil || u.Scheme != "https" || u.Host == "" {
 		return errors.New("-broker must be an https URL (mTLS is required)")
 	}
@@ -38,7 +38,7 @@ func wireBroker(e *guard.Engine, endpoint, brokerID string, files credentials.TL
 	// Go's default transport with the guard's certificate, as the sink's
 	// client: HTTPS_PROXY and NO_PROXY apply (a CONNECT tunnel, so mTLS
 	// stays end to end with the broker), and HTTP/2 and the dial and idle
-	// timeouts are kept (B372).
+	// timeouts are kept.
 	hc := events.TLSClient(cfg)
 	hc.Timeout = brokerTimeout
 	// A mint request carries the caller's subject token, which a followed

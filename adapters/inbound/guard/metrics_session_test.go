@@ -45,7 +45,7 @@ func sample(t *testing.T, reg *prometheus.Registry, name string, labels map[stri
 	return 0, 0
 }
 
-// The approval and flow metrics (B248): the flow-control hit rate by mode,
+// The approval and flow metrics: the flow-control hit rate by mode,
 // approvals per session as two counters, and how long humans take to
 // decide. No series carries an agent or a session: sessions are counted
 // once each, by a hash the metrics keep in memory.
@@ -144,7 +144,7 @@ func (c *countingSeen) FirstSeen(ctx context.Context, agent, session string, now
 	return c.SessionSeenStore.FirstSeen(ctx, agent, session, now, ttl)
 }
 
-// B454: replicas with a shared store count a session once between them, and
+// Replicas with a shared store count a session once between them, and
 // ask the store once per session each, not on every call.
 func TestToolCallSessionsAreCountedOnceAcrossReplicas(t *testing.T) {
 	shared := &fakes.SessionsSeen{}
@@ -184,7 +184,7 @@ func TestToolCallSessionsAreCountedOnceAcrossReplicas(t *testing.T) {
 	}
 }
 
-// B454: a store error neither blocks the call nor counts the session twice.
+// A store error neither blocks the call nor counts the session twice.
 func TestToolCallSessionsSurviveAStoreError(t *testing.T) {
 	shared := &fakes.SessionsSeen{Err: errors.New("nats is down")}
 	reg := prometheus.NewRegistry()

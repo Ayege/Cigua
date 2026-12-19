@@ -38,8 +38,7 @@ type DecideToolCall struct {
 	// allowed once, otherwise a pending approval is requested. Nil: the
 	// verdict stays require_approval.
 	Approvals *ApproveToolCalls
-	// OnDecided, if set, is told of every tool call decided. For metrics
-	// (B248).
+	// OnDecided, if set, is told of every tool call decided. For metrics.
 	OnDecided func(ToolCallOutcome)
 }
 
@@ -135,7 +134,7 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 		in.Plan = &PlanInput{Tools: list(plan.Tools)}
 	}
 	facts := uc.Flow.Assess(ctx, ap, call)
-	// A write of untrusted values makes its location untrusted (B207).
+	// A write of untrusted values makes its location untrusted.
 	markErr := uc.Flow.MarkWritten(ctx, ap, call, facts)
 	cf.flow, cf.mode = facts, cmp.Or(ap.FlowMode, domain.FlowApprove)
 	in.Flow = newFlowInput(cf.mode, facts)
@@ -166,7 +165,7 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 	switch {
 	case errors.Is(markErr, errUnreadWrites):
 		// The files past the bound would not be marked, so dummy writes could
-		// hide the one that matters (B374).
+		// hide the one that matters.
 		v.Action = domain.ActionBlock
 		v.Reasons = append(v.Reasons, "flow control: this call's command line writes more files, or nests more launchers, than are read; blocked (fail closed)")
 	case markErr != nil:

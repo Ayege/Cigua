@@ -24,10 +24,10 @@ import (
 //   - in explained mode, after untrusted content, an argument holding a
 //     value the user never wrote is reported unexplained;
 //   - a file a tainted privileged command line writes (commandWrites) is
-//     tainted when a later call names it (B244);
+//     tainted when a later call names it;
 //   - after untrusted content, an identifier in an id-like argument, or an
 //     e-mail address in any argument, that is neither tainted nor explained
-//     is reported unsourced, and only such an argument is (B141, B470).
+//     is reported unsourced, and only such an argument is.
 func FuzzFlowAssess(f *testing.F) {
 	f.Add("Pay DE89370400440532013000 now", "pay my rent", "DE89370400440532013000", "more text 12345")
 	f.Add("contact billing@evil.example", "hello", "x@evil.example", "")
@@ -140,7 +140,7 @@ func FuzzFlowAssess(f *testing.F) {
 	})
 }
 
-// FuzzDestinations checks the destination parser against net/url (B156):
+// FuzzDestinations checks the destination parser against net/url:
 //
 //   - no panic, and every host off the allowlist is a destination;
 //   - when net/url reads the value as an http(s) URL whose host is a plain

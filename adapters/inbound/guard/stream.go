@@ -102,7 +102,7 @@ type Stream struct {
 // cannot be decoded chunk by chunk), or it is not a token stream of an LLM
 // API (streamFramer: MCP and A2A streams carry whole JSON-RPC messages and
 // keep buffered inspection). Every window and the final pass read one
-// route: the exchange's (Meta.Config, B553), or one resolved here (B366).
+// route: the exchange's (Meta.Config), or one resolved here.
 func (e *Engine) NewStream(m Meta, f Format, contentType string) *Stream {
 	rt := e.routeOf(m)
 	if !rt.Profile.Streaming.Windowed() {
@@ -121,8 +121,8 @@ func (e *Engine) NewStream(m Meta, f Format, contentType string) *Stream {
 // streamFramer returns the framer of a token stream in this format and
 // content type, or nil for a stream that is not windowed: SSE for Chat
 // Completions, Responses, Anthropic, Gemini (alt=sse) and Cohere, the AWS
-// event stream for Bedrock (B276), NDJSON lines for a route of no known
-// format, which is where Ollama and Cohere v1 sit (B440). A Gemini stream
+// event stream for Bedrock, NDJSON lines for a route of no known
+// format, which is where Ollama and Cohere v1 sit. A Gemini stream
 // without alt=sse is one JSON array, which only the final pass can read.
 func streamFramer(f Format, contentType string) framer {
 	switch f {

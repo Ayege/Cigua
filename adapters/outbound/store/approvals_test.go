@@ -289,7 +289,7 @@ func TestApprovalHasOneDecisionUnderConcurrentDeciders(t *testing.T) {
 }
 
 // The per-agent cap holds when requests race: the store checks and creates
-// in one step (B88).
+// in one step.
 func TestPendingCapHoldsUnderConcurrentRequests(t *testing.T) {
 	const rounds, parallel, limit = 200, 16, 3
 	ctx := context.Background()
@@ -314,7 +314,7 @@ func TestPendingCapHoldsUnderConcurrentRequests(t *testing.T) {
 	}
 }
 
-// Identical first calls sent at once share one pending approval (B88).
+// Identical first calls sent at once share one pending approval.
 func TestIdenticalFirstCallsShareOnePendingApproval(t *testing.T) {
 	const rounds, parallel = 200, 16
 	ctx := context.Background()

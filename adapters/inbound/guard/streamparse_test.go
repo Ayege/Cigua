@@ -191,7 +191,7 @@ func TestStreamUsageIsCountedOnce(t *testing.T) {
 	}
 }
 
-// B67: every token a provider reports counts for the budget and the cost:
+// Every token a provider reports counts for the budget and the cost:
 // prompt-cache reads and writes, thinking tokens, tool-use prompts, Ollama's
 // counts and Cohere's streamed usage. Counts a provider already includes in
 // another (Gemini cachedContentTokenCount, OpenAI cached and reasoning
@@ -272,7 +272,7 @@ func TestGeminiArrayStreamIsReadAsStream(t *testing.T) {
 
 	// On a route of no known format (a gateway path that hides the Gemini
 	// one) the chunks' shape says stream, as it does for SSE events: a key
-	// split over two chunks is read joined (B69). An array of other objects
+	// split over two chunks is read joined. An array of other objects
 	// is still a list of values.
 	const key = "AKIAIOSFODNN7EXAMPLE"
 	for _, c := range []struct {

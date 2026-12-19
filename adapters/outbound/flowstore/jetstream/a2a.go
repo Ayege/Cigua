@@ -12,7 +12,7 @@ import (
 )
 
 // A2ABindings is a ports.A2ABindingStore on a JetStream key-value bucket
-// (ADR-0048, B227), so every replica sees which identity owns an A2A
+// (ADR-0048), so every replica sees which identity owns an A2A
 // context or task.
 //
 // Keys, under the current HMAC key k:

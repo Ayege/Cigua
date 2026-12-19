@@ -1,6 +1,6 @@
 // Package keyfile holds the one rule for the white space around a key read
-// from a file, such as a mounted Secret: the guard's session keys (B483) and
-// the JetStream flow store's HMAC keys (B512) read their files through it.
+// from a file, such as a mounted Secret: the guard's session keys and
+// the JetStream flow store's HMAC keys read their files through it.
 package keyfile
 
 import "bytes"

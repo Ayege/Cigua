@@ -125,7 +125,7 @@ func (n *Notifier) Notify(_ context.Context, ch string, a domain.Alert) error {
 }
 
 // Feedback is an in-memory ports.FeedbackStore with the version check of
-// the port (B50).
+// the port.
 type Feedback struct {
 	mu    sync.Mutex
 	cases []domain.FeedbackCase

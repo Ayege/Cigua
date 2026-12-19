@@ -16,7 +16,7 @@ import (
 )
 
 // PluginStatus is what the guards say about the detector plugins that
-// answered them (B575): one ConfigMap, one key per plugin, the value a JSON
+// answered them: one ConfigMap, one key per plugin, the value a JSON
 // entry with the plugin's version, the ids and directions it declared in
 // Describe and when it last answered. The operator's policy review reads it
 // to tell a plugin that answers from one that is only configured, because it

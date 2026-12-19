@@ -198,7 +198,7 @@ func TestGuardPolicyReloadKeepsLastGood(t *testing.T) {
 			t.Fatalf("%s: rejected{reason=%s} = %v, want 1", tt.name, tt.reason, n)
 		}
 		// The refusal is on /v1/status as a reason code, with no file;
-		// /readyz, which needs no key, still says only "ready" (B625).
+		// /readyz, which needs no key, still says only "ready".
 		ready, status := readyAndStatus(t, g)
 		if ready != `{"status":"ready"}` {
 			t.Fatalf("%s: readyz %s", tt.name, ready)
@@ -327,7 +327,7 @@ type fixedClock struct{}
 
 func (fixedClock) Now() time.Time { return time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC) }
 
-// TestGuardRestartRefusesOlderPolicy (B232): with a policy state file the
+// TestGuardRestartRefusesOlderPolicy: with a policy state file the
 // newest signed_at loaded for each directory outlives the guard, at start
 // and on reload, so a guard restarted on an older, validly signed directory
 // refuses it as a rollback. A newer bundle still starts and raises the
@@ -393,7 +393,7 @@ func TestGuardRestartRefusesOlderPolicy(t *testing.T) {
 	}
 }
 
-// B480: the rollback marks are shared. A pod that starts later, with no state
+// The rollback marks are shared. A pod that starts later, with no state
 // file of its own, refuses a bundle older than the one any pod loaded; a
 // pod's reload counts the marks of the others; an older bundle written to
 // the directory never lowers the mark; and a mark that cannot be read or

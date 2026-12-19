@@ -76,7 +76,7 @@ type PluginsStatus struct {
 	IdentitiesPinned bool `json:"identities_pinned"`
 }
 
-// ReasonDraining is /readyz's reason from SIGTERM (B554). The reasons are a
+// ReasonDraining is /readyz's reason from SIGTERM. The reasons are a
 // fixed list (ADR-0074): no path, file name or error text reaches /readyz,
 // which answers without a key.
 const ReasonDraining = "draining"
@@ -84,7 +84,7 @@ const ReasonDraining = "draining"
 // readyz answers 200 "ready", or 503 "not_ready" with a reason code. A
 // refused policy reload keeps the guard ready: it still serves with the
 // bundles in effect, and failing every replica's readiness at once would
-// stop all traffic (ADR-0045). The policy facts are on /v1/status (B625).
+// stop all traffic (ADR-0045). The policy facts are on /v1/status.
 func (a *API) readyz(w http.ResponseWriter, _ *http.Request) {
 	select {
 	case <-a.Draining:

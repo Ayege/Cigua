@@ -11,8 +11,7 @@ import (
 )
 
 // SelectionUnresolved is the detector label of an id whose `detector: auto`
-// found no measured detector: every detector that reports the id counts
-// (B488).
+// found no measured detector: every detector that reports the id counts.
 const SelectionUnresolved = "unresolved"
 
 // The reasons a selection is resolved and reported.
@@ -23,7 +22,7 @@ const (
 )
 
 // selectionReport says what `detector: auto` chose: a log line, and the
-// cigua_detector_auto_selected gauge (B488). It is called each time a
+// cigua_detector_auto_selected gauge. It is called each time a
 // selection is resolved.
 type selectionReport struct {
 	mu      sync.Mutex

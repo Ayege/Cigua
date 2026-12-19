@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# The chart's PrometheusRule (B280, B450, B510, B505): none by default; with
+# The chart's PrometheusRule: none by default; with
 # prometheusRule.enabled it renders the guard alerts (with session store
 # errors, CiguaSessionStoreErrors, B505, and a playbook rate limit the flow
 # store could not check, CiguaPlaybookLimitUnavailable, B500), the operator's alerts on
 # posture findings it could not publish (CiguaPostureFindingsUnpublished) and
-# on a policy review that keeps failing (CiguaPolicyReviewFailing, B510) and,
+# on a policy review that keeps failing (CiguaPolicyReviewFailing) and,
 # unless prometheusRule.scoreDrift.enabled is false, the score-drift
 # recording rule and alert (CiguaDetectionScoreDrift). Every metric a rule
 # reads is one the binaries export (docs/reference/metrics.md, generated from

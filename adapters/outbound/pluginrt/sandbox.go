@@ -9,7 +9,7 @@ import (
 )
 
 // Sandbox bounds an image-based scanner that the local container runtime
-// runs (B177) or that runs as a Job in the cluster (JobScanners, B274), where
+// runs or that runs as a Job in the cluster (JobScanners), where
 // PidsLimit does not apply: the node's kubelet sets the pod's PID limit.
 // Empty fields take the defaults below; the scanner always runs without
 // capabilities, without new privileges and on a read-only root.

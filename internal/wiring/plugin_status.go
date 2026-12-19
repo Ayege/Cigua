@@ -9,7 +9,7 @@ import (
 )
 
 // PluginStatusEvery is how often a guard publishes what its detector plugins
-// answered (B575). The answers themselves are asked again every five minutes
+// answered. The answers themselves are asked again every five minutes
 // (pluginrt), so the operator reads a fresh entry for a plugin that answers
 // within PluginStatusMaxAge, and a stale one, from a plugin that stopped
 // answering or a guard that stopped, as a plugin that is only configured.

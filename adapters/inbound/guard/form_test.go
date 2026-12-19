@@ -43,7 +43,7 @@ func formFile(name, filename, contentType, data string, extra ...string) string 
 // png is the start of a PNG file: binary, so never inspected as text.
 const png = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
 
-// B150: form bodies are split into what the upstream reads. Every text field
+// Form bodies are split into what the upstream reads. Every text field
 // and text file is inspected decoded; binary files go to the extractors.
 func TestFormBodiesAreSplit(t *testing.T) {
 	transcribe := "/v1/audio/transcriptions"
@@ -78,7 +78,7 @@ func TestFormBodiesAreSplit(t *testing.T) {
 	}
 }
 
-// B150: binary uploads, a multipart file or a raw octet-stream body, become
+// Binary uploads, a multipart file or a raw octet-stream body, become
 // parts for the extractors and are never inspected as text. Without an
 // extractor they are unresolved and follow the multimodal policy (flag in
 // prompts); with one, the extracted text is inspected.
@@ -122,7 +122,7 @@ func TestBinaryUploadsGoToTheExtractors(t *testing.T) {
 	}
 }
 
-// B360: bytes that are not valid UTF-8 are still text to a lenient reader
+// Bytes that are not valid UTF-8 are still text to a lenient reader
 // (Go's encoding/json, WHATWG TextDecoder, Python's errors="replace" read a
 // bad byte as U+FFFD), so text with bad bytes in it, or bytes of no binary
 // format, reach the detectors. A binary format a sniffer knows (an image)
@@ -136,7 +136,7 @@ func TestTextWithInvalidUTF8IsInspected(t *testing.T) {
 		{"text padded with bad bytes", "/upload", "", strings.Repeat("\xff", 40) + canary},
 		{"JSON string padded with bad bytes", "/upload", "", "\"" + strings.Repeat("\xa7", 40) + canary + "\""},
 		{"octet-stream of no known format", "/upload", "application/octet-stream", "\x00\x01\x02\x03\x08\x12" + canary + "\x00\x1a"},
-		// B435: a declared image type its bytes are not hides no text.
+		// A declared image type its bytes are not hides no text.
 		{"image/png of no known format", "/upload", "image/png", strings.Repeat("\xff\x00", 20) + canary},
 		{"multipart image/png of no known format", "/upload", mpType, multipartBody(formFile("file", "a.png", "image/png", strings.Repeat("\xff\x00", 20)+canary))},
 		{"urlencoded value with a bad byte", "/upload", formURLEncoded, "prompt=%A7" + url.QueryEscape(canary)},
@@ -159,7 +159,7 @@ func TestTextWithInvalidUTF8IsInspected(t *testing.T) {
 
 // TestIsText: text is at least 90% printable characters and white space,
 // counted in characters, with a byte that is not UTF-8 one character that
-// is not printable (B360).
+// is not printable.
 func TestIsText(t *testing.T) {
 	for _, c := range []struct {
 		name, in string
@@ -204,7 +204,7 @@ func BenchmarkIsText(b *testing.B) {
 	}
 }
 
-// B150 (SEC-04): form bodies are bounded, and one the guard cannot split the
+// Form bodies are bounded, and one the guard cannot split the
 // way the upstream does is refused whatever the failure mode.
 func TestFormBodyBudgetsAndRefusals(t *testing.T) {
 	fields := func(n int) string {
@@ -267,7 +267,7 @@ func printable(b []byte) bool {
 	return true
 }
 
-// FuzzUpload (SEC-03, B150): the upload parsers never panic, and a value that
+// FuzzUpload (SEC-03): the upload parsers never panic, and a value that
 // a standard-library reader finds in a form (url.ParseQuery for urlencoded,
 // multipart.Reader for multipart) reaches a detector unless the body is
 // refused. The oracle never uses the code under test.
@@ -284,7 +284,7 @@ func FuzzUpload(f *testing.F) {
 		switch {
 		case mt != formURLEncoded && !strings.HasPrefix(mt, "multipart/") && bytes.HasPrefix(body, []byte{0xFF, 0xFE}) && !bytes.HasPrefix(body, []byte{0xFF, 0xFE, 0, 0}):
 			// UTF-16 LE text after its byte order mark, as utf16.Decode reads
-			// it (B361); one that starts like JSON is refused.
+			// it; one that starts like JSON is refused.
 			units := make([]uint16, (len(body)-2)/2)
 			for i := range units {
 				units[i] = uint16(body[2+2*i]) | uint16(body[3+2*i])<<8
@@ -362,7 +362,7 @@ func wide(s string, width int, big, bom bool) string {
 }
 
 // wideEncoding is the one reading of the encoding for requests (wideText,
-// B361) and replies (claimsJSON, B144): json.detect_encoding's table, with
+// B361) and replies (claimsJSON): json.detect_encoding's table, with
 // Jackson's reading of a body of two or three bytes.
 func TestWideEncoding(t *testing.T) {
 	for _, c := range []struct {
@@ -395,7 +395,7 @@ func TestWideEncoding(t *testing.T) {
 	}
 }
 
-// B361: Python's json.loads (json.detect_encoding) and Jackson read a body
+// Python's json.loads (json.detect_encoding) and Jackson read a body
 // in UTF-16 or UTF-32, told by a byte order mark or by NUL bytes at the
 // start, as a JSON document. The guard does not read that structure, so
 // such a request that starts like JSON is refused on every path, as a reply

@@ -25,7 +25,7 @@ import (
 
 var _ k8s.PolicyReviewer = CoverageFiles{}
 
-// B308, ADR-0018 item 3: the operator rates the policy objects in the policy
+// ADR-0018 item 3: the operator rates the policy objects in the policy
 // namespaces with the code `cigua coverage` runs and publishes the gaps
 // (CG-POS-020, CG-POS-021) and the settings that weaken protection
 // (CG-POS-028) in the PolicyReports, each on the object it is about. Objects
@@ -120,7 +120,7 @@ func hasResult(rs []map[string]any, policy, kind, name, prefix string) bool {
 	return false
 }
 
-// B458: the CLI, the guard and the operator find Bench scorecards in one
+// The CLI, the guard and the operator find Bench scorecards in one
 // order, the one they find the plugin index in: an explicit path, then
 // $CIGUA_SCORECARDS, then the working directory's copy, then the image's.
 // The index and the scorecards then come from the same place.

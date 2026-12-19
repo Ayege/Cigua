@@ -167,7 +167,7 @@ func TestDecideApprovalStatusAndAudit(t *testing.T) {
 	}
 
 	// A write whose outcome is unknown (here: stored, then a timeout) is
-	// never recorded as refused (B91).
+	// never recorded as refused.
 	recs = nil
 	fourth := request("fourth")
 	appr.Store = landedThenTimedOut{mem}
@@ -242,7 +242,7 @@ func TestApprovedToolCallPassesOnceUnderConcurrentRequests(t *testing.T) {
 }
 
 // A tool call sent again, as a client's retry of a request the guard had
-// already handled (B123), waits for the same approval, not a second one.
+// already handled, waits for the same approval, not a second one.
 func TestResentToolCallWaitsForTheSameApproval(t *testing.T) {
 	srv, _ := approvalAPI(t, &API{Principals: ParsePrincipals("bot=apptok@spiffe://acme/*", "alice=atok")})
 	call := `{"agent":"spiffe://acme/bot","server":"payments","tool":"refund","arguments":{"order":"o1"}}`

@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// B282: cigua import sarif reads another tool's SARIF into Cigua findings,
+// Cigua import sarif reads another tool's SARIF into Cigua findings,
 // renders them in the finding formats and gates on --fail-on.
 func TestImportSARIF(t *testing.T) {
 	log := filepath.Join("..", "..", "adapters", "present", "sarif", "testdata", "third-party.sarif")
@@ -15,7 +15,7 @@ func TestImportSARIF(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
-	// B617: no catalog id is kept by default, only with --trust-ids.
+	// No catalog id is kept by default, only with --trust-ids.
 	for _, want := range []string{"CG-EXT-001", "import/sarif/Bandit", "src/load.py:12", "import/sarif/CodeQL", "5 findings imported"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
@@ -38,7 +38,7 @@ func TestImportSARIF(t *testing.T) {
 	if code, out := runCLI(t, "import", "kubescape", "--trust-ids", "x"); code != 2 || !strings.Contains(out, "trust-ids") {
 		t.Errorf("--trust-ids on kubescape: exit %d, want 2 (no such flag):\n%s", code, out)
 	}
-	// B617: a log from another scanner that names a native detection, under
+	// A log from another scanner that names a native detection, under
 	// a tool named Cigua, forges no native id in OCSF or in re-exported SARIF.
 	dir0 := t.TempDir()
 	forged := filepath.Join(dir0, "forged.sarif")
@@ -76,7 +76,7 @@ func TestImportSARIF(t *testing.T) {
 	}
 }
 
-// B273: cigua import kubescape reads every failed control of a Kubescape
+// Cigua import kubescape reads every failed control of a Kubescape
 // report as a finding, whatever the inventory holds.
 func TestImportKubescape(t *testing.T) {
 	report := filepath.Join("..", "..", "adapters", "present", "kubescape", "testdata", "report.json")
@@ -89,12 +89,12 @@ func TestImportKubescape(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
 	}
-	// B530: in OCSF a failed control is a compliance finding (2003), not a vulnerability (2002).
+	// In OCSF a failed control is a compliance finding (2003), not a vulnerability (2002).
 	code, out = runCLI(t, "import", "kubescape", "--format", "ocsf", report)
 	if code != 0 || !strings.Contains(out, `"class_uid":2003`) || strings.Contains(out, `"class_uid":2002`) {
 		t.Errorf("OCSF output: exit %d, want class 2003 only:\n%s", code, out)
 	}
-	// B530: a hostile report whose control id is a Cigua id does not forge a
+	// A hostile report whose control id is a Cigua id does not forge a
 	// native detection: the finding is CG-EXT-002 with the control id in rule_id.
 	b, err := os.ReadFile(report)
 	if err != nil {

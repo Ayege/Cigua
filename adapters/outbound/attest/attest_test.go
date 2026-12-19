@@ -88,7 +88,7 @@ func TestModelSigning(t *testing.T) {
 	}
 }
 
-// B399: a model that does not match its signature fails with the files that
+// A model that does not match its signature fails with the files that
 // differ from the signed resources, named and quoted: modified, added and
 // removed, at most maxNamed of each.
 func TestVerifyModelNamesTheFilesThatDiffer(t *testing.T) {

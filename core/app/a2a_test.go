@@ -48,7 +48,7 @@ func (s *memBindings) Get(_ context.Context, ref domain.A2ARef, now time.Time) (
 	return b, ok && b.ActiveAt(now), nil
 }
 
-// TestA2ABindingsRefuseAnotherIdentity (B209): a context or task is bound to
+// TestA2ABindingsRefuseAnotherIdentity: a context or task is bound to
 // the identity that first used it; another identity's use is a conflict.
 func TestA2ABindingsRefuseAnotherIdentity(t *testing.T) {
 	ctx := context.Background()
@@ -105,7 +105,7 @@ func TestA2ABindingsRefuseAnotherIdentity(t *testing.T) {
 	}
 }
 
-// TestA2ABindingsPerSession (B236): a PerSession caller owns only what it
+// TestA2ABindingsPerSession: a PerSession caller owns only what it
 // bound in its own session; an identity-wide caller of the same identity
 // still owns it, and a PerSession caller without a session binds nothing.
 func TestA2ABindingsPerSession(t *testing.T) {

@@ -131,14 +131,14 @@ func capSegments(segs []domain.ExtractedSegment, max int64) ([]domain.ExtractedS
 // signedTypes are the image types whose files always start with a
 // signature http.DetectContentType reads, under their names and the aliases
 // clients still send: bytes declared as one that do not sniff as it are not
-// that format, whatever the label says (B435).
+// that format, whatever the label says.
 var signedTypes = map[string]bool{
 	"image/png": true, "image/x-png": true, "image/jpeg": true, "image/jpg": true, "image/pjpeg": true,
 	"image/gif": true, "image/webp": true, "image/bmp": true, "image/x-bmp": true, "image/x-ms-bmp": true,
 }
 
 // utf8BOM starts a UTF-8 file some editors and exporters write; the sniffer
-// reads text after it as plain, whatever the text is (B400).
+// reads text after it as plain, whatever the text is.
 var utf8BOM = []byte("\xef\xbb\xbf")
 
 // SniffMediaType returns the media type of data. The sniffed type wins over
@@ -147,7 +147,7 @@ var utf8BOM = []byte("\xef\xbb\xbf")
 // declaration refines it (ZIP-based Office files, plain text formats), or
 // names a binary format the sniffer cannot verify (HEIC, FLAC). Bytes of no
 // format the sniffer knows, declared as one it does verify (signedTypes),
-// are application/octet-stream: the label hides nothing (B435).
+// are application/octet-stream: the label hides nothing.
 func SniffMediaType(data []byte, declared string) string {
 	sniffed := baseType(http.DetectContentType(bytes.TrimPrefix(data, utf8BOM)))
 	declared = baseType(declared)
@@ -164,7 +164,7 @@ func SniffMediaType(data []byte, declared string) string {
 	case "text/html":
 		// A file declared plain text whose bytes are HTML is HTML: a reader
 		// renders it and an extractor that reads HTML finds its hidden
-		// elements (B400).
+		// elements.
 		if declared == "text/plain" {
 			return sniffed
 		}

@@ -52,7 +52,7 @@ func sourceNames(in app.CoverageInput) map[string]bool {
 	return m
 }
 
-// B448: a shadow detector (ADR-0035) never decides, so it is no coverage;
+// A shadow detector (ADR-0035) never decides, so it is no coverage;
 // the guard leaves it out (DetectorSources), and so do the operator's review
 // and `cigua coverage`.
 func TestCoverageInputsLeaveShadowDetectorsOut(t *testing.T) {
@@ -73,7 +73,7 @@ func TestCoverageInputsLeaveShadowDetectorsOut(t *testing.T) {
 	}
 }
 
-// B452: the review rates a plugin that answers from one that is only
+// The review rates a plugin that answers from one that is only
 // configured. A Detector plugin the probe reaches is rated on what it says
 // (version, directions); one it does not reach, or that is not asked, is
 // configured only, and so is a scanner of the plugins file, which cannot be

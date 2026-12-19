@@ -99,7 +99,7 @@ func Directions() []Direction {
 func (d Direction) Valid() bool { return slices.Contains(Directions(), d) }
 
 // ParseDirection returns s as a Direction, or an ErrInvalid refusal that
-// names the four directions when s is none of them, spelled exactly (B444).
+// names the four directions when s is none of them, spelled exactly.
 func ParseDirection(s string) (Direction, error) { return parseName("direction", s, Directions()) }
 
 // Protocol is the application protocol carrying the content.
@@ -115,7 +115,7 @@ const (
 func Protocols() []Protocol { return []Protocol{ProtocolLLMChat, ProtocolMCP, ProtocolA2A} }
 
 // ParseProtocol returns s as a Protocol, or an ErrInvalid refusal that names
-// the three protocols when s is none of them, spelled exactly (B509).
+// the three protocols when s is none of them, spelled exactly.
 func ParseProtocol(s string) (Protocol, error) { return parseName("protocol", s, Protocols()) }
 
 // parseName returns s when it is one of names, spelled exactly, or an

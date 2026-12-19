@@ -396,7 +396,7 @@ func auditRec(action string) domainAuditRecord {
 	return domainAuditRecord{Time: fixedNow, Actor: "cigua-broker", Action: action, Subject: "spiffe://acme/agent", Detail: map[string]string{"audience": "a"}}
 }
 
-// B524: a secret or token read from a file loses only the ASCII white space
+// A secret or token read from a file loses only the ASCII white space
 // around it (keyfile.Trim). strings.TrimSpace also strips U+00A0 or U+3000,
 // which would shorten a client secret that ends in such a character and make
 // the token exchange fail.

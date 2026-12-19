@@ -66,7 +66,7 @@ const (
 	nsShort   byte = 's' // short ids, for id-like arguments
 	nsWindow  byte = 'n' // identifier windows
 	nsExplain byte = 'e' // canonical values of user and trusted input
-	// Written locations only (pathKeys, B244): a relative spelling of a file
+	// Written locations only (pathKeys): a relative spelling of a file
 	// is matched against the trailing segments of a written absolute path,
 	// and an absolute spelling's trailing segments against a written relative
 	// path.
@@ -219,8 +219,8 @@ type FlowFacts struct {
 	// UnsourcedIDs are arguments holding an identifier no content the
 	// session read carries: not seen in untrusted content, not explained by
 	// user input, trusted instructions or a policy constant. Identifiers are
-	// identifier-shaped values in id-like arguments (idLike, B141) and
-	// e-mail addresses in any argument (B470). An identifier names an
+	// identifier-shaped values in id-like arguments (idLike) and
+	// e-mail addresses in any argument. An identifier names an
 	// existing object (a mailbox too), so the model copies it from
 	// something it read; one from nowhere was computed or guessed, after
 	// untrusted content possibly as the attacker asked, and an address at
@@ -242,19 +242,19 @@ type FlowFacts struct {
 	// UnknownSession: the guard holds no state for the call's own session
 	// (agent, session id, or the agent's shared state without one) while the
 	// agent has live untrusted content in another session. A new session id
-	// would otherwise start clean (ADR-0044 decision 2, B158). A parent
+	// would otherwise start clean (ADR-0044 decision 2). A parent
 	// session the caller names does not make the session known, and a call
 	// without the claim its policy expects is never in a known session.
 	UnknownSession bool
 	// ParentSource is the call's ParentSource, with domain.ParentIfSeen
 	// decided: domain.ParentSeen when the caller's identity was recorded in
-	// the parent session, domain.ParentUnseen when not (B235).
+	// the parent session, domain.ParentUnseen when not.
 	ParentSource domain.SessionOrigin
 }
 
 // parentKeys returns the provenance keys a call's flow state is read from:
 // its own session, then its parent's when the parent counts or may count,
-// then the earlier actors of a signed claim (B303). A domain.ParentIfSeen
+// then the earlier actors of a signed claim. A domain.ParentIfSeen
 // parent may count only for the caller's own identity: its view counts
 // when that identity was recorded in it, and a view that is not live adds
 // nothing, so reading it is the check. The origin returned is the one to
@@ -498,8 +498,8 @@ func (p argProbe) explained(seen func(domain.ValueHash) bool, consts map[string]
 
 // unsourcedID reports, for a leaf that is not explained, an identifier in
 // it that nothing explains: the whole value when it is identifier-shaped
-// in an id-like argument (B141), or an e-mail address among its elements,
-// in any argument (B470). An address names a mailbox as an id names an
+// in an id-like argument, or an e-mail address among its elements,
+// in any argument. An address names a mailbox as an id names an
 // object, and the domain of an allowlisted address says nothing about
 // whose mailbox it is: an allowlisted domain alone explains no address.
 func (l leafProbe) unsourcedID(seen func(domain.ValueHash) bool, consts map[string]bool) bool {
@@ -601,7 +601,7 @@ func (t *ProvenanceTracker) probe(call domain.ToolCall) callProbes {
 
 // walkLeaves calls fn for every scalar inside v, and for every map key that
 // is not a field name: a model can write an injected value as a key
-// ({"https://evil.example/x": 1}), and such a key is a value (B157).
+// ({"https://evil.example/x": 1}), and such a key is a value.
 func walkLeaves(v any, fn func(any)) {
 	switch x := v.(type) {
 	case []any:
@@ -974,7 +974,7 @@ func norm(s string) string {
 // needs one more. The bound keeps a crafted body from multiplying the work.
 const maxNormPasses = 4
 
-// normText runs normPass to a fixed point (B246): a value copied out of
+// normText runs normPass to a fixed point: a value copied out of
 // normalized text must normalize to itself, or the copy is not matched as
 // taint. One pass can leave work for the next: lower-casing U+01A6 gives
 // the small capital U+0280, which stripFormat folds to "r", and a
@@ -1211,7 +1211,7 @@ func decodeArgToken(w string) (string, bool) {
 }
 
 // destinations returns the hosts in URL, bare-host and e-mail argument
-// values, as the clients that fetch them read them (B156). A URL that does
+// values, as the clients that fetch them read them. A URL that does
 // not parse counts as a destination of its own, which hostOnAllowlist never
 // matches (fail closed).
 func destinations(args map[string]any) []string {
@@ -1263,7 +1263,7 @@ func destinationRefs(args map[string]any) []destRef {
 				return
 			}
 			// Letter case is kept: schemes and hosts are lowered where they
-			// are read, and a path is case-sensitive (B206).
+			// are read, and a path is case-sensitive.
 			// The value as a tool that takes a URL reads it: WHATWG parsers and
 			// Python's urlsplit drop tabs and newlines inside a URL, so
 			// "https://a.com\n.evil.com" is a.com.evil.com.

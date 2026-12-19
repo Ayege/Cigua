@@ -10,7 +10,7 @@ import (
 	"github.com/ayege/cigua/core/ports/fakes"
 )
 
-// B174 (S-LOG-1): request values are capped where they enter a record. One
+// Request values are capped where they enter a record. One
 // test per sink in the core: findings, decision events, the audit trail and
 // the credential broker's audit records.
 

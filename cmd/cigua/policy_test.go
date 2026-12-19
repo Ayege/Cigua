@@ -86,7 +86,7 @@ func TestPolicyDirNeedsSignatureOrFlag(t *testing.T) {
 	}
 }
 
-// TestPolicyTestThreshold (B295): `cigua policy test --threshold` fails when
+// TestPolicyTestThreshold: `cigua policy test --threshold` fails when
 // the policy lines covered fall below it; --coverage lists each file.
 func TestPolicyTestThreshold(t *testing.T) {
 	// One rule its test evaluates and one it never reaches.
@@ -111,7 +111,7 @@ func TestPolicyTestThreshold(t *testing.T) {
 	}
 }
 
-// B394: a passing test's line is "PASS package.name", with no trailing space
+// A passing test's line is "PASS package.name", with no trailing space
 // where a failing test's error would go.
 func TestPolicyTestLinesHaveNoTrailingSpace(t *testing.T) {
 	dir := filepath.Join("..", "..", "adapters", "outbound", "opa", "testdata", "coverage")
@@ -126,7 +126,7 @@ func TestPolicyTestLinesHaveNoTrailingSpace(t *testing.T) {
 	}
 }
 
-// B401: the help names --policy-dir's argument DIR, as cigua scan does, not
+// The help names --policy-dir's argument DIR, as cigua scan does, not
 // the flag package's generic "value".
 func TestPolicyTestHelpNamesTheDirectory(t *testing.T) {
 	if _, out := runCLI(t, "policy", "test", "-h"); !strings.Contains(out, "-policy-dir DIR") {

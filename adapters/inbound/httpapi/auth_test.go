@@ -116,7 +116,7 @@ func TestLockedAPIRefusesCallsButAnswersHealth(t *testing.T) {
 	}
 }
 
-// B554: from SIGTERM (Draining closed) /readyz answers 503 "not_ready"
+// From SIGTERM (Draining closed) /readyz answers 503 "not_ready"
 // with reason "draining", so a load balancer that probes it rather than
 // following the endpoints stops sending calls during the drain delay.
 func TestReadyzAnswers503WhileDraining(t *testing.T) {
@@ -175,7 +175,7 @@ func TestOnlyApproverKeysDecideApprovals(t *testing.T) {
 
 // Security-critical code §3: the principal kinds have disjoint rights. An
 // approver key decides approvals; it cannot scan or make a tool call as an
-// agent, bound or not (B163).
+// agent, bound or not.
 func TestApproverKeysCannotActAsAgents(t *testing.T) {
 	srv, _ := approvalAPI(t, &API{Principals: ParsePrincipals("bot=apptok@spiffe://acme/*", "alice=atok,team=ttok@spiffe://acme/*")})
 	call := `{"agent":"spiffe://acme/bot","server":"s","tool":"lookup","arguments":{}}`
@@ -199,7 +199,7 @@ func TestApproverKeysCannotActAsAgents(t *testing.T) {
 }
 
 // A token in two lists would resolve by list order, so an agent's key could
-// also be an approver key (B164, and with it self-approval, B161).
+// also be an approver key (and with it self-approval).
 func TestCheckPrincipalsRefusesSharedTokens(t *testing.T) {
 	if err := CheckPrincipals(ParsePrincipals("bot=same@spiffe://acme/*", "alice=atok")); err != nil {
 		t.Fatalf("distinct tokens: %v", err)
@@ -229,7 +229,7 @@ func TestKeyBoundToAgents(t *testing.T) {
 	if code, _ := do(t, srv, "POST", "/v1/toolcall", "anytok", call("spiffe://other/admin")); code != 200 {
 		t.Fatalf("an unbound key may name any agent: %d", code)
 	}
-	// B192: a bound key's pattern matches only valid SPIFFE ids, so a dot
+	// A bound key's pattern matches only valid SPIFFE ids, so a dot
 	// segment, trailing slash or percent-encoding cannot reach another id.
 	for _, agent := range []string{"spiffe://acme/bot/../../other/admin", "spiffe://acme/bot/", "spiffe://acme/%2e%2e/x", ""} {
 		if code, _ := do(t, srv, "POST", "/v1/toolcall", "apptok", call(agent)); code != http.StatusForbidden {
@@ -238,7 +238,7 @@ func TestKeyBoundToAgents(t *testing.T) {
 	}
 }
 
-// B401, B460: a key bound to one literal identity acts as that identity
+// A key bound to one literal identity acts as that identity
 // when the caller names none, on /v1/toolcall, /v1/scan/message and
 // /v1/plans as on /v1/scan. A key bound to a pattern names no single
 // identity, so an empty agent stays refused.
@@ -363,7 +363,7 @@ func TestRuntimeGrants(t *testing.T) {
 	}
 }
 
-// B560: lifting the runtime quarantine of an agent that an AgentQuarantine
+// Lifting the runtime quarantine of an agent that an AgentQuarantine
 // made by hand still holds is audited as the end of one entry, not as a
 // release, and the reply says the agent is still quarantined.
 func TestReleaseWhileAHandMadeQuarantineHoldsIsNotARelease(t *testing.T) {

@@ -102,7 +102,7 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 // profileInput is the runtime rule's profile, the typed ProfileInput as a
-// map. The runtime input is not typed yet (B140) and is built on every
+// map. The runtime input is not typed yet and is built on every
 // inspection, so the map is built straight from the profile, without the
 // typed value in between; TestProfileInputMatchesItsType keeps the two the
 // same.
@@ -126,7 +126,7 @@ func profileInput(p domain.Profile, d domain.Direction) map[string]any {
 }
 
 // stringsToAny converts ss for a Rego input. It never returns nil: a nil
-// slice reaches Rego as null, not as an empty list (B395).
+// slice reaches Rego as null, not as an empty list.
 func stringsToAny(ss []string) []any {
 	out := make([]any, len(ss))
 	for i, s := range ss {

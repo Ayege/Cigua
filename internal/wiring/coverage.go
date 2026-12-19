@@ -22,7 +22,7 @@ import (
 // CoverageFiles name what a configuration is rated against (ADR-0018): the
 // deployed plugins file, the plugin index that says which ids each plugin
 // covers, and the directory of Bench scorecards. `cigua coverage` and the
-// operator's policy review (B308) both read them, so they rate the same.
+// operator's policy review both read them, so they rate the same.
 type CoverageFiles struct {
 	// Plugins is the deployed plugins file (detectors, scanners,
 	// extractors). Empty: a default file in the working directory, else the
@@ -36,17 +36,17 @@ type CoverageFiles struct {
 	Scorecards string
 	// Probe asks a Detector plugin of the plugins file whether it answers
 	// (ProbeDetector, or a stand-in). Nil: nothing is asked, and no
-	// configured plugin counts as coverage (B452).
+	// configured plugin counts as coverage.
 	Probe func(ctx context.Context, sp pluginrt.PluginSpec) (ports.DetectorRef, error)
 	// Published returns what the guards say their plugins answered, by
 	// plugin name, fresh ones only (kubestate.PluginStatus.Read). A plugin
 	// that Probe could not ask, or that did not answer, is rated on its
 	// entry here, when it has one: the operator cannot call the chart's
-	// plugins, but the guards can (B575). Nil: no claim is read.
+	// plugins, but the guards can. Nil: no claim is read.
 	Published func(ctx context.Context) (map[string]ports.DetectorAnswer, error)
 	// NoReasoningBinding says the guard runs with -reasoning-bind=false
 	// (read from its GET /v1/status, ADR-0074): CG-AG-009 then has no
-	// control (B247). False: the guard's default, binding on.
+	// control. False: the guard's default, binding on.
 	NoReasoningBinding bool
 }
 
@@ -90,7 +90,7 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 		}
 	}
 	extractors := 0
-	var live []pluginrt.PluginSpec // detectors that decide: shadows never do (ADR-0035, B448)
+	var live []pluginrt.PluginSpec // detectors that decide: shadows never do (ADR-0035)
 	for _, p := range cfg.Plugins {
 		switch {
 		case p.Kind == "Extractor":
@@ -114,7 +114,7 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 	// Each live detector plugin is asked whether it answers: one that does
 	// is rated on what it says (version, detection ids, directions), as the
 	// guard counts it; one that does not, or that is not asked, is
-	// configured only (B452).
+	// configured only.
 	answers := f.probe(ctx, live)
 	for i, p := range live {
 		for _, e := range index {
@@ -148,15 +148,14 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 		in.Deterministic["CG-AG-001"] = "flow (ADR-0016)"
 	}
 	// The guard binds encrypted reasoning items by default (-reasoning-bind,
-	// B208, ADR-0049); a guard that reports it off has no control for the
-	// id (B247).
+	// ADR-0049); a guard that reports it off has no control for the
+	// id.
 	if f.NoReasoningBinding {
 		in.Unresolved["CG-AG-009"] = "the guard runs with -reasoning-bind=false: encrypted reasoning items are not bound"
 	} else {
 		in.Deterministic["CG-AG-009"] = "reasoning binding (guard)"
 	}
-	// The guard reports provider-held history to a profile that lists it
-	// (B25).
+	// The guard reports provider-held history to a profile that lists it.
 	in.Deterministic[domain.DetectionProviderHistory] = "provider-held history (guard)"
 	for _, gp := range b.GatewayPolicies {
 		if gp.Spec.MCPAuth != nil {
@@ -261,8 +260,7 @@ var imageDir = imageRoot
 // PluginIndexDefault and ScorecardDirDefault state the lookups of
 // PluginIndexPath and ScorecardDir for flag help. A flag with such a default
 // is left empty and resolved when it is used, so its help, and the
-// reference generated from it, do not depend on the working directory
-// (B453).
+// reference generated from it, do not depend on the working directory.
 const (
 	PluginIndexDefault  = "plugins/index.yaml in the working directory, else the image's " + imageRoot + "/plugins/index.yaml"
 	ScorecardDirDefault = "$CIGUA_SCORECARDS, else bench/scorecards in the working directory, else the image's " + imageRoot + "/scorecards"
@@ -280,7 +278,7 @@ func PluginIndexPath(explicit string) string {
 // directory, the copy in the Cigua image; "" when there is none. It looks
 // where PluginIndexPath does, in the same order, so the scorecards come from
 // where the index does; the CLI (coverage, ci, ui), the guard and the
-// operator all use it (B458).
+// operator all use it.
 func ScorecardDir(explicit string) string {
 	return lookup(explicit, true, os.Getenv("CIGUA_SCORECARDS"), filepath.Join("bench", "scorecards"), filepath.Join(imageDir, "scorecards"))
 }

@@ -19,7 +19,7 @@ subjects:
   - {kind: ServiceAccount, name: cigua-operator, namespace: {{ .Release.Namespace }}}
 ---
 # The guard ConfigMap and the leader-election lease live in the release
-# namespace: the operator gets them there only, not cluster-wide (B217).
+# namespace: the operator gets them there only, not cluster-wide.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -169,11 +169,11 @@ spec:
             {{- end }}
             {{- if .Values.guard.enabled }}
             # The guards' plugins file: the policy review rates coverage with
-            # the detectors and extractors they run (B308).
+            # the detectors and extractors they run.
             - --plugins=/etc/cigua/plugins/plugins.yaml
             {{- if eq .Values.guard.state "kubernetes" }}
             # The plugins the operator cannot call itself are rated on what
-            # the guards published here (B575).
+            # the guards published here.
             - --plugin-status=cigua-plugin-status
             {{- end }}
             {{- end }}

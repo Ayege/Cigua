@@ -79,7 +79,7 @@ func TestCollectBoundsConcurrencyAndRunsEveryCall(t *testing.T) {
 	}
 }
 
-// B44: every backend sends long text in overlapping chunks of at most its
+// Every backend sends long text in overlapping chunks of at most its
 // per-request limit, in characters and never splitting one, sees a payload
 // that straddles a chunk boundary, and fails without a call past the cap.
 func TestBackendsChunkLongInput(t *testing.T) {

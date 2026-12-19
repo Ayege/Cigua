@@ -51,15 +51,14 @@ func (c *FeedbackCase) Transition(to FeedbackStatus) error {
 }
 
 // FeedbackApproval is one reviewer's accept of a case that needs more
-// than one (B281).
+// than one.
 type FeedbackApproval struct {
 	Reviewer string
 	At       time.Time
 }
 
 // FeedbackQuorum is how many different reviewers, none of them the
-// reporter, must accept a case before it counts, and why more than one
-// (B281).
+// reporter, must accept a case before it counts, and why more than one.
 type FeedbackQuorum struct {
 	Reviewers int
 	Reasons   []string
@@ -92,7 +91,7 @@ type FeedbackCase struct {
 	ReviewedAt time.Time
 	Reason     string // reviewer's reason (required to reject)
 	// Approvals are the accepts given while the case waits for more
-	// reviewers (B281). The accept that completes the quorum is Reviewer,
+	// reviewers. The accept that completes the quorum is Reviewer,
 	// so a case that needs one reviewer has none.
 	Approvals []FeedbackApproval
 	// Quorum is how many different reviewers must accept the case. The

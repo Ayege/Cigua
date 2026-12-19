@@ -12,7 +12,7 @@ import (
 
 // ConfigChecks are the checks the guard runs on each object when it loads
 // its config directory (loadSnapshot). The operator runs the same checks
-// before it renders an object into the guard ConfigMap (B194): an invalid
+// before it renders an object into the guard ConfigMap: an invalid
 // object is then left out with an event, where before every guard refused
 // the whole config and stopped taking updates. It implements
 // k8s.GuardChecks.
@@ -110,7 +110,7 @@ func playbookOf(p *v1alpha1.ResponsePlaybook) (domain.Playbook, error) {
 	return dp, nil
 }
 
-// quarantineOf converts an AgentQuarantine: one valid SPIFFE id (B192) and
+// quarantineOf converts an AgentQuarantine: one valid SPIFFE id and
 // an RFC 3339 until, when set.
 func quarantineOf(q *v1alpha1.AgentQuarantine) (domain.Quarantine, error) {
 	e := domain.Quarantine{Agent: q.Spec.Agent, Reason: q.Spec.Reason, By: "AgentQuarantine " + q.Name, Source: "crd"}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The request limit (B317, B434): the guard renders -max-request-bytes from
+# The request limit: the guard renders -max-request-bytes from
 # guard.maxRequestBytes, the shipped gateway configs let Envoy buffer a
 # request body of exactly the chart's default (deploy/envoy
 # request_body_buffer_limit, deploy/gateway BackendTrafficPolicy

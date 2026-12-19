@@ -30,13 +30,13 @@ type Quarantines struct {
 	// (B82). Optional.
 	Audit ports.Auditor
 	// OnError is called with "list" when the shared store cannot be read
-	// (the last list read stands, B80), with "expire" when an expired
+	// (the last list read stands), with "expire" when an expired
 	// stored entry could not be ended, and with "audit" when the audit log
 	// refused the record of a release by expiry. Optional.
 	OnError func(op string)
 	// OnHold is called with true when the guard starts holding every agent
 	// identity because it has not read the shared store yet, and with false
-	// when the first read ends that hold: once each, in that order (B344).
+	// when the first read ends that hold: once each, in that order.
 	// Optional.
 	OnHold func(held bool)
 
@@ -45,16 +45,16 @@ type Quarantines struct {
 	fromCRD func() []domain.Quarantine
 	// crdFrom is when SetSource was called: a CRD-backed entry that ends
 	// after it has its release recorded once (crdEnded holds those queued),
-	// one that ended before was this guard's predecessor's to record (B81).
+	// one that ended before was this guard's predecessor's to record.
 	crdFrom  time.Time
 	crdEnded map[endKey]bool
 	// crdLive and storeLive are the hand-made entries of the rendered
 	// config and of the shared store that were live at the last look: one
-	// no longer listed before its end was deleted by its owner (B343).
+	// no longer listed before its end was deleted by its owner.
 	crdLive, storeLive liveHandMade
 	// storeSeq is the number (from listSeq) of the store read storeLive was
 	// last updated from: a read that a later one overtook is stale, and
-	// would bring back an entry already released (B343).
+	// would bring back an entry already released.
 	storeSeq uint64
 	// soonest is the earliest end among runtime entries (zero: none ends),
 	// so a check scans them only when one may have expired.
@@ -65,11 +65,11 @@ type Quarantines struct {
 	tried   map[string]time.Time // stored entries: when their expiry was last queued
 	idle    chan struct{}        // set while the worker runs; closed when it stops
 	// lastStored is the last list read from the shared store: a read error
-	// keeps it rather than lifting every stored quarantine (B80).
+	// keeps it rather than lifting every stored quarantine.
 	lastStored atomic.Pointer[[]domain.Quarantine]
 	listSeq    atomic.Uint64
 	// holdNoted is the cold-start hold as reported through OnHold: 0 not
-	// reported, 1 its start reported, 2 done (B344). It changes under
+	// reported, 1 its start reported, 2 done. It changes under
 	// holdMu; heldSince is when the hold was first seen (Unix nanoseconds).
 	holdNoted atomic.Int32
 	heldSince atomic.Int64
@@ -85,7 +85,7 @@ const (
 )
 
 // Quarantine refusals. Validate and Liftable return them before anything
-// changes, so a caller can refuse a change before it audits it (B129).
+// changes, so a caller can refuse a change before it audits it.
 var (
 	// ErrQuarantineInvalid rejects an entry without one exact identity.
 	ErrQuarantineInvalid = domain.Refusal(domain.ErrInvalid, "a quarantine names one agent identity (no globs) and an approver")
@@ -98,7 +98,7 @@ var (
 
 // SetSource sets the function returning CRD-backed entries. The release of
 // each one that ends from now on is recorded once, as for a runtime entry,
-// and the entry stays until its owner deletes the resource (B81).
+// and the entry stays until its owner deletes the resource.
 func (q *Quarantines) SetSource(f func() []domain.Quarantine) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -113,7 +113,7 @@ func (q *Quarantines) Add(e domain.Quarantine) (domain.Quarantine, error) {
 
 // AddNew is Add for an automatic action (a playbook): it never replaces a
 // live runtime quarantine, which a person may have set since the caller
-// checked, and returns ErrAlreadyQuarantined instead (B501).
+// checked, and returns ErrAlreadyQuarantined instead.
 func (q *Quarantines) AddNew(e domain.Quarantine) (domain.Quarantine, error) {
 	return q.addRecorded(e, true)
 }
@@ -184,7 +184,7 @@ func (q *Quarantines) Lift(agent string) error {
 }
 
 // liftEvent is the decision event of a lift that succeeded: a release when
-// nothing else holds the agent, else the end of that one entry (B560).
+// nothing else holds the agent, else the end of that one entry.
 func (q *Quarantines) liftEvent(agent string) domain.DecisionEvent {
 	e := domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow, Control: domain.ControlPolicy, Agent: agent}
 	if held := q.HeldAfterLift(agent); len(held) > 0 {
@@ -197,7 +197,7 @@ func (q *Quarantines) liftEvent(agent string) domain.DecisionEvent {
 // its runtime entry is lifted: AgentQuarantines made by hand, in the
 // rendered config or in the shared store. A caller that audits the lift
 // calls it first, and records the end of one entry rather than a release
-// when it returns any (B560). When the holders cannot be read it returns one
+// when it returns any. When the holders cannot be read it returns one
 // entry by "unknown", so no release is claimed. Nothing is changed.
 func (q *Quarantines) HeldAfterLift(agent string) []domain.Quarantine {
 	held, known := q.holders(agent, q.Clock.Now(), func(e domain.Quarantine) bool { return e.Source == "api" })
@@ -298,7 +298,7 @@ func QuarantineActors(es []domain.Quarantine) string {
 
 // Get reports whether an identity is quarantined now. It runs on every
 // guarded request: a map lookup, plus one cached list with a shared store.
-// Until that list was read once, every identity is held (B80).
+// Until that list was read once, every identity is held.
 func (q *Quarantines) Get(agent string) (domain.Quarantine, bool) {
 	if q == nil || agent == "" {
 		return domain.Quarantine{}, false
@@ -334,7 +334,7 @@ func (q *Quarantines) Get(agent string) (domain.Quarantine, bool) {
 
 // ListWithin is List for a caller bound to the identity pattern scope ("" for
 // any agent): another agent's quarantine and reason are not listed, as for
-// approvals (B130). The cold-start hold holds the caller's agents too, so it
+// approvals. The cold-start hold holds the caller's agents too, so it
 // is listed to every caller.
 func (q *Quarantines) ListWithin(scope string) []domain.Quarantine {
 	return slices.DeleteFunc(q.List(), func(e domain.Quarantine) bool {
@@ -344,7 +344,7 @@ func (q *Quarantines) ListWithin(scope string) []domain.Quarantine {
 
 // List returns the live entries, sorted by agent. While the shared store has
 // not been read, every agent is held, and List shows that hold as one entry
-// for "*" with source "guard" (B344).
+// for "*" with source "guard".
 func (q *Quarantines) List() []domain.Quarantine {
 	if q == nil {
 		return nil
@@ -445,11 +445,11 @@ func (q *Quarantines) handMade(now time.Time) []domain.Quarantine {
 
 const (
 	// storeUnread is the reason an agent is held while the guard has not
-	// read the shared store's list yet: the kill switch fails closed (B80).
+	// read the shared store's list yet: the kill switch fails closed.
 	storeUnread = "the quarantine store could not be read yet; agent traffic is held until it can be"
 	// guardActor is who holds and releases on the guard's own account.
 	guardActor = "cigua-guard"
-	// holdSource is the source of the cold-start hold's entry (B344).
+	// holdSource is the source of the cold-start hold's entry.
 	holdSource = "guard"
 )
 
@@ -507,7 +507,7 @@ func (q *Quarantines) holdEnded() {
 // stored returns the live entries of the shared store and queues the expiry
 // of the others. The store ends them (ports.QuarantineStore.Expire): what
 // the API stored is deleted, a resource made by hand is kept for its owner
-// and no longer listed (B81). When the store cannot be read, the last list
+// and no longer listed. When the store cannot be read, the last list
 // read stands (its entries still end on time) and nothing is queued; read
 // is false when there is none.
 func (q *Quarantines) stored(store ports.QuarantineStore, now time.Time) (out []domain.Quarantine, read bool) {
@@ -570,7 +570,7 @@ func (q *Quarantines) stored(store ports.QuarantineStore, now time.Time) (out []
 // expiry is an entry seen past its end: in memory (a runtime entry already
 // dropped, or a CRD-backed one its owner deletes) or in the shared store
 // (still to end). deleted marks a hand-made entry its owner deleted before
-// its end (B343).
+// its end.
 type expiry struct {
 	e       domain.Quarantine
 	at      time.Time
@@ -643,7 +643,7 @@ func (q *Quarantines) drain() {
 	// owed holds, by agent, an end that left the release to an end queued
 	// behind it. When the last of those is not this replica's to record
 	// (another replica ended it in the store), the release is recorded
-	// here, so it is not lost (B560).
+	// here, so it is not lost.
 	owed := map[string]expiry{}
 	for {
 		q.mu.Lock()
@@ -690,7 +690,7 @@ func (q *Quarantines) Wait() {
 // manual one, in the decision log and in the audit log the Scan API writes
 // (B82). With a store only the replica whose Expire ended it records it. A
 // hand-made entry its owner deleted is recorded by each guard that applied
-// it, as nothing is left to mark (B343).
+// it, as nothing is left to mark.
 //
 // deferred reports an end recorded as such only because another end of the
 // agent is queued behind it, which is to record the release; skipped, one
@@ -718,7 +718,7 @@ func (q *Quarantines) end(x expiry, onlyRelease bool) (deferred bool) {
 	reason, detail := x.cause()
 	ev := domain.DecisionEvent{Kind: domain.KindReleased, Action: domain.ActionAllow, Control: domain.ControlPolicy, Agent: x.e.Agent}
 	action := "agent.release"
-	// The agent is released only when no live entry is left (B560): one
+	// The agent is released only when no live entry is left: one
 	// that still holds it, or one whose holders could not be read, makes
 	// this the end of that one entry. An end queued behind this one
 	// records the release if it is due.

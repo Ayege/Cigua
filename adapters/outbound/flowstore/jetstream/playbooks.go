@@ -12,7 +12,7 @@ import (
 )
 
 // PlaybookRuns is a ports.PlaybookRunStore on a JetStream key-value bucket
-// (B500, T113), so N guard replicas allow a playbook's maxRuns runs between
+// (T113), so N guard replicas allow a playbook's maxRuns runs between
 // them, not N times that.
 //
 // Key, under the current HMAC key k:

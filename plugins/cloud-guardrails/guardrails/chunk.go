@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	// chunkChars is the most characters one request carries (B44):
+	// chunkChars is the most characters one request carries:
 	//   - Azure AI Content Safety: the documented limit of text analysis,
 	//     and of a Prompt Shields prompt with its documents together;
 	//   - Google Model Armor: its filters read at most 65,536 tokens (about

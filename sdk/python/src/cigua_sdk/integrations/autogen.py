@@ -464,7 +464,7 @@ class _Ag2Guard:
         v = await asyncio.to_thread(converted, self.client, _ag2_messages(new), "request", CHAT)
         if not v.passes:
             new = _ag2_unreplayed(list(events), new)
-        # A streaming client's chunks wait in a holding context until the reply is inspected (B547). ag2 always
+        # A streaming client's chunks wait in a holding context until the reply is inspected. ag2 always
         # has a context; none is a hook called by hand.
         held = None if context is None else _ag2_holding(context)
         response = await call_next(events if v.passes else new, context if held is None else held)

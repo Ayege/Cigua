@@ -46,15 +46,15 @@ var (
 	// ErrSelfReview: the reporter reviews their own case.
 	ErrSelfReview = domain.Refusal(domain.ErrForbidden, "the reporter cannot review their own case")
 	// ErrSecondReviewer: a reviewer accepts again a case they already
-	// accepted, which waits for a different reviewer (B281).
+	// accepted, which waits for a different reviewer.
 	ErrSecondReviewer = domain.Refusal(domain.ErrForbidden, "a different reviewer must accept the case")
 	// ErrLabelConflict: the case has the same content and id as an
 	// accepted case with the other label. The suite cannot hold both: no
-	// detector could keep one caught and the other quiet (B281).
+	// detector could keep one caught and the other quiet.
 	ErrLabelConflict = domain.Refusal(domain.ErrConflict, "the case contradicts an accepted case")
 )
 
-// Review quorum (B281). A case needs FeedbackQuorumReviewers different
+// Review quorum. A case needs FeedbackQuorumReviewers different
 // reviewers, none of them the reporter, when its detection id is of high or
 // critical default severity in the catalog, when its reporter filed at
 // least FeedbackBurst cases with its label on its id within
@@ -64,7 +64,7 @@ var (
 // Other cases need one.
 //
 // The burst counts one reporter, so a flood split over reporter keys or over
-// ids would escape it (B494). Two further reasons close that: at least
+// ids would escape it. Two further reasons close that: at least
 // FeedbackVolume cases with its label on its id from any reporters within
 // the window, and at least FeedbackReporterVolume cases with its label by
 // its reporter on any id within it.
@@ -79,7 +79,7 @@ const (
 // Validate returns the case as Add would take it (the direction defaults to
 // prompt) or the error Add would refuse it with, of kind domain.ErrInvalid.
 // Nothing is masked or stored, so a caller can refuse a case before it
-// audits it (B129).
+// audits it.
 func (uc *Feedback) Validate(c domain.FeedbackCase) (domain.FeedbackCase, error) {
 	if c.Label != domain.FeedbackMissed && c.Label != domain.FeedbackFalsePositive {
 		return c, domain.Refusal(domain.ErrInvalid, "label must be %s or %s", domain.FeedbackMissed, domain.FeedbackFalsePositive)
@@ -124,7 +124,7 @@ func (uc *Feedback) Add(ctx context.Context, c domain.FeedbackCase) (domain.Feed
 				strings.Join(gapReasons([]domain.CoverageGap{{Detector: uc.MaskDetector, Unchecked: r.Unchecked, Uninspected: r.Uninspected}}), "; "))
 		}
 		// Mask the plugin's spans here and never store its redacted text,
-		// which could rewrite the case (ADR-0046, B212). A match it cannot
+		// which could rewrite the case (ADR-0046). A match it cannot
 		// place is refused, like a failure.
 		fired := map[string]bool{}
 		for _, d := range r.Detections {
@@ -167,7 +167,7 @@ func (uc *Feedback) List(ctx context.Context, status domain.FeedbackStatus) ([]d
 // their own case; a rejection needs a reason. An accept of a case whose
 // Quorum is not yet met is recorded in Approvals and the case stays
 // pending. The case is written only if no other review changed it since it
-// was read (ports.ErrConflict, B50), so two concurrent reviews of one case
+// was read (ports.ErrConflict), so two concurrent reviews of one case
 // cannot both succeed.
 func (uc *Feedback) Review(ctx context.Context, id string, accept bool, reviewer, reason string) (domain.FeedbackCase, error) {
 	c, err := uc.Reviewable(ctx, id, accept, reviewer, reason)
@@ -182,8 +182,7 @@ func (uc *Feedback) Review(ctx context.Context, id string, accept bool, reviewer
 // approval), not yet stored, or the error Review would return:
 // ErrApproverRequired, ErrFeedbackNotFound, domain.ErrFeedbackTransition,
 // ErrSelfReview, ErrReasonRequired, ErrSecondReviewer, ErrLabelConflict,
-// or the store's error. A caller can refuse a review before it audits it
-// (B129).
+// or the store's error. A caller can refuse a review before it audits it.
 func (uc *Feedback) Reviewable(ctx context.Context, id string, accept bool, reviewer, reason string) (domain.FeedbackCase, error) {
 	if strings.TrimSpace(reviewer) == "" {
 		return domain.FeedbackCase{}, ErrApproverRequired

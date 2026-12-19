@@ -136,7 +136,7 @@ func TestInspectContent(t *testing.T) {
 }
 
 // The per-detector deadline is marked as the detector's own, so a runner can
-// tell it from a deadline of the caller's request (B85): only the first says
+// tell it from a deadline of the caller's request: only the first says
 // anything about the plugin's health.
 func TestDetectorDeadlineIsTheDetectors(t *testing.T) {
 	causes := make(chan error, 2)
@@ -321,7 +321,7 @@ func TestScanArtifact(t *testing.T) {
 		kind     string
 		wantPass bool
 		wantN    int
-		// wantFailed: a scan_failed decision is recorded (B519).
+		// wantFailed: a scan_failed decision is recorded.
 		wantFailed bool
 	}{
 		{"clean", map[string][]domain.Finding{"pickle": nil}, nil, "model", true, 0, false},
@@ -361,7 +361,7 @@ func TestScanArtifact(t *testing.T) {
 	}
 }
 
-// TestScanNamesTheFetchedReference (B133): a fetched artifact is scanned
+// TestScanNamesTheFetchedReference: a fetched artifact is scanned
 // from a temporary copy; its findings, and the gate input, name the
 // reference the copy came from. Expected locations are written by hand.
 func TestScanNamesTheFetchedReference(t *testing.T) {
@@ -436,7 +436,7 @@ func TestDecideToolCall(t *testing.T) {
 	}
 }
 
-// B192: an A2A peer that is not a valid SPIFFE id reaches the rule with no
+// An A2A peer that is not a valid SPIFFE id reaches the rule with no
 // allowed peers; a valid one with the policy's list.
 func TestDecideToolCallClearsAllowedPeersForAnInvalidA2APeer(t *testing.T) {
 	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{

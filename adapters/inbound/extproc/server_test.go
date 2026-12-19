@@ -265,7 +265,7 @@ func withAttributes(r *extprocv3.ProcessingRequest, kv ...string) *extprocv3.Pro
 
 const credAgent = "spiffe://acme.dev/ns/support/sa/bot"
 
-// ADR-0042 decision 3 (B188, B189): identity headers are read only from
+// ADR-0042 decision 3: identity headers are read only from
 // the authenticated gateway. Another peer's request has no identity, and
 // what it claimed is recorded as untrusted.
 func TestIdentity(t *testing.T) {
@@ -315,7 +315,7 @@ func TestIdentity(t *testing.T) {
 	})
 }
 
-// ADR-0043 (B162, B191): the route and the MCP server come from Envoy's
+// ADR-0043: the route and the MCP server come from Envoy's
 // xds attributes. x-cigua-route and x-cigua-peer are read only with
 // TrustGatewayHeaders, only from the authenticated gateway, and only where
 // Envoy sent no attribute; a value that is not read is recorded as
@@ -365,7 +365,7 @@ func TestGatewayInputs(t *testing.T) {
 		s.requestHeaders(x, hm, nil, true)
 		// From the gateway the session headers are read, and ADR-0044 then
 		// ignores the client's own id and parent unless a policy opts into
-		// them (B235).
+		// them.
 		if x.meta.Session != "" || x.meta.SessionSource != domain.SessionClientIgnored || x.meta.ParentSession != "" ||
 			x.meta.ParentSource != domain.SessionClientIgnored || !x.groundingOn || len(x.meta.Untrusted) != 0 {
 			t.Fatalf("gateway: %+v grounding %v", x.meta, x.groundingOn)
@@ -545,7 +545,7 @@ func TestBufferedProfileKeepsBufferedMode(t *testing.T) {
 	}
 }
 
-// B553: the phases of one exchange (request headers, request body, reply
+// The phases of one exchange (request headers, request body, reply
 // headers, reply body) read the route's configuration as it was resolved at
 // request headers, so a reload between them cannot give the request one
 // configuration and its reply another: here the reload makes the route
@@ -616,7 +616,7 @@ func gzipped(s string) string {
 	return b.String()
 }
 
-// B153: CONNECT, extended CONNECT (:protocol) and Upgrade are refused at
+// CONNECT, extended CONNECT (:protocol) and Upgrade are refused at
 // request headers: once the stream is a tunnel, ext_proc sees no more of it.
 func TestTunnelsAreRefusedAtHeaders(t *testing.T) {
 	for name, hdr := range map[string][]string{
@@ -638,7 +638,7 @@ func TestTunnelsAreRefusedAtHeaders(t *testing.T) {
 	}
 }
 
-// B152: repeated Content-Encoding lines are one field (RFC 9110 §5.3). Each
+// Repeated Content-Encoding lines are one field (RFC 9110 §5.3). Each
 // line is decoded in order; stacked codings are refused, as in one line.
 func TestRepeatedContentEncodingLinesAreMerged(t *testing.T) {
 	attack := `{"messages":[{"role":"user","content":"attack"}]}`
@@ -674,7 +674,7 @@ func TestRepeatedContentEncodingLinesAreMerged(t *testing.T) {
 	})
 }
 
-// B362: a digest or checksum header describes the agent's body. When the
+// A digest or checksum header describes the agent's body. When the
 // guard forwards another body (a redaction), it is removed, so the upstream
 // gets the redacted body without a digest that no longer matches; a body
 // forwarded as it came keeps its digests.
@@ -707,7 +707,7 @@ func TestRedactionRemovesBodyDigests(t *testing.T) {
 	}
 }
 
-// B552: a redacted reply goes to the client without the upstream's digest
+// A redacted reply goes to the client without the upstream's digest
 // and checksum headers, and so does a windowed one, whose headers leave
 // before a block can change its body; a reply forwarded unchanged keeps
 // them.
@@ -746,7 +746,7 @@ func TestRedactedReplyRemovesBodyDigests(t *testing.T) {
 	}
 }
 
-// B49: a body the agent signed with SigV4 is not redacted, since AWS would
+// A body the agent signed with SigV4 is not redacted, since AWS would
 // refuse the changed body; without the guard's credentials it is blocked.
 func TestRedactionOfASigV4SignedBodyIsBlocked(t *testing.T) {
 	s, _ := newServer(t)
@@ -762,7 +762,7 @@ func TestRedactionOfASigV4SignedBodyIsBlocked(t *testing.T) {
 	}
 }
 
-// B165: two Authorization lines on an MCP OAuth route are a repeated token
+// Two Authorization lines on an MCP OAuth route are a repeated token
 // (RFC 6750 §3.1 invalid_request): the guard would check one while the
 // server might read the other, so the request is refused with 400.
 func TestRepeatedAuthorizationLinesAreRefused(t *testing.T) {
@@ -779,7 +779,7 @@ func TestRepeatedAuthorizationLinesAreRefused(t *testing.T) {
 	}
 }
 
-// B167: a request with no body on a credential route gets its credential at
+// A request with no body on a credential route gets its credential at
 // request headers (Envoy sends no body message for it in BUFFERED mode), and
 // the agent's own credential headers are removed there for every request.
 func TestBodylessCredentialRoute(t *testing.T) {
@@ -843,7 +843,7 @@ func TestBodylessCredentialRoute(t *testing.T) {
 			t.Fatalf("body phase: calls %d set %v", b.Calls, set)
 		}
 	})
-	// B48: a Gemini request with the agent's key in the query is stripped at
+	// A Gemini request with the agent's key in the query is stripped at
 	// headers and refused at the body, before anything is minted.
 	t.Run("POST with a credential in the query is refused at the body", func(t *testing.T) {
 		b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
@@ -869,7 +869,7 @@ func TestBodylessCredentialRoute(t *testing.T) {
 // whole body in one message. A body the engine inspects (a request up to
 // MaxRequest, a reply up to MaxReply) must reach it, not be refused by
 // gRPC's 4 MiB default with RESOURCE_EXHAUSTED, which Envoy turns into a
-// 500 before the guard sees the body (B434).
+// 500 before the guard sees the body.
 func TestServerOptionsTakeAWholeBufferedBody(t *testing.T) {
 	s, _ := newServer(t)
 	s.Engine.Decode = guard.DecodeLimits{MaxRequestBytes: 6 << 20} // the reply limit stays 8 MiB
@@ -925,7 +925,7 @@ func TestServerOptionsTakeAWholeBufferedBody(t *testing.T) {
 	}
 }
 
-// B466: the reply's x-cigua-action is the stricter of the request's and the
+// The reply's x-cigua-action is the stricter of the request's and the
 // reply's actions, as the local guard sets it since B396; a request-side
 // rewrite never sends the header upstream.
 func TestActionHeaderIsTheStricterOfBothLegs(t *testing.T) {

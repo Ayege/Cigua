@@ -133,7 +133,7 @@ const maxMCPConfig = 5 << 20
 
 // mcpCandidate reports a file that may be an MCP client config: one of the
 // scanner's names, or a JSON, TOML or YAML file, whose content decides
-// (app.MCPConfigFormat, B328).
+// (app.MCPConfigFormat).
 func mcpCandidate(p, ext string) bool {
 	switch ext {
 	case ".json", ".jsonc", ".toml", ".yaml", ".yml":
@@ -143,7 +143,7 @@ func mcpCandidate(p, ext string) bool {
 }
 
 // mcpServers lists the servers of an MCP client config as the agent-config
-// scanner reads it (B133, B328): picked by the scanner's names or by content
+// scanner reads it: picked by the scanner's names or by content
 // (app.MCPConfigFormat), so other JSON, TOML and YAML is never decoded;
 // every client's layout, JSON with comments, Claude Code's per-project
 // servers in ~/.claude.json, Codex TOML and goose YAML.
@@ -177,13 +177,13 @@ func mcpServers(p, rel string, d fs.DirEntry) []domain.Asset {
 			props["transport"], props["url"] = "http", s.URL
 		} else {
 			pkgs, whole := PackagesFromCommand(s.Command, s.Args)
-			if !whole { // more than the reader follows: the packages are not all it runs (B561)
+			if !whole { // more than the reader follows: the packages are not all it runs
 				props[app.PropLaunchUnread] = "true"
 			}
 			if len(pkgs) > 0 {
 				pkg := pkgs[0]
 				props[app.PropEcosystem], props[app.PropPackage], props[app.PropVersion] = pkg.Ecosystem, pkg.Name, pkg.Version
-				if len(pkgs) > 1 { // every package the command may run is matched (B419 audit)
+				if len(pkgs) > 1 { // every package the command may run is matched
 					props[app.PropAlsoPackages] = app.AlsoPackages(pkgs[1:])
 				}
 			}

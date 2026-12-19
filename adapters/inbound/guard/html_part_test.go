@@ -41,7 +41,7 @@ func htmlEngine(t *testing.T, withExtractor bool, types ...string) *Engine {
 	return e
 }
 
-// B400: an HTML part (declared text/html or application/xhtml+xml, or bytes
+// An HTML part (declared text/html or application/xhtml+xml, or bytes
 // that sniff as HTML, whatever the label) is text for the detectors and also
 // a part for the extractors, so the hidden-element check runs and CG-PI-005
 // is added. Before, the part decoded to text and no extractor ever saw it.

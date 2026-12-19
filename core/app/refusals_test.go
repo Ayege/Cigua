@@ -12,7 +12,7 @@ import (
 )
 
 // Every refusal a use case returns is of a kind, so an adapter maps the
-// kind once, and the specific error stays testable with errors.Is (B314).
+// kind once, and the specific error stays testable with errors.Is.
 func TestRefusalKinds(t *testing.T) {
 	q := &Quarantines{Clock: fakes.Clock{T: t0}}
 	g := &GrantLedger{Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}

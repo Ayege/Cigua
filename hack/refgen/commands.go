@@ -23,7 +23,7 @@ var servers = []string{"cigua-guard", "cigua-operator", "cigua-worker", "cigua-b
 // the machine (the user name, the cache directory) print as placeholders,
 // and no CIGUA_* variable of the generating shell leaks into the page. The
 // runs happen in the directory that holds only the binaries, so no default
-// depends on the checkout refgen runs in (B453).
+// depends on the checkout refgen runs in.
 var helpEnv = []string{"USER=$USER", "CIGUA_INTEL_DIR=<user cache dir>/cigua/intel", "HOME=/nonexistent"}
 
 type flagDoc struct {
@@ -136,7 +136,7 @@ func parseFlags(help string) (flags []flagDoc, synopsis []string, err error) {
 var genericArgs = []string{"string", "value"}
 
 // checkArgs fails when a flag shows a generic argument name: its usage must
-// name what to pass in backquotes, such as `FILE`, `DIR` or `URL` (B459).
+// name what to pass in backquotes, such as `FILE`, `DIR` or `URL`.
 func checkArgs(flags []flagDoc) error {
 	var bad []string
 	for _, f := range flags {

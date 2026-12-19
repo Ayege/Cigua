@@ -17,7 +17,7 @@ import (
 
 var _ ports.FindingImporter = Importer{}
 
-// B273: each control that failed on an object is one finding: the control
+// Each control that failed on an object is one finding: the control
 // id as the rule id and in the title, the severity from the report (or from
 // the score factor in an older one), the object at the location Cigua's
 // inventory gives it, and the paths and fixes Kubescape names. Passed,
@@ -170,7 +170,7 @@ func FuzzImport(f *testing.F) {
 	})
 }
 
-// B533: a failed control on an object with a long name (a Kubernetes name is
+// A failed control on an object with a long name (a Kubernetes name is
 // at most 253 bytes, so the location is past a record's 256-byte field) is
 // still joined to the inventoried asset, and the asset's texts are bounded.
 func TestLongObjectNameStillJoinsItsAsset(t *testing.T) {

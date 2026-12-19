@@ -1,5 +1,5 @@
 // Command unicodegen writes core/app/unicode_tables.go from the Unicode
-// Character Database (B182, B183):
+// Character Database:
 //
 //   - defaultIgnorable: the Default_Ignorable_Code_Point property from
 //     DerivedCoreProperties.txt, the characters a renderer shows as nothing.
@@ -7,7 +7,7 @@
 //     variation selectors), so none can split a word for a detector.
 //   - confusables: the letters of the look-alike scripts (foldScripts) that
 //     UTS #39 confusables.txt maps to one ASCII letter, which Normalize folds,
-//     and lookAlikeScripts, the list of those scripts (B219).
+//     and lookAlikeScripts, the list of those scripts.
 //
 // Usage:
 //
@@ -59,7 +59,7 @@ const (
 // their names in Go's unicode.Scripts, sorted. Cyrillic and Greek were
 // folded from a hand-written list before; the 2026-12-04 hardening review
 // (S-NRM-2) found Armenian missing, and ADR-0010 listed Cherokee, Coptic and
-// Lisu as known gaps (B219). The generated lookAlikeScripts repeats this
+// Lisu as known gaps. The generated lookAlikeScripts repeats this
 // list for core/app.
 var foldScripts = []string{"Armenian", "Cherokee", "Coptic", "Cyrillic", "Greek", "Lisu"}
 
@@ -101,7 +101,7 @@ func main() {
 	}
 	// -out is relative to the working directory or absolute, so genfile
 	// joins it to an empty root. genfile writes and checks it as sdkgen and
-	// refgen do their files (B425).
+	// refgen do their files.
 	os.Exit(genfile.Main("unicodegen", "", *check, map[string][]byte{*out: src},
 		"the tables are not what the pinned Unicode data generates: run go generate ./core/app, and do not edit them by hand"))
 }

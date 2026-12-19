@@ -117,7 +117,7 @@ func TestCheckLabels(t *testing.T) {
 	}
 }
 
-// B432: only test files, and the test helpers themselves, import the test
+// Only test files, and the test helpers themselves, import the test
 // helpers (core/ports/fakes, credtest, the store contract tests).
 func TestCheckTestHelpers(t *testing.T) {
 	root := t.TempDir()

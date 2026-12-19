@@ -48,7 +48,7 @@ func sessionServer(t *testing.T, pol domain.AgentPolicy) (*Server, *[2]string) {
 	return s, seen
 }
 
-// TestSessionIdentityOnTheGatewayPath (B158, ADR-0044 decision 1): the
+// TestSessionIdentityOnTheGatewayPath (ADR-0044 decision 1): the
 // session comes from a claim the framework hook signed, then from the
 // gateway header the guard is configured to read; the client's own
 // x-cigua-session counts only under sessionSource client. An invalid claim

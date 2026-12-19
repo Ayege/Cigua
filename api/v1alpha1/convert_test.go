@@ -55,7 +55,7 @@ func TestSecurityProfileMinDetectors(t *testing.T) {
 	}
 }
 
-// B260: detector auto reaches the domain rule; any other value, or auto
+// Detector auto reaches the domain rule; any other value, or auto
 // with a quorum above one, is refused as the CRD refuses it.
 func TestSecurityProfileDetectorAuto(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -79,7 +79,7 @@ func TestSecurityProfileDetectorAuto(t *testing.T) {
 	}
 }
 
-// B426: a failure mode under a key that is not one of the four directions,
+// A failure mode under a key that is not one of the four directions,
 // such as a lower-case "prompt", was kept and never read, so the direction
 // kept its default (open for chat) while the profile read as fail-closed.
 // Keys and values are refused unless they are spelled as the CRD names them.
@@ -207,7 +207,7 @@ func TestLoadDirRefusesUnknownCiguaDocuments(t *testing.T) {
 	}
 }
 
-// B307: spec.profile is never applied, so a policy that sets it still
+// Spec.profile is never applied, so a policy that sets it still
 // loads, and the loader names the file, the policy and the field in a
 // warning (ADR-0066) instead of letting the field look like protection.
 func TestAgentPolicyProfileIsDeprecated(t *testing.T) {
@@ -259,7 +259,7 @@ func TestBundleKnowsEveryKind(t *testing.T) {
 	}
 }
 
-// B171: a mistyped flow mode is refused at load, not run as "hold nothing".
+// A mistyped flow mode is refused at load, not run as "hold nothing".
 func TestAgentPolicyFlowModeIsValidated(t *testing.T) {
 	p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, Flow: &FlowControl{Mode: "block"}}}
 	if _, err := p.ToDomain(); err == nil || !strings.Contains(err.Error(), "flow.mode") {
@@ -306,7 +306,7 @@ func TestAgentPolicySessionIdentity(t *testing.T) {
 	}
 }
 
-// B236: a2aBinding loads into the domain policy; another value is refused
+// A2aBinding loads into the domain policy; another value is refused
 // at load, as the CRD enum refuses it.
 func TestAgentPolicyA2ABinding(t *testing.T) {
 	for _, v := range []string{"", domain.A2ABindIdentity, domain.A2ABindSession} {
@@ -340,7 +340,7 @@ func TestAgentPolicyA2ADelegates(t *testing.T) {
 	}
 }
 
-// B206: a scoped egress entry that could be read two ways is refused at
+// A scoped egress entry that could be read two ways is refused at
 // load; plain host entries load as before.
 func TestAgentPolicyEgressDestinationsAreValidated(t *testing.T) {
 	p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, Flow: &FlowControl{
@@ -357,7 +357,7 @@ func TestAgentPolicyEgressDestinationsAreValidated(t *testing.T) {
 	}
 }
 
-// B172: an argument pattern that does not compile on its own is refused at
+// An argument pattern that does not compile on its own is refused at
 // load; Rego anchors it, and wrapping an invalid pattern could change it.
 func TestAgentPolicyArgPatternMustCompile(t *testing.T) {
 	p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, Allow: []ToolRule{{Server: "*", Tool: "lookup", Args: map[string]ArgConstraint{"id": {Pattern: "a)|(?:.*"}}}}}}
@@ -370,7 +370,7 @@ func TestAgentPolicyArgPatternMustCompile(t *testing.T) {
 	}
 }
 
-// B192: agents and allowedPeers are SPIFFE ids, or ids with a trailing
+// Agents and allowedPeers are SPIFFE ids, or ids with a trailing
 // glob, and an AgentPolicy must name at least one agent. Before, `agents:
 // []` loaded and matched every identity, and any string loaded.
 func TestAgentPolicyIdentitiesAreValidated(t *testing.T) {
@@ -403,7 +403,7 @@ func TestAgentPolicyIdentitiesAreValidated(t *testing.T) {
 	}
 }
 
-// B192: an AgentQuarantine names one valid SPIFFE id.
+// An AgentQuarantine names one valid SPIFFE id.
 func TestLoadDirRefusesInvalidQuarantineAgent(t *testing.T) {
 	load := func(agent string) error {
 		dir := t.TempDir()
@@ -424,7 +424,7 @@ func TestLoadDirRefusesInvalidQuarantineAgent(t *testing.T) {
 	}
 }
 
-// B499: String is a YAML flow mapping that reads back as the same rule, for
+// String is a YAML flow mapping that reads back as the same rule, for
 // a rule with every field set (a field added later is set here too), and
 // leaves out the fields a rule leaves empty.
 func TestDetectionRuleStringReadsBack(t *testing.T) {
@@ -455,7 +455,7 @@ func TestDetectionRuleStringReadsBack(t *testing.T) {
 	}
 }
 
-// WithThresholds (B279) sets the threshold on a copy: an existing rule keeps
+// WithThresholds sets the threshold on a copy: an existing rule keeps
 // its other fields, an id without a rule gets one after the others, and the
 // profile it was called on is not changed.
 func TestWithThresholds(t *testing.T) {
@@ -479,7 +479,7 @@ func TestWithThresholds(t *testing.T) {
 	}
 }
 
-// B478: a grant id holds the AgentPolicy's namespace, so same-name policies
+// A grant id holds the AgentPolicy's namespace, so same-name policies
 // in two policy namespaces (ADR-0047) keep their own budgets; LegacyID is
 // the id counters were written under before. A grant name may not hold "/",
 // or one id could name two grants.

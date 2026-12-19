@@ -53,7 +53,7 @@ func TestScorecardPathIsSanitized(t *testing.T) {
 	}
 }
 
-// B550: a check's baseline is the scorecard of the version that runs, else
+// A check's baseline is the scorecard of the version that runs, else
 // the newest release, of its detector on its suite, whatever the file names
 // say and whatever order the files were written in. Another detector's, or
 // another suite's, never counts, and an unversioned one comes after a release.

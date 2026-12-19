@@ -1,5 +1,5 @@
 # Cigua plugin image: protectai/modelscan (Apache-2.0). Versions pinned in
-# modelscan/requirements.txt (with the h5py and tensorflow extras, B211).
+# modelscan/requirements.txt (with the h5py and tensorflow extras).
 # Build with `make plugin-images` (context: plugins/upstream-scanners).
 # Reference the published image by digest in plugins/index.yaml.
 # Python 3.12: modelscan 0.8.8 declares Requires-Python <3.13, so pip finds

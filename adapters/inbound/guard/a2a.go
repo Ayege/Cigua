@@ -10,7 +10,7 @@ import (
 )
 
 // IDA2ABinding is the catalog id for an A2A context or task used by an
-// identity other than the one that created it (B209, ADR-0048): insecure
+// identity other than the one that created it (ADR-0048): insecure
 // inter-agent communication (OWASP ASI07).
 const IDA2ABinding = "CG-AG-005"
 
@@ -40,7 +40,7 @@ var sharedTaskMethods = map[string]bool{"tasks/get": true, "tasks/cancel": true}
 
 // isA2AMessage reports a JSON-RPC message of A2A by its method. tasks/get
 // and tasks/cancel are told apart by the task id their params name: A2A
-// 0.3 reads id, MCP taskId (B364). One that names only MCP's is MCP's;
+// 0.3 reads id, MCP taskId. One that names only MCP's is MCP's;
 // any other is A2A's, and readRequest refuses one that names both where
 // the route does not say which protocol it carries.
 func isA2AMessage(m map[string]any) bool {
@@ -64,7 +64,7 @@ func taskIDs(params map[string]any) (a2a, mcp bool) {
 
 // ambiguousTask reports a tasks/get or tasks/cancel message in doc that
 // names both task ids: an MCP server reads one and an A2A server the
-// other, so only the route can say which the guard should read (B364).
+// other, so only the route can say which the guard should read.
 func ambiguousTask(doc any) bool {
 	for _, m := range rpcClaims(doc) {
 		if method, _ := str(m["method"]); sharedTaskMethods[method] {
@@ -166,7 +166,7 @@ func a2aReplyRefs(m map[string]any) []domain.A2ARef {
 // (A2A 1.0.0: result.tasks, each a Task). The server chose to list them,
 // so they are checked against the caller (A2A 1.0.0 §13.1: "appropriate
 // scope limitation based on the authenticated caller's authorization
-// boundaries"), but listing is not use: they are not bound to it (B227).
+// boundaries"), but listing is not use: they are not bound to it.
 func a2aListedRefs(m map[string]any) []domain.A2ARef {
 	var refs []domain.A2ARef
 	for _, t := range arr(obj(m["result"])["tasks"]) {

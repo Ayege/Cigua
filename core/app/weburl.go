@@ -8,11 +8,11 @@ import (
 )
 
 // The URL reader that flow control, the exfiltration detector and the
-// package guard's source check share (B156, B218). It finds the host the way
+// package guard's source check share. It finds the host the way
 // the clients that fetch a URL do, not the way net/url validates one: net/url
 // refuses or misreads URLs that browsers, fetch and Python's urlsplit accept,
 // and a URL with no host found is a destination nobody checks. A host in
-// IPv4 shorthand ("2130706433") is the address it names (ipv4Host, B331).
+// IPv4 shorthand ("2130706433") is the address it names (ipv4Host).
 
 // specialSchemes are the WHATWG special schemes with a network host: in
 // them "\" is a path separator and the slashes after the scheme are optional.
@@ -146,7 +146,7 @@ func splitAuthority(auth string) (user, pass, host, port string) {
 }
 
 // ipv4Host returns h in dotted-decimal form when it reads as an IPv4
-// address the way clients read a host that ends in a number (B331): the
+// address the way clients read a host that ends in a number: the
 // WHATWG URL parser, and inet_aton behind getaddrinfo for RFC 3986 clients,
 // take one to four parts in decimal, octal ("0177") or hex ("0x7f"), the
 // last filling the bytes left ("127.1", "2130706433", "0x7f000001"), and a
@@ -154,7 +154,7 @@ func splitAuthority(auth string) (user, pass, host, port string) {
 // number but is no address ("1.2.3.4.5", "09.1.1.1") is refused by
 // browsers and looked up as a name by other clients. A host written in
 // fullwidth digits or with ideographic dots is mapped to ASCII first, as
-// the IDNA mapping of the WHATWG parser does (B375).
+// the IDNA mapping of the WHATWG parser does.
 func ipv4Host(h string) string {
 	if !isASCII(h) {
 		if folded := foldWide(h); folded != h {

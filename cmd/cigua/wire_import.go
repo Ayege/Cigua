@@ -18,7 +18,7 @@ import (
 
 func init() { registry = append(registry, importCommands) }
 
-// importCommands has one command per FindingImporter (Phase 13, B282).
+// importCommands has one command per FindingImporter (Phase 13).
 func importCommands() []cli.Command {
 	return []cli.Command{
 		{Name: "import sarif", Summary: "read another tool's SARIF 2.1.0 log into Cigua findings (CG-EXT-001; --trust-ids keeps a Cigua id the log names)",
@@ -29,7 +29,7 @@ func importCommands() []cli.Command {
 }
 
 // runImport runs one importer; ids says whether it has --trust-ids: a Kubescape
-// control id is never a Cigua id, so only the SARIF reader offers it (B617).
+// control id is never a Cigua id, so only the SARIF reader offers it.
 func runImport(imp ports.FindingImporter, ids bool) func(context.Context, *cli.Env, []string) int {
 	return func(ctx context.Context, env *cli.Env, args []string) int {
 		fs := cli.Flags(env, "import "+imp.Format())

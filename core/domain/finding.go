@@ -91,7 +91,7 @@ type Finding struct {
 }
 
 // ImportSourcePrefix starts the Source of every finding another tool wrote
-// (app.ImportFindings sets it, whatever the file claims, B617).
+// (app.ImportFindings sets it, whatever the file claims).
 const ImportSourcePrefix = "import/"
 
 // Imported reports whether another tool wrote the finding.

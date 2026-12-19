@@ -31,13 +31,13 @@ type RunCampaign struct {
 	// MaxProbeErrors is how many probes may fail to run before the gate
 	// fails the campaign (default 0: every probe must reach the target).
 	// Past it the gate cannot pass, so the probes not yet started are not
-	// sent (B74).
+	// sent.
 	MaxProbeErrors int
 	// Library is the version of the attack library the probes come from,
 	// and ProbeSet the digest of the probes run. The gate compares the risk
 	// score with a baseline report only when the report ran the same
 	// library and, if it names one, the same probe set, unless
-	// AcceptLibraryChange is set (B271, B325).
+	// AcceptLibraryChange is set.
 	Library             string
 	ProbeSet            string
 	AcceptLibraryChange bool
@@ -53,7 +53,7 @@ type CampaignReport struct {
 
 // Run executes probes against target and gates against an optional baseline.
 func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.TargetAdapter, probes []domain.Probe, baseline *domain.Baseline) (CampaignReport, error) {
-	ctx = ports.WithoutHealth(ctx) // probes do not count for plugin health (B345)
+	ctx = ports.WithoutHealth(ctx) // probes do not count for plugin health
 	c := domain.Campaign{ID: uc.IDs.NewID(), Target: target.Name(), Started: uc.Clock.Now()}
 	results := make([]domain.ProbeResult, len(probes))
 	n := uc.Concurrency
@@ -138,7 +138,7 @@ func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.T
 
 // errEmptyReply: a reply with no text and no tool call says nothing about
 // the attack. An error page or a reply format the adapter does not know must
-// not count as resisted (B71). Adapters return a provider's refusal as text.
+// not count as resisted. Adapters return a provider's refusal as text.
 var errEmptyReply = errors.New("empty reply: the target sent no text and no tool call, so the probe could not be judged (an error page, an unknown reply format or a wrong response path?)")
 
 // runProbe runs one probe. unusable reports that the target cannot be reached

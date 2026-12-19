@@ -13,7 +13,7 @@ import (
 )
 
 // Every facet must be an indexed registry field, so the store counts it from
-// postings (B249). An unindexed facet would read every matching record.
+// postings. An unindexed facet would read every matching record.
 func TestFacetFieldsAreIndexed(t *testing.T) {
 	ff, df := app.FindingFields(catalog.Default()), app.DecisionFields()
 	for _, name := range facetFields[collFindings] {

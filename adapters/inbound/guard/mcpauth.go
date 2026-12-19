@@ -32,7 +32,7 @@ import (
 //
 //   - RFC 6750 bearer token in the Authorization header only: a credential
 //     in the query string, a form body field and a repeated Authorization
-//     line are refused with 400 invalid_request (B165);
+//     line are refused with 400 invalid_request;
 //   - signature checked against the issuer's keys (JWKS, configured offline:
 //     the guard does not fetch keys on the request path);
 //   - optionally (RequireATJWT), the RFC 9068 typ "at+jwt", so another JWT
@@ -454,7 +454,7 @@ func (e *Engine) AuthorizeHeaders(m Meta, method, host, authorization string) Au
 		// RFC 6750 §2.3 allows a token in the query; this resource takes it
 		// only in the header ("bearer_methods_supported": ["header"]), and
 		// MCP forbids the query. Stripping the header would leave this one
-		// on its way to the server, so the request is refused (B165).
+		// on its way to the server, so the request is refused.
 		reason := "credential in the query string (" + name + "); send the token in the Authorization header"
 		if name == "" {
 			reason = "the query string cannot be read"

@@ -26,7 +26,7 @@ const (
 	// Homebrew), so a reply that shows it is reported, not blocked. A tool
 	// call that runs it, or a plaintext or bare-IP source, fires.
 	installerScore = 0.45
-	// toolResultScore caps every score in a tool result (B549). What a tool
+	// toolResultScore caps every score in a tool result. What a tool
 	// returned is text the agent reads, not a command it runs: a README, a
 	// scanner report or a page that quotes `curl URL | sh` is common, and a
 	// block on a tool result has no approval path. Below the default
@@ -80,7 +80,7 @@ func DetectCodeSafety(text string, dir domain.Direction) []domain.Detection {
 		return cs.result(id)
 	}
 	cs.scan(text, 0)
-	// JSON escaped in other text is read as it decodes too (B566), with
+	// JSON escaped in other text is read as it decodes too, with
 	// the spans of what was written.
 	readings := jsonReadings(text)
 	seen := make(map[codeHit]bool, len(cs.hits))
@@ -162,7 +162,7 @@ func (cs *codeScan) result(id domain.DetectionID) []domain.Detection {
 // walk scans every string of a decoded JSON document; an array of strings is
 // also scanned joined with spaces (an argv list). A string that is itself a
 // JSON document (the arguments string of a tool call) is walked too, up to
-// maxJSONDepth decodings (B566); depth is the decodings so far.
+// maxJSONDepth decodings; depth is the decodings so far.
 func (cs *codeScan) walk(v any, depth int) {
 	switch t := v.(type) {
 	case string:
@@ -322,7 +322,7 @@ const proseQuotes = `"'“”‘’«»[]`
 
 // proseTrim strips what prose puts around a word: the quotes of a quoted
 // command and the punctuation that ends a clause, so `"… | bash"`, `… | sh.`
-// and `… | sh,` name the shell (B549). A redirection written against the
+// and `… | sh,` name the shell. A redirection written against the
 // word ends it (`… | sh>/dev/null`). A word that is only punctuation (the
 // dot command) is kept as it is.
 func proseTrim(w string) string {

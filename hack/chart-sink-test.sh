@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Sink headers (B46) and CA (B128): guard.sinkHeaders, worker.sinkHeaders
+# Sink headers and CA: guard.sinkHeaders, worker.sinkHeaders
 # and bench.sinkHeaders send each header from a Secret key to their own sink
 # only (K_SINK, CIGUA_SINK_HEADER_<n>, CIGUA_SINK_HEADERS_ENV), never to the
 # store; *.sinkCA mounts the CA bundle of an https sink (CIGUA_SINK_CA_FILE).
 # The chart refuses headers or a CA without their sink. *.sinkClientCert
-# (B370, mTLS on the collector's receiver) mounts a Secret's tls.crt and
+# (mTLS on the collector's receiver) mounts a Secret's tls.crt and
 # tls.key and names them (CIGUA_SINK_CERT_FILE, CIGUA_SINK_KEY_FILE). Needs helm and
 # python3.
 set -euo pipefail

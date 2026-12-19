@@ -215,7 +215,7 @@ func endpoint(ch AlertChannel) string {
 // A ticket channel looks its ticket key up before it creates, so every
 // failure is safe to retry and none reports Unknown. A chat channel is
 // delivered at least once: a request that may have been processed is not
-// repeated within the notification, but the evaluator retries it (B103).
+// repeated within the notification, but the evaluator retries it.
 func (n *AlertChannels) Notify(ctx context.Context, name string, a domain.Alert) error {
 	ch, ok := n.Channels[name]
 	if !ok {

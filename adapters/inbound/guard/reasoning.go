@@ -95,7 +95,7 @@ func (p *parsed) addReasoning(v any) {
 
 // toolData reports a field of an object of type ty and role whose value is
 // a tool's arguments, what a tool returned, tool definitions or retrieved
-// documents (B477 audit). No provider puts a reasoning item there, and a
+// documents. No provider puts a reasoning item there, and a
 // third party can write it: a fetched page in a Gemini functionResponse, an
 // MCP server's schema in tools, arguments an injection steered the model to
 // write. Read at any depth, a string there at an item's key would bind a
@@ -192,7 +192,7 @@ func reasoningAction(prof domain.Profile) (domain.Action, bool) {
 }
 
 // checkReasoning finds the encrypted reasoning items a request carries that
-// were not issued to its agent, session and model (B208). It flags them by
+// were not issued to its agent, session and model. It flags them by
 // default: a restart or another replica does not know the items this one
 // issued (ADR-0040, ADR-0041), and blocking would break live conversations.
 // When the check cannot be made, blocking profiles block (fail closed).

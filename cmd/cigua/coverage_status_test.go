@@ -61,7 +61,7 @@ spec:
 	return dir
 }
 
-// B309: with --scan-api, cigua coverage rates the profile the guard runs
+// With --scan-api, cigua coverage rates the profile the guard runs
 // for routes that name none, read from GET /v1/status with the query key;
 // without it, it rates the profile named default and says it assumed so.
 func TestCoverageReadsTheGuardsDefaultProfile(t *testing.T) {
@@ -148,7 +148,7 @@ func TestCoverageScanAPIKeepsTheKey(t *testing.T) {
 	}
 }
 
-// B247: CG-AG-009 is deterministic only while the guard binds reasoning
+// CG-AG-009 is deterministic only while the guard binds reasoning
 // items; with --scan-api the guard's reasoning_bind decides, without it the
 // output says the binding was assumed on.
 func TestCoverageReadsTheGuardsReasoningBinding(t *testing.T) {

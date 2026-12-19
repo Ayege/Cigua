@@ -24,7 +24,7 @@ func OpenStore(dir string, cat *domain.Catalog, retention time.Duration) (*Store
 
 // OpenReader opens an existing store for queries only (Options.ReadOnly):
 // it changes nothing on disk, so it is safe while a guard or worker writes
-// the store (B398).
+// the store.
 func OpenReader(dir string, cat *domain.Catalog) (*Store, error) {
 	return openStore(dir, cat, Options{ReadOnly: true})
 }

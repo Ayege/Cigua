@@ -38,11 +38,11 @@ func TestQuarantines(t *testing.T) {
 	if len(q.List()) != 2 {
 		t.Fatalf("list: %+v", q.List())
 	}
-	// B130: a caller bound to a pattern lists only the agents it matches.
+	// A caller bound to a pattern lists only the agents it matches.
 	if got := q.ListWithin("spiffe://a/b*"); len(got) != 1 || got[0].Agent != "spiffe://a/b" {
 		t.Fatalf("ListWithin: %+v", got)
 	}
-	// B129: Liftable answers what Lift would do, without lifting: only a
+	// Liftable answers what Lift would do, without lifting: only a
 	// runtime entry can be lifted, a CRD entry is deleted by its owner.
 	if err := q.Liftable("spiffe://a/b"); err != nil {
 		t.Fatalf("Liftable(runtime) = %v", err)
@@ -96,7 +96,7 @@ func TestRuntimeQuarantineExpiryIsRecorded(t *testing.T) {
 
 // sharedQuarantines is a ports.QuarantineStore in memory: what two guard
 // replicas share. A hand-made entry is never deleted: Expire marks the end
-// it reached and List leaves it out, as kubestate does (B81).
+// it reached and List leaves it out, as kubestate does.
 type sharedQuarantines struct {
 	mu      sync.Mutex
 	entries map[string]domain.Quarantine
@@ -179,7 +179,7 @@ func releases(events []domain.DecisionEvent, agent string) (n int) {
 
 // A quarantine kept in the shared store expires like one kept in memory:
 // one release event for the fleet and the stored entry is deleted. A
-// resource made by hand is released once too, and kept for its owner (B81).
+// resource made by hand is released once too, and kept for its owner.
 func TestStoredQuarantineExpiryIsRecordedOnceAndDeleted(t *testing.T) {
 	clk := &fakes.Clock{T: t0}
 	sink, st := &decisionSink{}, &sharedQuarantines{}
@@ -444,7 +444,7 @@ func TestPartlyFailedExpireIsRecorded(t *testing.T) {
 	}
 }
 
-// A store read error never lifts the kill switch (B80): the last list read
+// A store read error never lifts the kill switch: the last list read
 // stands, and a guard that has not read the list yet holds agent traffic.
 func TestQuarantineStoreErrorKeepsLast(t *testing.T) {
 	clk := &fakes.Clock{T: t0}
@@ -487,7 +487,7 @@ func TestQuarantineStoreErrorKeepsLast(t *testing.T) {
 	}
 }
 
-// B344: the cold-start hold is visible. Until the guard has read the shared
+// The cold-start hold is visible. Until the guard has read the shared
 // store once it holds every agent identity; List shows that as one entry
 // for "*" (to every caller, since it holds each caller's agents too), and
 // OnHold reports its start and its end once each.
@@ -571,7 +571,7 @@ func (s *switchedStore) List(ctx context.Context) ([]domain.Quarantine, error) {
 }
 
 // An expiry is written to the audit log that holds the manual quarantine
-// and release (Phase 20, B82): once, by the replica that released it.
+// and release (Phase 20): once, by the replica that released it.
 func TestQuarantineExpiryIsAudited(t *testing.T) {
 	clk := &fakes.Clock{T: t0}
 	st := &sharedQuarantines{}
@@ -618,7 +618,7 @@ func TestQuarantineExpiryIsAudited(t *testing.T) {
 
 // The end of a hand-made AgentQuarantine read from the rendered config is
 // recorded once, like a runtime one, and the entry stays for its owner to
-// delete (B81). One that had ended before the guard started is not
+// delete. One that had ended before the guard started is not
 // recorded again; a renewed one is recorded at its new end.
 func TestHandMadeQuarantineExpiryIsRecordedOnce(t *testing.T) {
 	clk := &fakes.Clock{T: t0}
@@ -663,7 +663,7 @@ func TestHandMadeQuarantineExpiryIsRecordedOnce(t *testing.T) {
 	}
 }
 
-// B343: a hand-made quarantine its owner deletes before its end is released
+// A hand-made quarantine its owner deletes before its end is released
 // like one that expires: a release event and an audit record with cause
 // deleted, once per guard that applied it. One that ended first, and a
 // runtime quarantine another replica lifted, record nothing more.
@@ -745,7 +745,7 @@ func TestDeletedHandMadeQuarantineIsReleased(t *testing.T) {
 	}
 }
 
-// B343: a read of the shared store that lists a hand-made entry, and is
+// A read of the shared store that lists a hand-made entry, and is
 // overtaken by a later read that no longer lists it, is stale: applied
 // last, it would bring the entry back and record its deletion twice.
 func TestStaleStoreReadDoesNotReleaseTwice(t *testing.T) {
@@ -777,7 +777,7 @@ func TestStaleStoreReadDoesNotReleaseTwice(t *testing.T) {
 	}
 }
 
-// B343: the owner may change the end of a hand-made quarantine. Its deletion
+// The owner may change the end of a hand-made quarantine. Its deletion
 // is told from its expiry by the end it had last, not the one first seen.
 func TestDeletionIsToldFromExpiryByTheLastEnd(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -874,7 +874,7 @@ func TestStoredQuarantineLift(t *testing.T) {
 	}
 }
 
-// B501: AddNew never replaces a live runtime quarantine, in memory or in a
+// AddNew never replaces a live runtime quarantine, in memory or in a
 // shared store; an expired one is replaced.
 func TestAddNewNeverReplacesALiveQuarantine(t *testing.T) {
 	for name, store := range map[string]ports.QuarantineStore{"memory": nil, "shared store": &sharedQuarantines{}} {

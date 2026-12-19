@@ -23,7 +23,7 @@ const RulePosture = "cigua/posture/decision"
 type DiscoverAssets struct {
 	Sources []ports.InventorySource
 	// Store, when set, keeps the inventory, and the report lists the assets
-	// as stored (B214).
+	// as stored.
 	Store ports.AssetStore
 	Clock ports.Clock
 }
@@ -37,7 +37,7 @@ type DiscoveryReport struct {
 // Discover runs all sources; a failing source does not stop the others. A
 // run in which a source failed removes no stored asset: what that source
 // would have found is unknown, not gone. Assets reported under one id, by
-// one source or several, are merged (mergeAsset, B272).
+// one source or several, are merged (mergeAsset).
 func (uc *DiscoverAssets) Discover(ctx context.Context) (DiscoveryReport, error) {
 	rep := DiscoveryReport{SourceErrors: map[string]string{}}
 	at := map[string]int{} // asset id -> index in rep.Assets
@@ -78,7 +78,7 @@ func (uc *DiscoverAssets) Discover(ctx context.Context) (DiscoveryReport, error)
 }
 
 // PropSources lists, comma-separated and sorted, the sources that reported
-// an asset when there was more than one (B272).
+// an asset when there was more than one.
 const PropSources = "sources"
 
 // riskFlags are the properties whose "true" reports a risk a posture rule
@@ -136,7 +136,7 @@ func AssetID(k domain.AssetKind, location string) string {
 // cluster-scoped object; a model image a workload runs is an object of kind
 // model. The Kubernetes source, k8s-aibom BOMs and Kubescape reports all
 // locate an object so, which is what lets DiscoverAssets merge their assets
-// and FindingsOnAssets join findings to them (B272, B273).
+// and FindingsOnAssets join findings to them.
 func ObjectLocation(namespace, kind, name string) string {
 	loc := strings.ToLower(kind) + "/" + name
 	if namespace != "" {
@@ -149,14 +149,14 @@ func ObjectLocation(namespace, kind, name string) string {
 const AttrAssetID = "asset_id"
 
 // FindingsOnAssets keeps the findings about an inventoried asset, so that
-// another tool's report on Kubernetes objects (Kubescape, B273) joins
+// another tool's report on Kubernetes objects (Kubescape) joins
 // posture only for the AI workloads the inventory found: a finding whose
 // resource location is an asset's takes that asset's kind, name and
 // asset_id, as a posture finding has them, and the others are left out and
 // counted. Of several assets at one location the first is used. The
 // findings passed in are not changed. A finding's location was cleaned and
 // capped when it was imported (ImportFindings, domain.Finding.Capped), so an
-// asset's is cleaned the same way to be compared with it (B533). A location
+// asset's is cleaned the same way to be compared with it. A location
 // equal to an asset's as written joins that asset first, so an asset whose
 // location differs only in a format character does not take another's
 // findings; and an asset whose cleaned location is past the cap is joined

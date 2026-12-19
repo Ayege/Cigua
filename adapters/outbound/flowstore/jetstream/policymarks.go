@@ -10,7 +10,7 @@ import (
 )
 
 // PolicyMarks is a ports.PolicyMarkStore on a JetStream key-value bucket
-// (B480, ADR-0045): the newest signed_at any guard loaded for each policy
+// (ADR-0045): the newest signed_at any guard loaded for each policy
 // directory, so a new pod, or one whose own state is gone, refuses an older
 // signed bundle.
 //

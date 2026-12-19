@@ -119,7 +119,7 @@ func TestAgentMatches(t *testing.T) {
 		{"spiffe://acme.dev/ns/support/sa/bot", "spiffe://acme.dev/ns/support/sa/bot", true},
 		{"*", "spiffe://acme.dev/ns/a/sa/b", true},
 		// An identity that is not a valid SPIFFE id matches no pattern, not
-		// even "*" (B192).
+		// even "*".
 		{"*", "", false},
 		{"*", "bot", false},
 		{"spiffe://acme.dev/ns/support/*", "spiffe://acme.dev/ns/support/../admin/sa/x", false},
@@ -142,7 +142,7 @@ func TestAgentMatches(t *testing.T) {
 	}
 }
 
-// B536: how far a pattern reaches, for the posture review.
+// How far a pattern reaches, for the posture review.
 func TestPatternScope(t *testing.T) {
 	for _, tc := range []struct {
 		p            string
@@ -152,7 +152,7 @@ func TestPatternScope(t *testing.T) {
 		{"spiffe://*", true, false},
 		{"spiffe://acme*", true, false},
 		{"spiffe://acme.dev/*", false, true},
-		{"spiffe://acme.dev/ns/*", false, true}, // every namespace (B536 audit)
+		{"spiffe://acme.dev/ns/*", false, true}, // every namespace
 		{"spiffe://acme.dev/ns*", false, true},
 		{"spiffe://acme.dev/n*", false, true},
 		{"spiffe://acme.dev/ns/a*", false, false},

@@ -13,7 +13,7 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// B214: the AIAsset store mirrors the inventory as AIAsset resources. It
+// The AIAsset store mirrors the inventory as AIAsset resources. It
 // creates and updates them, keeps the register people wrote and returns it
 // in the properties (CG-POS-017), removes the managed assets that vanished
 // (only from a complete inventory) and leaves AIAssets it does not manage

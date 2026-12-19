@@ -134,7 +134,7 @@ func TestThrottledRequestIsNotRetriedPastTheDeadline(t *testing.T) {
 	}
 }
 
-// B445: a request that cannot be built or signed is not retried: the wait
+// A request that cannot be built or signed is not retried: the wait
 // is -1, as for any reply that was not throttled.
 func TestUnbuildableRequestIsNotRetried(t *testing.T) {
 	signErr := errors.New("no credentials")

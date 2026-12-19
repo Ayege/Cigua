@@ -25,7 +25,7 @@ func (uc *InspectContent) Report(ctx context.Context, id domain.DetectionID, msg
 
 // publishOwn publishes f, a finding the guard decided itself on c with
 // action a, and runs the playbooks it triggers, as Inspect does for a
-// detector's findings (B502). The error is the publisher's.
+// detector's findings. The error is the publisher's.
 func (uc *InspectContent) publishOwn(ctx context.Context, c domain.Content, a domain.Action, f domain.Finding) error {
 	var err error
 	if uc.Publisher != nil {

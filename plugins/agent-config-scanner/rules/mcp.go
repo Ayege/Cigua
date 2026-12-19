@@ -49,7 +49,7 @@ func scanMCPServers(path string, b []byte, servers map[string]app.MCPServer) []F
 		launches, whole := app.Launches(s.Command, s.Args)
 		if !whole {
 			// The commands past the limit are not checked: a launch line
-			// that long or nested that deep is no honest one (B561).
+			// that long or nested that deep is no honest one.
 			add("CG-SC-004", sevHigh, "launch line has more commands or launchers than the scanner reads (the commands past that are not checked)")
 		}
 		for _, l := range launches {
@@ -58,9 +58,8 @@ func scanMCPServers(path string, b []byte, servers map[string]app.MCPServer) []F
 			if len(l.Via) > 0 {
 				via = " (launched through " + strings.Join(l.Via, ", then ") + ")"
 			}
-			// The runner table the inventory reads too (B333); every package
-			// the launch may run, when a flag may or may not take a value
-			// (B419).
+			// The runner table the inventory reads too; every package
+			// the launch may run, when a flag may or may not take a value.
 			if eco, pkgs := l.Packages(); len(pkgs) > 0 {
 				// A package found among the arguments of a command the
 				// reader does not unwrap may be text the command prints.

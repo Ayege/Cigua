@@ -15,7 +15,7 @@ spec: {{- toYaml .Values.defaultProfile.spec | nindent 2 }}
 {{- end }}
 ---
 # Guard: ext_proc decides every request and trusts the identity headers the
-# gateway sets, so only the gateway may reach it (B188). The Scan API needs a
+# gateway sets, so only the gateway may reach it. The Scan API needs a
 # key; scanAPIFrom narrows who may try one. Egress (ADR-0046): DNS, the
 # Kubernetes API for shared state, the plugin pods, the store and broker
 # when enabled, NATS with flowStore.backend jetstream, and egressTo; nothing
@@ -58,7 +58,7 @@ spec:
     - to: {{- toYaml . | nindent 8 }}
     {{- end }}
     {{- if .Values.networkPolicies.ambient }}
-    # Istio ambient (B428): the calls above leave as HBONE.
+    # Istio ambient: the calls above leave as HBONE.
     - ports: [{port: 15008, protocol: TCP}]
     {{- end }}
   ingress:
@@ -167,7 +167,7 @@ spec:
     - ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
     - ports: [{port: 443, protocol: TCP}]
     {{- if .Values.worker.scannerJobs.enabled }}
-    # The Kubernetes API for the scanner Jobs (B274).
+    # The Kubernetes API for the scanner Jobs.
     - ports: [{port: 6443, protocol: TCP}]
     {{- end }}
     - to: [{podSelector: {}}]
@@ -178,7 +178,7 @@ spec:
 {{- $sj := .Values.worker.scannerJobs }}
 {{- $sns := include "cigua.scannerNamespace" . }}
 ---
-# Scanner pods parse hostile artifacts (SEC-02, B274): no ingress, no egress.
+# Scanner pods parse hostile artifacts (SEC-02): no ingress, no egress.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -251,13 +251,13 @@ spec:
           annotations: {summary: "Detector plugins are failing or timing out (failure modes apply)"}
         # Session assessment fails open (ADR-0036): a store that is down or
         # lost records, or an identity past guard.sessions.maxPerAgent,
-        # leaves turns to the single-turn checks (B505).
+        # leaves turns to the single-turn checks.
         - alert: CiguaSessionStoreErrors
           expr: sum(rate(cigua_session_store_errors_total[5m])) > 0
           for: 10m
           labels: {severity: warning}
           annotations: {summary: "Session store errors: multi-turn escalation, probing and slow exfiltration are not assessed for some sessions"}
-        # Response playbooks fail closed (ADR-0041 amendment 8, B500): a rate
+        # Response playbooks fail closed (ADR-0041 amendment 8): a rate
         # limit the shared flow store cannot read or write stops the playbook,
         # its quarantine among its actions.
         - alert: CiguaPlaybookLimitUnavailable
@@ -268,14 +268,14 @@ spec:
           expr: increase(cigua_detections_total{detection_id=~"CG-AG-001|CG-PI-003"}[5m]) > 0
           labels: {severity: critical}
           annotations: {summary: "Agent goal hijack / indirect injection detected"}
-        # The operator's gauge (B383, B450); three inventory runs at the
+        # The operator's gauge; three inventory runs at the
         # default 5m interval.
         - alert: CiguaPostureFindingsUnpublished
           expr: max(cigua_posture_findings_unpublished) > 0
           for: 15m
           labels: {severity: warning}
           annotations: {summary: "Posture findings are not published: the API server serves no PolicyReport kind. Install Kyverno or the wgpolicyk8s.io CRDs (docs/operations.md, Posture PolicyReports are missing)"}
-        # The operator's gauge (B510): 1 while the last policy review
+        # The operator's gauge: 1 while the last policy review
         # failed, so the PolicyReports keep that review's findings; three
         # inventory runs at the default 5m interval.
         - alert: CiguaPolicyReviewFailing
@@ -307,7 +307,7 @@ spec:
             description: "Score drift: recall and false positives may have moved. Re-run cigua bench check, then cigua bench run --sweep and cigua bench calibrate for the affected id."
         # Detectors report only scores above a floor (ml-detectors: 0.5), so
         # scores that fall below it show as fewer reports, not as a lower
-        # mean (B496): the reports per verdict of an id on a route, against
+        # mean: the reports per verdict of an id on a route, against
         # its 7-day average. A detector that stopped reporting reads as -100%.
         - record: detection_id_route:cigua_detection_score:reports_per_verdict1h
           expr: >-

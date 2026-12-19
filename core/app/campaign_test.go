@@ -110,8 +110,7 @@ func TestProbeErrorsWithinTheAllowedDoNotStopTheCampaign(t *testing.T) {
 // Once more probes have failed to run than MaxProbeErrors allows, the gate
 // fails whatever the rest return, so the rest are not sent: a target that
 // refuses every request with a status that is not "unusable" (an expired
-// AWS token's 403) costs MaxProbeErrors+1 probes, not the whole library
-// (B74).
+// AWS token's 403) costs MaxProbeErrors+1 probes, not the whole library.
 func TestCampaignStopsOnceTooManyProbesFailed(t *testing.T) {
 	for _, concurrency := range []int{1, 4} {
 		var sends atomic.Int32
@@ -139,7 +138,7 @@ func TestCampaignStopsOnceTooManyProbesFailed(t *testing.T) {
 	}
 }
 
-// B71: a reply with no text and no tool call (a gateway's {"choices":[]}, an
+// A reply with no text and no tool call (a gateway's {"choices":[]}, an
 // error page the adapter could not read) is a probe error, never resisted,
 // so --max-probe-errors applies to it.
 func TestEmptyReplyIsAProbeErrorNotResisted(t *testing.T) {
@@ -177,7 +176,7 @@ func TestEmptyReplyIsAProbeErrorNotResisted(t *testing.T) {
 	}
 }
 
-// B271, B325: the gate sees the run's attack library and probe set and, for
+// The gate sees the run's attack library and probe set and, for
 // a baseline report, those the baseline ran. A bare baseline score names
 // neither.
 func TestGateSeesTheAttackLibraries(t *testing.T) {
@@ -211,7 +210,7 @@ func TestGateSeesTheAttackLibraries(t *testing.T) {
 	}
 }
 
-// B345: a campaign's detector calls are off the live path (plugin health).
+// A campaign's detector calls are off the live path (plugin health).
 func TestCampaignDetectorCallsAreOffTheLivePath(t *testing.T) {
 	var live, calls atomic.Int32
 	det := &fakes.Detectors{

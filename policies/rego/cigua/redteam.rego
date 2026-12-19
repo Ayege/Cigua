@@ -1,5 +1,5 @@
 # Red-team gate (M5). Input contract: core/app.RedTeamGateInput,
-# type-checked against policies/schemas/redteam_gate_input.json (B140).
+# type-checked against policies/schemas/redteam_gate_input.json.
 
 # METADATA
 # scope: package
@@ -22,7 +22,7 @@ reasons contains sprintf("risk score regressed from %d to %d (allowed +%d)", [in
 
 # A risk score is comparable with a baseline report only when both runs used
 # the same attack library: added or changed probes move the score whatever
-# the target does (B271). A run without a library version mismatches every
+# the target does. A run without a library version mismatches every
 # versioned baseline. A bare baseline score names no library and is compared
 # as given. The caller may accept the change for one run.
 run_library := object.get(input, "library", "")
@@ -36,7 +36,7 @@ reasons contains sprintf("the baseline ran attack library %s and this run ran %s
 
 # The probe set (a digest of the probes run, the built-in ones of the suite
 # and those of --probes files) must match too: another suite or a changed
-# regression file moves the score just as a new library does (B325). A
+# regression file moves the score just as a new library does. A
 # baseline report without a digest is compared by its library alone; a
 # library change is named once, as such.
 run_probe_set := object.get(input, "probe_set", "")

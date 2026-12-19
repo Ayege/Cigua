@@ -17,7 +17,7 @@ import (
 // change is written to the audit log when one is configured.
 //
 // Every writing handler here, for approvals, feedback and suppressions too,
-// validates without changing anything, then calls audited (B129), so the
+// validates without changing anything, then calls audited, so the
 // log never names a change that did not happen without saying so.
 
 func (a *API) approver(w http.ResponseWriter, r *http.Request) (string, bool) {
@@ -45,7 +45,7 @@ func (a *API) approver(w http.ResponseWriter, r *http.Request) (string, bool) {
 // answer refuse gives: ".refused" when it was refused (an error of a kind:
 // a rule, or a store that rejected a stale write), so nothing changed, and
 // ".unknown" for any other failure, which may have made the change, such as
-// a timeout after the write reached the store (B91).
+// a timeout after the write reached the store.
 func (a *API) audited(w http.ResponseWriter, r *http.Request, actor, action, subject string, detail map[string]string, apply func() error) bool {
 	if err := a.audit(r.Context(), actor, action, subject, detail); err != nil {
 		writeUnavailable(w, fmt.Errorf("audit log unavailable: %w", err))
@@ -157,7 +157,7 @@ func (a *API) release(w http.ResponseWriter, r *http.Request) {
 	}
 	// Another quarantine of the agent (one made by hand) outlives this
 	// lift: the audit log records the end of one entry, and "agent.release"
-	// only when the agent is free (B560).
+	// only when the agent is free.
 	action, detail, held := "agent.release", map[string]string(nil), a.Engine.Quarantine.HeldAfterLift(agent)
 	if len(held) > 0 {
 		action, detail = "agent.quarantine.end", map[string]string{"still_held_by": app.QuarantineActors(held)}
@@ -173,7 +173,7 @@ func (a *API) release(w http.ResponseWriter, r *http.Request) {
 }
 
 // listQuarantines lists the quarantines of the agents the key is bound to
-// (all for an unbound key), as GET /v1/approvals does (B130).
+// (all for an unbound key), as GET /v1/approvals does.
 func (a *API) listQuarantines(w http.ResponseWriter, r *http.Request) {
 	out := []any{}
 	for _, q := range a.Engine.Quarantine.ListWithin(agentScope(r)) {

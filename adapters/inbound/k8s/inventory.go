@@ -47,12 +47,12 @@ type InventoryLoop struct {
 	Unpublished prometheus.Gauge
 	// Policies, when set, rates the policy objects in PolicyNamespaces (empty:
 	// Fallback) and the run publishes the findings with the posture
-	// findings (B308). A review that fails is reported by RunOnce after the
-	// reports are written with the last review's findings (B456).
+	// findings. A review that fails is reported by RunOnce after the
+	// reports are written with the last review's findings.
 	Policies         PolicyReviewer
 	PolicyNamespaces []string
 	// ReviewFailed, when set, is 1 while the last policy review failed and
-	// 0 once one ran (PolicyReviewFailed, B510).
+	// 0 once one ran (PolicyReviewFailed).
 	ReviewFailed prometheus.Gauge
 
 	unpublished bool             // the last run skipped a report, and that was logged
@@ -102,7 +102,7 @@ func (l *InventoryLoop) Start(ctx context.Context) error {
 func (l *InventoryLoop) NeedLeaderElection() bool { return true }
 
 // RunOnce performs one discovery + posture cycle. Discover keeps the
-// inventory through its store (the AIAssets, B214) and returns the assets
+// inventory through its store (the AIAssets) and returns the assets
 // with their register; a run in which a source failed removes no AIAsset.
 func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 	rep, err := l.Discover.Discover(ctx)
@@ -118,7 +118,7 @@ func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 	}
 	var reviewErr error
 	if l.Policies != nil {
-		// A failed review does not stop the posture reports (B456): the
+		// A failed review does not stop the posture reports: the
 		// run publishes them with the last review's findings, so no
 		// weakness drops out of a report because the review could not
 		// run, and returns the error for the log.
@@ -134,7 +134,7 @@ func (l *InventoryLoop) RunOnce(ctx context.Context) error {
 		fs = append(fs, l.review...)
 	}
 	// A run without any review since the operator started cannot tell
-	// which reports hold review findings, so it empties none (B449).
+	// which reports hold review findings, so it empties none.
 	prune := l.Policies == nil || l.reviewed
 	return errors.Join(l.writeReports(ctx, fs, prune), reviewErr)
 }
@@ -147,7 +147,7 @@ var (
 // writeReports publishes the findings as PolicyReports: one per namespace
 // and a ClusterPolicyReport for the rest. A report whose kind the API server
 // does not serve is skipped, so the run still succeeds: the PolicyReport CRD
-// ships with Kyverno, which is optional (B383). Its findings are counted in
+// ships with Kyverno, which is optional. Its findings are counted in
 // Unpublished. With prune, Cigua's reports this run wrote nothing to are
 // emptied (clearReports).
 func (l *InventoryLoop) writeReports(ctx context.Context, fs []domain.Finding, prune bool) error {

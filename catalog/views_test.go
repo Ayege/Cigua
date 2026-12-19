@@ -20,7 +20,7 @@ func TestViewsAreValid(t *testing.T) {
 	}
 }
 
-// User views (B253) follow the shipped ones; a bad file fails with a reason.
+// User views follow the shipped ones; a bad file fails with a reason.
 func TestMergeViews(t *testing.T) {
 	good := "views:\n  - {name: team-billing, collection: decisions, query: \"tool:refund since:7d\", columns: [agent, tool, action, control]}\n"
 	vs, err := MergeViews([]byte(good), Default())

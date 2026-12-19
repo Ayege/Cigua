@@ -42,8 +42,7 @@ static_resources:
                       # guard.maxRequestBytes, 32 MiB; hack/chart-request-limit-test.sh
                       # checks it). It raises only the stream's body buffer
                       # (both directions in Envoy 1.40.2), not the
-                      # per-connection buffers, whose 1 MiB default stays
-                      # (B434).
+                      # per-connection buffers, whose 1 MiB default stays.
                       request_body_buffer_limit: 33554432
                       routes:
                         # The route name is the GatewayPolicy targetRef; the

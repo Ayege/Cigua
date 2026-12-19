@@ -143,7 +143,7 @@ var ErrSuppressionNotFound = domain.Refusal(domain.ErrNotFound, "no such suppres
 
 // Removable returns ErrSuppressionNotFound when Remove would delete nothing,
 // or the store's error; nothing is changed, so a caller can refuse before it
-// audits the removal (B129).
+// audits the removal.
 func (uc *Suppressions) Removable(ctx context.Context, id string) error {
 	_, err := uc.find(ctx, id)
 	return err
@@ -255,7 +255,7 @@ type Alerts struct {
 	// or the store's "https://…/v1"; the link is LinkBase/<collection>?q=…
 	LinkBase string
 	// Retention is how long DecisionStore keeps events (0: not known).
-	// Validate refuses a rule whose state would outlive it (B104).
+	// Validate refuses a rule whose state would outlive it.
 	Retention time.Duration
 
 	run      sync.Mutex // one evaluation at a time: a delivery is never sent twice
@@ -461,7 +461,7 @@ func (uc *Alerts) alert(r domain.AlertRule, view domain.View, q domain.Query, no
 // the channels, and for a failed attempt that is retried the attempts so far
 // and when the next is due. restore reads them back, so they are a stored
 // format. A failed attempt's error text comes last, after reasonError, so it
-// never reads as a marker (B327).
+// never reads as a marker.
 const (
 	reasonRule        = "rule "
 	reasonRecords     = " records"

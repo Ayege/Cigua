@@ -119,7 +119,7 @@ func binding(agent string, at time.Time) domain.A2ABinding {
 	return domain.A2ABinding{Ref: task, Agent: agent, Session: "s-" + agent, Created: at, ExpiresAt: at.Add(time.Hour)}
 }
 
-// B227: replicas share A2A bindings. Identities that bind one task at once
+// Replicas share A2A bindings. Identities that bind one task at once
 // through two replicas get one owner, and each replica sees it.
 func TestA2ABindingsShared(t *testing.T) {
 	ctx := context.Background()
@@ -323,7 +323,7 @@ func TestMissingRecordFailsClosed(t *testing.T) {
 		}
 	})
 	t.Run("lost reasoning items", func(t *testing.T) {
-		// B227: the check cannot be made, so the profile's action applies
+		// The check cannot be made, so the profile's action applies
 		// (ADR-0049 decision 5) instead of reading every item as unknown.
 		bucket := freshBucket()
 		a := reasoningReplica(t, bucket, Keys{Current: key1}, 0)
@@ -529,8 +529,8 @@ func TestLoadKeys(t *testing.T) {
 	}
 }
 
-// B512: a key file loses only the ASCII white space around it, as a session
-// key file does (B483). Other white space, such as U+00A0 or U+0085, is key
+// A key file loses only the ASCII white space around it, as a session
+// key file does. Other white space, such as U+00A0 or U+0085, is key
 // material, so a key never comes out shorter than its bytes.
 func TestLoadKeysTrimsASCIIWhiteSpaceOnly(t *testing.T) {
 	k32 := bytes.Repeat([]byte("k"), 32)

@@ -13,7 +13,7 @@ import (
 const maxViewsFile = 1 << 20
 
 // LoadViews returns the shipped saved views (catalog/views.yaml), followed by
-// the user views in path when path is set (B253). The console and the store
+// the user views in path when path is set. The console and the store
 // load the same file, so a user view means the same query in both, and alert
 // rules may name it. A user view may not reuse a shipped name.
 func LoadViews(path string, cat *domain.Catalog) ([]domain.View, error) {

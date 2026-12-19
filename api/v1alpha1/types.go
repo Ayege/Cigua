@@ -98,7 +98,7 @@ type DetectionRule struct {
 	// id then does not run. When no detector has a scorecard for the id
 	// within the budget, or the chosen one does not handle the content's
 	// direction, every detector that implements the id counts, as without
-	// the field (B260).
+	// the field.
 	// +kubebuilder:validation:Enum=auto
 	Detector string `json:"detector,omitempty"`
 }
@@ -445,7 +445,7 @@ type AgentPolicySpec struct {
 	// +kubebuilder:validation:items:MaxLength=2048
 	// +kubebuilder:validation:items:Pattern=`^(\*|spiffe://\*|spiffe://[a-z0-9._-]{1,255}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*(/?\*)?)$`
 	AllowedPeers []string `json:"allowedPeers,omitempty"`
-	// Profile is deprecated and never applied (B307, ADR-0066): an agent's
+	// Profile is deprecated and never applied (ADR-0066): an agent's
 	// traffic is inspected with its route's SecurityProfile (GatewayPolicy)
 	// or the guard's default. The operator and the loaders warn when it is
 	// set; the v1 schema drops it.
@@ -574,7 +574,7 @@ type RedTeamCampaignSpec struct {
 	// BaselineLibrary is the attack library version Baseline was measured
 	// with (status.libraryVersion of that run). The gate then fails a run
 	// of another library, as after an image upgrade, instead of comparing
-	// scores of different probes (--baseline-library, B324). Without it the
+	// scores of different probes (--baseline-library). Without it the
 	// score is compared as given.
 	// +kubebuilder:validation:MaxLength=64
 	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9._-]*$`
@@ -679,7 +679,7 @@ type RedTeamCampaignStatus struct {
 	// breached, and left out of the risk score.
 	Errored int `json:"errored,omitempty"`
 	// LibraryVersion is the attack library the last run ran (its report's
-	// library_version): the value for spec.baselineLibrary (B324).
+	// library_version): the value for spec.baselineLibrary.
 	// +kubebuilder:validation:MaxLength=64
 	LibraryVersion string             `json:"libraryVersion,omitempty"`
 	Conditions     []metav1.Condition `json:"conditions,omitempty"`
@@ -701,7 +701,7 @@ type CampaignRun struct {
 	Attempted int  `json:"attempted,omitempty"`
 	Succeeded int  `json:"succeeded,omitempty"`
 	Errored   int  `json:"errored,omitempty"`
-	// LibraryVersion is the attack library the run ran (B324).
+	// LibraryVersion is the attack library the run ran.
 	// +kubebuilder:validation:MaxLength=64
 	LibraryVersion string `json:"libraryVersion,omitempty"`
 }

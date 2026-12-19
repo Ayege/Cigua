@@ -72,8 +72,8 @@ var errLateAnswer = errors.New("answered at or after the detector deadline")
 // the detectors that failed and the coverage gaps of those that answered
 // in part (ADR-0046). A detector with a gap is also failed, so the route's
 // failure mode applies, but its detections count, like a late answer's and
-// those of the windows that answered when another failed (B94).
-// Detections of an id pinned to another detector do not count (B260).
+// those of the windows that answered when another failed.
+// Detections of an id pinned to another detector do not count.
 func collectOutcomes(p domain.Profile, pins map[domain.DetectionID]string, outcomes []detectorOutcome) (dets []domain.Detection, failed []string, gaps []domain.CoverageGap) {
 	for _, o := range outcomes {
 		if o.err != nil {
@@ -265,7 +265,7 @@ func (uc *InspectContent) decisionInput(p domain.Profile, c domain.Content, dets
 
 // detectorsFor returns the live (shadow false) or shadow detectors of
 // refs that apply to c under p: those with an enabled id that is not pinned
-// to another detector (pins, B260).
+// to another detector (pins).
 func detectorsFor(refs []ports.DetectorRef, p domain.Profile, c domain.Content, shadow bool, pins map[domain.DetectionID]string) []ports.DetectorRef {
 	var selected []ports.DetectorRef
 	for _, ref := range refs {
@@ -346,7 +346,7 @@ func (uc *InspectContent) findingFor(d domain.Detection, c domain.Content, a dom
 		title = string(d.ID)
 	}
 	// Model, agent, session, route and request id come from the request:
-	// capped where they enter the record (B174).
+	// capped where they enter the record.
 	return domain.Finding{
 		ID:          uc.IDs.NewID(),
 		DetectionID: d.ID,
@@ -399,7 +399,7 @@ func withProfileAttributes(p domain.Profile, attrs map[string]string) map[string
 
 // DefaultReportFloor is the score below which detectors report nothing
 // unless asked to (ml-detectors, CIGUA_REPORT_FLOOR): a rule with a lower
-// threshold never fires without report_floor (B504).
+// threshold never fires without report_floor.
 const DefaultReportFloor = 0.5
 
 // reportFloor is the lowest score p needs its detectors to report (B27,

@@ -3,7 +3,7 @@
 // masked reproductions of prompts, so it is created with mode 0600.
 //
 // A case's Version is a digest of its line, so the format needs no extra
-// field and a review compares what it read with what is on disk (B50). The
+// field and a review compares what it read with what is on disk. The
 // check runs under the store's lock: it holds within one process (the worker
 // or one CLI run), not between two processes writing the same file.
 package feedbackfile
@@ -55,7 +55,7 @@ type record struct {
 	Approvals   []approval `json:"approvals,omitempty"`
 }
 
-// approval is one accept of a case that waits for more reviewers (B281).
+// approval is one accept of a case that waits for more reviewers.
 type approval struct {
 	Reviewer string    `json:"reviewer"`
 	At       time.Time `json:"at"`

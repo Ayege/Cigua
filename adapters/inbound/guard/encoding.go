@@ -30,7 +30,7 @@ type DecodeLimits struct {
 	// MaxRequestBytes is the largest request accepted, as received or
 	// decoded (default 32 MiB, DefaultMaxRequestBytes): one limit whatever
 	// the adapter, so a raw body cannot pass where an encoded one is
-	// refused (B317). Requests carry images in base64, so it is larger
+	// refused. Requests carry images in base64, so it is larger
 	// than the reply limit.
 	MaxRequestBytes int64
 	// MaxRatio is the largest decoded/encoded size ratio accepted once the
@@ -81,12 +81,12 @@ func (l DecodeLimits) requests() DecodeLimits {
 
 // MaxReply is the largest reply Response inspects, as received or decoded
 // (Decode.MaxBytes). An adapter that buffers a reply need read only one byte
-// more: Response refuses a longer reply, so the rest is never read (B64).
+// more: Response refuses a longer reply, so the rest is never read.
 func (e *Engine) MaxReply() int64 { return e.Decode.withDefaults().MaxBytes }
 
 // MaxRequest is the largest request Request inspects, as received or
 // decoded (Decode.MaxRequestBytes). An adapter that buffers a request need
-// read only one byte more, as for a reply (B317).
+// read only one byte more, as for a reply.
 func (e *Engine) MaxRequest() int64 { return e.Decode.withDefaults().MaxRequestBytes }
 
 // Decoding errors. Each maps to an HTTP status in DecodeStatus.

@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// TestSSEFramingWHATWG (B203, S-AIS-2): the events sseEvents returns for
+// TestSSEFramingWHATWG (S-AIS-2): the events sseEvents returns for
 // streams written by hand, with the events written by hand from the WHATWG
 // event-stream rules ("Server-sent events", HTML Living Standard, sections
 // 9.2.5 and 9.2.6, last updated 2026-12-05, read 2026-12-07): a line ends

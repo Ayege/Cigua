@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// B402: each inventory command names its own flags in its help, so the
+// Each inventory command names its own flags in its help, so the
 // CLI reference does not list bom's flags as inventory's.
 func TestInventoryCommandsNameTheirFlagSet(t *testing.T) {
 	for _, name := range []string{"inventory", "bom", "posture"} {
@@ -20,7 +20,7 @@ func TestInventoryCommandsNameTheirFlagSet(t *testing.T) {
 	}
 }
 
-// B409: the output and gate flags are registered on the FlagSet, so -h and
+// The output and gate flags are registered on the FlagSet, so -h and
 // the CLI reference list them and they work in any position and form.
 func TestInventoryAndPostureFlagsAreRegistered(t *testing.T) {
 	for cmd, flags := range map[string][]string{
@@ -56,7 +56,7 @@ func TestInventoryAndPostureFlagsAreRegistered(t *testing.T) {
 	}
 }
 
-// B461: posture's summary line goes to stderr, so its json, ocsf and sarif
+// Posture's summary line goes to stderr, so its json, ocsf and sarif
 // output is pure JSON.
 func TestPostureOutputIsPure(t *testing.T) {
 	dir := t.TempDir()
@@ -80,7 +80,7 @@ func TestPostureOutputIsPure(t *testing.T) {
 	}
 }
 
-// B462: scan refuses an unknown format before it scans, as posture and
+// Scan refuses an unknown format before it scans, as posture and
 // inventory do.
 func TestScanRefusesAnUnknownFormatFirst(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
@@ -90,7 +90,7 @@ func TestScanRefusesAnUnknownFormatFirst(t *testing.T) {
 	}
 }
 
-// B268: --hf-model lists a Hub model with its provenance, and posture flags
+// --hf-model lists a Hub model with its provenance, and posture flags
 // an ungated pickle model unless its author is on --hf-trusted-author.
 func TestPostureReadsHuggingFaceProvenance(t *testing.T) {
 	t.Setenv(envHFEndpoint, fakeHub(t, "abc").URL)
@@ -112,7 +112,7 @@ func TestPostureReadsHuggingFaceProvenance(t *testing.T) {
 	}
 }
 
-// B272: --aibom reads Cisco AI BOM and k8s-aibom output, and posture rates
+// --aibom reads Cisco AI BOM and k8s-aibom output, and posture rates
 // it: the secret the tool reported and the untrusted skill are findings.
 func TestPostureReadsAIBOMs(t *testing.T) {
 	code, out := runCLI(t, "posture", "--aibom", filepath.Join("..", "..", "adapters", "outbound", "inventory", "testdata", "aibom"))
@@ -122,7 +122,7 @@ func TestPostureReadsAIBOMs(t *testing.T) {
 	}
 }
 
-// B273: posture --kubescape adds a Kubescape report's failed controls on
+// Posture --kubescape adds a Kubescape report's failed controls on
 // the objects the inventory holds (here the workload a k8s-aibom BOM names)
 // to the posture findings, PolicyReports and gate, and says how many it
 // left out.

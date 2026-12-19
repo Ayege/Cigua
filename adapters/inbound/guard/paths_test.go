@@ -102,11 +102,11 @@ func TestUnmatchedPathIsInspectedStrictly(t *testing.T) {
 	}
 }
 
-// B220: a request without a body on a provider path (a GET that lists or
+// A request without a body on a provider path (a GET that lists or
 // fetches) has nothing to inspect; it is not malformed JSON. Only length 0
 // counts: white space or a byte order mark alone is a body, still refused.
 // On a credential route the agent's credentials are still dropped and the
-// upstream's minted, as for any request (B167).
+// upstream's minted, as for any request.
 func TestEmptyBodyOnAProviderPath(t *testing.T) {
 	for _, c := range []struct {
 		path, body string

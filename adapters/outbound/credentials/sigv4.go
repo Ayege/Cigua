@@ -32,7 +32,7 @@ const sigV4KeyPrefix = "AWS4"
 const minFIPSHMACKey = 112 / 8
 
 // ErrSecretTooShortForFIPS is a secret access key that SigV4 cannot sign
-// with in strict FIPS 140 mode (B427). Real AWS secrets have 40 characters;
+// with in strict FIPS 140 mode. Real AWS secrets have 40 characters;
 // S3-compatible stores such as MinIO accept 8.
 var ErrSecretTooShortForFIPS = fmt.Errorf("the AWS secret access key is shorter than %d characters, which FIPS 140-only mode (GODEBUG=fips140=only) refuses as an HMAC key",
 	minFIPSHMACKey-len(sigV4KeyPrefix))

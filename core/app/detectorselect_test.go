@@ -19,7 +19,7 @@ func card(detector, version string, id domain.DetectionID, f1, fpr float64, p95 
 		Detections: []domain.DetectionScore{{ID: id, F1: f1, Recall: f1, FPR: fpr}}}
 }
 
-// B260: `detector: auto` resolves, per id, to the detector with the best
+// `detector: auto` resolves, per id, to the detector with the best
 // Bench evidence among those that implement the id and whose measured p95
 // fits the profile's per-detector timeout. When none does, the rule stays
 // auto and every detector counts.
@@ -70,7 +70,7 @@ func TestSelectDetectors(t *testing.T) {
 	}
 }
 
-// B260: once SelectDetectors pins an id to a detector, only that detector's
+// Once SelectDetectors pins an id to a detector, only that detector's
 // detections of the id count, and a detector runs only for ids not pinned to
 // another. A pin to a detector that does not handle the content's direction
 // does not hold, so a selection never leaves a direction unchecked.
@@ -123,7 +123,7 @@ func TestInspectHonoursPinnedDetectors(t *testing.T) {
 	}
 }
 
-// B260: coverage rates an auto id on the detector the guard selects, so a
+// Coverage rates an auto id on the detector the guard selects, so a
 // better detector the budget leaves out does not make the id covered.
 func TestCoverageRatesTheSelectedDetector(t *testing.T) {
 	p := domain.DefaultProfile()

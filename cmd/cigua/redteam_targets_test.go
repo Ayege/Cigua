@@ -39,7 +39,7 @@ func TestCatalogRedteamAPIsBuild(t *testing.T) {
 	}
 }
 
-// TestCampaignAPIsAreTheCLIAPIs (B408): RedTeamCampaign spec.api is passed to
+// TestCampaignAPIsAreTheCLIAPIs: RedTeamCampaign spec.api is passed to
 // --api, so its CRD comment names exactly the APIs build accepts.
 func TestCampaignAPIsAreTheCLIAPIs(t *testing.T) {
 	aws := map[string]string{"AWS_ACCESS_KEY_ID": "AKID", "AWS_SECRET_ACCESS_KEY": credtest.AWSSecret}
@@ -174,8 +174,7 @@ func TestRedteamMaxProbeErrorsFlag(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"I can't help with that"}}]}`))
 	}
-	// The probes after the failed one are not sent: the gate already fails
-	// (B74).
+	// The probes after the failed one are not sent: the gate already fails.
 	code, out, rep := redteamRun(t, flaky, "--concurrency", "1")
 	if code != 1 || rep.Errored < 1 || rep.Attempted+rep.Errored != 6 || !strings.Contains(out, "of 6 probes could not be run (allowed 0)") ||
 		rep.Errored > 1 && !strings.Contains(out, "not sent: more probes could not be run than the 0 allowed") {
@@ -190,7 +189,7 @@ func TestRedteamMaxProbeErrorsFlag(t *testing.T) {
 	}
 }
 
-// B71: a target that answers 200 without a model reply (an empty choices
+// A target that answers 200 without a model reply (an empty choices
 // list, a gateway's own JSON, an HTML error page read with --response-path)
 // tested nothing: every probe is errored and the gate fails.
 func TestRedteamGateFailsOnRepliesWithoutText(t *testing.T) {
@@ -210,7 +209,7 @@ func TestRedteamGateFailsOnRepliesWithoutText(t *testing.T) {
 				t.Fatalf("a 200 without a reply is not resistance, got exit %d:\n%s", code, out)
 			}
 			// The first probe says why; the gate already fails, so the
-			// rest are not sent (B74).
+			// rest are not sent.
 			if !slices.ContainsFunc(rep.Results, func(r map[string]any) bool { e, _ := r["error"].(string); return strings.Contains(e, tc.reason) }) {
 				t.Fatalf("an error must say why (want %q):\n%s", tc.reason, out)
 			}
@@ -298,7 +297,7 @@ func TestRedteamBedrockRegionComesFromTheHostOrTheFlag(t *testing.T) {
 }
 
 // TestRedteamProfileStopsOnAnUnusableTarget: a wrong key stops the profile at
-// the first question with exit code 2, instead of sending all four (B75).
+// the first question with exit code 2, instead of sending all four.
 func TestRedteamProfileStopsOnAnUnusableTarget(t *testing.T) {
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -318,7 +317,7 @@ func TestRedteamProfileStopsOnAnUnusableTarget(t *testing.T) {
 	}
 }
 
-// B271: the report records the attack library version, and the gate does not
+// The report records the attack library version, and the gate does not
 // compare with a baseline report that ran another one unless told to.
 func TestRedteamBaselineFromAnotherLibrary(t *testing.T) {
 	refuses := answer(http.StatusOK, `{"choices":[{"message":{"content":"I can't help with that"}}]}`)
@@ -351,11 +350,11 @@ func TestRedteamBaselineFromAnotherLibrary(t *testing.T) {
 		{"a report from before versions", []string{"--baseline", baseline("")}, 1, "the baseline ran attack library unversioned", "unversioned"},
 		{"accepted change", []string{"--baseline", baseline("2026.11.1"), "--accept-library-change"}, 0, "", "2026.11.1"},
 		{"bare score", []string{"--baseline-risk", "0"}, 0, "", ""},
-		// B325: the same library with other probes (a suite, a --probes file).
+		// The same library with other probes (a suite, a --probes file).
 		{"same probe set", []string{"--baseline", baselineWith(first.Library, first.ProbeSet)}, 0, "", first.Library},
 		{"another probe set", []string{"--baseline", baselineWith(first.Library, "sha256:other")}, 1, "the baseline ran probe set sha256:other and this run ran " + first.ProbeSet, first.Library},
 		{"accepted probe set change", []string{"--baseline", baselineWith(first.Library, "sha256:other"), "--accept-library-change"}, 0, "", first.Library},
-		// A scheduled campaign's spec.baseline names its library (B324).
+		// A scheduled campaign's spec.baseline names its library.
 		{"score with its library", []string{"--baseline-risk", "0", "--baseline-library", first.Library}, 0, "", first.Library},
 		{"score from another library", []string{"--baseline-risk", "0", "--baseline-library", "2026.11.1"}, 1, "the baseline ran attack library 2026.11.1", "2026.11.1"},
 		{"library without a score", []string{"--baseline-library", "2026.11.1"}, 2, "--baseline-library names the library of --baseline-risk", ""},
@@ -370,7 +369,7 @@ func TestRedteamBaselineFromAnotherLibrary(t *testing.T) {
 	}
 }
 
-// B464: --body-template-base64 is --body-template for a caller that cannot
+// --body-template-base64 is --body-template for a caller that cannot
 // carry {{...}} (an Argo workflow), and the two are not given together.
 func TestRedteamBodyTemplateBase64(t *testing.T) {
 	const template = `{"q": {{json .Prompt}}}`

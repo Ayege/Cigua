@@ -64,7 +64,7 @@ func TestBodyDecidesJSONRPCFormats(t *testing.T) {
 		{"/v1/messages", send, FormatA2A},
 		{"/a2a", list, FormatA2A},
 		{"/x", `{"jsonrpc":"2.0","id":1,"method":"tasks/get","params":{"id":"t"}}`, FormatA2A},
-		// A2A 1.0.0 method names (§9.4, B209).
+		// A2A 1.0.0 method names (§9.4).
 		{"/x", `{"jsonrpc":"2.0","id":1,"method":"SendMessage","params":{"message":{"role":"ROLE_USER","parts":[{"text":"hi"}]}}}`, FormatA2A},
 		{"/x", `{"jsonrpc":"2.0","id":1,"method":"GetTask","params":{"id":"t"}}`, FormatA2A},
 		{"/x", `{"jsonrpc":"2.0","id":1,"method":"ListTaskPushNotificationConfigs","params":{"taskId":"t"}}`, FormatA2A},
@@ -152,7 +152,7 @@ var protocolRoutes = routesWith(func(route string, r *Route) {
 	}
 })
 
-// B55: a JSON-RPC request without "jsonrpc" reads as generic JSON, so no
+// A JSON-RPC request without "jsonrpc" reads as generic JSON, so no
 // tool call is recorded, yet a server that does not require the member
 // runs it. On a route configured for MCP or A2A it is refused; elsewhere a
 // JSON API may use "method" for its own purposes, so it is still read as
@@ -187,7 +187,7 @@ func TestUnversionedCallOnAJSONRPCRoute(t *testing.T) {
 	}
 }
 
-// B59: a body that starts like JSON but is not one strict JSON document is
+// A body that starts like JSON but is not one strict JSON document is
 // read by lenient servers as a document (Go's json.Decoder, which gin and
 // Ollama use, and Jackson ignore what follows; Python's json reads NaN), so
 // the guard refuses it on every path instead of reading it as plain text.
@@ -235,7 +235,7 @@ func TestMalformedJSONRequests(t *testing.T) {
 	})
 }
 
-// B60, B364: MCP 2025-11-25 and A2A 0.3 share "tasks/" names. Only the
+// MCP 2025-11-25 and A2A 0.3 share "tasks/" names. Only the
 // methods A2A 0.3 defines read as A2A by name; tasks/result and tasks/list
 // are MCP's, so the result of a task (a tool result) is inspected as one.
 // tasks/get and tasks/cancel are in both: the task id tells them apart

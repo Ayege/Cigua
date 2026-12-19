@@ -198,7 +198,7 @@ func RenderDecisions(fs *app.FieldSet[domain.DecisionEvent], recs []domain.Decis
 }
 
 // facetCount is a facet count on the wire: lower-case keys, as every other
-// reply has (B131).
+// reply has.
 type facetCount struct {
 	Value string `json:"value"`
 	Count int    `json:"count"`
@@ -206,7 +206,7 @@ type facetCount struct {
 
 // Facets renders facet counts as the /v1/facets reply,
 // {facets: {field: [{value, count}]}}, with [] for a field with no values.
-// The Scan API and cigua --facets both render through it (B397).
+// The Scan API and cigua --facets both render through it.
 func Facets(in map[string][]domain.FacetCount) map[string]any {
 	out := make(map[string][]facetCount, len(in))
 	for field, counts := range in {

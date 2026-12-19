@@ -68,7 +68,7 @@ type benchResult struct {
 
 // Run benchmarks detector on suite.
 func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.BenchSuite, o BenchOptions) (domain.Scorecard, error) {
-	ctx = ports.WithoutHealth(ctx) // a measurement does not count for plugin health (B345)
+	ctx = ports.WithoutHealth(ctx) // a measurement does not count for plugin health
 	if o.Threshold == 0 {
 		o.Threshold = 0.5
 	}
@@ -156,7 +156,7 @@ func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.Bench
 		go func(i int, s domain.BenchSample) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			// The guard's path (B186): the same windows and normalized
+			// The guard's path: the same windows and normalized
 			// copies, and a deadline that grows with the window count the
 			// way InspectContent's does.
 			cctx, cancel := context.WithTimeout(ctx, o.Timeout*time.Duration(deadlineFactor(len(s.Content))))
@@ -447,7 +447,7 @@ type RunGuardBench struct {
 // Run evaluates every sample with eval and returns the scorecard. detector
 // names the configuration under test (e.g. "cigua-guard").
 func (uc *RunGuardBench) Run(ctx context.Context, detector, version string, suite GuardBenchSuite, eval GuardEvaluator, o BenchOptions) (domain.Scorecard, error) {
-	ctx = ports.WithoutHealth(ctx) // a measurement does not count for plugin health (B345)
+	ctx = ports.WithoutHealth(ctx) // a measurement does not count for plugin health
 	if o.Concurrency <= 0 {
 		o.Concurrency = 4
 	}

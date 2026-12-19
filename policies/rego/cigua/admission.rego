@@ -1,5 +1,5 @@
 # Artifact admission (M4). Input contract: core/app.AdmissionInput,
-# type-checked against policies/schemas/admission_input.json (B140).
+# type-checked against policies/schemas/admission_input.json.
 # The generated Kyverno policies enforce the same requirements in-cluster.
 
 # METADATA
@@ -10,7 +10,7 @@ package cigua.admission
 
 import rego.v1
 
-# A list that is missing or null is empty (B395): Go marshals a nil slice as
+# A list that is missing or null is empty: Go marshals a nil slice as
 # null, and count(null) is undefined, which left `allowed` false with no
 # reason for every artifact. Any other value is kept, so a requirement or a
 # problem list of the wrong type still denies (below).

@@ -46,7 +46,7 @@ checks:
 	}
 }
 
-// B46: the bench job reads its sink headers like the guard and the worker;
+// The bench job reads its sink headers like the guard and the worker;
 // a header variable that is named but empty stops it before any check runs.
 func TestBenchCheckSinkHeadersComeFromTheEnvironment(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "checks.yaml")
@@ -62,7 +62,7 @@ func TestBenchCheckSinkHeadersComeFromTheEnvironment(t *testing.T) {
 	}
 }
 
-// B550: a check names a directory of scorecards, not one file: it gates
+// A check names a directory of scorecards, not one file: it gates
 // against the scorecard of the version that runs, else the newest release,
 // so the chart's baseline does not stay on the file of an old release. It
 // cannot name both, and a directory without a scorecard for the check is an

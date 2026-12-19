@@ -28,13 +28,13 @@ var ErrBadDigest = errors.New("artifact digest must be sha256: followed by 64 lo
 
 // Admit returns the decision for an artifact digest ("sha256:<hex>"). A
 // malformed digest is an error, never a decision: a short or empty hex part
-// could match a subject it does not name (B175).
+// could match a subject it does not name.
 func (uc *AdmitArtifact) Admit(ctx context.Context, digest, kind string, envelopes []domain.Envelope, required []string) (domain.Decision, error) {
 	if !domain.ValidDigest(digest) {
 		return domain.Decision{}, ErrBadDigest
 	}
 	algo, hexd, _ := strings.Cut(digest, ":")
-	// Empty lists, never nil: a nil slice reaches Rego as null (B395).
+	// Empty lists, never nil: a nil slice reaches Rego as null.
 	in := AdmissionInput{Artifact: ArtifactInput{Digest: digest, Kind: kind}, Attestations: []AttestationInput{},
 		Problems: []string{}, Required: list(required)}
 	for i, env := range envelopes {

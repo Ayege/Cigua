@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// TestJSONReadings (B566): each reading is what a JSON decoder gives, and
+// TestJSONReadings: each reading is what a JSON decoder gives, and
 // every decoded byte maps back to the bytes it was written as.
 func TestJSONReadings(t *testing.T) {
 	for _, c := range []struct {

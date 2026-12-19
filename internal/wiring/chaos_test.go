@@ -164,7 +164,7 @@ func TestChaosDetectorFailureModesHold(t *testing.T) {
 	restarted := time.Now()
 	defer func() { t.Logf("detection resumed %v after the restart", time.Since(restarted)) }()
 	// A degraded detector is probed once per ProbeEvery (30 s, ADR-0019).
-	// Waiting for that on the wall clock failed under load (B240): a probe
+	// Waiting for that on the wall clock failed under load: a probe
 	// that came before gRPC had reconnected put the next one 30 s later.
 	// Each attempt moves the probe clock on by ProbeEvery, so every attempt
 	// is a probe, and the wait is only for the connection.
@@ -188,7 +188,7 @@ type skewClock struct{ skew atomic.Int64 }
 func (c *skewClock) Now() time.Time       { return time.Now().Add(time.Duration(c.skew.Load())) }
 func (c *skewClock) skip(d time.Duration) { c.skew.Add(int64(d)) }
 
-// B393: WaitReady waits for every detector plugin to describe itself, and
+// WaitReady waits for every detector plugin to describe itself, and
 // names the ones that did not within the time given. The guard's built-in
 // detectors are ready from the start and do not hold it up.
 func TestGuardWaitReadyNamesTheWaitingPlugins(t *testing.T) {

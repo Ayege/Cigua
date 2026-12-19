@@ -15,11 +15,11 @@ import (
 )
 
 // PolicyMarks is the guard's rollback state for signed policy directories
-// (B232, ADR-0045): the newest signed_at loaded for each directory, kept in
+// (ADR-0045): the newest signed_at loaded for each directory, kept in
 // a JSON file so a restarted guard refuses an older bundle. Keep the file
 // outside the policy directory, where whoever writes the bundles cannot
 // write. It is also a ports.PolicyMarkStore for one pod: a shared store
-// (JetStream, Kubernetes) keeps the marks of all of them (B480).
+// (JetStream, Kubernetes) keeps the marks of all of them.
 type PolicyMarks struct {
 	Path string
 

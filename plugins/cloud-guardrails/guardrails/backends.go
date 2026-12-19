@@ -258,7 +258,7 @@ const azureSeverity = " severity "
 // azureHighestPerCategory keeps one detection per id and harm category, the
 // one with the highest severity: the message carries the severity, so the
 // same category at two severities in overlapping chunks would be two
-// detections of one id (B357). Detections that carry no severity (Prompt
+// detections of one id. Detections that carry no severity (Prompt
 // Shields) are one per message.
 func azureHighestPerCategory(dets []*pluginv1.Detection) []*pluginv1.Detection {
 	best := map[string]*pluginv1.Detection{}
@@ -494,7 +494,7 @@ const (
 // Check implements Backend. The text goes out in overlapping chunks, each
 // well within the filters' token limits. When the URL id is wanted, a chunk
 // with more URLs than the filter reads goes out whole and then in parts that
-// hold the rest of its URLs, at most armorURLs each (B351). When that takes
+// hold the rest of its URLs, at most armorURLs each. When that takes
 // more requests than the cap, the chunks go out alone and the URL id is
 // checked in part only (partlyChecked): the guard's failure mode applies to
 // it, the other ids stand.

@@ -31,7 +31,7 @@ def test_langchain(cigua):
                   {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": b64}}):  # Anthropic
         with pytest.raises(CiguaBlocked):
             h.on_chat_model_start({}, [[messages.HumanMessage(content=[{"type": "text", "text": "what?"}, block])]])
-    # B346: the reply is converted as the messages are, so its picture is read; its tool calls are left out.
+    # The reply is converted as the messages are, so its picture is read; its tool calls are left out.
     outputs = pytest.importorskip("langchain_core.outputs")
     reply = messages.AIMessage("fine", tool_calls=[{"name": "delete_users", "args": {}, "id": "c1"}])
     h.on_llm_end(outputs.LLMResult(generations=[[outputs.ChatGeneration(message=reply)]]))
@@ -54,7 +54,7 @@ def test_llamaindex(cigua):
                   types.DocumentBlock(data=BAD.encode(), document_mimetype="text/plain")):
         with pytest.raises(CiguaBlocked):
             h.on_event_start("llm", {"messages": [types.ChatMessage(role="user", blocks=[types.TextBlock(text="what?"), block])]})
-    # B346: the reply's blocks are converted as the messages' are.
+    # The reply's blocks are converted as the messages' are.
     shown = types.ChatMessage(role="assistant", blocks=[types.TextBlock(text="see"), types.ImageBlock(image=PICTURE, image_mimetype="image/png")])
     with pytest.raises(CiguaBlocked):
         h.on_event_end("llm", {"response": types.ChatResponse(message=shown)})
@@ -63,7 +63,7 @@ def test_llamaindex(cigua):
 
 
 def test_llamaindex_local_files(cigua, tmp_path):
-    # A block given by its path is read as LlamaIndex reads it to send, and LlamaIndex then sends those bytes (B116).
+    # A block given by its path is read as LlamaIndex reads it to send, and LlamaIndex then sends those bytes.
     types = pytest.importorskip("llama_index.core.base.llms.types")
     from cigua_sdk.integrations.llamaindex import CiguaCallbackHandler
 
@@ -81,7 +81,7 @@ def test_llamaindex_local_files(cigua, tmp_path):
 
 
 def test_semantic_kernel_chat_prompt(cigua):
-    # A rendered chat prompt goes whole, as Semantic Kernel parses it for a chat service (B116).
+    # A rendered chat prompt goes whole, as Semantic Kernel parses it for a chat service.
     contents = pytest.importorskip("semantic_kernel.contents")
     from cigua_sdk.integrations.semantic_kernel import cigua_filters
 
@@ -139,7 +139,7 @@ def test_semantic_kernel_streamed_reply(cigua):
 
 
 def test_semantic_kernel_chat_service(cigua):
-    # B548: an agent's invoke_stream and a service called directly run no kernel function: the service is guarded.
+    # An agent's invoke_stream and a service called directly run no kernel function: the service is guarded.
     pytest.importorskip("semantic_kernel")
     from semantic_kernel.agents import ChatCompletionAgent
     from semantic_kernel.connectors.ai.chat_completion_client_base import ChatCompletionClientBase
@@ -314,7 +314,7 @@ def test_ag2(cigua):
 
 
 def test_ag2_stream_observers_read_only_inspected_text(cigua):
-    # B547: a provider client publishes the reply's chunks, and its text, to the agent's stream while it
+    # A provider client publishes the reply's chunks, and its text, to the agent's stream while it
     # streams, before the middleware has the reply. They are held until the reply passed: an observer sees
     # the redacted text, and nothing of a reply that is blocked or of a call that fails.
     pytest.importorskip("ag2")
@@ -397,7 +397,7 @@ def test_google_adk(cigua):
     picture = LlmRequest(model="gemini-2.5-flash", contents=[types.Content(role="user", parts=[
         types.Part(text="what?"), types.Part(inline_data=types.Blob(mime_type="image/png", data=PICTURE))])])
     assert isinstance(asyncio.run(before(callback_context=None, llm_request=picture)), LlmResponse)  # the model is not called
-    # B346: the reply is inspected whole, its picture too; a streamed partial is held back until ADK's aggregate.
+    # The reply is inspected whole, its picture too; a streamed partial is held back until ADK's aggregate.
     after = cigua_callbacks(cigua)["after_model_callback"]
     reply = LlmResponse(content=types.Content(role="model", parts=[types.Part(text="mail x@y.z"), types.Part(text="hm", thought=True)]))
     assert asyncio.run(after(callback_context=None, llm_response=reply)) is None and reply.content.parts[0].text == "mail x[REDACTED]"
@@ -429,7 +429,7 @@ def test_crewai(cigua):
     assert hook(llm_hooks.LLMCallHookContext(Executor(messages))) is None and messages[0]["content"] == "mail a[REDACTED]"
     picture = [{"role": "user", "content": [{"type": "text", "text": "what?"}, {"type": "image_url", "image_url": {"url": media(BAD)}}]}]
     assert hook(llm_hooks.LLMCallHookContext(Executor(picture))) is False
-    # B346: a structured answer the guard does not pass stops the call, where a notice would not parse as the model.
+    # A structured answer the guard does not pass stops the call, where a notice would not parse as the model.
     from crewai.hooks.dispatch import HookAborted
 
     after = cigua_hooks(cigua)["after_llm_call"]

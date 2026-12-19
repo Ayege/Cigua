@@ -176,7 +176,7 @@ func TestWindowBoundsContainEveryPayloadUpToTheOverlap(t *testing.T) {
 }
 
 // A failed window fails the detector, and what the other windows found
-// still counts (B94): a payload in the first window is a finding when the
+// still counts: a payload in the first window is a finding when the
 // last window fails or misses its deadline. The policy gets the size, so a
 // detector failure on oversized content blocks whatever the failure mode
 // (T129, runtime.rego).
@@ -219,7 +219,7 @@ func TestWindowedDetectionFailsWhenAnyWindowFails(t *testing.T) {
 	}
 }
 
-// B508: every detector call carries at most GroundingBytes of grounding,
+// Every detector call carries at most GroundingBytes of grounding,
 // the head of the context cut on a UTF-8 boundary, and says the context was
 // cut in AttrGroundingTruncated (the full length). It went whole with every
 // window, so a long prompt multiplied by the window count and passed the
@@ -277,7 +277,7 @@ func TestGroundingIsCappedPerCall(t *testing.T) {
 	}
 }
 
-// B522: every detector call carries each attribute value as at most its
+// Every detector call carries each attribute value as at most its
 // first AttributeBytes, cut on a UTF-8 boundary. A long value (a model name
 // a client chose) went whole with every window, so it multiplied with the
 // window count and alone could pass the plugins' gRPC receive limits,
@@ -313,7 +313,7 @@ func TestAttributesAreCappedPerCall(t *testing.T) {
 	}
 }
 
-// B233: one detector deadline per window, up to maxDeadlineFactor. It was
+// One detector deadline per window, up to maxDeadlineFactor. It was
 // one per four windows, and an 11-window document got three.
 func TestDeadlineFactor(t *testing.T) {
 	for n, want := range map[int]int{0: 1, WindowBytes: 1, WindowBytes + 1: 2, 2 * WindowBytes: 3, 8 * WindowBytes: maxDeadlineFactor, 8 << 20: maxDeadlineFactor} {

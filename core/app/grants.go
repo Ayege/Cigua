@@ -50,7 +50,7 @@ func (l *GrantLedger) Create(g domain.Grant, by string) (domain.Grant, error) {
 }
 
 // Validate returns the error Create would refuse g with; nothing is stored,
-// so a caller can refuse a grant before it audits it (B129).
+// so a caller can refuse a grant before it audits it.
 func (l *GrantLedger) Validate(g domain.Grant, by string) error {
 	if by == "" || by == g.Agent {
 		return ErrSelfGrant
@@ -247,13 +247,13 @@ func storeCtx() (context.Context, context.CancelFunc) {
 // with its own budget. The session is the grant's own: a grant bound to a
 // session counts that session (the only one it covers), and any other grant
 // counts every session of the agent, so a new session id never resets
-// maxCalls or the TTL since first use (B158).
+// maxCalls or the TTL since first use.
 func useOf(g domain.Grant, call domain.ToolCall) ports.GrantUse {
 	return ports.GrantUse{GrantID: g.ID, Agent: call.Agent, Session: g.Session}
 }
 
 // legacyUses reads the counter an AgentPolicy grant wrote under its id
-// before the namespace was in it (domain.Grant.LegacyID, B478), so a budget
+// before the namespace was in it (domain.Grant.LegacyID), so a budget
 // spent before an upgrade still counts; a grant without one has none. Two
 // same-name policies in two namespaces shared that counter, so it counts
 // against both. Only the shared store needs it: process memory starts empty

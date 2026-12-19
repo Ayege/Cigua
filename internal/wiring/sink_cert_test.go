@@ -19,7 +19,7 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// B370: a collector that requires a client certificate (mTLS on its
+// A collector that requires a client certificate (mTLS on its
 // receiver, deploy/otel/siem/mtls.yaml) takes the publishers' events when
 // they present one signed by the CA it trusts for clients, read again for
 // each new connection so a renewed certificate needs no restart; one from

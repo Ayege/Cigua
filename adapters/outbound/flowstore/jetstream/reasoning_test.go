@@ -48,7 +48,7 @@ func allKnown(t *testing.T, s *ReasoningItems, key domain.ReasoningKey, at time.
 	return !slices.Contains(got, false)
 }
 
-// B227: replicas share reasoning items. Records through two replicas at
+// Replicas share reasoning items. Records through two replicas at
 // once union, every replica knows them, and so does a replica attached
 // later (a restart): the key is the deployment's, not drawn per process.
 func TestReasoningItemsShared(t *testing.T) {
@@ -105,7 +105,7 @@ func TestReasoningBoundAcrossReplicas(t *testing.T) {
 	}
 }
 
-// B534: the per-agent bound holds across replicas and across racing
+// The per-agent bound holds across replicas and across racing
 // writers: sixteen conversations of one agent, recorded through two
 // replicas at once, fit exactly the agent's bound, while another agent's
 // conversation still records.

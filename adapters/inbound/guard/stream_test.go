@@ -171,7 +171,7 @@ func oneEventFrame(b []byte) (map[string]string, []byte, error) {
 	return h, payload, err
 }
 
-// TestStreamWindowedVendorFormats (B276): Gemini and Cohere SSE and the
+// TestStreamWindowedVendorFormats: Gemini and Cohere SSE and the
 // Bedrock event streams are released in whole events once inspected, and
 // an attack split over two events ends the stream with the protocol's
 // error event before any part of it is released.
@@ -252,7 +252,7 @@ func TestStreamWindowedVendorFormats(t *testing.T) {
 }
 
 // A Bedrock message whose prelude does not check out ends the stream at
-// once: no client reads past it (B276, SEC-01).
+// once: no client reads past it (SEC-01).
 func TestStreamWindowedRefusesBrokenFrame(t *testing.T) {
 	body := append(event("contentBlockDelta", `{"contentBlockIndex":0,"delta":{"text":"hi"}}`), make([]byte, 12)...)
 	s := windowedEngine(t).NewStream(Meta{Route: "r"}, FormatBedrockConverse, eventStreamCT)
@@ -275,7 +275,7 @@ func TestStreamWindowedSelection(t *testing.T) {
 		{FormatMCP, "text/event-stream", "", false},
 		{FormatChatCompletions, "application/json", "", false},
 		{FormatChatCompletions, "text/event-stream", "gzip", false},
-		// B276: the vendor formats, each in the framing its stream has.
+		// The vendor formats, each in the framing its stream has.
 		{FormatGemini, "text/event-stream", "", true},
 		{FormatGemini, "application/json", "", false}, // one JSON array, read whole
 		{FormatCohere, "text/event-stream", "", true},
@@ -283,7 +283,7 @@ func TestStreamWindowedSelection(t *testing.T) {
 		{FormatBedrockInvoke, "application/vnd.amazon.eventstream", "", true},
 		{FormatBedrockConverse, "text/event-stream", "", false},
 		{FormatChatCompletions, "application/vnd.amazon.eventstream", "", false},
-		// B440: NDJSON token streams (Ollama, Cohere v1) on a route of no known format.
+		// NDJSON token streams (Ollama, Cohere v1) on a route of no known format.
 		{FormatJSON, "application/x-ndjson", "", true},
 		{FormatJSON, "application/x-ndjson; charset=utf-8", "", true},
 		{FormatJSON, "application/jsonl", "", true},
@@ -331,7 +331,7 @@ func ollamaStream(bare bool, tail ...string) string {
 	return b.String()
 }
 
-// TestStreamWindowedNDJSON (B440): an Ollama or Cohere v1 stream is
+// TestStreamWindowedNDJSON: an Ollama or Cohere v1 stream is
 // released a line at a time once inspected, however the chunks cut it,
 // whether or not its last line ends with a newline.
 func TestStreamWindowedNDJSON(t *testing.T) {
@@ -447,10 +447,10 @@ func TestNDJSONStreamError(t *testing.T) {
 }
 
 // TestSSEFramer: the framer finds the same event ends whether the stream
-// arrives whole or one byte at a time (B68).
+// arrives whole or one byte at a time.
 func TestSSEFramer(t *testing.T) {
 	for in, want := range map[string][]int{"": nil, "data: a": nil, "data: a\n\n": {9}, "data: a\n\ndata: b": {9}, "data: a\r\n\r\ndata": {11},
-		// B145: WHATWG line ends are CRLF, LF or a bare CR, in any mix.
+		// WHATWG line ends are CRLF, LF or a bare CR, in any mix.
 		"data: a\r\rdata": {9}, "data: a\n\r\ndata": {10}, "data: a\r\n\ndata": {10},
 		"data: a\n\ndata: b\r\rdata: c\r\n\r\n": {9, 18, 29},
 		// A CR at the end may be the start of a CRLF: no end until the next byte.
@@ -473,7 +473,7 @@ func framerEnds(newFramer func() framer, in string) (whole, bytewise []int) {
 }
 
 // TestEventFramer: AWS event-stream messages end where their prelude says,
-// whole or byte by byte (B276).
+// whole or byte by byte.
 func TestEventFramer(t *testing.T) {
 	a, b := string(event("x", `{"a":1}`)), string(eventFrame(nil, nil))
 	for in, want := range map[string][]int{"": nil, a[:11]: nil, a[:len(a)-1]: nil, a: {len(a)}, a + b: {len(a), len(a) + len(b)}, a + b[:5]: {len(a)}} {
@@ -490,7 +490,7 @@ func TestEventFramer(t *testing.T) {
 }
 
 // The look-back is whole events within StreamLookback bytes, also when
-// lines end with a bare CR (B68).
+// lines end with a bare CR.
 func TestStreamLookBackStartsAtAnEvent(t *testing.T) {
 	e := windowedEngine(t)
 	var body strings.Builder

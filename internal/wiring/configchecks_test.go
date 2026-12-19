@@ -8,7 +8,7 @@ import (
 	"github.com/ayege/cigua/api/v1alpha1"
 )
 
-// B194: the operator renders only what ConfigChecks passes, so ConfigChecks
+// The operator renders only what ConfigChecks passes, so ConfigChecks
 // must refuse exactly the objects that make loadSnapshot refuse a config.
 // Each case is one object next to a valid "default" profile.
 func TestConfigChecksAgreeWithLoadSnapshot(t *testing.T) {

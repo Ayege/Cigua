@@ -39,7 +39,7 @@ func noProbe(context.Context, pluginrt.PluginSpec) (ports.DetectorRef, error) {
 	return ports.DetectorRef{}, errors.New("not reachable from the operator")
 }
 
-// B575: a plugin the operator cannot call, which a guard says answered, is
+// A plugin the operator cannot call, which a guard says answered, is
 // rated on what the guard published (its version, ids and directions); one
 // the guards did not report, or that is not in the plugins file, stays
 // configured. A probe that answers wins over the claim.
@@ -87,7 +87,7 @@ func TestReviewWithoutTheGuardsReportRatesAsConfigured(t *testing.T) {
 	}
 }
 
-// End to end (B575): a guard publishes what its plugin answered into the
+// End to end: a guard publishes what its plugin answered into the
 // status ConfigMap, the operator's review reads it and rates the plugin it
 // cannot call as answering, and once the entry is older than the bound the
 // same plugin is configured only.
@@ -122,7 +122,7 @@ func TestReviewRatesFromAGuardsPublishedStatusUntilItIsStale(t *testing.T) {
 	}
 }
 
-// B504: the plugin index says from which score a detector reports and
+// The plugin index says from which score a detector reports and
 // whether it lowers that to the guard's report_floor; the review flags a
 // threshold below the floor of a detector that does not, and not one below
 // the floor of a detector that does.

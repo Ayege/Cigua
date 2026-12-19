@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// B459: a library flag shows its argument name, and keeps its own text.
+// A library flag shows its argument name, and keeps its own text.
 func TestNameLibraryFlags(t *testing.T) {
 	fs := flag.NewFlagSet("x", flag.ContinueOnError)
 	fs.String("kubeconfig", "", "Paths to a kubeconfig.")

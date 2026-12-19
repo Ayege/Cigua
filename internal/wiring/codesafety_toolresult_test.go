@@ -14,7 +14,7 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/sys"
 )
 
-// B549, through the real Rego bundle and the built-in rules: cigua-code-safety
+// Through the real Rego bundle and the built-in rules: cigua-code-safety
 // reads a tool result at report level. Its detection (CG-CODE-001, 0.45) is
 // part of the verdict and the decision record, but below the default threshold
 // (0.5) it fires no rule, so the result is allowed and the call that would

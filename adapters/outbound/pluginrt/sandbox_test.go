@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TestContainerArgs pins the full argv of an image-based scanner (B177):
+// TestContainerArgs pins the full argv of an image-based scanner:
 // a non-root user, memory, CPU, PID and tmpfs limits on top of the existing
 // sandbox flags, for a filesystem scan and an endpoint scan.
 func TestContainerArgs(t *testing.T) {

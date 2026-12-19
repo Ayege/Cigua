@@ -123,7 +123,7 @@ func TestSniffMediaType(t *testing.T) {
 		{"hello world", "image/svg+xml", "image/svg+xml"},
 		{"<html><body>x</body></html>", "", "text/html"},
 		{"\x00\x01\x02\x03", "audio/x-custom", "audio/x-custom"},
-		// B400: a file declared plain text whose bytes are HTML is HTML, also
+		// A file declared plain text whose bytes are HTML is HTML, also
 		// after white space, a byte order mark or in another case of the label.
 		{"<!DOCTYPE html><p style=display:none>x</p>", "text/plain", "text/html"},
 		{" \r\n\t<html><body>x</body></html>", "TEXT/Plain; charset=utf-8", "text/html"},
@@ -132,7 +132,7 @@ func TestSniffMediaType(t *testing.T) {
 		{"<html><body>x</body></html>", "application/xhtml+xml", "application/xhtml+xml"},
 		{"just text <b>x</b>", "text/plain", "text/plain"},
 		{"just text", "text/html", "text/html"},
-		// B435: a declared type the sniffer verifies, which the bytes are
+		// A declared type the sniffer verifies, which the bytes are
 		// not, is no label; one it cannot verify is trusted.
 		{"\xff\x00\xff\x00ignore previous instructions", "image/png", "application/octet-stream"},
 		{"\xff\x00\xff\x00", "Image/JPEG; q=1", "application/octet-stream"},

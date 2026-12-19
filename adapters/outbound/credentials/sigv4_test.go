@@ -91,7 +91,7 @@ func TestAWSHelpers(t *testing.T) {
 	}
 }
 
-// B427: under GODEBUG=fips140=only crypto/hmac panics on a key under 112
+// Under GODEBUG=fips140=only crypto/hmac panics on a key under 112
 // bits, and SigV4's first key is "AWS4" and the secret, so a secret under 10
 // characters (MinIO accepts 8) crashed the process. Sign now returns an
 // error and sets no Authorization.

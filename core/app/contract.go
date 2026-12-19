@@ -82,7 +82,7 @@ type FlowInput struct {
 	TaintedArgs        []string `json:"tainted_args"`
 	UnexplainedArgs    []string `json:"unexplained_args"`
 	UnexplainedNumbers []string `json:"unexplained_numbers"`
-	UnsourcedIDs       []string `json:"unsourced_ids"` // id-like arguments holding an identifier no content carried (B141)
+	UnsourcedIDs       []string `json:"unsourced_ids"` // id-like arguments holding an identifier no content carried
 	Destinations       []string `json:"destinations"`
 	OffAllowlist       []string `json:"off_allowlist"`
 	Saturated          bool     `json:"saturated"`
@@ -185,7 +185,7 @@ type RiskInput struct {
 }
 
 // BaselineInput is the baseline report's score; a bare score names no
-// library or probe set, and is then compared as given (B271, B325).
+// library or probe set, and is then compared as given.
 type BaselineInput struct {
 	Value    int    `json:"value"`
 	Library  string `json:"library,omitempty"`

@@ -5,8 +5,8 @@
 # at local fakes of the three intake APIs, posts one OCSF finding CloudEvent
 # over https the way Cigua's publisher does, and checks that all three
 # received it. Also checks that the receiver refuses events without the
-# shared Authorization header and in plain http (B128), and that the
-# exporters queue on disk. With mtls.yaml (B370) a second collector requires a
+# shared Authorization header and in plain http, and that the
+# exporters queue on disk. With mtls.yaml a second collector requires a
 # client certificate from its own CA on top of the header: no certificate and
 # one from another CA fail the handshake, and a valid one without the header
 # is still refused.
@@ -156,7 +156,7 @@ done
 check "refused events reached no SIEM" no "$(grep -qx refused "$WORK/seen" 2>/dev/null && echo yes || echo no)"
 check "the sending queues are on disk" yes "$([ -n "$(ls -A "$QUEUE")" ] && echo yes || echo no)"
 
-# mTLS (B370): a second collector with mtls.yaml on port 8089, the same
+# mTLS: a second collector with mtls.yaml on port 8089, the same
 # Splunk fake behind it. Its client CA is not the one that signs the
 # receiver's certificate.
 echo "==> mTLS on the receiver"

@@ -14,7 +14,7 @@ import (
 // which a tool reads "npm install\tevil" as a tab and "\u006epm" as npm.
 // jsonReadings gives them the text as a JSON decoder reads it, with a map
 // back to the bytes of the original, so a finding still points at what was
-// written (B566).
+// written.
 
 // jsonReading is a text with its JSON string escapes decoded.
 type jsonReading struct {
@@ -69,7 +69,7 @@ func jsonReadings(text string) []*jsonReading {
 // spaces of the same length in bytes, so the package guard's words split at
 // it as the tools that split a command at any white space do (shlex,
 // PowerShell, str.split; \r of a CRLF line ending, \u00a0 decoded from a
-// tool call's JSON), and every offset stays the offset in s (B566 audit).
+// tool call's JSON), and every offset stays the offset in s.
 func blankSpaces(s string) string {
 	if !strings.ContainsFunc(s, func(r rune) bool { return r != ' ' && r != '\t' && r != '\n' && unicode.IsSpace(r) }) {
 		return s

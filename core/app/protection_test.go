@@ -206,7 +206,7 @@ func TestReviewConfig(t *testing.T) {
 	}
 }
 
-// B504: a rule whose threshold is below the lowest score every detector of
+// A rule whose threshold is below the lowest score every detector of
 // its id reports never fires; the review says so. A detector that reports
 // every score, one that lowers its floor to the guard's report_floor, and an
 // id nothing serves are not flagged.

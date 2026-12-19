@@ -17,7 +17,7 @@ import (
 // A detector that answers but leaves an enabled id unchecked
 // (checked_ids) or part of the content uninspected has not covered the
 // content: the route's failure mode applies as for a failed call, and what
-// it did find still counts (ADR-0046, B43, SEC-26).
+// it did find still counts (ADR-0046, SEC-26).
 func TestCoverageGapsApplyTheFailureMode(t *testing.T) {
 	unchecked := func(ids ...domain.DetectionID) fakes.DetectorFunc {
 		return func(context.Context, domain.Content) (ports.DetectResult, error) {
@@ -87,7 +87,7 @@ func TestCoverageGapsApplyTheFailureMode(t *testing.T) {
 	}
 }
 
-// B223: the normalized copy is inspected like the original, so a failure
+// The normalized copy is inspected like the original, so a failure
 // or an uninspected report on it applies the failure mode too. Its offsets
 // index the normalized text, so the gap covers the whole original body.
 func TestNormalizedCopyGapsApplyTheFailureMode(t *testing.T) {
@@ -164,7 +164,7 @@ func TestWindowedGapsMapToBodyOffsets(t *testing.T) {
 }
 
 // A masking detector that skipped part of a feedback case, or did not
-// check an id, may have left a name in it: the case is refused (B212).
+// check an id, may have left a name in it: the case is refused.
 func TestFeedbackMaskerGapRefusesTheCase(t *testing.T) {
 	for name, res := range map[string]ports.DetectResult{
 		"uninspected": {Uninspected: []domain.Uninspected{{Span: domain.Span{Start: 0, End: 5}, Reason: "over the limit"}}},

@@ -1,6 +1,6 @@
 #!/bin/sh
 # release-check.sh TAG [ROOT]: the checks a release (or its dry run) makes on
-# the tree before anything is built or published (B126, B404). POSIX sh, no
+# the tree before anything is built or published. POSIX sh, no
 # network. TAG comes from a pushed tag or a workflow_dispatch input, so it is
 # data: it is checked against a strict pattern before any other use.
 #

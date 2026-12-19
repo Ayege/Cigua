@@ -2,7 +2,7 @@
 # The guard's flow store (ADR-0041): memory by default with no flags, the
 # jetstream flags, mounts and NATS egress when chosen, refusals without a
 # URL or an HMAC key Secret, the multi-replica warning only for memory, and
-# the plan registry's TTL and bounds (B79). Needs helm.
+# the plan registry's TTL and bounds. Needs helm.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"

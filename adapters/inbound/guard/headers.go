@@ -17,7 +17,7 @@ import (
 // HeaderList joins the lines of a repeated header into one field value, in
 // order and without empty values. RFC 9110 §5.3 defines repeated lines of a
 // list field as one value joined with commas, so the guard reads all of them
-// as the upstream does, not just the first (B152).
+// as the upstream does, not just the first.
 func HeaderList(values []string) string {
 	var kept []string
 	for _, v := range values {
@@ -32,7 +32,7 @@ func HeaderList(values []string) string {
 // without the :protocol pseudo-header of extended CONNECT, RFC 8441 and
 // RFC 9220) or an Upgrade (WebSocket, h2c). After the switch the bytes are
 // a tunnel the guard sees no messages of, so nothing on it would be
-// inspected (B153). The method is compared without case: refusing a
+// inspected. The method is compared without case: refusing a
 // lower-case "connect" costs nothing.
 func (e *Engine) RefuseTunnel(m Meta, upgrade, protocol string) (Outcome, bool) {
 	var reason string
@@ -65,8 +65,8 @@ const amzChecksum = "x-amz-checksum-"
 // They describe the sender's bytes: when the guard forwards another body (a
 // redaction), Request removes the request's (Meta.BodyDigests), so the
 // upstream neither refuses the redacted body nor checks it against the
-// agent's (B362), and Response removes the reply's (Meta.ReplyDigests) from
-// a reply redacted or replaced by a block (B552). Names are matched in any
+// agent's, and Response removes the reply's (Meta.ReplyDigests) from
+// a reply redacted or replaced by a block. Names are matched in any
 // case without copying them: only a match is lowered.
 func BodyDigests(names iter.Seq[string]) []string {
 	var out []string
@@ -87,7 +87,7 @@ func BodyDigests(names iter.Seq[string]) []string {
 // Signature Version 4 or 4a, named by an Authorization line whose scheme
 // starts with AWS4- or by X-Amz-Signature in the query. The payload hash is
 // part of what is signed, so a body the guard changes fails the upstream's
-// check unless the guard signs the request again (B49). Every line counts,
+// check unless the guard signs the request again. Every line counts,
 // and the query is read as queryPairs reads it.
 func SignsBody(path string, authorization []string) bool {
 	for _, a := range authorization {
@@ -104,7 +104,7 @@ func SignsBody(path string, authorization []string) bool {
 }
 
 // CredentialHeaders is the credential step at request headers on a route
-// that injects the upstream credential (B167). It removes every header that
+// that injects the upstream credential. It removes every header that
 // can carry the agent's own credential, for every request, so no agent
 // credential reaches the upstream even if no body phase follows. A request
 // with no body (a GET, a stream open: Envoy sends no body message for it in

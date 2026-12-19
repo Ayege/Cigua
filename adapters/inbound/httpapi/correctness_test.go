@@ -34,7 +34,7 @@ func auditedAPI(t *testing.T) (*API, *httptest.Server, func() []string) {
 	return a, srv, func() []string { return recs }
 }
 
-// TestRefusedChangesAreNotAudited (B129): a change the API refuses is
+// TestRefusedChangesAreNotAudited: a change the API refuses is
 // refused before its audit record, so the log never names it.
 func TestRefusedChangesAreNotAudited(t *testing.T) {
 	_, srv, audited := auditedAPI(t)
@@ -58,7 +58,7 @@ func TestRefusedChangesAreNotAudited(t *testing.T) {
 	}
 }
 
-// TestDenialNeedsAReasonOverHTTP (B51): the use case refuses a denial
+// TestDenialNeedsAReasonOverHTTP: the use case refuses a denial
 // without a reason, so the Scan API answers 400 and audits nothing.
 func TestDenialNeedsAReasonOverHTTP(t *testing.T) {
 	_, srv, audited := auditedAPI(t)
@@ -80,7 +80,7 @@ func TestDenialNeedsAReasonOverHTTP(t *testing.T) {
 	}
 }
 
-// TestFailedWriteAfterAuditIsRecorded (B129, B91): a write that fails after
+// TestFailedWriteAfterAuditIsRecorded: a write that fails after
 // its audit record gets a second record. A store failure may have made the
 // change, so the record says ".unknown", never ".refused", and so does the
 // answer.
@@ -98,7 +98,7 @@ func TestFailedWriteAfterAuditIsRecorded(t *testing.T) {
 	// With a shared store only the delete knows whether there is a
 	// quarantine, so a failed release is followed by its second record. The
 	// store cannot be read, so whether another entry holds the agent is not
-	// known: it is the end of one entry, not a release (B560).
+	// known: it is the end of one entry, not a release.
 	if code, _ := do(t, srv, "DELETE", "/v1/quarantine?agent=spiffe://acme/bot", "atok", ""); code != http.StatusServiceUnavailable {
 		t.Fatalf("a release while the store fails = %d, want 503", code)
 	}
@@ -117,7 +117,7 @@ func (failingQuarantines) List(context.Context) ([]domain.Quarantine, error) {
 	return nil, errors.New("etcd is down")
 }
 
-// TestQuarantineListIsLimitedToTheKeysAgents (B130): a key bound to an
+// TestQuarantineListIsLimitedToTheKeysAgents: a key bound to an
 // identity pattern lists only those agents' quarantines, as for approvals.
 func TestQuarantineListIsLimitedToTheKeysAgents(t *testing.T) {
 	_, srv, _ := auditedAPI(t)
@@ -138,7 +138,7 @@ func TestQuarantineListIsLimitedToTheKeysAgents(t *testing.T) {
 	}
 }
 
-// TestReplyShapes (B131, B78, B90): bodies over the limit answer 413, a
+// TestReplyShapes: bodies over the limit answer 413, a
 // malformed decision body 400, early tool-call blocks are verdicts with a
 // request id, lists are never null, the plan limit is 429 and a failing
 // approval store 503.
@@ -215,7 +215,7 @@ func (failingQuarantines) Delete(context.Context, string) (bool, error) {
 	return false, errors.New("etcd is down")
 }
 
-// TestActingOnYourselfIsForbidden (B314): an agent approving its own call,
+// TestActingOnYourselfIsForbidden: an agent approving its own call,
 // granting or quarantining itself, and a reporter reviewing their own case
 // all answer 403, and none is audited.
 func TestActingOnYourselfIsForbidden(t *testing.T) {
@@ -250,7 +250,7 @@ func TestActingOnYourselfIsForbidden(t *testing.T) {
 	}
 }
 
-// TestRefusalStatusFollowsTheKind (B314): the status comes from the error's
+// TestRefusalStatusFollowsTheKind: the status comes from the error's
 // kind, so a new refusal needs no table row, and an error of no kind is a
 // retryable 503.
 func TestRefusalStatusFollowsTheKind(t *testing.T) {

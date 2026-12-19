@@ -13,7 +13,7 @@ updates:
     schedule:
       interval: weekly
   # The composite actions users run pin actions too; the entry at / reads
-  # only .github/workflows, so each action directory has its own (B539).
+  # only .github/workflows, so each action directory has its own.
   - package-ecosystem: github-actions
     directory: /actions/scan
     schedule:
@@ -23,7 +23,7 @@ updates:
     schedule:
       interval: weekly
   # npm lockfiles: the TypeScript Scan API client (TypeScript, its only and
-  # dev dependency) and the Backstage console plugin (B390).
+  # dev dependency) and the Backstage console plugin.
   - package-ecosystem: npm
     directory: /sdk/typescript
     schedule:
@@ -71,7 +71,7 @@ updates:
     schedule:
       interval: weekly
     labels: [detector-update]
-  # B539: every uv.lock, requirements file and Dockerfile in the tree has an
+  # Every uv.lock, requirements file and Dockerfile in the tree has an
   # entry of its ecosystem (TestDependabotCoversGoModulesAndNpmLockfiles
   # walks the tree and fails on a directory without one).
   # uv: the Python SDK, the extractor and ML plugins, the AgentDojo harness.

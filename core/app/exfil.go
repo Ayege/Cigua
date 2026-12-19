@@ -81,7 +81,7 @@ var htmlSinks = map[string]map[string]bool{
 
 // DetectExfil finds URLs that carry data to a host outside allow. It never
 // fetches anything (SEC-05). The text is read as it is written and as a
-// JSON decoder reads it (jsonReadings, B566): the raw JSON of a tool call or
+// JSON decoder reads it (jsonReadings): the raw JSON of a tool call or
 // a reply can escape the slashes, the scheme or the HTML of a URL. One
 // detection per URL, the strongest reading's, with the span of the URL as
 // written.
@@ -352,7 +352,7 @@ const (
 )
 
 // offAllowlist returns the host of w that allow does not cover: the WHATWG
-// host, or the RFC 3986 one when parsers disagree (B156). "" when both are
+// host, or the RFC 3986 one when parsers disagree. "" when both are
 // allowed.
 func offAllowlist(w webRef, allow []string) string {
 	for _, h := range w.hosts() {

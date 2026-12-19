@@ -107,7 +107,7 @@ No fields.
 | `languages` | 6 | repeated `string` |  |
 | `upstream` | 7 | `string` | upstream project, e.g. "microsoft/presidio" |
 | `media_types` | 8 | repeated `string` | Extractors: media types handled, e.g. "image/png", "application/pdf", or a type wildcard such as "image/\*". |
-| `max_input_bytes` | 9 | `int64` | Detectors: the largest content, in bytes, the plugin answers within its deadline (its input budget). 0 means not declared: the guard assumes its window, 64 KiB. maxInputBytes in the plugin config overrides it. A timeout on larger content is the input's doing and never degrades the plugin (B181, B226). |
+| `max_input_bytes` | 9 | `int64` | Detectors: the largest content, in bytes, the plugin answers within its deadline (its input budget). 0 means not declared: the guard assumes its window, 64 KiB. maxInputBytes in the plugin config overrides it. A timeout on larger content is the input's doing and never degrades the plugin. |
 
 #### ExtractLimits
 

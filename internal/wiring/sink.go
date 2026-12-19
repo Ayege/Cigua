@@ -16,7 +16,7 @@ import (
 // SinkHeadersEnv names the headers the K_SINK publishers (guard, worker,
 // bench) send with every event and the variable that holds each value,
 // "Header=VARIABLE" comma-separated, as headersEnv does for an alert
-// channel (B46). The chart fills the variables from a Secret, so a sink
+// channel. The chart fills the variables from a Secret, so a sink
 // credential no longer has to sit in the sink URL.
 const SinkHeadersEnv = "CIGUA_SINK_HEADERS_ENV"
 

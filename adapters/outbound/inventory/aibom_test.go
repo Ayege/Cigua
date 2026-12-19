@@ -22,7 +22,7 @@ import (
 	"github.com/ayege/cigua/core/ports"
 )
 
-// B272: Cisco AI BOM and k8s-aibom output (fixtures written from their
+// Cisco AI BOM and k8s-aibom output (fixtures written from their
 // documented formats, testdata/aibom/README.md) become assets located as
 // Cigua's own sources locate the same things; a model the code calls by
 // name, without a storage URI, is an endpoint.
@@ -68,7 +68,7 @@ func TestAIBOM(t *testing.T) {
 	}
 }
 
-// B272: app.DiscoverAssets merges what the AI-BOMs and Cigua's own sources
+// App.DiscoverAssets merges what the AI-BOMs and Cigua's own sources
 // report about one asset: a k8s-aibom workload with the Kubernetes source's
 // Deployment, a cisco-aibom MCP server with the filesystem source's, whose
 // secret the tool saw and the filesystem source did not.
@@ -104,7 +104,7 @@ func TestAIBOMMergesWithCiguaSources(t *testing.T) {
 	}
 }
 
-// B272 (T257): a BOM that cannot be read is an error and the others still
+// A BOM that cannot be read is an error and the others still
 // count; a BOM from another tool, one that is not CycloneDX, an oversized
 // or symlinked file, and a k8s-aibom BOM that names no workload are refused.
 func TestAIBOMRefuses(t *testing.T) {
@@ -154,7 +154,7 @@ func TestAIBOMRefuses(t *testing.T) {
 	}
 }
 
-// B272 (T257): values from a BOM are cut and cleaned of control and format
+// Values from a BOM are cut and cleaned of control and format
 // characters before they name an asset.
 func TestAIBOMCleansValues(t *testing.T) {
 	long := strings.Repeat("a", 2*maxInputString)

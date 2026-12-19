@@ -261,7 +261,7 @@ type staleList struct{ *sharedQuarantines }
 
 func (staleList) List(context.Context) ([]domain.Quarantine, error) { return nil, nil }
 
-// B501: a quarantine a person set after the playbook's check, which the
+// A quarantine a person set after the playbook's check, which the
 // playbook cannot see yet, is never replaced: the playbook's write is
 // create-only, and the run says the agent was already quarantined.
 func TestPlaybookNeverReplacesAQuarantineSetMeanwhile(t *testing.T) {
@@ -314,7 +314,7 @@ func TestPlaybookTicketFailureKeepsTheQuarantine(t *testing.T) {
 	}
 }
 
-// B502: findings the guard decides itself reach the playbooks as a
+// Findings the guard decides itself reach the playbooks as a
 // detector's do: one it reports (A2A and reasoning binding, CG-MT-003,
 // CG-AG-001 flow, CG-AG-008) and a tool call denial (CG-AG-002).
 func TestSelfReportedFindingsRunPlaybooks(t *testing.T) {
@@ -395,7 +395,7 @@ func TestPlaybookValidate(t *testing.T) {
 	}
 }
 
-// B527: a policy denial of a tool call is a finding that playbooks see, and
+// A policy denial of a tool call is a finding that playbooks see, and
 // the decision event it produces names the session and where the session id
 // came from, as it does for a detector's finding.
 func TestPlaybookEventOfAToolCallDenialNamesTheSession(t *testing.T) {
@@ -426,7 +426,7 @@ func TestPlaybookEventOfAToolCallDenialNamesTheSession(t *testing.T) {
 	}
 }
 
-// B500: a rate limit store that fails, or is missing, stops the playbook
+// A rate limit store that fails, or is missing, stops the playbook
 // (fail closed) and says so; the run is counted as failed.
 func TestPlaybookWithoutItsRateLimitDoesNotRun(t *testing.T) {
 	for name, set := range map[string]func(r *playbookRig){

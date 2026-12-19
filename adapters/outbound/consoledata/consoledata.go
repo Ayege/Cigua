@@ -47,7 +47,7 @@ type Source struct {
 	ConfigDir string
 	// PolicyNamespaces are where cluster mode reads SecurityProfiles,
 	// AgentPolicies, GatewayPolicies and AgentQuarantines: the operator's
-	// policy namespaces (ADR-0047, B217), so the console never shows an
+	// policy namespaces (ADR-0047), so the console never shows an
 	// object the guard ignores. Empty: v1alpha1.DefaultPolicyNamespace.
 	PolicyNamespaces []string
 
@@ -265,7 +265,7 @@ func (s *Source) config(ctx context.Context) (any, []string) {
 	return d, warns
 }
 
-// policyNamespaces are where cluster mode reads the policy kinds (B217).
+// policyNamespaces are where cluster mode reads the policy kinds.
 func (s *Source) policyNamespaces() []string {
 	return v1alpha1.PolicyNamespaces(v1alpha1.DefaultPolicyNamespace, s.PolicyNamespaces...)
 }

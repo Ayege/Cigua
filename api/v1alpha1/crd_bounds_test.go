@@ -15,7 +15,7 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// B195: the CRD schemas the API server enforces. These tests read the
+// The CRD schemas the API server enforces. These tests read the
 // generated CRDs (make crds), so a marker removed from the Go types fails here.
 
 const crdDir = "../../deploy/helm/cigua/crds"
@@ -191,7 +191,7 @@ var userKinds = []string{
 
 // TestCRDFieldsAreBounded: every string in the spec of a user-written kind
 // has a maxLength or an enum, every list a maxItems, and every map a
-// maxProperties (B195), so the API server refuses an oversized object before
+// maxProperties, so the API server refuses an oversized object before
 // the operator renders it into the guard ConfigMap.
 func TestCRDFieldsAreBounded(t *testing.T) {
 	for _, f := range userKinds {
@@ -364,7 +364,7 @@ func TestCRDCampaignImageIsPinnedByDigest(t *testing.T) {
 	}
 }
 
-// TestCRDCampaignGateFieldsAreBounded (B41, B195): the API server bounds a
+// TestCRDCampaignGateFieldsAreBounded: the API server bounds a
 // campaign's error allowance and refusal statuses. The statuses that cannot
 // mark a refusal are checked against the CLI in adapters/outbound/targets.
 func TestCRDCampaignGateFieldsAreBounded(t *testing.T) {
@@ -379,7 +379,7 @@ func TestCRDCampaignGateFieldsAreBounded(t *testing.T) {
 	}
 }
 
-// TestCRDCampaignTargetRules (B464): a campaign names a URL or a TargetAdapter
+// TestCRDCampaignTargetRules: a campaign names a URL or a TargetAdapter
 // plugin, and the API server refuses an API kind without what it needs. The
 // operator checks the same rules (argo.CheckCampaign, TestCheckCampaign).
 func TestCRDCampaignTargetRules(t *testing.T) {
@@ -408,7 +408,7 @@ func TestCRDCampaignTargetRules(t *testing.T) {
 	}
 }
 
-// TestCRDFailureModesRules (B426): the API server refuses a failureModes key
+// TestCRDFailureModesRules: the API server refuses a failureModes key
 // that is not one of the four directions, spelled as the domain spells them,
 // and a value other than open or closed. ToDomain refuses the same, so the
 // file loaders agree (TestSecurityProfileFailureModes).
@@ -438,7 +438,7 @@ func TestCRDFailureModesRules(t *testing.T) {
 	}
 }
 
-// B260: the API server accepts only detector auto, and refuses it with a
+// The API server accepts only detector auto, and refuses it with a
 // quorum, as ToDomain does on a laptop.
 func TestCRDDetectorAgreesWithTheGoValidation(t *testing.T) {
 	rule := items(child(crdSpec(t, "cigua.dev_securityprofiles.yaml"), "detections"))

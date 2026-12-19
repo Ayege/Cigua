@@ -12,7 +12,7 @@ metadata:
 {{- if not .Values.worker.scanners }}
 {{- fail "worker.scannerJobs.enabled needs worker.scanners: without a scanner every scan request fails" }}
 {{- end }}
-# The worker's Scanner plugins (B274): each runs as a sandboxed Job.
+# The worker's Scanner plugins: each runs as a sandboxed Job.
 apiVersion: v1
 kind: ConfigMap
 metadata:

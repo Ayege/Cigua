@@ -170,7 +170,7 @@ func runCredentialHelper(ctx context.Context, name, serverURL string, timeout ti
 	}
 	switch {
 	case v.Username == identityTokenUser && v.Secret != "":
-		return ociCred{token: v.Secret}, true, nil // a refresh token (B545)
+		return ociCred{token: v.Secret}, true, nil // a refresh token
 	case v.Username == "" || v.Secret == "" || strings.Contains(v.Username, ":"):
 		return fail("answer has no usable user name and secret")
 	}

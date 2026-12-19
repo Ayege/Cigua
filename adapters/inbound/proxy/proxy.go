@@ -49,11 +49,11 @@ func (p *Proxy) Handler() http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Every line of a list header is read, as the upstream reads them
-		// (RFC 9110 §5.3): Header.Get would see only the first (B152).
+		// (RFC 9110 §5.3): Header.Get would see only the first.
 		m := guard.Meta{RequestID: p.IDs.NewID(), Path: r.URL.RequestURI(), Method: r.Method, Route: p.Route, Agent: p.Agent, Peer: p.Upstream.Host,
 			RequestEncoding: guard.HeaderList(r.Header.Values("Content-Encoding")), ContentType: r.Header.Get("Content-Type"),
 			SignedBody: guard.SignsBody(r.URL.RequestURI(), r.Header.Values("Authorization")), BodyDigests: guard.BodyDigests(maps.Keys(r.Header))}
-		// One configuration for the request and its reply (B553).
+		// One configuration for the request and its reply.
 		p.Engine.Resolve(&m)
 		// The session and its parent come from a signed claim, or from the
 		// client's headers only where its policy accepts them (ADR-0044,
@@ -78,13 +78,13 @@ func (p *Proxy) Handler() http.Handler {
 			r.Header.Del("Authorization")
 		}
 		// ReverseProxy would splice an upgraded connection to the upstream
-		// and forward its bytes uninspected (B153).
+		// and forward its bytes uninspected.
 		if out, refused := p.Engine.RefuseTunnel(m, guard.HeaderList(r.Header.Values("Upgrade")), guard.HeaderList(r.Header.Values(":protocol"))); refused {
 			writeBlock(w, out)
 			return
 		}
 		// One byte past the request limit is enough for Request to refuse
-		// a longer body (B317): the rest is never read.
+		// a longer body: the rest is never read.
 		body, err := io.ReadAll(io.LimitReader(r.Body, p.Engine.MaxRequest()+1))
 		if err != nil {
 			http.Error(w, "request body unreadable", http.StatusBadRequest)
@@ -109,7 +109,7 @@ func (p *Proxy) Handler() http.Handler {
 		}
 		m.System = out.System
 		m.Conversation = out.Conversation
-		m.Model = out.Model // reasoning items of the reply bind to it (B208)
+		m.Model = out.Model // reasoning items of the reply bind to it
 		if r.Header.Get("X-Cigua-Grounding") == "prompt" {
 			m.Grounding = out.Prompt
 		}
@@ -142,8 +142,8 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 	if s := p.Engine.NewStream(meta, st.format, resp.Header.Get("Content-Type")); s != nil {
 		// Windowed streaming (ADR-0031): release inspected windows as they
 		// arrive. ReverseProxy flushes a body of unknown length at once,
-		// SSE or an AWS event stream (B276). The headers leave before a
-		// block can change the body: its length and digests go (B552).
+		// SSE or an AWS event stream. The headers leave before a
+		// block can change the body: its length and digests go.
 		resp.Body = &streamBody{ctx: resp.Request.Context(), up: resp.Body, s: s}
 		resp.ContentLength = -1
 		resp.Header.Del("Content-Length")
@@ -155,7 +155,7 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 		return nil
 	}
 	// One byte past the limit is enough for Response to refuse a longer
-	// reply, as it refuses one that decodes past it (B64): the rest is
+	// reply, as it refuses one that decodes past it: the rest is
 	// never read.
 	body, err := io.ReadAll(io.LimitReader(resp.Body, p.Engine.MaxReply()+1))
 	if err != nil {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bench checks (B550): the chart's default check gates against a directory of
+# Bench checks: the chart's default check gates against a directory of
 # scorecards, not a scorecard file named for one release, so a plugin upgrade
 # does not keep gating against the old release's file. Needs helm and python3.
 set -euo pipefail

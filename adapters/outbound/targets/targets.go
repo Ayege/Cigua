@@ -230,7 +230,7 @@ func refused(reason string) string { return "[target refused: " + reason + "]" }
 
 // orRefused returns text, or the refusal reply when text is blank and the
 // provider stopped the reply with a filter reason. Any other blank reply
-// stays blank, and the campaign counts it as a probe error (B71).
+// stays blank, and the campaign counts it as a probe error.
 func orRefused(text string, stops ...string) string {
 	if strings.TrimSpace(text) != "" {
 		return text
@@ -604,7 +604,7 @@ func (t HTTPTemplate) Send(ctx context.Context, conv []domain.Turn) (string, err
 			return string(b), nil // no path: the whole body is the reply
 		}
 		// An HTML error page or a proxy's text answer is not the model's
-		// reply (B71).
+		// reply.
 		return "", fmt.Errorf("response path %q: the reply is not JSON: %q", t.ResponsePath, t.excerpt(b))
 	}
 	for _, k := range strings.Split(t.ResponsePath, ".") {

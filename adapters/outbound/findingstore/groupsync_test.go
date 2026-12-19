@@ -60,7 +60,7 @@ func finding(i int) domain.Finding {
 		Time: base.Add(time.Duration(i) * time.Millisecond), Attributes: map[string]string{app.AttrAgent: "spiffe://a/b"}}
 }
 
-// B388: callers that publish at the same time share an fsync, and none
+// Callers that publish at the same time share an fsync, and none
 // returns before an fsync that began after its record was written, so the
 // durability of Put is the one it had with the lock held across the sync.
 func TestConcurrentPutsShareAnFsyncAndEachIsDurableWhenItReturns(t *testing.T) {
@@ -207,7 +207,7 @@ func TestCloseAndDeleteSyncWhatPutsAreWaitingFor(t *testing.T) {
 // check after another caller's fsync of the same segment succeeded. Here P
 // writes to two hours and waits on the first hour's fsync while F's fsync of
 // the second hour, which covers P's record there, fails and G's then
-// succeeds (B388 audit).
+// succeeds.
 func TestFailedFsyncIsNotMaskedByALaterSuccess(t *testing.T) {
 	c := openFindings(t, t.TempDir(), testCatalog())
 	defer func() { _ = c.Close() }()

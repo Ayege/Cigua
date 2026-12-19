@@ -79,7 +79,7 @@ spec: {targetRef: chat, failureMode: open, requestsPerMinute: 60}
 	}
 }
 
-// B304: at b467416 the coraza-crs index entry named no version, and with the
+// At b467416 the coraza-crs index entry named no version, and with the
 // scorecards of 0.1.0, 0.2.0 and 0.3.0 in bench/scorecards `cigua coverage`
 // rated CG-SQL-001 from the 0.1.0 one (FPR 0.333). The newest release
 // decides when the running version is unknown.
@@ -132,7 +132,7 @@ func TestCoverageUnversionedPluginUsesNewestScorecard(t *testing.T) {
 		if r.ID == "CG-SQL-001" {
 			// Nothing asks the plugin, or reaches it at this endpoint: its
 			// numbers are those of the 0.3.0 scorecard, rated as configured
-			// only (B452).
+			// only.
 			if r.Status != "configured" || r.Detector != "coraza-crs" || r.FPR != 0 {
 				t.Fatalf("CG-SQL-001 is rated from the 0.3.0 scorecard, as configured only: %+v", r)
 			}
@@ -156,7 +156,7 @@ func TestCoverageUnversionedPluginUsesNewestScorecard(t *testing.T) {
 	t.Fatalf("no CG-SQL-001 row:\n%s", out)
 }
 
-// B453: the help of the commands that look for the plugin index and the
+// The help of the commands that look for the plugin index and the
 // Bench scorecards states the lookup as their default, whatever the working
 // directory holds, so the CLI reference does not depend on where it is
 // generated. cigua ui finds its scorecards the same way.

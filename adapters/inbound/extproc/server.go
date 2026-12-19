@@ -91,7 +91,7 @@ const messageRoom = 1 << 20
 // ProcessingRequest, so the server must accept a message as large as the
 // largest request or reply e inspects. gRPC's default of 4 MiB refused a
 // larger body with RESOURCE_EXHAUSTED, and Envoy, failing closed, answered
-// 500 before the guard saw it (B434).
+// 500 before the guard saw it.
 func ServerOptions(e *guard.Engine) []grpc.ServerOption {
 	n := min(max(e.MaxRequest(), e.MaxReply())+messageRoom, math.MaxInt32)
 	return []grpc.ServerOption{grpc.MaxRecvMsgSize(int(n))}
@@ -116,7 +116,7 @@ type exchange struct {
 	format      guard.Format
 	contentType string
 	groundingOn bool
-	action      domain.Action // the request's: the reply reports the stricter of it and its own (B466)
+	action      domain.Action // the request's: the reply reports the stricter of it and its own
 	stream      *guard.Stream // windowed inspection of a streamed response
 	sessionErr  error         // the session claim or id was refused (ADR-0044)
 }
@@ -130,7 +130,7 @@ func (s *Server) inspectRequest(ctx context.Context, x *exchange, body []byte) g
 	x.format = out.Format
 	x.meta.System = out.System
 	x.meta.Conversation = out.Conversation
-	x.meta.Model = out.Model // reasoning items of the reply bind to it (B208)
+	x.meta.Model = out.Model // reasoning items of the reply bind to it
 	if x.groundingOn {
 		x.meta.Grounding = out.Prompt
 	}
@@ -209,14 +209,14 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 func (s *Server) onRequestHeaders(ctx context.Context, x *exchange, h *extprocv3.HttpHeaders, attrs map[string]*structpb.Struct) *extprocv3.ProcessingResponse {
 	hm := h.GetHeaders()
 	s.requestHeaders(x, hm, attrs, x.gateway)
-	// One configuration for every phase of the exchange (B553).
+	// One configuration for every phase of the exchange.
 	s.Engine.Resolve(&x.meta)
 	x.phase = phaseRequestHeaders
 	if x.sessionErr != nil {
 		return requestBodyResponse(s.Engine.RefuseSession(x.meta, x.sessionErr))
 	}
 	// Every Authorization line is read: two lines are refused, never one
-	// checked while the server reads the other (B165).
+	// checked while the server reads the other.
 	auth := s.Engine.AuthorizeHeaders(x.meta, x.meta.Method, header(hm, ":authority"), headerList(hm, "authorization"))
 	if auth.Refused {
 		return immediate(auth.Status, auth.Body, auth.Headers, "cigua_mcp_auth")
@@ -379,7 +379,7 @@ func header(hm *corev3.HeaderMap, name string) string {
 }
 
 // headerList returns every line of a header joined into one field value
-// (guard.HeaderList): Envoy passes repeated lines as repeated entries (B152).
+// (guard.HeaderList): Envoy passes repeated lines as repeated entries.
 func headerList(hm *corev3.HeaderMap, name string) string {
 	return guard.HeaderList(headerLines(hm, name))
 }
@@ -462,7 +462,7 @@ func responseHeaders(action string) *extprocv3.ProcessingResponse {
 // streamedHeaders is responseHeaders that also switches this response's
 // body to STREAMED mode and drops content-length and the reply's digests,
 // since released windows change the body's size and a block changes its
-// bytes (B552). The headers go out before the reply is inspected: they
+// bytes. The headers go out before the reply is inspected: they
 // report action (guard.StreamedAction).
 func streamedHeaders(action string, digests []string) *extprocv3.ProcessingResponse {
 	r := responseHeaders(action)
@@ -488,7 +488,7 @@ func chunkResponse(body []byte) *extprocv3.ProcessingResponse {
 
 // requestBodyResponse answers the request: a block or a held call at once,
 // a rewrite as a body mutation. A rewrite does not set actionHeader: on the
-// request it would go upstream, not to the client (B466).
+// request it would go upstream, not to the client.
 func requestBodyResponse(out guard.Outcome) *extprocv3.ProcessingResponse {
 	if r := refusal(out); r != nil {
 		return r
@@ -498,7 +498,7 @@ func requestBodyResponse(out guard.Outcome) *extprocv3.ProcessingResponse {
 }
 
 // responseBodyResponse answers a buffered reply. actionHeader reports the
-// stricter of its action and the request's (B466), as the local guard does
+// stricter of its action and the request's, as the local guard does
 // since B396.
 func responseBodyResponse(out guard.Outcome, request domain.Action) *extprocv3.ProcessingResponse {
 	if r := refusal(out); r != nil {

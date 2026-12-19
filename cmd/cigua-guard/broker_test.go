@@ -36,7 +36,7 @@ func TestWireBrokerRequiresMTLS(t *testing.T) {
 }
 
 // The guard's client to the broker is Go's default transport with the
-// guard's certificate (B372): HTTPS_PROXY and NO_PROXY apply, and HTTP/2,
+// guard's certificate: HTTPS_PROXY and NO_PROXY apply, and HTTP/2,
 // dial and idle timeouts are kept. It was built by hand, which dropped them.
 // A -broker URL that is not https is refused, since the certificate and the
 // broker's pinned id apply only to https.

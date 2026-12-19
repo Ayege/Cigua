@@ -32,7 +32,7 @@ type Trend struct {
 	Points       []TrendPoint
 }
 
-// BenchTrends is the Bench history (B252): for each detector and suite with
+// BenchTrends is the Bench history: for each detector and suite with
 // two or more scorecards matching the detector filter, the ids meeting the
 // target per run, oldest first. A run where that share fell is marked.
 func (s Snapshot) BenchTrends(q url.Values) []Trend {
@@ -82,7 +82,7 @@ func (s Snapshot) BenchTrends(q url.Values) []Trend {
 	return out
 }
 
-// RiskTrend is the campaign's risk per run (B252), from the operator's
+// RiskTrend is the campaign's risk per run, from the operator's
 // status.recentRuns, oldest first; nil with fewer than two runs. A run whose
 // gate failed is marked.
 func (d CampaignDetail) RiskTrend() *Trend {

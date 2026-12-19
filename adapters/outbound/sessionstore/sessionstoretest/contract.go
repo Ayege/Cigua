@@ -123,7 +123,7 @@ func Run(t *testing.T, open func(t *testing.T) (a, b ports.SessionStore)) {
 	})
 }
 
-// PerAgent runs the per-identity bound of the contract (B505). open
+// PerAgent runs the per-identity bound of the contract. open
 // returns two handles on one empty store that keeps at most perAgent live
 // keys of one agent.
 func PerAgent(t *testing.T, open func(t *testing.T, perAgent int) (a, b ports.SessionStore)) {
@@ -165,7 +165,7 @@ func PerAgent(t *testing.T, open func(t *testing.T, perAgent int) (a, b ports.Se
 	})
 }
 
-// assessPastTheBound (B505, decided 2026-12-17: fail closed): a turn whose
+// assessPastTheBound (decided 2026-12-17: fail closed): a turn whose
 // session the store refuses at its identity's bound gets CG-MT-004, so the
 // profile decides it; the identity still counts its blocks across sessions
 // (CG-MT-002), another identity's turns are not touched, a live session of

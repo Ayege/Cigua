@@ -23,7 +23,7 @@ import (
 // background until they answer. A detector that has answered is described
 // again when its connection is ready after a failure and on a slow timer, so
 // a plugin that restarts as another version is not believed to be the old
-// one (B576).
+// one.
 type GRPCDetectors struct {
 	set    *pluginSet[pluginv1.DetectorClient, ports.DetectorRef]
 	health health
@@ -59,7 +59,7 @@ func NewGRPCDetectors(ctx context.Context, specs []PluginSpec) (*GRPCDetectors, 
 	}
 	// Shadow mode comes from the plugins file, not from the plugin itself.
 	// The input budget comes from the plugin's Describe, and the plugins
-	// file overrides it (B226).
+	// file overrides it.
 	mode := func(r ports.DetectorRef) ports.DetectorRef {
 		sp := bySpec[r.Name]
 		r.Shadow, r.Replaces, r.ShadowPercent = sp.Shadow, sp.Replaces, sp.ShadowPercent
@@ -90,7 +90,7 @@ func (g *GRPCDetectors) ref(name string) ports.DetectorRef {
 	return ports.DetectorRef{Name: name}
 }
 
-// oversized reports content past a plugin's input budget (B181, B226): the
+// oversized reports content past a plugin's input budget: the
 // budget the plugin declares in Describe, the plugins file's maxInputBytes
 // over it, or the guard's window.
 func oversized(ref ports.DetectorRef, n int) bool {
@@ -105,7 +105,7 @@ func oversized(ref ports.DetectorRef, n int) bool {
 const maxDeclaredBudget = 1 << 30
 
 // describeDetector is the answer of a detector to Describe, at start and
-// every time it is described again (B576): the same check each time. An
+// every time it is described again: the same check each time. An
 // error, or an answer with no detection id, is no answer: the plugin stays
 // not ready until it has one, and a plugin that has answered keeps the ref
 // it has (an upgrade that names no id is not believed over the ids it
@@ -139,7 +139,7 @@ func detectorRef(name string, desc *pluginv1.PluginDescriptor) ports.DetectorRef
 // directions it handles. An error means the plugin does not answer, or
 // answers with no detection id (the guard treats that plugin as not ready
 // too). The coverage review uses it to tell a plugin that answers from one
-// that is only configured (B452).
+// that is only configured.
 func ProbeDetector(ctx context.Context, sp PluginSpec) (ports.DetectorRef, error) {
 	conn, err := Dial(sp)
 	if err != nil {
@@ -160,7 +160,7 @@ func ProbeDetector(ctx context.Context, sp PluginSpec) (ports.DetectorRef, error
 // Generation changes whenever a detector's answer to Describe changes what
 // Detectors lists, so a caller that derives something from the refs (the
 // guard's `detector: auto` choice) can tell when to derive it again without
-// listing them on every request (B489).
+// listing them on every request.
 func (g *GRPCDetectors) Generation() uint64 { return g.set.gen.Load() }
 
 // Ready reports whether every detector has answered Describe.
@@ -187,7 +187,7 @@ func (g *GRPCDetectors) SetClock(c ports.Clock) {
 }
 
 // Answers lists the detectors that have answered Describe, with the ref of
-// the answer and when it came (B575). A detector that has not answered is
+// the answer and when it came. A detector that has not answered is
 // not listed.
 func (g *GRPCDetectors) Answers() []ports.DetectorAnswer {
 	refs, at := g.set.answers()
@@ -209,7 +209,7 @@ func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Conten
 	if !ok {
 		return ports.DetectResult{}, fmt.Errorf("unknown detector %q", name)
 	}
-	measured := ports.OffTheLivePath(ctx) // bench, campaigns: outside plugin health (B345)
+	measured := ports.OffTheLivePath(ctx) // bench, campaigns: outside plugin health
 	if !measured && !g.health.allow(name) {
 		return ports.DetectResult{}, fmt.Errorf("detector %s: %w", name, ErrDegraded)
 	}
@@ -224,7 +224,7 @@ func (g *GRPCDetectors) Detect(ctx context.Context, name string, c domain.Conten
 	// plugin health. One that ran into the detector deadline does: a hung
 	// plugin must degrade, or every request waits the full deadline for it.
 	// Unless the content was past the plugin's input budget: then the input
-	// caused the timeout (B181); or a deadline of the caller's ended first
+	// caused the timeout; or a deadline of the caller's ended first
 	// (B85). An uninspected report is the input's doing too (ADR-0046): it
 	// neither counts nor resets.
 	if !measured && !errors.Is(ctx.Err(), context.Canceled) {
@@ -260,7 +260,7 @@ func detectRequest(c domain.Content) *pluginv1.DetectRequest {
 }
 
 // checkAlive asks a plugin whose calls keep running into the detector
-// deadline for an answer to a few bytes within AliveWithin (B226). Any
+// deadline for an answer to a few bytes within AliveWithin. Any
 // answer in time, an error status too, says the plugin is slow, not hung.
 func (g *GRPCDetectors) checkAlive(ctx context.Context, cl pluginv1.DetectorClient, ref ports.DetectorRef) {
 	c := domain.Content{RequestID: "cigua-liveness-check", Direction: domain.DirectionPrompt,

@@ -257,7 +257,7 @@ func TestFromEnvIsOptIn(t *testing.T) {
 	}
 }
 
-// B427: AWS credentials too short for strict FIPS mode stop the plugin at
+// AWS credentials too short for strict FIPS mode stop the plugin at
 // start; signing the first call used to panic.
 func TestBedrockRefusesAShortSecretUnderFIPSOnly(t *testing.T) {
 	if !credtest.FIPSOnly(t) {
@@ -270,7 +270,7 @@ func TestBedrockRefusesAShortSecretUnderFIPSOnly(t *testing.T) {
 	}
 }
 
-// B96: an operator lists the ids a Bedrock guardrail or a Model Armor
+// An operator lists the ids a Bedrock guardrail or a Model Armor
 // template checks. Describe declares only those, a backend with none of them
 // for the content is not called, and a finding outside the list fails the
 // backend instead of reaching the guard as an undeclared id.

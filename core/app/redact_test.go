@@ -42,7 +42,7 @@ func pii(redacted string, needles ...string) fakes.DetectorFunc {
 }
 
 // TestSpanBytesNonASCII: spans are UTF-8 byte offsets into the content
-// (ADR-0046, B180). PII that follows multi-byte characters is masked on its
+// (ADR-0046). PII that follows multi-byte characters is masked on its
 // own bytes, not on the bytes a code-point offset would name.
 func TestSpanBytesNonASCII(t *testing.T) {
 	body := "Grüße aus Köln — 日本 🙂: mail bob@example.com, danke"

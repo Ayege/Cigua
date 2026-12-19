@@ -13,7 +13,7 @@ import (
 
 // The strings of a structured value that does not pass are recorded once:
 // each is inspected on its own without a record, and the verdict says what
-// may be forwarded in its place (B118).
+// may be forwarded in its place.
 func TestInspectPartsRecordsOnce(t *testing.T) {
 	const card = "4111 1111 1111 1111"
 	withheld := "Blocked by Cigua security policy (CG-PI-001): tool output withheld"

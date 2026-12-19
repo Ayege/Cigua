@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Signed policy bundles in the chart (ADR-0045, B170): without
+# Signed policy bundles in the chart (ADR-0045): without
 # guard.policyBundle the guard runs the embedded bundle only; with it, the
 # operator renders the bundle and the guard verifies it with the same key,
 # and a new key (rotation) rolls both; a bundle without a key renders only

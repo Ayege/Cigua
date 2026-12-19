@@ -87,7 +87,7 @@ spec:
                   BaselineLibrary is the attack library version Baseline was measured
                   with (status.libraryVersion of that run). The gate then fails a run
                   of another library, as after an image upgrade, instead of comparing
-                  scores of different probes (--baseline-library, B324). Without it the
+                  scores of different probes (--baseline-library). Without it the
                   score is compared as given.
                 maxLength: 64
                 pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*$
@@ -314,7 +314,7 @@ spec:
               libraryVersion:
                 description: |-
                   LibraryVersion is the attack library the last run ran (its report's
-                  library_version): the value for spec.baselineLibrary (B324).
+                  library_version): the value for spec.baselineLibrary.
                 maxLength: 64
                 type: string
               passed:
@@ -339,8 +339,7 @@ spec:
                       format: int64
                       type: integer
                     libraryVersion:
-                      description: LibraryVersion is the attack library the run ran
-                        (B324).
+                      description: LibraryVersion is the attack library the run ran.
                       maxLength: 64
                       type: string
                     passed:
@@ -445,7 +444,7 @@ spec:
                   BaselineLibrary is the attack library version Baseline was measured
                   with (status.libraryVersion of that run). The gate then fails a run
                   of another library, as after an image upgrade, instead of comparing
-                  scores of different probes (--baseline-library, B324). Without it the
+                  scores of different probes (--baseline-library). Without it the
                   score is compared as given.
                 maxLength: 64
                 pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*$
@@ -672,7 +671,7 @@ spec:
               libraryVersion:
                 description: |-
                   LibraryVersion is the attack library the last run ran (its report's
-                  library_version): the value for spec.baselineLibrary (B324).
+                  library_version): the value for spec.baselineLibrary.
                 maxLength: 64
                 type: string
               passed:
@@ -697,8 +696,7 @@ spec:
                       format: int64
                       type: integer
                     libraryVersion:
-                      description: LibraryVersion is the attack library the run ran
-                        (B324).
+                      description: LibraryVersion is the attack library the run ran.
                       maxLength: 64
                       type: string
                     passed:

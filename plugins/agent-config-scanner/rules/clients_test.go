@@ -155,7 +155,7 @@ func TestClaudeLocalScopeKeepsBothProjects(t *testing.T) {
 }
 
 // A config that is broken beyond comments still reports as invalid. The
-// comment stripper is tested with the shared reader (core/app, B133).
+// comment stripper is tested with the shared reader (core/app).
 func TestBrokenJSONCIsReported(t *testing.T) {
 	if fs := scanMCPConfig("mcp.json", []byte(`{"mcpServers": // c`)); len(fs) != 1 || !strings.Contains(fs[0].Message, "not valid JSON") {
 		t.Errorf("broken JSONC: %+v", fs)

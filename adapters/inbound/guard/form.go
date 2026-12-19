@@ -16,7 +16,7 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// Uploads on routes the guard reads as text (B150). A form body is split
+// Uploads on routes the guard reads as text. A form body is split
 // into what its upstream reads: every field and file of a multipart body
 // (RFC 7578) and every pair of a urlencoded body. Text is inspected as text,
 // with the strings a JSON reader decodes from it (a JSONL batch file, a
@@ -163,9 +163,9 @@ func (p *parsed) formText(s string) {
 // declared as one (text padded with bytes that are not UTF-8, protobuf or
 // msgpack framing around strings) are inspected as text too, besides the
 // part: the upstream gets the bytes themselves, and a lenient reader reads
-// the text in them (B360). A declaration counts as the sniffer reads it
+// the text in them. A declaration counts as the sniffer reads it
 // (app.SniffMediaType): text padded under image/png is not a PNG, so its
-// label hides nothing (B435). Nothing here can be written back, so a
+// label hides nothing. Nothing here can be written back, so a
 // redaction of an upload blocks.
 func (p *parsed) addPayload(mediaType string, data []byte) error {
 	if len(data) == 0 {

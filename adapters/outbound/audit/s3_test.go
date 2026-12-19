@@ -204,7 +204,7 @@ func TestS3SignatureIsRequired(t *testing.T) {
 	}
 }
 
-// B427: AWS credentials too short for strict FIPS mode stop Open, so the
+// AWS credentials too short for strict FIPS mode stop Open, so the
 // guard refuses to start instead of panicking at the first audit write.
 func TestOpenRefusesAShortSecretUnderFIPSOnly(t *testing.T) {
 	if !credtest.FIPSOnly(t) {

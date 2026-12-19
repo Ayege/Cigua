@@ -202,7 +202,7 @@ func TestBrokerErrorMapping(t *testing.T) {
 	}
 }
 
-// TestBrokerLogsCapRequestValues (B174): the tool and task names travel from
+// TestBrokerLogsCapRequestValues: the tool and task names travel from
 // the agent's request through the guard; the audience is the guard's, but
 // the broker does not trust it to be short. Each is capped in the log line
 // (domain.CapField: 253 bytes and "…"), and an audience the broker does not

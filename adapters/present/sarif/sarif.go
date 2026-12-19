@@ -1,5 +1,5 @@
 // Package sarif renders findings as SARIF 2.1.0 for CI code scanning, and
-// reads the SARIF 2.1.0 logs other tools write (Importer, B282).
+// reads the SARIF 2.1.0 logs other tools write (Importer).
 package sarif
 
 import (
@@ -161,7 +161,7 @@ func level(s domain.Severity) string {
 }
 
 // resultSecuritySeverity is the security-severity of a result: its own
-// finding's (an imported finding keeps its own severity, B540), for SARIF
+// finding's (an imported finding keeps its own severity), for SARIF
 // readers that take a result's value before its rule's, as Importer does.
 // GitHub documents security-severity on rules only (docs.github.com, SARIF
 // support for code scanning, read 2026-12-18), so it may still rank the
@@ -181,7 +181,7 @@ func resultSecuritySeverity(s, ruleSeverity domain.Severity) any {
 // securitySeverity follows GitHub's 0-10 scale for code-scanning severity
 // (over 9.0 critical, 7.0 to 8.9 high, 4.0 to 6.9 medium, 3.9 or less low).
 // The scale has no info, so an info rule gets none (nil, left out of the
-// property bag) and GitHub shows its results by level, as notes (B491).
+// property bag) and GitHub shows its results by level, as notes.
 func securitySeverity(s domain.Severity) any {
 	switch s {
 	case domain.SeverityCritical:

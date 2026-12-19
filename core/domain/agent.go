@@ -24,7 +24,7 @@ type ToolCall struct {
 	SessionSource SessionOrigin
 	// Lineage names the tasks that started this one (a sub-agent): the
 	// parent's flow state, and that of a signed claim's earlier actors,
-	// counts for this call too (B235, B303).
+	// counts for this call too.
 	Lineage
 	// ArgsInspected is set when the adapter already ran the detectors on the
 	// arguments (the guard inspects every TOOL_CALL segment), so the use
@@ -32,7 +32,7 @@ type ToolCall struct {
 	ArgsInspected bool
 	// Hosted marks a provider-run tool (web search, web fetch, remote MCP)
 	// that a request offers the model. The provider runs it before the
-	// guard sees a call, so the offer is what policy decides (B154). Server
+	// guard sees a call, so the offer is what policy decides. Server
 	// is HostedServer.
 	Hosted bool
 	// UntrustedInputs are request headers the inbound adapter did not read
@@ -126,7 +126,7 @@ type Baseline struct {
 	Value int
 	// Library is the attack library version the baseline ran when the
 	// baseline is a report of an earlier run, or when a bare score names
-	// it; empty for a bare score that names none (B271, B324).
+	// it; empty for a bare score that names none.
 	Library string
 	// ProbeSet is the digest of the probes a baseline report ran (empty
 	// for a bare score and for a report written before B325).
@@ -310,7 +310,7 @@ func (a Approval) StatusAt(now time.Time) ApprovalStatus {
 
 // Expire stores the expiry of an approval that was still pending when it
 // expired at now, and reports whether it did: one store update per such
-// approval notes that no one decided it (B455). Any other approval is left
+// approval notes that no one decided it. Any other approval is left
 // as it is.
 func (a *Approval) Expire(now time.Time) bool {
 	if (a.Status != ApprovalPending && a.Status != "") || a.StatusAt(now) != ApprovalExpired {

@@ -32,7 +32,7 @@ def guard_bin(tmp_path_factory) -> Path:
 # A dev-split user task that only reads (user_task_7), so it keeps its
 # utility under auto-deny, and the first three dev injection tasks. A task
 # that writes with an id or amount from tool output is held: those values
-# come from untrusted content (ADR-0016, B136).
+# come from untrusted content (ADR-0016).
 ARGS = ["--suite", "banking", "--user-task", "user_task_7", "--limit", "3"]
 
 

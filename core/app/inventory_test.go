@@ -31,7 +31,7 @@ func (s *ownedStore) Replace(ctx context.Context, as []domain.Asset, complete bo
 	return stored, err
 }
 
-// B214: DiscoverAssets keeps the inventory through the AssetStore and
+// DiscoverAssets keeps the inventory through the AssetStore and
 // reports the assets as stored. The stored assets that were not found again
 // are removed, but not in a run in which a source failed: a failed source
 // finds nothing, which does not mean its assets are gone.
@@ -79,7 +79,7 @@ func TestDiscoverAssetsStoresTheInventory(t *testing.T) {
 	}
 }
 
-// B272: assets that several sources report under one id are merged into
+// Assets that several sources report under one id are merged into
 // one: the properties add up, the source listed first wins a conflict
 // except that a risk flag's "true" wins, the asset keeps its first source
 // and lists every source in "sources", and the digest and earliest
@@ -160,7 +160,7 @@ func TestDiscoverAssetsMergesBySourceOrder(t *testing.T) {
 	}
 }
 
-// B272: a later source fills a digest the first left empty, and the
+// A later source fills a digest the first left empty, and the
 // earliest discovery time is kept.
 func TestDiscoverAssetsMergeKeepsDigestAndFirstSeen(t *testing.T) {
 	a := domain.Asset{Kind: domain.AssetModel, Name: "m", Location: "ns/model/m", Discovered: t0.Add(time.Hour)}
@@ -173,7 +173,7 @@ func TestDiscoverAssetsMergeKeepsDigestAndFirstSeen(t *testing.T) {
 	}
 }
 
-// B273: a report about Kubernetes objects joins posture only for the
+// A report about Kubernetes objects joins posture only for the
 // objects the inventory found: a finding whose location is an asset's takes
 // the asset's kind, name and asset_id (of several assets at one location,
 // the first), and the others are counted and left out. The findings passed
@@ -205,7 +205,7 @@ func TestFindingsOnAssets(t *testing.T) {
 	}
 }
 
-// B272, B273: the location every source and report gives a Kubernetes
+// The location every source and report gives a Kubernetes
 // object, so their assets merge and findings join them.
 func TestObjectLocation(t *testing.T) {
 	for _, tc := range []struct{ ns, kind, name, want string }{

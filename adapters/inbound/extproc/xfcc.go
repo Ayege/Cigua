@@ -3,7 +3,7 @@ package extproc
 import "strings"
 
 // SPIFFEFromXFCC returns the client SPIFFE id in Envoy's
-// x-forwarded-client-cert header, or "" (B189). The grammar is Envoy's
+// x-forwarded-client-cert header, or "". The grammar is Envoy's
 // (configuration/http/http_conn_man/headers, v1.40.2): elements are
 // separated by ",", the key=value pairs of an element by ";"; a value that
 // holds ",", ";" or "=" is double-quoted, and a quote inside it is written

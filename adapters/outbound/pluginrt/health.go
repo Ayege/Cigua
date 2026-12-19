@@ -20,7 +20,7 @@ import (
 // ProbeEvery one call is let through as a probe; a success restores the
 // plugin.
 //
-// Failures are counted per cause (B181): a plugin is broken in one way
+// Failures are counted per cause: a plugin is broken in one way
 // (down, hung, replying garbage), and a caller who can make some calls fail
 // must not add them to another cause. Failures the input picks are not
 // counted at all, because degrading the plugin would fail every other
@@ -28,10 +28,10 @@ import (
 // (padding), and a plugin that refuses the input (InvalidArgument,
 // ResourceExhausted, OutOfRange), which answers at once and so costs no
 // latency to keep calling. Nor is a timeout at a deadline of the caller's
-// that ended before the detector's own (B85): a request deadline, or a
+// that ended before the detector's own: a request deadline, or a
 // bench timeout shorter than the plugin's latency. Calls that are not live
 // traffic (bench, red-team campaigns) are outside health altogether
-// (ports.WithoutHealth, B345): they are not counted, do not reset the
+// (ports.WithoutHealth): they are not counted, do not reset the
 // counts and are not held back for a degraded plugin.
 //
 // Timeouts degrade a plugin only when it is hung, not when it is slow

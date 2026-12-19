@@ -86,7 +86,7 @@ func TestGuardCountsApprovalsAndFlowChecks(t *testing.T) {
 	}
 }
 
-// B454: guards on one shared flow store count a session once between them,
+// Guards on one shared flow store count a session once between them,
 // where each used to count it. Without Seen each counts its own.
 func TestGuardsCountASessionOnceWithASharedStore(t *testing.T) {
 	dir := t.TempDir()

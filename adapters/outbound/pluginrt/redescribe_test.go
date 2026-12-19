@@ -106,7 +106,7 @@ func newRolling(t *testing.T, r *rolling) (*GRPCDetectors, string, func()) {
 
 // A plugin that restarts as a version that drops an id is described again:
 // the dropped id no longer counts as declared, and the generation changes so
-// `detector: auto` is resolved again (B576).
+// `detector: auto` is resolved again.
 func TestDetectorRestartedWithoutAnIdIsDescribedAgain(t *testing.T) {
 	fastDescribe(t, 200*time.Millisecond, time.Hour, 0)
 	logs := captureLogs(t)

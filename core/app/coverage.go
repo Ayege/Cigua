@@ -17,7 +17,7 @@ const (
 	CovDeterministic = "deterministic"
 	CovCovered       = "covered"
 	// CovConfigured is evidence at or above target for a plugin that is
-	// configured but not known to answer (B452): it is not coverage until
+	// configured but not known to answer: it is not coverage until
 	// something shows the plugin runs.
 	CovConfigured  = "configured"
 	CovBelowTarget = "below-target"
@@ -54,12 +54,12 @@ type CoverageSource struct {
 	Directions []domain.Direction
 	// Unverified marks a plugin that is configured but not known to answer
 	// (it was not asked, or did not reply): its evidence is rated as
-	// configured only, never as covered (B452).
+	// configured only, never as covered.
 	Unverified bool
 	// ReportsFrom is the lowest score the detector reports at, whatever the
 	// guard asks, or 0 when it reports every score, is not known to report
 	// from a floor, or lowers its floor to the guard's `report_floor`
-	// attribute (B504).
+	// attribute.
 	ReportsFrom float64
 }
 
@@ -110,9 +110,9 @@ func (r CoverageReport) Counts() map[string]int {
 }
 
 // ComputeCoverage builds the report. An id with `detector: auto` is rated
-// on the source SelectDetectors picks for it, as the guard runs it (B260),
+// on the source SelectDetectors picks for it, as the guard runs it,
 // and every id is rated per direction it applies to, on the sources that
-// handle that direction, as the guard counts them (B490).
+// handle that direction, as the guard counts them.
 func ComputeCoverage(in CoverageInput) CoverageReport {
 	in.Profile = SelectDetectors(in)
 	var rep CoverageReport
@@ -314,7 +314,7 @@ func better(a, b CoverageRow) bool {
 // a source that runs version running: a scorecard that is not stale first;
 // then one that names a release over an unversioned one, so an unversioned
 // scorecard has one place in the order and the pick does not depend on file
-// order (B457); then the newer release (current scorecards share one
+// order; then the newer release (current scorecards share one
 // release, so this decides only when the running version is unknown or both
 // are stale, B304); then external suites; then the worse one (the claim
 // must hold on every external suite).

@@ -108,7 +108,7 @@ func (c *circuit) trip(d time.Duration) {
 }
 
 // circuits keeps one circuit per quota, by name, for a service that limits
-// its operations separately: a 429 on one leaves the others alone (B98).
+// its operations separately: a 429 on one leaves the others alone.
 type circuits struct {
 	mu     sync.Mutex
 	byName map[string]*circuit
@@ -164,7 +164,7 @@ func (c *circuit) postJSON(ctx context.Context, u string, body any, headers map[
 
 // send posts b once. The wait is what a throttled reply asked for before a
 // retry; -1 means no retry: the reply was not throttled, or the request
-// could not be built or signed, which a retry would not change (B445).
+// could not be built or signed, which a retry would not change.
 func (c *circuit) send(ctx context.Context, u string, b []byte, headers map[string]string, sign func(*http.Request, []byte) error) ([]byte, time.Duration, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(b))
 	if err != nil {

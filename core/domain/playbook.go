@@ -28,7 +28,7 @@ type Playbook struct {
 	Enforce bool
 	// MaxRuns runs per Window, over all guard replicas that share a flow
 	// store (-flow-store=jetstream) and per replica otherwise; an agent is
-	// acted on at most once per Window (B500).
+	// acted on at most once per Window.
 	MaxRuns int
 	Window  time.Duration
 }
@@ -150,7 +150,7 @@ const MaxPlaybookSeen = 4096
 // PlaybookRuns is one playbook's rate limit state: when it ran within the
 // window, and when each agent was last run on or limited. Every store
 // applies Admit to it, in memory or under a compare-and-swap, so the rule is
-// one (B500).
+// one.
 type PlaybookRuns struct {
 	Runs SlidingWindow        `json:"runs,omitempty"`
 	Seen map[string]time.Time `json:"seen,omitempty"`

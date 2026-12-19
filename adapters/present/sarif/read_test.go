@@ -13,7 +13,7 @@ import (
 
 var _ ports.FindingImporter = Importer{}
 
-// B282: a third-party SARIF log is read result by result: the rule comes
+// A third-party SARIF log is read result by result: the rule comes
 // from ruleId, rule.id or the rule index (in the driver or a tool
 // extension), the tags from the rule and the result, the severity from
 // Cigua's own property, GitHub's security-severity or the level, and the

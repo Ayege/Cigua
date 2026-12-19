@@ -33,7 +33,7 @@ type layerPlan struct {
 	gzip bool   // the layer is gzip-compressed
 	blob bool   // name is the layer's digest (blobs/sha256/HEX)
 	// changeset: a container image layer, which the runtime applies, so its
-	// whiteouts remove what earlier layers wrote (B544). KitOps, ModelPack
+	// whiteouts remove what earlier layers wrote. KitOps, ModelPack
 	// and ORAS layers are extracted, and a .wh. name there is a file.
 	changeset bool
 }

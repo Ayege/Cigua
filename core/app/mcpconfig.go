@@ -11,7 +11,7 @@ import (
 )
 
 // The MCP client configuration reader the agent-config scanner and the
-// filesystem inventory share (B133, B328): a server the scanner checks is a
+// filesystem inventory share: a server the scanner checks is a
 // server the inventory lists, whatever client wrote the file and whatever
 // it is called.
 

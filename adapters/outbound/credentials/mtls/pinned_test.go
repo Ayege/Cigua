@@ -106,7 +106,7 @@ func TestCheckIdentities(t *testing.T) {
 	}
 }
 
-// A SPIFFE id that is not one by the standard (B192) never matches, even
+// A SPIFFE id that is not one by the standard never matches, even
 // when a pattern's prefix would: "../" cannot climb out of a namespace.
 func TestMatchIdentityRefusesInvalidSPIFFEIDs(t *testing.T) {
 	u, _ := url.Parse("spiffe://acme/ns/cigua/sa/../../apps/sa/agent")

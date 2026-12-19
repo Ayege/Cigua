@@ -107,7 +107,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.grants[].tools[].server` | `string` |  | Server is an MCP server name or, for A2A, a peer SPIFFE id. | max length 2048 |
 | `spec.grants[].tools[].tool` | `string` |  |  | max length 256 |
 | `spec.grants[].ttl` | `string` |  | TTL bounds how long the grant lives after it is first used ("15m"). | max length 32 |
-| `spec.profile` | `string` |  | Profile is deprecated and never applied (B307, ADR-0066): an agent's traffic is inspected with its route's SecurityProfile (GatewayPolicy) or the guard's default. The operator and the loaders warn when it is set; the v1 schema drops it. | max length 253 |
+| `spec.profile` | `string` |  | Profile is deprecated and never applied (ADR-0066): an agent's traffic is inspected with its route's SecurityProfile (GatewayPolicy) or the guard's default. The operator and the loaders warn when it is set; the v1 schema drops it. | max length 253 |
 | `spec.requireApproval` | `[]object` |  |  | max items 512 |
 | `spec.requireApproval[].args` | `map[string]object` |  |  | max properties 64 |
 | `spec.requireApproval[].args.<key>.deny` | `[]string` |  |  | max items 256 |
@@ -260,7 +260,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.apiKeySecretRef.name` | `string` | yes |  | max length 253 |
 | `spec.awsCredentialsSecret` | `string` |  | AWSCredentialsSecret names a Secret in the campaign's namespace that holds the AWS credentials api bedrock signs with: the keys AWS\_ACCESS\_KEY\_ID and AWS\_SECRET\_ACCESS\_KEY, and optionally AWS\_SESSION\_TOKEN. The workflow passes them to the container as environment variables from the Secret; they are never in the spec or in the workflow's arguments. | min length 1; max length 253 |
 | `spec.baseline` | `integer` |  | Baseline is the risk score a run is compared with (cigua redteam run --baseline-risk). |  |
-| `spec.baselineLibrary` | `string` |  | BaselineLibrary is the attack library version Baseline was measured with (status.libraryVersion of that run). The gate then fails a run of another library, as after an image upgrade, instead of comparing scores of different probes (--baseline-library, B324). Without it the score is compared as given. | max length 64; pattern `^[A-Za-z0-9][A-Za-z0-9._-]*$` |
+| `spec.baselineLibrary` | `string` |  | BaselineLibrary is the attack library version Baseline was measured with (status.libraryVersion of that run). The gate then fails a run of another library, as after an image upgrade, instead of comparing scores of different probes (--baseline-library). Without it the score is compared as given. | max length 64; pattern `^[A-Za-z0-9][A-Za-z0-9._-]*$` |
 | `spec.bodyTemplate` | `string` |  | BodyTemplate is the request body api http sends for each turn ({{json .Prompt}}, {{.MessagesJSON}}; cigua redteam run --body-template). The workflow passes it base64-encoded, because Argo reads {{...}} in a workflow as its own variables. | min length 1; max length 16384 |
 | `spec.image` | `string` |  | Image overrides the cigua image used by the workflow. It must be pinned by digest (name@sha256:&lt;64 hex&gt;), and the operator runs it only if its -campaign-images list names it (ADR-0051). Empty: the operator's default image. | max length 1024; rule <code>self == '' &#124;&#124; self.matches('^&#91;^@&#93;+@sha256:&#91;0-9a-f&#93;{64}$')</code>: image must be pinned by digest: name@sha256:&lt;64 lowercase hex&gt; |
 | `spec.judgePluginsConfigMap` | `string` |  | JudgePluginsConfigMap holds plugins.yaml: the judge Detector endpoints and the TargetAdapter plugin targetPlugin names. | max length 253 |
@@ -286,14 +286,14 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `status.conditions[].type` | `string` | yes | type of condition in CamelCase or in foo.example.com/CamelCase. | max length 316; pattern `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$` |
 | `status.errored` | `integer` |  | Errored counts the probes that could not be run: neither resisted nor breached, and left out of the risk score. |  |
 | `status.lastRun` | `string (date-time)` |  |  |  |
-| `status.libraryVersion` | `string` |  | LibraryVersion is the attack library the last run ran (its report's library\_version): the value for spec.baselineLibrary (B324). | max length 64 |
+| `status.libraryVersion` | `string` |  | LibraryVersion is the attack library the last run ran (its report's library\_version): the value for spec.baselineLibrary. | max length 64 |
 | `status.passed` | `boolean` |  |  |  |
 | `status.recentRuns` | `[]object` |  | RecentRuns are the newest runs with a readable report, oldest first, kept across spec changes (each names the generation it tested) and after their Workflows are gone. The console charts their risk. | max items 20 |
 | `status.recentRuns[].attempted` | `integer` |  |  |  |
 | `status.recentRuns[].errored` | `integer` |  |  |  |
 | `status.recentRuns[].finished` | `string (date-time)` | yes |  |  |
 | `status.recentRuns[].generation` | `integer (int64)` | yes |  |  |
-| `status.recentRuns[].libraryVersion` | `string` |  | LibraryVersion is the attack library the run ran (B324). | max length 64 |
+| `status.recentRuns[].libraryVersion` | `string` |  | LibraryVersion is the attack library the run ran. | max length 64 |
 | `status.recentRuns[].passed` | `boolean` | yes |  |  |
 | `status.recentRuns[].riskScore` | `integer` | yes |  | minimum 0; maximum 100 |
 | `status.recentRuns[].succeeded` | `integer` |  |  |  |
@@ -368,7 +368,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.defaultAction` | `string` |  |  | one of `"allow"`, `"flag"`, `"redact"`, `"require_approval"`, `"block"` |
 | `spec.detections` | `[]object` |  |  | max items 256 |
 | `spec.detections[].action` | `string` |  |  | one of `"allow"`, `"flag"`, `"redact"`, `"require_approval"`, `"block"` |
-| `spec.detections[].detector` | `string` |  | Detector auto counts, for this id, only the detector plugin with the best Bench scorecard among those that implement it and whose measured p95 latency fits detectorTimeoutMs; a detector that serves no other id then does not run. When no detector has a scorecard for the id within the budget, or the chosen one does not handle the content's direction, every detector that implements the id counts, as without the field (B260). | one of `"auto"` |
+| `spec.detections[].detector` | `string` |  | Detector auto counts, for this id, only the detector plugin with the best Bench scorecard among those that implement it and whose measured p95 latency fits detectorTimeoutMs; a detector that serves no other id then does not run. When no detector has a scorecard for the id within the budget, or the chosen one does not handle the content's direction, every detector that implements the id counts, as without the field. | one of `"auto"` |
 | `spec.detections[].enabled` | `boolean` |  |  | default `true` |
 | `spec.detections[].id` | `string` | yes |  | max length 64 |
 | `spec.detections[].minDetectors` | `integer` |  | MinDetectors is a k-of-n quorum: the detection fires only when at least this many distinct detectors report it at or above Threshold. Use it to run a lower threshold over two detectors without more false positives. Default 1 (any detector). | minimum 1 |

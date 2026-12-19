@@ -141,7 +141,7 @@ func TestBacktickSubstitutionInToolCalls(t *testing.T) {
 }
 
 // TestAllowedMethods: CRS 4.31 writes tx.allowed_methods as |METHOD| tokens,
-// where 4.25 wrote them space-separated (B298). The plugin sets no methods of
+// where 4.25 wrote them space-separated. The plugin sets no methods of
 // its own, so the default in CRS must admit the POST each inspection is:
 // method enforcement (911100) must not match it at any paranoia level, and
 // must still match a method outside the default, so the rule is loaded.
@@ -170,7 +170,7 @@ func TestAllowedMethods(t *testing.T) {
 }
 
 // TestCRSFloor: the rules the WAF loads are CRS 4.31.0 or later, the current
-// line (crs/v4), not the 4.25 LTS line (B298). The version is read from the
+// line (crs/v4), not the 4.25 LTS line. The version is read from the
 // SecComponentSignature in the loaded rules, not from the module path.
 func TestCRSFloor(t *testing.T) {
 	signature := regexp.MustCompile(`SecComponentSignature "OWASP_CRS/(\d+\.\d+\.\d+)"`)
@@ -197,7 +197,7 @@ func TestCRSFloor(t *testing.T) {
 	}
 }
 
-// B616: CRS 932250 and 932260 (direct Unix command execution) match a value
+// CRS 932250 and 932260 (direct Unix command execution) match a value
 // that is itself a command, so in a tool call they match every shell tool
 // call. They are skipped for TOOL_CALL only; every other rule, and the same
 // text in a reply, a prompt or a tool result, is unchanged.

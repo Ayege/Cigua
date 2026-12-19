@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# The Python SDK's framework hooks against the frameworks themselves (B119).
+# The Python SDK's framework hooks against the frameworks themselves.
 # sdk/python/tests runs them against stand-ins with no framework installed;
 # sdk/python/tests-frameworks imports the real packages, each in its own
 # environment at the version below (the versions the hook modules name):
 #
 #   - claude-agent-sdk and the Claude Code CLI it bundles, in a real run
 #     against a fake Messages API: what updatedToolOutput, continue_ False,
-#     a denied call and a blocked prompt do (B117);
+#     a denied call and a blocked prompt do;
 #   - litellm: the real CustomGuardrail, GuardrailRaisedException counted as
-#     an intervention (B318), redaction in real responses and streams;
+#     an intervention, redaction in real responses and streams;
 #   - LangChain, LlamaIndex, autogen-core, Google ADK, CrewAI and Semantic
 #     Kernel: their own message classes converted to provider requests, media
 #     and all, a LlamaIndex block given by its local path, a Semantic Kernel
-#     rendered chat prompt (B116) and streamed reply (B33);
+#     rendered chat prompt and streamed reply;
 #   - ag2 (AG2 1.x): a real Agent with the middleware, a scripted model and
-#     real tools (B33).
+#     real tools.
 #
 # Nothing leaves the machine but the package downloads; the guard is the
 # tests' fake guard. Needs uv.

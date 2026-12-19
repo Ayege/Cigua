@@ -294,7 +294,7 @@ func TestCampaignRunWithoutReportClearsTheEarlierResult(t *testing.T) {
 	}
 }
 
-// B113: a report that is valid JSON but has no risk score or verdict is no
+// A report that is valid JSON but has no risk score or verdict is no
 // report. It must not read as risk 0 and a failed gate, nor enter the history.
 func TestCampaignReportWithoutResultIsNoReport(t *testing.T) {
 	for _, report := range []string{`{}`, `null`, `{"attempted":24,"succeeded":0}`, `{"risk":5}`, `{"passed":true}`, `[]`, `not json`} {
@@ -570,7 +570,7 @@ func TestCampaignReportsThatArgoIsNotInstalled(t *testing.T) {
 	}
 }
 
-// ADR-0051 (B221, B222): a campaign runs only in the campaign namespaces and
+// ADR-0051: a campaign runs only in the campaign namespaces and
 // only with the default image or an image on the operator's list, by digest.
 
 const (
@@ -649,7 +649,7 @@ func TestCampaignRefusesAnImageOffTheList(t *testing.T) {
 	e2.wantRefused(ev2, "ImageNotAllowed", "not on the operator's campaign image list")
 }
 
-// B464: the CRD refuses a target spec that cannot run, and Helm never
+// The CRD refuses a target spec that cannot run, and Helm never
 // upgrades crds/, so the operator refuses it too.
 func TestCampaignRefusesATargetThatCannotRun(t *testing.T) {
 	for name, tc := range map[string]struct {

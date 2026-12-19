@@ -5,7 +5,7 @@ import "flag"
 // libraryFlagArgs name the argument of the flags libraries register on the
 // servers' flag sets: controller-runtime's -kubeconfig and zap's logging
 // flags. Their usage names none, so -h would show the flag package's
-// generic "string" or "value" (B459).
+// generic "string" or "value".
 var libraryFlagArgs = map[string]string{
 	"kubeconfig":           "FILE",
 	"zap-encoder":          "ENCODING",

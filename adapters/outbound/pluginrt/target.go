@@ -29,7 +29,7 @@ func NewGRPCTarget(spec PluginSpec) (*GRPCTarget, error) {
 	return &GRPCTarget{name: spec.Name, conn: conn, client: pluginv1.NewTargetAdapterClient(conn)}, nil
 }
 
-// Close closes the connection to the plugin (B465).
+// Close closes the connection to the plugin.
 func (t *GRPCTarget) Close() error { return t.conn.Close() }
 
 // Name implements ports.TargetAdapter.

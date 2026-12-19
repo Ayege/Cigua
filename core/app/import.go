@@ -12,20 +12,20 @@ import (
 )
 
 // DetectionImported is the catalog id of an imported finding whose tool
-// names no catalog detection (catalog/detections.yaml, B282).
+// names no catalog detection (catalog/detections.yaml).
 const DetectionImported domain.DetectionID = "CG-EXT-001"
 
 // DetectionImportedPosture is the catalog id of an imported hardening finding
 // (the importer sets the posture category, as the Kubescape reader does) whose
 // tool names no catalog detection: a compliance finding, OCSF class 2003, not
-// the vulnerability class of DetectionImported (B530).
+// the vulnerability class of DetectionImported.
 const DetectionImportedPosture domain.DetectionID = "CG-EXT-002"
 
 // ImportFindings brings the findings another tool wrote into Cigua's finding
-// model (Phase 13, B282). A finding is DetectionImported, or
+// model (Phase 13). A finding is DetectionImported, or
 // DetectionImportedPosture for a hardening finding, whatever id its tool
 // names: a log is unsigned, and one that names CG-AG-006 would otherwise
-// pass for Cigua's own detection in the SIEM and in code scanning (B617).
+// pass for Cigua's own detection in the SIEM and in code scanning.
 // With TrustIDs (the operator's word for the file, as for Cigua's own SARIF)
 // a finding takes the first catalog id its rule id and then its tags name
 // (detection). It keeps the
@@ -40,7 +40,7 @@ type ImportFindings struct {
 	Catalog  *domain.Catalog
 	Clock    ports.Clock
 	IDs      ports.IDGen
-	// TrustIDs keeps the catalog id a log names. Off by default (B617).
+	// TrustIDs keeps the catalog id a log names. Off by default.
 	TrustIDs bool
 }
 
@@ -72,7 +72,7 @@ func (uc *ImportFindings) Import(ctx context.Context, r io.Reader) ([]domain.Fin
 		// A location holds a namespace, a kind and a name, which an object
 		// can make longer than a record's field, and a cut location no longer
 		// names its object: it keeps the text bound, so FindingsOnAssets
-		// still joins it (B533).
+		// still joins it.
 		loc := domain.CapFieldN(f.Resource.Location, domain.MaxTextBytes)
 		f = enrichFinding(uc.Catalog, uc.IDs, f, f.Source, now).Capped()
 		f.Resource.Location = loc
@@ -107,9 +107,9 @@ func CleanFindingText(f domain.Finding) domain.Finding {
 // whatever its control id says: a hardening tool's control ids are its own
 // (Kubescape's C-0057), so a report whose control id is a catalog id
 // (CG-PI-001) would otherwise pass a failed control off as a native detection
-// in the SIEM, a PolicyReport and anything keyed on the id (B530). Another
+// in the SIEM, a PolicyReport and anything keyed on the id. Another
 // finding is DetectionImported, or with TrustIDs the first catalog id among
-// its rule id and tags (T248, B617).
+// its rule id and tags (T248).
 func (uc *ImportFindings) detection(x ports.ImportedFinding) domain.DetectionID {
 	if x.Finding.Category == domain.CategoryPosture {
 		if _, ok := uc.Catalog.Lookup(DetectionImportedPosture); ok {

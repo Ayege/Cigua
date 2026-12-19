@@ -18,7 +18,7 @@ PROTOC_GEN_GO_GRPC_VERSION ?= v1.6.2
 
 # The toolchain go.mod names: its toolchain line, else its go line. `go
 # install tool@version` picks a toolchain from the tool's own go.mod, and a
-# golangci-lint built by an older Go refuses this module (B228).
+# golangci-lint built by an older Go refuses this module.
 GO_TOOLCHAIN := $(or $(shell sed -n 's/^toolchain //p' go.mod),go$(shell sed -n 's/^go //p' go.mod))
 
 all: ci
@@ -50,7 +50,7 @@ test-fips:
 	GODEBUG=fips140=on $(GO) test -short ./...
 
 # Strict mode: a non-approved algorithm (SHA-1, MD5, HMAC keys under 112
-# bits) panics or fails instead of running (B37).
+# bits) panics or fails instead of running.
 test-fips-only:
 	GODEBUG=fips140=only $(GO) test -short ./...
 
@@ -96,7 +96,7 @@ ci: vet arch-lint maturity-gate backlog-check fuzz-gate sdk-check reference-chec
 # stale fails here instead of failing closed for users. The last line tests
 # the release workflow's checks (hack/release-check.sh) and its shape, and runs
 # them on this tree, so a version bump that leaves the examples in actions/
-# behind fails here and not on the tag (B126).
+# behind fails here and not on the tag.
 actions-test:
 	sh actions/tests/install_test.sh
 	sh actions/tests/templates_test.sh
@@ -163,7 +163,7 @@ generate: proto crds sdk reference
 # Fails when core/app/unicode_tables.go is not what hack/unicodegen generates
 # from the pinned Unicode data, whose SHA-256 digests the file records. It
 # downloads the data from unicode.org, so it is not part of `make ci`; CI runs
-# it as its own step. Regenerate with `go generate ./core/app` (B219).
+# it as its own step. Regenerate with `go generate ./core/app`.
 unicode-check:
 	$(GO) run ./hack/unicodegen -check -out core/app/unicode_tables.go
 
@@ -177,7 +177,7 @@ policy-test:
 # Coverage ratchet (Phase 9). Raise the floors as coverage grows, never lower
 # them; the targets are in hack/coverage-gate.sh. Core is measured over
 # core/app, core/domain and core/ports only: the fakes in core/ports/fakes are
-# test code, and counting them moved the figure (B389).
+# test code, and counting them moved the figure.
 COVER_CORE     ?= 92
 COVER_ADAPTERS ?= 87
 coverage:
@@ -250,7 +250,7 @@ docs-test: build
 
 # Builds the upstream scanner plugin images (modelscan, picklescan,
 # betterleaks) for this machine's platform, tagged cigua-<name>:dev. The
-# modelscan image installs TensorFlow (B211) and is over 1 GB. Publishing,
+# modelscan image installs TensorFlow and is over 1 GB. Publishing,
 # signing and digest pins are the release workflow's job (plugins/index.yaml
 # marks all three unpublished).
 PLUGIN_IMAGES ?= modelscan picklescan betterleaks

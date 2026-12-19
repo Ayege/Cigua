@@ -251,7 +251,7 @@ func (s Scorecards) Latest(ctx context.Context, detector, suite string) (domain.
 }
 
 // Baseline returns the scorecard of detector on suite that a check gates
-// against (B550): the one of the version that runs, else the newest release
+// against: the one of the version that runs, else the newest release
 // (by version, not by date: a scorecard is often written for an older release
 // after a newer one), and an unversioned one only when no release has a
 // scorecard. running may be empty when it is not known.

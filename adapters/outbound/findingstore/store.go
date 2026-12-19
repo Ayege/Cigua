@@ -9,7 +9,7 @@
 //   - Retention drops whole segments older than the retention period.
 //   - Delete (privacy erasure) rewrites the affected segments atomically.
 //   - A read-only open (Options.ReadOnly) changes nothing on disk, so a
-//     reader can open a store another process writes (B398).
+//     reader can open a store another process writes.
 //
 // It uses only the standard library (no new dependency, maturity gate).
 package findingstore
@@ -62,10 +62,10 @@ type Collection[T any] struct {
 	readOnly  bool
 
 	// replace renames a rewritten segment over the old one:
-	// (*atomicfile.Pending).Replace, or a failing rename in a test (B526).
+	// (*atomicfile.Pending).Replace, or a failing rename in a test.
 	replace func(*atomicfile.Pending) error
 	// syncFile makes a segment's appends durable: (*os.File).Sync, or a slow
-	// or failing disk in a test (B388).
+	// or failing disk in a test.
 	syncFile func(*os.File) error
 
 	mu      sync.RWMutex
@@ -94,7 +94,7 @@ type segment struct {
 	postings []map[string][]int32 // per indexed field: value -> rows (ascending)
 	unsorted bool                 // a row arrived older than the previous one
 
-	// Appends and their fsync (B388). written counts the appends made, under
+	// Appends and their fsync. written counts the appends made, under
 	// Collection.mu. A Put fsyncs after it released that lock, so the callers
 	// of one collection share an fsync instead of each holding every other
 	// caller (and every query) for the length of its own. syncMu orders the
@@ -278,7 +278,7 @@ func (c *Collection[T]) index(s *segment, rec T, off int64, n int32) {
 // Put appends records and returns once they are on disk. The fsync is made
 // after the lock is released, and callers that wait for the same segment
 // share one: the first to take its sync lock fsyncs everything appended so
-// far, and the others find their appends covered (B388). No Put returns
+// far, and the others find their appends covered. No Put returns
 // before an fsync that began after its last append, and a failed fsync fails
 // every Put it was to cover.
 func (c *Collection[T]) Put(_ context.Context, recs ...T) error {

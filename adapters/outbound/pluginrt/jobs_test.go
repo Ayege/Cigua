@@ -86,7 +86,7 @@ func (c *cluster) runner(t *testing.T, specs ...PluginSpec) (*JobScanners, clien
 	return j, cl
 }
 
-// B274: a scanner runs as a Job that meets SEC-02 (non-root, read-only root,
+// A scanner runs as a Job that meets SEC-02 (non-root, read-only root,
 // no capabilities, no token, limits, a deadline); an OCI artifact is mounted
 // read-only, its pod gets the "none" network label, and findings in it name
 // the artifact. The Job is deleted after the scan.
@@ -133,7 +133,7 @@ func TestJobScannersRunASandboxedJob(t *testing.T) {
 	}
 }
 
-// B274: an endpoint scan gets the "endpoint" network label, no volume but
+// An endpoint scan gets the "endpoint" network label, no volume but
 // /tmp, and the URL as its target; the sandbox block sets user and limits.
 func TestJobScannersEndpointAndSandbox(t *testing.T) {
 	c := &cluster{finish: batchv1.JobComplete}
@@ -155,7 +155,7 @@ func TestJobScannersEndpointAndSandbox(t *testing.T) {
 	}
 }
 
-// B274: what cannot run sandboxed in a Job is refused: a command, an image
+// What cannot run sandboxed in a Job is refused: a command, an image
 // or artifact without a digest, a path on the caller's disk.
 func TestJobScannersRefuse(t *testing.T) {
 	spec := PluginSpec{Name: "modelscan", Kind: "Scanner", Image: scanImage}
@@ -196,7 +196,7 @@ func TestJobScannersRefuse(t *testing.T) {
 	}
 }
 
-// B274: a failed Job, a log that is too long or holds a line that is not a
+// A failed Job, a log that is too long or holds a line that is not a
 // finding, and a Job that never ends are errors (ScanArtifact then fails
 // closed), and the Job is deleted in each case.
 func TestJobScannersFailures(t *testing.T) {
@@ -224,7 +224,7 @@ func TestJobScannersFailures(t *testing.T) {
 	}
 }
 
-// B274: maxJobs caps the Jobs that run at once; a scan waits for a slot
+// MaxJobs caps the Jobs that run at once; a scan waits for a slot
 // until its context ends.
 func TestJobScannersCapJobs(t *testing.T) {
 	c := &cluster{finish: batchv1.JobComplete}

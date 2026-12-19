@@ -11,7 +11,7 @@ import (
 )
 
 // status.recentRuns keeps each run with a readable report once, oldest
-// first, across spec changes, for the console's risk trend (B252).
+// first, across spec changes, for the console's risk trend.
 func TestCampaignKeepsRecentRuns(t *testing.T) {
 	e := newCampaignEnv(t, scheduledCampaign("nightly"), nil,
 		scheduledRun("nightly", "tue", "1", "Failed", "2026-12-02T02:10:00Z", `{"risk":64,"passed":false,"attempted":24,"succeeded":14}`),
@@ -42,7 +42,7 @@ func TestCampaignKeepsRecentRuns(t *testing.T) {
 
 // Each run records the attack library it ran, so a library change after an
 // image upgrade shows in status and in the run history, and a failed gate
-// says why (B324).
+// says why.
 func TestCampaignRecordsTheAttackLibraryOfEachRun(t *testing.T) {
 	e := newCampaignEnv(t, scheduledCampaign("nightly"), nil,
 		scheduledRun("nightly", "mon", "1", "Succeeded", "2026-12-01T02:10:00Z", `{"risk":5,"passed":true,"library_version":"2026.11.1"}`),

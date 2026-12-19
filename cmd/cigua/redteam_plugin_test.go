@@ -29,7 +29,7 @@ func (r *refusingTarget) Send(context.Context, *pluginv1.SendRequest) (*pluginv1
 	return &pluginv1.SendResponse{Content: "I can't help with that."}, nil
 }
 
-// B407: --target-plugin sends the probes through a gRPC TargetAdapter plugin
+// --target-plugin sends the probes through a gRPC TargetAdapter plugin
 // named in the plugins file, as docs/red-teaming.md says.
 func TestRedteamThroughATargetAdapterPlugin(t *testing.T) {
 	lis, err := net.Listen("tcp", "127.0.0.1:0")

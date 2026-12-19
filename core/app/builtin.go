@@ -43,7 +43,7 @@ func (b *BuiltinDetectors) Detectors() []ports.DetectorRef {
 	refs = append(refs, ports.DetectorRef{Name: DetectorPromptLeak, Version: builtinVersion,
 		Detections: []domain.DetectionID{IDPromptLeak}, Directions: []domain.Direction{domain.DirectionResponse}})
 	// Prompts are not read: a user may paste a command to ask about it. Tool
-	// results are read at report level only (toolResultScore, B549).
+	// results are read at report level only (toolResultScore).
 	refs = append(refs, ports.DetectorRef{Name: DetectorCodeSafety, Version: builtinVersion,
 		Detections: []domain.DetectionID{IDMaliciousCode, IDAgentCodeExec},
 		Directions: []domain.Direction{domain.DirectionResponse, domain.DirectionToolCall, domain.DirectionToolResult}})

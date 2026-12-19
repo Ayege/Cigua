@@ -1,5 +1,5 @@
 # Cigua plugin image: betterleaks/betterleaks (MIT), secrets in agent
-# repositories (CG-SC-005, B267). Build with `make plugin-images` (context:
+# repositories (CG-SC-005). Build with `make plugin-images` (context:
 # plugins/upstream-scanners). Reference the published image by digest in
 # plugins/index.yaml.
 # Betterleaks is a Go binary, so the pin is the upstream image's tag and

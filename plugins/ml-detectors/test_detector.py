@@ -425,7 +425,7 @@ def test_report_floor(monkeypatch):
 
 
 def test_report_floor_attribute(monkeypatch):
-    # B27: the guard sends the session floor of a profile that turns sessions
+    # The guard sends the session floor of a profile that turns sessions
     # on as report_floor, so escalation (CG-MT-001) sees sub-threshold
     # scores. It only lowers the floor; a value that is not a number in
     # [0, 1] is ignored.

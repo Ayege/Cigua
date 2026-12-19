@@ -151,7 +151,7 @@ func cosignAttestor(s v1alpha1.ScanPolicySpec) (map[string]any, error) {
 }
 
 // keylessIdentity pins a signer by its exact issuer and either its exact
-// subject or a regexp over the whole subject (B172).
+// subject or a regexp over the whole subject.
 func keylessIdentity(id v1alpha1.KeylessIdentity) (map[string]any, error) {
 	switch {
 	case id.Issuer == "":

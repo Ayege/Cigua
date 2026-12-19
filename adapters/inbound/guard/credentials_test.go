@@ -72,7 +72,7 @@ func TestNoCredentialWithoutIdentity(t *testing.T) {
 
 // TestAgentCredentialHeadersAreAllDropped: every header that can carry the
 // agent's own credential is removed on a credential route (critical-code §5),
-// including cookies and Azure API Management keys (B166).
+// including cookies and Azure API Management keys.
 func TestAgentCredentialHeadersAreAllDropped(t *testing.T) {
 	b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}}
 	e := brokerEngine(t, b)
@@ -113,7 +113,7 @@ func TestCredentialMintingFailsClosed(t *testing.T) {
 }
 
 // TestMintErrorStaysOutOfTheReply: the broker's error text can name grants,
-// sources and token endpoints; the agent gets a fixed reason (B168).
+// sources and token endpoints; the agent gets a fixed reason.
 func TestMintErrorStaysOutOfTheReply(t *testing.T) {
 	secret := "denied: no grant for agent in source keycloak.internal"
 	b := &fakes.Broker{Clock: fakes.Clock{T: time.Unix(0, 0)}, Err: errors.New(secret)}
@@ -134,7 +134,7 @@ func TestMintErrorStaysOutOfTheReply(t *testing.T) {
 	}
 }
 
-// TestMintFailureLogCapsRequestValues (B174): the log line of a failed mint
+// TestMintFailureLogCapsRequestValues: the log line of a failed mint
 // names the route, agent and request id the request carried, capped by
 // domain.CapField.
 func TestMintFailureLogCapsRequestValues(t *testing.T) {
@@ -220,7 +220,7 @@ func TestAWSCredentialsSignTheForwardedRequest(t *testing.T) {
 	}
 }
 
-// B427: a minted secret too short for strict FIPS mode blocks the request
+// A minted secret too short for strict FIPS mode blocks the request
 // with a reason; it used to panic in crypto/hmac and crash the guard.
 func TestAWSSigningRefusesAShortSecretUnderFIPSOnly(t *testing.T) {
 	if !credtest.FIPSOnly(t) {
@@ -252,8 +252,8 @@ func TestQueryCredentialIsRefusedOnACredentialRoute(t *testing.T) {
 		"/mcp?alt=sse&KEY=" + secret,          // names are compared without case
 		"/mcp?a=1;api%5Fkey=" + secret,        // ";" separates too, names are percent-decoded
 		"/mcp?access_token=" + secret + "#f",  // bearer token in the query
-		"/mcp?oauth_token=" + secret,          // Google's other OAuth parameter (Gemini discovery document, B48)
-		"/mcp?subscription-key=" + secret,     // Azure API Management's query key (B48)
+		"/mcp?oauth_token=" + secret,          // Google's other OAuth parameter (Gemini discovery document)
+		"/mcp?subscription-key=" + secret,     // Azure API Management's query key
 		"/model/x/invoke?X-Amz-Signature=abc", // a presigned URL
 		"/mcp?%zz=1",                          // unreadable: not forwarded with a credential
 	} {
@@ -290,7 +290,7 @@ func FuzzQueryCredential(f *testing.F) {
 	})
 }
 
-// B49: SigV4 covers the payload hash. A redaction of a body the agent signed
+// SigV4 covers the payload hash. A redaction of a body the agent signed
 // is a block unless the guard signs the forwarded request itself, which it
 // does on an AWS credential route, over the redacted bytes.
 func TestRedactionOfASignedBody(t *testing.T) {
@@ -353,7 +353,7 @@ func TestSignsBody(t *testing.T) {
 	}
 }
 
-// B626: a request with no session is keyed on an empty task, so the broker
+// A request with no session is keyed on an empty task, so the broker
 // reuses its credential until it expires: with the request id as the task, an
 // agent that sends no session was cut off at the broker's per-agent rate
 // limit and cost the issuer a token exchange a call. A session, another

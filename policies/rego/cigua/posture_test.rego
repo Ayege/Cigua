@@ -153,7 +153,7 @@ test_cloud_identity_with_broad_roles if {
 	count(vs) == 1
 }
 
-# AWS roles and Azure role assignments (B33) are the same rule, with the
+# AWS roles and Azure role assignments are the same rule, with the
 # provider's own remediation.
 broad_identity(provider, identity_type, roles) := v if {
 	vs := posture.violations with input as {"assets": [{"id": "i", "kind": "agent", "name": "ml-exec", "properties": {"provider": provider, "account": "acct", "identity_type": identity_type, "roles": roles, "excessive_permissions": "true"}}]}
@@ -182,7 +182,7 @@ test_cloud_identity_unknown_provider_has_generic_remediation if {
 	v.remediation != ""
 }
 
-# CG-POS-029 (B268): a Hugging Face model that loads through pickle, is not
+# CG-POS-029: a Hugging Face model that loads through pickle, is not
 # gated and comes from an author not on the trusted list.
 hub_ids(props) := {v.detection_id |
 	some v in posture.violations with input as {"assets": [{"id": "h", "kind": "model", "name": "someone/model", "source": "huggingface", "properties": object.union({"hub": "huggingface", "signed": "true"}, props)}]}

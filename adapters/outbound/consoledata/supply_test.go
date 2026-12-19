@@ -46,7 +46,7 @@ func TestTrustClusterAndConfigKinds(t *testing.T) {
 		&v1alpha1.ScanPolicy{ObjectMeta: metav1.ObjectMeta{Name: "sp", Namespace: "ai"}, Spec: v1alpha1.ScanPolicySpec{ImageReferences: []string{"ghcr.io/*"}}},
 		&v1alpha1.CiguaPlugin{ObjectMeta: metav1.ObjectMeta{Name: "pl", Namespace: "ai"}, Spec: v1alpha1.CiguaPluginSpec{Kind: "detector"}},
 	).Build()
-	s := &Source{Cluster: c, PolicyNamespaces: []string{"ai"}} // the GatewayPolicy is in "ai" (B217)
+	s := &Source{Cluster: c, PolicyNamespaces: []string{"ai"}} // the GatewayPolicy is in "ai"
 	ts, err := s.Trust(context.Background())
 	if err != nil || len(ts) != 2 || ts[0].Name != "evil" || ts[0].Reason != "exfil" || ts[1].State != domain.TrustTrusted {
 		t.Fatalf("SkillTrust: %v %+v", err, ts)

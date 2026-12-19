@@ -30,7 +30,7 @@ PROTOCOLS = {pb.PROTOCOL_LLM_CHAT: "LLM_CHAT", pb.PROTOCOL_MCP: "MCP", pb.PROTOC
 # The guard sends at most a 64 KiB window of content per call (up to four
 # times that in the normalized copy) and at most 64 KiB of grounding context:
 # the head of a longer context, with ``attributes[GROUNDING_TRUNCATED]`` set
-# to its full length in bytes (B508). A detector that cannot judge a
+# to its full length in bytes. A detector that cannot judge a
 # response against part of the context reports its grounding id unchecked
 # (``Result.checked_ids``), and the guard applies the failure mode.
 GROUNDING_TRUNCATED = "grounding_truncated"

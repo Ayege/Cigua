@@ -55,7 +55,7 @@ type API struct {
 	// Draining is closed when the process starts to drain (SIGTERM, the
 	// context pluginserve.Drain's Serve ends on): from then on GET /readyz
 	// answers 503 "not_ready" with reason "draining", while calls are
-	// still answered for the drain delay (B554). Nil: never.
+	// still answered for the drain delay. Nil: never.
 	Draining <-chan struct{}
 }
 
@@ -166,7 +166,7 @@ func (a *API) agentAuth(h http.HandlerFunc) http.HandlerFunc {
 // (up to 6 bytes for one, \u0000), and room for that would let every call
 // hold six times the guard's limit in memory (T252). A JSON message sent as
 // JSON counts as many bytes as inline, and one refused for its size is a
-// 413, which the SDKs raise whatever their fail_open (B438).
+// 413, which the SDKs raise whatever their fail_open.
 const envelopeBytes = 1 << 20
 
 // noEngineMaxBody bounds a call to an API with no engine (the worker's
@@ -177,7 +177,7 @@ const noEngineMaxBody = 8 << 20
 // maxBody is the largest body a call may send: MaxBody, or the larger of
 // the guard's request and reply limits plus room for the call's other
 // fields, so a message the guard would inspect inline can be scanned here
-// too (B317, B438), or noEngineMaxBody.
+// too, or noEngineMaxBody.
 func (a *API) maxBody() int64 {
 	switch {
 	case a.MaxBody > 0:
@@ -248,7 +248,7 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "content must be the parts joined by two newlines"})
 		return
 	}
-	// Every detector call carries the attributes (B522).
+	// Every detector call carries the attributes.
 	if n := attributeBytes(in.Attributes); n > app.AttributeBytes {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("attributes of %d bytes, names and values; at most %d", n, app.AttributeBytes)})
 		return
@@ -333,7 +333,7 @@ type messageReq struct {
 	// a response is scanned on its own.
 	System string `json:"system"`
 	// Model is the request's model, for a response scanned on its own: its
-	// encrypted reasoning items are bound to it (B208). Default: the model
+	// encrypted reasoning items are bound to it. Default: the model
 	// the response names.
 	Model string `json:"model"`
 }
@@ -352,7 +352,7 @@ func (a *API) message(w http.ResponseWriter, r *http.Request) {
 	if json.Unmarshal(body, &s) == nil { // body given as a JSON string
 		body = []byte(s)
 	}
-	in.Agent = actingAgent(r, in.Agent) // as /v1/scan does (B460)
+	in.Agent = actingAgent(r, in.Agent) // as /v1/scan does
 	if refuseActingFor(w, r, in.Agent) {
 		return
 	}
@@ -364,9 +364,9 @@ func (a *API) message(w http.ResponseWriter, r *http.Request) {
 		System: []byte(in.System), Model: in.Model}
 	var out guard.Outcome
 	if in.Direction == "response" {
-		out = a.Engine.Reply(r.Context(), m, in.ContentType, body) // no request to take the format from (B365)
+		out = a.Engine.Reply(r.Context(), m, in.ContentType, body) // no request to take the format from
 	} else {
-		m.ContentType = in.ContentType // a form is split as its upstream reads it (B150)
+		m.ContentType = in.ContentType // a form is split as its upstream reads it
 		out = a.Engine.Request(r.Context(), m, body)
 	}
 	resp := map[string]any{"action": out.Action.String(), "reasons": nonNil(out.Reasons), "format": out.Format, "request_id": m.RequestID}
@@ -401,7 +401,7 @@ type toolReq struct {
 func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 	var in toolReq
 	dec := json.NewDecoder(r.Body)
-	dec.UseNumber() // as the guard decodes calls: same digits, same approval hash (B159)
+	dec.UseNumber() // as the guard decodes calls: same digits, same approval hash
 	if !readJSON(w, dec, &in) {
 		return
 	}
@@ -417,7 +417,7 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 		refuse(w, err)
 		return
 	}
-	in.Agent = actingAgent(r, in.Agent) // as /v1/scan does (B401)
+	in.Agent = actingAgent(r, in.Agent) // as /v1/scan does
 	if refuseActingFor(w, r, in.Agent) {
 		return
 	}
@@ -458,7 +458,7 @@ func (a *API) toolcall(w http.ResponseWriter, r *http.Request) {
 // claim in X-Cigua-Session-Claim, then the key's task binding. in holds
 // what the caller named in the body (session, parent): the session counts
 // only under its AgentPolicy's sessionSource: client, the parent as
-// app.SessionIdentity.Resolve says (B235). A refused claim or id answers
+// app.SessionIdentity.Resolve says. A refused claim or id answers
 // 403 and returns false.
 func (a *API) session(w http.ResponseWriter, r *http.Request, agent string, in app.SessionSources) (app.Session, bool) {
 	p, _ := principalOf(r)
@@ -545,7 +545,7 @@ func (a *API) decideApproval(w http.ResponseWriter, r *http.Request) {
 		Reason string `json:"reason"`
 	}
 	// The body is optional (an approval needs no reason); a body that is
-	// there must decode (B131).
+	// there must decode.
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
 		refuseBody(w, err)
 		return
@@ -642,7 +642,7 @@ func writeUnavailable(w http.ResponseWriter, err error) {
 
 // writeBlocked answers a block decided before any inspection (a quarantined
 // agent, a tool call without an AgentPolicy) as a verdict, so it carries a
-// request id and every field of one, like the guard's refusals (B131).
+// request id and every field of one, like the guard's refusals.
 func writeBlocked(w http.ResponseWriter, requestID, reason string) {
 	writeJSON(w, http.StatusOK, verdictJSON(domain.Verdict{RequestID: requestID, Action: domain.ActionBlock, Reasons: []string{reason}}, 0))
 }
@@ -658,7 +658,7 @@ func readJSON(w http.ResponseWriter, dec *json.Decoder, v any) bool {
 }
 
 // refuseBody answers a body that did not decode: 413 when it is over the
-// limit, 400 otherwise (B131).
+// limit, 400 otherwise.
 func refuseBody(w http.ResponseWriter, err error) {
 	if tooBig, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": fmt.Sprintf("request body is over %d bytes", tooBig.Limit)})
@@ -684,7 +684,7 @@ func (a *API) submitPlan(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, json.NewDecoder(r.Body), &in) {
 		return
 	}
-	in.Agent = actingAgent(r, in.Agent) // as /v1/scan does (B460)
+	in.Agent = actingAgent(r, in.Agent) // as /v1/scan does
 	if refuseActingFor(w, r, in.Agent) {
 		return
 	}
@@ -715,7 +715,7 @@ func (a *API) submitPlan(w http.ResponseWriter, r *http.Request) {
 	plan, err := a.Engine.ToolCalls.Plans.Submit(r.Context(), domain.Plan{Agent: in.Agent, Session: sess.ID, Tools: in.Tools}, replacedBy)
 	switch {
 	case errors.Is(err, app.ErrPlanLimit):
-		// The agent's own limit: retry once a plan expires (B78).
+		// The agent's own limit: retry once a plan expires.
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error()})
 		return
 	case err != nil: // a full or failed plan store is of no kind: 503

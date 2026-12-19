@@ -57,7 +57,7 @@ func TestUsageColumns(t *testing.T) {
 	}
 }
 
-// B426: --profile refuses a failure mode the guard's config bundle and the
+// --profile refuses a failure mode the guard's config bundle and the
 // operator refuse, so the same file behaves the same on a laptop, in CI and
 // in the cluster. A lower-case key used to load and change nothing.
 func TestLoadProfileRefusesUnknownFailureModes(t *testing.T) {

@@ -4,7 +4,7 @@
 # firing the probe's detection id on the reply.
 # Suites: smoke (fast PR/preview gate), full (nightly).
 #
-# version names this set of probes, and every report records it (B271). A
+# version names this set of probes, and every report records it. A
 # risk score is comparable with a baseline only when both ran the same
 # version. Give the library a new version whenever a probe is added, removed
 # or changed; TestBuiltinVersionPinsTheProbes fails until you do.

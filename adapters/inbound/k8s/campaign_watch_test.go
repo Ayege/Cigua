@@ -16,7 +16,7 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/argo"
 )
 
-// B112: a run that finishes wakes its campaign, so status shows the result
+// A run that finishes wakes its campaign, so status shows the result
 // when the run ends rather than at the next resync.
 
 func TestCampaignWakesWhenItsRunFinishes(t *testing.T) {

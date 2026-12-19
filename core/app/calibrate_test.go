@@ -19,7 +19,7 @@ func sweepCard(suite string, sweeps ...domain.Sweep) domain.Scorecard {
 	return domain.Scorecard{Detector: "ml", Suite: suite, SuiteVer: "1", Normalized: true, Sweeps: sweeps}
 }
 
-// TestCalibrate (B279): each id's merged sweep proposes the threshold with
+// TestCalibrate: each id's merged sweep proposes the threshold with
 // the best recall within the budget, next to the one the profile applies,
 // unless a rule or the samples say to keep it.
 func TestCalibrate(t *testing.T) {

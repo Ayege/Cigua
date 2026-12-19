@@ -18,7 +18,7 @@ operator:
   inventoryInterval: 5m
   trustDomain: cluster.local
   # Namespaces whose SecurityProfiles, GatewayPolicies, AgentPolicies,
-  # AgentQuarantines and ResponsePlaybooks count (B193, ADR-0047). Empty:
+  # AgentQuarantines and ResponsePlaybooks count (ADR-0047). Empty:
   # the release namespace only. Objects elsewhere are ignored, so list a
   # namespace here only if everyone who can create Cigua objects in it may
   # set policy for every agent. The operator and the console read these
@@ -74,8 +74,8 @@ guard:
   # 2.14 or later with JetStream on three servers; the guard creates the
   # buckets (file storage, `replicas` copies, allow_direct off), so its NATS
   # user needs JetStream API access to KV_<bucket>, KV_<bucket>-plans,
-  # KV_<bucket>-a2a (since 2026-12-10, B227), KV_<bucket>-reasoning (since
-  # 2026-12-11, B227) and KV_<bucket>-sessions (since 2026-12-10, B24).
+  # KV_<bucket>-a2a (since 2026-12-10), KV_<bucket>-reasoning (since
+  # 2026-12-11, B227) and KV_<bucket>-sessions (since 2026-12-10).
   # Session records carry their own TTL; session store errors fail open
   # (the turn is decided on its own).
   # Every write is compare-and-swap, so records from two replicas union;
@@ -95,21 +95,21 @@ guard:
     # plans.ttl). Required with jetstream. The guard reads it at start: restart
     # the guard after you change it (docs/operations.md#key-rotation).
     hmacKeySecret: ""
-    maxBytes: 0            # size limit of each bucket in bytes; 0: the server's limits. A full bucket refuses new records (fail closed), except <bucket>-sessions, which drops its least recently written records (B505)
+    maxBytes: 0            # size limit of each bucket in bytes; 0: the server's limits. A full bucket refuses new records (fail closed), except <bucket>-sessions, which drops its least recently written records
     # NetworkPolicy peers for NATS (TCP 4222); empty: any address on 4222.
     egressTo: []
   # Task plans (Phase 17.6): how long a plan lives (-plan-ttl), and how many
   # live plans the guard keeps in all (-plan-max) and per agent identity
   # (-plan-max-per-agent). No live plan is evicted: a full registry refuses
   # a new plan. With flowStore.backend: jetstream, ttl sizes the plan
-  # bucket and max its index, and every replica gets the same values (B79).
+  # bucket and max its index, and every replica gets the same values.
   plans:
     ttl: 8h
     max: 10000
     maxPerAgent: 1000
   # Session assessment (ADR-0036): the live session keys (sessions,
   # conversations, reply links) one agent identity keeps in the session
-  # store (-session-max-per-agent, B505), and with flowStore.backend:
+  # store (-session-max-per-agent), and with flowStore.backend:
   # jetstream, apart from them, its first-seen session keys (24 h each).
   # Past it the turns of that identity's new sessions get CG-MT-004 (fail
   # closed): the profile's default action applies, or its rule for
@@ -121,7 +121,7 @@ guard:
   # users shares one bound too: raise it, or set CG-MT-004 to flag.
   sessions:
     maxPerAgent: 10000
-  # Encrypted reasoning items (ADR-0049, B559): how many live items the
+  # Encrypted reasoning items (ADR-0049): how many live items the
   # reasoning store keeps in all (-reasoning-max-items) and per agent identity
   # over all its sessions and models (-reasoning-max-per-agent), and how long
   # an item is known after its last use (-reasoning-ttl). Past a bound new
@@ -134,7 +134,7 @@ guard:
     maxPerAgent: 20000
     ttl: 24h
   # Largest request body the guard inspects, as received or decoded
-  # (-max-request-bytes, B317); a larger one is refused with 413. 32 MiB
+  # (-max-request-bytes); a larger one is refused with 413. 32 MiB
   # holds several base64 images. Envoy refuses a body past its own request
   # body buffer limit before the guard sees it: the shipped gateway configs
   # set it to 33554432 (Envoy Gateway BackendTrafficPolicy requestBuffer,
@@ -149,7 +149,7 @@ guard:
   # an ext_proc stream lasts as long as its request, so raise graceSeconds
   # for streamed replies that run longer. The pod's
   # terminationGracePeriodSeconds is their sum plus 25 seconds for queued
-  # playbook actions and quarantine releases (up to 10 seconds each, B84)
+  # playbook actions and quarantine releases (up to 10 seconds each)
   # and closing the stores.
   drain:
     delaySeconds: 5   # -drain-delay: still answering, with health NOT_SERVING
@@ -167,7 +167,7 @@ guard:
   # it, a request that skipped JWT verification, or that another provider
   # authenticated, kept the caller's own copy of the header, so the caller
   # could act as any agent. The value must be a SPIFFE id to match an
-  # AgentPolicy (B192).
+  # AgentPolicy.
   identityHeader: ""
   # Header the gateway sets from a session claim it verified (JWT sid via
   # claimToHeaders), e.g. x-cigua-gateway-session (ADR-0044). Off by default;
@@ -223,9 +223,9 @@ guard:
   # on the ConfigMap and the guards keep the bundle in effect. The guard
   # verifies cigua-guard-policy again at start and on every reload, and
   # keeps the newest signed_at it loaded on an emptyDir (-policy-state), so
-  # a restarted guard container refuses an older bundle too (B232). With
+  # a restarted guard container refuses an older bundle too. With
   # state: kubernetes the guards also share the marks in the ConfigMap
-  # cigua-policy-marks, so a new pod refuses it as well (B480). Guard pods wait
+  # cigua-policy-marks, so a new pod refuses it as well. Guard pods wait
   # for cigua-guard-policy before they start.
   policyBundle:
     configMap: ""      # the ConfigMap you write; empty: the embedded bundle only
@@ -277,7 +277,7 @@ guard:
   credentialRoutes: []
   sink: ""           # CloudEvents sink for findings (Knative Broker URL)
   # Headers sent with every event to guard.sink, each value from a key of a
-  # Secret (B46): {Header: {secret: NAME, key: KEY}}. For the SIEM collector
+  # Secret: {Header: {secret: NAME, key: KEY}}. For the SIEM collector
   # (deploy/otel/siem): {Authorization: {secret: cigua-siem, key: authorization}}.
   # Use this, not user:password in the sink URL, which puts the credential in
   # the Helm values; the guard refuses an Authorization header next to URL
@@ -337,7 +337,7 @@ worker:
   sink: ""
   sinkHeaders: {}    # headers for worker.sink, from Secrets (as guard.sinkHeaders)
   sinkCA: {}         # CA for an https worker.sink (as guard.sinkCA)
-  sinkClientCert: {} # client certificate for worker.sink (as guard.sinkClientCert, B370)
+  sinkClientCert: {} # client certificate for worker.sink (as guard.sinkClientCert)
   # NetworkPolicy (with networkPolicies.enabled): pods in the release
   # namespace may deliver events; add the namespace that delivers them (the
   # Knative broker) and where K_SINK points if it is outside the namespace.
@@ -349,7 +349,7 @@ worker:
     enabled: false   # KEDA (CNCF Graduated) ScaledObject on the worker
     minReplicas: 0
     maxReplicas: 10
-  # Scanner Jobs (B274, ADR-0046 amendment): with scannerJobs.enabled the
+  # Scanner Jobs (ADR-0046 amendment): with scannerJobs.enabled the
   # worker runs each scan request through worker.scanners, each scanner as a
   # sandboxed Job in scannerJobs.namespace (an existing namespace; empty: the
   # release namespace): non-root, read-only root filesystem, no capabilities,
@@ -417,7 +417,7 @@ store:
     maskIdentity: []
     maskEgressTo: []
 
-# Saved views (ADR-0028, B253) added to the shipped catalog/views.yaml for
+# Saved views (ADR-0028) added to the shipped catalog/views.yaml for
 # the console's search pages and the store's queries and alert rules. Same
 # format: [{name, collection: findings|decisions, query, columns, description}].
 # A shipped name (high-severity-24h, ...) is refused, and so is a query or
@@ -520,7 +520,7 @@ bench:
   sink: ""
   sinkHeaders: {}       # headers for bench.sink, from Secrets (as guard.sinkHeaders)
   sinkCA: {}            # CA for an https bench.sink (as guard.sinkCA)
-  sinkClientCert: {}    # client certificate for bench.sink (as guard.sinkClientCert, B370)
+  sinkClientCert: {}    # client certificate for bench.sink (as guard.sinkClientCert)
   suitesConfigMap: ""   # e.g. a ConfigMap holding feedback.yaml from `cigua feedback export`
   egressTo: []
   resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
@@ -530,7 +530,7 @@ bench:
       endpoint: cigua-coraza:50061
       suite: seed
       # The scorecard of the version that runs, else the newest release, in
-      # the image's scorecards (a file name here would stay on one release, B550).
+      # the image's scorecards (a file name here would stay on one release).
       baselineDir: /usr/share/cigua/scorecards
       limits: {maxF1Drop: 0.02, maxFPRRise: 0.005, p95Budget: 250ms}
     # - name: ml-pi-deepset
@@ -612,7 +612,7 @@ broker:
 
 networkPolicies:
   enabled: true
-  # Istio ambient mode (B428). With the namespace enrolled
+  # Istio ambient mode. With the namespace enrolled
   # (istio.io/dataplane-mode=ambient), ztunnel carries pod-to-pod traffic as
   # HBONE on TCP 15008 and sends the kubelet's probes from 169.254.7.127, so
   # a policy that names only the application ports blocks both: the pods
@@ -632,12 +632,12 @@ networkPolicies:
 
 # PrometheusRule (Prometheus Operator CRD) with the guard's alerts:
 # block-rate spikes, detector failures, goal-hijack detections, session
-# store errors (session assessment failing open, B505) and score drift, and the operator's alerts on posture findings it could not publish
-# (B450) and on a policy review that keeps failing (B510). Needs the guards'
+# store errors (session assessment failing open) and score drift, and the operator's alerts on posture findings it could not publish
+# and on a policy review that keeps failing. Needs the guards'
 # and the operator's metrics scraped.
 prometheusRule:
   enabled: false
-  # Score drift (B280): records the mean score detectors report per
+  # Score drift: records the mean score detectors report per
   # detection id and route over 1h (detection_id_route:cigua_detection_score:mean1h)
   # and fires CiguaDetectionScoreDrift when it moves more than maxShift from
   # its 7-day average, with at least minScores scores in the hour, for `for`.
@@ -649,7 +649,7 @@ prometheusRule:
     enabled: true
     maxShift: 0.1    # largest move of the 1h mean from the 7-day mean (scores are 0..1)
     minScores: 50    # scores an id needs on a route in the hour before it can alert
-    maxRateShift: 0.5   # largest relative move of an id's reports per verdict (1h) from its 7-day mean, 0.5 = 50% (B496)
+    maxRateShift: 0.5   # largest relative move of an id's reports per verdict (1h) from its 7-day mean, 0.5 = 50%
     minVerdicts: 200    # verdicts a route needs in the hour before the report rate can alert
     for: 30m
 

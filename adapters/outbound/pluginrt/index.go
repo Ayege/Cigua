@@ -23,7 +23,7 @@ type IndexEntry struct {
 	Owner string `json:"owner,omitempty"` // a maintainer handle or team
 	// ReportsFrom is the lowest score the detector reports at (0: unknown, or
 	// it reports every score); ReadsReportFloor says it lowers that to the
-	// `report_floor` attribute the guard sends (B504). The protection review
+	// `report_floor` attribute the guard sends. The protection review
 	// flags a profile threshold below ReportsFrom of a detector that does
 	// not read it: the rule never fires.
 	ReportsFrom      float64 `json:"reportsFrom,omitempty"`

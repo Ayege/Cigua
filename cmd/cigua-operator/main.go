@@ -73,7 +73,7 @@ func main() {
 	// Never an empty list: an empty cache map reads every namespace.
 	nss := v1alpha1.PolicyNamespaces(*ns, *policyNS)
 	// The policy kinds are cached from the policy namespaces only, so an
-	// object elsewhere is never read (B193, ADR-0047).
+	// object elsewhere is never read (ADR-0047).
 	scoped := map[string]cache.Config{}
 	for _, n := range nss {
 		scoped[n] = cache.Config{}
@@ -83,7 +83,7 @@ func main() {
 		byObject[o] = cache.ByObject{Namespaces: scoped}
 	}
 	// ConfigMaps are read and written in -namespace only: the chart grants
-	// them by a Role there, not cluster-wide (B217).
+	// them by a Role there, not cluster-wide.
 	byObject[&corev1.ConfigMap{}] = cache.ByObject{Namespaces: map[string]cache.Config{*ns: {}}}
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
 		Cache:                  cache.Options{ByObject: byObject},
@@ -102,13 +102,13 @@ func main() {
 	// Campaigns run only in the campaign namespaces, where the chart grants
 	// Workflows by a Role, and only with listed images (ADR-0051). Workflows
 	// are read uncached (unstructured) and watched through the reconciler's
-	// own cache of those namespaces (B112), so the Roles suffice.
+	// own cache of those namespaces, so the Roles suffice.
 	images, err := argo.ParseImages(*campaignImages)
 	must(err)
 	must((&k8s.RedTeamCampaignReconciler{Client: mgr.GetClient(), Namespaces: v1alpha1.PolicyNamespaces(*ns, *campaignNS),
 		Images: images, DefaultImage: *campaignDefault}).SetupWithManager(mgr))
 	// The guard's own per-object checks: an invalid object is left out with
-	// an event instead of freezing every guard's config (B194).
+	// an event instead of freezing every guard's config.
 	must((&k8s.GuardConfigReconciler{Client: mgr.GetClient(), Namespace: *ns, Name: *cmName, PolicyNamespaces: nss,
 		Checks: wiring.ConfigChecks{}}).SetupWithManager(mgr))
 	must((&k8s.QuarantineReconciler{Client: mgr.GetClient(), TrustDomain: *trustDomain, PolicyNamespaces: nss}).SetupWithManager(mgr))
@@ -137,7 +137,7 @@ func main() {
 				Store: &inventory.AIAssets{Client: mgr.GetClient(), Namespace: *ns}},
 			Posture: &app.EvaluatePosture{Policy: pol, Catalog: cat, Clock: sys.Clock{}, IDs: sys.IDGen{}},
 			// Coverage gaps and weak settings of the policy objects, rated
-			// as `cigua coverage` rates them (ADR-0018 item 3, B308).
+			// as `cigua coverage` rates them (ADR-0018 item 3).
 			Policies: files, PolicyNamespaces: nss,
 			ReviewFailed: k8s.PolicyReviewFailed(ctrlmetrics.Registry)}))
 	}

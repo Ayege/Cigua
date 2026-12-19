@@ -158,7 +158,7 @@ var canonicalIndexHosts = map[string]bool{
 
 // sourceTrust classifies an index or direct-install URL without resolving or
 // fetching it (SEC-14). Hosts are read by the URL reader flow control and
-// the exfiltration detector share (parseWebURL, B218); when WHATWG and RFC
+// the exfiltration detector share (parseWebURL); when WHATWG and RFC
 // 3986 parsers find different hosts, both must pass. insecure: plaintext to
 // a non-local host, or a public IP literal. canonical: every host is a
 // default registry. host is the one that decided: the first insecure, else
@@ -338,12 +338,12 @@ var installCommands = map[string]bool{"pip install": true, "pip3 install": true,
 // reInstall finds where an install command or a package runner may be
 // (installCommands, and installRunners from the launch reader's tables,
 // B373), with the manager's flags allowed before each word of its
-// subcommand (npm --prefix /x exec, pip -q install, uv tool -q run, B417);
+// subcommand (npm --prefix /x exec, pip -q install, uv tool -q run);
 // ParseInstalls reads the words after the manager with managerCommands, as
 // the launch reader does. The manager may be written in any case, with a
 // path or a Windows extension (NPM, /usr/bin/npm, npm.cmd). A command ends
 // at a word boundary, so a word that only starts with one (npm initialize,
-// npm executes) names no package and npm init is not read as npm i (B416).
+// npm executes) names no package and npm init is not read as npm i.
 // Every command contains one of installHints in some case, so the (usual)
 // text with none of them skips the expression.
 var reInstall, installHints = installPattern()
@@ -437,7 +437,7 @@ func installCommandSpans(text string) [][2]int {
 // command words, single-spaced: each packageRunners entry with its
 // subcommand words ("uv tool run"), and each managerRunners subcommand
 // ("pnpm dlx") with the runner whose reading it gets. Two uv commands that
-// launch no package are read here only (B414): uv tool install reads its
+// launch no package are read here only: uv tool install reads its
 // arguments as uvx does, and uv run runs a program with the --with
 // packages beside it.
 var installRunners = func() map[string]packageRunner {
@@ -470,7 +470,7 @@ var ecoFlagValue = map[string]map[string]bool{
 }
 
 // indexURL is the URL an index flag's value names: uv's --index also takes
-// NAME=URL, where NAME is the index's name (B418).
+// NAME=URL, where NAME is the index's name.
 func indexURL(val string) string {
 	if i := strings.Index(val, "://"); i > 0 {
 		if _, u, ok := strings.Cut(val[:i], "="); ok {
@@ -506,7 +506,7 @@ func shortestHints(hints []string) []string {
 // name taken from the URL.
 //
 // The text is read as it is written and as a JSON decoder reads it
-// (jsonReadings, B566): a tool call's raw arguments can separate the words
+// (jsonReadings): a tool call's raw arguments can separate the words
 // of a command with an escaped tab or space, or spell them with escaped
 // letters, and the tool runs what they decode to. The spans of what a
 // decoded reading finds are the bytes it was written as.
@@ -573,7 +573,7 @@ func parseInstalls(text string) []Install {
 		// read records the installs of one reading of the command, the words
 		// from start: by r for a package runner, else as tool's install
 		// command; the index and repository it names go to its own installs.
-		// The readings of one runner share what they have read (seen, B419).
+		// The readings of one runner share what they have read (seen).
 		seen := map[string]map[[2]int]bool{}
 		read := func(start int, name string, r packageRunner, runner bool) {
 			first := len(out)
@@ -620,7 +620,7 @@ func parseInstalls(text string) []Install {
 			continue
 		}
 		// Each reading of the manager's flags that starts a command
-		// (managerCommands, B417); the first install command reads every
+		// (managerCommands); the first install command reads every
 		// word after it, so a later one would add nothing.
 		installed := false
 		for c, at := range managerCommands(tool, words, isInstallCommand, isInstallStart) {
@@ -647,7 +647,7 @@ func parseInstalls(text string) []Install {
 
 // commandEnd returns where the command line that goes on at from ends: at
 // a newline, or at ";", "&" or "|" outside a quoted word, as the shell reads
-// it (--with "pkg; python_version > '3'" is one word, B414 audit). A quote
+// it (--with "pkg; python_version > '3'" is one word). A quote
 // opens a word at its start or after a flag's "=", and may be
 // backslash-escaped in a JSON string; one not closed on its line is text.
 func commandEnd(text string, from int) int {
@@ -696,7 +696,7 @@ func dedupInstalls(out []Install) []Install {
 // as wordSpans does, except that a quote that opens a word or a flag's value
 // ("a, b", --with='a, b', or \"a, b\" in a JSON string) runs to its closing
 // quote, as the shell reads it, so a quoted value with a space in it does
-// not shift the words after it (B414). An apostrophe inside a word, and a
+// not shift the words after it. An apostrophe inside a word, and a
 // quote that is not closed, are read as text.
 func argSpans(args string) [][2]int {
 	toks := wordSpans(args, spaceBreaks)
@@ -1021,7 +1021,7 @@ func parsePackage(eco, word string) (ref domain.PackageRef, src string, ok bool)
 	if eco == domain.EcosystemPyPI { // a requirement's environment marker: "evil; python_version > '3'"
 		word, _, _ = strings.Cut(word, ";")
 	}
-	if strings.ContainsAny(word, " \t") { // a quoted spec: "evil >= 1.0", "evil@ 1" (B414 audit)
+	if strings.ContainsAny(word, " \t") { // a quoted spec: "evil >= 1.0", "evil@ 1"
 		word = strings.Join(strings.Fields(word), "")
 	}
 	if word == "" || strings.HasPrefix(word, ".") || strings.HasPrefix(word, "/") || strings.HasPrefix(word, "~") {

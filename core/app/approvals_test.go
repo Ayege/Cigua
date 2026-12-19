@@ -104,7 +104,7 @@ func TestApprovalExpiry(t *testing.T) {
 }
 
 // interleaved runs beforeUpdate ahead of each Update, to interleave another
-// writer, and counts the updates. The compare-and-swap is the fake's (B92).
+// writer, and counts the updates. The compare-and-swap is the fake's.
 type interleaved struct {
 	fakes.Approvals
 	updates      int
@@ -311,7 +311,7 @@ func TestRefusedDecisionsAreTyped(t *testing.T) {
 	if a, err := uc.Decidable(ctx, "", open.ID, true, "alice", ""); err != nil || a.ID != open.ID {
 		t.Fatalf("Decidable = %+v %v, want the pending approval", a, err)
 	}
-	// A denial must say why (B51): refused by Decidable and Decide alike,
+	// A denial must say why: refused by Decidable and Decide alike,
 	// whatever surface calls them, and nothing is stored.
 	for _, reason := range []string{"", "  \t"} {
 		if _, err := uc.Decidable(ctx, "", open.ID, false, "alice", reason); !errors.Is(err, ErrReasonRequired) {
@@ -620,7 +620,7 @@ func TestDecisionPublishErrorsAreCounted(t *testing.T) {
 }
 
 // TestCallHashUnencodable: arguments encoding/json cannot write (a NaN from
-// an in-process caller) never share the hash of empty arguments (B159).
+// an in-process caller) never share the hash of empty arguments.
 func TestCallHashUnencodable(t *testing.T) {
 	empty := CallHash(domain.ToolCall{Agent: "a", Tool: "pay", Arguments: map[string]any{}})
 	nan1 := CallHash(domain.ToolCall{Agent: "a", Tool: "pay", Arguments: map[string]any{"amount": math.NaN(), "to": "alice"}})
@@ -693,7 +693,7 @@ func TestApprovalSweepKeepsDenialsForTheirTTL(t *testing.T) {
 	}
 }
 
-// B455: an approval that expires without a decision is counted once, by the
+// An approval that expires without a decision is counted once, by the
 // sweep of whichever replica finds it first, and listed as expired; one that
 // was approved and not used, or decided, is not counted.
 func TestApprovalsThatExpireUndecidedAreCountedOnce(t *testing.T) {
@@ -743,7 +743,7 @@ func TestApprovalsThatExpireUndecidedAreCountedOnce(t *testing.T) {
 	}
 }
 
-// B455: of two replicas that list the same expired approval at once, only
+// Of two replicas that list the same expired approval at once, only
 // the one whose update is stored counts it.
 func TestApprovalExpiryIsCountedByTheUpdateThatWins(t *testing.T) {
 	ctx := context.Background()
@@ -789,7 +789,7 @@ func (s staleApprovals) List(context.Context, domain.ApprovalStatus) ([]domain.A
 
 // Metrics learn of every tool call decided (its session and how flow control
 // saw it), of every approval requested (a retry of a pending call asks
-// nothing new) and of how long a human took to decide (B248).
+// nothing new) and of how long a human took to decide.
 func TestApprovalAndFlowOutcomesAreReported(t *testing.T) {
 	ctx := context.Background()
 	clock := &fakes.Clock{T: t0}

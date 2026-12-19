@@ -69,7 +69,7 @@ func TestLoadSessionKeys(t *testing.T) {
 	}
 }
 
-// TestSessionKeyFilesTrimAsTheSDKs (B483): a key file loses only the ASCII
+// TestSessionKeyFilesTrimAsTheSDKs: a key file loses only the ASCII
 // white space around it, as every SDK drops it from its key, so the guard
 // verifies the claims the SDKs sign from the shared key vectors.
 func TestSessionKeyFilesTrimAsTheSDKs(t *testing.T) {
@@ -123,7 +123,7 @@ func signClaimWith(t *testing.T, payload map[string]any) string {
 	return in + "." + enc.EncodeToString(m.Sum(nil))
 }
 
-// TestSessionClaimsEndToEnd (B158, ADR-0044) with the real Rego bundle, the
+// TestSessionClaimsEndToEnd (ADR-0044) with the real Rego bundle, the
 // guard's session keys and the Scan API: the session the SDK signed is the
 // one flow state is recorded and decided under, whatever session the body
 // names; a hijacked agent that drops the claim or signs nothing gets no
@@ -205,7 +205,7 @@ func TestSessionClaimsEndToEnd(t *testing.T) {
 	}
 }
 
-// TestParentSessionEndToEnd (B235, ADR-0044 amendment) with the real Rego
+// TestParentSessionEndToEnd (ADR-0044 amendment) with the real Rego
 // bundle and the memory flow store, in explained mode. A hijacked
 // sub-agent that names another session as its parent gains none of that
 // session's labels: not over the Scan API without a signed parent, and not

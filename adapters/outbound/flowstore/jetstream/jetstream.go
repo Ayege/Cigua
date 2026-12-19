@@ -77,7 +77,7 @@ type Keys struct{ Current, Previous []byte }
 
 // LoadKeys reads the files "current" (required) and "previous" (optional)
 // from dir, a mounted Secret. Each key holds at least MinKeyLen bytes once
-// the ASCII white space around it is dropped (keyfile.Trim, B512).
+// the ASCII white space around it is dropped (keyfile.Trim).
 func LoadKeys(dir string) (Keys, error) {
 	read := func(name string, required bool) ([]byte, error) {
 		b, err := os.ReadFile(filepath.Join(dir, name)) // #nosec G304 -- the operator-configured key directory
@@ -116,8 +116,8 @@ type Config struct {
 	// Bucket names the flow-state bucket; plans live in Bucket+"-plans",
 	// A2A bindings in Bucket+"-a2a", reasoning items in
 	// Bucket+"-reasoning", session features in Bucket+"-sessions" and the
-	// rate limit of response playbooks in Bucket+"-playbooks" (B500) and
-	// the policy rollback marks in Bucket+"-policy" (B480).
+	// rate limit of response playbooks in Bucket+"-playbooks" and
+	// the policy rollback marks in Bucket+"-policy".
 	Bucket   string
 	Replicas int // JetStream replicas of each bucket (default 3)
 	Keys     Keys
@@ -129,7 +129,7 @@ type Config struct {
 	// A2ATTL is the core's A2A binding TTL (ADR-0048). Zero keeps A2A
 	// bindings out of the store (and creates no bucket for them);
 	// MaxA2ABindings is the core's bound (default 100000), which sets how
-	// many keys the binding index spans (B227).
+	// many keys the binding index spans.
 	A2ATTL         time.Duration
 	MaxA2ABindings int
 	// ReasoningTTL is the core's reasoning item TTL (ADR-0049). Zero keeps
@@ -137,17 +137,17 @@ type Config struct {
 	// MaxReasoningItems and MaxReasoningPerKey are the core's bounds
 	// (defaults app.DefaultReasoningMaxItems and
 	// app.DefaultReasoningMaxPerKey), which set how many keys the counted
-	// index spans (B227).
+	// index spans.
 	ReasoningTTL                          time.Duration
 	MaxReasoningItems, MaxReasoningPerKey int
 	// MaxBytes limits each bucket (0: the server's limits). A full bucket
 	// refuses new records, which then fail closed; a full session bucket
-	// drops its least recently written records instead (B505).
+	// drops its least recently written records instead.
 	MaxBytes int64
 	// SessionMaxPerAgent bounds the live session keys of one agent identity
 	// in the session bucket, and apart from them its first-seen keys
 	// (default app.DefaultSessionMaxPerAgent, held to what one index record
-	// holds), so one identity cannot fill the bucket (B505).
+	// holds), so one identity cannot fill the bucket.
 	SessionMaxPerAgent int
 	// MaxSessions and MaxValues bound flow state as in the memory store.
 	// MaxPlans is the core's plan bound (default 10000); it sets how many
@@ -255,7 +255,7 @@ func Attach(ctx context.Context, nc *nats.Conn, cfg Config) (*Stores, error) {
 	}
 	sessions := kv(sessionKV)
 	sessions.ownTTL = true
-	// An agent's index holds a lease per key (B505).
+	// An agent's index holds a lease per key.
 	perAgent := min(orInt(cfg.SessionMaxPerAgent, app.DefaultSessionMaxPerAgent), int((nc.MaxPayload()-1-tagLen)/16))
 	maxSessions := orInt(cfg.MaxSessions, defaultMaxSessions)
 	// A value set is one key: it must fit the server's message size.
@@ -282,7 +282,7 @@ func Attach(ctx context.Context, nc *nats.Conn, cfg Config) (*Stores, error) {
 		}
 		// A key's items are one record: it must fit the server's message size.
 		perRecord := int((nc.MaxPayload() - itemHeader - tagLen) / itemLen)
-		// An agent's index holds an entry per key (B534).
+		// An agent's index holds an entry per key.
 		agentEntries := int((nc.MaxPayload() - 1 - tagLen) / tallyLen)
 		s.Reasoning = newReasoningItems(kv(itemKV), cfg.Keys, cfg.ReasoningTTL, orInt(cfg.MaxReasoningItems, app.DefaultReasoningMaxItems),
 			orInt(cfg.MaxReasoningPerKey, app.DefaultReasoningMaxPerKey), perRecord, agentEntries)
@@ -328,7 +328,7 @@ func streamConfig(bucket string, ttl time.Duration, replicas int, maxBytes int64
 // profile's session TTL needs no bucket setting. Session assessment fails
 // open, so a full bucket that refused writes would turn it off for every
 // agent: this one drops its least recently written records instead, as the
-// memory store evicts its least recently updated session (B505).
+// memory store evicts its least recently updated session.
 func sessionStreamConfig(bucket string, replicas int, maxBytes int64) jetstream.StreamConfig {
 	c := streamConfig(bucket, 0, replicas, maxBytes)
 	c.Description = "Cigua session features (ADR-0036)"

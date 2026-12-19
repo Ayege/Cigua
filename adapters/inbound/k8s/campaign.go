@@ -181,7 +181,7 @@ func (r *RedTeamCampaignReconciler) sync(ctx context.Context, c *v1alpha1.RedTea
 	case apierrors.IsNotFound(err):
 		// The campaign's namespace exists, so a create that finds no
 		// resource means the Argo CRDs were removed after the RESTMapper
-		// cached the kind (B385).
+		// cached the kind.
 		if err := notFoundAsNoMatch(gvk, r.Client.Create(ctx, desired)); err != nil {
 			return ctrl.Result{}, fmt.Errorf("create %s: %w", gvk.Kind, err)
 		}
@@ -230,7 +230,7 @@ func (r *RedTeamCampaignReconciler) sync(ctx context.Context, c *v1alpha1.RedTea
 func (r *RedTeamCampaignReconciler) observeRuns(ctx context.Context, c *v1alpha1.RedTeamCampaign) error {
 	list := &unstructured.UnstructuredList{}
 	list.SetGroupVersionKind(argo.WorkflowGVK.GroupVersion().WithKind("WorkflowList"))
-	// A list finds no resource only when the CRD was removed (B385).
+	// A list finds no resource only when the CRD was removed.
 	if err := r.Client.List(ctx, list, client.InNamespace(c.Namespace), client.MatchingLabels{argo.CampaignLabel: c.Name}); err != nil {
 		return notFoundAsNoMatch(argo.WorkflowGVK, err)
 	}
@@ -318,7 +318,7 @@ type campaignReport struct {
 const maxLibraryVersion = 64
 
 // parseReport reads a run's report. Valid JSON without a risk score or a
-// verdict ({} or null) is no report, not a failed gate with risk 0 (B113).
+// verdict ({} or null) is no report, not a failed gate with risk 0.
 func parseReport(s string) (campaignReport, error) {
 	var rep campaignReport
 	if err := json.Unmarshal([]byte(s), &rep); err != nil {
@@ -475,8 +475,8 @@ func mergeAnnotations(have, set map[string]string) map[string]string {
 }
 
 // SetupWithManager registers the reconciler. It also watches the campaigns'
-// Workflows once Argo is installed (optionalWatch, B358), so a run that
-// finishes reaches status when it ends, not at the next resync (B112).
+// Workflows once Argo is installed (optionalWatch), so a run that
+// finishes reaches status when it ends, not at the next resync.
 func (r *RedTeamCampaignReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.Recorder == nil {
 		r.Recorder = mgr.GetEventRecorder("cigua-operator")

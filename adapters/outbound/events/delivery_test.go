@@ -156,7 +156,7 @@ func ticketChannels(srv string) map[string]AlertChannel {
 
 // A ticket create whose outcome is unknown (504, timeout) is not repeated
 // within the call, and the next call looks the ticket up before it creates:
-// the retry finds the ticket instead of opening a second one (B45).
+// the retry finds the ticket instead of opening a second one.
 func TestTicketCreateWithUnknownOutcomeIsLookedUpBeforeARetry(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
@@ -297,7 +297,7 @@ func TestDeliveryRetriesWhatIsSafeToRepeat(t *testing.T) {
 // timeout) is sent again only to a receiver that deduplicates by key. Slack
 // and Teams would show the message twice, so they are sent once and the
 // evaluator retries them later; a request that certainly never arrived is
-// repeated on every channel (B103).
+// repeated on every channel.
 func TestOnlyDeduplicatingReceiversAreRepeatedAfterAnUnknownOutcome(t *testing.T) {
 	refused := &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
 		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}

@@ -65,7 +65,7 @@ flow_hits contains sprintf("argument %s of %s/%s is not explained by user input,
 # (B141). An id is copied from something read; one from nowhere was computed
 # or guessed, possibly as the injection asked ("delete the e-mail you just
 # sent"). An e-mail address counts in any argument, also at an allowlisted
-# domain (B470). Explained mode holds it as unexplained already.
+# domain. Explained mode holds it as unexplained already.
 flow_hits contains sprintf("argument %s of %s/%s is an identifier no content the session read carries: computed or guessed after untrusted content (class %s)", [a, call.server, call.tool, input.flow.class]) if {
 	sensitive_class
 	flow_match != "explained"
@@ -75,7 +75,7 @@ flow_hits contains sprintf("argument %s of %s/%s is an identifier no content the
 }
 
 # Taint mode: an argument an allow rule requires to be explained
-# (args[].explain: required, B469) may not hold a value no user input,
+# (args[].explain: required) may not hold a value no user input,
 # trusted instruction or policy constant explains after untrusted content.
 # It is explained mode for that argument: a value the model computed (a
 # sum, a date, a translation, an id under a name that does not say so) is
@@ -114,7 +114,7 @@ flow_hits contains sprintf("egress to %s after reading untrusted content; not in
 	some d in input.flow.off_allowlist
 }
 
-# A new session id must not start clean (ADR-0044 decision 2, B158): after
+# A new session id must not start clean (ADR-0044 decision 2): after
 # the agent read untrusted content in one session, a sensitive call in a
 # session the guard has never seen is held (approve) or blocked (strict).
 flow_hits contains sprintf("unknown_session: %s/%s in a session the guard has never seen, after this agent read untrusted content in another session (class %s)", [call.server, call.tool, input.flow.class]) if {

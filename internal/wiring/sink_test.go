@@ -39,7 +39,7 @@ func publishTo(t *testing.T, sink func(srv *httptest.Server) string, env map[str
 	return <-got
 }
 
-// B46: the K_SINK publishers send headers whose values come from variables
+// The K_SINK publishers send headers whose values come from variables
 // (a Secret), named in CIGUA_SINK_HEADERS_ENV as headersEnv does for an
 // alert channel; credentials in the URL keep working.
 func TestSinkPublisherSendsHeadersFromTheEnvironment(t *testing.T) {
@@ -108,7 +108,7 @@ func TestGuardSinkHeadersComeFromTheEnvironment(t *testing.T) {
 	}
 }
 
-// B128: an https sink with a private CA (the SIEM collector's certificate
+// An https sink with a private CA (the SIEM collector's certificate
 // from cert-manager) is trusted through CIGUA_SINK_CA_FILE only: the chain
 // and the host name are checked against that bundle, read again for each
 // new connection so a rotated CA needs no restart.

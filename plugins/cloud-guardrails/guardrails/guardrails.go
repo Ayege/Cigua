@@ -74,7 +74,7 @@ type Backend interface {
 	// declares them.
 	IDs() []string
 	// Checks lists the ids the backend evaluates for in: those of its IDs
-	// that apply to the content's direction and trust (B96).
+	// that apply to the content's direction and trust.
 	Checks(in Input) []string
 	// Check may return detections together with an error: what it found
 	// before a part of the check failed. Detect keeps only the detections of
@@ -82,7 +82,7 @@ type Backend interface {
 	Check(ctx context.Context, in Input) ([]*pluginv1.Detection, error)
 }
 
-// scope is the content a backend's check for an id applies to (B96, B97).
+// scope is the content a backend's check for an id applies to.
 type scope uint8
 
 const (
@@ -243,7 +243,7 @@ func (o *outcome) keepApplicable() {
 // content. A detection that was found is always returned. A failed backend
 // that is the only one checking one of its ids for this content leaves that
 // id unchecked: a guard that reads coverage gets the checked ids in
-// checked_ids (B43), an older one an error when nothing was found, so the
+// checked_ids, an older one an error when nothing was found, so the
 // guard's failure mode applies either way; a failure the other backends
 // cover is logged. A backend that has not answered shortly before the
 // caller's deadline counts as failed.
@@ -321,7 +321,7 @@ func budgets(ctx context.Context) (backends, collect context.Context, cancel con
 // merge applies the coverage rule to the backends' outcomes: a failed
 // backend is covered when backends that answered check each of its ids for
 // this content. When some id is not covered, a guard that reads coverage
-// (ADR-0046, B43) gets checked_ids with whatever was found, so it applies
+// (ADR-0046) gets checked_ids with whatever was found, so it applies
 // the route's failure mode to the rest; ids that do not apply to the content
 // count as checked, as with any plugin, since there is nothing to check. An
 // older guard reads no checked_ids: without a detection it gets an error
@@ -419,7 +419,7 @@ func det(backend, id string, score float64, msg string) *pluginv1.Detection {
 
 // injectionID is the injection id for a direction. The catalog lists
 // CG-PI-001 for a prompt and CG-PI-003 (indirect injection) for content a
-// tool or retrieval returned and for a response (B355). A tool call is
+// tool or retrieval returned and for a response. A tool call is
 // neither, and stays CG-PI-001.
 func injectionID(d pluginv1.Direction) string {
 	if d == pluginv1.Direction_DIRECTION_TOOL_RESULT || d == pluginv1.Direction_DIRECTION_RESPONSE {

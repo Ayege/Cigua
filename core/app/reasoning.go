@@ -13,7 +13,7 @@ import (
 
 // ReasoningBindings binds encrypted reasoning items to the agent identity,
 // session and model whose reply carried them, and finds the items a request
-// carries that were not issued there (B208, ADR-0049). Providers return
+// carries that were not issued there (ADR-0049). Providers return
 // hidden reasoning as an encrypted value the client sends back; research
 // shows such values can be swapped between sessions, users and models of one
 // provider, so a weaker model decrypts and prints a stronger one's
@@ -35,7 +35,7 @@ type ReasoningBindings struct {
 	// MaxItems bounds the store (default DefaultReasoningMaxItems item
 	// hashes); MaxPerKey one (agent, session, model) (default
 	// DefaultReasoningMaxPerKey); MaxPerAgent one agent identity over all its
-	// sessions and models (default DefaultReasoningMaxPerAgent, B534). A full
+	// sessions and models (default DefaultReasoningMaxPerAgent). A full
 	// store records no new item and never evicts a live one.
 	MaxItems, MaxPerKey, MaxPerAgent int
 	// OnError is called with "record" or "known" when the store fails.

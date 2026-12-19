@@ -130,7 +130,7 @@ type policySlot struct {
 	status PolicyStatus
 	// marks is the newest signed_at loaded for each directory: a bundle
 	// signed before it is refused as a rollback. state keeps it across
-	// restarts (B232), and with a shared store across pods (B480); nil:
+	// restarts, and with a shared store across pods; nil:
 	// process memory only. unsaved says a mark could not be written to
 	// state, and is tried again at the next reload.
 	marks   map[string]time.Time
@@ -187,7 +187,7 @@ func (p *policySlot) reload() (bool, error) {
 	p.fp = fp
 	// The newest mark of any pod counts: another pod may have loaded a
 	// newer bundle than this one has seen. Marks that cannot be read refuse
-	// the reload, and the next one tries again (B480).
+	// the reload, and the next one tries again.
 	if err := p.refresh(); err != nil {
 		p.fp = ""
 		return false, p.reject(reasonState, err)
@@ -218,7 +218,7 @@ func (p *policySlot) reload() (bool, error) {
 
 // overtaken refuses a bundle of bs signed before its directory's mark: a
 // mark another pod raised between refresh and raise, when both loaded at
-// once (B480).
+// once.
 func (p *policySlot) overtaken(bs []opa.Bundle) error {
 	for _, b := range bs {
 		if at := p.marks[b.Dir]; b.Signed && b.SignedAt.Before(at) {
@@ -308,7 +308,7 @@ func (p *policySlot) saveMarks(bs []opa.Bundle) {
 }
 
 // policyMarkStores is the stores of the rollback marks: the file of this pod
-// (-policy-state), and the shared one when the guard has one (B480). Nil:
+// (-policy-state), and the shared one when the guard has one. Nil:
 // the marks live in memory only.
 func (o GuardOptions) policyMarkStores() ports.PolicyMarkStore {
 	var set policyMarkSet

@@ -22,7 +22,7 @@ const DefaultMaxSessions = 50000
 // Memory is an in-memory ports.SessionStore. The least recently updated
 // session is evicted when MaxSessions is reached; expired sessions are
 // dropped when touched or evicted. One agent keeps at most MaxPerAgent live
-// keys (B505): a new key past it is refused with ports.ErrLimit once the
+// keys: a new key past it is refused with ports.ErrLimit once the
 // agent's expired keys are dropped, so one identity cannot evict the
 // others' sessions.
 type Memory struct {

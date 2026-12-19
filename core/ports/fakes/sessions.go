@@ -16,7 +16,7 @@ type Sessions struct {
 	// Err, if set, is returned by every Update.
 	Err error
 	// MaxPerAgent, if set, refuses a new key past that many of one agent
-	// with ports.ErrLimit, as the real stores' bound does (B505).
+	// with ports.ErrLimit, as the real stores' bound does.
 	MaxPerAgent int
 	agents      map[string]int
 }

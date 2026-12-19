@@ -31,10 +31,10 @@ var (
 	ErrSelfApproval     = domain.Refusal(domain.ErrForbidden, "an agent cannot approve its own action")
 )
 
-// ErrReasonRequired refuses a denial (B51) or a feedback rejection without a
+// ErrReasonRequired refuses a denial or a feedback rejection without a
 // reason: the audit record must say why. The Scan API and the CLI get it
 // from the use case; the console checks first, because it sends the
-// person's name inside the reason (B315).
+// person's name inside the reason.
 var ErrReasonRequired = domain.Refusal(domain.ErrInvalid, "a reason is required")
 
 // ErrApprovalLimit is returned when an agent already has MaxPending
@@ -69,7 +69,7 @@ type ApproveToolCalls struct {
 	// MaxPending caps the approvals of one agent that wait for a decision
 	// (default 100); a request beyond it fails with ErrApprovalLimit. The
 	// store checks it as it creates the approval, so racing requests do
-	// not exceed it (B88).
+	// not exceed it.
 	MaxPending int
 	// Decisions records requests, decisions and uses (ADR-0029). Optional.
 	Decisions *DecisionLog
@@ -80,11 +80,11 @@ type ApproveToolCalls struct {
 	// OnRequested, if set, is told of every approval requested (a request
 	// that finds the call's pending approval asks nothing new), and
 	// OnDecided of every decision a human made, with the time the approval
-	// waited for it. For metrics (B248).
+	// waited for it. For metrics.
 	OnRequested func()
 	OnDecided   func(approved bool, waited time.Duration)
 	// OnExpired, if set, is told of every approval that expired without a
-	// decision, once across replicas (B455).
+	// decision, once across replicas.
 	OnExpired func()
 
 	nextSweep atomic.Int64 // unix nanoseconds
@@ -152,7 +152,7 @@ func (uc *ApproveToolCalls) sweep(ctx context.Context, now time.Time) {
 // noteExpired stores the expiry of each approval that expired while pending
 // and tells OnExpired of it. The update is a compare-and-swap, so of the
 // replicas that find it one notes it; one that lost the race, or failed, is
-// left to them or to the next sweep (B455).
+// left to them or to the next sweep.
 func (uc *ApproveToolCalls) noteExpired(ctx context.Context, now time.Time) {
 	as, err := uc.query(ctx, domain.ApprovalQuery{Status: domain.ApprovalExpired, Now: now})
 	if err != nil {
@@ -171,7 +171,7 @@ func (uc *ApproveToolCalls) noteExpired(ctx context.Context, now time.Time) {
 // was before sessions were bound, so stored approvals stay valid.
 func CallHash(c domain.ToolCall) string {
 	// encoding/json sorts map keys and writes a json.Number's digits as they
-	// came, so integers above 2^53 do not collide (B159). No raw NUL in JSON.
+	// came, so integers above 2^53 do not collide. No raw NUL in JSON.
 	args, err := json.Marshal(c.Arguments)
 	if err != nil {
 		// Not encodable (a NaN from an in-process caller): hash the Go value,

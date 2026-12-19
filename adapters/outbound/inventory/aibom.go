@@ -16,7 +16,7 @@ import (
 	"github.com/ayege/cigua/core/ports"
 )
 
-// AIBOM reads the CycloneDX AI-BOMs other tools write (B272): Cisco AI BOM
+// AIBOM reads the CycloneDX AI-BOMs other tools write: Cisco AI BOM
 // (cisco-aibom, which scans code, containers and IaC) and k8s-aibom (one BOM
 // per Kubernetes workload). It never runs them and reaches no network. An
 // asset gets the location Cigua's own sources give the same thing (a

@@ -1,6 +1,6 @@
 package domain
 
-// Encrypted reasoning items (B208, ADR-0049). Providers return a model's
+// Encrypted reasoning items (ADR-0049). Providers return a model's
 // hidden reasoning as an opaque, encrypted value the client sends back on
 // later turns. Such a value can be replayed into another session, user or
 // model (arXiv 2608.09867, 2026-08-10); the guard records which ones it saw
@@ -19,14 +19,13 @@ const (
 	// ReasoningRedacted is the data of an Anthropic "redacted_thinking"
 	// block.
 	ReasoningRedacted ReasoningItemKind = "anthropic.redacted_thinking.data"
-	// ReasoningGemini is the thoughtSignature of a Gemini content part
-	// (B243).
+	// ReasoningGemini is the thoughtSignature of a Gemini content part.
 	ReasoningGemini ReasoningItemKind = "gemini.part.thought_signature"
 	// ReasoningConverseSignature is the signature of a Bedrock Converse
-	// reasoningContent.reasoningText block (B243).
+	// reasoningContent.reasoningText block.
 	ReasoningConverseSignature ReasoningItemKind = "bedrock.converse.reasoning_text.signature"
 	// ReasoningConverseRedacted is the redactedContent of a Bedrock Converse
-	// reasoningContent block (B243).
+	// reasoningContent block.
 	ReasoningConverseRedacted ReasoningItemKind = "bedrock.converse.redacted_content"
 )
 

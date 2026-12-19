@@ -27,10 +27,10 @@ type GuardConfigReconciler struct {
 	Client    client.Client
 	Namespace string // where the ConfigMap lives (cigua-system)
 	Name      string // ConfigMap name (cigua-guard-config)
-	// PolicyNamespaces are the namespaces whose objects count (B193);
+	// PolicyNamespaces are the namespaces whose objects count;
 	// empty means Namespace only.
 	PolicyNamespaces []string
-	// Checks are the guard's own per-object checks (B194). An object that
+	// Checks are the guard's own per-object checks. An object that
 	// fails them is not rendered: a guard refuses a whole config that holds
 	// one invalid object, so before, one object froze every guard's
 	// updates. Nil renders every object.
@@ -42,7 +42,7 @@ type GuardConfigReconciler struct {
 	// playbooks watches ResponsePlaybooks once the kind is served. Its CRD
 	// is newer than the others, and CRDs are applied by hand before an
 	// upgrade (docs/compatibility.md): a watch set up on a kind that is not
-	// served would stop the manager (B359).
+	// served would stop the manager.
 	playbooks *optionalWatch
 }
 

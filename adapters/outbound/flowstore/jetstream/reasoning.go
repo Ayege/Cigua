@@ -10,7 +10,7 @@ import (
 )
 
 // ReasoningItems is a ports.ReasoningItemStore on a JetStream key-value
-// bucket (ADR-0049, B227), so every replica, and a restarted one, knows the
+// bucket (ADR-0049), so every replica, and a restarted one, knows the
 // encrypted reasoning items a reply carried through any replica.
 //
 // Keys, under the current HMAC key k:
@@ -28,7 +28,7 @@ import (
 // MaxReasoningPerKey of the bound, so one conversation can reach its own
 // bound in any shard.
 //
-// The per-agent bound (B534) is the same counted index in one key per agent:
+// The per-agent bound is the same counted index in one key per agent:
 // an entry per (agent, session, model) with its count of hashes, summed over
 // the agent's entries. Racing replicas update it by compare-and-swap, so
 // none passes the bound. The index renews its entries once per renewal

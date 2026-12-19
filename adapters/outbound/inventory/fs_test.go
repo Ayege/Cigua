@@ -54,7 +54,7 @@ func TestFilesystemMCPServers(t *testing.T) {
 	}
 }
 
-// TestFilesystemMCPConfigsAsTheScannerReadsThem (B328): the inventory picks
+// TestFilesystemMCPConfigsAsTheScannerReadsThem: the inventory picks
 // MCP configs by the agent-config scanner's name list (core/app) and, under
 // any other name, by content: JSON or JSONC with a server map, Codex TOML
 // and goose YAML. Other JSON, TOML and YAML files list nothing. Expected

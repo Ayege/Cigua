@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// TestNonPositive (B227): the guard refuses a zero or negative bound or TTL
+// TestNonPositive: the guard refuses a zero or negative bound or TTL
 // and names the first such flag, whatever its type.
 func TestNonPositive(t *testing.T) {
 	names := []string{"ttl", "max", "bytes"}

@@ -27,7 +27,7 @@ func jsonArray(n int, last string) []byte {
 	return []byte(b.String())
 }
 
-// B200 (S-PLG-7): Coraza keeps at most SecArgumentsLimit arguments and drops
+// Coraza keeps at most SecArgumentsLimit arguments and drops
 // the rest without a word. A payload past the limit must not come back clean:
 // at the limit it is inspected, one leaf over it the call fails, so the
 // guard applies the route's failure mode.
