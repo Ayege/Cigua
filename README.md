@@ -482,7 +482,7 @@ public repository.
 
 A backlog pass on 2026-12-17 and 2026-12-18 fixed and audited
 the open defects batch by batch: open rows went from 11 high, 46 medium and
-42 low to 2 high, 13 medium and 22 low (one of the highs and eight of the
+42 low to 2 high, 10 medium and 22 low (one of the highs and eight of the
 mediums were found by the audits and reviews of 2026-12-18). `go run ./hack/backlog stats` prints
 the current counts, and rows on hold name what they wait for (a decision, a
 cluster, a vendor account or an upstream release).

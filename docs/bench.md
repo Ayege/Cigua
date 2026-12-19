@@ -630,7 +630,19 @@ Phase 9 also added:
   round, at most 4×. With the fsync made under the store's lock, so that the
   callers waited one after another, it was 5.8 to 6.1× (p50 48 to 80 ms with
   8 callers, 6 to 8 ms with one, on an Apple M2 Pro); callers that share an
-  fsync measure 2.0 to 2.4× (p50 12 ms). CI runs the gate alone, as one step of the `quality` job.
+  fsync measure 2.0 to 2.4× (p50 12 ms). CI runs the gate alone, as one step of the `quality` job,
+  with limits of its own: `make perf-gate PERF_FLAGS="-max-guard 60
+  -max-store-scaling 7.5"`. The hosted runner has 2 vCPUs, so with 8 callers
+  the guard's CPU work queues, while the bare gRPC call the ratio divides by
+  barely slows. Three runs there on 2026-12-18 and 19 measured the guard at
+  14.0, 18.2 and 29.3× with one caller and 27.8, 31.0 and 40.1× with 8, and
+  the store's scaling at 4.19, 4.54 and 5.04×. The guard without a store
+  scaled by 4.5 to 5.0× in the same runs, so the store's figure there is the
+  CPU queue and not callers waiting for an fsync. The CI limits are the
+  highest value seen times 1.5. They catch a guard that becomes about twice
+  as slow, or a lock held across requests. Whether 7.5× catches a serialized
+  fsync on that runner has not been measured; the default limit of 4× does
+  on a developer machine, where `make perf-gate` runs with the defaults.
   Absolute throughput and latency stay with the load baseline
   ([operations.md](operations.md#load-baseline), `hack/load`). The gate is
   a Go harness rather than ghz: it also times the guard engine and the

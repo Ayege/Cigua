@@ -229,8 +229,9 @@ bench-gate: build
 
 # Performance gate for gRPC detector plugins and the guard's own overhead,
 # as ratios to a bare gRPC call in the same run (hack/perfgate, docs/bench.md).
+PERF_FLAGS ?=
 perf-gate:
-	$(GO) run ./hack/perfgate
+	$(GO) run ./hack/perfgate $(PERF_FLAGS)
 
 # Model-free AgentDojo replay of flow control against its committed baseline
 # (hack/eval/agentdojo/baseline.json). Needs uv; the first run fetches

@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (performance gate in CI, 2026-12-19)
+
+- `make perf-gate` takes `PERF_FLAGS`, and CI runs it with `-max-guard 60 -max-store-scaling 7.5` (B657). The defaults (25× and 4×) were set on a developer machine and the gate had never passed on GitHub: on the 2-vCPU hosted runner three runs measured the guard at up to 40.1× a bare gRPC call and the store's scaling at up to 5.04×, because CPU work queues with 8 callers on 2 CPUs. The CI limits are the highest value seen times 1.5; the defaults are unchanged for local runs. `docs/bench.md` records the measurements and what the CI limits were not shown to catch.
+
 ### Fixed (launch reader, 2026-12-19)
 
 - **A shell given options after `-c` no longer hides the package it launches** (B641).
