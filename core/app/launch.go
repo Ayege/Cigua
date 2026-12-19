@@ -110,7 +110,10 @@ func Launches(command string, args []string) (out []Launch, whole bool) {
 				return
 			}
 			start, pre := c.words, c.writes
-			if sh {
+			// cmd's if is followed by a condition, not a command: the
+			// command after it is read as behind if.
+			cmdIf := len(c.words) > 0 && strings.EqualFold(c.words[0], "if") && len(via) > 0 && strings.HasPrefix(via[len(via)-1], "cmd /")
+			if sh && !cmdIf {
 				start = pwshAssigned(commandStart(c.words))
 				pre = slices.Concat(c.words[:len(c.words)-len(start)], c.writes)
 			}
@@ -143,8 +146,9 @@ func Launches(command string, args []string) (out []Launch, whole bool) {
 		}
 		out = append(out, Launch{Cmd: name, Args: args, Via: via, Line: line, Behind: behind})
 		if _, prefix := prefixCommands[name]; behind == "" && !launcher && !prefix && !runnerCommands[name] {
-			// A command outside the unwrapping table can run any of its
-			// arguments: a runner among them is read as a launch.
+			// Every runner among the arguments is tried, not only the first:
+			// an option's value can name a runner (strace -o npx npx pkg,
+			// start "npx" npx pkg).
 			words, shallow := flattenWords(args)
 			whole = whole && shallow
 			tries := 0
@@ -161,16 +165,16 @@ func Launches(command string, args []string) (out []Launch, whole bool) {
 					behind = name
 					walk(w, c.words[j+1:], nil, via, line, depth+1, false)
 					behind = ""
-					// A launch the exact reading found already (a command
-					// substitution in the arguments) is not found twice.
+					// A package already found, exactly or behind, is not
+					// reported again at this reading's lower severity.
 					kept := slices.DeleteFunc(out[n:], func(l Launch) bool {
 						_, specs := l.Packages()
-						return len(specs) == 0 || slices.ContainsFunc(out[:n], func(o Launch) bool { return o.Cmd == l.Cmd && slices.Equal(o.Args, l.Args) })
+						return len(specs) == 0 || slices.ContainsFunc(out[:n], func(o Launch) bool {
+							_, seen := o.Packages()
+							return o.Cmd == l.Cmd && slices.Equal(seen, specs)
+						})
 					})
 					out = out[:n+len(kept)]
-					if len(kept) > 0 {
-						break
-					}
 				}
 			}
 		}
@@ -212,7 +216,8 @@ func flattenWords(args []string) (words []string, whole bool) {
 		for _, w := range ws {
 			switch {
 			case !strings.ContainsAny(w, " \t\n"):
-				words = append(words, w)
+				// A PowerShell array is one word ('-y','pkg' reads as -y,pkg).
+				words = append(words, strings.FieldsFunc(w, func(r rune) bool { return r == ',' })...)
 			case d >= maxUnwrapDepth:
 				whole = false
 				words = append(words, w)
@@ -910,10 +915,13 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 				continue
 			}
 			rest := args[i+1:]
-			if shellValueFlag(a) && len(rest) > 0 {
-				rest = rest[1:]
-			}
-			if rest = afterShellOptions(rest); len(rest) == 0 {
+			if name == "fish" {
+				// fish's -c takes the next word as its value, even one that
+				// starts with a dash.
+				if a[len(a)-1] != 'c' || len(rest) == 0 {
+					continue
+				}
+			} else if rest = afterShellOptions(name, rest[min(len(rest), shellValues(name, a)):]); len(rest) == 0 {
 				continue
 			}
 			return commandWords(rest[0], '\\', true), name + " -c", true
@@ -1014,25 +1022,34 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 	return nil, "", false
 }
 
-// shellValueFlag reports a shell option or cluster of options whose last
-// letter takes the next word as its value (-o, +o, -O, +eo, -eo).
-func shellValueFlag(a string) bool {
-	return len(a) > 1 && (a[0] == '-' || a[0] == '+') && a[1] != '-' && (a[len(a)-1] == 'o' || a[len(a)-1] == 'O') ||
-		a == "--rcfile" || a == "--init-file"
+// shellValues is how many of the words after a shell option or cluster of
+// options are its values: bash and dash take one for each o in the
+// cluster, in order (-oo a b, -oc a), bash one for each O too, and zsh's
+// -O takes none.
+func shellValues(shell, a string) int {
+	if a == "--rcfile" || a == "--init-file" {
+		return 1
+	}
+	if len(a) < 2 || a[0] != '-' && a[0] != '+' || a[1] == '-' {
+		return 0
+	}
+	n := strings.Count(a, "o")
+	if shell == "bash" || shell == "sh" {
+		n += strings.Count(a, "O")
+	}
+	return n
 }
 
 // afterShellOptions returns the words of a shell's arguments past its
 // options: the flags, the values of those that take one, and the -- that
 // ends them.
-func afterShellOptions(args []string) []string {
+func afterShellOptions(shell string, args []string) []string {
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; {
 		case a == "--" || a == "-":
 			return args[i+1:]
 		case len(a) > 1 && (a[0] == '-' || a[0] == '+'):
-			if shellValueFlag(a) {
-				i++
-			}
+			i += shellValues(shell, a)
 		default:
 			return args[i:]
 		}

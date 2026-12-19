@@ -13,7 +13,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   word after `-c` as the command line, but bash and dash take options, the
   values of `-o`, `+o`, `-O`, `--rcfile` and `--init-file`, and `--` there.
   The shared `unwrap` skips them, so the agent-config scanner, the inventory
-  and the flow reader (`commandWrites`) read the same line.
+  and the flow reader (`commandWrites`) read the same line. Each `o` of a
+  cluster takes a value in turn (`bash -oc pipefail '...'`, `-c -oo a b`),
+  and each `O` in bash; zsh's `-O` takes none (`zsh -c -O '...'` runs that
+  line), and fish runs the word right after `-c` even when it starts with a
+  dash.
 - **A package behind a command the reader does not unwrap is found** (B642).
   `stdbuf -oL npx -y evil-pkg`, `eval npx ...`, `xargs`, `strace`,
   `cmd /c start npx ...`, `cmd /c if 1==1 npx ...`, PowerShell `iex` and
@@ -23,7 +27,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   (`npx`, `bunx`, `pnpx`, `uvx`, `uv tool run`, `pipx run`, and the managers'
   runners) is read as a launch of that package. The arguments are read as the
   command lines they may be (`eval "npx x"`, `iex 'npx x'`) down to four levels,
-  and at most 32 runners are tried per command. Such a launch is reported as
+  a PowerShell array (`-ArgumentList '-y','pkg'`) as its items, and every
+  runner among them is tried, at most 32 per command, so an option's value
+  that names a runner (`strace -o npx npx pkg`, `start "npx" npx pkg`) does
+  not hide the one that runs. cmd's `if` is read as such a command, since a
+  condition, not a command, follows it. Such a launch is reported as
   CG-SC-010 at `low`, not the default severity, and says the package was found
   behind a command the reader does not unwrap, because the command may only
   print it (`echo npx foo`); the default gate fails at `high`. The inventory

@@ -454,34 +454,46 @@ func TestLaunchesBoundedOnShellLines(t *testing.T) {
 }
 
 // TestLaunchesShellOptionsAfterC: bash and dash take options, and -- to end
-// them, between -c and the command line.
+// them, between -c and the command line; fish takes the next word.
 func TestLaunchesShellOptionsAfterC(t *testing.T) {
 	const line = "npx -y evil-pkg"
 	for _, c := range []struct {
-		name string
-		args []string
-		want []string
+		name   string
+		args   []string
+		want   []string
+		shells []string
 	}{
-		{"--", []string{"-c", "--", line}, []string{"evil-pkg"}},
-		{"-e", []string{"-c", "-e", line}, []string{"evil-pkg"}},
-		{"several flags", []string{"-c", "-e", "-u", "--", line}, []string{"evil-pkg"}},
-		{"a plus flag", []string{"-c", "+e", line}, []string{"evil-pkg"}},
-		{"a long flag", []string{"-c", "--norc", line}, []string{"evil-pkg"}},
-		{"-o takes a value", []string{"-c", "-o", "pipefail", line}, []string{"evil-pkg"}},
-		{"+o takes a value", []string{"-c", "+o", "pipefail", line}, []string{"evil-pkg"}},
-		{"-O takes a value", []string{"-c", "-O", "extglob", line}, []string{"evil-pkg"}},
-		{"--rcfile takes a value", []string{"-c", "--rcfile", "rc", line}, []string{"evil-pkg"}},
-		{"a cluster that ends in o takes a value", []string{"-co", "pipefail", line}, []string{"evil-pkg"}},
-		{"a cluster after -c", []string{"-c", "-eu", line}, []string{"evil-pkg"}},
-		{"options before -c", []string{"-e", "-o", "pipefail", "-c", "--", line}, []string{"evil-pkg"}},
-		{"-lc and --", []string{"-lc", "--", line}, []string{"evil-pkg"}},
-		{"the line itself comes after --", []string{"-c", "--", "-x; npx -y evil-pkg"}, []string{"evil-pkg"}},
-		{"arguments after the line are not read", []string{"-c", line, "npx", "other-pkg"}, []string{"evil-pkg"}},
-		{"-- then arguments", []string{"-c", "--", "echo hi", "npx", "other-pkg"}, nil},
-		{"no line after the options", []string{"-c", "--"}, nil},
-		{"no line after -e", []string{"-c", "-e"}, nil},
+		{"--", []string{"-c", "--", line}, []string{"evil-pkg"}, nil},
+		{"-e", []string{"-c", "-e", line}, []string{"evil-pkg"}, nil},
+		{"several flags", []string{"-c", "-e", "-u", "--", line}, []string{"evil-pkg"}, nil},
+		{"a plus flag", []string{"-c", "+e", line}, []string{"evil-pkg"}, nil},
+		{"a long flag", []string{"-c", "--norc", line}, []string{"evil-pkg"}, nil},
+		{"-o takes a value", []string{"-c", "-o", "pipefail", line}, []string{"evil-pkg"}, nil},
+		{"+o takes a value", []string{"-c", "+o", "pipefail", line}, []string{"evil-pkg"}, nil},
+		{"-O takes a value", []string{"-c", "-O", "extglob", line}, []string{"evil-pkg"}, []string{"bash", "/bin/sh"}},
+		{"a cluster with O before c", []string{"-Oc", "extglob", line}, []string{"evil-pkg"}, []string{"bash", "/bin/sh"}},
+		{"zsh's -O takes no value", []string{"-c", "-O", line, "echo hi"}, []string{"evil-pkg"}, []string{"zsh"}},
+		{"zsh's -o takes a value", []string{"-c", "-o", "pipefail", line}, []string{"evil-pkg"}, []string{"zsh"}},
+		{"a cluster with o before c", []string{"-oc", "pipefail", line}, []string{"evil-pkg"}, nil},
+		{"each o of a cluster takes a value", []string{"-c", "-oo", "pipefail", "errexit", line}, []string{"evil-pkg"}, nil},
+		{"an o inside a cluster takes a value", []string{"-c", "-oe", "pipefail", line}, []string{"evil-pkg"}, nil},
+		{"fish runs the word after -c", []string{"-c", "-x; " + line}, []string{"evil-pkg"}, []string{"fish"}},
+		{"--rcfile takes a value", []string{"-c", "--rcfile", "rc", line}, []string{"evil-pkg"}, nil},
+		{"a cluster that ends in o takes a value", []string{"-co", "pipefail", line}, []string{"evil-pkg"}, nil},
+		{"a cluster after -c", []string{"-c", "-eu", line}, []string{"evil-pkg"}, nil},
+		{"options before -c", []string{"-e", "-o", "pipefail", "-c", "--", line}, []string{"evil-pkg"}, nil},
+		{"-lc and --", []string{"-lc", "--", line}, []string{"evil-pkg"}, nil},
+		{"the line itself comes after --", []string{"-c", "--", "-x; npx -y evil-pkg"}, []string{"evil-pkg"}, nil},
+		{"arguments after the line are not read", []string{"-c", line, "npx", "other-pkg"}, []string{"evil-pkg"}, nil},
+		{"-- then arguments", []string{"-c", "--", "echo hi", "npx", "other-pkg"}, nil, nil},
+		{"no line after the options", []string{"-c", "--"}, nil, nil},
+		{"no line after -e", []string{"-c", "-e"}, nil, nil},
 	} {
-		for _, sh := range []string{"bash", "dash", "/bin/sh"} {
+		shells := c.shells
+		if shells == nil {
+			shells = []string{"bash", "dash", "/bin/sh"}
+		}
+		for _, sh := range shells {
 			t.Run(c.name+" "+sh, func(t *testing.T) {
 				ls, whole := Launches(sh, c.args)
 				if !whole {
@@ -489,6 +501,11 @@ func TestLaunchesShellOptionsAfterC(t *testing.T) {
 				}
 				if got := pkgsOf(ls); !slices.Equal(got, c.want) {
 					t.Errorf("packages %q, want %q (launches %+v)", got, c.want, ls)
+				}
+				for _, l := range ls {
+					if l.Behind != "" {
+						t.Errorf("the shell's line is not unwrapped: %+v", l)
+					}
 				}
 			})
 		}
@@ -535,7 +552,11 @@ func TestLaunchesBehindUnreadCommands(t *testing.T) {
 		{"strace", "strace", []string{"-f", "-o", "t.log", "uvx", "evil-pkg"}, []string{"evil-pkg"}, "strace"},
 		{"cmd /c start", "cmd", []string{"/c", "start", "npx", "-y", "evil-pkg"}, []string{"evil-pkg"}, "start"},
 		{"cmd /c start /b", "cmd", []string{"/c", "start /b npx -y evil-pkg"}, []string{"evil-pkg"}, "start"},
-		{"cmd /c if", "cmd", []string{"/c", "if 1==1 npx -y evil-pkg"}, []string{"evil-pkg"}, "1==1"},
+		{"cmd /c if", "cmd", []string{"/c", "if 1==1 npx -y evil-pkg"}, []string{"evil-pkg"}, "if"},
+		{"cmd /c IF not", "cmd", []string{"/c", "IF NOT 1==2 npx -y evil-pkg"}, []string{"evil-pkg"}, "if"},
+		{"an option value that names the runner", "strace", []string{"-o", "npx", "npx", "-y", "evil-pkg"}, []string{"npx", "evil-pkg"}, "strace"},
+		{"a start title that names the runner", "cmd", []string{"/c", `start "npx" npx -y evil-pkg`}, []string{"npx", "evil-pkg"}, "start"},
+		{"powershell Start-Process with an argument array", "pwsh", []string{"-Command", "Start-Process -FilePath npx -ArgumentList '-y','evil-pkg'"}, []string{"evil-pkg"}, "start-process"},
 		{"powershell iex", "powershell", []string{"-Command", "iex 'npx -y evil-pkg'"}, []string{"evil-pkg"}, "iex"},
 		{"powershell Invoke-Expression", "pwsh", []string{"-Command", `Invoke-Expression "npx -y evil-pkg"`}, []string{"evil-pkg"}, "invoke-expression"},
 		{"powershell Start-Process", "pwsh", []string{"-Command", "Start-Process npx -ArgumentList '-y evil-pkg'"}, []string{"evil-pkg"}, "start-process"},
@@ -546,7 +567,8 @@ func TestLaunchesBehindUnreadCommands(t *testing.T) {
 		{"in a shell line", "sh", []string{"-c", "stdbuf -oL npx -y evil-pkg"}, []string{"evil-pkg"}, "stdbuf"},
 		{"after an operator", "eval", []string{"echo hi; npx -y evil-pkg"}, []string{"evil-pkg"}, "eval"},
 		{"behind an unwrapped wrapper", "sudo", []string{"stdbuf", "npx", "-y", "evil-pkg"}, []string{"evil-pkg"}, "stdbuf"},
-		{"two runners in one command, the first runs", "xargs", []string{"npx", "-y", "a-pkg", "npx", "b-pkg"}, []string{"a-pkg"}, "xargs"},
+		{"every runner in one command is read", "xargs", []string{"npx", "-y", "a-pkg", "npx", "b-pkg"}, []string{"a-pkg", "b-pkg"}, "xargs"},
+		{"a package found twice is one launch", "echo", []string{"npx", "npx", "npx"}, []string{"npx"}, "echo"},
 		{"nothing to run", "xargs", []string{"npx"}, nil, ""},
 		{"echo of another command", "echo", []string{"npm", "install", "foo"}, nil, ""},
 		{"a name that holds the runner", "echo", []string{"--name=npx", "foo"}, nil, ""},

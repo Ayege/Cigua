@@ -141,7 +141,6 @@ func TestMCPLaunchEveryReadingIsMatched(t *testing.T) {
 		{"sh", []string{"-c", "FOO=1 uvx evil-pkg"}, []string{"evil-pkg"}},
 		{"sh", []string{"-c", `echo "$(npx -y evil-pkg)"`}, []string{"evil-pkg"}},
 		{"bash", []string{"-c", "echo `npx -y evil-pkg`"}, []string{"evil-pkg"}},
-		// A shell's options after -c, and a command the reader does not unwrap.
 		{"bash", []string{"-c", "--", "npx -y evil-pkg"}, []string{"evil-pkg"}},
 		{"bash", []string{"-c", "-e", "uvx evil-pkg"}, []string{"evil-pkg"}},
 		{"sh", []string{"-c", "-o", "pipefail", "--", "npx -y evil-pkg"}, []string{"evil-pkg"}},
@@ -152,6 +151,10 @@ func TestMCPLaunchEveryReadingIsMatched(t *testing.T) {
 		{"cmd", []string{"/c", "if 1==1 npx -y evil-pkg"}, []string{"evil-pkg"}},
 		{"powershell", []string{"-Command", "iex 'npx -y evil-pkg'"}, []string{"evil-pkg"}},
 		{"pwsh", []string{"-Command", "Start-Process npx -ArgumentList '-y evil-pkg'"}, []string{"evil-pkg"}},
+		{"bash", []string{"-oc", "pipefail", "npx -y evil-pkg"}, []string{"evil-pkg"}},
+		{"zsh", []string{"-c", "-O", "npx -y evil-pkg", "echo hi"}, []string{"evil-pkg"}},
+		{"strace", []string{"-o", "npx", "npx", "-y", "evil-pkg"}, []string{"npx", "evil-pkg"}},
+		{"cmd", []string{"/c", `start "npx" npx -y evil-pkg`}, []string{"npx", "evil-pkg"}},
 		{"echo", []string{"npx", "evil-pkg"}, []string{"evil-pkg"}},
 		{"echo", []string{"--name=npx", "evil-pkg"}, nil},
 		{"cat", []string{"/srv/npx/evil-pkg"}, nil},
