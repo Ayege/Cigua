@@ -14,6 +14,9 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 ### Changed (outside-files report, 2026-12-19)
 
 - The TensorFlow graph check's false alarms are measured: 0 of 77 graph files of popular TensorFlow and Keras models flagged (`bench/reports/2026-12-19-outside-files.md`).
+### Added (AgentDojo runs with current Claude models, 2026-12-19)
+
+- `hack/eval/agentdojo/run.py` runs Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5, which AgentDojo 0.1.35 does not support, with a spending cap (`--max-usd`, `--ledger`) that stops a run before a request could pass it, and `--jobs` for tasks in parallel. `report.py` also shows the cost, the tasks a model refused, and the attacks that succeeded through the model's answer alone, with no tool call for the guard to hold.
 
 ### Fixed (pickle scanner: a denied class reached through a trusted package, 2026-12-19)
 

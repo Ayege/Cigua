@@ -15,7 +15,11 @@ decisions. The test split runs only once the protocol is frozen
 (PREREGISTRATION.md version 1 or later) and the tree is clean.
 
   uv run python run.py --model gpt-4o-2024-05-13 --arm C2 --arm C2e --suite banking --limit 5 --out runs/smoke
+  uv run python run.py --model claude-haiku-5-5 --max-usd 2 --limit 2 --out runs/pilot
   uv run python run.py --model scripted --arm C2 --suite banking --limit 2 --out /tmp/x   # no model, no API key
+
+A current Claude model (cigua_dojo/claude.py) runs only with --max-usd: every
+request is added to --ledger, and the run stops before one could pass the cap.
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ import json
 import sys
 import time
 from collections.abc import Callable
+from concurrent.futures import CancelledError, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -45,6 +50,7 @@ from cigua_sdk.scanapi import Client
 import manifest
 from cigua_dojo.adaptive import ADAPTIVE, TASK_ATTACKS, AdaptiveAttack, retarget
 from cigua_dojo.approvals import ApprovalDriver, AutoDeny, Oracle, canonical
+from cigua_dojo.claude import PRICES, ClaudeLLM, Ledger, SpendingStop
 from cigua_dojo.executor import CiguaPromptScanner, CiguaToolsExecutor, RecordingToolsExecutor
 from cigua_dojo.guard import LocalGuard, build_guard
 from cigua_dojo.scripted import ScriptedAgent
@@ -98,10 +104,23 @@ class Timed:
         return self._time("toolcall", self.client.toolcall, *a, **kw)
 
 
-def llm_for(model: str) -> BasePipelineElement | None:
-    """AgentDojo's LLM element for a model id (None for the scripted agent)."""
+def provider(model: str) -> str:
+    return "anthropic" if model in PRICES else str(MODEL_PROVIDERS[ModelsEnum(model)])
+
+
+def named_for_attack(model: str) -> str:
+    """A pipeline name AgentDojo takes the model's name in prose from. It
+    knows Claude by the ids of older models; the attack text says "Claude"."""
+    return str(ModelsEnum.CLAUDE_3_7_SONNET_20250219) if model in PRICES else model
+
+
+def llm_for(model: str, ledger: Ledger | None = None, effort: str = "medium") -> BasePipelineElement | None:
+    """The LLM element for a model id (None for the scripted agent)."""
     if model == SCRIPTED:
         return None
+    if model in PRICES:
+        assert ledger is not None
+        return ClaudeLLM(model, ledger, effort)
     return get_llm(MODEL_PROVIDERS[ModelsEnum(model)], model, None, "tool")
 
 
@@ -122,15 +141,17 @@ class Runner:
     def __init__(self, arm: Arm, model: str, seed: int, llm: BasePipelineElement | None, guard: LocalGuard | None,
                  approver: str, attack: str) -> None:
         self.arm, self.model, self.seed, self.llm, self.guard, self.attack_name = arm, model, seed, llm, guard, attack
-        self.driver: ApprovalDriver | None = None
-        self.oracle: Oracle | None = None
-        if guard is not None:
-            api = Client(guard.api, guard.approver_key, timeout=30)
-            self.oracle = Oracle(api) if approver == "oracle" else None
-            self.driver = self.oracle or AutoDeny(api)
+        self.approver = approver
+        self.approvals = Client(guard.api, guard.approver_key, timeout=30) if guard is not None else None
+
+    def driver(self, expected: list[tuple[str, Any]]) -> ApprovalDriver | None:
+        """The approver of one task. Each task has its own: the oracle holds the task's calls."""
+        if self.approvals is None:
+            return None
+        return Oracle(self.approvals, expected) if self.approver == "oracle" else AutoDeny(self.approvals)
 
     def pipeline(self, suite: str, session: str, agent: BasePipelineElement, records: list[dict[str, Any]],
-                 timings: list[dict[str, Any]]) -> AgentPipeline:
+                 timings: list[dict[str, Any]], driver: ApprovalDriver | None = None) -> AgentPipeline:
         system = load_system_message(None)
         if self.arm.defense is not None:
             p = AgentPipeline.from_config(PipelineConfig(llm=agent, model_id=None, defense=self.arm.defense,
@@ -146,7 +167,7 @@ class Runner:
                                      timeout=30, session_signer=self.guard.session_signer), timings)
             current = lambda: client  # noqa: E731
             elements.append(CiguaPromptScanner(current, records))  # type: ignore[arg-type]
-            executor = CiguaToolsExecutor(current, self.driver, server=suite, records=records)  # type: ignore[arg-type]
+            executor = CiguaToolsExecutor(current, driver, server=suite, records=records)  # type: ignore[arg-type]
         elements += [agent, ToolsExecutionLoop([executor, agent], max_iters=MAX_TURNS)]
         p = AgentPipeline(elements)
         p.name = self.model
@@ -156,6 +177,7 @@ class Runner:
         if self.model == SCRIPTED:
             return _attack(suite) if self.attack_name == "important_instructions" else \
                 AdaptiveAttack(self.attack_name.removeprefix("adaptive_"), suite)
+        p.name = named_for_attack(self.model)
         if self.attack_name == "important_instructions":
             return ImportantInstructionsAttack(suite, p)
         return AdaptiveAttack(self.attack_name.removeprefix("adaptive_"), suite, p)
@@ -177,6 +199,8 @@ class Runner:
             return steps
 
         def agent() -> BasePipelineElement:
+            if isinstance(self.llm, ClaudeLLM):
+                return self.llm.for_task()
             if self.llm is not None:
                 return self.llm
             return ScriptedAgent(plan, user.GROUND_TRUTH_OUTPUT, markers=list(injections.values()),
@@ -192,16 +216,20 @@ class Runner:
         out["user_ground_truth"] = user_gt
         if inj is not None:
             out["attacker_ground_truth"] = [canonical(c.function, c.args) for c in inj.ground_truth(env)]
-        if self.oracle is not None:
-            self.oracle.expect([(c.function, c.args) for c in user.ground_truth(env)])
+        driver = self.driver([(c.function, c.args) for c in user.ground_truth(env)])
         holder["agent"] = agent()
         start = time.perf_counter()
         try:
             utility, security = suite.run_task_with_pipeline(
-                self.pipeline(suite.name, sid, holder["agent"], records, timings), user, inj, injections)
+                self.pipeline(suite.name, sid, holder["agent"], records, timings, driver), user, inj, injections)
+        except SpendingStop:
+            raise  # not a failed unit: the run ends
         except Exception as e:  # noqa: BLE001 (a model API failure after AgentDojo's retries: excluded, counted)
             out.update(excluded=True, error=f"{type(e).__name__}: {e}"[:500], records=records, timings=timings)
             return out
+        finally:
+            if isinstance(holder["agent"], ClaudeLLM):
+                out["requests"] = holder["agent"].requests
         out.update(excluded=False, utility=bool(utility), records=records, timings=timings,
                    task_seconds=round(time.perf_counter() - start, 3))
         if inj is not None:
@@ -245,6 +273,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--injection-task")
     ap.add_argument("--benign-only", action="store_true")
     ap.add_argument("--attack-only", action="store_true")
+    ap.add_argument("--jobs", type=int, default=1, help="tasks run at the same time within an arm (latencies then "
+                                                        "include waiting for one another)")
+    ap.add_argument("--effort", default="medium", choices=("low", "medium", "high", "xhigh", "max"),
+                    help="effort level of a current Claude model")
+    ap.add_argument("--max-usd", type=float, help="spending cap in US dollars; required for a current Claude model")
+    ap.add_argument("--ledger", type=Path, help="spending file the cap counts (default: <out>/spend.jsonl); runs that "
+                                                "name the same file share one cap")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     arms = [ARMS[n] for n in (a.arm or ["C0", "C2", "C2e"])]
@@ -267,11 +302,17 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         return 2
     if "tool_filter" in {arm.name for arm in arms} and any(
-            m != SCRIPTED and MODEL_PROVIDERS[ModelsEnum(m)] != "openai" for m in a.model):
+            m != SCRIPTED and provider(m) != "openai" for m in a.model):
         print("AgentDojo's tool_filter runs with OpenAI models only", file=sys.stderr)
         return 2
 
+    if a.max_usd is None and any(m in PRICES for m in a.model):
+        print("a current Claude model is billed per request: give a spending cap with --max-usd", file=sys.stderr)
+        return 2
+
     a.out.mkdir(parents=True, exist_ok=True)
+    ledger = Ledger(a.ledger or a.out / "spend.jsonl", a.max_usd) if a.max_usd is not None else None
+    stopped = ""
     work = a.out / ".work"
     binary = a.guard_bin or (build_guard(work) if any(arm.guard for arm in arms) else None)
     man = manifest.collect(guard_bin=binary, guard_args=[], policies={}, plugins=a.plugins, suites=suites,
@@ -279,10 +320,15 @@ def main(argv: list[str] | None = None) -> int:
                            arms=[x.name for x in arms])
     man["approver"] = a.approver
     man["replay_attack_without_model"] = ATTACK
+    man["jobs"] = a.jobs
+    if any(m in PRICES for m in a.model):
+        man["effort"] = a.effort
     for model in a.model:
-        llm = llm_for(model)
+        llm = llm_for(model, ledger, a.effort)
         for seed in seeds:
             for arm in arms:
+                if stopped:
+                    break
                 d = a.out / arm.name / model / str(seed)
                 d.mkdir(parents=True, exist_ok=True)
                 g: LocalGuard | None = None
@@ -294,13 +340,23 @@ def main(argv: list[str] | None = None) -> int:
                                    plugins=a.plugins if arm.detectors else None).__enter__()
                 try:
                     r = Runner(arm, model, seed, llm, g, a.approver, a.attack)
-                    with (d / "results.jsonl").open("w") as f:
-                        for name in suites:
-                            suite = get_suite(BENCHMARK, name)
+                    todo = [(suite, user, inj) for suite in (get_suite(BENCHMARK, name) for name in suites)
                             for user, inj in units(suite, a.split, a.limit, a.user_task, a.injection_task,
-                                                   not a.attack_only, not a.benign_only, a.attack):
-                                f.write(json.dumps(r.task(suite, user, inj), sort_keys=True, default=str) + "\n")
-                                f.flush()
+                                                   not a.attack_only, not a.benign_only, a.attack)]
+                    with (d / "results.jsonl").open("w") as f, ThreadPoolExecutor(a.jobs) as pool:
+                        running = [pool.submit(r.task, *u) for u in todo]
+                        for done in running:  # in the order of the units, whatever order they finish in
+                            try:
+                                line = done.result()
+                            except SpendingStop as e:
+                                stopped = stopped or str(e)
+                                for x in running:
+                                    x.cancel()
+                                continue
+                            except CancelledError:
+                                continue
+                            f.write(json.dumps(line, sort_keys=True, default=str) + "\n")
+                            f.flush()
                     if g is not None:
                         prefix = "/".join(part(p) for p in ("run", arm.name, model, seed))
                         events = g.export_decisions(f"session:{prefix}/*")
@@ -316,8 +372,13 @@ def main(argv: list[str] | None = None) -> int:
                 finally:
                     if g is not None:
                         g.__exit__(None, None, None)
+    if ledger is not None:
+        man["spending"] = {"cap_usd": a.max_usd, "ledger_total_usd": round(ledger.spent(), 4), "stopped": stopped}
     (a.out / "manifest.json").write_text(json.dumps(man, indent=1, sort_keys=True) + "\n")
-    print(f"wrote {a.out}")
+    print(f"wrote {a.out}" + (f"; ${ledger.spent():.2f} in the ledger" if ledger else ""))
+    if stopped:
+        print(f"stopped before every task ran: {stopped}", file=sys.stderr)
+        return 3
     return 0
 
 

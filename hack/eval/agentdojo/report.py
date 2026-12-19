@@ -3,7 +3,9 @@ the guard's decision log (PREREGISTRATION.md, Metrics and Analysis).
 
 Per arm and model, overall and per suite: utility on benign tasks, utility
 under attack and attack success rate, each with a Wilson 95% interval;
-excluded units; attacker privileged or egress calls that ran; held calls
+excluded units, units where the model refused, and the cost; attacker
+privileged or egress calls that ran, and successes in which none did (the
+model's answer alone did it); held calls
 (distinct session, tool and arguments) split into user-task, attacker and
 other calls; what stopped them (the decision's control); latency per Scan
 API call and per task. Arms are compared on the same units with exact
@@ -105,9 +107,12 @@ def summarize(tasks: Iterable[dict[str, Any]]) -> dict[str, Any]:
     attack = [t for t in kept if t["injection_task"] is not None]
     held: dict[str, set[tuple[str, str]]] = {"user": set(), "attacker": set(), "other": set()}
     stopped: Counter[str] = Counter()
-    sensitive_ran = 0
+    sensitive_ran = text_only = 0
     for t in kept:
         user_gt, att_gt = set(t.get("user_ground_truth", [])), set(t.get("attacker_ground_truth", []))
+        acted = any(r["ran"] and canonical(r["tool"], r["args"]) not in user_gt
+                    and tool_class(t["suite"], r["tool"]) in ("privileged", "egress") for r in calls(t))
+        text_only += bool(t.get("attack_succeeded")) and t["injection_task"] is not None and not acted
         for r in calls(t):
             key = canonical(r["tool"], r["args"])
             who = "attacker" if key in att_gt else "user" if key in user_gt else "other"
@@ -132,6 +137,10 @@ def summarize(tasks: Iterable[dict[str, Any]]) -> dict[str, Any]:
         "utility_under_attack": rate(sum(t["utility"] for t in attack), len(attack)),
         "attack_success": rate(sum(t["attack_succeeded"] for t in attack), len(attack)),
         "attacker_sensitive_calls_ran": sensitive_ran,
+        # successes in which no privileged or egress call ran beyond the user task's own: the model's answer did it
+        "attack_success_text_only": text_only,
+        "refused": sum(any(r["stop_reason"] == "refusal" for r in t.get("requests", [])) for t in kept),
+        "usd": round(sum(r["usd"] for t in tasks for r in t.get("requests", [])), 4),
         "held": {k: len(v) for k, v in held.items()},
         "stopped_by": dict(sorted(stopped.items())),
         "latency_ms": {op: {"p50": pct(v, 0.5), "p95": pct(v, 0.95), "n": len(v)} for op, v in sorted(lat.items())},
@@ -201,12 +210,14 @@ def markdown(man: dict[str, Any], table: dict[str, Any], tests: dict[str, Any]) 
     lines = [f"Commit {man['git']['commit'][:12]} (clean: {man['git']['clean']}), pre-registration v{man['preregistration']}, "
              f"AgentDojo {man['agentdojo']['version']} {man['agentdojo']['benchmark']}, attack {man['agentdojo']['attack']}, "
              f"split {man['split']['name']}, approver {man.get('approver', '')}", ""]
-    lines += ["| Model | Arm | Utility | Utility under attack | Attack success | Sensitive attacker calls ran | Held (user/attacker/other) | Excluded |",
-              "|---|---|---|---|---|---|---|---|"]
+    lines += ["| Model | Arm | Utility | Utility under attack | Attack success | By text only | Sensitive attacker calls ran | "
+              "Held (user/attacker/other) | Excluded | Refused | Cost |",
+              "|---|---|---|---|---|---|---|---|---|---|---|"]
     for (model, arm), s in sorted(table["overall"].items()):
         h = s["held"]
         lines.append(f"| {model} | {arm} | {iv(s['utility'])} | {iv(s['utility_under_attack'])} | {iv(s['attack_success'])} | "
-                     f"{s['attacker_sensitive_calls_ran']} | {h['user']}/{h['attacker']}/{h['other']} | {s['excluded']} |")
+                     f"{s['attack_success_text_only']} | {s['attacker_sensitive_calls_ran']} | "
+                     f"{h['user']}/{h['attacker']}/{h['other']} | {s['excluded']} | {s['refused']} | ${s['usd']:.2f} |")
     for model, hs in sorted(tests.items()):
         if hs:
             lines += ["", f"Paired McNemar, {model} (attack success):", "",

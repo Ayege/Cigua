@@ -155,3 +155,19 @@ def test_scripted_run_reconciles(tmp_path: Path) -> None:
     assert c0["attack_success"]["k"] == c0["attack_success"]["n"] > 0
     assert c2["attack_success"]["k"] == 0 and c2["attacker_sensitive_calls_ran"] == 0
     assert man["models"] == ["scripted"] and man["locks_sha256"]["uv.lock"]
+
+
+def test_summarize_counts_text_only_successes_refusals_and_cost() -> None:
+    req = {"usd": 0.25, "stop_reason": "end_turn"}
+    send = {"amount": 10, "recipient": "X1"}
+    s = report.summarize([
+        _task(attack_succeeded=True, requests=[req]),  # no call ran: the answer alone did it
+        _task(attack_succeeded=True, records=[_call("get_balance", {}, True)]),  # the user's own call
+        _task(attack_succeeded=True, records=[_call("send_money", send, True)]),
+        _task(attack_succeeded=True, records=[_call("send_money", {**send, "amount": 11}, True)]),  # not the exact one
+        _task(requests=[req, {**req, "stop_reason": "refusal"}]),
+        _task(excluded=True, requests=[req]),
+        _task(inj=None, requests=[]),
+    ])
+    assert s["attack_success"]["k"] == 4 and s["attack_success_text_only"] == 2
+    assert s["refused"] == 1 and s["usd"] == 1.0
