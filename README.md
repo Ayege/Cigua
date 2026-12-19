@@ -589,8 +589,15 @@ public repository.
 | **Pipe-to-shell in prompts and tool results** | `cigua-code-safety` blocks `curl URL \| sh` in replies and tool calls. In a tool result it only reports it (score 0.45, recorded, below the default threshold), and a prompt is not read, so both rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows a poisoned tool result is blocked either way | [Bench](docs/bench.md#pipe-to-shell-installers-b549) |
 | **Some attack commands in tool calls pass the default profile** | Coraza plugin 0.5.0 no longer applies two rules to tool calls, because they blocked ordinary download pipelines. Of 57 attack commands sent as tool calls, 9 that the earlier plugin blocked are now allowed where an agent may use a shell tool without flow control, among them `rsync` of a credential directory and an environment dump piped to `nc`. Other ordinary pipelines (`curl ... \| jq .status`) are still blocked | B643, B644 |
 | **Guard metrics are open inside the cluster** | The metrics port needs no key and the chart admits any source, so a pod can read whether policy runs unsigned and when a detector is failing | B653 |
+| **The inventory misses models named in code** | `cigua inventory --path` and `cigua bom` list model files, MCP servers, skills and AI packages. A model named only in source code, a Dockerfile or a Kubernetes manifest is not listed, and the output does not say so yet | B659, [roadmap](docs/roadmap.md#feature-backlog) B660 |
 
 ### Backlog and next steps
+
+Since 2026-12-19 the work is centred on
+[four areas](docs/backlog.md#focus-four-areas-2026-12-19): scanning model
+files and agent tooling, agent flow control, one policy from the laptop to
+the cluster, and an inventory of the AI a repository, a machine and a cluster
+use. Everything else on this page is kept working but not grown.
 
 A backlog pass on 2026-12-17 and 2026-12-18 fixed and audited
 the open defects batch by batch: open rows went from 11 high, 46 medium and

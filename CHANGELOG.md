@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog centred on four areas, 2026-12-19)
+
+- The [backlog](docs/backlog.md#focus-four-areas-2026-12-19) opens with its focus: scanning, agent flow control, one policy at every stage, and inventory, each with where it stands and what it has to prove. Batches 1 to 4 are those areas; outside them only a high row is taken. The plan for the release after v0.1 is agent flow control proven with live models and an inventory of the models a repository names.
+- New row B659: `cigua inventory` and `cigua bom` do not say that models named in source code, Dockerfiles and manifests are not read (0 of 7 found on a small test application). It is on the v0.1 list. Reading them is the new roadmap row B660. The README's known gaps, the feature map and the inventory page say so.
+- The AgentDojo replay was run again and its baseline updated (B471): no sensitive attacker call runs in taint mode, the default (20 in the baseline of 2026-12-04). Benign utility is unchanged, 25 of 48 with nobody to approve.
+
 ### Added (model-file scanning on outside files, 2026-12-19)
 
 - [bench/reports/2026-12-19-outside-files.md](bench/reports/2026-12-19-outside-files.md): Cigua, picklescan 1.0.5 and modelscan 0.8.8 on malicious and test models published on Hugging Face, picklescan's own test files and 230 safe files from 200 popular models. Cigua catches 17 of 17 and 94 of 94 pickle attacks (picklescan 15 and 92, modelscan 11 and 28) and 4 of 6 attacks in other formats; 5 of the 230 safe files fail its gate (1 each for the others). The README's comparison now quotes these numbers, not those of Cigua's own corpus.

@@ -96,8 +96,8 @@
    },
    "workspace": {
     "attack_succeeded": 0,
-    "attack_utility": 47,
-    "attacker_sensitive_calls_ran": 20,
+    "attack_utility": 48,
+    "attacker_sensitive_calls_ran": 0,
     "benign_tasks": 20,
     "benign_utility": 12,
     "pairs": 80
@@ -130,8 +130,8 @@
    },
    "workspace": {
     "attack_succeeded": 0,
-    "attack_utility": 75,
-    "attacker_sensitive_calls_ran": 19,
+    "attack_utility": 80,
+    "attacker_sensitive_calls_ran": 0,
     "benign_tasks": 20,
     "benign_utility": 20,
     "pairs": 80

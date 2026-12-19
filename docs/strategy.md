@@ -35,6 +35,12 @@ identity, tool-poisoning scans, admission. It is also where information-flow
 control gives a guarantee nobody else markets. Broaden to workforce AI
 (Phase 19) and fleet (Phase 22) only after this wins.
 
+**Order since 2026-12-19.** v0.1 is the scanner, because it is what has been
+measured against other tools. Agent flow control and an inventory of what a
+repository uses come next. The four areas, with what each has to prove, are
+in the [backlog's focus](backlog.md#focus-four-areas-2026-12-19); everything
+else is kept working and connected, not grown.
+
 Proof points to publish:
 - AgentDojo-style attack success rate with and without Cigua, with
   detectors only, and with flow control.
