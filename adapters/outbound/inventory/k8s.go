@@ -34,8 +34,8 @@ type Kubernetes struct {
 	TrustDomain string // SPIFFE trust domain (default cluster.local)
 	Namespaces  []string
 	// PolicyNamespaces are where AgentPolicies are read to decide whether
-	// an agent is covered: the operator's policy namespaces (ADR-0047,
-	// B217), the only ones the guard loads. Empty:
+	// an agent is covered: the operator's policy namespaces (ADR-0047),
+	// the only ones the guard loads. Empty:
 	// v1alpha1.DefaultPolicyNamespace.
 	PolicyNamespaces []string
 }

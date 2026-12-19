@@ -232,7 +232,7 @@ func (s *Stream) lookBack(body []byte, ends []int) {
 // still pending, or ends the stream with an error event.
 //
 // The final pass redacts only a stream it reads as one document (a label
-// with no events, B146; one NDJSON line): one it reads as events blocks
+// with no events; one NDJSON line): one it reads as events blocks
 // instead. Nothing of such a stream was released, so the redacted body
 // goes in its place; were anything released, the stream is refused.
 func (s *Stream) finish(ctx context.Context) StreamChunk {
@@ -266,7 +266,7 @@ func (s *Stream) block(p *parsed, out Outcome) StreamChunk {
 }
 
 // framer finds where complete events end as a stream arrives, reading each
-// byte once (B68: scanning all pending bytes for every chunk cost time
+// byte once (scanning all pending bytes for every chunk would cost time
 // quadratic in the size of one event), and reads whole events.
 type framer interface {
 	// feed reads the next bytes of the stream and appends to ends the

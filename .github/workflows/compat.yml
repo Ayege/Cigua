@@ -1,7 +1,7 @@
 # Compatibility matrix (Phase 14, ADR-0038): Helm upgrade from the previous
 # release to this commit, CRD version move and rollback, on Kubernetes N-2..N
 # (job upgrade); and each component Cigua works with at N-1 and N (job
-# components, B36). Node images are the digests published with kind v0.33.0.
+# components). Node images are the digests published with kind v0.33.0.
 name: compat
 on:
   workflow_dispatch:
@@ -51,7 +51,7 @@ jobs:
           - {component: envoy-gateway, n: N-1, version: v1.9.5}
           - {component: envoy-gateway, n: N, version: v1.10.0}
           # Charts; kyverno_cosign is the cosign that release's Kyverno
-          # vendors (its go.mod), for the B176 floor check.
+          # vendors (its go.mod), for the floor check.
           - {component: kyverno, n: N-1, version: "3.9.2", kyverno_cosign: v3.1.2} # Kyverno v1.19.2
           - {component: kyverno, n: N, version: "3.10.0", kyverno_cosign: v3.1.3} # Kyverno v1.20.0
           - {component: argo, n: N-1, version: v4.0.16}

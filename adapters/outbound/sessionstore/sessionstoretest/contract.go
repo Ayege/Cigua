@@ -165,7 +165,7 @@ func PerAgent(t *testing.T, open func(t *testing.T, perAgent int) (a, b ports.Se
 	})
 }
 
-// assessPastTheBound (decided 2026-12-17: fail closed): a turn whose
+// assessPastTheBound (fail closed): a turn whose
 // session the store refuses at its identity's bound gets CG-MT-004, so the
 // profile decides it; the identity still counts its blocks across sessions
 // (CG-MT-002), another identity's turns are not touched, a live session of

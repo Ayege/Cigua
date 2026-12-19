@@ -93,8 +93,8 @@ func TestFeedbackLifecycle(t *testing.T) {
 }
 
 // A configured masking detector (Presidio) masks after the patterns. Its
-// spans are masked by Cigua; its redacted text is never stored (ADR-0046,
-// B212). When it fails, or reports a match with no span, the case is
+// spans are masked by Cigua; its redacted text is never stored (ADR-0046).
+// When it fails, or reports a match with no span, the case is
 // refused rather than stored less masked.
 func TestFeedbackMaskingDetector(t *testing.T) {
 	ctx := context.Background()

@@ -291,8 +291,8 @@ func (s *Store) List(ctx context.Context, st domain.ApprovalStatus) ([]domain.Ap
 }
 
 // Select implements ports.ApprovalSelector: one agent's approvals are
-// listed by its label, so a per-agent count never loads every ToolApproval
-// (B86). A ToolApproval written before the label existed gets it when the
+// listed by its label, so a per-agent count never loads every ToolApproval.
+// A ToolApproval without the label gets it when the
 // guard starts (LabelApprovals).
 func (s *Store) Select(ctx context.Context, q domain.ApprovalQuery) ([]domain.Approval, error) {
 	return s.selectFrom(ctx, s.Client, q)

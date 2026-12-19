@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Compatibility matrix, component axis (B36, ADR-0038 amendment of
-# 2026-12-10): one component at one version. The compat workflow runs each
+# Compatibility matrix, component axis (ADR-0038):
+# one component at one version. The compat workflow runs each
 # component at N-1 and N; the versions are in its matrix.
 #
 #   hack/e2e/components.sh COMPONENT VERSION

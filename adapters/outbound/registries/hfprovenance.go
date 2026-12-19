@@ -15,8 +15,8 @@ import (
 	"github.com/ayege/cigua/core/ports"
 )
 
-// HFProvenance is an InventorySource for models on the Hugging Face Hub
-// (B268): one model asset per reference, with who publishes it, whether it
+// HFProvenance is an InventorySource for models on the Hugging Face Hub:
+// one model asset per reference, with who publishes it, whether it
 // is gated, when it last changed and how many of its files a pickle loader
 // reads. Posture rule CG-POS-029 reads these. It asks the Hub for the
 // model-info reply the fetcher reads, with the same client, limits and

@@ -37,7 +37,7 @@ check "mtls.yaml leaves the shared header required" no "$(has $SIEM/mtls.yaml '^
 check "the mtls component loads mtls.yaml and mounts the client CA" yes "$(has $SIEM/mtls/kustomization.yaml 'value: --config=/etc/otelcol/config/mtls.yaml')"
 check "the Kubernetes manifest does not load mtls.yaml by itself" no "$(has $SIEM/kubernetes/collector.yaml 'mtls.yaml')"
 check "tls.yaml serves the receiver over TLS" yes "$(has $SIEM/tls.yaml '^      cert_file: .*\$\{env:CIGUA_SIEM_TLS_DIR')"
-# The Kubernetes manifest (B128; run on kind by siem-k8s.sh) always serves
+# The Kubernetes manifest (run on kind by siem-k8s.sh) always serves
 # TLS, and its ConfigMap holds every config a destination can name.
 check "the Kubernetes manifest loads tls.yaml" yes "$(has $SIEM/kubernetes/collector.yaml '^ +- --config=/etc/otelcol/config/tls.yaml$')"
 for f in $SIEM/*.yaml; do

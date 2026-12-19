@@ -1,5 +1,5 @@
 # Microsoft Sentinel through a Data Collection Rule, without Application
-# Insights (backlog B30). The contrib distribution has no exporter for the
+# Insights. The contrib distribution has no exporter for the
 # Logs Ingestion API (custom JSON rows into a custom table); what it does have,
 # and what Microsoft documents, is OTLP ingestion into a DCR: the core
 # `otlphttp` exporter with the contrib `azure_auth` extension

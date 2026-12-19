@@ -110,7 +110,7 @@ func jiraKeys(r io.Reader) ([]string, error) {
 }
 
 // githubKeys are the ticket keys of the issues in a GitHub issue list: the
-// one in each body, and the labels, where an issue filed before B323 holds
+// one in each body, and the labels, where an older issue holds
 // its key.
 func githubKeys(r io.Reader) ([]string, error) {
 	var reply []struct {

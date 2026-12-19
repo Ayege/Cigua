@@ -9,8 +9,8 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// The inventory reads MCP configs with the agent-config scanner's reader
-// (B133): Claude Code's per-project servers in ~/.claude.json and VS Code's
+// The inventory reads MCP configs with the agent-config scanner's reader:
+// Claude Code's per-project servers in ~/.claude.json and VS Code's
 // mcp.json with comments are listed as the scanner sees them.
 func TestFilesystemMCPServers(t *testing.T) {
 	root := t.TempDir()

@@ -141,7 +141,7 @@ type ImportedFinding struct {
 }
 
 // FindingImporter reads the findings another tool wrote in one format
-// (Phase 13, B282: SARIF 2.1.0 first). The input is untrusted: an importer
+// (Phase 13: SARIF 2.1.0 first). The input is untrusted: an importer
 // bounds what it reads (MaxImportBytes, MaxImportFindings) and refuses a
 // document it cannot read whole.
 type FindingImporter interface {

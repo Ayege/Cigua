@@ -9,8 +9,8 @@ import (
 )
 
 // TestAttestThenAdmit is the CI pre-check of ADR-0005 end to end: attest a
-// file with `cigua attest scan`, then `cigua admit` it. Before B395 every
-// artifact got a DENY with no reason, even with every attestation verified.
+// file with `cigua attest scan`, then `cigua admit` it. No
+// artifact gets a DENY with no reason when every attestation is verified.
 func TestAttestThenAdmit(t *testing.T) {
 	truePath, err := exec.LookPath("true")
 	if err != nil {

@@ -109,8 +109,8 @@ type GuardOptions struct {
 	// keys is refused.
 	SessionKeysDir string
 	// NoReasoningBinding turns off the binding of encrypted reasoning items
-	// to the agent, session and model whose reply carried them (B208,
-	// ADR-0049; on by default). ReasoningMaxItems bounds the live item
+	// to the agent, session and model whose reply carried them
+	// (ADR-0049; on by default). ReasoningMaxItems bounds the live item
 	// hashes (default 200000; past it new items are not recorded, so a
 	// request that carries them is flagged); ReasoningMaxPerAgent bounds one
 	// agent identity over all its sessions and models (default 20000);
@@ -138,8 +138,8 @@ type GuardOptions struct {
 	PlanTTL                  time.Duration
 	PlanMax, PlanMaxPerAgent int
 	// SessionMaxPerAgent bounds the live session keys of one agent identity
-	// in the memory session store (default app.DefaultSessionMaxPerAgent,
-	// B505); a shared session store is opened with the same bound.
+	// in the memory session store (default app.DefaultSessionMaxPerAgent);
+	// a shared session store is opened with the same bound.
 	SessionMaxPerAgent int
 	// FlowStores, when set, replaces process memory for flow state, plans,
 	// session features and (when it has them) A2A bindings and reasoning
@@ -149,7 +149,7 @@ type GuardOptions struct {
 	// own.
 	FlowStores *FlowStores
 	// MaxRequestBytes is the largest request the guard inspects, as
-	// received or decoded (B317; default guard.DefaultMaxRequestBytes).
+	// received or decoded (default guard.DefaultMaxRequestBytes).
 	MaxRequestBytes int64
 }
 
@@ -174,8 +174,8 @@ type SharedState struct {
 	Approvals   ports.ApprovalStore
 	Quarantines ports.QuarantineStore
 	Grants      ports.GrantStore
-	// PolicyMarks keeps the policy rollback marks every guard shares
-	// (B480); nil: each pod's own.
+	// PolicyMarks keeps the policy rollback marks every guard shares;
+	// nil: each pod's own.
 	PolicyMarks ports.PolicyMarkStore
 	// Namespace is the one the stores read and write (--state-namespace).
 	// Quarantines reads its AgentQuarantines live, so the rendered copies
@@ -665,8 +665,8 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		}
 	}
 	// A2A contexts and tasks are bound to the identity that first used
-	// them, in this replica's memory or the shared store (B209, B227,
-	// ADR-0048).
+	// them, in this replica's memory or the shared store
+	// (ADR-0048).
 	var a2a *app.A2ABindings
 	if !o.NoA2ABinding {
 		var bindings ports.A2ABindingStore = &flowstore.A2ABindings{}

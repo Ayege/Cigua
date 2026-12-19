@@ -498,8 +498,7 @@ func requestBodyResponse(out guard.Outcome) *extprocv3.ProcessingResponse {
 }
 
 // responseBodyResponse answers a buffered reply. actionHeader reports the
-// stricter of its action and the request's, as the local guard does
-// since B396.
+// stricter of its action and the request's, as the local guard does.
 func responseBodyResponse(out guard.Outcome, request domain.Action) *extprocv3.ProcessingResponse {
 	if r := refusal(out); r != nil {
 		return r

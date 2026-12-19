@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # The guard edge and gateway-set policy inputs on every shipped gateway
-# config (ADR-0042, ADR-0043; B188, B189, B162, B191, question Q2 of the
-# 2026-12-04 hardening review).
+# config (ADR-0042, ADR-0043).
 #
 # For each config, a client sends x-cigua-route: admin and x-cigua-peer:
 # trusted, and the guard must decide on the gateway's values: the route and
@@ -18,7 +17,7 @@
 # 2. Envoy Gateway on kind (deploy/gateway/envoy-gateway/gateway.yaml):
 #    a canary for Envoy Gateway issue #9726 (the client certificate reaches
 #    Envoy only when a route has a TLS backend), the old route-level
-#    RequestHeaderModifier (Q2: does the guard see the client's
+#    RequestHeaderModifier (does the guard see the client's
 #    x-cigua-route?), then the shipped config. A pod beside the gateway's
 #    proxies cannot open ext_proc without the gateway certificate.
 #

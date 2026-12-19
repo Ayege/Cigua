@@ -129,7 +129,7 @@ type Baseline struct {
 	// it; empty for a bare score that names none.
 	Library string
 	// ProbeSet is the digest of the probes a baseline report ran (empty
-	// for a bare score and for a report written before B325).
+	// for a bare score and for a report written by an older version).
 	ProbeSet string
 }
 
@@ -191,7 +191,7 @@ type AgentPolicy struct {
 	SessionKeys   []string
 	// A2ABinding is "" or A2ABindIdentity (an A2A id belongs to the
 	// identity that first used it) or A2ABindSession (to the identity and
-	// its verified session; B236).
+	// its verified session).
 	A2ABinding string
 	// A2ADelegates are the identities (SPIFFE ids or patterns within a
 	// trust domain) that may use the A2A contexts and tasks these agents

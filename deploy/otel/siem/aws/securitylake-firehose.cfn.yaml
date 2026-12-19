@@ -1,4 +1,4 @@
-# AWS side of deploy/otel/siem/securitylake-firehose.yaml (backlog B30):
+# AWS side of deploy/otel/siem/securitylake-firehose.yaml:
 #   CloudWatch Logs group  <- the collector's awscloudwatchlogs exporter
 #   subscription filter    -> Amazon Data Firehose
 #   Firehose               decompress, extract the message (the OCSF JSON),

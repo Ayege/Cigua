@@ -15,7 +15,7 @@ import (
 
 // PackageFromCommand returns the package an MCP server launch command runs,
 // read by the agent-config scanner's launch reader (app.Launches and
-// Launch.Package, B333): npx, bunx, pnpx, uvx, uv tool run and pipx run, the
+// Launch.Package): npx, bunx, pnpx, uvx, uv tool run and pipx run, the
 // package managers' runners (npm exec, pnpm dlx, yarn dlx, bun x), and any
 // of them behind cmd /c, a shell, env or PowerShell. Version is empty when
 // unpinned. It is the first of PackagesFromCommand.

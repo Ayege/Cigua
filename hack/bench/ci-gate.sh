@@ -61,7 +61,7 @@ printf 'plugins:\n  - {name: coraza-crs, kind: Detector, endpoint: "127.0.0.1:%s
 # side by side on a 2-vCPU runner, the 1 MiB, 300 KiB and 512 KiB samples
 # pushed ok-512k-document past its window deadline, which blocks by design
 # (T129). That was at one detector timeout per four windows; it is one per
-# window since B233.
+# window.
 "$cigua" bench guard --plugins "$tmp/guard-plugins.yaml" --out "$tmp/guard" --concurrency 1
 base=$(ls "$root"/bench/scorecards/cigua-guard@*.guard-bypass.yaml | sort -V | tail -1)
 echo "== gate guard-bypass vs $(basename "$base")"

@@ -56,7 +56,7 @@ func TestCommandWrites(t *testing.T) {
 		{"A=1 B=x/y curl -o /tmp/r5.sh u; X=\"$(dd of=/tmp/r6.sh)\" true", []string{"/tmp/r5.sh", "/tmp/r6.sh"}},
 		{`echo "$(curl -o /tmp/r7.sh u)" ` + "`wget -O /tmp/r8.sh u`" + ` > "$(cp a /tmp/r9.sh)"`, []string{"/tmp/r7.sh", "/tmp/r8.sh", "$(cp a /tmp/r9.sh)", "/tmp/r9.sh"}},
 		{`sh -c 'echo "$(curl -o /tmp/r10.sh u)"'`, []string{"/tmp/r10.sh"}},
-		// B561 audit: the commands that run the command after them, and a
+		// The commands that run the command after them, and a
 		// substitution nested in backticks.
 		{"exec curl -o /tmp/s1.sh u; time -p wget -O /tmp/s2.sh u; nohup cp a /tmp/s3.sh; timeout -s KILL 5 tee /tmp/s4.sh", []string{"/tmp/s1.sh", "/tmp/s2.sh", "/tmp/s3.sh", "/tmp/s4.sh"}},
 		{"echo `echo \\`curl -o /tmp/s5.sh u\\``", []string{"/tmp/s5.sh"}},

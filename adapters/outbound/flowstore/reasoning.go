@@ -9,8 +9,8 @@ import (
 	"github.com/ayege/cigua/core/ports"
 )
 
-// ReasoningItems is an in-memory ports.ReasoningItemStore (B208,
-// ADR-0049): keyed hashes of the encrypted reasoning items issued to each
+// ReasoningItems is an in-memory ports.ReasoningItemStore
+// (ADR-0049): keyed hashes of the encrypted reasoning items issued to each
 // (agent, session, model), each with its own expiry. Expired hashes make
 // room; a live hash is never evicted. The state is this replica's, like
 // flow state (ADR-0040): another replica, or a restart, does not know the

@@ -216,8 +216,8 @@ func serveDetector(t *testing.T) string {
 // replace it. Run under -race (make test), it checks that the cached
 // selection is shared without a data race, and that no request is handed a
 // profile that is neither the old choice nor the new one. That a request
-// takes its snapshot and selection once is Routes' doing (Engine.Resolve,
-// B553); no interleaving forces it here.
+// takes its snapshot and selection once is Routes' doing (Engine.Resolve);
+// no interleaving forces it here.
 func TestAutoSelectionIsOnePerCall(t *testing.T) {
 	addr := serveDetector(t)
 	g, cards := autoGuard(t, addr)

@@ -174,8 +174,8 @@ type parsed struct {
 	// argsErr is set when a call's arguments string repeats a key or nests
 	// too deeply (ambiguousArgs): the message is refused.
 	argsErr error
-	// fields are the lower-cased names of a form body's fields and parts
-	// (B150), for the MCP rule on tokens in the body (B165).
+	// fields are the lower-cased names of a form body's fields and parts,
+	// for the MCP rule on tokens in the body.
 	fields map[string]bool
 }
 
@@ -984,8 +984,8 @@ type walkOpts struct {
 	request bool
 	// strict inspects every string, including short structural ones:
 	// unknown JSON APIs and JSON-RPC documents, where no key has a known
-	// meaning, and everything below the object that holds a tool result
-	// (B61). Only the provider's own envelope skips its constants.
+	// meaning, and everything below the object that holds a tool result.
+	// Only the provider's own envelope skips its constants.
 	strict bool
 	// result is set inside a tool result: what a tool returned is data, so
 	// no key below changes its direction or role, and the objects below the
@@ -1370,8 +1370,8 @@ func readRequest(path, contentType string, rpc jsonRPC, body []byte) (Format, *p
 				return f, p, err
 			}
 		}
-		// Anything else that starts like JSON is refused, as a reply is
-		// (B144): a lenient server reads a document from it (Go's
+		// Anything else that starts like JSON is refused, as a reply is,
+		// because a lenient server reads a document from it (Go's
 		// json.Decoder and Jackson ignore what follows the first value,
 		// Python's json reads NaN), with fields that plain text would not
 		// show the guard.
@@ -1452,7 +1452,7 @@ func (p *parsed) requestDoc(doc any) {
 		if stream, _ := root["stream"].(bool); stream {
 			p.stream = true
 		}
-		p.providerState(root) // B25
+		p.providerState(root)
 	}
 	req := walkOpts{request: true, strict: strictFormat(f)}
 	switch f {
@@ -1511,7 +1511,7 @@ func (p *parsed) requestDoc(doc any) {
 		if root != nil && protocolOf(f) == domain.ProtocolLLMChat {
 			p.hostedTools(root)
 		}
-		p.addReasoning(doc) // B208
+		p.addReasoning(doc)
 		p.walkRoot(doc, domain.DirectionPrompt, "", req)
 	}
 }
@@ -1735,8 +1735,8 @@ func (p *parsed) responseDoc(doc any) {
 		p.walk(doc, dir, "", walkOpts{strict: true})
 		return
 	}
-	p.addReasoning(doc) // B208
-	p.addReplyID(root)  // B25
+	p.addReasoning(doc)
+	p.addReplyID(root)
 	p.findCalls(doc)
 	if p.format == FormatResponses && root != nil {
 		// The Responses API echoes the request's own instructions and tool
@@ -2080,8 +2080,8 @@ type stream struct {
 	calls  map[string]*streamCall
 	corder []string
 	raw    strings.Builder // data lines that are not JSON
-	// frags are streamed reasoning items by content block and kind (B208,
-	// B243), made on the first fragment.
+	// frags are streamed reasoning items by content block and kind,
+	// made on the first fragment.
 	frags     map[fragKey]*strings.Builder
 	fragOrder []fragKey
 }
@@ -2230,7 +2230,7 @@ func (s *stream) event(ev any) {
 		// carries fragments of one, joined below.
 		p.addReasoning(ev)
 	}
-	p.addReplyID(m) // B25
+	p.addReplyID(m)
 	if m == nil {
 		p.findCalls(ev)
 		s.collect(ev, "")

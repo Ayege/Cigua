@@ -26,8 +26,8 @@ type Quarantines struct {
 	// Decisions records quarantines and releases (ADR-0029). Optional.
 	Decisions *DecisionLog
 	// Audit is the Phase 20 audit log, where the Scan API records manual
-	// quarantines and releases; a release by expiry is written there too
-	// (B82). Optional.
+	// quarantines and releases; a release by expiry is written there too.
+	// Optional.
 	Audit ports.Auditor
 	// OnError is called with "list" when the shared store cannot be read
 	// (the last list read stands), with "expire" when an expired
@@ -687,8 +687,8 @@ func (q *Quarantines) Wait() {
 
 // expire is quarantined -> released by expiry, for runtime, hand-made and
 // store entries alike: the release is recorded once, as Lift does for a
-// manual one, in the decision log and in the audit log the Scan API writes
-// (B82). With a store only the replica whose Expire ended it records it. A
+// manual one, in the decision log and in the audit log the Scan API writes.
+// With a store only the replica whose Expire ended it records it. A
 // hand-made entry its owner deleted is recorded by each guard that applied
 // it, as nothing is left to mark.
 //

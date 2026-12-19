@@ -63,8 +63,8 @@ func (a *API) audited(w http.ResponseWriter, r *http.Request, actor, action, sub
 	return true
 }
 
-// statusOf maps the core's error kinds to a status, once for every use case
-// (B314). Acting on yourself is 403 on every route: the request is valid
+// statusOf maps the core's error kinds to a status, once for every use case.
+// Acting on yourself is 403 on every route: the request is valid
 // and its record exists, but the caller may not make it.
 var statusOf = map[error]int{
 	domain.ErrInvalid:   http.StatusBadRequest,

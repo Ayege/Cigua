@@ -11,7 +11,7 @@ import (
 )
 
 // cigua coverage prints the CG-POS-028 findings, most severe first, with the
-// setting and its fix (B238: sessionSource client is one of them).
+// setting and its fix (sessionSource client is one of them).
 func TestCoveragePrintsWeakSettings(t *testing.T) {
 	dir := t.TempDir()
 	cfg := `apiVersion: cigua.dev/v1alpha1

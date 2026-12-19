@@ -477,7 +477,7 @@ const (
 )
 
 // storedReasons are the reasons of an alert event that may hold a marker.
-// A failed attempt's event written before B327 ends with the bare error
+// A failed attempt's event written by an older version ends with the bare error
 // text, which could start like a marker, so that last reason is left out.
 func storedReasons(e domain.DecisionEvent) []string {
 	if e.Kind != domain.KindAlertDeliveryFailed || len(e.Reasons) == 0 || reasonValues(e, reasonError) != nil {

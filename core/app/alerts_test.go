@@ -646,7 +646,7 @@ func (f publishFunc) PublishDecisions(ctx context.Context, es ...domain.Decision
 func TestAlertErrorTextIsNotReadAsAMarker(t *testing.T) {
 	for _, tc := range []struct {
 		name, text string
-		bare       bool // stored as before B327
+		bare       bool // stored by an older version
 	}{
 		{"delivered", "delivered: jira", false},
 		{"failed", "failed: jira", false},

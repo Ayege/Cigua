@@ -337,8 +337,8 @@ func (r record) sessionContext() []string {
 	if s, ok := parentOrigins[r.str("parent_source")]; ok {
 		out = append(out, s)
 	}
-	// The parent a call named and the root session of a signed claim
-	// (B303): their ids are client-supplied, so quoted and bounded. The
+	// The parent a call named and the root session of a signed claim:
+	// their ids are client-supplied, so quoted and bounded. The
 	// recorded event keeps no more of the chain than these.
 	if ps := r.str("parent_session"); ps != "" {
 		line := "Parent: session " + boundedQuote(ps)
@@ -363,7 +363,7 @@ func (r record) sessionContext() []string {
 
 // provenanceLabels explain an inspection's recorded label (the values of
 // core/domain/flow.go). Only the core names the label type, so an adapter
-// reads the recorded strings (ADR-0016, amendment of 2026-12-04).
+// reads the recorded strings (ADR-0016).
 var provenanceLabels = map[string]string{
 	"untrusted": "The content was labeled untrusted (a tool result, retrieved text, a file, another agent or extracted media): its values taint later tool calls in this session.",
 	"user":      "The content was labeled user input: its values explain later tool calls.",

@@ -424,7 +424,7 @@ type ToolRule struct {
 // AgentPolicySpec is zero-trust tool-call policy for agent identities.
 type AgentPolicySpec struct {
 	// Agents are SPIFFE ids or patterns: "*", "spiffe://*", or a SPIFFE id
-	// followed by "*" or "/*" (a glob only at the end; B192).
+	// followed by "*" or "/*" (a glob only at the end).
 	// +kubebuilder:validation:MinItems=1
 	// +kubebuilder:validation:MaxItems=256
 	// +kubebuilder:validation:items:MaxLength=2048

@@ -111,8 +111,8 @@ func TestTicketingChannels(t *testing.T) {
 
 // The GitHub lookup reads the issues labelled cigua updated since shortly
 // before the firing, page by page on the channel's own host, and counts an
-// issue whose body carries the key, or, filed before B323, whose label is
-// the key.
+// issue whose body carries the key, or whose label is
+// the key (an older issue).
 func TestGitHubLookupReadsBodiesPageByPage(t *testing.T) {
 	key := ticketKey("gh", testAlert.DedupKey)
 	var elsewhere atomic.Int32

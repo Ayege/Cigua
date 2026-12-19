@@ -78,7 +78,7 @@ func TestSharedGrantLedger(t *testing.T) {
 	}
 }
 
-// legacyDown fails reads of one counter: the one a grant wrote before B478.
+// legacyDown fails reads of one counter: the one a grant wrote in an older version.
 type legacyDown struct {
 	*fakes.Grants
 	id string

@@ -375,7 +375,7 @@ export interface QuarantineRequest {
 export interface Readiness {
   /** `ready`, or `not_ready` (with `reason`). */
   status: "ready" | "not_ready";
-  /** Why the process is not ready, from a fixed list. `draining` from SIGTERM (B554). */
+  /** Why the process is not ready, from a fixed list. `draining` from SIGTERM. */
   reason?: "draining";
 }
 

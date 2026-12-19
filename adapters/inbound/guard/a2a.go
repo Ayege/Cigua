@@ -14,8 +14,8 @@ import (
 // inter-agent communication (OWASP ASI07).
 const IDA2ABinding = "CG-AG-005"
 
-// a2aMethods are the A2A JSON-RPC methods: 1.0.0 (a2a-protocol.org, §9.4,
-// read 2026-12-07) and 0.3.0 (§7, read 2026-12-08), whose
+// a2aMethods are the A2A JSON-RPC methods: 1.0.0 (a2a-protocol.org, §9.4)
+// and 0.3.0 (§7), whose
 // "tasks/pushNotificationConfig/" methods a2aPushConfig names. MCP
 // 2025-11-25 also defines tasks/get and tasks/cancel (with tasks/result and
 // tasks/list, which A2A 0.3 does not): isA2AMessage tells those two apart.
@@ -90,7 +90,7 @@ func a2aTaskIDMethod(method string) bool {
 // a2aIDs adds the context and task ids an A2A object names. A2A 1.0 JSON
 // uses camelCase, but ProtoJSON parsers "are required to accept both the
 // converted lowerCamelCase name and the proto field name"
-// (protobuf.dev/programming-guides/json, read 2026-12-07), so a server
+// (protobuf.dev/programming-guides/json), so a server
 // may read context_id and task_id too.
 func a2aIDs(refs []domain.A2ARef, o map[string]any) []domain.A2ARef {
 	add := func(k domain.A2ARefKind, v any) {
@@ -184,7 +184,7 @@ func a2aListedRefs(m map[string]any) []domain.A2ARef {
 
 // a2aCaller is whom an exchange's A2A ids are bound to: the caller's
 // identity, and its session too under AgentPolicy a2aBinding: session
-// (B236), in the exchange m names in direction d.
+// in the exchange m names in direction d.
 func (e *Engine) a2aCaller(m Meta, d domain.Direction) app.A2ACaller {
 	pol, ok := e.agentPolicy(m.Agent)
 	return app.A2ACaller{Agent: m.Agent, Session: m.Session, PerSession: ok && pol.A2ABinding == domain.A2ABindSession,

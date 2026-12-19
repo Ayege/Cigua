@@ -402,8 +402,8 @@ func withProfileAttributes(p domain.Profile, attrs map[string]string) map[string
 // threshold never fires without report_floor.
 const DefaultReportFloor = 0.5
 
-// reportFloor is the lowest score p needs its detectors to report (B27,
-// B504): the session floor, when sessions are on, and the threshold of each
+// reportFloor is the lowest score p needs its detectors to report:
+// the session floor, when sessions are on, and the threshold of each
 // enabled rule below DefaultReportFloor. A threshold that is not a number in
 // [0, 1] is left out; with none of them below the default floor nothing is
 // sent, so a profile of ordinary thresholds costs nothing.

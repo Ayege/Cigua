@@ -14,8 +14,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-// The guard's registry gets the approval and flow metrics of real tool calls
-// (B248): a call before any untrusted content is clear; one driven by a tool
+// The guard's registry gets the approval and flow metrics of real tool calls:
+// a call before any untrusted content is clear; one driven by a tool
 // result is a flow hit and asks for one approval, and retried asks nothing
 // new; a human's decision observes how long the approval waited.
 func TestGuardCountsApprovalsAndFlowChecks(t *testing.T) {

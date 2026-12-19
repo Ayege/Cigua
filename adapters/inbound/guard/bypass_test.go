@@ -342,8 +342,8 @@ func stringLeaves(v any) []string {
 }
 
 // whatwgEvents reads an event stream the way a WHATWG client does ("Server-
-// sent events", HTML Living Standard, sections 9.2.5 and 9.2.6, last updated
-// 2026-12-05, read 2026-12-07): lines end at CRLF, LF
+// sent events", HTML Living Standard, sections 9.2.5 and 9.2.6):
+// lines end at CRLF, LF
 // or CR; one leading BOM is skipped; an empty line dispatches the data
 // buffer; "field: value" with one leading space dropped, a line without a
 // colon is a field with an empty value; data values are joined with LF; an

@@ -392,7 +392,7 @@ type toolReq struct {
 	// ParentSession (and ParentAgent, default the agent itself) name the
 	// task that started this one: its flow state counts for this call where
 	// app.SessionIdentity.Resolve accepts it (a signed claim's act takes
-	// its place; B235). The key must be allowed to act for the parent agent
+	// its place). The key must be allowed to act for the parent agent
 	// too.
 	ParentAgent   string `json:"parent_agent"`
 	ParentSession string `json:"parent_session"`
@@ -699,8 +699,8 @@ func (a *API) submitPlan(w http.ResponseWriter, r *http.Request) {
 		// replaces.
 		replacedBy, sess.ID = by, in.Session
 	} else {
-		// The agent's plan takes its session as a call does (ADR-0044,
-		// B235): a signed claim or the key's task binding, the body's
+		// The agent's plan takes its session as a call does (ADR-0044):
+		// a signed claim or the key's task binding, the body's
 		// session only under sessionSource: client. A plan needs one.
 		var ok bool
 		if sess, ok = a.session(w, r, in.Agent, app.SessionSources{Client: in.Session}); !ok {

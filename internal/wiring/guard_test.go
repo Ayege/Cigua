@@ -87,9 +87,9 @@ func TestReloadSwapsConfigWithoutRace(t *testing.T) {
 	}
 }
 
-// B192 at match: a request identity that is not a valid SPIFFE id takes no
-// AgentPolicy, not even one for "*". Before, "" and dot-segment, mixed-case
-// or percent-encoded variants matched the glob.
+// At match: a request identity that is not a valid SPIFFE id takes no
+// AgentPolicy, not even one for "*". "" and dot-segment, mixed-case
+// or percent-encoded variants never match the glob.
 func TestAgentPolicyMatchesOnlyValidSPIFFEIDs(t *testing.T) {
 	dir := t.TempDir()
 	y := "apiVersion: cigua.dev/v1beta1\nkind: AgentPolicy\nmetadata: {name: support}\nspec:\n  agents: [\"spiffe://acme.dev/ns/support/*\"]\n" +
@@ -121,7 +121,7 @@ func TestAgentPolicyMatchesOnlyValidSPIFFEIDs(t *testing.T) {
 	}
 }
 
-// B192 at match, A2A: a peer that is not a valid SPIFFE id is no allowed
+// At match, A2A: a peer that is not a valid SPIFFE id is no allowed
 // peer, even when allowedPeers' glob would match its text. Real Rego bundle.
 func TestA2APeerMustBeAValidSPIFFEID(t *testing.T) {
 	dir := t.TempDir()

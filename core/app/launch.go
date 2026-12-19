@@ -16,8 +16,8 @@ import (
 // inventory lists. It unwraps the launchers an MCP server's command goes
 // through, so the checks see the command that actually runs: npm's Windows
 // shims (npx.cmd), cmd /c and /k, sh -c and its relatives, PowerShell
-// -Command and env, PowerShell -EncodedCommand, sudo and doas
-// (B244), and the package managers' own runners: npm exec, pnpm dlx, yarn
+// -Command and env, PowerShell -EncodedCommand, sudo and doas,
+// and the package managers' own runners: npm exec, pnpm dlx, yarn
 // dlx and bun x, and their create commands: npm init and create,
 // pnpm create, yarn create and bun create, and the commands that run
 // the command after them: exec, command, time, coproc, nohup, nice, timeout,
@@ -73,8 +73,8 @@ func CommandName(cmd string) string {
 // split at its operators (&&, ||, &, |, ;). A command that is not a known
 // launcher, or a launcher whose command line cannot be found, is returned
 // as itself. A command line a shell runs (sh -c, cmd /c, PowerShell
-// -Command, npx -c) is read as the flow reader reads one (shellwrites.go,
-// B561): past the reserved words and assignments before a command (if,
+// -Command, npx -c) is read as the flow reader reads one (shellwrites.go):
+// past the reserved words and assignments before a command (if,
 // then, do, {, A=1), and into its command substitutions ($(...), `...`,
 // also double-quoted). whole is false when the line has more commands than
 // maxLaunches or nests more launchers than maxUnwrapDepth: the launches
@@ -231,7 +231,7 @@ func flattenWords(args []string) (words []string, whole bool) {
 }
 
 // pwshAssigned drops a PowerShell assignment before the command whose
-// output it takes ($x = npx ..., $env:X += npx ..., $x=npx ...; B561 audit).
+// output it takes ($x = npx ..., $env:X += npx ..., $x=npx ...).
 // In a POSIX shell $x = npx runs the command $x names, so npx is read there
 // too, the safe way.
 func pwshAssigned(words []string) []string {

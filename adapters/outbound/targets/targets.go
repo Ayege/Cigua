@@ -47,8 +47,8 @@ func (o Options) client() *http.Client {
 		t = 60 * time.Second
 	}
 	// Redirects are not followed: Go would turn the POST into a GET and send
-	// custom key headers (api-key, x-api-key, x-goog-api-key) to the new host
-	// (B72). A redirect makes the target unusable instead (postSigned).
+	// custom key headers (api-key, x-api-key, x-goog-api-key) to the new host.
+	// A redirect makes the target unusable instead (postSigned).
 	return &http.Client{Timeout: t, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 

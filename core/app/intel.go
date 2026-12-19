@@ -22,13 +22,13 @@ const (
 	PropMaliciousID = "malicious_advisories"
 	// PropAlsoPackages lists the other packages an asset may run when its
 	// command reads more than one way (an MCP launch with a runner flag the
-	// table lacks: npx --fetch-retries 3 pkg runs 3 or pkg, B419 audit), as
+	// table lacks: npx --fetch-retries 3 pkg runs 3 or pkg), as
 	// space-separated ecosystem:name or ecosystem:name@version. They are
 	// matched against advisories as the asset's package is.
 	PropAlsoPackages = "also_packages"
 	// PropLaunchUnread is "true" on an MCP server whose launch line has more
-	// commands or launchers than the launch reader follows (app.Launches,
-	// B561): the packages listed are not all it runs.
+	// commands or launchers than the launch reader follows (app.Launches):
+	// the packages listed are not all it runs.
 	PropLaunchUnread = "launch_unread"
 )
 

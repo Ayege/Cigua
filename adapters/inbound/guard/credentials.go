@@ -141,7 +141,7 @@ func dropAgentCredentials(out *Outcome) {
 // parts of a presigned AWS, Azure or Google URL. Each header in
 // agentCredentialHeaders that an API also reads from the query is here
 // under that name: Google APIs read `oauth_token` beside `access_token`
-// (Gemini's discovery document, read 2026-12-08), Azure API Management
+// (Gemini's discovery document), Azure API Management
 // reads `subscription-key`.
 var queryCredentials = map[string]bool{
 	"key": true, "api_key": true, "apikey": true, "api-key": true, "x-api-key": true, "x-goog-api-key": true,

@@ -60,8 +60,8 @@ func (in Input) untrusted() bool {
 }
 
 // trusted reports system instructions, which read like an attack to an
-// injection filter. Untrusted content in a system message is not trusted
-// (B97), as the guard labels it; a caller that sends no label is read by
+// injection filter. Untrusted content in a system message is not trusted,
+// as the guard labels it; a caller that sends no label is read by
 // its role.
 func (in Input) trusted() bool {
 	return !in.untrusted() && (in.Provenance == "trusted" || in.Provenance == "" && in.Role == "system")

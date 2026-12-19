@@ -44,8 +44,8 @@ func (r *rolling) Detect(_ context.Context, _ *pluginv1.DetectRequest) (*pluginv
 // offLive is the context of the calls that wait for a restarted plugin. They
 // are outside plugin health: a call that reaches the plugin while it is down
 // would count against it, and after five the plugin is degraded for 30
-// seconds, longer than these tests wait (the first run on a GitHub runner,
-// 2026-12-18, where the reconnect is slower than on a laptop).
+// seconds, longer than these tests wait (on a GitHub runner,
+// where the reconnect is slower than on a laptop).
 var offLive = ports.WithoutHealth(context.Background())
 
 // listenAt serves r on addr (a free port when addr is empty) and returns the

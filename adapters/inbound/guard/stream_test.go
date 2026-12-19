@@ -417,8 +417,8 @@ func TestNDJSONFramer(t *testing.T) {
 }
 
 // A stream the final pass reads as one document (a label with no events,
-// B146; one NDJSON line) and redacts goes out redacted. No window released
-// any of it, and the final pass used to release it whole, unredacted.
+// one NDJSON line) and redacts goes out redacted. No window released
+// any of it, and the final pass must not release it whole, unredacted.
 func TestStreamFinalPassRedactsADocument(t *testing.T) {
 	for name, c := range map[string]struct {
 		f        Format
@@ -589,8 +589,8 @@ func TestStreamWindowedOversizeIsRefused(t *testing.T) {
 	}
 }
 
-// BenchmarkStreamLargeEvent writes one 1 MiB SSE event in 1 KiB chunks
-// (B68): finding where events end must not read the pending bytes again
+// BenchmarkStreamLargeEvent writes one 1 MiB SSE event in 1 KiB chunks:
+// finding where events end must not read the pending bytes again
 // for every chunk.
 func BenchmarkStreamLargeEvent(b *testing.B) {
 	e, _ := newEngine(b)

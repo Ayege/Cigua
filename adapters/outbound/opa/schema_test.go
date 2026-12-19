@@ -43,7 +43,7 @@ func TestSchemasMatchTypes(t *testing.T) {
 
 // The type checker rejects a rule that reads an input field the schema
 // does not have, in every package with a typed input: the Rego side cannot
-// drift from the Go side unnoticed (B140 for admission and the gates).
+// drift from the Go side unnoticed.
 func TestTypeCheckRejectsUnknownInputField(t *testing.T) {
 	ss, err := loadSchemas()
 	if err != nil {

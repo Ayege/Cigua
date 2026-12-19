@@ -152,7 +152,7 @@ func TestCoverageInputsSeparateAnsweringFromConfigured(t *testing.T) {
 	}
 }
 
-// B452 end to end: with a scorecard that meets target, the review rates the
+// End to end: with a scorecard that meets target, the review rates the
 // id covered when the plugin answers, and configured only, with a CG-POS-021
 // finding, when it does not.
 func TestReviewRatesAnAnsweringPluginCoveredAndADownOneConfigured(t *testing.T) {

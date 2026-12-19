@@ -17,7 +17,7 @@ import (
 // hidden reasoning as an encrypted value the client sends back; research
 // shows such values can be swapped between sessions, users and models of one
 // provider, so a weaker model decrypts and prints a stronger one's
-// reasoning (arXiv 2608.09867, 2026-08-10). The provider is where the
+// reasoning (arXiv 2608.09867). The provider is where the
 // binding belongs; the guard is the only place a deployment can add it.
 // The state is behind ports.ReasoningItemStore (ADR-0040).
 type ReasoningBindings struct {

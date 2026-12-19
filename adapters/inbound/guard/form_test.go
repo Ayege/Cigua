@@ -361,8 +361,8 @@ func wide(s string, width int, big, bom bool) string {
 	return string(b)
 }
 
-// wideEncoding is the one reading of the encoding for requests (wideText,
-// B361) and replies (claimsJSON): json.detect_encoding's table, with
+// wideEncoding is the one reading of the encoding for requests (wideText)
+// and replies (claimsJSON): json.detect_encoding's table, with
 // Jackson's reading of a body of two or three bytes.
 func TestWideEncoding(t *testing.T) {
 	for _, c := range []struct {

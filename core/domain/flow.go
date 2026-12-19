@@ -25,7 +25,7 @@ type ToolClass struct {
 	// WritesTo names the arguments that hold a location the tool writes (a
 	// file path, a key): when such a call carries untrusted values, the
 	// location becomes an untrusted value of the session (ADR-0016
-	// amendment 5, B207).
+	// amendment 5).
 	WritesTo []string
 }
 
@@ -57,8 +57,8 @@ const (
 // prose argument that explained mode does not require to be explained; it
 // falls back to taint matching, and numbers are never exempt.
 // ArgExplainRequired marks an argument that must be explained in taint mode
-// too, so a value the model computed after untrusted content holds the call
-// (B469); it wins over an exemption.
+// too, so a value the model computed after untrusted content holds the call.
+// It wins over an exemption.
 const (
 	ArgExplainExempt   = "exempt"
 	ArgExplainRequired = "required"

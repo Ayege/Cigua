@@ -926,7 +926,7 @@ func TestServerOptionsTakeAWholeBufferedBody(t *testing.T) {
 }
 
 // The reply's x-cigua-action is the stricter of the request's and the
-// reply's actions, as the local guard sets it since B396; a request-side
+// reply's actions, as the local guard sets it; a request-side
 // rewrite never sends the header upstream.
 func TestActionHeaderIsTheStricterOfBothLegs(t *testing.T) {
 	cat, _ := domain.NewCatalog([]domain.CatalogEntry{

@@ -507,7 +507,7 @@ type QuarantineRequest struct {
 type Readiness struct {
 	// `ready`, or `not_ready` (with `reason`).
 	Status string `json:"status"`
-	// Why the process is not ready, from a fixed list. `draining` from SIGTERM (B554).
+	// Why the process is not ready, from a fixed list. `draining` from SIGTERM.
 	Reason string `json:"reason,omitempty"`
 }
 

@@ -39,7 +39,7 @@ import (
 const (
 	// maxBytes bounds what is read; the backlog is about 130 KiB.
 	maxBytes = 4 << 20
-	// gateFrom is the first row number the intake rule of 2026-12-17 applies
+	// gateFrom is the first row number the intake rule applies
 	// to: from here on a row is high or medium. Lower rows predate the rule.
 	gateFrom = 558
 	// batchRows is how many rows one prompt gets unless the caller says.

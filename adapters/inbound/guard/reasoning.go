@@ -9,34 +9,34 @@ import (
 )
 
 // IDReasoningReplay is the catalog id for an encrypted reasoning item the
-// guard did not issue to the request's agent, session and model (B208,
-// ADR-0049).
+// guard did not issue to the request's agent, session and model
+// (ADR-0049).
 const IDReasoningReplay = "CG-AG-009"
 
 // Encrypted reasoning items, as the providers document them:
 //   - OpenAI Responses: an output or input item {"type": "reasoning", ...,
 //     "encrypted_content": "..."}, returned when store is false or under
-//     Zero Data Retention (developers.openai.com/api/docs/guides/reasoning,
-//     read 2026-12-07); streamed whole in the events that carry an item or
+//     Zero Data Retention (developers.openai.com/api/docs/guides/reasoning);
+//     streamed whole in the events that carry an item or
 //     the response.
 //   - Anthropic Messages: {"type": "thinking", "thinking", "signature"} and
 //     {"type": "redacted_thinking", "data"} content blocks, passed back
 //     unmodified; in a stream the signature arrives as a signature_delta
 //     just before content_block_stop
-//     (platform.claude.com/docs/en/build-with-claude/thinking, read
-//     2026-12-07). The same block shapes on Bedrock InvokeModel and Vertex
+//     (platform.claude.com/docs/en/build-with-claude/thinking).
+//     The same block shapes on Bedrock InvokeModel and Vertex
 //     are read the same way.
 //   - Gemini generateContent: a content part's "thoughtSignature", "an
 //     opaque signature for the thought so it can be reused in subsequent
-//     requests" (aistudio.google.com/api-reference, Part, read
-//     2026-12-10); whole in each streamed chunk. A proto3 JSON parser also
+//     requests" (aistudio.google.com/api-reference, Part);
+//     whole in each streamed chunk. A proto3 JSON parser also
 //     accepts the proto field name, thought_signature (protobuf.dev JSON
 //     mapping), so a request is read under both.
 //   - Gemini's OpenAI-compatible Chat Completions endpoint: on each
 //     tool_calls entry of a reply, a stream delta and the history a request
-//     sends back, at extra_content.google.thought_signature (B477; the
+//     sends back, at extra_content.google.thought_signature (the
 //     Chat Completions examples at docs.cloud.google.com/gemini-enterprise-
-//     agent-platform/models/thinking/thought-signatures, read 2026-12-17;
+//     agent-platform/models/thinking/thought-signatures;
 //     ai.google.dev/gemini-api/docs/openai only says Gemini 3 supports
 //     them there). The path comes from that one page, read through a fetch
 //     summary, not from a live call; the page says nothing of streaming, so
@@ -51,8 +51,8 @@ const IDReasoningReplay = "CG-AG-009"
 //     block, "encrypted by the model provider"; ConverseStream sends a
 //     ReasoningContentBlockDelta of text, signature or redactedContent
 //     per contentBlockIndex (docs.aws.amazon.com/bedrock/latest/APIReference,
-//     ReasoningContentBlock and ReasoningContentBlockDelta, read
-//     2026-12-10), joined per block here.
+//     ReasoningContentBlock and ReasoningContentBlockDelta),
+//     joined per block here.
 
 // typedItems are the item fields of an object, by its "type".
 var typedItems = map[string]struct {

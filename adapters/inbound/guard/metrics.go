@@ -85,7 +85,7 @@ type Metrics struct {
 	FlowChecks *prometheus.CounterVec
 	// ApprovalsRequested counts the approvals requested for tool calls, and
 	// ToolCallSessions the sessions the guard decided tool calls in, each
-	// once (across replicas with a shared flow store, B454; otherwise once
+	// once (across replicas with a shared flow store; otherwise once
 	// per replica); the first over the second is approvals per session.
 	ApprovalsRequested prometheus.Counter
 	ToolCallSessions   prometheus.Counter

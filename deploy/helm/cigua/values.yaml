@@ -14,7 +14,7 @@ operator:
   leaderElect: true
   # Each run discovers AI assets and publishes their posture, and the
   # coverage gaps and weak settings of the policy objects (rated with the
-  # guards' plugins file when guard.enabled, B308), as PolicyReports.
+  # guards' plugins file when guard.enabled), as PolicyReports.
   inventoryInterval: 5m
   trustDomain: cluster.local
   # Namespaces whose SecurityProfiles, GatewayPolicies, AgentPolicies,
@@ -22,8 +22,8 @@ operator:
   # the release namespace only. Objects elsewhere are ignored, so list a
   # namespace here only if everyone who can create Cigua objects in it may
   # set policy for every agent. The operator and the console read these
-  # kinds from here only, through a Role the chart creates in each namespace
-  # (B217): each one must exist before the install.
+  # kinds from here only, through a Role the chart creates in each namespace:
+  # each one must exist before the install.
   policyNamespaces: []
   # Namespaces where RedTeamCampaigns run (ADR-0051). Empty: the release
   # namespace only. A campaign elsewhere never runs: it gets a Warning event
@@ -74,8 +74,8 @@ guard:
   # 2.14 or later with JetStream on three servers; the guard creates the
   # buckets (file storage, `replicas` copies, allow_direct off), so its NATS
   # user needs JetStream API access to KV_<bucket>, KV_<bucket>-plans,
-  # KV_<bucket>-a2a (since 2026-12-10), KV_<bucket>-reasoning (since
-  # 2026-12-11, B227) and KV_<bucket>-sessions (since 2026-12-10).
+  # KV_<bucket>-a2a, KV_<bucket>-reasoning
+  # and KV_<bucket>-sessions.
   # Session records carry their own TTL; session store errors fail open
   # (the turn is decided on its own).
   # Every write is compare-and-swap, so records from two replicas union;
@@ -138,10 +138,10 @@ guard:
   # holds several base64 images. Envoy refuses a body past its own request
   # body buffer limit before the guard sees it: the shipped gateway configs
   # set it to 33554432 (Envoy Gateway BackendTrafficPolicy requestBuffer,
-  # Envoy request_body_buffer_limit; B434), and the install notes warn when
+  # Envoy request_body_buffer_limit), and the install notes warn when
   # this value is larger.
   maxRequestBytes: 33554432
-  # Shutdown (-drain-delay, -grace; B352). On SIGTERM the guard reports
+  # Shutdown (-drain-delay, -grace). On SIGTERM the guard reports
   # NOT_SERVING and keeps answering ext_proc, the Scan API and metrics for
   # delaySeconds, while the gateway and the Service drop the pod. Then it
   # refuses new calls and lets the calls in flight finish for up to
@@ -158,8 +158,8 @@ guard:
   # kubernetes (every replica shares state).
   autoscaling: {enabled: false, minReplicas: 2, maxReplicas: 10, cpuUtilization: 70}
   # Header the gateway sets from authenticated identity (JWT
-  # claimToHeaders), e.g. x-cigua-agent. Off by default (B190, maintainer
-  # decision 2026-12-07): callers are identified by mTLS
+  # claimToHeaders), e.g. x-cigua-agent. Off by default:
+  # callers are identified by mTLS
   # (x-forwarded-client-cert). Set it only when the gateway overwrites the
   # header on every request, including requests whose token lacks the
   # claim. Envoy Gateway's claimToHeaders needs Envoy 1.40.0 or later
@@ -283,15 +283,15 @@ guard:
   # the Helm values; the guard refuses an Authorization header next to URL
   # credentials. Needs guard.sink: the headers never go to the store.
   sinkHeaders: {}
-  # The CA that signs an https guard.sink's certificate, when it is your own
-  # (B128): the images trust only public CAs. One of secret or configMap, and
+  # The CA that signs an https guard.sink's certificate, when it is your own:
+  # the images trust only public CAs. One of secret or configMap, and
   # the key holding the PEM bundle (default ca.crt), e.g. for the collector in
   # deploy/otel/siem/kubernetes: {configMap: cigua-siem-ca, key: ca.crt}. The
   # guard checks the sink's host name against the certificate and re-reads the
   # bundle on every new connection, so a rotated CA needs no restart.
   sinkCA: {}
   # Client certificate for an https sink that requires one (mTLS on the SIEM
-  # collector's receiver, deploy/otel/siem/mtls.yaml; B370): {secret: NAME},
+  # collector's receiver, deploy/otel/siem/mtls.yaml): {secret: NAME},
   # a Secret with tls.crt and tls.key (a cert-manager Certificate's), mounted
   # read-only and read again for each connection. Needs sinkCA. The worker
   # and the bench job have their own, as with sinkHeaders.

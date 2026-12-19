@@ -37,8 +37,8 @@ type QuarantineReconciler struct {
 	TrustDomain string
 	Recorder    events.EventRecorder // optional
 	Now         func() time.Time
-	// PolicyNamespaces are the namespaces whose AgentQuarantines count
-	// (B193); empty means DefaultPolicyNamespace. The pods they label may
+	// PolicyNamespaces are the namespaces whose AgentQuarantines count;
+	// empty means DefaultPolicyNamespace. The pods they label may
 	// be in any namespace.
 	PolicyNamespaces []string
 }

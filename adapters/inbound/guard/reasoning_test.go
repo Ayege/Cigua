@@ -16,14 +16,14 @@ import (
 	"github.com/ayege/cigua/core/ports/fakes"
 )
 
-// Encrypted reasoning items as the providers document them (read
-// 2026-12-07): an OpenAI Responses item {"type":"reasoning", ...,
+// Encrypted reasoning items as the providers document them:
+// an OpenAI Responses item {"type":"reasoning", ...,
 // "encrypted_content"} (developers.openai.com/api/docs/guides/reasoning),
 // an Anthropic {"type":"thinking","thinking","signature"} block, a
 // {"type":"redacted_thinking","data"} block, and in an Anthropic stream a
 // signature_delta just before content_block_stop
-// (platform.claude.com/docs/en/build-with-claude/thinking). Read
-// 2026-12-10: a Gemini Part's "thoughtSignature" (aistudio.google.com
+// (platform.claude.com/docs/en/build-with-claude/thinking). Also
+// a Gemini Part's "thoughtSignature" (aistudio.google.com
 // api-reference, Part), and a Bedrock Converse ReasoningContentBlock
 // (reasoningText {text, signature} or redactedContent), streamed as a
 // ReasoningContentBlockDelta of text, signature or redactedContent
@@ -352,7 +352,7 @@ func TestReasoningStoreErrors(t *testing.T) {
 // extra_content.google.thought_signature, in a reply, a stream chunk and
 // the history a request sends back (docs.cloud.google.com/gemini-enterprise-
 // agent-platform/models/thinking/thought-signatures, Chat Completions
-// examples, read 2026-12-17). It is the same Gemini item as the native
+// examples). It is the same Gemini item as the native
 // shape, so one issued by either shape is known to the other.
 func TestReasoningItemsGeminiOpenAICompat(t *testing.T) {
 	gm := func(v string) domain.ReasoningItem {

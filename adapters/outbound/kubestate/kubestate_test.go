@@ -507,7 +507,7 @@ func TestExpiredQuarantineIsReleasedAndDeleted(t *testing.T) {
 }
 
 // Expire deletes only an expired entry the guard wrote: never a renewed one,
-// never a resource made by hand (B81 marks that one, below).
+// never a resource made by hand (a test below marks that one).
 func TestExpireKeepsLiveAndHandMadeQuarantines(t *testing.T) {
 	st := newStore(t)
 	ctx := context.Background()
@@ -631,8 +631,8 @@ func listings(t *testing.T) (*Store, *[]string) {
 	return st, &selectors
 }
 
-// The shared store filters approvals in place and removes finished ones
-// (B86): one agent's approvals are read by label, not by loading every
+// The shared store filters approvals in place and removes finished ones:
+// one agent's approvals are read by label, not by loading every
 // ToolApproval, and the use case's retention deletes the resources.
 func TestApprovalSelectAndPruneOnSharedStore(t *testing.T) {
 	st, selectors := listings(t)

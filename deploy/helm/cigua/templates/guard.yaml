@@ -113,7 +113,7 @@ spec:
     spec:
       serviceAccountName: cigua-guard
       # The drain, then queued playbook actions and quarantine releases (up
-      # to 10s each, B84) and closing the stores (guard.drain).
+      # to 10s each) and closing the stores (guard.drain).
       terminationGracePeriodSeconds: {{ add (int $drain.delaySeconds) (int $drain.graceSeconds) 25 }}
       {{- if $audit.volume }}
       # The audit volume is written as the image's user.

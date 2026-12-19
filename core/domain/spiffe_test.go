@@ -6,7 +6,7 @@ import (
 )
 
 // The cases follow the SPIFFE ID standard (spiffe/spiffe
-// standards/SPIFFE-ID.md, sections 2 to 2.3), B192.
+// standards/SPIFFE-ID.md, sections 2 to 2.3).
 func TestValidateSPIFFEID(t *testing.T) {
 	long := "spiffe://td/" + strings.Repeat("a", 2048-len("spiffe://td/"))
 	for _, c := range []struct {

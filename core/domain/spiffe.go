@@ -23,7 +23,7 @@ const (
 // lower case; a non-empty trust domain of [a-z0-9.-_] with no userinfo or
 // port; an optional path whose segments are [a-zA-Z0-9.-_], with no empty,
 // "." or ".." segment and no trailing "/"; no percent-encoding, query or
-// fragment (none of their characters is allowed). B192: an id that differs
+// fragment (none of their characters is allowed). An id that differs
 // only in case, dot segments or encoding must not match a policy written
 // for another id.
 func ValidateSPIFFEID(id string) error {
@@ -154,8 +154,8 @@ func PatternIsWholeTrustDomain(p string) bool {
 }
 
 // AgentMatches reports whether pattern matches id, an agent identity. An
-// identity that is not a valid SPIFFE id matches no pattern, not even "*"
-// (B192): an empty, mixed-case, dot-segment or percent-encoded identity
+// identity that is not a valid SPIFFE id matches no pattern, not even "*":
+// an empty, mixed-case, dot-segment or percent-encoded identity
 // never takes another identity's policy.
 func AgentMatches(pattern, id string) bool {
 	return ValidSPIFFEID(id) && GlobMatch(pattern, id)

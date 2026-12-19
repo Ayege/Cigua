@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The guard's NetworkPolicy (T9): ext_proc only from the gateway's
 # proxies, the Scan API narrowed when scanAPIFrom is set, and no render with
-# an empty extprocFrom, and the Istio ambient allowances (B428: HBONE 15008
+# an empty extprocFrom, and the Istio ambient allowances (HBONE 15008
 # and the kubelet's probe address, off by default). Needs helm and python3.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

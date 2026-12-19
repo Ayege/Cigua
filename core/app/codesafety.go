@@ -611,7 +611,7 @@ var (
 )
 
 // wordSpans splits free text into words at breaks, and returns their byte
-// spans, so a finding can point at the bytes it read (B381: one tokenizer
+// spans, so a finding can point at the bytes it read (one tokenizer
 // for code safety and the package guard).
 func wordSpans(s string, breaks *wordBreaks) [][2]int {
 	var out [][2]int

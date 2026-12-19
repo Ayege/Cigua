@@ -23,8 +23,8 @@ const (
 )
 
 // InspectParts is Inspect for the strings of one structured value, such as
-// a tool output, whose body is parts joined by PartSeparator (ADR-0072,
-// B118). The joined body is inspected and recorded once. When it does not
+// a tool output, whose body is parts joined by PartSeparator (ADR-0072).
+// The joined body is inspected and recorded once. When it does not
 // pass and there are at most MaxLocalizedParts parts, each part is
 // inspected on its own (one part is the body itself), then the parts again
 // with each one that failed redacted or withheld; when that passes,

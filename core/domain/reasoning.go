@@ -3,7 +3,7 @@ package domain
 // Encrypted reasoning items (ADR-0049). Providers return a model's
 // hidden reasoning as an opaque, encrypted value the client sends back on
 // later turns. Such a value can be replayed into another session, user or
-// model (arXiv 2608.09867, 2026-08-10); the guard records which ones it saw
+// model (arXiv 2608.09867); the guard records which ones it saw
 // issued to an agent, session and model, and finds the others.
 
 // ReasoningItemKind names the field an encrypted reasoning item came from.

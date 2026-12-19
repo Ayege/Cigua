@@ -84,8 +84,8 @@ type Meta struct {
 	Session   string // task or session id, as Engine.Session resolved it (ADR-0044)
 	// Config is Route's configuration as Engine.Resolve resolved it for the
 	// whole exchange: the adapters resolve it at request headers, so the
-	// header, body and reply phases of one request read one configuration
-	// (B553). Nil: each call resolves Route (B366).
+	// header, body and reply phases of one request read one configuration.
+	// Nil: each call resolves Route.
 	Config *Route
 	// SessionSource says where Session came from; decisions record it.
 	SessionSource domain.SessionOrigin
@@ -478,7 +478,7 @@ func (e *Engine) inspectReply(ctx context.Context, m Meta, rt Route, reqFormat F
 	}
 	e.recordUsage(m.Route, p)
 	prof := rt.Profile
-	m.Conversation = e.replyConversation(ctx, m, prof, p, &out) // B25
+	m.Conversation = e.replyConversation(ctx, m, prof, p, &out)
 	e.extractParts(ctx, m, prof, p, protocolOf(reqFormat), &out)
 	e.inspect(ctx, m, prof, p, protocolOf(reqFormat), &out)
 	if out.Action != domain.ActionBlock {
@@ -815,8 +815,7 @@ func (e *Engine) observe(route string, proto domain.Protocol, d domain.Direction
 	if e.Metrics == nil {
 		return
 	}
-	// The route can come from a request header: the label is capped (B174;
-	// its cardinality is B57).
+	// The route can come from a request header: the label is capped.
 	route = domain.CapField(route)
 	e.Metrics.Verdicts.WithLabelValues(v.Action.String(), string(d), string(proto), route).Inc()
 	e.Metrics.Latency.WithLabelValues(string(d)).Observe(v.Latency.Seconds())

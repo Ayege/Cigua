@@ -367,8 +367,8 @@ func TestToolCallDecisionEventFields(t *testing.T) {
 	if e.Control != "policy" || e.FlowMode != "monitor" || e.Action != domain.ActionAllow || len(e.FlowHits) == 0 {
 		t.Fatalf("monitor-mode event must record the hits without flow deciding: %+v", e)
 	}
-	// An address nothing explains is recorded as unsourced, and queryable
-	// (B473): a tuner of taint mode reads it from the event, not the hit text.
+	// An address nothing explains is recorded as unsourced, and queryable:
+	// a tuner of taint mode reads it from the event, not the hit text.
 	// The query matches no other session: their tainted "to" is unexplained,
 	// not unsourced.
 	m := guard.Meta{Agent: "spiffe://acme/bot", Session: "ev-unsourced", Path: "/mcp"}

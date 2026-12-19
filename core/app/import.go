@@ -33,7 +33,7 @@ const DetectionImportedPosture domain.DetectionID = "CG-EXT-002"
 // import/<format>/<tool>, whatever the tool claims, so an imported finding
 // never passes for one of Cigua's own detectors. Every text loses its format
 // characters (bidirectional controls, zero-width and tag characters: they
-// reorder or hide what a table shows, B533) and is capped as a record is
+// reorder or hide what a table shows) and is capped as a record is
 // (domain.Finding.Capped), as the input is untrusted.
 type ImportFindings struct {
 	Importer ports.FindingImporter
@@ -84,8 +84,8 @@ func (uc *ImportFindings) Import(ctx context.Context, r io.Reader) ([]domain.Fin
 
 // CleanFindingText returns f with the format characters (StripInvisible)
 // removed from every text field, its attributes included, for a finding
-// another program wrote: an import, a scanner's output or a finding event
-// (B533). The input is not changed. Cap the result (domain.Finding.Capped).
+// another program wrote: an import, a scanner's output or a finding event.
+// The input is not changed. Cap the result (domain.Finding.Capped).
 func CleanFindingText(f domain.Finding) domain.Finding {
 	for _, p := range []*string{&f.Title, &f.Message, &f.Remediation, &f.Evidence, &f.Source,
 		&f.Resource.Kind, &f.Resource.Name, &f.Resource.Location} {

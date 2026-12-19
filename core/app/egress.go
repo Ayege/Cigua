@@ -7,8 +7,8 @@ import (
 )
 
 // The egress allowlist of flow control (ADR-0016): plain host entries, and
-// entries scoped to a path prefix or a required query value (amendment 4,
-// B206). A scoped entry exists for APIs where the host alone says nothing
+// entries scoped to a path prefix or a required query value (amendment 4).
+// A scoped entry exists for APIs where the host alone says nothing
 // about whose account receives the data: an upload to huggingface.co, or to
 // a SaaS API under the attacker's own tenant, reaches the same host as the
 // deployment's own use.

@@ -17,7 +17,7 @@ func TestDefaultControls(t *testing.T) {
 }
 
 // The 2026 list, hand-copied from GenAI-Security-Project/GenAI-LLM-Top10
-// 2026/README.md (published 2026-08-03/04). Titles are lower-cased the way
+// 2026/README.md. Titles are lower-cased the way
 // the control catalog paraphrases them.
 func TestOWASP2026Controls(t *testing.T) {
 	want := []struct{ id, ref, title string }{

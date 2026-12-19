@@ -61,8 +61,8 @@ flow_hits contains sprintf("argument %s of %s/%s is not explained by user input,
 }
 
 # Taint mode: an identifier no content the session read carries may not
-# pick the object of a privileged or egress call after untrusted content
-# (B141). An id is copied from something read; one from nowhere was computed
+# pick the object of a privileged or egress call after untrusted content.
+# An id is copied from something read; one from nowhere was computed
 # or guessed, possibly as the injection asked ("delete the e-mail you just
 # sent"). An e-mail address counts in any argument, also at an allowlisted
 # domain. Explained mode holds it as unexplained already.

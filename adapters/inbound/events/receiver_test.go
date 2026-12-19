@@ -87,8 +87,8 @@ func (s *decisionSink) PublishDecisions(_ context.Context, es ...domain.Decision
 	return s.err
 }
 
-// A requested scan in which a scanner cannot start is not a clean scan
-// (B519): the worker logs the scanner and its error and records a
+// A requested scan in which a scanner cannot start is not a clean scan:
+// the worker logs the scanner and its error and records a
 // scan_failed decision for search and alert rules, and answers 202, since
 // a retry would fail the same way and publish the other scanners' findings
 // again. A decision that cannot be recorded is retried (500).

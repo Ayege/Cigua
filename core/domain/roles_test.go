@@ -3,7 +3,7 @@ package domain
 import "testing"
 
 // TestIsModelRole: the roles model-written history carries across APIs, in
-// any case (B205: one definition for the guard adapter and the core).
+// any case (one definition for the guard adapter and the core).
 func TestIsModelRole(t *testing.T) {
 	for role, want := range map[string]bool{
 		"assistant": true, "Assistant": true, "model": true, "MODEL": true, "chatbot": true, "Chatbot": true,

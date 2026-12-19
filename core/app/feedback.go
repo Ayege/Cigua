@@ -22,7 +22,7 @@ const MaxFeedbackBytes = 64 << 10
 // Feedback turns reported misses and false positives into reviewed Bench
 // regression samples (ADR-0035): add (personal data and secrets masked),
 // review (accept or reject, by a named reviewer; by two for the cases the
-// review quorum names, B281), export accepted cases as a suite. Accepted
+// review quorum names), export accepted cases as a suite. Accepted
 // misses must stay caught and accepted false positives must stay quiet in
 // every later release (`cigua bench gate`).
 type Feedback struct {

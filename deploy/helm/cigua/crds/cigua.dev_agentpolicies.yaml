@@ -79,7 +79,7 @@ spec:
               agents:
                 description: |-
                   Agents are SPIFFE ids or patterns: "*", "spiffe://*", or a SPIFFE id
-                  followed by "*" or "/*" (a glob only at the end; B192).
+                  followed by "*" or "/*" (a glob only at the end).
                 items:
                   maxLength: 2048
                   pattern: ^(\*|spiffe://\*|spiffe://[a-z0-9._-]{1,255}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*(/?\*)?)$
@@ -613,7 +613,7 @@ spec:
               agents:
                 description: |-
                   Agents are SPIFFE ids or patterns: "*", "spiffe://*", or a SPIFFE id
-                  followed by "*" or "/*" (a glob only at the end; B192).
+                  followed by "*" or "/*" (a glob only at the end).
                 items:
                   maxLength: 2048
                   pattern: ^(\*|spiffe://\*|spiffe://[a-z0-9._-]{1,255}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*(/?\*)?)$

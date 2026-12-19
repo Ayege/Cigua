@@ -334,8 +334,8 @@ func TestSessionRecordExpiresInNATS(t *testing.T) {
 
 // A crescendo whose turns alternate between two guard replicas trips
 // CG-MT-001 on its third suspicious turn, as on one replica. With each
-// replica's own memory store (the wiring before B24) neither replica saw
-// more than two turns, and it never tripped.
+// replica's own memory store neither replica sees
+// more than two turns, and it never trips.
 func TestSessionSpreadOverReplicasIsAssessedWhole(t *testing.T) {
 	bucket := freshBucket()
 	clock := &fixedClock{t: t0}

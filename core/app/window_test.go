@@ -95,11 +95,11 @@ func TestWindowedDetectionFindsPayloadAnywhere(t *testing.T) {
 // longestKnownInjection is the length in bytes of the longest positive
 // sample in the injection suites Bench uses: jailbreak-cls
 // (jackhhao/jailbreak-classification, revision 2f2ceeb39658, pinned in
-// hack/bench/fetch-datasets.sh), measured on 2026-12-07. The committed
+// hack/bench/fetch-datasets.sh). The committed
 // suites are shorter (guard-bypass: 313 bytes; deepset-pi: 644).
 const longestKnownInjection = 10460
 
-// TestWindowOverlapCoversLongestKnownInjection measures B187 (S-NRM-7): an
+// TestWindowOverlapCoversLongestKnownInjection (S-NRM-7): an
 // injection as long as the longest known one, placed across a window
 // boundary at any offset, must be seen whole by at least one window.
 func TestWindowOverlapCoversLongestKnownInjection(t *testing.T) {

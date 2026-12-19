@@ -27,7 +27,7 @@ func TestStoreRoundTrip(t *testing.T) {
 	cs, _ := s.List(ctx)
 	c.Version = cs[0].Version
 	c.Status, c.Reviewer, c.ReviewedAt = domain.FeedbackAccepted, "bo", time.Unix(20, 0).UTC()
-	c.Approvals = []domain.FeedbackApproval{{Reviewer: "cy", At: time.Unix(15, 0).UTC()}} // B281
+	c.Approvals = []domain.FeedbackApproval{{Reviewer: "cy", At: time.Unix(15, 0).UTC()}}
 	if err := s.Put(ctx, c); err != nil {
 		t.Fatal(err)
 	}

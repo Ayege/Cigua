@@ -23,8 +23,8 @@ var (
 	maxResults        = ports.MaxImportFindings
 )
 
-// Importer reads SARIF 2.1.0 logs other tools wrote (ports.FindingImporter,
-// B282): code scanners, secret scanners, dependency scanners and Cigua
+// Importer reads SARIF 2.1.0 logs other tools wrote (ports.FindingImporter):
+// code scanners, secret scanners, dependency scanners and Cigua
 // itself. It reads only what a finding needs and leaves the mapping to the
 // catalog to app.ImportFindings.
 type Importer struct{}

@@ -5,8 +5,8 @@
 //   - the allowlist itself: every A-adr (CNCF Incubating) line names an
 //     ADR-NNNN in its note, and docs/adr has that ADR's file
 //   - go.mod: every direct require (lines marked "// indirect" are skipped here)
-//   - the modules `go list -deps ./cmd/cigua-guard` links, the request path
-//     (B481): each is under a `go` prefix or listed as `linked`, so a new
+//   - the modules `go list -deps ./cmd/cigua-guard` links, the request path:
+//     each is under a `go` prefix or listed as `linked`, so a new
 //     transitive module in the guard fails the build until someone reviews it
 //   - deploy/helm/*/Chart.yaml: every dependency "repository:" URL
 //   - plugins/index.yaml: every "image:" reference, which must also be pinned

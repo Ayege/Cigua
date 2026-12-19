@@ -181,8 +181,8 @@ func (l *InventoryLoop) writeReports(ctx context.Context, fs []domain.Finding, p
 }
 
 // clearReports empties Cigua's reports in the namespaces not in written:
-// they have no finding left, so a fixed weakness stops showing as fail
-// (B449). A report is emptied rather than deleted: the operator needs no
+// they have no finding left, so a fixed weakness stops showing as fail.
+// A report is emptied rather than deleted: the operator needs no
 // delete right on reports, and the namespace still shows as checked. A
 // kind the API server does not serve has no report to clear.
 func (l *InventoryLoop) clearReports(ctx context.Context, written map[string]bool) error {

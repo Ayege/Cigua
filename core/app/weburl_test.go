@@ -9,8 +9,8 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// TestFlowAndExfilShareOneURLReader is the drift test for host parsing (B205,
-// S-AIS-6): flow control (destinations), the exfiltration detector
+// TestFlowAndExfilShareOneURLReader is the drift test for host parsing
+// (S-AIS-6): flow control (destinations), the exfiltration detector
 // (DetectExfil) and the package guard's source check (sourceTrust)
 // must read the same hosts from the same URL, because all three go through
 // parseWebURL. A second parser in any of them breaks one of these rows. The
@@ -56,8 +56,8 @@ func TestFlowAndExfilShareOneURLReader(t *testing.T) {
 	}
 }
 
-// TestIPv4Hosts: a host that ends in a number is read as clients read it
-// (B331): the WHATWG URL parser, and inet_aton behind getaddrinfo, take one
+// TestIPv4Hosts: a host that ends in a number is read as clients read it:
+// the WHATWG URL parser, and inet_aton behind getaddrinfo, take one
 // to four decimal, octal or hex parts, the last filling the bytes left.
 // Expected values are written by hand.
 func TestIPv4Hosts(t *testing.T) {

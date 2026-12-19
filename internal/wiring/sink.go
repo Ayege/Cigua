@@ -20,14 +20,14 @@ import (
 // credential no longer has to sit in the sink URL.
 const SinkHeadersEnv = "CIGUA_SINK_HEADERS_ENV"
 
-// SinkCAEnv is a PEM file of the CAs that sign an https sink's certificate
-// (B128), such as the SIEM collector's from cert-manager. Set, the
+// SinkCAEnv is a PEM file of the CAs that sign an https sink's certificate,
+// such as the SIEM collector's from cert-manager. Set, the
 // publishers trust only these CAs for the sink, not the system roots, and
 // read the file again for each new connection.
 const SinkCAEnv = "CIGUA_SINK_CA_FILE"
 
 // SinkCertEnv and SinkKeyEnv are the PEM files of the client certificate the
-// publishers present to an https sink that requires one (B370: mTLS on the
+// publishers present to an https sink that requires one (mTLS on the
 // SIEM collector's receiver, deploy/otel/siem/mtls.yaml), such as a
 // cert-manager Secret's tls.crt and tls.key. Both or neither; they need the
 // sink's CA (SinkCAEnv). The files are read again for each new connection.

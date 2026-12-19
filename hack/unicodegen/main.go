@@ -57,7 +57,7 @@ const (
 
 // foldScripts are the scripts whose look-alike letters are folded, by
 // their names in Go's unicode.Scripts, sorted. Cyrillic and Greek were
-// folded from a hand-written list before; the 2026-12-04 hardening review
+// folded from a hand-written list before; the hardening review
 // (S-NRM-2) found Armenian missing, and ADR-0010 listed Cherokee, Coptic and
 // Lisu as known gaps. The generated lookAlikeScripts repeats this
 // list for core/app.

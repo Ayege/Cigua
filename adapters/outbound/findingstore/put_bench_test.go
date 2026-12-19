@@ -12,7 +12,7 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// BenchmarkPutCallers is B388: callers that publish one record at a time
+// BenchmarkPutCallers measures callers that publish one record at a time
 // (one guard request each) over one collection. Every Put returns only once
 // its record is on disk. ns/op is the wall time per Put over all callers:
 // with one fsync per Put it does not fall as callers are added; with the

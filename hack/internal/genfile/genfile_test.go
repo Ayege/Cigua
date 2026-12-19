@@ -9,7 +9,7 @@ import (
 
 // Write replaces each file whole, world-readable, and leaves no temporary
 // file; Stale names a file that differs or is missing, and Main with check
-// fails on one (B425: unicodegen uses it as sdkgen and refgen do).
+// fails on one (unicodegen uses it as sdkgen and refgen do).
 func TestWriteAndStale(t *testing.T) {
 	root := t.TempDir()
 	files := map[string][]byte{"a/b.go": []byte("package b\n"), "c.md": []byte("# c\n")}

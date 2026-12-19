@@ -1,4 +1,4 @@
-# Microsoft Sentinel, custom table (backlog B30). OCSF findings land in the
+# Microsoft Sentinel, custom table. OCSF findings land in the
 # custom table CiguaOcsf_CL through a Data Collection Rule that reads an Azure
 # Event Hub ("Ingest events from Azure Event Hubs into Azure Monitor Logs",
 # https://learn.microsoft.com/azure/azure-monitor/logs/ingest-logs-event-hub).

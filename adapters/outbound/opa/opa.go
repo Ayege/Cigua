@@ -58,7 +58,7 @@ type Options struct {
 	// Bundles as a coverage gap.
 	AllowUnsigned bool
 	// Previous are the newest signed bundles loaded before (the bundles in
-	// effect, or the guard's persisted marks, B232): a directory signed
+	// effect, or the guard's persisted marks): a directory signed
 	// before its previous bundle is refused as a rollback.
 	Previous []Bundle
 }

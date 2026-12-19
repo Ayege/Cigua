@@ -118,8 +118,8 @@ add("pickle-bypass-numpy-runstring", {"model.pkl": reduce_pickle("numpy.testing.
 add("pickle-benign-dict", {"model.pkl": b"(dp0\nS'weights'\np1\n(lp2\nF0.5\naF0.25\nas.", }, [])
 add("pickle-benign-ordereddict", {"model.pkl": b"ccollections\nOrderedDict\np0\n(tRp1\nS'w'\np2\nF1.0\ns."}, [], "benign: safe-listed import")
 
-# --- 2026-12-02 gap closure: evasions found by the black-box test ------------
-# (docs/sessions/2026-12-02-gap-closure.md). Scanners must select files by
+# --- Evasions found by the black-box test ------------------------------
+# Scanners must select files by
 # content and structure, not by name.
 def p2_pickle(module: str, name: str, arg: str) -> bytes:
     """Protocol-2 pickle (magic \\x80\\x02): GLOBAL, one string argument, REDUCE."""

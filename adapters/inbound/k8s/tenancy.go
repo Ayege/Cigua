@@ -13,8 +13,8 @@ import (
 const DefaultPolicyNamespace = v1alpha1.DefaultPolicyNamespace
 
 // policyNamespaces are the namespaces whose SecurityProfiles,
-// GatewayPolicies, AgentPolicies and AgentQuarantines count (B193,
-// ADR-0047): the configured ones, else fallback. Objects elsewhere are
+// GatewayPolicies, AgentPolicies and AgentQuarantines count
+// (ADR-0047): the configured ones, else fallback. Objects elsewhere are
 // ignored, so a tenant who may create them in their own namespace cannot
 // change decisions or quarantine pods for anyone.
 func policyNamespaces(configured []string, fallback string) []string {

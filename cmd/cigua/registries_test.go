@@ -134,8 +134,8 @@ func TestScanAcceptsRegistryReference(t *testing.T) {
 	}
 }
 
-// A finding in a fetched model names the reference, not the temporary copy
-// (B133): in the findings, in the gate reasons and in a scan attestation.
+// A finding in a fetched model names the reference, not the temporary copy:
+// in the findings, in the gate reasons and in a scan attestation.
 func TestFetchedFindingsNameTheReference(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)

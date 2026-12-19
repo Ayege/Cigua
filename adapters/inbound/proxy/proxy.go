@@ -56,8 +56,8 @@ func (p *Proxy) Handler() http.Handler {
 		// One configuration for the request and its reply.
 		p.Engine.Resolve(&m)
 		// The session and its parent come from a signed claim, or from the
-		// client's headers only where its policy accepts them (ADR-0044,
-		// B235); the claim is for the guard, not the upstream.
+		// client's headers only where its policy accepts them (ADR-0044);
+		// the claim is for the guard, not the upstream.
 		s, err := p.Engine.Session(p.Agent, app.SessionSources{
 			Claim: r.Header.Get(guard.SessionClaimHeader), Client: r.Header.Get(guard.ClientSessionHeader),
 			ParentClient: r.Header.Get(guard.ClientParentHeader)})

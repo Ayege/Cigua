@@ -316,7 +316,7 @@ func better(a, b CoverageRow) bool {
 // scorecard has one place in the order and the pick does not depend on file
 // order; then the newer release (current scorecards share one
 // release, so this decides only when the running version is unknown or both
-// are stale, B304); then external suites; then the worse one (the claim
+// are stale); then external suites; then the worse one (the claim
 // must hold on every external suite).
 func preferCard(a, b domain.Scorecard, running string, targets domain.QualityTargets, id domain.DetectionID, target domain.QualityTarget) bool {
 	if ca, cb := !staleFor(running, a.Version), !staleFor(running, b.Version); ca != cb {

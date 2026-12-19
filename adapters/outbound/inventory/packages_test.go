@@ -25,7 +25,7 @@ func TestPackageFromCommand(t *testing.T) {
 		{"/usr/local/bin/npx", []string{"--yes", "--package=mcp-remote@0.1.15", "mcp-remote"}, domain.PackageRef{Ecosystem: "npm", Name: "mcp-remote", Version: "0.1.15"}, true},
 		{"npx @playwright/mcp@^0.0.30", nil, domain.PackageRef{Ecosystem: "npm", Name: "@playwright/mcp"}, true},
 		{"pnpm", []string{"dlx", "fastmcp@3.1.0"}, domain.PackageRef{Ecosystem: "npm", Name: "fastmcp", Version: "3.1.0"}, true},
-		{"npm", []string{"create", "@acme/mcp@1.2.0"}, domain.PackageRef{Ecosystem: "npm", Name: "@acme/create-mcp", Version: "1.2.0"}, true}, // B416
+		{"npm", []string{"create", "@acme/mcp@1.2.0"}, domain.PackageRef{Ecosystem: "npm", Name: "@acme/create-mcp", Version: "1.2.0"}, true},
 		{"uvx", []string{"mcp-server-git==2025.1.14", "--repository", "."}, domain.PackageRef{Ecosystem: "PyPI", Name: "mcp-server-git", Version: "2025.1.14"}, true},
 		{"uvx", []string{"--from", "mcp-server-fetch@0.6.2", "mcp-server-fetch"}, domain.PackageRef{Ecosystem: "PyPI", Name: "mcp-server-fetch", Version: "0.6.2"}, true},
 		{"uv", []string{"tool", "run", "mcp-server-time"}, domain.PackageRef{Ecosystem: "PyPI", Name: "mcp-server-time"}, true},

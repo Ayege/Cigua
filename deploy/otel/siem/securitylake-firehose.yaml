@@ -1,4 +1,4 @@
-# AWS Security Lake, complete path (backlog B30). A Security Lake custom
+# AWS Security Lake, complete path. A Security Lake custom
 # source takes Parquet objects under
 #   ext/<source>/region=<region>/accountId=<account>/eventDay=<YYYYMMDD>/
 # The contrib `awss3` exporter cannot write Parquet (its marshalers are

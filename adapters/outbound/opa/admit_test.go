@@ -14,9 +14,9 @@ import (
 
 // TestAdmitThroughTheBundle runs AdmitArtifact with the real signer and the
 // embedded cigua.admission rule: an artifact whose required attestations all
-// verify and pass is admitted, and every deny names its reason. Before B395
-// the use case sent a nil problems list, Rego saw null, and every artifact
-// was denied without a reason.
+// verify and pass is admitted, and every deny names its reason. The use case must not send
+// a nil problems list: Rego would see null, and every artifact
+// would be denied without a reason.
 func TestAdmitThroughTheBundle(t *testing.T) {
 	pol, err := New()
 	if err != nil {

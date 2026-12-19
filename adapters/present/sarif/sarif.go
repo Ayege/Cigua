@@ -164,7 +164,7 @@ func level(s domain.Severity) string {
 // finding's (an imported finding keeps its own severity), for SARIF
 // readers that take a result's value before its rule's, as Importer does.
 // GitHub documents security-severity on rules only (docs.github.com, SARIF
-// support for code scanning, read 2026-12-18), so it may still rank the
+// support for code scanning), so it may still rank the
 // result at the rule's catalog default. An info finding has no value on the
 // scale, but under a rule that has one it gets 0.0, so such a reader does
 // not take it at the rule's severity.

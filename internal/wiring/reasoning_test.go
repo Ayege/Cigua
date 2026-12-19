@@ -19,7 +19,7 @@ import (
 )
 
 // reasoningExchange is a local proxy in front of an upstream that issues one
-// encrypted reasoning item for gpt-5 (reply model "gpt-5-2026-08-07").
+// encrypted reasoning item for gpt-5 (a dated snapshot as the reply model).
 type reasoningExchange struct {
 	t        *testing.T
 	upstream *url.URL
@@ -96,7 +96,7 @@ func checkReasoning(g *Guard, model string) guard.Outcome {
 
 // TestReasoningBindingEndToEnd (ADR-0049): through the local proxy
 // with the real catalog, an encrypted reasoning item the upstream issued
-// for gpt-5 (reply model "gpt-5-2026-08-07") passes when the same session
+// for gpt-5 (a dated snapshot as the reply model) passes when the same session
 // sends it back to gpt-5, and is flagged CG-AG-009 when it is sent to
 // another model; -reasoning-bind=false turns the check off.
 func TestReasoningBindingEndToEnd(t *testing.T) {

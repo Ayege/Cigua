@@ -184,7 +184,7 @@ func (s *ociSession) unpack(ctx context.Context, dst *dest, l ociDescriptor, p l
 // the image's file system; a name twice in one layer is refused. In a
 // changeset (a container image layer) the whiteouts are applied once the
 // archive is read, to what earlier layers wrote only (OCI image spec,
-// layer.md; B544): .wh.NAME removes the file or directory NAME beside it,
+// layer.md): .wh.NAME removes the file or directory NAME beside it,
 // .wh..wh..opq the children of its directory. The decompressed stream is
 // bounded by the remaining byte budget plus tarEntryOverhead for each entry
 // MaxFiles allows, so a flood of headers is a limit error.

@@ -72,7 +72,7 @@ func TestModelLabelCardinalityIsBounded(t *testing.T) {
 
 // TestRouteLabelIsCapped: extproc takes the route from x-cigua-route
 // or :authority, so a client can choose it. The verdict and token metrics
-// carry it capped by domain.CapField. Cardinality stays open as B57.
+// carry it capped by domain.CapField.
 func TestRouteLabelIsCapped(t *testing.T) {
 	e, _ := newEngine(t)
 	reg := prometheus.NewRegistry()

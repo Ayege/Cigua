@@ -447,7 +447,7 @@ class _ReadinessRequired(TypedDict):
 
 
 class Readiness(_ReadinessRequired, total=False):
-    # Why the process is not ready, from a fixed list. `draining` from SIGTERM (B554).
+    # Why the process is not ready, from a fixed list. `draining` from SIGTERM.
     reason: Literal["draining"]
 
 

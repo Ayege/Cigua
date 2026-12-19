@@ -15,8 +15,8 @@ import (
 // key per file, named by the file, as a Kubernetes Secret mounted as a
 // volume lays them out. Dot entries ("..data" and the timestamped
 // directory of a Secret volume) are skipped; symlinks are followed. A key is
-// the file's content without the ASCII white space around it (keyfile.Trim,
-// B483) and must be at least app.MinSessionKeyLen bytes. A file whose name
+// the file's content without the ASCII white space around it (keyfile.Trim)
+// and must be at least app.MinSessionKeyLen bytes. A file whose name
 // is no key name is refused rather than skipped, so a mistake fails at
 // start.
 func LoadSessionKeys(dir string) (map[string][]byte, error) {

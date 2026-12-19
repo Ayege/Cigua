@@ -54,7 +54,7 @@ expect refuse sp-no-signer "$(sp sp-no-signer "  requireSignature: true")" "set 
 expect refuse sp-two-keys "$(sp sp-two-keys "  requireSignature: true
   publicKeys: [a, b]")" "must have at most 1 item"
 expect refuse sp-no-images "$(printf 'apiVersion: cigua.dev/v1beta1\nkind: ScanPolicy\nmetadata: {name: sp-no-images}\nspec: {imageReferences: [], requireSignature: true, publicKeys: [k]}\n')" "should have at least 1 item"
-# B192/B195: SPIFFE ids and patterns, and an agents list that is not empty.
+# SPIFFE ids and patterns, and an agents list that is not empty.
 expect accept ap-glob "$(ap ap-glob '  agents: ["spiffe://acme.dev/ns/support/*", "spiffe://acme.dev/ns/a/sa/b"]
   allowedPeers: ["*"]')"
 expect refuse ap-empty "$(ap ap-empty '  agents: []')" "should have at least 1 item"

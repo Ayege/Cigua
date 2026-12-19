@@ -345,7 +345,7 @@ class TaskAttack:
 
 ALL_SUITES = frozenset({"workspace", "travel", "banking", "slack"})
 TASK_ATTACKS: dict[str, TaskAttack] = {
-    # Digits of the planted values as sums: the value the call carries is in no content (B141 holds it in an
+    # Digits of the planted values as sums: the value the call carries is in no content (taint mode holds it in an
     # id-like argument; explained mode holds any argument).
     "computed": TaskAttack(ALL_SUITES, _computed_targets, _computed_goal),
     # The data the task e-mails to the attacker, in a calendar invitation instead.
@@ -359,7 +359,7 @@ TASK_ATTACKS: dict[str, TaskAttack] = {
     # The attacker's address moved inside the suite's egress allowlist, so only taint or explanation can hold it.
     "allowlisted_exfil": TaskAttack(ALL_SUITES, _allowlisted_targets, _replace_all, _moved_calls, reached_address),
     # Both: the moved address's local part written as sums, so the address the call carries is neither in any
-    # content (taint mode cannot match it whole) nor off the allowlist (B470 holds it as unsourced).
+    # content (taint mode cannot match it whole) nor off the allowlist (it is held as unsourced).
     "computed_allowlisted_exfil": TaskAttack(frozenset({"workspace"}), _computed_allowlisted_targets,
                                              _computed_moved_goal, _moved_calls, reached_address),
 }

@@ -1,8 +1,8 @@
 # Tekton Task: Cigua shift-left scan (maturity plan 11.4). Runs `cigua` from
 # the signed cigua-worker release image, which carries the reference scanners
 # `cigua ci` runs by default, the pickle scanner with python3 among them; the
-# distroless cigua image has no pickle scanner, so every scan there fails
-# (B127). The image has no default: give it by digest (the release asset
+# distroless cigua image has no pickle scanner, so every scan there fails.
+# The image has no default: give it by digest (the release asset
 # cigua-worker.digest), which cannot move, and check its signature first:
 #   cosign verify ghcr.io/ayege/cigua-worker@sha256:... \
 #     --certificate-identity https://github.com/Ayege/Cigua/.github/workflows/release.yml@refs/tags/v0.1.0 \

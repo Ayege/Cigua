@@ -288,7 +288,7 @@ func TestGuardConfigRendersWithoutThePlaybookCRD(t *testing.T) {
 	}
 }
 
-// A ConfigMap written before B194 can hold an invalid object (that froze
+// An existing ConfigMap can hold an invalid object (that froze
 // every guard). Its old version is checked too, and dropped when invalid.
 func TestGuardConfigDropsAnInvalidOldVersion(t *testing.T) {
 	ctx := context.Background()

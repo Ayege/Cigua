@@ -49,7 +49,7 @@ MAX_TTL = 24 * 3600  # the guard refuses a claim that expires further ahead
 MAX_SESSION_LEN = 1024  # bytes of UTF-8
 MAX_ACTORS = 4  # the parent and three earlier actors; the guard refuses a longer act chain
 # The form of a key id, as the guard takes it (sdk/testdata/session-claims.json,
-# key_name, B511). fullmatch: Python's $ would also match before a final newline.
+# key_name). fullmatch: Python's $ would also match before a final newline.
 KEY_NAME_PATTERN = r"^[A-Za-z0-9][-._A-Za-z0-9]*$"
 _KEY_ID = re.compile(KEY_NAME_PATTERN)
 

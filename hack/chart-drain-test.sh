@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The guard's shutdown: the chart passes guard.drain to -drain-delay
 # and -grace, sets terminationGracePeriodSeconds to their sum plus 25
-# seconds (queued playbook actions and quarantine releases, B84, and closing
+# seconds (queued playbook actions and quarantine releases, and closing
 # the stores), and refuses negative values. Needs helm and python3.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

@@ -336,8 +336,8 @@ var installCommands = map[string]bool{"pip install": true, "pip3 install": true,
 	"go install": true, "gem install": true, "bundle add": true}
 
 // reInstall finds where an install command or a package runner may be
-// (installCommands, and installRunners from the launch reader's tables,
-// B373), with the manager's flags allowed before each word of its
+// (installCommands, and installRunners from the launch reader's tables),
+// with the manager's flags allowed before each word of its
 // subcommand (npm --prefix /x exec, pip -q install, uv tool -q run);
 // ParseInstalls reads the words after the manager with managerCommands, as
 // the launch reader does. The manager may be written in any case, with a
@@ -464,8 +464,8 @@ var ecoFlagValue = map[string]map[string]bool{
 	"conda":                  {"-n": true, "--name": true, "--channel": true, "--file": true},
 	domain.EcosystemCratesIO: {"--git": true, "--path": true, "--vers": true, "--version": true, "-F": true, "--features": true, "--branch": true, "--tag": true, "--rev": true, flagIndex: true},
 	"RubyGems":               {"-v": true, "--version": true, "-s": true, "--source": true},
-	// uv add and uv pip install read --index as an index, as NAME=URL or URL
-	// (B418); pip and pipx read it as --index-url, the long flag it abbreviates.
+	// uv add and uv pip install read --index as an index, as NAME=URL or URL;
+	// pip and pipx read it as --index-url, the long flag it abbreviates.
 	domain.EcosystemPyPI: {flagIndex: true},
 }
 

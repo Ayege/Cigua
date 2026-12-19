@@ -340,7 +340,7 @@ func TestReadPolicyDirQuotesTheOddFileName(t *testing.T) {
 	}
 }
 
-// B542 audit: a model's symlink is named quoted too.
+// A model's symlink is named quoted too.
 func TestModelStatementQuotesTheSymlinkName(t *testing.T) {
 	dir := t.TempDir()
 	writePolicyFiles(t, dir, map[string]string{"config.json": "{}"})

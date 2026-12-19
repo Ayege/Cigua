@@ -6,8 +6,8 @@ import (
 	"unicode/utf8"
 )
 
-// Request values in logs, findings, events and audit records (B174,
-// CWE-117). A value a client chose (a model name, an agent or session id,
+// Request values in logs, findings, events and audit records
+// (CWE-117). A value a client chose (a model name, an agent or session id,
 // a route, a token issuer, a tool name) is capped where it enters a record,
 // so it can neither flood the record nor forge a line of it.
 const (

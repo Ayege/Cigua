@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// tokenDuplicateKeys is the duplicate-key check as it was before B66, on
+// tokenDuplicateKeys is the duplicate-key check on
 // encoding/json's tokenizer: the reference the byte scanner must agree
 // with.
 func tokenDuplicateKeys(body []byte) bool {

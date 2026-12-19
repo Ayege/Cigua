@@ -527,8 +527,8 @@ func TestCampaignInDeletionStartsNothing(t *testing.T) {
 }
 
 // Without the Argo CRDs, or after they were removed while the operator ran
-// (the RESTMapper still maps the kinds and the API server answers NotFound,
-// B385), a campaign reports ArgoNotInstalled and is retried slowly.
+// (the RESTMapper still maps the kinds and the API server answers NotFound),
+// a campaign reports ArgoNotInstalled and is retried slowly.
 func TestCampaignReportsThatArgoIsNotInstalled(t *testing.T) {
 	// A run started before Argo went: its Workflow is gone (RunLost), and
 	// listing the runs finds no resource.

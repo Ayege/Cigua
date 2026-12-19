@@ -997,7 +997,7 @@ components:
           type: string
           enum: [ready, not_ready]
         reason:
-          description: Why the process is not ready, from a fixed list. `draining` from SIGTERM (B554).
+          description: Why the process is not ready, from a fixed list. `draining` from SIGTERM.
           type: string
           enum: [draining]
 

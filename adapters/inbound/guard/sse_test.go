@@ -13,7 +13,7 @@ import (
 // TestSSEFramingWHATWG (S-AIS-2): the events sseEvents returns for
 // streams written by hand, with the events written by hand from the WHATWG
 // event-stream rules ("Server-sent events", HTML Living Standard, sections
-// 9.2.5 and 9.2.6, last updated 2026-12-05, read 2026-12-07): a line ends
+// 9.2.5 and 9.2.6): a line ends
 // at CRLF, LF or a bare CR; one
 // leading BOM is skipped; only an empty line dispatches an event; the data
 // lines of one event are joined with LF; one space after "data:" is

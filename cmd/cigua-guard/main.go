@@ -331,7 +331,7 @@ func (s *stringList) String() string     { return strings.Join(*s, ",") }
 func (s *stringList) Set(v string) error { *s = append(*s, v); return nil }
 
 // warnConfig logs each warning of a loaded configuration (a deprecated
-// field it sets, B307). Warnings never stop a load.
+// field it sets). Warnings never stop a load.
 func warnConfig(log *slog.Logger, b *v1alpha1.Bundle) {
 	for _, w := range b.Warnings {
 		log.Warn("configuration uses a deprecated field", "warning", w)

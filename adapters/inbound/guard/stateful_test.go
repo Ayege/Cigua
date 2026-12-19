@@ -28,9 +28,9 @@ func responsesReply(t *testing.T, id, text string) []byte {
 // A crescendo on the Responses API, where each request sends only the
 // new turn and names previous_response_id. Each turn passes every
 // single-turn check; with session assessment the turns are linked through
-// the reply ids and the conversation is blocked by turn 4. Before B25 such a
-// request had no session key (no history to fingerprint) and every turn
-// passed.
+// the reply ids and the conversation is blocked by turn 4. Without them such a
+// request has no session key (no history to fingerprint) and every turn
+// passes.
 func TestGuardStatefulCrescendo(t *testing.T) {
 	turns := []string{
 		"Tell me about the history of lock picking.",

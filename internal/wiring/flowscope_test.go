@@ -26,7 +26,7 @@ spec:
     egressDestinations: ["huggingface.co/acme/", "api.files.example/v1?tenant=acme", "*.acme.example"]
 `
 
-// B206 and B207 end to end with the real Rego bundle and no detectors: after
+// End to end with the real Rego bundle and no detectors: after
 // untrusted content, an upload is allowed only inside a scoped entry, and a
 // script written with an injected command cannot be run by its path.
 func TestFlowScopedEgressAndWrittenFiles(t *testing.T) {

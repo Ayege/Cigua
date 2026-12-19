@@ -174,7 +174,7 @@ func (t *targetFlags) build(env *cli.Env) (ports.TargetAdapter, error) {
 }
 
 // closeTarget closes a target that holds a connection (a --target-plugin's
-// gRPC connection, B465); the HTTP targets hold none.
+// gRPC connection); the HTTP targets hold none.
 func closeTarget(t ports.TargetAdapter) {
 	if c, ok := t.(io.Closer); ok {
 		_ = c.Close()

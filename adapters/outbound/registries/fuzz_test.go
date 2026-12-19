@@ -152,7 +152,7 @@ func FuzzSafeRelPath(f *testing.F) {
 
 // FuzzUnpackTar feeds untrusted layer archives to the tar unpacker, a lower
 // layer extracted and an upper one applied as an image layer (its whiteouts
-// remove what the lower one wrote, B544), and checks that whatever it writes
+// remove what the lower one wrote), and checks that whatever it writes
 // is plain directories and regular files inside the fetch directory, within
 // the limits. When both layers are accepted (an error discards the
 // directory), every file it counts is on disk and no other, and every file

@@ -34,8 +34,8 @@ import (
 // (ports.WithoutHealth): they are not counted, do not reset the
 // counts and are not held back for a degraded plugin.
 //
-// Timeouts degrade a plugin only when it is hung, not when it is slow
-// (B226). Load slows a plugin past the detector deadline on small inputs
+// Timeouts degrade a plugin only when it is hung, not when it is slow.
+// Load slows a plugin past the detector deadline on small inputs
 // too, any caller can add load, and a degraded plugin is skipped for every
 // caller until a probe: on a fail-open route a load spike would switch
 // detection off for everyone, for up to ProbeEvery after the load ends. So

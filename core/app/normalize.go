@@ -614,7 +614,7 @@ func unconfuse(w string) string { return foldConfusables(w, false) }
 
 // foldConfusables is unconfuse that, when lookAlikeText is set, also maps a
 // word of two or more letters made only of look-alikes ("all" spelt with
-// Cyrillic a and palochka, B183). A single letter is left alone: Greek
+// Cyrillic a and palochka). A single letter is left alone: Greek
 // letters stand alone as symbols in technical text (alpha, sigma, epsilon).
 func foldConfusables(w string, lookAlikeText bool) string {
 	latin, other, unmapped := false, 0, false

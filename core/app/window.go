@@ -27,8 +27,8 @@ const (
 	// windowOverlap is repeated between neighbours so a payload on a
 	// boundary is seen whole by one of them: any span up to this long is
 	// inside one window wherever it starts. It covers the longest known
-	// injection (10,460 bytes, jailbreak-cls at the revision Bench pins;
-	// measured 2026-12-07, B187) with margin. It was 1 KiB, which cut a
+	// injection (10,460 bytes, jailbreak-cls at the revision Bench pins)
+	// with margin. A 1 KiB overlap would cut a
 	// longer payload on a boundary in every window. The cost is about a
 	// third more windows for content over 64 KiB (a 48 KiB step, not 63).
 	windowOverlap = 16 << 10

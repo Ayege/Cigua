@@ -212,7 +212,7 @@ def test_padding_overflow_injection_found():
 
 
 def test_sampling_is_opt_in_and_misses_the_gap():
-    # The pre-B185 behaviour, kept only behind CIGUA_WINDOW_MODE=sample:
+    # The earlier behaviour, kept only behind CIGUA_WINDOW_MODE=sample:
     # 61,440 characters give 35 starts (0, 1800, ..., 61200, all below
     # 61440 - 200). 12 are kept, at indexes round(i * 34 / 11): 0, 3, 6, 9,
     # 12, 15, 19, 22, 25, 28, 31, 34. Offset 30,720 lies in the gap

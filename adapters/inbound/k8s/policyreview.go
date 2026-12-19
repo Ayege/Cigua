@@ -20,8 +20,8 @@ type PolicyReviewer interface {
 	Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.CoverageInput, app.ProtectionConfig, error)
 }
 
-// reviewPolicies rates the policy objects in the policy namespaces (B308,
-// ADR-0018 item 3): the coverage of each SecurityProfile that loads, and of
+// reviewPolicies rates the policy objects in the policy namespaces
+// (ADR-0018 item 3): the coverage of each SecurityProfile that loads, and of
 // the built-in profile when none named default does (the guard then falls
 // back to it), and the settings that weaken protection. Each finding is
 // placed on the object it is about, so it lands in that namespace's

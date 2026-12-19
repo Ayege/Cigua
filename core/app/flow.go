@@ -361,8 +361,8 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 	return f
 }
 
-// assessHosted returns the flow facts for a hosted tool a request offers
-// (B154). The developer's request chose it, so its name and arguments are
+// assessHosted returns the flow facts for a hosted tool a request offers.
+// The developer's request chose it, so its name and arguments are
 // not matched against untrusted content; what counts is whether the
 // session read untrusted content and where the tool can send data. A tool
 // with no fixed destination (web search, web fetch, a connector) can reach
@@ -1228,8 +1228,8 @@ func destinations(args map[string]any) []string {
 
 // destRef is one place a destination appears: its host, and the URL it was
 // read from (nil for a bare host, an e-mail domain or an unparseable URL).
-// The URL keeps its path and query as written, for scoped allowlist entries
-// (B206); the host is lower case.
+// The URL keeps its path and query as written, for scoped allowlist entries.
+// The host is lower case.
 type destRef struct {
 	host string
 	url  *webRef

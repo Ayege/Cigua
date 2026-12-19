@@ -5,11 +5,11 @@
 //	core/ports  -> stdlib, core/domain
 //	core/app    -> stdlib, core/domain, core/ports
 //
-// It also keeps provenance labeling in the core (ADR-0016, amendment of
-// 2026-12-04): inbound adapters and presenters report facts and never name
+// It also keeps provenance labeling in the core (ADR-0016):
+// inbound adapters and presenters report facts and never name
 // the labeling API, the label types or the flow store. And it keeps the test
 // helpers out of production code: only test files, and the helpers
-// themselves, import them (ADR-0003, amendment of 2026-12-11).
+// themselves, import them (ADR-0003).
 //
 // It complements the golangci-lint depguard rules so the check also runs
 // without golangci-lint installed. Usage: go run ./hack/arch-lint [-root .]
@@ -45,8 +45,8 @@ var layers = []layer{
 	{dir: "core/app", allow: []string{"core/domain", "core/ports", "core/app"}},
 }
 
-// labelRule keeps provenance labeling in the core (ADR-0016, amendment of
-// 2026-12-04). Inbound adapters and presenters report facts (direction,
+// labelRule keeps provenance labeling in the core (ADR-0016).
+// Inbound adapters and presenters report facts (direction,
 // role, domain.Origin kinds, attributes); app.ProvenanceOf decides the
 // label and only the core reads or writes flow state. A non-test file under
 // dirs that imports one of imports, or names one of names, is a violation.

@@ -13,7 +13,7 @@ import (
 )
 
 // AWS Signature Version 4 test suite, as published by AWS and shipped in
-// botocore (tests/unit/auth/aws4_testsuite, Apache-2.0), fetched 2026-12-02
+// botocore (tests/unit/auth/aws4_testsuite, Apache-2.0), fetched
 // from https://github.com/boto/botocore. Credentials, date, region and
 // service are the suite's: AKIDEXAMPLE, 20150830T123600Z, us-east-1, service.
 func TestSigV4AWSTestSuite(t *testing.T) {

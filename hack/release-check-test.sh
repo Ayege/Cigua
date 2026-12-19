@@ -1,6 +1,6 @@
 #!/bin/sh
 # Tests for hack/release-check.sh, hack/release-image.sh and the shape of
-# .github/workflows/release.yml (B126, B404, B463). No network, no docker, no
+# .github/workflows/release.yml. No network, no docker, no
 # GitHub: the workflow cannot run here, so the logic it calls is tested as
 # scripts and the workflow's own guarantees (what the dry run can reach, what
 # is pinned, where the tag is read) are checked as text.

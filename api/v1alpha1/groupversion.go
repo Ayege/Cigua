@@ -3,7 +3,7 @@
 //
 // The served and stored version is v1beta1 (ADR-0038). v1alpha1 has the same
 // schema; it is still served (deprecated) and still accepted by the loaders.
-// The Go package keeps its old name until the rename (backlog B35).
+// The Go package keeps its old name until the rename.
 //
 // +kubebuilder:object:generate=true
 // +groupName=cigua.dev

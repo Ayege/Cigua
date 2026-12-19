@@ -85,7 +85,7 @@ func TestParseRejectsBadInput(t *testing.T) {
 // owasp2026 is the OWASP Top 10 for LLM Applications 2025 -> 2026
 // crosswalk, written by hand from the two official lists (2025:
 // https://genai.owasp.org/llm-top-10/; 2026: GenAI-Security-Project/
-// GenAI-LLM-Top10 2026/README.md, published 2026-08-03/04). The 2026
+// GenAI-LLM-Top10 2026/README.md). The 2026
 // preface says no entry was removed or merged: entries moved, and LLM07:2025
 // System Prompt Leakage was renamed LLM08:2026 Hidden Context Exposure.
 var owasp2026 = map[string]string{
@@ -136,10 +136,10 @@ func TestOWASP2026MatchesThe2025Mapping(t *testing.T) {
 	}
 }
 
-// ATLAS ids follow MITRE ATLAS 2026.11 (atlas-data, 2026-11-27). Hand-built
+// ATLAS ids follow MITRE ATLAS 2026.11 (atlas-data). Hand-built
 // expectations for the techniques added in 2026, for older techniques that
-// fit catalog entries, and for the two ids ATLAS moved in 2026.10
-// (2026-10-28): AML.T0056 to AML.T0085.003 and AML.T0057 to AML.T0085.002.
+// fit catalog entries, and for the two ids ATLAS moved in 2026.10:
+// AML.T0056 to AML.T0085.003 and AML.T0057 to AML.T0085.002.
 func TestATLASMappings(t *testing.T) {
 	cat := Default()
 	has := func(id domain.DetectionID, tech string) bool {

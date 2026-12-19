@@ -213,7 +213,7 @@ func TestImportedLongLocationStillJoinsItsAsset(t *testing.T) {
 	}
 }
 
-// B533 audit: cleaning and capping must not make two assets one. A finding on
+// Cleaning and capping must not make two assets one. A finding on
 // "ns/deployment/ab" stays on that asset when another, listed first, differs
 // from it only by a zero-width space; and two locations past the text bound
 // that share its first MaxTextBytes do not give one's finding to the other.

@@ -396,7 +396,7 @@ const (
 )
 
 // refusal returns why the campaign may not run (ADR-0051, or a spec the CRD
-// would refuse, B464), or "".
+// would refuse), or "".
 func (r *RedTeamCampaignReconciler) refusal(c *v1alpha1.RedTeamCampaign) (reason, message string) {
 	if !slices.Contains(r.Namespaces, c.Namespace) {
 		return reasonNamespaceNotAllowed, fmt.Sprintf("campaigns run only in the operator's campaign namespaces (-campaign-namespaces, chart operator.campaignNamespaces), not in %q", c.Namespace)

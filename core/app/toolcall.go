@@ -120,8 +120,8 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 	v := domain.Verdict{RequestID: call.RequestID, Profile: p.Name}
 	in := ToolCallInput{Call: newCallInput(call), Policy: newAgentPolicyInput(ap)}
 	if call.Protocol == domain.ProtocolA2A && !domain.ValidSPIFFEID(call.Server) {
-		// An A2A peer that is not a valid SPIFFE id is no allowed peer
-		// (B192): a dot segment or encoding must not reach a peer glob.
+		// An A2A peer that is not a valid SPIFFE id is no allowed peer:
+		// a dot segment or encoding must not reach a peer glob.
 		in.Policy.AllowedPeers = []string{}
 	}
 	plan, ok, planErr := uc.Plans.Get(ctx, call.Agent, call.Session)

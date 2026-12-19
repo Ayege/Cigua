@@ -448,7 +448,7 @@ func TestGuardSharedPolicyMarks(t *testing.T) {
 		if _, err := start(marks); !errors.As(err, &be) || be.Reason != opa.ReasonRollback {
 			t.Fatalf("a new pod on the older bundle: %v, want a rollback refusal", err)
 		}
-		// The same pod without the shared store has no mark: the gap B480 closes.
+		// The same pod without the shared store has no mark.
 		g, err := start(nil)
 		if err != nil {
 			t.Fatalf("a pod without a shared store: %v", err)
@@ -547,7 +547,7 @@ func (s *overtakingMarks) Raise(ctx context.Context, dir string, at time.Time) (
 	return s.PolicyMarkStore.Raise(ctx, dir, at)
 }
 
-// B480 audit: two guards that load at once. A pod that read the marks
+// Two guards that load at once. A pod that read the marks
 // before another pod raised them refuses its bundle when its raise answers
 // with the later mark, at start and on reload; and a shared store that lost
 // its marks (the ConfigMap deleted and created again) gets a running pod's
