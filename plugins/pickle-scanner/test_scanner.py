@@ -486,8 +486,11 @@ class StructuralTest(ContentSniffingTest):
         for name, doc in (("tokenizer_config.json", {"tokenizer_class": "LlamaTokenizer", "chat_template": evil}),
                           ("chat_template.json", {"chat_template": evil}),
                           ("tokenizer_config.json", {"chat_template": [{"name": "default", "template": ok},
-                                                                       {"name": "tool_use", "template": evil}]})):
+                                                                       {"name": "tool_use", "template": evil}]}),
+                          ("tokenizer_config.json", {"chat_template": {"default": ok, "tool_use": evil}})):
             self.assertCritical(name, json.dumps(doc).encode())
+            with limits(MAX_TEMPLATE=1024):
+                self.assertCritical(name, json.dumps({"pad": " " * 2048, **doc}).encode())
         # Escaped in the JSON text, in the template or in the key: read decoded.
         escaped = json.dumps({"chat_template": evil}, ensure_ascii=False).replace("_", "\\u005f")
         self.assertNotIn(b"__", escaped.encode())
@@ -528,6 +531,82 @@ class StructuralTest(ContentSniffingTest):
                 ("large/tokenizer_config.json", json.dumps({"pad": " " * 16384, "chat_template": tpl}).encode()),
                 ("chat_template.jinja", tpl.encode()))
 
+    def test_template_is_read_whole_past_the_window(self):
+        # The whole length-prefixed GGUF string and the whole JSON string are
+        # read, with the escape just inside, at and past 64 KiB of benign
+        # text and far past it; a template longer than MAX_TEMPLATE fails
+        # closed.
+        evil = "{{ cycler.__init__.__globals__.os.popen('id').read() }}"
+        w = scanner.TEMPLATE_WINDOW
+        with limits(MAX_TEMPLATE=4 * w):
+            for n in (w - 1, w, w + 1, 3 * w):
+                tpl = "x" * n + evil
+                self.assertEqual(self.scan("model.gguf", gguf({"general.architecture": "llama",
+                                                               "tokenizer.chat_template": tpl,
+                                                               "tokenizer.ggml.eos_token_id": 2})),
+                                 [("CG-SC-001", "critical")], n)
+                self.assertEqual(self.scan("model.gguf", gguf({"tokenizer.chat_template.tool_use": tpl})),
+                                 [("CG-SC-001", "critical")], n)
+                for doc in ({"pad": " " * 4 * w, "chat_template": tpl, "eos_token": "</s>"},
+                            {"pad": " " * 4 * w, "chat_template": [{"name": "a", "template": "{{ x }}"},
+                                                                   {"name": "b", "template": tpl}]}):
+                    self.assertEqual(self.scan("tokenizer_config.json", json.dumps(doc).encode()),
+                                     [("CG-SC-001", "critical")], n)
+                escaped = json.dumps({"pad": " " * 4 * w, "chat_template": tpl}).replace('"chat_template"',
+                                                                                         '"\\u0063hat\\u005Ftemplate"')
+                self.assertEqual(self.scan("tokenizer_config.json", escaped.encode()), [("CG-SC-001", "critical")], n)
+            ok = "{% for m in messages %}{{ m.content }}{% endfor %}"
+            self.assertEqual(self.scan("model.gguf", gguf({"tokenizer.chat_template": "x" * 2 * w + ok})), [])
+            self.assertEqual(self.scan("tokenizer_config.json", json.dumps(
+                {"pad": " " * 4 * w, "chat_template": "x" * 2 * w + ok}).encode()), [])
+            for name, data in (("model.gguf", gguf({"tokenizer.chat_template": "x" * 5 * w})),
+                               ("tokenizer_config.json", json.dumps({"pad": " " * 4 * w,
+                                                                     "chat_template": "x" * 5 * w}).encode())):
+                self.assertEqual(self.scan(name, data), [("CG-SC-001", "high")], name)
+            # Past GGUF_MAX_STRINGS keys and strings, a template after them
+            # fails closed.
+            far = "x" * 2 * w + evil
+            for kvs, want in (({"tokenizer.ggml.tokens": ["a"] * 3}, "critical"),
+                              ({"tokenizer.ggml.tokens": ["a"] * 5}, "high"),
+                              ({f"k{i}": i for i in range(6)}, "high")):
+                with limits(GGUF_MAX_STRINGS=6):
+                    got = self.scan("model.gguf", gguf({**kvs, "tokenizer.chat_template": far}))
+                self.assertEqual(got, [("CG-SC-001", want)], kvs)
+            # A string length past the file is not a GGUF the loader reads:
+            # the raw window still applies.
+            cut = gguf({"tokenizer.chat_template": evil})[:-8]
+            self.assertEqual(self.scan("model.gguf", cut), [("CG-SC-001", "critical")])
+            # gguf-py, which transformers loads a GGUF with, reads a
+            # big-endian file and an array of arrays; metadata that stops
+            # parsing before a template fails closed.
+            def s(b, o="<"):
+                return struct.pack(o + "Q", len(b)) + b
+            tpl = ("x" * 2 * w + evil).encode()
+            be = b"GGUF" + struct.pack(">IQQ", 3, 0, 1) + s(b"tokenizer.chat_template", ">") + struct.pack(">I", 8) + s(tpl, ">")
+            nested = (b"GGUF" + struct.pack("<IQQ", 3, 0, 2) + s(b"x") + struct.pack("<IIQ", 9, 9, 1) +
+                      struct.pack("<IQ", 4, 1) + b"\x07\x00\x00\x00" + s(b"tokenizer.chat_template") + struct.pack("<I", 8) + s(tpl))
+            for data in (be, nested):
+                self.assertEqual(self.scan("model.gguf", data), [("CG-SC-001", "critical")])
+            stops = (b"GGUF" + struct.pack("<IQQ", 3, 0, 2) + s(b"x") + struct.pack("<I", 99) +
+                     s(b"tokenizer.chat_template") + struct.pack("<I", 8) + s(tpl))
+            self.assertEqual(self.scan("model.gguf", stops), [("CG-SC-001", "high")])
+        # Tensor data after a template is not read as template code.
+        infos = b"".join(s(f"blk.{i}.attn_q.weight".encode()) + struct.pack("<IQQIQ", 2, 4096, 4096, 12, i << 20)
+                         for i in range(291))
+        ok = b"{% for m in messages %}{{ m.content }}{% endfor %}"
+        for seed in range(12):
+            data = (b"GGUF" + struct.pack("<IQQ", 3, 291, 1) + s(b"tokenizer.chat_template") + struct.pack("<I", 8) + s(ok) +
+                    infos + random.Random(seed).randbytes(1 << 18))
+            self.assertEqual(self.scan("model.gguf", data), [], seed)
+        # A JSON key repeated in a value never closed is walked once, not
+        # once per key.
+        import time
+        with limits(MAX_TEMPLATE=1 << 16):
+            for data in (b"{" + b'"chat_template": [' * (1 << 16), b"{" + b'"\\u0063hat_template": {' * (1 << 16)):
+                start = time.monotonic()
+                self.assertEqual(self.scan("tokenizer_config.json", data), [("CG-SC-001", "high")])
+                self.assertLess(time.monotonic() - start, 10)
+
     def test_template_names_built_from_parts(self):
         # B330: Jinja joins adjacent string literals and ~ or +, decodes
         # escapes in a literal, and reads x|attr('n') and x['n'] as x.n.
@@ -563,11 +642,14 @@ class StructuralTest(ContentSniffingTest):
                     "{% for m in messages %}{{ lipsum|attr(m) }}{% endfor %}",
                     "{{ [lipsum]|map(attribute=messages[0].content)|list }}"):
             self.assertEqual(scanner.template_escape(tpl), scanner.TEMPLATE_UNSURE, tpl)
-        # A subscript takes a context value, as real templates do.
+        # A subscript takes a context value, as real templates do, and a
+        # special token whose value the file declares.
         for tpl in ("{{ x[messages[i]] }}", "{% for m in messages %}{{ type_map[m.type] }}{% endfor %}",
                     "{% for m in messages %}{{ messages[loop.index0 - 1] }}{{ messages[loop.index0 + 1] }}{% endfor %}",
                     "{{ x[bos_token] }}{{ x[messages[0]['role']] }}{{ loop_messages[loop.index:] }}"):
-            self.assertEqual(scanner.template_escape(tpl), "", tpl)
+            self.assertEqual(scanner.template_escape(tpl, tokens={"bos_token": ["<s>"]}), "", tpl)
+            self.assertEqual(scanner.template_escape(tpl, tokens={}), "", tpl)
+        self.assertEqual(scanner.template_escape("{{ x[bos_token] }}"), scanner.TEMPLATE_UNSURE)
         # Jinja's scopes: a {% set %} in a loop, a macro or a {% with %}
         # does not last past it; a namespace attribute does.
         for tpl in ("{% set a = 'x' %}{% for i in ['__glo'] %}{% set a = i %}{% endfor %}{{ lipsum|attr(a ~ 'bals__') }}",
@@ -605,6 +687,132 @@ class StructuralTest(ContentSniffingTest):
         t = {"w": {"dtype": "U8", "shape": [1], "data_offsets": [0, 1]}}
         self.assertEqual(self.scan("model.safetensors", safetensors(t, b"\x00", {"chat_template": unsure})),
                          [("CG-SC-001", "medium")])
+
+    def test_template_special_tokens_are_the_files_own(self):
+        # A model file supplies its special tokens to its own template: they
+        # are read as the literals it declares (tokenizer_config.json, a
+        # special_tokens_map.json beside it, the GGUF token list), and where
+        # they are not known a subscript by one fails closed.
+        a = "{{ cycler[bos_token][eos_token].os.getpid() }}"
+        b = "{{ cycler[additional_special_tokens[0]][additional_special_tokens[-1]].os.getpid() }}"
+        c = "{{ cycler[bos_token[1:]][eos_token|lower].os.getpid() }}"
+        named = "{{ cycler[foo_token][bar_token].os.getpid() }}"
+        evil = {"bos_token": "__init__", "eos_token": {"content": "__globals__", "special": True}}
+        dump = json.dumps
+        crit, high = [("CG-SC-001", "critical")], [("CG-SC-001", "high")]
+        for files, want in (
+                ({"m/tokenizer_config.json": dump({**evil, "chat_template": a})}, crit),
+                ({"m/tokenizer_config.json": dump({"additional_special_tokens": ["__init__", "x", {"content": "__globals__"}],
+                                                   "chat_template": b})}, crit),
+                ({"m/tokenizer_config.json": dump({"bos_token": "x__init__", "eos_token": "__GLOBALS__",
+                                                   "chat_template": c})}, crit),
+                ({"m/tokenizer_config.json": dump({"bos_token": "<s>", "chat_template": a}),
+                  "m/special_tokens_map.json": dump(evil)}, crit),
+                ({"m/tokenizer_config.json": dump({"extra_special_tokens": {"image_token": "__init__", "foo": "__globals__"},
+                                                   "chat_template": "{{ cycler[image_token][foo].os.getpid() }}"})}, crit),
+                ({"m/tokenizer_config.json": dump({"extra_special_tokens": ["__init__", "x", "__globals__"],
+                                                   "chat_template": b})}, crit),
+                ({"m/chat_template.json": dump({"chat_template": a}), "m/tokenizer_config.json": dump(evil)}, crit),
+                ({"m/chat_template.jinja": a, "m/special_tokens_map.json": dump(evil)}, crit),
+                ({"m/chat_template.jinja": a, "m/tokenizer_config.json": dump(evil)}, crit),
+                ({"m/additional_chat_templates/tool_use.jinja": a, "m/tokenizer_config.json": dump(evil)}, crit),
+                ({"m/model.gguf": gguf({"tokenizer.ggml.tokens": ["<unk>", "__init__", "__globals__"],
+                                        "tokenizer.ggml.bos_token_id": 1, "tokenizer.ggml.seperator_token_id": 2,
+                                        "tokenizer.chat_template": a.replace("eos_token", "sep_token")})}, crit),
+                ({"m/chat_template.jinja": a}, high),
+                ({"m/chat_template.jinja": a, "m/special_tokens_map.json/x": "{}"}, high),
+                ({"m/chat_template.jinja": a, "m/tokenizer_config.json": "{", "m/special_tokens_map.json": "{}"}, high),
+                ({"m/chat_template.jinja": a, "m/tokenizer_config.json": dump({"bos_token": "<s>", "eos_token": "</s>"}),
+                  "m/model.gguf": gguf({})}, high),
+                ({"m/model.gguf": gguf({"tokenizer.chat_template": a})}, high),
+                ({"m/model.gguf": gguf({"tokenizer.ggml.model": "llama", "tokenizer.ggml.tokens": ["<unk>", "__init__", "__globals__"],
+                                        "tokenizer.chat_template": a})}, high),
+                ({"m/model.gguf": gguf({"tokenizer.ggml.tokens": ["<unk>", "__init__", "__globals__"],
+                                        "tokenizer.ggml.bos_token_id": 7, "tokenizer.ggml.eos_token_id": 9,
+                                        "tokenizer.chat_template": a})}, high),
+                ({"m/tokenizer_config.json": dump({"chat_template": a})}, high),
+                ({"m/tokenizer_config.json": dump({"foo_token": "__init__", "bar_token": {"content": "__globals__"},
+                                                   "chat_template": named})}, crit),
+                ({"m/tokenizer_config.json": dump({"model_specific_special_tokens": {"foo_token": "__init__"},
+                                                   "bar_token": "__globals__", "chat_template": named})}, crit),
+                ({"m/chat_template.jinja": named, "m/special_tokens_map.json": dump({"foo_token": "__init__",
+                                                                                 "bar_token": "__globals__"})}, crit),
+                ({"m/chat_template.jinja": named}, high),
+                ({"m/chat_template.jinja": "{{ bos_token.format(lipsum) }}"}, high),
+                ({"m/chat_template.jinja": "{{ ('{0.' ~ bos_token ~ '}').format(lipsum) }}"}, high),
+                ({"m/chat_template.jinja": "{{ (bos_token|attr('format'))(lipsum) }}"}, high),
+                ({"m/chat_template.json": dump({"chat_template": a})}, high),
+                ({"m/w.zip": zip_of({"tokenizer_config.json": dump({"bos_token": "<s>", "chat_template": a})})}, high),
+                ({"m/tokenizer_config.json": dump({"bos_token": "<s>", "eos_token": "</s>", "chat_template": a})}, []),
+                ({"m/chat_template.jinja": a, "m/tokenizer_config.json": dump({"bos_token": "<s>", "eos_token": "</s>"})}, []),
+                ({"m/model.gguf": gguf({"tokenizer.ggml.tokens": ["<unk>", "<s>", "</s>"], "tokenizer.ggml.bos_token_id": 1,
+                                        "tokenizer.ggml.eos_token_id": 2, "tokenizer.chat_template": a})}, [])):
+            self.assertEqual(self.scan_files(files), want, list(files))
+        with limits(MAX_TEMPLATE=1024):
+            self.assertEqual(self.scan("tokenizer_config.json", dump({**evil, "pad": " " * 2048, "chat_template": a})), high)
+        # A macro parameter's default is read where a call leaves it out, as
+        # Jinja evaluates it there: a special token, a name the template
+        # set, or a literal beside a call that passes a context value.
+        known = {"bos_token": ["__init__"], "eos_token": ["__globals__"]}
+        defaults = ("{% macro m(t=bos_token, u=eos_token ~ '') %}{{ cycler[t][u].os.getpid() }}{% endmacro %}{{ m() }}",
+                    "{% set a = '__init__' %}{% macro m(t=a) %}{{ cycler[t].__name__ }}{% endmacro %}{{ m() }}",
+                    "{% macro m(t='__init__', x=1) %}{{ cycler[t] }}{% endmacro %}{{ m(messages) }}{{ m() }}")
+        for tpl in defaults:
+            self.assertRegex(scanner.template_escape(tpl, tokens=known), "__", tpl)
+        self.assertEqual(scanner.template_escape("{% macro m(t, x=1) %}{{ x[t] }}{% endmacro %}{{ m(messages) }}{{ m(x=2) }}",
+                                                 tokens={}), "")
+        # A token whose value is not known stays built in a namespace read
+        # under another name, by a subscript or as an argument.
+        ns = "{% set ns = namespace(n='') %}{% set ns.n = bos_token %}"
+        routes = (ns + "{% set y = ns %}{{ lipsum[y.n] }}", ns + "{{ lipsum[ns['n']] }}", ns + "{{ lipsum[ns|attr('n')] }}",
+                  ns + "{% macro m(o) %}{{ lipsum[o.n] }}{% endmacro %}{{ m(ns) }}",
+                  ns + "{% for o in [ns] %}{{ lipsum[o.n] }}{% endfor %}",
+                  "{% macro m(o) %}{{ lipsum[o.n] }}{% endmacro %}{{ m(namespace(n=bos_token)) }}",
+                  "{% set ns = namespace(n='') %}{% set y = ns %}{% set y.n = bos_token %}{{ lipsum[ns.n] }}")
+        for tpl in routes:
+            self.assertEqual(scanner.template_escape(tpl), scanner.TEMPLATE_UNSURE, tpl)
+        # A special_tokens_map.json that is a link is read where it points,
+        # as transformers reads it.
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "m"))
+            with open(os.path.join(d, "elsewhere.json"), "w") as f:
+                json.dump(evil, f)
+            with open(os.path.join(d, "m", "chat_template.jinja"), "w") as f:
+                f.write(a)
+            os.symlink(os.path.join(d, "elsewhere.json"), os.path.join(d, "m", "special_tokens_map.json"))
+            self.assertEqual([(f["detection_id"], f["severity"]) for f in scanner.scan(os.path.join(d, "m"))], crit)
+        try:
+            import jinja2
+        except ImportError:
+            self.skipTest("jinja2 is not installed")
+        env, pid = jinja2.Environment(), str(os.getpid())
+        self.assertEqual(env.from_string(a).render(bos_token="__init__", eos_token="__globals__"), pid)
+        self.assertEqual(env.from_string(b).render(additional_special_tokens=["__init__", "x", "__globals__"]), pid)
+        self.assertEqual(env.from_string(c).render(bos_token="x__init__", eos_token="__GLOBALS__"), pid)
+        self.assertEqual(env.from_string(named).render(foo_token="__init__", bar_token="__globals__"), pid)
+        self.assertIn("jinja2.utils", env.from_string("{{ bos_token.format(lipsum) }}").render(bos_token="{0.__globals__}"))
+        for tpl in routes:
+            self.assertIn("jinja2.utils", env.from_string(tpl).render(bos_token="__globals__"), tpl)
+        self.assertEqual(env.from_string(defaults[0]).render(bos_token="__init__", eos_token="__globals__"), pid)
+        self.assertEqual(env.from_string(defaults[1]).render(), "__init__")
+        self.assertIn("Cycler.__init__", env.from_string(defaults[2]).render(messages="x"))
+
+    def test_template_frame_and_getattribute_names(self):
+        for tpl in ("{{ lipsum.__getattribute__(messages[0].content) }}",
+                    "{{ ([1]|map('string')).gi_frame.f_builtins.len('abc') }}",
+                    "{{ ([1]|map('string')).gi_frame.f_globals|length }}",
+                    "{{ x.__getattr__(messages[0].content) }}"):
+            for name, data in self.template_files(tpl):
+                self.assertCritical(name, data)
+        try:
+            import jinja2
+        except ImportError:
+            self.skipTest("jinja2 is not installed")
+        env = jinja2.Environment()
+        self.assertIn("jinja2.utils", env.from_string("{{ lipsum.__getattribute__(messages[0].content) }}").render(
+            messages=[{"content": "__globals__"}]))
+        self.assertEqual(env.from_string("{{ ([1]|map('string')).gi_frame.f_builtins.len('abc') }}").render(), "3")
+        self.assertGreater(int(env.from_string("{{ ([1]|map('string')).gi_frame.f_globals|length }}").render()), 0)
 
     def test_template_values_match_jinja(self):
         # B565: each evasion builds the name in real Jinja (rendered with a
@@ -666,6 +874,56 @@ class StructuralTest(ContentSniffingTest):
         self.assertEqual(scanner.template_escape(tpl), "")
         self.assertLess(time.monotonic() - start, 10)
 
+    def test_template_readings_past_the_bound_reach_no_sink(self):
+        # A {% set %}, {% if %} or output block with no sink is read past the
+        # bound of readings, each reading searched, and what it sets is a
+        # built name: clean while it is only printed or compared, high where
+        # it reaches a sink. With a sink in the block itself, or a macro
+        # call, it fails closed at once. The pieces of the name are each
+        # attribute's last value, so the reading that joins them is past the
+        # bound.
+        three = "".join(f"{{% if c %}}{{% set ns.{n} = '{n}1' %}}{{% elif d %}}{{% set ns.{n} = '{n}2' %}}{{% endif %}}"
+                        for n in "abc")
+        head = "{% set ns = namespace(a='p', b='q', c='r', n='') %}" + three
+        join = "{% set ns.n = ns.a ~ ns.b ~ ns.c %}"
+        for tpl, want in ((head + join + "{{ ns.n }}{% if ns.n %}{{ ns.n ~ 'x' }}{% endif %}", ""),
+                          (head + "{{ ns.a ~ ns.b ~ ns.c }}{% if ns.a ~ ns.b ~ ns.c == 'x' %}y{% endif %}", ""),
+                          (head + join + "{{ lipsum|attr(ns.n) }}", scanner.TEMPLATE_UNSURE),
+                          (head + join + "{{ lipsum[ns.n] }}", scanner.TEMPLATE_UNSURE),
+                          (head + join + "{% for n in [ns.n] %}{{ lipsum|attr(n) }}{% endfor %}", scanner.TEMPLATE_UNSURE),
+                          (head + join + "{{ [lipsum]|map(attribute=ns.n)|list }}", scanner.TEMPLATE_UNSURE),
+                          (head + "{{ lipsum[ns.a ~ ns.b ~ ns.c] }}", scanner.TEMPLATE_UNREAD),
+                          (head + "{{ lipsum|attr(ns.a ~ ns.b ~ ns.c) }}", scanner.TEMPLATE_UNREAD),
+                          (head + "{% macro m(v) %}{{ lipsum|attr(v) }}{% endmacro %}{{ m(ns.a ~ ns.b ~ ns.c) }}",
+                           scanner.TEMPLATE_UNREAD),
+                          (head + "{% for v in [ns.a ~ ns.b ~ ns.c] %}{{ lipsum|attr(v) }}{% endfor %}",
+                           scanner.TEMPLATE_UNREAD)):
+            self.assertEqual(scanner.template_escape(tpl), want, tpl[len(head):])
+        # Where the name a reading past the bound builds is an escape, it is
+        # found, also when it then reaches a sink by a route that does not
+        # keep the built name: a namespace alias or argument, ns['n'], a
+        # list or dict changed in place, str.format, a subscript of none.
+        evil = "{% set ns = namespace(a='__glo', b='bals', c='__', n='') %}" + three
+        j = "ns.a ~ ns.b ~ ns.c"
+        routes = ("{% set y = ns %}{{ lipsum[y.n] }}", "{{ lipsum[ns['n']] }}", "{{ lipsum[ns|attr('n')] }}",
+                  "{% macro m(o) %}{{ lipsum[o.n] }}{% endmacro %}{{ m(ns) }}",
+                  "{% with o = ns %}{{ lipsum[o.n] }}{% endwith %}", "{% for o in [ns] %}{{ lipsum[o.n] }}{% endfor %}")
+        tpls = [evil + join + r for r in routes] + [
+            evil + "{% set y = ns %}{% set y.n = " + j + " %}{{ lipsum[ns.n] }}",
+            evil + "{% set l = ['x'] %}{{ (l).append(" + j + ") or '' }}{{ lipsum[l[-1]] }}",
+            evil + "{% set d = {'k': 'x'} %}{% set _ = (d).update({'k': " + j + "}) %}{{ lipsum[d.k] }}",
+            evil + "{% set f = '{0.' ~ " + j + " ~ '}' %}{{ f.format(lipsum) }}",
+            evil.replace("'__glo', b='bals'", "'__cla', b='ss'") + "{{ none[" + j + "] }}"]
+        for tpl in tpls:
+            self.assertRegex(scanner.template_escape(tpl), "^__(globals|class)__$", tpl[len(evil):])
+        try:
+            import jinja2
+        except ImportError:
+            self.skipTest("jinja2 is not installed")
+        for tpl in tpls:
+            out = jinja2.Environment().from_string(tpl).render(c=False, d=False)
+            self.assertRegex(out, "jinja2.utils|NoneType", tpl[len(evil):])
+
     def test_template_subscript_chain_is_bounded(self):
         # B376: names built from parts are read in one pass over the tokens,
         # at most MAX_TEMPLATE_TOKENS per file (about 3 s at worst); past
@@ -726,6 +984,24 @@ class StructuralTest(ContentSniffingTest):
         self.assertIn(("CG-SC-001", "high"), self.scan("model.onnx", entry(b"../../etc/passwd")))
         self.assertIn(("CG-SC-001", "high"), self.scan("model.onnx", entry(b"/etc/passwd")))
         self.assertEqual(self.scan("model.onnx", entry(b"weights/model.data")), [])
+
+
+def gguf(kvs: dict, version: int = 3) -> bytes:
+    """A GGUF file with no tensors and the metadata kvs: a str is a string,
+    an int a uint32 and a list of str an array of strings."""
+    def string(v):
+        b = v.encode() if isinstance(v, str) else v
+        return struct.pack("<Q", len(b)) + b
+    out = [b"GGUF", struct.pack("<IQQ", version, 0, len(kvs))]
+    for k, v in kvs.items():
+        out.append(string(k))
+        if isinstance(v, list):
+            out += [struct.pack("<IIQ", 9, 8, len(v))] + [string(x) for x in v]
+        elif isinstance(v, int):
+            out.append(struct.pack("<II", 4, v))
+        else:
+            out += [struct.pack("<I", 8), string(v)]
+    return b"".join(out)
 
 
 def safetensors(tensors: dict, data: bytes, meta=None, pad: bytes = b"") -> bytes:
@@ -1079,7 +1355,7 @@ BENIGN_TEMPLATES = (
 # repository is under Apache-2.0 or MIT, as its model card stated on that date;
 # the list with licences is in plugins/README.md. Templates of models under the
 # Llama, Gemma or a non-commercial licence are not copied here.
-# The replacements of 2026-12-18 were read at these revisions:
+# The templates added or replaced after the first copy were read at these revisions:
 #   NousResearch/Hermes-2-Pro-Mistral-7B @ 24dbda51d986 (apache-2.0)
 #   ibm-granite/granite-3.3-2b-instruct @ 707f574c6205 (apache-2.0)
 #   HuggingFaceTB/SmolLM3-3B @ fcdab600285a (apache-2.0)
@@ -1087,6 +1363,7 @@ BENIGN_TEMPLATES = (
 #   Qwen/QwQ-32B @ 976055f8c83f (apache-2.0)
 #   allenai/OLMo-2-1124-7B-Instruct @ 470b1fba1ae0 (apache-2.0)
 #   microsoft/Phi-4-reasoning @ 1de18ec97600 (mit)
+#   ibm-granite/granite-4.0-micro @ 56111ae135df (apache-2.0)
 REAL_TEMPLATES = {
     'ChatML (teknium/OpenHermes-2.5-Mistral-7B)': (
         "{% for message in messages %}{{'<|im_start|>' + message['role'] + '\n' + message['con"
@@ -1984,6 +2261,84 @@ REAL_TEMPLATES = {
         "== 'assistant') %}{{'<|im_start|>assistant<|im_sep|>'}}{% generation %}{{message['co"
         "ntent'] + '<|im_end|>'}}{% endgeneration %}{% endif %}{% endfor %}{% if add_generati"
         "on_prompt %}{{ '<|im_start|>assistant<|im_sep|>' }}{% endif %}"
+    ),
+    'Granite 4.0 (ibm-granite/granite-4.0-micro)': (
+        "{%- set tools_system_message_prefix = 'You are a helpful assistant with access to the"
+        ' following tools. You may call one or more tools to assist with the user query.\\n\\nYo'
+        "u are provided with function signatures within <tools></tools> XML tags:\\n<tools>'  %"
+        "}\n{%- set tools_system_message_suffix = '\\n</tools>\\n\\nFor each tool call, return a j"
+        'son object with function name and arguments within <tool_call></tool_call> XML tags:\\'
+        'n<tool_call>\\n{\\"name\\": <function-name>, \\"arguments\\": <args-json-object>}\\n</tool_'
+        'call>. If a tool does not exist in the provided list of tools, notify the user that y'
+        "ou do not have the ability to fulfill the request.' %}\n{%- set documents_system_messa"
+        "ge_prefix = 'You are a helpful assistant with access to the following documents. You "
+        'may use one or more documents to assist with the user query.\\n\\nYou are given a list '
+        "of documents within <documents></documents> XML tags:\\n<documents>' %}\n{%- set docume"
+        "nts_system_message_suffix = '\\n</documents>\\n\\nWrite the response to the user\\'s inpu"
+        't by strictly aligning with the facts in the provided documents. If the information n'
+        'eeded to answer the question is not available in the documents, inform the user that '
+        "the question cannot be answered based on the available data.' %}\n{%- set g4_default_s"
+        "ystem_message = 'You are a helpful assistant. Please ensure responses are professiona"
+        "l, accurate, and safe.' %}\n{%- if available_tools is defined and available_tools %}\n "
+        '   {%- set tools = available_tools %}\n{%- endif %}\n{%- set ns = namespace(tools_syste'
+        'm_message=tools_system_message_prefix,\n                       documents_system_messag'
+        'e=documents_system_message_prefix,\n                       default_system_message=g4_d'
+        "efault_system_message,\n                       system_message=''\n                     "
+        '  ) %}\n{%- if tools %}\n    {%- for tool in tools %}\n        {%- set ns.tools_system_m'
+        "essage = ns.tools_system_message + '\\n' + (tool | tojson) %}\n    {%- endfor %}\n    {%"
+        '- set ns.tools_system_message = ns.tools_system_message + tools_system_message_suffix'
+        " %}\n{%- else %}\n    {%- set ns.tools_system_message = '' %}\n{%- endif %}\n{%- if docum"
+        'ents %}\n    {%- for document in documents %}\n        {%- set ns.documents_system_mess'
+        "age = ns.documents_system_message + '\\n' + (document | tojson) %}\n    {%- endfor %}\n "
+        '   {%- set ns.documents_system_message = ns.documents_system_message + documents_syst'
+        "em_message_suffix %}\n{%- else %}\n    {%- set ns.documents_system_message = '' %}\n{%- "
+        "endif %}\n{%- if messages[0].role == 'system' %}\n    {%- if messages[0].content is str"
+        'ing %}\n        {%- set ns.system_message = messages[0].content %}\n    {%- elif messag'
+        'es[0].content is iterable %}\n        {%- for entry in messages[0].content %}\n        '
+        "    {%- if entry.type== 'text' %}\n                {%- if ns.system_message != '' %}\n "
+        "                   {%- set ns.system_message = ns.system_message + '\\n' %}\n          "
+        '      {%- endif %}\n                {%- set ns.system_message = ns.system_message + en'
+        'try.text %}\n            {%- endif %}\n        {%- endfor %}\n    {%- endif %}\n    {%- i'
+        "f tools and documents %}\n        {%- set ns.system_message = ns.system_message + '\\n\\"
+        "n' +  ns.tools_system_message + '\\n\\n' + ns.documents_system_message %}\n    {%- elif "
+        "tools %}\n        {%- set ns.system_message = ns.system_message + '\\n\\n' + ns.tools_sy"
+        'stem_message %}\n    {%- elif documents %}\n        {%- set ns.system_message = ns.syst'
+        "em_message + '\\n\\n' + ns.documents_system_message %}\n    {%- endif %}\n{%- else %}\n   "
+        ' {%- if tools and documents %}\n        {%- set ns.system_message = ns.tools_system_me'
+        "ssage + '\\n\\n' + ns.documents_system_message  %}\n    {%- elif tools %}\n        {%- se"
+        't ns.system_message = ns.tools_system_message %}\n    {%- elif documents %}\n        {%'
+        '- set ns.system_message = ns.documents_system_message %}\n    {%- endif %}\n{%- endif %'
+        "}\n{%- if ns.system_message %}\n    {{- '<|start_of_role|>system<|end_of_role|>' + ns.s"
+        "ystem_message + '<|end_of_text|>\\n' }}\n{%- else %}\n    {{- '<|start_of_role|>system<|"
+        "end_of_role|>' + ns.default_system_message + '<|end_of_text|>\\n' }}\n{%- endif %}\n{%- "
+        "for message in messages %}\n    {%- set content = namespace(val='') %}\n    {%- if mess"
+        'age.content is string %}\n        {%- set content.val = message.content %}\n    {%- els'
+        'e %}\n        {%- if message.content is iterable %}\n            {%- for entry in messa'
+        "ge.content %}\n                {%- if entry.type== 'text' %}\n                    {%- i"
+        "f content.val != '' %}\n                        {%- set content.val = content.val + '\\"
+        "n' %}\n                    {%- endif %}\n                    {%- set content.val = cont"
+        'ent.val + entry.text %}\n                {%- endif %}\n            {%- endfor %}\n      '
+        "  {%- endif %}\n    {%- endif %}\n    {%- if (message.role == 'user') or (message.role "
+        "== 'system' and not loop.first) %}\n        {{- '<|start_of_role|>' + message.role + '"
+        "<|end_of_role|>' + content.val + '<|end_of_text|>\\n' }}\n    {%- elif message.role == "
+        "'assistant' %}\n        {{- '<|start_of_role|>' + message.role + '<|end_of_role|>' + c"
+        'ontent.val }}\n        {%- if message.tool_calls %}\n            {%- for tool_call in m'
+        'essage.tool_calls %}\n                {%- if (loop.first and content.val) or (not loop'
+        ".first) %}\n                    {{- '\\n' }}\n                {%- endif %}\n             "
+        '   {%- if tool_call.function %}\n                    {%- set tool_call = tool_call.fun'
+        'ction %}\n                {%- endif %}\n                {{- \'<tool_call>\\n{"name": "\' }'
+        '}\n                {{- tool_call.name }}\n                {{- \'", "arguments": \' }}\n   '
+        '             {%- if tool_call.arguments is string %}\n                    {{- tool_cal'
+        'l.arguments }}\n                {%- else %}\n                    {{- tool_call.argument'
+        "s | tojson }}\n                {%- endif %}\n                {{- '}\\n</tool_call>' }}\n "
+        "           {%- endfor %}\n        {%- endif %}\n        {{- '<|end_of_text|>\\n' }}\n    "
+        "{%- elif message.role == 'tool' %}\n        {%- if loop.first or (messages[loop.index0"
+        " - 1].role != 'tool') %}\n            {{- '<|start_of_role|>user<|end_of_role|>' }}\n  "
+        "      {%- endif %}\n        {{- '\\n<tool_response>\\n' }}\n        {{- content.val }}\n  "
+        "      {{- '\\n</tool_response>' }}\n        {%- if loop.last or (messages[loop.index0 +"
+        " 1].role != 'tool') %}\n            {{- '<|end_of_text|>\\n' }}\n        {%- endif %}\n  "
+        "  {%- endif %}\n{%- endfor %}\n{%- if add_generation_prompt %}\n    {{- '<|start_of_role"
+        "|>assistant<|end_of_role|>' }}\n{%- endif %}"
     ),
 }
 

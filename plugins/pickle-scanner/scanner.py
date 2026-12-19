@@ -61,6 +61,7 @@ import os
 import pickletools
 import re
 import stat
+import struct
 import sys
 import tarfile
 import zipfile
@@ -364,8 +365,22 @@ LEGACY_FIRST = (b"(", b"c", b"]", b"}", b"I", b"S", b"V", b"N")
 START_OPS = frozenset(op.code.encode("latin-1") for op in pickletools.opcodes if not op.stack_before and op.code != ".")
 LAMBDA = re.compile(rb'"class_name"\s*:\s*"Lambda"|__lambda__')
 CHAT_TEMPLATE = re.compile(rb"chat_template")
+# The key in JSON text, each character as written or as a \u escape.
+CHAT_TEMPLATE_JSON = re.compile(b"".join(rb"(?:%c|\\u(?i:%04x))" % (c, c) for c in b"chat_template"))
 TEMPLATE_ESCAPE = re.compile(r"__class__|__globals__|__subclasses__|__builtins__|__import__|__mro__|"
+                             r"__getattribute__|__getattr__|gi_frame|f_globals|f_builtins|"
                              r"os\.popen|cycler\.__init__|joiner\.__init__|namespace\.__init__|lipsum\.__globals__")
+# The special tokens transformers passes to a chat template, and the GGUF
+# id key of each but the list.
+SPECIAL_TOKENS = ("bos_token", "eos_token", "unk_token", "sep_token", "pad_token", "cls_token", "mask_token",
+                  "additional_special_tokens")
+GGUF_TOKEN_IDS = {"bos_token": ("bos",), "eos_token": ("eos",), "unk_token": ("unknown",),
+                  "sep_token": ("seperator", "separator"), "pad_token": ("padding",), "cls_token": ("cls",),
+                  "mask_token": ("mask",)}
+# transformers 5 also passes any other *_token key of the config: where the
+# tokens are not known, every such name is unknown too.
+ANY_TOKEN = "*_token"
+_UNKNOWN_TOKENS = {name: [None] for name in SPECIAL_TOKENS + (ANY_TOKEN,)}
 TEMPLATE_WINDOW = 65536             # bytes read after each "chat_template" in raw metadata
 MAX_TEMPLATE = 16 * 1024**2         # template text read whole: tokenizer JSON, or a .jinja file
 TEMPLATE_ESCAPED = "contains a Jinja sandbox escape: code execution when rendered"
@@ -386,7 +401,19 @@ TEMPLATE_UNREAD = f"has more than {MAX_TEMPLATE_TOKENS} tokens of code: names bu
 # does not compute (a macro's output, a {% set %} block with code, and/or,
 # an unfolded filter or method): it fails closed (high), as past the budget.
 TEMPLATE_UNSURE = "builds an attribute name from literals in a way the reader does not compute: it may be a sandbox escape"
-TEMPLATE_NOT_READ = (TEMPLATE_UNREAD, TEMPLATE_UNSURE)
+TEMPLATE_TOO_LONG = f"is longer than the {MAX_TEMPLATE}-byte limit: it was read only to the limit"
+GGUF_MAX_STRINGS = 1 << 24  # GGUF keys and strings walked per file: about 3 s
+TEMPLATE_AFTER_STRINGS = (f"follows GGUF metadata that was not read (more than {GGUF_MAX_STRINGS} keys and strings, "
+                          "or an entry that does not parse): it was not read whole")
+TEMPLATE_NOT_READ = (TEMPLATE_UNREAD, TEMPLATE_UNSURE, TEMPLATE_TOO_LONG, TEMPLATE_AFTER_STRINGS)
+_JSON_KEY = re.compile(rb'"\s*:\s*')
+_JSON_STRING = re.compile(rb'"[^"\\]*(?:\\.[^"\\]*)*"', re.S)
+_JSON_PART = re.compile(rb'"[^"\\]*(?:\\.[^"\\]*)*"|[\[\]{}]', re.S)
+# The size of each GGUF scalar type and whether it is a signed integer;
+# None is a float, which no check reads.
+GGUF_SCALARS = {0: (1, False), 1: (1, True), 2: (2, False), 3: (2, True), 4: (4, False), 5: (4, True), 6: (4, None),
+                7: (1, False), 10: (8, False), 11: (8, True), 12: (8, None)}
+GGUF_STRING, GGUF_ARRAY = 8, 9
 ONNX_LOCATION = re.compile(rb"location\x12([\x01-\x7f])")
 # Files that make a directory a model directory, where a .jinja file is a
 # chat template (B329); elsewhere .jinja is a web or config template.
@@ -1053,6 +1080,7 @@ def _close(fr: _Frame, ctx):
             target.rows) and (v := _lit(target.rows[index])) is not None:  # [('a', 'b')][0]
         return v
     if one and (kind == "sub" or kind == "filter" and name == "attr"):
+        ctx.formats(target, one.v)
         # B565: a dunder read (__doc__, __name__) is text of Python's own
         attr = [target, "." + one.v]
         return _Built(attr) if one.v.startswith("__") or type(target) is _Built and target.risky else attr
@@ -1082,6 +1110,8 @@ def _close(fr: _Frame, ctx):
         if (m := ctx.macros.get(callee)) is not None and m.text is not None:
             return m.text  # B565: a macro whose body is text renders it
     ctx.names(kind, name, elems)
+    if kind == "method":
+        ctx.formats(target, name)
     code = [] if target is None else [target]
     code.append({"filter": "|" + name + "(", "method": "." + name + "(", "sub": "[", "list": "[", "dict": "{"}.get(kind, "("))
     for e in elems:
@@ -1119,6 +1149,23 @@ def _builds(kind: str, name: str, target, callee: str, risky: list, ctx) -> bool
     return any(risky)
 
 
+def _sinks(toks: list, macros: dict) -> bool:
+    """Whether a block's tokens hold a place where a value can become an
+    attribute name: a subscript, attr() or a filter that takes an attribute,
+    or a call of a macro or caller(), whose body may hold one."""
+    prev = ("", "")
+    for k, (kind, tok) in enumerate(toks):
+        if tok == "[" and kind == "o" and (prev[0] in ("s", "n", "d") and prev[1] not in _JINJA_WORDS or
+                                           prev[1] in (")", "]", "}")):
+            return True
+        if kind == "n" and prev == ("o", "|") and (tok == "attr" or tok in _JINJA_ATTR_FILTERS):
+            return True
+        if kind == "n" and (tok in macros or tok == "caller") and toks[k + 1:k + 2] == [("o", "(")]:
+            return True
+        prev = (kind, tok)
+    return False
+
+
 def _apply(fr: _Frame, pending, ctx) -> None:
     """Filter or attribute pending (x|f, x.n) applied without arguments to
     the operand it follows; ns.x is the literal {% set ns.x %} gave it, and
@@ -1133,6 +1180,8 @@ def _apply(fr: _Frame, pending, ctx) -> None:
     v = _fold(pending[1], tgt.v, ()) if type(tgt) is _Lit else None
     if v is None:  # B565: as _builds, for a filter or an attribute without arguments
         n = pending[1]
+        if pending[0] == "method":
+            ctx.formats(tgt, n)
         v = [tgt, ("|" if pending[0] == "filter" else ".") + n]
         if (n not in _JINJA_NUMERIC and _contributes(tgt, ctx) if pending[0] == "filter" else
                 n.startswith("__") or type(tgt) is _Built and tgt.risky or type(tgt) is _Lit and _contributes(tgt, ctx)):
@@ -1371,17 +1420,22 @@ class _Reader:
     statement can be undone (the branches of an {% if %} start from the same
     values, and the names any of them set hold the union after it) and a
     scope can end ({% for %}, {% with %} and macros keep no {% set %} past
-    them, except a namespace attribute). Loops over a literal list are read
+    them, except a namespace attribute). The special tokens the renderer
+    passes in (tokens, as template_escape takes them) start with their
+    values. Loops over a literal list are read
     once per item, in order, as Jinja runs them; macros are read once their
     calls are known, with each parameter holding the literals of its calls
     and its default. Every reading after a block's first takes its tokens
     from the budget again."""
 
-    def __init__(self, budget: list):
+    def __init__(self, budget: list, tokens: "dict | None" = None):
         self.env, self.log, self.budget = {}, None, budget
+        for name, vals in (_UNKNOWN_TOKENS if tokens is None else tokens).items():
+            lits = [_Built([name]) if v is None or (x := _lit(v)) is None else x for v in vals]
+            self.env[name] = _union(lits if len(lits) <= MAX_TEMPLATE_VALUES else [_Built([name])])
         self.macros, self.side, self.memo, self.choices = {}, [], {}, None
         self.calls, self.active, self.depth = {}, set(), 0
-        self.reads, self.unsure, self.poisoned = set(), False, set()
+        self.reads, self.unsure, self.poisoned, self.namespaces = set(), False, set(), set()
 
     # The values of names, with an undo log.
 
@@ -1433,6 +1487,8 @@ class _Reader:
             # cannot compute.
             return _Built([name])
         vals = self.env.get(name)
+        if not vals and name.endswith("_token"):
+            vals = self.env.get(ANY_TOKEN)
         if not vals:
             return None
         if len(vals) == 1:
@@ -1447,18 +1503,25 @@ class _Reader:
     def called(self, name: str, elems: list) -> None:
         """A call of a macro of this template, not one being read: the
         parameter each argument binds and its literal (None when it is not
-        one), kept for the block (block reads the body after it)."""
+        one), and _DEFAULT for each it leaves to its default, kept for the
+        block (block reads the body after it)."""
         m = self.macros.get(name)
         if m is None or name in self.active:
             return
-        args = self.calls.setdefault(name, {})
+        args, bound = self.calls.setdefault(name, {}), set()
         for i, e in enumerate(elems):
             if type(e) is list and len(e) == 3 and type(e[0]) is list and len(e[0]) == 1 and e[1] == "=":
                 p, v = e[0][0], e[2]
             else:
                 p, v = m.params[i] if i < len(m.params) else "", e
             if p in m.params:
+                if type(v) is _NS and any(type(x) is _Built and x.risky for x in v.attrs.values()):
+                    v = _Built([v])
                 args.setdefault(p, []).append(v if type(v) in (_Lit, _Built) else None)
+                bound.add(p)
+        for p in m.params:
+            if p not in bound:
+                args.setdefault(p, []).append(_DEFAULT)
 
     def names(self, kind: str, name: str, elems: list) -> None:
         """B565: where Jinja reads an argument as an attribute name, one the
@@ -1487,6 +1550,17 @@ class _Reader:
             return
         self.unsure = self.unsure or bad
 
+    def built_ns(self, name: str) -> bool:
+        """Whether an attribute of namespace name holds a built value."""
+        return any(type(v) is _Built and v.risky for k, vals in self.env.items() if k.startswith(name + ".")
+                   for v in vals)
+
+    def formats(self, target, name: str) -> None:
+        """str.format reads the attributes its fields name ("{0.__class__}"),
+        so a format string the reader does not compute fails closed."""
+        if name in ("format", "format_map") and _built(target, self):
+            self.unsure = True
+
     def charge(self, b: _Block) -> None:
         if b.read:
             if (left := self.budget[0] - len(b.toks) - 1) < 0:
@@ -1496,12 +1570,20 @@ class _Reader:
 
     def readings(self, b: _Block):
         """Each reading of block b: the top frame's elements, and the code
-        written out, prefixed for a {% set %}."""
+        written out, prefixed for a {% set %}. Past MAX_TEMPLATE_VALUES
+        readings, a {% set %}, an {% if %} or an output block with no sink
+        (_sinks) sets self.collapsed and is still read to its last reading
+        within the token budget, so the code of each is searched, but its
+        values are not kept (a namespace alias or ns['x'] would lose a built
+        name); any other fails closed."""
         self.charge(b)
-        choices, passes = _Choices(), 0
+        choices, passes, self.collapsed = _Choices(), 0, False
         while True:
-            if (passes := passes + 1) > MAX_TEMPLATE_VALUES:
-                raise TemplateTooLong
+            if (passes := passes + 1) > MAX_TEMPLATE_VALUES and not self.collapsed:
+                if not (b.kw in ("set", "", "if", "elif") and not (b.kw == "set" and not b.assign) and
+                        not _sinks(b.toks, self.macros)):
+                    raise TemplateTooLong
+                self.collapsed = True
             self.choices, self.memo, self.side = choices, {}, []
             elems = self.read_once(b.toks)
             code = (["set", b.target, "="] if b.target is not None else []) + elems + self.side
@@ -1542,7 +1624,10 @@ class _Reader:
                 fr.cur.append(_Lit(_JINJA_CONST_TEXT[tok]))
             elif kind == "n":  # a name assigned or a keyword (b = ..., f(a=...)) is not read
                 kwarg = k + 1 < len(toks) and toks[k + 1] == ("o", "=")
-                fr.cur.append((None if kwarg else self.value(tok)) or (tok if tok in _JINJA_WORDS else [tok]))
+                if tok in self.namespaces and toks[k + 1:k + 2] != [("o", ".")] and self.built_ns(tok):
+                    fr.cur.append(_Built([tok]))  # ns['x'], {% set y = ns %}, m(ns): its attributes are not followed
+                else:
+                    fr.cur.append((None if kwarg else self.value(tok)) or (tok if tok in _JINJA_WORDS else [tok]))
             elif tok in ("|", ".") and operand:
                 after = tok
             elif tok == "(":
@@ -1584,31 +1669,54 @@ class _Reader:
         got, self.calls = {}, {}
         for elems, code in self.readings(b):
             yield code
-            if b.target is not None and b.assign:
+            if b.target is not None and b.assign and not self.collapsed:
                 for name, v in _assigned(b.target, elems, b.with_):
                     got.setdefault(name, []).append(v)
         if b.target is not None and not b.assign:
             for name in b.target.split(","):
                 self.set(name, (b.text,) if b.text else None)
+        if self.collapsed and b.target is not None:
+            got = {name: [_Built([name])] for name in b.target.split(",")}
         for name, vals in got.items():
             for ns in [v for v in vals if type(v) is _NS]:  # set ns = namespace(a=...)
+                self.namespaces.add(name)
                 for attr, v in ns.attrs.items():
                     self.set(name + "." + attr, _union([v]))
             self.set(name, _union(v for v in vals if type(v) in (_Lit, _Built)))
+            root, _, attr = name.partition(".")
+            if attr and root not in self.namespaces:
+                # y.x where y is a namespace under another name (an alias, a
+                # macro parameter): any namespace of the template may be it.
+                for ns in self.namespaces:
+                    self.set(ns + "." + attr, _union([*(self.env.get(ns + "." + attr) or ()),
+                                                      *(self.env.get(name) or ())]))
         calls, self.calls = self.calls, {}
         for name, args in calls.items():
             yield from self.call(self.macros[name], args)
 
     def call(self, m: "_Macro", args: dict):
         """The body of macro m read with each parameter holding the literals
-        its arguments gave it in the readings of the call (args), or its
-        default when the call gave it none; a {% set %} in it lasts only to
+        its arguments gave it in the readings of the call (args), and the
+        values of its default where a call gave it none, read there as Jinja
+        reads it (a name, a special token); a {% set %} in it lasts only to
         its end, a namespace attribute past it."""
         self.active.add(m.name)
         m.read = True
         saved = self.enter()
         for p in m.params:
-            self.set(p, _union(args[p]) if p in args else m.defaults.get(p))
+            vals = args.get(p, [_DEFAULT])
+            if _DEFAULT in vals:
+                vals = [v for v in vals if v is not _DEFAULT]
+                if p in m.defaults:
+                    b = _Block(m.defaults[p], 0, "")
+                    b.read = True
+                    first = len(vals)
+                    for elems, code in self.readings(b):
+                        yield code
+                        vals.append(elems[0] if len(elems) == 1 and type(elems[0]) in (_Lit, _Built) else None)
+                    if self.collapsed:
+                        vals[first:] = [_Built([p])]
+            self.set(p, _union(vals))
         for p in ("caller", "varargs", "kwargs"):
             self.set(p, None)
         yield from self.nodes(m.body)
@@ -1767,9 +1875,11 @@ class _Reader:
             return
         m = _Macro(toks[1][1], body)
         m.text = b.text
-        depth = 0
+        depth, start = 0, 0
         for k in range(3, len(toks)):
             kind, tok = toks[k]
+            if kind == "o" and depth == 0 and tok in (",", ")") and start:
+                m.defaults[m.params[-1]], start = toks[start:k], 0
             if kind == "o" and tok in "([{":
                 depth += 1
             elif kind == "o" and tok in ")]}":
@@ -1778,10 +1888,8 @@ class _Reader:
                 depth -= 1
             elif kind == "n" and depth == 0 and toks[k - 1] in (("o", "("), ("o", ",")):
                 m.params.append(tok)
-                if k + 2 < len(toks) and toks[k + 1] == ("o", "=") and toks[k + 2][0] == "s" and \
-                        (k + 3 >= len(toks) or toks[k + 3][1] in (",", ")")):
-                    s = toks[k + 2][1]
-                    m.defaults[tok] = (_lit(jinja_literal(s[1:-1] if len(s) > 1 and s[-1] == s[0] else s[1:])),)
+                if k + 1 < len(toks) and toks[k + 1] == ("o", "="):
+                    start = k + 2
         self.macros[m.name] = m
 
     def finish(self):
@@ -1792,8 +1900,11 @@ class _Reader:
                 yield from self.call(m, {})
 
 
+_DEFAULT = object()  # a macro call that leaves a parameter to its default
+
+
 class _Macro:
-    """A {% macro %}: its name, parameters, the literal default of each,
+    """A {% macro %}: its name, parameters, the tokens of each default,
     its body, whether it has been read, and the literal its body is when it
     is text (B565: what a call renders)."""
     __slots__ = ("name", "params", "defaults", "body", "read", "text")
@@ -1816,21 +1927,23 @@ def jinja_blocks(text: str, budget: list, reader: "_Reader | None" = None):
     yield from reader.finish()
 
 
-def template_escape(text, budget: list | None = None) -> str:
+def template_escape(text, budget: list | None = None, tokens: "dict | None" = None) -> str:
     """The first Jinja sandbox escape in a chat template (bytes, or text), or
     "": a listed name as written, or in the template's code once names built
     from parts are written out (B330, B376); TEMPLATE_UNREAD when the code
     runs past budget (template_budget, shared by the templates of one file),
     and TEMPLATE_UNSURE when it holds no escape but builds an attribute name
-    the reader cannot compute (B565).
-    GGUF metadata, tokenizer JSON, .jinja files and safetensors metadata
-    share it."""
+    the reader cannot compute. tokens maps each special token the
+    renderer passes in to the values it may hold (template_tokens); None
+    when they are not known, and then each is a name the reader does not
+    compute. GGUF metadata, tokenizer JSON, .jinja files and safetensors
+    metadata share it."""
     if not isinstance(text, str):  # UTF-8, as GGUF strings and .jinja files are: a name may be é (B565)
         text = bytes(text).decode("utf-8", "replace")
     esc = TEMPLATE_ESCAPE.search(text)
     if not esc:
         budget = budget or template_budget()
-        reader = _Reader(budget)
+        reader = _Reader(budget, tokens)
         try:
             esc = next(filter(None, map(TEMPLATE_ESCAPE.search, jinja_blocks(text, budget, reader))), None)
         except TemplateTooLong:
@@ -1840,41 +1953,295 @@ def template_escape(text, budget: list | None = None) -> str:
     return esc.group() if esc else ""
 
 
-def raw_template_escape(data, json_text: bool = False) -> str:
-    r"""The template check over raw bytes: the window after each
-    "chat_template" (a GGUF metadata key, or a JSON key too large to decode).
-    In JSON text the window's escapes (\" \\ \u005f) are decoded first, as
-    the loader decodes the string. Windows that overlap are read as one span
-    of up to MAX_TEMPLATE bytes, so a key repeated every few bytes costs one
-    read of the bytes, not one per key. The windows share one token budget."""
-    key, budget, unsure = len("chat_template"), template_budget(), ""
-    m = CHAT_TEMPLATE.search(data)
+def gguf_metadata(data) -> "tuple[dict, int, dict, str]":
+    """The metadata of a GGUF v2 or v3 file, little- or big-endian, as
+    llama.cpp and gguf-py read it: each key's value, a string as the
+    (start, end) of its bytes, an array of strings as ("strings", offset,
+    count), an integer as itself and anything else (a key given twice) as
+    None; where reading stopped, or -1 when it read every key (or the file
+    is no GGUF v2 or v3); where the string of each key with chat_template
+    in it ends, by where that key's "chat_template" starts; and the byte
+    order. Reading stops past GGUF_MAX_STRINGS keys, strings and arrays, and
+    at the first entry that does not parse."""
+    out, ends, size, strings = {}, {}, len(data), GGUF_MAX_STRINGS
+    if size < 24 or bytes(data[:4]) != b"GGUF":
+        return out, -1, ends, "<"
+    order = next((o for o in "<>" if struct.unpack_from(o + "I", data, 4)[0] in (2, 3)), "")
+    if not order:
+        return out, -1, ends, "<"
+    endian = "little" if order == "<" else "big"
+
+    def string(pos):
+        if pos + 8 > size or (end := pos + 8 + struct.unpack_from(order + "Q", data, pos)[0]) > size:
+            raise ValueError("string")
+        return pos + 8, end
+
+    def values(pos, t, count):
+        """Past count values of type t at pos, an array of arrays too."""
+        nonlocal strings
+        todo = [(t, count)]
+        while todo:
+            t, count = todo.pop()
+            if t in GGUF_SCALARS:
+                if (pos := pos + count * GGUF_SCALARS[t][0]) > size:
+                    raise ValueError("array")
+            elif t == GGUF_STRING:
+                if (strings := strings - count) < 0:
+                    raise OverflowError
+                length = struct.Struct(order + "Q").unpack_from
+                for _ in range(count):
+                    if pos + 8 > size:
+                        raise ValueError("string")
+                    pos += 8 + length(data, pos)[0]
+                if pos > size:
+                    raise ValueError("string")
+            elif t == GGUF_ARRAY and count:
+                if (strings := strings - 1) < 0:
+                    raise OverflowError
+                if pos + 12 > size:
+                    raise ValueError("array")
+                todo += [(t, count - 1), struct.unpack_from(order + "IQ", data, pos)]
+                pos += 12
+            elif t != GGUF_ARRAY:
+                raise ValueError("type")
+        return pos
+
+    pos = entry = 24
+    try:
+        for _ in range(struct.unpack_from(order + "Q", data, 16)[0]):
+            entry = pos
+            if (strings := strings - 1) < 0:
+                raise OverflowError
+            ks, pos = string(pos)
+            key = bytes(data[ks:pos]).decode("utf-8", "surrogateescape")
+            if pos + 4 > size:
+                raise ValueError("type")
+            t, pos = struct.unpack_from(order + "I", data, pos)[0], pos + 4
+            if t == GGUF_STRING:
+                v = string(pos)
+                pos = v[1]
+                if "chat_template" in key:
+                    kb = key.encode("utf-8", "surrogateescape")
+                    ends[ks + kb.index(b"chat_template")] = pos
+            elif t in GGUF_SCALARS:
+                n, signed = GGUF_SCALARS[t]
+                if pos + n > size:
+                    raise ValueError("scalar")
+                v = int.from_bytes(data[pos:pos + n], endian, signed=signed) if signed is not None else None
+                pos += n
+            elif t == GGUF_ARRAY and pos + 12 <= size:
+                et, count = struct.unpack_from(order + "IQ", data, pos)
+                v = ("strings", pos + 12, count) if et == GGUF_STRING else None
+                pos = values(pos + 12, et, count)
+            else:
+                raise ValueError("type")
+            out[key] = None if key in out else v
+    except (ValueError, OverflowError):
+        return out, entry, ends, order
+    return out, -1, ends, order
+
+
+def gguf_tokens(data, meta: dict, order: str = "<") -> "dict | None":
+    """The special tokens of a GGUF file, for template_tokens: name -> the
+    string of its *_token_id in the token list, or None (not known) when
+    the file gives no such id in the list, as llama.cpp then takes a default
+    id of its own; None without a token list."""
+    arr = meta.get("tokenizer.ggml.tokens")
+    if type(arr) is not tuple or len(arr) != 3:
+        return None
+    want, out = {}, {}
+    for name, keys in GGUF_TOKEN_IDS.items():
+        ids = [i for k in keys if type(i := meta.get(f"tokenizer.ggml.{k}_token_id")) is int and 0 <= i < arr[2]]
+        for i in ids:
+            want.setdefault(i, []).append(name)
+        if not ids:
+            out[name] = [None]
+    pos = arr[1]
+    for i in range(max(want, default=-1) + 1):
+        n = struct.unpack_from(order + "Q", data, pos)[0]
+        for name in want.get(i, ()):
+            out.setdefault(name, []).append(bytes(data[pos + 8:pos + 8 + n]).decode("utf-8", "replace"))
+        pos += 8 + n
+    return out
+
+
+def declared_tokens(doc) -> dict:
+    """The special tokens a tokenizer_config.json or special_tokens_map.json
+    declares, for template_tokens: name -> the values it may hold, each
+    token a string or {"content": ...}. The list additional_special_tokens
+    is a tuple, and so is extra_special_tokens when it is a list (it is
+    both names); as a dict it names more tokens, and so does
+    model_specific_special_tokens. transformers passes all of them to the
+    template, and any other key that ends in _token too."""
+    out = {}
+    if not isinstance(doc, dict):
+        return out
+
+    def text(v):
+        v = v.get("content") if isinstance(v, dict) else v
+        return v if isinstance(v, str) else None
+
+    for name, v in doc.items():
+        if isinstance(name, str) and name.endswith("_token") and (t := text(v)) is not None:
+            out[name] = [t]
+    for key in ("additional_special_tokens", "extra_special_tokens"):
+        if isinstance(v := doc.get(key), list):
+            v = tuple(t for t in map(text, v) if t is not None)
+            for name in {key, "additional_special_tokens"}:
+                out.setdefault(name, []).append(v)
+    for key in ("extra_special_tokens", "model_specific_special_tokens"):
+        if isinstance(extra := doc.get(key), dict):
+            for k, v in extra.items():
+                if isinstance(k, str) and (t := text(v)) is not None:
+                    out.setdefault(k, []).append(t)
+    return out
+
+
+def template_tokens(sources) -> dict:
+    """The values each special token may hold over sources, for
+    template_escape: each source a dict from declared_tokens or gguf_tokens,
+    or None when one is not known, which puts every name of SPECIAL_TOKENS
+    and ANY_TOKEN at an unknown value (None). A name of SPECIAL_TOKENS but
+    the list that no source sets is unknown too, as the loader may take it
+    from elsewhere (a SentencePiece model's bos_piece); any other name no
+    source sets is not passed in."""
+    out = {}
+    for src in sources:
+        for name, v in (_UNKNOWN_TOKENS if src is None else src).items():
+            vals = out.setdefault(name, [])
+            vals += [x for x in v if x not in vals]
+    for name in SPECIAL_TOKENS[:-1]:
+        out.setdefault(name, [None])
+    return out
+
+
+def sibling_tokens(path: str, skip: str = "") -> list:
+    """The token sources of the tokenizer files beside path, as transformers
+    loads them (special_tokens_map.json overrides tokenizer_config.json in
+    older configs, so both are sources): declared_tokens of each that is
+    there, None for one that cannot be read or for GGUF weights beside it,
+    and [None] when there is none. skip is a file already read."""
+    d = os.path.dirname(path)
+    if os.path.basename(d) == "additional_chat_templates":
+        d = os.path.dirname(d)
+    try:
+        names = os.listdir(d or ".")
+    except OSError:
+        return [None]
+    out = [None] if any(n.lower().endswith(".gguf") for n in names) else []
+    found = False
+    for fn in ("tokenizer_config.json", "special_tokens_map.json"):
+        p = os.path.join(d, fn)
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        found = True
+        if skip and os.path.basename(skip).lower() == fn:
+            continue
+        if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_TEMPLATE:
+            out.append(None)
+            continue
+        try:
+            with open(p, "rb") as f:
+                out.append(declared_tokens(json.loads(f.read())))
+        except (OSError, ValueError, RecursionError):
+            out.append(None)
+    return out if found or out else [None]
+
+
+def _json_value_end(data, m, left: list) -> int:
+    """Where the JSON value of key m ("chat_template") ends: a string, or a
+    list or object, read to its close outside strings; -1 when m is not a
+    key. A value not closed within MAX_TEMPLATE bytes of m, or past the
+    strings and brackets left[0] still allows, ends past it."""
+    k = _JSON_KEY.match(data, m.end())
+    if not k or m.start() == 0 or data[m.start() - 1:m.start()] != b'"':
+        return -1
+    v, cap = k.end(), min(len(data), m.start() + MAX_TEMPLATE + 1)
+    if data[v:v + 1] == b'"':
+        s = _JSON_STRING.match(data, v, cap)
+        return s.end() if s else m.start() + MAX_TEMPLATE + 1
+    if data[v:v + 1] not in (b"[", b"{"):
+        return -1
+    depth = 0
+    for t in _JSON_PART.finditer(data, v, cap):
+        left[0] -= 1
+        if left[0] < 0:
+            break
+        depth += {b"[": 1, b"{": 1, b"]": -1, b"}": -1}.get(t.group(), 0)
+        if depth == 0:
+            return t.end()
+    return m.start() + MAX_TEMPLATE + 1
+
+
+def raw_template_escape(data, json_text: bool = False, ends: dict | None = None, tokens: "dict | None" = None) -> str:
+    r"""The template check over raw bytes: each "chat_template" (a GGUF
+    metadata key, or a JSON key too large to decode, its characters as
+    written or as \u escapes) read to the end of its value (a GGUF key in
+    ends, which maps where its "chat_template" starts to where its string
+    ends, or a JSON value), or TEMPLATE_WINDOW bytes where that end is not
+    known. In JSON text the escapes (\" \\ \u005f) are decoded first, as the
+    loader decodes the string. Spans that overlap are read as one, so a key
+    repeated every few bytes costs one read of the bytes, not one per key; a
+    value longer than MAX_TEMPLATE is read to that bound and fails closed
+    (TEMPLATE_TOO_LONG). The spans share one token budget and the special
+    tokens (template_escape)."""
+    find = CHAT_TEMPLATE_JSON if json_text and data.find(b"\\u00") >= 0 else CHAT_TEMPLATE
+    key, budget, unsure = len("chat_template") * (6 if json_text else 1), template_budget(), ""
+    left, inside = [MAX_TEMPLATE_TOKENS], -1
+
+    def span_end(m):
+        # A key inside a value already read to its end is nested in it and
+        # ends before it, so no key's value is walked twice. Bytes past a
+        # value that ends where it is known are not read: past a GGUF string
+        # come tensor data, whose bytes read as code would fail closed.
+        nonlocal unsure, inside
+        if m.start() < inside:
+            end = inside
+        elif (end := _json_value_end(data, m, left) if json_text else (ends or {}).get(m.start(), -1)) >= 0:
+            inside = end
+        else:
+            return m.start() + TEMPLATE_WINDOW
+        if end - m.start() > MAX_TEMPLATE:
+            unsure, end = unsure or TEMPLATE_TOO_LONG, m.start() + MAX_TEMPLATE
+        return end
+
+    m = find.search(data)
     while m:
-        start, end = m.start(), m.start() + TEMPLATE_WINDOW
-        while (m := CHAT_TEMPLATE.search(data, m.end(), end + key - 1)) and end - start < MAX_TEMPLATE:
-            end = m.start() + TEMPLATE_WINDOW
+        start, end = m.start(), span_end(m)
+        while (m := find.search(data, m.end(), end + key - 1)) and end - start < MAX_TEMPLATE:
+            end = max(end, span_end(m))
         span = bytes(data[start:end])
-        esc = template_escape(span.decode("unicode-escape", "replace") if json_text else span, budget)
-        if esc == TEMPLATE_UNSURE:  # a later window may hold an escape (B565)
-            unsure = esc
+        esc = template_escape(span.decode("unicode-escape", "replace") if json_text else span, budget, tokens)
+        if esc in TEMPLATE_NOT_READ:  # a later span may hold an escape
+            unsure = unsure or esc
         elif esc:
             return esc
-        m = m or CHAT_TEMPLATE.search(data, end)
+        m = m or find.search(data, end)
     return unsure
 
 
-def json_chat_templates(data) -> list[tuple[str, str]]:
+def json_doc(data):
+    """The JSON document data holds, or None."""
+    try:
+        return json.loads(bytes(data))
+    except (ValueError, RecursionError):
+        return None
+
+
+def json_chat_templates(doc) -> list[tuple[str, str]]:
     r"""The (name, template) pairs of a JSON object's chat_template field, as
     transformers reads tokenizer_config.json and chat_template.json: one
-    string, or a list of {"name", "template"}. Decoded, so escapes in the JSON
-    text (\u005f) are read as the loader reads them."""
-    try:
-        doc = json.loads(bytes(data))
-    except (ValueError, RecursionError):
-        return []
+    string, a list of {"name", "template"}, or a dict of name -> template,
+    which transformers keeps as it is and renders by name. Decoded
+    (json_doc), so escapes in the JSON text (\u005f) are read as the loader
+    reads them."""
     tpl = doc.get("chat_template") if isinstance(doc, dict) else None
     if isinstance(tpl, str):
         return [("", tpl)]
+    if isinstance(tpl, dict):
+        return [(str(n), t) for n, t in tpl.items() if isinstance(t, str)]
     out = []
     for t in tpl if isinstance(tpl, list) else []:
         if isinstance(t, dict) and isinstance(t.get("template"), str):
@@ -1902,7 +2269,10 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
         if LAMBDA.search(data):
             add("critical", "Keras model contains a Lambda layer: arbitrary code execution when loaded", "Lambda")
     elif head[:4] == b"GGUF":
-        esc = raw_template_escape(data)
+        meta, unread, ends, order = gguf_metadata(data)
+        esc = raw_template_escape(data, ends=ends, tokens=template_tokens([gguf_tokens(data, meta, order)]))
+        if (not esc or esc in TEMPLATE_NOT_READ) and unread >= 0 and CHAT_TEMPLATE.search(data, unread):
+            esc = TEMPLATE_AFTER_STRINGS
         if esc:
             add(*(("high", "GGUF chat template " + esc, "") if esc in TEMPLATE_NOT_READ else
                   ("critical", "GGUF chat template " + TEMPLATE_ESCAPED, esc)))
@@ -1922,8 +2292,12 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
         if len(data) > MAX_TEMPLATE:
             found = [("", raw_template_escape(data, json_text=True))]
         elif CHAT_TEMPLATE.search(data) or data.find(b"\\u") >= 0:
-            budget = template_budget()
-            found = [(f'"{n[:64]}" ' if n else "", template_escape(t, budget)) for n, t in json_chat_templates(data)]
+            budget, doc = template_budget(), json_doc(data)
+            found = json_chat_templates(doc)
+            if found:
+                beside = [None] if member else sibling_tokens(location, location)
+                tokens = template_tokens([declared_tokens(doc)] + beside)
+                found = [(f'"{n[:64]}" ' if n else "", template_escape(t, budget, tokens)) for n, t in found]
         else:
             found = []
         # An escape in any template is reported before a template not read.
@@ -2210,7 +2584,7 @@ def scan_open_file(path: str, f, head: bytes, size: int, legacy_ok: bool) -> lis
         if size > MAX_TEMPLATE:
             return [not_scanned(path, f"chat template larger than the {MAX_TEMPLATE}-byte limit")]
         f.seek(0)
-        esc = template_escape(f.read())
+        esc = template_escape(f.read(), tokens=template_tokens(sibling_tokens(path)))
         if esc == TEMPLATE_UNREAD:
             return [not_scanned(path, "chat template " + TEMPLATE_UNREAD)]
         if esc == TEMPLATE_UNSURE:
