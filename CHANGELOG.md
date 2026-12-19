@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (README and contributor entry points, 2026-12-19)
+
+- The README leads with the one use case of the first release: install, `cigua scan`, `cigua ci` and the GitHub Action, with real output and the exit codes, then what v0.1 ships and what it ships without. The runtime guard, console, Kubernetes and compliance steps are marked as a preview built from source, and the guard recording moves to "See it in action".
+- CONTRIBUTING starts with "Where to start" (a wrong scan result, a plugin, one rule, an open defect). Issue forms for a wrong scan result, a bug and a feature are in `.github/ISSUE_TEMPLATE/`, with a link to private vulnerability reporting, and the pull request template asks how the change was checked and what could not be verified.
+
 ### Added (clean-machine install check, 2026-12-19)
 
 - `hack/e2e/clean-install.sh VERSION` installs a published release in a fresh Linux container that has only curl, python3 and cosign, with the installer of that release, and scans directories that are not this repository: a poisoned one fails the gate (exit 1, CG-SC-004 and CG-SC-001), a clean one passes (exit 0), a missing path is exit 2, and `cigua ci` writes SARIF. `CIGUA_E2E_REPO=owner/name@commit` adds a scan of a public repository. It needs a public release, because the installer trusts only checksums the release workflow signed, so it has not run yet; its scan checks were run against a local build.

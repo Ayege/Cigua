@@ -5,12 +5,12 @@
   <img src="docs/assets/logo.svg" alt="Cigua" width="420">
 </picture>
 
-### Open-source security for AI applications and agents
+### Catch poisoned AI tooling before it merges
 
-One engine and one policy for the whole AI lifecycle:<br>
-runtime guard · agent security · AI supply chain · red teaming · AI posture · compliance evidence
+One command scans a repository for model files that run code when loaded,<br>
+MCP servers that launch what they should not, and malicious Agent Skills, and fails the pull request.
 
-**Enforcement that holds when detection misses · Detection measured in public · No silent gaps**
+**Open source · One engine and one policy from the laptop to CI · No silent gaps**
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
@@ -20,25 +20,93 @@ runtime guard · agent security · AI supply chain · red teaming · AI posture 
 [![OSCAL](https://img.shields.io/badge/evidence-OSCAL%201.1-8A2BE2)](docs/compliance.md)
 [![CNCF stack](https://img.shields.io/badge/core-CNCF%20graduated-0086FF)](docs/adr/0001-maturity-gate.md)
 
-[**Get started**](docs/guides/01-getting-started.md) · [Quick start](#quick-start) · [How it works](#how-cigua-protects-an-agent) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Status](#status) · [Docs](#documentation) · [FAQ](docs/faq.md)
+[**Start here**](#start-here-scan-a-repository) · [Get started guide](docs/guides/01-getting-started.md) · [Quick start](#quick-start) · [How it works](#how-cigua-protects-an-agent) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Status](#status) · [Docs](#documentation) · [FAQ](docs/faq.md)
 
 <br>
 
-<img src="docs/assets/guard.gif" alt="Cigua runtime guard blocking prompt injection, redacting PII and allowing clean traffic" width="900">
+<img src="docs/assets/scan.png" alt="cigua ci output on a vulnerable agent repository" width="900">
 
-<sub>Real output: the runtime guard with OWASP Coraza + CRS, Presidio and Hugging Face detectors. Recorded with <code>vhs</code> from <a href="hack/demo">hack/demo</a>.</sub>
+<sub>Real output: <code>cigua ci</code> on <a href="examples/vulnerable-agent-repo">examples/vulnerable-agent-repo</a>.</sub>
 
 </div>
 
 ---
 
 > [!NOTE]
-> Cigua is **pre-1.0** and not yet published as a release. The
-> [status](#status) section lists what is done, what is open and the known
-> gaps.
+> Cigua is **pre-1.0** and its first release, v0.1, is not tagged yet.
+> v0.1 is the scanner and the CI gate: the `cigua` command and the GitHub
+> Action. Everything else on this page (runtime guard, agent security, red
+> teaming, posture, console) works and is tested, but is a preview that you
+> build from source. The [status](#status) section lists what is done, what
+> is open and the known gaps.
+
+## Start here: scan a repository
+
+Install the release on Linux or macOS. The installer needs `curl` and
+`cosign`, and installs nothing unless the download matches the checksums the
+release workflow signed. Scanning model files also needs `python3`.
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.0/actions/install-cigua.sh
+CIGUA_VERSION=0.1.0 sh install-cigua.sh   # prints ./.cigua/bin/cigua
+
+./.cigua/bin/cigua scan .                 # findings as a table
+./.cigua/bin/cigua ci .                   # the same scan for CI: also writes cigua.sarif
+```
+
+Until v0.1.0 is tagged, build from source instead (Go 1.21 or later):
+`make build`, then use `./bin/cigua` in the commands above.
+
+A repository with a poisoned MCP config and a malicious model file gives:
+
+```text
+SEVERITY  DETECTION  LOCATION     SOURCE        MESSAGE
+critical  CG-SC-004  .mcp.json:1  agent-config  MCP server "files": launch command pipes a download into a shell
+critical  CG-SC-001  model.pkl    pickle        pickle imports os.system: arbitrary code execution when loaded
+medium    CG-SC-004  .mcp.json:1  agent-config  MCP server "files": server is launched through a shell
+
+Gate FAILED (profile default, fail on high):
+  - critical CG-SC-001 at model.pkl (pickle)
+  - critical CG-SC-004 at .mcp.json (agent-config)
+```
+
+The exit code is `0` when the gate passes, `1` when it fails and `2` when
+Cigua could not run. Nothing leaves your machine: the scan reads files and
+calls no service.
+
+Gate pull requests with the GitHub Action, which also uploads the findings
+to code scanning:
+
+```yaml
+- uses: ayege/cigua/actions/scan@<commit of the release>
+```
+
+Next: [scan a repository in CI](docs/guides/02-scan-in-ci.md) covers
+profiles, your own rules and the templates for GitLab, Azure DevOps, Jenkins,
+Bitbucket and Tekton.
+
+### What v0.1 is, and is not
+
+v0.1 ships the `cigua` command for Linux, macOS and Windows, its two
+reference scanners (agent configuration and model files) and the GitHub
+Action, as signed release archives.
+
+It ships without:
+
+- **The runtime guard, the operator, the console and the Helm chart as
+  release artifacts.** They are a preview, built from source, and some of
+  their checks still wait on an end-to-end run on a cluster.
+- **Any run against a live vendor.** SIEM pipelines, cloud guardrails and
+  cloud posture are tested against fakes.
+- **The prompt-injection model.** It is not published.
+- **An external review.** No audit, OpenSSF Scorecard or second maintainer
+  yet.
+
+The scanners' own limits are in [known gaps](#known-gaps).
 
 ## Contents
 
+- [Start here: scan a repository](#start-here-scan-a-repository)
 - [Why Cigua](#why-cigua)
 - [How Cigua protects an agent](#how-cigua-protects-an-agent)
 - [Quick start](#quick-start)
@@ -55,7 +123,8 @@ runtime guard · agent security · AI supply chain · red teaming · AI posture 
 
 ## Why Cigua
 
-Cigua is a Kubernetes-native security platform for LLM applications and AI
+The scanner is the first piece of a larger platform, described from here
+on. Cigua is a Kubernetes-native security platform for LLM applications and AI
 agents. It sits in the gateway path, in CI and at admission, and applies the
 same policy in each place.
 
@@ -145,7 +214,9 @@ flowchart LR
 
 Step-by-step, tested guides for each task are in [docs/guides](docs/guides/),
 also published with the rest of `docs/` as a documentation site
-([ADR-0034](docs/adr/0034-documentation-site.md)).
+([ADR-0034](docs/adr/0034-documentation-site.md)). Scanning is the
+release; the guard, the console, Kubernetes and compliance steps below are
+the preview and run from a source build.
 
 **Scan a repository** (needs Go 1.21 or later, which fetches the pinned
 toolchain):
@@ -241,6 +312,12 @@ against live services. Every feature, with the engine behind it, is in the
 [feature map](docs/feature-map.md).
 
 ## See it in action
+
+### Runtime guard: injection blocked, personal data redacted
+
+<img src="docs/assets/guard.gif" alt="Cigua runtime guard blocking prompt injection, redacting PII and allowing clean traffic" width="900">
+
+<sub>Real output: the runtime guard with OWASP Coraza + CRS, Presidio and Hugging Face detectors. Recorded with <code>vhs</code> from <a href="hack/demo">hack/demo</a>.</sub>
 
 Every image below is real output from this repository, recorded against the
 actual binaries and detector plugins.
@@ -508,7 +585,11 @@ recommendation and a work prompt each in
 
 Contributions and design discussions are welcome. The quickest first
 contribution is a detector plugin:
-[write one in 30 minutes](docs/guides/10-write-a-detector-plugin.md).
+[write one in 30 minutes](docs/guides/10-write-a-detector-plugin.md). A
+false alarm or a missed detection on a real file is just as useful: the
+[issue forms](.github/ISSUE_TEMPLATE/) ask for what is needed to reproduce
+one, and [CONTRIBUTING.md](CONTRIBUTING.md#where-to-start) lists where to
+start.
 
 ```sh
 make test-changed   # vet, test and lint only the packages a change affects, plus the check that owns each changed path

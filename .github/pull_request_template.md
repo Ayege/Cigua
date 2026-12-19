@@ -2,6 +2,10 @@
 
 <!-- One or two sentences. Link the issue or ADR. -->
 
+## How it was checked
+
+<!-- The commands you ran and their result, the test that fails without this change, and anything you could not verify. -->
+
 ## Checklist (see CONTRIBUTING.md)
 
 - [ ] Feature is mapped in [docs/feature-map.md](../docs/feature-map.md) (module, core component, plugin)

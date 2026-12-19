@@ -1,0 +1,47 @@
+name: Wrong scan result
+description: A false alarm on a legitimate file, or an attack the scanner did not report.
+labels: [scanner]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong
+      options:
+        - False alarm (a finding on a legitimate file)
+        - Missed detection (an attack that was not reported)
+    validations:
+      required: true
+  - type: input
+    id: detection
+    attributes:
+      label: Detection id
+      description: The id in the DETECTION column, such as CG-SC-001. For a missed detection, the id you expected, if you know it.
+  - type: textarea
+    id: file
+    attributes:
+      label: The file
+      description: >-
+        A link to the file pinned by commit (or a Hugging Face revision), or the smallest
+        content that reproduces it. Do not attach a live exploit against a real system or
+        a file that holds secrets.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Command and output
+      description: The command you ran and what Cigua printed.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: input
+    id: version
+    attributes:
+      label: Cigua version
+      description: The output of `cigua version`, and your operating system.
+    validations:
+      required: true

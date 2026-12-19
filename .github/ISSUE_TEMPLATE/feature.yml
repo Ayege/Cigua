@@ -1,0 +1,23 @@
+name: Feature or design idea
+description: A capability Cigua lacks, or a change to how one works.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do and what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you propose
+      description: >-
+        Cigua wraps existing projects and does not reimplement them: if a mature open-source
+        tool already does this, name it. A change to a principle, a contract or a dependency
+        needs an ADR (docs/guides/19-write-an-adr.md).
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered

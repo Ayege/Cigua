@@ -93,11 +93,12 @@ are not release artifacts of v0.1 (maintainer to confirm).
 
 *5. The first page is true*
 
-- [ ] **The README leads with the one use case** and the five-minute path,
+- [x] **The README leads with the one use case** (2026-12-19; the install
+  command names v0.1.0 and says to build from source until the tag) and the five-minute path,
   says scanning and the CI gate are the release and the rest is a preview
   built from source, and lists what v0.1 ships without (below). Proof: every
   command in that path is one the clean-machine script runs.
-- [ ] **CONTRIBUTING points at the plugin guides,** and the issue and pull
+- [x] **CONTRIBUTING points at the plugin guides,** (2026-12-19) and the issue and pull
   request templates exist.
 
 *6. The tag*

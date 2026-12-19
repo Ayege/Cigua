@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/Ayege/Cigua/security/advisories/new
+    about: Report privately. Do not open a public issue for a security problem.
+  - name: Documentation and guides
+    url: https://github.com/Ayege/Cigua/tree/main/docs/guides
+    about: Step-by-step guides for scanning, CI, plugins and the rest.

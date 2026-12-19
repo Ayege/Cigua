@@ -1,0 +1,42 @@
+name: Bug
+description: Something fails, crashes or does not do what the documentation says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: For a security problem, do not open an issue. Report it privately, as SECURITY.md describes.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you saw and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of commands and files that shows it.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Cigua version
+      description: The output of `cigua version` (or the commit, for a source build), and your operating system.
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where
+      options:
+        - cigua scan or cigua ci
+        - GitHub Action or a CI template
+        - Installer
+        - Runtime guard (preview)
+        - Console (preview)
+        - Kubernetes chart or operator (preview)
+        - Documentation
+        - Other

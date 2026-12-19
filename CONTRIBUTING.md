@@ -2,6 +2,27 @@
 
 Thank you for helping. Design discussion in issues is as welcome as code.
 
+## Where to start
+
+- **Report a wrong scan result.** A false alarm on a file a real project
+  ships, or an attack the scanner missed, is the most useful report. The
+  [issue forms](.github/ISSUE_TEMPLATE/) ask for the file, the command and
+  the output.
+- **Write a plugin.** A detector or scanner is self-contained and lives out
+  of process: [in Python](docs/guides/10-write-a-detector-plugin.md) (about
+  30 minutes) or [in Go](docs/guides/14-write-a-go-detector-plugin.md).
+  `cigua plugin verify` tells you when it conforms.
+- **Add one rule.** [A detection id](docs/guides/15-add-a-detection-id.md),
+  [a posture rule](docs/guides/16-write-a-posture-rule.md),
+  [an LLM provider](docs/guides/17-add-an-llm-provider.md) or
+  [an alert channel](docs/guides/20-add-an-alert-channel.md) each touch a
+  few files and have a test to copy.
+- **Pick an open defect.** `go run ./hack/backlog stats` counts them and
+  [docs/backlog.md](docs/backlog.md) gives each a severity and a next step.
+
+Security problems are not issues: report them privately, as
+[SECURITY.md](SECURITY.md) describes.
+
 ## Ground rules
 
 - **Developer Certificate of Origin.** Sign off every commit (`git commit -s`).
