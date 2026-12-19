@@ -10,6 +10,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - [bench/reports/2026-12-19-outside-files.md](bench/reports/2026-12-19-outside-files.md): Cigua, picklescan 1.0.5 and modelscan 0.8.8 on malicious and test models published on Hugging Face, picklescan's own test files and 230 safe files from 200 popular models. Cigua catches 17 of 17 and 94 of 94 pickle attacks (picklescan 15 and 92, modelscan 11 and 28) and 4 of 6 attacks in other formats; 5 of the 230 safe files fail its gate (1 each for the others). The README's comparison now quotes these numbers, not those of Cigua's own corpus.
 - The first-release list gains four items from this measurement (false alarms at or below 1 in 100, a larger malicious set, a comparison of the MCP checks, the SavedModel decision), and the release after v0.1 has a stated goal: agent flow control proven on AgentDojo.
 
+- The release dry run is green (the check, the goreleaser snapshot and the seven images); signing is first exercised by a pre-release tag.
+
 ### Changed (pickle scanner: imports on neither list, 2026-12-19)
 
 - **Behaviour change.** An import that is on neither the deny list nor the safe list was always high. It is now high when its package is in the standard library or an ML package (torch, numpy, pandas, transformers and the like) or when its name is not a class name, and **medium**, below the default gate, when it is a class of any other package, such as a publisher's own `TrainingArguments` in `training_args.bin`. On the 230 safe files this takes the files failing the gate from 27 to 5 and loses none of the 117 outside attacks (B658). A profile that fails on medium keeps the old result.

@@ -64,11 +64,13 @@ are not release artifacts of v0.1 (maintainer to confirm).
 
 *3. A release can be made and installed*
 
-- [ ] **One release dry run is clean** (B284):
-  `gh workflow run release.yml --ref BRANCH -f tag=v0.1.0`. The release
-  workflow has never run, so signing, the archive check and the installer's
-  verification (B125) are unproven; fix what it finds and run it again.
-  Proof: the run is green.
+- [x] **One release dry run is clean** (B284):
+  `gh workflow run release.yml --ref BRANCH -f tag=v0.1.0`. Done on
+  2026-12-19: the first run found that the asr-extractor image did not
+  build (fixed); the second, run 50546454493, is green: the check, the
+  goreleaser snapshot with the archive check, and the seven images. A dry
+  run holds no signing identity, so signing and the installer's
+  verification (B125) are first proven by the pre-release tag in week 6.
 - [ ] **A clean-machine install test, as a script.** In a fresh Linux
   container with nothing but `curl` and `cosign`: run the installer from the
   README, then `cigua scan` on a repository that is not this one, and get the
