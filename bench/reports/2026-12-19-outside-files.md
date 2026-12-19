@@ -13,17 +13,17 @@ whose 30 of 30 could not count as an independent score.
 |---|---|---|---|
 | Malicious pickles published on Hugging Face, caught of 17 | **17** | 15 | 11 |
 | picklescan's own attack files, caught of 94 | **94** | 92 | 28 |
-| Attacks in other formats, caught of 6 | **4** | 0 | 3 |
-| Safe files from popular models, flagged of 230 | 5 (2.2%) | 1, and 9 it could not read | 1 |
+| Attacks in other formats, caught of 6 | **5** | 0 | 3 |
+| Safe files from popular models, flagged of 230 | 1 (0.4%) | 1, and 9 it could not read | 1 |
 
 Cigua's numbers are those of the scanner after the fixes this run led to
 (below). Before them it caught 17, 93 and 3, and flagged 27 of the 230 safe
 files (11.7%).
 
 In plain words: Cigua catches slightly more attacks than picklescan and far
-more than modelscan, and after the fixes it raises a few more false alarms
-than either. It misses two attacks in other formats, one of which modelscan
-catches.
+more than modelscan, and after the fixes it raises as many false alarms as
+either: one file, the same one all three flag. It misses one attack, a
+backdoor in an ONNX graph, which the other two miss as well.
 
 ## The sets
 
@@ -69,12 +69,11 @@ an assumption: none was reviewed by hand beyond the ones a tool flagged.
 | Keras Lambda, HDF5 and `.keras` | caught | not in scope | caught |
 | ONNX external-data path | caught | not in scope | missed |
 | Tar member that leaves its directory | caught, after the fix | not in scope | missed |
-| TensorFlow SavedModel with a file-writing operation | **missed** | not in scope | caught |
+| TensorFlow SavedModel with a file-writing operation | caught, after the fix | not in scope | caught |
 | Backdoor in an ONNX graph | **missed** | not in scope | missed |
 
-Cigua does not read TensorFlow SavedModel graphs, and none of the three can
-see a backdoor that is ordinary arithmetic in a model graph. Both are stated
-in the README's known gaps.
+None of the three can see a backdoor that is ordinary arithmetic in a model
+graph. It is stated in the README's known gaps.
 
 ## False alarms, and the rule that changed
 
@@ -93,7 +92,7 @@ Four ways to deal with it were weighed:
 | Keep every unknown import high | Nothing unknown passes the gate | One popular model in nine fails the build on a harmless file; users turn the scanner off | 27 of 230 flagged |
 | Rate every unknown import medium, as deny-list scanners in effect do | Fewest false alarms | Loses the attacks only this rule catches: an unlisted function of the standard library or of torch passes the gate | Not run: it would lose at least 9 of the 94 picklescan attacks, those Cigua reports only by this rule |
 | **Keep high for the standard library, the ML packages and every function; rate a class of any other package medium** (chosen) | Every attack in the three sets is still caught; most false alarms go | A class of a third-party package the scanner does not know passes the gate; it does harm only where that package is installed and building the class is harmful | 5 of 230 flagged, 0 attacks lost of 117 |
-| The chosen rule, and also read the inner pickle that `torch.storage._load_from_bytes` loads | Would clear 4 of the last 5 false alarms | The scanner would have to model call arguments, a change to its most security-critical code that needs its own audit | Not built |
+| **The chosen rule, and also read the bytes that `torch.storage._load_from_bytes` loads** (added the same day) | Clears 4 of the last 5 false alarms | The scanner models the call's argument, a change to its most security-critical code; a difference between its reading and torch's would hide an attack | 1 of 230 flagged, 0 attacks lost of 117 |
 
 What was changed with the chosen rule:
 
@@ -110,12 +109,39 @@ What was changed with the chosen rule:
 - `argparse.Namespace` and `accelerate.utils.deepspeed.HfDeepSpeedConfig`,
   holders of values that training code pickles, are on the safe list.
 
-The five safe files still flagged: four use
-`torch.storage._load_from_bytes`, which loads a second pickle the scanner
-does not read, and one names `__builtin__.getattr`. Both are constructs
-attacks use, so they stay critical; picklescan and modelscan flag the
-`getattr` file as well. The benign YOLO model in `ScanMe/test-models` is
-flagged by all three tools for the same `getattr`.
+Five safe files were still flagged after that. Four of them call
+`torch.storage._load_from_bytes`, which is `torch.load` on the bytes it is
+given: `pickle.dumps` of a tensor writes one such call per storage. The
+scanner now follows the call and reads the bytes as `torch.load` reads
+them:
+
+- The call is followed only when its one argument is a bytes literal, and
+  only when every appearance of the function in the pickle ends in such a
+  call. A call through `OBJ` or `INST`, an argument computed at load time,
+  or the function handed to another callable leaves the import critical.
+- Bytes that start with the exact first pickle of torch's legacy format,
+  which is what `pickle.dumps` of a tensor writes, are read as that
+  format: five pickles, each scanned, then raw storage that torch copies
+  and does not unpickle. In these bytes no import is rated below high.
+- Anything else stays critical, because `torch.load` unpickles the first
+  bytes of any stream before it rejects it. So do a zip archive (torch
+  reads it with its own reader, which may not see the members Python's
+  does), bytes that also open as a tar archive (older `torch.load` reads
+  those as its tar format, and five small pickles fit in the name field of
+  a tar header), a stream with fewer than five pickles, nesting past three
+  levels and literals past 512 MiB.
+
+A second reader was given the change and asked for an input that passes
+the gate and runs code when loaded. It found none that does so on its own.
+It found two things that were then closed: a class of an unknown package
+inside the loaded bytes was rated medium (now high), and a zip inside them
+was read with Python's reader (now refused). Not checked: torch versions
+other than 2.7.1, whose legacy format was reasoned about, not read.
+
+The one safe file still flagged names `__builtin__.getattr`, a construct
+attacks use, so it stays critical; picklescan and modelscan flag it as
+well. The benign YOLO model in `ScanMe/test-models` is flagged by all three
+tools for the same `getattr`.
 
 ## Also fixed from this run
 
@@ -125,6 +151,12 @@ flagged by all three tools for the same `getattr`.
 - An archive member whose path is absolute or holds `..`, or a tar link
   whose target does, is reported high: unpacking it writes outside the
   directory.
+- A TensorFlow graph file (`.pb`, `.pbtxt`, a SavedModel's
+  `saved_model.pb`) that holds a `WriteFile` operation is reported high,
+  and one that holds `ReadFile` medium. The name is searched as text in
+  the file, because a protobuf length can be written in more than one way.
+  No safe SavedModel was scanned in this run, so the false-alarm rate of
+  this check is not measured.
 
 ## How it was run
 

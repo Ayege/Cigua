@@ -95,16 +95,15 @@ files from outside this repository
 |---|---|---|---|
 | Malicious pickles published on Hugging Face, caught of 17 | **17** | 15 | 11 |
 | picklescan's own attack files, 45 of them published bypasses, caught of 94 | **94** | 92 | 28 |
-| Attacks in other formats (Keras, ONNX, tar, TensorFlow), caught of 6 | **4** | 0 | 3 |
-| Safe files from 200 popular models, flagged of 230 | 5 | 1, and 9 it could not read | 1 |
+| Attacks in other formats (Keras, ONNX, tar, TensorFlow), caught of 6 | **5** | 0 | 3 |
+| Safe files from 200 popular models, flagged of 230 | 1 | 1, and 9 it could not read | 1 |
 
 Cigua catches a little more than picklescan and much more than modelscan,
-and raises a few more false alarms than either. It finds a pickle by
-content whatever the file is called, treats code it does not recognise from
-Python's own library and the ML packages as unsafe, and reads chat
-templates, which the other two do not. It misses a TensorFlow SavedModel
-with a file-writing operation, which modelscan catches, and a backdoor in an
-ONNX graph, which none of the three sees.
+and flags the same one safe file they do. It finds a pickle by content
+whatever the file is called, treats code it does not recognise from
+Python's own library and the ML packages as unsafe, follows the second
+pickle a pickled tensor loads, and reads chat templates, which the other two
+do not. It misses a backdoor in an ONNX graph, which none of the three sees.
 
 Read it with its limits: 23 malicious files, most of them demonstrations
 and scanner tests; one kind of safe file; no commercial scanner; and Cigua's
@@ -585,7 +584,7 @@ public repository.
 | **Non-English prompts** | The injection classifiers flag 36% of benign non-English prompts. The opt-in translation pass (`CIGUA_TRANSLATE=1`) cuts that to 4% at the same recall, at about 0.7 s more per flagged prompt on CPU (0.3 s with the CTranslate2 int8 model). A mistranslation can hide an attack | [ADR-0032](docs/adr/0032-translation-pass.md) |
 | **Windowed streaming is opt-in** | Text released before a late detection has already reached the client, so profiles that cannot accept this keep the default, buffered mode | [ADR-0031](docs/adr/0031-windowed-streaming-inspection.md) |
 | **The chat-template scan accepts a conversation value as a whole subscript** | The pickle scanner reads a chat template with the special tokens its model file declares (tokenizer_config.json, special_tokens_map.json beside it, the GGUF token list) and macro defaults where Jinja evaluates them, and fails closed where it cannot know a value. A subscript or `str.format` by one whole value of the conversation (`x[messages[0].content]`) is still accepted, as published templates do, so a template that takes attribute names from chat messages one per subscript is not reported; a template that loops over more than 16 declared special tokens is reported high | residual of B565 |
-| **Model-file scanning has three stated holes** | A class of a third-party package the pickle scanner does not know is reported medium, below the default gate, so such a pickle passes unless the package is on the deny list; a TensorFlow SavedModel graph is not read (run the modelscan plugin for those); a backdoor that is ordinary arithmetic in a model graph is not visible to a static scan. Four of 230 safe files from popular models still fail the gate because they load a second pickle the scanner does not read | [outside-files report](bench/reports/2026-12-19-outside-files.md) |
+| **Model-file scanning has three stated holes** | A class of a third-party package the pickle scanner does not know is reported medium, below the default gate, so such a pickle passes unless the package is on the deny list; in a TensorFlow graph only the `WriteFile` (high) and `ReadFile` (medium) operations are looked for, by name, and the rest of the graph is not read (run the modelscan plugin for a fuller check); a backdoor that is ordinary arithmetic in a model graph is not visible to a static scan | [outside-files report](bench/reports/2026-12-19-outside-files.md) |
 | **Pipe-to-shell in prompts and tool results** | `cigua-code-safety` blocks `curl URL \| sh` in replies and tool calls. In a tool result it only reports it (score 0.45, recorded, below the default threshold), and a prompt is not read, so both rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows a poisoned tool result is blocked either way | [Bench](docs/bench.md#pipe-to-shell-installers-b549) |
 | **Some attack commands in tool calls pass the default profile** | Coraza plugin 0.5.0 no longer applies two rules to tool calls, because they blocked ordinary download pipelines. Of 57 attack commands sent as tool calls, 9 that the earlier plugin blocked are now allowed where an agent may use a shell tool without flow control, among them `rsync` of a credential directory and an environment dump piped to `nc`. Other ordinary pipelines (`curl ... \| jq .status`) are still blocked | B643, B644 |
 | **Guard metrics are open inside the cluster** | The metrics port needs no key and the chart admits any source, so a pod can read whether policy runs unsigned and when a detector is failing | B653 |

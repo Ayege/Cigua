@@ -23,6 +23,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **Behaviour change.** An import that is on neither the deny list nor the safe list was always high. It is now high when its package is in the standard library or an ML package (torch, numpy, pandas, transformers and the like) or when its name is not a class name, and **medium**, below the default gate, when it is a class of any other package, such as a publisher's own `TrainingArguments` in `training_args.bin`. On the 230 safe files this takes the files failing the gate from 27 to 5 and loses none of the 117 outside attacks (B658). A profile that fails on medium keeps the old result.
 - The deny list names third-party packages whose classes run commands, open connections or evaluate text (`sh`, `pexpect`, `ptyprocess`, `plumbum`, `paramiko`, `fabric`, `invoke`, `docker`, `psutil`, `pwn`, `urllib3`, `websocket`, `websockets`, `boto3`, `botocore`, `IPython`, `jinja2`, `yaml`, `jsonpickle`); `argparse.Namespace` and `accelerate.utils.deepspeed.HfDeepSpeedConfig` are on the safe list.
 
+### Changed (AgentDojo harness README, 2026-12-19)
+
+- The 23 legitimate tasks that fail with nobody to approve are broken down by what holds them: 20 take a value from a tool's output, 3 use only the user's own values written another way.
+
+### Changed (pickle scanner: the bytes a pickled tensor loads, 2026-12-19)
+
+- **Behaviour change.** A pickle that imports `torch.storage._load_from_bytes` was always critical. `pickle.dumps` of a tensor writes such calls, so four of 230 safe files from popular models failed the gate. The scanner now follows a call whose one argument is a bytes literal and reads the bytes as `torch.load` reads them when they are the five pickles of torch's legacy format, rating no import in them below high. The import stays critical when any use of the function is not such a call, when the bytes are in any other form (a zip archive too), when they also open as a tar archive, past three levels of nesting and past 512 MiB of literals. Safe files failing the gate: 5 of 230 before, 1 after; attacks lost in the outside sets: none.
+- A TensorFlow graph file (`.pb`, `.pbtxt`) that holds a `WriteFile` operation is high, and one that holds `ReadFile` is medium. The SavedModel attack of the outside set is now caught (other formats: 5 of 6).
+
 ### Fixed (pickle scanner, found by the outside files, 2026-12-19)
 
 - A 7z or RAR archive passed as clean; it is now a high "not scanned" finding, on disk, as an archive member or in a compressed stream.

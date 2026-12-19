@@ -16,6 +16,10 @@ resolve is recorded as ``<unknown>``. Files are selected by content, not by name
 * every member of zip archives (PyTorch, Keras) and tar archives (legacy
   ``torch.save``) is scanned the same way
 * NumPy ``.npy`` object arrays (a pickle after the header)
+* the bytes a pickle passes to ``torch.storage._load_from_bytes`` (``pickle.dumps``
+  of a tensor writes such calls), read as ``torch.load`` reads them: the five
+  pickles of the legacy format. A call the walk cannot follow, or bytes in
+  any other form (a zip archive too), leaves the import critical
 * structural checks: Keras Lambda layers (``.keras`` config.json, HDF5),
   chat templates with Jinja sandbox escapes (GGUF metadata, the
   ``chat_template`` field of tokenizer JSON such as tokenizer_config.json, and
@@ -27,7 +31,8 @@ resolve is recorded as ``<unknown>``. Files are selected by content, not by name
   over literal lists, macro arguments and defaults, ``namespace()`` and
   ``dict()`` keywords, dict literals, both branches of ``{% if %}`` and of a
   conditional expression (B565),
-  ONNX external data that points outside the model directory
+  ONNX external data that points outside the model directory, a TensorFlow
+  graph (``.pb``, ``.pbtxt``) that holds a WriteFile or ReadFile operation
 * safetensors headers (any ``.safetensors`` file, or a file whose head reads
   as one): the length, JSON, dtypes, shapes and offsets the loader checks,
   every byte after the header in exactly one tensor, and ``__metadata__``
@@ -36,11 +41,11 @@ Output: scanner findings as JSON lines (contracts/schemas/scanner-finding.schema
   CG-SC-001 critical  dangerous import (code execution on load), Keras Lambda,
                       chat template escape (GGUF, tokenizer JSON or .jinja)
   CG-SC-001 high      import outside the known-safe list (including <unknown>);
-                      ONNX path traversal; invalid safetensors header; not
+                      ONNX path traversal; TensorFlow WriteFile; invalid safetensors header; not
                       scanned (attributes.not_scanned: too large, encrypted,
                       unreadable, nested too deep): an unscanned file fails the
                       gate, it is never read as clean
-  CG-SC-001 medium    unparseable pickle; a class of a package outside the
+  CG-SC-001 medium    unparseable pickle; TensorFlow ReadFile; a class of a package outside the
                       standard library and the ML packages, on neither list;
                       safetensors metadata holding a pickle or a Jinja
                       sandbox escape
@@ -165,7 +170,45 @@ _CLASS_PACKAGES = ("torch.nn.", "torch.optim.", "torch.distributions.", "torch.a
 STRING_OPS = {"SHORT_BINUNICODE", "BINUNICODE", "BINUNICODE8", "UNICODE", "STRING", "BINSTRING", "SHORT_BINSTRING"}
 MODELLED_PROTOCOL = 5   # opcodes added by a later protocol are not modelled: fail closed
 UNKNOWN = "<unknown>"
-_MARK = object()        # a MARK on the modelled stack; None is any value that is not a str
+_MARK = object()        # a MARK on the modelled stack; None is any value the walk does not follow
+
+# torch.storage._load_from_bytes(b) is torch.load(io.BytesIO(b), weights_only=False):
+# pickle.dumps of a tensor writes one call per storage. The walk follows a
+# call whose single argument is a bytes literal, and the bytes are then read
+# as torch.load reads them.
+LOADER = "torch.storage._load_from_bytes"
+LOADED = "bytes loaded by " + LOADER
+BYTES_OPS = {"BINBYTES", "SHORT_BINBYTES", "BINBYTES8", "BYTEARRAY8"}
+TORCH_MAGIC = b"\x80\x02\x8a\nl\xfc\x9cF\xf9 j\xa8P\x19."  # the first pickle of torch's legacy format
+TORCH_LEGACY_PICKLES = 5  # magic number, protocol, system info, the object, storage keys; raw storage follows
+_LOADER_REF = object()  # the loader itself on the modelled stack
+
+
+class _Args:
+    """A one-element argument tuple holding a bytes literal."""
+    __slots__ = ("payload",)
+
+    def __init__(self, payload: bytes):
+        self.payload = payload
+
+
+class Walk:
+    """What one walk over pickle bytes found. followed is true when every
+    appearance of the loader on the stack ended in a call on a bytes literal;
+    those literals are in payloads."""
+    __slots__ = ("imports", "error", "payloads", "seen", "called", "kept")
+
+    def __init__(self):
+        self.imports: list[str] = []
+        self.error: str | None = None
+        self.payloads: list[bytes] = []
+        self.seen = 0    # times the loader was put on the stack, or called by INST
+        self.called = 0  # REDUCE calls of it on a bytes literal
+        self.kept = 0    # bytes of literals held for the walk
+
+    @property
+    def followed(self) -> bool:
+        return 0 < self.seen == self.called
 
 
 def is_dangerous(module: str, name: str) -> bool:
@@ -288,17 +331,31 @@ def genops(stream):
 
 def pickle_globals(data) -> tuple[list[str], str | None]:
     """Return (imports, error) for bytes or an mmap (walked in place, any
-    size). Handles concatenated pickles (multiple STOPs).
+    size). Handles concatenated pickles (multiple STOPs)."""
+    w = walk(data)
+    return w.imports, w.error
+
+
+def walk(data, count: int | None = None) -> Walk:
+    """Walk every concatenated pickle in data, or exactly the first count
+    (fewer is an error; what follows them is not read).
 
     The unpickler's stack and memo are modelled, so STACK_GLOBAL names the two
     values really on the stack. An operand that is not a known str (computed at
     load time, say) is recorded as <unknown>, which is never on the safe list."""
-    found: list[str] = []
+    w = Walk()
+    found = w.imports
     stream = data if isinstance(data, mmap.mmap) else io.BytesIO(data)
     stream.seek(0)
-    while stream.tell() < len(data):
+    done = 0
+    while stream.tell() < len(data) and done != count:
         stack: list = []
         memo: dict[int, object] = {}
+
+        def push(value):  # a value from the memo or under DUP: the loader may come back this way
+            w.seen += value is _LOADER_REF
+            stack.append(value)
+
         try:
             for op, arg, _pos in genops(stream):
                 name = op.name
@@ -307,14 +364,21 @@ def pickle_globals(data) -> tuple[list[str], str | None]:
                     _stack_effect(stack, op)
                 elif name in STRING_OPS and isinstance(arg, (str, bytes)):
                     stack.append(arg.decode("latin-1") if isinstance(arg, bytes) else arg)
+                elif name in BYTES_OPS:
+                    # Kept only once the loader is on the stack and up to a
+                    # limit, so the memo does not hold a pickle of large byte
+                    # strings in memory. A literal not kept is a call not followed.
+                    keep = bool(w.seen) and w.kept + len(arg) <= MAX_DECOMPRESSED
+                    w.kept += len(arg) if keep else 0
+                    stack.append(bytes(arg) if keep else None)
                 elif name == "MEMOIZE":  # the index always advances, whatever is on top
                     memo[len(memo)] = _top(stack)
                 elif name in ("PUT", "BINPUT", "LONG_BINPUT"):
                     memo[int(arg)] = _top(stack)
                 elif name in ("GET", "BINGET", "LONG_BINGET"):
-                    stack.append(memo.get(int(arg)))
+                    push(memo.get(int(arg)))
                 elif name == "DUP":
-                    stack.append(_top(stack))
+                    push(_top(stack))
                 elif name == "POP":  # pops a MARK too, as both unpicklers do
                     if stack:
                         stack.pop()
@@ -322,25 +386,81 @@ def pickle_globals(data) -> tuple[list[str], str | None]:
                     mod, _, attr = str(arg).partition(" ")
                     found.append(f"{mod}.{attr}")
                     _stack_effect(stack, op)
+                    if found[-1] == LOADER:
+                        w.seen += 1  # INST calls it at once, on arguments the walk does not follow
+                        if name == "GLOBAL":
+                            stack[-1] = _LOADER_REF
                 elif name == "STACK_GLOBAL":
                     attr, mod = _pop(stack), _pop(stack)
                     found.append(f"{mod if isinstance(mod, str) else UNKNOWN}.{attr if isinstance(attr, str) else UNKNOWN}")
                     stack.append(None)
+                    if found[-1] == LOADER:
+                        w.seen += 1
+                        stack[-1] = _LOADER_REF
                 elif name in ("EXT1", "EXT2", "EXT4"):  # a global from the copyreg extension registry
                     found.append(f"<extension>.{arg}")
+                    stack.append(None)
+                elif name == "TUPLE1":
+                    item = _pop(stack)
+                    stack.append(_Args(item) if isinstance(item, bytes) else None)
+                elif name == "REDUCE":
+                    args, func = _pop(stack), _pop(stack)
+                    if func is _LOADER_REF and isinstance(args, _Args):
+                        w.called += 1
+                        w.payloads.append(args.payload)
                     stack.append(None)
                 else:
                     _stack_effect(stack, op)
                 if name == "STOP":
                     break
         except Exception as exc:  # malformed or truncated: suspicious by itself
-            return found, f"{type(exc).__name__}: {exc}"
+            w.error = f"{type(exc).__name__}: {exc}"
+            return w
+        done += 1
         # Skip padding between concatenated pickles.
         rest = stream.read(1)
         if not rest:
             break
         stream.seek(-1, io.SEEK_CUR)
-    return found, None
+    if count is not None and done < count:
+        w.error = f"{done} of {count} pickles"
+    return w
+
+
+def opens_as_tar(data: bytes) -> bool:
+    try:
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:"):
+            return True
+    except tarfile.TarError:
+        return False
+    except Exception:
+        return True
+
+
+def loaded_by_torch(location: str, payload: bytes, depth: int, member: str) -> "list[dict] | None":
+    """Findings for bytes a pickle passes to the loader, or None when they are
+    not read here as torch.load reads them, and the import stays critical.
+
+    pickle.dumps of a tensor saves each storage in torch's legacy format:
+    five pickles, the first of them the magic number, and raw storage after
+    them that torch.load copies and does not unpickle. Only that form is
+    read. Bytes that do not start with that exact first pickle are refused,
+    because torch.load would unpickle whatever is there before it rejects
+    the file; so is a zip archive, which torch reads with its own reader.
+    Bytes that also open as a tar archive are refused: older torch.load
+    reads those as its tar format, and five small pickles fit in the name
+    field of a tar header.
+
+    No import is rated below high in these bytes: a saved storage holds
+    torch's own names only, so a class of a package the scanner does not
+    know has no business there."""
+    if depth >= MAX_DEPTH or not payload.startswith(TORCH_MAGIC) or opens_as_tar(payload):
+        return None
+    w = walk(payload, TORCH_LEGACY_PICKLES)
+    if w.error:
+        return None
+    inner = f"{member}/{LOADED}" if member else LOADED
+    return walk_findings(location, w, True, inner, False, depth + 1, lower=False)
 
 
 def split(full: str) -> tuple[str, str]:
@@ -348,14 +468,20 @@ def split(full: str) -> tuple[str, str]:
     return mod, name
 
 
-def findings_for(location: str, data, strict: bool = True, member: str = "", named_only: bool = False) -> list[dict]:
+def findings_for(location: str, data, strict: bool = True, member: str = "", named_only: bool = False,
+                 depth: int = 0) -> list[dict]:
     """Findings for one pickle stream. With strict=False (a file selected by
     sniffing only) a stream that does not parse and imports nothing is ignored.
     With named_only (a model file whose first byte merely could start a
     pickle), only globals named by known strings count: an extension code or a
     computed operand fails at load time unless a named global ran first, and
     raw weights produce them by chance."""
-    imports, err = pickle_globals(data)
+    return walk_findings(location, walk(data), strict, member, named_only, depth)
+
+
+def walk_findings(location: str, w: Walk, strict: bool, member: str, named_only: bool, depth: int,
+                  lower: bool = True) -> list[dict]:
+    imports, err = w.imports, w.error
     if named_only:
         imports = [i for i in imports if "<" not in i]
         if not imports:
@@ -371,12 +497,25 @@ def findings_for(location: str, data, strict: bool = True, member: str = "", nam
             f["attributes"] = {"member": member}
         out.append(f)
 
+    loaded: "list[dict] | None" = None
+    payloads = list(dict.fromkeys(w.payloads))
+    if w.followed and not err and len(payloads) <= MAX_MEMBERS:
+        loaded = []
+        for payload in payloads:
+            inner = loaded_by_torch(location, payload, depth, member)  # not lowered, at any depth
+            if inner is None:
+                loaded = None
+                break
+            loaded += inner
+
     for imp in sorted(set(imports)):
         mod, name = split(imp)
+        if imp == LOADER and loaded is not None:
+            continue  # every call was followed: what the bytes hold is reported below
         if is_dangerous(mod, name):
             add("critical", f"pickle imports {imp}: arbitrary code execution when loaded", evidence=imp)
         elif not is_safe(mod, name):
-            if unknown_severity(mod, name) == "high":
+            if not lower or unknown_severity(mod, name) == "high":
                 add("high", f"pickle imports {imp}, which is not on the known-safe list", evidence=imp)
             else:
                 add("medium", f"pickle imports {imp}, a class of a package the scanner does not know: "
@@ -389,7 +528,7 @@ def findings_for(location: str, data, strict: bool = True, member: str = "", nam
             attrs["member"] = member
         out.append({"detection_id": "CG-SC-009", "severity": "info", "location": location,
                     "message": f"{len(set(imports))} import(s) in pickle" + where, "attributes": attrs})
-    return out
+    return out + (loaded or [])
 
 
 _UNREAD_ARCHIVES = ((b"7z\xbc\xaf\x27\x1c", "7z"), (b"Rar!\x1a\x07", "RAR"))
@@ -486,6 +625,7 @@ GGUF_SCALARS = {0: (1, False), 1: (1, True), 2: (2, False), 3: (2, True), 4: (4,
                 7: (1, False), 10: (8, False), 11: (8, True), 12: (8, None)}
 GGUF_STRING, GGUF_ARRAY = 8, 9
 ONNX_LOCATION = re.compile(rb"location\x12([\x01-\x7f])")
+TF_GRAPH_EXTENSIONS = (".pb", ".pbtxt")  # SavedModel (saved_model.pb) and frozen graphs
 # Files that make a directory a model directory, where a .jinja file is a
 # chat template; elsewhere .jinja is a web or config template.
 MODEL_DIR_FILES = {"tokenizer_config.json", "tokenizer.json", "generation_config.json", "special_tokens_map.json",
@@ -2355,6 +2495,16 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
             if norm.startswith("/") or re.match(r"^[A-Za-z]:/", norm) or ".." in norm.split("/"):
                 add("high", "ONNX external data points outside the model directory (arbitrary file read)", val)
                 break
+    elif low.endswith(TF_GRAPH_EXTENSIONS):
+        # The operation's name is searched as text, anywhere in the file: a
+        # protobuf length can be written in more than one way, so a match on
+        # the field's bytes would miss a graph the loader reads the same.
+        if data.find(b"WriteFile") >= 0:
+            add("high", "TensorFlow graph holds a WriteFile operation: running the model writes a file "
+                        "the publisher chose", "WriteFile")
+        elif data.find(b"ReadFile") >= 0:
+            add("medium", "TensorFlow graph holds a ReadFile operation: running the model reads a file "
+                          "the publisher chose", "ReadFile")
     # A tokenizer config's chat_template is rendered like GGUF metadata. Up to
     # MAX_TEMPLATE the JSON is decoded when it holds the key or any \u
     # escape (the key may be escaped); past it the text is searched raw, as
@@ -2421,12 +2571,12 @@ def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: in
         hlen = int.from_bytes(data[8:10], "little") if major == 1 else int.from_bytes(data[8:12], "little")
         body = data[(10 if major == 1 else 12) + hlen:]
         if looks_like_pickle(body[:2], True):
-            return out + findings_for(location, body, strict=True, member=member)
+            return out + findings_for(location, body, strict=True, member=member, depth=depth)
         return out
     if looks_like_pickle(head, legacy_ok):
-        return out + findings_for(location, data, strict=core_ext(name), member=member)
+        return out + findings_for(location, data, strict=core_ext(name), member=member, depth=depth)
     if legacy_ok and head[:1] in START_OPS:  # a legacy pickle can start with any of them
-        out += findings_for(location, data, strict=False, member=member, named_only=True)
+        out += findings_for(location, data, strict=False, member=member, named_only=True, depth=depth)
     return out + structural(location, name, data, member)
 
 
@@ -2660,7 +2810,7 @@ def scan_open_file(path: str, f, head: bytes, size: int, legacy_ok: bool) -> lis
             return [not_scanned(path, f"larger than the {MAX_BYTES}-byte limit for content read into memory")]
         f.seek(0)
         return scan_bytes(path, path, f.read(), legacy_ok)
-    if head[:8] == b"\x89HDF\r\n\x1a\n" or head[:4] == b"GGUF" or path.lower().endswith((".onnx", ".json")):
+    if head[:8] == b"\x89HDF\r\n\x1a\n" or head[:4] == b"GGUF" or path.lower().endswith((".onnx", ".json") + TF_GRAPH_EXTENSIONS):
         # Any size: a Keras config padded past a cap would otherwise
         # be skipped. Large JSON without "class_name" (tokenizers)
         # costs two literal searches ("class_name", "chat_template"),

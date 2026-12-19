@@ -303,6 +303,127 @@ def zip_of(members, method=zipfile.ZIP_STORED):
     return b.getvalue()
 
 
+TORCH_MAGIC = b"\x80\x02\x8a\nl\xfc\x9cF\xf9 j\xa8P\x19."  # pickle of torch's legacy magic number
+LOADER = b"\x8c\rtorch.storage\x8c\x10_load_from_bytes\x93\x94"  # STACK_GLOBAL, memoized as 0
+
+
+def legacy(obj=SAFE_PICKLE, raw=b"\x08" + bytes(7) + b"cos\nsystem\n(S'x'\ntR."):
+    """A stream in torch's legacy format: five pickles, then raw storage bytes."""
+    return TORCH_MAGIC + b"\x80\x02M\xe9\x03." + b"\x80\x02}." + obj + b"\x80\x02]." + raw
+
+
+def binbytes(data):
+    return b"B" + struct.pack("<I", len(data)) + data
+
+
+def loads_bytes(*payloads):
+    """Protocol 4 pickle calling torch.storage._load_from_bytes on each payload
+    (the callable is taken from the memo after the first call), as pickle.dumps
+    writes a tensor. Written by hand, never loaded."""
+    calls = b"".join((b"h\x00" if i else LOADER) + binbytes(p) + b"\x85R" + (b"0" if i else b"")
+                     for i, p in enumerate(payloads))
+    return b"\x80\x04" + calls + b"."
+
+
+class LoadedBytesTest(unittest.TestCase):
+    """torch.storage._load_from_bytes(b) is torch.load on b with weights_only
+    off. The bytes are read as torch.load reads them; where they cannot be,
+    the import stays critical."""
+
+    def worst(self, data):
+        order = ["info", "low", "medium", "high", "critical"]
+        got = [f["severity"] for f in scanner.findings_for("x", data) if f["detection_id"] == "CG-SC-001"]
+        return max(got, key=order.index) if got else ""
+
+    def test_bytes_in_the_legacy_format_that_import_nothing_dangerous_are_clean(self):
+        self.assertEqual(self.worst(loads_bytes(legacy())), "")
+        self.assertEqual(self.worst(loads_bytes(legacy(), legacy(), legacy())), "")
+        tensor = glob_pickle("torch._utils", "_rebuild_tensor_v2")
+        self.assertEqual(self.worst(loads_bytes(legacy(tensor))), "")
+
+    def test_a_dangerous_import_inside_the_bytes_is_reported(self):
+        for evil in (legacy(EVIL), TORCH_MAGIC + EVIL + b"\x80\x02}." + SAFE_PICKLE + b"\x80\x02]."):
+            got = [f for f in scanner.findings_for("x", loads_bytes(legacy(), evil)) if f["severity"] == "critical"]
+            self.assertEqual(len(got), 1, got)
+            self.assertEqual(got[0]["evidence"], "os.system")
+            self.assertIn("torch.storage._load_from_bytes", got[0]["message"])
+
+    def test_an_import_on_neither_list_inside_the_bytes_is_reported(self):
+        self.assertEqual(self.worst(loads_bytes(legacy(glob_pickle("torch.hubx", "thing")))), "high")
+
+    def test_bytes_torch_would_not_read_as_the_legacy_format_stay_critical(self):
+        for payload in (SAFE_PICKLE, EVIL, b"", b"not a model", TORCH_MAGIC,
+                        TORCH_MAGIC + b"\x80\x02M\xe9\x03." + b"\x80\x02}." + SAFE_PICKLE,  # four pickles, not five
+                        TORCH_MAGIC + b"\x80\x02M\xe9\x03." + b"\x80\x02}." + b"\x80\x02c"):
+            self.assertEqual(self.worst(loads_bytes(payload)), "critical", payload)
+
+    def test_a_call_the_scanner_cannot_follow_stays_critical(self):
+        body = binbytes(legacy())
+        for name, pickle_ in {
+            "never called": b"\x80\x04" + LOADER + b".",
+            "argument is not bytes": b"\x80\x04" + LOADER + b"\x8c\x01x\x85R.",
+            "argument computed at load time": b"\x80\x04" + LOADER + b"cbuiltins\nbytes\n)R\x85R.",
+            "two arguments": b"\x80\x04" + LOADER + body + body + b"\x86R.",
+            "passed to another callable": b"\x80\x04cbuiltins\nmap\n" + LOADER + b"]\x86R.",
+            "called through OBJ": b"\x80\x04(" + LOADER + body + b"o.",
+            "called through INST": b"\x80\x04(" + body + b"itorch.storage\n_load_from_bytes\n.",
+            "one call followed, one not": b"\x80\x04" + LOADER + body + b"\x85R0h\x00N\x85R.",
+            "bytes memoized before the import": b"\x80\x04" + body + b"\x940" + LOADER + b"h\x00\x85R.",
+        }.items():
+            self.assertEqual(self.worst(pickle_), "critical", name)
+
+    def test_a_zip_in_the_bytes_stays_critical(self):
+        # pickle.dumps of a tensor never writes one, and torch reads a zip
+        # with its own reader, which may not see the members zipfile sees.
+        self.assertEqual(self.worst(loads_bytes(zip_of({"archive/data.pkl": SAFE_PICKLE}))), "critical")
+        self.assertEqual(self.worst(loads_bytes(zip_of({"archive/data.pkl": EVIL}))), "critical")
+
+    def test_a_class_of_an_unknown_package_inside_the_bytes_is_not_lowered(self):
+        unknown = glob_pickle("acme_corp_sdk", "RemoteExec")
+        self.assertEqual(self.worst(unknown), "medium")
+        self.assertEqual(self.worst(loads_bytes(legacy(unknown))), "high")
+        self.assertEqual(self.worst(loads_bytes(legacy(loads_bytes(legacy(unknown))))), "high")
+
+    def test_bytes_that_also_open_as_a_tar_archive_stay_critical(self):
+        # Old torch.load tries tarfile first and unpickles the member named
+        # "pickle"; five pickles fit in the name field of a tar header.
+        five = legacy(b"N.", raw=b"")
+        info = tarfile.TarInfo(five.decode("latin-1"))
+        polyglot = info.tobuf(tarfile.USTAR_FORMAT, "latin-1", "strict") + bytes(1024)
+        self.assertTrue(polyglot.startswith(five))
+        with tarfile.open(fileobj=io.BytesIO(polyglot), mode="r:"):
+            pass
+        self.assertEqual(self.worst(loads_bytes(polyglot)), "critical")
+
+    def test_nesting_deeper_than_the_limit_stays_critical(self):
+        deep = legacy()
+        for _ in range(scanner.MAX_DEPTH):
+            deep = legacy(loads_bytes(deep))
+        self.assertEqual(self.worst(loads_bytes(deep)), "critical")
+        shallow = legacy()
+        for _ in range(scanner.MAX_DEPTH - 1):
+            shallow = legacy(loads_bytes(shallow))
+        self.assertEqual(self.worst(loads_bytes(shallow)), "")
+
+    def test_bytes_past_the_memory_limit_are_not_followed(self):
+        with limits(MAX_DECOMPRESSED=len(legacy()) * 2):
+            self.assertEqual(self.worst(loads_bytes(legacy(), legacy())), "")
+            self.assertEqual(self.worst(loads_bytes(legacy(), legacy(), legacy())), "critical")
+
+    def test_the_inventory_still_lists_the_import(self):
+        info = [f for f in scanner.findings_for("x", loads_bytes(legacy())) if f["detection_id"] == "CG-SC-009"]
+        self.assertIn("torch.storage._load_from_bytes", info[0]["attributes"]["globals"])
+
+    def test_inside_a_zip_member(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name, inner, want in (("ok.pt", legacy(), []), ("bad.pt", legacy(EVIL), ["critical"])):
+                path = os.path.join(d, name)
+                with open(path, "wb") as f:
+                    f.write(zip_of({"archive/data.pkl": loads_bytes(inner)}))
+                got = [f["severity"] for f in scanner.scan(path) if f["detection_id"] == "CG-SC-001"]
+                self.assertEqual(got, want, name)
+
+
 class limits:
     """Temporarily lower scanner limits (MAX_BYTES, MAX_DECOMPRESSED, ...)."""
 
@@ -1048,6 +1169,19 @@ class StructuralTest(ContentSniffingTest):
         with limits(MAX_TEMPLATE=64):
             got = self.scan_files({"m/chat_template.jinja": "{# pad #}" * 16})
         self.assertEqual(got, [("CG-SC-001", "high")])
+
+    def test_tensorflow_graph_file_operations(self):
+        def node(op, length=None):  # a NodeDef: name, then op
+            return b"\x0a\x01n\x12" + (length or bytes([len(op)])) + op
+        self.assertEqual(self.scan("saved_model.pb", node(b"WriteFile")), [("CG-SC-001", "high")])
+        self.assertEqual(self.scan("saved_model.pb", node(b"WriteFile", b"\x89\x00")), [("CG-SC-001", "high")],
+                         "a length written in two bytes is the same graph")
+        self.assertEqual(self.scan("graph.pbtxt", b'node { name: "n" op: "WriteFile" }'), [("CG-SC-001", "high")])
+        self.assertEqual(self.scan("saved_model.pb", node(b"ReadFile")), [("CG-SC-001", "medium")])
+        self.assertEqual(self.scan("saved_model.pb", node(b"MatMul") + node(b"SaveV2")), [])
+        self.assertEqual(self.scan("notes.txt", b"WriteFile"), [])
+        self.assertIn(("CG-SC-001", "high"),
+                      self.scan("model.zip", zip_of({"m/saved_model.pb": node(b"WriteFile")})))
 
     def test_onnx_external_data(self):
         def entry(v):

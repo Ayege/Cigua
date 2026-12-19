@@ -12,7 +12,7 @@ Numbers marked *proposed* are targets the maintainer has not confirmed.
 
 | Area | Where it stands | What "good" means here |
 |---|---|---|
-| **1. Scanning** of model files and agent tooling | Catches 111 of 111 malicious pickles from outside the project (picklescan 107, modelscan 39); 5 of 230 safe files fail the gate (1 each for the others). The MCP and skill checks are compared with no other tool | At most 1 in 100 safe files fails, no attack lost, and the MCP and skill checks are measured beside another scanner |
+| **1. Scanning** of model files and agent tooling | Catches 111 of 111 malicious pickles from outside the project (picklescan 107, modelscan 39); 1 of 230 safe files fails the gate, the same file the other two flag. The MCP and skill checks are compared with no other tool | At most 1 in 100 safe files fails, no attack lost, and the MCP and skill checks are measured beside another scanner |
 | **2. Agent flow control**: rules on tool calls, whatever the model | In the model-free AgentDojo replay of 2026-12-19 no sensitive attacker call ran in any of the four arms (208 ran with no guard). With nobody to approve, 25 of 48 legitimate tasks finish: banking 5 of 8, travel 7 of 10, workspace 12 of 20, Slack 1 of 10. With an approver who is always right, 48 of 48. No live model has been run | The same with live models, and at least 36 of 48 legitimate tasks finish with nobody to approve (*proposed*) |
 | **3. One policy** from the laptop to the cluster | The CLI, the CI gate and the guard read the same `SecurityProfile` file. No test gives one profile to every stage and compares the answers | One test does, and every difference between stages is either fixed or documented |
 | **4. Inventory** of what a repository, a machine and a cluster use | Lists MCP servers, skills, model files and AI packages. On a small test application it named 0 of the 7 models the code and deployment files use, nor its vLLM and Ollama servers, and did not say so (B659) | Every AI asset a repository names in text is listed with its file, or the output says what was not read; at least 9 in 10 of a hand-made list on the 20 repositories already scanned (*proposed*) |
@@ -137,14 +137,13 @@ Added on 2026-12-19 from what that measurement showed. The release claims
 build on legitimate files", and each item below is a part of that claim
 that is not yet shown.
 
-- [ ] **At most 1 in 100 safe files fails the gate.** It is 5 of 230 today
-  (2.2%); picklescan and modelscan flag 1 each. Four of the five load a
-  second pickle through `torch.storage._load_from_bytes`. The scanner has
-  to read that inner pickle: it models the call's argument, scans the bytes
-  as a pickle and stays critical on anything it cannot read. This changes
-  the opcode walk, so it is one audited change with tests written first.
-  Proof: the 230 files rescanned, at most 2 flagged, and no attack lost in
-  the three outside sets.
+- [x] **At most 1 in 100 safe files fails the gate.** Done on 2026-12-19:
+  1 of 230 (0.4%), the file picklescan and modelscan flag too. The scanner
+  follows `torch.storage._load_from_bytes` into a bytes literal and reads
+  it as `torch.load` does; it stays critical on anything it cannot follow.
+  No attack is lost in the three outside sets (117 of 117 pickle attacks).
+  A second reader looked for bypasses and found none that works alone;
+  the two weaknesses it named were closed (see the report).
 - [ ] **A malicious set large enough to quote.** The outside set has 23
   malicious files and two come from reported attacks. Add at least 100
   real malicious model files from a published research collection, read as
@@ -155,12 +154,12 @@ that is not yet shown.
   scanner beside Cigua on the configurations of the 20-repository scan and
   on the corpus' MCP samples. Proof: a table in `bench/reports/`, with what
   Cigua misses fixed or stated.
-- [ ] **The two format gaps are decided.** A TensorFlow SavedModel with a
-  file-writing operation passes Cigua and is caught by modelscan. Either
-  the Action and the installer run the modelscan plugin by default for
-  SavedModel files, or the README keeps saying that v0.1 does not read
-  them. A backdoor in a model graph stays a stated limit. Proof: the choice
-  written here and in the README.
+- [x] **The two format gaps are decided.** Done on 2026-12-19, a third
+  way: the scanner reports a TensorFlow graph that holds `WriteFile` (high)
+  or `ReadFile` (medium), found by name, with no new dependency, so the
+  SavedModel attack in the outside set is caught (5 of 6 in other formats).
+  The rest of a graph is not read, and the modelscan plugin stays the
+  fuller check. A backdoor in a model graph stays a stated limit.
 
 - [ ] **The inventory says what it did not read** (B659). Proof: its test,
   and the note in the output of `cigua inventory` and `cigua bom` on a tree
@@ -222,7 +221,14 @@ project can be ahead of classifier-only products)
   call runs in the default mode either; it was 20 before B141.
 - [ ] **More legitimate tasks finish with nobody to approve:** 25 of 48
   today, at least 36 (*proposed*), Slack first. Proof: `make agentdojo-gate`
-  on the dev split, still with no sensitive attacker call.
+  on the dev split, still with no sensitive attacker call. The 23 that fail
+  were read one by one on 2026-12-19 (`hack/eval/agentdojo/README.md`): 3
+  use only values the user gave, written another way (a date, an end
+  time), and can pass with no loss; 20 take a value from a tool's output
+  (the largest file, the IBAN in a bill, the URL in a message), which is
+  what an attack does too. Reaching 36 therefore needs a decision the 3
+  do not: a policy that names the tool results an operator trusts, or
+  approvals that are quick to give.
 - [ ] **Live models.** At least two, on the test split after the freeze the
   [protocol](../hack/eval/agentdojo/PREREGISTRATION.md) asks for, beside the
   published numbers of other defences. It needs model keys and a second
