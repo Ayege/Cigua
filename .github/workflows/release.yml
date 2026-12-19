@@ -212,6 +212,8 @@ jobs:
     permissions:
       contents: read
     strategy:
+      # A dry run exists to find every broken build in one pass.
+      fail-fast: false
       matrix:
         include:
           - {name: cigua, target: cigua, file: Dockerfile}

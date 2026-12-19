@@ -122,12 +122,24 @@ func scanMCPServers(path string, b []byte, servers map[string]app.MCPServer) []F
 			}
 		}
 		for k, v := range s.Headers {
-			if strings.EqualFold(k, "authorization") && !strings.Contains(v, "${") && len(v) > 12 {
+			if strings.EqualFold(k, "authorization") && !strings.Contains(v, "${") && !envCredential(v) && len(v) > 12 {
 				add("CG-SC-005", sevHigh, "literal Authorization header in config")
 			}
 		}
 	}
 	return out
+}
+
+// envName is a variable reference written the way Gemini CLI expands it,
+// in the upper case environment variables use. A lower-case name is not
+// taken: a literal secret can start with a dollar sign (a bcrypt hash does).
+var envName = regexp.MustCompile(`^\$[A-Z_][A-Z0-9_]*$`)
+
+// envCredential reports whether the credential of an Authorization value,
+// its last word, is one environment variable and so not a secret on disk.
+func envCredential(v string) bool {
+	f := strings.Fields(v)
+	return len(f) > 0 && len(f) <= 2 && envName.MatchString(f[len(f)-1])
 }
 
 // scanMCPTools checks a tools/list manifest for tool poisoning: instructions

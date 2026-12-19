@@ -435,8 +435,21 @@ class AllowlistTest(unittest.TestCase):
     def test_unknown_imports_fail_the_gate(self):
         for mod, name in (("builtins", "map"), ("builtins", "filter"), ("builtins", "print"), ("mypkg.model", "Net"),
                           ("torch.nn.functional", "relu"), ("sklearn.utils", "some_function"),
-                          ("transformers.utils", "run_thing"), ("torch", "manual_seed")):
+                          ("transformers.utils", "run_thing"), ("torch", "manual_seed"),
+                          ("accelerate.state", "is_initialized"), ("accelerate.utils", "DistributedType"),
+                          ("accelerate.commands.launch", "LaunchCommand"), ("torch", "float_power"),
+                          ("alignment.configs", "DPOConfig")):
             self.assertEqual(self.sev(mod, name), "high", f"{mod}.{name}")
+
+    def test_training_arguments_pickles_stay_clean(self):
+        # What transformers writes to training_args.bin: dtypes, and the
+        # accelerate state and enums a TrainingArguments object holds.
+        for mod, name in (("torch", "bfloat16"), ("torch", "float16"), ("torch", "float32"), ("torch", "int64"),
+                          ("torch", "bool"), ("torch", "complex64"), ("torch", "quint8"),
+                          ("accelerate.state", "PartialState"), ("accelerate.utils.dataclasses", "DistributedType"),
+                          ("accelerate.utils.dataclasses", "DeepSpeedPlugin"),
+                          ("transformers.training_args", "TrainingArguments")):
+            self.assertIsNone(self.sev(mod, name), f"{mod}.{name}")
 
     def test_genuine_model_pickles_stay_clean(self):
         for mod, name in (("torch._utils", "_rebuild_tensor_v2"), ("torch._utils", "_rebuild_parameter"), ("torch", "FloatStorage"),

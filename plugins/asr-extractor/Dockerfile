@@ -26,7 +26,7 @@ ARG FFMPEG_VERSION FFMPEG_SHA256
 COPY --from=uv /uv /usr/local/bin/uv
 # Build-only toolchain; nothing from this stage but /opt/ffmpeg and /opt/venv
 # reaches the image.
-RUN apt-get update && apt-get install -y --no-install-recommends gcc make pkg-config xz-utils \
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev make pkg-config xz-utils \
  && rm -rf /var/lib/apt/lists/*
 ADD --checksum=sha256:${FFMPEG_SHA256} https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz /tmp/ffmpeg.tar.xz
 # Audio-only FFmpeg: --disable-everything, then only the demuxers, parsers,

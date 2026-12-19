@@ -560,7 +560,9 @@ public repository.
 A backlog pass on 2026-12-17 and 2026-12-18 fixed and audited
 the open defects batch by batch: open rows went from 11 high, 46 medium and
 42 low to no high, 9 medium and 22 low (the audits and reviews of
-2026-12-18 added one high and eight medium rows along the way). `go run ./hack/backlog stats` prints
+2026-12-18 added one high and eight medium rows along the way). A
+[scan of 20 public repositories and models](bench/reports/2026-12-19-twenty-repositories.md)
+on 2026-12-19 added one medium row (B658). `go run ./hack/backlog stats` prints
 the current counts, and rows on hold name what they wait for (a decision, a
 cluster, a vendor account or an upstream release).
 

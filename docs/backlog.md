@@ -83,7 +83,10 @@ are not release artifacts of v0.1 (maintainer to confirm).
 
 *4. The numbers are measured on real files, at a size one person can triage*
 
-- [ ] **A scan of 20 public repositories** (was 50 to 100): about ten MCP
+- [ ] **A scan of 20 public repositories** (done on 2026-12-19,
+  [report](../bench/reports/2026-12-19-twenty-repositories.md): 19 of 20 pass,
+  two false alarms fixed; one high false alarm waits on the decision in
+  B658, so this stays open) (was 50 to 100): about ten MCP
   server or agent-skill repositories and ten Hugging Face models with
   published chat templates, pinned by commit. Every finding is triaged.
   The bar: no false alarm rated high on a file a well-known publisher ships
@@ -628,6 +631,7 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
+| B658 | medium | A training file that names its publisher's own class fails the default gate | `training_args.bin` of `HuggingFaceTB/SmolLM2-135M-Instruct` (revision 12fd25f7) imports `alignment.configs.DPOConfig`, a class of the publisher's training code, and any import outside the known-safe list is rated high, so the repository fails `cigua ci` on a file that is not malicious. Found by the 20-repository scan of 2026-12-19 ([report](../bench/reports/2026-12-19-twenty-repositories.md)); the other imports of that file (torch dtypes, accelerate's state and enums) are on the list since that day | Needs a maintainer decision: keep high (loading the file does import a module the scanner cannot vouch for, and the deny list is not complete) and document a per-file exception in the profile, which is the recommendation; or rate a class of an unlisted module medium |
 | B378 | low | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |
 | B379 | low | Inventory cost on large dependency trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s) | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only |
 | B514 | low | The Betterleaks wrapper is tested only against a fixture | `testdata/betterleaks-1.10.1.json` was built from upstream source at the tag; running the real binary was not possible in the block, so a report change in a patch release would show only at runtime | Add a `RealBetterleaksTest` like `RealPicklescanTest`, with fake credentials generated at test time, in CI |

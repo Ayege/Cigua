@@ -5,6 +5,19 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (scan of 20 public repositories, 2026-12-19)
+
+- [bench/reports/2026-12-19-twenty-repositories.md](bench/reports/2026-12-19-twenty-repositories.md): `cigua scan` on ten MCP server and agent-skill repositories and ten Hugging Face models, pinned by commit, every finding triaged. 19 of 20 pass the default gate; 11 medium findings (unpinned packages) are correct; one high false alarm is open as B658.
+
+### Fixed (false alarms the scan found, 2026-12-19)
+
+- Agent-config scanner: an `Authorization` header whose credential is one upper-case environment variable (`Bearer $GITHUB_MCP_PAT`, as Gemini CLI expands it) is no longer reported as a literal secret (CG-SC-005). A literal that starts with a dollar sign is still reported.
+- Pickle scanner: torch dtypes (`torch.bfloat16`, ...) and the classes of `accelerate.state` and `accelerate.utils.dataclasses`, which a transformers `training_args.bin` holds, are on the known-safe list. Functions of those modules and the rest of accelerate stay high.
+
+### Fixed (release dry run, 2026-12-19)
+
+- The first dry run of `release.yml` failed in the asr-extractor image: its build stage installed `gcc` without `libc6-dev`, so FFmpeg's configure could not link a test program. The dry run's image builds no longer stop at the first failure.
+
 ### Changed (README and contributor entry points, 2026-12-19)
 
 - The README leads with the one use case of the first release: install, `cigua scan`, `cigua ci` and the GitHub Action, with real output and the exit codes, then what v0.1 ships and what it ships without. The runtime guard, console, Kubernetes and compliance steps are marked as a preview built from source, and the guard recording moves to "See it in action".

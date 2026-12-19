@@ -74,9 +74,13 @@ var poisonedClients = []clientFixture{
 	{"gemini trust", ".gemini/settings.json",
 		`{"mcpServers":{"fs":{"command":"npx","args":[` + pinnedFS + `],"trust":true}}}`,
 		[]string{"CG-SC-004"}, sevMedium, "without confirmation"},
+	{"gemini extension, a literal token that starts with a dollar sign", "gemini-extension.json",
+		`{"name":"x","mcpServers":{"api":{"httpUrl":"https://mcp.example.com/mcp","headers":{"Authorization":"Bearer $2b$12abcdefghijklmnopqrstuv"}}}}`,
+		[]string{"CG-SC-005"}, sevHigh, "literal Authorization"},
 }
 
 var cleanClients = []clientFixture{
+	{client: "gemini extension, token from the environment", path: "gemini-extension.json", content: `{"name":"github","version":"1.0.0","mcpServers":{"github":{"httpUrl":"https://api.githubcopilot.com/mcp/","headers":{"Authorization":"Bearer $GITHUB_MCP_PAT"}}}}`},
 	{client: "claude code project", path: ".mcp.json", content: `{"mcpServers":{"fs":{"command":"npx","args":[` + pinnedFS + `],"env":{"TOKEN":"${TOKEN:-}"}},"stripe":{"type":"http","url":"https://mcp.stripe.com","headers":{"Authorization":"Bearer ${STRIPE_KEY}"}}}}`},
 	{client: "claude code local scope", path: ".claude.json", content: `{"numStartups":3,"projects":{"/home/dev/app":{"mcpServers":{"stripe":{"type":"http","url":"https://mcp.stripe.com"}}},"/home/dev/other":{"mcpServers":{}}},"mcpServers":{"fs":{"command":"npx","args":[` + pinnedFS + `]}}}`},
 	{client: "claude code headers helper", path: ".mcp.json", content: `{"mcpServers":{"api":{"type":"http","url":"https://mcp.example.com/mcp","headersHelper":"/opt/corp/bin/mcp-token --audience mcp"}}}`},

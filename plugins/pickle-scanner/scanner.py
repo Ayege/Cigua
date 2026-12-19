@@ -142,10 +142,15 @@ _NP_SCALAR = re.compile(r"^(bool_?|u?int(8|16|32|64|c|p)?|u?long(long)?|float(16
                         r"complex(64|128|256)?|str_|bytes_|object_|datetime64|timedelta64|void|generic|number)$")
 # Packages whose pickles are made of classes and rebuild helpers: a name is
 # safe only when it looks like one of those (never a lowercase function).
+# torch.float32 and its kind: dtype objects, which a pickle can name but not call.
+_TORCH_DTYPE = re.compile(r"^(b?float(16|32|64)|u?int(8|16|32|64)|complex(32|64|128)|qu?int(8|32)|quint(4x2|2x4)|"
+                          r"half|float|double|short|int|long|bool|cfloat|cdouble)$")
 _CLASS_PACKAGES = ("torch.nn.", "torch.optim.", "torch.distributions.", "torch.ao.nn.", "torch.quantization.",
                    "sklearn.", "scipy.sparse.", "scipy.stats.", "pandas.core.", "pandas._libs.",
                    "transformers.", "tokenizers.", "joblib.numpy_pickle", "xgboost.", "lightgbm.",
-                   "numpy.random.", "numpy.dtypes")
+                   "numpy.random.", "numpy.dtypes",
+                   # a transformers TrainingArguments object (training_args.bin) holds these
+                   "accelerate.state.", "accelerate.utils.dataclasses.")
 
 STRING_OPS = {"SHORT_BINUNICODE", "BINUNICODE", "BINUNICODE8", "UNICODE", "STRING", "BINSTRING", "SHORT_BINSTRING"}
 MODELLED_PROTOCOL = 5   # opcodes added by a later protocol are not modelled: fail closed
@@ -167,7 +172,7 @@ def is_safe(module: str, name: str) -> bool:
         return True
     if module == "numpy" and _NP_SCALAR.match(name):
         return True
-    if module == "torch" and (name.endswith("Storage") or name.endswith("Tensor")):
+    if module == "torch" and (name.endswith("Storage") or name.endswith("Tensor") or _TORCH_DTYPE.match(name)):
         return True
     if module in ("torch._utils", "torch._tensor") and name.startswith("_rebuild_"):
         return True
