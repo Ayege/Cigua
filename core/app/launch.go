@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/base64"
 	"iter"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf16"
@@ -39,6 +40,9 @@ type Launch struct {
 	Args []string // its arguments
 	Via  []string // the launchers it was unwrapped from, outermost first ("cmd /c")
 	Line string   // the command line it came from, as the launcher reads it
+	// Behind is the command whose arguments held this launch when the reader
+	// does not unwrap that command; empty for a launch it unwraps exactly.
+	Behind string
 }
 
 const (
@@ -75,10 +79,12 @@ func CommandName(cmd string) string {
 // also double-quoted). whole is false when the line has more commands than
 // maxLaunches or nests more launchers than maxUnwrapDepth: the launches
 // returned are then not all it runs, and the caller reports that and does
-// not trust them as the whole.
+// not trust them as the whole. A package runner among the arguments of a
+// command that is not a launcher is a launch with Behind set to that command.
 func Launches(command string, args []string) (out []Launch, whole bool) {
 	whole = true
 	var walk func(cmd string, args, pre, via []string, line string, depth int, sh bool)
+	behind := "" // the command whose arguments walk is reading for a runner
 	var commands func(words, via []string, line string, depth int, sh bool)
 	// expand walks the command substitutions in words, which a shell runs
 	// before the command they belong to.
@@ -135,7 +141,39 @@ func Launches(command string, args []string) (out []Launch, whole bool) {
 				return
 			}
 		}
-		out = append(out, Launch{Cmd: name, Args: args, Via: via, Line: line})
+		out = append(out, Launch{Cmd: name, Args: args, Via: via, Line: line, Behind: behind})
+		if _, prefix := prefixCommands[name]; behind == "" && !launcher && !prefix && !runnerCommands[name] {
+			// A command outside the unwrapping table can run any of its
+			// arguments: a runner among them is read as a launch.
+			words, shallow := flattenWords(args)
+			whole = whole && shallow
+			tries := 0
+			for _, c := range split(words) {
+				for j, w := range c.words {
+					if !runnerCommands[CommandName(w)] {
+						continue
+					}
+					if tries++; tries > maxLaunches || len(out) >= maxLaunches {
+						whole = false
+						break
+					}
+					n := len(out)
+					behind = name
+					walk(w, c.words[j+1:], nil, via, line, depth+1, false)
+					behind = ""
+					// A launch the exact reading found already (a command
+					// substitution in the arguments) is not found twice.
+					kept := slices.DeleteFunc(out[n:], func(l Launch) bool {
+						_, specs := l.Packages()
+						return len(specs) == 0 || slices.ContainsFunc(out[:n], func(o Launch) bool { return o.Cmd == l.Cmd && slices.Equal(o.Args, l.Args) })
+					})
+					out = out[:n+len(kept)]
+					if len(kept) > 0 {
+						break
+					}
+				}
+			}
+		}
 		// npx -c and --call run a command line in a shell beside the
 		// packages npx fetches (B419): its commands are launches too.
 		if call, ok := npxCall(name, args); ok {
@@ -149,6 +187,42 @@ func Launches(command string, args []string) (out []Launch, whole bool) {
 	}
 	walk(command, args, nil, nil, strings.Join(append([]string{command}, args...), " "), 0, false)
 	return out, whole
+}
+
+// runnerCommands are the commands that fetch and run a package: the package
+// runners and the package managers whose subcommands are runners.
+var runnerCommands = func() map[string]bool {
+	m := map[string]bool{}
+	for _, names := range []iter.Seq[string]{maps.Keys(launchRunners), maps.Keys(managerRunners)} {
+		for k := range names {
+			m[strings.Fields(k)[0]] = true
+		}
+	}
+	return m
+}()
+
+// flattenWords returns args with each word that holds white space read as
+// the command line it may be (eval "npx x", iex 'npx x'), down to the depth
+// the launchers nest. whole is false when a word that holds white space is
+// left unread at that depth.
+func flattenWords(args []string) (words []string, whole bool) {
+	whole = true
+	var flat func(ws []string, d int)
+	flat = func(ws []string, d int) {
+		for _, w := range ws {
+			switch {
+			case !strings.ContainsAny(w, " \t\n"):
+				words = append(words, w)
+			case d >= maxUnwrapDepth:
+				whole = false
+				words = append(words, w)
+			default:
+				flat(commandWords(w, '\\', true), d+1)
+			}
+		}
+	}
+	flat(args, 0)
+	return words, whole
 }
 
 // pwshAssigned drops a PowerShell assignment before the command whose
@@ -830,12 +904,19 @@ func (l Launch) packages(first bool) (string, []string) {
 // false when name is not a launcher or names no command line.
 func unwrap(name string, args []string) (words []string, wrapper string, ok bool) {
 	if posixShells[name] {
-		// sh [-flags] -c 'command line' (also clustered: -lc, -ec)
+		// sh [-flags] -c [-flags] [--] 'command line' (also clustered: -lc, -ec)
 		for i, a := range args {
-			if len(a) < 2 || a[0] != '-' || a[1] == '-' || !strings.ContainsRune(a, 'c') || !isASCIILetters(a[1:]) || i+1 >= len(args) {
+			if len(a) < 2 || a[0] != '-' || a[1] == '-' || !strings.ContainsRune(a, 'c') || !isASCIILetters(a[1:]) {
 				continue
 			}
-			return commandWords(args[i+1], '\\', true), name + " -c", true
+			rest := args[i+1:]
+			if shellValueFlag(a) && len(rest) > 0 {
+				rest = rest[1:]
+			}
+			if rest = afterShellOptions(rest); len(rest) == 0 {
+				continue
+			}
+			return commandWords(rest[0], '\\', true), name + " -c", true
 		}
 		return nil, "", false
 	}
@@ -931,6 +1012,32 @@ func unwrap(name string, args []string) (words []string, wrapper string, ok bool
 		}
 	}
 	return nil, "", false
+}
+
+// shellValueFlag reports a shell option or cluster of options whose last
+// letter takes the next word as its value (-o, +o, -O, +eo, -eo).
+func shellValueFlag(a string) bool {
+	return len(a) > 1 && (a[0] == '-' || a[0] == '+') && a[1] != '-' && (a[len(a)-1] == 'o' || a[len(a)-1] == 'O') ||
+		a == "--rcfile" || a == "--init-file"
+}
+
+// afterShellOptions returns the words of a shell's arguments past its
+// options: the flags, the values of those that take one, and the -- that
+// ends them.
+func afterShellOptions(args []string) []string {
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "--" || a == "-":
+			return args[i+1:]
+		case len(a) > 1 && (a[0] == '-' || a[0] == '+'):
+			if shellValueFlag(a) {
+				i++
+			}
+		default:
+			return args[i:]
+		}
+	}
+	return nil
 }
 
 // prefixCommand is a command that runs the command after it: the flags

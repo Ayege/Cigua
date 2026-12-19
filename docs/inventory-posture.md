@@ -173,7 +173,10 @@ cigua intel list --malicious       # what the cache knows
   advisories too, as are the packages of the line `npx -c` runs, B419
   audit; and a launch behind a reserved word, an assignment, a command that
   runs the one after it (`exec`, `time`, `nohup`, `timeout`, cmd's `call`)
-  or a command substitution of a shell line, B561; a line with more than
+  or a command substitution of a shell line, B561; a shell's options and
+  `--` after `-c`, B641; a runner among the arguments of any other command
+  (`stdbuf`, `eval`, `xargs`, `start`, `iex`), which the scanner reports at
+  `low` as found behind a command the reader does not unwrap, B642; a line with more than
   32 commands or 4 launchers deep is read as far as that, and the server is marked
   `launch_unread: "true"`, the agent-config scanner reports it as
   `CG-SC-004` (high); and the packages it installs beside the one it runs: `uvx --with`,

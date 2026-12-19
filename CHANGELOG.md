@@ -5,6 +5,30 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (launch reader, 2026-12-19)
+
+- **A shell given options after `-c` no longer hides the package it launches** (B641).
+  `bash -c -- 'npx -y evil-pkg'`, `bash -c -e '...'` and `sh -c -o pipefail '...'`
+  got only the medium "launched through a shell" finding: the reader took the
+  word after `-c` as the command line, but bash and dash take options, the
+  values of `-o`, `+o`, `-O`, `--rcfile` and `--init-file`, and `--` there.
+  The shared `unwrap` skips them, so the agent-config scanner, the inventory
+  and the flow reader (`commandWrites`) read the same line.
+- **A package behind a command the reader does not unwrap is found** (B642).
+  `stdbuf -oL npx -y evil-pkg`, `eval npx ...`, `xargs`, `strace`,
+  `cmd /c start npx ...`, `cmd /c if 1==1 npx ...`, PowerShell `iex` and
+  `Start-Process` reported no CG-SC-010 and no inventory package. The table of
+  commands that run the command after them stays for exact unwrapping; any
+  other command whose arguments hold a package runner the reader already knows
+  (`npx`, `bunx`, `pnpx`, `uvx`, `uv tool run`, `pipx run`, and the managers'
+  runners) is read as a launch of that package. The arguments are read as the
+  command lines they may be (`eval "npx x"`, `iex 'npx x'`) down to four levels,
+  and at most 32 runners are tried per command. Such a launch is reported as
+  CG-SC-010 at `low`, not the default severity, and says the package was found
+  behind a command the reader does not unwrap, because the command may only
+  print it (`echo npx foo`); the default gate fails at `high`. The inventory
+  records the package. A direct launch keeps its severity and id.
+
 ### Changed (backlog, 2026-12-18)
 
 - Row B657 (medium): `make perf-gate` fails on GitHub's hosted runner (guard p95 29× and 40× a bare gRPC call against a limit of 25×, store scaling 5.04× against 4×) and has never passed there; its limits were set on one machine. It is in batch 6 and named in the first-release item "CI is green on GitHub".

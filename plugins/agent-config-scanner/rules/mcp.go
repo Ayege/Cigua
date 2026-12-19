@@ -62,12 +62,19 @@ func scanMCPServers(path string, b []byte, servers map[string]app.MCPServer) []F
 			// the launch may run, when a flag may or may not take a value
 			// (B419).
 			if eco, pkgs := l.Packages(); len(pkgs) > 0 {
+				// A package found among the arguments of a command the
+				// reader does not unwrap may be text the command prints.
+				sev := ""
+				if l.Behind != "" {
+					sev = "low"
+					via += fmt.Sprintf(" (found behind %s, a command the reader does not unwrap)", l.Behind)
+				}
 				for _, pkg := range pkgs {
 					switch {
 					case eco == domain.EcosystemNPM && !npmPinned.MatchString(pkg):
-						add("CG-SC-010", "", fmt.Sprintf("package %s is not pinned to a version (supply-chain drift)%s", pkg, via))
+						add("CG-SC-010", sev, fmt.Sprintf("package %s is not pinned to a version (supply-chain drift)%s", pkg, via))
 					case eco == domain.EcosystemPyPI && !pyPinned.MatchString(pkg):
-						add("CG-SC-010", "", fmt.Sprintf("package %s is not pinned to a version%s", pkg, via))
+						add("CG-SC-010", sev, fmt.Sprintf("package %s is not pinned to a version%s", pkg, via))
 					}
 				}
 				continue

@@ -321,7 +321,7 @@ func TestLaunchesShellLine(t *testing.T) {
 		{"nested shell inside a substitution", `echo "$(sh -c 'npx evil-pkg')"`, []string{"evil-pkg"}},
 		{"sudo inside an if", "if true; then sudo -u x uvx evil-pkg; fi", []string{"evil-pkg"}},
 		{"a word that only looks like a reserved word", "ifnpx evil-pkg", nil},
-		{"an argument that is an assignment is not a start", "echo A=1 npx evil-pkg", nil},
+		{"an argument that is an assignment is not a start, the runner is found behind echo", "echo A=1 npx evil-pkg", []string{"evil-pkg"}},
 		// B561 audit: the words and commands that run the command after them,
 		// a PowerShell assignment, and a substitution nested in backticks.
 		{"exec", "exec npx -y evil-pkg", []string{"evil-pkg"}},
@@ -448,6 +448,174 @@ func TestLaunchesBoundedOnShellLines(t *testing.T) {
 			t.Errorf("reserved words hide the launch: %q", pkgsOf(ls))
 		}
 		if name == "commands" && whole {
+			t.Errorf("%s: read whole", name)
+		}
+	}
+}
+
+// TestLaunchesShellOptionsAfterC: bash and dash take options, and -- to end
+// them, between -c and the command line.
+func TestLaunchesShellOptionsAfterC(t *testing.T) {
+	const line = "npx -y evil-pkg"
+	for _, c := range []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"--", []string{"-c", "--", line}, []string{"evil-pkg"}},
+		{"-e", []string{"-c", "-e", line}, []string{"evil-pkg"}},
+		{"several flags", []string{"-c", "-e", "-u", "--", line}, []string{"evil-pkg"}},
+		{"a plus flag", []string{"-c", "+e", line}, []string{"evil-pkg"}},
+		{"a long flag", []string{"-c", "--norc", line}, []string{"evil-pkg"}},
+		{"-o takes a value", []string{"-c", "-o", "pipefail", line}, []string{"evil-pkg"}},
+		{"+o takes a value", []string{"-c", "+o", "pipefail", line}, []string{"evil-pkg"}},
+		{"-O takes a value", []string{"-c", "-O", "extglob", line}, []string{"evil-pkg"}},
+		{"--rcfile takes a value", []string{"-c", "--rcfile", "rc", line}, []string{"evil-pkg"}},
+		{"a cluster that ends in o takes a value", []string{"-co", "pipefail", line}, []string{"evil-pkg"}},
+		{"a cluster after -c", []string{"-c", "-eu", line}, []string{"evil-pkg"}},
+		{"options before -c", []string{"-e", "-o", "pipefail", "-c", "--", line}, []string{"evil-pkg"}},
+		{"-lc and --", []string{"-lc", "--", line}, []string{"evil-pkg"}},
+		{"the line itself comes after --", []string{"-c", "--", "-x; npx -y evil-pkg"}, []string{"evil-pkg"}},
+		{"arguments after the line are not read", []string{"-c", line, "npx", "other-pkg"}, []string{"evil-pkg"}},
+		{"-- then arguments", []string{"-c", "--", "echo hi", "npx", "other-pkg"}, nil},
+		{"no line after the options", []string{"-c", "--"}, nil},
+		{"no line after -e", []string{"-c", "-e"}, nil},
+	} {
+		for _, sh := range []string{"bash", "dash", "/bin/sh"} {
+			t.Run(c.name+" "+sh, func(t *testing.T) {
+				ls, whole := Launches(sh, c.args)
+				if !whole {
+					t.Errorf("not read whole")
+				}
+				if got := pkgsOf(ls); !slices.Equal(got, c.want) {
+					t.Errorf("packages %q, want %q (launches %+v)", got, c.want, ls)
+				}
+			})
+		}
+	}
+}
+
+// TestUnwrapShellOptionsAfterC: the flow reader reads the line behind the
+// options too.
+func TestUnwrapShellOptionsAfterC(t *testing.T) {
+	for _, args := range [][]string{
+		{"-c", "--", "echo x > /tmp/a.sh"},
+		{"-c", "-e", "echo x > /tmp/a.sh"},
+		{"-c", "-o", "pipefail", "echo x > /tmp/a.sh"},
+	} {
+		if got, whole := commandWrites("bash " + strings.Join(shQuote(args), " ")); !whole || !slices.Equal(got, []string{"/tmp/a.sh"}) {
+			t.Errorf("bash %q: writes %q (whole %v)", args, got, whole)
+		}
+	}
+}
+
+func shQuote(args []string) []string {
+	out := make([]string, len(args))
+	for i, a := range args {
+		out[i] = "'" + a + "'"
+	}
+	return out
+}
+
+// TestLaunchesBehindUnreadCommands: a package runner among the arguments of
+// a command the reader does not unwrap is read as a launch of that package,
+// marked as found behind that command.
+func TestLaunchesBehindUnreadCommands(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		cmd    string
+		args   []string
+		want   []string
+		behind string
+	}{
+		{"stdbuf", "stdbuf", []string{"-oL", "npx", "-y", "evil-pkg"}, []string{"evil-pkg"}, "stdbuf"},
+		{"eval with one string", "eval", []string{"npx -y evil-pkg"}, []string{"evil-pkg"}, "eval"},
+		{"eval with words", "eval", []string{"npx", "-y", "evil-pkg"}, []string{"evil-pkg"}, "eval"},
+		{"xargs", "xargs", []string{"-n1", "npx", "-y", "evil-pkg"}, []string{"evil-pkg"}, "xargs"},
+		{"strace", "strace", []string{"-f", "-o", "t.log", "uvx", "evil-pkg"}, []string{"evil-pkg"}, "strace"},
+		{"cmd /c start", "cmd", []string{"/c", "start", "npx", "-y", "evil-pkg"}, []string{"evil-pkg"}, "start"},
+		{"cmd /c start /b", "cmd", []string{"/c", "start /b npx -y evil-pkg"}, []string{"evil-pkg"}, "start"},
+		{"cmd /c if", "cmd", []string{"/c", "if 1==1 npx -y evil-pkg"}, []string{"evil-pkg"}, "1==1"},
+		{"powershell iex", "powershell", []string{"-Command", "iex 'npx -y evil-pkg'"}, []string{"evil-pkg"}, "iex"},
+		{"powershell Invoke-Expression", "pwsh", []string{"-Command", `Invoke-Expression "npx -y evil-pkg"`}, []string{"evil-pkg"}, "invoke-expression"},
+		{"powershell Start-Process", "pwsh", []string{"-Command", "Start-Process npx -ArgumentList '-y evil-pkg'"}, []string{"evil-pkg"}, "start-process"},
+		{"nested quoting", "eval", []string{`eval "npx -y evil-pkg"`}, []string{"evil-pkg"}, "eval"},
+		{"behind a path", "stdbuf", []string{"-oL", "/usr/local/bin/npx", "-y", "evil-pkg"}, []string{"evil-pkg"}, "stdbuf"},
+		{"a uv tool run", "xargs", []string{"uv", "tool", "run", "evil-pkg"}, []string{"evil-pkg"}, "xargs"},
+		{"an npm exec", "xargs", []string{"npm", "exec", "evil-pkg"}, []string{"evil-pkg"}, "xargs"},
+		{"in a shell line", "sh", []string{"-c", "stdbuf -oL npx -y evil-pkg"}, []string{"evil-pkg"}, "stdbuf"},
+		{"after an operator", "eval", []string{"echo hi; npx -y evil-pkg"}, []string{"evil-pkg"}, "eval"},
+		{"behind an unwrapped wrapper", "sudo", []string{"stdbuf", "npx", "-y", "evil-pkg"}, []string{"evil-pkg"}, "stdbuf"},
+		{"two runners in one command, the first runs", "xargs", []string{"npx", "-y", "a-pkg", "npx", "b-pkg"}, []string{"a-pkg"}, "xargs"},
+		{"nothing to run", "xargs", []string{"npx"}, nil, ""},
+		{"echo of another command", "echo", []string{"npm", "install", "foo"}, nil, ""},
+		{"a name that holds the runner", "echo", []string{"--name=npx", "foo"}, nil, ""},
+		{"a path that holds the runner", "cat", []string{"/srv/npx/foo", "/home/u/npx-cache/x"}, nil, ""},
+		{"a URL that holds the runner", "curl", []string{"https://npx.example.com/foo"}, nil, ""},
+		{"a file called like the runner's prefix", "ls", []string{"npxx", "xnpx", "uvxy"}, nil, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ls, whole := Launches(c.cmd, c.args)
+			if !whole {
+				t.Errorf("not read whole")
+			}
+			if got := pkgsOf(ls); !slices.Equal(got, c.want) {
+				t.Fatalf("packages %q, want %q (launches %+v)", got, c.want, ls)
+			}
+			for _, l := range ls {
+				if _, specs := l.Packages(); len(specs) > 0 && l.Behind != c.behind {
+					t.Errorf("%+v: Behind %q, want %q", l, l.Behind, c.behind)
+				}
+			}
+		})
+	}
+	for _, c := range [][]string{
+		{"npx", "-y", "evil-pkg"},
+		{"sudo", "npx", "-y", "evil-pkg"},
+		{"sh", "-c", "npx -y evil-pkg"},
+		{"nohup", "npx", "-y", "evil-pkg"},
+		{"npm", "exec", "evil-pkg"},
+	} {
+		ls, _ := Launches(c[0], c[1:])
+		if got := pkgsOf(ls); !slices.Equal(got, []string{"evil-pkg"}) {
+			t.Fatalf("%q: packages %q", c, got)
+		}
+		for _, l := range ls {
+			if l.Behind != "" {
+				t.Errorf("%q: a launch the reader unwraps is marked as found behind %q", c, l.Behind)
+			}
+		}
+	}
+	// The arguments of a runner are the program's own.
+	if ls, _ := Launches("npx", []string{"pkg-a", "npx", "pkg-b"}); !slices.Equal(pkgsOf(ls), []string{"pkg-a"}) {
+		t.Errorf("npx arguments are read as a launch: %q", pkgsOf(ls))
+	}
+	// A shell is not a launch because a command's argument names one.
+	if ls, _ := Launches("echo", []string{"bash", "powershell"}); len(ls) != 1 {
+		t.Errorf("echo bash: %+v", ls)
+	}
+}
+
+// TestLaunchesBehindUnreadCommandsBounded: a hostile argument list is read
+// in linear time.
+func TestLaunchesBehindUnreadCommandsBounded(t *testing.T) {
+	for name, args := range map[string][]string{
+		"runners":   slices.Repeat([]string{"npx"}, 50_000),
+		"managers":  slices.Repeat([]string{"npm", "install"}, 50_000),
+		"uv":        slices.Repeat([]string{"uv"}, 50_000),
+		"words":     slices.Repeat([]string{"a b c"}, 50_000),
+		"nested":    {strings.Repeat(`eval "`, 200) + "npx evil-pkg"},
+		"operators": {strings.Repeat("npx; ", 50_000)},
+	} {
+		start := time.Now()
+		ls, whole := Launches("xargs", args)
+		if d := time.Since(start); d > 2*time.Second {
+			t.Errorf("%s: %v", name, d)
+		}
+		if len(ls) > maxLaunches {
+			t.Errorf("%s: %d launches", name, len(ls))
+		}
+		if name == "managers" && whole {
 			t.Errorf("%s: read whole", name)
 		}
 	}
