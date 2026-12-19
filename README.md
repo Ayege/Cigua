@@ -85,6 +85,34 @@ Next: [scan a repository in CI](docs/guides/02-scan-in-ci.md) covers
 profiles, your own rules and the templates for GitLab, Azure DevOps, Jenkins,
 Bitbucket and Tekton.
 
+### How it compares
+
+The same model files given to Cigua and to two widely used scanners
+([full report](bench/reports/2026-12-19-scanner-comparison.md)):
+
+| | Cigua | picklescan 1.0.5 | modelscan 0.8.8 |
+|---|---|---|---|
+| Attacks caught, of 30 | **30** | 11 | 6 |
+| A pickle hidden by its name or container, of 10 | **10** | 1 | 0 |
+| Code in a chat template, of 4 | **4** | not in scope | 0 |
+| False alarms on 8 clean samples | 0 | 0 | 0 |
+| False alarms on 10 published models | 1 | 0 | 0 |
+
+Read it with its limits. The 30 attacks are Cigua's own test corpus, so 30
+of 30 is the ceiling it was built to, not an independent score; a run on an
+outside set of real malicious files is not done yet. The table does show
+what each tool covers: Cigua finds a pickle by content whatever the file is
+called, reports any import that is not known to be safe, and reads chat
+templates. That strictness has a cost, which is the one false alarm, on a
+training file that names its publisher's own class (B658).
+
+On real projects, a [scan of 20 public repositories and models](bench/reports/2026-12-19-twenty-repositories.md)
+from well-known publishers passes 19 and reports 11 unpinned MCP packages,
+all correct.
+
+Cigua also runs picklescan and modelscan as plugins, so this is not a
+choice between them.
+
 ### What v0.1 is, and is not
 
 v0.1 ships the `cigua` command for Linux, macOS and Windows, its two

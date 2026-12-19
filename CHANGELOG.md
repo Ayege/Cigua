@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (scanner comparison, 2026-12-19)
+
+- [bench/reports/2026-12-19-scanner-comparison.md](bench/reports/2026-12-19-scanner-comparison.md): the model-file samples of the scanner corpus given to Cigua, picklescan 1.0.5 and modelscan 0.8.8. Cigua catches 30 of 30 attacks, picklescan 11, modelscan 6; none raises a false alarm on the 8 clean samples; on 10 published models Cigua has one (B658) and the others none. The corpus is Cigua's own, which the report and the README say. The README shows the table under "How it compares".
+
 ### Added (scan of 20 public repositories, 2026-12-19)
 
 - [bench/reports/2026-12-19-twenty-repositories.md](bench/reports/2026-12-19-twenty-repositories.md): `cigua scan` on ten MCP server and agent-skill repositories and ten Hugging Face models, pinned by commit, every finding triaged. 19 of 20 pass the default gate; 11 medium findings (unpinned packages) are correct; one high false alarm is open as B658.
