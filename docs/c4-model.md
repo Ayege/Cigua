@@ -658,7 +658,7 @@ An adapter marked *(memory)* keeps state in one process.
 | `CheckpointAnchor` | `AuditTrail` | `attest.Rekor` | Sigstore Rekor |
 | `AttestationSigner` | `AdmitArtifact`, `AuditTrail` checkpoints, `cigua sign`, `cigua attest` | `attest.Signer` | — |
 | `ArtifactFetcher` | `cigua scan` of remote models | `registries` | OCI, Hugging Face, MLflow, Kubeflow, https |
-| `InventorySource` | `DiscoverAssets` (merges the reports of one asset id, B272) | `inventory.Kubernetes` (operator); `inventory.Filesystem`, `inventory.Custodian`, `inventory.OTLP`, `inventory.AIBOM` (CLI) | Kubernetes API; source trees; Custodian output; OBI spans; Cisco AI BOM and k8s-aibom CycloneDX files |
+| `InventorySource` | `DiscoverAssets` (merges the reports of one asset id, B272; a source that is also a `PartialInventorySource`, as the filesystem one is, reports the files it did not read) | `inventory.Kubernetes` (operator); `inventory.Filesystem`, `inventory.Custodian`, `inventory.OTLP`, `inventory.AIBOM` (CLI) | Kubernetes API; source trees; Custodian output; OBI spans; Cisco AI BOM and k8s-aibom CycloneDX files |
 | `AssetStore` | `DiscoverAssets` | `inventory.AIAssets` (operator; removes no AIAsset in a run in which a source failed, B214) | `AIAsset` CRs |
 | `TrustStore` | `TrustSkill` | `store.FileTrust` | Local file |
 | `ScorecardStore` | `RunBench`, `QualityIndex`, console | `store.Scorecards` | Scorecard files |

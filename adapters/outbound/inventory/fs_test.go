@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/ayege/cigua/core/domain"
@@ -110,5 +111,66 @@ func TestFilesystemMCPConfigsAsTheScannerReadsThem(t *testing.T) {
 	}
 	if len(got) != len(want) {
 		t.Errorf("unexpected MCP servers: %v", got)
+	}
+}
+
+// What can name a model and is not read for one is counted by kind: by name
+// for code and container files, by content for Kubernetes manifests. Files
+// the inventory reads, and trees it skips, are not counted.
+func TestFilesystemCountsWhatItDoesNotRead(t *testing.T) {
+	const manifest = "apiVersion: apps/v1\nkind: Deployment\n"
+	for name, tc := range map[string]struct {
+		files map[string]string
+		want  []domain.UnreadInput
+	}{
+		"nothing":        {map[string]string{"README.md": "x", "AGENTS.md": "x", "requirements.txt": "openai==1.0\n", "go.sum": "x"}, nil},
+		"code":           {map[string]string{"a.py": "", "b/c.TS": "", "nb.ipynb": "{}", "run.sh": ""}, []domain.UnreadInput{{Kind: "source code files", Files: 4}}},
+		"dependencies":   {map[string]string{"node_modules/x/i.js": "", ".venv/lib/a.py": "", "vendor/x/x.go": "", ".git/hooks/a.sh": ""}, nil},
+		"Dockerfiles":    {map[string]string{"Dockerfile": "", "Dockerfile.gpu": "", "gpu.Dockerfile": "", "Containerfile": "", "Dockerfile.dockerignore": "", "dockerfile.md": ""}, []domain.UnreadInput{{Kind: "Dockerfiles", Files: 4}}},
+		"Compose":        {map[string]string{"docker-compose.prod.yml": "services: {}\n", "compose.yaml": "services: {}\n", "compose.md": "", "composer.json": "{}"}, []domain.UnreadInput{{Kind: "Compose files", Files: 2}}},
+		"manifest":       {map[string]string{"k/d.yaml": manifest, "k/second.yml": "# c\n---\n" + manifest}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 2}}},
+		"CRLF manifest":  {map[string]string{"d.yaml": "apiVersion: v1\r\nkind: Pod\r\n"}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 1}}},
+		"Helm template":  {map[string]string{"t/d.yaml": "{{- if .Values.on }}\n" + manifest + "{{- end }}\n"}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 1}}},
+		"other YAML":     {map[string]string{"a.yaml": "kind: x\n", "b.yaml": "apiVersion: v1\n", "c.yaml": "a:\n  apiVersion: v1\n  kind: Pod\n", "d.json": `{"apiVersion":"v1","kind":"Pod"}`}, nil},
+		"order of kinds": {map[string]string{"a.yaml": manifest, "compose.yml": "", "Dockerfile": "", "z.go": ""}, []domain.UnreadInput{{Kind: "source code files", Files: 1}, {Kind: "Dockerfiles", Files: 1}, {Kind: "Compose files", Files: 1}, {Kind: "Kubernetes manifests", Files: 1}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			for rel, body := range tc.files {
+				p := filepath.Join(root, rel)
+				if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, got, err := (&Filesystem{Root: root}).DiscoverPartial(context.Background())
+			if err != nil || !slices.Equal(got, tc.want) {
+				t.Errorf("unread %v (%v), want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// A file that is both a manifest and an MCP config is listed and counted,
+// and a directory or a link with a code file's name is not a file.
+func TestFilesystemUnreadBesideAssets(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "agent.yaml"), []byte("apiVersion: v1\nkind: ConfigMap\nmcpServers:\n  fs: {command: npx, args: [-y, fs-mcp@1.0.0]}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "pkg.py"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "agent.yaml"), filepath.Join(root, "link.py")); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	as, unread, err := (&Filesystem{Root: root}).DiscoverPartial(context.Background())
+	if err != nil || len(as) != 1 || as[0].Name != "fs" {
+		t.Errorf("assets %v (%v), want the MCP server", as, err)
+	}
+	if want := []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 1}}; !slices.Equal(unread, want) {
+		t.Errorf("unread %v, want %v", unread, want)
 	}
 }

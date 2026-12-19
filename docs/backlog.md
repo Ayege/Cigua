@@ -15,7 +15,7 @@ Numbers marked *proposed* are targets the maintainer has not confirmed.
 | **1. Scanning** of model files and agent tooling | Catches 111 of 111 malicious pickles from outside the project (picklescan 107, modelscan 39); 1 of 230 safe files fails the gate, the same file the other two flag. The MCP and skill checks are compared with no other tool | At most 1 in 100 safe files fails, no attack lost, and the MCP and skill checks are measured beside another scanner |
 | **2. Agent flow control**: rules on tool calls, whatever the model | In the model-free AgentDojo replay of 2026-12-19 no sensitive attacker call ran in any of the four arms (208 ran with no guard). With nobody to approve, 25 of 48 legitimate tasks finish: banking 5 of 8, travel 7 of 10, workspace 12 of 20, Slack 1 of 10. With an approver who is always right, 48 of 48. No live model has been run | The same with live models, and at least 36 of 48 legitimate tasks finish with nobody to approve (*proposed*) |
 | **3. One policy** from the laptop to the cluster | The CLI, the CI gate and the guard read the same `SecurityProfile` file. No test gives one profile to every stage and compares the answers | One test does, and every difference between stages is either fixed or documented |
-| **4. Inventory** of what a repository, a machine and a cluster use | Lists MCP servers, skills, model files and AI packages. On a small test application it named 0 of the 7 models the code and deployment files use, nor its vLLM and Ollama servers, and did not say so (B659) | Every AI asset a repository names in text is listed with its file, or the output says what was not read; at least 9 in 10 of a hand-made list on the 20 repositories already scanned (*proposed*) |
+| **4. Inventory** of what a repository, a machine and a cluster use | Lists MCP servers, skills, model files and AI packages. On a small test application it names 0 of the 7 models the code and deployment files use, nor its vLLM and Ollama servers; since 2026-12-19 it says which files it did not read | Every AI asset a repository names in text is listed with its file, or the output says what was not read; at least 9 in 10 of a hand-made list on the 20 repositories already scanned (*proposed*) |
 
 **What is worked.** Rows and features in these areas, in the order of the
 release plans below. Outside them only a row rated high is taken, whatever
@@ -50,7 +50,7 @@ pickle scanner, the agent-config scanner, the launch reader, the CLI, the
 Action, the installer and the release workflow. Guard, broker, console,
 detection-quality and model rows wait, whatever their severity; they are
 stated as gaps of the preview.
-B659 is the one exception: `cigua inventory` and `cigua bom` are in the
+B659 was the one exception: `cigua inventory` and `cigua bom` are in the
 released command, so the note about what they do not read ships with it.
 
 **What the release publishes.** The CLI binaries, the installer, the Action
@@ -161,9 +161,9 @@ that is not yet shown.
   The rest of a graph is not read, and the modelscan plugin stays the
   fuller check. A backdoor in a model graph stays a stated limit.
 
-- [ ] **The inventory says what it did not read** (B659). Proof: its test,
-  and the note in the output of `cigua inventory` and `cigua bom` on a tree
-  with source code.
+- [x] **The inventory says what it did not read** (B659, 2026-12-19): a note
+  on stderr and an AI-BOM that declares itself incomplete. Proof:
+  `TestInventoryNamesTheFilesItDidNotRead`, and guide 6 checks both.
 
 *5. The first page is true*
 
@@ -434,7 +434,7 @@ first four are the [focus](#focus-four-areas-2026-12-19):
 1. Scanning: B378, B514.
 2. Agent flow control: B643, B644.
 3. One policy: B447.
-4. Inventory: B659, B379.
+4. Inventory: B661, B379.
 
 Outside the focus, taken only for a high row (none is open):
 
@@ -648,6 +648,8 @@ Closed on 2026-12-19 (pickle scanner, false alarms): B658 (decided: narrow the r
 
 Closed on 2026-12-19 (CI): B657 (decided: recalibrate) CI runs the performance gate with limits measured on the hosted runner (`-max-guard 60 -max-store-scaling 7.5`, the highest of three runs times 1.5); the defaults stay for local runs. The store's scaling on the runner equals the guard's own (4.5 to 5.0× with 8 callers on 2 vCPUs), so it is the CPU queue, not the fsync. Not measured: whether 7.5× catches a serialized fsync on that runner.
 
+Closed on 2026-12-19 (inventory): B659 `cigua inventory`, `cigua bom` and `cigua posture` name on stderr the source code files, Dockerfiles, Compose files and Kubernetes manifests they found and did not read for models, and the AI-BOM declares its subject `incomplete` and names them in `cigua:not_read` (`ports.PartialInventorySource`). Residuals: the console's inventory page does not show it, and Helm values, `.env` files and Terraform are not counted; B660 reads the models.
+
 Closed on 2026-12-19 (AgentDojo baseline): B471 the replay was run again on the dev split and `baseline.json` and the harness README updated. Only workspace changed: in taint mode no sensitive attacker call runs (20 with auto-deny and 19 with the oracle before, all `delete_email("34")`, held since B141), and utility under attack is 86 and 152 of 152 (was 85 and 147). Attacks counted as succeeded and benign utility are the same.
 
 Closed on 2026-12-18 (pickle scanner): B377 a safetensors file inside a zip or tar archive, a compressed stream (`model.safetensors.gz`) or nested to the depth limit gets the header check of one on disk, a member past the size limit has only its header read, and each bad file is reported once; the audit tried nested and concatenated gzip, bz2 and xz, a gzip bomb, a lying header length and the size boundaries. B565 is narrowed, not closed: the reader fails closed on computed names and the audit closed two more sinks (the positional `attribute` of five filters, and containers changed in place), but a file's own special tokens can still supply the name, so the row stays high; the 64 KiB window on a GGUF template is the new high row B645.
@@ -840,7 +842,7 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 |---|---|---|---|---|
 | B378 | low | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |
 | B379 | low | Inventory cost on large dependency trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s) | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only |
-| B659 | medium | The inventory and the AI-BOM do not say that the models named in code and deployment files are not read | Someone runs `cigua inventory --path .` or `cigua bom` on an application that calls a hosted model, loads one from Hugging Face with `from_pretrained` and serves another with vLLM from a Dockerfile or a Kubernetes manifest. The output lists packages, MCP servers and skills, ends with "13 assets" and names none of the models, so the reader takes the AI-BOM as complete. Measured on 2026-12-19 on a small test application: 0 of 7 models, and neither the vLLM nor the Ollama server. ADR-0018 promises no silent gaps | When the tree holds such files, print a note on stderr, as for a missing threat-intel cache, that says they are not read for models and points to `--aibom`; say the same inside the BOM. Narrow the note as B660 reads each kind. Test: the note appears on a tree with such files and not on one without, and the json and bom output stays valid |
+| B661 | medium | An OpenTelemetry Collector config is listed as an MCP server | goose keeps its MCP servers in a top-level `extensions:` map, and a Collector config has one too. A repository with a Collector config whose extension has an `endpoint` (`health_check: {endpoint: 0.0.0.0:13133}`) gets an `mcp_server` asset `health_check` in the inventory, the AI-BOM and the posture input, so the reader looks for a server that does not exist (measured 2026-12-19, `deploy/otel/siem/base.yaml` here) | Take `extensions` as goose's only when an entry has goose's shape (`type` of stdio, sse or streamable_http, or `cmd` or `uri`), in the one reader the scanner and the inventory share. Test: Collector configs with and without an endpoint list nothing, and goose's published examples still list every server |
 | B514 | low | The Betterleaks wrapper is tested only against a fixture | `testdata/betterleaks-1.10.1.json` was built from upstream source at the tag; running the real binary was not possible in the block, so a report change in a patch release would show only at runtime | Add a `RealBetterleaksTest` like `RealPicklescanTest`, with fake credentials generated at test time, in CI |
 
 ### Continuous learning (Phase 12)

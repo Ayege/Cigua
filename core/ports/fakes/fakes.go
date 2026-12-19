@@ -168,6 +168,16 @@ func (s Source) Discover(context.Context) ([]domain.Asset, error) {
 	return s.Assets, s.Err
 }
 
+// PartialSource is a fake PartialInventorySource.
+type PartialSource struct {
+	Source
+	Unread []domain.UnreadInput
+}
+
+func (s PartialSource) DiscoverPartial(context.Context) ([]domain.Asset, []domain.UnreadInput, error) {
+	return s.Assets, s.Unread, s.Err
+}
+
 // Target is a fake TargetAdapter that answers with Reply(conversation).
 type Target struct {
 	N     string

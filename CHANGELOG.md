@@ -5,10 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the inventory says what it did not read, 2026-12-19)
+
+- `cigua inventory`, `cigua bom` and `cigua posture` print a note on stderr that counts the source code files, Dockerfiles, Compose files and Kubernetes manifests they found and did not read: a model named only there is not listed. The AI-BOM says the same for a reader who has only the file, with the standard `compositions` entry (`incomplete` for its subject) and the metadata property `cigua:not_read`. A BOM with nothing unread makes no statement about completeness. Standard output, exit codes and the JSON format are unchanged (B659).
+- New port `ports.PartialInventorySource` for a source that can tell what it left unread; `app.DiscoveryReport` has `Unread`.
+
 ### Changed (backlog centred on four areas, 2026-12-19)
 
 - The [backlog](docs/backlog.md#focus-four-areas-2026-12-19) opens with its focus: scanning, agent flow control, one policy at every stage, and inventory, each with where it stands and what it has to prove. Batches 1 to 4 are those areas; outside them only a high row is taken. The plan for the release after v0.1 is agent flow control proven with live models and an inventory of the models a repository names.
-- New row B659: `cigua inventory` and `cigua bom` do not say that models named in source code, Dockerfiles and manifests are not read (0 of 7 found on a small test application). It is on the v0.1 list. Reading them is the new roadmap row B660. The README's known gaps, the feature map and the inventory page say so.
+- New row B659: `cigua inventory` and `cigua bom` do not say that models named in source code, Dockerfiles and manifests are not read (0 of 7 found on a small test application). It is on the v0.1 list and fixed the same day (above). Reading them is the new roadmap row B660.
 - The AgentDojo replay was run again and its baseline updated (B471): no sensitive attacker call runs in taint mode, the default (20 in the baseline of 2026-12-04). Benign utility is unchanged, 25 of 48 with nobody to approve.
 
 ### Added (model-file scanning on outside files, 2026-12-19)

@@ -12,7 +12,7 @@ import (
 // forms, and refuses a document that is not CycloneDX.
 func TestParse(t *testing.T) {
 	b, err := Render([]domain.Asset{{ID: "model-1", Kind: domain.AssetModel, Name: "m", Location: "m.pkl", Digest: "sha256:ab",
-		Source: "files", Properties: map[string]string{"signed": "unknown"}}}, "subject", "1.0.0", time.Now())
+		Source: "files", Properties: map[string]string{"signed": "unknown"}}}, "", "subject", "1.0.0", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,6 +32,35 @@ func TestParse(t *testing.T) {
 	for _, bad := range []string{`{"bomFormat":"SPDX","specVersion":"2.3"}`, `{"bomFormat":"CycloneDX"}`, `[1]`, `{`} {
 		if _, err := Parse([]byte(bad)); err == nil || !strings.Contains(err.Error(), "not a CycloneDX") {
 			t.Errorf("%s: %v", bad, err)
+		}
+	}
+}
+
+// A BOM of a discovery that left files unread says so in the two places a
+// reader looks: the standard composition on its subject, and a property that
+// names the files. Without unread files it makes no statement.
+func TestRenderSaysWhatWasNotRead(t *testing.T) {
+	for _, notRead := range []string{"", "source code files (2)"} {
+		b, err := Render(nil, notRead, "app", "1.0.0", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		bom, err := Parse(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if notRead == "" {
+			if bom.Compositions != nil || bom.Metadata.Properties != nil {
+				t.Errorf("a statement about completeness with nothing unread:\n%s", b)
+			}
+			continue
+		}
+		if len(bom.Compositions) != 1 || bom.Compositions[0].Aggregate != "incomplete" ||
+			len(bom.Compositions[0].Assemblies) != 1 || bom.Compositions[0].Assemblies[0] != bom.Metadata.Component.BOMRef {
+			t.Errorf("compositions %+v, want the subject incomplete", bom.Compositions)
+		}
+		if p := bom.Metadata.Properties; len(p) != 1 || p[0].Name != PropNotRead || p[0].Value != notRead {
+			t.Errorf("metadata properties %+v", p)
 		}
 	}
 }

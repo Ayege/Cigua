@@ -5,7 +5,7 @@
 | Source | What it finds | Command |
 |---|---|---|
 | Kubernetes | Model servers (vLLM, TGI, Ollama, Triton, SGLang, llama.cpp, KServe), LLM gateways, MCP servers, agents (image patterns or `cigua.dev/*` labels); exposure, auth, privileged, literal secrets, cluster-admin, SPIFFE id, AgentPolicy coverage, modelcar signing enforcement. AgentPolicy coverage counts only AgentPolicies in `--policy-namespaces` (default `cigua-system`, as the operator's `-policy-namespaces`; ADR-0047, B217), so an AgentPolicy elsewhere, which no guard enforces, does not hide `CG-POS-010`. An agent is covered only when its SPIFFE id is valid and a policy pattern matches it (B192) | `cigua inventory --cluster [--policy-namespaces NS[,NS]]` (also `cigua posture`) |
-| Filesystem | Models (with digests, signatures), datasets, MCP servers in client configs (read as the agent-config scanner reads them: every client's layout, JSON with comments, per-project servers in `~/.claude.json`; picked by the scanner's file names, and under any other name by content, so a JSON or JSONC file with a server map, a Codex TOML `[mcp_servers.NAME]` table or goose YAML counts, B328), Agent Skills (trust state), AGENTS.md, prompts. Not read: models named in source code, Dockerfiles, Compose files and Kubernetes manifests; the command does not say so yet (B659), and reading them is roadmap row B660 | `cigua inventory --path DIR` |
+| Filesystem | Models (with digests, signatures), datasets, MCP servers in client configs (read as the agent-config scanner reads them: every client's layout, JSON with comments, per-project servers in `~/.claude.json`; picked by the scanner's file names, and under any other name by content, so a JSON or JSONC file with a server map, a Codex TOML `[mcp_servers.NAME]` table or goose YAML counts, B328), Agent Skills (trust state), AGENTS.md, prompts. Models named in source code, Dockerfiles, Compose files and Kubernetes manifests are not read (roadmap row B660), and the output says so ([below](#what-the-filesystem-source-does-not-read)) | `cigua inventory --path DIR` |
 | Traffic (zero-code) | LLM provider calls per service from OBI / OTel spans (GenAI semconv when present), gateway bypass | `cigua inventory --otlp spans.jsonl --gateway-host HOST` |
 | Hugging Face Hub | One model per reference with its provenance (B268): `author`, `author_trusted` (on `--hf-trusted-author`, compared without case), `gated` (`false`, `auto`, `manual`, or `unknown` when the reply does not say), `last_modified`, `pickle_files` (files a pickle loader reads: `.pkl`, `.pickle`, `.joblib`, `.dill`, `.npy`, `.pt`, `.pth`, `.ckpt`, `.bin`, under the reference's path), `revision` (the commit). Reads the Hub's model-info reply with the fetcher's client, limits and network rules (`HF_ENDPOINT`, `HF_TOKEN`); downloads no file. The asset's location is the reference as given, so its id stays the same from commit to commit | `cigua inventory --hf-model hf://ORG/REPO[@REVISION][/PATH] [--hf-trusted-author NAME]` (also `cigua posture`, `cigua bom`) |
 | Cloud | AWS (SageMaker, Bedrock agents, custom models, knowledge bases, guardrails, invocation logging, S3 training data, IAM roles AI services assume with broad policies), Azure (Azure OpenAI, AI Foundry, Content Safety, AI Search, Machine Learning, service principals with broad roles) and Google Cloud (Vertex AI endpoints, models, datasets, Workbench, service accounts with broad roles) via Cloud Custodian output (ADR-0007) | `cigua inventory --custodian DIR` |
@@ -19,6 +19,26 @@ On the Go module cache (157,000 files, 18,000 of them JSON, TOML or YAML,
 260 MiB) that adds about 3 s with a warm disk cache, mostly reading; under
 400 files are decoded. A source tree of a few hundred such files is not
 measurably slower.
+
+### What the filesystem source does not read
+
+A model named only in code (`model="gpt-4o"`, `from_pretrained("org/name")`),
+in a Dockerfile or Compose file or in a Kubernetes manifest is not listed, and
+neither is the server that runs it. `cigua inventory`, `cigua bom` and
+`cigua posture` count the files of each kind they found and did not read, and
+name them in a note on stderr, so json, sarif and bom output stays pure. The
+AI-BOM carries the same statement, because it travels without the terminal:
+its `compositions` entry is `incomplete` for the BOM's subject, and the
+metadata property `cigua:not_read` names the files. A BOM without that entry
+makes no statement; it does not claim to be complete.
+
+The count goes by file name for code and container files and by a top-level
+`apiVersion` and `kind` for manifests. Dependency trees (`node_modules`,
+`vendor`, virtual environments) are skipped and not counted. Other
+configuration that can name a model, such as Helm values, `.env` files,
+Terraform or a gateway's own YAML, is not counted either. The inventory page
+of `cigua ui` does not show the note. For the models in code, run Cisco AI BOM
+and add its output with `--aibom`.
 
 ### AI-BOM files and merging sources
 

@@ -175,6 +175,16 @@ type InventorySource interface {
 	Discover(ctx context.Context) ([]domain.Asset, error)
 }
 
+// PartialInventorySource is an InventorySource that knows which files it
+// found and did not read, so that what it cannot list is reported as unknown
+// and not as absent (ADR-0018).
+type PartialInventorySource interface {
+	InventorySource
+	// DiscoverPartial is Discover that also returns what was left unread,
+	// each kind once.
+	DiscoverPartial(ctx context.Context) ([]domain.Asset, []domain.UnreadInput, error)
+}
+
 // AttestationSigner signs and verifies in-toto statements as DSSE envelopes.
 type AttestationSigner interface {
 	Sign(ctx context.Context, s domain.Statement) (domain.Envelope, error)

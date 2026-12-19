@@ -193,6 +193,7 @@ medium    CG-POS-007  skills/pdf-helper      posture  agent skill pdf-helper is 
 
 8 assets, 5 posture findings
 note: no threat-intel cache; run `cigua intel sync` to check AI packages and MCP servers for known vulnerabilities
+note: models and model servers named only in code or deployment files are not listed, because cigua does not read them: source code files (1); Cisco AI BOM reads such files, and --aibom adds its output
 ```
 
 The new finding is first: `CG-POS-006` is `high` in the catalog, and

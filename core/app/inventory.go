@@ -28,10 +28,46 @@ type DiscoverAssets struct {
 	Clock ports.Clock
 }
 
-// DiscoveryReport lists assets and per-source errors.
+// DiscoveryReport lists assets, per-source errors and what the sources found
+// and did not read.
 type DiscoveryReport struct {
 	Assets       []domain.Asset
 	SourceErrors map[string]string
+	// Unread adds up the files of each kind over the sources that can tell
+	// (ports.PartialInventorySource). Empty means that no source reported any,
+	// not that the inventory is complete.
+	Unread []domain.UnreadInput
+}
+
+// UnreadSummary names unread files by kind, "source code files (2),
+// Dockerfiles (1)", or is empty when there are none.
+func UnreadSummary(unread []domain.UnreadInput) string {
+	parts := make([]string, len(unread))
+	for i, u := range unread {
+		parts[i] = fmt.Sprintf("%s (%d)", u.Kind, u.Files)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// addUnread adds src to dst, one entry a kind, in the order first seen.
+func addUnread(dst, src []domain.UnreadInput) []domain.UnreadInput {
+	for _, u := range src {
+		if i := slices.IndexFunc(dst, func(d domain.UnreadInput) bool { return d.Kind == u.Kind }); i >= 0 {
+			dst[i].Files += u.Files
+		} else {
+			dst = append(dst, u)
+		}
+	}
+	return dst
+}
+
+// discoverFrom runs one source, with what it left unread when it can tell.
+func discoverFrom(ctx context.Context, s ports.InventorySource) ([]domain.Asset, []domain.UnreadInput, error) {
+	if p, ok := s.(ports.PartialInventorySource); ok {
+		return p.DiscoverPartial(ctx)
+	}
+	as, err := s.Discover(ctx)
+	return as, nil, err
 }
 
 // Discover runs all sources; a failing source does not stop the others. A
@@ -43,10 +79,11 @@ func (uc *DiscoverAssets) Discover(ctx context.Context) (DiscoveryReport, error)
 	at := map[string]int{} // asset id -> index in rep.Assets
 	now := uc.Clock.Now()
 	for _, s := range uc.Sources {
-		as, err := s.Discover(ctx)
+		as, unread, err := discoverFrom(ctx, s)
 		if err != nil {
 			rep.SourceErrors[s.Name()] = err.Error()
 		}
+		rep.Unread = addUnread(rep.Unread, unread)
 		for _, a := range as {
 			if a.ID == "" {
 				a.ID = AssetID(a.Kind, a.Location)

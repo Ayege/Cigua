@@ -117,6 +117,20 @@ func (f *invFlags) sources() ([]ports.InventorySource, error) {
 	return src, nil
 }
 
+// unreadNote says which files the inventory found and did not read, or is
+// empty when there are none.
+func (f *invFlags) unreadNote(rep app.DiscoveryReport) string {
+	files := app.UnreadSummary(rep.Unread)
+	if files == "" {
+		return ""
+	}
+	note := "note: models and model servers named only in code or deployment files are not listed, because cigua does not read them: " + files
+	if len(f.aiboms) == 0 {
+		note += "; Cisco AI BOM reads such files, and --aibom adds its output"
+	}
+	return note
+}
+
 func discover(ctx context.Context, f *invFlags) (app.DiscoveryReport, error) {
 	src, err := f.sources()
 	if err != nil {
@@ -188,7 +202,7 @@ func writeInventory(ctx context.Context, env *cli.Env, f *invFlags, format strin
 		b, _ := json.MarshalIndent(rep.Assets, "", "  ")
 		fmt.Fprintln(env.Out, string(b))
 	case "bom":
-		b, err := cyclonedx.Render(rep.Assets, "cigua-inventory", env.Version, time.Now())
+		b, err := cyclonedx.Render(rep.Assets, app.UnreadSummary(rep.Unread), "cigua-inventory", env.Version, time.Now())
 		if err != nil {
 			fmt.Fprintln(env.Err, err)
 			return 2
@@ -202,6 +216,10 @@ func writeInventory(ctx context.Context, env *cli.Env, f *invFlags, format strin
 		}
 		_ = tw.Flush()
 		fmt.Fprintf(env.Out, "%d assets\n", len(rep.Assets))
+	}
+	// On stderr, so json and bom output stays pure.
+	if note := f.unreadNote(rep); note != "" {
+		fmt.Fprintln(env.Err, note)
 	}
 	return 0
 }
@@ -272,6 +290,9 @@ func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	if f.intelNote != "" {
 		fmt.Fprintln(env.Err, f.intelNote)
+	}
+	if note := f.unreadNote(rep); note != "" {
+		fmt.Fprintln(env.Err, note)
 	}
 	if *reportOut != "" {
 		var docs []byte

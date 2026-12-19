@@ -218,3 +218,24 @@ func TestObjectLocation(t *testing.T) {
 		}
 	}
 }
+
+// Unread files add up by kind over the sources that can tell, also from a
+// source that failed part way; a source that cannot tell adds nothing.
+func TestDiscoverAssetsUnread(t *testing.T) {
+	partial := func(n string, err error, u ...domain.UnreadInput) ports.InventorySource {
+		return fakes.PartialSource{Source: fakes.Source{N: n, Err: err, Assets: []domain.Asset{{Kind: domain.AssetModel, Name: n, Location: n}}}, Unread: u}
+	}
+	code, docker := func(n int) domain.UnreadInput { return domain.UnreadInput{Kind: "source code files", Files: n} }, domain.UnreadInput{Kind: "Dockerfiles", Files: 1}
+	rep, err := (&DiscoverAssets{Clock: fakes.Clock{T: t0}, Sources: []ports.InventorySource{
+		partial("a", nil, code(2)), fakes.Source{N: "cluster"}, partial("b", errors.New("walk stopped"), docker, code(3)),
+	}}).Discover(context.Background())
+	if err != nil || len(rep.Assets) != 2 || rep.SourceErrors["b"] == "" {
+		t.Fatalf("%v %+v", err, rep)
+	}
+	if got := UnreadSummary(rep.Unread); got != "source code files (5), Dockerfiles (1)" {
+		t.Errorf("summary %q", got)
+	}
+	if got := UnreadSummary(nil); got != "" {
+		t.Errorf("summary of nothing %q", got)
+	}
+}

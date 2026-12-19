@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -28,6 +29,8 @@ type Filesystem struct {
 	Watch []domain.PackageRef
 }
 
+var _ ports.PartialInventorySource = (*Filesystem)(nil)
+
 // Name implements ports.InventorySource.
 func (f *Filesystem) Name() string { return "filesystem" }
 
@@ -39,6 +42,14 @@ var (
 
 // Discover implements ports.InventorySource.
 func (f *Filesystem) Discover(ctx context.Context) ([]domain.Asset, error) {
+	assets, _, err := f.DiscoverPartial(ctx)
+	return assets, err
+}
+
+// DiscoverPartial implements ports.PartialInventorySource: source code,
+// container files and Kubernetes manifests can name a model or run a model
+// server, and this source does not read them for that (unreadKind).
+func (f *Filesystem) DiscoverPartial(ctx context.Context) ([]domain.Asset, []domain.UnreadInput, error) {
 	limit := f.HashLimit
 	if limit == 0 {
 		limit = 512 << 20
@@ -48,6 +59,7 @@ func (f *Filesystem) Discover(ctx context.Context) ([]domain.Asset, error) {
 		watch[p.Key()] = true
 	}
 	var out []domain.Asset
+	unread := map[string]int{} // kind -> files
 	err := filepath.WalkDir(f.Root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -62,6 +74,9 @@ func (f *Filesystem) Discover(ctx context.Context) ([]domain.Asset, error) {
 		rel = filepath.ToSlash(rel)
 		base := strings.ToLower(d.Name())
 		ext := strings.ToLower(filepath.Ext(base))
+		if k := unreadKind(base, ext); k != "" && d.Type().IsRegular() {
+			unread[k]++
+		}
 		switch {
 		case modelExt[ext] && !strings.HasSuffix(base, ".sig.json"):
 			a := domain.Asset{Kind: domain.AssetModel, Name: d.Name(), Location: rel, Properties: map[string]string{"format": strings.TrimPrefix(ext, ".")}}
@@ -88,7 +103,11 @@ func (f *Filesystem) Discover(ctx context.Context) ([]domain.Asset, error) {
 		case len(watch) > 0 && isManifest(base):
 			out = append(out, packageAssets(p, rel, base, watch)...)
 		case mcpCandidate(p, ext):
-			out = append(out, mcpServers(p, rel, d)...)
+			b := readConfig(p, d)
+			out = append(out, mcpServers(p, rel, b)...)
+			if isYAML(ext) && !isCompose(base, ext) && isKubernetesManifest(b) {
+				unread[unreadManifests]++
+			}
 		}
 		return nil
 	})
@@ -106,7 +125,76 @@ func (f *Filesystem) Discover(ctx context.Context) ([]domain.Asset, error) {
 			}
 		}
 	}
-	return out, err
+	var left []domain.UnreadInput
+	for _, k := range []string{unreadSource, unreadDockerfiles, unreadCompose, unreadManifests} {
+		if unread[k] > 0 {
+			left = append(left, domain.UnreadInput{Kind: k, Files: unread[k]})
+		}
+	}
+	return out, left, err
+}
+
+// The kinds of files that can name a model and are not read for one, in the
+// order they are reported.
+const (
+	unreadSource      = "source code files"
+	unreadDockerfiles = "Dockerfiles"
+	unreadCompose     = "Compose files"
+	unreadManifests   = "Kubernetes manifests"
+)
+
+var sourceExt = map[string]bool{
+	".py": true, ".ipynb": true, ".js": true, ".jsx": true, ".mjs": true, ".cjs": true, ".ts": true, ".tsx": true, ".mts": true, ".cts": true,
+	".vue": true, ".svelte": true, ".go": true, ".rs": true, ".java": true, ".kt": true, ".kts": true, ".scala": true, ".groovy": true, ".clj": true,
+	".rb": true, ".php": true, ".cs": true, ".fs": true, ".vb": true, ".swift": true, ".m": true, ".dart": true, ".lua": true, ".pl": true,
+	".ex": true, ".exs": true, ".r": true, ".jl": true, ".c": true, ".h": true, ".cc": true, ".cpp": true, ".hpp": true,
+	".sh": true, ".bash": true, ".zsh": true, ".ps1": true, ".bat": true, ".cmd": true,
+}
+
+// unreadKind is the kind of a file, by its lower-case name, that can name a
+// model and is not read for one, or "". A Kubernetes manifest has no name of
+// its own: its content tells (isKubernetesManifest).
+func unreadKind(base, ext string) string {
+	switch {
+	case isDockerfile(base, ext):
+		return unreadDockerfiles
+	case isCompose(base, ext):
+		return unreadCompose
+	case sourceExt[ext]:
+		return unreadSource
+	}
+	return ""
+}
+
+// isDockerfile accepts the names docker and podman build from: Dockerfile,
+// Dockerfile.gpu, gpu.Dockerfile and the same with Containerfile.
+func isDockerfile(base, ext string) bool {
+	if ext == ".dockerignore" || ext == ".containerignore" || ext == ".md" {
+		return false
+	}
+	for _, n := range []string{"dockerfile", "containerfile"} {
+		if base == n || strings.HasPrefix(base, n+".") || ext == "."+n {
+			return true
+		}
+	}
+	return false
+}
+
+func isCompose(base, ext string) bool {
+	return isYAML(ext) && (strings.HasPrefix(base, "docker-compose") || strings.HasPrefix(base, "compose."))
+}
+
+func isYAML(ext string) bool { return ext == ".yaml" || ext == ".yml" }
+
+// isKubernetesManifest reports YAML with apiVersion and kind at the top
+// level, templated (Helm) or not. It is not decoded: a template is not YAML
+// until it is rendered.
+func isKubernetesManifest(b []byte) bool {
+	return topLevelKey(b, "apiVersion:") && topLevelKey(b, "kind:")
+}
+
+func topLevelKey(b []byte, key string) bool {
+	return bytes.HasPrefix(b, []byte(key)) || bytes.Contains(b, []byte("\n"+key))
 }
 
 func inDataDir(rel string) bool {
@@ -142,17 +230,26 @@ func mcpCandidate(p, ext string) bool {
 	return app.IsMCPConfigName(p)
 }
 
-// mcpServers lists the servers of an MCP client config as the agent-config
-// scanner reads it: picked by the scanner's names or by content
-// (app.MCPConfigFormat), so other JSON, TOML and YAML is never decoded;
-// every client's layout, JSON with comments, Claude Code's per-project
-// servers in ~/.claude.json, Codex TOML and goose YAML.
-func mcpServers(p, rel string, d fs.DirEntry) []domain.Asset {
+// readConfig returns a configuration file's content, or nil when it is not a
+// regular file, is over maxMCPConfig or cannot be read.
+func readConfig(p string, d fs.DirEntry) []byte {
 	if info, err := d.Info(); err != nil || !info.Mode().IsRegular() || info.Size() > maxMCPConfig {
 		return nil
 	}
 	b, err := os.ReadFile(p) // #nosec G304 -- inventory of the user's tree
 	if err != nil {
+		return nil
+	}
+	return b
+}
+
+// mcpServers lists the servers of an MCP client config as the agent-config
+// scanner reads it: picked by the scanner's names or by content
+// (app.MCPConfigFormat), so other JSON, TOML and YAML is never decoded;
+// every client's layout, JSON with comments, Claude Code's per-project
+// servers in ~/.claude.json, Codex TOML and goose YAML.
+func mcpServers(p, rel string, b []byte) []domain.Asset {
+	if b == nil {
 		return nil
 	}
 	var servers map[string]app.MCPServer

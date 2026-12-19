@@ -59,6 +59,7 @@ type (
 	BOM struct {
 		BOMFormat       string          `json:"bomFormat"`
 		Components      []Component     `json:"components"`
+		Compositions    []Composition   `json:"compositions,omitempty"`
 		Metadata        Metadata        `json:"metadata"`
 		SerialNumber    string          `json:"serialNumber,omitempty"`
 		SpecVersion     string          `json:"specVersion"`
@@ -67,9 +68,15 @@ type (
 	}
 	// Metadata names the BOM's subject and the tools that wrote it.
 	Metadata struct {
-		Component *Component `json:"component,omitempty"`
-		Timestamp string     `json:"timestamp,omitempty"`
-		Tools     Tools      `json:"tools"`
+		Component  *Component `json:"component,omitempty"`
+		Properties []Property `json:"properties,omitempty"`
+		Timestamp  string     `json:"timestamp,omitempty"`
+		Tools      Tools      `json:"tools"`
+	}
+	// Composition says how complete the parts of the named components are.
+	Composition struct {
+		Aggregate  string   `json:"aggregate"`
+		Assemblies []string `json:"assemblies,omitempty"`
 	}
 	// Tools lists the tools that wrote a BOM: an object with components
 	// since CycloneDX 1.5, an array of {vendor, name, version} before.
@@ -162,8 +169,18 @@ func Parse(b []byte) (BOM, error) {
 	return bom, nil
 }
 
-// Render returns the BOM JSON for assets.
-func Render(assets []domain.Asset, subject, toolVersion string, now time.Time) ([]byte, error) {
+// PropNotRead is the BOM metadata property that names the files discovery
+// found and did not read.
+const PropNotRead = "cigua:not_read"
+
+// subjectRef is the bom-ref of the component the BOM describes.
+const subjectRef = "subject"
+
+// Render returns the BOM JSON for assets. With notRead, what discovery found
+// and did not read (app.UnreadSummary), the BOM declares itself incomplete.
+// Without it the BOM makes no statement: an inventory cannot show that
+// nothing is missing.
+func Render(assets []domain.Asset, notRead, subject, toolVersion string, now time.Time) ([]byte, error) {
 	sorted := append([]domain.Asset(nil), assets...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
 	comps := make([]Component, 0, len(sorted))
@@ -196,9 +213,13 @@ func Render(assets []domain.Asset, subject, toolVersion string, now time.Time) (
 		Metadata: Metadata{
 			Timestamp: now.UTC().Format(time.RFC3339),
 			Tools:     Tools{Components: []Component{{Type: TypeApplication, Name: "cigua", Version: toolVersion, Group: "cigua"}}},
-			Component: &Component{Type: TypeApplication, Name: subject, BOMRef: "subject"},
+			Component: &Component{Type: TypeApplication, Name: subject, BOMRef: subjectRef},
 		},
 		Components: comps,
+	}
+	if notRead != "" {
+		bom.Metadata.Properties = []Property{{PropNotRead, notRead}}
+		bom.Compositions = []Composition{{Aggregate: "incomplete", Assemblies: []string{subjectRef}}}
 	}
 	return json.MarshalIndent(bom, "", "  ")
 }
