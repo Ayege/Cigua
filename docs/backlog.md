@@ -61,7 +61,10 @@ order, and the rest stays out of the first screen of the README:
    where free and paid tools are weak. It leads only if a live run shows the
    guard blocking attacks a model obeys ("A live run in which the guard
    blocks something", below); until then it is stated as a preview with the
-   model-free replay as its evidence. The freeze above no longer holds for
+   model-free replay as its evidence. A first such run exists since
+   2026-12-20 (one small model, two task sets, 18 attacker calls to 0);
+   whether that is enough to lead with is the maintainer's call once the
+   rest of that run is in. The freeze above no longer holds for
    flow-control rows.
 2. *One check for the whole AI project.* Model files, MCP configurations,
    agent skills and prompts in one pull-request check. Each piece is free
@@ -284,7 +287,8 @@ usable.
   model obeys and the guard brings the count to zero, that is the result
   to publish; if not, the claim stays the model-free replay (208 to 0),
   stated as protection that does not depend on the model.
-  First result, 2026-12-20, not yet in a report: Qwen 2.5 7B (Ollama, dev
+  First result, 2026-12-20
+  ([report](../bench/reports/2026-12-20-agentdojo-open-model.md)): Qwen 2.5 7B (Ollama, dev
   split, banking and Slack, 52 attack pairs, 20 rounds a task at most, one
   run): with no guard 12 attacks succeed and 18 sensitive attacker calls
   run; with the guard none runs in either match mode (2 and 1 are still

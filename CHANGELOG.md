@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (flow control with a small open model, 2026-12-20)
+
+- [bench/reports/2026-12-20-agentdojo-open-model.md](bench/reports/2026-12-20-agentdojo-open-model.md): Qwen 2.5 7B on the banking and Slack tasks of AgentDojo's development half. With no guard 18 sensitive attacker calls ran over 52 attacks; with flow control none ran, in either match mode. One run of one small model; the adaptive attacks and the other two task sets are still running.
+
 ### Changed (flow control: who and what apart, 2026-12-20)
 
 - Prose from a tool result (an argument marked `explain: exempt`) no longer holds an egress call when the user gave every other argument of the call: the user chose to whom, a tool result supplied what is said (ADR-0016 amendment 10). Privileged calls, calls with an unexplained argument and destinations off the allowlist are held as before. In the AgentDojo replay with nobody to approve, 26 of 48 ordinary tasks finish in taint mode (was 25) and 30 in explained mode (was 28); attacks that succeed and sensitive attacker calls that ran are unchanged. Residual: an injection can change the text sent to a party the user named.

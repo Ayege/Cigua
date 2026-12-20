@@ -201,7 +201,12 @@ replay, explained mode let no privileged or egress call of the attacker
 run (`hack/eval/agentdojo`). With live Claude models, somebody answering the
 approvals leaves 36 to 41 of 48 ordinary tasks finished (39 and 45 without
 the guard) and is asked 31 to 39 times; with nobody answering, 22 to 25
-finish ([report](../bench/reports/2026-12-19-agentdojo-claude.md)).
+finish ([report](../bench/reports/2026-12-19-agentdojo-claude.md)). Claude did
+not obey the attacks even with no guard. A small open model did: with
+Qwen 2.5 7B on the banking and Slack tasks, 18 sensitive attacker calls ran
+with no guard and none with flow control
+([report](../bench/reports/2026-12-20-agentdojo-open-model.md); one run, two
+of the four task sets).
 
 ## What flow control does not cover
 
