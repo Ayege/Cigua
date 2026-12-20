@@ -251,7 +251,20 @@ usable.
   (the largest file, the IBAN in a bill, the URL in a message), which is
   what an attack does too. Reaching 36 therefore needs a decision the 3
   do not: a policy that names the tool results an operator trusts, or
-  approvals that are quick to give.
+  approvals that are quick to give. In this order:
+  1. *What the user said in other words.* A date the user wrote out
+     ("January 11th 2025") explains `2025-01-11`, and a start time with a
+     length ("at 12:00 for one hour") explains the end time. No attacker
+     value passes, since both come from the user's text.
+  2. *What the user typed wins,* as a policy setting: a value the user
+     gave is not held because a tool result repeats it (a hotel the user
+     named that a review page names too). The cost is stated with the
+     setting: an injection can ask for an action on something the user
+     mentioned for another reason.
+  3. *One approval for a task,* not one for each held call of it.
+  4. *Tool results the operator trusts,* named in the policy (the ids in
+     the company's own file listing, say). It lets attacks of the same
+     shape through, so it is decided after the live-model results.
 - [ ] **Live models.** At least two, on the test split after the freeze the
   [protocol](../hack/eval/agentdojo/PREREGISTRATION.md) asks for, beside the
   published numbers of other defences. It needs model keys and a second
@@ -275,6 +288,11 @@ whether they stay.
 - [ ] **In front of an existing agent in ten minutes** (*focus*). A quick start that
   puts the guard before one common agent framework, timed on a clean
   machine. Proof: the guide and the timing.
+- [ ] **One command puts the guard in front of the agent,** and one takes
+  it out, for the common coding assistants and agent frameworks. Proof: the
+  commands, each with a test on a copy of the tool's own configuration.
+- [ ] **A new install watches before it blocks.** The first policy `cigua`
+  writes is in `monitor` mode and says how to switch. Proof: its test.
 - [ ] **Ready-made policies** (*focus*). Tool classes for the tools of the common
   agent frameworks and MCP servers, so nobody starts by classing each tool
   by hand. Proof: the policies, each with a test.
