@@ -217,3 +217,18 @@ test_two_exceptions_that_both_apply_give_one_answer if {
 	d.allowed
 	count(d.waived) == 1
 }
+
+test_a_finding_says_the_name_an_exception_uses_when_the_location_differs if {
+	f := object.union(finding("f1", "critical"), {"location": "m.pkl", "path": "services/a/m.pkl", "known": "baseline"})
+	d := ci.decision with input as scan([f], {})
+	d.waived == ["critical CG-SC-001 at m.pkl (pickle) [path services/a/m.pkl]: baseline"]
+	g := object.union(finding("f1", "critical"), {"location": "m.pkl", "path": "services/a/m.pkl"})
+	e := ci.decision with input as scan([g], {})
+	e.reasons == ["critical CG-SC-001 at m.pkl (pickle) [path services/a/m.pkl]"]
+}
+
+test_a_registry_location_is_not_renamed if {
+	f := object.union(finding("f1", "critical"), {"location": "hf://acme/m@c/w.bin", "path": "w.bin"})
+	d := ci.decision with input as scan([f], {})
+	d.reasons == ["critical CG-SC-001 at hf://acme/m@c/w.bin (pickle)"]
+}

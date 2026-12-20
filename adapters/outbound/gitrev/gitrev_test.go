@@ -214,3 +214,30 @@ func TestFollowTakesTheLinksOfTheRevision(t *testing.T) {
 		}
 	}
 }
+
+func TestPlaceIsTheFolderUnderTheTopOfTheRepository(t *testing.T) {
+	top, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo(t, top, map[string]string{"services/a/m.pkl": "A", "services/b/m.pkl": "B", "root.pkl": "R"})
+	ctx := context.Background()
+	for _, c := range []struct {
+		path, want string
+		ok         bool
+	}{
+		{top, "", true},
+		{filepath.Join(top, "root.pkl"), "", true},
+		{filepath.Join(top, "services", "a"), "services/a", true},
+		{filepath.Join(top, "services", "b", "m.pkl"), "services/b", true},
+		{filepath.Join(top, "services", "missing"), "", false},
+	} {
+		if got, ok := Place(ctx, c.path); got != c.want || ok != c.ok {
+			t.Errorf("Place(%s) = %q, %v; want %q, %v", c.path, got, ok, c.want, c.ok)
+		}
+	}
+	// Outside a work tree there is no place.
+	if got, ok := Place(ctx, t.TempDir()); ok {
+		t.Errorf("a folder outside any repository has place %q", got)
+	}
+}

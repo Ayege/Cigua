@@ -105,6 +105,18 @@ type ScanTarget struct {
 	// when that is not Ref as written: relative to the working directory
 	// when Ref is inside it. Empty means Ref.
 	Root string
+	// Cwd is the absolute working directory that a relative Root, and a
+	// relative location in a finding, are relative to: a scan of a folder
+	// above the working directory names the files below the working directory
+	// relative to it and the others absolutely. Empty leaves them as given.
+	Cwd string
+	// PathPrefix is the place of the scanned folder (of the file's folder,
+	// when Ref is a file) under the top of the git repository that holds it,
+	// with forward slashes; empty at the top or outside a repository. A
+	// finding is named by its path under it (domain.RepoPath), so that two
+	// roots, or a scan started in a subfolder, do not give two files the same
+	// name. The caller finds it, since core runs no git.
+	PathPrefix string
 }
 
 // ScannerRef describes one batch scanner plugin.

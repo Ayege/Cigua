@@ -12,8 +12,10 @@ import (
 	"strings"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/outbound/gitrev"
 	"github.com/ayege/cigua/adapters/outbound/opa"
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
+	"github.com/ayege/cigua/adapters/outbound/registries"
 	"github.com/ayege/cigua/adapters/outbound/sys"
 	"github.com/ayege/cigua/adapters/present/sarif"
 	"github.com/ayege/cigua/core/app"
@@ -180,6 +182,11 @@ func scanFetched(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, pa
 				return scanned{}, err
 			}
 			target.Ref, release = art.Path, done
+			// A registry reference is no file of a repository.
+			if !registries.IsRemote(path) {
+				target.PathPrefix, _ = gitrev.Place(ctx, path)
+				target.Cwd, _ = os.Getwd()
+			}
 			if abs, err := filepath.Abs(art.Path); err == nil {
 				target.Root = pluginrt.ReportedPath(abs)
 			}

@@ -144,6 +144,24 @@ func TestScanFingerprintIgnoresWhereAFetchedArtifactLies(t *testing.T) {
 	}
 }
 
+// Two roots that hold the same file name give the files two names, and so two
+// fingerprints: an exception for one does not cover the other.
+func TestScanNamesFilesByTheirPlaceUnderThePrefix(t *testing.T) {
+	sc := &fakes.Scanners{Refs: []ports.ScannerRef{{Name: "pickle"}}, Results: map[string][]domain.Finding{"pickle": {
+		{DetectionID: "CG-SC-001", Message: "m", Resource: domain.Resource{Location: "AGENTS.md"}}}}}
+	uc := &ScanArtifact{Scanners: sc, Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
+	_, a := gateInputOf(t, uc, ports.ScanTarget{Kind: "path", Ref: "services/a", Root: "AGENTS.md", Cwd: "/r/services/a", PathPrefix: "services/a"})
+	_, b := gateInputOf(t, uc, ports.ScanTarget{Kind: "path", Ref: "services/b", Root: "AGENTS.md", Cwd: "/r/services/b", PathPrefix: "services/b"})
+	if a.Marks[0].Path != "services/a/AGENTS.md" || b.Marks[0].Path != "services/b/AGENTS.md" || a.Marks[0].Fingerprint == b.Marks[0].Fingerprint {
+		t.Errorf("a %+v, b %+v", a.Marks[0], b.Marks[0])
+	}
+	// With no prefix the name is relative to the root, as before.
+	_, c := gateInputOf(t, uc, ports.ScanTarget{Kind: "path", Ref: "/x", Root: "/x"})
+	if c.Marks[0].Path != "AGENTS.md" {
+		t.Errorf("%+v", c.Marks[0])
+	}
+}
+
 func TestScanWithoutAcceptanceSendsNone(t *testing.T) {
 	sc := &fakes.Scanners{Refs: []ports.ScannerRef{{Name: "pickle"}}, Results: map[string][]domain.Finding{"pickle": {
 		{DetectionID: "CG-SC-001", Resource: domain.Resource{Location: "a.pkl"}}}}}

@@ -41,3 +41,31 @@ func TestRelPath(t *testing.T) {
 		}
 	}
 }
+
+func TestRepoPathNamesAFileByItsPlaceInTheRepository(t *testing.T) {
+	for _, c := range []struct{ name, cwd, prefix, root, loc, want string }{
+		{"no repository", "", "", "repo", "repo/models/a.pkl", "models/a.pkl"},
+		{"the top", "/r", "", ".", "models/a.pkl", "models/a.pkl"},
+		{"a folder", "/r", "services/a", "services/a", "services/a/AGENTS.md", "services/a/AGENTS.md"},
+		{"another folder, same file name", "/r", "services/b", "services/b", "services/b/AGENTS.md", "services/b/AGENTS.md"},
+		{"a file root", "/r", "models", "models/x.pkl", "models/x.pkl", "models/x.pkl"},
+		// From services/a, the root "." is that folder and findings are
+		// named relative to the working directory.
+		{"a subfolder", "/r/services/a", "services/a", ".", "m.pkl", "services/a/m.pkl"},
+		{"a subfolder, deeper", "/r/services/a", "services/a", ".", "sub/m.pkl", "services/a/sub/m.pkl"},
+		// A root above the working directory: files below it are named
+		// relative to it, the others absolutely.
+		{"a root above", "/r/services/b", "services", "/r/services", "m.pkl", "services/b/m.pkl"},
+		{"a root above, a sibling", "/r/services/b", "services", "/r/services", "/r/services/a/m.pkl", "services/a/m.pkl"},
+		{"a root above, a file root", "/r/services/b", "services/b", "/r/services/b/m.pkl", "m.pkl", "services/b/m.pkl"},
+		// A location outside the root is kept as given, with no prefix.
+		{"outside the root", "/r", "services/a", "services/a", "other/x", "other/x"},
+		{"a URL", "/r", "services/a", "services/a", "hf://acme/m@c/w.bin", "hf://acme/m@c/w.bin"},
+		{"outside, below the top", "/r/services/a", "services/a", ".", "../b/m.pkl", "../b/m.pkl"},
+		{"a name that starts like the root", "/r", "services/a", "services/a", "services/ab/m.pkl", "services/ab/m.pkl"},
+	} {
+		if got := RepoPath(c.cwd, c.prefix, c.root, c.loc); got != c.want {
+			t.Errorf("%s: RepoPath(%q, %q, %q, %q) = %q, want %q", c.name, c.cwd, c.prefix, c.root, c.loc, got, c.want)
+		}
+	}
+}

@@ -102,8 +102,23 @@ blocking contains f if {
 waived contains {"id": f.detection_id, "message": m} if {
 	some f in gated
 	w := waiver(f)
-	m := sprintf("%s %s at %s (%s): %s", [f.severity, f.detection_id, f.location, f.source, w])
+	m := sprintf("%s %s at %s (%s)%s: %s", [f.severity, f.detection_id, f.location, f.source, named(f), w])
 }
+
+# An exception and a baseline entry name a file by its path under the
+# repository, which is not the location shown when the scan started in a
+# subfolder or at a folder above it. A finding says the name when it differs,
+# so that an exception can be written from the output.
+named_path(f) := p if {
+	p := object.get(f, "path", "")
+	p != ""
+	p != f.location
+	not contains(f.location, "://")
+}
+
+named(f) := sprintf(" [path %s]", [named_path(f)]) if named_path(f)
+
+named(f) := "" if not named_path(f)
 
 # A blocking finding says why what was written for it does not hold.
 hints(f) := {h |
@@ -123,7 +138,7 @@ hinted(f) := "" if count(hints(f)) == 0
 
 hinted(f) := sprintf(" [%s]", [concat("; ", sort(hints(f)))]) if count(hints(f)) > 0
 
-reasons contains sprintf("%s %s at %s (%s)%s", [f.severity, f.detection_id, f.location, f.source, hinted(f)]) if some f in blocking
+reasons contains sprintf("%s %s at %s (%s)%s%s", [f.severity, f.detection_id, f.location, f.source, named(f), hinted(f)]) if some f in blocking
 
 # Scanners that crash fail the gate: an unscanned artifact is not a clean one.
 reasons contains sprintf("scanner %s failed", [s]) if some s in input.failed_scanners

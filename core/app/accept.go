@@ -133,8 +133,9 @@ func (e *ExistingKnown) Take(fingerprint, _ string) (string, string) {
 // It is written by hand: the file that holds it is refused unless every
 // entry is complete (ValidateExceptions).
 type Exception struct {
-	// ID is a detection id of the catalog, and Path the file's path relative
-	// to the scanned root, written exactly as the scan reports it.
+	// ID is a detection id of the catalog, and Path the file's path under the
+	// top of its git repository (relative to the scanned root outside one),
+	// written exactly as the scan names it (domain.RepoPath).
 	ID   string `json:"id"`
 	Path string `json:"path"`
 	// Fingerprint narrows the exception to one finding of that id in that
@@ -199,7 +200,7 @@ func validateExceptionPath(p string) error {
 	case p == "":
 		return fmt.Errorf("path is required")
 	case strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) || driveLetter.MatchString(p):
-		return fmt.Errorf("path %q is absolute; write it relative to the scanned root", p)
+		return fmt.Errorf("path %q is absolute; write it relative to the top folder of the repository (to the scanned root outside a git repository)", p)
 	case strings.Contains(p, `\`):
 		return fmt.Errorf("path %q has a backslash; write it with forward slashes", p)
 	case slices.Contains(strings.Split(p, "/"), ".."):

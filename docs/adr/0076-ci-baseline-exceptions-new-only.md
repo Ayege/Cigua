@@ -19,15 +19,32 @@ same commit, an entry that accepts it. Any design has to answer that first.
 ## Decision
 
 1. **One fingerprint.** `domain.Fingerprint` is the SHA-256 of the detection
-   id, the path relative to the scanned root (forward slashes,
-   `domain.RelPath`), the source and the message, each field length-prefixed,
-   written as 32 hex digits (128 bits). It holds no line number, so a finding
-   that moves in its file is the same finding. A scanner that rewords a
-   message gives its findings new fingerprints, which count as new: the safe
-   direction. The scanned root is the folder a scan walked (the file's folder
-   for a file, the registry reference for a fetched artifact), so `cigua ci .`
-   and `cigua ci /abs/repo` name a finding alike. With several paths on one
-   command line each is its own root; scan the repository root.
+   id, the file's name, the source and the message, each field
+   length-prefixed, written as 32 hex digits (128 bits). It holds no line
+   number, so a finding that moves in its file is the same finding. A scanner
+   that rewords a message gives its findings new fingerprints, which count as
+   new: the safe direction. **The name** (`domain.RepoPath`, forward slashes)
+   is the file's path under the top folder of the git repository that holds
+   the scanned folder, so `services/a/AGENTS.md` and `services/b/AGENTS.md`
+   are two findings whether they are scanned as two roots
+   (`cigua ci services/a services/b`), as one, or from inside `services/a`
+   with `.`. A name relative to each root, which this ADR first used, gave the
+   two files the same name: an exception written for one covered the other, and
+   under `--new-since` a pull request that added the key to `services/b`
+   passed on the base's exception for `services/a`. The command line wiring
+   asks git where the scanned folder lies (`gitrev.Place`: the folder, or the
+   file's folder for a file root such as `models/x.pkl`) and passes it as
+   `ScanTarget.PathPrefix`, with the working directory (`ScanTarget.Cwd`),
+   which a scan of a folder above it needs, since scanners name files below
+   the working directory relative to it and the others absolutely; core runs no
+   git. Outside a git work tree, and for a fetched registry reference (named
+   by the reference), the name is relative to the scanned root, as before. The
+   scan of the tree at the revision names its findings the same way, so
+   `--new-since` still recognises them, with one root, several, or a file.
+   Baselines and exceptions written with names relative to a root below the
+   top of a repository must be written again; those written at the top are
+   unchanged. The gate's lines name a finding by its location, and add `[path
+   NAME]` when NAME differs, so an exception can be written from the output.
 2. **A baseline accepts exact files.** `cigua baseline [PATH...] -o FILE`
    scans like `cigua ci` and writes every finding above info as sorted JSON
    (`version`, `findings[]` with `fingerprint`, `id`, `path`, `source`,
@@ -45,7 +62,7 @@ same commit, an entry that accepts it. Any design has to answer that first.
    of the entries it already had, so the file stays stable across checkouts.
 3. **Exceptions are written by hand.** `--exceptions FILE` (YAML,
    `exceptions:` list). Each entry has `id` (in the catalog), `path` (exact,
-   relative to the scanned root, clean, no `..`, no `*` or `?`, not absolute,
+   the file's name as in 1, clean, no `..`, no `*` or `?`, not absolute,
    forward slashes), an optional `fingerprint`, and `reason`, `owner` and
    `expires` (YYYY-MM-DD), all required. The file is refused (exit 2, the
    entry named) when an entry breaks a rule, has a key Cigua does not know,

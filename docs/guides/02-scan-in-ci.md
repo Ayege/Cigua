@@ -509,8 +509,12 @@ Wrote 2 finding(s) to .cigua/baseline.json
 
 The file is sorted and stable, so it reads well in a diff and a second run
 changes nothing. Each entry holds the finding's fingerprint, its detection id,
-the path relative to the scanned folder, the source, the message, the SHA-256
-of the file and the day the file was created:
+the file's path, the source, the message, the SHA-256 of the file and the day
+the file was created. The path is the file's place under the top folder of the
+git repository that holds it (`services/a/AGENTS.md`), whatever folder the scan
+started in and however many folders it scanned, so that two folders with the
+same file name are two findings; outside a git work tree it is relative to the
+scanned folder:
 
 ```json
 {
@@ -585,10 +589,13 @@ exceptions:
     expires: 2027-03-01
 ```
 
-`id` must be a detection of the catalog, `path` is exact and relative to the
-scanned folder (no `*`, no `..`, not absolute), and `reason`, `owner` and
+`id` must be a detection of the catalog, `path` is exact and the file's place
+under the top folder of the git repository (relative to the scanned folder
+outside a git work tree; no `*`, no `..`, not absolute), and `reason`, `owner` and
 `expires` are all required. An optional `fingerprint` narrows the exception to
-one finding. A file that breaks a rule is refused with exit code `2` and the
+one finding. When the scan started elsewhere than at the top, the line that
+names a finding adds the name to write: `at AGENTS.md (agent-config) [path
+services/a/AGENTS.md]`. A file that breaks a rule is refused with exit code `2` and the
 entry named.
 
 ```sh

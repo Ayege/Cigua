@@ -37,6 +37,32 @@ func Open(ctx context.Context, dir string) (*Repo, error) {
 	return &Repo{Top: top}, nil
 }
 
+// Place is where the scanned path p lies under the top of the git repository
+// that holds it: the folder of p, or p itself when it is a folder, relative to
+// the top with forward slashes, and "" at the top. ok is false when p is not
+// inside a git work tree, or git cannot say, and the caller then names files
+// relative to the path as before.
+func Place(ctx context.Context, p string) (prefix string, ok bool) {
+	dir := p
+	if st, err := os.Stat(p); err != nil {
+		return "", false
+	} else if !st.IsDir() {
+		dir = filepath.Dir(p)
+	}
+	repo, err := Open(ctx, dir)
+	if err != nil {
+		return "", false
+	}
+	rel, inside := repo.Rel(dir)
+	if !inside {
+		return "", false
+	}
+	if rel == "." {
+		rel = ""
+	}
+	return rel, true
+}
+
 // Resolve returns the full hash of the commit rev names. A rev that git
 // would read as an option, that is not a commit, or whose name git finds
 // more than once (a tag main beside the branch main, where git takes the tag)

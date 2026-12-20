@@ -119,7 +119,7 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 		if attributes == nil {
 			attributes = map[string]string{}
 		}
-		m := Mark{Path: domain.RelPath(root, f.Resource.Location)}
+		m := Mark{Path: domain.RepoPath(t.Cwd, t.PathPrefix, root, f.Resource.Location)}
 		m.Fingerprint = domain.Fingerprint(f.DetectionID, m.Path, f.Source, f.Message)
 		if uc.Known != nil {
 			m.Known, m.Note = uc.Known.Take(m.Fingerprint, files[i])
