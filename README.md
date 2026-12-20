@@ -106,8 +106,14 @@ pickle a pickled tensor loads, and reads chat templates, which the other two
 do not. It misses a backdoor in an ONNX graph, which none of the three sees.
 
 Read it with its limits: 23 malicious files, most of them demonstrations
-and scanner tests; one kind of safe file; no commercial scanner; and Cigua's
-MCP and skill checks are not compared with any other tool yet.
+and scanner tests; one kind of safe file; no commercial scanner.
+
+The other half of the scan, MCP configurations and agent skills, is
+[measured beside two other scanners](bench/reports/2026-12-19-agent-config-comparison.md).
+On risky MCP configurations from outside Cigua reports 12 of 13 with no
+false alarm on 27 safe ones. On malicious skills it is weak: 5 of 24, where
+Cisco's skill-scanner reports 21; it reports nothing on 87 safe skills.
+Both scores are after fixes made from the first run (7 of 13 and 2 of 24).
 
 On real projects, a [scan of 20 public repositories and models](bench/reports/2026-12-19-twenty-repositories.md)
 from well-known publishers passes all 20 and reports 11 unpinned MCP
