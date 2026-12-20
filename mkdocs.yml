@@ -18,7 +18,6 @@ copyright: Apache License 2.0 · The Cigua authors
 exclude_docs: |
   /README.md
   sessions/
-  cncf-sandbox-application.md
   backlog.md
   backlog-prompts.md
   research-log.md

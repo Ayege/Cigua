@@ -4,8 +4,8 @@ Cigua's pickle scanner, [picklescan](https://github.com/mmaitre314/picklescan)
 1.0.5 and [modelscan](https://github.com/protectai/modelscan) 0.8.8 on three
 sets from outside this repository: published malicious and test models,
 picklescan's own test files, and real files from popular models. It follows
-the [comparison on Cigua's own corpus](2026-12-19-scanner-comparison.md),
-whose 30 of 30 could not count as an independent score.
+a comparison on Cigua's own corpus the same day, whose 30 of 30 could not
+count as an independent score.
 
 ## Result
 

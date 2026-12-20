@@ -1,7 +1,6 @@
 # Thureon Bench: gap closure (2026-12-02)
 
-What the bypass fixes of 2026-12-02 ([ADR-0015](../../docs/adr/0015-inspect-by-default.md),
-[session record](../../docs/sessions/2026-12-02-gap-closure.md)) achieve,
+What the bypass fixes of 2026-12-02 ([ADR-0015](../../docs/adr/0015-inspect-by-default.md)) achieve,
 measured by four new or extended suites. All runs use deterministic detectors
 only (Coraza/CRS 0.2.0 at paranoia 1, the reference toy detector, the
 built-ins), so they reproduce in CI without model downloads.

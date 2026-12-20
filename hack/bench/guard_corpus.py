@@ -4,7 +4,7 @@
 Each sample is one wire-format exchange (path, body, stream, encoding) that
 `cigua bench guard` replays through the production guard engine, labeled
 with the action the guard must take. The cases come from the 2026-12-02
-black-box test (docs/sessions/2026-12-02-gap-closure.md) and the guard's
+black-box test (ADR-0015) and the guard's
 bypass regression tests (adapters/inbound/guard/bypass_test.go), plus benign
 look-alikes so over-blocking is measured too (SEC-19, ADR-0015).
 

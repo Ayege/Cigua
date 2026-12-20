@@ -24,7 +24,6 @@
 | [threat-intel.md](threat-intel.md) | How Cigua stays current: threat data (OSV advisories, registry name lists) versus detection logic (gated upgrades), the local cache, and how posture and the guard detect vulnerable, malicious, typosquatted and hallucinated packages |
 | [inventory-posture.md](inventory-posture.md) | AI-SPM sources, posture rules, AIAssets, PolicyReports, AI-BOM, Falco |
 | [security-self-assessment.md](security-self-assessment.md) | CNCF TAG Security self-assessment (draft) |
-| [cncf-sandbox-application.md](cncf-sandbox-application.md) | CNCF Sandbox application (draft) |
 | [bench.md](bench.md) | Cigua Bench: metrics, suites, importing datasets, the gate, fuzzing and coverage |
 | [threat-model.md](threat-model.md) | Assets, trust boundaries, STRIDE threats and mitigations |
 | [credentials.md](credentials.md) | Credential broker: per-call upstream credentials, sources, guard injection, Helm |
@@ -38,7 +37,7 @@
 | [console-ux-spec.md](console-ux-spec.md) | Console UX specification: workflows, every screen with its layout, states, edge cases and on-screen text, component inventory, and what became of each proposed change |
 | [strategy.md](strategy.md) | Positioning, answers to the hard objections (detection quality, maintenance, standards, maturity rule, competition), beachhead, governance |
 | [adr/](adr/) | Architecture decision records |
-| [sessions/](sessions/) | Session records: what was asked, decided, built and verified, plus open items. [2026-12-02-gap-closure](sessions/2026-12-02-gap-closure.md): black-box test and bypass fixes; [2026-12-04-hardening-review](sessions/2026-12-04-hardening-review.md): research mapped to the code, review checklist, spot-check |
+| [sessions/](sessions/) | The one session record kept, because ADRs and the review checklist cite its findings. [2026-12-04-hardening-review](sessions/2026-12-04-hardening-review.md): research mapped to the code, review checklist, spot-check |
 
 Docs are updated in the same change as the code they describe (see
 [CONTRIBUTING.md](../CONTRIBUTING.md)).

@@ -61,8 +61,7 @@ Proof points to publish:
 ## Governance
 
 Neutral governance early makes Cigua easier to adopt than to compete with:
-- the CNCF Sandbox application (draft in
-  [cncf-sandbox-application.md](cncf-sandbox-application.md));
+- the CNCF Sandbox application;
 - the OCSF upstream proposal (ADR-0020);
 - offering the plugin contract to a neutral body;
 - at least two maintainer organizations before v1.0 (maturity plan Phase 14).

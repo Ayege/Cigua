@@ -107,9 +107,7 @@ do not. It misses a backdoor in an ONNX graph, which none of the three sees.
 
 Read it with its limits: 23 malicious files, most of them demonstrations
 and scanner tests; one kind of safe file; no commercial scanner; and Cigua's
-MCP and skill checks are not compared with any other tool yet. On Cigua's
-[own corpus](bench/reports/2026-12-19-scanner-comparison.md) the gap is
-wider (30, 11 and 6 of 30), which is expected of a corpus it was built to.
+MCP and skill checks are not compared with any other tool yet.
 
 On real projects, a [scan of 20 public repositories and models](bench/reports/2026-12-19-twenty-repositories.md)
 from well-known publishers passes all 20 and reports 11 unpinned MCP
