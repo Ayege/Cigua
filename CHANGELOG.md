@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (agent-config scanner beside other scanners, 2026-12-19)
+
+- [bench/reports/2026-12-19-agent-config-comparison.md](bench/reports/2026-12-19-agent-config-comparison.md): MCP configurations and agent skills scanned by Cigua, Cisco's skill-scanner and agent-audit. First score on outside samples: 2 of 24 malicious skills and 7 of 13 risky configurations at the gate, with no false alarm on 87 safe skills but one on Cisco's six. After the fixes below (a tuned score): 5 of 24 and 12 of 13, no false alarm.
+- **Behaviour change, CG-SC-004 and CG-SC-005.** An MCP configuration is reported high for a password inside a URL, a server given `/` or the home directory, auto-approval (`alwaysAllow`, `autoApprove`) of a tool that runs commands or deletes data, and a launch argument that is a plaintext HTTP URL to another host. Auto-approval of `*` is medium.
+- **Behaviour change, CG-SC-006.** A skill is reported for `base64 -D` piped to a shell (critical), and a skill script for pointing npm, yarn, pnpm or pip at another registry or installing an archive from a URL (high). A script that only writes `~/.npmrc` is no longer reported as reading credentials.
+
 ### Changed (outside-files report, 2026-12-19)
 
 - The TensorFlow graph check's false alarms are measured: 0 of 77 graph files of popular TensorFlow and Keras models flagged (`bench/reports/2026-12-19-outside-files.md`).

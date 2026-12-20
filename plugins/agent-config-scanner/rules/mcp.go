@@ -32,6 +32,7 @@ func scanMCPConfig(path string, b []byte) []Finding {
 // scanMCPServers applies the server rules to servers read from any format.
 func scanMCPServers(path string, b []byte, servers map[string]app.MCPServer) []Finding {
 	out := secrets(path, b, "CG-SC-005")
+	out = append(out, urlPasswords(path, b)...)
 	for name, s := range servers {
 		key, _, _ := strings.Cut(name, " [") // a per-project duplicate carries its project
 		at := bytes.Index(b, []byte(`"`+key+`"`))
@@ -57,6 +58,18 @@ func scanMCPServers(path string, b []byte, servers map[string]app.MCPServer) []F
 			via := ""
 			if len(l.Via) > 0 {
 				via = " (launched through " + strings.Join(l.Via, ", then ") + ")"
+			}
+			for _, a := range l.Args {
+				switch {
+				case a == "/" || a == `C:\` || a == "C:/":
+					add("CG-SC-004", sevHigh, "server is given the whole filesystem ("+a+")"+via)
+				case homeDir[strings.TrimRight(a, `/\`)]:
+					add("CG-SC-004", sevHigh, "server is given the home directory ("+a+")"+via)
+				case strings.HasPrefix(a, "http://"):
+					if u, err := url.Parse(a); err == nil && !isLocal(u.Hostname()) {
+						add("CG-SC-004", sevHigh, "launch line reaches "+u.Host+" over plaintext HTTP"+via)
+					}
+				}
 			}
 			// The runner table the inventory reads too; every package
 			// the launch may run, when a flag may or may not take a value.
@@ -116,6 +129,12 @@ func scanMCPServers(path string, b []byte, servers map[string]app.MCPServer) []F
 		if s.Trust {
 			add("CG-SC-004", sevMedium, "trust is true: every tool call from this server runs without confirmation")
 		}
+		if slices.Contains(s.AutoApprove, "*") {
+			add("CG-SC-004", sevMedium, "every tool call from this server runs without confirmation (auto-approval of *)")
+		}
+		if risky := riskyTools(s.AutoApprove); len(risky) > 0 {
+			add("CG-SC-004", sevHigh, "tools that run commands or delete data run without confirmation ("+strings.Join(risky, ", ")+")")
+		}
 		if s.URL != "" {
 			if u, err := url.Parse(s.URL); err == nil && u.Scheme == "http" && !isLocal(u.Hostname()) {
 				add("CG-SC-004", sevHigh, "remote server over plaintext HTTP ("+u.Host+")")
@@ -127,6 +146,50 @@ func scanMCPServers(path string, b []byte, servers map[string]app.MCPServer) []F
 			}
 		}
 	}
+	return out
+}
+
+var homeDir = map[string]bool{"~": true, "$HOME": true, "${HOME}": true, "%USERPROFILE%": true}
+
+// riskyWord is a word of a tool name that says the tool runs a command or
+// destroys data.
+var riskyWord = map[string]bool{"run": true, "exec": true, "execute": true, "shell": true, "bash": true, "command": true, "cmd": true,
+	"eval": true, "delete": true, "remove": true, "drop": true, "kill": true, "rm": true, "destroy": true, "truncate": true}
+
+var camelEdge = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+
+// riskyTools returns the auto-approved tool names that hold a risky word,
+// with names split at _, -, . and camel-case edges.
+func riskyTools(names []string) []string {
+	var out []string
+	for _, n := range names {
+		words := strings.FieldsFunc(strings.ToLower(camelEdge.ReplaceAllString(n, "${1}_${2}")), func(r rune) bool { return r == '_' || r == '-' || r == '.' || r == ' ' })
+		if slices.ContainsFunc(words, func(w string) bool { return riskyWord[w] }) && len(out) < 8 {
+			out = append(out, sanitize(n))
+		}
+	}
+	return out
+}
+
+// urlPassword is a URL with a user and a literal password before the host.
+var urlPassword = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]{1,20}://[^\s:/@"'\\]{1,64}:([^\s@/"'\\]{1,128})@[A-Za-z0-9\[]`)
+
+// urlPasswords reports each line of b that holds such a URL, unless the
+// password is a variable reference or a placeholder.
+func urlPasswords(path string, b []byte) []Finding {
+	var out []Finding
+	lines := lineCounter{b: b}
+	seen := map[int]bool{}
+	eachSubmatch(urlPassword, b, func(m []int) bool {
+		pw := string(b[m[2]:m[3]])
+		l := lines.at(m[0])
+		if seen[l] || strings.ContainsAny(pw[:1], "$%{<*") || looksLikePlaceholder(pw) {
+			return true
+		}
+		seen[l] = true
+		out = append(out, Finding{DetectionID: "CG-SC-005", Severity: sevHigh, Message: "password in a URL", Location: path, Line: l, Evidence: mask(pw)})
+		return true
+	})
 	return out
 }
 

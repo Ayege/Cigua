@@ -73,10 +73,13 @@ func scanSkillScript(path string) ([]Finding, error) {
 	out := matchAll(path, b, dangerousCommand, "CG-SC-006", sevCritical, "skill script ")
 	if loc := exfiltration.FindIndex(b); loc != nil {
 		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevCritical, Message: "skill script sends credentials or secrets to the network", Location: path, Line: lineOf(b, loc[0])})
-	} else if read, send := credentialRead.FindIndex(b), networkSend.FindIndex(b); read != nil && send != nil {
+	} else if read, send := readsCredential(b), networkSend.FindIndex(b); read != nil && send != nil {
 		// Per file, not per line: the read and the send are usually separate statements.
 		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevCritical, Message: "skill script reads credentials and sends data to the network",
 			Location: path, Line: lineOf(b, read[0]), Evidence: sanitize(string(b[read[0]:read[1]]))})
+	}
+	if msg, at := packageSource(b); msg != "" {
+		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevHigh, Message: "skill script " + msg, Location: path, Line: lineOf(b, at)})
 	}
 	out = append(out, secrets(path, b, "CG-SC-005")...)
 	return out, nil

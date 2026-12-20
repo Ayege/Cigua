@@ -155,7 +155,7 @@ func scanClaudeSettings(path string, b []byte) []Finding {
 				add(sevCritical, "hook command "+p.message, needle)
 			}
 		}
-		if exfiltration.Match(cb) || (credentialRead.Match(cb) && networkSend.Match(cb)) {
+		if exfiltration.Match(cb) || (readsCredential(cb) != nil && networkSend.Match(cb)) {
 			add(sevCritical, "hook command sends credentials or secrets to the network", needle)
 		}
 	}

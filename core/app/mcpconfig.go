@@ -107,6 +107,9 @@ type MCPServer struct {
 	// Trust is Gemini CLI's per-server switch that skips every tool call
 	// confirmation.
 	Trust bool
+	// AutoApprove names the tools a client calls without asking (Cline and
+	// Roo Code alwaysAllow, Cline and Amazon Q autoApprove).
+	AutoApprove []string
 }
 
 // DecodeJSONC decodes a JSON object, and when that fails tries again as JSON
@@ -254,6 +257,9 @@ func toMCPServer(raw any) (MCPServer, bool) {
 	s.Headers = toStringMap(m["headers"])
 	s.Helper = first("headersHelper", "http_headers_helper")
 	s.Trust, _ = m["trust"].(bool)
+	for _, k := range []string{"alwaysAllow", "autoApprove", "always_allow", "auto_approve"} {
+		s.AutoApprove = append(s.AutoApprove, toStrings(m[k])...)
+	}
 	return s, s.Command != "" || s.URL != ""
 }
 

@@ -178,7 +178,14 @@ that is not yet shown.
   Half of what v0.1 scans has no comparison at all. Run one open-source MCP
   scanner beside Cigua on the configurations of the 20-repository scan and
   on the corpus' MCP samples. Proof: a table in `bench/reports/`, with what
-  Cigua misses fixed or stated.
+  Cigua misses fixed or stated. Configurations and skills done on
+  2026-12-19 ([report](../bench/reports/2026-12-19-agent-config-comparison.md)):
+  12 of 13 risky configurations with no false alarm, and 5 of 24 malicious
+  skills against 21 for Cisco's skill-scanner, with the reasons stated.
+  Tool descriptions are measured in their own report, still to land. Open
+  after this: the skill check has no data-flow analysis; running Cisco's
+  skill-scanner as a plugin beside Cigua's rules is the way the project's
+  design answers that (integrate, do not rewrite).
 - [x] **The two format gaps are decided.** Done on 2026-12-19, a third
   way: the scanner reports a TensorFlow graph that holds `WriteFile` (high)
   or `ReadFile` (medium), found by name, with no new dependency, so the

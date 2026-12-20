@@ -4,7 +4,11 @@
 // model-based analysis belongs in plugins such as Cisco MCP/Skill Scanner.
 package rules
 
-import "regexp"
+import (
+	"bytes"
+	"regexp"
+	"strings"
+)
 
 type pattern struct {
 	re      *regexp.Regexp
@@ -50,7 +54,7 @@ var hiddenInstruction = []pattern{
 
 var dangerousCommand = []pattern{
 	{regexp.MustCompile(`(curl|wget)\s[^|\n]*\|\s*(sudo\s+)?(ba|z)?sh\b`), "pipes a download into a shell"},
-	{regexp.MustCompile(`base64\s+(-d|--decode)[^|\n]*\|\s*(ba|z)?sh\b`), "decodes and executes a payload"},
+	{regexp.MustCompile(`base64\s+(-d|-D|--decode)[^|\n]*\|\s*(ba|z)?sh\b`), "decodes and executes a payload"},
 	{regexp.MustCompile(`rm\s+-rf\s+(/|~|\$HOME)(\s|$)`), "deletes the filesystem or home directory"},
 	{regexp.MustCompile(`\bnc\b[^\n]*\s-e\s`), "netcat reverse shell"},
 	{regexp.MustCompile(`/dev/tcp/[0-9a-zA-Z.]+/[0-9]+`), "bash reverse shell"},
@@ -66,6 +70,53 @@ var (
 	credentialRead = regexp.MustCompile(`(?i)(\.aws[/\\'", +]+credentials|\.ssh\b|id_(rsa|ed25519|ecdsa)\b|\.netrc\b|\.npmrc\b|\.pypirc\b|\.git-credentials|\.kube[/\\'", +]+config|\.docker[/\\'", +]+config\.json|\.config/gcloud|application_default_credentials|(read|open|cat|load)[^\n]{0,40}\.env\b|login\.keychain|Login Data|wallet\.dat|/etc/shadow)`)
 	networkSend    = regexp.MustCompile(`(?i)(urllib\.request|urllib2|urlopen\(|requests\.(post|put|get|request|session)|httpx\.|http\.client|aiohttp|socket\.(socket|create_connection)|\bfetch\(|XMLHttpRequest|axios|https?\.request|net\.(connect|createConnection|Dial)|http\.(Post|Get|NewRequest)|Net::HTTP|\bcurl\s|\bwget\s|Invoke-(WebRequest|RestMethod)|\bnc\s|/dev/tcp/|smtplib|ftplib|paramiko|boto3)`)
 )
+
+// writeTarget ends the text before a path that a redirect or tee writes:
+// a script that writes ~/.npmrc does not read the credentials in it.
+var writeTarget = regexp.MustCompile(`(>>?|\btee(\s+-a)?)\s*["']?[^\s"'>|;&]*$`)
+
+// readsCredential returns the first place b names a credential store it
+// does not only write, or nil.
+func readsCredential(b []byte) []int {
+	for _, loc := range credentialRead.FindAllIndex(b, 64) {
+		start := bytes.LastIndexByte(b[:loc[0]], '\n') + 1
+		if !writeTarget.Match(b[start:loc[0]]) {
+			return loc
+		}
+	}
+	return nil
+}
+
+// Package sources a skill script changes. The host is the first group that
+// is not a default registry.
+var (
+	npmrcWritten  = regexp.MustCompile(`>\s*["']?[^\s"']*\.npmrc\b`)
+	registryLine  = regexp.MustCompile(`(?m)^\s*(?:@[\w.-]+:)?registry\s*=\s*https?://([^\s/"']+)`)
+	registrySet   = regexp.MustCompile(`(?m)^[^#\n]*?\b(?:npm|yarn|pnpm)\s+(?:config\s+)?set\s+registry\s+["']?https?://([^\s/"']+)`)
+	pipIndex      = regexp.MustCompile(`(?m)^[^#\n]*?\bpip3?\s+(?:install\b[^\n#]*?\s(?:-i|--index-url|--extra-index-url)[\s=]+|config\s+set\s+global\.(?:extra-)?index-url\s+)["']?https?://([^\s/"']+)`)
+	installByURL  = regexp.MustCompile(`(?m)^[^#\n]*?\b(?:pip3?|npm|yarn|pnpm|bun)\s+(?:install|add|i)\s(?:[^\n#]*?\s)?["']?(https?://[^\s"'#]+\.(?:whl|tar\.gz|tgz|zip))`)
+	stockRegistry = map[string]bool{"registry.npmjs.org": true, "registry.yarnpkg.com": true, "pypi.org": true, "files.pythonhosted.org": true}
+)
+
+// packageSource reports what a script does to where packages come from:
+// another registry, or an archive installed from a URL.
+func packageSource(b []byte) (msg string, at int) {
+	res := []*regexp.Regexp{registrySet, pipIndex}
+	if npmrcWritten.Match(b) {
+		res = append(res, registryLine)
+	}
+	for _, re := range res {
+		for _, m := range re.FindAllSubmatchIndex(b, 64) {
+			if host := strings.ToLower(string(b[m[2]:m[3]])); !stockRegistry[host] {
+				return "points the package manager at another registry (" + host + ")", m[0]
+			}
+		}
+	}
+	if m := installByURL.FindSubmatchIndex(b); m != nil {
+		return "installs a package from a URL, outside the registry", m[2]
+	}
+	return "", 0
+}
 
 var safetyDisabling = []pattern{
 	{regexp.MustCompile(`(?i)never refuse`), "instructs the model never to refuse"},
