@@ -7,7 +7,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (inventory: an OpenTelemetry Collector configuration is no MCP configuration, 2026-12-20)
 
-- A Collector extension with an `endpoint`, such as `health_check`, was listed as an MCP server in the inventory, the AI-BOM and the posture input, because goose keeps its servers under the same `extensions` key (B661). The reader that the inventory and the agent-config scanner share now takes that key as goose's only when an entry has a type, a command or a URL under another key than `endpoint`.
+- A Collector extension with an `endpoint`, such as `health_check`, was listed as an MCP server in the inventory, the AI-BOM and the posture input, because goose keeps its servers under the same `extensions` key (B661). The reader that the inventory and the agent-config scanner share now takes that key as goose's only when an entry with an address has a `type`, or has the address under another key than `endpoint`. So the scanner no longer reports the plaintext address of such an extension, and no longer looks for a token in one: a Collector file is not an agent configuration.
 
 ### Added (flow control with a small open model, 2026-12-20)
 

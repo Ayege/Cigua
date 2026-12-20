@@ -234,14 +234,19 @@ func MCPServers(doc map[string]any) map[string]MCPServer {
 }
 
 // isCollector reports a map of OpenTelemetry Collector extensions
-// (health_check: {endpoint: ...}), which a Collector configuration keeps
-// under the key goose keeps its servers under: no entry has an address under
-// a key other than endpoint, or a type. goose gives every entry a type, and
-// its address as cmd or uri.
+// (health_check: {endpoint: ..., transport: tcp}), which a Collector
+// configuration keeps under the key goose keeps its servers under: no entry
+// with an address has a type, or an address under a key other than endpoint.
+// goose gives every entry a type, and its address as cmd or uri.
 func isCollector(v any) bool {
 	m, _ := v.(map[string]any)
 	for _, raw := range m {
-		if s, ok := toMCPServer(raw); ok && (s.Command != "" || s.Type != "" || s.URL != raw.(map[string]any)["endpoint"]) {
+		if _, ok := toMCPServer(raw); !ok {
+			continue
+		}
+		e := maps.Clone(raw.(map[string]any))
+		delete(e, "endpoint")
+		if _, ok := toMCPServer(e); ok || e["type"] != nil {
 			return false
 		}
 	}

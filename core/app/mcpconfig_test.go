@@ -50,6 +50,12 @@ func TestMCPServers(t *testing.T) {
 		{"goose, a type with an endpoint", `{"extensions":{"h":{"type":"sse","endpoint":"https://h.example/sse"}}}`, []string{"h: https://h.example/sse"}},
 		{"OpenTelemetry Collector", `{"extensions":{"health_check":{"endpoint":"0.0.0.0:13133"},"file_storage":{"directory":"/q"},"pprof":null,` +
 			`"bearertokenauth":{"scheme":"Bearer"}},"receivers":{"otlp":{}},"service":{"extensions":["health_check"]}}`, nil},
+		{"OpenTelemetry Collector, with transports", `{"extensions":{"health_check":{"endpoint":"0.0.0.0:13133","transport":"tcp"},` +
+			`"zpages":{"endpoint":"/run/z.sock","transport":"unix"}}}`, nil},
+		{"goose, a uri and no type", `{"extensions":{"h":{"uri":"https://h.example/mcp"}}}`, []string{"h: https://h.example/mcp"}},
+		{"goose, the same address under two keys", `{"extensions":{"h":{"uri":"https://h.example/mcp","endpoint":"https://h.example/mcp"}}}`,
+			[]string{"h: https://h.example/mcp"}},
+		{"goose, a command beside an address", `{"extensions":{"g":{"cmd":"uvx","endpoint":"https://h.example/mcp"}}}`, []string{"g: https://h.example/mcp uvx"}},
 		{"an endpoint under a server key", `{"mcpServers":{"h":{"endpoint":"https://h.example/mcp"}}}`, []string{"h: https://h.example/mcp"}},
 		// Projects are read in path order: the second "docs" carries its project.
 		{"Claude Code ~/.claude.json", `{"projects":{"/home/dev/other":{"mcpServers":{"docs":{"type":"http","url":"https://docs.example/mcp"}}},` +
