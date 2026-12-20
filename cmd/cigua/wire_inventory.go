@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -124,10 +125,13 @@ func (f *invFlags) unreadNote(rep app.DiscoveryReport) string {
 	if files == "" {
 		return ""
 	}
-	if _, failed := rep.SourceErrors[(&inventory.AIBOM{}).Name()]; len(f.aiboms) > 0 && !failed {
-		return "note: of the models and model servers named only in code or deployment files, the list has those in the --aibom file; cigua does not read these itself: " + files
+	aibom := (&inventory.AIBOM{}).Name()
+	_, failed := rep.SourceErrors[aibom] // one bad file is an error, and the others are still read
+	read := !failed || slices.ContainsFunc(rep.Assets, func(a domain.Asset) bool { return strings.Contains(a.Source, aibom) })
+	if len(f.aiboms) > 0 && read {
+		return "note: of the models and servers named only in these files, the list has those in the --aibom files it read; cigua does not read these itself: " + files
 	}
-	return "note: models and model servers named only in code or deployment files are not listed, because cigua does not read them: " + files +
+	return "note: models and servers named only in these files are not listed, because cigua does not read them: " + files +
 		"; Cisco AI BOM reads such files, and --aibom adds its output"
 }
 

@@ -135,12 +135,14 @@ func TestFilesystemCountsWhatItDoesNotRead(t *testing.T) {
 		"Compose":         {map[string]string{"docker-compose.prod.yml": "services: {}\n", "compose.yaml": "services: {}\n", "podman-compose.yml": "", "compose-prod.yaml": "", "compose.md": "", "composer.json": "{}", "docker-composer.yaml": "a: b\n"}, []domain.UnreadInput{{Kind: "Compose files", Files: 4}}},
 		"counted once":    {map[string]string{"compose.yaml": manifest}, []domain.UnreadInput{{Kind: "Compose files", Files: 1}}},
 		"Modelfiles":      {map[string]string{"Modelfile": "FROM llama3\n", "Modelfile.chat": "", "x.modelfile": "", "modelfiles.txt": ""}, []domain.UnreadInput{{Kind: "Ollama Modelfiles", Files: 3}}},
-		"large YAML":      {map[string]string{"big.yaml": manifest + strings.Repeat("# x\n", maxMCPConfig/4), "big.json": strings.Repeat(" ", maxMCPConfig+1)}, []domain.UnreadInput{{Kind: "YAML files too large or not readable", Files: 1}}},
-		"manifest":        {map[string]string{"k/d.yaml": manifest, "k/second.yml": "# c\n---\n" + manifest}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 2}}},
-		"CRLF manifest":   {map[string]string{"d.yaml": "apiVersion: v1\r\nkind: Pod\r\n"}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 1}}},
-		"Helm template":   {map[string]string{"t/d.yaml": "{{- if .Values.on }}\n" + manifest + "{{- end }}\n"}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 1}}},
-		"other YAML":      {map[string]string{"a.yaml": "kind: x\n", "b.yaml": "apiVersion: v1\n", "c.yaml": "a:\n  apiVersion: v1\n  kind: Pod\n", "d.json": `{"apiVersion":"v1","kind":"Pod"}`}, nil},
-		"order of kinds":  {map[string]string{"a.yaml": manifest, "compose.yml": "", "Dockerfile": "", "z.go": ""}, []domain.UnreadInput{{Kind: "source code files", Files: 1}, {Kind: "Dockerfiles", Files: 1}, {Kind: "Compose files", Files: 1}, {Kind: "Kubernetes manifests", Files: 1}}},
+		"large YAML":      {map[string]string{"big.yaml": manifest + strings.Repeat("# x\n", maxMCPConfig/4), "big.json": strings.Repeat(" ", maxMCPConfig+1)}, []domain.UnreadInput{{Kind: "configuration files too large or not readable", Files: 1}}},
+		"large MCP config": {map[string]string{".claude.json": `{"mcpServers":{"db":{"command":"db-mcp"}},"history":"` + strings.Repeat("x", maxMCPConfig) + `"}`,
+			".codex/config.toml": strings.Repeat("# x\n", maxMCPConfig/4+1), "data/config.toml": strings.Repeat("# x\n", maxMCPConfig/4+1)}, []domain.UnreadInput{{Kind: "configuration files too large or not readable", Files: 2}}},
+		"manifest":       {map[string]string{"k/d.yaml": manifest, "k/second.yml": "# c\n---\n" + manifest}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 2}}},
+		"CRLF manifest":  {map[string]string{"d.yaml": "apiVersion: v1\r\nkind: Pod\r\n"}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 1}}},
+		"Helm template":  {map[string]string{"t/d.yaml": "{{- if .Values.on }}\n" + manifest + "{{- end }}\n"}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 1}}},
+		"other YAML":     {map[string]string{"a.yaml": "kind: x\n", "b.yaml": "apiVersion: v1\n", "c.yaml": "a:\n  apiVersion: v1\n  kind: Pod\n", "d.json": `{"apiVersion":"v1","kind":"Pod"}`}, nil},
+		"order of kinds": {map[string]string{"a.yaml": manifest, "compose.yml": "", "Dockerfile": "", "z.go": ""}, []domain.UnreadInput{{Kind: "source code files", Files: 1}, {Kind: "Dockerfiles", Files: 1}, {Kind: "Compose files", Files: 1}, {Kind: "Kubernetes manifests", Files: 1}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
@@ -158,6 +160,24 @@ func TestFilesystemCountsWhatItDoesNotRead(t *testing.T) {
 				t.Errorf("unread %v (%v), want %v", got, err, tc.want)
 			}
 		})
+	}
+}
+
+// A file the source would read and cannot is counted, whatever its format.
+func TestFilesystemCountsAConfigurationItCannotOpen(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{".mcp.json", "requirements.txt", "conf.yaml", "data.json"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("x"), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.ReadFile(filepath.Join(root, ".mcp.json")); err == nil {
+		t.Skip("this user can read a file with mode 000")
+	}
+	watch := []domain.PackageRef{{Ecosystem: "PyPI", Name: "openai"}}
+	_, got, err := (&Filesystem{Root: root, Watch: watch}).DiscoverPartial(context.Background())
+	if want := []domain.UnreadInput{{Kind: "configuration files too large or not readable", Files: 3}}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("unread %v (%v), want %v", got, err, want)
 	}
 }
 

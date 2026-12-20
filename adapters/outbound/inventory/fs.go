@@ -111,15 +111,18 @@ func (f *Filesystem) DiscoverPartial(ctx context.Context) ([]domain.Asset, []dom
 		case strings.HasSuffix(base, ".prompt") || strings.HasSuffix(base, ".prompt.md"):
 			out = append(out, domain.Asset{Kind: domain.AssetPrompt, Name: d.Name(), Location: rel})
 		case len(watch) > 0 && isManifest(base):
-			out = append(out, packageAssets(p, rel, base, watch)...)
+			pkgs, read := packageAssets(p, rel, base, watch)
+			if out = append(out, pkgs...); !read && d.Type().IsRegular() {
+				unread[unreadConfig]++
+			}
 		case mcpCandidate(p, ext):
 			b := readConfig(p, d)
 			out = append(out, mcpServers(p, rel, b)...)
 			switch {
-			case !isYAML(ext) || isCompose(base, ext) || !d.Type().IsRegular():
-			case b == nil:
-				unread[unreadYAML]++
-			case isKubernetesManifest(b):
+			case isCompose(base, ext) || !d.Type().IsRegular():
+			case b == nil && (isYAML(ext) || isClientConfig(p, base)): // other JSON and TOML over the limit is data
+				unread[unreadConfig]++
+			case isYAML(ext) && isKubernetesManifest(b):
 				unread[unreadManifests]++
 			}
 		}
@@ -143,7 +146,7 @@ func (f *Filesystem) DiscoverPartial(ctx context.Context) ([]domain.Asset, []dom
 		}
 	}
 	var left []domain.UnreadInput
-	for _, k := range []string{unreadSource, unreadDockerfiles, unreadCompose, unreadModelfiles, unreadManifests, unreadYAML} {
+	for _, k := range []string{unreadSource, unreadDockerfiles, unreadCompose, unreadModelfiles, unreadManifests, unreadConfig} {
 		if unread[k] > 0 {
 			left = append(left, domain.UnreadInput{Kind: k, Files: unread[k]})
 		}
@@ -159,7 +162,7 @@ const (
 	unreadCompose     = "Compose files"
 	unreadModelfiles  = "Ollama Modelfiles"
 	unreadManifests   = "Kubernetes manifests"
-	unreadYAML        = "YAML files too large or not readable"
+	unreadConfig      = "configuration files too large or not readable"
 )
 
 var sourceExt = map[string]bool{
@@ -254,6 +257,14 @@ func mcpCandidate(p, ext string) bool {
 		return true
 	}
 	return app.IsMCPConfigName(p)
+}
+
+// isClientConfig reports an MCP client configuration by its name alone, for a
+// file whose content was not read: the scanner's names, and the two files that
+// are otherwise recognised by content, ~/.claude.json and Codex's config.toml.
+func isClientConfig(p, base string) bool {
+	return app.IsMCPConfigName(p) || base == ".claude.json" ||
+		base == "config.toml" && filepath.Base(filepath.Dir(p)) == ".codex"
 }
 
 // readConfig returns a configuration file's content, or nil when it is not a

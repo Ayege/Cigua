@@ -92,6 +92,10 @@ func TestScorecardsRedTeamAIBOM(t *testing.T) {
 	if bev, _, err := AIBOM(now, short); err != nil || bev.Detail != "CycloneDX AI-BOM with 1 component(s); its inventory did not read: Dockerfiles (1)" {
 		t.Fatalf("aibom that says what was not read: %+v %v", bev, err)
 	}
+	hostile := write(t, dir, "hostile.json", `{"bomFormat":"CycloneDX","metadata":{"properties":[{"name":"cigua:not_read","value":"<img src=x>\u001b[2J`+strings.Repeat("a", 2000)+`"}]}}`)
+	if bev, _, err := AIBOM(now, hostile); err != nil || len(bev.Detail) > 700 || strings.ContainsAny(bev.Detail, "<>[\x1b") {
+		t.Fatalf("text of a BOM must be cut and cleaned before a report repeats it: %+v %v", bev, err)
+	}
 	if _, _, err := AIBOM(now, rt); err == nil {
 		t.Fatal("a non-CycloneDX file must be rejected")
 	}

@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"sigs.k8s.io/yaml"
 
@@ -364,10 +365,28 @@ func AIBOM(now time.Time, path string) (domain.Evidence, []domain.CardComponent,
 	}
 	for _, p := range f.Metadata.Properties {
 		if p.Name == propNotRead {
-			e.Detail += "; its inventory did not read: " + p.Value
+			e.Detail += "; its inventory did not read: " + printable(p.Value)
 		}
 	}
 	return e, comps, nil
+}
+
+// maxBOMText bounds the text of a BOM that a report repeats.
+const maxBOMText = 512
+
+// printable cuts text from a file someone else may have written and drops its
+// control, format and markup characters, so it cannot flood a report, rewrite
+// a terminal line or add HTML to Markdown.
+func printable(s string) string {
+	if len(s) > maxBOMText {
+		s = s[:maxBOMText] + "..."
+	}
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf) || r == unicode.ReplacementChar || strings.ContainsRune("<>[]`", r) {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 var docSep = regexp.MustCompile(`(?m)^---\s*$`)

@@ -31,7 +31,8 @@ AI-BOM carries the same statement, because it travels without the terminal:
 its `compositions` entry is `unknown` for the BOM's subject, because those
 files may name a model or may not, and the metadata property `cigua:not_read`
 names them. A source that failed, for example on a path that does not exist,
-is named there too. `cigua compliance report --bom` repeats the statement. A
+is named there too. `cigua compliance report --bom` repeats the statement in
+the OSCAL results (`assessment-results.json`). A
 BOM without that entry makes no statement; it does not claim to be complete.
 
 A directory that cannot be read does not stop the source: the rest of the tree
@@ -39,8 +40,10 @@ is listed, and the source reports the error.
 
 The count goes by file name for code, Dockerfiles, Compose files and Ollama
 Modelfiles, and by a top-level `apiVersion` and `kind` for manifests in YAML.
-A YAML file over 5 MiB, or one that cannot be read, is counted as that. Not
-counted, although they can name a model:
+A YAML file or an MCP client configuration over 5 MiB (a `~/.claude.json` with a
+long history can be), and one that cannot be read, is counted as that, and so
+is a dependency manifest that cannot be read. Not counted, although they can
+name a model:
 
 - dependency trees (`node_modules`, `vendor`, virtual environments), which
   are skipped, and symbolic links, which are not followed;
@@ -52,7 +55,7 @@ counted, although they can name a model:
 A file under two `--path` values is counted twice. The inventory page of
 `cigua ui` does not show the note. For the models in code, run Cisco AI BOM
 and add its output with `--aibom`; the note then says that the list has the
-models that file names.
+models of the files it read.
 
 ### AI-BOM files and merging sources
 

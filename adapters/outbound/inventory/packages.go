@@ -176,17 +176,18 @@ func tomlLockPackages(b []byte) []domain.PackageRef {
 	return out
 }
 
-// packageAssets reads one manifest and returns its watchlisted packages.
-func packageAssets(p, rel, base string, watch map[string]bool) []domain.Asset {
+// packageAssets returns the watchlisted packages of one manifest, and whether
+// the file could be read.
+func packageAssets(p, rel, base string, watch map[string]bool) ([]domain.Asset, bool) {
 	b, err := os.ReadFile(p) // #nosec G304 -- inventory of the user's tree
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	var out []domain.Asset
 	for _, pkg := range manifestPackages(base, b, watch) {
 		out = append(out, packageAsset(rel, pkg))
 	}
-	return out
+	return out, true
 }
 
 // packageAsset builds the inventory asset for a declared dependency.

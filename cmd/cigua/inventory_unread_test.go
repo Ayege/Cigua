@@ -106,6 +106,10 @@ func TestInventoryUnreadNoteAcrossSources(t *testing.T) {
 	if strings.Contains(stderr, "are not listed") || strings.Contains(stderr, "adds its output") || !strings.Contains(stderr, "the list has those in the --aibom file") {
 		t.Errorf("--aibom was read, yet the note says its models are not listed or asks for it:\n%s", stderr)
 	}
+	_, _, stderr = runCLISplit(t, "inventory", "--path", a, "--aibom", aibom, "--aibom", filepath.Join(a, "missing.json"), "--intel-dir", filepath.Join(a, "none"))
+	if !strings.Contains(stderr, "warning: source aibom") || strings.Contains(stderr, "are not listed") {
+		t.Errorf("one of two --aibom files was read, yet the note says its models are not listed:\n%s", stderr)
+	}
 	_, _, stderr = runCLISplit(t, "inventory", "--path", a, "--aibom", filepath.Join(a, "missing.json"), "--intel-dir", filepath.Join(a, "none"))
 	if !strings.Contains(stderr, "warning: source aibom") || !strings.Contains(stderr, "are not listed") {
 		t.Errorf("the --aibom file could not be read, so the note must say that the models are not listed:\n%s", stderr)

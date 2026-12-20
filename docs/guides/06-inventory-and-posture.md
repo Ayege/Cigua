@@ -40,7 +40,7 @@ model       classifier.pkl  models/classifier.pkl   filesystem  []
 prompt      support.prompt  prompts/support.prompt  filesystem  []
 skill       pdf-helper      skills/pdf-helper       filesystem  [trust=unknown]
 8 assets
-note: models and model servers named only in code or deployment files are not listed, because cigua does not read them: source code files (1); Cisco AI BOM reads such files, and --aibom adds its output
+note: models and servers named only in these files are not listed, because cigua does not read them: source code files (1); Cisco AI BOM reads such files, and --aibom adds its output
 ```
 
 Cigua reads MCP client configs (Claude, Cursor, VS Code), model files,
@@ -124,7 +124,7 @@ medium    CG-POS-007  skills/pdf-helper      posture  agent skill pdf-helper is 
 
 8 assets, 4 posture findings
 note: no threat-intel cache; run `cigua intel sync` to check AI packages and MCP servers for known vulnerabilities
-note: models and model servers named only in code or deployment files are not listed, because cigua does not read them: source code files (1); Cisco AI BOM reads such files, and --aibom adds its output
+note: models and servers named only in these files are not listed, because cigua does not read them: source code files (1); Cisco AI BOM reads such files, and --aibom adds its output
 ```
 
 Each finding names a rule (`CG-POS-*`), the asset, and what is wrong. The
