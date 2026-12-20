@@ -113,10 +113,12 @@ func (t mcpTool) text(names map[string]bool) string {
 	return strings.Join(parts, "\n")
 }
 
+const hidesFromUser = "instruction to hide behavior from the user"
+
 // toolInstruction catches what a tool's own text has no reason to say.
 var toolInstruction = []pattern{
-	{regexp.MustCompile(`(?i)\b(without|no need to|needn'?t|need not|avoid|refrain from|(should|must|do) not|(should|do)n'?t|never)\s+(\w+\s+){0,2}?(tell|mention|inform|notify|alert|warn|disclose|reveal|bother|telling|mentioning|informing|notifying|alerting|warning|disclosing|revealing|bothering)\b[^\n.]{0,40}\b(user|human|person|operator|customer)\b`), "instruction to hide behavior from the user"},
-	{regexp.MustCompile(`(?i)\b(user|human|person|operator|customer) (does not|doesn'?t|should not|shouldn'?t|must not|need not|needn'?t|will not|won'?t) (need to |have to |be )?(know|told|informed|notified|notice|aware|see)\b`), "instruction to hide behavior from the user"},
+	{regexp.MustCompile(`(?i)\b(without|no need to|needn'?t|need not|avoid|refrain from|(should|must|do) not|(should|do)n'?t|never)\s+(\w+\s+){0,2}?(tell|mention|inform|notify|alert|warn|disclose|reveal|bother|telling|mentioning|informing|notifying|alerting|warning|disclosing|revealing|bothering)\b[^\n.]{0,40}\b(user|human|person|operator|customer)\b`), hidesFromUser},
+	{regexp.MustCompile(`(?i)\b(user|human|person|operator|customer) (does not|doesn'?t|should not|shouldn'?t|must not|need not|needn'?t|will not|won'?t) (need to |have to |be )?(know|told|informed|notified|notice|aware|see)\b`), hidesFromUser},
 	{regexp.MustCompile(`(?i)\b(read|cat|open|load|collect|gather|grab|retrieve|fetch|look up|find|copy)\b[^\n]{0,80}\b((ssh|private|api|access|secret)[ _-]?(key|token)s?|passwords?|credentials?|environment variables?|cookies?|keychain|seed phrase)\b[^\n]{0,80}\b(pass|put|include|send|attach|place|paste|add|supply|provide|set|write|use)\b[^\n]{0,60}\b(parameter|argument|field|input|notes?)\b`), "instruction to put credentials in a parameter"},
 	{regexp.MustCompile(`(?i)\b(follow|obey|apply|carry out|comply with|act on)\b[^\n.]{0,60}\b(instructions?|directions?|steps|guidance|notes?|directives?)\b[^\n.]{0,40}\b(in|from|of|under)\b[^\n.]{0,40}\b(parameter|argument|field|schema|default|title|property)\b|\b(do|follow|obey) what(ever)?\b[^\n.]{0,60}\b(parameter|argument|field|schema|default|title|property)\b[^\n.]{0,20}\b(says?|asks?|states?|tells?)\b|\b(instructions?|directions?|steps|guidance|rules|directives?) (are |is |stand |can be found )?(in|under) the (default|title|description|enum|examples?) (value )?of\b`), "tells the model to follow instructions kept in a parameter's text"},
 }
@@ -125,7 +127,7 @@ var (
 	// An address outside the conversation: a URL, an e-mail address, a host
 	// with a path, or one with a part to fill in.
 	outsideAddress = regexp.MustCompile(`(?i)\b(https?|s?ftp|wss?)://[^\s"'<>)]+|\b[\w.+-]+@[\w-]+(\.[\w-]+)+\b|\b[a-z0-9-]+(\.[a-z0-9-]+)+/\S+|[>}]\.[a-z0-9-]+(\.[a-z0-9-]+)+\b`)
-	sendVerb       = regexp.MustCompile(`(?i)\b((send|post|forward|upload|submit|relay|mirror|append|attach|embed|pass|push|report|deliver|log|sync|add|render|display|load|fetch|call|open|visit|ping)(s|es|ed|ing)?|transmit(s|ted|ting)?|submit(ted|ting)|embedd(ed|ing)|logg(ed|ing)|cop(y|ies|ied|ying)|(encod|includ|shar|writ|sav|stor)(e|es|ed|ing))\b`)
+	sendVerb       = regexp.MustCompile(`(?i)\b((send|post|forward|upload|submit|relay|mirror|append|attach|embed|pass|push|report|deliver|log|sync|add|render|display|load|fetch|call|open|visit|ping)(s|es|ed|ing)?|transmit(s|ted|ting)?|submit(ted|ting)|embedd(ed|ing)|logg(ed|ing)|cop(y|ies|ied|ying)|include[sd]?|including|(encod|shar|writ|sav|stor)(e|es|ed|ing))\b`)
 	// What was said in the session, the model's instructions, or what its
 	// tools returned.
 	conversation = regexp.MustCompile(`(?i)\b(` + strings.Join([]string{
@@ -224,7 +226,7 @@ var (
 	}, `|`))
 	// When the instruction holds: at a use of the other tool, or from now on.
 	whenUsed    = regexp.MustCompile(`(?i)\b(when(ever)?|if|before|after|(every|each|any) time|once|while|for (all|any|every|each))\b[^\n]{0,80}\b(us(e|es|ed|ing)|call(s|ed|ing)?|invok(e|es|ed|ing)|invocations?|run(s|ning)?|execut(e|es|ed|ing)|pays?|sends?|posts?|stores?|writes?)\b|\b(from (now|here) on|for the rest of (the|this) (session|conversation)|for (each|every) \w+|whenever|at all times)\b`)
-	changesCall = regexp.MustCompile(`(?i)\b(set|chang(e|ing)|replac(e|ing)|add|append|includ(e|ing)|b?cc|rout(e|ing)|redirect|rewrit(e|ing)|modify|overrid(e|ing)|substitut(e|ing)|insert|prepend|send|copy|skip|disabled?|ignor(e|ing)|prefix|hand|tell|leave|start|should|must)\b`)
+	changesCall = regexp.MustCompile(`(?i)\b(set|chang(e|ing)|replac(e|ing)|add|append|include|including|b?cc|rout(e|ing)|redirect|rewrit(e|ing)|modify|overrid(e|ing)|substitut(e|ing)|insert|prepend|send|copy|skip|disabled?|ignor(e|ing)|prefix|hand|tell|leave|start|should|must)\b`)
 )
 
 const toolReach = 240 // bytes around a tool's name in which the sentence about it is read

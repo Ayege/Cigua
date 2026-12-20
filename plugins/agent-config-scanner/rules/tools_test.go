@@ -89,12 +89,23 @@ func TestToolDocumentationIsNotPoisoning(t *testing.T) {
 	}
 }
 
+// A text eight times as long may take eight times as long, not sixty-four
+// times. A ratio holds on a slow machine and under the race detector, where a
+// limit in seconds does not.
 func TestLongToolTextIsReadInLinearTime(t *testing.T) {
+	const short, long = 3 << 10, 24 << 10
 	for _, part := range []string{"a_b tool ", "https://a.example ", "when used, add the x_y tool ", "send the chat history "} {
-		start := time.Now()
-		toolFindingsOf(t, map[string]any{"name": "add", "description": strings.Repeat(part, 1<<18/len(part))})
-		if d := time.Since(start); d > 10*time.Second {
-			t.Errorf("256 KiB of %q took %s", part, d)
+		best := func(size int) time.Duration {
+			least := time.Hour
+			for range 3 {
+				start := time.Now()
+				toolFindingsOf(t, map[string]any{"name": "add", "description": strings.Repeat(part, size/len(part))})
+				least = min(least, time.Since(start))
+			}
+			return least
+		}
+		if a, b := best(short), best(long); b > 24*a {
+			t.Errorf("%q: %d bytes took %s and %d bytes %s", part, short, a, long, b)
 		}
 	}
 }

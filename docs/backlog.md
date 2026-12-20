@@ -182,7 +182,10 @@ that is not yet shown.
   2026-12-19 ([report](../bench/reports/2026-12-19-agent-config-comparison.md)):
   12 of 13 risky configurations with no false alarm, and 5 of 24 malicious
   skills against 21 for Cisco's skill-scanner, with the reasons stated.
-  Tool descriptions are measured in their own report, still to land. Open
+  Tool descriptions done the same day
+  ([report](../bench/reports/2026-12-19-mcp-tool-descriptions.md)): 72% of a
+  public benchmark's poisoned servers at 98% precision against 63% for
+  Cisco's rules, and 3 of 49 freely worded attacks against 1. Open
   after this: the skill check has no data-flow analysis; running Cisco's
   skill-scanner as a plugin beside Cigua's rules is the way the project's
   design answers that (integrate, do not rewrite).
