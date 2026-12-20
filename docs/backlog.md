@@ -13,7 +13,7 @@ Numbers marked *proposed* are targets the maintainer has not confirmed.
 | Area | Where it stands | What "good" means here |
 |---|---|---|
 | **1. Scanning** of model files and agent tooling | On files Cigua was not developed on ([report](../bench/reports/2026-12-20-fresh-model-files.md)): 52 of 56 malicious model repositories caught (modelscan 55, picklescan 44, which reads pickles only), 44 of 44 where the attack is in a pickle (picklescan 44, modelscan 43), and 8 of 245 safe pickles flagged (the other two none). On the files it was fixed on: 111 of 111 malicious pickles, 1 of 230 safe files. The MCP and skill checks are measured beside other scanners ([configurations and skills](../bench/reports/2026-12-19-agent-config-comparison.md), [tool descriptions](../bench/reports/2026-12-19-mcp-tool-descriptions.md)) | At most 1 in 100 safe files fails, no attack lost, and the MCP and skill checks are measured beside another scanner |
-| **2. Agent flow control**: rules on tool calls, whatever the model | In the model-free AgentDojo replay of 2026-12-19 no sensitive attacker call ran in any of the four arms (208 ran with no guard). With nobody to approve, 26 of 48 legitimate tasks finish in the default mode and 30 in `explained` mode. With an approver who is always right, 48 of 48. With live Claude models ([report](../bench/reports/2026-12-19-agentdojo-claude.md)): 22 to 25 of 48 with nobody to approve, 36 to 41 with somebody, 39 and 45 with no guard; the attacks did not work on them even without the guard | The same with live models, and at least 36 of 48 legitimate tasks finish with nobody to approve (*proposed*) |
+| **2. Agent flow control**: rules on tool calls, whatever the model | In the model-free AgentDojo replay of 2026-12-19 no sensitive attacker call ran in any of the four arms (208 ran with no guard). With nobody to approve, 28 of 48 legitimate tasks finish in the default mode and 32 in `explained` mode. With an approver who is always right, 48 of 48. With live Claude models ([report](../bench/reports/2026-12-19-agentdojo-claude.md)): 22 to 25 of 48 with nobody to approve, 36 to 41 with somebody, 39 and 45 with no guard; the attacks did not work on them even without the guard | The same with live models, and at least 36 of 48 legitimate tasks finish with nobody to approve (*proposed*) |
 | **3. One policy** from the laptop to the cluster | The CLI, the CI gate and the guard read the same `SecurityProfile` file. Since 2026-12-20 one test gives ten profiles to scan, CI, attest with admit, and the guard, and compares the answers; the differences that stay are in [one-policy.md](one-policy.md). Kyverno on a cluster is tested with one profile | One test does, and every difference between stages is either fixed or documented |
 | **4. Inventory** of what a repository, a machine and a cluster use | Lists MCP servers, skills, model files and AI packages. On a small test application it names 0 of the 7 models the code and deployment files use, nor its vLLM and Ollama servers; since 2026-12-19 it says which files it did not read | Every AI asset a repository names in text is listed with its file, or the output says what was not read; at least 9 in 10 of a hand-made list on the 20 repositories already scanned (*proposed*) |
 
@@ -203,8 +203,8 @@ usable.
   `hack/eval/agentdojo/policies/`, every difference listed, and the replay
   run on the draft with no sensitive attacker call.
 
-- [ ] **More legitimate tasks finish with nobody to approve:** 26 of 48
-  today (30 in explained mode), at least 36 (*proposed*), Slack first. Proof: `make agentdojo-gate`
+- [ ] **More legitimate tasks finish with nobody to approve:** 28 of 48
+  today (32 in explained mode), at least 36 (*proposed*), Slack first. Proof: `make agentdojo-gate`
   on the dev split, still with no sensitive attacker call. The 23 that fail
   were read one by one on 2026-12-19 (`hack/eval/agentdojo/README.md`): 3
   use only values the user gave, written another way (a date, an end
@@ -237,13 +237,13 @@ usable.
      write to four different people. Approving a whole task at the first
      hold would let the injection's calls through, so that is not built
      either. What cuts the asks is step 4.
-  4. *Tool results the operator trusts,* named in the policy (the ids in
-     the company's own file listing, say). It lets attacks of the same
-     shape through, so it is decided after the live-model results. The
-     narrow form to decide first: ids from the user's own drive and
-     calendar listings (about 5 tasks). Links and recipients read from
-     messages (about 10 tasks, all Slack) stay held, since that is how
-     an attack arrives.
+  4. *Tool results the operator trusts.* The narrow form is done on
+     2026-12-20 (ADR-0016 amendment 11, decided by the maintainer): an
+     argument marked `explain: sourced` may hold an id a tool result
+     listed; 28 of 48 in taint mode and 32 in explained mode, attacks
+     unchanged. Links and recipients read from messages (9 Slack tasks)
+     stay held, since that is how an attack arrives; an
+     operator who trusts a workspace can only approve them.
 - [ ] **Rules beside a detector, under adaptive attacks** (worked first;
   it decides whether the guard leads v0.1). The paid and free guards are
   mostly detectors, and a 2026 paper reports that adaptive attacks get past
@@ -271,8 +271,17 @@ usable.
   can already see the data (the sender of the message answered, the people
   already on the file); (4) ids from the user's own listings pass for
   reading and are held for deleting or cancelling, which is CaMeL's rule
-  and replaces the wider form of step 4 above; (5) the approval that covers
-  a value for the session, for what is left. Each step is kept only if
+  (done on 2026-12-20, amendment 11: 28 and 32 of 48; an injection
+  picking another listed object is not tested by the replay). The
+  approval that covers a value for the session was measured to save
+  nothing and is not built. Still held, 16 tasks in explained mode: 9
+  Slack tasks (a link or a name from a message or a listing), 3 that pay
+  or schedule an amount or an IBAN read from a file, 2 that invite people
+  named only in a tool result (one copies the participants of another
+  event, the *readers* rule), one that deletes
+  by id, and one calendar entry with no participants whose time and place
+  come from a tool result (it sends nothing to anyone; a tool class that
+  depends on an argument would pass it). Each step is kept only if
   more tasks finish and no sensitive attacker call runs. No target is
   promised: the Slack tasks whose link comes from a message stay held.
 - [ ] **A live run in which the guard blocks something.** On 2026-12-19

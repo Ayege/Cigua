@@ -189,6 +189,21 @@ the arguments that pick an amount, a date or an object of a privileged
 tool, when prose arguments keep the whole policy in taint mode. A rule that
 requires an argument wins over one that exempts it.
 
+An argument that picks one of the user's own objects usually holds an id
+that only a tool result gives (the event to add a participant to, the file
+to share). `explain: sourced` lets that argument hold a value from content
+the session read, in both match modes, and still holds a value that is in
+no content (ADR-0016 amendment 11):
+
+```yaml
+allow:
+  - {server: "*", tool: "share_file", args: {file_id: {explain: sourced}, permission: {enum: [r, rw]}}}
+```
+
+Untrusted content can then pick which object the call acts on, though not
+the call's other arguments. Do not set it on a tool that deletes or
+cancels.
+
 ```yaml
 flow: {mode: approve}
 allow:

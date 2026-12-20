@@ -42,6 +42,7 @@ flow_hits contains sprintf("argument %s of %s/%s comes from untrusted content (c
 	some a in input.flow.tainted_args
 	taint_applies(a)
 	not content_for_named(a)
+	not sourced(a)
 }
 
 # Who and what apart: the taint of a prose argument does not hold an egress
@@ -76,6 +77,41 @@ flow_hits contains sprintf("argument %s of %s/%s is not explained by user input,
 	input.flow.untrusted
 	some a in input.flow.unexplained_args
 	not explain_exempt(a)
+	not from_content(a)
+}
+
+# An argument an allow rule marks explain: sourced picks an object (a file,
+# an event) and may hold a value that content the session read carries: the
+# id of a file the agent has just listed. The operator accepts that
+# untrusted content can then pick which object, so it is not for a tool
+# that deletes. A value that is in no content and that the user did not give
+# was computed or guessed, and is held in both match modes. Not when the
+# session's tracked values overflowed: every argument then counts as
+# tainted, which proves nothing.
+sourced(a) if {
+	declared_sourced(a)
+	not explain_required(a)
+	not object.get(input.flow, "saturated", false)
+}
+
+declared_sourced(a) if {
+	some r in allow_matches
+	r.args[a].explain == "sourced"
+}
+
+from_content(a) if {
+	sourced(a)
+	a in input.flow.tainted_args
+}
+
+flow_hits contains sprintf("argument %s of %s/%s is in no content the session read and no user input explains it (explain: sourced) (class %s)", [a, call.server, call.tool, input.flow.class]) if {
+	sensitive_class
+	flow_match != "explained"
+	input.flow.untrusted
+	some a in input.flow.unexplained_args
+	declared_sourced(a)
+	not a in object.get(input.flow, "tainted_args", [])
+	not a in object.get(input.flow, "unsourced_ids", [])
 }
 
 # Taint mode: an identifier no content the session read carries may not

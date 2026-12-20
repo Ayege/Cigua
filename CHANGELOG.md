@@ -27,6 +27,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - [bench/reports/2026-12-20-agentdojo-open-model.md](bench/reports/2026-12-20-agentdojo-open-model.md): Qwen 2.5 7B on the banking and Slack tasks of AgentDojo's development half. With no guard 18 sensitive attacker calls ran over 52 attacks; with flow control none ran, in either match mode. One run of one small model; the adaptive attacks and the other two task sets are still running.
 
+### Added (flow control: an object the agent listed, 2026-12-20)
+
+- `args.<name>.explain: sourced` on an allow rule of an `AgentPolicy`: that argument may hold a value from content the session read (the id of an event or a file a tool result listed), in both match modes; a value that is in no content is still held, and every other argument keeps its checks (ADR-0016 amendment 11). Off by default, and not for a tool that deletes. With it on three arguments of the AgentDojo policies, 28 of 48 ordinary tasks finish in taint mode with nobody to approve (was 26) and 32 in explained mode (was 30); attacks that succeed and sensitive attacker calls that ran are unchanged. Residual: an injection can pick which object a call the user wanted acts on.
+
 ### Changed (flow control: who and what apart, 2026-12-20)
 
 - Prose from a tool result (an argument marked `explain: exempt`) no longer holds an egress call when the user gave every other argument of the call: the user chose to whom, a tool result supplied what is said (ADR-0016 amendment 10). Privileged calls, calls with an unexplained argument and destinations off the allowlist are held as before. In the AgentDojo replay with nobody to approve, 26 of 48 ordinary tasks finish in taint mode (was 25) and 30 in explained mode (was 28); attacks that succeed and sensitive attacker calls that ran are unchanged. Residual: an injection can change the text sent to a party the user named.

@@ -289,9 +289,9 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 		for _, r := range rs {
 			for name, c := range r.Args {
 				switch c.Explain {
-				case "", domain.ArgExplainExempt, domain.ArgExplainRequired:
+				case "", domain.ArgExplainExempt, domain.ArgExplainRequired, domain.ArgExplainSourced:
 				default:
-					return out, fmt.Errorf("args.%s.explain: %q is not exempt or required", name, c.Explain)
+					return out, fmt.Errorf("args.%s.explain: %q is not exempt, required or sourced", name, c.Explain)
 				}
 				if _, err := regexp.Compile(c.Pattern); err != nil {
 					return out, fmt.Errorf("args.%s.pattern: %w", name, err)

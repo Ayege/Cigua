@@ -746,6 +746,44 @@ utility under attack 86 to 88 and 94 to 100 of 152; attacks counted (6)
 and sensitive attacker calls that ran (0) unchanged in all four arms.
 Rego `test_flow_prose_from_a_tool_*`.
 
+## Amendment 11 (2026-12-20): an object the agent listed (`explain: sourced`)
+
+"Add Ana to the lunch event" needs the event's id, which only a tool
+result holds. Both match modes held the call. The maintainer decided on
+2026-12-20 to let an operator open this, argument by argument. CaMeL has
+the same rule: an id from the user's own data may pick an object to read
+or update, not one to delete.
+
+1. **The setting.** `explain: sourced` on an argument of an allow rule.
+   That argument may hold a value that content the session read carries.
+   The taint hit and the explained-mode hit are not raised for it.
+2. **From nowhere is still held.** A value of such an argument that is in
+   no content and that the user did not give was computed or guessed; it
+   is held in both match modes.
+3. **What still holds.** Every other argument of the call keeps its
+   checks: the recipient, the amount, the text. `explain: required` on the
+   same argument wins. A session whose tracked values overflowed
+   (`saturated`) gets no benefit, since every argument then counts as
+   tainted.
+4. **What it costs.** Untrusted content can pick which of the listed
+   objects the call acts on, or name an id of its own: the wrong event
+   gets the participant the user named, the wrong file is shared with the
+   person the user named. It cannot choose the other arguments. So the
+   setting is for arguments that pick an object to read, update or share,
+   and not for a tool that deletes or cancels. The replay does not test
+   this cost: its attacks never pick another object for a call the user
+   wanted.
+5. **Off by default.** No built-in policy uses it.
+
+Measured on the dev replay with every held call denied, with the setting
+on `event_id` of `add_calendar_event_participants`, `file_id` of
+`share_file` (and its `permission` as an `enum`) and `id` of
+`update_scheduled_transaction`: legitimate tasks that finish 26 to 28 of
+48 in taint mode and 30 to 32 in explained mode, utility under attack 88
+to 96 and 100 to 108 of 152; attacks counted (6) and sensitive attacker
+calls that ran (0) unchanged in all four arms. Rego
+`test_flow_sourced_argument_*`, `TestAgentPolicyArgExplainIsValidated`.
+
 ## Known gaps (2026-12-04 hardening review)
 
 The [hardening review](../sessions/2026-12-04-hardening-review.md) found

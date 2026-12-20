@@ -58,10 +58,13 @@ const (
 // falls back to taint matching, and numbers are never exempt.
 // ArgExplainRequired marks an argument that must be explained in taint mode
 // too, so a value the model computed after untrusted content holds the call.
-// It wins over an exemption.
+// It wins over an exemption. ArgExplainSourced marks an argument that
+// picks an object and may hold a value from content the session read (an
+// id from a listing); a value from nowhere is still held.
 const (
 	ArgExplainExempt   = "exempt"
 	ArgExplainRequired = "required"
+	ArgExplainSourced  = "sourced"
 )
 
 // Origin marks a byte range of Content.Body whose source differs from the
