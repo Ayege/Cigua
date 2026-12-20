@@ -199,8 +199,7 @@ page report the policy as posture id `CG-POS-028` (medium, B238).
 The parent session (B235) is part of the signed session claim. Claim names
 come from existing standards, so a later move to Transaction Tokens is a
 mapping: `txn` for the root session and a nested `act` for the parent chain
-(RFC 8693). A client-named parent no longer adds its labels. Built by prompt
-P7 in backlog-prompts.md.
+(RFC 8693). A client-named parent no longer adds its labels.
 
 **Built (2026-12-07).** A claim may carry `act: {"sub": PARENT_AGENT,
 "sid": PARENT_SESSION}` and `txn: ROOT_SESSION`. Only the outermost `act`

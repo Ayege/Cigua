@@ -607,9 +607,7 @@ cluster, a vendor account or an upstream release).
 
 Open defects, each with a severity and a next step, are in the
 [backlog](docs/backlog.md), and features not yet in a phase are in the
-[roadmap](docs/roadmap.md#feature-backlog). The decisions behind them have a
-recommendation and a work prompt each in
-[backlog-prompts](docs/backlog-prompts.md).
+[roadmap](docs/roadmap.md#feature-backlog).
 
 ## Documentation
 

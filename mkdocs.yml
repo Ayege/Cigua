@@ -19,8 +19,6 @@ exclude_docs: |
   /README.md
   sessions/
   backlog.md
-  backlog-prompts.md
-  research-log.md
   expansion-plan.md
   javascripts/vendor/mermaid.min.js.*
 

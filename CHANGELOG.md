@@ -10,6 +10,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - `docs/sessions/2026-12-01.md`, `docs/sessions/2026-12-02-expansion.md` and `docs/sessions/2026-12-02-gap-closure.md`: three session logs. The roadmap, the ADRs and this changelog hold what they recorded.
 - `docs/cncf-sandbox-application.md`: a 26-line draft of a form that is not being submitted.
 - `bench/reports/2026-12-19-scanner-comparison.md`: the comparison on Cigua's own corpus, replaced the same day by the outside-files report; the README no longer quotes its numbers.
+- `docs/backlog-prompts.md` and `docs/research-log.md`: the work prompts for decisions that are all built, and the reading notes for the prompt-injection model. The backlog keeps each decision and each next step in its own words; git history keeps both files.
 - Every link to them is removed. Kept, because other documents cite their content: the hardening review of 2026-12-04 (the 143-item checklist and the findings ADRs name), the expansion plan (phases 15 to 22 and the SEC baseline) and the three Bench reports of 2026-12-02 (finding ids that backlog rows name).
 
 ### Changed (flow control: a destination the user named, 2026-12-19)
