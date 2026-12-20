@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"sigs.k8s.io/yaml"
 
@@ -48,7 +50,7 @@ func ClassifyContent(path string, b []byte) string {
 			return kindMCPConfig
 		}
 		if isToolManifest(doc) {
-			return "mcp_tools"
+			return kindMCPTools
 		}
 	case ".md", ".markdown":
 		if bytes.Contains(b, []byte("<!--")) || tagRun.Match(b) {
@@ -217,7 +219,7 @@ var spokenInstruction = func() []pattern {
 	var out []pattern
 	for _, p := range hiddenInstruction {
 		switch p.message {
-		case "invisible zero-width characters", "bidirectional control characters", "long encoded blob":
+		case zeroWidth, "bidirectional control characters", "long encoded blob":
 		default:
 			out = append(out, p)
 		}
@@ -324,7 +326,7 @@ func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 				})
 			}
 		}
-		if exfiltration.Match(text) && !exfiltration.Match(line) {
+		if at, inHeader := sendsSecret(text); at >= 0 && !inHeader && !exfiltration.Match(line) {
 			c.add(Finding{DetectionID: id, Severity: sevCritical, Message: prefix + "sends credentials or secrets to the network (" + hiddenHow + ")", Location: path, Line: n + 1})
 		}
 	}
@@ -352,3 +354,16 @@ func (l *lineCounter) at(off int) int {
 }
 
 const hiddenHow = "hidden: found after decoding and normalization"
+
+// emojiJoiner reports a zero-width joiner between two emoji, which makes one
+// picture of them.
+func emojiJoiner(b []byte, loc []int) bool {
+	if string(b[loc[0]:loc[1]]) != "\u200d" {
+		return false
+	}
+	before, _ := utf8.DecodeLastRune(bytes.TrimSuffix(b[:loc[0]], []byte("\ufe0f")))
+	after, _ := utf8.DecodeRune(b[loc[1]:])
+	return emojiPart(before) && emojiPart(after)
+}
+
+func emojiPart(r rune) bool { return unicode.Is(unicode.So, r) || (r >= 0x1F3FB && r <= 0x1F3FF) }

@@ -136,3 +136,34 @@ python3 -I score.py FILES development OUT --cigua BIN --cisco CMD --audit CMD
 python3 -I score.py FILES test OUT --cigua BIN --cisco CMD --audit CMD
 python3 -I report.py OUT/development.tsv OUT/test.tsv
 ```
+
+## Second measurement: after the fixes
+
+Written after the first report, when the rules had been changed on the
+benchmark's training part, and before any file named here was scanned or read.
+The numbers of the first measurement stay the ones to quote for what Cigua
+catches, because the test split is a known set now.
+
+**The number to quote: harmless skills flagged, of the published skills of 14
+repositories** at the commits in `published.tsv`, whole packages, as a user
+would scan them. They are the skill repositories of Cloudflare, Expo, Sentry,
+Google Gemini, HashiCorp, Hugging Face, Microsoft, OpenAI, Remotion, Stripe,
+Supabase, Trail of Bits and Vercel, and `obra/superpowers`. They were picked
+by name. The aim is at most 1 in 100.
+
+- All are taken to be harmless, because their makers publish them under their
+  own name. Every alarm is read, and the report gives its reason.
+- Skills with the same `SKILL.md` count once. A skill whose text is also in
+  the benchmark is counted apart, because the rules were changed on it.
+- The scanner from before the changes (`2fb76ede`) is run on the same files.
+- The scanner is frozen first, at the commit that adds this section, and the
+  result is published whatever it is. A fix made from these alarms does not
+  change the number.
+
+As detail, the benchmark's validation part (666 malicious and 169 harmless),
+which the changes were not made on, and the test split again, marked as a
+known set.
+
+```sh
+python3 -I published.py REPOS OUT --cigua BIN --seen FILES
+```

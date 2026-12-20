@@ -25,7 +25,7 @@ def load(name: str):
     return module
 
 
-fetch, score, report = load("fetch"), load("score"), load("report")
+fetch, score, report, published = load("fetch"), load("score"), load("report"), load("published")
 
 
 def tar(*members: tuple[str, bytes]) -> bytes:
@@ -144,6 +144,57 @@ class Report(unittest.TestCase):
         self.assertIn("cisco  low 1, medium 1, high 0, critical 0; budget gate: high", out.getvalue())
         self.assertIn("Taken out as seen before: ['b']", out.getvalue())
         self.assertIn("HEADLINE, SKILL.md alone: 1 malicious, 1 harmless\n  cigua  high     caught 1 of 1", out.getvalue())
+
+
+class Published(unittest.TestCase):
+    """Two repositories: a skill with one inside it, and a copy of the first beside a skill the benchmark holds."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = os.path.realpath(tmp.name)
+        for path, text in (("r/a__x/one/SKILL.md", "One  skill"), ("r/a__x/one/scripts/run.sh", ""), ("r/a__x/one/inner/SKILL.md", "inner"),
+                           ("r/b__y/copy/SKILL.md", "one skill"), ("r/b__y/old/SKILL.md", "Known"), ("seen/7/SKILL.md", "known")):
+            os.makedirs(os.path.dirname(os.path.join(self.root, path)), exist_ok=True)
+            with open(os.path.join(self.root, path), "w", encoding="utf-8") as f:
+                f.write(text)
+
+    def run_main(self, findings: dict[str, list[tuple[str, str]]], err: str = "") -> tuple[str, list[str]]:
+        def run(cmd, **_):
+            at = cmd[-1]
+            out = "".join(json.dumps({"title": "t", "severity": sev, "resources": [{"uid": os.path.join(self.root, "r", path)}]}) + "\n"
+                          for path, sev in findings.get(os.path.basename(at), []))
+            return mock.Mock(returncode=1 if out else 0, stdout=out, stderr=err)
+
+        pins = os.path.join(self.root, "published.tsv")
+        with open(pins, "w", encoding="utf-8") as f:
+            f.write("repo\tcommit\na/x\t1\nb/y\t2\n")
+        argv = ["published.py", os.path.join(self.root, "r"), self.root + "/out", "--cigua", "cigua", "--seen", self.root + "/seen"]
+        out = io.StringIO()
+        with (mock.patch.object(published, "HERE", self.root), mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out),
+              mock.patch.object(published, "fetch", lambda root, repo, _: os.path.join(root, repo.replace("/", "__"))),
+              mock.patch.object(published.subprocess, "run", run)):
+            self.assertEqual(published.main(), 0)
+        with open(self.root + "/out/published.tsv", encoding="utf-8") as f:
+            return out.getvalue(), f.read().splitlines()[1:]
+
+    def test_a_finding_belongs_to_the_closest_skill(self):
+        out, rows = self.run_main({"a__x": [("a__x/one/scripts/run.sh", "Critical"), ("a__x/one/inner/SKILL.md", "Low"), ("a__x/.mcp.json", "High")]})
+        self.assertEqual(rows, ["a/x\tone\tno\tcritical", "a/x\tone/inner\tno\tlow", "b/y\told\tyes\tnone"])
+        self.assertIn("in the benchmark: no: 1 of 2 skills flagged, in 1 of 1 repositories", out)
+        self.assertIn("4 skills in 2 repositories, 3 with a text of their own; findings outside a skill: {'a/x': 1}", out)
+
+    def test_a_copy_counts_once_with_its_worst_finding(self):
+        _, rows = self.run_main({"b__y": [("b__y/copy/SKILL.md", "High")]})
+        self.assertEqual(rows[0], "a/x\tone\tno\thigh")
+
+    def test_a_failed_scan_stops_the_run(self):
+        with self.assertRaises(RuntimeError):
+            self.run_main({}, err="failed on x")
+
+    def test_an_answer_for_another_place_stops_the_run(self):
+        with self.assertRaises(ValueError):
+            self.run_main({"a__x": [("../elsewhere", "High")]})
 
 
 if __name__ == "__main__":

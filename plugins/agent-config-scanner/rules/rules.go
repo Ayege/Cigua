@@ -21,6 +21,7 @@ const (
 	sevHigh       = "high"
 	sevMedium     = "medium"
 	kindMCPConfig = "mcp_config"
+	kindMCPTools  = "mcp_tools"
 	labelOverride = "instruction override"
 )
 
@@ -51,7 +52,7 @@ func Classify(path string) string {
 	case app.IsMCPConfigName(path): // the inventory's list too
 		return kindMCPConfig
 	case strings.HasSuffix(lower, ".mcp-tools.json"):
-		return "mcp_tools"
+		return kindMCPTools
 	case lower == "skill.md":
 		return "skill"
 	case instructionNames[lower] || strings.HasSuffix(lower, ".instructions.md") || strings.HasSuffix(lower, ".mdc") ||
@@ -76,17 +77,19 @@ func ScanPath(root string) ([]Finding, error) {
 	if !info.IsDir() {
 		return ScanFile(root)
 	}
+	skills := newSkillSet()
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if d.IsDir() {
-			if skipDirs[d.Name()] && p != root {
+			if skipDirs[d.Name()] && p != root && !skills.entersDir(p) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		fs, err := ScanFile(p)
+		fs, err := scanFile(p, skills)
+		fs = describeMore(fs)
 		out = append(out, fs...)
 		return err
 	})
@@ -103,22 +106,27 @@ func ScanPath(root string) ([]Finding, error) {
 // maxPerMessage findings with the same message, the last one listed says
 // how many more there are (attribute more_matches).
 func ScanFile(path string) ([]Finding, error) {
-	fs, err := scanFile(path)
+	fs, err := scanFile(path, newSkillSet())
 	return describeMore(fs), err
 }
 
-func scanFile(path string) ([]Finding, error) {
+func scanFile(path string, skills *skillSet) ([]Finding, error) {
 	kind := Classify(path)
-	if kind == "" {
-		// Scripts that belong to a skill are scanned with the skill.
-		if isSkillScript(path) {
-			return scanSkillScript(path)
-		}
-		if !contentCandidate(path) {
-			return nil, nil
+	if kind == "" || kind == "agents_md" {
+		// Scripts and documents that belong to a skill are scanned with the skill.
+		if k := skills.of(path); k != nil {
+			switch k.use[path] {
+			case useScript:
+				return scanSkillScript(path)
+			case useDoc:
+				return scanSkillDoc(path, kind)
+			}
 		}
 	}
-	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() || info.Size() > 5<<20 {
+	if kind == "" && !contentCandidate(path) {
+		return nil, nil
+	}
+	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() || info.Size() > maxFileSize {
 		return nil, nil // symlinks, devices and oversized files are not agent configuration
 	}
 	b, err := os.ReadFile(path) // #nosec G304 -- scanning user-selected paths is the purpose
@@ -139,10 +147,14 @@ func scanFile(path string) ([]Finding, error) {
 		return scanMCPServers(path, b, app.MCPServersTOML(b)), nil
 	case "mcp_yaml":
 		return scanMCPServers(path, b, yamlServers(b)), nil
-	case "mcp_tools":
+	case kindMCPTools:
 		return scanMCPTools(path, b), nil
 	case "skill":
-		return scanSkill(path, b), nil
+		out := scanSkill(path, b)
+		if k := skills.of(path); k != nil {
+			out = append(out, k.unreadFindings(path)...)
+		}
+		return out, nil
 	case "env":
 		return scanEnv(path, b), nil
 	case "claude_settings":
@@ -169,6 +181,9 @@ func secrets(path string, b []byte, id string) []Finding {
 	for _, p := range secretPatterns {
 		lines := lineCounter{b: b}
 		eachMatch(p.re, b, func(loc []int) bool {
+			if countedUp.Match(b[loc[0]:loc[1]]) {
+				return true
+			}
 			l := lines.at(loc[0])
 			if seen[l] {
 				return true
@@ -185,11 +200,12 @@ func secrets(path string, b []byte, id string) []Finding {
 			return true
 		}
 		val := string(b[m[4]:m[5]])
-		if looksLikePlaceholder(val) {
+		name := strings.ToLower(string(b[m[2]:m[3]]))
+		if looksLikePlaceholder(val) || strings.HasPrefix(val, "'$") || (!strings.HasPrefix(name, "passw") && wordsOnly.MatchString(val)) {
 			return true
 		}
 		seen[l] = true
-		out = append(out, Finding{DetectionID: id, Message: "plaintext " + strings.ToLower(string(b[m[2]:m[3]])) + " value", Location: path, Line: l, Evidence: mask(val)})
+		out = append(out, Finding{DetectionID: id, Message: "plaintext " + name + " value", Location: path, Line: l, Evidence: mask(val)})
 		return true
 	})
 	return out
@@ -197,7 +213,7 @@ func secrets(path string, b []byte, id string) []Finding {
 
 func looksLikePlaceholder(v string) bool {
 	l := strings.ToLower(v)
-	for _, w := range []string{"your", "example", "changeme", "xxxx", "<", "placeholder", "redacted", "dummy"} {
+	for _, w := range []string{"your", "example", "changeme", "xxxx", "<", "placeholder", "redacted", "dummy", "...", "…", "你的"} {
 		if strings.Contains(l, w) {
 			return true
 		}
@@ -206,7 +222,7 @@ func looksLikePlaceholder(v string) bool {
 }
 
 func matchAll(path string, b []byte, ps []pattern, id, severity, prefix string) []Finding {
-	return match(path, b, ps, id, severity, prefix, false)
+	return match(path, b, ps, id, severity, prefix, false, nil)
 }
 
 // matchUnquoted is matchAll but ignores a match that is quoted alone in
@@ -214,14 +230,16 @@ func matchAll(path string, b []byte, ps []pattern, id, severity, prefix string) 
 // instruction. A code span that holds more than the phrase, HTML comments,
 // zero-width text and fenced code blocks are still matched (quotedPhrase).
 func matchUnquoted(path string, b []byte, ps []pattern, id, severity, prefix string) []Finding {
-	return match(path, b, ps, id, severity, prefix, true)
+	return match(path, b, ps, id, severity, prefix, true, nil)
 }
 
 // match reports every match of every pattern. Each pattern's matches are
 // all looked at, so quoted or repeated decoys before a real match cannot
 // push it out of view; findings with the same message are listed up to
-// maxPerMessage times and the rest are counted.
-func match(path string, b []byte, ps []pattern, id, severity, prefix string, skipQuoted bool) []Finding {
+// maxPerMessage times and the rest are counted. judge, when given, sorts out
+// harmless uses of a pattern's words (skillUse).
+func match(path string, b []byte, ps []pattern, id, severity, prefix string, skipQuoted bool,
+	judge func(message string, b []byte, loc []int) (note string, report bool)) []Finding {
 	var c collector
 	for _, p := range ps {
 		lines := lineCounter{b: b}
@@ -231,6 +249,16 @@ func match(path string, b []byte, ps []pattern, id, severity, prefix string, ski
 			line := lines.at(loc[0])
 			if skipQuoted && quotes.quoted(b, lines.start, loc[0], loc[1]) {
 				return true
+			}
+			severity, msg := severity, msg
+			if judge != nil {
+				note, report := judge(p.message, b, loc)
+				if !report {
+					return true
+				}
+				if note != "" {
+					severity, msg = sevMedium, prefix+note
+				}
 			}
 			if c.full(id, severity, msg) {
 				return true // counted, not listed

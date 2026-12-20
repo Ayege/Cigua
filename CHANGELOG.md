@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (skill check: every file of a skill, fewer false alarms, 2026-12-20)
+
+- **A skill is read whole** (B668). Scripts are read at any depth below `SKILL.md`, also in `dist` and `vendor`, with more extensions (`.tsx`, `.bat`, `.fish` and others), or with no extension when they start with `#!`. Before, a script more than one directory down was skipped, and the scan said "No findings".
+- **A document that `SKILL.md` names is read as part of it** (B668), and so is one that a named document names.
+- **The scan says what it could not read** (B668): medium when a text of the skill sends the agent to the file (a PDF, an archive, compiled code, a link, a file over 5 MB), low when nothing names it. Neither fails the default gate.
+- **Ordinary skills pass the gate** (B667). `new Resend(process.env.KEY)` is not "send .env". A token that is only in a request header is medium: that is how an API is called. Sample values (`...`, digits in order, words only, such as `jwt-token-here`) are not secrets; the last two also apply to MCP configurations and the other files searched for secrets. `curl … | bash` is medium when the address is on a short list of official installers (uv, Bun, rustup, Homebrew and others), and stays critical for every other address. A joiner between two emoji is not hidden text.
+- The changes let through some malicious skills that were stopped for one of these reasons only: 51 of the 853 caught in the benchmark's training part.
+
 ### Added (skill scanners on a public benchmark, 2026-12-20)
 
 - [bench/reports/2026-12-20-malicious-skill-bench.md](bench/reports/2026-12-20-malicious-skill-bench.md): Cigua, Cisco's skill-scanner 2.3.3 (rules only) and agent-audit 0.20.0 on the source-disjoint test split of MaliciousSkillBench, scored once with a frozen scanner. From `SKILL.md` alone Cigua catches 43 of 839 malicious skills and flags 34 of 545 harmless ones, Cisco 65 and 22, agent-audit 20 and 29. With the whole package Cigua still catches 43. The README and the known gaps now say that the skill check cannot be relied on, in place of 5 of 24. Two defects found are filed, not fixed (B667, B668).
