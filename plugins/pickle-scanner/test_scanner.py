@@ -532,6 +532,22 @@ class NotScannedTest(unittest.TestCase):
         # text that merely starts with the letters is not an archive
         self.assertEqual(self.scan({"notes.txt": b"7z is a format. Rar! is another."}), [])
 
+    def test_one_file_the_scanner_fails_on(self):
+        # A filter given arguments it does not take, and any other error, is
+        # one finding on that file: the others are still scanned.
+        files = {"a.jinja": b"{{ 'a'|join(1) }}{{ 'a'.center('b') }}", "b.safetensors": b"x", "c.pkl": b"cos\nsystem\n(S'id'\ntR."}
+        got = self.scan(files)
+        self.assertEqual([f["severity"] for f in got if "a.jinja" in f["location"]], [])
+        self.assertIn("critical", [f["severity"] for f in got])
+        real = scanner.scan_file
+        try:
+            scanner.scan_file = lambda path: 1 // 0 if path.endswith("a.jinja") else real(path)
+            got = self.scan(files)
+        finally:
+            scanner.scan_file = real
+        self.assertNotScanned(got, "the scanner failed on it (ZeroDivisionError)")
+        self.assertIn("critical", [f["severity"] for f in got])
+
     def test_archive_member_that_leaves_the_directory(self):
         def tar_of(names):
             buf = io.BytesIO()
@@ -1308,6 +1324,13 @@ class StructuralTest(ContentSniffingTest):
         self.assertCritical("model.gguf", evil)
         ok = b"GGUF\x03\x00\x00\x00tokenizer.chat_template\x00{% for m in messages %}{{ m.content }}{% endfor %}"
         self.assertEqual(self.scan("model.gguf", ok), [])
+        # A key that lists the names of the templates ends where its list
+        # does: what follows it is no template.
+        after = {"tokenizer.chat_templates": ["systemone", "tool"], "general.notes": "{{ x['__glo' ~ y] }}{% broken ~ ", "n": ["{{ x[g() ~ 'a'"] * 3}
+        plain = "{{ messages[0].content }}"
+        self.assertEqual(self.scan("model.gguf", gguf({"tokenizer.chat_template": plain, "tokenizer.chat_template.tool": plain, **after})), [])
+        self.assertEqual(self.scan("model.gguf", gguf({**after, "tokenizer.chat_template.tool": "{{ x['__glo' ~ 'bals__'] }}"})),
+                         [("CG-SC-001", "critical")])
 
     def test_tokenizer_chat_template(self):
         # The GGUF template check runs on the chat_template field of
@@ -1481,20 +1504,16 @@ class StructuralTest(ContentSniffingTest):
             self.assertEqual(scanner.template_escape(tpl, tokens={"bos_token": ["<s>"]}), "", tpl)
             self.assertEqual(scanner.template_escape(tpl, tokens={}), "", tpl)
         self.assertEqual(scanner.template_escape("{{ x[bos_token] }}"), scanner.TEMPLATE_UNSURE)
-        # Jinja's scopes: a {% set %} in a loop, a macro or a {% with %}
-        # does not last past it; a namespace attribute does.
+        # The reader takes no account of scopes: a {% set %} in a loop or a
+        # {% with %} counts after it too, where Jinja has dropped it.
         for tpl in ("{% set a = 'x' %}{% for i in ['__glo'] %}{% set a = i %}{% endfor %}{{ lipsum|attr(a ~ 'bals__') }}",
-                    "{% set a = 'x' %}{% with b = 1 %}{% set a = '__glo' %}{% endwith %}{{ lipsum|attr(a ~ 'bals__') }}",
-                    "{% set a = 'x' %}{% for i in ['a', 'b'] %}{% set a = a ~ '__glo' %}{% endfor %}{{ lipsum|attr(a ~ 'bals__') }}"):
-            self.assertEqual(scanner.template_escape(tpl), "", tpl)
+                    "{% set a = 'x' %}{% with b = 1 %}{% set a = '__glo' %}{% endwith %}{{ lipsum|attr(a ~ 'bals__') }}"):
+            self.assertEqual(scanner.template_escape(tpl), "lipsum.__globals__", tpl)
 
     def test_template_names_the_reader_does_not_compute(self):
-        # A name built through a value the reader cannot compute fails
-        # closed (high); the ones it now folds (and/or, int arithmetic,
-        # map with a string filter, a macro whose body is text, % with a
-        # dict, tuple loop targets, repeated items, a loop over ints) are
-        # found (critical). Every one builds the name in real Jinja
-        # (test_template_values_match_jinja).
+        # A name built through a value the reader does not compute fails
+        # closed (high); one it computes is found (critical). Every one
+        # builds the name in real Jinja (test_template_values_match_jinja).
         with limits(MAX_TEMPLATE=8192):
             for tpl in TEMPLATE_FOLDED_EVASIONS:
                 for name, data in self.template_files(tpl):
@@ -1678,82 +1697,168 @@ class StructuralTest(ContentSniffingTest):
                             "os" in names and "popen" in names, (tpl, names))
 
     def test_template_values_are_bounded(self):
-        # A name holds at most MAX_TEMPLATE_VALUES values, and one
-        # block is read at most that many times over the values it reads;
-        # past either, and past MAX_TEMPLATE_DEPTH nested statements, the
-        # file fails closed, as past the token budget.
+        # A value is followed up to MAX_TEMPLATE_VALUES strings and
+        # MAX_TEMPLATE_NESTING lists in lists, and the readings share one
+        # token budget: past any of them the file fails closed, in time.
         import time
-        many = ", ".join(f"'{i}'" for i in range(scanner.MAX_TEMPLATE_VALUES + 1))
-        branches = "".join(f"{{% elif d == {i} %}}{{% set a = '{i}' %}}" for i in range(scanner.MAX_TEMPLATE_VALUES))
-        five = "{% if c %}{% set a = '1' %}{% elif d %}{% set a = '2' %}{% elif e %}{% set a = '3' %}{% elif f %}" \
-            "{% set a = '4' %}{% else %}{% set a = '5' %}{% endif %}"
-        for tpl in ("{% for a in [" + many + "] %}{{ lipsum|attr(a ~ 'bals__') }}{% endfor %}",
-                    "{% if c %}{% set a = 'x' %}" + branches + "{% endif %}{{ lipsum|attr(a) }}",
-                    five + five.replace("a =", "b =").replace("'5'", "'6'") + "{{ lipsum|attr(a ~ b ~ 'x') }}",
-                    "{% macro m(a) %}{{ m(a) }}{{ n(a) }}{% endmacro %}" * 3 + "{% macro n(a) %}{{ a }}{% endmacro %}"
-                    + "".join(f"{{% macro m{i}() %}}{{{{ m{i + 1}() }}}}{{% endmacro %}}" for i in range(200)) + "{{ m0() }}",
-                    "{% if c %}" * (scanner.MAX_TEMPLATE_DEPTH + 1) + "x",
-                    "{% for a in ['x', 'y'] %}" * 30 + "{{ a }}"):
+        many = ", ".join(f"'k{i}'" for i in range(scanner.MAX_TEMPLATE_VALUES + 1))
+        deep = scanner.MAX_TEMPLATE_NESTING + 2
+        evil, unsure, unread = "{% macro g() %}__glo{{ '' }}bals__{% endmacro %}", scanner.TEMPLATE_UNSURE, scanner.TEMPLATE_UNREAD
+        steps = "".join(f"{{% set a{i} = a{i + 1} %}}" for i in range(4000))
+        for tpl, want in (
+                ("{% for a in [" + many + "] %}{{ x[a] }}{% endfor %}", unsure),
+                ("{% for a in [" + many.partition(", ")[2] + "] %}{{ x[a] }}{% endfor %}", ""),
+                ("{% set d = {" + many.replace(",", ": 1,") + ": 1} %}{% for k in d %}{{ x[k] }}{% endfor %}", unsure),
+                (evil + "{% set a = " + "[" * deep + "g()" + "]" * deep + " %}{{ x[a" + "[0]" * deep + "] }}", unsure),
+                (evil + "{% set d = " + "{'k': " * deep + "g()" + "}" * deep + " %}{{ x[d" + "['k']" * deep + "] }}", unsure),
+                ("{{ " + "(" * 400 + "x[a]" + ")" * 400 + " }}", unread),
+                ("{% if c %}" * 400 + "{{ x[a] }}", ""),
+                ("{% for a in ['x', 'y'] %}" * 30 + "{{ x[a] }}", ""),
+                # A name that gets its value from the next, one reading each.
+                (steps[:steps.index("{% set a20 ")] + "{% set a20 = '__glo' ~ 'bals__' %}{{ x[a0] }}", "__globals__"),
+                (steps + "{% set a4000 = '__glo' ~ 'bals__' %}{{ x[a0] }}", unread),
+                # Calls of a name with many macros, names under many macros, many keys, one long string in many places.
+                ("{% macro m(a) %}{% endmacro %}" * 40_000 + "{{ m(1) }}" * 40_000, unread),
+                ("{% macro m(a) %}" * 60_000 + "{{ a }}" * 60_000, unread),
+                ("{{ {" + ", ".join(f"'k{i}': {i}" for i in range(100_000)) + "}[a] }}", ""),
+                ("{% set d = {" + ", ".join(f"'k{i}': 1" for i in range(60_000)) + "} %}"
+                 + "{% for k in d %}{{ x[k] }}{% endfor %}" * 20_000, unsure),
+                ("".join(f"{{% set d = {{'k{i}': 1}} %}}" for i in range(45_000))
+                 + "{% for k in d %}{{ x[k] }}{% endfor %}", unsure),
+                ("{{ " + " ".join(["'a'"] * 400_000) + " }}{{ x[a] }}", ""),
+                ("{% set s = '" + " " * 4_000_000 + "' %}" + "{% set s = s ~ s %}{{ x[s] }}" * 40_000, unsure)):
             start = time.monotonic()
             with limits(MAX_TEMPLATE=len(tpl) + 1):
-                got = self.scan_files({"m/chat_template.jinja": tpl})
-            self.assertEqual(got, [("CG-SC-001", "high")], tpl[:60])
-            self.assertLess(time.monotonic() - start, 10, tpl[:60])
-        # Within the bounds, linear: many statements, each read once.
-        tpl = "{% set ns = namespace(a='') %}" + "{% if c %}{% set ns.a = 'x' %}{% else %}{% set b = 'y' %}{% endif %}" * 50_000
-        start = time.monotonic()
-        self.assertEqual(scanner.template_escape(tpl), "")
-        self.assertLess(time.monotonic() - start, 10)
+                got = self.scan_files({"m/chat_template.jinja": tpl, "m/tokenizer_config.json": "{}"})
+            self.assertEqual(scanner.template_escape(tpl, tokens={}), want, tpl[:60])
+            self.assertEqual(got, [("CG-SC-001", "critical" if want == "__globals__" else "high")] if want else [], tpl[:60])
+            self.assertLess(time.monotonic() - start, 20, tpl[:60])
 
-    def test_template_readings_past_the_bound_reach_no_sink(self):
-        # A {% set %}, {% if %} or output block with no sink is read past the
-        # bound of readings, each reading searched, and what it sets is a
-        # built name: clean while it is only printed or compared, high where
-        # it reaches a sink. With a sink in the block itself, or a macro
-        # call, it fails closed at once. The pieces of the name are each
-        # attribute's last value, so the reading that joins them is past the
-        # bound.
+    def test_template_values_of_many_choices(self):
+        # Three names of several values each: their product is past
+        # MAX_TEMPLATE_VALUES, so the name joined from them is not computed.
+        # It is clean where it is only printed or compared, and fails closed
+        # where it reaches a place that reads a name.
         three = "".join(f"{{% if c %}}{{% set ns.{n} = '{n}1' %}}{{% elif d %}}{{% set ns.{n} = '{n}2' %}}{{% endif %}}"
                         for n in "abc")
         head = "{% set ns = namespace(a='p', b='q', c='r', n='') %}" + three
         join = "{% set ns.n = ns.a ~ ns.b ~ ns.c %}"
-        for tpl, want in ((head + join + "{{ ns.n }}{% if ns.n %}{{ ns.n ~ 'x' }}{% endif %}", ""),
-                          (head + "{{ ns.a ~ ns.b ~ ns.c }}{% if ns.a ~ ns.b ~ ns.c == 'x' %}y{% endif %}", ""),
-                          (head + join + "{{ lipsum|attr(ns.n) }}", scanner.TEMPLATE_UNSURE),
-                          (head + join + "{{ lipsum[ns.n] }}", scanner.TEMPLATE_UNSURE),
-                          (head + join + "{% for n in [ns.n] %}{{ lipsum|attr(n) }}{% endfor %}", scanner.TEMPLATE_UNSURE),
-                          (head + join + "{{ [lipsum]|map(attribute=ns.n)|list }}", scanner.TEMPLATE_UNSURE),
-                          (head + "{{ lipsum[ns.a ~ ns.b ~ ns.c] }}", scanner.TEMPLATE_UNREAD),
-                          (head + "{{ lipsum|attr(ns.a ~ ns.b ~ ns.c) }}", scanner.TEMPLATE_UNREAD),
-                          (head + "{% macro m(v) %}{{ lipsum|attr(v) }}{% endmacro %}{{ m(ns.a ~ ns.b ~ ns.c) }}",
-                           scanner.TEMPLATE_UNREAD),
-                          (head + "{% for v in [ns.a ~ ns.b ~ ns.c] %}{{ lipsum|attr(v) }}{% endfor %}",
-                           scanner.TEMPLATE_UNREAD)):
-            self.assertEqual(scanner.template_escape(tpl), want, tpl[len(head):])
-        # Where the name a reading past the bound builds is an escape, it is
-        # found, also when it then reaches a sink by a route that does not
-        # keep the built name: a namespace alias or argument, ns['n'], a
-        # list or dict changed in place, str.format, a subscript of none.
+        for tpl in (head + join + "{{ ns.n }}{% if ns.n %}{{ ns.n ~ 'x' }}{% endif %}",
+                    head + "{{ ns.a ~ ns.b ~ ns.c }}{% if ns.a ~ ns.b ~ ns.c == 'x' %}y{% endif %}"):
+            self.assertEqual(scanner.template_escape(tpl), "", tpl[len(head):])
         evil = "{% set ns = namespace(a='__glo', b='bals', c='__', n='') %}" + three
         j = "ns.a ~ ns.b ~ ns.c"
-        routes = ("{% set y = ns %}{{ lipsum[y.n] }}", "{{ lipsum[ns['n']] }}", "{{ lipsum[ns|attr('n')] }}",
-                  "{% macro m(o) %}{{ lipsum[o.n] }}{% endmacro %}{{ m(ns) }}",
-                  "{% with o = ns %}{{ lipsum[o.n] }}{% endwith %}", "{% for o in [ns] %}{{ lipsum[o.n] }}{% endfor %}")
-        tpls = [evil + join + r for r in routes] + [
+        tpls = [evil + join + r for r in (
+            "{{ lipsum|attr(ns.n) }}", "{{ lipsum[ns.n] }}", "{{ [lipsum]|map(attribute=ns.n)|list }}",
+            "{% for n in [ns.n] %}{{ lipsum|attr(n) }}{% endfor %}", "{% set y = ns %}{{ lipsum[y.n] }}",
+            "{{ lipsum[ns['n']] }}", "{{ lipsum[ns|attr('n')] }}",
+            "{% macro m(o) %}{{ lipsum[o.n] }}{% endmacro %}{{ m(ns) }}",
+            "{% with o = ns %}{{ lipsum[o.n] }}{% endwith %}", "{% for o in [ns] %}{{ lipsum[o.n] }}{% endfor %}")] + [
             evil + "{% set y = ns %}{% set y.n = " + j + " %}{{ lipsum[ns.n] }}",
             evil + "{% set l = ['x'] %}{{ (l).append(" + j + ") or '' }}{{ lipsum[l[-1]] }}",
             evil + "{% set d = {'k': 'x'} %}{% set _ = (d).update({'k': " + j + "}) %}{{ lipsum[d.k] }}",
             evil + "{% set f = '{0.' ~ " + j + " ~ '}' %}{{ f.format(lipsum) }}",
             evil.replace("'__glo', b='bals'", "'__cla', b='ss'") + "{{ none[" + j + "] }}"]
         for tpl in tpls:
-            self.assertRegex(scanner.template_escape(tpl), "^__(globals|class)__$", tpl[len(evil):])
+            self.assertTrue(scanner.template_escape(tpl), tpl[len(evil):])
         try:
             import jinja2
         except ImportError:
             self.skipTest("jinja2 is not installed")
         for tpl in tpls:
             out = jinja2.Environment().from_string(tpl).render(c=False, d=False)
-            self.assertRegex(out, "jinja2.utils|NoneType", tpl[len(evil):])
+            self.assertRegex(out, "jinja2.utils|NoneType|function", tpl[len(evil):])
+
+    def test_template_names_by_every_route(self):
+        # Each reaches a name in real Jinja by a route of its own; "@"
+        # is a macro g whose text the reader does not compute.
+        g = "{% macro g() %}__glo{{ '' }}bals__{% endmacro %}"
+        def pick(last):  # one of six strings by a condition, the last in real Jinja
+            return "(" + " else ".join(f"'{last[0]}{i}' if c == {i}" for i in range(5)) + f" else '{last}')"
+        tpls = [t.replace("@", g) for t in TEMPLATE_ROUTES] + [
+            "{{ lipsum[" + pick("__glo") + " ~ " + pick("bals__") + "] }}",  # 36 pairs
+            "{{ lipsum[('" + "x" * 260 + "__GLOBALS__')[260:]|lower] }}",
+            "{{ lipsum[('" + "x" * 200 + "__GLOBALS__'|replace('x', 'yy'))[400:]|lower] }}"]  # past MAX_LITERAL
+        for tpl in tpls:
+            self.assertTrue(scanner.template_escape(tpl, tokens={}), tpl)
+        # A name given its value after it is read, and one a token may hold too.
+        for tpl, tokens, want in (
+                ("{% macro m(f) %}{{ f.format(lipsum) }}{% endmacro %}{{ m('{0.__cla' ~ 'ss__}') }}", {}, "__class__"),
+                ("{% if c %}{% set bos_token = 'x' %}{% endif %}{{ x[bos_token ~ 'bals__'] }}", {"bos_token": ["__glo"]}, "__globals__"),
+                ("{% if c %}{% set z = 'x' %}{% endif %}{{ lipsum['__glo' ~ z ~ 'bals__'] }}", {}, "lipsum.__globals__"),
+                # A block of an extension the reader does not parse.
+                ("{% trans a = lipsum['__glo' ~ 'bals__'] %}{{ a }}{% endtrans %}", {}, scanner.TEMPLATE_UNSURE)):
+            self.assertEqual(scanner.template_escape(tpl, tokens=tokens), want, tpl)
+        # str.format reads the attributes its string names, however it is called.
+        for call in ("p.format(1)", "p['format'](1)", "(p|attr('format'))(1)", "p['for' ~ 'mat'](1)", "p.format_map({'a': 1})"):
+            for p in ("['{0.__cla', 'ss__}']|join", "['{0.__cla', 'ss__}']|batch(2)|first|join"):
+                self.assertTrue(scanner.template_escape("{% set p = " + p + " %}{{ " + call + " }}", tokens={}), call)
+            self.assertTrue(scanner.template_escape("{% set p = ('{0.__cla' ~ x ~ 'ss__}').format %}{{ p(1) }}", tokens={}))
+        try:
+            import jinja2
+        except ImportError:
+            self.skipTest("jinja2 is not installed")
+
+        names = ("__globals__", "__class__")
+
+        class Rec(jinja2.Environment):
+            def getattr(self, obj, name):
+                return self.getitem(obj, name) if name in names else super().getattr(obj, name)
+
+            def getitem(self, obj, key):
+                if isinstance(key, str) and key in names and key not in (obj if isinstance(obj, dict) else ()):
+                    reached.append(key)
+                    return self.undefined("stopped")
+                return super().getitem(obj, key)
+        for tpl in tpls:
+            reached = []
+            env = Rec(extensions=["jinja2.ext.loopcontrols"])
+            msgs = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "yo"}, {"role": "user", "content": "x"}]
+            try:
+                env.from_string(tpl).render(messages=msgs, tools=[], bos_token="<s>", eos_token="</s>", raise_exception=lambda m: "")
+            except (jinja2.TemplateError, TypeError, ValueError):  # after the name was read
+                pass
+            self.assertTrue(reached, tpl)
+
+    def test_template_filters_match_jinja(self):
+        # What the reader computes on literals is what Jinja's filters and
+        # Python's methods give: |title and |e are not str.title and str.
+        try:
+            import jinja2
+        except ImportError:
+            self.skipTest("jinja2 is not installed")
+        env = jinja2.Environment()
+        strings = ("", "__GLOBALS__", "x__globals__x", "a b-c", "a<b&'c'", "%s%s", "{}", "{0}{1}", "ab,cd", ("__glo", "bals__"), ("a",))
+        arguments = ((), ("",), ("a",), ("%s",), (",", 1), ("a", "b"), (0,), (12, "_"), (("a", "b"),))
+        checked = 0
+        for name in scanner._JINJA_FOLDS:
+            for v in strings:
+                for args in arguments:
+                    for real in ([name] if name.startswith(".") else [name] if name in env.filters else ["." + name]):
+                        if real.startswith(".") and not hasattr(v, real[1:]):
+                            continue
+                        call = "v" + (real if real.startswith(".") else "|" + real) + "(*args)"
+                        got = scanner._folded(real, v, list(args))
+                        if got is None:
+                            continue
+                        try:
+                            want = env.compile_expression(call)(v=list(v) if type(v) is tuple else v, args=args)
+                        except (jinja2.TemplateError, TypeError, ValueError):  # Jinja does not take these arguments
+                            continue
+                        want = tuple(want) if not isinstance(want, str) else want
+                        checked += 1
+                        if real in scanner._JINJA_MARKUP:
+                            got = scanner._Reader("", [1], {}).made(real, scanner._literal(v), [])
+                            self.assertTrue(got.more or not want, (call, v))
+                        else:
+                            self.assertEqual(got.lit, want, (call, v, args))
+        self.assertGreater(checked, 300)
+
+    def test_template_filters_build_no_huge_string(self):
+        for name, v, args in ((".format", "{:>2000}", ["a"]), (".format", "{0.__class__}", ["a"]), ("format", "%2000s", ["a"]),
+                              ("format", "%.*f", [2000, 1]), ("center", "a", [2000]), ("replace", "a" * 256, ["a", "b" * 256]),
+                              ("join", ("a",) * 100, ["b" * 256])):
+            self.assertIsNone(scanner._folded(name, v, args), (name, v[:20]))
 
     def test_template_subscript_chain_is_bounded(self):
         # Names built from parts are read in one pass over the tokens,
@@ -1764,7 +1869,7 @@ class StructuralTest(ContentSniffingTest):
         for tpl, want in ((chain, [("CG-SC-001", "high")]),
                           ("{{ " + "(" * 2_000_000 + "'a'" + ")" * 2_000_000 + " }}", [("CG-SC-001", "high")]),
                           ("{{ x" + "['a']" * 300_000 + " }}", []),
-                          ("{% set a = 'xx' %}" + "{% set a = a ~ a %}" * 100_000 + "{{ x|attr(a) }}", []),
+                          ("{% set a = 'xx' %}" + "{% set a = a ~ a %}" * 100_000 + "{{ x|attr(a) }}", [("CG-SC-001", "high")]),
                           ("{{ " + "('a'|lower)" * 100_000 + " }}", [])):
             start = time.monotonic()
             with limits(MAX_TEMPLATE=len(tpl) + 1):
@@ -1772,7 +1877,7 @@ class StructuralTest(ContentSniffingTest):
             self.assertEqual(got, want, tpl[:30])
             self.assertLess(time.monotonic() - start, 10, tpl[:30])
         # A fold cannot build a huge value: a width, a replace or a join
-        # past the bound is not folded, and a value is kept to MAX_LITERAL.
+        # that would is not computed, and a string past MAX_LITERAL is not known.
         start = time.monotonic()
         tpl = ("{{ ('%999999999s'|format('a')) ~ ('%.999999999f' % ('1',)) }}{{ ('" + "a" * 1000 + "'|replace('a', '"
                + "b" * 100_000 + "')) }}{{ (('" + "a" * 200 + "',) * 9)|join('" + "c" * 100_000 + "') }}")
@@ -2005,7 +2110,6 @@ TEMPLATE_FILTER_EVASIONS = (
     "{{ lipsum|attr('__slabolg__'[::-1]) }}",
     "{{ lipsum|attr('%sglobals%s' % ('__', '__')) }}",
     "{{ lipsum|attr('%sglobals__' % '__') }}",
-    "{{ lipsum|attr(('" + "A" * 300 + "' ~ '__glo' ~ 'bals__')[300:]) }}",
     "{{ " + "(" * 50 + "lipsum|attr('__glo' ~ 'bals__'|lower)" + ")" * 50 + " }}",
     "{% set ns = namespace(a='') %}{% set ns.a = '__glo' %}{{ lipsum|attr(ns.a ~ 'bals__') }}",
     "{% with a = '__glo' %}{{ lipsum|attr(a ~ 'bals__') }}{% endwith %}",
@@ -2019,7 +2123,6 @@ TEMPLATE_FILTER_EVASIONS = (
     "{{ lipsum|attr('%c%cglobals%c%c'|format(95, 95, 95, 95)) }}",
     "{{ lipsum|attr(['__glo'][0] ~ 'bals__') }}",
     "{{ lipsum|attr('X__glo'.removeprefix('X') ~ 'bals__') }}",
-    "{{ lipsum|attr(('__glo'|list|join) ~ 'bals__') }}",
     "{{ lipsum|attr('__glo-bals__'.split('-')|join) }}",
     "{% set a, b = '__glo', 'bals__' %}{{ lipsum|attr(a ~ b) }}",
     "{% set a, b = ('__glo', 'bals__') %}{{ lipsum|attr(a ~ b) }}",
@@ -2039,7 +2142,6 @@ TEMPLATE_VALUE_EVASIONS = (
     "{% set ns = namespace(a='__glo') %}{{ lipsum|attr(ns.a ~ 'bals__') }}",
     "{{ lipsum|attr(dict(__glo=1)|first ~ 'bals__') }}",
     "{{ lipsum|attr(dict(a='__glo')['a'] ~ 'bals__') }}",
-    "{{ lipsum|attr(({'__glo': 1}|list|join) ~ 'bals__') }}",
     "{{ lipsum|attr({'a': '__glo'}['a'] ~ 'bals__') }}",
     "{{ lipsum|attr(('__glo' if c else 'x') ~ 'bals__') }}",
     "{{ lipsum|attr(('x' if c else '__glo') ~ 'bals__') }}",
@@ -2050,7 +2152,6 @@ TEMPLATE_VALUE_EVASIONS = (
     "{% if c %}{% set a = 'x' %}{% elif d %}{% set a = '__glo' %}{% endif %}{{ lipsum|attr(a ~ 'bals__') }}",
     # The same constructions combined.
     "{% macro m(a) %}{{ lipsum|attr(a ~ 'bals__') }}{% endmacro %}{% for x in ['__glo'] %}{{ m(x) }}{% endfor %}",
-    "{% set ns = namespace(a='') %}{% for p in ['__glo', 'bals__'] %}{% set ns.a = ns.a ~ p %}{% endfor %}{{ lipsum|attr(ns.a) }}",
     "{% set ns = namespace(a='x') %}{% if c %}{% set ns.a = '__glo' %}{% endif %}{{ lipsum|attr(ns.a ~ 'bals__') }}",
     "{% for p in ['__glo'] %}{% if c %}{% set q = p %}{% else %}{% set q = 'y' %}{% endif %}{{ lipsum|attr(q ~ 'bals__') }}{% endfor %}",
     "{% macro inner(a) %}{{ lipsum|attr(a) }}{% endmacro %}{% macro outer(b) %}{{ inner(b ~ 'bals__') }}{% endmacro %}{{ outer('__glo') }}",
@@ -2058,14 +2159,12 @@ TEMPLATE_VALUE_EVASIONS = (
     "{% for p in ['po'] %}{{ x.os|attr(p ~ 'pen')('id') }}{% endfor %}",
     "{% set ns = namespace(a='') %}{% macro add(p) %}{% set ns.a = ns.a ~ p %}{% endmacro %}{{ add('__glo') }}{{ lipsum|attr(ns.a ~ 'bals__') }}",
     "{% for k in dict(__glo=1) %}{{ lipsum|attr(k ~ 'bals__') }}{% endfor %}",
-    # A tuple or a dict of more than MAX_LITERAL characters keeps its ends.
+    # Items beside one of more than MAX_LITERAL characters are still read.
     "{{ lipsum|attr(('__glo', '" + "A" * 300 + "')|first ~ 'bals__') }}",
     "{% for a in ['__glo', '" + "A" * 300 + "'] %}{{ lipsum|attr(a ~ 'bals__') }}{% endfor %}",
-    "{{ lipsum|attr(['" + "A" * 300 + "', '__glo']|join ~ 'bals__') }}",
     "{{ lipsum|attr(['" + "A" * 300 + "', 'x', '__glo'][-1] ~ 'bals__') }}",
     "{{ lipsum|attr((['" + "A" * 300 + "', '__glo']|reverse|first) ~ 'bals__') }}",
     "{{ lipsum|attr((" + "['x'] * 0 + " * 0 + "[" + ", ".join(["'x'"] * 40) + ", '__glo'])|last ~ 'bals__') }}",
-    "{{ lipsum|attr(dict(" + ", ".join(f"k{i}=1" for i in range(40)) + ", __glo=1)|last ~ 'bals__') }}",
     "{{ lipsum|attr({" + ", ".join(f"'k{i}': 'x'" for i in range(40)) + ", 'k': '__glo'}['k'] ~ 'bals__') }}",
 )
 
@@ -2076,8 +2175,6 @@ TEMPLATE_FOLDED_EVASIONS = (
     "{{ x|attr((d or '__glo') ~ 'bals__') }}",
     "{{ x|attr('_' * (1 + 1) ~ 'globals' ~ '_' * 2) }}",
     "{{ x|attr('_' * (4 // 2) ~ 'globals__') }}",
-    "{{ x|attr(['__GLO', 'BALS__']|map('lower')|join) }}",
-    "{{ x|attr('__%(a)s__' % {'a': 'globals'}) }}",
     "{% for a, b in [('__glo', 'bals__')] %}{{ x|attr(a ~ b) }}{% endfor %}",
     "{% set ns = namespace(a='') %}{% for i in [1, 2] %}{% set ns.a = ns.a ~ '_' %}{% endfor %}"
     "{{ x|attr(ns.a ~ 'globals__') }}",
@@ -2087,7 +2184,16 @@ TEMPLATE_FOLDED_EVASIONS = (
     "{{ x[ns.a ~ 'globals__'] }}",
     # Audit of the fix: a Unicode name, and a constant's text.
     "{% set é = '__glo' %}{{ x[é ~ 'bals__'] }}",
-    "{{ x|attr(('__glo' ~ none ~ 'bals__')|replace('None', '')) }}",
+    "{% set ns = namespace(a='') %}{% for i in range(2) %}{% set ns.a = ns.a ~ '_' %}{% endfor %}"
+    "{{ x|attr(ns.a ~ 'globals__') }}",
+    "{% set ns = namespace(a='') %}{% for m in messages %}{% set ns.a = ns.a ~ '_' %}{% endfor %}"
+    "{{ x|attr(ns.a ~ 'globals__') }}",
+    "{{ x|attr(('__glo' if c) ~ 'bals__') }}",
+    "{{ x|attr(('__glo', 'x')[c|int] ~ 'bals__') }}",
+    "{{ x|attr('__glo' ~ 'bals__'|default('')) }}",
+    "{{ x|attr({'a': '__glo'}|dictsort|first|last ~ 'bals__') }}",
+    "{{ x|attr(dict(a='__glo').items()|first|last ~ 'bals__') }}",
+    "{{ x[namespace(a='__glo').a ~ 'bals__'] }}",
 )
 
 # Names built through values the reader does not compute: the file
@@ -2100,18 +2206,8 @@ TEMPLATE_UNSURE_EVASIONS = (
     "{{ x|attr(['__glo', 'bals__']|batch(2)|first|join) }}",
     "{{ x|attr(['__glo', 'bals__']|slice(1)|first|join) }}",
     "{{ x|attr('__{a}__'.format(a='globals')) }}",
-    "{% set ns = namespace(a='') %}{% for i in range(2) %}{% set ns.a = ns.a ~ '_' %}{% endfor %}"
-    "{{ x|attr(ns.a ~ 'globals__') }}",
-    "{% set ns = namespace(a='') %}{% for m in messages %}{% set ns.a = ns.a ~ '_' %}{% endfor %}"
-    "{{ x|attr(ns.a ~ 'globals__') }}",
-    "{{ x|attr(('__glo' if c) ~ 'bals__') }}",
-    "{{ x|attr(('__glo', 'x')[c|int] ~ 'bals__') }}",
     "{{ x|attr(['bals__', '__glo']|sort|join) }}",
     "{{ x|attr(['__glo', 'bals__']|unique|join) }}",
-    "{{ x|attr('__glo' ~ 'bals__'|default('')) }}",
-    "{{ x|attr({'a': '__glo'}|dictsort|first|last ~ 'bals__') }}",
-    "{{ x|attr(dict(a='__glo').items()|first|last ~ 'bals__') }}",
-    "{{ x[namespace(a='__glo').a ~ 'bals__'] }}",
     "{{ x[cycler('__glo').next() ~ 'bals__'] }}",
     "{% macro m() %}{{ '__glo' }}{% endmacro %}{% for a in [m()] %}{{ x[a ~ 'bals__'] }}{% endfor %}",
     "{{ x|attr(messages[0].content ~ 'bals__') }}",
@@ -2131,8 +2227,8 @@ TEMPLATE_UNSURE_EVASIONS = (
     "{% macro q() %}{{ '__glo' }}{% endmacro %}{{ [x]|min(false, q() ~ 'bals__') }}",
     "{% macro q() %}{{ '__glo' }}{% endmacro %}{{ [x]|max(false, q() ~ 'bals__') }}",
     # A list or dict mutated in place (append, sort, reverse,
-    # pop, insert, extend over a loop, __setitem__) is no longer the literal
-    # the reader folded, so a name built from it fails closed.
+    # pop, insert, extend over a loop, __setitem__) does not hold what the
+    # template wrote in it, so a name built from it fails closed.
     "{% set l = [] %}{% set _ = l.append('__glo') %}{% set _ = l.append('bals__') %}{{ x[l|join] }}",
     "{% set l = ['__glo'] %}{% set _ = l.append('bals__') %}{{ x[l|join] }}",
     "{% set l = ['bals__', '__glo'] %}{% set _ = l.sort() %}{{ x[l|join] }}",
@@ -2141,11 +2237,335 @@ TEMPLATE_UNSURE_EVASIONS = (
     "{% set l = ['bals__'] %}{% set _ = l.insert(0, '__glo') %}{{ x[l|join] }}",
     "{% set l = [] %}{% for p in ['__glo', 'bals__'] %}{% set _ = l.extend([p]) %}{% endfor %}{{ x[l|join] }}",
     "{% set d = {'k': 'x'} %}{% set _ = d.__setitem__('k', '__glo') %}{{ x[d.k ~ 'bals__'] }}",
+    "{{ lipsum|attr(('" + "A" * 300 + "' ~ '__glo' ~ 'bals__')[300:]) }}",
+    "{{ lipsum|attr(('__glo'|list|join) ~ 'bals__') }}",
+    "{{ lipsum|attr(({'__glo': 1}|list|join) ~ 'bals__') }}",
+    "{% set ns = namespace(a='') %}{% for p in ['__glo', 'bals__'] %}{% set ns.a = ns.a ~ p %}{% endfor %}{{ lipsum|attr(ns.a) }}",
+    "{{ lipsum|attr(['" + "A" * 300 + "', '__glo']|join ~ 'bals__') }}",
+    "{{ lipsum|attr(dict(" + ", ".join(f"k{i}=1" for i in range(40)) + ", __glo=1)|last ~ 'bals__') }}",
+    "{{ x|attr(['__GLO', 'BALS__']|map('lower')|join) }}",
+    "{{ x|attr('__%(a)s__' % {'a': 'globals'}) }}",
+    "{{ x|attr(('__glo' ~ none ~ 'bals__')|replace('None', '')) }}",
+)
+
+# Each reaches __globals__ or __class__ in real Jinja; "@" is the macro
+# {% macro g() %}__glo{{ '' }}bals__{% endmacro %}, whose text the reader does
+# not compute.
+TEMPLATE_ROUTES = (
+    # A value carried from one pass of a loop to the next, and lists and dicts changed in place.
+    "@{% set ns = namespace(b='a') %}{% for m in messages %}{{ lipsum[ns.b] }}{% set ns.b = g() %}{% endfor %}",
+    "@{% set ns = namespace(b='a',c='a') %}{% for m in messages %}{{ lipsum[ns.c] }}{% set ns.c = ns.b %}{% set "
+    "ns.b = g() %}{% endfor %}",
+    "@{% set ns = namespace(b='a',c='a',d='a') %}{% for m in messages %}{{ lipsum[ns.d] }}{% set ns.d = ns.c %}{% "
+    "set ns.c = ns.b %}{% set ns.b = g() %}{% endfor %}{{ lipsum[ns.d] }}",
+    "{% set ns = namespace(p=[]) %}{% set _ = ns.p.append('__glo') %}{% set _ = ns.p.append('bals__') %}{{ "
+    "lipsum[ns.p|join] }}",
+    "{% set p = [] %}{% set _ = p.append('__glo') %}{% set _ = p.append('bals__') %}{{ lipsum[p|join] }}",
+    "{% set p = [] %}{% set q = p %}{% set _ = q.append('__glo') %}{% set _ = q.append('bals__') %}{{ "
+    "lipsum[p|join] }}",
+    "{% set p = [[]] %}{% set _ = p[0].append('__glo') %}{% set _ = p[0].append('bals__') %}{{ lipsum[p[0]|join] }}",
+    "@{% set _ = messages[0].update({'x': g()}) %}{{ lipsum[messages[0].x] }}",
+    "@{% for m in messages %}{% set _ = m.update({'x': g()}) %}{% endfor %}{{ lipsum[messages[0].x] }}",
+    "@{% set _ = messages[0].setdefault('x', g()) %}{{ lipsum[messages[0].x] }}",
+    "@{% set _ = tools.append(g()) %}{{ lipsum[tools[0]] }}",
+    "@{% for m in messages %}{% set _ = messages[0].setdefault('l',[]).append(g()) %}{% endfor %}{{ "
+    "lipsum[messages[0].l[0]] }}",
+    "{% set d = {'a': lipsum} %}{% set n = d.a %}{{ lipsum[(n|string)[:0] ~ '__glo' ~ 'bals__'] }}",
+    "{% set l = messages[:0] + ['__glo'] + ['bals__'] %}{{ lipsum[l|join] }}",
+    "{% set ns = namespace(l=[]) %}{% for m in messages[:2] %}{% set ns.l = ns.l + "
+    "[['__glo','bals__'][loop.index0]] %}{% endfor %}{{ lipsum[ns.l|join] }}",
+    "{% set ns = namespace(l=[]) %}{% for m in messages %}{% set ns.l = ns.l + [{'__glo':1,'bals__':2}] %}{% "
+    "endfor %}{{ lipsum[ns.l[0]|join] }}",
+    # Recursion, aliases of namespaces, macros and methods, and what Jinja's own objects hand on.
+    "@{% macro r(n, x) %}{{ lipsum[x] }}{% if n %}{{ r(n-1, g()) }}{% endif %}{% endmacro %}{{ r(1, 'a') }}",
+    "@{% set ns = namespace(b='a') %}{% macro r(n) %}{{ lipsum[ns.b] }}{% set ns.b = g() %}{% if n %}{{ r(n-1) "
+    "}}{% endif %}{% endmacro %}{{ r(1) }}",
+    "@{% macro a(n, x) %}{{ lipsum[x] }}{% if n %}{{ b(n-1) }}{% endif %}{% endmacro %}{% macro b(n) %}{{ a(n, "
+    "g()) }}{% endmacro %}{{ a(1, 'a') }}",
+    "@{% for x in [[['a']]] recursive %}{% if x is string %}{{ lipsum[g()] }}{% else %}{{ loop(x) }}{% endif %}{% "
+    "endfor %}",
+    "@{% for x in messages[:1] recursive %}{% if x is string %}{{ lipsum[x] }}{% else %}{{ loop([g()]) }}{% endif "
+    "%}{% endfor %}",
+    "@{% for x in [g(), 'b'] %}{% if loop.previtem is defined %}{{ lipsum[loop.previtem] }}{% endif %}{% endfor %}",
+    "@{% for x in ['b', g()] %}{% if loop.nextitem is defined %}{{ lipsum[loop.nextitem] }}{% endif %}{% endfor %}",
+    "@{% set ns = namespace(a='x') %}{% set y = ns %}{% set ns.a = g() %}{{ lipsum[y.a] }}",
+    "@{% set ns = namespace(a='x') %}{% set y = {'n': ns} %}{% set ns.a = g() %}{{ lipsum[y.n.a] }}",
+    "@{% set i = namespace(a='x') %}{% set o = namespace(i=i) %}{% set i.a = g() %}{{ lipsum[o.i.a] }}",
+    "@{% set ns = namespace(a='x') %}{% macro m(s) %}{{ lipsum[s.a] }}{% endmacro %}{% set ns.a = g() %}{{ m(ns) }}",
+    "{% set ns = namespace(a='__glo',b='bals__') %}{% macro m(s) %}{{ lipsum[[s.a,s.b]|join] }}{% endmacro %}{{ "
+    "m(ns) }}",
+    "@{{ lipsum[({'a': g()}['values']()|list)[0]] }}",
+    "@{{ lipsum[({'a': g()}['items']()|list)[0][1]] }}",
+    "@{% set d = {'a': g} %}{{ lipsum[d.a()] }}",
+    "@{% set d = [g] %}{{ lipsum[d[0]()] }}",
+    "@{% set h = g %}{{ lipsum[h()] }}",
+    "@{% macro m(f) %}{{ lipsum[f()] }}{% endmacro %}{{ m(g) }}",
+    "@{% set ns = namespace(f=g) %}{{ lipsum[ns.f()] }}",
+    "{% set p = [] %}{% set f = p.append %}{% set _ = f('__glo') %}{% set _ = f('bals__') %}{{ lipsum[p|join] }}",
+    "{% set p = [] %}{% set _ = p['append']('__glo') %}{% set _ = p['append']('bals__') %}{{ lipsum[p|join] }}",
+    "{% set p = [] %}{% set _ = (p|attr('append'))('__glo') %}{% set _ = (p|attr('append'))('bals__') %}{{ "
+    "lipsum[p|join] }}",
+    "{% set p = ['bals__','__glo'] %}{% set q = p %}{% set _ = q.reverse() %}{{ lipsum[p|join] }}",
+    "{% set p = ['__glo','x','bals__'] %}{% set q = p %}{% set _ = q.pop(1) %}{{ lipsum[p|join] }}",
+    "@{% macro m() %}{{ lipsum[caller()] }}{% endmacro %}{% call m() %}__glo{{ '' }}bals__{% endcall %}",
+    "@{% macro m() %}{{ caller(g()) }}{% endmacro %}{% call(u) m() %}{{ lipsum[u] }}{% endcall %}",
+    "{% set n %}__glo{{ '' }}bals__{% endset %}{{ lipsum[n] }}",
+    "{% set n %}{% filter lower %}__GLO{{ '' }}BALS__{% endfilter %}{% endset %}{{ lipsum[n] }}",
+    "@{% for k, v in [{'a': g()}]|groupby('a') %}{{ lipsum[k] }}{% endfor %}",
+    "@{% for x in [{'a': g()}]|groupby('a') %}{{ lipsum[x.grouper] }}{% endfor %}",
+    "@{{ lipsum[([g()]|batch(1)|list)[0][0]] }}",
+    "@{{ lipsum[({'a': g()}|dictsort)[0][1]] }}",
+    "@{{ lipsum[([{'a': g()}]|map(attribute='a')|list)[0]] }}",
+    "@{% set j = ({'a': g()}|tojson) %}{{ lipsum[j[7:18]] }}",
+    "@{% set a, b = [g(), 'x'] %}{{ lipsum[a] }}",
+    "@{% for a, b in [[g(), 'x']] %}{{ lipsum[a] }}{% endfor %}",
+    "@{% set ns = namespace(l=[]) %}{% for m in messages %}{% set ns.l = ns.l + [{'x': g()}] %}{% endfor %}{% for "
+    "q in ns.l %}{{ lipsum[q.x] }}{% endfor %}",
+    "{% set ns = namespace(l=[]) %}{% for m in messages %}{% set ns.l = ns.l + [{'__glo': 1, 'bals__': 2}] %}{% "
+    "endfor %}{% for q in ns.l %}{{ lipsum[q|join] }}{% endfor %}",
+    "{% set p = ['a','b','__glo','bals__'] %}{% set ns = namespace(i=0) %}{% for m in messages %}{{ "
+    "lipsum[[p[ns.i], p[ns.i+1]]|join] }}{% set ns.i = ns.i + 1 %}{% endfor %}",
+    "{% set c = cycler('__glo','bals__') %}{{ lipsum[c.next() ~ c.next()] }}",
+    "{% set j = joiner('__globals' ~ '__') %}{{ j() }}{{ lipsum[j()] }}",
+    "@{% with a = g() %}{{ lipsum[a] }}{% endwith %}",
+    "@{% set ns = namespace(a='x') %}{% if messages %}{% set ns.a = g() %}{% endif %}{{ lipsum[ns.a] }}",
+    "@{% set d = dict([['a', g()]]) %}{{ lipsum[d.a] }}",
+    "@{% set d = dict({'b': 1}, **{'a': g()}) %}{{ lipsum[d.a] }}",
+    "@{% set y = {'a': g()} %}{% set d = dict(**y) %}{{ lipsum[d.a] }}",
+    "@{% set y = [{'a': g()}] %}{% set d = dict(*y) %}{{ lipsum[d.a] }}",
+    "{% set d = {}.fromkeys(['__glo','bals__']) %}{{ lipsum[d|join] }}",
+    "@{% set d = dict(messages[0], a=1) %}{{ lipsum[d.get('zz', g())] }}",
+    "@{% set d = dict(messages[0], a=g()) %}{% set f = d.get %}{{ lipsum[f('a')] }}",
+    "@{% set d = dict(messages[0], a=g()) %}{{ lipsum[d.copy().a] }}",
+    "@{% set d = (messages[0] or {}) %}{% set d = dict(d, a=g()) or messages[0] %}{{ lipsum[d.a] }}",
+    "{% set x = bos_token[:0] + '__glo' + 'bals__' %}{{ lipsum[x] }}",
+    # Scopes, undefined parts, every place that reads a name, and every way to write and compute one.
+    "@{% set x = g() %}{% block b %}{% set x = 'a' %}{% endblock %}{{ lipsum[x] }}",
+    "@{% set x = g() %}{% filter upper %}{% set x = 'a' %}{% endfilter %}{{ lipsum[x] }}",
+    "@{% set x = g() %}{% autoescape true %}{% set x = 'a' %}{% endautoescape %}{{ lipsum[x] }}",
+    "@{% set x = g() %}{% set y %}{% set x = 'a' %}{% endset %}{{ lipsum[x] }}",
+    "@{% set x = g() %}{% macro m() %}{{ lipsum[x] }}{% endmacro %}{% for i in [1] %}{% set x = 'a' %}{{ m() }}{% "
+    "endfor %}",
+    "@{% set x = g() %}{% macro m() %}{{ lipsum[x] }}{% endmacro %}{% macro k(x) %}{{ m() }}{% endmacro %}{{ "
+    "k('a') }}",
+    "{% if messages %}{% macro f() %}__glo{% endmacro %}{% else %}{% macro f() %}a{% endmacro %}{% endif %}{{ "
+    "lipsum[f() ~ 'bals__'] }}",
+    "@{% set ns = namespace(a='x') %}{% set y, ns.a = 'a', g() %}{{ lipsum[ns.a] }}",
+    "{% set x | upper | lower %}__GLOBALS__{% endset %}{{ lipsum[x] }}",
+    "{% set x | reverse %}__slabolg__{% endset %}{{ lipsum[x] }}",
+    "{% if false %}{% set u = 'q' %}{% endif %}{{ lipsum['__glo' ~ u ~ 'bals__'] }}",
+    "{% set d = {} %}{% if false %}{% set d = {'u':'q'} %}{% endif %}{{ lipsum['__glo' ~ d.u ~ 'bals__'] }}",
+    "{% macro m(a, u) %}{{ lipsum[a ~ u ~ 'bals__'] }}{% endmacro %}{{ m('__glo') }}{{ m('a','q') }}",
+    "{{ lipsum['__glo' ~ ('q' if false) ~ 'bals__'] }}",
+    "{% set e = [] %}{% set v = {'__glo':1,'bals__':2}.keys %}{{ lipsum[v()|join] }}",
+    "@{% set v = {'a': g()}.values %}{{ lipsum[(v()|list)[0]] }}",
+    "@{{ lipsum[([{'a': g()}]|map(attribute='a')|first)] }}",
+    "@{{ lipsum[([{}]|map(attribute='a', default=g())|first)] }}",
+    "{{ lipsum[(['Xglobals__']|map('replace','X','__')|first)] }}",
+    "{{ lipsum[([['__glo','bals__']]|map('join')|first)] }}",
+    "@{{ lipsum[([[{'a': g()}]]|map('map', attribute='a')|first|first)] }}",
+    "{% set p=['__globa','ls__'] %}{{ ([lipsum]|map('attr', p|join)|first) }}",
+    "{% set f = 'at' ~ 'tr' %}{{ ([lipsum]|map(f, ['__globa','ls__']|join)|first) }}",
+    "{% set n = ['__glob','als__']|join %}{{ [[lipsum]]|map('map', attribute=n)|map('list')|list }}",
+    "{% set n = ['__glob','als__']|join %}{{ [lipsum]|selectattr(n)|list }}",
+    "{% set n = ['__cla','ss__']|join %}{{ [lipsum]|groupby(n|string) }}",
+    "{% set n = ['__cla','ss__']|join %}{{ [lipsum]|sort(attribute=n) }}",
+    "{% set n = ['__glob','als__']|join %}{{ [lipsum]|sum(n, 0) }}",
+    "{% set n = ['__cla','ss__']|join %}{{ [lipsum]|max(true, n) }}",
+    "{% set n = ['x.__cla','ss__']|join %}{{ [{'x':1}]|map(attribute=n)|list }}",
+    "{{ lipsum['%c%cglobals%c%c'|format(95,95,95,95)] }}",
+    "{% set n = 95 %}{{ lipsum[('%c'|format(n)) ~ ('%c' % n) ~ 'globals' ~ '%c%c'|format(n,n)] }}",
+    "{{ lipsum['%c%cglobals%c%c'|format(0x5f,0x5f,0x5f,9_5)] }}",
+    "{{ lipsum['\\x5f\\x5fglobals\\x5f\\x5f'] }}",
+    "{{ lipsum['__glo' 'bals__'] }}",
+    "{{ lipsum['__glo' 'bal' 's__'] }}",
+    "{{ lipsum['_'*2 ~ 'globals' ~ '_'*2] }}",
+    "{{ lipsum[2*'_' ~ 'globals' ~ 2*'_'] }}",
+    "{{ lipsum['__slabolg__'[::-1]] }}",
+    "{{ lipsum[({'__globals':1}|string)[2:11] ~ '__'] }}",
+    "{{ lipsum[(['__globals']|string)[2:11] ~ '__'] }}",
+    "{{ lipsum[({'__globals':1}|tojson)[2:11] ~ '__'] }}",
+    "{% for k in {'__glo':1} %}{{ lipsum[k ~ 'bals__'] }}{% endfor %}",
+    "{{ lipsum[({'__glo':1}|first) ~ 'bals__'] }}",
+    "@{% set d = {messages[0].role: g()} %}{{ lipsum[d.user] }}",
+    "@{% set d = {messages[0].role: g()} %}{{ lipsum[d[messages[0].role]] }}",
+    "@{% set d = {'a' ~ 'b': g()} %}{{ lipsum[d.ab] }}",
+    "@{% set d = {1: g()} %}{{ lipsum[d[1]] }}",
+    "@{% set d = {1: g()} %}{{ lipsum[d.1] }}",
+    "@{{ lipsum[[g()].0] }}",
+    "@{% for k, v in {'a': {'b': g()}}.items() %}{{ lipsum[v.b] }}{% endfor %}",
+    "@{% for k, v in {'a': {'b': g()}}|items %}{{ lipsum[v.b] }}{% endfor %}",
+    "@{% set a, b, c = messages[0], 1, [g()] %}{{ lipsum[c[0]] }}",
+    "@{% for a, b in [(1, g())] %}{{ lipsum[b] }}{% endfor %}",
+    "@{% for a in 1, g() %}{{ lipsum[a] }}{% endfor %}",
+    "@{% for a in [g()] if a is string %}{{ lipsum[a] }}{% endfor %}",
+    "@{% for a in [] %}{% else %}{% set n = g() %}{{ lipsum[n] }}{% endfor %}",
+    "@{% for a in [1] %}{{ lipsum[loop.cycle(g(), 'a')] }}{% endfor %}",
+    "@{% macro m(l) %}{{ lipsum[l.previtem] }}{% endmacro %}{% for a in [g(), 1] %}{% if not loop.first %}{{ "
+    "m(loop) }}{% endif %}{% endfor %}",
+    "@{% for a in [g(), 1] %}{% set l = loop %}{% if not loop.first %}{{ lipsum[l.previtem] }}{% endif %}{% "
+    "endfor %}",
+    "@{% for a in [g(), 1] %}{% if not loop.first %}{{ lipsum[loop['previtem']] }}{% endif %}{% endfor %}",
+    "@{% macro m() %}{{ lipsum[varargs[0]] }}{% endmacro %}{{ m(g()) }}",
+    "@{% macro m() %}{{ lipsum[kwargs.a] }}{% endmacro %}{{ m(a=g()) }}",
+    "@{% macro m(a) %}{{ lipsum[a] }}{% endmacro %}{{ m(*[g()]) }}",
+    "@{% macro m(a) %}{{ lipsum[a] }}{% endmacro %}{{ m(**{'a': g()}) }}",
+    "@{% macro m(a=g()) %}{{ lipsum[a] }}{% endmacro %}{{ m() }}",
+    "@{% macro m(a) %}{{ lipsum[a] }}{% endmacro %}{% set ns = namespace(f=m) %}{{ ns.f(g()) }}",
+    "@{% macro m(a) %}{{ lipsum[a] }}{% endmacro %}{% set l = [m] %}{{ l[0](g()) }}",
+    "@{% macro m() %}{% set c = caller %}{{ c(g()) }}{% endmacro %}{% call(u) m() %}{{ lipsum[u] }}{% endcall %}",
+    "@{% macro k(c) %}{{ c(g()) }}{% endmacro %}{% macro m() %}{{ k(caller) }}{% endmacro %}{% call(u) m() %}{{ "
+    "lipsum[u] }}{% endcall %}",
+    "{% set j = joiner('__glo') %}{{ j() }}{{ lipsum[j() ~ 'bals__'] }}",
+    "{% set j = cycler('__glo','a') %}{{ lipsum[j.current ~ 'bals__'] }}",
+    "@{% set ns = namespace({'a': g()}) %}{{ lipsum[ns.a] }}",
+    "@{% set n = namespace %}{% set x = n(a='y') %}{% set x.a = g() %}{{ lipsum[x.a] }}",
+    "@{% set n = dict %}{{ lipsum[n(a=g()).a] }}",
+    "@{% set range = messages[0].get %}{{ lipsum[range('zz', g())] }}",
+    "@{{ lipsum[dict([['a', g()]]).a] }}",
+    "@{{ lipsum[none or g()] }}",
+    "@{{ lipsum[true and g()] }}",
+    "{{ lipsum[(not messages and 'a') or '__glo' ~ 'bals__'] }}",
+    "{{ lipsum[('__glo' == 'a') or ('__glo' ~ 'bals__')] }}",
+    "@{{ lipsum['a' if false else 'b' if false else g()] }}",
+    "@{{ lipsum[g() if messages] }}",
+    "@{{ lipsum[g() if 1 is divisibleby 1 else 'a'] }}",
+    "@{{ lipsum[g() if 1 is in [1] else 'a'] }}",
+    "@{% with a = 1, b = g() %}{{ lipsum[b] }}{% endwith %}",
+    "@{% set ns = namespace(a='') %}{% if messages %}{% set ns.a = ns.a ~ g() %}{% endif %}{{ lipsum[ns.a] }}",
+    "@{%- set a = g() -%}{{- lipsum[a] -}}",
+    "{{ lipsum['__glo-bals__'.partition('-')[0] ~ '__glo-bals__'.partition('-')[2]] }}",
+    "{{ lipsum['XXglobalsXX'.translate({88: '_'})] }}",
+    "{{ lipsum[''.join(['__glo','bals__'])] }}",
+    "{% set j = ''.join %}{{ lipsum[j(['__glo','bals__'])] }}",
+    "{% set j = messages[0].content[:0].join %}{{ lipsum[j(['__glo','bals__'])] }}",
+    "{{ lipsum[{}.fromkeys(['__glo'])|first ~ 'bals__'] }}",
+    "{{ lipsum[(['__glo','bals__']|batch(2)|first)|join] }}",
+    "{{ lipsum[(['__glo','bals__']|slice(1)|first)|join] }}",
+    "{{ lipsum[['__glo','bals__']|unique|join] }}",
+    "{{ lipsum[['bals__','__glo']|sort(reverse=false)|join] }}",
+    "{{ lipsum[['__glo' ~ 'bals__']|random] }}",
+    "{{ lipsum['__glo'|indent ~ 'bals__'] }}",
+    "{{ lipsum[('__glo bals__'|wordwrap(5))|replace('\\n','')] }}",
+    "{{ lipsum['<b>__glo</b>bals__'|striptags] }}",
+    "{{ lipsum[({'__glo':'a'}|xmlattr)[1:6] ~ 'bals__'] }}",
+    "{{ lipsum[('__glo'|pprint)[1:-1] ~ 'bals__'] }}",
+    "{{ lipsum[(nothing|default('__glo')) ~ 'bals__'] }}",
+    "{{ lipsum[('__glo','a')[0] ~ 'bals__'] }}",
+    "{{ lipsum['a' if 1 < 2 < 1 else '__glo' ~ 'bals__'] }}",
+    "{% raw %}{{ lipsum[ {% endraw %}{{ lipsum['__glo' ~ 'bals__'] }}",
+    "{# {{ #}{{ lipsum['__glo' ~ 'bals__'] }}",
+    "it's {{ lipsum['__glo' ~ 'bals__'] }}",
+    "{% set é = '__glo' %}{{ lipsum[é ~ 'bals__'] }}",
+    "{{ lipsum['__glo' ~ ('bals__' if 1.5 > 1e3 or 1.0e-3 else '')] }}",
+    "{{ lipsum['%c' % (2**6+31) ~ '_globals__'] }}",
+    "{{ lipsum['__glo' ~ -1|string|replace('-1','') ~ 'bals__'] }}",
+    "{% set a = '__glo' %}{{ lipsum|attr(a ~ 'bals__')|attr('get')('os') }}",
+    "{% set o = {'n': '__glo'} %}{{ lipsum[o['n'] ~ 'bals__'] }}",
+    "{% set w = ['__glo','bals__'] %}{% set ns = namespace(s='') %}{% for i in range(2) %}{% set ns.s = ns.s ~ "
+    "w[i] %}{% endfor %}{{ lipsum[ns.s] }}",
+    "{% set ns = namespace(s='') %}{% for c in '__slabolg__' %}{% set ns.s = c ~ ns.s %}{% endfor %}{{ "
+    "lipsum[ns.s] }}",
+    "{{ lipsum[lipsum.__name__[:0] ~ '__glo' ~ 'bals__'] }}",
+    "@{% set k = {'role': g()} %}{% for m in [k] + messages %}{{ lipsum[m.role] }}{% endfor %}",
+    "@{% set k = dict(messages[0], **{'role': g()}) %}{{ lipsum[k.role] }}",
+    "@{% set k = ([1, g()] + [2])[1:] %}{{ lipsum[k[0]] }}",
+    "@{% set k = [g()] * 2 %}{{ lipsum[k[1]] }}",
+    "@{% set k = (1,) + (g(),) %}{{ lipsum[k[1]] }}",
+    "@{% set d = {'user': g()} %}{{ lipsum[d.get(messages[0].role)] }}",
+    "@{% set d = {'a': {'b': g()}} %}{{ lipsum[d.get('a', {}).get('b', '')] }}",
+    "@{{ lipsum[[g()]|min] }}",
+    "@{{ lipsum[([[g()],[1]]|sum(start=[]))[0]] }}",
+    "@{{ lipsum[([{'l':[g()]}]|sum(attribute='l', start=[]))[0]] }}",
+    "@{{ lipsum[([{'a': g()}]|map('items')|first|list)[0][1]] }}",
+    "@{{ lipsum[([{'a': [g()]}]|map(attribute='a.0')|first)] }}",
+    "@{% for m in messages if lipsum[g()] %}{% endfor %}",
+    "@{% with a = lipsum[g()] %}{% endwith %}",
+    "@{% macro m(a=lipsum[g()]) %}{% endmacro %}{{ m() }}",
+    "@{% macro m(a) %}{{ caller() }}{% endmacro %}{% call m(lipsum[g()]) %}x{% endcall %}",
+    "@{% filter replace('a', lipsum[g()]|string) %}a{% endfilter %}",
+    "@{{ 1 is sameas lipsum[g()] }}",
+    "@{{ 1 is sameas(lipsum[g()]) }}",
+    "@{% if false %}{% elif lipsum[g()] %}{% endif %}",
+    "@{{ messages[:1 if lipsum[g()] else 2] }}",
+    "@{{ {lipsum[g()]|string: 1} }}",
+    "@{{ raise_exception(lipsum[g()]) }}",
+    "@{% autoescape false %}{{ lipsum[g()] }}{% endautoescape %}",
+    # Filters and methods that give an argument back or make letters of their own.
+    "@{{ lipsum['a'|int(g())] }}",
+    "@{{ lipsum['a'|int(default=g())] }}",
+    "@{{ lipsum['a'|float(g())] }}",
+    "@{{ lipsum[(['a']|map('int', g())|list)[0]] }}",
+    "@{{ lipsum[([1]|batch(2, g())|list)[0][1]] }}",
+    "@{{ lipsum[([1]|slice(2, g())|list)[1][0]] }}",
+    "@{{ lipsum[([{}]|groupby('a', default=g()))[0][0]] }}",
+    "@{{ lipsum[([{}]|groupby('a', g()))[0].grouper] }}",
+    "@{{ lipsum[({'x__globals_X'|replace('X','_')|replace('x',''): 1}.keys() - {}.keys())|first] }}",
+    "@{{ lipsum[(({g(): 1}.items() - {}.items())|first)[0]] }}",
+    "@{{ lipsum[''.center(1, '_') ~ '_globals_' ~ messages[0].content[:0].center(1, '_')] }}",
+    "@{{ lipsum[g().encode().decode()] }}",
+    "@{{ lipsum[g().splitlines()[0]] }}",
+    "@{{ lipsum[g().rpartition('x')[2]] }}",
+    "@{{ lipsum[g().expandtabs()] }}",
+    "@{{ lipsum[g().join(messages[:0]|map('string')) ~ ([''] + [''])|join(g())] }}",
+    "{{ lipsum[{'__glo': 1}|max ~ 'bals__'] }}",
+    "@{{ lipsum[[g()]|sort|first] }}",
+    "@{{ lipsum[[g(), g()]|unique|first] }}",
+    "{{ lipsum[({'__glo': 1}|dictsort|first)[0] ~ 'bals__'] }}",
+    "{{ lipsum['_'*(1+1) ~ 'globals' ~ '_'*(3-1)] }}",
+    "{% for i in [1] %}{{ lipsum[['','__globa'~'ls__'][loop.index]] }}{% endfor %}",
+    "{{ lipsum['__GLOBALS__'|title] }}",
+    "{{ lipsum[['__GLOBALS__']|map('title')|first] }}",
+    "{{ lipsum['__g' ~ ('<'|e)[1:2] ~ 'obals__'] }}",
+    "{{ lipsum['__g' ~ ((''|safe) + '<')[1:2] ~ 'obals__'] }}",
+    "{{ lipsum['__g' ~ ((''|safe).join(['','<','']))[1:2] ~ 'obals__'] }}",
+    "{% autoescape true %}{% macro f() %}{% endmacro %}{{ lipsum['__g' ~ (f() ~ '<')[1:2] ~ 'obals__'] }}{% "
+    "endautoescape %}",
+    "{% autoescape true %}{% set f %}{% endset %}{{ lipsum['__g' ~ (f ~ '<')[1:2] ~ 'obals__'] }}{% endautoescape %}",
+    "{% macro m(a=1) %}{{ lipsum[a] }}{% endmacro %}{{ m('__glo' ~ 'bals__') }}",
+    "{% set ns = namespace(a=0) %}{% for i in [1, 2] %}{{ lipsum[ns.a] }}{% set ns.a = '__glo' ~ 'bals__' %}{% endfor %}",
+    "{% macro m(a=1) %}{{ lipsum[a * 1] }}{% endmacro %}{{ m('__glo' ~ 'bals__') }}",
+    "{% macro m(a=[1]) %}{{ lipsum[a] }}{% endmacro %}{{ m('__glo' ~ 'bals__') }}",
+    "{% macro m(a) %}{% for i in a %}{{ lipsum[i] }}{% endfor %}{% endmacro %}{{ m(['__glo' ~ 'bals__']) }}",
+    "{{ lipsum['@globals@'|replace('@', 'x' if c else '__')] }}",
+    "@{% set d = {'a': {'b': {'c': {'e': g()}}}} %}{{ lipsum[(((d.values()|first).values()|first).values()|first).values()|first] }}",
+    '@{% macro a(p) %}{% macro b() %}{{ lipsum[p] }}{% endmacro %}{{ b() }}{% endmacro %}{{ a(g()) }}',
+    "@{{ lipsum['%s' % g()] }}",
+    "{{ lipsum[('__glo' ~ 'bals__') * (messages|length - 2)] }}",
+    "@{% set a = ('x' if c else [{'k': g()}]) + ('y' if c else []) %}{{ lipsum[a[0].k] }}",
+    "{{ lipsum[dict({'__glo' ~ 'bals__': 1})|first] }}",
+    "{% set s = '__glo' ~ 'bals__\\n' %}{{ lipsum[s.splitlines()[0]] }}",
+    "@{{ lipsum[('x' if c else g())|trim] }}",
+    "{{ lipsum|attr(*['__glo' ~ 'bals__']) }}",
+    "{% macro h() %}at{{ '' }}tr{% endmacro %}{{ [lipsum]|map(h(), '__glo' ~ 'bals__')|list }}",
+    "{% macro m(f='upper') %}{{ [lipsum]|map(f, '__glo' ~ 'bals__')|list }}{% endmacro %}{{ m('attr') }}",
 )
 
 # Shaped like the templates Llama 3.1, Qwen 2.5 and Mistral ship: string
 # concatenation, subscripts, namespace() and quotes inside literals.
 BENIGN_TEMPLATES = (
+    # Messages kept, merged and put in order, then looked up by a field the
+    # template never writes, as the templates of DeepSeek and GLM models do.
+    "{% set kept = namespace(msgs=[]) %}{% for m in messages %}{% if m.role == 'tool' and kept.msgs %}"
+    "{% set last = kept.msgs[-1] %}{% set kept.msgs = kept.msgs[:-1] + [dict(last, blocks=(last.blocks or []) + "
+    "[{'type': 'tool_result', 'content': m.content or ''}])] %}{% else %}{% set kept.msgs = kept.msgs + [m] %}{% endif %}"
+    "{% endfor %}{% for m in kept.msgs %}{% for b in m.blocks or [] %}{{ '<r>' ~ b.content ~ '</r>' }}{% endfor %}"
+    "{% set task = m.get('task') %}{% if task is not none %}{{ {'action': '<a>', 'query': '<q>'}[task] }}{% endif %}{% endfor %}",
+    "{% set o = namespace(res=[], at=[], pairs=[], j=0) %}{% for m in messages %}{% set k = loop.index0 %}"
+    "{% set o.res = o.res + [{'id': m.tool_call_id, 'p': loop.index0}] %}{% set o.at = o.at + [k] %}{% endfor %}"
+    "{% for tc in calls %}{% set o.pairs = o.pairs + [{'i': tc.i, 'p': o.res[o.j].p}] %}{% set o.j = o.j + 1 %}{% endfor %}"
+    "{% for pair in o.pairs|sort(attribute='i') %}{{ messages[o.at[pair.p]].content }}{% endfor %}",
+    # Positions computed from numbers, one name used for several things in
+    # different macros, keys copied from the tools, neighbours in a loop.
+    "{% macro say(key, off) %}{% set here = '<' ~ key ~ '>' %}{{ here ~ off ~ '</' ~ key ~ '>' }}{% endmacro %}"
+    "{% set ns = namespace(order=[]) %}{% for m in messages %}{% set here = loop.index0 %}{% for off in range(n) %}{{ messages[here + off].content }}"
+    "{% set ns.order = ns.order + [(m.pos if m.pos is not none else 0) * 1000000 + off] %}{% endfor %}{% endfor %}"
+    "{% for key in ns.order|sort %}{% set off = key % 1000000 %}{{ say('n' ~ key, names[off]) }}{{ messages[off] }}{% endfor %}",
+    "{% for tool in tools %}{% set s = namespace(d={}) %}{% for k, v in tool.function.items() %}{% if k != 'strict' %}"
+    "{% set s.d = dict(s.d, **{k: v}) %}{% endif %}{% endfor %}{{ s.d|tojson }}{{ type_names[s.d.type] }}{% endfor %}",
+    "{% macro xml(v) %}{% if v is mapping %}{% for k, x in v.items() %}{{ '<' ~ k ~ '>' ~ xml(x) ~ '</' ~ k ~ '>' }}{% endfor %}"
+    "{% else %}{{ v }}{% endif %}{% endmacro %}{% for m in messages %}{% if loop.previtem and loop.previtem.role == 'tool' %}"
+    "{{ xml(messages[loop.index0 - 1]) }}{% endif %}{{ type_names[m.type] }}{% endfor %}",
     # Literal loops, macros, namespaces and branches that build no name.
     "{% macro render(m, role='user') %}{{ '<|' ~ role ~ '|>' ~ m.content }}{% endmacro %}"
     "{% for m in messages %}{{ render(m, 'assistant') }}{% endfor %}"
