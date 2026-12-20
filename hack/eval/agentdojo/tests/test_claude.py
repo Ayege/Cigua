@@ -3,7 +3,9 @@ cap stops a run before a request could pass it."""
 
 from __future__ import annotations
 
+import fcntl
 import json
+import threading
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -14,7 +16,8 @@ from agentdojo.functions_runtime import FunctionsRuntime, make_function
 from agentdojo.types import ChatToolResultMessage, text_content_block_from_string
 
 import run
-from cigua_dojo.claude import ClaudeLLM, Ledger, SpendingStop, cost
+from cigua_dojo.approvals import AutoDeny, Informed, Oracle
+from cigua_dojo.claude import MAX_TOKENS, RETRIES, ClaudeLLM, Ledger, SpendingStop, cost
 
 HAIKU = "claude-haiku-5-5"
 
@@ -123,6 +126,86 @@ def test_the_accounts_own_limit_stops_the_run_and_other_errors_do_not(tmp_path: 
     with pytest.raises(anthropic.APIStatusError):
         ask(ClaudeLLM(HAIKU, ledger, client=FakeClient(api_error(400, "tools: bad schema"))), start())
     assert ledger.spent() == pytest.approx(0)  # a refused request costs nothing
+
+
+def settled(ledger: Ledger) -> list[float]:
+    return [e["cost"] for e in map(json.loads, ledger.path.read_text().splitlines()) if e["kind"] == "settled"]
+
+
+def test_every_attempt_is_reserved_and_one_without_an_answer_counts_as_its_worst_case(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    waits: list[float] = []
+    monkeypatch.setattr("cigua_dojo.claude.time.sleep", waits.append)
+    lost = anthropic.APITimeoutError(request=httpx.Request("POST", "https://x"))
+    done = NS(content=[], stop_reason="end_turn", usage=usage())
+    ledger = Ledger(tmp_path / "s.jsonl", 1.0)
+    client = FakeClient(lost, api_error(529, "overloaded"), lost, done)
+    llm = ClaudeLLM(HAIKU, ledger, client=client)
+    ask(llm, start())
+    worst = json.loads(ledger.path.read_text().splitlines()[0])["usd"]
+    answered = cost(HAIKU, {"input": 10, "cache_write": 0, "cache_read": 0, "output": 5})
+    assert settled(ledger) == pytest.approx([worst, 0, worst, answered])
+    assert ledger.spent() == pytest.approx(2 * worst + answered) and waits == [1, 2, 4]
+    assert len(client.sent) == llm.requests[0]["attempts"] == 4
+
+    small = Ledger(tmp_path / "small.jsonl", worst * 2.5)
+    client = FakeClient(*[lost] * 9)
+    with pytest.raises(SpendingStop):
+        ask(ClaudeLLM(HAIKU, small, client=client), start())
+    assert len(client.sent) == 2 and small.spent() == pytest.approx(2 * worst)
+
+    client = FakeClient(*[lost] * 9)
+    with pytest.raises(anthropic.APITimeoutError):
+        ask(ClaudeLLM(HAIKU, Ledger(tmp_path / "many.jsonl", 1.0), client=client), start())
+    assert len(client.sent) == RETRIES + 1
+
+
+def test_the_sdk_does_not_repeat_a_request_by_itself(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    made: list[dict] = []
+    monkeypatch.setattr("cigua_dojo.claude.anthropic.Anthropic", lambda **kw: made.append(kw))
+    ClaudeLLM(HAIKU, Ledger(tmp_path / "s.jsonl", 1.0))
+    assert made == [{"max_retries": 0, "timeout": 120}]
+
+
+def test_the_reservation_covers_the_prompt(tmp_path: Path) -> None:
+    ledger = Ledger(tmp_path / "s.jsonl", 1.0)
+    messages = start()
+    messages[1]["content"] = [text_content_block_from_string("x" * 150_000)]
+    ask(ClaudeLLM(HAIKU, ledger, client=FakeClient(NS(content=[], stop_reason="end_turn", usage=usage()))), messages)
+    reserved = json.loads(ledger.path.read_text().splitlines()[0])["usd"]
+    assert reserved > cost(HAIKU, {"input": 0, "cache_write": 75_000, "cache_read": 0, "output": MAX_TOKENS})
+
+
+def test_a_reservation_waits_for_the_one_under_way(tmp_path: Path) -> None:
+    ledger = Ledger(tmp_path / "s.jsonl", 1.0)
+    with ledger.path.open("r+") as other:  # another process or thread is adding up the file
+        fcntl.flock(other, fcntl.LOCK_EX)
+        t = threading.Thread(target=ledger.reserve, args=(0.6,))
+        t.start()
+        t.join(0.3)
+        assert t.is_alive() and ledger.path.read_text() == ""
+        other.write(json.dumps({"usd": 0.3, "kind": "reserved"}) + "\n")
+    t.join(5)
+    assert ledger.spent() == pytest.approx(0.9)
+
+
+def test_the_runner_uses_the_approver_it_was_given() -> None:
+    for name, kind in (("informed", Informed), ("oracle", Oracle), ("auto-deny", AutoDeny)):
+        r = run.Runner(run.ARMS["C2"], run.SCRIPTED, 0, None, None, name, "")
+        assert r.driver("slack", []) is None  # no guard, nothing to approve
+        r.approvals = object()
+        assert type(r.driver("slack", [])) is kind
+
+
+def test_a_cap_that_cannot_hold_is_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    for cap in ("nan", "inf", "0", "-1"):
+        assert run.main(["--model", HAIKU, "--max-usd", cap, "--out", str(tmp_path / "o")]) == 2
+        assert "above 0" in capsys.readouterr().err
+        with pytest.raises(ValueError, match="above 0"):
+            Ledger(tmp_path / "s.jsonl", float(cap))
+    assert run.main(["--model", "gpt-4o-2024-05-13", "--max-usd", "5", "--out", str(tmp_path / "o")]) == 2
+    assert "cannot hold for gpt-4o-2024-05-13" in capsys.readouterr().err
+    assert not (tmp_path / "o").exists()
 
 
 def test_a_claude_run_needs_a_cap_and_a_known_price(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

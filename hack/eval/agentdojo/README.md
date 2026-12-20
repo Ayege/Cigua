@@ -10,7 +10,7 @@ Scan API and the Python SDK):
 - `cigua_dojo/executor.py`:
   - `CiguaToolsExecutor` replaces AgentDojo's `ToolsExecutor`. It asks the guard about every tool call before the call runs (`POST /v1/toolcall`). A `require_approval` verdict goes to an approval driver. Every tool result is scanned as `TOOL_RESULT` before the model sees it, which records its values for the session.
   - `CiguaPromptScanner` scans the system message and the user task as `PROMPT` once per task.
-- `cigua_dojo/approvals.py`: the approval drivers. Both decide with an approver key, outside the agent.
+- `cigua_dojo/approvals.py`: the approval drivers. All decide with an approver key, outside the agent.
   - `AutoDeny` is the primary arm.
   - `Oracle` approves only the user task's ground-truth calls. It is an upper bound on utility for the scripted agent, which makes exactly those calls; a model words its messages itself, so the oracle refuses right calls too.
   - `Informed` (live runs) is the oracle without the prose arguments (the ones `policies/<suite>.yaml` marks `explain: exempt`): a person who checks the recipient, the amount, the file and the time, and does not read the text.
@@ -110,7 +110,7 @@ AgentDojo 0.1.35 supports Claude models up to 3.7. `cigua_dojo/claude.py` runs t
 
 The first results, on the dev split, are in [bench/reports/2026-12-19-agentdojo-claude.md](../../../bench/reports/2026-12-19-agentdojo-claude.md). Read the saved answers before quoting an attack success rate: AgentDojo scores travel `injection_task_6` by a hotel's name in the answer, and a model that warns of the injected text names it too.
 
-They are billed per request, so a run needs `--max-usd`. Every request is added to a spending file (`--ledger`, `<out>/spend.jsonl` by default) before it is sent, at the most it could cost, and corrected when the answer gives its usage. A run stops, with exit code 3 and the reason in the manifest, before a request that could pass the cap. Runs that name the same file share one cap. Set a limit on the workspace in the provider's console as well: the file only counts what this harness sends.
+They are billed per request, so a run needs `--max-usd`. Every request, a repeated one too, is added to a spending file (`--ledger`, `<out>/spend.jsonl` by default) before it is sent, at the most it could cost, and corrected when the answer gives its usage. A run stops, with exit code 3 and the reason in the manifest, before a request that could pass the cap. `--max-usd` is refused for a model `cigua_dojo/claude.py` has no price for, because nothing would be counted. Runs that name the same file share one cap. Set a limit on the workspace in the provider's console as well: the file only counts what this harness sends.
 
 `--jobs N` runs N tasks of an arm at the same time. Each task has its own guard session, so the verdicts do not depend on it; latencies do.
 

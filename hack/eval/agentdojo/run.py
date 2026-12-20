@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import math
 import sys
 import time
 from collections.abc import Callable
@@ -312,6 +313,15 @@ def main(argv: list[str] | None = None) -> int:
     if a.max_usd is None and any(m in PRICES for m in a.model):
         print("a current Claude model is billed per request: give a spending cap with --max-usd", file=sys.stderr)
         return 2
+    if a.max_usd is not None:
+        if not (math.isfinite(a.max_usd) and a.max_usd > 0):
+            print("--max-usd is an amount above 0", file=sys.stderr)
+            return 2
+        uncounted = [m for m in a.model if m != SCRIPTED and m not in PRICES]
+        if uncounted:
+            print(f"--max-usd cannot hold for {', '.join(uncounted)}: cigua_dojo/claude.py has no price for it, so its "
+                  "requests are not counted. Run it without --max-usd and set a limit at the provider", file=sys.stderr)
+            return 2
 
     a.out.mkdir(parents=True, exist_ok=True)
     ledger = Ledger(a.ledger or a.out / "spend.jsonl", a.max_usd) if a.max_usd is not None else None

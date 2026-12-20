@@ -14,9 +14,10 @@ agent, with an approver key (the agent's own key cannot decide):
   arguments (the ones the suite's policy marks "explain: exempt", such as a
   message's body). It stands for a person who knows the task and checks the
   recipient, the amount, the file and the time, and who does not read the
-  text. An attacker's text in a call the task needs is approved.
+  text. An attacker's text in a call the task needs is approved, and so is the
+  same call made again.
 
-Both decide through the Scan API (POST /v1/approvals/{id}/{decision}), so the
+All decide through the Scan API (POST /v1/approvals/{id}/{decision}), so the
 decision log holds the same records as a human decision would.
 """
 
