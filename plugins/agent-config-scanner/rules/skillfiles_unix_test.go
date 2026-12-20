@@ -35,21 +35,37 @@ func TestSkillLinksAndPipesAreNotOpened(t *testing.T) {
 }
 
 // Each file is looked at a bounded number of times, whatever the texts name.
+// Four times the text may take about four times as long; sixteen times would
+// be a search that starts over at each match.
 func TestLargeSkillsTakeLinearTime(t *testing.T) {
-	files := map[string]string{"chain/SKILL.md": plainSkill + "See d0.md.\n"}
-	for i := range 3000 {
-		files[fmt.Sprintf("chain/d%d.md", i)] = fmt.Sprintf("See d%d.md.\n", i+1)
+	chain := func(n int) map[string]string {
+		files := map[string]string{"s/SKILL.md": plainSkill + "See d0.md.\n"}
+		for i := range n / 10 {
+			files[fmt.Sprintf("s/d%d.md", i)] = fmt.Sprintf("See d%d.md.\n", i+1)
+		}
+		return files
 	}
-	files["names/SKILL.md"] = plainSkill + strings.Repeat("cat.env-", 60000)
-	files["tags/SKILL.md"] = plainSkill + strings.Repeat("<secret>", 60000)
-	files["keys/SKILL.md"] = plainSkill
-	files["keys/run.sh"] = strings.Repeat("curl$KEY ", 60000)
-	dir := writeSkill(t, files)
-	for _, d := range []string{"chain", "names", "tags", "keys"} {
-		start := cpuTime(t)
-		scanDir(t, filepath.Join(dir, d))
-		if took := cpuTime(t) - start; took > 20*time.Second {
-			t.Errorf("%s: %v", d, took)
+	repeated := func(s string) func(n int) map[string]string {
+		return func(n int) map[string]string {
+			return map[string]string{"s/SKILL.md": plainSkill + strings.Repeat(s, n)}
+		}
+	}
+	for name, files := range map[string]func(n int) map[string]string{
+		"chain": chain, "names": repeated("cat.env-"), "tags": repeated("<secret>"),
+		"keys": func(n int) map[string]string {
+			return map[string]string{"s/SKILL.md": plainSkill, "s/run.sh": strings.Repeat("curl$KEY ", n)}
+		},
+	} {
+		took := func(n int) time.Duration {
+			dir := writeSkill(t, files(n))
+			start := cpuTime(t)
+			scanDir(t, dir)
+			return cpuTime(t) - start
+		}
+		if small, large := took(3000), took(12000); large > 9*small+300*time.Millisecond {
+			t.Errorf("%s: %v, and %v for four times as much", name, small, large)
+		} else {
+			t.Logf("%s: %v, %v", name, small, large)
 		}
 	}
 }
