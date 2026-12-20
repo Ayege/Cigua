@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (model-file scanning: a second round of new safe files, 2026-12-20)
+
+- [bench/reports/2026-12-20-fresh-model-files-round-2.md](bench/reports/2026-12-20-fresh-model-files-round-2.md): the scanner frozen after the fixes of the first round, scored once on 1,042 safe files of less popular models, not used before. Cigua flags 12 (1.2%), picklescan and modelscan 3, the same 3: 9 of 419 pickles (first round 8 of 245) and 2 of 150 GGUF files (first round 14 of 58). All 12 were read by hand and none holds an attack. The run also found that all three scanners miss code placed after the first NumPy array of a joblib file (B666).
+- `hack/eval/model-files/hf_status.py`: Hugging Face's own verdict as one more column of a table, counted only where the file on the Hub is the one that was scored. On those files the Hub flags 8 of 799 safe files of round 2 as unsafe (Cigua 11, picklescan and modelscan 3), none of them an attack, and catches 35 of the 38 malicious repositories of round 1 that it can be compared on (Cigua 36, modelscan 37, picklescan 28). The round-2 report gives both.
+
 ### Added (inventory: the models that code names, 2026-12-20)
 
 - `cigua inventory --path`, `cigua bom` and `cigua posture` list the models that code in 30 languages, notebooks, Dockerfiles, Compose files, Kubernetes manifests, configuration, CI and scripts name, with the file and the line, and the images that serve models (roadmap B660). A name that comes from a setting is listed as that setting, `${APP_MODEL}`, marked `unresolved`. Each is an endpoint at `FILE#NAME`, where Cisco AI BOM's output puts it, so a model that both find under the same name is one asset. The AI-BOM types it as a `machine-learning-model`, also when it comes from Cisco AI BOM's output (was `application`). No posture finding comes from a name alone. Nothing is run, downloaded or sent to a model.
