@@ -22,6 +22,10 @@ type ScanReport struct {
 	FailedScanners map[string]string
 	Passed         bool
 	Reasons        []string
+	// Waived are the findings at or above failOn that a rule of the profile
+	// took out of the gate, one line each, and WaivedIDs their detections.
+	Waived    []string
+	WaivedIDs []string
 }
 
 // ScanArtifact runs batch scanner plugins against a target (model files, MCP
@@ -88,6 +92,7 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 		return rep, uc.recordFailure(ctx, p, rep, now)
 	}
 	rep.Passed, rep.Reasons = dec.Allowed, dec.Reasons
+	rep.Waived, rep.WaivedIDs = toStrings(dec.Extra["waived"]), toStrings(dec.Extra["waived_ids"])
 	if uc.Publisher != nil && len(rep.Findings) > 0 {
 		if err := uc.Publisher.Publish(ctx, rep.Findings...); err != nil {
 			return rep, err

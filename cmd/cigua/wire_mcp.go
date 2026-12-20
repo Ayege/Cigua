@@ -35,6 +35,8 @@ type scanPathOut struct {
 	Passed   bool      `json:"passed"`
 	Findings []finding `json:"findings"`
 	Reasons  []string  `json:"reasons"`
+	// Waived are the findings a rule of the profile took out of the gate.
+	Waived []string `json:"waived,omitempty"`
 }
 
 type inspectIn struct {
@@ -89,12 +91,12 @@ func newMCPServer(env *cli.Env, o mcpOpts) *mcp.Server {
 			if err != nil {
 				return nil, scanPathOut{}, err
 			}
-			fs, passed, reasons, err := scanAll(ctx, uc, prof, []string{in.Path})
+			res, err := scanAll(ctx, uc, prof, []string{in.Path})
 			if err != nil {
 				return nil, scanPathOut{}, err
 			}
-			out := scanPathOut{Passed: passed, Reasons: reasons, Findings: []finding{}}
-			for _, f := range visible(fs) {
+			out := scanPathOut{Passed: res.passed, Reasons: res.reasons, Waived: res.waived, Findings: []finding{}}
+			for _, f := range visible(res.findings) {
 				out.Findings = append(out.Findings, finding{f.Severity.String(), string(f.DetectionID), loc(f), f.Message})
 			}
 			return nil, out, nil

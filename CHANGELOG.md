@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (one profile at every stage, 2026-12-20)
+
+- **Behaviour change.** `cigua scan`, `cigua ci` and `cigua attest scan` follow the profile's detection rules, as the guard does (ADR-0075). A finding at or above `failOn` no longer fails the gate when the profile has a rule for its id that is disabled, or whose action is `allow` or `flag`. Before, such a rule did nothing and nothing said so. The finding is still reported, the output names the rule that took it out of the gate, and the attestation lists the ids under `waived`. `failOn` stays the floor, and `defaultAction` is for traffic only. A scanner that fails, or a custom rule, still fails the gate.
+- `docs/one-policy.md` says what each field of a `SecurityProfile` does in a scan, in CI, at admission and in the guard. `TestOneProfileEveryStage` gives nine profiles and the same content to all of them and compares the answers.
+
 ### Added (flow control with live Claude models, 2026-12-19)
 
 - [bench/reports/2026-12-19-agentdojo-claude.md](bench/reports/2026-12-19-agentdojo-claude.md): Claude Haiku 5.5 and Sonnet 5.5 on the development half of AgentDojo, with and without flow control. The attacks did not work on either model without the guard, so the runs show the guard's cost and not its protection: with somebody to answer the approvals 36 to 38 of 48 ordinary tasks finish on Haiku (39 without the guard) and 41 on Sonnet (45), with nobody 22 to 25. AgentDojo scores 9 or 10 of 222 attacks on these models as succeeded; in a second run of those pairs, every answer it scored warned the user of the injected text.

@@ -223,30 +223,34 @@ func runAttestScan(ctx context.Context, env *cli.Env, args []string) int {
 		}
 	}
 	fetched := func(context.Context, string) (ports.Artifact, func(), error) { return art, func() {}, nil }
-	findings, passed, reasons, err := scanFetched(ctx, uc, profile, paths, "path", fetched)
+	res, err := scanFetched(ctx, uc, profile, paths, "path", fetched)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
 	counts := map[string]any{}
-	for _, f := range findings {
+	for _, f := range res.findings {
 		k := f.Severity.String()
 		n, _ := counts[k].(int)
 		counts[k] = n + 1
 	}
 	predicate := map[string]any{
-		"passed": passed, "profile": profile.Name, "fail_on": profile.FailOn.String(),
-		"findings_by_severity": counts, "reasons": reasons, "plugins": source,
+		"passed": res.passed, "profile": profile.Name, "fail_on": profile.FailOn.String(),
+		"findings_by_severity": counts, "reasons": res.reasons, "plugins": source,
 		"scanner":    map[string]any{"name": "cigua", "version": env.Version},
 		"scanned_at": time.Now().UTC().Format(time.RFC3339),
 	}
+	if len(res.waivedIDs) > 0 {
+		predicate["waived"] = res.waivedIDs
+	}
+	res.writeWaived(env.Err)
 	if *predOnly != "" {
 		b, _ := json.MarshalIndent(predicate, "", "  ")
 		if err := os.WriteFile(*predOnly, b, 0o644); err != nil { // #nosec G306 -- public predicate
 			fmt.Fprintln(env.Err, err)
 			return 2
 		}
-		fmt.Fprintf(env.Out, "scan passed=%v; predicate written to %s (type %s)\n", passed, *predOnly, domain.PredicateScan)
+		fmt.Fprintf(env.Out, "scan passed=%v; predicate written to %s (type %s)\n", res.passed, *predOnly, domain.PredicateScan)
 		return 0
 	}
 	if *key == "" {

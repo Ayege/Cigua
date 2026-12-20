@@ -117,6 +117,7 @@ nav:
       - Add an alert channel: guides/20-add-an-alert-channel.md
       - How to contribute: https://github.com/Ayege/Cigua/blob/main/CONTRIBUTING.md
   - Reference:
+      - One profile at every stage: one-policy.md
       - Runtime guard: runtime-guard.md
       - LLM providers: providers.md
       - Integrations: integrations.md

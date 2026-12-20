@@ -116,6 +116,21 @@ are in [`examples/profiles/`](../../examples/profiles): `default.yaml`
 runtime behavior for the guard, which the
 [runtime guard reference](../runtime-guard.md) describes.
 
+To let one detection pass without loosening the gate for the rest, add a rule
+for its id. The finding is still reported, and the output says that the rule
+took it out of the gate:
+
+```yaml
+spec:
+  failOn: medium
+  detections:
+    - {id: CG-SC-010, action: flag}
+```
+
+`enabled: false` and `action: allow` do the same.
+[One profile at every stage](../one-policy.md) lists what each field does in a
+scan, at admission and in the guard.
+
 ## 4. Fix the finding
 
 Pin the package to a version:

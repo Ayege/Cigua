@@ -16,6 +16,7 @@
 | [backlog.md](backlog.md) | Open defects with a severity, context and a next step; the rules for adding and closing a row; open decisions; and rows blocked on a cluster, an account or a Bench run |
 | [expansion-plan.md](expansion-plan.md) | Phases 15–22 beyond parity: gap analysis, strict security baseline SEC-01…SEC-20 (SEC-21…SEC-27 proposed), open-source component register, per-phase work packages |
 | [multimodal.md](multimodal.md) | Multimodal inspection: Extractor contract, media sniffing, budgets, unresolved parts, extractor plugins |
+| [one-policy.md](one-policy.md) | What each field of a `SecurityProfile` does in a scan, in CI, at admission and in the guard, and where they differ |
 | [runtime-guard.md](runtime-guard.md) | Runtime guard modes, inspect-by-default protocol handling, streams, large content, Content-Encoding, normalization, built-in detectors, Scan API authentication, actions, limits, gateways |
 | [agent-security.md](agent-security.md) | Agent identity, tool-call policy, approvals, goal-hijack, MCP/A2A, MCP server |
 | [red-teaming.md](red-teaming.md) | Attack library, targets, risk score, gates, scheduling, feedback loop, garak |

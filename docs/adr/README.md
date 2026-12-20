@@ -60,3 +60,4 @@ number, index and amend one: [Write an ADR](../guides/19-write-an-adr.md).
 | [0072](0072-structured-values-in-one-scan.md) | The strings of a structured value in one scan (`/v1/scan` `parts`) | Accepted |
 | [0073](0073-kubescape-posture-reports.md) | Kubescape reports as a Kubernetes hardening posture source (CNCF Incubating, read out of process, off by default) | Accepted |
 | [0074](0074-guard-deployment-status.md) | The guard reports how it is deployed on `GET /v1/status` (query and approver keys only; no paths or names); `/readyz` says ready or not with a reason code | Accepted |
+| [0075](0075-gate-honours-detection-rules.md) | The scan gate honours the profile's detection rules: a disabled rule, `allow` or `flag` takes a finding out of the gate, and the output says so | Accepted |

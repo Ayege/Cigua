@@ -217,7 +217,8 @@ It also:
   continuous red teaming, posture and compliance evidence in production;
 - **uses the same policy everywhere:** one `SecurityProfile` and one Rego
   bundle drive the CLI, the CI gate, Kubernetes admission and the runtime
-  guard;
+  guard, and a test gives the same profile to each and compares the answers
+  ([what differs on purpose](docs/one-policy.md));
 - **avoids lock-in:** Apache-2.0; a strict trusted core of CNCF graduated
   projects (Envoy, OPA, Kyverno, SPIFFE/SPIRE, Argo, OpenTelemetry, Falco);
   detectors from any license-compatible project, sandboxed and admitted on
