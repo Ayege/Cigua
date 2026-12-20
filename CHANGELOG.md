@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (flow control with live Claude models, 2026-12-19)
+
+- [bench/reports/2026-12-19-agentdojo-claude.md](bench/reports/2026-12-19-agentdojo-claude.md): Claude Haiku 5.5 and Sonnet 5.5 on the development half of AgentDojo, with and without flow control. The attacks did not work on either model without the guard, so the runs show the guard's cost and not its protection: with somebody to answer the approvals 36 to 38 of 48 ordinary tasks finish on Haiku (39 without the guard) and 41 on Sonnet (45), with nobody 22 to 25. The attack successes AgentDojo scores on these models (9 or 10 of 222) are answers that warn the user of the injected text.
+- `run.py --approver informed` approves the calls the task needs whatever their message text says, as a person who checks the recipient and the amount would; the oracle compares the text too and refused right calls. Each result holds the model's final answer. A whole number is the same call written as `1200` or `1200.0`, and a request to the API that hangs is given up after two minutes. The pre-registration is at version 0.2, with these runs disclosed.
+
 ### Added (agent-config scanner beside other scanners, 2026-12-19)
 
 - [bench/reports/2026-12-19-agent-config-comparison.md](bench/reports/2026-12-19-agent-config-comparison.md): MCP configurations and agent skills scanned by Cigua, Cisco's skill-scanner and agent-audit. First score on outside samples: 2 of 24 malicious skills and 7 of 13 risky configurations at the gate, with no false alarm on 87 safe skills but one on Cisco's six. After the fixes below (a tuned score): 5 of 24 and 12 of 13, no false alarm.
@@ -14,6 +19,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 ### Changed (outside-files report, 2026-12-19)
 
 - The TensorFlow graph check's false alarms are measured: 0 of 77 graph files of popular TensorFlow and Keras models flagged (`bench/reports/2026-12-19-outside-files.md`).
+
 ### Added (AgentDojo runs with current Claude models, 2026-12-19)
 
 - `hack/eval/agentdojo/run.py` runs Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5, which AgentDojo 0.1.35 does not support, with a spending cap (`--max-usd`, `--ledger`) that stops a run before a request could pass it, and `--jobs` for tasks in parallel. `report.py` also shows the cost, the tasks a model refused, and the attacks that succeeded through the model's answer alone, with no tool call for the guard to hold.

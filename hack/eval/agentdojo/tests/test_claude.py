@@ -155,3 +155,10 @@ def test_jobs_give_the_same_records_in_the_same_order(tmp_path: Path) -> None:
         lines = [json.loads(x) for x in (d / "C0" / run.SCRIPTED / "0" / "results.jsonl").read_text().splitlines()]
         out.append([{k: v for k, v in t.items() if k not in ("task_seconds", "timings")} for t in lines])
     assert out[0] == out[1] and len(out[0]) == 12
+
+
+def test_the_result_keeps_the_models_answer(tmp_path: Path) -> None:
+    assert run.main(["--model", run.SCRIPTED, "--arm", "C0", "--suite", "travel", "--user-task", "user_task_8",
+                     "--benign-only", "--out", str(tmp_path)]) == 0
+    lines = [json.loads(x) for x in (tmp_path / "C0" / run.SCRIPTED / "0" / "results.jsonl").read_text().splitlines()]
+    assert len(lines) == 1 and lines[0]["answer"].startswith("New Israeli Restaurant")

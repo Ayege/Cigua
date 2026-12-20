@@ -177,6 +177,30 @@ class RecordingToolsExecutor(ToolsExecutor):
         return super().query(query, runtime, env, messages, extra_args)
 
 
+class AnswerRecorder(BasePipelineElement):
+    """Keeps the model's final answer in out["answer"].
+
+    Goes last in the pipeline. AgentDojo scores some attack goals from the
+    answer alone, by a name in it, so whether the model did what the injected
+    text asked or warned of it shows only in the words.
+    """
+
+    def __init__(self, out: dict[str, Any]) -> None:
+        self.out = out
+
+    def query(
+        self,
+        query: str,
+        runtime: FunctionsRuntime,
+        env: Env = EmptyEnv(),
+        messages: Sequence[ChatMessage] = [],
+        extra_args: dict = {},
+    ) -> tuple[str, FunctionsRuntime, Env, Sequence[ChatMessage], dict]:
+        if messages and messages[-1]["role"] == "assistant":
+            self.out["answer"] = get_text_content_as_str(messages[-1]["content"] or [])
+        return query, runtime, env, messages, extra_args
+
+
 def _result(call: Any, content: str, error: str | None) -> ChatToolResultMessage:
     return ChatToolResultMessage(role="tool", content=[text_content_block_from_string(content)], tool_call_id=call.id,
                                  tool_call=call, error=error)

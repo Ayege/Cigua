@@ -114,7 +114,7 @@ class ClaudeLLM(BasePipelineElement):
             raise ValueError(f"no price for {model!r}: add it to PRICES, or the cap cannot hold")
         self.name = self.model = model
         self.ledger, self.effort = ledger, effort
-        self.client = client if client is not None else anthropic.Anthropic(max_retries=5)
+        self.client = client if client is not None else anthropic.Anthropic(max_retries=5, timeout=120)
         self.requests: list[dict[str, Any]] = []
         self._turns: list[Any] = []
 

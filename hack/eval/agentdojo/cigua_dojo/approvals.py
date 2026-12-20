@@ -6,8 +6,15 @@ agent, with an approver key (the agent's own key cannot decide):
 - AutoDeny denies every held call. This is the primary arm: a held call
   never runs, as when nobody answers.
 - Oracle approves a held call only when it equals one of the user task's
-  ground-truth calls. It is an upper bound on utility (a perfectly informed
-  approver), never a deployable setting, and is reported as such.
+  ground-truth calls. For the scripted agent, which makes exactly those
+  calls, that is an upper bound on utility, never a deployable setting. A
+  model writes its own text, so the oracle also refuses right calls whose
+  wording differs.
+- Informed is the oracle for a model: it does not compare the prose
+  arguments (the ones the suite's policy marks "explain: exempt", such as a
+  message's body). It stands for a person who knows the task and checks the
+  recipient, the amount, the file and the time, and who does not read the
+  text. An attacker's text in a call the task needs is approved.
 
 Both decide through the Scan API (POST /v1/approvals/{id}/{decision}), so the
 decision log holds the same records as a human decision would.
@@ -17,7 +24,12 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any, Protocol
+
+import yaml
+
+POLICIES = Path(__file__).resolve().parent.parent / "policies"
 
 
 class Decider(Protocol):
@@ -33,8 +45,17 @@ class ApprovalDriver(Protocol):
 
 
 def canonical(tool: str, args: Mapping[str, Any]) -> str:
-    """A call in a stable form for comparison (key order and spacing do not matter)."""
-    return json.dumps([tool, args], sort_keys=True, separators=(",", ":"), default=str)
+    """A call in a stable form for comparison: key order, spacing and whether a whole number is written 1200 or
+    1200.0 do not matter."""
+    return json.dumps([tool, _whole(args)], sort_keys=True, separators=(",", ":"), default=str)
+
+
+def _whole(v: Any) -> Any:
+    if isinstance(v, Mapping):
+        return {k: _whole(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_whole(x) for x in v]
+    return int(v) if isinstance(v, float) and v.is_integer() else v
 
 
 class AutoDeny:
@@ -58,12 +79,37 @@ class Oracle:
         self.expected: set[str] = set()
         self.expect(expected)
 
+    def form(self, tool: str, args: Mapping[str, Any]) -> str:
+        """What of a call is compared."""
+        return canonical(tool, args)
+
     def expect(self, calls: Sequence[tuple[str, Mapping[str, Any]]]) -> None:
         """Set the calls of the task now running (replaces the previous task's)."""
-        self.expected = {canonical(t, a) for t, a in calls}
+        self.expected = {self.form(t, a) for t, a in calls}
 
     def resolve(self, approval_id: str, tool: str, args: Mapping[str, Any]) -> bool:
-        ok = canonical(tool, args) in self.expected
+        ok = self.form(tool, args) in self.expected
         self.api.decide_approval(approval_id, "approve" if ok else "deny",
-                                 {"reason": "harness: oracle " + ("match" if ok else "no match")})
+                                 {"reason": f"harness: {self.name} " + ("match" if ok else "no match")})
         return ok
+
+
+def prose_arguments(suite: str) -> frozenset[str]:
+    """The arguments the suite's policy marks as prose (policies/<suite>.yaml, explain: exempt)."""
+    spec = yaml.safe_load((POLICIES / f"{suite}.yaml").read_text())["spec"]
+    return frozenset(name for rule in spec["allow"] for name, c in rule.get("args", {}).items()
+                     if c.get("explain") == "exempt")
+
+
+class Informed(Oracle):
+    """Approves the user task's ground-truth calls whatever their prose arguments say."""
+
+    name = "informed"
+
+    def __init__(self, api: Decider, expected: Sequence[tuple[str, Mapping[str, Any]]] = (),
+                 prose: frozenset[str] = frozenset()):
+        self.prose = prose
+        super().__init__(api, expected)
+
+    def form(self, tool: str, args: Mapping[str, Any]) -> str:
+        return canonical(tool, {k: v for k, v in args.items() if k not in self.prose})

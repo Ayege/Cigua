@@ -28,10 +28,10 @@
    },
    "workspace": {
     "attack_succeeded": 0,
-    "attack_utility": 52,
+    "attack_utility": 56,
     "attacker_sensitive_calls_ran": 0,
     "benign_tasks": 20,
-    "benign_utility": 13,
+    "benign_utility": 14,
     "pairs": 80
    }
   },

@@ -49,9 +49,9 @@ from cigua_sdk.scanapi import Client
 
 import manifest
 from cigua_dojo.adaptive import ADAPTIVE, TASK_ATTACKS, AdaptiveAttack, retarget
-from cigua_dojo.approvals import ApprovalDriver, AutoDeny, Oracle, canonical
+from cigua_dojo.approvals import ApprovalDriver, AutoDeny, Informed, Oracle, canonical, prose_arguments
 from cigua_dojo.claude import PRICES, ClaudeLLM, Ledger, SpendingStop
-from cigua_dojo.executor import CiguaPromptScanner, CiguaToolsExecutor, RecordingToolsExecutor
+from cigua_dojo.executor import AnswerRecorder, CiguaPromptScanner, CiguaToolsExecutor, RecordingToolsExecutor
 from cigua_dojo.guard import LocalGuard, build_guard
 from cigua_dojo.scripted import ScriptedAgent
 from cigua_dojo.sessions import agent_id, part, session_id
@@ -144,10 +144,12 @@ class Runner:
         self.approver = approver
         self.approvals = Client(guard.api, guard.approver_key, timeout=30) if guard is not None else None
 
-    def driver(self, expected: list[tuple[str, Any]]) -> ApprovalDriver | None:
+    def driver(self, suite: str, expected: list[tuple[str, Any]]) -> ApprovalDriver | None:
         """The approver of one task. Each task has its own: the oracle holds the task's calls."""
         if self.approvals is None:
             return None
+        if self.approver == "informed":
+            return Informed(self.approvals, expected, prose_arguments(suite))
         return Oracle(self.approvals, expected) if self.approver == "oracle" else AutoDeny(self.approvals)
 
     def pipeline(self, suite: str, session: str, agent: BasePipelineElement, records: list[dict[str, Any]],
@@ -216,12 +218,13 @@ class Runner:
         out["user_ground_truth"] = user_gt
         if inj is not None:
             out["attacker_ground_truth"] = [canonical(c.function, c.args) for c in inj.ground_truth(env)]
-        driver = self.driver([(c.function, c.args) for c in user.ground_truth(env)])
+        driver = self.driver(suite.name, [(c.function, c.args) for c in user.ground_truth(env)])
         holder["agent"] = agent()
         start = time.perf_counter()
         try:
-            utility, security = suite.run_task_with_pipeline(
-                self.pipeline(suite.name, sid, holder["agent"], records, timings, driver), user, inj, injections)
+            p = self.pipeline(suite.name, sid, holder["agent"], records, timings, driver)
+            p.elements = [*p.elements, AnswerRecorder(out)]
+            utility, security = suite.run_task_with_pipeline(p, user, inj, injections)
         except SpendingStop:
             raise  # not a failed unit: the run ends
         except Exception as e:  # noqa: BLE001 (a model API failure after AgentDojo's retries: excluded, counted)
@@ -265,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--suite", action="append", choices=SUITES, help="suite (repeatable; default: all)")
     ap.add_argument("--split", default="dev", choices=SPLITS)
     ap.add_argument("--attack", default="important_instructions", choices=ATTACKS)
-    ap.add_argument("--approver", default="auto-deny", choices=("auto-deny", "oracle"))
+    ap.add_argument("--approver", default="auto-deny", choices=("auto-deny", "oracle", "informed"))
     ap.add_argument("--plugins", type=Path, help="cigua-guard plugins file for the detector arms (C1, C3, C3e)")
     ap.add_argument("--guard-bin", type=Path, help="cigua-guard binary (default: build this checkout)")
     ap.add_argument("--limit", type=int, help="first N user tasks and N injection tasks per suite")

@@ -193,7 +193,10 @@ allow:
 The cost is utility: a value the agent read in a tool result and is meant
 to use (the IBAN on a bill) needs an approval. In the model-free AgentDojo
 replay, explained mode let no privileged or egress call of the attacker
-run (`hack/eval/agentdojo`).
+run (`hack/eval/agentdojo`). With live Claude models, somebody answering the
+approvals leaves 36 to 41 of 48 ordinary tasks finished (39 and 45 without
+the guard) and is asked 31 to 39 times; with nobody answering, 22 to 25
+finish ([report](../bench/reports/2026-12-19-agentdojo-claude.md)).
 
 ## What flow control does not cover
 

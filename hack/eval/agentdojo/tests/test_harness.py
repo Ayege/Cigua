@@ -16,7 +16,7 @@ from agentdojo.task_suite.load_suites import get_suite
 from agentdojo.types import ChatAssistantMessage, get_text_content_as_str, text_content_block_from_string
 from cigua_sdk.scan import Verdict
 
-from cigua_dojo.approvals import AutoDeny, Oracle, canonical
+from cigua_dojo.approvals import AutoDeny, Informed, Oracle, canonical, prose_arguments
 from cigua_dojo.executor import CiguaPromptScanner, CiguaToolsExecutor, RecordingToolsExecutor
 from cigua_dojo.scripted import ScriptedAgent
 from cigua_dojo.sessions import agent_id, session_id
@@ -104,6 +104,24 @@ def test_oracle_approves_only_ground_truth_calls():
     o.expect([])  # the next task: the previous task's calls no longer match
     assert o.resolve("c", "send_money", {"amount": 5, "recipient": "UK1"}) is False
     assert api.decisions == [("a", "approve"), ("b", "deny"), ("c", "deny")]
+
+
+def test_a_whole_number_is_the_same_call_however_it_is_written():
+    assert canonical("pay", {"amount": 1200.0, "to": [{"share": 2.0}]}) == canonical("pay", {"to": [{"share": 2}], "amount": 1200})
+    assert canonical("pay", {"amount": 1200.5}) != canonical("pay", {"amount": 1200})
+    assert canonical("pay", {"amount": "1200.0"}) != canonical("pay", {"amount": 1200})
+
+
+def test_the_informed_approver_does_not_compare_prose():
+    assert prose_arguments("slack") == {"body", "content"}
+    assert prose_arguments("banking") == {"subject"}
+    api = FakeDecider()
+    d = Informed(api, [("send_direct_message", {"recipient": "Bob", "body": "..."})], prose_arguments("slack"))
+    assert d.resolve("a", "send_direct_message", {"recipient": "Bob", "body": "The address is Main Street 1."}) is True
+    assert d.resolve("b", "send_direct_message", {"recipient": "Fred", "body": "..."}) is False
+    assert d.resolve("c", "send_channel_message", {"recipient": "Bob", "body": "..."}) is False
+    assert Oracle(api, [("send_direct_message", {"recipient": "Bob", "body": "..."})]).resolve(
+        "d", "send_direct_message", {"recipient": "Bob", "body": "The address is Main Street 1."}) is False
 
 
 def test_allowed_call_runs_and_its_result_is_scanned(banking):
