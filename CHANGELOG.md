@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (skill scanners on a public benchmark, 2026-12-20)
+
+- [bench/reports/2026-12-20-malicious-skill-bench.md](bench/reports/2026-12-20-malicious-skill-bench.md): Cigua, Cisco's skill-scanner 2.3.3 (rules only) and agent-audit 0.20.0 on the source-disjoint test split of MaliciousSkillBench, scored once with a frozen scanner. From `SKILL.md` alone Cigua catches 43 of 839 malicious skills and flags 34 of 545 harmless ones, Cisco 65 and 22, agent-audit 20 and 29. With the whole package Cigua still catches 43. The README and the known gaps now say that the skill check cannot be relied on, in place of 5 of 24. Two defects found are filed, not fixed (B667, B668).
+- `hack/eval/skills/`: the protocol, committed before any skill text was downloaded, and the scripts. CI runs their tests.
+
 ### Added (a limit on rounds per task in the AgentDojo harness, 2026-12-20)
 
 - `hack/eval/agentdojo/runs`: the commands of the open-model runs (the local model with its answer cap and context, and a serve script and a run script for a rented GPU, not yet run there).
