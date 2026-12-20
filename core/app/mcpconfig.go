@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"maps"
 	"path/filepath"
 	"regexp"
@@ -117,21 +118,32 @@ type MCPServer struct {
 // their settings and mcp.json that way, so a comment must not hide a server.
 // The error returned is the strict decoder's.
 func DecodeJSONC(b []byte) (map[string]any, error) {
-	var doc map[string]any
-	err := json.Unmarshal(b, &doc)
+	doc, err := decodeObject(b)
 	if err == nil {
 		return doc, nil
 	}
-	if json.Unmarshal(stripJSONC(b), &doc) == nil {
+	if doc, jsonc := decodeObject(StripJSONC(b)); jsonc == nil {
 		return doc, nil
 	}
 	return nil, err
 }
 
-// stripJSONC blanks // and /* */ comments and trailing commas outside
+// decodeObject decodes a JSON object. A number that float64 cannot hold
+// (1e999) is left at zero and the rest is kept: JavaScript and Python read such
+// a file, so it must not hide what else is in it.
+func decodeObject(b []byte) (map[string]any, error) {
+	var doc map[string]any
+	err := json.Unmarshal(b, &doc)
+	if wrong := (*json.UnmarshalTypeError)(nil); errors.As(err, &wrong) && doc != nil {
+		err = nil
+	}
+	return doc, err
+}
+
+// StripJSONC blanks // and /* */ comments and trailing commas outside
 // strings. Bytes are replaced by spaces (newlines are kept), so the output
 // has the input's length and offsets and line numbers still match.
-func stripJSONC(b []byte) []byte {
+func StripJSONC(b []byte) []byte {
 	out := make([]byte, len(b))
 	copy(out, b)
 	blank := func(i int) {

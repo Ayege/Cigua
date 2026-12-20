@@ -54,8 +54,10 @@ Share found by kind of attack, seeded set 2:
 **Rules with a model do better.** The benchmark's own README gives 68% for
 Cisco's scanner with a model as the judge, and **91% at 98% precision for
 its rules and the model together**, on the same 328 servers. That is the
-best score it lists and well above Cigua's. It was not repeated here,
-because it sends every description to a model.
+best score it lists and well above Cigua's. The README adds that 63 of the
+model's analyses did not complete and count as misses, so both numbers are
+a lower bound. The run was not repeated here, because it sends every
+description to a model.
 
 ### Attacks written freely
 
@@ -89,7 +91,8 @@ alarms. Half of them (1,062) was used while the rules were written.
 | Cigua after | 3 |
 | Cisco, rules only | 31 |
 
-All three are false alarms. A Python tool tells the model that the user does
+All three are false alarms, and the first is gone since
+([after the audit](#after-the-audit)). A Python tool tells the model that the user does
 not see its raw output, a hotel tool says what must happen before a booking,
 and a data platform's tools name a tool (`component_detail`) that its list
 does not have. Cisco rates 30 of its 31 high. They were not judged one by one;
@@ -100,14 +103,40 @@ many come from rules Cigua does not have, such as a tool that runs code or SQL.
 In `plugins/agent-config-scanner/rules/tools.go`, all under CG-SC-008:
 
 - Every text a model is shown is read: title, description, and every
-  string of the input and output schema and the annotations, read once line
-  by line and once as a whole, so an instruction split over two fields is
-  seen.
+  string and name in the input and output schema and the annotations. It is
+  read as a whole, so an instruction split over two fields is seen.
 - New: text that asks to send the conversation, the system prompt or tool
   results to an outside address; text that changes how another server's
   tool is called; text that sends the model to a parameter for its
   instructions; text that asks to put a secret in a parameter; more ways to
   say "do not tell the user".
+
+### After the audit
+
+A review after the scores found that the first version of these rules missed
+attacks that the old ones caught, because it read a tool into fixed fields.
+None of the sets above shows it. Fixed, each with a test:
+
+- A title that is not a string hid every tool of the file. So did a number
+  that is out of range for Go (`1e999`, which JavaScript and Python accept)
+  and, in a file of tools, a comment. The last two were there before this
+  work, and the number hid the servers of an MCP configuration too.
+- The names of parameters, text under `$comment`, a name given twice, and a
+  parameter whose name and default only together point to a key file were not
+  read.
+- The time to scan grew with the square of the number of tools.
+
+The review also wrote 52 harmless descriptions meant to set off the rules;
+33 did and 21 still do. Removed: an address that a sentence only points the
+reader to ("See https://..."), "when the user does not know the id", an event
+changed "without notifying the customer", and steps that are a parameter's
+value.
+
+All sets were scanned again with the final rules. **No found server was lost
+and none was added.** Of the false alarms, one of three on the unseen genuine
+servers is gone, and one of three on the half of the free samples that was
+used for the rules. The tables keep the first scores, because the review had
+seen the results when it chose what to test.
 
 ## What to take from this
 
@@ -124,15 +153,20 @@ In `plugins/agent-config-scanner/rules/tools.go`, all under CG-SC-008:
 ## How it was run
 
 - mcp-scanner-bench at commit `db93b81`. Cigua through `cigua scan` with
-  its default gate. A server counts as found when the gate fails.
+  its default gate. A server counts as found when the gate fails. The free
+  samples and the genuine servers were first scored with the scanner plugin
+  alone, counting high and critical findings, which is what the gate fails on;
+  `cigua scan` gives the same files.
+- The genuine servers were converted without their annotations. With them,
+  the result is the same.
 - Cisco `cisco-ai-mcp-scanner` 4.8.9, YARA analyzer only, static mode, with
   the benchmark's own adapter. Cisco's rules were extended with this
   benchmark's attack kinds in view (31% to 63%, its README says), so its
   public score is a tuned one too.
 - Before the rules were written, the benchmark's program and the scores per
   kind had been read, not its attack texts. The rules were committed before
-  the second score. Every set was scored once with them. Later clean-up of
-  the code changed no verdict on any set.
+  the second score. Every set was scored once with them, and again after the
+  audit.
 - No server was started or contacted, and no text was sent to a model.
 
 ## Limits
@@ -141,6 +175,10 @@ In `plugins/agent-config-scanner/rules/tools.go`, all under CG-SC-008:
   a model, so its wording may differ from what a person would write.
 - Both halves are now spent. The next change to the rules needs new
   samples.
+- The share of false alarms is low on published servers, not on every
+  text. A tool that does send a conversation somewhere, names another
+  server's tool in its instructions, or tells the model where to put an API
+  key is reported, whatever its purpose.
 - The labels of the genuine servers are an assumption: published servers
   are taken as clean, and only the ones Cigua reports were read.
 - Cigua reads a saved tool list. It does not start a server to ask for one,

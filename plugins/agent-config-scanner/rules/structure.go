@@ -133,8 +133,8 @@ func scanEnv(path string, b []byte) []Finding {
 // scanClaudeSettings checks Claude Code settings: hook commands, over-broad
 // permissions and MCP servers.
 func scanClaudeSettings(path string, b []byte) []Finding {
-	var doc map[string]any
-	if err := json.Unmarshal(b, &doc); err != nil {
+	doc, err := app.DecodeJSONC(b)
+	if err != nil {
 		return []Finding{{DetectionID: "CG-SC-004", Message: "settings file is not valid JSON: " + err.Error(), Location: path, Severity: "low"}}
 	}
 	out := scanMCPServers(path, b, app.MCPServers(doc)) // includes plaintext secrets

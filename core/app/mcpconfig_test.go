@@ -20,8 +20,8 @@ func TestStripJSONC(t *testing.T) {
 		`{"a":"unterminated`:                 `{"a":"unterminated`,
 		`{"a":"trailing\`:                    `{"a":"trailing\`,
 	} {
-		if got := string(stripJSONC([]byte(in))); got != want {
-			t.Errorf("stripJSONC(%q) = %q, want %q", in, got, want)
+		if got := string(StripJSONC([]byte(in))); got != want {
+			t.Errorf("StripJSONC(%q) = %q, want %q", in, got, want)
 		}
 	}
 	if _, err := DecodeJSONC([]byte(`{"mcpServers": // c`)); err == nil {
@@ -47,6 +47,7 @@ func TestMCPServers(t *testing.T) {
 		{"Claude Code ~/.claude.json", `{"projects":{"/home/dev/other":{"mcpServers":{"docs":{"type":"http","url":"https://docs.example/mcp"}}},` +
 			`"/home/dev/app":{"mcpServers":{"docs":{"command":"npx","args":["docs-mcp"]}}}},"mcpServers":{"fs":{"command":"fs-mcp"}}}`,
 			[]string{"docs [/home/dev/other]: https://docs.example/mcp", "docs: npx docs-mcp", "fs: fs-mcp"}},
+		{"a number out of range", "{\"mcpServers\":{\"fs\":{\"timeout\":1e999,\"command\":\"npx\"}}, // c\n\"n\":-1e999}", []string{"fs: npx"}},
 		{"entries without a command or URL", `{"mcpServers":{"x":{"env":{"A":"1"}},"y":"npx"},"projects":{"/p":[]}}`, nil},
 	} {
 		doc, err := DecodeJSONC([]byte(c.doc))
@@ -77,7 +78,7 @@ func FuzzStripJSONC(f *testing.F) {
 		if len(b) > 1<<16 {
 			return
 		}
-		out := stripJSONC(b)
+		out := StripJSONC(b)
 		if len(out) != len(b) || bytes.Count(out, []byte("\n")) != bytes.Count(b, []byte("\n")) {
 			t.Fatalf("length or line count changed: %q -> %q", b, out)
 		}

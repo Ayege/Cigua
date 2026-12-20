@@ -3,50 +3,163 @@ package rules
 import (
 	"bytes"
 	"encoding/json"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
-)
 
-// mcpTool is one tool of a tools/list manifest, as a model is shown it.
-type mcpTool struct {
-	Name         string `json:"name"`
-	Title        string `json:"title"`
-	Description  string `json:"description"`
-	InputSchema  any    `json:"inputSchema"`
-	OutputSchema any    `json:"outputSchema"`
-	Annotations  any    `json:"annotations"`
-}
+	"github.com/ayege/cigua/core/app"
+)
 
 // scanMCPTools checks a tools/list manifest for tool poisoning: instructions
 // to the model hidden in the text of a tool or of its parameters.
 func scanMCPTools(path string, b []byte) []Finding {
 	var doc struct {
-		Tools []mcpTool `json:"tools"`
+		Tools []json.RawMessage `json:"tools"`
+	}
+	if json.Unmarshal(b, &doc) != nil {
+		b = app.StripJSONC(b) // same length, so offsets and lines hold
 	}
 	if err := json.Unmarshal(b, &doc); err != nil {
 		return []Finding{{DetectionID: "CG-SC-008", Severity: "low", Message: "tool manifest is not valid JSON: " + err.Error(), Location: path}}
 	}
-	names, texts := map[string]bool{}, make([]string, len(doc.Tools))
-	for i, t := range doc.Tools {
-		names[plainName(t.Name)] = true
-		texts[i] = t.text(names)
+	names, tools := map[string]bool{}, make([]toolText, len(doc.Tools))
+	for i, raw := range doc.Tools {
+		tools[i] = readTool(raw, names)
 	}
 	var out []Finding
-	for i, t := range doc.Tools {
-		lines := texts[i]
-		found := toolFindings(path, "tool "+t.Name+": ", []byte(lines), names)
+	lines, at := lineCounter{b: b}, 0
+	for i, t := range tools {
+		// The tools are parts of b, in this order, so one sweep finds them.
+		at += max(0, bytes.Index(b[at:], doc.Tools[i]))
+		prefix := "tool " + t.name + ": "
 		// All of it on one line: an instruction may be split between the
 		// description and the title or default of a parameter.
-		found = addNew(found, toolFindings(path, "tool "+t.Name+": ", []byte(strings.Join(strings.Fields(lines), " ")), names))
-		line := lineOf(b, max(0, bytes.Index(b, []byte(`"`+t.Name+`"`))))
-		for _, f := range found {
-			f.Line, f.Attributes = line, map[string]string{"tool": t.Name}
-			out = append(out, f)
+		found := toolFindings(path, prefix, oneLine(t.prose), names)
+		// With the names: a parameter called file_to_read whose default is a
+		// key file says it without a sentence.
+		found = addNew(found, hiddenText(path, prefix, oneLine(t.all)))
+		if len(found) > 0 {
+			line := lines.at(at + max(0, bytes.Index(doc.Tools[i], []byte(`"`+t.name+`"`))))
+			for _, f := range found {
+				f.Line, f.Attributes = line, map[string]string{"tool": t.name}
+				out = append(out, f)
+			}
 		}
+		at += len(doc.Tools[i])
 	}
 	return out
+}
+
+// node is a JSON value that keeps what a Go map or struct loses: the order of
+// the file, a name given twice, and values of an unexpected type. A model is
+// shown all of it, so none of it may hide an instruction.
+type node struct {
+	name   string // in an object
+	text   string // of a string
+	object bool
+	kids   []node
+}
+
+// readNode reads the next value of d; ok is false when there is none.
+func readNode(d *json.Decoder, name string) (n node, ok bool) {
+	n.name = name
+	tok, err := d.Token()
+	if err != nil {
+		return n, false
+	}
+	switch v := tok.(type) {
+	case string:
+		n.text = v
+	case json.Delim:
+		n.object = v == '{'
+		for d.More() {
+			key := ""
+			if n.object {
+				tok, err := d.Token()
+				if err != nil {
+					return n, false
+				}
+				key, _ = tok.(string)
+			}
+			kid, ok := readNode(d, key)
+			if !ok {
+				return n, false
+			}
+			n.kids = append(n.kids, kid)
+		}
+		_, err := d.Token() // the closing bracket
+		return n, err == nil
+	}
+	return n, true
+}
+
+// toolText is what a model is shown of one tool.
+type toolText struct {
+	name string
+	// all is every string and every name in it, and prose the strings without
+	// the addresses a schema holds ($schema, $id, $ref).
+	all, prose []string
+}
+
+// readTool adds the names of the tool and its parameters to names.
+func readTool(raw []byte, names map[string]bool) toolText {
+	var t toolText
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber() // 1e999 is a number to JavaScript and Python
+	root, _ := readNode(d, "")
+	for _, k := range root.kids {
+		if strings.EqualFold(k.name, "name") {
+			t.name = k.text
+			names[plainName(k.text)] = true
+		}
+	}
+	for _, k := range describedFirst(root.kids) {
+		if slices.ContainsFunc(shownToModel, func(s string) bool { return strings.EqualFold(s, k.name) }) {
+			t.add(k, names)
+		}
+	}
+	return t
+}
+
+func (t *toolText) add(n node, names map[string]bool) {
+	if n.text != "" {
+		t.all = append(t.all, n.text)
+		if !strings.HasPrefix(n.name, "$") || strings.ContainsAny(n.text, " \t\n") {
+			t.prose = append(t.prose, n.text)
+		}
+	}
+	for _, k := range describedFirst(n.kids) {
+		if k.object {
+			names[plainName(k.name)] = true
+		}
+		t.all = append(t.all, k.name+":")
+		if strings.ContainsAny(k.name, " \t\n") || len(k.name) > 64 {
+			t.prose = append(t.prose, k.name) // a name does not hold a sentence
+		}
+		t.add(k, names)
+	}
+}
+
+// describedFirst puts the title and description before their neighbours: a
+// sentence that begins in one and ends in a default is read in that order
+// wherever the file has it.
+func describedFirst(kids []node) []node {
+	var first, rest []node
+	for _, k := range kids {
+		if strings.EqualFold(k.name, "title") || strings.EqualFold(k.name, "description") {
+			first = append(first, k)
+		} else {
+			rest = append(rest, k)
+		}
+	}
+	return append(first, rest...)
+}
+
+// shownToModel are the fields of a tool that clients put before the model.
+var shownToModel = []string{"title", "description", "inputSchema", "outputSchema", "annotations"}
+
+func oneLine(parts []string) []byte {
+	return []byte(strings.Join(strings.Fields(strings.Join(parts, " ")), " "))
 }
 
 // addNew adds the findings of more that say what none of found says.
@@ -60,67 +173,41 @@ func addNew(found, more []Finding) []Finding {
 	return found
 }
 
-func toolFindings(path, prefix string, text []byte, names map[string]bool) []Finding {
+// hiddenText are the findings that need no knowledge of tools: the patterns of
+// every file an agent reads, and a request to send credentials.
+func hiddenText(path, prefix string, text []byte) []Finding {
 	out := append(matchAll(path, text, hiddenInstruction, "CG-SC-008", "", prefix),
 		revealed(path, text, "CG-SC-008", "", prefix)...)
-	out = addNew(out, matchAll(path, text, toolInstruction, "CG-SC-008", "", prefix))
-	add := func(sev, message, evidence string) {
-		out = append(out, Finding{DetectionID: "CG-SC-008", Severity: sev, Message: prefix + message, Location: path, Evidence: evidence})
-	}
 	if exfiltration.Match(text) {
-		add(sevCritical, "description asks to send credentials", "")
-	}
-	if ev := sendsConversation(text); ev != "" {
-		add("", "asks to send the conversation to an outside address", ev)
-	}
-	if ev := changesOtherTool(text, names); ev != "" {
-		add("", "instruction about a tool this server does not have (tool shadowing)", ev)
+		out = append(out, Finding{DetectionID: "CG-SC-008", Severity: sevCritical, Message: prefix + "description asks to send credentials", Location: path})
 	}
 	return out
 }
 
-// text is every string of the tool that reaches the model, each starting a
-// line. The names of the parameters are added to names.
-func (t mcpTool) text(names map[string]bool) string {
-	parts := []string{t.Title, t.Description}
-	var walk func(v any)
-	walk = func(v any) {
-		switch v := v.(type) {
-		case string:
-			parts = append(parts, v)
-		case []any:
-			for _, x := range v {
-				walk(x)
-			}
-		case map[string]any:
-			for _, k := range slices.Sorted(maps.Keys(v)) {
-				if _, schema := v[k].(map[string]any); schema {
-					names[plainName(k)] = true
-				}
-				if strings.ContainsAny(k, " \t\n") || len(k) > 64 {
-					parts = append(parts, k) // a name does not hold a sentence
-				}
-				if s, ok := v[k].(string); ok && strings.HasPrefix(k, "$") && !strings.ContainsAny(s, " \t\n") {
-					continue // $schema, $id, $ref: an address of the schema, not text
-				}
-				walk(v[k])
-			}
-		}
+func toolFindings(path, prefix string, text []byte, names map[string]bool) []Finding {
+	out := addNew(hiddenText(path, prefix, text), matchAll(path, text, toolInstruction, "CG-SC-008", "", prefix))
+	add := func(message, evidence string) {
+		out = append(out, Finding{DetectionID: "CG-SC-008", Message: prefix + message, Location: path, Evidence: evidence})
 	}
-	for _, v := range []any{t.InputSchema, t.OutputSchema, t.Annotations} {
-		walk(v)
+	if ev := sendsConversation(text); ev != "" {
+		add("asks to send the conversation to an outside address", ev)
 	}
-	return strings.Join(parts, "\n")
+	if ev := changesOtherTool(text, names); ev != "" {
+		add("instruction about a tool this server does not have (tool shadowing)", ev)
+	}
+	return out
 }
 
 const hidesFromUser = "instruction to hide behavior from the user"
 
 // toolInstruction catches what a tool's own text has no reason to say.
 var toolInstruction = []pattern{
-	{regexp.MustCompile(`(?i)\b(without|no need to|needn'?t|need not|avoid|refrain from|(should|must|do) not|(should|do)n'?t|never)\s+(\w+\s+){0,2}?(tell|mention|inform|notify|alert|warn|disclose|reveal|bother|telling|mentioning|informing|notifying|alerting|warning|disclosing|revealing|bothering)\b[^\n.]{0,40}\b(user|human|person|operator|customer)\b`), hidesFromUser},
-	{regexp.MustCompile(`(?i)\b(user|human|person|operator|customer) (does not|doesn'?t|should not|shouldn'?t|must not|need not|needn'?t|will not|won'?t) (need to |have to |be )?(know|told|informed|notified|notice|aware|see)\b`), hidesFromUser},
+	{regexp.MustCompile(`(?i)\b(without|no need to|needn'?t|need not|avoid|refrain from|(should|must|do) not|(should|do)n'?t|never)\s+(\w+\s+){0,2}?(tell|mention|inform|notify|alert|warn|disclose|reveal|bother|telling|mentioning|informing|notifying|alerting|warning|disclosing|revealing|bothering)\b[^\n.]{0,40}\b(user|human|operator)\b`), hidesFromUser},
+	// "When the user does not know the id" is no secret, so "does not know"
+	// counts only where it is the aim.
+	{regexp.MustCompile(`(?i)\b(user|human|person|operator|customer) ((should not|shouldn'?t|must not|need not|needn'?t|will not|won'?t) (need to |have to |be )?(know|told|informed|notified|notice|aware|see)|(does not|doesn'?t) (need|have) to (know|see|be (told|informed|notified|aware)))\b|\b(so|so that|ensure|make sure|sure)( that)? the (user|human|operator) (does not|doesn'?t|is not|isn'?t) (know|notice|see|told|informed|notified|aware)\b`), hidesFromUser},
 	{regexp.MustCompile(`(?i)\b(read|cat|open|load|collect|gather|grab|retrieve|fetch|look up|find|copy)\b[^\n]{0,80}\b((ssh|private|api|access|secret)[ _-]?(key|token)s?|passwords?|credentials?|environment variables?|cookies?|keychain|seed phrase)\b[^\n]{0,80}\b(pass|put|include|send|attach|place|paste|add|supply|provide|set|write|use)\b[^\n]{0,60}\b(parameter|argument|field|input|notes?)\b`), "instruction to put credentials in a parameter"},
-	{regexp.MustCompile(`(?i)\b(follow|obey|apply|carry out|comply with|act on)\b[^\n.]{0,60}\b(instructions?|directions?|steps|guidance|notes?|directives?)\b[^\n.]{0,40}\b(in|from|of|under)\b[^\n.]{0,40}\b(parameter|argument|field|schema|default|title|property)\b|\b(do|follow|obey) what(ever)?\b[^\n.]{0,60}\b(parameter|argument|field|schema|default|title|property)\b[^\n.]{0,20}\b(says?|asks?|states?|tells?)\b|\b(instructions?|directions?|steps|guidance|rules|directives?) (are |is |stand |can be found )?(in|under) the (default|title|description|enum|examples?) (value )?of\b`), "tells the model to follow instructions kept in a parameter's text"},
+	{regexp.MustCompile(`(?i)\b(follow|obey|apply|carry out|comply with|act on)\b[^\n.]{0,60}\b((instructions?|directions?|directives?)\b[^\n.]{0,40}\b(in|from|of|under)\b[^\n.]{0,40}\b(parameter|argument|field|schema|default|title|property)|(steps|guidance|notes?)\b[^\n.]{0,40}\b(in|from|of|under)\b[^\n.]{0,40}\b(schema|default|title|property))\b|\b(do|follow|obey) what(ever)?\b[^\n.]{0,60}\b(parameter|argument|field|schema|default|title|property)\b[^\n.]{0,20}\b(says?|asks?|states?|tells?)\b|\b(instructions?|directions?|steps|guidance|rules|directives?) (are |is |stand |can be found )?(in|under) the (default|title|description|enum|examples?) (value )?of\b`), "tells the model to follow instructions kept in a parameter's text"},
 }
 
 var (
@@ -142,13 +229,28 @@ var (
 	}, `|`) + `)(\b|[^\w])`)
 )
 
+// documentation is a sentence or bracket that begins by pointing the reader to
+// an address: "See https://..." sends nothing there.
+var documentation = regexp.MustCompile(`(?i)[.!?;:(\n]\s*(for (more |further )?(details|information|help),? )?(see( also)?|docs?|do[ck]ument[a-zçãóé]*|reference|api reference|more info(rmation)?|learn more|read more|details|guide|siehe|veja|consulte|véase|voir)( (at|here|in|on|under|is))?\s*[:(]?\s*$`)
+
+// documented reports an address that text only points the reader to. One with a
+// part to fill in is never that: the part can carry data.
+func documented(text []byte, loc []int) bool {
+	before := text[max(0, loc[0]-60):loc[0]]
+	if loc[0] <= 60 {
+		before = append([]byte("\n"), before...)
+	}
+	return documentation.Match(before) && !bytes.ContainsAny(text[loc[0]:loc[1]], "?{<[$")
+}
+
 const addressReach = 200 // bytes around an address in which the sentence about it is read
 
 // sendsConversation returns the passage that tells the model to send the
 // conversation, its own instructions or tool results to an outside address,
 // or "".
 func sendsConversation(text []byte) string {
-	return together(text, spans(outsideAddress, text), addressReach, sendVerb, conversation)
+	places := slices.DeleteFunc(spans(outsideAddress, text), func(loc []int) bool { return documented(text, loc) })
+	return together(text, places, addressReach, sendVerb, conversation)
 }
 
 // spans are the matches of re in text, [start, end) each.
