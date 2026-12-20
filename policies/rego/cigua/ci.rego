@@ -38,7 +38,7 @@ waiver(f) := r.action if {
 # A scan of a live endpoint attacks a model and reports under the ids that the
 # guard uses for traffic. A rule that only watches traffic says nothing about
 # whether the model may ship with that weakness.
-on_files if input.target.kind != "endpoint"
+on_files if input.target.kind == "path"
 
 blocking contains f if {
 	some f in gated

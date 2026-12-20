@@ -32,9 +32,10 @@ raise `failOn` for all of them, which does not work for a critical one, or
    profile keeps whether the action was written (`DetectionRule.ActionSet`),
    because the policy cannot tell the two apart afterwards.
 4. **Rules do not reach the scan of a live endpoint.** garak reports under the
-   ids that the guard uses for traffic, and the default profile flags two of
-   them (`CG-TOX-001`, `CG-TOP-001`). Watching an id in traffic does not say
-   that a model may ship with that weakness.
+   ids that the guard uses for traffic, and the example profile
+   `default.yaml` flags two of them (`CG-TOX-001`, `CG-TOP-001`). Watching an id in traffic does not say
+   that a model may ship with that weakness. Only a scan of files (kind `path`)
+   follows the rules, so another kind of target is on the strict side.
 5. **What a rule takes out is said.** The finding stays in every output. The
    scan, the CI log, the GitHub summary and the decision on a skill say what
    was taken out and by which rule. The attestation carries the ids under

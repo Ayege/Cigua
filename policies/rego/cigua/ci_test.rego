@@ -54,10 +54,12 @@ test_an_action_the_rule_does_not_write_decides_nothing if {
 
 # A scan of a live endpoint reports under the ids of the guard's detectors.
 test_a_rule_for_traffic_does_not_excuse_an_endpoint if {
-	every r in [{"enabled": false, "action": "block", "action_set": true}, {"enabled": true, "action": "flag", "action_set": true}] {
-		d := ci.decision with input as object.union(ruled("critical", r), {"target": {"kind": "endpoint", "ref": "https://model.example"}})
-		not d.allowed
-		d.waived_ids == []
+	every kind in ["endpoint", "url"] {
+		every r in [{"enabled": false, "action": "block", "action_set": true}, {"enabled": true, "action": "flag", "action_set": true}] {
+			d := ci.decision with input as object.union(ruled("critical", r), {"target": {"kind": kind, "ref": "https://model.example"}})
+			not d.allowed
+			d.waived_ids == []
+		}
 	}
 }
 
