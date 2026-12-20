@@ -80,6 +80,28 @@ func (r *gateRepo) write(name, content string) {
 	}
 }
 
+// link replaces name with a symbolic link to target.
+func (r *gateRepo) link(target, name string) {
+	r.t.Helper()
+	p := filepath.Join(r.dir, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+		r.t.Fatal(err)
+	}
+	if !filepath.IsAbs(target) {
+		rel, err := filepath.Rel(filepath.Dir(p), filepath.Join(r.dir, target))
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		target = rel
+	}
+	if err := os.Symlink(target, p); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
 func (r *gateRepo) commit(msg string) {
 	r.t.Helper()
 	r.git("add", "-A")

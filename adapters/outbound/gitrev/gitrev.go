@@ -38,30 +38,63 @@ func Open(ctx context.Context, dir string) (*Repo, error) {
 }
 
 // Resolve returns the full hash of the commit rev names. A rev that git
-// would read as an option, or that is not a commit, is refused.
+// would read as an option, that is not a commit, or whose name git finds
+// more than once (a tag main beside the branch main, where git takes the tag)
+// is refused: whoever can push a tag must not choose the revision that judges
+// their change.
 func (r *Repo) Resolve(ctx context.Context, rev string) (string, error) {
 	if rev == "" || strings.HasPrefix(rev, "-") {
 		return "", fmt.Errorf("%q is not a revision", rev)
 	}
-	out, err := run(ctx, r.Top, "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")
-	if err != nil {
+	cmd := command(ctx, r.Top, "-c", "core.warnAmbiguousRefs=true", "rev-parse", "--verify", "--end-of-options", rev+"^{commit}")
+	cmd.Env = append(cmd.Env, "LC_ALL=C")
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("revision %q is not a commit of this repository (a shallow clone has only what was fetched: git fetch --no-tags --depth=1 origin %s)", rev, rev)
 	}
-	return strings.TrimSpace(string(out)), nil
+	if strings.Contains(errb.String(), "ambiguous") {
+		return "", fmt.Errorf("revision %q names more than one ref (%s); give the full ref name, such as refs/heads/%[1]s or refs/remotes/origin/%[1]s, or a commit hash", rev, strings.TrimSpace(errb.String()))
+	}
+	return strings.TrimSpace(out.String()), nil
 }
 
 // Rel is p relative to the repository's top folder with forward slashes ("."
-// for the top itself), and whether p is inside the repository. A path that
-// leaves it, also through a symbolic link, is outside.
+// for the top itself), and whether p is inside the repository. Below the top
+// folder p is taken as written, as git takes a path at a revision: a symbolic
+// link in the working tree belongs to the change under review, so it must not
+// move a gate input to another file of the revision, or out of the repository
+// to a file read from disk. Links above the top folder (/tmp on macOS) are
+// resolved, and so is a path outside the repository that a link outside it
+// points into it.
 func (r *Repo) Rel(p string) (string, bool) {
 	abs, err := filepath.Abs(p)
 	if err != nil {
 		return "", false
 	}
+	var folders []string
+	for d := abs; ; d = filepath.Dir(d) {
+		folders = append(folders, d)
+		if filepath.Dir(d) == d {
+			break
+		}
+	}
+	// The shallowest folder of p that is the top folder.
+	for i := len(folders) - 1; i >= 0; i-- {
+		if real, err := filepath.EvalSymlinks(folders[i]); err == nil && real == r.Top {
+			return below(folders[i], abs)
+		}
+	}
 	if real, err := evalExisting(abs); err == nil {
 		abs = real
 	}
-	rel, err := filepath.Rel(r.Top, abs)
+	return below(r.Top, abs)
+}
+
+// below is p relative to top with forward slashes, and whether p is under
+// top.
+func below(top, p string) (string, bool) {
+	rel, err := filepath.Rel(top, p)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", false
 	}
@@ -83,6 +116,66 @@ func evalExisting(p string) (string, error) {
 		}
 		rest, p = filepath.Join(filepath.Base(p), rest), parent
 	}
+}
+
+// Follow resolves the symbolic links that commit has on the way to rel, as
+// a checkout of commit would have them, and says where rel leads: a path
+// from the top folder, or, when a link of commit points out of the
+// repository, inside is false and to is that place on disk. Links of the
+// working tree play no part (Rel): they are the change's, and commit is what
+// judges it. A path that commit does not have is returned as it is.
+func (r *Repo) Follow(ctx context.Context, commit, rel string) (to string, inside bool, err error) {
+	if rel == "." {
+		return rel, true, nil
+	}
+	done, parts := "", strings.Split(rel, "/")
+	for hops := 0; len(parts) > 0; {
+		next := path.Join(done, parts[0])
+		mode, oid, err := r.entry(ctx, commit, next)
+		if err != nil {
+			return "", false, err
+		}
+		if mode != "120000" {
+			done, parts = next, parts[1:]
+			continue
+		}
+		if hops++; hops > 40 {
+			return "", false, fmt.Errorf("%s: more than 40 symbolic links at the revision", rel)
+		}
+		target, err := run(ctx, r.Top, "cat-file", "blob", oid)
+		if err != nil {
+			return "", false, err
+		}
+		t := filepath.ToSlash(string(target))
+		if !path.IsAbs(t) {
+			t = path.Join(filepath.ToSlash(r.Top), path.Dir(next), t)
+		}
+		full := filepath.FromSlash(path.Join(append([]string{t}, parts[1:]...)...))
+		again, in := below(r.Top, full)
+		if !in {
+			return full, false, nil
+		}
+		if again == "." {
+			return again, true, nil
+		}
+		done, parts = "", strings.Split(again, "/")
+	}
+	return done, true, nil
+}
+
+// entry is the mode and object of the tree entry p at commit, both empty
+// when commit has no such entry.
+func (r *Repo) entry(ctx context.Context, commit, p string) (mode, oid string, err error) {
+	out, err := run(ctx, r.Top, "ls-tree", "-z", "--full-tree", commit, "--", p)
+	if err != nil {
+		return "", "", err
+	}
+	line, _, _ := strings.Cut(string(out), "\x00")
+	meta, name, ok := strings.Cut(line, "\t")
+	if f := strings.Fields(meta); ok && name == p && len(f) == 3 {
+		return f[0], f[2], nil
+	}
+	return "", "", nil
 }
 
 // Show returns the file rel (a path from the top folder) as commit has it,
@@ -183,7 +276,9 @@ func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...) // #nosec G204 -- fixed program; revisions are checked by Resolve before they reach it
 	// Prompts are off and the repository is not locked for optional work, so
 	// a scan never waits on, or writes to, the repository.
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+	// Paths are literal, so a folder called ":(exclude)x" or "[ab]" is that
+	// folder and not a pattern.
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_LITERAL_PATHSPECS=1")
 	return cmd
 }
 

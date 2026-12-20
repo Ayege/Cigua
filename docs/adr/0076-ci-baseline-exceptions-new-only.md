@@ -64,14 +64,24 @@ same commit, an entry that accepts it. Any design has to answer that first.
    have scans as empty (all its findings are new); a symbolic link in the
    archive is not recreated.
 5. **A change cannot loosen its own gate.** Under `--new-since`, every gate
-   input inside the repository (`--baseline`, `--exceptions`, `--profile`)
-   is read as of REF with `git cat-file blob REF:path`, never from the working
-   tree. A file the change adds has no effect on that scan (a profile that REF
-   lacks gives the default profile). The output says, one line each, when the
-   change adds or edits one of them, and when it edits the plugins file, which
-   is not protected (the scanners it names run from the working tree), only
-   reported. A file outside the repository is read as given. Without
-   `--new-since`, files are read from the working tree.
+   input inside the repository (`--baseline`, `--exceptions`, `--profile`,
+   the plugins file given or found by default, each `--policy-dir` and
+   `--policy-key`) is read as of REF with `git cat-file blob REF:path` (a
+   policy folder with `git archive`), never from the working tree. A path is
+   placed in the repository as written: a symbolic link in the working tree
+   is the change's, so it does not move the read to another file of REF or
+   out of the repository; a link that REF has is followed as REF has it. A file the change adds has no effect on that scan
+   (a profile that REF lacks gives the default profile, a plugins file the
+   built-in scanners, a policy folder or key is left out). The output says,
+   one line each, when the change adds or edits one of them, and when it
+   edits a program inside the repository that the plugins file runs: those
+   programs run from the working tree. A file outside the repository is read
+   as given. A REF name that git resolves to more than one ref is refused,
+   since git would prefer a tag the change's author can push. Without
+   `--new-since`, files are read from the working tree. Not covered: on
+   `pull_request` GitHub runs the workflow file as the pull request has it,
+   so the workflow needs its own protection (CODEOWNERS, a required
+   workflow).
 6. **The decision stays in Rego.** `app.CIGateInput` carries `date`, `since`
    and `exceptions`, and each `FindingInput` its `fingerprint`, `path`, and
    `known` (`baseline` or `existing`) and `note` (`file_changed`,
@@ -99,8 +109,8 @@ same commit, an entry that accepts it. Any design has to answer that first.
 
 - **`git worktree add --detach` for the REF tree.** It writes into the
   repository's `.git` (worktree metadata), fails on a read-only checkout or
-  beside another git process, runs smudge filters, and leaves an entry behind
-  if the process is killed. `git archive` writes only to our temporary
+  beside another git process, and leaves an entry behind if the process is
+  killed. `git archive` writes only to our temporary
   directory, and the archive honours `export-ignore`, which can only remove
   files from the REF scan, so more findings are new.
 - **Line numbers in the fingerprint.** Any edit above a finding would make it
@@ -120,9 +130,12 @@ same commit, an entry that accepts it. Any design has to answer that first.
 
 ## Consequences
 
-- **Git LFS.** A file in Git LFS is a pointer file at REF, so its findings at
-  head count as new (the safe side); a baseline has no such problem, since it
-  hashes the file as it is on disk.
+- **Git LFS.** `git archive` runs the filters the repository sets up, so a
+  file in Git LFS is read through git-lfs at REF where it is installed, and is
+  a pointer file where it is not; then its findings at head count as new (the
+  safe side). A required filter that fails (git-lfs marks its filter
+  required) stops the scan. A baseline has no such
+  problem, since it hashes the file as it is on disk.
 - **A reworded message makes findings new again.** After upgrading a scanner
   whose wording changed, write the baseline again.
 - **The first pull request.** The change that adds the baseline file is

@@ -90,6 +90,13 @@ func LoadConfig(path string) (Config, error) {
 	if err != nil {
 		return c, err
 	}
+	return ParseConfig(path, b)
+}
+
+// ParseConfig is LoadConfig for the bytes of a plugins file called path, so
+// that a caller can take them from a git revision instead of the disk.
+func ParseConfig(path string, b []byte) (Config, error) {
+	var c Config
 	if err := yaml.UnmarshalStrict(b, &c); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
 	}

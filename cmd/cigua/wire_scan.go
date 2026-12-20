@@ -84,15 +84,22 @@ func scanEngine(env *cli.Env, pluginsFile string, policy policyFlags) (*app.Scan
 	if err != nil {
 		return nil, "", err
 	}
+	uc, err := scanEngineFor(env, cfg, policy)
+	return uc, source, err
+}
+
+// scanEngineFor wires the ScanArtifact use case with a plugins file already
+// read.
+func scanEngineFor(env *cli.Env, cfg pluginrt.Config, policy policyFlags) (*app.ScanArtifact, error) {
 	scanners, err := pluginrt.NewProcessScanners(cfg.OfKind("Scanner"))
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	pol, err := policy.load(env)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	return &app.ScanArtifact{Scanners: scanners, Policy: pol, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{}}, source, nil
+	return &app.ScanArtifact{Scanners: scanners, Policy: pol, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{}}, nil
 }
 
 // scanned is the result of scanning one or more paths.

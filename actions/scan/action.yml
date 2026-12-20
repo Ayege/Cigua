@@ -44,7 +44,8 @@ inputs:
   new-since:
     description: >-
       Git revision: fail only on findings that the tree at this revision did
-      not have. The profile, baseline and exceptions are read as of it
+      not have. The profile, baseline, exceptions, plugins file and policy
+      inside the repository are read as of it
     default: ""
   new-only:
     description: >-

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
 	"github.com/ayege/cigua/adapters/outbound/gatefile"
@@ -27,7 +28,7 @@ type acceptFlags struct{ baseline, exceptions, newSince string }
 func (a *acceptFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&a.baseline, "baseline", "", "baseline `FILE` written by cigua baseline: its findings, in files with the same bytes, do not fail the gate")
 	fs.StringVar(&a.exceptions, "exceptions", "", "exceptions `FILE` (YAML): findings accepted by id and path, each with a reason, an owner and an expiry date")
-	fs.StringVar(&a.newSince, "new-since", "", "git `REF`: fail only on findings that the tree at REF did not have; the baseline, exceptions and profile are read as of REF")
+	fs.StringVar(&a.newSince, "new-since", "", "git `REF`: fail only on findings that the tree at REF did not have; the baseline, exceptions, profile, plugins file and policy inside the repository are read as of REF")
 }
 
 // readyGate is a scan ready to run: the profile, the use case with what it is to
@@ -43,9 +44,9 @@ type readyGate struct {
 
 // prepareGate resolves the flags of scan and ci. Under --new-since, every
 // file that the gate reads and that lies inside the repository (the profile,
-// the baseline, the exceptions) is read as of REF and not from the working
-// tree: a change cannot loosen the gate that judges it. What it adds applies
-// once it is merged.
+// the baseline, the exceptions, the plugins file, the policy folders and
+// keys) is read as of REF and not from the working tree: a change cannot
+// loosen the gate that judges it. What it adds applies once it is merged.
 func prepareGate(ctx context.Context, env *cli.Env, sf *scanFlags, paths []string) (*readyGate, error) {
 	files := &gateFiles{}
 	if sf.accept.newSince != "" {
@@ -61,11 +62,19 @@ func prepareGate(ctx context.Context, env *cli.Env, sf *scanFlags, paths []strin
 	if err != nil {
 		return nil, fmt.Errorf("profile: %w", err)
 	}
-	uc, source, err := scanEngine(env, sf.plugins, sf.policy)
+	cfg, source, err := files.plugins(ctx, sf.plugins)
+	if err != nil {
+		return nil, fmt.Errorf("plugins: %w", err)
+	}
+	policy, done, err := files.policy(ctx, sf.policy)
+	if err != nil {
+		return nil, fmt.Errorf("policy: %w", err)
+	}
+	uc, err := scanEngineFor(env, cfg, policy)
+	done() // the policy is read and compiled; its copies can go
 	if err != nil {
 		return nil, err
 	}
-	files.watchPlugins(ctx, sf.plugins)
 	var known app.Either
 	if sf.accept.baseline != "" {
 		data, found, err := files.read(ctx, sf.accept.baseline)
@@ -98,7 +107,7 @@ func prepareGate(ctx context.Context, env *cli.Env, sf *scanFlags, paths []strin
 		}
 		known = append(known, app.NewExistingKnown(fps))
 		uc.Since = sf.accept.newSince
-		files.notes = append([]string{fmt.Sprintf("--new-since %s (%.12s): findings that this tree had do not fail the gate; the profile, baseline and exceptions are read as of %[1]s", sf.accept.newSince, files.rev)}, files.notes...)
+		files.notes = append([]string{fmt.Sprintf("--new-since %s (%.12s): findings that this tree had do not fail the gate; the profile, baseline, exceptions, plugins file and policy inside the repository are read as of %[1]s", sf.accept.newSince, files.rev)}, files.notes...)
 	}
 	if len(known) > 0 {
 		uc.Known = known
@@ -172,6 +181,16 @@ func (g *gateFiles) read(ctx context.Context, path string) (data []byte, found b
 		data, err = os.ReadFile(path)
 		return data, err == nil, err
 	}
+	// A link on the way is followed as the revision has it.
+	to, inside, err := g.repo.Follow(ctx, g.rev, rel)
+	if err != nil {
+		return nil, false, err
+	}
+	if !inside {
+		data, err = os.ReadFile(to)
+		return data, err == nil, err
+	}
+	rel = to
 	data, found, err = g.repo.Show(ctx, g.rev, rel)
 	if err != nil {
 		return nil, false, err
@@ -204,29 +223,143 @@ func (g *gateFiles) profile(ctx context.Context, path string) (domain.Profile, e
 	return cli.ParseProfile(path, data)
 }
 
-// watchPlugins says when the change edits the plugins file. It is read from
-// the working tree, since the scanners it names run from there, so a reviewer
-// is told rather than protected.
-func (g *gateFiles) watchPlugins(ctx context.Context, explicit string) {
+// plugins is the plugins file the scan runs and how the header names it.
+// Under a revision, a plugins file inside the repository is the revision's,
+// as the profile is: a change that names its own scanner, one that finds
+// nothing, would pass otherwise. The default file is the first of
+// pluginrt.DefaultConfigPaths that the revision has; a revision with none
+// runs the built-in scanners.
+func (g *gateFiles) plugins(ctx context.Context, explicit string) (pluginrt.Config, string, error) {
 	if g.repo == nil {
-		return
+		return pluginrt.ResolveConfig(explicit)
 	}
 	path := explicit
 	if path == "" {
-		for _, p := range pluginrt.DefaultConfigPaths {
-			if _, err := os.Stat(p); err == nil {
-				path = p
-				break
+		if path = g.defaultPlugins(ctx); path == "" {
+			return pluginrt.BuiltinConfig(), "built-in", nil
+		}
+	}
+	if _, inside := g.repo.Rel(path); !inside {
+		return pluginrt.ResolveConfig(path)
+	}
+	data, found, err := g.read(ctx, path)
+	if err != nil {
+		return pluginrt.Config{}, "", err
+	}
+	if !found {
+		return pluginrt.BuiltinConfig(), "built-in", nil
+	}
+	cfg, err := pluginrt.ParseConfig(path, data)
+	if err != nil {
+		return pluginrt.Config{}, "", err
+	}
+	g.watchPrograms(ctx, cfg)
+	return cfg, path, nil
+}
+
+// defaultPlugins is the default plugins file that the revision has, else the
+// one the working tree has (the change adds it), else "".
+func (g *gateFiles) defaultPlugins(ctx context.Context) string {
+	for _, p := range pluginrt.DefaultConfigPaths {
+		if rel, inside := g.repo.Rel(p); inside {
+			if _, found, err := g.repo.Show(ctx, g.rev, rel); err == nil && found {
+				return p
 			}
 		}
 	}
-	if path == "" {
-		return
-	}
-	probe := &gateFiles{repo: g.repo, rev: g.rev}
-	if _, _, err := probe.read(ctx, path); err == nil {
-		for _, n := range probe.notes {
-			g.notes = append(g.notes, "plugins file: "+n+" (the scanners it names run from the change)")
+	for _, p := range pluginrt.DefaultConfigPaths {
+		if _, err := os.Stat(p); err == nil {
+			return p
 		}
 	}
+	return ""
+}
+
+// watchPrograms says when the change edits a program inside the repository
+// that the plugins file runs: the file is the revision's, the program is not.
+func (g *gateFiles) watchPrograms(ctx context.Context, cfg pluginrt.Config) {
+	seen := map[string]bool{}
+	for _, p := range cfg.Plugins {
+		for _, arg := range p.Command {
+			if !strings.ContainsRune(arg, '/') && !strings.ContainsRune(arg, filepath.Separator) {
+				continue
+			}
+			st, err := os.Stat(arg)
+			if err != nil || !st.Mode().IsRegular() {
+				continue
+			}
+			rel, inside := g.repo.Rel(arg)
+			if !inside || seen[rel] {
+				continue
+			}
+			seen[rel] = true
+			old, found, err := g.repo.Show(ctx, g.rev, rel)
+			now, nowErr := os.ReadFile(arg)
+			if err == nil && (!found || nowErr != nil || !bytes.Equal(old, now)) {
+				g.notes = append(g.notes, fmt.Sprintf("the change edits %s, which plugin %s runs: the plugins file is read as of the revision, the program runs from the change", rel, p.Name))
+			}
+		}
+	}
+}
+
+// policy is p with each policy folder and key inside the repository replaced
+// by a copy of it as the revision has it: a folder may hold rules of package
+// cigua.ci that pass every finding, and a key beside it would sign them. A
+// folder or key that the revision lacks is left out (the change adds it), so
+// a folder signed by an added key does not verify. done removes the copies,
+// once the policy is compiled.
+func (g *gateFiles) policy(ctx context.Context, p policyFlags) (policyFlags, func(), error) {
+	if g.repo == nil || len(p.dirs)+len(p.keys) == 0 {
+		return p, func() {}, nil
+	}
+	tmp, err := os.MkdirTemp("", "cigua-rev-policy-")
+	if err != nil {
+		return policyFlags{}, nil, err
+	}
+	done := func() { _ = os.RemoveAll(tmp) }
+	out := policyFlags{allowUnsigned: p.allowUnsigned}
+	for i, d := range p.dirs {
+		rel, inside := g.repo.Rel(d)
+		if !inside {
+			out.dirs = append(out.dirs, d)
+			continue
+		}
+		dest := filepath.Join(tmp, fmt.Sprintf("dir%d", i))
+		had, err := g.repo.Extract(ctx, g.rev, rel, dest)
+		if err != nil {
+			done()
+			return policyFlags{}, nil, err
+		}
+		if !had {
+			if _, err := os.Stat(d); err != nil {
+				done()
+				return policyFlags{}, nil, err
+			}
+			g.notes = append(g.notes, fmt.Sprintf("the change adds the policy folder %s: it has no effect on this scan, it applies once the change is merged", rel))
+			continue
+		}
+		g.notes = append(g.notes, fmt.Sprintf("the policy folder %s is loaded as the revision has it; an edit applies once the change is merged", rel))
+		out.dirs = append(out.dirs, filepath.Join(dest, filepath.FromSlash(rel)))
+	}
+	for i, k := range p.keys {
+		if _, inside := g.repo.Rel(k); !inside {
+			out.keys = append(out.keys, k)
+			continue
+		}
+		data, found, err := g.read(ctx, k)
+		if err != nil || !found {
+			if err != nil {
+				done()
+				return policyFlags{}, nil, err
+			}
+			continue
+		}
+		f := filepath.Join(tmp, fmt.Sprintf("key%d.pem", i))
+		if err := os.WriteFile(f, data, 0o600); err != nil {
+			done()
+			return policyFlags{}, nil, err
+		}
+		out.keys = append(out.keys, f)
+	}
+	return out, done, nil
 }

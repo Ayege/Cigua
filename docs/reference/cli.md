@@ -443,7 +443,7 @@ scan for CI: table + SARIF + GitHub step summary, exit 1 on gate failure
 | `-config DIR` |  | DIR of SecurityProfile/AgentPolicy/GatewayPolicy YAML (deterministic controls) |
 | `-exceptions FILE` |  | exceptions FILE (YAML): findings accepted by id and path, each with a reason, an owner and an expiry date |
 | `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
-| `-new-since REF` |  | git REF: fail only on findings that the tree at REF did not have; the baseline, exceptions and profile are read as of REF |
+| `-new-since REF` |  | git REF: fail only on findings that the tree at REF did not have; the baseline, exceptions, profile, plugins file and policy inside the repository are read as of REF |
 | `-ocsf FILE` |  | also write OCSF JSON lines to FILE |
 | `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE with the ids each plugin covers |
 | `-plugins FILE` |  | plugins FILE (default: .cigua/plugins.yaml or built-in scanners) |
@@ -900,7 +900,7 @@ scan paths: MCP configs, Agent Skills, AGENTS.md, prompts, model files
 | `-exceptions FILE` |  | exceptions FILE (YAML): findings accepted by id and path, each with a reason, an owner and an expiry date |
 | `-format FORMAT` | `"table"` | output FORMAT: table\|json\|ocsf\|sarif |
 | `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
-| `-new-since REF` |  | git REF: fail only on findings that the tree at REF did not have; the baseline, exceptions and profile are read as of REF |
+| `-new-since REF` |  | git REF: fail only on findings that the tree at REF did not have; the baseline, exceptions, profile, plugins file and policy inside the repository are read as of REF |
 | `-no-fail` |  | always exit 0 (report only) |
 | `-o FILE` |  | write findings to FILE instead of stdout |
 | `-plugins FILE` |  | plugins FILE (default: .cigua/plugins.yaml or built-in scanners) |

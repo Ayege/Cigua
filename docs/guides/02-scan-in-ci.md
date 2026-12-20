@@ -639,7 +639,7 @@ cigua ci . --new-since main --sarif ''
 ```
 
 ```text
-NOTE: --new-since main (977914fc8344): findings that this tree had do not fail the gate; the profile, baseline and exceptions are read as of main
+NOTE: --new-since main (977914fc8344): findings that this tree had do not fail the gate; the profile, baseline, exceptions, plugins file and policy inside the repository are read as of main
 
 Not failing the gate (a rule of the profile, the baseline, an exception or --new-since):
   - high CG-SC-005 at AGENTS.md (agent-config): existing at main
@@ -652,19 +652,32 @@ The old key does not fail the pull request; the new skill does. Two things
 to know:
 
 - **A change cannot loosen its own gate.** In this mode the baseline, the
-  exceptions and the profile that lie inside the repository are read as of
-  `REF` (`git show REF:path`), not from the pull request's checkout. A pull
-  request that adds a baseline entry, an exception or a profile rule for its
-  own bad file gets no help from it: the entries apply after the merge. The
-  output says when a change edits one of these files:
+  exceptions, the profile, the plugins file and the `--policy-dir` folders
+  and `--policy-key` keys that lie inside the repository are read as of
+  `REF` (`git show REF:path`), not from the pull request's checkout. A path
+  is taken as written: a symbolic link that the change puts in its place is
+  not followed (one that `REF` has is followed as `REF` has it). A pull request that adds a baseline entry, an exception, a
+  profile rule, a scanner that finds nothing or a Rego rule for its own bad
+  file gets no help from it: the entries apply after the merge. The output
+  says when a change edits one of these files:
 
   ```text
   NOTE: the change edits .cigua/baseline.json: this scan reads the version at the revision, the edit applies once the change is merged
   ```
 
-  A file outside the repository is read as given.
-- **Files in Git LFS** are pointer files at `REF`, so their findings count as
-  new. That is the safe side.
+  A file outside the repository is read as given. The programs that the
+  plugins file runs still run from the checkout; the output says when the
+  change edits one inside the repository. `--new-since` also takes a branch
+  name only when no tag or other ref has the same name.
+- **The workflow file is the change's too.** On `pull_request` GitHub runs
+  the workflow as the pull request has it, so the pull request can drop
+  `new-only`, or the step. Protect `.github/workflows/` with CODEOWNERS and
+  a required review, or require the workflow by a ruleset.
+- **Files in Git LFS** are read at `REF` through the LFS filter when git-lfs
+  is set up (`git archive` runs the repository's filters), and as pointer
+  files when it is not, so their findings count as new. Either way is the
+  safe side; a required filter that fails (git-lfs marks its filter
+  required) stops the scan (exit 2).
 
 In GitHub Actions, set `new-only: true`. On `pull_request` events the action
 fetches the base commit (`actions/checkout` fetches one commit only) and sets

@@ -35,8 +35,10 @@ the gate on; `new-since` (a git revision) fails only on findings that the tree
 at that revision did not have; `new-only: true` sets `new-since` to the base
 commit on `pull_request` events, fetching it first because `actions/checkout`
 fetches one commit, and scans everything on other events. With either, the
-baseline, the exceptions and the profile are read as of the base commit, so a
-pull request cannot add its own way out
+baseline, the exceptions, the profile, the plugins file and the policy that lie
+inside the repository are read as of the base commit, so a pull request cannot
+add its own way out (the workflow file itself is the pull request's: protect
+it with CODEOWNERS)
 ([ADR-0076](../docs/adr/0076-ci-baseline-exceptions-new-only.md),
 [guide](../docs/guides/02-scan-in-ci.md#10-turn-the-gate-on-in-an-existing-repository)).
 The step is `actions/scan/scan.sh`, tested by `actions/tests/scan_test.sh`.

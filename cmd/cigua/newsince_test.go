@@ -207,6 +207,43 @@ func TestNewSinceChangeCannotLoosenItsOwnGate(t *testing.T) {
 			r.write("models/evil.pkl", evilPickle2)
 			r.write("profile.yaml", strings.Replace(benignProfile, "failOn: high", "failOn: critical, detections: [{id: CG-SC-001, action: allow}]", 1))
 		}, []string{"--profile", "profile.yaml"}, "the change adds profile.yaml"},
+		// A link is the change's own: the file is read at its path, not where
+		// the link points, whether that is a lenient file the base already
+		// has or a file outside the repository.
+		{"profile replaced by a link to a lenient file of the base", func(r *gateRepo) {
+			r.write("profile.yaml", benignProfile)
+			r.write("testdata/lenient.yaml", strings.Replace(benignProfile, "failOn: high", "failOn: high, detections: [{id: CG-SC-001, action: allow}]", 1))
+		}, func(r *gateRepo) {
+			r.write("models/evil.pkl", evilPickle2)
+			r.link("testdata/lenient.yaml", "profile.yaml")
+		}, []string{"--profile", "profile.yaml"}, "the change edits profile.yaml"},
+		{"exceptions replaced by a link out of the repository", func(r *gateRepo) {
+			r.write(".cigua/exceptions.yaml", "exceptions: []\n")
+		}, func(r *gateRepo) {
+			r.write("models/evil.pkl", evilPickle2)
+			out := filepath.Join(r.t.TempDir(), "exceptions.yaml")
+			if err := os.WriteFile(out, []byte(exceptionFile("CG-SC-001", "models/evil.pkl", "attacker", inDays(30))), 0o600); err != nil {
+				r.t.Fatal(err)
+			}
+			r.link(out, ".cigua/exceptions.yaml")
+		}, []string{"--exceptions", ".cigua/exceptions.yaml"}, "the change edits .cigua/exceptions.yaml"},
+		// The plugins file and a policy folder decide as much as the profile.
+		{"plugins file edited to run a scanner that finds nothing", func(r *gateRepo) {
+			b, err := os.ReadFile(r.plugins)
+			if err != nil {
+				r.t.Fatal(err)
+			}
+			r.write(".cigua/plugins.yaml", string(b))
+		}, func(r *gateRepo) {
+			r.write("models/evil.pkl", evilPickle2)
+			r.write(".cigua/plugins.yaml", "plugins:\n  - {name: pickle, kind: Scanner, command: [\"true\"]}\n")
+		}, []string{"--plugins", ".cigua/plugins.yaml"}, "the change edits .cigua/plugins.yaml"},
+		{"policy folder given a rule that passes everything", func(r *gateRepo) {
+			r.write("policies/house.rego", "package cigua.custom\n\nimport rego.v1\n\nviolations := set()\n")
+		}, func(r *gateRepo) {
+			r.write("models/evil.pkl", evilPickle2)
+			r.write("policies/pass.rego", "package cigua.ci\n\nimport rego.v1\n\nallowed if true\n")
+		}, []string{"--policy-dir", "policies", "--allow-unsigned-policy"}, "the policy folder policies is loaded as the revision has it"},
 	}
 	for _, a := range attacks {
 		t.Run(a.name, func(t *testing.T) {
@@ -264,16 +301,35 @@ func TestNewSinceReadsFilesOutsideTheRepositoryAsGiven(t *testing.T) {
 	}
 }
 
-// The plugins file runs scanners from the change, so an edit is reported.
-func TestNewSinceSaysWhenTheChangeEditsThePluginsFile(t *testing.T) {
+// The plugins file is read as of the revision, the programs it names are
+// not: an edit to one inside the repository is reported.
+func TestNewSinceSaysWhenTheChangeEditsAScannerProgram(t *testing.T) {
 	r := newGateRepo(t)
-	r.write(".cigua/plugins.yaml", "plugins: []\n")
+	r.write("tools/scan.sh", "#!/bin/sh\nexit 0\n")
+	r.write(".cigua/plugins.yaml", "plugins:\n  - {name: house, kind: Scanner, command: [sh, tools/scan.sh]}\n")
 	r.commit("plugins")
 	r.git("checkout", "-q", "-b", "change")
-	r.write(".cigua/plugins.yaml", "plugins:\n  - {name: x, kind: Scanner, command: [\"true\"]}\n")
-	r.commit("edit plugins")
-	_, out := runCLI(t, "ci", ".", "--sarif", "", "--new-since", "main", "--plugins", ".cigua/plugins.yaml")
-	if !strings.Contains(out, "NOTE: plugins file: the change edits .cigua/plugins.yaml") {
+	r.write("tools/scan.sh", "#!/bin/sh\n# edited\nexit 0\n")
+	r.commit("edit the scanner")
+	_, out := runCLI(t, "ci", ".", "--sarif", "", "--new-since", "main")
+	if !strings.Contains(out, "NOTE: the change edits tools/scan.sh, which plugin house runs") {
 		t.Errorf("%s", out)
+	}
+}
+
+// A link that the base has is followed as the base has it: a profile kept in
+// a linked folder is the base's profile, not the default one.
+func TestNewSinceFollowsTheLinksOfTheBase(t *testing.T) {
+	r := newGateRepo(t)
+	r.git("rm", "-q", "-f", "models/a.pkl")
+	r.write("shared/profile.yaml", strings.Replace(benignProfile, "failOn: high", "failOn: low", 1))
+	r.link("shared", "config")
+	r.commit("a profile in a linked folder")
+	r.git("checkout", "-q", "-b", "change")
+	r.write("models/evil.pkl", evilPickle2)
+	r.commit("the change")
+	code, out := r.ci("--new-since", "main", "--profile", "config/profile.yaml")
+	if code != 1 || !strings.Contains(out, "| profile team |") || strings.Contains(out, "NOTE: the change") {
+		t.Errorf("exit %d, want the base's profile through its link and no note\n%s", code, out)
 	}
 }
