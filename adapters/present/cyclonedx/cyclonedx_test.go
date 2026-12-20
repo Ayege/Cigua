@@ -39,6 +39,18 @@ func TestParse(t *testing.T) {
 // A BOM of a discovery that left files unread says so in the two places a
 // reader looks: the standard composition on its subject, and a property that
 // names the files. Without unread files it makes no statement.
+func TestRenderTypesANamedModelAsAModel(t *testing.T) {
+	for named, want := range map[string]string{"true": TypeModel, "": TypeApplication} {
+		b, err := Render([]domain.Asset{{ID: "e", Kind: domain.AssetEndpoint, Name: "gpt-4o", Properties: map[string]string{PropNamedModel: named}}}, "", "app", "1.0.0", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bom, err := Parse(b); err != nil || len(bom.Components) != 1 || bom.Components[0].Type != want {
+			t.Errorf("named_model %q: %v\n%s", named, err, b)
+		}
+	}
+}
+
 func TestRenderSaysWhatWasNotRead(t *testing.T) {
 	for _, notRead := range []string{"", "source code files (2)"} {
 		b, err := Render(nil, notRead, "app", "1.0.0", time.Now())

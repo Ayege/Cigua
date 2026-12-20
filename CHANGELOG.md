@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (inventory: the models that code names, 2026-12-20)
+
+- `cigua inventory --path`, `cigua bom` and `cigua posture` list the models that code in 30 languages, notebooks, Dockerfiles, Compose files, Kubernetes manifests, configuration, CI and scripts name, with the file and the line, and the images that serve models (roadmap B660). A name that comes from a setting is listed as that setting, `${APP_MODEL}`, marked `unresolved`. Each is an endpoint at `FILE#NAME`, where Cisco AI BOM's output puts it, so one model found by both is one asset. The AI-BOM types it as a `machine-learning-model`, also when it comes from Cisco AI BOM's output (was `application`). No posture finding comes from a name alone. Nothing is run, downloaded or sent to a model.
+- Values shaped like API keys, and values of names with `key`, `token`, `secret` or `password` in them, are never listed, because the AI-BOM travels.
+- **Behaviour change.** The note on stderr and the AI-BOM's `cigua:not_read` no longer count every code file, Dockerfile and manifest. They count what is found and not listed: tests that name a model, lists of more than 40 models, and files over 5 MiB or not readable.
+- `hack/eval/model-names`: the protocol, the hand-made labels of ten repositories (362 mentions) and the script that scores the inventory against them.
+- On a repository of 2,300 files the inventory takes 0.7 s (was 0.2 s).
+
 ### Changed (model-file scanner: the reader of chat templates rewritten, 2026-12-20)
 
 - **GGUF files of current models pass** (B664). 14 of the 58 safe GGUF files of the fresh-file test failed the gate, every build of DeepSeek V4.1 Flash among them, because the reader of chat templates gave up on them. All 58 pass now, as do 37 published templates read one by one, of which 7 failed before. These files led to the change, so this is not a score.

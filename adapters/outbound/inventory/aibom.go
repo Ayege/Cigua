@@ -170,6 +170,9 @@ func ciscoAssets(bom cyclonedx.BOM) []domain.Asset {
 			loc = file + "#" + name
 		}
 		props := map[string]string{}
+		if c.Type == cyclonedx.TypeModel && kind == domain.AssetEndpoint {
+			props[cyclonedx.PropNamedModel] = valTrue
+		}
 		setIf(props, "file", file)
 		setIf(props, "line", c.Property("cisco-aibom:line"))
 		setIf(props, "framework", c.Property("cisco-aibom:framework"))

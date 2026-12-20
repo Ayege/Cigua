@@ -1,7 +1,6 @@
 package inventory
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,17 +11,21 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync"
 
 	"sigs.k8s.io/yaml"
 
+	"github.com/ayege/cigua/adapters/present/cyclonedx"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 )
 
 // Filesystem discovers models, datasets, MCP servers, Agent Skills,
-// AGENTS.md and prompts in a source tree.
+// AGENTS.md and prompts in a source tree, and the models its code and
+// configuration name.
 type Filesystem struct {
 	Root       string
 	TrustStore ports.TrustStore // optional: skill trust state
@@ -49,9 +52,9 @@ func (f *Filesystem) Discover(ctx context.Context) ([]domain.Asset, error) {
 	return assets, err
 }
 
-// DiscoverPartial implements ports.PartialInventorySource: source code,
-// container files and Kubernetes manifests can name a model or run a model
-// server, and this source does not read them for that (unreadKind).
+// DiscoverPartial implements ports.PartialInventorySource: a file that can
+// name a model and is too large, not readable or a list of many models is
+// counted, not read (modelAssets).
 func (f *Filesystem) DiscoverPartial(ctx context.Context) ([]domain.Asset, []domain.UnreadInput, error) {
 	limit := f.HashLimit
 	if limit == 0 {
@@ -84,8 +87,13 @@ func (f *Filesystem) DiscoverPartial(ctx context.Context) ([]domain.Asset, []dom
 		rel = filepath.ToSlash(rel)
 		base := strings.ToLower(d.Name())
 		ext := strings.ToLower(filepath.Ext(base))
-		if k := unreadKind(base, ext); k != "" && d.Type().IsRegular() {
-			unread[k]++
+		content := sync.OnceValue(func() []byte { return readConfig(p, d) })
+		if readsModels(base, ext) && d.Type().IsRegular() {
+			named, left := modelAssets(rel, base, ext, content())
+			out = append(out, named...)
+			if left != "" {
+				unread[left]++
+			}
 		}
 		switch {
 		case modelExt[ext] && !strings.HasSuffix(base, ".sig.json"):
@@ -116,14 +124,10 @@ func (f *Filesystem) DiscoverPartial(ctx context.Context) ([]domain.Asset, []dom
 				unread[unreadConfig]++
 			}
 		case mcpCandidate(p, ext):
-			b := readConfig(p, d)
+			b := content()
 			out = append(out, mcpServers(p, rel, b)...)
-			switch {
-			case isCompose(base, ext) || !d.Type().IsRegular():
-			case b == nil && (isYAML(ext) || isClientConfig(p, base)): // other JSON and TOML over the limit is data
+			if b == nil && !isYAML(ext) && isClientConfig(p, base) && d.Type().IsRegular() { // other JSON and TOML over the limit is data
 				unread[unreadConfig]++
-			case isYAML(ext) && isKubernetesManifest(b):
-				unread[unreadManifests]++
 			}
 		}
 		return nil
@@ -146,7 +150,7 @@ func (f *Filesystem) DiscoverPartial(ctx context.Context) ([]domain.Asset, []dom
 		}
 	}
 	var left []domain.UnreadInput
-	for _, k := range []string{unreadSource, unreadDockerfiles, unreadCompose, unreadModelfiles, unreadManifests, unreadConfig} {
+	for _, k := range []string{unreadSource, unreadConfig, unreadLists, unreadTests} {
 		if unread[k] > 0 {
 			left = append(left, domain.UnreadInput{Kind: k, Files: unread[k]})
 		}
@@ -154,15 +158,15 @@ func (f *Filesystem) DiscoverPartial(ctx context.Context) ([]domain.Asset, []dom
 	return out, left, err
 }
 
+const extJSON = ".json"
+
 // The kinds of files that can name a model and are not read for one, in the
 // order they are reported.
 const (
-	unreadSource      = "source code files"
-	unreadDockerfiles = "Dockerfiles"
-	unreadCompose     = "Compose files"
-	unreadModelfiles  = "Ollama Modelfiles"
-	unreadManifests   = "Kubernetes manifests"
-	unreadConfig      = "configuration files too large or not readable"
+	unreadSource = "source code files too large or not readable"
+	unreadConfig = "configuration files too large or not readable"
+	unreadLists  = "lists of many models"
+	unreadTests  = "tests that name a model"
 )
 
 var sourceExt = map[string]bool{
@@ -173,21 +177,71 @@ var sourceExt = map[string]bool{
 	".sh": true, ".bash": true, ".zsh": true, ".fish": true, ".ps1": true, ".bat": true, ".cmd": true,
 }
 
-// unreadKind is the kind of a file, by its lower-case name, that can name a
-// model and is not read for one, or "". A Kubernetes manifest has no name of
-// its own: its content tells (isKubernetesManifest).
-func unreadKind(base, ext string) string {
-	switch {
-	case sourceExt[ext]: // dockerfile.go is Go
-		return unreadSource
-	case isDockerfile(base, ext):
-		return unreadDockerfiles
-	case isCompose(base, ext):
-		return unreadCompose
-	case base == "modelfile" || strings.HasPrefix(base, "modelfile.") || ext == ".modelfile":
-		return unreadModelfiles
+// readsModels reports a file, by its lower-case name, that is read for the
+// models it names: code, container files, configuration and scripts. A
+// package manifest or a lock file names packages.
+func readsModels(base, ext string) bool {
+	if isJSON(ext) || isYAML(ext) || configExt[ext] {
+		return !strings.HasSuffix(strings.TrimSuffix(base, ext), "-lock") && base != "packages.lock.json" && base != "cargo.toml" && base != "package.json" && base != "pyproject.toml"
 	}
-	return ""
+	return sourceExt[ext] || isDockerfile(base, ext) || isModelfile(base, ext) || strings.HasPrefix(base, ".env") || base == "makefile" || base == "justfile"
+}
+
+func isModelfile(base, ext string) bool {
+	return base == "modelfile" || strings.HasPrefix(base, "modelfile.") || ext == ".modelfile"
+}
+
+// inTests matches a path that holds tests or their fixtures: the models named
+// there are not the ones the application uses.
+var inTests = regexp.MustCompile(`(?i)(^|/)(tests?|__tests__|__snapshots__|testdata|fixtures|cassettes|specs?|e2e)/|(^|/)(test_|conftest)[^/]*$|[._-](test|tests|spec)\.[^/]+$`)
+
+// translations matches a file of interface text in one language, such as
+// i18n/messages/de.json or locales/pt-BR/chat.ts: a key with "model" in its
+// name holds a label there ("Built-in"), not a model.
+var translations = regexp.MustCompile(`(?i)(^|/)(i18n|l10n|intl|locales?|translations?)/(.*/)?[a-z]{2}([-_][a-z]{2,4})?(/[^/]+)?\.[a-z]+$`)
+
+// modelAssets lists the models a file names, each at FILE#NAME, as Cisco AI
+// BOM locates them, so one found by both is one asset. A model that is only
+// named is an endpoint, not a model: there is no artifact whose signature
+// could be checked (CG-POS-005). unread is the kind the file counts as when
+// it is not read (b is nil) or is a list of models.
+func modelAssets(rel, base, ext string, b []byte) (out []domain.Asset, unread string) {
+	switch {
+	case b != nil:
+	case sourceExt[ext]:
+		return nil, unreadSource
+	case isJSON(ext) || ext == ".toml": // data, unless an MCP client's name says otherwise
+		return nil, ""
+	default:
+		return nil, unreadConfig
+	}
+	if translations.MatchString(rel) {
+		return nil, ""
+	}
+	found, list := modelNames(base, ext, b)
+	if list {
+		return nil, unreadLists
+	}
+	if len(found) > 0 && inTests.MatchString(rel) && !strings.HasPrefix(rel, ".github/") {
+		return nil, unreadTests
+	}
+	for _, m := range found {
+		props := map[string]string{"file": rel}
+		if m.line > 0 {
+			props["line"] = strconv.Itoa(m.line)
+		}
+		if m.setting {
+			m.name = "${" + m.name + "}"
+			props["unresolved"] = valTrue
+		}
+		if m.server {
+			props["serves_models"] = valTrue
+		} else {
+			props[cyclonedx.PropNamedModel] = valTrue
+		}
+		out = append(out, domain.Asset{Kind: domain.AssetEndpoint, Name: m.name, Location: rel + "#" + m.name, Properties: props})
+	}
+	return out, ""
 }
 
 // isDockerfile accepts the names docker and podman build from: Dockerfile,
@@ -195,7 +249,7 @@ func unreadKind(base, ext string) string {
 // Containerfile.
 func isDockerfile(base, ext string) bool {
 	switch ext {
-	case ".dockerignore", ".containerignore", ".md", ".json", ".yaml", ".yml", ".txt":
+	case ".dockerignore", ".containerignore", ".md", extJSON, ".yaml", ".yml", ".txt":
 		return false
 	}
 	for _, n := range []string{"dockerfile", "containerfile"} {
@@ -207,24 +261,12 @@ func isDockerfile(base, ext string) bool {
 	return false
 }
 
-// composeName matches the word "compose" in a file name: compose.yaml,
-// docker-compose.prod.yml, podman-compose.yml, but not docker-composer.yaml.
-var composeName = regexp.MustCompile(`(^|[-_.])compose[-_.]`)
+// configExt are the endings of configuration files, beside JSON and YAML.
+var configExt = set(".toml .ini .cfg .conf .properties .env .tf .tfvars .hcl .mk")
 
-func isCompose(base, ext string) bool { return isYAML(ext) && composeName.MatchString(base) }
+func isJSON(ext string) bool { return ext == extJSON || ext == ".jsonc" }
 
 func isYAML(ext string) bool { return ext == ".yaml" || ext == ".yml" }
-
-// isKubernetesManifest reports YAML with apiVersion and kind at the top
-// level, templated (Helm) or not. It is not decoded: a template is not YAML
-// until it is rendered.
-func isKubernetesManifest(b []byte) bool {
-	return topLevelKey(b, "apiVersion:") && topLevelKey(b, "kind:")
-}
-
-func topLevelKey(b []byte, key string) bool {
-	return bytes.HasPrefix(b, []byte(key)) || bytes.Contains(b, []byte("\n"+key))
-}
 
 func inDataDir(rel string) bool {
 	for _, part := range strings.Split(rel, "/") {
@@ -253,7 +295,7 @@ const maxMCPConfig = 5 << 20
 // (app.MCPConfigFormat).
 func mcpCandidate(p, ext string) bool {
 	switch ext {
-	case ".json", ".jsonc", ".toml", ".yaml", ".yml":
+	case extJSON, ".jsonc", ".toml", ".yaml", ".yml":
 		return true
 	}
 	return app.IsMCPConfigName(p)

@@ -118,8 +118,8 @@ func (f *invFlags) sources() ([]ports.InventorySource, error) {
 	return src, nil
 }
 
-// unreadNote says which files the inventory found and did not read, or is
-// empty when there are none.
+// unreadNote says which files name models that the inventory does not list, or
+// is empty when there are none.
 func (f *invFlags) unreadNote(rep app.DiscoveryReport) string {
 	files := app.UnreadSummary(rep.Unread)
 	if files == "" {
@@ -129,10 +129,10 @@ func (f *invFlags) unreadNote(rep app.DiscoveryReport) string {
 	_, failed := rep.SourceErrors[aibom] // one bad file is an error, and the others are still read
 	read := !failed || slices.ContainsFunc(rep.Assets, func(a domain.Asset) bool { return strings.Contains(a.Source, aibom) })
 	if len(f.aiboms) > 0 && read {
-		return "note: of the models and servers named only in these files, the list has those in the --aibom files it read; cigua does not read these itself: " + files
+		return "note: of the models and servers named only in these files, the list has those in the --aibom files it read; cigua does not list them itself: " + files
 	}
-	return "note: models and servers named only in these files are not listed, because cigua does not read them: " + files +
-		"; Cisco AI BOM reads such files, and --aibom adds its output"
+	return "note: models and servers named only in these files are not listed: " + files +
+		"; Cisco AI BOM reads code with a language model, and --aibom adds its output"
 }
 
 func discover(ctx context.Context, f *invFlags) (app.DiscoveryReport, error) {
