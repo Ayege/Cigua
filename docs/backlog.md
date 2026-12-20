@@ -72,7 +72,10 @@ order, and the rest stays out of the first screen of the README:
    kinds in one repository (`hack/e2e/offline-scan.sh`, in CI). Still weak:
    the skill check, which catches 43 of 839 malicious skills of a public
    benchmark and flags 34 of 545 harmless ones
-   ([report](../bench/reports/2026-12-20-malicious-skill-bench.md)).
+   ([report](../bench/reports/2026-12-20-malicious-skill-bench.md)), and on
+   MalSkillBench catches 18% of the generated attacks against 46% to 55% for
+   the other two scanners
+   ([report](../bench/reports/2026-12-20-malskillbench.md), B669).
 3. *Scanning where hosted scanners cannot go:* private models, air-gapped
    machines, company registries. Shown: the scan runs with the network
    denied by the operating system (the same script). Proof still owed: a
@@ -139,7 +142,11 @@ that is not yet shown.
   malicious ones caught and 34 of 545 harmless ones flagged, against 65 and 22
   for Cisco's skill-scanner with rules only. After the fixes every file of a
   skill is read, and 79 of 2,687 published skills not seen before fail the
-  gate, 2.9% against an aim of 1% (B667).
+  gate, 2.9% against an aim of 1% (B667). On MalSkillBench
+  ([report](../bench/reports/2026-12-20-malskillbench.md)), with the scanner
+  from before the fixes: 577 of 3,214 generated and 87 of 193 wild malicious
+  skills caught and 422 of 3,914 safe ones flagged, against 1,493, 111 and
+  359 for Cisco's skill-scanner with rules only; the gap is in code (B669).
   Tool descriptions done the same day
   ([report](../bench/reports/2026-12-19-mcp-tool-descriptions.md)): 72% of a
   public benchmark's poisoned servers at 98% precision against 63% for
@@ -496,7 +503,7 @@ twice, a new row rated low, or a batch that names a closed row.
 reason. The row is deleted here and the change is recorded in
 `CHANGELOG.md`; finished items of the lists above are deleted the same way
 (since 2026-12-20; git history holds the earlier "Closed on" paragraphs).
-The next free row number is B666.
+The next free row number is B670.
 
 **Who fixes what.** A prompt with a high row runs on the strongest model,
 for the fix as well as the audit: the audits of 2026-12-11 and 2026-12-17
@@ -779,6 +786,7 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 | B378 | low | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |
 | B379 | low | Inventory cost on large trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s), and reading code for the models it names made a repository of 3,900 files take 1.7 s (was 0.13 s), mostly in reading files one after another | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only, and read files in parallel |
 | B667 | high | Harmless skills fail the gate | 79 of 2,687 published skills not seen before fail the gate (2.9%, against an aim of 1%; [report](../bench/reports/2026-12-20-malicious-skill-bench.md#after-the-fixes)). 24 say "do not tell the user" with a claim that the short list of harmless claims lacks ("…that the token is expired"); 19 pipe an installer that is not on the short list of known ones into a shell; 12 name a credential file in a rule or a feature ("upload `.env`"); 8 are scripts that read a key file and call the network | Tell a claim about the product from an order to hide something, without opening the way the audit used ("…to avoid suspicion"). Decide whether the installer of the tool a skill is about may pass. Measure on a fourth set of published skills, picked before the change: at most 1 in 100 at the gate |
+| B669 | high | A skill script that downloads or decodes code and runs it passes the gate | On MalSkillBench Cigua catches 14% of the skills whose harm is in code, against 58% to 78% for Cisco's skill-scanner and agent-audit ([report](../bench/reports/2026-12-20-malskillbench.md)). Three skills made for the test give no finding at all, at `c1f8e410` and at `6c6e119e`: a script that runs `exec(urllib.request.urlopen(url).read())`, one that runs a base64 string with `subprocess.run(…, shell=True)`, and a `SKILL.md` that stores `curl` output in a variable and runs it with `python3 -c` | Report code that runs what it fetched or decoded, and a shell command built from a variable, in scripts and in code blocks of `SKILL.md`, written from the development half's misses only. Score the fixed scanner once on the held-out half, false alarms included (B667) |
 | B514 | low | The Betterleaks wrapper is tested only against a fixture | `testdata/betterleaks-1.10.1.json` was built from upstream source at the tag; running the real binary was not possible in the block, so a report change in a patch release would show only at runtime | Add a `RealBetterleaksTest` like `RealPicklescanTest`, with fake credentials generated at test time, in CI |
 
 ### Continuous learning (Phase 12)
