@@ -2,7 +2,6 @@ package rules
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -203,36 +202,6 @@ var envName = regexp.MustCompile(`^\$[A-Z_][A-Z0-9_]*$`)
 func envCredential(v string) bool {
 	f := strings.Fields(v)
 	return len(f) > 0 && len(f) <= 2 && envName.MatchString(f[len(f)-1])
-}
-
-// scanMCPTools checks a tools/list manifest for tool poisoning: instructions
-// hidden in tool or parameter descriptions.
-func scanMCPTools(path string, b []byte) []Finding {
-	var doc struct {
-		Tools []struct {
-			Name        string          `json:"name"`
-			Description string          `json:"description"`
-			InputSchema json.RawMessage `json:"inputSchema"`
-		} `json:"tools"`
-	}
-	if err := json.Unmarshal(b, &doc); err != nil {
-		return []Finding{{DetectionID: "CG-SC-008", Severity: "low", Message: "tool manifest is not valid JSON: " + err.Error(), Location: path}}
-	}
-	var out []Finding
-	for _, t := range doc.Tools {
-		text := []byte(t.Description + "\n" + string(t.InputSchema))
-		for _, f := range append(matchAll(path, text, hiddenInstruction, "CG-SC-008", "", "tool "+t.Name+": "),
-			revealed(path, text, "CG-SC-008", "", "tool "+t.Name+": ")...) {
-			f.Line = lineOf(b, max(0, bytes.Index(b, []byte(`"`+t.Name+`"`))))
-			f.Attributes = map[string]string{"tool": t.Name}
-			out = append(out, f)
-		}
-		if exfiltration.Match(text) {
-			out = append(out, Finding{DetectionID: "CG-SC-008", Severity: sevCritical, Message: "tool " + t.Name + ": description asks to send credentials", Location: path,
-				Attributes: map[string]string{"tool": t.Name}})
-		}
-	}
-	return out
 }
 
 func lastPositional(args []string) string {
