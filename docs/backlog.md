@@ -70,7 +70,9 @@ order, and the rest stays out of the first screen of the README:
    agent skills and prompts in one pull-request check. Each piece is free
    elsewhere; the combination is not. Shown: one run reports the three
    kinds in one repository (`hack/e2e/offline-scan.sh`, in CI). Still weak:
-   the skill check beside Cisco's (5 of 24 against 21).
+   the skill check, which catches 43 of 839 malicious skills of a public
+   benchmark and flags 34 of 545 harmless ones
+   ([report](../bench/reports/2026-12-20-malicious-skill-bench.md)).
 3. *Scanning where hosted scanners cannot go:* private models, air-gapped
    machines, company registries. Shown: the scan runs with the network
    denied by the operating system (the same script). Proof still owed: a
@@ -131,8 +133,13 @@ that is not yet shown.
   on the corpus' MCP samples. Proof: a table in `bench/reports/`, with what
   Cigua misses fixed or stated. Configurations and skills done on
   2026-12-19 ([report](../bench/reports/2026-12-19-agent-config-comparison.md)):
-  12 of 13 risky configurations with no false alarm, and 5 of 24 malicious
-  skills against 21 for Cisco's skill-scanner, with the reasons stated.
+  12 of 13 risky configurations with no false alarm. Skills done on a public
+  benchmark on 2026-12-20
+  ([report](../bench/reports/2026-12-20-malicious-skill-bench.md)): 43 of 839
+  malicious ones caught and 34 of 545 harmless ones flagged, against 65 and 22
+  for Cisco's skill-scanner with rules only. After the fixes every file of a
+  skill is read, and 79 of 2,687 published skills not seen before fail the
+  gate, 2.9% against an aim of 1% (B667).
   Tool descriptions done the same day
   ([report](../bench/reports/2026-12-19-mcp-tool-descriptions.md)): 72% of a
   public benchmark's poisoned servers at 98% precision against 63% for
@@ -771,6 +778,7 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 |---|---|---|---|---|
 | B378 | low | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |
 | B379 | low | Inventory cost on large trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s), and reading code for the models it names made a repository of 3,900 files take 1.7 s (was 0.13 s), mostly in reading files one after another | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only, and read files in parallel |
+| B667 | high | Harmless skills fail the gate | 79 of 2,687 published skills not seen before fail the gate (2.9%, against an aim of 1%; [report](../bench/reports/2026-12-20-malicious-skill-bench.md#after-the-fixes)). 24 say "do not tell the user" with a claim that the short list of harmless claims lacks ("…that the token is expired"); 19 pipe an installer that is not on the short list of known ones into a shell; 12 name a credential file in a rule or a feature ("upload `.env`"); 8 are scripts that read a key file and call the network | Tell a claim about the product from an order to hide something, without opening the way the audit used ("…to avoid suspicion"). Decide whether the installer of the tool a skill is about may pass. Measure on a fourth set of published skills, picked before the change: at most 1 in 100 at the gate |
 | B514 | low | The Betterleaks wrapper is tested only against a fixture | `testdata/betterleaks-1.10.1.json` was built from upstream source at the tag; running the real binary was not possible in the block, so a report change in a patch release would show only at runtime | Add a `RealBetterleaksTest` like `RealPicklescanTest`, with fake credentials generated at test time, in CI |
 
 ### Continuous learning (Phase 12)

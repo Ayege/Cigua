@@ -48,7 +48,7 @@ func ClassifyContent(path string, b []byte) string {
 			return kindMCPConfig
 		}
 		if isToolManifest(doc) {
-			return "mcp_tools"
+			return kindMCPTools
 		}
 	case ".md", ".markdown":
 		if bytes.Contains(b, []byte("<!--")) || tagRun.Match(b) {
@@ -217,7 +217,7 @@ var spokenInstruction = func() []pattern {
 	var out []pattern
 	for _, p := range hiddenInstruction {
 		switch p.message {
-		case "invisible zero-width characters", "bidirectional control characters", "long encoded blob":
+		case zeroWidth, "bidirectional control characters", "long encoded blob":
 		default:
 			out = append(out, p)
 		}
@@ -303,15 +303,22 @@ func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 			continue
 		}
 		text := []byte(norm)
+		words := fold(text)
 		for _, set := range []struct {
 			ps  []pattern
 			sev string
 		}{{spokenInstruction, severity}, {dangerousCommand, sevCritical}} {
 			for _, p := range set.ps {
+				if !mayMatch(p.re, words) {
+					continue
+				}
 				asWritten, seen := 0, 0
 				eachMatch(p.re, line, func([]int) bool { asWritten++; return true })
 				msg := prefix + p.message + " (" + hiddenHow + ")"
 				eachMatch(p.re, text, func(loc []int) bool {
+					if p.message == hidesFromUser && id == "CG-SC-006" && correctsClaim(text[loc[1]:min(len(text), loc[1]+120)]) != "" {
+						return true // "do **not** tell the user the site works" in a skill
+					}
 					if seen++; seen <= asWritten || c.full(id, set.sev, msg) {
 						return true // visible as written (the ordinary rules report it), or counted
 					}
@@ -324,11 +331,19 @@ func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 				})
 			}
 		}
-		if exfiltration.Match(text) && !exfiltration.Match(line) {
+		if mayMatch(exfiltration, words) && exfiltration.Match(text) && (!exfiltration.Match(line) || worseHidden(text, line)) {
 			c.add(Finding{DetectionID: id, Severity: sevCritical, Message: prefix + "sends credentials or secrets to the network (" + hiddenHow + ")", Location: path, Line: n + 1})
 		}
 	}
 	return c.result()
+}
+
+// worseHidden reports whether the decoded text sends a secret in a way that
+// the line as written does not show.
+func worseHidden(text, line []byte) bool {
+	_, hidden := sendsSecret(text, guide)
+	_, shown := sendsSecret(line, guide)
+	return hidden > sentOrdinary && hidden > shown
 }
 
 // lineCounter returns line numbers for offsets in b in linear total time
