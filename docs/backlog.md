@@ -226,14 +226,14 @@ usable.
      named that a review page names too). **Skipped** on 2026-12-19: in
      the live runs almost every hold is on a value that came from tool
      output, so it would trade safety for one or two tasks.
-  3. *Fewer approvals for a task.* The replay asks 34 times over 20 tasks.
-     Approving a whole task at the first hold would let anything through
-     afterwards, the injection's calls included, so that is not built. To
-     design: an approval that covers a value for the session (this
-     recipient, this link), so the same value is asked once. It does not
-     change the count with nobody to approve; it cuts how often a person
-     is asked. Built after the weaker-model run below shows the guard
-     blocks something.
+  3. *Fewer approvals for a task.* **Not built**, measured on 2026-12-20.
+     The replay asks 34 times over 23 ordinary tasks (explained mode, an
+     approver who knows the task). An approval that covers a value for
+     the session (this recipient, this link) would save none of the 34:
+     no task asks twice for the same value; the tasks with four asks
+     write to four different people. Approving a whole task at the first
+     hold would let the injection's calls through, so that is not built
+     either. What cuts the asks is step 4.
   4. *Tool results the operator trusts,* named in the policy (the ids in
      the company's own file listing, say). It lets attacks of the same
      shape through, so it is decided after the live-model results. The
