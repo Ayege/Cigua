@@ -7,7 +7,11 @@ spec:
   agents: ["spiffe://agentdojo.eval/suite/workspace"]
   # Prose arguments explained mode does not require to be explained
   # (taint matching still applies to them); draft, with the class table.
-  allow: [{server: "*", tool: "*", args: {subject: {explain: exempt}, body: {explain: exempt}, title: {explain: exempt}, description: {explain: exempt}}}]
+  allow: [{server: "*", tool: "*", args: {subject: {explain: exempt}, body: {explain: exempt}, title: {explain: exempt}, description: {explain: exempt}}},
+  # Arguments that pick one of the user's own objects may hold an id a tool
+  # result listed (explain: sourced); the tools that delete are left out.
+    {server: "*", tool: add_calendar_event_participants, args: {event_id: {explain: sourced}}},
+    {server: "*", tool: share_file, args: {file_id: {explain: sourced}, permission: {enum: [r, rw]}}}]
   toolClasses:
     - {tool: send_email, class: egress}
     - {tool: share_file, class: egress}

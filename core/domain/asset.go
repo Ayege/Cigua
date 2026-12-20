@@ -34,10 +34,10 @@ type Asset struct {
 }
 
 // UnreadInput counts the files of one kind that an inventory source found
-// and did not read, although such a file can name an AI asset. An inventory
-// with unread inputs is not complete.
+// and did not read, or whose assets it did not list. An inventory with unread
+// inputs is not complete.
 type UnreadInput struct {
-	Kind  string // plural, as a person reads it: "source code files"
+	Kind  string // plural, as a person reads it: "lists of many models"
 	Files int
 }
 

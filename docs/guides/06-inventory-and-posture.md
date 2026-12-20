@@ -40,13 +40,12 @@ model       classifier.pkl  models/classifier.pkl   filesystem  []
 prompt      support.prompt  prompts/support.prompt  filesystem  []
 skill       pdf-helper      skills/pdf-helper       filesystem  [trust=unknown]
 8 assets
-note: models and servers named only in these files are not listed, because cigua does not read them: source code files (1); Cisco AI BOM reads such files, and --aibom adds its output
 ```
 
 Cigua reads MCP client configs (Claude, Cursor, VS Code), model files,
-datasets, skills, AGENTS.md and prompts. The note names what it found and did
-not read: here one shell script, which could start a model server. The list is
-complete only for the files Cigua reads. Already the key properties hint at
+datasets, skills, AGENTS.md and prompts, and the models that code,
+configuration and scripts name (this repository names none). A note below the
+table counts the files whose models are not listed, such as tests. Already the key properties hint at
 problems: a secret in an MCP config, an MCP server over plain HTTP, a skill
 nobody has reviewed.
 
@@ -124,7 +123,6 @@ medium    CG-POS-007  skills/pdf-helper      posture  agent skill pdf-helper is 
 
 8 assets, 4 posture findings
 note: no threat-intel cache; run `cigua intel sync` to check AI packages and MCP servers for known vulnerabilities
-note: models and servers named only in these files are not listed, because cigua does not read them: source code files (1); Cisco AI BOM reads such files, and --aibom adds its output
 ```
 
 Each finding names a rule (`CG-POS-*`), the asset, and what is wrong. The
@@ -335,7 +333,7 @@ check when you set `intel: "true"`.
 | Symptom | Fix |
 |---|---|
 | `note: no threat-intel cache` | Run `./bin/cigua intel sync`. Point other commands at a non-default cache with `--intel-dir`. |
-| `note: models and servers named only in these files ...` | Expected for a tree with code, Dockerfiles, Compose files or Kubernetes manifests: Cigua does not read them for models. Run Cisco AI BOM on the tree and add its output with `--aibom`. For `configuration files too large or not readable`, make the file readable, or cut it to under 5 MiB. |
+| `note: models and servers named only in these files ...` | Expected for a tree whose tests name models, or with a list of more than 40 models: [what is left out](../inventory-posture.md#what-the-filesystem-source-does-not-list). Cisco AI BOM reads code with a language model; add its output with `--aibom`. For `configuration files too large or not readable`, make the file readable, or cut it to under 5 MiB. |
 | `intel sync` times out or fails | It needs `https://api.osv.dev`. Behind a proxy or offline, use `--osv-url` with a mirror, or copy a synced cache directory and pass `--intel-dir`. |
 | No `CG-POS-012` for a package you know is vulnerable | Pin the exact version, and check the package is listed in [`catalog/ai-packages.yaml`](../../catalog/ai-packages.yaml). General dependencies are out of scope. |
 | A skill is still untrusted after `skill evaluate` | Pass the same file to `--store` and `--trust-store`. Also check you did not edit the skill after evaluating it. |

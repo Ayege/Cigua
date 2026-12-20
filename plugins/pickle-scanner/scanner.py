@@ -32,14 +32,11 @@ resolve is recorded as ``<unknown>``. Files are selected by content, not by name
   ``keras_metadata.pb`` beside a SavedModel), their JSON escapes read,
   chat templates with Jinja sandbox escapes (GGUF metadata, the
   ``chat_template`` field of tokenizer JSON such as tokenizer_config.json, and
-  ``.jinja`` files in a model directory), read as written and with names built
-  from string parts joined (``'__glo' ~ 'bals__'``, ``|attr``, subscripts),
-  string filters and methods, ``%``, ``*``, slices and indexes, and
-  ``{% set %}`` and ``{% with %}`` values, ``{% raw %}`` text skipped (B376),
-  and the bounded set of literal values each name may hold: loop targets
-  over literal lists, macro arguments and defaults, ``namespace()`` and
-  ``dict()`` keywords, dict literals, both branches of ``{% if %}`` and of a
-  conditional expression (B565),
+  ``.jinja`` files in a model directory), read as written and for the names a
+  template builds from parts (``'__glo' ~ 'bals__'``): the text that each
+  variable, key and macro parameter may hold is followed through Jinja's
+  operators, filters and statements to the places that read an attribute by a
+  computed name, and what cannot be followed there is reported (high),
   ONNX external data that points outside the model directory, a TensorFlow
   graph (``.pb``, ``.pbtxt``) that holds a WriteFile or ReadFile operation
 * safetensors headers (any ``.safetensors`` file, or a file whose head reads
@@ -74,6 +71,7 @@ from __future__ import annotations
 import ast
 import base64
 import bz2
+import codecs
 import fnmatch
 import io
 import json
@@ -86,6 +84,7 @@ import stat
 import struct
 import sys
 import tarfile
+import unicodedata
 import zipfile
 import zlib
 
@@ -1105,6 +1104,22 @@ def not_scanned(location: str, reason: str, member: str = "") -> dict:
             "message": f"not scanned: {reason}" + (f" (in {member})" if member else ""), "attributes": attrs}
 
 
+def each_check(location: str, checks, member: str = "") -> list[dict]:
+    """The findings of checks, each run on its own. An error in one, also one
+    in the scanner itself, is a finding on this file or member: a file made to
+    raise one hides neither what the other checks find nor what is in the
+    other files."""
+    out = []
+    for check in checks:
+        try:
+            out += check()
+        except OSError as err:
+            out.append(not_scanned(location, f"could not be read ({err.strerror or type(err).__name__})", member))
+        except Exception as err:
+            out.append(not_scanned(location, f"the scanner failed on it ({type(err).__name__})", member))
+    return out
+
+
 # --- content sniffing -------------------------------------------------------
 
 LEGACY_FIRST = (b"(", b"c", b"]", b"}", b"I", b"S", b"V", b"N")
@@ -1152,23 +1167,23 @@ _UNKNOWN_TOKENS = {name: [None] for name in SPECIAL_TOKENS + (ANY_TOKEN,)}
 TEMPLATE_WINDOW = 65536             # bytes read after each "chat_template" in raw metadata
 MAX_TEMPLATE = 16 * 1024**2         # template text read whole: tokenizer JSON, or a .jinja file
 TEMPLATE_ESCAPED = "contains a Jinja sandbox escape: code execution when rendered"
-# Names built from parts are read in at most this many tokens of template
-# code per file: about 3 s at worst, some fifty times a large
-# real template. Past it the file fails closed (high), as past MAX_TEMPLATE.
+# The template reader (_Reader) takes at most this many tokens of template
+# code per file, over all its readings, with one more for each string it
+# computes: a few seconds at worst, some fifty times a large real template.
+# Past it the file fails closed (high), as past MAX_TEMPLATE.
 MAX_TEMPLATE_TOKENS = 1_000_000
-# A name holds at most this many literal values (the items of a literal
-# loop, the arguments of a macro's calls, the branches of an {% if %} or a
-# conditional expression), and one block is read at most this many times
-# over the values it reads; statements nest at most
-# MAX_TEMPLATE_DEPTH deep. Past either the file fails closed, as past the
-# token budget.
-MAX_TEMPLATE_VALUES = 16
-MAX_TEMPLATE_DEPTH = 100
-TEMPLATE_UNREAD = f"has more than {MAX_TEMPLATE_TOKENS} tokens of code: names built from parts were not read to the end"
-# An attribute name built from literals by an operation the reader
-# does not compute (a macro's output, a {% set %} block with code, and/or,
-# an unfolded filter or method): it fails closed (high), as past the budget.
-TEMPLATE_UNSURE = "builds an attribute name from literals in a way the reader does not compute: it may be a sandbox escape"
+# The reader keeps at most this many strings a value may be, each computed one
+# of at most MAX_LITERAL characters, and follows lists in lists this deep.
+# Past these a value is one it does not know.
+MAX_TEMPLATE_VALUES = 32
+MAX_LITERAL = 256
+MAX_TEMPLATE_NESTING = 6
+TEMPLATE_UNREAD = (f"has more than {MAX_TEMPLATE_TOKENS} tokens of code, or brackets nested too deep: "
+                   "names built from parts were not read to the end")
+# Text of the template reaches an attribute name in a way the reader does not
+# compute (a macro's output, a filter it does not know, a block it cannot
+# parse): it fails closed (high), as past the budget.
+TEMPLATE_UNSURE = "builds an attribute name from its own text in a way the reader does not compute: it may be a sandbox escape"
 TEMPLATE_TOO_LONG = f"is longer than the {MAX_TEMPLATE}-byte limit: it was read only to the limit"
 GGUF_MAX_STRINGS = 1 << 24  # GGUF keys and strings walked per file: about 3 s
 TEMPLATE_AFTER_STRINGS = (f"follows GGUF metadata that was not read (more than {GGUF_MAX_STRINGS} keys and strings, "
@@ -1176,7 +1191,7 @@ TEMPLATE_AFTER_STRINGS = (f"follows GGUF metadata that was not read (more than {
 TEMPLATE_NOT_READ = (TEMPLATE_UNREAD, TEMPLATE_UNSURE, TEMPLATE_TOO_LONG, TEMPLATE_AFTER_STRINGS)
 _JSON_KEY = re.compile(rb'"\s*:\s*')
 _JSON_STRING = re.compile(rb'"[^"\\]*(?:\\.[^"\\]*)*"', re.S)
-_JSON_PART = re.compile(rb'"[^"\\]*(?:\\.[^"\\]*)*"|[\[\]{}]', re.S)
+_JSON_MARK = re.compile(rb'["\[\]{}]')
 # The size of each GGUF scalar type and whether it is a signed integer;
 # None is a float, which no check reads.
 GGUF_SCALARS = {0: (1, False), 1: (1, True), 2: (2, False), 3: (2, True), 4: (4, False), 5: (4, True), 6: (4, None),
@@ -1281,167 +1296,238 @@ def unwrap(data) -> tuple[bytes | None, bool]:
     return None, False
 
 
-# Jinja builds a name from parts: it joins adjacent string
-# literals and ~ or +, decodes backslash escapes in a literal, formats with %,
-# applies the string filters and methods (join, format, replace, reverse,
-# lower, upper, str.format, ...), * and slices and indexes, reads a name
-# {% set %} or {% with %} gave a literal value, skips {% raw %} text,
-# and reads x|attr('n') and x['n'] as x.n. Template code is read as Jinja's
-# lexer splits it: a block ends at its close delimiter outside strings and
-# brackets, so a quote or a "}}" in the text or in a string can neither hide
-# code nor end a block. The reader is one pass over the tokens with a stack
-# for brackets and code kept as a tree flattened once, so its time is linear
-# in the template at any nesting depth.
+# --- names a chat template builds -------------------------------------------
+#
+# A template can also build a listed name from parts ('__glo' ~ 'bals__') and
+# hand it to a place where Jinja reads an attribute by a computed name: x[...],
+# x|attr(...), attribute=..., str.format. The reader works out what text
+# written in the template can arrive there. It takes no account of order,
+# branches, loops or scopes: a name holds every value any statement gives it,
+# a key every value any dict or namespace holds under it, and a macro's
+# parameter every argument of any call; the template is read again until none
+# of them grows. So recursion, aliases, a value carried from one pass of a
+# loop to the next and calls before or after a change need no rules of their
+# own, and what the reader does not follow is _ANY, which fails closed.
 _JINJA_OPEN = re.compile(r"\{[{%#]")
-# A name is a Unicode identifier, as Jinja's lexer reads one ({% set é = ... %}).
-_JINJA_TOKEN = re.compile(r"""\s*(?:(?P<s>'(?:[^'\\]|\\.)*'?|"(?:[^"\\]|\\.)*"?)|(?P<n>[^\W\d]\w*)|"""
-                          r"""(?P<d>\d+(?![\w.]))|(?P<o>\}\}|%\}|//|\*\*|[=!<>]=|\S))""", re.S)
-# {% set x = ... %}, {% set ns.x = ... %}, {% set a, b = ... %}, {% with x =
-# ..., y = ... %}, and the block {% set x %}...{% endset %}.
-_JINJA_SET = re.compile(r"\s*[-+]?\s*(set|with)\s+([^\W\d]\w*(?:\s*\.\s*[^\W\d]\w*)?"
-                        r"(?:\s*,\s*[^\W\d]\w*)*)\s*(=|(?=[-+]?%\}))")
-_JINJA_KWARG = re.compile(r"\s*=(?!=)")  # a name before "=" is assigned or a keyword, not read
-_JINJA_ENDSET = re.compile(r"\{%[-+]?\s*endset\s*[-+]?%\}")
-_JINJA_ENDMACRO = re.compile(r"\{%[-+]?\s*endmacro\b")
-# {% raw %} text runs to the first {% endraw %}, quotes and all, as Jinja's
-# lexer reads it.
+# As Jinja's lexer reads them: strings, Unicode names, floats, ints in any
+# base, and operators. An unclosed string runs to its next quote or none.
+_JINJA_TOKEN = re.compile(
+    r"""\s*(?:(?P<s>'(?:[^'\\]|\\.)*'?|"(?:[^"\\]|\\.)*"?)|(?P<n>[^\W\d]\w*)|"""
+    r"""(?P<f>(?<!\.)\d[\d_]*(?:\.\d[\d_]*(?:[eE][-+]?\d[\d_]*)?|[eE][-+]?\d[\d_]*))|"""
+    r"""(?P<d>0[bB][01_]+|0[oO][0-7_]+|0[xX][\da-fA-F_]+|\d[\d_]*)|(?P<o>\}\}|%\}|//|\*\*|[=!<>]=|\S))""", re.S)
+# {% raw %} text runs to the first {% endraw %}, quotes and all.
 _JINJA_RAW = re.compile(r"[-+]?\s*raw\s*[-+]?%\}")
 _JINJA_ENDRAW = re.compile(r"\{%[-+]?\s*endraw\s*[-+]?%\}")
-_JINJA_SPACE = re.compile(r"\s+")
-_JINJA_WORDS = frozenset(("and", "or", "not", "in", "is", "if", "else", "elif", "for", "set", "with", "true", "false",
-                          "none", "True", "False", "None", "recursive", "endif", "endfor", "macro", "call", "import"))
-_JINJA_SLICE = re.compile(r"(-?\d*):(-?\d*)(?::(-?\d*))?")
-# A value computed from literals is kept up to MAX_LITERAL characters: past
-# it, its first and last halves around a NUL (no listed name holds one), so
-# a name built where two values meet is still read, and no fold costs more
-# than a few times the bound however values are reused (a {% set a = a ~ a %}
-# chain doubles nothing). A tuple of more characters is not a literal.
-MAX_LITERAL = 256
-_JINJA_WIDTH = re.compile(r"%[-+ #0]*[1-9*]|%[^%]*\.[1-9*]")  # '%999999999s' would build a huge string
-# A str.format field: an index or a name, and a spec of at most three-digit
-# widths ("{:_^11}"); attribute and item access ("{0.__class__}") is refused.
-_JINJA_FIELD = re.compile(r"\{(?:\d*|[A-Za-z_]\w*)(?:![rsa])?(?::(?:[^{}\d]|\d{1,3}(?!\d))*)?\}")
+# The format strings the reader computes. After "%" comes a letter alone, as
+# '%999999999s' would build a huge string. A str.format field is an index or a
+# name, and a spec of at most three-digit widths ("{:_^11}"): "{0.__class__}"
+# reads an attribute, and "{:{}}" takes its width from an argument.
+_JINJA_PERCENT = re.compile(r"(?:[^%]|%[-+ #]*[a-zA-Z%])*")
+_JINJA_FIELDS = re.compile(
+    r"(?:[^{}]|\{\{|\}\}|\{(?:\d*|[A-Za-z_]\w*)(?:![rsa])?(?::(?:[^{}\d]|\d{1,3}(?!\d))*)?\})*")
 _JINJA_WIDE = ("center", "ljust", "rjust", "zfill", "expandtabs")  # their int argument is a width
-# Filters and str methods applied to literals: the name and its function (a
-# method's, when it differs from the filter's, under "." and its name).
+_JINJA_WORD = re.compile(r"([-\s({\[<]+)")
+_NAME_CHAR = re.compile(r"[^\W\d]")
+
+
+def _str_format(v: str, args: tuple) -> str:
+    """v.format(*args), for the fields _JINJA_FIELDS allows."""
+    if not _JINJA_FIELDS.fullmatch(v):
+        raise ValueError("field")
+    return v.format(*args)
+
+
+def _format(v: str, args: tuple) -> str:
+    """v % args, for the conversions _JINJA_PERCENT allows."""
+    if not _JINJA_PERCENT.fullmatch(v):
+        raise ValueError("conversion")
+    return v % args
+
+
+def _title(v: str) -> str:
+    """v|title: the first character of each word as a capital, a word being
+    what spaces, hyphens and opening brackets part."""
+    return "".join(w[0].upper() + w[1:].lower() for w in _JINJA_WORD.split(v) if w)
+
+
+# Filters and str methods the reader computes on literals: the name and its
+# function (a method's, where it differs from the filter's, under "." and its
+# name).
 _JINJA_FOLDS = {
     ".format": lambda v, *a: _str_format(v, a), "list": tuple, "safe": str, "e": str, "escape": str,
     "forceescape": str, "casefold": str.casefold, "removeprefix": str.removeprefix,
     "removesuffix": str.removesuffix, "center": str.center, "ljust": str.ljust, "rjust": str.rjust,
     "zfill": str.zfill, "expandtabs": str.expandtabs, "split": lambda v, *a: tuple(v.split(*a)),
     "rsplit": lambda v, *a: tuple(v.rsplit(*a)), "partition": str.partition, "rpartition": str.rpartition,
-    "lower": str.lower, "upper": str.upper, "capitalize": str.capitalize, "title": str.title,
+    "lower": str.lower, "upper": str.upper, "capitalize": str.capitalize, "title": _title, ".title": str.title,
     "swapcase": str.swapcase, "strip": str.strip, "lstrip": str.lstrip, "rstrip": str.rstrip, "trim": str.strip,
     "replace": str.replace, "string": str, "reverse": lambda v: v[::-1],
     "first": lambda v: v[0], "last": lambda v: v[-1],
-    "join": lambda v, sep="": v.join(sep) if type(v) is str and type(sep) is tuple else sep.join(v),
+    "join": lambda v, sep="": sep.join(v), ".join": lambda v, items: v.join(items),
     "format": lambda v, *a: _format(v, a),
 }
-# The classes of a value the reader does not fold. A value computed
-# from a literal by an operation it does not compute is a _Built; a value of
-# the template's context (messages, tools, a loop over them, and what only
-# selects or reshapes them) is a plain code tree. A literal contributes when
-# it has a letter or an underscore (digits, spaces and punctuation build no
-# name), and so does a Jinja object, whose text has its own ("<function
-# generate_lorem_ipsum ...>"); a call of one of _JINJA_TEXT_CALLS, or of a
-# macro of the template, renders text.
-_JINJA_GLOBALS = frozenset(("lipsum", "cycler", "joiner", "namespace", "dict", "range", "self", "caller", "loop",
-                            "varargs", "kwargs", "super"))
-_JINJA_TEXT_CALLS = frozenset(("lipsum", "cycler", "joiner", "caller", "loop", "super", "dict", "namespace"))
-_NAME_CHAR = re.compile(r"[^\W\d]")
-_JINJA_FLOW = frozenset(("~", "+", "*", "%"))  # the operators that carry characters into a string
-_JINJA_TESTS = frozenset(("==", "!=", "<", ">", "<=", ">=", "in", "is", "not"))  # their result is a bool
-_JINJA_CHOICE = frozenset(("if", "else", "and", "or"))  # their result is one of their operands
-# Filters and methods whose result is a number or a bool, and those whose
-# string arguments do not reach their result (a test, a separator to split
-# at, characters to strip, a filter name). Any other filter or method on a
-# context value builds a string (join, format, replace).
+_TUPLE_FOLDS = frozenset(("join", "reverse", "first", "last", "list"))
+# Strings that escape "<" and quotes in what is joined to them later: what is
+# computed on them is one of the strings they may be, never the only one.
+_JINJA_MARKUP = frozenset(("safe", "e", "escape", "forceescape"))
+# Filters, and methods of a string or list, whose result is a number or a bool.
 _JINJA_NUMERIC = frozenset(("length", "count", "int", "float", "abs", "round", "wordcount", "startswith", "endswith",
                             "isdigit", "isalpha", "isalnum", "isspace", "islower", "isupper", "isnumeric", "find",
                             "rfind", "index", "rindex"))
-_JINJA_FLOWLESS = _JINJA_NUMERIC | frozenset((
-    "map", "select", "reject", "selectattr", "rejectattr", "groupby", "sort", "dictsort", "unique", "items", "list",
-    "first", "last", "tojson", "trim", "strip", "lstrip", "rstrip", "split", "rsplit", "splitlines", "lower", "upper",
-    "title", "capitalize", "string", "safe", "e", "escape", "reverse", "keys", "values", "min", "max", "sum", "attr"))
-_JINJA_PICK = frozenset(("get", "default", "d"))  # their result is one of their inputs (get's key does not reach it)
-# Filters that read an attribute named by an argument: attribute=, and the
-# first argument of selectattr, rejectattr and groupby.
-_JINJA_ATTR_FILTERS = frozenset(("map", "selectattr", "rejectattr", "groupby", "sort", "unique", "sum", "min", "max"))
-# Filters whose attribute is also a positional argument, at this index among
-# the positional arguments (Jinja 3.1: sort(value, reverse, case_sensitive,
-# attribute), sum(iterable, attribute, start), unique/min/max(value,
-# case_sensitive, attribute)). selectattr, rejectattr, groupby and map take
-# theirs first and are handled on their own below.
-_JINJA_ATTR_POS = {"sort": 2, "sum": 0, "unique": 1, "min": 1, "max": 1}
-# Methods that change a list or dict in place: the reader cannot
-# follow the change, so once one is called on a tracked name the reader no
-# longer trusts the literal it folded for that name (x.append('bals__')).
+# Those that build a string, or a list of strings, from the value they are
+# applied to, and those that also put a separator or text of their own in it.
+# Of the first, _JINJA_CUTS never put an argument in the result.
+_JINJA_SPLITS = frozenset(("split", "rsplit", "splitlines", "partition", "rpartition"))
+_JINJA_CUTS = frozenset(("split", "rsplit", "splitlines", "trim", "strip", "lstrip", "rstrip", "removeprefix",
+                         "removesuffix"))
+_JINJA_TRIMS = _JINJA_SPLITS | frozenset(("tojson", "trim", "strip", "lstrip", "rstrip", "lower", "upper", "title",
+                                          "capitalize", "casefold", "swapcase", "string", "safe", "e", "escape",
+                                          "removeprefix", "removesuffix"))
+_JINJA_TEXTS = frozenset(("join", "format", "replace", "center", "ljust", "rjust", "zfill", "expandtabs", "translate",
+                          "truncate", "indent", "wordwrap", "urlize", "pprint", "xmlattr", "striptags", "forceescape",
+                          "urlencode", "filesizeformat"))
+_JINJA_KEEPS = frozenset(("list", "sort", "reverse", "unique", "select", "reject", "selectattr", "rejectattr"))
+_JINJA_PICKS = frozenset(("first", "last", "min", "max", "random"))  # one of the items
+# Filters that read an attribute named by an argument: attribute= (name= for
+# attr), and for these the positional argument at this index.
+_JINJA_ATTR_FILTERS = {"attr": 0, "selectattr": 0, "rejectattr": 0, "groupby": 0, "sum": 0, "join": 1, "unique": 1,
+                       "min": 1, "max": 1, "sort": 2}
+# TEMPLATE_ESCAPE lists these after the object they belong to (os.popen); read
+# by a computed name they are an escape whatever the object.
+_JINJA_LISTED = re.compile(r"(?:popen|__init__)\Z")
+# Methods that change a list or dict in place. The reader does not follow the
+# change, so in a template that names one, what is read out of a list or dict
+# is _ANY. A renderer with Jinja's immutable sandbox refuses these methods, so
+# a template made for one has none.
 _JINJA_MUTATORS = frozenset(("append", "extend", "insert", "remove", "pop", "clear", "sort", "reverse",
-                             "add", "discard", "update", "setdefault", "popitem",
-                             "__setitem__", "__delitem__", "__iadd__"))
+                             "add", "discard", "update", "setdefault", "popitem"))
+_JINJA_METHODS = frozenset(n for t in (str, list, dict, tuple) for n in dir(t) if n[0] != "_")
+_DICT_METHODS = frozenset(dir(dict))
+_JINJA_GLOBALS = frozenset(("lipsum", "cycler", "joiner", "namespace", "dict", "range", "self", "caller", "loop",
+                            "varargs", "kwargs", "super"))
+_LOOP_NUMBERS = frozenset(("index", "index0", "revindex", "revindex0", "length", "depth", "depth0", "first", "last",
+                           "changed"))
+_JINJA_CONSTS = frozenset(("true", "false", "none", "True", "False", "None"))
+_JINJA_COMPARE = frozenset(("==", "!=", "<", ">", "<=", ">="))
+_JINJA_INTS = {"+": int.__add__, "-": int.__sub__, "*": int.__mul__, "//": int.__floordiv__, "%": int.__mod__}
+_JINJA_LEVEL = {"+": 1, "-": 1, "~": 2, "*": 3, "/": 3, "//": 3, "%": 3, "**": 4}
 
 
-class _Built:
-    """A value computed from literals by an operation the reader does not
-    fold (B565): a macro's output, a {% set %} block with code, caller(), an
-    unfolded operator, filter, method or call given a literal, or a Jinja
-    object's text. Where Jinja reads it as an attribute name the file fails
-    closed. code is its code tree; rows the items of a literal list of
-    non-strings (tuples, ints), so a loop over it is read item by item;
-    risky is False when they are ints, which build no name."""
-    __slots__ = ("code", "rows", "risky")
-
-    def __init__(self, code, rows=None, risky=True):
-        self.code, self.rows, self.risky = code, rows, risky
+class TemplateTooLong(Exception):
+    """Template code past the token budget of one file (MAX_TEMPLATE_TOKENS),
+    or brackets nested deeper than the reader goes."""
 
 
-def _is_name(x) -> bool:
-    """Whether x is a bare name operand, as read_once writes one."""
-    return type(x) is list and len(x) == 1 and type(x[0]) is str
+class _NotJinja(Exception):
+    """A block Jinja does not parse either, or that the reader cannot."""
 
 
-def _is_kwarg(e) -> bool:
-    """Whether element e is a keyword argument k=v."""
-    return type(e) is list and len(e) == 3 and _is_name(e[0]) and e[1] == "="
+class _Value:
+    """What a value of the template may be, as far as the template's own text
+    is in it. text: strings it may be; more: other strings with the
+    template's text in them; open: also a value from outside (the
+    conversation, the tools) or undefined, which is written as ''; item: what
+    its items may be, as a list; keys: its keys, as a dict (None: any), and
+    val what is under them; obj: a dict (1) or namespace (2) the template
+    made, or either (3), whose attributes _Reader.cells holds. kind is a hint of its type, "n" a number,
+    "s" a string, "l" a list; lit is the one literal it is, unless it is a value
+    from outside. holds: it may be a list or dict with the template's text in
+    it; own: it may have text of the template in it that can build a name, a
+    letter or an underscore."""
+    __slots__ = ("text", "more", "open", "item", "keys", "val", "obj", "kind", "lit", "deep", "holds", "own")
+
+    def __init__(self, text=frozenset(), more=False, open=False, item=None, keys=frozenset(), val=None, obj=0,
+                 kind="", lit=None):
+        self.text, self.more, self.open, self.keys, self.obj, self.kind = text, more, open, keys, obj, kind
+        self.lit = None if more else lit
+        item = _ANY if item is not None and item.deep >= MAX_TEMPLATE_NESTING else item
+        val = _ANY if val is not None and val.deep > 2 else val
+        self.item, self.val, self.deep = item, val, 1 + max(item.deep if item else 0, val.deep if val else 0)
+        self.holds = bool(obj or keys) or keys is None or item is not None and item.own or val is not None and val.own
+        self.own = more or self.holds or any(map(_NAME_CHAR.search, text))
 
 
-def _contributes(x, ctx) -> bool:
-    """Whether operand x can put characters of a name into what is built
-    from it: a _Built, a literal with a letter or an underscore, a namespace
-    or a Jinja object or macro of the template. A code tree of the context
-    does not."""
-    t = type(x)
-    if t is _Built:
-        return x.risky
-    if t is _Lit:
-        v = x.v
-        if type(v) is str:
-            return bool(_NAME_CHAR.search(v))
-        if type(v) is tuple:
-            return any(_NAME_CHAR.search(p) for p in v)
-        return type(v) is not int
-    if t is _NS:
-        return True
-    return _is_name(x) and (x[0] in _JINJA_GLOBALS or x[0] in ctx.macros)
+_ANY = None
+_ANY = _Value(more=True, open=True, keys=None, obj=3)
+_ANY.item, _ANY.val, _ANY.deep = _ANY, _ANY, 0
+_OUTSIDE = _Value(open=True)                  # a value of the conversation, or undefined
+_NUMBER = _Value(kind="n")
+_TEXT = _Value(more=True, kind="s")           # a string the reader does not compute
 
 
-def _built(x, ctx) -> bool:
-    """Whether x is a value Jinja would read as a name the reader cannot
-    check: a _Built, or a Jinja object or macro (its text)."""
-    return type(x) is _Built and x.risky or _is_name(x) and (x[0] in _JINJA_GLOBALS or x[0] in ctx.macros)
+def _join(a: "_Value | None", b: "_Value | None") -> "_Value | None":
+    """A value that may be a or b: a itself when b adds nothing to it."""
+    if a is b or b is None or a is _ANY:
+        return a
+    if a is None or b is _ANY:
+        return b
+    more, text = a.more or b.more, a.text if b.text <= a.text else a.text | b.text
+    if len(text) > MAX_TEMPLATE_VALUES:
+        more, text = True, a.text
+    keys = a.keys if a.keys is None or b.keys is not None and b.keys <= a.keys else b.keys and a.keys | b.keys
+    if keys and len(keys) > MAX_TEMPLATE_VALUES:
+        keys = None
+    item, val = _join(a.item, b.item), _join(a.val, b.val)
+    open_, obj, kind = a.open or b.open, a.obj | b.obj, a.kind if a.kind == b.kind else ""
+    lit = a.lit if type(a.lit) is type(b.lit) and a.lit == b.lit else None
+    if text is a.text and more == a.more and open_ == a.open and keys is a.keys and item is a.item and val is a.val and \
+            obj == a.obj and kind == a.kind and lit is a.lit:
+        return a
+    return _Value(text, more, open_, item, keys, val, obj, kind, lit)
 
 
-class _Lit:
-    """A value Jinja computes from literals: a string, a tuple of them, or
-    an int (a count, a width or a format argument)."""
-    __slots__ = ("v",)
+def _add(keys: "set | None", more) -> "set | None":
+    """keys with more added; None, any key, past MAX_TEMPLATE_VALUES."""
+    if keys is None or more is None:
+        return None
+    keys.update(more)
+    return keys if len(keys) <= MAX_TEMPLATE_VALUES else None
 
-    def __init__(self, v):
-        self.v = v
+
+def _outside(v: _Value) -> _Value:
+    """v, or a value from outside: what a name, an attribute or an item is
+    that a statement gives v, as the statement may not have run."""
+    return v if v.open else _Value(v.text, v.more, True, v.item, v.keys, v.val, v.obj, v.kind, v.lit)
+
+
+def _literal(x) -> "_Value | None":
+    """The value of a string, an int or a tuple of strings; None for anything
+    else, and for a tuple of more than MAX_LITERAL characters."""
+    if type(x) is str:
+        return _Value(frozenset((x,)), kind="s", lit=x) if len(x) <= MAX_LITERAL else _TEXT
+    if type(x) is int:
+        return _Value(kind="n", lit=x) if abs(x) < 1 << 30 else _NUMBER
+    if type(x) is tuple and all(type(p) is str for p in x) and sum(map(len, x)) + len(x) <= MAX_LITERAL:
+        item = None
+        for p in x:
+            item = _join(item, _literal(p))
+        return _Value(item=item, kind="l", lit=x)
+    return None
+
+
+def _folded(name: str, v, args: list) -> "_Value | None":
+    """Filter name, or method ".name", computed on literal v, or None: where
+    it raises, and where it would build more than 64 times MAX_LITERAL."""
+    base = name.lstrip(".")
+    f = _JINJA_FOLDS.get(name) or _JINJA_FOLDS.get(base)
+    if f is None or type(v) is int or type(v) is tuple and base not in _TUPLE_FOLDS or \
+            base == "format" and any(type(p) is tuple for p in args):  # a list is written with [], not ()
+        return None
+    size = sum(len(p) if type(p) is str else sum(map(len, p)) + len(p) if type(p) is tuple else 0 for p in args)
+    if base in ("replace", "join") and (size + 1) * (len(v) + 1) > 64 * MAX_LITERAL or \
+            base in _JINJA_WIDE and any(type(p) is int and p > MAX_LITERAL for p in args):
+        return None
+    try:
+        r = f(v, *args)
+    except (TypeError, ValueError, IndexError, KeyError, AttributeError, OverflowError):
+        return None
+    return _literal(r)
 
 
 def jinja_literal(s: str) -> str:
-    """A string literal's value, its escapes decoded as Jinja's lexer does."""
+    """The value of a string token, its escapes decoded as Jinja's lexer
+    does."""
+    s = s[1:-1] if len(s) > 1 and s[-1] == s[0] else s[1:]
     if "\\" not in s:
         return s
     try:
@@ -1450,574 +1536,10 @@ def jinja_literal(s: str) -> str:
         return s
 
 
-def _cut(v: str) -> str:
-    """v kept to MAX_LITERAL characters: its halves around a NUL."""
-    h = MAX_LITERAL // 2
-    return v if len(v) <= MAX_LITERAL else v[:h] + "\x00" + v[-h:]
-
-
-class _Cut:
-    """A tuple of strings of more than MAX_LITERAL characters (B565): its
-    first and last MAX_TEMPLATE_VALUES items, each kept as _cut keeps a
-    string (all of them when there are at most twice that many), and how
-    many there are, so that an item read from either end, the first, the
-    last and a loop over a short one are what Jinja reads."""
-    __slots__ = ("head", "tail", "n")
-
-    def __init__(self, head, tail, n):
-        self.head, self.tail, self.n = head, tail, n
-
-    def item(self, i: int) -> "str | None":
-        i += self.n if i < 0 else 0
-        if 0 <= i < len(self.head):
-            return self.head[i]
-        if self.n - len(self.tail) <= i < self.n:
-            return self.tail[i - self.n + len(self.tail)]
-        return None
-
-
-def _seq(items: tuple):
-    """The literal value of a tuple of strings: the tuple, or past
-    MAX_LITERAL characters a _Cut."""
-    if sum(map(len, items)) <= MAX_LITERAL:
-        return items
-    k = MAX_TEMPLATE_VALUES
-    if len(items) <= 2 * k:
-        return _Cut(tuple(map(_cut, items)), (), len(items))
-    return _Cut(tuple(map(_cut, items[:k])), tuple(map(_cut, items[-k:])), len(items))
-
-
-def _cut_fold(base: str, c: _Cut, a: tuple) -> "_Lit | None":
-    """first, last, list, reverse and join on a _Cut; a join of one whose
-    middle items are not kept has a NUL where they are."""
-    if base in ("first", "last"):
-        v = c.item(0 if base == "first" else -1)
-        return None if v is None else _Lit(v)
-    if base == "list":
-        return _Lit(c)
-    if base == "reverse":
-        return _Lit(_Cut(c.head[::-1], (), c.n) if not c.tail else _Cut(c.tail[::-1], c.head[::-1], c.n))
-    if base == "join" and len(a) <= 1 and all(type(x) is str for x in a):
-        sep = _cut(a[0]) if a else ""
-        return _lit(sep.join(c.head) + (sep + "\x00" + sep + sep.join(c.tail) if c.tail else ""))
-    return None
-
-
-def _lit(v) -> "_Lit | None":
-    """A literal of value v, a string kept to MAX_LITERAL characters (_cut)
-    and a tuple of strings as _seq keeps it; None for a value that is not a
-    string, a tuple of them or a small int."""
-    if type(v) is str:
-        return _Lit(_cut(v))
-    if type(v) is tuple and all(type(p) is str for p in v):
-        return _Lit(_seq(v))
-    if type(v) is int and abs(v) <= 64 * MAX_LITERAL:
-        return _Lit(v)
-    return None
-
-
-def _str_format(v: str, args: tuple) -> str:
-    """v.format(*args), refused for a field that reads an attribute or an
-    item, or a width of more than three digits."""
-    if v.count("{") - 2 * v.count("{{") != len(_JINJA_FIELD.findall(v)):
-        raise ValueError("field")
-    return v.format(*args)
-
-
-def _format(v: str, args: tuple) -> str:
-    """v % args, as Jinja's format filter and % read them, refused for a
-    width or precision."""
-    if _JINJA_WIDTH.search(v):
-        raise ValueError("width")
-    return v % args
-
-
-def _fold(name: str, v, args) -> "_Lit | None":
-    """Filter or method name applied to literal v and arguments, or None. A
-    value cut to MAX_LITERAL is not folded, and neither is a replace or join
-    that would build more than 64 times the bound."""
-    base = name.lstrip(".")
-    f = _JINJA_FOLDS.get(name) or _JINJA_FOLDS.get(base)
-    a = tuple(x.v for x in args)
-    if type(v) is _Dict:
-        return _dict_fold(base, v, a)
-    if type(v) is _Cut:
-        return _cut_fold(base, v, a)
-    if any(type(x) in (_Dict, _Cut) for x in a):
-        return None
-    if type(v) is int:
-        return _lit(str(v)) if base == "string" else None
-    if name == "map" and type(v) in (str, tuple) and len(a) == 1 and type(a[0]) is str and a[0] in _JINJA_FOLDS:
-        # x|map('lower'): the filter on each item
-        out = [_fold(a[0], p, ()) for p in v]
-        return _lit(tuple(o.v for o in out)) if all(o is not None and type(o.v) is str for o in out) else None
-    if f is None or (type(v) is tuple and base not in ("join", "reverse", "first", "last", "list")) or \
-            any("\x00" in p for p in (v if type(v) is tuple else (v,)) + a if type(p) is str):
-        return None
-    if base in ("replace", "join") and sum(len(p) for p in a if type(p) is str) * (len(v) + 1) > 64 * MAX_LITERAL:
-        return None
-    if base in _JINJA_WIDE and any(type(p) is int and p > 4 * MAX_LITERAL for p in a):
-        return None
-    try:
-        return _lit(f(v, *a))
-    except (TypeError, ValueError, IndexError):
-        return None
-
-
-def _repeat(a, b):
-    """a * b for a string and a count, refused past 64 times MAX_LITERAL."""
-    s, n = (a, b) if type(a) is str else (b, a)
-    if type(s) is not str or type(n) is not int or "\x00" in s or len(s) * n > 64 * MAX_LITERAL:
-        return None
-    return s * n
-
-
-_INT_OPS = {"+": int.__add__, "-": int.__sub__, "*": int.__mul__, "//": int.__floordiv__, "%": int.__mod__}
-
-
-def _format_args(v):
-    """The right side of literal % v: a tuple, a dict of literal strings and
-    ints (B565: '%(a)s' % {'a': 'x'}), or one value."""
-    if type(v) is tuple:
-        return v
-    if type(v) is _Dict:
-        if not all(type(x) is _Lit and type(x.v) in (str, int) for x in v.vals):
-            raise TypeError("dict")
-        return {k: x.v for k, x in zip(v.keys, v.vals)}
-    if type(v) not in (str, int):  # a _Cut: not formatted
-        raise TypeError("cut")
-    return (v,)
-
-
-def _concat(cur: list) -> list:
-    """Fold literal % literal, string * count and int arithmetic (B565), then
-    literal ~ literal (an int written as a string) and literal + literal
-    (string concatenation does not depend on how the run is grouped)."""
-    for ops in (("%", "*", "//"), ("~", "+", "-")):
-        out = []
-        for x in cur:
-            if len(out) >= 2 and type(x) is _Lit and out[-1] in ops and type(out[-2]) is _Lit:
-                left, op, v = out[-2].v, out[-1], None
-                try:
-                    if type(left) is int and type(x.v) is int and op in _INT_OPS:
-                        v = _INT_OPS[op](left, x.v)
-                    elif op == "%" and "\x00" not in left:
-                        v = _format(left, _format_args(x.v))
-                    elif op == "*":
-                        v = _repeat(left, x.v)
-                    elif op == "~" or op == "+" and type(left) is type(x.v) is str:
-                        v = (str(left) if type(left) is int else left) + (str(x.v) if type(x.v) is int else x.v)
-                except (TypeError, ValueError, ZeroDivisionError):
-                    pass
-                if type(v) in (str, int) and (r := _lit(v)) is not None:
-                    out[-2:] = [r]
-                    continue
-            out.append(x)
-        cur = out
-    return cur
-
-
-_JINJA_CONSTS = frozenset(("true", "false", "none", "True", "False", "None"))
-_JINJA_CONST_TEXT = {c: c.capitalize() for c in _JINJA_CONSTS}
-
-
-def _statement(cur: list) -> bool:
-    """Whether pieces start with a word that is not a value: a statement
-    ({% for %}, {% if %}), not, or a sign."""
-    return type(cur[0]) is str and cur[0] not in _JINJA_CONSTS
-
-
-def _andor(cur: list, ctx) -> list:
-    """x and y, x or y (B565): the value is one of the operands, so a
-    reading picks each that is a literal or a _Built in turn (ctx.pick), and
-    the rest are kept for the search (ctx.side); a part that is not one
-    operand (a comparison, a sum) is settled first. With none of them the
-    chain is a context value."""
-    if _statement(cur) or not any(p in ("and", "or") for p in cur if type(p) is str):
-        return cur
-    parts, part = [], []
-    for p in cur + ["or"]:
-        if p in ("and", "or") and type(p) is str:
-            if not part:
-                return cur
-            got = part if len(part) == 1 else _settle(part, ctx)[0]
-            parts.append(got[0] if len(got) == 1 else got)
-            part = []
-        else:
-            part.append(p)
-    vals = [p for p in parts if type(p) in (_Lit, _Built)]
-    if not vals:
-        return [cur]
-    pick = vals[ctx.pick(len(vals))] if len(vals) > 1 else vals[0]
-    ctx.side.append([p for p in cur if p is not pick])
-    return [pick]
-
-
-def _classed(cur: list, ctx) -> "tuple[list, bool]":
-    """An expression of several pieces the reader did not fold, as one
-    piece, and whether it contributes (B565): a comparison or test is a bool,
-    an operator that carries characters (~, +, *, %) or a choice between
-    operands is a _Built when an operand contributes, and anything else
-    (arithmetic, a statement) is what it is."""
-    words = [p for p in cur if type(p) is str]
-    if _statement(cur) or any(w in _JINJA_TESTS for w in words):
-        return cur, False
-    operands = [p for p in cur if type(p) is not str]
-    if any(w in _JINJA_FLOW or w in _JINJA_CHOICE for w in words) and any(_contributes(p, ctx) for p in operands):
-        return [_Built(cur)], True
-    # ~ always builds a string, and +, * and % do with no int literal: a
-    # name spliced from characters of context values (bos_token[7] ~ ...)
-    if "~" in words or any(w in _JINJA_FLOW for w in words) and not any(
-            type(p) is _Lit and type(p.v) is int for p in operands):
-        return [_Built(cur)], True
-    return cur, False
-
-
-def _settle(cur: list, ctx) -> "tuple[list, bool]":
-    """The pieces of an element folded where the reader can (_concat,
-    _ternary, _andor), and what it cannot classified (_classed), with whether
-    the element contributes (B565). A keyword argument k=v and the parts of
-    a dict entry or a slice (a: b) are settled each."""
-    if not cur:
-        return cur, False
-    if len(cur) >= 3 and _is_name(cur[0]) and cur[1] == "=":
-        val, risky = _settle(cur[2:], ctx)
-        return cur[:2] + [val[0] if len(val) == 1 else val], risky
-    if any(p == ":" for p in cur if type(p) is str):
-        out, risky, part = [], False, []
-        for p in cur + [":"]:
-            if type(p) is str and p == ":":
-                got, r = _settle(part, ctx)
-                out += (got[0] if len(got) == 1 else got,) if got else ()
-                out.append(":")
-                risky, part = risky or r, []
-            else:
-                part.append(p)
-        return out[:-1], risky
-    cur = _concat(cur)
-    if _statement(cur):
-        return cur, False
-    cur = _andor(_ternary(cur, ctx), ctx)
-    if len(cur) == 1:
-        return cur, _contributes(cur[0], ctx)
-    return _classed(cur, ctx)
-
-
-class _Dict:
-    """A dict Jinja builds from literals (dict(k=v), {'k': v}): its keys, in
-    order, and the literal of each value (None when it is not one)."""
-    __slots__ = ("keys", "vals", "_index", "_seq")
-
-    def __init__(self, keys, vals):
-        self.keys, self.vals, self._index, self._seq = keys, vals, None, None
-
-    def get(self, k) -> "_Lit | None":
-        if self._index is None:
-            self._index = {key: i for i, key in enumerate(self.keys)}
-        i = self._index.get(k)
-        return None if i is None else self.vals[i]
-
-    def seq(self):
-        """Its keys, as a tuple literal keeps them (_seq), worked out once."""
-        if self._seq is None:
-            self._seq = _seq(self.keys)
-        return self._seq
-
-
-class _NS:
-    """namespace(k=v, ...): the literal of each keyword (None when it is not one)."""
-    __slots__ = ("attrs",)
-
-    def __init__(self, attrs):
-        self.attrs = attrs
-
-
-def _dict_fold(base: str, d: _Dict, a: tuple) -> "_Lit | None":
-    """A filter or method on a literal dict: what reads its keys (first,
-    list, join, iteration), .keys(), .values() and .get(k)."""
-    if base in ("first", "last", "list", "join", "reverse", "keys"):
-        return _fold(base if base != "keys" else "list", d.seq(), tuple(_Lit(x) for x in a))
-    if base == "values" and all(type(v) is _Lit and type(v.v) is str for v in d.vals):
-        return _lit(tuple(v.v for v in d.vals))
-    if base == "get" and a and type(a[0]) is str:
-        return d.get(a[0])
-    return None
-
-
-def _make_dict(pairs) -> "_Lit | None":
-    """The literal of a dict of string keys: a key given twice keeps its
-    first place and its last value, as in Python."""
-    d = {}
-    for k, v in pairs:
-        d[k] = v
-    return _Lit(_Dict(tuple(d), tuple(d.values())))
-
-
-def _kwargs(elems) -> "list | None":
-    """The (name, literal or None) of each keyword argument k=v, or None
-    when an argument is not one."""
-    out = []
-    for e in elems:
-        if not (type(e) is list and len(e) == 3 and type(e[0]) is list and len(e[0]) == 1 and type(e[0][0]) is str
-                and e[1] == "="):
-            return None
-        out.append((e[0][0], e[2] if type(e[2]) in (_Lit, _Built) else None))
-    return out
-
-
-class _Frame:
-    """A bracket of a block, or the block: what the bracket is (post), the
-    pieces of its current element (operands: _Lit or a code tree; and
-    operators and keywords as str), the elements before its commas, and for
-    a subscript of a literal its tokens (a slice)."""
-    __slots__ = ("post", "cur", "elems", "risky", "comma", "toks")
-
-    def __init__(self, post, toks=None):
-        self.post, self.cur, self.elems, self.risky, self.comma, self.toks = post, [], [], [], False, toks
-
-    def end_elem(self, ctx, comma=False):
-        """Ends the current element: settled (_settle), with whether it
-        contributes in risky (B565). The block's own commas (set a, b = x,
-        y) part pieces settled each."""
-        if self.post is None and any(type(p) is str and p == "," for p in self.cur):
-            cur, risky, part = [], False, []
-            for p in self.cur + [","]:
-                if type(p) is str and p == ",":
-                    cur += _settle(part, ctx)[0] + [","]
-                    part = []
-                else:
-                    part.append(p)
-            cur.pop()
-        else:
-            cur, risky = _settle(self.cur, ctx)
-        if cur:
-            self.elems.append(cur[0] if len(cur) == 1 and type(cur[0]) is not str else cur)
-            self.risky.append(risky)
-        self.cur, self.comma = [], self.comma or comma
-
-
-def _ternary(cur: list, ctx) -> list:
-    """A conditional expression (a if c else b, and a chain of them: a if c
-    else b if d else e) is the value of one of its branches (B565): a branch
-    that is a literal, each in a reading of its own when several are
-    (ctx.pick); the conditions and the other branches are kept for the
-    search (ctx.side). Anything else is left as it is."""
-    if len(cur) < 4 or type(cur[0]) is str or cur[1] != "if":
-        return cur
-    vals, k = [0], 2  # the index of each branch in cur
-    while True:
-        j = next((m for m in range(k, len(cur)) if cur[m] == "else"), -1)
-        if j < 0 or j + 1 >= len(cur) or type(cur[j + 1]) is str:
-            return cur
-        vals.append(j + 1)
-        if j + 2 == len(cur):
-            break
-        if cur[j + 2] != "if":
-            return cur
-        k = j + 3
-    lits = [i for i in vals if type(cur[i]) in (_Lit, _Built)]
-    if not lits:  # A choice of context values, or of a Jinja object's text
-        return [_Built(cur)] if any(_contributes(cur[i], ctx) for i in vals) else [cur]
-    pick = lits[ctx.pick(len(lits))] if len(lits) > 1 else lits[0]
-    ctx.side.append(cur[:pick] + cur[pick + 1:])
-    return [cur[pick]]
-
-
-def _close(fr: _Frame, ctx):
-    """The operand a closed bracket is in its parent."""
-    fr.end_elem(ctx)
-    elems, (kind, target, name) = fr.elems, fr.post
-    lits = bool(elems) and all(type(e) is _Lit for e in elems)
-    one = elems[0] if len(elems) == 1 and type(elems[0]) is _Lit and type(elems[0].v) is str else None
-    seq = type(target) is _Lit and type(target.v) in (str, tuple) and "\x00" not in target.v
-    index = None  # an int subscript: x[2], x[-1]
-    if kind == "sub" and len(elems) == 1:
-        e = elems[0]
-        if type(e) is _Lit and type(e.v) is int:
-            index = e.v
-        elif type(e) is list and len(e) == 2 and e[0] == "-" and type(e[1]) is _Lit and type(e[1].v) is int:
-            index = -e[1].v
-    if kind in ("filter", "method") and type(target) is _Lit and (lits or not elems):
-        if (v := _fold(("." if kind == "method" else "") + name, target.v, elems)) is not None:
-            return v
-    if kind == "sub" and one and type(target) is _Lit and type(target.v) is _Dict:
-        if (v := target.v.get(one.v)) is not None:  # {'k': v}['k']
-            return v
-    if index is not None and type(target) is _Lit and type(target.v) is _Cut and (v := target.v.item(index)) is not None:
-        return _Lit(v)
-    if index is not None and type(target) is _Built and target.rows is not None and -len(target.rows) <= index < len(
-            target.rows) and (v := _lit(target.rows[index])) is not None:  # [('a', 'b')][0]
-        return v
-    if one and (kind == "sub" or kind == "filter" and name == "attr"):
-        ctx.formats(target, one.v)
-        # A dunder read (__doc__, __name__) is text of Python's own
-        attr = [target, "." + one.v]
-        return _Built(attr) if one.v.startswith("__") or type(target) is _Built and target.risky else attr
-    if index is not None and seq:  # 'abc'[0], ('a', 'b')[-1]
-        try:
-            return _lit(target.v[index])
-        except IndexError:
-            pass
-    if kind == "sub" and seq and (m := _JINJA_SLICE.fullmatch("".join(fr.toks))):
-        return _lit(target.v[slice(*(int(g) if g not in (None, "", "-") else None for g in m.groups()))])
-    if kind == "paren" and len(elems) == 1 and not fr.comma:
-        return elems[0]
-    if kind in ("paren", "list") and lits and (v := _lit(tuple(e.v for e in elems))):
-        return v
-    callee = target[0] if kind == "call" and type(target) is list and len(target) == 1 and type(target[0]) is str else ""
-    if callee in ("dict", "namespace") and (kw := _kwargs(elems)) is not None:
-        if callee == "namespace":
-            return _NS(dict(kw))
-        if (v := _make_dict(kw)) is not None:
-            return v
-    if kind == "dict" and elems and all(type(e) is list and len(e) == 3 and type(e[0]) is _Lit and type(e[0].v) is str
-                                        and e[1] == ":" for e in elems):
-        if (v := _make_dict([(e[0].v, e[2] if type(e[2]) in (_Lit, _Built) else None) for e in elems])) is not None:
-            return v
-    if callee:
-        ctx.called(callee, elems)
-        if (m := ctx.macros.get(callee)) is not None and m.text is not None:
-            return m.text  # A macro whose body is text renders it
-    ctx.names(kind, name, elems)
-    if kind == "method":
-        ctx.formats(target, name)
-    code = [] if target is None else [target]
-    code.append({"filter": "|" + name + "(", "method": "." + name + "(", "sub": "[", "list": "[", "dict": "{"}.get(kind, "("))
-    for e in elems:
-        code += (e, ",")
-    code[-1 if elems else len(code):] = [{"sub": "]", "list": "]", "dict": "}"}.get(kind, ")")]
-    if kind in ("paren", "list") and lits and (kind == "list" or fr.comma):
-        rows = tuple(e.v for e in elems)
-        if all(type(r) in (str, int) or type(r) is tuple and all(type(p) is str for p in r) for r in rows):
-            return _Built(code, rows, any(fr.risky))  # [('a', 'b'), ('c', 'd')], [1, 2]
-    return _Built(code) if _builds(kind, name, target, callee, fr.risky, ctx) else code
-
-
-def _builds(kind: str, name: str, target, callee: str, risky: list, ctx) -> bool:
-    """Whether an unfolded bracket is a _Built (B565): a call that renders
-    text (a macro, caller(), lipsum(), dict() and namespace() with their
-    keyword names) or is given a contributing argument; a filter or method
-    on a contributing value, or given a contributing argument that reaches
-    its result; a subscript of a contributing value; a list, tuple or dict
-    of contributing items. A number, a bool, range() and what only selects
-    from the context (selectattr, map, split) are not."""
-    if kind == "call":
-        if callee in ctx.macros or callee in _JINJA_TEXT_CALLS:
-            return True
-        return callee != "range" and (_contributes(target, ctx) or any(risky))
-    if kind in ("filter", "method"):
-        if name in _JINJA_NUMERIC:
-            return False
-        if _contributes(target, ctx):
-            return True
-        if name in _JINJA_PICK:  # one of its inputs: built when an argument that reaches it contributes
-            return any(risky[1:] if name == "get" else risky)
-        return name not in _JINJA_FLOWLESS  # join, format, replace, center on a context value build a string
-    if kind == "sub":
-        return _contributes(target, ctx)
-    return any(risky)
-
-
-def _sinks(toks: list, macros: dict) -> bool:
-    """Whether a block's tokens hold a place where a value can become an
-    attribute name: a subscript, attr() or a filter that takes an attribute,
-    or a call of a macro or caller(), whose body may hold one."""
-    prev = ("", "")
-    for k, (kind, tok) in enumerate(toks):
-        if tok == "[" and kind == "o" and (prev[0] in ("s", "n", "d") and prev[1] not in _JINJA_WORDS or
-                                           prev[1] in (")", "]", "}")):
-            return True
-        if kind == "n" and prev == ("o", "|") and (tok == "attr" or tok in _JINJA_ATTR_FILTERS):
-            return True
-        if kind == "n" and (tok in macros or tok == "caller") and toks[k + 1:k + 2] == [("o", "(")]:
-            return True
-        prev = (kind, tok)
-    return False
-
-
-def _apply(fr: _Frame, pending, ctx) -> None:
-    """Filter or attribute pending (x|f, x.n) applied without arguments to
-    the operand it follows; ns.x is the literal {% set ns.x %} gave it, and
-    {'k': v}.k is v."""
-    tgt = fr.cur.pop()
-    if pending[0] == "method" and type(tgt) is list and len(tgt) == 1 and (v := ctx.value(tgt[0] + "." + pending[1])):
-        fr.cur.append(v)
-        return
-    if pending[0] == "method" and type(tgt) is _Lit and type(tgt.v) is _Dict and (v := tgt.v.get(pending[1])) is not None:
-        fr.cur.append(v)
-        return
-    v = _fold(pending[1], tgt.v, ()) if type(tgt) is _Lit else None
-    if v is None:  # As _builds, for a filter or an attribute without arguments
-        n = pending[1]
-        if pending[0] == "method":
-            ctx.formats(tgt, n)
-        v = [tgt, ("|" if pending[0] == "filter" else ".") + n]
-        if (n not in _JINJA_NUMERIC and _contributes(tgt, ctx) if pending[0] == "filter" else
-                n.startswith("__") or type(tgt) is _Built and tgt.risky or type(tgt) is _Lit and _contributes(tgt, ctx)):
-            v = _Built(v)
-    fr.cur.append(v)
-
-
-def _flatten(tree) -> str:
-    """A code tree written out, without recursion."""
-    out, stack = [], [tree]
-    while stack:
-        x = stack.pop()
-        if type(x) is str:
-            out.append(x)
-        elif type(x) is list:
-            stack.extend(reversed(x))
-        elif type(x) is _Built:
-            stack.append(x.code)
-        elif type(x) is _NS:
-            stack.extend(reversed(["namespace("] + [p for k, v in x.attrs.items() for p in (k, "=", v or "?", ",")] + [")"]))
-        elif type(x.v) is str:
-            out.append("'" + x.v + "'")
-        elif type(x.v) is int:
-            out.append(str(x.v))
-        elif type(x.v) is _Dict:
-            stack.extend(reversed(["{"] + [p for k, v in zip(x.v.keys, x.v.vals) for p in (_Lit(k), ":", v or "?", ",")] + ["}"]))
-        elif type(x.v) is _Cut:
-            out.append("(" + ", ".join("'" + p + "'" for p in x.v.head + ("...",) + x.v.tail) + ")")
-        else:
-            out.append("(" + ", ".join("'" + p + "'" for p in x.v) + ")")
-    return _JINJA_SPACE.sub(" ", " ".join(out)).replace(" .", ".").replace(". ", ".")  # "os . popen"
-
-
-def _assigned(target: str, elems: list, with_: bool):
-    """The names a {% set %} or {% with %} assigns and the literal each gets
-    (None when it is not one; a namespace() is _NS): set a = x, set a, b = x,
-    y (or a tuple), and with a = x, b = y."""
-    pieces, cur = [], []
-    for e in ([] if not elems else elems[0] if len(elems) == 1 and type(elems[0]) is list else elems):
-        if e == ",":
-            pieces.append(cur)
-            cur = []
-        else:
-            cur.append(e)
-    pieces.append(cur)
-    lit = [p[0] if len(p) == 1 and type(p[0]) in (_Lit, _NS, _Built) else None for p in pieces]
-    names = target.split(",")
-    if with_:
-        yield names[0], lit[0]
-        for p in pieces[1:]:
-            if len(p) >= 3 and type(p[0]) is list and len(p[0]) == 1 and type(p[0][0]) is str and p[1] == "=":
-                yield p[0][0], p[2] if len(p) == 3 and type(p[2]) in (_Lit, _NS, _Built) else None
-        return
-    if len(names) > 1 and len(lit) == 1 and type(lit[0]) is _Lit and type(lit[0].v) is tuple:
-        lit = [_Lit(x) for x in lit[0].v]  # set a, b = ('x', 'y')
-    elif len(names) > 1 and len(lit) == 1 and type(lit[0]) is _Built:  # Set a, b = [x, y] or a _Built
-        rows = lit[0].rows
-        lit = [_lit(x) for x in rows] if rows is not None and len(rows) == len(names) else [lit[0]] * len(names)
-    if len(names) > 1 and len(lit) != len(names):
-        lit = [None] * len(names)
-    yield from zip(names, lit if len(names) > 1 else [lit[0] if len(lit) == 1 else None])
-
-
-class TemplateTooLong(Exception):
-    """Template code past the token budget of one file (MAX_TEMPLATE_TOKENS),
-    or past the bounds on values (MAX_TEMPLATE_VALUES) and nesting
-    (MAX_TEMPLATE_DEPTH)."""
+def _identifier(name: str) -> str:
+    """The variable, parameter or macro that name is: Jinja compiles a
+    template to Python, which reads the ligature in "\ufb01n" as "fi"."""
+    return name if name.isascii() else unicodedata.normalize("NFKC", name)
 
 
 def template_budget() -> list:
@@ -2025,24 +1547,50 @@ def template_budget() -> list:
     return [MAX_TEMPLATE_TOKENS]
 
 
-class _Block:
-    """One {{ }} or {% %} block: its tokens (kind, text), where its close
-    delimiter starts, its statement keyword, and for a {% set %} or
-    {% with %} what it assigns (target, assign, with_) and the literal of a
-    block set's text. read is set once it has been read once: every later
-    reading takes its tokens from the budget again."""
-    __slots__ = ("toks", "end", "kw", "target", "assign", "with_", "text", "read")
+def spend(budget: list, n: int) -> None:
+    """Takes n tokens from a budget."""
+    budget[0] -= n
+    if budget[0] < 0:
+        raise TemplateTooLong
 
-    def __init__(self, toks, end, kw, target=None, assign="", with_=False, text=None):
-        self.toks, self.end, self.kw, self.target, self.assign, self.with_, self.text, self.read = \
-            toks, end, kw, target, assign, with_, text, False
+
+class _Block:
+    """One {{ }} or {% %} block: its tokens (kind, text), whether it is a
+    statement, and where it starts and ends in the template."""
+    __slots__ = ("toks", "statement", "start", "end")
+
+    def __init__(self, toks, statement, start, end):
+        self.toks, self.statement, self.start, self.end = toks, statement, start, end
+
+
+def _captured(text: str, start: int, end: int) -> list:
+    """What text[start:end], between two {% %} tags, may be once the spaces at
+    its ends are dropped: by a "-" in a tag, and, where no "-" or "+" is in
+    it, by a renderer with trim_blocks (the newline after a tag) or
+    lstrip_blocks (the spaces that begin the line of a tag). The order is
+    fixed, so a reading does not depend on it."""
+    body = text[start:end].replace("\r\n", "\n").replace("\r", "\n")
+    before, after = text[start - 3:start - 2], text[end + 2:end + 3]
+    found = [(body.lstrip() if before == "-" else body, False)]
+    if before not in "-+" and body[:1] == "\n":
+        found.append((body[1:], True))
+    if after == "-":
+        return list(dict.fromkeys(t.rstrip() for t, _ in found))
+    out = [t for t, _ in found]
+    if after != "+":
+        for t, new_line in found:
+            line = t.rfind("\n") + 1
+            if (line or new_line) and t[line:].isspace():
+                out.append(t[:line])
+    return list(dict.fromkeys(out))
 
 
 def _jinja_lex(text: str, budget: list) -> list:
     """The blocks of a template, as Jinja's lexer splits them: comments are
     skipped, {% raw %} text is text, and a block ends at its close delimiter
     outside strings and brackets ("}}" in brackets is two "}"). An unclosed
-    block runs to the end. Each token takes one from budget."""
+    block runs to the end. Each token takes one from budget, and so does each
+    block, so that empty ones are bounded."""
     out, pos, n, left = [], 0, len(text), budget[0]
     while m := _JINJA_OPEN.search(text, pos):
         if m.group() == "{#":
@@ -2054,11 +1602,9 @@ def _jinja_lex(text: str, budget: list) -> list:
             end = _JINJA_ENDRAW.search(text, r.end())
             pos = n if end is None else end.end()
             continue
-        if (left := left - 1) < 0:  # a block takes one too, so that empty blocks are bounded
+        if (left := left - 1) < 0:
             raise TemplateTooLong
-        target, assign, with_ = None, "", False
-        if close == "%}" and (s := _JINJA_SET.match(text, i)) and (s.group(3) or s.group(1) == "set"):
-            target, assign, with_, i = _JINJA_SPACE.sub("", s.group(2)), s.group(3), s.group(1) == "with", s.end()
+        i += text[i:i + 1] in ("-", "+")  # whitespace control
         toks, depth, end = [], 0, n
         while t := _JINJA_TOKEN.match(text, i):
             if (left := left - 1) < 0:
@@ -2074,670 +1620,845 @@ def _jinja_lex(text: str, budget: list) -> list:
                 depth += 1
             elif kind == "o" and tok in ")]}" and depth:
                 depth -= 1
-            toks.append((kind, tok))
-        kw = ""
-        if close == "%}":
-            first = next((t for t in toks if t[1] not in ("-", "+")), ("", ""))
-            kw = "set" if target is not None and not with_ else "with" if with_ else first[1] if first[0] == "n" else ""
-        lit = None
-        if target is not None and not assign or kw == "macro":  # {% set x %}text{% endset %}, a macro's body
-            body = (_JINJA_ENDSET if kw != "macro" else _JINJA_ENDMACRO).search(text, end)
-            if body and "{" not in text[end + 2:body.start()]:
-                # Stripped as {% set x -%} and {%- endset %} strip it, and as
-                # trim_blocks may: a name read with too little space around
-                # it is reported, never one with too much.
-                lit = _lit(text[end + 2:body.start()].strip())
-            elif kw != "macro":  # A block with code renders what the reader does not compute
-                lit = _Built(["{% set %}"])
-        out.append(_Block(toks, end, kw, target, assign, with_, lit))
+            toks.append((kind, jinja_literal(tok) if kind == "s" else tok))
+        if toks and toks[-1] in (("o", "-"), ("o", "+")):
+            del toks[-1]
+        out.append(_Block(toks, close == "%}", m.start(), end + 2))
         pos = end + 2
     budget[0] = left
     return out
 
 
-# The statements that hold others, and the words that end them or start
-# another part (else, elif).
-_JINJA_SCOPES = {"if": "endif", "for": "endfor", "macro": "endmacro", "call": "endcall", "with": "endwith"}
-
-
-def _jinja_tree(blocks: list) -> list:
-    """The statements of a template as a tree: each node is (keyword, block,
-    parts), where parts are the lists of nodes of each part of a statement
-    that holds others ({% if %} and each {% elif %} and {% else %}, a loop
-    and its {% else %}). An end tag closes the innermost open statement of
-    its kind; one that closes none is skipped, and a statement left open
-    runs to the end. More than MAX_TEMPLATE_DEPTH open statements fail
-    closed."""
-    root = []
-    stack = [("", None, [root])]  # (keyword, block, parts)
-    for b in blocks:
-        kw = b.kw
-        if kw in _JINJA_SCOPES:
-            node = (kw, b, [[]])
-            stack[-1][2][-1].append(node)
-            stack.append(node)
-            if len(stack) > MAX_TEMPLATE_DEPTH:
-                raise TemplateTooLong
-        elif kw in ("elif", "else") and any(s[0] in ("if", "for") for s in stack[1:]):
-            while stack[-1][0] not in ("if", "for"):
-                stack.pop()
-            if kw == "elif" and stack[-1][0] != "if":
-                stack[-1][2][-1].append(("", b, []))
-                continue
-            stack[-1][2].append([("", b, [])] if kw == "elif" else [])
-        elif kw.startswith("end") and any(s[0] and _JINJA_SCOPES[s[0]] == kw for s in stack[1:]):
-            while _JINJA_SCOPES.get(stack[-1][0]) != kw:
-                stack.pop()
-            stack.pop()
-        else:
-            stack[-1][2][-1].append(("", b, []))
-    return root
-
-
-class _Choices:
-    """The readings of one block (B565): a reading picks one value of each
-    name it reads that holds several, and one branch of each conditional
-    expression whose branches are both literals; the readings go through
-    every choice, depth first. One choice is made the same way wherever the
-    reading meets it again (a name read twice has one value)."""
-
-    def __init__(self):
-        self.path, self.k = [], 0
-
-    def pick(self, arity: int) -> int:
-        if self.k == len(self.path):
-            self.path.append([0, arity])
-        c = self.path[self.k]
-        self.k += 1
-        c[1] = arity
-        c[0] = min(c[0], arity - 1)
-        return c[0]
-
-    def next(self) -> bool:
-        del self.path[self.k:]
-        self.k = 0
-        while self.path and self.path[-1][0] + 1 >= self.path[-1][1]:
-            self.path.pop()
-        if not self.path:
-            return False
-        self.path[-1][0] += 1
-        return True
-
-
-def _union(vals) -> "tuple | None":
-    """The literals of vals, each once, in order (None: no literal). A value
-    that is not a literal (unknown, from the template's context) can build no
-    name, so it is left out. Past MAX_TEMPLATE_VALUES the file fails closed."""
-    out, seen = [], set()
-    for v in vals:
-        if v is None:
-            continue
-        k = (_Built, id(v) if v.rows is not None else v.risky) if type(v) is _Built else (
-            type(v.v), id(v.v) if type(v.v) in (_Dict, _Cut) else v.v)
-        if k not in seen:
-            seen.add(k)
-            out.append(v)
-    if len(out) > MAX_TEMPLATE_VALUES:
-        raise TemplateTooLong
-    return tuple(out) or None
-
-
 class _Reader:
-    """Reads a template's statement tree with the literal values each name
-    may hold (B565): env maps a name (or ns.attr) to a tuple of literals,
-    and a name it lacks is unknown. Changes are logged so that a part of a
-    statement can be undone (the branches of an {% if %} start from the same
-    values, and the names any of them set hold the union after it) and a
-    scope can end ({% for %}, {% with %} and macros keep no {% set %} past
-    them, except a namespace attribute). The special tokens the renderer
-    passes in (tokens, as template_escape takes them) start with their
-    values. Loops over a literal list are read
-    once per item, in order, as Jinja runs them; macros are read once their
-    calls are known, with each parameter holding the literals of its calls
-    and its default. Every reading after a block's first takes its tokens
-    from the budget again."""
+    """Reads a template for what reaches a computed attribute name. run()
+    sets escape, the first listed name that does, and unsure, whether a name
+    with text of the template in it does that the reader does not know. vars
+    maps (the macro a name is set in, or 0; the name) to its _Value, cells an
+    attribute or key to what any dict or namespace holds under it, and
+    unkeyed is what is stored under keys that are not known. tokens maps each
+    special token the renderer passes in to its values (template_escape)."""
 
-    def __init__(self, budget: list, tokens: "dict | None" = None):
-        self.env, self.log, self.budget = {}, None, budget
+    def __init__(self, text: str, budget: list, tokens: "dict | None" = None):
+        self.text, self.budget, self.blocks = text, budget, _jinja_lex(text, budget)
+        self.size = sum(len(b.toks) + 1 for b in self.blocks)
+        self.vars, self.cells, self.unkeyed, self.macros, self.given = {}, {}, None, {}, {}
+        self.changes, self.escape, self.unsure, self.changed = False, "", False, False
+        self.toks, self.pos, self.scope, self.sinks, self.unread, self.bodies = [], 0, [], 0, 0, {}
         for name, vals in (_UNKNOWN_TOKENS if tokens is None else tokens).items():
-            lits = [_Built([name]) if v is None or (x := _lit(v)) is None else x for v in vals]
-            self.env[name] = _union(lits if len(lits) <= MAX_TEMPLATE_VALUES else [_Built([name])])
-        self.macros, self.side, self.memo, self.choices = {}, [], {}, None
-        self.calls, self.active, self.depth = {}, set(), 0
-        self.reads, self.unsure, self.poisoned, self.namespaces = set(), False, set(), set()
+            for x in vals:
+                self.given[name] = _join(self.given.get(name), _TEXT if x is None else _literal(x) or _ANY)
 
-    # The values of names, with an undo log.
-
-    def set(self, name: str, vals) -> None:
-        if self.log is not None:
-            self.log.append((name, self.env.get(name)))
-        if vals is None:
-            self.env.pop(name, None)
-        else:
-            self.env[name] = vals
-
-    def begin(self):
-        saved, self.log = self.log, []
-        return saved
-
-    def undo(self, saved) -> dict:
-        """Undoes the changes since begin and returns them: each name
-        changed, and its value before the undo. Each change takes one from
-        the budget, so that the bookkeeping of nested scopes is bounded as
-        the reading is."""
-        log, self.log = self.log, saved
-        if (left := self.budget[0] - len(log)) < 0:
-            raise TemplateTooLong
-        self.budget[0] = left
-        changed = {name: self.env.get(name) for name, _ in log}
-        for name, old in reversed(log):
-            if old is None:
-                self.env.pop(name, None)
-            else:
-                self.env[name] = old
-        return changed
-
-    def keep(self, changed: dict, names=None) -> None:
-        """Sets again what changed set (after undo): the namespace
-        attributes only, unless names says which."""
-        for name, v in changed.items():
-            if "." in name if names is None else name in names:
-                self.set(name, v)
-
-    # One reading of a block.
-
-    def value(self, name: str):
-        self.reads.add(name)
-        if name in self.poisoned:
-            # A list or dict a mutating method changed (append, sort,
-            # update, ...) no longer holds the literal the reader folded, so
-            # a name later built from it cannot be computed: fail closed if
-            # it reaches an attribute sink, as for any value the reader
-            # cannot compute.
-            return _Built([name])
-        vals = self.env.get(name)
-        if not vals and name.endswith("_token"):
-            vals = self.env.get(ANY_TOKEN)
-        if not vals:
-            return None
-        if len(vals) == 1:
-            return vals[0]
-        if name not in self.memo:
-            self.memo[name] = self.choices.pick(len(vals))
-        return vals[self.memo[name]]
-
-    def pick(self, arity: int) -> int:
-        return self.choices.pick(arity)
-
-    def called(self, name: str, elems: list) -> None:
-        """A call of a macro of this template, not one being read: the
-        parameter each argument binds and its literal (None when it is not
-        one), and _DEFAULT for each it leaves to its default, kept for the
-        block (block reads the body after it)."""
-        m = self.macros.get(name)
-        if m is None or name in self.active:
-            return
-        args, bound = self.calls.setdefault(name, {}), set()
-        for i, e in enumerate(elems):
-            if type(e) is list and len(e) == 3 and type(e[0]) is list and len(e[0]) == 1 and e[1] == "=":
-                p, v = e[0][0], e[2]
-            else:
-                p, v = m.params[i] if i < len(m.params) else "", e
-            if p in m.params:
-                if type(v) is _NS and any(type(x) is _Built and x.risky for x in v.attrs.values()):
-                    v = _Built([v])
-                args.setdefault(p, []).append(v if type(v) in (_Lit, _Built) else None)
-                bound.add(p)
-        for p in m.params:
-            if p not in bound:
-                args.setdefault(p, []).append(_DEFAULT)
-
-    def names(self, kind: str, name: str, elems: list) -> None:
-        """B565: where Jinja reads an argument as an attribute name, one the
-        reader cannot check fails the file closed (unsure). A subscript may
-        take a value of the context, as real templates do (messages[i],
-        type_map[spec.type]), but no _Built; attr(), attribute= and the
-        attribute of selectattr, rejectattr, groupby, sort, unique, sum, min
-        and max take literals only, whether named (attribute=) or positional,
-        since no real template builds them (and a context value there is a
-        name the user picks); so does the filter name of map."""
-        if kind == "sub":
-            bad = any(_built(e, self) for e in elems)
-        elif kind == "filter" and name == "attr":
-            bad = bool(elems) and type(elems[0]) is not _Lit
-        elif kind == "filter" and name in _JINJA_ATTR_FILTERS:
-            pos = [e for e in elems if not _is_kwarg(e)]
-            attrs = [e[2] for e in elems if _is_kwarg(e) and e[0][0] == "attribute"]
-            if name == "map":
-                attrs += pos[:1] + (pos[1:2] if pos and type(pos[0]) is _Lit and pos[0].v == "attr" else [])
-            elif name in ("selectattr", "rejectattr", "groupby"):
-                attrs += pos[:1]
-            elif (i := _JINJA_ATTR_POS.get(name)) is not None and i < len(pos):
-                attrs.append(pos[i])
-            bad = any(type(a) is not _Lit for a in attrs)
-        else:
-            return
-        self.unsure = self.unsure or bad
-
-    def built_ns(self, name: str) -> bool:
-        """Whether an attribute of namespace name holds a built value."""
-        return any(type(v) is _Built and v.risky for k, vals in self.env.items() if k.startswith(name + ".")
-                   for v in vals)
-
-    def formats(self, target, name: str) -> None:
-        """str.format reads the attributes its fields name ("{0.__class__}"),
-        so a format string the reader does not compute fails closed."""
-        if name in ("format", "format_map") and _built(target, self):
-            self.unsure = True
-
-    def charge(self, b: _Block) -> None:
-        if b.read:
-            if (left := self.budget[0] - len(b.toks) - 1) < 0:
-                raise TemplateTooLong
-            self.budget[0] = left
-        b.read = True
-
-    def readings(self, b: _Block):
-        """Each reading of block b: the top frame's elements, and the code
-        written out, prefixed for a {% set %}. Past MAX_TEMPLATE_VALUES
-        readings, a {% set %}, an {% if %} or an output block with no sink
-        (_sinks) sets self.collapsed and is still read to its last reading
-        within the token budget, so the code of each is searched, but its
-        values are not kept (a namespace alias or ns['x'] would lose a built
-        name); any other fails closed."""
-        self.charge(b)
-        choices, passes, self.collapsed = _Choices(), 0, False
+    def run(self) -> None:
+        """Reads the template until nothing grows, each reading after the
+        first taking its tokens from the budget again. With no computed name
+        in it one reading is enough."""
         while True:
-            if (passes := passes + 1) > MAX_TEMPLATE_VALUES and not self.collapsed:
-                if not (b.kw in ("set", "", "if", "elif") and not (b.kw == "set" and not b.assign) and
-                        not _sinks(b.toks, self.macros)):
-                    raise TemplateTooLong
-                self.collapsed = True
-            self.choices, self.memo, self.side = choices, {}, []
-            elems = self.read_once(b.toks)
-            code = (["set", b.target, "="] if b.target is not None else []) + elems + self.side
-            yield elems, _flatten(code)
-            if not choices.next():
+            self.read()
+            if not self.sinks and not self.unread or self.escape:
                 return
-            self.charge(b)
+            if not self.changed:
+                self.unsure = self.unsure or bool(self.unread)
+                return
+            self.charge(self.size)
 
-    def read_once(self, toks: list) -> list:
-        """One reading of a block's tokens: literal-only expressions folded,
-        a name with a literal value replaced by it (the one this reading
-        picks), x|attr('n') and x['n'] written x.n."""
-        stack, after, pending, prev = [_Frame(None)], None, None, ""
-        for k, (kind, tok) in enumerate(toks):
-            fr = stack[-1]
-            if fr.toks is not None:
-                fr.toks.append(tok)
-            if after and kind != "n":  # "|" or "." not before a name
-                fr.cur.append(after)
-                after = None
-            if pending and tok != "(":  # x|f or x.n without arguments
-                _apply(fr, pending, self)
-                pending = None
-            operand = bool(fr.cur) and type(fr.cur[-1]) is not str
-            if kind == "n" and tok not in _JINJA_WORDS and k + 3 < len(toks) and toks[k + 1] == ("o", ".") \
-                    and toks[k + 2][0] == "n" and toks[k + 2][1] in _JINJA_MUTATORS and toks[k + 3] == ("o", "("):
-                self.poisoned.add(tok)  # X.append(...), x.update(...): x is no longer the folded literal
-            if kind == "d":
-                fr.cur.append(_Lit(int(tok)) if len(tok) < 6 else tok)
-            elif kind == "s":
-                lit = jinja_literal(tok[1:-1] if len(tok) > 1 and tok[-1] == tok[0] else tok[1:])
-                if operand and prev == "s" and type(fr.cur[-1]) is _Lit and type(fr.cur[-1].v) is str:
-                    lit = fr.cur.pop().v + lit  # adjacent literals are one
-                fr.cur.append(_lit(lit))
-            elif kind == "n" and after:
-                pending, after = ("filter" if after == "|" else "method", tok), None
-            elif kind == "n" and tok in _JINJA_CONST_TEXT:  # True ~ '' is 'True'
-                fr.cur.append(_Lit(_JINJA_CONST_TEXT[tok]))
-            elif kind == "n":  # a name assigned or a keyword (b = ..., f(a=...)) is not read
-                kwarg = k + 1 < len(toks) and toks[k + 1] == ("o", "=")
-                if tok in self.namespaces and toks[k + 1:k + 2] != [("o", ".")] and self.built_ns(tok):
-                    fr.cur.append(_Built([tok]))  # ns['x'], {% set y = ns %}, m(ns): its attributes are not followed
+    def charge(self, n: int) -> None:
+        spend(self.budget, n)
+
+    def read(self) -> None:
+        """One reading of every block."""
+        self.changed, self.sinks, self.unread, self.scope = False, 0, 0, []
+        for n, b in enumerate(self.blocks):
+            self.toks, self.pos = b.toks, 0
+            try:
+                if b.statement:
+                    self.statement(n)
                 else:
-                    fr.cur.append((None if kwarg else self.value(tok)) or (tok if tok in _JINJA_WORDS else [tok]))
-            elif tok in ("|", ".") and operand:
-                after = tok
-            elif tok == "(":
-                post = (pending[0], fr.cur.pop(), pending[1]) if pending else ("call", fr.cur.pop(), "") if operand else (
-                    "paren", None, "")
-                pending = None
-                stack.append(_Frame(post))
-            elif tok == "[":
-                tgt = fr.cur.pop() if operand else None
-                stack.append(_Frame(("sub", tgt, "") if operand else ("list", None, ""), [] if type(tgt) is _Lit else None))
-            elif tok == "{":
-                stack.append(_Frame(("dict", None, "")))
-            elif tok in (")", "]", "}") and len(stack) > 1:
-                if fr.toks:
-                    fr.toks.pop()
-                stack.pop()
-                stack[-1].cur.append(_close(fr, self))
-            elif tok == "," and len(stack) > 1:
-                fr.end_elem(self, comma=True)
-            else:
-                fr.cur.append(tok)
-            prev = kind
-        if pending:
-            _apply(stack[-1], pending, self)
-        while len(stack) > 1:  # brackets left open at the end
-            fr = stack.pop()
-            stack[-1].cur.append(_close(fr, self))
-        top = stack[0]
-        if top.cur and top.cur[-1] in ("-", "+"):  # whitespace control: -%}
-            top.cur.pop()
-        top.end_elem(self)
-        return top.elems
+                    self.tuple()
+                if self.pos < len(self.toks):
+                    raise _NotJinja
+            except _NotJinja:
+                self.unread += 1
+            except RecursionError:
+                raise TemplateTooLong from None
+
+    # Tokens.
+
+    def peek(self, ahead: int = 0) -> tuple:
+        p = self.pos + ahead
+        return self.toks[p] if p < len(self.toks) else ("", "")
+
+    def take(self, tok: str, kind: str = "o") -> bool:
+        """Whether the next token is tok, read past if so."""
+        if self.peek() == (kind, tok):
+            self.pos += 1
+            return True
+        return False
+
+    def need(self, tok: str) -> None:
+        if not self.take(tok):
+            raise _NotJinja
+
+    def name(self) -> str:
+        kind, tok = self.peek()
+        if kind != "n":
+            raise _NotJinja
+        self.pos += 1
+        return tok
+
+    # What names, attributes and keys hold.
+
+    def store(self, cells: dict, name, v: _Value) -> None:
+        old = cells.get(name)
+        new = _join(old, v)
+        if new is not old:
+            cells[name], self.changed = new, True
+
+    def put(self, name: str, v: _Value, scope: "int | None" = None) -> None:
+        """Gives name the value v in the macro being read: a macro's names
+        are its own."""
+        scope = scope if scope is not None else self.scope[-1] if self.scope else 0
+        self.store(self.vars, (scope, _identifier(name)), v)
+
+    def var(self, name: str) -> "_Value | None":
+        """What name holds here, in any macro around; None when no statement
+        sets it."""
+        v = self.vars.get((0, name))
+        self.charge(len(self.scope))
+        for s in self.scope:
+            v = _join(v, self.vars.get((s, name)))
+        return v
+
+    def cell(self, v: _Value, name: str) -> _Value:
+        """What is under key or attribute name of dict or namespace v."""
+        out = _join(self.cells.get(name), self.unkeyed if v.keys is None else None)
+        return _outside(out) if out else _OUTSIDE
 
     # Statements.
 
-    def block(self, b: _Block):
-        """Reads a block, sets what it assigns, and yields its code; then
-        the body of each macro it calls, as Jinja runs it there."""
-        got, self.calls = {}, {}
-        for elems, code in self.readings(b):
-            yield code
-            if b.target is not None and b.assign and not self.collapsed:
-                for name, v in _assigned(b.target, elems, b.with_):
-                    got.setdefault(name, []).append(v)
-        if b.target is not None and not b.assign:
-            for name in b.target.split(","):
-                self.set(name, (b.text,) if b.text else None)
-        if self.collapsed and b.target is not None:
-            got = {name: [_Built([name])] for name in b.target.split(",")}
-        for name, vals in got.items():
-            for ns in [v for v in vals if type(v) is _NS]:  # set ns = namespace(a=...)
-                self.namespaces.add(name)
-                for attr, v in ns.attrs.items():
-                    self.set(name + "." + attr, _union([v]))
-            self.set(name, _union(v for v in vals if type(v) in (_Lit, _Built)))
-            root, _, attr = name.partition(".")
-            if attr and root not in self.namespaces:
-                # y.x where y is a namespace under another name (an alias, a
-                # macro parameter): any namespace of the template may be it.
-                for ns in self.namespaces:
-                    self.set(ns + "." + attr, _union([*(self.env.get(ns + "." + attr) or ()),
-                                                      *(self.env.get(name) or ())]))
-        calls, self.calls = self.calls, {}
-        for name, args in calls.items():
-            yield from self.call(self.macros[name], args)
-
-    def call(self, m: "_Macro", args: dict):
-        """The body of macro m read with each parameter holding the literals
-        its arguments gave it in the readings of the call (args), and the
-        values of its default where a call gave it none, read there as Jinja
-        reads it (a name, a special token); a {% set %} in it lasts only to
-        its end, a namespace attribute past it."""
-        self.active.add(m.name)
-        m.read = True
-        saved = self.enter()
-        for p in m.params:
-            vals = args.get(p, [_DEFAULT])
-            if _DEFAULT in vals:
-                vals = [v for v in vals if v is not _DEFAULT]
-                if p in m.defaults:
-                    b = _Block(m.defaults[p], 0, "")
-                    b.read = True
-                    first = len(vals)
-                    for elems, code in self.readings(b):
-                        yield code
-                        vals.append(elems[0] if len(elems) == 1 and type(elems[0]) in (_Lit, _Built) else None)
-                    if self.collapsed:
-                        vals[first:] = [_Built([p])]
-            self.set(p, _union(vals))
-        for p in ("caller", "varargs", "kwargs"):
-            self.set(p, None)
-        yield from self.nodes(m.body)
-        self.leave(saved)
-        self.active.discard(m.name)
-
-    def enter(self):
-        """Starts a scope, one level deeper (past MAX_TEMPLATE_DEPTH, with
-        macros read inside others, the file fails closed)."""
-        self.depth += 1
-        if self.depth > MAX_TEMPLATE_DEPTH:
-            raise TemplateTooLong
-        return self.begin()
-
-    def leave(self, saved) -> None:
-        """Ends a scope: undone, but for its namespace attributes."""
-        self.depth -= 1
-        self.keep(self.undo(saved))
-
-    def items(self, b: _Block):
-        """The items of a {% for %} over a literal list, tuple, string or
-        dict, or a list of tuples or ints (B565), as each reading of its block
-        gives them: the first reading's in order, repeats kept, then any other
-        reading's new ones; None when the list is not literal, with the
-        _Built it is when it is one. Sets self.targets and self.target_items
-        and yields the code of each reading."""
-        toks = [t for t in b.toks if t[1] not in ("-", "+")]
-        end = next((k for k, t in enumerate(toks) if t == ("n", "in")), len(toks))
-        self.targets = [t[1] for t in toks[1:end] if t[0] == "n"]
-        items, known, built = [], True, None
-        for elems, code in self.readings(b):
-            yield code
-            pieces = elems[0] if len(elems) == 1 and type(elems[0]) is list else elems
-            i = next((k for k, p in enumerate(pieces) if type(p) is str and p == "in"), -1)
-            j = next((k for k in range(i + 1, len(pieces)) if type(pieces[k]) is str and pieces[k] in ("if", "recursive")),
-                     len(pieces))
-            it = pieces[i + 1:j] if i >= 0 else []
-            if len(it) > 1:  # for a in x ~ y
-                it = _settle(it, self)[0]
-            v = it[0] if len(it) == 1 else None
-            seq = v.rows if type(v) is _Built else None
-            if type(v) is _Lit:
-                v = v.v.seq() if type(v.v) is _Dict else v.v
-                if type(v) is _Cut:
-                    v = v.head if not v.tail else tuple(range(v.n))  # past the bound: fails closed below
-                seq = v if type(v) in (str, tuple) and "\x00" not in v else None
-            if seq is None:
-                known = False
-                if v is not None and _built(v, self):
-                    built = v if type(v) is _Built else _Built(v)
-            elif not items:
-                items = list(seq)
+    def statement(self, n: int) -> None:
+        kw = self.name()
+        if kw == "set":
+            target = self.target()
+            if self.take("="):
+                v = self.tuple()
             else:
-                items += [x for x in seq if x not in items]
-        if len(items) > MAX_TEMPLATE_VALUES:
-            raise TemplateTooLong
-        self.target_items = (items if known and self.targets else None, built)
-
-    def nodes(self, nodes: list):
-        for kw, b, parts in nodes:
-            if kw == "":
-                yield from self.block(b)
-            elif kw == "if":
-                yield from self.branches(b, parts)
-            elif kw == "for":
-                yield from self.loop(b, parts)
-            elif kw == "macro":
-                yield from self.macro(b, parts[0])
-            else:  # with, call: a scope
-                saved = self.enter()
-                yield from self.block(b)
-                yield from self.nodes(parts[0])
-                self.leave(saved)
-
-    def branches(self, b: _Block, parts: list):
-        """{% if %}, {% elif %} and {% else %}: each part read from the same
-        values; after it, a name any part set holds what each part left it,
-        and what it held before when no {% else %} part is there."""
-        yield from self.block(b)
-        ends = []
-        for part in parts:
-            saved = self.enter()
-            yield from self.nodes(part)
-            self.depth -= 1
-            ends.append(self.undo(saved))
-        has_else = len(parts) > 1 and not (parts[-1] and parts[-1][0][0] == "" and parts[-1][0][1].kw == "elif")
-        got = {}  # name -> what each part that set it left it
-        for e in ends:
-            for name, v in e.items():
-                got.setdefault(name, []).append(v)
-        for name, vals in got.items():
-            if len(vals) < len(ends) or not has_else:  # a part, or no part, left it as it was
-                vals.append(self.env.get(name))
-            self.set(name, _union(v for t in vals if t for v in t))
-
-    def loop(self, b: _Block, parts: list):
-        """{% for %}: over a literal list, its body once per item in order,
-        each from the values before the loop, with the namespace attributes
-        each sets kept for the next (B565); else its body once with the
-        targets unknown (or the _Built the list is), a namespace attribute
-        holding what it held before and after, and a _Built too when the
-        body builds it from its own value with a contributing one, as a loop
-        of unknown length grows it with each item. The {% else %} part runs
-        when the list is empty or not known."""
-        yield from self.items(b)
-        items, built = self.target_items
-        targets = self.targets
-        body, other = parts[0], parts[1] if len(parts) > 1 else []
-        if items is None:
-            saved = self.enter()
-            for t in targets:
-                self.set(t, (built,) if built is not None else None)
-            outer, self.reads = self.reads, set()
-            yield from self.nodes(body)
-            inner, self.reads = self.reads, outer | self.reads
-            self.depth -= 1
-            changed = self.undo(saved)
-            carried = any("." in name and name in inner for name in changed)
-            for name, v in changed.items():
-                if "." in name:
-                    before = self.env.get(name) or ()
-                    vals = [*before, *(v or ())]
-                    if carried and any(_contributes(x, self) for x in v or ()) and \
-                            len(_union(vals) or ()) > len(_union(before) or ()):
-                        vals.append(_Built([name]))
-                    self.set(name, _union(vals))
-            if other:
-                saved = self.enter()
-                yield from self.nodes(other)
-                self.leave(saved)
-            return
-        for n, item in enumerate(items):
-            if n:
-                self.charge(b)
-            saved = self.enter()
-            if len(targets) == 1:
-                self.set(targets[0], _union([_lit(item)]))
-            else:  # for a, b in [('x', 'y')]: each item unpacked, as Jinja unpacks it
-                part = item if type(item) in (str, tuple) and len(item) == len(targets) else None
-                for k, t in enumerate(targets):
-                    self.set(t, _union([_lit(part[k])]) if part else None)
-            yield from self.nodes(body)
-            self.leave(saved)
-        if not items:
-            saved = self.enter()
-            yield from self.nodes(other)
-            self.leave(saved)
-
-    def macro(self, b: _Block, body: list):
-        """{% macro name(params) %}: its parameters and the literal default
-        of each. The body is read where the macro is called (call), and
-        once at the end if it never is (finish)."""
-        toks = [t for t in b.toks if t[1] not in ("-", "+")]
-        if len(toks) < 2 or toks[1][0] != "n":
-            yield from self.nodes(body)
-            return
-        m = _Macro(toks[1][1], body)
-        m.text = b.text
-        depth, start = 0, 0
-        for k in range(3, len(toks)):
-            kind, tok = toks[k]
-            if kind == "o" and depth == 0 and tok in (",", ")") and start:
-                m.defaults[m.params[-1]], start = toks[start:k], 0
-            if kind == "o" and tok in "([{":
-                depth += 1
-            elif kind == "o" and tok in ")]}":
-                if depth == 0:
+                v = self.body(n, "endset")
+                while self.take("|"):
+                    v = self.filtered(v)
+            self.assign(target, v)
+        elif kw == "for":
+            target = self.target()
+            if not self.take("in", "n"):
+                raise _NotJinja
+            v = self.tuple(cond=False)
+            if self.take("if", "n"):
+                self.expr()
+            # After a comma the word is an item of the tuple, or not, as the
+            # version of Jinja has it.
+            if self.take("recursive", "n") or self.peek(-1) == ("n", "recursive"):
+                v = _join(v, self.vars.get((0, "loop()")))
+            item = self.each(v)
+            self.put("loop item", item, 0)
+            self.assign(target, item)
+        elif kw == "with":
+            while self.pos < len(self.toks):
+                target = self.target()
+                self.need("=")
+                self.assign(target, self.expr())
+                if not self.take(","):
                     break
-                depth -= 1
-            elif kind == "n" and depth == 0 and toks[k - 1] in (("o", "("), ("o", ",")):
-                m.params.append(tok)
-                if k + 1 < len(toks) and toks[k + 1] == ("o", "="):
-                    start = k + 2
-        self.macros[m.name] = m
+        elif kw == "macro":
+            name = _identifier(self.name())
+            self.scope.append(n + 1)
+            params = self.params()
+            if n + 1 not in self.macros.setdefault(name, {}):
+                self.macros[name][n + 1], self.changed = (params, self.body(n, "endmacro")), True
+        elif kw == "call":
+            if self.peek() == ("o", "("):
+                for p in self.params():
+                    self.put(p, self.vars.get((0, "caller()"), _OUTSIDE))
+            self.expr()
+        elif kw == "filter":
+            v = self.filtered(_TEXT)
+            while self.take("|"):
+                v = self.filtered(v)
+        elif kw in ("import", "from"):  # a loader's templates are not read
+            for kind, tok in self.toks:
+                if kind == "n":
+                    self.put(tok, _ANY)
+            self.pos = len(self.toks)
+        elif kw in ("block", "endblock", "endset", "endcall", "endmacro"):  # they may repeat a name
+            self.pos = len(self.toks)
+            if kw == "endmacro" and self.scope:
+                self.scope.pop()
+        elif self.pos < len(self.toks):  # if, elif, do, autoescape, include; else and the end tags have no more
+            self.tuple()
 
-    def finish(self):
-        """Reads the body of each macro no block called, with its
-        parameters at their defaults."""
-        for m in list(self.macros.values()):
-            if not m.read:
-                yield from self.call(m, {})
+    def target(self) -> "str | tuple | list":
+        """What a {% set %}, {% for %} or {% with %} assigns: a name; (x,)
+        for ns.x; or a list of these, each of which gets an item of the
+        value: "a, b", "a," and "(a,)" are lists."""
+        out, many = [], False
+        while not out or many and self.peek() not in (("", ""), ("o", ")")):
+            if self.take("("):
+                out.append(self.target())
+                self.need(")")
+            else:
+                name = self.name()
+                out.append((self.name(),) if self.take(".") else name)
+            if not (many := self.take(",")):
+                break
+        return out if many or len(out) > 1 else out[0]
 
+    def assign(self, target: "str | tuple | list", v: _Value) -> None:
+        if type(target) is str:
+            self.put(target, v)
+        elif type(target) is tuple:
+            self.store(self.cells, target[0], v)
+        else:
+            v = self.each(v)
+            for part in target:
+                self.assign(part, v)
 
-_DEFAULT = object()  # a macro call that leaves a parameter to its default
+    def params(self) -> dict:
+        """The parameters of a macro or {% call %}, in order, each set to its
+        default."""
+        params = {}
+        self.need("(")
+        while not self.take(")"):
+            params[name := _identifier(self.name())] = None
+            if self.take("="):
+                self.put(name, self.expr())
+            if not self.take(","):
+                self.need(")")
+                break
+        return params
 
+    def body(self, n: int, end: str) -> _Value:
+        """The text block n holds up to its end tag: known when no code is in
+        it, as each of the strings that _captured gives."""
+        if n not in self.bodies:
+            b = self.blocks[n + 1] if n + 1 < len(self.blocks) else None
+            v = _TEXT
+            if b and b.statement and b.toks[:1] == [("n", end)] and "{" not in self.text[self.blocks[n].end:b.start]:
+                v = None
+                for t in _captured(self.text, self.blocks[n].end, b.start):
+                    v = _join(v, _literal(t))
+            self.bodies[n] = _outside(v)
+        return self.bodies[n]
 
-class _Macro:
-    """A {% macro %}: its name, parameters, the tokens of each default,
-    its body, whether it has been read, and the literal its body is when it
-    is text (B565: what a call renders)."""
-    __slots__ = ("name", "params", "defaults", "body", "read", "text")
+    # Expressions, loosest binding first.
 
-    def __init__(self, name, body):
-        self.name, self.params, self.defaults, self.body, self.read, self.text = name, [], {}, body, False, None
+    def tuple(self, cond: bool = True) -> _Value:
+        """An expression, or several parted by commas, which are a tuple."""
+        v = self.expr(cond)
+        if self.peek() != ("o", ","):
+            return v
+        items = [v]
+        while self.take(",") and self.peek() not in (("", ""), ("o", ")")):
+            items.append(self.expr(cond))
+        return self.listed(items)
 
+    def expr(self, cond: bool = True) -> _Value:
+        """x if c else y; without its else it may be undefined."""
+        v = self.logic()
+        while cond and self.take("if", "n"):
+            self.logic()
+            v = _join(v, self.logic() if self.take("else", "n") else _OUTSIDE)
+        return v
 
-def jinja_blocks(text: str, budget: list, reader: "_Reader | None" = None):
-    """The code of each reading of each {{ }} and {% %} block of a template
-    with names built from parts written out: literal-only expressions folded
-    to one literal, a name replaced by each literal value it may hold
-    (_Reader, B565), and x|attr('n') and x['n'] written x.n. Comments are
-    skipped and an unclosed block runs to the end. Each token takes one from
-    budget, and so does every token of a block read again; TemplateTooLong
-    is raised when none is left, or past MAX_TEMPLATE_VALUES or
-    MAX_TEMPLATE_DEPTH."""
-    reader = reader or _Reader(budget)
-    yield from reader.nodes(_jinja_tree(_jinja_lex(text, budget)))
-    yield from reader.finish()
+    def logic(self) -> _Value:
+        """x and y, x or y: one of its operands."""
+        v = self.compare()
+        while self.take("and", "n") or self.take("or", "n"):
+            v = _join(v, self.compare())
+        return v
+
+    def compare(self) -> _Value:
+        test = False
+        while self.take("not", "n"):
+            test = True
+        v = self.math(1)
+        while True:
+            kind, tok = self.peek()
+            if kind == "o" and tok in _JINJA_COMPARE or (kind, tok) == ("n", "in"):
+                self.pos += 1
+            elif (kind, tok) == ("n", "not") and self.peek(1) == ("n", "in"):
+                self.pos += 2
+            else:
+                return _NUMBER if test else v
+            self.math(1)
+            test = True
+
+    def math(self, level: int) -> _Value:
+        if level > 4:
+            return self.unary()
+        v = self.math(level + 1)
+        while True:
+            kind, op = self.peek()
+            if kind != "o" or _JINJA_LEVEL.get(op) != level:
+                return v
+            self.pos += 1
+            v = self.operate(op, v, self.math(level + 1))
+
+    def operate(self, op: str, a: _Value, b: _Value) -> _Value:
+        """a op b. Where the type of neither is known, + and * and % may
+        build a string from values of outside: a name spliced from their
+        characters fails closed too."""
+        if op == "-" and a.own:  # {'k': 1}.keys() - ...: a set of keys
+            return _ANY
+        number = _outside(_NUMBER) if a.open or b.open else _NUMBER
+        if type(a.lit) is type(b.lit) is int and op in _JINJA_INTS and (b.lit or op not in ("//", "%")):
+            v = _literal(_JINJA_INTS[op](a.lit, b.lit))
+            return _outside(v) if number.open else v
+        if op in ("-", "/", "//", "**"):
+            return number
+        if op != "~" and "n" in (a.kind, b.kind) and not a.own and not b.own:
+            return number if a.kind == b.kind or op != "*" else _outside(a if b.kind == "n" else b)
+        if a is _ANY or b is _ANY:
+            return _ANY
+        if op == "%":
+            known = a.lit is not None and b.lit is not None and _folded(
+                "format", a.lit, list(b.lit) if type(b.lit) is tuple else [b.lit])
+            # Of a tuple each item is an argument, a list is one argument.
+            sure = known and not a.open and not b.open and type(b.lit) is not tuple
+            return known if sure else _join(known or None, _TEXT)
+        if op == "*":
+            s, n = (b, a) if a.kind == "n" else (a, b)
+            if type(s.lit) is str and type(n.lit) is int and len(s.lit) * n.lit <= MAX_LITERAL:
+                return _join(_literal(s.lit * n.lit), _TEXT if s.open or n.open else None)
+            return _Value(more=bool(s.text) or s.more or n.kind != "n", open=True, item=_join(a.item, b.item), kind=s.kind)
+        if op == "+" and "l" in (a.kind, b.kind) and not (a.text or a.more or b.text or b.more):
+            whole = type(a.lit) is type(b.lit) is tuple and _literal(a.lit + b.lit)
+            return _Value(open=a.open or b.open, item=_join(a.item, b.item), kind="l", lit=whole and whole.lit or None)
+        # Strings: each pair of those they may be, and more when one may be
+        # anything else.
+        more, sides = False, []
+        for v in (a, b):
+            known = frozenset((str(v.lit),)) if op == "~" and type(v.lit) is int else v.text
+            more = more or v.more or v.open or not known or v.holds
+            sides.append(known | {""} if v.open else known)
+        few = len(sides[0]) * len(sides[1]) <= MAX_TEMPLATE_VALUES
+        pairs = frozenset(x + y for x in sides[0] for y in sides[1]) if few else frozenset()
+        text = frozenset(s for s in pairs if len(s) <= MAX_LITERAL)
+        out = _Value(text, more or not text or len(text) < len(pairs), kind="s", lit=next(iter(text)) if len(text) == 1 else None)
+        return out if op == "~" or a.item is b.item is None else _join(out, _Value(open=True, item=_join(a.item, b.item)))
+
+    def unary(self) -> _Value:
+        """An operand and what follows it. A sign is applied before filters
+        and tests, and after the rest: -x.y|f is (-(x.y))|f."""
+        sign, start = 1, self.pos
+        while self.peek() in (("o", "-"), ("o", "+")):
+            sign = -sign if self.take("-") else self.take("+") and sign
+        signed = self.pos > start
+        v = self.postfix(self.primary())
+        if signed:
+            number = _literal(sign * v.lit) if type(v.lit) is int else _NUMBER
+            v = _outside(number) if v.open else number
+        return self.filters(v)
+
+    def primary(self) -> _Value:
+        kind, tok = self.peek()
+        self.pos += 1
+        if kind == "s":
+            parts = [tok]
+            while self.peek()[0] == "s":  # adjacent strings are one
+                parts.append(self.peek()[1])
+                self.pos += 1
+            return _literal("".join(parts)) if sum(map(len, parts)) <= MAX_LITERAL else _TEXT
+        if kind == "d":
+            try:
+                return _literal(int(tok.replace("_", ""), 0)) if len(tok) < 32 else _NUMBER
+            except ValueError:
+                return _NUMBER
+        if kind == "f" or kind == "n" and tok in _JINJA_CONSTS:
+            return _NUMBER
+        if kind == "n":  # "if" and "in" are names too where an operand stands
+            return self.read_name(_identifier(tok))
+        if (kind, tok) == ("o", "("):
+            if self.take(")"):
+                return _Value(kind="l")
+            v = self.tuple()
+            self.need(")")
+            return v
+        if (kind, tok) == ("o", "["):
+            items = []
+            while not self.take("]"):
+                items.append(self.expr())
+                if not self.take(","):
+                    self.need("]")
+                    break
+            return self.listed(items)
+        if (kind, tok) == ("o", "{"):
+            return self.dict()
+        raise _NotJinja
+
+    def listed(self, items: list) -> _Value:
+        """The list or tuple of items."""
+        lits = tuple(v.lit for v in items)
+        if all(type(x) is str for x in lits) and not any(v.open for v in items) and (v := _literal(lits)):
+            return v
+        item = None
+        for v in items:
+            item = _join(item, v)
+        return _Value(item=item, kind="l")
+
+    def dict(self) -> _Value:
+        """{k: v, ...}, the "{" read."""
+        keys, val = set(), None  # keys None: any
+        while not self.take("}"):
+            key = self.expr()
+            self.need(":")
+            v = self.expr()
+            val = _join(val, v)
+            for s in key.text:
+                self.store(self.cells, s, v)
+            if key.text and not key.more and not key.open:
+                keys = _add(keys, key.text)
+            else:
+                keys, new = None, _join(self.unkeyed, v)
+                if new is not self.unkeyed:
+                    self.unkeyed, self.changed = new, True
+            if not self.take(","):
+                self.need("}")
+                break
+        return _Value(keys=keys if keys is None else frozenset(keys), val=val, obj=1)
+
+    def read_name(self, name: str) -> _Value:
+        """The value of a name, a call of it read with it when the name is
+        one of Jinja's or a macro."""
+        v = self.var(name)
+        if v is None and self.take("("):
+            return self.called(name, self.args())
+        if v is None and name == "loop" and self.peek() == ("o", ".") and (got := self.loop(self.peek(1)[1])):
+            return got
+        if name in self.macros:  # kept under another name: its calls are not seen
+            for scope, (params, _) in self.macros[name].items():
+                self.charge(1 + len(params))
+                for p in params:
+                    self.put(p, _ANY, scope)
+            return _ANY
+        if name in _JINJA_GLOBALS:
+            if name in ("caller", "loop"):
+                self.put(name + "()", _ANY, 0)
+            return _ANY
+        given = self.given.get(name) or name.endswith("_token") and self.given.get(ANY_TOKEN) or None
+        if v is None:
+            return given or _OUTSIDE
+        return _outside(_join(v, given))
+
+    def loop(self, attr: str) -> "_Value | None":
+        """loop.attr read past, or None when it is none of the loop's own."""
+        if attr in _LOOP_NUMBERS:
+            self.pos += 2
+            if attr == "changed" and self.take("("):
+                self.args()
+            return _NUMBER
+        if attr in ("previtem", "nextitem"):
+            self.pos += 2
+            return _outside(self.vars.get((0, "loop item"), _OUTSIDE))
+        if attr == "cycle" and self.peek(2) == ("o", "("):
+            self.pos += 3
+            v = None
+            for kw, x in self.args():
+                v = _join(v, x if not kw else _ANY)
+            return v or _OUTSIDE
+        return None
+
+    def args(self) -> list:
+        """The arguments of a call, the "(" read: the keyword of each ("" for
+        none, or "*" or "**") and its value. A keyword that Python reads as
+        another (_identifier) is there as both, as it depends on the call's
+        other keywords whether Python reads it."""
+        out = []
+        while not self.take(")"):
+            kw = "**" if self.take("**") else "*" if self.take("*") else ""
+            if not kw and self.peek()[0] == "n" and self.peek(1) == ("o", "="):
+                kw = self.name()
+                self.pos += 1
+            out.append((kw, self.expr()))
+            if _identifier(kw) != kw:
+                out.append((_identifier(kw), out[-1][1]))
+            if not self.take(","):
+                self.need(")")
+                break
+        return out
+
+    def called(self, name: str, args: list) -> _Value:
+        """A call of a name no statement sets."""
+        starred = any(kw in ("*", "**") for kw, _ in args)
+        if name in self.macros:
+            out = None
+            for scope, (params, text) in self.macros[name].items():
+                out = _join(out, text)
+                self.charge(1 + len(params))
+                for p in params if starred else ():
+                    self.put(p, _ANY, scope)
+                pos = iter(params)
+                for kw, v in args:
+                    if (p := kw or next(pos, "")) in params:
+                        self.put(p, v, scope)
+            return out
+        if name == "range":
+            return _Value(item=_NUMBER, kind="l")
+        if name == "raise_exception":  # what transformers gives a template to stop with
+            return _OUTSIDE
+        if name in ("dict", "namespace"):
+            keys, val = set(), None if name == "dict" else _ANY
+            for kw, v in args:
+                if kw not in ("", "*", "**"):
+                    self.store(self.cells, kw, v)
+                    keys, val = _add(keys, (kw,)), _join(val, v)
+                elif kw == "*" or v is _ANY or self.changes or v.item is not None and v.item.own:
+                    return _ANY  # pairs, or what is not known
+                else:  # a dict: what it holds is stored where it was made
+                    keys, val = _add(keys, v.keys), _join(val, v.val)
+            return _Value(keys=keys if keys is None else frozenset(keys), val=val, obj=1 if name == "dict" else 2)
+        if name in ("caller", "loop"):
+            for _, v in args:
+                self.put(name + "()", _ANY if starred else v, 0)
+            return _TEXT
+        return _ANY if name in _JINJA_GLOBALS or any(v.own for _, v in args) else _OUTSIDE
+
+    def postfix(self, v: _Value) -> _Value:
+        """What follows an operand: .name, [...] and calls."""
+        while True:
+            if self.take("."):
+                kind, name = self.peek()
+                self.pos += 1
+                if kind == "d":
+                    v = self.item(v, _NUMBER)
+                elif kind != "n":
+                    raise _NotJinja
+                else:
+                    v = self.method(v, name, self.args()) if self.take("(") else self.attr(v, name)
+            elif self.take("["):
+                v = self.subscript(v)
+            elif self.take("("):
+                v = _ANY if any(a.own for _, a in self.args()) or v.own else _OUTSIDE
+            else:
+                return v
+
+    def filters(self, v: _Value) -> _Value:
+        """The filters and tests after an operand, and what follows those."""
+        while True:
+            if self.take("|"):
+                v = self.filtered(v)
+            elif self.take("is", "n"):
+                self.take("not", "n")
+                self.name()
+                while self.take("."):
+                    self.name()
+                kind, tok = self.peek()
+                if self.take("("):
+                    self.args()
+                elif kind in ("s", "d", "f") or kind == "o" and tok in "[{" or kind == "n" and tok not in (
+                        "and", "or", "else"):
+                    self.postfix(self.primary())
+                v = _NUMBER
+            elif self.peek() in (("o", "."), ("o", "["), ("o", "(")):
+                v = self.postfix(v)
+            else:
+                return v
+
+    def sink(self, v: _Value, strict: bool = False) -> None:
+        """v is read as an attribute name, or as a format string. Where
+        strict, a value from outside fails closed too. A subscript and
+        str.format take one, as real templates have messages[i]: a name or a
+        format that the conversation holds is not the template's."""
+        self.charge(len(v.text))
+        self.unsure = self.unsure or v.more or v.holds or strict and not v.text and type(v.lit) is not int
+        for s in v.text:
+            self.listed_name(s)
+
+    def listed_name(self, name: str) -> None:
+        if not self.escape and len(name) <= MAX_LITERAL and (m := TEMPLATE_ESCAPE.search(name) or _JINJA_LISTED.match(name)):
+            self.escape = m.group()
+
+    def opaque(self, v: _Value) -> bool:
+        """Whether what is read out of v is not known: v is not, or the
+        template changes lists or dicts in place and v may be one."""
+        return v is _ANY or self.changes and v.kind not in ("s", "n")
+
+    def attr(self, v: _Value, name: str) -> _Value:
+        """v.name"""
+        self.listed_name(name)
+        if (name in _JINJA_MUTATORS or name.startswith("__")) and not self.changes:
+            self.changes = self.changed = True
+        if name in ("format", "format_map"):  # its fields read attributes
+            self.sinks += v.open or type(v.lit) is not str
+            self.sink(v)
+        if self.opaque(v) or name[:1] == "_":  # undefined_name._undefined_name is the name, as a string
+            return _ANY
+        # A method kept, not called; a namespace alone has none, only fields.
+        fields = v.obj == 2 and v.item is None and not v.more and not v.text
+        if name in _JINJA_METHODS and (v.own and not fields or name in _JINJA_TEXTS):
+            return _ANY
+        return self.cell(v, name) if v.obj else _OUTSIDE
+
+    def each(self, v: _Value) -> _Value:
+        """What iterating v gives."""
+        if self.opaque(v) and v.item is not _NUMBER:
+            return _ANY
+        out = v.item
+        if v.keys is None or v.keys:
+            out = _join(out, _TEXT if v.keys is None else _Value(v.keys, kind="s"))
+        if v.more or any(map(_NAME_CHAR.search, v.text)):  # characters
+            out = _join(out, _TEXT)
+        return _outside(out) if out else _OUTSIDE
+
+    def item(self, v: _Value, i: _Value) -> _Value:
+        """v[i]"""
+        self.charge(len(i.text))
+        if type(i.lit) is str and not i.open:
+            return self.attr(v, i.lit)
+        if self.opaque(v):
+            return _ANY
+        out = None
+        if type(i.lit) is int and type(v.lit) in (str, tuple):
+            if -len(v.lit) <= i.lit < len(v.lit):
+                out = _literal(v.lit[i.lit])
+            if not v.open and not i.open:
+                return out or _OUTSIDE
+        out = _join(_join(out, v.item), v.val)
+        if v.more or any(map(_NAME_CHAR.search, v.text)):
+            out = _join(out, _TEXT)
+        for s in i.text:
+            out = _join(out, self.attr(v, s))
+        return _outside(out) if out else _OUTSIDE
+
+    def subscript(self, v: _Value) -> _Value:
+        """v[...], the "[" read."""
+        if self.peek()[0] == "s" and self.peek(1) == ("o", "]"):  # x['name'], by far the most
+            self.pos += 2
+            return self.attr(v, self.peek(-2)[1])
+        parts, sliced, count, start = [None], False, 0, self.pos
+        while not self.take("]"):
+            if self.take(":"):
+                sliced = True
+                parts.append(None)
+            elif self.take(","):
+                count += 1
+            elif self.pos < len(self.toks):
+                parts[-1] = self.expr()
+                count += 1
+            else:
+                raise _NotJinja
+        if sliced:
+            return self.slice(v, parts)
+        i = parts[0] if count == 1 and parts[0] else _NUMBER  # x[a, b]: a tuple is no name
+        # A name in it that holds a number now may hold text in a later reading.
+        self.sinks += any(kind == "n" for kind, _ in self.toks[start:self.pos])
+        self.sink(i)
+        return _ANY if i.more else self.item(v, i)
+
+    def slice(self, v: _Value, bounds: list) -> _Value:
+        if self.opaque(v):
+            return _ANY
+        out = None
+        if type(v.lit) in (str, tuple) and len(bounds) < 4 and all(b is None or type(b.lit) is int for b in bounds):
+            try:
+                out = _literal(v.lit[slice(*(b and b.lit for b in bounds))])
+            except ValueError:  # a step of 0
+                pass
+            if out and not v.open and not any(b and b.open for b in bounds):
+                return out
+        rest = _Value(more=v.more or any(map(_NAME_CHAR.search, v.text)), open=True, item=v.item, kind=v.kind)
+        return _join(rest, out)
+
+    def pairs(self, v: _Value) -> _Value:
+        """The items of dict v: pairs of a key and a value."""
+        if self.opaque(v):
+            return _ANY
+        if not v.holds:
+            return _OUTSIDE
+        pair = _join(_TEXT if v.keys is None else _Value(v.keys, open=True, kind="s"), v.val)
+        return _Value(open=v.open, item=_Value(item=pair, kind="l"), kind="l")
+
+    def method(self, v: _Value, name: str, args: list) -> _Value:
+        """v.name(args)"""
+        self.attr(v, name)
+        out = None
+        if v.obj & 2 or v.obj and name not in _DICT_METHODS:  # what the template put there under that name
+            if self.cell(v, name).own or any(a.own for _, a in args):
+                return _ANY
+            out = _OUTSIDE
+        if v is _ANY:
+            return _ANY
+        if name in ("get", "items", "keys", "values", "copy") and not self.opaque(v) and not any(kw for kw, _ in args):
+            if name == "get" and args:  # reads a key, never an attribute
+                i = args[0][1]
+                for s in i.text if v.obj else ():
+                    out = _join(out, self.cell(v, s))
+                if v.holds and (i.more or i.open or not i.text):
+                    out = _join(_join(out, v.val), self.unkeyed)
+                for _, a in args[1:]:
+                    out = _join(out, a)
+                return _outside(out) if out else _OUTSIDE
+            if name == "items":
+                return _join(self.pairs(v), out)
+            if name == "keys":
+                return _join(_Value(open=v.open, item=self.each(v), kind="l"), out)
+            if name == "values":
+                return _join(_Value(open=v.open, item=v.val, kind="l"), out)
+            if name == "copy":
+                return _join(v, out)
+        return _join(_NUMBER if name in _JINJA_NUMERIC else self.made("." + name, v, args), out)
+
+    def made(self, name: str, v: _Value, args: list) -> _Value:
+        """What filter name, or method ".name", makes of v. A string it may
+        compute on literals is known, the rest is not."""
+        base, own = name.lstrip("."), v.own
+        if base not in _JINJA_TRIMS and base not in _JINJA_TEXTS and base not in _TUPLE_FOLDS:
+            return _ANY
+        self.charge(len(v.text))
+        fixed = not any(kw or a.lit is None or a.open for kw, a in args)  # the arguments are known
+        out, missed = None, base in _JINJA_MARKUP and bool(v.text)
+        for s in v.text if type(v.lit) is not tuple else () if self.changes else (v.lit,):
+            got = None if any(kw or a.lit is None for kw, a in args) else _folded(name, s, [a.lit for _, a in args])
+            out, missed = _join(out, got), missed or got is None
+        missed = missed or v.more or v.holds and type(v.lit) is not tuple or own and not fixed or self.opaque(v)
+        if base in _JINJA_TRIMS:
+            given = base not in _JINJA_CUTS and any(a.own for _, a in args)  # x.partition('y')[1] is 'y'
+            rest = _TEXT if missed or given and (v.open or out is None) else None
+            rest = _Value(item=rest, kind="l") if rest and base in _JINJA_SPLITS else rest
+            rest = _join(rest, _OUTSIDE if v.open or not own else None)
+        else:
+            rest = _TEXT if missed or v.open or not fixed or out is None else None
+        return _join(out, rest) or _TEXT
+
+    # Filters.
+
+    def filtered(self, v: _Value) -> _Value:
+        """v|name or v|name(args), the name next."""
+        name = self.name()
+        while self.take("."):
+            name += "." + self.name()
+        return self.filter(v, name, self.args() if self.take("(") else [])
+
+    def names(self, name: str, args: list) -> list:
+        """The attribute names the arguments of filter name give, each a
+        sink."""
+        pos, at = [a for kw, a in args if not kw], _JINJA_ATTR_FILTERS.get(name)
+        out = [a for kw, a in args if kw in ("attribute", "name")] + ([] if at is None else pos[at:at + 1])
+        if any(kw in ("*", "**") for kw, _ in args):
+            out.append(_ANY)
+        for a in out:
+            self.sinks += a.open or type(a.lit) is not str
+            self.sink(a, strict=True)
+        return out
+
+    def filter(self, v: _Value, name: str, args: list) -> _Value:
+        names = self.names(name, args)
+        if name in ("default", "d", "int", "float"):  # the last two give an argument where v is no number
+            v = v if name in ("default", "d") else _NUMBER
+            for _, a in args:
+                v = _join(v, a)
+            return v
+        if name in _JINJA_NUMERIC:
+            return _NUMBER
+        if name == "attr":
+            out = None
+            for s in names[0].text if names else ():
+                out = _join(out, self.attr(v, s))
+            return out or _ANY
+        if name == "map":
+            return self.mapped(v, names, args)
+        if name == "sum":  # of lists, with start=[]; of none it is start itself
+            out = _Value(open=True, item=self.each(self.read_of(self.each(v), names) if names else self.each(v)))
+            for a in [a for kw, a in args if not kw][1:] + [a for kw, a in args if kw == "start"]:
+                out = _join(_join(out, a), _Value(item=self.each(a)))
+            return out
+        if name in _JINJA_KEEPS:
+            if type(v.lit) is tuple and name in _TUPLE_FOLDS and not v.open and not self.changes:
+                return _folded(name, v.lit, []) or _ANY
+            out = _Value(open=v.open, item=self.each(v), kind="l", lit=v.lit if name == "list" and type(v.lit) is tuple else None)
+            return _join(out, self.made(name, v, args)) if name == "reverse" and (v.text or v.more) else out
+        if name in _JINJA_PICKS:
+            if type(v.lit) is tuple and name in _TUPLE_FOLDS and not v.open and not self.changes:
+                return _folded(name, v.lit, []) or _OUTSIDE
+            return self.each(v)
+        if name in ("items", "dictsort"):
+            return self.pairs(v)
+        if name in ("groupby", "batch", "slice"):  # groupby's first argument is an attribute
+            fill = [a for kw, a in args if name != "groupby" or kw != "attribute"][name == "groupby" and not args[0][0] if args else 0:]
+            return _ANY if v.own or self.opaque(v) or any(a.own for a in fill) else _OUTSIDE
+        return self.made(name, v, args)
+
+    def read_of(self, v: _Value, names: list) -> _Value:
+        """What attribute=name reads from v, for each of names: "a.0.b" is
+        v.a[0].b, and an int an index."""
+        out = None
+        for a in names:
+            out = _join(out, self.item(v, a) if type(a.lit) is int else None)
+            for s in a.text:
+                got = v
+                for part in s.split("."):
+                    got = self.item(got, _NUMBER) if part.isdigit() else self.attr(got, part)
+                out = _join(out, got)
+        return out or _ANY
+
+    def mapped(self, v: _Value, names: list, args: list) -> _Value:
+        """v|map(attribute=...), v|map('filter', ...): a list of what each
+        gives an item of v."""
+        item, out = self.each(v), None
+        pos = [a for kw, a in args if not kw]
+        if not pos:
+            out = self.read_of(item, names)
+            for kw, a in args:
+                out = _join(out, a if kw == "default" else None)
+            return _Value(item=out, kind="l")
+        self.sinks += pos[0].open or type(pos[0].lit) is not str
+        self.sink(pos[0], strict=True)  # a filter's name: attr reads its next argument
+        first = next(k for k, (kw, _) in enumerate(args) if not kw)
+        for s in pos[0].text:
+            out = _join(out, self.filter(item, s, args[:first] + args[first + 1:]))
+        return _Value(item=out or _ANY, kind="l")
 
 
 def template_escape(text, budget: list | None = None, tokens: "dict | None" = None) -> str:
     """The first Jinja sandbox escape in a chat template (bytes, or text), or
-    "": a listed name as written, or in the template's code once names built
-    from parts are written out (B330, B376); TEMPLATE_UNREAD when the code
-    runs past budget (template_budget, shared by the templates of one file),
-    and TEMPLATE_UNSURE when it holds no escape but builds an attribute name
-    the reader cannot compute. tokens maps each special token the
-    renderer passes in to the values it may hold (template_tokens); None
-    when they are not known, and then each is a name the reader does not
-    compute. GGUF metadata, tokenizer JSON, .jinja files and safetensors
-    metadata share it."""
+    "": a listed name as written, or built from parts where it is read as an
+    attribute name (_Reader); TEMPLATE_UNREAD when the code runs past budget
+    (template_budget, shared by the templates of one file), and
+    TEMPLATE_UNSURE when it holds no escape but text of the template reaches
+    an attribute name the reader does not know. tokens maps each special
+    token the renderer passes in to the values it may hold
+    (template_tokens); None when they are not known, and then each is a text
+    the reader does not know. GGUF metadata, tokenizer JSON, .jinja files and
+    safetensors metadata share it."""
     if not isinstance(text, str):  # UTF-8, as GGUF strings and .jinja files are: a name may be é
         text = bytes(text).decode("utf-8", "replace")
-    esc = TEMPLATE_ESCAPE.search(text)
-    if not esc:
-        budget = budget or template_budget()
-        reader = _Reader(budget, tokens)
-        try:
-            esc = next(filter(None, map(TEMPLATE_ESCAPE.search, jinja_blocks(text, budget, reader))), None)
-        except TemplateTooLong:
+    text = text.replace("\r\n", "\n").replace("\r", "\n")  # as Jinja does first, in strings too
+    if esc := TEMPLATE_ESCAPE.search(text):
+        return esc.group()
+    reader = None
+    try:
+        reader = _Reader(text, budget or template_budget(), tokens)
+        reader.run()
+    except TemplateTooLong:
+        if not reader or not reader.escape and not reader.unsure:
             return TEMPLATE_UNREAD
-        if not esc and reader.unsure:
-            return TEMPLATE_UNSURE
-    return esc.group() if esc else ""
+    return reader.escape or (TEMPLATE_UNSURE if reader.unsure else "")
 
 
-def gguf_metadata(data) -> "tuple[dict, int, dict, str]":
+def gguf_metadata(data) -> "tuple[dict, list, int, str]":
     """The metadata of a GGUF v2 or v3 file, little- or big-endian, as
     llama.cpp and gguf-py read it: each key's value, a string as the
     (start, end) of its bytes, an array of strings as ("strings", offset,
     count), an integer as itself and anything else (a key given twice) as
-    None; where reading stopped, or -1 when it read every key (or the file
-    is no GGUF v2 or v3); where the string of each key with chat_template
-    in it ends, by where that key's "chat_template" starts; and the byte
-    order. Reading stops past GGUF_MAX_STRINGS keys, strings and arrays, and
-    at the first entry that does not parse."""
-    out, ends, size, strings = {}, {}, len(data), GGUF_MAX_STRINGS
+    None; where the strings lie under each key with chat_template in it, as
+    (offset, count) of strings that follow each other (a template, or the
+    list of their names); where reading stopped, or -1 when it read every
+    key; and the byte order. Reading stops past GGUF_MAX_STRINGS keys,
+    strings and arrays, at the first entry that does not parse, and at the
+    start of a file of another version."""
+    out, templates, size, strings = {}, [], len(data), GGUF_MAX_STRINGS
     if size < 24 or bytes(data[:4]) != b"GGUF":
-        return out, -1, ends, "<"
+        return out, templates, -1, "<"
     order = next((o for o in "<>" if struct.unpack_from(o + "I", data, 4)[0] in (2, 3)), "")
     if not order:
-        return out, -1, ends, "<"
+        return out, templates, 0, "<"
     endian = "little" if order == "<" else "big"
 
     def string(pos):
@@ -2745,8 +2466,9 @@ def gguf_metadata(data) -> "tuple[dict, int, dict, str]":
             raise ValueError("string")
         return pos + 8, end
 
-    def values(pos, t, count):
-        """Past count values of type t at pos, an array of arrays too."""
+    def values(pos, t, count, found):
+        """Past count values of type t at pos, an array of arrays too; the
+        strings in them are added to found."""
         nonlocal strings
         todo = [(t, count)]
         while todo:
@@ -2757,6 +2479,7 @@ def gguf_metadata(data) -> "tuple[dict, int, dict, str]":
             elif t == GGUF_STRING:
                 if (strings := strings - count) < 0:
                     raise OverflowError
+                found.append((pos, count))
                 length = struct.Struct(order + "Q").unpack_from
                 for _ in range(count):
                     if pos + 8 > size:
@@ -2782,16 +2505,14 @@ def gguf_metadata(data) -> "tuple[dict, int, dict, str]":
             if (strings := strings - 1) < 0:
                 raise OverflowError
             ks, pos = string(pos)
-            key = bytes(data[ks:pos]).decode("utf-8", "surrogateescape")
+            key, found = bytes(data[ks:pos]).decode("utf-8", "surrogateescape"), []
             if pos + 4 > size:
                 raise ValueError("type")
             t, pos = struct.unpack_from(order + "I", data, pos)[0], pos + 4
             if t == GGUF_STRING:
+                found.append((pos, 1))
                 v = string(pos)
                 pos = v[1]
-                if "chat_template" in key:
-                    kb = key.encode("utf-8", "surrogateescape")
-                    ends[ks + kb.index(b"chat_template")] = pos
             elif t in GGUF_SCALARS:
                 n, signed = GGUF_SCALARS[t]
                 if pos + n > size:
@@ -2801,13 +2522,36 @@ def gguf_metadata(data) -> "tuple[dict, int, dict, str]":
             elif t == GGUF_ARRAY and pos + 12 <= size:
                 et, count = struct.unpack_from(order + "IQ", data, pos)
                 v = ("strings", pos + 12, count) if et == GGUF_STRING else None
-                pos = values(pos + 12, et, count)
+                pos = values(pos + 12, et, count, found)
             else:
                 raise ValueError("type")
             out[key] = None if key in out else v
+            templates += found if "chat_template" in key else ()
+            if len(templates) > MAX_TEMPLATE_TOKENS:
+                raise OverflowError
     except (ValueError, OverflowError):
-        return out, entry, ends, order
-    return out, -1, ends, order
+        return out, templates, entry, order
+    return out, templates, -1, order
+
+
+def gguf_templates(data, templates: list, unread: int, order: str, budget: list):
+    """The templates of a GGUF file, each alone, for first_escape: the strings
+    gguf_metadata lists, and where it stopped reading (unread) the text that
+    follows each "chat_template", TEMPLATE_WINDOW bytes of it, as one where
+    these overlap."""
+    for pos, count in templates:
+        for _ in range(count):
+            spend(budget, 1)
+            n = struct.unpack_from(order + "Q", data, pos)[0]
+            yield data[pos + 8:pos + 8 + min(n, MAX_TEMPLATE)], TEMPLATE_TOO_LONG if n > MAX_TEMPLATE else ""
+            pos += 8 + n
+    m = CHAT_TEMPLATE.search(data, unread) if unread >= 0 else None
+    while m:
+        start, end = m.end(), m.end() + TEMPLATE_WINDOW
+        while (m := CHAT_TEMPLATE.search(data, m.end(), end)) and end - start < MAX_TEMPLATE:
+            end = m.end() + TEMPLATE_WINDOW
+        yield data[start:end], TEMPLATE_AFTER_STRINGS
+        m = m or CHAT_TEMPLATE.search(data, end)
 
 
 def gguf_tokens(data, meta: dict, order: str = "<") -> "dict | None":
@@ -2919,76 +2663,59 @@ def sibling_tokens(path: str, skip: str = "") -> list:
     return out if found or out else [None]
 
 
-def _json_value_end(data, m, left: list) -> int:
-    """Where the JSON value of key m ("chat_template") ends: a string, or a
-    list or object, read to its close outside strings; -1 when m is not a
-    key. A value not closed within MAX_TEMPLATE bytes of m, or past the
-    strings and brackets left[0] still allows, ends past it."""
-    k = _JSON_KEY.match(data, m.end())
-    if not k or m.start() == 0 or data[m.start() - 1:m.start()] != b'"':
-        return -1
-    v, cap = k.end(), min(len(data), m.start() + MAX_TEMPLATE + 1)
-    if data[v:v + 1] == b'"':
-        s = _JSON_STRING.match(data, v, cap)
-        return s.end() if s else m.start() + MAX_TEMPLATE + 1
-    if data[v:v + 1] not in (b"[", b"{"):
-        return -1
-    depth = 0
-    for t in _JSON_PART.finditer(data, v, cap):
-        left[0] -= 1
-        if left[0] < 0:
-            break
-        depth += {b"[": 1, b"{": 1, b"]": -1, b"}": -1}.get(t.group(), 0)
-        if depth == 0:
-            return t.end()
-    return m.start() + MAX_TEMPLATE + 1
-
-
-def raw_template_escape(data, json_text: bool = False, ends: dict | None = None, tokens: "dict | None" = None) -> str:
-    r"""The template check over raw bytes: each "chat_template" (a GGUF
-    metadata key, or a JSON key too large to decode, its characters as
-    written or as \u escapes) read to the end of its value (a GGUF key in
-    ends, which maps where its "chat_template" starts to where its string
-    ends, or a JSON value), or TEMPLATE_WINDOW bytes where that end is not
-    known. In JSON text the escapes (\" \\ \u005f) are decoded first, as the
-    loader decodes the string. Spans that overlap are read as one, so a key
-    repeated every few bytes costs one read of the bytes, not one per key; a
-    value longer than MAX_TEMPLATE is read to that bound and fails closed
-    (TEMPLATE_TOO_LONG). The spans share one token budget and the special
-    tokens (template_escape)."""
-    find = CHAT_TEMPLATE_JSON if json_text and data.find(b"\\u00") >= 0 else CHAT_TEMPLATE
-    key, budget, unsure = len("chat_template") * (6 if json_text else 1), template_budget(), ""
-    left, inside = [MAX_TEMPLATE_TOKENS], -1
-
-    def span_end(m):
-        # A key inside a value already read to its end is nested in it and
-        # ends before it, so no key's value is walked twice. Bytes past a
-        # value that ends where it is known are not read: past a GGUF string
-        # come tensor data, whose bytes read as code would fail closed.
-        nonlocal unsure, inside
-        if m.start() < inside:
-            end = inside
-        elif (end := _json_value_end(data, m, left) if json_text else (ends or {}).get(m.start(), -1)) >= 0:
-            inside = end
-        else:
-            return m.start() + TEMPLATE_WINDOW
-        if end - m.start() > MAX_TEMPLATE:
-            unsure, end = unsure or TEMPLATE_TOO_LONG, m.start() + MAX_TEMPLATE
-        return end
-
-    m = find.search(data)
+def large_json_templates(data, budget: list):
+    r"""The templates in JSON text too large to decode whole, for
+    first_escape: each string in the value of each "chat_template" key (its
+    characters as written or as \u escapes), decoded as the loader decodes it
+    (\" \\ \u005f). A value is read to its end or for MAX_TEMPLATE bytes, and
+    what lies in it is not read again as a key."""
+    m = (find := CHAT_TEMPLATE_JSON if data.find(b"\\u00") >= 0 else CHAT_TEMPLATE).search(data)
     while m:
-        start, end = m.start(), span_end(m)
-        while (m := find.search(data, m.end(), end + key - 1)) and end - start < MAX_TEMPLATE:
-            end = max(end, span_end(m))
-        span = bytes(data[start:end])
-        esc = template_escape(span.decode("unicode-escape", "replace") if json_text else span, budget, tokens)
-        if esc in TEMPLATE_NOT_READ:  # a later span may hold an escape
-            unsure = unsure or esc
-        elif esc:
-            return esc
-        m = m or find.search(data, end)
-    return unsure
+        pos, key = m.end(), _JSON_KEY.match(data, m.end())
+        before = bytes(data[max(m.start() - 2, 0):m.start()])
+        if key and before[-1:] == b'"' and before != b'\\"':
+            pos, end, depth = key.end(), min(len(data), m.start() + MAX_TEMPLATE), 0
+            while part := _JSON_MARK.search(data, pos, end) if depth else _JSON_MARK.match(data, pos, end):
+                spend(budget, 1)
+                pos = part.end()
+                if part.group() == b'"':
+                    if not (text := _JSON_STRING.match(data, part.start(), end)):
+                        yield bytes(data[pos:end]).decode("unicode-escape", "replace"), TEMPLATE_TOO_LONG
+                        depth, pos = 0, end
+                        break
+                    yield _json_string(text.group()), ""
+                    pos = text.end()
+                else:
+                    depth += 1 if part.group() in b"[{" else -1
+                if depth <= 0:
+                    break
+            if depth > 0:  # not closed
+                yield "", TEMPLATE_TOO_LONG
+                pos = end
+        m = find.search(data, pos)
+
+
+def _json_string(text: bytes) -> str:
+    try:
+        return json.loads(text, strict=False)
+    except ValueError:
+        return text.decode("unicode-escape", "replace")
+
+
+def first_escape(templates, budget: list, tokens: "dict | None" = None) -> str:
+    """The first escape in templates, each read alone (template_escape) and
+    given with why it is not read whole, or ""; where none holds one, why a
+    template was not read, or ""."""
+    unread = ""
+    try:
+        for text, why in templates:
+            esc = template_escape(text, budget, tokens)
+            if esc and esc not in TEMPLATE_NOT_READ:
+                return esc
+            unread = unread or why or esc
+    except TemplateTooLong:
+        unread = unread or TEMPLATE_UNREAD
+    return unread
 
 
 def json_doc(data):
@@ -3018,12 +2745,39 @@ def json_chat_templates(doc) -> list[tuple[str, str]]:
     return out
 
 
+HDF5_SIGNATURE = b"\x89HDF\r\n\x1a\n"
+
+
+def utf8(data, encoding: str) -> bytearray:
+    """Text data as UTF-8, a part at a time, as it can be large."""
+    decoder, out, step = codecs.getincrementaldecoder(encoding)("replace"), bytearray(), 1 << 20
+    for i in range(0, len(data), step):
+        out += decoder.decode(bytes(data[i:i + step]), i + step >= len(data)).encode("utf-8", "replace")
+    return out
+
+
+def is_hdf5(size: int, at) -> bool:
+    """Whether size bytes are an HDF5 file: its signature is at the start, or
+    at 512, 1024, 2048, ... behind a block that the library skips. at(n)
+    gives the bytes from n on."""
+    n = 0
+    while n + 8 <= size:
+        if bytes(at(n)[:8]) == HDF5_SIGNATURE:
+            return True
+        n = n * 2 or 512
+    return False
+
+
 def structural(location: str, name: str, data, member: str = "") -> list[dict]:
     """Checks on non-pickle model formats; data is bytes or an mmap."""
     out = []
     where = f" (in {member})" if member else ""
     head = bytes(data[:8])
     low = name.lower()
+    if low.endswith(".json") and (encoding := json.detect_encoding(head)) not in ("utf-8", "utf-8-sig"):
+        if len(data) > MAX_BYTES:
+            return [not_scanned(location, f"{encoding} text larger than the {MAX_BYTES}-byte limit", member)]
+        data = utf8(data, encoding)
 
     def add(sev: str, msg: str, evidence: str = ""):
         f = {"detection_id": "CG-SC-001", "severity": sev, "location": location, "message": msg + where}
@@ -3033,19 +2787,20 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
             f["attributes"] = {"member": member}
         out.append(f)
 
-    is_keras_json = low.endswith(".json") and head[:1] in (b"{", b"[") and names_class(data)
-    if head == b"\x89HDF\r\n\x1a\n" or is_keras_json:
-        if lambda_layer(data):
-            add("critical", "Keras model contains a Lambda layer: arbitrary code execution when loaded", "Lambda")
-    elif head[:4] == b"GGUF":
-        meta, unread, ends, order = gguf_metadata(data)
-        esc = raw_template_escape(data, ends=ends, tokens=template_tokens([gguf_tokens(data, meta, order)]))
-        if (not esc or esc in TEMPLATE_NOT_READ) and unread >= 0 and CHAT_TEMPLATE.search(data, unread):
-            esc = TEMPLATE_AFTER_STRINGS
-        if esc:
+    # Each check stands alone: what makes a file look like one format says
+    # nothing about the loader that its name picks. Keras keeps a SavedModel's
+    # layers as JSON in keras_metadata.pb, and before TensorFlow 2.5 in
+    # saved_model.pb.
+    if (low.endswith(TF_GRAPH_EXTENSIONS) or low.endswith(".json") and names_class(data) or
+            is_hdf5(len(data), lambda n: data[n:n + 8])) and lambda_layer(data):
+        add("critical", "Keras model contains a Lambda layer: arbitrary code execution when loaded", "Lambda")
+    if head[:4] == b"GGUF":
+        (meta, templates, unread, order), budget = gguf_metadata(data), template_budget()
+        if esc := first_escape(gguf_templates(data, templates, unread, order, budget), budget,
+                               template_tokens([gguf_tokens(data, meta, order)])):
             add(*(("high", "GGUF chat template " + esc, "") if esc in TEMPLATE_NOT_READ else
                   ("critical", "GGUF chat template " + TEMPLATE_ESCAPED, esc)))
-    elif low.endswith(".onnx"):
+    if low.endswith(".onnx"):
         for m in ONNX_LOCATION.finditer(data):
             n = m.group(1)[0]
             val = bytes(data[m.end(): m.end() + n]).decode("utf-8", "replace")
@@ -3053,11 +2808,7 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
             if norm.startswith("/") or re.match(r"^[A-Za-z]:/", norm) or ".." in norm.split("/"):
                 add("high", "ONNX external data points outside the model directory (arbitrary file read)", val)
                 break
-    elif low.endswith(TF_GRAPH_EXTENSIONS):
-        # Keras keeps a SavedModel's layers as JSON in keras_metadata.pb, and
-        # before TensorFlow 2.5 in saved_model.pb.
-        if lambda_layer(data):
-            add("critical", "Keras model contains a Lambda layer: arbitrary code execution when loaded", "Lambda")
+    if low.endswith(TF_GRAPH_EXTENSIONS):
         # The operation's name is searched as text, anywhere in the file: a
         # protobuf length can be written in more than one way, so a match on
         # the field's bytes would miss a graph the loader reads the same.
@@ -3069,11 +2820,11 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
                           "the publisher chose", "ReadFile")
     # A tokenizer config's chat_template is rendered like GGUF metadata. Up to
     # MAX_TEMPLATE the JSON is decoded when it holds the key or any \u
-    # escape (the key may be escaped); past it the text is searched raw, as
-    # GGUF is, in one pass.
+    # escape (the key may be escaped); past it the key is searched for.
     if low.endswith(".json"):
         if len(data) > MAX_TEMPLATE:
-            found = [("", raw_template_escape(data, json_text=True))]
+            budget = template_budget()
+            found = [("", first_escape(large_json_templates(data, budget), budget))]
         elif CHAT_TEMPLATE.search(data) or data.find(b"\\u") >= 0:
             budget, doc = template_budget(), json_doc(data)
             found = json_chat_templates(doc)
@@ -3087,6 +2838,15 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
         for tname, esc in sorted((f for f in found if f[1]), key=lambda f: f[1] in TEMPLATE_NOT_READ)[:1]:
             add(*(("high", f"tokenizer chat template {tname}{esc}", "") if esc in TEMPLATE_NOT_READ else
                   ("critical", f"tokenizer chat template {tname}{TEMPLATE_ESCAPED}", esc)))
+    if chat_template_file(name, member):
+        if len(data) > MAX_TEMPLATE:
+            return out + [not_scanned(location, f"chat template larger than the {MAX_TEMPLATE}-byte limit", member)]
+        esc = template_escape(data, tokens=template_tokens([None] if member else sibling_tokens(location)))
+        if esc == TEMPLATE_UNREAD:
+            out.append(not_scanned(location, "chat template " + TEMPLATE_UNREAD, member))
+        elif esc:
+            add(*(("high", "chat template file " + esc, "") if esc in TEMPLATE_NOT_READ else
+                  ("critical", "chat template file " + TEMPLATE_ESCAPED, esc)))
     return out
 
 
@@ -3137,10 +2897,14 @@ def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: in
     if not data:
         return []
     head = data[:8]
+    out = []
+    if depth:  # A member or a decompressed stream; a file on disk is checked by scan_file
+        out += each_check(location, (
+            lambda: safetensors_findings(location, io.BytesIO(data), len(data), data[:HEAD_BYTES], member, name),
+            lambda: structural(location, name, data, member)), member)
     kind = unread_archive(head)
     if kind:
-        return [not_scanned(location, f"{kind} archive format is not read", member)]
-    out = []  # not-scanned records; the checks below still run
+        return out + [not_scanned(location, f"{kind} archive format is not read", member)]
     is_zip = head[:4] in (b"PK\x03\x04", b"PK\x05\x06") or (name.lower().endswith((".zip", ".pt", ".pth", ".keras", ".npz", ".ckpt"))
                                                             and zipfile.is_zipfile(io.BytesIO(data)))
     is_tar = len(data) > 262 and data[257:262] == b"ustar"
@@ -3148,7 +2912,7 @@ def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: in
         if is_zip:
             try:
                 with zipfile.ZipFile(io.BytesIO(data)) as z:
-                    return scan_zip(location, name, z, depth, member)
+                    return out + scan_zip(location, name, z, depth, member)
             except Exception as exc:
                 out.append(not_scanned(location, f"zip archive could not be opened ({type(exc).__name__})", member))
         if is_tar:
@@ -3168,8 +2932,6 @@ def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: in
             return out + scan_bytes(location, bare, inner, legacy_ok or model_ext(name), depth + 1, member)
     elif is_zip or is_tar or unwrap(data)[0] is not None:
         out.append(not_scanned(location, f"archive or compressed stream nested more than {MAX_DEPTH} levels deep", member))
-    if depth:  # A member or a decompressed stream; a file on disk is checked by scan_file
-        out += safetensors_findings(location, io.BytesIO(data), len(data), data[:HEAD_BYTES], member, name)
     if head[:6] == b"\x93NUMPY" and len(data) > 12:
         major = data[6]
         hlen = int.from_bytes(data[8:10], "little") if major == 1 else int.from_bytes(data[8:12], "little")
@@ -3182,7 +2944,7 @@ def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: in
         return out + findings_for(location, data, strict=core_ext(name), member=member, named_only=raw, depth=depth)
     if legacy_ok and head[:1] in START_OPS:  # a legacy pickle can start with any of them
         out += findings_for(location, data, strict=False, member=member, named_only=True, depth=depth)
-    return out + structural(location, name, data, member)
+    return out
 
 
 HEAD_BYTES = 512  # read from a member too large to scan, to tell code from raw data
@@ -3235,8 +2997,9 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
         except Exception as exc:  # CRC mismatch, bad compression, unsupported method
             out.append(not_scanned(location, f"archive member could not be read ({type(exc).__name__})", inner))
             continue
-        out += scan_bytes(location, info.filename, data, legacy or model_ext(info.filename), depth + 1, inner,
-                          raw=info.filename in tensors)
+        out += each_check(location, [lambda: scan_bytes(
+            location, info.filename, data, legacy or model_ext(info.filename), depth + 1, inner,
+            raw=info.filename in tensors)], inner)
     return out + shipped_in_archive(location, [i.filename for i in infos[:MAX_MEMBERS] if not i.is_dir()], member, out)
 
 
@@ -3273,7 +3036,9 @@ def scan_tar(location: str, name: str, t: tarfile.TarFile, depth: int, member: s
             f = t.extractfile(info)  # reads bytes only; nothing is written to disk
             if f is None:
                 continue
-            out += scan_bytes(location, info.name, f.read(), legacy or model_ext(info.name), depth + 1, inner)
+            data = f.read()
+            out += each_check(location, [lambda: scan_bytes(
+                location, info.name, data, legacy or model_ext(info.name), depth + 1, inner)], inner)
     except Exception as exc:  # truncated or corrupt: the rest of the archive is unread
         out.append(not_scanned(location, f"tar archive could not be read to the end ({type(exc).__name__})", member))
     return out + shipped_in_archive(location, names, member, out)
@@ -3362,16 +3127,19 @@ def safetensors_findings(path: str, f, size: int, head: bytes, member: str = "",
     return [rec]
 
 
-def chat_template_file(path: str) -> bool:
-    """Whether a .jinja file is a chat template (B329): transformers writes
+def chat_template_file(path: str, member: str = "") -> bool:
+    """Whether a .jinja file is a chat template: transformers writes
     chat_template.jinja and additional_chat_templates/*.jinja, and a .jinja
-    next to tokenizer files or weights is one too."""
+    next to tokenizer files or weights is one too, but for a member of an
+    archive, beside which nothing is looked up."""
     low = path.lower()
     if not low.endswith(".jinja"):
         return False
     d = os.path.dirname(path)
     if os.path.basename(low) == "chat_template.jinja" or os.path.basename(d) == "additional_chat_templates":
         return True
+    if member:
+        return False
     try:
         names = os.listdir(d or ".")
     except OSError:
@@ -3386,17 +3154,35 @@ def scan_file(path: str) -> list[dict]:
         return []
     if not stat.S_ISREG(st.st_mode) or st.st_size == 0:
         return []
-    legacy_ok = model_ext(path)
-    try:
+    low, legacy_ok = path.lower(), model_ext(path)
+
+    def scan_open() -> list[dict]:
         with open(path, "rb") as f:
             head = f.read(512)
-            return safetensors_findings(path, f, st.st_size, head) + scan_open_file(path, f, head, st.st_size, legacy_ok)
-    except OSError as exc:
-        return [not_scanned(path, f"could not be read ({exc.strerror or type(exc).__name__})")]
+            # Whatever else its first bytes look like: a loader that skips
+            # what it does not know reads the file all the same.
+            structured = head[:4] == b"GGUF" or low.endswith((".onnx", ".json") + TF_GRAPH_EXTENSIONS) or \
+                chat_template_file(path) or is_hdf5(st.st_size, lambda n: (f.seek(n), f.read(8))[1])
+
+            def structure() -> list[dict]:
+                # Any size: a Keras config padded past a cap would otherwise
+                # be skipped. Large JSON without "class_name" (tokenizers)
+                # costs two literal searches ("class_name", "chat_template"),
+                # each about half a second per GiB.
+                with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:  # mapped, not read: any size
+                    return structural(path, path, m)
+
+            return each_check(path, [
+                lambda: safetensors_findings(path, f, st.st_size, head),
+                *([structure] if structured else []),
+                lambda: scan_open_file(path, f, head, st.st_size, legacy_ok, structured)])
+
+    return each_check(path, [scan_open])
 
 
-def scan_open_file(path: str, f, head: bytes, size: int, legacy_ok: bool) -> list[dict]:
-    """scan_file's checks on an open regular file; head is its first 512 bytes."""
+def scan_open_file(path: str, f, head: bytes, size: int, legacy_ok: bool, structured: bool) -> list[dict]:
+    """scan_file's other checks on an open regular file. head is its first
+    512 bytes; structured says that structural has read it."""
     # Archives are opened from disk and read member by member (each
     # bounded), so the size of the file does not matter.
     if head[:4] in (b"PK\x03\x04", b"PK\x05\x06") or (legacy_ok and zipfile.is_zipfile(path)):
@@ -3420,25 +3206,8 @@ def scan_open_file(path: str, f, head: bytes, size: int, legacy_ok: bool) -> lis
             return [not_scanned(path, f"larger than the {MAX_BYTES}-byte limit for content read into memory")]
         f.seek(0)
         return scan_bytes(path, path, f.read(), legacy_ok)
-    if head[:8] == b"\x89HDF\r\n\x1a\n" or head[:4] == b"GGUF" or path.lower().endswith((".onnx", ".json") + TF_GRAPH_EXTENSIONS):
-        # Any size: a Keras config padded past a cap would otherwise
-        # be skipped. Large JSON without "class_name" (tokenizers)
-        # costs two literal searches ("class_name", "chat_template"),
-        # each about half a second per GiB.
-        with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:  # mapped, not read: any size
-            return structural(path, path, m)
-    if chat_template_file(path):
-        if size > MAX_TEMPLATE:
-            return [not_scanned(path, f"chat template larger than the {MAX_TEMPLATE}-byte limit")]
-        f.seek(0)
-        esc = template_escape(f.read(), tokens=template_tokens(sibling_tokens(path)))
-        if esc == TEMPLATE_UNREAD:
-            return [not_scanned(path, "chat template " + TEMPLATE_UNREAD)]
-        if esc == TEMPLATE_UNSURE:
-            return [{"detection_id": "CG-SC-001", "severity": "high", "location": path,
-                     "message": "chat template file " + TEMPLATE_UNSURE}]
-        return [{"detection_id": "CG-SC-001", "severity": "critical", "location": path, "evidence": esc[:120],
-                 "message": "chat template file " + TEMPLATE_ESCAPED}] if esc else []
+    if structured:
+        return []
     if legacy_ok and head[:1] in START_OPS:  # walked in place, so large weights cost no memory
         with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
             return findings_for(path, m, strict=False, named_only=True)

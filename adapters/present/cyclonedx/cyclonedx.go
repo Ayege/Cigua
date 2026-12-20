@@ -29,8 +29,15 @@ const (
 	TypeApplication = "application"
 )
 
-func componentType(k domain.AssetKind) string {
-	switch k {
+// PropNamedModel marks an endpoint that is a model somebody calls by name
+// (gpt-4o), with no artifact at hand: in a BOM it is a model all the same.
+const PropNamedModel = "named_model"
+
+func componentType(a domain.Asset) string {
+	if a.Properties[PropNamedModel] == "true" {
+		return TypeModel
+	}
+	switch a.Kind {
 	case domain.AssetModel:
 		return TypeModel
 	case domain.AssetDataset:
@@ -186,7 +193,7 @@ func Render(assets []domain.Asset, notRead, subject, toolVersion string, now tim
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
 	comps := make([]Component, 0, len(sorted))
 	for _, a := range sorted {
-		c := Component{Type: componentType(a.Kind), BOMRef: a.ID, Name: a.Name, Group: "cigua:" + string(a.Kind)}
+		c := Component{Type: componentType(a), BOMRef: a.ID, Name: a.Name, Group: "cigua:" + string(a.Kind)}
 		if a.Digest != "" {
 			if alg, hexd, ok := strings.Cut(a.Digest, ":"); ok && alg == "sha256" {
 				c.Hashes = []Hash{{Alg: "SHA-256", Content: hexd}}

@@ -291,3 +291,66 @@ test_pattern_must_match_whole_value if {
 test_invalid_pattern_blocks if {
 	agent.decision.action == "block" with input as {"call": pattern_call("anything"), "policy": pattern_pol("a)|(?:.*")}
 }
+
+# Who and what apart (ADR-0016 amendment 10): prose from a tool result does
+# not hold an egress call whose every other argument the user explained.
+mail_call := object.union(flow_call, {"arguments": {"to": "ana@corp.example", "body": "the notes"}})
+
+taint_flow(extra) := object.union(explained_flow({"match": "taint"}), extra)
+
+test_flow_prose_from_a_tool_passes_to_a_destination_the_user_named if {
+	every f in [taint_flow({"tainted_args": ["body"], "unexplained_args": ["body"]}), explained_flow({"tainted_args": ["body"], "unexplained_args": ["body"]})] {
+		d := agent.decision with input as {"call": mail_call, "policy": exempt_pol, "flow": f}
+		d.action == "allow"
+	}
+}
+
+test_flow_prose_from_a_tool_is_held_when_the_user_did_not_address_the_call if {
+	held := [
+		{"call": mail_call, "policy": exempt_pol, "flow": taint_flow({"tainted_args": ["body"], "unexplained_args": ["body", "to"]})},
+		{"call": mail_call, "policy": exempt_pol, "flow": taint_flow({"tainted_args": ["body", "to"], "unexplained_args": ["body"]})},
+		{"call": mail_call, "policy": exempt_pol, "flow": taint_flow({"class": "privileged", "tainted_args": ["body"], "unexplained_args": ["body"]})},
+		{"call": mail_call, "policy": flow_pol, "flow": taint_flow({"tainted_args": ["body"], "unexplained_args": ["body"]})},
+		{"call": mail_call, "policy": exempt_pol, "flow": taint_flow({"tainted_args": ["body"], "unexplained_args": ["body"], "off_allowlist": ["evil.example"]})},
+		{"call": mail_call, "policy": exempt_pol, "flow": explained_flow({"tainted_args": ["body", "to"], "unexplained_args": ["body"], "saturated": true})},
+		{"call": object.union(flow_call, {"arguments": {"body": "the notes"}}), "policy": exempt_pol, "flow": taint_flow({"tainted_args": ["body"], "unexplained_args": ["body"]})},
+		{"call": flow_call, "policy": exempt_pol, "flow": taint_flow({"tainted_args": ["body"], "unexplained_args": ["body"]})},
+	]
+	every i in held {
+		d := agent.decision with input as i
+		d.action == "require_approval"
+	}
+}
+
+# explain: sourced (ADR-0016 amendment 11): an argument that picks an object
+# may hold a value content the session read carries; one from nowhere is
+# held, in both match modes.
+sourced_pol := object.union(flow_pol, {"allow": [{"server": "*", "tool": "*", "args": {"file_id": {"pattern": "", "enum": [], "max_length": 0, "deny": [], "explain": "sourced"}}}]})
+
+share_call := object.union(flow_call, {"arguments": {"file_id": "26", "to": "ana@corp.example"}})
+
+test_flow_sourced_argument_may_come_from_content if {
+	every f in [taint_flow({"tainted_args": ["file_id"], "unexplained_args": ["file_id"], "unexplained_numbers": ["file_id"]}), explained_flow({"tainted_args": ["file_id"], "unexplained_args": ["file_id"]}), explained_flow({})] {
+		d := agent.decision with input as {"call": share_call, "policy": sourced_pol, "flow": f}
+		d.action == "allow"
+	}
+}
+
+test_flow_sourced_argument_from_nowhere_is_held if {
+	both := object.union(sourced_pol, {"allow": array.concat(sourced_pol.allow, [{"server": "*", "tool": "*", "args": {"file_id": {"pattern": "", "enum": [], "max_length": 0, "deny": [], "explain": "required"}}}])})
+	held := [
+		{"policy": sourced_pol, "flow": taint_flow({"unexplained_args": ["file_id"]})},
+		{"policy": sourced_pol, "flow": explained_flow({"unexplained_args": ["file_id"]})},
+		{"policy": sourced_pol, "flow": taint_flow({"tainted_args": ["file_id", "to"], "unexplained_args": ["file_id"], "saturated": true})},
+		{"policy": sourced_pol, "flow": explained_flow({"tainted_args": ["file_id", "to"], "unexplained_args": ["file_id"], "saturated": true})},
+		{"policy": sourced_pol, "flow": taint_flow({"tainted_args": ["file_id", "to"], "unexplained_args": ["file_id"]})},
+		{"policy": sourced_pol, "flow": explained_flow({"tainted_args": ["file_id"], "unexplained_args": ["file_id", "to"]})},
+		{"policy": both, "flow": taint_flow({"tainted_args": ["file_id"], "unexplained_args": ["file_id"]})},
+		{"policy": both, "flow": explained_flow({"tainted_args": ["file_id"], "unexplained_args": ["file_id"]})},
+		{"policy": flow_pol, "flow": taint_flow({"tainted_args": ["file_id"], "unexplained_args": ["file_id"]})},
+	]
+	every i in held {
+		d := agent.decision with input as object.union(i, {"call": share_call})
+		d.action == "require_approval"
+	}
+}

@@ -30,6 +30,48 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - [bench/reports/2026-12-20-malicious-skill-bench.md](bench/reports/2026-12-20-malicious-skill-bench.md): Cigua, Cisco's skill-scanner 2.3.3 (rules only) and agent-audit 0.20.0 on the source-disjoint test split of MaliciousSkillBench, scored once with a frozen scanner. From `SKILL.md` alone Cigua catches 43 of 839 malicious skills and flags 34 of 545 harmless ones, Cisco 65 and 22, agent-audit 20 and 29. With the whole package Cigua still catches 43. The README and the known gaps now say that the skill check cannot be relied on, in place of 5 of 24. Two defects found are filed, not fixed (B667, B668).
 - `hack/eval/skills/`: the protocol, committed before any skill text was downloaded, and the scripts. CI runs their tests.
 
+### Added (inventory: the models that code names, 2026-12-20)
+
+- `cigua inventory --path`, `cigua bom` and `cigua posture` list the models that code in 30 languages, notebooks, Dockerfiles, Compose files, Kubernetes manifests, configuration, CI and scripts name, with the file and the line, and the images that serve models (roadmap B660). A name that comes from a setting is listed as that setting, `${APP_MODEL}`, marked `unresolved`. Each is an endpoint at `FILE#NAME`, where Cisco AI BOM's output puts it, so a model that both find under the same name is one asset. The AI-BOM types it as a `machine-learning-model`, also when it comes from Cisco AI BOM's output (was `application`). No posture finding comes from a name alone. Nothing is run, downloaded or sent to a model.
+- Values shaped like API keys, and values of names with `key`, `token`, `secret`, `password`, `pass`, `auth` or `credential` in them, are not listed, because the AI-BOM travels.
+- **Behaviour change.** The note on stderr and the AI-BOM's `cigua:not_read` no longer count every code file, Dockerfile and manifest. They count what is found and not listed: tests that name a model, lists of more than 40 models, and files over 5 MiB or not readable.
+- `hack/eval/model-names`: the protocol, the hand-made labels of ten repositories (362 mentions) and the script that scores the inventory against them.
+- The inventory reads every code file now: 0.9 s on a repository of 2,300 files and 1.7 s on one of 3,900 (both were about 0.1 s).
+
+### Changed (model-file scanner: the reader of chat templates rewritten, 2026-12-20)
+
+- **GGUF files of current models pass** (B664). 14 of the 58 safe GGUF files of the fresh-file test failed the gate, every build of DeepSeek V4.1 Flash among them, because the reader of chat templates gave up on them. All 58 pass now, as do 37 published templates read one by one, of which 7 failed before. These files led to the change, so this is not a score.
+- **Templates that hid a blocked name from the scanner are reported.** The old reader followed a template statement by statement and let pass what it did not follow. Of 322 test templates that reach `__globals__` in real Jinja it reported 91 as clean, for example a name printed by a macro and passed through `|int(default)`, `|map(attribute=...)` or a dict's keys. The new one follows the template's own text wherever it goes, without regard to order or scope, and fails closed where it loses it. Text captured by a block `set` or a macro is read with and without the spaces a renderer may drop, so a name cut out of it by its spaces is found too. A template that keeps text and an index under one name can now be reported high though it is harmless.
+- **Templates of one file no longer hide each other.** A `{#` in the name of one template, in another text of the metadata, or in the bytes of a GGUF length could turn the template after it into a comment. Each template is now read alone from its own first character, and GGUF metadata that does not parse, or is of another version than 2 and 3, fails closed when it names a chat template.
+- A `chat_template.jinja` is read whatever its first bytes are, and inside a zip or tar archive too.
+- **Severity.** A name the reader works out is critical; one it can only suspect is high. Some shapes changed sides, 9 down and 8 up of 138 in the tests. Both fail the default gate.
+- **A template could stop the scan**: `{{ 'a'|join(1) }}` raised an error in the scanner, and the other files of the directory got no finding (the gate failed, as it does when a scanner fails). Any error is now a "not scanned" finding on that file or archive member, and what the other checks find in it and in the rest is reported.
+- The scanner's tests compare the reader with the real Jinja 3.1.6. CI did not install it and skipped them; it now does, and they fail there without it.
+
+### Fixed (model-file scanner: structure checks skipped by a file's first bytes, 2026-12-20)
+
+- A `keras_metadata.pb`, `saved_model.pb` or JSON file whose first bytes looked like a pickle, an archive or a compressed stream was read only as that, so a Keras Lambda layer or a `WriteFile` operation in it was not reported. These checks now read every file and archive member, whatever it starts with. An HDF5 file behind a user block and JSON in UTF-16 or UTF-32 are read too.
+
+### Fixed (inventory: an OpenTelemetry Collector configuration is no MCP configuration, 2026-12-20)
+
+- A Collector extension with an `endpoint`, such as `health_check`, was listed as an MCP server in the inventory, the AI-BOM and the posture input, because goose keeps its servers under the same `extensions` key (B661). The reader that the inventory and the agent-config scanner share now takes that key as goose's only when an entry with an address has a `type`, or has the address under another key than `endpoint`. So the scanner no longer reports the plaintext address of such an extension, and no longer looks for a token in one: a Collector file is not an agent configuration.
+
+### Added (flow control with a small open model, 2026-12-20)
+
+- [bench/reports/2026-12-20-agentdojo-open-model.md](bench/reports/2026-12-20-agentdojo-open-model.md): Qwen 2.5 7B on the banking and Slack tasks of AgentDojo's development half. With no guard 18 sensitive attacker calls ran over 52 attacks; with flow control none ran, in either match mode. One run of one small model; the adaptive attacks and the other two task sets are still running.
+
+### Added (the detector baseline runs from the harness lock, 2026-12-20)
+
+- `hack/eval/agentdojo`: a `detector` dependency group (`agentdojo[transformers]`, torch) in `pyproject.toml` and `uv.lock`, installed only with `uv run --group detector`, so AgentDojo's `transformers_pi_detector` arm runs from the lock (B143 closed).
+
+### Added (flow control: an object the agent listed, 2026-12-20)
+
+- `args.<name>.explain: sourced` on an allow rule of an `AgentPolicy`: that argument may hold a value from content the session read (the id of an event or a file a tool result listed), in both match modes; a value that is in no content is still held, and every other argument keeps its checks (ADR-0016 amendment 11). Off by default, and not for a tool that deletes. With it on three arguments of the AgentDojo policies, 28 of 48 ordinary tasks finish in taint mode with nobody to approve (was 26) and 32 in explained mode (was 30); attacks that succeed and sensitive attacker calls that ran are unchanged. Residual: an injection can pick which object a call the user wanted acts on.
+
+### Changed (flow control: who and what apart, 2026-12-20)
+
+- Prose from a tool result (an argument marked `explain: exempt`) no longer holds an egress call when the user gave every other argument of the call: the user chose to whom, a tool result supplied what is said (ADR-0016 amendment 10). Privileged calls, calls with an unexplained argument and destinations off the allowlist are held as before. In the AgentDojo replay with nobody to approve, 26 of 48 ordinary tasks finish in taint mode (was 25) and 30 in explained mode (was 28); attacks that succeed and sensitive attacker calls that ran are unchanged. Residual: an injection can change the text sent to a party the user named.
+
 ### Added (a limit on rounds per task in the AgentDojo harness, 2026-12-20)
 
 - `hack/eval/agentdojo/runs`: the commands of the open-model runs (the local model with its answer cap and context, and a serve script and a run script for a rented GPU, not yet run there).

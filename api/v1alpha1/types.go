@@ -405,8 +405,11 @@ type ArgConstraint struct {
 	// to it. A number is never exempt. Explain: required makes taint mode
 	// hold this argument too when, after untrusted content, no user input,
 	// trusted instruction or policy constant explains its value (a computed
-	// amount, date or target); it wins over exempt (ADR-0016).
-	// +kubebuilder:validation:Enum=exempt;required
+	// amount, date or target); it wins over exempt (ADR-0016). Explain:
+	// sourced lets an argument that picks an object (a file id, an event
+	// id) hold a value from content the session read, and holds one that
+	// is in no content; not for a tool that deletes.
+	// +kubebuilder:validation:Enum=exempt;required;sourced
 	Explain string `json:"explain,omitempty"`
 }
 

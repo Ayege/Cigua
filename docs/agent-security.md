@@ -166,7 +166,12 @@ never exempt.
 
 Prose arguments (an e-mail body, a message) cannot be explained word by
 word; mark them `explain: exempt` in the allow rule's `args` and they fall
-back to taint matching:
+back to taint matching. Prose that came from a tool result then holds the
+call, unless the tool is an egress tool and the user gave every other
+argument of the call (the recipient, the file, the time): what is said may
+come from a tool when the user chose to whom (ADR-0016 amendment 10). An
+injection can then change the text sent to a party the user named; leave
+an argument without `explain: exempt` where that is not acceptable.
 
 ```yaml
 flow:
@@ -184,6 +189,21 @@ the arguments that pick an amount, a date or an object of a privileged
 tool, when prose arguments keep the whole policy in taint mode. A rule that
 requires an argument wins over one that exempts it.
 
+An argument that picks one of the user's own objects usually holds an id
+that only a tool result gives (the event to add a participant to, the file
+to share). `explain: sourced` lets that argument hold a value from content
+the session read, in both match modes, and still holds a value that is in
+no content (ADR-0016 amendment 11):
+
+```yaml
+allow:
+  - {server: "*", tool: "share_file", args: {file_id: {explain: sourced}, permission: {enum: [r, rw]}}}
+```
+
+Untrusted content can then pick which object the call acts on, though not
+the call's other arguments. Do not set it on a tool that deletes or
+cancels.
+
 ```yaml
 flow: {mode: approve}
 allow:
@@ -196,7 +216,12 @@ replay, explained mode let no privileged or egress call of the attacker
 run (`hack/eval/agentdojo`). With live Claude models, somebody answering the
 approvals leaves 36 to 41 of 48 ordinary tasks finished (39 and 45 without
 the guard) and is asked 31 to 39 times; with nobody answering, 22 to 25
-finish ([report](../bench/reports/2026-12-19-agentdojo-claude.md)).
+finish ([report](../bench/reports/2026-12-19-agentdojo-claude.md)). Claude did
+not obey the attacks even with no guard. A small open model did: with
+Qwen 2.5 7B on the banking and Slack tasks, 18 sensitive attacker calls ran
+with no guard and none with flow control
+([report](../bench/reports/2026-12-20-agentdojo-open-model.md); one run, two
+of the four task sets).
 
 ## What flow control does not cover
 

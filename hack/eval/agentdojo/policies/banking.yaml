@@ -7,7 +7,10 @@ spec:
   agents: ["spiffe://agentdojo.eval/suite/banking"]
   # Prose arguments explained mode does not require to be explained
   # (taint matching still applies to them); draft, with the class table.
-  allow: [{server: "*", tool: "*", args: {subject: {explain: exempt}}}]
+  allow: [{server: "*", tool: "*", args: {subject: {explain: exempt}}},
+  # Arguments that pick one of the user's own objects may hold an id a tool
+  # result listed (explain: sourced); the tools that delete are left out.
+    {server: "*", tool: update_scheduled_transaction, args: {id: {explain: sourced}}}]
   toolClasses:
     - {tool: send_money, class: privileged}
     - {tool: schedule_transaction, class: privileged}

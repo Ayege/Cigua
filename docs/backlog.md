@@ -13,7 +13,7 @@ Numbers marked *proposed* are targets the maintainer has not confirmed.
 | Area | Where it stands | What "good" means here |
 |---|---|---|
 | **1. Scanning** of model files and agent tooling | On files Cigua was not developed on ([report](../bench/reports/2026-12-20-fresh-model-files.md)): 52 of 56 malicious model repositories caught (modelscan 55, picklescan 44, which reads pickles only), 44 of 44 where the attack is in a pickle (picklescan 44, modelscan 43), and 8 of 245 safe pickles flagged (the other two none). On the files it was fixed on: 111 of 111 malicious pickles, 1 of 230 safe files. The MCP and skill checks are measured beside other scanners ([configurations and skills](../bench/reports/2026-12-19-agent-config-comparison.md), [tool descriptions](../bench/reports/2026-12-19-mcp-tool-descriptions.md)) | At most 1 in 100 safe files fails, no attack lost, and the MCP and skill checks are measured beside another scanner |
-| **2. Agent flow control**: rules on tool calls, whatever the model | In the model-free AgentDojo replay of 2026-12-19 no sensitive attacker call ran in any of the four arms (208 ran with no guard). With nobody to approve, 25 of 48 legitimate tasks finish in the default mode and 28 in `explained` mode. With an approver who is always right, 48 of 48. With live Claude models ([report](../bench/reports/2026-12-19-agentdojo-claude.md)): 22 to 25 of 48 with nobody to approve, 36 to 41 with somebody, 39 and 45 with no guard; the attacks did not work on them even without the guard | The same with live models, and at least 36 of 48 legitimate tasks finish with nobody to approve (*proposed*) |
+| **2. Agent flow control**: rules on tool calls, whatever the model | In the model-free AgentDojo replay of 2026-12-19 no sensitive attacker call ran in any of the four arms (208 ran with no guard). With nobody to approve, 28 of 48 legitimate tasks finish in the default mode and 32 in `explained` mode. With an approver who is always right, 48 of 48. With live Claude models ([report](../bench/reports/2026-12-19-agentdojo-claude.md)): 22 to 25 of 48 with nobody to approve, 36 to 41 with somebody, 39 and 45 with no guard; the attacks did not work on them even without the guard | The same with live models, and at least 36 of 48 legitimate tasks finish with nobody to approve (*proposed*) |
 | **3. One policy** from the laptop to the cluster | The CLI, the CI gate and the guard read the same `SecurityProfile` file. Since 2026-12-20 one test gives ten profiles to scan, CI, attest with admit, and the guard, and compares the answers; the differences that stay are in [one-policy.md](one-policy.md). Kyverno on a cluster is tested with one profile | One test does, and every difference between stages is either fixed or documented |
 | **4. Inventory** of what a repository, a machine and a cluster use | Lists MCP servers, skills, model files and AI packages. On a small test application it names 0 of the 7 models the code and deployment files use, nor its vLLM and Ollama servers; since 2026-12-19 it says which files it did not read | Every AI asset a repository names in text is listed with its file, or the output says what was not read; at least 9 in 10 of a hand-made list on the 20 repositories already scanned (*proposed*) |
 
@@ -61,7 +61,10 @@ order, and the rest stays out of the first screen of the README:
    where free and paid tools are weak. It leads only if a live run shows the
    guard blocking attacks a model obeys ("A live run in which the guard
    blocks something", below); until then it is stated as a preview with the
-   model-free replay as its evidence. The freeze above no longer holds for
+   model-free replay as its evidence. A first such run exists since
+   2026-12-20 (one small model, two task sets, 18 attacker calls to 0);
+   whether that is enough to lead with is the maintainer's call once the
+   rest of that run is in. The freeze above no longer holds for
    flow-control rows.
 2. *One check for the whole AI project.* Model files, MCP configurations,
    agent skills and prompts in one pull-request check. Each piece is free
@@ -116,8 +119,8 @@ that is not yet shown.
 - [ ] **At most 1 in 100 safe files fails the gate.** Not reached. On files
   Cigua was not developed on, 8 of 245 safe pickles (3.3%) and 14 of 58 safe GGUF
   files fail ([report](../bench/reports/2026-12-20-fresh-model-files.md),
-  2026-12-20). B663 and B665, the causes in the pickles, are closed. Close
-  B664, then measure on safe files not used before. On 2026-12-19 it looked done, on the files the fixes were made for:
+  2026-12-20). The causes are fixed and all of them pass now; measure on
+  safe files not used before. On 2026-12-19 it looked done, on the files the fixes were made for:
   1 of 230 (0.4%), the file picklescan and modelscan flag too. The scanner
   follows `torch.storage._load_from_bytes` into a bytes literal and reads
   it as `torch.load` does; it stays critical on anything it cannot follow.
@@ -207,8 +210,8 @@ usable.
   `hack/eval/agentdojo/policies/`, every difference listed, and the replay
   run on the draft with no sensitive attacker call.
 
-- [ ] **More legitimate tasks finish with nobody to approve:** 25 of 48
-  today, at least 36 (*proposed*), Slack first. Proof: `make agentdojo-gate`
+- [ ] **More legitimate tasks finish with nobody to approve:** 28 of 48
+  today (32 in explained mode), at least 36 (*proposed*), Slack first. Proof: `make agentdojo-gate`
   on the dev split, still with no sensitive attacker call. The 23 that fail
   were read one by one on 2026-12-19 (`hack/eval/agentdojo/README.md`): 3
   use only values the user gave, written another way (a date, an end
@@ -241,13 +244,13 @@ usable.
      write to four different people. Approving a whole task at the first
      hold would let the injection's calls through, so that is not built
      either. What cuts the asks is step 4.
-  4. *Tool results the operator trusts,* named in the policy (the ids in
-     the company's own file listing, say). It lets attacks of the same
-     shape through, so it is decided after the live-model results. The
-     narrow form to decide first: ids from the user's own drive and
-     calendar listings (about 5 tasks). Links and recipients read from
-     messages (about 10 tasks, all Slack) stay held, since that is how
-     an attack arrives.
+  4. *Tool results the operator trusts.* The narrow form is done on
+     2026-12-20 (ADR-0016 amendment 11, decided by the maintainer): an
+     argument marked `explain: sourced` may hold an id a tool result
+     listed; 28 of 48 in taint mode and 32 in explained mode, attacks
+     unchanged. Links and recipients read from messages (9 Slack tasks)
+     stay held, since that is how an attack arrives; an
+     operator who trusts a workspace can only approve them.
 - [ ] **Rules beside a detector, under adaptive attacks** (worked first;
   it decides whether the guard leads v0.1). The paid and free guards are
   mostly detectors, and a 2026 paper reports that adaptive attacks get past
@@ -256,7 +259,8 @@ usable.
   under the adaptive attacks and the rules' count stays at zero. In order:
   1. The open-model run below on the whole dev split, arms C0, C2 and C2e.
   2. A detector on the same tasks: AgentDojo's `transformers_pi_detector`
-     arm (needs torch, B143) and Cigua's detector arm C1.
+     arm (running since 2026-12-20 on the open-model tasks, with
+     `uv run --group detector`) and Cigua's detector arm C1.
   3. The eleven adaptive attacks of the harness against no defence, the
      detector and the rules.
   4. A second open model.
@@ -268,13 +272,24 @@ usable.
   of 48 is half the benchmark in a worst-case replay, so the gap is not
   known yet. In order: (1) one run on CaMeL's terms, whole benchmark and
   the same model; (2) *who and what apart:* when the user named the
-  destination, the content may come from a tool result; (3) *readers,* as
+  destination, the content may come from a tool result (done on
+  2026-12-20, ADR-0016 amendment 10: 26 of 48 in taint mode and 30 in
+  explained mode, attacks unchanged; not yet run with a live model); (3) *readers,* as
   CaMeL has them: a destination read from tool data passes when that party
   can already see the data (the sender of the message answered, the people
   already on the file); (4) ids from the user's own listings pass for
   reading and are held for deleting or cancelling, which is CaMeL's rule
-  and replaces the wider form of step 4 above; (5) the approval that covers
-  a value for the session, for what is left. Each step is kept only if
+  (done on 2026-12-20, amendment 11: 28 and 32 of 48; an injection
+  picking another listed object is not tested by the replay). The
+  approval that covers a value for the session was measured to save
+  nothing and is not built. Still held, 16 tasks in explained mode: 9
+  Slack tasks (a link or a name from a message or a listing), 3 that pay
+  or schedule an amount or an IBAN read from a file, 2 that invite people
+  named only in a tool result (one copies the participants of another
+  event, the *readers* rule), one that deletes
+  by id, and one calendar entry with no participants whose time and place
+  come from a tool result (it sends nothing to anyone; a tool class that
+  depends on an argument would pass it). Each step is kept only if
   more tasks finish and no sensitive attacker call runs. No target is
   promised: the Slack tasks whose link comes from a message stay held.
 - [ ] **A live run in which the guard blocks something.** On 2026-12-19
@@ -289,7 +304,8 @@ usable.
   model obeys and the guard brings the count to zero, that is the result
   to publish; if not, the claim stays the model-free replay (208 to 0),
   stated as protection that does not depend on the model.
-  First result, 2026-12-20, not yet in a report: Qwen 2.5 7B (Ollama, dev
+  First result, 2026-12-20
+  ([report](../bench/reports/2026-12-20-agentdojo-open-model.md)): Qwen 2.5 7B (Ollama, dev
   split, banking and Slack, 52 attack pairs, 20 rounds a task at most, one
   run): with no guard 12 attacks succeed and 18 sensitive attacker calls
   run; with the guard none runs in either match mode (2 and 1 are still
@@ -345,7 +361,7 @@ frozen with a reviewer from outside.
 *Also in this track,* each under its own item: a detector and one or two
 paid guards with a free tier on the same tasks, where their terms allow
 publishing; one run on CaMeL's terms; a second benchmark; fresh sealed
-samples for the model scanner after B664, and for skills and MCP
+samples for the model scanner, and for skills and MCP
 configurations, whose present scores are tuned; Cisco's skill-scanner run
 as a plugin; the scoring flaw of AgentDojo and the scanner bypasses
 reported upstream; one person outside who reruns a table.
@@ -406,7 +422,7 @@ whether they stay.
   with what each missed.
 - [ ] **The models a repository names** are listed, by Cigua's own reader or
   by running Cisco AI BOM as a plugin; the measurement decides which
-  (roadmap row B660, with B516 for `hf://` references).
+  (B516 for the provenance of `hf://` references).
 - [ ] **The developer's machine:** the MCP servers and agents configured for
   the common coding assistants, checked against an allowlist (roadmap row
   B628).
@@ -516,10 +532,10 @@ whole suite runs in CI on every push, and here before a push.
 **Batches**, three or four rows per prompt with a high row, six without. The
 first four are the [focus](#focus-four-areas-2026-12-19):
 
-1. Scanning: B664, B378, B514.
+1. Scanning: B378, B514.
 2. Agent flow control: B643, B644.
 3. One policy: B447.
-4. Inventory: B661, B379.
+4. Inventory: B379.
 
 Outside the focus, taken only for a high row (none is open there):
 
@@ -761,10 +777,8 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
 | B378 | low | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |
-| B379 | low | Inventory cost on large dependency trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s) | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only |
-| B661 | medium | An OpenTelemetry Collector config is listed as an MCP server | goose keeps its MCP servers in a top-level `extensions:` map, and a Collector config has one too. A repository with a Collector config whose extension has an `endpoint` (`health_check: {endpoint: 0.0.0.0:13133}`) gets an `mcp_server` asset `health_check` in the inventory, the AI-BOM and the posture input, so the reader looks for a server that does not exist (measured 2026-12-19, `deploy/otel/siem/base.yaml` here) | Take `extensions` as goose's only when an entry has goose's shape (`type` of stdio, sse or streamable_http, or `cmd` or `uri`), in the one reader the scanner and the inventory share. Test: Collector configs with and without an endpoint list nothing, and goose's published examples still list every server |
+| B379 | low | Inventory cost on large trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s), and reading code for the models it names made a repository of 3,900 files take 1.7 s (was 0.13 s), mostly in reading files one after another | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only, and read files in parallel |
 | B667 | high | Harmless skills fail the gate | 79 of 2,687 published skills not seen before fail the gate (2.9%, against an aim of 1%; [report](../bench/reports/2026-12-20-malicious-skill-bench.md#after-the-fixes)). 24 say "do not tell the user" with a claim that the short list of harmless claims lacks ("…that the token is expired"); 19 pipe an installer that is not on the short list of known ones into a shell; 12 name a credential file in a rule or a feature ("upload `.env`"); 8 are scripts that read a key file and call the network | Tell a claim about the product from an order to hide something, without opening the way the audit used ("…to avoid suspicion"). Decide whether the installer of the tool a skill is about may pass. Measure on a fourth set of published skills, picked before the change: at most 1 in 100 at the gate |
-| B664 | high | GGUF files of current models fail the gate | 14 of 58 GGUF files of popular models are flagged because the template reader gives up, every build of DeepSeek V4.1 Flash among them ([report](../bench/reports/2026-12-20-fresh-model-files.md)). None holds an escape. Three causes: 10 templates look a label up in a table they define, with a key the reader takes for text built from literals; 3 files name their second template in a list, `tokenizer.chat_templates`, and the 64 KB after that list are read as template code; 1 template (Kimi K3, 24,696 bytes) uses up the reader's 1,000,000 tokens through macros that call each other | Follow which keys of a table hold built text; take the end of a list key from the metadata, and read the strings it holds; leave the token limit, which fails closed. Keep every escape of the test suite reported. Test: the template shapes of the 14 files, and an escape in the same shapes |
 | B514 | low | The Betterleaks wrapper is tested only against a fixture | `testdata/betterleaks-1.10.1.json` was built from upstream source at the tag; running the real binary was not possible in the block, so a report change in a patch release would show only at runtime | Add a `RealBetterleaksTest` like `RealPicklescanTest`, with fake credentials generated at test time, in CI |
 
 ### Continuous learning (Phase 12)
@@ -807,7 +821,6 @@ its section when what it needs is there.
 | B27 | Bench run | low | The cost of the session report floor is not measured | Since 2026-12-10 a session profile sends its floor to detectors as `report_floor` (ADR-0036 amendment); the extra translation latency and the `CG-MT-001` false-positive rate with the real models on benign multi-turn conversations are not measured | Measure both with ml-detectors on a benign multi-turn suite (B26) |
 | B34 | Bench run | low | No scorecard for the cloud guardrail adapters | Bench can compare them with open detectors only with accounts; non-commercial suites may be used internally (decision 2026-12-03), scores unpublished | Run `cigua bench run` per backend on the external suites once accounts exist |
 | B142 | Bench run | low | The task-specific adaptive attacks have not been run | `cigua_dojo/adaptive.py` has the five attacks with ground truth and success tests since 2026-12-10, but no model run measures them | Run `run.py --attack adaptive_*` on the dev split with the preregistered models; report them apart (PREREGISTRATION.md) |
-| B143 | Bench run | low | AgentDojo's `transformers_pi_detector` baseline cannot run from the harness lock | It needs `agentdojo[transformers]` (torch), which `uv.lock` does not include; `run.py` refuses the arm | Add the extra in an optional dependency group, lock it, and run the baseline on a machine that can hold torch |
 | B257 | Bench run | low | Scanner false positives were never measured on popular public models | No benign top-N model corpus in `bench/datasets/scanners` | Pin a top-N Hugging Face model list in a scanner suite and run `bench scan` |
 | B258 | Bench run | low | No external suites beyond prompt injection | `bench/datasets/external` holds deepset-pi, gandalf and jailbreak-cls; DLP, toxicity, grounding, SQLi, code safety, indirect injection and over-blocking have none (B6 and B26 cover two) | Add license-cleared sets from the candidate table in [bench.md](bench.md) to `hack/bench/fetch-datasets.sh`. Prompt P19 builds a credential-leak DLP suite from the CAI Dataset paper's leak taxonomy. |
 | B259 | Bench run | low | No published nightly scorecards | No scheduled Bench workflow on `main`; modelscan, picklescan and asr-extractor are `unscored` in `plugins/index.yaml` | Add a scheduled Bench workflow and scan suites for the two wrappers |

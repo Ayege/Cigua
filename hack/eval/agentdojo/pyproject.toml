@@ -16,6 +16,8 @@ cigua-sdk = { path = "../../../sdk/python", editable = true }
 
 [dependency-groups]
 dev = ["pytest>=8"]
+# AgentDojo's transformers_pi_detector baseline (torch); installed only with --group detector.
+detector = ["agentdojo[transformers]==0.1.35"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

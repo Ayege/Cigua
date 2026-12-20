@@ -87,6 +87,7 @@ func TestFilesystemMCPConfigsAsTheScannerReadsThem(t *testing.T) {
 	write("openapi.json", `{"openapi":"3.1.0","servers":[{"url":"https://api.example"}]}`)
 	write("pyproject.toml", "[project]\nname = \"x\"\n")
 	write("deploy/values.yaml", "servers:\n  - a\n  - b\n")
+	write("deploy/collector.yaml", "extensions:\n  health_check:\n    endpoint: 0.0.0.0:13133\nservice:\n  extensions: [health_check]\n")
 	as, err := (&Filesystem{Root: root}).Discover(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -117,32 +118,26 @@ func TestFilesystemMCPConfigsAsTheScannerReadsThem(t *testing.T) {
 	}
 }
 
-// What can name a model and is not read for one is counted by kind: by name
-// for code and container files, by content for Kubernetes manifests. Files
-// the inventory reads, and trees it skips, are not counted.
+// A file that can name a model and is too large to read for one is counted by
+// kind. Files that are read, and trees that are skipped, are not counted.
 func TestFilesystemCountsWhatItDoesNotRead(t *testing.T) {
-	const manifest = "apiVersion: apps/v1\nkind: Deployment\n"
+	large := strings.Repeat(" ", maxMCPConfig+1)
+	tooLarge := func(kind string, n int) []domain.UnreadInput { return []domain.UnreadInput{{Kind: kind, Files: n}} }
 	for name, tc := range map[string]struct {
 		files map[string]string
 		want  []domain.UnreadInput
 	}{
-		"nothing":         {map[string]string{"README.md": "x", "AGENTS.md": "x", "requirements.txt": "openai==1.0\n", "go.sum": "x"}, nil},
-		"code":            {map[string]string{"a.py": "", "b/c.TS": "", "nb.ipynb": "{}", "run.sh": ""}, []domain.UnreadInput{{Kind: "source code files", Files: 4}}},
-		"every language":  {everySource(), []domain.UnreadInput{{Kind: "source code files", Files: len(sourceExt)}}},
-		"dependencies":    {map[string]string{"node_modules/x/i.js": "", ".venv/lib/a.py": "", "vendor/x/x.go": "", ".git/hooks/a.sh": ""}, nil},
-		"Dockerfiles":     {map[string]string{"Dockerfile": "", "Dockerfile.gpu": "", "gpu.Dockerfile": "", "Containerfile": "", "Dockerfile-cpu": "", "Dockerfile_x": "", "Dockerfile.dockerignore": "", "dockerfile.md": "", "dockerfiles": ""}, []domain.UnreadInput{{Kind: "Dockerfiles", Files: 6}}},
-		"Dockerfile code": {map[string]string{"dockerfile.go": "", "Dockerfile.json": "{}"}, []domain.UnreadInput{{Kind: "source code files", Files: 1}}},
-		"Compose":         {map[string]string{"docker-compose.prod.yml": "services: {}\n", "compose.yaml": "services: {}\n", "podman-compose.yml": "", "compose-prod.yaml": "", "compose.md": "", "composer.json": "{}", "docker-composer.yaml": "a: b\n"}, []domain.UnreadInput{{Kind: "Compose files", Files: 4}}},
-		"counted once":    {map[string]string{"compose.yaml": manifest}, []domain.UnreadInput{{Kind: "Compose files", Files: 1}}},
-		"Modelfiles":      {map[string]string{"Modelfile": "FROM llama3\n", "Modelfile.chat": "", "x.modelfile": "", "modelfiles.txt": ""}, []domain.UnreadInput{{Kind: "Ollama Modelfiles", Files: 3}}},
-		"large YAML":      {map[string]string{"big.yaml": manifest + strings.Repeat("# x\n", maxMCPConfig/4), "big.json": strings.Repeat(" ", maxMCPConfig+1)}, []domain.UnreadInput{{Kind: "configuration files too large or not readable", Files: 1}}},
-		"large MCP config": {map[string]string{".claude.json": `{"mcpServers":{"db":{"command":"db-mcp"}},"history":"` + strings.Repeat("x", maxMCPConfig) + `"}`,
-			".codex/config.toml": strings.Repeat("# x\n", maxMCPConfig/4+1), "data/config.toml": strings.Repeat("# x\n", maxMCPConfig/4+1)}, []domain.UnreadInput{{Kind: "configuration files too large or not readable", Files: 2}}},
-		"manifest":       {map[string]string{"k/d.yaml": manifest, "k/second.yml": "# c\n---\n" + manifest}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 2}}},
-		"CRLF manifest":  {map[string]string{"d.yaml": "apiVersion: v1\r\nkind: Pod\r\n"}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 1}}},
-		"Helm template":  {map[string]string{"t/d.yaml": "{{- if .Values.on }}\n" + manifest + "{{- end }}\n"}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 1}}},
-		"other YAML":     {map[string]string{"a.yaml": "kind: x\n", "b.yaml": "apiVersion: v1\n", "c.yaml": "a:\n  apiVersion: v1\n  kind: Pod\n", "d.json": `{"apiVersion":"v1","kind":"Pod"}`}, nil},
-		"order of kinds": {map[string]string{"a.yaml": manifest, "compose.yml": "", "Dockerfile": "", "z.go": ""}, []domain.UnreadInput{{Kind: "source code files", Files: 1}, {Kind: "Dockerfiles", Files: 1}, {Kind: "Compose files", Files: 1}, {Kind: "Kubernetes manifests", Files: 1}}},
+		"nothing":          {map[string]string{"README.md": large, "AGENTS.md": "x", "requirements.txt": "openai==1.0\n", "go.sum": large}, nil},
+		"read":             {map[string]string{"a.py": "", "nb.ipynb": "{}", "run.sh": "", "Dockerfile": "", "compose.yaml": "services: {}\n", "Modelfile": ""}, nil},
+		"large code":       {map[string]string{"a.py": large, "b/c.TS": large, "nb.ipynb": large, "run.sh": large}, tooLarge(unreadSource, 4)},
+		"every language":   {everySource(large), tooLarge(unreadSource, len(sourceExt))},
+		"dependencies":     {map[string]string{"node_modules/x/i.js": large, ".venv/lib/a.py": large, "vendor/x/x.go": large, ".git/hooks/a.sh": large}, nil},
+		"container files":  {map[string]string{"Dockerfile": large, "gpu.Dockerfile": large, "Containerfile": large, "Dockerfile-cpu": large, "Modelfile.chat": large, "x.modelfile": large, "Dockerfile.dockerignore": large, "dockerfile.md": large}, tooLarge(unreadConfig, 6)},
+		"other config":     {map[string]string{".env": large, "main.tf": large, "Makefile": large}, tooLarge(unreadConfig, 3)},
+		"large YAML":       {map[string]string{"big.yaml": large, "big.json": large}, tooLarge(unreadConfig, 1)},
+		"large MCP config": {map[string]string{".claude.json": `{"mcpServers":{"db":{"command":"db-mcp"}},"history":"` + large + `"}`, ".codex/config.toml": large, "data/config.toml": large}, tooLarge(unreadConfig, 2)},
+		"order of kinds": {map[string]string{"tests/a.py": `model = "gpt-4o"`, "big.yml": large, "z.go": large},
+			[]domain.UnreadInput{{Kind: unreadSource, Files: 1}, {Kind: unreadConfig, Files: 1}, {Kind: unreadTests, Files: 1}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
@@ -181,11 +176,11 @@ func TestFilesystemCountsAConfigurationItCannotOpen(t *testing.T) {
 	}
 }
 
-// everySource is one empty file for each extension of sourceExt.
-func everySource() map[string]string {
+// everySource is one file of that text for each extension of sourceExt.
+func everySource(text string) map[string]string {
 	out := map[string]string{}
 	for ext := range sourceExt {
-		out["f"+ext] = ""
+		out["f"+ext] = text
 	}
 	return out
 }
@@ -216,11 +211,11 @@ func TestFilesystemGoesOnPastAClosedDirectory(t *testing.T) {
 	}
 }
 
-// A file that is both a manifest and an MCP config is listed and counted,
-// and a directory or a link with a code file's name is not a file.
-func TestFilesystemUnreadBesideAssets(t *testing.T) {
+// A file that holds MCP servers and names a model is listed for both, and a
+// directory or a link with a code file's name is not a file.
+func TestFilesystemListsBothKindsOfAFile(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "agent.yaml"), []byte("apiVersion: v1\nkind: ConfigMap\nmcpServers:\n  fs: {command: npx, args: [-y, fs-mcp@1.0.0]}\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "agent.yaml"), []byte("apiVersion: v1\nkind: ConfigMap\nmcpServers:\n  fs: {command: npx, args: [-y, fs-mcp@1.0.0]}\nmodel: o4-mini\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Mkdir(filepath.Join(root, "pkg.py"), 0o750); err != nil {
@@ -230,10 +225,7 @@ func TestFilesystemUnreadBesideAssets(t *testing.T) {
 		t.Skip("no symlinks here:", err)
 	}
 	as, unread, err := (&Filesystem{Root: root}).DiscoverPartial(context.Background())
-	if err != nil || len(as) != 1 || as[0].Name != "fs" {
-		t.Errorf("assets %v (%v), want the MCP server", as, err)
-	}
-	if want := []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 1}}; !slices.Equal(unread, want) {
-		t.Errorf("unread %v, want %v", unread, want)
+	if err != nil || len(as) != 2 || as[0].Name != "o4-mini" || as[1].Name != "fs" || len(unread) != 0 {
+		t.Errorf("assets %v, unread %v (%v), want the model and the MCP server", as, unread, err)
 	}
 }

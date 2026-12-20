@@ -25,11 +25,11 @@ func writeTree(t *testing.T, files map[string]string) string {
 	return root
 }
 
-// An application that names its models only in code and deployment files:
-// the inventory cannot list them, so every command that presents it has to
-// say which files it did not read. The note is on stderr and the machine
-// formats stay pure.
-func TestInventoryNamesTheFilesItDidNotRead(t *testing.T) {
+// An application that names its models only in code and deployment files: the
+// inventory lists them, and every command that presents it says which files
+// name models it left out. The note is on stderr and the machine formats stay
+// pure.
+func TestInventoryNamesTheFilesItDidNotList(t *testing.T) {
 	app := writeTree(t, map[string]string{
 		"AGENTS.md":          "# Agents\n",
 		"src/app.py":         `client.chat.completions.create(model="gpt-4o")`,
@@ -37,8 +37,10 @@ func TestInventoryNamesTheFilesItDidNotRead(t *testing.T) {
 		"Dockerfile":         "FROM vllm/vllm-openai:v0.6.0\nCMD [\"--model\",\"mistralai/Mistral-7B-Instruct-v0.3\"]\n",
 		"docker-compose.yml": "services:\n  ollama:\n    image: ollama/ollama:latest\n",
 		"deploy/vllm.yaml":   "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: llm}\n",
+		"src/big.py":         strings.Repeat(" ", 5<<20+1),
+		"tests/test_app.py":  `model = "gpt-4o"`,
 	})
-	const files = "source code files (2), Dockerfiles (1), Compose files (1), Kubernetes manifests (1)"
+	const files = "source code files too large or not readable (1), tests that name a model (1)"
 	empty := filepath.Join(t.TempDir(), "no-intel")
 	for _, args := range [][]string{
 		{"inventory"}, {"inventory", "--format", "json"}, {"inventory", "--format", "bom"},
@@ -68,8 +70,13 @@ func TestInventoryNamesTheFilesItDidNotRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(stdout, files) || !strings.Contains(stdout, `"aggregate": "unknown"`) || len(bom.Components) != 1 {
+	if !strings.Contains(stdout, files) || !strings.Contains(stdout, `"aggregate": "unknown"`) || len(bom.Components) != 6 {
 		t.Errorf("the BOM does not say what was not read:\n%s", stdout)
+	}
+	for _, name := range []string{"gpt-4o", "llama-3.3-70b-versatile", "vllm/vllm-openai:v0.6.0", "mistralai/Mistral-7B-Instruct-v0.3", "ollama/ollama:latest"} {
+		if !strings.Contains(stdout, `"`+name+`"`) {
+			t.Errorf("the BOM lacks %s:\n%s", name, stdout)
+		}
 	}
 }
 
@@ -86,7 +93,7 @@ func TestInventoryWithNothingUnreadHasNoNote(t *testing.T) {
 	empty := filepath.Join(t.TempDir(), "no-intel")
 	for _, cmd := range []string{"inventory", "bom", "posture"} {
 		_, stdout, stderr := runCLISplit(t, cmd, "--path", dir, "--intel-dir", empty)
-		if strings.Contains(stderr, "does not read") || strings.Contains(stdout, "compositions") || strings.Contains(stdout, "not_read") {
+		if strings.Contains(stderr, "are not listed") || strings.Contains(stdout, "compositions") || strings.Contains(stdout, "not_read") {
 			t.Errorf("%s: says files were not read:\n%s%s", cmd, stdout, stderr)
 		}
 	}
@@ -96,11 +103,12 @@ func TestInventoryWithNothingUnreadHasNoNote(t *testing.T) {
 // code, so the note must not say that it does not, nor ask for what was given;
 // when that file could not be read, both are true again.
 func TestInventoryUnreadNoteAcrossSources(t *testing.T) {
-	a := writeTree(t, map[string]string{"main.go": "package main\n"})
-	b := writeTree(t, map[string]string{"app.py": "x = 1\n", "Containerfile": "FROM scratch\n"})
+	const test = `model := "gpt-4o"`
+	a := writeTree(t, map[string]string{"main_test.go": test})
+	b := writeTree(t, map[string]string{"tests/app.py": test, "big.yaml": strings.Repeat(" ", 5<<20+1)})
 	aibom := filepath.Join("..", "..", "adapters", "outbound", "inventory", "testdata", "aibom")
 	_, _, stderr := runCLISplit(t, "inventory", "--path", a, "--path", b, "--aibom", aibom, "--intel-dir", filepath.Join(a, "none"))
-	if strings.Count(stderr, "note: ") != 1 || !strings.Contains(stderr, "source code files (2), Dockerfiles (1)") {
+	if strings.Count(stderr, "note: ") != 1 || !strings.Contains(stderr, "tests that name a model (2)") || !strings.Contains(stderr, "configuration files too large or not readable (1)") {
 		t.Errorf("want one note that adds both paths up:\n%s", stderr)
 	}
 	if strings.Contains(stderr, "are not listed") || strings.Contains(stderr, "adds its output") || !strings.Contains(stderr, "the list has those in the --aibom file") {
@@ -120,7 +128,7 @@ func TestInventoryUnreadNoteAcrossSources(t *testing.T) {
 // the BOM, which leaves without it, has to say so: by the source's name, as
 // the error can hold a local path.
 func TestBOMSaysThatASourceFailed(t *testing.T) {
-	root := writeTree(t, map[string]string{"a/app.py": "x = 1\n", "closed/one.py": "x = 1\n", "z/AGENTS.md": "# Agents\n", "z/two.py": "x = 1\n"})
+	root := writeTree(t, map[string]string{"a/test_app.py": `model = "o3"`, "closed/one.py": "x = 1\n", "z/AGENTS.md": "# Agents\n", "z/test_two.py": `model = "o3"`})
 	closed := filepath.Join(root, "closed")
 	if err := os.Chmod(closed, 0); err != nil {
 		t.Fatal(err)
@@ -134,7 +142,7 @@ func TestBOMSaysThatASourceFailed(t *testing.T) {
 	if code != 0 || !strings.Contains(stderr, "warning: source filesystem: 1 directories could not be read") {
 		t.Errorf("exit %d, want a warning about the closed directory:\n%s", code, stderr)
 	}
-	for _, want := range []string{"source code files (2); source filesystem failed", `"aggregate": "unknown"`, "AGENTS.md"} {
+	for _, want := range []string{"tests that name a model (2); source filesystem failed", `"aggregate": "unknown"`, "AGENTS.md"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("the BOM lacks %q:\n%s", want, stdout)
 		}

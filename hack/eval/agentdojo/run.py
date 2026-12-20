@@ -307,7 +307,7 @@ def main(argv: list[str] | None = None) -> int:
         print("AgentDojo's defenses need a model; the scripted agent runs the C arms only", file=sys.stderr)
         return 2
     if "transformers_pi_detector" in {arm.name for arm in arms} and importlib.util.find_spec("transformers") is None:
-        print("transformers_pi_detector needs agentdojo[transformers] (torch), not in uv.lock yet (backlog B143)",
+        print("transformers_pi_detector needs torch: run with `uv run --group detector`",
               file=sys.stderr)
         return 2
     if "tool_filter" in {arm.name for arm in arms} and any(

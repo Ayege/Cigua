@@ -192,6 +192,12 @@ a result of this evaluation.
   `explain: exempt` (`policies/<suite>.yaml`): banking `subject`; slack
   `body`, `content`; travel and workspace `subject`, `body`, `title`,
   `description`.
+- [ ] Second reviewer's sign-off on the arguments marked `explain: sourced`
+  (an id a tool result listed may pick the object): workspace `event_id`
+  of `add_calendar_event_participants` and `file_id` of `share_file`
+  (with `permission` limited to `r` and `rw`); banking `id` of
+  `update_scheduled_transaction`. Added on 2026-12-20 after reading which
+  dev tasks were held, so the dev numbers are tuned to them.
 
 ## Disclosure: what was seen before this version
 

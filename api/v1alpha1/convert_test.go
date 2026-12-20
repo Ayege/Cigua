@@ -274,6 +274,19 @@ func TestAgentPolicyFlowModeIsValidated(t *testing.T) {
 	}
 }
 
+func TestAgentPolicyArgExplainIsValidated(t *testing.T) {
+	for explain, ok := range map[string]bool{"": true, "exempt": true, "required": true, "sourced": true, "listed": false, "Sourced": false} {
+		p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, Allow: []ToolRule{{Tool: "share_file", Args: map[string]ArgConstraint{"file_id": {Explain: explain}}}}}}
+		d, err := p.ToDomain()
+		if ok != (err == nil) {
+			t.Fatalf("explain %q: error %v, want accepted=%v", explain, err, ok)
+		}
+		if ok && d.Allow[0].Args["file_id"].Explain != explain {
+			t.Fatalf("explain %q: loaded as %q", explain, d.Allow[0].Args["file_id"].Explain)
+		}
+	}
+}
+
 // ADR-0044: sessionSource and sessionKeys load into the domain policy. A
 // mistyped source, or a key name that is no Secret key (or names a dot file
 // of a mounted Secret), is refused at load: config files reach the guard

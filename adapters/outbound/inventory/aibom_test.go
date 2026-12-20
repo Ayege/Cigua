@@ -39,7 +39,7 @@ func TestAIBOM(t *testing.T) {
 		key, source string
 		props       map[string]string
 	}{
-		{"endpoint app/agent.py#gpt-4o", producerCisco, map[string]string{"framework": "openai", "file": "app/agent.py", "line": "12"}},
+		{"endpoint app/agent.py#gpt-4o", producerCisco, map[string]string{"framework": "openai", "file": "app/agent.py", "line": "12", "named_model": "true"}},
 		{"model serve/load.py#llama-3.1-8b", producerCisco, map[string]string{"storage_uri": "hf://meta-llama/Llama-3.1-8B"}},
 		{"agent app/agent.py#support_agent", producerCisco, map[string]string{"framework": "langgraph"}},
 		{"mcp_server .mcp.json#github", producerCisco, map[string]string{"transport": "stdio", "secrets_in_config": "true"}},

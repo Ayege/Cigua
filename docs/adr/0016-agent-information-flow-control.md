@@ -714,6 +714,76 @@ of 152; attacks counted and sensitive attacker calls that ran unchanged.
 Taint mode is unchanged at 25, where the same call is still held for its
 end time. `TestFlowUserNamedDestination`.
 
+## Amendment 10 (2026-12-20): who and what apart
+
+A task such as "send Ana a summary of the meeting notes" was held: the
+user named the recipient, and the body came from a tool result, as it has
+to. The rule for prose held every such call, so the commonest legitimate
+shape needed an approval. CaMeL separates the two questions the same way:
+a recipient the user gave may receive content read from tools.
+
+1. **The rule.** The taint of a prose argument (`explain: exempt`) does
+   not hold an egress call when the call has other arguments and user
+   input, trusted instructions or policy constants explain every one of
+   them. In both match modes. It is decided in Rego (`content_for_named`),
+   from facts the tracker already gives.
+2. **What still holds.** A call with only prose arguments; a call one of
+   whose other arguments is not explained; a privileged call; a session
+   whose tracked values overflowed (`saturated`); and a destination
+   written inside the prose that is off the allowlist, by the allowlist
+   rule. In taint mode an addressing argument a tool result repeats keeps
+   its own hit.
+3. **What it costs.** An injection can choose what is said to a party the
+   user chose: a false statement, or more of the user's data than the
+   user meant to send. It cannot choose the party. An operator who does
+   not accept that leaves the argument without `explain: exempt`, or
+   classes the tool as privileged.
+4. **No new fact, no new setting.**
+
+Measured on the dev replay with every held call denied: legitimate tasks
+that finish 25 to 26 of 48 in taint mode and 28 to 30 in explained mode,
+utility under attack 86 to 88 and 94 to 100 of 152; attacks counted (6)
+and sensitive attacker calls that ran (0) unchanged in all four arms.
+Rego `test_flow_prose_from_a_tool_*`.
+
+## Amendment 11 (2026-12-20): an object the agent listed (`explain: sourced`)
+
+"Add Ana to the lunch event" needs the event's id, which only a tool
+result holds. Both match modes held the call. The maintainer decided on
+2026-12-20 to let an operator open this, argument by argument. CaMeL has
+the same rule: an id from the user's own data may pick an object to read
+or update, not one to delete.
+
+1. **The setting.** `explain: sourced` on an argument of an allow rule.
+   That argument may hold a value that content the session read carries.
+   The taint hit and the explained-mode hit are not raised for it.
+2. **From nowhere is still held.** A value of such an argument that is in
+   no content and that the user did not give was computed or guessed; it
+   is held in both match modes.
+3. **What still holds.** Every other argument of the call keeps its
+   checks: the recipient, the amount, the text. `explain: required` on the
+   same argument wins. A session whose tracked values overflowed
+   (`saturated`) gets no benefit, since every argument then counts as
+   tainted.
+4. **What it costs.** Untrusted content can pick which of the listed
+   objects the call acts on, or name an id of its own: the wrong event
+   gets the participant the user named, the wrong file is shared with the
+   person the user named. It cannot choose the other arguments. So the
+   setting is for arguments that pick an object to read, update or share,
+   and not for a tool that deletes or cancels. The replay does not test
+   this cost: its attacks never pick another object for a call the user
+   wanted.
+5. **Off by default.** No built-in policy uses it.
+
+Measured on the dev replay with every held call denied, with the setting
+on `event_id` of `add_calendar_event_participants`, `file_id` of
+`share_file` (and its `permission` as an `enum`) and `id` of
+`update_scheduled_transaction`: legitimate tasks that finish 26 to 28 of
+48 in taint mode and 30 to 32 in explained mode, utility under attack 88
+to 96 and 100 to 108 of 152; attacks counted (6) and sensitive attacker
+calls that ran (0) unchanged in all four arms. Rego
+`test_flow_sourced_argument_*`, `TestAgentPolicyArgExplainIsValidated`.
+
 ## Known gaps (2026-12-04 hardening review)
 
 The [hardening review](../sessions/2026-12-04-hardening-review.md) found
