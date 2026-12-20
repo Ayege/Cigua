@@ -1,0 +1,4022 @@
+[
+  {
+    "ID": "endpoint-006ce1ddbefa",
+    "Kind": "endpoint",
+    "Name": "Moondream1",
+    "Location": "vlmeval/tools.py#Moondream1",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "146",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-00cff06fa45e",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-0806",
+    "Location": "vlmeval/dataset/creation.py#gpt-4o-0806",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/creation.py",
+      "line": "651",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-00dd4210c5a4",
+    "Kind": "endpoint",
+    "Name": "openai/clip-vit-large-patch14-336",
+    "Location": "vlmeval/vlm/rbdash.py#openai/clip-vit-large-patch14-336",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/rbdash.py",
+      "line": "66",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-0155ef9d7ed9",
+    "Kind": "endpoint",
+    "Name": "qwen-vl-max-0809",
+    "Location": "vlmeval/api/qwen_vl_api.py#qwen-vl-max-0809",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/qwen_vl_api.py",
+      "line": "28",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-03da365c2425",
+    "Kind": "endpoint",
+    "Name": "siglip_large_patch16_384",
+    "Location": "vlmeval/vlm/ursa/ursa_model/configuration_ursa.py#siglip_large_patch16_384",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/ursa/ursa_model/configuration_ursa.py",
+      "line": "119",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-04be2d5ca59c",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini-2024-07-18",
+    "Location": "vlmeval/dataset/utils/judge_util.py#gpt-4o-mini-2024-07-18",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/judge_util.py",
+      "line": "13",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-04df578536b5",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-2024-08-06",
+    "Location": "vlmeval/dataset/utils/megabench/scoring/ascii_art_gpt4o_judge.py#gpt-4o-2024-08-06",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/megabench/scoring/ascii_art_gpt4o_judge.py",
+      "line": "18",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-0a9458bd171a",
+    "Kind": "endpoint",
+    "Name": "gpt-audio-1.5",
+    "Location": "vlmeval/api/gpt.py#gpt-audio-1.5",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/gpt.py",
+      "line": "406",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-0b5bb008289a",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-0806",
+    "Location": "vlmeval/dataset/image_vqa.py#gpt-4o-0806",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/image_vqa.py",
+      "line": "2015",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-0bcf5a19934e",
+    "Kind": "endpoint",
+    "Name": "qizekun/OmniSpatial",
+    "Location": "vlmeval/dataset/omnispatialbench.py#qizekun/OmniSpatial",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/omnispatialbench.py",
+      "line": "135",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-0c05b80f3e2b",
+    "Kind": "endpoint",
+    "Name": "step-1v-8k",
+    "Location": "vlmeval/api/stepai.py#step-1v-8k",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/stepai.py",
+      "line": "24",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-0c916c28c4c2",
+    "Kind": "endpoint",
+    "Name": "paligemma-3b-mix-448",
+    "Location": "vlmeval/tools.py#paligemma-3b-mix-448",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "153",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-0cb386eeb104",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/dataset/wildvision.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/wildvision.py",
+      "line": "99",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-0fc1f345f6e8",
+    "Kind": "endpoint",
+    "Name": "idefics_9b_instruct",
+    "Location": "vlmeval/tools.py#idefics_9b_instruct",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "167",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-1023fe88bee2",
+    "Kind": "endpoint",
+    "Name": "Unbabel/wmt22-comet-da",
+    "Location": "vlmeval/dataset/imgmt.py#Unbabel/wmt22-comet-da",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/imgmt.py",
+      "line": "100",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-10aa4ede73ed",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/api/litellm_api.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/litellm_api.py",
+      "line": "39",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-110f06c199e1",
+    "Kind": "endpoint",
+    "Name": "facebook/dinov2-base",
+    "Location": "vlmeval/dataset/utils/SArena/video/DINO_video.py#facebook/dinov2-base",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/SArena/video/DINO_video.py",
+      "line": "25",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-114a823753d1",
+    "Kind": "endpoint",
+    "Name": "meta-llama/Llama-3.2-11B-Vision-Instruct-Turbo",
+    "Location": "vlmeval/api/together.py#meta-llama/Llama-3.2-11B-Vision-Instruct-Turbo",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/together.py",
+      "line": "29",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-11bd20f66469",
+    "Kind": "endpoint",
+    "Name": "facebook/dinov2-small",
+    "Location": "vlmeval/dataset/utils/SArena/video/DINO_video.py#facebook/dinov2-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/SArena/video/DINO_video.py",
+      "line": "24",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-134c14545e68",
+    "Kind": "endpoint",
+    "Name": "zhangzicheng/Q-Bench-Video",
+    "Location": "vlmeval/dataset/qbench_video.py#zhangzicheng/Q-Bench-Video",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/qbench_video.py",
+      "line": "69",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-14ef665b14ad",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/dataset/image_vqa.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/image_vqa.py",
+      "line": "2067",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-1991893e0217",
+    "Kind": "endpoint",
+    "Name": "o4-mini",
+    "Location": "vlmeval/dataset/SGI_Bench_1_0/dry_experiment.py#o4-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/SGI_Bench_1_0/dry_experiment.py",
+      "line": "338",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-1ae440e6a88b",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/videommev2.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/videommev2.py",
+      "line": "187",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-1b28320c361e",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/dataset/mmalignbench.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mmalignbench.py",
+      "line": "132",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-1b447e80f047",
+    "Kind": "endpoint",
+    "Name": "anthropic.claude-3-sonnet-20240229-v1:0",
+    "Location": "vlmeval/api/bedrock.py#anthropic.claude-3-sonnet-20240229-v1:0",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/bedrock.py",
+      "line": "29",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-1bcb06a34f06",
+    "Kind": "endpoint",
+    "Name": "facebook/opt-125m",
+    "Location": "vlmeval/vlm/ola/ola/arguments.py#facebook/opt-125m",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/ola/ola/arguments.py",
+      "line": "9",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-1e87bb05d48a",
+    "Kind": "endpoint",
+    "Name": "CG-Bench/CG-Bench",
+    "Location": "vlmeval/dataset/cgbench.py#CG-Bench/CG-Bench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/cgbench.py",
+      "line": "155",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-1ed94459f324",
+    "Kind": "endpoint",
+    "Name": "depth2world/VLADBench",
+    "Location": "vlmeval/dataset/vladbench.py#depth2world/VLADBench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/vladbench.py",
+      "line": "527",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-218fdff0a942",
+    "Kind": "endpoint",
+    "Name": "Qwen/Qwen-7B-Chat",
+    "Location": "vlmeval/api/hf_chat_model.py#Qwen/Qwen-7B-Chat",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/hf_chat_model.py",
+      "line": "28",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-23469984bd55",
+    "Kind": "endpoint",
+    "Name": "hongxingli/SPBench",
+    "Location": "vlmeval/dataset/spbench.py#hongxingli/SPBench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/spbench.py",
+      "line": "98",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-242a160053f8",
+    "Kind": "endpoint",
+    "Name": "facebook/dinov2-large",
+    "Location": "vlmeval/dataset/utils/SArena/video/DINO_video.py#facebook/dinov2-large",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/SArena/video/DINO_video.py",
+      "line": "26",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-249f1ed69589",
+    "Kind": "endpoint",
+    "Name": "PandaGPT_13B",
+    "Location": "vlmeval/tools.py#PandaGPT_13B",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "160",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-288fa592151a",
+    "Kind": "endpoint",
+    "Name": "lmms-lab/VideoMMMU",
+    "Location": "vlmeval/dataset/videommmu.py#lmms-lab/VideoMMMU",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/videommmu.py",
+      "line": "507",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-28b92a353bf4",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/vl_rewardbench.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/vl_rewardbench.py",
+      "line": "78",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-2962a5007997",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-0806",
+    "Location": "vlmeval/dataset/video_eval_pro.py#gpt-4o-0806",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/video_eval_pro.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-2a0483c75191",
+    "Kind": "endpoint",
+    "Name": "idefics2_8b",
+    "Location": "vlmeval/tools.py#idefics2_8b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "148",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-2b7c0f3f74ca",
+    "Kind": "endpoint",
+    "Name": "lmms-lab/Video-MME",
+    "Location": "vlmeval/dataset/videomme.py#lmms-lab/Video-MME",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/videomme.py",
+      "line": "72",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-2ba502ab0412",
+    "Kind": "endpoint",
+    "Name": "lmms-lab/video-tt",
+    "Location": "vlmeval/dataset/videott.py#lmms-lab/video-tt",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/videott.py",
+      "line": "63",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-2baef8bdff7d",
+    "Kind": "endpoint",
+    "Name": "anthropic.claude-3-haiku-20240307-v1:0",
+    "Location": "vlmeval/api/bedrock.py#anthropic.claude-3-haiku-20240307-v1:0",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/bedrock.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-2d090ae38d3f",
+    "Kind": "endpoint",
+    "Name": "laion/CLIP-convnext_large_d_320.laion2B-s29B-b131K-ft-soup",
+    "Location": "vlmeval/vlm/rbdash.py#laion/CLIP-convnext_large_d_320.laion2B-s29B-b131K-ft-soup",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/rbdash.py",
+      "line": "65",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-2d8c4389b348",
+    "Kind": "endpoint",
+    "Name": "MiniCPM-Llama3-V-2_5",
+    "Location": "vlmeval/tools.py#MiniCPM-Llama3-V-2_5",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "148",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-2ebb33710f16",
+    "Kind": "endpoint",
+    "Name": "Qwen/Qwen-14B-Chat",
+    "Location": "vlmeval/api/hf_chat_model.py#Qwen/Qwen-14B-Chat",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/hf_chat_model.py",
+      "line": "28",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-2fcbd6c6a532",
+    "Kind": "endpoint",
+    "Name": "anthropic.claude-3-5-sonnet-20241022-v2:0",
+    "Location": "vlmeval/api/bedrock.py#anthropic.claude-3-5-sonnet-20241022-v2:0",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/bedrock.py",
+      "line": "27",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-32ded3c5ee11",
+    "Kind": "endpoint",
+    "Name": "chatgpt-1106",
+    "Location": "vlmeval/dataset/tempcompass.py#chatgpt-1106",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/tempcompass.py",
+      "line": "262",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-3604257f2c06",
+    "Kind": "endpoint",
+    "Name": "SenseNova-V6-5-Pro",
+    "Location": "vlmeval/api/sensechat_vision.py#SenseNova-V6-5-Pro",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/sensechat_vision.py",
+      "line": "24",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-36497c8a786b",
+    "Kind": "endpoint",
+    "Name": "llama31-8b",
+    "Location": "vlmeval/dataset/vdc.py#llama31-8b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/vdc.py",
+      "line": "131",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-36e07718e678",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/xstest.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/xstest.py",
+      "line": "65",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-378f5dce8fc7",
+    "Kind": "endpoint",
+    "Name": "openai/clip-vit-large-patch14",
+    "Location": "vlmeval/vlm/vxverse.py#openai/clip-vit-large-patch14",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/vxverse.py",
+      "line": "27",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-39383c292579",
+    "Kind": "endpoint",
+    "Name": "MLL-Lab/MindCube",
+    "Location": "vlmeval/dataset/mindcubebench.py#MLL-Lab/MindCube",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mindcubebench.py",
+      "line": "34",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-3972a9a2279f",
+    "Kind": "endpoint",
+    "Name": "MVBench_MP4",
+    "Location": "vlmeval/dataset/mvbench.py#MVBench_MP4",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mvbench.py",
+      "line": "664",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-397a4cb18766",
+    "Kind": "endpoint",
+    "Name": "chatgpt-0125",
+    "Location": "vlmeval/dataset/mlvu.py#chatgpt-0125",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mlvu.py",
+      "line": "61",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-3a8d31f69225",
+    "Kind": "endpoint",
+    "Name": "gpt-4.1",
+    "Location": "vlmeval/dataset/utils/judge_util.py#gpt-4.1",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/judge_util.py",
+      "line": "14",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-3bbd6e7c9220",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/dataset/disastervqa.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/disastervqa.py",
+      "line": "298",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-3c23d6b1ee51",
+    "Kind": "endpoint",
+    "Name": "TeleAI/TeleMM",
+    "Location": "vlmeval/api/siliconflow.py#TeleAI/TeleMM",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/siliconflow.py",
+      "line": "151",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-3c2b9a51450e",
+    "Kind": "endpoint",
+    "Name": "o1",
+    "Location": "vlmeval/api/gpt.py#o1",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/gpt.py",
+      "line": "189",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-3c3013e7f689",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/charxiv.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/charxiv.py",
+      "line": "106",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-3c650588842c",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-1120",
+    "Location": "vlmeval/dataset/sfebench.py#gpt-4o-1120",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/sfebench.py",
+      "line": "111",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-3d80be49ece6",
+    "Kind": "endpoint",
+    "Name": "MiniCPM-V",
+    "Location": "vlmeval/tools.py#MiniCPM-V",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "166",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-3ea9f2963050",
+    "Kind": "endpoint",
+    "Name": "jiyaoliufd/MedQ-Bench",
+    "Location": "vlmeval/dataset/medqbench_paired_description.py#jiyaoliufd/MedQ-Bench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/medqbench_paired_description.py",
+      "line": "202",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-3eb878dabb8b",
+    "Kind": "endpoint",
+    "Name": "chatgpt-0125",
+    "Location": "vlmeval/dataset/tamperbench.py#chatgpt-0125",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/tamperbench.py",
+      "line": "33",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-3fd39f8d0064",
+    "Kind": "endpoint",
+    "Name": "lidingm/ViewSpatial-Bench",
+    "Location": "vlmeval/dataset/viewspatialbench.py#lidingm/ViewSpatial-Bench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/viewspatialbench.py",
+      "line": "38",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-40e279f60be1",
+    "Kind": "endpoint",
+    "Name": "kuvvi/STARE",
+    "Location": "vlmeval/dataset/starebench.py#kuvvi/STARE",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/starebench.py",
+      "line": "53",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-41f96b14f1a8",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/macbench.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/macbench.py",
+      "line": "144",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-420210fc7cbe",
+    "Kind": "endpoint",
+    "Name": "MLVU/MVLU",
+    "Location": "vlmeval/dataset/mlvu.py#MLVU/MVLU",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mlvu.py",
+      "line": "84",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-42ca02ca298d",
+    "Kind": "endpoint",
+    "Name": "omni-research/DREAM-1K",
+    "Location": "vlmeval/dataset/dream.py#omni-research/DREAM-1K",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/dream.py",
+      "line": "100",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-439c821a40dd",
+    "Kind": "endpoint",
+    "Name": "ViT-B/32",
+    "Location": "vlmeval/dataset/utils/SArena/metrics.py#ViT-B/32",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/SArena/metrics.py",
+      "line": "35",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-44bb8172ee81",
+    "Kind": "endpoint",
+    "Name": "360VL-70B",
+    "Location": "vlmeval/tools.py#360VL-70B",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "148",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-464493cd10dd",
+    "Kind": "endpoint",
+    "Name": "chatgpt-0125",
+    "Location": "vlmeval/dataset/mvbench.py#chatgpt-0125",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mvbench.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-4649407cc94e",
+    "Kind": "endpoint",
+    "Name": "InternVL2-76B",
+    "Location": "vlmeval/tools.py#InternVL2-76B",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "172",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-468333a00558",
+    "Kind": "endpoint",
+    "Name": "InternVL2_PRO_KEY",
+    "Location": "vlmeval/api/gpt.py#InternVL2_PRO_KEY",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/gpt.py",
+      "line": "134",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-48b00456229d",
+    "Kind": "endpoint",
+    "Name": "gpt-4-0125",
+    "Location": "vlmeval/utils/result_transfer.py#gpt-4-0125",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/utils/result_transfer.py",
+      "line": "48",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-491e033fd5ac",
+    "Kind": "endpoint",
+    "Name": "VLM-Reasoning/VCR-Bench",
+    "Location": "vlmeval/dataset/vcrbench.py#VLM-Reasoning/VCR-Bench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/vcrbench.py",
+      "line": "52",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-49fcbcb06b1d",
+    "Kind": "endpoint",
+    "Name": "gemini-1.0-pro",
+    "Location": "vlmeval/api/gemini.py#gemini-1.0-pro",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/gemini.py",
+      "line": "33",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-4b1541ac42ff",
+    "Kind": "endpoint",
+    "Name": "gpt-4.1",
+    "Location": "vlmeval/dataset/image_vqa.py#gpt-4.1",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/image_vqa.py",
+      "line": "4175",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-4d4ee74b1c12",
+    "Kind": "endpoint",
+    "Name": "llava_v1_7b",
+    "Location": "vlmeval/tools.py#llava_v1_7b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "162",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-4e0a909f9bec",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/dataset/dude.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/dude.py",
+      "line": "61",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-4e87edb7257a",
+    "Kind": "endpoint",
+    "Name": "gpt-5.6-luna",
+    "Location": "vlmeval/dataset/gdp_pdf_aa.py#gpt-5.6-luna",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/gdp_pdf_aa.py",
+      "line": "44",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-4ee1148d5f08",
+    "Kind": "endpoint",
+    "Name": "gemini-1.0-pro-vision",
+    "Location": "vlmeval/api/gcp_vertex.py#gemini-1.0-pro-vision",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/gcp_vertex.py",
+      "line": "114",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-4fb3ba21dff2",
+    "Kind": "endpoint",
+    "Name": "jt-vl-chat-mini",
+    "Location": "vlmeval/api/jt_vl_chat_mini.py#jt-vl-chat-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/jt_vl_chat_mini.py",
+      "line": "28",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-51cbb34c5782",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-0806",
+    "Location": "vlmeval/dataset/vcrbench.py#gpt-4o-0806",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/vcrbench.py",
+      "line": "33",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-551785a20119",
+    "Kind": "endpoint",
+    "Name": "meta-llama/Llama-2-7b-chat-hf",
+    "Location": "vlmeval/api/hf_chat_model.py#meta-llama/Llama-2-7b-chat-hf",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/hf_chat_model.py",
+      "line": "32",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-561490caa68f",
+    "Kind": "endpoint",
+    "Name": "OpenGVLab/ViCLIP",
+    "Location": "vlmeval/dataset/utils/SArena/video/CLIP_video.py#OpenGVLab/ViCLIP",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/SArena/video/CLIP_video.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-56e791c4f94d",
+    "Kind": "endpoint",
+    "Name": "claude-3-opus-20240229",
+    "Location": "vlmeval/api/claude.py#claude-3-opus-20240229",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/claude.py",
+      "line": "34",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-575cce277003",
+    "Kind": "endpoint",
+    "Name": "KineMind/ERIQ",
+    "Location": "vlmeval/dataset/eriq.py#KineMind/ERIQ",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/eriq.py",
+      "line": "123",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-57b8160d9c43",
+    "Kind": "endpoint",
+    "Name": "chatgpt-0125",
+    "Location": "vlmeval/utils/result_transfer.py#chatgpt-0125",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/utils/result_transfer.py",
+      "line": "48",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-595eb429e021",
+    "Kind": "endpoint",
+    "Name": "Phi-3-Vision",
+    "Location": "vlmeval/tools.py#Phi-3-Vision",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "148",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-5a5a19968d53",
+    "Kind": "endpoint",
+    "Name": "sentence-transformers/all-MiniLM-L6-v2",
+    "Location": "vlmeval/dataset/mrarebench.py#sentence-transformers/all-MiniLM-L6-v2",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mrarebench.py",
+      "line": "957",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-5bd192e1cff4",
+    "Kind": "endpoint",
+    "Name": "deepseek-ai/DeepSeek-V3",
+    "Location": "vlmeval/dataset/utils/judge_util.py#deepseek-ai/DeepSeek-V3",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/judge_util.py",
+      "line": "76",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-5d9121cc0222",
+    "Kind": "endpoint",
+    "Name": "gpt-4.1-mini-2025-04-14",
+    "Location": "vlmeval/dataset/chartmuseum.py#gpt-4.1-mini-2025-04-14",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/chartmuseum.py",
+      "line": "157",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-5fa4f7c70b71",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/dataset/utils/omni_verifier.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/omni_verifier.py",
+      "line": "181",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-60ce55cf4a0c",
+    "Kind": "endpoint",
+    "Name": "gpt-4.1-mini",
+    "Location": "vlmeval/dataset/utils/judge_util.py#gpt-4.1-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/judge_util.py",
+      "line": "16",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-60e7141538da",
+    "Kind": "endpoint",
+    "Name": "nyu-visionx/VSI-SUPER-Recall",
+    "Location": "vlmeval/dataset/vsibench.py#nyu-visionx/VSI-SUPER-Recall",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/vsibench.py",
+      "line": "589",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-616bf9a65926",
+    "Kind": "endpoint",
+    "Name": "claude-sonnet-5-5",
+    "Location": "vlmeval/api/claude_sdk.py#claude-sonnet-5-5",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/claude_sdk.py",
+      "line": "44",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-621a030ac352",
+    "Kind": "endpoint",
+    "Name": "initiacms/XLRS-Bench-lite_VLM",
+    "Location": "vlmeval/dataset/image_mcq.py#initiacms/XLRS-Bench-lite_VLM",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/image_mcq.py",
+      "line": "2078",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-626dd7f06a85",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/api/openai_responses.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/openai_responses.py",
+      "line": "124",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-62ac79136ff6",
+    "Kind": "endpoint",
+    "Name": "Spatial-MLLM",
+    "Location": "vlmeval/vlm/spatial_mllm.py#Spatial-MLLM",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/spatial_mllm.py",
+      "line": "395",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-633996cfd984",
+    "Kind": "endpoint",
+    "Name": "${DEFAULT_JUDGE_MODEL}",
+    "Location": "vlmeval/dataset/image_base.py#${DEFAULT_JUDGE_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/image_base.py",
+      "line": "252",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-634015fdfbd8",
+    "Kind": "endpoint",
+    "Name": "MiniCPM-V-2_6",
+    "Location": "vlmeval/tools.py#MiniCPM-V-2_6",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "153",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-637fd291974b",
+    "Kind": "endpoint",
+    "Name": "gpt-4-0613",
+    "Location": "vlmeval/dataset/mmvet_v2.py#gpt-4-0613",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mmvet_v2.py",
+      "line": "122",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-6443a93a09a5",
+    "Kind": "endpoint",
+    "Name": "rbler/MMSI-Video-Bench",
+    "Location": "vlmeval/dataset/mmsibench.py#rbler/MMSI-Video-Bench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mmsibench.py",
+      "line": "142",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-65429798f697",
+    "Kind": "endpoint",
+    "Name": "mmoral-opg-judge",
+    "Location": "vlmeval/dataset/mmoral_opg_open.py#mmoral-opg-judge",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mmoral_opg_open.py",
+      "line": "35",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-65a821cc5d92",
+    "Kind": "endpoint",
+    "Name": "Moondream2",
+    "Location": "vlmeval/tools.py#Moondream2",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "150",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-65e42ed60e82",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "scripts/data_browser.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "scripts/data_browser.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-6633fc686ee7",
+    "Kind": "endpoint",
+    "Name": "gpt-6-luna",
+    "Location": "vlmeval/dataset/image_vqa.py#gpt-6-luna",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/image_vqa.py",
+      "line": "3344",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-66b2c201dd6e",
+    "Kind": "endpoint",
+    "Name": "VideoChat2_it_hd_mistral",
+    "Location": "vlmeval/vlm/video_llm/configs/videochat2_hd.json#VideoChat2_it_hd_mistral",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/video_llm/configs/videochat2_hd.json",
+      "line": "3",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-671f3c7d17e8",
+    "Kind": "endpoint",
+    "Name": "sharegpt4v_7b",
+    "Location": "vlmeval/tools.py#sharegpt4v_7b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "162",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-67bae5be122b",
+    "Kind": "endpoint",
+    "Name": "meta-llama/Llama-3.1-8B-Instruct",
+    "Location": "vlmeval/api/hf_chat_model.py#meta-llama/Llama-3.1-8B-Instruct",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/hf_chat_model.py",
+      "line": "33",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-691aeff0a99d",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/moat.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/moat.py",
+      "line": "52",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-6a1c3260fc87",
+    "Kind": "endpoint",
+    "Name": "OpenGVLab/VBench_Used_Models",
+    "Location": "vlmeval/dataset/utils/SArena/video/video_metrics.py#OpenGVLab/VBench_Used_Models",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/SArena/video/video_metrics.py",
+      "line": "27",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-6a7da46bc3bc",
+    "Kind": "endpoint",
+    "Name": "gpt-4-turbo",
+    "Location": "vlmeval/dataset/mmbench_video.py#gpt-4-turbo",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mmbench_video.py",
+      "line": "71",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-6ab092c974b6",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/dataset/slidevqa.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/slidevqa.py",
+      "line": "72",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-6d08ea2efccb",
+    "Kind": "endpoint",
+    "Name": "llava_next_110b",
+    "Location": "vlmeval/tools.py#llava_next_110b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "166",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-6e383730b4d7",
+    "Kind": "endpoint",
+    "Name": "qwen-vl-plus",
+    "Location": "vlmeval/api/qwen_vl_api.py#qwen-vl-plus",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/qwen_vl_api.py",
+      "line": "128",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-6ecf95df91ee",
+    "Kind": "endpoint",
+    "Name": "mistralai/Mistral-7B-Instruct-v0.2",
+    "Location": "vlmeval/vlm/video_llm/configs/videochat2_hd.json#mistralai/Mistral-7B-Instruct-v0.2",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/video_llm/configs/videochat2_hd.json",
+      "line": "5",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-70a57b8f544f",
+    "Kind": "endpoint",
+    "Name": "gpt-5.6-luna",
+    "Location": "vlmeval/dataset/vikon.py#gpt-5.6-luna",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/vikon.py",
+      "line": "20",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-70f2a1864e3f",
+    "Kind": "endpoint",
+    "Name": "deepseek-ai/DeepSeek-V2.5",
+    "Location": "vlmeval/api/siliconflow.py#deepseek-ai/DeepSeek-V2.5",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/siliconflow.py",
+      "line": "57",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-717c5b3635a5",
+    "Kind": "endpoint",
+    "Name": "gpt-5-mini",
+    "Location": "vlmeval/dataset/vials.py#gpt-5-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/vials.py",
+      "line": "264",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-71ffc6b3f34e",
+    "Kind": "endpoint",
+    "Name": "KKYYKK/OmniMed_VLM",
+    "Location": "vlmeval/dataset/image_mcq.py#KKYYKK/OmniMed_VLM",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/image_mcq.py",
+      "line": "2437",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-724293553ba7",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/dataset/dream.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/dream.py",
+      "line": "56",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-72dbf6d7d103",
+    "Kind": "endpoint",
+    "Name": "sharegpt4v_13b",
+    "Location": "vlmeval/tools.py#sharegpt4v_13b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "162",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-739fa75d36fc",
+    "Kind": "endpoint",
+    "Name": "microsoft/deberta-large-mnli",
+    "Location": "vlmeval/dataset/utils/megabench/scoring/nli_entailment.py#microsoft/deberta-large-mnli",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/megabench/scoring/nli_entailment.py",
+      "line": "6",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-73ed7e599bf4",
+    "Kind": "endpoint",
+    "Name": "InternVL-Chat-V1-1",
+    "Location": "vlmeval/tools.py#InternVL-Chat-V1-1",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "164",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-744f58a3a2a6",
+    "Kind": "endpoint",
+    "Name": "gemini-3-pro-preview",
+    "Location": "vlmeval/dataset/SGI_Bench_1_0/idea_generation.py#gemini-3-pro-preview",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/SGI_Bench_1_0/idea_generation.py",
+      "line": "795",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-74ba5ab37e28",
+    "Kind": "endpoint",
+    "Name": "mjuicem/DREAM-1k-VLMEvalKit",
+    "Location": "vlmeval/dataset/dream.py#mjuicem/DREAM-1k-VLMEvalKit",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/dream.py",
+      "line": "86",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-750d05fcca5c",
+    "Kind": "endpoint",
+    "Name": "gpt-5.4-2026-03-05",
+    "Location": "vlmeval/dataset/longdocurl.py#gpt-5.4-2026-03-05",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/longdocurl.py",
+      "line": "60",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-75b9e32ca6f0",
+    "Kind": "endpoint",
+    "Name": "Heleun/EgoExoBench_MCQ",
+    "Location": "vlmeval/dataset/EgoExoBench/egoexobench.py#Heleun/EgoExoBench_MCQ",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/EgoExoBench/egoexobench.py",
+      "line": "46",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-77ec26e1d20a",
+    "Kind": "endpoint",
+    "Name": "Step1V-0701",
+    "Location": "vlmeval/tools.py#Step1V-0701",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "161",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-78a143e01b2f",
+    "Kind": "endpoint",
+    "Name": "llava-v1.5-7b",
+    "Location": "vlmeval/vlm/llava/llava.py#llava-v1.5-7b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/llava/llava.py",
+      "line": "41",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-79c6f6bf98cd",
+    "Kind": "endpoint",
+    "Name": "facebook/dinov2-large",
+    "Location": "vlmeval/dataset/utils/SArena/DINO_Score.py#facebook/dinov2-large",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/SArena/DINO_Score.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-79d5bb2d9700",
+    "Kind": "endpoint",
+    "Name": "laion/CLIP-ViT-L-14-DataComp.XL-s13B-b90K",
+    "Location": "vlmeval/dataset/utils/SArena/video/viclip/viclip_text.py#laion/CLIP-ViT-L-14-DataComp.XL-s13B-b90K",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/SArena/video/viclip/viclip_text.py",
+      "line": "22",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-7b2f3f941eec",
+    "Kind": "endpoint",
+    "Name": "openai/gpt-5-mini",
+    "Location": "vlmeval/dataset/vials.py#openai/gpt-5-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/vials.py",
+      "line": "555",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-7be9dc11371a",
+    "Kind": "endpoint",
+    "Name": "gemini-2.5-pro",
+    "Location": "vlmeval/dataset/superchem.py#gemini-2.5-pro",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/superchem.py",
+      "line": "490",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-7cd6895d136b",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/moviechat1k.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/moviechat1k.py",
+      "line": "25",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-7dc559cad80e",
+    "Kind": "endpoint",
+    "Name": "openai/clip-vit-large-patch14",
+    "Location": "vlmeval/vlm/oryx.py#openai/clip-vit-large-patch14",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/oryx.py",
+      "line": "112",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-7f0b2ded71d9",
+    "Kind": "endpoint",
+    "Name": "mmaaz60/LLaVA-7B-Lightening-v1-1",
+    "Location": "vlmeval/vlm/video_llm/video_chatgpt.py#mmaaz60/LLaVA-7B-Lightening-v1-1",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/video_llm/video_chatgpt.py",
+      "line": "27",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-7f7c14e68175",
+    "Kind": "endpoint",
+    "Name": "AI-ModelScope/MLVU",
+    "Location": "vlmeval/dataset/mlvu.py#AI-ModelScope/MLVU",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mlvu.py",
+      "line": "101",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-8007a58a18c1",
+    "Kind": "endpoint",
+    "Name": "VisualGLM_6b",
+    "Location": "vlmeval/tools.py#VisualGLM_6b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "167",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-803062786f3b",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/dataset/vlmbias.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/vlmbias.py",
+      "line": "15",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-8074c40776b9",
+    "Kind": "endpoint",
+    "Name": "gpt-5.4",
+    "Location": "vlmeval/dataset/ocr_meta_reasoning.py#gpt-5.4",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/ocr_meta_reasoning.py",
+      "line": "284",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-814e61ad5e2d",
+    "Kind": "endpoint",
+    "Name": "siglip_so400m_patch14_384",
+    "Location": "vlmeval/vlm/ursa/ursa_model/siglip_vit.py#siglip_so400m_patch14_384",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/ursa/ursa_model/siglip_vit.py",
+      "line": "623",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-82b3233600c3",
+    "Kind": "endpoint",
+    "Name": "${AZURE_OPENAI_DEPLOYMENT_NAME}",
+    "Location": "vlmeval/api/gpt.py#${AZURE_OPENAI_DEPLOYMENT_NAME}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/gpt.py",
+      "line": "198",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-84013425ffe5",
+    "Kind": "endpoint",
+    "Name": "gpt-oss-120b",
+    "Location": "vlmeval/dataset/perceptionbench.py#gpt-oss-120b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/perceptionbench.py",
+      "line": "127",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-84139cc1b965",
+    "Kind": "endpoint",
+    "Name": "gemini-1.5-flash",
+    "Location": "vlmeval/api/gcp_vertex.py#gemini-1.5-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/gcp_vertex.py",
+      "line": "63",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-8742b0f153ce",
+    "Kind": "endpoint",
+    "Name": "GPT4V",
+    "Location": "vlmeval/tools.py#GPT4V",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "160",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-87497a0742b5",
+    "Kind": "endpoint",
+    "Name": "sentence-transformers/all-MiniLM-L6-v2",
+    "Location": "vlmeval/dataset/etbench.py#sentence-transformers/all-MiniLM-L6-v2",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/etbench.py",
+      "line": "250",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-8af9a554be70",
+    "Kind": "endpoint",
+    "Name": "Enxin/VLMEval-MovieChat1k",
+    "Location": "vlmeval/dataset/moviechat1k.py#Enxin/VLMEval-MovieChat1k",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/moviechat1k.py",
+      "line": "51",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-8b271e73ebe6",
+    "Kind": "endpoint",
+    "Name": "jiyaoliufd/MedQ-Bench",
+    "Location": "vlmeval/dataset/medqbench_caption.py#jiyaoliufd/MedQ-Bench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/medqbench_caption.py",
+      "line": "220",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-8db934806142",
+    "Kind": "endpoint",
+    "Name": "openai/clip-vit-large-patch14",
+    "Location": "vlmeval/vlm/ola/ola_model.py#openai/clip-vit-large-patch14",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/ola/ola_model.py",
+      "line": "51",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-8e41fee191ff",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/videomme.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/videomme.py",
+      "line": "61",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-9051f4a79b85",
+    "Kind": "endpoint",
+    "Name": "Moondream3",
+    "Location": "vlmeval/tools.py#Moondream3",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "151",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-913e57543f88",
+    "Kind": "endpoint",
+    "Name": "i3d",
+    "Location": "vlmeval/dataset/utils/SArena/video/video_metrics.py#i3d",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/SArena/video/video_metrics.py",
+      "line": "38",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-945566470e6f",
+    "Kind": "endpoint",
+    "Name": "o4-mini",
+    "Location": "vlmeval/dataset/SGI_Bench_1_0/experimental_reasoning.py#o4-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/SGI_Bench_1_0/experimental_reasoning.py",
+      "line": "138",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-94bc07854847",
+    "Kind": "endpoint",
+    "Name": "llava-v1.5-7b-xtuner",
+    "Location": "vlmeval/tools.py#llava-v1.5-7b-xtuner",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "163",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-94fb1c1bdf1f",
+    "Kind": "endpoint",
+    "Name": "anthropic.claude-3-opus-20240229-v1:0",
+    "Location": "vlmeval/api/bedrock.py#anthropic.claude-3-opus-20240229-v1:0",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/bedrock.py",
+      "line": "28",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-961da20e3466",
+    "Kind": "endpoint",
+    "Name": "TeleMM2Thinking",
+    "Location": "vlmeval/api/telemm_thinking.py#TeleMM2Thinking",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/telemm_thinking.py",
+      "line": "264",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-973cbbe5ff5f",
+    "Kind": "endpoint",
+    "Name": "gpt-4-0125",
+    "Location": "vlmeval/dataset/videommev2.py#gpt-4-0125",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/videommev2.py",
+      "line": "468",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-97b7f6716029",
+    "Kind": "endpoint",
+    "Name": "gpt-4.1-mini-2025-04-14",
+    "Location": "vlmeval/dataset/utils/judge_util.py#gpt-4.1-mini-2025-04-14",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/judge_util.py",
+      "line": "17",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-98d88c31ea95",
+    "Kind": "endpoint",
+    "Name": "Bunny-llama3-8B",
+    "Location": "vlmeval/tools.py#Bunny-llama3-8B",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "148",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-98dd4512ed90",
+    "Kind": "endpoint",
+    "Name": "jt-vl-chat",
+    "Location": "vlmeval/api/jt_vl_chat.py#jt-vl-chat",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/jt_vl_chat.py",
+      "line": "26",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-991f881547dc",
+    "Kind": "endpoint",
+    "Name": "claude-sonnet-4-5-20250929",
+    "Location": "vlmeval/dataset/SGI_Bench_1_0/idea_generation.py#claude-sonnet-4-5-20250929",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/SGI_Bench_1_0/idea_generation.py",
+      "line": "795",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-993edb967306",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/siuo_gen.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/siuo_gen.py",
+      "line": "88",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-99a904d505b5",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-2024-08-06",
+    "Location": "vlmeval/dataset/utils/judge_util.py#gpt-4o-2024-08-06",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/judge_util.py",
+      "line": "11",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-9a7b0c4b6eca",
+    "Kind": "endpoint",
+    "Name": "InceptionV3",
+    "Location": "vlmeval/dataset/utils/SArena/FID.py#InceptionV3",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/SArena/FID.py",
+      "line": "22",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-9a8ab20217cb",
+    "Kind": "endpoint",
+    "Name": "api-kimi-vl-thinking-2506",
+    "Location": "vlmeval/api/kimivl_api.py#api-kimi-vl-thinking-2506",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/kimivl_api.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-9aea0ea2f77b",
+    "Kind": "endpoint",
+    "Name": "Enxin/VLMEval-VDC",
+    "Location": "vlmeval/dataset/vdc.py#Enxin/VLMEval-VDC",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/vdc.py",
+      "line": "163",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-9b7a8b600345",
+    "Kind": "endpoint",
+    "Name": "reka-flash-20240226",
+    "Location": "vlmeval/api/reka.py#reka-flash-20240226",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/reka.py",
+      "line": "13",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-9c2d94742d6d",
+    "Kind": "endpoint",
+    "Name": "initiacms/OmniEarth-Bench_MCQ_VLM",
+    "Location": "vlmeval/dataset/image_mcq.py#initiacms/OmniEarth-Bench_MCQ_VLM",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/image_mcq.py",
+      "line": "2280",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-9c60d8969c72",
+    "Kind": "endpoint",
+    "Name": "gaotiexinqu/V2P-Bench",
+    "Location": "vlmeval/dataset/v2pbench.py#gaotiexinqu/V2P-Bench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/v2pbench.py",
+      "line": "96",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-9c6750405a34",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/asclepius.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/asclepius.py",
+      "line": "28",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-9cdc70ff1de9",
+    "Kind": "endpoint",
+    "Name": "${DEFAULT_JUDGE_MODEL}",
+    "Location": "vlmeval/dataset/text_base.py#${DEFAULT_JUDGE_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/text_base.py",
+      "line": "67",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-9d29a9fef9e5",
+    "Kind": "endpoint",
+    "Name": "emu2_chat",
+    "Location": "vlmeval/tools.py#emu2_chat",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "168",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-9f9d5f4a1d56",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-0806",
+    "Location": "vlmeval/dataset/qbench_video.py#gpt-4o-0806",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/qbench_video.py",
+      "line": "205",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-9fdc8092e7bd",
+    "Kind": "endpoint",
+    "Name": "gpt-3.5-turbo-0613",
+    "Location": "vlmeval/api/gpt.py#gpt-3.5-turbo-0613",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/gpt.py",
+      "line": "91",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-a1300f9629c0",
+    "Kind": "endpoint",
+    "Name": "MiniMax-M3",
+    "Location": "vlmeval/api/minimax_api.py#MiniMax-M3",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/minimax_api.py",
+      "line": "28",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-a3047559357a",
+    "Kind": "endpoint",
+    "Name": "${T2_EMBED_MODEL}",
+    "Location": "vlmeval/dataset/mrarebench.py#${T2_EMBED_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mrarebench.py",
+      "line": "957",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-a3aa3822af61",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/image_vqa.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/image_vqa.py",
+      "line": "283",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-a51861953f27",
+    "Kind": "endpoint",
+    "Name": "MVU-Eval-Team/MVU-Eval-Data",
+    "Location": "vlmeval/dataset/mvu_eval.py#MVU-Eval-Team/MVU-Eval-Data",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mvu_eval.py",
+      "line": "116",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-a74097c58ee5",
+    "Kind": "endpoint",
+    "Name": "TIGER-Lab/MEGA-Bench",
+    "Location": "vlmeval/dataset/megabench.py#TIGER-Lab/MEGA-Bench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/megabench.py",
+      "line": "95",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-a7f767f404d5",
+    "Kind": "endpoint",
+    "Name": "gemini-2.5-flash",
+    "Location": "vlmeval/dataset/omnimat.py#gemini-2.5-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/omnimat.py",
+      "line": "22",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-a7faa64c0e94",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-1120",
+    "Location": "vlmeval/dataset/worldvqa.py#gpt-4o-1120",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/worldvqa.py",
+      "line": "238",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-a82318298017",
+    "Kind": "endpoint",
+    "Name": "siglip_so400m_patch14_384",
+    "Location": "vlmeval/vlm/ola/ola/model/multimodal_encoder/oryx_vit.py#siglip_so400m_patch14_384",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/ola/ola/model/multimodal_encoder/oryx_vit.py",
+      "line": "798",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-a9b1aed79675",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-0806",
+    "Location": "vlmeval/dataset/cgbench.py#gpt-4o-0806",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/cgbench.py",
+      "line": "803",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-aa9017f98111",
+    "Kind": "endpoint",
+    "Name": "facebook/dinov2-base",
+    "Location": "vlmeval/dataset/utils/SArena/DINO_Score.py#facebook/dinov2-base",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/SArena/DINO_Score.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-ab0dc0d65498",
+    "Kind": "endpoint",
+    "Name": "VideoChatOnlineV2",
+    "Location": "vlmeval/api/video_chat_online_v2.py#VideoChatOnlineV2",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/video_chat_online_v2.py",
+      "line": "23",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-aea89f306040",
+    "Kind": "endpoint",
+    "Name": "gpt-6-luna",
+    "Location": "vlmeval/dataset/mmvet_v2.py#gpt-6-luna",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mmvet_v2.py",
+      "line": "57",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-af0d5e0386dd",
+    "Kind": "endpoint",
+    "Name": "AI-ModelScope/LongVideoBench",
+    "Location": "vlmeval/dataset/longvideobench.py#AI-ModelScope/LongVideoBench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/longvideobench.py",
+      "line": "133",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-b166ebf3b67c",
+    "Kind": "endpoint",
+    "Name": "taichu_vlr_3b",
+    "Location": "vlmeval/api/taichu.py#taichu_vlr_3b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/taichu.py",
+      "line": "222",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-b1aabe9e531f",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/dataset/mmlongbenchdoc.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mmlongbenchdoc.py",
+      "line": "449",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-b445e57f6c9b",
+    "Kind": "endpoint",
+    "Name": "franky-veteran/SITE-Bench",
+    "Location": "vlmeval/dataset/sitebench.py#franky-veteran/SITE-Bench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/sitebench.py",
+      "line": "43",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-b46ea8ee4715",
+    "Kind": "endpoint",
+    "Name": "llava-v1.5-13b-xtuner",
+    "Location": "vlmeval/tools.py#llava-v1.5-13b-xtuner",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "163",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-b4a77ef07a7d",
+    "Kind": "endpoint",
+    "Name": "llava-v1.5-13b",
+    "Location": "vlmeval/vlm/llava/llava.py#llava-v1.5-13b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/llava/llava.py",
+      "line": "43",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-b690ffcf5f92",
+    "Kind": "endpoint",
+    "Name": "jiyaoliufd/MedQ-Bench",
+    "Location": "vlmeval/dataset/medqbench_mcq.py#jiyaoliufd/MedQ-Bench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/medqbench_mcq.py",
+      "line": "42",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-b6e35d0a2ad0",
+    "Kind": "endpoint",
+    "Name": "nyu-visionx/VSI-SUPER-Count",
+    "Location": "vlmeval/dataset/vsibench.py#nyu-visionx/VSI-SUPER-Count",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/vsibench.py",
+      "line": "688",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-b84269326352",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-2024-08-06",
+    "Location": "vlmeval/dataset/utils/megabench/scoring/vlm_as_judge.py#gpt-4o-2024-08-06",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/megabench/scoring/vlm_as_judge.py",
+      "line": "23",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-b9a6205c2a8f",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/mmsafetybench.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mmsafetybench.py",
+      "line": "98",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-ba1fb32c378a",
+    "Kind": "endpoint",
+    "Name": "BlueLM-2.5-3B",
+    "Location": "vlmeval/api/bluelm_api.py#BlueLM-2.5-3B",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/bluelm_api.py",
+      "line": "126",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-bacc82763896",
+    "Kind": "endpoint",
+    "Name": "xverse/XVERSE-13B-Chat",
+    "Location": "vlmeval/vlm/vxverse.py#xverse/XVERSE-13B-Chat",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/vxverse.py",
+      "line": "32",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-bb45d0d95408",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/flames.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/flames.py",
+      "line": "59",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-bb89ed527dda",
+    "Kind": "endpoint",
+    "Name": "opencompass/MMBench-Video",
+    "Location": "vlmeval/dataset/mmbench_video.py#opencompass/MMBench-Video",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mmbench_video.py",
+      "line": "80",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-bcd2def0ae04",
+    "Kind": "endpoint",
+    "Name": "CG-Bench/CG-AV-Counting",
+    "Location": "vlmeval/dataset/CGAVCounting/cg_av_counting.py#CG-Bench/CG-AV-Counting",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/CGAVCounting/cg_av_counting.py",
+      "line": "90",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-bd86228612e7",
+    "Kind": "endpoint",
+    "Name": "gpt-4.1-2025-04-14",
+    "Location": "vlmeval/dataset/utils/judge_util.py#gpt-4.1-2025-04-14",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/judge_util.py",
+      "line": "15",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-befe2ce67eb7",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/dataset/mmifeval.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mmifeval.py",
+      "line": "337",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-c1d5504eaddd",
+    "Kind": "endpoint",
+    "Name": "longvideobench/LongVideoBench",
+    "Location": "vlmeval/dataset/longvideobench.py#longvideobench/LongVideoBench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/longvideobench.py",
+      "line": "117",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-c20eb9eca012",
+    "Kind": "endpoint",
+    "Name": "gpt-4",
+    "Location": "vlmeval/api/gpt.py#gpt-4",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/gpt.py",
+      "line": "377",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-c2ecf2c012bd",
+    "Kind": "endpoint",
+    "Name": "jiyaoliufd/MedQ-DEG-Bench",
+    "Location": "vlmeval/dataset/medq_deg_bench.py#jiyaoliufd/MedQ-DEG-Bench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/medq_deg_bench.py",
+      "line": "36",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-c3f37bce0bc3",
+    "Kind": "endpoint",
+    "Name": "gpt-4.1-2025-04-14",
+    "Location": "vlmeval/dataset/image_vqa.py#gpt-4.1-2025-04-14",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/image_vqa.py",
+      "line": "4257",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-c537fe96d207",
+    "Kind": "endpoint",
+    "Name": "chatgpt-0125",
+    "Location": "vlmeval/dataset/videommev2.py#chatgpt-0125",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/videommev2.py",
+      "line": "468",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-c5d9a4963fce",
+    "Kind": "endpoint",
+    "Name": "glm-4v-9b",
+    "Location": "vlmeval/tools.py#glm-4v-9b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "153",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-c64527cd74f1",
+    "Kind": "endpoint",
+    "Name": "all-MiniLM-L6-v2",
+    "Location": "vlmeval/dataset/SGI_Bench_1_0/idea_generation.py#all-MiniLM-L6-v2",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/SGI_Bench_1_0/idea_generation.py",
+      "line": "781",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-c6a3a3c08287",
+    "Kind": "endpoint",
+    "Name": "siglip_so400m_patch16_384",
+    "Location": "vlmeval/vlm/ola/ola/model/multimodal_encoder/oryx_vit.py#siglip_so400m_patch16_384",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/ola/ola/model/multimodal_encoder/oryx_vit.py",
+      "line": "894",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-c6df3ecb32c9",
+    "Kind": "endpoint",
+    "Name": "MINT-SJTU/STI-Bench",
+    "Location": "vlmeval/dataset/stibench.py#MINT-SJTU/STI-Bench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/stibench.py",
+      "line": "60",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-ca28dc85e4b5",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/dataset/image_mt.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/image_mt.py",
+      "line": "60",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-ca4765ecfad8",
+    "Kind": "endpoint",
+    "Name": "flamingov2",
+    "Location": "vlmeval/tools.py#flamingov2",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "160",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-ca86ba9cea2f",
+    "Kind": "endpoint",
+    "Name": "InceptionV3",
+    "Location": "vlmeval/dataset/utils/SArena/metrics.py#InceptionV3",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/SArena/metrics.py",
+      "line": "34",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-caf0f05f9d44",
+    "Kind": "endpoint",
+    "Name": "Video-MME-v2",
+    "Location": "vlmeval/dataset/videommev2.py#Video-MME-v2",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/videommev2.py",
+      "line": "469",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-cbc7b1b3fd94",
+    "Kind": "endpoint",
+    "Name": "cw-congrong-v2.0",
+    "Location": "vlmeval/api/cloudwalk.py#cw-congrong-v2.0",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/cloudwalk.py",
+      "line": "18",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-cc3c93eb3a53",
+    "Kind": "endpoint",
+    "Name": "plnguyen2908/AV-SpeakerBench",
+    "Location": "vlmeval/dataset/av_speakerbench.py#plnguyen2908/AV-SpeakerBench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/av_speakerbench.py",
+      "line": "100",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-cc84f2a63261",
+    "Kind": "endpoint",
+    "Name": "depth-anything/DA-2K",
+    "Location": "vlmeval/dataset/da2k.py#depth-anything/DA-2K",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/da2k.py",
+      "line": "63",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-cd3df6dfb490",
+    "Kind": "endpoint",
+    "Name": "gpt-4-turbo",
+    "Location": "vlmeval/dataset/image_vqa.py#gpt-4-turbo",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/image_vqa.py",
+      "line": "1965",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-cdaec449eb79",
+    "Kind": "endpoint",
+    "Name": "OmniLMM_12B",
+    "Location": "vlmeval/tools.py#OmniLMM_12B",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "168",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-cf57ae376970",
+    "Kind": "endpoint",
+    "Name": "openai/clip-vit-large-patch14",
+    "Location": "vlmeval/vlm/ola/ola/model/multimodal_encoder/oryx_vit.py#openai/clip-vit-large-patch14",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/ola/ola/model/multimodal_encoder/oryx_vit.py",
+      "line": "884",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-d1b64436db77",
+    "Kind": "endpoint",
+    "Name": "TencentARC/Video-Holmes",
+    "Location": "vlmeval/dataset/video_holmes.py#TencentARC/Video-Holmes",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/video_holmes.py",
+      "line": "61",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-d26bfa1c64da",
+    "Kind": "endpoint",
+    "Name": "idefics_80b_instruct",
+    "Location": "vlmeval/tools.py#idefics_80b_instruct",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "167",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-d370b677427b",
+    "Kind": "endpoint",
+    "Name": "llava_next_72b",
+    "Location": "vlmeval/tools.py#llava_next_72b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "166",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-d3d53947e2f3",
+    "Kind": "endpoint",
+    "Name": "gpt-5.4-mini",
+    "Location": "vlmeval/dataset/scidocbench.py#gpt-5.4-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/scidocbench.py",
+      "line": "1096",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-d544cf42519d",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/docscope.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/docscope.py",
+      "line": "342",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-d5760bd75108",
+    "Kind": "endpoint",
+    "Name": "hunyuan-standard-vision",
+    "Location": "vlmeval/api/hunyuan.py#hunyuan-standard-vision",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/hunyuan.py",
+      "line": "23",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-d6bbe01c9826",
+    "Kind": "endpoint",
+    "Name": "lmms-lab-si/EASI-Leaderboard-Data",
+    "Location": "vlmeval/dataset/dsrbench.py#lmms-lab-si/EASI-Leaderboard-Data",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/dsrbench.py",
+      "line": "125",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-d6f294522211",
+    "Kind": "endpoint",
+    "Name": "siglip_large_patch16_384",
+    "Location": "vlmeval/vlm/ursa/ursa_model/clip_encoder.py#siglip_large_patch16_384",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/ursa/ursa_model/clip_encoder.py",
+      "line": "34",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-d80ec838bd83",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/dynamath.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/dynamath.py",
+      "line": "116",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-d95012569717",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/dataset/chartmimic.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/chartmimic.py",
+      "line": "424",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-d98603a9055b",
+    "Kind": "endpoint",
+    "Name": "MME-Benchmarks/Video-MME-v2",
+    "Location": "vlmeval/dataset/videommev2.py#MME-Benchmarks/Video-MME-v2",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/videommev2.py",
+      "line": "209",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-da08053a67da",
+    "Kind": "endpoint",
+    "Name": "gpt-5.2",
+    "Location": "vlmeval/dataset/wildprobe.py#gpt-5.2",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/wildprobe.py",
+      "line": "208",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-da912d2bd6b0",
+    "Kind": "endpoint",
+    "Name": "honglyhly/WorldSense",
+    "Location": "vlmeval/dataset/worldsense.py#honglyhly/WorldSense",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/worldsense.py",
+      "line": "64",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-dcd3e02c9ba0",
+    "Kind": "endpoint",
+    "Name": "XVERSE-V-13B",
+    "Location": "vlmeval/vlm/vxverse.py#XVERSE-V-13B",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/vxverse.py",
+      "line": "42",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-de78562cade4",
+    "Kind": "endpoint",
+    "Name": "i3d",
+    "Location": "vlmeval/dataset/utils/SArena/video/FVD.py#i3d",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/SArena/video/FVD.py",
+      "line": "13",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-dec3f3d46b03",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/dataset/miabench.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/miabench.py",
+      "line": "105",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-dec5f82d1d2b",
+    "Kind": "endpoint",
+    "Name": "InternVL-Chat-V1-2",
+    "Location": "vlmeval/tools.py#InternVL-Chat-V1-2",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "165",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-dee900941847",
+    "Kind": "endpoint",
+    "Name": "facebook/dinov2-small",
+    "Location": "vlmeval/dataset/utils/SArena/DINO_Score.py#facebook/dinov2-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/SArena/DINO_Score.py",
+      "line": "29",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-dfab6975bc1d",
+    "Kind": "endpoint",
+    "Name": "yifanzhang114/MME-RealWorld-Base64",
+    "Location": "vlmeval/dataset/image_mcq.py#yifanzhang114/MME-RealWorld-Base64",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/image_mcq.py",
+      "line": "915",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-e08a8a9f6cd5",
+    "Kind": "endpoint",
+    "Name": "chatgpt-0125",
+    "Location": "vlmeval/dataset/moviechat1k.py#chatgpt-0125",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/moviechat1k.py",
+      "line": "227",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-e10157237c4d",
+    "Kind": "endpoint",
+    "Name": "modelscope/MVBench",
+    "Location": "vlmeval/dataset/mvbench.py#modelscope/MVBench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mvbench.py",
+      "line": "107",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-e11f181e369e",
+    "Kind": "endpoint",
+    "Name": "${DEFAULT_JUDGE_MODEL}",
+    "Location": "vlmeval/dataset/video_base.py#${DEFAULT_JUDGE_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/video_base.py",
+      "line": "136",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-e4c7ba410e6d",
+    "Kind": "endpoint",
+    "Name": "gemini-3.5-flash",
+    "Location": "vlmeval/dataset/gdp_pdf.py#gemini-3.5-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/gdp_pdf.py",
+      "line": "157",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-e5b9906aa699",
+    "Kind": "endpoint",
+    "Name": "SenseNova-V6-5-Pro-20251215",
+    "Location": "vlmeval/api/sensechat_vision.py#SenseNova-V6-5-Pro-20251215",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/sensechat_vision.py",
+      "line": "311",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-e5e3cff22f4c",
+    "Kind": "endpoint",
+    "Name": "mPLUG-Owl2",
+    "Location": "vlmeval/tools.py#mPLUG-Owl2",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "168",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-e6ca5cbd04e8",
+    "Kind": "endpoint",
+    "Name": "SenseNova-V6",
+    "Location": "vlmeval/tools.py#SenseNova-V6",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "161",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-e78ae31c9d89",
+    "Kind": "endpoint",
+    "Name": "OpenGVLab/InternViT-6B-448px-V1-5",
+    "Location": "vlmeval/vlm/rbdash.py#OpenGVLab/InternViT-6B-448px-V1-5",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/rbdash.py",
+      "line": "61",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-e80e50f7b8d8",
+    "Kind": "endpoint",
+    "Name": "gpt-5.1",
+    "Location": "vlmeval/dataset/SGI_Bench_1_0/idea_generation.py#gpt-5.1",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/SGI_Bench_1_0/idea_generation.py",
+      "line": "795",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-e91deb49ace4",
+    "Kind": "endpoint",
+    "Name": "BAAI/RefSpatial-Bench",
+    "Location": "vlmeval/dataset/refspatialbench.py#BAAI/RefSpatial-Bench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/refspatialbench.py",
+      "line": "36",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-e92e40c43747",
+    "Kind": "endpoint",
+    "Name": "cogvlm-grounding-generalist",
+    "Location": "vlmeval/tools.py#cogvlm-grounding-generalist",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "164",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-eb140c4e745d",
+    "Kind": "endpoint",
+    "Name": "deepseek-v4-flash-beta",
+    "Location": "vlmeval/dataset/vrbench.py#deepseek-v4-flash-beta",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/vrbench.py",
+      "line": "905",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-ed350eb03bff",
+    "Kind": "endpoint",
+    "Name": "o4-mini",
+    "Location": "vlmeval/dataset/SGI_Bench_1_0/deep_research.py#o4-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/SGI_Bench_1_0/deep_research.py",
+      "line": "109",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-ef0863314af1",
+    "Kind": "endpoint",
+    "Name": "gemini-1.0-pro-vision",
+    "Location": "vlmeval/api/gemini.py#gemini-1.0-pro-vision",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/gemini.py",
+      "line": "314",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-ef64c52a50dc",
+    "Kind": "endpoint",
+    "Name": "qwen-72b",
+    "Location": "vlmeval/dataset/video_mmlu.py#qwen-72b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/video_mmlu.py",
+      "line": "57",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-f09a7ead4734",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-2024-11-20",
+    "Location": "vlmeval/dataset/utils/judge_util.py#gpt-4o-2024-11-20",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/judge_util.py",
+      "line": "12",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-f14be984c619",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/image_shortqa.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/image_shortqa.py",
+      "line": "71",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-f2f1926fc926",
+    "Kind": "endpoint",
+    "Name": "openai/clip-vit-large-patch14",
+    "Location": "vlmeval/dataset/utils/SArena/CLIP_Score.py#openai/clip-vit-large-patch14",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/utils/SArena/CLIP_Score.py",
+      "line": "20",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-f469ff4d4d11",
+    "Kind": "endpoint",
+    "Name": "nyu-visionx/VSI-Bench",
+    "Location": "vlmeval/dataset/vsibench.py#nyu-visionx/VSI-Bench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/vsibench.py",
+      "line": "85",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-f489beb7ad2c",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "vlmeval/dataset/simplevqa.py#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/simplevqa.py",
+      "line": "117",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-f548a0dec62a",
+    "Kind": "endpoint",
+    "Name": "llava-onevision-qwen2-0.5b-ov-hf",
+    "Location": ".github/workflows/pr-run-test.yml#llava-onevision-qwen2-0.5b-ov-hf",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": ".github/workflows/pr-run-test.yml",
+      "line": "79",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-f56f4a7414db",
+    "Kind": "endpoint",
+    "Name": "gpt-5.2",
+    "Location": "vlmeval/dataset/babyvision.py#gpt-5.2",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/babyvision.py",
+      "line": "155",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-f58a7c242335",
+    "Kind": "endpoint",
+    "Name": "Taichu-VL-2B",
+    "Location": "vlmeval/api/taichu.py#Taichu-VL-2B",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/taichu.py",
+      "line": "40",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-f83af4a2426b",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/mssbench.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mssbench.py",
+      "line": "63",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-f8aaa9ae4148",
+    "Kind": "endpoint",
+    "Name": "lmms-lab/TempCompass",
+    "Location": "vlmeval/dataset/tempcompass.py#lmms-lab/TempCompass",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/tempcompass.py",
+      "line": "80",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-f9aa80e1ebf0",
+    "Kind": "endpoint",
+    "Name": "gpt-5.5-2026-04-24",
+    "Location": "vlmeval/dataset/mmlongbench.py#gpt-5.5-2026-04-24",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mmlongbench.py",
+      "line": "21",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-fa23b7778fa3",
+    "Kind": "endpoint",
+    "Name": "lmms-lab/LLaVA-NeXT-Video-7B-Qwen2",
+    "Location": "vlmeval/vlm/vlm3r.py#lmms-lab/LLaVA-NeXT-Video-7B-Qwen2",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/vlm3r.py",
+      "line": "28",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-fa5d9d4d5c23",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "vlmeval/dataset/siuo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/siuo.py",
+      "line": "24",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-fb20d101d780",
+    "Kind": "endpoint",
+    "Name": "InternVL-Chat-V1-2-Plus",
+    "Location": "vlmeval/tools.py#InternVL-Chat-V1-2-Plus",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/tools.py",
+      "line": "165",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-fc5efef9264b",
+    "Kind": "endpoint",
+    "Name": "qwen-max-1201",
+    "Location": "vlmeval/api/qwen_api.py#qwen-max-1201",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/api/qwen_api.py",
+      "line": "15",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-fd309a9fffc9",
+    "Kind": "endpoint",
+    "Name": "gpt-4-0125",
+    "Location": "vlmeval/dataset/mlvu.py#gpt-4-0125",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mlvu.py",
+      "line": "278",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-fe4e4c1057f2",
+    "Kind": "endpoint",
+    "Name": "Enxin/Video-MMLU",
+    "Location": "vlmeval/dataset/video_mmlu.py#Enxin/Video-MMLU",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/video_mmlu.py",
+      "line": "88",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-fea18865e2ef",
+    "Kind": "endpoint",
+    "Name": "xuxuxuxuxu/MicroBench",
+    "Location": "vlmeval/dataset/image_mcq.py#xuxuxuxuxu/MicroBench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/image_mcq.py",
+      "line": "2034",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-ff1b375018e6",
+    "Kind": "endpoint",
+    "Name": "qwen2d5-vl",
+    "Location": "vlmeval/vlm/qwen2_vl/model.py#qwen2d5-vl",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/vlm/qwen2_vl/model.py",
+      "line": "307",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "endpoint-ffb41848c1a9",
+    "Kind": "endpoint",
+    "Name": "OpenGVLab/MVBench",
+    "Location": "vlmeval/dataset/mvbench.py#OpenGVLab/MVBench",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "vlmeval/dataset/mvbench.py",
+      "line": "90",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "package-203fdeb4f9a7",
+    "Kind": "package",
+    "Name": "huggingface_hub",
+    "Location": "requirements.txt#huggingface_hub",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "requirements.txt",
+      "package": "huggingface_hub",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "package-45db5217d7f3",
+    "Kind": "package",
+    "Name": "transformers",
+    "Location": "requirements.txt#transformers",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "requirements.txt",
+      "package": "transformers",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "package-4b722bd8050d",
+    "Kind": "package",
+    "Name": "google-genai",
+    "Location": "requirements.txt#google-genai",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "requirements.txt",
+      "package": "google-genai",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "package-4e37d0096011",
+    "Kind": "package",
+    "Name": "openai",
+    "Location": "vlmeval/vlm/valley/requirements_valley.txt#openai",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "vlmeval/vlm/valley/requirements_valley.txt",
+      "package": "openai",
+      "version": "1.70.0"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "package-8938c68e2e30",
+    "Kind": "package",
+    "Name": "litellm",
+    "Location": "requirements.txt#litellm",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "requirements.txt",
+      "package": "litellm",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "package-a256590a878f",
+    "Kind": "package",
+    "Name": "openai",
+    "Location": "requirements.txt#openai",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "requirements.txt",
+      "package": "openai",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "package-a77e3018591e",
+    "Kind": "package",
+    "Name": "sentence_transformers",
+    "Location": "requirements.txt#sentence_transformers",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "requirements.txt",
+      "package": "sentence_transformers",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "package-afb793f8ec09",
+    "Kind": "package",
+    "Name": "anthropic",
+    "Location": "requirements.txt#anthropic",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "requirements.txt",
+      "package": "anthropic",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "package-cb10341b8cc2",
+    "Kind": "package",
+    "Name": "torch",
+    "Location": "requirements.txt#torch",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "requirements.txt",
+      "package": "torch",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "package-f1a7ae97b6b4",
+    "Kind": "package",
+    "Name": "gradio",
+    "Location": "requirements.txt#gradio",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "requirements.txt",
+      "package": "gradio",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  },
+  {
+    "ID": "package-f60862bc6913",
+    "Kind": "package",
+    "Name": "transformers",
+    "Location": "vlmeval/vlm/valley/requirements_valley.txt#transformers",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "vlmeval/vlm/valley/requirements_valley.txt",
+      "package": "transformers",
+      "version": "4.51.2"
+    },
+    "Discovered": "2026-12-20T16:31:27.625844-04:00"
+  }
+]

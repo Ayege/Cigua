@@ -1,0 +1,969 @@
+[
+  {
+    "ID": "agents_md-2e871d4c497f",
+    "Kind": "agents_md",
+    "Name": "AGENTS.md",
+    "Location": "integrations/antigravity-longmemory/rules/AGENTS.md",
+    "Digest": "sha256:a30d211093734375a5a4deeb31a7fd8a18a0928a01f4c6c87486e7ceaf72a73a",
+    "Source": "filesystem",
+    "Properties": null,
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "agents_md-e084658fcfda",
+    "Kind": "agents_md",
+    "Name": "GEMINI.md",
+    "Location": "integrations/gemini-cli-longmemory/GEMINI.md",
+    "Digest": "sha256:d30de1474b2e4849d407d9c7335446d1e2dd718c56d6dd8c9fa6836bdb225b48",
+    "Source": "filesystem",
+    "Properties": null,
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-035d5f4e5e47",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "src/core/embeddings/environment.ts#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "src/core/embeddings/environment.ts",
+      "line": "62",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-055a8ebd982e",
+    "Kind": "endpoint",
+    "Name": "${LONGMEMORY_MODEL}",
+    "Location": "integrations/frameworks/crewai/main.py#${LONGMEMORY_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "integrations/frameworks/crewai/main.py",
+      "line": "22",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-0cd56b8eae14",
+    "Kind": "endpoint",
+    "Name": "${LONGMEMORY_OPENAI_EMBEDDING_MODEL}",
+    "Location": "dashboard/app/api/settings/route.ts#${LONGMEMORY_OPENAI_EMBEDDING_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "dashboard/app/api/settings/route.ts",
+      "line": "30",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-0e21843c1f87",
+    "Kind": "endpoint",
+    "Name": "openai:gpt-4o-mini",
+    "Location": "integrations/frameworks/pydantic-ai/main.py#openai:gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "integrations/frameworks/pydantic-ai/main.py",
+      "line": "35",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-18a922cc4788",
+    "Kind": "endpoint",
+    "Name": "${LONGMEMORY_OLLAMA_EMBEDDING_MODEL}",
+    "Location": "dashboard/app/api/settings/route.ts#${LONGMEMORY_OLLAMA_EMBEDDING_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "dashboard/app/api/settings/route.ts",
+      "line": "32",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-1df463e342c0",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "integrations/frameworks/autogen/main.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "integrations/frameworks/autogen/main.py",
+      "line": "28",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-270dabd29934",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "integrations/frameworks/openai-agents/main.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "integrations/frameworks/openai-agents/main.py",
+      "line": "36",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-2e47b325c2a1",
+    "Kind": "endpoint",
+    "Name": "gemini-embedding-001",
+    "Location": ".env.example#gemini-embedding-001",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": ".env.example",
+      "line": "76",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-2fab55b88ef9",
+    "Kind": "endpoint",
+    "Name": "${LONGMEMORY_MODEL}",
+    "Location": "integrations/frameworks/openai-agents/main.py#${LONGMEMORY_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "integrations/frameworks/openai-agents/main.py",
+      "line": "36",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-3338e6be9e5a",
+    "Kind": "endpoint",
+    "Name": "nomic-embed-text",
+    "Location": "dashboard/app/api/settings/route.ts#nomic-embed-text",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "dashboard/app/api/settings/route.ts",
+      "line": "32",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-3d76d136c056",
+    "Kind": "endpoint",
+    "Name": "nvidia/nemotron-3-embed-1b",
+    "Location": "benchmarks/src/runner.ts#nvidia/nemotron-3-embed-1b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "benchmarks/src/runner.ts",
+      "line": "91",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-4900559e5746",
+    "Kind": "endpoint",
+    "Name": "whisper-1",
+    "Location": "src/connectors/extraction/content_extractor.ts#whisper-1",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "src/connectors/extraction/content_extractor.ts",
+      "line": "111",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-4b4c515bb37a",
+    "Kind": "endpoint",
+    "Name": "gemini-embedding-001",
+    "Location": "src/core/embeddings/environment.ts#gemini-embedding-001",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "src/core/embeddings/environment.ts",
+      "line": "65",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-5ab5d9b8ebf7",
+    "Kind": "endpoint",
+    "Name": "nomic-embed-text",
+    "Location": "src/core/embeddings/environment.ts#nomic-embed-text",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "src/core/embeddings/environment.ts",
+      "line": "71",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-5c275fb0a871",
+    "Kind": "endpoint",
+    "Name": "gemini-embedding-001",
+    "Location": "models.yml#gemini-embedding-001",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "models.yml",
+      "line": "19",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-7574a72b784e",
+    "Kind": "endpoint",
+    "Name": "nvidia/nemotron-3-embed-1b",
+    "Location": "src/core/embeddings/providers.ts#nvidia/nemotron-3-embed-1b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "src/core/embeddings/providers.ts",
+      "line": "82",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-789027520938",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": ".env.example#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": ".env.example",
+      "line": "71",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-84107de6fdee",
+    "Kind": "endpoint",
+    "Name": "nvidia/nemotron-3-embed-1b",
+    "Location": "src/core/embeddings/environment.ts#nvidia/nemotron-3-embed-1b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "src/core/embeddings/environment.ts",
+      "line": "69",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-8a6b58a26cb9",
+    "Kind": "endpoint",
+    "Name": "${OM_OLLAMA_MODEL}",
+    "Location": "dashboard/app/api/settings/route.ts#${OM_OLLAMA_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "dashboard/app/api/settings/route.ts",
+      "line": "32",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-8b89427e0b85",
+    "Kind": "endpoint",
+    "Name": "openai:gpt-4o-mini",
+    "Location": "integrations/frameworks/langgraph/main.py#openai:gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "integrations/frameworks/langgraph/main.py",
+      "line": "36",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-9589cf86de5b",
+    "Kind": "endpoint",
+    "Name": "openai/gpt-4o-mini",
+    "Location": "integrations/frameworks/crewai/main.py#openai/gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "integrations/frameworks/crewai/main.py",
+      "line": "22",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-97ea809acf5d",
+    "Kind": "endpoint",
+    "Name": "${LONGMEMORY_OLLAMA_EMBEDDING_MODEL}",
+    "Location": "docker-compose.yml#${LONGMEMORY_OLLAMA_EMBEDDING_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "docker-compose.yml",
+      "line": "34",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-9bc45c298344",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "dashboard/app/api/settings/route.ts#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "dashboard/app/api/settings/route.ts",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-9be92f7a7e4e",
+    "Kind": "endpoint",
+    "Name": "${LONGMEMORY_GEMINI_EMBEDDING_MODEL}",
+    "Location": "dashboard/app/api/settings/route.ts#${LONGMEMORY_GEMINI_EMBEDDING_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "dashboard/app/api/settings/route.ts",
+      "line": "31",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-a326e7f3ccda",
+    "Kind": "endpoint",
+    "Name": "${LONGMEMORY_MODEL}",
+    "Location": "integrations/frameworks/langgraph/main.py#${LONGMEMORY_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "integrations/frameworks/langgraph/main.py",
+      "line": "36",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-aacab88c8bcd",
+    "Kind": "endpoint",
+    "Name": "amazon.titan-embed-text-v2:0",
+    "Location": ".env.example#amazon.titan-embed-text-v2:0",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": ".env.example",
+      "line": "92",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-b878d17b511d",
+    "Kind": "endpoint",
+    "Name": "nomic-embed-text",
+    "Location": ".env.example#nomic-embed-text",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": ".env.example",
+      "line": "85",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-c587d4f6c723",
+    "Kind": "endpoint",
+    "Name": "${LONGMEMORY_MODEL}",
+    "Location": "integrations/frameworks/autogen/main.py#${LONGMEMORY_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "integrations/frameworks/autogen/main.py",
+      "line": "28",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-cba4ef43b2f8",
+    "Kind": "endpoint",
+    "Name": "gemini-embedding-001",
+    "Location": "dashboard/app/api/settings/route.ts#gemini-embedding-001",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "dashboard/app/api/settings/route.ts",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-ccc8cad6e8f5",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "models.yml#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "models.yml",
+      "line": "15",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-ce0c9d0851ba",
+    "Kind": "endpoint",
+    "Name": "nomic-embed-text",
+    "Location": "models.yml#nomic-embed-text",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "models.yml",
+      "line": "27",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-d51f812bea7a",
+    "Kind": "endpoint",
+    "Name": "${OM_GEMINI_MODEL}",
+    "Location": "dashboard/app/api/settings/route.ts#${OM_GEMINI_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "dashboard/app/api/settings/route.ts",
+      "line": "31",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-d6445bcea7b0",
+    "Kind": "endpoint",
+    "Name": "${OM_OPENAI_MODEL}",
+    "Location": "dashboard/app/api/settings/route.ts#${OM_OPENAI_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "dashboard/app/api/settings/route.ts",
+      "line": "30",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-dbfce23cc046",
+    "Kind": "endpoint",
+    "Name": "amazon.titan-embed-text-v2:0",
+    "Location": "models.yml#amazon.titan-embed-text-v2:0",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "models.yml",
+      "line": "23",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-dcf38b6caffd",
+    "Kind": "endpoint",
+    "Name": "nomic-embed-text",
+    "Location": "docker-compose.yml#nomic-embed-text",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "docker-compose.yml",
+      "line": "34",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-e8597d65f363",
+    "Kind": "endpoint",
+    "Name": "${LONGMEMORY_MODEL}",
+    "Location": "integrations/frameworks/pydantic-ai/main.py#${LONGMEMORY_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "integrations/frameworks/pydantic-ai/main.py",
+      "line": "35",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-fe4d499a18d0",
+    "Kind": "endpoint",
+    "Name": "nvidia/nemotron-3-embed-1b",
+    "Location": ".env.example#nvidia/nemotron-3-embed-1b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": ".env.example",
+      "line": "81",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "endpoint-ffc54c139245",
+    "Kind": "endpoint",
+    "Name": "amazon.titan-embed-text-v2:0",
+    "Location": "src/core/embeddings/environment.ts#amazon.titan-embed-text-v2:0",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "src/core/embeddings/environment.ts",
+      "line": "73",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "mcp_server-0f81a51e3d15",
+    "Kind": "mcp_server",
+    "Name": "longmemory",
+    "Location": "integrations/windsurf-longmemory/mcp_config.json#longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "command": "longmemory mcp --project current",
+      "config": "integrations/windsurf-longmemory/mcp_config.json",
+      "secrets_in_config": "false",
+      "transport": "stdio"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "mcp_server-1e318abbbfb3",
+    "Kind": "mcp_server",
+    "Name": "longmemory",
+    "Location": "integrations/mcp-configs/cursor.json#longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "command": "longmemory mcp --project current",
+      "config": "integrations/mcp-configs/cursor.json",
+      "secrets_in_config": "false",
+      "transport": "stdio"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "mcp_server-1e704cccf70d",
+    "Kind": "mcp_server",
+    "Name": "longmemory",
+    "Location": "integrations/mcp-configs/cline.json#longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "command": "longmemory mcp --project current",
+      "config": "integrations/mcp-configs/cline.json",
+      "secrets_in_config": "false",
+      "transport": "stdio"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "mcp_server-3bbedf07b547",
+    "Kind": "mcp_server",
+    "Name": "longmemory",
+    "Location": "integrations/opencode-longmemory/opencode.jsonc#longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "command": "longmemory mcp --project current",
+      "config": "integrations/opencode-longmemory/opencode.jsonc",
+      "secrets_in_config": "false",
+      "transport": "stdio"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "mcp_server-650c4652a692",
+    "Kind": "mcp_server",
+    "Name": "longmemory",
+    "Location": "integrations/gemini-cli-longmemory/gemini-extension.json#longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "command": "longmemory mcp --project current",
+      "config": "integrations/gemini-cli-longmemory/gemini-extension.json",
+      "secrets_in_config": "false",
+      "transport": "stdio"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "mcp_server-7580267a4230",
+    "Kind": "mcp_server",
+    "Name": "longmemory",
+    "Location": "integrations/codex-longmemory/.mcp.json#longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "command": "longmemory mcp --project current",
+      "config": "integrations/codex-longmemory/.mcp.json",
+      "secrets_in_config": "false",
+      "transport": "stdio"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "mcp_server-8697dbde124e",
+    "Kind": "mcp_server",
+    "Name": "longmemory",
+    "Location": "integrations/mcp-configs/vscode.json#longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "command": "longmemory mcp --project current",
+      "config": "integrations/mcp-configs/vscode.json",
+      "secrets_in_config": "false",
+      "transport": "stdio"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "mcp_server-8b6e419252ac",
+    "Kind": "mcp_server",
+    "Name": "longmemory",
+    "Location": "integrations/kilo-longmemory/kilo.json#longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "command": "longmemory mcp --project current",
+      "config": "integrations/kilo-longmemory/kilo.json",
+      "secrets_in_config": "false",
+      "transport": "stdio"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "mcp_server-9333a7b3e648",
+    "Kind": "mcp_server",
+    "Name": "longmemory",
+    "Location": "integrations/claude-code-longmemory/.mcp.json#longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "command": "longmemory mcp --project current",
+      "config": "integrations/claude-code-longmemory/.mcp.json",
+      "secrets_in_config": "false",
+      "transport": "stdio"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "mcp_server-a146468e04ef",
+    "Kind": "mcp_server",
+    "Name": "longmemory",
+    "Location": "integrations/mcp-configs/windsurf.json#longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "command": "longmemory mcp --project current",
+      "config": "integrations/mcp-configs/windsurf.json",
+      "secrets_in_config": "false",
+      "transport": "stdio"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "mcp_server-ab60c791e5eb",
+    "Kind": "mcp_server",
+    "Name": "longmemory",
+    "Location": "integrations/copilot-longmemory/.vscode/mcp.json#longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "command": "longmemory mcp --project current",
+      "config": "integrations/copilot-longmemory/.vscode/mcp.json",
+      "secrets_in_config": "false",
+      "transport": "stdio"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "mcp_server-c86cedbbb3f8",
+    "Kind": "mcp_server",
+    "Name": "longmemory",
+    "Location": "integrations/longmemory-agent-plugin/mcp.json#longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "command": "longmemory mcp --project current",
+      "config": "integrations/longmemory-agent-plugin/mcp.json",
+      "secrets_in_config": "false",
+      "transport": "stdio"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "mcp_server-e9b2c2235ea5",
+    "Kind": "mcp_server",
+    "Name": "longmemory",
+    "Location": "integrations/mcp-configs/librechat.yaml#longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "command": "",
+      "config": "integrations/mcp-configs/librechat.yaml",
+      "secrets_in_config": "false",
+      "transport": "http",
+      "url": "http://host.docker.internal:7331/mcp"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "mcp_server-fd3808e31b05",
+    "Kind": "mcp_server",
+    "Name": "longmemory",
+    "Location": "integrations/antigravity-longmemory/mcp_config.json#longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "command": "longmemory mcp --project current",
+      "config": "integrations/antigravity-longmemory/mcp_config.json",
+      "secrets_in_config": "false",
+      "transport": "stdio"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "package-2fec2e617298",
+    "Kind": "package",
+    "Name": "@modelcontextprotocol/sdk",
+    "Location": "package.json#@modelcontextprotocol/sdk",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "npm",
+      "manifest": "package.json",
+      "package": "@modelcontextprotocol/sdk",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "package-66d05585a7fc",
+    "Kind": "package",
+    "Name": "langgraph",
+    "Location": "integrations/frameworks/langgraph/requirements.txt#langgraph",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "integrations/frameworks/langgraph/requirements.txt",
+      "package": "langgraph",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "package-6a0fdf91f022",
+    "Kind": "package",
+    "Name": "openai-agents",
+    "Location": "integrations/frameworks/openai-agents/requirements.txt#openai-agents",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "integrations/frameworks/openai-agents/requirements.txt",
+      "package": "openai-agents",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "package-8398d8ea9903",
+    "Kind": "package",
+    "Name": "autogen-agentchat",
+    "Location": "integrations/frameworks/autogen/requirements.txt#autogen-agentchat",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "integrations/frameworks/autogen/requirements.txt",
+      "package": "autogen-agentchat",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "package-b03921305913",
+    "Kind": "package",
+    "Name": "mcp",
+    "Location": "packages/longmemory-py/pyproject.toml#mcp",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "packages/longmemory-py/pyproject.toml",
+      "package": "mcp",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "package-c39ffffa824e",
+    "Kind": "package",
+    "Name": "langchain",
+    "Location": "integrations/frameworks/langgraph/requirements.txt#langchain",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "integrations/frameworks/langgraph/requirements.txt",
+      "package": "langchain",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "package-da9e38ca1a65",
+    "Kind": "package",
+    "Name": "mcp",
+    "Location": "integrations/frameworks/crewai/requirements.txt#mcp",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "integrations/frameworks/crewai/requirements.txt",
+      "package": "mcp",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "package-f36b683d23ed",
+    "Kind": "package",
+    "Name": "crewai",
+    "Location": "integrations/frameworks/crewai/requirements.txt#crewai",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "integrations/frameworks/crewai/requirements.txt",
+      "package": "crewai",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "skill-20da457445c2",
+    "Kind": "skill",
+    "Name": "longmemory",
+    "Location": "integrations/antigravity-longmemory/skills/longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "skill-32e24ac5db8e",
+    "Kind": "skill",
+    "Name": "longmemory",
+    "Location": "integrations/kilo-longmemory/skills/longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "skill-5654239fc6d9",
+    "Kind": "skill",
+    "Name": "longmemory",
+    "Location": "integrations/claude-code-longmemory/skills/longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "skill-6605d24a51ce",
+    "Kind": "skill",
+    "Name": "longmemory",
+    "Location": "integrations/codex-longmemory/skills/longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "skill-85dc4874cd22",
+    "Kind": "skill",
+    "Name": "longmemory",
+    "Location": "integrations/longmemory-agent-plugin/skills/longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  },
+  {
+    "ID": "skill-b0e65974027c",
+    "Kind": "skill",
+    "Name": "longmemory",
+    "Location": "integrations/_shared/longmemory",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-20T16:31:26.716808-04:00"
+  }
+]

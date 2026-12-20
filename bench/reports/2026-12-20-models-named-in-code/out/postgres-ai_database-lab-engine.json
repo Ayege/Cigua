@@ -1,0 +1,12 @@
+[
+  {
+    "ID": "agents_md-e51f4b61ed5f",
+    "Kind": "agents_md",
+    "Name": "AGENTS.md",
+    "Location": "AGENTS.md",
+    "Digest": "sha256:55f338844b0a86a03065a92cbcb55d13aba72b9ad42ae0169b09ae0241a204e2",
+    "Source": "filesystem",
+    "Properties": null,
+    "Discovered": "2026-12-20T16:31:27.979365-04:00"
+  }
+]
