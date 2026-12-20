@@ -1,3 +1,6 @@
 # For test_scanner.py only, which compares the reader of chat templates with the
-# real Jinja; scanner.py needs nothing outside the standard library.
+# real Jinja and the reader of joblib's arrays with what joblib.dump writes;
+# scanner.py needs nothing outside the standard library.
 jinja2==3.1.6
+joblib==1.5.1
+numpy==2.2.6

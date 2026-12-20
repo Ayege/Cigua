@@ -53,7 +53,9 @@ updates:
       interval: weekly
     labels: [detector-update]
   # Jinja, for the pickle scanner's tests: a new filter or rule of its
-  # grammar that the scanner's reader of chat templates does not know.
+  # grammar that the scanner's reader of chat templates does not know. joblib
+  # and NumPy too: a new way to write an array that the reader of joblib files
+  # does not know.
   - package-ecosystem: pip
     directory: /plugins/pickle-scanner
     schedule:

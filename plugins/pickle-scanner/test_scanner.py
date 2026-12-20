@@ -526,7 +526,8 @@ class NotScannedTest(unittest.TestCase):
 
     def test_archive_formats_that_are_not_read(self):
         for name, magic in (("model.7z", b"7z\xbc\xaf\x27\x1c\x00\x04"), ("model.bin", b"7z\xbc\xaf\x27\x1c\x00\x04"),
-                            ("model.rar", b"Rar!\x1a\x07\x01\x00"), ("weights", b"Rar!\x1a\x07\x00")):
+                            ("model.rar", b"Rar!\x1a\x07\x01\x00"), ("weights", b"Rar!\x1a\x07\x00"),
+                            ("model.joblib", b"\x04\x22\x4d\x18\x64\x40\xa7"), ("model.bin", b"\x04\x22\x4d\x18\x64\x40\xa7")):
             self.assertNotScanned(self.scan({name: magic + bytes(64)}), "archive format")
         # the same archive as a member of a zip
         self.assertNotScanned(self.scan({"bundle.zip": zip_of({"inner.7z": b"7z\xbc\xaf\x27\x1c\x00\x04" + bytes(64)})}), "archive format")
@@ -3837,6 +3838,478 @@ REAL_TEMPLATES = {
         "|>assistant<|end_of_role|>' }}\n{%- endif %}"
     ),
 }
+
+
+# joblib writes the bytes of a NumPy array straight after the pickle opcodes of
+# its wrapper. These helpers write that layout with the standard library, as
+# joblib's NumpyPickler does, and never unpickle anything.
+def jb_str(s):
+    b = s.encode()
+    return b"\x8c" + bytes([len(b)]) + b
+
+
+def jb_int(n):
+    if 0 <= n < 256:
+        return b"K" + bytes([n])
+    if -(1 << 31) <= n < 1 << 31:
+        return b"J" + struct.pack("<i", n)
+    raw = n.to_bytes((n.bit_length() + 8) // 8, "little", signed=True)
+    return b"\x8a" + bytes([len(raw)]) + raw
+
+
+def jb_tuple(*items):
+    n = len(items)
+    return b")" if not n else b"".join(items) + bytes([0x84 + n]) if n < 4 else b"(" + b"".join(items) + b"t"
+
+
+def jb_global(mod, name):
+    return jb_str(mod) + jb_str(name) + b"\x93"
+
+
+def jb_dict(*pairs):
+    return b"}(" + b"".join(k + v for k, v in pairs) + b"u"
+
+
+JB_NONE, JB_TRUE, JB_FALSE = b"N", b"\x88", b"\x89"
+JB_WRAPPER = jb_global("joblib.numpy_pickle", "NumpyArrayWrapper")
+JB_EVAL = jb_global("builtins", "eval") + jb_tuple(jb_str("1+1")) + b"R"
+
+
+def jb_dtype(spec, order="<", elsize=-1, align=-1, flags=0, sub=None, names=None, fields=None, version=3):
+    """numpy.dtype(spec, False, True) and the state that dtype.__reduce__ gives."""
+    state = jb_tuple(jb_int(version), jb_str(order), JB_NONE if sub is None else sub,
+                     JB_NONE if names is None else names, JB_NONE if fields is None else fields,
+                     jb_int(elsize), jb_int(align), jb_int(flags))
+    return jb_global("numpy", "dtype") + jb_tuple(jb_str(spec), JB_FALSE, JB_TRUE) + b"R" + state + b"b"
+
+
+JB_I8 = jb_dtype("i8")
+JB_F4 = jb_dtype("f4")
+JB_BOOL = jb_dtype("b1", "|")
+JB_U12 = jb_dtype("U12", "<", 48, 4, 8)
+JB_OBJECT = jb_dtype("O8", "|", -1, -1, 63)
+JB_STRUCT = jb_dtype("V12", "|", 12, 1, 16, names=jb_tuple(jb_str("a"), jb_str("b")),
+                     fields=jb_dict((jb_str("a"), jb_tuple(jb_dtype("i4"), jb_int(0))),
+                                    (jb_str("b"), jb_tuple(jb_dtype("f8"), jb_int(4)))))
+
+
+class JbArray:
+    """A NumPy array of a joblib file: its wrapper, its shape and item size,
+    and the bytes after the wrapper (the padding and the data)."""
+
+    def __init__(self, shape=(3,), dtype=JB_I8, itemsize=8, order="C", align=16, fill=b"\xff", raw=None, extra=b""):
+        self.shape, self.dtype, self.itemsize, self.order = shape, dtype, itemsize, order
+        self.align, self.fill, self.raw, self.extra = align, fill, raw, extra
+
+    def wrapper(self):
+        pairs = [(jb_str("subclass"), jb_global("numpy", "ndarray")),
+                 (jb_str("shape"), jb_tuple(*[jb_int(n) for n in self.shape])),
+                 (jb_str("order"), jb_str(self.order)), (jb_str("dtype"), self.dtype),
+                 (jb_str("allow_mmap"), JB_TRUE)]
+        if self.align is not None:
+            pairs.append((jb_str("numpy_array_alignment_bytes"), jb_int(self.align)))
+        return JB_WRAPPER + b")\x81" + jb_dict(*pairs) + b"b"
+
+    def body(self, position):
+        if self.raw is not None:
+            return self.raw
+        out = b""
+        if self.align is not None:
+            padding = self.align - ((position + 1) % self.align)
+            out = bytes([padding]) + (self.fill * padding)[:padding]
+        count = 1
+        for n in self.shape:
+            count *= n
+        return out + b"\x01" * (count * self.itemsize) + self.extra
+
+
+def joblib_bytes(*parts, framed=True, stop=b"."):
+    """A joblib file: pickle opcodes (bytes) and arrays, each array's wrapper
+    in a frame that ends at its BUILD and its bytes after the frame."""
+    out, frame = bytearray(b"\x80\x05" if framed else b"\x80\x02"), bytearray()
+
+    def commit():
+        nonlocal frame
+        if framed and frame:
+            out.extend(b"\x95" + struct.pack("<Q", len(frame)))
+        out.extend(frame)
+        frame = bytearray()
+
+    for part in parts:
+        if isinstance(part, JbArray):
+            frame += part.wrapper()
+            commit()
+            out += part.body(len(out))
+        else:
+            frame += part
+    frame += stop
+    commit()
+    return bytes(out)
+
+
+def jb_pairs(*values):
+    """A dict of the values (bytes of opcodes or arrays) under keys k0, k1 ..."""
+    parts = [b"}("]
+    for i, v in enumerate(values):
+        parts += [jb_str(f"k{i}"), v]
+    return parts + [b"u"]
+
+
+def jb_object_body(value, protocol=5):
+    return pickle.dumps(value, protocol=protocol)
+
+
+class Evil:
+    def __reduce__(self):
+        return eval, ("1+1",)
+
+
+class JoblibArrayTest(unittest.TestCase):
+    """joblib's unpickler reads a NumPy array's bytes in the middle of the
+    stream and goes on with the opcodes after them: the walk must too."""
+
+    def findings(self, data, name="model.joblib"):
+        return [f for f in scanner.scan_bytes("x", name, data, True) if f["detection_id"] == "CG-SC-001"]
+
+    def worst(self, data, name="model.joblib"):
+        order = ["info", "low", "medium", "high", "critical"]
+        got = [f["severity"] for f in self.findings(data, name)]
+        return max(got, key=order.index) if got else ""
+
+    def evidence(self, data):
+        # protocols below 3 name the module __builtin__
+        return sorted(f.get("evidence", "").replace("__builtin__", "builtins")
+                      for f in self.findings(data) if f["severity"] == "critical")
+
+    def assertSkipped(self, data, severity="high"):
+        got = [f for f in self.findings(data) if "were not read" in f["message"]]
+        self.assertEqual([f["severity"] for f in got], [severity], got)
+        self.assertIn("joblib.load unpickles them", got[0]["message"])
+
+    def test_code_after_one_array_is_critical(self):
+        data = joblib_bytes(*jb_pairs(JbArray(shape=(100,)), JB_EVAL))
+        self.assertEqual(self.evidence(data), ["builtins.eval"])
+        self.assertEqual(scanner.walk(data).error, None)
+
+    def test_code_before_the_array_is_still_critical(self):
+        self.assertEqual(self.evidence(joblib_bytes(*jb_pairs(JB_EVAL, JbArray(shape=(100,))))), ["builtins.eval"])
+
+    def test_a_file_that_ends_at_the_array_is_clean(self):
+        self.assertEqual(self.findings(joblib_bytes(JbArray(shape=(100,)))), [])
+        self.assertEqual(self.findings(joblib_bytes(*jb_pairs(JbArray(shape=(4,)), JbArray(shape=(2, 3), dtype=JB_F4,
+                                                                                         itemsize=4, order="F")))), [])
+
+    def test_code_after_arrays_of_every_kind(self):
+        arrays = [JbArray((100,)), JbArray((3, 4), JB_F4, 4, order="F"), JbArray((7,), JB_BOOL, 1),
+                  JbArray((5,), JB_U12, 48), JbArray((2, 2), JB_STRUCT, 12), JbArray((), JB_I8, 8),
+                  JbArray((0,), JB_F4, 4), JbArray((3, 0), JB_I8, 8)]
+        clean = joblib_bytes(*jb_pairs(*arrays))
+        self.assertEqual(self.findings(clean), [])
+        for i in range(len(arrays)):  # the code follows each of them in turn
+            data = joblib_bytes(*jb_pairs(*arrays[:i + 1], JB_EVAL, *arrays[i + 1:]))
+            self.assertEqual(self.evidence(data), ["builtins.eval"], i)
+            self.assertIsNone(scanner.walk(data).error, i)
+
+    def test_padding_is_skipped_whatever_it_holds_and_whenever_it_is_absent(self):
+        for kw in ({"fill": b"\x00"}, {"fill": b"\x80\x05N."}, {"align": 8}, {"align": 255}, {"align": 1},
+                   {"align": None}):
+            data = joblib_bytes(*jb_pairs(JbArray((10,), **kw), JB_EVAL))
+            self.assertEqual(self.evidence(data), ["builtins.eval"], kw)
+            self.assertIsNone(scanner.walk(data).error, kw)
+
+    def test_old_protocols_without_frames(self):
+        data = joblib_bytes(*jb_pairs(JbArray((10,)), JB_EVAL), framed=False)
+        self.assertEqual(self.evidence(data), ["builtins.eval"])
+
+    def test_the_global_opcode_of_protocol_2(self):
+        wrapper = JbArray((10,)).wrapper().replace(JB_WRAPPER, b"cjoblib.numpy_pickle\nNumpyArrayWrapper\n")
+        array = JbArray((10,))
+        array.wrapper = lambda: wrapper
+        data = joblib_bytes(*jb_pairs(array, JB_EVAL), framed=False)
+        self.assertEqual(self.evidence(data), ["builtins.eval"])
+
+    def test_an_object_array_is_a_pickle_that_is_walked(self):
+        for inner in (pickle.dumps([Evil()], protocol=5), pickle.dumps([Evil()], protocol=2),
+                      pickle.dumps(Evil(), protocol=0)):
+            data = joblib_bytes(*jb_pairs(JbArray((2,), JB_OBJECT, 8, raw=inner), JbArray((3,))))
+            self.assertEqual(self.evidence(data), ["builtins.eval"])
+        clean = joblib_bytes(*jb_pairs(JbArray((2,), JB_OBJECT, 8, raw=pickle.dumps(["a", None], protocol=5)),
+                                       JbArray((3,)), JB_EVAL))
+        self.assertEqual(self.evidence(clean), ["builtins.eval"])  # and the opcodes after it are read
+        no_code = joblib_bytes(*jb_pairs(JbArray((2,), JB_OBJECT, 8, raw=pickle.dumps(["a", None], protocol=5)),
+                                         JbArray((3,))))
+        self.assertEqual(self.findings(no_code), [])
+
+    def test_an_object_array_with_no_padding_byte(self):
+        # joblib writes no padding before the pickle of an object array
+        inner = pickle.dumps(["a"], protocol=5)
+        self.assertEqual(self.findings(joblib_bytes(JbArray((1,), JB_OBJECT, 8, raw=inner))), [])
+        with_pad = joblib_bytes(JbArray((1,), JB_OBJECT, 8, raw=b"\x03\xff\xff\xff" + inner))
+        self.assertNotEqual(self.findings(with_pad), [])  # it is not a pickle where the loader reads one
+
+    def test_a_truncated_pickle_of_an_object_array_is_where_the_loader_stops(self):
+        inner = pickle.dumps([Evil()], protocol=5)
+        for cut in (len(inner) - 1, len(inner) // 2, 3):
+            data = joblib_bytes(*jb_pairs(JbArray((2,), JB_OBJECT, 8, raw=inner[:cut]), JB_EVAL))
+            self.assertIn(self.worst(data), ("medium", "high", "critical"), cut)
+        clean = pickle.dumps(["a"], protocol=5)
+        self.assertEqual(self.worst(joblib_bytes(*jb_pairs(JbArray((2,), JB_OBJECT, 8, raw=clean[:-1])))), "medium")
+
+    def test_a_frame_of_the_object_pickle_that_goes_on_after_its_stop_is_not_read(self):
+        inner = bytearray(pickle.dumps(["a"], protocol=5))
+        self.assertEqual(inner[2], 0x95)  # PROTO, FRAME
+        inner[3:11] = struct.pack("<Q", struct.unpack("<Q", inner[3:11])[0] + 40)
+        data = joblib_bytes(*jb_pairs(JbArray((1,), JB_OBJECT, 8, raw=bytes(inner) + b"\x00" * 40), JB_EVAL))
+        self.assertSkipped(data)
+
+    def test_compressed_files_are_read_after_they_are_unwrapped(self):
+        data = joblib_bytes(*jb_pairs(JbArray((100,)), JbArray((3,), JB_F4, 4), JB_EVAL))
+        clean = joblib_bytes(*jb_pairs(JbArray((100,)), JbArray((3,), JB_F4, 4)))
+        for pack in (zlib.compress, gzip.compress, bz2.compress, lzma.compress):
+            self.assertEqual(self.evidence(pack(data)), ["builtins.eval"], pack)
+            self.assertEqual(self.findings(pack(clean)), [], pack)
+
+    def test_in_a_directory_the_scan_gate_fails_on_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "model.joblib"), "wb") as f:
+                f.write(joblib_bytes(*jb_pairs(JbArray((100,)), JB_EVAL)))
+            got = scanner.scan(d)
+        self.assertIn("critical", [f["severity"] for f in got])
+        self.assertNotIn("medium", [f["severity"] for f in got])
+
+    def test_what_cannot_be_sized_is_high_and_never_medium(self):
+        odd = [
+            ("a dtype of a spec the scanner does not know", dict(dtype=jb_dtype("i3"))),
+            ("a dtype it builds some other way", dict(dtype=jb_global("numpy", "float64"))),
+            ("a dtype whose elsize contradicts its spec", dict(dtype=jb_dtype("U12", "<", 8, 4, 8))),
+            ("a dtype of objects that says it holds none", dict(dtype=jb_dtype("O8", "|", -1, -1, 0))),
+            ("a dtype of numbers that says it holds objects", dict(dtype=jb_dtype("i8", "<", -1, -1, 1))),
+            ("a structure that says it holds no objects but does", dict(dtype=jb_dtype(
+                "V9", "|", 9, 1, 0, names=jb_tuple(jb_str("a")),
+                fields=jb_dict((jb_str("a"), jb_tuple(jb_dtype("O8", "|", -1, -1, 63), jb_int(0))))))),
+            ("a structure with a field past its size", dict(dtype=jb_dtype(
+                "V4", "|", 4, 1, 16, names=jb_tuple(jb_str("a")),
+                fields=jb_dict((jb_str("a"), jb_tuple(jb_dtype("f8"), jb_int(0))))))),
+            ("a negative shape", dict(shape=(-1,))),
+        ]
+        for why, kw in odd:
+            data = joblib_bytes(*jb_pairs(JbArray(**kw), JB_EVAL))
+            self.assertSkipped(data)
+            self.assertEqual(self.worst(data), "high", why)
+
+    def test_state_the_scanner_cannot_follow_is_not_guessed(self):
+        state = jb_tuple(jb_int(3), jb_str("<"), JB_NONE, JB_NONE, JB_NONE, jb_int(-1), jb_int(-1), jb_int(0))
+        twice = JB_I8 + state + b"b"  # a dtype that is given its state a second time
+        unknown = jb_global("os", "getcwd") + b")R"  # what the loader makes of it is not known here
+        for why, array in (
+                ("a dtype built twice", JbArray((3,), twice)),
+                ("a key of text too long to be a name", None),
+                ("an alignment that is a call", None)):
+            if array is None:
+                array = JbArray((3,))
+                wrapper = array.wrapper()
+                if "key" in why:
+                    wrapper = wrapper[:-2] + b"X" + struct.pack("<I", 5000) + b"k" * 5000 + JB_NONE + b"ub"
+                else:
+                    wrapper = wrapper.replace(b"numpy_array_alignment_bytes" + jb_int(16)[:0], b"numpy_array_alignment_bytes", 1)
+                    wrapper = wrapper.replace(jb_str("numpy_array_alignment_bytes") + jb_int(16),
+                                              jb_str("numpy_array_alignment_bytes") + unknown, 1)
+                array.wrapper = lambda w=wrapper: w
+            self.assertSkipped(joblib_bytes(*jb_pairs(array, JB_EVAL)))
+
+    def test_a_shape_that_is_not_a_tuple_of_numbers_is_not_read(self):
+        array = JbArray((3,))
+        for shape in (jb_int(3), b"]", jb_tuple(jb_str("3")), jb_tuple(JB_TRUE), jb_global("numpy", "ndarray")):
+            wrapper = array.wrapper().replace(jb_tuple(jb_int(3)), shape, 1)
+            self.assertNotEqual(wrapper, array.wrapper())
+            odd = JbArray((3,))
+            odd.wrapper = lambda w=wrapper: w
+            self.assertSkipped(joblib_bytes(*jb_pairs(odd, JB_EVAL)))
+
+    def test_an_array_that_runs_past_the_end_of_the_file_is_not_read(self):
+        data = joblib_bytes(*jb_pairs(JbArray((10,), raw=b"\x03\xff\xff\xff" + b"\x00" * 8), JB_EVAL))
+        self.assertSkipped(data)
+        self.assertSkipped(joblib_bytes(JbArray((10 ** 12,), raw=b"\x00")))
+        self.assertSkipped(joblib_bytes(JbArray((2 ** 40, 2 ** 40), JB_BOOL, 1, raw=b"\x00")))
+        self.assertSkipped(joblib_bytes(JbArray((1,), raw=b"\xff" + b"\x00" * 7), stop=b""))
+
+    def test_a_frame_that_goes_on_after_the_wrapper_is_not_read(self):
+        # The unpickler reads the whole frame before the array: the bytes
+        # that the array is in its stead begin after the frame.
+        array = JbArray((3,))
+        wrapper = array.wrapper()
+        tail = jb_str("k1") + JB_EVAL + b"u"
+        frame = jb_str("k0") + wrapper + tail
+        data = b"\x80\x05\x95" + struct.pack("<Q", len(b"}(" + frame + b".")) + b"}(" + frame + b"." + b"\x00" * 40
+        self.assertSkipped(data)
+
+    def test_an_array_wrapper_made_by_a_call_and_not_by_state(self):
+        args = jb_tuple(jb_global("numpy", "ndarray"), jb_tuple(jb_int(3)), jb_str("C"), JB_I8, JB_TRUE, jb_int(16))
+        call = JB_WRAPPER + args + b"R}b"  # the constructor sets every attribute; BUILD of {} then reads
+        array = JbArray((3,))
+        array.wrapper = lambda: call
+        self.assertEqual(self.evidence(joblib_bytes(*jb_pairs(array, JB_EVAL))), ["builtins.eval"])
+        short = JB_WRAPPER + jb_tuple(*([jb_global("numpy", "ndarray"), jb_tuple(jb_int(3)), jb_str("C"), JB_I8])) + b"R}b"
+        array.wrapper = lambda: short  # the alignment it gets depends on the version of joblib
+        self.assertSkipped(joblib_bytes(*jb_pairs(array, JB_EVAL)))
+
+    def test_state_set_in_two_places(self):
+        base = JbArray((3,)).wrapper()
+        again = base[:-2] + jb_str("shape") + jb_tuple(jb_int(300)) + b"ub"  # a later key replaces the first
+        array = JbArray((3,), raw=b"\x00")
+        array.wrapper = lambda: again
+        self.assertSkipped(joblib_bytes(*jb_pairs(array, JB_EVAL)))  # now 300 items, past the end
+
+    def test_the_old_format_names_a_file_and_reads_nothing_here(self):
+        state = jb_dict((jb_str("filename"), jb_str("model.joblib_01.npy")), (jb_str("subclass"), jb_global("numpy", "ndarray")),
+                        (jb_str("allow_mmap"), JB_TRUE))
+        old = jb_global("joblib.numpy_pickle_compat", "NDArrayWrapper") + b")\x81" + state + b"b"
+        self.assertEqual(self.findings(joblib_bytes(old)), [])
+        self.assertEqual(self.evidence(joblib_bytes(*jb_pairs(old, JB_EVAL))), ["builtins.eval"])
+
+    def test_code_in_the_bytes_that_pickle_load_would_run_is_critical(self):
+        # joblib skips the bytes of the array; pickle.load takes them for opcodes
+        # its first byte, 'c', is the length of padding for joblib: 99 bytes
+        evil = b"cos\nsystem\n(S'echo hi'\ntR"
+        for align in (16, None):  # with none, the opcodes follow the wrapper at once
+            data = joblib_bytes(*jb_pairs(JbArray((1,), align=align, raw=evil + b"\x00" * 300)))
+            self.assertIn("os.system", self.evidence(data), align)
+        self.assertEqual(self.evidence(joblib_bytes(*jb_pairs(JbArray((50,))))), [])
+
+    def test_many_arrays_cost_linear_time(self):
+        arrays = [JbArray((2,)) for _ in range(20000)]
+        data = joblib_bytes(*jb_pairs(*arrays, JB_EVAL))
+        start = time.time()
+        self.assertEqual(self.evidence(data), ["builtins.eval"])
+        self.assertLess(time.time() - start, 20)
+
+    def test_a_large_array_is_skipped_and_not_read(self):
+        data = joblib_bytes(*jb_pairs(JbArray((1 << 22,)), JB_EVAL))  # 32 MiB of array
+        start = time.time()
+        self.assertEqual(self.evidence(data), ["builtins.eval"])
+        self.assertLess(time.time() - start, 10)
+
+    def test_a_dtype_with_many_fields_is_read_once(self):
+        fields = jb_dict(*[(jb_str(f"f{i}"), jb_tuple(jb_dtype("i1", "|"), jb_int(i))) for i in range(200)])
+        names = jb_tuple(*[jb_str(f"f{i}") for i in range(200)])
+        struct_dtype = jb_dtype("V200", "|", 200, 1, 16, names=names, fields=fields)
+        data = joblib_bytes(*jb_pairs(JbArray((3,), struct_dtype, 200), JB_EVAL))
+        self.assertEqual(self.evidence(data), ["builtins.eval"])
+        self.assertIsNone(scanner.walk(data).error)
+
+
+def real_joblib(test):
+    """joblib and numpy, which the reader of arrays is compared with
+    (test-requirements.txt). Without them a test is skipped, but in CI it
+    fails, so that nobody takes the comparison for done."""
+    try:
+        import joblib
+        import numpy
+    except ImportError:
+        if os.environ.get("CI"):
+            test.fail("joblib and numpy are not installed")
+        test.skipTest("joblib and numpy are not installed")
+    return joblib, numpy
+
+
+class RealJoblibTest(unittest.TestCase):
+    """What joblib.dump writes, scanned. The files are written here and never
+    loaded."""
+
+    def dump(self, obj, compress=0, protocol=None):
+        joblib, _ = real_joblib(self)
+        buf = io.BytesIO()
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "model.joblib")
+            joblib.dump(obj, path, compress=compress, protocol=protocol)
+            with open(path, "rb") as f:
+                buf.write(f.read())
+        return buf.getvalue()
+
+    def arrays(self):
+        _, np = real_joblib(self)
+        rng = np.random.default_rng(0)
+        return {
+            "i8": np.arange(100, dtype=np.int64), "f4": rng.random((3, 4)).astype(np.float32),
+            "f8F": np.asfortranarray(rng.random((5, 3))), "bool": np.array([True, False, True]),
+            "str": np.array(["ab", "cde"]), "bytes": np.array([b"ab", b"c"]),
+            "struct": np.zeros(3, dtype=[("a", "<i4"), ("b", "<f8")]), "aligned": np.zeros(2, dtype=np.dtype([("a", "i1"), ("b", "<f8")], align=True)),
+            "scalar": np.array(5, dtype=np.int16), "empty": np.zeros((0, 3)), "c16": np.ones(2, dtype=np.complex128),
+            "date": np.array(["2020-01-01", "2021-02-03"], dtype="datetime64[ns]"), "td": np.array([1, 2], dtype="timedelta64[D]"),
+            "sub": np.zeros(2, dtype=[("x", "<i4", (2,))]), "be": np.arange(3, dtype=">i4"), "f2": np.zeros(3, dtype=np.float16),
+            "object": np.array(["a", None, 3], dtype=object), "objstruct": np.zeros(2, dtype=[("a", "O"), ("b", "i2")]),
+            "u8": np.arange(5, dtype=np.uint8), "view": np.arange(10)[::2],
+        }
+
+    def clean(self, data):
+        w = scanner.walk(scanner.unwrap(data)[0] or data)
+        self.assertIsNone(w.error)
+        self.assertIsNone(w.unread)
+        return [f for f in scanner.scan_bytes("x", "m.joblib", data, True) if f["detection_id"] == "CG-SC-001"]
+
+    def critical(self, data):
+        # joblib writes the pickle of an object array in protocol 2 (module __builtin__) up to 1.4
+        return [f["evidence"].replace("__builtin__", "builtins") for f in self.clean(data) if f["severity"] == "critical"]
+
+    def test_a_dump_with_every_kind_of_array_is_clean(self):
+        for compress in (0, 3, ("gzip", 3), ("bz2", 3), ("lzma", 3), ("xz", 3)):
+            for protocol in (None, 2, 3):
+                data = self.dump(self.arrays(), compress, protocol)
+                self.assertEqual(self.clean(data), [], (compress, protocol))
+
+    def test_every_array_is_skipped_once(self):
+        arrays = self.arrays()
+        w = scanner.walk(self.dump(arrays))
+        self.assertEqual(w.arrays, len(arrays))
+
+    def test_a_dump_of_one_array_is_clean(self):
+        _, np = real_joblib(self)
+        self.assertEqual(self.clean(self.dump(np.arange(5))), [])
+        self.assertEqual(self.clean(self.dump(np.arange(5), compress=3)), [])
+
+    def test_code_after_each_array_is_found(self):
+        evil = Evil()
+        for name, array in self.arrays().items():
+            for compress in (0, ("gzip", 3)):
+                data = self.dump({"first": array, "code": evil}, compress)
+                got = self.critical(data)
+                self.assertEqual(got, ["builtins.eval"], (name, compress))
+
+    def test_code_in_an_object_array_is_found(self):
+        _, np = real_joblib(self)
+        array = np.array([Evil(), "x"], dtype=object)
+        got = self.critical(self.dump({"a": array, "b": np.arange(3)}))
+        self.assertEqual(got, ["builtins.eval"])
+
+    def test_a_sklearn_like_object_is_clean(self):
+        _, np = real_joblib(self)
+        rng = np.random.default_rng(1)
+        model = {"coef_": rng.random((10, 4)), "intercept_": rng.random(10), "classes_": np.array(["a", "b"], dtype=object),
+                 "n_iter_": np.array([5], dtype=np.int32), "feature_names": ["x%d" % i for i in range(4)]}
+        self.assertEqual(self.clean(self.dump(model)), [])
+
+    def test_the_hand_written_layout_is_what_joblib_writes(self):
+        _, np = real_joblib(self)
+        array = np.arange(100, dtype=np.int64)
+        real = self.dump({"k0": array, "k1": array})
+        mine = joblib_bytes(*jb_pairs(JbArray((100,)), JbArray((100,))))
+        # the same walk: the same imports and no stop on the way
+        self.assertEqual(sorted(set(scanner.walk(real).imports)), sorted(set(scanner.walk(mine).imports)))
+        self.assertIsNone(scanner.walk(mine).error)
+
+    def test_random_arrays_are_read_to_the_end(self):
+        _, np = real_joblib(self)
+        rng = random.Random(5)
+        kinds = ["i1", "i2", "i4", "i8", "u2", "f2", "f4", "f8", "c8", "c16", "?", "U4", "S3", "V5", "M8[s]", "m8[ms]"]
+        for _ in range(40):
+            parts = {}
+            for i in range(rng.randint(1, 5)):
+                shape = tuple(rng.randint(0, 4) for _ in range(rng.randint(0, 3)))
+                parts[f"a{i}"] = np.zeros(shape, dtype=rng.choice(kinds), order=rng.choice("CF"))
+            parts["code"] = Evil()
+            data = self.dump(parts, rng.choice([0, 3]))
+            got = self.critical(data)
+            self.assertEqual(got, ["builtins.eval"], list(parts))
 
 
 if __name__ == "__main__":
