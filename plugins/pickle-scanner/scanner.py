@@ -16,6 +16,10 @@ resolve is recorded as ``<unknown>``. Files are selected by content, not by name
 * every member of zip archives (PyTorch, Keras) and tar archives (legacy
   ``torch.save``) is scanned the same way
 * NumPy ``.npy`` object arrays (a pickle after the header)
+* the bytes that a reader copies and does not unpickle (a tensor of a PyTorch
+  archive, a ``.npy`` file whose header names no Python objects) are walked
+  too, but only an import by a known name is reported: weights can start with
+  any opcode, and a few of them look like an import without a name
 * the bytes a pickle passes to ``torch.storage._load_from_bytes`` (``pickle.dumps``
   of a tensor writes such calls), read as ``torch.load`` reads them: the five
   pickles of the legacy format. A call the walk cannot follow, or bytes in
@@ -24,7 +28,8 @@ resolve is recorded as ``<unknown>``. Files are selected by content, not by name
   does not know, called with text that could be a command, and a container or
   a torch or numpy callable called with text that no genuine pickle gives it
 * Python modules lying beside the model under a name the pickle imports
-* structural checks: Keras Lambda layers (``.keras`` config.json, HDF5),
+* structural checks: Keras Lambda layers (``.keras`` config.json, HDF5, and
+  ``keras_metadata.pb`` beside a SavedModel), their JSON escapes read,
   chat templates with Jinja sandbox escapes (GGUF metadata, the
   ``chat_template`` field of tokenizer JSON such as tokenizer_config.json, and
   ``.jinja`` files in a model directory), read as written and with names built
@@ -45,6 +50,7 @@ Output: scanner findings as JSON lines (contracts/schemas/scanner-finding.schema
   CG-SC-001 critical  dangerous import (code execution on load), Keras Lambda,
                       chat template escape (GGUF, tokenizer JSON or .jinja)
   CG-SC-001 high      import outside the known-safe list (including <unknown>);
+                      a name in small letters that the pickle calls;
                       text passed to a class or a container as described
                       above; an import of a module shipped with the model;
                       ONNX path traversal; TensorFlow WriteFile; invalid safetensors header; not
@@ -52,7 +58,9 @@ Output: scanner findings as JSON lines (contracts/schemas/scanner-finding.schema
                       unreadable, nested too deep): an unscanned file fails the
                       gate, it is never read as clean
   CG-SC-001 medium    unparseable pickle; TensorFlow ReadFile; a class of a package outside the
-                      standard library and the ML packages, on neither list;
+                      standard library and the ML packages, on neither list
+                      (a name in small letters too, when the pickle only
+                      makes objects of it with NEWOBJ);
                       safetensors metadata holding a pickle or a Jinja
                       sandbox escape
   CG-SC-009 info      every import found (input for custom Rego rules)
@@ -63,6 +71,7 @@ upstream ModelScan, picklescan and Fickling plugins (see plugins/index.yaml).
 
 from __future__ import annotations
 
+import ast
 import base64
 import bz2
 import fnmatch
@@ -152,6 +161,10 @@ SAFE_EXACT = {
     "torch.torch_version.TorchVersion",
     # plain holders of values that training code pickles with its arguments
     "argparse.Namespace", "accelerate.utils.deepspeed.HfDeepSpeedConfig",
+    # functions that a metric keeps by name: each reduces the tensor it is given
+    "torchmetrics.utilities.data.dim_zero_cat", "torchmetrics.utilities.data.dim_zero_max",
+    "torchmetrics.utilities.data.dim_zero_mean", "torchmetrics.utilities.data.dim_zero_min",
+    "torchmetrics.utilities.data.dim_zero_sum", "torchmetrics.metric.jit_distributed_available",
 }
 for _b in ("set", "frozenset", "slice", "complex", "bytearray", "range", "dict", "list", "tuple", "bytes",
            "int", "float", "str", "bool", "object", "long", "unicode"):
@@ -186,6 +199,7 @@ _ACTING_CLASSES = frozenset({
     "BinaryZlibFile", "BinaryGzipFile", "GzipFile", "BZ2File", "LZMAFile", "ThreadingHTTPServer", "TCPServer",
     "UDPServer", "SMTP", "FTP", "Unpickler", "FileHandler",
 })
+_ACTING_LOWER = frozenset(n.lower() for n in _ACTING_CLASSES)
 
 # What the modules of those packages import from another package or from a
 # module on the deny list: a genuine pickle names a class by the module that
@@ -301,6 +315,9 @@ _RAW = _Mute()         # a bytes literal without text, or a tuple of that one li
 # not be a command: one word of letters, digits and ". + : -", as the value of
 # an enum, a version or a device is, or the byte order of a numpy type.
 _PLAIN = re.compile(r"[\w.+:-]{0,64}\Z|[<>=|]\Z")
+# An object as print shows it, with words and numbers only: some metrics are
+# pickled with their own printed form as *args, one character each.
+_PRINTED = re.compile(r"[A-Z]\w*\([\w=., \[\]]*\)\Z")
 # Bytes are text when they hold this much printable ASCII in a row; a digest,
 # an id or the bytes of a few floats do not.
 _PRINTABLE = re.compile(rb"\A[\t\n\r -~]{1,7}\Z|[\t\n\r -~]{8}")
@@ -420,22 +437,23 @@ def _latin1(text: str) -> str:
 def _rating(full: str, mod: str, attr: str) -> str:
     """How a called global is rated: "dangerous" (reported however it is
     called), "container", "safe" (takes no text but a word), "unknown" (a
-    class reported as medium), or "" when its text arguments change nothing,
-    as for the classes of pandas, some of which are built from text."""
+    class reported as medium, or a name that the rest of the pickle may show
+    to be one), or "" when its text arguments change nothing, as for the
+    classes of pandas, some of which are built from text."""
     if is_dangerous(mod, attr):
         return "dangerous"
     if is_safe(mod, attr):
         if full in CONTAINERS:
             return "container"
         return "safe" if mod.split(".")[0] in ("torch", "numpy", "argparse") and full not in TAKES_TEXT else ""
-    return "unknown" if unknown_severity(mod, attr) == "medium" else ""
+    return "unknown" if unknown_severity(mod, attr, built=True) == "medium" else ""
 
 
 class Walk:
     """What one walk over pickle bytes found. followed is true when every
     appearance of the loader on the stack ended in a call on a bytes literal;
     those literals are in payloads."""
-    __slots__ = ("imports", "error", "payloads", "seen", "called", "kept", "given", "misused", "ratings", "paths")
+    __slots__ = ("imports", "error", "payloads", "seen", "called", "kept", "given", "misused", "ratings", "paths", "shown", "built")
 
     def __init__(self):
         self.imports: list[str] = []
@@ -447,6 +465,8 @@ class Walk:
         self.given: dict[str, str] = {}    # global -> text it was called with that a genuine pickle does not give it
         self.misused: dict[str, str] = {}  # global -> what the pickle does with it that no genuine pickle does, {} for its name
         self.ratings: dict[str, str] = {}  # global -> _rating
+        self.shown: dict[str, int] = {}    # global -> times it was put on the stack, or called by INST
+        self.built: dict[str, int] = {}    # global -> times NEWOBJ made an object of it
         self.paths: dict[str, str] = {}    # global -> the name looked up in its module, when that is a path (subprocess.Popen)
 
     @property
@@ -457,6 +477,7 @@ class Walk:
         """Adds items to box; whether there was one to remember. encoded is
         whether they are the arguments of an encoder."""
         kept = False
+        spelled = len(items) > 2 and all(type(v) is str and len(v) == 1 for v in items) and _PRINTED.match("".join(items))
         for v in items:
             if v is None or type(v) is _Mute:
                 box.deep = max(box.deep, 2 if v is _EMPTY or v is _NUMBERS else v is _RAW)
@@ -476,7 +497,7 @@ class Walk:
                     box.refs += (v.name,)
             elif not box.odd and (text := _text_of(v)):
                 box.text = box.text or text
-                if not _PLAIN.match(text):
+                if not spelled and not _PLAIN.match(text):
                     box.odd = text
                     self.learn(box, text)
         return kept
@@ -581,12 +602,18 @@ class Walk:
         """Records an import; its full name."""
         full = f"{mod if len(mod) <= MAX_NAME else UNKNOWN}.{attr if len(attr) <= MAX_NAME else UNKNOWN}"
         self.imports.append(full)
+        self.shown[full] = self.shown.get(full, 0) + 1
         # One full name can be split in several ways (a.b and C.D, a and b.C.D).
         # The shorter the module, the more of the name is a path, and the worse
         # it is judged, so that reading stays.
         if "." in attr and len(self.paths.get(full, "")) < len(attr) <= MAX_NAME:
             self.paths[full] = attr
         return full
+
+    def only_built(self, full: str) -> bool:
+        """Whether all the pickle does with the global is make objects of it
+        with NEWOBJ, which the unpickler refuses for anything but a class."""
+        return not self.error and 0 < self.shown.get(full, 0) == self.built.get(full, 0)
 
     def split(self, full: str) -> tuple[str, str]:
         """The module and the name of an import. The name may be a path."""
@@ -633,15 +660,17 @@ _COMMON_PACKAGES = frozenset(_STDLIB or ()) - {"__main__"} | {
 }
 
 
-def unknown_severity(module: str, name: str) -> str:
+def unknown_severity(module: str, name: str, built: bool = False) -> str:
     """Severity of an import on neither list. High, which fails the default
     gate, unless it is a class of a package outside _COMMON_PACKAGES: a
     publisher's own training code leaves such classes in training_args.bin,
     and loading one runs code only where that package is installed. That
-    case is medium: reported, below the gate."""
+    case is medium: reported, below the gate. A name is a class when it reads
+    as one, or when built says that the pickle only makes objects of it."""
     if _STDLIB is None or UNKNOWN in (module, name):
         return "high"  # without the list of standard modules, or the module's name, nothing is lowered
-    if module.split(".")[0] in _COMMON_PACKAGES or not _is_class(name):
+    if module.split(".")[0] in _COMMON_PACKAGES or not (
+            _is_class(name) or built and name.rpartition(".")[2].lower() not in _ACTING_LOWER):
         return "high"
     return "medium"
 
@@ -785,6 +814,8 @@ def walk(data, count: int | None = None) -> Walk:
 
         def push(value):  # a value from the memo or under DUP: the loader may come back this way
             w.seen += value is _LOADER_REF
+            if isinstance(value, _Ref):
+                w.shown[value.name] = w.shown.get(value.name, 0) + 1
             stack.append(value)
 
         try:
@@ -858,9 +889,13 @@ def walk(data, count: int | None = None) -> Walk:
                     if name == "REDUCE" and func is _LOADER_REF and payload is not None:
                         w.called += 1
                         w.payloads.append(payload)
+                    if name == "NEWOBJ" and isinstance(func, _Ref):
+                        w.built[func.name] = w.built.get(func.name, 0) + 1
                     stack.append(w.call(func, args))
                 elif name == "NEWOBJ_EX":
                     kwargs, args, func = _pop(stack), _pop(stack), _pop(stack)
+                    if isinstance(func, _Ref):
+                        w.built[func.name] = w.built.get(func.name, 0) + 1
                     stack.append(w.call(func, args, kwargs))
                 elif name == "OBJ":
                     args = _above_mark(stack)
@@ -1005,19 +1040,20 @@ def walk_findings(location: str, w: Walk, strict: bool, member: str, named_only:
             continue  # every call was followed: what the bytes hold is reported below
         imp = one_line(full)
         text = shown(w.given.get(full, ""))
+        unknown = "high" if not lower else unknown_severity(mod, name, w.only_built(full))
         if is_dangerous(mod, name):
             add("critical", f"pickle imports {imp}: arbitrary code execution when loaded", evidence=imp)
         elif text and is_safe(mod, name):
             add("high", f"pickle calls {imp} with text ({text}), which no genuine pickle does: "
                         "it runs the text if that name is replaced on the machine that loads it", evidence=imp)
-        elif text:
+        elif text and unknown == "medium":
             add("high", f"pickle calls {imp}, a class the scanner does not know, with text that could be a "
                         f"command ({text})", evidence=imp)
         elif full in w.misused:
             add("high", f"pickle {w.misused[full].format(imp)}, which no genuine pickle does", evidence=imp)
         elif is_safe(mod, name):
             continue
-        elif not lower or unknown_severity(mod, name) == "high":
+        elif unknown == "high":
             add("high", f"pickle imports {imp}, which is not on the known-safe list", evidence=imp)
         else:
             add("medium", f"pickle imports {imp}, a class of a package the scanner does not know: "
@@ -1075,7 +1111,27 @@ LEGACY_FIRST = (b"(", b"c", b"]", b"}", b"I", b"S", b"V", b"N")
 # Every opcode the unpickler accepts first (it takes nothing from the stack),
 # protocol 2+ opcodes without a PROTO header included.
 START_OPS = frozenset(op.code.encode("latin-1") for op in pickletools.opcodes if not op.stack_before and op.code != ".")
-LAMBDA = re.compile(rb'"class_name"\s*:\s*"Lambda"|__lambda__')
+
+
+def _json_text(word: str) -> bytes:
+    """A pattern for word inside a JSON string, where each character may be
+    written as its \\uXXXX escape. Two backslashes, and one before a quote,
+    are how JSON stands inside a string of a .pbtxt file."""
+    return b"".join(b"(?:%s|\\\\{1,2}u(?i:%04x))" % (re.escape(c).encode(), ord(c)) for c in word)
+
+
+def _json_search(plain: bytes, escaped: bytes):
+    """A search for plain, and for escaped only in data with an escape, as the
+    files searched can be gigabytes and the first is the fast one."""
+    find, find_escape, find_escaped = re.compile(plain).search, re.compile(rb"\\u00").search, re.compile(escaped).search
+    return lambda data: find(data) or find_escape(data) and find_escaped(data)
+
+
+_CLASS_NAME = _json_text("class_name")
+names_class = _json_search(rb'"class_name"', rb'"%s"' % _CLASS_NAME)
+lambda_layer = _json_search(
+    rb'"class_name\\?"\s*:\s*\\?"Lambda\\?"|__lambda__',
+    rb'"%s\\?"\s*:\s*\\?"(?:%s|%s)\\?"' % (_CLASS_NAME, _json_text("Lambda"), _json_text("__lambda__")))
 CHAT_TEMPLATE = re.compile(rb"chat_template")
 # The key in JSON text, each character as written or as a \u escape.
 CHAT_TEMPLATE_JSON = re.compile(b"".join(rb"(?:%c|\\u(?i:%04x))" % (c, c) for c in b"chat_template"))
@@ -2977,9 +3033,9 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
             f["attributes"] = {"member": member}
         out.append(f)
 
-    is_keras_json = low.endswith(".json") and head[:1] in (b"{", b"[") and re.search(rb'"class_name"', data)
+    is_keras_json = low.endswith(".json") and head[:1] in (b"{", b"[") and names_class(data)
     if head == b"\x89HDF\r\n\x1a\n" or is_keras_json:
-        if LAMBDA.search(data):
+        if lambda_layer(data):
             add("critical", "Keras model contains a Lambda layer: arbitrary code execution when loaded", "Lambda")
     elif head[:4] == b"GGUF":
         meta, unread, ends, order = gguf_metadata(data)
@@ -2998,6 +3054,10 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
                 add("high", "ONNX external data points outside the model directory (arbitrary file read)", val)
                 break
     elif low.endswith(TF_GRAPH_EXTENSIONS):
+        # Keras keeps a SavedModel's layers as JSON in keras_metadata.pb, and
+        # before TensorFlow 2.5 in saved_model.pb.
+        if lambda_layer(data):
+            add("critical", "Keras model contains a Lambda layer: arbitrary code execution when loaded", "Lambda")
         # The operation's name is searched as text, anywhere in the file: a
         # protobuf length can be written in more than one way, so a match on
         # the field's bytes would miss a graph the loader reads the same.
@@ -3030,8 +3090,50 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
     return out
 
 
-def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: int = 0, member: str = "") -> list[dict]:
-    """Scan one blob: a file, an archive member or a decompressed stream."""
+_TENSOR = re.compile(r"(.+)/[0-9]+\Z")
+
+
+def raw_tensors(names: list[str]) -> set[str]:
+    """The members of a PyTorch archive that hold the bytes of one tensor:
+    data/0, data/1, ... beside data.pkl (constants/0 beside constants.pkl in a
+    TorchScript archive). torch copies them and unpickles none."""
+    held = set(names)
+    return {n for n in held if (m := _TENSOR.match(n)) and m.group(1) + ".pkl" in held}
+
+
+# Numbers, text, raw bytes and times, as numpy writes them in a header.
+_PLAIN_DTYPE = re.compile(r"[<>|=]?[biufcSUV]\d+\Z|[<>|=]?[mM]8(\[\d*[a-z]+\])?\Z")
+
+
+def _plain_dtype(d) -> bool:
+    """Whether the dtype d of a .npy header is one without Python objects: a
+    word, a pair of one and a shape, or a list of fields (name, dtype) or
+    (name, dtype, shape). numpy reads other forms too, so any other is not."""
+    def is_shape(s):
+        return type(s) is int or type(s) is tuple and all(type(n) is int for n in s)
+
+    if type(d) is str:
+        return _PLAIN_DTYPE.match(d) is not None
+    if type(d) is tuple:
+        return len(d) == 2 and _plain_dtype(d[0]) and is_shape(d[1])
+    return type(d) is list and all(
+        type(f) is tuple and len(f) in (2, 3) and _plain_dtype(f[1]) and is_shape(f[2] if len(f) == 3 else 0) for f in d)
+
+
+def holds_objects(header: bytes) -> bool:
+    """Whether the header of a .npy file can name a dtype with Python objects,
+    for which numpy unpickles the rest. One that cannot be read can."""
+    try:
+        return not _plain_dtype(ast.literal_eval(header.decode("latin-1").strip())["descr"])
+    except Exception:
+        return True
+
+
+def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: int = 0, member: str = "",
+               raw: bool = False) -> list[dict]:
+    """Scan one blob: a file, an archive member or a decompressed stream. raw
+    says that its reader copies it and does not unpickle it, so that only an
+    import by known names is worth a report."""
     if not data:
         return []
     head = data[:8]
@@ -3073,10 +3175,11 @@ def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: in
         hlen = int.from_bytes(data[8:10], "little") if major == 1 else int.from_bytes(data[8:12], "little")
         body = data[(10 if major == 1 else 12) + hlen:]
         if looks_like_pickle(body[:2], True):
-            return out + findings_for(location, body, strict=True, member=member, depth=depth)
+            plain = not holds_objects(data[10 if major == 1 else 12:][:hlen])
+            return out + findings_for(location, body, strict=not plain, member=member, named_only=plain, depth=depth)
         return out
     if looks_like_pickle(head, legacy_ok):
-        return out + findings_for(location, data, strict=core_ext(name), member=member, depth=depth)
+        return out + findings_for(location, data, strict=core_ext(name), member=member, named_only=raw, depth=depth)
     if legacy_ok and head[:1] in START_OPS:  # a legacy pickle can start with any of them
         out += findings_for(location, data, strict=False, member=member, named_only=True, depth=depth)
     return out + structural(location, name, data, member)
@@ -3109,6 +3212,7 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
     slip = next((i.filename for i in infos[:MAX_MEMBERS] if leaves_directory(i.filename)), None)
     if slip is not None:
         out.append(traversal(location, slip, member))
+    tensors = raw_tensors([i.filename for i in infos])
     for info in infos[:MAX_MEMBERS]:
         if info.is_dir():
             continue
@@ -3131,7 +3235,8 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
         except Exception as exc:  # CRC mismatch, bad compression, unsupported method
             out.append(not_scanned(location, f"archive member could not be read ({type(exc).__name__})", inner))
             continue
-        out += scan_bytes(location, info.filename, data, legacy or model_ext(info.filename), depth + 1, inner)
+        out += scan_bytes(location, info.filename, data, legacy or model_ext(info.filename), depth + 1, inner,
+                          raw=info.filename in tensors)
     return out + shipped_in_archive(location, [i.filename for i in infos[:MAX_MEMBERS] if not i.is_dir()], member, out)
 
 

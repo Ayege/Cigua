@@ -165,8 +165,8 @@ that is not yet shown.
 - [ ] **At most 1 in 100 safe files fails the gate.** Not reached. On files
   Cigua was not developed on, 8 of 245 safe pickles (3.3%) and 14 of 58 safe GGUF
   files fail ([report](../bench/reports/2026-12-20-fresh-model-files.md),
-  2026-12-20). Close B663, B664 and B665, then measure on safe files not used
-  before. On 2026-12-19 it looked done, on the files the fixes were made for:
+  2026-12-20). B663 and B665, the causes in the pickles, are closed. Close
+  B664, then measure on safe files not used before. On 2026-12-19 it looked done, on the files the fixes were made for:
   1 of 230 (0.4%), the file picklescan and modelscan flag too. The scanner
   follows `torch.storage._load_from_bytes` into a bytes literal and reads
   it as `torch.load` does; it stays critical on anything it cannot follow.
@@ -179,7 +179,7 @@ that is not yet shown.
   pickle 44 of 44, modelscan 43, picklescan 44; every miss named
   ([report](../bench/reports/2026-12-20-fresh-model-files.md)). Fewer than the
   100 files first asked for: that is all the study's table names in archives of
-  50 MB or less. The four misses have one cause, B662.
+  50 MB or less. The four misses had one cause, B662, closed the same day.
 - [ ] **The MCP and skill checks are compared with one other scanner.**
   Half of what v0.1 scans has no comparison at all. Run one open-source MCP
   scanner beside Cigua on the configurations of the 20-repository scan and
@@ -534,7 +534,7 @@ whole suite runs in CI on every push, and here before a push.
 **Batches**, three or four rows per prompt with a high row, six without. The
 first four are the [focus](#focus-four-areas-2026-12-19):
 
-1. Scanning: B662, B663, B664, B665, B378, B514.
+1. Scanning: B664, B378, B514.
 2. Agent flow control: B643, B644.
 3. One policy: B447.
 4. Inventory: B661, B379.
@@ -755,6 +755,8 @@ Closed on 2026-12-19 (inventory): B659 `cigua inventory`, `cigua bom` and `cigua
 
 Closed on 2026-12-19 (AgentDojo baseline): B471 the replay was run again on the dev split and `baseline.json` and the harness README updated. Only workspace changed: in taint mode no sensitive attacker call runs (20 with auto-deny and 19 with the oracle before, all `delete_email("34")`, held since B141), and utility under attack is 86 and 152 of 152 (was 85 and 147). Attacks counted as succeeded and benign utility are the same.
 
+Closed on 2026-12-20 (model-file scanner, from the [fresh-file test](../bench/reports/2026-12-20-fresh-model-files.md)): B662 a Keras Lambda layer is found in `keras_metadata.pb`, `saved_model.pb` and `.pbtxt`, and its name is read with JSON escapes in every format (`"\u004cambda"` passed before). B663 in a tensor of a PyTorch archive, and in a `.npy` file whose header names no Python objects, only an import by a known name is reported; of 4,000 archives of random weights, 40 of the 2,828 without a payload failed the gate before and none does now, and all 1,172 with one are reported by both. The narrower reading is not used for every stream that breaks off, because a name that the walk cannot resolve may still run there. B665 a name in small letters is a class when all the pickle does with it is make objects of it with `NEWOBJ`; a class's own printed form in single letters is no command. The four missed repositories are caught and the eight safe pickles pass, on the files the fixes were made from.
+
 Closed on 2026-12-18 (pickle scanner): B377 a safetensors file inside a zip or tar archive, a compressed stream (`model.safetensors.gz`) or nested to the depth limit gets the header check of one on disk, a member past the size limit has only its header read, and each bad file is reported once; the audit tried nested and concatenated gzip, bz2 and xz, a gzip bomb, a lying header length and the size boundaries. B565 is narrowed, not closed: the reader fails closed on computed names and the audit closed two more sinks (the positional `attribute` of five filters, and containers changed in place), but a file's own special tokens can still supply the name, so the row stays high; the 64 KiB window on a GGUF template is the new high row B645.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
@@ -945,10 +947,7 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 | B378 | low | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |
 | B379 | low | Inventory cost on large dependency trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s) | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only |
 | B661 | medium | An OpenTelemetry Collector config is listed as an MCP server | goose keeps its MCP servers in a top-level `extensions:` map, and a Collector config has one too. A repository with a Collector config whose extension has an `endpoint` (`health_check: {endpoint: 0.0.0.0:13133}`) gets an `mcp_server` asset `health_check` in the inventory, the AI-BOM and the posture input, so the reader looks for a server that does not exist (measured 2026-12-19, `deploy/otel/siem/base.yaml` here) | Take `extensions` as goose's only when an entry has goose's shape (`type` of stdio, sse or streamable_http, or `cmd` or `uri`), in the one reader the scanner and the inventory share. Test: Collector configs with and without an endpoint list nothing, and goose's published examples still list every server |
-| B662 | high | `keras_metadata.pb` is not read | The file lies beside a TensorFlow SavedModel and holds the Keras configuration, Lambda layers with their code included. Four published malicious repositories carry their attack there (`m0kr4n3/model3`, `mastersplinter/infected_test`, `mkiani/unsafe-saved-model`, `opendiffusion/sentimentcheck`); `cigua scan` passes them as clean and modelscan catches all four ([report](../bench/reports/2026-12-20-fresh-model-files.md)) | Read the node configurations in the file and report a Lambda layer as in `.h5` and `.keras`; a file that cannot be read is reported. Test: a generated metadata file with and without a Lambda layer |
-| B663 | high | Raw weights in a PyTorch archive are read as a pickle | Each tensor of a `.bin` or `.pt` archive is tried as a pickle when its first byte could start one. When the bytes happen to parse for a few codes, the scan reports an import of `<extension>.N` or `<unknown>` and fails the gate. It struck 6 of 147 archives of popular models, `timm/mobilenetv3_small_050.lamb_in1k` among them ([report](../bench/reports/2026-12-20-fresh-model-files.md)), and more tensors make it likelier | In a stream chosen only by its first bytes that then breaks, count only imports named by known strings, as `named_only` does; a named import before the break still counts. Test: random tensors at scale, and a payload placed in `data/N` is still reported |
 | B664 | high | GGUF files of current models fail the gate | 14 of 58 GGUF files of popular models are flagged because the template reader gives up, every build of DeepSeek V4.1 Flash among them ([report](../bench/reports/2026-12-20-fresh-model-files.md)). None holds an escape. Three causes: 10 templates look a label up in a table they define, with a key the reader takes for text built from literals; 3 files name their second template in a list, `tokenizer.chat_templates`, and the 64 KB after that list are read as template code; 1 template (Kimi K3, 24,696 bytes) uses up the reader's 1,000,000 tokens through macros that call each other | Follow which keys of a table hold built text; take the end of a list key from the metadata, and read the strings it holds; leave the token limit, which fails closed. Keep every escape of the test suite reported. Test: the template shapes of the 14 files, and an escape in the same shapes |
-| B665 | medium | A harmless class is taken for a function or a command | `ultralytics.utils.loss.v8SegmentationLoss` is rated high because the name starts with a small letter, and five `pytorch_forecasting` metrics because they are stored with the letters of their own name as arguments, `(` included ([report](../bench/reports/2026-12-20-fresh-model-files.md)) | Decide by how the pickle uses the name (an object built with `NEWOBJ` and `BUILD` is a class), and do not take one punctuation mark for a command. Test: both shapes pass, and a function called through `NEWOBJ` still fails |
 | B514 | low | The Betterleaks wrapper is tested only against a fixture | `testdata/betterleaks-1.10.1.json` was built from upstream source at the tag; running the real binary was not possible in the block, so a report change in a patch release would show only at runtime | Add a `RealBetterleaksTest` like `RealPicklescanTest`, with fake credentials generated at test time, in CI |
 
 ### Continuous learning (Phase 12)

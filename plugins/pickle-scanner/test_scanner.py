@@ -293,6 +293,46 @@ class ContentSniffingTest(unittest.TestCase):
         self.assertCritical("arr.npy", npy + EVIL)
         self.assertEqual(self.scan("floats.npy", npy.replace(b"|O", b"<f") + b"\x00" * 8), [])
 
+    def test_npy_numbers_that_look_like_a_pickle(self):
+        # numpy unpickles what follows the header only for a dtype that holds
+        # Python objects. Numbers that start like a pickle and then break off
+        # are no finding; a named import is one in any file.
+        numbers = b"\x80\x02\x82\x30\xff\xff\xff\xff"  # EXT1, then no opcode
+        for descr in ("'<f4'", "'|S8'", "'<U2'", "'<M8[ns]'", "[('a', '<f4'), ('b', '|b1', (2,))]", "'|V8'"):
+            self.assertEqual(self.scan("a.npy", npy(descr, numbers)), [], descr)
+            self.assertCritical("a.npy", npy(descr, EVIL))
+        for descr in ("'|O'", "[('a', '<f4'), ('b', '|O')]", "[('a', [('b', 'O')])]", "('O', (2,))", "{'aO': 1}", "['aO']",
+                      "'f4,O'", "b'O'", "('|V8', [('a', '|O')])", "[('a', '|V8', [('b', '|O')])]", "unreadable"):
+            self.assertIn(("CG-SC-001", "high"), self.scan("a.npy", npy(descr, numbers)), descr)
+
+    def test_weights_that_look_like_a_pickle(self):
+        # torch copies the members data/0, data/1, ... of its archive and
+        # unpickles none, so an import without a name there is chance. Their
+        # names alone prove nothing: there must be a data.pkl beside them.
+        weights = {"an extension code": b"\x80\x02\x82\x30\xff\xff\xff\xff", "a name that is not known": b"00\x93\xcb" * 4,
+                   "protocol 2 and noise": b"\x80\x02\xff\xff"}
+        for what, raw in weights.items():
+            for stem in ("archive/data", "data", "a/b/constants"):
+                self.assertEqual(self.scan("m.pt", zip_of({stem + ".pkl": SAFE_PICKLE, stem + "/0": raw})), [], what)
+            for names in (("archive/data.pkl", "archive/extra/0"), ("archive/data.pkl", "archive/data/x"), ("archive/data.pkl", "data/0"),
+                          ("data.txt", "data/0"), ("archive/data.pkl", "archive/data/0/x"), ("archive/data.pkl", "archive/data/0.pkl")):
+                got = self.scan("m.pt", zip_of({names[0]: SAFE_PICKLE, names[1]: weights["an extension code"]}))
+                self.assertIn(("CG-SC-001", "high"), got, names)
+
+    def test_a_pickle_among_the_weights_is_still_reported(self):
+        for what, body in {"a whole pickle": EVIL, "protocol 0": EVIL_P0, "broken off after the call": EVIL[:-1] + b"\xff\xff",
+                           "compressed": gzip.compress(EVIL), "an archive": zip_of({"x.pkl": EVIL}), "numpy objects": npy("'|O'", EVIL)}.items():
+            self.assertCritical("m.pt", zip_of({"archive/data.pkl": SAFE_PICKLE, "archive/data/0": b"\0" * 8, "archive/data/1": body}))
+        # An object array there is a pickle to the reader that opens it.
+        got = self.scan("m.pt", zip_of({"archive/data.pkl": SAFE_PICKLE, "archive/data/0": npy("'|O'", b"\x80\x02\x82\x30.")}))
+        self.assertIn(("CG-SC-001", "high"), got)
+
+    def test_random_weights_raise_nothing(self):
+        rnd = random.Random(7)
+        for _ in range(40):
+            raw = {f"archive/data/{i}": bytes((rnd.choice((0x80, 0x28, 0x7D, 0x5D, 0x63)),)) + rnd.randbytes(63) for i in range(60)}
+            self.assertEqual(self.scan("m.pt", zip_of({"archive/data.pkl": SAFE_PICKLE, **raw})), [])
+
     def test_text_files_are_not_pickles(self):
         for name, data in (("notes.txt", b"compute the result\n"), ("main.c", b"int main(void) { return 0; }\n"),
                            ("data.csv", b"col1,col2\n1,2\n"), ("README.md", b"# Title\n"),
@@ -313,6 +353,11 @@ def zip_of(members, method=zipfile.ZIP_STORED):
         for name, data in members.items():
             z.writestr(name, data)
     return b.getvalue()
+
+
+def npy(descr, body):
+    header = f"{{'descr': {descr}, 'fortran_order': False, 'shape': (1,), }}".encode().ljust(117) + b"\n"
+    return b"\x93NUMPY\x01\x00" + struct.pack("<H", len(header)) + header + body
 
 
 def tar_gz_of(members):
@@ -634,6 +679,12 @@ class AllowlistTest(unittest.TestCase):
         finally:
             scanner._STDLIB = std
 
+    def test_functions_a_metric_keeps_by_name(self):
+        for name in ("cat", "max", "mean", "min", "sum"):
+            self.assertIsNone(self.sev("torchmetrics.utilities.data", "dim_zero_" + name))
+        self.assertIsNone(self.sev("torchmetrics.metric", "jit_distributed_available"))
+        self.assertEqual(self.sev("torchmetrics.utilities.data", "apply_to_collection"), "high")
+
     def test_packages_that_run_commands_or_open_connections_are_dangerous(self):
         for mod, name in (("sh", "Command"), ("pexpect", "spawn"), ("pexpect.pty_spawn", "spawn"), ("plumbum.machines.local", "LocalCommand"),
                           ("paramiko.client", "SSHClient"), ("fabric.connection", "Connection"), ("invoke.context", "Context"),
@@ -853,6 +904,43 @@ class TextPassedToClassesTest(unittest.TestCase):
             "a command added to the class itself": RUNNER + COMMAND + b"a",
         }.items():
             self.assertEqual(self.worst(body), "high", name)
+
+    def test_a_class_named_in_small_letters(self):
+        # NEWOBJ makes objects of classes only, so a name the pickle uses for
+        # nothing else is a class, whatever its first letter is.
+        loss = ref("ultralytics.utils.loss", "v8SegmentationLoss")
+        for name, body in {"NEWOBJ": loss + b")\x81", "NEWOBJ_EX": loss + b")}\x92", "with a state": loss + b")\x81}" + text_op("a") + b"K\x01sb",
+                           "twice, from the memo": loss + b"\x94)\x81h\x00)\x81\x86", "named twice": (loss + b")\x81") * 2}.items():
+            self.assertEqual(self.worst(body), "medium", name)
+        for name, body in {
+            "called": loss + b")R", "called with INST": b"(iultralytics.utils.loss\nv8SegmentationLoss\n", "called with OBJ": b"(" + loss + b"o",
+            "left on the stack": loss, "made, then called": loss + b"\x94)\x81h\x00)R\x86", "made, then passed on": loss + b"\x94)\x81h\x00\x86",
+            "made and called, named twice": loss + b")\x81" + loss + b")R\x86", "copied, then called": loss + b"2)R\x86)\x81",
+            "through copyreg": ref("copyreg", "_reconstructor") + loss + ref("builtins", "object") + b"N\x87R",
+            "with a command": loss + COMMAND + b"\x85\x81", "with a command as keyword": loss + b")}" + text_op("cmd") + COMMAND + b"s\x92",
+            "attributes of the class itself": loss + b"}" + text_op("a") + b"K\x01sb)\x81",
+            "a class that acts when it is made": ref("mypkg.jobs", "process") + b")\x81", "the same inside a path": ref("mypkg.jobs", "a.popen") + b")\x81",
+            "of a package with functions that act": ref("sklearn.utils", "parallel") + b")\x81",
+            "no name": b"\x82\x05)\x81",
+        }.items():
+            self.assertEqual(self.worst(body), "high", name)
+        self.assertEqual(self.worst(ref("os", "system") + b")\x81"), "critical")
+        # A pickle that breaks off may have done more with the name.
+        broken = [f["severity"] for f in scanner.findings_for("x", b"\x80\x04" + loss + b")\x81\xff")]
+        self.assertIn("high", broken)
+
+    def test_an_object_that_holds_its_printed_form(self):
+        # Some metrics are pickled with their own printed form as *args.
+        def letters(text):
+            return b"(" + b"".join(text_op(c) for c in text) + b"t"
+        metric = ref("pytorch_forecasting.metrics.point", "MAE")
+        for text in ("MAE()", "QuantileLoss(quantiles=[0.1, 0.5])"):
+            self.assertEqual(self.worst(metric + letters(text) + b"\x81"), "medium", text)
+            self.assertEqual(self.worst(metric + b"(" + text_op(text) + b"t\x81"), "high", "not in letters")
+        for text in ("rm -rf x", "MAE();id", "MAE($(id))", "MAE(a|b)", "MAE(`id`)", "MAE(b())", "os.system('id')", "exec()", "M(", "()"):
+            self.assertEqual(self.worst(metric + letters(text) + b"\x81"), "high", text)
+        self.assertEqual(self.worst(metric + letters("MAE()")[:-1] + COMMAND + b"t\x81"), "high")
+        self.assertEqual(self.worst(metric + b"(" + text_op("MAE") + text_op("(") + text_op(")") + b"t\x81"), "high")
 
     def test_the_finding_names_the_class_and_shows_the_text(self):
         got = [f for f in self.findings(RUNNER + COMMAND + b"\x85R") if f["severity"] == "high"]
@@ -1148,6 +1236,33 @@ class StructuralTest(ContentSniffingTest):
         with zipfile.ZipFile(clean, "w") as z:
             z.writestr("config.json", json.dumps({"class_name": "Sequential", "config": {"layers": [{"class_name": "Dense"}]}}))
         self.assertEqual(self.scan("model.keras", clean.getvalue()), [])
+
+    def test_keras_lambda_beside_a_saved_model(self):
+        # keras_metadata.pb holds each layer's configuration as JSON text in a
+        # protobuf field; a .pbtxt file holds it with its quotes escaped.
+        def metadata(layer):
+            text = json.dumps({"class_name": layer, "name": "l", "config": {"function": {"items": ["4wEAAA"]}}}).encode()
+            node = b"\x10\x01\x1a\x04root\x22" + bytes((len(text),)) + text
+            return b"\x0a" + bytes((len(node),)) + node
+        self.assertCritical("keras_metadata.pb", metadata("Lambda"))
+        self.assertCritical("saved_model.pb", metadata("Lambda"))
+        self.assertCritical("m.zip", zip_of({"m/keras_metadata.pb": metadata("Lambda")}))
+        self.assertEqual(self.scan("keras_metadata.pb", metadata("Dense")), [])
+        text = 'nodes { metadata: "{\\"class_name\\": \\"%s\\"}" }'
+        self.assertCritical("keras_metadata.pbtxt", (text % "Lambda").encode())
+        self.assertCritical("keras_metadata.pbtxt", (text % "L\\\\u0061mbda").encode())
+        self.assertEqual(self.scan("keras_metadata.pbtxt", (text % "Dense").encode()), [])
+
+    def test_keras_lambda_written_with_json_escapes(self):
+        # JSON gives the loader the same name for "Lambda" and "\\u004cambda".
+        for config in ('{"class_name": "\\u004cambda"}', '{"class\\u005Fname" : "Lambda"}', '{"\\u0063lass_name": "Lam\\u0062da"}',
+                       '{"class_name": "\\u005f_lambda__"}', '{"class_name": "__lambda__"}'):
+            self.assertIn(json.loads(config)["class_name"], ("Lambda", "__lambda__"))
+            for name, data in (("config.json", config.encode()), ("m.h5", b"\x89HDF\r\n\x1a\n" + config.encode()),
+                               ("m.keras", zip_of({"config.json": config})), ("keras_metadata.pb", b"\x0a\x40" + config.encode())):
+                self.assertCritical(name, data)
+        for config in ('{"class_name": "\\u0044ense"}', '{"class_name": "LambdaLR"}', '{"class_name": "Dense", "note": "Lambda \\u00e9"}'):
+            self.assertEqual(self.scan("config.json", config.encode()), [], config)
 
     def test_large_json_is_scanned(self):
         # Padding a Keras config past 16 MiB used to skip it without a record.

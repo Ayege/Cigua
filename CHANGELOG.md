@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (model-file scanner, after the fresh-file test, 2026-12-20)
+
+- **Keras Lambda layers beside a SavedModel are found** (B662): in `keras_metadata.pb`, `saved_model.pb` and `.pbtxt` files, critical as in `.h5` and `.keras`. The layer's name is also read when it is written with JSON escapes (`"\u004cambda"`), which passed as clean before in every format.
+- **Weights are no longer read as a broken pickle** (B663): in a tensor of a PyTorch archive, and in a `.npy` file whose header names no Python objects, only an import by a known name is reported. Before, a few chance bytes were reported as an import of `<extension>.N` and failed the gate.
+- **A class named in small letters is reported as medium** (B665), as other classes of unknown packages are, when all the pickle does with it is make objects of it. A metric stored with its own printed form in single letters is no longer taken for a command, and six functions that `torchmetrics` objects keep by name are on the safe list.
+- On the files of the fresh-file test the scanner now flags all 56 malicious model repositories and none of the 245 safe pickles. These files led to the changes, so this is not a score; the numbers of the [report](bench/reports/2026-12-20-fresh-model-files.md) stay.
+
 ### Added (model-file scanners on files Cigua was not developed on, 2026-12-20)
 
 - [bench/reports/2026-12-20-fresh-model-files.md](bench/reports/2026-12-20-fresh-model-files.md): Cigua, picklescan 1.0.5 and modelscan 0.8.8 on 56 malicious model repositories and 245 safe pickles that none of Cigua's rules were written against, scored once with a frozen scanner. Cigua catches 52 of the 56 (modelscan 55, picklescan 44), 44 of the 44 whose attack is in a pickle (picklescan 44, modelscan 43), and flags 8 safe pickles (the other two none) and 14 of 58 safe GGUF files. The README quotes these numbers before the earlier ones, which were measured on files Cigua was then improved on. The four causes are backlog rows B662 to B665.
