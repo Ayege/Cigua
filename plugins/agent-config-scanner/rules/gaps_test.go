@@ -84,7 +84,7 @@ func skillScript(t *testing.T, name, body string) []Finding {
 	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	fs, err := scanSkillScript(p)
+	fs, err := ScanFile(p)
 	if err != nil {
 		t.Fatal(err)
 	}
