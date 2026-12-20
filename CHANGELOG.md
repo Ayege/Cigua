@@ -7,7 +7,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Changed (the inventory says what it did not read, 2026-12-19)
 
-- `cigua inventory`, `cigua bom` and `cigua posture` print a note on stderr that counts the source code files, Dockerfiles, Compose files and Kubernetes manifests they found and did not read: a model named only there is not listed. The AI-BOM says the same for a reader who has only the file, with the standard `compositions` entry (`incomplete` for its subject) and the metadata property `cigua:not_read`. A BOM with nothing unread makes no statement about completeness. Standard output, exit codes and the JSON format are unchanged (B659).
+- `cigua inventory`, `cigua bom` and `cigua posture` print a note on stderr that counts the source code files, Dockerfiles, Compose files, Ollama Modelfiles and Kubernetes manifests they found and did not read: a model named only there is not listed. The AI-BOM says the same for a reader who has only the file: a standard `compositions` entry (`unknown` for its subject) and the metadata property `cigua:not_read`, which also names a source that failed. `cigua compliance report --bom` repeats it. A BOM with nothing unread makes no statement about completeness. The table, the JSON format and exit codes are unchanged (B659).
+- The filesystem inventory goes on past a directory it cannot read and reports the error; before, the rest of the tree was missing from the list.
 - New port `ports.PartialInventorySource` for a source that can tell what it left unread; `app.DiscoveryReport` has `Unread`.
 
 ### Changed (backlog centred on four areas, 2026-12-19)

@@ -177,8 +177,9 @@ const PropNotRead = "cigua:not_read"
 const subjectRef = "subject"
 
 // Render returns the BOM JSON for assets. With notRead, what discovery found
-// and did not read (app.UnreadSummary), the BOM declares itself incomplete.
-// Without it the BOM makes no statement: an inventory cannot show that
+// and did not read (app.DiscoveryReport.NotRead), the BOM declares that its
+// completeness is unknown: the files may name a model, or may not. Without
+// it the BOM makes no statement, because an inventory cannot show that
 // nothing is missing.
 func Render(assets []domain.Asset, notRead, subject, toolVersion string, now time.Time) ([]byte, error) {
 	sorted := append([]domain.Asset(nil), assets...)
@@ -219,7 +220,7 @@ func Render(assets []domain.Asset, notRead, subject, toolVersion string, now tim
 	}
 	if notRead != "" {
 		bom.Metadata.Properties = []Property{{PropNotRead, notRead}}
-		bom.Compositions = []Composition{{Aggregate: "incomplete", Assemblies: []string{subjectRef}}}
+		bom.Compositions = []Composition{{Aggregate: "unknown", Assemblies: []string{subjectRef}}}
 	}
 	return json.MarshalIndent(bom, "", "  ")
 }

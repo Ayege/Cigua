@@ -2,9 +2,12 @@ package inventory
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ayege/cigua/core/domain"
@@ -123,16 +126,21 @@ func TestFilesystemCountsWhatItDoesNotRead(t *testing.T) {
 		files map[string]string
 		want  []domain.UnreadInput
 	}{
-		"nothing":        {map[string]string{"README.md": "x", "AGENTS.md": "x", "requirements.txt": "openai==1.0\n", "go.sum": "x"}, nil},
-		"code":           {map[string]string{"a.py": "", "b/c.TS": "", "nb.ipynb": "{}", "run.sh": ""}, []domain.UnreadInput{{Kind: "source code files", Files: 4}}},
-		"dependencies":   {map[string]string{"node_modules/x/i.js": "", ".venv/lib/a.py": "", "vendor/x/x.go": "", ".git/hooks/a.sh": ""}, nil},
-		"Dockerfiles":    {map[string]string{"Dockerfile": "", "Dockerfile.gpu": "", "gpu.Dockerfile": "", "Containerfile": "", "Dockerfile.dockerignore": "", "dockerfile.md": ""}, []domain.UnreadInput{{Kind: "Dockerfiles", Files: 4}}},
-		"Compose":        {map[string]string{"docker-compose.prod.yml": "services: {}\n", "compose.yaml": "services: {}\n", "compose.md": "", "composer.json": "{}"}, []domain.UnreadInput{{Kind: "Compose files", Files: 2}}},
-		"manifest":       {map[string]string{"k/d.yaml": manifest, "k/second.yml": "# c\n---\n" + manifest}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 2}}},
-		"CRLF manifest":  {map[string]string{"d.yaml": "apiVersion: v1\r\nkind: Pod\r\n"}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 1}}},
-		"Helm template":  {map[string]string{"t/d.yaml": "{{- if .Values.on }}\n" + manifest + "{{- end }}\n"}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 1}}},
-		"other YAML":     {map[string]string{"a.yaml": "kind: x\n", "b.yaml": "apiVersion: v1\n", "c.yaml": "a:\n  apiVersion: v1\n  kind: Pod\n", "d.json": `{"apiVersion":"v1","kind":"Pod"}`}, nil},
-		"order of kinds": {map[string]string{"a.yaml": manifest, "compose.yml": "", "Dockerfile": "", "z.go": ""}, []domain.UnreadInput{{Kind: "source code files", Files: 1}, {Kind: "Dockerfiles", Files: 1}, {Kind: "Compose files", Files: 1}, {Kind: "Kubernetes manifests", Files: 1}}},
+		"nothing":         {map[string]string{"README.md": "x", "AGENTS.md": "x", "requirements.txt": "openai==1.0\n", "go.sum": "x"}, nil},
+		"code":            {map[string]string{"a.py": "", "b/c.TS": "", "nb.ipynb": "{}", "run.sh": ""}, []domain.UnreadInput{{Kind: "source code files", Files: 4}}},
+		"every language":  {everySource(), []domain.UnreadInput{{Kind: "source code files", Files: len(sourceExt)}}},
+		"dependencies":    {map[string]string{"node_modules/x/i.js": "", ".venv/lib/a.py": "", "vendor/x/x.go": "", ".git/hooks/a.sh": ""}, nil},
+		"Dockerfiles":     {map[string]string{"Dockerfile": "", "Dockerfile.gpu": "", "gpu.Dockerfile": "", "Containerfile": "", "Dockerfile-cpu": "", "Dockerfile_x": "", "Dockerfile.dockerignore": "", "dockerfile.md": "", "dockerfiles": ""}, []domain.UnreadInput{{Kind: "Dockerfiles", Files: 6}}},
+		"Dockerfile code": {map[string]string{"dockerfile.go": "", "Dockerfile.json": "{}"}, []domain.UnreadInput{{Kind: "source code files", Files: 1}}},
+		"Compose":         {map[string]string{"docker-compose.prod.yml": "services: {}\n", "compose.yaml": "services: {}\n", "podman-compose.yml": "", "compose-prod.yaml": "", "compose.md": "", "composer.json": "{}", "docker-composer.yaml": "a: b\n"}, []domain.UnreadInput{{Kind: "Compose files", Files: 4}}},
+		"counted once":    {map[string]string{"compose.yaml": manifest}, []domain.UnreadInput{{Kind: "Compose files", Files: 1}}},
+		"Modelfiles":      {map[string]string{"Modelfile": "FROM llama3\n", "Modelfile.chat": "", "x.modelfile": "", "modelfiles.txt": ""}, []domain.UnreadInput{{Kind: "Ollama Modelfiles", Files: 3}}},
+		"large YAML":      {map[string]string{"big.yaml": manifest + strings.Repeat("# x\n", maxMCPConfig/4), "big.json": strings.Repeat(" ", maxMCPConfig+1)}, []domain.UnreadInput{{Kind: "YAML files too large or not readable", Files: 1}}},
+		"manifest":        {map[string]string{"k/d.yaml": manifest, "k/second.yml": "# c\n---\n" + manifest}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 2}}},
+		"CRLF manifest":   {map[string]string{"d.yaml": "apiVersion: v1\r\nkind: Pod\r\n"}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 1}}},
+		"Helm template":   {map[string]string{"t/d.yaml": "{{- if .Values.on }}\n" + manifest + "{{- end }}\n"}, []domain.UnreadInput{{Kind: "Kubernetes manifests", Files: 1}}},
+		"other YAML":      {map[string]string{"a.yaml": "kind: x\n", "b.yaml": "apiVersion: v1\n", "c.yaml": "a:\n  apiVersion: v1\n  kind: Pod\n", "d.json": `{"apiVersion":"v1","kind":"Pod"}`}, nil},
+		"order of kinds":  {map[string]string{"a.yaml": manifest, "compose.yml": "", "Dockerfile": "", "z.go": ""}, []domain.UnreadInput{{Kind: "source code files", Files: 1}, {Kind: "Dockerfiles", Files: 1}, {Kind: "Compose files", Files: 1}, {Kind: "Kubernetes manifests", Files: 1}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
@@ -150,6 +158,41 @@ func TestFilesystemCountsWhatItDoesNotRead(t *testing.T) {
 				t.Errorf("unread %v (%v), want %v", got, err, tc.want)
 			}
 		})
+	}
+}
+
+// everySource is one empty file for each extension of sourceExt.
+func everySource() map[string]string {
+	out := map[string]string{}
+	for ext := range sourceExt {
+		out["f"+ext] = ""
+	}
+	return out
+}
+
+// A directory that cannot be read does not hide the rest of the tree, and the
+// source still reports an error, so a store removes nothing it held.
+func TestFilesystemGoesOnPastAClosedDirectory(t *testing.T) {
+	root := t.TempDir()
+	for _, d := range []string{"a", "closed", "z"} {
+		if err := os.Mkdir(filepath.Join(root, d), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, d, "AGENTS.md"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	closed := filepath.Join(root, "closed")
+	if err := os.Chmod(closed, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(closed, 0o700) }) // #nosec G302 -- a directory, so t.TempDir can remove it
+	if _, err := os.ReadDir(closed); err == nil {
+		t.Skip("this user can read a directory with mode 000")
+	}
+	as, _, err := (&Filesystem{Root: root}).DiscoverPartial(context.Background())
+	if len(as) != 2 || !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("assets %v (%v), want both readable files and the permission error", as, err)
 	}
 }
 

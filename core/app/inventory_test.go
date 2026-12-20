@@ -235,6 +235,13 @@ func TestDiscoverAssetsUnread(t *testing.T) {
 	if got := UnreadSummary(rep.Unread); got != "source code files (5), Dockerfiles (1)" {
 		t.Errorf("summary %q", got)
 	}
+	failed := DiscoveryReport{Unread: rep.Unread, SourceErrors: map[string]string{"kubernetes": "x", "filesystem": "open /home/me: denied"}}
+	if got, want := failed.NotRead(), "source code files (5), Dockerfiles (1); source filesystem failed, so its list may be short; source kubernetes failed, so its list may be short"; got != want {
+		t.Errorf("not read %q, want %q", got, want)
+	}
+	if got := (DiscoveryReport{}).NotRead(); got != "" {
+		t.Errorf("nothing unread and no failure, yet %q", got)
+	}
 	if got := UnreadSummary(nil); got != "" {
 		t.Errorf("summary of nothing %q", got)
 	}

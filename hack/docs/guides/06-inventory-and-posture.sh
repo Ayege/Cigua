@@ -29,7 +29,7 @@ contains '1   "specVersion": "1.7",'
 contains '5       "type": "application"'
 contains '3       "type": "file"'
 contains '1       "type": "machine-learning-model"'
-grep -q '"aggregate": "incomplete"' "$WORK/ai-bom.json" && grep -q '"cigua:not_read"' "$WORK/ai-bom.json" || fail "the AI-BOM does not say what was not read"
+grep -q '"aggregate": "unknown"' "$WORK/ai-bom.json" && grep -q '"cigua:not_read"' "$WORK/ai-bom.json" || fail "the AI-BOM does not say what was not read"
 
 step "4. posture"
 run_expect 0 ./bin/cigua posture --path "$V" --intel-dir "$EMPTY"

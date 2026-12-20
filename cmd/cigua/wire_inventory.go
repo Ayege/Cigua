@@ -124,11 +124,11 @@ func (f *invFlags) unreadNote(rep app.DiscoveryReport) string {
 	if files == "" {
 		return ""
 	}
-	note := "note: models and model servers named only in code or deployment files are not listed, because cigua does not read them: " + files
-	if len(f.aiboms) == 0 {
-		note += "; Cisco AI BOM reads such files, and --aibom adds its output"
+	if _, failed := rep.SourceErrors[(&inventory.AIBOM{}).Name()]; len(f.aiboms) > 0 && !failed {
+		return "note: of the models and model servers named only in code or deployment files, the list has those in the --aibom file; cigua does not read these itself: " + files
 	}
-	return note
+	return "note: models and model servers named only in code or deployment files are not listed, because cigua does not read them: " + files +
+		"; Cisco AI BOM reads such files, and --aibom adds its output"
 }
 
 func discover(ctx context.Context, f *invFlags) (app.DiscoveryReport, error) {
@@ -202,7 +202,7 @@ func writeInventory(ctx context.Context, env *cli.Env, f *invFlags, format strin
 		b, _ := json.MarshalIndent(rep.Assets, "", "  ")
 		fmt.Fprintln(env.Out, string(b))
 	case "bom":
-		b, err := cyclonedx.Render(rep.Assets, app.UnreadSummary(rep.Unread), "cigua-inventory", env.Version, time.Now())
+		b, err := cyclonedx.Render(rep.Assets, rep.NotRead(), "cigua-inventory", env.Version, time.Now())
 		if err != nil {
 			fmt.Fprintln(env.Err, err)
 			return 2

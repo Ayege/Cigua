@@ -68,8 +68,8 @@ func TestInventoryNamesTheFilesItDidNotRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(stdout, files) || !strings.Contains(stdout, `"aggregate": "incomplete"`) || len(bom.Components) != 1 {
-		t.Errorf("the BOM does not say it is incomplete:\n%s", stdout)
+	if !strings.Contains(stdout, files) || !strings.Contains(stdout, `"aggregate": "unknown"`) || len(bom.Components) != 1 {
+		t.Errorf("the BOM does not say what was not read:\n%s", stdout)
 	}
 }
 
@@ -92,8 +92,9 @@ func TestInventoryWithNothingUnreadHasNoNote(t *testing.T) {
 	}
 }
 
-// Two paths make one note, and the hint to add an AI-BOM is left out for
-// someone who already gave one.
+// Two paths make one note. With an AI-BOM the list does hold models named in
+// code, so the note must not say that it does not, nor ask for what was given;
+// when that file could not be read, both are true again.
 func TestInventoryUnreadNoteAcrossSources(t *testing.T) {
 	a := writeTree(t, map[string]string{"main.go": "package main\n"})
 	b := writeTree(t, map[string]string{"app.py": "x = 1\n", "Containerfile": "FROM scratch\n"})
@@ -102,7 +103,44 @@ func TestInventoryUnreadNoteAcrossSources(t *testing.T) {
 	if strings.Count(stderr, "note: ") != 1 || !strings.Contains(stderr, "source code files (2), Dockerfiles (1)") {
 		t.Errorf("want one note that adds both paths up:\n%s", stderr)
 	}
-	if strings.Contains(stderr, "--aibom") {
-		t.Errorf("--aibom was given, yet the note asks for it:\n%s", stderr)
+	if strings.Contains(stderr, "are not listed") || strings.Contains(stderr, "adds its output") || !strings.Contains(stderr, "the list has those in the --aibom file") {
+		t.Errorf("--aibom was read, yet the note says its models are not listed or asks for it:\n%s", stderr)
+	}
+	_, _, stderr = runCLISplit(t, "inventory", "--path", a, "--aibom", filepath.Join(a, "missing.json"), "--intel-dir", filepath.Join(a, "none"))
+	if !strings.Contains(stderr, "warning: source aibom") || !strings.Contains(stderr, "are not listed") {
+		t.Errorf("the --aibom file could not be read, so the note must say that the models are not listed:\n%s", stderr)
+	}
+}
+
+// A source that fails leaves the list short. The terminal shows a warning, and
+// the BOM, which leaves without it, has to say so: by the source's name, as
+// the error can hold a local path.
+func TestBOMSaysThatASourceFailed(t *testing.T) {
+	root := writeTree(t, map[string]string{"a/app.py": "x = 1\n", "closed/one.py": "x = 1\n", "z/AGENTS.md": "# Agents\n", "z/two.py": "x = 1\n"})
+	closed := filepath.Join(root, "closed")
+	if err := os.Chmod(closed, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(closed, 0o700) }) // #nosec G302 -- a directory, so t.TempDir can remove it
+	if _, err := os.ReadDir(closed); err == nil {
+		t.Skip("this user can read a directory with mode 000")
+	}
+	intel := filepath.Join(root, "none")
+	code, stdout, stderr := runCLISplit(t, "bom", "--path", root, "--intel-dir", intel)
+	if code != 0 || !strings.Contains(stderr, "warning: source filesystem: 1 directories could not be read") {
+		t.Errorf("exit %d, want a warning about the closed directory:\n%s", code, stderr)
+	}
+	for _, want := range []string{"source code files (2); source filesystem failed", `"aggregate": "unknown"`, "AGENTS.md"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("the BOM lacks %q:\n%s", want, stdout)
+		}
+	}
+	if strings.Contains(stdout, root) {
+		t.Errorf("the BOM holds a local path:\n%s", stdout)
+	}
+
+	_, stdout, _ = runCLISplit(t, "bom", "--path", filepath.Join(root, "mistyped"), "--intel-dir", intel)
+	if !strings.Contains(stdout, `"source filesystem failed, so its list may be short"`) {
+		t.Errorf("the BOM of a path that does not exist makes no statement:\n%s", stdout)
 	}
 }

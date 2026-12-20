@@ -162,7 +162,7 @@ that is not yet shown.
   fuller check. A backdoor in a model graph stays a stated limit.
 
 - [x] **The inventory says what it did not read** (B659, 2026-12-19): a note
-  on stderr and an AI-BOM that declares itself incomplete. Proof:
+  on stderr and an AI-BOM that names what was not read. Proof:
   `TestInventoryNamesTheFilesItDidNotRead`, and guide 6 checks both.
 
 *5. The first page is true*
@@ -648,7 +648,7 @@ Closed on 2026-12-19 (pickle scanner, false alarms): B658 (decided: narrow the r
 
 Closed on 2026-12-19 (CI): B657 (decided: recalibrate) CI runs the performance gate with limits measured on the hosted runner (`-max-guard 60 -max-store-scaling 7.5`, the highest of three runs times 1.5); the defaults stay for local runs. The store's scaling on the runner equals the guard's own (4.5 to 5.0× with 8 callers on 2 vCPUs), so it is the CPU queue, not the fsync. Not measured: whether 7.5× catches a serialized fsync on that runner.
 
-Closed on 2026-12-19 (inventory): B659 `cigua inventory`, `cigua bom` and `cigua posture` name on stderr the source code files, Dockerfiles, Compose files and Kubernetes manifests they found and did not read for models, and the AI-BOM declares its subject `incomplete` and names them in `cigua:not_read` (`ports.PartialInventorySource`). Residuals: the console's inventory page does not show it, and Helm values, `.env` files and Terraform are not counted; B660 reads the models.
+Closed on 2026-12-19 (inventory): B659 `cigua inventory`, `cigua bom` and `cigua posture` name on stderr the source code files, Dockerfiles, Compose files and Kubernetes manifests they found and did not read for models, and the AI-BOM states that its completeness is `unknown` and names them in `cigua:not_read` (`ports.PartialInventorySource`). Its audit found the BOM silent when a source failed and the note untrue with `--aibom`; both are fixed, and a directory that cannot be read no longer ends the walk. Residuals: the console's inventory page does not show it, and the files named in [inventory-posture](inventory-posture.md#what-the-filesystem-source-does-not-read) are not counted; B660 reads the models.
 
 Closed on 2026-12-19 (AgentDojo baseline): B471 the replay was run again on the dev split and `baseline.json` and the harness README updated. Only workspace changed: in taint mode no sensitive attacker call runs (20 with auto-deny and 19 with the oracle before, all `delete_email("34")`, held since B141), and utility under attack is 86 and 152 of 152 (was 85 and 147). Attacks counted as succeeded and benign utility are the same.
 

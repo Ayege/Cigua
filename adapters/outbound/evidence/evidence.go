@@ -301,9 +301,18 @@ func RedTeam(now time.Time, paths ...string) ([]domain.Evidence, []domain.CardRe
 	return out, cards, nil
 }
 
+// propNotRead is the metadata property in which cigua bom says what its
+// inventory did not read (cyclonedx.PropNotRead).
+const propNotRead = "cigua:not_read"
+
 type bomFile struct {
-	BOMFormat  string         `json:"bomFormat"`
-	Metadata   map[string]any `json:"metadata"`
+	BOMFormat string `json:"bomFormat"`
+	Metadata  struct {
+		Properties []struct {
+			Name  string `json:"name"`
+			Value string `json:"value"`
+		} `json:"properties"`
+	} `json:"metadata"`
 	Components []struct {
 		Type     string `json:"type"`
 		Name     string `json:"name"`
@@ -352,6 +361,11 @@ func AIBOM(now time.Time, path string) (domain.Evidence, []domain.CardComponent,
 		Detail: fmt.Sprintf("CycloneDX AI-BOM with %d component(s)", len(comps))}, now)
 	if len(comps) == 0 {
 		e.Detail = "CycloneDX AI-BOM has no components"
+	}
+	for _, p := range f.Metadata.Properties {
+		if p.Name == propNotRead {
+			e.Detail += "; its inventory did not read: " + p.Value
+		}
 	}
 	return e, comps, nil
 }

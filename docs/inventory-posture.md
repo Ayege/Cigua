@@ -28,17 +28,31 @@ neither is the server that runs it. `cigua inventory`, `cigua bom` and
 `cigua posture` count the files of each kind they found and did not read, and
 name them in a note on stderr, so json, sarif and bom output stays pure. The
 AI-BOM carries the same statement, because it travels without the terminal:
-its `compositions` entry is `incomplete` for the BOM's subject, and the
-metadata property `cigua:not_read` names the files. A BOM without that entry
-makes no statement; it does not claim to be complete.
+its `compositions` entry is `unknown` for the BOM's subject, because those
+files may name a model or may not, and the metadata property `cigua:not_read`
+names them. A source that failed, for example on a path that does not exist,
+is named there too. `cigua compliance report --bom` repeats the statement. A
+BOM without that entry makes no statement; it does not claim to be complete.
 
-The count goes by file name for code and container files and by a top-level
-`apiVersion` and `kind` for manifests. Dependency trees (`node_modules`,
-`vendor`, virtual environments) are skipped and not counted. Other
-configuration that can name a model, such as Helm values, `.env` files,
-Terraform or a gateway's own YAML, is not counted either. The inventory page
-of `cigua ui` does not show the note. For the models in code, run Cisco AI BOM
-and add its output with `--aibom`.
+A directory that cannot be read does not stop the source: the rest of the tree
+is listed, and the source reports the error.
+
+The count goes by file name for code, Dockerfiles, Compose files and Ollama
+Modelfiles, and by a top-level `apiVersion` and `kind` for manifests in YAML.
+A YAML file over 5 MiB, or one that cannot be read, is counted as that. Not
+counted, although they can name a model:
+
+- dependency trees (`node_modules`, `vendor`, virtual environments), which
+  are skipped, and symbolic links, which are not followed;
+- Helm values, `.env` files, Terraform, a gateway's own YAML, CI workflows,
+  Makefiles and scripts without an extension;
+- manifests in JSON, in YAML's flow style, or in template files such as
+  `.tpl`.
+
+A file under two `--path` values is counted twice. The inventory page of
+`cigua ui` does not show the note. For the models in code, run Cisco AI BOM
+and add its output with `--aibom`; the note then says that the list has the
+models that file names.
 
 ### AI-BOM files and merging sources
 

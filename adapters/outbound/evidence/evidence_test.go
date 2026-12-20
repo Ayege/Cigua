@@ -88,6 +88,10 @@ func TestScorecardsRedTeamAIBOM(t *testing.T) {
 	if err != nil || !bev.Passed || len(comps) != 1 || comps[0].Hashes[0] != "sha256:ab" || comps[0].License != "Apache-2.0" {
 		t.Fatalf("aibom: %+v %+v %v", bev, comps, err)
 	}
+	short := write(t, dir, "short.json", `{"bomFormat":"CycloneDX","metadata":{"properties":[{"name":"cigua:not_read","value":"Dockerfiles (1)"}]},"components":[{"type":"application","name":"a"}]}`)
+	if bev, _, err := AIBOM(now, short); err != nil || bev.Detail != "CycloneDX AI-BOM with 1 component(s); its inventory did not read: Dockerfiles (1)" {
+		t.Fatalf("aibom that says what was not read: %+v %v", bev, err)
+	}
 	if _, _, err := AIBOM(now, rt); err == nil {
 		t.Fatal("a non-CycloneDX file must be rejected")
 	}

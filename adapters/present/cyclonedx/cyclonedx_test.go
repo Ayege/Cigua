@@ -55,9 +55,9 @@ func TestRenderSaysWhatWasNotRead(t *testing.T) {
 			}
 			continue
 		}
-		if len(bom.Compositions) != 1 || bom.Compositions[0].Aggregate != "incomplete" ||
+		if len(bom.Compositions) != 1 || bom.Compositions[0].Aggregate != "unknown" ||
 			len(bom.Compositions[0].Assemblies) != 1 || bom.Compositions[0].Assemblies[0] != bom.Metadata.Component.BOMRef {
-			t.Errorf("compositions %+v, want the subject incomplete", bom.Compositions)
+			t.Errorf("compositions %+v, want the subject's completeness unknown", bom.Compositions)
 		}
 		if p := bom.Metadata.Properties; len(p) != 1 || p[0].Name != PropNotRead || p[0].Value != notRead {
 			t.Errorf("metadata properties %+v", p)

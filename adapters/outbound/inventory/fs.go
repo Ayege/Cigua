@@ -5,10 +5,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"sigs.k8s.io/yaml"
@@ -59,10 +62,17 @@ func (f *Filesystem) DiscoverPartial(ctx context.Context) ([]domain.Asset, []dom
 		watch[p.Key()] = true
 	}
 	var out []domain.Asset
-	unread := map[string]int{} // kind -> files
+	unread := map[string]int{}           // kind -> files
+	closed, firstClosed := 0, error(nil) // directories that could not be read
 	err := filepath.WalkDir(f.Root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
+		if err != nil && p == f.Root {
 			return err
+		}
+		if err != nil { // the rest of the tree is still listed, and the source reports that it failed
+			if closed++; firstClosed == nil {
+				firstClosed = err
+			}
+			return nil
 		}
 		if d.IsDir() {
 			if skip[d.Name()] && p != f.Root {
@@ -105,12 +115,19 @@ func (f *Filesystem) DiscoverPartial(ctx context.Context) ([]domain.Asset, []dom
 		case mcpCandidate(p, ext):
 			b := readConfig(p, d)
 			out = append(out, mcpServers(p, rel, b)...)
-			if isYAML(ext) && !isCompose(base, ext) && isKubernetesManifest(b) {
+			switch {
+			case !isYAML(ext) || isCompose(base, ext) || !d.Type().IsRegular():
+			case b == nil:
+				unread[unreadYAML]++
+			case isKubernetesManifest(b):
 				unread[unreadManifests]++
 			}
 		}
 		return nil
 	})
+	if firstClosed != nil {
+		err = errors.Join(err, fmt.Errorf("%d directories could not be read, the first: %w", closed, firstClosed))
+	}
 	if f.TrustStore != nil {
 		ds, _ := f.TrustStore.List(ctx)
 		byName := map[string]string{}
@@ -126,7 +143,7 @@ func (f *Filesystem) DiscoverPartial(ctx context.Context) ([]domain.Asset, []dom
 		}
 	}
 	var left []domain.UnreadInput
-	for _, k := range []string{unreadSource, unreadDockerfiles, unreadCompose, unreadManifests} {
+	for _, k := range []string{unreadSource, unreadDockerfiles, unreadCompose, unreadModelfiles, unreadManifests, unreadYAML} {
 		if unread[k] > 0 {
 			left = append(left, domain.UnreadInput{Kind: k, Files: unread[k]})
 		}
@@ -140,15 +157,17 @@ const (
 	unreadSource      = "source code files"
 	unreadDockerfiles = "Dockerfiles"
 	unreadCompose     = "Compose files"
+	unreadModelfiles  = "Ollama Modelfiles"
 	unreadManifests   = "Kubernetes manifests"
+	unreadYAML        = "YAML files too large or not readable"
 )
 
 var sourceExt = map[string]bool{
-	".py": true, ".ipynb": true, ".js": true, ".jsx": true, ".mjs": true, ".cjs": true, ".ts": true, ".tsx": true, ".mts": true, ".cts": true,
+	".py": true, ".pyi": true, ".pyx": true, ".ipynb": true, ".js": true, ".jsx": true, ".mjs": true, ".cjs": true, ".ts": true, ".tsx": true, ".mts": true, ".cts": true,
 	".vue": true, ".svelte": true, ".go": true, ".rs": true, ".java": true, ".kt": true, ".kts": true, ".scala": true, ".groovy": true, ".clj": true,
 	".rb": true, ".php": true, ".cs": true, ".fs": true, ".vb": true, ".swift": true, ".m": true, ".dart": true, ".lua": true, ".pl": true,
 	".ex": true, ".exs": true, ".r": true, ".jl": true, ".c": true, ".h": true, ".cc": true, ".cpp": true, ".hpp": true,
-	".sh": true, ".bash": true, ".zsh": true, ".ps1": true, ".bat": true, ".cmd": true,
+	".sh": true, ".bash": true, ".zsh": true, ".fish": true, ".ps1": true, ".bat": true, ".cmd": true,
 }
 
 // unreadKind is the kind of a file, by its lower-case name, that can name a
@@ -156,33 +175,40 @@ var sourceExt = map[string]bool{
 // its own: its content tells (isKubernetesManifest).
 func unreadKind(base, ext string) string {
 	switch {
+	case sourceExt[ext]: // dockerfile.go is Go
+		return unreadSource
 	case isDockerfile(base, ext):
 		return unreadDockerfiles
 	case isCompose(base, ext):
 		return unreadCompose
-	case sourceExt[ext]:
-		return unreadSource
+	case base == "modelfile" || strings.HasPrefix(base, "modelfile.") || ext == ".modelfile":
+		return unreadModelfiles
 	}
 	return ""
 }
 
 // isDockerfile accepts the names docker and podman build from: Dockerfile,
-// Dockerfile.gpu, gpu.Dockerfile and the same with Containerfile.
+// Dockerfile.gpu, Dockerfile-gpu, gpu.Dockerfile and the same with
+// Containerfile.
 func isDockerfile(base, ext string) bool {
-	if ext == ".dockerignore" || ext == ".containerignore" || ext == ".md" {
+	switch ext {
+	case ".dockerignore", ".containerignore", ".md", ".json", ".yaml", ".yml", ".txt":
 		return false
 	}
 	for _, n := range []string{"dockerfile", "containerfile"} {
-		if base == n || strings.HasPrefix(base, n+".") || ext == "."+n {
+		rest, ok := strings.CutPrefix(base, n)
+		if ok && (rest == "" || strings.ContainsRune(".-_", rune(rest[0]))) || ext == "."+n {
 			return true
 		}
 	}
 	return false
 }
 
-func isCompose(base, ext string) bool {
-	return isYAML(ext) && (strings.HasPrefix(base, "docker-compose") || strings.HasPrefix(base, "compose."))
-}
+// composeName matches the word "compose" in a file name: compose.yaml,
+// docker-compose.prod.yml, podman-compose.yml, but not docker-composer.yaml.
+var composeName = regexp.MustCompile(`(^|[-_.])compose[-_.]`)
+
+func isCompose(base, ext string) bool { return isYAML(ext) && composeName.MatchString(base) }
 
 func isYAML(ext string) bool { return ext == ".yaml" || ext == ".yml" }
 

@@ -101,8 +101,9 @@ You should see:
 MCP servers are `application` components, the model is a
 `machine-learning-model`, and skills, prompts and AGENTS.md are `file`
 components. The extra `application` entry is Cigua itself, listed as the
-tool that produced the BOM. When files were left unread, the BOM says so too:
-its `compositions` entry is `incomplete` and the metadata property
+tool that produced the BOM. When files were left unread, or a source failed,
+the BOM says so too: its `compositions` entry is `unknown`, because those
+files may name a model or may not, and the metadata property
 `cigua:not_read` names them. Attach this file to a release, or hand it to
 your SBOM tooling.
 

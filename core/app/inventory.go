@@ -39,6 +39,21 @@ type DiscoveryReport struct {
 	Unread []domain.UnreadInput
 }
 
+// NotRead says what the inventory did not read, for a document that leaves
+// without the terminal's warnings: the unread files, and the sources that
+// failed, by name only, because an error can hold a local path. It is empty
+// when there is nothing to say.
+func (r DiscoveryReport) NotRead() string {
+	parts := make([]string, 0, 1+len(r.SourceErrors))
+	if files := UnreadSummary(r.Unread); files != "" {
+		parts = append(parts, files)
+	}
+	for _, s := range slices.Sorted(maps.Keys(r.SourceErrors)) {
+		parts = append(parts, "source "+s+" failed, so its list may be short")
+	}
+	return strings.Join(parts, "; ")
+}
+
 // UnreadSummary names unread files by kind, "source code files (2),
 // Dockerfiles (1)", or is empty when there are none.
 func UnreadSummary(unread []domain.UnreadInput) string {
