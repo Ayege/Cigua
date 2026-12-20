@@ -10,7 +10,7 @@
 One command scans a repository for model files that run code when loaded,<br>
 MCP servers that launch what they should not, and malicious Agent Skills, and fails the pull request.
 
-**Open source · One engine and one policy from the laptop to CI · No silent gaps**
+**Open source · One engine and one policy from the laptop to CI · Its weak spots published**
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
@@ -141,9 +141,14 @@ skill, and on 2,687 published skills not seen before it fails 79 at the gate
 On poisoned [MCP tool descriptions](bench/reports/2026-12-19-mcp-tool-descriptions.md)
 Cigua finds 72% of a public benchmark's 222 poisoned servers at 98%
 precision; Cisco's scanner finds 63% with rules only, and the benchmark
-gives 91% for its rules and a model together. Attacks worded freely mostly
-pass: Cigua finds 3 of 49, Cisco's rules 1. On 1,058 genuine servers Cigua
-raised 3 false alarms at the first score; Cisco's rules report 31.
+gives 91% for its rules and a model together. Both sets of rules were
+written with this benchmark's kinds of attack in view, so these are tuned
+scores. On a new set that the benchmark built from a secret seed after the
+rules were committed, Cigua finds 51 of 78 (65%) and Cisco's rules 46
+(59%). Attacks worded freely mostly pass: Cigua finds 3 of 49, Cisco's
+rules 1. On 1,058 genuine servers Cigua raised 3 false alarms at the first
+score; Cisco's rules report 31, some of them from kinds of rule Cigua does
+not have, and they were not checked one by one.
 
 On real projects, a [scan of 20 public repositories and models](bench/reports/2026-12-19-twenty-repositories.md)
 from well-known publishers passes all 20 and reports 11 unpinned MCP
@@ -214,25 +219,33 @@ commitments instead.
 **Enforcement that holds when detection misses.** The controls that matter
 most are rules, not guesses. Information-flow control stops content from
 tool results, documents and web pages from driving privileged or
-data-sending tool calls. With every detector switched off, an injected tool
-result still cannot fill such a call with a value it supplied, in the same
-agent session, on the proxy and the SDK paths
+data-sending tool calls. With every detector switched off and the default
+flow settings, an injected tool result still cannot fill such a call with a
+value it supplied, in the same agent session, on the proxy and the SDK paths.
+An argument the policy marks `explain: exempt`, such as an e-mail body sent
+to a recipient the user named, can carry text the injection wrote
 ([ADR-0016](docs/adr/0016-agent-information-flow-control.md) lists what this
-does not cover). `AgentPolicy` allowlists, task-scoped grants, a credential
-broker, kernel-level containment, a kill switch and admission of signed,
-scanned models add to it.
+does not cover). The approach is not new: Google DeepMind's CaMeL and
+Microsoft's FIDES enforce information flow inside the agent; Cigua does it
+in the gateway, without changing the agent, or in hooks of its SDK.
+`AgentPolicy` allowlists, task-scoped grants, a credential broker,
+kernel-level containment, a kill switch and admission of signed, scanned
+models add to it.
 
 **Detection measured in public.** Every detector is a swappable,
 conformance-tested plugin, scored by [Cigua Bench](docs/bench.md) on seed
 and external suites. Scorecards are published, including the bad numbers
 ([ADR-0017](docs/adr/0017-detector-strategy.md)).
 
-**No silent gaps.** `cigua coverage` and the console show, per detection,
-whether a deterministic control, a measured detector or nothing covers it,
-and which policy settings weaken protection (`CG-POS-028`); in a cluster
-the operator publishes the same findings in PolicyReports. Nothing shows
-green without evidence
-([ADR-0018](docs/adr/0018-coverage-honesty.md)).
+**Gaps shown per detection.** `cigua coverage` and the console show, per
+detection, whether a deterministic control, a measured detector or nothing
+covers it, and which policy settings weaken protection (`CG-POS-028`); in a
+cluster the operator publishes the same findings in PolicyReports. No
+detection shows green without evidence
+([ADR-0018](docs/adr/0018-coverage-honesty.md)). This is per detection, not
+per file: a scan does not yet list the files it has no reader for, so a
+model in a format Cigua does not read passes without a word
+([known gaps](#known-gaps)).
 
 It also:
 - **covers the whole AI lifecycle:** shift-left scans in the IDE and CI,
@@ -272,8 +285,10 @@ flowchart LR
   is refused: compressed, oversized or unknown content, and media without an
   extractor ([ADR-0015](docs/adr/0015-inspect-by-default.md),
   [multimodal](docs/multimodal.md)).
-- Untrusted content cannot choose or fill a privileged or data-sending tool
-  call. Such calls need a human approval, or are blocked in strict mode.
+- With the default flow settings, untrusted content cannot choose or fill a
+  privileged or data-sending tool call. Such calls need a human approval, or
+  are blocked in strict mode. An argument the policy exempts can carry its
+  text ([agent security](docs/agent-security.md)).
 - Agents hold no reusable secrets. The broker injects per-call credentials
   ([credentials](docs/credentials.md)).
 - One command quarantines an agent everywhere (`cigua agent quarantine`).
@@ -622,6 +637,7 @@ public repository.
 | **The skill check does not tell malicious from harmless skills** | On MaliciousSkillBench Cigua catches 43 of 839 malicious skills at the gate and flags 34 of 545 harmless ones; Cisco's skill-scanner with rules only catches 65 and flags 22. An instruction that sounds reasonable and sends the agent to a harmful script or document is not seen. After the fixes every file of a skill is read and what cannot be is listed, and 79 of 2,687 published skills not seen before still fail the gate (2.9%): mostly "do not tell the user" followed by a claim about the product, and installers that are not on the short list of known ones | [report](bench/reports/2026-12-20-malicious-skill-bench.md), B667 |
 | **Tool-description checks know wordings, not intent** | On 49 poisoned MCP tool descriptions worded freely by an author who had not seen the rules, Cigua reports 3 and Cisco's rule-based scanner 1. A clean result means no known wording, not a safe tool. A scanner with a model as judge does better; wrapping one with a local model is B266 in the [roadmap](docs/roadmap.md) | [report](bench/reports/2026-12-19-mcp-tool-descriptions.md) |
 | **Model-file scanning raises false alarms and has stated holes** | On new files 14 of 58 safe GGUF files and 8 of 245 safe pickles failed the default gate. The causes are fixed, but not yet measured on another set. Also: a class of a third-party package the pickle scanner does not know is reported medium, below the default gate, so such a pickle passes unless the package is on the deny list, the pickle passes the class text that could be a command, or the package lies beside the model; a package an attacker has already put on the machine that loads the model runs when it is imported, and a scan of the model file cannot see that; in a TensorFlow graph only the `WriteFile` (high) and `ReadFile` (medium) operations are looked for, by name, and the rest of the graph is not read (run the modelscan plugin for a fuller check); a backdoor that is ordinary arithmetic in a model graph is not visible to a static scan | [report on new files](bench/reports/2026-12-20-fresh-model-files.md), [outside-files report](bench/reports/2026-12-19-outside-files.md) |
+| **A scan does not list the files it has no reader for** | A model file in a format the scanners do not read (Core ML or TensorFlow Lite, for example), or a `.bin` file that is neither a pickle nor an archive, gives no finding, and the scan does not say that it skipped it: `RESULT: PASS` means nothing known was found in what was read. A file the pickle scanner cannot open or read to the end because it is too large, encrypted or nested too deep fails the gate, but a pickle it cannot parse to the end is reported medium, below the default gate | [threat T133](docs/threat-model.md) |
 | **Pipe-to-shell in prompts and tool results** | `cigua-code-safety` blocks `curl URL \| sh` in replies and tool calls. In a tool result it only reports it (score 0.45, recorded, below the default threshold), and a prompt is not read, so both rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows a poisoned tool result is blocked either way | [Bench](docs/bench.md#pipe-to-shell-installers-b549) |
 | **Some attack commands in tool calls pass the default profile** | Coraza plugin 0.5.0 no longer applies two rules to tool calls, because they blocked ordinary download pipelines. Of 57 attack commands sent as tool calls, 9 that the earlier plugin blocked are now allowed where an agent may use a shell tool without flow control, among them `rsync` of a credential directory and an environment dump piped to `nc`. Other ordinary pipelines (`curl ... \| jq .status`) are still blocked | B643, B644 |
 | **Guard metrics are open inside the cluster** | The metrics port needs no key and the chart admits any source, so a pod can read whether policy runs unsigned and when a detector is failing | B653 |
