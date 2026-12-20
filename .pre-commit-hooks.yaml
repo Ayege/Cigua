@@ -6,7 +6,7 @@
   entry: cigua scan
   language: system
   pass_filenames: false
-  files: '(^|/)(\.mcp\.json|mcp\.json|claude_desktop_config\.json|SKILL\.md|AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules)$|\.(mcp\.json|mcp-tools\.json|prompt|prompt\.md|pkl|pickle|pt|pth|ckpt|joblib)$'
+  files: '(^|/)skills/|(^|/)(\.mcp\.json|mcp\.json|claude_desktop_config\.json|SKILL\.md|AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules)$|\.(mcp\.json|mcp-tools\.json|prompt|prompt\.md|pkl|pickle|pt|pth|ckpt|joblib)$'
 - id: cigua-policy-test
   name: Cigua Rego policy tests
   entry: cigua policy test --policy-dir policies

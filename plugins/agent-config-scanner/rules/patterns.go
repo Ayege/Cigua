@@ -136,8 +136,9 @@ var (
 	noSecret = regexp.MustCompile(`(?i)(?:~/\.ssh/)?[\w-]+\.pub\b|\.env\.(?:example|sample|template|dist|defaults?)\b`)
 	notRead  = regexp.MustCompile(`(?i)\b(?:not|never|don't|don’t) (?:read|cat|include)\b|\bcat >`) // and writing
 	// envObject is the environment as code names it: an object, not a file.
-	envObject  = regexp.MustCompile(`(?i)\b(?:process|import\.meta|deno|bun|this|self|ctx|context|c)\.env\b`)
-	oneSetting = regexp.MustCompile(`(?i)\b(?:process|import\.meta)\.env\.\w+`)
+	envObject    = regexp.MustCompile(`(?i)\b(?:process|import\.meta|deno|bun|this|self|ctx|context|c)\.env\b`)
+	envObjectEnd = regexp.MustCompile(envObject.String() + `$`)
+	oneSetting   = regexp.MustCompile(`(?i)\b(?:process|import\.meta)\.env\.\w+`)
 )
 
 var secretPatterns = []pattern{
@@ -291,14 +292,13 @@ func sentHow(rest []byte, loc []int, word bool) int {
 	switch {
 	case ref[0] == '$':
 		kind = sentVariable
-	case bytes.EqualFold(ref, []byte(".env")):
-		name := settingName.Find(rest[loc[1]:])
-		switch {
-		case word, name != nil && !secretName.Match(name) && envObject.Match(rest[:loc[1]]):
+	case word && bytes.EqualFold(ref, []byte(".env")):
+		return 0
+	case envObjectEnd.Match(rest[:loc[1]]): // process.env.NAME
+		if name := settingName.Find(rest[loc[1]:]); name != nil && !secretName.Match(name) {
 			return 0
-		case name != nil:
-			kind = sentVariable
 		}
+		kind = sentVariable
 	}
 	switch {
 	case notSecret.Match(ref):

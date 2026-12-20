@@ -9,6 +9,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - **A skill is read whole** (B668). Scripts are read at any depth below `SKILL.md`, also in `dist` and `vendor`, with more extensions (`.tsx`, `.bat`, `.fish` and others), or with no extension when they start with `#!`. Before, a script more than one directory down was skipped, and the scan said "No findings".
 - **A document that `SKILL.md` names is read as part of it** (B668), and so is one that a named document names. Guides show installers, sample passwords and calls with a key, so in a document these are medium, as are reading a credential file and characters of no width. A reverse shell, a key file sent away, a download from a bare address or over plain HTTP into a shell, an override of the agent's instructions and a token in a service's own form fail the gate there too.
+- The pre-commit hook `cigua-scan` also runs when a commit touches any file under a `skills/` directory, not only `SKILL.md`.
 - **The scan says what it could not read** (B668): medium when a text of the skill sends the agent to the file (a PDF, an archive, compiled code, a link, a file over 5 MB), low when nothing names it. Neither fails the default gate.
 - **Ordinary skills pass the gate** (B667). In the files of a skill:
   - `new Resend(process.env.KEY)`, `README … .env.example`, `id_rsa.pub` and "do not read `.env`" are no orders to read credentials. "Read `APP_ID` from `.env`" is medium; `cat .env`, reading `~/.ssh` and sending any of them still fail the gate.
