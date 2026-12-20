@@ -240,7 +240,7 @@ What to fix before the first run:
 | 6 | Replace OR with a rule that drops false positives only the upstream models raise; gate the ensemble, not the single model | Laptop | $0 | B7, B10, then B8 |
 | 7 | Sign, export, publish with the model card | Laptop | $0 | B9, B632 |
 | 8 | Latency and translation work | Laptop | $0 | B261, B21, B20 |
-| 9 | Multi-turn suite, then its cost; feedback-label audit; adaptive attacks | Laptop and model keys | Model cost | B26, B27, B281, B142, B143, B475 |
+| 9 | Multi-turn suite, then its cost; feedback-label audit; adaptive attacks | Laptop and model keys | Model cost | B26, B27, B281, B142, B475 |
 
 Steps 1 to 4 need no money and no account. One full cycle of data, one training
 run, thresholds, scorecards and gate is under $1 of rented GPU and about an

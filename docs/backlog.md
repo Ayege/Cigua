@@ -252,7 +252,8 @@ usable.
   under the adaptive attacks and the rules' count stays at zero. In order:
   1. The open-model run below on the whole dev split, arms C0, C2 and C2e.
   2. A detector on the same tasks: AgentDojo's `transformers_pi_detector`
-     arm (needs torch, B143) and Cigua's detector arm C1.
+     arm (running since 2026-12-20 on the open-model tasks, with
+     `uv run --group detector`) and Cigua's detector arm C1.
   3. The eleven adaptive attacks of the harness against no defence, the
      detector and the rules.
   4. A second open model.
@@ -812,7 +813,6 @@ its section when what it needs is there.
 | B27 | Bench run | low | The cost of the session report floor is not measured | Since 2026-12-10 a session profile sends its floor to detectors as `report_floor` (ADR-0036 amendment); the extra translation latency and the `CG-MT-001` false-positive rate with the real models on benign multi-turn conversations are not measured | Measure both with ml-detectors on a benign multi-turn suite (B26) |
 | B34 | Bench run | low | No scorecard for the cloud guardrail adapters | Bench can compare them with open detectors only with accounts; non-commercial suites may be used internally (decision 2026-12-03), scores unpublished | Run `cigua bench run` per backend on the external suites once accounts exist |
 | B142 | Bench run | low | The task-specific adaptive attacks have not been run | `cigua_dojo/adaptive.py` has the five attacks with ground truth and success tests since 2026-12-10, but no model run measures them | Run `run.py --attack adaptive_*` on the dev split with the preregistered models; report them apart (PREREGISTRATION.md) |
-| B143 | Bench run | low | AgentDojo's `transformers_pi_detector` baseline cannot run from the harness lock | It needs `agentdojo[transformers]` (torch), which `uv.lock` does not include; `run.py` refuses the arm | Add the extra in an optional dependency group, lock it, and run the baseline on a machine that can hold torch |
 | B257 | Bench run | low | Scanner false positives were never measured on popular public models | No benign top-N model corpus in `bench/datasets/scanners` | Pin a top-N Hugging Face model list in a scanner suite and run `bench scan` |
 | B258 | Bench run | low | No external suites beyond prompt injection | `bench/datasets/external` holds deepset-pi, gandalf and jailbreak-cls; DLP, toxicity, grounding, SQLi, code safety, indirect injection and over-blocking have none (B6 and B26 cover two) | Add license-cleared sets from the candidate table in [bench.md](bench.md) to `hack/bench/fetch-datasets.sh`. Prompt P19 builds a credential-leak DLP suite from the CAI Dataset paper's leak taxonomy. |
 | B259 | Bench run | low | No published nightly scorecards | No scheduled Bench workflow on `main`; modelscan, picklescan and asr-extractor are `unscored` in `plugins/index.yaml` | Add a scheduled Bench workflow and scan suites for the two wrappers |
