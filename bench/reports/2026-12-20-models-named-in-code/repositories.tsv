@@ -1,0 +1,25 @@
+language	repository	stars	kilobytes	commit	files	answer
+Python	ruc-datalab/DeepAnalyze	4886	58754			too large
+Python	dimensionalOS/dimos	4878	584061			too large
+Python	Integuru-AI/Integuru	4809	13984	b063940a23deb9ac4d4ca4452731bc479b688f87	13	too few files
+Python	intuitem/ciso-assistant-community	4798	339465			too large
+Python	ParisNeo/lollms-webui	4792	415298			too large
+Python	HarnessRouter/harnessrouter	4709	72706			too large
+Python	NVIDIA/skills	4559	51741			too large
+Python	open-compass/VLMEvalKit	4521	13999	3af744d122d4fff02dbd3edd663b34ca78957e7a	779	taken
+Python	gptme/gptme	4512	179518			too large
+Python	SwanHubX/SwanLab	4472	52614			too large
+Python	OpenMOSS/MOSS-TTS	4468	11842	6d24d68d3cb785c9ce8b627e18e1ae83c162c7f0	94	taken
+TypeScript	microsoft/poml	4963	27962	9ccd5290ff4404570a508bad019f247f96efb576	154	taken
+TypeScript	pguso/ai-agents-from-scratch	4944	1844	c2d74c66e97f9cb2534c70a8e8275cb165aa1df2	19	too few files
+TypeScript	Ironclad/rivet	4749	1794965			too large
+TypeScript	UditAkhourii/adhd	4718	1915	2323530f91cf9e2a490ba6c77bf6c34fbdb402dc	16	too few files
+TypeScript	CaviraOSS/LongMemory	4647	4930	2659588987e8d64e89d3d80787a9663251be7ad1	478	taken
+Go	dagucloud/dagu	4871	291022			too large
+Go	deepflowio/deepflow	4341	93636			too large
+Go	strelov1/freehire	4070	177451			too large
+Go	nextlevelbuilder/goclaw	3743	43157			too large
+Go	aoci-spec/aoci-code	3343	15133	78f44e010003bbbed6df686d0a1a9c5889d402be	1045	taken
+Go	dosco/deeporg	3265	217787			too large
+Go	icereed/paperless-gpt	2910	132035			too large
+Go	postgres-ai/database-lab-engine	2825	31433	5c0b4ae98757ad9ad81e208dff0070cd7ed349c6	363	taken

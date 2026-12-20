@@ -1,0 +1,193 @@
+[
+  {
+    "ID": "endpoint-286aab9663f6",
+    "Kind": "endpoint",
+    "Name": "OpenMOSS-Team/MOSS-TTS",
+    "Location": "community/norwegian-lora/train_lora.py#OpenMOSS-Team/MOSS-TTS",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "community/norwegian-lora/train_lora.py",
+      "line": "22",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.896659-04:00"
+  },
+  {
+    "ID": "endpoint-2b097cc488c4",
+    "Kind": "endpoint",
+    "Name": "OpenMOSS-Team/MOSS-TTS",
+    "Location": "scripts/extract_weights_llama_cpp.py#OpenMOSS-Team/MOSS-TTS",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "scripts/extract_weights_llama_cpp.py",
+      "line": "246",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.896659-04:00"
+  },
+  {
+    "ID": "endpoint-51773d8d6a40",
+    "Kind": "endpoint",
+    "Name": "dit2",
+    "Location": "moss_soundeffect_v2/diffsynth/pipelines/wan_audio.py#dit2",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "moss_soundeffect_v2/diffsynth/pipelines/wan_audio.py",
+      "line": "134",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.896659-04:00"
+  },
+  {
+    "ID": "endpoint-d9072da3cd2c",
+    "Kind": "endpoint",
+    "Name": "OpenMOSS-Team/MOSS-TTS",
+    "Location": "moss_tts_delay/llama_cpp/conversion/extract_weights.py#OpenMOSS-Team/MOSS-TTS",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "moss_tts_delay/llama_cpp/conversion/extract_weights.py",
+      "line": "268",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.896659-04:00"
+  },
+  {
+    "ID": "endpoint-ff1a650f4c6f",
+    "Kind": "endpoint",
+    "Name": "${TRAINABLE_MODELS}",
+    "Location": "moss_soundeffect_v2/finetuning/finetuning.sh#${TRAINABLE_MODELS}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "moss_soundeffect_v2/finetuning/finetuning.sh",
+      "line": "26",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-20T16:31:26.896659-04:00"
+  },
+  {
+    "ID": "package-085c9f45c187",
+    "Kind": "package",
+    "Name": "safetensors",
+    "Location": "moss_soundeffect_v2/pyproject.toml#safetensors",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "moss_soundeffect_v2/pyproject.toml",
+      "package": "safetensors",
+      "version": "0.7.0"
+    },
+    "Discovered": "2026-12-20T16:31:26.896659-04:00"
+  },
+  {
+    "ID": "package-7ddf2095afa2",
+    "Kind": "package",
+    "Name": "gradio",
+    "Location": "pyproject.toml#gradio",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "pyproject.toml",
+      "package": "gradio",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:26.896659-04:00"
+  },
+  {
+    "ID": "package-8518783b5188",
+    "Kind": "package",
+    "Name": "safetensors",
+    "Location": "pyproject.toml#safetensors",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "pyproject.toml",
+      "package": "safetensors",
+      "version": "0.6.2"
+    },
+    "Discovered": "2026-12-20T16:31:26.896659-04:00"
+  },
+  {
+    "ID": "package-914cbcf262f6",
+    "Kind": "package",
+    "Name": "torch",
+    "Location": "pyproject.toml#torch",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "pyproject.toml",
+      "package": "torch",
+      "version": "2.9.1+cu128"
+    },
+    "Discovered": "2026-12-20T16:31:26.896659-04:00"
+  },
+  {
+    "ID": "package-9c2d5089e27b",
+    "Kind": "package",
+    "Name": "torch",
+    "Location": "moss_soundeffect_v2/pyproject.toml#torch",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "moss_soundeffect_v2/pyproject.toml",
+      "package": "torch",
+      "version": "2.9.0+cu128"
+    },
+    "Discovered": "2026-12-20T16:31:26.896659-04:00"
+  },
+  {
+    "ID": "package-aa2a8b2d5cad",
+    "Kind": "package",
+    "Name": "transformers",
+    "Location": "pyproject.toml#transformers",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "pyproject.toml",
+      "package": "transformers",
+      "version": "5.0.0"
+    },
+    "Discovered": "2026-12-20T16:31:26.896659-04:00"
+  },
+  {
+    "ID": "package-bf3ff3692910",
+    "Kind": "package",
+    "Name": "transformers",
+    "Location": "moss_soundeffect_v2/pyproject.toml#transformers",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "moss_soundeffect_v2/pyproject.toml",
+      "package": "transformers",
+      "version": "4.57.1"
+    },
+    "Discovered": "2026-12-20T16:31:26.896659-04:00"
+  },
+  {
+    "ID": "package-e55d5edb4d74",
+    "Kind": "package",
+    "Name": "gradio",
+    "Location": "moss_soundeffect_v2/pyproject.toml#gradio",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "moss_soundeffect_v2/pyproject.toml",
+      "package": "gradio",
+      "version": "6.11.0"
+    },
+    "Discovered": "2026-12-20T16:31:26.896659-04:00"
+  }
+]

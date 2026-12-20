@@ -1,0 +1,24 @@
+[
+  {
+    "ID": "agents_md-e51f4b61ed5f",
+    "Kind": "agents_md",
+    "Name": "AGENTS.md",
+    "Location": "AGENTS.md",
+    "Digest": "sha256:50b96facc280a52a552fba33028f81a8998d2c96dfe0e6d3aea46a30dd8444aa",
+    "Source": "filesystem",
+    "Properties": null,
+    "Discovered": "2026-12-20T16:31:26.978633-04:00"
+  },
+  {
+    "ID": "dataset-c4d0a0259324",
+    "Kind": "dataset",
+    "Name": "catalog_export.csv",
+    "Location": "scripts/blackbox/fixtures/repo-b/data/catalog_export.csv",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "format": "csv"
+    },
+    "Discovered": "2026-12-20T16:31:26.978633-04:00"
+  }
+]
