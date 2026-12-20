@@ -40,7 +40,7 @@ is listed, and the source reports the error.
 
 The count goes by file name for code, Dockerfiles, Compose files and Ollama
 Modelfiles, and by a top-level `apiVersion` and `kind` for manifests in YAML.
-A YAML file or an MCP client configuration over 5 MiB (a `~/.claude.json` with a
+A YAML file, or an MCP client configuration known by its name, over 5 MiB (a `~/.claude.json` with a
 long history can be), and one that cannot be read, is counted as that, and so
 is a dependency manifest that cannot be read. Not counted, although they can
 name a model:

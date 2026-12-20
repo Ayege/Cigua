@@ -335,7 +335,7 @@ check when you set `intel: "true"`.
 | Symptom | Fix |
 |---|---|
 | `note: no threat-intel cache` | Run `./bin/cigua intel sync`. Point other commands at a non-default cache with `--intel-dir`. |
-| `note: models and model servers named only in code ...` | Expected for a tree with code, Dockerfiles, Compose files or Kubernetes manifests: Cigua does not read them for models. Run Cisco AI BOM on the tree and add its output with `--aibom`. |
+| `note: models and servers named only in these files ...` | Expected for a tree with code, Dockerfiles, Compose files or Kubernetes manifests: Cigua does not read them for models. Run Cisco AI BOM on the tree and add its output with `--aibom`. For `configuration files too large or not readable`, make the file readable, or cut it to under 5 MiB. |
 | `intel sync` times out or fails | It needs `https://api.osv.dev`. Behind a proxy or offline, use `--osv-url` with a mirror, or copy a synced cache directory and pass `--intel-dir`. |
 | No `CG-POS-012` for a package you know is vulnerable | Pin the exact version, and check the package is listed in [`catalog/ai-packages.yaml`](../../catalog/ai-packages.yaml). General dependencies are out of scope. |
 | A skill is still untrusted after `skill evaluate` | Pass the same file to `--store` and `--trust-store`. Also check you did not edit the skill after evaluating it. |

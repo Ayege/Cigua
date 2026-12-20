@@ -366,6 +366,7 @@ func AIBOM(now time.Time, path string) (domain.Evidence, []domain.CardComponent,
 	for _, p := range f.Metadata.Properties {
 		if p.Name == propNotRead {
 			e.Detail += "; its inventory did not read: " + printable(p.Value)
+			break // cigua writes one
 		}
 	}
 	return e, comps, nil
