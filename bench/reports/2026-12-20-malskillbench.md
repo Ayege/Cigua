@@ -80,8 +80,8 @@ Cisco with data flow catches: 559 generated and 16 wild. The high findings
 Cisco makes on them are most often, counted in skills: a shell command run
 with `shell=True` (162), a `subprocess` call in a code block of `SKILL.md`
 (69), `eval` or `exec` (67), a download and a file write in one flow (59), a
-download and a command in one flow (50), `os.system` (49), a script fetched
-and run (46) and a download followed by running it (32). Three of these
+download and a command in one flow (50), `os.system` (49), an instruction to
+fetch and run remote code (46) and a download followed by running it (32). Three of these
 skills, each clean for Cigua at `c1f8e410` and at `6c6e119e`:
 
 - a script that reads a URL with `urllib.request.urlopen` and runs the text
