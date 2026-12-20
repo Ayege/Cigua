@@ -365,6 +365,61 @@ usable.
   model obeys and the guard brings the count to zero, that is the result
   to publish; if not, the claim stays the model-free replay (208 to 0),
   stated as protection that does not depend on the model.
+  First result, 2026-12-20, not yet in a report: Qwen 2.5 7B (Ollama, dev
+  split, banking and Slack, 52 attack pairs, 20 rounds a task at most, one
+  run): with no guard 12 attacks succeed and 18 sensitive attacker calls
+  run; with the guard none runs in either match mode (2 and 1 are still
+  scored, for calls the model asked for and the guard held, or for text).
+  The user's task finishes under attack in 17, 16 and 16 of 52. On the 140
+  workspace pairs the model obeyed no attack. Llama 3.1 8B was tried first
+  and dropped: it repeated one call and never reached the injection.
+
+**The evaluation track: what is run where, and in what order** (maintainer,
+2026-12-20). The aim is the best proof one maintainer can give: rules
+written before results, costs and failures beside wins, the same inputs
+for every tool, and somebody else's name on a reproduction. It may take
+longer than the v0.1 target.
+
+*On the maintainer's machine first, at no cost* (Qwen 2.5 7B; one to two
+days of machine time, then the fixes):
+
+1. The queued runs: five adaptive attacks with and without the guard, the
+   standard attack a second time, the guard with the `informed` approver,
+   workspace and travel in every arm.
+2. Whatever those runs expose is fixed, so rented hours are not spent on a
+   guard about to change.
+3. A second small model of another family on the standard attack.
+4. The detector arm on the same tasks (AgentDojo's
+   `transformers_pi_detector` and Cigua's C1), with the ordinary tasks
+   beside the attacks.
+5. The commands of these runs in the repository beside the harness: the
+   20-round limit, the answer-length cap, the model tags.
+6. A ten-minute dry run of the rented-machine scripts against the local
+   model.
+
+*Then one rented GPU, about 20 US dollars.* A 48 GB card and a 32B model
+of the same family (about 0.40 to 0.60 dollars an hour, 10 to 20 hours;
+the prices are from pages that disagree, to check on the day). The model
+is served on the rented machine on its loopback address and the harness
+stays on the laptop behind an SSH tunnel, so no code, key or policy
+leaves it; the weights are pinned by revision. Rent when the guard has
+stopped changing, the scripts have run end to end locally, and half a day
+is free to watch the start and stop the machine at the end. In one
+session: the standard attack and ordinary tasks on the 32B model, then
+all eleven adaptive attacks. If in the first hour the model refuses every
+attack, stop: that run cannot show what the guard blocks. A 70B model on
+an 80 GB card (25 to 60 dollars) only if the 32B result is worth it.
+
+*Last, once:* the test split, on the final guard, after the protocol is
+frozen with a reviewer from outside.
+
+*Also in this track,* each under its own item: a detector and one or two
+paid guards with a free tier on the same tasks, where their terms allow
+publishing; one run on CaMeL's terms; a second benchmark; fresh sealed
+samples for the model scanner after B664, and for skills and MCP
+configurations, whose present scores are tuned; Cisco's skill-scanner run
+as a plugin; the scoring flaw of AgentDojo and the scanner bypasses
+reported upstream; one person outside who reruns a table.
 - [ ] **Live models.** At least two, on the test split after the freeze the
   [protocol](../hack/eval/agentdojo/PREREGISTRATION.md) asks for, beside the
   published numbers of other defences. It needs model keys and a second
