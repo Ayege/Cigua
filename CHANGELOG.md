@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog holds open work only, 2026-12-20)
+
+- `docs/backlog.md` no longer keeps finished items: the 17 ticked items of its plans and the 81 "Closed on" paragraphs are removed (about 75 KB). A closed row is deleted and recorded here; git history holds the paragraphs. The file gains the evaluation track: what runs on the maintainer's machine, what on one rented GPU and how, and the test split last.
+
 ### Changed (model-file scanner, after the fresh-file test, 2026-12-20)
 
 - **Keras Lambda layers beside a SavedModel are found** (B662): in `keras_metadata.pb`, `saved_model.pb` and `.pbtxt` files, critical as in `.h5` and `.keras`. The layer's name is also read when it is written with JSON escapes (`"\u004cambda"`), which passed as clean before in every format.
