@@ -35,8 +35,6 @@ type scanPathOut struct {
 	Passed   bool      `json:"passed"`
 	Findings []finding `json:"findings"`
 	Reasons  []string  `json:"reasons"`
-	// Waived are the findings a rule of the profile took out of the gate.
-	Waived []string `json:"waived,omitempty"`
 }
 
 type inspectIn struct {
@@ -83,7 +81,7 @@ func newMCPServer(env *cli.Env, o mcpOpts) *mcp.Server {
 	mcp.AddTool(s, &mcp.Tool{Name: "cigua_scan_path",
 		Description: "Scan a path for AI supply-chain risks (poisoned MCP configs, malicious Agent Skills, unsafe pickles, secrets) and apply the CI gate."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in scanPathIn) (*mcp.CallToolResult, scanPathOut, error) {
-			prof, err := cli.LoadProfile("")
+			prof, err := cli.LoadProfile("") // the built-in profile, which has no rules: nothing is waived
 			if err != nil {
 				return nil, scanPathOut{}, err
 			}
@@ -95,7 +93,7 @@ func newMCPServer(env *cli.Env, o mcpOpts) *mcp.Server {
 			if err != nil {
 				return nil, scanPathOut{}, err
 			}
-			out := scanPathOut{Passed: res.passed, Reasons: res.reasons, Waived: res.waived, Findings: []finding{}}
+			out := scanPathOut{Passed: res.passed, Reasons: res.reasons, Findings: []finding{}}
 			for _, f := range visible(res.findings) {
 				out.Findings = append(out.Findings, finding{f.Severity.String(), string(f.DetectionID), loc(f), f.Message})
 			}

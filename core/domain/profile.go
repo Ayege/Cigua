@@ -4,8 +4,12 @@ import "time"
 
 // DetectionRule configures one detection inside a SecurityProfile.
 type DetectionRule struct {
-	Enabled   bool
-	Action    Action  // action when the detection fires above Threshold
+	Enabled bool
+	Action  Action // action when the detection fires above Threshold
+	// ActionSet says that the profile writes Action for this id. Without it
+	// Action is the profile's default action, which the file gate does not
+	// follow.
+	ActionSet bool
 	Threshold float64 // minimum score, 0..1
 	// MinDetectors is a k-of-n quorum: at least this many distinct detectors
 	// must report the id at or above Threshold (0 or 1 = any detector).

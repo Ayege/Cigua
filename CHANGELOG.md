@@ -7,8 +7,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Changed (one profile at every stage, 2026-12-20)
 
-- **Behaviour change.** `cigua scan`, `cigua ci` and `cigua attest scan` follow the profile's detection rules, as the guard does (ADR-0075). A finding at or above `failOn` no longer fails the gate when the profile has a rule for its id that is disabled, or whose action is `allow` or `flag`. Before, such a rule did nothing and nothing said so. The finding is still reported, the output names the rule that took it out of the gate, and the attestation lists the ids under `waived`. `failOn` stays the floor, and `defaultAction` is for traffic only. A scanner that fails, or a custom rule, still fails the gate.
-- `docs/one-policy.md` says what each field of a `SecurityProfile` does in a scan, in CI, at admission and in the guard. `TestOneProfileEveryStage` gives nine profiles and the same content to all of them and compares the answers.
+- **Behaviour change.** `cigua scan`, `cigua ci` and `cigua attest scan` follow the profile's detection rules, as the guard does (ADR-0075). A finding at or above `failOn` no longer fails the gate when the profile has a rule for its id that is disabled, or whose action is `allow` or `flag`. Before, such a rule did nothing and nothing said so. One line in the profile can now let a critical finding pass, which no profile could do before, so review changes to it (threat T279). The finding is still reported, the output names the rule that took it out of the gate, the attestation lists the ids under `waived`, and so does the reason of `cigua skill evaluate`. `failOn` stays the floor. `defaultAction` is for traffic only, also for a rule that writes no `action`. A scan of a live endpoint (`--kind endpoint`) follows no rule, and a scanner that fails, or a custom rule, still fails the gate.
+- `docs/one-policy.md` says what each field of a `SecurityProfile` does in a scan, in CI, at admission and in the guard. `TestOneProfileEveryStage` gives ten profiles and the same content to all of them and compares the answers.
 
 ### Added (flow control with live Claude models, 2026-12-19)
 

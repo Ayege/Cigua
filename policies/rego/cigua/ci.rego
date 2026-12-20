@@ -19,16 +19,26 @@ gated contains f if {
 
 # The profile's own rule for a detection decides here as it does in the guard
 # (runtime.rego): a disabled one, or one whose action is allow or flag, reports
-# and does not stop. Only a rule written for the id does this. fail_on stays
-# the floor, so block on a finding below it changes nothing, and neither does
-# the default action, which is for detections in traffic.
-waiver(f) := "disabled" if input.profile.rules[f.detection_id].enabled == false
+# and does not stop. Only an action written for the id does this: a rule
+# without one holds the default action, which is for detections in traffic.
+# fail_on stays the floor, so block on a finding below it changes nothing.
+waiver(f) := "disabled" if {
+	on_files
+	input.profile.rules[f.detection_id].enabled == false
+}
 
 waiver(f) := r.action if {
+	on_files
 	r := input.profile.rules[f.detection_id]
 	r.enabled
+	r.action_set
 	r.action in {"allow", "flag"}
 }
+
+# A scan of a live endpoint attacks a model and reports under the ids that the
+# guard uses for traffic. A rule that only watches traffic says nothing about
+# whether the model may ship with that weakness.
+on_files if input.target.kind != "endpoint"
 
 blocking contains f if {
 	some f in gated

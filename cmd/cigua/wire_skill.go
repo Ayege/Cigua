@@ -74,6 +74,7 @@ func runSkillEvaluate(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	_ = cli.WriteFindings(env, "table", "", visible(rep.Findings))
+	scanned{waived: rep.Waived}.writeWaived(env.Out)
 	fmt.Fprintf(env.Out, "\nskill %s %s: %s (%s)\n", d.Name, digest[:19], d.State, d.Reason)
 	if d.State != "trusted" {
 		return 1

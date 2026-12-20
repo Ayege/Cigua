@@ -255,8 +255,10 @@ type ProfileInput struct {
 
 // RuleInput is one detection rule of the profile.
 type RuleInput struct {
-	Enabled      bool    `json:"enabled"`
-	Action       string  `json:"action"`
+	Enabled bool   `json:"enabled"`
+	Action  string `json:"action"`
+	// ActionSet is false when Action is the profile's default action.
+	ActionSet    bool    `json:"action_set"`
 	Threshold    float64 `json:"threshold"`
 	MinDetectors int     `json:"min_detectors"`
 }
@@ -264,7 +266,7 @@ type RuleInput struct {
 func newProfileInput(p domain.Profile, d domain.Direction) ProfileInput {
 	rules := make(map[string]RuleInput, len(p.Detections))
 	for id, r := range p.Detections {
-		rules[string(id)] = RuleInput{Enabled: r.Enabled, Action: r.Action.String(), Threshold: r.Threshold, MinDetectors: max(r.MinDetectors, 1)}
+		rules[string(id)] = RuleInput{Enabled: r.Enabled, Action: r.Action.String(), ActionSet: r.ActionSet, Threshold: r.Threshold, MinDetectors: max(r.MinDetectors, 1)}
 	}
 	return ProfileInput{Name: p.Name, DefaultAction: p.DefaultAction.String(), FailureMode: string(p.FailureMode(d)), Rules: rules,
 		FailOn: p.FailOn.String(), MaxRiskScore: p.MaxRiskScore, MaxRiskRegression: p.MaxRiskRegression,

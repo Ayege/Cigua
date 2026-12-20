@@ -127,7 +127,9 @@ spec:
     - {id: CG-SC-010, action: flag}
 ```
 
-`enabled: false` and `action: allow` do the same.
+`enabled: false` and `action: allow` do the same. This works for a critical
+finding too, so treat a change to the profile like a change to the code, and
+have a second person review it.
 [One profile at every stage](../one-policy.md) lists what each field does in a
 scan, at admission and in the guard.
 

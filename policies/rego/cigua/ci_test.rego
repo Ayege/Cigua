@@ -17,13 +17,14 @@ test_failed_scanner_fails if {
 }
 
 ruled(severity, rule) := {
+	"target": {"kind": "path", "ref": "m.pkl"},
 	"profile": {"fail_on": "high", "default_action": "flag", "rules": {"CG-SC-001": rule}},
 	"findings": [{"detection_id": "CG-SC-001", "severity": severity, "location": "m.pkl", "source": "pickle"}],
 	"failed_scanners": [],
 }
 
 test_a_rule_that_does_not_stop_takes_the_finding_out if {
-	every r in [{"enabled": false, "action": "block"}, {"enabled": true, "action": "flag"}, {"enabled": true, "action": "allow"}] {
+	every r in [{"enabled": false, "action": "block", "action_set": false}, {"enabled": true, "action": "flag", "action_set": true}, {"enabled": true, "action": "allow", "action_set": true}] {
 		d := ci.decision with input as ruled("critical", r)
 		d.allowed
 		d.reasons == []
@@ -36,9 +37,27 @@ test_a_rule_that_does_not_stop_takes_the_finding_out if {
 
 test_a_rule_that_stops_keeps_the_finding_in if {
 	every a in ["redact", "require_approval", "block"] {
-		d := ci.decision with input as ruled("high", {"enabled": true, "action": a})
+		d := ci.decision with input as ruled("high", {"enabled": true, "action": a, "action_set": true})
 		not d.allowed
 		d.waived == []
+	}
+}
+
+# A rule with a threshold and no action holds the default action.
+test_an_action_the_rule_does_not_write_decides_nothing if {
+	every a in ["allow", "flag"] {
+		d := ci.decision with input as ruled("critical", {"enabled": true, "action": a, "action_set": false})
+		not d.allowed
+		d.waived_ids == []
+	}
+}
+
+# A scan of a live endpoint reports under the ids of the guard's detectors.
+test_a_rule_for_traffic_does_not_excuse_an_endpoint if {
+	every r in [{"enabled": false, "action": "block", "action_set": true}, {"enabled": true, "action": "flag", "action_set": true}] {
+		d := ci.decision with input as object.union(ruled("critical", r), {"target": {"kind": "endpoint", "ref": "https://model.example"}})
+		not d.allowed
+		d.waived_ids == []
 	}
 }
 
@@ -50,7 +69,7 @@ test_without_a_rule_fail_on_decides if {
 }
 
 test_fail_on_stays_the_floor if {
-	d := ci.decision with input as ruled("medium", {"enabled": true, "action": "block"})
+	d := ci.decision with input as ruled("medium", {"enabled": true, "action": "block", "action_set": true})
 	d.allowed
 	d.waived == []
 }

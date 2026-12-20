@@ -73,6 +73,9 @@
               "action": {
                 "type": "string"
               },
+              "action_set": {
+                "type": "boolean"
+              },
               "enabled": {
                 "type": "boolean"
               },
@@ -85,6 +88,7 @@
             },
             "required": [
               "action",
+              "action_set",
               "enabled",
               "min_detectors",
               "threshold"

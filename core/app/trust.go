@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -36,6 +37,8 @@ func (uc *TrustSkill) Evaluate(ctx context.Context, p domain.Profile, name, dige
 	to, reason := domain.TrustTrusted, "scan passed"
 	if !rep.Passed {
 		to, reason = domain.TrustRevoked, fmt.Sprintf("scan failed: %d finding(s)", len(rep.Findings))
+	} else if len(rep.WaivedIDs) > 0 {
+		reason += ", with " + strings.Join(rep.WaivedIDs, ", ") + " taken out by a rule of the profile"
 	}
 	if err := d.Transition(to, reason, actor, uc.Clock.Now()); err != nil {
 		return d, rep, err

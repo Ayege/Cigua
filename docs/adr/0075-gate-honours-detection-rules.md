@@ -12,7 +12,8 @@ difference: the guard followed a rule such as
 and `cigua attest scan` looked at `failOn` only. A rule for a file finding
 (`{id: CG-SC-010, action: flag}`, or `enabled: false`) was accepted, did
 nothing, and said nothing. The only way to let one known finding pass was to
-raise `failOn` for all of them, or `--no-fail`.
+raise `failOn` for all of them, which does not work for a critical one, or
+`--no-fail`.
 
 ## Decision
 
@@ -26,11 +27,19 @@ raise `failOn` for all of them, or `--no-fail`.
    `failOn` says in one place how strict a build is.
 3. **`defaultAction` does not reach files.** A guard is started with
    `defaultAction: flag` to watch before it blocks. That must not open the
-   build gate.
-4. **What a rule takes out is said.** The finding stays in every output. The
-   scan, the CI log, the GitHub summary and the MCP tool list what was taken
-   out and by which rule. The attestation carries the ids under `waived`.
-5. **A rule excuses findings only.** A scanner that failed and a custom rule's
+   build gate. A rule that writes no `action`, as one that only sets a
+   `threshold`, holds the default action, so it takes nothing out either. The
+   profile keeps whether the action was written (`DetectionRule.ActionSet`),
+   because the policy cannot tell the two apart afterwards.
+4. **Rules do not reach the scan of a live endpoint.** garak reports under the
+   ids that the guard uses for traffic, and the default profile flags two of
+   them (`CG-TOX-001`, `CG-TOP-001`). Watching an id in traffic does not say
+   that a model may ship with that weakness.
+5. **What a rule takes out is said.** The finding stays in every output. The
+   scan, the CI log, the GitHub summary and the decision on a skill say what
+   was taken out and by which rule. The attestation carries the ids under
+   `waived`.
+6. **A rule excuses findings only.** A scanner that failed and a custom rule's
    violation still fail the gate.
 
 ## Consequences
@@ -38,9 +47,12 @@ raise `failOn` for all of them, or `--no-fail`.
 - **Behaviour change.** A profile that already had `flag`, `allow` or
   `enabled: false` for a `CG-SC-...` id now passes where it failed. The output
   says so. The default and example profiles have no such rule.
-- Whoever can edit the profile in a repository can take a finding out of its
-  gate. They could already raise `failOn`. Where that matters, keep the profile
-  outside the scanned repository, or require review of the file.
+- **Whoever can edit the profile can take any finding out of the gate.** Before,
+  raising `failOn` let everything up to high pass, and a critical finding still
+  failed. Now one line lets it pass. A pull request that carries both a bad
+  model and the rule for it passes a job that reads the profile from the pull
+  request. Keep the profile outside the scanned repository, or require a
+  second person's review of the file (threat T279).
 - A cluster policy can refuse an attestation with `waived` ids. Cigua's own
   admission policy does not.
 - `docs/one-policy.md` lists the differences that stay, and

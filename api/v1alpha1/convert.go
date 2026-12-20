@@ -93,7 +93,7 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 			if err != nil {
 				return out, fmt.Errorf("detection %s: %w", r.ID, err)
 			}
-			rule.Action = a
+			rule.Action, rule.ActionSet = a, true
 		}
 		if r.Threshold != "" {
 			f, err := strconv.ParseFloat(r.Threshold, 64)

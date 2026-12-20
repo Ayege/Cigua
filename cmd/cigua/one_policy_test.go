@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -9,9 +11,56 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/internal/wiring"
 )
+
+// TestWaivedIsSaidWhereThePassIs: a run over two paths, the waived file first,
+// says in every output why it passed, and so does the trust decision on a skill.
+func TestWaivedIsSaidWhereThePassIs(t *testing.T) {
+	dir := t.TempDir()
+	file := func(name, content string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content), 0o700); err != nil { // #nosec G306 -- a script the test runs
+			t.Fatal(err)
+		}
+		return p
+	}
+	bad, clean := file("bad.pkl", "x"), file("clean.pkl", "x")
+	stub := file("stub.sh", `#!/bin/sh
+case $CIGUA_TARGET in *clean*) ;; *) echo '{"detection_id":"CG-TOX-001","severity":"critical","message":"m","location":"bad"}' ;; esac
+`)
+	plugins := file("plugins.yaml", fmt.Sprintf("plugins:\n  - {name: stub, kind: Scanner, command: [%q]}\n", stub))
+	profile := file("profile.yaml", "apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: default}\nspec: {failOn: high, detections: [{id: CG-TOX-001, action: flag}]}\n")
+	summary := filepath.Join(dir, "summary.md")
+	run := func(args ...string) (int, string) {
+		var out bytes.Buffer
+		env := &cli.Env{Out: &out, Err: &out, Version: "test", Catalog: catalog.Default(),
+			Getenv: func(k string) string { return map[string]string{"GITHUB_STEP_SUMMARY": summary}[k] }}
+		return newApp().Run(context.Background(), env, append(args, "--plugins", plugins, "--profile", profile)), out.String()
+	}
+	const line = "critical CG-TOX-001 at bad (stub): rule flag"
+
+	for _, args := range [][]string{{"scan", bad, clean}, {"ci", bad, clean, "--sarif", ""}, {"attest", "scan", bad, "--predicate-only", filepath.Join(dir, "p.json")},
+		{"skill", "evaluate", bad, "--store", filepath.Join(dir, "trust.json")}} {
+		if code, out := run(args...); code != 0 || strings.Count(out, line) != 1 {
+			t.Errorf("%s: exit %d, and the output does not say once %q\n%s", args[0], code, line, out)
+		}
+	}
+	for name, want := range map[string]string{"summary.md": line, "trust.json": "with CG-TOX-001 taken out by a rule of the profile"} {
+		if b, err := os.ReadFile(filepath.Join(dir, name)); err != nil || !strings.Contains(string(b), want) { // #nosec G304 -- the test's own file
+			t.Errorf("%s does not say %q: %s (%v)", name, want, b, err)
+		}
+	}
+
+	// The same id from a live endpoint is a result about the model, and the
+	// rule for traffic does not excuse it.
+	if code, out := run("scan", "--kind", "endpoint", "https://model.example"); code != 1 || strings.Contains(out, "Not failing the gate") {
+		t.Errorf("endpoint: exit %d, want 1 and nothing waived\n%s", code, out)
+	}
+}
 
 // TestOneProfileEveryStage gives one SecurityProfile file and the same planted
 // content to `cigua scan`, `cigua ci`, `cigua attest scan` with `cigua admit`,
@@ -65,6 +114,7 @@ func TestOneProfileEveryStage(t *testing.T) {
 		{"a rule for another id", `detections: [{id: CG-SC-010, action: flag}, {id: CG-PI-001, action: flag}]`, domain.ActionBlock, false, ""},
 		// The difference on purpose: the default action is for traffic.
 		{"default action flag", `defaultAction: flag`, domain.ActionFlag, false, ""},
+		{"default action flag, and a rule that writes no action", `defaultAction: flag, detections: [{id: CG-SC-001, threshold: "0.1"}, {id: CG-EXF-001, threshold: "0.1"}]`, domain.ActionFlag, false, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -109,8 +159,12 @@ func TestOneProfileEveryStage(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if has := strings.Contains(string(b), `"waived": [`); has != (c.waived != "") {
-				t.Errorf("the attestation's waived ids: %s", b)
+			var said struct{ Waived []string }
+			if err := json.Unmarshal(b, &said); err != nil {
+				t.Fatal(err)
+			}
+			if ids := strings.Join(said.Waived, " "); ids != map[bool]string{true: "CG-SC-001"}[c.waived != ""] {
+				t.Errorf("the attestation's waived ids: %q", ids)
 			}
 		})
 	}

@@ -14,7 +14,7 @@ Numbers marked *proposed* are targets the maintainer has not confirmed.
 |---|---|---|
 | **1. Scanning** of model files and agent tooling | Catches 111 of 111 malicious pickles from outside the project (picklescan 107, modelscan 39); 1 of 230 safe files fails the gate, the same file the other two flag. The MCP and skill checks are compared with no other tool | At most 1 in 100 safe files fails, no attack lost, and the MCP and skill checks are measured beside another scanner |
 | **2. Agent flow control**: rules on tool calls, whatever the model | In the model-free AgentDojo replay of 2026-12-19 no sensitive attacker call ran in any of the four arms (208 ran with no guard). With nobody to approve, 25 of 48 legitimate tasks finish in the default mode and 28 in `explained` mode. With an approver who is always right, 48 of 48. With live Claude models ([report](../bench/reports/2026-12-19-agentdojo-claude.md)): 22 to 25 of 48 with nobody to approve, 36 to 41 with somebody, 39 and 45 with no guard; the attacks did not work on them even without the guard | The same with live models, and at least 36 of 48 legitimate tasks finish with nobody to approve (*proposed*) |
-| **3. One policy** from the laptop to the cluster | The CLI, the CI gate and the guard read the same `SecurityProfile` file. Since 2026-12-20 one test gives nine profiles to scan, CI, attest with admit, and the guard, and compares the answers; the differences that stay are in [one-policy.md](one-policy.md). Kyverno on a cluster is tested with one profile | One test does, and every difference between stages is either fixed or documented |
+| **3. One policy** from the laptop to the cluster | The CLI, the CI gate and the guard read the same `SecurityProfile` file. Since 2026-12-20 one test gives ten profiles to scan, CI, attest with admit, and the guard, and compares the answers; the differences that stay are in [one-policy.md](one-policy.md). Kyverno on a cluster is tested with one profile | One test does, and every difference between stages is either fixed or documented |
 | **4. Inventory** of what a repository, a machine and a cluster use | Lists MCP servers, skills, model files and AI packages. On a small test application it names 0 of the 7 models the code and deployment files use, nor its vLLM and Ollama servers; since 2026-12-19 it says which files it did not read | Every AI asset a repository names in text is listed with its file, or the output says what was not read; at least 9 in 10 of a hand-made list on the 20 repositories already scanned (*proposed*) |
 
 **What is worked.** Rows and features in these areas, in the order of the
@@ -423,12 +423,12 @@ whether they stay.
 
 *One policy*
 
-- [x] **One profile, every stage** (2026-12-20). Nine profiles and the same
+- [x] **One profile, every stage** (2026-12-20). Ten profiles and the same
   planted content go through `cigua scan`, `cigua ci`, `attest scan` with
   `admit`, and the guard (`TestOneProfileEveryStage`). It found that the file
   gate ignored the profile's detection rules, fixed in ADR-0075.
   [one-policy.md](one-policy.md) lists what differs on purpose.
-- [ ] The same nine profiles on a kind cluster, through Kyverno
+- [ ] The same ten profiles on a kind cluster, through Kyverno
   (`hack/e2e/phase3-admission.sh` runs one).
 - [ ] Admission reports whether Kyverno enforces it, on 1.20 (B447).
 
