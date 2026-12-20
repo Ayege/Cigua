@@ -185,3 +185,30 @@ the set is scored one time.
 ```sh
 python3 -I published.py second REPOS OUT --cigua BIN --seen FILES
 ```
+
+## Fourth measurement: a third set of published skills
+
+The third measurement missed the aim as well: 92 of 1,989 skills were flagged
+(4.6%), and 134 by the scanner from before the changes. Two audits of the
+changed rules then found ways to get an attack past them, so the rules were
+written again: only wordings, scripts and files known to be ordinary go below
+the gate. They were tuned on the two earlier sets of published skills, which
+are known sets now, and on the benchmark's training part.
+
+The set is the 58 repositories marked `third` in `published.tsv`, picked by
+name like the second: 29 other names did not exist, and only the commit was
+looked up before this section was committed. Number, aim and rules are those
+of the second measurement, with one addition: a skill whose `SKILL.md` is in
+one of the two earlier sets is counted apart, like one that is in the
+benchmark. The scanner is frozen at the commit that adds this section, and the
+set is scored one time. The scanner from before the changes (`2fb76ede`) is run
+on the same files. It is the last set of this kind: if the aim is missed
+again, the report says so, and the rules are not changed on this set in this
+round.
+
+As detail, and marked as known sets: the benchmark's test and validation parts
+with the frozen scanner.
+
+```sh
+python3 -I published.py third REPOS OUT --cigua BIN --seen FILES FIRST SECOND
+```
