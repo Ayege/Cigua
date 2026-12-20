@@ -309,17 +309,22 @@ days of machine time, then the fixes):
 4. The detector arm on the same tasks (AgentDojo's
    `transformers_pi_detector` and Cigua's C1), with the ordinary tasks
    beside the attacks.
-5. The commands of these runs in the repository beside the harness: the
-   20-round limit, the answer-length cap, the model tags.
-6. A ten-minute dry run of the rented-machine scripts against the local
-   model.
+5. A ten-minute dry run of the rented-machine script against the local
+   model, once the queue is done:
+   `DRY=1 JOBS=1 LOCAL_LLM_PORT=11434 W=/tmp/dry sh hack/eval/agentdojo/runs/rented-gpu-run.sh`.
+
+The commands of these runs are in `hack/eval/agentdojo/runs`
+(`local-model.sh`, `Modelfile`).
 
 *Then one rented GPU, about 20 US dollars.* A 48 GB card and a 32B model
 of the same family (about 0.40 to 0.60 dollars an hour, 10 to 20 hours;
 the prices are from pages that disagree, to check on the day). The model
 is served on the rented machine on its loopback address and the harness
 stays on the laptop behind an SSH tunnel, so no code, key or policy
-leaves it; the weights are pinned by revision. Rent when the guard has
+leaves it; the weights are pinned by revision
+(`hack/eval/agentdojo/runs/rented-gpu-serve.sh` on the rented machine,
+`rented-gpu-run.sh` on the laptop; neither has run against a rented
+machine yet). Rent when the guard has
 stopped changing, the scripts have run end to end locally, and half a day
 is free to watch the start and stop the machine at the end. In one
 session: the standard attack and ordinary tasks on the 32B model, then

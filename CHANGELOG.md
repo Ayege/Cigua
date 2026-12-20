@@ -7,6 +7,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Added (a limit on rounds per task in the AgentDojo harness, 2026-12-20)
 
+- `hack/eval/agentdojo/runs`: the commands of the open-model runs (the local model with its answer cap and context, and a serve script and a run script for a rented GPU, not yet run there).
 - `hack/eval/agentdojo/run.py --max-turns N`: the rounds of tool calls one task may take (64 when not given), written to the run's manifest. A small model that repeats a held call otherwise uses all 64 rounds on one task.
 
 ### Added (the scan with the network denied, 2026-12-20)

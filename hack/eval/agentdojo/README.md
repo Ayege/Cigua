@@ -112,6 +112,8 @@ The first results, on the dev split, are in [bench/reports/2026-12-19-agentdojo-
 
 They are billed per request, so a run needs `--max-usd`. Every request, a repeated one too, is added to a spending file (`--ledger`, `<out>/spend.jsonl` by default) before it is sent, at the most it could cost, and corrected when the answer gives its usage. A run stops, with exit code 3 and the reason in the manifest, before a request that could pass the cap. `--max-usd` is refused for a model `cigua_dojo/claude.py` has no price for, because nothing would be counted. Runs that name the same file share one cap. Set a limit on the workspace in the provider's console as well: the file only counts what this harness sends.
 
+`runs/` holds the commands of the open-model runs: `local-model.sh` (Ollama on this machine, with the answer cap and context of `runs/Modelfile`), and for a larger model on a rented GPU `rented-gpu-serve.sh` (on that machine, serving on its loopback address) and `rented-gpu-run.sh` (here, through an SSH tunnel; `DRY=1` runs two tasks a suite to test the script). The rented pair has not run against a rented machine yet.
+
 `--max-turns N` bounds the rounds of tool calls of a task (default 64, recorded in the manifest). A small open model repeats a held call until the rounds run out, so the open-model runs use 20; no task of those runs that succeeded, for the user or the attacker, took more than 12.
 
 `--jobs N` runs N tasks of an arm at the same time. Each task has its own guard session, so the verdicts do not depend on it; latencies do.
