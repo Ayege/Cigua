@@ -1761,6 +1761,33 @@ class StructuralTest(ContentSniffingTest):
         self.assertEqual(env.from_string("{{ ([1]|map('string')).gi_frame.f_builtins.len('abc') }}").render(), "3")
         self.assertGreater(int(env.from_string("{{ ([1]|map('string')).gi_frame.f_globals|length }}").render()), 0)
 
+    def test_captured_text_keeps_the_spaces_a_renderer_may_keep(self):
+        """The text of a block set or a macro reaches the attribute with the
+        spaces at its ends, or without those that a tag's sign, trim_blocks
+        or lstrip_blocks drops: each template below gives __globals__ under
+        at least one of these."""
+        jinja2 = real_jinja(self)
+        envs = [jinja2.Environment(trim_blocks=t, lstrip_blocks=b) for t in (False, True) for b in (False, True)]
+        for tags in ("{{% set x {}{}{} endset %}}", "{{% macro x() {}{}{} endmacro %}}"):
+            for left, text, right, cut in (
+                    ("%}", " a__GLOBALS__", "{%", ".removeprefix(' a').removeprefix('a__')"),
+                    ("%}", "\na__GLOBALS__", "{%", ".removeprefix('\na').removeprefix('a__')"),
+                    ("%}", "\n\na__GLOBALS__", "{%", ".removeprefix('\n\na').removeprefix('\na__').removeprefix('a__')"),
+                    ("%}", "\r\na__GLOBALS__", "{%-", ".removeprefix('\na').removeprefix('a__')"),
+                    ("+%}", "\na__GLOBALS__", "{%", ".removeprefix('\na').removeprefix('a__')"),
+                    ("-%}", " \n a__GLOBALS__", "{%", ".removeprefix('a')"),
+                    ("%}", "__GLOBALS__a ", "{%", ".removesuffix('a ').removesuffix('__a')"),
+                    ("%}", "__GLOBALS__a\n  ", "{%", ".removesuffix('a\n  ').removesuffix('__a\n')"),
+                    ("%}", "__GLOBALS__a\n  ", "{%+", ".removesuffix('a\n  ').removesuffix('__a\n')"),
+                    ("%}", "__GLOBALS__a \n ", "{%-", ".removesuffix('a')")):
+                head, name = tags.format(left, text, right), "x()" if "macro" in tags else "x"
+                with self.subTest(head=head):
+                    shown = [e.from_string(head + "{{ " + name + cut + ".lower() }}").render() for e in envs]
+                    self.assertIn("__globals__", [x.strip("\n") for x in shown])
+                    self.assertEqual(scanner.template_escape(head + "{{ lipsum[" + name + cut + ".lower()] }}"), "__globals__")
+        for tpl in ("{% set x %} a {% endset %}{{ m[x] }}", "{% set x %}\n  role\n  {% endset %}{{ m[x|trim] }}"):
+            self.assertEqual(scanner.template_escape(tpl), "", tpl)
+
     def test_template_values_match_jinja(self):
         # Each evasion builds the name in real Jinja (rendered with a
         # recorder for the objects it reads names on, both ways of each

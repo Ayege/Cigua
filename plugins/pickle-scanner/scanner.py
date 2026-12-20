@@ -1563,6 +1563,28 @@ class _Block:
         self.toks, self.statement, self.start, self.end = toks, statement, start, end
 
 
+def _captured(text: str, start: int, end: int) -> list:
+    """What text[start:end], between two {% %} tags, may be once the spaces at
+    its ends are dropped: by a "-" in a tag, and, where no "-" or "+" is in
+    it, by a renderer with trim_blocks (the newline after a tag) or
+    lstrip_blocks (the spaces that begin the line of a tag). The order is
+    fixed, so a reading does not depend on it."""
+    body = text[start:end].replace("\r\n", "\n").replace("\r", "\n")
+    before, after = text[start - 3:start - 2], text[end + 2:end + 3]
+    found = [(body.lstrip() if before == "-" else body, False)]
+    if before not in "-+" and body[:1] == "\n":
+        found.append((body[1:], True))
+    if after == "-":
+        return list(dict.fromkeys(t.rstrip() for t, _ in found))
+    out = [t for t, _ in found]
+    if after != "+":
+        for t, new_line in found:
+            line = t.rfind("\n") + 1
+            if (line or new_line) and t[line:].isspace():
+                out.append(t[:line])
+    return list(dict.fromkeys(out))
+
+
 def _jinja_lex(text: str, budget: list) -> list:
     """The blocks of a template, as Jinja's lexer splits them: comments are
     skipped, {% raw %} text is text, and a block ends at its close delimiter
@@ -1814,13 +1836,15 @@ class _Reader:
 
     def body(self, n: int, end: str) -> _Value:
         """The text block n holds up to its end tag: known when no code is in
-        it. It is stripped, as {% set x -%} and trim_blocks may: a name read
-        with too little space around it is reported, never one with too
-        much."""
+        it, as each of the strings that _captured gives."""
         if n not in self.bodies:
             b = self.blocks[n + 1] if n + 1 < len(self.blocks) else None
-            text = self.text[self.blocks[n].end:b.start] if b and b.statement and b.toks[:1] == [("n", end)] else "{"
-            self.bodies[n] = _TEXT if "{" in text else _outside(_literal(text.strip()))
+            v = _TEXT
+            if b and b.statement and b.toks[:1] == [("n", end)] and "{" not in self.text[self.blocks[n].end:b.start]:
+                v = None
+                for t in _captured(self.text, self.blocks[n].end, b.start):
+                    v = _join(v, _literal(t))
+            self.bodies[n] = _outside(v)
         return self.bodies[n]
 
     # Expressions, loosest binding first.
