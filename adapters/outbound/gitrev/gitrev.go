@@ -28,7 +28,7 @@ type Repo struct {
 func Open(ctx context.Context, dir string) (*Repo, error) {
 	out, err := run(ctx, dir, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return nil, fmt.Errorf("not inside a git repository (--new-since needs one): %w", err)
+		return nil, fmt.Errorf("not inside a git repository (--new-since and --inputs-from need one): %w", err)
 	}
 	top := strings.TrimSpace(string(out))
 	if real, err := filepath.EvalSymlinks(top); err == nil {

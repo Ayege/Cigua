@@ -84,8 +84,10 @@ to code scanning:
 A team can turn the gate on in a repository that already has findings: a
 baseline file accepts the findings it has today, per-finding exceptions carry
 an owner and an expiry date, and `new-only: true` fails a pull request only on
-what it adds, reading the baseline and exceptions from the base branch
-([turn the gate on in an existing
+what it adds, reading the baseline and exceptions from the base branch; on
+a pull request the Action reads the gate's files from the base branch even
+without `new-only` (`inputs-from-base`), so a pull request cannot add its own
+baseline entry or exception ([turn the gate on in an existing
 repository](docs/guides/02-scan-in-ci.md#10-turn-the-gate-on-in-an-existing-repository)).
 
 Next: [scan a repository in CI](docs/guides/02-scan-in-ci.md) covers

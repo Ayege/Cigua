@@ -38,7 +38,11 @@ fetches one commit, and scans everything on other events. With either, the
 baseline, the exceptions, the profile, the plugins file and the policy that lie
 inside the repository are read as of the base commit, so a pull request cannot
 add its own way out (the workflow file itself is the pull request's: protect
-it with CODEOWNERS)
+it with CODEOWNERS). `inputs-from-base` (default `"true"`) does the same for a
+pull request that sets neither: the gate files are the base commit's
+(`--inputs-from`) and no finding is subtracted, so the pull request that first
+adds a baseline or exceptions file is judged without it (adopt them with
+`new-only: true`)
 ([ADR-0076](../docs/adr/0076-ci-baseline-exceptions-new-only.md),
 [guide](../docs/guides/02-scan-in-ci.md#10-turn-the-gate-on-in-an-existing-repository)).
 The step is `actions/scan/scan.sh`, tested by `actions/tests/scan_test.sh`.

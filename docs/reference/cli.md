@@ -442,6 +442,7 @@ scan for CI: table + SARIF + GitHub step summary, exit 1 on gate failure
 | `-bench DIR` | `$CIGUA_SCORECARDS, else bench/scorecards in the working directory, else the image's /usr/share/cigua/scorecards` | DIR of Bench scorecards |
 | `-config DIR` |  | DIR of SecurityProfile/AgentPolicy/GatewayPolicy YAML (deterministic controls) |
 | `-exceptions FILE` |  | exceptions FILE (YAML): findings accepted by id and path, each with a reason, an owner and an expiry date |
+| `-inputs-from REF` |  | git REF: read the baseline, exceptions, profile, plugins file and policy inside the repository as of REF, not from the working tree, so that the change under review cannot loosen its own gate; no findings are subtracted (implied by --new-since) |
 | `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
 | `-new-since REF` |  | git REF: fail only on findings that the tree at REF did not have; the baseline, exceptions, profile, plugins file and policy inside the repository are read as of REF |
 | `-ocsf FILE` |  | also write OCSF JSON lines to FILE |
@@ -899,6 +900,7 @@ scan paths: MCP configs, Agent Skills, AGENTS.md, prompts, model files
 | `-baseline FILE` |  | baseline FILE written by cigua baseline: its findings, in files with the same bytes, do not fail the gate |
 | `-exceptions FILE` |  | exceptions FILE (YAML): findings accepted by id and path, each with a reason, an owner and an expiry date |
 | `-format FORMAT` | `"table"` | output FORMAT: table\|json\|ocsf\|sarif |
+| `-inputs-from REF` |  | git REF: read the baseline, exceptions, profile, plugins file and policy inside the repository as of REF, not from the working tree, so that the change under review cannot loosen its own gate; no findings are subtracted (implied by --new-since) |
 | `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
 | `-new-since REF` |  | git REF: fail only on findings that the tree at REF did not have; the baseline, exceptions, profile, plugins file and policy inside the repository are read as of REF |
 | `-no-fail` |  | always exit 0 (report only) |

@@ -444,6 +444,7 @@ Pin both actions to a full commit SHA, not a tag. The action's inputs:
 | `exceptions` | none | Exceptions file (YAML) with a reason, an owner and an expiry date for each |
 | `new-since` | none | Git revision: fail only on findings that the tree at that revision did not have |
 | `new-only` | `"false"` | On `pull_request` events, set `new-since` to the base commit and fetch it |
+| `inputs-from-base` | `"true"` | On `pull_request` events with no `new-since` or `new-only`, read the baseline, exceptions, profile, plugins file and policy inside the repository as of the base commit (`--inputs-from`), and subtract no findings |
 | `sarif` | `cigua.sarif` | SARIF output path |
 | `upload-sarif` | `"true"` | Upload SARIF to code scanning (needs `security-events: write`) |
 | `intel` | `"false"` | Also check AI packages and MCP servers against OSV advisories. Sends package names and versions only. See [Inventory and posture](06-inventory-and-posture.md) |
@@ -667,8 +668,8 @@ to know:
 
   A file outside the repository is read as given. The programs that the
   plugins file runs still run from the checkout; the output says when the
-  change edits one inside the repository. `--new-since` also takes a branch
-  name only when no tag or other ref has the same name.
+  change edits one inside the repository. `--new-since` and `--inputs-from`
+  also take a branch name only when no tag or other ref has the same name.
 - **The workflow file is the change's too.** On `pull_request` GitHub runs
   the workflow as the pull request has it, so the pull request can drop
   `new-only`, or the step. Protect `.github/workflows/` with CODEOWNERS and
@@ -693,6 +694,29 @@ fetches the base commit (`actions/checkout` fetches one commit only) and sets
 
 `baseline`, `exceptions` and `new-since` are inputs of the action too. With
 `new-only` the baseline and exceptions are read from the base branch.
+
+### Without new-only: `--inputs-from`
+
+Without `--new-since`, the baseline, exceptions, profile, plugins file and
+policy are read from the working tree, and a pull request can add an entry
+for its own malicious file, or its own exception, and pass. `--inputs-from
+REF` reads them as of `REF`, as `--new-since` does and with the same `NOTE`
+lines, and subtracts no finding: every finding of the tree is judged, and the
+files that accept findings are the base branch's. `--new-since REF` implies
+it; giving both with revisions that name different commits is a usage error
+(exit `2`).
+
+```sh
+cigua ci . --baseline .cigua/baseline.json --inputs-from main
+```
+
+On `pull_request` events the action does this by itself (`inputs-from-base`,
+on by default) when neither `new-since` nor `new-only` sets a revision. One
+consequence: the pull request that first adds the baseline or exceptions file
+is judged without it, and fails on the findings it was written for. Adopt the
+files with `new-only: true`, which passes because the old findings are in the
+base, or add them from a push to the default branch; every pull request after
+that is read against them.
 
 In the SARIF file, `baselineState` is `unchanged` for a finding that was
 accepted and `new` for the others, and an exception is an accepted

@@ -78,7 +78,13 @@ same commit, an entry that accepts it. Any design has to answer that first.
    programs run from the working tree. A file outside the repository is read
    as given. A REF name that git resolves to more than one ref is refused,
    since git would prefer a tag the change's author can push. Without
-   `--new-since`, files are read from the working tree. Not covered: on
+   `--new-since` or `--inputs-from`, files are read from the working tree.
+   `--inputs-from REF` does the same reading, with the same notes, and
+   subtracts no finding: it is for a gate that runs a baseline or exceptions
+   file the base branch has and must judge every finding of the tree. Without
+   it a pull request adds an entry for its own malicious file, or an exception,
+   and passes. `--new-since REF` implies it; both given with revisions that
+   name different commits is refused (exit 2). Not covered: on
    `pull_request` GitHub runs the workflow file as the pull request has it,
    so the workflow needs its own protection (CODEOWNERS, a required
    workflow).
@@ -97,11 +103,16 @@ same commit, an entry that accepts it. Any design has to answer that first.
    is not changed, because GitHub code scanning tracks alerts by it; a second
    key lets alerts keep their identity while the new fingerprint is available
    to those who want it.
-8. **Surfaces.** `cigua ci` and `cigua scan` take the three flags, so the
+8. **Surfaces.** `cigua ci` and `cigua scan` take the four flags
+   (`--baseline`, `--exceptions`, `--new-since`, `--inputs-from`), so the
    pre-commit hook takes them as `args`. The GitHub Action has the inputs
-   `baseline`, `exceptions`, `new-since` and `new-only`; on `pull_request`,
+   `baseline`, `exceptions`, `new-since`, `new-only` and `inputs-from-base`; on `pull_request`,
    `new-only: true` fetches the base commit (`git fetch --no-tags --depth=1
-   origin SHA`) and passes it as `new-since`. Attestation and admission take
+   origin SHA`) and passes it as `new-since`. `inputs-from-base` (default
+   `"true"`) passes the base commit as `--inputs-from` on `pull_request` when
+   neither `new-since` nor `new-only` set a revision, so a workflow that sets
+   only `baseline: .cigua/baseline.json` is not open to a pull request that
+   adds its own entry; on other events it does nothing. Attestation and admission take
    none of them: a signed scan result stays a statement about the artifact,
    not about what a team chose to accept.
 
@@ -139,8 +150,12 @@ same commit, an entry that accepts it. Any design has to answer that first.
 - **A reworded message makes findings new again.** After upgrading a scanner
   whose wording changed, write the baseline again.
 - **The first pull request.** The change that adds the baseline file is
-  judged without it: under `--new-since` the file is not at REF. It passes
-  when it adds no finding.
+  judged without it: under `--new-since` or `--inputs-from` the file is not at
+  REF. Under `--new-since` it passes when it adds no finding; under
+  `--inputs-from` (the Action's default for a pull request) it fails on every
+  finding the baseline was written for. Adopt the files with `new-only: true`,
+  which passes because the old findings are in the base, or commit them to the
+  default branch first.
 - **A shallow clone** has to fetch REF (the Action does).
 - **`--new-since` scans twice** (the tree at REF, then the working tree), so a
   scan takes about twice as long. A baseline scans once.

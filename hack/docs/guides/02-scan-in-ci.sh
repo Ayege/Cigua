@@ -171,7 +171,7 @@ fi
 step "9. GitHub Actions wraps cigua ci"
 grep -q 'args=(ci "$IN_PATH" --sarif "$IN_SARIF")' actions/scan/scan.sh || fail "actions/scan no longer runs cigua ci"
 grep -q 'scan.sh' actions/scan/action.yml || fail "actions/scan does not run scan.sh"
-for input in path profile plugins policy-dir policy-key allow-unsigned-policy baseline exceptions new-since new-only sarif upload-sarif intel intel-fail-on; do
+for input in path profile plugins policy-dir policy-key allow-unsigned-policy baseline exceptions new-since new-only inputs-from-base sarif upload-sarif intel intel-fail-on; do
   grep -qE "^  ${input}:" actions/scan/action.yml || fail "actions/scan lacks input $input"
 done
 
@@ -259,10 +259,11 @@ contains "NOTE: the change edits .cigua/baseline.json: this scan reads the versi
 contains "skills/helper/SKILL.md (agent-config)"
 
 step "10f. the action and the pre-commit hook take the same options"
-for opt in baseline exceptions new-since new-only; do
+for opt in baseline exceptions new-since new-only inputs-from-base; do
   grep -qE "^  ${opt}:" actions/scan/action.yml || fail "actions/scan lacks $opt"
 done
 grep -q -- '--new-since' actions/scan/scan.sh || fail "actions/scan does not pass --new-since"
+grep -q -- '--inputs-from' actions/scan/scan.sh || fail "actions/scan does not pass --inputs-from"
 grep -q 'args: \[--baseline' .pre-commit-hooks.yaml || fail "the hook does not show how to pass the baseline"
 
 pass

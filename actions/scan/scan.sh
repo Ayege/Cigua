@@ -31,16 +31,36 @@ if [ -z "$since" ] && [ "${IN_NEW_ONLY:-}" = "true" ]; then
   fi
 fi
 
-if [ -n "$since" ]; then
-  case $since in
-    -*) echo "new-since: $since is not a git revision" >&2; finish 2 ;;
+# Without a revision to compare with, a pull request is still judged by the
+# gate files of its base commit (inputs-from-base): the baseline, exceptions,
+# profile, plugins file and policy that the pull request adds or edits would
+# otherwise let its own findings through. No finding is subtracted.
+inputs=""
+if [ -z "$since" ] && [ "${IN_INPUTS_FROM_BASE:-true}" = "true" ] && [ "${EVENT_NAME:-}" = "pull_request" ]; then
+  inputs=${BASE_SHA:-}
+  [ -n "$inputs" ] || { echo "inputs-from-base: the pull request has no base commit" >&2; finish 2; }
+fi
+
+# fetch_rev REV FLAG: sets $rev to a hash of a commit that this checkout has.
+# actions/checkout fetches one commit, so the base is not there yet. It sets a
+# variable and does not print the hash, so that finish ends the script.
+fetch_rev() {
+  rev=$1
+  case $rev in
+    -*) echo "$2: $rev is not a git revision" >&2; finish 2 ;;
   esac
-  # actions/checkout fetches one commit, so the base is not there yet.
-  if ! git rev-parse --verify --quiet --end-of-options "$since^{commit}" >/dev/null; then
-    git fetch --no-tags --depth=1 origin "$since" || { echo "new-since: could not fetch $since" >&2; finish 2; }
-    since=$(git rev-parse --verify --end-of-options FETCH_HEAD^{commit}) || finish 2
+  if ! git rev-parse --verify --quiet --end-of-options "$rev^{commit}" >/dev/null; then
+    git fetch --no-tags --depth=1 origin "$rev" || { echo "$2: could not fetch $rev" >&2; finish 2; }
+    rev=$(git rev-parse --verify --end-of-options FETCH_HEAD^{commit}) || finish 2
   fi
-  args+=(--new-since "$since")
+}
+
+if [ -n "$since" ]; then
+  fetch_rev "$since" new-since
+  args+=(--new-since "$rev")
+elif [ -n "$inputs" ]; then
+  fetch_rev "$inputs" inputs-from-base
+  args+=(--inputs-from "$rev")
 fi
 
 cigua "${args[@]}"

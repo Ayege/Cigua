@@ -264,14 +264,56 @@ func TestNewSinceChangeCannotLoosenItsOwnGate(t *testing.T) {
 			if code, out := r.ci(a.flags...); code != 0 {
 				t.Fatalf("control, without --new-since: exit %d, the files should let the model through\n%s", code, out)
 			}
-			code, out := r.ci(append([]string{"--new-since", "main"}, a.flags...)...)
-			if code != 1 || !strings.Contains(out, "models/evil.pkl") || !strings.Contains(out, "RESULT: FAIL") {
-				t.Fatalf("--new-since main: exit %d, want 1 on models/evil.pkl\n%s", code, out)
-			}
-			if !strings.Contains(out, "NOTE: "+a.note) {
-				t.Errorf("the output does not say %q\n%s", a.note, out)
+			// --inputs-from reads the same files as --new-since does, and
+			// subtracts nothing.
+			for _, flag := range []string{"--new-since", "--inputs-from"} {
+				code, out := r.ci(append([]string{flag, "main"}, a.flags...)...)
+				if code != 1 || !strings.Contains(out, "models/evil.pkl") || !strings.Contains(out, "RESULT: FAIL") {
+					t.Fatalf("%s main: exit %d, want 1 on models/evil.pkl\n%s", flag, code, out)
+				}
+				if !strings.Contains(out, "NOTE: "+a.note) {
+					t.Errorf("%s: the output does not say %q\n%s", flag, a.note, out)
+				}
 			}
 		})
+	}
+}
+
+// --inputs-from reads the gate's files at a revision and takes no finding out:
+// what the base branch already had is still judged, the output says what the
+// flag did, and a second revision that names another commit is refused.
+func TestInputsFromSubtractsNothingAndAgreesWithNewSince(t *testing.T) {
+	r := newGateRepo(t)
+	r.git("checkout", "-q", "-b", "change")
+	r.write("README.md", "# edited\n")
+	r.commit("edit")
+	code, out := r.ci("--inputs-from", "main")
+	if code != 1 || !strings.Contains(out, "models/a.pkl") || strings.Contains(out, "existing at main") {
+		t.Errorf("the old model is judged again: exit %d\n%s", code, out)
+	}
+	if !strings.Contains(out, "NOTE: --inputs-from main (") || !strings.Contains(out, "no findings are subtracted") {
+		t.Errorf("the output does not say what --inputs-from did\n%s", out)
+	}
+	// The same commit under two names is one revision.
+	sha := r.git("rev-parse", "main")
+	if code, out := r.ci("--inputs-from", sha, "--new-since", "main"); code != 0 || !strings.Contains(out, "existing at main") {
+		t.Errorf("one commit, two names: exit %d\n%s", code, out)
+	}
+	// Two commits are a usage error, not a pick of one.
+	code, out = r.ci("--inputs-from", "HEAD", "--new-since", "main")
+	if code != 2 || !strings.Contains(out, "name different commits") {
+		t.Errorf("two revisions: exit %d\n%s", code, out)
+	}
+	if code, out := runCLI(t, "scan", ".", "--plugins", r.plugins, "--inputs-from", "main", "--no-fail"); code != 0 || !strings.Contains(out, "--inputs-from main") {
+		t.Errorf("scan: exit %d\n%s", code, out)
+	}
+	if code, out := r.ci("--inputs-from", "no-such-branch"); code != 2 || !strings.Contains(out, "not a commit") {
+		t.Errorf("unknown revision: exit %d\n%s", code, out)
+	}
+	// Outside a repository there is nothing to read from.
+	t.Chdir(t.TempDir())
+	if code, out := runCLI(t, "ci", ".", "--plugins", r.plugins, "--sarif", "", "--inputs-from", "main"); code != 2 || !strings.Contains(out, "not inside a git repository") {
+		t.Errorf("no repository: exit %d\n%s", code, out)
 	}
 }
 
@@ -331,5 +373,44 @@ func TestNewSinceFollowsTheLinksOfTheBase(t *testing.T) {
 	code, out := r.ci("--new-since", "main", "--profile", "config/profile.yaml")
 	if code != 1 || !strings.Contains(out, "| profile team |") || strings.Contains(out, "NOTE: the change") {
 		t.Errorf("exit %d, want the base's profile through its link and no note\n%s", code, out)
+	}
+}
+
+// The plugins file that is found, not given, is a gate input too: a change
+// that adds .cigua/plugins.yaml with a scanner that finds nothing, beside its
+// malicious model, is judged by the built-in scanners under --inputs-from.
+func TestInputsFromReadsTheFoundPluginsFileAtTheRevision(t *testing.T) {
+	scanner, err := filepath.Abs("../../plugins/pickle-scanner/scanner.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newGateRepo(t)
+	// The built-in scanners are programs on PATH: stand-ins that run the
+	// reference scanner, and one that finds nothing.
+	bin := t.TempDir()
+	for name, body := range map[string]string{
+		"cigua-pickle-scanner":       "#!/bin/sh\nexec python3 " + scanner + " \"$@\"\n",
+		"cigua-agent-config-scanner": "#!/bin/sh\nexit 0\n",
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o700); err != nil { // #nosec G306 -- a test program
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	r.git("rm", "-q", "-f", "models/a.pkl")
+	r.commit("the base branch")
+	r.git("checkout", "-q", "-b", "change")
+	r.write("models/evil.pkl", evilPickle2)
+	r.write(".cigua/plugins.yaml", "plugins:\n  - {name: nothing, kind: Scanner, command: [\"true\"]}\n")
+	r.commit("the change")
+	if code, out := runCLI(t, "ci", ".", "--sarif", ""); code != 0 {
+		t.Fatalf("control, working tree: exit %d, the added plugins file should let the model through\n%s", code, out)
+	}
+	code, out := runCLI(t, "ci", ".", "--sarif", "", "--inputs-from", "main")
+	if code != 1 || !strings.Contains(out, "models/evil.pkl") || !strings.Contains(out, "plugins built-in") {
+		t.Errorf("--inputs-from main: exit %d, want 1 with the built-in scanners\n%s", code, out)
+	}
+	if !strings.Contains(out, "NOTE: the change adds .cigua/plugins.yaml") {
+		t.Errorf("the output does not say the plugins file is ignored\n%s", out)
 	}
 }

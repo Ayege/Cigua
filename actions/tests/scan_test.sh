@@ -73,12 +73,41 @@ run IN_NEW_ONLY=true EVENT_NAME=pull_request BASE_SHA=$base
 want "a base commit that is already there is not fetched" "$args/$gitlog" "ci . --sarif cigua.sarif --new-since $base/rev-parse --verify --quiet --end-of-options $base^{commit}"
 run IN_NEW_ONLY=true EVENT_NAME=push BASE_SHA=$base
 want "new-only on a push scans everything" "$args/$gitlog" "ci . --sarif cigua.sarif/"
-run IN_NEW_ONLY=false EVENT_NAME=pull_request BASE_SHA=$base
+run IN_NEW_ONLY=false EVENT_NAME=pull_request BASE_SHA=$base IN_INPUTS_FROM_BASE=false
 want "new-only false does nothing" "$args" "ci . --sarif cigua.sarif"
 run IN_NEW_ONLY=true EVENT_NAME=pull_request BASE_SHA=$base IN_NEW_SINCE=origin/release
 want "an explicit new-since wins over new-only" "$args" "ci . --sarif cigua.sarif --new-since origin/release"
 run IN_NEW_ONLY=true EVENT_NAME=pull_request
 want "a pull request without a base commit fails, and cigua does not run" "$args/$exit_out" "(not run)/2"
+
+echo "==> inputs-from-base"
+run EVENT_NAME=pull_request BASE_SHA=$base GIT_MISSING=1
+want "a pull request reads the gate files of its base, and fetches it" "$gitlog" "rev-parse --verify --quiet --end-of-options $base^{commit}
+fetch --no-tags --depth=1 origin $base
+rev-parse --verify --end-of-options FETCH_HEAD^{commit}"
+want "and passes it as inputs-from" "$args" "ci . --sarif cigua.sarif --inputs-from fetchedfetchedfetchedfetchedfetchedfetch0"
+run EVENT_NAME=pull_request BASE_SHA=$base
+want "a base commit that is already there is not fetched" "$args" "ci . --sarif cigua.sarif --inputs-from $base"
+run EVENT_NAME=pull_request BASE_SHA=$base IN_INPUTS_FROM_BASE=true
+want "true is the default written out" "$args" "ci . --sarif cigua.sarif --inputs-from $base"
+run EVENT_NAME=pull_request BASE_SHA=$base IN_INPUTS_FROM_BASE=false
+want "false turns it off" "$args/$gitlog" "ci . --sarif cigua.sarif/"
+run EVENT_NAME=push BASE_SHA=$base
+want "a push has no base: nothing is passed" "$args/$gitlog" "ci . --sarif cigua.sarif/"
+run EVENT_NAME=schedule
+want "nor a schedule" "$args" "ci . --sarif cigua.sarif"
+run EVENT_NAME=pull_request BASE_SHA=$base IN_NEW_ONLY=true
+want "new-only sets the revision, and inputs-from is not passed twice" "$args" "ci . --sarif cigua.sarif --new-since $base"
+run EVENT_NAME=pull_request BASE_SHA=$base IN_NEW_SINCE=origin/release
+want "an explicit new-since is the revision too" "$args" "ci . --sarif cigua.sarif --new-since origin/release"
+run EVENT_NAME=pull_request BASE_SHA=$base IN_NEW_ONLY=true IN_INPUTS_FROM_BASE=false
+want "turning it off does not turn new-only off" "$args" "ci . --sarif cigua.sarif --new-since $base"
+run EVENT_NAME=pull_request
+want "a pull request without a base commit fails closed, and cigua does not run" "$args/$exit_out" "(not run)/2"
+run EVENT_NAME=pull_request BASE_SHA=$base GIT_MISSING=1 GIT_FETCH_FAILS=1
+want "a base commit that cannot be fetched fails closed" "$args/$exit_out" "(not run)/2"
+run EVENT_NAME=pull_request BASE_SHA=--output=/tmp/x
+want "a base that is an option is refused" "$args/$exit_out" "(not run)/2"
 
 echo "==> refusals"
 run IN_NEW_SINCE=--output=/tmp/x
@@ -104,12 +133,18 @@ if git -C "$work/clone" cat-file -e "$basesha^{commit}" 2>/dev/null; then ko "th
 rm -f "$work/cigua.args"
 (cd "$work/clone" && env -i PATH="$work/realstubs:$PATH" HOME="$work" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null WORK="$work" GITHUB_OUTPUT="$work/output" IN_PATH=. IN_SARIF=s.sarif IN_NEW_ONLY=true EVENT_NAME=pull_request BASE_SHA="$basesha" bash "$script" >/dev/null 2>"$work/stderr") || true
 want "new-only fetched it and passed its hash" "$(cat "$work/cigua.args" 2>/dev/null)" "ci . --sarif s.sarif --new-since $basesha"
+# inputs-from-base is on without any input, as in a workflow that sets none.
+rm -rf "$work/clone"
+git clone -q --depth=1 "file://$work/origin" "$work/clone"
+rm -f "$work/cigua.args"
+(cd "$work/clone" && env -i PATH="$work/realstubs:$PATH" HOME="$work" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null WORK="$work" GITHUB_OUTPUT="$work/output" IN_PATH=. IN_SARIF=s.sarif IN_INPUTS_FROM_BASE=true EVENT_NAME=pull_request BASE_SHA="$basesha" bash "$script" >/dev/null 2>"$work/stderr") || true
+want "inputs-from-base fetched it and passed its hash" "$(cat "$work/cigua.args" 2>/dev/null)" "ci . --sarif s.sarif --inputs-from $basesha"
 
 echo "==> action.yml"
-for input in baseline exceptions new-since new-only; do
+for input in baseline exceptions new-since new-only inputs-from-base; do
   if grep -qE "^  ${input}:" "$here/../scan/action.yml"; then ok "input $input"; else ko "input $input missing"; fi
 done
-for env in IN_BASELINE IN_EXCEPTIONS IN_NEW_SINCE IN_NEW_ONLY EVENT_NAME BASE_SHA; do
+for env in IN_BASELINE IN_EXCEPTIONS IN_NEW_SINCE IN_NEW_ONLY IN_INPUTS_FROM_BASE EVENT_NAME BASE_SHA; do
   if grep -qE "^ *${env}: " "$here/../scan/action.yml"; then ok "env $env"; else ko "env $env missing"; fi
 done
 grep -qF 'github.event.pull_request.base.sha' "$here/../scan/action.yml" && ok "base sha" || ko "base sha missing"

@@ -22,13 +22,44 @@ import (
 )
 
 // acceptFlags say what a scan lets through because someone accepted it before
-// the scan: a baseline, exceptions, or the tree at a git revision.
-type acceptFlags struct{ baseline, exceptions, newSince string }
+// the scan: a baseline, exceptions, or the tree at a git revision. inputsFrom
+// only says where the gate's own files are read from.
+type acceptFlags struct{ baseline, exceptions, newSince, inputsFrom string }
 
 func (a *acceptFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&a.baseline, "baseline", "", "baseline `FILE` written by cigua baseline: its findings, in files with the same bytes, do not fail the gate")
 	fs.StringVar(&a.exceptions, "exceptions", "", "exceptions `FILE` (YAML): findings accepted by id and path, each with a reason, an owner and an expiry date")
 	fs.StringVar(&a.newSince, "new-since", "", "git `REF`: fail only on findings that the tree at REF did not have; the baseline, exceptions, profile, plugins file and policy inside the repository are read as of REF")
+	fs.StringVar(&a.inputsFrom, "inputs-from", "", "git `REF`: read the baseline, exceptions, profile, plugins file and policy inside the repository as of REF, not from the working tree, so that the change under review cannot loosen its own gate; no findings are subtracted (implied by --new-since)")
+}
+
+// revision is the git revision the gate's files are read from: --new-since
+// or --inputs-from, which must name the same commit when both are given. It
+// returns the repository and the commit, or nil when files come from the
+// working tree.
+func (a acceptFlags) revision(ctx context.Context) (*gitrev.Repo, string, error) {
+	if a.newSince == "" && a.inputsFrom == "" {
+		return nil, "", nil
+	}
+	repo, err := gitrev.Open(ctx, ".")
+	if err != nil {
+		return nil, "", err
+	}
+	var rev string
+	for _, ref := range []string{a.newSince, a.inputsFrom} {
+		if ref == "" {
+			continue
+		}
+		commit, err := repo.Resolve(ctx, ref)
+		if err != nil {
+			return nil, "", err
+		}
+		if rev != "" && rev != commit {
+			return nil, "", fmt.Errorf("--new-since %s and --inputs-from %s name different commits (%.12s, %.12s): the gate's files and the findings it subtracts must come from one revision", a.newSince, a.inputsFrom, rev, commit)
+		}
+		rev = commit
+	}
+	return repo, rev, nil
 }
 
 // readyGate is a scan ready to run: the profile, the use case with what it is to
@@ -42,21 +73,16 @@ type readyGate struct {
 	notes []string
 }
 
-// prepareGate resolves the flags of scan and ci. Under --new-since, every
-// file that the gate reads and that lies inside the repository (the profile,
+// prepareGate resolves the flags of scan and ci. Under --new-since or
+// --inputs-from, every file that the gate reads and that lies inside the repository (the profile,
 // the baseline, the exceptions, the plugins file, the policy folders and
 // keys) is read as of REF and not from the working tree: a change cannot
 // loosen the gate that judges it. What it adds applies once it is merged.
 func prepareGate(ctx context.Context, env *cli.Env, sf *scanFlags, paths []string) (*readyGate, error) {
 	files := &gateFiles{}
-	if sf.accept.newSince != "" {
-		var err error
-		if files.repo, err = gitrev.Open(ctx, "."); err != nil {
-			return nil, err
-		}
-		if files.rev, err = files.repo.Resolve(ctx, sf.accept.newSince); err != nil {
-			return nil, err
-		}
+	var err error
+	if files.repo, files.rev, err = sf.accept.revision(ctx); err != nil {
+		return nil, err
 	}
 	profile, err := files.profile(ctx, sf.profile)
 	if err != nil {
@@ -100,7 +126,10 @@ func prepareGate(ctx context.Context, env *cli.Env, sf *scanFlags, paths []strin
 			}
 		}
 	}
-	if files.repo != nil {
+	if files.repo != nil && sf.accept.newSince == "" {
+		files.notes = append([]string{fmt.Sprintf("--inputs-from %s (%.12s): the profile, baseline, exceptions, plugins file and policy inside the repository are read as of %[1]s, not from the working tree; no findings are subtracted", sf.accept.inputsFrom, files.rev)}, files.notes...)
+	}
+	if sf.accept.newSince != "" {
 		fps, err := scanAtRev(ctx, uc, profile, files, paths)
 		if err != nil {
 			return nil, fmt.Errorf("scan of %s: %w", sf.accept.newSince, err)
