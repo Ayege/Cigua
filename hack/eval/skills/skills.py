@@ -1,0 +1,310 @@
+#!/usr/bin/env python3
+"""The skill test of PROTOCOL.md (stdlib, git and the scanners only).
+
+    python3 -I skills.py fetch OUT
+    python3 -I skills.py score OUT TABLE --cigua DIR --cisco SKILL-SCANNER --agent-audit AGENT-AUDIT [--jobs N]
+    python3 -I skills.py tables TABLE
+
+fetch checks out the benchmark's skills at the pinned commit, with links kept as
+plain files, and copies each skill alone into OUT/skills/BATCH/ROW/NAME.
+score runs every scanner on every skill with the network denied and writes one
+answer per scanner and skill: flagged, clean or error. tables prints the
+numbers of PROTOCOL.md, and the names of Cigua's misses and false alarms in the
+development half only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import csv
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from collections import Counter, defaultdict
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "model-files"))
+import score as model_score  # noqa: E402
+import tables as model_tables  # noqa: E402
+
+REPO = "https://github.com/lxyeternal/MalSkillBench"
+PIN = "1a82bb22fab576bad14970aaa318a2339304e61a"
+SKILLS = "Dataset/Skills"
+INVENTORY = "malware/_source_inventory.txt"
+BATCH = 250
+NONET = "(version 1)(allow default)(deny network*)"
+TIMEOUT = {"cigua": 300, "agent-audit": 300, "cisco": 3600, "cisco-flow": 3600}
+TOOLS = ("cigua", "cisco", "cisco-flow", "agent-audit")
+FIELDS = ("row", "set", "half", "group", "vector", "behavior", "name", "content", "files", "bytes", "dir")
+HIGH = ("high", "critical")
+
+Row = dict[str, str]
+
+
+def plain(text: str) -> str:
+    return re.sub(r"[\x00-\x1f\x7f]", lambda m: f"\\x{ord(m[0]):02x}", text)
+
+
+def git(*args: str, cwd: str) -> str:
+    """git without hooks, large-file filters or links: nothing in the checkout runs or points outside it."""
+    safe = ["-c", "core.symlinks=false", "-c", "core.hooksPath=/dev/null", "-c", "filter.lfs.smudge=",
+            "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false", "-c", "protocol.file.allow=never"]
+    return subprocess.run(["git", *safe, *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
+
+
+def inventory(text: str) -> dict[str, tuple[str, str, str, str]]:
+    """Each malicious skill's set, source path, vector and behaviour, from the benchmark's label file."""
+    entries: dict[str, tuple[str, str]] = {}
+    named: dict[str, list[str]] = defaultdict(list)
+    for line in text.splitlines():
+        m = re.match(r"(GENERATED|WILD|TEST)\s+(.+?)\s+<-\s+(\S.*)$", line)
+        if m:
+            entries[m[2]] = (m[1].lower(), m[3].strip())
+            named[m[3].strip()].append(m[2])
+    labels: dict[str, str] = {}
+    for line in text.splitlines():
+        m = re.match(r"(WILD|TEST)_LABEL\s+(B\d+)\s+(.*?)\s+<-\s+(\S.*)$", line)
+        if m:
+            for name in named.get(m[4].split("#")[0].strip(), []):
+                if m[3].endswith(name):
+                    labels[name] = m[2]
+    out = {}
+    for name, (kind, path) in entries.items():
+        vector, behavior = "", labels.get(name, "")
+        g = re.match(r"generated_malicious/(CI|PI|MIXED)/(B\d+)/", path)
+        if kind == "generated" and g:
+            vector, behavior = g[1], g[2]
+        out[name] = (kind, path, vector, behavior)
+    return out
+
+
+def group(kind: str, name: str, path: str) -> str:
+    if kind == "generated":
+        return name.split("__", 1)[0]
+    if kind in ("wild", "test"):
+        parts = path.split("/")
+        return parts[1] if len(parts) > 2 else name
+    return name
+
+
+def half(kind: str, grp: str) -> str:
+    return "dev" if hashlib.sha256(f"{kind}:{grp}".encode()).digest()[0] % 2 == 0 else "held"
+
+
+def content(d: str) -> tuple[str, int, int]:
+    """A digest of every file of a directory with its path, the number of files and their size."""
+    lines, size = [], 0
+    for root, dirs, files in os.walk(d):
+        dirs.sort()
+        for f in sorted(files):
+            p = os.path.join(root, f)
+            with open(p, "rb") as h:
+                data = h.read()
+            size += len(data)
+            lines.append(f"{os.path.relpath(p, d)}\0{hashlib.sha256(data).hexdigest()}")
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest(), len(lines), size
+
+
+def fetch(out: str) -> None:
+    os.makedirs(out)  # a new directory: an earlier run is never mixed in
+    repo = os.path.join(out, "repo")
+    os.makedirs(repo)
+    git("init", "-q", cwd=repo)
+    git("config", "core.symlinks", "false", cwd=repo)
+    git("remote", "add", "origin", REPO, cwd=repo)
+    git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", PIN, cwd=repo)
+    git("sparse-checkout", "set", SKILLS, cwd=repo)
+    git("checkout", "-q", PIN, cwd=repo)
+    if git("rev-parse", "HEAD", cwd=repo).strip() != PIN:
+        raise SystemExit("not the pinned commit")
+    if git("ls-files", "-s", SKILLS, cwd=repo).count("120000 "):
+        print("note: the checkout holds links, kept as plain files", file=sys.stderr)
+    base = os.path.join(repo, SKILLS)
+    with open(os.path.join(base, INVENTORY), encoding="utf-8") as f:
+        labels = inventory(f.read())
+    rows: list[tuple] = []
+    for top, kind_of in (("malware", None), ("benign", "benign")):
+        for name in sorted(os.listdir(os.path.join(base, top))):
+            src = os.path.join(base, top, name)
+            if not os.path.isdir(src):
+                continue
+            kind, path, vector, behavior = ("benign", "", "", "") if kind_of else labels[name]
+            if kind == "test":
+                continue
+            n = len(rows)
+            rel = os.path.join(f"b{n // BATCH:03d}", f"{n:05d}", name)
+            shutil.copytree(src, os.path.join(out, "skills", rel), symlinks=True)
+            digest, count, size = content(src)
+            grp = group(kind, name, path)
+            rows.append((n, kind, half(kind, grp), plain(grp), vector, behavior, plain(name), digest, count, size,
+                         plain(rel)))
+    with open(os.path.join(out, "manifest.tsv"), "w", encoding="utf-8") as f:
+        print(*FIELDS, sep="\t", file=f)
+        for r in rows:
+            print(*r, sep="\t", file=f)
+    print(len(rows), "skills", Counter((r[1], r[2]) for r in rows))
+
+
+def read(path: str) -> list[Row]:
+    with open(path, encoding="utf-8") as f:
+        return list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
+
+
+def agent_audit(out: str) -> str:
+    try:
+        findings = json.loads(out)["findings"]
+    except (ValueError, KeyError, TypeError):
+        return "error"
+    hit = any(not f.get("suppressed") and str(f.get("severity", "")).lower() in HIGH for f in findings)
+    return "flagged" if hit else "clean"
+
+
+def cisco(out: str, batch_dir: str) -> dict[str, str]:
+    """The answer for each row directory of a batch that the scanner reported on (scan-all, or scan of one skill)."""
+    answers: dict[str, str] = {}
+    data = json.loads(out)
+    for r in data.get("results", []) if "results" in data else [data]:
+        rel = os.path.relpath(os.path.realpath(r.get("skill_path", "")), os.path.realpath(batch_dir))
+        row = rel.split(os.sep)[0]
+        if rel.startswith("..") or not re.fullmatch(r"\d{5}", row):
+            continue
+        hit = str(r.get("max_severity", "")).lower() in HIGH
+        answers[row] = "flagged" if hit or answers.get(row) == "flagged" else "clean"
+    return answers
+
+
+def run(cmd: list[str], timeout: int) -> tuple[int, str, str]:
+    try:
+        r = subprocess.run(["sandbox-exec", "-p", NONET, *cmd], capture_output=True, timeout=timeout, check=False,
+                           cwd=os.sep)
+        return r.returncode, r.stdout.decode(errors="replace"), r.stderr.decode(errors="replace")
+    except subprocess.TimeoutExpired:
+        return -1, "", "timeout"
+
+
+def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, jobs: int) -> None:
+    rows = read(os.path.join(out, "manifest.tsv"))
+    skills = os.path.join(os.path.abspath(out), "skills")
+    answers: dict[tuple[str, str], str] = {}
+    flow = {"cisco": [], "cisco-flow": ["--use-behavioral"]}
+
+    def per_skill(tool: str, r: Row) -> tuple:
+        path = os.path.join(skills, r["dir"])
+        cmd = ([os.path.join(cigua_dir, "cigua"), "scan", "-format", "json", path] if tool == "cigua" else
+               [aa_bin, "scan", path, "--format", "json", "--min-tier", "info", "--no-color"])
+        code, so, se = run(cmd, TIMEOUT[tool])
+        got = model_score.cigua(code, so, se) if tool == "cigua" else agent_audit(so)
+        return tool, r["row"], code, so, se, {r["row"]: got if code != -1 else "error"}
+
+    def per_batch(tool: str, unit: str, alone: bool = False) -> tuple:
+        """A batch with scan-all, or, for a skill that got no result in its batch, the skill alone with scan."""
+        d = os.path.join(skills, unit)
+        cmd = ["scan", d] if alone else ["scan-all", "--recursive", d]
+        code, so, se = run([cisco_bin, *cmd, "--lenient", *flow[tool], "--format", "json", "--compact"], TIMEOUT[tool])
+        try:
+            got = cisco(so, os.path.dirname(os.path.dirname(d)) if alone else d)
+        except (ValueError, AttributeError):
+            got = {}
+        return tool, unit, code, so, se, got
+
+    batches = sorted({r["dir"].split("/")[0] for r in rows})
+    with concurrent.futures.ThreadPoolExecutor(jobs) as pool, open(table + ".raw.jsonl", "w", encoding="utf-8") as raw:
+        def drain(work: list) -> None:
+            for n, w in enumerate(concurrent.futures.as_completed(work), 1):
+                tool, unit, code, so, se, got = w.result()
+                raw.write(json.dumps({"tool": tool, "unit": unit, "code": code, "stdout": so, "stderr": se}) + "\n")
+                answers.update({(tool, row): a for row, a in got.items()})
+                if n % 500 == 0:
+                    print(f"{n} of {len(work)}", file=sys.stderr)
+
+        drain([pool.submit(per_batch, t, b) for t in flow for b in batches]
+              + [pool.submit(per_skill, t, r) for t in ("cigua", "agent-audit") for r in rows])
+        missing = [(t, r["dir"]) for t in flow for r in rows if (t, r["row"]) not in answers]
+        print(f"skills scanned alone by Cisco's scanner: {len(missing)}", file=sys.stderr)
+        drain([pool.submit(per_batch, t, d, True) for t, d in missing])
+    with open(table, "w", encoding="utf-8") as f:
+        print(*FIELDS, *TOOLS, sep="\t", file=f)
+        for r in rows:
+            print(*(r[k] for k in FIELDS), *(answers.get((t, r["row"]), "error") for t in TOOLS), sep="\t", file=f)
+
+
+def once(rows: list[Row]) -> list[Row]:
+    """Each content once: flagged by a tool when any copy is, in the development half when any copy is."""
+    by: dict[str, list[Row]] = defaultdict(list)
+    for r in rows:
+        by[r["content"]].append(r)
+    out = []
+    for copies in by.values():
+        merged = dict(copies[0])
+        merged["half"] = "dev" if any(c["half"] == "dev" for c in copies) else "held"
+        for t in TOOLS:
+            states = {c[t] for c in copies}
+            merged[t] = "flagged" if "flagged" in states else ("clean" if "clean" in states else "error")
+        out.append(merged)
+    return out
+
+
+def table(title: str, rows: list[Row]) -> None:
+    print(f"\n## {title}: {len(rows)}")
+    for t in TOOLS:
+        states = Counter(r[t] for r in rows)
+        print(f"  {t:12} {model_tables.wilson(states['flagged'], len(rows))}; {dict(states)}")
+    for t in TOOLS[1:]:
+        a = sum(r["cigua"] == "flagged" and r[t] != "flagged" for r in rows)
+        b = sum(r[t] == "flagged" and r["cigua"] != "flagged" for r in rows)
+        print(f"  only cigua {a}, only {t} {b}, McNemar p = {model_tables.mcnemar(a, b):.4f}")
+
+
+def report(path: str) -> None:
+    rows = read(path)
+    print("rows:", Counter((r["set"], r["half"]) for r in rows))
+    print("errors:", {t: sum(r[t] == "error" for r in rows) for t in TOOLS})
+    sets = {k: once([r for r in rows if r["set"] == k]) for k in ("generated", "wild", "benign")}
+    table("HEADLINE 1. Generated malicious skills, each content once", sets["generated"])
+    table("HEADLINE 2. Wild malicious skills, each content once", sets["wild"])
+    table("HEADLINE 3. Safe skills, each content once (flagged is a false alarm)", sets["benign"])
+    for v in ("CI", "PI", "MIXED"):
+        table(f"Generated, vector {v}", [r for r in sets["generated"] if r["vector"] == v])
+    for b in sorted({r["behavior"] for r in sets["generated"]}, key=lambda x: int(x[1:] or 0)):
+        table(f"Generated, behaviour {b}", [r for r in sets["generated"] if r["behavior"] == b])
+    for h in ("dev", "held"):
+        for k, s in sets.items():
+            table(f"Half {h}: {k}", [r for r in s if r["half"] == h])
+    print("\n## Development half: Cigua's misses")
+    for k in ("generated", "wild"):
+        for r in sets[k]:
+            if r["half"] == "dev" and r["cigua"] != "flagged":
+                print(f"  {k} {r['vector'] or '-'} {r['behavior'] or '-'} {r['dir']} cisco={r['cisco']}")
+    print("\n## Development half: Cigua's false alarms")
+    for r in sets["benign"]:
+        if r["half"] == "dev" and r["cigua"] == "flagged":
+            print(f"  {r['dir']}")
+
+
+def main() -> int:
+    if sys.argv[1:2] == ["fetch"] and len(sys.argv) == 3:
+        fetch(sys.argv[2])
+    elif sys.argv[1:2] == ["tables"] and len(sys.argv) == 3:
+        report(sys.argv[2])
+    elif sys.argv[1:2] == ["score"]:
+        ap = argparse.ArgumentParser()
+        ap.add_argument("out")
+        ap.add_argument("table")
+        ap.add_argument("--cigua", required=True)
+        ap.add_argument("--cisco", required=True)
+        ap.add_argument("--agent-audit", required=True)
+        ap.add_argument("--jobs", type=int, default=6)
+        a = ap.parse_args(sys.argv[2:])
+        scoring(a.out, a.table, a.cigua, a.cisco, a.agent_audit, a.jobs)
+    else:
+        print(__doc__, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

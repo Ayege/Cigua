@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (skill test on a public benchmark, 2026-12-20)
+
+- `hack/eval/skills/`: the protocol and script of a test of Cigua's skill check beside Cisco's skill-scanner (rules, and rules with data flow) and agent-audit on MalSkillBench: 3,214 generated and 193 wild malicious skills and 3,914 popular safe ones that no Cigua rule was written against. The scanners, the counting rules and the three numbers to quote are fixed before any sample is downloaded; half of the samples, chosen by a hash of their group, is kept back to measure the fixes that follow. CI runs the script's tests.
+
 ### Added (inventory: the models that code names, 2026-12-20)
 
 - `cigua inventory --path`, `cigua bom` and `cigua posture` list the models that code in 30 languages, notebooks, Dockerfiles, Compose files, Kubernetes manifests, configuration, CI and scripts name, with the file and the line, and the images that serve models (roadmap B660). A name that comes from a setting is listed as that setting, `${APP_MODEL}`, marked `unresolved`. Each is an endpoint at `FILE#NAME`, where Cisco AI BOM's output puts it, so a model that both find under the same name is one asset. The AI-BOM types it as a `machine-learning-model`, also when it comes from Cisco AI BOM's output (was `application`). No posture finding comes from a name alone. Nothing is run, downloaded or sent to a model.

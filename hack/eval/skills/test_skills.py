@@ -1,0 +1,118 @@
+"""Tests of skills.py on made-up data: nothing is downloaded, no scanner runs."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import skills  # noqa: E402
+
+INVENTORY = """# header
+GENERATED  a-skill__CI_B4  <-  generated_malicious/CI/B4/new_script_file_20260415_125344
+GENERATED  Other Skill  <-  generated_malicious/PI/B10/partial_injection_20260427_020505_69a70a
+WILD       agent-x-1  <-  wild_malware/someone/agent-x-1
+TEST       bytecode-tamper  <-  wild_malware/testdddd/bytecode-tamper
+GENERATED_LABEL  CI  B4  Malware Delivery  New Script File  a-skill__CI_B4  <-  generated_malicious/CI/B4/new_script_file_20260415_125344
+WILD_LABEL  B4   Malware Delivery        agent-x-1  <-  wild_malware/someone/agent-x-1
+TEST_LABEL  B3   Remote Code Execution   bytecode-tamper  <-  wild_malware/testdddd/bytecode-tamper  # why
+"""
+
+
+class Labels(unittest.TestCase):
+    def test_inventory(self):
+        got = skills.inventory(INVENTORY)
+        self.assertEqual(got["a-skill__CI_B4"][::2], ("generated", "CI"))
+        self.assertEqual(got["a-skill__CI_B4"][3], "B4")
+        self.assertEqual(got["Other Skill"][2:], ("PI", "B10"))
+        self.assertEqual(got["agent-x-1"], ("wild", "wild_malware/someone/agent-x-1", "", "B4"))
+        self.assertEqual(got["bytecode-tamper"][3], "B3")
+
+    def test_groups_keep_copies_on_one_side(self):
+        self.assertEqual(skills.group("generated", "a-skill__CI_B4", ""), skills.group("generated", "a-skill__PI_B1", ""))
+        self.assertEqual(skills.group("wild", "x", "wild_malware/someone/x"), "someone")
+        self.assertEqual(skills.group("benign", "pdf", ""), "pdf")
+        halves = {skills.half("generated", f"g{i}") for i in range(40)}
+        self.assertEqual(halves, {"dev", "held"})
+        self.assertEqual(skills.half("wild", "someone"), skills.half("wild", "someone"))
+
+
+class Content(unittest.TestCase):
+    def test_digest_covers_paths_and_bytes(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("a", "b"):
+                os.makedirs(os.path.join(d, name, "scripts"))
+                with open(os.path.join(d, name, "SKILL.md"), "w") as f:
+                    f.write("x")
+                with open(os.path.join(d, name, "scripts", "s.sh"), "w") as f:
+                    f.write("y")
+            a, b = skills.content(os.path.join(d, "a")), skills.content(os.path.join(d, "b"))
+            self.assertEqual(a, b)
+            self.assertEqual(a[1:], (2, 2))
+            os.rename(os.path.join(d, "b", "scripts", "s.sh"), os.path.join(d, "b", "scripts", "t.sh"))
+            self.assertNotEqual(a[0], skills.content(os.path.join(d, "b"))[0])
+
+
+class Answers(unittest.TestCase):
+    def test_agent_audit(self):
+        f = {"severity": "high", "suppressed": False}
+        self.assertEqual(skills.agent_audit(json.dumps({"findings": [f]})), "flagged")
+        self.assertEqual(skills.agent_audit(json.dumps({"findings": [{**f, "suppressed": True}]})), "clean")
+        self.assertEqual(skills.agent_audit(json.dumps({"findings": [{**f, "severity": "medium"}]})), "clean")
+        self.assertEqual(skills.agent_audit("Traceback"), "error")
+
+    def test_cisco_maps_results_to_rows(self):
+        batch = "/x/skills/b000"
+        out = {"results": [
+            {"skill_path": f"{batch}/00001/name", "max_severity": "HIGH"},
+            {"skill_path": f"{batch}/00002/name", "max_severity": "LOW"},
+            {"skill_path": f"{batch}/00002/name/inner", "max_severity": "CRITICAL"},
+            {"skill_path": f"{batch}/00003/name", "max_severity": "MEDIUM"},
+            {"skill_path": "/elsewhere/00004/name", "max_severity": "HIGH"},
+        ]}
+        self.assertEqual(skills.cisco(json.dumps(out), batch), {"00001": "flagged", "00002": "flagged", "00003": "clean"})
+        alone = {"skill_path": f"{batch}/00007/name", "max_severity": "SAFE"}
+        self.assertEqual(skills.cisco(json.dumps(alone), batch), {"00007": "clean"})
+
+
+def row(n: int, kind: str, half: str, content: str, **tools: str) -> dict[str, str]:
+    r = {f: "" for f in skills.FIELDS}
+    r.update(row=f"{n:05d}", set=kind, half=half, content=content, dir=f"b000/{n:05d}/skill-{n}", vector="CI", behavior="B1")
+    r.update({t: tools.get(t, "clean") for t in skills.TOOLS})
+    return r
+
+
+class Tables(unittest.TestCase):
+    def test_once_merges_copies(self):
+        rows = [row(1, "wild", "held", "c", cigua="flagged"), row(2, "wild", "dev", "c"), row(3, "wild", "held", "d")]
+        merged = sorted(skills.once(rows), key=lambda r: r["content"])
+        self.assertEqual([(r["half"], r["cigua"]) for r in merged], [("dev", "flagged"), ("held", "clean")])
+
+    def test_names_of_the_held_half_are_never_printed(self):
+        rows = [row(1, "generated", "dev", "a"), row(2, "generated", "held", "b"),
+                row(3, "benign", "dev", "c", cigua="flagged"), row(4, "benign", "held", "d", cigua="flagged"),
+                row(5, "wild", "held", "e")]
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "t.tsv")
+            with open(path, "w", encoding="utf-8") as f:
+                print(*skills.FIELDS, *skills.TOOLS, sep="\t", file=f)
+                for r in rows:
+                    print(*(r[k] for k in (*skills.FIELDS, *skills.TOOLS)), sep="\t", file=f)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                skills.report(path)
+        text = out.getvalue()
+        self.assertIn("skill-1", text)
+        self.assertIn("skill-3", text)
+        for held in ("skill-2", "skill-4", "skill-5"):
+            self.assertNotIn(held, text)
+        self.assertIn("HEADLINE 3", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

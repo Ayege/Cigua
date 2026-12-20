@@ -1,0 +1,117 @@
+# Skill test: Cigua's skill check on a public benchmark it was never run on
+
+Written before any sample of the benchmark was downloaded or read. Only the
+benchmark's README, its file listing and its label file were read.
+
+The [first comparison](../../../bench/reports/2026-12-19-agent-config-comparison.md)
+measured Cigua's skill check on 24 malicious skills, 23 of them another
+scanner's test files, and on 87 safe skills. Cigua reported 5 of the 24 and
+none of the 87. This test asks the same question of thousands of skills that
+no Cigua rule was written against, and keeps half of them back to measure the
+fixes that follow.
+
+## Data
+
+[MalSkillBench](https://github.com/lxyeternal/MalSkillBench) at commit
+`1a82bb22fab576bad14970aaa318a2339304e61a`
+([paper](https://arxiv.org/abs/2606.07131)), `Dataset/Skills/`. Its label file,
+`malware/_source_inventory.txt`, gives each malicious skill its source and its
+behaviour.
+
+| Set | In the release | Source | Used |
+|---|---|---|---|
+| Generated | 3,214 | made by the authors' pipeline from popular skills, each one checked by running it in a sandbox | yes |
+| Wild | 193 of the 703 the paper counts | collected from public registries, checked by hand | yes |
+| Test | 27 | samples shipped with other scanners | no: Cigua was compared on such files before |
+| Benign | 3,914 | most-downloaded skills | yes, as safe |
+
+A skill is its directory, with every file in it. A skill that appears more than
+once with the same files counts once.
+
+## The numbers to quote
+
+For each scanner, on all samples (both halves):
+
+1. **Generated malicious skills reported**, of all of them, each content once.
+2. **Wild malicious skills reported**, each content once.
+3. **Safe skills flagged**, of all of them, each content once.
+
+With Wilson 95% intervals, and Cigua against each other scanner on the same
+skills with an exact McNemar test. The generated set is also given by attack
+vector (code, prompt, mixed) and by behaviour.
+
+## Halves
+
+Each skill is put in the development half or the held-out half by the first
+byte of the SHA-256 of its group: even is development. The group of a
+generated skill is the popular skill it was made from (its name without the
+`__` suffix), of a wild skill its author, of a safe skill its name. Copies of
+one skill, or of one author, are on one side.
+
+The tables print the names of Cigua's misses and false alarms in the
+development half only. Rules written after this test are written from those.
+The held-out half is not read skill by skill until the fixed scanner has been
+scored on it, once; that number is reported beside this one.
+
+## Rules
+
+1. The scanners are frozen first: Cigua at commit
+   `c1f8e410a82d1a71337a3f45c186052d64827bf6`, built with `go build` of
+   `cmd/cigua` and `plugins/agent-config-scanner`, and
+   `plugins/pickle-scanner/scanner.py` beside them; Cisco's
+   `cisco-ai-skill-scanner` 2.3.3; `agent-audit` 0.20.0.
+2. The samples are scored one time, and the result is published whatever it is.
+3. Nothing in Cigua is changed between the freeze and the report.
+
+What may be repeated is a run that stops for a reason outside the scanners,
+and a fault in the script.
+
+## Scanners and what counts as reported
+
+Each runs with no API key and the network denied by the operating system's
+sandbox, and only reads files. Nothing in a sample is run.
+
+- **Cigua**: `cigua scan -format json SKILL-DIR`. Reported when the default
+  gate fails on a high or critical finding, as in the
+  [model-file test](../model-files/score.py).
+- **Cisco skill-scanner, rules**: `skill-scanner scan-all --recursive --lenient
+  --format json --compact BATCH`, a batch being up to 250 skill directories.
+  Reported when a result inside the skill directory has the highest severity
+  high or critical. `--lenient` lets it read skills with broken metadata, which
+  helps it. A skill that gets no result in its batch is scanned again alone
+  with `skill-scanner scan`.
+- **Cisco skill-scanner, rules and data flow**: the same with
+  `--use-behavioral`, its best setup that needs no model and no network.
+- **agent-audit**: `agent-audit scan SKILL-DIR --format json --min-tier info`.
+  Reported when a finding that is not suppressed is high or critical.
+
+A run that fails is an error, which is not counted as reported.
+
+The paper gives Cisco's scanner 35.6% of 3,944 malicious skills, and 384
+false alarms on its 4,000 safe ones, without data flow. That was measured on
+a different set from this one (with the 510 wild skills that were not
+released), so it is a check that the setup is sane, not a number to match.
+
+## Known limits
+
+- Cigua's rule for `base64 -D` piped to a shell was written after one copy
+  of real ClawHub malware. Many wild skills come from that campaign, so
+  Cigua's wild number is partly a tuned one. The generated set is the cleaner
+  measure.
+- The generated skills are made by a language model from a library of known
+  attack code and injection text. They are real in that each one did what it
+  says when run, and they cover every cell of the benchmark's taxonomy evenly,
+  which the wild skills do not.
+- Prompt injection in plain prose is in the set (1,300 generated skills).
+  None of the three scanners reads meaning, so this part favours scanners
+  with a model judge, which none of them uses here.
+- The safe set is safe by the benchmark's word.
+- The person who runs the test also wrote Cigua's rules.
+
+## Commands
+
+```sh
+python3 -I skills.py fetch OUT
+python3 -I skills.py score OUT OUT/scores.tsv --cigua CIGUA-DIR --cisco SKILL-SCANNER --agent-audit AGENT-AUDIT
+python3 -I skills.py tables OUT/scores.tsv
+```
