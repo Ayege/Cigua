@@ -183,7 +183,8 @@ _ACTING_CLASSES = frozenset({
     "Listener", "BaseManager", "SyncManager", "CDLL", "PyDLL", "WinDLL", "OleDLL", "FunctionType", "LambdaType",
     "CodeType", "MethodType", "SandboxedEnvironment", "ImmutableSandboxedEnvironment", "ModuleType", "TemporaryFile",
     "NamedTemporaryFile", "SpooledTemporaryFile", "TemporaryDirectory", "FileIO", "ZipFile", "TarFile", "HTTPServer",
-    "ThreadingHTTPServer", "TCPServer", "UDPServer", "SMTP", "FTP", "Unpickler", "FileHandler",
+    "BinaryZlibFile", "BinaryGzipFile", "GzipFile", "BZ2File", "LZMAFile", "ThreadingHTTPServer", "TCPServer",
+    "UDPServer", "SMTP", "FTP", "Unpickler", "FileHandler",
 })
 
 # What the modules of those packages import from another package or from a
@@ -194,76 +195,77 @@ _ACTING_CLASSES = frozenset({
 # from several years of releases by borrowed.py.
 BORROWED = frozenset("""
     ALL AOBaseConfig APIRoute APOLLOAdamW ASHAScheduler AbstractContextManager AdEMAMix AdaLomo Adam8bit AdamW4bit
-    AdamW8bit AdamWScheduleFree AffineQuantizer AnyPrecisionAdamW ArffContainerType ArffSparseDataType Argument
-    ArgumentDefaultsHelpFormatter ArgumentParser ArgumentTypeError ArrayLike ArrayNamespace ArrayType
-    AsyncInferenceClient Audio AudioDecoder AuthenticationError AuxiliaryTrainingWrapper Axes BACKENDS BERTEncoder
-    BOOL BZ2File BackendModeType BackendParameters BackwardPrefetch BarColumn BarrierTaskContext BaseArgumentTypes
-    BaseCompressor BaseExprVisitor BaseHTTPRequestHandler BaseInfo BaseModel BaseTunerLayer BeamSearchDecoderCTC
-    BeautifulSoup BertTokenizerLayer BetterTransformer BinOp BooleanType Builder BytePairTokenizer BytesIO CLIP
-    CLIReporter CORSMiddleware CPUOffload CPUOffloadPolicy CRITICAL CSTVisitor CSVFormatter CUDAProperties
-    CacheNotFound Callback CalledProcessError Capabilities CatBoostClassifier CatBoostRegressor CenterCrop ChainMap
-    ChatCompletion ChatCompletionChunk ChatCompletionMessage ChatCompletionMessageToolCall ChatCompletionRequest
-    ChatCompletionStreamOutput ChatMessage Choice ChoiceChunk ChoiceDelta ChoiceDeltaToolCall ChunkwiseKernelType
-    ClientError Collater CommitInfo CommitOperationAdd CompileError Completion CompletionChoice
-    CompletionCreateParamsBase CompletionCreateParamsStreaming CompletionUsage Compose ConfigDict Configuration
-    Connection Console Constant ContextVar ConversionExtension Counter CudaBackend CudaPartitioner DDGS DDP DEBUG DF
-    DTensor DType DTypeKind DTypesAll DTypesAny DTypesBool DTypesComplex DTypesIntegral DTypesNumeric DTypesReal
-    DTypesSigned DTypesUnsigned DataFrameFormatter DataFrameInfo DataFrameRenderer Decimal Deck DecodeError
-    DeepSpeedConfig DefaultDTypes DefaultLoadPlanner DefaultParamsReader DefaultParamsWriter Delayed Dense
-    DetectionCheckpointer DeviceMesh Dict Digraph Discussion Div DoctestItem DonutModel DoubleType DownloadKwargs
-    DtypeType DuplicateError ENGINES ERROR EdgeCompileConfig EdgeProgramManager EllipsisType Encoder English
-    EntryNotFoundError EtreeXMLFormatter ExcelFormatter ExecutorchBackendConfig ExecutorchProgramManager ExitStack
-    Expr Extension ExtensionFileLoader F FATAL FFI FPQuantDtype FPQuantLinear FPQuantLinearConfig FSDP FSDPModule
-    FSDPShardedGradScaler FSDPv2 FairseqRobertaModel FairseqXmodModel FastAPI FastBertTokenizer
-    FasterTransformerRMSNorm Field FileLock Float8LinearConfig FloatArrayFormatter FloatType FqnToConfig Fraction
-    FrozenDict FullOptimStateDictConfig FullStateDictConfig FullyShardedDDP FullyShardedDataParallel FuncNode
-    FusedAdam FusedLayerNorm FusedRMSNorm GGUFReader GPTQQuantizer GaLoreAdafactor GaLoreAdamW GaLoreAdamW8bit
-    GatedRepoError GeneratorType GenericAlias GradScaler Graph GraphModule GridSpecFromSubplotSpec GrokAdamW
-    GuardOnDataDependentSymNode GzipFile HDFStore HFValidationError HQQBaseQuantizeConfig HQQLinear HQQQuantizer
-    HTML HTTPError HTTPException HasFeaturesCol HasLabelCol HasPredictionCol HasProbabilityCol HasRawPredictionCol
-    HasShape HasValidationIndicatorCol HasWeightCol Headers HfHubHTTPError HuggingFaceStorageReader
-    HuggingFaceStorageWriter HyperBandForBOHB INFINITY INFO INT64 Image ImageDraw ImageFont ImageList ImageNetInfo
-    ImageReadMode ImmutableSandboxedEnvironment Incomplete InferenceClient InferenceSession InfinityType
-    InputTokensDetails IntegerOpsRegistry IntegerType Integral IntegralType InterpolationMode InvalidOperation
-    Iterable IterableDataset JSONResponse Join JoinHook Joinable JsonExporterConfig JustFloat JustInt KerasTensor
-    KernelizeFallback Key LTokenizer Layer LayerNormalization LinkError Lion Live LocalEntryNotFoundError Lock Lomo
-    LongType LooseVersion LoraConfig LoraLayer LxmlXMLFormatter MATHOPS METHOD MLReadable MLReader MLWritable
-    MLWriter MLXPartitioner MSDA MambaConfigSSM MambaLMHeadModel Markdown MaxNLocator MaxOptimizer
+    AdamW8bit AdamWScheduleFree AffineQuantizedTensor AffineQuantizer AnyPrecisionAdamW ArffContainerType
+    ArffSparseDataType Argument ArgumentDefaultsHelpFormatter ArgumentParser ArgumentTypeError ArrayLike
+    ArrayNamespace ArrayType AsyncInferenceClient Audio AudioDecoder AuthenticationError AuxiliaryTrainingWrapper
+    Axes BACKENDS BERTEncoder BOOL BZ2File BackendModeType BackendParameters BackwardPrefetch BarColumn
+    BarrierTaskContext BaseArgumentTypes BaseCompressor BaseExprVisitor BaseHTTPRequestHandler BaseInfo BaseModel
+    BaseTunerLayer BeamSearchDecoderCTC BeautifulSoup BertTokenizerLayer BetterTransformer BinOp BooleanType Builder
+    BytePairTokenizer BytesIO CLIP CLIReporter CORSMiddleware CPUOffload CPUOffloadPolicy CRITICAL CSTVisitor
+    CSVFormatter CUDAProperties CacheNotFound Callback CalledProcessError Capabilities CatBoostClassifier
+    CatBoostRegressor CenterCrop ChainMap ChatCompletion ChatCompletionChunk ChatCompletionMessage
+    ChatCompletionMessageToolCall ChatCompletionRequest ChatCompletionStreamOutput Choice ChoiceChunk ChoiceDelta
+    ChoiceDeltaToolCall ChunkwiseKernelType ClientError Collater CommitInfo CommitOperationAdd CompileError
+    Completion CompletionChoice CompletionCreateParamsBase CompletionCreateParamsStreaming CompletionUsage Compose
+    CompressionFormat ConfigDict Configuration Connection Console Constant ContextVar ConversionExtension Counter
+    CudaBackend CudaPartitioner Cython DDGS DDP DEBUG DF DTensor DType DTypeKind DTypesAll DTypesAny DTypesBool
+    DTypesComplex DTypesIntegral DTypesNumeric DTypesReal DTypesSigned DTypesUnsigned DataFrameFormatter
+    DataFrameInfo DataFrameRenderer Decimal Deck DecodeError DeepSpeedConfig DefaultDTypes DefaultLoadPlanner
+    DefaultParamsReader DefaultParamsWriter Delayed Dense DetectionCheckpointer DeviceMesh Dict Digraph Discussion
+    Div DoctestItem DonutModel DoubleType DownloadKwargs DtypeType DuplicateError ENGINES ERROR EdgeCompileConfig
+    EdgeProgramManager EllipsisType English EtreeXMLFormatter ExcelFormatter ExecutorchBackendConfig
+    ExecutorchProgramManager ExitStack Expr Extension ExtensionFileLoader F FATAL FFI FPQuantDtype FPQuantLinear
+    FPQuantLinearConfig FSDP FSDPModule FSDPShardedGradScaler FSDPv2 FairseqRobertaModel FairseqXmodModel FastAPI
+    FastBertTokenizer FasterTransformerRMSNorm Field FileLock Float8LinearConfig FloatArrayFormatter FloatType
+    FqnToConfig Fraction FrozenDict FullOptimStateDictConfig FullStateDictConfig FullyShardedDDP
+    FullyShardedDataParallel FuncNode FusedAdam FusedLayerNorm FusedProphetNetLayerNorm FusedRMSNorm GGUFReader
+    GPTQQuantizer GaLoreAdafactor GaLoreAdamW GaLoreAdamW8bit GatedRepoError GeneratorType GenericAlias GradScaler
+    Graph GraphModule GridSpecFromSubplotSpec GrokAdamW GuardOnDataDependentSymNode GzipFile HDFStore
+    HFValidationError HQQBaseQuantizeConfig HQQLinear HQQQuantizer HTML HTTPError HTTPException HasFeaturesCol
+    HasLabelCol HasPredictionCol HasProbabilityCol HasRawPredictionCol HasShape HasValidationIndicatorCol
+    HasWeightCol Headers HfHubHTTPError HuggingFaceStorageReader HuggingFaceStorageWriter HyperBandForBOHB INFINITY
+    INFO INT64 IPython Image ImageDraw ImageFont ImageList ImageNetInfo ImageReadMode ImmutableSandboxedEnvironment
+    Incomplete InferenceClient InferenceSession InfinityType InputTokensDetails Int4CPULayout Int4WeightOnlyConfig
+    IntegerOpsRegistry IntegerType Integral IntegralType InterpolationMode InvalidOperation Iterable IterableDataset
+    JSONResponse Join JoinHook Joinable JsonExporterConfig JustFloat JustInt KerasTensor KernelizeFallback Key
+    LTokenizer Layer LayerNormalization LinearActivationQuantizedTensor LinkError Lion Live LocalEntryNotFoundError
+    Lock Lomo LongType LooseVersion LoraConfig LoraLayer LxmlXMLFormatter MATHOPS METHOD MLReadable MLReader
+    MLWritable MLWriter MLXPartitioner MSDA MambaConfigSSM MambaLMHeadModel Markdown MaxNLocator MaxOptimizer MeCab
     MedianStoppingRule MegaEncoderLayer MegatronGPTModel MemoryPlanningPass MemoryPointer MetadataCatalog Metric
     MistralTokenizer MixedPrecision MixedPrecisionPolicy Mock Mode ModelCardData ModelCompressor
-    ModelQuantizationConfig ModulesToSaveWrapper MosesPunctNormalizer MusicGen MutableHeaders NLPDDPStrategy NOTSET
-    Namespace NativeValue NegativeInfinity NegativeInfinityType NeptuneMissingApiTokenException
+    ModelQuantizationConfig ModulesToSaveWrapper MosesPunctNormalizer MusicGen MutableHeaders Mykytea NLPDDPStrategy
+    NOTSET Namespace NativeValue NegativeInfinity NegativeInfinityType NeptuneMissingApiTokenException
     NeptuneMissingProjectNameException NestedSequence Node NoneType Normalize NougatModel NpuFusedAdamW Number
     NumpyDocString ONNXProgram ONNXQuantizer OSS OfflineModeIsEnabled OffloadPolicy OrderedDict OriginalMask2Former
-    OriginalMaskFormer OriginalOneFormer OutputTokensDetails PARSERS PILImageResampling PILToTensor PRNGKey
+    OriginalMaskFormer OriginalOneFormer OutputTokensDetails PARSERS PIL PILImageResampling PILToTensor PRNGKey
     PackageNotFoundError Param ParameterProxy Params ParserError Partial PassResult Path PathLike Pattern PeftConfig
-    PeftMixedModel PeftModel PeftType Pep562 PerReplica Phi Pipe PopulationBasedTraining PrettyDict PrettyPrinter
-    Program Progress ProgressColumn ProphetNetForConditionalGenerationOld Proxy PushInProgress PythonLexer
-    QLayerNorm QLinear QModuleMixin QuantAttentionFused QuantConfigParser QuantFusedMLP QuantizationConfig
-    QuantizationMode QuantizationStatus QuantizedModule Queue RAdamScheduleFree RDD REDUCTIONS ROCMProperties RRef
-    Random Real ReasoningEffort ReduceOp RegNet RegNetParams RegNetY128gf RegNetY32gf RegNetY64gf RemoteFileMetadata
-    Replicate Repo Repository RepositoryNotFoundError Request RequestException Resize ResolvedRevision
+    PeftMixedModel PeftModel PeftType Pep562 PerReplica Phi Pipe Placement PopulationBasedTraining PrettyDict
+    PrettyPrinter Program Progress ProgressColumn ProphetNetForConditionalGenerationOld Proxy PurePath
+    PushInProgress PythonLexer QLayerNorm QLinear QModuleMixin QuantAttentionFused QuantConfigParser QuantFusedMLP
+    QuantizationConfig QuantizationMode QuantizationStatus QuantizedModule Queue RAdamScheduleFree RDD REDUCTIONS
+    ROCMProperties RRef Random Real ReasoningEffort ReduceOp RegNet RegNetParams RegNetY128gf RegNetY32gf
+    RegNetY64gf RemoteFileMetadata Replicate Repo Repository Request RequestException Resize ResolvedRevision
     ResourceExhaustedError ResourceProfile ResourceProfileBuilder Response ResponseCompletedEvent
     ResponseContentPartAddedEvent ResponseContentPartDoneEvent ResponseCreateParamsStreaming ResponseCreatedEvent
     ResponseError ResponseErrorEvent ResponseFailedEvent ResponseFunctionCallArgumentsDoneEvent
     ResponseFunctionToolCall ResponseInProgressEvent ResponseOutputItemAddedEvent ResponseOutputItemDoneEvent
     ResponseOutputMessage ResponseOutputText ResponseReasoningItem ResponseReasoningTextDeltaEvent
-    ResponseReasoningTextDoneEvent ResponseTextDeltaEvent ResponseTextDoneEvent ResponseUsage RevisionNotFoundError
-    RotaryEmbeddingFusion Run Runtime RuntimeException SGDScheduleFree SIGKILL SINQLinear STDOUT SameFileError
-    ScalarFormatter ScaledActivation SchedulerGetCallable SentencePieceProcessor Separator SequenceKernelType
-    SeriesInfo SessionOptions SetIndex Shard ShardedDDP ShardedGradScaler ShardedOptimStateDictConfig
-    ShardedStateDictConfig ShardingStrategy ShortType ShrinkLongestTrimmer SkipTest Source SparkConf SparkContext
-    SparkFiles SparkSession SparsityCompressionConfig SpecialTokenPolicy SpecialTokens StableAdamW StateDictOptions
-    StateDictType StepKernelType StreamHandler StreamingMode StreamingResponse StrictDataclassError StringIO Style
-    Styler SummaryWriter SupportsArrayNamespace SupportsBufferProtocol TReal TableRenderer Target TaskContext
-    TaskResourceRequests Tekkenizer Tempita Template TemplateError TensorQuantizer Term Terminal256Formatter
+    ResponseReasoningTextDoneEvent ResponseTextDeltaEvent ResponseTextDoneEvent ResponseUsage RotaryEmbeddingFusion
+    Run Runtime RuntimeException SGDScheduleFree SIGKILL SINQLinear STDOUT SameFileError ScalarFormatter
+    ScaledActivation SchedulerGetCallable SentencePieceProcessor Separator SequenceKernelType SeriesInfo
+    SessionOptions SetIndex Shard ShardedDDP ShardedGradScaler ShardedOptimStateDictConfig ShardedStateDictConfig
+    ShardingStrategy ShortType ShrinkLongestTrimmer SkipTest Source SparkConf SparkContext SparkFiles SparkSession
+    SparsityCompressionConfig SpecialTokenPolicy SpecialTokens StableAdamW StateDictOptions StateDictType
+    StepKernelType StreamHandler StreamingMode StreamingResponse StrictDataclassError StringIO Style Styler
+    SummaryWriter SupportsArrayNamespace SupportsBufferProtocol TReal TableRenderer Target TaskContext
+    TaskResourceRequests Tekkenizer Tempita Template TemplateError Tensor TensorQuantizer Term Terminal256Formatter
     TestCase Text TextColumn ThreadpoolController TimeElapsedColumn TimeRemainingColumn TimeoutExpired ToTensor
     TorchAOBaseTensor TorchFXPythonDecoder Tracer Transcription TranscriptionCreateParamsBase TranscriptionRequest
     TransformGetItemToIndex TransformerSentenceEncoderLayer Translator TuneMetaData TypeConverters TypeIs TypedDict
-    URLError UTC UnaryOp UndefinedVariableError UnionType UniqueAllResult UniqueCountsResult UniqueInverseResult
-    UnownedMemory UnpicklingError UserDict UserList VQuantLinear ValidationError ValidationMode VectorUDT Version
-    VideoDecoder VideoReader Vocab WARN WARNING WQLinear WandbConfigError WavLMConfigOrig WavLMOrig
-    WaveformToFbankConverter WeightConversions WeightModeType XLMProphetNetForConditionalGenerationOld
+    URLError UTC UUID UnaryOp UndefinedVariableError UnionType UniqueAllResult UniqueCountsResult
+    UniqueInverseResult UnownedMemory UnpicklingError UserDict UserList VQuantLinear ValidationError ValidationMode
+    VectorUDT Version VideoDecoder VideoReader Vocab WARN WARNING WQLinear WandbConfigError WavLMConfigOrig
+    WavLMOrig WaveformToFbankConverter WeightConversions WeightModeType XLMProphetNetForConditionalGenerationOld
     XNNStaticReshape XNode XnnpackPartitioner YoutubeDL
 """.split())
 

@@ -712,6 +712,7 @@ class ReachedThroughAModuleTest(unittest.TestCase):
         for mod, name in (("transformers.utils.chat_template_utils", "ImmutableSandboxedEnvironment"), ("transformers.trainer", "Repository"),
                           ("pandas.core.generic", "HDFStore"), ("torch.nn.parallel.distributed", "RRef"), ("sklearn.utils", "Path"),
                           ("transformers.utils.fx", "GraphModule"), ("torch.nn.attention.bias", "F.Conv"), ("sklearn.utils", "Outer.Path"),
+                          ("transformers.image_transforms", "PIL.TiffImagePlugin.AppendingTiffWriter"), ("joblib.numpy_pickle", "BinaryZlibFile"),
                           ("mypkg.train", "ImmutableSandboxedEnvironment")):
             self.assertEqual(self.sev(mod, name), "high", (mod, name))
 
@@ -719,7 +720,8 @@ class ReachedThroughAModuleTest(unittest.TestCase):
         for name in ("Graph", "Path", "Queue", "Repository", "Configuration"):
             self.assertEqual(self.sev("mypkg.train", name), "medium", name)
         # Defined by these modules, in the releases that wrote such pickles.
-        for mod, name in (("torch.quantization.qconfig", "QConfig"), ("pandas._libs.tslibs.offsets", "Day"), ("torch.optim.adamw", "AdamW"),
+        for mod, name in (("torch.quantization.qconfig", "QConfig"), ("pandas._libs.tslibs.offsets", "Day"), ("torch.optim.adamw", "AdamW"), ("transformers.tokenization_deberta", "Encoder"),
+                          ("joblib.numpy_pickle", "NumpyArrayWrapper"), ("transformers.file_utils", "RevisionNotFoundError"),
                           ("torch.nn.modules.container", "Sequential"), ("transformers.trainer_utils", "IntervalStrategy")):
             self.assertEqual(self.sev(mod, name), "", (mod, name))
 
@@ -727,7 +729,7 @@ class ReachedThroughAModuleTest(unittest.TestCase):
         files = {"transformers/__init__.py": "from .utils import *\n",
                  "transformers/utils/__init__.py": "from .hub import Cached\nfrom .own import Own\nfrom jinja2 import Environment\n",
                  "transformers/utils/hub.py": "class Cached: pass\nclass Starred: pass\n",
-                 "transformers/utils/own.py": "from typing import Any\nfrom .hub import *\nimport torch.nn.functional as F\nclass Own: pass\n"
+                 "transformers/utils/own.py": "from typing import Any\nfrom .hub import *\nimport torch.nn.functional as F\nimport PIL.Image\nclass Own: pass\n"
                                               "def f():\n    from git import Repo as R, helper\n",
                  "transformers/model.py": "from git import Moved\nfrom ..outside import Up\nthis is no Python",
                  "transformers/old.py": "from git import Moved, Compiled, Made\n", "transformers/made.py": "Made = collections.namedtuple('Made', 'x')\n",
@@ -738,10 +740,10 @@ class ReachedThroughAModuleTest(unittest.TestCase):
                 with open(os.path.join(d, f), "w") as out:
                     out.write(text)
             got = borrowed.survey({"transformers": os.path.join(d, "transformers")})
-        self.assertEqual(got["borrowed"], ["Cached", "Compiled", "Environment", "F", "Made", "Moved", "R", "Starred"])
+        self.assertEqual(got["borrowed"], ["Cached", "Compiled", "Environment", "F", "Made", "Moved", "PIL", "R", "Starred"])
         self.assertIn("Made", got["defined"])
         # Defined by a trusted module, here or in another release; Cached is defined, but in a module on the deny list.
-        self.assertEqual(borrowed.merge([got, {"borrowed": [], "defined": ["Moved"]}]), ["Cached", "Environment", "F", "R", "Starred"])
+        self.assertEqual(borrowed.merge([got, {"borrowed": [], "defined": ["Moved"]}]), ["Cached", "Environment", "F", "PIL", "R", "Starred"])
 
     def test_a_long_path_is_read_quickly(self):
         start = time.perf_counter()

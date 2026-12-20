@@ -70,7 +70,7 @@ def survey(roots: "dict[str, str]") -> "dict[str, list[str]]":
             continue
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                imports += [(mod, a.asname, a.name, "") for a in node.names if a.asname]
+                imports += [(mod, a.asname or a.name.split(".")[0], a.name, "") for a in node.names]
             elif isinstance(node, ast.ImportFrom):
                 home = mod.split(".") if package else mod.split(".")[:-1]
                 origin = ".".join(home[:len(home) - node.level + 1] if node.level else [])

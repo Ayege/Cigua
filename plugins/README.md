@@ -143,14 +143,17 @@ what the script prints over the list:
 
 ```sh
 uv pip install --target new --no-deps torch transformers pandas scikit-learn scipy numpy joblib tokenizers xgboost lightgbm accelerate
-python3 pickle-scanner/borrowed.py new old-2024 old-2023 old-2021 old-2020
+python3 pickle-scanner/borrowed.py new old-2025 old-2024 ...
 ```
 
 Keep the old sets: a class that has moved is still named by its old module in
 old pickles, and the script leaves out a name that any set defines. It reads
-sources and imports nothing. The sets behind the present list are torch 1.4.0,
-1.9.0, 2.2.2, 2.5.1 and 2.16.0 with transformers 2.8.0, 4.10.0, 4.30.2, 4.46.3
-and 5.27.1, and the other packages of the same dates.
+sources and imports nothing. The sets behind the present list, each with the
+other packages of the same date:
+
+| torch | 1.4.0 | 1.7.0 | 1.7.1 | 1.9.0 | 1.11.0 | 2.2.2 | 2.5.1 | 2.7.0 | 2.16.0 |
+|---|---|---|---|---|---|---|---|---|---|
+| transformers | 2.8.0 | 3.5.1 | 4.1.1 | 4.10.0 | 4.17.0 | 4.30.2 | 4.46.3 | 4.51.3 | 5.27.1 |
 
 ## Third-party test fixtures
 
