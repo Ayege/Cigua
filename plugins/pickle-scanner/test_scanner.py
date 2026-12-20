@@ -24,6 +24,7 @@ import uuid
 import zipfile
 
 sys.path.insert(0, os.path.dirname(__file__))
+import borrowed  # noqa: E402
 import scanner  # noqa: E402
 
 EVIL_P0 = b"cos\nsystem\n(S'echo hi'\ntR."
@@ -699,8 +700,48 @@ class ReachedThroughAModuleTest(unittest.TestCase):
         self.assertEqual(self.sev("sklearn.tree._tree", "Tree"), "")
 
     def test_the_same_name_by_two_routes_takes_the_worse(self):
-        plain = b"cmypkg.sp\nPopenArgs\n0"
-        self.assertEqual([f["severity"] for f in scanner.findings_for("x", b"\x80\x04" + plain + ref("mypkg", "sp.PopenArgs") + b".")][0], "high")
+        for mod in ("mypkg", "transformers.utils.import_utils"):
+            path = ref(mod, "sp.Outer.Inner")
+            for decoy in ((f"{mod}.sp", "Outer.Inner"), (f"{mod}.sp.Outer", "Inner")):
+                for body in (path + b"0" + ref(*decoy), ref(*decoy) + b"0" + path, path + b".\x80\x04" + ref(*decoy)):
+                    self.assertEqual(scanner.findings_for("x", b"\x80\x04" + body + b".")[0]["severity"], "high", (mod, decoy))
+
+    def test_a_name_a_trusted_module_only_imports_is_high(self):
+        # ImmutableSandboxedEnvironment calls the functions its extensions argument names,
+        # Repository runs git, HDFStore opens the file it is given.
+        for mod, name in (("transformers.utils.chat_template_utils", "ImmutableSandboxedEnvironment"), ("transformers.trainer", "Repository"),
+                          ("pandas.core.generic", "HDFStore"), ("torch.nn.parallel.distributed", "RRef"), ("sklearn.utils", "Path"),
+                          ("transformers.utils.fx", "GraphModule"), ("torch.nn.attention.bias", "F.Conv"), ("sklearn.utils", "Outer.Path"),
+                          ("mypkg.train", "ImmutableSandboxedEnvironment")):
+            self.assertEqual(self.sev(mod, name), "high", (mod, name))
+
+    def test_a_name_imported_elsewhere_is_judged_only_under_trusted_packages(self):
+        for name in ("Graph", "Path", "Queue", "Repository", "Configuration"):
+            self.assertEqual(self.sev("mypkg.train", name), "medium", name)
+        # Defined by these modules, in the releases that wrote such pickles.
+        for mod, name in (("torch.quantization.qconfig", "QConfig"), ("pandas._libs.tslibs.offsets", "Day"), ("torch.optim.adamw", "AdamW"),
+                          ("torch.nn.modules.container", "Sequential"), ("transformers.trainer_utils", "IntervalStrategy")):
+            self.assertEqual(self.sev(mod, name), "", (mod, name))
+
+    def test_the_list_of_imported_names(self):
+        files = {"transformers/__init__.py": "from .utils import *\n",
+                 "transformers/utils/__init__.py": "from .hub import Cached\nfrom .own import Own\nfrom jinja2 import Environment\n",
+                 "transformers/utils/hub.py": "class Cached: pass\nclass Starred: pass\n",
+                 "transformers/utils/own.py": "from typing import Any\nfrom .hub import *\nimport torch.nn.functional as F\nclass Own: pass\n"
+                                              "def f():\n    from git import Repo as R, helper\n",
+                 "transformers/model.py": "from git import Moved\nfrom ..outside import Up\nthis is no Python",
+                 "transformers/old.py": "from git import Moved, Compiled, Made\n", "transformers/made.py": "Made = collections.namedtuple('Made', 'x')\n",
+                 "transformers/c.pyx": "cdef class Compiled(Base):\n"}
+        with tempfile.TemporaryDirectory() as d:
+            for f, text in files.items():
+                os.makedirs(os.path.dirname(os.path.join(d, f)), exist_ok=True)
+                with open(os.path.join(d, f), "w") as out:
+                    out.write(text)
+            got = borrowed.survey({"transformers": os.path.join(d, "transformers")})
+        self.assertEqual(got["borrowed"], ["Cached", "Compiled", "Environment", "F", "Made", "Moved", "R", "Starred"])
+        self.assertIn("Made", got["defined"])
+        # Defined by a trusted module, here or in another release; Cached is defined, but in a module on the deny list.
+        self.assertEqual(borrowed.merge([got, {"borrowed": [], "defined": ["Moved"]}]), ["Cached", "Environment", "F", "R", "Starred"])
 
     def test_a_long_path_is_read_quickly(self):
         start = time.perf_counter()
@@ -942,7 +983,7 @@ class TextPassedToClassesTest(unittest.TestCase):
             body = func + b"\x94(" + value * n + b"tr\xff\xff\xff\x7f0" + b"h\x00j\xff\xff\xff\x7fR0" * n + b"N"
             w = scanner.Walk
             held, calls = w.hold, []
-            w.hold = lambda self, box, items: calls.append(len(items)) or held(self, box, items)
+            w.hold = lambda self, box, items, **kw: calls.append(len(items)) or held(self, box, items, **kw)
             try:
                 self.findings(body)
             finally:

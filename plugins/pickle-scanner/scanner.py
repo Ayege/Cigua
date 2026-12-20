@@ -179,11 +179,93 @@ _CLASS_PACKAGES = ("torch.nn.", "torch.optim.", "torch.distributions.", "torch.a
 # (processing_wav2vec2_with_lm has multiprocessing's Pool), so no package
 # makes these names safe, and no unknown package makes them medium.
 _ACTING_CLASSES = frozenset({
-    "Popen", "Process", "Pool", "ThreadPool", "Thread", "ProcessPoolExecutor", "ThreadPoolExecutor", "Client", "Listener",
-    "BaseManager", "SyncManager", "CDLL", "PyDLL", "WinDLL", "OleDLL", "FunctionType", "LambdaType", "CodeType", "MethodType",
-    "ModuleType", "TemporaryFile", "NamedTemporaryFile", "SpooledTemporaryFile", "TemporaryDirectory", "FileIO", "ZipFile",
-    "TarFile", "HTTPServer", "ThreadingHTTPServer", "TCPServer", "UDPServer", "SMTP", "FTP", "Unpickler", "FileHandler",
+    "Popen", "Process", "Pool", "ThreadPool", "Thread", "ProcessPoolExecutor", "ThreadPoolExecutor", "Client",
+    "Listener", "BaseManager", "SyncManager", "CDLL", "PyDLL", "WinDLL", "OleDLL", "FunctionType", "LambdaType",
+    "CodeType", "MethodType", "SandboxedEnvironment", "ImmutableSandboxedEnvironment", "ModuleType", "TemporaryFile",
+    "NamedTemporaryFile", "SpooledTemporaryFile", "TemporaryDirectory", "FileIO", "ZipFile", "TarFile", "HTTPServer",
+    "ThreadingHTTPServer", "TCPServer", "UDPServer", "SMTP", "FTP", "Unpickler", "FileHandler",
 })
+
+# What the modules of those packages import from another package or from a
+# module on the deny list: a genuine pickle names a class by the module that
+# defines it, so under one of them these names are no class of the package.
+# Some act when they are built (Repository runs git, ImmutableSandboxedEnvironment
+# imports and calls what it is told to, HDFStore can empty a file). Generated
+# from several years of releases by borrowed.py.
+BORROWED = frozenset("""
+    ALL AOBaseConfig APIRoute APOLLOAdamW ASHAScheduler AbstractContextManager AdEMAMix AdaLomo Adam8bit AdamW4bit
+    AdamW8bit AdamWScheduleFree AffineQuantizer AnyPrecisionAdamW ArffContainerType ArffSparseDataType Argument
+    ArgumentDefaultsHelpFormatter ArgumentParser ArgumentTypeError ArrayLike ArrayNamespace ArrayType
+    AsyncInferenceClient Audio AudioDecoder AuthenticationError AuxiliaryTrainingWrapper Axes BACKENDS BERTEncoder
+    BOOL BZ2File BackendModeType BackendParameters BackwardPrefetch BarColumn BarrierTaskContext BaseArgumentTypes
+    BaseCompressor BaseExprVisitor BaseHTTPRequestHandler BaseInfo BaseModel BaseTunerLayer BeamSearchDecoderCTC
+    BeautifulSoup BertTokenizerLayer BetterTransformer BinOp BooleanType Builder BytePairTokenizer BytesIO CLIP
+    CLIReporter CORSMiddleware CPUOffload CPUOffloadPolicy CRITICAL CSTVisitor CSVFormatter CUDAProperties
+    CacheNotFound Callback CalledProcessError Capabilities CatBoostClassifier CatBoostRegressor CenterCrop ChainMap
+    ChatCompletion ChatCompletionChunk ChatCompletionMessage ChatCompletionMessageToolCall ChatCompletionRequest
+    ChatCompletionStreamOutput ChatMessage Choice ChoiceChunk ChoiceDelta ChoiceDeltaToolCall ChunkwiseKernelType
+    ClientError Collater CommitInfo CommitOperationAdd CompileError Completion CompletionChoice
+    CompletionCreateParamsBase CompletionCreateParamsStreaming CompletionUsage Compose ConfigDict Configuration
+    Connection Console Constant ContextVar ConversionExtension Counter CudaBackend CudaPartitioner DDGS DDP DEBUG DF
+    DTensor DType DTypeKind DTypesAll DTypesAny DTypesBool DTypesComplex DTypesIntegral DTypesNumeric DTypesReal
+    DTypesSigned DTypesUnsigned DataFrameFormatter DataFrameInfo DataFrameRenderer Decimal Deck DecodeError
+    DeepSpeedConfig DefaultDTypes DefaultLoadPlanner DefaultParamsReader DefaultParamsWriter Delayed Dense
+    DetectionCheckpointer DeviceMesh Dict Digraph Discussion Div DoctestItem DonutModel DoubleType DownloadKwargs
+    DtypeType DuplicateError ENGINES ERROR EdgeCompileConfig EdgeProgramManager EllipsisType Encoder English
+    EntryNotFoundError EtreeXMLFormatter ExcelFormatter ExecutorchBackendConfig ExecutorchProgramManager ExitStack
+    Expr Extension ExtensionFileLoader F FATAL FFI FPQuantDtype FPQuantLinear FPQuantLinearConfig FSDP FSDPModule
+    FSDPShardedGradScaler FSDPv2 FairseqRobertaModel FairseqXmodModel FastAPI FastBertTokenizer
+    FasterTransformerRMSNorm Field FileLock Float8LinearConfig FloatArrayFormatter FloatType FqnToConfig Fraction
+    FrozenDict FullOptimStateDictConfig FullStateDictConfig FullyShardedDDP FullyShardedDataParallel FuncNode
+    FusedAdam FusedLayerNorm FusedRMSNorm GGUFReader GPTQQuantizer GaLoreAdafactor GaLoreAdamW GaLoreAdamW8bit
+    GatedRepoError GeneratorType GenericAlias GradScaler Graph GraphModule GridSpecFromSubplotSpec GrokAdamW
+    GuardOnDataDependentSymNode GzipFile HDFStore HFValidationError HQQBaseQuantizeConfig HQQLinear HQQQuantizer
+    HTML HTTPError HTTPException HasFeaturesCol HasLabelCol HasPredictionCol HasProbabilityCol HasRawPredictionCol
+    HasShape HasValidationIndicatorCol HasWeightCol Headers HfHubHTTPError HuggingFaceStorageReader
+    HuggingFaceStorageWriter HyperBandForBOHB INFINITY INFO INT64 Image ImageDraw ImageFont ImageList ImageNetInfo
+    ImageReadMode ImmutableSandboxedEnvironment Incomplete InferenceClient InferenceSession InfinityType
+    InputTokensDetails IntegerOpsRegistry IntegerType Integral IntegralType InterpolationMode InvalidOperation
+    Iterable IterableDataset JSONResponse Join JoinHook Joinable JsonExporterConfig JustFloat JustInt KerasTensor
+    KernelizeFallback Key LTokenizer Layer LayerNormalization LinkError Lion Live LocalEntryNotFoundError Lock Lomo
+    LongType LooseVersion LoraConfig LoraLayer LxmlXMLFormatter MATHOPS METHOD MLReadable MLReader MLWritable
+    MLWriter MLXPartitioner MSDA MambaConfigSSM MambaLMHeadModel Markdown MaxNLocator MaxOptimizer
+    MedianStoppingRule MegaEncoderLayer MegatronGPTModel MemoryPlanningPass MemoryPointer MetadataCatalog Metric
+    MistralTokenizer MixedPrecision MixedPrecisionPolicy Mock Mode ModelCardData ModelCompressor
+    ModelQuantizationConfig ModulesToSaveWrapper MosesPunctNormalizer MusicGen MutableHeaders NLPDDPStrategy NOTSET
+    Namespace NativeValue NegativeInfinity NegativeInfinityType NeptuneMissingApiTokenException
+    NeptuneMissingProjectNameException NestedSequence Node NoneType Normalize NougatModel NpuFusedAdamW Number
+    NumpyDocString ONNXProgram ONNXQuantizer OSS OfflineModeIsEnabled OffloadPolicy OrderedDict OriginalMask2Former
+    OriginalMaskFormer OriginalOneFormer OutputTokensDetails PARSERS PILImageResampling PILToTensor PRNGKey
+    PackageNotFoundError Param ParameterProxy Params ParserError Partial PassResult Path PathLike Pattern PeftConfig
+    PeftMixedModel PeftModel PeftType Pep562 PerReplica Phi Pipe PopulationBasedTraining PrettyDict PrettyPrinter
+    Program Progress ProgressColumn ProphetNetForConditionalGenerationOld Proxy PushInProgress PythonLexer
+    QLayerNorm QLinear QModuleMixin QuantAttentionFused QuantConfigParser QuantFusedMLP QuantizationConfig
+    QuantizationMode QuantizationStatus QuantizedModule Queue RAdamScheduleFree RDD REDUCTIONS ROCMProperties RRef
+    Random Real ReasoningEffort ReduceOp RegNet RegNetParams RegNetY128gf RegNetY32gf RegNetY64gf RemoteFileMetadata
+    Replicate Repo Repository RepositoryNotFoundError Request RequestException Resize ResolvedRevision
+    ResourceExhaustedError ResourceProfile ResourceProfileBuilder Response ResponseCompletedEvent
+    ResponseContentPartAddedEvent ResponseContentPartDoneEvent ResponseCreateParamsStreaming ResponseCreatedEvent
+    ResponseError ResponseErrorEvent ResponseFailedEvent ResponseFunctionCallArgumentsDoneEvent
+    ResponseFunctionToolCall ResponseInProgressEvent ResponseOutputItemAddedEvent ResponseOutputItemDoneEvent
+    ResponseOutputMessage ResponseOutputText ResponseReasoningItem ResponseReasoningTextDeltaEvent
+    ResponseReasoningTextDoneEvent ResponseTextDeltaEvent ResponseTextDoneEvent ResponseUsage RevisionNotFoundError
+    RotaryEmbeddingFusion Run Runtime RuntimeException SGDScheduleFree SIGKILL SINQLinear STDOUT SameFileError
+    ScalarFormatter ScaledActivation SchedulerGetCallable SentencePieceProcessor Separator SequenceKernelType
+    SeriesInfo SessionOptions SetIndex Shard ShardedDDP ShardedGradScaler ShardedOptimStateDictConfig
+    ShardedStateDictConfig ShardingStrategy ShortType ShrinkLongestTrimmer SkipTest Source SparkConf SparkContext
+    SparkFiles SparkSession SparsityCompressionConfig SpecialTokenPolicy SpecialTokens StableAdamW StateDictOptions
+    StateDictType StepKernelType StreamHandler StreamingMode StreamingResponse StrictDataclassError StringIO Style
+    Styler SummaryWriter SupportsArrayNamespace SupportsBufferProtocol TReal TableRenderer Target TaskContext
+    TaskResourceRequests Tekkenizer Tempita Template TemplateError TensorQuantizer Term Terminal256Formatter
+    TestCase Text TextColumn ThreadpoolController TimeElapsedColumn TimeRemainingColumn TimeoutExpired ToTensor
+    TorchAOBaseTensor TorchFXPythonDecoder Tracer Transcription TranscriptionCreateParamsBase TranscriptionRequest
+    TransformGetItemToIndex TransformerSentenceEncoderLayer Translator TuneMetaData TypeConverters TypeIs TypedDict
+    URLError UTC UnaryOp UndefinedVariableError UnionType UniqueAllResult UniqueCountsResult UniqueInverseResult
+    UnownedMemory UnpicklingError UserDict UserList VQuantLinear ValidationError ValidationMode VectorUDT Version
+    VideoDecoder VideoReader Vocab WARN WARNING WQLinear WandbConfigError WavLMConfigOrig WavLMOrig
+    WaveformToFbankConverter WeightConversions WeightModeType XLMProphetNetForConditionalGenerationOld
+    XNNStaticReshape XNode XnnpackPartitioner YoutubeDL
+""".split())
 
 STRING_OPS = {"SHORT_BINUNICODE", "BINUNICODE", "BINUNICODE8", "UNICODE", "STRING", "BINSTRING", "SHORT_BINSTRING"}
 MODELLED_PROTOCOL = 5   # opcodes added by a later protocol are not modelled: fail closed
@@ -242,7 +324,9 @@ _NUMBER_DTYPE = re.compile(r"[<>=|]?([fiubcmMVO]\d+|[?bhilqpBHILQPefdgFDGO])\Z")
 # Safe callables that call what they are given. No genuine pickle gives one
 # of them to another, which would hide the class that is called.
 RECONSTRUCTORS = {"copyreg._reconstructor", "copy_reg._reconstructor"}  # (class, base, value): only the base gets the value
-CALLS_ITS_ARGUMENT = RECONSTRUCTORS | {"torch._tensor._rebuild_from_type_v2", "pandas.core.indexes.base._new_Index"}
+# By the last part of the name: pandas gives _new_Index under several modules.
+CALLS_ITS_ARGUMENT = {"_reconstructor", "_rebuild_from_type", "_rebuild_from_type_v2", "_new_Index", "_new_DatetimeIndex",
+                      "_new_PeriodIndex", "_new_TimedeltaIndex"}
 
 
 class _Ref:
@@ -293,8 +377,14 @@ class _Box:
 class _Literal(_Box):
     """The arguments pickle itself gives a callable that makes text: one
     literal (payload, when the walk keeps its bytes), or text and latin1.
-    read is whether the literal is text the walk has read."""
-    __slots__ = ("payload", "read")
+    read is whether the literal is text the walk has read. Text before latin1
+    is judged as the bytes it becomes; plain is the text as anything but an
+    encoder gets it, when only that could be a command."""
+    __slots__ = ("payload", "read", "plain")
+
+    def __init__(self):
+        super().__init__()
+        self.plain = ""
 
 
 class _Led(_Box):
@@ -361,8 +451,9 @@ class Walk:
     def followed(self) -> bool:
         return 0 < self.seen == self.called
 
-    def hold(self, box: _Box, items) -> bool:
-        """Adds items to box; whether there was one to remember."""
+    def hold(self, box: _Box, items, encoded: bool = False) -> bool:
+        """Adds items to box; whether there was one to remember. encoded is
+        whether they are the arguments of an encoder."""
         kept = False
         for v in items:
             if v is None or type(v) is _Mute:
@@ -371,6 +462,9 @@ class Walk:
             kept = True
             if isinstance(v, _Box):
                 box.deep = 2
+                if not encoded and isinstance(v, _Literal) and v.plain:
+                    v.text, v.odd = v.text or v.plain, v.plain
+                    self.learn(v, v.plain)
                 if v.command:
                     self.learn(box, v.command)
                 elif not box.command:
@@ -401,15 +495,18 @@ class Walk:
 
     def arguments(self, items: list) -> "_Box | _Mute | None":
         """The argument tuple of items."""
-        literal = len(items) == 1 and (items[0] is _RAW or isinstance(items[0], (str, _Text)))
+        literal, plain = len(items) == 1 and (items[0] is _RAW or isinstance(items[0], (str, _Text))), ""
         if len(items) == 2 and items[1] in ("latin1", "latin-1") and isinstance(items[0], (str, _Text)):
-            literal, items = True, [_Text(items[0].coded if isinstance(items[0], _Text) else _latin1(items[0])), items[1]]
+            literal, plain = True, _text_of(items[0])
+            items = [_Text(items[0].coded if isinstance(items[0], _Text) else _latin1(items[0])), items[1]]
         led = isinstance(items[0], (str, _Text)) and _text_of(items[0]) != "" if items else False
         box = _Literal() if literal else _Led() if led else _Box()
         if literal:
             box.read = led
         if not self.hold(box, items):
             return _RAW if literal else _NUMBERS if items else None
+        if plain and not box.odd and not _PLAIN.match(plain):
+            box.plain = plain
         for v in items:
             if isinstance(v, _Box) and v.made:
                 box.refs += tuple(n for n in v.made if n not in box.refs and self.rating(n) == "unknown")[:MAX_REFS - len(box.refs)]
@@ -438,9 +535,9 @@ class Walk:
                     continue  # getattr(cls, name) is no object of cls
                 out.made += a.refs
                 for ref in a.refs:
-                    if ref in CALLS_ITS_ARGUMENT:
+                    if ref.rpartition(".")[2] in CALLS_ITS_ARGUMENT:
                         self.misused[ref] = "passes {} to another rebuild helper"
-        self.hold(out, args)
+        self.hold(out, args, encoded=bool(names) and names[0] in MAKES_BYTES)
         if unread:
             self.learn(out, f"(text made by {unread[0]})")
         for name in dict.fromkeys(names):
@@ -482,7 +579,10 @@ class Walk:
         """Records an import; its full name."""
         full = f"{mod if len(mod) <= MAX_NAME else UNKNOWN}.{attr if len(attr) <= MAX_NAME else UNKNOWN}"
         self.imports.append(full)
-        if "." in attr and len(attr) <= MAX_NAME:
+        # One full name can be split in several ways (a.b and C.D, a and b.C.D).
+        # The shorter the module, the more of the name is a path, and the worse
+        # it is judged, so that reading stays.
+        if "." in attr and len(self.paths.get(full, "")) < len(attr) <= MAX_NAME:
             self.paths[full] = attr
         return full
 
@@ -555,9 +655,10 @@ def is_safe(module: str, name: str) -> bool:
     full = f"{module}.{name}"
     if full in SAFE_EXACT:
         return True
+    ours = _in_class_packages(module) and BORROWED.isdisjoint(name.split("."))
     outer, _, last = name.rpartition(".")
     if outer:  # a path: a class inside a class, or a rebuild helper of one, and nothing else
-        return _in_class_packages(module) and _is_class(outer) and (_is_class(name) or _REBUILD.match(last) is not None)
+        return ours and _is_class(outer) and (_is_class(name) or _REBUILD.match(last) is not None)
     if module == "numpy" and _NP_SCALAR.match(name):
         return True
     if module == "torch" and (name.endswith("Storage") or name.endswith("Tensor") or _TORCH_DTYPE.match(name)):
@@ -566,7 +667,7 @@ def is_safe(module: str, name: str) -> bool:
         return True
     if module == "torch.jit._pickle" and (name.startswith("build_") or name.startswith("restore_")):
         return True
-    if _in_class_packages(module):
+    if ours:
         if _is_class(name) or _REBUILD.match(name):
             return True
         if module.startswith("scipy.sparse") and name.endswith(("_matrix", "_array")):
