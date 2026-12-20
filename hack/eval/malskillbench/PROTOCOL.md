@@ -109,6 +109,16 @@ reported beside the numbers to quote as a scanner tuned on data that includes
 this benchmark, not as a number on unseen skills. Its samples were not matched
 against MaliciousSkillBench's training part or the 56 repositories.
 
+The first scoring run lost every one of Cisco's batch answers: the manifest
+numbers rows `0, 1, ...` and the reader of Cisco's output took the folder names
+`00000, 00001, ...`. The run then began scanning all 14,642 Cisco runs one skill
+at a time, which showed the fault; no answer had been read. While finding it,
+the first 300 characters of three batch outputs were seen: Cisco's counts of
+findings by severity for 250 mixed skills each, not an answer for any skill.
+The run was stopped, the reader fixed, and the table rebuilt with `score
+--reuse` from the outputs the first run had kept; no scanner output was
+changed, and only the skills with no answer in their batch were scanned again.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy

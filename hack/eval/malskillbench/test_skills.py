@@ -75,14 +75,34 @@ class Answers(unittest.TestCase):
             {"skill_path": f"{batch}/00003/name", "max_severity": "MEDIUM"},
             {"skill_path": "/elsewhere/00004/name", "max_severity": "HIGH"},
         ]}
-        self.assertEqual(skills.cisco(json.dumps(out), batch), {"00001": "flagged", "00002": "flagged", "00003": "clean"})
+        self.assertEqual(skills.cisco(json.dumps(out), batch), {"1": "flagged", "2": "flagged", "3": "clean"})
         alone = {"skill_path": f"{batch}/00007/name", "max_severity": "SAFE"}
-        self.assertEqual(skills.cisco(json.dumps(alone), batch), {"00007": "clean"})
+        self.assertEqual(skills.cisco(json.dumps(alone), batch), {"7": "clean"})
+
+    def test_saved_runs_give_the_manifest_rows(self):
+        with tempfile.TemporaryDirectory() as d:
+            skills_dir = os.path.join(d, "skills")
+            batch = {"results": [{"skill_path": f"{skills_dir}/b000/00001/name", "max_severity": "HIGH"}]}
+            alone = {"skill_path": f"{skills_dir}/b000/00002/name", "max_severity": "LOW"}
+            runs = [
+                {"tool": "cisco", "unit": "b000", "code": 0, "stdout": json.dumps(batch), "stderr": ""},
+                {"tool": "cisco", "unit": "b000/00002/name", "code": 0, "stdout": json.dumps(alone), "stderr": ""},
+                {"tool": "agent-audit", "unit": "3", "code": -1, "stdout": "", "stderr": "timeout"},
+            ]
+            raw = os.path.join(d, "old.raw.jsonl")
+            with open(raw, "w", encoding="utf-8") as f:
+                f.writelines(json.dumps(w) + "\n" for w in runs)
+                f.write('{"tool": "cisco", "unit": "b0')
+            got = [skills.answer(w["tool"], w["unit"], w["code"], w["stdout"], w["stderr"], skills_dir)
+                   for w in skills.saved(raw)]
+            self.assertEqual(got, [{"1": "flagged"}, {"2": "clean"}, {"3": "error"}])
+            manifest_rows = {str(n) for n in range(4)}
+            self.assertTrue(all(k in manifest_rows for g in got for k in g))
 
 
 def row(n: int, kind: str, half: str, content: str, **tools: str) -> dict[str, str]:
     r = {f: "" for f in skills.FIELDS}
-    r.update(row=f"{n:05d}", set=kind, half=half, content=content, dir=f"b000/{n:05d}/skill-{n}", vector="CI", behavior="B1")
+    r.update(row=str(n), set=kind, half=half, content=content, dir=f"b000/{n:05d}/skill-{n}", vector="CI", behavior="B1")
     r.update({t: tools.get(t, "clean") for t in skills.TOOLS})
     return r
 
@@ -115,7 +135,7 @@ class Tables(unittest.TestCase):
 
     def test_join_adds_the_later_cigua(self):
         first = [row(1, "wild", "dev", "a", cigua="flagged", cisco="flagged"), row(2, "benign", "held", "b")]
-        later = [dict(r, cigua=("clean" if r["row"] == "00001" else "flagged")) for r in first]
+        later = [dict(r, cigua=("clean" if r["row"] == "1" else "flagged")) for r in first]
         with tempfile.TemporaryDirectory() as d:
             paths = []
             for name, rows in (("first", first), ("later", later)):

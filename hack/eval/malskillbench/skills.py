@@ -4,13 +4,16 @@
     python3 -I skills.py fetch OUT
     python3 -I skills.py score OUT TABLE --cigua DIR --cisco SKILL-SCANNER --agent-audit AGENT-AUDIT [--jobs N]
     python3 -I skills.py score OUT TABLE --cigua DIR --only-cigua          # one more Cigua, alone
+    python3 -I skills.py score ... --reuse OLD.raw.jsonl                   # keep the runs saved there
     python3 -I skills.py join FIRST.tsv LATER.tsv > TABLE                 # LATER's Cigua as the column cigua-later
     python3 -I skills.py tables TABLE
 
 fetch checks out the benchmark's skills at the pinned commit, with links kept as
 plain files, and copies each skill alone into OUT/skills/BATCH/ROW/NAME.
 score runs every scanner on every skill with the network denied and writes one
-answer per scanner and skill: flagged, clean or error. tables prints the
+answer per scanner and skill: flagged, clean or error. Every run's output is
+kept in TABLE.raw.jsonl; with --reuse, the runs saved in an earlier such file
+are read again instead of being run again. tables prints the
 numbers of PROTOCOL.md, and the names of Cigua's misses and false alarms in the
 development half only.
 """
@@ -166,7 +169,10 @@ def agent_audit(out: str) -> str:
 
 
 def cisco(out: str, batch_dir: str) -> dict[str, str]:
-    """The answer for each row directory of a batch that the scanner reported on (scan-all, or scan of one skill)."""
+    """The answer for each row of a batch that the scanner reported on (scan-all, or scan of one skill).
+
+    The row is the manifest's number, without the zeros of its directory name.
+    """
     answers: dict[str, str] = {}
     data = json.loads(out)
     for r in data.get("results", []) if "results" in data else [data]:
@@ -175,6 +181,7 @@ def cisco(out: str, batch_dir: str) -> dict[str, str]:
         if rel.startswith("..") or not re.fullmatch(r"\d{5}", row):
             continue
         hit = str(r.get("max_severity", "")).lower() in HIGH
+        row = str(int(row))
         answers[row] = "flagged" if hit or answers.get(row) == "flagged" else "clean"
     return answers
 
@@ -188,47 +195,76 @@ def run(cmd: list[str], timeout: int) -> tuple[int, str, str]:
         return -1, "", "timeout"
 
 
-def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, jobs: int, only_cigua: bool = False) -> None:
+def answer(tool: str, unit: str, code: int, so: str, se: str, skills: str) -> dict[str, str]:
+    """The answers one saved run gives: a row's for Cigua and agent-audit, each row's of a batch or one skill for Cisco."""
+    if tool in ("cigua", "agent-audit"):
+        if code == -1:
+            return {unit: "error"}
+        return {unit: model_score.cigua(code, so, se) if tool == "cigua" else agent_audit(so)}
+    d = os.path.join(skills, unit)
+    try:
+        return cisco(so, os.path.dirname(os.path.dirname(d)) if "/" in unit else d)
+    except (ValueError, AttributeError):
+        return {}
+
+
+def saved(raw: str) -> list[dict]:
+    """The runs of an earlier TABLE.raw.jsonl; a line cut short when that run was stopped is left out."""
+    runs = []
+    with open(raw, encoding="utf-8") as f:
+        for line in f:
+            try:
+                runs.append(json.loads(line))
+            except ValueError:
+                continue
+    return runs
+
+
+def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, jobs: int, only_cigua: bool = False,
+            reuse: str = "") -> None:
     rows = read(os.path.join(out, "manifest.tsv"))
     tools = ("cigua",) if only_cigua else TOOLS
     skills = os.path.join(os.path.abspath(out), "skills")
     answers: dict[tuple[str, str], str] = {}
     flow = {} if only_cigua else {"cisco": [], "cisco-flow": ["--use-behavioral"]}
+    old = [w for w in saved(reuse) if w["tool"] in tools] if reuse else []
+    done = {(w["tool"], w["unit"]) for w in old}
 
     def per_skill(tool: str, r: Row) -> tuple:
         path = os.path.join(skills, r["dir"])
         cmd = ([os.path.join(cigua_dir, "cigua"), "scan", "-format", "json", path] if tool == "cigua" else
                [aa_bin, "scan", path, "--format", "json", "--min-tier", "info", "--no-color"])
         code, so, se = run(cmd, TIMEOUT[tool])
-        got = model_score.cigua(code, so, se) if tool == "cigua" else agent_audit(so)
-        return tool, r["row"], code, so, se, {r["row"]: got if code != -1 else "error"}
+        return tool, r["row"], code, so, se
 
-    def per_batch(tool: str, unit: str, alone: bool = False) -> tuple:
+    def per_batch(tool: str, unit: str) -> tuple:
         """A batch with scan-all, or, for a skill that got no result in its batch, the skill alone with scan."""
         d = os.path.join(skills, unit)
-        cmd = ["scan", d] if alone else ["scan-all", "--recursive", d]
+        cmd = ["scan", d] if "/" in unit else ["scan-all", "--recursive", d]
         code, so, se = run([cisco_bin, *cmd, "--lenient", *flow[tool], "--format", "json", "--compact"], TIMEOUT[tool])
-        try:
-            got = cisco(so, os.path.dirname(os.path.dirname(d)) if alone else d)
-        except (ValueError, AttributeError):
-            got = {}
-        return tool, unit, code, so, se, got
+        return tool, unit, code, so, se
 
     batches = sorted({r["dir"].split("/")[0] for r in rows})
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool, open(table + ".raw.jsonl", "w", encoding="utf-8") as raw:
+        def keep(tool: str, unit: str, code: int, so: str, se: str) -> None:
+            raw.write(json.dumps({"tool": tool, "unit": unit, "code": code, "stdout": so, "stderr": se}) + "\n")
+            answers.update({(tool, row): a for row, a in answer(tool, unit, code, so, se, skills).items()})
+
         def drain(work: list) -> None:
             for n, w in enumerate(concurrent.futures.as_completed(work), 1):
-                tool, unit, code, so, se, got = w.result()
-                raw.write(json.dumps({"tool": tool, "unit": unit, "code": code, "stdout": so, "stderr": se}) + "\n")
-                answers.update({(tool, row): a for row, a in got.items()})
+                keep(*w.result())
                 if n % 500 == 0:
                     print(f"{n} of {len(work)}", file=sys.stderr)
 
-        drain([pool.submit(per_batch, t, b) for t in flow for b in batches]
-              + [pool.submit(per_skill, t, r) for t in tools if t in ("cigua", "agent-audit") for r in rows])
-        missing = [(t, r["dir"]) for t in flow for r in rows if (t, r["row"]) not in answers]
+        for w in old:
+            keep(w["tool"], w["unit"], w["code"], w["stdout"], w["stderr"])
+        print(f"runs read again from {reuse}: {len(old)}" if reuse else "no runs read again", file=sys.stderr)
+        drain([pool.submit(per_batch, t, b) for t in flow for b in batches if (t, b) not in done]
+              + [pool.submit(per_skill, t, r) for t in tools if t in ("cigua", "agent-audit") for r in rows
+                 if (t, r["row"]) not in done])
+        missing = [(t, r["dir"]) for t in flow for r in rows if (t, r["row"]) not in answers and (t, r["dir"]) not in done]
         print(f"skills scanned alone by Cisco's scanner: {len(missing)}", file=sys.stderr)
-        drain([pool.submit(per_batch, t, d, True) for t, d in missing])
+        drain([pool.submit(per_batch, t, d) for t, d in missing])
     with open(table, "w", encoding="utf-8") as f:
         print(*FIELDS, *tools, sep="\t", file=f)
         for r in rows:
@@ -320,10 +356,13 @@ def main() -> int:
         ap.add_argument("--agent-audit", default="")
         ap.add_argument("--only-cigua", action="store_true")
         ap.add_argument("--jobs", type=int, default=6)
+        ap.add_argument("--reuse", default="")
         a = ap.parse_args(sys.argv[2:])
         if not a.only_cigua and not (a.cisco and a.agent_audit):
             ap.error("--cisco and --agent-audit are needed unless --only-cigua")
-        scoring(a.out, a.table, a.cigua, a.cisco, a.agent_audit, a.jobs, a.only_cigua)
+        if a.reuse and os.path.realpath(a.reuse) == os.path.realpath(a.table + ".raw.jsonl"):
+            ap.error("--reuse must name a file other than the one this run writes")
+        scoring(a.out, a.table, a.cigua, a.cisco, a.agent_audit, a.jobs, a.only_cigua, a.reuse)
     else:
         print(__doc__, file=sys.stderr)
         return 2
