@@ -14,7 +14,7 @@ then fixed on; these are the numbers to quote instead.
 |---|---|---|---|
 | **1. Malicious model repositories caught, of 56** | 52 (92.9%, 83.0 to 97.2) | 44 (78.6%, 66.2 to 87.3) | **55** (98.2%, 90.6 to 99.7) |
 | The same, where the attack is in a pickle, of 44 | 44 | 44 | 43 |
-| **2. Safe pickles flagged, of 245** | 8 (3.3%, 1.7 to 6.3) | **0** (0 to 1.5) | @MS2 |
+| **2. Safe pickles flagged, of 245** | 8 (3.3%, 1.7 to 6.3) | **0** (0 to 1.5) | **0** (0 to 1.5) |
 
 In brackets: the 95% interval (Wilson). picklescan reads pickles only, which
 is why its first number has the second line beside it. Its numbers here are
@@ -30,9 +30,12 @@ In plain words:
   repositories that Cigua missed carry a Keras Lambda layer in
   `keras_metadata.pb`, a file that Cigua does not read. The protocol named
   this gap before the run.
-- **Cigua raises more false alarms than picklescan**: 8 safe pickles against
-  none. The fixes of 19 December brought the number from 11.7% to 0.4% on the
-  files they were made for. On new files it is 3.3%.
+- **Cigua raises more false alarms than both**: 8 safe pickles against none.
+  The fixes of 19 December brought the number from 11.7% to 0.4% on the files
+  they were made for. On new files it is 3.3%. On GGUF files, which the other
+  two do not read, it is worse: 14 of 58.
+- **On this set Cigua is not the best of the three by either number.** For a
+  check of pickles alone, picklescan caught the same and cried wolf less.
 
 ## What Cigua missed
 
@@ -45,12 +48,17 @@ In plain words:
 
 `keras_metadata.pb` lies beside a TensorFlow SavedModel and holds the Keras
 configuration, with the code of any Lambda layer. Cigua reads the same layer
-in `.h5` and `.keras` files, and caught all 7 repositories that carry it
+in `.h5` and `.keras` files, and caught all 8 repositories that carry it
 there. It said nothing about the file it cannot read, so the four passed as
 clean.
 
 modelscan missed one, `Yash2998db/totally_safe_model` (`python_model.pkl`),
-which the other two caught.
+which the other two flagged. Its opcodes call nothing that runs code while the
+file is loaded. It brings a function, as compiled Python, that shows a picture
+when the model is used. Cigua flagged it for importing a class of IPython, not
+for that function. The study names the file, so it stays in the score, but
+passing it is hardly a mistake. Every other named pickle calls a function that
+runs code or a command, or opens a web page.
 
 The nine dataset repositories of the study attack through a Python loading
 script. No tool here reads a script as a model file, and none caught one (0 of
@@ -73,21 +81,30 @@ which loads nothing. None of the 8 safe pickles holds an attack.
 | `Aryant050/Stock_Market` `branch-b/probe_15m_v2.ckpt` | the same, without the weights | the same |
 
 Five of the eight have one cause, and it is the worst of them: whether it
-strikes depends on chance, and a model with more tensors has more chances.
+strikes depends on chance, and a model with more tensors has more chances. It
+struck 6 of the 147 PyTorch archives with weights in this set, the first
+`Stock_Market` file included.
 
 Cigua also flagged 14 of the 358 safe files that hold no pickle (3.9%). All 14
-are GGUF files, out of @GGUF in the set, and all for their chat template: 13
-"build an attribute name in a way the reader does not compute" and one
-(`unsloth/Kimi-K3-GGUF`) is too long for the reader. The templates were read:
-each looks up a label in a small table that the template defines itself, or
-walks through a text by position. None reaches for a Python internal. These
-are new models with long templates, and every recent DeepSeek and GLM file in
-the set is among them.
+are GGUF files, of 58 in the set (24%), and all for their chat template: for 13
+it says that they build an attribute name in a way the reader does not
+compute, and one is too long for the reader. Every computed lookup in these
+templates was read: each takes a label from a small table that the template
+defines itself, or walks through a text by position. None reaches for a Python
+internal.
+
+- DeepSeek V4.1 Flash, nine builds: `ggml-org` (1), `unsloth` (2),
+  `AtomicChat` (2), `Abiray` (2), `ISTA-DASLab` (1), `rSalone` (1)
+- `ggml-org/GLM-5.3-Flash-GGUF`
+- `unsloth/Kimi-K3-GGUF`, the one that is too long
+- three small test models of `ggml-org-dev`: `tiny-granite-switch-4.1-8b`,
+  `tiny-lev` and `tiny-Bespoke-Nimble-9B-v3`
 
 A further 20 safe files, 13 of them pickles, pass the gate with a warning that
 they "could not be fully parsed". Most are small old-format checkpoints in
 which raw weights follow the pickle. They count as errors here, not as
-flagged.
+flagged. picklescan and modelscan could not read 5 of the 245 safe pickles
+each.
 
 ## The same data, counted in other ways
 
@@ -96,14 +113,14 @@ flagged.
 | Publishers with a malicious repository caught, of 35 | 32 | 28 | 27 | 34 |
 | Malicious files, each content once, of 51 | 47 | 35 | 34 | 50 |
 | Malicious repositories with any file flagged, of 56 | 52 | 44 | 44 | 55 |
-| Safe pickles flagged without `training_args.bin`, of 168 | 8 | 0 | 0 | @MSNT |
-| Safe files that hold no pickle, flagged of 358 | 14 | 0 | 0 | @MS0 |
+| Safe pickles flagged without `training_args.bin`, of 168 | 8 | 0 | 0 | 0 |
+| Safe files that hold no pickle, flagged of 358 | 14 | 0 | 0 | 0 |
 
 On the same 56 repositories Cigua caught 8 that picklescan did not and missed
 none that it caught (exact McNemar test, p = 0.008; all 8 are Keras files).
 Against modelscan it caught 1 that modelscan missed and missed 4 that it
 caught (p = 0.38), so this set does not show which of the two is better. On
-the safe pickles the difference from picklescan is 8 to 0 (p = 0.008).
+the safe pickles the difference from each of the two is 8 to 0 (p = 0.008).
 
 ## How it was done, and what went differently
 
@@ -112,8 +129,8 @@ the safe pickles the difference from picklescan is 8 to 0 (p = 0.008).
   ([data](https://zenodo.org/records/13850049), CC BY 4.0): 70 of its 100
   repositories, those whose archive is 50 MB or less. 61 are models. Five
   were taken out because Cigua had been developed on them or on a file they
-  hold: the four that the protocol names and `coldwaterq/sectest`, which the
-  list of known files caught. 56 are left.
+  hold: four that the protocol expected, and `ScanMe/Models`, which the list of
+  known files caught. 56 are left.
 - **Safe files.** 713 files of widely used Hugging Face models; 603 after
   those seen before and repeated contents were taken out. 245 of them hold a
   pickle. The protocol allowed 700 files with a pickle extension, and the
@@ -123,15 +140,17 @@ the safe pickles the difference from picklescan is 8 to 0 (p = 0.008).
   answers 56 when a file is larger than the limit of 10 MB. 150 of them,
   drawn at random, were looked up, and each exists and is larger.
 - **modelscan and numpy.** modelscan 0.8.8 cannot read `.npy` and `.npz` files
-  with the numpy that its installation brought (2.5.5). @MSNPY safe files are
+  with the numpy that its installation brought (2.5.5). 30 safe files are
   counted as errors for that reason. No malicious file is one.
-- **Nothing was changed** in the scanner, the scripts or the rules between
-  the freeze and this report, and no file was scored twice.
+- **The scanner did not change** between the freeze and this report, the
+  scripts and the rules did not change after the download, and no file was
+  scored twice. No item was flagged only because Cigua could not read it.
 
 Frozen scanner: `plugins/pickle-scanner/scanner.py`, SHA-256
-`c1d4bcfb23077cec8436098b56cc88a80355fca8dd6a786db7def9c93470e14f`; `cigua`
-built from commit `27ff9f1f`, SHA-256
-`fde15ae8a5a4dc66e1b0fa9474c31c1573484e92cf0f3e5dfe23aa9ba7dd0343`. Python
+`c1d4bcfb23077cec8436098b56cc88a80355fca8dd6a786db7def9c93470e14f`; `cigua`,
+SHA-256 `fde15ae8a5a4dc66e1b0fa9474c31c1573484e92cf0f3e5dfe23aa9ba7dd0343`,
+built from the second commit of the protocol (`27ff9f1f` at the time; its hash
+changed when the branch was put on a newer `main`). Python
 3.13.1 for the scripts and Cigua, 3.12.13 for the other tools, with
 tensorflow 2.20.0, h5py 3.16.0 and py7zr 1.1.4; macOS on arm64.
 
@@ -149,9 +168,9 @@ tensorflow 2.20.0, h5py 3.16.0 and py7zr 1.1.4; macOS on arm64.
 
 ## What follows
 
-The three causes of false alarms and the missing reader are in the
-[backlog](../../docs/backlog.md) as @ROWS. Fixes come after this report, and the numbers
-above stay as they are.
+The missing reader is row B662 of the [backlog](../../docs/backlog.md). The
+false alarms are B663 (raw weights), B664 (chat templates) and B665 (class
+names). Fixes come after this report, and the numbers above stay as they are.
 
 ## Data
 
@@ -159,8 +178,10 @@ In [2026-12-20-fresh-model-files](2026-12-20-fresh-model-files/): `malicious.tsv
 and `safe.tsv` (source, revision, path, SHA-256 and every tool's answer),
 `safe-skipped.tsv`, and `tools.txt` with the versions of everything installed.
 The files themselves are not in the repository: the malicious ones are
-attacks. `fetch.py` downloads them again. The full output of every run is kept
-outside the repository (SHA-256 @RAW).
+attacks. `fetch.py` downloads them again. The full output of every run and the
+list that the safe files were taken from are kept outside the repository
+(archive with SHA-256
+`0ff73eebf8ffc23d33bc6f443dc498c38fc8e65a8a8bbe069d4e2acf06f63a29`).
 
 ```sh
 cd hack/eval/model-files

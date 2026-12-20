@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (model-file scanners on files nobody had looked at, 2026-12-20)
+
+- [bench/reports/2026-12-20-fresh-model-files.md](bench/reports/2026-12-20-fresh-model-files.md): Cigua, picklescan 1.0.5 and modelscan 0.8.8 on 56 malicious model repositories and 245 safe pickles that none of Cigua's rules were written against, scored once with a frozen scanner. Cigua catches 52 of the 56 (modelscan 55, picklescan 44), 44 of the 44 whose attack is in a pickle (picklescan 44, modelscan 43), and flags 8 safe pickles (the other two none) and 14 of 58 safe GGUF files. The README quotes these numbers before the earlier ones, which were measured on files Cigua was then improved on. The four causes are backlog rows B662 to B665.
+
 ### Added (fresh-file test of the model-file scanners: protocol, 2026-12-19)
 
 - `hack/eval/model-files/`: the protocol and scripts of a test of Cigua's pickle scanner, picklescan and modelscan on files none of them was changed on, 70 repositories of a published malicious collection and up to 1,000 files of popular models. The scanner commit, the counting rules and the two numbers to quote are fixed before the files are downloaded, the files are scored once, and the result is published whatever it is. CI runs the scripts' tests.
