@@ -72,8 +72,11 @@ order, and the rest stays out of the first screen of the README:
    machines, company registries. Proof still owed: the scan run with the
    network off, and against one private registry.
 
-Whether the guard is a release artifact of v0.1 or stays built from source
-is the maintainer's to confirm once the live run is in.
+Confirmed by the maintainer on 2026-12-19: the guard leads only if the live
+run shows it blocking something, and the tag may move later than the four
+to six weeks above because of it. Whether trusted tool results are built
+(step 4 of the approvals list) waits for that run and for the study of how
+CaMeL and FIDES decide it.
 
 **What the release publishes.** The CLI binaries, the installer, the Action
 and the scanner plugins the CLI runs. The guard, operator, console and Helm

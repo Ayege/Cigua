@@ -155,8 +155,9 @@ tools for the same `getattr`.
   `saved_model.pb`) that holds a `WriteFile` operation is reported high,
   and one that holds `ReadFile` medium. The name is searched as text in
   the file, because a protobuf length can be written in more than one way.
-  No safe SavedModel was scanned in this run, so the false-alarm rate of
-  this check is not measured.
+  Measured afterwards on safe files: the graph files of 77 TensorFlow and
+  Keras models on Hugging Face, taken by download count (those over the
+  size limit of the run left out). None holds either name: 0 of 77 flagged.
 
 ## How it was run
 

@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (outside-files report, 2026-12-19)
+
+- The TensorFlow graph check's false alarms are measured: 0 of 77 graph files of popular TensorFlow and Keras models flagged (`bench/reports/2026-12-19-outside-files.md`).
+
 ### Removed (documents nothing depends on, 2026-12-19)
 
 - `docs/sessions/2026-12-01.md`, `docs/sessions/2026-12-02-expansion.md` and `docs/sessions/2026-12-02-gap-closure.md`: three session logs. The roadmap, the ADRs and this changelog hold what they recorded.
