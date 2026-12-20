@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/ayege/cigua v0.0.0
-	github.com/corazawaf/coraza-coreruleset/coraza/v3 v3.8.1
+	github.com/corazawaf/coraza-coreruleset/coraza/v3 v3.8.2
 	github.com/corazawaf/coraza-coreruleset/crs/v4 v4.31.0
 	github.com/corazawaf/coraza/v3 v3.8.2
 	github.com/jcchavezs/mergefs v0.1.1
