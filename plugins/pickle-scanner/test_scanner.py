@@ -664,6 +664,51 @@ class AllowlistTest(unittest.TestCase):
             self.assertIsNone(self.sev(mod, name), f"{mod}.{name}")
 
 
+class ReachedThroughAModuleTest(unittest.TestCase):
+    """The unpickler looks a dotted name up part by part, so a module gives
+    access to what it imports: subprocess.Popen in transformers.utils.import_utils
+    is the real Popen."""
+
+    def sev(self, mod, name, op="STACK_GLOBAL"):
+        body = b"\x80\x04" + (ref(mod, name) if op == "STACK_GLOBAL" else f"c{mod}\n{name}\n".encode()) + b"](X\x04\x00\x00\x00truee\x85R."
+        got = [f["severity"] for f in scanner.findings_for("x", body) if f["detection_id"] == "CG-SC-001"]
+        return got[0] if got else ""
+
+    def test_a_denied_name_behind_a_trusted_or_unknown_module_is_critical(self):
+        for mod in ("transformers.utils.import_utils", "sklearn.utils._testing", "torch.nn.modules.module", "mypkg.train", "collections"):
+            for name in ("subprocess.Popen", "os.system", "os.path.os.system", "importlib.util.sys.modules", "torch.storage._load_from_bytes",
+                         "builtins.eval", "Outer.subprocess.Popen", "multiprocessing.pool.Pool"):
+                for op in ("STACK_GLOBAL", "GLOBAL"):
+                    self.assertEqual(self.sev(mod, name, op), "critical", (mod, name, op))
+
+    def test_a_path_through_anything_but_classes_is_high(self):
+        for mod, name in (("transformers.utils.import_utils", "sp.Popen"), ("mypkg.train", "sp.Popen"), ("mypkg.train", "helpers.Runner"),
+                          ("numpy.random.mtrand", "np.dtypes.StrDType"), ("sklearn.utils", "x._rebuild_y"), ("collections", "abc.Callable"),
+                          ("torch._utils", "_rebuild_tensor.__builtins__.__getitem__"), ("torch", "x.Tensor"),
+                          ("sklearn.utils", "_unpickle_x.__globals__.get"), ("torch.jit._pickle", "build_intlist.__call__")):
+            self.assertEqual(self.sev(mod, name), "high", (mod, name))
+
+    def test_a_class_that_acts_when_built_is_high_under_any_module(self):
+        for mod, name in (("transformers.models.wav2vec2_with_lm.processing_wav2vec2_with_lm", "Pool"), ("sklearn.callback._transport", "Client"),
+                          ("git.cmd", "Popen"), ("mypkg.train", "Trainer.Popen")):
+            self.assertEqual(self.sev(mod, name), "high", (mod, name))
+
+    def test_nested_classes_keep_their_rating(self):
+        self.assertEqual(self.sev("transformers.trainer", "Outer.Inner"), "")
+        self.assertEqual(self.sev("mypkg.train", "Config.Inner"), "medium")
+        self.assertEqual(self.sev("sklearn.tree._tree", "Tree"), "")
+
+    def test_the_same_name_by_two_routes_takes_the_worse(self):
+        plain = b"cmypkg.sp\nPopenArgs\n0"
+        self.assertEqual([f["severity"] for f in scanner.findings_for("x", b"\x80\x04" + plain + ref("mypkg", "sp.PopenArgs") + b".")][0], "high")
+
+    def test_a_long_path_is_read_quickly(self):
+        start = time.perf_counter()
+        for i in range(200):
+            scanner.findings_for("x", b"\x80\x04" + ref("mypkg", "a." * 2000 + f"b{i}") + b".")
+        self.assertLess(time.perf_counter() - start, 10)
+
+
 def text_op(s):
     b = s.encode()
     return b"X" + struct.pack("<I", len(b)) + b

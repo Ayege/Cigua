@@ -174,6 +174,17 @@ _CLASS_PACKAGES = ("torch.nn.", "torch.optim.", "torch.distributions.", "torch.a
                    # a transformers TrainingArguments object (training_args.bin) holds these
                    "accelerate.state.", "accelerate.utils.dataclasses.")
 
+# Classes that run a command or a callable, open a connection, or create or
+# empty a file when they are built. A module imports them under their own name
+# (processing_wav2vec2_with_lm has multiprocessing's Pool), so no package
+# makes these names safe, and no unknown package makes them medium.
+_ACTING_CLASSES = frozenset({
+    "Popen", "Process", "Pool", "ThreadPool", "Thread", "ProcessPoolExecutor", "ThreadPoolExecutor", "Client", "Listener",
+    "BaseManager", "SyncManager", "CDLL", "PyDLL", "WinDLL", "OleDLL", "FunctionType", "LambdaType", "CodeType", "MethodType",
+    "ModuleType", "TemporaryFile", "NamedTemporaryFile", "SpooledTemporaryFile", "TemporaryDirectory", "FileIO", "ZipFile",
+    "TarFile", "HTTPServer", "ThreadingHTTPServer", "TCPServer", "UDPServer", "SMTP", "FTP", "Unpickler", "FileHandler",
+})
+
 STRING_OPS = {"SHORT_BINUNICODE", "BINUNICODE", "BINUNICODE8", "UNICODE", "STRING", "BINSTRING", "SHORT_BINSTRING"}
 MODELLED_PROTOCOL = 5   # opcodes added by a later protocol are not modelled: fail closed
 UNKNOWN = "<unknown>"
@@ -314,18 +325,17 @@ def _latin1(text: str) -> str:
         return _text_of(text)  # the call raises
 
 
-def _rating(name: str) -> str:
+def _rating(full: str, mod: str, attr: str) -> str:
     """How a called global is rated: "dangerous" (reported however it is
     called), "container", "safe" (takes no text but a word), "unknown" (a
     class reported as medium), or "" when its text arguments change nothing,
     as for the classes of pandas, some of which are built from text."""
-    mod, _, attr = name.rpartition(".")
     if is_dangerous(mod, attr):
         return "dangerous"
     if is_safe(mod, attr):
-        if name in CONTAINERS:
+        if full in CONTAINERS:
             return "container"
-        return "safe" if mod.split(".")[0] in ("torch", "numpy", "argparse") and name not in TAKES_TEXT else ""
+        return "safe" if mod.split(".")[0] in ("torch", "numpy", "argparse") and full not in TAKES_TEXT else ""
     return "unknown" if unknown_severity(mod, attr) == "medium" else ""
 
 
@@ -333,7 +343,7 @@ class Walk:
     """What one walk over pickle bytes found. followed is true when every
     appearance of the loader on the stack ended in a call on a bytes literal;
     those literals are in payloads."""
-    __slots__ = ("imports", "error", "payloads", "seen", "called", "kept", "given", "misused", "ratings")
+    __slots__ = ("imports", "error", "payloads", "seen", "called", "kept", "given", "misused", "ratings", "paths")
 
     def __init__(self):
         self.imports: list[str] = []
@@ -345,6 +355,7 @@ class Walk:
         self.given: dict[str, str] = {}    # global -> text it was called with that a genuine pickle does not give it
         self.misused: dict[str, str] = {}  # global -> what the pickle does with it that no genuine pickle does, {} for its name
         self.ratings: dict[str, str] = {}  # global -> _rating
+        self.paths: dict[str, str] = {}    # global -> the name looked up in its module, when that is a path (subprocess.Popen)
 
     @property
     def followed(self) -> bool:
@@ -464,11 +475,42 @@ class Walk:
 
     def rating(self, name: str) -> str:
         if name not in self.ratings:
-            self.ratings[name] = _rating(name)
+            self.ratings[name] = _rating(name, *self.split(name))
         return self.ratings[name]
+
+    def found(self, mod: str, attr: str) -> str:
+        """Records an import; its full name."""
+        full = f"{mod if len(mod) <= MAX_NAME else UNKNOWN}.{attr if len(attr) <= MAX_NAME else UNKNOWN}"
+        self.imports.append(full)
+        if "." in attr and len(attr) <= MAX_NAME:
+            self.paths[full] = attr
+        return full
+
+    def split(self, full: str) -> tuple[str, str]:
+        """The module and the name of an import. The name may be a path."""
+        if full in self.paths:
+            return full[:-len(self.paths[full]) - 1], self.paths[full]
+        return split(full)
 
 
 def is_dangerous(module: str, name: str) -> bool:
+    """Whether the deny list names this import. A name that is a path goes
+    through what the module holds, so a denied module is reached under its own
+    name from any module that imports it (x.subprocess.Popen)."""
+    *inner, last = name.split(".")
+    if not inner:
+        return _denied(module, name)
+    if _denied(f"{module}.{'.'.join(inner)}", last):
+        return True
+    return any(names == "*" or any(fnmatch.fnmatchcase(last, n) for n in names)
+               for i in range(len(inner)) for j in range(i + 1, i + _DENIED_DEPTH + 1)
+               if (names := DANGEROUS.get(".".join(inner[i:j]))))
+
+
+_DENIED_DEPTH = max(m.count(".") + 1 for m in DANGEROUS)
+
+
+def _denied(module: str, name: str) -> bool:
     for mod, names in DANGEROUS.items():
         if module == mod or module.startswith(mod + "."):
             if names == "*" or any(fnmatch.fnmatchcase(name, n) for n in names):
@@ -497,15 +539,25 @@ def unknown_severity(module: str, name: str) -> str:
     case is medium: reported, below the gate."""
     if _STDLIB is None or UNKNOWN in (module, name):
         return "high"  # without the list of standard modules, or the module's name, nothing is lowered
-    if module.split(".")[0] in _COMMON_PACKAGES or not _CLASS.match(name):
+    if module.split(".")[0] in _COMMON_PACKAGES or not _is_class(name):
         return "high"
     return "medium"
+
+
+def _is_class(name: str) -> bool:
+    """Whether name reads as a class, or as one inside another
+    (Outer.Inner), and not as one that acts when it is built."""
+    path = name.split(".")
+    return all(_CLASS.match(p) for p in path) and path[-1] not in _ACTING_CLASSES
 
 
 def is_safe(module: str, name: str) -> bool:
     full = f"{module}.{name}"
     if full in SAFE_EXACT:
         return True
+    outer, _, last = name.rpartition(".")
+    if outer:  # a path: a class inside a class, or a rebuild helper of one, and nothing else
+        return _in_class_packages(module) and _is_class(outer) and (_is_class(name) or _REBUILD.match(last) is not None)
     if module == "numpy" and _NP_SCALAR.match(name):
         return True
     if module == "torch" and (name.endswith("Storage") or name.endswith("Tensor") or _TORCH_DTYPE.match(name)):
@@ -514,12 +566,16 @@ def is_safe(module: str, name: str) -> bool:
         return True
     if module == "torch.jit._pickle" and (name.startswith("build_") or name.startswith("restore_")):
         return True
-    if any((module + ".").startswith(p) or module == p for p in _CLASS_PACKAGES):
-        if _CLASS.match(name) or _REBUILD.match(name):
+    if _in_class_packages(module):
+        if _is_class(name) or _REBUILD.match(name):
             return True
         if module.startswith("scipy.sparse") and name.endswith(("_matrix", "_array")):
             return True
     return False
+
+
+def _in_class_packages(module: str) -> bool:
+    return any((module + ".").startswith(p) or module == p for p in _CLASS_PACKAGES)
 
 
 def _top(stack: list):
@@ -658,8 +714,7 @@ def walk(data, count: int | None = None) -> Walk:
                         stack.pop()
                 elif name in ("GLOBAL", "INST"):
                     mod, _, attr = str(arg).partition(" ")
-                    found.append(f"{mod if len(mod) <= MAX_NAME else UNKNOWN}.{attr if len(attr) <= MAX_NAME else UNKNOWN}")
-                    value = _Ref(found[-1])
+                    value = _Ref(w.found(mod, attr))
                     if found[-1] == LOADER:
                         w.seen += 1  # INST calls it at once, on arguments the walk does not follow
                         value = _LOADER_REF if name == "GLOBAL" else None
@@ -668,8 +723,7 @@ def walk(data, count: int | None = None) -> Walk:
                     stack.append(value)
                 elif name == "STACK_GLOBAL":
                     attr, mod = _pop(stack), _pop(stack)
-                    found.append(f"{mod if isinstance(mod, str) else UNKNOWN}.{attr if isinstance(attr, str) else UNKNOWN}")
-                    stack.append(_Ref(found[-1]))
+                    stack.append(_Ref(w.found(mod if isinstance(mod, str) else UNKNOWN, attr if isinstance(attr, str) else UNKNOWN)))
                     if found[-1] == LOADER:
                         w.seen += 1
                         stack[-1] = _LOADER_REF
@@ -843,7 +897,7 @@ def walk_findings(location: str, w: Walk, strict: bool, member: str, named_only:
             loaded += inner
 
     for full in sorted(set(imports)):
-        mod, name = split(full)
+        mod, name = w.split(full)
         if full == LOADER and loaded is not None:
             continue  # every call was followed: what the bytes hold is reported below
         imp = one_line(full)
