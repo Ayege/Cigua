@@ -119,6 +119,46 @@ The run was stopped, the reader fixed, and the table rebuilt with `score
 --reuse` from the outputs the first run had kept; no scanner output was
 changed, and only the skills with no answer in their batch were scanned again.
 
+## Fix round: B669, measured once
+
+Written after the result above and before any rule was changed for it, and
+before the new set below was fetched.
+
+The result showed that a skill script that downloads or decodes code and runs
+it passes Cigua's gate (B669). The fix is written from the development half
+only: the names its tables print and those skills' files. Neither the
+held-out half nor the new set below is read skill by skill before it is
+scored.
+
+The fixed scanner is frozen at the commit that adds the fix, and scored one
+time beside the scanner it starts from (`061810db`, whose skill check is the
+one of `6c6e119e`):
+
+1. **On the held-out half:** generated and wild malicious skills caught and
+   safe skills flagged, with the counting rules above. These are the numbers
+   to quote.
+2. **On a new set of published skills:** skills flagged. Cisco's
+   skill-scanner (rules, and rules with data flow) and agent-audit are run on
+   it too. Every skill flagged by Cigua is read, and the report gives its
+   reason.
+
+The development half is scored as well, as a tuned number.
+
+**The new set.** GitHub's repository search for `topic:agent-skills`, sorted
+by stars, as read on 2026-12-20 and saved in `published-search.json` (100
+repositories). In that order, a repository is taken when it is not a fork,
+not archived, not in `hack/eval/skills/published.tsv`, and its default branch
+holds a `SKILL.md`; the first 40 are taken. A skill is the directory of a
+`SKILL.md` with every file below it; a `SKILL.md` inside another skill's
+directory belongs to that skill. At most 100 skills of a repository are
+taken, those with the smallest SHA-256 of their path, and a skill of more
+than 1,000 files is left out. Only those directories are checked out, at the
+commit the branch pointed to, with links kept as plain files and no hooks or
+large-file filters (`skills.py published`). The skills are taken to be
+harmless, because their makers publish them. Skills with the same files count
+once. A skill whose `SKILL.md` is the text of a MalSkillBench skill, ignoring
+case and spacing, is counted apart.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy
@@ -134,6 +174,10 @@ changed, and only the skills with no answer in their batch were scanned again.
   with a model judge, which none of them uses here.
 - The safe set is safe by the benchmark's word.
 - The person who runs the test also wrote Cigua's rules.
+- The new set of published skills is not compared with the three sets of
+  `hack/eval/skills/`, whose texts were not kept: their repositories are left
+  out, but a copy of one of their skills in another repository is counted as
+  new.
 
 ## Commands
 
@@ -143,4 +187,6 @@ python3 -I skills.py score OUT OUT/scores.tsv --cigua CIGUA-DIR --cisco SKILL-SC
 python3 -I skills.py score OUT OUT/later.tsv --cigua LATER-CIGUA-DIR --only-cigua
 python3 -I skills.py join OUT/scores.tsv OUT/later.tsv > OUT/both.tsv
 python3 -I skills.py tables OUT/both.tsv
+python3 -I skills.py published published-search.json NEW --used ../skills/published.tsv --seen OUT
+python3 -I skills.py score NEW NEW/scores.tsv --cigua CIGUA-DIR --cisco SKILL-SCANNER --agent-audit AGENT-AUDIT
 ```

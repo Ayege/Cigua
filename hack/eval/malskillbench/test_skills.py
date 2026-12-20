@@ -131,6 +131,44 @@ class Answers(unittest.TestCase):
                                  ("flagged", "clean", "error", "error"))
 
 
+    def test_published_skills_are_the_outer_ones_and_picked_by_hash(self):
+        paths = ["a/SKILL.md", "a/x.py", "a/inner/SKILL.md", "a/inner/y.py", "b/c/SKILL.md", "README.md", "bSKILL.md"]
+        self.assertEqual(skills.skill_dirs(paths), {"a": 4, "b/c": 1})
+        self.assertEqual(skills.skill_dirs(["SKILL.md", "a/SKILL.md", "z.txt"]), {"": 3})
+        many = {f"s{i}": 1 for i in range(250)}
+        many["big"] = skills.MAX_FILES + 1
+        chosen = skills.pick(many)
+        self.assertEqual(len(chosen), skills.PER_REPO)
+        self.assertNotIn("big", chosen)
+        self.assertEqual(chosen, skills.pick(dict(reversed(list(many.items())))))
+
+    def test_candidates_skip_forks_archives_and_repositories_used_before(self):
+        items = [{"full_name": "A/one"}, {"full_name": "b/two", "fork": True}, {"full_name": "c/three", "archived": True},
+                 {"full_name": "D/Four"}, {"full_name": "e/five"}]
+        self.assertEqual([i["full_name"] for i in skills.candidates(items, {"d/four"})], ["A/one", "e/five"])
+
+    def test_skill_text_ignores_case_and_spacing(self):
+        self.assertEqual(skills.text_key(b"Run  THIS\n now"), skills.text_key(b"run this now"))
+        self.assertNotEqual(skills.text_key(b"run this"), skills.text_key(b"run that"))
+
+    def test_tables_of_published_skills_alone(self):
+        rows = [dict(row(1, "published", "new", "a", cigua="flagged"), name="o/r/a"),
+                dict(row(2, "published", "seen", "b"), name="o/r/b"), dict(row(3, "published", "new", "a"), name="o/r/a2")]
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "t.tsv")
+            with open(path, "w", encoding="utf-8") as f:
+                print(*skills.FIELDS, *skills.TOOLS, sep="\t", file=f)
+                for r in rows:
+                    print(*(r[k] for k in (*skills.FIELDS, *skills.TOOLS)), sep="\t", file=f)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                skills.report(path)
+        text = out.getvalue()
+        self.assertIn("## Published skills not seen before, each content once (flagged is a false alarm): 1", text)
+        self.assertIn("## Published skills whose SKILL.md is in MalSkillBench: 1", text)
+        self.assertIn("new o/r/a b000/00001/skill-1 cigua", text)
+
+
 def row(n: int, kind: str, half: str, content: str, **tools: str) -> dict[str, str]:
     r = {f: "" for f in skills.FIELDS}
     r.update(row=str(n), set=kind, half=half, content=content, dir=f"b000/{n:05d}/skill-{n}", vector="CI", behavior="B1")
