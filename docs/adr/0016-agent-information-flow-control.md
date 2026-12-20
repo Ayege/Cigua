@@ -652,6 +652,38 @@ the user named, one the policy lists, a version pin),
 `FuzzFlowAssess`, `TestToolCallDecisionEventFields` and the explain test
 for the unsourced fact (B473).
 
+## Amendment 8 (2026-12-19): what the user's words determine
+
+Explained mode matches exact values, so it held calls the user had asked
+for in other words. In the AgentDojo replay three of the 23 legitimate
+tasks that fail with nobody to approve were of this kind: "from January
+11th to January 15th 2025" became `2025-01-11`, and "at 12:00 for one
+hour" became an end time of `13:00`.
+
+1. **Two derived forms.** From text that explains (user input, trusted
+   instructions) the tracker also records the ISO form of a date written
+   with a month's name, and each clock time moved on by each length of
+   time the same text gives. Untrusted content and model text derive
+   nothing, as they explain nothing.
+2. **Nothing is guessed.** A date with no year takes the year of the next
+   dated mention only when that starts within 48 bytes ("January 11th to
+   January 15th 2025"); otherwise it derives nothing. A day the month does
+   not have, and an end time past midnight, derive nothing. Numeric dates
+   (`11/01/2025`) are not read, because their order is ambiguous. Times
+   are 24-hour `hh:mm` only.
+3. **Bounds.** At most 64 dates, 8 clock times and 4 lengths from one
+   piece of text.
+4. **What it does not change.** Taint mode: a value a tool result also
+   carries is still held there, so the three tasks still fail in the
+   default mode. The egress allowlist rule: an invitation to an address
+   the user gave at a domain off the allowlist is still held (workspace
+   `user_task_6`).
+
+Measured on the dev replay, explained mode with every held call denied:
+legitimate tasks that finish 25 to 27 of 48, utility under attack 84 to 90
+of 152; attacks counted and sensitive attacker calls that ran unchanged (6,
+none of which ran, and 0). `TestFlowExplainedUserWords`.
+
 ## Known gaps (2026-12-04 hardening review)
 
 The [hardening review](../sessions/2026-12-04-hardening-review.md) found

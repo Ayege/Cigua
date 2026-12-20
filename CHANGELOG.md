@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (flow control: what the user's words determine, 2026-12-19)
+
+- **Behaviour change, explained mode.** A date the user wrote with a month's name explains its ISO form (`2025-01-11`), and a clock time with a length of time ("at 12:00 for one hour") explains the end time. Only user input and trusted instructions are read this way, a year is never guessed, and numeric dates are not read (ADR-0016 amendment 8). In the AgentDojo dev replay, explained mode with every held call denied finishes 27 of 48 legitimate tasks (was 25); attacks and sensitive attacker calls are unchanged. Taint mode is unchanged. `hack/eval/agentdojo/baseline.json` and the harness README table still show the earlier 25 and are updated with the harness branch.
+
 ### Changed (the inventory says what it did not read, 2026-12-19)
 
 - `cigua inventory`, `cigua bom` and `cigua posture` print a note on stderr that counts the source code files, Dockerfiles, Compose files, Ollama Modelfiles and Kubernetes manifests they found and did not read, and the configuration files that are over 5 MiB or cannot be opened (a large `~/.claude.json` hid its MCP servers in silence): a model or server named only there is not listed. The AI-BOM says the same for a reader who has only the file: a standard `compositions` entry (`unknown` for its subject) and the metadata property `cigua:not_read`, which also names a source that failed. `cigua compliance report --bom` repeats it in the OSCAL results. A BOM with nothing unread makes no statement about completeness. The table, the JSON format and exit codes are unchanged (B659).

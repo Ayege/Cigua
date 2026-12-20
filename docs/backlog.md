@@ -255,7 +255,12 @@ usable.
   1. *What the user said in other words.* A date the user wrote out
      ("January 11th 2025") explains `2025-01-11`, and a start time with a
      length ("at 12:00 for one hour") explains the end time. No attacker
-     value passes, since both come from the user's text.
+     value passes, since both come from the user's text. Done on
+     2026-12-19 (ADR-0016 amendment 8): in explained mode 27 of 48 finish
+     (was 25), with attacks unchanged. The default taint mode is unchanged
+     at 25, because there the same values are held as repeated by a tool
+     result, which is step 2; and the third task (an invitation to an
+     address the user gave) is held by the egress allowlist.
   2. *What the user typed wins,* as a policy setting: a value the user
      gave is not held because a tool result repeats it (a hotel the user
      named that a review page names too). The cost is stated with the

@@ -917,7 +917,9 @@ func definitionValues(text string) []nsv {
 // explainValues extracts the canonical values of user input and trusted
 // instructions: every token whatever its length, whole lines, quoted phrases,
 // URL hosts and e-mail domains, numbers in canonical form. Exact values only:
-// nothing is decoded, split into windows or guessed.
+// nothing is decoded, split into windows or guessed. Two forms the words
+// determine are added: the ISO form of a date written out and the end of a
+// start time with a length (derivedValues).
 func explainValues(text string) []nsv {
 	var out []nsv
 	seen := map[string]bool{}
@@ -935,11 +937,15 @@ func explainValues(text string) []nsv {
 	for _, q := range quoted(normText(text)) {
 		add(canon(q))
 	}
-	for _, e := range explainFields(canon(text)) {
+	whole := canon(text)
+	for _, e := range explainFields(whole) {
 		add(e)
 		if h := hostOf(e, false); h != "" {
 			add(h)
 		}
+	}
+	for _, v := range derivedValues(whole) {
+		add(v)
 	}
 	return out
 }
