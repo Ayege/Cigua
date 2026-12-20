@@ -119,7 +119,8 @@ On poisoned [MCP tool descriptions](bench/reports/2026-12-19-mcp-tool-descriptio
 Cigua finds 72% of a public benchmark's 222 poisoned servers at 98%
 precision; Cisco's scanner finds 63% with rules only, and the benchmark
 gives 91% for its rules and a model together. Attacks worded freely mostly
-pass: Cigua finds 3 of 49, Cisco's rules 1.
+pass: Cigua finds 3 of 49, Cisco's rules 1. On 1,058 genuine servers Cigua
+raises 3 false alarms; Cisco's rules report 31.
 
 On real projects, a [scan of 20 public repositories and models](bench/reports/2026-12-19-twenty-repositories.md)
 from well-known publishers passes all 20 and reports 11 unpinned MCP

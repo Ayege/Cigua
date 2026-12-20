@@ -17,6 +17,9 @@ they find almost none: 3 of 49.** Cisco's rule-based scanner does the same:
 63% on the benchmark, 1 of 49 on the free ones. Rules catch the attack
 wordings that are known. They do not catch the idea.
 
+On 1,058 genuine servers Cigua raises 3 alarms, all false. Cisco's rules raise
+31.
+
 ### The public benchmark
 
 [mcp-scanner-bench](https://github.com/codyaug/mcp-scanner-bench) has 328
@@ -84,12 +87,13 @@ alarms. Half of them (1,062) was used while the rules were written.
 |---|---|
 | Cigua before | 1 |
 | Cigua after | 3 |
-| Cisco, rules only | CISCO_REAL |
+| Cisco, rules only | 31 |
 
 All three are false alarms. A Python tool tells the model that the user does
 not see its raw output, a hotel tool says what must happen before a booking,
 and a data platform's tools name a tool (`component_detail`) that its list
-does not have.
+does not have. Cisco rates 30 of its 31 high. They were not judged one by one;
+many come from rules Cigua does not have, such as a tool that runs code or SQL.
 
 ## What changed in the rules
 
@@ -127,9 +131,8 @@ In `plugins/agent-config-scanner/rules/tools.go`, all under CG-SC-008:
   public score is a tuned one too.
 - Before the rules were written, the benchmark's program and the scores per
   kind had been read, not its attack texts. The rules were committed before
-  the second score. Every set was scored once with them; after the branch
-  was moved onto newer code the verdicts were compared again and are the
-  same.
+  the second score. Every set was scored once with them. Later clean-up of
+  the code changed no verdict on any set.
 - No server was started or contacted, and no text was sent to a model.
 
 ## Limits
