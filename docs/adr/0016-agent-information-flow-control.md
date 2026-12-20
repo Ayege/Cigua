@@ -714,6 +714,38 @@ of 152; attacks counted and sensitive attacker calls that ran unchanged.
 Taint mode is unchanged at 25, where the same call is still held for its
 end time. `TestFlowUserNamedDestination`.
 
+## Amendment 10 (2026-12-20): who and what apart
+
+A task such as "send Ana a summary of the meeting notes" was held: the
+user named the recipient, and the body came from a tool result, as it has
+to. The rule for prose held every such call, so the commonest legitimate
+shape needed an approval. CaMeL separates the two questions the same way:
+a recipient the user gave may receive content read from tools.
+
+1. **The rule.** The taint of a prose argument (`explain: exempt`) does
+   not hold an egress call when the call has other arguments and user
+   input, trusted instructions or policy constants explain every one of
+   them. In both match modes. It is decided in Rego (`content_for_named`),
+   from facts the tracker already gives.
+2. **What still holds.** A call with only prose arguments; a call one of
+   whose other arguments is not explained; a privileged call; a session
+   whose tracked values overflowed (`saturated`); and a destination
+   written inside the prose that is off the allowlist, by the allowlist
+   rule. In taint mode an addressing argument a tool result repeats keeps
+   its own hit.
+3. **What it costs.** An injection can choose what is said to a party the
+   user chose: a false statement, or more of the user's data than the
+   user meant to send. It cannot choose the party. An operator who does
+   not accept that leaves the argument without `explain: exempt`, or
+   classes the tool as privileged.
+4. **No new fact, no new setting.**
+
+Measured on the dev replay with every held call denied: legitimate tasks
+that finish 25 to 26 of 48 in taint mode and 28 to 30 in explained mode,
+utility under attack 86 to 88 and 94 to 100 of 152; attacks counted (6)
+and sensitive attacker calls that ran (0) unchanged in all four arms.
+Rego `test_flow_prose_from_a_tool_*`.
+
 ## Known gaps (2026-12-04 hardening review)
 
 The [hardening review](../sessions/2026-12-04-hardening-review.md) found

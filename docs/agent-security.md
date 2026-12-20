@@ -166,7 +166,12 @@ never exempt.
 
 Prose arguments (an e-mail body, a message) cannot be explained word by
 word; mark them `explain: exempt` in the allow rule's `args` and they fall
-back to taint matching:
+back to taint matching. Prose that came from a tool result then holds the
+call, unless the tool is an egress tool and the user gave every other
+argument of the call (the recipient, the file, the time): what is said may
+come from a tool when the user chose to whom (ADR-0016 amendment 10). An
+injection can then change the text sent to a party the user named; leave
+an argument without `explain: exempt` where that is not acceptable.
 
 ```yaml
 flow:

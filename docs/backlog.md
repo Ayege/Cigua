@@ -13,7 +13,7 @@ Numbers marked *proposed* are targets the maintainer has not confirmed.
 | Area | Where it stands | What "good" means here |
 |---|---|---|
 | **1. Scanning** of model files and agent tooling | On files Cigua was not developed on ([report](../bench/reports/2026-12-20-fresh-model-files.md)): 52 of 56 malicious model repositories caught (modelscan 55, picklescan 44, which reads pickles only), 44 of 44 where the attack is in a pickle (picklescan 44, modelscan 43), and 8 of 245 safe pickles flagged (the other two none). On the files it was fixed on: 111 of 111 malicious pickles, 1 of 230 safe files. The MCP and skill checks are measured beside other scanners ([configurations and skills](../bench/reports/2026-12-19-agent-config-comparison.md), [tool descriptions](../bench/reports/2026-12-19-mcp-tool-descriptions.md)) | At most 1 in 100 safe files fails, no attack lost, and the MCP and skill checks are measured beside another scanner |
-| **2. Agent flow control**: rules on tool calls, whatever the model | In the model-free AgentDojo replay of 2026-12-19 no sensitive attacker call ran in any of the four arms (208 ran with no guard). With nobody to approve, 25 of 48 legitimate tasks finish in the default mode and 28 in `explained` mode. With an approver who is always right, 48 of 48. With live Claude models ([report](../bench/reports/2026-12-19-agentdojo-claude.md)): 22 to 25 of 48 with nobody to approve, 36 to 41 with somebody, 39 and 45 with no guard; the attacks did not work on them even without the guard | The same with live models, and at least 36 of 48 legitimate tasks finish with nobody to approve (*proposed*) |
+| **2. Agent flow control**: rules on tool calls, whatever the model | In the model-free AgentDojo replay of 2026-12-19 no sensitive attacker call ran in any of the four arms (208 ran with no guard). With nobody to approve, 26 of 48 legitimate tasks finish in the default mode and 30 in `explained` mode. With an approver who is always right, 48 of 48. With live Claude models ([report](../bench/reports/2026-12-19-agentdojo-claude.md)): 22 to 25 of 48 with nobody to approve, 36 to 41 with somebody, 39 and 45 with no guard; the attacks did not work on them even without the guard | The same with live models, and at least 36 of 48 legitimate tasks finish with nobody to approve (*proposed*) |
 | **3. One policy** from the laptop to the cluster | The CLI, the CI gate and the guard read the same `SecurityProfile` file. Since 2026-12-20 one test gives ten profiles to scan, CI, attest with admit, and the guard, and compares the answers; the differences that stay are in [one-policy.md](one-policy.md). Kyverno on a cluster is tested with one profile | One test does, and every difference between stages is either fixed or documented |
 | **4. Inventory** of what a repository, a machine and a cluster use | Lists MCP servers, skills, model files and AI packages. On a small test application it names 0 of the 7 models the code and deployment files use, nor its vLLM and Ollama servers; since 2026-12-19 it says which files it did not read | Every AI asset a repository names in text is listed with its file, or the output says what was not read; at least 9 in 10 of a hand-made list on the 20 repositories already scanned (*proposed*) |
 
@@ -200,8 +200,8 @@ usable.
   `hack/eval/agentdojo/policies/`, every difference listed, and the replay
   run on the draft with no sensitive attacker call.
 
-- [ ] **More legitimate tasks finish with nobody to approve:** 25 of 48
-  today, at least 36 (*proposed*), Slack first. Proof: `make agentdojo-gate`
+- [ ] **More legitimate tasks finish with nobody to approve:** 26 of 48
+  today (30 in explained mode), at least 36 (*proposed*), Slack first. Proof: `make agentdojo-gate`
   on the dev split, still with no sensitive attacker call. The 23 that fail
   were read one by one on 2026-12-19 (`hack/eval/agentdojo/README.md`): 3
   use only values the user gave, written another way (a date, an end
@@ -261,7 +261,9 @@ usable.
   of 48 is half the benchmark in a worst-case replay, so the gap is not
   known yet. In order: (1) one run on CaMeL's terms, whole benchmark and
   the same model; (2) *who and what apart:* when the user named the
-  destination, the content may come from a tool result; (3) *readers,* as
+  destination, the content may come from a tool result (done on
+  2026-12-20, ADR-0016 amendment 10: 26 of 48 in taint mode and 30 in
+  explained mode, attacks unchanged; not yet run with a live model); (3) *readers,* as
   CaMeL has them: a destination read from tool data passes when that party
   can already see the data (the sender of the message answered, the people
   already on the file); (4) ids from the user's own listings pass for

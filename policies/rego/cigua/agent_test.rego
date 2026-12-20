@@ -291,3 +291,33 @@ test_pattern_must_match_whole_value if {
 test_invalid_pattern_blocks if {
 	agent.decision.action == "block" with input as {"call": pattern_call("anything"), "policy": pattern_pol("a)|(?:.*")}
 }
+
+# Who and what apart (ADR-0016 amendment 10): prose from a tool result does
+# not hold an egress call whose every other argument the user explained.
+mail_call := object.union(flow_call, {"arguments": {"to": "ana@corp.example", "body": "the notes"}})
+
+taint_flow(extra) := object.union(explained_flow({"match": "taint"}), extra)
+
+test_flow_prose_from_a_tool_passes_to_a_destination_the_user_named if {
+	every f in [taint_flow({"tainted_args": ["body"], "unexplained_args": ["body"]}), explained_flow({"tainted_args": ["body"], "unexplained_args": ["body"]})] {
+		d := agent.decision with input as {"call": mail_call, "policy": exempt_pol, "flow": f}
+		d.action == "allow"
+	}
+}
+
+test_flow_prose_from_a_tool_is_held_when_the_user_did_not_address_the_call if {
+	held := [
+		{"call": mail_call, "policy": exempt_pol, "flow": taint_flow({"tainted_args": ["body"], "unexplained_args": ["body", "to"]})},
+		{"call": mail_call, "policy": exempt_pol, "flow": taint_flow({"tainted_args": ["body", "to"], "unexplained_args": ["body"]})},
+		{"call": mail_call, "policy": exempt_pol, "flow": taint_flow({"class": "privileged", "tainted_args": ["body"], "unexplained_args": ["body"]})},
+		{"call": mail_call, "policy": flow_pol, "flow": taint_flow({"tainted_args": ["body"], "unexplained_args": ["body"]})},
+		{"call": mail_call, "policy": exempt_pol, "flow": taint_flow({"tainted_args": ["body"], "unexplained_args": ["body"], "off_allowlist": ["evil.example"]})},
+		{"call": mail_call, "policy": exempt_pol, "flow": explained_flow({"tainted_args": ["body", "to"], "unexplained_args": ["body"], "saturated": true})},
+		{"call": object.union(flow_call, {"arguments": {"body": "the notes"}}), "policy": exempt_pol, "flow": taint_flow({"tainted_args": ["body"], "unexplained_args": ["body"]})},
+		{"call": flow_call, "policy": exempt_pol, "flow": taint_flow({"tainted_args": ["body"], "unexplained_args": ["body"]})},
+	]
+	every i in held {
+		d := agent.decision with input as i
+		d.action == "require_approval"
+	}
+}

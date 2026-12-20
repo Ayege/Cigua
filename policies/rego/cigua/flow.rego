@@ -41,6 +41,24 @@ flow_hits contains sprintf("argument %s of %s/%s comes from untrusted content (c
 	sensitive_class
 	some a in input.flow.tainted_args
 	taint_applies(a)
+	not content_for_named(a)
+}
+
+# Who and what apart: the taint of a prose argument does not hold an egress
+# call when the user addressed it, that is when the call has other arguments
+# and user input, trusted instructions or policy constants explain every one
+# of them. Untrusted content then chose what is said and not to whom. A
+# destination written inside the prose is still held by the allowlist rule,
+# and a privileged call is never relaxed.
+content_for_named(a) if {
+	input.flow.class == "egress"
+	explain_exempt(a)
+	not object.get(input.flow, "saturated", false)
+	addressing := {n | some n, _ in call.arguments; not explain_exempt(n)}
+	count(addressing) > 0
+	every n in addressing {
+		not n in object.get(input.flow, "unexplained_args", [])
+	}
 }
 
 # In explained mode taint matching applies only to arguments exempt from

@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (flow control: who and what apart, 2026-12-20)
+
+- Prose from a tool result (an argument marked `explain: exempt`) no longer holds an egress call when the user gave every other argument of the call: the user chose to whom, a tool result supplied what is said (ADR-0016 amendment 10). Privileged calls, calls with an unexplained argument and destinations off the allowlist are held as before. In the AgentDojo replay with nobody to approve, 26 of 48 ordinary tasks finish in taint mode (was 25) and 30 in explained mode (was 28); attacks that succeed and sensitive attacker calls that ran are unchanged. Residual: an injection can change the text sent to a party the user named.
+
 ### Added (a limit on rounds per task in the AgentDojo harness, 2026-12-20)
 
 - `hack/eval/agentdojo/runs`: the commands of the open-model runs (the local model with its answer cap and context, and a serve script and a run script for a rented GPU, not yet run there).
