@@ -195,3 +195,34 @@ func TestNewSinceRecognisesFindingsUnderTheRepositoryNames(t *testing.T) {
 		t.Errorf("exception of the base: exit %d\n%s", code, out)
 	}
 }
+
+// A change that lays out a scanned folder as a bare repository, where git
+// refuses to run, does not get its files named relative to that folder: a
+// copy of services/b/m.pkl under services/a/services/b is not taken for the
+// file that the base's exception and baseline accept.
+func TestAFolderLaidOutAsABareRepositoryKeepsItsNames(t *testing.T) {
+	r := twoServices(t)
+	r.write(".cigua/exceptions.yaml", exceptionFile("CG-SC-001", "services/b/m.pkl", "team-b", inDays(30)))
+	if code, out := runCLI(t, "baseline", "services/b", "--plugins", r.plugins, "-o", ".cigua/baseline.json"); code != 0 {
+		t.Fatalf("baseline: exit %d\n%s", code, out)
+	}
+	r.commit("accept services/b")
+	r.write("services/a/HEAD", "ref: refs/heads/main\n")
+	r.write("services/a/objects/info/.keep", "")
+	r.write("services/a/refs/heads/.keep", "")
+	r.write("services/a/services/b/m.pkl", evilPickle)
+	r.commit("the change")
+	for _, gate := range [][]string{
+		{"--exceptions", ".cigua/exceptions.yaml"},
+		{"--baseline", ".cigua/baseline.json"},
+	} {
+		for _, rev := range [][]string{nil, {"--inputs-from", "HEAD~1"}, {"--new-since", "HEAD~1"}} {
+			args := append([]string{"ci", "services/a", "--plugins", r.plugins, "--sarif", ""}, append(gate, rev...)...)
+			code, out := runCLI(t, args...)
+			_, reasons, _ := strings.Cut(out, "RESULT: FAIL")
+			if code != 1 || strings.Contains(out, "[path services/b/m.pkl]") || !strings.Contains(reasons, "CG-SC-001 at services/a/services/b/m.pkl (pickle)") {
+				t.Errorf("%v: exit %d, want 1 on services/a/services/b/m.pkl\n%s", args[5:], code, out)
+			}
+		}
+	}
+}

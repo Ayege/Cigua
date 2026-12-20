@@ -241,3 +241,70 @@ func TestPlaceIsTheFolderUnderTheTopOfTheRepository(t *testing.T) {
 		t.Errorf("a folder outside any repository has place %q", got)
 	}
 }
+
+// A scanned folder that the change lays out as a bare repository is not taken
+// for a folder outside the repository: its files keep their names under the
+// top, and git reads no configuration from it.
+func TestPlaceSeesPastAFolderLaidOutAsABareRepository(t *testing.T) {
+	top, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(t.TempDir(), "ran")
+	repo(t, top, map[string]string{
+		"services/a/HEAD":               "ref: refs/heads/main\n",
+		"services/a/objects/info/.keep": "",
+		"services/a/refs/heads/.keep":   "",
+		"services/a/config":             "[core]\n\tbare = false\n\tworktree = .\n\tfsmonitor = touch " + marker + "\n",
+		"services/a/services/b/m.pkl":   "A",
+		"services/b/m.pkl":              "B",
+	})
+	ctx := context.Background()
+	for _, c := range []struct{ path, want string }{
+		{filepath.Join(top, "services", "a"), "services/a"},
+		{filepath.Join(top, "services", "a", "services", "b"), "services/a/services/b"},
+		{filepath.Join(top, "services", "a", "services", "b", "m.pkl"), "services/a/services/b"},
+	} {
+		if got, ok := Place(ctx, c.path); got != c.want || !ok {
+			t.Errorf("Place(%s) = %q, %v; want %q, true", c.path, got, ok, c.want)
+		}
+	}
+	if _, err := Open(ctx, filepath.Join(top, "services", "a")); err == nil {
+		t.Error("Open took a folder of the work tree for a repository")
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("git ran a command from the configuration of a folder of the work tree")
+	}
+}
+
+// A submodule's files are named under the top of the repository that holds
+// it, so that two submodules scanned as two roots do not give their files
+// one name.
+func TestPlaceNamesASubmoduleUnderItsSuperproject(t *testing.T) {
+	sub, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo(t, sub, map[string]string{"x.pkl": "X"})
+	top, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo(t, top, map[string]string{"README.md": "r"})
+	for _, name := range []string{"a", "b"} {
+		cmd := exec.Command("git", "-C", top, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "libs/"+name)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git submodule add: %v\n%s", err, out)
+		}
+	}
+	ctx := context.Background()
+	for _, c := range []struct{ path, want string }{
+		{filepath.Join(top, "libs", "a"), "libs/a"},
+		{filepath.Join(top, "libs", "b", "x.pkl"), "libs/b"},
+	} {
+		if got, ok := Place(ctx, c.path); got != c.want || !ok {
+			t.Errorf("Place(%s) = %q, %v; want %q, true", c.path, got, ok, c.want)
+		}
+	}
+}

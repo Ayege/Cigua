@@ -92,6 +92,12 @@ run EVENT_NAME=pull_request BASE_SHA=$base IN_INPUTS_FROM_BASE=true
 want "true is the default written out" "$args" "ci . --sarif cigua.sarif --inputs-from $base"
 run EVENT_NAME=pull_request BASE_SHA=$base IN_INPUTS_FROM_BASE=false
 want "false turns it off" "$args/$gitlog" "ci . --sarif cigua.sarif/"
+run EVENT_NAME=pull_request_target BASE_SHA=$base
+want "pull_request_target, which runs the base's workflow, reads the gate files of the base too" "$args" "ci . --sarif cigua.sarif --inputs-from $base"
+run EVENT_NAME=pull_request_target BASE_SHA=$base IN_NEW_ONLY=true
+want "and new-only compares with the base there" "$args" "ci . --sarif cigua.sarif --new-since $base"
+run EVENT_NAME=pull_request_target
+want "a pull_request_target without a base commit fails closed" "$args/$exit_out" "(not run)/2"
 run EVENT_NAME=push BASE_SHA=$base
 want "a push has no base: nothing is passed" "$args/$gitlog" "ci . --sarif cigua.sarif/"
 run EVENT_NAME=schedule

@@ -177,7 +177,7 @@ func validateException(e Exception, cat *domain.Catalog, today time.Time) error 
 		return err
 	}
 	if e.Fingerprint != "" && !fingerprintForm.MatchString(e.Fingerprint) {
-		return fmt.Errorf("fingerprint must be the 32 lowercase hex digits that cigua scan prints in its JSON and that cigua baseline writes")
+		return fmt.Errorf("fingerprint must be the 32 lowercase hex digits that cigua baseline writes and SARIF carries under partialFingerprints cigua/fingerprint/v1")
 	}
 	for name, v := range map[string]string{"reason": e.Reason, "owner": e.Owner, "expires": e.Expires} {
 		if strings.TrimSpace(v) == "" {

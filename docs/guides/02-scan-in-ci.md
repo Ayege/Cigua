@@ -443,8 +443,8 @@ Pin both actions to a full commit SHA, not a tag. The action's inputs:
 | `baseline` | none | Baseline file written by `cigua baseline` ([step 10](#10-turn-the-gate-on-in-an-existing-repository)) |
 | `exceptions` | none | Exceptions file (YAML) with a reason, an owner and an expiry date for each |
 | `new-since` | none | Git revision: fail only on findings that the tree at that revision did not have |
-| `new-only` | `"false"` | On `pull_request` events, set `new-since` to the base commit and fetch it |
-| `inputs-from-base` | `"true"` | On `pull_request` events with no `new-since` or `new-only`, read the baseline, exceptions, profile, plugins file and policy inside the repository as of the base commit (`--inputs-from`), and subtract no findings |
+| `new-only` | `"false"` | On `pull_request` and `pull_request_target` events, set `new-since` to the base commit and fetch it |
+| `inputs-from-base` | `"true"` | On `pull_request` and `pull_request_target` events with no `new-since` or `new-only`, read the baseline, exceptions, profile, plugins file and policy inside the repository as of the base commit (`--inputs-from`), and subtract no findings |
 | `sarif` | `cigua.sarif` | SARIF output path |
 | `upload-sarif` | `"true"` | Upload SARIF to code scanning (needs `security-events: write`) |
 | `intel` | `"false"` | Also check AI packages and MCP servers against OSV advisories. Sends package names and versions only. See [Inventory and posture](06-inventory-and-posture.md) |
@@ -593,7 +593,8 @@ exceptions:
 under the top folder of the git repository (relative to the scanned folder
 outside a git work tree; no `*`, no `..`, not absolute), and `reason`, `owner` and
 `expires` are all required. An optional `fingerprint` narrows the exception to
-one finding. When the scan started elsewhere than at the top, the line that
+one finding: the value `cigua baseline` writes, or the SARIF result's
+`partialFingerprints["cigua/fingerprint/v1"]`. When the scan started elsewhere than at the top, the line that
 names a finding adds the name to write: `at AGENTS.md (agent-config) [path
 services/a/AGENTS.md]`. A file that breaks a rule is refused with exit code `2` and the
 entry named.
@@ -680,14 +681,23 @@ to know:
 - **The workflow file is the change's too.** On `pull_request` GitHub runs
   the workflow as the pull request has it, so the pull request can drop
   `new-only`, or the step. Protect `.github/workflows/` with CODEOWNERS and
-  a required review, or require the workflow by a ruleset.
+  a required review, or require the workflow by a ruleset. On
+  `pull_request_target` GitHub runs the base branch's workflow, and the action
+  treats it as a pull request (`new-only`, `inputs-from-base`); there, check
+  out the pull request's merge commit (`refs/pull/N/merge`), so that a finding
+  the base removed after the pull request branched off is not taken for new.
+- **Submodules** are not in the tree that `git archive` writes, so under
+  `--new-since` from the superproject a finding in a checked-out submodule
+  counts as new; accept it with a baseline. A submodule's files are named
+  under the superproject (`libs/a/x.pkl`).
 - **Files in Git LFS** are read at `REF` through the LFS filter when git-lfs
   is set up (`git archive` runs the repository's filters), and as pointer
   files when it is not, so their findings count as new. Either way is the
   safe side; a required filter that fails (git-lfs marks its filter
   required) stops the scan (exit 2).
 
-In GitHub Actions, set `new-only: true`. On `pull_request` events the action
+In GitHub Actions, set `new-only: true`. On `pull_request` (and
+`pull_request_target`) events the action
 fetches the base commit (`actions/checkout` fetches one commit only) and sets
 `new-since` to it; on a push it scans everything:
 
@@ -717,7 +727,7 @@ it; giving both with revisions that name different commits is a usage error
 cigua ci . --baseline .cigua/baseline.json --inputs-from main
 ```
 
-On `pull_request` events the action does this by itself (`inputs-from-base`,
+On `pull_request` and `pull_request_target` events the action does this by itself (`inputs-from-base`,
 on by default) when neither `new-since` nor `new-only` sets a revision. One
 consequence: the pull request that first adds the baseline or exceptions file
 is judged without it, and fails on the findings it was written for. Adopt the

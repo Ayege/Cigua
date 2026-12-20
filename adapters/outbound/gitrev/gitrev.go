@@ -38,10 +38,18 @@ func Open(ctx context.Context, dir string) (*Repo, error) {
 }
 
 // Place is where the scanned path p lies under the top of the git repository
-// that holds it: the folder of p, or p itself when it is a folder, relative to
-// the top with forward slashes, and "" at the top. ok is false when p is not
+// that holds it (of the outermost one, for a submodule): the folder of p, or p
+// itself when it is a folder, relative to the top with forward slashes, and ""
+// at the top. ok is false when p is not
 // inside a git work tree, or git cannot say, and the caller then names files
 // relative to the path as before.
+//
+// A folder in which git fails does not end the search: the folders above it
+// are asked in turn. The change under review can lay out a scanned folder as
+// a bare repository (HEAD, objects/, refs/), where git refuses to run; were
+// that taken for "outside a repository", the files below it would be named
+// relative to it, and a file at services/a/services/b/m.pkl would take the
+// name, and the exception, of services/b/m.pkl.
 func Place(ctx context.Context, p string) (prefix string, ok bool) {
 	dir := p
 	if st, err := os.Stat(p); err != nil {
@@ -49,18 +57,44 @@ func Place(ctx context.Context, p string) (prefix string, ok bool) {
 	} else if !st.IsDir() {
 		dir = filepath.Dir(p)
 	}
-	repo, err := Open(ctx, dir)
+	at, err := filepath.Abs(dir)
 	if err != nil {
 		return "", false
 	}
-	rel, inside := repo.Rel(dir)
-	if !inside {
-		return "", false
+	for {
+		if repo, err := Open(ctx, at); err == nil {
+			if rel, inside := repo.superproject(ctx).Rel(dir); inside {
+				if rel == "." {
+					rel = ""
+				}
+				return rel, true
+			}
+		}
+		up := filepath.Dir(at)
+		if up == at {
+			return "", false
+		}
+		at = up
 	}
-	if rel == "." {
-		rel = ""
+}
+
+// superproject is the outermost repository that holds r as a submodule, or r
+// when it is none. Two submodules scanned as two roots would otherwise name
+// their files from their own tops, and libs/a/x.pkl and libs/b/x.pkl would
+// both be x.pkl.
+func (r *Repo) superproject(ctx context.Context) *Repo {
+	for range 40 {
+		out, err := run(ctx, r.Top, "rev-parse", "--show-superproject-working-tree")
+		top := strings.TrimSpace(string(out))
+		if err != nil || top == "" {
+			break
+		}
+		if real, err := filepath.EvalSymlinks(top); err == nil {
+			top = real
+		}
+		r = &Repo{Top: top}
 	}
-	return rel, true
+	return r
 }
 
 // Resolve returns the full hash of the commit rev names. A rev that git
@@ -299,7 +333,9 @@ func writeFile(target string, r io.Reader) error {
 }
 
 func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...) // #nosec G204 -- fixed program; revisions are checked by Resolve before they reach it
+	// A folder of the change under review laid out as a bare repository is
+	// never taken for one, so git reads no configuration from it.
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "safe.bareRepository=explicit", "-C", dir}, args...)...) // #nosec G204 -- fixed program; revisions are checked by Resolve before they reach it
 	// Prompts are off and the repository is not locked for optional work, so
 	// a scan never waits on, or writes to, the repository.
 	// Paths are literal, so a folder called ":(exclude)x" or "[ab]" is that

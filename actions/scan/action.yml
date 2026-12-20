@@ -49,13 +49,15 @@ inputs:
     default: ""
   new-only:
     description: >-
-      On pull_request events, set new-since to the pull request's base commit
-      and fetch it (actions/checkout fetches one commit). Ignored on other
-      events, which scan in full. An explicit new-since wins
+      On pull_request and pull_request_target events, set new-since to the
+      pull request's base commit and fetch it (actions/checkout fetches one
+      commit). Ignored on other events, which scan in full. An explicit
+      new-since wins
     default: "false"
   inputs-from-base:
     description: >-
-      On pull_request events, when neither new-since nor new-only sets a
+      On pull_request and pull_request_target events, when neither new-since
+      nor new-only sets a
       revision, read the profile, baseline, exceptions, plugins file and
       policy inside the repository as of the pull request's base commit, so a
       pull request cannot add or edit the files that accept its own findings

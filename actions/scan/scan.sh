@@ -18,12 +18,18 @@ args=(ci "$IN_PATH" --sarif "$IN_SARIF")
 [ -n "${IN_BASELINE:-}" ] && args+=(--baseline "$IN_BASELINE")
 [ -n "${IN_EXCEPTIONS:-}" ] && args+=(--exceptions "$IN_EXCEPTIONS")
 
+# A pull request is a pull_request or a pull_request_target event. The second
+# runs the base's workflow, so it is the one where the pull request cannot
+# turn these checks off: a workflow that checks out the pull request's head
+# there must still read the gate's files from the base.
+is_pr() { case ${EVENT_NAME:-} in pull_request | pull_request_target) return 0 ;; esac; return 1; }
+
 # new-only compares a pull request with the commit it is based on. An explicit
 # new-since wins, and new-only does nothing on other events: a push or a
 # schedule has no base, and is scanned in full.
 since=${IN_NEW_SINCE:-}
 if [ -z "$since" ] && [ "${IN_NEW_ONLY:-}" = "true" ]; then
-  if [ "${EVENT_NAME:-}" = "pull_request" ]; then
+  if is_pr; then
     since=${BASE_SHA:-}
     [ -n "$since" ] || { echo "new-only: the pull request has no base commit" >&2; finish 2; }
   else
@@ -36,7 +42,7 @@ fi
 # profile, plugins file and policy that the pull request adds or edits would
 # otherwise let its own findings through. No finding is subtracted.
 inputs=""
-if [ -z "$since" ] && [ "${IN_INPUTS_FROM_BASE:-true}" = "true" ] && [ "${EVENT_NAME:-}" = "pull_request" ]; then
+if [ -z "$since" ] && [ "${IN_INPUTS_FROM_BASE:-true}" = "true" ] && is_pr; then
   inputs=${BASE_SHA:-}
   [ -n "$inputs" ] || { echo "inputs-from-base: the pull request has no base commit" >&2; finish 2; }
 fi

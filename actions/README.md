@@ -33,7 +33,7 @@ servers in the path (names and versions only are sent) and runs
 `baseline` and `exceptions` let a repository that already has findings turn
 the gate on; `new-since` (a git revision) fails only on findings that the tree
 at that revision did not have; `new-only: true` sets `new-since` to the base
-commit on `pull_request` events, fetching it first because `actions/checkout`
+commit on `pull_request` and `pull_request_target` events, fetching it first because `actions/checkout`
 fetches one commit, and scans everything on other events. With either, the
 baseline, the exceptions, the profile, the plugins file and the policy that lie
 inside the repository are read as of the base commit, so a pull request cannot

@@ -33,7 +33,11 @@ same commit, an entry that accepts it. Any design has to answer that first.
    under `--new-since` a pull request that added the key to `services/b`
    passed on the base's exception for `services/a`. The command line wiring
    asks git where the scanned folder lies (`gitrev.Place`: the folder, or the
-   file's folder for a file root such as `models/x.pkl`) and passes it as
+   file's folder for a file root such as `models/x.pkl`; where git fails, the
+   folders above are asked in turn, and git runs with
+   `safe.bareRepository=explicit`, so a scanned folder that the change lays
+   out as a bare repository neither stops the search, which would name its
+   files relative to it, nor gives git its configuration) and passes it as
    `ScanTarget.PathPrefix`, with the working directory (`ScanTarget.Cwd`),
    which a scan of a folder above it needs, since scanners name files below
    the working directory relative to it and the others absolutely; core runs no
@@ -123,13 +127,17 @@ same commit, an entry that accepts it. Any design has to answer that first.
 8. **Surfaces.** `cigua ci` and `cigua scan` take the four flags
    (`--baseline`, `--exceptions`, `--new-since`, `--inputs-from`), so the
    pre-commit hook takes them as `args`. The GitHub Action has the inputs
-   `baseline`, `exceptions`, `new-since`, `new-only` and `inputs-from-base`; on `pull_request`,
+   `baseline`, `exceptions`, `new-since`, `new-only` and `inputs-from-base`; on `pull_request`
+   and `pull_request_target`,
    `new-only: true` fetches the base commit (`git fetch --no-tags --depth=1
    origin SHA`) and passes it as `new-since`. `inputs-from-base` (default
-   `"true"`) passes the base commit as `--inputs-from` on `pull_request` when
+   `"true"`) passes the base commit as `--inputs-from` on those events when
    neither `new-since` nor `new-only` set a revision, so a workflow that sets
    only `baseline: .cigua/baseline.json` is not open to a pull request that
-   adds its own entry; on other events it does nothing. Attestation and admission take
+   adds its own entry; on other events it does nothing. `pull_request_target`
+   counts as a pull request because it runs the base's workflow: a workflow
+   there that checks out the pull request's code is the one the pull request
+   cannot edit, and it would otherwise read the pull request's own baseline. Attestation and admission take
    none of them: a signed scan result stays a statement about the artifact,
    not about what a team chose to accept.
 
@@ -164,6 +172,12 @@ same commit, an entry that accepts it. Any design has to answer that first.
   safe side). A required filter that fails (git-lfs marks its filter
   required) stops the scan. A baseline has no such
   problem, since it hashes the file as it is on disk.
+- **Submodules.** `git archive` does not include a submodule's files, so
+  under `--new-since` started in the superproject a finding in a checked-out
+  submodule counts as new (the safe side). Accept such findings with a
+  baseline, or start the scan inside the submodule, whose own revision is then
+  compared. A submodule's files are named under the superproject's top
+  (`libs/a/x.pkl`), whichever folder the scan starts from.
 - **A reworded message makes findings new again.** After upgrading a scanner
   whose wording changed, write the baseline again.
 - **The first pull request.** The change that adds the baseline file is
