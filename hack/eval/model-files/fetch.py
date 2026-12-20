@@ -244,8 +244,14 @@ def malicious(out: str, limit: int | None) -> None:
         raise SystemExit(f"this run does not count, because archives are missing: {missing}")
 
 
-def listing(pages: int):
-    url = "https://huggingface.co/api/models?sort=downloads&direction=-1&limit=1000&full=true"
+def address(repo: str, revision: str, path: str) -> str:
+    """Where a file of a model on Hugging Face is."""
+    quoted = "/".join(re.sub(r"[^\w.~+-]", lambda m: "".join(f"%{b:02X}" for b in m[0].encode()), p) for p in path.split("/"))
+    return f"https://huggingface.co/{repo}/resolve/{revision}/{quoted}"
+
+
+def listing(pages: int, query: str = ""):
+    url = "https://huggingface.co/api/models?sort=downloads&direction=-1&limit=1000&full=true" + query
     for _ in range(pages):
         head, _, body = curl(url, "-i", timeout=120).rpartition(b"\r\n\r\n")
         yield from json.loads(body)
@@ -268,8 +274,7 @@ def safe(out: str, used_files: list[str], limit: int | None) -> None:
 
     def fetch(job: tuple[str, str, str, str]) -> tuple[tuple[str, str, str, str], int, bytes]:
         _, repo, sha, path = job
-        quoted = "/".join(re.sub(r"[^\w.~+-]", lambda m: "".join(f"%{b:02X}" for b in m[0].encode()), p) for p in path.split("/"))
-        return job, *request(f"https://huggingface.co/{repo}/resolve/{sha}/{quoted}", "--max-filesize", str(MAX_FILE), timeout=90)
+        return job, *request(address(repo, sha, path), "--max-filesize", str(MAX_FILE), timeout=90)
 
     jobs = [(kind, m["id"], m.get("sha") or "main", f) for m in listing(1 if limit else 8)
             if m["id"] not in used and not m.get("gated") for kind, f in wanted(m)]

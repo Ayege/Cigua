@@ -6,6 +6,7 @@ import contextlib
 import io
 import os
 import pickle
+import struct
 import sys
 import tarfile
 import tempfile
@@ -16,6 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fetch  # noqa: E402
+import round2  # noqa: E402
 import score  # noqa: E402
 import tables  # noqa: E402
 
@@ -209,6 +211,72 @@ class Tables(unittest.TestCase):
         self.assertEqual(tables.wilson(0, 0), "0 of 0")
         self.assertAlmostEqual(tables.mcnemar(0, 6), 0.03125)
         self.assertEqual(tables.mcnemar(0, 0), 1.0)
+
+
+
+def gguf(order: str, *entries: tuple[str, bytes]) -> bytes:
+    """A GGUF file: entries are (key, type and value)."""
+    text = lambda s: struct.pack(order + "Q", len(s)) + s.encode()  # noqa: E731
+    return b"GGUF" + struct.pack(order + "IQQ", 3, 0, len(entries)) + b"".join(text(k) + v for k, v in entries)
+
+
+def text_value(order: str, s: str) -> bytes:
+    return struct.pack(order + "IQ", 8, len(s)) + s.encode()
+
+
+class Round2(unittest.TestCase):
+    def test_gguf_templates(self):
+        for order in "<>":
+            data = gguf(order, ("a", struct.pack(order + "II", 4, 7)), ("t", struct.pack(order + "IIQ", 9, 8, 2) + 2 * struct.pack(order + "Qc", 1, b"x")),
+                        ("n", struct.pack(order + "IIQ", 9, 5, 3) + bytes(12)), ("tokenizer.chat_template", text_value(order, "{{ a }}")),
+                        ("tokenizer.chat_template.tool", text_value(order, "{{ b }}")))
+            self.assertEqual(round2.gguf_templates(data + b"tensors"), (["{{ a }}", "{{ b }}"], len(data)))
+            for cut in (3, 20, 30, len(data) - 1):
+                with self.assertRaises(ValueError):
+                    round2.gguf_templates(data[:cut])
+
+    def test_config_templates(self):
+        for found, want in (('"x"', ["x"]), ('[{"name": "a", "template": "x"}, 1]', ["x"]), ('{"a": "x", "b": "y"}', ["x", "y"]), ("null", [])):
+            self.assertEqual(round2.config_templates(b'{"chat_template": %s}' % found.encode()), want)
+        for data in (b"{", b"[]", b"\xff"):
+            self.assertEqual(round2.config_templates(data), [])
+
+    def test_picks_in_order_and_by_rank(self):
+        models = [{"id": i, "sha": "1", "siblings": [{"rfilename": f} for f in files], **more} for i, files, more in (
+            ("a", ["tokenizer_config.json", "x.pt"], {}), ("used", ["x.pt"], {}), ("gated", ["x.pt"], {"gated": "auto"}),
+            ("b", ["tokenizer_config.json", "chat_template.jinja", "z.pt", "y.pt", "x.pt", "m.onnx"], {}))]
+        self.assertEqual([(k, r, p) for k, r, _, p in round2.picks(models, {"used"}, 2)],
+                         [("template", "a", "tokenizer_config.json"), ("template", "b", "chat_template.jinja"), ("pickle", "b", "x.pt"),
+                          ("pickle", "b", "y.pt"), ("format", "b", "m.onnx")])
+
+    def test_a_template_counts_once(self):
+        body = {"1": b"{{ a }}", "2": b"{{ a }}\n", "3": b"{{ seen }}", "4": b"", "5": b"{{ c }}", "6": b"{{ d }}"}
+        jobs = [("template", r, "s", "chat_template.jinja") for r in body] + [("gguf", "g", "s", "m.gguf"), ("gguf", "h", "s", "m.gguf")]
+        body |= {"g": gguf("<", ("tokenizer.chat_template", text_value("<", "{{ g }}"))) + bytes(3 << 20), "h": b"GGUF" + bytes(30)}
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.object(fetch, "request", lambda url, *a, **k: (0, body[url.split("/")[3]])):
+            store = fetch.Store(os.path.join(d, "out"))
+            round2.collect(store, jobs, {round2.digest("{{ seen }}")}, {"template": 2, "gguf": 5})
+            self.assertEqual([r[2] for r in store.rows], ["1", "5", "g"])
+            self.assertLess(store.rows[2][5], 2 << 20, "the file after its metadata is cut")
+            self.assertEqual({(s, why) for s, _, why in store.skipped},
+                             {("2", "template seen before"), ("3", "template seen before"), ("4", "empty"), ("h", "no template")})
+
+    def test_tables_leave_out_what_was_seen(self):
+        head = "group dir source revision path bytes sha256 named pickle cigua".split()
+        rows = [("pickle", "0", "a", "s", "x.pt", "1", "a" * 64, "", "yes", "flagged"), ("pickle", "1", "b", "s", "x.pt", "1", "b" * 64, "", "yes", "flagged"),
+                ("gguf", "2", "c", "s", "m.gguf", "1", "c" * 64, "", "no", "clean"), ("gguf", "3", "d", "s", "m.gguf", "1", "c" * 64, "", "no", "clean")]
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in (("safe.tsv", "\n".join("\t".join(r) for r in (head, *rows))), ("seen", f"x\t{'a' * 64}\n"),
+                               ("old.tsv", "group\tsource\npickle\tmodel/me/a\n"), ("list.txt", "me/b\tx\n")):
+                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                    f.write(text)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                round2.report(os.path.join(d, "safe.tsv"), [os.path.join(d, "seen")])
+            self.assertIn("HEADLINE. Safe files: 2\n  cigua      flagged 1 of 2", out.getvalue())
+            self.assertIn("cigua flagged: b x.pt", out.getvalue())
+            self.assertLessEqual({"me/a", "me/b"}, round2.repositories([os.path.join(d, "old.tsv"), os.path.join(d, "list.txt")]))
 
 
 if __name__ == "__main__":

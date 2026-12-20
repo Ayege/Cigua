@@ -1,0 +1,86 @@
+# Fresh-file test, second round: safe files
+
+Written before the files were downloaded. The first round
+([protocol](PROTOCOL.md), [report](../../../bench/reports/2026-12-20-fresh-model-files.md))
+found that Cigua fails 8 of 245 safe pickles and 14 of 58 safe GGUF files.
+Cigua was then changed on those files, so they cannot show whether it raises
+fewer false alarms on others. This round answers that, once, on files nobody
+has looked at. It holds no malicious files, so it says nothing about what
+Cigua catches: that number stays the one of the first round.
+
+## The number to quote
+
+**Safe files flagged**, of all safe files of this round, each content once.
+`round2.py tables` prints it under HEADLINE, with a Wilson 95% interval. The
+same for the files that hold a pickle and for those that hold a chat template
+are given beside it. The target in the backlog is at most 1 in 100.
+
+## Rules
+
+1. The scanner is frozen first: commit `SCANNER_COMMIT`,
+   `plugins/pickle-scanner/scanner.py` with SHA-256
+   `SCANNER_SHA256`.
+2. The files are scored one time, and the result is published whatever it is.
+3. Nothing is changed in the scanner between the freeze and the report. A
+   false alarm found here is fixed afterwards, and the report says so beside
+   the unchanged number.
+4. These files are then known files.
+
+What may be repeated or corrected is what the first protocol allows: a run
+that stops for a reason outside the scanners, and a fault in the scripts.
+
+## Files
+
+Files of models on Hugging Face in order of downloads, without gated models
+and without every repository a file was taken from before (the first round and
+the comparison of 2026-12-19). Nothing is ever loaded, and each file lies
+alone in a directory.
+
+| Kind | Taken from | At most |
+|---|---|---|
+| Files with the extension of a pickle, two of a model, 250 `training_args.bin` | models after the first 8,000, up to 40,000 | 700 |
+| ONNX, HDF5, Keras, TensorFlow and TFLite files, one of a model | the same | 100 |
+| `chat_template.jinja`, or else `tokenizer_config.json` with a template in it | the first 40,000 models | 200 |
+| GGUF files, the first by name of a model | the first 5,000 models that have one | 150 |
+
+The first round used up the small pickles of the first 8,000 models, so this
+one goes on from there. Less popular models are less sure to be safe. Files
+are up to 10 MB. Of a GGUF file the first 10 MB are fetched, and what is kept
+is its metadata and 1 MB after it; a file whose metadata is longer is left
+out.
+
+Templates and GGUF files count only when they hold a chat template whose text
+was not seen before: not in the first round, not in the scanner's tests, not
+among the templates the reader was developed on (`seen-templates.sha256`), and
+not in an earlier file of this round. Most models copy the template of
+another, and a copy says nothing new.
+
+Every flagged file is read by hand. When it holds an attack, the report says
+so and gives a second number without it. The first one stays the number to
+quote.
+
+## Scanners
+
+Cigua, picklescan 1.0.5 and modelscan 0.8.8, run by `score.py` with the
+commands and the meaning of "flagged" that the first protocol gives.
+picklescan and modelscan do not read chat templates or GGUF files, so their
+answer on those files is no measure of them.
+
+## Known limits
+
+- Safe is an assumption: these files are widely downloaded, and nobody checked
+  them.
+- A template is scanned without the tokenizer file that lies beside it, so the
+  scanner does not know the special tokens. It is stricter then.
+- Files over 10 MB are not in the set, GGUF files apart.
+- The person who runs the test also wrote the scanner.
+
+## Commands
+
+```sh
+python3 -I round2.py fetch FILES seen-templates.sha256 \
+  ../../../bench/reports/2026-12-20-fresh-model-files/safe.tsv \
+  ../../../bench/reports/2026-12-19-outside-files-popular.tsv seen-repositories.txt
+python3 -I score.py FILES round2.tsv --cigua BIN --picklescan CMD --modelscan CMD
+python3 -I round2.py tables round2.tsv seen.sha256 ../../../bench/reports/2026-12-20-fresh-model-files/safe.tsv
+```
