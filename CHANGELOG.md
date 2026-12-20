@@ -5,6 +5,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (model-file scanner: the reader of chat templates rewritten, 2026-12-20)
+
+- **GGUF files of current models pass** (B664). 14 of the 58 safe GGUF files of the fresh-file test failed the gate, every build of DeepSeek V4.1 Flash among them, because the reader of chat templates gave up on them. All 58 pass now, as do 37 published templates read one by one, of which 7 failed before. These files led to the change, so this is not a score.
+- **Templates that hid a blocked name from the scanner are reported.** The old reader followed a template statement by statement and let pass what it did not follow. Of 258 test templates that reach `__globals__` or `__class__` in real Jinja it reported 70 as clean, for example a name printed by a macro and passed through `|int(default)`, `|map(attribute=...)` or a dict's keys. The new one follows the template's own text wherever it goes, without regard to order or scope, and fails closed where it loses it. A template that keeps text and an index under one name can now be reported high though it is harmless.
+- **Severity.** A name the reader works out is critical; one it can only suspect is high. Some shapes changed sides, 9 down and 8 up of 138 in the tests. Both fail the default gate.
+- **A template could stop the scan**: `{{ 'a'|join(1) }}` raised an error in the scanner, and the other files of the directory got no finding (the gate failed, as it does when a scanner fails). Any error on one file is now a "not scanned" finding on that file, and the rest is scanned.
+
+### Fixed (model-file scanner: structure checks skipped by a file's first bytes, 2026-12-20)
+
+- A `keras_metadata.pb`, `saved_model.pb` or JSON file whose first bytes looked like a pickle, an archive or a compressed stream was read only as that, so a Keras Lambda layer or a `WriteFile` operation in it was not reported. These checks now read every file and archive member, whatever it starts with. An HDF5 file behind a user block and JSON in UTF-16 or UTF-32 are read too.
+
 ### Fixed (inventory: an OpenTelemetry Collector configuration is no MCP configuration, 2026-12-20)
 
 - A Collector extension with an `endpoint`, such as `health_check`, was listed as an MCP server in the inventory, the AI-BOM and the posture input, because goose keeps its servers under the same `extensions` key (B661). The reader that the inventory and the agent-config scanner share now takes that key as goose's only when an entry with an address has a `type`, or has the address under another key than `endpoint`. So the scanner no longer reports the plaintext address of such an extension, and no longer looks for a token in one: a Collector file is not an agent configuration.

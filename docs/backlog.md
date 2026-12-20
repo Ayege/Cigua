@@ -117,8 +117,8 @@ that is not yet shown.
 - [ ] **At most 1 in 100 safe files fails the gate.** Not reached. On files
   Cigua was not developed on, 8 of 245 safe pickles (3.3%) and 14 of 58 safe GGUF
   files fail ([report](../bench/reports/2026-12-20-fresh-model-files.md),
-  2026-12-20). B663 and B665, the causes in the pickles, are closed. Close
-  B664, then measure on safe files not used before. On 2026-12-19 it looked done, on the files the fixes were made for:
+  2026-12-20). The causes are fixed and all of them pass now; measure on
+  safe files not used before. On 2026-12-19 it looked done, on the files the fixes were made for:
   1 of 230 (0.4%), the file picklescan and modelscan flag too. The scanner
   follows `torch.storage._load_from_bytes` into a bytes literal and reads
   it as `torch.load` does; it stays critical on anything it cannot follow.
@@ -344,7 +344,7 @@ frozen with a reviewer from outside.
 *Also in this track,* each under its own item: a detector and one or two
 paid guards with a free tier on the same tasks, where their terms allow
 publishing; one run on CaMeL's terms; a second benchmark; fresh sealed
-samples for the model scanner after B664, and for skills and MCP
+samples for the model scanner, and for skills and MCP
 configurations, whose present scores are tuned; Cisco's skill-scanner run
 as a plugin; the scoring flaw of AgentDojo and the scanner bypasses
 reported upstream; one person outside who reruns a table.
@@ -515,7 +515,7 @@ whole suite runs in CI on every push, and here before a push.
 **Batches**, three or four rows per prompt with a high row, six without. The
 first four are the [focus](#focus-four-areas-2026-12-19):
 
-1. Scanning: B664, B378, B514.
+1. Scanning: B378, B514.
 2. Agent flow control: B643, B644.
 3. One policy: B447.
 4. Inventory: B379.
@@ -761,7 +761,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 |---|---|---|---|---|
 | B378 | low | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |
 | B379 | low | Inventory cost on large dependency trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s) | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only |
-| B664 | high | GGUF files of current models fail the gate | 14 of 58 GGUF files of popular models are flagged because the template reader gives up, every build of DeepSeek V4.1 Flash among them ([report](../bench/reports/2026-12-20-fresh-model-files.md)). None holds an escape. Three causes: 10 templates look a label up in a table they define, with a key the reader takes for text built from literals; 3 files name their second template in a list, `tokenizer.chat_templates`, and the 64 KB after that list are read as template code; 1 template (Kimi K3, 24,696 bytes) uses up the reader's 1,000,000 tokens through macros that call each other | Follow which keys of a table hold built text; take the end of a list key from the metadata, and read the strings it holds; leave the token limit, which fails closed. Keep every escape of the test suite reported. Test: the template shapes of the 14 files, and an escape in the same shapes |
 | B514 | low | The Betterleaks wrapper is tested only against a fixture | `testdata/betterleaks-1.10.1.json` was built from upstream source at the tag; running the real binary was not possible in the block, so a report change in a patch release would show only at runtime | Add a `RealBetterleaksTest` like `RealPicklescanTest`, with fake credentials generated at test time, in CI |
 
 ### Continuous learning (Phase 12)
