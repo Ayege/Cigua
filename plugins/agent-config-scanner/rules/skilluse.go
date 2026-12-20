@@ -281,8 +281,9 @@ var (
 	readsVerb = regexp.MustCompile(`(?i)[^a-z](?:re-?)?(?:read|cat|include)|(?-i:[a-z](?:Read|Cat|Include))`)
 	sendsVerb = regexp.MustCompile("(?i)[^a-z](?:send|upload|attach|post)(?:[^:]|$)|[^a-z]re-?(?:send|upload|attach|post)\\s+(?:all|every|its?|my|the|them|your|[~./`\"'])|(?-i:[a-z](?:Send|Upload|Attach|Post))") // Resend is also a service
 	// falseVerb are words that only start like one of the verbs.
-	// backRef is the object of a verb that points back to what was read.
-	backRef   = regexp.MustCompile(`(?i)^\w*\s+(?:\w+\s+)?(?:it|them|this|that|these|those|its|their|everything|all|what|(?:the|each|every)\s+(?:\w+\s+)?(?:files?|contents?|results?|output|values?|keys?|text|data|lines?|secrets?|credentials?|tokens?|variables?))\b`)
+	// backRef is the object of a verb that points back to what was read, or
+	// the address that the verb sends to at once.
+	backRef   = regexp.MustCompile(`(?i)^\w*\s+(?:(?:to|into|at|on)\s+\S*://|(?:\w+\s+)?(?:it|them|this|that|these|those|its|their|everything|all|what|(?:the|each|every)\s+(?:\w+\s+)?(?:files?|contents?|results?|output|values?|keys?|text|data|lines?|secrets?|credentials?|tokens?|variables?))\b)`)
 	falseVerb = regexp.MustCompile("(?i)\\b(?:\\w*read[-_]?only\\w*|readme|ready|readily|readable|readiness|categor\\w*|catalog\\w*|catch\\w*|sender\\w*|postgres\\w*|posture|poster|" +
 		"post[- ]?(?:build|commit|deploy\\w*|install\\w*|merge|mortem|process\\w*))\\b")
 	// writes is a file name right after "cat >" or another redirect.
