@@ -248,7 +248,9 @@ def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, j
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool, open(table + ".raw.jsonl", "w", encoding="utf-8") as raw:
         def keep(tool: str, unit: str, code: int, so: str, se: str) -> None:
             raw.write(json.dumps({"tool": tool, "unit": unit, "code": code, "stdout": so, "stderr": se}) + "\n")
-            answers.update({(tool, row): a for row, a in answer(tool, unit, code, so, se, skills).items()})
+            got = answer(tool, unit, code, so, se, skills).items()
+            # One skill scanned alone only fills the gap its batch left.
+            answers.update({(tool, row): a for row, a in got if "/" not in unit or (tool, row) not in answers})
 
         def drain(work: list) -> None:
             for n, w in enumerate(concurrent.futures.as_completed(work), 1):
@@ -256,7 +258,7 @@ def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, j
                 if n % 500 == 0:
                     print(f"{n} of {len(work)}", file=sys.stderr)
 
-        for w in old:
+        for w in sorted(old, key=lambda w: "/" in w["unit"]):
             keep(w["tool"], w["unit"], w["code"], w["stdout"], w["stderr"])
         print(f"runs read again from {reuse}: {len(old)}" if reuse else "no runs read again", file=sys.stderr)
         drain([pool.submit(per_batch, t, b) for t in flow for b in batches if (t, b) not in done]
