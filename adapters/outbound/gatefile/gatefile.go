@@ -47,7 +47,10 @@ func ParseBaseline(data []byte) ([]app.BaselineEntry, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&f); err != nil {
-		return nil, fmt.Errorf("baseline: %w", err)
+		if startsWith(data, '[') {
+			return nil, errors.New("baseline: the file is a bare JSON list; " + baselineForm)
+		}
+		return nil, fmt.Errorf("baseline: %w; %s", err, baselineForm)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return nil, errors.New("baseline: data after the JSON document")
@@ -85,6 +88,19 @@ func MarshalBaseline(entries []app.BaselineEntry) ([]byte, error) {
 	return append(b, '\n'), nil
 }
 
+// exceptionsForm says what an exceptions file looks like, for the errors of
+// one that does not.
+const exceptionsForm = "the file must have a top-level `exceptions:` key holding a list of entries, each with id, path, reason, owner and expires (docs/guides/02-scan-in-ci.md step 10, docs/adr/0076-ci-baseline-exceptions-new-only.md)"
+
+// baselineForm is the same for a baseline.
+const baselineForm = "the file must be a JSON object {\"version\": 1, \"findings\": [...]} as cigua baseline writes it; write it again with cigua baseline"
+
+// startsWith is whether the first byte of b that is not white space is c.
+func startsWith(b []byte, c byte) bool {
+	b = bytes.TrimSpace(b)
+	return len(b) > 0 && b[0] == c
+}
+
 // ParseExceptions reads an exceptions file and refuses it, naming the entry,
 // unless every entry is complete and valid on the day of the scan
 // (app.ValidateExceptions). Keys it does not know are refused too: a
@@ -94,7 +110,10 @@ func ParseExceptions(data []byte, cat *domain.Catalog, today time.Time) ([]app.E
 		Exceptions []app.Exception `json:"exceptions"`
 	}
 	if err := yaml.UnmarshalStrict(data, &f); err != nil {
-		return nil, fmt.Errorf("exceptions: %w", err)
+		if j, jerr := yaml.YAMLToJSON(data); jerr == nil && startsWith(j, '[') {
+			return nil, errors.New("exceptions: the file is a bare list; " + exceptionsForm)
+		}
+		return nil, fmt.Errorf("exceptions: %w; %s", err, exceptionsForm)
 	}
 	if err := app.ValidateExceptions(f.Exceptions, cat, today); err != nil {
 		return nil, err

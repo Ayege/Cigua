@@ -79,6 +79,37 @@ func TestParseExceptions(t *testing.T) {
 	}
 }
 
+// A file of the wrong shape is refused with what it should look like, not the
+// decoder's own message about Go types.
+func TestAFileOfTheWrongShapeSaysWhatItShouldLookLike(t *testing.T) {
+	const entry = "  - id: CG-SC-001\n    path: models/a.pkl\n    reason: vendor model\n    owner: ml\n    expires: 2027-03-01\n"
+	for name, in := range map[string]string{
+		"a bare list":                 "- id: CG-SC-001\n  path: models/a.pkl\n  reason: vendor model\n  owner: ml\n  expires: 2027-03-01\n",
+		"an indented bare list":       entry,
+		"a flow list":                 "[{id: CG-SC-001}]\n",
+		"a bare list under a comment": "# exceptions\n" + entry,
+	} {
+		_, err := ParseExceptions([]byte(in), catalog.Default(), today)
+		if err == nil || !strings.Contains(err.Error(), "bare list") || !strings.Contains(err.Error(), "`exceptions:`") ||
+			!strings.Contains(err.Error(), "id, path, reason, owner and expires") || !strings.Contains(err.Error(), "02-scan-in-ci") || strings.Contains(err.Error(), "Go value") {
+			t.Errorf("exceptions, %s: %v", name, err)
+		}
+	}
+	// Another wrong shape keeps the decoder's reason and gains the form.
+	if _, err := ParseExceptions([]byte("exceptions: x\n"), catalog.Default(), today); err == nil || !strings.Contains(err.Error(), "`exceptions:`") {
+		t.Errorf("a scalar under exceptions: %v", err)
+	}
+	for name, in := range map[string]string{"an empty list": "[]", "a list after white space": " \n[1]"} {
+		_, err := ParseBaseline([]byte(in))
+		if err == nil || !strings.Contains(err.Error(), "bare JSON list") || !strings.Contains(err.Error(), `"findings"`) || !strings.Contains(err.Error(), "cigua baseline") || strings.Contains(err.Error(), "Go value") {
+			t.Errorf("baseline, %s: %v", name, err)
+		}
+	}
+	if _, err := ParseBaseline([]byte(`"x"`)); err == nil || !strings.Contains(err.Error(), "cigua baseline") {
+		t.Errorf("baseline, a string: %v", err)
+	}
+}
+
 func TestSHA256AndCreated(t *testing.T) {
 	dir := t.TempDir()
 	f := filepath.Join(dir, "a")

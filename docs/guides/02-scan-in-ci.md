@@ -746,6 +746,7 @@ rm -rf /tmp/my-agent /tmp/legacy-agent
 | A custom rule never fires | Rules see the fields in step 5 only, not the message text. Print a finding's attributes with `cigua scan --format json` (look under `unmapped.cigua`) and unit-test the rule (step 6) |
 | pre-commit says ``Executable `cigua` not found`` | The hooks use `language: system`. Add Cigua's `bin/` (or a release) to `PATH` |
 | The hook passes but CI fails | They use different profiles. Pass the same `--profile` to both |
+| `exceptions: the file is a bare list`, or `baseline: the file is a bare JSON list`, exit code `2` | An exceptions file is a top-level `exceptions:` key holding the list, and a baseline is the object `cigua baseline` writes. Put the list under `exceptions:`, or write the baseline again |
 | Code scanning shows no results | The job needs `security-events: write`, and SARIF paths must be relative: scan `.` from the repository root |
 
 ## What you learned

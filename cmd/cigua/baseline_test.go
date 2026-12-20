@@ -362,3 +362,25 @@ func TestExceptionSuppressesInSARIF(t *testing.T) {
 		t.Errorf("suppressions: %+v\n%s", s, raw)
 	}
 }
+
+// A bare list, the shape that people write first, is refused with exit 2 and
+// the shape the file should have.
+func TestBareListFilesAreRefusedWithTheFormToWrite(t *testing.T) {
+	r := newGateRepo(t)
+	r.write(".cigua/exceptions.yaml", "- id: CG-SC-001\n  path: models/a.pkl\n  reason: vendor model\n  owner: ml\n  expires: "+inDays(30)+"\n")
+	r.write(".cigua/baseline.json", "[]\n")
+	for flag, want := range map[string][]string{
+		"--exceptions": {"exceptions.yaml: exceptions: the file is a bare list", "top-level `exceptions:` key", "id, path, reason, owner and expires", "02-scan-in-ci"},
+		"--baseline":   {"baseline.json: baseline: the file is a bare JSON list", `"findings"`, "cigua baseline"},
+	} {
+		code, out := r.ci(flag, ".cigua/"+map[string]string{"--exceptions": "exceptions.yaml", "--baseline": "baseline.json"}[flag])
+		if code != 2 || strings.Contains(out, "Go value") {
+			t.Errorf("%s: exit %d\n%s", flag, code, out)
+		}
+		for _, w := range want {
+			if !strings.Contains(out, w) {
+				t.Errorf("%s: no %q\n%s", flag, w, out)
+			}
+		}
+	}
+}
