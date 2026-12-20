@@ -65,12 +65,13 @@ order, and the rest stays out of the first screen of the README:
    flow-control rows.
 2. *One check for the whole AI project.* Model files, MCP configurations,
    agent skills and prompts in one pull-request check. Each piece is free
-   elsewhere; the combination is not. Proof still owed: one repository with
-   a bad pickle, a poisoned MCP configuration and a malicious skill caught
-   in one run, and the MCP and skill checks compared with one other scanner.
+   elsewhere; the combination is not. Shown: one run reports the three
+   kinds in one repository (`hack/e2e/offline-scan.sh`, in CI). Still weak:
+   the skill check beside Cisco's (5 of 24 against 21).
 3. *Scanning where hosted scanners cannot go:* private models, air-gapped
-   machines, company registries. Proof still owed: the scan run with the
-   network off, and against one private registry.
+   machines, company registries. Shown: the scan runs with the network
+   denied by the operating system (the same script). Proof still owed: a
+   model pulled from one private registry and scanned.
 
 Confirmed by the maintainer on 2026-12-19: the guard leads only if the live
 run shows it blocking something, and the tag may move later than the four

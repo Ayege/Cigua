@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (the scan with the network denied, 2026-12-20)
+
+- `hack/e2e/offline-scan.sh`, run in `shift-left-selftest.yml`: with the network denied by the operating system, one scan of the vulnerable example reports the model file (CG-SC-001), the MCP configuration (CG-SC-004) and the skill (CG-SC-006) and fails the gate, and the clean example passes.
+
 ### Changed (backlog holds open work only, 2026-12-20)
 
 - `docs/backlog.md` no longer keeps finished items: the 17 ticked items of its plans and the 81 "Closed on" paragraphs are removed (about 75 KB). A closed row is deleted and recorded here; git history holds the paragraphs. The file gains the evaluation track: what runs on the maintainer's machine, what on one rented GPU and how, and the test split last.
