@@ -37,7 +37,7 @@ In plain words:
 
 | Files | Why Cigua flags them | Flagged by the others |
 |---|---|---|
-| 3 `training_args.bin` | `getattr(IntervalStrategy, 'NO')`: PyTorch's pickle protocol 2 writes an enum member as a call to `getattr` | both |
+| 3 `training_args.bin` | enum members such as `IntervalStrategy.NO` and `IntervalStrategy.EPOCH`: PyTorch's pickle protocol 2 writes an enum member as a call to `getattr` | both |
 | 2 NVIDIA FP8 `modelopt_state.pth` | the dtype `torch.float8_e4m3fn` is not on the list of known safe names | no |
 | 1 quantized `.pth` | the constant `torch.per_tensor_affine`, the same | no |
 | 1 joblib `cr_gp.pkl` | `scipy.optimize._optimize.OptimizeResult`, a dict, the same | no |
@@ -46,8 +46,12 @@ In plain words:
 | 1 `original_header.bin` | the header of a 66 GB safetensors file without its tensors: the loader refuses it | not read |
 | 2 GGUF files | a chat template looks up a key it computes from the conversation (`languages[source_lang_code]`), which the reader does not follow, and in Jinja a key lookup can reach an attribute | not read |
 
-The first six rows are safe imports that are missing from a list. The last
-two rows are cases where the scanner refuses what it cannot read, by design.
+In the first four rows (seven files) the names are safe: the dtype, the
+constant and `OptimizeResult` are missing from the list of safe names, and
+the enum `getattr` is a form the list does not allow. `cr_gp.pkl` still fails
+once those are fixed, for what lies in the part of it Cigua could not read
+(below). The next two rows stay flagged on purpose (see What follows). The
+last two are cases where the scanner refuses what it cannot read, by design.
 
 ## Hugging Face's own verdict
 
@@ -82,15 +86,18 @@ with the scanner of that round.
   reports as Medium, below the gate; two are the enum `getattr` of
   `training_args.bin` that Cigua and the others flag too; one is a
   scikit-learn scaler saved with joblib, which holds scikit-learn, pandas and
-  NumPy classes only. It gives no reason per file to a reader who is not
+  NumPy classes and standard helpers (`_codecs.encode`, `builtins.slice`,
+  joblib's array wrapper) only. It gives no reason per file to a reader who is not
   logged in.
 - **Its `caution` level is common.** It marks more than half of the safe
   pickles of round 2 so, most of them `training_args.bin`.
 - **It has no answer for much of what was scored.** Of the 1,042 files of
-  round 2, 245 are in repositories it lists no scan for (the 799 above are the
-  files with an answer, each content once); of the first round's 56 malicious
-  repositories it can be compared on 38, the others being gone, changed or not
-  scanned.
+  round 2, 245 are in repositories it lists no scan for and 797 have an
+  answer. The table counts 799 because it takes each content once among the
+  files with an answer: two contents were first taken from a repository with
+  no scan and again from one with a scan (both clean for Cigua and the Hub).
+  Of the first round's 56 malicious repositories it can be compared on 38, the
+  others being gone, changed or not scanned.
 
 While the Hub's interface was tested, its answers on six repositories of the
 first round were seen before this rule was written; they are named in
@@ -98,9 +105,11 @@ ROUND-2.md.
 
 ## What the run found besides
 
-Cigua could not fully read 12 files: old-format PyTorch files and joblib files
-of scikit-learn scalers. It reported each as Medium ("could not be fully
-parsed"), so the gate passed. For old-format PyTorch files that is right:
+Cigua could not fully read 11 of the 1,042 files: three old-format PyTorch
+files and eight joblib files (scikit-learn scalers and logistic regressions,
+and the scikit-optimize file `cr_gp.pkl`). It reported ten of them as Medium
+("could not be fully parsed"), so the gate passed; `cr_gp.pkl` was flagged
+for a name read before it stopped. For old-format PyTorch files that is right:
 the loader also reads no further pickles after the raw data.
 
 For joblib files it is a hole. `joblib.load` reads a NumPy array's raw bytes
@@ -109,10 +118,13 @@ bytes, so code placed after the first array is never read. A file made for
 the test (an array, then a call to `eval("1+1")`) passed Cigua's gate, and
 `joblib.load` ran the call. picklescan 1.0.5 and modelscan 0.8.8 also miss
 it: both stop with a parse error, and modelscan reports "No issues found".
-The joblib file above, `cr_gp.pkl`, holds 5.9 MB after its first array that
-no scanner read. A look at its text shows scikit-optimize classes and
-`builtins.float`, and nothing that runs code. This is row B666, fixed after
-this report.
+`cr_gp.pkl` holds 5.9 MB after its first array that no scanner read. The
+scanner with B666 fixed reads it all: besides scikit-optimize classes and
+`builtins.float`, it imports `__main__.cr_fn` (kept as a value, never called),
+the `scipy.stats` classes `uniform_gen` and `rv_continuous_frozen`, and
+NumPy's random-state constructors. None of it is an attack. Cigua rates the
+first three High, so the file stays flagged after the fix of
+`OptimizeResult`. This is B666, fixed in the scanner after this report.
 
 ## How it was done, and what went differently
 
@@ -136,9 +148,10 @@ this report.
 
 - Safe is an assumption: these are files of public models, and only the
   flagged ones were read.
-- Less popular models than in the first round (ranks 8,000 to 40,000 by
-  downloads) are less sure to be safe, and also less like the files Cigua's
-  list was built from.
+- Less popular models than in the first round are less sure to be safe, and
+  also less like the files Cigua's list was built from. Pickles and the other
+  formats come from ranks 8,000 to 40,000 by downloads; templates from the
+  first 40,000; GGUF files from the first 5,000 models that have one.
 - A template is scanned without the tokenizer file beside it, which makes the
   scanner stricter.
 - The person who ran the test also wrote the scanner.

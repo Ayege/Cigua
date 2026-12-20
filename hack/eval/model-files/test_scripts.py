@@ -362,6 +362,70 @@ class HFStatus(unittest.TestCase):
             self.assertEqual(out.getvalue().splitlines()[1].split("\t")[-2:], ["flagged", "flagged"])
             self.assertEqual(asked, [f"{hf_status.API}/models/me/m?securityStatus=true"])
 
+    def run_add(self, answers: dict, rows: list[list[str]], files_dir: str | None = None) -> list[str]:
+        """The hf column that add writes for rows, with the Hub's answers made up."""
+        with tempfile.TemporaryDirectory() as d:
+            table = os.path.join(d, "t.tsv")
+            with open(table, "w", encoding="utf-8") as f:
+                print("group", "dir", "source", "revision", "path", "bytes", "sha256", "cigua", sep="\t", file=f)
+                for row in rows:
+                    print(*row, sep="\t", file=f)
+            out = io.StringIO()
+            with mock.patch.object(hf_status, "call", lambda url, *a: answers[url]), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                hf_status.add(table, files_dir)
+            return [line.split("\t")[-2] for line in out.getvalue().splitlines()[1:]]
+
+    def test_a_listing_the_hub_refuses_is_not_read_and_has_no_verdict(self):
+        rev, old, other = "b" * 40, "a" * 40, "c" * 40
+        status = (200, b'{"sha": "%s", "securityRepoStatus": {"scansDone": true, "filesWithIssues": [{"path": "x.bin", "level": "unsafe"}]}}' % rev.encode())
+        listed = (200, b'[{"type": "file", "path": "x.bin", "oid": "1"}]')
+        base = f"{hf_status.API}/models/me/m"
+        rows = [["pickle", "00000", "me/m", old, "x.bin", "1", "s", "flagged"],
+                ["pickle", "00001", "me/m", other, "x.bin", "1", "s", "flagged"]]
+        for refused, want in [(rev, ["not read", "not read"]), (old, ["not read", "flagged"])]:
+            with self.subTest(refused=refused):
+                answers = {f"{base}?securityStatus=true": status, **{f"{base}/paths-info/{r}": listed for r in (rev, old, other)}}
+                answers[f"{base}/paths-info/{refused}"] = (404, b'{"error": "not found"}')
+                self.assertEqual(self.run_add(answers, rows), want)
+        self.assertIn("not read", hf_status.NO_VERDICT)
+
+    def test_entries_without_an_id_are_not_the_same_file(self):
+        listed = {"securityRepoStatus": {"scansDone": True, "filesWithIssues": [{"path": "x.bin", "level": "unsafe"}]}}
+        self.assertEqual(hf_status.verdict(self.ROW, listed, {"path": "x.bin"}, {"path": "x.bin"}, None), ("changed", "changed"))
+
+    def test_an_archive_row_is_compared_by_the_bytes_kept(self):
+        rev = "b" * 40
+        base = f"{hf_status.API}/models/me/m"
+        answers = {
+            f"{base}?securityStatus=true":
+                (200, b'{"sha": "%s", "securityRepoStatus": {"scansDone": true, "filesWithIssues": [{"path": "x.bin", "level": "unsafe"}]}}' % rev.encode()),
+            f"{base}/paths-info/{rev}": (200, b'[{"type": "file", "path": "x.bin", "oid": "%s"}]' % hf_status.blob(b"bytes").encode()),
+        }
+        row = ["pickle", "00000", "me/m", "zenodo:1", "x.bin", "5", "s", "flagged"]
+        for kept, want in [(b"bytes", "flagged"), (b"other", "changed"), (None, "changed")]:
+            with self.subTest(kept=kept), tempfile.TemporaryDirectory() as files_dir:
+                if kept is not None:
+                    os.makedirs(os.path.join(files_dir, "pickle", "00000"))
+                    with open(os.path.join(files_dir, "pickle", "00000", "x.bin"), "wb") as f:
+                        f.write(kept)
+                self.assertEqual(self.run_add(answers, [row], files_dir), [want])
+
+    def test_call_waits_on_a_busy_hub_and_stops_when_it_never_answers(self):
+        def answer(code: str):
+            return mock.Mock(returncode=0, stdout=b"body\n" + code.encode())
+
+        with mock.patch.object(hf_status.time, "sleep"):
+            with mock.patch.object(hf_status.subprocess, "run", side_effect=[answer("429"), answer("200")]) as run:
+                self.assertEqual(hf_status.call("https://example.invalid/x"), (200, b"body"))
+                self.assertEqual(run.call_count, 2)
+            with mock.patch.object(hf_status.subprocess, "run", return_value=answer("503")) as run:
+                with self.assertRaises(SystemExit):
+                    hf_status.call("https://example.invalid/x")
+                self.assertEqual(run.call_count, hf_status.TRIES)
+            with mock.patch.object(hf_status.subprocess, "run", return_value=answer("404")) as run:
+                self.assertEqual(hf_status.call("https://example.invalid/x"), (404, b"body"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -109,8 +109,9 @@ Those numbers stay as they were first measured. Since then Cigua reads
 those fixes on 1,042 other new safe files, with the scanner frozen first:
 Cigua flags 12 (1.2%), picklescan and modelscan 3, the same 3. That is 9 of
 419 pickles (3.3% in the first round) and 2 of 150 GGUF files (14 of 58).
-None of the 12 holds an attack; most are safe names missing from a list. The
-round also found a hole the three share: in a joblib file, code after the
+None of the 12 holds an attack; 6 pass once two PyTorch names are added to
+the safe list and an enum lookup is allowed. The round also found a hole the
+three share: in a joblib file, code after the
 first NumPy array is not read (B666).
 
 Hugging Face scans public files itself. Where its answer is about the bytes

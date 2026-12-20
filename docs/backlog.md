@@ -126,9 +126,9 @@ that is not yet shown.
   (1.2%, interval 0.7 to 2.0): 9 of 419 pickles and 2 of 150 GGUF files;
   picklescan and modelscan flag 3, the same 3
   ([second round](../bench/reports/2026-12-20-fresh-model-files-round-2.md)).
-  Six are safe names missing from the list and three an enum lookup that
-  protocol 2 writes as `getattr`; those are fixed next and need a third set
-  to be measured. On 2026-12-19 it looked done, on the files the fixes were made for:
+  Six of them pass once two PyTorch names are added to the safe list and the
+  enum lookup that protocol 2 writes as `getattr` is allowed; those are fixed
+  next and need a third set to be measured. On 2026-12-19 it looked done, on the files the fixes were made for:
   1 of 230 (0.4%), the file picklescan and modelscan flag too. The scanner
   follows `torch.storage._load_from_bytes` into a bytes literal and reads
   it as `torch.load` does; it stays critical on anything it cannot follow.

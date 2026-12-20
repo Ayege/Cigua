@@ -14,7 +14,7 @@ has the same contents: the same git blob as at the revision the table names,
 or, for a file taken from an archive, the same SHA-256 (a file kept in large
 file storage) or the same git blob as the bytes in FILES (any other). A file in
 FILES is only hashed, never loaded. Rows without a verdict say why: changed,
-not scanned or gone.
+not scanned, gone, or not read (the Hub did not list the files of a revision).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ API = "https://huggingface.co/api"
 PACE = 0.7            # seconds between requests: the Hub limits what one address may ask
 TRIES = 5
 UNSAFE = "unsafe"
-NO_VERDICT = ("changed", "not scanned", "gone")
+NO_VERDICT = ("changed", "not scanned", "gone", "not read")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 
 Row = dict[str, str]
@@ -93,7 +93,7 @@ def same(row: Row, now: Entry | None, then: Entry | None, data: bytes | None) ->
     if now is None:
         return False
     if COMMIT.fullmatch(row["revision"]):
-        return then is not None and now.get("oid") == then.get("oid")
+        return then is not None and now.get("oid") is not None and now.get("oid") == then.get("oid")
     lfs = now.get("lfs")
     if isinstance(lfs, dict):
         return lfs.get("oid") == row["sha256"]
@@ -129,16 +129,25 @@ def add(table: str, files_dir: str | None) -> None:
         info = json.loads(body) if status == 200 else None
         now: dict[str, Entry] = {}
         then: dict[str, Entry] = {}
+        unread: set[str] = set()  # revisions whose files the Hub did not list
         scanned = info is not None and (info.get("securityRepoStatus") or {}).get("scansDone")
         current = all(r["revision"] == (info or {}).get("sha") for r in group)
         if scanned and current:  # taken at the current revision: its files are the ones that were scored
             now = {r["path"]: {"oid": "current"} for r in group}
         elif scanned:
             paths = sorted({r["path"] for r in group})
-            now = files(repo, info["sha"], paths) or {}
-            old = sorted({r["revision"] for r in group if COMMIT.fullmatch(r["revision"])} - {info["sha"]})
-            then = {f"{rev} {p}": e for rev in old for p, e in (files(repo, rev, paths) or {}).items()}
+            for rev in [info["sha"], *sorted({r["revision"] for r in group if COMMIT.fullmatch(r["revision"])} - {info["sha"]})]:
+                got = files(repo, rev, paths)
+                if got is None:
+                    unread.add(rev)
+                elif rev == info["sha"]:
+                    now = got
+                else:
+                    then.update({f"{rev} {p}": e for p, e in got.items()})
         for r in group:
+            if unread and unread & {info["sha"], r["revision"]}:
+                answers[id(r)] = ("not read", "not read")
+                continue
             entry = now.get(r["path"])
             before = entry if r["revision"] == (info or {}).get("sha") else then.get(f"{r['revision']} {r['path']}")
             small = entry is not None and not isinstance(entry.get("lfs"), dict)
