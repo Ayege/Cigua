@@ -17,9 +17,9 @@ are given beside it. The target in the backlog is at most 1 in 100.
 
 ## Rules
 
-1. The scanner is frozen first: commit `SCANNER_COMMIT`,
+1. The scanner is frozen first: commit `697b41bf2b424d19c65e370f5fcc62958b8aa0a6`,
    `plugins/pickle-scanner/scanner.py` with SHA-256
-   `SCANNER_SHA256`.
+   `a142dd9948e0ce1990fd5ac7a52151cb610d1be484d1feac37bb07ed1833eb6d`.
 2. The files are scored one time, and the result is published whatever it is.
 3. Nothing is changed in the scanner between the freeze and the report. A
    false alarm found here is fixed afterwards, and the report says so beside
