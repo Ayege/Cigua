@@ -105,6 +105,7 @@ ci: vet arch-lint maturity-gate backlog-check comment-lint fuzz-gate sdk-check r
 actions-test:
 	sh actions/tests/install_test.sh
 	sh actions/tests/templates_test.sh
+	sh actions/tests/scan_test.sh
 	sh hack/release-check-test.sh
 	sh hack/intel-workflow-test.sh
 	sh hack/ci-changes-test.sh

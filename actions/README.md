@@ -15,6 +15,9 @@ steps:
       policy-key: .cigua/policy.pub    # the public key that signs policy-dir
       intel: "true"                    # optional: fail on known-vulnerable / malicious AI packages and MCP servers
       intel-fail-on: high
+      baseline: .cigua/baseline.json   # optional: findings accepted by `cigua baseline`
+      exceptions: .cigua/exceptions.yaml   # optional: per-finding exceptions with an owner and an end date
+      new-only: true                   # optional: on pull requests, fail only on what the change adds
 ```
 
 It builds Cigua from the pinned action source, runs `cigua ci`, uploads
@@ -27,6 +30,16 @@ directory and prints coverage gap CG-POS-027. With
 `intel: "true"` it also syncs OSV advisories for the AI packages and MCP
 servers in the path (names and versions only are sent) and runs
 `cigua posture` (CG-POS-012/013, [ADR-0011](../docs/adr/0011-threat-intel-feed.md)).
+`baseline` and `exceptions` let a repository that already has findings turn
+the gate on; `new-since` (a git revision) fails only on findings that the tree
+at that revision did not have; `new-only: true` sets `new-since` to the base
+commit on `pull_request` events, fetching it first because `actions/checkout`
+fetches one commit, and scans everything on other events. With either, the
+baseline, the exceptions and the profile are read as of the base commit, so a
+pull request cannot add its own way out
+([ADR-0076](../docs/adr/0076-ci-baseline-exceptions-new-only.md),
+[guide](../docs/guides/02-scan-in-ci.md#10-turn-the-gate-on-in-an-existing-repository)).
+The step is `actions/scan/scan.sh`, tested by `actions/tests/scan_test.sh`.
 `.github/workflows/shift-left-selftest.yml` proves it fails on
 `examples/vulnerable-agent-repo` and passes on `examples/clean-agent-repo`.
 

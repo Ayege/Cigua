@@ -22,18 +22,70 @@ gated contains f if {
 # and does not stop. Only an action written for the id does this: a rule
 # without one holds the default action, which is for detections in traffic.
 # fail_on stays the floor, so block on a finding below it changes nothing.
-waiver(f) := "disabled" if {
+rule_waiver(f) := "rule disabled" if {
 	on_files
 	input.profile.rules[f.detection_id].enabled == false
 }
 
-waiver(f) := r.action if {
+rule_waiver(f) := sprintf("rule %s", [r.action]) if {
 	on_files
 	r := input.profile.rules[f.detection_id]
 	r.enabled
 	r.action_set
 	r.action in {"allow", "flag"}
 }
+
+# What a finding was let through for, in this order: a rule of the profile,
+# an exception someone wrote and signed with their name, then what was
+# accepted before the scan (the baseline file, or the tree at --new-since).
+waiver(f) := w if {
+	w := rule_waiver(f)
+} else := w if {
+	w := exception_waiver(f)
+} else := w if {
+	w := known_waiver(f)
+}
+
+exception_waiver(f) := sprintf("exception (owner %s, until %s): %s", [e.owner, e.expires, e.reason]) if {
+	on_files
+	e := exception_for(f)
+}
+
+known_waiver(f) := "baseline" if {
+	on_files
+	f.known == "baseline"
+}
+
+known_waiver(f) := sprintf("existing at %s", [input.since]) if {
+	on_files
+	f.known == "existing"
+	input.since != ""
+}
+
+known_waiver(f) := "existing" if {
+	on_files
+	f.known == "existing"
+	input.since == ""
+}
+
+# An exception names an id and a path exactly, and, when it carries a
+# fingerprint, that one finding. Dates are YYYY-MM-DD, so they compare as
+# text; the last day is included.
+matches(e, f) if {
+	e.id == f.detection_id
+	e.path == f.path
+	e.fingerprint in {"", f.fingerprint}
+}
+
+live(e) if e.expires >= input.date
+
+lapsed(e) if e.expires < input.date
+
+live_matches(f) := {e | some e in input.exceptions; live(e); matches(e, f)}
+
+# Two live exceptions on one finding: the first in sorted order speaks, so
+# the answer does not depend on the order of the file.
+exception_for(f) := sort(live_matches(f))[0]
 
 # A scan of a live endpoint attacks a model and reports under the ids that the
 # guard uses for traffic. A rule that only watches traffic says nothing about
@@ -50,10 +102,28 @@ blocking contains f if {
 waived contains {"id": f.detection_id, "message": m} if {
 	some f in gated
 	w := waiver(f)
-	m := sprintf("%s %s at %s (%s): rule %s", [f.severity, f.detection_id, f.location, f.source, w])
+	m := sprintf("%s %s at %s (%s): %s", [f.severity, f.detection_id, f.location, f.source, w])
 }
 
-reasons contains sprintf("%s %s at %s (%s)", [f.severity, f.detection_id, f.location, f.source]) if some f in blocking
+# A blocking finding says why what was written for it does not hold.
+hints(f) := {h |
+	f.note == "file_changed"
+	h := "the file changed since the baseline: run cigua baseline to accept it again"
+} | {h |
+	f.note == "over_count"
+	h := "more findings like this than the baseline holds"
+} | {h |
+	some e in input.exceptions
+	lapsed(e)
+	matches(e, f)
+	h := sprintf("exception of %s expired on %s", [e.owner, e.expires])
+}
+
+hinted(f) := "" if count(hints(f)) == 0
+
+hinted(f) := sprintf(" [%s]", [concat("; ", sort(hints(f)))]) if count(hints(f)) > 0
+
+reasons contains sprintf("%s %s at %s (%s)%s", [f.severity, f.detection_id, f.location, f.source, hinted(f)]) if some f in blocking
 
 # Scanners that crash fail the gate: an unscanned artifact is not a clean one.
 reasons contains sprintf("scanner %s failed", [s]) if some s in input.failed_scanners
@@ -72,12 +142,41 @@ allowed if {
 
 default allowed := false
 
+# Exceptions that do not hold are said, so that they are cleaned up: one past
+# its day, which no longer applies, and one that still applies and matches no
+# finding. Neither fails the gate by itself.
+expired contains sprintf("%s at %s: exception of %s expired on %s (%s)", [e.id, e.path, e.owner, e.expires, e.reason]) if {
+	some e in input.exceptions
+	lapsed(e)
+}
+
+unused contains sprintf("%s at %s: exception of %s until %s matches no finding (%s)", [e.id, e.path, e.owner, e.expires, e.reason]) if {
+	some e in input.exceptions
+	live(e)
+	not hit(e)
+}
+
+hit(e) if {
+	some f in input.findings
+	matches(e, f)
+}
+
+# The exception that covers each finding, by fingerprint, for presenters.
+applied contains {"fingerprint": f.fingerprint, "id": e.id, "path": e.path, "owner": e.owner, "expires": e.expires, "reason": e.reason} if {
+	some f in input.findings
+	on_files
+	e := exception_for(f)
+}
+
 decision := {
 	"allowed": allowed,
 	"action": gate_action,
 	"reasons": sort([r | some r in reasons]),
 	"waived": sort([w.message | some w in waived]),
 	"waived_ids": sort({w.id | some w in waived}),
+	"expired": sort([x | some x in expired]),
+	"unused": sort([x | some x in unused]),
+	"applied": sort([x | some x in applied]),
 }
 
 gate_action := "allow" if allowed

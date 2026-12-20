@@ -28,7 +28,7 @@ A rule never hides a finding from a scan. The finding stays in the table, the
 SARIF and the OCSF output, and a line under the table names the rule:
 
 ```text
-Not failing the gate, by a rule of the profile:
+Not failing the gate (a rule of the profile, the baseline, an exception or --new-since):
   - medium CG-SC-010 at .mcp.json (agent-config): rule flag
 ```
 
@@ -52,6 +52,15 @@ More to know:
   (`CG-SC-...`), and the guard's detectors report the others, so one profile
   can hold both sets without either changing the other. The
   [detection catalog](reference/detections.md) lists all ids.
+- **A baseline, exceptions and `--new-since` are for the CLI and CI only.**
+  `--baseline`, `--exceptions` and `--new-since` of `cigua scan` and
+  `cigua ci` (and the `baseline`, `exceptions`, `new-since` and `new-only`
+  inputs of the GitHub Action) take findings out of the gate by file, owner
+  and date, and say so under the table like a rule does, in the same list. They
+  are no part of the profile: the guard, `attest scan` and `admit` read none of
+  them, so a signed scan result does not depend on what a team accepted in a
+  file. See [turn the gate on in an existing
+  repository](guides/02-scan-in-ci.md#10-turn-the-gate-on-in-an-existing-repository).
 - **A scan of a live endpoint follows no rule.** `cigua scan --kind endpoint`
   runs an attack tool (garak) against a model and reports under the guard's
   ids, `CG-PI-001` or `CG-TOX-001`. A rule that only watches those in traffic

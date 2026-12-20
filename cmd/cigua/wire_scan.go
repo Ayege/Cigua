@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/opa"
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	"github.com/ayege/cigua/adapters/outbound/sys"
+	"github.com/ayege/cigua/adapters/present/sarif"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -32,14 +34,21 @@ func scanCommands() []cli.Command {
 type scanFlags struct {
 	profile, plugins, format, output, kind string
 	policy                                 policyFlags
+	accept                                 acceptFlags
 	noFail                                 bool
 }
 
 func (s *scanFlags) register(fs *flag.FlagSet) {
+	s.registerGate(fs)
+	fs.StringVar(&s.kind, "kind", "path", "target `KIND`: path (files) or endpoint (URL for red-team scanners such as garak)")
+}
+
+// registerGate registers what every scan takes: the profile, the plugins and
+// the policy directories.
+func (s *scanFlags) registerGate(fs *flag.FlagSet) {
 	fs.StringVar(&s.profile, "profile", "", "SecurityProfile YAML `FILE` (default: built-in default profile)")
 	fs.StringVar(&s.plugins, "plugins", "", "plugins `FILE` (default: .cigua/plugins.yaml or built-in scanners)")
 	s.policy.register(fs)
-	fs.StringVar(&s.kind, "kind", "path", "target `KIND`: path (files) or endpoint (URL for red-team scanners such as garak)")
 }
 
 // policyFlags are the policy directories and how they are trusted
@@ -94,18 +103,47 @@ type scanned struct {
 	// waived and waivedIDs are what the profile's rules took out of the gate
 	// (app.ScanReport).
 	waived, waivedIDs []string
+	// marks has one entry per finding, and notes what a presenter says of
+	// each by the finding's ID (app.Mark).
+	marks []app.Mark
+	notes map[string]sarif.Annotation
+	// expired and unused are the exceptions that no longer apply, and those
+	// that match no finding of any path scanned.
+	expired, unused []string
+	// scannerFailed is set when a scanner failed on any path.
+	scannerFailed bool
 }
 
 // writeWaived says which findings at or above failOn did not fail the gate,
-// and by which rule of the profile.
+// and why: a rule of the profile, the baseline, an exception or --new-since.
+// It names the exceptions that need attention as well.
 func (s scanned) writeWaived(w io.Writer) {
-	if len(s.waived) == 0 {
-		return
+	for _, part := range s.parts() {
+		fmt.Fprintf(w, "\n%s:\n", part.title)
+		for _, x := range part.lines {
+			fmt.Fprintln(w, "  -", x)
+		}
 	}
-	fmt.Fprintln(w, "\nNot failing the gate, by a rule of the profile:")
-	for _, x := range s.waived {
-		fmt.Fprintln(w, "  -", x)
+}
+
+type listing struct {
+	title string
+	lines []string
+}
+
+// parts are the lists that follow a scan's findings, the empty ones left out.
+func (s scanned) parts() []listing {
+	var out []listing
+	for _, l := range []listing{
+		{"Not failing the gate (a rule of the profile, the baseline, an exception or --new-since)", s.waived},
+		{"Exceptions past their date, which do not apply", s.expired},
+		{"Exceptions that match no finding, which can be removed", s.unused},
+	} {
+		if len(l.lines) > 0 {
+			out = append(out, l)
+		}
 	}
+	return out
 }
 
 // scanAll scans every path; the result passes only if every path passes.
@@ -125,7 +163,8 @@ type fetchFunc func(ctx context.Context, ref string) (ports.Artifact, func(), er
 // (hf://, oci://, ...) is scanned from its local copy, and its findings name
 // the reference (ScanTarget.Origin), not the temporary path.
 func scanFetched(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, paths []string, k string, fetch fetchFunc) (scanned, error) {
-	res := scanned{passed: true}
+	res := scanned{passed: true, notes: map[string]sarif.Annotation{}}
+	unused := map[string]int{}
 	for _, path := range paths {
 		target, release := ports.ScanTarget{Kind: k, Ref: path}, func() {}
 		if k == "path" {
@@ -134,6 +173,9 @@ func scanFetched(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, pa
 				return scanned{}, err
 			}
 			target.Ref, release = art.Path, done
+			if abs, err := filepath.Abs(art.Path); err == nil {
+				target.Root = pluginrt.ReportedPath(abs)
+			}
 			if art.Ref != art.Path {
 				target.Origin = art.Ref
 			}
@@ -144,6 +186,13 @@ func scanFetched(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, pa
 			return scanned{}, err
 		}
 		res.findings = append(res.findings, rep.Findings...)
+		res.marks = append(res.marks, rep.Marks...)
+		res.annotate(uc, rep)
+		res.expired = append(res.expired, rep.Expired...)
+		for _, u := range rep.Unused {
+			unused[u]++
+		}
+		res.scannerFailed = res.scannerFailed || len(rep.FailedScanners) > 0
 		res.waived, res.waivedIDs = append(res.waived, rep.Waived...), append(res.waivedIDs, rep.WaivedIDs...)
 		if !rep.Passed {
 			res.passed = false
@@ -161,16 +210,40 @@ func scanFetched(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, pa
 			}
 		}
 	}
-	res.reasons, res.waived = dedupe(res.reasons), dedupe(res.waived)
+	res.reasons, res.waived, res.expired = dedupe(res.reasons), dedupe(res.waived), dedupe(res.expired)
+	// An exception is unused only when no path used it.
+	for _, u := range slices.Sorted(maps.Keys(unused)) {
+		if unused[u] == len(paths) {
+			res.unused = append(res.unused, u)
+		}
+	}
 	slices.Sort(res.waivedIDs)
 	res.waivedIDs = slices.Compact(res.waivedIDs)
 	return res, nil
+}
+
+// annotate records what a presenter says of each finding of rep: its
+// fingerprint, whether it is new when something was accepted ahead of the
+// scan, and the exception that covers it.
+func (s *scanned) annotate(uc *app.ScanArtifact, rep app.ScanReport) {
+	for i, f := range rep.Findings {
+		m := rep.Marks[i]
+		a := sarif.Annotation{Fingerprint: m.Fingerprint}
+		if uc.Known != nil {
+			a.State = map[bool]string{true: sarif.StateUnchanged, false: sarif.StateNew}[m.Known != ""]
+		}
+		if e := m.Exception; e != nil {
+			a.Suppression = fmt.Sprintf("exception (owner %s, until %s): %s", e.Owner, e.Expires, e.Reason)
+		}
+		s.notes[f.ID] = a
+	}
 }
 
 func runScan(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "scan")
 	var sf scanFlags
 	sf.register(fs)
+	sf.accept.register(fs)
 	fs.StringVar(&sf.format, "format", "table", "output `FORMAT`: "+strings.Join(cli.FindingFormats, "|"))
 	fs.StringVar(&sf.output, "o", "", "write findings to `FILE` instead of stdout")
 	fs.BoolVar(&sf.noFail, "no-fail", false, "always exit 0 (report only)")
@@ -186,25 +259,22 @@ func runScan(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	profile, err := cli.LoadProfile(sf.profile)
-	if err != nil {
-		fmt.Fprintln(env.Err, "profile:", err)
-		return 2
-	}
-	uc, _, err := scanEngine(env, sf.plugins, sf.policy)
+	g, err := prepareGate(ctx, env, &sf, paths)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	res, err := scanAll(ctx, uc, profile, paths, sf.kind)
+	profile := g.profile
+	res, err := scanAll(ctx, g.uc, profile, paths, sf.kind)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	if err := cli.WriteFindings(env, sf.format, sf.output, visible(res.findings)); err != nil {
+	if err := cli.WriteFindingsWith(env, sf.format, sf.output, visible(res.findings), res.notes); err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
+	g.writeNotes(env.Err)
 	res.writeWaived(env.Err)
 	if !res.passed {
 		fmt.Fprintf(env.Err, "\nGate FAILED (profile %s, fail on %s):\n", profile.Name, profile.FailOn)
@@ -222,6 +292,7 @@ func runCI(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "ci")
 	var sf scanFlags
 	sf.register(fs)
+	sf.accept.register(fs)
 	sarifPath := fs.String("sarif", "cigua.sarif", "SARIF output `FILE` for code scanning (empty to skip)")
 	ocsfPath := fs.String("ocsf", "", "also write OCSF JSON lines to `FILE`")
 	var cov coverageOpts
@@ -234,28 +305,24 @@ func runCI(ctx context.Context, env *cli.Env, args []string) int {
 	if len(paths) == 0 {
 		paths = []string{"."}
 	}
-	profile, err := cli.LoadProfile(sf.profile)
-	if err != nil {
-		fmt.Fprintln(env.Err, "profile:", err)
-		return 2
-	}
-	uc, source, err := scanEngine(env, sf.plugins, sf.policy)
+	g, err := prepareGate(ctx, env, &sf, paths)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	res, err := scanAll(ctx, uc, profile, paths)
+	profile := g.profile
+	res, err := scanAll(ctx, g.uc, profile, paths)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	fmt.Fprintf(env.Out, "Cigua %s | profile %s | plugins %s | fail on %s\n\n", env.Version, profile.Name, source, profile.FailOn)
+	fmt.Fprintf(env.Out, "Cigua %s | profile %s | plugins %s | fail on %s\n\n", env.Version, profile.Name, g.source, profile.FailOn)
 	if err := cli.WriteFindings(env, "table", "", visible(res.findings)); err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
 	if *sarifPath != "" {
-		if err := cli.WriteFindings(env, "sarif", *sarifPath, visible(res.findings)); err != nil {
+		if err := cli.WriteFindingsWith(env, "sarif", *sarifPath, visible(res.findings), res.notes); err != nil {
 			fmt.Fprintln(env.Err, err)
 			return 2
 		}
@@ -266,8 +333,9 @@ func runCI(ctx context.Context, env *cli.Env, args []string) int {
 			return 2
 		}
 	}
+	g.writeNotes(env.Out)
 	res.writeWaived(env.Out)
-	writeStepSummary(env, profile, res)
+	writeStepSummary(env, profile, g.notes, res)
 	if cov.require != "" {
 		cov.plugins, cov.profile = sf.plugins, sf.profile
 		rep, err := coverageReport(ctx, env, cov)
@@ -301,7 +369,18 @@ func visible(fs []domain.Finding) []domain.Finding {
 	return out
 }
 
-func writeStepSummary(env *cli.Env, p domain.Profile, res scanned) {
+// writeNotes tells what the reviewer should know about the gate's inputs.
+func (g *readyGate) writeNotes(w io.Writer) {
+	if len(g.notes) == 0 {
+		return
+	}
+	fmt.Fprintln(w)
+	for _, n := range g.notes {
+		fmt.Fprintln(w, "NOTE:", n)
+	}
+}
+
+func writeStepSummary(env *cli.Env, p domain.Profile, notes []string, res scanned) {
 	path := env.Getenv("GITHUB_STEP_SUMMARY")
 	if path == "" {
 		return
@@ -321,10 +400,7 @@ func writeStepSummary(env *cli.Env, p domain.Profile, res scanned) {
 	}
 	fmt.Fprintf(f, "## Cigua scan %s\n\nProfile `%s`, fail on `%s`.\n\n| Critical | High | Medium | Low |\n|---|---|---|---|\n| %d | %d | %d | %d |\n\n",
 		status, p.Name, p.FailOn, counts[domain.SeverityCritical], counts[domain.SeverityHigh], counts[domain.SeverityMedium], counts[domain.SeverityLow])
-	for _, part := range []struct {
-		title string
-		lines []string
-	}{{"Gate reasons", res.reasons}, {"Not failing the gate, by a rule of the profile", res.waived}} {
+	for _, part := range append([]listing{{"Gate inputs", notes}, {"Gate reasons", res.reasons}}, res.parts()...) {
 		if len(part.lines) > 0 {
 			fmt.Fprintf(f, "<details><summary>%s</summary>\n\n- %s\n\n</details>\n", part.title, strings.Join(part.lines, "\n- "))
 		}

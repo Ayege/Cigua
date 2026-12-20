@@ -1,12 +1,15 @@
 # pre-commit hooks (https://pre-commit.com). Requires `cigua` and its
 # reference scanners on PATH (make build && add bin/ to PATH, or a release).
+# The hook runs `cigua scan`: add its flags with `args`, for example
+#   args: [--baseline, .cigua/baseline.json, --exceptions, .cigua/exceptions.yaml]
+# to turn the gate on in a repository that already has findings.
 - id: cigua-scan
   name: Cigua AI security scan
   description: Scan MCP configs, Agent Skills, AGENTS.md, prompts and model files; fail on High+.
   entry: cigua scan
   language: system
   pass_filenames: false
-  files: '(^|/)skills/|(^|/)(\.mcp\.json|mcp\.json|claude_desktop_config\.json|SKILL\.md|AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules)$|\.(mcp\.json|mcp-tools\.json|prompt|prompt\.md|pkl|pickle|pt|pth|ckpt|joblib)$'
+  files: '(^|/)skills/|(^|/)(\.mcp\.json|mcp\.json|claude_desktop_config\.json|SKILL\.md|AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules)$|(^|/)\.cigua/(baseline\.json|exceptions\.yaml)$|\.(mcp\.json|mcp-tools\.json|prompt|prompt\.md|pkl|pickle|pt|pth|ckpt|joblib)$'
 - id: cigua-policy-test
   name: Cigua Rego policy tests
   entry: cigua policy test --policy-dir policies

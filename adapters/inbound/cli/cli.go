@@ -110,6 +110,15 @@ func LoadProfile(path string) (domain.Profile, error) {
 	return p.ToDomain()
 }
 
+// ParseProfile is LoadProfile for the bytes of a profile file called name.
+func ParseProfile(name string, data []byte) (domain.Profile, error) {
+	p, err := v1alpha1.ParseProfile(name, data)
+	if err != nil {
+		return domain.Profile{}, err
+	}
+	return p.ToDomain()
+}
+
 // FindingFormats are the formats WriteFindings writes ("" is table).
 var FindingFormats = []string{"table", "json", "ocsf", "sarif"}
 
@@ -124,6 +133,12 @@ func CheckFormat(format string, formats []string) error {
 
 // WriteFindings renders findings in one of FindingFormats.
 func WriteFindings(env *Env, format, outPath string, fs []domain.Finding) error {
+	return WriteFindingsWith(env, format, outPath, fs, nil)
+}
+
+// WriteFindingsWith is WriteFindings with what a scan knows about its findings
+// (their fingerprints, and what let them through), which SARIF carries.
+func WriteFindingsWith(env *Env, format, outPath string, fs []domain.Finding, notes map[string]sarif.Annotation) error {
 	if err := CheckFormat(cmp.Or(format, "table"), FindingFormats); err != nil {
 		return err // before an output file is created
 	}
@@ -145,7 +160,7 @@ func WriteFindings(env *Env, format, outPath string, fs []domain.Finding) error 
 		_, err = w.Write(b)
 		return err
 	case "sarif":
-		b, err := sarif.Render(fs, env.Catalog, env.Version)
+		b, err := sarif.RenderWith(fs, env.Catalog, env.Version, notes)
 		if err != nil {
 			return err
 		}

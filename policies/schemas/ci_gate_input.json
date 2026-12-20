@@ -3,6 +3,44 @@
   "additionalProperties": false,
   "description": "Generated from app.CIGateInput by adapters/outbound/opa.GenerateSchema; do not edit.",
   "properties": {
+    "date": {
+      "type": "string"
+    },
+    "exceptions": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "expires": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expires",
+          "fingerprint",
+          "id",
+          "owner",
+          "path",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
     "failed_scanners": {
       "items": {
         "type": "string"
@@ -25,7 +63,19 @@
           "detection_id": {
             "type": "string"
           },
+          "fingerprint": {
+            "type": "string"
+          },
+          "known": {
+            "type": "string"
+          },
           "location": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "path": {
             "type": "string"
           },
           "severity": {
@@ -39,7 +89,11 @@
           "attributes",
           "category",
           "detection_id",
+          "fingerprint",
+          "known",
           "location",
+          "note",
+          "path",
           "severity",
           "source"
         ],
@@ -125,6 +179,9 @@
       ],
       "type": "object"
     },
+    "since": {
+      "type": "string"
+    },
     "target": {
       "additionalProperties": false,
       "properties": {
@@ -143,9 +200,12 @@
     }
   },
   "required": [
+    "date",
+    "exceptions",
     "failed_scanners",
     "findings",
     "profile",
+    "since",
     "target"
   ],
   "title": "ci_gate_input",

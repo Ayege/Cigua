@@ -76,7 +76,9 @@ type (
 		} `json:"toolComponent,omitempty"`
 	}
 	suppression struct {
-		Status string `json:"status,omitempty"`
+		Kind          string `json:"kind,omitempty"`
+		Status        string `json:"status,omitempty"`
+		Justification string `json:"justification,omitempty"`
 	}
 	message struct {
 		Text string `json:"text"`
@@ -105,8 +107,33 @@ type (
 	}
 )
 
+// The baselineState values Cigua writes (SARIF 2.1.0, 3.27.24).
+const (
+	StateNew       = "new"
+	StateUnchanged = "unchanged"
+)
+
+// Annotation is what a scan knows about a finding that its text does not
+// say, by the finding's ID.
+type Annotation struct {
+	// Fingerprint is domain.Fingerprint; it goes under its own key, because
+	// GitHub tracks alerts by cigua/v1 and that value must not change.
+	Fingerprint string
+	// State is StateNew or StateUnchanged when a baseline or --new-since is
+	// in use, and empty when neither is.
+	State string
+	// Suppression is the reason of an exception that covers the finding. It
+	// becomes an accepted suppression of kind external.
+	Suppression string
+}
+
 // Render produces a SARIF log for findings.
 func Render(fs []domain.Finding, cat *domain.Catalog, toolVersion string) ([]byte, error) {
+	return RenderWith(fs, cat, toolVersion, nil)
+}
+
+// RenderWith is Render with the annotations of the findings that have them.
+func RenderWith(fs []domain.Finding, cat *domain.Catalog, toolVersion string, notes map[string]Annotation) ([]byte, error) {
 	ids := make([]string, 0, len(fs))
 	for _, f := range fs {
 		ids = append(ids, string(f.DetectionID))
@@ -136,12 +163,22 @@ func Render(fs []domain.Finding, cat *domain.Catalog, toolVersion string) ([]byt
 		if f.Resource.Line > 0 {
 			loc.Region.StartLine = f.Resource.Line
 		}
-		results = append(results, result{RuleID: &id, RuleIndex: &idx, Level: level(f.Severity), Message: message{cmp.Or(f.Message, f.Title)},
+		r := result{RuleID: &id, RuleIndex: &idx, Level: level(f.Severity), Message: message{cmp.Or(f.Message, f.Title)},
 			Locations: []location{{PhysicalLocation: loc}},
 			PartialFingerprints: map[string]string{
 				"cigua/v1": fmt.Sprintf("%s:%s:%d:%s", f.DetectionID, f.Resource.Location, f.Resource.Line, f.Source),
 			},
-			Properties: properties{Source: f.Source, Severity: f.Severity.String(), SecuritySeverity: resultSecuritySeverity(f.Severity, cat.Severity(f.DetectionID))}})
+			Properties: properties{Source: f.Source, Severity: f.Severity.String(), SecuritySeverity: resultSecuritySeverity(f.Severity, cat.Severity(f.DetectionID))}}
+		if n, ok := notes[f.ID]; ok {
+			r.BaselineState = n.State
+			if n.Fingerprint != "" {
+				r.PartialFingerprints["cigua/fingerprint/v1"] = n.Fingerprint
+			}
+			if n.Suppression != "" {
+				r.Suppressions = []suppression{{Kind: "external", Status: "accepted", Justification: n.Suppression}}
+			}
+		}
+		results = append(results, r)
 	}
 	return json.MarshalIndent(logFile{Schema: schema, Version: "2.1.0", Runs: []run{{
 		Tool: tool{Driver: component{Name: "Cigua", Version: toolVersion,

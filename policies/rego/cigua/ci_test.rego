@@ -83,3 +83,137 @@ test_a_rule_does_not_excuse_a_failed_scanner if {
 	not ci.decision.allowed with input as object.union(off, {"failed_scanners": ["pickle"]})
 	not ci.decision.allowed with input as off with data.cigua.custom.violations as {{"message": "no"}}
 }
+
+# What was accepted before the scan, and exceptions written by hand.
+
+finding(fp, severity) := {
+	"detection_id": "CG-SC-001", "severity": severity, "location": "models/a.pkl", "path": "models/a.pkl",
+	"source": "pickle", "fingerprint": fp, "known": "", "note": "",
+}
+
+scan(findings, extra) := object.union({
+	"target": {"kind": "path", "ref": "."},
+	"profile": {"fail_on": "high", "default_action": "flag", "rules": {}},
+	"findings": findings, "failed_scanners": [],
+	"date": "2026-12-20", "since": "", "exceptions": [],
+}, extra)
+
+exception(extra) := object.union({
+	"id": "CG-SC-001", "path": "models/a.pkl", "fingerprint": "",
+	"reason": "vendor model, reviewed", "owner": "ml-platform", "expires": "2027-03-01",
+}, extra)
+
+test_a_baselined_finding_does_not_fail_and_is_listed if {
+	f := object.union(finding("f1", "critical"), {"known": "baseline"})
+	d := ci.decision with input as scan([f], {})
+	d.allowed
+	d.waived == ["critical CG-SC-001 at models/a.pkl (pickle): baseline"]
+	d.waived_ids == ["CG-SC-001"]
+}
+
+test_a_finding_that_existed_at_the_revision_does_not_fail if {
+	f := object.union(finding("f1", "critical"), {"known": "existing"})
+	d := ci.decision with input as scan([f], {"since": "main"})
+	d.allowed
+	d.waived == ["critical CG-SC-001 at models/a.pkl (pickle): existing at main"]
+}
+
+test_a_changed_file_fails_and_says_how_to_accept_it_again if {
+	f := object.union(finding("f1", "critical"), {"note": "file_changed"})
+	d := ci.decision with input as scan([f], {})
+	not d.allowed
+	d.reasons == ["critical CG-SC-001 at models/a.pkl (pickle) [the file changed since the baseline: run cigua baseline to accept it again]"]
+}
+
+test_more_findings_than_the_baseline_counts_fail if {
+	f := object.union(finding("f1", "critical"), {"note": "over_count"})
+	d := ci.decision with input as scan([f], {})
+	not d.allowed
+	d.reasons == ["critical CG-SC-001 at models/a.pkl (pickle) [more findings like this than the baseline holds]"]
+}
+
+test_a_baseline_does_not_excuse_an_endpoint if {
+	f := object.union(finding("f1", "critical"), {"known": "baseline"})
+	not ci.decision.allowed with input as scan([f], {"target": {"kind": "endpoint", "ref": "https://m.example"}})
+}
+
+test_a_baseline_does_not_excuse_a_failed_scanner if {
+	f := object.union(finding("f1", "critical"), {"known": "baseline"})
+	not ci.decision.allowed with input as scan([f], {"failed_scanners": ["pickle"]})
+}
+
+test_an_exception_takes_a_critical_finding_out_and_says_who_and_why if {
+	d := ci.decision with input as scan([finding("f1", "critical")], {"exceptions": [exception({})]})
+	d.allowed
+	d.waived == ["critical CG-SC-001 at models/a.pkl (pickle): exception (owner ml-platform, until 2027-03-01): vendor model, reviewed"]
+	d.unused == []
+	d.expired == []
+	d.applied == [{"fingerprint": "f1", "id": "CG-SC-001", "path": "models/a.pkl", "owner": "ml-platform", "expires": "2027-03-01", "reason": "vendor model, reviewed"}]
+}
+
+test_an_exception_holds_through_its_last_day if {
+	ci.decision.allowed with input as scan([finding("f1", "high")], {"exceptions": [exception({"expires": "2026-12-20"})]})
+}
+
+test_an_expired_exception_does_not_apply_and_is_named if {
+	d := ci.decision with input as scan([finding("f1", "high")], {"exceptions": [exception({"expires": "2026-12-19"})]})
+	not d.allowed
+	d.expired == ["CG-SC-001 at models/a.pkl: exception of ml-platform expired on 2026-12-19 (vendor model, reviewed)"]
+	d.reasons == ["high CG-SC-001 at models/a.pkl (pickle) [exception of ml-platform expired on 2026-12-19]"]
+	d.unused == []
+	d.applied == []
+}
+
+test_an_exception_matches_the_id_and_the_exact_path if {
+	every e in [exception({"id": "CG-SC-002"}), exception({"path": "models/b.pkl"}), exception({"path": "models"}), exception({"path": "a.pkl"}), exception({"path": "Models/A.pkl"})] {
+		d := ci.decision with input as scan([finding("f1", "high")], {"exceptions": [e]})
+		not d.allowed
+		count(d.unused) == 1
+	}
+}
+
+test_an_exception_with_a_fingerprint_covers_that_finding_only if {
+	e := exception({"fingerprint": "f1"})
+	ci.decision.allowed with input as scan([finding("f1", "high")], {"exceptions": [e]})
+	not ci.decision.allowed with input as scan([finding("f2", "high")], {"exceptions": [e]})
+	d := ci.decision with input as scan([finding("f1", "high"), finding("f2", "high")], {"exceptions": [e]})
+	not d.allowed
+	count(d.reasons) == 1
+}
+
+test_an_exception_without_a_fingerprint_covers_every_finding_of_the_id_in_the_file if {
+	ci.decision.allowed with input as scan([finding("f1", "high"), finding("f2", "critical")], {"exceptions": [exception({})]})
+}
+
+test_an_unused_exception_is_reported_and_does_not_fail if {
+	d := ci.decision with input as scan([], {"exceptions": [exception({})]})
+	d.allowed
+	d.unused == ["CG-SC-001 at models/a.pkl: exception of ml-platform until 2027-03-01 matches no finding (vendor model, reviewed)"]
+}
+
+test_an_exception_is_not_used_up_by_a_finding_below_fail_on if {
+	d := ci.decision with input as scan([finding("f1", "low")], {"exceptions": [exception({})]})
+	d.allowed
+	d.unused == []
+	d.waived == []
+}
+
+test_an_exception_does_not_excuse_an_endpoint_or_a_failed_scanner if {
+	e := exception({})
+	not ci.decision.allowed with input as scan([finding("f1", "high")], {"exceptions": [e], "target": {"kind": "endpoint", "ref": "https://m.example"}})
+	not ci.decision.allowed with input as scan([finding("f1", "high")], {"exceptions": [e], "failed_scanners": ["pickle"]})
+}
+
+test_the_profile_rule_is_named_before_an_exception_and_the_baseline if {
+	f := object.union(finding("f1", "critical"), {"known": "baseline"})
+	d := ci.decision with input as scan([f], {"exceptions": [exception({})], "profile": {"fail_on": "high", "default_action": "flag", "rules": {"CG-SC-001": {"enabled": true, "action": "flag", "action_set": true}}}})
+	d.allowed
+	d.waived == ["critical CG-SC-001 at models/a.pkl (pickle): rule flag"]
+}
+
+test_two_exceptions_that_both_apply_give_one_answer if {
+	es := [exception({"owner": "b", "reason": "second"}), exception({"owner": "a", "reason": "first"})]
+	d := ci.decision with input as scan([finding("f1", "high")], {"exceptions": es})
+	d.allowed
+	count(d.waived) == 1
+}

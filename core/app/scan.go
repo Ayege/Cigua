@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"net/url"
 	"path/filepath"
@@ -26,6 +27,22 @@ type ScanReport struct {
 	// took out of the gate, one line each, and WaivedIDs their detections.
 	Waived    []string
 	WaivedIDs []string
+	// Marks has one entry per finding, in the order of Findings.
+	Marks []Mark
+	// Expired are the exceptions whose day is past, and Unused those that
+	// still apply but match no finding of this target, one line each.
+	Expired, Unused []string
+}
+
+// Mark is what the gate knows about one finding besides its text: how it is
+// named, and what let it through ahead of the scan.
+type Mark struct {
+	Fingerprint, Path string
+	// Known and Note are those of FindingInput.
+	Known, Note string
+	// Exception is set when an exception that still applies covers the
+	// finding.
+	Exception *Exception
 }
 
 // ScanArtifact runs batch scanner plugins against a target (model files, MCP
@@ -43,6 +60,13 @@ type ScanArtifact struct {
 	Catalog   *domain.Catalog
 	Clock     ports.Clock
 	IDs       ports.IDGen
+	// Known and Exceptions are what the gate was told to let through ahead
+	// of the scan, and Since the revision Known stands for. Admission and the
+	// worker leave them empty, and the gate then decides on the findings
+	// and the profile alone.
+	Known      Known
+	Exceptions []Exception
+	Since      string
 }
 
 // Scan runs every scanner that handles t.Kind ("path" runs all scanners).
@@ -50,6 +74,9 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 	rep := ScanReport{Target: t, FailedScanners: map[string]string{}}
 	now := uc.Clock.Now()
 	ran := 0
+	// files[i] is where Findings[i]'s file is on this machine, which relocate
+	// is about to hide behind the origin.
+	var files []string
 	for _, s := range uc.Scanners.Scanners() {
 		if !handles(s, t.Kind) {
 			continue
@@ -61,6 +88,7 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 			continue
 		}
 		for _, f := range fs {
+			files = append(files, f.Resource.Location)
 			rep.Findings = append(rep.Findings, enrichFinding(uc.Catalog, uc.IDs, relocate(f, t), s.Name, now))
 		}
 	}
@@ -68,22 +96,38 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 		// An unscanned artifact is not a clean one: fail closed.
 		rep.FailedScanners["(none)"] = "no scanner handles target kind " + t.Kind
 	}
-	sort.SliceStable(rep.Findings, func(i, j int) bool {
-		if rep.Findings[i].Severity != rep.Findings[j].Severity {
-			return rep.Findings[i].Severity > rep.Findings[j].Severity
+	order := make([]int, len(rep.Findings))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(i, j int) bool {
+		a, b := rep.Findings[order[i]], rep.Findings[order[j]]
+		if a.Severity != b.Severity {
+			return a.Severity > b.Severity
 		}
-		return rep.Findings[i].Resource.Location < rep.Findings[j].Resource.Location
+		return a.Resource.Location < b.Resource.Location
 	})
+	files, rep.Findings = reorder(files, order), reorder(rep.Findings, order)
 
+	today := now.UTC().Format(DateLayout)
 	in := CIGateInput{Profile: newProfileInput(p, domain.DirectionPrompt), Target: TargetInput{Kind: t.Kind, Ref: t.Ref},
-		Findings: make([]FindingInput, 0, len(rep.Findings)), FailedScanners: sortedKeys(rep.FailedScanners)}
-	for _, f := range rep.Findings {
+		Findings: make([]FindingInput, 0, len(rep.Findings)), FailedScanners: sortedKeys(rep.FailedScanners),
+		Date: today, Since: uc.Since, Exceptions: append([]Exception{}, uc.Exceptions...)}
+	root := cmp.Or(t.Origin, t.Root, t.Ref)
+	for i, f := range rep.Findings {
 		attributes := f.Attributes
 		if attributes == nil {
 			attributes = map[string]string{}
 		}
+		m := Mark{Path: domain.RelPath(root, f.Resource.Location)}
+		m.Fingerprint = domain.Fingerprint(f.DetectionID, m.Path, f.Source, f.Message)
+		if uc.Known != nil {
+			m.Known, m.Note = uc.Known.Take(m.Fingerprint, files[i])
+		}
+		rep.Marks = append(rep.Marks, m)
 		in.Findings = append(in.Findings, FindingInput{DetectionID: string(f.DetectionID), Severity: f.Severity.String(),
-			Category: string(f.Category), Source: f.Source, Location: f.Resource.Location, Attributes: attributes})
+			Category: string(f.Category), Source: f.Source, Location: f.Resource.Location, Attributes: attributes,
+			Fingerprint: m.Fingerprint, Path: m.Path, Known: m.Known, Note: m.Note})
 	}
 	dec, err := decideTyped(ctx, uc.Policy, RuleCIGate, in)
 	if err != nil {
@@ -93,6 +137,8 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 	}
 	rep.Passed, rep.Reasons = dec.Allowed, dec.Reasons
 	rep.Waived, rep.WaivedIDs = toStrings(dec.Extra["waived"]), toStrings(dec.Extra["waived_ids"])
+	rep.Expired, rep.Unused = toStrings(dec.Extra["expired"]), toStrings(dec.Extra["unused"])
+	applyExceptions(rep.Marks, asMaps(dec.Extra["applied"]))
 	if uc.Publisher != nil && len(rep.Findings) > 0 {
 		if err := uc.Publisher.Publish(ctx, rep.Findings...); err != nil {
 			return rep, err
@@ -158,7 +204,7 @@ func relocate(f domain.Finding, t ports.ScanTarget) domain.Finding {
 	if t.Origin == "" {
 		return f
 	}
-	root := strings.TrimSuffix(filepath.ToSlash(t.Ref), "/")
+	root := strings.TrimSuffix(filepath.ToSlash(cmp.Or(t.Root, t.Ref)), "/")
 	// Both sides use forward slashes, so a scanner that reports
 	// C:\...\cigua-fetch-1\model.bin on Windows still matches.
 	if loc := filepath.ToSlash(f.Resource.Location); loc == root || strings.HasPrefix(loc, root+"/") {
@@ -195,4 +241,24 @@ func enrichFinding(cat *domain.Catalog, ids ports.IDGen, f domain.Finding, sourc
 		f.Time = now
 	}
 	return f
+}
+
+func reorder[T any](xs []T, order []int) []T {
+	out := make([]T, len(order))
+	for i, o := range order {
+		out[i] = xs[o]
+	}
+	return out
+}
+
+// applyExceptions records on each mark the exception that the gate says
+// covers its fingerprint (the gate's "applied" output).
+func applyExceptions(marks []Mark, applied []map[string]any) {
+	by := map[string]*Exception{}
+	for _, a := range applied {
+		by[str(a, "fingerprint")] = &Exception{ID: str(a, "id"), Path: str(a, "path"), Reason: str(a, "reason"), Owner: str(a, "owner"), Expires: str(a, "expires")}
+	}
+	for i := range marks {
+		marks[i].Exception = by[marks[i].Fingerprint]
+	}
 }

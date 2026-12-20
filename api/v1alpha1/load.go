@@ -35,11 +35,26 @@ func LoadScanPolicy(path string) (*ScanPolicy, error) {
 	return &p, nil
 }
 
+// ParseProfile reads a SecurityProfile from the bytes of a file called name
+// (the name is for error messages), so that a caller can take the bytes from
+// somewhere other than the working tree, such as a git revision.
+func ParseProfile(name string, data []byte) (*SecurityProfile, error) {
+	var p SecurityProfile
+	if err := parseKind(name, data, "SecurityProfile", &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
 func loadKind(path, kind string, into any) error {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
+	return parseKind(path, b, kind, into)
+}
+
+func parseKind(path string, b []byte, kind string, into any) error {
 	b = bytes.TrimPrefix(b, []byte("---\n"))
 	var head struct {
 		APIVersion string `json:"apiVersion"`

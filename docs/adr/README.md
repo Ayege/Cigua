@@ -61,3 +61,4 @@ number, index and amend one: [Write an ADR](../guides/19-write-an-adr.md).
 | [0073](0073-kubescape-posture-reports.md) | Kubescape reports as a Kubernetes hardening posture source (CNCF Incubating, read out of process, off by default) | Accepted |
 | [0074](0074-guard-deployment-status.md) | The guard reports how it is deployed on `GET /v1/status` (query and approver keys only; no paths or names); `/readyz` says ready or not with a reason code | Accepted |
 | [0075](0075-gate-honours-detection-rules.md) | The scan gate honours the profile's detection rules: a disabled rule, `allow` or `flag` takes a finding out of the gate, and the output says so | Accepted |
+| [0076](0076-ci-baseline-exceptions-new-only.md) | Turning the CI gate on in an existing repository: a baseline of exact files, exceptions with an owner and an expiry, and `--new-since`, which reads the gate's own files as of the base commit | Accepted |

@@ -5,6 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (turn the gate on in an existing repository, 2026-12-20, [ADR-0076](docs/adr/0076-ci-baseline-exceptions-new-only.md))
+
+- **`cigua baseline [PATH...] -o FILE`** writes every finding above info to a sorted JSON file (default `.cigua/baseline.json`): a fingerprint (detection id, path under the scanned root, source and message; no line number), the id, path, source, message, the file's SHA-256 and its creation day. `cigua ci` and `cigua scan` take `--baseline FILE`: a finding passes only when its fingerprint and the file's SHA-256 both match, counted per fingerprint. A file that changed is new again, and the output says so and how to accept it again.
+- **`--exceptions FILE`** (YAML) accepts single findings by `id` and exact `path`, with `reason`, `owner` and `expires` required. The file is refused (exit 2, the entry named) for a missing field, an id not in the catalog, an absolute path, a `..`, a wildcard or an `expires` more than 366 days away. An exception past its day does not apply and the gate names it and its owner; an exception that matches no finding is listed and does not fail the gate; one covering a critical finding is always listed.
+- **`--new-since REF`** scans the tree at REF (`git archive` into a temporary folder) and lets through findings whose fingerprint was already there. Under it, the baseline, exceptions and profile files that lie inside the repository are read as of REF, so a change cannot add its own way out; the output says when a change adds or edits one (and the plugins file).
+- The gate output lists baseline, exception and existing findings under "Not failing the gate (...)", with expired and unused exceptions. SARIF has `baselineState` and accepted `external` suppressions, and the new fingerprint under `partialFingerprints["cigua/fingerprint/v1"]`; `cigua/v1` is unchanged.
+- **GitHub Action:** inputs `baseline`, `exceptions`, `new-since` and `new-only` (on `pull_request`, fetches the base commit and compares with it). The scan step is now `actions/scan/scan.sh`, tested by `actions/tests/scan_test.sh` in `make actions-test`.
+- The pre-commit hook `cigua-scan` also runs when `.cigua/baseline.json` or `.cigua/exceptions.yaml` changes; pass the flags with `args`.
+
 ### Fixed (model-file scanner: safe imports and enum members reported as high, 2026-12-20)
 
 - Three safe imports, found in a test of 1,042 safe Hugging Face files, failed the default gate as "not on the known-safe list": `torch.per_tensor_affine` (and the other four qscheme constants of a quantized tensor), `torch.float8_e4m3fn` (and the other float8, float4, `uint16` to `uint64`, `int1` to `int7`, `uint1` to `uint7`, `bits*` and `chalf` dtypes), and `scipy.optimize._optimize.OptimizeResult` (a dict subclass; `scipy.optimize.OptimizeResult` and the pre-1.8 `scipy.optimize.optimize.OptimizeResult` too).

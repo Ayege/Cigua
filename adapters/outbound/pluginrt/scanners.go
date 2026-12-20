@@ -119,19 +119,30 @@ func (p *ProcessScanners) Scan(ctx context.Context, name string, t ports.ScanTar
 // ParseScannerOutput converts JSON-lines scanner output into domain findings.
 // Locations under reportedRoot are rewritten relative to the user's target.
 func ParseScannerOutput(out []byte, scanner, reportedRoot, localRoot string) ([]domain.Finding, error) {
-	wd, wdErr := os.Getwd()
 	return readFindings(out, scanner, nil, func(loc string, line int) domain.Resource {
 		isURL := strings.Contains(loc, "://")
 		if !isURL && reportedRoot != localRoot && strings.HasPrefix(loc, reportedRoot) {
 			loc = filepath.Join(localRoot, strings.TrimPrefix(loc, reportedRoot))
 		}
-		if wdErr == nil && !isURL {
-			if rel, err := filepath.Rel(wd, loc); err == nil && !strings.HasPrefix(rel, "..") {
-				loc = rel
-			}
+		if !isURL {
+			loc = ReportedPath(loc)
 		}
 		return resourceFor(loc, line)
 	})
+}
+
+// ReportedPath is how a finding names the absolute path p: relative to the
+// working directory when p is inside it, and as it is otherwise. A path that
+// is not absolute is returned as it is.
+func ReportedPath(p string) string {
+	wd, err := os.Getwd()
+	if err != nil || !filepath.IsAbs(p) {
+		return p
+	}
+	if rel, err := filepath.Rel(wd, p); err == nil && !strings.HasPrefix(rel, "..") {
+		return rel
+	}
+	return p
 }
 
 // readFindings reads JSON-lines scanner output. A line for which skip

@@ -2,6 +2,7 @@ package sarif
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/ayege/cigua/core/domain"
@@ -138,5 +139,57 @@ func TestRenderResultSecuritySeverity(t *testing.T) {
 		if got := severity(result{Properties: properties{SecuritySeverity: tc.score}}, rule{Properties: properties{SecuritySeverity: "1.0"}}); got != tc.want {
 			t.Errorf("score %v reads back as %s, want %s", tc.score, got, tc.want)
 		}
+	}
+}
+
+// A baseline or --new-since marks each result unchanged or new, an exception
+// is an accepted external suppression with its reason, and the new
+// fingerprint is a key of its own: GitHub tracks an alert by cigua/v1, whose
+// value must not change.
+func TestRenderAnnotations(t *testing.T) {
+	cat, err := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-T-1", Category: domain.CategoryPosture, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2003}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs := []domain.Finding{
+		{ID: "a", DetectionID: "CG-T-1", Severity: domain.SeverityHigh, Source: "s", Resource: domain.Resource{Location: "f", Line: 3}},
+		{ID: "b", DetectionID: "CG-T-1", Severity: domain.SeverityHigh, Source: "s", Resource: domain.Resource{Location: "g"}},
+		{ID: "c", DetectionID: "CG-T-1", Severity: domain.SeverityHigh, Source: "s", Resource: domain.Resource{Location: "h"}},
+	}
+	b, err := RenderWith(fs, cat, "1", map[string]Annotation{
+		"a": {Fingerprint: "fa", State: StateUnchanged},
+		"b": {Fingerprint: "fb", State: StateNew, Suppression: "vendor model (owner ml, until 2027-03-01)"},
+		"c": {Fingerprint: "fc"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log struct {
+		Runs []struct {
+			Results []struct {
+				BaselineState       string            `json:"baselineState"`
+				PartialFingerprints map[string]string `json:"partialFingerprints"`
+				Suppressions        []map[string]any  `json:"suppressions"`
+			} `json:"results"`
+		} `json:"runs"`
+	}
+	if err := json.Unmarshal(b, &log); err != nil {
+		t.Fatal(err)
+	}
+	r := log.Runs[0].Results
+	if r[0].BaselineState != "unchanged" || r[1].BaselineState != "new" || r[2].BaselineState != "" {
+		t.Errorf("baselineState: %q %q %q", r[0].BaselineState, r[1].BaselineState, r[2].BaselineState)
+	}
+	if r[0].PartialFingerprints["cigua/v1"] != "CG-T-1:f:3:s" || r[0].PartialFingerprints["cigua/fingerprint/v1"] != "fa" {
+		t.Errorf("fingerprints: %v", r[0].PartialFingerprints)
+	}
+	if len(r[0].Suppressions) != 0 || len(r[1].Suppressions) != 1 || r[1].Suppressions[0]["kind"] != "external" ||
+		r[1].Suppressions[0]["status"] != "accepted" || r[1].Suppressions[0]["justification"] != "vendor model (owner ml, until 2027-03-01)" {
+		t.Errorf("suppressions: %v %v", r[0].Suppressions, r[1].Suppressions)
+	}
+	// Without annotations the output is what it was.
+	plain, _ := Render(fs, cat, "1")
+	if strings.Contains(string(plain), "baselineState") || strings.Contains(string(plain), "suppressions") || strings.Contains(string(plain), "cigua/fingerprint") {
+		t.Errorf("a plain render has annotations:\n%s", plain)
 	}
 }

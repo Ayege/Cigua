@@ -146,6 +146,13 @@ type CIGateInput struct {
 	Target         TargetInput    `json:"target"`
 	Findings       []FindingInput `json:"findings"`
 	FailedScanners []string       `json:"failed_scanners"`
+	// Date is the scan's day, YYYY-MM-DD in UTC: an exception applies up to
+	// and including its Expires day.
+	Date       string      `json:"date"`
+	Exceptions []Exception `json:"exceptions"`
+	// Since names the revision whose findings count as existing, when the
+	// scan was started with one.
+	Since string `json:"since"`
 }
 
 // TargetInput is the scanned target.
@@ -162,6 +169,16 @@ type FindingInput struct {
 	Source      string            `json:"source"`
 	Location    string            `json:"location"`
 	Attributes  map[string]string `json:"attributes"`
+	// Fingerprint and Path name the finding for exceptions, the baseline and
+	// --new-since (domain.Fingerprint, domain.RelPath).
+	Fingerprint string `json:"fingerprint"`
+	Path        string `json:"path"`
+	// Known is KnownBaseline or KnownExisting when the finding was accepted
+	// before the scan; Note says why a finding with an accepted fingerprint
+	// is still new (NoteFileChanged, NoteOverCount). Both are empty when
+	// nothing was accepted.
+	Known string `json:"known"`
+	Note  string `json:"note"`
 }
 
 // RedTeamGateInput is the input of RuleRedTeamGate.

@@ -22,6 +22,7 @@ Generated from the `cigua` binary (`cigua help` and `cigua <command> -h`, built 
 | [`cigua audit append`](#cigua-audit-append) | append a record to the tamper-evident audit log |
 | [`cigua audit checkpoint`](#cigua-audit-checkpoint) | sign a checkpoint of the audit log head |
 | [`cigua audit verify`](#cigua-audit-verify) | verify the audit log hash chain and signed checkpoints |
+| [`cigua baseline`](#cigua-baseline) | scan like ci and write the findings above info to a baseline file for ci --baseline |
 | [`cigua bench calibrate`](#cigua-bench-calibrate) | turn threshold sweeps (bench run --sweep) into a SecurityProfile threshold change to review: cigua bench calibrate --profile FILE --scorecard FILE... \[-o FILE\] |
 | [`cigua bench check`](#cigua-bench-check) | scheduled quality checks: run, gate against baselines, publish bench\_regression events (--config FILE) |
 | [`cigua bench gate`](#cigua-bench-gate) | gate a scorecard: targets, regression vs. baseline, latency |
@@ -254,6 +255,19 @@ Usage: `cigua audit verify --log DIR --key signer.pub`
 | `-rekor URL` |  | Rekor URL: anchor checkpoints in the transparency log (checkpoint) or require valid receipts (verify) |
 | `-rekor-key FILE` |  | Rekor public key PEM FILE, to verify signed entry timestamps |
 
+## cigua baseline
+
+scan like ci and write the findings above info to a baseline file for ci --baseline
+
+| Flag | Default | Description |
+|---|---|---|
+| `-allow-unsigned-policy` |  | load a --policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027) |
+| `-o FILE` | `".cigua/baseline.json"` | write the baseline to FILE |
+| `-plugins FILE` |  | plugins FILE (default: .cigua/plugins.yaml or built-in scanners) |
+| `-policy-dir DIR` |  | extra Rego directory DIR, e.g. custom rules, signed with cigua policy sign (repeatable) |
+| `-policy-key FILE` |  | public key PEM FILE trusted to sign --policy-dir bundles (repeatable) |
+| `-profile FILE` |  | SecurityProfile YAML FILE (default: built-in default profile) |
+
 ## cigua bench calibrate
 
 turn threshold sweeps (bench run --sweep) into a SecurityProfile threshold change to review: cigua bench calibrate --profile FILE --scorecard FILE... \[-o FILE\]
@@ -424,9 +438,12 @@ scan for CI: table + SARIF + GitHub step summary, exit 1 on gate failure
 | Flag | Default | Description |
 |---|---|---|
 | `-allow-unsigned-policy` |  | load a --policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027) |
+| `-baseline FILE` |  | baseline FILE written by cigua baseline: its findings, in files with the same bytes, do not fail the gate |
 | `-bench DIR` | `$CIGUA_SCORECARDS, else bench/scorecards in the working directory, else the image's /usr/share/cigua/scorecards` | DIR of Bench scorecards |
 | `-config DIR` |  | DIR of SecurityProfile/AgentPolicy/GatewayPolicy YAML (deterministic controls) |
+| `-exceptions FILE` |  | exceptions FILE (YAML): findings accepted by id and path, each with a reason, an owner and an expiry date |
 | `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
+| `-new-since REF` |  | git REF: fail only on findings that the tree at REF did not have; the baseline, exceptions and profile are read as of REF |
 | `-ocsf FILE` |  | also write OCSF JSON lines to FILE |
 | `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE with the ids each plugin covers |
 | `-plugins FILE` |  | plugins FILE (default: .cigua/plugins.yaml or built-in scanners) |
@@ -879,8 +896,11 @@ scan paths: MCP configs, Agent Skills, AGENTS.md, prompts, model files
 | Flag | Default | Description |
 |---|---|---|
 | `-allow-unsigned-policy` |  | load a --policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027) |
+| `-baseline FILE` |  | baseline FILE written by cigua baseline: its findings, in files with the same bytes, do not fail the gate |
+| `-exceptions FILE` |  | exceptions FILE (YAML): findings accepted by id and path, each with a reason, an owner and an expiry date |
 | `-format FORMAT` | `"table"` | output FORMAT: table\|json\|ocsf\|sarif |
 | `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
+| `-new-since REF` |  | git REF: fail only on findings that the tree at REF did not have; the baseline, exceptions and profile are read as of REF |
 | `-no-fail` |  | always exit 0 (report only) |
 | `-o FILE` |  | write findings to FILE instead of stdout |
 | `-plugins FILE` |  | plugins FILE (default: .cigua/plugins.yaml or built-in scanners) |

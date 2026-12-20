@@ -101,6 +101,10 @@ type ScanTarget struct {
 	// credentials), when the artifact was fetched. Findings name it instead
 	// of the temporary path.
 	Origin string
+	// Root is how the scanners name Ref in the locations of their findings,
+	// when that is not Ref as written: relative to the working directory
+	// when Ref is inside it. Empty means Ref.
+	Root string
 }
 
 // ScannerRef describes one batch scanner plugin.

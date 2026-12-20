@@ -161,7 +161,10 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
   the CI gate (`app.CIGateInput`), the red-team gate
   (`app.RedTeamGateInput`) and the Bench gate (`app.BenchGateInput`) have
   typed inputs and schemas the same way (B140); the runtime and posture
-  rules still take maps.
+  rules still take maps. The CI gate input also carries each finding's
+  fingerprint and path, what the Go side found accepted (`known`: the
+  baseline, or existing at `--new-since`), the exceptions and the scan's
+  day, and `ci.rego` decides on them ([ADR-0076](adr/0076-ci-baseline-exceptions-new-only.md)).
 - **Flow state:** `app.ProvenanceTracker` hashes, extracts and matches
   values; the `ProvenanceStore` port only keeps keyed hashes with label bits
   per session and reports saturation; `PlanStore` keeps declared plans. The
