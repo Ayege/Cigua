@@ -137,7 +137,11 @@ same commit, an entry that accepts it. Any design has to answer that first.
    adds its own entry; on other events it does nothing. `pull_request_target`
    counts as a pull request because it runs the base's workflow: a workflow
    there that checks out the pull request's code is the one the pull request
-   cannot edit, and it would otherwise read the pull request's own baseline. Attestation and admission take
+   cannot edit, and it would otherwise read the pull request's own baseline.
+   Such a job holds the base's secrets and a token that can write, while a
+   program inside the repository that the plugins file runs comes from the
+   pull request, so the guide recommends `pull_request` and says what a
+   `pull_request_target` job must leave out. Attestation and admission take
    none of them: a signed scan result stays a statement about the artifact,
    not about what a team chose to accept.
 

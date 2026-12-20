@@ -686,6 +686,11 @@ to know:
   treats it as a pull request (`new-only`, `inputs-from-base`); there, check
   out the pull request's merge commit (`refs/pull/N/merge`), so that a finding
   the base removed after the pull request branched off is not taken for new.
+  Prefer `pull_request`: a `pull_request_target` job holds the base's secrets
+  and a token that can write, and a scan runs programs. A plugins file that
+  runs a program inside the repository runs the pull request's copy of it, so
+  such a job needs a plugins file whose programs are all outside the checkout,
+  no secrets, and only `contents: read` and `security-events: write`.
 - **Submodules** are not in the tree that `git archive` writes, so under
   `--new-since` from the superproject a finding in a checked-out submodule
   counts as new; accept it with a baseline. A submodule's files are named
