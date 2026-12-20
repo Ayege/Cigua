@@ -3018,12 +3018,31 @@ def json_chat_templates(doc) -> list[tuple[str, str]]:
     return out
 
 
+HDF5_SIGNATURE = b"\x89HDF\r\n\x1a\n"
+
+
+def is_hdf5(size: int, at) -> bool:
+    """Whether size bytes are an HDF5 file: its signature is at the start, or
+    at 512, 1024, 2048, ... behind a block that the library skips. at(n)
+    gives the bytes from n on."""
+    n = 0
+    while n + 8 <= size:
+        if bytes(at(n)[:8]) == HDF5_SIGNATURE:
+            return True
+        n = n * 2 or 512
+    return False
+
+
 def structural(location: str, name: str, data, member: str = "") -> list[dict]:
     """Checks on non-pickle model formats; data is bytes or an mmap."""
     out = []
     where = f" (in {member})" if member else ""
     head = bytes(data[:8])
     low = name.lower()
+    if low.endswith(".json") and (encoding := json.detect_encoding(head)) not in ("utf-8", "utf-8-sig"):
+        if len(data) > MAX_BYTES:
+            return [not_scanned(location, f"{encoding} text larger than the {MAX_BYTES}-byte limit", member)]
+        data = bytes(data).decode(encoding, "replace").encode("utf-8", "replace")
 
     def add(sev: str, msg: str, evidence: str = ""):
         f = {"detection_id": "CG-SC-001", "severity": sev, "location": location, "message": msg + where}
@@ -3033,8 +3052,7 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
             f["attributes"] = {"member": member}
         out.append(f)
 
-    is_keras_json = low.endswith(".json") and head[:1] in (b"{", b"[") and names_class(data)
-    if head == b"\x89HDF\r\n\x1a\n" or is_keras_json:
+    if low.endswith(".json") and names_class(data) or is_hdf5(len(data), lambda n: data[n:n + 8]):
         if lambda_layer(data):
             add("critical", "Keras model contains a Lambda layer: arbitrary code execution when loaded", "Lambda")
     elif head[:4] == b"GGUF":
@@ -3137,10 +3155,13 @@ def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: in
     if not data:
         return []
     head = data[:8]
+    out = []
+    if depth:  # A member or a decompressed stream; a file on disk is checked by scan_file
+        out += safetensors_findings(location, io.BytesIO(data), len(data), data[:HEAD_BYTES], member, name)
+        out += structural(location, name, data, member)
     kind = unread_archive(head)
     if kind:
-        return [not_scanned(location, f"{kind} archive format is not read", member)]
-    out = []  # not-scanned records; the checks below still run
+        return out + [not_scanned(location, f"{kind} archive format is not read", member)]
     is_zip = head[:4] in (b"PK\x03\x04", b"PK\x05\x06") or (name.lower().endswith((".zip", ".pt", ".pth", ".keras", ".npz", ".ckpt"))
                                                             and zipfile.is_zipfile(io.BytesIO(data)))
     is_tar = len(data) > 262 and data[257:262] == b"ustar"
@@ -3148,7 +3169,7 @@ def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: in
         if is_zip:
             try:
                 with zipfile.ZipFile(io.BytesIO(data)) as z:
-                    return scan_zip(location, name, z, depth, member)
+                    return out + scan_zip(location, name, z, depth, member)
             except Exception as exc:
                 out.append(not_scanned(location, f"zip archive could not be opened ({type(exc).__name__})", member))
         if is_tar:
@@ -3168,8 +3189,6 @@ def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: in
             return out + scan_bytes(location, bare, inner, legacy_ok or model_ext(name), depth + 1, member)
     elif is_zip or is_tar or unwrap(data)[0] is not None:
         out.append(not_scanned(location, f"archive or compressed stream nested more than {MAX_DEPTH} levels deep", member))
-    if depth:  # A member or a decompressed stream; a file on disk is checked by scan_file
-        out += safetensors_findings(location, io.BytesIO(data), len(data), data[:HEAD_BYTES], member, name)
     if head[:6] == b"\x93NUMPY" and len(data) > 12:
         major = data[6]
         hlen = int.from_bytes(data[8:10], "little") if major == 1 else int.from_bytes(data[8:12], "little")
@@ -3182,7 +3201,7 @@ def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: in
         return out + findings_for(location, data, strict=core_ext(name), member=member, named_only=raw, depth=depth)
     if legacy_ok and head[:1] in START_OPS:  # a legacy pickle can start with any of them
         out += findings_for(location, data, strict=False, member=member, named_only=True, depth=depth)
-    return out + structural(location, name, data, member)
+    return out
 
 
 HEAD_BYTES = 512  # read from a member too large to scan, to tell code from raw data
@@ -3390,13 +3409,26 @@ def scan_file(path: str) -> list[dict]:
     try:
         with open(path, "rb") as f:
             head = f.read(512)
-            return safetensors_findings(path, f, st.st_size, head) + scan_open_file(path, f, head, st.st_size, legacy_ok)
+            out = safetensors_findings(path, f, st.st_size, head)
+            # Whatever else its first bytes look like: a loader that skips
+            # what it does not know reads the file all the same.
+            structured = head[:4] == b"GGUF" or path.lower().endswith((".onnx", ".json") + TF_GRAPH_EXTENSIONS) or is_hdf5(
+                st.st_size, lambda n: (f.seek(n), f.read(8))[1])
+            if structured:
+                # Any size: a Keras config padded past a cap would otherwise
+                # be skipped. Large JSON without "class_name" (tokenizers)
+                # costs two literal searches ("class_name", "chat_template"),
+                # each about half a second per GiB.
+                with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:  # mapped, not read: any size
+                    out += structural(path, path, m)
+            return out + scan_open_file(path, f, head, st.st_size, legacy_ok, structured)
     except OSError as exc:
         return [not_scanned(path, f"could not be read ({exc.strerror or type(exc).__name__})")]
 
 
-def scan_open_file(path: str, f, head: bytes, size: int, legacy_ok: bool) -> list[dict]:
-    """scan_file's checks on an open regular file; head is its first 512 bytes."""
+def scan_open_file(path: str, f, head: bytes, size: int, legacy_ok: bool, structured: bool) -> list[dict]:
+    """scan_file's other checks on an open regular file. head is its first
+    512 bytes; structured says that structural has read it."""
     # Archives are opened from disk and read member by member (each
     # bounded), so the size of the file does not matter.
     if head[:4] in (b"PK\x03\x04", b"PK\x05\x06") or (legacy_ok and zipfile.is_zipfile(path)):
@@ -3420,13 +3452,8 @@ def scan_open_file(path: str, f, head: bytes, size: int, legacy_ok: bool) -> lis
             return [not_scanned(path, f"larger than the {MAX_BYTES}-byte limit for content read into memory")]
         f.seek(0)
         return scan_bytes(path, path, f.read(), legacy_ok)
-    if head[:8] == b"\x89HDF\r\n\x1a\n" or head[:4] == b"GGUF" or path.lower().endswith((".onnx", ".json") + TF_GRAPH_EXTENSIONS):
-        # Any size: a Keras config padded past a cap would otherwise
-        # be skipped. Large JSON without "class_name" (tokenizers)
-        # costs two literal searches ("class_name", "chat_template"),
-        # each about half a second per GiB.
-        with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:  # mapped, not read: any size
-            return structural(path, path, m)
+    if structured:
+        return []
     if chat_template_file(path):
         if size > MAX_TEMPLATE:
             return [not_scanned(path, f"chat template larger than the {MAX_TEMPLATE}-byte limit")]

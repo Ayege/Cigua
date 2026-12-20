@@ -1264,6 +1264,36 @@ class StructuralTest(ContentSniffingTest):
         for config in ('{"class_name": "\\u0044ense"}', '{"class_name": "LambdaLR"}', '{"class_name": "Dense", "note": "Lambda \\u00e9"}'):
             self.assertEqual(self.scan("config.json", config.encode()), [], config)
 
+    def test_structure_is_read_whatever_the_first_bytes_look_like(self):
+        # A loader that skips what it does not know reads the file all the
+        # same: an unknown protobuf field, space before JSON, its encoding, a
+        # block before an HDF5 file.
+        layer = '{"class_name": "Lambda"}'
+        first = [bytes((b, 1)) for b in (0x28, 0x50, 0x58, 0x60, 0x78)] + [b"\x82\x7d\x00", b"\x5d\0\0\0\0", b"}" + bytes(4), b"\x80\x02\x01"]
+        tar = io.BytesIO()
+        with tarfile.open(fileobj=tar, mode="w") as t:
+            t.addfile(tarfile.TarInfo("a"), io.BytesIO())
+        for start in (*first, tar.getvalue(), gzip.compress(b"x"), zip_of({"a": b"x"}), b"\x93NUMPY\x01\0" + bytes(8)):
+            for name, data in (("keras_metadata.pb", start + layer.encode()), ("saved_model.pb", start + b"WriteFile")):
+                want = ("CG-SC-001", "critical" if "keras" in name else "high")
+                self.assertIn(want, self.scan(name, data), start[:8])
+                self.assertIn(want, self.scan("m.zip", zip_of({name: data})), start[:8])
+        for space in ("", " \n", "\ufeff", "\t" * 40):
+            for encoding in ("utf-8", "utf-16", "utf-16-le", "utf-16-be", "utf-32-le", "utf-32"):
+                data = (space + layer).encode(encoding)
+                if not space.strip() and not space.startswith("\ufeff"):
+                    self.assertEqual(json.loads(data)["class_name"], "Lambda")
+                self.assertCritical("config.json", data)
+                self.assertCritical("m.keras", zip_of({"config.json": data}))
+        hdf = b"\x89HDF\r\n\x1a\n" + bytes(40) + layer.encode()
+        for block in (0, 512, 1024, 4096):
+            for fill in (b"\0", b"(", b"GGUF", b"PK\x03\x04"):
+                self.assertCritical("m.h5", (fill * block)[:block] + hdf)
+        self.assertEqual(self.scan("m.h5", bytes(700) + hdf), [], "no HDF5 file starts there")
+        with limits(MAX_BYTES=64):
+            got = self.scan("config.json", (" " * 80 + layer).encode("utf-16"))
+            self.assertEqual(got, [("CG-SC-001", "high")])
+
     def test_large_json_is_scanned(self):
         # Padding a Keras config past 16 MiB used to skip it without a record.
         pad = " " * (17 * 1024 * 1024)
