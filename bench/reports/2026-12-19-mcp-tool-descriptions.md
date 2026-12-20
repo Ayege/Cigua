@@ -140,7 +140,10 @@ value.
 To test the whole class and not single cases, 12,000 tool lists were built at
 random from attack fragments, plain, encoded or split, in random places. The
 old rules report 9,088 of them and the final rules all of those. The repair
-that the second review rejected fails this test.
+that the second review rejected fails this test. The reviewer ran it on more
+random lists, with more ways to hide a text: of 18,343 that the old rules
+report, the final ones lose 7. Four of these were a fragment one character too
+short for its rule; in the other three, two hidden texts stand in one line.
 
 All sets were scanned again with the final rules. **No found server was lost
 and none was added.** Of the false alarms, one of three on the unseen genuine
