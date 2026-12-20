@@ -57,6 +57,23 @@ class Fetch(unittest.TestCase):
         self.assertEqual(kept, {"blobs/00ff": "no", "x.pkl": "yes"})
         self.assertEqual(skipped, {("y.pkl", "link to no file of the archive")})
 
+    def test_a_name_that_is_no_path(self):
+        z = io.BytesIO()
+        with zipfile.ZipFile(z, "w") as f:
+            f.writestr("archive/data.pkl", b"N.")
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            kept, skipped = self.unpack(tar(("repo/snapshots/1/x.pkl", b"N."), ("repo/notx.pkl", b"N."), ("repo/m.bin", z.getvalue()),
+                                            ("repo/other.bin", b"1")), "x.pkl", "archive/data.pkl")
+        self.assertEqual(kept, {"snapshots/1/x.pkl": "yes", "notx.pkl": "no", "m.bin": "yes", "other.bin": "no"})
+        self.assertEqual(skipped, set())
+        self.assertIn("by the end of the path", said.getvalue())
+        self.assertIn("as a zip member", said.getvalue())
+
+    def test_links_in_a_circle(self):
+        kept, skipped = self.unpack(tar(("repo/a", "b"), ("repo/b", "a"), ("repo/x.pkl", b"1")), "x.pkl")
+        self.assertEqual(kept, {"x.pkl": "yes"})
+        self.assertEqual({p for p, _ in skipped}, {"a", "b"})
+
     def test_nothing_vanishes_silently(self):
         _, skipped = self.unpack(tar(("repo", None)), "x.pkl")
         self.assertEqual(skipped, {("x.pkl", "named by the study, not in the archive"), ("", "no files")})
@@ -119,7 +136,7 @@ class Fetch(unittest.TestCase):
         z = io.BytesIO()
         with zipfile.ZipFile(z, "w") as f:
             f.writestr("archive/data.pkl", b"N.")
-        for data, want in ((pickle.dumps([1], 2), True), (pickle.dumps([1], 0), True), (z.getvalue(), True), (b"", False),
+        for data, want in ((pickle.dumps([1], 2), True), (pickle.dumps([1], 0), True), (pickle.dumps(["word"] * 1 + list(range(20000)), 0), True), (z.getvalue(), True), (b"", False),
                            (b"\x80", False), (b"GGUF....", False), (zlib.compress(b"x"), False), (b"PK\x03\x04", False)):
             self.assertEqual(fetch.pickled(data), want, data[:8])
 
@@ -129,7 +146,7 @@ class Score(unittest.TestCase):
         def line(severity, message):
             return f'{{"severity":"{severity}","message":"{message}"}}\n'
         for code, out, err, want in (
-                (0, "", "", "clean"), (0, line("Medium", "pickle could not be fully parsed"), "", "clean"),
+                (0, "", "", "clean"), (0, line("Medium", "pickle could not be fully parsed (x)"), "", "error"), (0, line("Medium", "x"), "", "clean"),
                 (1, line("Critical", "pickle imports os.system"), "Gate FAILED", "flagged"),
                 (1, line("High", "not scanned: zip archive could not be opened"), "Gate FAILED", "unread"),
                 (1, line("High", "not scanned: x") + line("High", "pickle imports a.b"), "Gate FAILED", "flagged"),

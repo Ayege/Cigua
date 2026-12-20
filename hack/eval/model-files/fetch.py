@@ -58,17 +58,24 @@ def curl(url: str, *args: str, timeout: int = 60) -> bytes:
     return request(url, *args, timeout=timeout)[1]
 
 
+def members(data: bytes) -> list[str]:
+    """The names in a zip, or none when the bytes are not one that can be read."""
+    if data[:4] != b"PK\x03\x04":
+        return []
+    try:
+        return zipfile.ZipFile(io.BytesIO(data)).namelist()
+    except (zipfile.BadZipFile, ValueError, NotImplementedError):
+        return []
+
+
 def pickled(data: bytes) -> bool:
     """Whether the bytes are a pickle or a zip that holds one, read with pickletools, which runs nothing."""
     if data[:4] == b"PK\x03\x04":
-        try:
-            return any(n.lower().endswith((".pkl", ".pickle")) for n in zipfile.ZipFile(io.BytesIO(data)).namelist())
-        except (zipfile.BadZipFile, ValueError, NotImplementedError):
-            return False
+        return any(n.lower().endswith((".pkl", ".pickle")) for n in members(data))
     if data[:1] == b"\x80" and data[1:2] <= b"\x05":
         return len(data) > 1
     try:
-        return any(op.name == "STOP" for op, _, _ in pickletools.genops(data[:1 << 16]))
+        return any(op.name == "STOP" for op, _, _ in pickletools.genops(data))
     except Exception:  # noqa: BLE001 - any failure to read it as a pickle is the answer
         return False
 
@@ -140,7 +147,8 @@ class Store:
 
 
 def labels() -> dict[str, set[str]]:
-    """The files the study names as malicious, by repository. An entry is a file, or file:member for an archive."""
+    """The files the study names as malicious, by repository. An entry is a file, or file:member for an archive, or
+    a member alone."""
     data = curl(LABELS)
     if hashlib.sha256(data).hexdigest() != LABELS_SHA256:
         raise SystemExit("the study's table could not be fetched, or it is another version")
@@ -148,10 +156,20 @@ def labels() -> dict[str, set[str]]:
     return {f"{r['type']}/{r['model_id/dataset_id']}": {f.split(":")[0].strip() for f in r["files"].split(",")} for r in rows}
 
 
+def place(name: str, files: dict[int, tuple[str, list[str]]]) -> tuple[list[int], str]:
+    """The rows of the kept files (path, zip members) that a name of the study means, and how they were found."""
+    for how, means in (("", lambda path, inside: path == name), ("by the end of the path", lambda path, inside: path.endswith("/" + name)),
+                       ("as a zip member", lambda path, inside: name in inside)):
+        rows = [i for i, (path, inside) in files.items() if means(path, inside)]
+        if rows:
+            return rows, how
+    return [], ""
+
+
 def unpack(store: Store, repo: str, data: bytes, named: set[str]) -> None:
     """Keeps the files of one repository's archive, under their paths in the repository (the archive's first
     directory is the repository's name). A link is kept as the file it leads to, when that is in the archive."""
-    kept, left = 0, set(named)
+    files: dict[int, tuple[str, list[str]]] = {}
     try:
         with tarfile.open(fileobj=io.BytesIO(data)) as t:
             for m in t:
@@ -163,19 +181,25 @@ def unpack(store: Store, repo: str, data: bytes, named: set[str]) -> None:
                     continue
                 try:
                     f = t.extractfile(m)
-                except KeyError:
+                except (KeyError, RecursionError):
                     f = None
                 if f is None:
                     store.skip(repo, path, "link to no file of the archive" if m.issym() or m.islnk() else "not a file")
                     continue
-                store.keep("malicious", repo, "zenodo:13850049", path, f.read(), "yes" if path in named else "no")
-                kept += 1
-                left.discard(path)
+                content = f.read()
+                files[len(store.rows)] = path, members(content)
+                store.keep("malicious", repo, "zenodo:13850049", path, content, "no")
     except (tarfile.TarError, EOFError, OSError, zlib.error) as e:
-        store.skip(repo, "", f"archive damaged after {kept} files ({type(e).__name__})")
-    for path in sorted(left):
-        store.skip(repo, path, "named by the study, not in the archive")
-    if not kept:
+        store.skip(repo, "", f"archive damaged after {len(files)} files ({type(e).__name__})")
+    for name in sorted(named):
+        rows, how = place(name, files)
+        for i in rows:
+            store.rows[i] = (*store.rows[i][:7], "yes", *store.rows[i][8:])
+        if not rows:
+            store.skip(repo, name, "named by the study, not in the archive")
+        elif how or len(rows) > 1:
+            print(repo, name, "found", how, "in", [files[i][0] for i in rows])
+    if not files:
         store.skip(repo, "", "no files")
 
 
@@ -213,6 +237,9 @@ def malicious(out: str, limit: int | None) -> None:
                 missing.append(repo)
                 store.skip(repo, "", "not fetched")
     store.close()
+    for kind in ("model", "dataset"):
+        print(kind, "repositories with a file that the study names:",
+              len({r[2] for r in store.rows if r[7] == "yes" and r[2].startswith(kind + "/")}))
     if missing:
         raise SystemExit(f"this run does not count, because archives are missing: {missing}")
 

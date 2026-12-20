@@ -25,6 +25,17 @@ their code.
 `tables.py` prints them under HEADLINE. Every other table is detail, and is
 not quoted in their place.
 
+Number 1 covers every kind of model file. picklescan reads pickles only, and
+the study's table shows that in 12 of the 57 repositories left after the known
+ones are taken out it names only Keras or TensorFlow files. So wherever number
+1 is given for picklescan, the same count over the repositories where a named
+file holds a pickle is given beside it.
+
+Known before the run: Cigua does not read `keras_metadata.pb`, the file that
+four of those 12 repositories carry their attack in, and modelscan does (a
+harmless file made for the audit of this protocol showed it). The scanner
+stays frozen all the same.
+
 ## Rules
 
 1. The scanner is frozen first: commit `214f7f2e`,
@@ -63,7 +74,12 @@ could not be fetched does not count.
 - The malicious files are those that the study's table names
   ([`malhug_result_info.csv`](https://github.com/security-pride/MalHug/blob/ac3cf0c0dbffb1c34fc32c322016da1fc9d8e265/malhug_result_info.csv),
   SHA-256 `a5eb5f30d7ce3e6ae029cc9519c484f54100bb6814a9dd25729ca778834a204c`).
-  For an entry `file:member` that is the file.
+  For an entry `file:member` that is the file. A name that is no file's path
+  means the files whose path ends with it, or else the zip files that hold a
+  member of that name (the table writes two repositories that way).
+  `fetch.py` prints each such match and how many repositories have a named
+  file. A fault in this matching may be corrected before any scanner runs,
+  and the report says so.
 - A repository with none of its named files in the archive cannot be scored.
   It is left out, and the report names it.
 - The other files of these repositories have no label. They are scanned and
@@ -124,10 +140,11 @@ with the other tools. `score.py` keeps the exit code and the whole output of
 every run.
 
 An error is not a catch: a tool that fails, or says that it could not read a
-file, is counted apart from "clean" and "not supported". When Cigua cannot
-read a file it fails the gate on purpose. That counts as flagged, as a catch
-in one set and as a false alarm in the other, and the report names every item
-that was flagged for this reason only. Cigua does not say when it skips a file
+file, is counted apart from "clean" and "not supported". For most files that
+Cigua cannot read it fails the gate on purpose. That counts as flagged, as a
+catch in one set and as a false alarm in the other, and the report names every
+item that was flagged for this reason only. A pickle that breaks off before
+anything bad passes Cigua's gate with a warning; that is an error here. Cigua does not say when it skips a file
 it has no reader for; such a file shows as "clean".
 
 ## What is reported

@@ -92,6 +92,9 @@ def main() -> int:
     models = [r for r in named if r["source"].startswith("model/")]
     data = [r for r in named if r["source"].startswith("dataset/")]
     by(models, "HEADLINE 1. Malicious model repositories, by the files the study names", lambda r: r["source"], tools, "missed")
+    holds = {r["source"] for r in models if r["pickle"] == "yes"}
+    by([r for r in models if r["source"] in holds], "The same repositories, where a file the study names holds a pickle",
+       lambda r: r["source"], tools)
     by(models, "The same by publisher", lambda r: r["source"].split("/")[1], tools, "missed")
     by(models, "The same files, each content once", lambda r: r["sha256"], tools)
     by([r for r in bad if r["source"].startswith("model/")], "The same repositories, any file flagged",

@@ -33,9 +33,10 @@ TIMEOUT = 1800  # longer than cigua gives one of its scanners, so its own answer
 
 
 def cigua(code: int, out: str, err: str) -> str:
-    if code != 1:
-        return "clean" if code == 0 and "failed on" not in err else "error"
     findings = [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+    if code != 1:
+        broken = code != 0 or "failed on" in err or any("could not be fully parsed" in f["message"] for f in findings)
+        return "error" if broken else "clean"
     said = [f["message"] for f in findings if f["severity"] in ("High", "Critical")]
     if not said:
         return "error"  # a scanner failed, which also fails the gate
