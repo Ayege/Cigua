@@ -88,8 +88,8 @@ Bitbucket and Tekton.
 ### How it compares
 
 The same model files given to Cigua and to two widely used scanners. First,
-files that nobody had looked at: the rules of the test were written and the
-scanner was frozen before the download, and every file was scored once
+files that Cigua was not developed on: the rules of the test were written and
+the scanner was frozen before the download, and every file was scored once
 ([full report](bench/reports/2026-12-20-fresh-model-files.md)):
 
 | On new files | Cigua | picklescan 1.0.5 | modelscan 0.8.8 |
@@ -100,13 +100,14 @@ scanner was frozen before the download, and every file was scored once
 
 On ordinary attacks in pickles all three are about equal, and Cigua raises
 more false alarms. It misses a Keras file that modelscan reads
-(`keras_metadata.pb`). It also flags 14 of 58 safe GGUF files for their chat
-templates, which the other two do not read. The causes are open rows of the
-[backlog](docs/backlog.md), B662 to B665.
+(`keras_metadata.pb`). It also flags 14 of 58 safe GGUF files, a format the
+other two do not read, because its reader of chat templates gives up on them.
+The causes are open rows of the [backlog](docs/backlog.md), B662 to B665.
 
-Cigua's strength is attacks made to get past a scanner. These files were used
-to improve it, so the table says what it covers now and not how it does on new
-ones ([full report](bench/reports/2026-12-19-outside-files.md)):
+Second, files that Cigua was improved on, so this table says what it covers
+now and not how it does on new ones. On attacks made to get past a scanner
+Cigua and picklescan are close, and modelscan is far behind
+([full report](bench/reports/2026-12-19-outside-files.md)):
 
 | On files Cigua was improved on | Cigua | picklescan 1.0.5 | modelscan 0.8.8 |
 |---|---|---|---|
@@ -609,7 +610,7 @@ public repository.
 | **The chat-template scan accepts a conversation value as a whole subscript** | The pickle scanner reads a chat template with the special tokens its model file declares (tokenizer_config.json, special_tokens_map.json beside it, the GGUF token list) and macro defaults where Jinja evaluates them, and fails closed where it cannot know a value. A subscript or `str.format` by one whole value of the conversation (`x[messages[0].content]`) is still accepted, as published templates do, so a template that takes attribute names from chat messages one per subscript is not reported; a template that loops over more than 16 declared special tokens is reported high | residual of B565 |
 | **The skill check is narrow** | On 24 malicious skills from other scanners' test files Cigua reports 5 at the gate (2 before the fixes of 2026-12-19), Cisco's skill-scanner 21. Cigua has no data-flow analysis and no general code rules, so a script that reads a key from the environment and posts it is not reported. It reports nothing on 87 safe skills | [comparison](bench/reports/2026-12-19-agent-config-comparison.md) |
 | **Tool-description checks know wordings, not intent** | On 49 poisoned MCP tool descriptions worded freely by an author who had not seen the rules, Cigua reports 3 and Cisco's rule-based scanner 1. A clean result means no known wording, not a safe tool. A scanner with a model as judge does better; wrapping one with a local model is B266 in the [roadmap](docs/roadmap.md) | [report](bench/reports/2026-12-19-mcp-tool-descriptions.md) |
-| **Model-file scanning raises false alarms and has stated holes** | On new files 8 of 245 safe pickles and 14 of 58 safe GGUF files fail the default gate (B663, B664, B665), and a Lambda layer in `keras_metadata.pb` is not seen (B662). Also: a class of a third-party package the pickle scanner does not know is reported medium, below the default gate, so such a pickle passes unless the package is on the deny list, the pickle passes the class text that could be a command, or the package lies beside the model; a package an attacker has already put on the machine that loads the model runs when it is imported, and a scan of the model file cannot see that; in a TensorFlow graph only the `WriteFile` (high) and `ReadFile` (medium) operations are looked for, by name, and the rest of the graph is not read (run the modelscan plugin for a fuller check); a backdoor that is ordinary arithmetic in a model graph is not visible to a static scan | [outside-files report](bench/reports/2026-12-19-outside-files.md) |
+| **Model-file scanning raises false alarms and has stated holes** | On new files 8 of 245 safe pickles and 14 of 58 safe GGUF files fail the default gate (B663, B664, B665), and a Lambda layer in `keras_metadata.pb` is not seen (B662). Also: a class of a third-party package the pickle scanner does not know is reported medium, below the default gate, so such a pickle passes unless the package is on the deny list, the pickle passes the class text that could be a command, or the package lies beside the model; a package an attacker has already put on the machine that loads the model runs when it is imported, and a scan of the model file cannot see that; in a TensorFlow graph only the `WriteFile` (high) and `ReadFile` (medium) operations are looked for, by name, and the rest of the graph is not read (run the modelscan plugin for a fuller check); a backdoor that is ordinary arithmetic in a model graph is not visible to a static scan | [report on new files](bench/reports/2026-12-20-fresh-model-files.md), [outside-files report](bench/reports/2026-12-19-outside-files.md) |
 | **Pipe-to-shell in prompts and tool results** | `cigua-code-safety` blocks `curl URL \| sh` in replies and tool calls. In a tool result it only reports it (score 0.45, recorded, below the default threshold), and a prompt is not read, so both rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows a poisoned tool result is blocked either way | [Bench](docs/bench.md#pipe-to-shell-installers-b549) |
 | **Some attack commands in tool calls pass the default profile** | Coraza plugin 0.5.0 no longer applies two rules to tool calls, because they blocked ordinary download pipelines. Of 57 attack commands sent as tool calls, 9 that the earlier plugin blocked are now allowed where an agent may use a shell tool without flow control, among them `rsync` of a credential directory and an environment dump piped to `nc`. Other ordinary pipelines (`curl ... \| jq .status`) are still blocked | B643, B644 |
 | **Guard metrics are open inside the cluster** | The metrics port needs no key and the chart admits any source, so a pod can read whether policy runs unsigned and when a detector is failing | B653 |
