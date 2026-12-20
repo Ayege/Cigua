@@ -53,6 +53,28 @@ stated as gaps of the preview.
 B659 was the one exception: `cigua inventory` and `cigua bom` are in the
 released command, so the note about what they do not read ships with it.
 
+**What v0.1 leads with** (maintainer, 2026-12-19). Most of what Cigua does
+is free elsewhere, so the release is presented around three claims, in this
+order, and the rest stays out of the first screen of the README:
+
+1. *The agent guard: rules, not a classifier that guesses.* The one place
+   where free and paid tools are weak. It leads only if a live run shows the
+   guard blocking attacks a model obeys ("A live run in which the guard
+   blocks something", below); until then it is stated as a preview with the
+   model-free replay as its evidence. The freeze above no longer holds for
+   flow-control rows.
+2. *One check for the whole AI project.* Model files, MCP configurations,
+   agent skills and prompts in one pull-request check. Each piece is free
+   elsewhere; the combination is not. Proof still owed: one repository with
+   a bad pickle, a poisoned MCP configuration and a malicious skill caught
+   in one run, and the MCP and skill checks compared with one other scanner.
+3. *Scanning where hosted scanners cannot go:* private models, air-gapped
+   machines, company registries. Proof still owed: the scan run with the
+   network off, and against one private registry.
+
+Whether the guard is a release artifact of v0.1 or stays built from source
+is the maintainer's to confirm once the live run is in.
+
 **What the release publishes.** The CLI binaries, the installer, the Action
 and the scanner plugins the CLI runs. The guard, operator, console and Helm
 chart stay in the repository, labelled preview and built from source; they
