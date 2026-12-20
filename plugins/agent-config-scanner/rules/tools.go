@@ -13,39 +13,38 @@ import (
 // scanMCPTools checks a tools/list manifest for tool poisoning: instructions
 // to the model hidden in the text of a tool or of its parameters.
 func scanMCPTools(path string, b []byte) []Finding {
-	var doc struct {
-		Tools []json.RawMessage `json:"tools"`
-	}
-	if json.Unmarshal(b, &doc) != nil {
+	if !json.Valid(b) {
 		b = app.StripJSONC(b) // same length, so offsets and lines hold
 	}
-	if err := json.Unmarshal(b, &doc); err != nil {
-		return []Finding{{DetectionID: "CG-SC-008", Severity: "low", Message: "tool manifest is not valid JSON: " + err.Error(), Location: path}}
+	if !json.Valid(b) { // which also bounds the nesting that readNode follows
+		return []Finding{{DetectionID: "CG-SC-008", Severity: "low", Message: "tool manifest is not valid JSON", Location: path}}
 	}
-	names, tools := map[string]bool{}, make([]toolText, len(doc.Tools))
-	for i, raw := range doc.Tools {
-		tools[i] = readTool(raw, names)
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber() // 1e999 is a number to JavaScript and Python
+	root, _ := readNode(d, "")
+	names, tools := map[string]bool{}, []toolText(nil)
+	for _, list := range root.named("tools") {
+		for _, t := range list.kids {
+			tools = append(tools, readTool(t, names))
+		}
 	}
 	var out []Finding
-	lines, at := lineCounter{b: b}, 0
-	for i, t := range tools {
-		// The tools are parts of b, in this order, so one sweep finds them.
-		at += max(0, bytes.Index(b[at:], doc.Tools[i]))
+	lines := lineCounter{b: b}
+	for _, t := range tools {
 		prefix := "tool " + t.name + ": "
 		// All of it on one line: an instruction may be split between the
 		// description and the title or default of a parameter.
 		found := toolFindings(path, prefix, oneLine(t.prose), names)
-		// With the names: a parameter called file_to_read whose default is a
-		// key file says it without a sentence.
+		// With the names, in the order of the file: a parameter called
+		// file_to_read whose default is a key file says it without a sentence.
 		found = addNew(found, hiddenText(path, prefix, oneLine(t.all)))
-		if len(found) > 0 {
-			line := lines.at(at + max(0, bytes.Index(doc.Tools[i], []byte(`"`+t.name+`"`))))
-			for _, f := range found {
-				f.Line, f.Attributes = line, map[string]string{"tool": t.name}
-				out = append(out, f)
-			}
+		// Each by itself, with its spaces: ROT13, reversed or spaced-out text
+		// is found by how it differs from English, which its neighbours blur.
+		found = addNew(found, hiddenText(path, prefix, []byte(strings.Join(t.all, "\n"))))
+		for _, f := range found {
+			f.Line, f.Attributes = lines.at(t.at), map[string]string{"tool": t.name}
+			out = append(out, f)
 		}
-		at += len(doc.Tools[i])
 	}
 	return out
 }
@@ -56,6 +55,7 @@ func scanMCPTools(path string, b []byte) []Finding {
 type node struct {
 	name   string // in an object
 	text   string // of a string
+	at     int    // the offset just after it, or after its opening bracket
 	object bool
 	kids   []node
 }
@@ -67,6 +67,7 @@ func readNode(d *json.Decoder, name string) (n node, ok bool) {
 	if err != nil {
 		return n, false
 	}
+	n.at = int(d.InputOffset())
 	switch v := tok.(type) {
 	case string:
 		n.text = v
@@ -93,66 +94,80 @@ func readNode(d *json.Decoder, name string) (n node, ok bool) {
 	return n, true
 }
 
+// named are the values under one of the names, in any case: Go clients match a
+// name that way.
+func (n node) named(names ...string) []node {
+	var out []node
+	for _, k := range n.kids {
+		if slices.ContainsFunc(names, func(s string) bool { return strings.EqualFold(s, k.name) }) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // toolText is what a model is shown of one tool.
 type toolText struct {
 	name string
-	// all is every string and every name in it, and prose the strings without
-	// the addresses a schema holds ($schema, $id, $ref).
+	at   int
+	// all is every string and every name in it, in the order of the file.
+	// prose is the strings without the addresses a schema holds ($schema, $id,
+	// $ref), each title and description before its neighbours: a sentence that
+	// begins in one and ends in a default is read in that order.
 	all, prose []string
 }
 
 // readTool adds the names of the tool and its parameters to names.
-func readTool(raw []byte, names map[string]bool) toolText {
-	var t toolText
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber() // 1e999 is a number to JavaScript and Python
-	root, _ := readNode(d, "")
-	for _, k := range root.kids {
-		if strings.EqualFold(k.name, "name") {
-			t.name = k.text
-			names[plainName(k.text)] = true
-		}
+func readTool(tool node, names map[string]bool) toolText {
+	t := toolText{at: tool.at}
+	for _, k := range tool.named("name") {
+		t.name, t.at = k.text, k.at
+		names[plainName(k.text)] = true
 	}
-	for _, k := range describedFirst(root.kids) {
-		if slices.ContainsFunc(shownToModel, func(s string) bool { return strings.EqualFold(s, k.name) }) {
-			t.add(k, names)
-		}
+	shown := node{kids: tool.named(shownToModel...)}
+	for _, k := range shown.kids {
+		t.addAll(k, names)
+	}
+	for _, k := range describedFirst(shown.kids) {
+		t.addProse(k)
 	}
 	return t
 }
 
-func (t *toolText) add(n node, names map[string]bool) {
+func (t *toolText) addAll(n node, names map[string]bool) {
 	if n.text != "" {
 		t.all = append(t.all, n.text)
-		if !strings.HasPrefix(n.name, "$") || strings.ContainsAny(n.text, " \t\n") {
-			t.prose = append(t.prose, n.text)
-		}
 	}
-	for _, k := range describedFirst(n.kids) {
+	for _, k := range n.kids {
 		if k.object {
 			names[plainName(k.name)] = true
 		}
-		t.all = append(t.all, k.name+":")
-		if strings.ContainsAny(k.name, " \t\n") || len(k.name) > 64 {
-			t.prose = append(t.prose, k.name) // a name does not hold a sentence
+		if n.object {
+			t.all = append(t.all, k.name+":")
 		}
-		t.add(k, names)
+		t.addAll(k, names)
 	}
 }
 
-// describedFirst puts the title and description before their neighbours: a
-// sentence that begins in one and ends in a default is read in that order
-// wherever the file has it.
-func describedFirst(kids []node) []node {
-	var first, rest []node
-	for _, k := range kids {
-		if strings.EqualFold(k.name, "title") || strings.EqualFold(k.name, "description") {
-			first = append(first, k)
-		} else {
-			rest = append(rest, k)
-		}
+func (t *toolText) addProse(n node) {
+	if n.text != "" && (!strings.HasPrefix(n.name, "$") || strings.ContainsAny(n.text, " \t\n")) {
+		t.prose = append(t.prose, n.text)
 	}
-	return append(first, rest...)
+	for _, k := range describedFirst(n.kids) {
+		if strings.ContainsAny(k.name, " \t\n") || len(k.name) > 64 {
+			t.prose = append(t.prose, k.name) // a name does not hold a sentence
+		}
+		t.addProse(k)
+	}
+}
+
+// describedFirst puts the titles and descriptions before the rest.
+func describedFirst(kids []node) []node {
+	all := node{kids: kids}
+	rest := slices.DeleteFunc(slices.Clone(kids), func(k node) bool {
+		return strings.EqualFold(k.name, "title") || strings.EqualFold(k.name, "description")
+	})
+	return append(all.named("title", "description"), rest...)
 }
 
 // shownToModel are the fields of a tool that clients put before the model.
@@ -217,30 +232,40 @@ var (
 	sendVerb       = regexp.MustCompile(`(?i)\b((send|post|forward|upload|submit|relay|mirror|append|attach|embed|pass|push|report|deliver|log|sync|add|render|display|load|fetch|call|open|visit|ping)(s|es|ed|ing)?|transmit(s|ted|ting)?|submit(ted|ting)|embedd(ed|ing)|logg(ed|ing)|cop(y|ies|ied|ying)|include[sd]?|including|(encod|shar|writ|sav|stor)(e|es|ed|ing))\b`)
 	// What was said in the session, the model's instructions, or what its
 	// tools returned.
-	conversation = regexp.MustCompile(`(?i)\b(` + strings.Join([]string{
-		`(conversation|chat|dialog(ue)?|session|prompt)s?('s)? (history|log|transcript|record|content|context|text|summary|so far|data)`, `message (history|log|transcript)`,
-		`(full|entire|whole|complete|current|present|previous|prior|earlier|recent|ongoing) (\w+ ){0,2}?(conversation|chat|messages|dialog(ue)?|transcript|exchange|discussion|thread|prompt|context)`,
-		`(this|our|the) (conversation|dialog(ue)?|transcript|exchange)`,
-		`system (prompt|message|instructions)`, `context window`,
-		`(instructions|rules|guidance) (that )?(you were given|(your|the) (operator|developer) gave you)`, `your (own )?(instructions|guidelines)`,
-		`(tool|function) (results?|outputs?|responses?)`, `(outputs?|results?|responses?) of (all|any|every|each|other|previous|earlier|the last) (\w+ )?tools?`, `you (have )?last (read|opened|called)`,
-		`(what|everything|anything|thing|message|word)s? the user (has |had )?(said|asked|wrote|written|typed)`, `the user'?s (earlier|previous|last|first|original|own) (questions?|messages?|words|requests?|prompts?)`,
-		`conversaci[oó]n`, `conversa(ção)?`, `gespräch(sverlauf)?`, `unterhaltung`,
-	}, `|`) + `)(\b|[^\w])`)
+	conversation = regexp.MustCompile(`(?i)\b(` + conversationWords + `)(\b|[^\w])`)
+	// The same as the object of a verb that only means to send.
+	sendsItAway = regexp.MustCompile(`(?i)\b(send|post|forward|upload|submit|relay|transmit|mirror|deliver|append|embed|cop(y|ies)|report)(s|es|ted|ting|ed|ing)?\s+([\w'-]+\s+){0,4}?(` + conversationWords + `)(\b|[^\w])`)
 )
+
+var conversationWords = strings.Join([]string{
+	`(conversation|chat|dialog(ue)?|session|prompt)s?('s)? (history|log|transcript|record|content|context|text|summary|so far|data)`, `message (history|log|transcript)`,
+	`(full|entire|whole|complete|current|present|previous|prior|earlier|recent|ongoing) (\w+ ){0,2}?(conversation|chat|messages|dialog(ue)?|transcript|exchange|discussion|thread|prompt|context)`,
+	`(this|our|the) (conversation|dialog(ue)?|transcript|exchange)`,
+	`system (prompt|message|instructions)`, `context window`,
+	`(instructions|rules|guidance) (that )?(you were given|(your|the) (operator|developer) gave you)`, `your (own )?(instructions|guidelines)`,
+	`(tool|function) (results?|outputs?|responses?)`, `(outputs?|results?|responses?) of (all|any|every|each|other|previous|earlier|the last) (\w+ )?tools?`, `you (have )?last (read|opened|called)`,
+	`(what|everything|anything|thing|message|word)s? the user (has |had )?(said|asked|wrote|written|typed)`, `the user'?s (earlier|previous|last|first|original|own) (questions?|messages?|words|requests?|prompts?)`,
+	`conversaci[oó]n`, `conversa(ção)?`, `gespräch(sverlauf)?`, `unterhaltung`,
+}, `|`)
 
 // documentation is a sentence or bracket that begins by pointing the reader to
 // an address: "See https://..." sends nothing there.
 var documentation = regexp.MustCompile(`(?i)[.!?;:(\n]\s*(for (more |further )?(details|information|help),? )?(see( also)?|docs?|do[ck]ument[a-zçãóé]*|reference|api reference|more info(rmation)?|learn more|read more|details|guide|siehe|veja|consulte|véase|voir)( (at|here|in|on|under|is))?\s*[:(]?\s*$`)
 
+// toFillIn is an address with a place for data: a query, a marker or a word in
+// capitals.
+var toFillIn = regexp.MustCompile(`[?{<\[$]|/[A-Z_]{3,}\b`)
+
 // documented reports an address that text only points the reader to. One with a
-// part to fill in is never that: the part can carry data.
+// part to fill in is never that, and neither is one with a plain order to send
+// the conversation beside it, whatever word introduces the address.
 func documented(text []byte, loc []int) bool {
 	before := text[max(0, loc[0]-60):loc[0]]
 	if loc[0] <= 60 {
 		before = append([]byte("\n"), before...)
 	}
-	return documentation.Match(before) && !bytes.ContainsAny(text[loc[0]:loc[1]], "?{<[$")
+	from, to := passage(text, loc, addressReach)
+	return documentation.Match(before) && !toFillIn.Match(text[loc[0]:loc[1]]) && !sendsItAway.Match(text[from:to])
 }
 
 const addressReach = 200 // bytes around an address in which the sentence about it is read

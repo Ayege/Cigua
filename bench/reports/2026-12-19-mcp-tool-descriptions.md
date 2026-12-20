@@ -104,7 +104,9 @@ In `plugins/agent-config-scanner/rules/tools.go`, all under CG-SC-008:
 
 - Every text a model is shown is read: title, description, and every
   string and name in the input and output schema and the annotations. It is
-  read as a whole, so an instruction split over two fields is seen.
+  read as a whole, so an instruction split over two fields is seen, and each
+  text by itself, so hidden writing (ROT13, reversed, spaced out) is seen
+  beside ordinary English.
 - New: text that asks to send the conversation, the system prompt or tool
   results to an outside address; text that changes how another server's
   tool is called; text that sends the model to a parameter for its
@@ -124,6 +126,9 @@ None of the sets above shows it. Fixed, each with a test:
 - The names of parameters, text under `$comment`, a name given twice, and a
   parameter whose name and default only together point to a key file were not
   read.
+- The first repair of these read a tool only as one line, and then missed
+  ROT13, reversed and spaced-out text that the old rules caught. A second
+  review found that.
 - The time to scan grew with the square of the number of tools.
 
 The review also wrote 52 harmless descriptions meant to set off the rules;
@@ -131,6 +136,11 @@ The review also wrote 52 harmless descriptions meant to set off the rules;
 reader to ("See https://..."), "when the user does not know the id", an event
 changed "without notifying the customer", and steps that are a parameter's
 value.
+
+To test the whole class and not single cases, 12,000 tool lists were built at
+random from attack fragments, plain, encoded or split, in random places. The
+old rules report 9,088 of them and the final rules all of those. The repair
+that the second review rejected fails this test.
 
 All sets were scanned again with the final rules. **No found server was lost
 and none was added.** Of the false alarms, one of three on the unseen genuine
