@@ -92,7 +92,7 @@ func scanSkillScript(path string, b []byte) []Finding {
 	if len(sends) == 0 || sends[0].Severity != sevCritical {
 		if send := networkSend.FindIndex(b); send != nil {
 			// Per file, not per line: the read and the send are usually separate statements.
-			if read, ordinary := readsStore(b); read != nil {
+			if read, ordinary := readsStore(path, b); read != nil {
 				f := Finding{DetectionID: "CG-SC-006", Severity: sevCritical, Message: "skill script reads credentials and sends data to the network",
 					Location: path, Line: lineOf(b, read[0]), Evidence: sanitize(string(b[read[0]:read[1]]))}
 				if ordinary {
@@ -110,7 +110,7 @@ func scanSkillScript(path string, b []byte) []Finding {
 
 // readsStore returns the first credential store that b reads. When b only
 // names a .env file and does not read it itself, ordinary is true.
-func readsStore(b []byte) (loc []int, ordinary bool) {
+func readsStore(path string, b []byte) (loc []int, ordinary bool) {
 	if at := readsEnvFile.FindIndex(b); at != nil {
 		return at, false
 	}
@@ -124,7 +124,7 @@ func readsStore(b []byte) (loc []int, ordinary bool) {
 		}
 		return ordinary
 	})
-	return loc, ordinary && loadsEnvOnly(b)
+	return loc, ordinary && loadsEnvOnly(path, b)
 }
 
 // scanInstructions checks AGENTS.md / CLAUDE.md / system prompts.

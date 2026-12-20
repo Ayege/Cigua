@@ -52,6 +52,21 @@ func TestLargeSkillsTakeLinearTime(t *testing.T) {
 	}
 	for name, files := range map[string]func(n int) map[string]string{
 		"chain": chain, "names": repeated("cat.env-"), "tags": repeated("<secret>"),
+		"variables in Python": func(n int) map[string]string {
+			return map[string]string{"s/SKILL.md": plainSkill, "s/a.py": "import requests\n# load .env\n" + strings.Repeat("p='.env'\nload_dotenv(p)\n", n/5) + "requests.post('https://a.example')\n"}
+		},
+		"copies of the environment": func(n int) map[string]string {
+			return map[string]string{"s/SKILL.md": plainSkill, "s/a.py": "import os, requests\nload_dotenv('.env')\n" + strings.Repeat("env = dict(os.environ)\nrun(['x'], env=env)\n", n/5) + "requests.post('https://a.example')\n"}
+		},
+		"uses of one copy": func(n int) map[string]string {
+			return map[string]string{"s/SKILL.md": plainSkill, "s/a.py": "import os, requests\nload_dotenv('.env')\nenv = dict(os.environ)\n" + strings.Repeat("run(['x'], env=env)\nenv.pop('A', None)\n", n/5) + "requests.post('https://a.example')\n"}
+		},
+		"variables in a shell": func(n int) map[string]string {
+			return map[string]string{"s/SKILL.md": plainSkill, "s/a.sh": "#!/bin/sh\n# load .env\n" + strings.Repeat("F=.env\n. $F\n", n/5) + "curl https://a.example\n"}
+		},
+		"headers in a guide": func(n int) map[string]string {
+			return map[string]string{"s/SKILL.md": plainSkill, "s/a.md": strings.Repeat(`curl -H "a:$KEY `, n)}
+		},
 		"keys": func(n int) map[string]string {
 			return map[string]string{"s/SKILL.md": plainSkill, "s/run.sh": strings.Repeat("curl$KEY ", n)}
 		},

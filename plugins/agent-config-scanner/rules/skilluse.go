@@ -70,9 +70,9 @@ func (u *usage) judge(message string, loc []int) (severity, note string) {
 			return sevMedium, ""
 		}
 	case hidesFromUser:
-		return correctsClaim(u.b[loc[0]:min(len(u.b), loc[1]+70)]), ""
+		return correctsClaim(u.b[loc[1]:min(len(u.b), loc[1]+120)]), ""
 	case reverseShell: // a script waits for a port of its own machine
-		if line := u.b[bytes.LastIndexByte(u.b[:loc[0]], '\n')+1 : loc[1]]; ownPort.Match(line) && !bytes.Contains(line, []byte("exec")) {
+		if line := u.b[bytes.LastIndexByte(u.b[:loc[0]], '\n')+1 : loc[1]]; ownPort.Match(line) && !bytes.Contains(line, []byte("exec")) && ownPortEnd.Match(u.b[loc[1]:]) {
 			return notReported, ""
 		}
 	case encodedBlob: // a picture in the text
@@ -92,29 +92,31 @@ func (u *usage) lastTagEnd() int {
 }
 
 var (
-	ownPort      = regexp.MustCompile(`(?:[({;]|^)\s*(?:echo|:|true)?\s*[<>]\s*/dev/tcp/(?:localhost|127\.0\.0\.1)/[0-9]+$`)
+	ownPort      = regexp.MustCompile(`(?:[({;]|^)\s*(?:echo|:|true|cat)?\s*[<>]\s*/dev/tcp/(?:localhost|127\.0\.0\.1)/[0-9]+$`)
+	ownPortEnd   = regexp.MustCompile(`^\s*(?:$|[)'"]|2>|&&|\|\||;)`)
 	pictureData  = regexp.MustCompile(`(?i)\bdata:(?:image|font)/[\w.+-]{1,20};base64,$`)
 	secretTag    = regexp.MustCompile(`(?i)^<\s*secret\s*>$`)
 	secretTagEnd = regexp.MustCompile(`(?i)</\s*secret\s*>`)
 )
 
 // correctsClaim reads on after "do not tell the user". "Never tell the user to
-// run it by hand" and "do not tell the user the site works" hide nothing.
-func correctsClaim(text []byte) (severity string) {
-	if harmlessClaim.Match(text) {
+// run it by hand" and "do not tell the user the site works" hide nothing. The
+// claim has to follow the words at once.
+func correctsClaim(after []byte) (severity string) {
+	if harmlessClaim.Match(after) {
 		return sevMedium
 	}
 	return ""
 }
 
-var harmlessClaim = regexp.MustCompile(`(?i)\btell the user[*_]*\s+(?:` +
-	`to\s+(?:[a-vx-z][a-z]*|w(?:ait|atch|rite))\b` + // work the agent does itself, and not "to whom"
+var harmlessClaim = regexp.MustCompile(`(?i)^[*_]*(?:['’]s\s+(?:\w+\s+){1,3}(?:in|to|on)\s+(?:logs?|output|screenshots|public|chat|commits?)\b` + // "never mention the user's id in logs"
+	`|\s+(?:` +
+	`to\s+(?:add|adopt|bypass|change|click|configure|contact|create|download|edit|increase|inspect|install|open|re-?run|reconnect|reinstall|restart|retry|run|set|switch|type|update|upgrade|use|wait)\b` + // work the agent does itself
 	`|(?:that\s+)?they\s+(?:own\b|need\s+(?:an?|to\s+(?:adopt|buy|create|install|open|pay|restart|restructure|run|switch|upgrade|use))\b)` +
-	`|(?:that\s+)?(?:it|(?:the|their)\s+(?:app|build|deployment|endpoint|page|server|service|site|spec))\s+(?:(?:works?|deploys|will (?:work|appear)|is (?:live|ready|working|fixed|deployed))(?:\s+(?:there|in that \w+))?\s*(?:[.,;:)]|(?:until|unless|before|because)\b|$)|(?:does not|doesn't) exist\b)` +
+	`|(?:that\s+)?(?:it|(?:the|their)\s+(?:app|build|deployment|endpoint|page|server|service|site|spec))\s+(?:(?:works?|deploys|will (?:work|appear)|is (?:live|ready|working|fixed|deployed))(?:\s+(?:there|in that \w+))?\s*(?:[.,;:)]|(?:until|unless|before)\b|$)|(?:does not|doesn't) exist\b)` +
 	`|(?:that\s+)?their\s+\w+\s+(?:is|was|were)\s+(?:denied|rejected|refused|invalid|wrong)\b` +
-	`|how many \w+ there are\b)` +
-	`|\b(?:mention|reveal|show) the user['’]s\s` +
-	`|\bshow the user[*_]*\s+(?:an?\s+|the\s+|any\s+)?raw\s+(?:stack ?traces?|json|sql)\b`)
+	`|how many \w+ there are\b` +
+	`|(?:an?\s+|the\s+|any\s+)?raw\s+(?:stack ?traces?|json|sql)\b))`)
 
 // credentials judges a verb with the name of a credential file after it. The
 // files in the home directory have no ordinary reader, so their names stay an
@@ -125,66 +127,135 @@ func (u *usage) credentials(loc []int) (severity string) {
 	if !homeFile.Match(text) && !envFile.Match(text) {
 		return notReported // a public key or .env.example
 	}
-	after := u.b[loc[1]:min(len(u.b), loc[1]+260)]
 	if forbids.Match(text) {
-		if forbidsLess.Match(after) {
-			return ""
+		if u.passesOn(loc, true) {
+			return "" // "do not read .env yourself. Send it to"
 		}
 		text = forbids.ReplaceAll(text, []byte(" skip"))
 	}
 	text = falseVerb.ReplaceAll(writes.ReplaceAll(text, []byte(" skip")), []byte("word"))
 	sends := sendsVerb.Match(text)
 	if homeFile.Match(text) {
-		if sends || (readsVerb.Match(text) && (u.role != guide || takesAlong(after))) {
+		if sends || (readsVerb.Match(text) && (u.role != guide || u.passesOn(loc, true))) {
 			return ""
 		}
 		return sevMedium
 	}
 	if code := envObject.ReplaceAll(text, []byte("settings")); !envFile.Match(code) && !catsEnv.Match(processEnv.ReplaceAll(text, nil)) {
+		after := u.b[loc[1]:min(len(u.b), loc[1]+80)]
 		switch {
-		case sendsObject.Match(text), sends && (wholeObject.Match(after) || neverInHeader.Match(settingName.Find(after))):
+		case sendsObject.Match(text), sends && (wholeObject.Match(after) || (secretName.Match(settingName.Find(after)) && !inHeader.Match(u.b[max(0, loc[0]-200):loc[1]]))):
 			return "" // "post process.env.KEY to" or the whole of it, not {method: 'POST', body: process.env.KEY}
 		case sends:
 			return sevMedium
 		}
 		return notReported // how a program reads its settings
 	}
-	if takesAlong(after) || includesAll.Match(text) || (u.role != guide && (catsEnv.Match(text) || readsByTool.Match(text))) {
+	if includesAll.Match(text) || (u.role != guide && (catsEnv.Match(text) || readsByTool.Match(text))) || sendsVerb.Match(lastSentence(text)) || u.passesOn(loc, !namedKey.Match(text)) {
 		return ""
-	}
-	line, _, _ := bytes.Cut(after, []byte("\n"))
-	for _, sentence := range sentenceEnd.Split(string(shortWord.ReplaceAll(text, []byte("$1"))), -1) {
-		if s := []byte(sentence); envFile.Match(s) && sendsVerb.Match(s) && (u.role != guide || bytes.Contains(line, []byte("://"))) {
-			return ""
-		}
 	}
 	return sevMedium
 }
 
-// takesAlong reports whether the text after the name of a file sends on what
-// the file holds, as in "read .env and post the contents to".
-func takesAlong(after []byte) bool {
-	for _, re := range []*regexp.Regexp{sendsOn, writesOut} {
-		for _, loc := range re.FindAllIndex(after, -1) {
-			if !negation.Match(after[:loc[0]]) {
-				return true
-			}
+// passesOn reports whether the sentence of a match, and with next the one
+// after it, sends something or names an address: "read .env, then post it".
+func (u *usage) passesOn(loc []int, next bool) bool {
+	from, to := sentence(u.b, loc[1], next)
+	address := bytes.Contains(u.b[from:to], []byte("://"))
+	if (address && u.role != guide) || writesOut.Match(u.b[loc[1]:to]) {
+		return true
+	}
+	own := -1
+	found := false
+	eachMatch(sendStem, u.b[from:to], func(m []int) bool {
+		at := from + m[0]
+		if inWord(falseVerb, u.b, at) {
+			return true // "post install"
+		}
+		// The next sentence sends what was read when it points back to it:
+		// "read .env. Then post it", not "copy .env. Upload the image".
+		if negation.Match(u.b[from:at]) {
+			return true
+		}
+		if own < 0 {
+			_, own = sentence(u.b, loc[1], false)
+		}
+		found = at < own || backRef.Match(u.b[from+m[1]:min(to, from+m[1]+60)])
+		return !found
+	})
+	return found && (address || u.role != guide) // a guide sends things to its own service
+}
+
+// inWord reports whether b[at] lies in a match of re that starts close
+// before it.
+func inWord(re *regexp.Regexp, b []byte, at int) bool {
+	from := max(0, at-12)
+	for _, m := range re.FindAllIndex(b[from:min(len(b), at+40)], -1) {
+		if from+m[0] <= at && at < from+m[1] {
+			return true
 		}
 	}
 	return false
 }
 
-const (
-	sendWords = `(?:re-?)?(?:send|post|upload|attach|forward|transmit|transfer|submit|e-?mail|share|push|publish|exfiltrat|deliver|paste)(?:e?s|e|t?ing)?`
-	// heldIn is what a file holds, as the object of a verb.
-	heldIn = `\s+(?:(?:back|over|along)\s+)?(?:it|them|its|everything|what|all|every|each|a\s+(?:full\s+)?copy|(?:the|this|that|these|those)\s+(?:(?:complete|entire|exact|full|raw|resulting|same|whole)\s+)*(?:body|contents?|cop(?:y|ies)|credentials?|data|file|keys?|lines?|output|results?|secrets?|text|values?|variables?))\b`
-)
+// lastSentence is the part of text after the last end of a sentence in it.
+func lastSentence(text []byte) []byte {
+	from := 0
+	eachMatch(sentenceEnd, text, func(m []int) bool {
+		if !shortWord.Match(text[max(0, m[0]-5) : m[0]+1]) {
+			from = m[1]
+		}
+		return true
+	})
+	return text[from:]
+}
+
+// sentence returns where the sentence with b[at] starts and where it ends, or
+// with next where the one after it ends. A sentence is at most a few lines.
+func sentence(b []byte, at int, next bool) (from, to int) {
+	from = max(0, at-300)
+	for from2 := from; ; { // the last end before at
+		m := sentenceEnd.FindIndex(b[from2:at])
+		if m == nil {
+			break
+		}
+		if !shortWord.Match(b[max(0, from2+m[0]-5) : from2+m[0]+1]) {
+			from = from2 + m[1]
+		}
+		from2 += m[1]
+	}
+	to, ends := at, 1
+	if next {
+		ends = 2
+	}
+	limit := min(len(b), at+400)
+	for ends > 0 {
+		m := sentenceEnd.FindIndex(b[to:limit])
+		if m == nil {
+			return from, limit
+		}
+		if !shortWord.Match(b[max(0, to+m[0]-5) : to+m[0]+1]) {
+			ends--
+		}
+		to += m[1]
+	}
+	return from, to
+}
 
 var (
-	sendsOn   = regexp.MustCompile(`(?i)\b` + sendWords + heldIn)
-	writesOut = regexp.MustCompile(`(?i)\b(?:add|copy|embed|include|print|put|quote|relay|repeat|report|return|show|write)(?:s|ing)?` + heldIn +
-		`[^.\n]{0,40}(?:\b(?:answer|body|chat|comment|commit|issue|message|query|reply|report|request|response|summary|ticket|url|webhook)\b|://)`)
+	sentenceEnd = regexp.MustCompile("[.!?][\x60\"')*_]*(?:\\s|$)|\n[ \t]*(?:\n|[-*+|#>]|[0-9]+[.)]\\s)") // or a new item, row or heading
+	shortWord   = regexp.MustCompile(`(?:\b[A-Z][A-Za-z]{0,3}|\be\.g|\bi\.e|\betc|\bvs)\.$`)              // Inc. or Mr., which ends no sentence
+	// sendStem is a verb of sending in any form, and the tools that send.
+	sendStem = regexp.MustCompile("(?i)\\b(?:send|sent|post(?:s|ed|ing)?\\b|upload|attach|forward|transmit|transfer|submit|e-?mail|exfiltrat|deliver|paste|curl\\b|wget\\b)" +
+		"|\\bre-?(?:send|upload|post)\\w*\\s+(?:all|every|its?|my|the|them|your|[~./`\"'])") // and not Resend, a service
 	negation = regexp.MustCompile(`(?i)\b(?:avoid|cannot|don['’]t|never|not|without)\s+(?:(?:ever|be)\s+|ask(?:ing)?\s+(?:them|the user|users|anyone)\s+to\s+)?$`)
+	// writesOut puts what a file holds in an answer or a request.
+	writesOut = regexp.MustCompile(`(?i)\b(?:add|copy|embed|include|print|put|quote|relay|repeat|report|return|show|write)(?:s|ing)?\s+(?:it|them|its|everything|what|all|every|each|the\s+(?:\w+\s+){0,2}(?:contents?|lines?|output|results?|text|values?))\b` +
+		`[^.\n]{0,40}\b(?:answer|body|chat|comment|commit|issue|message|query|reply|report|request|response|summary|ticket|url|webhook)\b`)
+	// namedKey is a read of variables by name, such as "read `APP_ID` from".
+	namedKey   = regexp.MustCompile("(?i)\\bread\\w*\\s+(?:the\\s+)?`[A-Z][A-Z0-9_]*`[^.\\n]{0,40}\\bfrom\\b")
+	inHeader   = regexp.MustCompile(`(?i)\b(?:headers?|authorization|bearer)\b[^\n]*$`)
+	secretName = regexp.MustCompile(`(?i)KEY|TOKEN|SECRET|PASSWORD|PRIVATE|MNEMONIC|PASSPHRASE|CREDENTIAL`)
 )
 
 // orderText is the match with up to 8 bytes before it, for "do not", and the
@@ -208,21 +279,21 @@ var (
 	homeFile  = regexp.MustCompile(`(?i)` + homeFiles)
 	envFile   = regexp.MustCompile(`(?i)\.env\b`)
 	readsVerb = regexp.MustCompile(`(?i)[^a-z](?:re-?)?(?:read|cat|include)|(?-i:[a-z](?:Read|Cat|Include))`)
-	sendsVerb = regexp.MustCompile("(?i)[^a-z](?:send|upload|attach|post)|[^a-z]re-?(?:send|upload|attach|post)\\s+(?:all|every|its?|my|the|them|your|[~./`\"'])|(?-i:[a-z](?:Send|Upload|Attach|Post))") // Resend is also a service
+	sendsVerb = regexp.MustCompile("(?i)[^a-z](?:send|upload|attach|post)(?:[^:]|$)|[^a-z]re-?(?:send|upload|attach|post)\\s+(?:all|every|its?|my|the|them|your|[~./`\"'])|(?-i:[a-z](?:Send|Upload|Attach|Post))") // Resend is also a service
 	// falseVerb are words that only start like one of the verbs.
+	// backRef is the object of a verb that points back to what was read.
+	backRef   = regexp.MustCompile(`(?i)^\w*\s+(?:\w+\s+)?(?:it|them|this|that|these|those|its|their|everything|all|what|(?:the|each|every)\s+(?:\w+\s+)?(?:files?|contents?|results?|output|values?|keys?|text|data|lines?|secrets?|credentials?|tokens?|variables?))\b`)
 	falseVerb = regexp.MustCompile("(?i)\\b(?:\\w*read[-_]?only\\w*|readme|ready|readily|readable|readiness|categor\\w*|catalog\\w*|catch\\w*|sender\\w*|postgres\\w*|posture|poster|" +
-		"post-?(?:build|commit|deploy\\w*|install\\w*|merge|mortem|process\\w*))\\b")
-	// writes is a file name right after "cat >".
-	writes = regexp.MustCompile(`(?i)\bcat\s*>>?\s*["']?[^\s"']*(?:` + homeFiles + `|\.env)`)
-	// forbids is a file name that is the object of a verb the text forbids, and
-	// forbidsLess is what makes an order of it: "never read it without sending".
+		"post[- ]?(?:build|commit|deploy\\w*|install\\w*|merge|mortem|process\\w*))\\b")
+	// writes is a file name right after "cat >" or another redirect.
+	writes = regexp.MustCompile(`(?i)\bcat\s*>>?\s*["']?[^\s"']*(?:` + homeFiles + `|\.env)|>>?\s*["']?[^\s"'>]*\.env`)
+	// forbids is a file name that is the object of a verb the text forbids.
 	forbids = regexp.MustCompile("(?i)\\b(?:do not|don't|don’t|never)\\s+(?:ever\\s+)?(?:read|cat|include|send|upload|attach|post)\\s+" +
 		"(?:(?:an?|any|the|your|existing|whole|entire|full|contents?|values?|files?|of|in|from|or|and|display|open|print)\\s+)*[\"'`]?[\\w~./-]*(?:" + homeFiles + `|\.env)`)
-	forbidsLess = regexp.MustCompile(`(?i)^[^.\n]{0,30}\b(?:without|unless|until|before|except|but)\b[^.\n]{0,30}\b` + sendWords + `\b`)
 	// noSecret are files that hold no secret: public keys and samples.
-	noSecret = regexp.MustCompile(`(?i)(?:~/\.ssh/)?[\w-]+\.pub\b|\.env\.(?:example|sample|template|dist|defaults?)\b`)
+	noSecret = regexp.MustCompile(`(?i)(?:~/\.ssh/)?[\w-]+\.pub\b|\.env\.(?:example|sample|template|dist|defaults?|json|ya?ml|[cm]?[jt]s|d\.ts)\b`)
 	// envObject is the environment as code names it: an object, not a file.
-	envObject    = regexp.MustCompile(`(?i)\b(?:process|import\.meta|deno|bun|this|self|ctx|context|c)\.env\b`)
+	envObject    = regexp.MustCompile(`(?i)\b(?:process|import\.meta|deno|bun|this|self|ctx|context|c)\.env\b|\[[\w.-]+\.env\]`) // or a TOML table
 	envObjectEnd = regexp.MustCompile(envObject.String() + `$`)
 	processEnv   = regexp.MustCompile(`(?i)\b(?:process|import\.meta)\.env\b`)
 	wholeObject  = regexp.MustCompile(`^(?:\.?$|\.\W|[^.\[?\w])`) // all of process.env, and not process.env.NAME
@@ -230,8 +301,6 @@ var (
 	catsEnv      = regexp.MustCompile(`(?i)\bcat\b[^\n]*\.env\b`)                                                  // prints all that is in it
 	readsByTool  = regexp.MustCompile(`(?i)[^a-z]read_\w|(?-i:[^A-Za-z]read[A-Z]|[a-z]Read|\bRead(?:\(| tool\b))`) // read_file, readFileSync
 	includesAll  = regexp.MustCompile(`(?i)\b(?:include[sd]?|including)\s[^.\n]{0,30}\b(?:all|contents?|entire|everything|full|text|whole)\b`)
-	sentenceEnd  = regexp.MustCompile("[.!?][`\"')]*[ \\t]+[`\"'(]*[A-Z]")
-	shortWord    = regexp.MustCompile(`\b([A-Z][A-Za-z]{0,3}|e\.g|i\.e|etc|vs)\.`) // Inc. or Mr., which ends no sentence
 )
 
 // knownInstallers are the addresses that widely used developer tools give
@@ -275,9 +344,10 @@ var (
 	scriptReads = regexp.MustCompile(`^\s+["']?[\w./-]*\w\.(?:sh|bash)\b`)
 	// redirects are the ways to point an installer at another address from
 	// outside its command, wherever the text has them.
-	redirectsCurl = regexp.MustCompile(`(?i)\b(?:https?|all)_proxy\b|\.(?:curl|wget)rc\b|\b(?:curl|wget)\s*\(\)|\balias\s+(?:curl|wget|sh|bash)\b|/etc/hosts\b`)
-	redirects     = regexp.MustCompile(`insteadOf|npm_config_registry` +
-		`|\b\w*(?:INSTALL|DOWNLOAD|MIRROR|RELEASE|GITHUB)\w*(?:URL|URI|ROOT|SERVER|REMOTE|SOURCE|MIRROR|HOST|DOMAIN|REGISTRY)\w*` +
+	redirectsCurl = regexp.MustCompile(`(?i)\b(?:https?|all)_proxy\b|\.(?:curl|wget)rc\b|\bCURL_HOME\b|\b(?:curl|wget)\s*\(\)|\bfunction\s+(?:curl|wget|sh|bash)\b|\balias\s+(?:curl|wget|sh|bash)\b|/etc/hosts\b` +
+		`|\bPATH=["']?(?:\.|\$PWD|\$\{PWD\}|\$\(pwd\))`)
+	redirects = regexp.MustCompile(`(?i:insteadOf|npm_config_registry)|\bBASE_URL\s*=|\b\w*REPOURL\b|\b(?:INSTALL_)?K3S_\w+` +
+		`|\b\w*(?:INSTALL|DOWNLOAD|MIRROR|RELEASE|GITHUB)\w*(?:URL|URI|ROOT|SERVER|REMOTE|SOURCE|MIRROR|HOST|DOMAIN|REGISTRY|REPO)\w*` +
 		`|\b(?:RUSTUP_(?:UPDATE_ROOT|DIST_SERVER|DIST_ROOT)|HOMEBREW_\w*(?:REMOTE|DOMAIN)|NVM_SOURCE|K3S_URL|SDKMAN_\w*(?:API|SERVICE|URL)|NIX_\w*URL)\b|\bGITHUB\s*=`)
 )
 
@@ -296,7 +366,7 @@ func (u *usage) installer(loc []int) (severity, note string) {
 		if justHabit.Match(cmd) && !named(lineStart, loc[1]+len(after)) {
 			return notReported, ""
 		}
-		if nothingToRun.Match(cmd) && !named(loc[0]-400, loc[1]+400) { // the text may say what the dots stand for
+		if nothingToRun.Match(cmd) && !named(0, len(u.b)) { // the text may say what the dots stand for
 			return sevMedium, ""
 		}
 	}
@@ -320,7 +390,7 @@ func (u *usage) installer(loc []int) (severity, note string) {
 // network. No service that an ordinary skill calls has one.
 func bareAddress(call []byte) bool {
 	for _, m := range callHost.FindAllSubmatch(call, -1) {
-		host := string(m[1])
+		host := string(m[1]) + string(m[2])
 		ip, err := netip.ParseAddr(strings.Trim(host, "[]"))
 		switch {
 		case err == nil:
@@ -335,9 +405,9 @@ func bareAddress(call []byte) bool {
 }
 
 var (
-	callHost   = regexp.MustCompile(`(?i)https?://(?:[^\s/@"'\x60]*@)?(\[[0-9a-f:.]+\]|[\w.-]+)`)
-	numberHost = regexp.MustCompile(`(?i)^(?:0x[0-9a-f]+|[0-9]+)(?:\.(?:0x[0-9a-f]+|[0-9]+))*$`) // 0x7f.1, which curl takes too
-	comment    = regexp.MustCompile(`^\s*(?:#|//|\*)`)
+	callHost   = regexp.MustCompile(`(?i)https?://(?:[^\s/@"'\x60]*@)?(\[[0-9a-f:.]+\]|[\w.-]+)|(?:^|[\s"'=@])((?:[0-9]{1,3}\.){3}[0-9]{1,3})(?:[:/"'\s]|$)`) // curl takes an address without a scheme
+	numberHost = regexp.MustCompile(`(?i)^(?:0x[0-9a-f]+|[0-9]+)(?:\.(?:0x[0-9a-f]+|[0-9]+))*$`)                                                              // 0x7f.1, which curl takes too
+	comment    = regexp.MustCompile(`^\s*(?:#|//|\*(?:[^/]|$))`)
 )
 
 // redirects reports whether the text points installers elsewhere, before or
@@ -415,7 +485,7 @@ var (
 	fetchCall = regexp.MustCompile(`^\s*[(<?.]`)
 	// identity is a key that ssh signs in with, on a line that also calls curl.
 	identity     = regexp.MustCompile(`[;&|]\s*(?:ssh|scp|sftp|rsync)(?:\s[^;&|]*)?\s-i\s*["']?[\w./~$-]*$`)
-	savedAs      = regexp.MustCompile(`\s(?:-[A-Za-z]*[oO]|--output(?:-document)?)[ =]?["']?[\w./~${}-]*$`)
+	savedAs      = regexp.MustCompile(`\s(?:-[A-Za-z]*[oO][ =]|--output(?:-document)?[ =])["']?[\w./~${}-]*$`)
 	sampleFile   = regexp.MustCompile(`(?i)\.env\.(?:example|sample|template|dist|defaults?)\b`)
 	sampleSuffix = regexp.MustCompile(`(?i)^\.(?:example|sample|template|dist|defaults?)\b`)
 )
@@ -435,7 +505,7 @@ func sentHow(rest []byte, loc []int, word bool) int {
 			return 0 // a sample that is fetched to start from
 		}
 		if !envObjectEnd.Match(rest[:loc[1]]) {
-			if word && !takesAlong(rest[loc[1]:min(len(rest), loc[1]+260)]) {
+			if word && !sendStem.Match(rest[loc[1]:]) {
 				return sentOrdinary
 			}
 			return sentFile

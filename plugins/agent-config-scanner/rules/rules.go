@@ -121,6 +121,13 @@ func scanFile(path string, skills *skillSet) ([]Finding, error) {
 		use = k.use[path]
 		if path == k.file {
 			unread = k.unreadFindings()
+			for _, p := range k.extra { // the files a text names in a directory the scan leaves out
+				fs, err := scanFile(p, skills)
+				if err != nil {
+					return nil, err
+				}
+				unread = append(unread, fs...)
+			}
 		}
 	}
 	byKind := kind != "" || contentCandidate(path)
@@ -130,7 +137,7 @@ func scanFile(path string, skills *skillSet) ([]Finding, error) {
 	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() || info.Size() > maxFileSize {
 		return unread, nil // symlinks, devices and oversized files are not agent configuration
 	}
-	b, err := os.ReadFile(path) // #nosec G304 -- scanning user-selected paths is the purpose
+	b, err := readFile(path)
 	if err != nil {
 		return nil, err
 	}

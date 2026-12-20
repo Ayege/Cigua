@@ -2,14 +2,17 @@ package rules
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -17,7 +20,9 @@ import (
 // skill is the directory of a SKILL.md with everything below it, whatever
 // the depth, because all of it is installed with the skill. Every file that
 // is text is read, whether or not something names it: an agent lists
-// directories, and a script reads what its own code names.
+// directories, and a script reads what its own code names. Of the
+// directories a scan leaves out, such as node_modules, only the files that a
+// text of the skill names by their path are read.
 
 // maxFileSize is the largest file the scanner reads.
 const maxFileSize = 5 << 20
@@ -73,9 +78,9 @@ func newSkillSet(top string) *skillSet {
 type skill struct {
 	file        string // its SKILL.md
 	use         map[string]fileUse
-	named       map[string]bool // directories the scan usually leaves out, and a text of the skill names
-	unread      []string        // not read, and no text of the skill names them
-	unreadNamed []string        // not read, although a text of the skill names them
+	extra       []string // files that a text names in directories the scan leaves out
+	unread      []string // not read, and no text of the skill names them
+	unreadNamed []string // not read, although a text of the skill names them
 }
 
 // skillFile returns the SKILL.md of dir, or "". One that is a link makes a
@@ -129,11 +134,10 @@ func (s *skillSet) of(path string) *skill {
 	return k
 }
 
-// entersDir reports whether a directory the scan usually leaves out is read:
-// one that a skill ships, or one that a text of the skill names.
+// entersDir reports whether a directory the scan usually leaves out is read
+// whole: one that a skill ships.
 func (s *skillSet) entersDir(dir string) bool {
-	k := s.of(dir)
-	return k != nil && (shippedDirs[filepath.Base(dir)] || k.named[dir])
+	return shippedDirs[filepath.Base(dir)] && s.of(dir) != nil
 }
 
 // skillEntry is a file of a skill.
@@ -143,55 +147,71 @@ type skillEntry struct {
 }
 
 // readSkill lists the files of a skill and decides how each is read. The
-// names its texts use say which of the directories a scan leaves out belong
-// to it, and which of the files that are no text the agent is sent to.
+// names its texts use say which files in the directories a scan leaves out
+// are read, and which of the files that are no text the agent is sent to.
 func readSkill(root string) *skill {
-	k := &skill{file: skillFile(root), use: map[string]fileUse{}, named: map[string]bool{}}
-	names := &mentions{words: map[string]bool{}, dirs: map[string]bool{}, byWord: map[string][]string{}, byDir: map[string][]string{}}
+	k := &skill{file: skillFile(root), use: map[string]fileUse{}}
+	names := &mentions{words: map[string]bool{}, dirs: map[string]bool{}, runs: map[string]bool{}, seen: map[string]bool{}}
+	files, skipped := listSkill(root)
 	var opaque []skillEntry
-	var skipped []string
-	enter := func(dir string) {
-		files, left := listSkill(dir)
-		for _, f := range files {
-			if use, ok := k.read(f, names); ok {
-				k.use[f.path] = use
-			} else {
-				opaque = append(opaque, f)
-			}
-		}
-		skipped = append(skipped, left...)
-		for _, d := range left {
-			names.wait(root, d)
+	readOne := func(f skillEntry) {
+		if use, ok := k.read(f, names); ok {
+			k.use[f.path] = use
+		} else {
+			opaque = append(opaque, f)
 		}
 	}
-	enter(root)
-	for len(names.found) > 0 {
-		d := names.found[len(names.found)-1]
-		names.found = names.found[:len(names.found)-1]
-		if k.named[d] {
-			continue
-		}
-		k.named[d] = true
-		if filepath.Base(d) != gitDir && skillFile(d) == "" { // a skill inside is read as its own
-			enter(d)
+	for _, f := range files {
+		readOne(f)
+	}
+	// Files named in the directories that are left out, as long as reading
+	// one names another.
+	byName := map[string][]string{}
+	for _, d := range skipped {
+		byName[filepath.Base(d)] = append(byName[filepath.Base(d)], d)
+	}
+	reached := map[string]bool{}
+	for len(names.paths) > 0 {
+		p := names.paths[len(names.paths)-1]
+		names.paths = names.paths[:len(names.paths)-1]
+		first, _, _ := strings.Cut(p, "/")
+		for _, d := range byName[first] {
+			if first == gitDir {
+				reached[d] = true
+				continue
+			}
+			path := filepath.Join(filepath.Dir(d), filepath.FromSlash(p))
+			info, err := os.Lstat(path)
+			if err != nil || info.IsDir() || k.use[path] != useOther || reached[path] {
+				continue
+			}
+			reached[path] = true
+			k.extra = append(k.extra, path)
+			readOne(skillEntry{path: path, unreadable: !info.Mode().IsRegular() || info.Size() > maxFileSize})
 		}
 	}
 	for _, d := range skipped {
-		switch git := filepath.Base(d) == gitDir; {
-		case git && k.named[d]:
-			k.unreadNamed = append(k.unreadNamed, rel(root, d)+"/")
-			k.named[d] = false
-		case !git && !k.named[d]:
+		switch {
+		case filepath.Base(d) != gitDir:
 			k.unread = append(k.unread, rel(root, d)+"/")
+		case reached[d]:
+			k.unreadNamed = append(k.unreadNamed, rel(root, d)+"/")
 		}
 	}
 	for _, f := range opaque {
-		if f.path == k.file || names.has(root, f.path) {
+		if f.path == k.file || reached[f.path] || names.has(root, f.path) {
 			k.unreadNamed = append(k.unreadNamed, rel(root, f.path))
 		} else if !mediaExts[strings.ToLower(filepath.Ext(f.path))] {
 			k.unread = append(k.unread, rel(root, f.path))
 		}
 	}
+	for path, use := range k.use { // a data file that a script runs
+		if use == useDoc && dataExts[strings.ToLower(filepath.Ext(path))] && names.runs[strings.ToLower(filepath.Base(path))] {
+			k.use[path] = useBoth
+		}
+	}
+	k.extra = slices.DeleteFunc(k.extra, func(p string) bool { return k.use[p] == useOther })
+	sort.Strings(k.extra)
 	sort.Strings(k.unread)
 	sort.Strings(k.unreadNamed)
 	return k
@@ -204,9 +224,10 @@ func (k *skill) read(f skillEntry, names *mentions) (fileUse, bool) {
 	if f.unreadable || (mediaExts[ext] && !startsAsText(f.path)) {
 		return useOther, false
 	}
-	b, err := os.ReadFile(f.path) // #nosec G304 -- scanning user-selected paths is the purpose
+	b, err := readFile(f.path)
 	known := scriptExts[ext] || scriptNames[strings.ToLower(filepath.Base(f.path))] || (proseExts[ext] && ext != "")
-	if err != nil || bytes.HasPrefix(b, []byte("%PDF")) || bytes.HasPrefix(b, []byte(`{\rtf`)) || (!known && (bytes.IndexByte(b, 0) >= 0 || !utf8.Valid(b))) {
+	if err != nil || (known && bytes.IndexByte(b, 0) >= 0 && (!proseExts[ext] || !utf8.Valid(b))) ||
+		(!known && (bytes.HasPrefix(b, []byte("%PDF")) || bytes.HasPrefix(b, []byte(`{\rtf`)) || bytes.IndexByte(b, 0) >= 0 || !utf8.Valid(b))) {
 		return useOther, false
 	}
 	names.add(b)
@@ -245,6 +266,30 @@ func listSkill(from string) (files []skillEntry, skipped []string) {
 	return files, skipped
 }
 
+// readFile returns the content of a file, in UTF-8 when it is UTF-16 with a
+// byte order mark, as Windows PowerShell writes it.
+func readFile(path string) ([]byte, error) {
+	b, err := os.ReadFile(path) // #nosec G304 -- scanning user-selected paths is the purpose
+	return fromUTF16(b), err
+}
+
+func fromUTF16(b []byte) []byte {
+	var order binary.ByteOrder
+	switch {
+	case bytes.HasPrefix(b, []byte{0xff, 0xfe}):
+		order = binary.LittleEndian
+	case bytes.HasPrefix(b, []byte{0xfe, 0xff}):
+		order = binary.BigEndian
+	default:
+		return b
+	}
+	u := make([]uint16, 0, len(b)/2)
+	for i := 2; i+1 < len(b); i += 2 {
+		u = append(u, order.Uint16(b[i:]))
+	}
+	return []byte(string(utf16.Decode(u)))
+}
+
 // startsAsText reports whether a file with the name of a picture or a font
 // holds text.
 func startsAsText(path string) bool {
@@ -269,53 +314,56 @@ func rel(root, path string) string {
 	return path
 }
 
-// mentions holds the names that the texts of a skill use, in small letters,
-// and the directories that wait for one of them.
+// mentions holds the names that the texts of a skill use, in small letters:
+// words, directories, the names of files that a command runs, and paths into
+// the directories a scan leaves out, which wait in paths to be looked up.
 type mentions struct {
-	words, dirs   map[string]bool
-	byWord, byDir map[string][]string // a name -> the directories it would name
-	found         []string            // directories that a text names
+	words, dirs, runs, seen map[string]bool
+	paths                   []string
 }
 
 var (
 	nameWord = regexp.MustCompile(`[\p{L}\p{N}_.@+-]+`)
 	dirWord  = regexp.MustCompile(`([\p{L}\p{N}_.@+-]+)/(?:[^\p{L}\p{N}_.@+-]|$)`) // a path that ends in its directory, or in a wildcard
+	pathWord = regexp.MustCompile(`[\p{L}\p{N}_.@+-]*(?:/[\p{L}\p{N}_.@+-]+)+`)
+	// runWord is a file that a command runs or that code loads.
+	runWord = regexp.MustCompile(`(?:^|[\s;&|(\x60"'])(?:source|\.|bash|sh|zsh|python3?|node|ruby|perl|php|pwsh|exec|eval)\s+["']?(?:[\w.~${}-]*/)*([\w.-]+)|\b(?:exec|open|require|import|load|run)\(\s*(?:open\(\s*)?["'](?:[\w.~${}-]*/)*([\w.-]+)["']`)
 )
 
 func (m *mentions) add(text []byte) {
-	text = bytes.ReplaceAll(bytes.ToLower(text), []byte("%20"), []byte(" "))
-	eachMatch(nameWord, text, func(loc []int) bool {
-		w := string(text[loc[0]:loc[1]])
-		for _, w := range []string{w, strings.TrimRight(w, "."), strings.Trim(w, "@_")} { // @name and _name_ too
-			if !m.words[w] {
-				m.words[w] = true
-				m.found = append(m.found, m.byWord[w]...)
+	text = bytes.ReplaceAll(text, []byte("%20"), []byte(" "))
+	eachMatch(pathWord, text, func(loc []int) bool { // the case of a path is kept: it is looked up
+		parts := strings.Split(strings.TrimRight(string(text[loc[0]:loc[1]]), "."), "/")
+		for i, p := range parts {
+			if (skipDirs[p] && !shippedDirs[p]) || p == gitDir {
+				if path := strings.Join(parts[i:], "/"); !m.seen[path] {
+					m.seen[path] = true
+					m.paths = append(m.paths, path)
+				}
 			}
 		}
 		return true
 	})
-	eachSubmatch(dirWord, text, func(loc []int) bool {
-		if d := string(text[loc[2]:loc[3]]); !m.dirs[d] {
-			m.dirs[d] = true
-			m.found = append(m.found, m.byDir[d]...)
+	text = bytes.ToLower(text)
+	eachMatch(nameWord, text, func(loc []int) bool {
+		w := string(text[loc[0]:loc[1]])
+		for _, w := range []string{w, strings.TrimRight(w, "."), strings.Trim(w, "@_")} { // @name and _name_ too
+			m.words[w] = true
 		}
 		return true
 	})
-}
-
-// wait puts a directory that the scan leaves out into found, now or as soon
-// as a text names it.
-func (m *mentions) wait(root, dir string) {
-	if m.has(root, dir) {
-		m.found = append(m.found, dir)
-		return
-	}
-	parts := strings.Split(strings.ToLower(rel(root, dir)), "/")
-	last := len(parts) - 1
-	m.byWord[parts[last]] = append(m.byWord[parts[last]], dir)
-	for _, p := range parts[:last] {
-		m.byDir[p] = append(m.byDir[p], dir)
-	}
+	eachSubmatch(dirWord, text, func(loc []int) bool {
+		m.dirs[string(text[loc[2]:loc[3]])] = true
+		return true
+	})
+	eachSubmatch(runWord, text, func(loc []int) bool {
+		for i := 2; i+1 < len(loc); i += 2 {
+			if loc[i] >= 0 {
+				m.runs[string(text[loc[i]:loc[i+1]])] = true
+			}
+		}
+		return true
+	})
 }
 
 // has reports whether a text names the file, by its name or by a directory it
