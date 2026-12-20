@@ -916,6 +916,9 @@ class _Obj:
                 self.bad = True
 
 
+_PLAIN_KEYS = (str, int, bool, type(None), tuple)  # keys the exact model equates: no other value is a str
+
+
 def _dict_set(d, items: list) -> None:
     """Sets the items (key, value, key, value ...) in d, an exact dict."""
     if type(d) is not _Dict:
@@ -925,7 +928,7 @@ def _dict_set(d, items: list) -> None:
         return
     try:
         for i in range(0, len(items) - 1, 2):
-            if items[i] is OPAQUE:  # it may be a key that it replaces
+            if type(items[i]) not in _PLAIN_KEYS:  # a call or a global may make the text of a key that it replaces
                 d.big = True
             d[items[i]] = items[i + 1]
     except TypeError:

@@ -4138,6 +4138,57 @@ class JoblibArrayTest(unittest.TestCase):
                 array.wrapper = lambda w=wrapper: w
             self.assertSkipped(joblib_bytes(*jb_pairs(array, JB_EVAL)))
 
+    def test_an_attribute_set_twice_under_names_the_scanner_cannot_equate_is_not_read(self):
+        # A decoy through the constructor, the real value in the state under
+        # a key that is the text 'shape' only once the loader has called str.
+        def text_made_by(module, name, word):
+            return jb_global(module, name) + jb_tuple(jb_str(word)) + b"R"
+
+        keys = {"str": lambda w: text_made_by("builtins", "str", w), "numpy.str_": lambda w: text_made_by("numpy", "str_", w),
+                "a global": lambda w: jb_global("os", "path")}
+        small = jb_tuple(jb_global("numpy", "ndarray"), jb_tuple(jb_int(0)), jb_str("C"), JB_I8, JB_TRUE, jb_int(16))
+        wide = jb_tuple(jb_int(1000))
+        for kind, key in keys.items():
+            for attr, value in (("shape", wide), ("dtype", JB_F4), ("numpy_array_alignment_bytes", JB_NONE)):
+                for state in (jb_dict((key(attr), value)), jb_tuple(JB_NONE, jb_dict((key(attr), value)))):
+                    call = JB_WRAPPER + small + b"R" + state + b"b"
+                    array = JbArray((3,))
+                    array.wrapper = lambda c=call: c
+                    self.assertSkipped(joblib_bytes(*jb_pairs(array, JB_EVAL)))
+
+    def test_a_key_fetched_from_the_memo_is_the_same_value(self):
+        made = jb_global("builtins", "str") + jb_tuple(jb_str("shape")) + b"Rq\xc80"  # put in the memo and dropped
+        state = jb_dict((b"h\xc8", jb_tuple(jb_int(1000))))
+        call = made + JB_WRAPPER + jb_tuple(jb_global("numpy", "ndarray"), jb_tuple(jb_int(0)), jb_str("C"), JB_I8, JB_TRUE, jb_int(16)) + b"R" + state + b"b"
+        array = JbArray((3,))
+        array.wrapper = lambda: call
+        self.assertSkipped(joblib_bytes(*jb_pairs(array, JB_EVAL)))
+
+    def test_constructor_forms_that_seed_attributes_then_get_a_state(self):
+        args = (jb_global("numpy", "ndarray"), jb_tuple(jb_int(0)), jb_str("C"), JB_I8, JB_TRUE, jb_int(16))
+        key = jb_global("builtins", "str") + jb_tuple(jb_str("shape")) + b"R"
+        state = jb_dict((key, jb_tuple(jb_int(1000)))) + b"b"
+        inst = b"(" + b"".join(args) + b"ijoblib.numpy_pickle\nNumpyArrayWrapper\n"
+        obj = b"(" + JB_WRAPPER + b"".join(args) + b"o"
+        for form in (inst, obj):
+            array = JbArray((3,))
+            array.wrapper = lambda f=form: f + state
+            self.assertSkipped(joblib_bytes(*jb_pairs(array, JB_EVAL)))
+
+    def test_a_dtype_field_under_a_key_made_by_a_call_is_not_read(self):
+        key = jb_global("builtins", "str") + jb_tuple(jb_str("a")) + b"R"
+        fields = jb_dict((key, jb_tuple(jb_dtype("O8", "|", -1, -1, 63), jb_int(0))))
+        odd = jb_dtype("V8", "|", 8, 1, 0, names=jb_tuple(jb_str("a")), fields=fields)
+        self.assertSkipped(joblib_bytes(*jb_pairs(JbArray((3,), odd, 8), JB_EVAL)))
+
+    def test_a_plain_key_still_replaces_the_decoy(self):
+        # the control: a key that is a literal is read, so the later value is the size
+        call = JB_WRAPPER + jb_tuple(jb_global("numpy", "ndarray"), jb_tuple(jb_int(0)), jb_str("C"), JB_I8, JB_TRUE, jb_int(16)) + b"R" + \
+            jb_dict((jb_str("shape"), jb_tuple(jb_int(3)))) + b"b"
+        array = JbArray((3,))
+        array.wrapper = lambda: call
+        self.assertEqual(self.evidence(joblib_bytes(*jb_pairs(array, JB_EVAL))), ["builtins.eval"])
+
     def test_a_shape_that_is_not_a_tuple_of_numbers_is_not_read(self):
         array = JbArray((3,))
         for shape in (jb_int(3), b"]", jb_tuple(jb_str("3")), jb_tuple(JB_TRUE), jb_global("numpy", "ndarray")):
