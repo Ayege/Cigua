@@ -149,7 +149,8 @@ python3 pickle-scanner/borrowed.py new old-2025 old-2024 ...
 Keep the old sets: a class that has moved is still named by its old module in
 old pickles, and the script leaves out a name that any set defines. It reads
 sources and imports nothing. The sets behind the present list, each with the
-other packages of the same date:
+other packages of the same date (accelerate is missing from the three
+oldest, lightgbm or xgboost from some):
 
 | torch | 1.4.0 | 1.7.0 | 1.7.1 | 1.9.0 | 1.11.0 | 2.2.2 | 2.5.1 | 2.7.0 | 2.16.0 |
 |---|---|---|---|---|---|---|---|---|---|
