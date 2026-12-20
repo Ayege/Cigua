@@ -763,6 +763,27 @@ class AllowlistTest(unittest.TestCase):
                           ("transformers.training_args", "TrainingArguments")):
             self.assertIsNone(self.sev(mod, name), f"{mod}.{name}")
 
+    def test_torch_constants_of_quantized_tensors_and_new_dtypes(self):
+        # The qscheme of a quantized tensor and the dtypes of recent torch are
+        # plain constants that a pickle names and cannot call.
+        for name in ("per_tensor_affine", "per_channel_affine", "per_tensor_symmetric", "per_channel_symmetric",
+                     "per_channel_affine_float_qparams", "float8_e4m3fn", "float8_e4m3fnuz", "float8_e5m2", "float8_e5m2fnuz",
+                     "float8_e8m0fnu", "float4_e2m1fn_x2", "uint16", "uint32", "uint64", "int4", "uint7", "bits8", "bits4x2",
+                     "chalf", "cfloat", "cdouble"):
+            self.assertIsNone(self.sev("torch", name), name)
+        # a name that merely looks like one, or a function of torch, is not
+        for name in ("per_tensor", "per_tensor_affine_x", "float8_e4m3", "float8_e5m2x", "uint128", "int9", "bits3", "load", "compile"):
+            self.assertIn(self.sev("torch", name), ("high", "critical"), name)
+        self.assertEqual(self.sev("torchvision", "per_tensor_affine"), "high")
+
+    def test_the_result_of_scipy_optimize_is_a_plain_dict(self):
+        for mod in ("scipy.optimize._optimize", "scipy.optimize.optimize", "scipy.optimize"):
+            self.assertIsNone(self.sev(mod, "OptimizeResult"), mod)
+        # what lies beside it in the module is not on the list
+        for name in ("minimize", "OptimizeWarning", "_minimize_bfgs", "fmin"):
+            self.assertEqual(self.sev("scipy.optimize._optimize", name), "high", name)
+        self.assertEqual(self.sev("scipy.io", "loadmat"), "critical")
+
     def test_genuine_model_pickles_stay_clean(self):
         for mod, name in (("torch._utils", "_rebuild_tensor_v2"), ("torch._utils", "_rebuild_parameter"), ("torch", "FloatStorage"),
                           ("torch", "LongStorage"), ("torch", "Size"), ("torch.nn.modules.linear", "Linear"),
@@ -4310,6 +4331,103 @@ class RealJoblibTest(unittest.TestCase):
             data = self.dump(parts, rng.choice([0, 3]))
             got = self.critical(data)
             self.assertEqual(got, ["builtins.eval"], list(parts))
+
+
+def enum_global(builtins="__builtin__"):
+    return b"c" + builtins.encode() + b"\ngetattr\n"
+
+
+def enum_member(cls=b"ctransformers.trainer_utils\nIntervalStrategy\n", name="STEPS", builtins="__builtin__"):
+    """What Python 3.12 pickles an enum member as, in protocol 2 opcodes."""
+    return enum_global(builtins) + cls + text_op(name) + b"\x86R"
+
+
+class EnumMemberTest(unittest.TestCase):
+    """getattr(Class, NAME) is how Python 3.12 writes an enum member, and a
+    transformers training_args.bin holds a dozen. It is data while the class is
+    on the safe list, the name is a plain word and nothing calls the result."""
+
+    def severities(self, body, head=b"\x80\x02"):
+        return [f["severity"] for f in scanner.findings_for("x", head + body + b".") if f["detection_id"] == "CG-SC-001"]
+
+    def test_an_enum_member_of_a_class_on_the_safe_list_is_clean(self):
+        for builtins in ("__builtin__", "builtins"):
+            self.assertEqual(self.severities(enum_member(builtins=builtins)), [], builtins)
+        self.assertEqual(self.severities(enum_member(b"ctorch.nn.modules.linear\nLinear\n", "weight")), [])
+        self.assertEqual(self.severities(enum_member(b"caccelerate.utils.dataclasses\nDistributedType\n", "no")), [])
+
+    def test_the_protocol_4_form_is_clean_too(self):
+        body = ref("builtins", "getattr") + ref("transformers.trainer_utils", "IntervalStrategy") + text_op("EPOCH") + b"\x86R"
+        self.assertEqual(self.severities(body, b"\x80\x04"), [])
+
+    def test_members_in_the_state_of_an_object_and_in_lists_are_clean(self):
+        member = enum_member()
+        state = b"ctransformers.training_args\nTrainingArguments\n)\x81}" + text_op("eval_strategy") + member + \
+            text_op("hub") + enum_member(b"ctransformers.trainer_utils\nHubStrategy\n", "EVERY_SAVE") + b"sb"
+        self.assertEqual(self.severities(state), [])
+        self.assertEqual(self.severities(b"](" + member + member + b"e"), [])
+        self.assertEqual(self.severities(b"}" + text_op("k") + member + b"s"), [])
+        self.assertEqual(self.severities(member + b"\x94" + b"h\x00" * 3), [])  # and from the memo
+
+    def test_the_import_is_still_listed(self):
+        got = scanner.findings_for("x", b"\x80\x02" + enum_member() + b".")
+        self.assertIn("__builtin__.getattr", [g for f in got if f["detection_id"] == "CG-SC-009" for g in f["attributes"]["globals"].split(",")])
+
+    def test_what_is_not_a_plain_member_stays_critical(self):
+        for why, body in (
+                ("a class that is not on the safe list", enum_member(b"cmypkg.model\nNet\n")),
+                ("a class of an unknown package", enum_member(b"cos\nsystem\n", "x")),
+                ("a function and not a class", enum_member(b"ctorch._utils\n_rebuild_tensor_v2\n")),
+                ("a private name", enum_member(name="_unpickle")),
+                ("a dunder", enum_member(name="__class__")),
+                ("a dotted name", enum_member(name="a.b")),
+                ("a name with a space", enum_member(name="a b")),
+                ("an empty name", enum_member(name="")),
+                ("a name of 100 letters", enum_member(name="a" * 100)),
+                ("a name that is not text", enum_global() + b"ctransformers.trainer_utils\nIntervalStrategy\nK\x01\x86R"),
+                ("three arguments", enum_global() + b"ctransformers.trainer_utils\nIntervalStrategy\n" + text_op("A") + b"N\x87R"),
+                ("one argument", enum_global() + b"ctransformers.trainer_utils\nIntervalStrategy\n\x85R"),
+                ("a class of a denied module", enum_member(b"cos\nPopen\n", "x")),
+                ("the denied name itself", enum_global() + text_op("a") + text_op("b") + b"\x86R"),
+                ("setattr", enum_member().replace(b"getattr", b"setattr")),
+                ("eval", enum_member().replace(b"getattr", b"eval"))):
+            self.assertIn("critical", self.severities(body), why)
+
+    def test_a_member_that_is_called_stays_critical(self):
+        member = enum_member()
+        for why, body in (
+                ("called", member + b")R"),
+                ("called with an argument", member + text_op("x") + b"\x85R"),
+                ("built with NEWOBJ", member + b")\x81"),
+                ("built with NEWOBJ_EX", member + b")}\x92"),
+                ("called by OBJ", b"(" + member + b"o"),
+                ("given to INST", b"(" + member + b"itorch.nn.modules.linear\nLinear\n"),
+                ("given to a call", ref("torch.nn.modules.linear", "Linear") + member + b"\x85R"),
+                ("held by a list given to a call", ref("torch.nn.modules.linear", "Linear") + b"](" + member + b"e\x85R"),
+                ("held by a tuple given to a call", ref("torch.nn.modules.linear", "Linear") + member + b"\x85\x85R"),
+                ("held by a dict given to a call", ref("torch.nn.modules.linear", "Linear") + b"}" + text_op("k") + member + b"s\x85R"),
+                ("held by an object given to a call", ref("torch.nn.modules.linear", "Linear") + ref("torch.nn.modules.linear", "Linear") +
+                 b")\x81}" + text_op("k") + member + b"sb\x85R"),
+                ("given to a rebuild helper", ref("torch._tensor", "_rebuild_from_type_v2") + member + b"N" + b"N" + b"N\x87R"),
+                ("set up with BUILD", member + b"}" + text_op("k") + b"K\x01sb"),
+                ("the callable of a member", member + member + b"\x85R")):
+            self.assertIn("critical", self.severities(body), why)
+
+    def test_one_call_that_is_not_a_member_keeps_every_use_critical(self):
+        # the same global, once as an enum member and once as the real getattr
+        body = enum_member() + b"0" + enum_global() + b"cos\nsystem\n" + text_op("echo") + b"\x86R" + b"0"
+        self.assertIn("critical", self.severities(body))
+        # and getattr put on the stack and not called as a member
+        self.assertIn("critical", self.severities(enum_member() + b"0" + enum_global() + b"0"))
+        self.assertIn("critical", self.severities(enum_global() + b"\x94" + b"0" + b"h\x00" + b"ctransformers.trainer_utils\nIntervalStrategy\n" + text_op("A") + b"\x86R"))
+        # a pickle cut short after the member does not vouch for the rest
+        got = scanner.findings_for("x", b"\x80\x02" + enum_member() + b"(")
+        self.assertIn("critical", [f["severity"] for f in got])
+
+    def test_the_old_time_zone_form_stays_critical(self):
+        got = scanner.findings_for("x", ref("builtins", "getattr") + RUNNER + text_op("_unpickle") + b"\x86R" +
+                                   text_op("Europe/Paris") + b"\x88\x86R")
+        self.assertIn("critical", [f["severity"] for f in got])
 
 
 if __name__ == "__main__":

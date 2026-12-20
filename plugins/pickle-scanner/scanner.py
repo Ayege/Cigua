@@ -167,6 +167,8 @@ SAFE_EXACT = {
     "torch.Tensor", "torch.Size", "torch.device", "torch.dtype", "torch._tensor._rebuild_from_type_v2",
     "torch.nn.parameter.Parameter", "torch.nn.parameter.UninitializedParameter",
     "torch.torch_version.TorchVersion",
+    # the result of scipy.optimize: a dict with attribute access, as scipy.optimize.optimize had it before 1.8
+    "scipy.optimize._optimize.OptimizeResult", "scipy.optimize.optimize.OptimizeResult", "scipy.optimize.OptimizeResult",
     # plain holders of values that training code pickles with its arguments
     "argparse.Namespace", "accelerate.utils.deepspeed.HfDeepSpeedConfig",
     # functions that a metric keeps by name: each reduces the tensor it is given
@@ -186,8 +188,12 @@ _NP_SCALAR = re.compile(r"^(bool_?|u?int(8|16|32|64|c|p)?|u?long(long)?|float(16
 # Packages whose pickles are made of classes and rebuild helpers: a name is
 # safe only when it looks like one of those (never a lowercase function).
 # torch.float32 and its kind: dtype objects, which a pickle can name but not call.
-_TORCH_DTYPE = re.compile(r"^(b?float(16|32|64)|u?int(8|16|32|64)|complex(32|64|128)|qu?int(8|32)|quint(4x2|2x4)|"
-                          r"half|float|double|short|int|long|bool|cfloat|cdouble)$")
+_TORCH_DTYPE = re.compile(r"^(b?float(16|32|64)|float8_e(4m3fn(uz)?|5m2(fnuz)?|8m0fnu)|float4_e2m1fn_x2|u?int([1-8]|16|32|64)|"
+                          r"complex(32|64|128)|qu?int(8|32)|quint(4x2|2x4)|bits(1x8|2x4|4x2|8|16)|"
+                          r"half|float|double|short|int|long|bool|cfloat|cdouble|chalf)$")
+# torch.per_tensor_affine and its kind: the constants of a quantized tensor's scheme.
+_TORCH_QSCHEME = frozenset({"per_tensor_affine", "per_channel_affine", "per_tensor_symmetric", "per_channel_symmetric",
+                            "per_channel_affine_float_qparams"})
 _CLASS_PACKAGES = ("torch.nn.", "torch.optim.", "torch.distributions.", "torch.ao.nn.", "torch.quantization.",
                    "sklearn.", "scipy.sparse.", "scipy.stats.", "pandas.core.", "pandas._libs.",
                    "transformers.", "tokenizers.", "joblib.numpy_pickle", "xgboost.", "lightgbm.",
@@ -317,6 +323,7 @@ _LOADER_REF = _Mute()  # the loader itself on the modelled stack
 _EMPTY = _Mute()       # an empty container no other value refers to, made a _Box when something does
 _NUMBERS = _Mute()     # a tuple of values without text
 _RAW = _Mute()         # a bytes literal without text, or a tuple of that one literal
+_MEMBER = _Mute()      # getattr(Class, NAME) of a class on the safe list: an enum member, as long as nothing calls it
 
 # Text passed to what a pickle calls. A class of an unknown package may run
 # the text it is given, so it is lowered to medium only when the text could
@@ -381,7 +388,7 @@ class _Box:
     result of a call. It knows the first command in it at any depth, and what
     to tell when one is added later: the boxes that hold it, and the names of
     the classes it was passed to."""
-    __slots__ = ("text", "odd", "refs", "deep", "command", "up", "made")
+    __slots__ = ("text", "odd", "refs", "deep", "command", "up", "made", "member", "pair")
 
     def __init__(self, made: tuple = ()):
         self.text = ""      # the first text held directly
@@ -391,6 +398,8 @@ class _Box:
         self.command = ""   # the first text that could be a command, at any depth
         self.up = None      # a _Box, the name of a class, or a dict with them as keys
         self.made = made    # for a result: the names of what was called
+        self.member = False  # holds an enum member (_MEMBER) at any depth
+        self.pair = None    # for a tuple of a global and a text: their names
 
     def tell(self, who: "_Box | str") -> None:
         if self.up is None:
@@ -461,7 +470,7 @@ class Walk:
     """What one walk over pickle bytes found. followed is true when every
     appearance of the loader on the stack ended in a call on a bytes literal;
     those literals are in payloads."""
-    __slots__ = ("imports", "error", "payloads", "seen", "called", "kept", "given", "misused", "ratings", "paths", "shown", "built", "unread", "arrays")
+    __slots__ = ("imports", "error", "payloads", "seen", "called", "kept", "given", "misused", "ratings", "paths", "shown", "built", "unread", "arrays", "members", "member_misused")
 
     def __init__(self):
         self.imports: list[str] = []
@@ -478,6 +487,8 @@ class Walk:
         self.paths: dict[str, str] = {}    # global -> the name looked up in its module, when that is a path (subprocess.Popen)
         self.unread: str | None = None     # why the bytes after a joblib array could not be read
         self.arrays = 0                    # joblib arrays whose bytes were skipped
+        self.members: dict[str, int] = {}  # getattr global -> its calls that make an enum member
+        self.member_misused = False        # an enum member was called, or given to a call or to BUILD
 
     @property
     def followed(self) -> bool:
@@ -491,10 +502,12 @@ class Walk:
         for v in items:
             if v is None or type(v) is _Mute:
                 box.deep = max(box.deep, 2 if v is _EMPTY or v is _NUMBERS else v is _RAW)
+                box.member = box.member or v is _MEMBER
                 continue
             kept = True
             if isinstance(v, _Box):
                 box.deep = 2
+                box.member = box.member or v.member
                 if not encoded and isinstance(v, _Literal) and v.plain:
                     v.text, v.odd = v.text or v.plain, v.plain
                     self.learn(v, v.plain)
@@ -536,7 +549,7 @@ class Walk:
         box = _Literal() if literal else _Led() if led else _Box()
         if literal:
             box.read = led
-        if not self.hold(box, items):
+        if not self.hold(box, items) and not box.member:
             return _RAW if literal else _NUMBERS if items else None
         if plain and not box.odd and not _PLAIN.match(plain):
             box.plain = plain
@@ -548,6 +561,8 @@ class Walk:
     def call(self, func, *args) -> _Box:
         """Records a call of func on the argument values args, as the result
         it leaves on the stack."""
+        if func is _MEMBER or any(a is _MEMBER or isinstance(a, _Box) and a.member for a in args):
+            self.member_misused = True
         if isinstance(func, _Box):
             for name in func.made:
                 self.misused[name] = "calls an object made by {}"
@@ -583,7 +598,7 @@ class Walk:
         update or an assignment; the value then."""
         if into is _EMPTY:
             box = _Box()
-            return box if self.hold(box, items) else _EMPTY
+            return box if self.hold(box, items) or box.member else _EMPTY
         if isinstance(into, _Ref):
             self.misused[into.name] = "adds items to {} itself"
         elif isinstance(into, _Box):
@@ -620,6 +635,26 @@ class Walk:
             self.paths[full] = attr
         return full
 
+    def enum_member(self, func, args) -> bool:
+        """Whether this call is getattr(Class, NAME) with a class of the safe
+        list and a plain name that is not private: how Python 3.12 pickles an
+        enum member (protocols below 3 write __builtin__). Its result is data
+        while nothing calls it or gives it to a call."""
+        if not (isinstance(func, _Ref) and func.name in GETATTRS and isinstance(args, _Box) and args.pair):
+            return False
+        cls, attr = args.pair
+        mod, name = self.split(cls)
+        if not (_MEMBER_NAME.match(attr) and _is_class(name) and is_safe(mod, name) and not is_dangerous(mod, name)):
+            return False
+        self.members[func.name] = self.members.get(func.name, 0) + 1
+        return True
+
+    def only_members(self, full: str) -> bool:
+        """Whether all the pickle does with getattr is make enum members of
+        classes on the safe list, and never calls one."""
+        return (full in GETATTRS and not self.error and not self.unread and not self.member_misused
+                and 0 < self.shown.get(full, 0) == self.members.get(full, 0))
+
     def only_built(self, full: str) -> bool:
         """Whether all the pickle does with the global is make objects of it
         with NEWOBJ, which the unpickler refuses for anything but a class."""
@@ -630,6 +665,10 @@ class Walk:
         if full in self.paths:
             return full[:-len(self.paths[full]) - 1], self.paths[full]
         return split(full)
+
+
+GETATTRS = frozenset({"builtins.getattr", "__builtin__.getattr"})
+_MEMBER_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
 
 
 def is_dangerous(module: str, name: str) -> bool:
@@ -702,7 +741,8 @@ def is_safe(module: str, name: str) -> bool:
         return ours and _is_class(outer) and (_is_class(name) or _REBUILD.match(last) is not None)
     if module == "numpy" and _NP_SCALAR.match(name):
         return True
-    if module == "torch" and (name.endswith("Storage") or name.endswith("Tensor") or _TORCH_DTYPE.match(name)):
+    if module == "torch" and (name.endswith("Storage") or name.endswith("Tensor") or _TORCH_DTYPE.match(name)
+                              or name in _TORCH_QSCHEME):
         return True
     if module in ("torch._utils", "torch._tensor") and name.startswith("_rebuild_"):
         return True
@@ -1252,6 +1292,8 @@ def _one_pickle(w: Walk, stream, size: int, arrays: bool, inner: bool = False) -
                 args = w.arguments(items)
                 if name == "TUPLE1" and isinstance(items[0], _Text) and items[0].data is not None:
                     args.payload = items[0].data
+                if name == "TUPLE2" and isinstance(args, _Box) and isinstance(items[0], _Ref) and type(items[1]) is str:
+                    args.pair = (items[0].name, items[1])
                 stack.append(args)
             elif name == "TUPLE":
                 stack.append(w.arguments(_above_mark(stack)))
@@ -1261,7 +1303,7 @@ def _one_pickle(w: Walk, stream, size: int, arrays: bool, inner: bool = False) -
                 stack.append(_EMPTY)
             elif name in ("LIST", "DICT", "FROZENSET"):
                 box = _Box()
-                stack.append(box if w.hold(box, _above_mark(stack)) else _EMPTY)
+                stack.append(box if w.hold(box, _above_mark(stack)) or box.member else _EMPTY)
             elif name in ("APPENDS", "SETITEMS", "ADDITEMS", "APPEND", "SETITEM"):
                 items = (_above_mark(stack) if name.endswith("S") else
                          [_pop(stack) for _ in range(1 if name == "APPEND" else 2)])
@@ -1274,7 +1316,7 @@ def _one_pickle(w: Walk, stream, size: int, arrays: bool, inner: bool = False) -
                     w.payloads.append(payload)
                 if name == "NEWOBJ" and isinstance(func, _Ref):
                     w.built[func.name] = w.built.get(func.name, 0) + 1
-                stack.append(w.call(func, args))
+                stack.append(_MEMBER if name == "REDUCE" and w.enum_member(func, args) else w.call(func, args))
             elif name == "NEWOBJ_EX":
                 kwargs, args, func = _pop(stack), _pop(stack), _pop(stack)
                 if isinstance(func, _Ref):
@@ -1288,6 +1330,7 @@ def _one_pickle(w: Walk, stream, size: int, arrays: bool, inner: bool = False) -
             elif name == "BUILD":
                 state, obj = _pop(stack), _pop(stack)
                 wrapped = isinstance(obj, _Box) and JOBLIB_WRAPPER in obj.made
+                w.member_misused = w.member_misused or obj is _MEMBER
                 if isinstance(obj, _Box):
                     if isinstance(state, (str, _Text)):  # __setstate__ gets the text itself
                         for made in obj.made:
@@ -1451,6 +1494,8 @@ def walk_findings(location: str, w: Walk, strict: bool, member: str, named_only:
         text = shown(w.given.get(full, ""))
         unknown = "high" if not lower else unknown_severity(mod, name, w.only_built(full))
         if is_dangerous(mod, name):
+            if w.only_members(full):
+                continue  # enum members of classes on the safe list, never called
             add("critical", f"pickle imports {imp}: arbitrary code execution when loaded", evidence=imp)
         elif text and is_safe(mod, name):
             add("high", f"pickle calls {imp} with text ({text}), which no genuine pickle does: "
