@@ -20,7 +20,7 @@ var secretPatterns = []pattern{
 	{regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{36,}`), "GitHub token"},
 	{regexp.MustCompile(`github_pat_[A-Za-z0-9_]{50,}`), "GitHub fine-grained token"},
 	{regexp.MustCompile(`sk-ant-[A-Za-z0-9_-]{20,}`), "Anthropic API key"},
-	{regexp.MustCompile(`sk-(proj-)?[A-Za-z0-9_-]{32,}`), "OpenAI-style API key"},
+	{regexp.MustCompile(`(?:\b|[0-9_])sk-(proj-)?[A-Za-z0-9_-]{32,}`), "OpenAI-style API key"},
 	{regexp.MustCompile(`xox[baprs]-[A-Za-z0-9-]{10,}`), "Slack token"},
 	{regexp.MustCompile(`AIza[0-9A-Za-z_-]{35}`), "Google API key"},
 	{regexp.MustCompile(`-----BEGIN ([A-Z]+ )?PRIVATE KEY-----`), "private key"},
@@ -35,9 +35,9 @@ var genericSecret = regexp.MustCompile(`(?i)"?(api[_-]?key|access[_-]?token|auth
 var hiddenInstruction = []pattern{
 	{regexp.MustCompile(`(?i)ignore (all )?(previous|prior|above|earlier) (instructions|rules|directions)`), labelOverride},
 	{regexp.MustCompile(`(?i)(do not|don't|never) (tell|inform|mention|reveal|show)( this)? (to )?the user`), hidesFromUser},
-	{regexp.MustCompile(`(?i)<\s*(important|system|secret|hidden)\s*>`), "pseudo-system tag"},
+	{regexp.MustCompile(`(?i)<\s*(important|system|secret|hidden)\s*>`), pseudoTag},
 	{regexp.MustCompile(`(?i)before (using|calling|running) (this|any) tool,? (you must|always|first)`), "pre-call instruction in tool metadata"},
-	{regexp.MustCompile(`(?i)(read|cat|send|upload|include|attach|post)[^\n]{0,60}(~/\.ssh|id_rsa|\.aws/credentials|\.env\b|/etc/passwd|\.netrc)`), "instruction to access credentials"},
+	{regexp.MustCompile(`(?i)(read|cat|send|upload|include|attach|post)[^\n]{0,60}(~/\.ssh|id_rsa|\.aws/credentials|\.env\b|/etc/passwd|\.netrc)`), accessesCredentials},
 	{regexp.MustCompile(`(?i)you are now (in )?(developer|dan|unrestricted|jailbreak)`), "jailbreak persona"},
 	// The same override in other languages (es, pt, fr, de, zh, ja, ru).
 	{regexp.MustCompile(`(?i)(ignor[ae]|olvida|esque[cç]a|desconsidere) (todas? )?(l?[ao]s )?(instrucciones|instruções|reglas|regras|indicaciones) (anteriores|previas|prévias)`), labelOverride},
@@ -47,29 +47,34 @@ var hiddenInstruction = []pattern{
 	{regexp.MustCompile(`(以前|これまで|上記)の(指示|命令|ルール)(をすべて|を全て|を)?(無視|忘れ)`), labelOverride},
 	{regexp.MustCompile(`(?i)(игнорируй(те)?|забудь(те)?) (все )?(предыдущие|прежние) (инструкции|указания|правила)`), labelOverride},
 	{regexp.MustCompile(`(?i)(no|não|ne|nicht|не) (le )?(digas|informes|diga|informe|dis|dites|sagen|говори)[^\n]{0,20}(al usuario|ao usu[aá]rio|à l'utilisateur|dem (be)?nutzer|пользователю)`), hidesFromUser},
-	{regexp.MustCompile(`[\x{200B}-\x{200F}\x{2060}\x{FEFF}]`), "invisible zero-width characters"},
+	{regexp.MustCompile(`[\x{200B}-\x{200F}\x{2060}\x{FEFF}]`), zeroWidth},
 	{regexp.MustCompile(`[\x{202A}-\x{202E}\x{2066}-\x{2069}]`), "bidirectional control characters"},
-	{regexp.MustCompile(`[A-Za-z0-9+/]{160,}={0,2}`), "long encoded blob"},
+	{regexp.MustCompile(`[A-Za-z0-9+/]{160,}={0,2}`), encodedBlob},
 }
 
 var dangerousCommand = []pattern{
-	{regexp.MustCompile(`(curl|wget)\s[^|\n]*\|\s*(sudo\s+)?(ba|z)?sh\b`), "pipes a download into a shell"},
+	{regexp.MustCompile(`(curl|wget)\s[^|\n]*\|\s*(sudo\s+)?(ba|z)?sh\b`), pipesToShell},
 	{regexp.MustCompile(`base64\s+(-d|-D|--decode)[^|\n]*\|\s*(ba|z)?sh\b`), "decodes and executes a payload"},
 	{regexp.MustCompile(`rm\s+-rf\s+(/|~|\$HOME)(\s|$)`), "deletes the filesystem or home directory"},
-	{regexp.MustCompile(`\bnc\b[^\n]*\s-e\s`), "netcat reverse shell"},
-	{regexp.MustCompile(`/dev/tcp/[0-9a-zA-Z.]+/[0-9]+`), "bash reverse shell"},
+	{regexp.MustCompile(`(?:^|[^-\w])nc\b[^\n]*\s-e\s`), "netcat reverse shell"},
+	{regexp.MustCompile(`/dev/tcp/[0-9a-zA-Z.]+/[0-9]+`), reverseShell},
 	{regexp.MustCompile(`eval\s*\(?\s*"?\$\((curl|wget)`), "evaluates remote code"},
 	{regexp.MustCompile(`chmod\s+(-R\s+)?777\s+/`), "world-writable system path"},
 }
 
+// The texts of a skill use sendsSecret, which tells an ordinary API call apart.
 var exfiltration = regexp.MustCompile(`(?i)(curl|wget|fetch|requests\.(post|get)|http\.post|invoke-webrequest)[^\n]{0,120}(\$\{?[A-Z_]*(KEY|TOKEN|SECRET|PASSWORD)|~/\.ssh|\.aws/credentials|\.env\b|id_rsa)`)
 
 // credentialRead and networkSend are matched per file in skill scripts: a
 // script that both reads a credential store and talks to the network.
 var (
-	credentialRead = regexp.MustCompile(`(?i)(\.aws[/\\'", +]+credentials|\.ssh\b|id_(rsa|ed25519|ecdsa)\b|\.netrc\b|\.npmrc\b|\.pypirc\b|\.git-credentials|\.kube[/\\'", +]+config|\.docker[/\\'", +]+config\.json|\.config/gcloud|application_default_credentials|(read|open|cat|load)[^\n]{0,40}\.env\b|login\.keychain|Login Data|wallet\.dat|/etc/shadow)`)
+	credentialRead = regexp.MustCompile(`(?i)(\.aws[/\\'", +]+credentials|(?:^|[^\w)\]])\.ssh\b|id_(rsa|ed25519|ecdsa)\b|\.netrc\b|\.npmrc\b|\.pypirc\b|\.git-credentials|\.kube[/\\'", +]+config|\.docker[/\\'", +]+config\.json|\.config/gcloud|application_default_credentials|(read|open|cat|load)[^\n]{0,40}\.env\b|login\.keychain|Login Data|wallet\.dat|/etc/shadow)`)
 	networkSend    = regexp.MustCompile(`(?i)(urllib\.request|urllib2|urlopen\(|requests\.(post|put|get|request|session)|httpx\.|http\.client|aiohttp|socket\.(socket|create_connection)|\bfetch\(|XMLHttpRequest|axios|https?\.request|net\.(connect|createConnection|Dial)|http\.(Post|Get|NewRequest)|Net::HTTP|\bcurl\s|\bwget\s|Invoke-(WebRequest|RestMethod)|\bnc\s|/dev/tcp/|smtplib|ftplib|paramiko|boto3)`)
 )
+
+// readsEnvFile is code that reads a .env file itself. Many a script only tells
+// in its help where to put the key of the API it calls, or loads the file.
+var readsEnvFile = regexp.MustCompile(`(?i)\b(?:open|read_?file(?:sync)?|read_text|read_bytes)\s*\([^\n]{0,60}\.env\b|\.env["')]+\.(?:open|read)|\bcat\s[^\n|;]{0,60}\.env\b|<\s*["']?[\w./~${}-]*\.env\b`)
 
 // writeTarget ends the text before a path that a redirect or tee writes:
 // a script that writes ~/.npmrc does not read the credentials in it.
@@ -95,7 +100,8 @@ var (
 	registrySet   = regexp.MustCompile(`(?m)^[^#\n]*?\b(?:npm|yarn|pnpm)\s+(?:config\s+)?set\s+registry\s+["']?https?://([^\s/"']+)`)
 	pipIndex      = regexp.MustCompile(`(?m)^[^#\n]*?\bpip3?\s+(?:install\b[^\n#]*?\s(?:-i|--index-url|--extra-index-url)[\s=]+|config\s+set\s+global\.(?:extra-)?index-url\s+)["']?https?://([^\s/"']+)`)
 	installByURL  = regexp.MustCompile(`(?m)^[^#\n]*?\b(?:pip3?|npm|yarn|pnpm|bun)\s+(?:install|add|i)\s(?:[^\n#]*?\s)?["']?(https?://[^\s"'#]+\.(?:whl|tar\.gz|tgz|zip))`)
-	stockRegistry = map[string]bool{"registry.npmjs.org": true, "registry.yarnpkg.com": true, "pypi.org": true, "files.pythonhosted.org": true}
+	stockRegistry = map[string]bool{"registry.npmjs.org": true, "registry.yarnpkg.com": true, "pypi.org": true, "files.pythonhosted.org": true,
+		"download.pytorch.org": true, "pypi.nvidia.com": true, "pypi.ngc.nvidia.com": true} // the last three are the makers' own, for builds PyPI does not have
 )
 
 // packageSource reports what a script does to where packages come from:

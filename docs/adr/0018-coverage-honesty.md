@@ -191,3 +191,16 @@ in the same namespace. With `guard.state: memory` nothing is published and
 the plugins stay `configured`. Tests: `TestPluginStatus*`,
 `TestReviewRatesAPluginFromWhatTheGuardsPublished`,
 `TestReviewRatesFromAGuardsPublishedStatusUntilItIsStale`.
+
+## Amendment (2026-12-20): coverage is per detection, not per file
+
+This ADR rates detections. It says nothing about the files a scan reads, and
+the project's tagline "no silent gaps" read as if it did. It was false for a
+scan: a model file in a format no scanner reads (Core ML, TensorFlow Lite) or
+a `.bin` file that is neither a pickle nor an archive gives no finding, and
+`cigua scan` prints "No findings" and exits 0 without saying that it skipped
+the file. The four misses of the fresh-file test of 2026-12-20 were of this
+kind: the scanner had no reader for `keras_metadata.pb` (it has one since).
+The README, the documentation home page and the strategy page no longer use
+the phrase; they say what is rated and name the scan's gap. Listing the files
+a scan did not read, with a finding that the gate can act on, is open work.

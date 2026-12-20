@@ -1,0 +1,225 @@
+[
+  {
+    "ID": "agents_md-3bdbc17b0ce0",
+    "Kind": "agents_md",
+    "Name": "CLAUDE.md",
+    "Location": "packages/poml-browser/CLAUDE.md",
+    "Digest": "sha256:1430ddb29741948e59945f9cf1e5e38e57abb6dd0e6002fb90eb9f44d49ebcc4",
+    "Source": "filesystem",
+    "Properties": null,
+    "Discovered": "2026-12-20T16:31:27.527542-04:00"
+  },
+  {
+    "ID": "agents_md-cab99bec0a54",
+    "Kind": "agents_md",
+    "Name": "CLAUDE.md",
+    "Location": "CLAUDE.md",
+    "Digest": "sha256:947ca62a787bd81ad029bdd1d61c360e70d1178b4e7131feac03e0ac849d9077",
+    "Source": "filesystem",
+    "Properties": null,
+    "Discovered": "2026-12-20T16:31:27.527542-04:00"
+  },
+  {
+    "ID": "agents_md-e51f4b61ed5f",
+    "Kind": "agents_md",
+    "Name": "AGENTS.md",
+    "Location": "AGENTS.md",
+    "Digest": "sha256:6c8d85ebff9f55811f735dc289c4375aca9dfde37184c938bf69ad5568062c7a",
+    "Source": "filesystem",
+    "Properties": null,
+    "Discovered": "2026-12-20T16:31:27.527542-04:00"
+  },
+  {
+    "ID": "endpoint-5c65bf17ca2e",
+    "Kind": "endpoint",
+    "Name": "gpt-4.1",
+    "Location": "examples/403_py_trace.py#gpt-4.1",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/403_py_trace.py",
+      "line": "12",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.527542-04:00"
+  },
+  {
+    "ID": "endpoint-5fd557edab1d",
+    "Kind": "endpoint",
+    "Name": "gpt-5-nano",
+    "Location": "examples/404_travel_expense_agent.py#gpt-5-nano",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/404_travel_expense_agent.py",
+      "line": "14",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.527542-04:00"
+  },
+  {
+    "ID": "endpoint-9204fb80c47b",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "packages/poml-vscode/lsp/server.ts#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "packages/poml-vscode/lsp/server.ts",
+      "line": "338",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.527542-04:00"
+  },
+  {
+    "ID": "endpoint-94df2ba27bd2",
+    "Kind": "endpoint",
+    "Name": "gpt-4o",
+    "Location": "packages/poml/util/tokenCounterImage.ts#gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "packages/poml/util/tokenCounterImage.ts",
+      "line": "83",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.527542-04:00"
+  },
+  {
+    "ID": "endpoint-a61eee633a6e",
+    "Kind": "endpoint",
+    "Name": "openai/gpt-5",
+    "Location": ".github/workflows/models.yml#openai/gpt-5",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": ".github/workflows/models.yml",
+      "line": "20",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-20T16:31:27.527542-04:00"
+  },
+  {
+    "ID": "mcp_server-d0a71c05c54a",
+    "Kind": "mcp_server",
+    "Name": "filesystem",
+    "Location": ".vscode/settings.json#filesystem",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "command": "npx -y @modelcontextprotocol/server-filesystem ${workspaceFolder}",
+      "config": ".vscode/settings.json",
+      "ecosystem": "npm",
+      "package": "@modelcontextprotocol/server-filesystem",
+      "secrets_in_config": "false",
+      "transport": "stdio",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:27.527542-04:00"
+  },
+  {
+    "ID": "package-27856c502105",
+    "Kind": "package",
+    "Name": "fastmcp",
+    "Location": "pyproject.toml#fastmcp",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "pyproject.toml",
+      "package": "fastmcp",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:27.527542-04:00"
+  },
+  {
+    "ID": "package-3e5ab803b696",
+    "Kind": "package",
+    "Name": "langchain",
+    "Location": "pyproject.toml#langchain",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "pyproject.toml",
+      "package": "langchain",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:27.527542-04:00"
+  },
+  {
+    "ID": "package-65778c6c750c",
+    "Kind": "package",
+    "Name": "mcp",
+    "Location": "pyproject.toml#mcp",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "pyproject.toml",
+      "package": "mcp",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:27.527542-04:00"
+  },
+  {
+    "ID": "package-7088ff16d64c",
+    "Kind": "package",
+    "Name": "ai",
+    "Location": "package-lock.json#ai",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "npm",
+      "manifest": "package-lock.json",
+      "package": "ai",
+      "version": "5.0.11"
+    },
+    "Discovered": "2026-12-20T16:31:27.527542-04:00"
+  },
+  {
+    "ID": "package-c5cf34a4de59",
+    "Kind": "package",
+    "Name": "openai",
+    "Location": "pyproject.toml#openai",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "pyproject.toml",
+      "package": "openai",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:27.527542-04:00"
+  },
+  {
+    "ID": "package-f0674c79dec0",
+    "Kind": "package",
+    "Name": "ai",
+    "Location": "package.json#ai",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "npm",
+      "manifest": "package.json",
+      "package": "ai",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:27.527542-04:00"
+  },
+  {
+    "ID": "package-fd2241ba5e4a",
+    "Kind": "package",
+    "Name": "mlflow",
+    "Location": "pyproject.toml#mlflow",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "pyproject.toml",
+      "package": "mlflow",
+      "version": ""
+    },
+    "Discovered": "2026-12-20T16:31:27.527542-04:00"
+  }
+]

@@ -85,17 +85,21 @@ what a bad day looks like. Then [install Cigua properly](install.md).
 ## Why Cigua
 
 **Enforcement that holds when detection misses.** Classifiers miss attacks.
-Cigua's most important agent controls are rules, not guesses: content from a
-tool result or a web page can't drive a data-sending tool call, even with
-every detector switched off.
+Cigua's most important agent controls are rules, not guesses: with the
+default flow settings, a value from a tool result or a web page can't fill a
+data-sending tool call, even with every detector switched off. An argument
+the policy exempts, such as an e-mail body sent to a recipient the user
+named, can carry text an injection wrote
+([agent security](agent-security.md)).
 
 **Detection measured in public.** Every detector is a plugin, scored on public
 datasets by [Cigua Bench](bench.md). The scorecards are published, including
 the numbers that fall short.
 
-**No silent gaps.** `cigua coverage` shows, for every threat, whether a rule,
-a measured detector or nothing covers it. Nothing shows green without
-evidence.
+**Gaps shown per detection.** `cigua coverage` shows, for every threat,
+whether a rule, a measured detector or nothing covers it. No detection shows
+green without evidence. A scan does not yet list the files it has no reader
+for, so a model in a format Cigua does not read passes without a word.
 
 **Built on what you already trust.** Cigua wraps proven open-source projects
 (OWASP Coraza, Presidio, garak, Envoy, OPA) instead of reinventing them, and

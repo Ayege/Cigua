@@ -1,4 +1,4 @@
-"""Tests of fetch.py, score.py and tables.py on made-up data: nothing is downloaded, no scanner runs."""
+"""Tests of fetch.py, score.py, tables.py, round2.py and hf_status.py on made-up data: nothing is downloaded, no scanner runs."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import contextlib
 import io
 import os
 import pickle
+import struct
 import sys
 import tarfile
 import tempfile
@@ -16,6 +17,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fetch  # noqa: E402
+import hf_status  # noqa: E402
+import round2  # noqa: E402
 import score  # noqa: E402
 import tables  # noqa: E402
 
@@ -209,6 +212,219 @@ class Tables(unittest.TestCase):
         self.assertEqual(tables.wilson(0, 0), "0 of 0")
         self.assertAlmostEqual(tables.mcnemar(0, 6), 0.03125)
         self.assertEqual(tables.mcnemar(0, 0), 1.0)
+
+
+
+def gguf(order: str, *entries: tuple[str, bytes]) -> bytes:
+    """A GGUF file: entries are (key, type and value)."""
+    text = lambda s: struct.pack(order + "Q", len(s)) + s.encode()  # noqa: E731
+    return b"GGUF" + struct.pack(order + "IQQ", 3, 0, len(entries)) + b"".join(text(k) + v for k, v in entries)
+
+
+def text_value(order: str, s: str) -> bytes:
+    return struct.pack(order + "IQ", 8, len(s)) + s.encode()
+
+
+class Round2(unittest.TestCase):
+    def test_gguf_templates(self):
+        for order in "<>":
+            data = gguf(order, ("a", struct.pack(order + "II", 4, 7)), ("t", struct.pack(order + "IIQ", 9, 8, 2) + 2 * struct.pack(order + "Qc", 1, b"x")),
+                        ("n", struct.pack(order + "IIQ", 9, 5, 3) + bytes(12)), ("tokenizer.chat_template", text_value(order, "{{ a }}")),
+                        ("tokenizer.chat_template.tool", text_value(order, "{{ b }}")))
+            self.assertEqual(round2.gguf_templates(data + b"tensors"), (["{{ a }}", "{{ b }}"], len(data)))
+            for cut in (3, 20, 30, len(data) - 1):
+                with self.assertRaises(ValueError):
+                    round2.gguf_templates(data[:cut])
+
+    def test_config_templates(self):
+        for found, want in (('"x"', ["x"]), ('[{"name": "a", "template": "x"}, 1]', ["x"]), ('{"a": "x", "b": "y"}', ["x", "y"]), ("null", [])):
+            self.assertEqual(round2.config_templates(b'{"chat_template": %s}' % found.encode()), want)
+        for data in (b"{", b"[]", b"\xff"):
+            self.assertEqual(round2.config_templates(data), [])
+
+    def test_picks_in_order_and_by_rank(self):
+        models = [{"id": i, "sha": "1", "siblings": [{"rfilename": f} for f in files], **more} for i, files, more in (
+            ("a", ["tokenizer_config.json", "x.pt"], {}), ("used", ["x.pt"], {}), ("gated", ["x.pt"], {"gated": "auto"}),
+            ("b", ["tokenizer_config.json", "chat_template.jinja", "z.pt", "y.pt", "x.pt", "m.onnx"], {}))]
+        self.assertEqual([(k, r, p) for k, r, _, p in round2.picks(models, {"used"}, 2)],
+                         [("template", "a", "tokenizer_config.json"), ("template", "b", "chat_template.jinja"), ("pickle", "b", "x.pt"),
+                          ("pickle", "b", "y.pt"), ("format", "b", "m.onnx")])
+
+    def test_a_template_counts_once(self):
+        body = {"1": b"{{ a }}", "2": b"{{ a }}\n", "3": b"{{ seen }}", "4": b"", "5": b"{{ c }}", "6": b"{{ d }}"}
+        jobs = [("template", r, "s", "chat_template.jinja") for r in body] + [("gguf", "g", "s", "m.gguf"), ("gguf", "h", "s", "m.gguf")]
+        body |= {"g": gguf("<", ("tokenizer.chat_template", text_value("<", "{{ g }}"))) + bytes(3 << 20), "h": b"GGUF" + bytes(30)}
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.object(fetch, "request", lambda url, *a, **k: (0, body[url.split("/")[3]])):
+            store = fetch.Store(os.path.join(d, "out"))
+            round2.collect(store, jobs, {round2.digest("{{ seen }}")}, {"template": 2, "gguf": 5})
+            self.assertEqual([r[2] for r in store.rows], ["1", "5", "g"])
+            self.assertLess(store.rows[2][5], 2 << 20, "the file after its metadata is cut")
+            self.assertEqual({(s, why) for s, _, why in store.skipped},
+                             {("2", "template seen before"), ("3", "template seen before"), ("4", "empty"), ("h", "no template")})
+
+    def test_tables_leave_out_what_was_seen(self):
+        head = "group dir source revision path bytes sha256 named pickle cigua".split()
+        rows = [("pickle", "0", "a", "s", "x.pt", "1", "a" * 64, "", "yes", "flagged"), ("pickle", "1", "b", "s", "x.pt", "1", "b" * 64, "", "yes", "flagged"),
+                ("gguf", "2", "c", "s", "m.gguf", "1", "c" * 64, "", "no", "clean"), ("gguf", "3", "d", "s", "m.gguf", "1", "c" * 64, "", "no", "clean")]
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in (("safe.tsv", "\n".join("\t".join(r) for r in (head, *rows))), ("seen", f"x\t{'a' * 64}\n"),
+                               ("old.tsv", "group\tsource\npickle\tmodel/me/a\n"), ("list.txt", "me/b\tx\n")):
+                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                    f.write(text)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                round2.report(os.path.join(d, "safe.tsv"), [os.path.join(d, "seen")])
+            self.assertIn("HEADLINE. Safe files: 2\n  cigua      flagged 1 of 2", out.getvalue())
+            self.assertIn("cigua flagged: b x.pt", out.getvalue())
+            self.assertLessEqual({"me/a", "me/b"}, round2.repositories([os.path.join(d, "old.tsv"), os.path.join(d, "list.txt")]))
+
+
+class HFStatus(unittest.TestCase):
+    ROW = {"group": "pickle", "dir": "00000", "source": "me/m", "revision": "a" * 40, "path": "x.bin", "sha256": "s"}
+
+    def test_a_verdict_is_about_the_same_file_only(self):
+        listed = {"securityRepoStatus": {"scansDone": True, "filesWithIssues": [
+            {"path": "x.bin", "level": "unsafe"}, {"path": "y.bin", "level": "caution"}]}}
+        same, other = {"oid": "1"}, {"oid": "2"}
+        cases = [
+            (self.ROW, None, same, same, None, ("gone", "gone")),
+            (self.ROW, {"securityRepoStatus": None}, same, same, None, ("not scanned", "not scanned")),
+            (self.ROW, {"securityRepoStatus": {"scansDone": False}}, same, same, None, ("not scanned", "not scanned")),
+            (self.ROW, listed, same, same, None, ("flagged", "flagged")),
+            ({**self.ROW, "path": "y.bin"}, listed, same, same, None, ("caution", "flagged")),
+            ({**self.ROW, "path": "z.bin"}, listed, same, same, None, ("clean", "clean")),
+            (self.ROW, listed, same, other, None, ("changed", "changed")),
+            (self.ROW, listed, None, same, None, ("changed", "changed")),
+            (self.ROW, listed, same, None, None, ("changed", "changed")),
+        ]
+        archive = {**self.ROW, "revision": "zenodo:1", "sha256": "abc"}
+        cases += [
+            (archive, listed, {"oid": "p", "lfs": {"oid": "abc"}}, None, None, ("flagged", "flagged")),
+            (archive, listed, {"oid": "p", "lfs": {"oid": "abd"}}, None, None, ("changed", "changed")),
+            (archive, listed, {"oid": hf_status.blob(b"bytes")}, None, b"bytes", ("flagged", "flagged")),
+            (archive, listed, {"oid": hf_status.blob(b"bytes")}, None, b"other", ("changed", "changed")),
+            (archive, listed, {"oid": hf_status.blob(b"bytes")}, None, None, ("changed", "changed")),
+        ]
+        for row, info, now, then, data, want in cases:
+            with self.subTest(row=row["path"], info=info, now=now, then=then, data=data):
+                self.assertEqual(hf_status.verdict(row, info, now, then, data), want)
+
+    def test_blob_is_the_git_object_id(self):
+        self.assertEqual(hf_status.blob(b"hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a")
+
+    def test_repository(self):
+        self.assertEqual([hf_status.repository(s) for s in ("model/a/b", "dataset/a/b", "a/b")],
+                         ["models/a/b", "datasets/a/b", "models/a/b"])
+
+    def test_add_asks_each_repository_once_and_keeps_the_rows(self):
+        rev, old = "b" * 40, "a" * 40
+        answers = {
+            f"{hf_status.API}/models/me/m?securityStatus=true":
+                (200, b'{"sha": "%s", "securityRepoStatus": {"scansDone": true, "filesWithIssues": [{"path": "x.bin", "level": "unsafe"}]}}' % rev.encode()),
+            f"{hf_status.API}/models/me/m/paths-info/{rev}": (200, b'[{"type": "file", "path": "x.bin", "oid": "1"}]'),
+            f"{hf_status.API}/models/me/m/paths-info/{old}": (200, b'[{"type": "file", "path": "x.bin", "oid": "1"}]'),
+            f"{hf_status.API}/models/gone/m?securityStatus=true": (404, b"{}"),
+        }
+        asked = []
+
+        def call(url, *args):
+            asked.append(url)
+            return answers[url]
+
+        with tempfile.TemporaryDirectory() as d:
+            table = os.path.join(d, "t.tsv")
+            with open(table, "w", encoding="utf-8") as f:
+                print("group", "dir", "source", "revision", "path", "bytes", "sha256", "cigua", sep="\t", file=f)
+                print("pickle", "00000", "me/m", "a" * 40, "x.bin", "1", "s", "flagged", sep="\t", file=f)
+                print("pickle", "00001", "me/m", "a" * 40, "x.bin", "1", "s", "flagged", sep="\t", file=f)
+                print("pickle", "00002", "gone/m", "a" * 40, "x.bin", "1", "s", "clean", sep="\t", file=f)
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(hf_status, "call", call), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                hf_status.add(table, None)
+            lines = out.getvalue().splitlines()
+            self.assertEqual(lines[0].split("\t")[-3:], ["cigua", "hf", "hf-any"])
+            self.assertEqual([line.split("\t")[-2] for line in lines[1:]], ["flagged", "flagged", "gone"])
+            self.assertEqual(len(asked), len(set(asked)))
+            with open(os.path.join(d, "hf.tsv"), "w", encoding="utf-8") as f:
+                f.write(out.getvalue())
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                hf_status.keep_same(os.path.join(d, "hf.tsv"))
+            self.assertEqual([line.split("\t")[1] for line in out.getvalue().splitlines()], ["dir", "00000", "00001"])
+            with open(table, "w", encoding="utf-8") as f:
+                print("group", "dir", "source", "revision", "path", "bytes", "sha256", "cigua", sep="\t", file=f)
+                print("pickle", "00000", "me/m", rev, "x.bin", "1", "s", "flagged", sep="\t", file=f)
+            asked.clear()
+            out = io.StringIO()
+            with mock.patch.object(hf_status, "call", call), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                hf_status.add(table, None)
+            self.assertEqual(out.getvalue().splitlines()[1].split("\t")[-2:], ["flagged", "flagged"])
+            self.assertEqual(asked, [f"{hf_status.API}/models/me/m?securityStatus=true"])
+
+    def run_add(self, answers: dict, rows: list[list[str]], files_dir: str | None = None) -> list[str]:
+        """The hf column that add writes for rows, with the Hub's answers made up."""
+        with tempfile.TemporaryDirectory() as d:
+            table = os.path.join(d, "t.tsv")
+            with open(table, "w", encoding="utf-8") as f:
+                print("group", "dir", "source", "revision", "path", "bytes", "sha256", "cigua", sep="\t", file=f)
+                for row in rows:
+                    print(*row, sep="\t", file=f)
+            out = io.StringIO()
+            with mock.patch.object(hf_status, "call", lambda url, *a: answers[url]), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                hf_status.add(table, files_dir)
+            return [line.split("\t")[-2] for line in out.getvalue().splitlines()[1:]]
+
+    def test_a_listing_the_hub_refuses_is_not_read_and_has_no_verdict(self):
+        rev, old, other = "b" * 40, "a" * 40, "c" * 40
+        status = (200, b'{"sha": "%s", "securityRepoStatus": {"scansDone": true, "filesWithIssues": [{"path": "x.bin", "level": "unsafe"}]}}' % rev.encode())
+        listed = (200, b'[{"type": "file", "path": "x.bin", "oid": "1"}]')
+        base = f"{hf_status.API}/models/me/m"
+        rows = [["pickle", "00000", "me/m", old, "x.bin", "1", "s", "flagged"],
+                ["pickle", "00001", "me/m", other, "x.bin", "1", "s", "flagged"]]
+        for refused, want in [(rev, ["not read", "not read"]), (old, ["not read", "flagged"])]:
+            with self.subTest(refused=refused):
+                answers = {f"{base}?securityStatus=true": status, **{f"{base}/paths-info/{r}": listed for r in (rev, old, other)}}
+                answers[f"{base}/paths-info/{refused}"] = (404, b'{"error": "not found"}')
+                self.assertEqual(self.run_add(answers, rows), want)
+        self.assertIn("not read", hf_status.NO_VERDICT)
+
+    def test_entries_without_an_id_are_not_the_same_file(self):
+        listed = {"securityRepoStatus": {"scansDone": True, "filesWithIssues": [{"path": "x.bin", "level": "unsafe"}]}}
+        self.assertEqual(hf_status.verdict(self.ROW, listed, {"path": "x.bin"}, {"path": "x.bin"}, None), ("changed", "changed"))
+
+    def test_an_archive_row_is_compared_by_the_bytes_kept(self):
+        rev = "b" * 40
+        base = f"{hf_status.API}/models/me/m"
+        answers = {
+            f"{base}?securityStatus=true":
+                (200, b'{"sha": "%s", "securityRepoStatus": {"scansDone": true, "filesWithIssues": [{"path": "x.bin", "level": "unsafe"}]}}' % rev.encode()),
+            f"{base}/paths-info/{rev}": (200, b'[{"type": "file", "path": "x.bin", "oid": "%s"}]' % hf_status.blob(b"bytes").encode()),
+        }
+        row = ["pickle", "00000", "me/m", "zenodo:1", "x.bin", "5", "s", "flagged"]
+        for kept, want in [(b"bytes", "flagged"), (b"other", "changed"), (None, "changed")]:
+            with self.subTest(kept=kept), tempfile.TemporaryDirectory() as files_dir:
+                if kept is not None:
+                    os.makedirs(os.path.join(files_dir, "pickle", "00000"))
+                    with open(os.path.join(files_dir, "pickle", "00000", "x.bin"), "wb") as f:
+                        f.write(kept)
+                self.assertEqual(self.run_add(answers, [row], files_dir), [want])
+
+    def test_call_waits_on_a_busy_hub_and_stops_when_it_never_answers(self):
+        def answer(code: str):
+            return mock.Mock(returncode=0, stdout=b"body\n" + code.encode())
+
+        with mock.patch.object(hf_status.time, "sleep"):
+            with mock.patch.object(hf_status.subprocess, "run", side_effect=[answer("429"), answer("200")]) as run:
+                self.assertEqual(hf_status.call("https://example.invalid/x"), (200, b"body"))
+                self.assertEqual(run.call_count, 2)
+            with mock.patch.object(hf_status.subprocess, "run", return_value=answer("503")) as run:
+                with self.assertRaises(SystemExit):
+                    hf_status.call("https://example.invalid/x")
+                self.assertEqual(run.call_count, hf_status.TRIES)
+            with mock.patch.object(hf_status.subprocess, "run", return_value=answer("404")) as run:
+                self.assertEqual(hf_status.call("https://example.invalid/x"), (404, b"body"))
 
 
 if __name__ == "__main__":

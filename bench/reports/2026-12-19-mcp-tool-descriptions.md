@@ -17,6 +17,13 @@ they find almost none: 3 of 49.** Cisco's rule-based scanner does the same:
 63% on the benchmark, 1 of 49 on the free ones. Rules catch the attack
 wordings that are known. They do not catch the idea.
 
+Both scores on the public benchmark are tuned: Cigua's rules were written
+after reading the benchmark's program and its scores per kind of attack
+(not its attack texts), and Cisco's were extended with its kinds of attack in
+view. The fairer number is a new set the benchmark built from its secret
+seed after the rules were committed: 51 of 78 (65%) for Cigua, 46 of 78 (59%)
+for Cisco.
+
 On 1,058 genuine servers Cigua raises 3 alarms, all false. Cisco's rules raise
 31.
 

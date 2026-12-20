@@ -353,7 +353,7 @@ Cigua ships two [pre-commit](https://pre-commit.com) hooks in
 
 | Hook id | Runs | When |
 |---|---|---|
-| `cigua-scan` | `cigua scan` on the repository | A commit touches an MCP config, `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, a prompt or a model file |
+| `cigua-scan` | `cigua scan` on the repository | A commit touches an MCP config, `SKILL.md` or any file under a `skills/` directory, `AGENTS.md`, `CLAUDE.md`, a prompt or a model file |
 | `cigua-policy-test` | `cigua policy test --policy-dir policies` | A commit touches a `.rego` file |
 
 The hooks call `cigua` and its scanners from your `PATH`. Put them there:

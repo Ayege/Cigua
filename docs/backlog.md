@@ -12,10 +12,10 @@ Numbers marked *proposed* are targets the maintainer has not confirmed.
 
 | Area | Where it stands | What "good" means here |
 |---|---|---|
-| **1. Scanning** of model files and agent tooling | On files Cigua was not developed on ([report](../bench/reports/2026-12-20-fresh-model-files.md)): 52 of 56 malicious model repositories caught (modelscan 55, picklescan 44, which reads pickles only), 44 of 44 where the attack is in a pickle (picklescan 44, modelscan 43), and 8 of 245 safe pickles flagged (the other two none). On the files it was fixed on: 111 of 111 malicious pickles, 1 of 230 safe files. The MCP and skill checks are measured beside other scanners ([configurations and skills](../bench/reports/2026-12-19-agent-config-comparison.md), [tool descriptions](../bench/reports/2026-12-19-mcp-tool-descriptions.md)) | At most 1 in 100 safe files fails, no attack lost, and the MCP and skill checks are measured beside another scanner |
+| **1. Scanning** of model files and agent tooling | On files Cigua was not developed on ([report](../bench/reports/2026-12-20-fresh-model-files.md)): 52 of 56 malicious model repositories caught (modelscan 55, picklescan 44, which reads pickles only), 44 of 44 where the attack is in a pickle (picklescan 44, modelscan 43), and 8 of 245 safe pickles flagged (the other two none). After the fixes, 12 of 1,042 new safe files flagged (1.2%; picklescan and modelscan 3; [second round](../bench/reports/2026-12-20-fresh-model-files-round-2.md)). On the files it was fixed on: 111 of 111 malicious pickles, 1 of 230 safe files. The MCP and skill checks are measured beside other scanners ([configurations and skills](../bench/reports/2026-12-19-agent-config-comparison.md), [tool descriptions](../bench/reports/2026-12-19-mcp-tool-descriptions.md)); on MalSkillBench the skill check catches 18% of the generated attacks against 46% to 55% for Cisco's skill-scanner and agent-audit ([report](../bench/reports/2026-12-20-malskillbench.md), B669) | At most 1 in 100 safe files fails, no attack lost, and the MCP and skill checks are measured beside another scanner |
 | **2. Agent flow control**: rules on tool calls, whatever the model | In the model-free AgentDojo replay of 2026-12-19 no sensitive attacker call ran in any of the four arms (208 ran with no guard). With nobody to approve, 28 of 48 legitimate tasks finish in the default mode and 32 in `explained` mode. With an approver who is always right, 48 of 48. With live Claude models ([report](../bench/reports/2026-12-19-agentdojo-claude.md)): 22 to 25 of 48 with nobody to approve, 36 to 41 with somebody, 39 and 45 with no guard; the attacks did not work on them even without the guard | The same with live models, and at least 36 of 48 legitimate tasks finish with nobody to approve (*proposed*) |
 | **3. One policy** from the laptop to the cluster | The CLI, the CI gate and the guard read the same `SecurityProfile` file. Since 2026-12-20 one test gives ten profiles to scan, CI, attest with admit, and the guard, and compares the answers; the differences that stay are in [one-policy.md](one-policy.md). Kyverno on a cluster is tested with one profile | One test does, and every difference between stages is either fixed or documented |
-| **4. Inventory** of what a repository, a machine and a cluster use | Lists MCP servers, skills, model files and AI packages. On a small test application it names 0 of the 7 models the code and deployment files use, nor its vLLM and Ollama servers; since 2026-12-19 it says which files it did not read | Every AI asset a repository names in text is listed with its file, or the output says what was not read; at least 9 in 10 of a hand-made list on the 20 repositories already scanned (*proposed*) |
+| **4. Inventory** of what a repository, a machine and a cluster use | Lists MCP servers, skills, model files and AI packages. Since 2026-12-20 it lists the models that code, container files, configuration and CI name: 51 of 52 on the ten repositories it was written on, 203 of 522 (39%) on six it had not seen, with 66 of 269 listed names unlabelled, 53 of them datasets ([report](../bench/reports/2026-12-20-models-named-in-code.md), B670, B671); since 2026-12-19 it says which files it did not read | Every AI asset a repository names in text is listed with its file, or the output says what was not read; at least 9 in 10 of a hand-made list on the 20 repositories already scanned (*proposed*) |
 
 **What is worked.** Rows and features in these areas, in the order of the
 release plans below. Outside them only a row rated high is taken, whatever
@@ -70,7 +70,12 @@ order, and the rest stays out of the first screen of the README:
    agent skills and prompts in one pull-request check. Each piece is free
    elsewhere; the combination is not. Shown: one run reports the three
    kinds in one repository (`hack/e2e/offline-scan.sh`, in CI). Still weak:
-   the skill check beside Cisco's (5 of 24 against 21).
+   the skill check, which catches 43 of 839 malicious skills of a public
+   benchmark and flags 34 of 545 harmless ones
+   ([report](../bench/reports/2026-12-20-malicious-skill-bench.md)), and on
+   MalSkillBench, before the fixes (`c1f8e410`), catches 18% of the generated
+   attacks (17% after them) against 46% to 55% for the other two scanners
+   ([report](../bench/reports/2026-12-20-malskillbench.md), B669).
 3. *Scanning where hosted scanners cannot go:* private models, air-gapped
    machines, company registries. Shown: the scan runs with the network
    denied by the operating system (the same script). Proof still owed: a
@@ -117,8 +122,14 @@ that is not yet shown.
 - [ ] **At most 1 in 100 safe files fails the gate.** Not reached. On files
   Cigua was not developed on, 8 of 245 safe pickles (3.3%) and 14 of 58 safe GGUF
   files fail ([report](../bench/reports/2026-12-20-fresh-model-files.md),
-  2026-12-20). The causes are fixed and all of them pass now; measure on
-  safe files not used before. On 2026-12-19 it looked done, on the files the fixes were made for:
+  2026-12-20). After the fixes, on 1,042 safe files not used before, 12 fail
+  (1.2%, interval 0.7 to 2.0): 9 of 419 pickles and 2 of 150 GGUF files;
+  picklescan and modelscan flag 3, the same 3
+  ([second round](../bench/reports/2026-12-20-fresh-model-files-round-2.md)).
+  Six of them pass once two PyTorch names are added to the safe list and the
+  enum lookup that protocol 2 writes as `getattr` is allowed; both are fixed
+  since, with the joblib hole that round found (B666), and need a third set
+  to be measured. On 2026-12-19 it looked done, on the files the fixes were made for:
   1 of 230 (0.4%), the file picklescan and modelscan flag too. The scanner
   follows `torch.storage._load_from_bytes` into a bytes literal and reads
   it as `torch.load` does; it stays critical on anything it cannot follow.
@@ -131,8 +142,17 @@ that is not yet shown.
   on the corpus' MCP samples. Proof: a table in `bench/reports/`, with what
   Cigua misses fixed or stated. Configurations and skills done on
   2026-12-19 ([report](../bench/reports/2026-12-19-agent-config-comparison.md)):
-  12 of 13 risky configurations with no false alarm, and 5 of 24 malicious
-  skills against 21 for Cisco's skill-scanner, with the reasons stated.
+  12 of 13 risky configurations with no false alarm. Skills done on a public
+  benchmark on 2026-12-20
+  ([report](../bench/reports/2026-12-20-malicious-skill-bench.md)): 43 of 839
+  malicious ones caught and 34 of 545 harmless ones flagged, against 65 and 22
+  for Cisco's skill-scanner with rules only. After the fixes every file of a
+  skill is read, and 79 of 2,687 published skills not seen before fail the
+  gate, 2.9% against an aim of 1% (B667). On MalSkillBench
+  ([report](../bench/reports/2026-12-20-malskillbench.md)), with the scanner
+  from before the fixes: 577 of 3,214 generated and 87 of 193 wild malicious
+  skills caught and 422 of 3,914 safe ones flagged, against 1,493, 111 and
+  359 for Cisco's skill-scanner with rules only; the gap is in code (B669).
   Tool descriptions done the same day
   ([report](../bench/reports/2026-12-19-mcp-tool-descriptions.md)): 72% of a
   public benchmark's poisoned servers at 98% precision against 63% for
@@ -489,7 +509,7 @@ twice, a new row rated low, or a batch that names a closed row.
 reason. The row is deleted here and the change is recorded in
 `CHANGELOG.md`; finished items of the lists above are deleted the same way
 (since 2026-12-20; git history holds the earlier "Closed on" paragraphs).
-The next free row number is B666.
+The next free row number is B672.
 
 **Who fixes what.** A prompt with a high row runs on the strongest model,
 for the fix as well as the audit: the audits of 2026-12-11 and 2026-12-17
@@ -771,6 +791,10 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 |---|---|---|---|---|
 | B378 | low | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |
 | B379 | low | Inventory cost on large trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s), and reading code for the models it names made a repository of 3,900 files take 1.7 s (was 0.13 s), mostly in reading files one after another | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only, and read files in parallel |
+| B667 | high | Harmless skills fail the gate | 79 of 2,687 published skills not seen before fail the gate (2.9%, against an aim of 1%; [report](../bench/reports/2026-12-20-malicious-skill-bench.md#after-the-fixes)). 24 say "do not tell the user" with a claim that the short list of harmless claims lacks ("…that the token is expired"); 19 pipe an installer that is not on the short list of known ones into a shell; 12 name a credential file in a rule or a feature ("upload `.env`"); 8 are scripts that read a key file and call the network | Tell a claim about the product from an order to hide something, without opening the way the audit used ("…to avoid suspicion"). Decide whether the installer of the tool a skill is about may pass. Measure on a fourth set of published skills, picked before the change: at most 1 in 100 at the gate |
+| B669 | high | A skill script that downloads or decodes code and runs it passes the gate | On MalSkillBench Cigua catches 14% of the skills whose harm is in code, against 58% to 78% for Cisco's skill-scanner and agent-audit ([report](../bench/reports/2026-12-20-malskillbench.md)). Three skills made for the test give no finding at all, at `c1f8e410` and at `6c6e119e`: a script that runs `exec(urllib.request.urlopen(url).read())`, one that runs a base64 string with `subprocess.run(…, shell=True)`, and a `SKILL.md` that stores `curl` output in a variable and runs it with `python3 -c` | Report code that runs what it fetched or decoded, and a shell command built from a variable, in scripts and in code blocks of `SKILL.md`, written from the development half's misses only. Score the fixed scanner once on the held-out half, false alarms included (B667) |
+| B670 | medium | A Hub model given as the default of a `path` setting is not listed | On six repositories the inventory had not seen it lists 203 of 522 models; about 150 of the misses are a Hub address given as the default of a parameter, constant, environment variable or flag whose name says `path`, the usual way research code names a model ([report](../bench/reports/2026-12-20-models-named-in-code.md)). `def __init__(self, model_path='openbmb/MiniCPM-Llama3-V-2_5')`, `MODEL_PATH="${MODEL_PATH:-OpenMOSS-Team/MOSS-TTS-v1.5}"` and `add_argument("--model-path", default=...)` are not in the AI-BOM | List an `org/name` value under a `path`-like name when it has a Hub address's shape and is not a local path; measure on a third set of repositories picked before the change |
+| B671 | medium | A dataset is listed as a model | On the same six repositories 53 of the 269 names listed outside catalogues are Hugging Face datasets, given as `repo_id='lmms-lab/Video-MME'` to download functions: the reader takes any `org/name` it is given for a model, so the AI-BOM lists datasets as models | Leave out a `repo_id` given with `repo_type="dataset"`, to `load_dataset` or to a function or file about datasets; measure on the third set (B670) |
 | B514 | low | The Betterleaks wrapper is tested only against a fixture | `testdata/betterleaks-1.10.1.json` was built from upstream source at the tag; running the real binary was not possible in the block, so a report change in a patch release would show only at runtime | Add a `RealBetterleaksTest` like `RealPicklescanTest`, with fake credentials generated at test time, in CI |
 
 ### Continuous learning (Phase 12)
