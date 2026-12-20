@@ -49,7 +49,7 @@ second value of a pair `("gpt-4o", "...")`, cannot be told from a name.
 
 How well it works is measured by the protocol in
 [`hack/eval/model-names`](../hack/eval/model-names/PROTOCOL.md). On six
-repositories nobody had looked at it lists 203 of the 522 models their code
+repositories it had not seen it lists 203 of the 522 models their code
 names (39%), and 66 of the 269 names it lists outside catalogues have no
 label, 53 of them Hugging Face datasets
 ([report](../bench/reports/2026-12-20-models-named-in-code.md)). It misses

@@ -39,7 +39,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Added (inventory: models named in code, measured on new repositories, 2026-12-20)
 
-- [bench/reports/2026-12-20-models-named-in-code.md](bench/reports/2026-12-20-models-named-in-code.md): the frozen reader on six repositories chosen by the protocol's rule and labelled blind, scored once. It lists 203 of the 522 models their main code names (39%; 51 of 52 on the repositories it was written on), and 66 of the 269 names it lists outside catalogues have no label, 53 of them Hugging Face datasets given as `repo_id`. Most misses are a model given as the default of a `model_path`-like name. No listed name is a secret.
+- [bench/reports/2026-12-20-models-named-in-code.md](bench/reports/2026-12-20-models-named-in-code.md): the frozen reader on six repositories chosen by the protocol's rule and labelled blind, scored once. It lists 203 of the 522 models their main code names (39%; 51 of 52 on the repositories it was written on), and 66 of the 269 names it lists outside catalogues have no label, 53 of them Hugging Face datasets given as `repo_id`. Most misses are a model given as the default of a `model_path`-like name. No listed name is a secret. The two defects are filed, not fixed: a Hub model given as the default of a `path` setting is not listed (B670), and a dataset is listed as a model (B671).
 
 ### Added (inventory: the models that code names, 2026-12-20)
 

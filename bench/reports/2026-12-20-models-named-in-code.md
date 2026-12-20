@@ -1,13 +1,15 @@
-# Models named in code: the inventory on six repositories nobody had looked at (2026-12-20)
+# Models named in code: the inventory on six repositories it had not seen (2026-12-20)
 
 `cigua inventory --path` reads code, container files, configuration and CI for
 the models they name. Its reader was written on ten repositories, where it
 finds 51 of 52 models. This is the test the
 [protocol](../../hack/eval/model-names/PROTOCOL.md) fixed before the reader
 existed: six repositories chosen by a rule, fetched after the reader was
-frozen (commit `c411aee0`, `modelnames.go` SHA-256 `70e5778f…6499f`), labelled
-by a labeller that had seen neither the reader nor its output, and scored
-once.
+frozen, labelled by a labeller that had seen neither the reader nor its
+output, and scored once. The binary was built at commit `c411aee0`, which was
+then rebased onto `main` as `c1f8e410`, the commit to check out: its reader is
+the same (`modelnames.go` SHA-256 `70e5778f…6499f`), and outside the
+inventory only `core/domain/flow.go` differs.
 
 ## Result
 
@@ -19,12 +21,12 @@ once.
 | open-compass/VLMEvalKit | 170 of 431 | 100 of 270 |
 | aoci-spec/aoci-code | none labelled | none listed |
 | postgres-ai/database-lab-engine | none labelled | none listed |
-| **All** | **203 of 522 (39%)** | **102 of 305 (33%)** |
+| **All** | **203 of 522 (39%)** | **102 of 305 (33%)**; outside catalogues, as the protocol counts: **66 of 269 (25%)** |
 
 In plain words:
 
-- **The reader finds 39% of the models that new code names, against 98% on
-  the repositories it was written on.** It was fitted to those ten, and the
+- **The reader finds 39% of the models that the code of these six
+  repositories names, against 98% on the repositories it was written on.** It was fitted to those ten, and the
   fit does not carry over. On one repository of the six it does well
   (LongMemory, 26 of 30). On the two research code bases it does badly.
 - **A third of what it lists has no label.** 36 of the 102 lie in files the
@@ -38,6 +40,11 @@ In plain words:
   the name of an environment variable that holds a key (`InternVL2_PRO_KEY`)
   and `o1` from a substring test.
 - **It names no secret.** None of the names it lists is a key or a token.
+- **Beside these, as the protocol asks:** of the 34 models named in tests it
+  lists none, since it does not read tests; of the 114 names in main code that
+  are computed (a variable, a flag, a setting), it lists 1 as unresolved; no
+  repository has a model server in its code (the 4 labelled are in
+  documentation), so none is listed.
 
 ## What it misses, and why
 
@@ -46,7 +53,7 @@ checked by hand on a sample of 40:
 
 | Misses | The name is | Example |
 |---|---|---|
-| about 160 | the default of a parameter, keyword, constant, environment variable or flag whose name says `path` | `def __init__(self, model_path='openbmb/MiniCPM-Llama3-V-2_5')`, `MODEL_PATH="${MODEL_PATH:-OpenMOSS-Team/MOSS-TTS-v1.5}"`, `add_argument("--model-path", default=...)` |
+| about 170 | the default of a parameter, keyword, constant, environment variable or flag; about 150 of them under a name that says `path` | `def __init__(self, model_path='openbmb/MiniCPM-Llama3-V-2_5')`, `MODEL_PATH="${MODEL_PATH:-OpenMOSS-Team/MOSS-TTS-v1.5}"`, `add_argument("--model-path", default=...)` |
 | 74 | a key of a table: VLMEvalKit's own model keys (`'GPT4o_HIGH': (1, 1)`) and command lines in `package.json` | `--answerer=openai:gpt-4.1-mini` |
 | 22 | one entry of a list or table | a score table in a workflow file |
 | 12 | a weight file or its URL | `backbone_gguf: weights/MOSS-TTS-GGUF/MOSS_TTS_Q4_K_M.gguf` |
@@ -70,19 +77,23 @@ scorer may want to reverse. The score above keeps them, as the protocol says.
   repositories itself. Copies of it, given the same written rules, did parts
   of the two largest. It then read every part and checked them with a script
   that lists every quoted string with a model family's shape that has no
-  label. One copy handed part of its share to a helper whose brief the
-  labeller did not see. Its notes, with every judgement call, are in
-  `notes.md`.
+  label. Its notes, with every judgement call, are in `notes.md`. One copy,
+  the one for VLMEvalKit's `vlmeval/api/`, `vlmeval/dataset/utils/` and the
+  rest of that repository, handed part of its share to a helper whose brief
+  the labeller did not see. That is in the labeller's report to the author,
+  not in `notes.md`.
 - Names are compared as written. A prefix such as `openai/` or `ollama:` is
   part of the name on both sides; one miss differs only by such a prefix.
-- 372 labels in prose and 34 in tests are not counted, as the protocol says:
-  the reader reads neither.
-- The reader reads code for model names in 0.9 s on 2,300 files and 1.7 s on
-  3,900, where the inventory took about 0.1 s before.
+- The 372 labels in prose are counted only as detail, as the protocol says:
+  the reader does not read prose. The 34 in tests are reported above.
+- On these six repositories the whole inventory took 0.06 to 0.36 s (best of
+  three runs) on 184 to 1,942 files.
 
 ## Limits
 
-- One labeller, and it is an AI agent; no second labeller checked its rows.
+- One labeller, and it is an AI agent of the same model as the reader's
+  author, briefed by that author with the protocol's rules; no second
+  labeller checked its rows.
 - VLMEvalKit holds 431 of the 522 labels, so the total is mostly one code base.
   The numbers by repository matter more than the total.
 - The author of the reader saw about 20 development labels while writing it.
@@ -92,7 +103,7 @@ scorer may want to reverse. The score above keeps them, as the protocol says.
 
 ## What follows
 
-Defaults under `path` names, and datasets taken for models, are fixed next:
+Defaults under `path` names (B670), and datasets taken for models (B671), are fixed next:
 a Hub address under a `model_path`-like name is listed, and a `repo_id` given
 to a dataset download (`repo_type="dataset"`, `load_dataset`, a function or
 file about datasets) is not. Both are fitted on these six repositories, so the
