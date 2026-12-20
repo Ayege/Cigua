@@ -8,8 +8,11 @@ existed: six repositories chosen by a rule, fetched after the reader was
 frozen, labelled by a labeller that had seen neither the reader nor its
 output, and scored once. The binary was built at commit `c411aee0`, which was
 then rebased onto `main` as `c1f8e410`, the commit to check out: its reader is
-the same (`modelnames.go` SHA-256 `70e5778f…6499f`), and outside the
-inventory only `core/domain/flow.go` differs.
+the same (`modelnames.go` SHA-256 `70e5778f…6499f`). The two differ only in
+files of flow control (`api/v1alpha1`, `core/domain/flow.go`, Rego policies,
+CRDs, the AgentDojo harness) and in documents, none of which the inventory
+reads; a build of `c1f8e410` gives the same outputs, apart from the time of
+discovery.
 
 ## Result
 
@@ -86,8 +89,8 @@ scorer may want to reverse. The score above keeps them, as the protocol says.
   part of the name on both sides; one miss differs only by such a prefix.
 - The 372 labels in prose are counted only as detail, as the protocol says:
   the reader does not read prose. The 34 in tests are reported above.
-- On these six repositories the whole inventory took 0.06 to 0.36 s (best of
-  three runs) on 184 to 1,942 files.
+- On these six repositories the whole inventory took about 0.1 to 0.4 s
+  (best of three runs) on 184 to 1,942 files.
 
 ## Limits
 
