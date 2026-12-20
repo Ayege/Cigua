@@ -87,6 +87,7 @@ func TestFilesystemMCPConfigsAsTheScannerReadsThem(t *testing.T) {
 	write("openapi.json", `{"openapi":"3.1.0","servers":[{"url":"https://api.example"}]}`)
 	write("pyproject.toml", "[project]\nname = \"x\"\n")
 	write("deploy/values.yaml", "servers:\n  - a\n  - b\n")
+	write("deploy/collector.yaml", "extensions:\n  health_check:\n    endpoint: 0.0.0.0:13133\nservice:\n  extensions: [health_check]\n")
 	as, err := (&Filesystem{Root: root}).Discover(context.Background())
 	if err != nil {
 		t.Fatal(err)

@@ -43,6 +43,14 @@ func TestMCPServers(t *testing.T) {
 		{"Zed", `{"context_servers":{"z":{"command":{"path":"uvx","args":["mcp-z"]}}}}`, []string{"z: uvx mcp-z"}},
 		{"opencode", `{"mcp":{"o":{"type":"local","command":["npx","-y","o-mcp"]}}}`, []string{"o: npx -y o-mcp"}},
 		{"goose", `{"extensions":{"g":{"cmd":"uvx","args":["g-mcp"]}}}`, []string{"g: uvx g-mcp"}},
+		{"goose, with a server given by uri and its own extensions", `{"extensions":{"developer":{"type":"builtin","name":"developer"},` +
+			`"gh":{"type":"streamable_http","uri":"https://api.example/mcp"}}}`, []string{"gh: https://api.example/mcp"}},
+		{"goose, an endpoint beside a server", `{"extensions":{"g":{"cmd":"uvx","args":["g-mcp"]},"h":{"endpoint":"https://h.example/mcp"}}}`,
+			[]string{"g: uvx g-mcp", "h: https://h.example/mcp"}},
+		{"goose, a type with an endpoint", `{"extensions":{"h":{"type":"sse","endpoint":"https://h.example/sse"}}}`, []string{"h: https://h.example/sse"}},
+		{"OpenTelemetry Collector", `{"extensions":{"health_check":{"endpoint":"0.0.0.0:13133"},"file_storage":{"directory":"/q"},"pprof":null,` +
+			`"bearertokenauth":{"scheme":"Bearer"}},"receivers":{"otlp":{}},"service":{"extensions":["health_check"]}}`, nil},
+		{"an endpoint under a server key", `{"mcpServers":{"h":{"endpoint":"https://h.example/mcp"}}}`, []string{"h: https://h.example/mcp"}},
 		// Projects are read in path order: the second "docs" carries its project.
 		{"Claude Code ~/.claude.json", `{"projects":{"/home/dev/other":{"mcpServers":{"docs":{"type":"http","url":"https://docs.example/mcp"}}},` +
 			`"/home/dev/app":{"mcpServers":{"docs":{"command":"npx","args":["docs-mcp"]}}}},"mcpServers":{"fs":{"command":"fs-mcp"}}}`,

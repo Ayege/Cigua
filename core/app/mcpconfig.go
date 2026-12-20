@@ -213,6 +213,9 @@ func MCPServers(doc map[string]any) map[string]MCPServer {
 		}
 	}
 	for _, k := range mcpServerKeys {
+		if k == "extensions" && isCollector(doc[k]) {
+			continue
+		}
 		collect(doc[k], "")
 	}
 	if nested, ok := doc["mcp"].(map[string]any); ok { // VS Code settings; opencode {"mcp": {name: {...}}}
@@ -228,6 +231,21 @@ func MCPServers(doc map[string]any) map[string]MCPServer {
 		}
 	}
 	return servers
+}
+
+// isCollector reports a map of OpenTelemetry Collector extensions
+// (health_check: {endpoint: ...}), which a Collector configuration keeps
+// under the key goose keeps its servers under: no entry has an address under
+// a key other than endpoint, or a type. goose gives every entry a type, and
+// its address as cmd or uri.
+func isCollector(v any) bool {
+	m, _ := v.(map[string]any)
+	for _, raw := range m {
+		if s, ok := toMCPServer(raw); ok && (s.Command != "" || s.Type != "" || s.URL != raw.(map[string]any)["endpoint"]) {
+			return false
+		}
+	}
+	return true
 }
 
 // toMCPServer reads one server entry tolerantly; ok is false when the value

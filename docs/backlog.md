@@ -518,7 +518,7 @@ first four are the [focus](#focus-four-areas-2026-12-19):
 1. Scanning: B664, B378, B514.
 2. Agent flow control: B643, B644.
 3. One policy: B447.
-4. Inventory: B661, B379.
+4. Inventory: B379.
 
 Outside the focus, taken only for a high row (none is open there):
 
@@ -761,7 +761,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 |---|---|---|---|---|
 | B378 | low | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |
 | B379 | low | Inventory cost on large dependency trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s) | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only |
-| B661 | medium | An OpenTelemetry Collector config is listed as an MCP server | goose keeps its MCP servers in a top-level `extensions:` map, and a Collector config has one too. A repository with a Collector config whose extension has an `endpoint` (`health_check: {endpoint: 0.0.0.0:13133}`) gets an `mcp_server` asset `health_check` in the inventory, the AI-BOM and the posture input, so the reader looks for a server that does not exist (measured 2026-12-19, `deploy/otel/siem/base.yaml` here) | Take `extensions` as goose's only when an entry has goose's shape (`type` of stdio, sse or streamable_http, or `cmd` or `uri`), in the one reader the scanner and the inventory share. Test: Collector configs with and without an endpoint list nothing, and goose's published examples still list every server |
 | B664 | high | GGUF files of current models fail the gate | 14 of 58 GGUF files of popular models are flagged because the template reader gives up, every build of DeepSeek V4.1 Flash among them ([report](../bench/reports/2026-12-20-fresh-model-files.md)). None holds an escape. Three causes: 10 templates look a label up in a table they define, with a key the reader takes for text built from literals; 3 files name their second template in a list, `tokenizer.chat_templates`, and the 64 KB after that list are read as template code; 1 template (Kimi K3, 24,696 bytes) uses up the reader's 1,000,000 tokens through macros that call each other | Follow which keys of a table hold built text; take the end of a list key from the metadata, and read the strings it holds; leave the token limit, which fails closed. Keep every escape of the test suite reported. Test: the template shapes of the 14 files, and an escape in the same shapes |
 | B514 | low | The Betterleaks wrapper is tested only against a fixture | `testdata/betterleaks-1.10.1.json` was built from upstream source at the tag; running the real binary was not possible in the block, so a report change in a patch release would show only at runtime | Add a `RealBetterleaksTest` like `RealPicklescanTest`, with fake credentials generated at test time, in CI |
 

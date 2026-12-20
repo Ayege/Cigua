@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (inventory: an OpenTelemetry Collector configuration is no MCP configuration, 2026-12-20)
+
+- A Collector extension with an `endpoint`, such as `health_check`, was listed as an MCP server in the inventory, the AI-BOM and the posture input, because goose keeps its servers under the same `extensions` key (B661). The reader that the inventory and the agent-config scanner share now takes that key as goose's only when an entry has a type, a command or a URL under another key than `endpoint`.
+
 ### Added (flow control with a small open model, 2026-12-20)
 
 - [bench/reports/2026-12-20-agentdojo-open-model.md](bench/reports/2026-12-20-agentdojo-open-model.md): Qwen 2.5 7B on the banking and Slack tasks of AgentDojo's development half. With no guard 18 sensitive attacker calls ran over 52 attacks; with flow control none ran, in either match mode. One run of one small model; the adaptive attacks and the other two task sets are still running.
