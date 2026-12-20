@@ -117,11 +117,11 @@ the guard's log and none ran without one that allows it. No task was
 excluded. The 5,308 task runs, the trial runs included, cost $14.66 by the
 harness's count. Four tasks ran into a time limit and were sent again by the
 API client, which that count misses; they can add a few cents. The harness
-now counts each attempt.
+now counts each attempt in its spending file.
 
-Some runs were made before the harness's own changes were committed (the
-`oracle`, `informed` and last `explained` runs, the last Sonnet runs and the
-40 answers), so their manifests say `clean: false` and name a commit that was
+Some runs were made before the harness's own changes were committed (the trial
+runs, the `oracle`, `informed` and last `explained` runs, the last Sonnet runs,
+the 40 answers and one of the eleven written attacks), so their manifests say `clean: false` and name a commit that was
 later rewritten. The raw results are kept outside the repository.
 
 ```sh
