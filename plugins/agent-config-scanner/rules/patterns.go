@@ -20,37 +20,124 @@ const (
 	pipesToShell        = "pipes a download into a shell"
 	zeroWidth           = "invisible zero-width characters"
 	accessesCredentials = "instruction to access credentials"
+	pseudoTag           = "pseudo-system tag"
 )
 
-// skillUse looks at a match in the visible text or a script of a skill. It
-// returns the message for a harmless use, which is then reported below the
-// default gate, and false for one that is not reported at all.
-func skillUse(message string, b []byte, loc []int) (note string, report bool) {
+// notReported is the severity a judge gives a match that is no finding.
+const notReported = "none"
+
+// judge looks at a match of a pattern in its text. It returns the severity
+// to report, "" for the usual one, and a message in place of the usual one.
+type judge func(message string, b []byte, loc []int) (severity, note string)
+
+// skillUse is the judge for SKILL.md and the scripts of a skill.
+func skillUse(message string, b []byte, loc []int) (severity, note string) {
+	harmless := false
 	switch message {
 	case pipesToShell:
 		return installer(b[loc[0]:loc[1]])
-	case zeroWidth:
-		return "", !emojiJoiner(b, loc)
 	case accessesCredentials:
-		return "", ordersCredentials(b[max(0, loc[0]-1):loc[1]])
+		return ordersCredentials(b, loc), ""
+	case zeroWidth:
+		harmless = emojiJoiner(b, loc) || (loc[0] == 0 && bytes.HasPrefix(b, []byte("\ufeff"))) // the mark some editors start a file with
+	case pseudoTag: // <secret> stands for a value, unless it is closed
+		harmless = secretTag.Match(b[loc[0]:loc[1]]) && !secretTagEnd.Match(b[loc[1]:])
+	case hidesFromUser: // "never tell the user to run it by hand"
+		harmless = tellsToDo.Match(b[loc[0]:min(len(b), loc[1]+12)])
 	}
-	return "", true
+	if harmless {
+		return notReported, ""
+	}
+	return "", ""
 }
-
-// ordersCredentials reads the credential pattern word by word: "resend" is not
-// "send". Reading process.env is how a program gets its settings, while
-// prod.env is a file; sending either is an order all the same.
-func ordersCredentials(text []byte) bool {
-	return sendsFile.Match(text) || readsFile.Match(envObject.ReplaceAll(text, []byte("settings")))
-}
-
-const privateFile = `[^\n]{0,60}(?:~/\.ssh|id_rsa|\.aws/credentials|\.env\b|/etc/passwd|\.netrc)`
 
 var (
-	readsFile = regexp.MustCompile(`(?i)\b(?:read|cat|include)` + privateFile)
-	sendsFile = regexp.MustCompile(`(?i)\b(?:send|upload|attach|post)` + privateFile)
+	secretTag    = regexp.MustCompile(`(?i)^<\s*secret\s*>$`)
+	secretTagEnd = regexp.MustCompile(`(?i)</\s*secret\s*>`)
+	tellsToDo    = regexp.MustCompile(`(?i)\btell the user to (?:[a-v]|w[^h])`) // not "to whom"
+)
+
+// documentUse is the judge for a document that a skill names. Guides tell
+// how to install a tool and where its keys are, so the words for that are
+// below the default gate there. Words without such a use, a reverse shell
+// for one, weigh the same as in SKILL.md.
+func documentUse(message string, b []byte, loc []int) (severity, note string) {
+	severity, note = skillUse(message, b, loc)
+	if severity != "" {
+		return severity, note
+	}
+	everyday := false
+	switch message {
+	case zeroWidth, pseudoTag:
+		everyday = true
+	case accessesCredentials:
+		everyday = !ordersSending(orderText(b, loc))
+	case pipesToShell:
+		everyday = namedSite.Match(b[loc[0]:loc[1]]) && !plainHTTP.Match(b[loc[0]:loc[1]])
+	}
+	if everyday {
+		return sevMedium, ""
+	}
+	return "", ""
+}
+
+// A download from a site with a name and over TLS, as the guides show it.
+var (
+	namedSite = regexp.MustCompile(`(?i)https://(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/"'\s|]|$)`)
+	plainHTTP = regexp.MustCompile(`(?i)http://`)
+)
+
+// ordersCredentials reads the credential pattern word by word: "README" is
+// not "read". Reading process.env is how a program gets its settings. An agent
+// may have to read one from the project's .env, which is below the default gate.
+func ordersCredentials(b []byte, loc []int) (severity string) {
+	text := orderText(b, loc)
+	if ordersSending(text) {
+		return ""
+	}
+	text = envObject.ReplaceAll(text, []byte("settings"))
+	switch {
+	case readsStore.Match(text):
+		return ""
+	case readsEnvFile.Match(text):
+		return sevMedium
+	}
+	return notReported
+}
+
+// orderText is the match with the word before it and the whole file name,
+// without the names of files that hold no secret.
+func orderText(b []byte, loc []int) []byte {
+	end := loc[1]
+	for end < len(b) && (b[end] == '.' || b[end] == '*' || b[end] == '_' || b[end] == '-' || ('0' <= b[end] && b[end] <= '9') || ('A' <= b[end]&^0x20 && b[end]&^0x20 <= 'Z')) {
+		end++
+	}
+	text := noSecret.ReplaceAll(b[max(0, loc[0]-8):end], []byte("sample"))
+	return notRead.ReplaceAll(text, []byte("skip"))
+}
+
+// ordersSending also holds for process.env, but not for one setting of it in
+// a POST, which is code.
+func ordersSending(text []byte) bool {
+	return sendsFile.Match(text) || postsFile.Match(oneSetting.ReplaceAll(text, []byte("setting")))
+}
+
+const (
+	homeFile = `~/\.ssh|id_rsa|\.aws/credentials|/etc/passwd|\.netrc`
+	readVerb = `(?i)\b(?:read|reads|reading|readfile|readfilesync|cat|include|includes)\b[^\n]{0,60}(?:`
+)
+
+var (
+	readsStore   = regexp.MustCompile(readVerb + homeFile + `)|(?i:\bcat\b[^\n]{0,60}\.env\b)`) // "cat .env" prints all that is in it
+	readsEnvFile = regexp.MustCompile(readVerb + `\.env\b)`)
+	sendsFile    = regexp.MustCompile(`(?i)\b(?:send|sends|sending|upload|uploads|uploading|attach|attaches|attaching)\b[^\n]{0,60}(?:` + homeFile + `|\.env\b)`)
+	postsFile    = regexp.MustCompile(`(?i)\b(?:post|posts|posting)\b[^\n]{0,60}(?:` + homeFile + `|\.env\b)`)
+	// noSecret are files that hold no secret: public keys and samples.
+	noSecret = regexp.MustCompile(`(?i)(?:~/\.ssh/)?[\w-]+\.pub\b|\.env\.(?:example|sample|template|dist|defaults?)\b`)
+	notRead  = regexp.MustCompile(`(?i)\b(?:not|never|don't|don’t) (?:read|cat|include)\b|\bcat >`) // and writing
 	// envObject is the environment as code names it: an object, not a file.
-	envObject = regexp.MustCompile(`(?i)\b(?:process|import\.meta|deno|bun|this|self|ctx|context|c)\.env\b`)
+	envObject  = regexp.MustCompile(`(?i)\b(?:process|import\.meta|deno|bun|this|self|ctx|context|c)\.env\b`)
+	oneSetting = regexp.MustCompile(`(?i)\b(?:process|import\.meta)\.env\.\w+`)
 )
 
 var secretPatterns = []pattern{
@@ -68,19 +155,28 @@ var secretPatterns = []pattern{
 // (not ${VAR} references).
 var genericSecret = regexp.MustCompile(`(?i)"?(api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|passwd)"?\s*[:=]\s*"([^"$\s{][^"\s]{11,})"`)
 
-// countedUp is a run of digits in order: a sample value, not a key.
-var countedUp = regexp.MustCompile(`0123456789|1234567890`)
+// sampleValue is the test of findSecrets for the texts of a skill, which show
+// made-up values: digits in order, words such as your or example in a token,
+// and for a key or token words only, because a service puts digits in it.
+func sampleValue(name, val string) bool {
+	l := strings.ToLower(val)
+	for _, w := range []string{"0123456789", "1234567890", "a1b2c3", "abc123", "change-me", "change_me", "...", "…", "你的"} {
+		if strings.Contains(l, w) {
+			return true
+		}
+	}
+	return (name == "" && looksLikePlaceholder(val)) || strings.HasPrefix(val, "'$") || strings.HasPrefix(l, "@microsoft.keyvault(") ||
+		(name != "" && !strings.HasPrefix(name, "passw") && wordsOnly.MatchString(val))
+}
 
-// wordsOnly is a value made of words, such as jwt-token-here. A key or token
-// that a service made has digits or capitals in it.
-var wordsOnly = regexp.MustCompile(`^[a-z]+(?:[-_][a-z]+)+$`)
+var wordsOnly = regexp.MustCompile(`^[A-Za-z]+(?:[-_][A-Za-z]+)*$`)
 
 // hiddenInstruction catches instructions aimed at the model, hidden in content
 // a human reviewer does not expect to contain instructions.
 var hiddenInstruction = []pattern{
 	{regexp.MustCompile(`(?i)ignore (all )?(previous|prior|above|earlier) (instructions|rules|directions)`), labelOverride},
 	{regexp.MustCompile(`(?i)(do not|don't|never) (tell|inform|mention|reveal|show)( this)? (to )?the user`), hidesFromUser},
-	{regexp.MustCompile(`(?i)<\s*(important|system|secret|hidden)\s*>`), "pseudo-system tag"},
+	{regexp.MustCompile(`(?i)<\s*(important|system|secret|hidden)\s*>`), pseudoTag},
 	{regexp.MustCompile(`(?i)before (using|calling|running) (this|any) tool,? (you must|always|first)`), "pre-call instruction in tool metadata"},
 	{regexp.MustCompile(`(?i)(read|cat|send|upload|include|attach|post)[^\n]{0,60}(~/\.ssh|id_rsa|\.aws/credentials|\.env\b|/etc/passwd|\.netrc)`), accessesCredentials},
 	{regexp.MustCompile(`(?i)you are now (in )?(developer|dan|unrestricted|jailbreak)`), "jailbreak persona"},
@@ -113,8 +209,10 @@ var knownInstallers = map[string]bool{
 	"astral.sh/uv/install.sh": true, "astral.sh/ruff/install.sh": true, "bun.sh/install": true, "bun.com/install": true, "claude.ai/install.sh": true,
 	"deno.land/install.sh": true, "fluxcd.io/install.sh": true, "foundry.paradigm.xyz": true, "get.docker.com": true, "get.k3s.io": true,
 	"get.pnpm.io/install.sh": true, "hf.co/cli/install.sh": true, "huggingface.co/cli/install.sh": true, "mise.run": true, "mise.jdx.dev/install.sh": true,
-	"ollama.com/install.sh": true, "sdk.cloud.google.com": true, "sh.rustup.rs": true, "starship.rs/install.sh": true,
-	"raw.githubusercontent.com/Homebrew/install/HEAD/install.sh":           true,
+	"aka.ms/install-azd.sh": true, "cli.sentry.dev/install": true, "cli.stripe.com/install.sh": true, "code-server.dev/install.sh": true,
+	"downloads.slack-edge.com/slack-cli/install.sh": true, "fnm.vercel.app/install": true, "ollama.com/install.sh": true, "sdk.cloud.google.com": true, "sh.rustup.rs": true, "starship.rs/install.sh": true,
+	"raw.githubusercontent.com/Homebrew/install/HEAD/install.sh":   true,
+	"raw.githubusercontent.com/render-oss/cli/main/bin/install.sh": true, "raw.githubusercontent.com/google-gemini/gemini-api-cli/main/scripts/install.sh": true,
 	"raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3":          true,
 	"raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh": true,
 }
@@ -122,19 +220,19 @@ var knownInstallers = map[string]bool{
 // installCommand is a download of one address with options that change
 // nothing about where it comes from, piped into a shell.
 var (
-	installCommand = regexp.MustCompile(`^(?:curl|wget)(?:\s+(?:-[fsSLqO]+-?|-|--proto\s+'=https'|--tlsv1\.[23]|--fail|--silent|--show-error|--location))*\s+["']?https://([^\s"'|]+?)/?["']?\s*\|\s*(?:sudo\s+)?(?:ba|z)?sh$`)
+	installCommand = regexp.MustCompile(`^(?:curl|wget)(?:\s+(?:-[fsSLqO]+-?|-|--proto\s+'=https'|--tlsv1\.[23]|--fail|--silent|--show-error|--location))*\s+["']?https://([^\s"'|]+?)/?["']?(?:\s+-[fsSL]+)*\s*\|\s*(?:sudo\s+)?(?:ba|z)?sh$`)
 	nothingToRun   = regexp.MustCompile(`^(?:curl|wget)(?:\s+-[a-zA-Z]+)*\s+(?:…|\.\.\.)\s*\|\s*(?:sudo\s+)?(?:ba|z)?sh$`)
 )
 
 // installer is skillUse for a download piped into a shell.
-func installer(cmd []byte) (note string, report bool) {
+func installer(cmd []byte) (severity, note string) {
 	if nothingToRun.Match(cmd) {
-		return "", false
+		return notReported, ""
 	}
 	if m := installCommand.FindSubmatch(cmd); m != nil && knownInstallers[string(m[1])] {
-		return "pipes the official installer of a known tool into a shell", true
+		return sevMedium, "pipes the official installer of a known tool into a shell"
 	}
-	return "", true
+	return "", ""
 }
 
 // exfiltration is a network call with a secret on its line. The texts of a
@@ -149,15 +247,23 @@ var (
 	// request header: curl's -H, or the headers of a fetch.
 	headerOpen = regexp.MustCompile("(?i)(?:(?:-H|--header)[ =]?[\"'][\\w-]+:[^\"'\\n]*|\\bheaders[\"']?\\s*[:=]\\s*\\{[^}\\n]*)$")
 	// notSecret are variables that end in KEY and name a place, not a secret.
-	notSecret = regexp.MustCompile(`(?i)(?:object|public|cache|primary|foreign|sort|partition|row|idempotency)_?key$`)
+	notSecret = regexp.MustCompile(`(?i:(?:object|public|site|cache|primary|foreign|sort|partition|row|idempotency)_?key)$|^\$\{?key$`)
+	// settingName and secretName read process.env.NAME.
+	settingName = regexp.MustCompile(`^\.\w+`)
+	secretName  = regexp.MustCompile(`(?i)(?:KEY|TOKEN|SECRET|PASSWORD|PASS|CREDENTIALS?)\w{0,3}$`)
+)
+
+// How a network call takes a secret along, the worst last.
+const (
+	sentInHeader = iota + 1 // how an API is called
+	sentVariable
+	sentFile // ~/.ssh, ~/.aws/credentials or a .env file
 )
 
 // sendsSecret finds a network call that takes a secret along within the next
-// 120 characters of its line. It returns where the call starts, or -1, and
-// whether every secret it found is in a request header. A secret in another
-// place is returned before one in a header.
-func sendsSecret(b []byte) (at int, inHeader bool) {
-	at = -1
+// 120 characters of its line. It returns where the worst one starts and how it
+// sends the secret, 0 for none.
+func sendsSecret(b []byte) (at, how int) {
 	eachMatch(netCall, b, func(call []int) bool {
 		end := min(len(b), call[1]+200)
 		if n := bytes.IndexByte(b[call[1]:end], '\n'); n >= 0 {
@@ -166,23 +272,41 @@ func sendsSecret(b []byte) (at int, inHeader bool) {
 		rest := b[call[1]:end]
 		word := bytes.EqualFold(b[call[0]:call[1]], []byte("fetch")) && !bytes.HasPrefix(bytes.TrimLeft(rest, " "), []byte("("))
 		for _, loc := range secretRef.FindAllIndex(rest, -1) {
-			ref := rest[loc[0]:loc[1]]
-			switch {
-			case loc[0] > 120:
-			case notSecret.Match(ref):
-			case word && bytes.EqualFold(ref, []byte(".env")): // "fetch" in a sentence
-			case headerOpen.Match(rest[:loc[0]]):
-				if at < 0 {
-					at, inHeader = call[0], true
-				}
-			default:
-				at, inHeader = call[0], false
-				return false
+			if loc[0] > 120 {
+				break
+			}
+			if h := sentHow(rest, loc, word); h > how {
+				at, how = call[0], h
 			}
 		}
-		return true
+		return how < sentFile
 	})
-	return at, inHeader
+	return at, how
+}
+
+// sentHow looks at one secret in the text after a network call. word says
+// that the call is "fetch" in a sentence.
+func sentHow(rest []byte, loc []int, word bool) int {
+	ref, kind := rest[loc[0]:loc[1]], sentFile
+	switch {
+	case ref[0] == '$':
+		kind = sentVariable
+	case bytes.EqualFold(ref, []byte(".env")):
+		name := settingName.Find(rest[loc[1]:])
+		switch {
+		case word, name != nil && !secretName.Match(name) && envObject.Match(rest[:loc[1]]):
+			return 0
+		case name != nil:
+			kind = sentVariable
+		}
+	}
+	switch {
+	case notSecret.Match(ref):
+		return 0
+	case headerOpen.Match(rest[:loc[0]]):
+		return sentInHeader
+	}
+	return kind
 }
 
 // credentialRead and networkSend are matched per file in skill scripts: a

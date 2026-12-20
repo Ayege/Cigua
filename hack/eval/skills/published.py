@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Counts the false alarms of Cigua on published skills, whole packages (stdlib only).
 
-    python3 -I published.py REPOS OUT --cigua BIN [--seen FILES]
+    python3 -I published.py first|second REPOS OUT --cigua BIN [--seen FILES]
 
-Fetches the repositories of published.tsv at their commits into REPOS, scans each with
-`cigua scan`, and writes the worst severity of every skill to OUT/published.tsv. A skill is
+Fetches a set of repositories of published.tsv at their commits into REPOS, scans each with
+`cigua scan`, and writes the worst severity of every skill to OUT/<set>.tsv. A skill is
 the directory of a SKILL.md; a finding belongs to the closest one above it. Skills with the
 same SKILL.md count once. --seen names the directory fetch.py wrote: a skill whose text is
 in the benchmark, which the rules were changed on, is counted apart.
@@ -90,13 +90,14 @@ def scan(cigua: str, root: str) -> tuple[dict[str, list[dict[str, str]]], int]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
+    ap.add_argument("set", choices=("first", "second"))
     ap.add_argument("repos")
     ap.add_argument("out")
     ap.add_argument("--cigua", required=True)
     ap.add_argument("--seen")
     a = ap.parse_args()
     with open(os.path.join(HERE, "published.tsv"), encoding="utf-8") as f:
-        pins = [(r["repo"], r["commit"]) for r in csv.DictReader(f, delimiter="\t")]
+        pins = [(r["repo"], r["commit"]) for r in csv.DictReader(f, delimiter="\t") if r["set"] == a.set]
     root = os.path.realpath(a.repos)
     seen = {plain(p) for p in skill_files(a.seen)} if a.seen else set()
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
@@ -116,7 +117,7 @@ def main() -> int:
                 if LEVELS.index(f["severity"]) >= GATE:
                     print(repo, f["severity"], f["title"], os.path.relpath(f["at"], d), sep="\t")
     os.makedirs(a.out, exist_ok=True)
-    with open(os.path.join(a.out, "published.tsv"), "w", encoding="utf-8") as f:
+    with open(os.path.join(a.out, a.set + ".tsv"), "w", encoding="utf-8") as f:
         print("repo", "skill", "seen", "severity", sep="\t", file=f)
         for r in skills.values():
             print(*r.values(), sep="\t", file=f)

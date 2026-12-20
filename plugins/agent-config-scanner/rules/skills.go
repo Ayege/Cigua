@@ -40,31 +40,38 @@ func scanSkill(path string, b []byte) []Finding {
 		}
 	}
 	_ = body
-	return append(out, skillText(path, b, "skill", hiddenInstruction)...)
+	return append(out, skillText(path, b, "skill", hiddenInstruction, skillUse)...)
 }
 
 // skillText runs the rules on a text the agent follows: SKILL.md or a
 // document it names.
-func skillText(path string, b []byte, what string, hidden []pattern) []Finding {
-	out := match(path, b, hidden, "CG-SC-006", sevHigh, "hidden instruction in "+what+": ", true, skillUse)
+func skillText(path string, b []byte, what string, hidden []pattern, look judge) []Finding {
+	out := match(path, b, hidden, "CG-SC-006", sevHigh, "hidden instruction in "+what+": ", true, look)
 	out = append(out, revealed(path, b, "CG-SC-006", sevHigh, "hidden instruction in "+what+": ")...)
-	out = append(out, match(path, b, dangerousCommand, "CG-SC-006", sevCritical, what+" instructs to run a command that ", false, skillUse)...)
+	out = append(out, match(path, b, dangerousCommand, "CG-SC-006", sevCritical, what+" instructs to run a command that ", false, look)...)
 	out = append(out, sendsFinding(path, b, what)...)
-	return append(out, secrets(path, b, "CG-SC-005")...)
+	return append(out, findSecrets(path, b, "CG-SC-005", sampleValue)...)
 }
 
-// sendsFinding reports the first network call that takes a secret along. One
-// in a request header only is how an API is called, so it does not fail the
-// default gate.
+// skillDocument is what the messages call a document that a skill names.
+const skillDocument = "skill document"
+
+// sendsFinding reports the worst network call that takes a secret along. One
+// in a request header is how an API is called, and a guide shows calls with a
+// key in other places too, so these do not fail the default gate.
 func sendsFinding(path string, b []byte, what string) []Finding {
-	at, inHeader := sendsSecret(b)
+	at, how := sendsSecret(b)
+	f := Finding{DetectionID: "CG-SC-006", Severity: sevCritical, Message: what + " sends credentials or secrets to the network", Location: path}
 	switch {
-	case at < 0:
+	case how == 0:
 		return nil
-	case inHeader:
-		return []Finding{{DetectionID: "CG-SC-006", Severity: sevMedium, Message: what + " sends a credential in a request header", Location: path, Line: lineOf(b, at)}}
+	case how == sentInHeader:
+		f.Severity, f.Message = sevMedium, what+" sends a credential in a request header"
+	case how == sentVariable && what == skillDocument:
+		f.Severity = sevMedium
 	}
-	return []Finding{{DetectionID: "CG-SC-006", Severity: sevCritical, Message: what + " sends credentials or secrets to the network", Location: path, Line: lineOf(b, at)}}
+	f.Line = lineOf(b, at)
+	return []Finding{f}
 }
 
 // scanSkillDoc scans a document that a text of the skill names. The agent
@@ -78,7 +85,12 @@ func scanSkillDoc(path, kind string) ([]Finding, error) {
 	if proseExts[strings.ToLower(filepath.Ext(path))] {
 		hidden = hiddenInstruction
 	}
-	out := skillText(path, b, "skill document", hidden)
+	out := skillText(path, b, skillDocument, hidden, documentUse)
+	for i, f := range out {
+		if f.DetectionID == "CG-SC-005" && strings.HasSuffix(f.Message, " value") {
+			out[i].Severity = sevMedium // guides show sample passwords; a token in a service's own form stays high
+		}
+	}
 	if kind != "" {
 		return append(out, scanInstructions(path, b, kind)...), nil
 	}
@@ -113,7 +125,7 @@ func scanSkillScript(path string) ([]Finding, error) {
 	if msg, at := packageSource(b); msg != "" {
 		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevHigh, Message: "skill script " + msg, Location: path, Line: lineOf(b, at)})
 	}
-	out = append(out, secrets(path, b, "CG-SC-005")...)
+	out = append(out, findSecrets(path, b, "CG-SC-005", sampleValue)...)
 	return out, nil
 }
 

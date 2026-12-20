@@ -145,8 +145,8 @@ The numbers of the first measurement stay the ones to quote for what Cigua
 catches, because the test split is a known set now.
 
 **The number to quote: harmless skills flagged, of the published skills of 14
-repositories** at the commits in `published.tsv`, whole packages, as a user
-would scan them. They are the skill repositories of Cloudflare, Expo, Sentry,
+repositories** at the commits in `published.tsv` (`first`), whole packages, as
+a user would scan them. They are the skill repositories of Cloudflare, Expo, Sentry,
 Google Gemini, HashiCorp, Hugging Face, Microsoft, OpenAI, Remotion, Stripe,
 Supabase, Trail of Bits and Vercel, and `obra/superpowers`. They were picked
 by name. The aim is at most 1 in 100.
@@ -165,5 +165,23 @@ which the changes were not made on, and the test split again, marked as a
 known set.
 
 ```sh
-python3 -I published.py REPOS OUT --cigua BIN --seen FILES
+python3 -I published.py first REPOS OUT --cigua BIN --seen FILES
+```
+
+## Third measurement: a second set of published skills
+
+The second measurement missed its aim: 43 of 545 skills were flagged, and 24
+by the scanner from before the changes. Most alarms came from the documents
+that are read since then. The rules were changed again, on those 14
+repositories, so a new set is needed for a number that means something.
+
+It is the 42 repositories marked `second` in `published.tsv`. They were picked
+by name: makers of well-known tools, and a few people and firms known for the
+skills they publish. Two other names did not exist. Only the commit was looked up before
+this section was committed. Number, aim and rules are those of the second
+measurement. The scanner is frozen at the commit that adds this section, and
+the set is scored one time.
+
+```sh
+python3 -I published.py second REPOS OUT --cigua BIN --seen FILES
 ```

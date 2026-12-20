@@ -176,12 +176,18 @@ func mask(s string) string {
 }
 
 func secrets(path string, b []byte, id string) []Finding {
+	return findSecrets(path, b, id, func(string, string) bool { return false })
+}
+
+// findSecrets leaves out a value that sample holds for a made-up one. The
+// name is the word before it, or "" for a token in a service's own form.
+func findSecrets(path string, b []byte, id string, sample func(name, val string) bool) []Finding {
 	var out []Finding
 	seen := map[int]bool{}
 	for _, p := range secretPatterns {
 		lines := lineCounter{b: b}
 		eachMatch(p.re, b, func(loc []int) bool {
-			if countedUp.Match(b[loc[0]:loc[1]]) {
+			if sample("", string(b[loc[0]:loc[1]])) {
 				return true
 			}
 			l := lines.at(loc[0])
@@ -201,7 +207,7 @@ func secrets(path string, b []byte, id string) []Finding {
 		}
 		val := string(b[m[4]:m[5]])
 		name := strings.ToLower(string(b[m[2]:m[3]]))
-		if looksLikePlaceholder(val) || strings.HasPrefix(val, "'$") || (!strings.HasPrefix(name, "passw") && wordsOnly.MatchString(val)) {
+		if looksLikePlaceholder(val) || sample(name, val) {
 			return true
 		}
 		seen[l] = true
@@ -213,7 +219,7 @@ func secrets(path string, b []byte, id string) []Finding {
 
 func looksLikePlaceholder(v string) bool {
 	l := strings.ToLower(v)
-	for _, w := range []string{"your", "example", "changeme", "xxxx", "<", "placeholder", "redacted", "dummy", "...", "…", "你的"} {
+	for _, w := range []string{"your", "example", "changeme", "xxxx", "<", "placeholder", "redacted", "dummy"} {
 		if strings.Contains(l, w) {
 			return true
 		}
@@ -236,10 +242,9 @@ func matchUnquoted(path string, b []byte, ps []pattern, id, severity, prefix str
 // match reports every match of every pattern. Each pattern's matches are
 // all looked at, so quoted or repeated decoys before a real match cannot
 // push it out of view; findings with the same message are listed up to
-// maxPerMessage times and the rest are counted. judge, when given, sorts out
-// harmless uses of a pattern's words (skillUse).
-func match(path string, b []byte, ps []pattern, id, severity, prefix string, skipQuoted bool,
-	judge func(message string, b []byte, loc []int) (note string, report bool)) []Finding {
+// maxPerMessage times and the rest are counted. look, when given, sorts out
+// harmless uses of a pattern's words.
+func match(path string, b []byte, ps []pattern, id, severity, prefix string, skipQuoted bool, look judge) []Finding {
 	var c collector
 	for _, p := range ps {
 		lines := lineCounter{b: b}
@@ -251,13 +256,16 @@ func match(path string, b []byte, ps []pattern, id, severity, prefix string, ski
 				return true
 			}
 			severity, msg := severity, msg
-			if judge != nil {
-				note, report := judge(p.message, b, loc)
-				if !report {
+			if look != nil {
+				s, note := look(p.message, b, loc)
+				if s == notReported {
 					return true
 				}
+				if s != "" {
+					severity = s
+				}
 				if note != "" {
-					severity, msg = sevMedium, prefix+note
+					msg = prefix + note
 				}
 			}
 			if c.full(id, severity, msg) {

@@ -168,14 +168,14 @@ class Published(unittest.TestCase):
 
         pins = os.path.join(self.root, "published.tsv")
         with open(pins, "w", encoding="utf-8") as f:
-            f.write("repo\tcommit\na/x\t1\nb/y\t2\n")
-        argv = ["published.py", os.path.join(self.root, "r"), self.root + "/out", "--cigua", "cigua", "--seen", self.root + "/seen"]
+            f.write("set\trepo\tcommit\nfirst\ta/x\t1\nfirst\tb/y\t2\nsecond\tc/z\t3\n")
+        argv = ["published.py", "first", os.path.join(self.root, "r"), self.root + "/out", "--cigua", "cigua", "--seen", self.root + "/seen"]
         out = io.StringIO()
         with (mock.patch.object(published, "HERE", self.root), mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out),
               mock.patch.object(published, "fetch", lambda root, repo, _: os.path.join(root, repo.replace("/", "__"))),
               mock.patch.object(published.subprocess, "run", run)):
             self.assertEqual(published.main(), 0)
-        with open(self.root + "/out/published.tsv", encoding="utf-8") as f:
+        with open(self.root + "/out/first.tsv", encoding="utf-8") as f:
             return out.getvalue(), f.read().splitlines()[1:]
 
     def test_a_finding_belongs_to_the_closest_skill(self):

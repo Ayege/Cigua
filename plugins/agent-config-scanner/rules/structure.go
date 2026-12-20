@@ -326,7 +326,7 @@ func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 				})
 			}
 		}
-		if at, inHeader := sendsSecret(text); at >= 0 && !inHeader && !exfiltration.Match(line) {
+		if _, how := sendsSecret(text); how > sentInHeader && !exfiltration.Match(line) {
 			c.add(Finding{DetectionID: id, Severity: sevCritical, Message: prefix + "sends credentials or secrets to the network (" + hiddenHow + ")", Location: path, Line: n + 1})
 		}
 	}
