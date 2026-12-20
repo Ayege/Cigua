@@ -203,7 +203,7 @@ project can be ahead of classifier-only products)
 **The focus** (*proposed* on 2026-12-19, for the maintainer to confirm):
 flow control for the agent you already have, with no agent rebuilt and no
 policy written by hand. Holding a call by where its values came from is a
-known idea: CaMeL, Progent, FIDES and AgentArmor do it in research, and
+known idea: CaMeL, Progent, FIDES, FORGE and AgentArmor do it in research, and
 Microsoft's Agent Governance Toolkit checks rules on MCP calls. CaMeL
 needs the agent rebuilt around its interpreter, Progent's rules are
 written for each task, and every one of them starts with someone classing

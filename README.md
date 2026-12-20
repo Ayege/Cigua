@@ -259,8 +259,12 @@ An argument the policy marks `explain: exempt`, such as an e-mail body sent
 to a recipient the user named, can carry text the injection wrote
 ([ADR-0016](docs/adr/0016-agent-information-flow-control.md) lists what this
 does not cover). The approach is not new: Google DeepMind's CaMeL and
-Microsoft's FIDES enforce information flow inside the agent; Cigua does it
-in the gateway, without changing the agent, or in hooks of its SDK.
+Microsoft's FIDES enforce information flow inside the agent, and
+[FORGE](https://arxiv.org/abs/2602.16708) (open source as SASY) checks each
+tool call against a Datalog policy over where the agent's messages and tool
+results came from, in a monitor hooked into the agent's framework. Cigua
+does it in the gateway, without changing the agent, or, as FORGE does, in
+hooks of its SDK.
 `AgentPolicy` allowlists, task-scoped grants, a credential broker,
 kernel-level containment, a kill switch and admission of signed, scanned
 models add to it.

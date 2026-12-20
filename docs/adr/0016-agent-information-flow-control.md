@@ -18,6 +18,12 @@ the same context as the user's instructions, so it can choose which tools the
 agent calls and with which arguments. Research defenses such as the
 dual-LLM pattern and CaMeL (Google DeepMind, 2025) fix this by tracking where
 data came from and refusing to let untrusted data control privileged actions.
+FIDES (Microsoft, 2025) does it with information-flow labels, and FORGE
+(Palumbo et al., 2026, [arXiv:2602.16708](https://arxiv.org/abs/2602.16708);
+Apache-2.0 code as [SASY](https://github.com/sasy-labs/sasy)) with a monitor
+beside the agent that records messages, tool calls and tool results in a
+graph of where each came from and checks every tool call against a Datalog
+policy over it.
 That gives a guarantee that does not depend on detection.
 
 ## Decision
@@ -73,6 +79,10 @@ That gives a guarantee that does not depend on detection.
 - **Full CaMeL-style interpreter inside the agent:** strongest, but it needs
   changes to the agent framework. Offered through SDK hooks where frameworks
   allow; the guard-side rule works with no agent change.
+- **A provenance monitor hooked into the agent's framework (FORGE):** a
+  policy over the whole graph of where each value came from, but it needs
+  hooks in every framework (LangChain, Google ADK and Langroid today). Cigua's
+  SDK hooks take this shape; the guard-side rule needs no hook.
 - **Blocking all tool calls after untrusted content:** safe but makes agents
   useless.
 

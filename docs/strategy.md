@@ -34,7 +34,10 @@ already strongest: AgentPolicy, MCP and A2A inspection, approvals, SPIFFE
 identity, tool-poisoning scans, admission. It is also where information-flow
 control applies. The idea is not Cigua's: Google DeepMind's CaMeL and
 Microsoft's FIDES, which Microsoft's Agent Framework ships as an
-experimental feature, enforce it inside the agent. What Cigua adds is the same control in the gateway path,
+experimental feature, enforce it inside the agent, and FORGE
+([arXiv:2602.16708](https://arxiv.org/abs/2602.16708), open source as SASY)
+checks tool calls against a provenance policy in a monitor hooked into the
+agent's framework. What Cigua adds is the same control in the gateway path,
 without changing the agent. Broaden to workforce AI
 (Phase 19) and fleet (Phase 22) only after this wins.
 
