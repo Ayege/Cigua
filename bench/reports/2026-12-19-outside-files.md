@@ -159,6 +159,45 @@ tools for the same `getattr`.
   Keras models on Hugging Face, taken by download count (those over the
   size limit of the run left out). None holds either name: 0 of 77 flagged.
 
+## ShadowPickle forms, added after this run
+
+[ShadowPickle](https://arxiv.org/abs/2607.17503) (July 2026) describes three
+attacks that pass scanners: a function of a package from PyPI, a function of
+a module shipped with the model, and a safe-listed class
+(`collections.OrderedDict`) that was replaced on the machine that loads the
+model. Its samples were not used here. Sixteen harmless samples of these
+forms, and of close variants that use a class and not a function, were written
+by hand from the paper's description.
+
+| Samples | Before | After |
+|---|---|---|
+| A function of an unknown package, called with a command (2) | fails the gate | fails the gate |
+| `OrderedDict` called with text (2) | nothing reported | fails the gate |
+| A module shipped under a safe name, `collections/` or `numpy/` (2) | nothing reported | fails the gate |
+| A class of an unknown package given a command, in seven opcode forms (7) | medium, passes | fails the gate |
+| A class whose module is shipped with the model (3) | medium, passes | fails the gate |
+
+The attack files above score as before, and so do the 230 safe files: 1
+critical, 23 medium, 206 clean. The last row includes a harmless class in a
+shipped `model.py`: the scanner does not judge the code, it says that loading
+the file runs it. None of the 230 safe files comes from a repository that
+ships a module its pickle names.
+
+What still passes the gate, as medium: an unknown class given its command as
+plain words (`["rm", "-rf"]`), as bytes that hold a NUL or no eight printable
+characters in a row, or in the state or items of the finished object. Genuine
+pickles look the same. A shipped module is not looked for in `site-packages` or
+`dist-packages`, on disk or in an archive, nor in a wheel.
+
+The price is a false alarm on some genuine pickles that are not model weights:
+a class the scanner does not know that takes free text, such as a named tuple
+that holds a sentence, `addict.Dict`, `sortedcontainers.SortedDict`, an mmengine
+`ConfigDict`, a plotly `Figure`, a lark `Token`, a pydantic `Url` or a class
+that holds a numpy array of strings, now fails the gate. None of the 230 safe files holds one.
+
+What a file scan cannot see: a package the attacker has already put on the
+loading machine runs when it is imported, whatever the pickle passes to it.
+
 ## How it was run
 
 Each file alone in a directory, so no tool's result depends on a

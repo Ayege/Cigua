@@ -20,6 +20,10 @@ resolve is recorded as ``<unknown>``. Files are selected by content, not by name
   of a tensor writes such calls), read as ``torch.load`` reads them: the five
   pickles of the legacy format. A call the walk cannot follow, or bytes in
   any other form (a zip archive too), leaves the import critical
+* the text a pickle passes to what it calls: a class of a package the scanner
+  does not know, called with text that could be a command, and a container or
+  a torch or numpy callable called with text that no genuine pickle gives it
+* Python modules lying beside the model under a name the pickle imports
 * structural checks: Keras Lambda layers (``.keras`` config.json, HDF5),
   chat templates with Jinja sandbox escapes (GGUF metadata, the
   ``chat_template`` field of tokenizer JSON such as tokenizer_config.json, and
@@ -41,6 +45,8 @@ Output: scanner findings as JSON lines (contracts/schemas/scanner-finding.schema
   CG-SC-001 critical  dangerous import (code execution on load), Keras Lambda,
                       chat template escape (GGUF, tokenizer JSON or .jinja)
   CG-SC-001 high      import outside the known-safe list (including <unknown>);
+                      text passed to a class or a container as described
+                      above; an import of a module shipped with the model;
                       ONNX path traversal; TensorFlow WriteFile; invalid safetensors header; not
                       scanned (attributes.not_scanned: too large, encrypted,
                       unreadable, nested too deep): an unscanned file fails the
@@ -81,6 +87,7 @@ MAX_BYTES = 2 * 1024**3
 MAX_DECOMPRESSED = 512 * 1024**2  # per compressed stream or archive member
 MAX_DEPTH = 3                     # nested containers (gz in zip in tar ...)
 MAX_MEMBERS = 10000
+MAX_LEVELS = 64                   # directories above an archive member, for the modules shipped with a model
 
 # module -> names ("*" = every name; names may be fnmatch globs). An entry
 # covers the module and its submodules. Checked before the safe list. Mirrors
@@ -170,7 +177,15 @@ _CLASS_PACKAGES = ("torch.nn.", "torch.optim.", "torch.distributions.", "torch.a
 STRING_OPS = {"SHORT_BINUNICODE", "BINUNICODE", "BINUNICODE8", "UNICODE", "STRING", "BINSTRING", "SHORT_BINSTRING"}
 MODELLED_PROTOCOL = 5   # opcodes added by a later protocol are not modelled: fail closed
 UNKNOWN = "<unknown>"
-_MARK = object()        # a MARK on the modelled stack; None is any value the walk does not follow
+
+
+class _Mute:
+    """A value on the modelled stack with no text in it; None is any value the
+    walk does not follow."""
+    __slots__ = ()
+
+
+_MARK = _Mute()
 
 # torch.storage._load_from_bytes(b) is torch.load(io.BytesIO(b), weights_only=False):
 # pickle.dumps of a tensor writes one call per storage. The walk follows a
@@ -181,22 +196,144 @@ LOADED = "bytes loaded by " + LOADER
 BYTES_OPS = {"BINBYTES", "SHORT_BINBYTES", "BINBYTES8", "BYTEARRAY8"}
 TORCH_MAGIC = b"\x80\x02\x8a\nl\xfc\x9cF\xf9 j\xa8P\x19."  # the first pickle of torch's legacy format
 TORCH_LEGACY_PICKLES = 5  # magic number, protocol, system info, the object, storage keys; raw storage follows
-_LOADER_REF = object()  # the loader itself on the modelled stack
+_LOADER_REF = _Mute()  # the loader itself on the modelled stack
+_EMPTY = _Mute()       # an empty container no other value refers to, made a _Box when something does
+_NUMBERS = _Mute()     # a tuple of values without text
+_RAW = _Mute()         # a bytes literal without text, or a tuple of that one literal
+
+# Text passed to what a pickle calls. A class of an unknown package may run
+# the text it is given, so it is lowered to medium only when the text could
+# not be a command: one word of letters, digits and ". + : -", as the value of
+# an enum, a version or a device is, or the byte order of a numpy type.
+_PLAIN = re.compile(r"[\w.+:-]{0,64}\Z|[<>=|]\Z")
+# Bytes are text when they hold this much printable ASCII in a row; a digest,
+# an id or the bytes of a few floats do not.
+_PRINTABLE = re.compile(rb"\A[\t\n\r -~]{1,7}\Z|[\t\n\r -~]{8}")
+MAX_SHOWN = 120         # characters of a text kept and shown
+MAX_NAME = 4096         # characters of a string that can still be a module or attribute name
+MAX_REFS = 16           # names remembered of one argument list; a rebuild helper takes at most eight arguments
+# Containers: a pickle fills them from lists or item by item, never from text.
+CONTAINERS = {"collections.OrderedDict", "collections.defaultdict", "collections.Counter", "collections.deque"} | {
+    f"{m}.{t}" for m in ("builtins", "__builtin__") for t in ("set", "frozenset", "dict", "list", "tuple")}
+# Callables of numpy that a genuine pickle gives any text or bytes.
+TAKES_TEXT = {"numpy.core.multiarray.scalar", "numpy._core.multiarray.scalar", "numpy.dtype",
+              "numpy.core.numeric._frombuffer", "numpy._core.numeric._frombuffer"}
+# Safe callables that make text. The walk knows what they return only when
+# they are given text it has read. The first group returns bytes: of a
+# literal without text, bytes without text.
+MAKES_BYTES = {"_codecs.encode"} | {f"{m}.{t}" for m in ("builtins", "__builtin__") for t in ("bytes", "bytearray")}
+TEXT_TYPES = {f"numpy.dtypes.{t}" for t in ("StrDType", "BytesDType", "StringDType")}  # their values are text
+MAKES_TEXT = MAKES_BYTES | TEXT_TYPES | {"torch.torch_version.TorchVersion"} | {
+    f"numpy.{t}" for t in ("str_", "bytes_", "unicode_", "string_")} | {
+    f"{m}.{t}" for m in ("builtins", "__builtin__") for t in ("str", "unicode")}
+# The numpy types whose values are no text, as numpy.dtype is given them.
+_NUMBER_DTYPE = re.compile(r"[<>=|]?([fiubcmMVO]\d+|[?bhilqpBHILQPefdgFDGO])\Z")
+# Safe callables that call what they are given. No genuine pickle gives one
+# of them to another, which would hide the class that is called.
+RECONSTRUCTORS = {"copyreg._reconstructor", "copy_reg._reconstructor"}  # (class, base, value): only the base gets the value
+CALLS_ITS_ARGUMENT = RECONSTRUCTORS | {"torch._tensor._rebuild_from_type_v2", "pandas.core.indexes.base._new_Index"}
 
 
-class _Args:
-    """A one-element argument tuple holding a bytes literal."""
-    __slots__ = ("payload",)
+class _Ref:
+    """A global on the modelled stack, by its full name."""
+    __slots__ = ("name",)
 
-    def __init__(self, payload: bytes):
-        self.payload = payload
+    def __init__(self, name: str):
+        self.name = name
+
+
+class _Text:
+    """A bytes literal, or a string too long to be a name: the text read of
+    it, the same once it is encoded as latin1, and the bytes when the walk
+    keeps them."""
+    __slots__ = ("text", "coded", "data")
+
+    def __init__(self, text: str, data: "bytes | None" = None, coded: "str | None" = None):
+        self.text = text
+        self.coded = text if coded is None else coded
+        self.data = data
+
+
+class _Box:
+    """A value that holds others: a container, an argument tuple, or the
+    result of a call. It knows the first command in it at any depth, and what
+    to tell when one is added later: the boxes that hold it, and the names of
+    the classes it was passed to."""
+    __slots__ = ("text", "odd", "refs", "deep", "command", "up", "made")
+
+    def __init__(self, made: tuple = ()):
+        self.text = ""      # the first text held directly
+        self.odd = ""       # the first text held directly that could be a command
+        self.refs = ()      # the globals held directly; for arguments, also what made the objects in them
+        self.deep = 0       # 1 when it holds a literal without text, 2 for a container or the result of a call
+        self.command = ""   # the first text that could be a command, at any depth
+        self.up = None      # a _Box, the name of a class, or a dict with them as keys
+        self.made = made    # for a result: the names of what was called
+
+    def tell(self, who: "_Box | str") -> None:
+        if self.up is None:
+            self.up = who
+        elif isinstance(self.up, dict):
+            self.up[who] = None
+        elif self.up is not who:
+            self.up = {self.up: None, who: None}
+
+
+class _Literal(_Box):
+    """The arguments pickle itself gives a callable that makes text: one
+    literal (payload, when the walk keeps its bytes), or text and latin1.
+    read is whether the literal is text the walk has read."""
+    __slots__ = ("payload", "read")
+
+
+class _Led(_Box):
+    """Arguments whose first one is text the walk has read: text is that one."""
+    __slots__ = ()
+
+
+def _text_of(v: "str | _Text") -> str:
+    """The text of a literal that code, a shell or a file name could be made
+    of, or "". One that holds a NUL is none of these: each refuses it."""
+    if isinstance(v, _Text):
+        return v.text
+    return "" if "\0" in v else v[:MAX_SHOWN]
+
+
+def _text_in(data: bytes) -> str:
+    """The same for a bytes literal, from its first printable text."""
+    m = None if b"\0" in data else _PRINTABLE.search(data)
+    return data[m.start():m.start() + MAX_SHOWN].decode("latin-1") if m else ""
+
+
+def _latin1(text: str) -> str:
+    """The same for text that is encoded as latin1, the way protocols 0 to 2
+    write bytes."""
+    try:
+        return _text_in(text.encode("latin-1"))
+    except UnicodeEncodeError:
+        return _text_of(text)  # the call raises
+
+
+def _rating(name: str) -> str:
+    """How a called global is rated: "dangerous" (reported however it is
+    called), "container", "safe" (takes no text but a word), "unknown" (a
+    class reported as medium), or "" when its text arguments change nothing,
+    as for the classes of pandas, some of which are built from text."""
+    mod, _, attr = name.rpartition(".")
+    if is_dangerous(mod, attr):
+        return "dangerous"
+    if is_safe(mod, attr):
+        if name in CONTAINERS:
+            return "container"
+        return "safe" if mod.split(".")[0] in ("torch", "numpy", "argparse") and name not in TAKES_TEXT else ""
+    return "unknown" if unknown_severity(mod, attr) == "medium" else ""
 
 
 class Walk:
     """What one walk over pickle bytes found. followed is true when every
     appearance of the loader on the stack ended in a call on a bytes literal;
     those literals are in payloads."""
-    __slots__ = ("imports", "error", "payloads", "seen", "called", "kept")
+    __slots__ = ("imports", "error", "payloads", "seen", "called", "kept", "given", "misused", "ratings")
 
     def __init__(self):
         self.imports: list[str] = []
@@ -205,10 +342,130 @@ class Walk:
         self.seen = 0    # times the loader was put on the stack, or called by INST
         self.called = 0  # REDUCE calls of it on a bytes literal
         self.kept = 0    # bytes of literals held for the walk
+        self.given: dict[str, str] = {}    # global -> text it was called with that a genuine pickle does not give it
+        self.misused: dict[str, str] = {}  # global -> what the pickle does with it that no genuine pickle does, {} for its name
+        self.ratings: dict[str, str] = {}  # global -> _rating
 
     @property
     def followed(self) -> bool:
         return 0 < self.seen == self.called
+
+    def hold(self, box: _Box, items) -> bool:
+        """Adds items to box; whether there was one to remember."""
+        kept = False
+        for v in items:
+            if v is None or type(v) is _Mute:
+                box.deep = max(box.deep, 2 if v is _EMPTY or v is _NUMBERS else v is _RAW)
+                continue
+            kept = True
+            if isinstance(v, _Box):
+                box.deep = 2
+                if v.command:
+                    self.learn(box, v.command)
+                elif not box.command:
+                    v.tell(box)
+            elif isinstance(v, _Ref):
+                if len(box.refs) < MAX_REFS and v.name not in box.refs:
+                    box.refs += (v.name,)
+            elif not box.odd and (text := _text_of(v)):
+                box.text = box.text or text
+                if not _PLAIN.match(text):
+                    box.odd = text
+                    self.learn(box, text)
+        return kept
+
+    def learn(self, box: _Box, command: str) -> None:
+        """Records that box holds command, in every box it is in and for every
+        class one of them was passed to."""
+        todo: list = [box]
+        while todo:
+            b = todo.pop()
+            if isinstance(b, str):
+                self.given.setdefault(b, command)
+            elif not b.command:
+                b.command = command
+                if b.up is not None:
+                    todo += b.up if isinstance(b.up, dict) else (b.up,)
+                    b.up = None
+
+    def arguments(self, items: list) -> "_Box | _Mute | None":
+        """The argument tuple of items."""
+        literal = len(items) == 1 and (items[0] is _RAW or isinstance(items[0], (str, _Text)))
+        if len(items) == 2 and items[1] in ("latin1", "latin-1") and isinstance(items[0], (str, _Text)):
+            literal, items = True, [_Text(items[0].coded if isinstance(items[0], _Text) else _latin1(items[0])), items[1]]
+        led = isinstance(items[0], (str, _Text)) and _text_of(items[0]) != "" if items else False
+        box = _Literal() if literal else _Led() if led else _Box()
+        if literal:
+            box.read = led
+        if not self.hold(box, items):
+            return _RAW if literal else _NUMBERS if items else None
+        for v in items:
+            if isinstance(v, _Box) and v.made:
+                box.refs += tuple(n for n in v.made if n not in box.refs and self.rating(n) == "unknown")[:MAX_REFS - len(box.refs)]
+        return box
+
+    def call(self, func, *args) -> _Box:
+        """Records a call of func on the argument values args, as the result
+        it leaves on the stack."""
+        if isinstance(func, _Box):
+            for name in func.made:
+                self.misused[name] = "calls an object made by {}"
+        names = (func.name,) if isinstance(func, _Ref) else ()
+        unread = [n for n in names if n in TEXT_TYPES or n in MAKES_TEXT and not all(
+            a is None or (a.read or n in MAKES_BYTES if isinstance(a, _Literal) else a is _RAW and n in MAKES_BYTES) for a in args)]
+        unread += [n for n in names if n == "numpy.dtype"
+                   and not (isinstance(args[0], (_Led, _Literal)) and _NUMBER_DTYPE.match(args[0].text))]
+        args = [a for a in args if isinstance(a, _Box)]
+        out = _Box(names)
+        if any(self.rating(name) != "unknown" and name not in CONTAINERS for name in names):
+            # A rebuild helper makes an object of the classes it is given.
+            for a in args:
+                given = a.refs[1:] if names[0] in RECONSTRUCTORS and len(a.refs) > 1 else a.refs
+                unread += [n for n in given if n in MAKES_TEXT and a.deep > (n in MAKES_BYTES)]
+                names += given
+                if self.rating(out.made[0]) == "dangerous":
+                    continue  # getattr(cls, name) is no object of cls
+                out.made += a.refs
+                for ref in a.refs:
+                    if ref in CALLS_ITS_ARGUMENT:
+                        self.misused[ref] = "passes {} to another rebuild helper"
+        self.hold(out, args)
+        if unread:
+            self.learn(out, f"(text made by {unread[0]})")
+        for name in dict.fromkeys(names):
+            for a in args:
+                self.pass_to(name, a)
+        return out
+
+    def add(self, into, items):
+        """Records that items are added to the value into, with append, extend,
+        update or an assignment; the value then."""
+        if into is _EMPTY:
+            box = _Box()
+            return box if self.hold(box, items) else _EMPTY
+        if isinstance(into, _Ref):
+            self.misused[into.name] = "adds items to {} itself"
+        elif isinstance(into, _Box):
+            self.hold(into, items)
+            for name in into.made:
+                if name in MAKES_TEXT:
+                    self.learn(into, f"(text made by {name})")
+        return into if isinstance(into, (_Box, _Ref)) else None
+
+    def pass_to(self, name: str, box: _Box) -> None:
+        """Records that the global name was passed what box holds."""
+        rating = self.rating(name)
+        if rating in ("", "dangerous") or name in self.given:
+            return
+        if rating == "unknown" and not box.command:
+            box.tell(name)  # what box gets later reaches the object too
+        elif text := box.command if rating == "unknown" else box.text if rating == "container" else box.odd:
+            self.given[name] = text
+
+    def rating(self, name: str) -> str:
+        if name not in self.ratings:
+            self.ratings[name] = _rating(name)
+        return self.ratings[name]
 
 
 def is_dangerous(module: str, name: str) -> bool:
@@ -266,6 +523,10 @@ def is_safe(module: str, name: str) -> bool:
 
 
 def _top(stack: list):
+    """The value on top, for the memo or a second use: two names may now fill
+    one container, so an empty one becomes a _Box."""
+    if stack and stack[-1] is _EMPTY:
+        stack[-1] = _Box()
     return stack[-1] if stack and stack[-1] is not _MARK else None
 
 
@@ -284,6 +545,17 @@ def _effect(op) -> tuple[bool, int, tuple]:
 
 
 _EFFECTS = {op.name: _effect(op) for op in pickletools.opcodes}
+
+
+def _above_mark(stack: list) -> list:
+    """Pops everything above the topmost MARK, and the MARK; the values in
+    the order they were pushed."""
+    i = len(stack)
+    while i and stack[i - 1] is not _MARK:
+        i -= 1
+    items = stack[i:]
+    del stack[max(i - 1, 0):]
+    return items
 
 
 def _stack_effect(stack: list, op) -> None:
@@ -363,14 +635,16 @@ def walk(data, count: int | None = None) -> Walk:
                     found.append(f"{UNKNOWN}.{UNKNOWN}")
                     _stack_effect(stack, op)
                 elif name in STRING_OPS and isinstance(arg, (str, bytes)):
-                    stack.append(arg.decode("latin-1") if isinstance(arg, bytes) else arg)
+                    text = arg.decode("latin-1") if isinstance(arg, bytes) else arg
+                    stack.append(text if len(text) <= MAX_NAME else _Text(_text_of(text), coded=_latin1(text)))
                 elif name in BYTES_OPS:
                     # Kept only once the loader is on the stack and up to a
                     # limit, so the memo does not hold a pickle of large byte
                     # strings in memory. A literal not kept is a call not followed.
                     keep = bool(w.seen) and w.kept + len(arg) <= MAX_DECOMPRESSED
                     w.kept += len(arg) if keep else 0
-                    stack.append(bytes(arg) if keep else None)
+                    text = _text_in(arg)
+                    stack.append(_Text(text, bytes(arg) if keep else None) if keep or text else _RAW)
                 elif name == "MEMOIZE":  # the index always advances, whatever is on top
                     memo[len(memo)] = _top(stack)
                 elif name in ("PUT", "BINPUT", "LONG_BINPUT"):
@@ -384,31 +658,68 @@ def walk(data, count: int | None = None) -> Walk:
                         stack.pop()
                 elif name in ("GLOBAL", "INST"):
                     mod, _, attr = str(arg).partition(" ")
-                    found.append(f"{mod}.{attr}")
-                    _stack_effect(stack, op)
+                    found.append(f"{mod if len(mod) <= MAX_NAME else UNKNOWN}.{attr if len(attr) <= MAX_NAME else UNKNOWN}")
+                    value = _Ref(found[-1])
                     if found[-1] == LOADER:
                         w.seen += 1  # INST calls it at once, on arguments the walk does not follow
-                        if name == "GLOBAL":
-                            stack[-1] = _LOADER_REF
+                        value = _LOADER_REF if name == "GLOBAL" else None
+                    if name == "INST":
+                        value = w.call(value, w.arguments(_above_mark(stack)))
+                    stack.append(value)
                 elif name == "STACK_GLOBAL":
                     attr, mod = _pop(stack), _pop(stack)
                     found.append(f"{mod if isinstance(mod, str) else UNKNOWN}.{attr if isinstance(attr, str) else UNKNOWN}")
-                    stack.append(None)
+                    stack.append(_Ref(found[-1]))
                     if found[-1] == LOADER:
                         w.seen += 1
                         stack[-1] = _LOADER_REF
                 elif name in ("EXT1", "EXT2", "EXT4"):  # a global from the copyreg extension registry
                     found.append(f"<extension>.{arg}")
                     stack.append(None)
-                elif name == "TUPLE1":
-                    item = _pop(stack)
-                    stack.append(_Args(item) if isinstance(item, bytes) else None)
-                elif name == "REDUCE":
-                    args, func = _pop(stack), _pop(stack)
-                    if func is _LOADER_REF and isinstance(args, _Args):
-                        w.called += 1
-                        w.payloads.append(args.payload)
+                elif name in ("TUPLE1", "TUPLE2", "TUPLE3"):
+                    items = [_pop(stack) for _ in range(int(name[-1]))][::-1]
+                    args = w.arguments(items)
+                    if name == "TUPLE1" and isinstance(items[0], _Text) and items[0].data is not None:
+                        args.payload = items[0].data
+                    stack.append(args)
+                elif name == "TUPLE":
+                    stack.append(w.arguments(_above_mark(stack)))
+                elif name == "EMPTY_TUPLE":
                     stack.append(None)
+                elif name in ("EMPTY_LIST", "EMPTY_DICT", "EMPTY_SET"):
+                    stack.append(_EMPTY)
+                elif name in ("LIST", "DICT", "FROZENSET"):
+                    box = _Box()
+                    stack.append(box if w.hold(box, _above_mark(stack)) else _EMPTY)
+                elif name in ("APPENDS", "SETITEMS", "ADDITEMS", "APPEND", "SETITEM"):
+                    items = (_above_mark(stack) if name.endswith("S") else
+                             [_pop(stack) for _ in range(1 if name == "APPEND" else 2)])
+                    stack.append(w.add(_pop(stack), items))
+                elif name in ("REDUCE", "NEWOBJ"):
+                    args, func = _pop(stack), _pop(stack)
+                    payload = getattr(args, "payload", None)
+                    if name == "REDUCE" and func is _LOADER_REF and payload is not None:
+                        w.called += 1
+                        w.payloads.append(payload)
+                    stack.append(w.call(func, args))
+                elif name == "NEWOBJ_EX":
+                    kwargs, args, func = _pop(stack), _pop(stack), _pop(stack)
+                    stack.append(w.call(func, args, kwargs))
+                elif name == "OBJ":
+                    args = _above_mark(stack)
+                    stack.append(w.call(args[0] if args else None, w.arguments(args[1:])))
+                elif name == "BUILD":
+                    state, obj = _pop(stack), _pop(stack)
+                    if isinstance(obj, _Box):
+                        if isinstance(state, (str, _Text)):  # __setstate__ gets the text itself
+                            for made in obj.made:
+                                w.pass_to(made, w.arguments([state]))
+                        w.hold(obj, (state,))
+                    elif isinstance(obj, _Ref):
+                        w.misused[obj.name] = "sets attributes of {} itself"
+                    # A class stays known when its attributes are set; the
+                    # loader does not, as a call of it would do something else.
+                    stack.append(obj if isinstance(obj, (_Box, _Ref)) else None)
                 else:
                     _stack_effect(stack, op)
                 if name == "STOP":
@@ -463,6 +774,29 @@ def loaded_by_torch(location: str, payload: bytes, depth: int, member: str) -> "
     return walk_findings(location, w, True, inner, False, depth + 1, lower=False)
 
 
+def shown(text: str) -> str:
+    """text as a message shows it: quoted, on one line, control characters
+    escaped."""
+    return ascii(text) if text else ""
+
+
+def one_line(name: str) -> str:
+    """A name a file chose, as a message shows it: as it is when every
+    character prints, quoted and escaped when one does not."""
+    return name if name.isprintable() else ascii(name)
+
+
+def listed(name: str) -> str:
+    """name as one item of a comma-separated list: no identifier holds a
+    comma or a backslash, so only a made-up one is changed."""
+    return name.replace("\\", r"\x5c").replace(",", r"\x2c")
+
+
+def unlisted(globals_: str) -> list[str]:
+    """The names listed wrote."""
+    return [g.replace(r"\x2c", ",").replace(r"\x5c", "\\") for g in globals_.split(",")]
+
+
 def split(full: str) -> tuple[str, str]:
     mod, _, name = full.rpartition(".")
     return mod, name
@@ -508,22 +842,33 @@ def walk_findings(location: str, w: Walk, strict: bool, member: str, named_only:
                 break
             loaded += inner
 
-    for imp in sorted(set(imports)):
-        mod, name = split(imp)
-        if imp == LOADER and loaded is not None:
+    for full in sorted(set(imports)):
+        mod, name = split(full)
+        if full == LOADER and loaded is not None:
             continue  # every call was followed: what the bytes hold is reported below
+        imp = one_line(full)
+        text = shown(w.given.get(full, ""))
         if is_dangerous(mod, name):
             add("critical", f"pickle imports {imp}: arbitrary code execution when loaded", evidence=imp)
-        elif not is_safe(mod, name):
-            if not lower or unknown_severity(mod, name) == "high":
-                add("high", f"pickle imports {imp}, which is not on the known-safe list", evidence=imp)
-            else:
-                add("medium", f"pickle imports {imp}, a class of a package the scanner does not know: "
-                              "loading the file imports that package", evidence=imp)
+        elif text and is_safe(mod, name):
+            add("high", f"pickle calls {imp} with text ({text}), which no genuine pickle does: "
+                        "it runs the text if that name is replaced on the machine that loads it", evidence=imp)
+        elif text:
+            add("high", f"pickle calls {imp}, a class the scanner does not know, with text that could be a "
+                        f"command ({text})", evidence=imp)
+        elif full in w.misused:
+            add("high", f"pickle {w.misused[full].format(imp)}, which no genuine pickle does", evidence=imp)
+        elif is_safe(mod, name):
+            continue
+        elif not lower or unknown_severity(mod, name) == "high":
+            add("high", f"pickle imports {imp}, which is not on the known-safe list", evidence=imp)
+        else:
+            add("medium", f"pickle imports {imp}, a class of a package the scanner does not know: "
+                          "loading the file imports that package", evidence=imp)
     if err:
         add("medium", f"pickle could not be fully parsed ({err}); possibly obfuscated")
     if imports:
-        attrs = {"globals": ",".join(sorted(set(imports)))}
+        attrs = {"globals": ",".join(listed(i) for i in sorted(set(imports)))}
         if member:
             attrs["member"] = member
         out.append({"detection_id": "CG-SC-009", "severity": "info", "location": location,
@@ -2630,13 +2975,14 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
             out.append(not_scanned(location, f"archive member could not be read ({type(exc).__name__})", inner))
             continue
         out += scan_bytes(location, info.filename, data, legacy or model_ext(info.filename), depth + 1, inner)
-    return out
+    return out + shipped_in_archive(location, [i.filename for i in infos[:MAX_MEMBERS] if not i.is_dir()], member, out)
 
 
 def scan_tar(location: str, name: str, t: tarfile.TarFile, depth: int, member: str) -> list[dict]:
     out = []
     legacy = model_ext(name)
     slipped = False
+    names = []
     try:
         for i, info in enumerate(t):
             if i >= MAX_MEMBERS:
@@ -2649,6 +2995,8 @@ def scan_tar(location: str, name: str, t: tarfile.TarFile, depth: int, member: s
             if not slipped and (leaves_directory(info.name) or (link and leaves_directory(link))):
                 out.append(traversal(location, info.name if leaves_directory(info.name) else link, member))
                 slipped = True
+            if not info.isdir():
+                names.append(info.name)
             if not info.isfile():
                 continue
             inner = f"{member}/{info.name}" if member else info.name
@@ -2666,7 +3014,7 @@ def scan_tar(location: str, name: str, t: tarfile.TarFile, depth: int, member: s
             out += scan_bytes(location, info.name, f.read(), legacy or model_ext(info.name), depth + 1, inner)
     except Exception as exc:  # truncated or corrupt: the rest of the archive is unread
         out.append(not_scanned(location, f"tar archive could not be read to the end ({type(exc).__name__})", member))
-    return out
+    return out + shipped_in_archive(location, names, member, out)
 
 
 def safetensors_problem(header: bytes, buffer: int) -> tuple[str, str]:
@@ -2835,9 +3183,191 @@ def scan_open_file(path: str, f, head: bytes, size: int, legacy_ok: bool) -> lis
     return []
 
 
+MODULE_FILE = re.compile(r"(?:\.(?:cpython-|cp|abi|pypy)[\w-]*)?\.(?:pyw?|pyc|so|pyd)\Z")
+
+# Where packages are installed. Nothing is run from inside these directories,
+# and the pickles in them are the packages' own test data.
+INSTALLED = {"site-packages", "dist-packages"}
+
+
+class Entries:
+    """What Python can import from one directory: subdirectories (with their
+    own entries where those are known), and the first file of each module, by
+    its name without the extension. The names are in their exact case, as the
+    import system compares them."""
+    __slots__ = ("dirs", "modules")
+
+    def __init__(self):
+        self.dirs: dict[str, "Entries | None"] = {}
+        self.modules: dict[str, str] = {}
+
+    def add(self, name: str) -> None:
+        stem, dot, rest = name.partition(".")
+        if MODULE_FILE.fullmatch(dot + rest):
+            self.modules[stem] = min(name, self.modules.get(stem, name))
+
+
+class Shipped:
+    """Finds modules that lie beside a model. Python looks in the directory a
+    program starts in before the installed packages, so a pickle that names
+    such a module can run the shipped file, under a name of the standard
+    library as well."""
+
+    def __init__(self):
+        self.listings: dict[str, "Entries | None"] = {}
+
+    def entries(self, d: str) -> "Entries | None":
+        """The entries of directory d, or None when it cannot be read."""
+        if d not in self.listings:
+            made = Entries()
+            try:
+                with os.scandir(d or ".") as found:
+                    for e in found:
+                        try:
+                            if e.is_dir():
+                                made.dirs[e.name] = None
+                            elif e.is_file():
+                                made.add(e.name)
+                        except OSError:  # a link that leads to itself
+                            continue
+            except OSError:
+                made = None
+            self.listings[d] = made
+        return self.listings[d]
+
+    def below(self, here: Entries, d: str, name: str) -> "Entries | None":
+        """The entries of the subdirectory name of d, whose entries are here."""
+        return self.entries(os.path.join(d, name))
+
+    def places(self, path: str, top: str):
+        """The directories a module of the pickle at path is looked for in,
+        with their entries: its own, then those above it up to top."""
+        d, last = os.path.dirname(path), None
+        while d != last:
+            yield d, self.entries(d)
+            last = d
+            if top and d != top and len(d) > len(top):
+                d = os.path.dirname(d)
+
+    def files(self, here: Entries, d: str, modules: "list[tuple[list[str], int]]"):
+        """The first file that importing each module runs when d is on the
+        path, or "": a package's __init__ runs before its modules, and a
+        package that cannot be read counts as one that has an __init__.
+        modules are sorted, each with the number of leading parts it shares
+        with the one before, which are looked up once."""
+        trail, end, hit = [(here, d)], 0, ""  # the packages gone through, the part the search ended at, the file there
+        for parts, same in modules:
+            if end < same:
+                yield hit
+                continue
+            del trail[same + 1:]
+            end, hit = same, ""
+            while end < len(parts):
+                (at, where), part = trail[end], parts[end]
+                package = part in at.dirs
+                inside = self.below(at, where, part) if package else None
+                sub = os.path.join(where, part)
+                if package and (inside is None or "__init__" in inside.modules):
+                    hit = os.path.join(sub, inside.modules["__init__"]) if inside else sub
+                elif part in at.modules:
+                    hit = os.path.join(where, at.modules[part])
+                if hit or not package:
+                    break
+                trail.append((inside, sub))  # a directory without __init__ is a package too
+                end += 1
+            yield hit
+
+    def findings(self, location: str, path: str, top: str, found: list[dict], member: str = "") -> list[dict]:
+        """A finding for each shipped file that the pickle at path imports,
+        from its directory up to top. found holds the findings for it; member
+        names it in an archive."""
+        named = {}  # module -> the global that names it
+        for f in found:
+            if f["detection_id"] == "CG-SC-009":
+                for g in unlisted(f["attributes"]["globals"]):
+                    named.setdefault(split(g)[0], g)
+        order = sorted((mod.split("."), mod) for mod in named)
+        modules, before = [], []
+        for parts, _ in order:
+            same = next((i for i, (a, b) in enumerate(zip(parts, before)) if a != b), min(len(parts), len(before)))
+            modules.append((parts, same))
+            before = parts
+        hits: dict[str, str] = {}  # shipped file -> the global that reaches it
+        reached = set()            # modules found in a directory nearer to the model
+        for d, here in self.places(path, top) if named else ():
+            if here is None or not (here.dirs or here.modules) or not INSTALLED.isdisjoint(re.split(r"[\\/]", d)):
+                continue
+            for (_, mod), hit in zip(order, self.files(here, d, modules)):
+                if hit and mod not in reached:
+                    reached.add(mod)
+                    hits.setdefault(hit, named[mod])
+        out = []
+        for hit, full in sorted(hits.items(), key=lambda h: h[1]):
+            shipped = os.path.relpath(hit, top or os.path.dirname(path)) if not member else hit
+            f = {"detection_id": "CG-SC-001", "severity": "high", "location": location, "evidence": one_line(full),
+                 "message": f"pickle imports {one_line(full)}, and {one_line(shipped)} is shipped with the model: "
+                            "loading the file can run that code" + (f" (in {member})" if member else "")}
+            if member:
+                f["attributes"] = {"member": member}
+            out.append(f)
+        return out
+
+
+def member_parts(name: str) -> list[str]:
+    """The path of an archive member below the directory it is unpacked into."""
+    return os.path.normpath(name.replace("\\", "/")).lstrip("/").split("/")
+
+
+class ShippedInArchive(Shipped):
+    """The same for the members of one archive, as they lie once unpacked."""
+
+    def __init__(self, names: list[list[str]]):
+        super().__init__()
+        self.root = Entries()
+        for *above, name in names:
+            at = self.root
+            for part in above:
+                at = at.dirs.get(part) or at.dirs.setdefault(part, Entries())
+            at.add(name)
+
+    def below(self, here: Entries, d: str, name: str) -> "Entries | None":
+        return here.dirs[name]
+
+    def places(self, path: str, top: str):
+        found, at, d = [(top, self.root)], self.root, top
+        for part in member_parts(path)[:-1]:
+            at = at.dirs.get(part)
+            if at is None:
+                break  # an archive in this one, with a listing of its own
+            d = os.path.join(d, part)
+            found.append((d, at))
+        yield from reversed(found)
+
+
+def shipped_in_archive(location: str, names: list[str], member: str, found: list[dict]) -> list[dict]:
+    """Findings for the pickles in an archive (found holds what was found in
+    it) whose modules lie in the same archive, its files being names. member
+    is the archive's own place in the file at location."""
+    pickles = [f for f in found if f["detection_id"] == "CG-SC-009"]
+    if not pickles or (member or location).lower().endswith(".whl"):  # a wheel is installed, not run where it lies
+        return []
+    paths = [member_parts(n) for n in names]
+    shipped, out = ShippedInArchive([p for p in paths if len(p) <= MAX_LEVELS]), []
+    if any(len(p) > MAX_LEVELS for p in paths):
+        out.append(not_scanned(location, f"archive member lies more than {MAX_LEVELS} directories deep: "
+                                         "not checked for a module shipped with the model", member))
+    for f in pickles:
+        at = f["attributes"]["member"]
+        out += shipped.findings(location, at[len(member) + 1:] if member else at, "", [f], at)
+    return out
+
+
 def scan(target: str) -> list[dict]:
+    shipped = Shipped()
     if os.path.isfile(target):
-        return scan_file(target)
+        found = scan_file(target)
+        return found + shipped.findings(target, target, "", found)
+    target = target.rstrip(os.sep) or target
     out = []
 
     def unreadable(err: OSError) -> None:
@@ -2846,7 +3376,8 @@ def scan(target: str) -> list[dict]:
     for root, dirs, files in os.walk(target, onerror=unreadable):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
         for fn in sorted(files):
-            out += scan_file(os.path.join(root, fn))
+            found = scan_file(os.path.join(root, fn))
+            out += found + shipped.findings(os.path.join(root, fn), os.path.join(root, fn), target, found)
     return out
 
 

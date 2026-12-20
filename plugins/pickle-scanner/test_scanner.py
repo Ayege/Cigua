@@ -1,6 +1,9 @@
 import base64
 import bz2
 import collections
+import datetime
+import decimal
+import fractions
 import gzip
 import io
 import json
@@ -12,9 +15,12 @@ import os
 import pickletools
 import pickle
 import random
+import re
 import sys
 import tempfile
+import time
 import unittest
+import uuid
 import zipfile
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -163,6 +169,11 @@ def glob_pickle(mod, name, arg="x"):
             struct.pack("<I", len(arg)) + arg.encode() + b"\x85R.")
 
 
+def call_pickle(mod, name):
+    """Protocol 2 pickle calling mod.name(), as a pickle of an empty object does."""
+    return b"\x80\x02c" + mod.encode() + b"\n" + name.encode() + b"\n)R."
+
+
 EVIL = glob_pickle("os", "system", "echo test")
 # Protocol 2 pickle of an empty dict, written by hand (never loaded).
 SAFE_PICKLE = b"\x80\x02}q\x00."
@@ -303,6 +314,16 @@ def zip_of(members, method=zipfile.ZIP_STORED):
     return b.getvalue()
 
 
+def tar_gz_of(members):
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode="w:gz") as t:
+        for name, data in members.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            t.addfile(info, io.BytesIO(data))
+    return b.getvalue()
+
+
 TORCH_MAGIC = b"\x80\x02\x8a\nl\xfc\x9cF\xf9 j\xa8P\x19."  # pickle of torch's legacy magic number
 LOADER = b"\x8c\rtorch.storage\x8c\x10_load_from_bytes\x93\x94"  # STACK_GLOBAL, memoized as 0
 
@@ -367,6 +388,7 @@ class LoadedBytesTest(unittest.TestCase):
             "passed to another callable": b"\x80\x04cbuiltins\nmap\n" + LOADER + b"]\x86R.",
             "called through OBJ": b"\x80\x04(" + LOADER + body + b"o.",
             "called through INST": b"\x80\x04(" + body + b"itorch.storage\n_load_from_bytes\n.",
+            "its attributes are set first": b"\x80\x04" + LOADER + b"}" + text_op("a") + b"K\x01sb" + body + b"\x85R.",
             "one call followed, one not": b"\x80\x04" + LOADER + body + b"\x85R0h\x00N\x85R.",
             "bytes memoized before the import": b"\x80\x04" + body + b"\x940" + LOADER + b"h\x00\x85R.",
         }.items():
@@ -565,7 +587,7 @@ class NotScannedTest(unittest.TestCase):
 
 class AllowlistTest(unittest.TestCase):
     def sev(self, mod, name):
-        got = [f["severity"] for f in scanner.findings_for("x", glob_pickle(mod, name)) if f["detection_id"] == "CG-SC-001"]
+        got = [f["severity"] for f in scanner.findings_for("x", call_pickle(mod, name)) if f["detection_id"] == "CG-SC-001"]
         return got[0] if got else None
 
     def test_code_running_callables_under_ml_packages(self):
@@ -640,6 +662,390 @@ class AllowlistTest(unittest.TestCase):
                           ("pandas._libs.internals", "_unpickle_block"), ("joblib.numpy_pickle", "NumpyArrayWrapper"),
                           ("transformers.models.bert.configuration_bert", "BertConfig"), ("builtins", "set"), ("_codecs", "encode")):
             self.assertIsNone(self.sev(mod, name), f"{mod}.{name}")
+
+
+def text_op(s):
+    b = s.encode()
+    return b"X" + struct.pack("<I", len(b)) + b
+
+
+def ref(mod, name):
+    return text_op(mod) + text_op(name) + b"\x93"
+
+
+COMMAND = text_op("echo harmless marker")
+RUNNER = ref("mypkg.model", "Net")  # a class of a package the scanner does not know: medium on its own
+
+
+class TextPassedToClassesTest(unittest.TestCase):
+    """A class the scanner does not know, called with text that could be a
+    command, is not lowered to medium: its own code may run the text. A
+    callable on the safe list that gets text no genuine pickle gives it is
+    reported: the real one refuses it, so it is meant for a replaced one."""
+
+    def findings(self, body):
+        got = [f for f in scanner.findings_for("x", b"\x80\x04" + body + b".") if f["detection_id"] == "CG-SC-001"]
+        self.assertFalse([f for f in got if "could not be fully parsed" in f["message"]], got)
+        return got
+
+    def worst(self, body):
+        order = ["info", "low", "medium", "high", "critical"]
+        return max((f["severity"] for f in self.findings(body)), key=order.index, default="")
+
+    def test_an_unknown_class_that_receives_a_command_is_high(self):
+        words = b"](" + text_op("sh") + text_op("-c") + COMMAND + b"e"
+        for name, body in {
+            "REDUCE": RUNNER + COMMAND + b"\x85R",
+            "second argument": RUNNER + b"K\x01" + COMMAND + b"\x86R",
+            "a list of words": RUNNER + words + b"\x85R",
+            "a list filled after the arguments were built": RUNNER + b"]\x94\x85h\x00" + COMMAND + b"a0R",
+            "nested containers": RUNNER + b"}" + text_op("a") + b"(" + words + b"tu"[:1] + b"s\x85R",
+            "NEWOBJ": RUNNER + COMMAND + b"\x85\x81",
+            "NEWOBJ_EX, keyword": RUNNER + b")}" + text_op("cmd") + COMMAND + b"s\x92",
+            "INST": b"(" + COMMAND + b"imypkg.model\nNet\n",
+            "OBJ": b"(" + RUNNER + COMMAND + b"o",
+            "bytes": RUNNER + binbytes(b"echo harmless marker") + b"\x85R",
+            "bytes decoded by a safe call": RUNNER + ref("_codecs", "encode") + COMMAND + text_op("latin1") + b"\x86R\x85R",
+            "the class from the memo": RUNNER + b"\x940h\x00" + COMMAND + b"\x85R",
+            "attributes of the class are set first": RUNNER + b"}" + text_op("a") + b"K\x01sb" + COMMAND + b"\x85R",
+            "the object is called": RUNNER + b")R" + COMMAND + b"\x85R",
+            "the object's state is the command": RUNNER + b")R" + COMMAND + b"b",
+            "through copyreg": ref("copyreg", "_reconstructor") + RUNNER + b"\x94h\x00" + COMMAND + b"\x87R",
+            "through torch's type rebuild": ref("torch._tensor", "_rebuild_from_type_v2") + b"(" + RUNNER + b"\x94h\x00" + COMMAND + b"\x85}tR",
+            "a one-line program": RUNNER + text_op("__import__('os')") + b"\x85R",
+            "a path": RUNNER + text_op("/bin/reboot") + b"\x85R",
+            "bytes with an unprintable one": RUNNER + binbytes(b"\xffecho harmless marker\x01") + b"\x85R",
+            "a list filled after the call": RUNNER + b"]\x94\x85Rh\x00" + COMMAND + b"a0",
+            "a list in a list, filled after the call": RUNNER + b"]\x940](h\x00K\x01e\x85Rh\x00" + COMMAND + b"a0",
+            "the object is called, its state holds the command": RUNNER + b")R}" + text_op("cmd") + COMMAND + b"sb)R",
+            "text decoded by a safe call": RUNNER + ref("builtins", "str") + binbytes(b"echo+ACA-harmless") + text_op("utf-7")
+                                           + b"\x86R\x85R",
+            "text with a NUL encoded by a safe call": RUNNER + ref("_codecs", "encode") + text_op("reboot;\0") + text_op("utf-7")
+                                                      + b"\x86R\x85R",
+            "the codec is the error handler": RUNNER + ref("_codecs", "encode") + text_op("reboot;\0") + text_op("utf-7")
+                                              + text_op("latin1") + b"\x87R\x85R",
+            "bytes of a list of numbers": RUNNER + ref("builtins", "bytes") + b"](K\x65K\x63e\x85R\x85R",
+            "bytearray of a list of numbers": RUNNER + ref("builtins", "bytearray") + b"](K\x65K\x63e\x94\x85R\x85R",
+            "a numpy string": RUNNER + ref("numpy.core.multiarray", "scalar") + ref("numpy", "dtype") + text_op("U2") + b"\x85R"
+                              + binbytes(b"i\0\0\0d\0\0\0") + b"\x86R\x85R",
+            "bytes of a tuple of numbers": RUNNER + ref("builtins", "bytes") + b"(K\x65K\x63t\x85R\x85R",
+            "a bytearray filled after it is made": RUNNER + ref("builtins", "bytearray") + b")R(K\x65K\x63e\x85R",
+            "bytes through copyreg": RUNNER + ref("copyreg", "_reconstructor") + ref("builtins", "bytes") * 2 + b"](K\x65K\x63e\x87R\x85R",
+            "text through torch's type rebuild": RUNNER + ref("torch._tensor", "_rebuild_from_type_v2") + b"(" + ref("builtins", "str") * 2
+                                                 + binbytes(b"echo+ACA-harmless") + text_op("utf-7") + b"\x86}tR\x85R",
+            "text numpy decodes": RUNNER + ref("numpy", "str_") + binbytes(b"echo+ACA-harmless") + text_op("utf-7") + b"\x86R\x85R",
+            "text in torch's version type": RUNNER + ref("torch.torch_version", "TorchVersion") + b"](K\x65K\x63e\x85R\x85R",
+            "numpy text that drops a NUL": RUNNER + ref("numpy", "bytes_") + binbytes(b"echo harmless;\0") + b"\x85R\x85R",
+            "the repr of bytes": RUNNER + ref("builtins", "str") + binbytes(b"'$(echo harmless)\0") + b"\x85R\x85R",
+            "the repr of bytes through copyreg": RUNNER + ref("copyreg", "_reconstructor") + ref("builtins", "str") * 2
+                                                 + binbytes(b"'$(echo harmless)\0") + b"\x87R\x85R",
+            "the repr of a list through copyreg": RUNNER + ref("copyreg", "_reconstructor") + ref("builtins", "str") * 2
+                                                  + b"](" + text_op("reboot") + b"e\x87R\x85R",
+            "numpy text that drops a NUL, decoded": RUNNER + ref("numpy", "str_") + binbytes(b"echo harmless;\0") + text_op("latin1")
+                                                    + b"\x86R\x85R",
+            "a numpy type class without a size": RUNNER + ref("numpy.core.multiarray", "scalar") + ref("numpy.dtypes", "StrDType") + b")R"
+                                                 + binbytes(b"i\0\0\0d\0\0\0") + b"\x86R\x85R",
+            "bytes of a tuple of numbers through copyreg": RUNNER + ref("copyreg", "_reconstructor") + ref("builtins", "bytes") * 2
+                                                           + b"(K\x65K\x63t\x87R\x85R",
+            "a numpy type of text, other names": RUNNER + ref("numpy.core.multiarray", "scalar") + ref("numpy", "dtype") + text_op("a2") + b"\x85R"
+                                                 + binbytes(b"id") + b"\x86R\x85R",
+            "a numpy type whose first argument is no text": RUNNER + ref("numpy.core.multiarray", "scalar") + ref("numpy", "dtype")
+                                                            + ref("numpy", "str_") + b"K\x02\x86" + text_op("f8") + b"\x86R"
+                                                            + binbytes(b"i\0\0\0d\0\0\0") + b"\x86R\x85R",
+            "a command as bytes, protocol 2": RUNNER + ref("_codecs", "encode") + text_op("\xffecho harmless marker") + text_op("latin1")
+                                              + b"\x86R\x85R",
+            "a numpy type class": RUNNER + ref("numpy.core.multiarray", "scalar") + ref("numpy.dtypes", "StrDType") + b"K\x02\x85R"
+                                  + binbytes(b"i\0\0\0d\0\0\0") + b"\x86R\x85R",
+            "a numpy type through torch's type rebuild": RUNNER + ref("numpy.core.multiarray", "scalar")
+                                                         + ref("torch._tensor", "_rebuild_from_type_v2") + b"(" + ref("numpy", "dtype")
+                                                         + ref("numpy.dtypes", "StrDType") + text_op("U2") + b"\x85NtR"
+                                                         + binbytes(b"i\0\0\0d\0\0\0") + b"\x86R\x85R",
+            "an object called by a rebuild helper": ref("torch._tensor", "_rebuild_from_type_v2") + b"(" + RUNNER + b")R"
+                                                    + ref("torch", "Tensor") + COMMAND + b"\x85}tR",
+            "a command added to the class itself": RUNNER + COMMAND + b"a",
+        }.items():
+            self.assertEqual(self.worst(body), "high", name)
+
+    def test_the_finding_names_the_class_and_shows_the_text(self):
+        got = [f for f in self.findings(RUNNER + COMMAND + b"\x85R") if f["severity"] == "high"]
+        self.assertEqual([f["evidence"] for f in got], ["mypkg.model.Net"])
+        self.assertIn("'echo harmless marker'", got[0]["message"])
+        long = self.findings(RUNNER + text_op("a b\x1b[2J" * 999) + b"\x85R")[0]["message"]
+        self.assertLess(len(long), 400)
+        self.assertNotIn("\x1b", long)
+
+    def test_what_a_publishers_own_classes_hold_stays_medium(self):
+        state = b"}(" + text_op("output_dir") + text_op("/home/me/my model") + text_op("lr") + b"G" + struct.pack(">d", 0.1) + b"u"
+        for name, body in {
+            "no arguments": RUNNER + b")R",
+            "an enum value": RUNNER + text_op("cosine_with_restarts") + b"\x85R",
+            "a version, a device": RUNNER + text_op("2.1.0+cu118") + text_op("cuda:0") + b"\x86R",
+            "state with a path": RUNNER + b")\x81" + state + b"b",
+            "numbers and raw bytes": RUNNER + b"K\x01" + binbytes(b"\x00\x01 echo") + b"\x86R",
+            "an id in raw bytes": RUNNER + binbytes(bytes.fromhex("65a1b2c3d4e5f6a7b8c9d0e1")) + b"\x85R",
+            "an id in raw bytes, as the state": RUNNER + b")\x81" + binbytes(bytes.fromhex("65a1b2c3d4e5f6a7b8c9d0e1")) + b"b",
+            "floats without a NUL": RUNNER + binbytes(struct.pack("<2d", 0.1, 0.3)) + b"\x85R",
+            "raw bytes, protocol 2": RUNNER + ref("_codecs", "encode") + text_op("e\u00a1 \0\u00b2") + text_op("latin1") + b"\x86R\x85R",
+            "a bytearray": RUNNER + ref("builtins", "bytearray") + binbytes(b"\0\1") + b"\x85R\x85R",
+            "a number array": RUNNER + ref("numpy", "dtype") + text_op("f4") + b"\x85R\x85R",
+            "text beside it in the same list": b"](" + RUNNER + b")R" + COMMAND + b"e",
+            **{f"a numpy array, {name}": RUNNER + ref("numpy.core.multiarray", "scalar") + ref("numpy", "dtype") + text_op(code)
+               + b"\x89\x88\x87R(K\x03" + text_op(order) + b"NNNJ\xff\xff\xff\xffJ\xff\xff\xff\xffK\x00tb" + data + b"\x86R\x85R"
+               for name, code, order, data in (
+                   ("floats", "f8", "<", binbytes(struct.pack("<2d", 0.1, 0.3))), ("truth values", "b1", "|", binbytes(b"\1" * 9)),
+                   ("big-endian", "i4", ">", binbytes(b"\0\0\0\1")), ("dates", "M8", "<", binbytes(b"\0" * 8)),
+                   ("floats, protocol 2", "f8", "<", ref("_codecs", "encode") + text_op(struct.pack("<2d", 0.1, 0.3).decode("latin-1"))
+                    + text_op("latin1") + b"\x86R"))},
+            "long bytes, protocol 2": RUNNER + ref("_codecs", "encode") + text_op("\1\2ab" * 2000) + text_op("latin1") + b"\x86R\x85R",
+            "a number": RUNNER + ref("numpy.core.multiarray", "scalar") + ref("numpy", "dtype") + text_op("f8") + b"\x89\x88\x87R"
+                        + binbytes(b"\0" * 8) + b"\x86R\x85R",
+            "a bytearray, protocol 2": RUNNER + ref("builtins", "bytearray") + text_op("\0\u00b2") + text_op("latin-1") + b"\x86R\x85R",
+            "a dict class, protocol 0": ref("copyreg", "_reconstructor") + b"(" + RUNNER + ref("builtins", "dict")
+                                        + b"}" + text_op("k") + COMMAND + b"stR",
+            "bytes with no eight printable characters in a row": RUNNER + binbytes(b"id>a;\x01;ls\x01") + b"\x85R",
+            "the class is data": ref("collections", "defaultdict") + RUNNER + b"\x85R(" + text_op("k") + COMMAND + b"u",
+        }.items():
+            self.assertEqual(self.worst(body), "medium", name)
+
+    def test_a_safe_callable_called_with_text_no_pickle_gives_it(self):
+        for name, body in {
+            "OrderedDict": ref("collections", "OrderedDict") + COMMAND + b"\x85R",
+            "OrderedDict, NEWOBJ": ref("collections", "OrderedDict") + COMMAND + b"\x85\x81",
+            "OrderedDict, one word": ref("collections", "OrderedDict") + text_op("reboot") + b"\x85R",
+            "OrderedDict, bytes": ref("collections", "OrderedDict") + binbytes(b"reboot") + b"\x85R",
+            "set": b"cbuiltins\nset\n" + COMMAND + b"\x85R",
+            "argparse": ref("argparse", "Namespace") + COMMAND + b"\x85R",
+            "a torch layer": ref("torch.nn.modules.linear", "Linear") + COMMAND + b"\x85R",
+            "a rebuild function": ref("torch._utils", "_rebuild_tensor_v2") + COMMAND + b"\x85R",
+        }.items():
+            self.assertEqual(self.worst(body), "high", name)
+
+    def test_what_no_genuine_pickle_does_with_a_class(self):
+        nested = b"(" + RUNNER + RUNNER + COMMAND + b"\x85}t"
+        rebuild = ref("torch._tensor", "_rebuild_from_type_v2")
+        for name, body, said in (
+                ("attributes of an unknown class", RUNNER + b"N}" + text_op("cmd") + COMMAND + b"s\x86b", "sets attributes of mypkg.model.Net"),
+                ("attributes of a safe class", ref("collections", "OrderedDict") + b"}" + text_op("a") + b"K\x01sb", "sets attributes of"),
+                ("a rebuild helper in another", rebuild + b"(" + rebuild + RUNNER + nested + b"}tR", "to another rebuild helper")):
+            got = [f for f in self.findings(body) if said in f["message"]]
+            self.assertEqual([f["severity"] for f in got], ["high"], name)
+
+    def test_a_method_taken_from_a_class_is_not_an_object_of_it(self):
+        # datetime's time zones are pickled as getattr(ZoneInfo, "_unpickle")(key, True).
+        got = self.findings(ref("builtins", "getattr") + RUNNER + text_op("_unpickle") + b"\x86R" + text_op("Europe/Paris") + b"\x88\x86R")
+        self.assertEqual([f["severity"] for f in got], ["critical", "medium"])
+
+    def test_a_string_too_long_for_a_name(self):
+        long = text_op("x" * 5000)
+        self.assertEqual(self.worst(long + text_op("Net") + b"\x93"), "high")
+        self.assertEqual(self.worst(RUNNER + long + b"\x85R"), "high")
+        self.assertEqual(self.worst(RUNNER + text_op("x" * 5000 + "\0") + b"\x85R"), "medium")
+
+    def test_a_long_name_is_not_copied_at_each_use(self):
+        # A name of 1 MB and 100,000 calls of an object made by it: 100 GB, were the name written out at each.
+        name = b"c" + b"x" * 1_000_000 + b"\nNet\n"
+        for use in (b")R\x94" + b"0h\x00)R" * 100_000, b"\x94" + b"0h\x00Na" * 100_000, b"\x94" + b"0h\x00Nb" * 100_000):
+            start = time.perf_counter()
+            self.assertEqual(self.worst(name + use), "high")
+            self.assertLess(time.perf_counter() - start, 10)
+        self.assertEqual([f["evidence"] for f in self.findings(name)], ["<unknown>.Net"])
+
+    def test_names_are_shown_on_one_line(self):
+        got = self.findings(ref("a\nscan: clean\x1b[2K", "Net"))
+        self.assertTrue(got[0]["message"].isprintable())
+        self.assertTrue(got[0]["evidence"].isprintable())
+
+    def test_safe_callables_that_take_text_stay_clean(self):
+        pairs = b"](](" + text_op("a key") + text_op("a value; text") + b"ee"
+        for name, body in {
+            "OrderedDict of pairs": ref("collections", "OrderedDict") + pairs + b"\x85R",
+            "set of words": b"c__builtin__\nset\n](" + COMMAND + b"e\x85R",
+            "defaultdict": ref("collections", "defaultdict") + b"cbuiltins\nlist\n\x85R",
+            "bytes as latin-1 text": ref("_codecs", "encode") + text_op("a b; c") + text_op("latin1") + b"\x86R",
+            "a pattern": ref("re", "_compile") + text_op(r"\s+(a|b)") + b"K\x00\x86R",
+            "an index with a name": ref("pandas.core.indexes.base", "_new_Index") + ref("pandas.core.indexes.base", "Index")
+                                    + b"}" + text_op("name") + text_op("Price (EUR)") + b"s\x86R",
+            "working days": ref("pandas._libs.tslibs.offsets", "CustomBusinessHour") + text_op("Mon Tue Wed Thu Fri") + b"\x85R",
+            "a device": ref("torch", "device") + text_op("cuda:0") + b"\x85R",
+        }.items():
+            self.assertEqual(self.worst(body), "", name)
+
+    def test_real_pickles_with_text_stay_clean(self):
+        values = [collections.OrderedDict([("a b", "c; d")]), collections.Counter(["a b", "c; d"]), collections.deque(["a b"], 3),
+                  collections.defaultdict(list, {"a b": ["c d"]}), {"a b", "c; d"}, frozenset(["a b"]), bytearray(b"a b; c"), b"a b; c",
+                  re.compile(r"a b|c"), decimal.Decimal("1.5"), fractions.Fraction(1, 3), uuid.UUID(int=7),
+                  datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc),
+                  datetime.datetime(2026, 12, 19, 20, 21, 16, 328456), datetime.date(2026, 12, 19), datetime.time(20, 21, 16, 328456),
+                  datetime.timezone(datetime.timedelta(hours=1), "a b; c"), slice("a b", None), complex(1, 2), range(3), "a b; c"]
+        for proto in range(pickle.HIGHEST_PROTOCOL + 1):
+            for v in values:
+                got = [f for f in scanner.findings_for("x", pickle.dumps(v, proto)) if "with text" in f["message"]]
+                self.assertEqual(got, [], f"{v!r} protocol {proto}")
+
+    def test_a_shared_structure_is_not_read_for_ever(self):
+        # Each list holds the one before it twice: 2**40 paths, 41 lists.
+        body = b"]\x94" + b"".join(b"](h" + bytes([i]) + b"h" + bytes([i]) + b"e\x94" for i in range(40))
+        self.assertEqual(self.worst(RUNNER + b"0" + body + RUNNER + b"h\x28\x85R"), "medium")
+        filled = RUNNER + b"h\x28\x85Rh\x00" + COMMAND + b"a"  # the innermost list, after the call
+        self.assertEqual(self.worst(RUNNER + b"0" + body + filled), "high")
+
+    def test_one_large_argument_used_many_times_is_read_once(self):
+        # 20,000 calls on one tuple of 20,000 values: reading it at each call takes minutes.
+        n = 20_000
+        for name, func, value in (("lists", ref("copyreg", "_reconstructor"), b"]"), ("globals", RUNNER, b"h\x00"),
+                                  ("memoized lists", RUNNER, b"]\x94")):
+            body = func + b"\x94(" + value * n + b"tr\xff\xff\xff\x7f0" + b"h\x00j\xff\xff\xff\x7fR0" * n + b"N"
+            w = scanner.Walk
+            held, calls = w.hold, []
+            w.hold = lambda self, box, items: calls.append(len(items)) or held(self, box, items)
+            try:
+                self.findings(body)
+            finally:
+                w.hold = held
+            self.assertLess(sum(calls), 5 * n, name)
+
+    def test_the_classes_a_value_was_made_of_stay_few(self):
+        # A list that grows with each call makes the walk quadratic.
+        rebuild, w = ref("copyreg", "_reconstructor"), scanner.Walk
+        call = w.call
+        for name, body in {
+            "each result is called with 16 classes more": rebuild + b")R" + b"".join(
+                b"(" + b"".join(ref("pkg", f"Net{16 * i + j}") for j in range(16)) + b"tR" for i in range(300)),
+            "each result is passed on with one class more": b"N" + b"".join(
+                b"q\x000" + rebuild + b"(h\x00" + ref("pkg", f"Net{i}") + b"tR" for i in range(300)),
+        }.items():
+            longest = [0]
+
+            def counted(self, func, *args):
+                out = call(self, func, *args)
+                longest[0] = max(longest[0], len(out.made), len(out.refs))
+                return out
+            w.call = counted
+            try:
+                self.findings(body)
+            finally:
+                w.call = call
+            self.assertLess(longest[0], 3 * scanner.MAX_REFS, name)
+
+    def test_many_objects_of_one_class_stay_medium(self):
+        shared = b"(" + b"](K\x01e\x94" * 1000 + b"l\x94"  # one configuration given to every object
+        last = struct.pack("<I", 1001)
+        self.assertEqual(self.worst(RUNNER + b"\x94" + shared + b"0(" + (b"h\x00j" + last + b"\x85\x81") * 2000 + b"t"), "medium")
+
+
+class ShippedModuleTest(unittest.TestCase):
+    """A pickle that names a module lying beside it: the loader may import the
+    shipped file, whatever the import is called."""
+
+    def scan(self, files, target="", links=()):
+        with tempfile.TemporaryDirectory() as d:
+            for link, to in links:
+                os.symlink(to, os.path.join(d, link))
+            for name, data in files.items():
+                p = os.path.join(d, name)
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "wb") as f:
+                    f.write(data)
+            return [f for f in scanner.scan(os.path.join(d, target) if target else d) if f["severity"] in ("high", "critical")]
+
+    def test_a_shipped_module_the_pickle_imports_is_high(self):
+        ordered = call_pickle("collections", "OrderedDict")
+        for name, files in {
+            "package over the standard library": {"m.pkl": ordered, "collections/__init__.py": b""},
+            "module over the standard library": {"m.pkl": ordered, "collections.py": b""},
+            "a module beside a data directory of its name": {"m.pkl": ordered, "collections.py": b"", "collections/a.txt": b"x"},
+            "compiled module": {"m.pkl": ordered, "collections.cpython-312-darwin.so": b"x"},
+            "bytecode": {"m.pkl": ordered, "collections.pyc": b"x"},
+            "over numpy": {"m.pkl": call_pickle("numpy.core.multiarray", "_reconstruct"), "numpy/core/multiarray.py": b""},
+            "only the package's first file": {"m.pkl": call_pickle("numpy.core.multiarray", "_reconstruct"), "numpy/__init__.py": b""},
+            "the publisher's own class": {"m.pkl": call_pickle("modeling", "Net"), "modeling.py": b"class Net: pass"},
+            "a module of a package": {"m.pkl": call_pickle("src.net.block", "Net"), "src/net/block.py": b""},
+            "at the root, the model below it": {"ckpt/m.pkl": ordered, "collections/__init__.py": b""},
+            "between the root and the model": {"a/b/m.pkl": ordered, "a/collections.py": b""},
+            "above a directory of installed packages": {"site-packages/m.pkl": ordered, "collections.py": b""},
+            "inside a checkpoint archive": {"m.pt": zip_of({"archive/data.pkl": ordered}), "collections.py": b""},
+        }.items():
+            got = self.scan(files)
+            self.assertEqual(len(got), 1, (name, got))
+            self.assertIn("shipped", got[0]["message"], name)
+
+    def test_one_file_as_the_target(self):
+        got = self.scan({"m.pkl": call_pickle("collections", "OrderedDict"), "collections.py": b""}, "m.pkl")
+        self.assertEqual(len(got), 1)
+
+    def test_names_and_links_do_not_hide_a_module(self):
+        ordered = call_pickle("collections", "OrderedDict")
+        got = self.scan({"m.pkl": ordered, "collections.py": b""}, links=[("loop", "loop")])
+        self.assertEqual(len(got), 1, got)
+        got = self.scan({"m.pkl": call_pickle("x,y", "Net"), "x,y.py": b""})
+        self.assertEqual(len(got), 1, got)
+        got = self.scan({"m.pkl": ordered, "real.py": b""}, links=[("collections.py", "real.py")])
+        self.assertEqual(len(got), 1, got)
+        self.assertEqual(self.scan({"m.pkl": ordered}, links=[("collections.py", "nowhere")]), [])
+
+    def test_a_module_in_the_same_archive(self):
+        ordered, package = call_pickle("collections", "OrderedDict"), {"collections/__init__.py": b""}
+        checkpoint = zip_of({"archive/data.pkl": ordered, "archive/data/0": b"\0" * 8, "archive/version": b"3\n"})
+        for name, files, shipped in (
+                ("zip", {"m.zip": zip_of({"m.pkl": ordered, **package})}, "collections/__init__.py"),
+                ("tar", {"m.tar.gz": tar_gz_of({"./m.pkl": ordered, "./collections.py": b""})}, "collections.py"),
+                ("below a directory", {"m.zip": zip_of({"repo/a/m.pkl": ordered, "repo/collections.py": b""})}, "repo/collections.py"),
+                ("an absolute path", {"m.zip": zip_of({"/m.pkl": ordered, "/collections.py": b""})}, "collections.py"),
+                ("an absolute path beside a relative one", {"m.zip": zip_of({"m.pkl": ordered, "/collections.py": b""})}, "collections.py"),
+                ("a path that starts with two slashes", {"m.tar.gz": tar_gz_of({"//a/m.pkl": ordered, "collections.py": b""})}, "collections.py"),
+                ("backslashes", {"m.zip": zip_of({"repo\\m.pkl": ordered, "repo\\collections.py": b""})}, "repo/collections.py"),
+                ("a path with dots", {"m.zip": zip_of({"a/./b/../m.pkl": ordered, "a/collections.py": b""})}, "a/collections.py"),
+                ("beside a checkpoint", {"m.zip": zip_of({"m.pt": checkpoint, "collections.py": b""})}, "collections.py"),
+                ("inside an inner archive", {"m.zip": zip_of({"in.zip": zip_of({"m.pkl": ordered, **package})})}, "collections/__init__.py")):
+            got = [f for f in self.scan(files) if "path traversal" not in f["message"]]
+            self.assertEqual(len(got), 1, (name, got))
+            self.assertIn(f"and {shipped} is shipped", got[0]["message"], name)
+            self.assertIn("member", got[0]["attributes"], name)
+        for name, files in (
+                ("a checkpoint alone", {"m.pt": checkpoint}),
+                ("a script module", {"m.pt": zip_of({"archive/data.pkl": ordered, "archive/code/collections.py": b""})}),
+                ("in another directory", {"m.zip": zip_of({"a/m.pkl": ordered, "b/collections.py": b""})})):
+            self.assertEqual(self.scan(files), [], name)
+        deep = {"m.zip": zip_of({"m.pkl": ordered, "a/" * 70 + "collections.py": b""})}
+        self.assertEqual(["not scanned" in f["message"] for f in self.scan(deep)], [True])
+
+    def test_a_directory_is_listed_once_for_all_its_files(self):
+        looked, module_file = [], scanner.MODULE_FILE
+        ordered = call_pickle("collections", "OrderedDict")
+
+        class Counted:
+            def fullmatch(self, name):
+                looked.append(name)
+                return module_file.fullmatch(name)
+        with limits(MODULE_FILE=Counted()):
+            self.scan({f"{i}.pkl": ordered for i in range(300)})
+        self.assertLessEqual(len(looked), 300)
+
+    def test_modules_that_share_a_package_look_it_up_once(self):
+        package = "a." * 40
+        body = b"".join(b"c%sm%d\nNet\n0" % (package.encode(), i) for i in range(300)) + b"N."
+        looked, below = [], scanner.ShippedInArchive.below
+        scanner.ShippedInArchive.below = lambda self, *a: looked.append(a) or below(self, *a)
+        try:
+            self.scan({"m.zip": zip_of({"m.pkl": body, "a/" * 40 + "x.txt": b""})})
+        finally:
+            scanner.ShippedInArchive.below = below
+        self.assertGreater(len(looked), 0)
+        self.assertLess(len(looked), 1000)
+
+    def test_files_the_import_does_not_reach(self):
+        ordered = call_pickle("collections", "OrderedDict")
+        for name, files in {
+            "another module": {"m.pkl": ordered, "model.py": b""},
+            "a data directory": {"m.pkl": ordered, "collections/readme.md": b"x"},
+            "beside another model": {"a/m.pkl": ordered, "b/collections.py": b""},
+            "another case": {"m.pkl": ordered, "Collections.py": b""},
+            "installed packages": {"env/lib/site-packages/numpy/tests/m.pkl": call_pickle("numpy", "dtype"),
+                                   "env/lib/site-packages/numpy/__init__.py": b""},
+            "a wheel": {"n.whl": zip_of({"numpy/tests/m.pkl": call_pickle("numpy", "dtype"), "numpy/__init__.py": b""})},
+            "another module of the same name": {"m.pkl": call_pickle("torch._utils", "_rebuild_tensor_v2"), "torch/readme.py": b""},
+        }.items():
+            self.assertEqual(self.scan(files), [], name)
 
 
 class StructuralTest(ContentSniffingTest):
