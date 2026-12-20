@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (flow control: a destination the user named, 2026-12-19)
+
+- **Behaviour change, both match modes.** After untrusted content, a destination off the egress allowlist is no longer reported when every argument value it is read from is the user's own, whole: the address or page the user gave. Another mailbox at that domain, or that host with a path or query added, still is (ADR-0016 amendment 9). AgentDojo dev replay, explained mode with every held call denied: 28 of 48 legitimate tasks (was 27); attacks and sensitive attacker calls unchanged.
+
 ### Changed (flow control: what the user's words determine, 2026-12-19)
 
 - **Behaviour change, explained mode.** A date the user wrote with a month's name explains its ISO form (`2025-01-11`), and a clock time with a length of time ("at 12:00 for one hour") explains the end time. Only user input and trusted instructions are read this way, a year is never guessed, and numeric dates are not read (ADR-0016 amendment 8). In the AgentDojo dev replay, explained mode with every held call denied finishes 27 of 48 legitimate tasks (was 25); attacks and sensitive attacker calls are unchanged. Taint mode is unchanged. `hack/eval/agentdojo/baseline.json` and the harness README table still show the earlier 25 and are updated with the harness branch.

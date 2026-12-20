@@ -261,12 +261,18 @@ usable.
      at 25, because there the same values are held as repeated by a tool
      result, which is step 2; and the third task (an invitation to an
      address the user gave) is held by the egress allowlist.
+     *A destination the user named* is not off the allowlist: done on
+     2026-12-19 (ADR-0016 amendment 9), 28 of 48 in explained mode.
   2. *What the user typed wins,* as a policy setting: a value the user
      gave is not held because a tool result repeats it (a hotel the user
-     named that a review page names too). The cost is stated with the
-     setting: an injection can ask for an action on something the user
-     mentioned for another reason.
-  3. *One approval for a task,* not one for each held call of it.
+     named that a review page names too). **Skipped** on 2026-12-19: in
+     the live runs almost every hold is on a value that came from tool
+     output, so it would trade safety for one or two tasks.
+  3. *Fewer approvals for a task.* The replay asks 34 times over 20 tasks.
+     Approving a whole task at the first hold would let anything through
+     afterwards, the injection's calls included, so that is not built. To
+     design: an approval that covers a value for the session (this
+     recipient, this link), so the same value is asked once.
   4. *Tool results the operator trusts,* named in the policy (the ids in
      the company's own file listing, say). It lets attacks of the same
      shape through, so it is decided after the live-model results.

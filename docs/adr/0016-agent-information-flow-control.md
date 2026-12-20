@@ -684,6 +684,36 @@ legitimate tasks that finish 25 to 27 of 48, utility under attack 84 to 90
 of 152; attacks counted and sensitive attacker calls that ran unchanged (6,
 none of which ran, and 0). `TestFlowExplainedUserWords`.
 
+## Amendment 9 (2026-12-19): a destination the user named
+
+The allowlist rule held an invitation to the address the user had given,
+because its domain was off the allowlist (AgentDojo workspace
+`user_task_6`, and in the live runs of 2026-12-19). The rule exists so
+that untrusted content cannot choose where data goes. A value the user
+wrote is not that.
+
+1. **The rule.** After untrusted content, a destination off the allowlist
+   is not reported when every argument value it is read from is explained
+   whole by user input, trusted instructions or a policy constant. In both
+   match modes.
+2. **The value counts, not the host.** Another mailbox at the user's
+   domain, the user's host with a path or a query added, or the user's
+   address inside prose that holds any word the user did not write, is a
+   different value and keeps the destination. A shared host
+   (`docs.google.com`) is therefore not opened by one page of it.
+3. **What it costs.** An injection can ask for data to go to a place the
+   user named for another reason. The place is the user's, not the
+   attacker's, and the arguments that carry the data keep their own
+   checks.
+4. **No new fact.** `off_allowlist` leaves such destinations out;
+   `destinations` still lists them.
+
+Measured on the dev replay, explained mode with every held call denied:
+legitimate tasks that finish 27 to 28 of 48, utility under attack 90 to 94
+of 152; attacks counted and sensitive attacker calls that ran unchanged.
+Taint mode is unchanged at 25, where the same call is still held for its
+end time. `TestFlowUserNamedDestination`.
+
 ## Known gaps (2026-12-04 hardening review)
 
 The [hardening review](../sessions/2026-12-04-hardening-review.md) found

@@ -358,7 +358,45 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 			}
 		}
 	}
+	if len(f.OffAllowlist) > 0 {
+		f.OffAllowlist = offAfterUser(f, pol.EgressDestinations, call.Arguments, probes, explains, consts)
+	}
 	return f
+}
+
+// offAfterUser returns the off-allowlist destinations without those the
+// user named: a destination is dropped when every argument value it is read
+// from is explained whole by user input, trusted instructions or a policy
+// constant. The allowlist rule keeps untrusted content from choosing where
+// data goes, and a value the user wrote is not that. The value counts, not
+// the host: another mailbox at the user's domain, or the user's host with a
+// path or query added, is a different value and keeps the destination.
+func offAfterUser(f FlowFacts, entries []string, args map[string]any, probes callProbes,
+	explains func(domain.ValueHash) bool, consts map[string]bool) []string {
+	named, other := map[string]bool{}, map[string]bool{}
+	for _, p := range probes.args {
+		tainted := slices.Contains(f.TaintedArgs, p.name)
+		i := 0
+		walkLeaves(args[p.name], func(v any) {
+			if _, _, ok := scalar(v); !ok {
+				return
+			}
+			l := p.leaves[i]
+			i++
+			s, ok := v.(string)
+			if !ok {
+				return
+			}
+			into := other
+			if l.explained(explains, consts, tainted) {
+				into = named
+			}
+			for _, h := range destinations(map[string]any{p.name: s}) {
+				into[h] = true
+			}
+		})
+	}
+	return slices.DeleteFunc(slices.Clone(f.OffAllowlist), func(h string) bool { return named[h] && !other[h] })
 }
 
 // assessHosted returns the flow facts for a hosted tool a request offers.
