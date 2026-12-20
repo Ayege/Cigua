@@ -203,4 +203,5 @@ the file. The four misses of the fresh-file test of 2026-12-20 were of this
 kind: the scanner had no reader for `keras_metadata.pb` (it has one since).
 The README, the documentation home page and the strategy page no longer use
 the phrase; they say what is rated and name the scan's gap. Listing the files
-a scan did not read, with a finding that the gate can act on, is open work.
+a scan did not read, with a finding that the gate can act on, is open work
+(B673 in the [roadmap's feature backlog](../roadmap.md#feature-backlog)).
