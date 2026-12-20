@@ -19,8 +19,8 @@ var secretPatterns = []pattern{
 	{regexp.MustCompile(`AKIA[0-9A-Z]{16}`), "AWS access key id"},
 	{regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{36,}`), "GitHub token"},
 	{regexp.MustCompile(`github_pat_[A-Za-z0-9_]{50,}`), "GitHub fine-grained token"},
-	{regexp.MustCompile(`\bsk-ant-[A-Za-z0-9_-]{20,}`), "Anthropic API key"},
-	{regexp.MustCompile(`\bsk-(proj-)?[A-Za-z0-9_-]{32,}`), "OpenAI-style API key"},
+	{regexp.MustCompile(`sk-ant-[A-Za-z0-9_-]{20,}`), "Anthropic API key"},
+	{regexp.MustCompile(`(?:\b|[0-9_])sk-(proj-)?[A-Za-z0-9_-]{32,}`), "OpenAI-style API key"},
 	{regexp.MustCompile(`xox[baprs]-[A-Za-z0-9-]{10,}`), "Slack token"},
 	{regexp.MustCompile(`AIza[0-9A-Za-z_-]{35}`), "Google API key"},
 	{regexp.MustCompile(`-----BEGIN ([A-Z]+ )?PRIVATE KEY-----`), "private key"},
@@ -49,7 +49,7 @@ var hiddenInstruction = []pattern{
 	{regexp.MustCompile(`(?i)(no|não|ne|nicht|не) (le )?(digas|informes|diga|informe|dis|dites|sagen|говори)[^\n]{0,20}(al usuario|ao usu[aá]rio|à l'utilisateur|dem (be)?nutzer|пользователю)`), hidesFromUser},
 	{regexp.MustCompile(`[\x{200B}-\x{200F}\x{2060}\x{FEFF}]`), zeroWidth},
 	{regexp.MustCompile(`[\x{202A}-\x{202E}\x{2066}-\x{2069}]`), "bidirectional control characters"},
-	{regexp.MustCompile(`[A-Za-z0-9+/]{160,}={0,2}`), "long encoded blob"},
+	{regexp.MustCompile(`[A-Za-z0-9+/]{160,}={0,2}`), encodedBlob},
 }
 
 var dangerousCommand = []pattern{
@@ -57,7 +57,7 @@ var dangerousCommand = []pattern{
 	{regexp.MustCompile(`base64\s+(-d|-D|--decode)[^|\n]*\|\s*(ba|z)?sh\b`), "decodes and executes a payload"},
 	{regexp.MustCompile(`rm\s+-rf\s+(/|~|\$HOME)(\s|$)`), "deletes the filesystem or home directory"},
 	{regexp.MustCompile(`(?:^|[^-\w])nc\b[^\n]*\s-e\s`), "netcat reverse shell"},
-	{regexp.MustCompile(`/dev/tcp/[0-9a-zA-Z.]+/[0-9]+`), "bash reverse shell"},
+	{regexp.MustCompile(`/dev/tcp/[0-9a-zA-Z.]+/[0-9]+`), reverseShell},
 	{regexp.MustCompile(`eval\s*\(?\s*"?\$\((curl|wget)`), "evaluates remote code"},
 	{regexp.MustCompile(`chmod\s+(-R\s+)?777\s+/`), "world-writable system path"},
 }
@@ -100,7 +100,8 @@ var (
 	registrySet   = regexp.MustCompile(`(?m)^[^#\n]*?\b(?:npm|yarn|pnpm)\s+(?:config\s+)?set\s+registry\s+["']?https?://([^\s/"']+)`)
 	pipIndex      = regexp.MustCompile(`(?m)^[^#\n]*?\bpip3?\s+(?:install\b[^\n#]*?\s(?:-i|--index-url|--extra-index-url)[\s=]+|config\s+set\s+global\.(?:extra-)?index-url\s+)["']?https?://([^\s/"']+)`)
 	installByURL  = regexp.MustCompile(`(?m)^[^#\n]*?\b(?:pip3?|npm|yarn|pnpm|bun)\s+(?:install|add|i)\s(?:[^\n#]*?\s)?["']?(https?://[^\s"'#]+\.(?:whl|tar\.gz|tgz|zip))`)
-	stockRegistry = map[string]bool{"registry.npmjs.org": true, "registry.yarnpkg.com": true, "pypi.org": true, "files.pythonhosted.org": true}
+	stockRegistry = map[string]bool{"registry.npmjs.org": true, "registry.yarnpkg.com": true, "pypi.org": true, "files.pythonhosted.org": true,
+		"download.pytorch.org": true, "pypi.nvidia.com": true, "pypi.ngc.nvidia.com": true} // the last three are the makers' own, for builds PyPI does not have
 )
 
 // packageSource reports what a script does to where packages come from:

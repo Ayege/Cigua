@@ -124,7 +124,7 @@ func readsStore(b []byte) (loc []int, ordinary bool) {
 		}
 		return ordinary
 	})
-	return loc, ordinary
+	return loc, ordinary && loadsEnvOnly(b)
 }
 
 // scanInstructions checks AGENTS.md / CLAUDE.md / system prompts.

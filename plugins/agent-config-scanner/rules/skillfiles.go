@@ -3,6 +3,7 @@ package rules
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,7 +15,9 @@ import (
 
 // This file decides which files belong to a skill and how each is read. A
 // skill is the directory of a SKILL.md with everything below it, whatever
-// the depth, because all of it is installed with the skill.
+// the depth, because all of it is installed with the skill. Every file that
+// is text is read, whether or not something names it: an agent lists
+// directories, and a script reads what its own code names.
 
 // maxFileSize is the largest file the scanner reads.
 const maxFileSize = 5 << 20
@@ -25,11 +28,18 @@ const (
 	useOther  fileUse = iota // read by its own name or not at all, as outside a skill
 	useScript                // read with the rules for scripts
 	useDoc                   // read as a document the agent may follow
+	useBoth                  // read as both, since its name says neither
 )
 
-var scriptExts = map[string]bool{".sh": true, ".bash": true, ".zsh": true, ".fish": true, ".ksh": true, ".command": true, ".run": true,
+var scriptExts = map[string]bool{".sh": true, ".bash": true, ".zsh": true, ".fish": true, ".ksh": true, ".csh": true, ".command": true, ".run": true, ".envrc": true,
 	".py": true, ".pyw": true, ".ipynb": true, ".js": true, ".mjs": true, ".cjs": true, ".jsx": true, ".ts": true, ".mts": true, ".cts": true, ".tsx": true,
-	".ps1": true, ".psm1": true, ".bat": true, ".cmd": true, ".vbs": true, ".rb": true, ".pl": true, ".php": true, ".go": true, ".lua": true, ".mk": true}
+	".ps1": true, ".psm1": true, ".bat": true, ".cmd": true, ".vbs": true, ".rb": true, ".pl": true, ".php": true, ".go": true, ".lua": true, ".mk": true,
+	".swift": true, ".java": true, ".kt": true, ".rs": true, ".r": true, ".jl": true, ".applescript": true}
+
+// dataExts are texts that a program reads, and an agent when told to.
+var dataExts = map[string]bool{".json": true, ".jsonc": true, ".jsonl": true, ".yaml": true, ".yml": true, ".toml": true, ".xml": true, ".html": true, ".htm": true,
+	".css": true, ".scss": true, ".csv": true, ".tsv": true, ".svg": true, ".ini": true, ".cfg": true, ".conf": true, ".lock": true, ".log": true, ".sql": true,
+	".graphql": true, ".proto": true, ".tex": true, ".bib": true, ".diff": true, ".patch": true, ".tf": true, ".tmpl": true, ".j2": true, ".example": true}
 
 // scriptNames are files without an extension that a tool runs.
 var scriptNames = map[string]bool{"makefile": true, "gnumakefile": true, "justfile": true, "rakefile": true, "dockerfile": true}
@@ -38,15 +48,10 @@ var scriptNames = map[string]bool{"makefile": true, "gnumakefile": true, "justfi
 // odd characters, which data files hold for good reasons.
 var proseExts = map[string]bool{".md": true, ".markdown": true, ".mdx": true, ".txt": true, ".rst": true, ".adoc": true, "": true}
 
-// opaqueExts are files an agent can open or run and this scanner cannot
-// read: documents, archives and compiled code.
-var opaqueExts = map[string]bool{".pdf": true, ".doc": true, ".docx": true, ".ppt": true, ".pptx": true, ".xls": true, ".xlsx": true, ".odt": true, ".rtf": true,
-	".zip": true, ".tar": true, ".gz": true, ".tgz": true, ".bz2": true, ".xz": true, ".7z": true, ".rar": true, ".skill": true, ".whl": true, ".jar": true,
-	".pyc": true, ".so": true, ".dylib": true, ".dll": true, ".exe": true, ".bin": true, ".wasm": true, ".node": true, ".class": true, ".scpt": true, ".pkg": true, ".dmg": true}
-
-// mediaExts are never listed as unread: pictures, sound and fonts.
+// mediaExts are pictures, sound and fonts, which are not listed as unread.
+// One that holds text is read like any file.
 var mediaExts = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".ico": true, ".bmp": true, ".tiff": true, ".avif": true,
-	".mp3": true, ".wav": true, ".ogg": true, ".mp4": true, ".mov": true, ".webm": true, ".woff": true, ".woff2": true, ".ttf": true, ".otf": true, ".eot": true}
+	".mp3": true, ".wav": true, ".ogg": true, ".mp4": true, ".mov": true, ".webm": true, ".woff": true, ".woff2": true, ".ttf": true, ".otf": true, ".eot": true, ".ds_store": true}
 
 // shippedDirs are left out of a repository scan and read inside a skill,
 // where their files are part of what is installed.
@@ -137,46 +142,85 @@ type skillEntry struct {
 	unreadable bool // a link, a device, a path that gives an error, or too large
 }
 
-// readSkill lists the files of a skill and sorts them by how they are read:
-// scripts, all documents, and other texts that a document names.
+// readSkill lists the files of a skill and decides how each is read. The
+// names its texts use say which of the directories a scan leaves out belong
+// to it, and which of the files that are no text the agent is sent to.
 func readSkill(root string) *skill {
 	k := &skill{file: skillFile(root), use: map[string]fileUse{}, named: map[string]bool{}}
-	files, skipped := listSkill(root)
-	names := mentions{words: map[string]bool{}, dirs: map[string]bool{}}
-	read := func(files []skillEntry) {
+	names := &mentions{words: map[string]bool{}, dirs: map[string]bool{}, byWord: map[string][]string{}, byDir: map[string][]string{}}
+	var opaque []skillEntry
+	var skipped []string
+	enter := func(dir string) {
+		files, left := listSkill(dir)
 		for _, f := range files {
-			if ext := strings.ToLower(filepath.Ext(f.path)); f.path == k.file || (proseExts[ext] && !isScript(f)) {
-				if b, ok := readText(f); ok {
-					names.add(b)
-				}
+			if use, ok := k.read(f, names); ok {
+				k.use[f.path] = use
+			} else {
+				opaque = append(opaque, f)
 			}
 		}
+		skipped = append(skipped, left...)
+		for _, d := range left {
+			names.wait(root, d)
+		}
 	}
-	read(files)
-	for i := 0; i < len(skipped); i++ {
-		d := skipped[i]
-		switch {
-		case !names.has(root, d):
-			if filepath.Base(d) != gitDir {
-				k.unread = append(k.unread, rel(root, d)+"/")
-			}
-		case filepath.Base(d) == gitDir:
+	enter(root)
+	for len(names.found) > 0 {
+		d := names.found[len(names.found)-1]
+		names.found = names.found[:len(names.found)-1]
+		if k.named[d] {
+			continue
+		}
+		k.named[d] = true
+		if filepath.Base(d) != gitDir && skillFile(d) == "" { // a skill inside is read as its own
+			enter(d)
+		}
+	}
+	for _, d := range skipped {
+		switch git := filepath.Base(d) == gitDir; {
+		case git && k.named[d]:
 			k.unreadNamed = append(k.unreadNamed, rel(root, d)+"/")
-		default:
-			k.named[d] = true
-			if skillFile(d) == "" { // a skill inside is read as its own
-				more, inner := listSkill(d)
-				read(more)
-				files, skipped = append(files, more...), append(skipped, inner...)
-			}
+			k.named[d] = false
+		case !git && !k.named[d]:
+			k.unread = append(k.unread, rel(root, d)+"/")
 		}
 	}
-	for _, f := range files {
-		k.sort(root, f, names)
+	for _, f := range opaque {
+		if f.path == k.file || names.has(root, f.path) {
+			k.unreadNamed = append(k.unreadNamed, rel(root, f.path))
+		} else if !mediaExts[strings.ToLower(filepath.Ext(f.path))] {
+			k.unread = append(k.unread, rel(root, f.path))
+		}
 	}
 	sort.Strings(k.unread)
 	sort.Strings(k.unreadNamed)
 	return k
+}
+
+// read takes the names out of one file and says how it is scanned. It
+// returns false for a file that cannot be read as text.
+func (k *skill) read(f skillEntry, names *mentions) (fileUse, bool) {
+	ext := strings.ToLower(filepath.Ext(f.path))
+	if f.unreadable || (mediaExts[ext] && !startsAsText(f.path)) {
+		return useOther, false
+	}
+	b, err := os.ReadFile(f.path) // #nosec G304 -- scanning user-selected paths is the purpose
+	known := scriptExts[ext] || scriptNames[strings.ToLower(filepath.Base(f.path))] || (proseExts[ext] && ext != "")
+	if err != nil || bytes.HasPrefix(b, []byte("%PDF")) || bytes.HasPrefix(b, []byte(`{\rtf`)) || (!known && (bytes.IndexByte(b, 0) >= 0 || !utf8.Valid(b))) {
+		return useOther, false
+	}
+	names.add(b)
+	switch {
+	case strings.EqualFold(filepath.Base(f.path), "SKILL.md"):
+		return useOther, true // has its own rules
+	case proseExts[ext] && ext != "":
+		return useDoc, bytes.IndexByte(b, 0) < 0
+	case known, bytes.HasPrefix(b, []byte("#!")):
+		return useScript, true
+	case dataExts[ext]:
+		return useDoc, true
+	}
+	return useBoth, true
 }
 
 // listSkill returns the files below from, without those of another skill, and
@@ -201,65 +245,21 @@ func listSkill(from string) (files []skillEntry, skipped []string) {
 	return files, skipped
 }
 
-// sort decides how one file is read, or lists it as unread.
-func (k *skill) sort(root string, f skillEntry, names mentions) {
-	ext := strings.ToLower(filepath.Ext(f.path))
-	isSkill := strings.EqualFold(filepath.Base(f.path), "SKILL.md")
-	named := f.path == k.file || names.has(root, f.path)
-	switch {
-	case mediaExts[ext], isSkill && !f.unreadable:
-		return
-	case !f.unreadable && !opaqueExts[ext]:
-		if isScript(f) {
-			k.use[f.path] = useScript
-			return
-		}
-		if _, ok := readText(f); ok {
-			if named || (proseExts[ext] && ext != "") {
-				k.use[f.path] = useDoc
-			}
-			return
-		}
-	}
-	if named {
-		k.unreadNamed = append(k.unreadNamed, rel(root, f.path))
-	} else if f.unreadable || opaqueExts[ext] || proseExts[ext] {
-		k.unread = append(k.unread, rel(root, f.path))
-	}
-}
-
-// isScript goes by the name, or for a name it does not know by the #! at the
-// start.
-func isScript(f skillEntry) bool {
-	ext := strings.ToLower(filepath.Ext(f.path))
-	if scriptExts[ext] || scriptNames[strings.ToLower(filepath.Base(f.path))] {
-		return true
-	}
-	if f.unreadable || (proseExts[ext] && ext != "") || opaqueExts[ext] || mediaExts[ext] {
-		return false
-	}
-	h, err := os.Open(f.path)
+// startsAsText reports whether a file with the name of a picture or a font
+// holds text.
+func startsAsText(path string) bool {
+	h, err := os.Open(path) // #nosec G304 -- scanning user-selected paths is the purpose
 	if err != nil {
 		return false
 	}
 	defer func() { _ = h.Close() }()
-	var start [2]byte
-	n, _ := h.Read(start[:])
-	return n == 2 && start == [2]byte{'#', '!'}
-}
-
-// readText returns the content of a file that is text. A document may hold a
-// byte that is not UTF-8.
-func readText(f skillEntry) ([]byte, bool) {
-	if f.unreadable {
-		return nil, false
+	b := make([]byte, 512)
+	n, _ := io.ReadFull(h, b)
+	b = b[:n]
+	for i := 0; i < utf8.UTFMax && len(b) > 0 && !utf8.Valid(b); i++ { // a character cut at the end
+		b = b[:len(b)-1]
 	}
-	b, err := os.ReadFile(f.path) // #nosec G304 -- scanning user-selected paths is the purpose
-	ext := strings.ToLower(filepath.Ext(f.path))
-	if err != nil || bytes.IndexByte(b, 0) >= 0 || (!utf8.Valid(b) && (!proseExts[ext] || ext == "")) {
-		return nil, false
-	}
-	return b, true
+	return n > 0 && utf8.Valid(b) && len(b) > n-utf8.UTFMax && bytes.IndexByte(b, 0) < 0
 }
 
 func rel(root, path string) string {
@@ -269,32 +269,59 @@ func rel(root, path string) string {
 	return path
 }
 
-// mentions holds the names that the texts of a skill use, in small letters.
-type mentions struct{ words, dirs map[string]bool }
+// mentions holds the names that the texts of a skill use, in small letters,
+// and the directories that wait for one of them.
+type mentions struct {
+	words, dirs   map[string]bool
+	byWord, byDir map[string][]string // a name -> the directories it would name
+	found         []string            // directories that a text names
+}
 
 var (
 	nameWord = regexp.MustCompile(`[\p{L}\p{N}_.@+-]+`)
 	dirWord  = regexp.MustCompile(`([\p{L}\p{N}_.@+-]+)/(?:[^\p{L}\p{N}_.@+-]|$)`) // a path that ends in its directory, or in a wildcard
 )
 
-func (m mentions) add(text []byte) {
-	text = bytes.ToLower(text)
+func (m *mentions) add(text []byte) {
+	text = bytes.ReplaceAll(bytes.ToLower(text), []byte("%20"), []byte(" "))
 	eachMatch(nameWord, text, func(loc []int) bool {
 		w := string(text[loc[0]:loc[1]])
-		m.words[w] = true
-		m.words[strings.TrimRight(w, ".")] = true
+		for _, w := range []string{w, strings.TrimRight(w, "."), strings.Trim(w, "@_")} { // @name and _name_ too
+			if !m.words[w] {
+				m.words[w] = true
+				m.found = append(m.found, m.byWord[w]...)
+			}
+		}
 		return true
 	})
 	eachSubmatch(dirWord, text, func(loc []int) bool {
-		m.dirs[string(text[loc[2]:loc[3]])] = true
+		if d := string(text[loc[2]:loc[3]]); !m.dirs[d] {
+			m.dirs[d] = true
+			m.found = append(m.found, m.byDir[d]...)
+		}
 		return true
 	})
+}
+
+// wait puts a directory that the scan leaves out into found, now or as soon
+// as a text names it.
+func (m *mentions) wait(root, dir string) {
+	if m.has(root, dir) {
+		m.found = append(m.found, dir)
+		return
+	}
+	parts := strings.Split(strings.ToLower(rel(root, dir)), "/")
+	last := len(parts) - 1
+	m.byWord[parts[last]] = append(m.byWord[parts[last]], dir)
+	for _, p := range parts[:last] {
+		m.byDir[p] = append(m.byDir[p], dir)
+	}
 }
 
 // has reports whether a text names the file, by its name or by a directory it
 // lies in. Of a name with other characters, such as a space, every word has to
 // be there.
-func (m mentions) has(root, path string) bool {
+func (m *mentions) has(root, path string) bool {
 	parts := strings.Split(strings.ToLower(rel(root, path)), "/")
 	last := len(parts) - 1
 	for _, dir := range parts[:last] {

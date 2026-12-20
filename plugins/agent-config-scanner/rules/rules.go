@@ -145,6 +145,8 @@ func scanFile(path string, skills *skillSet) ([]Finding, error) {
 		out = mergeFindings(out, scanSkillScript(path, b))
 	case useDoc:
 		out = mergeFindings(out, scanSkillDoc(path, b))
+	case useBoth:
+		out = mergeFindings(mergeFindings(out, scanSkillScript(path, b)), scanSkillDoc(path, b))
 	}
 	return append(out, unread...), nil
 }
