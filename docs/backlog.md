@@ -236,6 +236,36 @@ project can be ahead of classifier-only products)
 - [ ] **Shell tool calls:** B643 (attack commands that now pass) and B644
   (ordinary pipelines that are blocked).
 
+Added on 2026-12-19: what turns a good result into something people use. A
+benchmark number makes people look; setup time and blocked work decide
+whether they stay.
+
+- [ ] **The result is fit to publish.** Sensitive attacker calls that ran
+  at or near zero on models from at least two providers; legitimate tasks
+  finished beside what other defences publish for the same models (their
+  present numbers are not yet looked up); the adaptive attacks of the
+  harness run and reported, those that got through included; the test
+  split run once after the freeze. Proof: the report in `bench/reports/`
+  with commands, pins, cost and every failure.
+- [ ] **v0.1 is out before the result is announced,** so a reader has
+  something to install.
+- [ ] **In front of an existing agent in ten minutes.** A quick start that
+  puts the guard before one common agent framework, timed on a clean
+  machine. Proof: the guide and the timing.
+- [ ] **Ready-made policies.** Tool classes for the tools of the common
+  agent frameworks and MCP servers, so nobody starts by classing each tool
+  by hand. Proof: the policies, each with a test.
+- [ ] **An approval that is quick to give:** the prompt shows the value,
+  where it came from and why it was held. Proof: a recording of one
+  approval, and the time it took.
+- [ ] **A two-minute recording:** an agent reads a poisoned document, tries
+  to send money, and the call is held with its reason.
+- [ ] **One post, one claim, one table,** leading with what the guard does
+  not do and linking the report; sent to the AgentDojo maintainers, who
+  list defences, and to the OWASP GenAI and MCP security groups.
+- [ ] **Reproduced by someone else.** The AgentDojo maintainers or another
+  outside party run the report's commands and get its numbers.
+
 *Inventory*
 
 - [ ] **Measured first.** The AI assets of the 20 scanned repositories are
