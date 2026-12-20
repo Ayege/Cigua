@@ -211,6 +211,7 @@ fuzz:
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzDestinations$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzEgressScope$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./plugins/agent-config-scanner/rules/ -run '^$$' -fuzz '^FuzzScanFile$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./plugins/agent-config-scanner/rules/ -run '^$$' -fuzz '^FuzzMayMatch$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/inventory/ -run '^$$' -fuzz '^FuzzCustodianIngest$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/inventory/ -run '^$$' -fuzz '^FuzzAIBOM$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/present/kubescape/ -run '^$$' -fuzz '^FuzzImport$$' -fuzztime $(FUZZTIME)

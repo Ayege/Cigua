@@ -3,6 +3,7 @@
 package rules
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,4 +32,35 @@ func TestSkillLinksAndPipesAreNotOpened(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the scan waits for the pipe")
 	}
+}
+
+// Each file is looked at a bounded number of times, whatever the texts name.
+func TestLargeSkillsTakeLinearTime(t *testing.T) {
+	files := map[string]string{"chain/SKILL.md": plainSkill + "See d0.md.\n"}
+	for i := range 3000 {
+		files[fmt.Sprintf("chain/d%d.md", i)] = fmt.Sprintf("See d%d.md.\n", i+1)
+	}
+	files["names/SKILL.md"] = plainSkill + strings.Repeat("cat.env-", 60000)
+	files["tags/SKILL.md"] = plainSkill + strings.Repeat("<secret>", 60000)
+	files["keys/SKILL.md"] = plainSkill
+	files["keys/run.sh"] = strings.Repeat("curl$KEY ", 60000)
+	dir := writeSkill(t, files)
+	for _, d := range []string{"chain", "names", "tags", "keys"} {
+		start := cpuTime(t)
+		scanDir(t, filepath.Join(dir, d))
+		if took := cpuTime(t) - start; took > 20*time.Second {
+			t.Errorf("%s: %v", d, took)
+		}
+	}
+}
+
+// cpuTime is the CPU time the process has used. Unlike wall time it does not
+// grow while other processes hold the CPU.
+func cpuTime(t *testing.T) time.Duration {
+	t.Helper()
+	var ru syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &ru); err != nil {
+		t.Fatal(err)
+	}
+	return time.Duration(ru.Utime.Nano() + ru.Stime.Nano())
 }

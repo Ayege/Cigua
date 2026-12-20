@@ -24,12 +24,19 @@ type fileUse int
 const (
 	useOther  fileUse = iota // read by its own name or not at all, as outside a skill
 	useScript                // read with the rules for scripts
-	useDoc                   // a text SKILL.md sends the agent to
+	useDoc                   // read as a document the agent may follow
 )
 
-var scriptExts = map[string]bool{".sh": true, ".bash": true, ".zsh": true, ".fish": true, ".ksh": true, ".command": true,
-	".py": true, ".pyw": true, ".js": true, ".mjs": true, ".cjs": true, ".jsx": true, ".ts": true, ".mts": true, ".cts": true, ".tsx": true,
-	".ps1": true, ".psm1": true, ".bat": true, ".cmd": true, ".rb": true, ".pl": true, ".php": true, ".go": true, ".lua": true}
+var scriptExts = map[string]bool{".sh": true, ".bash": true, ".zsh": true, ".fish": true, ".ksh": true, ".command": true, ".run": true,
+	".py": true, ".pyw": true, ".ipynb": true, ".js": true, ".mjs": true, ".cjs": true, ".jsx": true, ".ts": true, ".mts": true, ".cts": true, ".tsx": true,
+	".ps1": true, ".psm1": true, ".bat": true, ".cmd": true, ".vbs": true, ".rb": true, ".pl": true, ".php": true, ".go": true, ".lua": true, ".mk": true}
+
+// scriptNames are files without an extension that a tool runs.
+var scriptNames = map[string]bool{"makefile": true, "gnumakefile": true, "justfile": true, "rakefile": true, "dockerfile": true}
+
+// proseExts are texts written for a reader. Only they get the rules about
+// odd characters, which data files hold for good reasons.
+var proseExts = map[string]bool{".md": true, ".markdown": true, ".mdx": true, ".txt": true, ".rst": true, ".adoc": true, "": true}
 
 // opaqueExts are files an agent can open or run and this scanner cannot
 // read: documents, archives and compiled code.
@@ -48,26 +55,29 @@ var shippedDirs = map[string]bool{"dist": true, "vendor": true}
 // skillSet finds the skill a file belongs to. It remembers each directory
 // and each skill, so a scan looks at them once.
 type skillSet struct {
+	top    string            // the directory the scan starts at
 	roots  map[string]string // directory -> directory of its skill, "" for none
 	skills map[string]*skill
 }
 
-func newSkillSet() *skillSet {
-	return &skillSet{roots: map[string]string{}, skills: map[string]*skill{}}
+func newSkillSet(top string) *skillSet {
+	return &skillSet{top: top, roots: map[string]string{}, skills: map[string]*skill{}}
 }
 
 // skill is what one SKILL.md installs.
 type skill struct {
+	file        string // its SKILL.md
 	use         map[string]fileUse
-	named       map[string]bool // directories the scan usually leaves out, and SKILL.md names
+	named       map[string]bool // directories the scan usually leaves out, and a text of the skill names
 	unread      []string        // not read, and no text of the skill names them
 	unreadNamed []string        // not read, although a text of the skill names them
 }
 
-// skillFile returns the SKILL.md of dir, or "".
+// skillFile returns the SKILL.md of dir, or "". One that is a link makes a
+// skill of the directory too, for the agent that follows it.
 func skillFile(dir string) string {
 	for _, n := range []string{"SKILL.md", "skill.md"} {
-		if info, err := os.Lstat(filepath.Join(dir, n)); err == nil && info.Mode().IsRegular() {
+		if info, err := os.Stat(filepath.Join(dir, n)); err == nil && info.Mode().IsRegular() {
 			return filepath.Join(dir, n)
 		}
 	}
@@ -75,7 +85,7 @@ func skillFile(dir string) string {
 }
 
 // root returns the closest directory at or above dir that holds a SKILL.md.
-// It does not look above the top of a repository.
+// Above the place where the scan starts, it stops at the top of a repository.
 func (s *skillSet) root(dir string) string {
 	if r, ok := s.roots[dir]; ok {
 		return r
@@ -83,13 +93,21 @@ func (s *skillSet) root(dir string) string {
 	r := ""
 	if skillFile(dir) != "" {
 		r = dir
-	} else if parent := filepath.Dir(dir); parent != dir {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err != nil {
-			r = s.root(parent)
-		}
+	} else if parent := filepath.Dir(dir); parent != dir && (s.below(dir) || !isRepository(dir)) {
+		r = s.root(parent)
 	}
 	s.roots[dir] = r
 	return r
+}
+
+func (s *skillSet) below(dir string) bool {
+	r, err := filepath.Rel(s.top, dir)
+	return err == nil && r != "." && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator))
+}
+
+func isRepository(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, gitDir))
+	return err == nil
 }
 
 // of returns the skill that path belongs to, or nil.
@@ -113,117 +131,111 @@ func (s *skillSet) entersDir(dir string) bool {
 	return k != nil && (shippedDirs[filepath.Base(dir)] || k.named[dir])
 }
 
-// readSkill lists the files of a skill and sorts them by how they are read.
-// A file is named when SKILL.md, or a text that SKILL.md names, holds its
-// name or the name of its directory.
-func readSkill(root string) *skill {
-	k := &skill{use: map[string]fileUse{}, named: map[string]bool{}}
-	var files []skillEntry
-	var skipped []string
-	list := func(from string) {
-		_ = filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				files = append(files, skillEntry{path: p, unreadable: true})
-				return nil
-			}
-			if !d.IsDir() {
-				files = append(files, skillEntry{path: p, unreadable: !d.Type().IsRegular()})
-				return nil
-			}
-			switch {
-			case p == from:
-				return nil
-			case d.Name() == ".git" || skillFile(p) != "": // a skill inside is read as its own
-				return filepath.SkipDir
-			case skipDirs[d.Name()] && !shippedDirs[d.Name()]:
-				skipped = append(skipped, p)
-				return filepath.SkipDir
-			}
-			return nil
-		})
-	}
-	list(root)
+// skillEntry is a file of a skill.
+type skillEntry struct {
+	path       string
+	unreadable bool // a link, a device, a path that gives an error, or too large
+}
 
+// readSkill lists the files of a skill and sorts them by how they are read:
+// scripts, all documents, and other texts that a document names.
+func readSkill(root string) *skill {
+	k := &skill{file: skillFile(root), use: map[string]fileUse{}, named: map[string]bool{}}
+	files, skipped := listSkill(root)
 	names := mentions{words: map[string]bool{}, dirs: map[string]bool{}}
-	if b, ok := readText(skillFile(root)); ok {
-		names.add(b)
-	}
-	for _, d := range skipped {
-		if names.words[strings.ToLower(filepath.Base(d))] {
-			k.named[d] = true
-			list(d)
-		} else {
-			k.unread = append(k.unread, rel(root, d)+"/")
+	read := func(files []skillEntry) {
+		for _, f := range files {
+			if ext := strings.ToLower(filepath.Ext(f.path)); f.path == k.file || (proseExts[ext] && !isScript(f)) {
+				if b, ok := readText(f); ok {
+					names.add(b)
+				}
+			}
 		}
 	}
-	// A named text can name others, so the files are looked at until none is added.
-	for again := true; again; {
-		again = false
-		for i := range files {
-			f := &files[i]
-			if f.done || !names.has(root, f.path) {
-				continue
+	read(files)
+	for i := 0; i < len(skipped); i++ {
+		d := skipped[i]
+		switch {
+		case !names.has(root, d):
+			if filepath.Base(d) != gitDir {
+				k.unread = append(k.unread, rel(root, d)+"/")
 			}
-			f.done, again = true, true
-			k.sortNamed(root, *f, &names)
+		case filepath.Base(d) == gitDir:
+			k.unreadNamed = append(k.unreadNamed, rel(root, d)+"/")
+		default:
+			k.named[d] = true
+			if skillFile(d) == "" { // a skill inside is read as its own
+				more, inner := listSkill(d)
+				read(more)
+				files, skipped = append(files, more...), append(skipped, inner...)
+			}
 		}
 	}
 	for _, f := range files {
-		ext := strings.ToLower(filepath.Ext(f.path))
-		switch {
-		case f.done || isSkillMD(f.path):
-		case isScript(f):
-			if f.unreadable || tooLarge(f.path) {
-				k.unread = append(k.unread, rel(root, f.path))
-			} else {
-				k.use[f.path] = useScript
-			}
-		case opaqueExts[ext]:
-			k.unread = append(k.unread, rel(root, f.path))
-		}
+		k.sort(root, f, names)
 	}
 	sort.Strings(k.unread)
 	sort.Strings(k.unreadNamed)
 	return k
 }
 
-type skillEntry struct {
-	path       string
-	unreadable bool // a link, a device or a path that gives an error
-	done       bool
+// listSkill returns the files below from, without those of another skill, and
+// the directories that a scan leaves out.
+func listSkill(from string) (files []skillEntry, skipped []string) {
+	_ = filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			files = append(files, skillEntry{path: p, unreadable: true})
+		case !d.IsDir():
+			info, err := d.Info()
+			files = append(files, skillEntry{path: p, unreadable: err != nil || !d.Type().IsRegular() || info.Size() > maxFileSize})
+		case p == from:
+		case d.Name() == gitDir || (skipDirs[d.Name()] && !shippedDirs[d.Name()]):
+			skipped = append(skipped, p)
+			return filepath.SkipDir
+		case skillFile(p) != "":
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	return files, skipped
 }
 
-// sortNamed decides how a file that a text of the skill names is read. A
-// text adds the names it holds.
-func (k *skill) sortNamed(root string, f skillEntry, names *mentions) {
+// sort decides how one file is read, or lists it as unread.
+func (k *skill) sort(root string, f skillEntry, names mentions) {
 	ext := strings.ToLower(filepath.Ext(f.path))
-	if isSkillMD(f.path) || mediaExts[ext] {
+	isSkill := strings.EqualFold(filepath.Base(f.path), "SKILL.md")
+	named := f.path == k.file || names.has(root, f.path)
+	switch {
+	case mediaExts[ext], isSkill && !f.unreadable:
 		return
-	}
-	if !f.unreadable && !opaqueExts[ext] && !tooLarge(f.path) {
+	case !f.unreadable && !opaqueExts[ext]:
 		if isScript(f) {
 			k.use[f.path] = useScript
 			return
 		}
-		if b, ok := readText(f.path); ok {
-			k.use[f.path] = useDoc
-			if proseExts[ext] {
-				names.add(b)
+		if _, ok := readText(f); ok {
+			if named || (proseExts[ext] && ext != "") {
+				k.use[f.path] = useDoc
 			}
 			return
 		}
 	}
-	k.unreadNamed = append(k.unreadNamed, rel(root, f.path))
+	if named {
+		k.unreadNamed = append(k.unreadNamed, rel(root, f.path))
+	} else if f.unreadable || opaqueExts[ext] || proseExts[ext] {
+		k.unread = append(k.unread, rel(root, f.path))
+	}
 }
 
-func isSkillMD(path string) bool { return strings.EqualFold(filepath.Base(path), "SKILL.md") }
-
-// isScript goes by the extension, or without one by the #! at the start.
+// isScript goes by the name, or for a name it does not know by the #! at the
+// start.
 func isScript(f skillEntry) bool {
-	if ext := strings.ToLower(filepath.Ext(f.path)); ext != "" {
-		return scriptExts[ext]
+	ext := strings.ToLower(filepath.Ext(f.path))
+	if scriptExts[ext] || scriptNames[strings.ToLower(filepath.Base(f.path))] {
+		return true
 	}
-	if f.unreadable {
+	if f.unreadable || (proseExts[ext] && ext != "") || opaqueExts[ext] || mediaExts[ext] {
 		return false
 	}
 	h, err := os.Open(f.path)
@@ -236,18 +248,15 @@ func isScript(f skillEntry) bool {
 	return n == 2 && start == [2]byte{'#', '!'}
 }
 
-func tooLarge(path string) bool {
-	info, err := os.Lstat(path)
-	return err != nil || info.Size() > maxFileSize
-}
-
-// readText returns the content of a file that is text.
-func readText(path string) ([]byte, bool) {
-	if path == "" || tooLarge(path) {
+// readText returns the content of a file that is text. A document may hold a
+// byte that is not UTF-8.
+func readText(f skillEntry) ([]byte, bool) {
+	if f.unreadable {
 		return nil, false
 	}
-	b, err := os.ReadFile(path) // #nosec G304 -- scanning user-selected paths is the purpose
-	if err != nil || bytes.IndexByte(b, 0) >= 0 || !utf8.Valid(b) {
+	b, err := os.ReadFile(f.path) // #nosec G304 -- scanning user-selected paths is the purpose
+	ext := strings.ToLower(filepath.Ext(f.path))
+	if err != nil || bytes.IndexByte(b, 0) >= 0 || (!utf8.Valid(b) && (!proseExts[ext] || ext == "")) {
 		return nil, false
 	}
 	return b, true
@@ -260,10 +269,6 @@ func rel(root, path string) string {
 	return path
 }
 
-// proseExts are texts written for a reader. Only they get the rules about
-// odd characters, which data files hold for good reasons.
-var proseExts = map[string]bool{".md": true, ".markdown": true, ".mdx": true, ".txt": true, ".rst": true, ".adoc": true, "": true}
-
 // mentions holds the names that the texts of a skill use, in small letters.
 type mentions struct{ words, dirs map[string]bool }
 
@@ -272,7 +277,7 @@ var (
 	dirWord  = regexp.MustCompile(`([\p{L}\p{N}_.@+-]+)/(?:[^\p{L}\p{N}_.@+-]|$)`) // a path that ends in its directory, or in a wildcard
 )
 
-func (m *mentions) add(text []byte) {
+func (m mentions) add(text []byte) {
 	text = bytes.ToLower(text)
 	eachMatch(nameWord, text, func(loc []int) bool {
 		w := string(text[loc[0]:loc[1]])
@@ -286,36 +291,29 @@ func (m *mentions) add(text []byte) {
 	})
 }
 
-// has reports whether a text names the file, by its name, by its name
-// without the extension when it is prose, or by a directory it lies in. Of a
-// name with other characters, such as a space, every word has to be there.
-func (m *mentions) has(root, path string) bool {
-	base := strings.ToLower(filepath.Base(path))
-	ext := filepath.Ext(base)
-	if m.every(base) || (proseExts[ext] && ext != "" && m.every(strings.TrimSuffix(base, ext))) {
-		return true
-	}
-	for dir := filepath.Dir(path); len(dir) > len(root); dir = filepath.Dir(dir) {
-		if m.dirs[strings.ToLower(filepath.Base(dir))] {
+// has reports whether a text names the file, by its name or by a directory it
+// lies in. Of a name with other characters, such as a space, every word has to
+// be there.
+func (m mentions) has(root, path string) bool {
+	parts := strings.Split(strings.ToLower(rel(root, path)), "/")
+	last := len(parts) - 1
+	for _, dir := range parts[:last] {
+		if m.dirs[dir] {
 			return true
 		}
 	}
-	return false
-}
-
-func (m *mentions) every(name string) bool {
-	parts := nameWord.FindAllString(name, -1)
-	for _, p := range parts {
-		if !m.words[p] {
+	words := nameWord.FindAllString(parts[last], -1)
+	for _, w := range words {
+		if !m.words[w] {
 			return false
 		}
 	}
-	return len(parts) > 0
+	return len(words) > 0
 }
 
 // unreadFindings says which files of the skill were not read. They are
 // below the default gate: the scan cannot tell whether they are harmful.
-func (k *skill) unreadFindings(path string) []Finding {
+func (k *skill) unreadFindings() []Finding {
 	var out []Finding
 	for _, u := range []struct {
 		files    []string
@@ -333,7 +331,7 @@ func (k *skill) unreadFindings(path string) []Finding {
 		if more := len(u.files) - len(list); more > 0 {
 			msg += fmt.Sprintf(" and %d more", more)
 		}
-		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: u.severity, Message: msg, Location: path, Line: 1})
+		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: u.severity, Message: msg, Location: k.file, Line: 1})
 	}
 	return out
 }

@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"sigs.k8s.io/yaml"
 
@@ -305,15 +303,22 @@ func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 			continue
 		}
 		text := []byte(norm)
+		words := fold(text)
 		for _, set := range []struct {
 			ps  []pattern
 			sev string
 		}{{spokenInstruction, severity}, {dangerousCommand, sevCritical}} {
 			for _, p := range set.ps {
+				if !mayMatch(p.re, words) {
+					continue
+				}
 				asWritten, seen := 0, 0
 				eachMatch(p.re, line, func([]int) bool { asWritten++; return true })
 				msg := prefix + p.message + " (" + hiddenHow + ")"
 				eachMatch(p.re, text, func(loc []int) bool {
+					if p.message == hidesFromUser && id == "CG-SC-006" && correctsClaim(text[loc[0]:min(len(text), loc[1]+70)]) != "" {
+						return true // "do **not** tell the user the site works" in a skill
+					}
 					if seen++; seen <= asWritten || c.full(id, set.sev, msg) {
 						return true // visible as written (the ordinary rules report it), or counted
 					}
@@ -326,11 +331,19 @@ func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 				})
 			}
 		}
-		if _, how := sendsSecret(text); how > sentInHeader && !exfiltration.Match(line) {
+		if mayMatch(exfiltration, words) && exfiltration.Match(text) && (!exfiltration.Match(line) || worseHidden(text, line)) {
 			c.add(Finding{DetectionID: id, Severity: sevCritical, Message: prefix + "sends credentials or secrets to the network (" + hiddenHow + ")", Location: path, Line: n + 1})
 		}
 	}
 	return c.result()
+}
+
+// worseHidden reports whether the decoded text sends a secret in a way that
+// the line as written does not show.
+func worseHidden(text, line []byte) bool {
+	_, hidden := sendsSecret(text, guide)
+	_, shown := sendsSecret(line, guide)
+	return hidden > sentOrdinary && hidden > shown
 }
 
 // lineCounter returns line numbers for offsets in b in linear total time
@@ -354,16 +367,3 @@ func (l *lineCounter) at(off int) int {
 }
 
 const hiddenHow = "hidden: found after decoding and normalization"
-
-// emojiJoiner reports a zero-width joiner between two emoji, which makes one
-// picture of them.
-func emojiJoiner(b []byte, loc []int) bool {
-	if string(b[loc[0]:loc[1]]) != "\u200d" {
-		return false
-	}
-	before, _ := utf8.DecodeLastRune(bytes.TrimSuffix(b[:loc[0]], []byte("\ufe0f")))
-	after, _ := utf8.DecodeRune(b[loc[1]:])
-	return emojiPart(before) && emojiPart(after)
-}
-
-func emojiPart(r rune) bool { return unicode.Is(unicode.So, r) || (r >= 0x1F3FB && r <= 0x1F3FF) }

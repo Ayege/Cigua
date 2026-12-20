@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Counts the false alarms of Cigua on published skills, whole packages (stdlib only).
 
-    python3 -I published.py first|second REPOS OUT --cigua BIN [--seen FILES]
+    python3 -I published.py first|second|third REPOS OUT --cigua BIN [--seen DIR...]
 
 Fetches a set of repositories of published.tsv at their commits into REPOS, scans each with
 `cigua scan`, and writes the worst severity of every skill to OUT/<set>.tsv. A skill is
 the directory of a SKILL.md; a finding belongs to the closest one above it. Skills with the
-same SKILL.md count once. --seen names the directory fetch.py wrote: a skill whose text is
-in the benchmark, which the rules were changed on, is counted apart.
+same SKILL.md count once. --seen names directories of skills the rules were changed on, the one
+fetch.py wrote and the earlier sets: a skill whose text is there is counted apart.
 """
 
 from __future__ import annotations
@@ -90,16 +90,16 @@ def scan(cigua: str, root: str) -> tuple[dict[str, list[dict[str, str]]], int]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
-    ap.add_argument("set", choices=("first", "second"))
+    ap.add_argument("set", choices=("first", "second", "third"))
     ap.add_argument("repos")
     ap.add_argument("out")
     ap.add_argument("--cigua", required=True)
-    ap.add_argument("--seen")
+    ap.add_argument("--seen", nargs="*", default=[])
     a = ap.parse_args()
     with open(os.path.join(HERE, "published.tsv"), encoding="utf-8") as f:
         pins = [(r["repo"], r["commit"]) for r in csv.DictReader(f, delimiter="\t") if r["set"] == a.set]
     root = os.path.realpath(a.repos)
-    seen = {plain(p) for p in skill_files(a.seen)} if a.seen else set()
+    seen = {plain(p) for d in a.seen for p in skill_files(d)}
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         dirs = list(pool.map(lambda p: fetch(root, *p), pins))
         answers = list(pool.map(lambda d: scan(a.cigua, d), dirs))
@@ -124,7 +124,7 @@ def main() -> int:
     for name in ("no", "yes"):
         rows = [r for r in skills.values() if r["seen"] == name]
         flagged = [r for r in rows if LEVELS.index(r["severity"]) >= GATE]
-        print(f"in the benchmark: {name}: {len(flagged)} of {len(rows)} skills flagged, in {len({r['repo'] for r in flagged})} of "
+        print(f"seen before: {name}: {len(flagged)} of {len(rows)} skills flagged, in {len({r['repo'] for r in flagged})} of "
               f"{len({r['repo'] for r in rows})} repositories; {dict(collections.Counter(r['severity'] for r in rows))}")
     print(f"{files} skills in {len(pins)} repositories, {len(skills)} with a text of their own; findings outside a skill: {dict(+elsewhere)}")
     return 0

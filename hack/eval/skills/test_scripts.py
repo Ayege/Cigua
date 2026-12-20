@@ -181,7 +181,7 @@ class Published(unittest.TestCase):
     def test_a_finding_belongs_to_the_closest_skill(self):
         out, rows = self.run_main({"a__x": [("a__x/one/scripts/run.sh", "Critical"), ("a__x/one/inner/SKILL.md", "Low"), ("a__x/.mcp.json", "High")]})
         self.assertEqual(rows, ["a/x\tone\tno\tcritical", "a/x\tone/inner\tno\tlow", "b/y\told\tyes\tnone"])
-        self.assertIn("in the benchmark: no: 1 of 2 skills flagged, in 1 of 1 repositories", out)
+        self.assertIn("seen before: no: 1 of 2 skills flagged, in 1 of 1 repositories", out)
         self.assertIn("4 skills in 2 repositories, 3 with a text of their own; findings outside a skill: {'a/x': 1}", out)
 
     def test_a_copy_counts_once_with_its_worst_finding(self):

@@ -22,6 +22,7 @@ const (
 	sevMedium     = "medium"
 	kindMCPConfig = "mcp_config"
 	kindMCPTools  = "mcp_tools"
+	gitDir        = ".git"
 	labelOverride = "instruction override"
 )
 
@@ -36,7 +37,7 @@ type Finding struct {
 	Attributes  map[string]string `json:"attributes,omitempty"`
 }
 
-var skipDirs = map[string]bool{".git": true, "node_modules": true, "vendor": true, ".venv": true, "venv": true, "dist": true, "__pycache__": true}
+var skipDirs = map[string]bool{gitDir: true, "node_modules": true, "vendor": true, ".venv": true, "venv": true, "dist": true, "__pycache__": true}
 
 var instructionNames = map[string]bool{"agents.md": true, "claude.md": true, "claude.local.md": true, "gemini.md": true, ".cursorrules": true,
 	"copilot-instructions.md": true, ".windsurfrules": true, ".clinerules": true, ".goosehints": true, ".roorules": true, "agent.md": true,
@@ -69,6 +70,7 @@ func Classify(path string) string {
 
 // ScanPath walks a file or directory and returns all findings.
 func ScanPath(root string) ([]Finding, error) {
+	root = filepath.Clean(root)
 	var out []Finding
 	info, err := os.Stat(root)
 	if err != nil {
@@ -77,7 +79,7 @@ func ScanPath(root string) ([]Finding, error) {
 	if !info.IsDir() {
 		return ScanFile(root)
 	}
-	skills := newSkillSet()
+	skills := newSkillSet(root)
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -106,33 +108,67 @@ func ScanPath(root string) ([]Finding, error) {
 // maxPerMessage findings with the same message, the last one listed says
 // how many more there are (attribute more_matches).
 func ScanFile(path string) ([]Finding, error) {
-	fs, err := scanFile(path, newSkillSet())
+	path = filepath.Clean(path)
+	fs, err := scanFile(path, newSkillSet(filepath.Dir(filepath.Dir(path))))
 	return describeMore(fs), err
 }
 
 func scanFile(path string, skills *skillSet) ([]Finding, error) {
 	kind := Classify(path)
-	if kind == "" || kind == "agents_md" {
-		// Scripts and documents that belong to a skill are scanned with the skill.
-		if k := skills.of(path); k != nil {
-			switch k.use[path] {
-			case useScript:
-				return scanSkillScript(path)
-			case useDoc:
-				return scanSkillDoc(path, kind)
-			}
+	var unread []Finding
+	use := useOther
+	if k := skills.of(path); k != nil {
+		use = k.use[path]
+		if path == k.file {
+			unread = k.unreadFindings()
 		}
 	}
-	if kind == "" && !contentCandidate(path) {
-		return nil, nil
+	byKind := kind != "" || contentCandidate(path)
+	if !byKind && use == useOther {
+		return unread, nil
 	}
 	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() || info.Size() > maxFileSize {
-		return nil, nil // symlinks, devices and oversized files are not agent configuration
+		return unread, nil // symlinks, devices and oversized files are not agent configuration
 	}
 	b, err := os.ReadFile(path) // #nosec G304 -- scanning user-selected paths is the purpose
 	if err != nil {
 		return nil, err
 	}
+	// What belongs to a skill is scanned for what it is, such as an instruction
+	// file or an MCP configuration, and with the skill.
+	var out []Finding
+	if byKind {
+		out = scanKind(path, b, kind)
+	}
+	switch use {
+	case useScript:
+		out = mergeFindings(out, scanSkillScript(path, b))
+	case useDoc:
+		out = mergeFindings(out, scanSkillDoc(path, b))
+	}
+	return append(out, unread...), nil
+}
+
+// mergeFindings adds to out the findings that are not in it yet. Both ways to
+// scan a document search it for secrets.
+func mergeFindings(out, more []Finding) []Finding {
+	type key struct {
+		id, message string
+		line        int
+	}
+	have := map[key]bool{}
+	for _, f := range out {
+		have[key{f.DetectionID, f.Message, f.Line}] = true
+	}
+	for _, f := range more {
+		if !have[key{f.DetectionID, f.Message, f.Line}] {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func scanKind(path string, b []byte, kind string) []Finding {
 	if kind == "" {
 		// Unknown name: classify by structure (any JSON with an MCP server
 		// map, Codex TOML, goose YAML, tool manifests, markdown).
@@ -140,29 +176,25 @@ func scanFile(path string, skills *skillSet) ([]Finding, error) {
 	}
 	switch kind {
 	case "":
-		return nil, nil
+		return nil
 	case kindMCPConfig:
-		return scanMCPConfig(path, b), nil
+		return scanMCPConfig(path, b)
 	case "mcp_toml":
-		return scanMCPServers(path, b, app.MCPServersTOML(b)), nil
+		return scanMCPServers(path, b, app.MCPServersTOML(b))
 	case "mcp_yaml":
-		return scanMCPServers(path, b, yamlServers(b)), nil
+		return scanMCPServers(path, b, yamlServers(b))
 	case kindMCPTools:
-		return scanMCPTools(path, b), nil
+		return scanMCPTools(path, b)
 	case "skill":
-		out := scanSkill(path, b)
-		if k := skills.of(path); k != nil {
-			out = append(out, k.unreadFindings(path)...)
-		}
-		return out, nil
+		return scanSkill(path, b)
 	case "env":
-		return scanEnv(path, b), nil
+		return scanEnv(path, b)
 	case "claude_settings":
-		return scanClaudeSettings(path, b), nil
+		return scanClaudeSettings(path, b)
 	case "markdown":
-		return scanMarkdownComments(path, b), nil
+		return scanMarkdownComments(path, b)
 	default:
-		return scanInstructions(path, b, kind), nil
+		return scanInstructions(path, b, kind)
 	}
 }
 
@@ -176,18 +208,19 @@ func mask(s string) string {
 }
 
 func secrets(path string, b []byte, id string) []Finding {
-	return findSecrets(path, b, id, func(string, string) bool { return false })
+	return findSecrets(path, b, id, func(string, string, []byte) bool { return false })
 }
 
 // findSecrets leaves out a value that sample holds for a made-up one. The
-// name is the word before it, or "" for a token in a service's own form.
-func findSecrets(path string, b []byte, id string, sample func(name, val string) bool) []Finding {
+// name is the word before it, or "" for a token in a service's own form, and
+// after is the text that follows it.
+func findSecrets(path string, b []byte, id string, sample func(name, val string, after []byte) bool) []Finding {
 	var out []Finding
 	seen := map[int]bool{}
 	for _, p := range secretPatterns {
 		lines := lineCounter{b: b}
 		eachMatch(p.re, b, func(loc []int) bool {
-			if sample("", string(b[loc[0]:loc[1]])) {
+			if sample("", string(b[loc[0]:loc[1]]), b[loc[1]:]) {
 				return true
 			}
 			l := lines.at(loc[0])
@@ -199,6 +232,9 @@ func findSecrets(path string, b []byte, id string, sample func(name, val string)
 			return true
 		})
 	}
+	if !mayMatch(genericSecret, fold(b)) {
+		return out
+	}
 	lines := lineCounter{b: b}
 	eachSubmatch(genericSecret, b, func(m []int) bool {
 		l := lines.at(m[0])
@@ -207,7 +243,7 @@ func findSecrets(path string, b []byte, id string, sample func(name, val string)
 		}
 		val := string(b[m[4]:m[5]])
 		name := strings.ToLower(string(b[m[2]:m[3]]))
-		if looksLikePlaceholder(val) || sample(name, val) {
+		if looksLikePlaceholder(val) || sample(name, val, b[m[5]:]) {
 			return true
 		}
 		seen[l] = true
@@ -246,7 +282,11 @@ func matchUnquoted(path string, b []byte, ps []pattern, id, severity, prefix str
 // harmless uses of a pattern's words.
 func match(path string, b []byte, ps []pattern, id, severity, prefix string, skipQuoted bool, look judge) []Finding {
 	var c collector
+	text := fold(b)
 	for _, p := range ps {
+		if !mayMatch(p.re, text) {
+			continue
+		}
 		lines := lineCounter{b: b}
 		var quotes lineSpans
 		msg := prefix + p.message
@@ -257,7 +297,7 @@ func match(path string, b []byte, ps []pattern, id, severity, prefix string, ski
 			}
 			severity, msg := severity, msg
 			if look != nil {
-				s, note := look(p.message, b, loc)
+				s, note := look(p.message, loc)
 				if s == notReported {
 					return true
 				}

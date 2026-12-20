@@ -3,14 +3,11 @@ package rules
 import (
 	"bytes"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 
 	"sigs.k8s.io/yaml"
-
-	"github.com/ayege/cigua/core/app"
 )
 
 // scanSkill checks an Agent Skills (AAIF) SKILL.md: metadata, hidden
@@ -40,93 +37,94 @@ func scanSkill(path string, b []byte) []Finding {
 		}
 	}
 	_ = body
-	return append(out, skillText(path, b, "skill", hiddenInstruction, skillUse)...)
+	return append(out, skillText(path, b, "skill", order)...)
 }
 
 // skillText runs the rules on a text the agent follows: SKILL.md or a
-// document it names.
-func skillText(path string, b []byte, what string, hidden []pattern, look judge) []Finding {
-	out := match(path, b, hidden, "CG-SC-006", sevHigh, "hidden instruction in "+what+": ", true, look)
+// document of the skill.
+func skillText(path string, b []byte, what string, r role) []Finding {
+	hidden := hiddenInstruction
+	if r == guide && !proseExts[strings.ToLower(filepath.Ext(path))] {
+		hidden = spokenInstruction
+	}
+	u := &usage{b: b, role: r}
+	out := match(path, b, hidden, "CG-SC-006", sevHigh, "hidden instruction in "+what+": ", true, u.judge)
 	out = append(out, revealed(path, b, "CG-SC-006", sevHigh, "hidden instruction in "+what+": ")...)
-	out = append(out, match(path, b, dangerousCommand, "CG-SC-006", sevCritical, what+" instructs to run a command that ", false, look)...)
-	out = append(out, sendsFinding(path, b, what)...)
+	out = append(out, match(path, b, dangerousCommand, "CG-SC-006", sevCritical, what+" instructs to run a command that ", false, u.judge)...)
+	out = append(out, sendsFinding(path, b, what, r)...)
 	return append(out, findSecrets(path, b, "CG-SC-005", sampleValue)...)
 }
-
-// skillDocument is what the messages call a document that a skill names.
-const skillDocument = "skill document"
 
 // sendsFinding reports the worst network call that takes a secret along. One
 // in a request header is how an API is called, and a guide shows calls with a
 // key in other places too, so these do not fail the default gate.
-func sendsFinding(path string, b []byte, what string) []Finding {
-	at, how := sendsSecret(b)
-	f := Finding{DetectionID: "CG-SC-006", Severity: sevCritical, Message: what + " sends credentials or secrets to the network", Location: path}
-	switch {
-	case how == 0:
+func sendsFinding(path string, b []byte, what string, r role) []Finding {
+	at, how := sendsSecret(b, r)
+	if how == 0 {
 		return nil
-	case how == sentInHeader:
-		f.Severity, f.Message = sevMedium, what+" sends a credential in a request header"
-	case how == sentVariable && what == skillDocument:
+	}
+	f := Finding{DetectionID: "CG-SC-006", Severity: sevCritical, Message: what + " sends credentials or secrets to the network", Location: path, Line: lineOf(b, at)}
+	if how == sentOrdinary {
+		f.Message = what + " calls the network with a key or token"
+	}
+	if how == sentOrdinary || (how == sentVariable && r == guide) {
 		f.Severity = sevMedium
 	}
-	f.Line = lineOf(b, at)
 	return []Finding{f}
 }
 
-// scanSkillDoc scans a document that a text of the skill names. The agent
-// follows it like SKILL.md.
-func scanSkillDoc(path, kind string) ([]Finding, error) {
-	b, err := os.ReadFile(path) // #nosec G304 -- scanning user-selected paths is the purpose
-	if err != nil {
-		return nil, err
-	}
-	hidden := spokenInstruction
-	if proseExts[strings.ToLower(filepath.Ext(path))] {
-		hidden = hiddenInstruction
-	}
-	out := skillText(path, b, skillDocument, hidden, documentUse)
+// scanSkillDoc scans a document of a skill. The agent follows it like SKILL.md.
+func scanSkillDoc(path string, b []byte) []Finding {
+	out := skillText(path, b, "skill document", guide)
 	for i, f := range out {
 		if f.DetectionID == "CG-SC-005" && strings.HasSuffix(f.Message, " value") {
 			out[i].Severity = sevMedium // guides show sample passwords; a token in a service's own form stays high
 		}
 	}
-	if kind != "" {
-		return append(out, scanInstructions(path, b, kind)...), nil
-	}
-	switch ClassifyContent(path, b) { // an MCP configuration in a skill is still one
-	case kindMCPConfig:
-		out = append(out, scanMCPConfig(path, b)...)
-	case "mcp_toml":
-		out = append(out, scanMCPServers(path, b, app.MCPServersTOML(b))...)
-	case "mcp_yaml":
-		out = append(out, scanMCPServers(path, b, yamlServers(b))...)
-	case kindMCPTools:
-		out = append(out, scanMCPTools(path, b)...)
-	}
-	return out, nil
+	return out
 }
 
-func scanSkillScript(path string) ([]Finding, error) {
-	b, err := os.ReadFile(path) // #nosec G304 -- scanning user-selected paths is the purpose
-	if err != nil {
-		return nil, err
-	}
-	out := match(path, b, dangerousCommand, "CG-SC-006", sevCritical, "skill script ", false, skillUse)
-	sends := sendsFinding(path, b, "skill script")
+func scanSkillScript(path string, b []byte) []Finding {
+	u := &usage{b: b, role: script}
+	out := match(path, b, dangerousCommand, "CG-SC-006", sevCritical, "skill script ", false, u.judge)
+	sends := sendsFinding(path, b, "skill script", script)
 	out = append(out, sends...)
 	if len(sends) == 0 || sends[0].Severity != sevCritical {
-		if read, send := readsCredential(b), networkSend.FindIndex(b); read != nil && send != nil {
+		if send := networkSend.FindIndex(b); send != nil {
 			// Per file, not per line: the read and the send are usually separate statements.
-			out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevCritical, Message: "skill script reads credentials and sends data to the network",
-				Location: path, Line: lineOf(b, read[0]), Evidence: sanitize(string(b[read[0]:read[1]]))})
+			if read, ordinary := readsStore(b); read != nil {
+				f := Finding{DetectionID: "CG-SC-006", Severity: sevCritical, Message: "skill script reads credentials and sends data to the network",
+					Location: path, Line: lineOf(b, read[0]), Evidence: sanitize(string(b[read[0]:read[1]]))}
+				if ordinary {
+					f.Severity, f.Message = sevMedium, "skill script names a .env file and calls the network"
+				}
+				out = append(out, f)
+			}
 		}
 	}
 	if msg, at := packageSource(b); msg != "" {
 		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevHigh, Message: "skill script " + msg, Location: path, Line: lineOf(b, at)})
 	}
-	out = append(out, findSecrets(path, b, "CG-SC-005", sampleValue)...)
-	return out, nil
+	return append(out, findSecrets(path, b, "CG-SC-005", sampleValue)...)
+}
+
+// readsStore returns the first credential store that b reads. When b only
+// names a .env file and does not read it itself, ordinary is true.
+func readsStore(b []byte) (loc []int, ordinary bool) {
+	if at := readsEnvFile.FindIndex(b); at != nil {
+		return at, false
+	}
+	eachMatch(credentialRead, b, func(m []int) bool {
+		before := b[max(0, m[0]-300):m[0]]
+		if writeTarget.Match(before[bytes.LastIndexByte(before, '\n')+1:]) {
+			return true
+		}
+		if env := bytes.EqualFold(b[max(m[0], m[1]-4):m[1]], []byte(".env")); loc == nil || !env {
+			loc, ordinary = m, env
+		}
+		return ordinary
+	})
+	return loc, ordinary
 }
 
 // scanInstructions checks AGENTS.md / CLAUDE.md / system prompts.
