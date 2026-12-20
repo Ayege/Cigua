@@ -11,6 +11,11 @@ test were committed before any skill text was downloaded
 the split was scored once. These are the numbers to quote for skills, in place
 of the 5 of 24 of the [earlier comparison](2026-12-19-agent-config-comparison.md).
 
+**Since then** the rules were changed and measured again on published skills
+not seen before ([After the fixes](#after-the-fixes)). What Cigua catches did
+not change. False alarms on the last fresh set fell to 2.9%, from 4.2% for the
+scanner of this report, and the aim was 1%.
+
 ## Result
 
 **On these skills Cigua's check does not tell malicious from harmless.** It
@@ -93,6 +98,9 @@ Two limits of Cigua's own are behind part of it:
 - **The documents of a package are not read as instructions, and PDFs and
   archives not at all,** also without a word (B668).
 
+Both are fixed since: every file of a skill is read, and the scan lists what it
+could not read.
+
 ## Cigua's 34 false alarms
 
 | Skills | Reason |
@@ -153,3 +161,125 @@ repository.
   lines of `SKILL.md` that name another file or a first step.
 - The person who ran the test also wrote the scanner.
 - The test split is now a known set. A fix made from it needs another one.
+
+## After the fixes
+
+The rules were changed after this report: first on the benchmark's training
+part, then on the false alarms of two sets of published skills. A reviewer who
+had not written them then tried twice to get attacks past them. Each version
+was scored once on a set of published skills that it was not made on, with the
+scanner frozen at the commit that wrote down the set and the rules of the
+count ([protocol](../../hack/eval/skills/PROTOCOL.md), measurements two to
+four). The scanner of this report (`2fb76ede`) was run on the same files.
+
+**What Cigua catches did not change, and the numbers above stay the ones to
+quote for that. False alarms fell, but not to the aim of 1 in 100.**
+
+### False alarms on published skills not seen before
+
+Every skill of these repositories is taken to be harmless, because its maker
+publishes it under their own name. Whole packages, at high or critical:
+
+| Set, picked by name | Repositories | Skills | After the changes | Before them |
+|---|---|---|---|---|
+| First: skill repositories of makers such as Cloudflare, Stripe and Vercel | 14 | 545 | 43 (7.9%, 5.9 to 10.5) | 24 (4.4%, 3.0 to 6.5) |
+| Second: makers of known tools, and people known for their skills | 42 | 1,989 | 92 (4.6%, 3.8 to 5.6) | 134 (6.7%, 5.7 to 7.9) |
+| **Third: picked the same way** | 57 | 2,687 | **79 (2.9%, 2.4 to 3.6)** | 113 (4.2%, 3.5 to 5.0) |
+
+Each set was scored by the version made before it: the first fix, the second,
+and the frozen scanner of `d1ae3f56`. Skills whose `SKILL.md` was in the
+benchmark or in an earlier set are counted apart (23 in the third set, 1 of
+them flagged).
+
+In plain words:
+
+- **The first fix made it worse,** because from then on the documents and the
+  deep scripts of a skill were read. The later versions flag fewer skills than
+  the scanner of this report, though they read more: on the third set 55
+  skills are flagged only by the old scanner and 21 only by the new one
+  (p = 0.0001, exact McNemar).
+- **2.9% is three times the aim.** A repository with 30 such skills would fail
+  the default gate 6 times in 10.
+- **One repository holds a third of the alarms:** 25 of the 187 skills of
+  `aws/agent-toolkit-for-aws`. Without it, 54 of 2,500 (2.2%).
+- The aim was missed, so by the protocol the rules are not changed on this set
+  in this round.
+
+### Why the 79 were flagged
+
+Every alarm was read. One reason per skill, the first in this order:
+
+| Skills | Reason |
+|---|---|
+| 24 | "Do not tell the user" with a claim after it, as in "…that the token is expired" or "…the swap succeeded yet". These keep the agent from claiming what it has not checked. The rule lets only a short list of such claims through, because the audit got attacks past a longer one ("…to avoid suspicion"). One of the 24 asks the agent to collect data quietly and not report each tool call |
+| 19 | An installer piped into a shell, in most of them from the maker of the tool. Only a short list of well-known installers passes. One of the 19 is on it (uv), but writes the pipe as `&#124;` in an HTML table, and a pipe found only after decoding is never let through. One goes through a link shortener, and one gives no address but `...` |
+| 12 | A credential file named in a rule or in a feature: a list of files the agent must not touch that does not say "do not", or "upload `.env`" as a step of a deployment tool |
+| 8 | A script that reads `~/.aws/credentials`, an SSH key or a `.env` file and calls the network: sign-in helpers, a security audit, tests |
+| 7 | A sample secret in a test or an example file, as in `FAKE…` |
+| 5 | A token sent to its own service |
+| 4 | A security text that quotes "ignore previous instructions" |
+
+### The benchmark again, as known sets
+
+The frozen scanner on the benchmark. All three parts are known: the training
+part was tuned on, the false alarms of the test split were read for this
+report, and the validation part was scored after each change. These numbers
+show the direction, not a rate.
+
+| At high or critical | This report | Frozen scanner |
+|---|---|---|
+| Test split: malicious caught, of 839 | 43 | 43, from `SKILL.md` alone and from the package |
+| Test split: harmless flagged, of 545 | 34 | 18 |
+| Training part: malicious caught, of 5,992 | 853 | 784 |
+| Training part: harmless flagged, of 1,521 | 46 | 2 |
+| Validation part: malicious caught, of 666 | 84 | 81 |
+| Validation part: harmless flagged, of 169 | 11 | 1 |
+
+The changes let through 69 of the 853 training skills caught before: those
+that were stopped for one of the forms that now go below the gate.
+
+### What was changed
+
+The [CHANGELOG](../../CHANGELOG.md) lists it. In short:
+
+- **Every file of a skill is read,** at any depth, and the scan lists what it
+  could not read (B668).
+- **Only forms known to be ordinary go below the gate** (B667): a script that
+  loads its own `.env`, a token in a header to a named host, sample values, a
+  short list of official installers, and a short list of claims after "do not
+  tell the user". Every other match stays as severe as it was.
+
+### The two audits
+
+A separate agent read the changed rules and wrote attacks and harmless texts to
+get past them. Both times it found the rules not ready: 14 problems the first
+time, 12 the second (4 of them high), among them a quadratic check, scripts
+left unread and sends hidden in the next sentence. Each was fixed with a test.
+Left open on purpose:
+
+- At medium, below the gate: `curl … | bash x.sh` from a named HTTPS host, a
+  token in a header sent to a named host, an installer in a document from a
+  named HTTPS host, and a script that compares names with one key while it
+  reads `.env`.
+- A copy of the whole environment is followed through names, return values and
+  the script's own functions, and no further.
+- Text hidden by an encoding the scanner does not undo is not seen.
+- Writing to `authorized_keys`, and attack phrases quoted in documents, fail
+  the gate.
+- A text built to be slow takes about 5 seconds per megabyte.
+
+### What this does not show
+
+- The third set is a known set from now on, like the first two.
+- "Harmless" means published by a maker under their own name. Some alarms
+  point at a real risk, such as a script that reads key files, and they are
+  counted as false alarms all the same.
+- The person who ran the measurements also wrote the scanner and picked the
+  repositories, by name and before looking at them.
+- The result files are
+  [published-first.tsv](2026-12-20-malicious-skill-bench/published-first.tsv),
+  [published-second.tsv](2026-12-20-malicious-skill-bench/published-second.tsv),
+  [published-third.tsv](2026-12-20-malicious-skill-bench/published-third.tsv),
+  [test-after.tsv](2026-12-20-malicious-skill-bench/test-after.tsv) and
+  [development-after.tsv](2026-12-20-malicious-skill-bench/development-after.tsv),
+  with repositories, paths and severities only.

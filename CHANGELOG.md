@@ -20,6 +20,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   - `curl … | bash x.sh`, which gives the download to a script as its input, from a named host.
   - `<secret>` without a closing tag, "never tell the user to run it by hand", a joiner between two emoji, a byte order mark at the start, a picture as a `data:` address, and a script that waits for a port of its own machine through `/dev/tcp`.
 - The changes let through some malicious skills that were stopped for one of these reasons only: 69 of the 853 caught in the benchmark's training part.
+- Measured once on 2,687 published skills not seen before, with the scanner frozen first: 79 fail the gate (2.9%), against 113 (4.2%) with the scanner from before the changes. The aim was 1 in 100, so B667 stays open, narrowed to what is left ([report](bench/reports/2026-12-20-malicious-skill-bench.md#after-the-fixes)). What the check catches on the benchmark's test split did not change: 43 of 839. B668 is closed.
 - Builds from `download.pytorch.org`, `pypi.nvidia.com` and `pypi.ngc.nvidia.com` are no longer reported as another package registry.
 - In every file the scanner reads, a word that only ends in `sk-` is no longer read as an API key, `docker.ssh` as `~/.ssh`, nor `-nc` as netcat.
 - The rules skip a text that lacks a word each of their matches must hold, so a document is scanned about 2.5 times as fast. A fuzz target checks that no match is lost by it.
