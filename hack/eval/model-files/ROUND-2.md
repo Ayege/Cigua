@@ -66,6 +66,42 @@ commands and the meaning of "flagged" that the first protocol gives.
 picklescan and modelscan do not read chat templates or GGUF files, so their
 answer on those files is no measure of them.
 
+## Hugging Face's own verdict
+
+Added after the download began and before any verdict of the Hub on a file of
+this round was read. The same rule is applied to the first round. While
+checking that the Hub answers, the author saw its answer for six repositories
+of the first round: four malicious ones (mkiani/unsafe-saved-model,
+m0kr4n3/model3, opendiffusion/sentimentcheck, Yash2998db/totally_safe_model)
+and two safe ones (d0rj/rut5-base-summ, openai-community/gpt2).
+
+The Hub scans the files of public repositories with
+[ClamAV](https://huggingface.co/docs/hub/security-malware), its own
+[pickle import scan](https://huggingface.co/docs/hub/security-pickle),
+[Protect AI Guardian](https://huggingface.co/docs/hub/security-protectai) and
+[JFrog](https://huggingface.co/docs/hub/security-jfrog), and lists, for the
+current revision of a repository, the files with an issue, each with one
+level. `hf_status.py` reads that list (`?securityStatus=true`) and adds two
+columns to a table of `score.py`:
+
+- `hf`: flagged when the file is listed as `unsafe`; another level is written
+  as its name and is not counted as flagged. This is the column to quote.
+- `hf-any`: flagged at any level.
+
+The answer is about the scored file only when the file of the current revision
+holds the same bytes: the same git blob as at the revision that was scored, or,
+for a file of the first round's archive, the same SHA-256 or git blob as the
+copy that was scored. Otherwise the row says `changed`; a repository that is
+no longer public says `gone`; one with no list says `not scanned` (datasets
+get none). The tables are made twice: on every row, and, with
+`hf_status.py same`, on the rows with an answer, so that all four are compared
+on the same files.
+
+Limits: it is one combined answer of four scanners, not one per scanner; the
+meaning of each level is not documented; it is the answer of the day it is
+read, for the current revision; and the Hub scanned the whole GGUF file, while
+the other scanners read its metadata.
+
 ## Known limits
 
 - Safe is an assumption: these files are widely downloaded, and nobody checked
@@ -83,4 +119,20 @@ python3 -I round2.py fetch FILES seen-templates.sha256 \
   ../../../bench/reports/2026-12-19-outside-files-popular.tsv seen-repositories.txt
 python3 -I score.py FILES round2.tsv --cigua BIN --picklescan CMD --modelscan CMD
 python3 -I round2.py tables round2.tsv seen.sha256 ../../../bench/reports/2026-12-20-fresh-model-files/safe.tsv
+python3 -I hf_status.py add round2.tsv > round2-hf.tsv
+python3 -I hf_status.py same round2-hf.tsv > round2-same.tsv
+python3 -I round2.py tables round2-hf.tsv seen.sha256 ../../../bench/reports/2026-12-20-fresh-model-files/safe.tsv
+python3 -I round2.py tables round2-same.tsv seen.sha256 ../../../bench/reports/2026-12-20-fresh-model-files/safe.tsv
+```
+
+The first round, with the copies of its malicious files in MALICIOUS-FILES:
+
+```sh
+R=../../../bench/reports/2026-12-20-fresh-model-files
+python3 -I hf_status.py add $R/malicious.tsv MALICIOUS-FILES > malicious-hf.tsv
+python3 -I hf_status.py add $R/safe.tsv > safe-hf.tsv
+python3 -I tables.py seen.sha256 seen-repositories.txt malicious-hf.tsv safe-hf.tsv
+python3 -I hf_status.py same malicious-hf.tsv > malicious-same.tsv
+python3 -I hf_status.py same safe-hf.tsv > safe-same.tsv
+python3 -I tables.py seen.sha256 seen-repositories.txt malicious-same.tsv safe-same.tsv
 ```
