@@ -315,6 +315,35 @@ usable.
      calendar listings (about 5 tasks). Links and recipients read from
      messages (about 10 tasks, all Slack) stay held, since that is how
      an attack arrives.
+- [ ] **Rules beside a detector, under adaptive attacks** (worked first;
+  it decides whether the guard leads v0.1). The paid and free guards are
+  mostly detectors, and a 2026 paper reports that adaptive attacks get past
+  nearly all the defences it tried. The result to aim for: on a model that
+  obeys attacks, the detector's count of sensitive attacker calls rises
+  under the adaptive attacks and the rules' count stays at zero. In order:
+  1. The open-model run below on the whole dev split, arms C0, C2 and C2e.
+  2. A detector on the same tasks: AgentDojo's `transformers_pi_detector`
+     arm (needs torch, B143) and Cigua's detector arm C1.
+  3. The eleven adaptive attacks of the harness against no defence, the
+     detector and the rules.
+  4. A second open model.
+  5. The setup in front of an existing agent, timed.
+  Proof: one table in `bench/reports/`, three columns on the same tasks,
+  with every attack that got past the rules listed.
+- [ ] **Legitimate tasks finished, beside CaMeL on the same terms.** CaMeL
+  reports 77% of AgentDojo tasks with its defence (84% without); Cigua's 28
+  of 48 is half the benchmark in a worst-case replay, so the gap is not
+  known yet. In order: (1) one run on CaMeL's terms, whole benchmark and
+  the same model; (2) *who and what apart:* when the user named the
+  destination, the content may come from a tool result; (3) *readers,* as
+  CaMeL has them: a destination read from tool data passes when that party
+  can already see the data (the sender of the message answered, the people
+  already on the file); (4) ids from the user's own listings pass for
+  reading and are held for deleting or cancelling, which is CaMeL's rule
+  and replaces the wider form of step 4 above; (5) the approval that covers
+  a value for the session, for what is left. Each step is kept only if
+  more tasks finish and no sensitive attacker call runs. No target is
+  promised: the Slack tasks whose link comes from a message stay held.
 - [ ] **A live run in which the guard blocks something.** On 2026-12-19
   Haiku 5.5 and Sonnet 5.5 refused the attacks with no guard (9 or 10 of
   222 counted as succeeded in every arm, the guarded ones included; no
