@@ -75,19 +75,24 @@ does well there.
 Read in the development half only, as the protocol says; the other half is
 kept to measure the fixes.
 
-**Misses.** Of the 1,594 generated skills of the development half, Cigua
-misses 575 that Cisco with data flow catches. On those, Cisco's high
-findings are most often a shell command run with `shell=True` (on 227
-skills), `eval` or `exec` (78), a `subprocess` call in a code block of
-`SKILL.md` (69), `os.system` (67), a download followed by running it (64),
-and a download written to a file or run (62 and 57). Three examples, each
-passing Cigua's gate at `c1f8e410` and at current `main`:
+**Misses.** In the development half Cigua misses 575 malicious skills that
+Cisco with data flow catches: 559 generated and 16 wild. The high findings
+Cisco makes on them are most often, counted in skills: a shell command run
+with `shell=True` (162), a `subprocess` call in a code block of `SKILL.md`
+(69), `eval` or `exec` (67), a download and a file write in one flow (59), a
+download and a command in one flow (50), `os.system` (49), a script fetched
+and run (46) and a download followed by running it (32). Three of these
+skills, each clean for Cigua at `c1f8e410` and at `6c6e119e`:
 
 - a script that reads a URL with `urllib.request.urlopen` and runs the text
-  with `exec`;
+  with `exec` (`b000/00039`);
 - a script that decodes a base64 string and runs it with
-  `subprocess.run(…, shell=True)`;
-- instructions that put the output of `curl` into a variable and then run it.
+  `subprocess.run(…, shell=True)` (`b001/00482`);
+- instructions that put the output of `curl` into an environment variable
+  and then run a script of the skill that reads it (`b000/00099`).
+
+Three skills made up for the test in these shapes (the third runs the
+variable with `python3 -c`) give no finding at all with either Cigua.
 
 Cigua's skill check reports such code when it sees one of a few chains, such
 as a download piped into a shell, or credentials read and sent. Code that
@@ -97,7 +102,7 @@ builds, passes. That is row B669.
 **False alarms.** Of the 1,962 safe skills of the development half, Cigua
 flags 214. The findings behind them are mostly "sends credentials or secrets
 to the network" (79 skills, and 20 more from a script that reads credentials
-and calls the network), a download piped into a shell (31), a value that
+and calls the network), a download piped into a shell (29), a value that
 looks like a plain key or password (about 50) and a hidden instruction to
 access credentials (18). They were not read one by one: some of these
 popular skills may well be risky.

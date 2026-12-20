@@ -73,8 +73,8 @@ order, and the rest stays out of the first screen of the README:
    the skill check, which catches 43 of 839 malicious skills of a public
    benchmark and flags 34 of 545 harmless ones
    ([report](../bench/reports/2026-12-20-malicious-skill-bench.md)), and on
-   MalSkillBench catches 18% of the generated attacks against 46% to 55% for
-   the other two scanners
+   MalSkillBench, before the fixes (`c1f8e410`), catches 18% of the generated
+   attacks (17% after them) against 46% to 55% for the other two scanners
    ([report](../bench/reports/2026-12-20-malskillbench.md), B669).
 3. *Scanning where hosted scanners cannot go:* private models, air-gapped
    machines, company registries. Shown: the scan runs with the network

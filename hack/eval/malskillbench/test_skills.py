@@ -100,6 +100,37 @@ class Answers(unittest.TestCase):
             self.assertTrue(all(k in manifest_rows for g in got for k in g))
 
 
+    def test_a_skill_scanned_alone_never_replaces_its_batch_answer(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out")
+            skills_dir = os.path.join(os.path.realpath(out), "skills")
+            os.makedirs(os.path.join(skills_dir, "b000", "00000", "name"))
+            with open(os.path.join(out, "manifest.tsv"), "w", encoding="utf-8") as f:
+                print(*skills.FIELDS, sep="\t", file=f)
+                fields = {k: "" for k in skills.FIELDS}
+                fields.update(row="0", set="wild", half="dev", content="c", dir="b000/00000/name")
+                print(*(fields[k] for k in skills.FIELDS), sep="\t", file=f)
+            batch = {"results": [{"skill_path": f"{skills_dir}/b000/00000/name", "max_severity": "HIGH"}]}
+            alone = {"skill_path": f"{skills_dir}/b000/00000/name", "max_severity": "LOW"}
+            runs = [
+                {"tool": "cisco", "unit": "b000/00000/name", "code": 0, "stdout": json.dumps(alone), "stderr": ""},
+                {"tool": "cisco", "unit": "b000", "code": 0, "stdout": json.dumps(batch), "stderr": ""},
+                {"tool": "cisco-flow", "unit": "b000", "code": 0, "stdout": json.dumps(alone), "stderr": ""},
+                {"tool": "cigua", "unit": "0", "code": -1, "stdout": "", "stderr": "timeout"},
+                {"tool": "agent-audit", "unit": "0", "code": -1, "stdout": "", "stderr": "timeout"},
+            ]
+            for order in (runs, runs[1:2] + runs[:1] + runs[2:]):
+                raw = os.path.join(d, "old.raw.jsonl")
+                with open(raw, "w", encoding="utf-8") as f:
+                    f.writelines(json.dumps(w) + "\n" for w in order)
+                table = os.path.join(d, "table.tsv")
+                with contextlib.redirect_stderr(io.StringIO()):
+                    skills.scoring(out, table, "/missing", "/missing", "/missing", 1, reuse=raw)
+                got = skills.read(table)[0]
+                self.assertEqual((got["cisco"], got["cisco-flow"], got["cigua"], got["agent-audit"]),
+                                 ("flagged", "clean", "error", "error"))
+
+
 def row(n: int, kind: str, half: str, content: str, **tools: str) -> dict[str, str]:
     r = {f: "" for f in skills.FIELDS}
     r.update(row=str(n), set=kind, half=half, content=content, dir=f"b000/{n:05d}/skill-{n}", vector="CI", behavior="B1")
