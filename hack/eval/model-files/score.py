@@ -3,10 +3,17 @@
 
     python3 -I score.py FILES OUT.tsv --cigua BIN [--picklescan CMD] [--modelscan CMD] [--jobs N]
 
-A tool flags a file when its command exits 1 (cigua: the default gate fails).
-Any other exit code but 0 is an error, kept apart. picklescan also flags a
-file when it prints a dangerous import; a file it could not read is an error,
-and one it does not look at is "not supported", as for modelscan.
+One answer for each tool and file goes to OUT.tsv:
+
+    flagged        the tool reports an attack (cigua: the default gate fails on a finding)
+    unread         cigua only: the gate fails, and only because the file could not be read; counted as flagged
+    clean          the tool read the file and reports nothing that fails its check
+    error          the tool failed, or says it could not read the file; not counted as flagged
+    not supported  the tool says it did not look at the file (cigua has no such answer: it says clean)
+
+picklescan has two columns: "picklescan" is given the directory, where it looks
+only at the extensions it knows, and "picklescan-file" is given the file itself.
+The exit code and the whole output of every run go to OUT.tsv.raw.jsonl.
 """
 
 from __future__ import annotations
@@ -15,30 +22,55 @@ import argparse
 import collections
 import concurrent.futures
 import csv
+import json
 import os
 import re
 import shlex
 import subprocess
 import sys
 
+TIMEOUT = 1800  # longer than cigua gives one of its scanners, so its own answer is recorded
 
-def verdict(tool: str, cmd: list[str], d: str) -> str:
-    try:
-        r = subprocess.run([*cmd, d], capture_output=True, text=True, errors="replace", timeout=300, check=False, cwd=os.sep)
-    except subprocess.TimeoutExpired:
+
+def cigua(code: int, out: str, err: str) -> str:
+    if code != 1:
+        return "clean" if code == 0 and "failed on" not in err else "error"
+    findings = [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+    said = [f["message"] for f in findings if f["severity"] in ("High", "Critical")]
+    if not said:
+        return "error"  # a scanner failed, which also fails the gate
+    return "unread" if all(m.startswith("not scanned:") for m in said) else "flagged"
+
+
+def picklescan(code: int, out: str, err: str) -> str:
+    text = out + err
+    if code == 1 or re.search(r"dangerous import '", text):
+        return "flagged"
+    if code != 0 or re.search(r"(?i)\berror\b.*(parsing|reading)|could not parse|Invalid file", text):
         return "error"
-    text = r.stdout + r.stderr
-    if tool == "picklescan":
-        if r.returncode == 1 or re.search(r"dangerous import '", text):
-            return "flagged"
-        if r.returncode != 0 or re.search(r"(?i)\berror\b.*(parsing|reading)", text):
-            return "error"
-        return "not supported" if re.search(r"Scanned files: 0\b", text) else "clean"
-    if tool == "modelscan":
-        if r.returncode == 1 or re.search(r"Total Issues: [1-9]", text):
-            return "flagged"
-        return {0: "clean", 3: "not supported"}.get(r.returncode, "error")
-    return {0: "clean", 1: "flagged"}.get(r.returncode, "error")
+    return "not supported" if re.search(r"Scanned files: 0\b", text) else "clean"
+
+
+def modelscan(code: int, out: str, err: str) -> str:
+    text = out + err
+    if code == 1 or re.search(r"Total Issues: [1-9]", text):
+        return "flagged"
+    if code not in (0, 3) or re.search(r"--- Errors ---", text):
+        return "error"
+    return "clean" if code == 0 else "not supported"
+
+
+ANSWER = {"cigua": cigua, "picklescan": picklescan, "picklescan-file": picklescan, "modelscan": modelscan}
+
+
+def run(tool: str, cmd: list[str], d: str) -> dict:
+    target = os.path.join(d, os.listdir(d)[0]) if tool == "picklescan-file" else d
+    try:
+        r = subprocess.run([*cmd, target], capture_output=True, timeout=TIMEOUT, check=False, cwd=os.sep)
+    except subprocess.TimeoutExpired:
+        return {"code": None, "out": "", "err": "timeout", "answer": "error"}
+    out, err = r.stdout.decode(errors="replace"), r.stderr.decode(errors="replace")
+    return {"code": r.returncode, "out": out, "err": err, "answer": ANSWER[tool](r.returncode, out, err)}
 
 
 def main() -> int:
@@ -50,18 +82,25 @@ def main() -> int:
     ap.add_argument("--modelscan")
     ap.add_argument("--jobs", type=int, default=6)
     a = ap.parse_args()
-    tools = {"cigua": [a.cigua, "scan"]}
+    tools = {"cigua": [a.cigua, "scan", "-format", "json"]}
     if a.picklescan:
-        tools["picklescan"] = [*shlex.split(a.picklescan), "-p"]
+        tools["picklescan"] = tools["picklescan-file"] = [*shlex.split(a.picklescan), "-p"]
     if a.modelscan:
         tools["modelscan"] = [*shlex.split(a.modelscan), "-p"]
     with open(os.path.join(a.files, "manifest.tsv"), encoding="utf-8") as f:
         rows = list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
     jobs = [(t, i) for t in tools for i in range(len(rows))]
-    with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
-        got = pool.map(lambda j: (j, verdict(j[0], tools[j[0]], os.path.join(a.files, rows[j[1]]["group"], rows[j[1]]["dir"]))), jobs)
-        for (t, i), v in got:
-            rows[i][t] = v
+
+    def one(job: tuple[str, int]) -> dict:
+        t, i = job
+        return run(t, tools[t], os.path.join(a.files, rows[i]["group"], rows[i]["dir"]))
+
+    root = os.path.join(os.path.abspath(a.files), "")
+    with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool, open(a.out + ".raw.jsonl", "w", encoding="utf-8") as raw:
+        for (t, i), got in zip(jobs, pool.map(one, jobs)):
+            rows[i][t] = got["answer"]
+            text = json.dumps({"tool": t, "group": rows[i]["group"], "dir": rows[i]["dir"], **got})
+            print(text.replace(root, ""), file=raw)
     with open(a.out, "w", encoding="utf-8") as f:
         print(*rows[0], sep="\t", file=f)
         for r in rows:
@@ -70,8 +109,7 @@ def main() -> int:
         group = [r for r in rows if r["group"] == g]
         print(g, len(group), "files,", len({r["source"] for r in group}), "sources")
         for t in tools:
-            print("  ", t, dict(collections.Counter(r[t] for r in group)),
-                  "sources with a flagged file:", len({r["source"] for r in group if r[t] == "flagged"}))
+            print("  ", t, dict(collections.Counter(r[t] for r in group)))
     return 0
 
 

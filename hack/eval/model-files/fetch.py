@@ -4,42 +4,78 @@
     python3 -I fetch.py malicious OUT            # MalHug repositories up to MAX_REPO bytes, from Zenodo
     python3 -I fetch.py safe OUT USED.tsv...     # files of popular Hugging Face models, less those in USED.tsv
 
-Nothing is loaded: archives are unpacked member by member as bytes, regular
-files only, each into a directory of its own, so that no file is judged by a
-neighbour. OUT/manifest.tsv lists group, source, revision, path, size and
-sha256 of every file kept.
+Nothing is loaded: archives are unpacked member by member as bytes, each file
+into a directory of its own, so that no file is judged by a neighbour.
+OUT/manifest.tsv lists every file kept: group, source, revision, path, size,
+sha256, whether the study names it as malicious, and whether it holds a
+pickle. What was left out is written too, to OUT/skipped.tsv with the reason.
 """
 
 from __future__ import annotations
 
 import collections
 import concurrent.futures
+import csv
 import hashlib
 import io
 import json
 import os
+import pickletools
 import re
 import subprocess
 import sys
 import tarfile
 import zipfile
+import zlib
 
 MALHUG = "https://zenodo.org/api/records/13850049/files/malhug_result.zip/content"
 MALHUG_SIZE = 13_408_988_097
 MAX_REPO = 50_000_000     # an archive of one repository
+REPOS = 70                # archives up to that size; another number means the selection is broken
+LABELS = ("https://raw.githubusercontent.com/security-pride/MalHug/"
+          "ac3cf0c0dbffb1c34fc32c322016da1fc9d8e265/malhug_result_info.csv")
+LABELS_SHA256 = "a5eb5f30d7ce3e6ae029cc9519c484f54100bb6814a9dd25729ca778834a204c"
+MAX_MEMBER = 1 << 30      # a file of a repository after unpacking: an archive can be a bomb
 MAX_FILE = 10_000_000     # a safe file
 PICKLES = (".bin", ".pt", ".pth", ".pkl", ".pickle", ".joblib", ".ckpt", ".npy", ".npz", ".dill")
 FORMATS = (".onnx", ".h5", ".keras", ".pb", ".gguf", ".tflite")
 QUOTAS = {"pickle": 700, "format": 150, "tokenizer": 150}
 TRAINING_ARGS = 250       # at most this many of the pickles, because they are all one kind of file
-PER_MODEL = 2             # pickles of one model
+PER_MODEL = 2             # pickles of one model: the first two by name
 AGENT = "curl"
+TRIES = 5                 # for one archive of the malicious set, none of which may be missing
+TOO_LARGE = 63            # curl's exit code for --max-filesize
+
+
+def request(url: str, *args: str, timeout: int = 60) -> tuple[int, bytes]:
+    """curl's exit code and the body, which is empty unless the code is 0."""
+    done = subprocess.run(["curl", "-sfL", "--retry", "2", "--max-time", str(timeout), "-A", AGENT, *args, url],
+                          capture_output=True, check=False)
+    return done.returncode, done.stdout if done.returncode == 0 else b""
 
 
 def curl(url: str, *args: str, timeout: int = 60) -> bytes:
-    done = subprocess.run(["curl", "-sfL", "--retry", "2", "--max-time", str(timeout), "-A", AGENT, *args, url],
-                          capture_output=True, check=False)
-    return done.stdout if done.returncode == 0 else b""
+    return request(url, *args, timeout=timeout)[1]
+
+
+def pickled(data: bytes) -> bool:
+    """Whether the bytes are a pickle or a zip that holds one, read with pickletools, which runs nothing."""
+    if data[:4] == b"PK\x03\x04":
+        try:
+            return any(n.lower().endswith((".pkl", ".pickle")) for n in zipfile.ZipFile(io.BytesIO(data)).namelist())
+        except (zipfile.BadZipFile, ValueError, NotImplementedError):
+            return False
+    if data[:1] == b"\x80" and data[1:2] <= b"\x05":
+        return len(data) > 1
+    try:
+        return any(op.name == "STOP" for op, _, _ in pickletools.genops(data[:1 << 16]))
+    except Exception:  # noqa: BLE001 - any failure to read it as a pickle is the answer
+        return False
+
+
+def plain(text: str) -> str:
+    """A path as one field of a TSV file: control characters and undecodable bytes are shown as escapes."""
+    return re.sub(r"[\x00-\x1f\x7f\x85\u2028\u2029\ud800-\udfff]", lambda m: f"\\x{ord(m[0]):02x}", text)
 
 
 class Tail(io.RawIOBase):
@@ -73,56 +109,112 @@ class Tail(io.RawIOBase):
 
 class Store:
     def __init__(self, out: str):
-        self.out, self.rows = out, []
+        self.out, self.rows, self.skipped = out, [], []
         os.makedirs(out)  # a new directory: an earlier run is never mixed in
 
-    def keep(self, group: str, source: str, revision: str, path: str, data: bytes) -> None:
+    def skip(self, source: str, path: str, reason: str) -> None:
+        self.skipped.append((source, plain(path), reason))
+
+    def keep(self, group: str, source: str, revision: str, path: str, data: bytes, named: str = "") -> None:
         digest = hashlib.sha256(data).hexdigest()
         d = os.path.join(self.out, group, f"{len(self.rows):05d}")
         os.makedirs(d)
-        name = re.sub(r"[^\w.+-]", "_", os.path.basename(path)) or "file"
+        name = re.sub(r"[^A-Za-z0-9_.+-]", "_", os.path.basename(path))[-200:]
+        name = name if name.strip(".") else "file"
         with open(os.path.join(d, name), "wb") as f:
             f.write(data)
-        self.rows.append((group, os.path.basename(d), source, revision, path.replace("\t", " ").replace("\n", " "), len(data), digest))
+        self.rows.append((group, os.path.basename(d), source, revision, plain(path), len(data), digest, named,
+                          "yes" if pickled(data) else "no"))
 
     def close(self) -> None:
         with open(os.path.join(self.out, "manifest.tsv"), "w", encoding="utf-8") as f:
-            print("group", "dir", "source", "revision", "path", "bytes", "sha256", sep="\t", file=f)
+            print("group", "dir", "source", "revision", "path", "bytes", "sha256", "named", "pickle", sep="\t", file=f)
             for r in self.rows:
                 print(*r, sep="\t", file=f)
+        with open(os.path.join(self.out, "skipped.tsv"), "w", encoding="utf-8") as f:
+            print("source", "path", "reason", sep="\t", file=f)
+            for r in self.skipped:
+                print(*r, sep="\t", file=f)
+        print("left out:", collections.Counter(r[2] for r in self.skipped) or "nothing")
         print(len(self.rows), "files,", sum(r[5] for r in self.rows) // 1_000_000, "MB", collections.Counter(r[0] for r in self.rows))
+
+
+def labels() -> dict[str, set[str]]:
+    """The files the study names as malicious, by repository. An entry is a file, or file:member for an archive."""
+    data = curl(LABELS)
+    if hashlib.sha256(data).hexdigest() != LABELS_SHA256:
+        raise SystemExit("the study's table could not be fetched, or it is another version")
+    rows = csv.DictReader(io.StringIO(data.decode("gb18030")))
+    return {f"{r['type']}/{r['model_id/dataset_id']}": {f.split(":")[0].strip() for f in r["files"].split(",")} for r in rows}
+
+
+def unpack(store: Store, repo: str, data: bytes, named: set[str]) -> None:
+    """Keeps the files of one repository's archive, under their paths in the repository (the archive's first
+    directory is the repository's name). A link is kept as the file it leads to, when that is in the archive."""
+    kept, left = 0, set(named)
+    try:
+        with tarfile.open(fileobj=io.BytesIO(data)) as t:
+            for m in t:
+                path = m.name.removeprefix("./").removeprefix(repo.rsplit("/", 1)[-1] + "/")
+                if m.isdir() or "/.git/" in f"/{m.name}":
+                    continue
+                if m.size > MAX_MEMBER:
+                    store.skip(repo, path, "too large unpacked")
+                    continue
+                try:
+                    f = t.extractfile(m)
+                except KeyError:
+                    f = None
+                if f is None:
+                    store.skip(repo, path, "link to no file of the archive" if m.issym() or m.islnk() else "not a file")
+                    continue
+                store.keep("malicious", repo, "zenodo:13850049", path, f.read(), "yes" if path in named else "no")
+                kept += 1
+                left.discard(path)
+    except (tarfile.TarError, EOFError, OSError, zlib.error) as e:
+        store.skip(repo, "", f"archive damaged after {kept} files ({type(e).__name__})")
+    for path in sorted(left):
+        store.skip(repo, path, "named by the study, not in the archive")
+    if not kept:
+        store.skip(repo, "", "no files")
 
 
 def malicious(out: str, limit: int | None) -> None:
     tail = curl(MALHUG, "-r", f"{MALHUG_SIZE - (1 << 20)}-{MALHUG_SIZE - 1}", timeout=120)
     infos = [i for i in zipfile.ZipFile(Tail(tail, MALHUG_SIZE)).infolist() if not i.is_dir()]  # type: ignore[arg-type]
-    small = sorted((i for i in infos if i.file_size <= MAX_REPO and i.compress_type == zipfile.ZIP_STORED),
-                   key=lambda i: i.filename)[:limit]
+    small = sorted((i for i in infos if i.file_size <= MAX_REPO), key=lambda i: i.filename)
     print(len(infos), "repositories in the collection,", len(small), "up to", MAX_REPO, "bytes")
+    if len(small) != REPOS or any(i.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) for i in small):
+        raise SystemExit(f"{REPOS} archives, stored or deflated, were expected")
 
-    def fetch(i: zipfile.ZipInfo) -> tuple[zipfile.ZipInfo, bytes]:
+    def fetch(i: zipfile.ZipInfo) -> bytes:
         end = i.header_offset + 30 + 1024 + len(i.filename.encode()) + i.compress_size  # the local header's extra field is short
-        raw = curl(MALHUG, "-r", f"{i.header_offset}-{min(end, MALHUG_SIZE - 1)}", timeout=600)
-        if raw[:4] != b"PK\x03\x04":
-            return i, b""
-        start = 30 + int.from_bytes(raw[26:28], "little") + int.from_bytes(raw[28:30], "little")
-        data = raw[start:start + i.compress_size]
-        return i, data if zipfile.crc32(data) == i.CRC else b""
-
-    store, missing = Store(out), []
-    with concurrent.futures.ThreadPoolExecutor(8) as pool:
-        for i, data in pool.map(fetch, small):
-            repo = i.filename.removeprefix("malhug_result/").rsplit("/", 1)[0]
-            if not data:
-                missing.append(repo)
+        for _ in range(TRIES):
+            raw = curl(MALHUG, "-r", f"{i.header_offset}-{min(end, MALHUG_SIZE - 1)}", timeout=600)
+            if raw[:4] != b"PK\x03\x04":
                 continue
-            with tarfile.open(fileobj=io.BytesIO(data)) as t:
-                for m in t:
-                    f = t.extractfile(m) if m.isfile() else None
-                    if f is not None and "/.git/" not in f"/{m.name}":
-                        store.keep("malicious", repo, "zenodo:13850049", m.name, f.read())
+            start = 30 + int.from_bytes(raw[26:28], "little") + int.from_bytes(raw[28:30], "little")
+            data = raw[start:start + i.compress_size]
+            try:
+                data = zlib.decompress(data, -15) if i.compress_type == zipfile.ZIP_DEFLATED else data
+            except zlib.error:
+                continue
+            if zipfile.crc32(data) == i.CRC:
+                return data
+        return b""
+
+    named, store, missing = labels(), Store(out), []
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        for i, data in zip(small[:limit], pool.map(fetch, small[:limit])):
+            repo = i.filename.removeprefix("malhug_result/").rsplit("/", 1)[0]
+            if data:
+                unpack(store, repo, data, named[repo])
+            else:
+                missing.append(repo)
+                store.skip(repo, "", "not fetched")
     store.close()
-    print("could not be fetched:", missing)
+    if missing:
+        raise SystemExit(f"this run does not count, because archives are missing: {missing}")
 
 
 def listing(pages: int):
@@ -147,22 +239,29 @@ def safe(out: str, used_files: list[str], limit: int | None) -> None:
         picks += [("format", f) for f in files if f.lower().endswith(FORMATS)][:1]
         return picks + [("tokenizer", f) for f in files if os.path.basename(f) == "tokenizer_config.json"][:1]
 
-    def fetch(job: tuple[str, str, str, str]) -> tuple[tuple[str, str, str, str], bytes]:
+    def fetch(job: tuple[str, str, str, str]) -> tuple[tuple[str, str, str, str], int, bytes]:
         _, repo, sha, path = job
         quoted = "/".join(re.sub(r"[^\w.~+-]", lambda m: "".join(f"%{b:02X}" for b in m[0].encode()), p) for p in path.split("/"))
-        return job, curl(f"https://huggingface.co/{repo}/resolve/{sha}/{quoted}", "--max-filesize", str(MAX_FILE), timeout=90)
+        return job, *request(f"https://huggingface.co/{repo}/resolve/{sha}/{quoted}", "--max-filesize", str(MAX_FILE), timeout=90)
 
     jobs = [(kind, m["id"], m.get("sha") or "main", f) for m in listing(1 if limit else 8)
             if m["id"] not in used and not m.get("gated") for kind, f in wanted(m)]
+    with open(os.path.join(out, "candidates.tsv"), "w", encoding="utf-8") as f:
+        print("kind", "repository", "revision", "path", sep="\t", file=f)
+        for j in jobs:
+            print(*j[:3], plain(j[3]), sep="\t", file=f)
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         at = 0
         while at < len(jobs) and any(have[k] < q for k, q in quotas.items()):
             batch = [j for j in jobs[at:at + 64] if have[j[0]] < quotas[j[0]]
                      and not (os.path.basename(j[3]) == "training_args.bin" and have["training_args"] >= TRAINING_ARGS)]
             at += 64
-            for (kind, repo, sha, path), data in pool.map(fetch, batch):
+            for (kind, repo, sha, path), code, data in pool.map(fetch, batch):
                 args = kind == "pickle" and os.path.basename(path) == "training_args.bin"
-                if not data or len(data) > MAX_FILE or have[kind] >= quotas[kind] or args and have["training_args"] >= TRAINING_ARGS:
+                if not data or len(data) > MAX_FILE:
+                    store.skip(repo, path, "too large" if data or code == TOO_LARGE else f"curl exit {code}" if code else "empty")
+                    continue
+                if have[kind] >= quotas[kind] or args and have["training_args"] >= TRAINING_ARGS:
                     continue
                 have[kind] += 1
                 have["training_args"] += args

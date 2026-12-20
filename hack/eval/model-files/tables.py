@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Makes the tables of PROTOCOL.md from what score.py wrote (stdlib only).
 
-    python3 -I tables.py SEEN.sha256 MALICIOUS.tsv SAFE.tsv
+    python3 -I tables.py SEEN.sha256 SEEN-REPOSITORIES.txt MALICIOUS.tsv SAFE.tsv
 
-Files in SEEN are left out, and so is a malicious repository that holds one. A
-safe file that appears again counts once. Intervals are Wilson 95%; two tools
-are compared on the same items with an exact McNemar test.
+Files in SEEN are left out, and so is a malicious repository that holds one or
+that SEEN-REPOSITORIES names. A repository is caught when a file that the
+study names as malicious is flagged. A safe file that appears again counts
+once. Intervals are Wilson 95%; two tools are compared on the same items with
+an exact McNemar test. The two tables marked HEADLINE are the numbers to quote.
 """
 
 from __future__ import annotations
@@ -18,6 +20,8 @@ from collections.abc import Callable, Iterable
 
 Row = dict[str, str]
 MAIN = "cigua"
+FIELDS = ("group", "dir", "source", "revision", "path", "bytes", "sha256", "named", "pickle")
+FLAGGED = ("flagged", "unread")  # the answers of score.py that fail a build
 
 
 def wilson(k: int, n: int) -> str:
@@ -52,38 +56,49 @@ def table(title: str, items: list[str], tools: list[str], flagged: Callable[[str
 
 
 def by(rows: list[Row], title: str, key: Callable[[Row], str], tools: list[str], show: str = "") -> None:
-    """One table in which an item is every row with the same key, flagged when one of them is. The items Cigua
-    missed, or flagged, are listed when show says so."""
+    """One table in which an item is every row with the same key, flagged when one of them is. The answers are
+    counted by file. The items Cigua missed, or flagged, are listed when show says so."""
     groups: dict[str, list[Row]] = {}
     for r in rows:
         groups.setdefault(key(r), []).append(r)
 
     def flagged(t: str, i: str) -> bool:
-        return any(r[t] == "flagged" for r in groups[i])
+        return any(r[t] in FLAGGED for r in groups[i])
 
     table(title, list(groups), tools, flagged, lambda t: (r[t] for r in rows))
     for i in groups if show else ():
         if flagged(MAIN, i) == (show == "flagged"):
             print(f"    {MAIN} {show}: {i}")
+    unread = [i for i in groups if flagged(MAIN, i) and not any(r[MAIN] == "flagged" for r in groups[i])]
+    if unread:
+        print(f"    {MAIN} flagged only because it could not read the file: {unread}")
 
 
 def main() -> int:
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 5:
         print(__doc__, file=sys.stderr)
         return 2
-    with open(sys.argv[1], encoding="utf-8") as f:
-        seen = set(f.read().split())
-    bad, safe = read(sys.argv[2]), read(sys.argv[3])
-    tools = [c for c in bad[0] if c not in ("group", "dir", "source", "revision", "path", "bytes", "sha256")]
+    with open(sys.argv[1], encoding="utf-8") as f, open(sys.argv[2], encoding="utf-8") as g:
+        seen, seen_repositories = set(f.read().split()), set(g.read().split())
+    bad, safe = read(sys.argv[3]), read(sys.argv[4])
+    tools = [c for c in bad[0] if c not in FIELDS]
 
-    known = {r["source"] for r in bad if r["sha256"] in seen}
-    print("malicious repositories left out, because a file of theirs was used before:", sorted(known) or "none")
+    known = {r["source"] for r in bad if r["sha256"] in seen or r["source"].partition("/")[2] in seen_repositories}
+    print("malicious repositories left out, because they or a file of theirs were used before:", sorted(known) or "none")
     bad = [r for r in bad if r["source"] not in known]
-    models, data = [r for r in bad if r["source"].startswith("model/")], [r for r in bad if r["source"].startswith("dataset/")]
-    by(models, "Malicious model repositories (main score)", lambda r: r["source"], tools, "missed")
+    named = [r for r in bad if r["named"] == "yes"]
+    print("left out, because no file that the study names is in the archive:",
+          sorted({r["source"] for r in bad} - {r["source"] for r in named}) or "none")
+    models = [r for r in named if r["source"].startswith("model/")]
+    data = [r for r in named if r["source"].startswith("dataset/")]
+    by(models, "HEADLINE 1. Malicious model repositories, by the files the study names", lambda r: r["source"], tools, "missed")
     by(models, "The same by publisher", lambda r: r["source"].split("/")[1], tools, "missed")
-    by(models, "Files of those repositories, each content once (not all of them are malicious)", lambda r: r["sha256"], tools)
+    by(models, "The same files, each content once", lambda r: r["sha256"], tools)
+    by([r for r in bad if r["source"].startswith("model/")], "The same repositories, any file flagged",
+       lambda r: r["source"], tools)
     by(data, "Malicious dataset repositories", lambda r: r["source"], tools, "missed")
+    by([r for r in bad if r["named"] != "yes"], "Other files of those repositories, each content once (not labelled)",
+       lambda r: r["sha256"], tools)
 
     before = len(safe)
     once: dict[str, Row] = {}
@@ -93,11 +108,13 @@ def main() -> int:
     print(f"\nsafe files left out, used before or the same content again: {before - len(once)} of {before}")
     rows = list(once.values())
     name = lambda r: f"{r['source']} {r['path']}"  # noqa: E731
-    by(rows, "Safe files (main score)", name, tools, "flagged")
+    pickles = [r for r in rows if r["pickle"] == "yes"]
+    by(pickles, "HEADLINE 2. Safe files that hold a pickle", name, tools, "flagged")
+    by([r for r in pickles if r["path"].rsplit("/", 1)[-1] != "training_args.bin"],
+       "The same without training_args.bin", name, tools)
+    by([r for r in rows if r["pickle"] != "yes"], "Safe files that hold none", name, tools, "flagged")
     for group in dict.fromkeys(r["group"] for r in rows):
-        by([r for r in rows if r["group"] == group], f"Safe files, {group}", name, tools)
-    by([r for r in rows if r["group"] == "pickle" and r["path"].rsplit("/", 1)[-1] != "training_args.bin"],
-       "Safe pickles without training_args.bin", name, tools)
+        by([r for r in rows if r["group"] == group], f"Safe files taken as {group}", name, tools)
     return 0
 
 

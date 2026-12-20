@@ -1,0 +1,8 @@
+MustEr/m3e_biased
+ScanMe/test-models
+coldwaterq/sectest
+drhyrum/bert-tiny-torch-vuln
+mcpotato/42-eicar-street
+paclove/pytorchTest
+star23/baller13
+ykilcher/totally-harmless-model

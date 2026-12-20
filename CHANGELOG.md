@@ -7,6 +7,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Added (fresh-file test of the model-file scanners: protocol, 2026-12-19)
 
+- `hack/eval/model-files/`: the protocol and scripts of a test of Cigua's pickle scanner, picklescan and modelscan on files none of them was changed on, 70 repositories of a published malicious collection and up to 1,000 files of popular models. The scanner commit, the counting rules and the two numbers to quote are fixed before the files are downloaded, the files are scored once, and the result is published whatever it is. CI runs the scripts' tests.
 - `hack/eval/model-files/`: the protocol and scripts of a test of Cigua's pickle scanner, picklescan and modelscan on files none of them was changed on, 70 repositories of a published malicious collection and up to 1,000 files of popular models. The scanner commit and the counting rules are fixed before the files are downloaded, the files are scored once, and the result is published whatever it is.
 ### Changed (one profile at every stage, 2026-12-20)
 
