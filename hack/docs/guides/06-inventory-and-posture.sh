@@ -14,7 +14,7 @@ contains "mcp_server  github          .mcp.json#github        filesystem  [secre
 contains "model       classifier.pkl  models/classifier.pkl   filesystem  []"
 contains "skill       pdf-helper      skills/pdf-helper       filesystem  [trust=unknown]"
 contains "8 assets"
-contains "cigua does not read them: source code files (1);"
+lacks "note: models and servers named only in these files"
 
 step "2. inventory as JSON"
 run_expect 0 bash -c "./bin/cigua inventory --format json --path $V --intel-dir $EMPTY | grep -A9 '\"Kind\": \"model\"'"
@@ -29,7 +29,7 @@ contains '1   "specVersion": "1.7",'
 contains '5       "type": "application"'
 contains '3       "type": "file"'
 contains '1       "type": "machine-learning-model"'
-grep -q '"aggregate": "unknown"' "$WORK/ai-bom.json" && grep -q '"cigua:not_read"' "$WORK/ai-bom.json" || fail "the AI-BOM does not say what was not read"
+! grep -q '"cigua:not_read"' "$WORK/ai-bom.json" || fail "the AI-BOM says that files were not read"
 
 step "4. posture"
 run_expect 0 ./bin/cigua posture --path "$V" --intel-dir "$EMPTY"
@@ -39,7 +39,7 @@ contains "medium    CG-POS-005  models/classifier.pkl  posture  model classifier
 contains 'medium    CG-POS-007  skills/pdf-helper      posture  agent skill pdf-helper is not trusted (state "unknown")'
 contains "8 assets, 4 posture findings"
 contains "note: no threat-intel cache"
-contains "cigua does not read them: source code files (1);"
+lacks "note: models and servers named only in these files"
 
 step "5. trust a reviewed skill"
 run_expect 0 ./bin/cigua posture --path examples/clean-agent-repo --trust-store "$WORK/trust.json" --intel-dir "$EMPTY"

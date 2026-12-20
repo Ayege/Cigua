@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/ayege/cigua/core/domain"
 )
@@ -30,7 +31,7 @@ const maxNamed = 40
 // that loads one, or an address on the Hugging Face Hub. Comments are left
 // out. list is true, and nothing is returned, for a list of models.
 func modelNames(base, ext string, b []byte) (found []namedModel, list bool) {
-	if !slices.ContainsFunc(hints, func(h string) bool { return bytes.Contains(b, []byte(h)) }) {
+	if !isModelfile(base, ext) && !slices.ContainsFunc(hints, func(h string) bool { return bytes.Contains(b, []byte(h)) }) {
 		return nil, false
 	}
 	switch {
@@ -74,7 +75,7 @@ func set(text string) map[string]bool {
 // that the rules below can find.
 var hints = []string{
 	"odel", "MODEL", "gpt-", "claude-", "gemini-", "embedding", "huggingface", "hf://", "hf.co", "hf_hub", "repo_id", "from_pretrained", "SentenceTransformer", "CrossEncoder", "InferenceClient", "LLM(",
-	"DEPLOYMENT", "SAGEMAKER", "llama", "vllm", "text-generation-inference", "tgi", "triton", "sglang", "localai", "lmdeploy", "kserve", "litellm", "gateway", "agent-router",
+	"OpenAI", "openai", "Mistral", "Groq", "hf download", "llm", "LLM", "engine", "deployment", "DEPLOYMENT", "SAGEMAKER", "llama", "vllm", "text-generation-inference", "tgi", "triton", "sglang", "localai", "lmdeploy", "kserve", "litellm", "gateway", "agent-router",
 }
 
 // ---- what a name looks like ----
@@ -100,7 +101,7 @@ var (
 
 	// provider matches what is named after a provider of models, such as a
 	// client made for one model: openai("gpt-4o"), ChatAnthropic("...").
-	provider = regexp.MustCompile(`(?i)openai|anthropic|claude|gemini|google|vertex|bedrock|groq|mistral|xai|deepseek|cohere|together|fireworks|perplexity|openrouter|ollama|azure|litellm|replicate|huggingface`)
+	provider = regexp.MustCompile(`(?i)openai|anthropic|claude|gemini|google|vertex|bedrock|groq|mistral|xai|deepseek|cohere|together|fireworks|perplexity|openrouter|ollama|azure|litellm|replicate|huggingface|deployment|engine|llm|^lm$|^agent$|judge|chatclient|embeddingclient`)
 
 	// sdkModel matches the constants that SDKs have for models:
 	// openai.ChatModelGPT4oMini, Model.CLAUDE_SONNET_4_5, openai.GPT4o.
@@ -114,7 +115,7 @@ var (
 	providers   = regexp.MustCompile(`(?i)^(?:(?:amazon|aws)-bedrock|azure-(?:openai|ai|foundry)|(?:google-)?vertex-ai|google-vertex|github-(?:copilot|models)|hugging-?face|open-?router|open-?ai|together-ai|fireworks-ai|workers-ai|utf-?8)$`)
 	// secretLike matches API keys by their prefix, and any long run of letters
 	// and digits: the list goes into a BOM that others read.
-	secretLike  = regexp.MustCompile(`^(?:[sp]k[-_]|rk_|gh[opsur]_|github_pat_|glpat-|hf_|gsk_|xox[a-z]-|A[KS]IA[0-9A-Z]{12}|AIza|nvapi-|r8_|pplx-|ya29\.|eyJ)|[A-Za-z0-9]{32}`)
+	secretLike  = regexp.MustCompile(`^(?:[sp]k[-_]|rk_|gh[opsur]_|github_pat_|glpat-|hf_|gsk_|xox[a-z]-|A[KS]IA[0-9A-Z]{12}|AIza|nvapi-|r8_|pplx-|ya29\.|eyJ|xai-|fw_|csk-|tvly-|dapi|lsv2_)|[A-Za-z0-9]{32}|^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
 	versionOnly = regexp.MustCompile(`^v?[\d._-]+$`)
 	hubAddress  = regexp.MustCompile(`(?:hf://|https?://(?:huggingface\.co|hf\.co)/)([\w.-]+/[\w.-]+)(/resolve/|/blob/|/tree/|@|$)`)
 )
@@ -136,7 +137,7 @@ func named(v string) string {
 	if aliases[v] {
 		return v
 	}
-	if !strings.ContainsAny(v, "-/:0123456789") || strings.Contains(v, "//") || strings.HasSuffix(v, "/") || strings.HasSuffix(v, "-") ||
+	if !strings.ContainsAny(v, "-/:0123456789") || strings.Contains(v, "//") || strings.HasSuffix(v, "/") || strings.HasSuffix(v, "-") || strings.HasSuffix(v, ":") ||
 		!identifier.MatchString(v) || environment.MatchString(v) || fileName.MatchString(v) || mediaType.MatchString(v) || versionOnly.MatchString(v) ||
 		providers.MatchString(v) || placeholder.MatchString(v) && !modelFamily.MatchString(v) {
 		return ""
@@ -161,15 +162,28 @@ func hubModel(v string) string {
 var notModel = set(`
 	path dir directory folder file files type types class provider providers family version url uri kind label description title prefix suffix format
 	field view db data schema table card context protocol hash size status state error message module package meta metadata response group owner icon
-	color v effort mode domain service asset device vehicle threat business permission validation key keys apikey token secret password credential
-	credentials auth bucket role region host port timeout tokens temperature`)
+	color v effort mode domain service server endpoint registry user username address asset device vehicle threat business permission validation bucket role region host port timeout tokens temperature`)
+
+// credential are the words of a name whose value is a secret. What such a name
+// governs is never a model's name, whatever else governs it.
+var credential = set(`
+	key keys apikey token secret secrets password passwd passphrase pass pwd cred creds credential credentials auth authorization bearer jwt signature sig salt`)
+
+// isCredential reports a name that says its value is a secret: apiKey,
+// MODEL_PASS, SecretStr.
+func isCredential(name string) bool {
+	return slices.ContainsFunc(words(name), func(w string) bool { return credential[w] })
+}
 
 // isModelKey reports a name that says its value is a model: model, modelId,
 // OPENAI_MODEL, embedding-models, getGatewayModel.
 func isModelKey(name string) bool {
-	model := false
-	for _, w := range words(name) {
-		if notModel[w] {
+	model, all := false, words(name)
+	for i, w := range all {
+		if w == "path" && i > 0 && all[i-1] == "or" { // model_name_or_path
+			continue
+		}
+		if credential[w] || notModel[w] {
 			return false
 		}
 		model = model || w == "model" || w == "models"
@@ -296,6 +310,9 @@ var operators = []string{"===", "!==", "==", "!=", "=>", "->", "::", ":=", "||",
 func tokenize(b []byte, c comments) []token {
 	var out []token
 	line := 1
+	// unclosed is how far a quote that nobody closed was read. The same quotes
+	// before it stand behind a backslash, and nobody closes them either.
+	unclosed := map[byte]int{}
 	at := func(i int, s string) bool { return s != "" && bytes.HasPrefix(b[i:], []byte(s)) }
 	for i := 0; i < len(b); {
 		switch ch := b[i]; {
@@ -325,8 +342,13 @@ func tokenize(b []byte, c comments) []token {
 			line += bytes.Count(b[i:i+3+n], []byte("\n"))
 			i += n + 6
 		case ch == '"' || ch == '\'' || ch == '`':
-			s, end := quotedText(b, i)
-			if end < 0 { // a lifetime, an apostrophe, a quote nobody closed
+			if i < unclosed[ch] {
+				i++
+				continue
+			}
+			s, end, closed := quotedText(b, i)
+			if !closed { // a lifetime, an apostrophe, a quote nobody closed
+				unclosed[ch] = end
 				i++
 				continue
 			}
@@ -354,21 +376,21 @@ func tokenize(b []byte, c comments) []token {
 	return out
 }
 
-// quotedText reads the string that starts at b[i] and where it ends, or -1 when
-// it does not end on its line (a backquoted one: in the file).
-func quotedText(b []byte, i int) (string, int) {
-	q := b[i]
-	for j := i + 1; j < len(b); j++ {
+// quotedText reads the string that starts at b[i] and where it ends. closed is
+// false when it does not end on its line (a backquoted one: in the file).
+func quotedText(b []byte, i int) (text string, end int, closed bool) {
+	q, j := b[i], i+1
+	for ; j < len(b); j++ {
 		switch {
 		case b[j] == '\\':
 			j++
 		case b[j] == q:
-			return string(b[i+1 : j]), j + 1
+			return string(b[i+1 : j]), j + 1, true
 		case b[j] == '\n' && q != '`':
-			return "", -1
+			return "", j, false
 		}
 	}
-	return "", -1
+	return "", j, false
 }
 
 // withoutTests leaves out the tests that Rust keeps at the end of a source
@@ -406,19 +428,22 @@ func codeModels(b []byte, c comments) []namedModel {
 			continue
 		}
 		if isSetting(t.text) {
-			out = append(out, namedModel{name: t.text, line: t.line, setting: true})
+			if src.readsSetting(i) {
+				out = append(out, namedModel{name: t.text, line: t.line, setting: true})
+			}
 			continue
 		}
 		if strings.ContainsRune(t.text, ' ') || isKey(toks, i) {
 			continue
 		}
 		names, compare := src.governors(i)
-		if compare {
+		if compare || slices.ContainsFunc(names, isCredential) {
 			continue
 		}
 		hub := strings.Contains(t.text, "://")
+		family := sync.OnceValue(func() bool { return len(t.text) <= 200 && modelFamily.MatchString(t.text) })
 		if hub || slices.ContainsFunc(names, func(n string) bool {
-			return isModelKey(n) || loaders[n] && strings.ContainsAny(t.text, "/-") || provider.MatchString(n) && len(t.text) <= 200 && modelFamily.MatchString(t.text)
+			return isModelKey(n) || loaders[n] && strings.ContainsAny(t.text, "/-") || family() && provider.MatchString(n)
 		}) {
 			if strings.HasPrefix(t.text, "${") { // a default in a setting of JSON
 				for _, m := range valueModels(t.text) {
@@ -431,6 +456,39 @@ func codeModels(b []byte, c comments) []namedModel {
 		}
 	}
 	return out
+}
+
+// readers are the names around a string that names a setting: getenv("X"),
+// environ["X"], Field(alias="X"), get_param("X").
+var readers = regexp.MustCompile(`(?i)env|^var$|^get|param|fetch|lookup|secret|config|setting|propert|alias`)
+
+// keeper is the name of what holds a setting's name: MODEL_ENV = "X".
+var keeper = regexp.MustCompile(`(?i)env|alias|config|setting`)
+
+// readsSetting reports whether the setting named at i is read, or given a
+// value, there. The same words in capitals also name an action, an error or an
+// enum's value: dispatch({type: "SET_MODEL"}).
+func (c code) readsSetting(i int) bool {
+	toks := c.toks
+	if i+2 < len(toks) && toks[i+1].text == ":" && toks[i+1].kind == 'o' { // {"X": "..."}, but not {"X": 1}
+		v := toks[i+2]
+		return i > 0 && (toks[i-1].text == "{" || toks[i-1].text == ",") && (v.kind != 'n' || v.text[0] < '0' || v.text[0] > '9')
+	}
+	if i > 0 && toks[i-1].kind == 'o' {
+		p := i - 1
+		if toks[p].text == "," {
+			p = c.around(p)
+		}
+		if p > 0 && (toks[p].text == "(" || toks[p].text == "[") {
+			for q := p - 1; q >= 0 && q > p-9 && (toks[q].kind == 'n' || strings.Contains(". :: < >", toks[q].text)); q-- {
+				if toks[q].kind == 'n' && readers.MatchString(toks[q].text) {
+					return true
+				}
+			}
+		}
+	}
+	names, _ := c.governors(i)
+	return slices.ContainsFunc(names, func(n string) bool { return n != toks[i].text && keeper.MatchString(n) })
 }
 
 // isKey reports a string that something is looked up by: the key of a map, a
@@ -478,7 +536,7 @@ const maxBack = 60
 // compares.
 func (c code) governors(i int) (names []string, compare bool) {
 	toks := c.toks
-	p := i - 1
+	p, later := i-1, false
 	for range maxBack {
 		if p < 0 {
 			return names, false
@@ -489,7 +547,9 @@ func (c code) governors(i int) (names []string, compare bool) {
 			if p > 0 && toks[p-1].kind == 's' && strings.HasPrefix(toks[p-1].text, "--") { // ["--model", "..."]
 				return append(names, toks[p-1].text), false
 			}
-			p = c.around(p)
+			open := c.around(p)
+			later = later || c.stringBefore(open, p)
+			p = open
 			names = append(names, c.settings(p, i)...)
 		case t.text == "(" && t.kind == 'o':
 			p--
@@ -503,12 +563,17 @@ func (c code) governors(i int) (names []string, compare bool) {
 			if l := strings.ToLower(callee); compared[l] || strings.HasPrefix(l, "assert") {
 				return names, true
 			}
-			names = append(names, callee)
 			pass := wrappers[strings.ToLower(callee)]
+			if later && !pass && !modelFamily.MatchString(toks[i].text) && !isCredential(callee) {
+				return names, false // Model("gpt-4o", "..."): the model is the first
+			}
+			names = append(names, callee)
 			for p >= 2 && p > i-maxBack && (toks[p-1].text == "." || toks[p-1].text == "::") {
 				if toks[p-2].kind == 'n' {
-					if p -= 2; pass || provider.MatchString(toks[p].text) {
+					if p -= 2; pass {
 						names = append(names, toks[p].text)
+					} else if m := provider.FindString(toks[p].text); m != "" { // not the class of a builder: OpenAiChatModel.builder().user("...")
+						names = append(names, m)
 					}
 					continue
 				}
@@ -537,7 +602,7 @@ func (c code) governors(i int) (names []string, compare bool) {
 			}
 			p = c.around(p)
 			names = append(names, c.settings(p, i)...)
-		case t.text == ":" && t.kind == 'o':
+		case t.kind == 'o' && (t.text == ":" || t.text == "=>" && p > 0 && (toks[p-1].kind == 's' || p > 1 && toks[p-2].text == ":")):
 			if p == 0 || toks[p-1].kind == 'o' {
 				p--
 				continue
@@ -586,6 +651,17 @@ func (c code) governors(i int) (names []string, compare bool) {
 	return names, false
 }
 
+// stringBefore reports a string that is an argument of its own between the
+// bracket at open and toks[end].
+func (c code) stringBefore(open, end int) bool {
+	for p := end - 1; p > open && p > end-maxBack && open >= 0; p-- {
+		if c.toks[p].kind == 's' && c.in[p] == open && (c.toks[p-1].text == "(" || c.toks[p-1].text == ",") {
+			return true
+		}
+	}
+	return false
+}
+
 // settings lists the strings between two brackets that name a setting or a
 // flag: what a default beside them stands in for.
 func (c code) settings(open, end int) (out []string) {
@@ -609,6 +685,9 @@ func assigned(toks []token, eq int) []string {
 				p--
 			}
 			if toks[p-1].kind == 'n' {
+				if p > 2 && toks[p-2].text == "-" && toks[p-3].text == "v" { // v-model:value=
+					return nil
+				}
 				return []string{toks[p-1].text}
 			}
 		}
@@ -617,6 +696,9 @@ func assigned(toks []token, eq int) []string {
 		}
 	}
 	if eq > 0 {
+		if eq > 2 && toks[eq-2].text == "-" && (toks[eq-3].text == "v" || toks[eq-3].text == "ng") { // v-model="form.a1" binds a field of a form
+			return nil
+		}
 		if toks[eq-1].kind != 'o' {
 			return []string{toks[eq-1].text}
 		}
@@ -677,10 +759,14 @@ var (
 	workflow  = regexp.MustCompile(`^\$\{\{(.*?)\}\}`)
 	variable  = regexp.MustCompile(`\b(?:vars|env|inputs|secrets)\.([\w-]+)`)
 	literal   = regexp.MustCompile(`'([^']+)'`)
-	fetches   = regexp.MustCompile(`\b(?:ollama\s+(?:pull|run)|vllm\s+serve|ramalama\s+(?:serve|run|pull)|(?:huggingface-cli|hf)\s+download|docker\s+model\s+(?:pull|run))\s+((?:--?[\w-]+(?:=\S+)?\s+)*)([^\s"'\\;&|)]+)`)
+	fetches   = regexp.MustCompile(`\b(?:ollama\s+(?:pull|run)|vllm\s+serve|ramalama\s+(?:serve|run|pull)|(?:huggingface-cli|hf)\s+download|docker\s+model\s+(?:pull|run))\s+((?:--?[\w-]+(?:=\S+)?\s+)*)["']?([^\s"'\\;&|)]+)`)
 	imageLine = regexp.MustCompile(`(?i)^\s*(?:-\s+)?(?:FROM\s+(?:--\S+\s+)*|image\s*:\s*)["']?([^\s"'#]+)`)
+	execForm  = strings.NewReplacer(`", "`, " ", `","`, " ", `', '`, " ")
+	imageRef  = regexp.MustCompile(`^[\w.:/@+~${}-]{1,255}$`)
+	envLine   = regexp.MustCompile(`(?i)^\s*ENV\s+([A-Z_][A-Z0-9_]*)\s+([^\s=]+)$`)
 	envName   = regexp.MustCompile(`^\s*-?\s*name:\s*["']?([A-Z][A-Z0-9_]*)["']?\s*$`)
 	envValue  = regexp.MustCompile(`^\s*value:\s*`)
+	nested    = regexp.MustCompile(`^\s+(?:name|id)\s*:\s*`)
 	listItem  = regexp.MustCompile(`^\s*-\s+(?:(?:name|id)\s*:\s*)?`)
 )
 
@@ -701,6 +787,7 @@ func lineModels(b []byte, base, ext string) []namedModel {
 		if strings.TrimSpace(s) == "" {
 			continue
 		}
+		s = strings.ReplaceAll(s, `\"`, `"`) // JSON in a string of a shell
 		add := func(vs ...namedModel) {
 			for _, v := range vs {
 				v.line = n + 1
@@ -709,6 +796,9 @@ func lineModels(b []byte, base, ext string) []namedModel {
 		}
 		if pending != "" {
 			item := listItem.FindString(s)
+			if item == "" && pending == "model" { // model: with name: below it
+				item = nested.FindString(s)
+			}
 			if envValue.MatchString(s) {
 				item = envValue.FindString(s)
 			}
@@ -721,7 +811,10 @@ func lineModels(b []byte, base, ext string) []namedModel {
 				}
 			}
 		}
-		if m := imageLine.FindStringSubmatch(s); m != nil {
+		if m := envLine.FindStringSubmatch(s); m != nil && isModelKey(m[1]) {
+			add(valueModels(m[2])...)
+		}
+		if m := imageLine.FindStringSubmatch(s); m != nil && imageRef.MatchString(m[1]) {
 			switch {
 			case modelfile && !strings.HasPrefix(m[1], ".") && !strings.HasPrefix(m[1], "/"):
 				add(namedModel{name: m[1]})
@@ -735,6 +828,17 @@ func lineModels(b []byte, base, ext string) []namedModel {
 		}
 		for _, m := range lineKey.FindAllStringSubmatchIndex(s, -1) {
 			key := s[m[2]:m[3]]
+			if !isModelKey(key) && provider.MatchString(key) && !isCredential(key) { // llm: openai/gpt-4o, as a line of its own, and not a list to choose from
+				if before := strings.TrimSpace(s[:m[2]]); before != "" && before != "-" || strings.HasPrefix(s[m[1]:], "[") {
+					continue
+				}
+				for _, v := range valueModels(s[m[1]:]) {
+					if modelFamily.MatchString(v.name) {
+						add(v)
+					}
+				}
+				continue
+			}
 			if !isModelKey(key) || m[2] > 0 && strings.ContainsRune("-$", rune(s[m[2]-1])) {
 				continue
 			}
@@ -754,7 +858,7 @@ func lineModels(b []byte, base, ext string) []namedModel {
 				add(valueModels(rest)...)
 			}
 		}
-		for _, m := range fetches.FindAllStringSubmatch(s, -1) {
+		for _, m := range fetches.FindAllStringSubmatch(execForm.Replace(s), -1) {
 			if v := strings.TrimSpace(m[2]); identifier.MatchString(v) && !environment.MatchString(v) {
 				add(namedModel{name: v})
 			}

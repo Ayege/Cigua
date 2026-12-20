@@ -415,7 +415,7 @@ whether they stay.
   with what each missed.
 - [ ] **The models a repository names** are listed, by Cigua's own reader or
   by running Cisco AI BOM as a plugin; the measurement decides which
-  (roadmap row B660, with B516 for `hf://` references).
+  (B516 for the provenance of `hf://` references).
 - [ ] **The developer's machine:** the MCP servers and agents configured for
   the common coding assistants, checked against an allowlist (roadmap row
   B628).
@@ -770,7 +770,7 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
 | B378 | low | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |
-| B379 | low | Inventory cost on large dependency trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s) | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only |
+| B379 | low | Inventory cost on large trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s), and reading code for the models it names made a repository of 3,900 files take 1.7 s (was 0.13 s), mostly in reading files one after another | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only, and read files in parallel |
 | B514 | low | The Betterleaks wrapper is tested only against a fixture | `testdata/betterleaks-1.10.1.json` was built from upstream source at the tag; running the real binary was not possible in the block, so a report change in a patch release would show only at runtime | Add a `RealBetterleaksTest` like `RealPicklescanTest`, with fake credentials generated at test time, in CI |
 
 ### Continuous learning (Phase 12)

@@ -74,7 +74,23 @@ func TestModelNames(t *testing.T) {
 		{"not a notebook", "a.ipynb", `{"cells": "models"`, ""},
 		{"JSON", "a.json", "{\"models\": [\n{\"name\": \"jev-2\", \"engine\": \"a-1\"}], \"args\": [\"--model\", \"jev-3\"]}", "jev-2:2 jev-3:2"},
 		{"JSON setting", "devcontainer.json", `{"remoteEnv": {"X_MODEL": "${localEnv:X_MODEL:jev-2}", "Y": "${localEnv:Y_MODEL:jev-3}"}}`, "$X_MODEL:1 jev-2:1"},
+		{"names in capitals that are no setting", "a.ts", `const UPDATE_MODEL = "UPDATE_MODEL"; dispatch({ type: "SET_MODEL" }); throw new ApiError("MODEL_NOT_FOUND"); const n = {"MODEL_CONVERGED": 1}; switch (t) { case "DELETE_MODEL": }`, ""},
+		{"settings read in other ways", "a.py", `a = os.environ["A_MODEL"]; b = Field(alias="B_MODEL"); C_ENV = "C_MODEL"; d = get_param("D_MODEL")`, "$A_MODEL:1 $B_MODEL:1 $C_MODEL:1 $D_MODEL:1"},
+		{"form fields", "a.vue", `<input v-model="form.a1"/><input v-model:value="b.c2"/><input ng-model="vm.x1"/>`, ""},
+		{"PHP", "a.php", `$c->create(['model' => 'jev-2', 'x' => 'jev-3']);`, "jev-2:1"},
+		{"Ruby", "a.rb", `chat(:model => "jev-2"); chat("model" => "jev-3")`, "jev-2:1 jev-3:1"},
+		{"clients and other names, a known family", "a.cs", `new ChatClient("gpt-4o", k); c.GetChatClient("gpt-5"); f(deploymentName: "gpt-4.1"); llm = "o3-mini"; x = "gpt-9"; llm = "jev-2"`, "gpt-4.1:1 gpt-4o:1 gpt-5:1 o3-mini:1"},
+		{"no hint but the client", "a.py", `x = ChatOpenAI("o3-mini")`, "o3-mini:1"},
+		{"name or path", "a.py", `model_name_or_path = "acme/tiny-7b"; model_path = "acme/x-1"`, "acme/tiny-7b:1"},
 		// Configuration and scripts.
+		{"YAML, nested name", "a.yaml", "model:\n  name: jev-2\n  provider: x-1\n", "jev-2:2"},
+		{"YAML, other keys", "a.yaml", "llm: openai/gpt-4o\nengine: v-8\nllm_api_key: gpt-4-x\n", "openai/gpt-4o:1"},
+		{"provider in a help text", "a.sh", "echo \"  -p  pairs (e.g., 'openai:gpt-4o,anthropic:claude-sonnet-4')\"\n", ""},
+		{"models to choose from", "a.yml", "agent: [gpt-5, gpt-4o]\nrun: x '{\\\"models\\\":{\\\"agent\\\":[\\\"gpt-5\\\",\\\"o3\\\"]}}'\n", ""},
+		{"Modelfile without a hint", "Modelfile", "FROM qwen2.5\n", "qwen2.5:1"},
+		{"exec form", "Dockerfile", "RUN hf download acme/tiny\nCMD [\"vllm\", \"serve\", \"acme/b\"]\nENV X_MODEL jev-2\n", "acme/b:2 acme/tiny:1 jev-2:3"},
+		{"JSON in a shell string", "a.sh", `curl x -d "{\"model\": \"gpt-4o\"}"`, "gpt-4o:1"},
+		{"control characters", "a.yaml", "image: vllm/vllm-openai:v1\x1b[31m\n", ""},
 		{"YAML", "a.yaml", "model: jev-2 # not jev-9\n# model: jev-8\nmodel_path: a-1\nllm:\n  model_name: \"jev-3\"\n", "jev-2:1 jev-3:5"},
 		{"YAML list", "a.yaml", "models:\n  - jev-2\n  - name: jev-3\nother:\n  - jev-4\n", "jev-2:2 jev-3:3"},
 		{"YAML flow list", "a.yaml", "models: [jev-2, 'jev-3']\n", "jev-2:1 jev-3:1"},
@@ -146,6 +162,33 @@ func TestModelNamesListsNoSecret(t *testing.T) {
 	}
 }
 
+// TestModelNamesListsNoPlainSecret: a key without a known prefix is told from
+// a model by the name it is given to, or by its place in a call.
+func TestModelNamesListsNoPlainSecret(t *testing.T) {
+	const key = "3f2a-plain-1"
+	for file, text := range map[string]string{
+		".env":       "MODEL_PASS=" + key + "\nMODEL_PASSWD=" + key + "\nMODEL_PWD=" + key + "\nMODEL_CREDS=" + key + "\nMODEL_JWT=" + key + "\nMODEL_BEARER=" + key + "\nMODEL_SECRET=" + key + "\nMODEL_AUTH=" + key + "\nMODEL_USER=" + key + "\n",
+		"A.java":     `OpenAiChatModel.builder().apiKey("` + key + `").organizationId("` + key + `").modelName("jev-2").build(); OpenAiChatModel.withApiKey("` + key + `"); new OpenAiChatModel("jev-2", "` + key + `");`,
+		"a.py":       `createModel("gpt-4o", "` + key + `"); LLM("acme/tiny", "` + key + `"); Model("gpt-4o", SecretStr("` + key + `")); m = Model("gpt-4o", api_key="` + key + `"); os.environ["MODEL_PASS"] = "` + key + `"`,
+		"a.go":       `m := NewModel("gpt-4o", "` + key + `"); flag.String("model-key", "` + key + `", "x")`,
+		"a.yaml":     "model_list:\n  - model_name: jev-2\nmodels:\n  - api_key: " + key + "\n    name: jev-3\nmodel: [{name: jev-4, api_key: " + key + "}]\n",
+		"Dockerfile": "ENV MODEL=jev-2 MODEL_PASS=" + key + "\nENV MODEL_KEY " + key + "\n",
+	} {
+		base := strings.ToLower(file)
+		found, _ := modelNames(base, filepath.Ext(base), []byte(text))
+		for _, m := range found {
+			if m.name == key || strings.HasSuffix(m.name, ":") {
+				t.Errorf("%s lists %q as a model (line %d)", file, m.name, m.line)
+			}
+		}
+	}
+	for _, v := range []string{"xai-abc", "dapi12", "0b2f5c1e-1111-4222-8333-abcdefabcdef"} {
+		if n := named(v); n != "" {
+			t.Errorf("the key %s is a model's name", n)
+		}
+	}
+}
+
 // TestFilesystemListsModelsNamedInCode: each is an endpoint at FILE#NAME, as
 // an AI-BOM of Cisco AI BOM has it. Tests, lists of models and files that
 // cannot be read are counted, and package manifests name packages.
@@ -207,18 +250,27 @@ func TestFilesystemListsModelsNamedInCode(t *testing.T) {
 	}
 }
 
-// A file as large as the limit is read in time that grows with its size, not
-// with its square, whatever its brackets and lists.
+// A file is read in time that grows with its size, not with its square,
+// whatever its brackets, lists and quotes: four times the text may take about
+// four times as long, never sixteen. The race detector slows every size alike.
 func TestModelNamesIsBounded(t *testing.T) {
-	for name, unit := range map[string]string{
-		"list": `"a-1", `, "nested": `["a-1", `, "keys": `"model": "a-1", `, "chain": `x("a").`, "or": `a or "b-1" `, "quotes": `"`, "flags": `--model `, "lines": "model:\n- \n",
-	} {
-		b := []byte("model = [" + strings.Repeat(unit, (1<<18)/len(unit)))
-		for _, ext := range []string{".py", ".yaml"} {
+	took := func(b []byte, ext string) time.Duration {
+		best := time.Duration(1 << 62)
+		for range 3 {
 			start := time.Now()
 			modelNames("a"+ext, ext, b)
-			if d := time.Since(start); d > 20*time.Second {
-				t.Errorf("%s%s: %s for 256 KiB", name, ext, d)
+			best = min(best, time.Since(start))
+		}
+		return best
+	}
+	for name, unit := range map[string]string{
+		"list": `"a-1", `, "nested": `["a-1", `, "keys": `"model": "a-1", `, "chain": `x("a").`, "settings": `f("A_MODEL", `, "or": `a or "b-1" `, "quotes": `"`, "escaped quotes": `\"model\": `, "escaped apostrophes": `\'a-1\' `, "escaped backquotes": "\\`a", "flags": `--model `, "lines": "model:\n- \n",
+	} {
+		for _, ext := range []string{".py", ".yaml"} {
+			small := took([]byte("model = ["+strings.Repeat(unit, (1<<16)/len(unit))), ext)
+			large := took([]byte("model = ["+strings.Repeat(unit, (1<<18)/len(unit))), ext)
+			if large > 8*small+50*time.Millisecond {
+				t.Errorf("%s%s: %s for 64 KiB, %s for 256 KiB", name, ext, small, large)
 			}
 		}
 	}

@@ -7,11 +7,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Added (inventory: the models that code names, 2026-12-20)
 
-- `cigua inventory --path`, `cigua bom` and `cigua posture` list the models that code in 30 languages, notebooks, Dockerfiles, Compose files, Kubernetes manifests, configuration, CI and scripts name, with the file and the line, and the images that serve models (roadmap B660). A name that comes from a setting is listed as that setting, `${APP_MODEL}`, marked `unresolved`. Each is an endpoint at `FILE#NAME`, where Cisco AI BOM's output puts it, so one model found by both is one asset. The AI-BOM types it as a `machine-learning-model`, also when it comes from Cisco AI BOM's output (was `application`). No posture finding comes from a name alone. Nothing is run, downloaded or sent to a model.
-- Values shaped like API keys, and values of names with `key`, `token`, `secret` or `password` in them, are never listed, because the AI-BOM travels.
+- `cigua inventory --path`, `cigua bom` and `cigua posture` list the models that code in 30 languages, notebooks, Dockerfiles, Compose files, Kubernetes manifests, configuration, CI and scripts name, with the file and the line, and the images that serve models (roadmap B660). A name that comes from a setting is listed as that setting, `${APP_MODEL}`, marked `unresolved`. Each is an endpoint at `FILE#NAME`, where Cisco AI BOM's output puts it, so a model that both find under the same name is one asset. The AI-BOM types it as a `machine-learning-model`, also when it comes from Cisco AI BOM's output (was `application`). No posture finding comes from a name alone. Nothing is run, downloaded or sent to a model.
+- Values shaped like API keys, and values of names with `key`, `token`, `secret`, `password`, `pass`, `auth` or `credential` in them, are not listed, because the AI-BOM travels.
 - **Behaviour change.** The note on stderr and the AI-BOM's `cigua:not_read` no longer count every code file, Dockerfile and manifest. They count what is found and not listed: tests that name a model, lists of more than 40 models, and files over 5 MiB or not readable.
 - `hack/eval/model-names`: the protocol, the hand-made labels of ten repositories (362 mentions) and the script that scores the inventory against them.
-- On a repository of 2,300 files the inventory takes 0.7 s (was 0.2 s).
+- The inventory reads every code file now: 0.9 s on a repository of 2,300 files and 1.7 s on one of 3,900 (both were about 0.1 s).
 
 ### Changed (model-file scanner: the reader of chat templates rewritten, 2026-12-20)
 

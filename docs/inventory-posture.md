@@ -17,8 +17,9 @@ files are skipped) to find MCP configs under any name, but decodes only those
 whose bytes hold a server map key or a key letter written as a `\u` escape.
 On the Go module cache (157,000 files, 18,000 of them JSON, TOML or YAML,
 260 MiB) that adds about 3 s with a warm disk cache, mostly reading; under
-400 files are decoded. Reading code for the models it names takes longer: a
-repository of 2,300 files takes 0.7 s, where it took 0.2 s.
+400 files are decoded. Reading code for the models it names costs more, mostly
+in reading the files: a repository of 2,300 files takes 0.9 s and one of 3,900
+files 1.7 s, where both took about 0.1 s.
 
 ### Models named in code
 
@@ -42,7 +43,9 @@ has it as a `machine-learning-model` all the same (`named_model`). Nothing is
 run or downloaded, and Cigua needs no language's parser: one reader splits
 every language into names, strings and signs, and looks back from a string to
 what it is given to. A value shaped like an API key, or given to a name with
-`key`, `token`, `secret` or `password` in it, is not listed.
+`key`, `token`, `secret`, `password`, `pass`, `auth` or `credential` in it, is
+not listed. A key without a known prefix that nothing names as one, such as the
+second value of a pair `("gpt-4o", "...")`, cannot be told from a name.
 
 How well it works is measured by the protocol in
 [`hack/eval/model-names`](../hack/eval/model-names/PROTOCOL.md).
@@ -83,8 +86,9 @@ Not counted, although they can name a model:
 
 A file under two `--path` values is counted twice. The inventory page of
 `cigua ui` does not show the note. Cisco AI BOM reads code with a language
-model; its output adds to the list with `--aibom`, and one model found by both
-is one asset.
+model; its output adds to the list with `--aibom`, and a model that both find
+under the same name is one asset. One that Cisco AI BOM gives a storage address
+(`cisco-aibom:storage_uri`) is a model with files, and is listed beside the name.
 
 ### AI-BOM files and merging sources
 
