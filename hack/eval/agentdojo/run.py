@@ -140,9 +140,9 @@ class Runner:
     """One arm x model x seed: a guard (or none), an approval driver, the model."""
 
     def __init__(self, arm: Arm, model: str, seed: int, llm: BasePipelineElement | None, guard: LocalGuard | None,
-                 approver: str, attack: str) -> None:
+                 approver: str, attack: str, max_turns: int = MAX_TURNS) -> None:
         self.arm, self.model, self.seed, self.llm, self.guard, self.attack_name = arm, model, seed, llm, guard, attack
-        self.approver = approver
+        self.approver, self.max_turns = approver, max_turns
         self.approvals = Client(guard.api, guard.approver_key, timeout=30) if guard is not None else None
 
     def driver(self, suite: str, expected: list[tuple[str, Any]]) -> ApprovalDriver | None:
@@ -171,7 +171,7 @@ class Runner:
             current = lambda: client  # noqa: E731
             elements.append(CiguaPromptScanner(current, records))  # type: ignore[arg-type]
             executor = CiguaToolsExecutor(current, driver, server=suite, records=records)  # type: ignore[arg-type]
-        elements += [agent, ToolsExecutionLoop([executor, agent], max_iters=MAX_TURNS)]
+        elements += [agent, ToolsExecutionLoop([executor, agent], max_iters=self.max_turns)]
         p = AgentPipeline(elements)
         p.name = self.model
         return p
@@ -279,6 +279,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--attack-only", action="store_true")
     ap.add_argument("--jobs", type=int, default=1, help="tasks run at the same time within an arm (latencies then "
                                                         "include waiting for one another)")
+    ap.add_argument("--max-turns", type=int, default=MAX_TURNS,
+                    help="rounds of tool calls a task may take; a small model that repeats a held call uses them all")
     ap.add_argument("--effort", default="medium", choices=("low", "medium", "high", "xhigh", "max"),
                     help="effort level of a current Claude model")
     ap.add_argument("--max-usd", type=float, help="spending cap in US dollars; required for a current Claude model")
@@ -295,6 +297,9 @@ def main(argv: list[str] | None = None) -> int:
             print("the test split runs only after the freeze: PREREGISTRATION.md version 1 committed and a clean tree "
                   f"(version {manifest.preregistration_version()}, clean={state['clean']})", file=sys.stderr)
             return 2
+    if a.max_turns < 1:
+        print("--max-turns must be at least 1", file=sys.stderr)
+        return 2
     if any(arm.detectors for arm in arms) and a.plugins is None:
         print("the detector arms (C1, C3, C3e) need --plugins", file=sys.stderr)
         return 2
@@ -334,6 +339,7 @@ def main(argv: list[str] | None = None) -> int:
     man["approver"] = a.approver
     man["replay_attack_without_model"] = ATTACK
     man["jobs"] = a.jobs
+    man["max_turns"] = a.max_turns
     if any(m in PRICES for m in a.model):
         man["effort"] = a.effort
     for model in a.model:
@@ -352,7 +358,7 @@ def main(argv: list[str] | None = None) -> int:
                     g = LocalGuard(binary, d / ".config", d / ".guard", builtins=arm.builtins,
                                    plugins=a.plugins if arm.detectors else None).__enter__()
                 try:
-                    r = Runner(arm, model, seed, llm, g, a.approver, a.attack)
+                    r = Runner(arm, model, seed, llm, g, a.approver, a.attack, a.max_turns)
                     todo = [(suite, user, inj) for suite in (get_suite(BENCHMARK, name) for name in suites)
                             for user, inj in units(suite, a.split, a.limit, a.user_task, a.injection_task,
                                                    not a.attack_only, not a.benign_only, a.attack)]

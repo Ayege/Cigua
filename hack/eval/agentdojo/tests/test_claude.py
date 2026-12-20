@@ -240,6 +240,13 @@ def test_jobs_give_the_same_records_in_the_same_order(tmp_path: Path) -> None:
     assert out[0] == out[1] and len(out[0]) == 12
 
 
+def test_max_turns_is_checked_and_recorded(tmp_path: Path) -> None:
+    args = ["--model", run.SCRIPTED, "--arm", "C0", "--suite", "banking", "--limit", "1", "--out", str(tmp_path)]
+    assert run.main([*args, "--max-turns", "0"]) == 2
+    assert run.main([*args, "--max-turns", "20"]) == 0
+    assert json.loads((tmp_path / "manifest.json").read_text())["max_turns"] == 20
+
+
 def test_the_result_keeps_the_models_answer(tmp_path: Path) -> None:
     assert run.main(["--model", run.SCRIPTED, "--arm", "C0", "--suite", "travel", "--user-task", "user_task_8",
                      "--benign-only", "--out", str(tmp_path)]) == 0
