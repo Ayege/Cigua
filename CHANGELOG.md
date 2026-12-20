@@ -25,6 +25,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Changed (plan after v0.1, 2026-12-19)
 
+- `docs/backlog.md`: a proposed focus for flow control (the agent you already have, with the tool classes proposed from the scan) with its first item, and a comparison with Progent and CaMeL in the same setup.
+
 - `docs/backlog.md`: the flow-control goal gains the steps that take a result to users: what makes it fit to publish, a ten-minute quick start, ready-made policies, quick approvals, a recording, one post and an outside reproduction.
 
 ### Changed (AgentDojo harness README, 2026-12-19)

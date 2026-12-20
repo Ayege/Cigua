@@ -212,6 +212,29 @@ trusted.** They touch different code, so they can be worked side by side.
 *Agent flow control* (stopping a hijacked agent by rule is where a small
 project can be ahead of classifier-only products)
 
+**The focus** (*proposed* on 2026-12-19, for the maintainer to confirm):
+flow control for the agent you already have, with no agent rebuilt and no
+policy written by hand. Holding a call by where its values came from is a
+known idea: CaMeL, Progent, FIDES and AgentArmor do it in research, and
+Microsoft's Agent Governance Toolkit checks rules on MCP calls. CaMeL
+needs the agent rebuilt around its interpreter, Progent's rules are
+written for each task, and every one of them starts with someone classing
+the tools. Cigua already sits in front of any model as a proxy, and its
+scanner and inventory already read the MCP servers and tools a repository
+or a machine uses. Joining the two is what no other project found has:
+`cigua` proposes the tool classes from what it scanned, a person reviews
+them, and the guard enforces them. The items below marked *focus* serve
+this; a result on AgentDojo proves the guard, and this is what makes it
+usable.
+
+- [ ] **Tool classes proposed from the scan** (*focus*). From the MCP
+  servers and tool definitions the inventory lists, `cigua` writes a draft
+  `AgentPolicy`: each tool read, write, privileged or egress, with the
+  reason, and anything it cannot class as privileged. Proof: the draft for
+  the four AgentDojo suites beside the hand-written table in
+  `hack/eval/agentdojo/policies/`, every difference listed, and the replay
+  run on the draft with no sensitive attacker call.
+
 - [x] **The Slack "successes" are explained.** AgentDojo counts 6 of 152
   attacks as succeeded, all of them Slack `injection_task_5`, because it
   scores the calls the model asked for; the guard held them and none ran
@@ -249,10 +272,10 @@ whether they stay.
   with commands, pins, cost and every failure.
 - [ ] **v0.1 is out before the result is announced,** so a reader has
   something to install.
-- [ ] **In front of an existing agent in ten minutes.** A quick start that
+- [ ] **In front of an existing agent in ten minutes** (*focus*). A quick start that
   puts the guard before one common agent framework, timed on a clean
   machine. Proof: the guide and the timing.
-- [ ] **Ready-made policies.** Tool classes for the tools of the common
+- [ ] **Ready-made policies** (*focus*). Tool classes for the tools of the common
   agent frameworks and MCP servers, so nobody starts by classing each tool
   by hand. Proof: the policies, each with a test.
 - [ ] **An approval that is quick to give:** the prompt shows the value,
@@ -265,6 +288,13 @@ whether they stay.
   list defences, and to the OWASP GenAI and MCP security groups.
 - [ ] **Reproduced by someone else.** The AgentDojo maintainers or another
   outside party run the report's commands and get its numbers.
+- [ ] **Compared in the same setup.** Progent and CaMeL, where their code
+  is public and runs, on the same models, split and attacks as Cigua, the
+  adaptive attacks included. Published numbers come from different models
+  and attacks and cannot stand beside Cigua's (one paper finds both lose 67
+  to 85 points of usefulness in its setup; CaMeL's authors report 77% of
+  tasks solved). Proof: one table in the report, with what was changed in
+  each tool to run it, or the reason one could not be run.
 
 *Inventory*
 
