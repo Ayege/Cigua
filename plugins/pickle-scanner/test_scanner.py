@@ -5,6 +5,7 @@ import datetime
 import decimal
 import fractions
 import gzip
+import inspect
 import io
 import json
 import lzma
@@ -539,14 +540,55 @@ class NotScannedTest(unittest.TestCase):
         got = self.scan(files)
         self.assertEqual([f["severity"] for f in got if "a.jinja" in f["location"]], [])
         self.assertIn("critical", [f["severity"] for f in got])
-        real = scanner.scan_file
-        try:
-            scanner.scan_file = lambda path: 1 // 0 if path.endswith("a.jinja") else real(path)
-            got = self.scan(files)
-        finally:
-            scanner.scan_file = real
-        self.assertNotScanned(got, "the scanner failed on it (ZeroDivisionError)")
-        self.assertIn("critical", [f["severity"] for f in got])
+        # Nor does the error hide what the other checks find in that file, or
+        # the other members of its archive.
+        pkl = files["c.pkl"]
+        files = {"d.pkl": pkl, "m.zip": zip_of({"a.json": "{}", "b.pkl": pkl, "c.json": "{}"}), "w.pb": b"\x80\x02" + pkl[:-1] + b"0N."}
+        tar = io.BytesIO()
+        with tarfile.open(fileobj=tar, mode="w") as t:
+            for name, data in (("a.json", b"{}"), ("b.pkl", pkl)):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                t.addfile(info, io.BytesIO(data))
+        files["m.tar"] = tar.getvalue()
+        real = scanner.structural
+        for err, why in ((ZeroDivisionError, "the scanner failed on it (ZeroDivisionError)"), (MemoryError, "(MemoryError)"),
+                         (OSError(5, "I/O error"), "could not be read (I/O error)")):
+            def fails(location, name, data, member=""):
+                if name.endswith((".json", ".pb")):
+                    raise err
+                return real(location, name, data, member)
+            try:
+                scanner.structural = fails
+                got = self.scan(files)
+            finally:
+                scanner.structural = real
+            self.assertNotScanned(got, why)
+            for name in files:
+                here = [f["severity"] for f in got if name in f["location"]]
+                self.assertIn("critical", here, name)
+                self.assertEqual(here.count("high"), {"d.pkl": 0, "m.zip": 2}.get(name, 1), name)
+
+    def test_an_archive_member_the_scanner_fails_on(self):
+        # Wherever in the reading of a member the error is raised.
+        pkl, real = b"cos\nsystem\n(S'id'\ntR.", scanner.scan_bytes
+        tar = io.BytesIO()
+        with tarfile.open(fileobj=tar, mode="w") as t:
+            for name, data in (("a.bin", b"x"), ("b.pkl", pkl)):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                t.addfile(info, io.BytesIO(data))
+        def fails(location, name, *args, **kw):
+            if name == "a.bin":
+                raise ValueError
+            return real(location, name, *args, **kw)
+        for name, data in (("m.zip", zip_of({"a.bin": "x", "b.pkl": pkl})), ("m.tar", tar.getvalue())):
+            try:
+                scanner.scan_bytes = fails
+                got = self.scan({name: data})
+            finally:
+                scanner.scan_bytes = real
+            self.assertEqual(sorted(f["severity"] for f in got if f["severity"] != "info"), ["critical", "high"], name)
 
     def test_archive_member_that_leaves_the_directory(self):
         def tar_of(names):
@@ -1306,9 +1348,29 @@ class StructuralTest(ContentSniffingTest):
             for fill in (b"\0", b"(", b"GGUF", b"PK\x03\x04"):
                 self.assertCritical("m.h5", (fill * block)[:block] + hdf)
         self.assertEqual(self.scan("m.h5", bytes(700) + hdf), [], "no HDF5 file starts there")
+        # Nor does an HDF5 signature at one of those offsets hide the rest, or
+        # the first bytes of a .jinja file what it holds.
+        evil, at512 = "{{ lipsum['__glo' ~ 'bals__'] }}", lambda start: start.ljust(512, b"p") + hdf[:8]
+        meta = gguf({"general.name": "a" * 400 + "X" * 100, "tokenizer.chat_template": evil})
+        meta = meta[:512] + hdf[:8] + meta[520:]
+        self.assertEqual(self.scan("model.gguf", meta), [("CG-SC-001", "critical")])
+        for name, data in (("a.onnx", at512(b"\x08\x07") + b"\x0a\x08location\x12\x10../../etc/passwd"),
+                           ("saved_model.pb", at512(b"\x08\x01") + b"WriteFile")):
+            self.assertEqual(self.scan(name, data), [("CG-SC-001", "high")], name)
+        for start in (b"", b"GGUF", b"BZh", b"PK\x03\x04", b"a" * 257 + b"ustar", b"7z\xbc\xaf", b"Rar!", b"\x1f\x8b", b"\x80\x04"):
+            for name in ("chat_template.jinja", "additional_chat_templates/a.jinja"):
+                self.assertIn(("CG-SC-001", "critical"), self.scan(name, start + evil.encode()), start)
+                self.assertIn(("CG-SC-001", "critical"), self.scan("m.zip", zip_of({name: start + evil.encode()})), start)
+        self.assertEqual(self.scan("m.zip", zip_of({"web/page.jinja": evil, "tokenizer.json": "{}"})), [])
         with limits(MAX_BYTES=64):
             got = self.scan("config.json", (" " * 80 + layer).encode("utf-16"))
             self.assertEqual(got, [("CG-SC-001", "high")])
+        # Text in another encoding is decoded a part at a time.
+        for n in (0, 1, 5, (1 << 20) - 1, 1 << 20, (1 << 21) + 1):
+            for encoding in ("utf-16", "utf-16-le", "utf-32-be"):
+                text = "é" * (n % 7) + "\U0001f600" * (n // 4) + "a" * (n % 4)
+                self.assertEqual(scanner.utf8(text.encode(encoding), encoding), text.encode())
+        self.assertEqual(scanner.utf8(b"a\0b", "utf-16-le"), "a\ufffd".encode())
 
     def test_large_json_is_scanned(self):
         # Padding a Keras config past 16 MiB used to skip it without a record.
@@ -1320,10 +1382,10 @@ class StructuralTest(ContentSniffingTest):
         self.assertEqual(self.scan("tokenizer.json", ('{"model": {"vocab": {' + vocab + "}}}").encode()), [])
 
     def test_gguf_template(self):
-        evil = b"GGUF\x03\x00\x00\x00tokenizer.chat_template\x00{{ cycler.__init__.__globals__.os.popen('id') }}"
-        self.assertCritical("model.gguf", evil)
-        ok = b"GGUF\x03\x00\x00\x00tokenizer.chat_template\x00{% for m in messages %}{{ m.content }}{% endfor %}"
-        self.assertEqual(self.scan("model.gguf", ok), [])
+        evil = "{{ cycler.__init__.__globals__.os.popen('id') }}"
+        self.assertCritical("model.gguf", gguf({"tokenizer.chat_template": evil}))
+        ok = "{% for m in messages %}{{ m.content }}{% endfor %}"
+        self.assertEqual(self.scan("model.gguf", gguf({"tokenizer.chat_template": ok})), [])
         # A key that lists the names of the templates ends where its list
         # does: what follows it is no template.
         after = {"tokenizer.chat_templates": ["systemone", "tool"], "general.notes": "{{ x['__glo' ~ y] }}{% broken ~ ", "n": ["{{ x[g() ~ 'a'"] * 3}
@@ -1331,6 +1393,48 @@ class StructuralTest(ContentSniffingTest):
         self.assertEqual(self.scan("model.gguf", gguf({"tokenizer.chat_template": plain, "tokenizer.chat_template.tool": plain, **after})), [])
         self.assertEqual(self.scan("model.gguf", gguf({**after, "tokenizer.chat_template.tool": "{{ x['__glo' ~ 'bals__'] }}"})),
                          [("CG-SC-001", "critical")])
+
+    def test_templates_are_read_alone(self):
+        # Each template is read from its own first character: no comment or
+        # quote before it hides it, be it another template's, the text of a
+        # key, or the bytes of a length ("{#" is 9083).
+        evil, ok = "{{ lipsum['__glo' ~ 'bals__'] }}", "{% for m in messages %}{{ m['content'] }}{% endfor %}"
+        crit = [("CG-SC-001", "critical")]
+        for n in (0x237b, 0x257b, 0x7b7b, 0x10237b, 0x227b):
+            self.assertEqual(self.scan("model.gguf", gguf({"tokenizer.chat_template": evil.ljust(n)})), crit, n)
+            self.assertEqual(self.scan("model.gguf", gguf({"tokenizer.chat_template": ok.ljust(n)})), [], n)
+        for open_ in ("{#", "{% raw %}", "{{ '", '{{ "', "{{ ("):
+            for kvs in ({"general.description": "chat_template " + open_, "tokenizer.chat_template": evil},
+                        {"tokenizer.chat_template." + open_: "x", "tokenizer.chat_template": evil},
+                        {"x.chat_template": [open_, "a"], "tokenizer.chat_template": evil},
+                        {"tokenizer.chat_template.a": "{{ x }}" + open_, "tokenizer.chat_template": evil}):
+                self.assertIn(crit[0], self.scan("model.gguf", gguf(kvs)), kvs)
+            with limits(MAX_TEMPLATE=1024):
+                for doc in ({"chat_template": [{"name": open_, "template": "a"}, {"name": "default", "template": evil}]},
+                            {"chat_template": [{"name": "a", "template": open_}, {"name": "default", "template": evil}]},
+                            {"chat_template": {open_: "{{ x }}", "default": evil}},
+                            {"x chat_template " + open_: 1, "chat_template": evil},
+                            {"a": '"chat_template": ' + open_, "chat_template": evil}):
+                    self.assertIn(crit[0], self.scan("tokenizer_config.json", json.dumps({**doc, "p": " " * 2048}).encode()), doc)
+        # Text that only names the key is no template.
+        tokens = ["{{", "{%", "}}", "'", '"', "<s>", "a", "#}", "{#", "%}", "[", "]"] * 50
+        self.assertEqual(self.scan("model.gguf", gguf({"general.description": "fixed chat_template for llama.cpp",
+                                                       "tokenizer.ggml.tokens": tokens, "tokenizer.chat_template": ok})), [])
+        with limits(MAX_TEMPLATE=1024):
+            doc = {"p": " " * 2048, "about": "chat_template", "vocab": tokens, "chat_template": ok, "n": {"chat_template": None},
+                   "old_chat_template": evil, '"chat_template': evil}  # other keys
+            self.assertEqual(self.scan("tokenizer_config.json", json.dumps(doc).encode()), [])
+        # Metadata that does not parse, of another version or with too many
+        # templates, fails closed.
+        data = gguf({"tokenizer.chat_template": ok})
+        self.assertEqual(self.scan("model.gguf", data.replace(b"GGUF\x03", b"GGUF\x01")), [("CG-SC-001", "high")])
+        self.assertEqual(self.scan("model.gguf", gguf({"a": 1}).replace(b"GGUF\x03", b"GGUF\x01")), [])
+        far = "chat_template" + "x" * 60000 + "chat_template" + "x" * 10000 + evil  # near the second, far from the first
+        self.assertIn(crit[0], self.scan("model.gguf", gguf({"a": far}).replace(b"GGUF\x03", b"GGUF\x01")))
+        with limits(MAX_TEMPLATE_TOKENS=20):
+            self.assertEqual(self.scan("model.gguf", gguf({"chat_template": ["a"] * 19})), [])
+            self.assertEqual(self.scan("model.gguf", gguf({"chat_template": ["a"] * 21})), [("CG-SC-001", "high")])
+            self.assertEqual(self.scan("model.gguf", gguf({f"chat_template{i}": "a" for i in range(22)})), [("CG-SC-001", "high")])
 
     def test_tokenizer_chat_template(self):
         # The GGUF template check runs on the chat_template field of
@@ -1379,11 +1483,11 @@ class StructuralTest(ContentSniffingTest):
         """Each place a chat template is read: GGUF metadata, tokenizer JSON
         (decoded), tokenizer JSON past MAX_TEMPLATE (searched raw; the tests
         lower it to 8 KiB), and the chat_template.jinja file transformers
-        writes (B329)."""
-        return (("model.gguf", b"GGUF\x03\x00\x00\x00tokenizer.chat_template\x00" + tpl.encode()),
+        writes, on disk and in an archive."""
+        return (("model.gguf", gguf({"tokenizer.chat_template": tpl})),
                 ("tokenizer_config.json", json.dumps({"chat_template": tpl}).encode()),
                 ("large/tokenizer_config.json", json.dumps({"pad": " " * 16384, "chat_template": tpl}).encode()),
-                ("chat_template.jinja", tpl.encode()))
+                ("chat_template.jinja", tpl.encode()), ("m.zip", zip_of({"m/chat_template.jinja": tpl})))
 
     def test_template_is_read_whole_past_the_window(self):
         # The whole length-prefixed GGUF string and the whole JSON string are
@@ -1454,12 +1558,11 @@ class StructuralTest(ContentSniffingTest):
             self.assertEqual(self.scan("model.gguf", data), [], seed)
         # A JSON key repeated in a value never closed is walked once, not
         # once per key.
-        import time
         with limits(MAX_TEMPLATE=1 << 16):
             for data in (b"{" + b'"chat_template": [' * (1 << 16), b"{" + b'"\\u0063hat_template": {' * (1 << 16)):
-                start = time.monotonic()
+                start = time.process_time()
                 self.assertEqual(self.scan("tokenizer_config.json", data), [("CG-SC-001", "high")])
-                self.assertLess(time.monotonic() - start, 10)
+                self.assertLess(time.process_time() - start, 10)
 
     def test_template_names_built_from_parts(self):
         # Jinja joins adjacent string literals and ~ or +, decodes
@@ -1508,7 +1611,7 @@ class StructuralTest(ContentSniffingTest):
         # {% with %} counts after it too, where Jinja has dropped it.
         for tpl in ("{% set a = 'x' %}{% for i in ['__glo'] %}{% set a = i %}{% endfor %}{{ lipsum|attr(a ~ 'bals__') }}",
                     "{% set a = 'x' %}{% with b = 1 %}{% set a = '__glo' %}{% endwith %}{{ lipsum|attr(a ~ 'bals__') }}"):
-            self.assertEqual(scanner.template_escape(tpl), "lipsum.__globals__", tpl)
+            self.assertEqual(scanner.template_escape(tpl), "__globals__", tpl)
 
     def test_template_names_the_reader_does_not_compute(self):
         # A name built through a value the reader does not compute fails
@@ -1528,11 +1631,11 @@ class StructuralTest(ContentSniffingTest):
                         "{% set l = [] %}{% do l.append('__glo') %}{% do l.append('bals__') %}{{ x[l|join] }}"):
                 self.assertEqual(scanner.template_escape(tpl), scanner.TEMPLATE_UNSURE, tpl)
         # An escape is reported before a name not read, in a list of
-        # templates, in a later raw window and in safetensors metadata.
+        # templates, in metadata that does not parse and in that of safetensors.
         unsure, evil = TEMPLATE_UNSURE_EVASIONS[0], "{{ x|attr('__glo' ~ 'bals__') }}"
         doc = {"chat_template": [{"name": "a", "template": unsure}, {"name": "b", "template": evil}]}
         self.assertCritical("tokenizer_config.json", json.dumps(doc).encode())
-        self.assertCritical("model.gguf", b"GGUF\x03\x00\x00\x00tokenizer.chat_template\x00" + unsure.encode() +
+        self.assertCritical("model.gguf", b"GGUF" + struct.pack("<IQQ", 3, 0, 2) + b"tokenizer.chat_template\x00" + unsure.encode() +
                             b" " * scanner.TEMPLATE_WINDOW + b"tokenizer.chat_template\x00" + evil.encode())
         t = {"w": {"dtype": "U8", "shape": [1], "data_offsets": [0, 1]}}
         self.assertEqual(self.scan("model.safetensors", safetensors(t, b"\x00", {"chat_template": unsure})),
@@ -1631,10 +1734,7 @@ class StructuralTest(ContentSniffingTest):
                 f.write(a)
             os.symlink(os.path.join(d, "elsewhere.json"), os.path.join(d, "m", "special_tokens_map.json"))
             self.assertEqual([(f["detection_id"], f["severity"]) for f in scanner.scan(os.path.join(d, "m"))], crit)
-        try:
-            import jinja2
-        except ImportError:
-            self.skipTest("jinja2 is not installed")
+        jinja2 = real_jinja(self)
         env, pid = jinja2.Environment(), str(os.getpid())
         self.assertEqual(env.from_string(a).render(bos_token="__init__", eos_token="__globals__"), pid)
         self.assertEqual(env.from_string(b).render(additional_special_tokens=["__init__", "x", "__globals__"]), pid)
@@ -1654,10 +1754,7 @@ class StructuralTest(ContentSniffingTest):
                     "{{ x.__getattr__(messages[0].content) }}"):
             for name, data in self.template_files(tpl):
                 self.assertCritical(name, data)
-        try:
-            import jinja2
-        except ImportError:
-            self.skipTest("jinja2 is not installed")
+        jinja2 = real_jinja(self)
         env = jinja2.Environment()
         self.assertIn("jinja2.utils", env.from_string("{{ lipsum.__getattribute__(messages[0].content) }}").render(
             messages=[{"content": "__globals__"}]))
@@ -1669,10 +1766,7 @@ class StructuralTest(ContentSniffingTest):
         # recorder for the objects it reads names on, both ways of each
         # condition, two messages and Llama 3's bos_token), so the
         # reader's values are the ones Jinja renders.
-        try:
-            import jinja2
-        except ImportError:
-            self.skipTest("jinja2 is not installed")
+        jinja2 = real_jinja(self)
         for tpl in TEMPLATE_VALUE_EVASIONS + TEMPLATE_FOLDED_EVASIONS + TEMPLATE_UNSURE_EVASIONS:
             names = []
 
@@ -1700,7 +1794,6 @@ class StructuralTest(ContentSniffingTest):
         # A value is followed up to MAX_TEMPLATE_VALUES strings and
         # MAX_TEMPLATE_NESTING lists in lists, and the readings share one
         # token budget: past any of them the file fails closed, in time.
-        import time
         many = ", ".join(f"'k{i}'" for i in range(scanner.MAX_TEMPLATE_VALUES + 1))
         deep = scanner.MAX_TEMPLATE_NESTING + 2
         evil, unsure, unread = "{% macro g() %}__glo{{ '' }}bals__{% endmacro %}", scanner.TEMPLATE_UNSURE, scanner.TEMPLATE_UNREAD
@@ -1727,12 +1820,12 @@ class StructuralTest(ContentSniffingTest):
                  + "{% for k in d %}{{ x[k] }}{% endfor %}", unsure),
                 ("{{ " + " ".join(["'a'"] * 400_000) + " }}{{ x[a] }}", ""),
                 ("{% set s = '" + " " * 4_000_000 + "' %}" + "{% set s = s ~ s %}{{ x[s] }}" * 40_000, unsure)):
-            start = time.monotonic()
+            start = time.process_time()
             with limits(MAX_TEMPLATE=len(tpl) + 1):
                 got = self.scan_files({"m/chat_template.jinja": tpl, "m/tokenizer_config.json": "{}"})
             self.assertEqual(scanner.template_escape(tpl, tokens={}), want, tpl[:60])
             self.assertEqual(got, [("CG-SC-001", "critical" if want == "__globals__" else "high")] if want else [], tpl[:60])
-            self.assertLess(time.monotonic() - start, 20, tpl[:60])
+            self.assertLess(time.process_time() - start, 20, tpl[:60])
 
     def test_template_values_of_many_choices(self):
         # Three names of several values each: their product is past
@@ -1761,10 +1854,7 @@ class StructuralTest(ContentSniffingTest):
             evil.replace("'__glo', b='bals'", "'__cla', b='ss'") + "{{ none[" + j + "] }}"]
         for tpl in tpls:
             self.assertTrue(scanner.template_escape(tpl), tpl[len(evil):])
-        try:
-            import jinja2
-        except ImportError:
-            self.skipTest("jinja2 is not installed")
+        jinja2 = real_jinja(self)
         for tpl in tpls:
             out = jinja2.Environment().from_string(tpl).render(c=False, d=False)
             self.assertRegex(out, "jinja2.utils|NoneType|function", tpl[len(evil):])
@@ -1785,7 +1875,11 @@ class StructuralTest(ContentSniffingTest):
         for tpl, tokens, want in (
                 ("{% macro m(f) %}{{ f.format(lipsum) }}{% endmacro %}{{ m('{0.__cla' ~ 'ss__}') }}", {}, "__class__"),
                 ("{% if c %}{% set bos_token = 'x' %}{% endif %}{{ x[bos_token ~ 'bals__'] }}", {"bos_token": ["__glo"]}, "__globals__"),
-                ("{% if c %}{% set z = 'x' %}{% endif %}{{ lipsum['__glo' ~ z ~ 'bals__'] }}", {}, "lipsum.__globals__"),
+                ("{% if c %}{% set z = 'x' %}{% endif %}{{ lipsum['__glo' ~ z ~ 'bals__'] }}", {}, "__globals__"),
+                ("{{ -'{0.__cla' 'ss__}'.format(lipsum) }}", {}, "__class__"),  # the sign comes last
+                # "recursive" after a comma marks the loop in some versions of Jinja.
+                ("{% for x in 'a', recursive %}{{ lipsum[x] }}{% if loop.first %}{{ loop(['__glo' ~ 'bals__']) }}{% endif %}{% endfor %}",
+                 {}, "__globals__"),
                 # A block of an extension the reader does not parse.
                 ("{% trans a = lipsum['__glo' ~ 'bals__'] %}{{ a }}{% endtrans %}", {}, scanner.TEMPLATE_UNSURE)):
             self.assertEqual(scanner.template_escape(tpl, tokens=tokens), want, tpl)
@@ -1794,10 +1888,7 @@ class StructuralTest(ContentSniffingTest):
             for p in ("['{0.__cla', 'ss__}']|join", "['{0.__cla', 'ss__}']|batch(2)|first|join"):
                 self.assertTrue(scanner.template_escape("{% set p = " + p + " %}{{ " + call + " }}", tokens={}), call)
             self.assertTrue(scanner.template_escape("{% set p = ('{0.__cla' ~ x ~ 'ss__}').format %}{{ p(1) }}", tokens={}))
-        try:
-            import jinja2
-        except ImportError:
-            self.skipTest("jinja2 is not installed")
+        jinja2 = real_jinja(self)
 
         names = ("__globals__", "__class__")
 
@@ -1815,7 +1906,8 @@ class StructuralTest(ContentSniffingTest):
             env = Rec(extensions=["jinja2.ext.loopcontrols"])
             msgs = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "yo"}, {"role": "user", "content": "x"}]
             try:
-                env.from_string(tpl).render(messages=msgs, tools=[], bos_token="<s>", eos_token="</s>", raise_exception=lambda m: "")
+                env.from_string(tpl).render(messages=msgs, tools=[], bos_token="<s>", eos_token="</s>", raise_exception=lambda m: "",
+                                            add_generation_prompt=False, strftime_now=time.strftime)
             except (jinja2.TemplateError, TypeError, ValueError):  # after the name was read
                 pass
             self.assertTrue(reached, tpl)
@@ -1823,26 +1915,24 @@ class StructuralTest(ContentSniffingTest):
     def test_template_filters_match_jinja(self):
         # What the reader computes on literals is what Jinja's filters and
         # Python's methods give: |title and |e are not str.title and str.
-        try:
-            import jinja2
-        except ImportError:
-            self.skipTest("jinja2 is not installed")
+        jinja2 = real_jinja(self)
         env = jinja2.Environment()
-        strings = ("", "__GLOBALS__", "x__globals__x", "a b-c", "a<b&'c'", "%s%s", "{}", "{0}{1}", "ab,cd", ("__glo", "bals__"), ("a",))
-        arguments = ((), ("",), ("a",), ("%s",), (",", 1), ("a", "b"), (0,), (12, "_"), (("a", "b"),))
+        texts = ("", "__GLOBALS__", "x__globals__x", "a b-c", "a<b&'c'", "%s%s", "{}", "{0}{1}", "ab,cd", ("__glo", "bals__"), ("a",), ["__glo", "bals__"], ["a"])
+        arguments = ((), ("",), ("a",), ("%s",), (",", 1), ("a", "b"), (0,), (12, "_"), (("a", "b"),), (["a", "b"],))
         checked = 0
         for name in scanner._JINJA_FOLDS:
-            for v in strings:
-                for args in arguments:
+            for given in texts:
+                for args in arguments:  # the reader keeps a list as a tuple
+                    v = given if type(given) is str else tuple(given)
                     for real in ([name] if name.startswith(".") else [name] if name in env.filters else ["." + name]):
-                        if real.startswith(".") and not hasattr(v, real[1:]):
+                        if real.startswith(".") and not hasattr(given, real[1:]):
                             continue
                         call = "v" + (real if real.startswith(".") else "|" + real) + "(*args)"
-                        got = scanner._folded(real, v, list(args))
+                        got = scanner._folded(real, v, [a if type(a) in (str, int) else tuple(a) for a in args])
                         if got is None:
                             continue
                         try:
-                            want = env.compile_expression(call)(v=list(v) if type(v) is tuple else v, args=args)
+                            want = env.compile_expression(call)(v=given, args=args)
                         except (jinja2.TemplateError, TypeError, ValueError):  # Jinja does not take these arguments
                             continue
                         want = tuple(want) if not isinstance(want, str) else want
@@ -1851,11 +1941,25 @@ class StructuralTest(ContentSniffingTest):
                             got = scanner._Reader("", [1], {}).made(real, scanner._literal(v), [])
                             self.assertTrue(got.more or not want, (call, v))
                         else:
-                            self.assertEqual(got.lit, want, (call, v, args))
+                            self.assertEqual(got.lit, want, (call, given, args))
         self.assertGreater(checked, 300)
 
+    def test_template_filter_attributes_match_jinja(self):
+        # The reader knows each filter that reads an attribute named by an
+        # argument, and where that argument stands.
+        jinja2 = real_jinja(self)
+        env, want = jinja2.Environment(), {}
+        for name, f in env.filters.items():
+            params = list(inspect.signature(f).parameters)[1 + hasattr(f, "jinja_pass_arg"):]
+            for i, p in enumerate(params):
+                if p == "attribute" or name == "attr":
+                    want[name] = i
+        want.update(selectattr=0, rejectattr=0)  # (value, *args)
+        self.assertEqual(scanner._JINJA_ATTR_FILTERS, want)
+
     def test_template_filters_build_no_huge_string(self):
-        for name, v, args in ((".format", "{:>2000}", ["a"]), (".format", "{0.__class__}", ["a"]), ("format", "%2000s", ["a"]),
+        for name, v, args in ((".format", "{:3000000000}{{}}", ["a"]), (".format", "{0:{1}}{{}}", ["a", 1000000000]),
+                              ("format", "%.02000000000d", [1]), ("format", "%02000000000d", [1]), (".format", "{:>2000}", ["a"]), (".format", "{0.__class__}", ["a"]), ("format", "%2000s", ["a"]),
                               ("format", "%.*f", [2000, 1]), ("center", "a", [2000]), ("replace", "a" * 256, ["a", "b" * 256]),
                               ("join", ("a",) * 100, ["b" * 256])):
             self.assertIsNone(scanner._folded(name, v, args), (name, v[:20]))
@@ -1864,25 +1968,24 @@ class StructuralTest(ContentSniffingTest):
         # Names built from parts are read in one pass over the tokens,
         # at most MAX_TEMPLATE_TOKENS per file (about 3 s at worst); past
         # it the file fails closed. The 16 MiB subscript chain took 9 s.
-        import time
         chain = "{{ x" + "['a']" * (scanner.MAX_TEMPLATE // 5) + " }}"
         for tpl, want in ((chain, [("CG-SC-001", "high")]),
                           ("{{ " + "(" * 2_000_000 + "'a'" + ")" * 2_000_000 + " }}", [("CG-SC-001", "high")]),
                           ("{{ x" + "['a']" * 300_000 + " }}", []),
                           ("{% set a = 'xx' %}" + "{% set a = a ~ a %}" * 100_000 + "{{ x|attr(a) }}", [("CG-SC-001", "high")]),
                           ("{{ " + "('a'|lower)" * 100_000 + " }}", [])):
-            start = time.monotonic()
+            start = time.process_time()
             with limits(MAX_TEMPLATE=len(tpl) + 1):
                 got = self.scan_files({"m/chat_template.jinja": tpl})
             self.assertEqual(got, want, tpl[:30])
-            self.assertLess(time.monotonic() - start, 10, tpl[:30])
+            self.assertLess(time.process_time() - start, 10, tpl[:30])
         # A fold cannot build a huge value: a width, a replace or a join
         # that would is not computed, and a string past MAX_LITERAL is not known.
-        start = time.monotonic()
+        start = time.process_time()
         tpl = ("{{ ('%999999999s'|format('a')) ~ ('%.999999999f' % ('1',)) }}{{ ('" + "a" * 1000 + "'|replace('a', '"
                + "b" * 100_000 + "')) }}{{ (('" + "a" * 200 + "',) * 9)|join('" + "c" * 100_000 + "') }}")
         self.assertEqual(scanner.template_escape(tpl), "")
-        self.assertLess(time.monotonic() - start, 1)
+        self.assertLess(time.process_time() - start, 1)
         # Over budget in a GGUF or a tokenizer config fails closed too.
         with limits(MAX_TEMPLATE_TOKENS=10):
             for name, data in self.template_files("{{ x" + "['a']" * 20 + " }}"):
@@ -1908,6 +2011,11 @@ class StructuralTest(ContentSniffingTest):
                       {"m/tokenizer_config.json": "{}", "m/tool_use.jinja": evil},
                       {"m/model.gguf": b"GGUF\x03\x00\x00\x00", "m/template.jinja": evil}):
             self.assertIn(("CG-SC-001", "critical"), self.scan_files(files), files)
+        # What lies beside an archive says nothing about a member of it.
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, "tokenizer_config.json"), "w").close()
+            page = os.path.join(d, "page.jinja")
+            self.assertEqual((scanner.chat_template_file(page), scanner.chat_template_file(page, "page.jinja")), (True, False))
         # A web template outside a model directory is not a chat template.
         self.assertEqual(self.scan_files({"app/templates/debug.jinja": "{{ obj.__class__.__name__ }}"}), [])
         with limits(MAX_TEMPLATE=64):
@@ -1933,6 +2041,19 @@ class StructuralTest(ContentSniffingTest):
         self.assertIn(("CG-SC-001", "high"), self.scan("model.onnx", entry(b"../../etc/passwd")))
         self.assertIn(("CG-SC-001", "high"), self.scan("model.onnx", entry(b"/etc/passwd")))
         self.assertEqual(self.scan("model.onnx", entry(b"weights/model.data")), [])
+
+
+def real_jinja(test):
+    """jinja2, which the reader of templates is compared with
+    (test-requirements.txt). Without it a test is skipped, but in CI it
+    fails, so that nobody takes the comparison for done."""
+    try:
+        import jinja2
+    except ImportError:
+        if os.environ.get("CI"):
+            test.fail("jinja2 is not installed")
+        test.skipTest("jinja2 is not installed")
+    return jinja2
 
 
 def gguf(kvs: dict, version: int = 3) -> bytes:
@@ -2539,11 +2660,90 @@ TEMPLATE_ROUTES = (
     "{{ lipsum|attr(*['__glo' ~ 'bals__']) }}",
     "{% macro h() %}at{{ '' }}tr{% endmacro %}{{ [lipsum]|map(h(), '__glo' ~ 'bals__')|list }}",
     "{% macro m(f='upper') %}{{ [lipsum]|map(f, '__glo' ~ 'bals__')|list }}{% endmacro %}{{ m('attr') }}",
+    # Jinja's grammar: targets in brackets, "if" as a name, signs, names that
+    # Python reads as the same, line ends.
+    "{% set (x,) = ['__glo' ~ 'bals__'] %}{{ lipsum[x] }}",
+    "{% set (x, (y, z)), w = [[1, [2, '__glo' ~ 'bals__']], 3] %}{{ lipsum[z] }}",
+    "{% for (x,) in [['__glo' ~ 'bals__']] %}{{ lipsum[x] }}{% endfor %}",
+    "{% set recursive = '__glo' ~ 'bals__' %}{% for x in 'a', recursive %}{{ lipsum[x] }}{% endfor %}",
+    "{% with a, b = [1, '__glo' ~ 'bals__'] %}{{ lipsum[b] }}{% endwith %}",
+    "{% set ns = namespace() %}{% set ns.a, b = ['__glo' ~ 'bals__', 1] %}{{ lipsum[ns.a] }}",
+    "{% set a, b %}__{% endset %}{{ lipsum[a ~ b ~ 'globals__'] }}",
+    "{% set if = '__glo' ~ 'bals__' %}{{ lipsum[if] }}",
+    "{% set if = lipsum %}{{ 1 is eq if['__glo' ~ 'bals__'] }}",
+    "{% set if = lipsum %}{% for x in lipsum, if['__glo' ~ 'bals__'] %}{% endfor %}",
+    "{% for x in [['a']] recursive %}{% if loop.depth < 2 %}{{ loop([['__glo' ~ 'bals__']]) }}{% else %}{{ lipsum[x[0]] }}{% endif %}{% endfor %}",
+    "{{ lipsum['__glo' ~ 'abc'[--1] ~ 'als__'] }}",
+    "{% set i = 1 %}{{ lipsum['__glo' ~ 'abc'[- -i] ~ 'als__'] }}",
+    "{{ lipsum[('__glo' ~ 'bals__X')[:--11]] }}",
+    "{{ -lipsum['__glo' ~ 'bals__']|abs }}",
+    "{% set \ufb01 = '__glo' ~ 'bals__' %}{{ lipsum[fi] }}",
+    "{% set fi = 'x' %}{% set \ufb01 = '__glo' ~ 'bals__' %}{{ lipsum[fi] }}",
+    "{% macro m(fi) %}{{ lipsum[fi] }}{% endmacro %}{{ m(\ufb01='__glo' ~ 'bals__') }}",
+    "{% macro \ufb01() %}__glo{{ '' }}bals__{% endmacro %}{{ lipsum[fi()] }}",
+    "{{ lipsum[dict(__\uff47lobals__=1)|first] }}",
+    "{{ lipsum[(dict(__\uff47lobals__=1, class=2)|first)|replace('\uff47', 'g')] }}",
+    "{{ [lipsum]|map(\uff41ttribute='__glo' ~ 'bals__')|list }}",
+    "{{ lipsum['__glo\rbals__'|replace('\\n', '')] }}",
+    "{{ lipsum['__glo\\\rbals__'] }}",
+    "{{ lipsum['__glo\\\r\nbals__'] }}",
+    # loop kept under another name, and a macro under a dict's or namespace's.
+    "{% for x in [['a'], ['b']] recursive %}{% if loop.depth < 2 %}{% set l = loop %}{{ l(['__glo' ~ 'bals__']) }}{% endif %}"
+    "{% if x is string %}{{ lipsum[x] }}{% endif %}{% endfor %}",
+    "{% for x in [['a']] recursive %}{% if loop.depth < 2 %}{{ (loop)(['__glo' ~ 'bals__']) }}{% else %}{{ lipsum[x] }}{% endif %}{% endfor %}",
+    "{% for x in ['a', 'b'] recursive %}{% if loop.depth < 2 %}{% set l = loop %}{{ l(['__glo' ~ 'bals__']) }}{% else %}{{ lipsum[x] }}"
+    "{% endif %}{% endfor %}",
+    # A method of the conversation that gives its argument back, and a list's by a computed name.
+    "{{ lipsum[(messages[0].get)('zz', '__glo' ~ 'bals__')] }}",
+    "{% set f = messages[0].get %}{{ lipsum[f('zz', '__glo' ~ 'bals__')] }}",
+    "{% set d = {'count': messages[0].get} %}{{ lipsum[d.count('zz', '__glo' ~ 'bals__')] }}",
+    "{{ lipsum[strftime_now('__glo' ~ 'bals__')] }}",
+    "{% set k = 'append' if messages else 'x' %}{% set l = [] %}{% set _ = l[k]('__glo' ~ 'bals__') %}{{ lipsum[l[0]] }}",
+    # A keyword that Python would read as another stays as written beside one Python does not take.
+    "{% set d = dict(\ufb01='__glo' ~ 'bals__', class=1) %}{{ lipsum[d['\ufb01']] }}",
+    "{% macro m(x) %}{{ x }}{% endmacro %}{% set d = {'count': m} %}{{ lipsum[d.count('__glo' ~ 'bals__')] }}",
+    "{% macro m(x) %}{{ x }}{% endmacro %}{% set d = {'values': 1, 'split': m} %}{{ lipsum[d.split('__glo' ~ 'bals__')] }}",
+    "{% macro m(x) %}{{ x }}{% endmacro %}{% set ns = namespace(get=m) %}{{ lipsum[ns.get('__glo' ~ 'bals__')] }}",
+    "{% macro m(x) %}{{ x }}{% endmacro %}{% set ns = namespace(keys=m) %}{{ lipsum[ns.keys('__glo' ~ 'bals__')] }}",
+    "@{% set ns = namespace(values=g) %}{{ lipsum[ns.values()] }}",
+    "@{% set ns = namespace(index=g) %}{{ lipsum[ns.index()] }}",
+    # Where a filter's attribute and a method's own arguments go.
+    "{{ lipsum|attr(name='__glo' ~ 'bals__') }}",
+    "{{ [lipsum]|map('attr', name='__glo' ~ 'bals__')|list }}",
+    "{{ [lipsum]|join('', '__glo' ~ 'bals__') }}",
+    "{{ [[lipsum]]|map('join', '', '__glo' ~ 'bals__')|list }}",
+    "{{ lipsum[([[['__glo' ~ 'bals__']]]|sum(attribute='0', start=[]))[0]] }}",
+    "{{ lipsum[([[['__glo' ~ 'bals__']]]|sum(attribute=0, start=[]))[0]] }}",
+    "{{ lipsum[([['__glo' ~ 'bals__']]|map(attribute=0)|first)] }}",
+    "@{{ lipsum[([]|sum(start={'k': g()})).k] }}",
+    "@{{ lipsum[([]|sum('a', {'k': g()})).k] }}",
+    "{{ lipsum[([1]|tojson(indent='__GLOBALS__')).split('1')[0].split('\\n')[1]|lower] }}",
+    "{{ lipsum[(messages[0].content|e).escape('__GLOBALS__')|lower] }}",
+    "{{ lipsum[(messages[0].content ~ '').partition('__GLOBALS__' if c else 'h')[0] ~ '__glo' ~ 'bals__'] }}",
+    "{{ lipsum[('%s' % messages[0].content).replace('hi', '__GLOBALS__')|lower] }}",
+    "{{ lipsum[__GLOBALS__._undefined_name|lower] }}",
+    "{{ lipsum[(__GLOBALS__|attr('_undefined_name'))|lower] }}",
+    "{{ lipsum[__GLOBALS__._undefined_message.split(\"'\")[1]|lower] }}",
+    "{{ lipsum[strftime_now('__glo%%bals__').replace('%', '')] }}",
+    # Numbers a value from outside may stand for, and a list that is no tuple.
+    "{% if c %}{% set add_generation_prompt = 1 %}{% endif %}{{ lipsum['__glo' ~ 'bxy'[add_generation_prompt + 0] ~ 'als__'] }}",
+    "{% if c %}{% set add_generation_prompt = 1 %}{% endif %}{{ lipsum['__glo' ~ 'bxy'[-add_generation_prompt] ~ 'als__'] }}",
+    "{% if c %}{% set add_generation_prompt = 1 %}{% endif %}{{ lipsum['__glo' ~ 'bxxy'[add_generation_prompt * 2] ~ 'als__'] }}",
+    "{% if c %}{% set add_generation_prompt = 1 %}{% endif %}{{ lipsum['__glo' ~ 'bxxy'[add_generation_prompt // 1] ~ 'als__'] }}",
+    "{{ lipsum['__g' ~ ('%s' % ['lob__xals'])[2:5] ~ 'als__'] }}",
+    "{{ lipsum['__glo' ~ ('%s'|format(['xbz']))[-4] ~ 'als__'] }}",
+    "{{ lipsum['__glo' ~ ('{}'.format(['xbz']))[-4] ~ 'als__'] }}",
 )
 
 # Shaped like the templates Llama 3.1, Qwen 2.5 and Mistral ship: string
 # concatenation, subscripts, namespace() and quotes inside literals.
 BENIGN_TEMPLATES = (
+    # Names the reader knows exactly: one target in brackets, an item by
+    # number or by a name in brackets, and what strip leaves of a role.
+    "{% set (a,) = ['role'] %}{{ messages[0][a] }}{% for (b,) in [['role']] %}{{ messages[0][b] }}{% endfor %}",
+    "{% set r = [['role']]|map(attribute=0)|first %}{{ messages[0][r] }}",
+    "{% set d = {'a': 'content', 'b': 'x' ~ messages|length} %}{{ messages[0][d[('a')]] }}",
+    "{% set names = {'user': 'U'} %}{{ names[messages[0].role.strip('x')] }}{% if false %}{{ 1 % 0 }}{{ 1 // 0 }}{% endif %}",
     # Messages kept, merged and put in order, then looked up by a field the
     # template never writes, as the templates of DeepSeek and GLM models do.
     "{% set kept = namespace(msgs=[]) %}{% for m in messages %}{% if m.role == 'tool' and kept.msgs %}"
@@ -2610,6 +2810,11 @@ BENIGN_TEMPLATES = (
     "{{ raise_exception('Conversation roles must alternate user/assistant/user/assistant/...') }}{%- endif %}"
     "{%- if message['role'] == 'user' %}{{ '[INST] ' + (ns.sys ~ '\\n\\n' if loop.first and ns.sys else '') + message['content'] + ' [/INST]' }}"
     "{%- else %}{{ message['content'] + eos_token }}{%- endif %}{%- endfor %}",
+    # What the reader computes or knows to hold no name.
+    "{{ m['a_b'|replace('_', '-')] }}{{ m[['a', 'b']|join('_')] }}{{ m['a_b'.partition('_')[0]] }}{{ m['user'|title] }}",
+    "{{ m['%s_id' % 'x'] }}{{ m['{}_id'.format('x')] }}{{ m[x.split(':')[0]] }}",
+    "{% set ns = namespace(i=0) %}{{ m[ns.i + 1] }}{{ m[-1] }}{{ m[-ns.i] }}{{ m[ns.items] }}",
+    "{{ m|map(attribute=0)|list }}{{ m|join('', attribute='text') }}{{ m|join(', ') }}",
 )
 
 

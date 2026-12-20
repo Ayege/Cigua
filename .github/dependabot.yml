@@ -52,6 +52,13 @@ updates:
     schedule:
       interval: weekly
     labels: [detector-update]
+  # Jinja, for the pickle scanner's tests: a new filter or rule of its
+  # grammar that the scanner's reader of chat templates does not know.
+  - package-ecosystem: pip
+    directory: /plugins/pickle-scanner
+    schedule:
+      interval: weekly
+    labels: [detector-update]
   # Model-file scanners: new unsafe-callable signatures.
   - package-ecosystem: pip
     directory: /plugins/upstream-scanners/modelscan
