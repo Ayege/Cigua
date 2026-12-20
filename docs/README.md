@@ -38,7 +38,7 @@
 | [console-ux-spec.md](console-ux-spec.md) | Console UX specification: workflows, every screen with its layout, states, edge cases and on-screen text, component inventory, and what became of each proposed change |
 | [strategy.md](strategy.md) | Positioning, answers to the hard objections (detection quality, maintenance, standards, maturity rule, competition), beachhead, governance |
 | [adr/](adr/) | Architecture decision records |
-| [sessions/](sessions/) | Session records: what was asked, decided, built and verified, plus open items. [2026-12-01](sessions/2026-12-01.md): phases 0–14; [2026-12-02-expansion](sessions/2026-12-02-expansion.md): expansion phases; [2026-12-02-gap-closure](sessions/2026-12-02-gap-closure.md): black-box test and bypass fixes; [2026-12-04-hardening-review](sessions/2026-12-04-hardening-review.md): research mapped to the code, review checklist, spot-check |
+| [sessions/](sessions/) | Session records: what was asked, decided, built and verified, plus open items. [2026-12-02-gap-closure](sessions/2026-12-02-gap-closure.md): black-box test and bypass fixes; [2026-12-04-hardening-review](sessions/2026-12-04-hardening-review.md): research mapped to the code, review checklist, spot-check |
 
 Docs are updated in the same change as the code they describe (see
 [CONTRIBUTING.md](../CONTRIBUTING.md)).

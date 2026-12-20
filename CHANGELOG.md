@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Removed (old session records, 2026-12-19)
+
+- `docs/sessions/2026-12-01.md` and `docs/sessions/2026-12-02-expansion.md`: the first two session logs (phases 0 to 14 and the expansion phases), which nothing but the docs index and each other linked. The roadmap, the ADRs and this changelog hold what they recorded.
+
 ### Changed (flow control: a destination the user named, 2026-12-19)
 
 - **Behaviour change, both match modes.** After untrusted content, a destination off the egress allowlist is no longer reported when every argument value it is read from is the user's own, whole: the address or page the user gave. Another mailbox at that domain, or that host with a path or query added, still is (ADR-0016 amendment 9). AgentDojo dev replay, explained mode with every held call denied: 28 of 48 legitimate tasks (was 27); attacks and sensitive attacker calls unchanged.

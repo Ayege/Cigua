@@ -163,8 +163,6 @@ Size is relative: S (days), M (1–2 weeks), L (3+ weeks).
 >   registry-name cache. That is a follow-up.
 > - **Envoy Gateway** has no request decompressor, so behind it the guard
 >   decodes gzip and deflate and refuses brotli and zstd.
->
-> Session log: [sessions/2026-12-02-expansion.md](sessions/2026-12-02-expansion.md).
 
 **Dependencies:** Phase 10 normalization pre-pass (done); `AdvisoryStore` (in progress).
 
