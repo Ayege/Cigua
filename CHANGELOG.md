@@ -7,7 +7,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Added (skill test on a public benchmark, 2026-12-20)
 
-- `hack/eval/skills/`: the protocol and script of a test of Cigua's skill check beside Cisco's skill-scanner (rules, and rules with data flow) and agent-audit on MalSkillBench: 3,214 generated and 193 wild malicious skills and 3,914 popular safe ones that no Cigua rule was written against. The scanners, the counting rules and the three numbers to quote are fixed before any sample is downloaded; half of the samples, chosen by a hash of their group, is kept back to measure the fixes that follow. CI runs the script's tests.
+- `hack/eval/malskillbench/`: the protocol and script of a test of Cigua's skill check beside Cisco's skill-scanner (rules, and rules with data flow) and agent-audit on MalSkillBench: 3,214 generated and 193 wild malicious skills and 3,914 popular safe ones that no Cigua rule was written against. The scanners, the counting rules and the three numbers to quote are fixed before any sample is downloaded; half of the samples, chosen by a hash of their group, is kept back to measure the fixes that follow. CI runs the script's tests.
 
 ### Added (inventory: the models that code names, 2026-12-20)
 

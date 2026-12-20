@@ -113,6 +113,29 @@ class Tables(unittest.TestCase):
             self.assertNotIn(held, text)
         self.assertIn("HEADLINE 3", text)
 
+    def test_join_adds_the_later_cigua(self):
+        first = [row(1, "wild", "dev", "a", cigua="flagged", cisco="flagged"), row(2, "benign", "held", "b")]
+        later = [dict(r, cigua=("clean" if r["row"] == "00001" else "flagged")) for r in first]
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for name, rows in (("first", first), ("later", later)):
+                path = os.path.join(d, name + ".tsv")
+                with open(path, "w", encoding="utf-8") as f:
+                    print(*skills.FIELDS, *skills.TOOLS, sep="\t", file=f)
+                    for r in rows:
+                        print(*(r[k] for k in (*skills.FIELDS, *skills.TOOLS)), sep="\t", file=f)
+                paths.append(path)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                skills.join(*paths)
+            lines = [line.split("\t") for line in out.getvalue().splitlines()]
+            self.assertEqual(lines[0][-5:], ["cigua", "cisco", "cisco-flow", "agent-audit", "cigua-later"])
+            self.assertEqual([(x[-5], x[-1]) for x in lines[1:]], [("flagged", "clean"), ("clean", "flagged")])
+            with open(paths[1], "a", encoding="utf-8") as f:
+                print(*(row(3, "wild", "dev", "c")[k] for k in (*skills.FIELDS, *skills.TOOLS)), sep="\t", file=f)
+            with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
+                skills.join(*paths)
+
 
 if __name__ == "__main__":
     unittest.main()

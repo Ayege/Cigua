@@ -92,6 +92,23 @@ false alarms on its 4,000 safe ones, without data flow. That was measured on
 a different set from this one (with the 510 wild skills that were not
 released), so it is a check that the setup is sane, not a number to match.
 
+## Amendment, before any result was read
+
+While the samples were being scored, Cigua's skill check was rewritten on
+`main` (commits `0bee1a31` to `95447970`). It was changed on the training part
+of [MaliciousSkillBench](https://github.com/protectskills/MaliciousSkillBench),
+which takes MalSkillBench in as one of its sources (`SRC001`), and on skills
+published in 56 GitHub repositories. The numbers to quote stay those of Cigua
+at `c1f8e410`, as written above: that scanner was never changed on these
+samples.
+
+Cigua at `6c6e119e` (`main` when this was written; its skill check is the same
+since `d1ae3f56`) is scored on the same samples, alone, with `skills.py score
+--only-cigua`, and joined to the table as the column `cigua-later`. It is
+reported beside the numbers to quote as a scanner tuned on data that includes
+this benchmark, not as a number on unseen skills. Its samples were not matched
+against MaliciousSkillBench's training part or the 56 repositories.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy
@@ -113,5 +130,7 @@ released), so it is a check that the setup is sane, not a number to match.
 ```sh
 python3 -I skills.py fetch OUT
 python3 -I skills.py score OUT OUT/scores.tsv --cigua CIGUA-DIR --cisco SKILL-SCANNER --agent-audit AGENT-AUDIT
-python3 -I skills.py tables OUT/scores.tsv
+python3 -I skills.py score OUT OUT/later.tsv --cigua LATER-CIGUA-DIR --only-cigua
+python3 -I skills.py join OUT/scores.tsv OUT/later.tsv > OUT/both.tsv
+python3 -I skills.py tables OUT/both.tsv
 ```

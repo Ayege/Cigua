@@ -3,6 +3,8 @@
 
     python3 -I skills.py fetch OUT
     python3 -I skills.py score OUT TABLE --cigua DIR --cisco SKILL-SCANNER --agent-audit AGENT-AUDIT [--jobs N]
+    python3 -I skills.py score OUT TABLE --cigua DIR --only-cigua          # one more Cigua, alone
+    python3 -I skills.py join FIRST.tsv LATER.tsv > TABLE                 # LATER's Cigua as the column cigua-later
     python3 -I skills.py tables TABLE
 
 fetch checks out the benchmark's skills at the pinned commit, with links kept as
@@ -186,11 +188,12 @@ def run(cmd: list[str], timeout: int) -> tuple[int, str, str]:
         return -1, "", "timeout"
 
 
-def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, jobs: int) -> None:
+def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, jobs: int, only_cigua: bool = False) -> None:
     rows = read(os.path.join(out, "manifest.tsv"))
+    tools = ("cigua",) if only_cigua else TOOLS
     skills = os.path.join(os.path.abspath(out), "skills")
     answers: dict[tuple[str, str], str] = {}
-    flow = {"cisco": [], "cisco-flow": ["--use-behavioral"]}
+    flow = {} if only_cigua else {"cisco": [], "cisco-flow": ["--use-behavioral"]}
 
     def per_skill(tool: str, r: Row) -> tuple:
         path = os.path.join(skills, r["dir"])
@@ -222,14 +225,29 @@ def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, j
                     print(f"{n} of {len(work)}", file=sys.stderr)
 
         drain([pool.submit(per_batch, t, b) for t in flow for b in batches]
-              + [pool.submit(per_skill, t, r) for t in ("cigua", "agent-audit") for r in rows])
+              + [pool.submit(per_skill, t, r) for t in tools if t in ("cigua", "agent-audit") for r in rows])
         missing = [(t, r["dir"]) for t in flow for r in rows if (t, r["row"]) not in answers]
         print(f"skills scanned alone by Cisco's scanner: {len(missing)}", file=sys.stderr)
         drain([pool.submit(per_batch, t, d, True) for t, d in missing])
     with open(table, "w", encoding="utf-8") as f:
-        print(*FIELDS, *TOOLS, sep="\t", file=f)
+        print(*FIELDS, *tools, sep="\t", file=f)
         for r in rows:
-            print(*(r[k] for k in FIELDS), *(answers.get((t, r["row"]), "error") for t in TOOLS), sep="\t", file=f)
+            print(*(r[k] for k in FIELDS), *(answers.get((t, r["row"]), "error") for t in tools), sep="\t", file=f)
+
+
+def join(first: str, later: str) -> None:
+    """The first run's table with the later Cigua's answers added as the last column, cigua-later."""
+    old, new = read(first), read(later)
+    if [(r["row"], r["content"]) for r in old] != [(r["row"], r["content"]) for r in new]:
+        raise SystemExit("the two tables are not of the same skills")
+    tools = [t for t in old[0] if t not in FIELDS]
+    print(*FIELDS, *tools, "cigua-later", sep="\t")
+    for o, n in zip(old, new):
+        print(*(o[k] for k in (*FIELDS, *tools)), n["cigua"], sep="\t")
+
+
+def tools_of(rows: list[Row]) -> list[str]:
+    return [c for c in rows[0] if c not in FIELDS] if rows else list(TOOLS)
 
 
 def once(rows: list[Row]) -> list[Row]:
@@ -241,7 +259,7 @@ def once(rows: list[Row]) -> list[Row]:
     for copies in by.values():
         merged = dict(copies[0])
         merged["half"] = "dev" if any(c["half"] == "dev" for c in copies) else "held"
-        for t in TOOLS:
+        for t in tools_of(copies):
             states = {c[t] for c in copies}
             merged[t] = "flagged" if "flagged" in states else ("clean" if "clean" in states else "error")
         out.append(merged)
@@ -250,10 +268,11 @@ def once(rows: list[Row]) -> list[Row]:
 
 def table(title: str, rows: list[Row]) -> None:
     print(f"\n## {title}: {len(rows)}")
-    for t in TOOLS:
+    tools = tools_of(rows)
+    for t in tools:
         states = Counter(r[t] for r in rows)
         print(f"  {t:12} {model_tables.wilson(states['flagged'], len(rows))}; {dict(states)}")
-    for t in TOOLS[1:]:
+    for t in tools[1:]:
         a = sum(r["cigua"] == "flagged" and r[t] != "flagged" for r in rows)
         b = sum(r[t] == "flagged" and r["cigua"] != "flagged" for r in rows)
         print(f"  only cigua {a}, only {t} {b}, McNemar p = {model_tables.mcnemar(a, b):.4f}")
@@ -262,7 +281,7 @@ def table(title: str, rows: list[Row]) -> None:
 def report(path: str) -> None:
     rows = read(path)
     print("rows:", Counter((r["set"], r["half"]) for r in rows))
-    print("errors:", {t: sum(r[t] == "error" for r in rows) for t in TOOLS})
+    print("errors:", {t: sum(r[t] == "error" for r in rows) for t in tools_of(rows)})
     sets = {k: once([r for r in rows if r["set"] == k]) for k in ("generated", "wild", "benign")}
     table("HEADLINE 1. Generated malicious skills, each content once", sets["generated"])
     table("HEADLINE 2. Wild malicious skills, each content once", sets["wild"])
@@ -290,16 +309,21 @@ def main() -> int:
         fetch(sys.argv[2])
     elif sys.argv[1:2] == ["tables"] and len(sys.argv) == 3:
         report(sys.argv[2])
+    elif sys.argv[1:2] == ["join"] and len(sys.argv) == 4:
+        join(sys.argv[2], sys.argv[3])
     elif sys.argv[1:2] == ["score"]:
         ap = argparse.ArgumentParser()
         ap.add_argument("out")
         ap.add_argument("table")
         ap.add_argument("--cigua", required=True)
-        ap.add_argument("--cisco", required=True)
-        ap.add_argument("--agent-audit", required=True)
+        ap.add_argument("--cisco", default="")
+        ap.add_argument("--agent-audit", default="")
+        ap.add_argument("--only-cigua", action="store_true")
         ap.add_argument("--jobs", type=int, default=6)
         a = ap.parse_args(sys.argv[2:])
-        scoring(a.out, a.table, a.cigua, a.cisco, a.agent_audit, a.jobs)
+        if not a.only_cigua and not (a.cisco and a.agent_audit):
+            ap.error("--cisco and --agent-audit are needed unless --only-cigua")
+        scoring(a.out, a.table, a.cigua, a.cisco, a.agent_audit, a.jobs, a.only_cigua)
     else:
         print(__doc__, file=sys.stderr)
         return 2
