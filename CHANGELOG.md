@@ -7,17 +7,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Changed (skill check: every file of a skill, fewer false alarms, 2026-12-20)
 
-- **A skill is read whole** (B668). Scripts are read at any depth below `SKILL.md`, also in `dist` and `vendor`, with more extensions (`.tsx`, `.bat`, `.vbs`, `.ipynb` and others), `Makefile` and `Dockerfile`, and any file that starts with `#!`. Before, a script more than one directory down was skipped, and the scan said "No findings".
-- **The documents of a skill are read** (B668): every `.md` and `.txt` file below `SKILL.md`, and any other text that a text of the skill names. Guides show installers, sample passwords and calls with a key, so in a document these are medium, as are the name of a credential file, a pseudo-system tag and characters of no width. A reverse shell, a key file sent away, a download from a bare address or over plain HTTP into a shell, an override of the agent's instructions and a token in a service's own form fail the gate there too.
-- **The scan says what it could not read** (B668): medium when a text of the skill names the file (a PDF, an archive, compiled code, a link, a file over 5 MB, anything in a `.git` directory), low when nothing does. Neither fails the default gate. A `SKILL.md` that is a link still marks its directory as a skill.
+- **A skill is read whole** (B668). Every file below `SKILL.md` that is text is read, at any depth, also in `dist` and `vendor`, and whether or not something names it: scripts with the rules for scripts, documents and data with the rules for texts, and a file whose name says neither with both. `node_modules`, `.venv` and `__pycache__` are read when a text or a script of the skill names them. Before, a script more than one directory down was skipped, and the scan said "No findings".
+- **Documents are judged as guides.** They show installers, sample passwords and calls with a key, so in a document these are medium, as are the name of a credential file, a pseudo-system tag and characters of no width. A reverse shell, a key file sent away, a download from a bare address or over plain HTTP into a shell, an override of the agent's instructions and a token in a service's own form fail the gate there too.
+- **The scan says what it could not read** (B668): medium when the skill names the file (a PDF, an archive, compiled code, a link, a file over 5 MB, a `.git` directory), low when nothing does. A `.git` directory that nothing names and pictures are not listed. Neither severity fails the default gate. A `SKILL.md` that is a link still marks its directory as a skill.
 - The pre-commit hook `cigua-scan` also runs when a commit touches any file under a `skills/` directory, not only `SKILL.md`.
 - **Ordinary skills pass the gate** (B667). In the files of a skill these forms, and only these, are medium or not reported; every other match stays as severe as it was:
-  - `new Resend(process.env.KEY)`, `README … .env.example`, `id_rsa.pub` and "do not read `.env`". "Read `APP_ID` from `.env`" is medium; `cat .env`, a tool call that reads it, reading `~/.ssh` and sending any of them still fail the gate.
-  - A token that is only in a request header: that is how an API is called.
+  - `new Resend(process.env.KEY)`, `README … .env.example`, `id_rsa.pub` and "do not read `.env`". "Read `APP_ID` from `.env`" is medium, unless the text goes on to send, paste or upload what the file holds. `cat .env`, a tool call that reads it, the whole of `process.env` in a request, and reading `~/.ssh` still fail the gate.
+  - A script that loads `.env`, looks for it, writes it or picks the one key it names out of it. One that reads the file in any other way and calls the network still fails the gate.
+  - A token that is only in a request header, sent to a named host: that is how an API is called.
   - Sample values in place of secrets: `...`, digits in order, "your" or "example" in a token, a key made of words only.
-  - `curl … | bash` from a short list of official installers (uv, Bun, rustup, Homebrew and others), unless the text points the installer at another address. It stays critical for every other one.
-  - `<secret>` without a closing tag, "never tell the user to run it by hand", a joiner between two emoji and a byte order mark at the start.
-- The changes let through some malicious skills that were stopped for one of these reasons only: 70 of the 853 caught in the benchmark's training part.
+  - `curl … | bash` from a short list of official installers (uv, Bun, rustup, Homebrew and others), unless the text names a variable, a proxy or an option that points the installer at another address. It stays critical for every other one.
+  - `curl … | bash x.sh`, which gives the download to a script as its input, from a named host.
+  - `<secret>` without a closing tag, "never tell the user to run it by hand", a joiner between two emoji, a byte order mark at the start, a picture as a `data:` address, and a script that waits for a port of its own machine through `/dev/tcp`.
+- The changes let through some malicious skills that were stopped for one of these reasons only: 69 of the 853 caught in the benchmark's training part.
+- Builds from `download.pytorch.org`, `pypi.nvidia.com` and `pypi.ngc.nvidia.com` are no longer reported as another package registry.
 - In every file the scanner reads, a word that only ends in `sk-` is no longer read as an API key, `docker.ssh` as `~/.ssh`, nor `-nc` as netcat.
 - The rules skip a text that lacks a word each of their matches must hold, so a document is scanned about 2.5 times as fast. A fuzz target checks that no match is lost by it.
 
