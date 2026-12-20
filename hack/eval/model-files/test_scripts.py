@@ -352,6 +352,15 @@ class HFStatus(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 hf_status.keep_same(os.path.join(d, "hf.tsv"))
             self.assertEqual([line.split("\t")[1] for line in out.getvalue().splitlines()], ["dir", "00000", "00001"])
+            with open(table, "w", encoding="utf-8") as f:
+                print("group", "dir", "source", "revision", "path", "bytes", "sha256", "cigua", sep="\t", file=f)
+                print("pickle", "00000", "me/m", rev, "x.bin", "1", "s", "flagged", sep="\t", file=f)
+            asked.clear()
+            out = io.StringIO()
+            with mock.patch.object(hf_status, "call", call), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                hf_status.add(table, None)
+            self.assertEqual(out.getvalue().splitlines()[1].split("\t")[-2:], ["flagged", "flagged"])
+            self.assertEqual(asked, [f"{hf_status.API}/models/me/m?securityStatus=true"])
 
 
 if __name__ == "__main__":

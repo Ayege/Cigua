@@ -130,7 +130,10 @@ def add(table: str, files_dir: str | None) -> None:
         now: dict[str, Entry] = {}
         then: dict[str, Entry] = {}
         scanned = info is not None and (info.get("securityRepoStatus") or {}).get("scansDone")
-        if scanned:
+        current = all(r["revision"] == (info or {}).get("sha") for r in group)
+        if scanned and current:  # taken at the current revision: its files are the ones that were scored
+            now = {r["path"]: {"oid": "current"} for r in group}
+        elif scanned:
             paths = sorted({r["path"] for r in group})
             now = files(repo, info["sha"], paths) or {}
             old = sorted({r["revision"] for r in group if COMMIT.fullmatch(r["revision"])} - {info["sha"]})
