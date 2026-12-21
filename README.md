@@ -158,7 +158,9 @@ of 545 harmless ones (6%). Cisco's skill-scanner, rules only, catches 65 and
 flags 22. It finds crude attacks, such as a reverse shell or hidden text, and
 misses instructions that sound reasonable. Since then it reads every file of a
 skill, and on 2,687 published skills not seen before it fails 79 at the gate
-(2.9%, against an aim of 1%); what it catches did not change.
+(2.9%, against an aim of 1%); what it catches did not change. On the same
+skills Cisco's skill-scanner fails 101 and agent-audit 158, but Cigua's rules
+were tuned on skills like them and theirs were not.
 
 On a second benchmark, [MalSkillBench](bench/reports/2026-12-20-malskillbench.md),
 the check from before those fixes catches 577 of 3,214 generated malicious

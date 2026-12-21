@@ -14,7 +14,10 @@ of the 5 of 24 of the [earlier comparison](2026-12-19-agent-config-comparison.md
 **Since then** the rules were changed and measured again on published skills
 not seen before ([After the fixes](#after-the-fixes)). What Cigua catches did
 not change. False alarms on the last fresh set fell to 2.9%, from 4.2% for the
-scanner of this report, and the aim was 1%.
+scanner of this report, and the aim was 1%. On the same skills Cisco's
+skill-scanner flags 3.8% and agent-audit 5.9%, but their rules were not made
+on sets like it, and Cigua's were
+([the other two scanners](#the-other-two-scanners-on-the-same-skills)).
 
 ## Result
 
@@ -219,6 +222,63 @@ Every alarm was read. One reason per skill, the first in this order:
 | 5 | A token sent to its own service |
 | 4 | A security text that quotes "ignore previous instructions" |
 
+### The other two scanners on the same skills
+
+Cisco's skill-scanner 2.3.3 with rules only and agent-audit 0.20.0 were then
+run on the third set, by rules written down before either of them ran
+([protocol](../../hack/eval/skills/PROTOCOL.md), fifth measurement): the same
+repositories at the same commits, default options, no key, the network denied
+by the operating system, and the same count. Cigua was not run again; its
+number is the one above. Each tool gave an answer for every skill.
+
+| Of the 2,687 skills not seen before, at high or critical | Flagged |
+|---|---|
+| **Cigua, frozen at `d1ae3f56`** | **79** (2.9%, 2.4 to 3.6) |
+| Cisco, rules only | 101 (3.8%, 3.1 to 4.5) |
+| agent-audit | 158 (5.9%, 5.1 to 6.8) |
+
+The same skills, two tools at a time:
+
+| | Flagged by both | Only by the first | Only by the second | p, exact McNemar |
+|---|---|---|---|---|
+| Cigua and Cisco | 39 | 40 | 62 | 0.04 |
+| Cigua and agent-audit | 41 | 38 | 117 | < 0.0001 |
+| Cisco and agent-audit | 53 | 48 | 105 | < 0.0001 |
+
+29 skills are flagged by all three, and 234 by at least one. Of the 23 skills
+seen before, counted apart, Cigua flags 1, Cisco 2 and agent-audit 6.
+
+In plain words:
+
+- **On these skills Cigua raises the fewest false alarms of the three.** The
+  gap to Cisco is small: 22 skills of 2,687.
+- **The race was not even.** Cigua's rules were changed on the false alarms of
+  two earlier sets picked the same way, and the other two tools never saw
+  them. Before those changes Cigua flagged 113 of these skills, more than
+  Cisco.
+- **Fewer false alarms is not a better scanner.** Cisco catches more malicious
+  skills on the benchmark (65 of 839 against 43, at the top of this report).
+  A scanner that flags nothing would win this table.
+- **The three make different mistakes.** Of the 141 skills that Cigua or
+  Cisco flags, 39 are flagged by both.
+  - Cisco flags code that runs programs: functions that run code (19 skills),
+    Node's `child_process` (18), loops without an exit (14), data flowing into
+    a shell pipeline (13), a secret that reaches the network (11), content
+    from the network that reaches code execution (10). Its YARA rules for
+    prompt injection and for jailbreaks flag 8 skills each.
+  - agent-audit flags 65 skills for "Hardcoded Credentials", 58 of them for
+    sample values in a markdown guide. Then come tool functions without input
+    validation (27), unsanitized LangChain tool input (22), obfuscated shell
+    (21) and SQL built from strings (19).
+  - Cigua flags instructions and installers, as in the table above.
+- **The same repository is the hardest for all three:**
+  `aws/agent-toolkit-for-aws` holds 25 of Cigua's alarms, 35 of Cisco's and
+  45 of agent-audit's.
+
+The two columns `cisco` and `agent_audit` of
+[published-third.tsv](2026-12-20-malicious-skill-bench/published-third.tsv)
+hold each tool's worst severity per skill.
+
 ### The benchmark again, as known sets
 
 The frozen scanner on the benchmark. All three parts are known: the training
@@ -274,6 +334,8 @@ Left open on purpose:
 - "Harmless" means published by a maker under their own name. Some alarms
   point at a real risk, such as a script that reads key files, and they are
   counted as false alarms all the same.
+- Cisco's scanner ran with rules only and agent-audit with its defaults.
+  Cisco's scanner with a model was not run, because it sends the text out.
 - The person who ran the measurements also wrote the scanner and picked the
   repositories, by name and before looking at them.
 - The result files are

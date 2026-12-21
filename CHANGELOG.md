@@ -8,6 +8,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 ### Added (the other skill scanners on the third set of published skills, 2026-12-20)
 
 - `hack/eval/skills/published.py` runs Cisco's skill-scanner or agent-audit as well as Cigua (`--cisco`, `--audit`), takes "seen before" from an earlier result (`--seen-tsv`), and counts a skill a scanner gave no answer for as an error. The protocol's fifth measurement, committed before either tool ran, compares their false alarms on the third set with Cigua's frozen number.
+- **Result** ([report](bench/reports/2026-12-20-malicious-skill-bench.md#the-other-two-scanners-on-the-same-skills)): of the 2,687 published skills of the third set not seen before, Cisco's skill-scanner 2.3.3 with rules only flags 101 (3.8%) and agent-audit 0.20.0 flags 158 (5.9%), against Cigua's 79 (2.9%; Cigua and Cisco: 39 both, 40 only Cigua, 62 only Cisco, p = 0.04, exact McNemar). Cigua's rules were tuned on two earlier sets of the same kind and the others' were not; before that tuning Cigua flagged 113. Cisco's alarms are mostly code that runs programs, agent-audit's mostly sample credentials in markdown guides, Cigua's instructions and installers. `published-third.tsv` gains the columns `cisco` and `agent_audit`.
 
 ### Added (turn the gate on in an existing repository, 2026-12-20, [ADR-0076](docs/adr/0076-ci-baseline-exceptions-new-only.md))
 
