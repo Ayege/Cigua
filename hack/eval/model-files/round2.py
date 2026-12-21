@@ -146,9 +146,17 @@ def picks(models, used: set[str], rank: int = 0) -> list[tuple[str, str, str, st
     return out
 
 
-def collect(store: fetch.Store, jobs: list, seen: set[str], quotas: dict[str, int]) -> None:
-    """Keeps files of jobs in their order until each kind has its quota. A template counts once, whatever holds it."""
-    have: collections.Counter = collections.Counter()
+def gguf_picks(models, used: set[str]) -> list[tuple[str, str, str, str]]:
+    """(kind, repository, revision, path) of the first GGUF file by name of each model, in order of downloads."""
+    return [("gguf", m["id"], m.get("sha") or "main", f) for m in models if m["id"] not in used and not m.get("gated")
+            for f in sorted(s["rfilename"] for s in m.get("siblings") or [] if s["rfilename"].lower().endswith(".gguf"))[:1]]
+
+
+def collect(store: fetch.Store, jobs: list, seen: set[str], quotas: dict[str, int],
+            have: collections.Counter | None = None) -> None:
+    """Keeps files of jobs in their order until each kind has its quota. A template counts once, whatever holds it.
+    have: the files of each kind already kept, and of them "args" training_args.bin, for a run that goes on."""
+    have = collections.Counter() if have is None else have
 
     def get(job):
         kind, repo, sha, path = job
@@ -190,9 +198,7 @@ def safe(out: str, seen_file: str, used_files: list[str]) -> None:
     with open(seen_file, encoding="utf-8") as f:
         seen = set(f.read().split())
     jobs = picks(fetch.listing(PAGES), used, FIRST_RANK)
-    gguf = [("gguf", m["id"], m.get("sha") or "main", f) for m in fetch.listing(GGUF_PAGES, "&filter=gguf")
-            if m["id"] not in used and not m.get("gated")
-            for f in sorted(s["rfilename"] for s in m.get("siblings") or [] if s["rfilename"].lower().endswith(".gguf"))[:1]]
+    gguf = gguf_picks(fetch.listing(GGUF_PAGES, "&filter=gguf"), used)
     store = fetch.Store(out)
     with open(os.path.join(out, "candidates.tsv"), "w", encoding="utf-8") as f:
         print("kind", "repository", "revision", "path", sep="\t", file=f)
@@ -203,17 +209,23 @@ def safe(out: str, seen_file: str, used_files: list[str]) -> None:
     store.close()
 
 
-def report(safe_file: str, seen_files: list[str]) -> None:
-    seen, rows = set(), tables.read(safe_file)
+def counted(rows: list[tables.Row], seen_files: list[str]) -> list[tables.Row]:
+    """The rows that count: no SHA-256 value of seen_files, and each content once."""
+    seen: set[str] = set()
     for p in seen_files:
         with open(p, encoding="utf-8") as f:
             seen |= set(re.findall(r"\b[0-9a-f]{64}\b", f.read()))
-    tools, once = [c for c in rows[0] if c not in tables.FIELDS], {}
+    once: dict[str, tables.Row] = {}
     for r in rows:
         if r["sha256"] not in seen:
             once.setdefault(r["sha256"], r)
-    print(f"files left out, used before or the same content again: {len(rows) - len(once)} of {len(rows)}")
-    rows = list(once.values())
+    return list(once.values())
+
+
+def report(safe_file: str, seen_files: list[str]) -> None:
+    every = tables.read(safe_file)
+    tools, rows = [c for c in every[0] if c not in tables.FIELDS], counted(every, seen_files)
+    print(f"files left out, used before or the same content again: {len(every) - len(rows)} of {len(every)}")
     name = lambda r: f"{r['source']} {r['path']}"  # noqa: E731
     tables.by(rows, "HEADLINE. Safe files", name, tools, "flagged")
     tables.by([r for r in rows if r["pickle"] == "yes"], "Those that hold a pickle", name, tools)
