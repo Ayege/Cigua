@@ -456,7 +456,7 @@ whether they stay.
 - [ ] The upgrade e2e runs from a release (B38).
 - [ ] The published builtins-seed scorecards are refreshed (B420).
 
-**Waiting, outside the focus:** B648 and B653, the prompt-injection model and
+**Waiting, outside the focus:** B648, the prompt-injection model and
 the live vendor tests ([plan](live-testing-and-training.md)).
 
 **v0.1 ships without** (none of these blocks a scanning release, and each
@@ -557,7 +557,7 @@ first four are the [focus](#focus-four-areas-2026-12-19):
 
 Outside the focus, taken only for a high row (none is open there):
 
-5. Guard and detection quality: B653, B656, B11, B421, B436, B497.
+5. Guard and detection quality: B656, B11, B421, B436, B497.
 6. Findings, release and CI: B540, B429, B443, B556.
 7. Kubernetes and operations: B349, B368.
 8. Docs and tests: B528, B412, B433, B446, B520, B521, B538.
@@ -633,7 +633,6 @@ Opened on 2026-12-08 (console redesign, ADR-0052): B335 to B341, moved on 2026-1
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B653 | medium | The guard's `/metrics` tells any peer whether policy runs unsigned and why reloads are refused | The guard serves Prometheus metrics on 9090 without a key, and the chart's guard NetworkPolicy admits any source on that port (`deploy/helm/cigua/templates/policies.yaml`). An agent's pod can read `cigua_policy_bundles_unsigned 1` and `cigua_policy_bundle_rejected_total{reason}`, the fact B625 removed from `/readyz`, and `cigua_detector_failures_total{detector}`, which shows when a detector is failing while prompts and replies fail open by default. Confirmed on a live guard by the audit of B625 on 2026-12-18 | Needs a maintainer decision on the default: a chart value `guard.networkPolicy.metricsFrom` limiting 9090 to the Prometheus scraper (namespace or pod selector) with an explicit opt-out; scraping can break on upgrade, so the default and the upgrade note are the decision. Say in T5 and T277 that metrics are for the scraper only |
 | B528 | medium | Guide tests pin catalog counts and table widths | Guides 01, 07 and 15 compare exact counts (catalog ids, coverage summaries, console tiles) and padded table lines, so every new catalog id or longer control name breaks them; three ids and one control name left them failing on main unnoticed, because blocks run `make ci` and only the docs workflow runs `make docs-test` | Check the counts against `cigua catalog` and compare table lines with white space collapsed; run `make docs-test` when a change adds a catalog id or changes CLI output |
 | B436 | low | Cache tokens are priced at the input price | Cost is an upper bound: cache reads are about 0.1x and writes about 1.25x on Anthropic and Bedrock | Price cache reads and writes from catalog prices |
 | B443 | low | CRD CEL rules have no in-process test | CEL rules are checked offline only by string match and on kind by e2e; the apiextensions-apiserver validator could run them in `go test` | Add it as a test-only import (`k8s.io/apiserver` and `cel-go` as indirect requires, maturity gate first) and cover every CEL rule |
