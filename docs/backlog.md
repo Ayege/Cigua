@@ -560,7 +560,7 @@ Outside the focus, taken only for a high row (none is open there):
 5. Guard and detection quality: B656, B11, B421, B436, B497.
 6. Findings, release and CI: B540, B429, B443, B556.
 7. Kubernetes and operations: B349, B368.
-8. Docs and tests: B528, B412, B433, B446, B520, B521, B538.
+8. Docs and tests: B412, B433, B446, B520, B521, B538.
 9. Console: B382, B451, B344, B315, B326.
 
 ## Code review cross-check (2026-12-18)
@@ -590,7 +590,6 @@ and B565 is narrowed to one route (see its row).
 - **B616** — [`detector.go`](../plugins/coraza-detector/detector/detector.go#L139): The detector receives direction but does not pass it into inspection. CRS therefore blocks ordinary shell pipelines in tool calls. Make inspection direction-aware and add the three uncovered attack residuals from the row.
 - **B615** — [`agentflow_corpus.py`](../hack/bench/agentflow_corpus.py#L42), [`ci-gate.sh`](../hack/bench/ci-gate.sh#L75): The suite omits user turns assumed by its benign notes; the backlog measurement reports 10 of 19 benign holds against a baseline of 6. Prepend those turns and refresh the generated suite/version as described in the row.
 - **B617** — [`import.go`](../core/app/import.go#L116): SARIF imports can retain a claimed native catalog ID. Default untrusted imports to `CG-EXT-001` and preserve claimed IDs only with an explicit opt-in; keep imported source attribution distinct.
-- **B528** — `docs/guides/` and docs workflow: Guide checks pin counts and rendered widths, and the docs check is not part of every ordinary CI path. Derive counts/layout expectations and wire the check to relevant changes.
 - **B382** — [`supply-chain.html`](../adapters/inbound/console/templates/supply-chain.html#L22): The page renders configured mode without reflecting policy readiness or Kyverno enforcement, so “enforce” can overstate active protection.
 - **B451** — [`views.go`](../adapters/inbound/console/views.go#L134): Console coverage is calculated separately and does not follow the core source/version semantics. Reuse the core coverage calculation.
 - **B344** — [`quarantine.go`](../core/app/quarantine.go), [`quarantines.html`](../adapters/inbound/console/templates/quarantines.html): The API, hold listing and template appear to carry the hold through to the console. The remaining evidence gap is an integrated page assertion; reassess the row after confirming cold-start rendering.
@@ -633,7 +632,6 @@ Opened on 2026-12-08 (console redesign, ADR-0052): B335 to B341, moved on 2026-1
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B528 | medium | Guide tests pin catalog counts and table widths | Guides 01, 07 and 15 compare exact counts (catalog ids, coverage summaries, console tiles) and padded table lines, so every new catalog id or longer control name breaks them; three ids and one control name left them failing on main unnoticed, because blocks run `make ci` and only the docs workflow runs `make docs-test` | Check the counts against `cigua catalog` and compare table lines with white space collapsed; run `make docs-test` when a change adds a catalog id or changes CLI output |
 | B436 | low | Cache tokens are priced at the input price | Cost is an upper bound: cache reads are about 0.1x and writes about 1.25x on Anthropic and Bedrock | Price cache reads and writes from catalog prices |
 | B443 | low | CRD CEL rules have no in-process test | CEL rules are checked offline only by string match and on kind by e2e; the apiextensions-apiserver validator could run them in `go test` | Add it as a test-only import (`k8s.io/apiserver` and `cel-go` as indirect requires, maturity gate first) and cover every CEL rule |
 | B446 | low | Guide and README screenshots are out of date | `docs/assets/guides/01-coverage.png`, `05-redteam-run.png`, `05-redteam-gate.png` and `docs/assets/console-*.png` show old catalog counts, an old summary line or pages that have changed, while the guide text and its tests are current | Re-render them with the guides' scripts (headless Chrome). The console guide's own (`07-*.png`) were re-rendered with the redesign; `docs/assets/console-*.png` are made by hand and show 36 not measured (64 ids), so they are stale again |

@@ -5,7 +5,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
-### Fixed (guide tests read counts and table lines from the guide, 2026-12-21)
+### Fixed (guide tests read counts and table lines from the guide, 2026-12-21; B528 closed)
 
 - **The guide tests no longer pin counts or padded table lines.** The scripts of guides 01, 07 and 15 (`hack/docs/guides/`) take each count (findings, catalog ids, coverage summaries, console tiles, route and supply-chain figures) and each table line from the guide's own text and check that the program prints the same, with white space collapsed (`contains_ws`, `shows`, `guide_nums`, `agree` in `lib.sh`). A new catalog id or a longer control name changes the guide's text and no script; a guide that disagrees with the program still fails, and `lib-test.sh` (run first by `make docs-test`) shows that a wrong count or line in a guide is caught.
 - **`make test-changed` runs `make docs-test`** when a change touches the guides, their scripts, the catalog, `cmd/`, the presenters, the CLI and console adapters, `examples/`, `bench/scorecards/` or `plugins/` (`hack/affected`). Only the docs workflow ran it before, so guide 01 failed on main unnoticed (the scan finds 22 findings, not 20).
