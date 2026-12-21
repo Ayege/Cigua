@@ -72,7 +72,7 @@ contains '"agent_policies":1'
 step "3. start the console (terminal 2)"
 CIGUA_CONSOLE_APPROVER_KEY=approver-key-change-me-0001 \
 CIGUA_CONSOLE_QUERY_KEY=query-key-change-me-0001 \
-  cigua ui --config examples/guard/config --scan-api "$API" --store-api "$API" \
+  cigua ui --config examples/guard/config --plugins examples/guard/plugins.yaml --scan-api "$API" --store-api "$API" \
   --inventory examples/vulnerable-agent-repo \
   --compliance "$D/eu-ai-act" --audit "$D/audit" --audit-key "$D/signer.pub" \
   --listen 127.0.0.1:18900 >"$WORK/ui.log" 2>&1 &

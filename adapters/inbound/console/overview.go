@@ -25,7 +25,8 @@ type Overview struct {
 	Chart        Chart  // the same hours as an SVG column chart
 	Top          []HBar // most frequent detections in the metrics window
 	Pending      int    // -1: approvals not configured or unreachable
-	Quarantined  int    // -1: unknown
+	Quarantined  int    // -1: unknown; the cold-start hold is not counted
+	Held         bool   // a guard holds every agent until it has read the quarantine store
 	Firing       int    // alert rules firing; -1: unknown
 	Unpolicied   int    // inventoried agents without an AgentPolicy
 	Agents       int    // inventoried agents
@@ -276,7 +277,7 @@ func allClear(o Overview) []string {
 	if o.Pending == 0 {
 		out = append(out, "no tool call waits for approval")
 	}
-	if o.Quarantined == 0 {
+	if o.Quarantined == 0 && !o.Held {
 		out = append(out, "no agent is quarantined")
 	}
 	if o.Firing == 0 {
@@ -375,3 +376,17 @@ func columnsAt(bs []Bucket, layout, tickLayout string) Chart {
 
 // PeakLabel is the chart's top value, for its axis note.
 func (c Chart) PeakLabel() string { return strconv.FormatFloat(c.Peak, 'f', 0, 64) }
+
+// quarantineCounts splits the listing into the agents a person quarantined
+// and whether a guard holds every agent (the cold-start hold, which is not
+// one quarantined agent).
+func quarantineCounts(qs []domain.Quarantine) (n int, held bool) {
+	for _, q := range qs {
+		if q.HoldsAll() {
+			held = true
+		} else {
+			n++
+		}
+	}
+	return n, held
+}

@@ -8,6 +8,7 @@ import (
 	"github.com/ayege/cigua/adapters/present/activity"
 	"github.com/ayege/cigua/adapters/present/oscal"
 	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -123,6 +124,14 @@ type Snapshot struct {
 	Findings      []ReportResult
 	Scorecards    []domain.Scorecard
 	Metrics       *Metrics // nil without Prometheus
+	// Coverage is what the configuration is rated with, as `cigua coverage`
+	// and the operator build it (CoverageInputs). Nil: the console rates
+	// the detectors its scorecards name (BuildCoverage).
+	Coverage *app.CoverageInput
+	// CoverageError says why Coverage could not be read (a plugins file or
+	// plugin index that does not load): every id is then not measured,
+	// never rated from the scorecards alone.
+	CoverageError string
 	Warnings      []string
 }
 

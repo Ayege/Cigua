@@ -1,4 +1,4 @@
-{{define "lead"}}<p class="lead">Every catalog id, rated from the best Cigua Bench scorecard against the quality target of its category in <code>catalog/targets.yaml</code> (prompt injection: F1 ≥ 90% and false-positive rate ≤ 1%). Open an id to see its target and why it has its status. An id without a scorecard is not measured, never covered (ADR-0018).</p>{{end}}
+{{define "lead"}}<p class="lead">Every catalog id, rated as <code>cigua coverage</code> rates it: on the detectors that run, with the Bench scorecard of the version that runs, against the quality target of its category in <code>catalog/targets.yaml</code> (prompt injection: F1 ≥ 90% and false-positive rate ≤ 1%). Open an id to see its target and why it has its status. An id no running detector has a scorecard for is not measured, never covered (ADR-0018).</p>{{end}}
 {{define "content"}}{{$c := .Body}}
 <section class="kpis small" aria-label="Coverage counts">
   <div class="kpi"><div class="k">Meets target</div><div class="v good"><a href="{{qset $c.Query "status" "meets target" "page" ""}}">{{index $c.Counts "meets target"}}</a></div></div>

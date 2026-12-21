@@ -594,7 +594,7 @@ func (s *Server) overview(r *http.Request, snap *Snapshot, _ user) any {
 		o.Pending = len(BuildApprovals(l.approvals).Pending)
 	}
 	if l.qErr == nil {
-		o.Quarantined = len(l.quarantines)
+		o.Quarantined, o.Held = quarantineCounts(l.quarantines)
 	}
 	if l.rulesErr == nil {
 		o.Firing = BuildAlerts(l.rules, nil, nil, s.now()).Firing

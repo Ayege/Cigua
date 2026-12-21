@@ -374,7 +374,7 @@ func (q *Quarantines) List() []domain.Quarantine {
 	if store != nil {
 		es, read := q.stored(store, now)
 		if !read {
-			out = append(out, q.hold("*", now))
+			out = append(out, q.hold(domain.QuarantineAllAgents, now))
 		}
 		add(es)
 	}
@@ -450,7 +450,7 @@ const (
 	// guardActor is who holds and releases on the guard's own account.
 	guardActor = "cigua-guard"
 	// holdSource is the source of the cold-start hold's entry.
-	holdSource = "guard"
+	holdSource = domain.QuarantineSourceGuard
 )
 
 // hold is the entry that holds agent while the shared store has not been

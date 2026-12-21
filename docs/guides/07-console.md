@@ -98,7 +98,7 @@ inventory and the evidence from step 1:
 export D=/tmp/cigua-console
 CIGUA_CONSOLE_APPROVER_KEY=approver-key-change-me-0001 \
 CIGUA_CONSOLE_QUERY_KEY=query-key-change-me-0001 \
-  ./bin/cigua ui --config examples/guard/config \
+  ./bin/cigua ui --config examples/guard/config --plugins examples/guard/plugins.yaml \
   --scan-api http://127.0.0.1:18901 --store-api http://127.0.0.1:18901 \
   --inventory examples/vulnerable-agent-repo \
   --compliance $D/eu-ai-act --audit $D/audit --audit-key $D/signer.pub \
@@ -138,7 +138,7 @@ that `cigua ui` printed.
 
 The overview answers "does anything need me, and how protected are we?"
 
-![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button; beside it, posture at 0% with 1 high and 3 medium failing checks; below, no findings in the last 7 days yet, coverage at 28 of 69 detections with 41 not measured, and the riskiest assets led by the github MCP server](../assets/guides/07-overview.png)
+![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button, then 2 detections below target with a Close gaps button; beside it, posture at 0% with 1 high and 3 medium failing checks; below, no findings in the last 7 days yet, coverage at 16 of 69 detections with 51 not measured, and the riskiest assets led by the github MCP server](../assets/guides/07-overview.png)
 
 **Needs attention** is the largest panel: one line per thing a person
 should act on, most urgent first, each with a button to the page that
@@ -153,7 +153,7 @@ The rest of the page tells you how protected you are:
 |---|---|---|
 | Posture | The share of posture checks that pass, and the failing ones by severity. With no inventory it says **Not measured**, never 0% | Fix the highest severity first |
 | Findings | Findings of the last 7 days by severity. Each bar opens the matching findings. Empty here: the new guard has recorded none yet | Open the critical and high ones |
-| Coverage | How many detections meet their measured target or are rule-based. Detections without a Bench scorecard count as **not measured**, never as covered, and the count is in the panel's header | Open **not measured** and decide which gaps matter for your traffic |
+| Coverage | How many detections meet their measured target or are rule-based. Detections without a Bench scorecard for a detector that runs count as **not measured**, never as covered, and the count is in the panel's header | Open **not measured** and decide which gaps matter for your traffic |
 | Riskiest assets | Assets with a malicious package, a known vulnerability or failing posture checks, worst first. The sample repository's MCP config holds a plaintext GitHub token, so `github` leads | Open the asset to see its checks |
 
 **Finish setup** is the slim strip at the top: how many sources are
@@ -232,13 +232,19 @@ those calls in the decision log, with the control that decided each one.
 
 ## 9. Check detector coverage and routes
 
-Open **Coverage**. Every detection id is rated from the best
-Bench scorecard against the quality target of its category in
-`catalog/targets.yaml` (for prompt injection, F1 ≥ 90% and false-positive
-rate ≤ 1%): **meets target**,
-**below target**, **not measured** or **deterministic**.
+Open **Coverage**. Every detection id is rated as `cigua coverage` and the
+operator rate it (`app.ComputeCoverage`): on the detectors that run (the
+built-in rules, the reference scanners and the plugins file you pass with
+`--plugins`), the Bench scorecard for the version that runs, and the controls
+your policies make deterministic, against the quality target of its category
+in `catalog/targets.yaml` (for prompt injection, F1 ≥ 90% and
+false-positive rate ≤ 1%): **meets target**, **below target**, **not measured**
+or **deterministic**. A scorecard of a detector nothing runs, of another
+version than the one that runs, or of a plugin the console has not asked
+(it does not probe; `cigua coverage --probe` does) does not make an id
+covered; the id's page says why.
 
-![Coverage page: 27 meet target, 1 deterministic, 0 below target, 41 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
+![Coverage page: 10 meet target, 6 deterministic, 2 below target, 51 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
 
 Filter by **Status: not measured** and **Severity: high** to find the gaps
 that matter most. Open an id to see its OWASP and MITRE ATLAS mappings, the
@@ -247,7 +253,7 @@ rules that use it. A green status always has a scorecard behind it.
 
 Then open **Routes**. Each GatewayPolicy is a route the guard inspects. The
 example `chat` route runs the `default` profile over chat, MCP and A2A
-traffic: `20 meet · 1 deterministic · 0 below · 11 not measured`. Its
+traffic: `3 meet · 6 deterministic · 2 below · 21 not measured`. Its
 **Risks** column starts with `medium MCP without OAuth (mcpAuth)`: the
 route carries MCP traffic without requiring OAuth. Two low risks of the
 `default` profile follow: session assessment is off, and media no extractor
@@ -269,7 +275,7 @@ whether each is pinned by a digest.
 |---|---|
 | AI artifacts | 6 of 8 have no digest, so nothing proves they are the files you reviewed. Pin MCP server versions and sign models |
 | Malicious packages | Needs threat intel. Run `cigua intel sync` and pass `--intel` ([Keep threat intel current](09-keep-threat-intel-current.md)) |
-| Admission policies | No ScanPolicy yet: in a cluster, images and models are admitted without a signature check. Write one and render it with `cigua admission render` |
+| Admission policies | No ScanPolicy yet: in a cluster, images and models are admitted without a signature check. Write one and render it with `cigua admission render`. With policies, the table shows whether each is enforced (its Ready condition), not only the mode in its spec: `not enforced` with a reason such as `KyvernoNotInstalled` means nothing blocks yet, `audit` means Kyverno reports images that fail and admits them; policies read from files show `not checked` |
 | Skill and MCP server trust | Empty until you run `cigua skill evaluate` |
 
 ## 11. Review agents
@@ -281,7 +287,9 @@ covers and its rule counts: `3 allow · 1 approval · 1 deny`, with
 but has no `toolClasses` entry, so the console approved it in step 7
 without a confirm page. The page also shows the rules, a Protection card
 (flow control `approve`, session source, containment, tool classes), the
-coverage of the agents' tool calls, the agents' quarantines and grants, and
+coverage of the agents' tool calls, the agents' quarantines and grants (and
+the hold of a guard that has not read its quarantine store yet, which blocks
+every agent and is shown as "Every agent held"), and
 links to their activity timelines.
 
 If you inventory a cluster, this page also lists agents that **no** policy

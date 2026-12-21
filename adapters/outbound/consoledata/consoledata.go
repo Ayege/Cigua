@@ -51,6 +51,14 @@ type Source struct {
 	// object the guard ignores. Empty: v1alpha1.DefaultPolicyNamespace.
 	PolicyNamespaces []string
 
+	// Coverage gathers what the console rates coverage with (the detectors
+	// that run, the controls the configuration makes deterministic), with
+	// the code `cigua coverage` and the operator run. Nil: the console rates
+	// the detectors its scorecards name (console.BuildCoverage). The
+	// scorecards are the snapshot's, so its Scorecards field is not read.
+	// When it fails, the console rates no id as covered.
+	Coverage console.CoverageInputs
+
 	Scorecards    ports.ScorecardStore // optional (bench/scorecards)
 	ScorecardsDir string               // where Scorecards reads, for the sources page
 	ScanAPI       *scanapi.Client      // optional: approvals and quarantines (approver key)
@@ -185,6 +193,12 @@ func (s *Source) Snapshot(ctx context.Context, need console.Need) console.Snapsh
 		use(c)
 		snap.Scorecards = c.v.([]domain.Scorecard)
 	}
+	if s.Coverage != nil && need&(console.NeedConfig|console.NeedScorecards) != 0 {
+		c := s.get("coverage", func() (any, []string) { return s.coverageInput(ctx) })
+		use(c)
+		r := c.v.(coverageResult)
+		snap.Coverage, snap.CoverageError = r.in, r.err
+	}
 	if need&console.NeedMetrics != 0 && s.Prometheus != "" {
 		c := s.get("metrics", func() (any, []string) {
 			m, err := s.metrics(ctx)
@@ -197,6 +211,38 @@ func (s *Source) Snapshot(ctx context.Context, need console.Need) console.Snapsh
 		snap.Metrics = c.v.(*console.Metrics)
 	}
 	return snap
+}
+
+// coverageResult is what coverageInput read: the input, or why there is
+// none.
+type coverageResult struct {
+	in  *app.CoverageInput
+	err string
+}
+
+// coverageInput gathers what coverage is rated with from the configuration
+// the guards load, as the operator's policy review does: the policy
+// namespaces' objects, and in cluster mode only the ScanPolicies that
+// Kyverno runs for their current spec (console.ScanPolicyReady), since one
+// nothing enforces is no control. Local mode rates its files, as `cigua
+// coverage --config` does. A failure is a warning, and the console then
+// rates no id as covered (Snapshot.CoverageError).
+func (s *Source) coverageInput(ctx context.Context) (any, []string) {
+	d := s.get("config", func() (any, []string) { return s.config(ctx) }).v.(configData)
+	b := &v1alpha1.Bundle{Profiles: map[string]*v1alpha1.SecurityProfile{}, AgentPolicies: d.policies, GatewayPolicies: d.routes}
+	for _, p := range d.profiles {
+		b.Profiles[p.Name] = p
+	}
+	for _, sp := range d.scans {
+		if s.Cluster == nil || console.ScanPolicyReady(sp) {
+			b.ScanPolicies = append(b.ScanPolicies, sp)
+		}
+	}
+	in, _, err := s.Coverage.Inputs(ctx, b)
+	if err != nil {
+		return coverageResult{err: err.Error()}, []string{"coverage: " + err.Error()}
+	}
+	return coverageResult{in: &in}, nil
 }
 
 func (s *Source) config(ctx context.Context) (any, []string) {

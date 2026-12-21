@@ -276,12 +276,21 @@ type QuarantinesView struct {
 	GError                  string
 	Filters                 FilterBar
 	QuarantineTotal, GrantN int
+	// Hold is the cold-start hold when a guard lists it (every agent is
+	// blocked until it has read the quarantine store); it is kept whatever
+	// the filter says.
+	Hold *domain.Quarantine
 }
 
 // FilterQuarantines filters both lists by ?q= (agent, reason, tools, who).
 func FilterQuarantines(v QuarantinesView, q url.Values) QuarantinesView {
 	v.Filters = newFilterBar("/quarantines", "quarantines and grants", "agent, reason, tool, who", q)
 	v.QuarantineTotal, v.GrantN = len(v.Quarantines), len(v.Grants)
+	for i := range v.Quarantines {
+		if v.Quarantines[i].HoldsAll() {
+			v.Hold = &v.Quarantines[i]
+		}
+	}
 	v.Filters.Total = len(v.Quarantines) + len(v.Grants)
 	needle := q.Get("q")
 	qs := v.Quarantines[:0:0]

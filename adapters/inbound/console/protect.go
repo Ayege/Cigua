@@ -8,6 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
@@ -134,15 +137,22 @@ type ProfileRating struct {
 }
 
 // rateProfile rates each catalog runtime id under profile (nil: the
-// built-in default): covered as well as its best scorecard says, unless the
-// profile disables it or its plugin is not deployed. Routes and agent
-// policies share it.
+// built-in default): rated as cov rates it, on only the detector the
+// profile picks for an id (`detector: auto`, as the guard counts it),
+// unless the profile disables it or its plugin is not deployed.
+// Routes and agent policies share it.
 func rateProfile(cov Coverage, snap Snapshot, profile *v1alpha1.SecurityProfile, protocols []string) ProfileRating {
 	pr := ProfileRating{Counts: map[string]int{}, PluginsKnown: len(snap.Plugins) > 0}
 	rules := map[string]v1alpha1.DetectionRule{}
 	if profile != nil {
 		for _, r := range profile.Spec.Detections {
 			rules[r.ID] = r
+		}
+		// cov has the default profile's picks: another profile has its own.
+		if def := findProfile(snap, ""); cov.cat != nil && profile != def {
+			if p := picks(profile); p != nil || picks(def) != nil {
+				cov = buildCoverage(cov.cat, snap, p)
+			}
 		}
 	}
 	served := servedBy(snap.Plugins)
@@ -446,7 +456,7 @@ func (s *Server) benchPage(r *http.Request, snap *Snapshot, _ user) any {
 
 // SupplyView is the supply chain page.
 type SupplyView struct {
-	Policies      []*v1alpha1.ScanPolicy
+	Policies      []PolicyRow
 	Trust         []domain.TrustDecision
 	TrustOK       bool // the trust source is configured
 	TrustError    string
@@ -458,6 +468,74 @@ type SupplyView struct {
 	IntelSynced   time.Time
 	AdmissionRows []ReportResult // posture results of supply-chain rules
 	Filters       FilterBar
+}
+
+// PolicyRow is a ScanPolicy with whether anything enforces it: the spec's
+// mode says what the policy asks for, its Ready condition says whether
+// Kyverno enforces it.
+type PolicyRow struct {
+	*v1alpha1.ScanPolicy
+	Enforcement
+}
+
+// Enforcement is what a ScanPolicy's status says about enforcement.
+type Enforcement struct {
+	// Enforced is true only for a policy in Enforce mode whose current spec
+	// Kyverno reports ready: an Audit policy admits what fails it.
+	Enforced bool
+	// State is "enforced", "audit" (Kyverno runs it and admits what fails
+	// it), "not enforced" or "not checked" (policy files have no status to
+	// read).
+	State string
+	// Reason is the Ready condition's reason ("KyvernoNotInstalled"), or
+	// why there is none.
+	Reason string
+	// Message is the condition's message.
+	Message string
+}
+
+// readyReason is the only Ready reason with status True that says Kyverno
+// runs the generated policy (adapters/inbound/k8s.ScanPolicyReconciler).
+// An operator from before that check wrote True with reason Rendered as
+// soon as it had applied the policy.
+const readyReason = "KyvernoReady"
+
+// stateNotEnforced is the Enforcement state of a policy nothing enforces.
+const stateNotEnforced = "not enforced"
+
+// ScanPolicyReady reports whether Kyverno runs sp's current spec: its Ready
+// condition is True, with reason KyvernoReady, for sp's generation. The
+// console's coverage counts only such a policy as a control in a cluster.
+func ScanPolicyReady(sp *v1alpha1.ScanPolicy) bool {
+	c := meta.FindStatusCondition(sp.Status.Conditions, "Ready")
+	return c != nil && c.ObservedGeneration == sp.Generation && c.Status == metav1.ConditionTrue && c.Reason == readyReason
+}
+
+// scanPolicyEnforcement reads whether sp is enforced from its Ready
+// condition (the operator sets it; a policy that nothing enforces reports
+// KyvernoNotInstalled). A policy without a Ready condition, whose condition
+// is for an older spec, or that is True for another reason than
+// KyvernoReady, is not enforced; a ready policy in Audit mode is "audit".
+// In local mode the policies are files: nothing reports enforcement, so it
+// is not checked.
+func scanPolicyEnforcement(mode string, sp *v1alpha1.ScanPolicy) Enforcement {
+	if mode != "cluster" {
+		return Enforcement{State: "not checked", Reason: "ConfigFile", Message: "read from files: the console does not know whether a cluster enforces it"}
+	}
+	c := meta.FindStatusCondition(sp.Status.Conditions, "Ready")
+	switch {
+	case c == nil:
+		return Enforcement{State: stateNotEnforced, Reason: "NoStatus", Message: "the operator has not reported on this policy yet"}
+	case c.ObservedGeneration != sp.Generation:
+		return Enforcement{State: stateNotEnforced, Reason: "StaleStatus", Message: "the status is for an older version of the spec"}
+	case c.Status != metav1.ConditionTrue:
+		return Enforcement{State: stateNotEnforced, Reason: c.Reason, Message: c.Message}
+	case c.Reason != readyReason:
+		return Enforcement{State: stateNotEnforced, Reason: c.Reason, Message: "Ready without reason " + readyReason + ": nothing says Kyverno runs the policy (an operator from before that check)"}
+	case sp.Spec.Mode == "Audit":
+		return Enforcement{State: "audit", Reason: c.Reason, Message: "Kyverno runs the policy in audit mode: it reports images that fail and admits them"}
+	}
+	return Enforcement{Enforced: true, State: "enforced", Reason: c.Reason, Message: c.Message}
 }
 
 // supplyKinds are the asset kinds that are artifacts of the supply chain.
@@ -480,7 +558,10 @@ func supplyRule(cat *domain.Catalog, id string) bool {
 // BuildSupply joins scan policies, trust decisions, inventoried artifacts
 // and advisories.
 func BuildSupply(cat *domain.Catalog, snap Snapshot, trust []domain.TrustDecision, intel Intel) SupplyView {
-	v := SupplyView{Policies: snap.ScanPolicies, Trust: trust, IntelSynced: intel.Updated}
+	v := SupplyView{Trust: trust, IntelSynced: intel.Updated}
+	for _, sp := range snap.ScanPolicies {
+		v.Policies = append(v.Policies, PolicyRow{ScanPolicy: sp, Enforcement: scanPolicyEnforcement(snap.Mode, sp)})
+	}
 	for _, t := range trust {
 		if t.State == domain.TrustRevoked {
 			v.Revoked++

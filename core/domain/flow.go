@@ -171,6 +171,22 @@ type Quarantine struct {
 	Source string    // "crd" or "api"
 }
 
+// The cold-start hold: while a guard has not read the shared quarantine store
+// it blocks every agent, and the listing shows that as one entry for
+// QuarantineAllAgents with source QuarantineSourceGuard.
+const (
+	QuarantineAllAgents   = "*"
+	QuarantineSourceGuard = "guard"
+)
+
+// HoldsAll reports whether q is the cold-start hold: it blocks every agent,
+// not the one it names, and it ends by itself once the store is read. No
+// quarantine a person makes can have this shape: it names one exact
+// identity (core/app.Quarantines.Validate) and the API sets its source.
+func (q Quarantine) HoldsAll() bool {
+	return q.Agent == QuarantineAllAgents && q.Source == QuarantineSourceGuard
+}
+
 // BlockReason is the reason given for blocking the agent's traffic, the same
 // on every surface (guard, Scan API).
 func (q Quarantine) BlockReason() string {

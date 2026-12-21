@@ -313,8 +313,14 @@ func BuildAttention(o Overview, snap Snapshot, l live, now time.Time) []Attentio
 			add(level, plural(len(p), "tool call waits", "tool calls wait")+" for a human decision", detail, "/approvals", "Decide")
 		}
 	}
-	if l.qErr == nil && len(l.quarantines) > 0 {
-		add(lvlUrgent, plural(len(l.quarantines), "agent is", "agents are")+" quarantined", "Every guard refuses their tool calls.", "/quarantines", "Review")
+	if l.qErr == nil {
+		n, held := quarantineCounts(l.quarantines)
+		if held {
+			add(lvlUrgent, "Every agent is held", "A guard has not read the quarantine store yet, so it blocks all agent traffic until it can.", "/quarantines", "Review")
+		}
+		if n > 0 {
+			add(lvlUrgent, plural(n, "agent is", "agents are")+" quarantined", "Every guard refuses their tool calls.", "/quarantines", "Review")
+		}
 	}
 	// One line for agents and settings, so the list stays at nine lines:
 	// unpolicied agents first, then policies and routes with a high risk.
