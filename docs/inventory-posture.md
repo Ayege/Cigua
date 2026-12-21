@@ -32,6 +32,30 @@ file, configuration, CI or a script names, at `FILE#NAME` with its `line`:
 - what a client or a loader is given (`ChatOpenAI("gpt-4o")`,
   `from_pretrained("acme/tiny")`, `ollama pull qwen3`), a Hugging Face address
   and the model constants of the OpenAI and Anthropic SDKs;
+- a Hugging Face address (`org/name`) given as the default of a setting
+  called `model` (or `checkpoint`, `weights`, `lora`, `adapter`, `vae`,
+  `tokenizer`, `encoder`) and `path` or `dir`, such as `model_path='acme/tiny'`,
+  `MODEL_PATH=${MODEL_PATH:-acme/tiny}`, `--model-path`, `lora_path` or a Go
+  flag (`flag.String("model-path", "acme/tiny", ...)`). Only a value shaped
+  like an address counts: `data/train`, `pretrained_models/bert`, `./x/y`,
+  `s3://b/k`, `app/models`, `run1/best`, a template or a name with more than
+  two parts is a path, and so is the value of `model_output_path`, `data_path`
+  or `models_path`. The folders are a list: a project's own folder that is not
+  on it, such as `exp42/bert`, is listed as a model;
+- not a dataset or a Space: an address given with `repo_type="dataset"` (or
+  `type`, `repoType`), to `load_dataset` and anything else with "dataset" in
+  its name (also under another name: `import load_dataset as fetch`), as the
+  default of a parameter of a function about datasets or one that takes a
+  `dataset`, to a function of the file that hands it on to such a call, or
+  `hf download --repo-type dataset` in a script, is left out. A `repo_type`
+  that a name holds is read where the name is given one string, and only that
+  one (`kind = "dataset"`); a keyword of a call gives it to that call only, and
+  one that a parameter holds is not known, so the address stays listed. A name
+  that says `model` (`model="acme/tiny"` given to `build_dataset`) is still a
+  model, and so is a name that a model is also loaded from where it is used
+  (`from_pretrained(repo_id)`, `pipeline(model=repo_id)`), whatever the
+  function is called or else takes. A name is followed through at most three
+  calls, and the following reads about 20 tokens for each token of the file;
 - the setting itself when the name comes from one, as `${APP_MODEL}` with
   `unresolved: "true"`: which model it is, only the deployment knows;
 - the image of a model server (vLLM, Ollama and the others the Kubernetes
@@ -52,9 +76,14 @@ How well it works is measured by the protocol in
 repositories it had not seen it lists 203 of the 522 models their code
 names (39%), and 66 of the 269 names it lists outside catalogues have no
 label, 53 of them Hugging Face datasets
-([report](../bench/reports/2026-12-20-models-named-in-code.md)). It misses
-most a model given as the default of a `model_path`-like name, which it
-takes for a file path.
+([report](../bench/reports/2026-12-20-models-named-in-code.md)). These are the
+numbers of the reader before it read the default of a `model_path`-like name,
+which it had taken for a file path, the most it missed, and before it left
+datasets out. Both were fitted on these six repositories and on the ten of the
+development set: on them it now lists 357 of the 522 models with 51 names
+without a label, 2 of them datasets, and 51 of the development set's 52. Those
+numbers say how well the rules were fitted, not how well they work; the
+protocol scores them once on a third set.
 
 ### What the filesystem source does not list
 
