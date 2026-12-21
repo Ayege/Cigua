@@ -448,7 +448,8 @@ whether they stay.
 
 - [ ] The same ten profiles on a kind cluster, through Kyverno
   (`hack/e2e/phase3-admission.sh` runs one).
-- [ ] Admission reports whether Kyverno enforces it, on 1.20 (B447).
+- [ ] Admission reports whether Kyverno enforces it, on 1.20: the e2e waits
+  for the ScanPolicy's reason `KyvernoReady`, and has not run on a cluster since.
 
 **After the first tag, as upkeep**
 
@@ -551,7 +552,7 @@ first four are the [focus](#focus-four-areas-2026-12-19):
 
 1. Scanning: B378, B514.
 2. Agent flow control: B643, B644.
-3. One policy: B447.
+3. One policy: none open.
 4. Inventory: B379.
 
 Outside the focus, taken only for a high row (none is open there):
@@ -585,7 +586,6 @@ and B565 is narrowed to one route (see its row).
 - **B561** — [`launch.go`](../core/app/launch.go#L70), [`shellwrites.go`](../core/app/shellwrites.go): Launch reading stops at 32 commands or four wrapper levels without reporting truncation, and misses shell branches, assignments and substitutions. The scanner can miss a launch and the inventory can appear complete when it is not.
 - **B625** — [`api.go`](../adapters/inbound/httpapi/api.go#L101), [`policy.go`](../internal/wiring/policy.go#L447): Unauthenticated `/readyz` returns detailed readiness data that includes policy deployment and reload state. Limit readiness output and expose operational detail through authenticated status. O1 is still marked as a recommendation, although B625 describes the endpoint choice as decided; reconcile that decision state.
 - **B626** — [`guard credentials.go`](../adapters/inbound/guard/credentials.go#L62), [`core credentials.go`](../core/app/credentials.go#L62): Sessionless requests use each request ID as the cache task key, so each request misses the cache and can exhaust the broker's mint rate limit. Use a stable sessionless key while continuing to check each grant.
-- **B447** — [`scanpolicy.go`](../adapters/inbound/k8s/scanpolicy.go#L99), [`phase3-admission.sh`](../hack/e2e/phase3-admission.sh): The code already reads Kyverno's `status.conditionStatus.ready`, and e2e waits on it. The remaining check appears narrower: assert the generated `KyvernoReady` reason, then reassess whether this row can close.
 - **B549** — [`builtin.go`](../core/app/builtin.go#L45): Code safety runs on replies and tool calls, not tool results. Tool-result text is left to CRS, which the recorded measurements show misses some pipe-to-shell cases. Add the measured report-level tool-result path and session test.
 - **B616** — [`detector.go`](../plugins/coraza-detector/detector/detector.go#L139): The detector receives direction but does not pass it into inspection. CRS therefore blocks ordinary shell pipelines in tool calls. Make inspection direction-aware and add the three uncovered attack residuals from the row.
 - **B615** — [`agentflow_corpus.py`](../hack/bench/agentflow_corpus.py#L42), [`ci-gate.sh`](../hack/bench/ci-gate.sh#L75): The suite omits user turns assumed by its benign notes; the backlog measurement reports 10 of 19 benign holds against a baseline of 6. Prepend those turns and refresh the generated suite/version as described in the row.
@@ -604,8 +604,8 @@ and B565 is narrowed to one route (see its row).
 - **B315, B326, B540:** The approver is embedded in the denial reason rather than a separate field; campaign error/version/plugin-target details are not surfaced; GitHub ranking may ignore result-level SARIF severity because its documentation places that property on rules.
 - **B368:** The requested per-pod audit-chain instructions already appear in [`compliance.md`](compliance.md#L159). This looks ready for closure by documenting that evidence in the row's closed paragraph.
 
-Do not close B344, B447 or B368 solely from this static review: verify the
-console rendering and Kyverno reason assertion, and record the documentation
+Do not close B344 or B368 solely from this static review: verify the
+console rendering, and record the documentation
 evidence for B368 in the normal close-out entry.
 
 The Console section belongs to the console redesign.
@@ -634,7 +634,6 @@ Opened on 2026-12-08 (console redesign, ADR-0052): B335 to B341, moved on 2026-1
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
 | B653 | medium | The guard's `/metrics` tells any peer whether policy runs unsigned and why reloads are refused | The guard serves Prometheus metrics on 9090 without a key, and the chart's guard NetworkPolicy admits any source on that port (`deploy/helm/cigua/templates/policies.yaml`). An agent's pod can read `cigua_policy_bundles_unsigned 1` and `cigua_policy_bundle_rejected_total{reason}`, the fact B625 removed from `/readyz`, and `cigua_detector_failures_total{detector}`, which shows when a detector is failing while prompts and replies fail open by default. Confirmed on a live guard by the audit of B625 on 2026-12-18 | Needs a maintainer decision on the default: a chart value `guard.networkPolicy.metricsFrom` limiting 9090 to the Prometheus scraper (namespace or pod selector) with an explicit opt-out; scraping can break on upgrade, so the default and the upgrade note are the decision. Say in T5 and T277 that metrics are for the scraper only |
-| B447 | medium | Kyverno 1.20 status fields are not checked | B384 reads `status.conditionStatus.message` and `.conditions` from the Kyverno 1.19.2 CRD; the pinned chart 3.10.0 (1.20.0) is not in the repo | Check them against the 1.20.0 CRD, and have `hack/e2e/phase3-admission.sh` wait for reason `KyvernoReady` |
 | B528 | medium | Guide tests pin catalog counts and table widths | Guides 01, 07 and 15 compare exact counts (catalog ids, coverage summaries, console tiles) and padded table lines, so every new catalog id or longer control name breaks them; three ids and one control name left them failing on main unnoticed, because blocks run `make ci` and only the docs workflow runs `make docs-test` | Check the counts against `cigua catalog` and compare table lines with white space collapsed; run `make docs-test` when a change adds a catalog id or changes CLI output |
 | B436 | low | Cache tokens are priced at the input price | Cost is an upper bound: cache reads are about 0.1x and writes about 1.25x on Anthropic and Bedrock | Price cache reads and writes from catalog prices |
 | B443 | low | CRD CEL rules have no in-process test | CEL rules are checked offline only by string match and on kind by e2e; the apiextensions-apiserver validator could run them in `go test` | Add it as a test-only import (`k8s.io/apiserver` and `cel-go` as indirect requires, maturity gate first) and cover every CEL rule |
