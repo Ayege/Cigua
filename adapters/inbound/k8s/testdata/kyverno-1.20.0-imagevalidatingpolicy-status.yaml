@@ -1,0 +1,50 @@
+# The status of a policies.kyverno.io/v1 ImageValidatingPolicy as Kyverno
+# v1.20.0 (chart 3.10.0) declares it: status.conditionStatus has ready
+# (boolean), message (string) and conditions (a list of metav1 Conditions
+# with type, status, reason, message, lastTransitionTime, observedGeneration).
+# Only the fields Cigua reads are kept; status.autogen is left out.
+# Source: https://raw.githubusercontent.com/kyverno/kyverno/v1.20.0/config/crds/policies.kyverno.io/policies.kyverno.io_imagevalidatingpolicies.yaml
+# (sha256 c09720e5b662384336cc68bf328c38c67e17f661fed07e80d4217abb9ad9de98).
+# The namespaced kind (NamespacedImageValidatingPolicy) has the same schema.
+# On a Kyverno upgrade, compare these fields with the new CRD.
+ready:
+  status:
+    conditionStatus:
+      ready: true
+      conditions:
+      - type: WebhookConfigured
+        status: "True"
+        reason: Succeeded
+        message: Webhook configured.
+        lastTransitionTime: "2026-12-01T10:00:00Z"
+        observedGeneration: 1
+      - type: RBACPermissionsGranted
+        status: "True"
+        reason: Succeeded
+        message: Permissions granted.
+        lastTransitionTime: "2026-12-01T10:00:00Z"
+        observedGeneration: 1
+notReady:
+  status:
+    conditionStatus:
+      ready: false
+      message: policy is not ready
+      conditions:
+      - type: WebhookConfigured
+        status: "False"
+        reason: Failed
+        message: webhook not configured
+        lastTransitionTime: "2026-12-01T10:00:00Z"
+        observedGeneration: 2
+      - type: RBACPermissionsGranted
+        status: Unknown
+        reason: Pending
+        message: permissions not checked yet
+        lastTransitionTime: "2026-12-01T10:00:00Z"
+        observedGeneration: 2
+      - type: PolicyCached
+        status: "True"
+        reason: Succeeded
+        message: cached
+        lastTransitionTime: "2026-12-01T10:00:00Z"
+        observedGeneration: 2

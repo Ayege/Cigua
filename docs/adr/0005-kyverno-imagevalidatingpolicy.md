@@ -159,7 +159,11 @@ copies the readiness Kyverno reports for the generated
 - Kyverno 1.20 sets no `Ready` condition on its policies. It reports
   `status.conditionStatus`, the status its policy types share: `ready`
   (a boolean), `message`, and `conditions` (the e2e suite waits on
-  `.status.conditionStatus.ready`; the fields are in the Kyverno CRD).
+  `.status.conditionStatus.ready`; the fields are in the Kyverno CRD, checked
+  against v1.20.0, the version chart 3.10.0 installs: the same in every served
+  version and in the namespaced kind; the test fixture
+  `adapters/inbound/k8s/testdata/kyverno-1.20.0-imagevalidatingpolicy-status.yaml`
+  names the CRD file and its checksum).
 - `ready: true`: `Ready=True`, reason `KyvernoReady`.
 - Anything else, including a policy just created that Kyverno has not
   looked at yet: `Ready=False`, reason `KyvernoNotReady`, message "not

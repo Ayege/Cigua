@@ -21,6 +21,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/yaml"
 
 	"github.com/ayege/cigua/adapters/outbound/argo"
 	"github.com/ayege/cigua/api/v1alpha1"
@@ -86,6 +87,53 @@ func TestScanPolicyInvalidSpecSetsCondition(t *testing.T) {
 	_ = c.Get(context.Background(), types.NamespacedName{Name: "bad"}, &cur)
 	if len(cur.Status.Conditions) != 1 || cur.Status.Conditions[0].Reason != "InvalidSpec" {
 		t.Fatalf("want InvalidSpec condition, got %+v", cur.Status.Conditions)
+	}
+}
+
+// The status Kyverno v1.20.0 declares for an ImageValidatingPolicy (the
+// fixture is cut from its CRD) is read as it is: ready from
+// status.conditionStatus.ready, the reasons from .message and the conditions
+// that do not hold (False and Unknown), none from a condition that holds.
+func TestKyvernoReadyReadsTheKyverno120Status(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "kyverno-1.20.0-imagevalidatingpolicy-status.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture map[string]map[string]any
+	if err := yaml.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	policy := func(name string) *unstructured.Unstructured {
+		return &unstructured.Unstructured{Object: runtime.DeepCopyJSON(fixture[name])}
+	}
+	if ready, why := kyvernoReady(policy("ready")); !ready || why != "" {
+		t.Errorf("ready fixture: got ready=%v why=%q", ready, why)
+	}
+	ready, why := kyvernoReady(policy("notReady"))
+	if ready {
+		t.Fatal("not-ready fixture read as ready")
+	}
+	for _, want := range []string{"policy is not ready", "webhook not configured", "permissions not checked yet"} {
+		if !strings.Contains(why, want) {
+			t.Errorf("reason lacks %q: %q", want, why)
+		}
+	}
+	if strings.Contains(why, "cached") {
+		t.Errorf("a condition that holds is not a reason: %q", why)
+	}
+	// A ready that is not a boolean, or a status of another shape, is not ready.
+	for name, status := range map[string]map[string]any{
+		"ready as a string":  {"conditionStatus": map[string]any{"ready": "true"}},
+		"ready under status": {"ready": true},
+		"no status":          nil,
+	} {
+		p := &unstructured.Unstructured{Object: map[string]any{}}
+		if status != nil {
+			p.Object["status"] = status
+		}
+		if ok, _ := kyvernoReady(p); ok {
+			t.Errorf("%s read as ready", name)
+		}
 	}
 }
 

@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (the Kyverno 1.20 status fields checked against the CRD, 2026-12-21)
+
+- **The fields the operator reads from a generated policy are the ones Kyverno v1.20.0 declares.** `status.conditionStatus.ready` (boolean), `.message` (string) and `.conditions` (metav1 Conditions) are the same in the v1, v1alpha1 and v1beta1 versions of `ImageValidatingPolicy` and of `NamespacedImageValidatingPolicy` in the v1.20.0 CRDs, which the pinned chart 3.10.0 installs; nothing moved, so the reader is unchanged. A fixture cut from that CRD (`adapters/inbound/k8s/testdata/kyverno-1.20.0-imagevalidatingpolicy-status.yaml`, with its source URL and checksum) and a test read it, so the next Kyverno upgrade has a shape to compare with; a `ready` that is not a boolean is not ready.
+- **`hack/e2e/phase3-admission.sh` waits for the ScanPolicy's `Ready` reason `KyvernoReady`** (timeout `SP_READY_TIMEOUT`, default 180s) and fails with the ScanPolicy conditions, Kyverno's policy status and the operator log when it does not come. It waited on Kyverno's own field and went on after a timeout. Not run: it needs a kind cluster.
+
 ### Added (roadmap: coding-agent hooks and two papers on prompt injection, 2026-12-20)
 
 - **Four roadmap items.** Scanning the hook programs that coding-assistant hook declarations name, statically and inside the repository only (B675, from arXiv:2612.22175; also a v0.1 must-have item in `docs/backlog.md`). An optional Linux wrapper that confines out-of-process hooks (B676, expansion plan 19.7). An experimental detector from attention signals on local models (B674, from Instruction Competition, arXiv:2612.29076). Attack-mechanism coverage in adaptive indirect-injection campaigns (B677, from AdapTax, arXiv:2612.23993). B635 now asks for an oracle that tells the guard's, the host's and the tool's effects apart.

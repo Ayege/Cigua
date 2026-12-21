@@ -143,13 +143,22 @@ $(sed 's/^/    /' signer.pub)
   allowInsecureRegistry: true
 SP
 kubectl apply -f scanpolicy.yaml >/dev/null
-for i in $(seq 60); do
-  kubectl get imagevalidatingpolicy cigua-modelcars >/dev/null 2>&1 && break; sleep 2
-done
-# Kyverno 1.20 reports readiness as status.conditionStatus.ready, not as a
-# condition of type Ready: waiting for condition=Ready always ran out (120 s).
-kubectl wait --for=jsonpath='{.status.conditionStatus.ready}'=true imagevalidatingpolicy/cigua-modelcars --timeout=120s >/dev/null ||
-  kubectl get imagevalidatingpolicy cigua-modelcars -o yaml | tail -20
+# The ScanPolicy is Ready with reason KyvernoReady only once the operator wrote
+# the ImageValidatingPolicy and Kyverno reports it ready
+# (status.conditionStatus.ready; Kyverno 1.20 sets no Ready condition on its
+# own policies, so waiting for condition=Ready on them always ran out).
+SP_READY_TIMEOUT=${SP_READY_TIMEOUT:-180s}
+if ! kubectl wait --for=jsonpath='{.status.conditions[?(@.type=="Ready")].reason}'=KyvernoReady \
+  scanpolicy/modelcars --timeout="$SP_READY_TIMEOUT" >/dev/null 2>&1; then
+  echo "FAIL: ScanPolicy modelcars did not reach Ready reason KyvernoReady within $SP_READY_TIMEOUT" >&2
+  echo "ScanPolicy status:" >&2
+  kubectl get scanpolicy modelcars -o jsonpath='{range .status.conditions[*]}  {.type}={.status} reason={.reason}: {.message}{"\n"}{end}' >&2 || true
+  echo "ImageValidatingPolicy cigua-modelcars status:" >&2
+  kubectl get imagevalidatingpolicy cigua-modelcars -o jsonpath='{.status.conditionStatus}{"\n"}' >&2 || true
+  echo "operator log (tail):" >&2
+  tail -20 "$WORK/operator.log" >&2 || true
+  exit 1
+fi
 kubectl get scanpolicy modelcars -o jsonpath='{.status.generatedPolicy}{"\n"}'
 kubectl create namespace models --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 sleep 5
