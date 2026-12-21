@@ -8,7 +8,7 @@ backups and air-gapped installs. Open production gaps are tracked in the
 
 | Component | Default | Notes |
 |---|---|---|
-| `cigua-guard` | 2 replicas, `guard.state: kubernetes`, `guard.flowStore.backend: memory`, PodDisruptionBudget `maxUnavailable: 1`, topology spread across nodes | Approvals, runtime grants, grant counters and runtime quarantines are shared by every replica ([ADR-0027](adr/0027-shared-guard-state.md)). The chart refuses `state: memory` with more than one replica. Flow state and plans are shared only with `guard.flowStore.backend: jetstream` ([below](#flow-state-across-replicas-nats-jetstream)); with memory, run one replica for agents with flow control. Optional CPU autoscaling: `guard.autoscaling.enabled=true` (needs metrics-server). NetworkPolicy: ext_proc (9002) in only from `guard.networkPolicy.extprocFrom`, default the `envoy-gateway-system` namespace, and the chart fails when it is empty; the Scan API (8080) is open to the cluster unless `guard.networkPolicy.scanAPIFrom` narrows it (the console is always admitted); metrics (9090) open ([ADR-0042](adr/0042-authenticated-guard-edge.md) amendment). The guards publish which detector plugins answered them (version, ids, directions, when) in the ConfigMap `cigua-plugin-status`, which the operator's policy review reads to rate plugins it cannot call itself; an entry older than 15 minutes reads as `configured`, and `state: memory` publishes nothing (B575, [ADR-0018](adr/0018-coverage-honesty.md) amendment). Egress: DNS, the API server (`state: kubernetes`), the plugin pods, the store and broker when enabled, and `guard.networkPolicy.egressTo` (default `knative-eventing`) ([ADR-0046](adr/0046-plugin-output-is-untrusted.md)). ext_proc is plaintext and trusts no peer until `guard.extprocTLS` is on (mTLS with the gateway's SPIFFE id, [ADR-0042](adr/0042-authenticated-guard-edge.md), [install](install.md#guard-edge-mtls)): until then no request has an identity, so tool calls under an AgentPolicy are blocked |
+| `cigua-guard` | 2 replicas, `guard.state: kubernetes`, `guard.flowStore.backend: memory`, PodDisruptionBudget `maxUnavailable: 1`, topology spread across nodes | Approvals, runtime grants, grant counters and runtime quarantines are shared by every replica ([ADR-0027](adr/0027-shared-guard-state.md)). The chart refuses `state: memory` with more than one replica. Flow state and plans are shared only with `guard.flowStore.backend: jetstream` ([below](#flow-state-across-replicas-nats-jetstream)); with memory, run one replica for agents with flow control. Optional CPU autoscaling: `guard.autoscaling.enabled=true` (needs metrics-server). NetworkPolicy: ext_proc (9002) in only from `guard.networkPolicy.extprocFrom`, default the `envoy-gateway-system` namespace, and the chart fails when it is empty; the Scan API (8080) is open to the cluster unless `guard.networkPolicy.scanAPIFrom` narrows it (the console is always admitted); metrics (9090) in only from `guard.networkPolicy.metricsFrom`, default the `monitoring` namespace, and the chart fails when it is empty (`metricsFromAnySource: true` admits any pod; the broker's metrics port follows the same value) ([ADR-0042](adr/0042-authenticated-guard-edge.md) amendment). The guards publish which detector plugins answered them (version, ids, directions, when) in the ConfigMap `cigua-plugin-status`, which the operator's policy review reads to rate plugins it cannot call itself; an entry older than 15 minutes reads as `configured`, and `state: memory` publishes nothing (B575, [ADR-0018](adr/0018-coverage-honesty.md) amendment). Egress: DNS, the API server (`state: kubernetes`), the plugin pods, the store and broker when enabled, and `guard.networkPolicy.egressTo` (default `knative-eventing`) ([ADR-0046](adr/0046-plugin-output-is-untrusted.md)). ext_proc is plaintext and trusts no peer until `guard.extprocTLS` is on (mTLS with the gateway's SPIFFE id, [ADR-0042](adr/0042-authenticated-guard-edge.md), [install](install.md#guard-edge-mtls)): until then no request has an identity, so tool calls under an AgentPolicy are blocked |
 | Detectors (`cigua-coraza`, ML plugins) | PodDisruptionBudget, no egress (NetworkPolicy), ingress from the guard and the Bench job; mTLS with their own X.509-SVID (`plugins.tls`) | A detector that is down triggers the route's failure mode: tool calls fail closed, chat follows the profile |
 | `cigua-worker` | 1 replica; NetworkPolicy: CloudEvents in on 8080 from the namespace and `worker.allowFrom` (Knative broker); egress to DNS, HTTPS, the namespace and `worker.egressTo` | Processes scan events and syncs the registry name lists (CG-CODE-004). It never needs the guard, the store or the console |
 | `cigua-store` alerts | Rules in `store.alerts` (ConfigMap), channel secrets in `store.alerts.secret`; with rules set, egress to DNS, HTTPS and `store.alerts.egressTo` | Evaluated every `store.alerts.interval`, four rules at a time. A channel that fails is retried with backoff (30 s doubling to 15 min, or longer if it asks, 6 attempts in all), and each failed attempt is an `alert_delivery_failed` event. Firings, cooldowns and attempt counts are read back from the decision log at start, so a restart neither repeats an alert nor resets the retry limit; a crash during a request may repeat that one request. A rule whose cooldown (or the 90-minute retry window) is longer than `store.retention` stops the store at start (ADR-0030) |
@@ -607,6 +607,26 @@ The dashboard's last row shows why (B248):
 Apply the CRDs before `helm upgrade` (Helm never upgrades `crds/`). Steps,
 rollback and the `v1alpha1` → `v1beta1` storage migration are in
 [compatibility](compatibility.md#upgrading).
+
+**Metrics are limited to the scraper (change in default).** The guard's and
+the broker's metrics port (9090) shows whether policy runs unsigned, why
+reloads are refused and which detector fails, so the chart now admits it only
+from `guard.networkPolicy.metricsFrom`, by default the namespace named
+`monitoring`. A release whose Prometheus runs in another namespace stops
+being scraped at `helm upgrade` (targets show `context deadline exceeded`)
+until you name it:
+`--set-json 'guard.networkPolicy.metricsFrom=[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"my-prometheus-ns"}}}]'`
+(add a `podSelector` in the same peer to narrow it to the Prometheus pods).
+`guard.networkPolicy.metricsFromAnySource=true` restores the old behaviour,
+any pod reads 9090; an empty `metricsFrom`, a `metricsFrom` that is not a
+list and a quoted `metricsFromAnySource` (`--set-string`, `"false"`) fail the
+render and are never read as any source. With `networkPolicies.enabled=false`
+nothing changes. The broker's readiness and liveness probes are on 9090 too:
+the kubelet probes from the pod's own node, which a NetworkPolicy does not
+block, and under Istio ambient from `169.254.7.127`, which
+`networkPolicies.ambient` admits. Under ambient, with the Scan API open to the
+cluster (no `scanAPIFrom`), a meshed pod still reaches the guard's 9090
+through HBONE ([install](install.md)).
 
 ## Air-gapped installs
 

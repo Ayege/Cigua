@@ -8,16 +8,16 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 . hack/lib/chart.sh
 
-# rule PORT [helm args]: the guard ingress rule that names PORT; "open" when
-# that rule has no from:, "none" when no rule names it, "no policy" when the
-# chart renders no cigua-guard NetworkPolicy.
+# rule PORT [helm args]: the ingress rule that names PORT in the policy named
+# $POLICY (default cigua-guard); "open" when that rule has no from:, "none"
+# when no rule names it, "no policy" when the chart renders no such policy.
 rule() {
   local port=$1
   shift
   helm template t "$C" -s templates/policies.yaml "$@" | python3 -I -c '
 import sys
 port = sys.argv[1]
-docs = [d for d in sys.stdin.read().split("\n---\n") if "kind: NetworkPolicy" in d and "\n  name: cigua-guard\n" in d]
+docs = [d for d in sys.stdin.read().split("\n---\n") if "kind: NetworkPolicy" in d and ("\n  name: %s\n" % sys.argv[2]) in d]
 if not docs:
     print("no policy"); sys.exit()
 rules, cur = [], None
@@ -29,7 +29,7 @@ for line in docs[0].split("\n  ingress:\n", 1)[1].splitlines():
     else:
         cur = None
 hits = ["\n".join(r) for r in rules if "port: %s," % port in "\n".join(r)]
-print(" | ".join("open" if "from:" not in h else h for h in hits) or "none")' "$port"
+print(" | ".join("open" if "from:" not in h else h for h in hits) or "none")' "$port" "${POLICY:-cigua-guard}"
 }
 
 gw='guard.networkPolicy.extprocFrom=[{"podSelector":{"matchLabels":{"app":"my-envoy"}}}]'
@@ -42,7 +42,33 @@ check "extprocFrom replaces the default" '[[ $r == *my-envoy* && $r != *envoy-ga
 check "Scan API open to the cluster by default (keys decide)" '[ "$(rule 8080)" = open ]'
 r=$(rule 8080 --set-json "$apps")
 check "scanAPIFrom narrows the Scan API and keeps the console" '[[ $r == *cigua-console*team* && $r != *open* ]]'
-check "metrics open for scraping" '[ "$(rule 9090)" = open ]'
+
+# Metrics (9090) show whether policy runs unsigned, why reloads are refused
+# and which detector fails: only the scraper may read them.
+mon='guard.networkPolicy.metricsFrom=[{"podSelector":{"matchLabels":{"app":"prom"}}}]'
+bk=(--set broker.enabled=true)
+r=$(rule 9090)
+check "metrics only from the monitoring namespace by default" '[[ $r == *"kubernetes.io/metadata.name: monitoring"* && $r != *open* ]]'
+check "the Scan API stays open beside the limited metrics" '[ "$(rule 8080)" = open ]'
+r=$(rule 9090 --set-json "$mon")
+check "metricsFrom replaces the default peers" '[[ $r == *"app: prom"* && $r != *monitoring* && $r != *open* ]]'
+check "metricsFromAnySource restores the open rule" '[ "$(rule 9090 --set guard.networkPolicy.metricsFromAnySource=true)" = open ]'
+check "metricsFromAnySource wins over metricsFrom" '[ "$(rule 9090 --set guard.networkPolicy.metricsFromAnySource=true --set-json "$mon")" = open ]'
+check "an empty metricsFrom is refused, not read as any source" \
+  'refused "metricsFrom is empty" --set-json "guard.networkPolicy.metricsFrom=[]"'
+check "a quoted opt-out is refused, not read as true" \
+  'refused "metricsFromAnySource must be true or false" --set-string guard.networkPolicy.metricsFromAnySource=false'
+check "a metricsFrom that is not a list is refused" \
+  'refused "metricsFrom must be a list" --set-json "guard.networkPolicy.metricsFrom={\"namespaceSelector\":{}}"'
+check "an empty metricsFrom is refused for the broker too" \
+  'refused "metricsFrom is empty" "${bk[@]}" --set guard.enabled=false --set-json "guard.networkPolicy.metricsFrom=[]"'
+check "an empty metricsFrom is fine with networkPolicies off" \
+  '! refused "metricsFrom is empty" --set networkPolicies.enabled=false --set-json "guard.networkPolicy.metricsFrom=[]"'
+check "no metrics rule with networkPolicies.enabled=false" '[ "$(rule 9090 --set networkPolicies.enabled=false)" = "no policy" ]'
+check "broker metrics only from the monitoring namespace by default" '[[ $(POLICY=cigua-broker rule 9090 "${bk[@]}") == *"kubernetes.io/metadata.name: monitoring"* ]]'
+check "broker metrics follow metricsFrom" '[[ $(POLICY=cigua-broker rule 9090 "${bk[@]}" --set-json "$mon") == *"app: prom"* ]]'
+check "broker metrics open with metricsFromAnySource" '[ "$(POLICY=cigua-broker rule 9090 "${bk[@]}" --set guard.networkPolicy.metricsFromAnySource=true)" = open ]'
+check "broker mTLS port still only from the guard" '[[ $(POLICY=cigua-broker rule 8443 "${bk[@]}") == *cigua-guard* ]]'
 check "no policy with networkPolicies.enabled=false" '[ "$(rule 9002 --set networkPolicies.enabled=false)" = "no policy" ]'
 check "empty extprocFrom refused with an instruction" \
   '! out=$(helm template t "$C" --set-json "guard.networkPolicy.extprocFrom=[]" 2>&1) && [[ $out == *"extprocFrom is empty"* ]]'
@@ -57,14 +83,30 @@ check "ambient is off by default: no HBONE port, no probe address" '[[ $off != *
 on=(--set networkPolicies.ambient=true)
 probe='- from: [{ipBlock: {cidr: 169.254.7.127/32}}]'
 anyhbone='    - ports: [{port: 15008, protocol: TCP}]'
-# The guard and the broker have ports open to any peer (Scan API, metrics),
-# so HBONE comes from any peer; the others admit HBONE only from the peers of
-# their own rules, so that a meshed pod cannot reach the console (which
-# trusts the gateway's identity header), a plugin or the store (audit).
-for np in cigua-guard cigua-broker; do
-  d=$(doc NetworkPolicy "$np" "${all[@]}" "${on[@]}")
-  check "ambient: $np admits HBONE and the kubelet probe address" '[[ $d == *"$anyhbone"* && $d == *"$probe"* ]]'
-done
+# The guard has a port open to any peer (the Scan API) unless scanAPIFrom is
+# set, so HBONE comes from any peer; the others admit HBONE only from the
+# peers of their own rules, so that a meshed pod cannot reach the console
+# (which trusts the gateway's identity header), a plugin or the store
+# (audit). The broker's own peers are the guard and the metrics scraper,
+# unless metricsFromAnySource opens 9090. The guard's checks read its
+# ingress only: its egress has a 15008 rule of the same text.
+d=$(doc NetworkPolicy cigua-guard "${all[@]}" "${on[@]}")
+d=${d#*$'\n'  ingress:}
+check "ambient: cigua-guard admits HBONE and the kubelet probe address" '[[ $d == *"$anyhbone"* && $d == *"$probe"* ]]'
+# With scanAPIFrom no guard port is open to any peer, so HBONE (which
+# reaches every port, metrics included) comes only from the guard's peers.
+d=$(doc NetworkPolicy cigua-guard "${all[@]}" "${on[@]}" --set-json "$apps")
+d=${d#*$'\n'  ingress:}
+check "ambient: with scanAPIFrom the guard admits HBONE from its own peers only" \
+  '[[ $d == *"      ports: [{port: 15008, protocol: TCP}]"* && $d != *"$anyhbone"* && $d == *"$probe"* && $(grep -c "name: monitoring" <<<"$d") == 2 && $(grep -c "name: envoy-gateway-system" <<<"$d") == 2 ]]'
+d=$(doc NetworkPolicy cigua-guard "${all[@]}" "${on[@]}" --set-json "$apps" --set guard.networkPolicy.metricsFromAnySource=true)
+d=${d#*$'\n'  ingress:}
+check "ambient: with scanAPIFrom and metricsFromAnySource the guard admits HBONE from any peer" '[[ $d == *"$anyhbone"* ]]'
+d=$(doc NetworkPolicy cigua-broker "${all[@]}" "${on[@]}")
+check "ambient: cigua-broker admits HBONE from the guard and the scraper only, and the probe address" \
+  '[[ $d == *"      ports: [{port: 15008, protocol: TCP}]"* && $d != *"$anyhbone"* && $d == *"$probe"* && $(grep -c "name: monitoring" <<<"$d") == 2 ]]'
+d=$(doc NetworkPolicy cigua-broker "${all[@]}" "${on[@]}" --set guard.networkPolicy.metricsFromAnySource=true)
+check "ambient: cigua-broker admits HBONE from any peer with metricsFromAnySource" '[[ $d == *"$anyhbone"* && $d == *"$probe"* ]]'
 for np in cigua-plugins cigua-store cigua-worker cigua-console; do
   d=$(doc NetworkPolicy "$np" "${all[@]}" "${on[@]}")
   check "ambient: $np admits HBONE from its own peers only, and the probe address" '[[ $d == *"      ports: [{port: 15008, protocol: TCP}]"* && $d != *"$anyhbone"* && $d == *"$probe"* ]]'

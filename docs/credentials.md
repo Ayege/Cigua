@@ -142,7 +142,9 @@ files or JWT-SVIDs.
 Metrics on port 9090: `cigua_broker_mints_total{result,audience}`,
 `cigua_broker_mint_seconds`. An audience the broker has no source for is
 counted as `audience="unknown"`, so a caller cannot add series. Health:
-`/healthz` on 9090 and 8443.
+`/healthz` on 9090 and 8443. With `networkPolicies.enabled` the chart admits
+port 9090 only from `guard.networkPolicy.metricsFrom` (default the
+`monitoring` namespace), the same value as the guard's metrics.
 
 Log lines name the caller, agent, audience, tool and task. Each value is
 capped with `domain.CapField`: at most 256 bytes, and control characters

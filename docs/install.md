@@ -77,6 +77,13 @@ namespace (`envoy-gateway-system`). If your gateway's proxies run elsewhere
 (Envoy Gateway's Gateway namespace mode, another gateway), name them:
 `--set-json 'guard.networkPolicy.extprocFrom=[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"my-gateway-ns"}}}]'`.
 
+The metrics port (9090) of the guard and the broker is open only to the
+Prometheus that scrapes it: by default the namespace named `monitoring`. If
+your Prometheus runs elsewhere, name it, or its targets time out:
+`--set-json 'guard.networkPolicy.metricsFrom=[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"my-prometheus-ns"}}}]'`.
+`guard.networkPolicy.metricsFromAnySource=true` admits any pod again. See
+[upgrades](operations.md#upgrades).
+
 In an Istio ambient namespace (`istio.io/dataplane-mode=ambient`), ztunnel
 carries pod-to-pod traffic as HBONE on TCP 15008 and sends the kubelet's
 probes from `169.254.7.127`, which the policies would block: the pods would
@@ -85,13 +92,15 @@ ingress rule for 15008 and for the probe address on each policy that limits
 ingress, and an egress rule for 15008 on the guard's). It is off by default
 (B428). All of a peer's traffic then arrives on 15008, so the policies no
 longer tell a pod's ports apart: the console, plugin, store and worker
-policies admit 15008 only from the peers they already admit, while the
-guard's and the broker's admit it from any peer, as they have ports open to
-any. ztunnel's mTLS authenticates the caller's mesh identity but authorizes
-nothing, so in ambient mode the guard's ext_proc is no longer limited to the
-gateway by the policy: serve it with `guard.extprocTLS` or add an Istio
-AuthorizationPolicy that admits only the gateway on 9002. The guard's HBONE
-egress reaches any meshed pod.
+policies admit 15008 only from the peers they already admit (the broker's:
+the guard and `metricsFrom`), and so does the guard's when
+`guard.networkPolicy.scanAPIFrom` is set. Without it the Scan API is open to
+any peer, so the guard's admits 15008 from any peer, and any meshed pod
+reaches its metrics (9090) and ext_proc (9002) through it. ztunnel's mTLS authenticates the caller's mesh identity but authorizes
+nothing, so in ambient mode set `scanAPIFrom`, or add an Istio
+AuthorizationPolicy that admits only the scraper on 9090; and serve ext_proc
+with `guard.extprocTLS` or admit only the gateway on 9002 in that
+AuthorizationPolicy. The guard's HBONE egress reaches any meshed pod.
 
 Policies (SecurityProfile, GatewayPolicy, AgentPolicy, AgentQuarantine, ResponsePlaybook)
 count only in the release namespace, unless you list other namespaces in

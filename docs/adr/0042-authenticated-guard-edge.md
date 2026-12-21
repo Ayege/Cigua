@@ -87,7 +87,11 @@ differs from decision 1 in three ways:
   call needs a key, so a closed default would break installs for little
   gain. When the list is set, the port admits it and the console.
 
-The metrics port stays open for scraping. The policy is ingress only; guard
+The metrics port stayed open for scraping at first; since then it admits only
+`guard.networkPolicy.metricsFrom` (default the `monitoring` namespace), because
+the metrics show whether policy runs unsigned and which detector fails. The
+chart fails on an empty list, and `metricsFromAnySource: true` restores any
+source. The policy is ingress only; guard
 egress to plugins is [ADR-0046](0046-plugin-output-is-untrusted.md). The
 policy narrows the attack in T189 to pods in the gateway's namespace, on CNIs
 that enforce NetworkPolicy. Decisions 2 to 5 (mTLS, identity headers only

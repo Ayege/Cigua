@@ -303,7 +303,15 @@ guard:
   # proxies in envoy-gateway-system unless its Gateway namespace mode is on:
   # then name the Gateway's namespace. The Scan API (8080) stays open to the
   # cluster and needs a key; list peers in scanAPIFrom to narrow it (the
-  # console is always allowed). Metrics (9090) stay open for scraping.
+  # console is always allowed). Metrics (9090) show whether policy runs
+  # unsigned, why reloads are refused and which detector fails, so only the
+  # scraper may read them: metricsFrom lists its peers (default: the
+  # monitoring namespace; the broker's metrics port follows it). A Prometheus
+  # in another namespace is not scraped until you name it here. An empty list,
+  # or a value that is not a list, fails the chart; metricsFromAnySource: true
+  # (a boolean: the string "false" fails) opens 9090 to any pod. Under
+  # networkPolicies.ambient a meshed pod reaches 9090 through HBONE unless
+  # scanAPIFrom is set (see there).
   #
   # Egress (ADR-0046): DNS, the Kubernetes API with state: kubernetes, the
   # plugin pods (label cigua.dev/plugin), the store and the broker when
@@ -316,6 +324,9 @@ guard:
     extprocFrom:
       - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}}
     scanAPIFrom: []
+    metricsFrom:
+      - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+    metricsFromAnySource: false
     egressTo:
       - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: knative-eventing}}
     apiServerTo: []
@@ -621,12 +632,15 @@ networkPolicies:
   # probe address, and to the guard's policy an egress rule for 15008. All of
   # a peer's traffic then arrives on 15008, so a policy's port rules no
   # longer tell its ports apart: the console, plugin, store and worker
-  # policies admit 15008 only from the peers they already admit, and the
-  # guard's and the broker's, which have ports open to any peer, from any
-  # peer. ztunnel's mTLS authenticates the caller's mesh identity and
-  # authorizes nothing, so the guard's "ext_proc only from the gateway"
-  # (T9) then rests on guard.extprocTLS or an Istio AuthorizationPolicy of
-  # your own, and the guard's egress on 15008 reaches any meshed pod. Off by
+  # policies admit 15008 only from the peers they already admit (the
+  # broker's: the guard and metricsFrom), and so does the guard's when
+  # guard.networkPolicy.scanAPIFrom is set; without it the Scan API is open
+  # to any peer, so the guard's admits 15008 from any peer and any meshed pod
+  # reaches its metrics (9090) as well. ztunnel's mTLS authenticates the
+  # caller's mesh identity and authorizes nothing, so the guard's "ext_proc
+  # only from the gateway" (T9) and "metrics only for the scraper" then rest
+  # on scanAPIFrom, guard.extprocTLS or an Istio AuthorizationPolicy of your
+  # own, and the guard's egress on 15008 reaches any meshed pod. Off by
   # default: outside ambient mode it only opens a port nothing listens on.
   ambient: false
 

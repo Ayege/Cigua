@@ -72,8 +72,15 @@ spec:
     {{- else }}
     - ports: [{port: 8080, protocol: TCP}]
     {{- end }}
-    - ports: [{port: 9090, protocol: TCP}]
-    {{- include "cigua.ambientIngress" (dict "root" .) }}
+    {{- include "cigua.metricsIngress" . }}
+    {{- /* HBONE reaches every port: from any peer while a port is open to any
+    (the Scan API without scanAPIFrom, metrics with metricsFromAnySource),
+    else only from the peers above. */}}
+    {{- $gfrom := list }}
+    {{- if and $np.scanAPIFrom (not $np.metricsFromAnySource) }}
+    {{- $gfrom = concat $np.extprocFrom (list (dict "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" "cigua-console")))) $np.scanAPIFrom $np.metricsFrom }}
+    {{- end }}
+    {{- include "cigua.ambientIngress" (dict "root" . "from" $gfrom) }}
 {{- end }}
 ---
 # Detector and extractor plugins see all inspected content (extractors parse
@@ -208,8 +215,8 @@ spec:
 {{- end }}
 {{- if .Values.broker.enabled }}
 ---
-# Credential broker: mTLS ingress from the guard only (metrics port open for
-# scraping); egress to DNS and HTTPS (token endpoints, Kubernetes API).
+# Credential broker: mTLS ingress from the guard only (metrics port for the
+# scraper only, guard.networkPolicy.metricsFrom); egress to DNS and HTTPS (token endpoints, Kubernetes API).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -221,8 +228,13 @@ spec:
   ingress:
     - from: [{podSelector: {matchLabels: {app.kubernetes.io/name: cigua-guard}}}]
       ports: [{port: 8443, protocol: TCP}]
-    - ports: [{port: 9090, protocol: TCP}]
-    {{- include "cigua.ambientIngress" (dict "root" .) }}
+    {{- include "cigua.metricsIngress" . }}
+    {{- $bnp := .Values.guard.networkPolicy }}
+    {{- $bfrom := list }}
+    {{- if not $bnp.metricsFromAnySource }}
+    {{- $bfrom = concat (list (dict "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" "cigua-guard")))) $bnp.metricsFrom }}
+    {{- end }}
+    {{- include "cigua.ambientIngress" (dict "root" . "from" $bfrom) }}
   egress:
     - ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
     - ports: [{port: 443, protocol: TCP}, {port: 6443, protocol: TCP}]

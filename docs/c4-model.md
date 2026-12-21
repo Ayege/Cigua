@@ -1549,9 +1549,9 @@ flowchart TB
 
 | Workload | Chart switch (default) | Ingress (NetworkPolicy) | Egress (NetworkPolicy) |
 |---|---|---|---|
-| cigua-guard | `guard.enabled` (on) | 9002 from `guard.networkPolicy.extprocFrom` (default `envoy-gateway-system`; empty fails the chart); 8080 from the console and `scanAPIFrom`, or the cluster when unset; 9090 | Not restricted |
+| cigua-guard | `guard.enabled` (on) | 9002 from `guard.networkPolicy.extprocFrom` (default `envoy-gateway-system`; empty fails the chart); 8080 from the console and `scanAPIFrom`, or the cluster when unset; 9090 from `guard.networkPolicy.metricsFrom` (default `monitoring`; empty fails the chart) | Not restricted |
 | Detector and extractor plugins | `coraza.enabled` (on); `extractors.<name>.enabled` (off) | From the guard only | None |
-| cigua-broker | `broker.enabled` (off) | 8443 from the guard; 9090 | DNS; 443 and 6443 |
+| cigua-broker | `broker.enabled` (off) | 8443 from the guard; 9090 from `guard.networkPolicy.metricsFrom` | DNS; 443 and 6443 |
 | cigua-store | `store.enabled` (off) | 8080 from the guard, the console and `store.allowFrom` | None, unless alert rules (DNS, 443, `alerts.egressTo`) or a masking plugin |
 | cigua-worker | `worker.enabled` (on) | 8080 from the namespace and `worker.allowFrom` | DNS; 443; the namespace; `worker.egressTo`; 6443 with `worker.scannerJobs` |
 | Scanner Jobs | `worker.scannerJobs.enabled` (off) | None | None; endpoint scans: DNS and `worker.scannerJobs.endpointEgressTo` |

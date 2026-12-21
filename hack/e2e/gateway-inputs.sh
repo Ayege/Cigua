@@ -392,8 +392,9 @@ pod_curl() { # curl args...
   kubectl -n envoy-gateway-system exec dialer -- curl -s -o /dev/null -m 5 -w '%{http_code}' "$@" 2>/dev/null || true
 }
 direct_pod() { pod_curl "$@" -X POST -H 'content-type: application/grpc' --data-binary ''; }
-# The control: the pod runs and reaches the guard (its metrics port).
-check "the pod reaches the guard" 200 "$(pod_curl http://cigua-guard.cigua-system:9090/metrics)"
+# The control: the pod runs and reaches the guard (its Scan API port; the
+# metrics port admits the scraper only).
+check "the pod reaches the guard" 200 "$(pod_curl http://cigua-guard.cigua-system:8080/healthz)"
 r=$(direct_pod -k --http2 https://cigua-guard.cigua-system:9002/envoy.service.ext_proc.v3.ExternalProcessor/Process)
 check "TLS without the gateway certificate is refused" refused "$(answered "$r")"
 r=$(direct_pod --http2-prior-knowledge http://cigua-guard.cigua-system:9002/envoy.service.ext_proc.v3.ExternalProcessor/Process)

@@ -84,8 +84,9 @@ whether unsigned policy is accepted and where the files are.
    change. The policy facts moved to `/v1/status`; CG-POS-027 is read
    there (a bundle with `signed: false`), in `cigua_policy_bundles_unsigned`
    and as a posture finding. The guard's `/metrics` (port 9090) needs no
-   key either, and the chart's NetworkPolicy admits any peer to it: it
-   still shows whether a directory runs unsigned
+   key either; the chart's NetworkPolicy admits only the scraper to it
+   (`guard.networkPolicy.metricsFrom`, default the `monitoring` namespace;
+   `metricsFromAnySource: true` admits any peer): it still shows whether a directory runs unsigned
    (`cigua_policy_bundles_unsigned`) and refused reloads by reason
    (`cigua_policy_bundle_rejected_total{reason}`), without paths.
 

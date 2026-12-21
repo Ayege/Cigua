@@ -194,6 +194,30 @@ plaintext: true
 {{- end -}}
 
 {{/*
+The metrics ingress rule (9090) of the guard and the broker: only the peers in
+guard.networkPolicy.metricsFrom, or any source with
+guard.networkPolicy.metricsFromAnySource. An empty list is refused and never
+read as "any source"; so is an opt-out that is not a boolean, since the
+string "false" is true in a template.
+*/}}
+{{- define "cigua.metricsIngress" -}}
+{{- $np := .Values.guard.networkPolicy }}
+{{- if not (or (kindIs "bool" $np.metricsFromAnySource) (kindIs "invalid" $np.metricsFromAnySource)) }}
+{{- fail (printf "guard.networkPolicy.metricsFromAnySource must be true or false, not %q: set it with --set, not --set-string or a quoted value" (toString $np.metricsFromAnySource)) }}
+{{- end }}
+{{- if $np.metricsFromAnySource }}
+    - ports: [{port: 9090, protocol: TCP}]
+{{- else if and $np.metricsFrom (not (kindIs "slice" $np.metricsFrom)) }}
+{{- fail "guard.networkPolicy.metricsFrom must be a list of NetworkPolicy peers, for example [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}}]" }}
+{{- else if $np.metricsFrom }}
+    - from: {{- toYaml $np.metricsFrom | nindent 8 }}
+      ports: [{port: 9090, protocol: TCP}]
+{{- else }}
+{{- fail "guard.networkPolicy.metricsFrom is empty: name the Prometheus pods or namespace that scrape the metrics (9090), or set guard.networkPolicy.metricsFromAnySource=true to let any pod read them (or set networkPolicies.enabled=false)" }}
+{{- end }}
+{{- end -}}
+
+{{/*
 Ingress rules of a NetworkPolicy under Istio ambient (networkPolicies.ambient,
 B428): HBONE on 15008, and the kubelet's probes, which ztunnel sends from the
 link-local 169.254.7.127. Each begins on a new line, 4 spaces in. Called with
