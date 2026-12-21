@@ -561,7 +561,7 @@ Outside the focus, taken only for a high row (none is open there):
 6. Findings, release and CI: B540, B429, B443, B556.
 7. Kubernetes and operations: B349, B368.
 8. Docs and tests: B412, B433, B446, B520, B521, B538.
-9. Console: B382, B451, B344, B315, B326.
+9. Console: B315, B326.
 
 ## Code review cross-check (2026-12-18)
 
@@ -590,9 +590,6 @@ and B565 is narrowed to one route (see its row).
 - **B616** — [`detector.go`](../plugins/coraza-detector/detector/detector.go#L139): The detector receives direction but does not pass it into inspection. CRS therefore blocks ordinary shell pipelines in tool calls. Make inspection direction-aware and add the three uncovered attack residuals from the row.
 - **B615** — [`agentflow_corpus.py`](../hack/bench/agentflow_corpus.py#L42), [`ci-gate.sh`](../hack/bench/ci-gate.sh#L75): The suite omits user turns assumed by its benign notes; the backlog measurement reports 10 of 19 benign holds against a baseline of 6. Prepend those turns and refresh the generated suite/version as described in the row.
 - **B617** — [`import.go`](../core/app/import.go#L116): SARIF imports can retain a claimed native catalog ID. Default untrusted imports to `CG-EXT-001` and preserve claimed IDs only with an explicit opt-in; keep imported source attribution distinct.
-- **B382** — [`supply-chain.html`](../adapters/inbound/console/templates/supply-chain.html#L22): The page renders configured mode without reflecting policy readiness or Kyverno enforcement, so “enforce” can overstate active protection.
-- **B451** — [`views.go`](../adapters/inbound/console/views.go#L134): Console coverage is calculated separately and does not follow the core source/version semantics. Reuse the core coverage calculation.
-- **B344** — [`quarantine.go`](../core/app/quarantine.go), [`quarantines.html`](../adapters/inbound/console/templates/quarantines.html): The API, hold listing and template appear to carry the hold through to the console. The remaining evidence gap is an integrated page assertion; reassess the row after confirming cold-start rendering.
 
 ### Low rows and stale-row checks
 
@@ -603,8 +600,7 @@ and B565 is narrowed to one route (see its row).
 - **B315, B326, B540:** The approver is embedded in the denial reason rather than a separate field; campaign error/version/plugin-target details are not surfaced; GitHub ranking may ignore result-level SARIF severity because its documentation places that property on rules.
 - **B368:** The requested per-pod audit-chain instructions already appear in [`compliance.md`](compliance.md#L159). This looks ready for closure by documenting that evidence in the row's closed paragraph.
 
-Do not close B344 or B368 solely from this static review: verify the
-console rendering, and record the documentation
+Do not close B368 solely from this static review: record the documentation
 evidence for B368 in the normal close-out entry.
 
 The Console section belongs to the console redesign.
@@ -622,9 +618,6 @@ Opened on 2026-12-08 (console redesign, ADR-0052): B335 to B341, moved on 2026-1
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B382 | medium | The console's admission table shows a ScanPolicy's spec mode, not whether it is enforced | Without Kyverno the console still says "enforce", the false belief B359 guards against in status | After the console redesign merges, show the Ready reason in the Admission policies table and its export (`KyvernoNotInstalled` as "not enforced") |
-| B451 | medium | The console computes coverage on its own | The console's `BuildCoverage` ignores sources and versions, so it can show other coverage than `cigua coverage` and the operator (core `ComputeCoverage`) | Have the console use `ComputeCoverage` through `CoverageFiles` (console work) |
-| B344 | medium | The console does not show the cold-start quarantine hold | While a guard has not read the quarantine store it blocks every agent; the API, the log and a metric say so since 2026-12-17, but an operator looking at the console sees no quarantine | Show the `GET /v1/quarantine` entry for agent `*` with source `guard` on the access control page |
 | B315 | low | The console sends the person's name inside the approval reason | `consoledata.Source.Decide` sends `"[console:" + user + "] " + reason` to the Scan API, so the reason is never blank there and the console keeps its own "a denial needs a reason" check (`console.go`) beside `app.ErrReasonRequired` | Send the console user as its own field (the Scan API records it beside the approver key) and drop the console's copy of the check |
 | B326 | low | The console and the compliance evidence miss newer campaign fields | `errored` and `library_version` (2026-12-07) are in campaign status and reports but not in the console or `adapters/outbound/evidence` (`CardRedTeam`); a campaign with `spec.targetPlugin` (B464) shows a blank target in the console and is not found by its plugin name | Add both columns, and show and search the plugin name where there is no target URL |
 
