@@ -159,13 +159,24 @@ func TestCodeSafetySpanPointsAtCommand(t *testing.T) {
 // machine or -race slows both sizes alike. Each size counts its fastest of
 // up to three runs; a quadratic scan is slow in every run.
 func TestCodeSafetyPathological(t *testing.T) {
+	shapes := []string{"curl | curl ", "curl http://x ", "rm -rf ", "a(){ a|", "/dev/tcp/", "socket ", "chmod 777 ", "nc -e", "$(curl ", ".aws/credentials ", "iex iwr ", "| sh ",
+		// Tool-call rules (the same shapes are also read as a tool call).
+		"usermod -aG ", "printenv | ", "base64 -d ", "kill $(pidof ", "~/.aws ", "docker stop ", "sudo -u ", "docker exec ", "echo x | "}
+	for _, dir := range []domain.Direction{domain.DirectionResponse, domain.DirectionToolCall} {
+		for _, sh := range shapes {
+			checkLinear(t, sh, dir)
+		}
+	}
+}
+
+func checkLinear(t *testing.T, sh string, dir domain.Direction) {
+	t.Helper()
 	const small, big, maxGrowth = 16 << 10, 1 << 20, 1024
-	shapes := []string{"curl | curl ", "curl http://x ", "rm -rf ", "a(){ a|", "/dev/tcp/", "socket ", "chmod 777 ", "nc -e", "$(curl ", ".aws/credentials ", "iex iwr ", "| sh "}
-	for _, sh := range shapes {
+	{
 		scan := func(n int) time.Duration {
 			in := strings.Repeat(sh, n/len(sh))
 			start := cpuTime(t)
-			DetectCodeSafety(in, domain.DirectionResponse)
+			DetectCodeSafety(in, dir)
 			return cpuTime(t) - start
 		}
 		base := min(scan(small), scan(small), scan(small))
@@ -174,7 +185,7 @@ func TestCodeSafetyPathological(t *testing.T) {
 			d = min(d, scan(big))
 		}
 		if d > maxGrowth*base {
-			t.Errorf("%q: 1 MiB took %v of CPU and 16 KiB %v, more than %dx: the scan is not linear", sh, d, base, maxGrowth)
+			t.Errorf("%q (%s): 1 MiB took %v of CPU and 16 KiB %v, more than %dx: the scan is not linear", sh, dir, d, base, maxGrowth)
 		}
 	}
 }

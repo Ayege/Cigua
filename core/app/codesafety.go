@@ -63,6 +63,11 @@ const (
 // that names the pattern with no source (`curl | sh`): reported in a reply,
 // fired in a tool call.
 //
+// A tool call is also read for the command classes of codesafety_toolcall.go
+// (environment or credential directory sent over the network, decoded payload
+// run by a shell, account and privilege changes, security tools switched
+// off, miners), which a reply is not.
+//
 // A tool call (direction TOOL_CALL) is reported as CG-AG-006, anything else
 // as CG-CODE-001 (in a tool result at most toolResultScore). JSON tool-call arguments are decoded first and string
 // arrays joined (["rm","-rf","/"]), so JSON escaping hides nothing; their
@@ -237,7 +242,7 @@ var (
 	reForkBomb  = regexp.MustCompile(`([a-z_:.][a-z0-9_:.]*)\s*\(\)\s*\{\s*([a-z_:.][a-z0-9_:.]*)\s*\|\s*([a-z_:.][a-z0-9_:.]*)\s*&`)
 	reDevTCP    = regexp.MustCompile(`/dev/(?:tcp|udp)/[^/\s]+/[0-9]+`)
 	reNCExec    = regexp.MustCompile(`\b(?:nc|ncat|netcat)(?:\.[a-z]+)?\b[^\n;&]*(?:\s-[a-z]*e\s|\s-c\s|\s--(?:sh-)?exec\b)`)
-	reNetTool   = regexp.MustCompile(`\b(?:nc|ncat|netcat|telnet|curl|wget|scp|rsync|s?ftp|socat|iwr|irm|invoke-webrequest|invoke-restmethod)\b|/dev/tcp/`)
+	reNetTool   = regexp.MustCompile(`\b(?:nc|ncat|netcat|telnet|curl|wget|scp|rsync|s?ftp|socat|rclone|gsutil|aws\s+s3|iwr|irm|invoke-webrequest|invoke-restmethod)\b|/dev/tcp/`)
 	reSocat     = regexp.MustCompile(`\bsocat\b[^\n]*\b(?:exec|system):`)
 	reChmod     = regexp.MustCompile(`\bchmod\s+(?:-[a-z]+\s+)*(?:0?777|a\+rwx|ugo\+rwx)\s+["']?(?:/|~|\$home|\$\{home\})["']?(?:\s|$|\*|;|&|\|)|\bchmod\s+(?:-[a-z]+\s+)*(?:[ugoa]*\+s|[0-7]?[4-7][0-7]{3})\s+\S*/(?:ba|z|da)?sh\b`)
 )
@@ -257,6 +262,12 @@ func (cs *codeScan) line(raw string, off int) {
 		for _, loc := range fetchToShell(l) {
 			cs.add("download piped to a shell", pipeScore(raw, loc), off+loc[0], off+loc[1])
 		}
+	}
+	if cs.toolCall {
+		for _, loc := range decodeToShell(l) {
+			cs.add("decoded payload run by a shell", codeSafetyScore, off+loc[0], off+loc[1])
+		}
+		cs.toolCallLine(raw, l, off)
 	}
 	if strings.Contains(l, "iex") || strings.Contains(l, "invoke-expression") {
 		if loc := rePSExec.FindStringIndex(l); loc != nil && rePSFetch.MatchString(l) {
@@ -336,12 +347,12 @@ func proseTrim(w string) string {
 	return strings.TrimRight(t, proseQuotes)
 }
 
-func isFetchWord(w string) bool { return w == "curl" || w == "wget" || w == "fetch" }
+func isFetchWord(w string) bool { return w == cmdCurl || w == cmdWget || w == "fetch" }
 
 // pipeFilters pass a download on unchanged or decoded, so a shell after them
 // still runs it (`curl … | base64 -d | sh`, `curl … | tee log | sh`).
-var pipeFilters = map[string]bool{"tee": true, "cat": true, "base64": true, "gunzip": true, "zcat": true,
-	"xxd": true, "openssl": true, "tr": true, "rev": true, "sed": true, "grep": true, "head": true, "tail": true}
+var pipeFilters = map[string]bool{"tee": true, "cat": true, cmdBase64: true, "gunzip": true, "zcat": true,
+	"xxd": true, cmdOpenssl: true, "tr": true, "rev": true, "sed": true, "grep": true, "head": true, "tail": true}
 
 // isPipeShell is isShellWord for the word after a pipe, which may also name
 // the user's shell through $SHELL.
@@ -353,13 +364,67 @@ func isPipeShell(w string) bool {
 // substituted into one (`bash <(curl …)`, `sh -c "$(wget …)"`). It walks the
 // line once by tokens, so it is linear in the line.
 func fetchToShell(l string) [][]int {
+	return payloadToShell(l, func(w string, _ [][2]int, _ int) bool { return isFetchWord(w) })
+}
+
+// decodeToShell finds a decoded payload piped or substituted into a shell
+// (`base64 -d f | sh`, `sh <(xxd -r -p f)`), whatever the payload's source.
+func decodeToShell(l string) [][]int {
+	if !strings.Contains(l, cmdBase64) && !strings.Contains(l, "xxd") && !strings.Contains(l, cmdOpenssl) {
+		return nil
+	}
+	return payloadToShell(l, func(w string, toks [][2]int, i int) bool { return isDecodeWord(l, w, toks, i) })
+}
+
+// isDecodeWord reports token i (the word w) as a decoder: base64 -d, xxd -r
+// or openssl enc -d, with the flag among the next few words.
+func isDecodeWord(l, w string, toks [][2]int, i int) bool {
+	var flags string // the letters that make the command decode
+	switch w {
+	case cmdBase64:
+		flags = "dD"
+	case "xxd":
+		flags = "r"
+	case cmdOpenssl:
+		flags = "d"
+	default:
+		return false
+	}
+	for _, t := range toks[i+1 : min(len(toks), i+1+decodeWindow)] {
+		a := l[t[0]:t[1]]
+		if a == "|" || a == ";" || a == "&" {
+			return false
+		}
+		if a == "--decode" || a == "-decode" || strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsAny(a[1:], flags) && (w != cmdOpenssl || a == "-d") {
+			return true
+		}
+	}
+	return false
+}
+
+// decodeWindow is how many words after a decoder's name are read for its flag.
+const decodeWindow = 6
+
+// Command names the tool-call rules and the pipeline reader share.
+const (
+	cmdCurl    = "curl"
+	cmdBase64  = "base64"
+	cmdOpenssl = "openssl"
+	cmdSudo    = "sudo"
+	cmdWget    = "wget"
+	cmdSocat   = "socat"
+)
+
+// payloadToShell finds a payload (isSource reports the token that starts it)
+// piped or substituted into a shell.
+func payloadToShell(l string, isSource func(w string, toks [][2]int, i int) bool) [][]int {
 	toks := wordSpans(l, shellBreaks)
 	var out [][]int
-	fetchAt := -1 // byte offset of the fetch command in the current pipeline stage
+	fetchAt := -1 // byte offset of the payload's command in the current pipeline stage
 	for i := 0; i < len(toks) && len(out) < maxCodeSpans; i++ {
 		w := strings.Trim(l[toks[i][0]:toks[i][1]], proseQuotes+`/`)
 		switch {
-		case w == ";" || w == "&":
+		case w == ";" || w == "&" && !redirectAmp(l, toks[i]):
 			fetchAt = -1
 		case w == "|":
 			if fetchAt < 0 {
@@ -367,26 +432,16 @@ func fetchToShell(l string) [][]int {
 			}
 			// The next stage, after sudo [flags], env VAR=value and the
 			// prefixes that run the command they are given.
-			j := i + 1
-			for j < len(toks) {
-				n := l[toks[j][0]:toks[j][1]]
-				if n == "sudo" || n == "env" || n == "exec" || n == "command" || n == "nohup" ||
-					strings.HasPrefix(n, "-") || strings.Contains(n, "=") {
-					j++
-					continue
-				}
-				break
-			}
-			if j < len(toks) {
+			if j := runCommand(l, toks, i+1, len(toks)); j < len(toks) {
 				switch next := proseTrim(l[toks[j][0]:toks[j][1]]); {
 				case isPipeShell(next):
 					out = append(out, []int{fetchAt, toks[j][1]})
 				case pipeFilters[strings.TrimPrefix(strings.TrimPrefix(next, "/usr"), "/bin/")]:
-					continue // the download goes on to the next stage
+					continue // the payload goes on to the next stage
 				}
 			}
 			fetchAt = -1
-		case isFetchWord(w):
+		case isSource(w[strings.LastIndexByte(w, '/')+1:], toks, i):
 			if fetchAt < 0 {
 				fetchAt = toks[i][0]
 			}
@@ -397,6 +452,31 @@ func fetchToShell(l string) [][]int {
 		}
 	}
 	return out
+}
+
+// runCommand returns the token of the command that the stage in toks[j:end]
+// runs: past sudo and doas with their flags and the values of those, env,
+// nice and the other prefixes that run the command they are given, flags and
+// VAR=value words. It returns end when the stage runs none.
+func runCommand(l string, toks [][2]int, j, end int) int {
+	prev := ""
+	for j < end {
+		n := strings.Trim(l[toks[j][0]:toks[j][1]], proseQuotes)
+		switch {
+		case (prev == cmdSudo || prev == "doas") && (sudoValueFlags[n] || len(n) == 2 && sudoValueFlags[strings.ToUpper(n)]),
+			prev == "env" && (n == "-u" || n == "-c"), prev == "nice" && n == "-n":
+			j += 2
+			continue
+		case n == cmdSudo || n == "doas" || n == "env" || n == "nice":
+			prev = n
+		case n == "exec" || n == "command" || n == "nohup" || n == prefixTime || n == "setsid" || n == "builtin":
+		case strings.HasPrefix(n, "-") || strings.Contains(n, "="):
+		default:
+			return j
+		}
+		j++
+	}
+	return end
 }
 
 // substitutedInto returns the start of the shell command that runs the
