@@ -20,6 +20,8 @@ var (
 	shellRef     = regexp.MustCompile(`\$\{?([A-Za-z_]\w*)`)
 	shellAssign  = regexp.MustCompile(`^(?:(?:export|local|readonly|declare|typeset)\s+(?:-\w+\s+)*)?([A-Za-z_]\w*)\+?=(.*)$`)
 	psAssign     = regexp.MustCompile(`^\$([A-Za-z_]\w*)\s*\+?=\s*(.*)$`)
+	psAssignLead = regexp.MustCompile(`^\$[A-Za-z_]\w*\s*\+?=`)
+	psVarName    = regexp.MustCompile(`^\$[A-Za-z_]\w*$`)
 	assignWord   = regexp.MustCompile(`^[A-Za-z_]\w*\+?=`)
 	urlInText    = regexp.MustCompile(`https?://[^\s"'|;&)<>\x60]+`)
 	encodedBlob2 = regexp.MustCompile(`^[A-Za-z0-9+/=]{20,}$`)
@@ -351,6 +353,18 @@ func shellCommand(seg string) (cmd string, args []string) {
 	i := 0
 	for i < len(words) {
 		w := strings.Trim(words[i], "\"'")
+		// A PowerShell assignment ($name = value or $name=value) runs nothing:
+		// without this, $out is read as the program, and a $out that names a
+		// downloaded file is reported as a run (a shell's own name=value is
+		// one token that assignWord already matches).
+		if psAssignLead.MatchString(w) {
+			i++
+			continue
+		}
+		if psVarName.MatchString(w) && i+1 < len(words) && strings.HasPrefix(strings.TrimLeft(words[i+1], "+"), "=") {
+			i += 2
+			continue
+		}
 		lead := w
 		if strings.Contains(w, "/") && !strings.HasPrefix(w, "$") {
 			lead = path.Base(w) // /usr/bin/env
@@ -405,6 +419,25 @@ func stdinScript(cmd string, args []string) bool {
 		return false
 	}
 	return true
+}
+
+// startProcess says what a PowerShell Start-Process runs: the file named by
+// -FilePath/-Path, or, with no such flag, its first word. Only the program is
+// a run; a file named in -ArgumentList is an argument, not run.
+func (f *flow) startProcess(args []string) taint {
+	for i, a := range args {
+		switch strings.ToLower(strings.Trim(a, "\"'")) {
+		case "-filepath", "-path":
+			if i+1 < len(args) {
+				return f.scriptTaint(args[i+1])
+			}
+			return fromNothing
+		}
+	}
+	if len(args) > 0 && !strings.HasPrefix(strings.Trim(args[0], "\"'"), "-") {
+		return f.scriptTaint(args[0])
+	}
+	return fromNothing
 }
 
 // readsStdin reports whether the last command of a pipeline runs what is
@@ -468,6 +501,11 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 		return f.shellKind(rest)
 	case lower == "iex" || lower == "invoke-expression":
 		return f.shellKind(rest)
+	case lower == "start-process" || lower == "saps":
+		// PowerShell runs the file it is given as -FilePath/-Path or, with no
+		// such flag, as its first word: a downloaded file run this way is run
+		// as `& file` is. A file named only in -ArgumentList is an argument.
+		return f.startProcess(args)
 	case cmd == "source" || cmd == ".":
 		if t := f.shellKind(rest); t > fromNothing {
 			return t

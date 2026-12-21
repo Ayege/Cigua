@@ -80,6 +80,10 @@ func (f *flow) skeleton(expr string, depth int) string {
 			case term == "" || term[0] == '%' || strings.HasPrefix(term, ".format"):
 			case depth < maxSkeleton && bareName.MatchString(term) && f.mixedCommand(term) != "":
 				b.WriteString(f.mixedCommand(term))
+			case bareName.MatchString(term) && f.literalCommand(term) != "":
+				// A name that holds a plain string is that string in the command,
+				// so `r = "bash -c"; os.system(r + " '" + v + "'")` runs the value.
+				b.WriteString(f.literalCommand(term))
 			case f.holds(term):
 				b.WriteByte(valueFetched)
 			default:
@@ -102,9 +106,12 @@ func (f *flow) templateText(b *strings.Builder, body string) {
 		}
 		end := bracketEnd(body, i)
 		inner := body[i+1 : max(i+1, end-1)]
-		if f.holds(inner) {
+		switch {
+		case f.holds(inner):
 			b.WriteByte(valueFetched)
-		} else {
+		case bareName.MatchString(strings.TrimSpace(inner)) && f.literalCommand(strings.TrimSpace(inner)) != "":
+			b.WriteString(f.literalCommand(strings.TrimSpace(inner)))
+		default:
 			b.WriteByte(valueOther)
 		}
 		i = end - 1
@@ -142,6 +149,17 @@ func (f *flow) holds(piece string) bool {
 func (f *flow) mixedCommand(name string) string {
 	for _, sc := range f.scopes() {
 		if s, ok := f.mixed[sc+name]; ok {
+			return s
+		}
+	}
+	return ""
+}
+
+// literalCommand is the plain string that a name holds, so the command a value
+// is built into shows the interpreter that a name stands for (r = "bash -c").
+func (f *flow) literalCommand(name string) string {
+	for _, sc := range f.scopes() {
+		if s, ok := f.lits[sc+name]; ok {
 			return s
 		}
 	}
