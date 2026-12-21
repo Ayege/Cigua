@@ -509,7 +509,7 @@ twice, a new row rated low, or a batch that names a closed row.
 reason. The row is deleted here and the change is recorded in
 `CHANGELOG.md`; finished items of the lists above are deleted the same way
 (since 2026-12-20; git history holds the earlier "Closed on" paragraphs).
-The next free row number is B674.
+The next free row number is B681.
 
 **Who fixes what.** A prompt with a high row runs on the strongest model,
 for the fix as well as the audit: the audits of 2026-12-11 and 2026-12-17

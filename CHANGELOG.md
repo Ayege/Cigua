@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (roadmap: what four papers of 17 December 2026 give Cigua, 2026-12-20)
+
+- **Three roadmap items from four papers.** Checking that scanner rules still catch altered copies of the attacks they catch (B678, from SHARP, arXiv:2612.28412). Testing flow control against a tool result that claims the call was approved (B679, which cites MetaGrail, arXiv:2612.28644, as earlier work). Testing that a state-changing call waits for its approval when a shortcut is open (B680, from CyberTempt, arXiv:2612.27877). CryptoBench-SC (arXiv:2612.29063), a benchmark of agents in symmetric cryptanalysis, gives nothing to take.
+
 ### Added (turn the gate on in an existing repository, 2026-12-20, [ADR-0076](docs/adr/0076-ci-baseline-exceptions-new-only.md))
 
 - **`cigua baseline [PATH...] -o FILE`** writes every finding above info to a sorted JSON file (default `.cigua/baseline.json`): a fingerprint (detection id, the file's path, source and message; no line number), the id, path, source, message, the file's SHA-256 and its creation day. `cigua ci` and `cigua scan` take `--baseline FILE`: a finding passes only when its fingerprint and the file's SHA-256 both match, counted per fingerprint. A file that changed is new again, and the output says so and how to accept it again.
