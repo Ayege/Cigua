@@ -212,3 +212,33 @@ with the frozen scanner.
 ```sh
 python3 -I published.py third REPOS OUT --cigua BIN --seen FILES FIRST SECOND
 ```
+
+## Fifth measurement: the other two scanners on the third set
+
+Written after the fourth measurement was published, and before either tool
+below was run on the third set. Cigua's number for that set stays the one of
+the fourth measurement, 79 of 2,687 with the scanner frozen at `d1ae3f56`, and
+Cigua is not run on it again.
+
+Cisco's skill-scanner 2.3.3 with rules only and agent-audit 0.20.0 are run on
+the same 58 repositories at the same commits, as the table of scanners gives
+them: default options, no key, the network denied by the operating system.
+Neither tool's rules were made on any of these skills, and Cigua's were not
+made on them either.
+
+- Each repository is scanned whole, as it was for Cigua, and counted the same
+  way: a skill is the directory of a `SKILL.md`, a skill counts once per text
+  of its `SKILL.md`, and it is flagged when a finding in it is high or
+  critical. Whether a skill was seen before is taken from
+  [published-third.tsv](../../bench/reports/2026-12-20-malicious-skill-bench/published-third.tsv).
+- A skill a tool gives no answer for is scanned again alone. One still without
+  an answer counts as an error, apart from the number.
+- The number: skills flagged, of the 2,687 not seen before, for each tool,
+  beside Cigua's on the same skills (exact McNemar test).
+- The result is published whatever it is, and no rule of Cigua is changed on
+  it.
+
+```sh
+python3 -I published.py third REPOS OUT --cisco CMD --seen-tsv published-third.tsv
+python3 -I published.py third REPOS OUT --audit CMD --seen-tsv published-third.tsv
+```

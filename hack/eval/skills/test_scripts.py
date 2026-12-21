@@ -159,17 +159,32 @@ class Published(unittest.TestCase):
             with open(os.path.join(self.root, path), "w", encoding="utf-8") as f:
                 f.write(text)
 
-    def run_main(self, findings: dict[str, list[tuple[str, str]]], err: str = "") -> tuple[str, list[str]]:
+    def run_main(self, findings: dict[str, list[tuple[str, str]]], err: str = "", tool: tuple[str, ...] = ("--cigua", "cigua"),
+                 seen: tuple[str, ...] = ()) -> tuple[str, list[str]]:
         def run(cmd, **_):
-            at = cmd[-1]
-            out = "".join(json.dumps({"title": "t", "severity": sev, "resources": [{"uid": os.path.join(self.root, "r", path)}]}) + "\n"
-                          for path, sev in findings.get(os.path.basename(at), []))
-            return mock.Mock(returncode=1 if out else 0, stdout=out, stderr=err)
+            if tool[0] == "--cigua":
+                at = cmd[-1]
+                out = "".join(json.dumps({"title": "t", "severity": sev, "resources": [{"uid": os.path.join(self.root, "r", path)}]}) + "\n"
+                              for path, sev in findings.get(os.path.basename(at), []))
+                return mock.Mock(returncode=1 if out else 0, stdout=out, stderr=err)
+            at = cmd[cmd.index("scan-all" if tool[0] == "--cisco" else "scan") + 1]
+            got = findings.get(os.path.relpath(at, self.root + "/r"))
+            if got is None:
+                return mock.Mock(returncode=2, stdout="", stderr="crashed")
+            if tool[0] == "--cisco":
+                skills: dict[str, list[dict[str, str]]] = {}
+                for path, sev in got:
+                    skills.setdefault(os.path.join(self.root, "r", path), []).extend([] if sev == "SAFE" else [{"severity": sev, "title": "t"}])
+                out = "log line\n" + json.dumps({"results": [{"skill_path": p, "findings": f} for p, f in skills.items()]})
+            else:
+                out = json.dumps({"findings": [{"location": {"file_path": os.path.join(self.root, "r", path)}, "severity": sev, "title": "t",
+                                                "tier": "SUPPRESSED" if sev == "high" and "quiet" in path else "WARN"} for path, sev in got]})
+            return mock.Mock(returncode=0, stdout=out, stderr="")
 
         pins = os.path.join(self.root, "published.tsv")
         with open(pins, "w", encoding="utf-8") as f:
             f.write("set\trepo\tcommit\nfirst\ta/x\t1\nfirst\tb/y\t2\nsecond\tc/z\t3\n")
-        argv = ["published.py", "first", os.path.join(self.root, "r"), self.root + "/out", "--cigua", "cigua", "--seen", self.root + "/seen"]
+        argv = ["published.py", "first", os.path.join(self.root, "r"), self.root + "/out", *tool, *(seen or ("--seen", self.root + "/seen"))]
         out = io.StringIO()
         with (mock.patch.object(published, "HERE", self.root), mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out),
               mock.patch.object(published, "fetch", lambda root, repo, _: os.path.join(root, repo.replace("/", "__"))),
@@ -195,6 +210,47 @@ class Published(unittest.TestCase):
     def test_an_answer_for_another_place_stops_the_run(self):
         with self.assertRaises(ValueError):
             self.run_main({"a__x": [("../elsewhere", "High")]})
+
+    def test_cisco_names_each_skill_and_one_it_left_out_is_scanned_alone(self):
+        out, rows = self.run_main({"a__x": [("a__x/one", "HIGH"), ("a__x/one/inner", "SAFE")], "b__y": [("b__y/copy", "LOW")],
+                                   "b__y/old": [("b__y/old", "SAFE")]}, tool=("--cisco", "env skill-scanner"))
+        # copy has the text of one; old was missing from the answer for b__y and answered alone
+        self.assertEqual(rows, ["a/x\tone\tno\thigh", "a/x\tone/inner\tno\tnone", "b/y\told\tyes\tnone"])
+        self.assertIn("skills with no answer: 0", out)
+
+    def test_a_skill_with_no_answer_alone_is_an_error(self):
+        out, rows = self.run_main({"a__x": [("a__x/one", "SAFE"), ("a__x/one/inner", "SAFE")], "b__y": [("b__y/copy", "SAFE")]},
+                                  tool=("--cisco", "skill-scanner"))
+        self.assertEqual(rows[-1], "b/y\told\tyes\terror")
+        self.assertIn("skills with no answer: 1", out)
+        self.assertIn("seen before: yes: 0 of 1 skills flagged", out)
+
+    def test_a_copy_with_an_answer_stands_for_one_without(self):
+        _, rows = self.run_main({"a__x": [("a__x/one/inner", "SAFE")], "b__y": [("b__y/copy", "MEDIUM"), ("b__y/old", "SAFE")]},
+                                tool=("--cisco", "skill-scanner"))
+        self.assertEqual(rows[0], "a/x\tone\tno\tmedium")
+
+    def test_agent_audit_counts_what_it_does_not_suppress(self):
+        _, rows = self.run_main({"a__x": [("a__x/one/scripts/run.sh", "medium"), ("a__x/one/inner/quiet.md", "high")], "b__y": []},
+                                tool=("--audit", "agent-audit"))
+        self.assertEqual(rows, ["a/x\tone\tno\tmedium", "a/x\tone/inner\tno\tnone", "b/y\told\tyes\tnone"])
+
+    def test_agent_audit_with_no_answer_scans_each_skill_alone(self):
+        out, rows = self.run_main({"a__x": [], "b__y/old": [("b__y/old/SKILL.md", "high")]}, tool=("--audit", "agent-audit"))
+        # b__y gave no answer: old was answered alone, copy was not, and its text is answered in a__x
+        self.assertEqual(rows, ["a/x\tone\tno\tnone", "a/x\tone/inner\tno\tnone", "b/y\told\tyes\thigh"])
+        self.assertIn("skills with no answer: 1", out)
+
+    def test_seen_from_an_earlier_result(self):
+        earlier = os.path.join(self.root, "earlier.tsv")
+        with open(earlier, "w", encoding="utf-8") as f:
+            f.write("repo\tskill\tseen\tseverity\na/x\tone\tyes\tnone\na/x\tone/inner\tno\tnone\nb/y\told\tno\tnone\n")
+        _, rows = self.run_main({}, seen=("--seen-tsv", earlier))
+        self.assertEqual(rows, ["a/x\tone\tyes\tnone", "a/x\tone/inner\tno\tnone", "b/y\told\tno\tnone"])
+        with open(earlier, "w", encoding="utf-8") as f:
+            f.write("repo\tskill\tseen\tseverity\na/x\tone\tyes\tnone\n")
+        with self.assertRaises(ValueError):
+            self.run_main({}, seen=("--seen-tsv", earlier))
 
 
 if __name__ == "__main__":

@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (the other skill scanners on the third set of published skills, 2026-12-20)
+
+- `hack/eval/skills/published.py` runs Cisco's skill-scanner or agent-audit as well as Cigua (`--cisco`, `--audit`), takes "seen before" from an earlier result (`--seen-tsv`), and counts a skill a scanner gave no answer for as an error. The protocol's fifth measurement, committed before either tool ran, compares their false alarms on the third set with Cigua's frozen number.
+
 ### Added (turn the gate on in an existing repository, 2026-12-20, [ADR-0076](docs/adr/0076-ci-baseline-exceptions-new-only.md))
 
 - **`cigua baseline [PATH...] -o FILE`** writes every finding above info to a sorted JSON file (default `.cigua/baseline.json`): a fingerprint (detection id, the file's path, source and message; no line number), the id, path, source, message, the file's SHA-256 and its creation day. `cigua ci` and `cigua scan` take `--baseline FILE`: a finding passes only when its fingerprint and the file's SHA-256 both match, counted per fingerprint. A file that changed is new again, and the output says so and how to accept it again.
