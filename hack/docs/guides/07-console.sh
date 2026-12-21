@@ -7,6 +7,22 @@ source "$(dirname "$0")/lib.sh"
 D="$WORK/cigua-console"
 if [ "${SCREENSHOTS:-0}" = 1 ]; then D=/tmp/cigua-console; rm -rf "$D"; fi # paths as the guide shows them
 mkdir -p "$D"
+G=docs/guides/07-console.md
+# The counts the console shows come from the guide's own text (the image
+# descriptions and prose), checked against what the pages say; the total of
+# detections comes from the catalog.
+IDS="$(cigua catalog | wc -l | tr -d ' ')"
+read -r URGENT < <(guide_nums $G 'lists ([0-9]+) critical or high posture check')
+read -r HIGH MEDIUM < <(guide_nums $G 'posture at 0% with ([0-9]+) high and ([0-9]+) medium failing checks')
+read -r MET TOTAL NOTMEASURED < <(guide_nums $G 'coverage at ([0-9]+) of ([0-9]+) detections with ([0-9]+) not measured')
+read -r MEETS DET BELOW NOTM < <(guide_nums $G '([0-9]+) meet target, ([0-9]+) deterministic, ([0-9]+) below target, ([0-9]+) not measured')
+read -r RMEET RDET RBELOW RNOTM < <(guide_nums $G '`([0-9]+) meet · ([0-9]+) deterministic · ([0-9]+) below · ([0-9]+) not measured`')
+read -r ARTIFACTS UNPINNED < <(guide_nums $G '([0-9]+) AI artifacts with ([0-9]+) without a digest')
+read -r EVIDENCE GAPS NA < <(guide_nums $G 'eu-ai-act: ([0-9]+) evidence, ([0-9]+) gap, ([0-9]+) not applicable')
+agree "detections in the overview text" "$IDS" "$TOTAL"
+agree "detections in the coverage page text" "$IDS" "$((MEETS + DET + BELOW + NOTM))"
+agree "meets target or deterministic" "$((MEETS + DET))" "$MET"
+agree "not measured" "$NOTM" "$NOTMEASURED"
 UI=http://127.0.0.1:18900
 API=http://127.0.0.1:18901
 CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
@@ -35,7 +51,7 @@ run_expect 0 cigua compliance report --framework eu-ai-act \
   --config examples/guard/config --plugins examples/guard/plugins.yaml \
   --bench bench/scorecards --audit "$D/audit" --audit-key "$D/signer.pub" \
   --key "$D/signer.key" -o "$D/eu-ai-act"
-contains "eu-ai-act: 3 evidence, 5 gap, 3 not applicable"
+contains "eu-ai-act: $EVIDENCE evidence, $GAPS gap, $NA not applicable"
 
 step "2. start a guard (terminal 1)"
 CIGUA_API_KEYS=app=app-key-change-me-0001 \
@@ -46,8 +62,9 @@ CIGUA_QUERY_KEYS=console=query-key-change-me-0001 \
   >"$WORK/guard.log" 2>&1 &
 PIDS+=($!)
 wait_port 127.0.0.1:18901
-# The ready line can follow the port by a moment: poll for it (up to 10 s).
-for _ in $(seq 1 100); do grep -q '"msg":"cigua-guard ready"' "$WORK/guard.log" && break; sleep 0.1; done
+# The ready line can follow the port by a moment, longer on a busy machine:
+# poll for it (up to 30 s).
+for _ in $(seq 1 300); do grep -q '"msg":"cigua-guard ready"' "$WORK/guard.log" && break; sleep 0.1; done
 OUT="$(cat "$WORK/guard.log")"
 contains '"msg":"cigua-guard ready"'
 contains '"agent_policies":1'
@@ -77,10 +94,11 @@ grep -q cigua_console "$WORK/jar" || fail "no session cookie after the token exc
 
 step "5. read the overview"
 OUT="$(page /)"
-contains "Needs attention 1 item Urgent 1 critical or high posture check fails"
+contains "Needs attention"
+contains "Urgent $URGENT critical or high posture check"
 contains "All clear: no tool call waits for approval and no agent is quarantined."
-contains "Posture 0 % 0 of 4 posture checks pass"
-contains "Coverage 41 not measured 28 of 69 detections meet target or are rule-based"
+contains "Posture 0 % 0 of $((HIGH + MEDIUM)) posture checks pass"
+contains "Coverage $NOTMEASURED not measured $MET of $TOTAL detections meet target or are rule-based"
 contains "Riskiest assets All assets github MCP server 1 failing check High"
 contains "Finish setup"
 lacks "Gaps to close"
@@ -123,19 +141,19 @@ shot tool-calls tool-calls 900
 
 step "9. check detectors, coverage and routes"
 OUT="$(page /detectors)"
-contains "Meets target 27"
-contains "Not measured 41"
+contains "Meets target $MEETS"
+contains "Not measured $NOTM"
 contains "CG-PI-002 Jailbreak attempt"
 shot detectors detectors
 
 OUT="$(page /routes)"
-contains "chat default LLM_CHAT MCP A2A 20 meet · 1 deterministic · 0 below · 11 not measured medium MCP without OAuth (mcpAuth)"
+contains "chat default LLM_CHAT MCP A2A $RMEET meet · $RDET deterministic · $RBELOW below · $RNOTM not measured medium MCP without OAuth (mcpAuth)"
 OUT="$(page /routes/chat)"
 contains "MCP OAuth not set"
 
 step "10. check the supply chain"
 OUT="$(page /supply-chain)"
-contains "AI artifacts 8 6 without a digest"
+contains "AI artifacts $ARTIFACTS $UNPINNED without a digest"
 contains "No ScanPolicy"
 contains "mcp_server github none .mcp.json#github"
 shot supply-chain supply-chain
@@ -151,8 +169,8 @@ contains "flow control approve"
 
 step "12. compliance evidence and the audit log"
 OUT="$(page /compliance)"
-contains "Evidence found 3"
-contains "Gaps 5"
+contains "Evidence found $EVIDENCE"
+contains "Gaps $GAPS"
 contains "Cigua found the evidence this control asks for."
 OUT="$(page /audit)"
 contains "Chain verified 2 entries"

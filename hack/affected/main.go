@@ -56,6 +56,18 @@ var rules = []rule{
 		cmd: []string{"make", "reference-check", "sdk-check"}},
 	{prefixes: []string{"sdk/python/"}, cmd: []string{"uv", "run", "pytest", "-q", "tests"}, dir: "sdk/python"},
 	{prefixes: []string{"plugins/pickle-scanner/"}, cmd: []string{"python3", "-m", "unittest", "plugins/pickle-scanner/test_scanner.py"}},
+	{prefixes: docsTestPaths, cmd: []string{"make", "docs-test"}},
+}
+
+// docsTestPaths are what the guide tests read: the guides and their scripts,
+// the catalog every count comes from, the commands and the code that print
+// the output a guide shows, the example repositories and scorecards the
+// guides run on, and the plugins they start. Only the docs workflow runs
+// `make docs-test` on its own; a change to these runs it here.
+var docsTestPaths = []string{
+	"docs/guides/", "hack/docs/", "catalog/", "cmd/", "adapters/present/",
+	"adapters/inbound/cli/", "adapters/inbound/console/", "examples/",
+	"bench/scorecards/", "plugins/",
 }
 
 // pkg is what `go list -json` says about one package.

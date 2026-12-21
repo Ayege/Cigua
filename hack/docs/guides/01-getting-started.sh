@@ -9,17 +9,18 @@ contains "cigua "
 
 step "2. scan a vulnerable repository"
 run_expect 1 ./bin/cigua scan examples/vulnerable-agent-repo
-[ "$(grep -c '^[a-z]' <<<"$OUT")" = 20 ] || fail "want 20 findings"
-contains "critical  CG-SC-001  examples/vulnerable-agent-repo/models/classifier.pkl"
+G=docs/guides/01-getting-started.md
+agree "findings" "$(grep -c '^[a-z]' <<<"$OUT")" "$(guide_nums $G 'You should see ([0-9]+) findings')"
+agree "findings in the image text" "$(grep -c '^[a-z]' <<<"$OUT")" "$(guide_nums $G 'a table of ([0-9]+) findings')"
+contains_ws "critical  CG-SC-001  examples/vulnerable-agent-repo/models/classifier.pkl"
 contains "pickle imports os.system: arbitrary code execution when loaded"
 contains "Gate FAILED (profile default, fail on high):"
 
 step "3. look up a detection id"
 run_expect 0 bash -c "./bin/cigua catalog | grep -E 'CG-SC-001|CG-SC-008'"
-contains "CG-SC-001   critical  supply_chain     Unsafe deserialization in model file  [LLM03:2025 LLM04:2025 LLM04:2026 LLM05:2026 ASI04 AML.T0011.000 AML.T0010 AML.T0148]"
-contains "CG-SC-008   critical  supply_chain     MCP tool poisoning (instructions hidden in tool metadata)  [LLM01:2025 LLM01:2026 ASI04 AML.T0110.000]"
+shows $G '^CG-SC-00[18] '
 run_expect 0 ./bin/cigua catalog
-[ "$(wc -l <<<"$OUT" | tr -d ' ')" = 69 ] || fail "want 69 catalog ids"
+agree "catalog ids" "$(wc -l <<<"$OUT" | tr -d ' ')" "$(guide_nums $G 'list all ([0-9]+) ids')"
 
 step "4. understand the gate"
 run_expect 0 bash -c './bin/cigua scan examples/vulnerable-agent-repo > /dev/null 2>&1; echo "exit code: $?"'
@@ -38,11 +39,14 @@ contains "RESULT: PASS"
 
 step "7. check what Cigua covers"
 run_expect 0 ./bin/cigua coverage
-contains "2 deterministic, 10 covered, 9 below target, 22 not covered."
+shows $G '^[0-9]+ deterministic, ' 1
 run_expect 0 ./bin/cigua coverage --config examples/guard/config --plugins examples/guard/plugins.yaml
-contains "6 deterministic, 10 covered, 6 below target, 13 not covered."
-contains "8 more are configured only"
-contains "deterministic  policy (AgentPolicy)"
+shows $G '^[0-9]+ deterministic, ' 2
+shows $G '^[0-9]+ more are configured only'
+contains_ws "deterministic policy (AgentPolicy)"
+summary="$(grep -oE '^[0-9]+ deterministic, [0-9]+ covered, [0-9]+ below target, [0-9]+ not covered' <<<"$OUT" | grep -oE '[0-9]+' | tr '\n' ' ')"
+agree "coverage summary in the image text" "${summary% }" \
+  "$(guide_nums $G 'summary of ([0-9]+) deterministic, ([0-9]+) covered, ([0-9]+) below target, ([0-9]+) not covered')"
 
 step "8. scan your own project"
 P="$WORK/my-project"; mkdir -p "$P"
@@ -58,9 +62,9 @@ cat > "$P/.mcp.json" <<'EOF2'
 }
 EOF2
 run_expect 1 ./bin/cigua scan "$P"
-contains "high      CG-SC-005"
-contains "agent-config  plaintext GitHub token"
-contains "medium    CG-SC-010"
+contains_ws "high      CG-SC-005"
+contains_ws "agent-config  plaintext GitHub token"
+contains_ws "medium    CG-SC-010"
 contains "package @modelcontextprotocol/server-github is not pinned to a version"
 contains "Gate FAILED (profile default, fail on high):"
 cat > "$P/.mcp.json" <<'EOF2'

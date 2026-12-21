@@ -100,13 +100,23 @@ func TestBuildRules(t *testing.T) {
 		{"deploy/helm/cigua/Chart.yaml", "make maturity-gate"},
 		{"sdk/python/src/cigua_sdk/x.py", "uv run pytest -q tests"},
 		{"plugins/pickle-scanner/scanner.py", "python3 -m unittest plugins/pickle-scanner/test_scanner.py"},
+		{"catalog/detections.yaml", "make docs-test"},
+		{"docs/guides/01-getting-started.md", "make docs-test"},
+		{"hack/docs/guides/lib.sh", "make docs-test"},
+		{"cmd/cigua/wire_coverage.go", "make docs-test"},
+		{"adapters/present/table/table.go", "make docs-test"},
+		{"adapters/inbound/cli/cli.go", "make docs-test"},
+		{"adapters/inbound/console/pages.go", "make docs-test"},
+		{"examples/vulnerable-agent-repo/AGENTS.md", "make docs-test"},
+		{"bench/scorecards/a.json", "make docs-test"},
+		{"plugins/agent-config-scanner/main.go", "make docs-test"},
 	} {
 		if p := build(root, []string{tc.file}, testPkgs, nil); !has(p, tc.cmd) {
 			t.Errorf("%s does not run %q", tc.file, tc.cmd)
 		}
 	}
 	// A prefix is a path, not a string: docs/backlog.md.bak is another file.
-	if p := build(root, []string{"docs/backlog.md.bak", "policiesX/a"}, testPkgs, nil); len(p.rules) != 0 {
+	if p := build(root, []string{"docs/backlog.md.bak", "policiesX/a", "docs/guidesX/a.md", "catalogs/a"}, testPkgs, nil); len(p.rules) != 0 {
 		t.Errorf("rules %v matched a file that only shares a prefix", p.rules)
 	}
 	// One rule runs once, however many of its files changed.

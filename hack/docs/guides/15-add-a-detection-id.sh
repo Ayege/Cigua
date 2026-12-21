@@ -11,8 +11,7 @@ DET=catalog/detections.yaml FIX=conformance/fixtures/detections.yaml
 
 step "before you add one"
 run_expect 0 bash -c "./bin/cigua catalog | grep sensitive_data"
-contains "CG-DLP-001  medium    sensitive_data   Personal data (PII) detected  [LLM02:2025 LLM02:2026 AML.T0085.002 AML.T0057 AML.T0136]"
-contains "CG-SPL-001  medium    sensitive_data   System prompt leakage  [LLM07:2025 LLM08:2026 AML.T0085.003 AML.T0056]"
+shows "$MD" '^CG-(DLP-00[1-3]|SPL-001) '
 lacks "CG-DLP-004"
 
 step "1. add the entry"
@@ -41,8 +40,9 @@ contains "ok  	github.com/ayege/cigua/conformance/verify"
 step "5. build and look"
 go build -overlay "$OVERLAY" -o "$WORK/cigua" ./cmd/cigua
 run_expect 0 bash -c "'$WORK/cigua' catalog | grep CG-DLP-004"
-contains "CG-DLP-004  high      sensitive_data   Payment card number detected  [LLM02:2025 LLM02:2026 AML.T0085.002 AML.T0057]"
+shows "$MD" '^CG-DLP-004 +high +sensitive_data '
 run_expect 0 bash -c "'$WORK/cigua' coverage | grep -E '^ID|CG-DLP-004'"
-contains "CG-DLP-004   high      not-covered    -                              -              -       -      no detector or scanner for this id"
+shows "$MD" '^ID +SEVERITY +STATUS'
+shows "$MD" '^CG-DLP-004 +high +not-covered '
 
 pass

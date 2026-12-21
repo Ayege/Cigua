@@ -46,9 +46,9 @@ Each one hides a problem. Scan it:
 ./bin/cigua scan examples/vulnerable-agent-repo
 ```
 
-You should see 20 findings, sorted by severity, and a failed gate:
+You should see 22 findings, sorted by severity, and a failed gate:
 
-![Terminal output of cigua scan: a table of 20 findings from critical to low, then "Gate FAILED (profile default, fail on high)" with eight reasons](../assets/guides/01-scan.png)
+![Terminal output of cigua scan: a table of 22 findings from critical to low, then "Gate FAILED (profile default, fail on high)" with eight reasons](../assets/guides/01-scan.png)
 
 Each row is one finding:
 
@@ -192,7 +192,7 @@ difference:
 ./bin/cigua coverage --config examples/guard/config --plugins examples/guard/plugins.yaml
 ```
 
-![Terminal output of cigua coverage with the example guard configuration: one row per detection id with status deterministic, covered, below-target or not-covered, and a summary of 6 deterministic, 19 covered, 5 below target, 13 not covered](../assets/guides/01-coverage.png)
+![Terminal output of cigua coverage with the example guard configuration: one row per detection id with status deterministic, covered, below-target or not-covered, and a summary of 6 deterministic, 10 covered, 6 below target, 13 not covered](../assets/guides/01-coverage.png)
 
 Nothing runs the two plugins of that file here, so their ids read as
 configured only:

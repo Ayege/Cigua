@@ -35,6 +35,57 @@ run_expect() {
 contains() { grep -qF -- "$1" <<<"$OUT" || fail "output lacks: $1"; }
 lacks()    { ! grep -qF -- "$1" <<<"$OUT" || fail "output must not contain: $1"; }
 
+# Counts and table lines come from the program, not from this script: the
+# script reads what the guide says and checks that the program says the same,
+# so a new catalog id or a longer control name changes the guide's text and
+# nothing here. A guide that disagrees with the program still fails.
+# squash: each line of stdin with runs of white space as one space, trimmed.
+squash() { sed -E -e 's/[[:space:]]+/ /g' -e 's/^ //' -e 's/ $//'; }
+
+# contains_ws TEXT: a line of $OUT has TEXT in it, white space collapsed on
+# both sides, so the padding of a table column never decides the result.
+contains_ws() {
+  local want; want="$(squash <<<"$1")"
+  squash <<<"$OUT" | grep -qF -- "$want" || fail "output lacks: $want"
+}
+
+# guide_nums MD REGEX: the capture groups of the first match of REGEX in the
+# guide MD (multi-line mode), one space between them. REGEX holds only
+# groups of digits when the result is compared with a count.
+guide_nums() {
+  python3 - "$@" <<'PY'
+import re, sys
+m = re.search(sys.argv[2], open(sys.argv[1]).read(), re.M)
+if not m:
+    sys.exit("no match for " + sys.argv[2] + " in " + sys.argv[1])
+sys.stdout.write(" ".join(m.groups()) + "\n")
+PY
+}
+
+# agree WHAT PROGRAM GUIDE: the number the program gives is the one the guide says.
+agree() { [ "$2" = "$3" ] || fail "$1: the program gives $2, the guide says ${3:-nothing}"; }
+
+# shows MD REGEX [N]: every line of the guide MD that matches REGEX (only the
+# Nth when N is given) is in $OUT, white space collapsed: the output the
+# guide shows is the output the program prints.
+shows() {
+  local lines
+  lines="$(python3 - "$@" <<'PY'
+import re, sys
+lines = [l for l in open(sys.argv[1]).read().splitlines() if re.search(sys.argv[2], l)]
+if not lines:
+    sys.exit("no line of " + sys.argv[1] + " matches " + sys.argv[2])
+if len(sys.argv) > 3:
+    n = int(sys.argv[3])
+    if n > len(lines):
+        sys.exit(sys.argv[1] + " has " + str(len(lines)) + " lines matching " + sys.argv[2] + ", want line " + str(n))
+    lines = [lines[n - 1]]
+print("\n".join(lines))
+PY
+)" || fail "shows: no guide line for $2"
+  while IFS= read -r l; do contains_ws "$l"; done <<<"$lines"
+}
+
 # bg CMD...: start CMD in the background, logging to $WORK/<n>.log.
 bg() { "$@" >"$WORK/bg.$#.$RANDOM.log" 2>&1 & PIDS+=($!); }
 
