@@ -89,6 +89,7 @@ def main() -> int:
     ap.add_argument("--jobs", type=int, default=6)
     ap.add_argument("--manifest")
     a = ap.parse_args()
+    a.files = os.path.abspath(a.files)  # the tools run in the root directory
     tools = {"cigua": [a.cigua, "scan", "-format", "json"]}
     if a.cigua_r2:
         tools["cigua-r2"] = [a.cigua_r2, "scan", "-format", "json"]
