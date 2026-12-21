@@ -105,3 +105,10 @@ beside them: of the misses, how many are a Hub address under a `path`-like
 name; of the wrong names, how many are datasets; and the pairs of names one
 reader lists and the other does not. The result is published whatever it is,
 and no rule of the reader is changed on the third set.
+
+**The freeze.** Written before the third set is fetched. The reader is frozen
+at `36b6f03d` (`adapters/outbound/inventory/modelnames.go` SHA-256
+`d97e978eda5e437d4c99513d71754ef2725e39863d2c9accd0f051ec2e8c33df`), after its audit. The reader before the fixes is the
+one at `0906060c` (SHA-256 `70e5778f6bf0af9734fbe4f10a4a3bc89a08e89c4e987cc9addb0364b9d6499f`).
+Both are built from a clean checkout of their commit, and `cigua inventory
+--path REPO --format json` runs on each of the six once.
