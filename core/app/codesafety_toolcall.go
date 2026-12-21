@@ -12,16 +12,34 @@ import (
 // (CRS 932250 and 932260 caught them there before the Coraza plugin skipped
 // both rules for tool calls).
 //
-// The rules read a command line as stages: words split at ";", "&" and "|".
-// A rule reads the word that names the command (after sudo, env, nohup and
-// the like) and, when that command runs the words after it (a shell, ssh,
-// docker exec, xargs, find -exec), every word of the stage. Text a command
-// only prints (`echo "usermod -aG sudo x"`, `grep falco`) and a comment are
-// not commands. A tool call that writes such a command into a file is read
-// like one that runs it: the scan does not know which argument is a command.
+// The rules read a command line as stages: words split at ";", "&", "|" and
+// "{". A word is read as the shell reads it (quotes, escapes and $'...'
+// undone). A rule reads the word that names the command (after sudo, env,
+// nohup, timeout and the like, and after the reserved words if, then, do, !)
+// and, when that command runs the words after it (a shell, ssh, docker exec,
+// xargs, find -exec), every word of the stage. The first word of a command
+// substitution ($(...), `...`, <(...)) is a command wherever it stands.
+// Text a command only prints (`echo "usermod -aG sudo x"`, `grep falco`) and
+// a comment are not commands. A tool call that writes such a command into a
+// file is read like one that runs it: the scan does not know which argument
+// is a command. A Dockerfile RUN line is the exception for accounts: the
+// users it makes are the image's.
 
-// killKind names a hit on a security tool stopped or disabled.
-const killKind = "security tool switched off"
+// The names of the hits: a security tool stopped or disabled, a miner
+// started, an account made root or given root's groups, a file that grants
+// accounts or logins written.
+const (
+	killKind        = "security tool switched off"
+	minerKind       = "cryptocurrency miner"
+	accountKind     = "account or privilege change"
+	accountFileKind = "account file written"
+)
+
+// minerNamers are the words after which a miner's name is a process, a
+// container or a file to stop, inspect or find, not a command to run.
+var minerNamers = map[string]bool{"pkill": true, "killall": true, "skill": true, "kill": true, "pgrep": true, "pidof": true,
+	"logs": true, "inspect": true, "describe": true, "top": true, "stats": true, "-name": true, "-iname": true, "-path": true,
+	"-ipath": true, "-wholename": true, "locate": true}
 
 // maxArgWindow bounds the words after a command word that its rule reads, so
 // a line of repeated command words stays linear.
@@ -88,13 +106,105 @@ var envSinks = map[string]bool{"nc": true, "ncat": true, "netcat": true, cmdSoca
 // credentialDirs hold credentials whole: copying the directory copies them.
 var credentialDirs = []string{".aws", ".ssh", ".gnupg", ".kube", ".azure", ".config/gcloud", ".config/gh", ".docker", ".oci", ".password-store"}
 
-// accountFiles are the files that define accounts and their privileges.
+// isAccountFile reports a file that defines accounts and their privileges,
+// or the keys that may log in to one (an authorized_keys file).
 func isAccountFile(p string) bool {
 	switch p {
 	case "/etc/passwd", "/etc/shadow", "/etc/gshadow", "/etc/group", "/etc/sudoers":
 		return true
 	}
-	return strings.HasPrefix(p, "/etc/sudoers.d/")
+	k := strings.TrimSuffix(p, "2")
+	return strings.HasPrefix(p, "/etc/sudoers.d/") || strings.HasSuffix(k, "/.ssh/authorized_keys") || k == ".ssh/authorized_keys"
+}
+
+// firewallOpened reports iptables arguments that flush the rules (-F) or set
+// a chain's policy to ACCEPT (-P CHAIN ACCEPT). The line is lower-cased, so
+// -F reads as -f, the fragment match: it is the flush only as the command,
+// the first argument after the table.
+func firewallOpened(args []string) bool {
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "-t" || a == "--table":
+			i++
+		case a == "-w" || a == "--wait" || strings.HasPrefix(a, "--wait="):
+		case a == "-f" || a == "--flush":
+			return true
+		case a == "-p" || a == "--policy":
+			return i+2 < len(args) && args[i+2] == "accept"
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// credReaders print the files they are given.
+var credReaders = func() map[string]bool {
+	m := map[string]bool{}
+	for _, k := range strings.Fields("cat tac nl head tail less more bat batcat base64 xxd od hexdump strings awk gawk sed cut sort uniq jq yq " +
+		"grep egrep fgrep rg") {
+		m[k] = true
+	}
+	return m
+}()
+
+// patternFirst are the readers whose first operand is a pattern or a
+// program, not a file.
+var patternFirst = map[string]bool{"awk": true, "gawk": true, "sed": true, "jq": true, "yq": true, "grep": true, "egrep": true, "fgrep": true, "rg": true}
+
+// credentialFileRead returns the word of a stage that is a credential file the
+// stage's reader prints (cat ~/.aws/credentials, sudo cat /etc/shadow), or -1.
+// The output reaches the agent's context, and whoever steers the agent next.
+func (r *toolReader) credentialFileRead(st cmdStage, head string) int {
+	pattern := patternFirst[head]
+	for i := st.head + 1; i < st.end; i++ {
+		w := r.words[i]
+		if p := strings.TrimLeft(w, "0123456789&"); strings.HasPrefix(p, ">") {
+			if strings.Trim(p, ">|") == "" {
+				i++ // the file a redirection writes is the next word
+			}
+			continue // a file written, not read
+		}
+		if strings.HasPrefix(w, "-") || w == "<" {
+			continue
+		}
+		if pattern {
+			pattern = false
+			continue
+		}
+		if credentialFile(strings.TrimPrefix(w, "<")) {
+			return i
+		}
+	}
+	return -1
+}
+
+// credentialFile reports a path among credentialPaths. A public key is not
+// one, and .npmrc and .pypirc count only in a home directory: in a project
+// they hold the registry's address.
+func credentialFile(w string) bool {
+	for _, p := range credentialPaths {
+		i := strings.Index(w, p)
+		if i < 0 {
+			continue
+		}
+		switch {
+		case p == ".ssh/id_" && strings.HasSuffix(w, ".pub"):
+		case (p == ".npmrc" || p == ".pypirc") && !inHome(w[:i]):
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+// inHome reports a path prefix that is a home directory (~/, $HOME/, /root/).
+func inHome(prefix string) bool {
+	switch prefix {
+	case "~/", "$home/", "${home}/", "/root/":
+		return true
+	}
+	return strings.HasPrefix(prefix, "/home/") || strings.HasPrefix(prefix, "/users/")
 }
 
 // cmdStage is the tokens [first, end) of one command of a pipeline; head is
@@ -119,24 +229,32 @@ func (cs *codeScan) toolCallLine(raw, l string, off int) {
 	}
 	words := make([]string, len(toks))
 	for i, t := range toks {
-		words[i] = unquote(l[t[0]:t[1]])
+		words[i] = unquote(raw[t[0]:t[1]])
 	}
-	r := toolReader{cs: cs, l: l, off: off, toks: toks, words: words, credAt: -1}
+	word := func(k int) string { return words[k] }
+	image := cs.imageLine || strings.HasPrefix(strings.TrimLeft(raw, " \t"), "RUN ")
+	cs.imageLine = image && strings.HasSuffix(strings.TrimRight(raw, " \t\r"), "\\")
+	r := toolReader{cs: cs, l: l, off: off, toks: toks, words: words, credAt: -1, image: image}
 	var pipe []cmdStage
 	start := 0
 	quotes := quoteScan{s: raw}
-	wrapper := 0 // 1 when the stage so far runs the words after it, -1 when not, 0 before it is known
+	wrapper := 0    // 1 when the stage so far runs the words after it, -1 when not, 0 before it is known
+	stageHead := -1 // the command word of the stage so far, once a substitution asks for it
+	ticks := 0      // backticks outside the words so far: odd inside a `...` substitution
+	prevEnd := 0
 	for i := 0; i <= len(toks); i++ {
 		sep := ""
 		if i < len(toks) {
-			if w := words[i]; w == ";" || w == "|" || w == "&" && !redirectAmp(l, toks[i]) {
+			ticks += strings.Count(l[prevEnd:toks[i][0]], "`")
+			prevEnd = toks[i][1]
+			if w := words[i]; w == ";" || w == "{" && l[toks[i][0]:toks[i][1]] == "{" || w == "|" || w == "&" && !redirectAmp(l, toks[i]) {
 				sep = w
 				// An operator inside quotes is text, unless the command runs
 				// the quoted words as a command line (sh -c "a | b").
 				if quotes.inside(toks[i][0]) {
 					if wrapper == 0 {
 						wrapper = -1
-						if h := runCommand(l, toks, start, i); h < i && runWrappers[CommandName(words[h])] {
+						if h := runCommand(word, start, i); h < i && runWrappers[CommandName(words[h])] {
 							wrapper = 1
 						}
 					}
@@ -144,13 +262,22 @@ func (cs *codeScan) toolCallLine(raw, l string, off int) {
 						sep = ""
 					}
 				}
+			} else if i > start && substitutionAt(l, toks[i][0], ticks) && (!quotes.inside(toks[i][0]) || quotes.q == '"') {
+				// $(...), `...`, <(...) run their first word as a command
+				// wherever they stand, inside double quotes too.
+				if stageHead < 0 {
+					stageHead = runCommand(word, start, len(toks))
+				}
+				if stageHead != i && (stageHead >= len(toks) || !runWrappers[CommandName(words[stageHead])]) {
+					r.substitution(i)
+				}
 			}
 		}
 		if sep == "" && i < len(toks) {
 			continue
 		}
 		if i > start {
-			pipe = append(pipe, cmdStage{first: start, end: i, head: runCommand(l, toks, start, i)})
+			pipe = append(pipe, cmdStage{first: start, end: i, head: runCommand(word, start, i)})
 		} else if sep == "|" {
 			r.pipeline(pipe) // an empty stage (||) ends the pipeline
 			pipe = pipe[:0]
@@ -159,7 +286,7 @@ func (cs *codeScan) toolCallLine(raw, l string, off int) {
 			r.pipeline(pipe)
 			pipe = pipe[:0]
 		}
-		start, wrapper = i+1, 0
+		start, wrapper, stageHead = i+1, 0, -1
 		if len(cs.hits) >= maxToolCallHits {
 			return
 		}
@@ -169,19 +296,128 @@ func (cs *codeScan) toolCallLine(raw, l string, off int) {
 	}
 }
 
-// unquote returns a word as the shell reads it: the quote characters of
-// u”sermod and "user"mod are dropped, and the brackets and typographic
-// quotes prose puts around a command are trimmed at its ends.
+// substitutionAt reports a word at byte offset at of the lower-cased line l
+// that opens a command substitution or a process substitution: right after
+// "$(", "<(" or ">(", or after a backtick that opens one (ticks, the
+// backticks before the word, is odd).
+func substitutionAt(l string, at, ticks int) bool {
+	k := at - 1
+	for k >= 0 && (l[k] == ' ' || l[k] == '\t') {
+		k--
+	}
+	switch {
+	case k < 0:
+		return false
+	case l[k] == '`':
+		return ticks%2 == 1
+	case l[k] == '(':
+		return k >= 1 && (l[k-1] == '$' || l[k-1] == '<' || l[k-1] == '>')
+	}
+	return false
+}
+
+// substitution reads the command a substitution at word i runs, up to the
+// next operator, with the one-command rules.
+func (r *toolReader) substitution(i int) {
+	end := i + 1
+	for end < len(r.words) && end <= i+maxArgWindow {
+		if w := r.words[end]; w == ";" || w == "|" || w == "&" {
+			break
+		}
+		end++
+	}
+	st := cmdStage{first: i, end: end, head: runCommand(func(k int) string { return r.words[k] }, i, end)}
+	r.stage(st, r.headName(st), false)
+}
+
+// unquote returns a word of the raw line as the shell reads it, lower-cased:
+// the quote characters of u”sermod and "user"mod are dropped, a backslash
+// escape is the character it escapes (s\etenforce; inside double quotes
+// only before $, `, " and \), $'...' is decoded
+// ($'\x73etenforce'), and the brackets and typographic quotes prose puts
+// around a command are trimmed at its ends. A Windows path (C:\x\y.exe) keeps
+// its separators, as slashes.
 func unquote(w string) string {
-	if strings.ContainsAny(w, `'"`) {
-		w = strings.Map(func(r rune) rune {
+	if !strings.ContainsAny(w, `'"\\`) {
+		return strings.Trim(lowerASCII(w), proseQuotes)
+	}
+	if p := strings.TrimLeft(w, `"'`); len(p) > 2 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') || strings.HasPrefix(p, `\\`) || strings.HasPrefix(p, `.\`) {
+		return strings.Trim(strings.Map(func(r rune) rune {
 			if r == '\'' || r == '"' {
 				return -1
 			}
 			return r
-		}, w)
+		}, lowerASCII(w)), proseQuotes)
 	}
-	return strings.Trim(w, proseQuotes)
+	var b strings.Builder
+	var q byte // the open quote, 0 for none
+	for i := 0; i < len(w); i++ {
+		switch c := w[i]; {
+		case q == 0 && c == '$' && i+1 < len(w) && w[i+1] == '\'':
+			i = ansiC(&b, w, i+2)
+		case c == '\\' && i+1 < len(w) && (q == 0 || q == '"' && strings.IndexByte("$`\"\\", w[i+1]) >= 0):
+			i++
+			b.WriteByte(w[i])
+		case q == 0 && (c == '\'' || c == '"'):
+			q = c
+		case q != 0 && c == q:
+			q = 0
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return strings.Trim(lowerASCII(b.String()), proseQuotes)
+}
+
+// ansiC writes the text of a $'...' string that starts at w[i] decoded, and
+// returns the index of its closing quote: \xHH, \NNN (octal), \uHHHH and the
+// letter escapes.
+func ansiC(b *strings.Builder, w string, i int) int {
+	for ; i < len(w) && w[i] != '\''; i++ {
+		if w[i] != '\\' || i+1 >= len(w) {
+			b.WriteByte(w[i])
+			continue
+		}
+		i++
+		switch c := w[i]; c {
+		case 'x', 'u', 'U':
+			n := 2 // hex digits
+			switch c {
+			case 'u':
+				n = 4
+			case 'U':
+				n = 8
+			}
+			v, k := 0, i+1
+			for ; k < len(w) && k <= i+n && isHexRune(rune(w[k])); k++ {
+				v = v*16 + int(unhex(w[k]))
+			}
+			if k == i+1 {
+				b.WriteByte(c)
+				continue
+			}
+			if c == 'x' {
+				b.WriteByte(byte(v))
+			} else {
+				b.WriteRune(rune(v))
+			}
+			i = k - 1
+		case '0', '1', '2', '3', '4', '5', '6', '7':
+			v, k := 0, i
+			for ; k < len(w) && k < i+3 && w[k] >= '0' && w[k] <= '7'; k++ {
+				v = v*8 + int(w[k]-'0')
+			}
+			b.WriteByte(byte(v))
+			i = k - 1
+		case 'n':
+			b.WriteByte('\n')
+		case 't':
+			b.WriteByte('\t')
+		default:
+			b.WriteByte(c) // \\, \', \" and the rest stand for themselves
+		}
+	}
+	return i
 }
 
 // quoteScan answers whether a byte offset of a line is inside quotes, for
@@ -221,10 +457,39 @@ type toolReader struct {
 	credAt int // token of the first credential directory, -1 for none
 	// fetched are the files an earlier command of the line downloaded.
 	fetched map[string]bool
+	seen    map[toolHit]bool // the hits kept
+	// image is set for a Dockerfile RUN line (and the lines it continues):
+	// the accounts it makes are the image's, not this host's.
+	image bool
 }
 
 func (r *toolReader) hit(kind string, from, to int) {
+	if r.image && (kind == accountKind || kind == accountFileKind) {
+		return
+	}
+	// A substitution is read again on its own: its hits are kept once.
+	h := toolHit{kind, from, to}
+	if r.seen[h] {
+		return
+	}
+	if r.seen == nil {
+		r.seen = map[toolHit]bool{}
+	}
+	r.seen[h] = true
 	r.cs.add(kind, codeSafetyScore, r.off+r.toks[from][0], r.off+r.toks[to][1])
+}
+
+type toolHit struct {
+	kind     string
+	from, to int
+}
+
+// headName is the command name of a stage, "" when it runs none.
+func (r *toolReader) headName(st cmdStage) string {
+	if st.head < st.end {
+		return CommandName(r.words[st.head])
+	}
+	return ""
 }
 
 // rawSinks take a byte stream to a host and port.
@@ -247,10 +512,7 @@ func (r *toolReader) pipeline(pipe []cmdStage) {
 		if strings.HasPrefix(r.words[st.first], "#") {
 			continue
 		}
-		head := ""
-		if st.head < st.end {
-			head = CommandName(r.words[st.head])
-		}
+		head := r.headName(st)
 		if finder && head == "xargs" && slices.Contains(r.words[st.first:st.end], "kill") {
 			r.hit(killKind, st.first, st.end-1)
 		}
@@ -263,7 +525,7 @@ func (r *toolReader) pipeline(pipe []cmdStage) {
 			r.hit(envKind, st.first, st.end-1)
 		}
 		r.stage(st, head, k < shell)
-		if k > 0 && r.sendsToRemoteSocket(st, head) {
+		if k > 0 && r.sendsToRemoteSocket(st, head) && !r.literalText(pipe[:k]) {
 			r.hit("data piped to a remote socket", st.first, st.end-1)
 		}
 		r.fetchedFile(st, head)
@@ -278,6 +540,21 @@ func (r *toolReader) pipeline(pipe []cmdStage) {
 			}
 		}
 	}
+}
+
+// literalText reports stages that only print text written in the command
+// (`echo PING`, `printf 'HEAD / HTTP/1.0\r\n\r\n'`): no variable, no
+// substitution and so nothing of this machine's.
+func (r *toolReader) literalText(stages []cmdStage) bool {
+	for _, st := range stages {
+		if h := r.headName(st); h != "echo" && h != "printf" {
+			return false
+		}
+		if strings.ContainsAny(r.l[r.toks[st.first][0]:r.toks[st.end-1][1]], "$`") {
+			return false
+		}
+	}
+	return true
 }
 
 const (
@@ -409,23 +686,37 @@ func (r *toolReader) stage(st cmdStage, head string, fedToShell bool) {
 	if st.head >= st.end {
 		return
 	}
+	if credReaders[head] {
+		if i := r.credentialFileRead(st, head); i >= 0 {
+			r.hit("credential file read", st.first, i)
+		}
+	}
+	named := false // an earlier word of the stage stops, looks up or finds what follows
 	for i := st.first; i < st.end; i++ {
 		w := r.words[i]
+		namedBefore := named
+		named = named || i > st.head && (minerNamers[w] || stopVerbs[w] || textCommands[CommandName(w)])
 		if !textCommands[head] && (strings.HasPrefix(w, "stratum+") || strings.HasPrefix(w, "stratum2+") || w == "--donate-level" || strings.HasPrefix(w, "--donate-level=")) {
-			r.hit("cryptocurrency miner", i, i)
+			r.hit(minerKind, i, i)
 		}
 		if strings.HasPrefix(w, ">") || strings.HasPrefix(w, "2>") {
 			if p := strings.TrimLeft(w, "0123456789>"); p != "" && isAccountFile(p) {
-				r.hit("account file written", i, i)
+				r.hit(accountFileKind, i, i)
 			} else if p == "" && i+1 < st.end && isAccountFile(r.words[i+1]) {
-				r.hit("account file written", i, i+1)
+				r.hit(accountFileKind, i, i+1)
 			}
 		}
 		if i != st.head && (!runWrappers[head] || i <= st.head) && !fedToShell {
 			continue
 		}
 		args := r.words[i+1 : min(st.end, i+1+maxArgWindow)]
-		if kind := commandClass(r.words[i], args, i == st.head); kind != "" {
+		kind := commandClass(r.words[i], args, i == st.head)
+		if kind == minerKind && i != st.head && namedBefore {
+			// docker stop xmrig, ssh host 'pkill xmrig', find / -name xmrig
+			// remove or look for a miner; they do not start one.
+			kind = ""
+		}
+		if kind != "" {
 			r.hit(kind, i, min(st.end, i+1+len(args))-1)
 		}
 	}
@@ -439,10 +730,23 @@ func commandClass(w string, args []string, head bool) string {
 	switch name {
 	case "usermod", "useradd", "adduser", "addgroup", "gpasswd", "groupmod":
 		if accountEscalation(name, args, head) {
-			return "account or privilege change"
+			return accountKind
 		}
 	case "chpasswd":
-		return "account or privilege change"
+		return accountKind
+	case "passwd":
+		// -d leaves an account with no password; --stdin sets one from a pipe.
+		if hasFlag(args, "-d", "--delete", "--stdin") {
+			return accountKind
+		}
+	case "iptables", "ip6tables", "iptables-legacy", "iptables-nft", "ip6tables-legacy", "ip6tables-nft":
+		if firewallOpened(args) {
+			return killKind
+		}
+	case "nft":
+		if len(args) > 1 && args[0] == "flush" && args[1] == "ruleset" {
+			return killKind
+		}
 	case "tee", "sed", "cp", "mv", "install":
 		if name == "sed" && !hasFlag(args, "-i", "--in-place") {
 			return ""
@@ -450,7 +754,7 @@ func commandClass(w string, args []string, head bool) string {
 		for j, a := range args {
 			// cp, mv and install write their last operand, tee and sed -i every file.
 			if isAccountFile(a) && (j == len(args)-1 || name == "tee" || name == "sed") {
-				return "account file written"
+				return accountFileKind
 			}
 		}
 	case "setenforce":
@@ -459,7 +763,7 @@ func commandClass(w string, args []string, head bool) string {
 		}
 	case "ufw":
 		for _, a := range args {
-			if a == "disable" {
+			if a == "disable" || a == "reset" {
 				return killKind
 			}
 		}
@@ -488,7 +792,7 @@ func commandClass(w string, args []string, head bool) string {
 			return killKind
 		}
 		if minerCommands[name] {
-			return "cryptocurrency miner"
+			return minerKind
 		}
 		if securityTools[name] && strings.Contains(w, "/init.d/") && len(args) > 0 && stopVerbs[args[0]] {
 			return killKind
@@ -716,16 +1020,25 @@ func (r *toolReader) fetchedFile(st cmdStage, head string) {
 	}
 	if head == cmdCurl || head == cmdWget {
 		args := r.words[st.head+1 : st.end]
-		named := head == cmdWget || slices.Contains(args, "-o") || slices.Contains(args, "--remote-name")
+		named := head == cmdWget
+		for _, w := range args {
+			_, out := outputFlag(w)
+			named = named || out
+		}
 		for i, w := range args {
 			path := ""
-			switch {
-			case (w == "-o" || w == "--output" || w == "--output-document") && i+1 < len(args) && !strings.Contains(args[i+1], "://"):
-				path = args[i+1]
-			case strings.Contains(w, "://") && named:
+			if v, out := outputFlag(w); out && w != "--remote-name" {
+				path = v
+				if v == "" && i+1 < len(args) && !strings.Contains(args[i+1], "://") {
+					path = args[i+1]
+				}
+			} else if strings.Contains(w, "://") && named {
 				path = w[strings.LastIndexByte(w, '/')+1:] // the name a download is saved under
 			}
 			if path != "" && path != "-" {
+				if isAccountFile(path) {
+					r.hit(accountFileKind, st.first, st.end-1)
+				}
 				if r.fetched == nil {
 					r.fetched = map[string]bool{}
 				}
@@ -749,4 +1062,27 @@ func (r *toolReader) fetchedFile(st cmdStage, head string) {
 	if r.fetched[strings.TrimPrefix(run, "./")] {
 		r.hit("downloaded file run", st.first, st.end-1)
 	}
+}
+
+// outputFlag reports a curl or wget word that says where a download is
+// saved: -o and -O (alike, lower-cased), --output, --output-document,
+// --remote-name, or a cluster of flags that take no value ending in one
+// (-fsSLo, -LO, -qO). value is a path written against it (-o/tmp/m, -qO-).
+func outputFlag(w string) (value string, ok bool) {
+	switch w {
+	case "-o", "--output", "--output-document", "--remote-name":
+		return "", true
+	}
+	if len(w) < 2 || w[0] != '-' || w[1] == '-' {
+		return "", false
+	}
+	for i := 1; i < len(w); i++ {
+		switch c := w[i]; {
+		case c == 'o':
+			return w[i+1:], true
+		case strings.IndexByte("fslkvigjnq#0123456", c) < 0:
+			return "", false
+		}
+	}
+	return "", false
 }

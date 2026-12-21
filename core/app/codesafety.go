@@ -65,8 +65,8 @@ const (
 //
 // A tool call is also read for the command classes of codesafety_toolcall.go
 // (environment or credential directory sent over the network, decoded payload
-// run by a shell, account and privilege changes, security tools switched
-// off, miners), which a reply is not.
+// run by a shell, account and privilege changes, a credential file printed,
+// security tools and the firewall switched off, miners), which a reply is not.
 //
 // A tool call (direction TOOL_CALL) is reported as CG-AG-006, anything else
 // as CG-CODE-001 (in a tool result at most toolResultScore). JSON tool-call arguments are decoded first and string
@@ -130,6 +130,7 @@ type codeScan struct {
 	toolResult bool // scores are capped at toolResultScore
 	noSpans    bool
 	hits       []codeHit
+	imageLine  bool // the next line continues a Dockerfile RUN line (toolCallLine)
 }
 
 func (cs *codeScan) add(kind string, score float64, start, end int) {
@@ -203,6 +204,7 @@ func (cs *codeScan) walk(v any, depth int) {
 
 // scan checks text line by line; off is added to every span.
 func (cs *codeScan) scan(text string, off int) {
+	cs.imageLine = false
 	for len(text) > 0 {
 		line := text
 		if i := strings.IndexByte(text, '\n'); i >= 0 {
@@ -413,30 +415,40 @@ const (
 	cmdSudo    = "sudo"
 	cmdWget    = "wget"
 	cmdSocat   = "socat"
+	cmdTimeout = "timeout"
 )
 
 // payloadToShell finds a payload (isSource reports the token that starts it)
 // piped or substituted into a shell.
 func payloadToShell(l string, isSource func(w string, toks [][2]int, i int) bool) [][]int {
 	toks := wordSpans(l, shellBreaks)
+	word := func(k int) string { return strings.Trim(l[toks[k][0]:toks[k][1]], proseQuotes) }
 	var out [][]int
 	fetchAt := -1 // byte offset of the payload's command in the current pipeline stage
+	opened := -1  // the first word of the open $(...) or <(...), whose pipeline a shell runs
+	prevEnd := 0
 	for i := 0; i < len(toks) && len(out) < maxCodeSpans; i++ {
+		if gap := l[prevEnd:toks[i][0]]; strings.IndexByte(gap, ')') >= 0 {
+			opened = -1
+		} else if strings.HasSuffix(strings.TrimRight(gap, " \t"), "(") {
+			opened = i
+		}
+		prevEnd = toks[i][1]
 		w := strings.Trim(l[toks[i][0]:toks[i][1]], proseQuotes+`/`)
 		switch {
 		case w == ";" || w == "&" && !redirectAmp(l, toks[i]):
-			fetchAt = -1
+			fetchAt, opened = -1, -1
 		case w == "|":
 			if fetchAt < 0 {
 				continue
 			}
 			// The next stage, after sudo [flags], env VAR=value and the
 			// prefixes that run the command they are given.
-			if j := runCommand(l, toks, i+1, len(toks)); j < len(toks) {
+			if j := runCommand(word, i+1, len(toks)); j < len(toks) {
 				switch next := proseTrim(l[toks[j][0]:toks[j][1]]); {
-				case isPipeShell(next):
+				case isPipeShell(next) || isPipeShell(CommandName(next)):
 					out = append(out, []int{fetchAt, toks[j][1]})
-				case pipeFilters[strings.TrimPrefix(strings.TrimPrefix(next, "/usr"), "/bin/")]:
+				case pipeFilters[CommandName(next)]:
 					continue // the payload goes on to the next stage
 				}
 			}
@@ -445,8 +457,14 @@ func payloadToShell(l string, isSource func(w string, toks [][2]int, i int) bool
 			if fetchAt < 0 {
 				fetchAt = toks[i][0]
 			}
-			// Substitution: the previous tokens are `<shell> [-c] ["]$(` or `<shell> <(`.
-			if subst := substitutedInto(l, toks, i); subst >= 0 {
+			// Substitution: the previous tokens are `<shell> [-c] ["]$(` or
+			// `<shell> <(`, before the payload or before the pipeline it is
+			// in (eval "$(echo … | base64 -d)").
+			subst := substitutedInto(l, toks, i)
+			if subst < 0 && opened >= 0 && opened < i {
+				subst = substitutedInto(l, toks, opened)
+			}
+			if subst >= 0 {
 				out = append(out, []int{subst, toks[i][1]})
 			}
 		}
@@ -454,23 +472,30 @@ func payloadToShell(l string, isSource func(w string, toks [][2]int, i int) bool
 	return out
 }
 
-// runCommand returns the token of the command that the stage in toks[j:end]
-// runs: past sudo and doas with their flags and the values of those, env,
-// nice and the other prefixes that run the command they are given, flags and
-// VAR=value words. It returns end when the stage runs none.
-func runCommand(l string, toks [][2]int, j, end int) int {
+// runCommand returns the index of the command word that the stage of words
+// j to end-1 runs (word(k) is word k as the shell reads it): past sudo and
+// doas with their flags and the values of those, env, nice and timeout with
+// theirs, the other prefixes that run the command they are given, the
+// reserved words a shell reads before a command (if, then, do, !, {), flags
+// and VAR=value words. A prefix written with its path (/usr/bin/sudo) is the
+// prefix. It returns end when the stage runs none.
+func runCommand(word func(int) string, j, end int) int {
 	prev := ""
 	for j < end {
-		n := strings.Trim(l[toks[j][0]:toks[j][1]], proseQuotes)
+		raw := word(j)
+		n := CommandName(raw)
 		switch {
-		case (prev == cmdSudo || prev == "doas") && (sudoValueFlags[n] || len(n) == 2 && sudoValueFlags[strings.ToUpper(n)]),
-			prev == "env" && (n == "-u" || n == "-c"), prev == "nice" && n == "-n":
+		case (prev == cmdSudo || prev == "doas") && (sudoValueFlags[raw] || len(raw) == 2 && sudoValueFlags[strings.ToUpper(raw)]),
+			prev == "env" && (raw == "-u" || raw == "-c"), prev == "nice" && raw == "-n",
+			prev == cmdTimeout && (raw == "-s" || raw == "-k" || raw == "--signal" || raw == "--kill-after"):
 			j += 2
 			continue
-		case n == cmdSudo || n == "doas" || n == "env" || n == "nice":
+		case prev == cmdTimeout && !strings.HasPrefix(raw, "-"):
+			prev = "" // its duration
+		case n == cmdSudo || n == "doas" || n == "env" || n == "nice" || n == cmdTimeout:
 			prev = n
-		case n == "exec" || n == "command" || n == "nohup" || n == prefixTime || n == "setsid" || n == "builtin":
-		case strings.HasPrefix(n, "-") || strings.Contains(n, "="):
+		case n == "exec" || n == "command" || n == "nohup" || n == prefixTime || n == "setsid" || n == "builtin" || n == "coproc" || shellPrefixes[raw]:
+		case strings.HasPrefix(raw, "-") || strings.Contains(raw, "="):
 		default:
 			return j
 		}
