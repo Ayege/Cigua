@@ -423,6 +423,7 @@ grants); browser extension repo decision.
 | 19.4 | Browser extension (separate repo): Manifest V3, host permissions only for catalog domains, no remote code, strict CSP, Scan API over mTLS or an OIDC device token, paste, upload and submit interception, offline behavior set by policy. Signed releases with an SBOM. | `cigua-browser` repo |
 | 19.5 | Forward-proxy mode: Envoy dynamic forward proxy. TLS is intercepted **only** for catalog AI domains, using short-lived certificates from cert-manager with the CA key in KMS. Everything else is tunneled without inspection, and pinned-certificate apps bypass. | `deploy/`, operator |
 | 19.6 | Coaching: a block page with the reason, and a justified override that is logged as an approval record | guard, console |
+| 19.7 | Hook execution integrity: measure guard-side effects, host mediation and tool effects separately; evaluate an optional Linux wrapper for out-of-process hooks with a trusted authority manifest, bounded typed input, shell-free invocation, descriptor/environment cleanup, timeout, filesystem confinement and network denied by default. Network-enabled hooks use Cigua's destination-aware egress control. Normalize observable faults to fail-closed protocol decisions; document that silent internal errors followed by exit 0 require a typed ABI. Report Inconclusive when OS observation or enforcement coverage is incomplete; in-process SDK callbacks need a worker before claiming an independent OS boundary. | `cmd/cigua`, hook adapter, conformance/Bench |
 
 - **Contracts:**
   - New ids: `CG-POS-015` (unsanctioned AI app), `CG-DLP-004` (sensitive
@@ -436,9 +437,16 @@ grants); browser extension repo decision.
     enforcement, the network guard as a second layer.
   - **T119:** employee privacy. Control: metadata only by default; content
     logging off (SEC-08).
-- **Security gates:** SEC-01, SEC-05, SEC-07, SEC-08, SEC-14, SEC-15.
+  - **T295:** a hook returns Deny but performs an unauthorized file or network
+    effect while processing attacker-controlled input, or the host dispatches
+    after a hook fault. Controls: trusted authority manifest, process-level
+    confinement, canonical fail-closed normalization and an independent oracle
+    that separates guard, host and tool actors (B635, B676).
+- **Security gates:** SEC-01, SEC-02, SEC-03, SEC-04, SEC-05, SEC-07, SEC-08,
+  SEC-09, SEC-14, SEC-15.
 - **Tests:**
   - Hook contract tests with recorded payloads.
+  - Linux execution-integrity oracle cases for successful and refused filesystem/network effects; partial syscall coverage reports Inconclusive.
   - Extension e2e (Playwright in the extension repo).
   - Forward-proxy e2e asserting that non-AI domains are not intercepted.
   - `hack/e2e/phase19-workforce.sh`.

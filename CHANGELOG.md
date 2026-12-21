@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (roadmap: coding-agent hooks and two papers on prompt injection, 2026-12-20)
+
+- **Four roadmap items.** Scanning the hook programs that coding-assistant hook declarations name, statically and inside the repository only (B675, from arXiv:2612.22175; also a v0.1 must-have item in `docs/backlog.md`). An optional Linux wrapper that confines out-of-process hooks (B676, expansion plan 19.7). An experimental detector from attention signals on local models (B674, from Instruction Competition, arXiv:2612.29076). Attack-mechanism coverage in adaptive indirect-injection campaigns (B677, from AdapTax, arXiv:2612.23993). B635 now asks for an oracle that tells the guard's, the host's and the tool's effects apart.
+- **Threat T295** (phase 19): a hook that returns Deny but writes or connects while it reads attacker-controlled input, or a host that dispatches after a hook fault.
+
 ### Added (the other skill scanners on the third set of published skills, 2026-12-20)
 
 - `hack/eval/skills/published.py` runs Cisco's skill-scanner or agent-audit as well as Cigua (`--cisco`, `--audit`), takes "seen before" from an earlier result (`--seen-tsv`), and counts a skill a scanner gave no answer for as an error. The protocol's fifth measurement, committed before either tool ran, compares their false alarms on the third set with Cigua's frozen number.
