@@ -36,6 +36,12 @@ Open defects, each with a severity and a next step, are in the [backlog](backlog
 
 The maturity plan (Phases 9–14), the completion plan (items M*n*, G*n* and L*n*), the production-readiness tracker (PR-*n*) and the testing guide were removed on 2026-12-07: their status lines had gone stale, and their open items moved to the backlog. Code comments, ADRs and CHANGELOG entries that cite them by section refer to the versions in git history (commit `e58aa83`).
 
+## Evaluations in preparation
+
+| Evaluation | Goal | Status |
+|---|---|---|
+| Runtime-guard suite ([map](../hack/eval/guard-suite/COVERAGE.md), [protocol](../hack/eval/guard-suite/PROTOCOL.md)) | Cigua's runtime guard beside LLM Guard, NeMo Guardrails and LlamaFirewall on 32 scenarios in four groups (input, output, retrieval, false alarms), each tool at its documented defaults, on public datasets, with a held-out half scored once; buried-injections and the Bastion Soft metrics as outside checks of the prompt-injection part | **Phase 1 done** (2026-12-22): coverage map and protocol written before any data was fetched. Phase 2 (cases, adapters, round 0) waits on the maintainer's decisions in the protocol (gated Prompt Guard 2, a local model for LLM rails, LMSYS and other gated sets, about 25 GB of disk) |
+
 ## Feature backlog
 
 Work that adds something new, moved here from the [backlog](backlog.md) on

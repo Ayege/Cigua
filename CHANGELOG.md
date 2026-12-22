@@ -5,6 +5,30 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (evaluation: the runtime-guard suite, phase 1, 2026-12-22)
+
+- `hack/eval/guard-suite/`: the map and the protocol of Cigua's own runtime-guard suite. Nothing was fetched, installed or run.
+  - **`COVERAGE.md`** maps 32 scenarios in four groups (input, output, retrieval, false alarms) to what the guard does today: code path, detection ids, whether it blocks, whether it leaves a record, and which plugin it needs. It sets them beside LLM Guard 0.3.16, NeMo Guardrails 0.25.0 and LlamaFirewall 1.0.3 from their documentation and source.
+  - **Coverage as read, over the 24 attack scenarios:**
+    - as the Helm chart installs Cigua: 2 covered, 12 partial, 10 gaps;
+    - with every local plugin the repository ships: 9 covered, 13 partial, 2 gaps (misinformation in retrieved content, and the request flood on the local guard).
+  - **Gaps ranked, each with the smallest change:** the chart has no injection, personal-data or toxicity detector; SQL and script inside code fences in replies; citations; system-prompt fragments added up across turns; and others.
+  - **Three defects for the backlog:**
+    - `GatewayPolicy.spec.requestsPerMinute` is counted as a control but enforced nowhere;
+    - a chart install has no injection, personal-data or toxicity detection;
+    - a chart install keeps no per-decision record.
+  - **`PROTOCOL.md`** fixes the test before any data is fetched:
+    - the configurations and pinned versions;
+    - the public sources per scenario, with licences, and which cases may be committed;
+    - a seeded selection, and a hash split into a development half and a held-out half;
+    - per-case scoring of 100, 75, 25 or 0, with "detect" defined alike for a library's returned result and a gateway's own record;
+    - Wilson intervals, and exact McNemar tests against each peer;
+    - measured latency and setup;
+    - buried-injections and the Bastion Soft metrics as outside checks;
+    - a proposed bar for later submissions;
+    - the freeze, the files the run writes, an estimate of about 20 GB peak disk and 18 hours of CPU, and the decisions left to the maintainer.
+- `docs/roadmap.md`: a section for evaluations in preparation, with this suite. `README.md` and `hack/README.md` list the folder.
+
 ### Fixed (docs: the audit before the first push, 2026-12-22)
 
 - `docs/live-testing-and-training.md` no longer names the skill judge's ADR number, which exists only on its branch, so guide 19's ADR check (and `make docs-test`) passes. It says where the $38.96 estimate comes from and that the judge's audit found it can be too low. It cites the SkillTrustBench figures. It drops machine details.
