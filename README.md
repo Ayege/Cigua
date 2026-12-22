@@ -214,11 +214,11 @@ hand-written Keras 3 name, with a list made from releases: `hack/safelist/genera
 installs scikit-learn 1.3.2 to 1.10.0 (8 releases) and Keras 3.5.0 to 3.16.0 (6) one at
 a time, lists the classes of their modules with `inspect` (it never loads a model),
 reads the source of each in every release that defines it (as text: nothing is imported
-or run) and writes 533 names, each by the exact module and qualified name a pickle gives
+or run) and writes 771 names, each by the exact module and qualified name a pickle gives
 it, into `plugins/pickle-scanner/scanner.py` with the versions, a hash of the names and
 the hash of the records it read. Classes only, no package prefix, no function. A class
 whose constructor takes a function, code or an import path (`FunctionTransformer`,
-`TransformedTargetRegressor`, the scorers, `LambdaCallback`) is left out and reported,
+`TransformedTargetRegressor`, the scorers, `LambdaCallback`, `ImageDataGenerator`) is left out and reported,
 as is every name no pinned release defines.
 
 A load can make a listed class act: a REDUCE runs its constructor, a BUILD its
@@ -231,13 +231,15 @@ imports by name or changes what is global. That took out the Keras TensorBoard w
 metrics (their `dtype` reaches Keras's deserializer, which imports by name),
 scikit-learn's callback `Channel` (a socket listener and a thread) and `ScoringMonitor`
 (whose `__setstate__` makes one), and `parallel_backend` (its base is joblib's). A class
-that cannot be read in every pinned release is out too: scikit-learn 1.3.2 and 1.4.2 ship
-their Cython types compiled, with no `.pyx`, so `Tree`, `KDTree`, `BallTree`, the
-distance metrics, the SGD losses and every class whose constructor reaches them (the
-feature selectors among them) are reported until that source is read (217 names, and 22
-that reach them). Reading the sdists of those two releases would bring back the ones that
-pass. The records (names only, 490 KB) are in `hack/safelist/records/`, and
-`generate.py check` makes the blocks again from them. The two Keras 2 metric names that a
+that cannot be read in every pinned release is out too. scikit-learn 1.3.2 and 1.4.2 ship
+their Cython types compiled, with no `.pyx`, so the generator reads those modules from the
+release's sdist, pinned by PyPI's SHA-256, after checking that every `.py` of the wheel is
+the same in it; it is unpacked as text, never built. `Tree`, `KDTree`, `BallTree`, the
+distance metrics, the criteria, the SGD losses and the selectors were read that way and
+pass. Read with stubs, the pickles of every estimator of the 8 releases name no class or
+function that the scanner reports, except those that take a function. The records (names
+only, 425 KB) are in `hack/safelist/records/`, and `generate.py check` makes the blocks
+again from them. The two Keras 2 metric names that a
 tf.keras `callbacks.bin` keeps (`tensorflow.python.keras.metrics.CategoricalAccuracy` and
 `Mean`) stay written by hand: Keras 2 is not pinned.
 
@@ -255,12 +257,10 @@ run) found nine functions that estimators only keep as a value and three `newObj
 helpers that the trees and metrics call with their own class. Each was read in the
 library's source. A second generated list holds them, with the releases and a hash.
 A call of a kept function, one handed to a call, or `newObj` with anything but one
-class of the safe list is still reported, and while the trees and metrics are out of
-the list `newObj` passes with none of them. The seven feature selectors (`SelectKBest`
+class of the safe list is still reported. The seven feature selectors (`SelectKBest`
 and the rest) are allowed `score_func`: their `__init__` only stores it, and the function
 the state names is judged by its own name, so a `SelectKBest(f_classif)` pipeline whose
-`score_func` is `os.system`, or an object the pickle builds, is reported; six of them are
-out of the list for now with the classes above. `FunctionTransformer`,
+`score_func` is `os.system`, or an object the pickle builds, is reported. `FunctionTransformer`,
 `TransformedTargetRegressor` and the scorers stay reported, as does scipy's `BSpline`.
 
 Hugging Face scans public files itself. Where its answer is about the bytes

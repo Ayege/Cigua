@@ -2,7 +2,7 @@
 """Makes the safe list of scikit-learn and Keras classes of the pickle scanner from pinned releases (stdlib only).
 
     python3 -I generate.py build WORKDIR [--scanner PATH] [--records DIR]   # install, probe, read, write records and blocks
-    python3 -I generate.py read --probed DIR --root PKG:VERSION:DIR ... [--records DIR]  # offline: records from a probe
+    python3 -I generate.py read --probed DIR --root PKG:VERSION:DIR ... --sdist PKG:VERSION:FILE ... [--records DIR]
     python3 -I generate.py build --records DIR [--scanner PATH]             # offline: the blocks from the records
     python3 -I generate.py check [PATH] [--records DIR]                     # offline: the blocks are what the records make
     python3 -I generate.py probe PACKAGE                                    # internal: run by the python of one release
@@ -18,6 +18,13 @@ why (`<package>-left-out.tsv`), are then made from the records alone, so `build 
 byte with nothing installed, and `check` (no network) says whether the blocks, their headers and the tables are what the
 committed records make. `read` makes the records from an earlier probe's output (`<package>-records.json`) and the
 unpacked package directory of each release (a wheel in uv's cache, or an sdist), when nothing may be installed.
+
+A release whose wheel holds its Cython modules compiled, with no .pyx (scikit-learn 1.3.2 and 1.4.2), is read with the
+source of its sdist, which RELEASES pins by file name and SHA-256 (`--sdist`; `build` downloads it from PyPI): the
+tarball is unpacked, files and directories only, into a new directory that is removed afterwards, its PKG-INFO must be
+of the release and every .py of the wheel must be the same bytes in it, and only the .pyx or .pyx.tp of a module that
+the wheel holds compiled alone is taken from it. The release's line in the records names the sdist and its SHA-256, and
+`check` fails when they are not the pinned ones.
 
 What goes in, and what stays out:
 
@@ -38,8 +45,8 @@ What goes in, and what stays out:
   load makes. Each of them that the class or a base of it in the package defines is read with what it reaches in the
   package, and the class stays out when that reaches a name of ACT_PREFIXES or ACT_ATTRIBUTES or a mark of MARKS (a file,
   a directory, a thread, a process, a socket, a URL, a library, an import by name, a change of what is global).
-* And so does a class that cannot be read in every pinned release that defines it: a Cython type of a wheel that ships
-  no .pyx (scikit-learn 1.3.2 and 1.4.2), a class whose methods a load runs reach such a module or a name the source
+* And so does a class that cannot be read in every pinned release that defines it: a Cython type with no .pyx in the
+  wheel or the pinned sdist, a class whose methods a load runs reach such a module or a name the source
   does not hold, a base outside the package that is not in INERT_BASES, a reach wider than MAX_REACH. Failing closed is
   the rule; every exclusion has its reason in the left-out table.
 
@@ -60,11 +67,16 @@ from __future__ import annotations
 import ast
 import builtins
 import hashlib
+import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
+import urllib.request
 
 BEGIN = "# BEGIN GENERATED SAFE CLASSES (hack/safelist/generate.py)"
 END = "# END GENERATED SAFE CLASSES"
@@ -74,7 +86,13 @@ END = "# END GENERATED SAFE CLASSES"
 # _loss.CyHalfBinomialLoss is `sklearn._loss._loss` in 1.3 and `_loss` in 1.5).
 RELEASES = {
     "sklearn": {"dist": "scikit-learn", "python": "3.12", "env": {},
-                "versions": ["1.3.2", "1.4.2", "1.5.2", "1.6.1", "1.7.2", "1.8.0", "1.9.1", "1.10.0"]},
+                "versions": ["1.3.2", "1.4.2", "1.5.2", "1.6.1", "1.7.2", "1.8.0", "1.9.1", "1.10.0"],
+                # the wheels of these releases hold their Cython modules compiled, with no .pyx: the source of those
+                # modules is read from the release's sdist, by its file name and PyPI's SHA-256 (sdist_source)
+                "sdists": {"1.3.2": ("scikit-learn-1.3.2.tar.gz",
+                                     "a2f54c76accc15a34bfb9066e6c7a56c1e7235dda5762b990792330b52ccfb05"),
+                           "1.4.2": ("scikit-learn-1.4.2.tar.gz",
+                                     "daa1c471d95bad080c6e44b4946c9390a4842adc3082572c20e4f8884e39e959")}},
     # the numpy backend of Keras imports jax and scipy, so a release of Keras is installed with them
     "keras": {"dist": "keras", "python": "3.12", "env": {"KERAS_BACKEND": "numpy"}, "extras": ["scipy", "jax"],
               "versions": ["3.5.0", "3.8.0", "3.10.0", "3.12.4", "3.14.1", "3.16.0"]},
@@ -88,7 +106,7 @@ SKIP_MODULES = {"tests", "test", "testing", "_testing", "_mocking", "conftest", 
 # A parameter of a constructor with one of these names, or that starts with one of the prefixes, takes code, a module or a
 # function (`on_epoch_end` of LambdaCallback).
 CODE_PARAMS = {"func", "inverse_func", "fn", "function", "callable", "code", "module", "module_name", "import_path",
-               "entry_point", "score_func", "loss_fn", "schedule"}
+               "entry_point", "score_func", "loss_fn", "schedule", "preprocessing_function"}
 CODE_PREFIXES = ("on_",)
 # A name that the `__reduce__`, `__setstate__` or `__new__` of the class itself must not use: it imports or runs by name,
 # or unpickles. Read in the syntax tree of the hook, so a word in a comment or a docstring is not one.
@@ -335,7 +353,7 @@ def names_used(source: str) -> "set[str] | None":
 # classes it makes (their constructors) and the methods of an object a module makes at import, in any module of the
 # package, by the names that the module and the method import. What it reaches outside the package is screened by its
 # name against ACT_PREFIXES; a base outside the package that is not inert, a class with no source in the release (a
-# Cython type of a wheel that ships no .pyx) and a reach too wide to read are each a reason to leave the class out.
+# Cython type with no .pyx in the wheel or its pinned sdist) and a reach too wide to read are each a reason to leave the class out.
 LOAD_METHODS = ("__new__", "__init__", "__cinit__", "__post_init__", "__setstate__", "__setstate_cython__", "__setattr__",
                 "__getattr__", "__getattribute__", "__setitem__", "append", "extend", "__hash__", "__eq__", "__del__",
                 "__dealloc__")
@@ -759,7 +777,7 @@ def _pyx_mod(mod: "Mod", text: str) -> None:
 class Source:
     """The modules of one release's package directory (`root`, the directory of the package itself), read as text."""
 
-    def __init__(self, package: str, root: str):
+    def __init__(self, package: str, root: str, sdist: "str | None" = None):
         self.package = package
         self.modules: "dict[str, Mod]" = {}
         self.compiled: "set[str]" = set()  # modules that the release holds only as an extension, with no source
@@ -786,6 +804,24 @@ class Source:
                 name = name[:-len(".__init__")] if is_pkg else name
                 if name not in found or SOURCE_SUFFIXES.index(suffix) < SOURCE_SUFFIXES.index(found[name][1]):
                     found[name] = (path, suffix)
+        if sdist:  # the Cython source of what the wheel holds compiled alone, from the release's sdist (sdist_source)
+            filled = set()
+            for dirpath, dirs, files in os.walk(sdist):
+                dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "__pycache__")
+                for fname in sorted(files):
+                    rel = os.path.relpath(os.path.join(dirpath, fname), os.path.dirname(os.path.abspath(sdist)))
+                    stem = rel.split(".", 1)[0].replace(os.sep, ".")
+                    suffix = next((x for x in (".pyx", ".pyx.tp") if fname.endswith(x)), None)
+                    if suffix is None or stem not in self.compiled or stem in found:
+                        continue
+                    filled.add(stem)
+                    path = os.path.join(dirpath, fname)
+                    found[stem] = (path, suffix)
+                    for decl in (path, path[:-len(suffix)] + ".pxd"):
+                        if os.path.isfile(decl):
+                            with open(decl, encoding="utf-8", errors="replace") as f:
+                                self.enums.setdefault(stem, set()).update(_PYX_ENUM.findall(f.read()))
+            self.compiled -= filled
         for name, (path, suffix) in sorted(found.items()):
             mod = Mod(name, path, os.path.basename(path).startswith("__init__."))
             try:
@@ -1046,11 +1082,12 @@ class Source:
         return {m: sorted(v) for m, v in out.items()}, ""
 
 
-def read_release(package: str, root: str, records: "list[dict]") -> "list[dict]":
+def read_release(package: str, root: str, records: "list[dict]", sdist: "str | None" = None) -> "list[dict]":
     """The records of one release as the generator keeps them: names only. A class of a module that is read gets what
     its own hooks use of HOOK_NAMES (`own`), and what each load method reaches of the screen (`load`), read from the
-    source under root, or the reason it cannot be read (`unread`); a class of another module keeps its name alone."""
-    src = Source(package, root)
+    source under root (and the sdist's package directory, for what the wheel holds compiled alone), or the reason it
+    cannot be read (`unread`); a class of another module keeps its name alone."""
+    src = Source(package, root, sdist)
     out = []
     for rec in records:
         kind = rec["kind"]
@@ -1375,6 +1412,16 @@ def check(path: str, records: str = RECORDS_DIR) -> list[str]:
         m = re.search("^" + re.escape(RECORDS_LINE) + "([0-9a-f]{64})$", b, re.M)
         if not m or m.group(1) != digest:
             problems.append(f"the header of the {label} names records {m.group(1) if m else 'none'}, the records hash to {digest}")
+    for package, spec in RELEASES.items():
+        try:
+            _releases, lines = load_records(package, texts[package])
+        except (SystemExit, ValueError, KeyError) as e:
+            return problems + [f"the records are not valid: {e}"]
+        for version in spec["versions"]:
+            pin = spec.get("sdists", {}).get(version)
+            got = (lines[version].get("sdist"), lines[version].get("sdist_sha256"))
+            if got != (tuple(pin) if pin else (None, None)):
+                problems.append(f"{package} {version}: the records read the sdist {got[0]} ({got[1]}), RELEASES pins {pin}")
     try:
         made, made_functions, tables = make(texts)
     except (SystemExit, ValueError, KeyError) as e:
@@ -1420,6 +1467,81 @@ def wheel_of(package: str, root: str, version: str) -> dict:
     with open(os.path.join(info, "RECORD"), "rb") as f:
         manifest = hashlib.sha256(f.read()).hexdigest()
     return {"wheel": f"{dist}-{version} {' '.join(tags)}", "wheel_record_sha256": manifest}
+
+
+def sdist_source(package: str, version: str, tarball: str, work: str, wheel: str) -> "tuple[str, dict]":
+    """The package directory of a release's sdist, unpacked into work (a new, empty directory), and what its release
+    line records of it. Refused: a release that RELEASES pins no sdist for, a file of another name or SHA-256, a member
+    that is not a file or a directory or that lands outside work, a PKG-INFO of another release, and an sdist that is
+    not the wheel's source (a .py of the wheel at root `wheel` that it lacks or holds other bytes of). Nothing of it is
+    built, run or imported: its files are read as text."""
+    pin = RELEASES[package].get("sdists", {}).get(version)
+    if pin is None:
+        raise SystemExit(f"RELEASES pins no sdist of {package} {version}")
+    name, digest = pin
+    with open(tarball, "rb") as f:
+        data = f.read()
+    if os.path.basename(tarball) != name or hashlib.sha256(data).hexdigest() != digest:
+        raise SystemExit(f"{tarball}: not {name} with the SHA-256 {digest}")
+    if os.listdir(work):
+        raise SystemExit(f"{work}: the sdist is unpacked into a new, empty directory only")
+    top = name[:-len(".tar.gz")]
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as t:
+        members = t.getmembers()
+        for m in members:
+            if not (m.isfile() or m.isdir()) or m.name.split("/")[0] != top:
+                raise SystemExit(f"{name}: the member {m.name!r} is not a file or a directory under {top}/")
+        try:
+            t.extractall(work, members=members, filter="data")
+        except tarfile.FilterError as e:
+            raise SystemExit(f"{name}: {e}") from e
+    root = os.path.join(work, top, os.path.basename(os.path.abspath(wheel)))
+    wheel_of(package, root, version)  # its PKG-INFO is of the release
+    for dirpath, _dirs, files in os.walk(wheel):
+        for fname in files:
+            if not fname.endswith(".py"):
+                continue
+            rel = os.path.relpath(os.path.join(dirpath, fname), wheel)
+            try:
+                with open(os.path.join(dirpath, fname), "rb") as a, open(os.path.join(root, rel), "rb") as b:
+                    same = a.read() == b.read()
+            except OSError:
+                same = False
+            if not same:
+                raise SystemExit(f"{name}: {rel} is not the wheel's, so the sdist is not the source of the wheel")
+    return root, {"sdist": name, "sdist_sha256": digest}
+
+
+def fetch_sdist(package: str, version: str, work: str) -> str:
+    """Downloads the pinned sdist of a release from PyPI into work (https only; sdist_source checks its SHA-256)."""
+    name = RELEASES[package]["sdists"][version][0]
+    dist = RELEASES[package]["dist"]
+    with urllib.request.urlopen(f"https://pypi.org/pypi/{dist}/{version}/json", timeout=60) as r:
+        urls = [u["url"] for u in json.load(r)["urls"] if u["packagetype"] == "sdist" and u["filename"] == name]
+    if len(urls) != 1 or not urls[0].startswith("https://"):
+        raise SystemExit(f"PyPI lists no single https sdist {name}")
+    path = os.path.join(work, name)
+    with urllib.request.urlopen(urls[0], timeout=300) as r, open(path, "wb") as f:
+        shutil.copyfileobj(r, f)
+    return path
+
+
+def read_with_sdist(package: str, version: str, root: str, records: "list[dict]", tarball: "str | None") -> "tuple[list[dict], dict]":
+    """The records of one release, with the source of its pinned sdist when RELEASES pins one (unpacked into a new
+    directory that is removed afterwards), and the release's line."""
+    wheel = wheel_of(package, root, version)
+    pinned = version in RELEASES[package].get("sdists", {})
+    if pinned != (tarball is not None):
+        raise SystemExit(f"{package} {version}: " + ("RELEASES pins an sdist: give it (--sdist PKG:VERSION:FILE)"
+                                                     if pinned else "RELEASES pins no sdist of this release"))
+    if not pinned:
+        return read_release(package, root, records), wheel
+    work = tempfile.mkdtemp(prefix="sdist-")
+    try:
+        sdist, info = sdist_source(package, version, tarball, work, root)
+        return read_release(package, root, records, sdist), {**wheel, **info}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def write_records(records: str, read: "dict[str, dict[str, list[dict]]]", wheels: "dict[str, dict[str, dict]]") -> None:
@@ -1471,20 +1593,24 @@ def build(work: str, scanner: str, records: str) -> None:
                 raise SystemExit(f"probe {package} {version}: {quiet.stderr.strip()[-600:]}")
             probed = json.loads(quiet.stdout.splitlines()[-1])
             root = next(r["path"] for r in probed if r["kind"] == "root")
-            wheels[package][version] = wheel_of(package, root, version)
-            read[package][version] = read_release(package, root, probed)
+            tarball = fetch_sdist(package, version, env) if version in spec.get("sdists", {}) else None
+            read[package][version], wheels[package][version] = read_with_sdist(package, version, root, probed, tarball)
             print(package, version, len(read[package][version]), "records", file=sys.stderr)
     write_records(records, read, wheels)
     write_blocks(scanner, records)
 
 
-def read(probed: str, roots: "list[str]", records: str) -> None:
+def read(probed: str, roots: "list[str]", records: str, sdists: "list[str] | None" = None) -> None:
     """The records from what an earlier `probe` gave (`<package>-records.json` under probed, as `build` once dumped it)
-    and the unpacked package directory of each release (`PACKAGE:VERSION:DIR`), with nothing installed or imported."""
-    where = {}
+    and the unpacked package directory of each release (`PACKAGE:VERSION:DIR`), with the pinned sdist of a release that
+    RELEASES pins one for (`PACKAGE:VERSION:FILE`), with nothing installed or imported."""
+    where, tarballs = {}, {}
     for item in roots:
         package, version, path = item.split(":", 2)
         where[(package, version)] = path
+    for item in sdists or []:
+        package, version, path = item.split(":", 2)
+        tarballs[(package, version)] = path
     out: "dict[str, dict[str, list[dict]]]" = {}
     wheels: "dict[str, dict[str, dict]]" = {}
     for package, spec in RELEASES.items():
@@ -1496,9 +1622,11 @@ def read(probed: str, roots: "list[str]", records: str) -> None:
         for version in spec["versions"]:
             if (package, version) not in where:
                 raise SystemExit(f"no directory given for {package} {version} (--root {package}:{version}:DIR)")
-            wheels[package][version] = wheel_of(package, where[(package, version)], version)
-            out[package][version] = read_release(package, where[(package, version)], raw[version])
+            out[package][version], wheels[package][version] = read_with_sdist(
+                package, version, where[(package, version)], raw[version], tarballs.pop((package, version), None))
             print(package, version, len(out[package][version]), "records", file=sys.stderr)
+    if tarballs:
+        raise SystemExit(f"sdists of releases that RELEASES does not name: {sorted(tarballs)}")
     write_records(records, out, wheels)
 
 
@@ -1519,7 +1647,7 @@ def main(argv: list[str]) -> int:
         return 1 if problems else 0
     if len(argv) >= 2 and argv[1] == "read":
         read(opt("--probed", ""), [rest[i + 1] for i, a in enumerate(rest) if a == "--root" and i + 1 < len(rest)],
-             opt("--records", RECORDS_DIR))
+             opt("--records", RECORDS_DIR), [rest[i + 1] for i, a in enumerate(rest) if a == "--sdist" and i + 1 < len(rest)])
         return 0
     if len(argv) >= 2 and argv[1] == "build":
         scanner, records = opt("--scanner", default), opt("--records", RECORDS_DIR)

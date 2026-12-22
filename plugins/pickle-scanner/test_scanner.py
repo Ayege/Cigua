@@ -879,7 +879,7 @@ class AllowlistTest(unittest.TestCase):
                           ("torch.nn.parameter", "Parameter"), ("collections", "OrderedDict"),
                           ("numpy.core.multiarray", "_reconstruct"), ("numpy._core.multiarray", "scalar"), ("numpy", "ndarray"),
                           ("numpy", "dtype"), ("numpy", "float64"), ("sklearn.linear_model._logistic", "LogisticRegression"),
-                          ("sklearn.tree._classes", "DecisionTreeClassifier"), ("scipy.sparse._csr", "csr_matrix"), ("pandas.core.frame", "DataFrame"),
+                          ("sklearn.tree._tree", "Tree"), ("scipy.sparse._csr", "csr_matrix"), ("pandas.core.frame", "DataFrame"),
                           ("pandas._libs.internals", "_unpickle_block"), ("joblib.numpy_pickle", "NumpyArrayWrapper"),
                           ("transformers.models.bert.configuration_bert", "BertConfig"), ("builtins", "set"), ("_codecs", "encode")):
             self.assertIsNone(self.sev(mod, name), f"{mod}.{name}")
@@ -917,7 +917,7 @@ class ReachedThroughAModuleTest(unittest.TestCase):
     def test_nested_classes_keep_their_rating(self):
         self.assertEqual(self.sev("transformers.trainer", "Outer.Inner"), "")
         self.assertEqual(self.sev("mypkg.train", "Config.Inner"), "medium")
-        self.assertEqual(self.sev("sklearn.ensemble._forest", "RandomForestClassifier"), "")
+        self.assertEqual(self.sev("sklearn.tree._tree", "Tree"), "")
 
     def test_the_same_name_by_two_routes_takes_the_worse(self):
         for mod in ("mypkg", "transformers.utils.import_utils"):
@@ -5071,40 +5071,43 @@ class ActingClassTest(unittest.TestCase):
             self.assertTrue(self.gate(data))
 
 
-# Classes that the real pickles below name and that the generated list leaves out because scikit-learn 1.3.2 and 1.4.2
-# hold their code (or code their constructor reaches) only compiled, with no .pyx in the wheel: the tests of how the
-# function list and the selectors are read put them back for the test, and UnreadReleaseTest checks that they are out.
-UNREAD_IN_OLD_WHEELS = ("sklearn.neighbors._kd_tree.KDTree", "sklearn.neighbors._ball_tree.BallTree",
-                        "sklearn.metrics._dist_metrics.EuclideanDistance64", "sklearn.metrics._dist_metrics.DistanceMetric",
-                        *(f"sklearn.feature_selection._univariate_selection.{n}" for n in (
-                            "SelectKBest", "SelectPercentile", "SelectFpr", "SelectFdr", "SelectFwe", "GenericUnivariateSelect")))
+class OldReleaseSourceTest(unittest.TestCase):
+    """scikit-learn 1.3.2 and 1.4.2 ship their Cython types compiled, with no .pyx in the wheel: the generator reads their
+    source from the release's sdist, pinned by its SHA-256, so the types that trees, neighbours, distance metrics and
+    SGD models pickle are on the list, read in every release."""
 
+    RECORDS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "hack", "safelist", "records")
 
-def unread_classes(test):
-    """The list as it is once those releases' Cython source is read and passes the screen, for the length of a test."""
-    patch = mock.patch.object(scanner, "SAFE_CLASSES", scanner.SAFE_CLASSES | set(UNREAD_IN_OLD_WHEELS))
-    patch.start()
-    test.addCleanup(patch.stop)
+    def test_the_records_read_the_pinned_sdists(self):
+        with open(os.path.join(self.RECORDS, "sklearn.jsonl"), encoding="utf-8") as f:
+            lines = {r["version"]: r for r in map(json.loads, f) if r["kind"] == "release"}
+        for version in ("1.3.2", "1.4.2"):
+            self.assertEqual(lines[version]["sdist"], f"scikit-learn-{version}.tar.gz")
+            self.assertRegex(lines[version]["sdist_sha256"], "^[0-9a-f]{64}$")
+        self.assertNotIn("sdist", lines["1.5.2"])  # a wheel that ships its .pyx is read alone
 
-
-class UnreadReleaseTest(unittest.TestCase):
-    """A class whose code a pinned release holds only compiled is not on the list: what its constructor does there was
-    not read. scikit-learn 1.3.2 and 1.4.2 ship no .pyx in their wheels, so their Cython types are out, and so is a class
-    whose constructor reaches one."""
-
-    LEFT_OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "hack", "safelist", "records",
-                            "sklearn-left-out.tsv")
-
-    def test_they_are_out_and_the_table_says_why(self):
-        with open(self.LEFT_OUT, encoding="utf-8") as f:
-            why = dict(line.rstrip("\n").split("\t", 1) for line in f)
-        for full in UNREAD_IN_OLD_WHEELS + ("sklearn.tree._tree.Tree", "sklearn._loss._loss.CyHalfBinomialLoss"):
+    def test_the_cython_types_are_on_the_list_and_pass(self):
+        for full in ("sklearn.tree._tree.Tree", "sklearn.tree._criterion.Gini", "sklearn.tree._splitter.BestSplitter",
+                     "sklearn.neighbors._kd_tree.KDTree", "sklearn.neighbors._ball_tree.BallTree",
+                     "sklearn.metrics._dist_metrics.EuclideanDistance64", "sklearn.linear_model._sgd_fast.Hinge",
+                     "sklearn._loss._loss.CyHalfBinomialLoss",
+                     *(f"sklearn.feature_selection._univariate_selection.{n}" for n in (
+                         "SelectKBest", "SelectPercentile", "SelectFpr", "SelectFdr", "SelectFwe", "GenericUnivariateSelect"))):
             with self.subTest(full):
-                self.assertNotIn(full, scanner.SAFE_CLASSES)
-                self.assertIn("no source", why[full])
+                self.assertIn(full, scanner.SAFE_CLASSES)
                 module, _, name = full.rpartition(".")
-                self.assertTrue([f for f in scanner.findings_for("x", called(module, name, "x"))
-                                 if f["severity"] in ("high", "critical")])
+                self.assertEqual([f for f in scanner.findings_for("x", b"\x80\x02" + ref(module, name) + b")\x81.")
+                                  if f["severity"] in ("high", "critical")], [])  # made with NEWOBJ, as a pickle does
+
+    def test_a_keras_class_whose_constructor_takes_a_function_is_out(self):
+        # ImageDataGenerator(preprocessing_function=...) holds a function that the pickle names
+        full = "keras.src.legacy.preprocessing.image.ImageDataGenerator"
+        self.assertNotIn(full, scanner.SAFE_CLASSES)
+        self.assertEqual(self.left_out("keras")[full], "constructor takes preprocessing_function")
+
+    def left_out(self, package):
+        with open(os.path.join(self.RECORDS, f"{package}-left-out.tsv"), encoding="utf-8") as f:
+            return dict(line.rstrip("\n").split("\t", 1) for line in f)
 
     def test_the_same_classes_of_a_meson_build_are_read(self):
         # scikit-learn 1.5.2 and later ship the .pyx: their `_loss` types were read and are on the list
@@ -5220,9 +5223,6 @@ class SafeFunctionListTest(unittest.TestCase):
     """The module-level functions that the pickles of ordinary estimators name (a score function, the single-run function of
     k-means, `numpy.mean`, the `newObj` of the trees and metrics) are a second generated list (B689): a function that
     estimators only keep as a value is reported when a pickle calls it, and `newObj` only when called with one class."""
-
-    def setUp(self):
-        unread_classes(self)
 
     def findings(self, data):
         return [f for f in scanner.findings_for("x", data) if f["severity"] in ("high", "critical")]
@@ -5437,9 +5437,6 @@ class SelectorClassTest(unittest.TestCase):
     SCORE = b"csklearn.feature_selection._univariate_selection\nf_classif\n"
     SELECTORS = ("SelectKBest", "SelectPercentile", "SelectFpr", "SelectFdr", "SelectFwe", "GenericUnivariateSelect", "_BaseFilter")
     MODULE = "sklearn.feature_selection._univariate_selection"
-
-    def setUp(self):
-        unread_classes(self)
 
     def gate(self, data):
         return [f["severity"] for f in scanner.findings_for("x", data) if f["severity"] in ("high", "critical")]

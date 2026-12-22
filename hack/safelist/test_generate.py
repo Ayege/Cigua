@@ -1,10 +1,13 @@
 """Tests of generate.py on made-up records and made-up package trees: no network, and no package is installed, imported
 or run (the reader reads the files of a tree as text)."""
 
+import hashlib
+import io
 import json
 import os
 import shutil
 import sys
+import tarfile
 import tempfile
 import textwrap
 import unittest
@@ -46,7 +49,7 @@ class JudgeTest(unittest.TestCase):
 
     def test_a_constructor_that_takes_code_or_a_function_is_left_out(self):
         for param in ("func", "inverse_func", "fn", "function", "callable", "code", "module", "import_path", "score_func",
-                      "on_epoch_end", "on_batch_begin"):
+                      "on_epoch_end", "on_batch_begin", "preprocessing_function"):
             self.assertIn("constructor takes", generate.judge("sklearn", cls("sklearn.m", "C", ["a", param])), param)
 
     def test_the_feature_selectors_are_kept_for_score_func_alone(self):
@@ -289,6 +292,30 @@ class CheckTest(unittest.TestCase):
         self.assertTrue(any("the records hash to" in p for p in found), found)
         self.assertIn("the block of classes is not the one the records make", found)
         self.assertTrue(self.problems(records=os.path.join(self.dir, "nowhere")))
+
+    def test_the_source_of_a_release_is_the_sdist_that_releases_pins(self):
+        pinned = {**SMALL, "sklearn": {**SMALL["sklearn"], "sdists": {"1.0.0": ("scikit-learn-1.0.0.tar.gz", "a" * 64)}}}
+        with mock.patch.object(generate, "RELEASES", pinned):
+            self.assertTrue(any("sdist" in p for p in self.problems()))  # the records name no sdist
+            for line in ({"sdist": "scikit-learn-1.0.0.tar.gz", "sdist_sha256": "b" * 64},
+                         {"sdist": "scikit-learn-1.0.1.tar.gz", "sdist_sha256": "a" * 64}):
+                self.rewrite_release("1.0.0", line)
+                self.assertTrue(any("sdist" in p for p in generate.check(self.scanner, self.records)), line)
+            self.rewrite_release("1.0.0", {"sdist": "scikit-learn-1.0.0.tar.gz", "sdist_sha256": "a" * 64})
+            self.assertFalse(any("sdist" in p for p in generate.check(self.scanner, self.records)))
+        self.assertTrue(any("sdist" in p for p in generate.check(self.scanner, self.records)))  # one RELEASES does not pin
+
+    def rewrite_release(self, version, extra):
+        path = os.path.join(self.records, "sklearn.jsonl")
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        for i, line in enumerate(lines):
+            rec = json.loads(line)
+            if rec["kind"] == "release" and rec["version"] == version:
+                rec = {k: v for k, v in rec.items() if not k.startswith("sdist")}
+                lines[i] = json.dumps({**rec, **extra}, sort_keys=True, separators=(",", ":"))
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
 
     def test_a_left_out_table_changed_by_hand(self):
         with open(os.path.join(self.records, "sklearn-left-out.tsv"), "w", encoding="utf-8") as f:
@@ -579,6 +606,102 @@ class ScreenTest(unittest.TestCase):
                 generate.wheel_of("sklearn", sdist, version)
         with self.assertRaises(SystemExit):
             generate.wheel_of("sklearn", self.ROOT, "1.3.2")  # neither
+
+
+def tarball(members, cleanup):
+    """A gzipped tar under a new directory: {name: text, or ("link", target)}. Returns its path and its SHA-256."""
+    top = tempfile.mkdtemp()
+    cleanup(shutil.rmtree, top, True)
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as t:
+        for name, text in members.items():
+            info = tarfile.TarInfo(name)
+            if isinstance(text, tuple):
+                info.type, info.linkname = tarfile.SYMTYPE, text[1]
+                t.addfile(info)
+                continue
+            data = textwrap.dedent(text).encode()
+            info.size = len(data)
+            t.addfile(info, io.BytesIO(data))
+    path = os.path.join(top, "scikit-learn-1.0.0.tar.gz")
+    with open(path, "wb") as f:
+        f.write(buf.getvalue())
+    return path, hashlib.sha256(buf.getvalue()).hexdigest()
+
+
+class SdistTest(unittest.TestCase):
+    """A wheel that ships a module compiled, with no .pyx, is read with the Cython source of its release's pinned sdist."""
+
+    WHEEL = {"sklearn/__init__.py": "", "sklearn/p.py": "from .d import Compiled\n",
+             "sklearn/d.cpython-312-darwin.so": "", "sklearn/e.cpython-312-darwin.so": ""}
+    SDIST = {"scikit-learn-1.0.0/PKG-INFO": "Name: scikit-learn\nVersion: 1.0.0\n",
+             "scikit-learn-1.0.0/sklearn/__init__.py": "", "scikit-learn-1.0.0/sklearn/p.py": "from .d import Compiled\n",
+             "scikit-learn-1.0.0/sklearn/d.pyx": """
+                 cdef class Compiled:
+                     def __cinit__(self, int n):
+                         self.n = n
+
+                 cdef class Opens:
+                     def __cinit__(self, path):
+                         self.f = open(path, "w")
+             """,
+             # a module that the wheel holds as source is read from the wheel, never from the sdist
+             "scikit-learn-1.0.0/sklearn/q.pyx": "cdef class Q:\n    def __cinit__(self):\n        open('x')\n"}
+
+    def setUp(self):
+        self.wheel = tree(dict(self.WHEEL, **{"sklearn/q.pyx": "cdef class Q:\n    def __cinit__(self):\n        self.x = 1\n"}),
+                          cleanup=self.addCleanup)
+        self.path, digest = tarball(self.SDIST, self.addCleanup)
+        self.pin(digest)
+
+    def pin(self, digest, members=None):
+        pins = {**SMALL["sklearn"], "sdists": {"1.0.0": ("scikit-learn-1.0.0.tar.gz", digest)}}
+        patch = mock.patch.object(generate, "RELEASES", {**SMALL, "sklearn": pins})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def source(self, path=None):
+        work = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, work, True)
+        return generate.sdist_source("sklearn", "1.0.0", path or self.path, work, self.wheel)
+
+    def test_a_compiled_module_is_read_from_the_sdist_and_screened(self):
+        load, why = generate.Source("sklearn", self.wheel).screen("sklearn.d", "Compiled")
+        self.assertIn("compiled", why)  # the wheel alone cannot be read
+        root, info = self.source()
+        self.assertEqual(info, {"sdist": "scikit-learn-1.0.0.tar.gz", "sdist_sha256": generate.RELEASES["sklearn"]["sdists"]["1.0.0"][1]})
+        src = generate.Source("sklearn", self.wheel, root)
+        self.assertEqual(src.screen("sklearn.d", "Compiled"), ({"__cinit__": []}, ""))
+        load, why = src.screen("sklearn.d", "Opens")
+        self.assertEqual((load["__cinit__"], why), (["builtins.open"], ""))
+        self.assertEqual(src.screen("sklearn.q", "Q"), ({"__cinit__": []}, ""))  # the wheel's own source wins
+        self.assertIn("compiled", src.screen("sklearn.e", "E")[1])  # a module the sdist does not hold stays unread
+
+    def test_an_sdist_that_is_not_the_pinned_one_or_not_the_wheels_source_is_refused(self):
+        bad = {"another hash": None,
+               "a .py of the wheel that differs": {**self.SDIST, "scikit-learn-1.0.0/sklearn/p.py": "import os\n"},
+               "a .py of the wheel that is missing": {k: v for k, v in self.SDIST.items() if not k.endswith("p.py")},
+               "another release": {**self.SDIST, "scikit-learn-1.0.0/PKG-INFO": "Name: scikit-learn\nVersion: 1.0.1\n"},
+               "a member outside the folder": {**self.SDIST, "../outside.pyx": "x = 1\n"},
+               "a link": {**self.SDIST, "scikit-learn-1.0.0/sklearn/d.pyx": ("link", "/etc/passwd")}}
+        for label, members in bad.items():
+            with self.subTest(label):
+                path, digest = tarball(members, self.addCleanup) if members else (self.path, "0" * 64)
+                self.pin(digest)
+                with self.assertRaises(SystemExit):
+                    self.source(path)
+                self.assertFalse(os.path.exists(os.path.join(os.path.dirname(path), "outside.pyx")))
+        with mock.patch.object(generate, "RELEASES", SMALL):  # a release that RELEASES pins no sdist for
+            with self.assertRaises(SystemExit):
+                self.source()
+
+    def test_the_folder_it_is_unpacked_in_must_be_new(self):
+        work = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, work, True)
+        with open(os.path.join(work, "x"), "w", encoding="utf-8") as f:
+            f.write("")
+        with self.assertRaises(SystemExit):
+            generate.sdist_source("sklearn", "1.0.0", self.path, work, self.wheel)
 
 
 if __name__ == "__main__":

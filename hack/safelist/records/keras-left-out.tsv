@@ -6,6 +6,7 @@ keras.src.callbacks.orbax_checkpoint.OrbaxCheckpoint	__init__ reaches importlib.
 keras.src.callbacks.tensorboard.TensorBoard	__init__ reaches importlib.import_module
 keras.src.callbacks.tensorboard._FileUtilsRecordWriter	__init__ reaches builtins.open, importlib.import_module
 keras.src.legacy.preprocessing.image.DirectoryIterator	__init__ reaches .listdir, multiprocessing.pool, multiprocessing.pool.ThreadPool, os.listdir, os.walk
+keras.src.legacy.preprocessing.image.ImageDataGenerator	constructor takes preprocessing_function
 keras.src.metrics.accuracy_metrics.Accuracy	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
 keras.src.metrics.accuracy_metrics.BinaryAccuracy	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
 keras.src.metrics.accuracy_metrics.CategoricalAccuracy	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
