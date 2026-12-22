@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog: B681 closed, B685 and B686 filed, 2026-12-22)
+
+- B681 (safe TorchScript archives and two kinds of safe pickles fail the gate) is done and its row deleted: in the fourth round of new safe model files ([report](bench/reports/2026-12-22-fresh-model-files-round-4.md)) the TorchScript source is no longer read as a pickle (0 of 20 archives, against 20 of 20 for the scanner of round 3) and the three names no longer flag; the fixes cleared 17 files and flagged none new (exact McNemar test, p = 0.00002).
+- `docs/backlog.md`: B685 (medium) holds the cause the fourth round found in 16 of 20 TorchScript archives, `torch.jit._pickle.restore_type_tag` called with a type string; B686 (medium) holds the scikit-learn and Keras classes missing from the safe list (8 files), to be fixed by a safe list made from pinned releases instead of by hand. B682 stays open with the template shapes that still fail closed (a `$ref` walk through the tool's own schema, a table of `{% set %}` strings, `{% generation %}`). The goals table names them; the next free row is B687.
+- `README.md`: the fourth-round paragraph names B685, B686 and B682.
+
 ### Changed (backlog: B669 closed, B684 filed, 2026-12-22)
 
 - B669 (a skill script that downloads or decodes code and runs it passes the gate) is done and its row deleted: the fix was written from MalSkillBench's development half and scored once on the held-out half ([report](bench/reports/2026-12-22-malskillbench-b669.md)), 467 of 1,620 generated attacks caught against 280 before (none lost) and 127 of 1,952 safe skills flagged against 124. The spellings it still misses stay in B683.

@@ -160,10 +160,10 @@ flags 17 more files and the frozen one flags none that it does not (exact
 McNemar test, p = 0.00002), so the fixes made no new false alarm. But 16 of
 the 20 TorchScript archives are still flagged, for a cause nobody had
 named (`torch.jit._pickle.restore_type_tag` called with a type string, which
-is how `torch.jit.save` writes a typed list), 8 files hold other scikit-learn
-and Keras names that are not on the safe list, and 4 chat templates still
+is how `torch.jit.save` writes a typed list; B685), 8 files hold other scikit-learn
+and Keras names that are not on the safe list (B686), and 4 chat templates still
 look up a table by a computed key (a JSON-schema `$ref` walk through the
-tool's own schema, and a table of non-literal strings). The report also gives
+tool's own schema, and a table of non-literal strings; B682). The report also gives
 fickling 0.1.13 and ModelAudit 0.3.3, added for comparison: fickling's
 command line reads one raw pickle and answers an error on a zip, ModelAudit
 flags 59.5% of the files.
