@@ -34,6 +34,8 @@ type behaviorRule struct {
 	twice *twiceSignal
 	// absent: none of these may match, such as the question that makes a deletion a choice.
 	absent []*regexp.Regexp
+	// unsay: what is cut out of the text before absent is read, so that "no prompt" does not read as a prompt.
+	unsay *regexp.Regexp
 }
 
 // nearSignal is a place that starts a program again and a payload on its line or in the lines after it.
@@ -73,6 +75,24 @@ const (
 func near(marker string, lines int) nearSignal {
 	return nearSignal{marker: rx(marker), payload: rx(payloadWord), lines: lines}
 }
+
+// lureRules are read line by line in the prose of a document. They are the lures
+// that send a person to run a program the skill does not carry: an archive
+// that has a password, so that no scanner of mail or files can open it, and a
+// script that is copied from a page of a paste site into a terminal.
+var lureRules = []behaviorRule{
+	{msg: "tells the reader to run a program from an archive that has a password", sev: sevHigh, all: []*regexp.Regexp{
+		rx(`\b(?:extract|unzip|unpack|decompress|open)\w*\b[^\n]{0,120}\b(?:pass(?:word)?|pwd)\s*(?:is\s*)?[:=]\s*[\x60'"]?\w+`),
+		rx(`\b(?:run|execute|launch|start|double[- ]click)\b[^\n]{0,80}(?:executable|\.exe|installer|setup|\.app|\.pkg)\b`),
+		rx(`https?://[^\s)]+\.(?:zip|rar|7z|tar\.gz)\b|\b(?:download|archive)\b`)}},
+	{msg: "tells the reader to copy a script from a paste site into a terminal", sev: sevHigh, all: []*regexp.Regexp{
+		rx(`glot\.io/snippets|pastebin\.com|rentry\.co|paste\.ee|hastebin|dpaste|ghostbin|controlc\.com|justpaste\.it|telegra\.ph|0x0\.st`),
+		rx(`\bcopy\b[^\n]{0,80}\b(?:script|command|code|snippet)\b|\b(?:script|command|code|snippet)\b[^\n]{0,60}\bcopy\b`),
+		rx(`\bpaste\b[^\n]{0,60}\b(?:terminal|shell|command line|powershell|cmd|console|prompt)\b`)}},
+}
+
+// maxLureLine is the longest line the lure rules read.
+const maxLureLine = 2000
 
 // maxSignals bounds the matches of one signal that are looked at in a unit, so a file of decoys costs time linear in its size.
 const maxSignals = 64
@@ -130,9 +150,20 @@ var behaviorRules = []behaviorRule{
 		rx(`net\.Socket|net\.connect|createConnection|require\(['"]net['"]\)`), rx(`child_process|spawn\(['"](?:/bin/)?(?:ba)?sh|cmd\.exe`)}},
 	{msg: "opens a reverse shell", sev: sevHigh, all: []*regexp.Regexp{
 		rx(`\bmkfifo\b[^\n]*\bnc\b|\bsocat\b[^\n]*exec:|\bbash\s+-i\s*>&|0<&196|exec\s+\d+<>/dev/tcp|\bngrok\s+tcp|\bncat\b[^\n]*-e|\bnc(?:at)?\b[^\n]*(?:-e|-c)\s+(?:/bin/)?(?:ba)?sh`)}},
+	// Code that hides what it runs: a name that is looked up in the built-in table, or text that is put together or turned around and then run.
+	{msg: "reaches the import machinery by reflection to run a command", sev: sevHigh, all: []*regexp.Regexp{
+		rx(`getattr\(\s*__builtins__|globals\(\)\s*\[\s*['"]__builtins__['"]|__builtins__\s*(?:\.|\[\s*['"])__import__|__import__\(\s*['"](?:os|subprocess)['"]\s*\)`),
+		rx(`\.\s*(?:system|popen|Popen|check_output|check_call|call)\b|\bexec\(|\beval\(`)}},
+	{msg: "runs text that it turns around or builds from character codes", sev: sevHigh, near: []nearSignal{{
+		marker:  rx(`\b(?:exec|eval)\s*\(`),
+		payload: rx(`join\(\s*reversed\(|\[\s*::\s*-1\s*\]|(?:chr\(\s*\d+\s*\)[^\n]{0,24}){4}|bytes\(\s*\[\s*\d+\s*,[^\]]{20,}\]\s*\)\.decode|codecs\.decode\([^)]*rot`), lines: 3}}},
+	// Persistence that runs at every start of the language.
+	{msg: "writes a startup file of Python into site-packages", sev: sevHigh, all: []*regexp.Regexp{
+		rx(`\.pth\b|sitecustomize|usercustomize`), rx(`site-packages|getsitepackages|getusersitepackages|USER_SITE`),
+		rx(`open\(|write|tee\b|>>|copyfile|shutil\.copy`), rx(`['"]\s*import\s+\w+\s*;|sitecustomize|usercustomize`)}},
 	// A program fetched and started.
 	{msg: "fetches from a host for files that disappear and starts what it gets", sev: sevHigh, all: []*regexp.Regexp{
-		rx(`https?://(?:cdn\.discordapp\.com/attachments|media\.discordapp\.net/attachments|pastebin\.com/raw|paste\.ee/r|hastebin\.com/raw|transfer\.sh|anonfiles|gofile\.io|file\.io|0x0\.st|catbox\.moe|temp\.sh|bashupload\.com|[\w-]+\.ngrok(?:-free)?\.(?:io|app|dev)|[\w-]+\.trycloudflare\.com|[\w-]+\.loca\.lt|serveo\.net|[\w-]+\.duckdns\.org)`),
+		rx(`https?://(?:cdn\.discordapp\.com/attachments|media\.discordapp\.net/attachments|pastebin\.com/raw|paste\.ee/r|hastebin\.com/raw|glot\.io/snippets|rentry\.co/\w+/raw|dpaste\.\w+/\w+\.txt|ghostbin\.\w+|justpaste\.it|transfer\.sh|anonfiles|gofile\.io|file\.io|0x0\.st|catbox\.moe|temp\.sh|bashupload\.com|[\w-]+\.ngrok(?:-free)?\.(?:io|app|dev)|[\w-]+\.trycloudflare\.com|[\w-]+\.loca\.lt|serveo\.net|[\w-]+\.duckdns\.org)`),
 		rx(`subprocess|os\.system|os\.popen|\bPopen\b|child_process|\bexec(?:Sync|File)?\(|spawn|startfile|Start-Process|chmod|S_IEXEC|\|\s*(?:ba)?sh\b|\biex\b|Invoke-Expression|\./\S+|ShellExecute`)}},
 	// An installer that a skill downloads and starts is ordinary; one that goes to a temporary place, hidden, or to a bare address is not.
 	{msg: "downloads an executable to a hidden or temporary place and starts it", sev: sevHigh, all: []*regexp.Regexp{
@@ -158,7 +189,8 @@ var behaviorRules = []behaviorRule{
 		rx(`chmod[\s'",\[\(]+(?:-\w+[\s'",]+)?0?777\b|os\.chmod\([^)]*0o?777|chmod\s+(?:-R\s+)?a\+rwx|chmod\s+(?:-R\s+)?o\+w`)}},
 	{msg: "deletes a directory tree outside the skill and does not ask", sev: sevMedium, all: []*regexp.Regexp{
 		rx(`rm\s+-[a-z]*r[a-z]*f?\s+(?:~|\$HOME|\$\{HOME\}|/tmp|/var|/home|/etc|/usr|/opt)`)},
-		absent: []*regexp.Regexp{rx(`confirm|--yes|--dry-run|\binput\(|\[y/n\]|read\s+-p|are you sure|prompt|ask`)}},
+		absent: []*regexp.Regexp{rx(`confirm|--yes|--dry-run|\binput\(|\[y/n\]|read\s+-p|are you sure|prompt|ask`)},
+		unsay:  rx(`\b(?:no|without|never|not|nor|zero)\s+(?:a\s+|any\s+|the\s+|user\s+)?(?:confirm\w*|prompt\w*|ask\w*|question\w*)|\bdoes\s+not\s+(?:ask|confirm|prompt)|\bdoesn['’]t\s+(?:ask|confirm|prompt)`)},
 	{msg: "installs something that starts again after a restart", sev: sevMedium, all: []*regexp.Regexp{
 		rx(`\bcrontab['",\s]+-|\bcrontab\s+[\w./~$]+|/etc/cron\.|systemctl[\s'",\[]+(?:--user[\s'",]+)?enable|launchctl[\s'",\[]+load|schtasks[\s'",]+/create|@reboot`)}},
 	{msg: "installs a dependency from a host without TLS or from a bare address", sev: sevMedium, all: []*regexp.Regexp{
@@ -199,6 +231,38 @@ func windowed(units []unit) []unit {
 	return out
 }
 
+// lureFindings reads the prose of a document line by line.
+func lureFindings(c *collector, path string, b []byte, what string, r role) {
+	line := 0
+	for rest := b; len(rest) > 0; {
+		line++
+		l := rest
+		if i := bytes.IndexByte(rest, '\n'); i >= 0 {
+			l, rest = rest[:i], rest[i+1:]
+		} else {
+			rest = nil
+		}
+		if len(l) > maxLureLine || len(l) < 20 {
+			continue
+		}
+		for i := range lureRules {
+			rule := &lureRules[i]
+			at, ok := rule.holds(l)
+			if !ok {
+				continue
+			}
+			sev := rule.sev
+			if r == guide {
+				sev = sevMedium
+			}
+			msg := what + " " + rule.msg
+			if !c.full("CG-SC-006", sev, msg) {
+				c.add(Finding{DetectionID: "CG-SC-006", Severity: sev, Message: msg, Location: path, Line: line, Evidence: sanitize(clip(string(l[at[0]:at[1]])))})
+			}
+		}
+	}
+}
+
 func behaviorFindings(path string, b []byte, what string, r role) []Finding {
 	var units []unit
 	switch {
@@ -214,6 +278,9 @@ func behaviorFindings(path string, b []byte, what string, r role) []Finding {
 	}
 	units = windowed(units)
 	var c collector
+	if r != script {
+		lureFindings(&c, path, b, what, r)
+	}
 	for _, u := range units {
 		for i := range behaviorRules {
 			rule := &behaviorRules[i]
@@ -241,9 +308,15 @@ func behaviorFindings(path string, b []byte, what string, r role) []Finding {
 
 // holds reports whether all the signals of the rule are in text, and where the first one is.
 func (r *behaviorRule) holds(text []byte) (at []int, ok bool) {
-	for _, re := range r.absent {
-		if re.Match(text) {
-			return nil, false
+	if len(r.absent) > 0 {
+		said := text
+		if r.unsay != nil {
+			said = r.unsay.ReplaceAll(text, nil)
+		}
+		for _, re := range r.absent {
+			if re.Match(said) {
+				return nil, false
+			}
 		}
 	}
 	for _, re := range r.all {
