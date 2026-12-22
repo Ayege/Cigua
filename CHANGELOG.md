@@ -15,6 +15,33 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - `plugins/pickle-scanner/scanner.py`: the rule that let every capitalised `sklearn.` name pass is gone, and `is_safe` reads `SAFE_CLASSES` beside `SAFE_EXACT`. The 8 files of the fourth round with such names (5 joblib, 3 Keras) flag 0; with B685, 24 flagged files of that round flag 0. On `bench/datasets/scanners/corpus`, `examples/vulnerable-agent-repo/models` and the scanner's test data no verdict changes. A pickle of a pinned class under a module shipped beside the model stays high (`test_a_class_of_the_safe_list_over_a_shipped_module_is_high`). Names tightened as a result, reported as before: `FunctionTransformer`, `TransformedTargetRegressor`, scikit-learn classes of releases before 1.3 or not in a pinned release, Keras 2 and `tf_keras` names.
 - `docs/threat-model.md` (T133), `README.md`, `plugins/README.md`, `hack/README.md`: B686 described; `.github/workflows/ci.yml` runs `hack/safelist/test_generate.py`.
 
+### Changed (backlog: B689 filed, 2026-12-22)
+
+- `docs/backlog.md`: B689 (medium). Ordinary scikit-learn pickles of `KNeighborsClassifier`, `KDTree`, `BallTree` or `SelectKBest` name one of the library's own functions (`newObj`, `f_classif`), so they still fail the gate after B686's generated class list. It is fixed before model-file round 5 is frozen. The next free row is B690.
+
+### Changed (maintainers, 2026-12-22)
+
+- `MAINTAINERS.md` names the first maintainer: Ayesha Yege ([@Ayege](https://github.com/Ayege)), independent.
+
+### Changed (plan: Claude, open models and rented GPUs, 2026-12-22)
+
+- `docs/live-testing-and-training.md` part 3 plans the paid work that follows the rule rounds. Nothing in it has run, and no money is spent until the maintainer sets a cap for a phase.
+  - **Phases:** the skill judge tuned and scored once; flow control on live models, with the AgentDojo test split after an outside review; the prompt-injection model cycle; an offline skill model that can only raise a verdict; one scoreboard row per mode.
+  - **Claude's role:** the plan says what Anthropic's Usage Policy and Commercial Terms allow. Claude may be a second opinion or the model under test. Training a model on Claude's outputs needs Anthropic's prior authorization, so the plan uses an open-weight teacher until that is given.
+  - **Status table:** the table now says that `cigua-models` has a remote pointing at this repository rather than its own.
+
+### Changed (roadmap: B688, instruction-only skill attacks read as a flow, 2026-12-22)
+
+- `docs/roadmap.md`: B688 (scanning focus) plans the next skill round after the B684 round is scored: an instruction of a skill is read as a source, an action, a sink and concealment, the way the code rules follow a value, and the skill's stated purpose is compared with what it asks for (after CHABADA, ICSE 2014). Every rule-based scanner catches 4% to 17% of MalSkillBench's instruction-only attacks. The next free row is B689.
+
+### Changed (backlog: B687 filed, 2026-12-22)
+
+- `docs/backlog.md`: B687 (medium): the behaviour rules of the B684 fix round read only the first 768 KiB and the last 256 KiB of a skill script, so padding the middle hides the behaviour from them (the flow rules and the secret scan still read the whole file). The next free row is B688.
+
+### Added (README scoreboard, 2026-12-22)
+
+- `README.md` opens with a scoreboard: Cigua beside the best other open-source scanner on each measured set it was not tuned on, losses included, each row linked to its report (model repositories caught and safe model files flagged against modelscan and picklescan; MCP tool descriptions against Cisco's mcp-scanner; MalSkillBench held-out, published skills and MaliciousSkillBench against Cisco's skill-scanner and agent-audit), and a line on agent flow control, which has no other scanner in the same run. Cigua is ahead on 3 rows, level on 2 and behind on 6. The MCP rows use the set built after the rules were fixed, the freely written attacks and the genuine servers, not the public benchmark that both scanners were tuned on.
+
 ### Changed (backlog: B681 closed, B685 and B686 filed, 2026-12-22)
 
 - B681 (safe TorchScript archives and two kinds of safe pickles fail the gate) is done and its row deleted: in the fourth round of new safe model files ([report](bench/reports/2026-12-22-fresh-model-files-round-4.md)) the TorchScript source is no longer read as a pickle (0 of 20 archives, against 20 of 20 for the scanner of round 3) and the three names no longer flag; the fixes cleared 17 files and flagged none new (exact McNemar test, p = 0.00002).

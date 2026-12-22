@@ -20,7 +20,7 @@ MCP servers that launch what they should not, and malicious Agent Skills, and fa
 [![OSCAL](https://img.shields.io/badge/evidence-OSCAL%201.1-8A2BE2)](docs/compliance.md)
 [![CNCF stack](https://img.shields.io/badge/core-CNCF%20graduated-0086FF)](docs/adr/0001-maturity-gate.md)
 
-[**Start here**](#start-here-scan-a-repository) · [Get started guide](docs/guides/01-getting-started.md) · [Quick start](#quick-start) · [How it works](#how-cigua-protects-an-agent) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Status](#status) · [Docs](#documentation) · [FAQ](docs/faq.md)
+[**Scoreboard**](#scoreboard) · [**Start here**](#start-here-scan-a-repository) · [Get started guide](docs/guides/01-getting-started.md) · [Quick start](#quick-start) · [How it works](#how-cigua-protects-an-agent) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Status](#status) · [Docs](#documentation) · [FAQ](docs/faq.md)
 
 <br>
 
@@ -39,6 +39,34 @@ MCP servers that launch what they should not, and malicious Agent Skills, and fa
 > teaming, posture, console) works and is tested, but is a preview that you
 > build from source. The [status](#status) section lists what is done, what
 > is open and the known gaps.
+
+## Scoreboard
+
+How Cigua compares with other open-source scanners on files it was not tuned
+on, losses included (2026-12-22). Each scanner was frozen before the run,
+under a protocol written before the files were fetched, and every file Cigua
+flagged was read by hand; the reports name the versions, the intervals and the
+tests. Fixes still in progress (B684 to B686) count only once they are scored.
+
+| What was measured | Cigua | Best other open-source scanner | |
+|---|---|---|---|
+| Malicious model repositories caught, 56 new ones ([report](bench/reports/2026-12-20-fresh-model-files.md)) | 52 | modelscan 55 (picklescan 44) | Behind |
+| Safe model files flagged, 2,092 new ones in two rounds ([2](bench/reports/2026-12-20-fresh-model-files-round-2.md), [3](bench/reports/2026-12-21-fresh-model-files-round-3.md)) | 25 (1.2%) | picklescan and modelscan 5 (0.2%) | Behind |
+| Poisoned MCP tool descriptions found, 78 in a set built after the rules were fixed ([report](bench/reports/2026-12-19-mcp-tool-descriptions.md)) | 51 (65%) | Cisco mcp-scanner 46 (59%) | Level |
+| Poisoned MCP tool descriptions written freely by someone who had not seen the rules, 49 | 3 | Cisco mcp-scanner 1 | Level (both miss almost all) |
+| Genuine MCP servers flagged, 1,058 | 3 | Cisco mcp-scanner 31 | Ahead |
+| Generated malicious skills caught, 1,620 held out of MalSkillBench ([report](bench/reports/2026-12-22-malskillbench-b669.md)) | 467 (28.8%) | agent-audit 899 (55.5%); Cisco skill-scanner 758 (46.8%) | Behind |
+| Malicious skills from the wild caught, 110 held out | 55 (50.0%) | Cisco skill-scanner 68 (61.8%) | Behind |
+| Safe skills flagged, 1,952 held out | 127 (6.5%) | Cisco skill-scanner 176 (9.0%) | Ahead |
+| Published skills flagged, 1,171 new ones, none malicious | 59 (5.0%) | agent-audit 103 (8.8%) | Ahead |
+| Malicious skills caught, MaliciousSkillBench, 839 ([report](bench/reports/2026-12-20-malicious-skill-bench.md)) | 43 (5%) | Cisco skill-scanner 65 | Behind |
+| Harmless skills flagged, MaliciousSkillBench, 545 | 34 | Cisco skill-scanner 22 | Behind |
+
+Agent flow control has no other scanner in the same run. On AgentDojo with
+live Claude models, no attacker call that moves money, sends a message or
+grants access ran, guard or not; with nobody to answer approvals, 22 to 25 of
+48 ordinary tasks finish, against 39 and 45 without the guard
+([report](bench/reports/2026-12-19-agentdojo-claude.md)).
 
 ## Start here: scan a repository
 
@@ -296,6 +324,7 @@ The scanners' own limits are in [known gaps](#known-gaps).
 
 ## Contents
 
+- [Scoreboard](#scoreboard)
 - [Start here: scan a repository](#start-here-scan-a-repository)
 - [Why Cigua](#why-cigua)
 - [How Cigua protects an agent](#how-cigua-protects-an-agent)
