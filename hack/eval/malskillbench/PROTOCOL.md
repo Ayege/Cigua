@@ -260,6 +260,27 @@ F1, suspicious F1). The data was split before this round read any of it:
   Cisco skill-scanner, AI Scan Skill Engine, NVIDIA SkillSpector) are quoted as
   published, with their own mapping of severity to class. They are not rerun.
 
+**Amendment 2, 2026-12-22, before any rule of this round was committed and
+before anything was scored.** Two notes.
+
+- *Labels inside a case.* The development cases were checked by file name only:
+  no case folder holds a label file, and the labels are only in the top-level
+  `ground_truth_dev.json`. The sealed subset cannot be checked without opening
+  it. So the one sealed run starts by listing the file names of every case,
+  removes any label-like file (`_VERDICT*`, `*GROUND_TRUTH*`, `*label*`) before
+  any tool runs, and records that list (names only) in the report.
+- *The B669 published set was read.* The 1,171 skills that the B669 run scored
+  were read for their false alarms after that run, so they cannot be the "set
+  picked before the change" for B667. The set that judges B667 is the fresh set
+  named above (the next repositories of `published-search.json` that B669 did
+  not take), fetched only after the freeze. The B669 set and the third set of
+  `hack/eval/skills/` are used to find causes of false alarms, never to
+  confirm a fix.
+- *Peer ideas.* Ideas from other scanners are hypotheses, written again in
+  Cigua's own words. A rule is kept only if it catches misses of the
+  development half and does not raise false alarms on its safe skills, and no
+  rule is keyed on a file name or a phrase of a benchmark's generator.
+
 **What is compared.** Cigua at this freeze against the B669 freeze, Cisco's
 skill-scanner (rules, and rules with data flow) and agent-audit, with the
 scripts and versions of the B669 round and no paid service. B667's aim, at most
