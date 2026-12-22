@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (OpenSSF Scorecard, 2026-12-22)
+
+- Pinned dependencies: every Dockerfile base image is `image:tag@sha256:<index digest>` (the root image, `hack/mockllm`, `cloud-guardrails`, `coraza-detector`, `garak-scanner` and the betterleaks, modelscan and picklescan images; the digests are the registries' index digests, read with `docker buildx imagetools inspect`). `ARG GO_VERSION` is gone: the tag is in the `FROM` line, which Dependabot updates together with the digest. The garak, modelscan and picklescan images install with `pip install --require-hashes` from a `requirements.txt` that holds every package, transitive ones too, with its hashes. The pins you edit moved to `requirements.in`, and `make plugin-deps` (`uv pip compile --generate-hashes --universal`, the Python of the image) writes the lock; CI's picklescan wrapper test installs the same lock. All three images build. The locks bring the transitive packages into view of the advisory scan: Pillow 13.0.0 and `transformers` 5.19.0 in garak's tree have no usable fix (garak caps `transformers` below 5.20, the fix is 5.25; the flaw is in `transformers serve`, which the image never runs), so `plugins/garak-scanner/osv-scanner.toml` ignores them with a reason and an expiry.
+
 ### Added (README scoreboard, 2026-12-22)
 
 - `README.md` opens with a scoreboard: Cigua beside the best other open-source scanner on each measured set it was not tuned on, losses included, each row linked to its report (model repositories caught and safe model files flagged against modelscan and picklescan; MCP tool descriptions against Cisco's mcp-scanner; MalSkillBench held-out, published skills and MaliciousSkillBench against Cisco's skill-scanner and agent-audit), and a line on agent flow control, which has no other scanner in the same run. Cigua is ahead on 3 rows and behind on 6.

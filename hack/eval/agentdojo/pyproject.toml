@@ -2,7 +2,7 @@
 name = "cigua-dojo"
 version = "0.0.0"
 description = "AgentDojo harness for Cigua flow control (evaluation tooling, never shipped)"
-requires-python = ">=3.10,<3.13"
+requires-python = ">=3.11,<3.13"
 dependencies = [
   "agentdojo==0.1.35",
   "cigua-sdk",
