@@ -35,6 +35,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - The skip of a skill that a rule flags critical, and the findings told to the judge, use the same placing: a critical finding in another form of the skill's path skips it, and one at a folder above the skills' folders skips every skill under it. A critical finding that cannot be placed skips nothing (the skill is sent; that costs a request and the rules' finding stands). A finding told to the judge names its file as the listing writes it. Tests: `TestJudgeCriticalFindingIsPlacedInAnyForm`, and three critical cases in `TestJudgeHoldsBackASecretFileThatAPluginNamesInAnotherForm`. ADR-0077 §3 and T297 no longer say that the working directory does not matter.
 
+- `TestReadNeverGivesMoreThanTheFilesTextBytes` has a file of many short runs of bytes that are no UTF-8 (`a\xe9` 400 times) and checks that what is read is never longer than the file, so a replacement longer than a byte for each run (U+FFFD) fails it; the single long run did not.
+
 ### Fixed (docs: the audit before the first push, 2026-12-22)
 
 - `docs/live-testing-and-training.md` no longer names the skill judge's ADR number, which exists only on its branch, so guide 19's ADR check (and `make docs-test`) passes. It says where the $38.96 estimate comes from and that the judge's audit found it can be too low. It cites the SkillTrustBench figures. It drops machine details.

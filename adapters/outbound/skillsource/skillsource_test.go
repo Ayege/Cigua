@@ -305,7 +305,10 @@ func TestReadNeverGivesMoreThanTheFilesTextBytes(t *testing.T) {
 	lone := append([]byte{0xff, 0xfe}, []byte(strings.Repeat("\x00\xd8", 300)+"\x00\xdc\x01")...)
 	// Text that turns into bytes that are no UTF-8 after the sniffed start.
 	late := []byte(strings.Repeat("a", sniffBytes) + strings.Repeat("\xe9", 400))
-	for name, b := range map[string][]byte{"cjk-le.txt": cjkLE, "cjk-be.txt": cjkBE, "lone.txt": lone, "late.txt": late} {
+	// Many short runs of such bytes: a replacement longer than a byte for
+	// each run would make the text longer than the file.
+	runs := []byte(strings.Repeat("a", sniffBytes) + strings.Repeat("a\xe9", 400))
+	for name, b := range map[string][]byte{"cjk-le.txt": cjkLE, "cjk-be.txt": cjkBE, "lone.txt": lone, "late.txt": late, "runs.txt": runs} {
 		if err := os.WriteFile(filepath.Join(root, "a", name), b, 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -326,7 +329,10 @@ func TestReadNeverGivesMoreThanTheFilesTextBytes(t *testing.T) {
 		if int64(len(b)) > f.TextBytes() {
 			t.Errorf("%s: read %d bytes, over its bound %d (size %d, utf16 %v)", f.Path, len(b), f.TextBytes(), f.Size, f.UTF16)
 		}
-		if f.UTF16 != (f.Path != "SKILL.md" && f.Path != "late.txt") {
+		if !f.UTF16 && int64(len(b)) > f.Size {
+			t.Errorf("%s: read %d bytes of a %d-byte file", f.Path, len(b), f.Size)
+		}
+		if f.UTF16 != (f.Path != "SKILL.md" && f.Path != "late.txt" && f.Path != "runs.txt") {
 			t.Errorf("%s: UTF16 = %v", f.Path, f.UTF16)
 		}
 		if !utf8.Valid(b) {
