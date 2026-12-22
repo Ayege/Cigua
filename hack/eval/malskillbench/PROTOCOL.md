@@ -218,6 +218,48 @@ python3 -I skills.py published published-search.json NEW2 --used ../skills/publi
     --used B669-NEW/repositories.tsv --seen OUT
 ```
 
+**Amendment 1, 2026-12-22, before any rule of this round was changed and
+before anything was scored.** The maintainer's goal is the top three of
+[SkillTrustBench](https://huggingface.co/datasets/cuhk-zhuque/SkillTrustBench)'s
+leaderboard ("v1.1 Three-Class", ranked by macro F1, then accuracy, malicious
+F1, suspicious F1). The data was split before this round read any of it:
+
+- **Development data.** The 4,964 cases of SkillTrustBench v1.0
+  (`benchmark_full_v1.0.zip`, SHA-256
+  `e1d8950ef01c3b24fa80e32101844abc8c5ab3a0a38525427e8b16f00a414ae4`) whose IDs
+  are not in the 556 of the leaderboard's v1.1 subset, with their v1.0 labels
+  (2,578 malicious, 909 suspicious, 1,477 normal). They join the development
+  half of MalSkillBench as data the rules may be written and tuned from. Their
+  licence (CC BY-NC-SA 4.0) forbids committing a case, a label or a file of
+  them: only IDs, hashes and scores are committed.
+- **Test data.** The 556 cases of the v1.1 subset (316 malicious, 74
+  suspicious, 166 normal; archive SHA-256
+  `077f4c1b24bcbf9192e05265ea85c31d15335e0386cea4733fb43f3e5774cea9`) are sealed.
+  This round does not open, list or read them. They are scored once, with the
+  frozen scanner, after the freeze and the second look at the held-out half.
+- **Metrics.** The scores are the leaderboard's: three-class macro F1, accuracy,
+  and the F1 of each class, with malicious recall. They are computed by the
+  dataset's own `tools/scanner_benchmark/evaluate_predictions.py` (SHA-256
+  `2ed77861eb0934d4d030dd9bc4e3a4e25e3144ecc1a55efce01f4ea0fac3c244`, from
+  dataset commit `ef338a55117c6039de7f408c24b3f05eedf0a6e3`; a script, not a
+  case) on a `predictions.jsonl` with one line per ID. `hack/eval/skilltrustbench/`
+  writes that file and computes the same numbers locally, and is tested against
+  the formulas of that script on made-up data.
+- **The three classes.** Cigua's report is mapped to normal, suspicious or
+  malicious by one rule, written from the development cases only and recorded
+  in `hack/eval/skilltrustbench/README.md` before the freeze: a finding of high
+  or critical severity makes a skill malicious; a defined set of medium and low
+  findings makes it suspicious; nothing makes it normal. The rule is not changed
+  after the freeze.
+- **What the report must say.** The same `family_id`s appear in the development
+  cases and in the 556, so tuning on the development cases transfers to the
+  subset more than it would to new families. The sealed score is a test on
+  skills made from families Cigua was tuned on, not on new families. It is
+  reported next to the MalSkillBench numbers and not as one of them.
+- **Not in the comparison.** The leaderboard rows of other tools (BraneMatrix,
+  Cisco skill-scanner, AI Scan Skill Engine, NVIDIA SkillSpector) are quoted as
+  published, with their own mapping of severity to class. They are not rerun.
+
 **What is compared.** Cigua at this freeze against the B669 freeze, Cisco's
 skill-scanner (rules, and rules with data flow) and agent-audit, with the
 scripts and versions of the B669 round and no paid service. B667's aim, at most
