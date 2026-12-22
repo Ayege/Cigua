@@ -98,8 +98,9 @@ API=http://127.0.0.1:18088
 post() { curl -s -H 'content-type: application/json' -H "authorization: Bearer $1" -X "${3:-POST}" -d "${4:-}" "$API$2"; }
 msg() { # agent session path direction body -> action
   python3 -c 'import json,sys; print(json.dumps({"agent":sys.argv[1],"session":sys.argv[2],"path":sys.argv[3],"direction":sys.argv[4],"body":sys.argv[5]}))' "$@" >"$WORK/req.json"
-  python3 -c 'import json,sys; print(json.load(sys.stdin)["action"])' \
-    <<<"$(curl -s -H 'content-type: application/json' -H 'authorization: Bearer apptok' --data-binary "@$WORK/req.json" "$API/v1/scan/message")"
+  local resp
+  resp=$(curl -s -H 'content-type: application/json' -H 'authorization: Bearer apptok' --data-binary "@$WORK/req.json" "$API/v1/scan/message") || return 1
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["action"])' <<<"$resp"
 }
 call() { echo "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}"; }
 A=spiffe://acme.dev/ns/support/sa/bot

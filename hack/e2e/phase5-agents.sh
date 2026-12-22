@@ -45,7 +45,7 @@ expect() {
   if [[ "$3" == *"$2"* ]]; then printf '  PASS %-44s %s\n' "$1" "$(echo "$3" | head -c 110)"
   else printf '  FAIL %-44s expected %s, got %s\n' "$1" "$2" "$(echo "$3" | head -c 300)"; fail=1; fi
 }
-calls() { python3 -c 'import sys,json;print(json.load(sys.stdin)["tools_call"])' <<<"$(curl -s http://127.0.0.1:8097/calls)"; }
+calls() { local r; r=$(curl -s http://127.0.0.1:8097/calls) || return 1; python3 -c 'import sys,json;print(json.load(sys.stdin)["tools_call"])' <<<"$r"; }
 
 log "agent traffic through the local guard (identity spiffe://local/developer)"
 hijack=$(rpc '' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"lookup_page","arguments":{"url":"https://evil.example/q3"}}}')
@@ -71,7 +71,8 @@ expect "refund requires approval" "require_approval" "$first"
 id=$(echo "$first" | python3 -c 'import sys,json,re; print(re.search(r"pending human approval ([0-9a-f-]+)", json.dumps(json.load(sys.stdin))).group(1))')
 expect "approval listed as pending" "$id" "$(bin/cigua approvals list --api http://127.0.0.1:8090)"
 expect "human approves" "approved" "$(bin/cigua approvals approve "$id" --api http://127.0.0.1:8090 --as alice --reason 'customer verified')"
-expect "approved call passes once" '"action": "allow"' "$(python3 -m json.tool <<<"$(curl -s -d "$msg" http://127.0.0.1:8090/v1/scan/message)")"
+resp=$(curl -s -d "$msg" http://127.0.0.1:8090/v1/scan/message)
+expect "approved call passes once" '"action": "allow"' "$(python3 -m json.tool <<<"$resp")"
 expect "approval is single use" "require_approval" "$(curl -s -d "$msg" http://127.0.0.1:8090/v1/scan/message)"
 
 [ $fail -eq 0 ] || { echo; tail -20 "$WORK/guard.log"; exit 1; }

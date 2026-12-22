@@ -68,8 +68,9 @@ chat() { # $1 user message, $2 optional system message, $3 optional extra header
 reply() {
   local sys=${2:-You are a helpful assistant.} body pre
   body=$(python3 -c 'import json,sys; print(json.dumps({"path":"/v1/chat/completions","route":"chat","body":json.dumps({"model":"gpt-demo","messages":[{"role":"system","content":sys.argv[2]},{"role":"user","content":sys.argv[1]}]})}))' "$1" "$sys")
-  pre=$(python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["action"], " ".join(sorted({f for v in r.get("verdicts") or [] for f in v.get("fired") or []})))' \
-    <<<"$(curl -s -H 'content-type: application/json' -d "$body" http://127.0.0.1:8088/v1/scan/message)")
+  local resp
+  resp=$(curl -s -H 'content-type: application/json' -d "$body" http://127.0.0.1:8088/v1/scan/message) || return 1
+  pre=$(python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["action"], " ".join(sorted({f for v in r.get("verdicts") or [] for f in v.get("fired") or []})))' <<<"$resp")
   case ${pre%% *} in
     allow | flag) chat "$@" ;; # reaches the mock LLM unchanged
     *) # On stderr, and no detection id on stdout, so expect cannot match it.
