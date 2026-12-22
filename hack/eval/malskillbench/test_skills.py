@@ -147,6 +147,19 @@ class Answers(unittest.TestCase):
                  {"full_name": "D/Four"}, {"full_name": "e/five"}]
         self.assertEqual([i["full_name"] for i in skills.candidates(items, {"d/four"})], ["A/one", "e/five"])
 
+    def test_used_repositories_come_from_several_lists_and_a_run_counts_only_what_it_took(self):
+        with tempfile.TemporaryDirectory() as d:
+            first = os.path.join(d, "published.tsv")
+            with open(first, "w", encoding="utf-8") as f:
+                print("set\trepo\tcommit", "first\tA/One\tabc", sep="\n", file=f)
+            run = os.path.join(d, "repositories.tsv")
+            with open(run, "w", encoding="utf-8") as f:
+                print("repo\tstars\tcommit\tskills\toutcome", "b/two\t5\tx\t3\ttaken", "c/three\t4\t\t0\tnot fetched",
+                      "d/four\t3\tx\t0\tno skill", sep="\n", file=f)
+            self.assertEqual(skills.used_repos([first]), {"a/one"})
+            self.assertEqual(skills.used_repos([first, run]), {"a/one", "b/two"})
+            self.assertEqual(skills.used_repos([]), set())
+
     def test_skill_text_ignores_case_and_spacing(self):
         self.assertEqual(skills.text_key(b"Run  THIS\n now"), skills.text_key(b"run this now"))
         self.assertNotEqual(skills.text_key(b"run this"), skills.text_key(b"run that"))

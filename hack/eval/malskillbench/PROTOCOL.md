@@ -166,6 +166,69 @@ harmless, because their makers publish them. Skills with the same files count
 once. A skill whose `SKILL.md` is the text of a MalSkillBench skill, ignoring
 case and spacing, is counted apart.
 
+## Fix round 2: code behaviours, B683 and B667, measured on a second look
+
+Written on 2026-12-22 after the B669 freeze above was scored on the held-out
+half, before any rule is changed for this round and before the new set below
+is fetched. The B669 result was this: on the held-out half Cigua caught 28.8%
+of generated malicious skills (Cisco 46.8%, agent-audit 55.5%) and flagged
+6.5% of safe skills (Cisco 9.0%). It was level with Cisco on prompt injection
+in prose (26% against 27%) and behind where the harm is in code: the code
+vector 33% against 58%, mixed 24% against 63%, and by behaviour privilege
+escalation 12%, ransomware 16%, malware delivery 42%, persistence 40%, mining
+49%, exfiltration 29%, remote code execution 55%, reverse shell 49%. The
+maintainer chose the order of this round: code behaviours, the spellings of
+B683, then the false alarms of B667.
+
+**How the rules are written.** From the development half only: the names its
+tables print and those skills' files. No held-out skill is read one by one;
+the per-skill rows of the held-out half are not opened. False alarms are
+tuned on the safe skills of the development half and on the third published
+set of `hack/eval/skills/`, never on the new set below.
+
+**The freeze.** When the round is done, the scanner is frozen as in the B669
+note: a commit, and a SHA-256 of the skill check's rules (`rules/*.go` without
+tests, sorted by name and joined), written here in a dated note. Nothing in
+the rules changes after it. Then the held-out half is scored a second time,
+with the same scripts and counting rules, beside the B669 freeze (`9d45fe09`,
+rules SHA-256 `f6d54480...`), Cisco's skill-scanner in both modes and
+agent-audit, on the same skills, with Wilson 95% intervals and an exact
+McNemar test of the new Cigua against each of the others. The report says
+plainly that **this half was scored once before, at the B669 freeze, and that
+its totals (and its tables by vector and behaviour) were seen** when this
+round was planned. The second score is therefore a weaker test than the first,
+not a number on unseen skills. It is reported as that, beside the first.
+
+**The new set of published skills.** The false alarms are measured on skills
+that no scanner or rule has seen. The set is picked now, by rule: in the order
+of `published-search.json`, the repositories that meet the rule of the B669
+set above (not a fork, not archived, not in `hack/eval/skills/published.tsv`,
+a `SKILL.md` on the default branch) and that the B669 round did not take (the
+repositories its `repositories.tsv` marks `taken`), up to 40. If fewer than 40
+remain, the report says how many; the search is not widened and nothing is
+added from elsewhere. On 2026-12-22 the repository listing of GitHub shows 86
+repositories that meet the rule, so about 46 are left after the B669 set and
+the first 40 of them are taken. The skills are taken as in the B669 set (at
+most 100 a repository, a skill being the directory of a `SKILL.md`, the
+checkout at the commit of the default branch, links as plain files). The set is
+fetched only after the freeze:
+
+```sh
+python3 -I skills.py published published-search.json NEW2 --used ../skills/published.tsv \
+    --used B669-NEW/repositories.tsv --seen OUT
+```
+
+**What is compared.** Cigua at this freeze against the B669 freeze, Cisco's
+skill-scanner (rules, and rules with data flow) and agent-audit, with the
+scripts and versions of the B669 round and no paid service. B667's aim, at most
+1 in 100 published skills at the gate, is judged on the new set, with the
+Wilson interval, and every skill Cigua flags is read and its reason given.
+The development half is scored before and after as a tuned number.
+
+**Amendments.** More scanners as comparison columns, or another test set, may
+be added by a dated note in this section, committed before the freeze and
+before anything is scored. A later change of that kind is not allowed.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy

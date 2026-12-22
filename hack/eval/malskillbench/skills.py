@@ -7,7 +7,7 @@
     python3 -I skills.py score ... --reuse OLD.raw.jsonl                   # keep the runs saved there
     python3 -I skills.py join FIRST.tsv LATER.tsv > TABLE                 # LATER's Cigua as the column cigua-later
     python3 -I skills.py tables TABLE
-    python3 -I skills.py published SEARCH.json OUT --used PUBLISHED.tsv --seen MSB-OUT   # the new set of PROTOCOL.md
+    python3 -I skills.py published SEARCH.json OUT --used PUBLISHED.tsv [--used EARLIER/repositories.tsv] --seen MSB-OUT   # the new set of PROTOCOL.md
 
 fetch checks out the benchmark's skills at the pinned commit, with links kept as
 plain files, and copies each skill alone into OUT/skills/BATCH/ROW/NAME.
@@ -187,10 +187,21 @@ def pick(dirs: dict[str, int]) -> list[str]:
     return sorted(ok, key=lambda d: hashlib.sha256(d.encode()).hexdigest())[:PER_REPO]
 
 
-def published(search: str, out: str, used_file: str, seen_out: str) -> None:
+def used_repos(files: list[str]) -> set[str]:
+    """The repositories listed in the files, lower case. A `repositories.tsv` (the record of a run of this script)
+    lists the ones it tried: only those it took are used. Any other file lists used ones only."""
+    used = set()
+    for path in files:
+        for r in read(path):
+            if r.get("outcome", "taken") == "taken":
+                used.add(r["repo"].lower())
+    return used
+
+
+def published(search: str, out: str, used_files: list[str], seen_out: str) -> None:
     with open(search, encoding="utf-8") as f:
         items = json.load(f)["items"]
-    used = {r["repo"].lower() for r in read(used_file)}
+    used = used_repos(used_files)
     seen = set()
     for root, _, files in os.walk(os.path.join(seen_out, "skills")):
         if "SKILL.md" in files:
@@ -459,7 +470,8 @@ def main() -> int:
         ap = argparse.ArgumentParser()
         ap.add_argument("search")
         ap.add_argument("out")
-        ap.add_argument("--used", required=True)
+        ap.add_argument("--used", required=True, action="append",
+                        help="a list of repositories left out; repeat it for each earlier list")
         ap.add_argument("--seen", required=True)
         a = ap.parse_args(sys.argv[2:])
         published(a.search, a.out, a.used, a.seen)
