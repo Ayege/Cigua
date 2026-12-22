@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog: outside benchmarks as a goal, 2026-12-22)
+
+- `docs/backlog.md`: goal 4 and the launch goals now include entering Cigua in outside benchmarks once it has improved significantly on them (SkillTrustBench, buried-injections, Bastion Soft's prompt-injection leaderboard, a later round of an independent AI-firewall test), with a proposed bar for each; every entry is the maintainer's decision and waits on the public repository. The focus section notes the one exception to "kept working, not grown": the runtime guard is measured by the new guard suite, and the gaps it finds are worked.
+
 ### Fixed (docs: the audit before the first push, 2026-12-22)
 
 - `docs/live-testing-and-training.md` no longer names the skill judge's ADR number, which exists only on its branch, so guide 19's ADR check (and `make docs-test`) passes. It says where the $38.96 estimate comes from and that the judge's audit found it can be too low. It cites the SkillTrustBench figures. It drops machine details.

@@ -13,7 +13,7 @@ work that reaches them; this table says which.
 | **1. The v0.1 scanner claims are measurable** | Fewer false alarms on new safe files, the skill-script risks that are known caught, and every file a scan could not read named | B681 (done 2026-12-22: in the fourth round the TorchScript source and the three names no longer flag, 17 fewer false alarms and none new), B685, B686, B682 (a fifth set of model files, picked before the fixes); B669 (done 2026-12-22: scored once on the MalSkillBench held-out half, 28.8% of generated attacks caught against 17.3% before and 46.8% for Cisco), B684, B683, B667 (the held-out half again, published skills, SkillTrustBench); B673 (done 2026-12-22: CG-SC-011 names the files no scanner reads); the v0.1 item "At most 1 in 100 safe files" | Nothing outside the project |
 | **2. Flow control is proven** | Unauthorized calls a model makes are stopped while legitimate tasks still finish, on live models | The evaluation track (local runs, then one rented GPU, then the test split); "Live models"; B643, B644 | A second reviewer before the test split; renting the GPU |
 | **3. The integrated path runs on a real cluster** | Envoy ext_proc, the information-flow state and tool enforcement end to end on kind, then a cloud cluster | B301, B529, B239, B289, B290 and the other rows that wait on a cluster or Docker | Docker with enough memory on the maintainer's machine |
-| **4. It is easy to adopt and to reproduce** | A clean install, a clear policy setup, published results, people outside the project who use it and rerun a table | The v0.1 items: the clean-machine install test, the Action from another repository, the public repository and the tag; "Reproduced by someone else" | The decision to make the repository public (B287) |
+| **4. It is easy to adopt and to reproduce** | A clean install, a clear policy setup, published results, people outside the project who use it and rerun a table, and Cigua entered in outside benchmarks once it has improved significantly on them | The v0.1 items: the clean-machine install test, the Action from another repository, the public repository and the tag; "Reproduced by someone else"; the launch goal "Outside benchmarks" below | The decision to make the repository public (B287); each submission is the maintainer's |
 
 ## Focus: four areas (2026-12-19)
 
@@ -35,7 +35,11 @@ its area. Medium and low rows there wait, and no new feature starts.
 
 **What is kept working, not grown:** the gateway, the runtime detectors and
 the prompt-injection model, red teaming, the console, compliance, vendor
-integrations and cloud posture. They get security fixes and dependency
+integrations and cloud posture. One exception since 2026-12-22, at the
+maintainer's request: the runtime guard is measured by a suite of 32 scenarios
+(`hack/eval/guard-suite/`, on its branch) beside LLM Guard, NeMo Guardrails and
+LlamaFirewall, and on two published prompt-injection benchmarks; the gaps that
+suite finds are worked, toward the launch goal "Outside benchmarks". They get security fixes and dependency
 updates, and their tests stay in CI. Cigua connects to the tools that lead
 there and does not compete with them.
 
@@ -236,6 +240,25 @@ alone)
   one posture rule, one alert channel), labelled `good first issue`, with the
   file to start in and the test to copy.
 - [ ] A second maintainer, ideally from a project Cigua wraps (B287).
+- [ ] **Outside benchmarks** (maintainer, 2026-12-22): once Cigua has improved
+  significantly on a benchmark, enter it there. The maintainer decides each
+  entry: it goes out in their name, and the repository must be public first.
+  *Proposed* bar: a gain over Cigua's own first frozen score on held-out cases
+  that exact McNemar finds significant (p < 0.05), and a result at least that of
+  the best open-source entry on the benchmark's own metric.
+  - SkillTrustBench (Tencent): the top three, macro F1 above 0.576 (third) or
+    0.614 (second) on the sealed set, scored once.
+  - buried-injections (indirect injection in AgentDojo tool output, entered by
+    pull request): more of the 629 attacks caught than the best entry with at
+    most 2 of 97 false alarms (jailbreak-detector-large, 319), on the default
+    wrapper and on average over the six others.
+  - Bastion Soft's prompt-injection leaderboard (Hugging Face classifiers,
+    vendor-run): only if Cigua's detector fits its harness; false alarms on real
+    traffic at most 5% and indirect F1 above every open-source entry.
+  - A later round of an independent lab's AI-firewall test (invited vendors,
+    products generally available): the guard suite's held-out score at least
+    the best open-source peer's in each of its four groups, and no more false
+    alarms.
 
 **The release after v0.1: flow control proven, and an inventory that can be
 trusted.** They touch different code, so they can be worked side by side.
