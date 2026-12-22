@@ -1,9 +1,14 @@
-"""Tests of generate.py on made-up records: no network, and no package is installed or imported."""
+"""Tests of generate.py on made-up records and made-up package trees: no network, and no package is installed, imported
+or run (the reader reads the files of a tree as text)."""
 
+import json
 import os
+import shutil
 import sys
 import tempfile
+import textwrap
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import generate  # noqa: E402
@@ -11,8 +16,13 @@ import generate  # noqa: E402
 SCANNER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "plugins", "pickle-scanner", "scanner.py")
 
 
-def cls(module, name, params=(), hooks=None):
-    return {"kind": "class", "module": module, "name": name, "params": list(params), "hooks": hooks or {}}
+def cls(module, name, params=(), hooks=None, load=None, unread=None):
+    """A record of a class as the probe gives it (hooks with their source) and the reader fills in (load, unread)."""
+    rec = {"kind": "class", "module": module, "name": name, "params": list(params), "hooks": hooks or {},
+           "load": {} if load is None else load}
+    if unread:
+        rec["unread"] = unread
+    return rec
 
 
 def helper(module, of, class_module="same"):
@@ -99,10 +109,26 @@ class JudgeTest(unittest.TestCase):
 class MergeTest(unittest.TestCase):
     def test_a_name_that_one_release_excludes_is_excluded(self):
         kept, left = generate.merge("sklearn", {
-            "1": [cls("sklearn.m", "A"), cls("sklearn.m", "B", ["func"]), cls("sklearn.m", "Nested.Inner")],
-            "2": [cls("sklearn.m", "A"), cls("sklearn.m", "B"), cls("sklearn.m", "C")]})
+            "1": [cls("sklearn.m", "A"), cls("sklearn.m", "B", ["func"]), cls("sklearn.m", "Nested.Inner"),
+                  cls("sklearn.m", "D", unread="compiled, and the release has no source of it")],
+            "2": [cls("sklearn.m", "A"), cls("sklearn.m", "B"), cls("sklearn.m", "C"), cls("sklearn.m", "D")]})
         self.assertEqual(kept, ["sklearn.m.A", "sklearn.m.C", "sklearn.m.Nested.Inner"])
-        self.assertEqual(list(left), ["sklearn.m.B"])
+        self.assertEqual(list(left), ["sklearn.m.B", "sklearn.m.D"])
+
+    def test_a_helper_goes_with_its_class(self):
+        # `__pyx_unpickle_X` makes an X with `X.__new__(X)`, which runs its `__cinit__`
+        kept, left = generate.merge("sklearn", {"1": [cls("sklearn.m", "X", load={"__cinit__": ["builtins.open"]}),
+                                                      helper("sklearn.m", "X"), cls("sklearn.m", "Y"), helper("sklearn.m", "Y")]})
+        self.assertEqual(kept, ["sklearn.m.Y", "sklearn.m.__pyx_unpickle_Y"])
+        self.assertIn("its class is left out", left["sklearn.m.__pyx_unpickle_X"])
+
+    def test_a_class_whose_load_reaches_the_screen_or_was_not_read_is_left_out(self):
+        self.assertIn("__init__ reaches builtins.open", generate.judge("sklearn", cls("sklearn.m", "C", load={"__init__": ["builtins.open"]})))
+        self.assertIn("not read", generate.judge("sklearn", cls("sklearn.m", "C", unread="its base x is not read")))
+        rec = cls("sklearn.m", "C")
+        del rec["load"]  # a record the reader never filled in
+        self.assertIn("not read", generate.judge("sklearn", rec))
+        self.assertEqual(generate.judge("sklearn", cls("sklearn.m", "C", load={"__init__": [], "__setstate__": []})), "")
 
 
 def fn(module, name, **kw):
@@ -184,34 +210,375 @@ class BlockTest(unittest.TestCase):
         exec(block[block.index("SAFE_CLASSES"):block.index(generate.END)], namespace)  # a made-up assignment of names
         self.assertEqual(sorted(namespace["SAFE_CLASSES"]), names)
 
-    def test_check_finds_a_name_added_by_hand(self):
-        block = generate.render({"sklearn": ["1"]}, {"sklearn": ["sklearn.b.B"]})
-        self.assertEqual(generate.check(self.write(block)), [])
-        self.assertTrue(generate.check(self.write(block.replace("    sklearn.b.B\n", "    sklearn.b.B\n    sklearn.b.C\n"))))
-        self.assertTrue(generate.check(self.write(block.replace("    sklearn.b.B\n", "    sklearn.b.B\n    sklearn.b\n"))))
-        self.assertTrue(generate.check(self.write("x = 1\n")))
-        self.assertEqual(generate.check(self.write(block, functions=False)), ["no generated block of functions"])
-
-    def test_check_finds_a_function_added_by_hand(self):
-        block = generate.render({"sklearn": ["1"]}, {"sklearn": ["sklearn.b.B"]})
-        self.assertEqual(generate.check(self.write(block)), [])
-        text = self.FUNCTIONS
-        for bad in (text.replace("    numpy.mean\n", "    numpy.mean\n    numpy.median\n"),  # a name the table does not hold
-                    text.replace("    numpy.mean\n", ""),  # a name removed: the hash
-                    text.replace("    sklearn.neighbors._kd_tree.newObj\n", "    sklearn.neighbors._kd_tree.newObj\n    numpy.mean\n"),
-                    text.replace("numpy.mean", "numpy.Mean")):
-            path = self.write(block, functions=False)
-            with open(path, "a", encoding="utf-8") as f:
-                f.write(bad)
-            self.assertTrue(generate.check(path), bad)
-        path = self.write(block, functions=False)  # a function moved from named to called
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(text.replace("    numpy.mean\n", "").replace('""".split())\nNEWOBJ', '""".split())\nNEWOBJ').replace(
-                "    sklearn.neighbors._kd_tree.newObj\n", "    sklearn.neighbors._kd_tree.newObj\n    numpy.mean\n"))
-        self.assertTrue(generate.check(path))
-
     def test_the_block_of_the_scanner_is_the_one_that_was_generated(self):
         self.assertEqual(generate.check(SCANNER), [])
+
+
+SMALL = {"sklearn": {"dist": "scikit-learn", "python": "3.12", "env": {}, "versions": ["1.0.0", "1.1.0"]},
+         "keras": {"dist": "keras", "python": "3.12", "env": {}, "versions": ["3.0.0"]}}
+SCANNER_TEXT = ('SAFE_EXACT = {"collections.OrderedDict", "tensorflow.python.keras.metrics.Mean"}\n'
+                + generate.BEGIN + "\n" + generate.END + "\n" + generate.FUNCTIONS_BEGIN + "\n" + generate.FUNCTIONS_END + "\n"
+                + '_CLASS_PACKAGES = ("torch.nn.", "pandas.core.")\n')
+
+
+class CheckTest(unittest.TestCase):
+    """check() on a scanner and records made here, with two made-up releases of scikit-learn and one of Keras."""
+
+    def setUp(self):
+        patch = mock.patch.object(generate, "RELEASES", SMALL)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.records = os.path.join(self.dir, "records")
+        read = {"sklearn": {"1.0.0": [cls("sklearn.b", "B"), cls("sklearn.b", "Out", load={"__init__": ["os.listdir"]}),
+                                      fn("numpy", "mean")],
+                            "1.1.0": [cls("sklearn.b", "B"), fn("numpy", "mean")]},
+                "keras": {"3.0.0": [cls("keras.src.metrics.m", "K")]}}
+        wheels = {p: {v: {"wheel": f"{p}-{v} py3-none-any"} for v in spec["versions"]} for p, spec in SMALL.items()}
+        generate.write_records(self.records, read, wheels)
+        self.scanner = os.path.join(self.dir, "scanner.py")
+        with open(self.scanner, "w", encoding="utf-8") as f:
+            f.write(SCANNER_TEXT)
+        generate.write_blocks(self.scanner, self.records)
+        with open(self.scanner, encoding="utf-8") as f:
+            self.text = f.read()
+
+    def problems(self, text=None, records=None):
+        with open(self.scanner, "w", encoding="utf-8") as f:
+            f.write(self.text if text is None else text)
+        return generate.check(self.scanner, records or self.records)
+
+    def test_what_the_records_make_passes_and_is_made_again_byte_for_byte(self):
+        self.assertEqual(self.problems(), [])
+        self.assertIn("    sklearn.b.B\n", self.text)
+        self.assertNotIn("sklearn.b.Out", self.text)
+        before = self.text
+        generate.write_blocks(self.scanner, self.records)
+        with open(self.scanner, encoding="utf-8") as f:
+            self.assertEqual(f.read(), before)
+        with open(os.path.join(self.records, "sklearn-left-out.tsv"), encoding="utf-8") as f:
+            self.assertIn("sklearn.b.Out\t__init__ reaches os.listdir\n", f.read())
+
+    def test_a_name_added_or_removed_by_hand(self):
+        for bad in (self.text.replace("    sklearn.b.B\n", "    sklearn.b.B\n    sklearn.b.C\n"),
+                    self.text.replace("    sklearn.b.B\n", "    sklearn.b.B\n    sklearn.b\n"),
+                    self.text.replace("    sklearn.b.B\n", ""),
+                    self.text.replace("    numpy.mean\n", "    numpy.mean\n    numpy.median\n")):
+            self.assertTrue(self.problems(bad))
+        self.assertTrue(self.problems("x = 1\n"))
+
+    def test_the_count_and_the_releases_of_a_header(self):
+        count = self.text.replace("# 2 names, SHA-256", "# 3 names, SHA-256")
+        self.assertNotEqual(count, self.text)
+        self.assertIn("the header counts 3 names, the block holds 2", self.problems(count))
+        versions = self.text.replace("#   scikit-learn 1.0.0, 1.1.0\n#   keras", "#   scikit-learn 1.1.0\n#   keras")
+        self.assertNotEqual(versions, self.text)
+        self.assertTrue(any("releases" in p for p in self.problems(versions)))
+        with mock.patch.object(generate, "RELEASES", {**SMALL, "sklearn": {**SMALL["sklearn"], "versions": ["1.0.0", "1.2.0"]}}):
+            self.assertTrue(self.problems())
+        functions = self.text.replace("# 1 names (1 named, 0 called)", "# 2 names (2 named, 0 called)")
+        self.assertNotEqual(functions, self.text)
+        self.assertIn("the header of the functions counts other names than the block holds", self.problems(functions))
+
+    def test_records_that_are_not_the_ones_hashed(self):
+        path = os.path.join(self.records, "keras.jsonl")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({**cls("keras.src.metrics.m", "Extra"), "releases": ["3.0.0"]}) + "\n")
+        found = self.problems()
+        self.assertTrue(any("the records hash to" in p for p in found), found)
+        self.assertIn("the block of classes is not the one the records make", found)
+        self.assertTrue(self.problems(records=os.path.join(self.dir, "nowhere")))
+
+    def test_a_left_out_table_changed_by_hand(self):
+        with open(os.path.join(self.records, "sklearn-left-out.tsv"), "w", encoding="utf-8") as f:
+            f.write("")
+        self.assertIn("sklearn-left-out.tsv is not the table the records make", self.problems())
+
+    def test_a_binding_after_the_block_or_a_hand_written_name_of_the_packages(self):
+        for extra in ("SAFE_CLASSES = SAFE_CLASSES | {'sklearn.x.Y'}\n", "SAFE_CLASSES |= {'sklearn.x.Y'}\n",
+                      "SAFE_CLASSES = frozenset()\n", "NEWOBJ_FUNCTIONS = frozenset({'os.system'})\n",
+                      "def f():\n    global SAFE_FUNCTIONS\n", "SAFE_EXACT.add('sklearn.x.Y')\n",
+                      "SAFE_EXACT.update({'keras.src.x.Y'})\n", "SAFE_EXACT = {'keras.src.x.Y'}\n",
+                      "SAFE_EXACT |= {'_loss.Z'}\n", "_CLASS_PACKAGES = ('sklearn.',)\n", "from x import SAFE_CLASSES\n",
+                      "for SAFE_CLASSES in []:\n    pass\n", "SAFE_CLASSES.__init__()\n"):
+            with self.subTest(extra):
+                self.assertTrue(self.problems(self.text + extra))
+        # a name of another package by hand, a reading of the set, or the word in a string, is no objection
+        for fine in ("SAFE_EXACT.add('tensorflow.python.keras.metrics.Mean')\n", "x = 'sklearn.b.B' in SAFE_CLASSES\n",
+                     "y = 'SAFE_CLASSES = frozenset()'\n"):
+            with self.subTest(fine):
+                self.assertEqual(self.problems(self.text + fine), [])
+
+
+def tree(files, cleanup=None):
+    """A made-up package tree under a new directory: {relative path: text}. Returns the package directory."""
+    top = tempfile.mkdtemp()
+    if cleanup:
+        cleanup(shutil.rmtree, top, True)
+    for rel, text in files.items():
+        path = os.path.join(top, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(textwrap.dedent(text))
+    return os.path.join(top, "sklearn")
+
+
+class ScreenTest(unittest.TestCase):
+    """What a load runs of a class, read in the source of a made-up release (never imported)."""
+
+    ROOT = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ROOT = tree(cleanup=cls.addClassCleanup, files={
+            "sklearn/__init__.py": "",
+            "sklearn/a.py": '''
+                import os
+                import socket
+                import threading
+                from pathlib import Path
+                from multiprocessing.pool import ThreadPool
+                import joblib
+                import numpy as np
+                from .b import Channel, helper
+                from . import b
+
+
+                def _walk_dir(path):
+                    return [os.path.join(path, f) for f in os.listdir(path)]
+
+
+                class Opener:
+                    def __init__(self, path):
+                        self._file = open(path, "wb")
+
+
+                class OpensLater(Opener):
+                    pass
+
+
+                class Starter:
+                    def __init__(self, target):
+                        self._t = threading.Thread(target=target)
+                        self._t.start()
+
+
+                class Pool:
+                    def __init__(self):
+                        self.pool = ThreadPool(4)
+
+
+                class Sock:
+                    def __init__(self, host):
+                        self.s = socket.socket()
+                        self.s.connect((host, 80))
+
+
+                class Plain:
+                    """Opens nothing: the word open, a docstring and a comment (# os.system) are no call."""
+
+                    def __init__(self, a, b=None, *, c=3):
+                        self.a = a
+                        self.b = b
+                        self.c = [c, len(str(a))]
+                        self.d = np.zeros(3)
+
+                    def __setstate__(self, state):
+                        self.__dict__.update(state)
+
+                    def save(self, path):  # not run by a load
+                        with open(path, "w") as f:
+                            f.write("x")
+
+
+                class Lister:
+                    def __init__(self, directory):
+                        self.files = _walk_dir(directory)
+
+
+                class Mkdir:
+                    def __init__(self, p):
+                        Path(p).mkdir(parents=True)
+
+
+                class Monitor:
+                    def __setstate__(self, state):
+                        self.__dict__.update(state)
+                        self._channel = Channel(self._log.append)
+
+
+                class ByModule:
+                    def __init__(self):
+                        self.x = b.helper()
+
+
+                class Backend:
+                    def __init__(self, name):
+                        joblib.parallel_backend(name)
+
+
+                class Env:
+                    def __init__(self, v):
+                        os.environ["X"] = v
+
+
+                class Global:
+                    def __init__(self):
+                        global _STATE
+                        _STATE = 1
+
+
+                class Patches:
+                    def __init__(self):
+                        np.load = None
+
+
+                class Thready(threading.Thread):
+                    pass
+
+
+                class Dict(dict):
+                    def __setitem__(self, k, v):
+                        os.remove(v)
+
+
+                class Gets:
+                    def __getattr__(self, name):
+                        return __import__(name)
+
+
+                class Dies:
+                    def __del__(self):
+                        os.unlink(self.path)
+
+
+                class Escapes:
+                    def __init__(self):
+                        from .... import outside
+                        outside.run()
+
+
+                class Annotated:
+                    def __init__(self, x: "Opener" = None, y: Opener = None):
+                        self.x = x
+            ''',
+            "sklearn/b.py": '''
+                from multiprocessing.connection import Listener
+
+
+                def open_listener(consumer):
+                    return Listener(("localhost", 0))
+
+
+                def helper():
+                    import subprocess
+                    return subprocess.check_output(["true"])
+
+
+                class Channel:
+                    def __init__(self, consumer):
+                        self._address = open_listener(consumer)
+            ''',
+            "sklearn/c.pyx": '''
+                from libc.stdio cimport fopen
+                from libc.stdlib cimport malloc
+
+                cdef class Fine:
+                    cdef int n
+
+                    def __cinit__(self, int n):
+                        self.n = n
+                        self.data = malloc(n)
+
+                    def __reduce__(self):
+                        return (Fine, (self.n,))
+
+
+                cdef class Bad:
+                    def __cinit__(self, path):
+                        self.f = fopen(path, "w")
+
+
+                class Wrapper(Fine):
+                    pass
+            ''',
+            "sklearn/t.pyx.tp": '''
+                {{py:
+                suffixes = ['64', '32']
+                }}
+                {{for name_suffix in suffixes}}
+                cdef class Tmpl{{name_suffix}}:
+                    def __init__(self):
+                        self.x = 0
+
+                {{endfor}}
+            ''',
+            "sklearn/d.cpython-312-darwin.so": "",
+        })
+
+    def screen(self, module, name):
+        return generate.Source("sklearn", self.ROOT).screen(module, name)
+
+    def test_a_class_that_only_stores_attributes_is_kept(self):
+        for module, name in (("sklearn.a", "Plain"), ("sklearn.a", "Annotated"), ("sklearn.c", "Fine"),
+                             ("sklearn.c", "Wrapper"), ("sklearn.t", "Tmpl64"), ("sklearn.t", "Tmpl32")):
+            with self.subTest(name):
+                load, why = self.screen(module, name)
+                self.assertEqual(why, "")
+                self.assertTrue(load, name)  # something was read
+                self.assertEqual({m: h for m, h in load.items() if h}, {})
+
+    def test_a_class_that_opens_a_file_starts_a_thread_or_opens_a_socket_is_left_out(self):
+        for name, method, hit in (("Opener", "__init__", "builtins.open"), ("OpensLater", "__init__", "builtins.open"),
+                                  ("Starter", "__init__", "threading.Thread"),
+                                  ("Pool", "__init__", "multiprocessing.pool.ThreadPool"),
+                                  ("Sock", "__init__", "socket.socket"), ("Lister", "__init__", "os.listdir"),
+                                  ("Mkdir", "__init__", ".mkdir"),
+                                  ("Monitor", "__setstate__", "multiprocessing.connection.Listener"),
+                                  ("ByModule", "__init__", "subprocess.check_output"),
+                                  ("Backend", "__init__", "joblib.parallel_backend"), ("Env", "__init__", "<environ>"),
+                                  ("Global", "__init__", "<global>"), ("Patches", "__init__", "<module-attr>"),
+                                  ("Dict", "__setitem__", "os.remove"), ("Gets", "__getattr__", "builtins.__import__"),
+                                  ("Dies", "__del__", "os.unlink")):
+            with self.subTest(name):
+                load, why = self.screen("sklearn.a", name)
+                self.assertEqual(why, "")
+                self.assertIn(hit, load[method])
+                self.assertIn(f"{method} reaches", generate.judge("sklearn", {**cls("sklearn.a", name), "load": load}))
+        load, why = self.screen("sklearn.c", "Bad")
+        self.assertIn("libc.stdio.fopen", load["__cinit__"])
+
+    def test_what_cannot_be_read_leaves_the_class_out(self):
+        for module, name, reason in (("sklearn.d", "Compiled", "compiled"), ("sklearn.a", "Thready", "threading.Thread"),
+                                     ("sklearn.a", "NoSuchClass", "no definition"), ("sklearn.nowhere", "X", "no source"),
+                                     ("sklearn.a", "Escapes", "not in the source")):
+            with self.subTest(name):
+                load, why = self.screen(module, name)
+                self.assertIn(reason, why)
+                self.assertIn("not read", generate.judge("sklearn", {**cls(module, name), "load": load, "unread": why}))
+
+    def test_read_release_records_names_only(self):
+        rec = cls("sklearn.a", "Opener", ["path"], {"__new__": hook("def __new__(cls): return object.__new__(cls)", "sklearn.a")})
+        del rec["load"]
+        out = generate.read_release("sklearn", self.ROOT, [rec, cls("sklearn.tests.t", "T"), helper("sklearn.c", "Fine"),
+                                                            {"kind": "root", "path": self.ROOT}])
+        self.assertEqual(out[0]["load"]["__init__"], ["builtins.open"])
+        self.assertEqual(out[0]["own"], {"__new__": []})
+        self.assertNotIn("hooks", out[0])  # no source is kept
+        self.assertEqual(out[1], {"kind": "class", "module": "sklearn.tests.t", "name": "T"})  # a module not read: the name
+        self.assertEqual(len(out), 3)
+        self.assertNotIn("def ", json.dumps(out))
+
+    def test_the_release_a_directory_holds_is_checked(self):
+        # a wheel's .dist-info or an sdist's PKG-INFO beside the package says which release it is; another is refused
+        sdist = tree(cleanup=self.addCleanup, files={"sklearn/__init__.py": "", "PKG-INFO": "Name: scikit-learn\nVersion: 1.3.2\n"})
+        self.assertIn("pkg_info_sha256", generate.wheel_of("sklearn", sdist, "1.3.2"))
+        for version in ("1.3.20", "1.3", "1.4.2"):
+            with self.assertRaises(SystemExit):
+                generate.wheel_of("sklearn", sdist, version)
+        with self.assertRaises(SystemExit):
+            generate.wheel_of("sklearn", self.ROOT, "1.3.2")  # neither
 
 
 if __name__ == "__main__":

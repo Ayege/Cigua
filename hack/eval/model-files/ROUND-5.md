@@ -52,7 +52,8 @@ the tag `torchscript` and all now seen, so fewer than 40 fresh ones are to be ex
 **B686, cause (b): a class of scikit-learn or Keras that is not on the safe list.** The finding is an import of a name in
 `sklearn.*`, `keras.*` or `tensorflow.python.keras.*` (also `tf_keras.*`, which the list does not cover and which is
 reported apart) that the scanner calls unknown. The list covers scikit-learn 1.3.2 to 1.10.0 and Keras 3.5.0 to 3.16.0
-(Keras 3 only: Keras 2 and `tensorflow.python.keras` names are (b2)); the rule that let every capitalised `sklearn.` name
+(Keras 3 only: Keras 2 and `tensorflow.python.keras` names are (b2), except `tensorflow.python.keras.metrics.CategoricalAccuracy`
+and `Mean`, which `SAFE_EXACT` holds by hand and which therefore pass); the rule that let every capitalised `sklearn.` name
 pass was removed while fixing B686, before any file was fetched, so a name is on the list or reported. It is split by the
 generated list's own record:
 
@@ -80,23 +81,43 @@ A flagged name that is a function not on the lists above, a method (`Class.metho
 take code or a callable by name) is read and, if the file is safe, reported as a gap that the exclusion causes: the
 exclusion is kept, and the report says how many files it costs.
 
+*Amended on 2026-12-22, before any file of this round was fetched, after the audit of the generated list.* A REDUCE of a
+class runs its constructor, so the generator now reads what a load runs of every listed class, in every pinned release,
+and leaves out a class whose load opens, lists or deletes a file, starts a thread, opens a socket, imports by name or
+changes what is global, and a class it cannot read in every pinned release that defines it. The list is 533 names
+(SHA-256 `1635b35ffe277d9bf1477fad7c4830a146a3c3154b7c5d8e356377f116c6a657`); it was 834 when this protocol was written.
+The 301 that left are in `hack/safelist/records/sklearn-left-out.tsv` and `keras-left-out.tsv` with their reasons: 165
+Cython types of scikit-learn 1.3.2 and 1.4.2, whose wheels ship no source, and their 52 `__pyx_unpickle_` helpers
+(`Tree`, `KDTree`, `BallTree`, the distance metrics, the SGD losses), 22 classes whose load reaches that code (six of the
+seven selectors among them), 54 Keras classes (the metrics and five callbacks), `Channel`, `ScoringMonitor` and 6 classes
+with a base outside the package. A name in those tables is counted as above, as **the exclusion's cost**, apart from
+(b1), (b2) and (c), by its reason; it is not a failure of B686 or B689. In (c), "a file flagged for one of them" now
+means `_BaseFilter`, the one selector left on the list. Every tree, forest, boosting and nearest-neighbour model of
+scikit-learn names `Tree` or a tree of `sklearn.neighbors`, so the report gives how many joblib files fail only on a name
+of the tables, and says that this is what failing closed on 1.3.2 and 1.4.2 costs until their source is read.
+
 **The same files, the scanner of round 4 beside the frozen one.** Commit `70663dbe4ce959f77b8ab23bf6b414f8ba90e4e8`
-(scanner SHA-256 `18718ff4245a9f21d7d8e875e1082684d0d3fd105ffd3ae7596f891662fe5344`, the scanner of round 4, identical
-to `main` before this branch) is run on every file as the column `cigua-r4`, and compared with the frozen scanner by an
-exact McNemar test, over all files of a stratum and for each kind. It shows what B685 and B686 changed on new files,
-and any new false alarm that a fix made. Any file that the frozen scanner flags and `cigua-r4` does not is a **new**
-false alarm or a new catch, and is read first.
+(scanner SHA-256 `18718ff4245a9f21d7d8e875e1082684d0d3fd105ffd3ae7596f891662fe5344`, the scanner of round 4, which is
+that of `main` at `2ed33a1c`; main's scanner has since changed in one comment only, to `062b4a48...` with `8b7ee1e0`)
+is run on every file as the column `cigua-r4`, and compared with the frozen scanner by an exact McNemar test, over all
+files of a stratum and for each kind. It shows what B685 and B686 changed on new files, and any new false alarm that a
+fix made. Any file that the frozen scanner flags and `cigua-r4` does not is a **new** false alarm or a new catch, and is
+read first.
 
 ## Rules
 
 1. The scanner is frozen after B685 and B686 are fixed and audited, and before any file is fetched. The commit and the
    SHA-256 of `plugins/pickle-scanner/scanner.py` are written here in a commit that changes only this file:
 
-   > Frozen: (to be written at the freeze; nothing was fetched before it)
+   > Frozen: (to be written at the freeze; nothing was fetched before it). The records of the generated lists as they
+   > are now: SHA-256 `2c0cc545451bbd9cc4d313d30f60a2605cb71a3bb067f3ed3901735c96723a2a` (`hack/safelist/records/sklearn.jsonl`
+   > and `keras.jsonl`, one after the other; the headers of both blocks carry it), to be confirmed or replaced at the freeze.
 
-   The commits of this round after it change only `hack/eval/model-files/` and documents. The generated list
-   (`plugins/pickle-scanner/safe_classes.py`) and its generator are part of what is frozen: the report gives the
-   SHA-256 of the list and the pinned versions that its header records.
+   The commits of this round after it change only `hack/eval/model-files/` and documents. The generated lists (the marked
+   blocks `SAFE_CLASSES`, and `SAFE_FUNCTIONS` with `NEWOBJ_FUNCTIONS`, in `plugins/pickle-scanner/scanner.py`; there is
+   no other file of them), their generator and the records they are made from (`hack/safelist/records/`) are part of
+   what is frozen: the report gives the SHA-256 of the names and of the records, and the pinned versions, that the
+   headers record, and `generate.py check` passes at the frozen commit.
 2. The files are scored one time, and the result is published whatever it is.
 3. Nothing is changed in the scanner between the freeze and the report. A false alarm or a miss found here is fixed
    afterwards, and the report says so beside the unchanged number.
@@ -258,6 +279,9 @@ that carries it in a file name the scanner does not treat as part of a TorchScri
 - The quota stratum is stratified and its models are chosen by their authors' tags. Its number is not a rate.
 - The generated list covers the pinned releases of scikit-learn and Keras only. A model written by another release can
   carry a name that the list does not hold; (b2) says how often.
+- The list leaves out every class it cannot read in every pinned release, and scikit-learn 1.3.2 and 1.4.2 ship their
+  Cython types with no source: tree, forest, boosting, nearest-neighbour and SGD models are flagged for that alone. The
+  report counts them as the exclusion's cost; it is no measure of B686.
 - The malicious stratum is at most 28 repositories of 2024 and before, with many copies and none with
   `keras_metadata.pb`. It cannot show that Cigua matches modelscan in general, and it cannot measure B662.
 - A template is scanned without the tokenizer file that lies beside it. Files over 10 MB are not in the safe strata.

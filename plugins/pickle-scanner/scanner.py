@@ -175,16 +175,18 @@ SAFE_EXACT = {
     "torchmetrics.utilities.data.dim_zero_cat", "torchmetrics.utilities.data.dim_zero_max",
     "torchmetrics.utilities.data.dim_zero_mean", "torchmetrics.utilities.data.dim_zero_min",
     "torchmetrics.utilities.data.dim_zero_sum", "torchmetrics.metric.jit_distributed_available",
-    # the bin edges of a histogram gradient boosting model (a class with a leading underscore, so no class rule takes it),
-    # and the two metric objects that a Keras callbacks.bin keeps
-    "sklearn.ensemble._hist_gradient_boosting.binning._BinMapper",
+    # the two metric objects of Keras 2 (tf.keras) that a callbacks.bin keeps: Keras 2 is not among the releases the
+    # generated list below is made from, so these two are written by hand; no name of scikit-learn or Keras 3 is
+    # (`generate.py check` refuses one)
     "tensorflow.python.keras.metrics.CategoricalAccuracy", "tensorflow.python.keras.metrics.Mean",
 }
 # BEGIN GENERATED SAFE CLASSES (hack/safelist/generate.py)
-# Classes of scikit-learn and Keras by the module and name a pickle gives them, read with `inspect` from
+# Classes of scikit-learn and Keras by the module and name a pickle gives them, from the releases
 #   scikit-learn 1.3.2, 1.4.2, 1.5.2, 1.6.1, 1.7.2, 1.8.0, 1.9.1, 1.10.0
 #   keras 3.5.0, 3.8.0, 3.10.0, 3.12.4, 3.14.1, 3.16.0
-# 834 names, SHA-256 of the names one to a line, sorted: 3cb2c49204cb91caaf0f506bee105f3f265d7ba545dcd83cea8e6329f28c4ed0
+# each class read in the source of every release that defines it, with what a load runs of it
+# 533 names, SHA-256 of the names one to a line, sorted: 1635b35ffe277d9bf1477fad7c4830a146a3c3154b7c5d8e356377f116c6a657
+# records: hack/safelist/records/{sklearn,keras}.jsonl, SHA-256 of the files one after the other: 2c0cc545451bbd9cc4d313d30f60a2605cb71a3bb067f3ed3901735c96723a2a
 SAFE_CLASSES = frozenset("""
     _loss.CyAbsoluteError
     _loss.CyExponentialLoss
@@ -210,106 +212,28 @@ SAFE_CLASSES = frozenset("""
     _loss.__pyx_unpickle_CyHuberLoss
     _loss.__pyx_unpickle_CyLossFunction
     _loss.__pyx_unpickle_CyPinballLoss
-    keras.src.callbacks.backup_and_restore.BackupAndRestore
     keras.src.callbacks.callback.Callback
-    keras.src.callbacks.callback_list.CallbackList
     keras.src.callbacks.csv_logger.CSVLogger
     keras.src.callbacks.early_stopping.EarlyStopping
     keras.src.callbacks.history.History
     keras.src.callbacks.model_checkpoint.ModelCheckpoint
     keras.src.callbacks.monitor_callback.MonitorCallback
-    keras.src.callbacks.orbax_checkpoint.OrbaxCheckpoint
     keras.src.callbacks.progbar_logger.ProgbarLogger
     keras.src.callbacks.reduce_lr_on_plateau.ReduceLROnPlateau
     keras.src.callbacks.remote_monitor.RemoteMonitor
     keras.src.callbacks.swap_ema_weights.SwapEMAWeights
-    keras.src.callbacks.tensorboard.TensorBoard
-    keras.src.callbacks.tensorboard._FileUtilsRecordWriter
     keras.src.callbacks.tensorboard._FileUtilsWriterFactory
     keras.src.callbacks.terminate_on_nan.TerminateOnNaN
     keras.src.legacy.preprocessing.image.BatchFromFilesMixin
     keras.src.legacy.preprocessing.image.DataFrameIterator
-    keras.src.legacy.preprocessing.image.DirectoryIterator
     keras.src.legacy.preprocessing.image.ImageDataGenerator
     keras.src.legacy.preprocessing.image.Iterator
     keras.src.legacy.preprocessing.image.NumpyArrayIterator
     keras.src.legacy.preprocessing.sequence.TimeseriesGenerator
     keras.src.legacy.preprocessing.text.Tokenizer
-    keras.src.metrics.accuracy_metrics.Accuracy
-    keras.src.metrics.accuracy_metrics.BinaryAccuracy
-    keras.src.metrics.accuracy_metrics.CategoricalAccuracy
-    keras.src.metrics.accuracy_metrics.SparseCategoricalAccuracy
-    keras.src.metrics.accuracy_metrics.SparseTopKCategoricalAccuracy
-    keras.src.metrics.accuracy_metrics.TopKCategoricalAccuracy
-    keras.src.metrics.confusion_metrics.AUC
-    keras.src.metrics.confusion_metrics.FalseNegatives
-    keras.src.metrics.confusion_metrics.FalsePositives
-    keras.src.metrics.confusion_metrics.Precision
-    keras.src.metrics.confusion_metrics.PrecisionAtRecall
-    keras.src.metrics.confusion_metrics.Recall
-    keras.src.metrics.confusion_metrics.RecallAtPrecision
-    keras.src.metrics.confusion_metrics.SensitivityAtSpecificity
-    keras.src.metrics.confusion_metrics.SensitivitySpecificityBase
-    keras.src.metrics.confusion_metrics.SpecificityAtSensitivity
-    keras.src.metrics.confusion_metrics.TrueNegatives
-    keras.src.metrics.confusion_metrics.TruePositives
-    keras.src.metrics.confusion_metrics._ConfusionMatrixConditionCount
-    keras.src.metrics.correlation_metrics.ConcordanceCorrelation
-    keras.src.metrics.correlation_metrics.PearsonCorrelation
-    keras.src.metrics.f_score_metrics.F1Score
-    keras.src.metrics.f_score_metrics.FBetaScore
-    keras.src.metrics.hinge_metrics.CategoricalHinge
-    keras.src.metrics.hinge_metrics.Hinge
-    keras.src.metrics.hinge_metrics.SquaredHinge
-    keras.src.metrics.iou_metrics.BinaryIoU
-    keras.src.metrics.iou_metrics.IoU
-    keras.src.metrics.iou_metrics.MeanIoU
-    keras.src.metrics.iou_metrics.OneHotIoU
-    keras.src.metrics.iou_metrics.OneHotMeanIoU
-    keras.src.metrics.iou_metrics._IoUBase
-    keras.src.metrics.metric.Metric
     keras.src.metrics.metrics_utils.AUCCurve
     keras.src.metrics.metrics_utils.AUCSummationMethod
     keras.src.metrics.metrics_utils.ConfusionMatrix
-    keras.src.metrics.probabilistic_metrics.BinaryCrossentropy
-    keras.src.metrics.probabilistic_metrics.CategoricalCrossentropy
-    keras.src.metrics.probabilistic_metrics.KLDivergence
-    keras.src.metrics.probabilistic_metrics.Poisson
-    keras.src.metrics.probabilistic_metrics.SparseCategoricalCrossentropy
-    keras.src.metrics.reduction_metrics.Mean
-    keras.src.metrics.reduction_metrics.Sum
-    keras.src.metrics.regression_metrics.CosineSimilarity
-    keras.src.metrics.regression_metrics.LogCoshError
-    keras.src.metrics.regression_metrics.MeanAbsoluteError
-    keras.src.metrics.regression_metrics.MeanAbsolutePercentageError
-    keras.src.metrics.regression_metrics.MeanSquaredError
-    keras.src.metrics.regression_metrics.MeanSquaredLogarithmicError
-    keras.src.metrics.regression_metrics.R2Score
-    keras.src.metrics.regression_metrics.RootMeanSquaredError
-    sklearn._loss._loss.CyAbsoluteError
-    sklearn._loss._loss.CyExponentialLoss
-    sklearn._loss._loss.CyHalfBinomialLoss
-    sklearn._loss._loss.CyHalfGammaLoss
-    sklearn._loss._loss.CyHalfMultinomialLoss
-    sklearn._loss._loss.CyHalfPoissonLoss
-    sklearn._loss._loss.CyHalfSquaredError
-    sklearn._loss._loss.CyHalfTweedieLoss
-    sklearn._loss._loss.CyHalfTweedieLossIdentity
-    sklearn._loss._loss.CyHuberLoss
-    sklearn._loss._loss.CyLossFunction
-    sklearn._loss._loss.CyPinballLoss
-    sklearn._loss._loss.__pyx_unpickle_CyAbsoluteError
-    sklearn._loss._loss.__pyx_unpickle_CyExponentialLoss
-    sklearn._loss._loss.__pyx_unpickle_CyHalfBinomialLoss
-    sklearn._loss._loss.__pyx_unpickle_CyHalfGammaLoss
-    sklearn._loss._loss.__pyx_unpickle_CyHalfMultinomialLoss
-    sklearn._loss._loss.__pyx_unpickle_CyHalfPoissonLoss
-    sklearn._loss._loss.__pyx_unpickle_CyHalfSquaredError
-    sklearn._loss._loss.__pyx_unpickle_CyHalfTweedieLoss
-    sklearn._loss._loss.__pyx_unpickle_CyHalfTweedieLossIdentity
-    sklearn._loss._loss.__pyx_unpickle_CyHuberLoss
-    sklearn._loss._loss.__pyx_unpickle_CyLossFunction
-    sklearn._loss._loss.__pyx_unpickle_CyPinballLoss
     sklearn._loss.link.BaseLink
     sklearn._loss.link.HalfLogitLink
     sklearn._loss.link.IdentityLink
@@ -317,22 +241,11 @@ SAFE_CLASSES = frozenset("""
     sklearn._loss.link.LogLink
     sklearn._loss.link.LogitLink
     sklearn._loss.link.MultinomialLogit
-    sklearn._loss.loss.AbsoluteError
     sklearn._loss.loss.ArrayAPILossMixin
     sklearn._loss.loss.BaseLoss
-    sklearn._loss.loss.ExponentialLoss
-    sklearn._loss.loss.HalfBinomialLoss
     sklearn._loss.loss.HalfBinomialLossArrayAPI
-    sklearn._loss.loss.HalfGammaLoss
-    sklearn._loss.loss.HalfMultinomialLoss
     sklearn._loss.loss.HalfMultinomialLossArrayAPI
-    sklearn._loss.loss.HalfPoissonLoss
     sklearn._loss.loss.HalfPoissonLossArrayAPI
-    sklearn._loss.loss.HalfSquaredError
-    sklearn._loss.loss.HalfTweedieLoss
-    sklearn._loss.loss.HalfTweedieLossIdentity
-    sklearn._loss.loss.HuberLoss
-    sklearn._loss.loss.PinballLoss
     sklearn.base.BaseEstimator
     sklearn.base.BiclusterMixin
     sklearn.base.ClassNamePrefixFeaturesOutMixin
@@ -360,11 +273,8 @@ SAFE_CLASSES = frozenset("""
     sklearn.callback._callback_support.CallbackSupportMixin
     sklearn.callback._callback_support.MultiCallback
     sklearn.callback._progressbar.ProgressBar
-    sklearn.callback._progressbar.RichProgressMonitor
     sklearn.callback._progressbar.RichTask
-    sklearn.callback._scoring_monitor.ScoringMonitor
     sklearn.callback._scoring_monitor.ScoringMonitorLog
-    sklearn.callback._transport.Channel
     sklearn.callback._transport.ListenerHandle
     sklearn.cluster._affinity_propagation.AffinityPropagation
     sklearn.cluster._agglomerative.AgglomerativeClustering
@@ -379,15 +289,9 @@ SAFE_CLASSES = frozenset("""
     sklearn.cluster._bisect_k_means._BisectingTree
     sklearn.cluster._dbscan.DBSCAN
     sklearn.cluster._feature_agglomeration.AgglomerationTransform
-    sklearn.cluster._hdbscan._tree.TreeUnionFind
-    sklearn.cluster._hdbscan._tree.__pyx_unpickle_TreeUnionFind
     sklearn.cluster._hdbscan.hdbscan.HDBSCAN
     sklearn.cluster._hierarchical_fast.PytestUnionFind
-    sklearn.cluster._hierarchical_fast.UnionFind
-    sklearn.cluster._hierarchical_fast.WeightedEdge
     sklearn.cluster._hierarchical_fast.__pyx_unpickle_PytestUnionFind
-    sklearn.cluster._hierarchical_fast.__pyx_unpickle_UnionFind
-    sklearn.cluster._hierarchical_fast.__pyx_unpickle_WeightedEdge
     sklearn.cluster._kmeans.KMeans
     sklearn.cluster._kmeans.MiniBatchKMeans
     sklearn.cluster._kmeans._BaseKMeans
@@ -466,14 +370,7 @@ SAFE_CLASSES = frozenset("""
     sklearn.ensemble._hist_gradient_boosting.gradient_boosting.BaseHistGradientBoosting
     sklearn.ensemble._hist_gradient_boosting.gradient_boosting.HistGradientBoostingClassifier
     sklearn.ensemble._hist_gradient_boosting.gradient_boosting.HistGradientBoostingRegressor
-    sklearn.ensemble._hist_gradient_boosting.grower.TreeGrower
     sklearn.ensemble._hist_gradient_boosting.grower.TreeNode
-    sklearn.ensemble._hist_gradient_boosting.histogram.HistogramBuilder
-    sklearn.ensemble._hist_gradient_boosting.histogram.__pyx_unpickle_HistogramBuilder
-    sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor
-    sklearn.ensemble._hist_gradient_boosting.splitting.SplitInfo
-    sklearn.ensemble._hist_gradient_boosting.splitting.Splitter
-    sklearn.ensemble._hist_gradient_boosting.splitting.__pyx_unpickle_Splitter
     sklearn.ensemble._iforest.IsolationForest
     sklearn.ensemble._stacking.StackingClassifier
     sklearn.ensemble._stacking.StackingRegressor
@@ -509,12 +406,6 @@ SAFE_CLASSES = frozenset("""
     sklearn.feature_selection._rfe.RFE
     sklearn.feature_selection._rfe.RFECV
     sklearn.feature_selection._sequential.SequentialFeatureSelector
-    sklearn.feature_selection._univariate_selection.GenericUnivariateSelect
-    sklearn.feature_selection._univariate_selection.SelectFdr
-    sklearn.feature_selection._univariate_selection.SelectFpr
-    sklearn.feature_selection._univariate_selection.SelectFwe
-    sklearn.feature_selection._univariate_selection.SelectKBest
-    sklearn.feature_selection._univariate_selection.SelectPercentile
     sklearn.feature_selection._univariate_selection._BaseFilter
     sklearn.feature_selection._variance_threshold.VarianceThreshold
     sklearn.frozen._frozen.FrozenEstimator
@@ -573,8 +464,6 @@ SAFE_CLASSES = frozenset("""
     sklearn.linear_model._coordinate_descent.MultiTaskLassoCV
     sklearn.linear_model._glm._newton_solver.NewtonCDGramSolver
     sklearn.linear_model._glm._newton_solver.NewtonCDSolver
-    sklearn.linear_model._glm._newton_solver.NewtonCholeskySolver
-    sklearn.linear_model._glm._newton_solver.NewtonSolver
     sklearn.linear_model._glm.glm.GammaRegressor
     sklearn.linear_model._glm.glm.PoissonRegressor
     sklearn.linear_model._glm.glm.TweedieRegressor
@@ -608,24 +497,6 @@ SAFE_CLASSES = frozenset("""
     sklearn.linear_model._ridge._RidgeClassifierMixin
     sklearn.linear_model._ridge._RidgeGCV
     sklearn.linear_model._ridge._SingularMatrixError
-    sklearn.linear_model._ridge._XT_CenterStackOp
-    sklearn.linear_model._ridge._X_CenterStackOp
-    sklearn.linear_model._sag_fast.MultinomialLogLoss32
-    sklearn.linear_model._sag_fast.MultinomialLogLoss64
-    sklearn.linear_model._sgd_fast.Classification
-    sklearn.linear_model._sgd_fast.EpsilonInsensitive
-    sklearn.linear_model._sgd_fast.Hinge
-    sklearn.linear_model._sgd_fast.Huber
-    sklearn.linear_model._sgd_fast.Log
-    sklearn.linear_model._sgd_fast.LossFunction
-    sklearn.linear_model._sgd_fast.ModifiedHuber
-    sklearn.linear_model._sgd_fast.Regression
-    sklearn.linear_model._sgd_fast.SquaredEpsilonInsensitive
-    sklearn.linear_model._sgd_fast.SquaredHinge
-    sklearn.linear_model._sgd_fast.SquaredLoss
-    sklearn.linear_model._sgd_fast.__pyx_unpickle_Classification
-    sklearn.linear_model._sgd_fast.__pyx_unpickle_LossFunction
-    sklearn.linear_model._sgd_fast.__pyx_unpickle_Regression
     sklearn.linear_model._stochastic_gradient.BaseSGD
     sklearn.linear_model._stochastic_gradient.BaseSGDClassifier
     sklearn.linear_model._stochastic_gradient.BaseSGDRegressor
@@ -640,105 +511,11 @@ SAFE_CLASSES = frozenset("""
     sklearn.manifold._mds.MDS
     sklearn.manifold._spectral_embedding.SpectralEmbedding
     sklearn.manifold._t_sne.TSNE
-    sklearn.metrics._dist_metrics.BrayCurtisDistance32
-    sklearn.metrics._dist_metrics.BrayCurtisDistance64
-    sklearn.metrics._dist_metrics.CanberraDistance32
-    sklearn.metrics._dist_metrics.CanberraDistance64
-    sklearn.metrics._dist_metrics.ChebyshevDistance32
-    sklearn.metrics._dist_metrics.ChebyshevDistance64
-    sklearn.metrics._dist_metrics.DiceDistance32
-    sklearn.metrics._dist_metrics.DiceDistance64
-    sklearn.metrics._dist_metrics.DistanceMetric
-    sklearn.metrics._dist_metrics.DistanceMetric32
-    sklearn.metrics._dist_metrics.DistanceMetric64
-    sklearn.metrics._dist_metrics.EuclideanDistance32
-    sklearn.metrics._dist_metrics.EuclideanDistance64
-    sklearn.metrics._dist_metrics.HammingDistance32
-    sklearn.metrics._dist_metrics.HammingDistance64
-    sklearn.metrics._dist_metrics.HaversineDistance32
-    sklearn.metrics._dist_metrics.HaversineDistance64
-    sklearn.metrics._dist_metrics.JaccardDistance32
-    sklearn.metrics._dist_metrics.JaccardDistance64
-    sklearn.metrics._dist_metrics.KulsinskiDistance32
-    sklearn.metrics._dist_metrics.KulsinskiDistance64
-    sklearn.metrics._dist_metrics.MahalanobisDistance32
-    sklearn.metrics._dist_metrics.MahalanobisDistance64
-    sklearn.metrics._dist_metrics.ManhattanDistance32
-    sklearn.metrics._dist_metrics.ManhattanDistance64
-    sklearn.metrics._dist_metrics.MatchingDistance32
-    sklearn.metrics._dist_metrics.MatchingDistance64
-    sklearn.metrics._dist_metrics.MinkowskiDistance32
-    sklearn.metrics._dist_metrics.MinkowskiDistance64
-    sklearn.metrics._dist_metrics.PyFuncDistance32
-    sklearn.metrics._dist_metrics.PyFuncDistance64
-    sklearn.metrics._dist_metrics.RogersTanimotoDistance32
-    sklearn.metrics._dist_metrics.RogersTanimotoDistance64
-    sklearn.metrics._dist_metrics.RussellRaoDistance32
-    sklearn.metrics._dist_metrics.RussellRaoDistance64
-    sklearn.metrics._dist_metrics.SEuclideanDistance32
-    sklearn.metrics._dist_metrics.SEuclideanDistance64
-    sklearn.metrics._dist_metrics.SokalMichenerDistance32
-    sklearn.metrics._dist_metrics.SokalMichenerDistance64
-    sklearn.metrics._dist_metrics.SokalSneathDistance32
-    sklearn.metrics._dist_metrics.SokalSneathDistance64
-    sklearn.metrics._dist_metrics.__pyx_unpickle_DistanceMetric
-    sklearn.metrics._pairwise_distances_reduction._argkmin.ArgKmin32
-    sklearn.metrics._pairwise_distances_reduction._argkmin.ArgKmin64
-    sklearn.metrics._pairwise_distances_reduction._argkmin.EuclideanArgKmin32
-    sklearn.metrics._pairwise_distances_reduction._argkmin.EuclideanArgKmin64
-    sklearn.metrics._pairwise_distances_reduction._argkmin_classmode.ArgKminClassMode32
-    sklearn.metrics._pairwise_distances_reduction._argkmin_classmode.ArgKminClassMode64
-    sklearn.metrics._pairwise_distances_reduction._base.BaseDistancesReduction32
-    sklearn.metrics._pairwise_distances_reduction._base.BaseDistancesReduction64
-    sklearn.metrics._pairwise_distances_reduction._base.__pyx_unpickle_BaseDistancesReduction32
-    sklearn.metrics._pairwise_distances_reduction._base.__pyx_unpickle_BaseDistancesReduction64
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.DatasetsPair32
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.DatasetsPair64
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.DenseDenseDatasetsPair32
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.DenseDenseDatasetsPair64
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.DenseSparseDatasetsPair32
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.DenseSparseDatasetsPair64
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.SparseDenseDatasetsPair32
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.SparseDenseDatasetsPair64
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.SparseSparseDatasetsPair32
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.SparseSparseDatasetsPair64
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.__pyx_unpickle_DatasetsPair32
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.__pyx_unpickle_DatasetsPair64
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.__pyx_unpickle_DenseDenseDatasetsPair32
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.__pyx_unpickle_DenseDenseDatasetsPair64
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.__pyx_unpickle_DenseSparseDatasetsPair32
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.__pyx_unpickle_DenseSparseDatasetsPair64
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.__pyx_unpickle_SparseDenseDatasetsPair32
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.__pyx_unpickle_SparseDenseDatasetsPair64
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.__pyx_unpickle_SparseSparseDatasetsPair32
-    sklearn.metrics._pairwise_distances_reduction._datasets_pair.__pyx_unpickle_SparseSparseDatasetsPair64
     sklearn.metrics._pairwise_distances_reduction._dispatcher.ArgKmin
     sklearn.metrics._pairwise_distances_reduction._dispatcher.ArgKminClassMode
     sklearn.metrics._pairwise_distances_reduction._dispatcher.BaseDistancesReductionDispatcher
     sklearn.metrics._pairwise_distances_reduction._dispatcher.RadiusNeighbors
     sklearn.metrics._pairwise_distances_reduction._dispatcher.RadiusNeighborsClassMode
-    sklearn.metrics._pairwise_distances_reduction._middle_term_computer.DenseDenseMiddleTermComputer32
-    sklearn.metrics._pairwise_distances_reduction._middle_term_computer.DenseDenseMiddleTermComputer64
-    sklearn.metrics._pairwise_distances_reduction._middle_term_computer.MiddleTermComputer32
-    sklearn.metrics._pairwise_distances_reduction._middle_term_computer.MiddleTermComputer64
-    sklearn.metrics._pairwise_distances_reduction._middle_term_computer.SparseDenseMiddleTermComputer32
-    sklearn.metrics._pairwise_distances_reduction._middle_term_computer.SparseDenseMiddleTermComputer64
-    sklearn.metrics._pairwise_distances_reduction._middle_term_computer.SparseSparseMiddleTermComputer32
-    sklearn.metrics._pairwise_distances_reduction._middle_term_computer.SparseSparseMiddleTermComputer64
-    sklearn.metrics._pairwise_distances_reduction._middle_term_computer.__pyx_unpickle_DenseDenseMiddleTermComputer32
-    sklearn.metrics._pairwise_distances_reduction._middle_term_computer.__pyx_unpickle_DenseDenseMiddleTermComputer64
-    sklearn.metrics._pairwise_distances_reduction._middle_term_computer.__pyx_unpickle_MiddleTermComputer32
-    sklearn.metrics._pairwise_distances_reduction._middle_term_computer.__pyx_unpickle_MiddleTermComputer64
-    sklearn.metrics._pairwise_distances_reduction._middle_term_computer.__pyx_unpickle_SparseDenseMiddleTermComputer32
-    sklearn.metrics._pairwise_distances_reduction._middle_term_computer.__pyx_unpickle_SparseDenseMiddleTermComputer64
-    sklearn.metrics._pairwise_distances_reduction._middle_term_computer.__pyx_unpickle_SparseSparseMiddleTermComputer32
-    sklearn.metrics._pairwise_distances_reduction._middle_term_computer.__pyx_unpickle_SparseSparseMiddleTermComputer64
-    sklearn.metrics._pairwise_distances_reduction._radius_neighbors.EuclideanRadiusNeighbors32
-    sklearn.metrics._pairwise_distances_reduction._radius_neighbors.EuclideanRadiusNeighbors64
-    sklearn.metrics._pairwise_distances_reduction._radius_neighbors.RadiusNeighbors32
-    sklearn.metrics._pairwise_distances_reduction._radius_neighbors.RadiusNeighbors64
-    sklearn.metrics._pairwise_distances_reduction._radius_neighbors_classmode.RadiusNeighborsClassMode32
-    sklearn.metrics._pairwise_distances_reduction._radius_neighbors_classmode.RadiusNeighborsClassMode64
     sklearn.metrics._plot.confusion_matrix.ConfusionMatrixDisplay
     sklearn.metrics._plot.det_curve.DetCurveDisplay
     sklearn.metrics._plot.precision_recall_curve.PrecisionRecallDisplay
@@ -774,7 +551,6 @@ SAFE_CLASSES = frozenset("""
     sklearn.model_selection._split.LeaveOneOut
     sklearn.model_selection._split.LeavePGroupsOut
     sklearn.model_selection._split.LeavePOut
-    sklearn.model_selection._split.PredefinedSplit
     sklearn.model_selection._split.RepeatedKFold
     sklearn.model_selection._split.RepeatedStratifiedKFold
     sklearn.model_selection._split.ShuffleSplit
@@ -803,16 +579,6 @@ SAFE_CLASSES = frozenset("""
     sklearn.naive_bayes.MultinomialNB
     sklearn.naive_bayes._BaseDiscreteNB
     sklearn.naive_bayes._BaseNB
-    sklearn.neighbors._ball_tree.BallTree
-    sklearn.neighbors._ball_tree.BallTree32
-    sklearn.neighbors._ball_tree.BallTree64
-    sklearn.neighbors._ball_tree.BinaryTree
-    sklearn.neighbors._ball_tree.BinaryTree32
-    sklearn.neighbors._ball_tree.BinaryTree64
-    sklearn.neighbors._ball_tree.NeighborsHeap
-    sklearn.neighbors._ball_tree.NeighborsHeap32
-    sklearn.neighbors._ball_tree.NeighborsHeap64
-    sklearn.neighbors._ball_tree.NodeHeap
     sklearn.neighbors._base.KNeighborsMixin
     sklearn.neighbors._base.NeighborsBase
     sklearn.neighbors._base.RadiusNeighborsMixin
@@ -820,21 +586,10 @@ SAFE_CLASSES = frozenset("""
     sklearn.neighbors._classification.RadiusNeighborsClassifier
     sklearn.neighbors._graph.KNeighborsTransformer
     sklearn.neighbors._graph.RadiusNeighborsTransformer
-    sklearn.neighbors._kd_tree.BinaryTree
-    sklearn.neighbors._kd_tree.BinaryTree32
-    sklearn.neighbors._kd_tree.BinaryTree64
-    sklearn.neighbors._kd_tree.KDTree
-    sklearn.neighbors._kd_tree.KDTree32
-    sklearn.neighbors._kd_tree.KDTree64
-    sklearn.neighbors._kd_tree.NeighborsHeap
-    sklearn.neighbors._kd_tree.NeighborsHeap32
-    sklearn.neighbors._kd_tree.NeighborsHeap64
-    sklearn.neighbors._kd_tree.NodeHeap
     sklearn.neighbors._kde.KernelDensity
     sklearn.neighbors._lof.LocalOutlierFactor
     sklearn.neighbors._nca.NeighborhoodComponentsAnalysis
     sklearn.neighbors._nearest_centroid.NearestCentroid
-    sklearn.neighbors._quad_tree._QuadTree
     sklearn.neighbors._regression.KNeighborsRegressor
     sklearn.neighbors._regression.RadiusNeighborsRegressor
     sklearn.neighbors._unsupervised.NearestNeighbors
@@ -887,16 +642,6 @@ SAFE_CLASSES = frozenset("""
     sklearn.tree._classes.DecisionTreeRegressor
     sklearn.tree._classes.ExtraTreeClassifier
     sklearn.tree._classes.ExtraTreeRegressor
-    sklearn.tree._criterion.ClassificationCriterion
-    sklearn.tree._criterion.Criterion
-    sklearn.tree._criterion.Entropy
-    sklearn.tree._criterion.FriedmanMSE
-    sklearn.tree._criterion.Gini
-    sklearn.tree._criterion.MAE
-    sklearn.tree._criterion.MSE
-    sklearn.tree._criterion.Poisson
-    sklearn.tree._criterion.RegressionCriterion
-    sklearn.tree._criterion.__pyx_unpickle_Criterion
     sklearn.tree._export.Sentinel
     sklearn.tree._export._BaseTreeExporter
     sklearn.tree._export._DOTTreeExporter
@@ -907,28 +652,8 @@ SAFE_CLASSES = frozenset("""
     sklearn.tree._partitioner.__pyx_unpickle_SparsePartitioner
     sklearn.tree._reingold_tilford.DrawTree
     sklearn.tree._reingold_tilford.Tree
-    sklearn.tree._splitter.BestSparseSplitter
-    sklearn.tree._splitter.BestSplitter
-    sklearn.tree._splitter.DensePartitioner
-    sklearn.tree._splitter.RandomSparseSplitter
-    sklearn.tree._splitter.RandomSplitter
-    sklearn.tree._splitter.SparsePartitioner
-    sklearn.tree._splitter.Splitter
-    sklearn.tree._splitter.__pyx_unpickle_DensePartitioner
-    sklearn.tree._splitter.__pyx_unpickle_SparsePartitioner
-    sklearn.tree._tree.BestFirstTreeBuilder
-    sklearn.tree._tree.DepthFirstTreeBuilder
-    sklearn.tree._tree.Tree
-    sklearn.tree._tree.TreeBuilder
-    sklearn.tree._tree._AlphaPruner
-    sklearn.tree._tree._CCPPruneController
-    sklearn.tree._tree._PathFinder
-    sklearn.tree._tree.__pyx_unpickle_TreeBuilder
-    sklearn.tree._tree.__pyx_unpickle__CCPPruneController
     sklearn.tree._utils.PytestWeightedFenwickTree
     sklearn.tree._utils.WeightedFenwickTree
-    sklearn.tree._utils.WeightedMedianCalculator
-    sklearn.tree._utils.WeightedPQueue
     sklearn.utils._array_api.NamespaceAndDevice
     sklearn.utils._array_api._ArrayAPIWrapper
     sklearn.utils._array_api._NumPyAPIWrapper
@@ -941,9 +666,6 @@ SAFE_CLASSES = frozenset("""
     sklearn.utils._estimator_html_repr._HTMLDocumentationLinkMixin
     sklearn.utils._estimator_html_repr._IDCounter
     sklearn.utils._estimator_html_repr._VisualBlock
-    sklearn.utils._fast_dict.IntFloatDict
-    sklearn.utils._fast_dict.__pyx_unpickle_IntFloatDict
-    sklearn.utils._isfinite.FiniteStatus
     sklearn.utils._metadata_requests.AutoRequestMixin
     sklearn.utils._metadata_requests.MetadataRequest
     sklearn.utils._metadata_requests.MetadataRouter
@@ -978,7 +700,6 @@ SAFE_CLASSES = frozenset("""
     sklearn.utils._plotting._BinaryClassifierCurveDisplayMixin
     sklearn.utils._pprint.KeyValTuple
     sklearn.utils._pprint.KeyValTupleParam
-    sklearn.utils._pprint._EstimatorPrettyPrinter
     sklearn.utils._repr_html.base.ReprHTMLMixin
     sklearn.utils._repr_html.base._HTMLDocumentationLinkMixin
     sklearn.utils._repr_html.base._IDCounter
@@ -986,12 +707,6 @@ SAFE_CLASSES = frozenset("""
     sklearn.utils._repr_html.estimator._VisualBlock
     sklearn.utils._repr_html.fitted_attributes.AttrsDict
     sklearn.utils._repr_html.params.ParamsDict
-    sklearn.utils._seq_dataset.ArrayDataset32
-    sklearn.utils._seq_dataset.ArrayDataset64
-    sklearn.utils._seq_dataset.CSRDataset32
-    sklearn.utils._seq_dataset.CSRDataset64
-    sklearn.utils._seq_dataset.SequentialDataset32
-    sklearn.utils._seq_dataset.SequentialDataset64
     sklearn.utils._set_output.ContainerAdapterProtocol
     sklearn.utils._set_output.ContainerAdaptersManager
     sklearn.utils._set_output.PandasAdapter
@@ -1003,23 +718,9 @@ SAFE_CLASSES = frozenset("""
     sklearn.utils._tags.Tags
     sklearn.utils._tags.TargetTags
     sklearn.utils._tags.TransformerTags
-    sklearn.utils._vector_sentinel.StdVectorSentinel
-    sklearn.utils._vector_sentinel.StdVectorSentinelFloat64
-    sklearn.utils._vector_sentinel.StdVectorSentinelInt32
-    sklearn.utils._vector_sentinel.StdVectorSentinelInt64
-    sklearn.utils._vector_sentinel.StdVectorSentinelIntP
-    sklearn.utils._vector_sentinel.__pyx_unpickle_StdVectorSentinel
-    sklearn.utils._vector_sentinel.__pyx_unpickle_StdVectorSentinelFloat64
-    sklearn.utils._vector_sentinel.__pyx_unpickle_StdVectorSentinelInt32
-    sklearn.utils._vector_sentinel.__pyx_unpickle_StdVectorSentinelInt64
-    sklearn.utils._vector_sentinel.__pyx_unpickle_StdVectorSentinelIntP
-    sklearn.utils._weight_vector.WeightVector32
-    sklearn.utils._weight_vector.WeightVector64
     sklearn.utils.deprecation.deprecated
     sklearn.utils.metaestimators._BaseComposition
     sklearn.utils.optimize._LineSearchError
-    sklearn.utils.parallel.Parallel
-    sklearn.utils.parallel_backend
 """.split())
 # END GENERATED SAFE CLASSES
 # BEGIN GENERATED SAFE FUNCTIONS (hack/safelist/generate.py)
@@ -1029,6 +730,7 @@ SAFE_CLASSES = frozenset("""
 # SAFE_FUNCTIONS: a pickle only names them; a call of one is reported. NEWOBJ_FUNCTIONS: a pickle calls them
 # with exactly one class; a call with anything else is reported.
 # 12 names (9 named, 3 called), SHA-256 of the lines `mode name`, sorted: 836f6b782084b480462fc97b00bf8622ad6a9e261e50e06f4fcf2f920558268b
+# records: hack/safelist/records/{sklearn,keras}.jsonl, SHA-256 of the files one after the other: 2c0cc545451bbd9cc4d313d30f60a2605cb71a3bb067f3ed3901735c96723a2a
 SAFE_FUNCTIONS = frozenset("""
     numpy.mean
     sklearn.cluster._kmeans._kmeans_single_elkan

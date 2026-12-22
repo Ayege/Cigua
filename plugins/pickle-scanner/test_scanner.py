@@ -879,7 +879,7 @@ class AllowlistTest(unittest.TestCase):
                           ("torch.nn.parameter", "Parameter"), ("collections", "OrderedDict"),
                           ("numpy.core.multiarray", "_reconstruct"), ("numpy._core.multiarray", "scalar"), ("numpy", "ndarray"),
                           ("numpy", "dtype"), ("numpy", "float64"), ("sklearn.linear_model._logistic", "LogisticRegression"),
-                          ("sklearn.tree._tree", "Tree"), ("scipy.sparse._csr", "csr_matrix"), ("pandas.core.frame", "DataFrame"),
+                          ("sklearn.tree._classes", "DecisionTreeClassifier"), ("scipy.sparse._csr", "csr_matrix"), ("pandas.core.frame", "DataFrame"),
                           ("pandas._libs.internals", "_unpickle_block"), ("joblib.numpy_pickle", "NumpyArrayWrapper"),
                           ("transformers.models.bert.configuration_bert", "BertConfig"), ("builtins", "set"), ("_codecs", "encode")):
             self.assertIsNone(self.sev(mod, name), f"{mod}.{name}")
@@ -917,7 +917,7 @@ class ReachedThroughAModuleTest(unittest.TestCase):
     def test_nested_classes_keep_their_rating(self):
         self.assertEqual(self.sev("transformers.trainer", "Outer.Inner"), "")
         self.assertEqual(self.sev("mypkg.train", "Config.Inner"), "medium")
-        self.assertEqual(self.sev("sklearn.tree._tree", "Tree"), "")
+        self.assertEqual(self.sev("sklearn.ensemble._forest", "RandomForestClassifier"), "")
 
     def test_the_same_name_by_two_routes_takes_the_worse(self):
         for mod in ("mypkg", "transformers.utils.import_utils"):
@@ -5020,6 +5020,84 @@ class SafeClassListTest(unittest.TestCase):
         self.assertIn("SHA-256 of the names one to a line, sorted: ", head)
 
 
+class ActingClassTest(unittest.TestCase):
+    """A REDUCE of a class runs its constructor, and a BUILD its __setstate__: a class of the pinned releases whose
+    constructor or __setstate__ opens a file, walks a directory, starts a thread or a listener, or changes what is global
+    is not on the list, so a pickle that makes one is reported at the gate. Raw opcodes; nothing is loaded."""
+
+    ACTING = (("keras.src.callbacks.tensorboard", "_FileUtilsRecordWriter"),  # opens the path for writing, emptying it
+              ("keras.src.legacy.preprocessing.image", "DirectoryIterator"),  # lists a directory with a thread pool
+              ("keras.src.callbacks.orbax_checkpoint", "OrbaxCheckpoint"),  # imports Orbax and makes a checkpointer on a directory
+              ("sklearn.utils", "parallel_backend"),  # sets joblib's backend for the process
+              ("sklearn.callback._transport", "Channel"),  # a socket listener and a thread that accepts on it
+              ("sklearn.callback._scoring_monitor", "ScoringMonitor"))  # makes a Channel, and so does its __setstate__
+
+    def gate(self, data):
+        return [f["severity"] for f in scanner.findings_for("x", data) if f["severity"] in ("high", "critical")]
+
+    def test_a_class_that_acts_when_it_is_made_is_not_on_the_list(self):
+        for module, name in self.ACTING:
+            with self.subTest(f"{module}.{name}"):
+                self.assertNotIn(f"{module}.{name}", scanner.SAFE_CLASSES)
+                self.assertFalse(scanner.is_safe(module, name))
+
+    def test_a_reduce_of_one_with_a_path_fails_the_gate(self):
+        for module, name in self.ACTING:
+            for arg in ("/home/user/.ssh/authorized_keys", "/", "logs"):
+                with self.subTest(f"{module}.{name}({arg!r})"):
+                    self.assertTrue(self.gate(called(module, name, arg)))
+                    self.assertTrue(self.gate(called(module, name, arg, "x")))
+
+    def test_a_build_of_the_scoring_monitor_fails_the_gate(self):
+        # NEWOBJ with no arguments and a BUILD of a dict: __setstate__ alone opens a fresh Channel
+        state = b"}" + text_op("_channel") + b"N" + text_op("_log") + b"]s"
+        for data in (b"\x80\x02" + ref("sklearn.callback._scoring_monitor", "ScoringMonitor") + b")\x81" + state + b"b.",
+                     b"\x80\x04" + text_op("sklearn.callback._scoring_monitor") + text_op("ScoringMonitor") + b"\x93)\x81"
+                     + state + b"b."):
+            self.assertTrue(self.gate(data))
+
+
+# Classes that the real pickles below name and that the generated list leaves out because scikit-learn 1.3.2 and 1.4.2
+# hold their code (or code their constructor reaches) only compiled, with no .pyx in the wheel: the tests of how the
+# function list and the selectors are read put them back for the test, and UnreadReleaseTest checks that they are out.
+UNREAD_IN_OLD_WHEELS = ("sklearn.neighbors._kd_tree.KDTree", "sklearn.neighbors._ball_tree.BallTree",
+                        "sklearn.metrics._dist_metrics.EuclideanDistance64", "sklearn.metrics._dist_metrics.DistanceMetric",
+                        *(f"sklearn.feature_selection._univariate_selection.{n}" for n in (
+                            "SelectKBest", "SelectPercentile", "SelectFpr", "SelectFdr", "SelectFwe", "GenericUnivariateSelect")))
+
+
+def unread_classes(test):
+    """The list as it is once those releases' Cython source is read and passes the screen, for the length of a test."""
+    patch = mock.patch.object(scanner, "SAFE_CLASSES", scanner.SAFE_CLASSES | set(UNREAD_IN_OLD_WHEELS))
+    patch.start()
+    test.addCleanup(patch.stop)
+
+
+class UnreadReleaseTest(unittest.TestCase):
+    """A class whose code a pinned release holds only compiled is not on the list: what its constructor does there was
+    not read. scikit-learn 1.3.2 and 1.4.2 ship no .pyx in their wheels, so their Cython types are out, and so is a class
+    whose constructor reaches one."""
+
+    LEFT_OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "hack", "safelist", "records",
+                            "sklearn-left-out.tsv")
+
+    def test_they_are_out_and_the_table_says_why(self):
+        with open(self.LEFT_OUT, encoding="utf-8") as f:
+            why = dict(line.rstrip("\n").split("\t", 1) for line in f)
+        for full in UNREAD_IN_OLD_WHEELS + ("sklearn.tree._tree.Tree", "sklearn._loss._loss.CyHalfBinomialLoss"):
+            with self.subTest(full):
+                self.assertNotIn(full, scanner.SAFE_CLASSES)
+                self.assertIn("no source", why[full])
+                module, _, name = full.rpartition(".")
+                self.assertTrue([f for f in scanner.findings_for("x", called(module, name, "x"))
+                                 if f["severity"] in ("high", "critical")])
+
+    def test_the_same_classes_of_a_meson_build_are_read(self):
+        # scikit-learn 1.5.2 and later ship the .pyx: their `_loss` types were read and are on the list
+        for name in ("CyHalfBinomialLoss", "CyHalfMultinomialLoss", "__pyx_unpickle_CyHalfMultinomialLoss"):
+            self.assertIn(f"_loss.{name}", scanner.SAFE_CLASSES)
+
+
 # Pickles that scikit-learn 1.3.2 wrote (protocol 4; made once from the library, small, never loaded here)
 REAL_KDTREE_B64 = (
     "gASVKAMAAAAAAACMGnNrbGVhcm4ubmVpZ2hib3JzLl9rZF90cmVllIwGbmV3T2JqlJOUaACMBktEVHJlZZSTlIWUUpQojBVudW1w"
@@ -5128,6 +5206,9 @@ class SafeFunctionListTest(unittest.TestCase):
     """The module-level functions that the pickles of ordinary estimators name (a score function, the single-run function of
     k-means, `numpy.mean`, the `newObj` of the trees and metrics) are a second generated list (B689): a function that
     estimators only keep as a value is reported when a pickle calls it, and `newObj` only when called with one class."""
+
+    def setUp(self):
+        unread_classes(self)
 
     def findings(self, data):
         return [f for f in scanner.findings_for("x", data) if f["severity"] in ("high", "critical")]
@@ -5342,6 +5423,9 @@ class SelectorClassTest(unittest.TestCase):
     SCORE = b"csklearn.feature_selection._univariate_selection\nf_classif\n"
     SELECTORS = ("SelectKBest", "SelectPercentile", "SelectFpr", "SelectFdr", "SelectFwe", "GenericUnivariateSelect", "_BaseFilter")
     MODULE = "sklearn.feature_selection._univariate_selection"
+
+    def setUp(self):
+        unread_classes(self)
 
     def gate(self, data):
         return [f["severity"] for f in scanner.findings_for("x", data) if f["severity"] in ("high", "critical")]
