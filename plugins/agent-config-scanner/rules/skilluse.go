@@ -707,7 +707,9 @@ func skillAbout(b []byte) *toolWords {
 // word of the name. Every address of the text counts, not the first one: a
 // comment or a header that names the right host does not make another address
 // in the same command the tool's. A text with no https address, or with an
-// address of another scheme, is not named.
+// address of another scheme, is not named, and neither is an address with a
+// user name (https://get.tool.io@other.host/): curl connects to the host after
+// the @, and the name before it is only a user name.
 func (t *toolWords) names(text string) bool {
 	if t == nil {
 		return false
@@ -715,6 +717,11 @@ func (t *toolWords) names(text string) bool {
 	addresses := urlHost.FindAllStringSubmatch(text, -1)
 	if len(addresses) == 0 || len(addresses) != len(anyAddress.FindAllString(text, -1)) {
 		return false
+	}
+	for _, a := range serviceURL.FindAllStringSubmatch(text, -1) {
+		if strings.Contains(a[1], "@") {
+			return false
+		}
 	}
 	for _, m := range addresses {
 		if !t.namesHost(m) {
