@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (maintainers, 2026-12-22)
+
+- `MAINTAINERS.md` names the first maintainer: Ayesha Yege ([@Ayege](https://github.com/Ayege)), independent.
+
 ### Changed (plan: Claude, open models and rented GPUs, 2026-12-22)
 
 - `docs/live-testing-and-training.md` part 3 plans the paid work that follows the rule rounds. Nothing in it has run, and no money is spent until the maintainer sets a cap for a phase.
