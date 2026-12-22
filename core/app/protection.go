@@ -275,8 +275,12 @@ type ProtectionConfig struct {
 	// Unloadable are objects the guard refuses to load.
 	Unloadable []UnloadableObject
 	// Sources are the detectors that run, to review thresholds against what
-	// they report (ReviewThresholds); none: thresholds are not reviewed.
+	// they report (ReviewThresholds) and to label the bring-your-own ones
+	// (ReviewDetectors, ADR-0079); none: neither is reviewed.
 	Sources []CoverageSource
+	// Catalog says which directions and categories an id has, for the
+	// review of an admitted-only profile; nil: every id counts.
+	Catalog *domain.Catalog
 }
 
 // UnloadableObject is a policy object that does not convert.
@@ -286,7 +290,9 @@ type UnloadableObject struct {
 }
 
 // ReviewConfig returns the CG-POS-028 findings of a whole configuration:
-// every AgentPolicy, route and profile. A route on the built-in default
+// every AgentPolicy, route and profile (and, for a profile that admits only
+// admitted detectors, each id left with none), then the CG-POS-030 finding
+// of each bring-your-own detector (ReviewDetectors). A route on the built-in default
 // profile has that profile reviewed too, so the result matches what the
 // console shows per page.
 func ReviewConfig(c ProtectionConfig) []domain.Finding {
@@ -311,9 +317,13 @@ func ReviewConfig(c ProtectionConfig) []domain.Finding {
 		profiles = append(slices.Clone(profiles), domain.DefaultProfile())
 	}
 	for _, p := range profiles {
-		out = append(out, ProtectionFindings("SecurityProfile", p.Name, sortRisks(append(ReviewProfile(p), ReviewThresholds(p, c.Sources)...)))...)
+		risks := append(ReviewProfile(p), ReviewThresholds(p, c.Sources)...)
+		if p.AdmittedOnly() {
+			risks = append(risks, ReviewAdmitted(c.Catalog, p, c.Sources)...)
+		}
+		out = append(out, ProtectionFindings("SecurityProfile", p.Name, sortRisks(risks))...)
 	}
-	return out
+	return append(out, ReviewDetectors(c.Sources)...)
 }
 
 // ProfileLoaded reports whether a route's profile name resolves: "" and

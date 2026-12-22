@@ -190,6 +190,13 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 		}
 		out.Session = sp
 	}
+	if ds := s.Detectors; ds != nil {
+		src, ok := domain.ParseDetectorSource(ds.Source)
+		if !ok {
+			return out, fmt.Errorf("detectors.source: %q is not any or admitted", ds.Source)
+		}
+		out.DetectorSource = src
+	}
 	return out, nil
 }
 

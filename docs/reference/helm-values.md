@@ -101,7 +101,7 @@ Cigua Helm values. Images must be pinned by digest in production (set image.dige
 | `guard.networkPolicy.metricsFromAnySource` | `false` |  |
 | `guard.networkPolicy.egressTo` | `[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"knative-eventing"}}}]` |  |
 | `guard.networkPolicy.apiServerTo` | `[]` |  |
-| `guard.detectors` | `[{"endpoint":"cigua-coraza:50061","name":"coraza-crs"}]` | Detector plugins reachable from the guard. With plugins.tls the guard pins each one's identity: identity (SPIFFE ids or DNS names), else the SPIFFE id of the service account named like the endpoint's Service. plaintext: true reaches one plugin without TLS (development only). |
+| `guard.detectors` | `[{"endpoint":"cigua-coraza:50061","name":"coraza-crs"}]` | Detector plugins reachable from the guard. With plugins.tls the guard pins each one's identity: identity (SPIFFE ids or DNS names), else the SPIFFE id of the service account named like the endpoint's Service. plaintext: true reaches one plugin without TLS (development only). A detector Cigua does not admit (not in the plugin index, rejected by it, or a +byo build) runs labelled as bring your own (ADR-0079): set bringYourOwn: "&lt;why&gt;" on its entry to record the choice, which turns the review's CG-POS-030 finding into information. A profile with spec.detectors.source: admitted refuses it whatever is recorded. |
 
 ## worker
 
@@ -245,6 +245,7 @@ Scheduled Bench checks (ADR-0035): nightly `cigua bench check` against the runni
 | `defaultProfile.spec.failOn` | `"high"` |  |
 | `defaultProfile.spec.failureModes` | `{"PROMPT":"open","RESPONSE":"open","TOOL_CALL":"closed","TOOL_RESULT":"closed"}` |  |
 | `defaultProfile.spec.detectorTimeoutMs` | `1000` |  |
+| `defaultProfile.spec.detectors` | `{"source":"any"}` | any: bring-your-own detectors run, labelled (ADR-0079); admitted: only detectors Cigua admits decide, and the ids only a refused one checks take the failure mode. |
 | `defaultProfile.spec.detections` | `[{"action":"redact","id":"CG-DLP-001","threshold":"0.6"}]` |  |
 
 ## broker

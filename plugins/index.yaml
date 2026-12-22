@@ -153,6 +153,16 @@ plugins:
     note: Below the 7.0 bar; last release 2025-05-29; model weights under the Llama license (ADR-0006).
     detections: [CG-PI-001, CG-PI-002, CG-PI-003, CG-CODE-001, CG-AG-001]
     status: rejected
+  # Compared, not admitted: an operator may run it as a bring-your-own
+  # detector behind the plugin contract (ADR-0079), labelled with this note.
+  - name: llama-guard
+    kind: Detector
+    upstream: meta-llama/PurpleLlama (Llama Guard 3 and 4)
+    license: Llama Community License (models)
+    scorecard: unscored
+    note: Model weights under the Llama Community License, which is not OSI-approved, so it fails the Apache-2.0/MIT/BSD bar (ADR-0017); gated on Hugging Face.
+    detections: [CG-TOX-001]
+    status: rejected
   - name: granite-guardian
     kind: Detector
     upstream: ibm-granite/granite-guardian
