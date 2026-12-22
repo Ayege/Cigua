@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog: B689 filed, 2026-12-22)
+
+- `docs/backlog.md`: B689 (medium). Ordinary scikit-learn pickles of `KNeighborsClassifier`, `KDTree`, `BallTree` or `SelectKBest` name one of the library's own functions (`newObj`, `f_classif`), so they still fail the gate after B686's generated class list. It is fixed before model-file round 5 is frozen. The next free row is B690.
+
 ### Changed (maintainers, 2026-12-22)
 
 - `MAINTAINERS.md` names the first maintainer: Ayesha Yege ([@Ayege](https://github.com/Ayege)), independent.
