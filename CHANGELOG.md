@@ -8,6 +8,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 ### Changed (backlog: B683, the skill check's known gaps, 2026-12-22)
 
 - `docs/backlog.md`: B683 (medium) holds the shapes of skill script that download a file and run it that the last B669 fix round left as known gaps (a copy of the marked name, `Start-Process` aliases and brackets, `Process::Start`, `-Command` scripts that name the file by an outer variable, cmd spellings, `rundll32` and `mshta`, a lambda); the README row of the skill check lists them. The next free row is B684.
+### Fixed (lint of the listing of unread files, 2026-12-22)
+
+- `core/domain/unread.go`: the check that a head is a zlib stream reads at most 1 MiB of what it decompresses (`io.CopyN`), so a short head that expands a thousand times costs no more than that (gosec G110); its test checks the errors of the zlib writer (errcheck). `make lint` failed on main after B673 was merged, because `make ci` does not run it.
+
 ### Changed (roadmap: B673 closed, 2026-12-22)
 
 - B673 (a scan does not list the files it has no reader for) is done and its roadmap row deleted: CG-SC-011 names each model file no scanner reads (low; medium under `examples/profiles/strict.yaml`), and a profile's per-detection `severity` only raises. The goals table in `docs/backlog.md` says so.
