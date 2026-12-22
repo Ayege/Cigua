@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/ayege/cigua/core/domain"
 )
@@ -287,6 +288,49 @@ func TestNothingOutsideTheCaseFolderIsListedOrRead(t *testing.T) {
 			if strings.Contains(f.Path, "ground_truth") {
 				t.Errorf("listed %s", f.Path)
 			}
+		}
+	}
+}
+
+// What a file reads as is never longer than its bound (domain.SkillFile's
+// TextBytes), which the cap's reservation and the estimate rest on: UTF-16
+// text is flagged, and grows by at most half; bytes that are no UTF-8 after the
+// start that was sniffed do not grow at all.
+func TestReadNeverGivesMoreThanTheFilesTextBytes(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "a/SKILL.md", "# a")
+	cjkLE := append([]byte{0xff, 0xfe}, []byte(strings.Repeat("\x22\x6f", 500))...)
+	cjkBE := append([]byte{0xfe, 0xff}, []byte(strings.Repeat("\x6f\x22", 500))...)
+	// Lone surrogates, an odd last byte and a pair: the worst the decoder sees.
+	lone := append([]byte{0xff, 0xfe}, []byte(strings.Repeat("\x00\xd8", 300)+"\x00\xdc\x01")...)
+	// Text that turns into bytes that are no UTF-8 after the sniffed start.
+	late := []byte(strings.Repeat("a", sniffBytes) + strings.Repeat("\xe9", 400))
+	for name, b := range map[string][]byte{"cjk-le.txt": cjkLE, "cjk-be.txt": cjkBE, "lone.txt": lone, "late.txt": late} {
+		if err := os.WriteFile(filepath.Join(root, "a", name), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	skills, err := Source{}.Skills(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range skills[0].Files {
+		if f.Binary {
+			t.Errorf("%s is listed as binary", f.Path)
+			continue
+		}
+		b, err := Source{}.Read(context.Background(), skills[0], f, 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if int64(len(b)) > f.TextBytes() {
+			t.Errorf("%s: read %d bytes, over its bound %d (size %d, utf16 %v)", f.Path, len(b), f.TextBytes(), f.Size, f.UTF16)
+		}
+		if f.UTF16 != (f.Path != "SKILL.md" && f.Path != "late.txt") {
+			t.Errorf("%s: UTF16 = %v", f.Path, f.UTF16)
+		}
+		if !utf8.Valid(b) {
+			t.Errorf("%s: what is read is not UTF-8", f.Path)
 		}
 	}
 }

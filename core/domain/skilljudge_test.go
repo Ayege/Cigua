@@ -162,3 +162,22 @@ func TestCountJudgments(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 }
+
+// A UTF-16 file is read as UTF-8, where it can take half as many bytes again:
+// the plan and the bound of a request count it so.
+func TestUTF16FilesAreCountedAtThreeHalves(t *testing.T) {
+	plain, wide := SkillFile{Path: "SKILL.md", Size: 1000}, SkillFile{Path: "SKILL.md", Size: 1000, UTF16: true}
+	if plain.TextBytes() != 1000 || wide.TextBytes() != 1500 || (SkillFile{Size: 3, UTF16: true}).TextBytes() != 5 {
+		t.Errorf("text bytes: %d %d", plain.TextBytes(), wide.TextBytes())
+	}
+	if FileBytesBound(wide)-FileBytesBound(plain) != 500 {
+		t.Errorf("bound: %d %d", FileBytesBound(plain), FileBytesBound(wide))
+	}
+	// 1000 bytes (500 tokens and 40 for the frame) fit 600 tokens; 1500 bytes do not.
+	if p := PlanJudgePayload([]SkillFile{plain}, 600, 0); !p.SkillMD {
+		t.Errorf("the plain file fits: %+v", p)
+	}
+	if p := PlanJudgePayload([]SkillFile{wide}, 600, 0); p.SkillMD || len(p.NotSent) != 1 || p.NotSent[0].Reason != NotSentSize {
+		t.Errorf("the wide file does not fit: %+v", p)
+	}
+}

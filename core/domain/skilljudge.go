@@ -149,6 +149,20 @@ type SkillFile struct {
 	// (version control, installed dependencies): it stands for the files in
 	// it, which are not read.
 	Folder bool
+	// UTF16 says that the file opens with a UTF-16 byte order mark: it is
+	// read as UTF-8, where a character of two bytes can take three, so that
+	// the text sent is up to half as large again as the file on disk.
+	UTF16 bool
+}
+
+// TextBytes is the most bytes of text that reading the file gives: its size,
+// and for UTF-16 three for each two (a character of the basic plane takes two
+// bytes in UTF-16 and up to three in UTF-8; the rest take four in both).
+func (f SkillFile) TextBytes() int64 {
+	if f.UTF16 {
+		return (f.Size*3 + 1) / 2
+	}
+	return f.Size
 }
 
 // SkillRef is one skill of a scan: a folder with a SKILL.md, and the files
@@ -232,11 +246,12 @@ func PromptTokenBound(textBytes int64) int64 {
 	return textBytes*MaxTokensPerByte + ServerMarginTokens
 }
 
-// FileBytesBound is the most bytes that a file of size bytes adds to the
-// user message: its text, its path written as a JSON string (at most six
-// bytes a byte, for a byte that is no UTF-8) and the lines around it.
-func FileBytesBound(path string, size int64) int64 {
-	return size + 6*int64(len(path)) + fileFrameBytes
+// FileBytesBound is the most bytes that a file adds to the user message: its
+// text as it is read (SkillFile.TextBytes), its path written as a JSON string
+// (at most six bytes a byte, for a byte that is no UTF-8) and the lines around
+// it.
+func FileBytesBound(f SkillFile) int64 {
+	return f.TextBytes() + 6*int64(len(f.Path)) + fileFrameBytes
 }
 
 // MaxJudgeListed is how many files not sent a request names one by one; the
@@ -391,7 +406,7 @@ func PlanJudgePayload(files []SkillFile, limit, spent int) JudgePlan {
 	})
 	used := spent
 	for _, f := range queue {
-		t := PlanTokens(f.Size) + perFileTokens
+		t := PlanTokens(f.TextBytes()) + perFileTokens
 		if used+t > limit {
 			plan.NotSent = append(plan.NotSent, NotSent{f.Path, f.Size, NotSentSize})
 			continue

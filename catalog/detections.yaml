@@ -10,10 +10,11 @@
 #                   columns together).
 #   owasp_agentic:  OWASP Top 10 for Agentic Applications (2026)
 #   atlas:          MITRE ATLAS technique ids as of ATLAS 2026.11 (2026-11-27).
-#   holds_secret:   (optional) the detection says a file holds a secret in plain text; the skill judge
-#                   never sends a file with such a finding to a model (ADR-0077).
 #                   Every id has a mitre-atlas control in controls.yaml with its
 #                   current ATLAS name (TestEveryATLASIDHasAControl).
+#   holds_secret:   (optional) the detection says a file holds a secret in plain text; the skill judge
+#                   never sends a file with such a finding to a model (ADR-0077).
+#                   TestHoldsSecretDetections pins which ids carry it.
 #   ocsf_class:     2002 Vulnerability Finding, 2003 Compliance Finding, 2004 Detection Finding
 # Each column holds one edition; Parse refuses an id in the wrong format.
 # Re-verify mappings when OWASP/ATLAS publish new versions (catalog/README.md).

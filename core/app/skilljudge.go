@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -93,14 +94,21 @@ func (j *SkillJudging) Run(ctx context.Context, t ports.ScanTarget, rules []doma
 		jd := domain.SkillJudgment{Skill: ".", Status: domain.JudgeUnread, Detail: "the skills could not be listed: " + domain.CleanJudgeText(err.Error(), 160)}
 		return JudgeRun{Judgments: []domain.SkillJudgment{jd}, Findings: []domain.Finding{notJudgedFinding(jd, domain.SkillRef{Name: filepath.Base(t.Ref)}, root)}}
 	}
-	work := assign(skills, root, rules, locs)
+	// Every place is named one way, once: the root and the locations come
+	// relative to the working directory, as typed or absolute, and a skill's
+	// folder and a finding's location are compared in that one form.
+	at := make([]string, len(locs))
+	for k, l := range locs {
+		at[k] = domain.PlacePath(t.Cwd, l)
+	}
+	work := assign(skills, domain.PlacePath(t.Cwd, root), rules, at)
 	out := make([]domain.SkillJudgment, len(work))
 	var wg sync.WaitGroup
 	next := make(chan int)
 	for range min(max(j.Workers, 1), max(len(work), 1)) {
 		wg.Go(func() {
 			for i := range next {
-				out[i] = j.rate(ctx, work[i], rules, locs)
+				out[i] = j.rate(ctx, work[i], rules, at)
 			}
 		})
 	}
@@ -127,15 +135,20 @@ func (j *SkillJudging) Run(ctx context.Context, t ports.ScanTarget, rules []doma
 
 func skillName(s domain.SkillRef) string { return cmp.Or(s.Rel, ".") }
 
+// folderKey is a place as domain.PlacePath names it, with a trailing slash, so
+// that a prefix test on two of them is a test of folders and not of names.
+func folderKey(placed string) string { return strings.TrimSuffix(placed, "/") + "/" }
+
 // assign gives each rule finding to the deepest skill whose folder holds it.
-func assign(skills []domain.SkillRef, root string, rules []domain.Finding, locs []string) []skillWork {
+// root and at (one entry for each finding) are as domain.PlacePath names them.
+func assign(skills []domain.SkillRef, root string, rules []domain.Finding, at []string) []skillWork {
 	work := make([]skillWork, len(skills))
 	for i, s := range skills {
 		work[i].ref = s
-		work[i].dir = filepath.ToSlash(filepath.Clean(filepath.Join(root, filepath.FromSlash(s.Rel)))) + "/"
+		work[i].dir = folderKey(path.Join(root, s.Rel))
 	}
 	for k := range rules {
-		loc := filepath.ToSlash(filepath.Clean(locs[k])) + "/"
+		loc := folderKey(at[k])
 		best := -1
 		for i, w := range work {
 			if strings.HasPrefix(loc, w.dir) && (best < 0 || len(w.dir) > len(work[best].dir)) {
@@ -150,7 +163,7 @@ func assign(skills []domain.SkillRef, root string, rules []domain.Finding, locs 
 }
 
 // rate decides what to do with one skill: skip it, or send it.
-func (j *SkillJudging) rate(ctx context.Context, w skillWork, rules []domain.Finding, locs []string) domain.SkillJudgment {
+func (j *SkillJudging) rate(ctx context.Context, w skillWork, rules []domain.Finding, at []string) domain.SkillJudgment {
 	jd := domain.SkillJudgment{Skill: skillName(w.ref), Unlisted: w.ref.Unlisted}
 	var ids []string
 	for _, k := range w.findings {
@@ -165,8 +178,8 @@ func (j *SkillJudging) rate(ctx context.Context, w skillWork, rules []domain.Fin
 		jd.Detail = "the rules already found a finding at " + SkipSeverity.String() + " severity (" + strings.Join(ids, ", ") + "), which a rating cannot change"
 		return jd
 	}
-	req := ports.JudgeRequest{Skill: w.ref.Name, Rel: w.ref.Rel, Unlisted: w.ref.Unlisted, Findings: judgeFindings(w, rules, locs)}
-	ref, withheld := j.withholdSecrets(w, rules, locs)
+	req := ports.JudgeRequest{Skill: w.ref.Name, Rel: w.ref.Rel, Unlisted: w.ref.Unlisted, Findings: judgeFindings(w, rules, at)}
+	ref, withheld := j.withholdSecrets(w, rules, at)
 	plan, _ := j.plan(ref, req.Findings, j.Judge.Overhead())
 	plan.NotSent = append(plan.NotSent, withheld...)
 	if !plan.SkillMD {
@@ -217,16 +230,20 @@ func (j *SkillJudging) rate(ctx context.Context, w skillWork, rules []domain.Fin
 // finding is matched to a file by its location under the skill's folder, in
 // any case (a disk that ignores case names the same file in either). A
 // finding located at a folder, which says that a secret is somewhere in it
-// and not where, holds back every file under it (the skill's own folder
-// holds back them all, and with SKILL.md the skill is not judged).
-func (j *SkillJudging) withholdSecrets(w skillWork, rules []domain.Finding, locs []string) (domain.SkillRef, []domain.NotSent) {
+// and not where, holds back every file under it: the skill's own folder holds
+// back them all (and with SKILL.md the skill is not judged), and so does a
+// folder above it, such as the scanned folder. at is as in assign.
+func (j *SkillJudging) withholdSecrets(w skillWork, rules []domain.Finding, at []string) (domain.SkillRef, []domain.NotSent) {
 	var held []string
-	for _, k := range w.findings {
+	for k := range rules {
 		if !j.Catalog.HoldsSecret(rules[k].DetectionID) {
 			continue
 		}
-		if rel, ok := strings.CutPrefix(filepath.ToSlash(filepath.Clean(locs[k]))+"/", w.dir); ok {
+		loc := folderKey(at[k])
+		if rel, ok := strings.CutPrefix(loc, w.dir); ok {
 			held = append(held, strings.ToLower(strings.TrimSuffix(rel, "/")))
+		} else if strings.HasPrefix(w.dir, loc) {
+			held = append(held, "")
 		}
 	}
 	if len(held) == 0 {
@@ -296,7 +313,7 @@ func (j *SkillJudging) Estimate(ctx context.Context, root string, overhead int) 
 		if plan.SkillMD {
 			bytes := int64(overhead) + domain.JudgeHeaderBytes + domain.JudgeFindingsBytes + domain.JudgeNotSentBytes
 			for _, f := range plan.Send {
-				bytes += domain.FileBytesBound(f.Path, f.Size)
+				bytes += domain.FileBytesBound(f)
 			}
 			e.PromptTokens = int(domain.PromptTokenBound(bytes))
 		}
@@ -321,7 +338,7 @@ func citedFiles(v domain.JudgeVerdict, sent []ports.JudgeFile) domain.JudgeVerdi
 
 // judgeFindings are the findings of the rules in a skill, worst first, in the
 // form the judge is told them: as the rules said them, bounded.
-func judgeFindings(w skillWork, rules []domain.Finding, locs []string) []ports.JudgeFinding {
+func judgeFindings(w skillWork, rules []domain.Finding, at []string) []ports.JudgeFinding {
 	idx := slices.Clone(w.findings)
 	slices.SortStableFunc(idx, func(a, b int) int { return cmp.Compare(rules[b].Severity, rules[a].Severity) })
 	var out []ports.JudgeFinding
@@ -333,10 +350,8 @@ func judgeFindings(w skillWork, rules []domain.Finding, locs []string) []ports.J
 		if len(out) == maxJudgeFindings {
 			break
 		}
-		file := strings.TrimPrefix(filepath.ToSlash(filepath.Clean(locs[k])), w.dir)
-		if file == filepath.ToSlash(filepath.Clean(locs[k])) {
-			file = ""
-		}
+		file, _ := strings.CutPrefix(folderKey(at[k]), w.dir)
+		file = strings.TrimSuffix(file, "/")
 		out = append(out, ports.JudgeFinding{ID: string(f.DetectionID), Severity: f.Severity.String(), File: domain.CleanJudgeText(file, 200),
 			Message: domain.CleanJudgeText(f.Message, maxFindingText)})
 	}

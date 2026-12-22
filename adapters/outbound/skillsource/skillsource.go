@@ -194,6 +194,7 @@ func (Source) sniff(f *domain.SkillFile, p string) {
 	head := make([]byte, sniffBytes)
 	n, _ := io.ReadFull(fh, head)
 	f.Binary = !isText(head[:n])
+	f.UTF16 = !f.Binary && utf16BOM(head[:n])
 }
 
 func isText(head []byte) bool {
@@ -263,9 +264,12 @@ func (Source) Read(ctx context.Context, s domain.SkillRef, f domain.SkillFile, m
 		return nil, fmt.Errorf("grew past %d bytes", maxBytes)
 	}
 	if utf16BOM(b) {
-		b = decodeUTF16(b)
+		return decodeUTF16(b), nil
 	}
-	return b, nil
+	// Text that is not UTF-8 past the start that was sniffed would be sent as
+	// the replacement character, three bytes for each one it had: each run of
+	// such bytes becomes one "?", which is never longer.
+	return bytes.ToValidUTF8(b, []byte("?")), nil
 }
 
 // decodeUTF16 turns UTF-16 text with a byte order mark into UTF-8.

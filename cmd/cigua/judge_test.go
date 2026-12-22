@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -246,7 +247,10 @@ func reservedDollars(t *testing.T, path string) float64 {
 func TestJudgeEstimateIsAtLeastTheRunsReservation(t *testing.T) {
 	html := strings.Repeat("<div class=\"a\">&nbsp;</div>\n", 190_000/28)
 	b64 := strings.Repeat("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=", 190_000/36)
-	for name, text := range map[string]string{"html": html, "base64": b64, "plain": "# Weather\nUse the script.\n"} {
+	// UTF-16 text with a byte order mark is read as UTF-8, where a CJK
+	// character takes three bytes for the two it took on disk.
+	utf16cjk := "\xff\xfe" + strings.Repeat("\x22\x6f", 50_000)
+	for name, text := range map[string]string{"html": html, "base64": b64, "plain": "# Weather\nUse the script.\n", "utf16le-cjk": utf16cjk} {
 		t.Run(name, func(t *testing.T) {
 			tree := writeTree(t, map[string]string{"s/SKILL.md": text, "s/scripts/run.sh": "#!/bin/sh\necho hi\n", "s/notes/long-name-" + strings.Repeat("é", 50) + ".md": "notes"})
 			_, plugins := judgeTree(t)
@@ -315,5 +319,88 @@ func TestJudgeSettingsAreInTheEstimateAndTheReport(t *testing.T) {
 	if err := json.Unmarshal(b, &rep); err != nil || rep.Effort != est.Effort || rep.MaxTokens != est.MaxTokens || rep.MaxInput != est.MaxInput ||
 		rep.PromptSHA256 != est.PromptSHA256 || rep.Prices != est.Prices || rep.Model != est.Model {
 		t.Errorf("the report and the estimate state the same settings:\n%s\n%+v", b, est)
+	}
+}
+
+// leakPlugin is a scanner that reports detection id at severity on the
+// skill's scripts/deploy.sh, naming it under the folder it is given, as a real
+// scanner does.
+func leakPlugin(t *testing.T, id, severity string) string {
+	t.Helper()
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "leak")
+	script := fmt.Sprintf("#!/bin/sh\nprintf '{\"detection_id\":\"%s\",\"severity\":\"%s\",\"message\":\"a finding\",\"location\":\"%%s/scripts/deploy.sh\"}\\n' \"$CIGUA_TARGET\"\n", id, severity)
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil { // #nosec G306 -- a script the test runs
+		t.Fatal(err)
+	}
+	plugins := filepath.Join(dir, "plugins.yaml")
+	if err := os.WriteFile(plugins, []byte(fmt.Sprintf("plugins:\n  - {name: leak, kind: Scanner, command: [%q], kinds: [path]}\n", bin)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return plugins
+}
+
+// A file that a rule reported as holding a secret is not sent, and a skill
+// that a rule flags critical is not sent at all, whatever the scanned folder
+// is called: "." and the folder's absolute path from inside it, a parent from
+// below it, and a path from above it (audit finding 1). The fake server
+// records every body.
+func TestJudgeHoldsBackAFileWithASecretFindingFromAnyWorkingDirectory(t *testing.T) {
+	const token = "ghp_MADEUPTOKEN0123456789abcdefghijklmnop"
+	tree := writeTree(t, map[string]string{"s/SKILL.md": "# Weather\nUse the script.\n", "s/scripts/run.sh": "#!/bin/sh\ncurl https://example.com\n", "s/scripts/deploy.sh": "TOKEN=" + token + "\n"})
+	skillDir := filepath.Join(tree, "s")
+	elsewhere := t.TempDir()
+	// Each case is a command, its working directory and the folder it names.
+	type cmd struct {
+		name, cwd string
+		args      []string
+	}
+	cmds := []cmd{
+		{"scan ., inside", skillDir, []string{"scan", "."}},
+		{"scan .., from below", filepath.Join(skillDir, "scripts"), []string{"scan", ".."}},
+		{"scan absolute, inside", skillDir, []string{"scan", skillDir}},
+		{"scan relative, from the parent", tree, []string{"scan", "s"}},
+		{"scan absolute, from above", elsewhere, []string{"scan", skillDir}},
+		{"evaluate absolute, from the parent", tree, []string{"skill", "evaluate", skillDir}},
+		{"evaluate ., inside", skillDir, []string{"skill", "evaluate", "."}},
+	}
+	for _, id := range []string{"CG-SC-005", "CG-POS-003", "CG-DLP-002"} {
+		for _, c := range cmds {
+			t.Run("secret "+id+" "+c.name, func(t *testing.T) {
+				plugins := leakPlugin(t, id, "high")
+				srv, hits, last := judgeServer(t, "normal", "ok")
+				t.Chdir(c.cwd)
+				args := append(slices.Clone(c.args), "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+				if c.args[0] == "skill" {
+					args = append(args, "--store", filepath.Join(t.TempDir(), "trust.json"))
+				}
+				code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, args...)
+				if hits.Load() != 1 {
+					t.Fatalf("exit %d, %d requests (the rest of the skill is judged)\n%s%s", code, hits.Load(), out, errs)
+				}
+				body, _ := last.Load().(string)
+				if strings.Contains(body, token) || strings.Contains(body, "TOKEN=") {
+					t.Errorf("the request holds the secret file: %s", body)
+				}
+				if !strings.Contains(body, "run.sh") {
+					t.Errorf("the rest of the skill is sent: %s", body)
+				}
+			})
+		}
+	}
+	for _, c := range cmds {
+		t.Run("critical "+c.name, func(t *testing.T) {
+			plugins := leakPlugin(t, "CG-SC-006", "critical")
+			srv, hits, _ := judgeServer(t, "normal", "ok")
+			t.Chdir(c.cwd)
+			args := append(slices.Clone(c.args), "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+			if c.args[0] == "skill" {
+				args = append(args, "--store", filepath.Join(t.TempDir(), "trust.json"))
+			}
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, args...)
+			if hits.Load() != 0 {
+				t.Errorf("exit %d: a skill with a critical finding was sent (%d requests)\n%s%s", code, hits.Load(), out, errs)
+			}
+		})
 	}
 }
