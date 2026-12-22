@@ -427,6 +427,10 @@ type QualityIndex struct {
 	Targets    domain.QualityTargets
 	// Versions are the running versions per detector name.
 	Versions func(detector string) string
+	// NotAdmitted is why the plugin index does not admit a detector ("":
+	// it does, or nil: not known); a bring-your-own detector is rated only
+	// on scorecards of its exact build (ADR-0079).
+	NotAdmitted func(detector string) string
 }
 
 // Quality returns the measured quality of detector for id.
@@ -442,7 +446,11 @@ func (q *QualityIndex) Quality(detector string, id domain.DetectionID) (domain.D
 	if q.Versions != nil {
 		ver = q.Versions(detector)
 	}
-	row, _ := evidence(CoverageInput{Scorecards: q.Scorecards, Targets: q.Targets}, e, CoverageSource{Name: detector, Version: ver})
+	src := CoverageSource{Name: detector, Version: ver}
+	if q.NotAdmitted != nil {
+		src.NotAdmitted = q.NotAdmitted(detector)
+	}
+	row, _ := evidence(CoverageInput{Scorecards: q.Scorecards, Targets: q.Targets}, e, src)
 	st := row.Status
 	if row.Suite == "" {
 		st = "unmeasured"

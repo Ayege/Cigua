@@ -255,3 +255,24 @@ func piRow(t *testing.T, rep CoverageReport) CoverageRow {
 	t.Fatal("no CG-PI-001 row")
 	return CoverageRow{}
 }
+
+// Verdicts carry measured quality only for the build that was measured: an
+// unlisted plugin and a +byo build read as unmeasured on another build's
+// scorecard (ADR-0079).
+func TestQualityOfBringYourOwnDetectors(t *testing.T) {
+	cards := []domain.Scorecard{card("ml", "0.4.0", "CG-PI-001", 0.95, 0.005, time.Millisecond)}
+	for name, tc := range map[string]struct {
+		version, notAdmitted, want string
+	}{
+		"admitted":                  {"0.4.0", "", CovCovered},
+		"+byo build":                {"0.4.0+byo.1a2b3c4d", "", "unmeasured"},
+		"unlisted":                  {"0.4.0", "not in the plugin index", CovCovered}, // the exact build was measured
+		"unlisted, another version": {"0.4.1", "not in the plugin index", "unmeasured"},
+	} {
+		q := &QualityIndex{Catalog: testCatalog(t), Scorecards: cards, Targets: piTargets,
+			Versions: func(string) string { return tc.version }, NotAdmitted: func(string) string { return tc.notAdmitted }}
+		if got, _ := q.Quality("ml", "CG-PI-001"); got.Status != tc.want {
+			t.Errorf("%s: %+v, want %s", name, got, tc.want)
+		}
+	}
+}

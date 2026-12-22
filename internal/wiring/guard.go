@@ -589,21 +589,23 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	// `detector: auto` is resolved against the detectors that run and the
 	// scorecards of the snapshot in force (Guard.selection), and
 	// verdicts carry the measured quality from the same scorecards.
-	versionOf := func(name string) string {
+	refOf := func(name string) ports.DetectorRef {
 		for _, r := range runner.Detectors() {
 			if r.Name == name {
-				return r.Version
+				return r
 			}
 		}
-		return ""
+		return ports.DetectorRef{}
 	}
+	versionOf := func(name string) string { return refOf(name).Version }
+	notAdmitted := func(name string) string { return refOf(name).NotAdmitted }
 	var current func() *snapshot
 	inspect.Quality = func(detector string, id domain.DetectionID) (domain.DetectorQuality, bool) {
 		cards := current().cards
 		if len(cards) == 0 {
 			return domain.DetectorQuality{}, false
 		}
-		return (&app.QualityIndex{Catalog: cat, Scorecards: cards, Targets: targets, Versions: versionOf}).Quality(detector, id)
+		return (&app.QualityIndex{Catalog: cat, Scorecards: cards, Targets: targets, Versions: versionOf, NotAdmitted: notAdmitted}).Quality(detector, id)
 	}
 	pubs, err := publishers(o, cat)
 	if err != nil {
