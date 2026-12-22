@@ -31,6 +31,24 @@ COPY bench/datasets /usr/share/cigua/datasets
 USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/cigua"]
 
+# CLI for a scan of a mounted directory: the same cigua with both reference
+# scanners beside it, and Python for the pickle scanner (the distroless image
+# above has no Python, so it cannot scan model files). Non-root; the working
+# directory is /work, where the repository to scan is mounted:
+#   docker run --rm -v "$PWD:/work" cigua-cli:dev scan .
+#   docker run --rm -v "$PWD:/work" cigua-cli:dev ci .
+FROM python:3.13-slim AS cli
+RUN useradd -u 65532 -M -s /usr/sbin/nologin cigua && mkdir /work && chown 65532:65532 /work
+COPY --from=build /out/cigua /out/cigua-agent-config-scanner /usr/local/bin/
+COPY plugins/pickle-scanner/scanner.py /usr/local/bin/cigua-pickle-scanner
+RUN chmod 0755 /usr/local/bin/cigua-pickle-scanner
+COPY bench/scorecards /usr/share/cigua/scorecards
+COPY plugins/index.yaml /usr/share/cigua/plugins/index.yaml
+COPY bench/datasets /usr/share/cigua/datasets
+WORKDIR /work
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/cigua"]
+
 # Worker: CloudEvents scan worker bundling the reference scanners (Python for
 # the pickle scanner). Upstream scanners run as their own plugin images.
 FROM python:3.13-slim AS worker

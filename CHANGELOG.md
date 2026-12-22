@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (a scanning image and a Homebrew formula, 2026-12-22)
+
+- The root `Dockerfile` has a `cli` target: `cigua` with both reference scanners beside it, Python for the pickle scanner, user 65532, working directory `/work`. `docker run --rm -v "$PWD:/work" cigua-cli scan .` scans a mounted folder (the distroless `cigua` target has no Python, so it cannot scan model files). The release workflow's `images` job builds and signs it as `ghcr.io/ayege/cigua-cli` with the other images, and its dry run builds it: both run only on a pushed `v*` tag or a manual dry run, so nothing is published until a tag is pushed.
+- `.goreleaser.yaml` has a `brews` block for the tap `Ayege/homebrew-tap` with `skip_upload: true`: the formula is written to `dist/homebrew/` and nothing is pushed until the maintainer creates the tap and changes the setting (`docs/guides/18-cut-a-release.md`). A formula, not a cask: Cigua's binaries are not notarized, and a cask would arrive quarantined.
+
 ### Added (`go install` gives a working scanner, ADR-0078, 2026-12-22)
 
 - `go install github.com/ayege/cigua/cmd/cigua@<version>` installs a `cigua` that runs both reference scanners with nothing beside it. The agent-config scanner is the `cigua` binary started as its own process (`cigua internal agent-config-scanner`, a hidden command; `rules.Run` is the one implementation); the pickle scanner is embedded (`plugins/pickle-scanner/embed.go`), written to `<user cache dir>/cigua/pickle-scanner/<sha256>/` (or `CIGUA_CACHE_DIR`) and checked against its SHA-256 on every run, replaced when it is not the script (edited, linked, writable by others), and refused when the cache directories belong to another user or are open to others. A scanner beside the binary or on PATH (the release archive, the images) is preferred. Model files still need `python3`.

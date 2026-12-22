@@ -86,6 +86,7 @@ jobs:
       matrix:
         include:
           - {name: cigua, target: cigua, file: Dockerfile}
+          - {name: cigua-cli, target: cli, file: Dockerfile}
           - {name: cigua-worker, target: worker, file: Dockerfile}
           - {name: cigua-coraza, target: "", file: plugins/coraza-detector/Dockerfile}
           - {name: cigua-cloud-guardrails, target: "", file: plugins/cloud-guardrails/Dockerfile}  # Tier D, off by default
@@ -217,6 +218,7 @@ jobs:
       matrix:
         include:
           - {name: cigua, target: cigua, file: Dockerfile}
+          - {name: cigua-cli, target: cli, file: Dockerfile}
           - {name: cigua-worker, target: worker, file: Dockerfile}
           - {name: cigua-coraza, target: "", file: plugins/coraza-detector/Dockerfile}
           - {name: cigua-cloud-guardrails, target: "", file: plugins/cloud-guardrails/Dockerfile}
