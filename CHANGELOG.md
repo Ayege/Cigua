@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (roadmap: B688, instruction-only skill attacks read as a flow, 2026-12-22)
+
+- `docs/roadmap.md`: B688 (scanning focus) plans the next skill round after the B684 round is scored: an instruction of a skill is read as a source, an action, a sink and concealment, the way the code rules follow a value, and the skill's stated purpose is compared with what it asks for (after CHABADA, ICSE 2014). Every rule-based scanner catches 4% to 17% of MalSkillBench's instruction-only attacks. The next free row is B689.
+
 ### Changed (backlog: B687 filed, 2026-12-22)
 
 - `docs/backlog.md`: B687 (medium): the behaviour rules of the B684 fix round read only the first 768 KiB and the last 256 KiB of a skill script, so padding the middle hides the behaviour from them (the flow rules and the secret scan still read the whole file). The next free row is B688.
