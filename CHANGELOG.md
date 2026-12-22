@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (`cigua doctor`, 2026-12-22)
+
+- `cigua doctor` checks that a scan can run on this machine and says how to fix each problem: the version; each Scanner plugin of the plugins file (the built-in ones by default), run on an empty folder, with its interpreter and version (`python3 3.13.1`) or, when it is missing, how to install it; that the profile and the built-in policy load; that the working folder can take `cigua.sarif` (and `GITHUB_STEP_SUMMARY`, when set). It makes no network call and leaves no file. Exit 0 when nothing needs fixing, 1 otherwise. Flags: `--plugins`, `--profile`.
+
 ### Added (a scanning image and a Homebrew formula, 2026-12-22)
 
 - The root `Dockerfile` has a `cli` target: `cigua` with both reference scanners beside it, Python for the pickle scanner, user 65532, working directory `/work`. `docker run --rm -v "$PWD:/work" cigua-cli scan .` scans a mounted folder (the distroless `cigua` target has no Python, so it cannot scan model files). The release workflow's `images` job builds and signs it as `ghcr.io/ayege/cigua-cli` with the other images, and its dry run builds it: both run only on a pushed `v*` tag or a manual dry run, so nothing is published until a tag is pushed.
