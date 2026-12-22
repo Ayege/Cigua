@@ -463,3 +463,46 @@ func TestJudgeCancelledScanRecordsTheSkillsNotRated(t *testing.T) {
 		}
 	}
 }
+
+func TestJudgeEstimatePlansFromSizesAndReadsNothing(t *testing.T) {
+	big := domain.SkillFile{Path: "data/big.txt", Size: 500_000}
+	src := &fakes.SkillSource{List: []domain.SkillRef{
+		skill("a", domain.SkillFile{Path: "SKILL.md", Size: 1000}, domain.SkillFile{Path: ".env", Size: 50}, big),
+		skill("b", domain.SkillFile{Path: "SKILL.md", Size: 400_000}),
+		skill("c", domain.SkillFile{Path: "SKILL.md", Size: 100}),
+	}}
+	src.List[2].Unlisted = 3
+	j := &SkillJudging{Source: src, MaxInputTokens: 50_000}
+	got, err := j.Estimate(context.Background(), "/work", 1500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(src.Reads) != 0 {
+		t.Errorf("an estimate read %v", src.Reads)
+	}
+	if len(got) != 3 || got[0].Sent != 1 || len(got[0].Left) != 2 || got[0].TooLarge {
+		t.Fatalf("a = %+v", got[0])
+	}
+	if got[0].PromptTokens <= 1500 || got[0].PromptTokens > 50_000+maxJudgeFindings*(maxFindingText/2+40) {
+		t.Errorf("a bound = %d", got[0].PromptTokens)
+	}
+	if !got[1].TooLarge || got[1].PromptTokens != 0 {
+		t.Errorf("b = %+v: SKILL.md over the limit is not sent", got[1])
+	}
+	if got[2].Unlisted != 3 || got[2].Dir != "/work/c" {
+		t.Errorf("c = %+v", got[2])
+	}
+	// The estimate and the real plan agree: what an estimate says is sent is what a rating sends.
+	fx := judgeFixture{src: &fakes.SkillSource{List: src.List[:1], Files: map[string][]byte{"a/SKILL.md": []byte("x")}}, judge: &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}}
+	fx.scan(t, nil, 1)
+	if n := len(fx.judge.Calls[0].Files) + len(fx.judge.Calls[0].NotSent); n != got[0].Sent+len(got[0].Left) {
+		t.Errorf("estimate %d files, request %d", got[0].Sent+len(got[0].Left), n)
+	}
+}
+
+func TestJudgeEstimateReportsAListingFailure(t *testing.T) {
+	j := &SkillJudging{Source: &fakes.SkillSource{Err: fmt.Errorf("denied")}}
+	if _, err := j.Estimate(context.Background(), "/work", 1500); err == nil {
+		t.Error("a listing failure must not read as an empty estimate")
+	}
+}

@@ -181,7 +181,12 @@ func checkBase(base string) error {
 }
 
 // Overhead implements ports.SkillJudge.
-func (j *Judge) Overhead() int {
+func (j *Judge) Overhead() int { return OverheadTokens() }
+
+// OverheadTokens bounds the tokens of what every request holds besides the
+// skill: the rubric, the answer schema and the wrapper text. An estimate
+// needs it without a credential, so it is not a method.
+func OverheadTokens() int {
 	return domain.TokenBound(int64(len(rubric)+len(schema))) + wrapperTokens
 }
 

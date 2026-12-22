@@ -189,3 +189,38 @@ func TestJudgeCreditsAreNotSentToAnotherHostOnRedirect(t *testing.T) {
 		t.Errorf("%d requests reached the other host\n%s%s", hits.Load(), out, errs)
 	}
 }
+
+func TestJudgeEstimateNeedsNoCredentialAndSendsNothing(t *testing.T) {
+	tree := writeTree(t, map[string]string{"s/SKILL.md": "# W\n", "s/run.sh": "echo\n", "s/.env": "TOKEN=" + strings.Repeat("a", 4000), "s/big.txt": strings.Repeat("x", 600_000)})
+	code, out, errs := runJudgeCLI(t, map[string]string{}, "skill", "judge-estimate", "-format", "json", tree)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	var rep struct {
+		WorstDollars float64 `json:"worst_dollars"`
+		Skills       []struct {
+			InPart bool `json:"judged_in_part"`
+			Tokens int  `json:"prompt_tokens_bound"`
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if len(rep.Skills) != 1 || !rep.Skills[0].InPart || rep.WorstDollars <= 0 || rep.WorstDollars > 0.1 || rep.Skills[0].Tokens > 100_000+20_000 {
+		t.Errorf("estimate = %+v\n%s", rep, out)
+	}
+	_, table, _ := runJudgeCLI(t, map[string]string{}, "skill", "judge-estimate", tree)
+	if !strings.Contains(table, "1 skills, 1 would be judged in part") || !strings.Contains(table, "worst case: $") {
+		t.Errorf("table = %q", table)
+	}
+	// A model with no price table is refused, as the judge itself refuses it.
+	code, _, errs = runJudgeCLI(t, nil, "skill", "judge-estimate", "-judge-model", "claude-other-1", tree)
+	if code != 2 || !strings.Contains(errs, "no price for model") {
+		t.Errorf("exit %d: %s", code, errs)
+	}
+	// A folder that cannot be listed is an error, not an estimate of zero.
+	code, _, _ = runJudgeCLI(t, nil, "skill", "judge-estimate", filepath.Join(tree, "missing"))
+	if code != 2 {
+		t.Errorf("a missing folder: exit %d", code)
+	}
+}

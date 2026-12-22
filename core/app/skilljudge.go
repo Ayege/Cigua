@@ -159,9 +159,7 @@ func (j *SkillJudging) rate(ctx context.Context, w skillWork, rules []domain.Fin
 		return jd
 	}
 	req := ports.JudgeRequest{Skill: w.ref.Name, Rel: w.ref.Rel, Unlisted: w.ref.Unlisted, Findings: judgeFindings(w, rules, locs)}
-	limit := cmp.Or(j.MaxInputTokens, DefaultJudgeInputTokens)
-	spent := j.Judge.Overhead() + findingsTokens(req.Findings) + listedTokens*min(len(w.ref.Files), domain.MaxJudgeListed)
-	plan := domain.PlanJudgePayload(w.ref.Files, limit, spent)
+	plan, _ := j.plan(w.ref, req.Findings, j.Judge.Overhead())
 	if !plan.SkillMD {
 		jd.Status, jd.Detail = domain.JudgeTooLarge, "SKILL.md was not sent: it is over the size limit, is binary, secret-like or a link"
 		jd.Left = plan.NotSent
@@ -198,6 +196,57 @@ func (j *SkillJudging) rate(ctx context.Context, w skillWork, rules []domain.Fin
 		jd.Verdict = citedFiles(res.Verdict, req.Files)
 	}
 	return jd
+}
+
+// plan chooses the files of one skill to send under the size limit, and
+// returns the tokens that the request holds besides them.
+func (j *SkillJudging) plan(ref domain.SkillRef, findings []ports.JudgeFinding, overhead int) (domain.JudgePlan, int) {
+	limit := cmp.Or(j.MaxInputTokens, DefaultJudgeInputTokens)
+	spent := overhead + findingsTokens(findings) + listedTokens*min(len(ref.Files), domain.MaxJudgeListed)
+	return domain.PlanJudgePayload(ref.Files, limit, spent), spent
+}
+
+// JudgeEstimate is what one skill would cost to rate, known from the files'
+// sizes alone: the plan of PlanJudgePayload, and an upper bound of the
+// request's tokens. Nothing is read and nothing is sent.
+type JudgeEstimate struct {
+	// Skill is the skill's folder under the scanned one ("." for the scanned
+	// folder), and Dir that folder as the scanners name it.
+	Skill string
+	Dir   string
+	// Files and Sent count the files listed and the files that would be sent.
+	Files, Sent int
+	// Left names the files that would not be sent, and Unlisted counts the
+	// files that no listing named.
+	Left     []domain.NotSent
+	Unlisted int
+	// PromptTokens bounds the request's input tokens. A skill whose SKILL.md
+	// does not fit is not sent at all (TooLarge) and has none.
+	PromptTokens int
+	TooLarge     bool
+}
+
+// Estimate plans, for every skill under root, what a rating would send,
+// without reading a file or calling the judge. The rules' findings, which
+// the real request also holds, are not known here, so the bound makes room
+// for the most that a request can hold (maxJudgeFindings of them). overhead
+// is the judge's Overhead; no Judge is needed, so no credential is.
+func (j *SkillJudging) Estimate(ctx context.Context, root string, overhead int) ([]JudgeEstimate, error) {
+	skills, err := j.Source.Skills(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]JudgeEstimate, 0, len(skills))
+	for _, s := range skills {
+		plan, spent := j.plan(s, nil, overhead)
+		e := JudgeEstimate{Skill: skillName(s), Dir: filepath.ToSlash(filepath.Clean(filepath.Join(root, filepath.FromSlash(s.Rel)))),
+			Files: len(s.Files), Sent: len(plan.Send), Left: plan.NotSent, Unlisted: s.Unlisted, TooLarge: !plan.SkillMD}
+		if plan.SkillMD {
+			e.PromptTokens = spent + plan.Tokens + maxJudgeFindings*(maxFindingText/domain.CharsPerTokenBound+40)
+		}
+		out = append(out, e)
+	}
+	return out, nil
 }
 
 // citedFiles keeps, of the files that a verdict names, those that were sent:
