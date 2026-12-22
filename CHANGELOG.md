@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (README scoreboard, 2026-12-22)
+
+- `README.md` opens with a scoreboard: Cigua beside the best other open-source scanner on each measured set it was not tuned on, losses included, each row linked to its report (model repositories caught and safe model files flagged against modelscan and picklescan; MCP tool descriptions against Cisco's mcp-scanner; MalSkillBench held-out, published skills and MaliciousSkillBench against Cisco's skill-scanner and agent-audit), and a line on agent flow control, which has no other scanner in the same run. Cigua is ahead on 3 rows and behind on 6.
+
 ### Changed (backlog: B681 closed, B685 and B686 filed, 2026-12-22)
 
 - B681 (safe TorchScript archives and two kinds of safe pickles fail the gate) is done and its row deleted: in the fourth round of new safe model files ([report](bench/reports/2026-12-22-fresh-model-files-round-4.md)) the TorchScript source is no longer read as a pickle (0 of 20 archives, against 20 of 20 for the scanner of round 3) and the three names no longer flag; the fixes cleared 17 files and flagged none new (exact McNemar test, p = 0.00002).
