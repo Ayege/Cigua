@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog: B683, the skill check's known gaps, 2026-12-22)
+
+- `docs/backlog.md`: B683 (medium) holds the shapes of skill script that download a file and run it that the last B669 fix round left as known gaps (a copy of the marked name, `Start-Process` aliases and brackets, `Process::Start`, `-Command` scripts that name the file by an outer variable, cmd spellings, `rundll32` and `mshta`, a lambda); the README row of the skill check lists them. The next free row is B684.
+
 ### Fixed (guide 09 test: table lines matched without their padding, 2026-12-22)
 
 - `hack/docs/guides/09-keep-threat-intel-current.sh` checked two `intel list` table lines with their exact padding, so it failed whenever the live advisory cache held a longer package name (`PyPI:guardrails-ai`, `npm:@mastra/core`), on main as on every branch. It now uses `contains_ws`, as the other guide tests do since B528.
