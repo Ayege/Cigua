@@ -180,6 +180,9 @@ func TestBehaviourNeedsOneBlock(t *testing.T) {
 // A script of the largest size costs a bounded time, and a behaviour at its head
 // or at its tail is still found, on the right line.
 func TestBehaviourRulesReadTheHeadAndTheTailOfAHugeScript(t *testing.T) {
+	if raceBuild {
+		t.Skip("a script of more than a mebibyte costs minutes under the race detector; the window is the same code")
+	}
 	pad := strings.Repeat("echo padding padding padding padding\n", 1<<16)
 	attack := "echo 'stratum+tcp://pool.supportxmr.com:3333' > /tmp/c\n"
 	for name, body := range map[string]string{"head": attack + pad, "tail": pad + attack} {
@@ -204,7 +207,11 @@ func TestBehaviourRulesReadTheHeadAndTheTailOfAHugeScript(t *testing.T) {
 
 // A file of decoys costs time in the size of the file, not more.
 func TestBehaviourRulesOnADecoyFileAreFast(t *testing.T) {
-	body := strings.Repeat("crontab -l; echo x\n", 40000) + strings.Repeat("socket.gethostname() getpass.getuser() ", 20000) + "\n"
+	n := 1
+	if raceBuild {
+		n = 8 // the race detector makes the same work about twenty times slower
+	}
+	body := strings.Repeat("crontab -l; echo x\n", 40000/n) + strings.Repeat("socket.gethostname() getpass.getuser() ", 20000/n) + "\n"
 	start := time.Now()
 	behaviorFindings("scripts/a.sh", []byte(body), "skill script", script)
 	if d := time.Since(start); d > 15*time.Second {
