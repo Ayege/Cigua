@@ -4581,14 +4581,23 @@ def zip_two_names(members):
     """A zip of (central-directory name, name of a 0x7075 Unicode Path field or None, data): torch reads the first,
     Python's zipfile the second."""
     b = io.BytesIO()
+    patches = []
     with zipfile.ZipFile(b, "w", zipfile.ZIP_STORED) as z:
         for raw, other, data in members:
-            info = zipfile.ZipInfo(raw)
+            if isinstance(raw, bytes):  # the bytes of the name as they lie in the file, bit 11 clear: a same-length stand-in is patched
+                stand_in = b"Z" * len(raw)
+                patches.append((stand_in, raw))
+                info, raw = zipfile.ZipInfo(stand_in.decode()), raw
+            else:
+                info, raw = zipfile.ZipInfo(raw), raw.encode()
             if other is not None:
                 u = other.encode()
-                info.extra = struct.pack("<HHBL", 0x7075, 5 + len(u), 1, zlib.crc32(raw.encode())) + u
+                info.extra = struct.pack("<HHBL", 0x7075, 5 + len(u), 1, zlib.crc32(raw)) + u
             z.writestr(info, data)
-    return b.getvalue()
+    out = b.getvalue()
+    for stand_in, raw in patches:
+        out = out.replace(stand_in, raw)
+    return out
 
 
 class TwoNamesTest(unittest.TestCase):
@@ -4651,6 +4660,31 @@ class TwoNamesTest(unittest.TestCase):
         self.assertTrue(any("<extension>" in f["message"] for f in self.findings(members)))
         # a real raw tensor stays raw
         self.assertEqual(self.findings([("D/data.pkl", None, b"\x80\x02}."), ("D/data/0", None, ext)]), [])
+
+    def test_the_same_bytes_by_two_decodings_are_one_name(self):
+        # Info-ZIP of a UTF-8 locale: the UTF-8 bytes of the name with bit 11 clear, and a 0x7075 field of the same name.
+        # zipfile reads the field, torch reads the bytes, and they are one name: no disagreement, and the member is walked.
+        with zipfile.ZipFile(io.BytesIO(zip_two_names([(b"D/\xc3\xa9.bin", "D/\u00e9.bin", b"x")]))) as z:
+            info = z.infolist()[0]
+            self.assertEqual((info.flag_bits & 0x800, info.filename), (0, "D/\u00e9.bin"))
+            self.assertNotEqual(info.orig_filename, info.filename)  # cp437 mojibake
+        members = self.PICKLES + [(b"D/\xc3\xa9.bin", "D/\u00e9.bin", PY_PICKLE)]
+        self.assertTrue(self.critical(members))
+        self.assertFalse(self.named(members))
+        # a name in a local charset (Latin-1 bytes) with a UTF-8 field is read as two names: torch reads the Latin-1 bytes
+        members = self.PICKLES + [(b"D/\xe9.bin", "D/\u00e9.bin", PY_PICKLE)]
+        self.assertTrue(self.named(members))
+        self.assertTrue(self.critical(members))
+        # a name that zipfile cuts at a NUL, where torch reads the whole of it
+        members = self.PICKLES + [(b"D/data.pkl\x00x", None, PY_PICKLE)]
+        self.assertTrue(self.named(members))
+        self.assertTrue(self.critical(members))
+        # a name that lies in both ways by a field that names another member
+        self.assertTrue(self.named(self.PICKLES + [(b"D/\xc3\xa9.bin", "D/other.bin", PY_PICKLE)]))
+        # a source whose name is not ASCII is never skipped, with one name or two
+        members = self.PICKLES + [("D/data.pkl", None, b"\x80\x02}."), (b"D/code/\xc3\xa9.py", "D/code/\u00e9.py", PY_PICKLE)]
+        self.assertTrue(self.critical(members))
+        self.assertFalse(self.named(members))
 
     def test_a_name_that_leaves_the_directory_by_either_name_is_reported(self):
         for raw, other in (("D/data.pkl", "../x"), ("../x", "D/data.pkl")):

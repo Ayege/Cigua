@@ -3540,6 +3540,23 @@ def python_source(data: bytes) -> bool:
     return True
 
 
+def member_name(info: zipfile.ZipInfo) -> "tuple[str, bool]":
+    """The name PyTorch's reader gives a zip member, and whether Python's zipfile reads another. The reader takes the
+    bytes of the central directory's name; zipfile decodes them as UTF-8 where flag bit 11 is set, as cp437 where not, and
+    shows the name of a 0x7075 Unicode Path field instead where there is one. The two readers disagree only where
+    the bytes of the name seen by zipfile are not those bytes: an Info-ZIP archive of a UTF-8 locale holds the UTF-8
+    bytes with bit 11 clear and a 0x7075 field of the same name, and zipfile's own name is then the one torch reads
+    (a name cut at a NUL, or a name in a local charset with a UTF-8 field, is a disagreement)."""
+    raw = info.orig_filename
+    if raw == info.filename:
+        return raw, False
+    try:
+        same = raw.encode("utf-8" if info.flag_bits & 0x800 else "cp437") == info.filename.encode("utf-8")
+    except UnicodeError:
+        same = False
+    return (info.filename, False) if same else (raw, True)
+
+
 def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: str) -> list[dict]:
     out = []
     legacy = model_ext(name)
@@ -3552,8 +3569,8 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
     # A name is the one in the central directory: PyTorch reads that, and a 0x7075 field gives Python another. A
     # member with two names is walked as a pickle under the first, whatever either says of it (a directory, a
     # source, a tensor), and is reported.
-    named = [(i, i.orig_filename, i.orig_filename != i.filename) for i in infos[:MAX_MEMBERS]]
-    tensors = raw_tensors([i.orig_filename for i in infos if i.orig_filename == i.filename])
+    named = [(i, *member_name(i)) for i in infos[:MAX_MEMBERS]]
+    tensors = raw_tensors([member_name(i)[0] for i in infos if not member_name(i)[1]])
     sources = torchscript_sources([r for _, r, split in named if not split])
     for info, raw, split in named:
         if split:
