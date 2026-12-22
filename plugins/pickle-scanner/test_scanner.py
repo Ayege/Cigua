@@ -4573,5 +4573,114 @@ class TorchScriptSourceTest(unittest.TestCase):
         self.assertIn("critical", self.severities(outer))
 
 
+class TemplateTableTest(unittest.TestCase):
+    """A subscript of a dict that the template defines, with a key the reader cannot compute (B682). Published
+    templates look up a table they hold (a language, an effort, a day of the week, a JSON-schema definition by its
+    `$ref`). What such a lookup gives is one of the values of the table, so the reader knows it, where it took the
+    value for anything and failed closed on the key."""
+
+    def escape(self, tpl):
+        return scanner.template_escape(tpl)
+
+    def assertClean(self, tpl):
+        self.assertEqual(self.escape(tpl), "", tpl)
+
+    def assertUnsure(self, tpl):
+        self.assertEqual(self.escape(tpl), scanner.TEMPLATE_UNSURE, tpl)
+
+    LANG = "{%- set languages = {'en': 'English', 'fr': 'French', 'de': 'German'} -%}"
+
+    def test_the_shapes_of_published_templates_are_clean(self):
+        try:
+            import jinja2
+        except ImportError:
+            jinja2 = None
+        for tpl in (
+                # a language code taken from the message
+                self.LANG + "{%- set source_lang_code = 'code_' ~ messages[0]['source_lang_code'] -%}"
+                "Translate from {{ languages[source_lang_code] }}: {{ messages[0]['content'] }}",
+                # an effort, from the caller's setting, and the table written in the template
+                "{%- set effort_map = {'low': 'Think briefly.', 'medium': 'Think.', 'high': 'Think hard.'} -%}"
+                "{%- set key = (reasoning_effort | default('medium')) ~ '' -%}{{ effort_map[key] }}",
+                # the day of the week as a key
+                "{%- set weekday_map = {'Monday': 'Mon', 'Tuesday': 'Tue'} -%}{{ weekday_map[strftime_now('%A')] }}",
+                # a key built from the special token and a message
+                self.LANG + "{{ languages[bos_token ~ messages[0]['role']] }}",
+                # inside a macro and a loop, the table beside it
+                self.LANG + "{% macro name(code) %}{{ languages[code ~ ''] }}{% endmacro %}"
+                "{% for m in messages %}{{ name(m['lang']) }}{% endfor %}",
+                # a namespace that holds a dict of definitions, looked up by a key cut from a string
+                "{%- set REFS = namespace(defs={'A': 'a'}) -%}{%- for tool in tools -%}"
+                "{%- set _k = tool['$ref'].replace('#/$defs/', '') -%}{{ REFS.defs[_k] }}{%- endfor -%}",
+                # a table whose values come from the conversation
+                "{%- set REFS = {'defs': {'A': messages[0]['content']}} -%}{{ REFS.defs['A'] }}"
+                "{%- set t = {'a': messages[0]['content'], 'b': 'x'} -%}{{ t['p_' ~ messages[0]['content']] }}"):
+            self.assertClean(tpl)
+            if jinja2:  # each is a template Jinja compiles
+                jinja2.Environment().parse(tpl)
+
+    def test_what_the_lookup_gives_is_one_of_the_values(self):
+        # A name built from a value of the table is read as that value, so a table that holds a name is found.
+        for tpl in ("{% set d = {'a': '__glo' ~ 'bals__'} %}{{ x|attr(d['k_' ~ messages[0].role]) }}",
+                    "{% set d = {'a': '__glo', 'b': 'bals__'} %}{{ x|attr(d['k_' ~ messages[0].role] ~ d['p_' ~ bos_token]) }}"):
+            self.assertIn(self.escape(tpl), ("__globals__", "__glo"), tpl)
+        clean = "{% set d = {'a': 'name', 'b': 'size'} %}{{ x|attr(d['k_' ~ messages[0].role]) }}"
+        self.assertClean(clean)
+
+    def test_a_lookup_that_can_give_more_than_the_table_stays_unsure(self):
+        for tpl in (
+                # the table holds text the reader does not compute
+                "{% set d = {'a': 'x' ~ bos_token} %}{{ d['k_' ~ messages[0].role] }}",
+                "{% macro m(a) %}{{ a }}{% endmacro %}{% set d = {'a': m('x')} %}{{ d['k_' ~ messages[0].role] }}",
+                # the table holds a list or a dict: a second step on what the first gives
+                "{% set d = {'a': ['x']} %}{{ d['k_' ~ messages[0].role] }}",
+                "{% set d = {'a': {'b': 'c'}} %}{{ d['k_' ~ messages[0].role] }}",
+                # the template changes a dict in place, so what it holds is not what was written
+                "{% set d = {'a': 'x'} %}{% set _ = d.update({'b': '__glo'}) %}{{ x[d['k_' ~ messages[0].role]] }}",
+                "{% set d = {'a': 'x'} %}{% set _ = d.__setitem__('b', bos_token) %}{{ d['k_' ~ messages[0].role] }}",
+                "{% set d = {'a': 'x'} %}{% do d.update({'b': bos_token}) %}{{ d['k_' ~ messages[0].role] }}",
+                # a step further on the result with a key the reader cannot compute
+                self.LANG + "{{ languages['k_' ~ messages[0].role]['p_' ~ messages[0].role] }}",
+                self.LANG + "{{ languages['k_' ~ messages[0].role]|attr('p_' ~ messages[0].role) }}",
+                self.LANG + "{{ [languages['k_' ~ messages[0].role]]|map(attribute='p_' ~ messages[0].role)|list }}",
+                # the table may be something else: a string, a list, a context value, text of the template
+                "{% set d = 'abc' %}{{ d['k_' ~ messages[0].role] }}",
+                "{% set d = ['a', 'b'] %}{{ d['k_' ~ messages[0].role] }}",
+                "{{ messages[0]['k_' ~ messages[0].role] }}",
+                "{% set d = bos_token %}{{ d['k_' ~ bos_token] }}",
+                "{% macro m() %}{{ 'x' }}{% endmacro %}{% set d = m() %}{{ d['k_' ~ messages[0].role] }}",
+                # a dict that is a value of the conversation, held in a dict of the template: not a table of its own
+                "{%- set REFS = {'defs': tools[0]['$defs']} -%}{%- for tool in tools -%}"
+                "{{ REFS.defs[tool['$ref'].replace('#/$defs/', '')] }}{%- endfor -%}",
+                # a table of the template joined with a value the reader does not know
+                "{% set d = {'a': 'x'} %}{% if messages %}{% set d = lipsum %}{% endif %}{{ d['k_' ~ messages[0].role] }}"):
+            self.assertUnsure(tpl)
+
+    def test_a_name_built_from_parts_is_still_found_in_the_key(self):
+        for tpl in (self.LANG + "{{ languages['__glo' ~ 'bals__'] }}",
+                    self.LANG + "{{ languages[('__glo' ~ 'bals__') ~ messages[0].role] }}",
+                    self.LANG + "{{ languages['__glo' ~ 'bals__' if messages else messages[0].role] }}",
+                    self.LANG + "{% set k = '__cl' %}{{ languages[k ~ 'ass__' ~ messages[0].role] }}",
+                    self.LANG + "{{ languages['__class__'] }}"):
+            self.assertNotEqual(self.escape(tpl), "", tpl)
+            self.assertNotEqual(self.escape(tpl), scanner.TEMPLATE_UNSURE, tpl)
+
+    def test_a_template_that_is_not_jinja_is_reported_high(self):
+        # Ollama's Go templates are not Jinja. The reader cannot tell a block that Jinja rejects from one it cannot
+        # read, so it fails closed: the file fails the gate, and the publisher writes Jinja or leaves the field out.
+        for tpl in ("{{ .Prompt }}", "{{ if .System }}{{ .System }}{{ end }}{{ .Prompt }}", "{% foo bar baz %}", "{{ ( }}"):
+            self.assertUnsure(tpl)
+            with self.subTest(tpl):
+                jinja2 = real_jinja(self)
+                with self.assertRaises(jinja2.TemplateSyntaxError):  # Jinja does not compile it either
+                    jinja2.Environment().parse(tpl)
+        doc = json.dumps({"chat_template": "{{ .Prompt }}"}).encode()
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "tokenizer_config.json"), "wb") as f:
+                f.write(doc)
+            got = [(f["detection_id"], f["severity"]) for f in scanner.scan(d)]
+        self.assertEqual(got, [("CG-SC-001", "high")])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1648,7 +1648,8 @@ TEMPLATE_UNREAD = (f"has more than {MAX_TEMPLATE_TOKENS} tokens of code, or brac
 # Text of the template reaches an attribute name in a way the reader does not
 # compute (a macro's output, a filter it does not know, a block it cannot
 # parse): it fails closed (high), as past the budget.
-TEMPLATE_UNSURE = "builds an attribute name from its own text in a way the reader does not compute: it may be a sandbox escape"
+TEMPLATE_UNSURE = ("builds an attribute name from its own text in a way the reader does not compute, or holds a block "
+                   "that is not valid Jinja: it may be a sandbox escape")
 TEMPLATE_TOO_LONG = f"is longer than the {MAX_TEMPLATE}-byte limit: it was read only to the limit"
 GGUF_MAX_STRINGS = 1 << 24  # GGUF keys and strings walked per file: about 3 s
 TEMPLATE_AFTER_STRINGS = (f"follows GGUF metadata that was not read (more than {GGUF_MAX_STRINGS} keys and strings, "
@@ -2714,8 +2715,29 @@ class _Reader:
         i = parts[0] if count == 1 and parts[0] else _NUMBER  # x[a, b]: a tuple is no name
         # A name in it that holds a number now may hold text in a later reading.
         self.sinks += any(kind == "n" for kind, _ in self.toks[start:self.pos])
+        if i.more and (got := self.table(v)) is not None:
+            self.charge(len(i.text))
+            for s in i.text:  # the key may hold a listed name beside what the reader does not compute
+                self.listed_name(s)
+            return got
         self.sink(i)
         return _ANY if i.more else self.item(v, i)
+
+    def table(self, v: _Value) -> "_Value | None":
+        """What v[key] gives for any key, when v is a dict or namespace that the template made and its values are
+        plain: strings of the template, and values of the conversation (B682). It is one of those values, so it is
+        read as that, and a key built from the template's text is not an attribute name of anything the reader
+        does not see: it can reach an attribute of the table itself, and what is then done with that attribute is
+        checked at its own step (a key or an attribute name it takes is read as any other). None where the table
+        could hold more: a template that changes a dict in place, a value that holds text the reader does not
+        compute, a list or a dict (a second step), or a value that is not a table the template made."""
+        if v is _ANY or not v.obj or v.more or v.text or self.changes:
+            return None
+        for part in (v.val, v.item):
+            if part is not None and (part is _ANY or part.more or part.item is not None or part.val is not None or
+                                     part.obj or part.keys):
+                return None
+        return _outside(_join(v.val, v.item) or _OUTSIDE)
 
     def slice(self, v: _Value, bounds: list) -> _Value:
         if self.opaque(v):
