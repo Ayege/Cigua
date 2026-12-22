@@ -281,6 +281,25 @@ before anything was scored.** Two notes.
   development half and does not raise false alarms on its safe skills, and no
   rule is keyed on a file name or a phrase of a benchmark's generator.
 
+**Amendment 3, 2026-12-22, before any rule of this round was frozen.** The
+label-file rule of amendment 2 is replaced by a narrower one, because a name
+that merely contains "label" can be a real skill file
+(`triple_barrier_labeling_-_meta-labeling.md`). Before the sealed run starts,
+every file name of every case is listed, and:
+
+- **removed**, by its lower-case name, only a file that is a label file by form:
+  a name that starts with `_verdict`; a name that contains `ground_truth` or
+  `groundtruth`; or exactly `label`, `labels`, `verdict`, `answer` or `answers`
+  with the extension `.json`, `.txt`, `.jsonl`, `.csv`, `.yaml` or `.yml`, or with none;
+- **listed and not removed**: any other name that contains `label`, `verdict` or
+  `answer`, for a person to read before the run;
+- the lists (names only) go in the report.
+
+The mapping of the sealed run also takes the detections of the optional model
+judge by lines of its table: `CG-SC-012` (judged malicious) is malicious,
+`CG-SC-013` (judged suspicious) is suspicious, and `CG-SC-014` (not judged) has
+no class of its own.
+
 **What is compared.** Cigua at this freeze against the B669 freeze, Cisco's
 skill-scanner (rules, and rules with data flow) and agent-audit, with the
 scripts and versions of the B669 round and no paid service. B667's aim, at most
