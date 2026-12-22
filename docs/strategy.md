@@ -14,7 +14,7 @@ detectors.
 |---|---|---|
 | Deterministic controls | Information-flow control (with the default settings, untrusted content cannot fill the arguments of privileged or egress tool calls), `AgentPolicy` allowlists and argument constraints, task-scoped short-lived credentials, kernel egress limits, admission of signed and scanned models | These are rules, not guesses ([ADR-0016](adr/0016-agent-information-flow-control.md), Phase 17) |
 | Measured detection | Bench scorecards on external suites, published per release; ensembles; a field-data loop; open fine-tunes when upstream falls short | Numbers are visible, so gaps are known ([ADR-0017](adr/0017-detector-strategy.md)) |
-| Honest coverage | Every verdict shows which control decided and the detector's measured recall; uncovered ids are posture findings | Gaps are shown per detection ([ADR-0018](adr/0018-coverage-honesty.md)); a scan does not yet list the files it has no reader for |
+| Honest coverage | Every verdict shows which control decided and the detector's measured recall; uncovered ids are posture findings | Gaps are shown per detection ([ADR-0018](adr/0018-coverage-honesty.md)); a scan lists the files of a known model format that no scanner read (`CG-SC-011`, B673) |
 | Neutral integration | OCSF, SARIF, CycloneDX, OTel GenAI, CloudEvents; a thin plugin contract; bounded, tiered plugins | No new standard to bet on; maintenance is bounded ([ADR-0019](adr/0019-plugin-lifecycle.md), [ADR-0020](adr/0020-standards-posture.md)) |
 
 ## The objections, and the answers

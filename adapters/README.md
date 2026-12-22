@@ -30,6 +30,8 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   with broad roles, and the CycloneDX AI-BOMs Cisco AI BOM and k8s-aibom
   write, `AIBOM`, B272; and `AIAssets`, the `ports.AssetStore` the operator's
   inventory loop keeps the AIAsset resources through, B214),
+  unreadfiles (the files of a scanned folder that are of a known model format
+  and that no scanner reads, `ports.UnreadFiles`, B673),
   intel (OSV threat-intel source and registry-name snapshots, ADR-0011),
   registries (model fetch from Hugging Face, MLflow, Kubeflow Model Registry,
   OCI registries and https, behind `ports.ArtifactFetcher`, with OCI tar

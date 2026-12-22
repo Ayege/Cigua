@@ -60,6 +60,12 @@ type ScanArtifact struct {
 	Catalog   *domain.Catalog
 	Clock     ports.Clock
 	IDs       ports.IDGen
+	// Unread and Formats, when both are set, add to a scan of files a finding
+	// (DetectionUnreadFile) for each file of a known model format that no
+	// scanner reads. Without them the scan does not say what it did not read:
+	// a worker scans files it does not hold.
+	Unread  ports.UnreadFiles
+	Formats []domain.ModelFormat
 	// Known and Exceptions are what the gate was told to let through ahead
 	// of the scan, and Since the revision Known stands for. Admission and the
 	// worker leave them empty, and the gate then decides on the findings
@@ -77,11 +83,13 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 	// files[i] is where Findings[i]'s file is on this machine, which relocate
 	// is about to hide behind the origin.
 	var files []string
+	var claims []domain.ReadClaim
 	for _, s := range uc.Scanners.Scanners() {
 		if !handles(s, t.Kind) {
 			continue
 		}
 		ran++
+		claims = append(claims, s.Reads...)
 		fs, err := uc.Scanners.Scan(ctx, s.Name, t)
 		if err != nil {
 			rep.FailedScanners[s.Name] = err.Error()
@@ -95,6 +103,16 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 	if ran == 0 {
 		// An unscanned artifact is not a clean one: fail closed.
 		rep.FailedScanners["(none)"] = "no scanner handles target kind " + t.Kind
+	}
+	if uc.Unread != nil && len(uc.Formats) > 0 && t.Kind == "path" {
+		fs, err := uc.unreadFindings(ctx, t, claims)
+		if err != nil {
+			rep.FailedScanners[UnreadCheck] = err.Error()
+		}
+		for _, f := range fs {
+			files = append(files, f.Resource.Location)
+			rep.Findings = append(rep.Findings, enrichFinding(uc.Catalog, uc.IDs, relocate(f, t), UnreadSource, now))
+		}
 	}
 	order := make([]int, len(rep.Findings))
 	for i := range order {

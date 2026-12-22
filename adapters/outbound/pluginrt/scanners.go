@@ -52,7 +52,7 @@ func NewProcessScanners(specs []PluginSpec) (*ProcessScanners, error) {
 			return nil, err
 		}
 		p.specs[s.Name] = s
-		p.refs = append(p.refs, ports.ScannerRef{Name: s.Name, Kinds: s.Kinds})
+		p.refs = append(p.refs, ports.ScannerRef{Name: s.Name, Kinds: s.Kinds, Reads: s.reads()})
 	}
 	return p, nil
 }

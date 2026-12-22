@@ -450,3 +450,16 @@ func TestCRDDetectorAgreesWithTheGoValidation(t *testing.T) {
 		t.Fatalf("detection rule CEL rules %v, want one that keeps minDetectors at 1 with a detector", rules)
 	}
 }
+
+// The API server accepts the severities that ToDomain does.
+func TestCRDSeverityAgreesWithTheGoValidation(t *testing.T) {
+	rule := items(child(crdSpec(t, "cigua.dev_securityprofiles.yaml"), "detections"))
+	enum, _ := child(rule, "severity")["enum"].([]any)
+	var got []string
+	for _, e := range enum {
+		got = append(got, e.(string))
+	}
+	if want := "info,low,medium,high,critical"; strings.Join(got, ",") != want {
+		t.Fatalf("severity enum %v, want %s", got, want)
+	}
+}
