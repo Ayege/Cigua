@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog: B669 closed, B684 filed, 2026-12-22)
+
+- B669 (a skill script that downloads or decodes code and runs it passes the gate) is done and its row deleted: the fix was written from MalSkillBench's development half and scored once on the held-out half ([report](bench/reports/2026-12-22-malskillbench-b669.md)), 467 of 1,620 generated attacks caught against 280 before (none lost) and 127 of 1,952 safe skills flagged against 124. The spellings it still misses stay in B683.
+- `docs/backlog.md`: B684 (high) holds what the held-out half showed next: skill code that does harm without downloading or decoding anything (a `chmod 4755` of a system binary, a built command run with `shell=True`, persistence, encryption of many files) passes the gate; 18 of 144 privilege escalations caught against 67 for Cisco's skill-scanner. B667 carries the false alarms on the 1,171 new published skills (59 flagged, none malicious: one browser script copied 23 times, vendored bundles, quoted attacks). The goals table and the scanning status give the held-out numbers. The next free row is B685.
+- `README.md`: the known-gaps row of the skill check names B684.
+
 ### Added (B669 measured once, 2026-12-22)
 
 - [bench/reports/2026-12-22-malskillbench-b669.md](bench/reports/2026-12-22-malskillbench-b669.md): the frozen B669 skill check (`9d45fe09`, rules SHA-256 `f6d54480...b509`) scored once on MalSkillBench's held-out half and on 1,171 skills of 40 new repositories, beside the starting scanner, Cisco's skill-scanner (rules, and rules with data flow) and agent-audit. Held-out half: 467 of 1,620 generated malicious skills caught (28.8%, against 17.3% for the starting scanner; 187 more, none lost, p < 0.0001), 55 of 110 wild (50.0%, against 48.2%), 127 of 1,952 safe skills flagged (6.5%, against 6.4%); Cisco's rules catch 46.8% and 61.8% and flag 9.0%, agent-audit 55.5% and 55.5% and flags 15.1%. Where the harm is in code, 33% (13% before), against 58% and 78%. New published skills: 59 of 1,171 flagged (5.0%), Cisco's rules 121, with data flow 133, agent-audit 103; all 59 read: none is malicious, 53 are false alarms, 4 of them new with the fix (vendored three.js and Babel bundles, a `sh -c` of a locally built command). Data in `bench/reports/2026-12-22-malskillbench-b669/`.
