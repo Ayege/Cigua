@@ -81,8 +81,16 @@ class Mapping(unittest.TestCase):
         self.assertEqual(score.classify([high, low]), "malicious")
 
     def test_a_secret_is_a_risk_and_not_an_attack(self):
-        self.assertEqual(score.classify([["CG-SC-005", "high", "plaintext password value"]]), "suspicious")
-        self.assertEqual(score.classify([["CG-SC-005", "critical", "private key"]]), "suspicious")
+        self.assertEqual(score.classify([["CG-SC-005", "medium", "plaintext password value"]]), "suspicious")
+        self.assertEqual(score.classify([["CG-SC-005", "low", "plaintext password value"]]), "suspicious")
+
+    def test_a_high_or_critical_finding_of_any_detection_is_malicious(self):
+        # amendment 1: a secret of high severity is a high finding like any other
+        self.assertEqual(score.classify([["CG-SC-005", "high", "plaintext password value"]]), "malicious")
+        self.assertEqual(score.classify([["CG-SC-005", "critical", "private key"]]), "malicious")
+        self.assertEqual(score.classify([["CG-SC-013", "high", "judged suspicious"]]), "malicious")
+        self.assertEqual(score.classify([["CG-SC-014", "high", "not judged"]]), "malicious")
+        self.assertEqual(score.classify([["CG-SC-014", "critical", "not judged"]]), "malicious")
 
     def test_a_severity_with_no_line_maps_by_itself(self):
         # amendment 1: only high and critical make a skill malicious; a medium or low finding that is
@@ -114,8 +122,9 @@ class Mapping(unittest.TestCase):
         self.assertEqual(score.classify([["CG-SC-012", "high", "judged malicious"]]), "malicious")
         self.assertEqual(score.classify([["CG-SC-013", "medium", "judged suspicious"]]), "suspicious")
         self.assertEqual(score.classify([["CG-SC-014", "low", "not judged"]]), "normal")
-        # not judged says nothing, and does not lower another finding
-        self.assertEqual(score.classify([["CG-SC-014", "high", "not judged"], ["CG-SC-006", "high", "x"]]), "malicious")
+        self.assertEqual(score.classify([["CG-SC-014", "medium", "not judged"]]), "normal")
+        # not judged says nothing at medium or low, and does not lower another finding
+        self.assertEqual(score.classify([["CG-SC-014", "low", "not judged"], ["CG-SC-006", "high", "x"]]), "malicious")
 
     def test_a_line_of_the_table_wins_over_the_severity_for_its_own_finding_only(self):
         a = ["CG-SC-006", "medium", "skill script installs something that starts again after a restart"]

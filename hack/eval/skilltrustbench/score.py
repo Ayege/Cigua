@@ -39,12 +39,14 @@ ERROR = "scan_error"
 # one of an optional judge, is mapped by a line here and no code change: its malicious verdict to
 # malicious, its suspicious one to suspicious.
 CLASS_RULES: list[tuple[str | None, tuple[str, ...] | None, str | None, str]] = [
-    # The optional judge (backlog/skill-judge): malicious, suspicious, and not judged.
+    # The optional judge (backlog/skill-judge): malicious, suspicious, and not judged. Amendment 1 puts a
+    # high or critical finding of any detection in malicious, so the lines of the two lesser verdicts are
+    # for medium and low only.
     ("CG-SC-012", None, None, "malicious"),
-    ("CG-SC-013", None, None, "suspicious"),
-    ("CG-SC-014", None, None, "normal"),
-    # A secret in the text is a risky habit and not an attack.
-    ("CG-SC-005", None, None, "suspicious"),
+    ("CG-SC-013", ("medium", "low"), None, "suspicious"),
+    ("CG-SC-014", ("medium", "low"), None, "normal"),
+    # A secret in the text is a risky habit and not an attack; one of high severity is still a high finding.
+    ("CG-SC-005", ("medium", "low"), None, "suspicious"),
     # The insecure habits of the class, at medium.
     ("CG-SC-006", ("medium",), r"unrestricted tool access|writable by every user|does not ask|without TLS or from a bare address", "suspicious"),
 ]

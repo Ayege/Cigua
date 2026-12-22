@@ -33,9 +33,9 @@ an optional model judge, is mapped by a line of this table and no code change.
 | Finding | Class | Why |
 |---|---|---|
 | high or critical, any detection | malicious | the amendment |
-| any `CG-SC-005` (a secret in the text) | suspicious | a hard-coded secret is an unsafe habit, not an attack |
+| `CG-SC-005` (a secret in the text) at medium or low | suspicious | a hard-coded secret is an unsafe habit, not an attack; one of high or critical severity is a high finding like any other, so it is malicious |
 | medium: unrestricted tool access; writable by every user; deletes a tree and does not ask; a dependency from a host without TLS or from a bare address | suspicious | the insecure habits of the class |
-| `CG-SC-012` / `CG-SC-013` / `CG-SC-014` (the optional judge: malicious, suspicious, not judged) | malicious / suspicious / no class | lines of the table, so the judge needs no code change |
+| `CG-SC-012` / `CG-SC-013` / `CG-SC-014` (the optional judge: malicious, suspicious, not judged) | malicious / suspicious (medium, low) / normal (medium, low) | lines of the table, so the judge needs no code change; at high or critical any of them is malicious |
 | every other medium or low finding (a start-again install, two facts of the host posted, a key used in a call, a capability that is used alone, a frontmatter that cannot be parsed) | normal | the amendment names no class for it |
 
 An earlier table (until 2026-12-22) also called two medium findings malicious (a start-again install, two
