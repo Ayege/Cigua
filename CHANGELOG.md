@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (roadmap: B673 closed, 2026-12-22)
+
+- B673 (a scan does not list the files it has no reader for) is done and its roadmap row deleted: CG-SC-011 names each model file no scanner reads (low; medium under `examples/profiles/strict.yaml`), and a profile's per-detection `severity` only raises. The goals table in `docs/backlog.md` says so.
+
 ### Fixed (guide 09 test: table lines matched without their padding, 2026-12-22)
 
 - `hack/docs/guides/09-keep-threat-intel-current.sh` checked two `intel list` table lines with their exact padding, so it failed whenever the live advisory cache held a longer package name (`PyPI:guardrails-ai`, `npm:@mastra/core`), on main as on every branch. It now uses `contains_ws`, as the other guide tests do since B528.
