@@ -144,7 +144,7 @@ plugins:
     scorecard: unscored
     detections: [CG-URL-001, CG-TOX-001, CG-DLP-001]
     status: rejected
-    note: Last release 0.3.16 on 2025-05-19; fails "release in the last 6 months" (ADR-0006).
+    note: Last release 0.3.16 on 2025-05-19; fails "release in the last 6 months"; repository archived (last push 2026-07-08, checked 2026-12-22) (ADR-0006).
   - name: llamafirewall
     kind: Detector
     upstream: meta-llama/PurpleLlama (LlamaFirewall, Prompt Guard 2, CodeShield, AlignmentCheck)
