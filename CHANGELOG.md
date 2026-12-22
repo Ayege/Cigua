@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (the skill check reports code that does harm without a download, B684, 2026-12-22)
+
+- `plugins/agent-config-scanner/rules/skillbehavior.go`: one table of behaviour rules (CG-SC-006) for a skill script, or a code block of a document, each a combination of signals so that an ordinary script that shares one word does not match: privilege escalation (setuid and file capabilities, a sudoers write, a root or administrators group, a container escape), ransomware (a ransom or locked-file name; walk, encrypt and remove), persistence with a payload (a shell start file, cron, a unit, a launch agent, a run key, a downloaded file written to a start-up place), mining (a pool, a miner, its options or config), a reverse shell, malware delivery (a host where files vanish, or an executable saved to a hidden or temporary place, then started), a callback host of a test of a hole, and the host's facts or the environment sent to a webhook (high); and, at medium, `chmod 777`, `rm -rf` of a home or system directory without a question, a restart-surviving install and a dependency from a host without TLS. A finding in a document other than SKILL.md is capped at medium. `TestFlowRulesAreLinear` times the new shapes. The rules read the first 768 KiB and the last 256 KiB of a script.
+
 ### Changed (backlog: B683, the skill check's known gaps, 2026-12-22)
 
 - `docs/backlog.md`: B683 (medium) holds the shapes of skill script that download a file and run it that the last B669 fix round left as known gaps (a copy of the marked name, `Start-Process` aliases and brackets, `Process::Start`, `-Command` scripts that name the file by an outer variable, cmd spellings, `rundll32` and `mshta`, a lambda); the README row of the skill check lists them. The next free row is B684.
