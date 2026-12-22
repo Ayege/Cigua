@@ -63,13 +63,16 @@ say what the work could reach on data it had seen and not how Cigua does on new 
 | Fix round 2 before the audit, earlier table (two medium findings malicious) | 0.856 | 0.870 | 0.834 | 0.824 | 0.911 | 0.855 |
 | Fix round 2 before the audit, table of amendment 1 | 0.833 | 0.845 | 0.815 | 0.802 | 0.882 | 0.804 |
 | After the audit's fixes, earlier table | 0.848 | 0.860 | 0.822 | 0.823 | 0.900 | 0.837 |
-| **After the audit's fixes, table of amendment 1 (the one in `score.py`)** | **0.825** | 0.835 | 0.805 | 0.800 | 0.870 | 0.787 |
+| After the audit's fixes, table of amendment 1 with secrets of any severity suspicious (the table before the second audit) | 0.825 | 0.835 | 0.805 | 0.800 | 0.870 | 0.787 |
+| **After the second audit's fixes, table of amendment 1 as written (the one in `score.py`; rules at `88465283`, table at `24909fd2`)** | **0.758** | 0.793 | 0.805 | 0.636 | 0.833 | 0.787 |
 
 The audit's fixes make a capability alone (a root group, a setuid bit, a container socket) medium, which is
 `normal` here, so malicious recall falls from 0.804 to 0.787 and the macro F1 from 0.833 to 0.825. The earlier
 table's extra 0.02 to 0.03 came from calling a start-again install malicious, which amendment 1 does not allow.
 
-Normal cases called suspicious or malicious: 22 and 33 before the audit's fixes, 22 and 34 after (of 1,477), by the table of amendment 1. For
+The second audit found that `score.py` called a high or critical secret finding suspicious and a high judge finding normal, which amendment 1 does not say (limit to medium and low; high or critical is malicious). Following it as written moves 231 suspicious cases to malicious, so the macro F1 falls from 0.825 to 0.758 and the F1 of `suspicious` from 0.800 to 0.636; no rule changed, so malicious recall stays 0.787. The table is the one the sealed run will use.
+
+Normal cases called suspicious or malicious: 22 and 33 before the audit's fixes, 22 and 34 after, 20 and 36 after the second audit's fixes (of 1,477), by the table of amendment 1. For
 comparison, the leaderboard rows quoted as published are 0.614 (Cisco skill-scanner) and 0.576 (AI Scan
 Skill Engine) on the sealed 556, which this table does not compare with.
 

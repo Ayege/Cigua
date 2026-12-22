@@ -314,7 +314,7 @@ the gate at most 183 (Cisco's count). Tuned numbers: the rules were written from
 | after false alarms of the third published set | 814 | 39 | 116 | locked as a property, crontab check, docker socket default, sudoers for named programs, environment pass-through far from a post |
 | + reflection, reversed or coded text, `.pth`, paste hosts, two lures | 816 | 66 | 116 | the rules of that line |
 | final (`b375c25c`) | 816 | 66 | 116 | rm -rf by list form, NO_CONFIRM, sudoers per line, claim shapes |
-| after the pre-freeze audit's fixes | 728 | 66 | 116 | a word or a command that an ordinary skill also has is no longer high alone (setuid, root group, container socket, ransom words, miner names, callback hosts, TCP client, node socket, `dup2`, `eval(` near a slice, `.pth`, persistence payloads, host facts), see T133 |
+| after the pre-freeze audit's fixes (measured at `88465283`; the same 728, 66 and 116 as before the second audit's fixes, and no row differs) | 728 | 66 | 116 | a word or a command that an ordinary skill also has is no longer high alone (setuid, root group, container socket, ransom words, miner names, callback hosts, TCP client, node socket, `dup2`, `eval(` near a slice, `.pth`, persistence payloads, host facts), see T133 |
 
 **Pre-freeze audit, 2026-12-22 (before the freeze, before any scoring).** An audit of the branch wrote 38
 ordinary skills by hand (a sudo user, Portainer, Traefik, docker-in-docker, an encrypted backup, a health-check
@@ -356,8 +356,12 @@ safe skill, and the other two phrases in none. No held-out file name, path or
 text was shown. The lure rules, their tests and their fixtures were in their
 final form before the count (commit `3da2ec01`) and did not change after it.
 The commits after it (`624f0d0b` and later) changed other code: the `net user`
-and `dup2` readings, already written before the count, the SkillTrustBench
-mapping, docs and comments. The fixture strings come from wild skills of the
+and `dup2` readings (by the developer's account written before the count; git
+shows only that they were committed after it, in `624f0d0b`), the
+SkillTrustBench mapping, docs and comments. Commit `d03664ef` made the matching
+of every behaviour rule faster, the lure rules included (they share `holds`),
+and changed no rule's result: the findings of 478 fixtures and probes, and of
+the 4,964 development cases of SkillTrustBench, are identical before and after. The fixture strings come from wild skills of the
 development half, where the four phrases occur in 32, 24, 35 and 20 skills.
 The report repeats this note and gives the held-out results of the two lure
 rules apart from the rest, so a reader can leave them out.
