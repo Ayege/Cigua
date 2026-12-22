@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (a grouped `cigua help`, 2026-12-22)
+
+- `cigua help` lists the commands in groups instead of one alphabetical list: "Start here" (`scan`, `ci`, `baseline`, `init`, `doctor`, `version`), then scanning and gating, the runtime guard and agents, red teaming and benchmarks, posture and inventory, compliance and evidence, and operations. Every command and its one-line text is kept, and `cigua <command> -h` is unchanged. The groups are in `cmd/cigua/help.go`; a test fails for a command that is in none. A command can be hidden (`cli.Command.Hidden`). `hack/refgen` reads the grouped table, and `docs/reference/cli.md` stays alphabetical (and gains `doctor` and `init`).
+
 ### Added (`cigua init`, 2026-12-22)
 
 - `cigua init` writes `.cigua/profile.yaml` (the `default` or `strict` example profile, a SecurityProfile) and `.github/workflows/cigua.yml` (the scan Action with `permissions: {}` and per-job `contents: read` and `security-events: write`, checkout without persisted credentials) at the top of the git repository. A file that exists is kept unless `--force`; `--dry-run` prints the files and writes none; `--no-workflow` writes the profile only. The Action is pinned to a full commit SHA: a release build of a clean tree names its own commit, `--action-ref SHA` names another (a tag, a branch or a short SHA is refused), and a development build writes a placeholder and says how to fill it. A `.github` or `.cigua` that is a link out of the repository is refused, and a link at a file's path is replaced, not followed.

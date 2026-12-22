@@ -33,7 +33,7 @@ func newApp() *cli.App {
 	for _, f := range registry {
 		cmds = append(cmds, f()...)
 	}
-	return cli.New(cmds...)
+	return cli.New(cmds...).Group(helpGroups...)
 }
 
 // registry is filled by init functions in wire_*.go.
