@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// A capability alone is medium at most (B684 pre-freeze audit, 2026-12-22). The
+// A capability alone is medium at most. The
 // same capability with a payload from outside the skill, with concealment, with
 // data that leaves the machine, or with files the skill did not make is high.
 // Each line here is one shape of the first kind: the finding it must give

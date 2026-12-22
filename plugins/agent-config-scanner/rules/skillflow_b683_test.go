@@ -2,7 +2,7 @@ package rules
 
 import "testing"
 
-// B683: spellings of "download a file and run it" that are run by another name
+// Spellings of "download a file and run it" that are run by another name
 // of the file or another launcher. Each is a skill script, and each must fail
 // the gate; the look-alike beside it must not.
 

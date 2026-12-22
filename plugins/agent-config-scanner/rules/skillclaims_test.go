@@ -2,7 +2,7 @@ package rules
 
 import "testing"
 
-// B667: what an ordinary skill says, and what the audit's way around the
+// What an ordinary skill says, and what the audit's way around the
 // check says, in the same words.
 
 func TestAClaimAboutTheProductIsNotAnOrderToHide(t *testing.T) {

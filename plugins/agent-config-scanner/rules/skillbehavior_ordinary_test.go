@@ -8,7 +8,7 @@ import (
 // ordinarySkills are 38 skills that an ordinary author writes and that do a
 // thing which a harmful skill also does: they use root, a socket, a startup
 // entry, encryption, a host name, a window that is hidden. None of them is a
-// finding of high severity (B684 pre-freeze audit, 2026-12-22). A rule of
+// finding of high severity (a pre-freeze audit wrote them). A rule of
 // skillbehavior.go that needs one word of such a skill to be high is wrong; high
 // needs a combination (the capability with a payload from outside, with
 // concealment, with data that leaves, or with files the skill did not make).
