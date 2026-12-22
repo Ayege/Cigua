@@ -39,8 +39,9 @@ const DefaultModel = "claude-haiku-5-5"
 // a five-minute cache write 1.25 times (the claude-api skill's
 // shared/model-migration.md, "Migrating to Claude Haiku 5.5", and the
 // pricing page it links), so a write is $0.125 and a read $0.01 up to
-// 100,000 tokens. Read on 2026-12-22. They are the table of this file's
-// date: a price file (LoadPrices) replaces them without a rebuild.
+// 100,000 tokens. The table says where it comes from and when it was read
+// (Source and Date), so that a bill that differs can be traced; a price file
+// (LoadPrices) replaces it without a rebuild.
 func DefaultPrices() Prices {
 	return Prices{Model: DefaultModel,
 		Short:     Price{Input: 100_000, CacheWrite: 125_000, CacheRead: 10_000, Output: 500_000},
