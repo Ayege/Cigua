@@ -850,3 +850,70 @@ func TestJudgeSecretFindingInAnyFormIsHeld(t *testing.T) {
 		t.Errorf("%+v", judge.Calls)
 	}
 }
+
+// A critical finding is placed as a secret finding is: in another form it
+// still skips its skill, and the finding is told to the judge of no other;
+// at a folder above the skills it skips every skill under it. One that
+// cannot be placed skips nothing: that only costs a request, and the rules'
+// verdict stands.
+func TestJudgeCriticalFindingIsPlacedInAnyForm(t *testing.T) {
+	cases := []struct {
+		name, root, cwd, loc string
+		skipped              []string
+	}{
+		{"exact", "/proj", "/", "/proj/s/scripts/deploy.sh", []string{"s"}},
+		{"through a link", "/lnk", "/", "/real/proj/s/scripts/deploy.sh", []string{"s"}},
+		{"another case", "/proj", "/", "/PROJ/S/scripts/deploy.sh", []string{"s"}},
+		{"backslashes, relative", "/proj", "/proj", `s\scripts\deploy.sh`, []string{"s"}},
+		{"line suffix", "/proj", "/", "/proj/s/scripts/deploy.sh:7", []string{"s"}},
+		{"file URL", "/proj", "/", "file:///proj/s/scripts/deploy.sh", []string{"s"}},
+		{"relative to the scan target", "/proj", "/elsewhere", "s/scripts/deploy.sh", []string{"s"}},
+		{"the home folder", "/home/u/proj", "/", "~/proj/s", []string{"s"}},
+		{"the scanned folder", "/proj", "/", "/proj", []string{"s", "t"}},
+		{"a folder above the scanned one", "/proj", "/proj", "..", []string{"s", "t"}},
+		{"empty", "/proj", "/", "", nil},
+		{"a URL", "/proj", "/", "https://example.com/x", nil},
+		{"outside the scanned folder", "/proj", "/", "/other/x.sh", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sFiles := []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "scripts/deploy.sh", Size: 50}}
+			src := &fakes.SkillSource{List: []domain.SkillRef{skill("s", sFiles...), skill("t")}, Files: map[string][]byte{}, Home: "/home/u",
+				Links: map[string]string{"/lnk": "/real/proj"}}
+			for k, v := range texts("s", "SKILL.md", "scripts/deploy.sh") {
+				src.Files[k] = v
+			}
+			for k, v := range texts("t", "SKILL.md", "scripts/run.sh") {
+				src.Files[k] = v
+			}
+			judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+			j := &SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}
+			run := j.Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: c.root, Cwd: c.cwd},
+				[]domain.Finding{ruleFinding("CG-SC-006", domain.SeverityCritical, c.loc, "a critical finding")}, []string{c.loc})
+			var skipped []string
+			for _, jd := range run.Judgments {
+				if jd.Status == domain.JudgeSkipped {
+					skipped = append(skipped, jd.Skill)
+				}
+			}
+			if !slices.Equal(skipped, c.skipped) {
+				t.Errorf("skipped %v, want %v", skipped, c.skipped)
+			}
+			for _, r := range judge.Calls {
+				if len(r.Findings) != 0 && r.Rel != "s" {
+					t.Errorf("skill %s is told of the finding: %+v", r.Rel, r.Findings)
+				}
+			}
+		})
+	}
+	// A finding below critical in another form is told to its own skill's
+	// judge, with its file under the skill as the listing names it.
+	src := &fakes.SkillSource{List: []domain.SkillRef{skill("s", domain.SkillFile{Path: "SKILL.md", Size: 100}, domain.SkillFile{Path: "Scripts/Deploy.sh", Size: 50})}, Files: texts("s", "SKILL.md", "Scripts/Deploy.sh")}
+	judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	j := &SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}
+	loc := `S\scripts\deploy.sh:4`
+	j.Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/proj", Cwd: "/proj"}, []domain.Finding{ruleFinding("CG-SC-006", domain.SeverityHigh, loc, "x")}, []string{loc})
+	if len(judge.Calls) != 1 || len(judge.Calls[0].Findings) != 1 || judge.Calls[0].Findings[0].File != "Scripts/Deploy.sh" {
+		t.Errorf("%+v", judge.Calls)
+	}
+}

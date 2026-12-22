@@ -508,4 +508,24 @@ func TestJudgeHoldsBackASecretFileThatAPluginNamesInAnotherForm(t *testing.T) {
 			}
 		})
 	}
+	// A critical finding through a link, or at the folder above the skill,
+	// skips the skill: nothing is sent.
+	for name, c := range map[string]struct{ loc, root string }{
+		"critical through a link":      {filepath.Join(realTree, deploy), filepath.Join(link, "s")},
+		"critical at the folder above": {realTree, filepath.Join(tree, "s")},
+		"critical with a line suffix":  {filepath.Join(link, deploy) + ":3", filepath.Join(tree, "s")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, bodies := bodiesServer(t)
+			t.Chdir(elsewhere)
+			plugins := fixedPlugin(t, "CG-SC-006", c.loc)
+			if err := os.WriteFile(filepath.Join(filepath.Dir(plugins), "finding.json"), []byte(fmt.Sprintf(`{"detection_id":"CG-SC-006","severity":"critical","message":"x","location":%q}`+"\n", c.loc)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", c.root, "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+			if n := len(bodies()); n != 0 {
+				t.Errorf("exit %d: a skill with a critical finding was sent (%d requests)\n%s%s", code, n, out, errs)
+			}
+		})
+	}
 }

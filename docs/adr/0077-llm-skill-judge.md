@@ -38,12 +38,13 @@ find.
 3. **A skill that the rules already flag `critical` is not sent.** A rating
    cannot change that skill's result, so the call would cost money and send
    text for nothing. The skill is recorded as `skipped`, with the ids that
-   caused it. A finding belongs to the deepest skill folder that holds it. A
-   finding's location and the folder of a skill are compared after both are
-   made absolute and cleaned (`domain.PlacePath`), against the working
-   directory of the scan, so that `.`, a parent (`..`), a relative path and an
-   absolute one name the same place; a scan from inside the skill folder and
-   one from above it decide alike.
+   caused it. A finding belongs to the deepest skill folder that holds it, and
+   is placed as a secret finding is (decision 4): a critical finding in
+   another form of the skill's path (a link, a case, `~`, backslashes, a line
+   suffix, relative to the scanned folder) skips the skill, and one at a
+   folder above the skills' folders skips every skill under it. A critical
+   finding that cannot be placed skips nothing: the skill is sent, which costs
+   a request and changes no verdict, since the rules' finding stands.
 4. **What leaves the machine.** Text files only, in priority order (SKILL.md,
    then scripts, then the other text, smaller first), under a size limit
    (`--judge-max-input-tokens`, default 100,000, chosen because the model's

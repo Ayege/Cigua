@@ -76,6 +76,8 @@ type placer struct {
 // read.
 type listing struct {
 	names, closed map[string]bool
+	// paths are the listed files' paths as the listing writes them.
+	paths map[string]string
 }
 
 type placeAnswer struct {
@@ -110,9 +112,10 @@ func newPlacer(src ports.SkillSource, t ports.ScanTarget, skills []domain.SkillR
 		}
 		slices.Sort(keys)
 		p.dirs = append(p.dirs, slices.Compact(keys))
-		l := listing{names: map[string]bool{}, closed: map[string]bool{}}
+		l := listing{names: map[string]bool{}, closed: map[string]bool{}, paths: map[string]string{}}
 		for _, f := range s.Files {
 			name := strings.ToLower(src.Fold(f.Path))
+			l.paths[name] = f.Path
 			for n := name; n != "." && n != "/" && n != ""; n = path.Dir(n) {
 				l.names[n] = true
 			}
@@ -286,6 +289,15 @@ func (p *placer) listed(i int, rel string) bool {
 		}
 	}
 	return false
+}
+
+// name is the file of a hit under its skill's folder as the listing writes
+// it, or as a key when the listing does not name it.
+func (p *placer) name(h hit) string {
+	if n, ok := p.files[h.skill].paths[h.rel]; ok {
+		return n
+	}
+	return h.rel
 }
 
 // secretHolds are, for each skill, the files and folders under its folder to

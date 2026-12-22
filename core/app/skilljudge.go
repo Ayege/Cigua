@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -78,9 +77,14 @@ type JudgeRun struct {
 
 // skillWork is a skill with the findings of the rules that are in it.
 type skillWork struct {
-	ref      domain.SkillRef
-	dir      string // the skill's folder as the scanners name it, slashes, with a trailing slash
-	findings []int  // indexes into the rules' findings
+	ref domain.SkillRef
+	// findings are indexes into the rules' findings, and files the file of
+	// each under the skill's folder ("" for the skill itself).
+	findings []int
+	files    []string
+	// critical are the ids of the findings at SkipSeverity in the skill or
+	// at a folder above it.
+	critical []string
 }
 
 // Run rates each skill under t with the rules' findings as context. locs[i]
@@ -94,23 +98,15 @@ func (j *SkillJudging) Run(ctx context.Context, t ports.ScanTarget, rules []doma
 		jd := domain.SkillJudgment{Skill: ".", Status: domain.JudgeUnread, Detail: "the skills could not be listed: " + domain.CleanJudgeText(err.Error(), 160)}
 		return JudgeRun{Judgments: []domain.SkillJudgment{jd}, Findings: []domain.Finding{notJudgedFinding(jd, domain.SkillRef{Name: filepath.Base(t.Ref)}, root)}}
 	}
-	// Every place is named one way, once: the root and the locations come
-	// relative to the working directory, as typed or absolute, and a skill's
-	// folder and a finding's location are compared in that one form.
-	at := make([]string, len(locs))
-	for k, l := range locs {
-		at[k] = domain.PlacePath(t.Cwd, l)
-	}
-	work := assign(skills, domain.PlacePath(t.Cwd, root), rules, at)
-	// Each location is placed once, in every form that it can be read in,
-	// and a secret finding that cannot be placed holds back every skill.
+	// Each location is placed once, in every form that it can be read in:
+	// the skip of a critical skill, the findings told to the judge and the
+	// hold-back of secret files use the one answer.
 	pl := newPlacer(j.Source, t, skills)
 	spots := make([]spot, len(locs))
 	for k, l := range locs {
-		if j.Catalog.HoldsSecret(rules[k].DetectionID) {
-			spots[k] = pl.locate(l)
-		}
+		spots[k] = pl.locate(l)
 	}
+	work := assign(skills, pl, rules, spots)
 	held := secretHolds(j.Catalog, len(skills), rules, spots)
 	out := make([]domain.SkillJudgment, len(work))
 	var wg sync.WaitGroup
@@ -118,7 +114,7 @@ func (j *SkillJudging) Run(ctx context.Context, t ports.ScanTarget, rules []doma
 	for range min(max(j.Workers, 1), max(len(work), 1)) {
 		wg.Go(func() {
 			for i := range next {
-				out[i] = j.rate(ctx, work[i], held[i], rules, at)
+				out[i] = j.rate(ctx, work[i], held[i], rules)
 			}
 		})
 	}
@@ -145,50 +141,43 @@ func (j *SkillJudging) Run(ctx context.Context, t ports.ScanTarget, rules []doma
 
 func skillName(s domain.SkillRef) string { return cmp.Or(s.Rel, ".") }
 
-// folderKey is a place as domain.PlacePath names it, with a trailing slash, so
-// that a prefix test on two of them is a test of folders and not of names.
-func folderKey(placed string) string { return strings.TrimSuffix(placed, "/") + "/" }
-
-// assign gives each rule finding to the deepest skill whose folder holds it.
-// root and at (one entry for each finding) are as domain.PlacePath names them.
-func assign(skills []domain.SkillRef, root string, rules []domain.Finding, at []string) []skillWork {
+// assign gives each rule finding to the skill whose folder holds it, or that
+// it names, with its file under the skill; a finding at SkipSeverity also
+// skips every skill under a folder that it names. A finding that cannot be
+// placed is given to no skill, and skips none: sending that skill costs a
+// request, and the rules' verdict stands.
+func assign(skills []domain.SkillRef, pl *placer, rules []domain.Finding, spots []spot) []skillWork {
 	work := make([]skillWork, len(skills))
 	for i, s := range skills {
 		work[i].ref = s
-		work[i].dir = folderKey(path.Join(root, s.Rel))
 	}
 	for k := range rules {
-		loc := folderKey(at[k])
-		best := -1
-		for i, w := range work {
-			if strings.HasPrefix(loc, w.dir) && (best < 0 || len(w.dir) > len(work[best].dir)) {
-				best = i
+		for _, h := range spots[k].hits {
+			w := &work[h.skill]
+			if rules[k].Severity >= SkipSeverity {
+				w.critical = append(w.critical, string(rules[k].DetectionID))
 			}
-		}
-		if best >= 0 {
-			work[best].findings = append(work[best].findings, k)
+			if h.kind == hitAbove || slices.Contains(w.findings, k) {
+				continue
+			}
+			w.findings = append(w.findings, k)
+			w.files = append(w.files, pl.name(h))
 		}
 	}
 	return work
 }
 
 // rate decides what to do with one skill: skip it, or send it.
-func (j *SkillJudging) rate(ctx context.Context, w skillWork, held []string, rules []domain.Finding, at []string) domain.SkillJudgment {
+func (j *SkillJudging) rate(ctx context.Context, w skillWork, held []string, rules []domain.Finding) domain.SkillJudgment {
 	jd := domain.SkillJudgment{Skill: skillName(w.ref), Unlisted: w.ref.Unlisted}
-	var ids []string
-	for _, k := range w.findings {
-		if rules[k].Severity >= SkipSeverity {
-			ids = append(ids, string(rules[k].DetectionID))
-		}
-	}
-	if len(ids) > 0 {
+	if ids := slices.Clone(w.critical); len(ids) > 0 {
 		slices.Sort(ids)
 		ids = slices.Compact(ids)
 		jd.Status = domain.JudgeSkipped
 		jd.Detail = "the rules already found a finding at " + SkipSeverity.String() + " severity (" + strings.Join(ids, ", ") + "), which a rating cannot change"
 		return jd
 	}
-	req := ports.JudgeRequest{Skill: w.ref.Name, Rel: w.ref.Rel, Unlisted: w.ref.Unlisted, Findings: judgeFindings(w, rules, at)}
+	req := ports.JudgeRequest{Skill: w.ref.Name, Rel: w.ref.Rel, Unlisted: w.ref.Unlisted, Findings: judgeFindings(w, rules)}
 	ref, withheld := withholdSecrets(w, held, j.Source.Fold)
 	plan, _ := j.plan(ref, req.Findings, j.Judge.Overhead())
 	plan.NotSent = append(plan.NotSent, withheld...)
@@ -335,20 +324,21 @@ func citedFiles(v domain.JudgeVerdict, sent []ports.JudgeFile) domain.JudgeVerdi
 
 // judgeFindings are the findings of the rules in a skill, worst first, in the
 // form the judge is told them: as the rules said them, bounded.
-func judgeFindings(w skillWork, rules []domain.Finding, at []string) []ports.JudgeFinding {
-	idx := slices.Clone(w.findings)
-	slices.SortStableFunc(idx, func(a, b int) int { return cmp.Compare(rules[b].Severity, rules[a].Severity) })
+func judgeFindings(w skillWork, rules []domain.Finding) []ports.JudgeFinding {
+	idx := make([]int, len(w.findings))
+	for i := range idx {
+		idx[i] = i
+	}
+	slices.SortStableFunc(idx, func(a, b int) int { return cmp.Compare(rules[w.findings[b]].Severity, rules[w.findings[a]].Severity) })
 	var out []ports.JudgeFinding
-	for _, k := range idx {
-		f := rules[k]
+	for _, i := range idx {
+		f, file := rules[w.findings[i]], w.files[i]
 		if f.Severity <= domain.SeverityInfo {
 			continue
 		}
 		if len(out) == maxJudgeFindings {
 			break
 		}
-		file, _ := strings.CutPrefix(folderKey(at[k]), w.dir)
-		file = strings.TrimSuffix(file, "/")
 		out = append(out, ports.JudgeFinding{ID: string(f.DetectionID), Severity: f.Severity.String(), File: domain.CleanJudgeText(file, 200),
 			Message: domain.CleanJudgeText(f.Message, maxFindingText)})
 	}
