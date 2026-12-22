@@ -83,7 +83,7 @@ check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi
 log "1-2. approval: requested on A, decided on B, used once across A and B"
 ARGS='{"order":"A-10377","amount_usd":1250}'
 out=$(mcp $A refund "$ARGS"); check "held on pod A" "echo '$out' | grep -q require_approval"
-ID=$(curl -s -H "Authorization: Bearer approver-token" "$B/v1/approvals?status=pending" | python3 -c 'import json,sys; a=[x for x in json.load(sys.stdin)["approvals"] if x["arguments"].get("order")=="A-10377"]; print(a[0]["id"] if a else "")')
+ID=$(python3 -c 'import json,sys; a=[x for x in json.load(sys.stdin)["approvals"] if x["arguments"].get("order")=="A-10377"]; print(a[0]["id"] if a else "")' <<<"$(curl -s -H "Authorization: Bearer approver-token" "$B/v1/approvals?status=pending")")
 check "pod B sees the approval requested on pod A" "[ -n '$ID' ]"
 check "stored as a ToolApproval resource" "k -n $NS get toolapprovals $ID >/dev/null 2>&1"
 check "approved through pod B" "curl -s -H 'Authorization: Bearer approver-token' -d '{\"reason\":\"verified\"}' $B/v1/approvals/$ID/approve | grep -q approved"

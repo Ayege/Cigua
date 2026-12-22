@@ -28,7 +28,7 @@ block_and_find() { # name guard-api query-api
   local name=$1 gapi=$2 qapi=$3 start found=no elapsed
   local body='{"path":"/mcp","agent":"spiffe://local/developer","session":"e2e-1","body":"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"delete_records\",\"arguments\":{\"table\":\"customers\"}}}"}'
   start=$(python3 -c 'import time; print(time.time())')
-  action=$(curl -s -H 'authorization: Bearer apptok' -d "$body" "$gapi/v1/scan/message" | python3 -c 'import json,sys; print(json.load(sys.stdin)["action"])')
+  action=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["action"])' <<<"$(curl -s -H 'authorization: Bearer apptok' -d "$body" "$gapi/v1/scan/message")")
   check "$name: denied tool call is blocked" block "$action"
   for _ in $(seq 50); do
     out=$(CIGUA_QUERY_KEY=qtok "$WORK/cigua" findings --api "$qapi" --format csv --columns detection,tool 'detection:CG-AG-002 tool:delete_records since:5m' 2>/dev/null || true)

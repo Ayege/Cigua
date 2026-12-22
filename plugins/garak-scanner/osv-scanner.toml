@@ -1,0 +1,17 @@
+# OSV-Scanner and OpenSSF Scorecard read this file (next to the requirements
+# file). Both packages come in through garak.
+# - Pillow 13.0.0 is the newest release and the advisory lists no fixed one;
+#   the flaw is in ImageMath, which this wrapper never calls.
+# - garak 0.17.1 (and 0.18.0, the newest) requires transformers<5.20.0, and the
+#   fix is in 5.25.0. The flaw is in the `transformers serve` command's model
+#   pin; this image runs garak probes and never starts that server.
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+effectiveUntil = 2027-03-22
+reason = "No Pillow release has the fix (13.0.0 is newest); the wrapper never calls ImageMath, where the flaw is."
+
+[[IgnoredVulns]]
+id = "GHSA-p9cj-vqc4-6qf6"
+effectiveUntil = 2027-03-22
+reason = "garak caps transformers below 5.20.0, the fix is 5.25.0; the flaw is in the transformers serve command, which this image never runs."
