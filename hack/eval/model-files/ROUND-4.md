@@ -66,7 +66,10 @@ to be read instead:
    `plugins/pickle-scanner/scanner.py` are written here, in a commit that
    changes only this file:
 
-   > Frozen: not yet written.
+   > Frozen: commit `70663dbe4ce959f77b8ab23bf6b414f8ba90e4e8`, with `plugins/pickle-scanner/scanner.py` of SHA-256
+   > `18718ff4245a9f21d7d8e875e1082684d0d3fd105ffd3ae7596f891662fe5344`, on 2026-12-22, after B681 and B682
+   > were fixed and audited (an audit, its fixes, a regression audit and its fixes) and main
+   > (with B673) was merged in. No file had been fetched.
 
    The commits of this round after it change only `hack/eval/model-files/`
    and documents.
