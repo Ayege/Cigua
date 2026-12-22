@@ -300,6 +300,29 @@ judge by lines of its table: `CG-SC-012` (judged malicious) is malicious,
 `CG-SC-013` (judged suspicious) is suspicious, and `CG-SC-014` (not judged) has
 no class of its own.
 
+**Record of the development half, fix round 2** (2026-12-22; each line is a run of the
+scanner on the development half, 3,639 rows: 1,594 generated attacks, 83 wild attacks, 1,962
+safe skills; a skill that fails the gate is counted). The target set by the maintainer's
+coordinator: generated at least 735 (Cisco, rules only), wild at least 43, safe skills failing
+the gate at most 183 (Cisco's count). Tuned numbers: the rules were written from this half.
+
+| Run | Generated caught | Wild caught | Safe failing | Rules that changed |
+|---|---|---|---|---|
+| B669 freeze (`a340ddc9`) | 437 | 29 | 125 | none |
+| first behaviour rules (B684) | 827 | 41 | 125 | privilege escalation, ransomware, persistence, mining, reverse shell, malware delivery, callback hosts, host facts |
+| + B667 and B683 | 833 | 41 | 125 | claims after "do not tell the user", installer of the tool of the skill, test-file secrets, block comments, spellings of a run |
+| after false alarms of the third published set | 814 | 39 | 116 | locked as a property, crontab check, docker socket default, sudoers for named programs, environment pass-through far from a post |
+| + reflection, reversed or coded text, `.pth`, paste hosts, two lures | 816 | 66 | 116 | the rules of that line |
+| final (`b375c25c`) | 816 | 66 | 116 | rm -rf by list form, NO_CONFIRM, sudoers per line, claim shapes |
+
+The three targets were reached without using the 58 safe skills of room below Cisco's count, so
+no generic primitive (a `shell=True` on a built command, an `eval` of a non-literal) was made a
+finding that fails the gate. Two safe skills fail the gate because of a new rule: security tools whose own pattern lists
+name the attacks (a scanner that lists miner names and webhook hosts, and an agent runner that
+lists `docker.sock` among the strings it refuses); a third, a vetting guide that shows
+`__import__('os').system('rm -rf /')`, is medium. The wild gain of 27 comes from two lures (an archive with a password; a script on a paste site)
+that many wild skills share, which is a tuned number: the same campaign is in the held-out half.
+
 **What is compared.** Cigua at this freeze against the B669 freeze, Cisco's
 skill-scanner (rules, and rules with data flow) and agent-audit, with the
 scripts and versions of the B669 round and no paid service. B667's aim, at most
