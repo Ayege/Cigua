@@ -142,7 +142,10 @@ func describeScanner(s pluginrt.PluginSpec, source string) string {
 	case filepath.Base(s.Command[0]) == pluginrt.PickleScannerBin && filepath.Base(filepath.Dir(filepath.Dir(s.Command[0]))) == "pickle-scanner":
 		return "built into cigua (written to the cache and checked by its SHA-256)"
 	}
-	return s.Command[0] + " (" + source + ")"
+	if source == "built-in" {
+		return s.Command[0]
+	}
+	return s.Command[0] + " (from " + source + ")"
 }
 
 // interpreterVersion is the first line of `<interpreter> --version`.

@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (clean-machine install test of a snapshot, 2026-12-22)
+
+- `make e2e-install` (`hack/e2e/install-snapshot.sh`) builds a GoReleaser snapshot for Linux with a pinned GoReleaser and cosign (fetched into `~/.cache/cigua-e2e`, checked against the SHA-256 in the script), serves it over HTTPS from a local container, and runs the real installer in fresh Debian and Alpine containers: the signed path (a test key behind a wrapper that holds the installer to the release identity), the checksum-only path, its refusals (tampered archive, forged checksums, no cosign, a mirror without a signature), a machine without python3, and `cigua scan` and `cigua ci` on the example repositories with the documented exit codes. Written on a machine whose Docker daemon was down: it has not run yet.
+
+### Changed (install docs, 2026-12-22)
+
+- README "Start here" has a table of install options (installer, Docker, `go install`, Homebrew, source) and three commands (`cigua init`, `cigua scan .`, `cigua ci .`), then `cigua doctor`. Guide 01 follows the same flow (install, doctor, scan, read a finding, init, baseline, CI) and its test runs `doctor`, `init --dry-run` and `init`; guide 02 has `cigua init` write the workflow and its test checks the guide shows what `init` writes; guide 18 gains the clean-machine rehearsal, the image and the one-time setup (public repository, GHCR package visibility, the Homebrew tap). The guide's exit-code table no longer says a scanner error is exit 2: a scanner that fails fails the gate (exit 1).
+
 ### Changed (a grouped `cigua help`, 2026-12-22)
 
 - `cigua help` lists the commands in groups instead of one alphabetical list: "Start here" (`scan`, `ci`, `baseline`, `init`, `doctor`, `version`), then scanning and gating, the runtime guard and agents, red teaming and benchmarks, posture and inventory, compliance and evidence, and operations. Every command and its one-line text is kept, and `cigua <command> -h` is unchanged. The groups are in `cmd/cigua/help.go`; a test fails for a command that is in none. A command can be hidden (`cli.Command.Hidden`). `hack/refgen` reads the grouped table, and `docs/reference/cli.md` stays alphabetical (and gains `doctor` and `init`).

@@ -70,20 +70,34 @@ grants access ran, guard or not; with nobody to answer approvals, 22 to 25 of
 
 ## Start here: scan a repository
 
-Install the release on Linux or macOS. The installer needs `curl` and
-`cosign`, and installs nothing unless the download matches the checksums the
-release workflow signed. Scanning model files also needs `python3`.
+Pick one way to install. Each gives the same `cigua` with both reference
+scanners; none sends anything anywhere, and a scan makes no network call.
+
+| Install | Command | Needs |
+|---|---|---|
+| Installer (Linux, macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.0/actions/install-cigua.sh` then `CIGUA_VERSION=0.1.0 sh install-cigua.sh` | `curl`, `cosign`; installs nothing unless the download matches checksums the release workflow signed |
+| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Docker; Python is in the image |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | Go, and `python3` for model files |
+| Homebrew | `brew install Ayege/tap/cigua`, after the first release | Homebrew |
+| From source | `make build`, then `./bin/cigua` | Go 1.21 or later, `make` |
+
+Until v0.1.0 is tagged, build from source: the other rows work once the
+release is published. Scanning model files needs `python3` (the pickle scanner
+is a Python script); the Docker image has it.
+
+The installer puts `cigua` in `./.cigua/bin`: add it to your path with
+`export PATH="$PWD/.cigua/bin:$PATH"`. Then, in the repository you want to
+check:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.0/actions/install-cigua.sh
-CIGUA_VERSION=0.1.0 sh install-cigua.sh   # prints ./.cigua/bin/cigua
-
-./.cigua/bin/cigua scan .                 # findings as a table
-./.cigua/bin/cigua ci .                   # the same scan for CI: also writes cigua.sarif
+cigua init       # a starter profile and a GitHub Actions workflow; never overwrites a file
+cigua scan .     # findings as a table; exit 0 passes the gate, 1 fails it
+cigua ci .       # the same scan for CI: also writes cigua.sarif
 ```
 
-Until v0.1.0 is tagged, build from source instead (Go 1.21 or later):
-`make build`, then use `./bin/cigua` in the commands above.
+Something wrong? `cigua doctor` checks the scanners, `python3`, the profile
+and the output paths, says how to fix each problem, and needs no network.
+`cigua help` lists the commands, starting with these.
 
 A repository with a poisoned MCP config and a malicious model file gives:
 
@@ -103,7 +117,8 @@ Cigua could not run. Nothing leaves your machine: the scan reads files and
 calls no service.
 
 Gate pull requests with the GitHub Action, which also uploads the findings
-to code scanning:
+to code scanning (`cigua init` writes the workflow, with the least permissions
+the job needs and the Action pinned to the release commit):
 
 ```yaml
 - uses: ayege/cigua/actions/scan@<commit of the release>
