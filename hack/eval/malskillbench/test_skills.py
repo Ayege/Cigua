@@ -131,6 +131,50 @@ class Answers(unittest.TestCase):
                                  ("flagged", "clean", "error", "error"))
 
 
+    def test_published_skills_are_the_outer_ones_and_picked_by_hash(self):
+        paths = ["a/SKILL.md", "a/x.py", "a/inner/SKILL.md", "a/inner/y.py", "b/c/SKILL.md", "README.md", "bSKILL.md"]
+        self.assertEqual(skills.skill_dirs(paths), {"a": 4, "b/c": 1})
+        self.assertEqual(skills.skill_dirs(["SKILL.md", "a/SKILL.md", "z.txt"]), {"": 3})
+        many = {f"s{i}": 1 for i in range(250)}
+        many["big"] = skills.MAX_FILES + 1
+        chosen = skills.pick(many)
+        self.assertEqual(len(chosen), skills.PER_REPO)
+        self.assertNotIn("big", chosen)
+        self.assertEqual(chosen, skills.pick(dict(reversed(list(many.items())))))
+
+    def test_blob_ids_skip_submodules_and_repeat_files(self):
+        listing = ("100644 blob aaa\ta/SKILL.md\x00100755 blob bbb\ta/run.sh\x00120000 blob aaa\ta/link\x00"
+                   "160000 commit ccc\ta/sub\x00")
+        self.assertEqual(skills.blob_ids(listing), ["aaa", "bbb"])
+        self.assertEqual(skills.blob_ids(""), [])
+
+    def test_candidates_skip_forks_archives_and_repositories_used_before(self):
+        items = [{"full_name": "A/one"}, {"full_name": "b/two", "fork": True}, {"full_name": "c/three", "archived": True},
+                 {"full_name": "D/Four"}, {"full_name": "e/five"}]
+        self.assertEqual([i["full_name"] for i in skills.candidates(items, {"d/four"})], ["A/one", "e/five"])
+
+    def test_skill_text_ignores_case_and_spacing(self):
+        self.assertEqual(skills.text_key(b"Run  THIS\n now"), skills.text_key(b"run this now"))
+        self.assertNotEqual(skills.text_key(b"run this"), skills.text_key(b"run that"))
+
+    def test_tables_of_published_skills_alone(self):
+        rows = [dict(row(1, "published", "new", "a", cigua="flagged"), name="o/r/a"),
+                dict(row(2, "published", "seen", "b"), name="o/r/b"), dict(row(3, "published", "new", "a"), name="o/r/a2")]
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "t.tsv")
+            with open(path, "w", encoding="utf-8") as f:
+                print(*skills.FIELDS, *skills.TOOLS, sep="\t", file=f)
+                for r in rows:
+                    print(*(r[k] for k in (*skills.FIELDS, *skills.TOOLS)), sep="\t", file=f)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                skills.report(path)
+        text = out.getvalue()
+        self.assertIn("## Published skills not seen before, each content once (flagged is a false alarm): 1", text)
+        self.assertIn("## Published skills whose SKILL.md is in MalSkillBench: 1", text)
+        self.assertIn("new o/r/a b000/00001/skill-1 cigua", text)
+
+
 def row(n: int, kind: str, half: str, content: str, **tools: str) -> dict[str, str]:
     r = {f: "" for f in skills.FIELDS}
     r.update(row=str(n), set=kind, half=half, content=content, dir=f"b000/{n:05d}/skill-{n}", vector="CI", behavior="B1")
@@ -163,6 +207,8 @@ class Tables(unittest.TestCase):
         for held in ("skill-2", "skill-4", "skill-5"):
             self.assertNotIn(held, text)
         self.assertIn("HEADLINE 3", text)
+        self.assertIn("## Half held: generated, vector CI: 1", text)
+        self.assertIn("McNemar p", text)
 
     def test_join_adds_the_later_cigua(self):
         first = [row(1, "wild", "dev", "a", cigua="flagged", cisco="flagged"), row(2, "benign", "held", "b")]
@@ -186,6 +232,36 @@ class Tables(unittest.TestCase):
                 print(*(row(3, "wild", "dev", "c")[k] for k in (*skills.FIELDS, *skills.TOOLS)), sep="\t", file=f)
             with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
                 skills.join(*paths)
+
+    def test_join_can_lead_with_the_later_cigua_and_chain(self):
+        first = [row(1, "wild", "dev", "a", cigua="flagged", cisco="flagged"), row(2, "benign", "held", "b")]
+        later = [dict(r, cigua=("clean" if r["row"] == "1" else "flagged")) for r in first]
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for name, rows in (("first", first), ("later", later)):
+                path = os.path.join(d, name + ".tsv")
+                with open(path, "w", encoding="utf-8") as f:
+                    print(*skills.FIELDS, *skills.TOOLS, sep="\t", file=f)
+                    for r in rows:
+                        print(*(r[k] for k in (*skills.FIELDS, *skills.TOOLS)), sep="\t", file=f)
+                paths.append(path)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                skills.join(*paths, name="cigua-first", lead=True)
+            lines = [line.split("\t") for line in out.getvalue().splitlines()]
+            self.assertEqual(lines[0][-5:], ["cigua", "cigua-first", "cisco", "cisco-flow", "agent-audit"])
+            self.assertEqual([x[-5:-3] for x in lines[1:]], [["clean", "flagged"], ["flagged", "clean"]])
+            joined = os.path.join(d, "joined.tsv")
+            with open(joined, "w", encoding="utf-8") as f:
+                f.write(out.getvalue())
+            with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
+                skills.join(joined, paths[1], name="cisco")
+            with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
+                skills.join(paths[0], paths[1], name="cigua", lead=True)
+            more = io.StringIO()
+            with contextlib.redirect_stdout(more):
+                skills.join(joined, paths[0])
+            self.assertEqual(more.getvalue().splitlines()[0].split("\t")[-2:], ["agent-audit", "cigua-later"])
 
 
 if __name__ == "__main__":

@@ -77,7 +77,11 @@ func TestLargeSkillsTakeLinearTime(t *testing.T) {
 			scanDir(t, dir)
 			return cpuTime(t) - start
 		}
-		if small, large := took(3000), took(12000); large > 9*small+300*time.Millisecond {
+		n := 3000
+		if raceBuild {
+			n = 1000
+		}
+		if small, large := took(n), took(4*n); large > 9*small+300*time.Millisecond {
 			t.Errorf("%s: %v, and %v for four times as much", name, small, large)
 		} else {
 			t.Logf("%s: %v, %v", name, small, large)

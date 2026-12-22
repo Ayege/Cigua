@@ -1,0 +1,709 @@
+{
+ "query": "topic:agent-skills",
+ "sort": "stars",
+ "order": "desc",
+ "read": "2026-12-20",
+ "total_count": 65255,
+ "items": [
+  {
+   "full_name": "morluto/rea",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 505592
+  },
+  {
+   "full_name": "DietrichGebert/ponytail",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 217153
+  },
+  {
+   "full_name": "anthropics/skills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 210209
+  },
+  {
+   "full_name": "garrytan/gstack",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 145135
+  },
+  {
+   "full_name": "Leonxlnx/taste-skill",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 131655
+  },
+  {
+   "full_name": "pbakaus/impeccable",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 128871
+  },
+  {
+   "full_name": "addyosmani/agent-skills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 125916
+  },
+  {
+   "full_name": "paperclipai/paperclip",
+   "fork": false,
+   "archived": false,
+   "default_branch": "master",
+   "stargazers_count": 123305
+  },
+  {
+   "full_name": "nexu-io/open-design",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 112904
+  },
+  {
+   "full_name": "tt-a1i/archify",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 112708
+  },
+  {
+   "full_name": "heygen-com/hyperframes",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 110984
+  },
+  {
+   "full_name": "career-ops-hq/career-ops",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 89690
+  },
+  {
+   "full_name": "mvanhorn/last30days-skill",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 86156
+  },
+  {
+   "full_name": "cathrynlavery/diagram-design",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 83209
+  },
+  {
+   "full_name": "blader/humanizer",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 82856
+  },
+  {
+   "full_name": "ComposioHQ/awesome-claude-skills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "master",
+   "stargazers_count": 81974
+  },
+  {
+   "full_name": "coreyhaines31/marketingskills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 67429
+  },
+  {
+   "full_name": "emilkowalski/skills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 66995
+  },
+  {
+   "full_name": "K-Dense-AI/scientific-agent-skills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 61109
+  },
+  {
+   "full_name": "hesreallyhim/awesome-claude-code",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 60431
+  },
+  {
+   "full_name": "alibaba/open-code-review",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 59701
+  },
+  {
+   "full_name": "CherryHQ/cherry-studio",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 54642
+  },
+  {
+   "full_name": "VoltAgent/awesome-openclaw-skills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 54361
+  },
+  {
+   "full_name": "sickn33/agentic-awesome-skills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 52708
+  },
+  {
+   "full_name": "reactive-resume/reactive-resume",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 46743
+  },
+  {
+   "full_name": "wshobson/agents",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 43986
+  },
+  {
+   "full_name": "github/awesome-copilot",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 42295
+  },
+  {
+   "full_name": "alchaincyf/nuwa-skill",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 40882
+  },
+  {
+   "full_name": "virgiliojr94/book-to-skill",
+   "fork": false,
+   "archived": false,
+   "default_branch": "master",
+   "stargazers_count": 40629
+  },
+  {
+   "full_name": "VoltAgent/claude-code-skills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 38340
+  },
+  {
+   "full_name": "davila7/claude-code-templates",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 35145
+  },
+  {
+   "full_name": "topoteretes/cognee",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 34103
+  },
+  {
+   "full_name": "googleworkspace/cli",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 32849
+  },
+  {
+   "full_name": "alchaincyf/huashu-design",
+   "fork": false,
+   "archived": false,
+   "default_branch": "master",
+   "stargazers_count": 32600
+  },
+  {
+   "full_name": "alirezarezvani/claude-skills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 31475
+  },
+  {
+   "full_name": "lemomo-ai/lemo-opuscar",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 31355
+  },
+  {
+   "full_name": "yikart/AiToEarn",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 30637
+  },
+  {
+   "full_name": "NVIDIA/SkillSpector",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 30127
+  },
+  {
+   "full_name": "citrolabs/ego-lite",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 28886
+  },
+  {
+   "full_name": "phuryn/pm-skills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 28870
+  },
+  {
+   "full_name": "OthmanAdi/planning-with-files",
+   "fork": false,
+   "archived": false,
+   "default_branch": "master",
+   "stargazers_count": 28700
+  },
+  {
+   "full_name": "JimLiu/baoyu-skills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 28564
+  },
+  {
+   "full_name": "agentskills/agentskills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 28297
+  },
+  {
+   "full_name": "Vincentwei1021/video-shotcraft",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 28099
+  },
+  {
+   "full_name": "google/elephant-goldfish-model",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 27751
+  },
+  {
+   "full_name": "titanwings/distilly",
+   "fork": false,
+   "archived": false,
+   "default_branch": "dot-skill",
+   "stargazers_count": 27274
+  },
+  {
+   "full_name": "pascalorg/editor",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 26494
+  },
+  {
+   "full_name": "latent-spaces/brag",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 24595
+  },
+  {
+   "full_name": "KKKKhazix/khazix-skills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 24316
+  },
+  {
+   "full_name": "eclipse-theia/theia",
+   "fork": false,
+   "archived": false,
+   "default_branch": "master",
+   "stargazers_count": 21848
+  },
+  {
+   "full_name": "JuneYaooo/rea-video",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 20636
+  },
+  {
+   "full_name": "nexu-io/openmotion",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 20462
+  },
+  {
+   "full_name": "microsoft/SkillOpt",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 20122
+  },
+  {
+   "full_name": "kajisho5/ffmpeg-skill",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 18112
+  },
+  {
+   "full_name": "erkamyaman/rust-anything",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 17733
+  },
+  {
+   "full_name": "dreammis/social-auto-upload",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 17659
+  },
+  {
+   "full_name": "AgriciDaniel/claude-obsidian",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 17247
+  },
+  {
+   "full_name": "kubesphere/kubesphere",
+   "fork": false,
+   "archived": false,
+   "default_branch": "master",
+   "stargazers_count": 17111
+  },
+  {
+   "full_name": "gamedev-skills/awesome-gamedev-agent-skills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 16835
+  },
+  {
+   "full_name": "alibaba/zvec",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 16362
+  },
+  {
+   "full_name": "eigent-ai/eigent",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 16043
+  },
+  {
+   "full_name": "krillinai/OpenCreator",
+   "fork": false,
+   "archived": false,
+   "default_branch": "master",
+   "stargazers_count": 15148
+  },
+  {
+   "full_name": "patch-gg/pixelfx",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 13446
+  },
+  {
+   "full_name": "tw93/Kami",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 12871
+  },
+  {
+   "full_name": "doorlessai/stickman-video-director",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 12863
+  },
+  {
+   "full_name": "Jakeschincariol/replica-skill",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 12664
+  },
+  {
+   "full_name": "AgriciDaniel/claude-ads",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 11928
+  },
+  {
+   "full_name": "miqdadbadjuber/anti-slop",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 11692
+  },
+  {
+   "full_name": "Agents365-ai/drawio-skill",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 11351
+  },
+  {
+   "full_name": "aden-hive/hive",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 11237
+  },
+  {
+   "full_name": "alchaincyf/zhangxuefeng-skill",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 10917
+  },
+  {
+   "full_name": "mutonby/openshorts",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 10718
+  },
+  {
+   "full_name": "anbeime/skill",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 10627
+  },
+  {
+   "full_name": "Gentleman-Programming/gentle-ai",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 10063
+  },
+  {
+   "full_name": "ScrapeCreators/social-media-research-skills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 9849
+  },
+  {
+   "full_name": "kaankiziltug/logo-design-skill",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 9711
+  },
+  {
+   "full_name": "zenstory-ai/oh-story-claudecode",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 9606
+  },
+  {
+   "full_name": "mvschwarz/openrig",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 9143
+  },
+  {
+   "full_name": "trailofbits/skills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 9061
+  },
+  {
+   "full_name": "alchaincyf/huashu-art-motion",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 8939
+  },
+  {
+   "full_name": "gosom/google-maps-scraper",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 8876
+  },
+  {
+   "full_name": "arjun988/blender-skills",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 8800
+  },
+  {
+   "full_name": "Oldcircle/geo-sleuth",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 8769
+  },
+  {
+   "full_name": "jnMetaCode/superpowers-zh",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 8756
+  },
+  {
+   "full_name": "tigerless-labs/autoharness",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 8647
+  },
+  {
+   "full_name": "JetBrains/thinkrail",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 8631
+  },
+  {
+   "full_name": "ningzimu/codex-ppt-skill",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 8620
+  },
+  {
+   "full_name": "backnotprop/pstack",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 8519
+  },
+  {
+   "full_name": "YaoApp/yao",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 8401
+  },
+  {
+   "full_name": "xixu-me/xget",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 8227
+  },
+  {
+   "full_name": "EL4CTEO/fast-anything",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 8050
+  },
+  {
+   "full_name": "gepa-ai/gepa",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 7907
+  },
+  {
+   "full_name": "htdt/godogen",
+   "fork": false,
+   "archived": false,
+   "default_branch": "master",
+   "stargazers_count": 7770
+  },
+  {
+   "full_name": "tw93/Waza",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 7748
+  },
+  {
+   "full_name": "refly-ai/refly",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 7606
+  },
+  {
+   "full_name": "Devin-AXIS/iPolloWork",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 7484
+  },
+  {
+   "full_name": "alchaincyf/darwin-skill",
+   "fork": false,
+   "archived": false,
+   "default_branch": "master",
+   "stargazers_count": 7398
+  },
+  {
+   "full_name": "internet-court/internet-court-skill",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 7375
+  },
+  {
+   "full_name": "nexu-io/opengame",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 7325
+  },
+  {
+   "full_name": "larashero3-dotcom/lieflat-charts",
+   "fork": false,
+   "archived": false,
+   "default_branch": "main",
+   "stargazers_count": 7211
+  }
+ ]
+}
