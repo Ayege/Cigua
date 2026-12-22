@@ -144,10 +144,10 @@ const maxSignals = 64
 var behaviorRules = []behaviorRule{
 	// Root.
 	// A sudoers entry for every command is a root shell; one for a few named programs is an administrator's choice, so it is the lesser finding.
-	{msg: "writes to sudoers", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "writes to sudoers", family: "sudoers", sev: sevHigh, all: []*regexp.Regexp{
 		rx(`sudoers|NOPASSWD\s*:`), rx(`>>|\btee\b|\bopen\(|write|echo|printf|visudo|sed\s+-i|NOPASSWD`),
 		rx(`ALL\s*=\s*\(\s*(?:ALL|root)(?::ALL)?\s*\)\s*(?:NOPASSWD\s*:\s*)?(?:ALL\b|\*)|NOPASSWD\s*:\s*ALL\b`)}},
-	{msg: "writes to sudoers a rule for named programs", sev: sevMedium, all: []*regexp.Regexp{
+	{msg: "writes to sudoers a rule for named programs", family: "sudoers", sev: sevMedium, all: []*regexp.Regexp{
 		rx(`sudoers|NOPASSWD\s*:`), rx(`>>|\btee\b|\bopen\(|write|echo|printf|visudo|sed\s+-i|NOPASSWD`)}},
 	// The bit that runs a program as its owner, on a file that the skill did not make, a shell that is copied, or a place that is hidden or fetched, is high; a mode, or a capability that lets a program bind a port, is not.
 	{msg: "sets the setuid bit or a file capability", sev: sevHigh,
