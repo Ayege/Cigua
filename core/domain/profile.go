@@ -18,6 +18,10 @@ type DetectionRule struct {
 	// counts. Any other value names the one detector whose detections of the
 	// id count, as app.SelectDetectors resolves DetectorAuto.
 	Detector string
+	// Severity is what the file gate counts a finding of this id at, in
+	// place of the severity it carries; SeverityUnknown leaves it. fail_on
+	// still decides what fails.
+	Severity Severity
 }
 
 // DetectorAuto in DetectionRule.Detector asks for the detector with the best

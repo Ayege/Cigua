@@ -40,7 +40,8 @@ GitHub code scanning for one, applies its own rules to it.
 | Field | Guard | Files | Why |
 |---|---|---|---|
 | `failOn` | not used | the lowest severity that fails | A file finding has a severity. A detection in traffic has a score, which `threshold` decides on |
-| `action: block` on a finding below `failOn` | blocks | does not fail | `failOn` is the floor for files. To fail on a lower one, lower `failOn`, or add a [custom rule](guides/02-scan-in-ci.md#5-add-a-custom-rule) |
+| `action: block` on a finding below `failOn` | blocks | does not fail | `failOn` is the floor for files. To fail on a lower one, lower `failOn`, write a `severity` for its id, or add a [custom rule](guides/02-scan-in-ci.md#5-add-a-custom-rule) |
+| `severity` | not used | the severity the id's findings count at, in place of the scanner's | A file finding has a severity, and a profile can raise one that is low by default, such as `CG-SC-011` (a model file that no scanner read), to the level it fails on: `{id: CG-SC-011, severity: medium}` in `examples/profiles/strict.yaml`. `failOn` still decides what fails ([ADR-0075](adr/0075-gate-honours-detection-rules.md), amendment) |
 | `defaultAction` | acts on every id without a rule | not used | `defaultAction: flag` is how a guard starts in watch mode. It must not open the build gate with it, so a rule that sets only a `threshold` does not either |
 | `threshold`, `minDetectors`, `detector` | decide whether a detection counts | not used | A file scanner reports a finding or does not |
 | `failureModes` | decides when a detector fails | not used: a scanner that fails always fails the gate | A scan can be repeated, a live request cannot |

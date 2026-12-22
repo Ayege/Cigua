@@ -117,6 +117,12 @@ are in [`examples/profiles/`](../../examples/profiles): `default.yaml`
 runtime behavior for the guard, which the
 [runtime guard reference](../runtime-guard.md) describes.
 
+A scan also lists the model files that no scanner read (a Core ML or
+TensorFlow Lite model, a `.bin` that is neither a pickle nor an archive) as
+`CG-SC-011`, severity `low`: the default gate passes it, and `strict.yaml`
+raises it to `medium` with `severity`, which fails the scan.
+`{id: CG-SC-011, severity: medium}` does the same in a profile of your own.
+
 To let one detection pass without loosening the gate for the rest, add a rule
 for its id. The finding is still reported, and the output says that the rule
 took it out of the gate:

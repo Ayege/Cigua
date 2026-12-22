@@ -67,3 +67,18 @@ raise `failOn` for all of them, which does not work for a critical one, or
 - **Let every rule override `failOn`, both ways.** Symmetric, but a profile
   with `block` rules for traffic would start failing builds on low findings
   when the two id sets meet.
+
+## Amendment (2026-12-22): a rule can write the severity of its id (B673)
+
+A rule may carry `severity` (`info`, `low`, `medium`, `high`, `critical`). In
+the file gate the finding counts at that severity instead of the one its
+scanner gave it, so `{id: CG-SC-011, severity: medium}` in a profile that
+fails on medium fails the scan for a model file that no scanner read, which
+is low by default. `failOn` is still the floor and still says in one place
+how strict a build is: a raised finding that stays below it passes. Nothing
+in point 2 changes: `action: block` does not pull a lower finding into the
+gate; only a severity the profile writes does, and only for the ids it names.
+The rule is disabled or `flag`ged as before, a scan of a live endpoint ignores
+it (point 4), and the output names the severity the finding counted at.
+Whoever can edit the profile can also lower a finding this way, which they
+could already do with `action: flag` (threat T279).

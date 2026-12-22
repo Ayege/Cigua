@@ -59,6 +59,16 @@ Start a new Python Detector with `cigua plugin new NAME --detection ID`; the wal
   `sandbox:` block on a command-based or non-Scanner plugin is refused,
   because a command runs on the host without a sandbox. The target must be
   readable by that uid. The images in this folder already run as 65532.
+- A Scanner states the files it reads with `reads` in the plugins file:
+  `reads: [{extensions: [.pkl, .pt]}, {extensions: [.bin], content: [pickle, archive]}]`.
+  An extension is one lower-case word with its dot; `content` (`pickle`,
+  `archive`, `numpy`, `hdf5`) limits the claim to files that start like it.
+  A scan lists, as `CG-SC-011`, the files of a known model format
+  (`catalog/model-formats.yaml`) that none of its scanners reads, so a scanner
+  that declares nothing reads nothing for this list. The reference pickle
+  scanner, started as `cigua-pickle-scanner`, ships its own list
+  (`pluginrt.PickleReads`). An image scanner such as modelscan states its
+  own. B673.
 - Every plugin is measured by [Cigua Bench](../docs/bench.md); a release
   must not regress its committed scorecard (`cigua bench gate`).
 - A new version of a detector, for example a retrained model, runs first as

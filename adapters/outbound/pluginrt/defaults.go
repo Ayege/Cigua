@@ -35,9 +35,9 @@ func ResolveConfig(explicit string) (Config, string, error) {
 // listed so the scan fails closed with a clear "scanner failed" reason.
 func BuiltinConfig() Config {
 	return Config{Plugins: []PluginSpec{
-		{Name: "agent-config", Kind: "Scanner", Command: []string{locate(AgentConfigScannerBin, "agent-config-scanner")},
+		{Name: "agent-config", Kind: KindScanner, Command: []string{locate(AgentConfigScannerBin, "agent-config-scanner")},
 			Kinds: []string{"mcp_config", "mcp_tools", "skill", "agents_md", "prompt"}},
-		{Name: "pickle", Kind: "Scanner", Command: []string{locate(PickleScannerBin)},
+		{Name: "pickle", Kind: KindScanner, Command: []string{locate(PickleScannerBin)},
 			Kinds: []string{"model"}},
 	}}
 }

@@ -88,7 +88,7 @@ func checkSandbox(p PluginSpec) error {
 	if p.Sandbox == (Sandbox{}) {
 		return nil
 	}
-	if p.Kind != "Scanner" {
+	if p.Kind != KindScanner {
 		return fmt.Errorf("plugin %s: sandbox applies to Scanner plugins only", p.Name)
 	}
 	if len(p.Command) > 0 || p.Image == "" {

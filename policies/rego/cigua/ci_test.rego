@@ -232,3 +232,62 @@ test_a_registry_location_is_not_renamed if {
 	d := ci.decision with input as scan([f], {})
 	d.reasons == ["critical CG-SC-001 at hf://acme/m@c/w.bin (pickle)"]
 }
+
+# A model file that no scanner read (CG-SC-011, B673): low, so the default
+# gate and a gate that fails on medium both pass it; a profile that raises it
+# fails the scan, and says the severity it was counted at.
+
+unread(extra) := object.union({
+	"target": {"kind": "path", "ref": "."},
+	"profile": {"fail_on": "medium", "default_action": "flag", "rules": {}},
+	"findings": [{"detection_id": "CG-SC-011", "severity": "low", "location": "models/face.mlmodel", "path": "models/face.mlmodel", "source": "cigua", "fingerprint": "u1", "known": "", "note": ""}],
+	"failed_scanners": [],
+	"date": "2026-12-20", "since": "", "exceptions": [],
+}, extra)
+
+raised(level) := {"profile": {"fail_on": "medium", "default_action": "flag", "rules": {"CG-SC-011": {"enabled": true, "action": "flag", "action_set": false, "severity": level}}}}
+
+test_an_unread_file_passes_the_default_gate if {
+	ci.decision.allowed with input as unread({"profile": {"fail_on": "high", "default_action": "flag", "rules": {}}})
+	ci.decision.allowed with input as unread({})
+}
+
+test_a_profile_that_raises_the_severity_fails_the_scan if {
+	d := ci.decision with input as unread(raised("medium"))
+	not d.allowed
+	d.reasons == ["medium CG-SC-011 at models/face.mlmodel (cigua)"]
+}
+
+# The severity is the profile's word for this id only, and an empty one is no
+# word at all.
+test_a_severity_that_is_not_raised_changes_nothing if {
+	every level in ["", "low", "info"] {
+		ci.decision.allowed with input as unread(raised(level))
+	}
+	other := {"profile": {"fail_on": "medium", "default_action": "flag", "rules": {"CG-SC-010": {"enabled": true, "action": "flag", "action_set": false, "severity": "critical"}}}}
+	ci.decision.allowed with input as unread(other)
+}
+
+# A profile lowers a finding the same way, and says that it took it out.
+test_a_profile_that_lowers_the_severity_lets_the_finding_pass if {
+	input_ := ruled("critical", {"enabled": true, "action": "block", "action_set": false, "severity": "low"})
+	ci.decision.allowed with input as input_
+}
+
+# fail_on still decides, so a raised severity below it passes.
+test_a_raised_severity_below_fail_on_passes if {
+	ci.decision.allowed with input as unread(object.union(raised("medium"), {"profile": {"fail_on": "high", "default_action": "flag", "rules": {"CG-SC-011": {"enabled": true, "action": "flag", "action_set": false, "severity": "medium"}}}}))
+}
+
+# The rule that lets a finding through still does, at the raised severity.
+test_a_raised_finding_can_be_let_through_by_its_rule if {
+	p := {"profile": {"fail_on": "medium", "default_action": "flag", "rules": {"CG-SC-011": {"enabled": true, "action": "flag", "action_set": true, "severity": "high"}}}}
+	d := ci.decision with input as unread(p)
+	d.allowed
+	d.waived == ["high CG-SC-011 at models/face.mlmodel (cigua): rule flag"]
+}
+
+# A scan of a live endpoint follows no rule of the profile (ADR-0075).
+test_a_severity_does_not_reach_an_endpoint_scan if {
+	ci.decision.allowed with input as unread(object.union(raised("critical"), {"target": {"kind": "endpoint", "ref": "https://m"}}))
+}

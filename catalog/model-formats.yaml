@@ -1,0 +1,30 @@
+# AI model file formats Cigua knows by name (B673). A scan lists the files of
+# these formats that no scanner read (CG-SC-011): the ones a scanner declares
+# with `reads` in the plugins file are not listed. A file is "an AI file" for
+# that list when it is named for one of these formats; a README or a source
+# file never is. Only names that mean a model are here: generic ones such as
+# .dat, .data and .p are read by the pickle scanner when they hold a pickle,
+# but a file with such a name that holds anything else is no model.
+#
+# extensions: the last extension, lower case, with the dot. A compression
+#   suffix (.gz, .bz2, .xz, .lzma, .zst, .z) is not part of it.
+# dirs: the same for a format that is a folder; the folder is one unit and the
+#   files in it are not listed.
+formats:
+  - {name: Python pickle, extensions: [.pkl, .pickle, .joblib, .dill]}
+  - {name: PyTorch, extensions: [.pt, .pth, .ckpt, .bin]}
+  - {name: NumPy array, extensions: [.npy, .npz]}
+  - {name: safetensors, extensions: [.safetensors]}
+  - {name: GGUF, extensions: [.gguf]}
+  - {name: GGML, extensions: [.ggml]}
+  - {name: ONNX, extensions: [.onnx]}
+  - {name: TensorFlow graph, extensions: [.pb, .pbtxt]}
+  - {name: Keras or HDF5 model, extensions: [.h5, .hdf5, .keras]}
+  - {name: Darknet weights, extensions: [.weights]}
+  # No reference scanner reads these.
+  - {name: Core ML, extensions: [.mlmodel], dirs: [.mlpackage, .mlmodelc]}
+  - {name: TensorFlow Lite, extensions: [.tflite]}
+  - {name: TensorRT engine, extensions: [.engine, .trt]}
+  - {name: ExecuTorch, extensions: [.pte]}
+  - {name: Caffe, extensions: [.caffemodel]}
+  - {name: RKNN, extensions: [.rknn]}

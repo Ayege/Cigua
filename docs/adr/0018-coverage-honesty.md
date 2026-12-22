@@ -205,3 +205,55 @@ The README, the documentation home page and the strategy page no longer use
 the phrase; they say what is rated and name the scan's gap. Listing the files
 a scan did not read, with a finding that the gate can act on, is open work
 (B673 in the [roadmap's feature backlog](../roadmap.md#feature-backlog)).
+
+### Update (2026-12-22): a scan lists the files it did not read (B673)
+
+Every command of the CLI that scans files with the scan engine (`scan`, `ci`,
+`baseline`, `attest scan`, `skill evaluate`, `mcp`) now lists, as `CG-SC-011`
+"Model file that no scanner read", each file of a known model format that no
+scanner of the scan reads.
+
+- **Which files.** A file counts when its name is of a format in
+  `catalog/model-formats.yaml` (the last extension, in any case, without a
+  compression suffix; a folder format such as a Core ML package counts as
+  one unit). A README, a source file, `model.tflite.txt` and an empty file
+  never count; neither do files in the folders the scanners skip (`.git`,
+  `node_modules`, `.venv`, `venv`, `__pycache__`). Only names that mean a
+  model are in the catalog: `.dat`, `.data` and `.p`, which the pickle scanner
+  also opens by content, are not.
+- **Who reads what.** A scanner declares its files in the plugins file:
+  `reads: [{extensions: [.pkl, ...]}, {extensions: [.bin], content: [pickle,
+  archive]}]`. An extension alone claims every file of that name; with
+  `content` it claims only the files that start like a pickle, an archive,
+  a NumPy array or an HDF5 file, so a `.bin` that is none of them is not
+  read. A scanner that declares nothing reads nothing, except the reference
+  pickle scanner, whose list ships with the CLI
+  (`pluginrt.PickleReads`; the formats it has no reader for, Core ML and
+  TensorFlow Lite among them, are not in it). A link to a model is listed
+  whatever is declared, since the scanners do not follow links. The knowledge
+  is the plugin's, not the command's.
+- **Severity.** Low, so the default gate passes it. A profile that wants the
+  scan to fail writes a severity for the id, as the strict example profile
+  does: `{id: CG-SC-011, severity: medium}`. `severity` is a new field of a
+  detection rule that the file gate (`policies/rego/cigua/ci.rego`,
+  `counted`) reads; `failOn` still decides what fails, a scan of a live
+  endpoint and the guard ignore it, and a rule that is disabled or whose
+  action is `flag` or `allow` takes the finding out of the gate as it does
+  for any other id ([ADR-0075](0075-gate-honours-detection-rules.md)).
+- **Output.** One finding per file, up to 100 per scan and one more that
+  counts the rest, in every output (table, SARIF, OCSF, the CI summary).
+  Because the finding is in the table, "No findings." is printed only when
+  every file of a known format was read.
+- **Fails closed.** A folder the listing cannot read fails the scan, as an
+  unreadable folder is a finding of the pickle scanner.
+- **What is still not said.** A scan the worker runs on a remote copy, and
+  admission, do not list (they hold no local files, and the plugin CRD has no
+  `reads` yet); a format that is not in the catalog is invisible; the
+  scanners' own skipped folders are not listed. A scanner's own report of a
+  file it opened and could not read stays its own finding.
+
+Tests: `core/domain/unread_test.go`, `catalog/modelformats_test.go`,
+`adapters/outbound/unreadfiles`, `core/app/unread_test.go`,
+`adapters/outbound/pluginrt/reads_test.go`, `cmd/cigua/unread_test.go` and
+the Rego tests in `policies/rego/cigua/ci_test.rego` (`test_an_unread_file_*`,
+`test_a_profile_that_raises_the_severity_*`).

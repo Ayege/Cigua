@@ -18,6 +18,13 @@ BASE.yaml` lists what a new release changes for the techniques mapped here
 and what to edit; the daily intel workflow runs it and adds the list to its
 issue (B277).
 
+`model-formats.yaml` lists the AI model file formats by name (the last
+extension; a folder format such as a Core ML package is one unit). A scan
+reports as `CG-SC-011` each file of these formats that no scanner of the scan
+reads, as its plugin declares with `reads` (B673,
+[ADR-0018](../docs/adr/0018-coverage-honesty.md)). Only names that mean a
+model belong here, not `.dat` or `.json`.
+
 `ai-packages.yaml` is the AI package watchlist for threat intel
 (CG-POS-012/013, [ADR-0011](../docs/adr/0011-threat-intel-feed.md)): add one
 line to track a new framework or MCP SDK.

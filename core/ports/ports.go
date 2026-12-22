@@ -124,12 +124,22 @@ type ScannerRef struct {
 	Name    string
 	Version string   // plugin version, when known
 	Kinds   []string // target kinds it handles
+	// Reads are the files it reads, as its plugin declares them. A scan
+	// lists the files of a known model format that no scanner reads.
+	Reads []domain.ReadClaim
 }
 
 // ScannerRunner runs batch Scanner plugins (CIGUA_TARGET in, findings out).
 type ScannerRunner interface {
 	Scanners() []ScannerRef
 	Scan(ctx context.Context, scanner string, t ScanTarget) ([]domain.Finding, error)
+}
+
+// UnreadFiles finds, under a scanned folder, the files of the given formats
+// that no claim reads (domain.UnreadFormat), in path order. Total counts all
+// of them; Files holds the first limit.
+type UnreadFiles interface {
+	Unread(ctx context.Context, root string, formats []domain.ModelFormat, claims []domain.ReadClaim, limit int) (files []domain.UnreadFile, total int, err error)
 }
 
 // PolicyDecider evaluates a rule of the Rego bundle (e.g. "cigua/runtime/decision").

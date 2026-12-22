@@ -55,6 +55,28 @@ func TestSecurityProfileMinDetectors(t *testing.T) {
 	}
 }
 
+// A rule's severity is the one the file gate counts its id at (B673). It
+// reaches the domain rule, and a name that is no severity is refused.
+func TestSecurityProfileDetectionSeverity(t *testing.T) {
+	p := &SecurityProfile{Spec: SecurityProfileSpec{Detections: []DetectionRule{{ID: "CG-SC-011", Severity: "medium"}, {ID: "CG-SC-010"}}}}
+	d, err := p.ToDomain()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.Rule("CG-SC-011").Severity; got != domain.SeverityMedium {
+		t.Errorf("severity %v", got)
+	}
+	if got := d.Rule("CG-SC-010").Severity; got != domain.SeverityUnknown {
+		t.Errorf("a rule without one has %v", got)
+	}
+	for _, bad := range []string{"urgent", "unknown", "Medium "} {
+		p.Spec.Detections[0].Severity = bad
+		if _, err := p.ToDomain(); err == nil {
+			t.Errorf("severity %q accepted", bad)
+		}
+	}
+}
+
 // Detector auto reaches the domain rule; any other value, or auto
 // with a quorum above one, is refused as the CRD refuses it.
 func TestSecurityProfileDetectorAuto(t *testing.T) {

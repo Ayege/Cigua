@@ -59,6 +59,7 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 | `CG-SC-008` | MCP tool poisoning (instructions hidden in tool metadata) | critical | any | 2002 Vulnerability Finding | `LLM01:2025` | `LLM01:2026` | `ASI04` | `AML.T0110.000` |
 | `CG-SC-009` | Model file imports (inventory for custom rules) | info | any | 2002 Vulnerability Finding |  |  |  |  |
 | `CG-SC-010` | Unpinned or unverified dependency in agent tooling | medium | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` | `AML.T0109` |
+| `CG-SC-011` | Model file that no scanner read (format without a reader) | low | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` |  |
 
 ## posture
 
