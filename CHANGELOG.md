@@ -29,6 +29,19 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
     - the freeze, the files the run writes, an estimate of about 20 GB peak disk and 18 hours of CPU, and the decisions left to the maintainer.
 - `docs/roadmap.md`: a section for evaluations in preparation, with this suite. `README.md` and `hack/README.md` list the folder.
 
+### Changed (README and roadmap: what a Helm install detects, 2026-12-22)
+
+- `README.md`: the Runtime Guard row says a Helm install deploys only the Coraza + CRS detector today, so it is ✅ with the plugins and ◐ in a Helm install; a known-gaps row names the missing ML detectors, the missing decision record and the unenforced `requestsPerMinute` (B690 to B692).
+- `docs/roadmap.md`: B269 says why Granite Guardian and NeMo Guardrails matter now (the admitted route to the guard suite's gaps and to B690) and that Prompt Guard 2, Llama Guard, LlamaFirewall and LLM Guard stay comparison tools.
+
+### Changed (backlog: B690 to B692 filed, 2026-12-22)
+
+- `docs/backlog.md`: three rows from the guard suite's coverage map (branch `backlog/guard-suite`). B690 (high): a Helm install deploys no prompt-injection, personal-data or toxicity detector, while the default profile redacts a detection no deployed detector emits. B691 (medium): `GatewayPolicy.spec.requestsPerMinute` is accepted, satisfies the protection review and appears in the compliance evidence, but nothing enforces it. B692 (medium): a chart install keeps no per-decision record. The next free row is B693. The outside-benchmarks bar for buried-injections names the five other wrappers of its pinned commit, not six.
+
+### Changed (backlog: outside benchmarks as a goal, 2026-12-22)
+
+- `docs/backlog.md`: goal 4 and the launch goals now include entering Cigua in outside benchmarks once it has improved significantly on them (SkillTrustBench, buried-injections, Bastion Soft's prompt-injection leaderboard, a later round of an independent AI-firewall test), with a proposed bar for each; every entry is the maintainer's decision and waits on the public repository. The focus section notes the one exception to "kept working, not grown": the runtime guard is measured by the new guard suite, and the gaps it finds are worked.
+
 ### Fixed (docs: the audit before the first push, 2026-12-22)
 
 - `docs/live-testing-and-training.md` no longer names the skill judge's ADR number, which exists only on its branch, so guide 19's ADR check (and `make docs-test`) passes. It says where the $38.96 estimate comes from and that the judge's audit found it can be too low. It cites the SkillTrustBench figures. It drops machine details.
