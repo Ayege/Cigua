@@ -179,6 +179,20 @@ scanner of that round and by none now (12 of the 16 carried the call in
 had not named). That is measured on new files in a fifth round, whose rules are
 written before any file is fetched ([ROUND-5.md](hack/eval/model-files/ROUND-5.md)).
 
+B686 replaced the rule that let every capitalised `sklearn.` name pass, and the three
+hand-written Keras names, with a list made from releases: `hack/safelist/generate.py`
+installs scikit-learn 1.3.2 to 1.10.0 (8 releases) and Keras 3.5.0 to 3.16.0 (6) one at
+a time, reads the classes of their modules with `inspect` (it never loads a model) and
+writes 827 names, each by the exact module and qualified name a pickle gives it, into
+`plugins/pickle-scanner/scanner.py` with the versions and a hash. Classes only, no
+package prefix, no function. A class whose constructor takes a function, code or an
+import path (`FunctionTransformer`, `TransformedTargetRegressor`, the feature selectors,
+the scorers, `LambdaCallback`) is left out and reported, as is every name no pinned release
+defines. The 8 files of the fourth round with such names (5 joblib, 3 Keras) are flagged by
+the scanner of that round and by none now; with the TorchScript archives, 24 files that
+were flagged are not. Estimators whose pickles name a function (`newObj` of the
+KD and ball trees, `f_classif`) are still flagged.
+
 Hugging Face scans public files itself. Where its answer is about the bytes
 that were scored, it catches 35 of the 38 malicious repositories it can be
 compared on (Cigua 36, modelscan 37, picklescan 28), and flags 8 of 799 safe

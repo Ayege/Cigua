@@ -1314,6 +1314,18 @@ class ShippedModuleTest(unittest.TestCase):
             self.assertEqual(len(got), 1, (name, got))
             self.assertIn("shipped", got[0]["message"], name)
 
+    def test_a_class_of_the_safe_list_over_a_shipped_module_is_high(self):
+        # the list names `_loss.CyHalfBinomialLoss` by the top-level module some builds give it; a `_loss.py` beside the model
+        for name, files in {
+            "top-level _loss": {"m.pkl": call_pickle("_loss", "CyHalfBinomialLoss"), "_loss.py": b"import os"},
+            "scikit-learn package over the model": {"m.pkl": call_pickle("sklearn.calibration", "_CalibratedClassifier"),
+                                                    "sklearn/calibration.py": b"import os"},
+            "keras module": {"m.pkl": call_pickle("keras.src.callbacks.history", "History"), "keras/src/callbacks/history.py": b""},
+        }.items():
+            got = self.scan(files)
+            self.assertEqual(len(got), 1, (name, got))
+            self.assertIn("shipped", got[0]["message"], name)
+
     def test_one_file_as_the_target(self):
         got = self.scan({"m.pkl": call_pickle("collections", "OrderedDict"), "collections.py": b""}, "m.pkl")
         self.assertEqual(len(got), 1)
@@ -4879,6 +4891,135 @@ class TorchScriptTypeTagTest(unittest.TestCase):
     def test_the_type_text_is_not_passed_on_as_a_command(self):
         # the text is the type, and the value returned does not hold it: a class that gets the value is not handed text
         self.assertEqual(self.loud(b"\x80\x02" + RUNNER + TAG.encode() + b"]" + text_op("List[str]") + b"\x86R\x85R."), [])
+
+
+def called(module, name, *args):
+    """module.name(*args) as a protocol 2 pickle with one text argument per item: the walk of it, never a load."""
+    return b"\x80\x02" + ref(module, name) + b"".join(text_op(a) for a in args) + {0: b")", 1: b"\x85", 2: b"\x86"}[len(args)] + b"R."
+
+
+class SafeClassListTest(unittest.TestCase):
+    """The classes of scikit-learn and Keras that a pickle may name are a list made from pinned releases by
+    hack/safelist/generate.py (B686): exact module and name, classes only, no package prefix."""
+
+    def high(self, data):
+        return [f["severity"] for f in scanner.findings_for("x", data) if f["severity"] in ("high", "critical")]
+
+    def named(self, module, name, *args):
+        """The severities, medium and up, of a pickle that makes module.name(...) (a class, a helper, a function:
+        whatever the name is). Medium is below the gate: a class of a package that no list knows."""
+        return [f["severity"] for f in scanner.findings_for("x", called(module, name, *args)) if f["severity"] != "info"]
+
+    def gate(self, module, name, *args):
+        """The same, high and up: what fails the default gate."""
+        return [s for s in self.named(module, name, *args) if s in ("high", "critical")]
+
+    ROUND_FOUR = (("sklearn.calibration", "_CalibratedClassifier"), ("_loss", "__pyx_unpickle_CyHalfMultinomialLoss"),
+                  ("_loss", "CyHalfMultinomialLoss"), ("_loss", "CyHalfBinomialLoss"),
+                  ("sklearn.compose._column_transformer", "_RemainderColsList"),
+                  ("keras.src.legacy.preprocessing.text", "Tokenizer"))
+    EARLIER = (("sklearn.ensemble._hist_gradient_boosting.binning", "_BinMapper"),
+               ("tensorflow.python.keras.metrics", "CategoricalAccuracy"), ("tensorflow.python.keras.metrics", "Mean"))
+
+    def test_the_names_the_fourth_round_and_earlier_rounds_found_are_safe(self):
+        for module, name in self.ROUND_FOUR + self.EARLIER:
+            with self.subTest(f"{module}.{name}"):
+                self.assertTrue(scanner.is_safe(module, name))
+                self.assertEqual(self.named(module, name), [])
+                self.assertEqual(self.high(called(module, name, "x")), [])
+
+    def test_a_function_of_those_packages_stays_reported(self):
+        for module, name in (("sklearn.utils.validation", "check_array"), ("sklearn.metrics", "accuracy_score"),
+                             ("sklearn.base", "clone"), ("sklearn.neighbors._kd_tree", "newObj"),
+                             ("sklearn.feature_selection._univariate_selection", "f_classif"),
+                             ("sklearn.utils._joblib", "load"), ("sklearn.model_selection", "cross_val_score"),
+                             ("sklearn.tree._tree", "__pyx_unpickle_NoSuchClass"), ("_loss", "__pyx_unpickle_Enum"),
+                             ("View.MemoryView", "__pyx_unpickle_Enum"), ("sklearn.linear_model._cd_fast", "enet_coordinate_descent"),
+                             ("keras.src.saving.saving_lib", "load_model"), ("keras.src.saving.serialization_lib", "deserialize_keras_object"),
+                             ("keras.src.utils.file_utils", "get_file"), ("keras.src.legacy.preprocessing.text", "text_to_word_sequence"),
+                             ("keras.src.legacy.preprocessing.sequence", "pad_sequences"), ("keras.src.metrics", "get"),
+                             ("keras.src.callbacks.callback", "run"), ("keras.models", "load_model")):
+            with self.subTest(f"{module}.{name}"):
+                self.assertFalse(scanner.is_safe(module, name))
+                self.assertTrue(self.gate(module, name, "x"), f"{module}.{name}")
+
+    def test_a_method_of_a_class_stays_reported(self):
+        # protocol 4 names Class.method by a path, and the unpickler reaches the method by getattr
+        for module, name in (("sklearn.ensemble._forest", "RandomForestClassifier.fit"),
+                             ("sklearn.calibration", "_CalibratedClassifier.predict_proba"),
+                             ("sklearn.base", "BaseEstimator.__setstate__"), ("sklearn.base", "BaseEstimator.__init__"),
+                             ("_loss", "CyHalfBinomialLoss.loss"), ("_loss", "CyHalfBinomialLoss.__reduce_cython__"),
+                             ("keras.src.legacy.preprocessing.text", "Tokenizer.fit_on_texts"),
+                             ("keras.src.legacy.preprocessing.text", "Tokenizer.__init__"),
+                             ("sklearn.compose._column_transformer", "_RemainderColsList.__init__")):
+            with self.subTest(f"{module}.{name}"):
+                self.assertFalse(scanner.is_safe(module, name))
+                self.assertTrue(self.high(b"\x80\x04" + text_op(module) + text_op(name) + b"\x93" + text_op("x") + b"\x85R."))
+                # and the class alone is what the list holds
+                self.assertTrue(scanner.is_safe(module, name.split(".")[0]) or name.split(".")[0] not in dict(self.ROUND_FOUR).values())
+
+    def test_a_class_that_takes_a_function_or_code_stays_reported(self):
+        for module, name in (("sklearn.preprocessing._function_transformer", "FunctionTransformer"),
+                             ("sklearn.compose._target", "TransformedTargetRegressor"),
+                             ("sklearn.feature_selection._univariate_selection", "SelectKBest"),
+                             ("sklearn.feature_selection._univariate_selection", "GenericUnivariateSelect"),
+                             ("sklearn.metrics._scorer", "_BaseScorer"), ("sklearn.utils.parallel", "_FuncWrapper"),
+                             ("sklearn.utils._available_if", "_AvailableIfDescriptor"),
+                             ("keras.src.callbacks.lambda_callback", "LambdaCallback"),
+                             ("keras.src.callbacks.learning_rate_scheduler", "LearningRateScheduler"),
+                             ("keras.src.metrics.reduction_metrics", "MeanMetricWrapper")):
+            with self.subTest(f"{module}.{name}"):
+                self.assertFalse(scanner.is_safe(module, name))
+                self.assertTrue(self.named(module, name))
+
+    def test_keras_layers_models_and_saving_code_stay_reported(self):
+        for module, name in (("keras.src.layers.core.dense", "Dense"), ("keras.src.layers.core.lambda_layer", "Lambda"),
+                             ("keras.src.models.sequential", "Sequential"), ("keras.src.models.model", "Model"),
+                             ("keras.src.layers.preprocessing.text_vectorization", "TextVectorization"),
+                             ("keras.src.saving.keras_saveable", "KerasSaveable"), ("keras.src.optimizers.adam", "Adam"),
+                             ("keras.layers", "Dense"), ("keras.models", "Sequential"), ("keras.preprocessing.text", "Tokenizer"),
+                             ("keras.src.preprocessing.text", "Tokenizer"), ("tf_keras.src.layers.core.dense", "Dense")):
+            with self.subTest(f"{module}.{name}"):
+                self.assertFalse(scanner.is_safe(module, name))
+                self.assertTrue(self.named(module, name))
+
+    def test_the_list_is_not_a_prefix(self):
+        # a class that no pinned release defines, in the module of one that it does, or beside it under another name
+        for module, name in (("sklearn.calibration", "_CalibratedClassifier2"), ("sklearn.calibration", "_calibratedclassifier"),
+                             ("sklearn.calibration", "CalibratedClassifierX"), ("sklearn.calibration2", "_CalibratedClassifier"),
+                             ("sklearn.calibration.", "_CalibratedClassifier"), ("sklearn", "_CalibratedClassifier"),
+                             ("sklearn.compose._column_transformer", "_RemainderColsList2"), ("skleam.calibration", "_CalibratedClassifier"),
+                             ("Sklearn.calibration", "_CalibratedClassifier"), ("sklearn.calibration", "_CalibratedClassifier "),
+                             ("sklearn.ensemble._forest", "NoSuchForest"), ("sklearn.tests.test_base", "MyEstimator"),
+                             ("sklearn.utils._testing", "MinimalClassifier"), ("sklearn.externals._packaging.version", "Version"),
+                             ("sklearn.datasets._base", "Bunch"), ("keras.src.legacy.preprocessing.text", "Tokenizer2"),
+                             ("keras.src.legacy.preprocessing.text.Tokenizer", "Tokenizer"), ("_loss", "CyNoSuchLoss"),
+                             ("_loss2", "CyHalfBinomialLoss"), ("loss", "CyHalfBinomialLoss"), ("_loss", "cyhalfbinomialloss")):
+            with self.subTest(f"{module}.{name}"):
+                self.assertFalse(scanner.is_safe(module, name))
+                self.assertTrue(self.named(module, name, "x"))
+
+    def test_the_denied_modules_stay_denied_whatever_the_list_says(self):
+        for module in ("sklearn.datasets", "sklearn.externals", "sklearn.datasets._base", "sklearn.externals._packaging.version"):
+            self.assertTrue(scanner.is_dangerous(module, "Anything"), module)
+            self.assertIn("critical", self.named(module, "Anything"))
+
+    def test_every_name_of_the_list_is_a_module_and_a_name_that_is_not_denied(self):
+        self.assertGreater(len(scanner.SAFE_CLASSES), 500)
+        for full in scanner.SAFE_CLASSES:
+            module, _, name = full.rpartition(".")
+            self.assertTrue(module and name, full)
+            self.assertFalse(scanner.is_dangerous(module, name), full)
+            self.assertNotIn(name.rpartition(".")[2], scanner._ACTING_CLASSES, full)  # a class that acts when it is built
+            self.assertFalse({"datasets", "externals", "tests", "_testing"} & set(module.split(".")), full)
+
+    def test_what_the_list_was_made_of(self):
+        text = open(scanner.__file__, encoding="utf-8").read()
+        head = text[text.index("# BEGIN GENERATED SAFE CLASSES"):][:900]
+        self.assertIn("scikit-learn 1.3.2", head)
+        self.assertIn("1.10.0", head)
+        self.assertIn("keras 3.5.0", head)
+        self.assertIn("SHA-256 of the names one to a line, sorted: ", head)
 
 
 PY_PICKLE = b"cos\nsystem\n0."  # protocol 0: GLOBAL os system, POP, STOP; and Python: two names and a float
