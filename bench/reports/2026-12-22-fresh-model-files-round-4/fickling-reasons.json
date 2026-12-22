@@ -1,0 +1,1519 @@
+{
+"pickle/00030": {
+"exit": 1,
+"first_lines": [
+"`from torch._utils import _rebuild_tensor_v2` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from torch import FloatStorage` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from torch import ByteStorage` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `_rebuild_tensor_v2(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var301.update(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"keras/00031": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"keras/00035": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00173": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x102efd540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x102efd540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x102efd540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x102efd540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00183": {
+"exit": 1,
+"first_lines": [
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `Namespace.__new__(Namespace)` can execute arbitrary code and is inherently unsafe",
+"Call to `device('cuda')` can execute arbitrary code and is inherently unsafe",
+"`from argparse import Namespace` is suspicious and indicative of an overtly malicious pickle file"
+]
+},
+"pickle/00204": {
+"exit": 1,
+"first_lines": [
+"`from transformers.training_args import TrainingArguments` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.trainer_utils import IntervalStrategy` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.trainer_utils import SchedulerType` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `TrainingArguments.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `IntervalStrategy('steps')` can execute arbitrary code and is inherently unsafe"
+]
+},
+"pickle/00218": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00227": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x101045540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x101045540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x101045540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x101045540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00228": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105589540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105589540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105589540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105589540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00234": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x10175d540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x10175d540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x10175d540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x10175d540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00235": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x10538d540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x10538d540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x10538d540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x10538d540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00287": {
+"exit": 1,
+"first_lines": [
+"`from transformers.training_args import TrainingArguments` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `TrainingArguments.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `device('cuda')` can execute arbitrary code and is inherently unsafe"
+]
+},
+"pickle/00293": {
+"exit": 1,
+"first_lines": [
+"`from transformers.training_args import TrainingArguments` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `TrainingArguments.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `device('cuda', 0)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"pickle/00312": {
+"exit": 1,
+"first_lines": [
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `Namespace.__new__(Namespace)` can execute arbitrary code and is inherently unsafe",
+"Call to `device('cuda')` can execute arbitrary code and is inherently unsafe",
+"`from argparse import Namespace` is suspicious and indicative of an overtly malicious pickle file"
+]
+},
+"pickle/00316": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences. It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00317": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences. It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00348": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1018f9540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1018f9540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1018f9540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1018f9540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00352": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1037fd540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1037fd540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1037fd540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1037fd540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00353": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1033d9540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1033d9540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1033d9540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1033d9540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00374": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences. It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00401": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x101d39540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x101d39540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x101d39540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x101d39540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00423": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x102ff5540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x102ff5540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x102ff5540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x102ff5540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00427": {
+"exit": 1,
+"first_lines": [
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `Namespace.__new__(Namespace)` can execute arbitrary code and is inherently unsafe",
+"Call to `device('cuda')` can execute arbitrary code and is inherently unsafe",
+"`from argparse import Namespace` is suspicious and indicative of an overtly malicious pickle file"
+]
+},
+"pickle/00430": {
+"exit": 1,
+"first_lines": [
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `Namespace.__new__(Namespace)` can execute arbitrary code and is inherently unsafe",
+"Call to `device('cuda')` can execute arbitrary code and is inherently unsafe",
+"`from argparse import Namespace` is suspicious and indicative of an overtly malicious pickle file"
+]
+},
+"pickle/00433": {
+"exit": 1,
+"first_lines": [
+"`from sklearn.preprocessing._label import LabelEncoder` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy._core.multiarray import _reconstruct` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `LabelEncoder.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_reconstruct(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"keras/00444": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00445": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105bf1540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105bf1540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105bf1540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105bf1540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00447": {
+"exit": 1,
+"first_lines": [
+"`from torch._utils import _rebuild_tensor_v2` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from torch import FloatStorage` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `_rebuild_tensor_v2(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var369.update(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"pickle/00450": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1016d1540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1016d1540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1016d1540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1016d1540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00457": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105335540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105335540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105335540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105335540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00483": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1011d1540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1011d1540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1011d1540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1011d1540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00484": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105cc5540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105cc5540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105cc5540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105cc5540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00492": {
+"exit": 1,
+"first_lines": [
+"Call to `_var0.update(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var1.update(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var2.update(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var3.update(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var4.update(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var5.update(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"pickle/00498": {
+"exit": 1,
+"first_lines": [
+"`from transformers.training_args import TrainingArguments` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `TrainingArguments.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `device('cuda')` can execute arbitrary code and is inherently unsafe"
+]
+},
+"pickle/00509": {
+"exit": 1,
+"first_lines": [
+"`from transformers.training_args import TrainingArguments` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `TrainingArguments.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `device('cuda')` can execute arbitrary code and is inherently unsafe"
+]
+},
+"pickle/00514": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x103139540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x103139540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x103139540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x103139540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00515": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1016c1540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1016c1540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1016c1540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x1016c1540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00526": {
+"exit": 1,
+"first_lines": [
+"`from transformers.training_args import TrainingArguments` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.trainer_utils import IntervalStrategy` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.trainer_utils import SchedulerType` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `TrainingArguments.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `IntervalStrategy('steps')` can execute arbitrary code and is inherently unsafe"
+]
+},
+"pickle/00538": {
+"exit": 1,
+"first_lines": [
+"`from transformers.training_args import TrainingArguments` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.trainer_utils import EvaluationStrategy` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `TrainingArguments.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `EvaluationStrategy('epoch')` can execute arbitrary code and is inherently unsafe",
+"Call to `device('cuda', 0)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"keras/00547": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00557": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x101861540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x101861540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x101861540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x101861540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00568": {
+"exit": 1,
+"first_lines": [
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `Namespace.__new__(Namespace)` can execute arbitrary code and is inherently unsafe",
+"Call to `device('cuda')` can execute arbitrary code and is inherently unsafe",
+"`from argparse import Namespace` is suspicious and indicative of an overtly malicious pickle file"
+]
+},
+"pickle/00572": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x103615540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x103615540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x103615540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x103615540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"pickle/00573": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105305540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105305540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105305540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode StackGlobal(info=<pickletools.OpcodeInfo object at 0x105305540>, argument=None, data=b'\\x93', position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"keras/00585": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"keras/00596": {
+"exit": 1,
+"first_lines": [
+"`from aspect_based_sentiment_analysis.training.callbacks import LossHistory` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tensorflow.python.keras.metrics import Mean` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy.core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from __main__ import CategoricalAccuracyHistory` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tensorflow.python.keras.metrics import CategoricalAccuracy` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00598": {
+"exit": 1,
+"first_lines": [
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x10397bd90>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x1039bf350>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"The 157th opcode is a duplicate PROTO with a different version than reported in the previous PROTO opcode, which is almost certainly a sign of a tampered pickle",
+"The protocol version is 5, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.ensemble._hist_gradient_boosting.gradient_boosting import HistGradientBoostingClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"keras/00600": {
+"exit": 1,
+"first_lines": [
+"`from models.multi_layer_model.cnn_model_data import SerializedModelData` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy._core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `SerializedModelData.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `dtype('f8', False, True)` can execute arbitrary code and is inherently unsafe",
+"Call to `scalar(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"keras/00601": {
+"exit": 1,
+"first_lines": [
+"`from models.multi_layer_model.cnn_model_data import SerializedModelData` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy._core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `SerializedModelData.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `dtype('f8', False, True)` can execute arbitrary code and is inherently unsafe",
+"Call to `scalar(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"keras/00603": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode BinPersId(info=<pickletools.OpcodeInfo object at 0x104f85960>, argument=None, position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode BinPersId(info=<pickletools.OpcodeInfo object at 0x104f85960>, argument=None, position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode BinPersId(info=<pickletools.OpcodeInfo object at 0x104f85960>, argument=None, position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis",
+"The pickle file has malformed opcode sequences (IndexError: Opcode BinPersId(info=<pickletools.OpcodeInfo object at 0x104f85960>, argument=None, position=0) attempted to pop from an empty stack); it is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"joblib/00626": {
+"exit": 1,
+"first_lines": [
+"`from lightgbm.sklearn import LGBMRegressor` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from lightgbm.basic import Booster` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `LGBMRegressor.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `Booster.__new__(Booster)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00627": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.ensemble._forest import RandomForestClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.tree._classes import DecisionTreeClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00628": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.ensemble._forest import RandomForestClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.tree._classes import DecisionTreeClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00629": {
+"exit": 1,
+"first_lines": [
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x101968a10>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x101981750>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"The 206th opcode is a duplicate PROTO, which is unusual and may be indicative of a tampered pickle",
+"The protocol version is 5, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.ensemble._forest import RandomForestClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.tree._classes import DecisionTreeClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00630": {
+"exit": 1,
+"first_lines": [
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x1051e47d0>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x1051fcfd0>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"The 206th opcode is a duplicate PROTO, which is unusual and may be indicative of a tampered pickle",
+"The protocol version is 5, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.ensemble._forest import RandomForestClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.tree._classes import DecisionTreeClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00633": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.calibration import CalibratedClassifierCV` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.ensemble._hist_gradient_boosting.gradient_boosting import HistGradientBoostingClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.calibration import _CalibratedClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.preprocessing._label import LabelEncoder` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00634": {
+"exit": 1,
+"first_lines": [
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x105f3b8d0>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x105f63bd0>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"The 91th opcode is a duplicate PROTO with a different version than reported in the previous PROTO opcode, which is almost certainly a sign of a tampered pickle",
+"The protocol version is 5, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.preprocessing._data import StandardScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00635": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.neural_network._multilayer_perceptron import MLPClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.preprocessing._label import LabelBinarizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00636": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.neighbors._classification import KNeighborsClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `KNeighborsClassifier.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00637": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.preprocessing._data import StandardScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy.core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00638": {
+"exit": 1,
+"first_lines": [
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x101ecbd90>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x101f0f350>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"The 157th opcode is a duplicate PROTO with a different version than reported in the previous PROTO opcode, which is almost certainly a sign of a tampered pickle",
+"The protocol version is 5, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.ensemble._hist_gradient_boosting.gradient_boosting import HistGradientBoostingClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00639": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfVectorizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import float64` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfTransformer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00640": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfVectorizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import float64` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfTransformer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00641": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.svm._classes import OneClassSVM` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `OneClassSVM.__new__(OneClassSVM)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00642": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.preprocessing._data import StandardScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy._core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00643": {
+"exit": 1,
+"first_lines": [
+"The 81th opcode is a duplicate PROTO with a different version than reported in the previous PROTO opcode, which is almost certainly a sign of a tampered pickle",
+"The protocol version is 2, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.preprocessing._label import LabelEncoder` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00645": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"joblib/00646": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.ensemble._gb import GradientBoostingClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `GradientBoostingClassifier.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00647": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.feature_extraction.text import TfidfVectorizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import float64` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfTransformer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00648": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.neural_network._multilayer_perceptron import MLPClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.preprocessing._label import LabelBinarizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00649": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.ensemble._iforest import IsolationForest` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.tree._classes import ExtraTreeRegressor` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.tree._tree import Tree` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00650": {
+"exit": 1,
+"first_lines": [
+"`from __main__ import FlaxDataCollatorForLanguageModeling` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.models.bert.tokenization_bert_fast import BertTokenizerFast` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers import Tokenizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers.models import Model` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `FlaxDataCollatorForLanguageModeling.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `BertTokenizerFast.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00651": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.isotonic import IsotonicRegression` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy._core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00652": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.isotonic import IsotonicRegression` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy._core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00653": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.ensemble._iforest import IsolationForest` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.tree._classes import ExtraTreeRegressor` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.tree._tree import Tree` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00654": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.neighbors._unsupervised import NearestNeighbors` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `NearestNeighbors.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00655": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.isotonic import IsotonicRegression` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy.core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00656": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.ensemble._hist_gradient_boosting.gradient_boosting import HistGradientBoostingRegressor` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy._core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy.random._pickle import __generator_ctor` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy.random._pickle import __bit_generator_ctor` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00657": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.ensemble._hist_gradient_boosting.gradient_boosting import HistGradientBoostingClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `HistGradientBoostingClassifier.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00658": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.preprocessing._label import LabelEncoder` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `LabelEncoder.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00659": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.preprocessing._data import StandardScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy._core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00660": {
+"exit": 1,
+"first_lines": [
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x105db8710>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x105ddc1d0>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"The 394th opcode is a duplicate PROTO with a different version than reported in the previous PROTO opcode, which is almost certainly a sign of a tampered pickle",
+"The protocol version is 5, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.compose._column_transformer import ColumnTransformer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00661": {
+"exit": 1,
+"first_lines": [
+"The 82th opcode is a duplicate PROTO with a different version than reported in the previous PROTO opcode, which is almost certainly a sign of a tampered pickle",
+"The protocol version is 2, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.preprocessing._label import LabelEncoder` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00662": {
+"exit": 1,
+"first_lines": [
+"The 82th opcode is a duplicate PROTO with a different version than reported in the previous PROTO opcode, which is almost certainly a sign of a tampered pickle",
+"The protocol version is 2, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.preprocessing._label import LabelEncoder` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00663": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from lightgbm.sklearn import LGBMClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from lightgbm.basic import Booster` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy._core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00664": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.linear_model._logistic import LogisticRegression` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `LogisticRegression.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00665": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfVectorizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import float64` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfTransformer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00666": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.svm._classes import SVR` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `SVR.__new__(SVR)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00667": {
+"exit": 1,
+"first_lines": [
+"The 91th opcode is a duplicate PROTO with a different version than reported in the previous PROTO opcode, which is almost certainly a sign of a tampered pickle",
+"The protocol version is 2, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.preprocessing._data import StandardScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00668": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.svm._classes import SVR` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `SVR.__new__(SVR)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00669": {
+"exit": 1,
+"first_lines": [
+"The 91th opcode is a duplicate PROTO with a different version than reported in the previous PROTO opcode, which is almost certainly a sign of a tampered pickle",
+"The protocol version is 2, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.preprocessing._data import StandardScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00670": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.pipeline import FeatureUnion` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfVectorizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import float64` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfTransformer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00671": {
+"exit": 1,
+"first_lines": [
+"`from __main__ import FlaxDataCollatorForLanguageModeling` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.models.roberta.tokenization_roberta_fast import RobertaTokenizerFast` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers import Tokenizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers.models import Model` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers import AddedToken` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `FlaxDataCollatorForLanguageModeling.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00672": {
+"exit": 1,
+"first_lines": [
+"`from transformers.training_args import TrainingArguments` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.trainer_utils import IntervalStrategy` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.trainer_utils import SchedulerType` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `TrainingArguments.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `IntervalStrategy('no')` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00673": {
+"exit": 1,
+"first_lines": [
+"`from __main__ import FlaxDataCollatorForLanguageModeling` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.models.roberta.tokenization_roberta_fast import RobertaTokenizerFast` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers import Tokenizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers.models import Model` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers import AddedToken` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `FlaxDataCollatorForLanguageModeling.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00674": {
+"exit": 1,
+"first_lines": [
+"`from transformers.training_args import TrainingArguments` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.trainer_utils import IntervalStrategy` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.trainer_utils import SchedulerType` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `TrainingArguments.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `IntervalStrategy('no')` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00675": {
+"exit": 1,
+"first_lines": [
+"Call to `system(...)` can execute arbitrary code and is inherently unsafe",
+"`from nt import system` is suspicious and indicative of an overtly malicious pickle file"
+]
+},
+"joblib/00676": {
+"exit": 1,
+"first_lines": [
+"Call to `import_module('builtins')` can execute arbitrary code and is inherently unsafe",
+"Call to `loads(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `FunctionType(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var2()` can execute arbitrary code and is inherently unsafe",
+"`from importlib import import_module` is suspicious and indicative of an overtly malicious pickle file",
+"`from marshal import loads` is suspicious and indicative of an overtly malicious pickle file"
+]
+},
+"joblib/00677": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.ensemble._forest import RandomForestRegressor` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.tree._classes import DecisionTreeRegressor` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.tree._tree import Tree` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00678": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.pipeline import FeatureUnion` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfVectorizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import float64` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfTransformer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00679": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.linear_model._logistic import LogisticRegression` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `LogisticRegression.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00681": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.preprocessing._data import StandardScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy._core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00683": {
+"exit": 1,
+"first_lines": [
+"The 132th opcode is a duplicate PROTO with a different version than reported in the previous PROTO opcode, which is almost certainly a sign of a tampered pickle",
+"The protocol version is 2, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.linear_model._logistic import LogisticRegression` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00684": {
+"exit": 1,
+"first_lines": [
+"The 91th opcode is a duplicate PROTO with a different version than reported in the previous PROTO opcode, which is almost certainly a sign of a tampered pickle",
+"The protocol version is 2, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.preprocessing._data import StandardScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00686": {
+"exit": 1,
+"first_lines": [
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x1039006d0>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x103922550>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"The 336th opcode is a duplicate PROTO with a different version than reported in the previous PROTO opcode, which is almost certainly a sign of a tampered pickle",
+"The protocol version is 5, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.compose._column_transformer import ColumnTransformer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00687": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from __main__ import MyPipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.svm._classes import SVC` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00688": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.preprocessing._data import StandardScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy.core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00689": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfVectorizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import float64` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfTransformer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00690": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.preprocessing._data import MinMaxScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `MinMaxScaler.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00691": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.preprocessing._data import MinMaxScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `MinMaxScaler.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00692": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfVectorizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import float64` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfTransformer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00694": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.linear_model._logistic import LogisticRegression` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `LogisticRegression.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00695": {
+"exit": 1,
+"first_lines": [
+"`from __main__ import FlaxDataCollatorForLanguageModeling` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.models.roberta.tokenization_roberta_fast import RobertaTokenizerFast` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers import Tokenizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers.models import Model` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers import AddedToken` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `FlaxDataCollatorForLanguageModeling.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00696": {
+"exit": 1,
+"first_lines": [
+"`from transformers.training_args import TrainingArguments` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.trainer_utils import IntervalStrategy` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.trainer_utils import SchedulerType` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `TrainingArguments.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `IntervalStrategy('no')` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00697": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.preprocessing._data import StandardScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy._core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00698": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from mord.threshold_based import LogisticAT` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `LogisticAT.__new__(LogisticAT)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00699": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.linear_model.stochastic_gradient import SGDClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `SGDClassifier.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00701": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.svm._classes import SVC` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `SVC.__new__(SVC)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00702": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfVectorizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import float64` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfTransformer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00704": {
+"exit": 1,
+"first_lines": [
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x101308950>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x10132c410>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"The 385th opcode is a duplicate PROTO with a different version than reported in the previous PROTO opcode, which is almost certainly a sign of a tampered pickle",
+"The protocol version is 5, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.compose._column_transformer import ColumnTransformer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.impute._base import SimpleImputer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00705": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.preprocessing._data import StandardScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy._core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00706": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.preprocessing._data import StandardScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy._core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00708": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.linear_model._logistic import LogisticRegression` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `LogisticRegression.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00709": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.ensemble._voting import VotingClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.preprocessing._data import StandardScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.linear_model._logistic import LogisticRegression` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.naive_bayes import GaussianNB` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00710": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.ensemble._voting import VotingClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.preprocessing._data import StandardScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.linear_model._logistic import LogisticRegression` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.naive_bayes import GaussianNB` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00711": {
+"exit": 1,
+"first_lines": [
+"`from __main__ import FlaxDataCollatorForLanguageModeling` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.models.roberta.tokenization_roberta_fast import RobertaTokenizerFast` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers import Tokenizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers.models import Model` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers import AddedToken` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `FlaxDataCollatorForLanguageModeling.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00712": {
+"exit": 1,
+"first_lines": [
+"`from transformers.training_args import TrainingArguments` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.trainer_utils import IntervalStrategy` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.trainer_utils import SchedulerType` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `TrainingArguments.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `IntervalStrategy('no')` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00716": {
+"exit": 1,
+"first_lines": [
+"The 117th opcode is a duplicate PROTO with a different version than reported in the previous PROTO opcode, which is almost certainly a sign of a tampered pickle",
+"The protocol version is 2, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.neighbors._classification import KNeighborsClassifier` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00717": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `NumpyArrayWrapper.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `dtype('i4', False, True)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00718": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.pipeline import Pipeline` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction._dict_vectorizer import DictVectorizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import float64` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.preprocessing._data import StandardScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy.core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00719": {
+"exit": 1,
+"first_lines": [
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x103598b50>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"Warning: malformed pickle file. STACK_GLOBAL called with invalid types. 'Module' is Name (<ast.Name object at 0x1035c02d0>), 'Attr' is str ('dtype'). Expected str; extracting identifiers to continue analysis.",
+"The 319th opcode is a duplicate PROTO, which is unusual and may be indicative of a tampered pickle",
+"The protocol version is 5, but the PROTO opcode is not the first opcode in the pickle, as required for versions 2 and later; this may be indicative of a tampered pickle",
+"`from sklearn.compose._column_transformer import ColumnTransformer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.preprocessing._data import StandardScaler` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00720": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.feature_extraction.text import TfidfVectorizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import float64` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfTransformer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00721": {
+"exit": 1,
+"first_lines": [
+"`from __main__ import FlaxDataCollatorForLanguageModeling` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.models.roberta.tokenization_roberta_fast import RobertaTokenizerFast` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers import Tokenizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers.models import Model` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from tokenizers import AddedToken` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `FlaxDataCollatorForLanguageModeling.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00722": {
+"exit": 1,
+"first_lines": [
+"`from transformers.training_args import TrainingArguments` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.trainer_utils import IntervalStrategy` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from transformers.trainer_utils import SchedulerType` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from torch import device` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `TrainingArguments.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `IntervalStrategy('no')` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00723": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.preprocessing._label import LabelEncoder` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import ndarray` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `LabelEncoder.__new__(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"joblib/00724": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis",
+"`from sklearn.feature_extraction.text import TfidfVectorizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import float64` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from sklearn.feature_extraction.text import TfidfTransformer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from scipy.sparse._csr import csr_matrix` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from joblib.numpy_pickle import NumpyArrayWrapper` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe"
+]
+},
+"keras/00730": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"keras/00733": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"keras/00734": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"keras/00735": {
+"exit": 1,
+"first_lines": [
+"`from keras.src.legacy.preprocessing.text import Tokenizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `Tokenizer.__new__(Tokenizer)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var2.update(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var3.update(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var4.update(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var5.update(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"keras/00736": {
+"exit": 1,
+"first_lines": [
+"`from keras.src.legacy.preprocessing.text import Tokenizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `Tokenizer.__new__(Tokenizer)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var2.update(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var3.update(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var4.update(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var5.update(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"keras/00747": {
+"exit": 1,
+"first_lines": [
+"`from models.multi_layer_model.cnn_model_data import SerializedModelData` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy._core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `SerializedModelData.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `dtype('f8', False, True)` can execute arbitrary code and is inherently unsafe",
+"Call to `scalar(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"keras/00748": {
+"exit": 1,
+"first_lines": [
+"`from models.multi_layer_model.cnn_model_data import SerializedModelData` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy._core.multiarray import scalar` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"`from numpy import dtype` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `SerializedModelData.__new__(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `dtype('f8', False, True)` can execute arbitrary code and is inherently unsafe",
+"Call to `scalar(...)` can execute arbitrary code and is inherently unsafe"
+]
+},
+"keras/00754": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"keras/00769": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"keras/00780": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"keras/00785": {
+"exit": 1,
+"first_lines": [
+"The file has invalid opcode(s). It is either corrupted or attempting to bypass the pickle security analysis"
+]
+},
+"keras/00786": {
+"exit": 1,
+"first_lines": [
+"`from keras.src.legacy.preprocessing.text import Tokenizer` imports a Python module that is not a part of the standard library; this can execute arbitrary code and is inherently unsafe",
+"Call to `Tokenizer.__new__(Tokenizer)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var2.update(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var3.update(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var4.update(...)` can execute arbitrary code and is inherently unsafe",
+"Call to `_var5.update(...)` can execute arbitrary code and is inherently unsafe"
+]
+}
+}

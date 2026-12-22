@@ -22,6 +22,7 @@ import os
 import re
 import struct
 import sys
+from collections.abc import Callable
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fetch  # noqa: E402
@@ -32,6 +33,7 @@ PAGES = 40             # of 1,000 models each
 GGUF_PAGES = 5
 FORMATS = (".onnx", ".h5", ".keras", ".pb", ".tflite")
 QUOTAS = {"pickle": 700, "format": 100, "template": 200, "gguf": 150}
+TEMPLATES = ("template", "lookup", "gguf")  # the groups whose files are read for a chat template; round4.py makes "lookup"
 HEAD = 10_000_000      # bytes of a GGUF file that are fetched: its metadata comes first
 AFTER = 1 << 20        # bytes kept after the metadata, as a real file has tensors there
 TESTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), *[os.pardir] * 3, "plugins", "pickle-scanner", "test_scanner.py")
@@ -153,10 +155,16 @@ def gguf_picks(models, used: set[str]) -> list[tuple[str, str, str, str]]:
 
 
 def collect(store: fetch.Store, jobs: list, seen: set[str], quotas: dict[str, int],
-            have: collections.Counter | None = None) -> None:
+            have: collections.Counter | None = None, classify: Callable[[str, str, bytes], str] | None = None,
+            families: dict[str, tuple[str, ...]] | None = None, args_max: int = fetch.TRAINING_ARGS) -> None:
     """Keeps files of jobs in their order until each kind has its quota. A template counts once, whatever holds it.
-    have: the files of each kind already kept, and of them "args" training_args.bin, for a run that goes on."""
+    have: the files of each kind already kept, and of them "args" training_args.bin, for a run that goes on.
+    classify(kind of the job, path, bytes) gives the kind a file counts as, read from its bytes; a file of a kind
+    that has no quota is left out. families: the kinds that a job of one kind can turn into, so that a job is fetched
+    while any of them has room (round4.py); by default a job is of the kind it was listed as."""
     have = collections.Counter() if have is None else have
+    families = families or {}
+    room = lambda k: any(have[f] < quotas.get(f, 0) for f in families.get(k, (k,)))  # noqa: E731
 
     def get(job):
         kind, repo, sha, path = job
@@ -167,16 +175,17 @@ def collect(store: fetch.Store, jobs: list, seen: set[str], quotas: dict[str, in
         at = 0
         while at < len(jobs) and any(have[k] < q for k, q in quotas.items()):
             args = lambda j: os.path.basename(j[3]) == "training_args.bin"  # noqa: E731
-            batch = [j for j in jobs[at:at + 64] if have[j[0]] < quotas[j[0]] and not (args(j) and have["args"] >= fetch.TRAINING_ARGS)]
+            batch = [j for j in jobs[at:at + 64] if room(j[0]) and not (args(j) and have["args"] >= args_max)]
             at += 64
             for job, code, data in pool.map(get, batch):
                 kind, repo, sha, path = job
                 if not data:
                     store.skip(repo, path, "too large" if code == fetch.TOO_LARGE else f"curl exit {code}" if code else "empty")
                     continue
-                if have[kind] >= quotas[kind] or args(job) and have["args"] >= fetch.TRAINING_ARGS:
+                if args(job) and have["args"] >= args_max:
                     continue
-                if kind in ("template", "gguf"):
+                texts: set[str] = set()
+                if kind in TEMPLATES:
                     try:
                         if kind == "gguf":
                             data = data[:gguf_templates(data)[1] + AFTER]
@@ -187,7 +196,13 @@ def collect(store: fetch.Store, jobs: list, seen: set[str], quotas: dict[str, in
                     if not texts - seen:
                         store.skip(repo, path, "template seen before" if texts else "no template")
                         continue
-                    seen |= texts
+                kind = classify(kind, path, data) if classify else kind
+                if kind not in quotas:
+                    store.skip(repo, path, f"counts as {kind}, which is not wanted here")
+                    continue
+                if have[kind] >= quotas[kind]:
+                    continue
+                seen |= texts
                 have[kind] += 1
                 have["args"] += args(job)
                 store.keep(kind, repo, sha, path, data)
@@ -229,7 +244,7 @@ def report(safe_file: str, seen_files: list[str]) -> None:
     name = lambda r: f"{r['source']} {r['path']}"  # noqa: E731
     tables.by(rows, "HEADLINE. Safe files", name, tools, "flagged")
     tables.by([r for r in rows if r["pickle"] == "yes"], "Those that hold a pickle", name, tools)
-    tables.by([r for r in rows if r["group"] in ("template", "gguf")], "Those that hold a chat template", name, tools)
+    tables.by([r for r in rows if r["group"] in TEMPLATES], "Those that hold a chat template", name, tools)
     for g in dict.fromkeys(r["group"] for r in rows):
         tables.by([r for r in rows if r["group"] == g], f"Files taken as {g}", name, tools)
 

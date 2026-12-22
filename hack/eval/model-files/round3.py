@@ -60,6 +60,8 @@ class Batches(fetch.Store):
     the files left out and the digests of the templates kept are written before each batch is scored, so that a run
     that stopped goes on from there."""
 
+    TABLE = "round3.tsv"  # the table of every file, which close writes
+
     def __init__(self, out: str, score: Score, resume: bool = False, limit: int | None = None, free: int | None = None):
         self.score, self.limit, self.free = score, BATCH if limit is None else limit, FREE if free is None else free
         self.digests: dict[int, set[str]] = {}
@@ -98,7 +100,7 @@ class Batches(fetch.Store):
 
     def keep(self, group: str, source: str, revision: str, path: str, data: bytes, named: str = "") -> None:
         super().keep(group, source, revision, path, data, named)
-        if group in ("template", "gguf"):
+        if group in round2.TEMPLATES:
             self.digests[len(self.rows) - 1] = {round2.digest(t) for t in round2.templates(path, data)}
         self.on_disk += len(data)
         if self.on_disk >= self.limit:
@@ -146,8 +148,8 @@ class Batches(fetch.Store):
     def close(self) -> None:
         self.flush(last=True)
         head, parts = None, self.tables()
-        with open(os.path.join(self.out, "round3.tsv"), "w", encoding="utf-8") as f, \
-                open(os.path.join(self.out, "round3.tsv.raw.jsonl"), "w", encoding="utf-8") as raw:
+        with open(os.path.join(self.out, self.TABLE), "w", encoding="utf-8") as f, \
+                open(os.path.join(self.out, self.TABLE + ".raw.jsonl"), "w", encoding="utf-8") as raw:
             for t in parts:
                 with open(t, encoding="utf-8") as g:
                     lines = g.read().splitlines()
@@ -239,7 +241,7 @@ def report(table: str, seen_files: list[str], against: list[str]) -> None:
     both = [t for t in tools(now[0]) if t in tools(then[0])]
     print("\n## Against the earlier round, Fisher's exact test, two-sided")
     for title, keep in (("All files", lambda r: True), ("Those that hold a pickle", lambda r: r["pickle"] == "yes"),
-                        ("Those that hold a chat template", lambda r: r["group"] in ("template", "gguf"))):
+                        ("Those that hold a chat template", lambda r: r["group"] in round2.TEMPLATES)):
         for t in both:
             (k1, n1), (k2, n2) = share([r for r in then if keep(r)], t), share([r for r in now if keep(r)], t)
             print(f"  {title}: {t} {k1} of {n1} then, {k2} of {n2} now, p = {tables.fisher(k1, n1, k2, n2):.4f}")

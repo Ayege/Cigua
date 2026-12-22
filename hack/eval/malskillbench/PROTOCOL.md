@@ -364,4 +364,10 @@ python3 -I skills.py join OUT/scores.tsv OUT/later.tsv > OUT/both.tsv
 python3 -I skills.py tables OUT/both.tsv
 python3 -I skills.py published published-search.json NEW --used ../skills/published.tsv --seen OUT
 python3 -I skills.py score NEW NEW/scores.tsv --cigua CIGUA-DIR --cisco SKILL-SCANNER --agent-audit AGENT-AUDIT
+# the fix round: the frozen Cigua as the column cigua beside the first run's columns
+python3 -I skills.py score OUT FROZEN.tsv --cigua FROZEN-DIR --only-cigua
+python3 -I skills.py join OUT/both.tsv FROZEN.tsv --lead --as cigua-first > HELD.tsv
 ```
+
+The result of the fix round is in
+[bench/reports/2026-12-22-malskillbench-b669.md](../../../bench/reports/2026-12-22-malskillbench-b669.md).

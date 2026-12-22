@@ -6,6 +6,7 @@
     python3 -I skills.py score OUT TABLE --cigua DIR --only-cigua          # one more Cigua, alone
     python3 -I skills.py score ... --reuse OLD.raw.jsonl                   # keep the runs saved there
     python3 -I skills.py join FIRST.tsv LATER.tsv > TABLE                 # LATER's Cigua as the column cigua-later
+    python3 -I skills.py join FIRST.tsv LATER.tsv --lead --as NAME > TABLE # LATER's Cigua as cigua, FIRST's cigua as NAME
     python3 -I skills.py tables TABLE
     python3 -I skills.py published SEARCH.json OUT --used PUBLISHED.tsv [--used EARLIER/repositories.tsv] --seen MSB-OUT   # the new set of PROTOCOL.md
 
@@ -198,6 +199,35 @@ def used_repos(files: list[str]) -> set[str]:
     return used
 
 
+def blob_ids(listing: str) -> list[str]:
+    """The object names of the files in the output of `git ls-tree -r -z`; a submodule is not a file."""
+    ids = []
+    for entry in listing.split("\0"):
+        meta = entry.split("\t", 1)[0].split()
+        if len(meta) == 3 and meta[1] == "blob":
+            ids.append(meta[2])
+    return sorted(set(ids))
+
+
+def prefetch(work: str, commit: str, dirs: list[str]) -> None:
+    """Fetch the files of the chosen directories in a few requests, as one request each is far slower.
+
+    A checkout of paths from a partial clone asks the server for each missing file alone. The files are the
+    same; if the server refuses a request by object name, the checkout fetches them one by one as before.
+    """
+    where = [] if "" in dirs else ["--", *dirs]  # a skill at the top of the repository: all files
+    listing = git("--literal-pathspecs", "-c", "core.quotePath=false", "ls-tree", "-r", "-z", commit, *where, cwd=work)
+    ids = blob_ids(listing)
+    for i in range(0, len(ids), 2000):
+        try:
+            subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.file.allow=never", "-c",
+                            "fetch.negotiationAlgorithm=noop", "fetch", "-q", "--no-tags", "--no-write-fetch-head",
+                            "--recurse-submodules=no", "--filter=blob:none", "origin", "--stdin"], cwd=work,
+                           input="\n".join(ids[i:i + 2000]) + "\n", text=True, check=True, capture_output=True)
+        except subprocess.CalledProcessError:
+            return
+
+
 def published(search: str, out: str, used_files: list[str], seen_out: str) -> None:
     with open(search, encoding="utf-8") as f:
         items = json.load(f)["items"]
@@ -232,6 +262,7 @@ def published(search: str, out: str, used_files: list[str], seen_out: str) -> No
         if not chosen:
             repos.append((name, item["stargazers_count"], commit, len(dirs), "no skill"))
             continue
+        prefetch(work, commit, chosen)
         for i in range(0, len(chosen), 200):
             git("--literal-pathspecs", "checkout", "-q", commit, "--", *[d or "." for d in chosen[i:i + 200]], cwd=work)
         for d in chosen:
@@ -376,13 +407,24 @@ def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, j
             print(*(r[k] for k in FIELDS), *(answers.get((t, r["row"]), "error") for t in tools), sep="\t", file=f)
 
 
-def join(first: str, later: str) -> None:
-    """The first run's table with the later Cigua's answers added as the last column, cigua-later."""
+def join(first: str, later: str, name: str = "cigua-later", lead: bool = False) -> None:
+    """The first run's table with the later Cigua's answers added as the last column, cigua-later.
+
+    With lead, the later Cigua becomes the column cigua (the one the tables compare the others with) and the
+    first table's cigua is renamed to name.
+    """
     old, new = read(first), read(later)
     if [(r["row"], r["content"]) for r in old] != [(r["row"], r["content"]) for r in new]:
         raise SystemExit("the two tables are not of the same skills")
     tools = [t for t in old[0] if t not in FIELDS]
-    print(*FIELDS, *tools, "cigua-later", sep="\t")
+    if name in tools or (lead and name == "cigua"):
+        raise SystemExit(f"the table already has a column {name}")
+    if lead:
+        print(*FIELDS, "cigua", *(name if t == "cigua" else t for t in tools), sep="\t")
+        for o, n in zip(old, new):
+            print(*(o[k] for k in FIELDS), n["cigua"], *(o[t] for t in tools), sep="\t")
+        return
+    print(*FIELDS, *tools, name, sep="\t")
     for o, n in zip(old, new):
         print(*(o[k] for k in (*FIELDS, *tools)), n["cigua"], sep="\t")
 
@@ -422,7 +464,8 @@ def table(title: str, rows: list[Row]) -> None:
     for t in tools[1:]:
         a = sum(r["cigua"] == "flagged" and r[t] != "flagged" for r in rows)
         b = sum(r[t] == "flagged" and r["cigua"] != "flagged" for r in rows)
-        print(f"  only cigua {a}, only {t} {b}, McNemar p = {model_tables.mcnemar(a, b):.4f}")
+        p = model_tables.mcnemar(a, b)
+        print(f"  only cigua {a}, only {t} {b}, McNemar p {'< 0.0001' if p < 0.00005 else f'= {p:.4f}'}")
 
 
 def report(path: str) -> None:
@@ -440,6 +483,11 @@ def report(path: str) -> None:
     for h in ("dev", "held"):
         for k, s in sets.items():
             table(f"Half {h}: {k}", [r for r in s if r["half"] == h])
+        for v in ("CI", "PI", "MIXED"):
+            table(f"Half {h}: generated, vector {v}", [r for r in sets["generated"] if r["half"] == h and r["vector"] == v])
+        for b in sorted({r["behavior"] for r in sets["generated"]}, key=lambda x: int(x[1:] or 0)):
+            table(f"Half {h}: generated, behaviour {b}",
+                  [r for r in sets["generated"] if r["half"] == h and r["behavior"] == b])
     print("\n## Development half: Cigua's misses")
     for k in ("generated", "wild"):
         for r in sets[k]:
@@ -475,8 +523,14 @@ def main() -> int:
         ap.add_argument("--seen", required=True)
         a = ap.parse_args(sys.argv[2:])
         published(a.search, a.out, a.used, a.seen)
-    elif sys.argv[1:2] == ["join"] and len(sys.argv) == 4:
-        join(sys.argv[2], sys.argv[3])
+    elif sys.argv[1:2] == ["join"]:
+        ap = argparse.ArgumentParser()
+        ap.add_argument("first")
+        ap.add_argument("later")
+        ap.add_argument("--as", dest="name", default="cigua-later")
+        ap.add_argument("--lead", action="store_true")
+        a = ap.parse_args(sys.argv[2:])
+        join(a.first, a.later, a.name, a.lead)
     elif sys.argv[1:2] == ["score"]:
         ap = argparse.ArgumentParser()
         ap.add_argument("out")
