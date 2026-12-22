@@ -19,9 +19,9 @@ var (
 	shellWord    = regexp.MustCompile(`(?i)\b(?:curl|wget|aria2c|iwr|irm|invoke-webrequest|invoke-restmethod)\b|base64\s+(?:-[a-z]*d|--decode)|xxd\s+-\w*r|openssl\s+(?:enc|base64)|\b(?:gunzip|zcat|bzcat|xzcat|uudecode|certutil)\b|\brev\b|FromBase64String`)
 	shellRef     = regexp.MustCompile(`\$\{?([A-Za-z_]\w*)`)
 	shellAssign  = regexp.MustCompile(`^(?:(?:export|local|readonly|declare|typeset)\s+(?:-\w+\s+)*)?([A-Za-z_]\w*)\+?=(.*)$`)
-	psAssign     = regexp.MustCompile(`^\$([A-Za-z_]\w*)\s*\+?=\s*(.*)$`)
-	psAssignLead = regexp.MustCompile(`^\$[A-Za-z_]\w*\s*\+?=`)
-	psVarName    = regexp.MustCompile(`^\$[A-Za-z_]\w*$`)
+	// psAssign is a PowerShell assignment: an optional type, the name, an
+	// operator and the value; the name is group 1 and the value group 2.
+	psAssign     = regexp.MustCompile(`^(?:\[[^\]]*\]\s*)*\$(?:\w+:)?([A-Za-z_]\w*)\s*[-+*/%]?=\s*(.*)$`)
 	assignWord   = regexp.MustCompile(`^[A-Za-z_]\w*\+?=`)
 	urlInText    = regexp.MustCompile(`https?://[^\s"'|;&)<>\x60]+`)
 	encodedBlob2 = regexp.MustCompile(`^[A-Za-z0-9+/=]{20,}$`)
@@ -53,6 +53,7 @@ const (
 	wordWget    = "wget"
 	wordCurl    = "curl"
 	wordSudo    = "sudo"
+	wordPwsh    = "pwsh"
 )
 
 type shellSeg struct {
@@ -259,7 +260,12 @@ func (f *flow) shell(s flowStmt, lang flowLang) {
 	defer func(was bool) { f.inShell = was }(f.inShell)
 	f.inShell = true
 	f.function(s)
-	segs := shellSegments(s.text)
+	text := s.text
+	if lang == langPS {
+		text = psNormalize(text)
+		f.noteSplat(text)
+	}
+	segs := shellSegments(text)
 	for i := 0; i < len(segs); {
 		j := i + 1
 		for j < len(segs) && segs[j].pipe {
@@ -267,6 +273,35 @@ func (f *flow) shell(s flowStmt, lang flowLang) {
 		}
 		f.pipeline(s, segs[i:j], lang)
 		i = j
+	}
+}
+
+var (
+	psVarRef = regexp.MustCompile(`[$@]\{?[A-Za-z_][\w:]*`)
+	psDash   = regexp.MustCompile(`(^|[\s(])[\x{2013}\x{2014}\x{2015}]`)
+)
+
+// psNormalize writes the text of PowerShell as the shell reads it: a variable
+// has one name in any case ($Out is $out), and an en dash or an em dash that
+// starts a parameter is a dash.
+func psNormalize(text string) string {
+	return psDash.ReplaceAllString(psVarRef.ReplaceAllStringFunc(text, strings.ToLower), "$1-")
+}
+
+// splatFile is the file that a hash table of arguments names: @{ FilePath = $f }.
+var splatFile = regexp.MustCompile(`(?i)\b(?:filepath|file|path|pspath)\s*=\s*("[^"]*"|'[^']*'|[^\s;}]+)`)
+
+// noteSplat notes a name that holds the arguments of a command, to be given as
+// @name, and what the file that they name holds.
+func (f *flow) noteSplat(text string) {
+	m := psAssign.FindStringSubmatch(strings.TrimSpace(text))
+	if m == nil || !strings.HasPrefix(m[2], "@{") {
+		return
+	}
+	for _, w := range splatFile.FindAllStringSubmatch(m[2], -1) {
+		if t := f.scriptTaint(w[1]); t > f.splat[m[1]] {
+			f.splat[m[1]], f.changed = t, true
+		}
 	}
 }
 
@@ -278,13 +313,18 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 		kind := f.shellKind(seg.text)
 		if m := shellAssign.FindStringSubmatch(seg.text); m != nil {
 			f.taintVar(m[1], f.shellKind(m[2]))
-		} else if m := psAssign.FindStringSubmatch(seg.text); m != nil {
+		} else if m := psAssign.FindStringSubmatch(seg.text); m != nil && lang == langPS {
 			f.taintVar(m[1], f.shellKind(m[2]))
 		}
 		n, u := installerCount(seg.text)
 		addresses, unknown = addresses+n, unknown || u
 		judged = judged || pipesToInterpreter(seg.text) || (k > 0 && pipesToInterpreter(segs[k-1].text+" | "+seg.text))
-		cmd, args := shellCommand(seg.text)
+		if inner, ok := psSubexpression(seg.text); ok && lang == langPS && f.inner < maxNested {
+			f.inner++
+			f.shell(flowStmt{text: inner, line: s.line, indent: s.indent}, lang)
+			f.inner--
+		}
+		cmd, args := shellCommand(seg.text, lang)
 		if f.sinkFn[cmd] && len(args) > 0 {
 			if t := f.shellKind(strings.Join(args, " ")); t > fromNothing { // a function that runs its argument
 				f.hit(s, t)
@@ -347,24 +387,19 @@ func pipesToInterpreter(text string) bool {
 }
 
 // shellCommand returns the command of a segment and its words, after the
-// assignments and the words that start a command.
-func shellCommand(seg string) (cmd string, args []string) {
+// assignments and the words that start a command. In PowerShell the name that
+// is assigned to is not a program, and the value is a command only when it
+// starts as one: $x = iex (iwr U) runs iex, and $x = $y runs nothing.
+func shellCommand(seg string, lang flowLang) (cmd string, args []string) {
+	if lang == langPS {
+		if m := psAssign.FindStringSubmatch(seg); m != nil {
+			seg = psValueCommand(m[2])
+		}
+	}
 	words := shellFields(seg)
 	i := 0
 	for i < len(words) {
 		w := strings.Trim(words[i], "\"'")
-		// A PowerShell assignment ($name = value or $name=value) runs nothing:
-		// without this, $out is read as the program, and a $out that names a
-		// downloaded file is reported as a run (a shell's own name=value is
-		// one token that assignWord already matches).
-		if psAssignLead.MatchString(w) {
-			i++
-			continue
-		}
-		if psVarName.MatchString(w) && i+1 < len(words) && strings.HasPrefix(strings.TrimLeft(words[i+1], "+"), "=") {
-			i += 2
-			continue
-		}
 		lead := w
 		if strings.Contains(w, "/") && !strings.HasPrefix(w, "$") {
 			lead = path.Base(w) // /usr/bin/env
@@ -385,6 +420,33 @@ func shellCommand(seg string) (cmd string, args []string) {
 		return cmd[:at], append([]string{cmd[at:]}, rest...) // IEX(...)
 	}
 	return cmd, rest
+}
+
+// psValueCommand is the text of the value of a PowerShell assignment that is a
+// command. A variable, a string, a number, a type, a hash table or a bracket
+// is a value (a bracket is read by psSubexpression).
+func psValueCommand(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" || strings.IndexByte("$\"'@[(0123456789", value[0]) >= 0 {
+		return ""
+	}
+	return value
+}
+
+// psSubexpression is what is inside the bracket that a PowerShell assignment
+// has for its value: $x = (iwr U | iex) runs the pipeline in the bracket.
+func psSubexpression(seg string) (string, bool) {
+	m := psAssign.FindStringSubmatch(seg)
+	if m == nil {
+		return "", false
+	}
+	value := strings.TrimSpace(m[2])
+	value = strings.TrimPrefix(value, "$")
+	if !strings.HasPrefix(value, "(") {
+		return "", false
+	}
+	end := bracketEnd(value, 0)
+	return strings.TrimSpace(value[1:max(1, end-1)]), true
 }
 
 func b2i(b bool) int {
@@ -421,23 +483,180 @@ func stdinScript(cmd string, args []string) bool {
 	return true
 }
 
+// psFlag reports whether a word is a parameter of PowerShell by its name, or
+// by a prefix of it that is at least min letters long with the dash.
+func psFlag(word, name string, min int) bool {
+	return len(word) >= min && len(word) <= len(name) && name[:len(word)] == word
+}
+
 // startProcess says what a PowerShell Start-Process runs: the file named by
-// -FilePath/-Path, or, with no such flag, its first word. Only the program is
-// a run; a file named in -ArgumentList is an argument, not run.
-func (f *flow) startProcess(args []string) taint {
-	for i, a := range args {
-		switch strings.ToLower(strings.Trim(a, "\"'")) {
-		case "-filepath", "-path":
-			if i+1 < len(args) {
-				return f.scriptTaint(args[i+1])
+// -FilePath (or -Path, -PSPath, or any prefix of -FilePath from -F), or, with
+// no such parameter, its first word that is no parameter or the value of one.
+// A file named in -ArgumentList is an argument, and not a run, unless the
+// program is a shell or an interpreter that runs the file it is given.
+func (f *flow) startProcess(args []string, seg string) taint {
+	var file string
+	var hasFile bool
+	var positional, list []string
+	var splatted taint
+	for i := 0; i < len(args); i++ {
+		a := strings.Trim(args[i], "\"'")
+		if strings.HasPrefix(a, "@") && len(a) > 1 {
+			splatted = max(splatted, f.splat[a[1:]])
+			continue
+		}
+		if !strings.HasPrefix(a, "-") || a == "-" {
+			positional = append(positional, args[i])
+			continue
+		}
+		name, _, attached := strings.Cut(strings.ToLower(a), ":")
+		_, original, _ := strings.Cut(a, ":")
+		take := func() string {
+			if attached {
+				return original
 			}
-			return fromNothing
+			if i+1 < len(args) {
+				i++
+				return args[i]
+			}
+			return ""
+		}
+		switch {
+		case psFlag(name, "-filepath", 2) || name == "-path" || name == "-pspath" || psFlag(name, "-literalpath", 3):
+			file, hasFile = take(), true
+		case psFlag(name, "-argumentlist", 2) || name == "-args":
+			list = append(list[:0], take())
+			for i+1 < len(args) && strings.HasSuffix(strings.TrimSpace(list[len(list)-1]), ",") && !attached {
+				i++
+				list = append(list, args[i])
+			}
+		case startProcessValue(name):
+			take()
 		}
 	}
-	if len(args) > 0 && !strings.HasPrefix(strings.Trim(args[0], "\"'"), "-") {
-		return f.scriptTaint(args[0])
+	if !hasFile && len(positional) > 0 {
+		file, positional = positional[0], positional[1:]
+	} else if hasFile && len(list) == 0 {
+		list = positional
+	}
+	if len(list) == 0 {
+		list = positional
+	}
+	if t := max(splatted, f.scriptTaint(file)); t > fromNothing || file == "" {
+		return t
+	}
+	program := strings.ToLower(strings.Trim(file, "\"'"))
+	program = program[strings.LastIndexAny(program, `\/`)+1:]
+	if interpreter(program) && len(list) > 0 {
+		return f.runsArgument(program, psWords(list), seg)
 	}
 	return fromNothing
+}
+
+// startProcessValue says whether a parameter of Start-Process takes a value
+// that is not the file that is run.
+func startProcessValue(name string) bool {
+	return psFlag(name, "-windowstyle", 3) || psFlag(name, "-workingdirectory", 3) || psFlag(name, "-verb", 3) || psFlag(name, "-credential", 3) ||
+		psFlag(name, "-redirectstandard", 2) || strings.HasPrefix(name, "-redirectstandard") || psFlag(name, "-environment", 4) ||
+		psFlag(name, "-erroraction", 3) || psFlag(name, "-errorvariable", 3) || psFlag(name, "-outvariable", 3) || psFlag(name, "-informationaction", 3)
+}
+
+// psWords splits the value of -ArgumentList into the words it is made of.
+func psWords(list []string) []string {
+	var out []string
+	for _, w := range strings.FieldsFunc(strings.Join(list, " "), func(r rune) bool { return r == ' ' || r == '\t' || r == ',' }) {
+		if w = strings.Trim(w, "\"'"); w != "" {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// powershellOptions reads the options of powershell or pwsh before its
+// command: -File names the file that is run, and an option that takes a script
+// (-Command, -EncodedCommand) starts the arguments that are read as a script.
+// The options that take a value, or none, are skipped: -ExecutionPolicy Bypass
+// is no script.
+func (f *flow) powershellOptions(args []string) (t taint, script []string, done bool) {
+	for i := 0; i < len(args); i++ {
+		a := strings.ToLower(strings.Trim(args[i], "\"'"))
+		name, _, attached := strings.Cut(a, ":")
+		switch {
+		case !strings.HasPrefix(a, "-"): // a file (pwsh) or a command (powershell)
+			return max(f.scriptTaint(args[i]), f.embedded("powershell", strings.Join(args[i:], " "))), nil, true
+		case psFlag(name, "-file", 2):
+			if attached {
+				_, v, _ := strings.Cut(strings.Trim(args[i], "\"'"), ":")
+				return f.scriptTaint(v), nil, true
+			}
+			if i+1 < len(args) {
+				return f.scriptTaint(args[i+1]), nil, true
+			}
+			return fromNothing, nil, true
+		case psFlag(name, "-command", 2) || psFlag(name, "-commandwithargs", 4) || psFlag(name, "-encodedcommand", 2) || name == "-ec":
+			return fromNothing, args[i:], false
+		case psFlag(name, "-executionpolicy", 3) || name == "-ep" || psFlag(name, "-windowstyle", 2) || psFlag(name, "-version", 2) ||
+			psFlag(name, "-inputformat", 3) || psFlag(name, "-outputformat", 2) || psFlag(name, "-psconsolefile", 3) || name == "-wd" || psFlag(name, "-workingdirectory", 4) ||
+			psFlag(name, "-configurationname", 4) || psFlag(name, "-custompipename", 3):
+			if !attached {
+				i++
+			}
+		}
+	}
+	return fromNothing, nil, true
+}
+
+// cmdOptions reads the command that cmd /c or cmd /k runs, which is read as a
+// command line is: cmd /c $file runs the file.
+func (f *flow) cmdOptions(args []string, seg string) (taint, bool) {
+rounds:
+	for round := 0; round < maxNested; round++ {
+		for i, a := range args {
+			l := strings.ToLower(strings.Trim(a, "\"'"))
+			if !strings.HasPrefix(l, "/") {
+				return fromNothing, false
+			}
+			if l != "/c" && l != "/k" && l != "/r" {
+				continue
+			}
+			rest := args[i+1:]
+			if len(rest) == 1 {
+				rest = psWords(rest)
+			}
+			if len(rest) == 0 {
+				return fromNothing, true
+			}
+			first := strings.ToLower(strings.Trim(rest[0], "\"'"))
+			switch first {
+			case "cmd", "cmd.exe":
+				args = rest[1:]
+				continue rounds
+			case "start":
+				return f.cmdStart(rest[1:]), true
+			}
+			return f.runsArgument(strings.Trim(rest[0], "\"'"), rest[1:], seg), true
+		}
+		return fromNothing, false
+	}
+	return fromNothing, false
+}
+
+// cmdStart is what the start of cmd runs: its first word that is no option,
+// after the title that a quoted word before it is.
+func (f *flow) cmdStart(args []string) taint {
+	var words []string
+	for _, a := range args {
+		if !strings.HasPrefix(a, "/") {
+			words = append(words, a)
+		}
+	}
+	if len(words) > 1 && strings.HasPrefix(words[0], "\"") {
+		words = words[1:]
+	}
+	if len(words) == 0 {
+		return fromNothing
+	}
+	return f.scriptTaint(words[0])
 }
 
 // readsStdin reports whether the last command of a pipeline runs what is
@@ -501,11 +720,12 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 		return f.shellKind(rest)
 	case lower == "iex" || lower == "invoke-expression":
 		return f.shellKind(rest)
-	case lower == "start-process" || lower == "saps":
+	case lower == "start-process" || lower == "saps" || (f.lang == langPS && (lower == "start" || lower == "invoke-item" || lower == "ii")):
 		// PowerShell runs the file it is given as -FilePath/-Path or, with no
 		// such flag, as its first word: a downloaded file run this way is run
-		// as `& file` is. A file named only in -ArgumentList is an argument.
-		return f.startProcess(args)
+		// as `& file` is. A file named only in -ArgumentList is an argument,
+		// unless the program is an interpreter that runs it.
+		return f.startProcess(args, seg)
 	case cmd == "source" || cmd == ".":
 		if t := f.shellKind(rest); t > fromNothing {
 			return t
@@ -522,6 +742,18 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 				return t
 			}
 		}
+		switch strings.TrimSuffix(lower, ".exe") {
+		case "powershell", wordPwsh:
+			t, script, done := f.powershellOptions(args)
+			if done {
+				return t
+			}
+			args = script
+		case "cmd":
+			if t, done := f.cmdOptions(args, seg); done {
+				return t
+			}
+		}
 		for i, a := range args {
 			a = strings.Trim(a, "\"'")
 			shortScript := len(a) > 1 && a[0] == '-' && a[1] != '-' && strings.ContainsAny(a[1:], "ce") && !strings.ContainsAny(a[1:], "mn")
@@ -533,7 +765,7 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 				} else if t := f.embedded(path.Base(cmd), script); t > fromNothing {
 					return t
 				}
-				if lower == "powershell" || lower == "pwsh" {
+				if lower == "powershell" || lower == wordPwsh {
 					if encodedBlob2.MatchString(strings.Trim(args[i+1], "\"'")) && strings.HasPrefix(strings.ToLower(a), "-e") {
 						return fromDecode
 					}
@@ -573,7 +805,7 @@ func (f *flow) embeddedWith(program, script string, stdin taint) taint {
 		lang = langPy
 	case p == "node" || p == "nodejs" || p == "deno" || p == "bun":
 		lang = langJS
-	case p == "pwsh" || strings.HasPrefix(p, "powershell"):
+	case p == wordPwsh || strings.HasPrefix(p, "powershell"):
 		lang = langPS
 	case p == "perl":
 		lang = langPl

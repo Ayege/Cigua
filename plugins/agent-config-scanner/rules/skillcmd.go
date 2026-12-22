@@ -26,15 +26,27 @@ var (
 // maxSkeleton is how far a name that holds a command is followed into the commands that are made of it.
 const maxSkeleton = 3
 
+const (
+	// maxLiteral is how much of a string that a name holds is written in a
+	// command for each use of the name: the end of it, which is what comes
+	// before the value (r = "cd /x && bash -c").
+	maxLiteral = 128
+	// maxSubstituted is how much text the names of an expression may write
+	// into its command in all, from the strings and the commands that they hold.
+	maxSubstituted = 8192
+)
+
 // commandSkeleton writes an expression of a string as the text that it makes:
 // what is written in quotes stays, and each other value is a mark that says
-// whether it holds a fetched value.
+// whether it holds a fetched value. A command that the names in it make too
+// long to follow is written as the value that it holds, which is a run.
 func (f *flow) commandSkeleton(expr string) string {
 	return f.skeleton(expr, 0)
 }
 
 func (f *flow) skeleton(expr string, depth int) string {
 	var b strings.Builder
+	spent := 0 // the text that names wrote in b
 	formatted := strings.Contains(expr, "%") || strings.Contains(expr, ".format")
 	whole := formatted && f.holds(expr)
 	for i := 0; i < len(expr); {
@@ -59,7 +71,7 @@ func (f *flow) skeleton(expr string, depth int) string {
 			body := expr[i+1 : min(j, len(expr))]
 			i = min(j+1, len(expr))
 			if template {
-				f.templateText(&b, body)
+				spent += f.templateText(&b, body)
 			} else if whole {
 				b.WriteString(formatHole.ReplaceAllString(body, string(valueFetched)))
 			} else {
@@ -76,26 +88,42 @@ func (f *flow) skeleton(expr string, depth int) string {
 			}
 			term := strings.TrimSpace(expr[i:j])
 			i = max(j, i+1)
+			var text string
 			switch {
 			case term == "" || term[0] == '%' || strings.HasPrefix(term, ".format"):
 			case depth < maxSkeleton && bareName.MatchString(term) && f.mixedCommand(term) != "":
-				b.WriteString(f.mixedCommand(term))
+				text = f.mixedCommand(term)
+			case f.holds(term): // a name that holds a value is the value, whatever string it held before
+				b.WriteByte(valueFetched)
 			case bareName.MatchString(term) && f.literalCommand(term) != "":
 				// A name that holds a plain string is that string in the command,
 				// so `r = "bash -c"; os.system(r + " '" + v + "'")` runs the value.
-				b.WriteString(f.literalCommand(term))
-			case f.holds(term):
-				b.WriteByte(valueFetched)
+				text = f.literalCommand(term)
 			default:
 				b.WriteByte(valueOther)
 			}
+			if spent += len(text); spent > maxSubstituted {
+				return f.unfollowed(expr)
+			}
+			b.WriteString(text)
 		}
 	}
 	return b.String()
 }
 
-// templateText writes the body of a template string, where {x} and ${x} are values.
-func (f *flow) templateText(b *strings.Builder, body string) {
+// unfollowed is the text of a command that is too long to follow: the value
+// that it holds, if it holds one, so that a command that is padded to be too
+// long is reported as a run and not passed.
+func (f *flow) unfollowed(expr string) string {
+	if f.holds(expr) {
+		return string(valueFetched)
+	}
+	return string(valueOther)
+}
+
+// templateText writes the body of a template string, where {x} and ${x} are
+// values, and says how much text the names in it wrote.
+func (f *flow) templateText(b *strings.Builder, body string) (spent int) {
 	for i := 0; i < len(body); i++ {
 		if body[i] != '{' && (body[i] != '$' || i+1 >= len(body) || body[i+1] != '{') {
 			b.WriteByte(body[i])
@@ -110,12 +138,15 @@ func (f *flow) templateText(b *strings.Builder, body string) {
 		case f.holds(inner):
 			b.WriteByte(valueFetched)
 		case bareName.MatchString(strings.TrimSpace(inner)) && f.literalCommand(strings.TrimSpace(inner)) != "":
-			b.WriteString(f.literalCommand(strings.TrimSpace(inner)))
+			lit := f.literalCommand(strings.TrimSpace(inner))
+			b.WriteString(lit)
+			spent += len(lit)
 		default:
 			b.WriteByte(valueOther)
 		}
 		i = end - 1
 	}
+	return spent
 }
 
 // bracketEnd is the index after the bracket that closes the one at s[at].
@@ -160,7 +191,7 @@ func (f *flow) mixedCommand(name string) string {
 func (f *flow) literalCommand(name string) string {
 	for _, sc := range f.scopes() {
 		if s, ok := f.lits[sc+name]; ok {
-			return s
+			return s[max(0, len(s)-maxLiteral):]
 		}
 	}
 	return ""

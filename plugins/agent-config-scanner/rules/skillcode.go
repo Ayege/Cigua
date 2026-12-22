@@ -453,11 +453,13 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 	budget := longBudget * len(masked) // how much of a long statement is read again, in all the windows of its sinks
 	for _, k := range info.sinks {
 		near := info
-		if long { // the window runs to the end of the call, and as far as the sink looks around
+		// The window of a sink runs to the end of its call and as far as the
+		// sink looks around. When the budget is spent the sink is not read in a
+		// window: it is judged by all that the statement holds, so that a
+		// statement that is padded with sinks cannot hide the one that runs.
+		if long && budget > 0 {
 			lo, hi := max(0, k.start-longReach), min(len(masked), k.end+longReach)
-			if budget > 0 {
-				hi = max(hi, callEnd(expr, masked, k.end))
-			}
+			hi = max(hi, callEnd(expr, masked, k.end))
 			budget -= hi - lo
 			near = f.scan(masked[lo:hi], expr[lo:hi])
 		}
@@ -498,7 +500,7 @@ const (
 
 // runs says what a sink runs: the worst value that it is given.
 func (f *flow) runs(k flowTok, expr, masked string, info exprInfo) (from taint, param bool) {
-	args := callArgs(expr, masked, k.end)
+	args, _, cut := callArgsEnd(expr, masked, k.end)
 	switch k.kind {
 	case runsText:
 		info.from = max(info.from, f.readsFrom)
@@ -509,7 +511,9 @@ func (f *flow) runs(k flowTok, expr, masked string, info exprInfo) (from taint, 
 		}
 		return info.from, info.param
 	}
-	if (info.from > fromNothing || info.param) && shellFlagged(args) {
+	// A call that is not read to its end may hold what makes it a shell, or
+	// the value that is run, after what is read: with a value in it, it runs.
+	if (info.from > fromNothing || info.param) && (cut || shellFlagged(args)) {
 		return info.from, info.param
 	}
 	return f.commandRuns(commandWords(args), info)
@@ -532,8 +536,8 @@ func shellFlagged(args []string) bool {
 // buildsShell reports a shell command that is made around a value: the sink
 // runs a string, and the value is a part of it and not all of it.
 func (f *flow) buildsShell(k flowTok, expr, masked string) bool {
-	args := callArgs(expr, masked, k.end)
-	if len(args) == 0 {
+	args, _, cut := callArgsEnd(expr, masked, k.end)
+	if len(args) == 0 || cut { // what is not read may run the value
 		return false
 	}
 	if !shellSinks[k.canon] && (!strings.HasPrefix(k.canon, "subprocess.") || flowSinks[k.canon] != runsCommand || !shellFlagged(args)) {
@@ -1059,29 +1063,42 @@ func (f *flow) makesExecutable(s flowStmt, expr, masked string) {
 	}
 }
 
-// maxCallBytes is how far into a call its arguments are read.
-const maxCallBytes = 4000
+const (
+	// maxCallBytes is how far into a call its arguments are read.
+	maxCallBytes = 4000
+	// maxCallArgs is how many arguments of a call are read.
+	maxCallArgs = 64
+)
 
 // callArgs returns the arguments of the call that opens right after at, as
 // they are written.
 func callArgs(raw, masked string, at int) []string {
-	out, _ := callArgsEnd(raw, masked, at)
+	out, _, _ := callArgsEnd(raw, masked, at)
 	return out
 }
 
-// callEnd is where the call that opens right after at ends, or where it is no longer read.
+// callEnd is where the call that opens right after at ends, as far as the
+// text goes: a call that is longer than is read is followed to its end.
 func callEnd(raw, masked string, at int) int {
-	_, end := callArgsEnd(raw, masked, at)
-	return end
+	_, end, cut := callArgsEnd(raw, masked, at)
+	if !cut {
+		return end
+	}
+	return bracketEnd(masked, end)
 }
 
-func callArgsEnd(raw, masked string, at int) ([]string, int) {
+// callArgsEnd reads the arguments of a call. It says that the call is cut when
+// it is longer than maxCallBytes or has more than maxCallArgs arguments: what
+// is after that is not read, and it is the place to put a shell= or a second
+// value that the arguments read do not show. The end of a call that is cut is
+// where the opening bracket is, and bracketEnd goes on from it.
+func callArgsEnd(raw, masked string, at int) (args []string, end int, cut bool) {
 	loc := callMark.FindStringIndex(masked[at:])
 	if loc == nil {
-		return nil, at
+		return nil, at, false
 	}
 	start := at + loc[1]
-	end := min(len(raw), start+maxCallBytes)
+	end = min(len(raw), start+maxCallBytes)
 	var out []string
 	depth, from := 0, start
 	for i := start; i < end; i++ {
@@ -1090,20 +1107,23 @@ func callArgsEnd(raw, masked string, at int) ([]string, int) {
 			depth++
 		case ')', ']', '}':
 			if depth == 0 {
-				return append(out, raw[from:i]), i
+				return append(out, raw[from:i]), i, false
 			}
 			depth--
 		case ',':
 			if depth == 0 {
 				out = append(out, raw[from:i])
 				from = i + 1
-				if len(out) >= 12 {
-					return out, i
+				if len(out) >= maxCallArgs {
+					return out, start - 1, true
 				}
 			}
 		}
 	}
-	return append(out, raw[from:end]), end
+	if end < len(raw) {
+		return append(out, raw[from:end]), start - 1, true
+	}
+	return append(out, raw[from:end]), end, false
 }
 
 // splitTop cuts a list at its commas, outside of brackets and strings.

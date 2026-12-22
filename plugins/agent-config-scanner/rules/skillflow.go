@@ -292,7 +292,7 @@ func fenceLangs(tag string) []flowLang {
 		return []flowLang{langPy}
 	case "js", "javascript", "ts", "typescript", "jsx", "tsx", "node", "mjs", "cjs":
 		return []flowLang{langJS}
-	case "powershell", "ps1", "pwsh", "ps":
+	case "powershell", "ps1", wordPwsh, "ps":
 		return []flowLang{langPS}
 	case "ruby", "rb":
 		return []flowLang{langRb}
@@ -528,6 +528,8 @@ type flow struct {
 	inShell bool
 	stdin   taint             // what the input of the program holds, for a script that is given on a command line
 	depth   int               // how many scripts of a command line the text is in
+	inner   int               // how many brackets of a PowerShell assignment are read as commands
+	splat   map[string]taint  // PowerShell names that hold the arguments of a command, and what the file that they name holds
 	mixed   map[string]string // names that hold a value in a text that is made around it, and the text
 	lwp     bool              // a Perl text that has the functions of LWP::Simple
 	probe   bool              // the text is the body of a function, read to see whether it runs its argument
@@ -575,7 +577,7 @@ func analyze(text []byte, lang flowLang, first, depth int, stdin taint) *flow {
 }
 
 func newFlow(lang flowLang, depth int, stdin taint) *flow {
-	return &flow{lang: lang, depth: depth, stdin: stdin, mixed: map[string]string{}, alias: map[string]string{}, vars: map[string]taint{}, pvars: map[string]bool{}, paths: map[string]taint{}, files: map[string]string{},
+	return &flow{lang: lang, depth: depth, stdin: stdin, mixed: map[string]string{}, splat: map[string]taint{}, alias: map[string]string{}, vars: map[string]taint{}, pvars: map[string]bool{}, paths: map[string]taint{}, files: map[string]string{},
 		sinkFn: map[string]bool{}, srcFn: map[string]taint{}, pathFn: map[string]pathParam{}, pathRet: map[string]taint{}, lits: map[string]string{}, feeds: map[string]bool{}, hits: map[int]flowHit{}}
 }
 
