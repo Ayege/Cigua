@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog: four goals, 2026-12-22)
+
+- `docs/backlog.md` opens with the four goals that order the work: measurable scanner claims (B681, B682, B669, B667, B673), flow control proven on live models (the evaluation track), the integrated path on a real cluster (the rows that wait on a cluster), and an install and results others can repeat (the v0.1 items, B287). Each names what shows it and what it waits on. README "Backlog and next steps" links it.
+
 ### Added (model-file scanning: a third round of new safe files, 2026-12-21)
 
 - [bench/reports/2026-12-21-fresh-model-files-round-3.md](bench/reports/2026-12-21-fresh-model-files-round-3.md): the scanner frozen after the fixes of the second round (`0906060c`), scored once on 1,050 safe files of models ranked 40,001 to 100,000 (GGUF: 5,001 to 10,000), not used before. **The false alarms did not go down:** Cigua flags 13 (1.2%; second round 12 of 1,042, Fisher's exact test p = 1.0), picklescan and modelscan 2 each: 6 of 442 pickles and 7 of 350 chat templates. The scanner of round 2, run on the same files, also flags 13: the enum fix cleared the 2 `training_args.bin` that the other two flag, and the joblib fix (B666) added 2 joblib files, where Cigua now reads past the first array to scikit-learn's `_BinMapper`, which is not on the safe list. The other alarms: 3 TorchScript archives whose code members (`class X(Module):`, first byte the opcode GLOBAL) are walked as pickles, 1 pickle with two Keras metric classes, and 7 chat templates that look up a key the reader cannot compute (a tool schema's `$ref`, a language code, a reasoning effort, the weekday, a Go template). All were read by hand; none holds an attack. Hugging Face's own verdict, where it is about the scored bytes, flags 5 of 810 (Cigua 11, picklescan and modelscan 1): `callbacks.bin` and four `training_args.bin` that import a class from `__main__`, read by hand after they were fetched again with the same SHA-256.

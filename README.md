@@ -698,7 +698,10 @@ public repository.
 
 ### Backlog and next steps
 
-Since 2026-12-19 the work is centred on
+Four [goals](docs/backlog.md#goals-maintainer-2026-12-22) set on 2026-12-22
+order the work: scanner claims that are measured, flow control proven on
+live models, the integrated path run on a real cluster, and an install and
+results that others can repeat. Since 2026-12-19 the work is centred on
 [four areas](docs/backlog.md#focus-four-areas-2026-12-19): scanning model
 files and agent tooling, agent flow control, one policy from the laptop to
 the cluster, and an inventory of the AI a repository, a machine and a cluster

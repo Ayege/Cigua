@@ -3,6 +3,18 @@
 Defects found while building, with enough context to pick them up. Started
 2026-12-03; rated and split by kind on 2026-12-17.
 
+## Goals (maintainer, 2026-12-22)
+
+Four goals, in this order. The areas, release plans and rows below are the
+work that reaches them; this table says which.
+
+| Goal | Shown by | Worked through | Waits on |
+|---|---|---|---|
+| **1. The v0.1 scanner claims are measurable** | Fewer false alarms on new safe files, the skill-script risks that are known caught, and every file a scan could not read named | B681, B682 (a fourth set of model files, picked before the fixes); B669, B667 (MalSkillBench held-out half, published skills); B673; the v0.1 item "At most 1 in 100 safe files" | Nothing outside the project |
+| **2. Flow control is proven** | Unauthorized calls a model makes are stopped while legitimate tasks still finish, on live models | The evaluation track (local runs, then one rented GPU, then the test split); "Live models"; B643, B644 | A second reviewer before the test split; renting the GPU |
+| **3. The integrated path runs on a real cluster** | Envoy ext_proc, the information-flow state and tool enforcement end to end on kind, then a cloud cluster | B301, B529, B239, B289, B290 and the other rows that wait on a cluster or Docker | Docker with enough memory on the maintainer's machine |
+| **4. It is easy to adopt and to reproduce** | A clean install, a clear policy setup, published results, people outside the project who use it and rerun a table | The v0.1 items: the clean-machine install test, the Action from another repository, the public repository and the tag; "Reproduced by someone else" | The decision to make the repository public (B287) |
+
 ## Focus: four areas (2026-12-19)
 
 The maintainer centred this backlog on 2026-12-19 on what Cigua is, or can
