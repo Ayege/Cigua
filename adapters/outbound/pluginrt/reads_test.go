@@ -1,6 +1,10 @@
 package pluginrt
 
 import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -37,7 +41,7 @@ func TestReadsThatCouldNotNameAFileAreRefused(t *testing.T) {
 		"a pattern":         "reads: [{extensions: ['*']}]",
 		"an unknown kind":   "reads: [{extensions: [.bin], content: [pickel]}]",
 		"upper case":        "reads: [{extensions: [.PKL]}]",
-		"no extension":      "reads: [{content: [pickle]}]",
+		"nothing":           "reads: [{}]",
 		"on a detector":     "kind: Detector\n    endpoint: 127.0.0.1:1\n    reads: [{extensions: [.pkl]}]",
 		"an unknown field":  "reads: [{extensions: [.pkl], glob: ['*.pkl']}]",
 		"extensions in one": "reads: [{extensions: ['.pkl,.bin']}]",
@@ -133,5 +137,46 @@ func TestPickleReadsAreACopy(t *testing.T) {
 	a[0].Extensions[0] = ".changed"
 	if PickleReads()[0].Extensions[0] == ".changed" {
 		t.Error("the manifest was changed")
+	}
+}
+
+// memFile is a file in memory.
+type memFile struct{ *bytes.Reader }
+
+func (memFile) Close() error { return nil }
+
+// The reference scanner opens a file by its name and its first bytes; the
+// claims copy that by hand. plugins/pickle-scanner/test_scanner.py runs the
+// scanner on the same samples (testdata/reads.json) and says which it opened,
+// so a claim that drifts from the scanner fails one of the two tests.
+func TestPickleReadsAgreeWithTheScanner(t *testing.T) {
+	b, err := os.ReadFile("../../../plugins/pickle-scanner/testdata/reads.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var samples []struct {
+		Name, Hex, Note string
+		Read            bool
+	}
+	if err := json.Unmarshal(b, &samples); err != nil {
+		t.Fatal(err)
+	}
+	if len(samples) < 40 {
+		t.Fatalf("%d samples", len(samples))
+	}
+	formats, claims := catalog.ModelFormats(), PickleReads()
+	for _, s := range samples {
+		data, err := hex.DecodeString(s.Hex)
+		if err != nil {
+			t.Fatal(err)
+		}
+		open := func() domain.File { return memFile{bytes.NewReader(data)} }
+		format, _, _, unread := domain.UnreadFormat(s.Name, false, open, formats, claims)
+		if format == "" {
+			t.Errorf("%s is no model format of the catalog", s.Name)
+		}
+		if unread == s.Read {
+			t.Errorf("%s (%s): the scanner read it: %v, and the claims say unread: %v", s.Name, s.Note, s.Read, unread)
+		}
 	}
 }

@@ -17,16 +17,17 @@ gated contains f if {
 	sev[counted(f)] >= sev[input.profile.fail_on]
 }
 
-# The severity a finding counts at: the one the scanner gave it, or, in a scan
-# of files, the one the profile's rule for its id writes (severity). A profile
-# raises a finding that is below its fail_on by default, such as a model file
-# that no scanner read (CG-SC-011), or lowers one it accepts. An empty
+# The severity a finding counts at: the higher of the one the scanner gave it
+# and, in a scan of files, the one the profile's rule for its id writes
+# (severity). A profile raises a finding that is below its fail_on by default,
+# such as a model file that no scanner read (CG-SC-011); it never lowers one,
+# since a lowered finding would pass with no waiver to report. An empty
 # severity is none.
 profile_severity(f) := r.severity if {
 	on_files
 	r := input.profile.rules[f.detection_id]
 	r.enabled
-	sev[r.severity] > 0
+	sev[r.severity] > sev[f.severity]
 }
 
 counted(f) := s if {

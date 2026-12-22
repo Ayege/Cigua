@@ -1,4 +1,4 @@
-# AI model file formats Cigua knows by name (B673). A scan lists the files of
+# AI model file formats Cigua knows by name. A scan lists the files of
 # these formats that no scanner read (CG-SC-011): the ones a scanner declares
 # with `reads` in the plugins file are not listed. A file is "an AI file" for
 # that list when it is named for one of these formats; a README or a source
@@ -7,12 +7,15 @@
 # but a file with such a name that holds anything else is no model.
 #
 # extensions: the last extension, lower case, with the dot. A compression
-#   suffix (.gz, .bz2, .xz, .lzma, .zst, .z) is not part of it.
+#   suffix (.gz, .bz2, .xz, .lzma, .zst, .z) is not part of it; a scanner opens
+#   the first four and not the last two.
 # dirs: the same for a format that is a folder; the folder is one unit and the
 #   files in it are not listed.
 formats:
   - {name: Python pickle, extensions: [.pkl, .pickle, .joblib, .dill]}
-  - {name: PyTorch, extensions: [.pt, .pth, .ckpt, .bin]}
+  - {name: PyTorch, extensions: [.pt, .pth, .ckpt]}
+  # Firmware and raw weights use .bin too, so the name says both.
+  - {name: ".bin (PyTorch or raw weights)", extensions: [.bin]}
   - {name: NumPy array, extensions: [.npy, .npz]}
   - {name: safetensors, extensions: [.safetensors]}
   - {name: GGUF, extensions: [.gguf]}

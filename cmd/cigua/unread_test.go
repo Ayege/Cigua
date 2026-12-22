@@ -62,7 +62,7 @@ func TestScanNamesTheFilesNoScannerRead(t *testing.T) {
 		"CG-SC-011", "face.mlmodel", "Seg.mlpackage ", "m.tflite", "weights/raw.bin",
 		"Core ML file not read: no scanner of this scan reads this format",
 		"TensorFlow Lite file not read",
-		"PyTorch file not read: its content is not pickle, archive or numpy",
+		".bin (PyTorch or raw weights) file not read: its content is not a pickle, an archive or a",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("the table does not say %q:\n%s", want, stdout)
@@ -164,5 +164,77 @@ func TestAScannerThatClaimsNothingReadsNothing(t *testing.T) {
 	}
 	if code, out := runCLI(t, "scan", tree, "--plugins", plugins); code != 0 || !strings.Contains(out, "No findings.") {
 		t.Errorf("with reads: exit %d\n%s", code, out)
+	}
+}
+
+// The pickle of baseline_test.go as the zstd and compress tools write it
+// (pandas.read_pickle opens the first by its .zst), as bytes that are never
+// loaded.
+const (
+	zstdFrame  = "\x28\xb5\x2f\xfd\x24\x08\x41\x00\x00" + evilPickle
+	compressed = "\x1f\x9d\x90" + evilPickle
+)
+
+// A pickle in a compression that no scanner opens is neither read nor
+// clean: the scan lists it as not read, the scanner reports it, and the strict
+// profile fails on the listing alone.
+func TestCompressedPicklesNoScannerOpens(t *testing.T) {
+	plugins := unreadPlugins(t)
+	for name, body := range map[string]string{"evil.pkl.zst": zstdFrame, "evil.bin.zst": zstdFrame, "evil.pkl.Z": compressed} {
+		tree := writeTree(t, map[string]string{name: body})
+		code, stdout, stderr := runCLISplit(t, "scan", tree, "--plugins", plugins)
+		if !strings.Contains(stdout, "CG-SC-011") || !strings.Contains(stdout, "which no scanner opens") || code != 1 {
+			t.Errorf("%s: exit %d\n%s%s", name, code, stdout, stderr)
+		}
+		if !strings.Contains(stdout, "archive format is not read") {
+			t.Errorf("%s: the scanner does not report it:\n%s", name, stdout)
+		}
+		// With the scanner's own report taken out, the listing fails the strict profile.
+		strict := filepath.Join(t.TempDir(), "p.yaml")
+		spec := "apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: s}\nspec:\n  failOn: medium\n  detections: [{id: CG-SC-001, action: flag}, {id: CG-SC-011, severity: medium}]\n"
+		if err := os.WriteFile(strict, []byte(spec), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if code, out := runCLI(t, "scan", tree, "--plugins", plugins, "--profile", strict); code != 1 || !strings.Contains(out, "medium CG-SC-011") {
+			t.Errorf("%s under the strict rule: exit %d\n%s", name, code, out)
+		}
+	}
+}
+
+// A model that the scanner does not open stays listed when it is a core
+// extension or sits behind a link, and a file the scanner opens under another
+// name is not.
+func TestUnreadFilesBehindNamesAndLinks(t *testing.T) {
+	plugins := unreadPlugins(t)
+	outside := writeTree(t, map[string]string{"models/evil.pkl": evilPickle, "m.tflite": "TFL3"})
+	tree := writeTree(t, map[string]string{
+		"tf1.ckpt":       "\x00\x01 a raw TensorFlow 1 checkpoint",
+		"renamed.tflite": "\x80\x04N.",
+		"zip.tflite":     "PK\x05\x06" + strings.Repeat("\x00", 18), // an empty zip
+	})
+	for target, name := range map[string]string{filepath.Join(outside, "models"): "models", filepath.Join(outside, "m.tflite"): "weights"} {
+		if err := os.Symlink(target, filepath.Join(tree, name)); err != nil {
+			t.Skip(err)
+		}
+	}
+	strict := filepath.Join("..", "..", "examples", "profiles", "strict.yaml")
+	code, stdout, stderr := runCLISplit(t, "scan", tree, "--plugins", plugins, "--profile", strict)
+	if code != 1 {
+		t.Errorf("exit %d\n%s%s", code, stdout, stderr)
+	}
+	for _, want := range []string{"tf1.ckpt", "its content is not a pickle", "models ", "symbolic link to a folder", "weights ", "it is a symbolic link"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("the table does not say %q:\n%s", want, stdout)
+		}
+	}
+	for _, not := range []string{"renamed.tflite", "zip.tflite"} {
+		if strings.Contains(stdout, not) {
+			t.Errorf("the table lists %s:\n%s", not, stdout)
+		}
+	}
+	// A plain TensorFlow 1 checkpoint is no longer "No findings".
+	solo := writeTree(t, map[string]string{"tf1.ckpt": "\x00\x01 a raw TensorFlow 1 checkpoint"})
+	if _, out := runCLI(t, "scan", solo, "--plugins", plugins, "--profile", strict); strings.Contains(out, "No findings.") {
+		t.Errorf("tf1.ckpt: %s", out)
 	}
 }

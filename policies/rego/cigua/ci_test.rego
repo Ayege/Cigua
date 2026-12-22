@@ -233,7 +233,7 @@ test_a_registry_location_is_not_renamed if {
 	d.reasons == ["critical CG-SC-001 at hf://acme/m@c/w.bin (pickle)"]
 }
 
-# A model file that no scanner read (CG-SC-011, B673): low, so the default
+# A model file that no scanner read (CG-SC-011): low, so the default
 # gate and a gate that fails on medium both pass it; a profile that raises it
 # fails the scan, and says the severity it was counted at.
 
@@ -268,10 +268,15 @@ test_a_severity_that_is_not_raised_changes_nothing if {
 	ci.decision.allowed with input as unread(other)
 }
 
-# A profile lowers a finding the same way, and says that it took it out.
-test_a_profile_that_lowers_the_severity_lets_the_finding_pass if {
+# A profile never lowers a finding: it would pass with no waiver to report. The
+# finding counts at the scanner's severity, and still blocks.
+test_a_profile_that_lowers_the_severity_changes_nothing if {
 	input_ := ruled("critical", {"enabled": true, "action": "block", "action_set": false, "severity": "low"})
-	ci.decision.allowed with input as input_
+	d := ci.decision with input as input_
+	not d.allowed
+	count(d.reasons) == 1
+	startswith(d.reasons[0], "critical ")
+	count(d.waived) == 0
 }
 
 # fail_on still decides, so a raised severity below it passes.

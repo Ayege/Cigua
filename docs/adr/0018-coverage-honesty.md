@@ -223,23 +223,44 @@ scanner of the scan reads.
   also opens by content, are not.
 - **Who reads what.** A scanner declares its files in the plugins file:
   `reads: [{extensions: [.pkl, ...]}, {extensions: [.bin], content: [pickle,
-  archive]}]`. An extension alone claims every file of that name; with
-  `content` it claims only the files that start like a pickle, an archive,
-  a NumPy array or an HDF5 file, so a `.bin` that is none of them is not
-  read. A scanner that declares nothing reads nothing, except the reference
-  pickle scanner, whose list ships with the CLI
-  (`pluginrt.PickleReads`; the formats it has no reader for, Core ML and
-  TensorFlow Lite among them, are not in it). A link to a model is listed
-  whatever is declared, since the scanners do not follow links. The knowledge
-  is the plugin's, not the command's.
+  archive]}, {content: [archive]}]`. An extension alone claims every file of
+  that name; with `content` it claims only the files that start like a
+  pickle, an archive, a NumPy array, an HDF5 file, GGUF or safetensors, so a
+  `.bin` or a `.ckpt` that is none of them is not read; a claim with `content`
+  and no extension is for every name, as the pickle scanner opens a pickle,
+  an archive or a stream by its first bytes whatever the file is called. A
+  scanner that declares nothing reads nothing, except the reference pickle
+  scanner. That list is the plugin's knowledge, kept in `plugins/pickle-scanner`
+  and mirrored by hand in `pluginrt.PickleReads`, which the CLI picks by the
+  name of the command (`cigua-pickle-scanner`) because the plugins file of a
+  default install does not repeat it: a copy in the command, not the
+  plugin's own declaration. A shared table of sample files
+  (`plugins/pickle-scanner/testdata/reads.json`) is judged by the scanner
+  (`test_scanner.py`) and by `PickleReads` (`reads_test.go`), so the two
+  cannot drift apart unseen. The formats the scanner has no reader for, Core
+  ML and TensorFlow Lite among them, are not in it. A zstd or compress (`.Z`)
+  file is read by no scanner, whatever its name (a zstd frame starts with
+  `(`, which is also a pickle opcode, and `pandas.read_pickle` opens a
+  `.pkl.zst`), so it is listed with that reason and the pickle scanner reports
+  it as not scanned.
+- **Links.** The scanners read only regular files and do not follow a link. A
+  link is listed, whatever is declared, when its own name or the name of what
+  it resolves to is of a known format (judged with one `Stat`; a link that
+  leads nowhere is judged by its name), and a link to a folder is listed when
+  the walk does not reach that folder (it lies outside the folder scanned or
+  in a folder the scanners skip), whatever it is called. A link whose target
+  is in the tree is not listed: the target is judged under its own path.
 - **Severity.** Low, so the default gate passes it. A profile that wants the
   scan to fail writes a severity for the id, as the strict example profile
   does: `{id: CG-SC-011, severity: medium}`. `severity` is a new field of a
   detection rule that the file gate (`policies/rego/cigua/ci.rego`,
-  `counted`) reads; `failOn` still decides what fails, a scan of a live
-  endpoint and the guard ignore it, and a rule that is disabled or whose
-  action is `flag` or `allow` takes the finding out of the gate as it does
-  for any other id ([ADR-0075](0075-gate-honours-detection-rules.md)).
+  `counted`) reads; it only raises (a lower one changes nothing, so it can
+  never pass a finding without saying so), `failOn` still decides what fails,
+  a scan of a live endpoint and the guard ignore it, and a rule that is
+  disabled or whose action is `flag` or `allow` takes the finding out of the
+  gate as it does for any other id
+  ([ADR-0075](0075-gate-honours-detection-rules.md)). The gate's lines name
+  the severity that counted; the table and SARIF keep the scanner's.
 - **Output.** One finding per file, up to 100 per scan and one more that
   counts the rest, in every output (table, SARIF, OCSF, the CI summary).
   Because the finding is in the table, "No findings." is printed only when
@@ -249,7 +270,9 @@ scanner of the scan reads.
 - **What is still not said.** A scan the worker runs on a remote copy, and
   admission, do not list (they hold no local files, and the plugin CRD has no
   `reads` yet); a format that is not in the catalog is invisible; the
-  scanners' own skipped folders are not listed. A scanner's own report of a
+  scanners' own skipped folders are not listed; a model inside an archive
+  (`bundle.zip` holding `m.tflite`, an `.npz` holding `inner.mlmodel`) is read
+  as an archive, and what its members are is not listed. A scanner's own report of a
   file it opened and could not read stays its own finding.
 
 Tests: `core/domain/unread_test.go`, `catalog/modelformats_test.go`,

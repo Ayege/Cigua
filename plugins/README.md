@@ -60,15 +60,19 @@ Start a new Python Detector with `cigua plugin new NAME --detection ID`; the wal
   because a command runs on the host without a sandbox. The target must be
   readable by that uid. The images in this folder already run as 65532.
 - A Scanner states the files it reads with `reads` in the plugins file:
-  `reads: [{extensions: [.pkl, .pt]}, {extensions: [.bin], content: [pickle, archive]}]`.
-  An extension is one lower-case word with its dot; `content` (`pickle`,
-  `archive`, `numpy`, `hdf5`) limits the claim to files that start like it.
+  `reads: [{extensions: [.pkl, .pt]}, {extensions: [.bin], content: [pickle, archive]}, {content: [archive]}]`.
+  An extension is one lower-case word with its dot; `content` limits the
+  claim to files that start like it: `pickle` (the first byte of any pickle),
+  `pickle-header` (a protocol 2 to 5 header), `archive` (zip, tar, gzip,
+  zlib, bzip2, xz, LZMA), `numpy`, `hdf5` (also behind a user block), `gguf`,
+  `safetensors`. A claim with `content` and no extension is for every name.
   A scan lists, as `CG-SC-011`, the files of a known model format
   (`catalog/model-formats.yaml`) that none of its scanners reads, so a scanner
   that declares nothing reads nothing for this list. The reference pickle
   scanner, started as `cigua-pickle-scanner`, ships its own list
-  (`pluginrt.PickleReads`). An image scanner such as modelscan states its
-  own. B673.
+  (`pluginrt.PickleReads`, a hand copy of the scanner's own sniffing; both
+  judge the samples of `pickle-scanner/testdata/reads.json`). An image
+  scanner such as modelscan states its own.
 - Every plugin is measured by [Cigua Bench](../docs/bench.md); a release
   must not regress its committed scorecard (`cigua bench gate`).
 - A new version of a detector, for example a retrained model, runs first as

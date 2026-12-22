@@ -1,13 +1,13 @@
 // Package unreadfiles finds the files of a scanned folder that are of a known
-// model format and that no scanner read (ports.UnreadFiles, B673).
+// model format and that no scanner read (ports.UnreadFiles).
 package unreadfiles
 
 import (
 	"context"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -24,17 +24,20 @@ var _ ports.UnreadFiles = Finder{}
 
 // Unread implements ports.UnreadFiles. It walks root as the scanners do: it
 // does not follow a link inside the tree and skips skipDirs, and a link given
-// as root is followed when it names a folder. A link to a file of a known
-// format is listed whatever claims there are, as the scanners read only
-// regular files. A file with no content is not listed, since it has nothing
-// to read. Another kind of file (a socket, a device) is left alone.
+// as root is followed when it names a folder. The scanners read only regular
+// files, so a link is listed (whatever claims there are) when it names a
+// model, by its own name or its target's, or when it leads to a folder that
+// the walk does not reach. A link whose target is inside the tree, where it
+// is judged under its own path, is not listed. A file with no content is not
+// listed, since it has nothing to read. Another kind of file (a socket, a
+// device) is left alone.
 func (Finder) Unread(ctx context.Context, root string, formats []domain.ModelFormat, claims []domain.ReadClaim, limit int) ([]domain.UnreadFile, int, error) {
 	var out []domain.UnreadFile
 	total := 0
-	add := func(rel, format string, kinds []string, link bool) {
+	add := func(u domain.UnreadFile) {
 		total++
 		if len(out) < limit {
-			out = append(out, domain.UnreadFile{Rel: rel, Format: format, Kinds: kinds, Link: link})
+			out = append(out, u)
 		}
 	}
 	info, err := os.Lstat(root)
@@ -47,8 +50,8 @@ func (Finder) Unread(ctx context.Context, root string, formats []domain.ModelFor
 			return nil, 0, err
 		}
 		if !target.IsDir() {
-			if f := linkFormat(filepath.Base(root), formats); f != "" {
-				add("", f, nil, true)
+			if u, ok := linkOf(root, "", formats); ok {
+				add(u)
 			}
 			return out, total, nil
 		}
@@ -57,11 +60,15 @@ func (Finder) Unread(ctx context.Context, root string, formats []domain.ModelFor
 		}
 	} else if !info.IsDir() {
 		if info.Mode().IsRegular() && info.Size() > 0 {
-			if f, kinds, unread := domain.UnreadFormat(filepath.Base(root), false, headOf(root), formats, claims); unread {
-				add("", f, kinds, false)
+			if f, kinds, packed, unread := domain.UnreadFormat(filepath.Base(root), false, openFile(root), formats, claims); unread {
+				add(domain.UnreadFile{Format: f, Kinds: kinds, Packed: packed})
 			}
 		}
 		return out, total, nil
+	}
+	real, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, 0, err
 	}
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -80,8 +87,12 @@ func (Finder) Unread(ctx context.Context, root string, formats []domain.ModelFor
 		rel = filepath.ToSlash(rel)
 		switch {
 		case d.Type()&fs.ModeSymlink != 0:
-			if f := linkFormat(d.Name(), formats); f != "" {
-				add(rel, f, nil, true)
+			if skipDirs[d.Name()] {
+				return nil
+			}
+			if u, ok := linkOf(p, real, formats); ok {
+				u.Rel = rel
+				add(u)
 			}
 		case d.IsDir():
 			if skipDirs[d.Name()] {
@@ -89,9 +100,9 @@ func (Finder) Unread(ctx context.Context, root string, formats []domain.ModelFor
 			}
 			// A folder format is one unit, read or not, so what is in it is
 			// not listed one by one.
-			if f, _, unread := domain.UnreadFormat(d.Name(), true, nil, formats, claims); f != "" {
+			if f, _, _, unread := domain.UnreadFormat(d.Name(), true, nil, formats, claims); f != "" {
 				if unread {
-					add(rel, f, nil, false)
+					add(domain.UnreadFile{Rel: rel, Format: f})
 				}
 				return filepath.SkipDir
 			}
@@ -99,8 +110,8 @@ func (Finder) Unread(ctx context.Context, root string, formats []domain.ModelFor
 			if fi, ierr := d.Info(); ierr != nil || fi.Size() == 0 {
 				return ierr
 			}
-			if f, kinds, unread := domain.UnreadFormat(d.Name(), false, headOf(p), formats, claims); unread {
-				add(rel, f, kinds, false)
+			if f, kinds, packed, unread := domain.UnreadFormat(d.Name(), false, openFile(p), formats, claims); unread {
+				add(domain.UnreadFile{Rel: rel, Format: f, Kinds: kinds, Packed: packed})
 			}
 		}
 		return nil
@@ -111,27 +122,80 @@ func (Finder) Unread(ctx context.Context, root string, formats []domain.ModelFor
 	return out, total, nil
 }
 
-// linkFormat is the format a link's name is of, as a file or as a folder.
-func linkFormat(name string, formats []domain.ModelFormat) string {
-	for _, dir := range []bool{false, true} {
-		if f, _, _ := domain.UnreadFormat(name, dir, nil, formats, nil); f != "" {
-			return f
+// linkOf judges the link at p, once, by where it leads: its own name or the
+// name of what it resolves to is of a known format, as a file or a folder
+// according to the target; or it leads to a folder that the walk of real (the
+// folder scanned, with its links resolved) does not reach, whose content no
+// scanner reads, and then the format is empty. A link whose target is in the
+// tree is not listed, since it is judged there. A link that leads nowhere
+// (dangling, or in a loop) is judged by its own name as a file or a folder.
+// A walk of real is empty for a link given as the target of the scan.
+func linkOf(p, real string, formats []domain.ModelFormat) (domain.UnreadFile, bool) {
+	name := filepath.Base(p)
+	var isDir bool
+	resolved, err := filepath.EvalSymlinks(p)
+	var fi fs.FileInfo
+	if err == nil {
+		fi, err = os.Stat(resolved)
+	}
+	if err != nil {
+		for _, dir := range []bool{false, true} {
+			if f, _, _, _ := domain.UnreadFormat(name, dir, nil, formats, nil); f != "" {
+				return domain.UnreadFile{Format: f, Link: true}, true
+			}
+		}
+		return domain.UnreadFile{}, false
+	}
+	if isDir = fi.IsDir(); !isDir && !fi.Mode().IsRegular() {
+		return domain.UnreadFile{}, false
+	}
+	if real != "" && reached(real, resolved) {
+		return domain.UnreadFile{}, false
+	}
+	for _, n := range []string{name, filepath.Base(resolved)} {
+		if f, _, _, _ := domain.UnreadFormat(n, isDir, nil, formats, nil); f != "" {
+			return domain.UnreadFile{Format: f, Link: true}, true
 		}
 	}
-	return ""
+	return domain.UnreadFile{Link: true}, isDir && real != ""
 }
 
-// headOf reads the start of the file at p when it is asked for. A file that
-// cannot be read gives nothing, which no claim of content accepts.
-func headOf(p string) func() []byte {
-	return func() []byte {
+// reached says whether the walk of real enters the path target (resolved):
+// it is under real and in none of skipDirs.
+func reached(real, target string) bool {
+	rel, err := filepath.Rel(real, target)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		if skipDirs[part] {
+			return false
+		}
+	}
+	return true
+}
+
+// file is an open file with its size, as domain.File.
+type file struct {
+	*os.File
+	size int64
+}
+
+func (f file) Size() int64 { return f.size }
+
+// openFile gives the file at p when it is asked for. A file that cannot be
+// read gives nothing, which no claim of content accepts.
+func openFile(p string) func() domain.File {
+	return func() domain.File {
 		f, err := os.Open(p) // #nosec G304 -- a file of the folder being scanned
 		if err != nil {
 			return nil
 		}
-		defer f.Close()
-		b := make([]byte, domain.HeadBytes)
-		n, _ := io.ReadFull(f, b)
-		return b[:n]
+		st, err := f.Stat()
+		if err != nil {
+			f.Close() // #nosec G104 -- read only
+			return nil
+		}
+		return file{f, st.Size()}
 	}
 }

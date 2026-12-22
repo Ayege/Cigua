@@ -55,7 +55,8 @@ func TestSecurityProfileMinDetectors(t *testing.T) {
 	}
 }
 
-// A rule's severity is the one the file gate counts its id at (B673). It
+// A rule's severity is the one the file gate counts its id at when it is
+// higher than the scanner's. It
 // reaches the domain rule, and a name that is no severity is refused.
 func TestSecurityProfileDetectionSeverity(t *testing.T) {
 	p := &SecurityProfile{Spec: SecurityProfileSpec{Detections: []DetectionRule{{ID: "CG-SC-011", Severity: "medium"}, {ID: "CG-SC-010"}}}}

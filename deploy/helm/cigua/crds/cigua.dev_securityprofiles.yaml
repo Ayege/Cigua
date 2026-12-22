@@ -113,12 +113,13 @@ spec:
                       type: integer
                     severity:
                       description: |-
-                        Severity is the severity the file gate (cigua scan, ci, attest scan)
-                        counts a finding of this id at, in place of the one its scanner gave
-                        it: a profile raises a finding that is below failOn by default, such as
-                        a model file that no scanner read (CG-SC-011), or lowers one it
-                        accepts. failOn still decides what fails. The guard and the scan of a
-                        live endpoint ignore it.
+                        Severity is the severity the file gate (cigua scan, ci, attest scan and
+                        the worker's scan) counts a finding of this id at when it is higher
+                        than the one its scanner gave it: a profile raises a finding that is
+                        below failOn by default, such as a model file that no scanner read
+                        (CG-SC-011). It never lowers one: to accept a finding, write an
+                        action (flag or allow), which the output reports. failOn still decides
+                        what fails. The guard and the scan of a live endpoint ignore it.
                       enum:
                       - info
                       - low
@@ -391,12 +392,13 @@ spec:
                       type: integer
                     severity:
                       description: |-
-                        Severity is the severity the file gate (cigua scan, ci, attest scan)
-                        counts a finding of this id at, in place of the one its scanner gave
-                        it: a profile raises a finding that is below failOn by default, such as
-                        a model file that no scanner read (CG-SC-011), or lowers one it
-                        accepts. failOn still decides what fails. The guard and the scan of a
-                        live endpoint ignore it.
+                        Severity is the severity the file gate (cigua scan, ci, attest scan and
+                        the worker's scan) counts a finding of this id at when it is higher
+                        than the one its scanner gave it: a profile raises a finding that is
+                        below failOn by default, such as a model file that no scanner read
+                        (CG-SC-011). It never lowers one: to accept a finding, write an
+                        action (flag or allow), which the output reports. failOn still decides
+                        what fails. The guard and the scan of a live endpoint ignore it.
                       enum:
                       - info
                       - low

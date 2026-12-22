@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ayege/cigua/core/domain"
@@ -13,7 +14,7 @@ import (
 
 const (
 	// DetectionUnreadFile is the finding for a file of a known model format
-	// that no scanner of the scan read (B673, ADR-0018).
+	// that no scanner of the scan read (ADR-0018).
 	DetectionUnreadFile domain.DetectionID = "CG-SC-011"
 	// UnreadCheck names the listing when it fails, and UnreadSource is the
 	// source of its findings.
@@ -59,12 +60,29 @@ func unreadFinding(loc, format, msg string) domain.Finding {
 // unreadWhy says why no scanner read the file.
 func unreadWhy(u domain.UnreadFile) string {
 	switch {
+	case u.Link && u.Format == "":
+		return "symbolic link to a folder outside the one scanned: the scanners do not follow it, so nothing in it is read"
 	case u.Link:
 		return "it is a symbolic link, which the scanners do not follow"
+	case u.Packed != "":
+		return "it is compressed with " + u.Packed + ", which no scanner opens"
 	case len(u.Kinds) > 0:
-		return "its content is not " + orList(u.Kinds)
+		return "its content is not " + orList(readable(u.Kinds))
 	}
 	return "no scanner of this scan reads this format"
+}
+
+// readable names the kinds of content, as a reader would say them.
+func readable(kinds []string) []string {
+	names := map[string]string{domain.ContentPickle: "a pickle", domain.ContentPickleHeader: "a pickle", domain.ContentArchive: "an archive",
+		domain.ContentNumpy: "a NumPy array", domain.ContentHDF5: "HDF5", domain.ContentGGUF: "GGUF", domain.ContentSafetensors: "safetensors"}
+	var out []string
+	for _, k := range kinds {
+		if n := cmp.Or(names[k], k); !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // orList is "a", "a or b", "a, b or c".

@@ -44,10 +44,12 @@ func TestScanReportsTheFilesNoScannerRead(t *testing.T) {
 		{Rel: "models/face.mlmodel", Format: "Core ML"},
 		{Rel: "w/raw.bin", Format: "PyTorch", Kinds: []string{"pickle", "archive"}},
 		{Rel: "l.tflite", Format: "TensorFlow Lite", Link: true},
+		{Rel: "m.pkl.zst", Format: "Python pickle", Packed: "zstd"},
+		{Rel: "models", Link: true},
 	}}
 	refs := []ports.ScannerRef{{Name: "pickle", Reads: []domain.ReadClaim{{Extensions: []string{".pkl"}}}}, {Name: "agent-config"}}
 	rep, _ := unreadScan(t, u, refs, ports.ScanTarget{Kind: "path", Ref: "/work/repo", Root: "repo"})
-	if len(rep.Findings) != 3 || !rep.Passed {
+	if len(rep.Findings) != 5 || !rep.Passed {
 		t.Fatalf("passed %v, findings %+v", rep.Passed, rep.Findings)
 	}
 	if len(u.Claims) != 1 || u.Claims[0].Extensions[0] != ".pkl" || u.Roots[0] != "/work/repo" {
@@ -56,8 +58,10 @@ func TestScanReportsTheFilesNoScannerRead(t *testing.T) {
 	// The report is in the order of the locations.
 	for i, want := range []struct{ loc, msg string }{
 		{"repo/l.tflite", "TensorFlow Lite file not read: it is a symbolic link, which the scanners do not follow"},
+		{"repo/m.pkl.zst", "Python pickle file not read: it is compressed with zstd, which no scanner opens"},
+		{"repo/models", "symbolic link to a folder outside the one scanned: the scanners do not follow it, so nothing in it is read"},
 		{"repo/models/face.mlmodel", "Core ML file not read: no scanner of this scan reads this format"},
-		{"repo/w/raw.bin", "PyTorch file not read: its content is not pickle or archive"},
+		{"repo/w/raw.bin", "PyTorch file not read: its content is not a pickle or an archive"},
 	} {
 		f := rep.Findings[i]
 		if f.DetectionID != DetectionUnreadFile || f.Severity != domain.SeverityLow || f.Resource.Location != want.loc || f.Message != want.msg {
