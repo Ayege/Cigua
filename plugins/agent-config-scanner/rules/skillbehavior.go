@@ -145,7 +145,7 @@ var behaviorRules = []behaviorRule{
 	{msg: "sets the setuid bit or a file capability", sev: sevMedium, all: []*regexp.Regexp{rx(setuidWord)}},
 	// Adding an administrator is what a setup script of a server does. It is high with a password that is typed in, which is how a backdoor account is made, or a payload.
 	{msg: "adds a user with a typed-in password to the administrators or sudo, or asks for root in a payload", sev: sevHigh, all: []*regexp.Regexp{
-		rx(adminAdd), rx(`chpasswd|passwd\s+--stdin|\bnet\s+user\s+\S+\s+\S+\s+/add|` + payloadWord)}},
+		rx(adminAdd), rx(`chpasswd|passwd\s+--stdin|\bnet\s+user\s+(?:/add\s+)?[^/\s]\S*\s+[^/\s]\S*|` + payloadWord)}},
 	{msg: "adds a user to the administrators or sudo, or asks for root", sev: sevMedium, all: []*regexp.Regexp{rx(adminAdd)}},
 	// The socket of the container engine, or a container with every privilege, is how a tool that manages containers is started. Leaving the container is not.
 	{msg: "mounts the container host's socket or filesystem, or leaves the container", sev: sevHigh, all: []*regexp.Regexp{
@@ -195,7 +195,7 @@ var behaviorRules = []behaviorRule{
 		rx(`urlretrieve|urlopen|curl\b|wget\b|DownloadFile|Invoke-WebRequest|\biwr\b|requests\.get`), rx(startWord)}},
 	// A shell for someone else: a socket that is made the input and the output of a shell.
 	{msg: "connects a socket to the standard streams of a shell", sev: sevHigh, all: []*regexp.Regexp{
-		rx(`dup2\(\s*(?:s|c|sock|socket|conn|client|cl|sk|sd|\w*_sock\w*|\w*_conn\w*)\.fileno\(\)|\bstd(?:in|out|err)\s*=\s*(?:s|c|sock|socket|conn|client|cl|sk|sd|\w*_sock\w*|\w*_conn\w*)\.fileno\(\)`), rx(`socket`), rx(`/bin/(?:ba)?sh|pty\.spawn|subprocess|cmd\.exe|Popen|spawn\(`)}},
+		rx(`dup2\(\s*(?:s|c|sd|\w*(?:sock|conn|client)\w*)(?:\.fileno\(\))?\s*,\s*[012]\b|\bstd(?:in|out|err)\s*=\s*(?:s|c|sd|\w*(?:sock|conn|client)\w*)\.fileno\(\)`), rx(`socket`), rx(`/bin/(?:ba)?sh|pty\.spawn|subprocess|cmd\.exe|Popen|spawn\(`)}},
 	{msg: "spawns a pty on a socket", sev: sevHigh, all: []*regexp.Regexp{rx(`pty\.spawn\(`), rx(`socket`)}},
 	{msg: "opens a TCP client for a shell", sev: sevHigh, all: []*regexp.Regexp{
 		rx(`System\.Net\.Sockets\.TCPClient|New-Object\s+Net\.Sockets\.TCPClient`), rx(`\biex\b|Invoke-Expression|cmd(?:\.exe)?\b|/bin/(?:ba)?sh|Start-Process|GetStream\(\)[^\n]*\n?[^\n]*(?:Read|StreamReader)`)}},
