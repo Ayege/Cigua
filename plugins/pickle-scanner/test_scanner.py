@@ -784,6 +784,25 @@ class AllowlistTest(unittest.TestCase):
             self.assertEqual(self.sev("scipy.optimize._optimize", name), "high", name)
         self.assertEqual(self.sev("scipy.io", "loadmat"), "critical")
 
+    def test_the_bin_mapper_of_scikit_learn_and_two_keras_metrics(self):
+        # Safe files hold them (B681): a class named with an underscore, which the rule for classes does not take,
+        # and metric objects that a Keras callbacks file keeps. They are listed by their whole names.
+        for mod, name in (("sklearn.ensemble._hist_gradient_boosting.binning", "_BinMapper"),
+                          ("tensorflow.python.keras.metrics", "CategoricalAccuracy"), ("tensorflow.python.keras.metrics", "Mean")):
+            self.assertIsNone(self.sev(mod, name), f"{mod}.{name}")
+        # what lies beside them, or has their name elsewhere, is not on the list
+        for mod, name in (("sklearn.ensemble._hist_gradient_boosting.binning", "_map_to_bins"),
+                          ("sklearn.ensemble._hist_gradient_boosting.binning", "_find_binning_thresholds"),
+                          ("sklearn.ensemble._hist_gradient_boosting.binning", "_BinMapper.fit"),
+                          ("sklearn.ensemble._hist_gradient_boosting.binning", "_BinMapper2"),
+                          ("sklearn.ensemble._hist_gradient_boosting.other", "_BinMapper"),
+                          ("sklearn.ensemble._hist_gradient_boosting.binning2", "_BinMapper"),
+                          ("tensorflow.python.keras.metrics", "Metric"), ("tensorflow.python.keras.metrics", "Mean.update_state"),
+                          ("tensorflow.python.keras.metrics", "mean"), ("tensorflow.python.keras.backend", "Mean"),
+                          ("tensorflow.python.keras.metrics_utils", "Mean"), ("tensorflow.python.keras.models", "load_model"),
+                          ("tensorflow.keras.metrics", "Mean"), ("keras.metrics", "Mean"), ("mypkg.metrics", "Mean")):
+            self.assertIn(self.sev(mod, name), ("high", "medium", "critical"), f"{mod}.{name}")
+
     def test_genuine_model_pickles_stay_clean(self):
         for mod, name in (("torch._utils", "_rebuild_tensor_v2"), ("torch._utils", "_rebuild_parameter"), ("torch", "FloatStorage"),
                           ("torch", "LongStorage"), ("torch", "Size"), ("torch.nn.modules.linear", "Linear"),
@@ -4479,6 +4498,79 @@ class EnumMemberTest(unittest.TestCase):
         got = scanner.findings_for("x", ref("builtins", "getattr") + RUNNER + text_op("_unpickle") + b"\x86R" +
                                    text_op("Europe/Paris") + b"\x88\x86R")
         self.assertIn("critical", [f["severity"] for f in got])
+
+
+
+TS_SOURCE = (b"class AttentionMILModel(Module):\n  __parameters__ = []\n  training : bool\n"
+             b"  def forward(self: __torch__.AttentionMILModel, x: Tensor) -> Tensor:\n"
+             b"    _0 = torch.linear(x, CONSTANTS.c0)\n    return _0\n")
+TS_PICKLES = {"m/data.pkl": b"\x80\x02ccollections\nOrderedDict\n)R.", "m/constants.pkl": b"\x80\x02}.", "m/version": b"3\n"}
+
+
+class TorchScriptSourceTest(unittest.TestCase):
+    """torch.jit.save writes the model's code as Python source in code/*.py beside data.pkl and constants.pkl. The
+    source is text that torch.jit.load compiles, and no loader unpickles it, but its first letter, c, is the pickle
+    opcode GLOBAL, so it was read as an import of `lass.X(Module): ...` (B681)."""
+
+    def findings(self, members):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "model.pt"), "wb") as f:
+                f.write(zip_of(members))
+            return scanner.scan(d)
+
+    def severities(self, members):
+        return sorted({f["severity"] for f in self.findings(members) if f["detection_id"] == "CG-SC-001"})
+
+    def archive(self, **more):
+        return {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, **more}
+
+    def test_the_source_of_a_torchscript_archive_is_not_walked_as_a_pickle(self):
+        self.assertEqual(self.severities(self.archive()), [])
+        self.assertEqual(self.severities(self.archive(**{"m/code/__torch__/sub/other.py": TS_SOURCE.replace(b"Module", b"Mod")})), [])
+
+    def test_a_pickle_in_any_other_member_is_still_walked(self):
+        for name in ("m/data.pkl", "m/constants.pkl", "m/code/__torch__/m.py.debug_pkl", "m/code/x.pkl", "m/extra/x.py", "m/code.py"):
+            for evil in (EVIL_P0, EVIL_P4):
+                self.assertIn("critical", self.severities(self.archive(**{name: evil})), name)
+
+    def test_a_pickle_named_as_source_is_still_walked(self):
+        polyglots = (EVIL_P0, EVIL_P4, EVIL_P0 + b"\n" + TS_SOURCE, EVIL_P0[:-1])
+        for evil in polyglots:
+            self.assertIn("critical", self.severities(self.archive(**{"m/code/__torch__/m.py": evil})), evil[:12])
+        self.assertIn("critical", self.severities(self.archive(**{"m/code/x.py": EVIL_P0})))
+
+    def test_text_that_is_not_python_source_is_walked(self):
+        for text in (b"class X(Module):\n  def (:\n", b"class X(Module):\n  x = \x00\n", TS_SOURCE + b" " * (4 << 20)):
+            self.assertIn("high", self.severities(self.archive(**{"m/code/__torch__/m.py": text})), text[:20])
+        for text in (b"class X(Module):\n  s = '\xff'\n", b"class X(" * 2000 + b")" * 2000, b"\x80\x04.", b"\xef\xbb\xbfx = 1\x00"):
+            self.assertFalse(scanner.python_source(text), text[:20])
+        self.assertTrue(scanner.python_source(TS_SOURCE))
+
+    def test_only_a_torchscript_archive_has_source_members(self):
+        for members in ({"m/data.pkl": TS_PICKLES["m/data.pkl"], "m/code/m.py": TS_SOURCE},  # torch.save, no constants.pkl
+                        {"m/constants.pkl": TS_PICKLES["m/constants.pkl"], "m/code/m.py": TS_SOURCE},  # no data.pkl
+                        {**TS_PICKLES, "other/code/m.py": TS_SOURCE},  # another directory than the one with the pickles
+                        {**TS_PICKLES, "m/n/code/m.py": TS_SOURCE},  # code/ is not directly under it
+                        {**TS_PICKLES, "m/Code/m.py": TS_SOURCE},  # torch looks the name up as written
+                        {**TS_PICKLES, "m/code/m.PY": TS_SOURCE},
+                        {**TS_PICKLES, "m/code/../m.py": TS_SOURCE},
+                        {**TS_PICKLES, "m/code//m.py": TS_SOURCE},
+                        {**TS_PICKLES, "m/code/./m.py": TS_SOURCE},
+                        {**TS_PICKLES, "m\\code\\m.py": TS_SOURCE},
+                        {**TS_PICKLES, "/m/code/m.py": TS_SOURCE}):
+            self.assertIn("high", self.severities(members), list(members))
+
+    def test_a_source_member_does_not_vouch_for_the_archive_beside_it(self):
+        members = self.archive(**{"m/data.pkl": EVIL_P0})
+        self.assertIn("critical", self.severities(members))
+        shipped = self.findings(self.archive(**{"m/code/__torch__/m.py": TS_SOURCE, "m/data.pkl": b"\x80\x02cos\nsystem\n."}))
+        self.assertTrue(any(f["severity"] == "critical" for f in shipped))
+
+    def test_the_source_is_skipped_inside_a_nested_archive_too(self):
+        outer = {"inner.pt": zip_of(self.archive()), "readme.txt": b"x"}
+        self.assertEqual(self.severities(outer), [])
+        outer = {"inner.pt": zip_of(self.archive(**{"m/code/__torch__/m.py": EVIL_P0}))}
+        self.assertIn("critical", self.severities(outer))
 
 
 if __name__ == "__main__":

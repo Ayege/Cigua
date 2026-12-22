@@ -175,6 +175,10 @@ SAFE_EXACT = {
     "torchmetrics.utilities.data.dim_zero_cat", "torchmetrics.utilities.data.dim_zero_max",
     "torchmetrics.utilities.data.dim_zero_mean", "torchmetrics.utilities.data.dim_zero_min",
     "torchmetrics.utilities.data.dim_zero_sum", "torchmetrics.metric.jit_distributed_available",
+    # the bin edges of a histogram gradient boosting model (a class with a leading underscore, so no class rule takes it),
+    # and the two metric objects that a Keras callbacks.bin keeps (B681)
+    "sklearn.ensemble._hist_gradient_boosting.binning._BinMapper",
+    "tensorflow.python.keras.metrics.CategoricalAccuracy", "tensorflow.python.keras.metrics.Mean",
 }
 for _b in ("set", "frozenset", "slice", "complex", "bytearray", "range", "dict", "list", "tuple", "bytes",
            "int", "float", "str", "bool", "object", "long", "unicode"):
@@ -3426,6 +3430,33 @@ def could_hold_code(name: str, head: bytes) -> bool:
     return False
 
 
+MAX_SOURCE = 4 << 20  # TorchScript source is kilobytes; a larger member is walked as before
+
+
+def torchscript_sources(names: list[str]) -> set[str]:
+    """The members of a TorchScript archive (torch.jit.save) that are its source: `D/code/**/*.py`, in a directory D
+    that also holds `constants.pkl` and `data.pkl`. Names are taken as written: another case, an empty or `.` or `..`
+    part, a backslash or a leading slash makes a name no source, because torch looks the name up as it is written."""
+    parts = {n: n.split("/") for n in names}
+    roots = {p[0] for p in parts.values() if len(p) == 2 and p[1] == "data.pkl"}
+    roots &= {p[0] for p in parts.values() if len(p) == 2 and p[1] == "constants.pkl"}
+    return {n for n, p in parts.items() if len(p) >= 3 and p[0] in roots and p[1] == "code" and p[-1].endswith(".py")
+            and "\\" not in n and not any(c in ("", ".", "..") for c in p)}
+
+
+def python_source(data: bytes) -> bool:
+    """Whether the bytes are Python source: UTF-8 that Python's parser accepts. Nothing is run. A pickle that calls
+    anything has an opcode, a name and its arguments in a form that is not Python (text after a GLOBAL on lines of its
+    own, a protocol mark, a null byte), and one that is not read as source stays a pickle here."""
+    if len(data) > MAX_SOURCE:
+        return False
+    try:
+        ast.parse(data.decode("utf-8"))
+    except Exception:  # noqa: BLE001 - a syntax error, a null byte, a nesting too deep, no memory: not source
+        return False
+    return True
+
+
 def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: str) -> list[dict]:
     out = []
     legacy = model_ext(name)
@@ -3436,6 +3467,7 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
     if slip is not None:
         out.append(traversal(location, slip, member))
     tensors = raw_tensors([i.filename for i in infos])
+    sources = torchscript_sources([i.filename for i in infos[:MAX_MEMBERS]])
     for info in infos[:MAX_MEMBERS]:
         if info.is_dir():
             continue
@@ -3458,6 +3490,8 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
         except Exception as exc:  # CRC mismatch, bad compression, unsupported method
             out.append(not_scanned(location, f"archive member could not be read ({type(exc).__name__})", inner))
             continue
+        if info.filename in sources and python_source(data):
+            continue  # torch.jit.load compiles it and unpickles none of it
         out += each_check(location, [lambda: scan_bytes(
             location, info.filename, data, legacy or model_ext(info.filename), depth + 1, inner,
             raw=info.filename in tensors)], inner)
