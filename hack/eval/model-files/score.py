@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Runs the scanners of PROTOCOL.md on every file fetch.py kept, each file alone in its directory.
 
-    python3 -I score.py FILES OUT.tsv --cigua BIN [--picklescan CMD] [--modelscan CMD] [--jobs N]
+    python3 -I score.py FILES OUT.tsv --cigua BIN [--cigua-r2 BIN] [--picklescan CMD] [--modelscan CMD] [--jobs N]
+                        [--manifest LIST]
 
 One answer for each tool and file goes to OUT.tsv:
 
@@ -13,6 +14,9 @@ One answer for each tool and file goes to OUT.tsv:
 
 picklescan has two columns: "picklescan" is given the directory, where it looks
 only at the extensions it knows, and "picklescan-file" is given the file itself.
+"cigua-r2" is a second build of Cigua, answered as cigua is (ROUND-3.md: the
+scanner of round 2). The files are those of FILES/manifest.tsv, or of LIST, a
+file in the same layout that names some of them (a batch of round3.py).
 The exit code and the whole output of every run go to OUT.tsv.raw.jsonl.
 """
 
@@ -61,7 +65,7 @@ def modelscan(code: int, out: str, err: str) -> str:
     return "clean" if code == 0 else "not supported"
 
 
-ANSWER = {"cigua": cigua, "picklescan": picklescan, "picklescan-file": picklescan, "modelscan": modelscan}
+ANSWER = {"cigua": cigua, "cigua-r2": cigua, "picklescan": picklescan, "picklescan-file": picklescan, "modelscan": modelscan}
 
 
 def run(tool: str, cmd: list[str], d: str) -> dict:
@@ -79,16 +83,21 @@ def main() -> int:
     ap.add_argument("files")
     ap.add_argument("out")
     ap.add_argument("--cigua", required=True)
+    ap.add_argument("--cigua-r2")
     ap.add_argument("--picklescan")
     ap.add_argument("--modelscan")
     ap.add_argument("--jobs", type=int, default=6)
+    ap.add_argument("--manifest")
     a = ap.parse_args()
+    a.files = os.path.abspath(a.files)  # the tools run in the root directory
     tools = {"cigua": [a.cigua, "scan", "-format", "json"]}
+    if a.cigua_r2:
+        tools["cigua-r2"] = [a.cigua_r2, "scan", "-format", "json"]
     if a.picklescan:
         tools["picklescan"] = tools["picklescan-file"] = [*shlex.split(a.picklescan), "-p"]
     if a.modelscan:
         tools["modelscan"] = [*shlex.split(a.modelscan), "-p"]
-    with open(os.path.join(a.files, "manifest.tsv"), encoding="utf-8") as f:
+    with open(a.manifest or os.path.join(a.files, "manifest.tsv"), encoding="utf-8") as f:
         rows = list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
     jobs = [(t, i) for t in tools for i in range(len(rows))]
 

@@ -1,11 +1,14 @@
-"""Tests of fetch.py, score.py, tables.py, round2.py and hf_status.py on made-up data: nothing is downloaded, no scanner runs."""
+"""Tests of fetch.py, score.py, tables.py, round2.py, round3.py and hf_status.py on made-up data: nothing is downloaded, no scanner runs."""
 
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
+import json
 import os
 import pickle
+import shutil
 import struct
 import sys
 import tarfile
@@ -19,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fetch  # noqa: E402
 import hf_status  # noqa: E402
 import round2  # noqa: E402
+import round3  # noqa: E402
 import score  # noqa: E402
 import tables  # noqa: E402
 
@@ -171,6 +175,25 @@ class Score(unittest.TestCase):
                 (2, "--- Errors ---", "error"), (3, "--- Errors --- \nError 1", "error"), (3, "No issues found!", "not supported")):
             self.assertEqual(score.modelscan(code, text, ""), want, text)
 
+    def test_a_list_of_some_files_and_a_second_cigua(self):
+        true, false = shutil.which("true"), shutil.which("false")
+        with tempfile.TemporaryDirectory() as d:
+            store = fetch.Store(os.path.join(d, "files"))
+            store.keep("pickle", "me/a", "s", "x.pt", b"1")
+            store.keep("pickle", "me/b", "s", "y.pt", b"2")
+            store.close()
+            some = os.path.join(d, "some.tsv")
+            with open(os.path.join(store.out, "manifest.tsv"), encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            with open(some, "w", encoding="utf-8") as f:
+                print(lines[0], lines[2], sep="\n", file=f)
+            out = os.path.join(d, "t.tsv")
+            argv = ["score.py", store.out, out, "--cigua", true, "--cigua-r2", false, "--manifest", some, "--jobs", "1"]
+            with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(score.main(), 0)
+            got = tables.read(out)
+        self.assertEqual([(r["source"], r["cigua"], r["cigua-r2"]) for r in got], [("me/b", "clean", "error")])
+
 
 class Tables(unittest.TestCase):
     def test_headlines(self):
@@ -212,6 +235,10 @@ class Tables(unittest.TestCase):
         self.assertEqual(tables.wilson(0, 0), "0 of 0")
         self.assertAlmostEqual(tables.mcnemar(0, 6), 0.03125)
         self.assertEqual(tables.mcnemar(0, 0), 1.0)
+        self.assertAlmostEqual(tables.fisher(1, 10, 9, 10), 202 / 184756)  # the splits 0, 1, 9 and 10 of 10
+        self.assertAlmostEqual(tables.fisher(5, 5, 0, 5), 2 / 252)
+        self.assertEqual(tables.fisher(0, 10, 0, 10), 1.0)
+        self.assertEqual(tables.fisher(3, 30, 3, 30), 1.0)
 
 
 
@@ -278,6 +305,140 @@ class Round2(unittest.TestCase):
             self.assertIn("HEADLINE. Safe files: 2\n  cigua      flagged 1 of 2", out.getvalue())
             self.assertIn("cigua flagged: b x.pt", out.getvalue())
             self.assertLessEqual({"me/a", "me/b"}, round2.repositories([os.path.join(d, "old.tsv"), os.path.join(d, "list.txt")]))
+
+
+class Round3(unittest.TestCase):
+    @staticmethod
+    def scorer(calls: list):
+        """A score.py that flags every file named bad.pt, and records the files of each batch."""
+        def score(manifest: str, table: str) -> None:
+            rows = tables.read(manifest)
+            calls.append([r["dir"] for r in rows])
+            with open(table, "w", encoding="utf-8") as f:
+                print(*tables.FIELDS, "cigua", "other", sep="\t", file=f)
+                for r in rows:
+                    print(*r.values(), "flagged" if r["path"] == "bad.pt" else "clean", "error", sep="\t", file=f)
+            with open(table + ".raw.jsonl", "w", encoding="utf-8") as f:
+                print(json.dumps({"dirs": [r["dir"] for r in rows]}), file=f)
+        return score
+
+    def test_batches_are_scored_pruned_and_go_on_after_a_stop(self):
+        calls, free = [], [1 << 40]
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.object(round3.shutil, "disk_usage", lambda p: mock.Mock(free=free[0])):
+            out = os.path.join(d, "out")
+            store = round3.Batches(out, self.scorer(calls), limit=10, free=100)
+            store.keep("pickle", "me/a", "s", "x.pt", b"123456")
+            store.keep("pickle", "me/a", "s", "bad.pt", b"12345")  # 11 bytes on disk: the first batch
+            self.assertEqual(sorted(os.listdir(os.path.join(out, "pickle"))), ["00001"])
+            free[0] = 99
+            with self.assertRaises(SystemExit):
+                store.keep("template", "me/t", "s", "chat_template.jinja", b"{{ x }}" + b" " * 10)  # a batch, then the stop
+            os.makedirs(os.path.join(out, "pickle", "00003"))  # fetched after the stop, never scored
+            free[0] = 1 << 40
+            store = round3.Batches(out, self.scorer(calls), resume=True, limit=10, free=100)
+            self.assertEqual((store.batches, store.done, store.on_disk), (2, 3, 5))
+            self.assertFalse(os.path.exists(os.path.join(out, "pickle", "00003")))
+            store.keep("pickle", "me/c", "s", "y.pt", b"1")
+            store.close()
+            self.assertEqual(calls, [["00000", "00001"], ["00002"], ["00003"]])
+            self.assertEqual(sorted(os.listdir(os.path.join(out, "pickle"))), ["00001"])
+            self.assertFalse(os.listdir(os.path.join(out, "template")))
+            got = tables.read(os.path.join(out, "round3.tsv"))
+            self.assertEqual([(r["dir"], r["cigua"]) for r in got], [("00000", "clean"), ("00001", "flagged"), ("00002", "clean"), ("00003", "clean")])
+            self.assertEqual(len(tables.read(os.path.join(out, "manifest.tsv"))), 4)
+            with open(os.path.join(out, "templates.sha256"), encoding="utf-8") as f:
+                self.assertEqual(f.read().split(), [round2.digest("{{ x }}")])
+            with open(os.path.join(out, "round3.tsv.raw.jsonl"), encoding="utf-8") as f:
+                self.assertEqual(len(f.read().splitlines()), 3)
+
+    def test_a_run_takes_its_ranks_and_goes_on_where_it_stopped(self):
+        def model(i, *files):
+            return {"id": i, "sha": "s", "siblings": [{"rfilename": f} for f in files]}
+        listings = {"": [model("first", "x.pt", "chat_template.jinja"), model("used", "x.pt"), model("a", "x.pt", "bad.pt"),
+                         model("b", "x.pt", "chat_template.jinja")],
+                    "&filter=gguf": [model("g0", "m.gguf"), model("g1", "m.gguf")]}
+        body = {"a": b"12345678", "b": b"1"}
+        asked, calls, free = [], [], [1 << 40]
+
+        def request(url, *args, timeout=0):
+            asked.append(url)
+            repo, name = url.split("/")[3], url.rsplit("/", 1)[1]
+            if name.endswith(".gguf"):
+                return 0, gguf("<", ("tokenizer.chat_template", text_value("<", "{{ %s }}" % repo)))
+            return 0, b"{{ b }}" if name.endswith(".jinja") else body[repo] + name.encode()
+
+        def score(manifest, table):
+            self.scorer(calls)(manifest, table)
+            free[0] = 1  # the disk fills while the first batch is scored
+
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.object(round3.shutil, "disk_usage", lambda p: mock.Mock(free=free[0])), \
+                mock.patch.object(fetch, "listing", lambda pages, query="": iter(listings[query])), \
+                mock.patch.object(fetch, "request", request), \
+                mock.patch.multiple(round3, START=1, GGUF_START=1, BATCH=10, FREE=100):
+            seen, used = os.path.join(d, "seen"), os.path.join(d, "used.txt")
+            with open(seen, "w", encoding="utf-8") as f:
+                f.write("")
+            with open(used, "w", encoding="utf-8") as f:
+                f.write("me/used\nused\n")
+            out = os.path.join(d, "out")
+            with self.assertRaises(SystemExit):
+                round3.run(out, seen, [used], score)
+            with open(os.path.join(out, "jobs.json"), encoding="utf-8") as f:
+                jobs, ggufs = json.load(f)
+            self.assertEqual([(j[1], j[3]) for j in jobs], [("a", "bad.pt"), ("a", "x.pt"), ("b", "chat_template.jinja"), ("b", "x.pt")])
+            self.assertEqual([(j[1], j[3]) for j in ggufs], [("g1", "m.gguf")])
+            free[0], first = 1 << 40, len(asked)
+            round3.run(out, seen, [], self.scorer(calls), resume=True)
+            again = asked[first:]
+            got = tables.read(os.path.join(out, "round3.tsv"))
+        self.assertEqual(calls[0], ["00000"], "14 bytes fill a batch of 10")
+        self.assertNotIn(asked[0], again, "a file scored before the stop is not fetched again")
+        self.assertEqual([(r["source"], r["path"]) for r in got],
+                         [("a", "bad.pt"), ("a", "x.pt"), ("b", "chat_template.jinja"), ("b", "x.pt"), ("g1", "m.gguf")])
+
+    def test_known_gguf_takes_the_bytes_that_were_scored_only(self):
+        same = gguf("<", ("tokenizer.chat_template", text_value("<", "{{ same }}"))) + bytes(10)
+        other = gguf("<", ("tokenizer.chat_template", text_value("<", "{{ other }}")))
+        head = "group dir source revision path bytes sha256".split()
+        rows = [("gguf", "0", "me/same", "r", "m.gguf", "1", hashlib.sha256(same).hexdigest()),
+                ("gguf", "1", "me/other", "r", "m.gguf", "1", "0" * 64), ("pickle", "2", "me/p", "r", "x.pt", "1", "1" * 64)]
+        answers = {"same": same, "other": other}
+        with tempfile.TemporaryDirectory() as d:
+            table = os.path.join(d, "t.tsv")
+            with open(table, "w", encoding="utf-8") as f:
+                f.write("\n".join("\t".join(r) for r in (head, *rows)) + "\n")
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(fetch, "request", lambda url, *a, **k: (0, answers[url.split("/")[4]])), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                round3.known_gguf(table)
+        self.assertEqual(out.getvalue().split(), [round2.digest("{{ same }}")])
+        self.assertIn("1 of 2 GGUF files", err.getvalue())
+        self.assertIn("me/other m.gguf", err.getvalue())
+
+    def test_tables_against_an_earlier_round(self):
+        head = "group dir source revision path bytes sha256 named pickle cigua other".split()
+        then = [("pickle", "0", "a", "s", "x.pt", "1", "a" * 64, "", "yes", "flagged", "clean"),
+                ("pickle", "1", "b", "s", "x.pt", "1", "b" * 64, "", "yes", "flagged", "clean"),
+                ("template", "2", "c", "s", "t.jinja", "1", "c" * 64, "", "no", "clean", "clean")]
+        now = [("pickle", "0", "d", "s", "x.pt", "1", "d" * 64, "", "yes", "clean", "clean"),
+               ("pickle", "1", "e", "s", "x.pt", "1", "a" * 64, "", "yes", "flagged", "clean"),
+               ("gguf", "2", "f", "s", "m.gguf", "1", "f" * 64, "", "no", "flagged", "clean")]
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for name, rows in (("then.tsv", then), ("now.tsv", now)):
+                paths.append(os.path.join(d, name))
+                with open(paths[-1], "w", encoding="utf-8") as f:
+                    f.write("\n".join("\t".join(r) for r in (head, *rows)) + "\n")
+            out = io.StringIO()
+            with mock.patch.object(sys, "argv", ["round3.py", "tables", paths[1], paths[0], "--against", paths[0]]), \
+                    contextlib.redirect_stdout(out):
+                self.assertEqual(round3.main(), 0)
+        text = out.getvalue().split("Against the earlier round")[1]
+        self.assertIn("All files: cigua 2 of 3 then, 1 of 2 now, p = 1.0000", text)
+        self.assertIn("Those that hold a pickle: cigua 2 of 2 then, 0 of 1 now", text)
+        self.assertIn("Those that hold a chat template: other 0 of 1 then, 0 of 1 now", text)
 
 
 class HFStatus(unittest.TestCase):
