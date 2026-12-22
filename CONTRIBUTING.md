@@ -81,6 +81,7 @@ make unicode-check   # the normalizer's Unicode tables match the pinned Unicode 
 make proto           # regenerate gRPC stubs (buf)
 make proto-breaking  # buf breaking against the base branch
 make plugin-images   # build the modelscan and picklescan plugin images (Docker)
+make plugin-deps     # regenerate the hash-locked requirements.txt of the garak, modelscan and picklescan images from their requirements.in (uv)
 make vuln            # govulncheck on the shipped binaries
 make build-fips      # FIPS 140-3 build; make test-fips and make test-fips-only run the tests with fips140=on and fips140=only
 ```

@@ -1,0 +1,9 @@
+# OSV-Scanner and OpenSSF Scorecard read this file (next to the lockfile).
+# Pillow 13.0.0 is the newest release and the advisory lists no fixed one.
+# The flaw is in ImageMath divide and modulo; the extractor never imports
+# ImageMath (it opens, converts and hands pixels to Tesseract).
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+effectiveUntil = 2027-03-22
+reason = "No Pillow release has the fix (13.0.0 is newest); the extractor never calls ImageMath, where the flaw is."
