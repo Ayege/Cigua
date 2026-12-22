@@ -22,7 +22,8 @@ What goes in, and what stays out:
 * Keras: only the modules of RELEASES that hold what is pickled (`keras.src.legacy.preprocessing`, `keras.src.metrics`,
   `keras.src.callbacks`). Layers, models, saving and serialization code (`from_config` and `deserialize_keras_object`
   import a module by name) are not in the list.
-* A class whose constructor takes code, a module name, an import path or a function (a parameter of one of CODE_PARAMS),
+* A class whose constructor takes code, a module name, an import path or a function (a parameter of one of CODE_PARAMS,
+  except `score_func` of the seven feature selectors, ALLOWED_PARAMS),
   or whose own `__reduce__`, `__setstate__` or `__new__` calls what imports or runs by name (HOOK_CALLS), or that
   EXCLUDED names after its source was read, stays out. Every exclusion has its reason in the output.
 * The test, example and vendored modules of a package are not read (SKIP_MODULES), nor `sklearn.datasets`, which the
@@ -77,6 +78,15 @@ HOOK_NAMES = {"eval", "exec", "compile", "__import__", "import_module", "importl
               "locals", "pickle", "loads", "load", "subprocess", "system", "popen", "open", "run_path", "run_module"}
 HOOKS = ("__reduce__", "__reduce_ex__", "__setstate__", "__new__", "__getnewargs__", "__getnewargs_ex__")
 MAX_DEPTH = 3  # classes inside classes
+
+# Classes that take a function parameter of CODE_PARAMS and are kept for it: the feature selectors store `score_func` in
+# `__init__`, and loading a pickle never runs `__init__` (BUILD restores the state), so what the state names is judged by its
+# own name (the score functions of FUNCTIONS pass, any other global is reported). Only the parameters named here, and a class
+# with another code parameter, a hook that runs things or an `EXCLUDED` entry is still left out.
+_SELECTION = "sklearn.feature_selection._univariate_selection."
+ALLOWED_PARAMS: "dict[str, tuple[tuple[str, ...], str]]" = {
+    _SELECTION + name: (("score_func",), "its __init__ only stores the score function; the state's global is judged by its own name")
+    for name in ("SelectKBest", "SelectPercentile", "SelectFpr", "SelectFdr", "SelectFwe", "GenericUnivariateSelect", "_BaseFilter")}
 
 # Classes left out after their source was read, with the reason. Filled by reading the output of `build --dump`.
 EXCLUDED: "dict[str, str]" = {}
@@ -225,7 +235,8 @@ def judge(package: str, rec: dict) -> str:
         return EXCLUDED[full]
     if rec["kind"] == "helper":
         return "" if rec["class_module"] == module else f"names no class of its module ({rec['of']})"
-    bad = sorted(p for p in rec["params"] if p in CODE_PARAMS or p.startswith(CODE_PREFIXES))
+    allowed = ALLOWED_PARAMS.get(full, ((), ""))[0]
+    bad = sorted(p for p in rec["params"] if (p in CODE_PARAMS or p.startswith(CODE_PREFIXES)) and p not in allowed)
     if bad:
         return "constructor takes " + ", ".join(bad)
     for hook, found in rec["hooks"].items():

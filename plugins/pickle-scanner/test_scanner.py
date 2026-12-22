@@ -4961,8 +4961,6 @@ class SafeClassListTest(unittest.TestCase):
     def test_a_class_that_takes_a_function_or_code_stays_reported(self):
         for module, name in (("sklearn.preprocessing._function_transformer", "FunctionTransformer"),
                              ("sklearn.compose._target", "TransformedTargetRegressor"),
-                             ("sklearn.feature_selection._univariate_selection", "SelectKBest"),
-                             ("sklearn.feature_selection._univariate_selection", "GenericUnivariateSelect"),
                              ("sklearn.metrics._scorer", "_BaseScorer"), ("sklearn.utils.parallel", "_FuncWrapper"),
                              ("sklearn.utils._available_if", "_AvailableIfDescriptor"),
                              ("keras.src.callbacks.lambda_callback", "LambdaCallback"),
@@ -5277,6 +5275,142 @@ class SafeFunctionListTest(unittest.TestCase):
                 open(os.path.join(d, sub, "__init__.py"), "wb").close()
             open(os.path.join(d, "sklearn", "neighbors", "_kd_tree.py"), "wb").write(b"import os")
             open(os.path.join(d, "m.pkl"), "wb").write(data)
+            got = [f for f in scanner.scan(d) if f["severity"] in ("high", "critical")]
+        self.assertTrue(got)
+        self.assertIn("shipped", got[0]["message"])
+
+
+# Pickles of scikit-learn 1.3.2 (protocol 2, tiny data, never loaded here): a fitted pipeline with SelectKBest(f_classif), a
+# GenericUnivariateSelect and a SelectFpr
+REAL_SELECT_PIPELINE_B64 = (
+    "gAJjc2tsZWFybi5waXBlbGluZQpQaXBlbGluZQpxACmBcQF9cQIoWAUAAABzdGVwc3EDXXEEKFgOAAAAc3RhbmRhcmRzY2FsZXJx"
+    "BWNza2xlYXJuLnByZXByb2Nlc3NpbmcuX2RhdGEKU3RhbmRhcmRTY2FsZXIKcQYpgXEHfXEIKFgJAAAAd2l0aF9tZWFucQmIWAgA"
+    "AAB3aXRoX3N0ZHEKiFgEAAAAY29weXELiFgOAAAAbl9mZWF0dXJlc19pbl9xDEsDWA8AAABuX3NhbXBsZXNfc2Vlbl9xDWNudW1w"
+    "eS5jb3JlLm11bHRpYXJyYXkKc2NhbGFyCnEOY251bXB5CmR0eXBlCnEPWAIAAABpOHEQiYiHcRFScRIoSwNYAQAAADxxE05OTkr/"
+    "////Sv////9LAHRxFGJjX2NvZGVjcwplbmNvZGUKcRVYCAAAAAgAAAAAAAAAcRZYBgAAAGxhdGluMXEXhnEYUnEZhnEaUnEbWAUA"
+    "AABtZWFuX3EcY251bXB5LmNvcmUubXVsdGlhcnJheQpfcmVjb25zdHJ1Y3QKcR1jbnVtcHkKbmRhcnJheQpxHksAhXEfaBVYAQAA"
+    "AGJxIGgXhnEhUnEih3EjUnEkKEsBSwOFcSVoD1gCAAAAZjhxJomIh3EnUnEoKEsDaBNOTk5K/////0r/////SwB0cSliiWgVWCIA"
+    "AAAlSBlswr/ClsOgP8KKPndSCmbDpD9ywpPCuAzCt8Kdw6U/cSpoF4ZxK1JxLHRxLWJYBAAAAHZhcl9xLmgdaB5LAIVxL2gih3Ew"
+    "UnExKEsBSwOFcTJoKIloFVgjAAAAw5dfw6/DocK7HMKnPyXDpD51wqMOwrY/wrNHwrhFSlHCsz9xM2gXhnE0UnE1dHE2YlgGAAAA"
+    "c2NhbGVfcTdoHWgeSwCFcThoIodxOVJxOihLAUsDhXE7aCiJaBVYIQAAACUyFBgIMsOLP8OvGsOCOznDicOSP8OuXzUMwqjClMOR"
+    "P3E8aBeGcT1ScT50cT9iWBAAAABfc2tsZWFybl92ZXJzaW9ucUBYBQAAADEuMy4ycUF1YoZxQlgLAAAAc2VsZWN0a2Jlc3RxQ2Nz"
+    "a2xlYXJuLmZlYXR1cmVfc2VsZWN0aW9uLl91bml2YXJpYXRlX3NlbGVjdGlvbgpTZWxlY3RLQmVzdApxRCmBcUV9cUYoWAoAAABz"
+    "Y29yZV9mdW5jcUdjc2tsZWFybi5mZWF0dXJlX3NlbGVjdGlvbi5fdW5pdmFyaWF0ZV9zZWxlY3Rpb24KZl9jbGFzc2lmCnFIWAEA"
+    "AABrcUlLAmgMSwNYBwAAAHNjb3Jlc19xSmgdaB5LAIVxS2gih3FMUnFNKEsBSwOFcU5oKIloFVglAAAAwppAwpQGQsKow6M/K8O9"
+    "woM4w4PDihpAwpA+woTCsirDp8KiP3FPaBeGcVBScVF0cVJiWAgAAABwdmFsdWVzX3FTaB1oHksAhXFUaCKHcVVScVYoSwFLA4Vx"
+    "V2goiWgVWCUAAADCgGxvwpbCjcKhw50/ZcOVw4zDmsOiJ8KlP8K4D2RKwrFTw6s/cVhoF4ZxWVJxWnRxW2JoQGhBdWKGcVxYEgAA"
+    "AGxvZ2lzdGljcmVncmVzc2lvbnFdY3NrbGVhcm4ubGluZWFyX21vZGVsLl9sb2dpc3RpYwpMb2dpc3RpY1JlZ3Jlc3Npb24KcV4p"
+    "gXFffXFgKFgHAAAAcGVuYWx0eXFhWAIAAABsMnFiWAQAAABkdWFscWOJWAMAAAB0b2xxZEc/Gjbi6xxDLVgBAAAAQ3FlRz/wAAAA"
+    "AAAAWA0AAABmaXRfaW50ZXJjZXB0cWaIWBEAAABpbnRlcmNlcHRfc2NhbGluZ3FnSwFYDAAAAGNsYXNzX3dlaWdodHFoTlgMAAAA"
+    "cmFuZG9tX3N0YXRlcWlOWAYAAABzb2x2ZXJxalgFAAAAbGJmZ3Nxa1gIAAAAbWF4X2l0ZXJxbEtkWAsAAABtdWx0aV9jbGFzc3Ft"
+    "WAQAAABhdXRvcW5YBwAAAHZlcmJvc2Vxb0sAWAoAAAB3YXJtX3N0YXJ0cXCJWAYAAABuX2pvYnNxcU5YCAAAAGwxX3JhdGlvcXJO"
+    "aAxLAlgIAAAAY2xhc3Nlc19xc2gdaB5LAIVxdGgih3F1UnF2KEsBSwKFcXdoEoloFVgQAAAAAAAAAAAAAAABAAAAAAAAAHF4aBeG"
+    "cXlScXp0cXtiWAcAAABuX2l0ZXJfcXxoHWgeSwCFcX1oIodxflJxfyhLAUsBhXGAaA9YAgAAAGk0cYGJiIdxglJxgyhLA2gTTk5O"
+    "Sv////9K/////0sAdHGEYoloFVgEAAAABgAAAHGFaBeGcYZScYd0cYhiWAUAAABjb2VmX3GJaB1oHksAhXGKaCKHcYtScYwoSwFL"
+    "AUsChnGNaCiJaBVYGgAAAMK3FD8YWBbDj8K/w7/DrMOxQsK2wrrDscK/cY5oF4Zxj1JxkHRxkWJYCgAAAGludGVyY2VwdF9xkmgd"
+    "aB5LAIVxk2gih3GUUnGVKEsBSwGFcZZoKIloFVgLAAAATA8IwrrDsDTDgD9xl2gXhnGYUnGZdHGaYmhAaEF1YoZxm2VYBgAAAG1l"
+    "bW9yeXGcTmhviWhAaEF1Yi4="
+)
+REAL_SELECT_GENERIC_B64 = (
+    "gAJjc2tsZWFybi5mZWF0dXJlX3NlbGVjdGlvbi5fdW5pdmFyaWF0ZV9zZWxlY3Rpb24KR2VuZXJpY1VuaXZhcmlhdGVTZWxlY3QK"
+    "cQApgXEBfXECKFgKAAAAc2NvcmVfZnVuY3EDY3NrbGVhcm4uZmVhdHVyZV9zZWxlY3Rpb24uX3VuaXZhcmlhdGVfc2VsZWN0aW9u"
+    "CmZfY2xhc3NpZgpxBFgEAAAAbW9kZXEFWAYAAABrX2Jlc3RxBlgFAAAAcGFyYW1xB0sCWA4AAABuX2ZlYXR1cmVzX2luX3EISwNY"
+    "BwAAAHNjb3Jlc19xCWNudW1weS5jb3JlLm11bHRpYXJyYXkKX3JlY29uc3RydWN0CnEKY251bXB5Cm5kYXJyYXkKcQtLAIVxDGNf"
+    "Y29kZWNzCmVuY29kZQpxDVgBAAAAYnEOWAYAAABsYXRpbjFxD4ZxEFJxEYdxElJxEyhLAUsDhXEUY251bXB5CmR0eXBlCnEVWAIA"
+    "AABmOHEWiYiHcRdScRgoSwNYAQAAADxxGU5OTkr/////Sv////9LAHRxGmKJaA1YJAAAADhAwpQGQsKow6M/IcO9woM4w4PDihpA"
+    "wqk/woTCsirDp8KiP3EbaA+GcRxScR10cR5iWAgAAABwdmFsdWVzX3EfaApoC0sAhXEgaBGHcSFScSIoSwFLA4VxI2gYiWgNWCUA"
+    "AADDgmxvwpbCjcKhw50/dsOVw4zDmsOiJ8KlP8KVD2RKwrFTw6s/cSRoD4ZxJVJxJnRxJ2JYEAAAAF9za2xlYXJuX3ZlcnNpb25x"
+    "KFgFAAAAMS4zLjJxKXViLg=="
+)
+REAL_SELECT_FPR_B64 = (
+    "gAJjc2tsZWFybi5mZWF0dXJlX3NlbGVjdGlvbi5fdW5pdmFyaWF0ZV9zZWxlY3Rpb24KU2VsZWN0RnByCnEAKYFxAX1xAihYCgAA"
+    "AHNjb3JlX2Z1bmNxA2Nza2xlYXJuLmZlYXR1cmVfc2VsZWN0aW9uLl91bml2YXJpYXRlX3NlbGVjdGlvbgpmX2NsYXNzaWYKcQRY"
+    "BQAAAGFscGhhcQVHP6mZmZmZmZpYDgAAAG5fZmVhdHVyZXNfaW5fcQZLA1gHAAAAc2NvcmVzX3EHY251bXB5LmNvcmUubXVsdGlh"
+    "cnJheQpfcmVjb25zdHJ1Y3QKcQhjbnVtcHkKbmRhcnJheQpxCUsAhXEKY19jb2RlY3MKZW5jb2RlCnELWAEAAABicQxYBgAAAGxh"
+    "dGluMXENhnEOUnEPh3EQUnERKEsBSwOFcRJjbnVtcHkKZHR5cGUKcRNYAgAAAGY4cRSJiIdxFVJxFihLA1gBAAAAPHEXTk5OSv//"
+    "//9K/////0sAdHEYYoloC1gkAAAAOEDClAZCwqjDoz8hw73CgzjDg8OKGkDCqT/ChMKyKsOnwqI/cRloDYZxGlJxG3RxHGJYCAAA"
+    "AHB2YWx1ZXNfcR1oCGgJSwCFcR5oD4dxH1JxIChLAUsDhXEhaBaJaAtYJQAAAMOCbG/ClsKNwqHDnT92w5XDjMOaw6InwqU/wpUP"
+    "ZErCsVPDqz9xImgNhnEjUnEkdHElYlgQAAAAX3NrbGVhcm5fdmVyc2lvbnEmWAUAAAAxLjMuMnEndWIu"
+)
+
+
+class SelectorClassTest(unittest.TestCase):
+    """The feature selectors (SelectKBest and the others of sklearn.feature_selection._univariate_selection) take a score
+    function, which their __init__ stores and loading never runs; what the state's score_func names is judged by its own
+    name, so the classes are on the safe list for that one parameter (B689)."""
+
+    SCORE = b"csklearn.feature_selection._univariate_selection\nf_classif\n"
+    SELECTORS = ("SelectKBest", "SelectPercentile", "SelectFpr", "SelectFdr", "SelectFwe", "GenericUnivariateSelect", "_BaseFilter")
+    MODULE = "sklearn.feature_selection._univariate_selection"
+
+    def gate(self, data):
+        return [f["severity"] for f in scanner.findings_for("x", data) if f["severity"] in ("high", "critical")]
+
+    def real(self):
+        return {"pipeline": base64.b64decode(REAL_SELECT_PIPELINE_B64), "generic": base64.b64decode(REAL_SELECT_GENERIC_B64),
+                "fpr": base64.b64decode(REAL_SELECT_FPR_B64)}
+
+    def test_real_pickles_with_a_selector_pass(self):
+        for name, data in self.real().items():
+            self.assertIn(self.SCORE, data, name)
+            self.assertEqual(self.gate(data), [], name)
+
+    def test_the_seven_classes_are_on_the_list(self):
+        for name in self.SELECTORS:
+            self.assertTrue(scanner.is_safe(self.MODULE, name), name)
+            self.assertEqual(self.gate(called(self.MODULE, name)), [], name)
+
+    def test_the_classes_with_a_function_parameter_that_are_left_are_reported(self):
+        for module, name in (("sklearn.preprocessing._function_transformer", "FunctionTransformer"),
+                             ("sklearn.compose._target", "TransformedTargetRegressor"),
+                             ("sklearn.metrics._scorer", "_BaseScorer"), ("sklearn.metrics._scorer", "_Scorer"),
+                             ("sklearn.metrics._scorer", "_PredictScorer"), ("sklearn.utils._available_if", "_AvailableIfDescriptor"),
+                             ("keras.src.callbacks.lambda_callback", "LambdaCallback"),
+                             ("keras.src.callbacks.learning_rate_scheduler", "LearningRateScheduler"),
+                             ("keras.src.metrics.reduction_metrics", "MeanMetricWrapper")):
+            self.assertFalse(scanner.is_safe(module, name), (module, name))
+            self.assertTrue(self.gate(called(module, name)), (module, name))
+        for module, name in ((self.MODULE, "SelectKBestX"), (self.MODULE, "selectkbest"), (self.MODULE, "_BaseFilterX"),
+                             (self.MODULE, "SelectKBest.fit"), (self.MODULE, "SelectKBest.__init__"),
+                             ("sklearn.feature_selection", "SelectKBest"), (self.MODULE + "x", "SelectKBest")):
+            self.assertFalse(scanner.is_safe(module, name), (module, name))
+
+    def test_a_score_func_that_is_not_on_the_list_is_judged_by_its_own_name(self):
+        for name, data in self.real().items():
+            for module, attr, want in (("os", "system", "critical"), ("builtins", "eval", "critical"), ("subprocess", "Popen", "critical"),
+                                       ("sklearn.utils.validation", "check_array", "high"), ("mypkg.scoring", "my_score", "high"),
+                                       ("numpy", "load", "critical"), (self.MODULE, "f_oneway", "high")):
+                swapped = data.replace(self.SCORE, f"c{module}\n{attr}\n".encode())
+                self.assertNotEqual(swapped, data)
+                self.assertIn(want, self.gate(swapped), (name, module, attr))
+
+    def test_a_score_func_that_is_an_object_the_pickle_builds_is_judged_by_that_object(self):
+        data = self.real()["generic"]
+        partial = b"cfunctools\npartial\n" + self.SCORE + b"\x85R"
+        self.assertIn("high", self.gate(data.replace(self.SCORE, partial)))
+        # a call of the listed function itself, with or without arguments
+        for call in (self.SCORE + b")R", self.SCORE + b"X\x01\x00\x00\x00x\x85R"):
+            self.assertIn("high", self.gate(data.replace(self.SCORE, call)), call)
+        # an instance of a class of an unknown package earns what it earns alone: medium, below the gate, with no text
+        net = b"cmypkg.model\nNet\n)\x81"
+        alone = [f["severity"] for f in scanner.findings_for("x", b"\x80\x02" + net + b".") if f["severity"] != "info"]
+        inside = [f["severity"] for f in scanner.findings_for("x", data.replace(self.SCORE, net)) if f["severity"] != "info"]
+        self.assertEqual(alone, ["medium"])
+        self.assertEqual(inside, alone)
+        # and with text that could be a command, high
+        cmd = b"cmypkg.model\nNet\nX\x14\x00\x00\x00echo harmless marker\x85R"
+        self.assertIn("high", self.gate(data.replace(self.SCORE, cmd)))
+
+    def test_a_selector_beside_a_shipped_module_is_high(self):
+        data = self.real()["pipeline"]
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "sklearn", "feature_selection"))
+            for sub in ("sklearn", os.path.join("sklearn", "feature_selection")):
+                open(os.path.join(d, sub, "__init__.py"), "wb").close()
+            with open(os.path.join(d, "sklearn", "feature_selection", "_univariate_selection.py"), "wb") as f:
+                f.write(b"import os")
+            with open(os.path.join(d, "m.pkl"), "wb") as f:
+                f.write(data)
             got = [f for f in scanner.scan(d) if f["severity"] in ("high", "critical")]
         self.assertTrue(got)
         self.assertIn("shipped", got[0]["message"])

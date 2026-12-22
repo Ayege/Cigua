@@ -39,6 +39,20 @@ class JudgeTest(unittest.TestCase):
                       "on_epoch_end", "on_batch_begin"):
             self.assertIn("constructor takes", generate.judge("sklearn", cls("sklearn.m", "C", ["a", param])), param)
 
+    def test_the_feature_selectors_are_kept_for_score_func_alone(self):
+        sel = "sklearn.feature_selection._univariate_selection"
+        for name in ("SelectKBest", "SelectPercentile", "SelectFpr", "SelectFdr", "SelectFwe", "GenericUnivariateSelect", "_BaseFilter"):
+            self.assertEqual(generate.judge("sklearn", cls(sel, name, ["score_func", "k"])), "", name)
+            # another code parameter, or a hook that runs things, still leaves it out
+            self.assertIn("func", generate.judge("sklearn", cls(sel, name, ["score_func", "func"])), name)
+            self.assertIn("eval", generate.judge("sklearn", cls(sel, name, ["score_func"], {"__setstate__": hook("def f(self, s):\n    eval(s)")})), name)
+        # the same parameter of any other class, or of a class of the same name elsewhere, is not allowed
+        for module, name in (("sklearn.other", "SelectKBest"), (sel, "SelectKBestX"), (sel, "FunctionTransformer"), (sel, "_Scorer")):
+            self.assertIn("score_func", generate.judge("sklearn", cls(module, name, ["score_func"])), (module, name))
+        self.assertIn("func", generate.judge("sklearn", cls("sklearn.preprocessing._function_transformer", "FunctionTransformer", ["func"])))
+        self.assertTrue(all(params == ("score_func",) for params, _ in generate.ALLOWED_PARAMS.values()))
+        self.assertEqual(len(generate.ALLOWED_PARAMS), 7)
+
     def test_a_hook_that_imports_or_runs_by_name_is_left_out(self):
         for src in ("def __setstate__(self, s):\n    getattr(self, s['n'])()\n",
                     "def __reduce__(self):\n    return (eval, (self.code,))\n",

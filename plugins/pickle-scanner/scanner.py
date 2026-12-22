@@ -184,7 +184,7 @@ SAFE_EXACT = {
 # Classes of scikit-learn and Keras by the module and name a pickle gives them, read with `inspect` from
 #   scikit-learn 1.3.2, 1.4.2, 1.5.2, 1.6.1, 1.7.2, 1.8.0, 1.9.1, 1.10.0
 #   keras 3.5.0, 3.8.0, 3.10.0, 3.12.4, 3.14.1, 3.16.0
-# 827 names, SHA-256 of the names one to a line, sorted: c2a1ec3664a94503a4e5804a2d24db42082ec7e372819cae68d50a756db76958
+# 834 names, SHA-256 of the names one to a line, sorted: 3cb2c49204cb91caaf0f506bee105f3f265d7ba545dcd83cea8e6329f28c4ed0
 SAFE_CLASSES = frozenset("""
     _loss.CyAbsoluteError
     _loss.CyExponentialLoss
@@ -509,6 +509,13 @@ SAFE_CLASSES = frozenset("""
     sklearn.feature_selection._rfe.RFE
     sklearn.feature_selection._rfe.RFECV
     sklearn.feature_selection._sequential.SequentialFeatureSelector
+    sklearn.feature_selection._univariate_selection.GenericUnivariateSelect
+    sklearn.feature_selection._univariate_selection.SelectFdr
+    sklearn.feature_selection._univariate_selection.SelectFpr
+    sklearn.feature_selection._univariate_selection.SelectFwe
+    sklearn.feature_selection._univariate_selection.SelectKBest
+    sklearn.feature_selection._univariate_selection.SelectPercentile
+    sklearn.feature_selection._univariate_selection._BaseFilter
     sklearn.feature_selection._variance_threshold.VarianceThreshold
     sklearn.frozen._frozen.FrozenEstimator
     sklearn.gaussian_process._gpc.GaussianProcessClassifier

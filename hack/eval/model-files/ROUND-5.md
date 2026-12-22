@@ -69,8 +69,12 @@ generated list's own record:
   as a value, and the `newObj` of the trees and distance metrics). It is judged like (b1): the fix holds when **none** of
   the joblib files, and no other pickle, is flagged for one of those names or for a call of `newObj` with a class. A
   function the block does not hold (a user's `numpy.median`, scipy's `BSpline`) is read and reported as the exclusion's
-  cost, like a name of (b2). The classes with a function parameter stay excluded (`SelectKBest` and the other selectors,
-  `FunctionTransformer`, `TransformedTargetRegressor`, the scorers): the report counts the files that fail only on one.
+  cost, like a name of (b2). The seven feature selectors (`SelectKBest`, `SelectPercentile`, `SelectFpr`, `SelectFdr`,
+  `SelectFwe`, `GenericUnivariateSelect`, `_BaseFilter`) were admitted for `score_func` alone on 2026-12-22, still before
+  any file was fetched, so a file flagged for one of them or for a function of the second block is a failure of the fix. The
+  classes that stay excluded (`FunctionTransformer`, `TransformedTargetRegressor`, the scorers, Keras `LambdaCallback`,
+  `LearningRateScheduler`, `MeanMetricWrapper`) are counted under (c) as the exclusion's cost: the report gives the files
+  that fail only on one.
 
 A flagged name that is a function not on the lists above, a method (`Class.method`) or a class that the generator excludes (constructors that
 take code or a callable by name) is read and, if the file is safe, reported as a gap that the exclusion causes: the
