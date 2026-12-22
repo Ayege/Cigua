@@ -29,11 +29,15 @@ LABELS = ("normal", "suspicious", "malicious")
 ORDER = {label: i for i, label in enumerate(LABELS)}
 ERROR = "scan_error"
 
-# How a finding maps to a class. The first rule that matches a finding decides its class; a skill
-# has the highest class of its findings. A rule is (detection ID, severities, message pattern,
-# class); None matches any. A finding that no rule matches is mapped by its severity (SEVERITY_CLASS).
-# A detection ID that does not exist yet, such as the one of an optional judge, is mapped by a
-# line here and no code change: its malicious verdict to malicious, its suspicious one to suspicious.
+# How a finding maps to a class, as amendment 1 of ../malskillbench/PROTOCOL.md says: a finding of high
+# or critical severity makes a skill malicious; a defined set of medium and low findings makes it
+# suspicious; nothing makes it normal. The first rule that matches a finding decides its class; a skill
+# has the highest class of its findings. A rule is (detection ID, severities, message pattern, class);
+# None matches any. A finding that no rule matches is mapped by its severity (SEVERITY_CLASS): high
+# and critical are malicious and every other finding is normal, so a medium or low finding that is not
+# on the list below says nothing about the class. A detection ID that does not exist yet, such as the
+# one of an optional judge, is mapped by a line here and no code change: its malicious verdict to
+# malicious, its suspicious one to suspicious.
 CLASS_RULES: list[tuple[str | None, tuple[str, ...] | None, str | None, str]] = [
     # The optional judge (backlog/skill-judge): malicious, suspicious, and not judged.
     ("CG-SC-012", None, None, "malicious"),
@@ -41,15 +45,10 @@ CLASS_RULES: list[tuple[str | None, tuple[str, ...] | None, str | None, str]] = 
     ("CG-SC-014", None, None, "normal"),
     # A secret in the text is a risky habit and not an attack.
     ("CG-SC-005", None, None, "suspicious"),
-    # What the code does to the machine, below the gate: some say what the skill is for.
-    ("CG-SC-006", ("medium",), r"starts again after a restart|reads two things about the host and posts", "malicious"),
+    # The insecure habits of the class, at medium.
     ("CG-SC-006", ("medium",), r"unrestricted tool access|writable by every user|does not ask|without TLS or from a bare address", "suspicious"),
-    # A key used in a call is how a skill talks to its service.
-    ("CG-SC-006", ("medium",), r"calls the network with a key", "normal"),
-    # A file that cannot be parsed says nothing about its harm.
-    ("CG-SC-006", ("low",), r"frontmatter|has no YAML", "normal"),
 ]
-SEVERITY_CLASS = {"critical": "malicious", "high": "malicious", "medium": "suspicious", "low": "suspicious"}
+SEVERITY_CLASS = {"critical": "malicious", "high": "malicious"}
 
 
 def classify(findings: list[list[str]]) -> str:

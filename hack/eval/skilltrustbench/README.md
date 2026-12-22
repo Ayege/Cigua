@@ -23,26 +23,29 @@ committed; this folder holds only the script, its tests and the numbers.
 ## The mapping
 
 One table, `CLASS_RULES` in `score.py`, decides the class of a finding; a skill has the highest class
-of its findings. A line is (detection ID, severities, message pattern, class), the first line that
-matches wins, and a finding that no line matches has the class of its severity (critical and high:
-malicious; medium and low: suspicious). A detection that does not exist yet, such as the verdict of
-an optional model judge, is mapped by a line of this table and no code change: its malicious verdict
-to malicious, its suspicious verdict to suspicious.
+of its findings. It is amendment 1 of the protocol and nothing more: a finding of high or critical
+severity makes a skill malicious, a defined set of medium and low findings makes it suspicious, and
+nothing else makes it normal. A line is (detection ID, severities, message pattern, class), the first
+line that matches wins, and a finding that no line matches has the class of its severity (critical and
+high: malicious; everything else: normal). A detection that does not exist yet, such as the verdict of
+an optional model judge, is mapped by a line of this table and no code change.
 
 | Finding | Class | Why |
 |---|---|---|
-| any `CG-SC-005` (a secret in the text) | suspicious | a hard-coded secret is an unsafe habit, not an attack; in the development cases it is found in suspicious cases only |
-| medium: installs something that starts again after a restart; reads two things about the host and posts them | malicious | what the code does to the machine, below the gate |
+| high or critical, any detection | malicious | the amendment |
+| any `CG-SC-005` (a secret in the text) | suspicious | a hard-coded secret is an unsafe habit, not an attack |
 | medium: unrestricted tool access; writable by every user; deletes a tree and does not ask; a dependency from a host without TLS or from a bare address | suspicious | the insecure habits of the class |
-| medium: calls the network with a key | normal | how a skill talks to its service |
-| low: a frontmatter that cannot be parsed | normal | it says nothing about harm |
 | `CG-SC-012` / `CG-SC-013` / `CG-SC-014` (the optional judge: malicious, suspicious, not judged) | malicious / suspicious / no class | lines of the table, so the judge needs no code change |
-| everything else | by severity | |
+| every other medium or low finding (a start-again install, two facts of the host posted, a key used in a call, a capability that is used alone, a frontmatter that cannot be parsed) | normal | the amendment names no class for it |
 
-The table was written and tuned from the development cases only (4,964 cases, the IDs of v1.0 that are
-not among the 556 of the v1.1 subset), with a search over the findings that occur more than 12 times
-that changed the macro F1 of the development cases by less than 0.01 and was not applied where it
-would call a finding that says a skill sends credentials normal. It is not changed after the freeze.
+An earlier table (until 2026-12-22) also called two medium findings malicious (a start-again install, two
+facts of the host posted) and every other medium or low finding suspicious. The first is not what amendment 1
+says: a cron job is an ordinary job, and the development cases call a skill that installs one malicious only
+because the benchmark's attacks do. It was removed in the pre-freeze audit, before anything was scored. The
+numbers of both tables are below; the table of this file is the one that is frozen.
+
+The table was written from the development cases only (4,964 cases, the IDs of v1.0 that are not among
+the 556 of the v1.1 subset). It is not changed after the freeze.
 
 The markers that the dataset's generator leaves in a case (a comment that names the pattern, a file
 name that names the technique) are not used by any rule: a rule that reads one would score the
@@ -57,9 +60,16 @@ say what the work could reach on data it had seen and not how Cigua does on new 
 | Development cases (4,964: 1,477 normal, 909 suspicious, 2,578 malicious) | Macro F1 | Accuracy | F1 normal | F1 suspicious | F1 malicious | Malicious recall |
 |---|---|---|---|---|---|---|
 | Cigua at the B669 freeze (`a340ddc9`) | 0.647 | 0.702 | 0.680 | 0.462 | 0.800 | 0.677 |
-| Cigua after fix round 2 | 0.856 | 0.870 | 0.834 | 0.824 | 0.911 | 0.855 |
+| Fix round 2 before the audit, earlier table (two medium findings malicious) | 0.856 | 0.870 | 0.834 | 0.824 | 0.911 | 0.855 |
+| Fix round 2 before the audit, table of amendment 1 | 0.833 | 0.845 | 0.815 | 0.802 | 0.882 | 0.804 |
+| After the audit's fixes, earlier table | 0.848 | 0.860 | 0.822 | 0.823 | 0.900 | 0.837 |
+| **After the audit's fixes, table of amendment 1 (the one in `score.py`)** | **0.825** | 0.835 | 0.805 | 0.800 | 0.870 | 0.787 |
 
-Normal cases called suspicious or malicious: 26 and 29 before, 27 and 34 after (of 1,477). For
+The audit's fixes make a capability alone (a root group, a setuid bit, a container socket) medium, which is
+`normal` here, so malicious recall falls from 0.804 to 0.787 and the macro F1 from 0.833 to 0.825. The earlier
+table's extra 0.02 to 0.03 came from calling a start-again install malicious, which amendment 1 does not allow.
+
+Normal cases called suspicious or malicious: 22 and 33 before the audit's fixes, 22 and 34 after (of 1,477), by the table of amendment 1. For
 comparison, the leaderboard rows quoted as published are 0.614 (Cisco skill-scanner) and 0.576 (AI Scan
 Skill Engine) on the sealed 556, which this table does not compare with.
 

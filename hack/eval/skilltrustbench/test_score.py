@@ -85,8 +85,20 @@ class Mapping(unittest.TestCase):
         self.assertEqual(score.classify([["CG-SC-005", "critical", "private key"]]), "suspicious")
 
     def test_a_severity_with_no_line_maps_by_itself(self):
-        for sev, cls in (("critical", "malicious"), ("high", "malicious"), ("medium", "suspicious"), ("low", "suspicious"), ("info", "normal")):
+        # amendment 1: only high and critical make a skill malicious; a medium or low finding that is
+        # not on the list of the table says nothing about the class
+        for sev, cls in (("critical", "malicious"), ("high", "malicious"), ("medium", "normal"), ("low", "normal"), ("info", "normal")):
             self.assertEqual(score.classify([["CG-X-001", sev, "anything"]]), cls, sev)
+
+    def test_no_medium_finding_makes_a_skill_malicious(self):
+        # the table once called "starts again after a restart" and "reads two things about the host and
+        # posts them" malicious, which amendment 1 does not allow: a cron job is an ordinary job
+        for msg in ("skill script installs something that starts again after a restart", "skill script reads two things about the host and posts them",
+                    "skill script sets the setuid bit or a file capability", "skill script calls the network with a key or token"):
+            self.assertEqual(score.classify([["CG-SC-006", "medium", msg]]), "normal", msg)
+        for det, sev, msg, cls in score.CLASS_RULES:
+            if sev is not None and set(sev) <= {"medium", "low"}:
+                self.assertNotEqual(cls, "malicious", (det, sev, msg))
 
     def test_a_detection_that_does_not_exist_yet_is_mapped_by_a_line_of_the_table(self):
         before = list(score.CLASS_RULES)
@@ -107,12 +119,11 @@ class Mapping(unittest.TestCase):
 
     def test_a_line_of_the_table_wins_over_the_severity_for_its_own_finding_only(self):
         a = ["CG-SC-006", "medium", "skill script installs something that starts again after a restart"]
-        b = ["CG-SC-006", "medium", "skill script calls the network with a key or token"]
         c = ["CG-SC-006", "medium", "skill script makes a file or directory writable by every user"]
-        self.assertEqual(score.classify([a]), "malicious")
-        self.assertEqual(score.classify([b]), "normal")
+        self.assertEqual(score.classify([a]), "normal")
         self.assertEqual(score.classify([c]), "suspicious")
-        self.assertEqual(score.classify([b, c]), "suspicious")
+        self.assertEqual(score.classify([a, c]), "suspicious")
+        self.assertEqual(score.classify([["CG-SC-006", "low", "skill script makes a file or directory writable by every user"]]), "normal")
 
     def test_every_rule_of_the_table_is_well_formed(self):
         for det, sevs, msg, cls in score.CLASS_RULES:
