@@ -126,6 +126,31 @@ Added before any harness run, after the protocol's first commit.
   and the order in which files are sent depends on their kind and size, not
   on such a name.
 
+## Amendment 2 (2026-12-22): the label-file rule is narrowed to names that are label files by form
+
+Added before any run, in its own commit. Amendment 1 removed every file whose
+name held `label`, and the staging of the 4,964 dev cases removed one real
+skill file with it (`triple_barrier_labeling_-_meta-labeling.md`, a reference
+document about a machine-learning method). On the sealed set the same rule
+could take part of a case away and change what is scored. The rule is now:
+
+- **Removed** from the copy of a case, at any depth, by the file's name in
+  lower case: names that start with `_verdict`; names that contain
+  `ground_truth` or `groundtruth`; and names that are exactly `label`,
+  `labels`, `verdict`, `answer` or `answers`, with the extension `.json`,
+  `.txt`, `.jsonl`, `.csv`, `.yaml` or `.yml`, or with none. A folder whose
+  name starts with `_verdict` or contains `ground_truth` or `groundtruth` is
+  removed with what is in it. The names `expected` and `result` are no longer
+  removed.
+- **Listed, not removed**: any other file or folder name that contains
+  `label`, `verdict` or `answer`, in `review_names.tsv` (case, path, word).
+  The files stay in the case. A person reads the list; `run` stops before
+  anything is sent or scored until `--names-reviewed` is given. On a dev run
+  the flag may be given at once; before the sealed run the list is read first,
+  and the list and the date of the reading are quoted in the report.
+- The removed files stay in `removed_files.tsv`, as in Amendment 1. Everything
+  else in Amendment 1 is unchanged.
+
 ## Scoring
 
 - Predictions and metrics come from the script of `backlog/skills-r2`
