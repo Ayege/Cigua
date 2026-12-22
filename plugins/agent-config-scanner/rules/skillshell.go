@@ -112,6 +112,7 @@ const (
 	wordCurl    = "curl"
 	wordSudo    = "sudo"
 	wordPwsh    = "pwsh"
+	wordBash    = "bash"
 )
 
 type shellSeg struct {
@@ -983,7 +984,7 @@ func (f *flow) readsStdin(cmd string, args []string, installer, judged bool) boo
 	if !stdinScript(cmd, args) || installer {
 		return false
 	}
-	if base := path.Base(cmd); base == "sh" || base == "bash" || base == "zsh" {
+	if base := path.Base(cmd); base == "sh" || base == wordBash || base == "zsh" {
 		return !judged
 	}
 	return true
@@ -1190,7 +1191,7 @@ func (f *flow) embeddedWith(program, script string, stdin taint) taint {
 		lang = langRb
 	case p == "php":
 		lang = langPHP
-	case p == "sh" || p == "bash" || p == "zsh" || p == "dash" || p == "ksh" || p == "ash":
+	case p == "sh" || p == wordBash || p == "zsh" || p == "dash" || p == "ksh" || p == "ash":
 		lang = langSh
 	default:
 		return fromNothing

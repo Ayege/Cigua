@@ -285,7 +285,7 @@ func fenceLangs(tag string) []flowLang {
 	switch tag {
 	case "":
 		return []flowLang{langSh, langPy, langJS}
-	case "sh", "bash", "shell", "zsh", "console", "shell-session", "shellsession", "terminal", "ksh", "dockerfile", "makefile":
+	case "sh", wordBash, "shell", "zsh", "console", "shell-session", "shellsession", "terminal", "ksh", "dockerfile", "makefile":
 		return []flowLang{langSh}
 	case "python", "py", "python3", "py3":
 		return []flowLang{langPy}
