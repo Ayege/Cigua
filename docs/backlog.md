@@ -132,8 +132,13 @@ that is not yet shown.
   ([second round](../bench/reports/2026-12-20-fresh-model-files-round-2.md)).
   Six of them pass once two PyTorch names are added to the safe list and the
   enum lookup that protocol 2 writes as `getattr` is allowed; both are fixed
-  since, with the joblib hole that round found (B666), and need a third set
-  to be measured. On 2026-12-19 it looked done, on the files the fixes were made for:
+  since, with the joblib hole that round found (B666). On a third set of
+  1,050 new safe files, scored once on 2026-12-21 ([third round](../bench/reports/2026-12-21-fresh-model-files-round-3.md)),
+  13 fail (1.2%, interval 0.7 to 2.1), as many as before: 6 of 442 pickles
+  and 7 of 350 chat templates; picklescan and modelscan flag 2. None holds
+  an attack. The causes are B681 (TorchScript code read as a pickle, two
+  safe-list gaps) and B682 (chat templates that look up a table); a fourth
+  set, picked before those fixes, measures them. On 2026-12-19 it looked done, on the files the fixes were made for:
   1 of 230 (0.4%), the file picklescan and modelscan flag too. The scanner
   follows `torch.storage._load_from_bytes` into a bytes literal and reads
   it as `torch.load` does; it stays critical on anything it cannot follow.
@@ -514,7 +519,7 @@ twice, a new row rated low, or a batch that names a closed row.
 reason. The row is deleted here and the change is recorded in
 `CHANGELOG.md`; finished items of the lists above are deleted the same way
 (since 2026-12-20; git history holds the earlier "Closed on" paragraphs).
-The next free row number is B681.
+The next free row number is B683.
 
 **Who fixes what.** A prompt with a high row runs on the strongest model,
 for the fix as well as the audit: the audits of 2026-12-11 and 2026-12-17
@@ -788,6 +793,8 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 | B669 | high | A skill script that downloads or decodes code and runs it passes the gate | On MalSkillBench Cigua catches 14% of the skills whose harm is in code, against 58% to 78% for Cisco's skill-scanner and agent-audit ([report](../bench/reports/2026-12-20-malskillbench.md)). Three skills made for the test give no finding at all, at `c1f8e410` and at `6c6e119e`: a script that runs `exec(urllib.request.urlopen(url).read())`, one that runs a base64 string with `subprocess.run(…, shell=True)`, and a `SKILL.md` that stores `curl` output in a variable and runs it with `python3 -c` | Report code that runs what it fetched or decoded, and a shell command built from a variable, in scripts and in code blocks of `SKILL.md`, written from the development half's misses only. Score the fixed scanner once on the held-out half, false alarms included (B667) |
 | B670 | medium | A Hub model given as the default of a `path` setting is not listed | On six repositories the inventory had not seen it lists 203 of 522 models; about 150 of the misses are a Hub address given as the default of a parameter, constant, environment variable or flag whose name says `path`, the usual way research code names a model ([report](../bench/reports/2026-12-20-models-named-in-code.md)). `def __init__(self, model_path='openbmb/MiniCPM-Llama3-V-2_5')`, `MODEL_PATH="${MODEL_PATH:-OpenMOSS-Team/MOSS-TTS-v1.5}"` and `add_argument("--model-path", default=...)` are not in the AI-BOM | List an `org/name` value under a `path`-like name when it has a Hub address's shape and is not a local path; measure on a third set of repositories picked before the change |
 | B671 | medium | A dataset is listed as a model | On the same six repositories 53 of the 269 names listed outside catalogues are Hugging Face datasets, given as `repo_id='lmms-lab/Video-MME'` to download functions: the reader takes any `org/name` it is given for a model, so the AI-BOM lists datasets as models | Leave out a `repo_id` given with `repo_type="dataset"`, to `load_dataset` or to a function or file about datasets; measure on the third set (B670) |
+| B681 | medium | Safe TorchScript archives and two kinds of safe pickles fail the gate | On the third set of new safe model files ([report](../bench/reports/2026-12-21-fresh-model-files-round-3.md)) 6 of 442 files that hold a pickle fail the gate. 3 are TorchScript archives (`torch.jit.save`): the scanner finds pickles by content, and each `code/*.py` member begins `class X(Module):`, whose first byte `c` is the pickle opcode GLOBAL, so the Python source is reported high as an import of `lass.X(Module): ...` (`kaczmarj/breast-lymph-nodes-metastasis.camelyon16`, `torchscript_model.pt`). 2 joblib files hold `sklearn.ensemble._hist_gradient_boosting.binning._BinMapper` and 1 Keras `callbacks.bin` two `tf.keras` metric classes, none on the safe list | Stop walking the source members under `code/` of a TorchScript archive as pickles, while `data.pkl`, `constants.pkl` and `*.debug_pkl` stay walked; say in the threat model (T133) what `torch.jit.load` does with that source and what the scan does not check. Add the scikit-learn and Keras classes to the safe list. Each with a test from the three shapes; measured on a fourth set of new safe files, picked before the change |
+| B682 | medium | Safe chat templates that look up a table by a computed key fail the gate | In the third round 7 of 350 safe chat templates fail the gate, against 2 of 350 in the second (p = 0.18; [report](../bench/reports/2026-12-21-fresh-model-files-round-3.md)). The reader fails closed on a subscript whose key it cannot compute, and published templates look up a table they define: `languages[source_lang_code]`, `effort_map[key]`, `weekday_map[strftime_now('%A')]`, JSON-schema `$ref` lookups (`REFS.defs[_k]`). One `tokenizer_config.json` holds a Go template (`{{ .Prompt }}`), which is not Jinja | Read a subscript of a dict that the template defines with plain-string values as any one of those values, so what it can produce is known; decide what a template that is not valid Jinja gives, and say it in the known gaps; a test for each shape; measured on a fourth set |
 | B514 | low | The Betterleaks wrapper is tested only against a fixture | `testdata/betterleaks-1.10.1.json` was built from upstream source at the tag; running the real binary was not possible in the block, so a report change in a patch release would show only at runtime | Add a `RealBetterleaksTest` like `RealPicklescanTest`, with fake credentials generated at test time, in CI |
 
 ### Continuous learning (Phase 12)
