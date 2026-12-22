@@ -314,8 +314,24 @@ the gate at most 183 (Cisco's count). Tuned numbers: the rules were written from
 | after false alarms of the third published set | 814 | 39 | 116 | locked as a property, crontab check, docker socket default, sudoers for named programs, environment pass-through far from a post |
 | + reflection, reversed or coded text, `.pth`, paste hosts, two lures | 816 | 66 | 116 | the rules of that line |
 | final (`b375c25c`) | 816 | 66 | 116 | rm -rf by list form, NO_CONFIRM, sudoers per line, claim shapes |
+| after the pre-freeze audit's fixes | 728 | 66 | 116 | a word or a command that an ordinary skill also has is no longer high alone (setuid, root group, container socket, ransom words, miner names, callback hosts, TCP client, node socket, `dup2`, `eval(` near a slice, `.pth`, persistence payloads, host facts), see T133 |
 
-The three targets were reached without using the 58 safe skills of room below Cisco's count, so
+**Pre-freeze audit, 2026-12-22 (before the freeze, before any scoring).** An audit of the branch wrote 38
+ordinary skills by hand (a sudo user, Portainer, Traefik, docker-in-docker, an encrypted backup, a health-check
+cron job, coverage.py's `.pth`, a Slack or Telegram alert with the host name, a port test, a game called T-Rex
+Runner, a malware-lab note, and so on) and 33 of them failed the gate. The rules were narrowed so that high is a
+combination (the capability with a payload from outside the skill, with concealment, with data that leaves, or
+with files the skill did not make) and a capability alone is medium at most; the 38 skills are tests
+(`skillbehavior_ordinary_test.go`) and every malicious test of the table still passes except where a test held
+only the capability, for which a second signal was added to its fixture (a typed-in password, a system path, a fetched
+payload, a second host fact) and the capability alone has its own test at medium. The development half after the fix:
+generated 728 of 1,594 (the target of 735 is missed by 7: the lost catches are the capability-only skills the audit says are
+medium, mostly `usermod -aG sudo`, `chmod 4755` and the word ransomware), wild 66 of 83, safe failing 116 of 1,962.
+The recall is not bought back with looser rules. The mapping of SkillTrustBench (`hack/eval/skilltrustbench/score.py`)
+follows amendment 1 exactly: a start-again install and two host facts posted were medium findings that the earlier table
+called malicious; they are normal now, and the macro F1 of the development cases is 0.825 (0.848 with the earlier table).
+
+Before the audit's fixes the three targets were reached without using the 58 safe skills of room below Cisco's count, so
 no generic primitive (a `shell=True` on a built command, an `eval` of a non-literal) was made a
 finding that fails the gate. Two safe skills fail the gate because of a new rule: security tools whose own pattern lists
 name the attacks (a scanner that lists miner names and webhook hosts, and an agent runner that
