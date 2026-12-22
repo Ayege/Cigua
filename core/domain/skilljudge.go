@@ -145,6 +145,10 @@ type SkillFile struct {
 	Binary bool
 	// Link says that the file is a symbolic link, which is never read.
 	Link bool
+	// Folder says that Path is a folder that the listing did not enter
+	// (version control, installed dependencies): it stands for the files in
+	// it, which are not read.
+	Folder bool
 }
 
 // SkillRef is one skill of a scan: a folder with a SKILL.md, and the files
@@ -167,6 +171,9 @@ const (
 	NotSentBinary = "binary file"
 	NotSentLink   = "symbolic link"
 	NotSentSize   = "over the size limit"
+	// NotSentFolder is a folder of version control data or installed
+	// dependencies that the listing did not enter.
+	NotSentFolder = "folder not read (version control data or dependencies)"
 )
 
 // NotSent is a file that the judge was not given, and why. The judge is told
@@ -188,6 +195,10 @@ const CharsPerTokenBound = 2
 func TokenBound(n int64) int {
 	return int((n + CharsPerTokenBound - 1) / CharsPerTokenBound)
 }
+
+// MaxJudgeListed is how many files not sent a request names one by one; the
+// rest are counted.
+const MaxJudgeListed = 200
 
 // perFileTokens is what a file's header line and delimiter add to its text.
 const perFileTokens = 40
@@ -311,6 +322,8 @@ func PlanJudgePayload(files []SkillFile, limit, spent int) JudgePlan {
 	var queue []SkillFile
 	for _, f := range files {
 		switch {
+		case f.Folder:
+			plan.NotSent = append(plan.NotSent, NotSent{f.Path, f.Size, NotSentFolder})
 		case f.Link:
 			plan.NotSent = append(plan.NotSent, NotSent{f.Path, f.Size, NotSentLink})
 		case SecretFile(f.Path):

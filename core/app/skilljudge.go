@@ -39,9 +39,8 @@ const (
 	// size cannot fit the limit anyway.
 	maxReadBytes = 1 << 20
 	// listedTokens is what the list of files not sent can take per file, in
-	// tokens, and maxListed how many are named; the rest are counted.
+	// tokens.
 	listedTokens = 60
-	maxListed    = 200
 
 	// notSentUnread is the reason of a file that was listed and could not be
 	// read when its turn came.
@@ -161,7 +160,7 @@ func (j *SkillJudging) rate(ctx context.Context, w skillWork, rules []domain.Fin
 	}
 	req := ports.JudgeRequest{Skill: w.ref.Name, Rel: w.ref.Rel, Unlisted: w.ref.Unlisted, Findings: judgeFindings(w, rules, locs)}
 	limit := cmp.Or(j.MaxInputTokens, DefaultJudgeInputTokens)
-	spent := j.Judge.Overhead() + findingsTokens(req.Findings) + listedTokens*min(len(w.ref.Files), maxListed)
+	spent := j.Judge.Overhead() + findingsTokens(req.Findings) + listedTokens*min(len(w.ref.Files), domain.MaxJudgeListed)
 	plan := domain.PlanJudgePayload(w.ref.Files, limit, spent)
 	if !plan.SkillMD {
 		jd.Status, jd.Detail = domain.JudgeTooLarge, "SKILL.md was not sent: it is over the size limit, is binary, secret-like or a link"
