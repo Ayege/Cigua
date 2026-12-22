@@ -27,13 +27,32 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - `plugins/agent-config-scanner/rules/skillbehavior.go`: one table of behaviour rules (CG-SC-006) for a skill script, or a code block of a document, each a combination of signals so that an ordinary script that shares one word does not match: privilege escalation (setuid and file capabilities, a sudoers write, a root or administrators group, a container escape), ransomware (a ransom or locked-file name; walk, encrypt and remove), persistence with a payload (a shell start file, cron, a unit, a launch agent, a run key, a downloaded file written to a start-up place), mining (a pool, a miner, its options or config), a reverse shell, malware delivery (a host where files vanish, or an executable saved to a hidden or temporary place, then started), a callback host of a test of a hole, and the host's facts or the environment sent to a webhook (high); and, at medium, `chmod 777`, `rm -rf` of a home or system directory without a question, a restart-surviving install and a dependency from a host without TLS. A finding in a document other than SKILL.md is capped at medium. A second round of rules, from the dev half and the development cases of SkillTrustBench: reflection to the import machinery (`getattr(__builtins__, '__import__')('os').system(...)`), text that is reversed or built from character codes and run, a `.pth` or `sitecustomize` written into site-packages, paste hosts (glot.io, rentry, justpaste) among the hosts where files vanish, and two lines of prose that lure a person (an archive that has a password and a program to run from it; a script on a paste site to copy into a terminal). "no prompt" in a comment no longer reads as a prompt that makes `rm -rf` a choice. `TestFlowRulesAreLinear` times the new shapes. The rules read the first 768 KiB and the last 256 KiB of a script.
 
+### Changed (backlog: B689 filed, 2026-12-22)
+
+- `docs/backlog.md`: B689 (medium). Ordinary scikit-learn pickles of `KNeighborsClassifier`, `KDTree`, `BallTree` or `SelectKBest` name one of the library's own functions (`newObj`, `f_classif`), so they still fail the gate after B686's generated class list. It is fixed before model-file round 5 is frozen. The next free row is B690.
+
+### Changed (maintainers, 2026-12-22)
+
+- `MAINTAINERS.md` names the first maintainer: Ayesha Yege ([@Ayege](https://github.com/Ayege)), independent.
+
+### Changed (plan: Claude, open models and rented GPUs, 2026-12-22)
+
+- `docs/live-testing-and-training.md` part 3 plans the paid work that follows the rule rounds. Nothing in it has run, and no money is spent until the maintainer sets a cap for a phase.
+  - **Phases:** the skill judge tuned and scored once; flow control on live models, with the AgentDojo test split after an outside review; the prompt-injection model cycle; an offline skill model that can only raise a verdict; one scoreboard row per mode.
+  - **Claude's role:** the plan says what Anthropic's Usage Policy and Commercial Terms allow. Claude may be a second opinion or the model under test. Training a model on Claude's outputs needs Anthropic's prior authorization, so the plan uses an open-weight teacher until that is given.
+  - **Status table:** the table now says that `cigua-models` has a remote pointing at this repository rather than its own.
+
+### Changed (roadmap: B688, instruction-only skill attacks read as a flow, 2026-12-22)
+
+- `docs/roadmap.md`: B688 (scanning focus) plans the next skill round after the B684 round is scored: an instruction of a skill is read as a source, an action, a sink and concealment, the way the code rules follow a value, and the skill's stated purpose is compared with what it asks for (after CHABADA, ICSE 2014). Every rule-based scanner catches 4% to 17% of MalSkillBench's instruction-only attacks. The next free row is B689.
+
 ### Changed (backlog: B687 filed, 2026-12-22)
 
 - `docs/backlog.md`: B687 (medium): the behaviour rules of the B684 fix round read only the first 768 KiB and the last 256 KiB of a skill script, so padding the middle hides the behaviour from them (the flow rules and the secret scan still read the whole file). The next free row is B688.
 
 ### Added (README scoreboard, 2026-12-22)
 
-- `README.md` opens with a scoreboard: Cigua beside the best other open-source scanner on each measured set it was not tuned on, losses included, each row linked to its report (model repositories caught and safe model files flagged against modelscan and picklescan; MCP tool descriptions against Cisco's mcp-scanner; MalSkillBench held-out, published skills and MaliciousSkillBench against Cisco's skill-scanner and agent-audit), and a line on agent flow control, which has no other scanner in the same run. Cigua is ahead on 3 rows and behind on 6.
+- `README.md` opens with a scoreboard: Cigua beside the best other open-source scanner on each measured set it was not tuned on, losses included, each row linked to its report (model repositories caught and safe model files flagged against modelscan and picklescan; MCP tool descriptions against Cisco's mcp-scanner; MalSkillBench held-out, published skills and MaliciousSkillBench against Cisco's skill-scanner and agent-audit), and a line on agent flow control, which has no other scanner in the same run. Cigua is ahead on 3 rows, level on 2 and behind on 6. The MCP rows use the set built after the rules were fixed, the freely written attacks and the genuine servers, not the public benchmark that both scanners were tuned on.
 
 ### Changed (backlog: B681 closed, B685 and B686 filed, 2026-12-22)
 

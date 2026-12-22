@@ -176,7 +176,7 @@ SAFE_EXACT = {
     "torchmetrics.utilities.data.dim_zero_mean", "torchmetrics.utilities.data.dim_zero_min",
     "torchmetrics.utilities.data.dim_zero_sum", "torchmetrics.metric.jit_distributed_available",
     # the bin edges of a histogram gradient boosting model (a class with a leading underscore, so no class rule takes it),
-    # and the two metric objects that a Keras callbacks.bin keeps (B681)
+    # and the two metric objects that a Keras callbacks.bin keeps
     "sklearn.ensemble._hist_gradient_boosting.binning._BinMapper",
     "tensorflow.python.keras.metrics.CategoricalAccuracy", "tensorflow.python.keras.metrics.Mean",
 }

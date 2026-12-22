@@ -52,7 +52,9 @@ tests. Fixes still in progress (B684 to B686) count only once they are scored.
 |---|---|---|---|
 | Malicious model repositories caught, 56 new ones ([report](bench/reports/2026-12-20-fresh-model-files.md)) | 52 | modelscan 55 (picklescan 44) | Behind |
 | Safe model files flagged, 2,092 new ones in two rounds ([2](bench/reports/2026-12-20-fresh-model-files-round-2.md), [3](bench/reports/2026-12-21-fresh-model-files-round-3.md)) | 25 (1.2%) | picklescan and modelscan 5 (0.2%) | Behind |
-| Malicious MCP tool descriptions found, 222 public ones ([report](bench/reports/2026-12-19-mcp-tool-descriptions.md)) | 159 (72%), 98% precise | Cisco mcp-scanner 140 (63%), 97% | Ahead |
+| Poisoned MCP tool descriptions found, 78 in a set built after the rules were fixed ([report](bench/reports/2026-12-19-mcp-tool-descriptions.md)) | 51 (65%) | Cisco mcp-scanner 46 (59%) | Level |
+| Poisoned MCP tool descriptions written freely by someone who had not seen the rules, 49 | 3 | Cisco mcp-scanner 1 | Level (both miss almost all) |
+| Genuine MCP servers flagged, 1,058 | 3 | Cisco mcp-scanner 31 | Ahead |
 | Generated malicious skills caught, 1,620 held out of MalSkillBench ([report](bench/reports/2026-12-22-malskillbench-b669.md)) | 467 (28.8%) | agent-audit 899 (55.5%); Cisco skill-scanner 758 (46.8%) | Behind |
 | Malicious skills from the wild caught, 110 held out | 55 (50.0%) | Cisco skill-scanner 68 (61.8%) | Behind |
 | Safe skills flagged, 1,952 held out | 127 (6.5%) | Cisco skill-scanner 176 (9.0%) | Ahead |
