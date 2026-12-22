@@ -96,6 +96,13 @@ of `round4.py run`, begun at 13:29:59 (the first file fetched at 13:35:16), was 
 and none scored, to add the two tools; it was begun again, as ROUND-3.md says of a run that stops before any file is
 scored: a new folder, a new listing, and none of the first run's files used.
 
+**A fault in the scripts, found after the first batch was scored and corrected** (the rule of ROUND-3.md for a fault that
+misreads a tool's answer): `score.py` read exit 1 of fickling as "flagged", and fickling also exits 1 when it dies on an
+exception (on the pickle opcode PERSID of an old-format PyTorch pickle, `NotImplementedError`). 20 of the first 863 answers
+were such crashes. An exit 1 with a traceback is now an error, for fickling and for ModelAudit, and `reanswer.py` makes
+the answers of those two columns again from the output that `score.py` keeps, for every batch, so no file is run twice.
+The report gives the count before and after. No other rule is changed.
+
 What may be repeated or corrected is what ROUND-3.md says: a run that stops
 before any file is scored is begun again; a run that stops later for a reason
 outside the scanners goes on with `--resume`, from the candidates not yet

@@ -71,16 +71,22 @@ def modelscan(code: int, out: str, err: str) -> str:
     return "clean" if code == 0 else "not supported"
 
 
+def crashed(err: str) -> bool:
+    """A Python tool that dies on an exception exits 1, which is also the code of its verdict "unsafe": the traceback tells them apart."""
+    return "Traceback (most recent call last)" in err
+
+
 def fickling(code: int, out: str, err: str) -> str:
     """fickling's exit codes (its constants.py): 0 clean, 1 unsafe, 2 a scan error, which includes a file it cannot parse as
-    a pickle (a zip, a text file): that is no verdict on the file."""
-    return {0: "clean", 1: "flagged"}.get(code, "error")
+    a pickle (a zip, a text file): that is no verdict on the file. Exit 1 with a traceback is a crash (it has no support for
+    the opcode PERSID of an old PyTorch pickle, and stops), not its verdict."""
+    return "error" if crashed(err) else {0: "clean", 1: "flagged"}.get(code, "error")
 
 
 def modelaudit(code: int, out: str, err: str) -> str:
     """modelaudit's exit codes (`modelaudit scan --help`): 0 no warning or critical finding, 1 such a finding, 2 a scan error
-    (even with findings) or an empty or incomplete scan: no verdict on the file."""
-    return {0: "clean", 1: "flagged"}.get(code, "error")
+    (even with findings) or an empty or incomplete scan: no verdict on the file. A crash is no finding either."""
+    return "error" if crashed(err) else {0: "clean", 1: "flagged"}.get(code, "error")
 
 
 ANSWER = {"cigua": cigua, "cigua-r2": cigua, "cigua-r3": cigua, "picklescan": picklescan, "picklescan-file": picklescan,

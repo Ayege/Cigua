@@ -1,4 +1,4 @@
-"""Tests of fetch.py, score.py, tables.py, round2.py, round3.py, round4.py and hf_status.py on made-up data: nothing is downloaded, no scanner runs."""
+"""Tests of fetch.py, score.py, reanswer.py, tables.py, round2.py, round3.py, round4.py and hf_status.py on made-up data: nothing is downloaded, no scanner runs."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ import fetch  # noqa: E402
 import hf_status  # noqa: E402
 import round2  # noqa: E402
 import round3  # noqa: E402
+import reanswer  # noqa: E402
 import round4  # noqa: E402
 import score  # noqa: E402
 import tables  # noqa: E402
@@ -180,6 +181,11 @@ class Score(unittest.TestCase):
         for code, want in ((0, "clean"), (1, "flagged"), (2, "error"), (3, "error"), (-9, "error"), (127, "error")):
             self.assertEqual(score.fickling(code, "", "Fickling failed to parse this pickle file"), want, code)
             self.assertEqual(score.modelaudit(code, '{"issues": []}', ""), want, code)
+        # exit 1 is also what Python gives a tool that dies on an exception: fickling does on the opcode PERSID, which is no verdict
+        crash = "Traceback (most recent call last):\n  File x\nNotImplementedError: TODO: Add support for Pickle opcode PERSID"
+        self.assertEqual(score.fickling(1, "", crash), "error")
+        self.assertEqual(score.modelaudit(1, "", crash), "error")
+        self.assertEqual(score.fickling(1, "", "Warning: malformed pickle file. BINGET references non-existent memo key 24"), "flagged")
         # a scan error that also holds findings is an error, as the tool's own exit code says, never a flag
         self.assertEqual(score.modelaudit(2, '{"issues": [{"severity": "critical"}]}', ""), "error")
 
@@ -207,6 +213,19 @@ class Score(unittest.TestCase):
             raw = [json.loads(line) for line in open(out + ".raw.jsonl", encoding="utf-8")]
         self.assertEqual([(r["fickling"], r["modelaudit"]) for r in got], [("flagged", "flagged")])
         self.assertEqual(sorted(r["tool"] for r in raw), ["cigua", "fickling", "modelaudit"])
+
+    def test_answers_are_made_again_from_the_kept_output(self):
+        rows = [{"group": "pickle", "dir": "00000", "fickling": "flagged", "cigua": "clean"},
+                {"group": "pickle", "dir": "00001", "fickling": "flagged", "cigua": "clean"},
+                {"group": "pickle", "dir": "00002", "fickling": "error", "cigua": "clean"}]
+        crash = "Traceback (most recent call last):\nNotImplementedError: PERSID"
+        raw = [{"tool": "fickling", "group": "pickle", "dir": "00000", "code": 1, "out": "", "err": crash, "answer": "flagged"},
+               {"tool": "fickling", "group": "pickle", "dir": "00001", "code": 1, "out": "", "err": "", "answer": "flagged"},
+               {"tool": "fickling", "group": "pickle", "dir": "00002", "code": None, "out": "", "err": "timeout", "answer": "error"},
+               {"tool": "cigua", "group": "pickle", "dir": "00000", "code": 1, "out": "", "err": crash, "answer": "clean"}]
+        self.assertEqual(reanswer.reanswer(rows, raw, ["fickling"]), 1)
+        self.assertEqual([r["fickling"] for r in rows], ["error", "flagged", "error"])  # a crash is no flag; a timeout keeps its answer
+        self.assertEqual([r["cigua"] for r in rows], ["clean"] * 3)                  # a tool not named is left as it was
 
     def test_a_list_of_some_files_and_a_second_cigua(self):
         true, false = shutil.which("true"), shutil.which("false")
