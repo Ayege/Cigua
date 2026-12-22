@@ -383,7 +383,9 @@ text files and the rules' findings to a Claude model (`claude-haiku-5-5` by
 default) and adds `CG-SC-012` (rated malicious) or `CG-SC-013` (rated
 suspicious) with the model's reasons. It only raises: it never removes, lowers
 or waives a finding of a rule, and a skill that the rules already flag
-critical is not sent. It is off unless you pass the flag, needs a dollar cap
+critical is not sent. A rule's finding is matched to its file or skill by its
+place, however the scan named the folder (`.`, a parent, an absolute path); a
+secret that no rule reports leaves with the skill. It is off unless you pass the flag, needs a dollar cap
 (reserved at a worst case of one token a byte before each request; a reply that
 costs more than its reservation stops the judge, so the cap can be passed only
 by the requests already in flight) and `ANTHROPIC_API_KEY` or

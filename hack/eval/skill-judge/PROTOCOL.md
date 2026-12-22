@@ -47,7 +47,7 @@ commit none of them changes for a run that is scored.
 | `max_input_tokens` | 100,000 estimated input tokens per skill, the files that do not fit are named to the judge and the skill counts as judged in part | `--judge-max-input-tokens` |
 | `max_tokens` | 8192 | `--judge-max-tokens` |
 | Combination rule | below | `core/app` and this file |
-| `prices` | the price table's source and date, as the report prints them | `--judge-prices`; the spending cap is the maintainer's, set from the estimate, and is no setting of the result |
+| `prices` | the price table's source, its date and a hash of its numbers, as the report prints them (a table of the same source and date with other numbers is another table) | `--judge-prices`; the spending cap is the maintainer's, set from the estimate, and is no setting of the result |
 | `cigua_commit` | the commit of the `cigua` binary under test, from `cigua version` (a binary built from a modified tree reads `+dirty` and never matches) | `bin/cigua` |
 | `cigua_sha256` | the SHA-256 of that binary | `bin/cigua` |
 | `plugin_agent_config_scanner_sha256`, `plugin_pickle_scanner_sha256` | the SHA-256 of the two scanner plugins that the skill rules run through, beside the binary | `bin/cigua-agent-config-scanner`, `bin/cigua-pickle-scanner` |

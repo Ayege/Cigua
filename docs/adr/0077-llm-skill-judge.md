@@ -38,7 +38,12 @@ find.
 3. **A skill that the rules already flag `critical` is not sent.** A rating
    cannot change that skill's result, so the call would cost money and send
    text for nothing. The skill is recorded as `skipped`, with the ids that
-   caused it. A finding belongs to the deepest skill folder that holds it.
+   caused it. A finding belongs to the deepest skill folder that holds it. A
+   finding's location and the folder of a skill are compared after both are
+   made absolute and cleaned (`domain.PlacePath`), against the working
+   directory of the scan, so that `.`, a parent (`..`), a relative path and an
+   absolute one name the same place; a scan from inside the skill folder and
+   one from above it decide alike.
 4. **What leaves the machine.** Text files only, in priority order (SKILL.md,
    then scripts, then the other text, smaller first), under a size limit
    (`--judge-max-input-tokens`, default 100,000, chosen because the model's
@@ -48,9 +53,9 @@ find.
    that hold a private key, **files that a rule found a plaintext secret in**
    (any finding of a detection the catalog marks `holds_secret: true`:
    `CG-SC-005`, `CG-POS-003`, `CG-DLP-002`; the file is matched by the
-   finding's location, in any case; a finding at a folder holds back the files under it; the file is never read for the judge), binaries,
+   finding's location, in any case; a finding at a folder holds back the files under it, and one at a folder above the skill's, such as the scanned folder where a scanner that could not finish says only that a secret may be in it, holds back every file of every skill under it; the file is never read for the judge), binaries,
    links and skipped folders (`.git`, `node_modules`, virtual environments) are
-   named to the judge by name and size, with the reason, and never sent. A
+   named to the judge by name and size, with the reason, and not sent. A
    skill with anything left out counts as **judged in part**, in the report and
    as `CG-SC-014`; if SKILL.md itself is withheld the skill is not judged. The
    size limit is planned at 2 bytes to a token. That is a planning estimate,
@@ -95,7 +100,7 @@ find.
    honoured), an invalid or cut reply and a budget stop are each recorded for
    the skill, counted in the scan's summary and in `--judge-report`, and raised
    as `CG-SC-014`. None reads as `normal`.
-10. **A hard cap in dollars.** The prices are a table with a source and a date
+10. **A cap in dollars, held by reservations.** The prices are a table with a source and a date
     (built in for Haiku 5.5: $0.10 and $0.50 per million input and output
     tokens up to 100,000 prompt tokens, $0.50 and $2.50 above; a cache write
     costs 1.25 times and a cache read 0.1 times the input price, read
@@ -110,7 +115,11 @@ find.
     request whose bound can pass 100,000 tokens is priced at the long-prompt
     table, five times higher. The user message keeps its two lists to byte
     budgets (the rules' findings 12,000 bytes, the files not sent 16,000, with
-    "and N more" past them), so the bound is known from the files' sizes.
+    "and N more" past them), so the bound is known from the files' sizes. A
+    file that opens with a UTF-16 byte order mark is read as UTF-8, where it can
+    take half as many bytes again as on disk, so the planner and the bound count
+    it at three halves of its size (`SkillFile.UTF16`); text that is no UTF-8 is
+    read with each run of bad bytes as one `?`, never longer.
     The margin is an allowance: the judge has never called the API, so no
     request has measured it. A request that would pass the cap does not start.
     **If a reply's usage costs more than its reservation, the bound failed:
@@ -120,7 +129,9 @@ find.
     The cap is therefore held by reservations, not by the bill: the ledger can
     pass the cap by the cost beyond their reservations of the requests that
     were already in flight when the first overrun settled (at most
-    `--judge-workers` of them), and by no more. With the bound intact it never
+    `--judge-workers` of them in each process that shares the ledger, so up to
+    `--jobs` times `--judge-workers` when a harness runs several), and by no
+    more. With the bound intact it never
     passes the cap. The sums are integers in nano-dollars, rounded up. The
     ledger is a file with an exclusive lock (`--judge-ledger`), shared by every
     `cigua` process that names it, so a harness that runs many processes stays
@@ -165,7 +176,7 @@ find.
   why a file that is withheld makes the skill "judged in part".
 - **The judge is not a sandbox.** A hostile skill can talk a model out of a
   verdict. The rules stay the floor, the judge only raises, and a skill that a
-  rule flags critical never reaches the model.
+  rule flags critical is not sent to it.
 - **A model ID can change what it does.** A report names the model, the effort,
   the prompt's SHA-256 and the date.
 - **Cost.** At the defaults, with the bound of decision 10, one request

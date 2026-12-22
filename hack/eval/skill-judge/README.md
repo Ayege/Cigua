@@ -21,7 +21,14 @@ python3 -I hack/eval/skill-judge/run.py run --cigua bin/cigua OUT --mode judge -
 ANTHROPIC_API_KEY=... python3 -I hack/eval/skill-judge/run.py run --cigua bin/cigua OUT --mode judge --budget-usd 5 --frozen hack/eval/skill-judge/FROZEN.md --names-reviewed SHA256
 ```
 
-Arguments after `--` go to `cigua` as they are (`-- -judge-effort low`).
+Arguments after `--` go to `cigua` as they are (`-- -judge-effort low`). A
+frozen run (`--frozen`) takes no other than the judge's settings that
+FROZEN.md lists and `-judge-workers`: `--plugins`, `--policy-dir`, `--profile`
+and the like change the findings that the prompt holds, which FROZEN.md does
+not list, so they are refused, and so is a `.cigua/plugins.yaml` in the working
+directory, which `cigua` takes when no `--plugins` is given. `--names-reviewed`
+is compared with the hash that `stage` recorded in `stage.json`, and
+`review_names.tsv` must still hash to it (a list cut to its header is refused).
 
 `FROZEN.md` does not exist yet. PROTOCOL.md has it written after the tuning on
 dev, in a commit of its own, with one `key: value` line for each of `model`,

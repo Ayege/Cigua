@@ -41,7 +41,7 @@ The maturity plan (Phases 9–14), the completion plan (items M*n*, G*n* and L*n
 A feature of the scanning area, not a defect, so it has no backlog row. Built
 on 2026-12-22 ([ADR-0077](adr/0077-llm-skill-judge.md)): the flag `--judge
 claude` on `cigua scan`, `ci` and `skill evaluate`, the findings `CG-SC-012` to
-`CG-SC-014`, a hard dollar cap, `cigua skill judge-estimate`, and the
+`CG-SC-014`, a dollar cap held by reservations, `cigua skill judge-estimate`, and the
 [harness](../hack/eval/skill-judge/README.md) for the SkillTrustBench test.
 **Not done:** the dev runs (small steps under a cap), the prompt's freeze
 (`FROZEN.md`), the one scored run on the sealed 556 cases, and the numbers.
