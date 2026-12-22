@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (lint of the listing of unread files, 2026-12-22)
+
+- `core/domain/unread.go`: the check that a head is a zlib stream reads at most 1 MiB of what it decompresses (`io.CopyN`), so a short head that expands a thousand times costs no more than that (gosec G110); its test checks the errors of the zlib writer (errcheck). `make lint` failed on main after B673 was merged, because `make ci` does not run it.
+
 ### Changed (roadmap: B673 closed, 2026-12-22)
 
 - B673 (a scan does not list the files it has no reader for) is done and its roadmap row deleted: CG-SC-011 names each model file no scanner reads (low; medium under `examples/profiles/strict.yaml`), and a profile's per-detection `severity` only raises. The goals table in `docs/backlog.md` says so.

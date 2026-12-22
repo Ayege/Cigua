@@ -288,8 +288,10 @@ func zlibStream(head []byte) bool {
 	if err != nil {
 		return false
 	}
-	n, err := io.Copy(io.Discard, r)
-	return n > 0 && (err == nil || err == io.ErrUnexpectedEOF)
+	// A head is short, but a stream can expand a thousand times: a stream
+	// that still runs after a mebibyte decompresses.
+	n, err := io.CopyN(io.Discard, r, 1<<20)
+	return n > 0 && (err == nil || err == io.EOF || err == io.ErrUnexpectedEOF)
 }
 
 var safetensorsKeys = regexp.MustCompile(`"(?:dtype|data_offsets|__metadata__)"`)

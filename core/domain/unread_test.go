@@ -207,8 +207,12 @@ func TestContentKinds(t *testing.T) {
 	tar := strings.Repeat("\x00", 257) + "ustar"
 	var z bytes.Buffer
 	w := zlib.NewWriter(&z)
-	w.Write([]byte("a stream that is long enough to be one"))
-	w.Close()
+	if _, err := w.Write([]byte("a stream that is long enough to be one")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
 	lzma := "\x5d\x00\x00\x80\x00\xff\xff\xff\xff\xff\xff\xff\xff\x00\x01"
 	st := func(n int, body string) string {
 		return string(binary.LittleEndian.AppendUint64(nil, uint64(n))) + body
