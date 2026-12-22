@@ -4664,6 +4664,223 @@ class TorchScriptSourceTest(unittest.TestCase):
         self.assertIn("critical", self.severities(outer))
 
 
+# What torch 2.16.0's torch.jit.save wrote for a module with typed lists and dicts (written for these tests, in a
+# throwaway environment, from a module of this file's own: nothing downloaded was loaded): the data.pkl of
+# `m/` with `Dict[str, int]`, `List[str]`, `List[int]` (build_intlist), `Dict[str, List[int]]`, `List[Optional[int]]`,
+# `List[Tuple[int, str]]`, `List[List[str]]` and `Dict[str, Dict[str, float]]`, tagged by restore_type_tag.
+TS_REAL_DATA = base64.b64decode(
+    "gAJjX190b3JjaF9fCk0KcQApgX0oWAgAAAB0cmFpbmluZ3EBiFgWAAAAX2lzX2Z1bGxfYmFja3dhcmRfaG9va3ECTlgFAAAAdm9jYWJxA2N0b3JjaC5q"
+    "aXQuX3BpY2tsZQpyZXN0b3JlX3R5cGVfdGFnCnEEfShYAQAAAGFxBUsBdVgOAAAARGljdFtzdHIsIGludF1xBoZSWAUAAABpbm5lcnEHY19fdG9yY2hf"
+    "XwpJbm5lcgpxCCmBfShYAQAAAHdxCWN0b3JjaC5fdXRpbHMKX3JlYnVpbGRfdGVuc29yX3YyCnEKKChYBwAAAHN0b3JhZ2VxC2N0b3JjaApGbG9hdFN0"
+    "b3JhZ2UKcQxYAQAAADBxDVgDAAAAY3B1cQ5LAnRRcQ9LAChLAnQoSwF0iGNjb2xsZWN0aW9ucwpPcmRlcmVkRGljdApxEClSdFJxEWgBiGgCTlgFAAAA"
+    "bmFtZXNxEmgEXShoBVgBAAAAYnETZVgJAAAATGlzdFtzdHJdcRSGUlgDAAAAaWRzcRVjdG9yY2guaml0Ll9waWNrbGUKYnVpbGRfaW50bGlzdApxFihd"
+    "KEsBSwJldFJYBQAAAHRhYmxlcRdoBH0oWAEAAABrcRhoFihdKEsBSwJldFJ1WBQAAABEaWN0W3N0ciwgTGlzdFtpbnRdXXEZhlJYAwAAAG9wdHEaaARd"
+    "KEsBTmVYEwAAAExpc3RbT3B0aW9uYWxbaW50XV1xG4ZSWAMAAAB0dXBxHGgEXShLAWgFhmVYFQAAAExpc3RbVHVwbGVbaW50LCBzdHJdXXEdhlJYBgAA"
+    "AG5lc3RlZHEeaARdKGgEXShoBWVoFIZSaARdKGgTZWgUhlJlWA8AAABMaXN0W0xpc3Rbc3RyXV1xH4ZSWAIAAABkZHEgaAR9KGgFaAR9KGgTRz/wAAAA"
+    "AAAAdVgQAAAARGljdFtzdHIsIGZsb2F0XXEhhlJ1WBsAAABEaWN0W3N0ciwgRGljdFtzdHIsIGZsb2F0XV1xIoZSdWJxI3VicSQu")
+# and the traced_inputs.pkl that torch.jit.save writes for a module made by torch.jit.trace: a dict of the method's name to
+# a list of the inputs it was traced with (a tensor), both tagged
+TS_REAL_TRACED = base64.b64decode(
+    "gAJjdG9yY2guaml0Ll9waWNrbGUKcmVzdG9yZV90eXBlX3RhZwpxAH0oWAcAAABmb3J3YXJkcQFoAF0oY3RvcmNoLl91dGlscwpfcmVidWlsZF90ZW5z"
+    "b3JfdjIKcQIoKFgHAAAAc3RvcmFnZXEDY3RvcmNoCkZsb2F0U3RvcmFnZQpxBFgBAAAAMHEFWAMAAABjcHVxBksCdFFxB0sAKEsBSwJ0KEsCSwF0iWNj"
+    "b2xsZWN0aW9ucwpPcmRlcmVkRGljdApxCClSdFJxCWVYCQAAAExpc3RbQW55XXEKhlJ1WBQAAABEaWN0W3N0ciwgTGlzdFtBbnldXXELhlJxDC4=")
+TAG = "ctorch.jit._pickle\nrestore_type_tag\n"
+
+
+def tagged(type_text, items=b"", container=b"]", name=TAG):
+    """restore_type_tag(<container with items>, type_text), as torch.jit.save writes a typed container (pickler.cpp,
+    startTypeTag and endTypeTag): the global, the empty container filled between a MARK and its closing opcode, the
+    text, TUPLE2 and REDUCE."""
+    closer = b"e" if container == b"]" else b"u"
+    body = container + (b"(" + items + closer if items else b"")
+    return b"\x80\x02" + name.encode() + body + text_op(type_text) + b"\x86R."
+
+
+class TorchScriptTypeTagTest(unittest.TestCase):
+    """torch.jit.save writes every list and dict of a module as restore_type_tag(value, "List[str]"). Python's
+    function returns the value; the C++ unpickler of torch.jit.load parses the text with TorchScript's own type
+    parser, which reads it as a type expression and runs nothing, and accepts a list or a dict (B685). The scanner
+    takes the call only in a TorchScript archive, on a value the pickle built, with a text in a strict grammar of
+    types, and reports any other text as before."""
+
+    def severities(self, members):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "model.pt"), "wb") as f:
+                f.write(zip_of(members))
+            return sorted({f["severity"] for f in scanner.scan(d) if f["detection_id"] == "CG-SC-001"} - {"info"})
+
+    def archive(self, data, **more):
+        return {**TS_PICKLES, "m/data.pkl": data, "m/code/__torch__/m.py": TS_SOURCE, **more}
+
+    def loud(self, data, **more):
+        return [s for s in self.severities(self.archive(data, **more)) if s in ("high", "critical")]
+
+    def test_the_inputs_of_a_traced_module_are_accepted_in_their_archive(self):
+        # 12 of the 16 archives of the fourth round that failed carried the call in traced_inputs.pkl, not in data.pkl
+        self.assertEqual(self.loud(TS_REAL_DATA, **{"m/traced_inputs.pkl": TS_REAL_TRACED}), [])
+        for name in ("m/traced_inputs.pkl", "m/data.pkl", "m/constants.pkl"):
+            self.assertEqual(self.loud(TS_REAL_TRACED, **{name: TS_REAL_TRACED}), [], name)
+        for name in ("m/traced_inputs.pkl.bak", "m/extra/traced_inputs.pkl", "other/traced_inputs.pkl", "m/code/traced_inputs.pkl",
+                     "traced_inputs.pkl", "m/traced_inputs/traced_inputs.pkl", "m/TRACED_INPUTS.pkl"):
+            self.assertTrue(self.loud(TS_REAL_DATA, **{name: TS_REAL_TRACED}), name)
+        # a pickle that is not the one torch unpickles is no excuse for an import in this one
+        self.assertIn("critical", self.severities(self.archive(TS_REAL_DATA, **{"m/traced_inputs.pkl": TS_REAL_TRACED + EVIL_P0})))
+        self.assertIn("critical", self.severities(self.archive(TS_REAL_DATA, **{"m/traced_inputs.pkl": EVIL_P0})))
+
+    def test_the_pickle_that_torch_wrote_is_accepted_in_its_archive(self):
+        ops = [op.name for op, _, _ in pickletools.genops(TS_REAL_DATA)]
+        self.assertIn("REDUCE", ops)
+        self.assertEqual(self.loud(TS_REAL_DATA), [])
+        # the same bytes with the archive's source and constants gone are no TorchScript archive
+        self.assertIn("high", self.severities({"m/data.pkl": TS_REAL_DATA}))
+        self.assertIn("high", self.severities({"m/data.pkl": TS_REAL_DATA, "m/constants.pkl": TS_PICKLES["m/constants.pkl"]}))
+
+    TYPES = ("List[Any]", "List[str]", "List[int]", "List[float]", "List[bool]", "List[Tensor]", "List[complex]", "List[Device]",
+             "List[number]", "List[NoneType]", "List[List[str]]", "List[Optional[int]]", "List[Tuple[int, str]]",
+             "List[Tuple[Tensor, Tensor, Tensor]]", "List[Tuple[()]]", "Dict[str, Tensor]", "Dict[int, List[str]]",
+             "Dict[str, Dict[str, float]]", "Dict[str, Any]", "List[__torch__.Foo]", "Dict[str, __torch__.pkg.mod.Foo_2]",
+             "List[Optional[Tuple[int, __torch__.torch.nn.modules.linear.Linear]]]")
+
+    def test_each_shape_of_a_typed_container_is_accepted(self):
+        for text in self.TYPES:
+            container = b"}" if text.startswith("Dict") else b"]"
+            with self.subTest(text):
+                self.assertEqual(self.loud(tagged(text, container=container)), [])
+        self.assertEqual(self.loud(tagged("List[str]", text_op("a") + text_op("echo harmless marker"))), [])
+
+    def test_a_tagged_value_inside_a_tagged_value_is_accepted(self):
+        inner = TAG.encode() + b"]" + text_op("List[str]") + b"\x86R"
+        outer = b"\x80\x02" + TAG.encode() + b"](" + inner + b"e" + text_op("List[List[str]]") + b"\x86R."
+        self.assertEqual(self.loud(outer), [])
+
+    NOT_TYPES = ("echo harmless marker", "__import__('os').system('id')", "List[int]; import os", "List[int]\nimport os",
+                 "List[int] ", " List[int]", "List[int]\x00", "List[int]\n", "List[__import__('os')]", "List[os.system]",
+                 "List[__torch__x.Foo]", "List[torch.Foo]", "List[_torch__.Foo]", "List[Foo]", "List[int8]", "List[Int]",
+                 "List[]", "List[int,]", "List[int, int]", "Dict[str]", "Dict[str, int, int]", "Dict[str,int]", "List[ int]",
+                 "List[int ]", "Tuple[]", "Tuple[int,]", "List[Tuple[int,str]]", "list[int]", "List[None]", "List[Union[int, str]]",
+                 "List[Future[int]]", "List[__torch__.]", "List[__torch__..Foo]", "List[__torch__.1x]", "List[__torch__.a-b]",
+                 "List[__torch__.a b]", "List[__torch__.\u00c0B]", "\uff2cist[int]", "List[\uff49nt]", "List[int]]", "List[[int]]",
+                 "Tensor", "int", "Any", "Optional[List[int]]", "Tuple[int, int]", "__torch__.Foo", "List", "List[", "", " ",
+                 "List[" * 9 + "int" + "]" * 9, "List[" + "__torch__." + "a" * 600 + "]", "List[__torch__.a.__import__('os')]",
+                 "List[__torch__.a;b]", "List[__torch__.a\nb]", "List[int]#", "List[int]\r")
+
+    def test_text_that_is_not_a_type_stays_reported(self):
+        # as before: the call is given its text, and a text that is one plain word (`Tensor`, `int`) was never a finding
+        for text in self.NOT_TYPES:
+            with self.subTest(repr(text[:40])):
+                self.assertFalse(scanner.torchscript_type(text))
+                data = tagged(text)
+                self.assertEqual(scanner.walk(data, torchscript=True).given, scanner.walk(data).given)
+                self.assertEqual(bool(self.loud(data)), bool(scanner.walk(data).given))
+                if not scanner._PLAIN.match(text) and "\0" not in text:  # a text with a NUL is no command to anything
+                    self.assertIn("high", self.loud(data))
+        self.assertTrue(all(scanner.torchscript_type(t) for t in self.TYPES))
+
+    def test_the_bounds_of_the_grammar(self):
+        deep = lambda n: "List[" * n + "int" + "]" * n  # noqa: E731
+        self.assertTrue(scanner.torchscript_type(deep(scanner.MAX_TYPE_DEPTH)))
+        self.assertFalse(scanner.torchscript_type(deep(scanner.MAX_TYPE_DEPTH + 1)))
+        wide = "List[Tuple[" + ", ".join(["int"] * 60) + "]]"
+        self.assertEqual(scanner.torchscript_type(wide), len(wide) <= scanner.MAX_TYPE)
+        self.assertFalse(scanner.torchscript_type("List[Tuple[" + ", ".join(["int"] * 400) + "]]"))
+        self.assertFalse(scanner.torchscript_type("List[__torch__." + "a" * scanner.MAX_TYPE + "]"))
+
+    def test_the_call_outside_a_torchscript_archive_stays_reported(self):
+        data = tagged("List[str]")
+        self.assertIn("high", [f["severity"] for f in scanner.findings_for("x", data)])  # a pickle on its own
+        for members in ({"m/data.pkl": data},                                                      # no source, no constants
+                        {"m/data.pkl": data, "m/constants.pkl": TS_PICKLES["m/constants.pkl"]},    # no source
+                        {"m/data.pkl": data, "m/code/__torch__/m.py": TS_SOURCE},                  # no constants.pkl
+                        {**TS_PICKLES, "m/data.pkl": TS_PICKLES["m/data.pkl"], "m/code/__torch__/m.py": TS_SOURCE, "m/extra/data.pkl": data},
+                        {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, "m/extra/constants.pkl": data},
+                        {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, "m/code/x.pkl": data},
+                        {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, "m/data/data.pkl": data},
+                        {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, "m/n/data.pkl": data},
+                        {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, "other/data.pkl": data},
+                        {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, "m/DATA.pkl": data},
+                        {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, "m/data.pkl.bak": data},
+                        {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, "m/data.pkl": gzip.compress(data)}):
+            with self.subTest(sorted(members)):
+                self.assertIn("high", self.severities(members))
+
+    def test_a_name_in_the_archive_twice_is_not_trusted(self):
+        import warnings
+        b = io.BytesIO()
+        with warnings.catch_warnings(), zipfile.ZipFile(b, "w") as z:
+            warnings.simplefilter("ignore")
+            for name, data in {**self.archive(TS_PICKLES["m/data.pkl"]), "m/constants.pkl": b"\x80\x02}."}.items():
+                z.writestr(name, data)
+            z.writestr("m/data.pkl", tagged("List[str]"))  # a second member of the name that torch reads
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "model.pt"), "wb") as f:
+                f.write(b.getvalue())
+            self.assertIn("high", [f["severity"] for f in scanner.scan(d)])
+
+    def test_the_tag_is_taken_in_a_nested_archive_only_as_that_archive_is_one(self):
+        inner = zip_of(self.archive(tagged("List[str]")))
+        self.assertEqual([s for s in self.severities({"inner.pt": inner}) if s in ("high", "critical")], [])
+        bare = zip_of({"m/data.pkl": tagged("List[str]")})
+        self.assertIn("high", self.severities({"inner.pt": bare}))
+
+    def test_a_lookalike_name_stays_reported(self):
+        for name in ("ctorch.jit._pickle\nrestore_type_tag_\n", "ctorch.jit._pickle\nrestore_type_tags\n", "ctorch.jit._pickle\nrestore_x\n",
+                     "ctorch.jit._pickle\nRestore_type_tag\n", "ctorch.jit._pickle\nbuild_intlist\n", "ctorch.jit._pickles\nrestore_type_tag\n",
+                     "ctorch.jit._pickle2\nrestore_type_tag\n", "ctorch.jit\nrestore_type_tag\n", "ctorch._pickle\nrestore_type_tag\n",
+                     "cx.torch.jit._pickle\nrestore_type_tag\n", "ctorch.jit._pickle.restore_type_tag\nrestore_type_tag\n",
+                     "cTorch.jit._pickle\nrestore_type_tag\n", "ctorch.jit._pickle\nrestore_type_tag.x\n", "ctorch.jit._pickle\nrestore_type_tag \n"):
+            with self.subTest(name):
+                self.assertTrue(self.loud(tagged("List[str]", name=name)), name)
+
+    def test_the_other_names_of_the_module_are_the_six_that_torch_defines(self):
+        # torch/jit/_pickle.py defines these six functions and no others; a name of the module that it does not
+        # define cannot be loaded, so it is no genuine pickle's
+        for name in ("build_intlist", "build_tensorlist", "build_doublelist", "build_boollist", "build_tensor_from_id", "restore_type_tag"):
+            self.assertTrue(scanner.is_safe("torch.jit._pickle", name), name)
+        for name in ("build_x", "restore_x", "build_intlist2", "load", "save", "_x", "restore_type_tag.__call__"):
+            self.assertFalse(scanner.is_safe("torch.jit._pickle", name), name)
+
+    def test_the_value_must_be_one_the_pickle_built(self):
+        cmd = text_op("echo harmless marker")
+        t = text_op("List[str]")
+        calls = (TAG.encode() + cmd + t + b"\x86R",                                         # a string
+                 TAG.encode() + ref("os", "system") + t + b"\x86R",                         # a global
+                 TAG.encode() + ref("mypkg.model", "Net") + t + b"\x86R",                   # a class of an unknown package
+                 TAG.encode() + b"N" + t + b"\x86R",                                        # None
+                 TAG.encode() + b")" + t + b"\x86R",                                        # an empty tuple: torch takes a list or a dict
+                 TAG.encode() + b"]" + t + b"\x85R",                                        # one argument, a tuple of the text
+                 TAG.encode() + b"]" + t + b"]\x87R",                                       # three arguments
+                 TAG.encode() + b"]" + t + b"\x86\x81",                                      # NEWOBJ, not REDUCE
+                 TAG.encode() + b"(]" + t + b"o",                                           # OBJ
+                 b"(" + TAG[1:-1].replace("\n", " ").encode() + b"\n" + b"]" + t + b"i")    # INST
+        for call in calls:
+            with self.subTest(call[:40]):
+                data = b"\x80\x02" + call + b"."
+                self.assertEqual(scanner.walk(data, torchscript=True).given, scanner.walk(data).given)  # no new way in
+                self.assertEqual(bool(self.loud(data)), bool(scanner.walk(data).given) or "os" in call[:40].decode("latin-1"))
+        for call in calls[:5]:  # and the ones that reach the call as a REDUCE of two values are reported
+            self.assertTrue(self.loud(b"\x80\x02" + call + b"."), call)
+
+    def test_a_good_call_does_not_vouch_for_a_bad_one(self):
+        good = TAG.encode() + b"]" + text_op("List[str]") + b"\x86R"
+        bad = TAG.encode() + b"]" + text_op("echo harmless marker") + b"\x86R"
+        self.assertEqual(self.loud(b"\x80\x02" + good + b"0."), [])
+        self.assertTrue(self.loud(b"\x80\x02" + good + b"0" + bad + b"0."))
+        self.assertTrue(self.loud(b"\x80\x02" + bad + b"0" + good + b"0."))
+        self.assertIn("critical", self.severities(self.archive(b"\x80\x02" + good + b"0" + ref("os", "system") + text_op("id") + b"\x85R.")))
+        self.assertIn("critical", self.severities(self.archive(tagged("List[str]") [:-1] + b"0" + EVIL_P0)))
+
+    def test_a_command_in_the_tagged_value_still_reaches_what_gets_it(self):
+        cmd = text_op("echo harmless marker")
+        tag = lambda items: TAG.encode() + b"](" + items + b"e" + text_op("List[str]") + b"\x86R"  # noqa: E731
+        # a class of an unknown package called with the list that the tag call returned
+        self.assertTrue(self.loud(b"\x80\x02" + RUNNER + tag(cmd) + b"\x85R."))
+        self.assertEqual(self.loud(b"\x80\x02" + tag(cmd) + b"."), [])
+
+    def test_the_type_text_is_not_passed_on_as_a_command(self):
+        # the text is the type, and the value returned does not hold it: a class that gets the value is not handed text
+        self.assertEqual(self.loud(b"\x80\x02" + RUNNER + TAG.encode() + b"]" + text_op("List[str]") + b"\x86R\x85R."), [])
+
+
 PY_PICKLE = b"cos\nsystem\n0."  # protocol 0: GLOBAL os system, POP, STOP; and Python: two names and a float
 
 

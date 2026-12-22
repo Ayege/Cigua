@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (B685: the type tag of a TorchScript archive, 2026-12-22)
+
+- `plugins/pickle-scanner/scanner.py`: `torch.jit._pickle.restore_type_tag(value, "List[str]")`, which `torch.jit.save` writes for every typed list and dict, is no finding in the `data.pkl`, `constants.pkl` and `traced_inputs.pkl` of a TorchScript archive (the scanner's own recognition: `D/code/**/*.py` beside both pickles; each name once; the member read as it is), when the value is a list or dict the pickle built and the text is a type of a strict grammar (`torchscript_type`: `List[` or `Dict[` at the top; `List`, `Dict`, `Optional`, `Tuple`, ten base types, `__torch__.` names; ASCII, 512 characters, 8 levels). Any other text, the call in any other place, a value that is not a built container and any other number of arguments are reported high as before. The 16 flagged TorchScript archives of the fourth round, fetched again by hash, flag 0 (12 of them carried the call in `traced_inputs.pkl`, which the backlog row did not name). `torch.jit._pickle` is now on the safe list for its six functions only, where any `build_` or `restore_` name was. Tests: `TorchScriptTypeTagTest` (real `torch.jit.save` bytes of torch 2.16.0, each shape, text that is not a type, the call outside an archive, a lookalike name). Measured on new files in the fifth round, whose rules are in `hack/eval/model-files/ROUND-5.md`.
+
 ### Changed (backlog: B681 closed, B685 and B686 filed, 2026-12-22)
 
 - B681 (safe TorchScript archives and two kinds of safe pickles fail the gate) is done and its row deleted: in the fourth round of new safe model files ([report](bench/reports/2026-12-22-fresh-model-files-round-4.md)) the TorchScript source is no longer read as a pickle (0 of 20 archives, against 20 of 20 for the scanner of round 3) and the three names no longer flag; the fixes cleared 17 files and flagged none new (exact McNemar test, p = 0.00002).

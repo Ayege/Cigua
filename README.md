@@ -168,6 +168,17 @@ fickling 0.1.13 and ModelAudit 0.3.3, added for comparison: fickling's
 command line reads one raw pickle and answers an error on a zip, ModelAudit
 flags 59.5% of the files.
 
+After that report B685 was fixed: the call `restore_type_tag(value, "List[str]")`
+that `torch.jit.save` writes for every typed list and dict is accepted in the
+`data.pkl`, `constants.pkl` and `traced_inputs.pkl` of a TorchScript archive,
+on a list or dict the pickle built, when its text parses in a strict grammar of
+types; any other text, and the call anywhere else, is reported as before. The 16
+archives of the fourth round, fetched again by their hashes, are flagged by the
+scanner of that round and by none now (12 of the 16 carried the call in
+`traced_inputs.pkl`, the inputs a traced module was saved with, which the row
+had not named). That is measured on new files in a fifth round, whose rules are
+written before any file is fetched ([ROUND-5.md](hack/eval/model-files/ROUND-5.md)).
+
 Hugging Face scans public files itself. Where its answer is about the bytes
 that were scored, it catches 35 of the 38 malicious repositories it can be
 compared on (Cigua 36, modelscan 37, picklescan 28), and flags 8 of 799 safe

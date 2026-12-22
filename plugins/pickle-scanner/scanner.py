@@ -319,6 +319,11 @@ _MARK = _Mute()
 # call whose single argument is a bytes literal, and the bytes are then read
 # as torch.load reads them.
 LOADER = "torch.storage._load_from_bytes"
+# The six functions of torch/jit/_pickle.py (torch 2.16.0, lines 8 to 38) and no others: a TorchScript archive's pickles
+# name these and nothing else from the module, and a name it does not define cannot be loaded.
+TORCH_JIT_PICKLE = frozenset({"build_intlist", "build_tensorlist", "build_doublelist", "build_boollist",
+                              "build_tensor_from_id", "restore_type_tag"})
+TYPE_TAG = "torch.jit._pickle.restore_type_tag"
 LOADED = "bytes loaded by " + LOADER
 BYTES_OPS = {"BINBYTES", "SHORT_BINBYTES", "BINBYTES8", "BYTEARRAY8"}
 TORCH_MAGIC = b"\x80\x02\x8a\nl\xfc\x9cF\xf9 j\xa8P\x19."  # the first pickle of torch's legacy format
@@ -392,7 +397,7 @@ class _Box:
     result of a call. It knows the first command in it at any depth, and what
     to tell when one is added later: the boxes that hold it, and the names of
     the classes it was passed to."""
-    __slots__ = ("text", "odd", "refs", "deep", "command", "up", "made", "member", "pair")
+    __slots__ = ("text", "odd", "refs", "deep", "command", "up", "made", "member", "pair", "tag")
 
     def __init__(self, made: tuple = ()):
         self.text = ""      # the first text held directly
@@ -404,6 +409,7 @@ class _Box:
         self.made = made    # for a result: the names of what was called
         self.member = False  # holds an enum member (_MEMBER) at any depth
         self.pair = None    # for a tuple of a global and a text: their names
+        self.tag = None     # for a tuple of two values the second of which is a text: both
 
     def tell(self, who: "_Box | str") -> None:
         if self.up is None:
@@ -474,9 +480,10 @@ class Walk:
     """What one walk over pickle bytes found. followed is true when every
     appearance of the loader on the stack ended in a call on a bytes literal;
     those literals are in payloads."""
-    __slots__ = ("imports", "error", "payloads", "seen", "called", "kept", "given", "misused", "ratings", "paths", "shown", "built", "unread", "arrays", "members", "member_misused")
+    __slots__ = ("imports", "error", "payloads", "seen", "called", "kept", "given", "misused", "ratings", "paths", "shown", "built", "unread", "arrays", "members", "member_misused", "torchscript")
 
-    def __init__(self):
+    def __init__(self, torchscript: bool = False):
+        self.torchscript = torchscript     # the pickle is one that torch.jit.load unpickles in a TorchScript archive
         self.imports: list[str] = []
         self.error: str | None = None
         self.payloads: list[bytes] = []
@@ -653,6 +660,23 @@ class Walk:
         self.members[func.name] = self.members.get(func.name, 0) + 1
         return True
 
+    def type_tag(self, func, args) -> bool:
+        """Whether this call is restore_type_tag(value, type) as torch.jit.save writes it for a list or a dict: in a pickle
+        of a TorchScript archive that torch.jit.load unpickles (torchscript_pickles), on a container the pickle built, with
+        a text that is a type of the strict grammar of torchscript_type. Read in torch 2.16.0: the writer is
+        torch/csrc/jit/serialization/pickler.cpp lines 621 to 653 (the global, the container, the type printed by
+        annotation_str, TUPLE2, REDUCE); the loader is unpickler.cpp lines 733 to 757, which hands the text to TorchScript's
+        own type parser (import_source.cpp line 806, script_type_parser.cpp line 320: it parses a type expression and
+        evaluates none), then takes it only for a list or a dict (unpickler.cpp lines 193 to 205); Python's function
+        returns the value (torch/jit/_pickle.py line 34), and torch.load of 2.16.0 refuses a TorchScript archive
+        (serialization.py line 1573). The call is then the value itself. Any other call of the name is given its text
+        as before."""
+        if not (self.torchscript and isinstance(func, _Ref) and func.name == TYPE_TAG and isinstance(args, _Box) and args.tag):
+            return False
+        value, text = args.tag
+        return ((value is _EMPTY or type(value) is _Box and not value.member and not value.made)
+                and torchscript_type(text))
+
     def only_members(self, full: str) -> bool:
         """Whether all the pickle does with getattr is make enum members of
         classes on the safe list, and never calls one."""
@@ -750,7 +774,7 @@ def is_safe(module: str, name: str) -> bool:
         return True
     if module in ("torch._utils", "torch._tensor") and name.startswith("_rebuild_"):
         return True
-    if module == "torch.jit._pickle" and (name.startswith("build_") or name.startswith("restore_")):
+    if module == "torch.jit._pickle" and name in TORCH_JIT_PICKLE:
         return True
     if ours:
         if _is_class(name) or _REBUILD.match(name):
@@ -1186,7 +1210,7 @@ def pickle_globals(data) -> tuple[list[str], str | None]:
     return w.imports, w.error
 
 
-def walk(data, count: int | None = None, arrays: bool = True) -> Walk:
+def walk(data, count: int | None = None, arrays: bool = True, torchscript: bool = False) -> Walk:
     """Walk every concatenated pickle in data, or exactly the first count
     (fewer is an error; what follows them is not read).
 
@@ -1198,7 +1222,7 @@ def walk(data, count: int | None = None, arrays: bool = True) -> Walk:
     its unpickler skips them. A plain pickle.load takes those bytes for
     opcodes, so a file with such an array is walked once more that way, and a
     dangerous import in it is reported too."""
-    w = Walk()
+    w = Walk(torchscript)
     size = len(data)
     stream = data if isinstance(data, mmap.mmap) else io.BytesIO(data)
     stream.seek(0)
@@ -1216,7 +1240,7 @@ def walk(data, count: int | None = None, arrays: bool = True) -> Walk:
     if whole and count is not None and done < count:
         w.error = f"{done} of {count} pickles"
     if w.arrays:
-        plain = walk(data, count, arrays=False)
+        plain = walk(data, count, arrays=False, torchscript=torchscript)
         seen = set(w.imports)
         for full in dict.fromkeys(plain.imports):
             if full not in seen and is_dangerous(*plain.split(full)):
@@ -1301,6 +1325,8 @@ def _one_pickle(w: Walk, stream, size: int, arrays: bool, inner: bool = False) -
                     args.payload = items[0].data
                 if name == "TUPLE2" and isinstance(args, _Box) and isinstance(items[0], _Ref) and type(items[1]) is str:
                     args.pair = (items[0].name, items[1])
+                if name == "TUPLE2" and isinstance(args, _Box) and type(items[1]) is str:
+                    args.tag = (items[0], items[1])
                 stack.append(args)
             elif name == "TUPLE":
                 stack.append(w.arguments(_above_mark(stack)))
@@ -1323,7 +1349,10 @@ def _one_pickle(w: Walk, stream, size: int, arrays: bool, inner: bool = False) -
                     w.payloads.append(payload)
                 if name == "NEWOBJ" and isinstance(func, _Ref):
                     w.built[func.name] = w.built.get(func.name, 0) + 1
-                stack.append(_MEMBER if name == "REDUCE" and w.enum_member(func, args) else w.call(func, args))
+                if name == "REDUCE" and w.type_tag(func, args):
+                    stack.append(args.tag[0])  # restore_type_tag returns its first argument
+                else:
+                    stack.append(_MEMBER if name == "REDUCE" and w.enum_member(func, args) else w.call(func, args))
             elif name == "NEWOBJ_EX":
                 kwargs, args, func = _pop(stack), _pop(stack), _pop(stack)
                 if isinstance(func, _Ref):
@@ -1454,14 +1483,14 @@ def split(full: str) -> tuple[str, str]:
 
 
 def findings_for(location: str, data, strict: bool = True, member: str = "", named_only: bool = False,
-                 depth: int = 0) -> list[dict]:
+                 depth: int = 0, torchscript: bool = False) -> list[dict]:
     """Findings for one pickle stream. With strict=False (a file selected by
     sniffing only) a stream that does not parse and imports nothing is ignored.
     With named_only (a model file whose first byte merely could start a
     pickle), only globals named by known strings count: an extension code or a
     computed operand fails at load time unless a named global ran first, and
     raw weights produce them by chance."""
-    return walk_findings(location, walk(data), strict, member, named_only, depth)
+    return walk_findings(location, walk(data, torchscript=torchscript), strict, member, named_only, depth)
 
 
 def walk_findings(location: str, w: Walk, strict: bool, member: str, named_only: bool, depth: int,
@@ -3455,10 +3484,12 @@ def holds_objects(header: bytes) -> bool:
 
 
 def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: int = 0, member: str = "",
-               raw: bool = False) -> list[dict]:
+               raw: bool = False, torchscript: bool = False) -> list[dict]:
     """Scan one blob: a file, an archive member or a decompressed stream. raw
     says that its reader copies it and does not unpickle it, so that only an
-    import by known names is worth a report."""
+    import by known names is worth a report. torchscript says that it is the
+    data.pkl, constants.pkl or traced_inputs.pkl of a TorchScript archive (torchscript_pickles),
+    read as it is and not decompressed or unwrapped."""
     if not data:
         return []
     head = data[:8]
@@ -3506,7 +3537,8 @@ def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: in
             return out + findings_for(location, body, strict=not plain, member=member, named_only=plain, depth=depth)
         return out
     if looks_like_pickle(head, legacy_ok):
-        return out + findings_for(location, data, strict=core_ext(name), member=member, named_only=raw, depth=depth)
+        return out + findings_for(location, data, strict=core_ext(name), member=member, named_only=raw, depth=depth,
+                                  torchscript=torchscript)
     if legacy_ok and head[:1] in START_OPS:  # a legacy pickle can start with any of them
         out += findings_for(location, data, strict=False, member=member, named_only=True, depth=depth)
     return out
@@ -3545,6 +3577,76 @@ def torchscript_sources(names: list[str]) -> set[str]:
     roots &= {p[0] for p in parts.values() if len(p) == 2 and p[1] == "constants.pkl"}
     return {n for n, p in parts.items() if len(p) >= 3 and p[0] in roots and p[1] == "code" and p[-1].endswith(".py")
             and n.isascii() and "\\" not in n and not any(c in ("", ".", "..") for c in p)}
+
+
+def torchscript_pickles(names: list[str], sources: set[str]) -> set[str]:
+    """The `D/data.pkl`, `D/constants.pkl` and `D/traced_inputs.pkl` of the directories D of a TorchScript archive (those
+    that hold a source member, `sources` of torchscript_sources): the three that torch.jit.load reads with its own
+    unpickler (import.cpp lines 315 and 324, torch 2.16.0; torch.jit.save of a traced module writes the last, the inputs
+    it was traced with, and torch.jit.load reads it when asked to restore shapes). A name that the archive holds twice is
+    left out: which of the two torch reads is not known here. names are all of the archive's, split or not."""
+    count: dict[str, int] = {}
+    for n in names:
+        count[n] = count.get(n, 0) + 1
+    roots = {n.split("/")[0] for n in sources}
+    return {f"{r}/{f}" for r in roots for f in ("data.pkl", "constants.pkl", "traced_inputs.pkl") if count.get(f"{r}/{f}") == 1}
+
+
+MAX_TYPE = 512        # characters of a type text: the longest of real archives measured is under 100
+MAX_TYPE_DEPTH = 8    # List[List[...]] levels; torch writes the type of a container of a module's attribute
+_TYPE_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_TYPE_CLASS = re.compile(r"__torch__(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
+_TYPE_BASE = frozenset({"int", "float", "bool", "str", "Tensor", "Any", "NoneType", "complex", "Device", "number"})
+
+
+def torchscript_type(text: str) -> bool:
+    """Whether text is a type as torch.jit.save prints one for a list or a dict (Type::annotation_str, torch 2.16.0
+    aten/src/ATen/core/type.cpp and jit_type.h), in a grammar that is strict on purpose: no space but the one after a
+    comma, ASCII only, at most MAX_TYPE characters and MAX_TYPE_DEPTH levels.
+
+        tagged    = ("List[" type "]") | ("Dict[" type ", " type "]")      the two that torch accepts for a tag
+        type      = base | "List[" type "]" | "Dict[" type ", " type "]" | "Optional[" type "]"
+                  | "Tuple[" type {", " type} "]" | "Tuple[()]" | class
+        base      = int float bool str Tensor Any NoneType complex Device number
+        class     = "__torch__" {"." identifier}                           a class of the archive's own source
+
+    Union, Future, RRef, Callable, a lowercase `list[int]` and the other types of TorchScript are not in it: a text
+    outside the grammar is reported."""
+    if not (isinstance(text, str) and text.startswith(("List[", "Dict[")) and len(text) <= MAX_TYPE):
+        return False
+
+    def one(i: int, depth: int) -> int:
+        """The end of the type that starts at i, or -1."""
+        for head, arity in (("List[", 1), ("Optional[", 1), ("Dict[", 2)):
+            if text.startswith(head, i):
+                if depth > MAX_TYPE_DEPTH:
+                    return -1
+                i += len(head)
+                for k in range(arity):
+                    if k:
+                        if not text.startswith(", ", i):
+                            return -1
+                        i += 2
+                    if (i := one(i, depth + 1)) < 0:
+                        return -1
+                return i + 1 if text.startswith("]", i) else -1
+        if text.startswith("Tuple[", i):
+            if text.startswith("Tuple[()]", i):
+                return i + 9
+            if depth > MAX_TYPE_DEPTH:
+                return -1
+            i += 6
+            while (i := one(i, depth + 1)) >= 0:
+                if text.startswith("]", i):
+                    return i + 1
+                if not text.startswith(", ", i):
+                    return -1
+                i += 2
+            return -1
+        m = _TYPE_CLASS.match(text, i) if text.startswith("__torch__.", i) else _TYPE_WORD.match(text, i)
+        return m.end() if m and (m.group() in _TYPE_BASE or m.group().startswith("__torch__.")) else -1
+
+    return one(0, 1) == len(text)
 
 
 def python_source(data: bytes, left: "list | None" = None) -> bool:
@@ -3600,6 +3702,7 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
     named = [(i, *member_name(i)) for i in infos[:MAX_MEMBERS]]
     tensors = raw_tensors([member_name(i)[0] for i in infos if not member_name(i)[1]])
     sources, parse = torchscript_sources([r for _, r, split in named if not split]), [MAX_PARSE]
+    typed = torchscript_pickles([r for _, r, _ in named], sources)
     for info, raw, split in named:
         if split:
             out.append(two_names(location, raw, info.filename, member))
@@ -3627,7 +3730,8 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
         if raw in sources and python_source(data, parse):
             continue  # torch.jit.load compiles it and unpickles none of it
         out += each_check(location, [lambda: scan_bytes(
-            location, raw, data, legacy or model_ext(raw), depth + 1, inner, raw=raw in tensors)], inner)
+            location, raw, data, legacy or model_ext(raw), depth + 1, inner, raw=raw in tensors,
+            torchscript=raw in typed and not split)], inner)
     return out + shipped_in_archive(location, [r for _, r, split in named if split or not r.endswith("/")], member, out)
 
 
