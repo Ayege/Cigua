@@ -124,9 +124,15 @@ are not release artifacts of v0.1 (maintainer to confirm).
   README, then `cigua scan` on a repository that is not this one, and get the
   documented exit codes. It replaces "someone else tries it" with a check
   that can be rerun. macOS and Windows are tried once by hand and the result
-  is recorded. The script is `hack/e2e/clean-install.sh` (2026-12-19); its
-  scan checks pass against a local build, and the install itself needs a
-  public release. Proof: the script's run against the first pre-release tag.
+  is recorded. Two scripts: `hack/e2e/clean-install.sh` (2026-12-19) installs
+  a published release and needs a public repository; `hack/e2e/install-snapshot.sh`
+  (`make e2e-install`, 2026-12-22) rehearses it before any release, on a
+  GoReleaser snapshot served from a local HTTPS server, in Debian and Alpine
+  containers, on the signed path (a test key) and the checksum-only path, with
+  the installer's refusals and a machine without python3. Written on a
+  machine whose Docker daemon was down, so it has not run yet. Proof: a
+  passing `make e2e-install`, then `clean-install.sh` against the first
+  pre-release tag.
 - [ ] **The Action works from another repository.** A second repository of
   the maintainer's uses the Action at the release ref, fails on a planted
   finding and uploads SARIF. Proof: that repository's run.
