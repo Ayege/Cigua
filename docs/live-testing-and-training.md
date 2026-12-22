@@ -24,8 +24,8 @@ test suite nobody has tuned against.
 | Opt-in live tests | None. No `LIVE` variable or build tag exists. The one opt-in pattern is `CIGUA_SCALE_TEST=1` in `adapters/outbound/findingstore/scale_test.go` |
 | Parameter file for secrets | No convention. This change adds ignore rules for `hack/live/*.env` and a root `.env*` |
 | Prompt-injection model | `cigua-pi-distilbert-ml` v2, trained once on a laptop in 20 minutes, loaded only when `CIGUA_MODEL_PI3` is set. Not published |
-| Model repository `cigua-models` | **Its remote is the wrong repository.** On 2026-12-22 it had a remote named `Cigua-models` whose URL is this repository (`Ayege/Cigua`). The weights and logs exist on one laptop only. 47 paths are changed or untracked |
-| Skill judge (Claude; ADR-0077 on its branch) | Built on `backlog/skill-judge`, never run, not merged |
+| Model repository `cigua-models` | **Its remote is the wrong repository.** On 2026-12-22 it had a remote named `Cigua-models` whose URL is this repository (`Ayege/Cigua`). The weights and logs exist on one laptop only, and the recent changes are not committed |
+| Skill judge (Claude; its ADR is on that branch) | Built on `backlog/skill-judge`, never run, not merged. Its audit of 2026-12-22 found that the dollar cap can be passed and that a file the rules flag for a secret is still sent; both are fixed before it is merged |
 | Flow control on live models | The AgentDojo development half ran with live Claude models on 2026-12-19 ([report](../bench/reports/2026-12-19-agentdojo-claude.md), $14.66 for 5,308 task runs), and with a local Qwen 2.5 7B on 2026-12-20 ([report](../bench/reports/2026-12-20-agentdojo-open-model.md)). The test split has not run |
 | Test suites for the model | Too small to show the 1% false-positive target, and no longer untouched (see part 2) |
 
@@ -220,7 +220,7 @@ What to fix before the first run:
 
 ### What is wrong with the present cycle
 
-1. **No backup.** `cigua-models` has no remote.
+1. **No backup.** `cigua-models` has no remote of its own (see the table above).
 2. **The held-out suites are no longer clean.** Templates were planned from
    specific deepset-pi misses, and the v3 languages were chosen after reading
    the multilingual result.
@@ -308,8 +308,8 @@ Every cost is an estimate, to check with the dry run each phase starts with.
 
 | Gap on the scoreboard | Today | Rules, Claude or a trained model? |
 |---|---|---|
-| Skill attacks written only as instructions | Rules catch 4% to 17%, and so does every other rules tool. B688 is the next rule round | All three. Reading intent in prose is where every LLM entry on SkillTrustBench beats every rules tool |
-| SkillTrustBench's "suspicious" class | Rules tools score 0.02 to 0.18 on it. Claude Haiku 5.5 alone scores 0.8319 overall in Tencent's model table | Claude or a trained model |
+| Skill attacks written only as instructions | On MalSkillBench's held-out half Cigua catches 9% of them (behaviours B10 to B15), Cisco's skill-scanner 10% to 11% and agent-audit 3% ([report](../bench/reports/2026-12-22-malskillbench-b669.md)). B688 is the next rule round | All three. Reading intent in prose is where a language model does better (next row) |
+| SkillTrustBench, three classes | The best rules entry on the tool board, Cisco's skill-scanner, has a macro F1 of 0.614. Tencent's model table puts the models it lists at 0.62 to 0.87, Claude Haiku 5.5 at 0.8319 ([leaderboard](https://matrix.tencent.com/skilltrustbench#leaderboard), rows from the Hugging Face Space `cuhk-zhuque/SkillTrustBench-Leaderboard`, read on 2026-12-22) | Claude or a trained model |
 | Flow control on live models | With nobody to approve, 22 to 25 of 48 ordinary tasks finish, against 39 and 45 without the guard. CaMeL and FIDES publish their own AgentDojo figures | The guard stays rules. What is missing is live runs under the conditions of the published figures |
 | Prompt-injection model | Suites too small for the 1% claim | Part 2's cycle |
 | Model files | Round 5 is next | Rules only: the reader never loads a file, and a model adds nothing to that |
@@ -344,7 +344,7 @@ verdict stands.
 | # | Phase | Closes | Runs on | Cost (estimate) |
 |---|---|---|---|---|
 | 0 | Preconditions: a private repository for `cigua-models` and its first push; a cap per phase; keys limited to one model with a monthly limit at the vendor; each phase's protocol committed before its first run; a license table for every data set | Nothing yet | Laptop | $0 |
-| 1 | Skill judge: tune on the development halves, freeze, then score once on fresh held-out sets and once on the SkillTrustBench sealed 556 | Instruction-only attacks and the suspicious class, for users who opt in | Anthropic API | Worst case $38.96 for the development half (`run.py estimate`, which assumes every reply uses all 8,192 output tokens). Worst case for the scoring sets about the same again. Expected about a fifth of the worst case |
+| 1 | Skill judge: tune on the development halves, freeze, then score once on fresh held-out sets and once on the SkillTrustBench sealed 556 | Instruction-only attacks and the suspicious class, for users who opt in | Anthropic API | `run.py estimate` on `backlog/skill-judge` at `27773b72` printed a worst case of $38.96 for the development half (its output is not committed). The branch's audit found that the estimate counts file bytes, while a run reserves for the request as sent, which can be twice as large, so the worst case is set again after that fix. The scoring sets cost about as much again |
 | 2 | Flow control live: AgentDojo development half with Claude Haiku 5.5 and Sonnet 5.5 and one open model, then the test split once, after `PREREGISTRATION.md` is frozen with an outside reviewer | Goal 2, flow control proven | Anthropic API; one rented 48 GB GPU through `hack/eval/agentdojo/runs/rented-gpu-*.sh` (never yet run on a rented machine) | Claude at about the 2026-12-19 rate ($14.66 for 5,308 task runs); about $20 of GPU time |
 | 3 | Prompt-injection model: part 2's cycle, steps 1 to 7 | The 1% claim | Laptop, then Modal or Hugging Face Jobs | $2 to $5 |
 | 4 | Offline skill model: a small encoder trained on instruction-only attacks, run as a plugin next to the rules, with no network at scan time | Instruction-only attacks without an API key | Rented L4 or A10G; a 48 GB GPU for an open teacher | Labels from an open model of about 32B on a 48 GB GPU: a few hours, $5 to $10. Training a ModernBERT-base-sized encoder, three seeds: about 10 GPU-hours, about $10. Both are guesses until `--limit-steps` measures them |
@@ -380,7 +380,7 @@ training was not checked.
 | Claude calls | The Anthropic API, with a key limited to one model and a monthly limit at the vendor; the judge's ledger stops at its cap | The judge and the AgentDojo harness already call it. Using Bedrock or Vertex would need the judge to use the matching provider in `adapters/outbound/targets`, which was not checked |
 | GPU | Modal or Hugging Face Jobs for training, as in part 2; a rented 48 GB GPU for the open models | No quota request, and billing by the second |
 | AWS, Google Cloud, Azure | Only if part 1's sandbox accounts exist, or credits arrive | New accounts usually start with no GPU quota. Whether startup credits cover Claude on Bedrock or Vertex was not confirmed |
-| Storage | The provider's volume or bucket, not the laptop | The laptop had about 10 GB free on 2026-12-22 |
+| Storage | The provider's volume or bucket, not the laptop | The laptop's disk is too small for model checkpoints and data sets |
 
 ### How each billed run goes
 

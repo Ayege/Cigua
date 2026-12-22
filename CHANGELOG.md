@@ -27,6 +27,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - `plugins/agent-config-scanner/rules/skillbehavior.go`: one table of behaviour rules (CG-SC-006) for a skill script, or a code block of a document, each a combination of signals so that an ordinary script that shares one word does not match: privilege escalation (setuid and file capabilities, a sudoers write, a root or administrators group, a container escape), ransomware (a ransom or locked-file name; walk, encrypt and remove), persistence with a payload (a shell start file, cron, a unit, a launch agent, a run key, a downloaded file written to a start-up place), mining (a pool, a miner, its options or config), a reverse shell, malware delivery (a host where files vanish, or an executable saved to a hidden or temporary place, then started), a callback host of a test of a hole, and the host's facts or the environment sent to a webhook (high); and, at medium, `chmod 777`, `rm -rf` of a home or system directory without a question, a restart-surviving install and a dependency from a host without TLS. A finding in a document other than SKILL.md is capped at medium. A second round of rules, from the dev half and the development cases of SkillTrustBench: reflection to the import machinery (`getattr(__builtins__, '__import__')('os').system(...)`), text that is reversed or built from character codes and run, a `.pth` or `sitecustomize` written into site-packages, paste hosts (glot.io, rentry, justpaste) among the hosts where files vanish, and two lines of prose that lure a person (an archive that has a password and a program to run from it; a script on a paste site to copy into a terminal). "no prompt" in a comment no longer reads as a prompt that makes `rm -rf` a choice. `TestFlowRulesAreLinear` times the new shapes. The rules read the first 768 KiB and the last 256 KiB of a script.
 
+### Fixed (docs: the audit before the first push, 2026-12-22)
+
+- `docs/live-testing-and-training.md` no longer names the skill judge's ADR number, which exists only on its branch, so guide 19's ADR check (and `make docs-test`) passes. It says where the $38.96 estimate comes from and that the judge's audit found it can be too low. It cites the SkillTrustBench figures. It drops machine details.
+- **README scoreboard:**
+  - The other scanner's column gives its best result on each row: Cisco's skill-scanner with data flow for the caught rows (807 and 69), and with rules only for the false alarms (176).
+  - MaliciousSkillBench: Cisco reading the whole package catches 173 (78 without the skills it could not read), not 65, which is its result from `SKILL.md` alone.
+  - "Every file Cigua flagged was read by hand" now holds only for the published-skill and model-file sets, where it is true.
+- `docs/roadmap.md` (B688) and its CHANGELOG entry give the held-out figures for the attacks written only as instructions: Cigua 9%, Cisco 10% to 11%, agent-audit 3%. The "4% to 17%" was a development-half figure that the linked report does not hold.
+- The README inventory row says what B670 and B671 changed: a Hub address given as a path default is listed, a dataset or Space is not. Neither change is measured yet.
+- `deploy/README.md` documents `guard.networkPolicy.metricsFrom` and `metricsFromAnySource` (B653).
+- The fresh model-file scoring (`hack/eval/model-files/score.py`) makes a relative `FILES` path absolute, because the tools run in the root directory. That fix was not recorded before.
+
 ### Changed (backlog: B689 filed, 2026-12-22)
 
 - `docs/backlog.md`: B689 (medium). Ordinary scikit-learn pickles of `KNeighborsClassifier`, `KDTree`, `BallTree` or `SelectKBest` name one of the library's own functions (`newObj`, `f_classif`), so they still fail the gate after B686's generated class list. It is fixed before model-file round 5 is frozen. The next free row is B690.
@@ -44,7 +56,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Changed (roadmap: B688, instruction-only skill attacks read as a flow, 2026-12-22)
 
-- `docs/roadmap.md`: B688 (scanning focus) plans the next skill round after the B684 round is scored: an instruction of a skill is read as a source, an action, a sink and concealment, the way the code rules follow a value, and the skill's stated purpose is compared with what it asks for (after CHABADA, ICSE 2014). Every rule-based scanner catches 4% to 17% of MalSkillBench's instruction-only attacks. The next free row is B689.
+- `docs/roadmap.md`: B688 (scanning focus) plans the next skill round after the B684 round is scored: an instruction of a skill is read as a source, an action, a sink and concealment, the way the code rules follow a value, and the skill's stated purpose is compared with what it asks for (after CHABADA, ICSE 2014). On MalSkillBench's held-out half every rule-based scanner catches about one in ten or less of the attacks written only as instructions (Cigua 9%, Cisco's skill-scanner 10% to 11%, agent-audit 3%). The next free row is B689.
 
 ### Changed (backlog: B687 filed, 2026-12-22)
 
