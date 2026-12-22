@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (inventory: labels on AIAssets are kept; B693)
+
+- B693 (medium) is filed and closed in the same change, so its row is deleted: each inventory run replaced every label of an existing `AIAsset` with Cigua's two (`app.kubernetes.io/managed-by`, `cigua.dev/asset-kind`). A label someone added (`kubectl label aiasset … team=payments`), or a GitOps tool's tracking label, was erased silently at the next run, so `kubectl get aiassets -l team=payments` and a backup that selects by label stopped finding the asset and the register written on it. The operator now sets its two labels and keeps the others; annotations were already kept. Test: `TestAIAssetsReplaceKeepsOtherLabels` (`adapters/outbound/inventory`).
+- The other objects the operator updates were checked for the same erasure. The rendered ConfigMaps, PolicyReports, campaign workflows and quarantined pods already keep labels and annotations others set. The Kyverno policy a `ScanPolicy` renders keeps replacing its labels and annotations on purpose: it is an admission control the `ScanPolicy` owns whole, so nothing added by hand changes how Kyverno reads it. A comment says so, and `TestScanPolicyCreatesAndUpdatesKyvernoPolicy` now checks it. A `ToolApproval` still takes only Cigua's labels when it is decided or expires: it is Cigua's own short-lived record, and nothing else labels it.
+- `docs/backlog.md`: the next free row is B694.
+
 ### Changed (README and roadmap: what a Helm install detects, 2026-12-22)
 
 - `README.md`: the Runtime Guard row says a Helm install deploys only the Coraza + CRS detector today, so it is ✅ with the plugins and ◐ in a Helm install; a known-gaps row names the missing ML detectors, the missing decision record and the unenforced `requestsPerMinute` (B690 to B692).

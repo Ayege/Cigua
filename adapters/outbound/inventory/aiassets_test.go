@@ -2,6 +2,7 @@ package inventory
 
 import (
 	"context"
+	"maps"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -80,5 +81,49 @@ func TestAIAssetsReplace(t *testing.T) {
 	}
 	if len(names) != 2 || names["ai/by-hand"] != nil || names["ai/endpoint-vllm-6789ab"] == nil || names["ai/endpoint-vllm-6789ab"].Owner != "ml-team" {
 		t.Fatalf("want the vllm AIAsset with its register and the hand-made one (the stale and vanished ones removed), got %v", names)
+	}
+}
+
+// A label someone else put on an AIAsset (kubectl label, a GitOps tool)
+// stays when the inventory updates it; the labels the store manages are
+// set back if they were changed.
+func TestAIAssetsReplaceKeepsOtherLabels(t *testing.T) {
+	s := runtime.NewScheme()
+	if err := v1alpha1.AddToScheme(s); err != nil {
+		t.Fatal(err)
+	}
+	c := fake.NewClientBuilder().WithScheme(s).Build()
+	store := &AIAssets{Client: c, Namespace: "cigua-system"}
+	ctx := context.Background()
+	assets := []domain.Asset{{ID: "endpoint-0123456789ab", Kind: domain.AssetEndpoint, Name: "vllm", Location: "ai/deployment/vllm",
+		Properties: map[string]string{"namespace": "ai"}}}
+	if _, err := store.Replace(ctx, assets, true); err != nil {
+		t.Fatal(err)
+	}
+	key := client.ObjectKey{Namespace: "ai", Name: "endpoint-vllm-6789ab"}
+	var a v1alpha1.AIAsset
+	if err := c.Get(ctx, key, &a); err != nil {
+		t.Fatal(err)
+	}
+	a.Labels["team"] = "payments"
+	a.Labels["app.kubernetes.io/instance"] = "ai-inventory"
+	a.Labels["cigua.dev/asset-kind"] = "model"
+	if err := c.Update(ctx, &a); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Replace(ctx, assets, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Get(ctx, key, &a); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		v1alpha1.ManagedByLabelKey:   v1alpha1.ManagedByValue,
+		"cigua.dev/asset-kind":       "endpoint",
+		"team":                       "payments",
+		"app.kubernetes.io/instance": "ai-inventory",
+	}
+	if !maps.Equal(a.Labels, want) {
+		t.Fatalf("labels after an inventory run: got %v, want %v", a.Labels, want)
 	}
 }
