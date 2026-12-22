@@ -35,7 +35,16 @@ to be read instead:
    For each of TorchScript archives, joblib files, Keras files and templates
    that look up a table, the report gives flagged of kept. The fixes are said
    to hold for a kind only when the frozen scanner flags none of its files for
-   the cause that was fixed. With 40 TorchScript archives and none flagged,
+   the cause that was fixed. There are three causes, named here before any file
+   is seen: (a) the `code/` source of a TorchScript archive read as a pickle
+   (the finding is an import of `lass.X(...)`, or of a module named by the
+   source); (b) one of the three names missing from the safe list
+   (`sklearn.ensemble._hist_gradient_boosting.binning._BinMapper`, and
+   `tensorflow.python.keras.metrics.CategoricalAccuracy` and `Mean`); (c) a
+   chat template that looks up a table by a computed key (the finding says
+   that the template builds an attribute name from its own text). A file
+   flagged for another cause is read and reported under that cause, and does
+   not count against these three. With 40 TorchScript archives and none flagged,
    the Wilson upper limit is 8.8%; with 80 templates that look up a table it
    is 4.6%. The report says that this is all those counts can show.
 2. **The same files, the scanner of round 3 beside the frozen one.** Commit
@@ -69,6 +78,14 @@ to be read instead:
    `seen-repositories.txt`, their chat templates to `seen-templates.sha256`,
    and their table, with every SHA-256, to the report's data.
 
+Changes to these rules before the freeze, made while nothing was fetched and
+no file seen: after the audit of B681 and B682, the kind `lookup` counts also a
+dict kept in a namespace (round 3's `REFS.defs[_k]` would have fallen in
+`template`, which has no quota for it), the check of skipped members reads the
+raw central-directory names and flags members with two names, the TorchScript
+classifier reads those names too, and the three causes that "flags none of its
+files for the cause that was fixed" is judged on are named.
+
 What may be repeated or corrected is what ROUND-3.md says: a run that stops
 before any file is scored is begun again; a run that stops later for a reason
 outside the scanners goes on with `--resume`, from the candidates not yet
@@ -97,7 +114,7 @@ each file lies alone in a directory. The kinds, in the order they are tested:
 | `keras` | a file named `*.keras` or `*.h5`, or a pickle (not a zip) that holds the word `keras` | 100 |
 | `pickle` | any other file with the extension of a pickle, two of a model, 150 of them `training_args.bin` | 350 |
 | `format` | ONNX, TensorFlow `.pb` and TFLite files, one of a model | 50 |
-| `lookup` | a chat template (`chat_template.jinja`, or else the template of `tokenizer_config.json`) in which `{% set T = {` is followed by `T[` | 80 |
+| `lookup` | a chat template (`chat_template.jinja`, or else the template of `tokenizer_config.json`) that defines a dict (`{% set T = {` or `dict(`) and later takes `T[`, or keeps one in a namespace (`namespace(T={...})`, `{% set N.T = {...} %}`) and later takes `N.T[` | 80 |
 | `template` | any other chat template | 150 |
 | `gguf` | the first GGUF file by name of a model, with a chat template | 150 |
 
@@ -140,8 +157,11 @@ change the rule.
 How a file is told apart, and the limits: `torchscript` by the member names of
 a zip, `joblib` by the extension only, `keras` by the extension or by the word
 in the bytes of a file that is not a zip (a pickle inside a zip hides it), and
-`lookup` by the text of the template. A file may be of a kind and not be found
-as it; a TorchScript archive that is not a zip is not found. The
+`lookup` by the text of the template (a dict in the template or in a
+namespace, and a subscript of it later). The names of a zip are those of its
+central directory, which PyTorch reads: Python's `zipfile` shows the name of a
+0x7075 field instead, and a member may have both. A file may be of a kind and
+not be found as it; a TorchScript archive that is not a zip is not found. The
 classification sends a file to a quota. It never judges it.
 
 The disk on which this round runs is shared with other work: the files are
@@ -173,10 +193,12 @@ number without it.
 The TorchScript fix makes the scanner stop reading some `code/` members as
 pickles. A file that is wrongly skipped is not a false alarm, so the flagged
 count cannot show it. So for every TorchScript archive of the round, whether
-flagged or not, the members that the frozen scanner did not walk as pickles
-are listed from the archive's names, and each one is checked to be UTF-8 text
-that is not a pickle. A skipped member that is not, is a finding that the
-report gives first.
+flagged or not, `round4.py skipped FILE...` lists the members that the frozen
+scanner did not walk as pickles, from the raw names of the central directory
+(not `zipfile`'s own, which a 0x7075 field replaces), and checks each one to be
+UTF-8 text that Python parses and that is not a pickle. A skipped member that
+is not, and a member whose two names differ (which the scanner reports and
+never skips), are findings that the report gives first.
 
 ## Known limits
 

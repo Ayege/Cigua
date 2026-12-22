@@ -4,6 +4,7 @@
     python3 -I round4.py run OUT seen-templates.sha256 SEEN... -- SCORE...   # SEEN: tables and lists of files used before
     python3 -I round4.py run OUT seen-templates.sha256 SEEN... --resume -- SCORE...   # the same SEEN as before
     python3 -I round4.py tables TABLE SEEN... [--against BEFORE SEEN...]
+    python3 -I round4.py skipped FILE...    # each TorchScript archive: the members the scanner skips, and any with two names
 
 run takes the files of ROUND-4.md in the order of the rule, as round3.py does: batches, scoring, deletion of every
 file that no scanner flagged, --resume. What differs is the kinds. A file is counted as the kind its bytes show, never
@@ -15,13 +16,17 @@ a file with the same bytes as one of them is left out when it is fetched. tables
 
 from __future__ import annotations
 
+import ast
 import collections
 import hashlib
+import io
 import itertools
 import json
 import os
+import pickletools
 import re
 import sys
+import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fetch  # noqa: E402
@@ -38,7 +43,9 @@ QUOTAS = {"pickle": 350, "torchscript": 40, "joblib": 100, "keras": 100, "format
 # The kinds a job listed as one kind can count as, so that it is fetched while any of them has room.
 FAMILIES = {"pickle": ("pickle", "torchscript", "joblib", "keras"), "format": ("format", "keras"), "template": ("template", "lookup")}
 TAGS = {"torchscript": ("torchscript",), "joblib": ("joblib", "sklearn"), "keras": ("keras", "tf-keras")}
-SET = re.compile(r"\{%-?\s*set\s+(\w+)\s*=\s*\{")
+SET = re.compile(r"\{%-?\s*set\s+(\w+)\s*=\s*(?:\{|dict\s*\()")
+FIELD = re.compile(r"\{%-?\s*set\s+(\w+)\.(\w+)\s*=\s*(?:\{|dict\s*\()")  # {% set ns.defs = {...} %}
+SPACE = re.compile(r"\{%-?\s*set\s+(\w+)\s*=\s*namespace\s*\(")          # namespace(defs={...}): round 3's REFS.defs[_k]
 
 
 def torchscript(data: bytes) -> bool:
@@ -50,8 +57,60 @@ def torchscript(data: bytes) -> bool:
 
 
 def lookup(text: str) -> bool:
-    """Whether a template defines a dict (`{% set T = {...} %}`) and later takes a subscript of it (`T[`)."""
-    return any(re.search(rf"\b{re.escape(m.group(1))}\s*\[", text[m.end():]) for m in SET.finditer(text))
+    """Whether a template defines a dict (`{% set T = {...} %}`) and later takes a subscript of it (`T[`), or keeps one
+    in a namespace (`namespace(T={...})`, `{% set N.T = {...} %}`) and later takes `N.T[`."""
+    def looked(name: str, after: int) -> bool:
+        return re.search(rf"\b{name}\s*\[", text[after:]) is not None
+
+    if any(looked(re.escape(m.group(1)), m.end()) for m in SET.finditer(text)):
+        return True
+    if any(looked(re.escape(m.group(1)) + r"\s*\.\s*" + re.escape(m.group(2)), m.end()) for m in FIELD.finditer(text)):
+        return True
+    for m in SPACE.finditer(text):
+        end = text.find("%}", m.end())
+        for field in re.finditer(r"(\w+)\s*=\s*(?:\{|dict\s*\()", text[m.end():end if end >= 0 else len(text)]):
+            if looked(re.escape(m.group(1)) + r"\s*\.\s*" + re.escape(field.group(1)), m.end()):
+                return True
+    return False
+
+
+def skipped(data: bytes) -> dict:
+    """What the frozen scanner may leave unwalked in a TorchScript archive, listed without the scanner, from the names in
+    the central directory (the ones PyTorch reads; zipfile's own name is replaced by a 0x7075 field). The members under
+    D/code/ that end in .py, whatever their case, in a directory D with a constants.pkl and a data.pkl; of each whether it is
+    UTF-8 that Python's parser accepts and no pickle (genops finds no STOP); and each member that has two names, which
+    the scanner reports and never skips. Nothing is loaded."""
+    out: dict = {"skipped": [], "not_source": [], "two_names": []}
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+        infos = z.infolist()
+    except (zipfile.BadZipFile, ValueError, NotImplementedError):
+        return out
+    out["two_names"] = [(i.orig_filename, i.filename) for i in infos if i.orig_filename != i.filename]
+    names = {i.orig_filename for i in infos}
+    roots = {n.split("/")[0] for n in names if n.count("/") == 1 and n.endswith("/data.pkl")}
+    roots &= {n.split("/")[0] for n in names if n.count("/") == 1 and n.endswith("/constants.pkl")}
+    for i in infos:
+        parts = i.orig_filename.split("/")
+        if len(parts) < 3 or parts[0] not in roots or parts[1].lower() != "code" or not parts[-1].lower().endswith(".py"):
+            continue
+        out["skipped"].append(i.orig_filename)
+        if not source_not_pickle(z.read(i)):
+            out["not_source"].append(i.orig_filename)
+    return out
+
+
+def source_not_pickle(body: bytes) -> bool:
+    """Whether the bytes are UTF-8 that Python's parser accepts and are no pickle: genops, which runs nothing, reaches no
+    STOP (it raises on text, whose first letter, c, is the opcode GLOBAL)."""
+    try:
+        ast.parse(body.decode("utf-8"))
+    except Exception:  # noqa: BLE001 - not UTF-8, a syntax error, a null byte, nesting too deep
+        return False
+    try:
+        return not any(op.name == "STOP" for op, _, _ in pickletools.genops(body))
+    except Exception:  # noqa: BLE001 - text is no pickle
+        return True
 
 
 def keras(path: str, data: bytes) -> bool:
@@ -137,6 +196,14 @@ def main() -> int:
     elif args[:1] == ["tables"] and len(args) > 2:
         at = args.index("--against") if "--against" in args else len(args)
         round3.report(args[1], args[2:at], args[at + 1:])
+    elif args[:1] == ["skipped"] and len(args) > 1:  # for each TorchScript archive: what the scanner may not have walked
+        bad = 0
+        for path in args[1:]:
+            with open(path, "rb") as f:
+                got = skipped(f.read())
+            print(json.dumps({"file": path, **got}))
+            bad += bool(got["not_source"] or got["two_names"])
+        return 1 if bad else 0
     else:
         print(__doc__, file=sys.stderr)
         return 2

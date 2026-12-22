@@ -466,6 +466,54 @@ class Round4(unittest.TestCase):
         self.assertFalse(round4.lookup("{{ other[key] }}{% set t = {'a': 1} %}"), "the subscript comes before the table")
         self.assertFalse(round4.lookup("{% set ns = namespace(a=1) %}{{ ns[k] }}"))
 
+    def test_a_namespace_table_is_a_lookup_too(self):
+        # round 3's REFS.defs[_k]: a dict in a namespace, which the dict-only rule left in the plain templates
+        self.assertTrue(round4.lookup("{%- set REFS = namespace(defs={'A': 'a'}) -%}{{ REFS.defs[_k] }}"))
+        self.assertTrue(round4.lookup("{% set ns = namespace(n=0, defs={'A': {'b': 1}}) %}{{ ns . defs [k] }}"))
+        self.assertTrue(round4.lookup("{% set ns = namespace() %}{% set ns.t = {'a': 'b'} %}{{ ns.t[k] }}"))
+        self.assertTrue(round4.lookup("{% set d = dict(a='b') %}{{ d[k] }}"))
+        self.assertFalse(round4.lookup("{% set REFS = namespace(defs={'A': 'a'}) %}{{ REFS.defs.A }}"))
+        self.assertFalse(round4.lookup("{% set REFS = namespace(defs={'A': 'a'}) %}{{ REFS.other[k] }}"))
+        self.assertFalse(round4.lookup("{% set REFS = namespace(n=0) %}{{ REFS.defs[k] }}"))
+        self.assertEqual(round4.classify("template", "chat_template.jinja",
+                                         b"{%- set REFS = namespace(defs={'A': 'a'}) -%}{{ REFS.defs[_k] }}"), "lookup")
+
+    def test_the_skipped_members_are_listed_from_the_central_directory(self):
+        def two_names(raw, other, data=b"x"):
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w") as z:
+                info = zipfile.ZipInfo(raw)
+                u = other.encode()
+                info.extra = struct.pack("<HHBL", 0x7075, 5 + len(u), 1, zlib.crc32(raw.encode())) + u
+                z.writestr(info, data)
+                z.writestr("D/constants.pkl", b"x")
+                z.writestr("D/code/__torch__/m.py", b"class M(Module):\n  x = 1\n")
+            return out.getvalue()
+
+        got = round4.skipped(two_names("D/data.pkl", "D/code/x.py", b"cos\nsystem\n0."))
+        self.assertEqual(got["two_names"], [("D/data.pkl", "D/code/x.py")])
+        self.assertEqual(got["skipped"], ["D/code/__torch__/m.py"])  # D/code/x.py is the Python name, not the member
+        self.assertEqual(got["not_source"], [])
+        # a member torch reads under a source name that holds a pickle, or text Python rejects, is not a source
+        for body in (b"cos\nsystem\n0.", b"class M(:\n", b"\xff"):
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w") as z:
+                for n, b in (("D/data.pkl", b"x"), ("D/constants.pkl", b"x"), ("D/code/M.PY", body)):
+                    z.writestr(n, b)
+            self.assertEqual(round4.skipped(out.getvalue())["not_source"], ["D/code/M.PY"], body)
+        self.assertEqual(round4.skipped(b"not a zip"), {"skipped": [], "not_source": [], "two_names": []})
+
+    def test_a_zip_is_known_by_the_names_torch_reads(self):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            info = zipfile.ZipInfo("m/constants.pkl")
+            u = b"m/other"
+            info.extra = struct.pack("<HHBL", 0x7075, 5 + len(u), 1, zlib.crc32(b"m/constants.pkl")) + u
+            z.writestr(info, b"x")
+            z.writestr("m/code/a.py", b"x")
+        self.assertEqual(fetch.members(out.getvalue()), ["m/constants.pkl", "m/code/a.py"])
+        self.assertTrue(round4.torchscript(out.getvalue()))
+
     def test_a_file_counts_as_what_its_bytes_show(self):
         table = "{% set m = {'a': 'b'} %}{{ m[k] }}"
         self.assertEqual(round4.classify("pickle", "a.pt", archive("m/constants.pkl", "m/code/a.py")), "torchscript")
