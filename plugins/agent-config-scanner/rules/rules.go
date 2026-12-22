@@ -2,6 +2,9 @@ package rules
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -66,6 +69,23 @@ func Classify(path string) string {
 		return "prompt"
 	}
 	return ""
+}
+
+// Run is the scanner plugin's whole job: scan the target and write one JSON
+// finding per line to w (the Scanner contract). The plugin binary and
+// `cigua internal agent-config-scanner` both call it.
+func Run(target string, w io.Writer) error {
+	fs, err := ScanPath(target)
+	if err != nil {
+		return fmt.Errorf("scan: %w", err)
+	}
+	enc := json.NewEncoder(w)
+	for _, f := range fs {
+		if err := enc.Encode(f); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ScanPath walks a file or directory and returns all findings.

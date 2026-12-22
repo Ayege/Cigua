@@ -15,6 +15,7 @@ import (
 var version = "0.0.0-dev"
 
 func main() {
+	installBuiltins()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	code := newApp().Run(ctx, newEnv(), os.Args[1:])
 	stop()

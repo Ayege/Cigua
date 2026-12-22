@@ -69,6 +69,10 @@ type PluginSpec struct {
 	// (CG-SC-011); a scanner that states nothing reads none, except the
 	// reference pickle scanner, which ships its own (PickleReads).
 	Reads []domain.ReadClaim `json:"reads,omitempty"`
+
+	// unavailable, when set, is why the plugin cannot run; a scan names it
+	// and fails closed. Only BuiltinConfig sets it.
+	unavailable string
 }
 
 // Config is a plugins file (cigua-plugins.yaml).

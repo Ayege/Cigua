@@ -66,6 +66,9 @@ func (p *ProcessScanners) Scan(ctx context.Context, name string, t ports.ScanTar
 	if !ok {
 		return nil, fmt.Errorf("unknown scanner %q", name)
 	}
+	if s.unavailable != "" {
+		return nil, fmt.Errorf("scanner %s: %s", name, s.unavailable)
+	}
 	timeout := scanTimeout(s)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()

@@ -76,3 +76,24 @@ func TestLoadProfileRefusesUnknownFailureModes(t *testing.T) {
 		}
 	}
 }
+
+func TestUsageGroupsAndHidesCommands(t *testing.T) {
+	noop := func(context.Context, *Env, []string) int { return 0 }
+	app := New(
+		Command{Name: "b", Summary: "second", Run: noop},
+		Command{Name: "a", Summary: "first", Run: noop},
+		Command{Name: "stray", Summary: "no group", Run: noop},
+		Command{Name: "secret", Summary: "internal", Hidden: true, Run: noop},
+	)
+	var flat bytes.Buffer
+	app.usage(&flat)
+	if !strings.Contains(flat.String(), "\nCommands:\n  a      first\n  b      second\n  stray  no group\n") || strings.Contains(flat.String(), "secret") {
+		t.Errorf("flat help:\n%s", flat.String())
+	}
+	var grouped bytes.Buffer
+	app.Group(Group{Title: "First", Names: []string{"b", "a"}}).usage(&grouped)
+	want := "\nFirst:\n  b      second\n  a      first\n\nOther commands:\n  stray  no group\n"
+	if !strings.Contains(grouped.String(), want) || strings.Contains(grouped.String(), "secret") {
+		t.Errorf("grouped help:\n%s", grouped.String())
+	}
+}

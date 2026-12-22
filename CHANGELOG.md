@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (`go install` gives a working scanner, ADR-0078, 2026-12-22)
+
+- `go install github.com/ayege/cigua/cmd/cigua@<version>` installs a `cigua` that runs both reference scanners with nothing beside it. The agent-config scanner is the `cigua` binary started as its own process (`cigua internal agent-config-scanner`, a hidden command; `rules.Run` is the one implementation); the pickle scanner is embedded (`plugins/pickle-scanner/embed.go`), written to `<user cache dir>/cigua/pickle-scanner/<sha256>/` (or `CIGUA_CACHE_DIR`) and checked against its SHA-256 on every run, replaced when it is not the script (edited, linked, writable by others), and refused when the cache directories belong to another user or are open to others. A scanner beside the binary or on PATH (the release archive, the images) is preferred. Model files still need `python3`.
+
 ### Changed (a scan without python3 says so, 2026-12-22)
 
 - A script scanner whose interpreter is not installed (the pickle scanner needs `python3`) failed with the shell's `exit status 127: env: python3: No such file or directory`. The scan now says `python3 not found: the pickle scanner (it reads model files) needs it, so nothing it reads was checked. Fix: install Python 3 (...)`. The gate still fails closed, as for any scanner that failed. The model files the failed scanner would have read are now listed as CG-SC-011 findings ("a scanner that reads it failed (pickle), so nothing in it was checked"); before, they were silently counted as read.
