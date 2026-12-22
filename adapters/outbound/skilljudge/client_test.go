@@ -671,3 +671,13 @@ func TestPricesLineNamesTheNumbersAsWellAsTheSource(t *testing.T) {
 		t.Errorf("the line says where the table comes from: %s", a.Line())
 	}
 }
+
+// The skill source writes each run of bytes that are not valid text as one
+// "?", so the model is told that a "?" in a file may stand for such a run and
+// is not the file's own character.
+func TestRubricSaysThatAQuestionMarkMayStandForUndecodableBytes(t *testing.T) {
+	r := Rubric()
+	if !strings.Contains(r, `"?"`) || !strings.Contains(r, "not valid text") {
+		t.Errorf("the rubric does not say what a %q in a file may stand for", "?")
+	}
+}

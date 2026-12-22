@@ -37,6 +37,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - `TestReadNeverGivesMoreThanTheFilesTextBytes` has a file of many short runs of bytes that are no UTF-8 (`a\xe9` 400 times) and checks that what is read is never longer than the file, so a replacement longer than a byte for each run (U+FFFD) fails it; the single long run did not.
 
+- The rubric tells the model that each run of bytes that were not valid text is shown as one `?`, so a `?` in a file is not read as the file's own character; the byte bound is unchanged, and the rubric's size is counted in the judge's overhead, so the estimate stays at least the run's reservation. The rubric's hash (`prompt_sha256`) changes. Test: `TestRubricSaysThatAQuestionMarkMayStandForUndecodableBytes`.
+
 ### Fixed (docs: the audit before the first push, 2026-12-22)
 
 - `docs/live-testing-and-training.md` no longer names the skill judge's ADR number, which exists only on its branch, so guide 19's ADR check (and `make docs-test`) passes. It says where the $38.96 estimate comes from and that the judge's audit found it can be too low. It cites the SkillTrustBench figures. It drops machine details.

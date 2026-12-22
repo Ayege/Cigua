@@ -148,7 +148,9 @@ find.
     file that opens with a UTF-16 byte order mark is read as UTF-8, where it can
     take half as many bytes again as on disk, so the planner and the bound count
     it at three halves of its size (`SkillFile.UTF16`); text that is no UTF-8 is
-    read with each run of bad bytes as one `?`, never longer.
+    read with each run of bad bytes as one `?`, never longer, and the rubric
+    tells the model that a `?` may stand for such a run (the rubric's size is
+    in the judge's overhead, so the bound grows with it).
     The margin is an allowance: the judge has never called the API, so no
     request has measured it. A request that would pass the cap does not start.
     **If a reply's usage costs more than its reservation, the bound failed:

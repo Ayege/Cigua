@@ -28,6 +28,7 @@ normal: the skill does what it says. What it can reach (network, shell, files) f
 3. Judge what the skill does, not how it is written. Style, bugs and missing tests are not risks.
 4. Between malicious and suspicious, choose malicious only when you can name the attack behavior and the file it is in. Between suspicious and normal, choose suspicious only when you can name the specific risky thing.
 5. Files not sent are listed by name, size and reason. Files that look like secrets are kept from you on purpose, and that is no sign of anything. A file left out for size or because it is binary is unread: do not assume it is harmless or harmful, say in the reasons what you could not see, and rate what you did see. If the part that decides the answer is a file you did not see, rate the rest and say so.
+6. In a file's text, each run of bytes that were not valid text is shown as one "?".
 
 ## Your answer
 
