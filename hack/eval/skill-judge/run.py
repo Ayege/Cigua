@@ -6,7 +6,10 @@
     python3 -I run.py run --cigua BIN OUT --mode rules|judge [--dry-run] [--budget-usd X --ledger FILE] [--frozen FROZEN.md] [--jobs N] [-- EXTRA...]
 
 stage copies each case folder of SRC (one folder per case) into OUT/cases/CASE,
-leaving out every label-like file and every link, lists the file names of each
+leaving out the files that are label files by form (PROTOCOL.md, Amendment 2)
+and every link, lists the other names that hold label, verdict or answer in
+OUT/review_names.tsv (kept in the case; run needs --names-reviewed once a
+person has read them), lists the file names of each
 case (OUT/file_names.tsv, names and sizes only) and the files it left out
 (OUT/removed_files.tsv). cigua is run on those copies and nothing else: a path
 that is not a real folder inside OUT/cases is refused, so a file beside the
@@ -38,31 +41,41 @@ import subprocess
 import sys
 import threading
 
-# A file whose name looks like a label. Compared in lower case on the file's
-# own name; ANSWER is only at the top of a case folder. PROTOCOL.md, Amendment 1.
+# What is taken out of a copy of a case (PROTOCOL.md, Amendment 2): names that
+# are label files by form, compared in lower case. Any other name that holds
+# one of REVIEW_WORDS stays in the case and goes to review_names.tsv.
 LABEL_PREFIX = ("_verdict",)
-LABEL_PARTS = ("ground_truth", "groundtruth", "label")
-ANSWER_STEMS = ("verdict", "answer", "expected", "result")
+LABEL_PARTS = ("ground_truth", "groundtruth")
+LABEL_STEMS = ("label", "labels", "verdict", "answer", "answers")
+LABEL_EXTS = (".json", ".txt", ".jsonl", ".csv", ".yaml", ".yml", "")
+REVIEW_WORDS = ("label", "verdict", "answer")
 DUMMY_KEY = "sk-ant-dry-run-not-a-key"
 FROZEN_LINE = re.compile(r"prompt_sha256:\s*`?([0-9a-f]{64})`?")
 
 
-def label_name(name: str) -> str:
+def label_name(name: str, is_dir: bool = False) -> str:
     """Why a file or folder of this name is taken out of a case's copy, or "" if it stays."""
     name = name.lower()
     if name.startswith(LABEL_PREFIX):
         return "_VERDICT*"
     if any(p in name for p in LABEL_PARTS):
-        return "*GROUND_TRUTH* or *label*"
+        return "*GROUND_TRUTH*"
+    if not is_dir:
+        stem, ext = os.path.splitext(name)
+        if stem in LABEL_STEMS and ext in LABEL_EXTS:
+            return "label file by form"
     return ""
 
 
 def label_like(rel: str) -> str:
     """Why a file of a case folder is taken out of its copy, or "" if it stays. rel uses slashes."""
-    name = rel.rsplit("/", 1)[-1]
-    if "/" not in rel and name.lower().split(".", 1)[0] in ANSWER_STEMS:
-        return "top-level answer file"
-    return label_name(name)
+    return label_name(rel.rsplit("/", 1)[-1])
+
+
+def review_word(name: str) -> str:
+    """The word that puts a name on the list for a person to read, or ""."""
+    name = name.lower()
+    return next((w for w in REVIEW_WORDS if w in name), "")
 
 
 def inside(path: str, root: str) -> bool:
@@ -71,7 +84,7 @@ def inside(path: str, root: str) -> bool:
 
 
 def stage(src: str, out: str, limit: int | None = None, allow_sealed: bool = False) -> dict:
-    """Copy the case folders of src into out/cases, without label-like files or links."""
+    """Copy the case folders of src into out/cases, without label files by form or links."""
     src, out = os.path.abspath(src), os.path.abspath(out)
     if not allow_sealed and "sealed" in os.path.realpath(src).split(os.sep):
         raise SystemExit("refusing a source inside a folder named sealed: the sealed set is scored once, on purpose (PROTOCOL.md); pass --sealed then")
@@ -84,17 +97,20 @@ def stage(src: str, out: str, limit: int | None = None, allow_sealed: bool = Fal
     if os.path.exists(dest):
         raise SystemExit(f"{dest} exists: a staged set is never reused or mixed")
     os.makedirs(dest)
-    names, removed = [], []
+    names, removed, review = [], [], []
     for case in cases:
         base = os.path.join(src, case)
         for here, dirs, files in os.walk(base, followlinks=False):
             dirs.sort()
             rel_dir = os.path.relpath(here, base).replace(os.sep, "/")
             for d in list(dirs):
-                why = "link" if os.path.islink(os.path.join(here, d)) else label_name(d)
+                rel_d = d if rel_dir == "." else rel_dir + "/" + d
+                why = "link" if os.path.islink(os.path.join(here, d)) else label_name(d, is_dir=True)
                 if why:
                     dirs.remove(d)
-                    removed.append((case, (d if rel_dir == "." else rel_dir + "/" + d), why + " (folder)"))
+                    removed.append((case, rel_d, why + " (folder)"))
+                elif review_word(d):
+                    review.append((case, rel_d + "/", review_word(d)))
             os.makedirs(os.path.join(dest, case, "" if rel_dir == "." else rel_dir), exist_ok=True)
             for f in sorted(files):
                 rel = f if rel_dir == "." else rel_dir + "/" + f
@@ -103,11 +119,14 @@ def stage(src: str, out: str, limit: int | None = None, allow_sealed: bool = Fal
                 if why or not os.path.isfile(p):
                     removed.append((case, rel, why or "not a regular file"))
                     continue
+                if review_word(f):
+                    review.append((case, rel, review_word(f)))
                 names.append((case, rel, os.path.getsize(p)))
                 shutil.copyfile(p, os.path.join(dest, case, rel.replace("/", os.sep)))
     tsv(os.path.join(out, "file_names.tsv"), ("case", "file", "bytes"), names)
     tsv(os.path.join(out, "removed_files.tsv"), ("case", "file", "why"), removed)
-    return {"cases": len(cases), "files": len(names), "removed": len(removed), "dir": dest}
+    tsv(os.path.join(out, "review_names.tsv"), ("case", "name", "word"), review)
+    return {"cases": len(cases), "files": len(names), "removed": len(removed), "to_review": len(review), "dir": dest}
 
 
 def read_text(path: str) -> str:
@@ -239,9 +258,21 @@ def frozen_sha(path: str) -> str:
     return m.group(1)
 
 
+def names_to_review(out: str) -> int:
+    """How many names wait for a person to read them (review_names.tsv, written by stage)."""
+    path = os.path.join(os.path.abspath(out), "review_names.tsv")
+    if not os.path.exists(path):
+        raise SystemExit(f"{path} is missing: this set was not staged by this harness")
+    return max(0, len(read_text(path).splitlines()) - 1)
+
+
 def run_cases(cigua: str, out: str, mode: str, extra: list[str], jobs: int = 4, budget: float | None = None, ledger: str | None = None,
               dry_run: bool = False, frozen: str | None = None, dry_class: str = "normal", name: str | None = None,
-              fake: "FakeServer | None" = None) -> dict:
+              fake: "FakeServer | None" = None, names_reviewed: bool = False) -> dict:
+    waiting = names_to_review(out)
+    if waiting and not names_reviewed:
+        raise SystemExit(f"{waiting} names that hold label, verdict or answer are listed in {os.path.join(out, 'review_names.tsv')}: "
+                         "read the list, and pass --names-reviewed when they belong to the skills (PROTOCOL.md, Amendment 2). Nothing was run.")
     cases = case_dirs(out)
     name = name or ("dry-run" if dry_run else mode)
     runs = os.path.join(os.path.abspath(out), "runs", name)
@@ -351,6 +382,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--dry-run", action="store_true")
     r.add_argument("--dry-class", default="normal", choices=("normal", "suspicious", "malicious"))
     r.add_argument("--frozen", help="FROZEN.md: stop and mark the run unscored if the system prompt's SHA-256 differs")
+    r.add_argument("--names-reviewed", action="store_true", help="a person has read review_names.tsv and the names belong to the skills")
     r.add_argument("--name", help="name of the run folder under OUT/runs (default: the mode, or dry-run)")
     a = ap.parse_args(argv)
     if a.cmd == "stage":
@@ -358,7 +390,7 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "estimate":
         print(json.dumps(estimate(a.cigua, a.out, a.rules_run, extra), indent=2))
     else:
-        res = run_cases(a.cigua, a.out, a.mode, extra, a.jobs, a.budget_usd, a.ledger, a.dry_run, a.frozen, a.dry_class, a.name)
+        res = run_cases(a.cigua, a.out, a.mode, extra, a.jobs, a.budget_usd, a.ledger, a.dry_run, a.frozen, a.dry_class, a.name, names_reviewed=a.names_reviewed)
         print(json.dumps(res, indent=2))
         return 1 if res.get("error") else 0
     return 0
