@@ -11,7 +11,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Added (README scoreboard, 2026-12-22)
 
-- `README.md` opens with a scoreboard: Cigua beside the best other open-source scanner on each measured set it was not tuned on, losses included, each row linked to its report (model repositories caught and safe model files flagged against modelscan and picklescan; MCP tool descriptions against Cisco's mcp-scanner; MalSkillBench held-out, published skills and MaliciousSkillBench against Cisco's skill-scanner and agent-audit), and a line on agent flow control, which has no other scanner in the same run. Cigua is ahead on 3 rows and behind on 6.
+- `README.md` opens with a scoreboard: Cigua beside the best other open-source scanner on each measured set it was not tuned on, losses included, each row linked to its report (model repositories caught and safe model files flagged against modelscan and picklescan; MCP tool descriptions against Cisco's mcp-scanner; MalSkillBench held-out, published skills and MaliciousSkillBench against Cisco's skill-scanner and agent-audit), and a line on agent flow control, which has no other scanner in the same run. Cigua is ahead on 3 rows, level on 2 and behind on 6. The MCP rows use the set built after the rules were fixed, the freely written attacks and the genuine servers, not the public benchmark that both scanners were tuned on.
 
 ### Changed (backlog: B681 closed, B685 and B686 filed, 2026-12-22)
 
