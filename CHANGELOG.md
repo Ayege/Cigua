@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog: B687 filed, 2026-12-22)
+
+- `docs/backlog.md`: B687 (medium): the behaviour rules of the B684 fix round read only the first 768 KiB and the last 256 KiB of a skill script, so padding the middle hides the behaviour from them (the flow rules and the secret scan still read the whole file). The next free row is B688.
+
 ### Added (README scoreboard, 2026-12-22)
 
 - `README.md` opens with a scoreboard: Cigua beside the best other open-source scanner on each measured set it was not tuned on, losses included, each row linked to its report (model repositories caught and safe model files flagged against modelscan and picklescan; MCP tool descriptions against Cisco's mcp-scanner; MalSkillBench held-out, published skills and MaliciousSkillBench against Cisco's skill-scanner and agent-audit), and a line on agent flow control, which has no other scanner in the same run. Cigua is ahead on 3 rows and behind on 6.
