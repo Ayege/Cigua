@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (the final pre-freeze audit of the skill check, B684, 2026-12-22)
+
+- `plugins/agent-config-scanner/rules/skillbehavior.go`: `pipeRun`, the pipe into an interpreter that reads its program from the pipe, had been narrowed so far that a redirect, a flag or `- <args>` after the interpreter read as no payload: a cron line, a `~/.bashrc` line, a systemd `ExecStart`, a `docker.sock` container and a tunnel fetch that pipe a download into `python3 >/dev/null 2>&1`, `python3 -u`, `python3 - --quiet`, `python3 /dev/stdin`, `sudo python3 -E`, `node > /dev/null` or `perl -w` passed the gate. After the interpreter it now takes the flags that hold no program, then the end of the command (a redirect, a closing quote or backtick, a carriage return), `-` with the program's arguments, or `/dev/stdin`; `sudo` with flags and `python3.11` are read. A pipe into `python3 -m json.tool`, a script, `perl -pe`, `node -e`, `ruby -ne` or `php -r` with its own program stays medium (the audit's candidate expression would have made the last four high). Tests: `skillbehavior_pipe_test.go`; with the old expression put back the eleven probes fail.
+- `skillshell.go`: `stdinScript` (the flow rule's pipe into an interpreter) passes over a redirect of the output (`>/dev/null`, `2>&1`, `> FILE`, `&>`), so `curl … | python3 >/dev/null 2>&1` in a script is a run of a download again (it gave no finding at all); a redirect of the input (`<`, `<<`, `<<<`, `0<`) means the pipe is not read. Perl's and Python's `-w`, `-B`, `-I`, `-O`, `-S` and `-T` are flags that hold no program.
+
 ### Added (SkillTrustBench scoring, 2026-12-22)
 
 - `hack/eval/skilltrustbench/score.py` and `test_score.py`: scan the cases of SkillTrustBench with `cigua scan`, map the findings to normal, suspicious or malicious by one table (`CLASS_RULES`, written from the development cases only; a future judge's detection is a line of the table), write the leaderboard's `predictions.jsonl` and compute accuracy, macro F1, the F1 of each class and malicious recall as the dataset's own script does. The cases are not committed. Amendments 1 and 2 of `hack/eval/malskillbench/PROTOCOL.md` fix how the sealed subset is scored once.

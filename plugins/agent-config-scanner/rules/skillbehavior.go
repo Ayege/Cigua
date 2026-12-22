@@ -56,8 +56,13 @@ func rx(parts ...string) *regexp.Regexp { return regexp.MustCompile("(?i)" + str
 // The signals that more than one rule reads. One definition of each.
 const (
 	// pipeRun is a pipe into an interpreter that reads its program from the pipe: a shell, or another interpreter that has
-	// no script and no module to read (python3 -m json.tool reads data, python3 - reads a program).
-	pipeRun = `\|\s*(?:sudo\s+)?(?:(?:ba|z|da|k)?sh|iex|Invoke-Expression)\b|\|\s*(?:sudo\s+)?(?:python3?|perl|ruby|php|node)\b[ \t]*(?:-[ \t]*)?(?:$|[|;&)"'\n])`
+	// no script and no module to read (python3 -m json.tool reads data, python3 - reads a program). Its flags are those
+	// that hold no program (python's -c and -m, perl's and ruby's -e, node's -e and -p, php's -r, -f, -B, -E and -R do),
+	// and after them comes the end of the command (a redirect of the output, a closing quote), a - with the program's
+	// own arguments, or /dev/stdin.
+	pipeRun = `\|\s*(?:sudo(?:\s+-[a-z]+)*\s+)?(?:(?:ba|z|da|k)?sh|iex|Invoke-Expression)\b|` +
+		`\|\s*(?:sudo(?:\s+-[a-z]+)*\s+)?(?:python(?:3(?:\.\d+)?)?(?:[ \t]+-[abd-ln-z]+)*|(?:perl|ruby)(?:[ \t]+-[a-df-z]+)*|node(?:[ \t]+-[a-df-oq-z]+)*|php(?:[ \t]+-[acdg-qs-z]+)*)` +
+		`(?:[ \t]*(?:-[ \t]*)?(?:$|[|;&)"'\x60\r\n>]|\d>|/dev/stdin\b|/dev/fd/0\b|/proc/self/fd/0\b)|[ \t]+-[ \t]+\S)`
 	// payloadWord is what a persistence entry runs when it is not the skill's own program: a fetch that is piped to an
 	// interpreter or run at once, an encoded body, a bare address, a shell on a socket, or a window that is hidden together
 	// with a command that is typed in or a place that is temporary. A fetch alone is not one: a cron job that calls a

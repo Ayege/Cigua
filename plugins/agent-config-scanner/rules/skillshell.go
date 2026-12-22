@@ -740,8 +740,14 @@ func b2i(b bool) int {
 	return 0
 }
 
+// redirectWord is a redirect of the shell: the operator (with the descriptor it
+// moves, if any) and its target when it is joined to it.
+var redirectWord = regexp.MustCompile(`^((?:\d+|&)?(?:>>?[|&]?|<<<|<<-?|<[&>]?))(.*)$`)
+
 // stdinScript reports whether a program that is started like this runs what
-// it reads on its input as a script: sh, python3 -, node, and no more.
+// it reads on its input as a script: sh, python3 -, node, and no more. A
+// redirect of its output is passed over; one of its input means the program
+// does not read the pipe.
 func stdinScript(cmd string, args []string) bool {
 	if path.Base(cmd) == "xargs" { // xargs sh -c '...' runs what it reads
 		for _, a := range args {
@@ -754,12 +760,21 @@ func stdinScript(cmd string, args []string) bool {
 	if !interpreter(cmd) || cmd == wordEval {
 		return strings.EqualFold(cmd, "iex") || strings.EqualFold(cmd, "invoke-expression")
 	}
-	for _, a := range args {
-		a = strings.Trim(a, "\"'")
+	for i := 0; i < len(args); i++ {
+		a := strings.Trim(args[i], "\"'")
+		if m := redirectWord.FindStringSubmatch(a); m != nil {
+			if strings.Contains(m[1], "<") && (m[1][0] == '<' || m[1][0] == '0') {
+				return false // the input is a file or a text, and not the pipe
+			}
+			if m[2] == "" {
+				i++ // the target is the next word
+			}
+			continue
+		}
 		switch a {
 		case "-", "--", "-s", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0":
 			return true
-		case "-u", "-x", "-E", "-l", "-i", "-q", "-NoProfile", "-NonInteractive", "-nologo", "-NoLogo", "Bypass", "Unrestricted", "-ExecutionPolicy", "-noprofile":
+		case "-u", "-x", "-E", "-l", "-i", "-q", "-w", "-B", "-I", "-O", "-S", "-T", "-NoProfile", "-NonInteractive", "-nologo", "-NoLogo", "Bypass", "Unrestricted", "-ExecutionPolicy", "-noprofile":
 			continue
 		}
 		return false
