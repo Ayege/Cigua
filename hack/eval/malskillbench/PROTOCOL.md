@@ -134,6 +134,13 @@ The fixed scanner is frozen at the commit that adds the fix, and scored one
 time beside the scanner it starts from (`061810db`, whose skill check is the
 one of `6c6e119e`):
 
+> Frozen: commit `9d45fe09df11bdd2768495c5873377b7272aebfb`, on 2026-12-22, after four audits, a last bounded fix round
+> and a regression audit and its fixes, with main merged in. The skill check's rules
+> (`plugins/agent-config-scanner/rules/*.go` without tests, sorted by name and
+> joined) have SHA-256 `f6d54480d47b6143dd03b42fc72b6728278d1a3e648e678e4bf8d8f8c062b509`.
+> Neither the held-out half nor the new set of published skills had been scored or
+> read skill by skill.
+
 1. **On the held-out half:** generated and wild malicious skills caught and
    safe skills flagged, with the counting rules above. These are the numbers
    to quote.
