@@ -648,3 +648,26 @@ func mustUser(t *testing.T, r ports.JudgeRequest) string {
 	}
 	return user
 }
+
+// A table of the same source and date with other numbers is another table:
+// the line that a report prints, and a frozen run compares, tells them apart.
+func TestPricesLineNamesTheNumbersAsWellAsTheSource(t *testing.T) {
+	a := DefaultPrices()
+	b := a
+	b.Short.Input++
+	c := a
+	c.Long.Output++
+	d := a
+	d.LongAbove++
+	if a.Line() != DefaultPrices().Line() {
+		t.Error("the line is not stable")
+	}
+	for name, p := range map[string]Prices{"input": b, "long output": c, "long line": d} {
+		if p.Line() == a.Line() {
+			t.Errorf("a table with another %s has the same line: %s", name, p.Line())
+		}
+	}
+	if !strings.Contains(a.Line(), a.Source) || !strings.Contains(a.Line(), a.Date) {
+		t.Errorf("the line says where the table comes from: %s", a.Line())
+	}
+}

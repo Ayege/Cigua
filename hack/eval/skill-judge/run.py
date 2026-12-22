@@ -83,6 +83,11 @@ FROZEN_KEYS = ("model", "effort", "max_tokens", "max_input_tokens", "prices", "p
                "plugin_agent_config_scanner_sha256", "plugin_pickle_scanner_sha256")
 PLUGIN_FILES = {"plugin_agent_config_scanner_sha256": "cigua-agent-config-scanner", "plugin_pickle_scanner_sha256": "cigua-pickle-scanner"}
 JUDGE_FLAGS = ("judge-model", "judge-effort", "judge-max-tokens", "judge-max-input-tokens", "judge-prices")
+# A frozen run passes no other argument to cigua than the judge's settings that
+# FROZEN.md lists, and --judge-workers, which only sets how many skills are
+# rated at once: --plugins, --policy-dir, --profile and the like change the
+# findings that the prompt holds, which FROZEN.md does not list.
+FROZEN_EXTRA_FLAGS = (*JUDGE_FLAGS, "judge-workers")
 
 
 def label_name(name: str, is_dir: bool = False) -> str:
@@ -480,6 +485,21 @@ SETTING_KEYS = ("model", "effort", "max_tokens", "max_input_tokens", "prices", "
 BINARY_KEYS = ("cigua_commit", "cigua_sha256", *PLUGIN_FILES)
 
 
+def frozen_extra_problems(extra: list[str]) -> list[str]:
+    """The extra arguments that a frozen run may not pass to cigua: any but the judge's settings (FROZEN_EXTRA_FLAGS), each with its value."""
+    bad: list[str] = []
+    i = 0
+    while i < len(extra):
+        a = extra[i]
+        name, eq, _ = a.lstrip("-").partition("=")
+        if not a.startswith("-") or name not in FROZEN_EXTRA_FLAGS:
+            bad.append(a)
+        elif not eq:
+            i += 1  # the value of the flag
+        i += 1
+    return bad
+
+
 def frozen_mismatches(frozen: dict[str, str], actual: dict[str, str], keys: tuple[str, ...]) -> list[str]:
     """The frozen settings among keys that the actual ones do not equal; a setting that actual lacks is a mismatch."""
     return [f"{k}: frozen {frozen[k]!r}, run {actual.get(k)!r}" for k in keys if actual.get(k) != frozen[k]]
@@ -503,7 +523,14 @@ def run_cases(cigua: str, out: str, mode: str, extra: list[str], jobs: int = 4, 
               fake: "FakeServer | None" = None, names_reviewed: str | None = None) -> dict:
     marker = stage_marker(out)
     waiting = names_to_review(out)
-    if waiting and (not names_reviewed or names_reviewed != file_sha256(os.path.join(os.path.abspath(out), "review_names.tsv"))):
+    # The list is the one that was staged, whatever it holds now (a list cut to
+    # its header lists nothing and must not read as nothing to review), and the
+    # flag is the hash that was staged, as release() reads its own.
+    listing = os.path.join(os.path.abspath(out), "review_names.tsv")
+    staged = marker.get("review_names_sha256")
+    if not staged or file_sha256(listing) != staged:
+        raise SystemExit("review_names.tsv changed since it was staged: nothing was run")
+    if marker["names_to_review"] and (not names_reviewed or names_reviewed != staged):
         raise SystemExit(f"{waiting} names that hold label, verdict or answer are listed in {os.path.join(out, 'review_names.tsv')}: "
                          "read the list, and pass --names-reviewed with its SHA-256 when they belong to the skills (PROTOCOL.md, Amendment 2); "
                          "a flag without the hash of this list, or of an older one, is refused. Nothing was run.")
@@ -513,6 +540,11 @@ def run_cases(cigua: str, out: str, mode: str, extra: list[str], jobs: int = 4, 
     want = parse_frozen(frozen) if frozen else None
     facts = binary_facts(cigua) if want else None
     if want:
+        if bad := frozen_extra_problems(extra):
+            raise SystemExit(f"{frozen} freezes what the prompt holds: a frozen run takes no extra argument but the judge's settings ({', '.join(FROZEN_EXTRA_FLAGS)}), "
+                             f"not {' '.join(bad)}. Nothing was run.")
+        if os.path.exists(os.path.join(".cigua", "plugins.yaml")):
+            raise SystemExit("a frozen run reads no .cigua/plugins.yaml of the working directory (cigua takes it when no --plugins is given): run it from another folder. Nothing was run.")
         # Before the first request: the binary and, for a judge run, the settings it would use, against what FROZEN.md lists.
         bad = frozen_mismatches(want, facts, BINARY_KEYS)
         if mode == "judge":

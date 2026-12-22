@@ -206,7 +206,7 @@ func (j *Judge) worstFor(user string) int64 {
 func (j *Judge) Ledger() domain.JudgeLedger {
 	l := j.cfg.Ledger.Snapshot()
 	l.Model, l.PromptSHA256 = j.cfg.Model, RubricSHA256()
-	l.Prices = fmt.Sprintf("%s, read %s", j.cfg.Prices.Source, j.cfg.Prices.Date)
+	l.Prices = j.cfg.Prices.Line()
 	return l
 }
 

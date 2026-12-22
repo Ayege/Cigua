@@ -2,6 +2,8 @@ package skilljudge
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -49,6 +51,15 @@ func DefaultPrices() Prices {
 		LongAbove: 100_000,
 		Source:    "list prices for claude-haiku-5-5 (platform.claude.com pricing; cache write 1.25x and read 0.1x of the input price, from the claude-api skill)",
 		Date:      "2026-12-22"}
+}
+
+// Line says which table this is: where it comes from, when it was read and a
+// short hash of its numbers, so that a run that is told to use a table of one
+// source and date with other numbers does not read as the same table. A report
+// and an estimate print it, and a frozen evaluation compares it.
+func (p Prices) Line() string {
+	h := sha256.Sum256([]byte(fmt.Sprintf("%q %+v %+v %d", p.Model, p.Short, p.Long, p.LongAbove)))
+	return fmt.Sprintf("%s, read %s, numbers %s", p.Source, p.Date, hex.EncodeToString(h[:6]))
 }
 
 // Usage is the tokens of one reply, as its usage field counts them.

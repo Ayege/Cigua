@@ -99,7 +99,7 @@ func runJudgeEstimate(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	uc := &app.SkillJudging{Source: skillsource.Source{}, MaxInputTokens: j.maxInput}
-	rep := estimateReport{Model: j.model, Effort: j.effort, PromptSHA256: skilljudge.RubricSHA256(), Prices: prices.Source + ", read " + prices.Date, MaxTokens: j.maxTokens, MaxInput: j.maxInput, Skills: []estimateSkill{}}
+	rep := estimateReport{Model: j.model, Effort: j.effort, PromptSHA256: skilljudge.RubricSHA256(), Prices: prices.Line(), MaxTokens: j.maxTokens, MaxInput: j.maxInput, Skills: []estimateSkill{}}
 	var worst int64
 	for _, p := range paths {
 		ests, err := uc.Estimate(ctx, p, skilljudge.OverheadBytes())

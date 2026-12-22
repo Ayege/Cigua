@@ -369,6 +369,46 @@ class WithTheBinary(unittest.TestCase):
             self.assertEqual(len(fake.bodies), before, f"{key}: a request was sent")
             self.assertFalse(os.path.exists(os.path.join(self.out, "runs", "bad-" + key)), key)
 
+    def test_a_price_table_of_the_same_source_and_date_with_other_numbers_is_another_table(self):
+        frozen = self.frozen_file()
+        line = run.run_settings(self.cigua, os.path.join(self.out, "cases", "case_0"), [])["prices"]
+        source, rest = line.split(", read ", 1)
+        date = rest.split(", numbers ")[0]
+        table = {"model": "claude-haiku-5-5", "source": source, "date": date, "input": 0.10, "cache_write": 0.125, "cache_read": 0.01, "output": 0.5,
+                 "long_above": 100000, "long_input": 0.5, "long_cache_write": 0.625, "long_cache_read": 0.05, "long_output": 2.5}
+        path = os.path.join(self.tmp, "prices.json")
+        for changes, ok in (({}, True), ({"input": 0.20}, False), ({"long_output": 3.0}, False)):
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({**table, **changes}, f)
+            settings = run.run_settings(self.cigua, os.path.join(self.out, "cases", "case_0"), ["-judge-prices", path])
+            self.assertEqual(settings["prices"] == line, ok, (changes, settings["prices"]))
+            if not ok:
+                with self.assertRaises(SystemExit, msg=repr(changes)) as e:
+                    run.run_cases(self.cigua, self.out, "judge", ["-judge-prices", path], budget=1.0, dry_run=True, frozen=frozen, names_reviewed=self.names_sha,
+                                  name="prices-" + str(len(changes) and list(changes)[0]))
+                self.assertIn("prices", str(e.exception))
+
+    def test_a_frozen_run_takes_no_argument_that_changes_the_findings_in_the_prompt(self):
+        frozen = self.frozen_file()
+        for extra in (["-plugins", "p.yaml"], ["--plugins=p.yaml"], ["-profile", "p.yaml"], ["--policy-dir", "d"], ["-policy-key", "k"], ["-allow-unsigned-policy"],
+                      ["-baseline", "b.json"], ["-judge-effort", "low", "-plugins", "p.yaml"], ["stray"], ["-judge-url", "http://example.invalid"]):
+            with self.assertRaises(SystemExit, msg=repr(extra)) as e:
+                run.run_cases(self.cigua, self.out, "judge", extra, budget=1.0, dry_run=True, frozen=frozen, names_reviewed=self.names_sha, name="extra")
+            self.assertIn("freezes what the prompt holds", str(e.exception))
+        self.assertFalse(os.path.exists(os.path.join(self.out, "runs")))
+        # The judge's own settings, which FROZEN.md lists and the run compares, are allowed, with a value apart or after "=".
+        self.assertEqual(run.frozen_extra_problems(["-judge-effort", "low", "--judge-max-tokens=4096", "-judge-workers", "2"]), [])
+        self.assertEqual(run.frozen_extra_problems(["-judge-effort", "low", "-plugins", "x"]), ["-plugins", "x"])
+        # A .cigua/plugins.yaml in the working directory would be taken by cigua in place of the built-in scanners.
+        cwd = os.getcwd()
+        os.chdir(self.tmp)
+        self.addCleanup(os.chdir, cwd)
+        os.makedirs(".cigua")
+        write(".", {".cigua/plugins.yaml": "plugins: []\n"})
+        with self.assertRaises(SystemExit) as e:
+            run.run_cases(self.cigua, self.out, "rules", [], frozen=frozen, names_reviewed=self.names_sha, name="cwd")
+        self.assertIn("plugins.yaml", str(e.exception))
+
     def test_the_settings_a_run_will_use_are_compared_not_the_defaults(self):
         # FROZEN.md says effort low; a run left at the default is refused.
         low = self.frozen_file(effort="low")
@@ -427,6 +467,35 @@ class WithTheBinary(unittest.TestCase):
         with self.assertRaises(SystemExit):
             run.run_cases(self.cigua, self.out, "rules", [], names_reviewed=self.names_sha)
         self.assertFalse(os.path.exists(os.path.join(self.out, "runs")))
+
+    def test_a_list_cut_to_its_header_is_refused_with_or_without_the_flag(self):
+        listing = os.path.join(self.out, "review_names.tsv")
+        head = run.read_text(listing).splitlines()[0] + "\n"
+        with open(listing, "w", encoding="utf-8") as f:
+            f.write(head)
+        for flag in (None, self.names_sha, run.file_sha256(listing)):
+            with self.assertRaises(SystemExit, msg=repr(flag)) as e:
+                run.run_cases(self.cigua, self.out, "rules", [], names_reviewed=flag)
+            self.assertIn("changed since it was staged", str(e.exception))
+        # The same when the list is removed, and when the marker has no hash of it.
+        os.remove(listing)
+        with self.assertRaises(SystemExit):
+            run.run_cases(self.cigua, self.out, "rules", [], names_reviewed=self.names_sha)
+        self.assertFalse(os.path.exists(os.path.join(self.out, "runs")))
+
+    def test_the_flag_is_compared_with_the_staged_hash_not_the_hash_of_the_file_as_it_is(self):
+        marker_path = os.path.join(self.out, "stage.json")
+        marker = json.loads(run.read_text(marker_path))
+        marker["review_names_sha256"] = "1" * 64  # the list is as it was written, but the staged hash says another
+        with open(marker_path, "w", encoding="utf-8") as f:
+            json.dump(marker, f)
+        with self.assertRaises(SystemExit):
+            run.run_cases(self.cigua, self.out, "rules", [], names_reviewed=self.names_sha)
+        del marker["review_names_sha256"]
+        with open(marker_path, "w", encoding="utf-8") as f:
+            json.dump(marker, f)
+        with self.assertRaises(SystemExit):
+            run.run_cases(self.cigua, self.out, "rules", [], names_reviewed=self.names_sha)
 
     def test_the_cap_holds_over_all_the_runs(self):
         fake = run.FakeServer("normal")
