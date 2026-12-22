@@ -593,7 +593,7 @@ func ownService(call, ref []byte) bool {
 			return false
 		}
 		at := len(labels) - 2
-		if len(labels) >= 3 && len(labels[len(labels)-1]) == 2 && len(labels[at]) <= 3 {
+		if at > 0 && len(labels[len(labels)-1]) == 2 && secondLevel[labels[at]] {
 			at-- // example.co.uk
 		}
 		name := labels[at]

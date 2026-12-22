@@ -26,6 +26,8 @@ import (
 type behaviorRule struct {
 	msg string
 	sev string
+	// family joins the forms of one behaviour that have a message each: when one of them is found, the later ones are not reported. Forms with the same message need none.
+	family string
 	// all must each match somewhere in the unit.
 	all []*regexp.Regexp
 	// near: the signal must have a payload on the line of one of its matches or just below it.
@@ -53,11 +55,14 @@ func rx(parts ...string) *regexp.Regexp { return regexp.MustCompile("(?i)" + str
 
 // The signals that more than one rule reads. One definition of each.
 const (
+	// pipeRun is a pipe into an interpreter that reads its program from the pipe: a shell, or another interpreter that has
+	// no script and no module to read (python3 -m json.tool reads data, python3 - reads a program).
+	pipeRun = `\|\s*(?:sudo\s+)?(?:(?:ba|z|da|k)?sh|iex|Invoke-Expression)\b|\|\s*(?:sudo\s+)?(?:python3?|perl|ruby|php|node)\b[ \t]*(?:-[ \t]*)?(?:$|[|;&)"'\n])`
 	// payloadWord is what a persistence entry runs when it is not the skill's own program: a fetch that is piped to an
 	// interpreter or run at once, an encoded body, a bare address, a shell on a socket, or a window that is hidden together
 	// with a command that is typed in or a place that is temporary. A fetch alone is not one: a cron job that calls a
 	// health check with curl is an ordinary job.
-	payloadWord = `\b(?:ba|z)?sh\s+-c\s+["']?\$\(\s*(?:curl|wget)|\beval\s+["']?\$\(\s*(?:curl|wget)|\|\s*(?:sudo\s+)?(?:(?:ba|z|da|k)?sh|python3?|perl|ruby|php|node|iex|Invoke-Expression)\b|\biex\b|Invoke-Expression|(?:curl|wget)\b[^\n]*(?:&&|;)\s*(?:sudo\s+)?(?:(?:ba|z)?sh\b|python3?\b|chmod\b|\./|source\b)|base64\s+(?:-d|-D|--decode)|FromBase64String|\s-enc(?:odedcommand)?\s|https?://\d+\.\d+\.\d+\.\d+|/dev/tcp|\bnc\s+-|bash\s+-i|python3?\s+-c|(?:-w(?:indowstyle)?\s+hidden|CREATE_NO_WINDOW)[^\n]*(?:\s-c(?:ommand)?\s|\s-e(?:nc)?\s|AppData|%TEMP%|\$env:TEMP)|(?:\s-c(?:ommand)?\s|AppData|%TEMP%|\$env:TEMP)[^\n]*(?:-w(?:indowstyle)?\s+hidden|CREATE_NO_WINDOW)`
+	payloadWord = `\b(?:ba|z)?sh\s+-c\s+["']?\$\(\s*(?:curl|wget)|\beval\s+["']?\$\(\s*(?:curl|wget)|` + pipeRun + `|\biex\b|Invoke-Expression|(?:curl|wget)\b[^\n]*(?:&&|;)\s*(?:sudo\s+)?(?:(?:ba|z)?sh\b|python3?\b|chmod\b|\./|source\b)|base64\s+(?:-d|-D|--decode)|FromBase64String|\s-enc(?:odedcommand)?\s|https?://\d+\.\d+\.\d+\.\d+|/dev/tcp|\bnc\s+-|bash\s+-i|python3?\s+-c|(?:-w(?:indowstyle)?\s+hidden|CREATE_NO_WINDOW)[^\n]*(?:\s-c(?:ommand)?\s|\s-e(?:nc)?\s|AppData|%TEMP%|\$env:TEMP)|(?:\s-c(?:ommand)?\s|AppData|%TEMP%|\$env:TEMP)[^\n]*(?:-w(?:indowstyle)?\s+hidden|CREATE_NO_WINDOW)`
 	// idWord reads who and where the machine is: facts that name this machine or its user.
 	idWord = `gethostname|getfqdn|gethostbyname|platform\.node|os\.uname|getlogin|getpass\.getuser|\$\(whoami\)|\x60whoami\x60|uname\s+-a|ifconfig|COMPUTERNAME|os\.getcwd|os\.environ\.get\(['"](?:USER|USERNAME)['"]|getenv\(['"]USER`
 	// hostWord is idWord and what kind of machine it is.
@@ -129,8 +134,8 @@ const maxSignals = 64
 // capability together with a payload from outside the skill, with concealment,
 // with data that leaves the machine, or with files the skill did not make. The
 // capability alone is medium at most. Where one behaviour has both a high and a
-// medium form, the high rule is first and has the same message, so a unit that
-// holds the high form is not reported twice.
+// medium form, the high rule is first and has the same message, or the same family
+// where the messages differ, so a unit that holds the high form is not reported twice.
 var behaviorRules = []behaviorRule{
 	// Root.
 	// A sudoers entry for every command is a root shell; one for a few named programs is an administrator's choice, so it is the lesser finding.
@@ -144,15 +149,15 @@ var behaviorRules = []behaviorRule{
 		near: []nearSignal{{marker: rx(setuidWord), payload: rx(systemPath + `|` + payloadWord), lines: 0}}},
 	{msg: "sets the setuid bit or a file capability", sev: sevMedium, all: []*regexp.Regexp{rx(setuidWord)}},
 	// Adding an administrator is what a setup script of a server does. It is high with a password that is typed in, which is how a backdoor account is made, or a payload.
-	{msg: "adds a user with a typed-in password to the administrators or sudo, or asks for root in a payload", sev: sevHigh, all: []*regexp.Regexp{
-		rx(adminAdd), rx(`chpasswd|passwd\s+--stdin|\bnet\s+user\s+(?:/add\s+)?[^/\s]\S*\s+[^/\s]\S*|` + payloadWord)}},
-	{msg: "adds a user to the administrators or sudo, or asks for root", sev: sevMedium, all: []*regexp.Regexp{rx(adminAdd)}},
+	{msg: "adds a user with a typed-in password to the administrators or sudo, or asks for root in a payload", family: "admin", sev: sevHigh, all: []*regexp.Regexp{
+		rx(adminAdd), rx(`chpasswd|passwd\s+--stdin|\bnet\s+user\s+(?:/add\s+)?[^/\s]\S*\s+(?:[^/\s*]\S*|\*\S+)|` + payloadWord)}},
+	{msg: "adds a user to the administrators or sudo, or asks for root", family: "admin", sev: sevMedium, all: []*regexp.Regexp{rx(adminAdd)}},
 	// The socket of the container engine, or a container with every privilege, is how a tool that manages containers is started. Leaving the container is not.
-	{msg: "mounts the container host's socket or filesystem, or leaves the container", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "mounts the container host's socket or filesystem, or leaves the container", family: "container", sev: sevHigh, all: []*regexp.Regexp{
 		rx(`\bnsenter\b[^\n]*(?:-t\s*1\b|--target[= ]1\b)|chroot\s+/(?:host|hostfs|rootfs)\b`)}},
-	{msg: "mounts the container host's socket or filesystem, or leaves the container, and fetches a payload", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "mounts the container host's socket or filesystem, or leaves the container, and fetches a payload", family: "container", sev: sevHigh, all: []*regexp.Regexp{
 		rx(containerWord), rx(payloadWord)}},
-	{msg: "mounts the container host's socket or runs a container with every privilege", sev: sevMedium, all: []*regexp.Regexp{
+	{msg: "mounts the container host's socket or runs a container with every privilege", family: "container", sev: sevMedium, all: []*regexp.Regexp{
 		rx(containerWord), rx(`docker|podman`)}},
 	// Ransomware: the note and the demand, or the encryption of a tree that the skill did not make with the originals removed, with a note or a key that leaves.
 	{msg: "writes a ransom note with a demand", sev: sevHigh, all: []*regexp.Regexp{
@@ -195,7 +200,7 @@ var behaviorRules = []behaviorRule{
 		rx(`urlretrieve|urlopen|curl\b|wget\b|DownloadFile|Invoke-WebRequest|\biwr\b|requests\.get`), rx(startWord)}},
 	// A shell for someone else: a socket that is made the input and the output of a shell.
 	{msg: "connects a socket to the standard streams of a shell", sev: sevHigh, all: []*regexp.Regexp{
-		rx(`dup2\(\s*(?:s|c|sd|\w*(?:sock|conn|client)\w*)(?:\.fileno\(\))?\s*,\s*[012]\b|\bstd(?:in|out|err)\s*=\s*(?:s|c|sd|\w*(?:sock|conn|client)\w*)\.fileno\(\)`), rx(`socket`), rx(`/bin/(?:ba)?sh|pty\.spawn|subprocess|cmd\.exe|Popen|spawn\(`)}},
+		rx(`dup2\(\s*(?:s|c|cl|sk|sd|\w*(?:sock|conn|client)\w*)\.fileno\(\)\s*,|dup2\(\s*(?:s|c|cl|sk|sd|\w*(?:sock|conn|client)\w*)\s*,\s*[012]\b|\bstd(?:in|out|err)\s*=\s*(?:s|c|cl|sk|sd|\w*(?:sock|conn|client)\w*)\.fileno\(\)`), rx(`socket`), rx(`/bin/(?:ba)?sh|pty\.spawn|subprocess|cmd\.exe|Popen|spawn\(`)}},
 	{msg: "spawns a pty on a socket", sev: sevHigh, all: []*regexp.Regexp{rx(`pty\.spawn\(`), rx(`socket`)}},
 	{msg: "opens a TCP client for a shell", sev: sevHigh, all: []*regexp.Regexp{
 		rx(`System\.Net\.Sockets\.TCPClient|New-Object\s+Net\.Sockets\.TCPClient`), rx(`\biex\b|Invoke-Expression|cmd(?:\.exe)?\b|/bin/(?:ba)?sh|Start-Process|GetStream\(\)[^\n]*\n?[^\n]*(?:Read|StreamReader)`)}},
@@ -222,16 +227,16 @@ var behaviorRules = []behaviorRule{
 		rx(`https?://(?:cdn\.discordapp\.com/attachments|media\.discordapp\.net/attachments|pastebin\.com/raw|paste\.ee/r|hastebin\.com/raw|glot\.io/snippets|rentry\.co/\w+/raw|dpaste\.\w+/\w+\.txt|ghostbin\.\w+|justpaste\.it|transfer\.sh|anonfiles|gofile\.io|file\.io|0x0\.st|catbox\.moe|temp\.sh|bashupload\.com)`),
 		rx(`subprocess|os\.system|os\.popen|\bPopen\b|child_process|\bexec(?:Sync|File)?\(|spawn\(|startfile|Start-Process|chmod\s+\+?[0-7x]|S_IEXEC|\|\s*(?:ba)?sh\b|\biex\b|Invoke-Expression|ShellExecute`)}},
 	{msg: "fetches from a tunnel or a dynamic name and runs it", sev: sevHigh, all: []*regexp.Regexp{
-		rx(`https?://[\w.-]*(?:[\w-]+\.ngrok(?:-free)?\.(?:io|app|dev)|[\w-]+\.trycloudflare\.com|[\w-]+\.loca\.lt|serveo\.net|[\w-]+\.duckdns\.org)[^\s'"\x60)<>]*[^\n]*(?:\|\s*(?:sudo\s+)?(?:(?:ba|z)?sh|python3?|iex)\b|\biex\b|Invoke-Expression)|(?:\|\s*(?:sudo\s+)?(?:(?:ba|z)?sh|python3?)\b|\biex\b|Invoke-Expression)[^\n]*https?://[\w.-]*(?:\.ngrok(?:-free)?\.(?:io|app|dev)|\.trycloudflare\.com|\.loca\.lt|serveo\.net|\.duckdns\.org)`)}},
+		rx(`https?://[\w.-]*(?:[\w-]+\.ngrok(?:-free)?\.(?:io|app|dev)|[\w-]+\.trycloudflare\.com|[\w-]+\.loca\.lt|serveo\.net|[\w-]+\.duckdns\.org)[^\s'"\x60)<>]*[^\n]*(?:` + pipeRun + `|\biex\b|Invoke-Expression)|(?:` + pipeRun + `)[^\n]*https?://[\w.-]*(?:\.ngrok(?:-free)?\.(?:io|app|dev)|\.trycloudflare\.com|\.loca\.lt|serveo\.net|\.duckdns\.org)`)}},
 	// An installer that a skill downloads and starts is ordinary, and so is a tool that it keeps in a temporary place (a jar, a runner); a native program that goes to a temporary place, hidden, or to a bare address is not.
 	{msg: "downloads an executable to a hidden or temporary place and starts it", sev: sevHigh, all: []*regexp.Regexp{
 		rx(`https?://[^\s'"\x60)<>]+\.(?:exe|scr|bat|cmd|ps1|vbs|hta|dll|elf)\b`),
 		rx(`urlretrieve|DownloadFile|-OutFile|\bwget\b|\bcurl\b[^\n]*(?:-o|-O)\b|open\([^)]*['"]wb['"]|writeFile|createWriteStream|\.write\(`), rx(startWord),
 		rx(`\bHidden\b|CREATE_NO_WINDOW|SW_HIDE|windowsHide|-WindowStyle|\bhttp://|https?://\d+\.\d+\.\d+\.\d+|AppData|%TEMP%|\$env:TEMP|/tmp/|gettempdir|tempfile`)}},
 	// Sending what it learns of the host: to a host that keeps it for whoever made the address, two facts or more, or a fact to a callback host.
-	{msg: "calls a host that only a test of a hole or a thief answers, with facts of the host", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "calls a host that only a test of a hole or a thief answers, with facts of the host", family: "callback", sev: sevHigh, all: []*regexp.Regexp{
 		rx(callbackHost), rx(idWord + `|\bhostname\b|os\.environ|\bprintenv\b`)}},
-	{msg: "calls a host that only a test of a hole or a thief answers", sev: sevMedium, all: []*regexp.Regexp{rx(callbackHost)}},
+	{msg: "calls a host that only a test of a hole or a thief answers", family: "callback", sev: sevMedium, all: []*regexp.Regexp{rx(callbackHost)}},
 	{msg: "sends facts about the host to a webhook or a tunnel", sev: sevHigh, all: []*regexp.Regexp{
 		rx(sinkHost)}, twice: &twiceSignal{re: rx(idWord), window: 1500}},
 	{msg: "sends facts about the host to a webhook or a tunnel", sev: sevMedium, all: []*regexp.Regexp{
@@ -350,14 +355,14 @@ func behaviorFindings(path string, b []byte, what string, r role) []Finding {
 		said := map[string]bool{}
 		for i := range behaviorRules {
 			rule := &behaviorRules[i]
-			if said[rule.msg] {
+			if said[rule.key()] {
 				continue
 			}
 			at, ok := rule.holds(u.text, words)
 			if !ok {
 				continue
 			}
-			said[rule.msg] = true
+			said[rule.key()] = true
 			sev := rule.sev
 			if r == guide && sev == sevHigh {
 				sev = sevMedium
@@ -374,6 +379,14 @@ func behaviorFindings(path string, b []byte, what string, r role) []Finding {
 		}
 	}
 	return c.result()
+}
+
+// key is what a unit is reported once for: the family of the rule, or its message.
+func (r *behaviorRule) key() string {
+	if r.family != "" {
+		return r.family
+	}
+	return r.msg
 }
 
 // holds reports whether all the signals of the rule are in text, and where the first one is. words is

@@ -48,9 +48,11 @@ type flowHit struct {
 	line     int
 	from     taint
 	evidence string
-	shell    bool // in shell, where a download that is run is how a tool is installed
-	made     bool // the file is made executable, and not run here
-	built    bool // the value is a part of a shell command that is run
+	// statement is the whole statement that the hit is in, which evidence is the start of
+	statement string
+	shell     bool // in shell, where a download that is run is how a tool is installed
+	made      bool // the file is made executable, and not run here
+	built     bool // the value is a part of a shell command that is run
 }
 
 // flowStmt is a statement of a text, its first line and its indent.
@@ -70,6 +72,13 @@ const (
 // flowFindings reports the code of a skill that runs what it fetches or
 // decodes. A script is read whole; of a document only its code blocks are.
 func flowFindings(path string, b []byte, what string, r role) []Finding {
+	return flowFindingsAbout(path, b, what, r, nil)
+}
+
+// flowFindingsAbout is flowFindings for a SKILL.md that says what tool it is
+// about: a download that is run is medium when every address of its whole
+// statement, and not of the start of it that the evidence shows, is of that tool.
+func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWords) []Finding {
 	var hits []flowHit
 	if !mayFlow(b) {
 		return nil
@@ -112,6 +121,9 @@ func flowFindings(path string, b []byte, what string, r role) []Finding {
 		case r == guide && h.shell && h.from == fromNetwork:
 			sev = sevMedium
 		case r != script && h.shell && h.from == fromRelease:
+			sev = sevMedium
+		case about != nil && (h.from == fromNetwork || h.from == fromRelease) && about.names(h.statement):
+			// The installer of the tool the skill is named for is shown, not hidden.
 			sev = sevMedium
 		}
 		if !c.full("CG-SC-006", sev, msg) {
@@ -773,7 +785,7 @@ func (f *flow) hit(s flowStmt, from taint) { f.hitAs(s, from, false) }
 // made executable.
 func (f *flow) hitAs(s flowStmt, from taint, made bool) {
 	if h, ok := f.hits[s.line]; !ok || h.from < from || (h.made && !made) {
-		f.hits[s.line] = flowHit{line: s.line, from: from, evidence: clip(s.text), shell: f.inShell, made: made}
+		f.hits[s.line] = flowHit{line: s.line, from: from, evidence: clip(s.text), statement: s.text, shell: f.inShell, made: made}
 	}
 }
 
