@@ -1,4 +1,4 @@
-"""Tests of fetch.py, score.py, tables.py, round2.py, round3.py and hf_status.py on made-up data: nothing is downloaded, no scanner runs."""
+"""Tests of fetch.py, score.py, tables.py, round2.py, round3.py, round4.py and hf_status.py on made-up data: nothing is downloaded, no scanner runs."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ import fetch  # noqa: E402
 import hf_status  # noqa: E402
 import round2  # noqa: E402
 import round3  # noqa: E402
+import round4  # noqa: E402
 import score  # noqa: E402
 import tables  # noqa: E402
 
@@ -188,11 +189,11 @@ class Score(unittest.TestCase):
             with open(some, "w", encoding="utf-8") as f:
                 print(lines[0], lines[2], sep="\n", file=f)
             out = os.path.join(d, "t.tsv")
-            argv = ["score.py", store.out, out, "--cigua", true, "--cigua-r2", false, "--manifest", some, "--jobs", "1"]
+            argv = ["score.py", store.out, out, "--cigua", true, "--cigua-r2", false, "--cigua-r3", true, "--manifest", some, "--jobs", "1"]
             with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(score.main(), 0)
             got = tables.read(out)
-        self.assertEqual([(r["source"], r["cigua"], r["cigua-r2"]) for r in got], [("me/b", "clean", "error")])
+        self.assertEqual([(r["source"], r["cigua"], r["cigua-r2"], r["cigua-r3"]) for r in got], [("me/b", "clean", "error", "clean")])
 
 
 class Tables(unittest.TestCase):
@@ -439,6 +440,86 @@ class Round3(unittest.TestCase):
         self.assertIn("All files: cigua 2 of 3 then, 1 of 2 now, p = 1.0000", text)
         self.assertIn("Those that hold a pickle: cigua 2 of 2 then, 0 of 1 now", text)
         self.assertIn("Those that hold a chat template: other 0 of 1 then, 0 of 1 now", text)
+
+
+def archive(*names: str) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for n in names:
+            z.writestr(n, b"x")
+    return out.getvalue()
+
+
+class Round4(unittest.TestCase):
+    def test_a_torchscript_archive_is_known_by_its_members(self):
+        script = archive("m/data.pkl", "m/constants.pkl", "m/code/__torch__/m.py", "m/version")
+        self.assertTrue(round4.torchscript(script))
+        self.assertFalse(round4.torchscript(archive("m/data.pkl", "m/version", "m/data/0")), "torch.save: no code")
+        self.assertFalse(round4.torchscript(archive("m/data.pkl", "m/code/x.py")), "no constants.pkl beside it")
+        self.assertFalse(round4.torchscript(archive("m/constants.pkl", "other/code/x.py")), "another directory")
+        self.assertFalse(round4.torchscript(b"cos\nsystem\n(S'x'\ntR."))
+
+    def test_a_template_that_looks_up_a_table_it_defines(self):
+        self.assertTrue(round4.lookup("{%- set effort_map = {'low': 'a'} -%}{{ effort_map[key] }}"))
+        self.assertTrue(round4.lookup("{% set languages = {'en': 'English'} %}{% if x %}{{ languages [code] }}{% endif %}"))
+        self.assertFalse(round4.lookup("{% set languages = {'en': 'English'} %}{{ languages.en }}"))
+        self.assertFalse(round4.lookup("{{ other[key] }}{% set t = {'a': 1} %}"), "the subscript comes before the table")
+        self.assertFalse(round4.lookup("{% set ns = namespace(a=1) %}{{ ns[k] }}"))
+
+    def test_a_file_counts_as_what_its_bytes_show(self):
+        table = "{% set m = {'a': 'b'} %}{{ m[k] }}"
+        self.assertEqual(round4.classify("pickle", "a.pt", archive("m/constants.pkl", "m/code/a.py")), "torchscript")
+        self.assertEqual(round4.classify("pickle", "a.pt", archive("m/data.pkl")), "pickle")
+        self.assertEqual(round4.classify("pickle", "a.JOBLIB", b"x"), "joblib")
+        self.assertEqual(round4.classify("pickle", "callbacks.bin", b"ctensorflow.python.keras.metrics\nMean\n"), "keras")
+        self.assertEqual(round4.classify("pickle", "a.pt", archive("m/data.pkl", "m/keras")), "pickle", "a zip hides the word")
+        self.assertEqual(round4.classify("format", "m.h5", b"x"), "keras")
+        self.assertEqual(round4.classify("format", "m.onnx", b"keras"), "format")
+        self.assertEqual(round4.classify("template", "chat_template.jinja", table.encode()), "lookup")
+        self.assertEqual(round4.classify("template", "chat_template.jinja", b"{{ x }}"), "template")
+        self.assertEqual(round4.classify("gguf", "m.gguf", b"x"), "gguf")
+
+    def test_quotas_by_kind_and_the_tag_lists(self):
+        def model(i, *files):
+            return {"id": i, "sha": "s", "siblings": [{"rfilename": f} for f in files]}
+        script, plain = archive("m/constants.pkl", "m/code/a.py"), archive("m/data.pkl")
+        listings = {"": [model("first", "x.pt"), model("a", "a.pt"), model("b", "b.pt", "chat_template.jinja"),
+                         model("c", "c.pt", "chat_template.jinja"), model("d", "d.pt"), model("e", "same.pt")],
+                    "&filter=torchscript": [model("ts1", "a.pt"), model("ts2", "a.pt"), model("a", "a.pt")],
+                    "&filter=joblib": [model("j1", "m.joblib")], "&filter=sklearn": [model("j1", "m.joblib"), model("j2", "m.joblib")],
+                    "&filter=keras": [model("k1", "m.keras")], "&filter=tf-keras": [],
+                    "&filter=gguf": [model("g0", "m.gguf"), model("g1", "m.gguf")]}
+        bodies = {"a": plain, "b": b"x", "c": b"x", "d": b"x", "e": b"seen bytes", "ts1": script, "ts2": script, "j1": b"j1", "j2": b"j2",
+                  "k1": b"k"}
+
+        def request(url, *args, timeout=0):
+            repo, name = url.split("/")[3], url.rsplit("/", 1)[1]
+            if name.endswith(".gguf"):
+                return 0, gguf("<", ("tokenizer.chat_template", text_value("<", "{{ %s }}" % repo)))
+            if name.endswith(".jinja"):
+                return 0, ("{% set t = {'a': 1} %}{{ t[k] }}{{ R }}" if repo == "b" else "{{ R }}").replace("R", repo).encode()
+            return 0, bodies[repo]
+
+        calls = []
+        quotas = {"pickle": 2, "torchscript": 1, "joblib": 1, "keras": 1, "format": 1, "template": 1, "lookup": 1, "gguf": 1}
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.object(round3.shutil, "disk_usage", lambda p: mock.Mock(free=1 << 40)), \
+                mock.patch.object(fetch, "listing", lambda pages, query="": iter(listings[query])), \
+                mock.patch.object(fetch, "request", request), \
+                mock.patch.multiple(round4, START=1, GGUF_START=1, QUOTAS=quotas):
+            seen, used, same = (os.path.join(d, n) for n in ("seen", "used.txt", "old.tsv"))
+            for p, text in ((seen, ""), (used, "me/used\n"), (same, "source\tsha256\nold\t%s\n" % hashlib.sha256(b"seen bytes").hexdigest())):
+                with open(p, "w", encoding="utf-8") as f:
+                    f.write(text)
+            out = os.path.join(d, "out")
+            round4.run(out, seen, [used, same], Round3.scorer(calls))
+            got = tables.read(os.path.join(out, "round4.tsv"))
+            skipped = tables.read(os.path.join(out, "skipped.tsv"))
+        self.assertEqual(sorted((r["group"], r["source"]) for r in got),
+                         [("gguf", "g1"), ("joblib", "j1"), ("keras", "k1"), ("lookup", "b"), ("pickle", "a"), ("pickle", "b"),
+                          ("template", "c"), ("torchscript", "ts1")],
+                         "each kind to its quota; the first model is rank 0 and skipped; a torchscript model is read once")
+        self.assertIn(("e", "same.pt", "counts as seen, which is not wanted here"), [tuple(r.values()) for r in skipped])
 
 
 class HFStatus(unittest.TestCase):
