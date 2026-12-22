@@ -1,3 +1,4 @@
+import ast
 import base64
 import bz2
 import collections
@@ -21,6 +22,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 import uuid
 import zipfile
 
@@ -851,6 +853,25 @@ class AllowlistTest(unittest.TestCase):
         for name in ("minimize", "OptimizeWarning", "_minimize_bfgs", "fmin"):
             self.assertEqual(self.sev("scipy.optimize._optimize", name), "high", name)
         self.assertEqual(self.sev("scipy.io", "loadmat"), "critical")
+
+    def test_the_bin_mapper_of_scikit_learn_and_two_keras_metrics(self):
+        # Safe files hold them: a class named with an underscore, which the rule for classes does not take,
+        # and metric objects that a Keras callbacks file keeps. They are listed by their whole names.
+        for mod, name in (("sklearn.ensemble._hist_gradient_boosting.binning", "_BinMapper"),
+                          ("tensorflow.python.keras.metrics", "CategoricalAccuracy"), ("tensorflow.python.keras.metrics", "Mean")):
+            self.assertIsNone(self.sev(mod, name), f"{mod}.{name}")
+        # what lies beside them, or has their name elsewhere, is not on the list
+        for mod, name in (("sklearn.ensemble._hist_gradient_boosting.binning", "_map_to_bins"),
+                          ("sklearn.ensemble._hist_gradient_boosting.binning", "_find_binning_thresholds"),
+                          ("sklearn.ensemble._hist_gradient_boosting.binning", "_BinMapper.fit"),
+                          ("sklearn.ensemble._hist_gradient_boosting.binning", "_BinMapper2"),
+                          ("sklearn.ensemble._hist_gradient_boosting.other", "_BinMapper"),
+                          ("sklearn.ensemble._hist_gradient_boosting.binning2", "_BinMapper"),
+                          ("tensorflow.python.keras.metrics", "Metric"), ("tensorflow.python.keras.metrics", "Mean.update_state"),
+                          ("tensorflow.python.keras.metrics", "mean"), ("tensorflow.python.keras.backend", "Mean"),
+                          ("tensorflow.python.keras.metrics_utils", "Mean"), ("tensorflow.python.keras.models", "load_model"),
+                          ("tensorflow.keras.metrics", "Mean"), ("keras.metrics", "Mean"), ("mypkg.metrics", "Mean")):
+            self.assertIn(self.sev(mod, name), ("high", "medium", "critical"), f"{mod}.{name}")
 
     def test_genuine_model_pickles_stay_clean(self):
         for mod, name in (("torch._utils", "_rebuild_tensor_v2"), ("torch._utils", "_rebuild_parameter"), ("torch", "FloatStorage"),
@@ -4547,6 +4568,426 @@ class EnumMemberTest(unittest.TestCase):
         got = scanner.findings_for("x", ref("builtins", "getattr") + RUNNER + text_op("_unpickle") + b"\x86R" +
                                    text_op("Europe/Paris") + b"\x88\x86R")
         self.assertIn("critical", [f["severity"] for f in got])
+
+
+
+TS_SOURCE = (b"class AttentionMILModel(Module):\n  __parameters__ = []\n  training : bool\n"
+             b"  def forward(self: __torch__.AttentionMILModel, x: Tensor) -> Tensor:\n"
+             b"    _0 = torch.linear(x, CONSTANTS.c0)\n    return _0\n")
+TS_PICKLES = {"m/data.pkl": b"\x80\x02ccollections\nOrderedDict\n)R.", "m/constants.pkl": b"\x80\x02}.", "m/version": b"3\n"}
+
+
+class TorchScriptSourceTest(unittest.TestCase):
+    """torch.jit.save writes the model's code as Python source in code/*.py beside data.pkl and constants.pkl. The
+    source is text that torch.jit.load compiles, and no loader unpickles it, but its first letter, c, is the pickle
+    opcode GLOBAL, so it was read as an import of `lass.X(Module): ...` (B681)."""
+
+    def findings(self, members):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "model.pt"), "wb") as f:
+                f.write(zip_of(members))
+            return scanner.scan(d)
+
+    def severities(self, members):
+        return sorted({f["severity"] for f in self.findings(members) if f["detection_id"] == "CG-SC-001"})
+
+    def archive(self, **more):
+        return {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, **more}
+
+    def test_the_source_of_a_torchscript_archive_is_not_walked_as_a_pickle(self):
+        self.assertEqual(self.severities(self.archive()), [])
+        self.assertEqual(self.severities(self.archive(**{"m/code/__torch__/sub/other.py": TS_SOURCE.replace(b"Module", b"Mod")})), [])
+
+    def test_a_pickle_in_any_other_member_is_still_walked(self):
+        for name in ("m/data.pkl", "m/constants.pkl", "m/code/__torch__/m.py.debug_pkl", "m/code/x.pkl", "m/extra/x.py", "m/code.py"):
+            for evil in (EVIL_P0, EVIL_P4):
+                self.assertIn("critical", self.severities(self.archive(**{name: evil})), name)
+
+    def test_a_pickle_named_as_source_is_still_walked(self):
+        polyglots = (EVIL_P0, EVIL_P4, EVIL_P0 + b"\n" + TS_SOURCE, EVIL_P0[:-1])
+        for evil in polyglots:
+            self.assertIn("critical", self.severities(self.archive(**{"m/code/__torch__/m.py": evil})), evil[:12])
+        self.assertIn("critical", self.severities(self.archive(**{"m/code/x.py": EVIL_P0})))
+
+    def test_text_that_is_not_python_source_is_walked(self):
+        for text in (b"class X(Module):\n  def (:\n", b"class X(Module):\n  x = \x00\n", TS_SOURCE + b" " * scanner.MAX_SOURCE):
+            self.assertIn("high", self.severities(self.archive(**{"m/code/__torch__/m.py": text})), text[:20])
+        for text in (b"class X(Module):\n  s = '\xff'\n", b"class X(" * 2000 + b")" * 2000, b"\x80\x04.", b"\xef\xbb\xbfx = 1\x00"):
+            self.assertFalse(scanner.python_source(text), text[:20])
+        self.assertTrue(scanner.python_source(TS_SOURCE))
+
+    def test_the_source_parsed_in_one_archive_is_bounded(self):
+        # ast.parse costs 0.15 s and 120 MB for 128 KiB of text and 3 s and 2 GB for 4 MiB: a hostile archive of many
+        # members of the largest size holds hours of it. A member over the limit, or past the archive's budget, is not
+        # parsed and is walked as before (here a pickle that starts as source does, and is found).
+        parsed = []
+        real = scanner.ast.parse
+        body = b"f(a,b)\n" * ((scanner.MAX_SOURCE - 8) // 7)
+        members = {f"m/code/__torch__/m{i}.py": body for i in range(20)}
+        members["m/code/__torch__/big.py"] = b"f(a,b)\n" * (scanner.MAX_SOURCE // 7 + 1)
+        with mock.patch.object(scanner.ast, "parse", lambda src, *a, **k: parsed.append(len(src)) or real(src, *a, **k)):
+            self.assertEqual(self.severities(self.archive(**members)), [])
+        self.assertLessEqual(sum(parsed), scanner.MAX_PARSE)
+        self.assertTrue(0 < len(parsed) < 21, parsed)
+        # Past the budget a member is walked, so a pickle that is also valid source is found once the budget is spent
+        # (the residual: within it, under an exact source name, it is read as the source it is).
+        half = scanner.MAX_SOURCE // 2
+        late = {f"m/code/__torch__/a{i}.py": b"\n" * half for i in range(scanner.MAX_PARSE // half)}
+        z = {"m/code/__torch__/z.py": PY_PICKLE + b"\n" * half}
+        self.assertEqual(self.severities(self.archive(**z)), [])
+        self.assertIn("critical", self.severities(self.archive(**late, **z)))
+
+    def test_only_a_torchscript_archive_has_source_members(self):
+        for members in ({"m/data.pkl": TS_PICKLES["m/data.pkl"], "m/code/m.py": TS_SOURCE},  # torch.save, no constants.pkl
+                        {"m/constants.pkl": TS_PICKLES["m/constants.pkl"], "m/code/m.py": TS_SOURCE},  # no data.pkl
+                        {**TS_PICKLES, "other/code/m.py": TS_SOURCE},  # another directory than the one with the pickles
+                        {**TS_PICKLES, "m/n/code/m.py": TS_SOURCE},  # code/ is not directly under it
+                        {**TS_PICKLES, "m/Code/m.py": TS_SOURCE},  # an exact name: torch folds the case, this takes less
+                        {**TS_PICKLES, "m/code/m.PY": TS_SOURCE},
+                        {**TS_PICKLES, "m/code/../m.py": TS_SOURCE},
+                        {**TS_PICKLES, "m/code//m.py": TS_SOURCE},
+                        {**TS_PICKLES, "m/code/./m.py": TS_SOURCE},
+                        {**TS_PICKLES, "m\\code\\m.py": TS_SOURCE},
+                        {**TS_PICKLES, "/m/code/m.py": TS_SOURCE}):
+            self.assertIn("high", self.severities(members), list(members))
+
+    def test_a_source_member_does_not_vouch_for_the_archive_beside_it(self):
+        members = self.archive(**{"m/data.pkl": EVIL_P0})
+        self.assertIn("critical", self.severities(members))
+        shipped = self.findings(self.archive(**{"m/code/__torch__/m.py": TS_SOURCE, "m/data.pkl": b"\x80\x02cos\nsystem\n."}))
+        self.assertTrue(any(f["severity"] == "critical" for f in shipped))
+
+    def test_the_source_is_skipped_inside_a_nested_archive_too(self):
+        outer = {"inner.pt": zip_of(self.archive()), "readme.txt": b"x"}
+        self.assertEqual(self.severities(outer), [])
+        outer = {"inner.pt": zip_of(self.archive(**{"m/code/__torch__/m.py": EVIL_P0}))}
+        self.assertIn("critical", self.severities(outer))
+
+
+PY_PICKLE = b"cos\nsystem\n0."  # protocol 0: GLOBAL os system, POP, STOP; and Python: two names and a float
+
+
+def zip_two_names(members):
+    """A zip of (central-directory name, name of a 0x7075 Unicode Path field or None, data): torch reads the first,
+    Python's zipfile the second."""
+    b = io.BytesIO()
+    patches = []
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_STORED) as z:
+        for raw, other, data in members:
+            if isinstance(raw, bytes):  # the bytes of the name as they lie in the file, bit 11 clear: a same-length stand-in is patched
+                stand_in = b"Z" * len(raw)
+                patches.append((stand_in, raw))
+                info, raw = zipfile.ZipInfo(stand_in.decode()), raw
+            else:
+                info, raw = zipfile.ZipInfo(raw), raw.encode()
+            if other is not None:
+                u = other.encode()
+                info.extra = struct.pack("<HHBL", 0x7075, 5 + len(u), 1, zlib.crc32(raw)) + u
+            z.writestr(info, data)
+    out = b.getvalue()
+    for stand_in, raw in patches:
+        out = out.replace(stand_in, raw)
+    return out
+
+
+class TwoNamesTest(unittest.TestCase):
+    """CPython's zipfile gives a member the name of a 0x7075 field, and PyTorch's reader the name in the central
+    directory. Every decision made from a name (a source, a directory, a raw tensor) is made on the second one, and a
+    member that has two is reported."""
+
+    def findings(self, members):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "model.pt"), "wb") as f:
+                f.write(zip_two_names(members))
+            return [f for f in scanner.scan(d) if f["detection_id"] == "CG-SC-001"]
+
+    def critical(self, members):
+        return any(f["severity"] == "critical" for f in self.findings(members))
+
+    def named(self, members):
+        return any("two names" in f["message"] for f in self.findings(members))
+
+    PICKLES = [("D/constants.pkl", None, b"\x80\x02}."), ("D/version", None, b"3\n")]
+
+    def test_the_fixture_is_python_and_a_pickle(self):
+        ast.parse(PY_PICKLE.decode())
+        self.assertEqual([op.name for op, _, _ in pickletools.genops(PY_PICKLE)], ["GLOBAL", "POP", "STOP"])
+        with zipfile.ZipFile(io.BytesIO(zip_two_names([("D/data.pkl", "D/code/x.py", b"x")]))) as z:
+            self.assertEqual((z.infolist()[0].orig_filename, z.infolist()[0].filename), ("D/data.pkl", "D/code/x.py"))
+
+    def test_a_pickle_that_python_names_as_source_is_walked(self):
+        # torch reads D/data.pkl and unpickles it; the 0x7075 name D/code/x.py is a source to the Python reader
+        members = self.PICKLES + [("D/data.pkl", "D/code/x.py", PY_PICKLE)]
+        self.assertTrue(self.critical(members))
+        self.assertTrue(self.named(members))
+        # the same bytes under their real name in the same archive are walked as before
+        self.assertTrue(self.critical(self.PICKLES + [("D/data.pkl", None, PY_PICKLE)]))
+        # and a real source stays skipped
+        members = self.PICKLES + [("D/data.pkl", None, b"\x80\x02}."), ("D/code/x.py", None, TS_SOURCE)]
+        self.assertEqual(self.findings(members), [])
+
+    def test_a_source_whose_central_directory_name_is_not_ascii_or_not_exact_is_walked(self):
+        for raw in ("D/code/\u00e9.py", "D/Code/x.py", "D/code/x.PY"):
+            members = self.PICKLES + [("D/data.pkl", None, b"\x80\x02}."), (raw, None, PY_PICKLE)]
+            self.assertTrue(self.critical(members), raw)
+
+    def test_a_member_python_calls_a_directory_is_walked(self):
+        for raw in ("D/data.pkl", "D/extra.bin"):
+            members = self.PICKLES + [(raw, "D/dir/", PY_PICKLE)]
+            self.assertTrue(self.critical(members), raw)
+            self.assertTrue(self.named(members), raw)
+        # torch's directory entry with a name Python reads as a file is walked too
+        self.assertTrue(self.critical(self.PICKLES + [("D/dir/", "D/dir/x", PY_PICKLE)]))
+        # an ordinary directory entry is no member
+        self.assertEqual(self.findings(self.PICKLES + [("D/dir/", None, b"")]), [])
+
+    def test_a_member_python_calls_a_raw_tensor_is_walked_as_a_pickle(self):
+        # D/data.pkl is beside D/data/0 only by the Python names; torch reads the member as D/other. Raw tensor bytes
+        # are read for imports by name only, and EXT1 is an import by number.
+        ext = b"\x80\x02\x82\x01."
+        members = [("D/data.pkl", None, b"\x80\x02}."), ("D/other", "D/data/0", ext)]
+        self.assertTrue(self.named(members))
+        self.assertTrue(any("<extension>" in f["message"] for f in self.findings(members)))
+        # a real raw tensor stays raw
+        self.assertEqual(self.findings([("D/data.pkl", None, b"\x80\x02}."), ("D/data/0", None, ext)]), [])
+
+    def test_the_same_bytes_by_two_decodings_are_one_name(self):
+        # Info-ZIP of a UTF-8 locale: the UTF-8 bytes of the name with bit 11 clear, and a 0x7075 field of the same name.
+        # zipfile reads the field, torch reads the bytes, and they are one name: no disagreement, and the member is walked.
+        with zipfile.ZipFile(io.BytesIO(zip_two_names([(b"D/\xc3\xa9.bin", "D/\u00e9.bin", b"x")]))) as z:
+            info = z.infolist()[0]
+            self.assertEqual((info.flag_bits & 0x800, info.filename), (0, "D/\u00e9.bin"))
+            self.assertNotEqual(info.orig_filename, info.filename)  # cp437 mojibake
+        members = self.PICKLES + [(b"D/\xc3\xa9.bin", "D/\u00e9.bin", PY_PICKLE)]
+        self.assertTrue(self.critical(members))
+        self.assertFalse(self.named(members))
+        # a name in a local charset (Latin-1 bytes) with a UTF-8 field is read as two names: torch reads the Latin-1 bytes
+        members = self.PICKLES + [(b"D/\xe9.bin", "D/\u00e9.bin", PY_PICKLE)]
+        self.assertTrue(self.named(members))
+        self.assertTrue(self.critical(members))
+        # a name that zipfile cuts at a NUL, where torch reads the whole of it
+        members = self.PICKLES + [(b"D/data.pkl\x00x", None, PY_PICKLE)]
+        self.assertTrue(self.named(members))
+        self.assertTrue(self.critical(members))
+        # a name that lies in both ways by a field that names another member
+        self.assertTrue(self.named(self.PICKLES + [(b"D/\xc3\xa9.bin", "D/other.bin", PY_PICKLE)]))
+        # a source whose name is not ASCII is never skipped, with one name or two
+        members = self.PICKLES + [("D/data.pkl", None, b"\x80\x02}."), (b"D/code/\xc3\xa9.py", "D/code/\u00e9.py", PY_PICKLE)]
+        self.assertTrue(self.critical(members))
+        self.assertFalse(self.named(members))
+
+    def test_a_backslash_that_zipfile_writes_as_a_slash_is_one_name(self):
+        # On Windows CPython shows os.sep as "/": ZipInfo("D\\x") has the filename "D/x" and the orig_filename "D\\x".
+        # That is a spelling, not a disagreement. macOS has no such separator, so the separator is patched.
+        with mock.patch.object(scanner.os, "sep", "\\"):
+            info = zipfile.ZipInfo("D\\code\\x.py")
+            self.assertEqual((info.orig_filename, info.filename), ("D\\code\\x.py", "D/code/x.py"))
+            self.assertEqual(scanner.member_name(info), ("D\\code\\x.py", False))
+            info.flag_bits |= 0x800
+            self.assertEqual(scanner.member_name(info), ("D\\code\\x.py", False))
+            info.filename = "D/other.py"  # a 0x7075 field beside it is still a disagreement
+            self.assertEqual(scanner.member_name(info), ("D\\code\\x.py", True))
+        self.assertEqual(scanner.member_name(zipfile.ZipInfo("D/x.py")), ("D/x.py", False))
+
+    def test_a_name_that_leaves_the_directory_by_either_name_is_reported(self):
+        for raw, other in (("D/data.pkl", "../x"), ("../x", "D/data.pkl")):
+            got = self.findings([(raw, other, b"\x80\x02}.")])
+            self.assertTrue(any("path traversal" in f["message"] for f in got), (raw, other))
+
+
+class TemplateTableTest(unittest.TestCase):
+    """A subscript of a dict that the template defines, with a key the reader cannot compute (B682). Published
+    templates look up a table they hold (a language, an effort, a day of the week, a JSON-schema definition by its
+    `$ref`). What such a lookup gives is one of the values of the table, so the reader knows it, where it took the
+    value for anything and failed closed on the key."""
+
+    def escape(self, tpl):
+        return scanner.template_escape(tpl)
+
+    def assertClean(self, tpl):
+        self.assertEqual(self.escape(tpl), "", tpl)
+
+    def assertUnsure(self, tpl):
+        self.assertEqual(self.escape(tpl), scanner.TEMPLATE_UNSURE, tpl)
+
+    LANG = "{%- set languages = {'en': 'English', 'fr': 'French', 'de': 'German'} -%}"
+
+    def test_the_shapes_of_published_templates_are_clean(self):
+        try:
+            import jinja2
+        except ImportError:
+            jinja2 = None
+        for tpl in (
+                # a language code taken from the message
+                self.LANG + "{%- set source_lang_code = 'code_' ~ messages[0]['source_lang_code'] -%}"
+                "Translate from {{ languages[source_lang_code] }}: {{ messages[0]['content'] }}",
+                # an effort, from the caller's setting, and the table written in the template
+                "{%- set effort_map = {'low': 'Think briefly.', 'medium': 'Think.', 'high': 'Think hard.'} -%}"
+                "{%- set key = (reasoning_effort | default('medium')) ~ '' -%}{{ effort_map[key] }}",
+                # the day of the week as a key
+                "{%- set weekday_map = {'Monday': 'Mon', 'Tuesday': 'Tue'} -%}{{ weekday_map[strftime_now('%A')] }}",
+                # a key built from the special token and a message
+                self.LANG + "{{ languages[bos_token ~ messages[0]['role']] }}",
+                # inside a macro and a loop, the table beside it
+                self.LANG + "{% macro name(code) %}{{ languages[code ~ ''] }}{% endmacro %}"
+                "{% for m in messages %}{{ name(m['lang']) }}{% endfor %}",
+                # a namespace that holds a dict of definitions, looked up by a key cut from a string
+                "{%- set REFS = namespace(defs={'A': 'a'}) -%}{%- for tool in tools -%}"
+                "{%- set _k = tool['$ref'].replace('#/$defs/', '') -%}{{ REFS.defs[_k] }}{%- endfor -%}",
+                # a table whose values come from the conversation
+                "{%- set REFS = {'defs': {'A': messages[0]['content']}} -%}{{ REFS.defs['A'] }}"
+                "{%- set t = {'a': messages[0]['content'], 'b': 'x'} -%}{{ t['p_' ~ messages[0]['content']] }}"):
+            self.assertClean(tpl)
+            if jinja2:  # each is a template Jinja compiles
+                jinja2.Environment().parse(tpl)
+
+    def test_a_table_of_more_than_32_values_is_read_as_the_table_it_is(self):
+        # A table of languages holds a hundred entries, and the reader keeps 32 strings a value may be: the rest
+        # is "more", though each entry is a literal of the template.
+        codes = {f"c{n}": f"Language {n}" for n in range(120)}
+        table = "{%- set languages = {" + ", ".join(f"'{k}': '{v}'" for k, v in codes.items()) + "} -%}"
+        for lookup in ("{{ languages[(messages[0]['content'][0]['source_lang_code'] | replace('_', '-'))] }}",
+                       "{%- set code = messages[0]['code'] | replace('_', '-') -%}{%- set name = languages[code] -%}{{ name }}"):
+            self.assertClean(table + lookup)
+        # what such a lookup gives is not known text: used as a name it fails closed, and a name built in the table is found
+        self.assertUnsure(table + "{{ x|attr(languages[messages[0]['code'] | replace('_', '-')]) }}")
+        self.assertEqual(self.escape(table.replace("'Language 7'", "'__glo' ~ 'bals__'") +
+                                     "{{ x|attr(languages[messages[0]['code'] | replace('_', '-')]) }}"), "__globals__")
+        # one entry the reader does not compute makes the table one that may hold more
+        self.assertUnsure(table.replace("'Language 7'", "bos_token ~ 'x'") + "{{ languages[messages[0]['code'] ~ '_'] }}")
+        self.assertUnsure(table.replace("'Language 7'", "['x']") + "{{ languages[messages[0]['code'] ~ '_'] }}")
+
+    DAYS = "{% set weekday_map = {'Monday': 'Mon', 'Tuesday': 'Tue'} %}"
+
+    def test_a_dict_changed_in_place_is_not_every_table(self):
+        # Hunyuan's template keeps a flag in another dict, which it updates, and looks up the weekday in its own.
+        flag = "{% set context = {'has_head': true} %}{% set _ = context.update({'has_head': false}) %}"
+        day = "{% set weekday_cn = weekday_map[strftime_now('%A')] %}"
+        self.assertClean(self.DAYS + day + flag)
+        self.assertClean(flag + self.DAYS + day + "{% do context.update({'x': 1}) %}")
+        # a dict that may be the table is changed: the table may hold more than was written
+        for mutation in ("{% set _ = weekday_map.update({'Monday': bos_token}) %}",
+                         "{% set alias = weekday_map %}{% set _ = alias.update({'Monday': bos_token}) %}",
+                         "{% set c = weekday_map if messages else {'x': 'y'} %}{% set _ = c.update({'Monday': bos_token}) %}",
+                         "{% set _ = weekday_map.__setitem__('Monday', bos_token) %}",
+                         "{% set c = [weekday_map, 1][0] %}{% set _ = c.update({'Monday': bos_token}) %}",
+                         "{% set _ = lipsum.update({'Monday': bos_token}) %}",
+                         "{% set d = {} %}{% set _ = d.update({'Monday': bos_token}) %}{% set _ = d.setdefault('a', 'b') %}"
+                         "{% set weekday_map = d %}"):
+            self.assertUnsure(self.DAYS + mutation + day)
+            self.assertUnsure(self.DAYS + day + mutation)
+        self.assertUnsure("{% set d = {} %}{% set _ = d.update({'Monday': bos_token}) %}{{ d[strftime_now('%A')] }}")
+
+    def test_what_the_lookup_gives_is_one_of_the_values(self):
+        # A name built from a value of the table is read as that value, so a table that holds a name is found.
+        for tpl in ("{% set d = {'a': '__glo' ~ 'bals__'} %}{{ x|attr(d['k_' ~ messages[0].role]) }}",
+                    "{% set d = {'a': '__glo', 'b': 'bals__'} %}{{ x|attr(d['k_' ~ messages[0].role] ~ d['p_' ~ bos_token]) }}"):
+            self.assertIn(self.escape(tpl), ("__globals__", "__glo"), tpl)
+        clean = "{% set d = {'a': 'name', 'b': 'size'} %}{{ x|attr(d['k_' ~ messages[0].role]) }}"
+        self.assertClean(clean)
+
+    def test_a_lookup_that_can_give_more_than_the_table_stays_unsure(self):
+        for tpl in (
+                # the table holds text the reader does not compute
+                "{% set d = {'a': 'x' ~ bos_token} %}{{ d['k_' ~ messages[0].role] }}",
+                "{% macro m(a) %}{{ a }}{% endmacro %}{% set d = {'a': m('x')} %}{{ d['k_' ~ messages[0].role] }}",
+                # the table holds a list or a dict: a second step on what the first gives
+                "{% set d = {'a': ['x']} %}{{ d['k_' ~ messages[0].role] }}",
+                "{% set d = {'a': {'b': 'c'}} %}{{ d['k_' ~ messages[0].role] }}",
+                # the template changes a dict in place, so what it holds is not what was written
+                "{% set d = {'a': 'x'} %}{% set _ = d.update({'b': '__glo'}) %}{{ x[d['k_' ~ messages[0].role]] }}",
+                "{% set d = {'a': 'x'} %}{% set _ = d.__setitem__('b', bos_token) %}{{ d['k_' ~ messages[0].role] }}",
+                "{% set d = {'a': 'x'} %}{% do d.update({'b': bos_token}) %}{{ d['k_' ~ messages[0].role] }}",
+                # a step further on the result with a key the reader cannot compute
+                self.LANG + "{{ languages['k_' ~ messages[0].role]['p_' ~ messages[0].role] }}",
+                self.LANG + "{{ languages['k_' ~ messages[0].role]|attr('p_' ~ messages[0].role) }}",
+                self.LANG + "{{ [languages['k_' ~ messages[0].role]]|map(attribute='p_' ~ messages[0].role)|list }}",
+                # the table may be something else: a string, a list, a context value, text of the template
+                "{% set d = 'abc' %}{{ d['k_' ~ messages[0].role] }}",
+                "{% set d = ['a', 'b'] %}{{ d['k_' ~ messages[0].role] }}",
+                "{{ messages[0]['k_' ~ messages[0].role] }}",
+                "{% set d = bos_token %}{{ d['k_' ~ bos_token] }}",
+                "{% macro m() %}{{ 'x' }}{% endmacro %}{% set d = m() %}{{ d['k_' ~ messages[0].role] }}",
+                # a dict that is a value of the conversation, held in a dict of the template: not a table of its own
+                "{%- set REFS = {'defs': tools[0]['$defs']} -%}{%- for tool in tools -%}"
+                "{{ REFS.defs[tool['$ref'].replace('#/$defs/', '')] }}{%- endfor -%}",
+                # a table of the template joined with a value the reader does not know
+                "{% set d = {'a': 'x'} %}{% if messages %}{% set d = lipsum %}{% endif %}{{ d['k_' ~ messages[0].role] }}"):
+            self.assertUnsure(tpl)
+
+    @staticmethod
+    def K(s):
+        """A key the reader cannot compute that Jinja reads as s: strftime_now echoes the text of its format."""
+        return "strftime_now(" + " ~ ".join(repr(c) for c in s) + ")"
+
+    def test_a_computed_key_may_name_an_attribute_of_the_table(self):
+        # Jinja's getitem falls back to getattr when the key is not in the dict, so t[key] is one of the values or
+        # an attribute of the dict: update, pop, __class__. What is then called, read or kept is not a value.
+        K, T = self.K, "{% set t = {'a': 'x'} %}"
+        cls = "{'a': '_' ~ '_cla' ~ 'ss_' ~ '_'}"
+        for tpl in (
+                # the second pass builds __class__ with the attribute update, which an earlier fix let through
+                T + "{% for i in range(2) %}{{ ''|attr(t[k]) }}{% set _ = t[strftime_now('update')](" + cls + ") %}{% endfor %}",
+                T + "{% for i in range(2) %}{{ ''|attr(t[k]) }}{% set _ = t[" + K("update") + "](" + cls + ") %}{% endfor %}",
+                T + "{{ t[" + K("__class__") + "].mro() }}",
+                T + "{{ t[" + K("__class__") + "]|attr(bos_token) }}",
+                T + "{{ t[" + K("__getattribute__") + "](strftime_now('__cl' ~ 'ass__')) }}",
+                T + "{% set f = t[" + K("update") + "] %}{% set _ = f(" + cls + ") %}",
+                T + "{% set f = t[" + K("update") + "] %}{% if messages %}{% set f = 'x' %}{% endif %}{% set _ = f(" + cls + ") %}",
+                T + "{{ t[" + K("__class__") + "][bos_token] }}",
+                T + "{{ [t[" + K("__class__") + "]]|map(attribute=bos_token)|list }}",
+                T + "{{ t[" + K("__class__") + "]|attr('mro') }}",
+                T + "{{ (t[" + K("pop") + "] or 'x')('a') }}",
+                # the value is kept first: in a namespace, a dict, a list, a macro argument, a loop variable
+                T + "{% set ns = namespace() %}{% set ns.f = t[" + K("update") + "] %}{% set _ = ns.f(" + cls + ") %}",
+                T + "{% set d = {'f': t[" + K("update") + "]} %}{% set _ = d['f'](" + cls + ") %}",
+                T + "{% set _ = [t[" + K("update") + "]][0](" + cls + ") %}",
+                T + "{% macro m(f) %}{{ f(" + cls + ") }}{% endmacro %}{{ m(t[" + K("update") + "]) }}",
+                T + "{% for f in [t[" + K("update") + "]] %}{{ f(" + cls + ") }}{% endfor %}",
+                # the value is joined with one the reader does not know
+                T + "{% set f = t[" + K("update") + "] %}{% if messages %}{% set f = lipsum.x %}{% endif %}{{ f(" + cls + ") }}",
+                "{% set f = lipsum.x %}{{ f({'a': 1}) }}" + T + "{{ t[" + K("update") + "] }}",
+                # a namespace holding the table
+                "{% set R = namespace(defs={'a': 'x'}) %}{{ R.defs[" + K("__class__") + "].mro() }}"):
+            self.assertUnsure(tpl)
+
+    def test_an_attribute_of_the_table_that_is_a_listed_name_is_found(self):
+        self.assertEqual(self.escape("{% set t = {'a': 'x'} %}{{ t[" + self.K("__class__") + "].__mro__ }}"), "__mro__")
+
+    def test_a_value_that_may_be_an_attribute_of_the_table_is_only_printed_or_compared(self):
+        T = "{% set t = {'a': 'x', 'b': 'y'} %}"
+        for tpl in (T + "{{ t[messages[0].role] }}",
+                    T + "{% set v = t[messages[0].role] %}{{ v }}{{ v ~ 'z' }}{{ v|upper|replace('X', 'q')|trim }}",
+                    T + "{% if t[messages[0].role] == 'x' %}p{% endif %}{% if 'x' in t[messages[0].role] %}q{% endif %}",
+                    T + "{% set v = t[messages[0].role] ~ ' ' ~ t[messages[0].role]|length %}{{ v|default('z') }}",
+                    T + "{% for m in messages %}{{ t[m.role] if m.role else 'x' }}{% endfor %}",
+                    T + "{{ t[messages[0].role] is string }}{{ t[messages[0].role] is defined }}"):
+            self.assertClean(tpl)
+
+    def test_a_name_built_from_parts_is_still_found_in_the_key(self):
+        for tpl in (self.LANG + "{{ languages['__glo' ~ 'bals__'] }}",
+                    self.LANG + "{{ languages[('__glo' ~ 'bals__') ~ messages[0].role] }}",
+                    self.LANG + "{{ languages['__glo' ~ 'bals__' if messages else messages[0].role] }}",
+                    self.LANG + "{% set k = '__cl' %}{{ languages[k ~ 'ass__' ~ messages[0].role] }}",
+                    self.LANG + "{{ languages['__class__'] }}"):
+            self.assertNotEqual(self.escape(tpl), "", tpl)
+            self.assertNotEqual(self.escape(tpl), scanner.TEMPLATE_UNSURE, tpl)
+
+    def test_a_template_that_is_not_jinja_is_reported_high(self):
+        # Ollama's Go templates are not Jinja. The reader cannot tell a block that Jinja rejects from one it cannot
+        # read, so it fails closed: the file fails the gate, and the publisher writes Jinja or leaves the field out.
+        for tpl in ("{{ .Prompt }}", "{{ if .System }}{{ .System }}{{ end }}{{ .Prompt }}", "{% foo bar baz %}", "{{ ( }}"):
+            self.assertUnsure(tpl)
+            with self.subTest(tpl):
+                jinja2 = real_jinja(self)
+                with self.assertRaises(jinja2.TemplateSyntaxError):  # Jinja does not compile it either
+                    jinja2.Environment().parse(tpl)
+        doc = json.dumps({"chat_template": "{{ .Prompt }}"}).encode()
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "tokenizer_config.json"), "wb") as f:
+                f.write(doc)
+            got = [(f["detection_id"], f["severity"]) for f in scanner.scan(d)]
+        self.assertEqual(got, [("CG-SC-001", "high")])
 
 
 if __name__ == "__main__":

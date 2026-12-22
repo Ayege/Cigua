@@ -1,0 +1,250 @@
+files left out, used before or the same content again: 26 of 722
+
+## HEADLINE. Safe files: 696
+  cigua      flagged 20 of 696, 2.9% (1.9 to 4.4); {'clean': 676, 'flagged': 20}
+  cigua-r3   flagged 30 of 696, 4.3% (3.0 to 6.1); {'clean': 666, 'flagged': 30}
+  picklescan flagged 1 of 696, 0.1% (0.0 to 0.8); {'not supported': 343, 'clean': 274, 'error': 78, 'flagged': 1}
+  picklescan-file flagged 1 of 696, 0.1% (0.0 to 0.8); {'error': 346, 'clean': 286, 'not supported': 63, 'flagged': 1}
+  modelscan  flagged 3 of 696, 0.4% (0.1 to 1.3); {'not supported': 297, 'clean': 324, 'error': 72, 'flagged': 3}
+  fickling   flagged 170 of 696, 24.4% (21.4 to 27.8); {'error': 523, 'flagged': 170, 'clean': 3}
+  modelaudit flagged 396 of 696, 56.9% (53.2 to 60.5); {'clean': 274, 'flagged': 396, 'error': 26}
+  hf         flagged 19 of 696, 2.7% (1.8 to 4.2); {'clean': 533, 'caution': 139, 'flagged': 19, 'suspicious': 5}
+  hf-any     flagged 163 of 696, 23.4% (20.4 to 26.7); {'clean': 533, 'flagged': 163}
+  only cigua 0, only cigua-r3 10, McNemar p = 0.0020
+  only cigua 19, only picklescan 0, McNemar p = 0.0000
+  only cigua 19, only picklescan-file 0, McNemar p = 0.0000
+  only cigua 17, only modelscan 0, McNemar p = 0.0000
+  only cigua 12, only fickling 162, McNemar p = 0.0000
+  only cigua 4, only modelaudit 380, McNemar p = 0.0000
+  only cigua 15, only hf 14, McNemar p = 1.0000
+  only cigua 11, only hf-any 154, McNemar p = 0.0000
+    cigua flagged: ai-sage/GigaChat3.5-432B-A28B chat_template.jinja
+    cigua flagged: Xylolabs/GigaChat4-37B-A4B-MLX-4bit chat_template.jinja
+    cigua flagged: d0rj/Kroha-base chat_template.jinja
+    cigua flagged: MC7ever/NVIDIA-Nemotron-Labs-Dory1.0-4B-BF16 chat_template.jinja
+    cigua flagged: Khauneesh/pytorch-tabular-torchscript model.pt
+    cigua flagged: Khauneesh/tiny-cnn-torchscript model.pt
+    cigua flagged: Khauneesh/pytorch-text-torchscript model.pt
+    cigua flagged: max-miller/circadia-sleep-student Conv1dStack_T2_a0.3.pt
+    cigua flagged: NullRabbit/nr-network-known-class-detector model.joblib
+    cigua flagged: vellaveto/joblib-scanner-bypass-poc payload1_zlib_rce.joblib
+    cigua flagged: vellaveto/joblib-scanner-bypass-poc payload2_lzma_rce.joblib
+    cigua flagged: Asael2899/multi-format-vulnerability-poc poc_output/malicious.joblib
+    cigua flagged: Zeiyre/exploits modelscan/chained_rce.joblib
+    cigua flagged: TEiXDD/VSL_translator_models v3_bilstm/best.keras
+    cigua flagged: Sag1012/machine-translation BiLSTM/english_tokenizer.pkl
+    cigua flagged: Sag1012/machine-translation BiLSTM/vietnamese_tokenizer.pkl
+    cigua flagged: optimus-fulcria/modelscan-keras-bypass-poc nested_lambda_bypass.keras
+    cigua flagged: aldo02/poc-keras-v3-rce model_jahat_modern.keras
+    cigua flagged: 0xnu/AGTD-v0.1 tokenizer.pkl
+    cigua flagged: krestnikov/GigaChat-4-37b-grand-candy-stole gguf-q3km/gigachat-candy-trial6-q3_k_m.gguf
+
+## Those that hold a pickle: 301
+  cigua      flagged 10 of 301, 3.3% (1.8 to 6.0); {'clean': 291, 'flagged': 10}
+  cigua-r3   flagged 14 of 301, 4.7% (2.8 to 7.7); {'clean': 287, 'flagged': 14}
+  picklescan flagged 1 of 301, 0.3% (0.1 to 1.9); {'clean': 258, 'error': 42, 'flagged': 1}
+  picklescan-file flagged 1 of 301, 0.3% (0.1 to 1.9); {'clean': 258, 'error': 42, 'flagged': 1}
+  modelscan  flagged 1 of 301, 0.3% (0.1 to 1.9); {'clean': 262, 'not supported': 2, 'error': 36, 'flagged': 1}
+  fickling   flagged 71 of 301, 23.6% (19.1 to 28.7); {'error': 227, 'flagged': 71, 'clean': 3}
+  modelaudit flagged 276 of 301, 91.7% (88.0 to 94.3); {'flagged': 276, 'clean': 11, 'error': 14}
+  hf         flagged 13 of 301, 4.3% (2.5 to 7.2); {'caution': 139, 'clean': 149, 'flagged': 13}
+  hf-any     flagged 152 of 301, 50.5% (44.9 to 56.1); {'flagged': 152, 'clean': 149}
+  only cigua 0, only cigua-r3 4, McNemar p = 0.1250
+  only cigua 9, only picklescan 0, McNemar p = 0.0039
+  only cigua 9, only picklescan-file 0, McNemar p = 0.0039
+  only cigua 9, only modelscan 0, McNemar p = 0.0039
+  only cigua 4, only fickling 65, McNemar p = 0.0000
+  only cigua 0, only modelaudit 266, McNemar p = 0.0000
+  only cigua 9, only hf 12, McNemar p = 0.6636
+  only cigua 6, only hf-any 148, McNemar p = 0.0000
+
+## Those that hold a chat template: 224
+  cigua      flagged 5 of 224, 2.2% (1.0 to 5.1); {'clean': 219, 'flagged': 5}
+  cigua-r3   flagged 11 of 224, 4.9% (2.8 to 8.6); {'clean': 213, 'flagged': 11}
+  picklescan flagged 0 of 224, 0.0% (0.0 to 1.7); {'not supported': 224}
+  picklescan-file flagged 0 of 224, 0.0% (0.0 to 1.7); {'error': 224}
+  modelscan  flagged 0 of 224, 0.0% (0.0 to 1.7); {'not supported': 224}
+  fickling   flagged 75 of 224, 33.5% (27.6 to 39.9); {'error': 149, 'flagged': 75}
+  modelaudit flagged 77 of 224, 34.4% (28.5 to 40.8); {'clean': 137, 'error': 10, 'flagged': 77}
+  hf         flagged 0 of 224, 0.0% (0.0 to 1.7); {'clean': 224}
+  hf-any     flagged 0 of 224, 0.0% (0.0 to 1.7); {'clean': 224}
+  only cigua 0, only cigua-r3 6, McNemar p = 0.0312
+  only cigua 5, only picklescan 0, McNemar p = 0.0625
+  only cigua 5, only picklescan-file 0, McNemar p = 0.0625
+  only cigua 5, only modelscan 0, McNemar p = 0.0625
+  only cigua 4, only fickling 74, McNemar p = 0.0000
+  only cigua 4, only modelaudit 76, McNemar p = 0.0000
+  only cigua 5, only hf 0, McNemar p = 0.0625
+  only cigua 5, only hf-any 0, McNemar p = 0.0625
+
+## Files taken as template: 117
+  cigua      flagged 1 of 117, 0.9% (0.2 to 4.7); {'clean': 116, 'flagged': 1}
+  cigua-r3   flagged 1 of 117, 0.9% (0.2 to 4.7); {'clean': 116, 'flagged': 1}
+  picklescan flagged 0 of 117, 0.0% (0.0 to 3.2); {'not supported': 117}
+  picklescan-file flagged 0 of 117, 0.0% (0.0 to 3.2); {'error': 117}
+  modelscan  flagged 0 of 117, 0.0% (0.0 to 3.2); {'not supported': 117}
+  fickling   flagged 0 of 117, 0.0% (0.0 to 3.2); {'error': 117}
+  modelaudit flagged 0 of 117, 0.0% (0.0 to 3.2); {'clean': 114, 'error': 3}
+  hf         flagged 0 of 117, 0.0% (0.0 to 3.2); {'clean': 117}
+  hf-any     flagged 0 of 117, 0.0% (0.0 to 3.2); {'clean': 117}
+  only cigua 0, only cigua-r3 0, McNemar p = 1.0000
+  only cigua 1, only picklescan 0, McNemar p = 1.0000
+  only cigua 1, only picklescan-file 0, McNemar p = 1.0000
+  only cigua 1, only modelscan 0, McNemar p = 1.0000
+  only cigua 1, only fickling 0, McNemar p = 1.0000
+  only cigua 1, only modelaudit 0, McNemar p = 1.0000
+  only cigua 1, only hf 0, McNemar p = 1.0000
+  only cigua 1, only hf-any 0, McNemar p = 1.0000
+
+## Files taken as pickle: 287
+  cigua      flagged 0 of 287, 0.0% (0.0 to 1.3); {'clean': 287}
+  cigua-r3   flagged 0 of 287, 0.0% (0.0 to 1.3); {'clean': 287}
+  picklescan flagged 0 of 287, 0.0% (0.0 to 1.3); {'clean': 251, 'error': 24, 'not supported': 12}
+  picklescan-file flagged 0 of 287, 0.0% (0.0 to 1.3); {'clean': 263, 'error': 24}
+  modelscan  flagged 0 of 287, 0.0% (0.0 to 1.3); {'clean': 235, 'not supported': 23, 'error': 29}
+  fickling   flagged 26 of 287, 9.1% (6.3 to 12.9); {'error': 259, 'flagged': 26, 'clean': 2}
+  modelaudit flagged 227 of 287, 79.1% (74.0 to 83.4); {'flagged': 227, 'clean': 59, 'error': 1}
+  hf         flagged 8 of 287, 2.8% (1.4 to 5.4); {'caution': 102, 'clean': 177, 'flagged': 8}
+  hf-any     flagged 110 of 287, 38.3% (32.9 to 44.1); {'flagged': 110, 'clean': 177}
+  only cigua 0, only cigua-r3 0, McNemar p = 1.0000
+  only cigua 0, only picklescan 0, McNemar p = 1.0000
+  only cigua 0, only picklescan-file 0, McNemar p = 1.0000
+  only cigua 0, only modelscan 0, McNemar p = 1.0000
+  only cigua 0, only fickling 26, McNemar p = 0.0000
+  only cigua 0, only modelaudit 227, McNemar p = 0.0000
+  only cigua 0, only hf 8, McNemar p = 0.0078
+  only cigua 0, only hf-any 110, McNemar p = 0.0000
+
+## Files taken as format: 38
+  cigua      flagged 0 of 38, 0.0% (0.0 to 9.2); {'clean': 38}
+  cigua-r3   flagged 0 of 38, 0.0% (0.0 to 9.2); {'clean': 38}
+  picklescan flagged 0 of 38, 0.0% (0.0 to 9.2); {'not supported': 38}
+  picklescan-file flagged 0 of 38, 0.0% (0.0 to 9.2); {'error': 37, 'not supported': 1}
+  modelscan  flagged 0 of 38, 0.0% (0.0 to 9.2); {'not supported': 38}
+  fickling   flagged 0 of 38, 0.0% (0.0 to 9.2); {'error': 38}
+  modelaudit flagged 27 of 38, 71.1% (55.2 to 83.0); {'flagged': 27, 'clean': 11}
+  hf         flagged 0 of 38, 0.0% (0.0 to 9.2); {'clean': 38}
+  hf-any     flagged 0 of 38, 0.0% (0.0 to 9.2); {'clean': 38}
+  only cigua 0, only cigua-r3 0, McNemar p = 1.0000
+  only cigua 0, only picklescan 0, McNemar p = 1.0000
+  only cigua 0, only picklescan-file 0, McNemar p = 1.0000
+  only cigua 0, only modelscan 0, McNemar p = 1.0000
+  only cigua 0, only fickling 0, McNemar p = 1.0000
+  only cigua 0, only modelaudit 27, McNemar p = 0.0000
+  only cigua 0, only hf 0, McNemar p = 1.0000
+  only cigua 0, only hf-any 0, McNemar p = 1.0000
+
+## Files taken as lookup: 32
+  cigua      flagged 3 of 32, 9.4% (3.2 to 24.2); {'clean': 29, 'flagged': 3}
+  cigua-r3   flagged 9 of 32, 28.1% (15.6 to 45.4); {'flagged': 9, 'clean': 23}
+  picklescan flagged 0 of 32, 0.0% (0.0 to 10.7); {'not supported': 32}
+  picklescan-file flagged 0 of 32, 0.0% (0.0 to 10.7); {'error': 32}
+  modelscan  flagged 0 of 32, 0.0% (0.0 to 10.7); {'not supported': 32}
+  fickling   flagged 0 of 32, 0.0% (0.0 to 10.7); {'error': 32}
+  modelaudit flagged 3 of 32, 9.4% (3.2 to 24.2); {'error': 7, 'flagged': 3, 'clean': 22}
+  hf         flagged 0 of 32, 0.0% (0.0 to 10.7); {'clean': 32}
+  hf-any     flagged 0 of 32, 0.0% (0.0 to 10.7); {'clean': 32}
+  only cigua 0, only cigua-r3 6, McNemar p = 0.0312
+  only cigua 3, only picklescan 0, McNemar p = 0.2500
+  only cigua 3, only picklescan-file 0, McNemar p = 0.2500
+  only cigua 3, only modelscan 0, McNemar p = 0.2500
+  only cigua 3, only fickling 0, McNemar p = 0.2500
+  only cigua 3, only modelaudit 3, McNemar p = 1.0000
+  only cigua 3, only hf 0, McNemar p = 0.2500
+  only cigua 3, only hf-any 0, McNemar p = 0.2500
+
+## Files taken as keras: 82
+  cigua      flagged 6 of 82, 7.3% (3.4 to 15.1); {'clean': 76, 'flagged': 6}
+  cigua-r3   flagged 7 of 82, 8.5% (4.2 to 16.6); {'clean': 75, 'flagged': 7}
+  picklescan flagged 0 of 82, 0.0% (0.0 to 4.5); {'error': 7, 'not supported': 69, 'clean': 6}
+  picklescan-file flagged 0 of 82, 0.0% (0.0 to 4.5); {'error': 14, 'not supported': 62, 'clean': 6}
+  modelscan  flagged 2 of 82, 2.4% (0.7 to 8.5); {'not supported': 12, 'clean': 67, 'flagged': 2, 'error': 1}
+  fickling   flagged 14 of 82, 17.1% (10.5 to 26.6); {'error': 68, 'flagged': 14}
+  modelaudit flagged 15 of 82, 18.3% (11.4 to 28.0); {'clean': 66, 'flagged': 15, 'error': 1}
+  hf         flagged 3 of 82, 3.7% (1.3 to 10.2); {'clean': 71, 'flagged': 3, 'caution': 3, 'suspicious': 5}
+  hf-any     flagged 11 of 82, 13.4% (7.7 to 22.4); {'clean': 71, 'flagged': 11}
+  only cigua 0, only cigua-r3 1, McNemar p = 1.0000
+  only cigua 6, only picklescan 0, McNemar p = 0.0312
+  only cigua 6, only picklescan-file 0, McNemar p = 0.0312
+  only cigua 4, only modelscan 0, McNemar p = 0.1250
+  only cigua 3, only fickling 11, McNemar p = 0.0574
+  only cigua 0, only modelaudit 9, McNemar p = 0.0039
+  only cigua 4, only hf 1, McNemar p = 0.3750
+  only cigua 2, only hf-any 7, McNemar p = 0.1797
+
+## Files taken as joblib: 61
+  cigua      flagged 5 of 61, 8.2% (3.6 to 17.8); {'clean': 56, 'flagged': 5}
+  cigua-r3   flagged 8 of 61, 13.1% (6.8 to 23.8); {'flagged': 8, 'clean': 53}
+  picklescan flagged 1 of 61, 1.6% (0.3 to 8.7); {'error': 47, 'clean': 13, 'flagged': 1}
+  picklescan-file flagged 1 of 61, 1.6% (0.3 to 8.7); {'error': 47, 'clean': 13, 'flagged': 1}
+  modelscan  flagged 1 of 61, 1.6% (0.3 to 8.7); {'error': 42, 'clean': 18, 'flagged': 1}
+  fickling   flagged 55 of 61, 90.2% (80.2 to 95.4); {'flagged': 55, 'error': 5, 'clean': 1}
+  modelaudit flagged 46 of 61, 75.4% (63.3 to 84.5); {'error': 14, 'flagged': 46, 'clean': 1}
+  hf         flagged 8 of 61, 13.1% (6.8 to 23.8); {'caution': 34, 'clean': 19, 'flagged': 8}
+  hf-any     flagged 42 of 61, 68.9% (56.4 to 79.1); {'flagged': 42, 'clean': 19}
+  only cigua 0, only cigua-r3 3, McNemar p = 0.2500
+  only cigua 4, only picklescan 0, McNemar p = 0.1250
+  only cigua 4, only picklescan-file 0, McNemar p = 0.1250
+  only cigua 4, only modelscan 0, McNemar p = 0.1250
+  only cigua 1, only fickling 51, McNemar p = 0.0000
+  only cigua 0, only modelaudit 41, McNemar p = 0.0000
+  only cigua 2, only hf 5, McNemar p = 0.4531
+  only cigua 0, only hf-any 37, McNemar p = 0.0000
+
+## Files taken as torchscript: 4
+  cigua      flagged 4 of 4, 100.0% (51.0 to 100.0); {'flagged': 4}
+  cigua-r3   flagged 4 of 4, 100.0% (51.0 to 100.0); {'flagged': 4}
+  picklescan flagged 0 of 4, 0.0% (0.0 to 49.0); {'clean': 4}
+  picklescan-file flagged 0 of 4, 0.0% (0.0 to 49.0); {'clean': 4}
+  modelscan  flagged 0 of 4, 0.0% (0.0 to 49.0); {'clean': 4}
+  fickling   flagged 0 of 4, 0.0% (0.0 to 49.0); {'error': 4}
+  modelaudit flagged 4 of 4, 100.0% (51.0 to 100.0); {'flagged': 4}
+  hf         flagged 0 of 4, 0.0% (0.0 to 49.0); {'clean': 4}
+  hf-any     flagged 0 of 4, 0.0% (0.0 to 49.0); {'clean': 4}
+  only cigua 0, only cigua-r3 0, McNemar p = 1.0000
+  only cigua 4, only picklescan 0, McNemar p = 0.1250
+  only cigua 4, only picklescan-file 0, McNemar p = 0.1250
+  only cigua 4, only modelscan 0, McNemar p = 0.1250
+  only cigua 4, only fickling 0, McNemar p = 0.1250
+  only cigua 0, only modelaudit 0, McNemar p = 1.0000
+  only cigua 4, only hf 0, McNemar p = 0.1250
+  only cigua 4, only hf-any 0, McNemar p = 0.1250
+
+## Files taken as gguf: 75
+  cigua      flagged 1 of 75, 1.3% (0.2 to 7.2); {'clean': 74, 'flagged': 1}
+  cigua-r3   flagged 1 of 75, 1.3% (0.2 to 7.2); {'clean': 74, 'flagged': 1}
+  picklescan flagged 0 of 75, 0.0% (0.0 to 4.9); {'not supported': 75}
+  picklescan-file flagged 0 of 75, 0.0% (0.0 to 4.9); {'error': 75}
+  modelscan  flagged 0 of 75, 0.0% (0.0 to 4.9); {'not supported': 75}
+  fickling   flagged 75 of 75, 100.0% (95.1 to 100.0); {'flagged': 75}
+  modelaudit flagged 74 of 75, 98.7% (92.8 to 99.8); {'flagged': 74, 'clean': 1}
+  hf         flagged 0 of 75, 0.0% (0.0 to 4.9); {'clean': 75}
+  hf-any     flagged 0 of 75, 0.0% (0.0 to 4.9); {'clean': 75}
+  only cigua 0, only cigua-r3 0, McNemar p = 1.0000
+  only cigua 1, only picklescan 0, McNemar p = 1.0000
+  only cigua 1, only picklescan-file 0, McNemar p = 1.0000
+  only cigua 1, only modelscan 0, McNemar p = 1.0000
+  only cigua 0, only fickling 74, McNemar p = 0.0000
+  only cigua 0, only modelaudit 73, McNemar p = 0.0000
+  only cigua 1, only hf 0, McNemar p = 1.0000
+  only cigua 1, only hf-any 0, McNemar p = 1.0000
+
+## Against the earlier round, Fisher's exact test, two-sided
+  All files: cigua 11 of 810 then, 20 of 696 now, p = 0.0452
+  All files: picklescan 1 of 810 then, 1 of 696 now, p = 1.0000
+  All files: picklescan-file 1 of 810 then, 1 of 696 now, p = 1.0000
+  All files: modelscan 1 of 810 then, 3 of 696 now, p = 0.3411
+  All files: hf 5 of 810 then, 19 of 696 now, p = 0.0014
+  All files: hf-any 169 of 810 then, 163 of 696 now, p = 0.2369
+  Those that hold a pickle: cigua 6 of 376 then, 10 of 301 now, p = 0.2021
+  Those that hold a pickle: picklescan 1 of 376 then, 1 of 301 now, p = 1.0000
+  Those that hold a pickle: picklescan-file 1 of 376 then, 1 of 301 now, p = 1.0000
+  Those that hold a pickle: modelscan 1 of 376 then, 1 of 301 now, p = 1.0000
+  Those that hold a pickle: hf 5 of 376 then, 13 of 301 now, p = 0.0277
+  Those that hold a pickle: hf-any 168 of 376 then, 152 of 301 now, p = 0.1414
+  Those that hold a chat template: cigua 5 of 231 then, 5 of 224 now, p = 1.0000
+  Those that hold a chat template: picklescan 0 of 231 then, 0 of 224 now, p = 1.0000
+  Those that hold a chat template: picklescan-file 0 of 231 then, 0 of 224 now, p = 1.0000
+  Those that hold a chat template: modelscan 0 of 231 then, 0 of 224 now, p = 1.0000
+  Those that hold a chat template: hf 0 of 231 then, 0 of 224 now, p = 1.0000
+  Those that hold a chat template: hf-any 0 of 231 then, 0 of 224 now, p = 1.0000

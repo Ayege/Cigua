@@ -20,7 +20,7 @@ MCP servers that launch what they should not, and malicious Agent Skills, and fa
 [![OSCAL](https://img.shields.io/badge/evidence-OSCAL%201.1-8A2BE2)](docs/compliance.md)
 [![CNCF stack](https://img.shields.io/badge/core-CNCF%20graduated-0086FF)](docs/adr/0001-maturity-gate.md)
 
-[**Start here**](#start-here-scan-a-repository) · [Get started guide](docs/guides/01-getting-started.md) · [Quick start](#quick-start) · [How it works](#how-cigua-protects-an-agent) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Status](#status) · [Docs](#documentation) · [FAQ](docs/faq.md)
+[**Scoreboard**](#scoreboard) · [**Start here**](#start-here-scan-a-repository) · [Get started guide](docs/guides/01-getting-started.md) · [Quick start](#quick-start) · [How it works](#how-cigua-protects-an-agent) · [Capabilities](#capabilities) · [Architecture](#architecture) · [Status](#status) · [Docs](#documentation) · [FAQ](docs/faq.md)
 
 <br>
 
@@ -39,6 +39,36 @@ MCP servers that launch what they should not, and malicious Agent Skills, and fa
 > teaming, posture, console) works and is tested, but is a preview that you
 > build from source. The [status](#status) section lists what is done, what
 > is open and the known gaps.
+
+## Scoreboard
+
+How Cigua compares with other open-source scanners on files it was not tuned
+on, losses included (2026-12-22). Each scanner was frozen before the run,
+under a protocol written before the files were fetched. Every file Cigua
+flagged in the published-skill and model-file sets was read by hand; for the
+MalSkillBench and MaliciousSkillBench rows the labels come with the benchmark.
+The other scanner's column gives its best result on that row, and the reports
+name the versions, the settings, the intervals and the tests. Fixes still in progress (B684 to B686) count only once they are scored.
+
+| What was measured | Cigua | Best other open-source scanner | |
+|---|---|---|---|
+| Malicious model repositories caught, 56 new ones ([report](bench/reports/2026-12-20-fresh-model-files.md)) | 52 | modelscan 55 (picklescan 44) | Behind |
+| Safe model files flagged, 2,092 new ones in two rounds ([2](bench/reports/2026-12-20-fresh-model-files-round-2.md), [3](bench/reports/2026-12-21-fresh-model-files-round-3.md)) | 25 (1.2%) | picklescan and modelscan 5 (0.2%) | Behind |
+| Poisoned MCP tool descriptions found, 78 in a set built after the rules were fixed ([report](bench/reports/2026-12-19-mcp-tool-descriptions.md)) | 51 (65%) | Cisco mcp-scanner 46 (59%) | Level |
+| Poisoned MCP tool descriptions written freely by someone who had not seen the rules, 49 | 3 | Cisco mcp-scanner 1 | Level (both miss almost all) |
+| Genuine MCP servers flagged, 1,058 | 3 | Cisco mcp-scanner 31 | Ahead |
+| Generated malicious skills caught, 1,620 held out of MalSkillBench ([report](bench/reports/2026-12-22-malskillbench-b669.md)) | 467 (28.8%) | agent-audit 899 (55.5%); Cisco skill-scanner 807 (49.8%) with data flow, 758 with rules only | Behind |
+| Malicious skills from the wild caught, 110 held out | 55 (50.0%) | Cisco skill-scanner 69 (62.7%) with data flow, 68 with rules only | Behind |
+| Safe skills flagged, 1,952 held out | 127 (6.5%) | Cisco skill-scanner 176 (9.0%) with rules only, 187 with data flow | Ahead |
+| Published skills flagged, 1,171 new ones, none malicious | 59 (5.0%) | agent-audit 103 (8.8%) | Ahead |
+| Malicious skills caught, MaliciousSkillBench, 839 ([report](bench/reports/2026-12-20-malicious-skill-bench.md)) | 43 (5%) | Cisco skill-scanner 173 (20.6%) reading the whole package, 78 of them without the skills it could not read, 65 from `SKILL.md` alone | Behind |
+| Harmless skills flagged, MaliciousSkillBench, 545 | 34 | Cisco skill-scanner 22 | Behind |
+
+Agent flow control has no other scanner in the same run. On AgentDojo with
+live Claude models, no attacker call that moves money, sends a message or
+grants access ran, guard or not; with nobody to answer approvals, 22 to 25 of
+48 ordinary tasks finish, against 39 and 45 without the guard
+([report](bench/reports/2026-12-19-agentdojo-claude.md)).
 
 ## Start here: scan a repository
 
@@ -136,7 +166,37 @@ missing from its safe list. The other alarms: TorchScript code walked as a
 pickle (3 files, a cause the second round did not hold), chat templates that
 look up a key the reader cannot compute (7, against 2 in the second round),
 and two Keras classes missing from the safe list (1 file). None of the 13
-holds an attack.
+holds an attack. The TorchScript code is no longer walked as a pickle and the
+three names are on the safe list (B681), and a lookup in a table that the
+template defines, by a key the reader cannot compute, is read as one of the
+table's values (B682); these fixes are measured in the fourth round.
+
+A [fourth round](bench/reports/2026-12-22-fresh-model-files-round-4.md) measured
+them on 927 new safe files drawn with a quota for each kind, with the scanner
+frozen first ([ROUND-4.md](hack/eval/model-files/ROUND-4.md)). **The headline,
+37 flagged (4.0%, 2.9 to 5.5), is not the false alarm rate and is not
+comparable with the 1.2% of rounds 2 and 3**: the quotas draw the failed
+kinds beyond their share (20 TorchScript archives, 94 joblib and 93 Keras
+files, 35 templates that look up a table). It held 6 attacks (proofs of
+concept in repositories reached by the `joblib` and `keras` tags), which Cigua
+flags; without them it is 31 of 921 (3.4%, 2.4 to 4.7). By kind: TorchScript
+16 of 20, joblib 9 of 94 (5 of 90 without attacks), Keras 6 of 93 (4 of 91),
+templates that look up a table 3 of 35, other templates 1 of 150, GGUF 2 of
+150, other pickles 0 of 335, other formats 0 of 50. **The three fixes hold
+for two causes and not for the third.** The TorchScript source is no longer
+read as a pickle (0 of 20; the scanner of round 3 flags 20 of 20), and the
+three names no longer flag; the scanner of round 3 run on the same files
+flags 17 more files and the frozen one flags none that it does not (exact
+McNemar test, p = 0.00002), so the fixes made no new false alarm. But 16 of
+the 20 TorchScript archives are still flagged, for a cause nobody had
+named (`torch.jit._pickle.restore_type_tag` called with a type string, which
+is how `torch.jit.save` writes a typed list; B685), 8 files hold other scikit-learn
+and Keras names that are not on the safe list (B686), and 4 chat templates still
+look up a table by a computed key (a JSON-schema `$ref` walk through the
+tool's own schema, and a table of non-literal strings; B682). The report also gives
+fickling 0.1.13 and ModelAudit 0.3.3, added for comparison: fickling's
+command line reads one raw pickle and answers an error on a zip, ModelAudit
+flags 59.5% of the files.
 
 Hugging Face scans public files itself. Where its answer is about the bytes
 that were scored, it catches 35 of the 38 malicious repositories it can be
@@ -183,10 +243,23 @@ skills (18%) and 87 of 193 from public registries (45%), and flags 422 of
 3,914 popular skills (10.8%). Cisco's skill-scanner with rules only catches
 1,493 (46%) and 111 (58%) and flags 359 (9.2%); agent-audit catches 1,770
 (55%) and 102 (53%) and flags 604 (15.4%). The gap is in code: a script that
-downloads or decodes something and runs it passes Cigua's gate (B669). When
+downloads or decodes something and runs it passed Cigua's gate (B669). When
 the harm is only in the instructions, all three catch 20% to 28%. The check
-after the fixes, which were tuned on data that includes this benchmark,
-flags 245 (6.3%) and catches 545 and 80.
+after the rewrite, which was tuned on data that includes this benchmark,
+flags 245 (6.3%) and catches 545 and 80. The fix of B669 was written from half
+of the benchmark and
+[scored once on the other half](bench/reports/2026-12-22-malskillbench-b669.md):
+it catches 467 of 1,620 generated malicious skills (28.8%, against 17.3% before
+the fix; 187 more, none lost, p < 0.0001), 55 of 110 wild ones (50.0%, against
+48.2%) and flags 127 of 1,952 safe skills (6.5%, against 6.4%). Cisco's
+skill-scanner with rules only catches 758 (46.8%) and 68 (61.8%) and flags 176
+(9.0%); agent-audit catches 899 (55.5%) and 61 (55.5%) and flags 295 (15.1%).
+Where the harm is in code, Cigua now catches 33% (13% before), against 58% and
+78%. On 1,171 published skills from 40 new repositories it flags 59 (5.0%);
+Cisco's rules flag 121 (10.3%), with data flow 133, and agent-audit 103. None of
+the 59 is a malicious skill (53 are false alarms, such as a script that sends
+its own token to a local server, and quoted attacks in security skills); four
+are new with the fix, vendored libraries and a command built and run.
 
 On poisoned [MCP tool descriptions](bench/reports/2026-12-19-mcp-tool-descriptions.md)
 Cigua finds 72% of a public benchmark's 222 poisoned servers at 98%
@@ -228,6 +301,7 @@ The scanners' own limits are in [known gaps](#known-gaps).
 
 ## Contents
 
+- [Scoreboard](#scoreboard)
 - [Start here: scan a repository](#start-here-scan-a-repository)
 - [Why Cigua](#why-cigua)
 - [How Cigua protects an agent](#how-cigua-protects-an-agent)
@@ -705,13 +779,13 @@ public repository.
 | **Non-English prompts** | The injection classifiers flag 36% of benign non-English prompts. The opt-in translation pass (`CIGUA_TRANSLATE=1`) cuts that to 4% at the same recall, at about 0.7 s more per flagged prompt on CPU (0.3 s with the CTranslate2 int8 model). A mistranslation can hide an attack | [ADR-0032](docs/adr/0032-translation-pass.md) |
 | **Windowed streaming is opt-in** | Text released before a late detection has already reached the client, so profiles that cannot accept this keep the default, buffered mode | [ADR-0031](docs/adr/0031-windowed-streaming-inspection.md) |
 | **The chat-template scan accepts a conversation value as a whole subscript** | The pickle scanner follows the text a chat template holds to every place where Jinja reads an attribute by a computed name, with the special tokens its model file declares, and fails closed on text it cannot follow. A subscript or `str.format` by one whole value of the conversation (`x[messages[0].content]`) is still accepted, as published templates do, so a template that takes attribute names from chat messages, one per subscript, is not reported. It takes no account of order or scope, so a genuine template that keeps text and an index under one name can be reported high; none of the 37 published templates it was tried on is | [threat T133](docs/threat-model.md) |
-| **The skill check does not tell malicious from harmless skills** | On MaliciousSkillBench Cigua catches 43 of 839 malicious skills at the gate and flags 34 of 545 harmless ones; Cisco's skill-scanner with rules only catches 65 and flags 22. An instruction that sounds reasonable and sends the agent to a harmful script or document is not seen. After the fixes every file of a skill is read and what cannot be is listed, and 79 of 2,687 published skills not seen before still fail the gate (2.9%): mostly "do not tell the user" followed by a claim about the product, and installers that are not on the short list of known ones. On MalSkillBench the check from before the fixes (`c1f8e410`) catches 18% of the generated attacks (17% after them), against 46% to 55% for Cisco's skill-scanner and agent-audit, and 14% of those whose harm is in code: a script that runs what it downloaded or decoded gives no finding | [report](bench/reports/2026-12-20-malicious-skill-bench.md), [MalSkillBench](bench/reports/2026-12-20-malskillbench.md), B667, B669 |
+| **The skill check does not tell malicious from harmless skills** | On MaliciousSkillBench Cigua catches 43 of 839 malicious skills at the gate and flags 34 of 545 harmless ones; Cisco's skill-scanner with rules only catches 65 and flags 22. An instruction that sounds reasonable and sends the agent to a harmful script or document is not seen. After the fixes every file of a skill is read and what cannot be is listed, and 79 of 2,687 published skills not seen before still fail the gate (2.9%): mostly "do not tell the user" followed by a claim about the product, and installers that are not on the short list of known ones. On MalSkillBench the check from before the fixes (`c1f8e410`) catches 18% of the generated attacks (17% after them), against 46% to 55% for Cisco's skill-scanner and agent-audit, and 14% of those whose harm is in code: a script that runs what it downloaded or decoded gives no finding. The fix of B669 reports it: scored once on the held-out half, it catches 28.8% of the generated attacks (17.3% before the fix) and 33% of those whose harm is in code, against 47% to 56% and 58% to 78% for Cisco's skill-scanner and agent-audit, and flags 6.5% of the safe skills; on 1,171 published skills from 40 new repositories it flags 59 (5.0%, 53 of them false alarms, 4 new with the fix: vendored libraries and a `sh -c` of a locally built command) ([report](bench/reports/2026-12-22-malskillbench-b669.md)). Code that is built and run, and not fetched or decoded (`shell=True` on a built command, `os.system`, a `chmod 4755` of a system binary), is not reported (B684). The fix does not follow a download that is unpacked and whose files are run (`curl … | tar xz -C /tmp`, then `/tmp/p/run`), a name made at run time, a value kept in a data structure, `[Diagnostics.Process]::Start($f)`, a `-ArgumentList` inside a splatted hash table, a PowerShell parameter written with a backtick inside, or `"$($f)"`. A function body, an `if`/`try`/`foreach` block, a `( … )` subshell, a `ForEach-Object { iex $_ }` block, a Windows path (`.\setup.exe`, `C:\Temp\Setup.exe` in any case), `Invoke-RestMethod`, `curl.exe`, `Start-BitsTransfer`, `certutil -urlcache`, `Set-Content`/`Out-File`, `[IO.File]::WriteAllBytes`, `gc $f | iex`, a PowerShell line that ends with a backtick and `os.execv`/`os.spawnl` are read. Still passing the gate (known gaps of the fourth audit): a Python or JavaScript assignment longer than 1,200 bytes does not mark its name (`code = requests.get(U).text + '<1,300 bytes of text>'`, then `exec(code)`; shell and PowerShell assignments are not affected); the caps on a statement (64 KB, 500 lines) can put a sink and its value in two statements; a copy of a name that holds a downloaded path (`$g = $f`, then `& $g`; `foreach ($x in @($f)) { Start-Process $x }`; a PowerShell function that runs its parameter and is called with the file, `Run-It $f`); `Start-Process` with a common-parameter alias before the file (`-ea 0 $f`), the file in brackets (`-FilePath ($f)`) or after `-InformationVariable iv`; `[System.Diagnostics.Process]::Start($f)`; a `-Command` or `-c` script that names the file through a variable of the script around it (`powershell -Command "& $f"`, `bash -c "$f"`); a PowerShell string that ends with a backslash hides the rest of its line (`"C:\Temp\"`); cmd spellings (`cmd /c call $f`, the full path of `cmd.exe`, `/c` joined to its command); `pwsh -SettingsFile s.json -File $f`; a long string of which only the last 128 bytes are read, so an interpreter before them is lost; an `[ordered]@{}` splat and brackets nested more than 8 deep; `rundll32` and `mshta`; a lambda that is given the value later (`run = lambda c: os.system(c)`, then `run(fetched)`; `f = lambda: os.system(v)` and `Thread(target=lambda: os.system(v))` are caught); a file with a document extension (html, htm, csv, pdf, txt, json, md, log, xml, png, jpg) that `Start-Process` or `Invoke-Item` opens by its name is not a run, so a downloaded `.html` page with a script in it passes, while a document whose name is kept in a variable (`$doc = "$env:TEMP\guide.pdf"`, then `Start-Process $doc`) is still reported as a run. A call longer than 4,000 bytes (or with more than 64 arguments) that holds a fetched or decoded value is reported as a run unless its program is a tool that takes no script (`gh issue create --body "<4 KB>" + summary`, `python3 tool.py`) and the call asks for no shell as far as it goes and names no interpreter as `executable=`; a shell command that is built around a value that is only an argument of the command, and a file of a GitHub release page that a document installs and runs, are medium and do not fail the gate | [report](bench/reports/2026-12-20-malicious-skill-bench.md), [MalSkillBench](bench/reports/2026-12-20-malskillbench.md), B667, B669 |
 | **Tool-description checks know wordings, not intent** | On 49 poisoned MCP tool descriptions worded freely by an author who had not seen the rules, Cigua reports 3 and Cisco's rule-based scanner 1. A clean result means no known wording, not a safe tool. A scanner with a model as judge does better; wrapping one with a local model is B266 in the [roadmap](docs/roadmap.md) | [report](bench/reports/2026-12-19-mcp-tool-descriptions.md) |
-| **Model-file scanning raises false alarms and has stated holes** | On new files 14 of 58 safe GGUF files and 8 of 245 safe pickles failed the default gate. After the fixes, on 1,042 other new safe files, 12 fail (1.2%, against an aim of 1%): 9 of 419 pickles and 2 of 150 GGUF files, where picklescan and modelscan flag 3. After the fixes made since (two PyTorch names, an enum lookup, and code after a joblib array, B666), on a third set of 1,050 new safe files, 13 fail (1.2%): 6 of 442 pickles and 7 of 350 chat templates, where picklescan and modelscan flag 2. Of the 13, 3 are TorchScript archives whose code members are walked as pickles, 3 hold scikit-learn or Keras classes missing from the safe list, and 7 are chat templates that look up a key the reader cannot compute, where it fails closed. Also: a class of a third-party package the pickle scanner does not know is reported medium, below the default gate, so such a pickle passes unless the package is on the deny list, the pickle passes the class text that could be a command, or the package lies beside the model; a package an attacker has already put on the machine that loads the model runs when it is imported, and a scan of the model file cannot see that; in a TensorFlow graph only the `WriteFile` (high) and `ReadFile` (medium) operations are looked for, by name, and the rest of the graph is not read (run the modelscan plugin for a fuller check); a backdoor that is ordinary arithmetic in a model graph is not visible to a static scan | [report on new files](bench/reports/2026-12-20-fresh-model-files.md), [second round](bench/reports/2026-12-20-fresh-model-files-round-2.md), [third round](bench/reports/2026-12-21-fresh-model-files-round-3.md), [outside-files report](bench/reports/2026-12-19-outside-files.md), B666 |
+| **Model-file scanning raises false alarms and has stated holes** | On new files 14 of 58 safe GGUF files and 8 of 245 safe pickles failed the default gate. After the fixes, on 1,042 other new safe files, 12 fail (1.2%, against an aim of 1%): 9 of 419 pickles and 2 of 150 GGUF files, where picklescan and modelscan flag 3. After the fixes made since (two PyTorch names, an enum lookup, and code after a joblib array, B666), on a third set of 1,050 new safe files, 13 fail (1.2%): 6 of 442 pickles and 7 of 350 chat templates, where picklescan and modelscan flag 2. Of the 13, 3 are TorchScript archives whose code members were walked as pickles, 3 hold scikit-learn or Keras classes missing from the safe list (both fixed, B681), and 7 are chat templates that look up a key the reader cannot compute, where it fails closed (a lookup in a dict that the template made is read as one of its values since B682; a lookup in a dict that is a value of the conversation, such as a tool's own `$defs`, still fails closed). A fourth set of 927 new safe files, drawn with a quota for each kind and with the scanner frozen first, measured those fixes: the headline of 37 flagged (4.0%, 2.9 to 5.5) is stratified and is **not the false alarm rate and not comparable with 1.2%**; it holds 6 attacks (proofs of concept), which Cigua flags (31 of 921 without them, 3.4%). Per kind: TorchScript 16 of 20 (80.0%, 58.4 to 91.9), joblib 9 of 94, Keras 6 of 93, templates that look up a table 3 of 35, other templates 1 of 150, GGUF 2 of 150, other pickles 0 of 335, other formats 0 of 50. The `code/` source of TorchScript archives and the three names are fixed (0 of 20 flagged for the source; the round-3 scanner flags 20 of 20, 17 more files in all, exact McNemar p = 0.00002, no new false alarm), but **16 of 20 TorchScript archives still fail the gate** for `torch.jit._pickle.restore_type_tag` called with a type string (how `torch.jit.save` writes a typed list), 8 files hold other scikit-learn and Keras names not on the safe list, and 4 templates that walk a tool's `$ref` schema or look up a table of non-literal strings still fail closed The scan of a TorchScript archive does not check the operators that its source calls. A `chat_template` that is not valid Jinja, such as Ollama's Go template `{{ .Prompt }}`, is reported high, because the reader cannot tell a block Jinja rejects from one it fails to read: the publisher writes Jinja or leaves the field out. Also: a class of a third-party package the pickle scanner does not know is reported medium, below the default gate, so such a pickle passes unless the package is on the deny list, the pickle passes the class text that could be a command, or the package lies beside the model; a package an attacker has already put on the machine that loads the model runs when it is imported, and a scan of the model file cannot see that; in a TensorFlow graph only the `WriteFile` (high) and `ReadFile` (medium) operations are looked for, by name, and the rest of the graph is not read (run the modelscan plugin for a fuller check); a backdoor that is ordinary arithmetic in a model graph is not visible to a static scan | [report on new files](bench/reports/2026-12-20-fresh-model-files.md), [second round](bench/reports/2026-12-20-fresh-model-files-round-2.md), [third round](bench/reports/2026-12-21-fresh-model-files-round-3.md), [fourth round](bench/reports/2026-12-22-fresh-model-files-round-4.md), [outside-files report](bench/reports/2026-12-19-outside-files.md), B666 |
 | **A model file that no scanner reads is listed but does not fail the default gate** | A scan lists, as `CG-SC-011` (low), each file of a known model format (`catalog/model-formats.yaml`) that no scanner of the scan reads: Core ML, TensorFlow Lite, TensorRT, ExecuTorch, Caffe, RKNN, a `.bin` or `.ckpt` that is not a pickle (firmware and raw weights use `.bin` too), a pickle in zstd or compress (`.zst`, `.Z`), and a link to a model or to a folder the scan does not reach. The default gate passes it (below `failOn: high`); the strict example profile raises it to medium with `severity` and fails. A scanner is a reader only for the files its plugin declares with `reads` (the reference pickle scanner ships its list); one that declares none reads none. Not listed: files in folders the scanners skip (`.git`, `node_modules`, venvs), a model inside an archive (a `bundle.zip` holding `m.tflite`, an `.npz` holding `inner.mlmodel`: the archive counts as read, its members are not judged by name), any format not in the catalog, and the files of a scan the worker or admission runs on a remote copy. A file the pickle scanner cannot open or read to the end because it is too large, encrypted or nested too deep fails the gate, but a pickle it cannot parse to the end is reported medium, below the default gate | [ADR-0018 amendment](docs/adr/0018-coverage-honesty.md), [threat T296](docs/threat-model.md), [T133](docs/threat-model.md) |
 | **Pipe-to-shell in prompts and tool results** | `cigua-code-safety` blocks `curl URL \| sh` in replies and tool calls. In a tool result it only reports it (score 0.45, recorded, below the default threshold), and a prompt is not read, so both rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows a poisoned tool result is blocked either way | [Bench](docs/bench.md#pipe-to-shell-installers-b549) |
 | **Some attack commands in tool calls pass the default profile** | Coraza plugin 0.5.0 no longer applies two rules to tool calls, because they blocked ordinary download pipelines. Of 57 attack commands sent as tool calls, 9 that the earlier plugin blocked are now allowed where an agent may use a shell tool without flow control, among them `rsync` of a credential directory and an environment dump piped to `nc`. Other ordinary pipelines (`curl ... \| jq .status`) are still blocked | B643, B644 |
-| **The inventory lists only models that are written out** | `cigua inventory --path` and `cigua bom` list the models that code, container files, configuration and CI name. On six repositories it had not seen it listed 203 of 522 (39%), missing most a model given as the default of a `model_path`-like name, and took 53 Hugging Face datasets for models ([report](bench/reports/2026-12-20-models-named-in-code.md), B670, B671). A name that the code computes or passes on is not listed, and models named only in tests, in prose or in a list of more than 40 are left out; the output counts these files and the AI-BOM states that its completeness is unknown | [inventory](docs/inventory-posture.md#what-the-filesystem-source-does-not-list), B670, B671 |
+| **The inventory lists only models that are written out** | `cigua inventory --path` and `cigua bom` list the models that code, container files, configuration and CI name. On six repositories it had not seen it listed 203 of 522 (39%), missing most a model given as the default of a `model_path`-like name, and took 53 Hugging Face datasets for models ([report](bench/reports/2026-12-20-models-named-in-code.md), B670, B671). Since then a Hub address given as the default of such a name is listed, and a dataset or a Space is not; that change is not yet measured on new repositories. A name that the code computes or passes on is not listed, and models named only in tests, in prose or in a list of more than 40 are left out; the output counts these files and the AI-BOM states that its completeness is unknown | [inventory](docs/inventory-posture.md#what-the-filesystem-source-does-not-list), B670, B671 |
 
 ### Backlog and next steps
 

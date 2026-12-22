@@ -6,7 +6,9 @@
     python3 -I skills.py score OUT TABLE --cigua DIR --only-cigua          # one more Cigua, alone
     python3 -I skills.py score ... --reuse OLD.raw.jsonl                   # keep the runs saved there
     python3 -I skills.py join FIRST.tsv LATER.tsv > TABLE                 # LATER's Cigua as the column cigua-later
+    python3 -I skills.py join FIRST.tsv LATER.tsv --lead --as NAME > TABLE # LATER's Cigua as cigua, FIRST's cigua as NAME
     python3 -I skills.py tables TABLE
+    python3 -I skills.py published SEARCH.json OUT --used PUBLISHED.tsv --seen MSB-OUT   # the new set of PROTOCOL.md
 
 fetch checks out the benchmark's skills at the pinned commit, with links kept as
 plain files, and copies each skill alone into OUT/skills/BATCH/ROW/NAME.
@@ -15,7 +17,8 @@ answer per scanner and skill: flagged, clean or error. Every run's output is
 kept in TABLE.raw.jsonl; with --reuse, the runs saved in an earlier such file
 are read again instead of being run again. tables prints the
 numbers of PROTOCOL.md, and the names of Cigua's misses and false alarms in the
-development half only.
+development half only. published fetches the new set of published skills of the
+fix round by its rule, into the same layout as fetch.
 """
 
 from __future__ import annotations
@@ -154,6 +157,126 @@ def fetch(out: str) -> None:
     print(len(rows), "skills", Counter((r[1], r[2]) for r in rows))
 
 
+TAKE, PER_REPO, MAX_FILES = 40, 100, 1000
+
+
+def text_key(data: bytes) -> str:
+    """A SKILL.md compared as text, ignoring case and spacing."""
+    return hashlib.sha256(" ".join(data.decode(errors="replace").lower().split()).encode()).hexdigest()
+
+
+def candidates(items: list[dict], used: set[str]) -> list[dict]:
+    """The search results in their order, without forks, archived repositories and those used before."""
+    return [i for i in items if not i.get("fork") and not i.get("archived") and i["full_name"].lower() not in used]
+
+
+def skill_dirs(paths: list[str]) -> dict[str, int]:
+    """The directory of each SKILL.md that is not inside another skill, with the number of files below it."""
+    def above(path: str) -> list[str]:
+        parts = path.split("/")
+        return [""] + ["/".join(parts[:i]) for i in range(1, len(parts))]
+
+    dirs = {os.path.dirname(p) for p in paths if os.path.basename(p) == "SKILL.md"}
+    outer = {d for d in dirs if not any(a in dirs and a != d for a in above(d))}
+    counts = Counter(a for p in paths for a in above(p) if a in outer)
+    return {d: counts[d] for d in sorted(outer)}
+
+
+def pick(dirs: dict[str, int]) -> list[str]:
+    """At most PER_REPO skills of at most MAX_FILES files, those with the smallest SHA-256 of their path."""
+    ok = [d for d, n in dirs.items() if n <= MAX_FILES]
+    return sorted(ok, key=lambda d: hashlib.sha256(d.encode()).hexdigest())[:PER_REPO]
+
+
+def blob_ids(listing: str) -> list[str]:
+    """The object names of the files in the output of `git ls-tree -r -z`; a submodule is not a file."""
+    ids = []
+    for entry in listing.split("\0"):
+        meta = entry.split("\t", 1)[0].split()
+        if len(meta) == 3 and meta[1] == "blob":
+            ids.append(meta[2])
+    return sorted(set(ids))
+
+
+def prefetch(work: str, commit: str, dirs: list[str]) -> None:
+    """Fetch the files of the chosen directories in a few requests, as one request each is far slower.
+
+    A checkout of paths from a partial clone asks the server for each missing file alone. The files are the
+    same; if the server refuses a request by object name, the checkout fetches them one by one as before.
+    """
+    where = [] if "" in dirs else ["--", *dirs]  # a skill at the top of the repository: all files
+    listing = git("--literal-pathspecs", "-c", "core.quotePath=false", "ls-tree", "-r", "-z", commit, *where, cwd=work)
+    ids = blob_ids(listing)
+    for i in range(0, len(ids), 2000):
+        try:
+            subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.file.allow=never", "-c",
+                            "fetch.negotiationAlgorithm=noop", "fetch", "-q", "--no-tags", "--no-write-fetch-head",
+                            "--recurse-submodules=no", "--filter=blob:none", "origin", "--stdin"], cwd=work,
+                           input="\n".join(ids[i:i + 2000]) + "\n", text=True, check=True, capture_output=True)
+        except subprocess.CalledProcessError:
+            return
+
+
+def published(search: str, out: str, used_file: str, seen_out: str) -> None:
+    with open(search, encoding="utf-8") as f:
+        items = json.load(f)["items"]
+    used = {r["repo"].lower() for r in read(used_file)}
+    seen = set()
+    for root, _, files in os.walk(os.path.join(seen_out, "skills")):
+        if "SKILL.md" in files:
+            with open(os.path.join(root, "SKILL.md"), "rb") as h:
+                seen.add(text_key(h.read()))
+    os.makedirs(out)  # a new directory: an earlier run is never mixed in
+    rows: list[tuple] = []
+    repos: list[tuple] = []
+    for item in candidates(items, used):
+        if len([r for r in repos if r[4] == "taken"]) == TAKE:
+            break
+        name = item["full_name"]
+        work = os.path.join(out, "repos", name.replace("/", "__"))
+        os.makedirs(work)
+        git("init", "-q", cwd=work)
+        git("config", "core.symlinks", "false", cwd=work)
+        git("remote", "add", "origin", f"https://github.com/{name}", cwd=work)
+        try:
+            git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", item["default_branch"], cwd=work)
+        except subprocess.CalledProcessError:
+            repos.append((name, item["stargazers_count"], "", 0, "not fetched"))
+            continue
+        commit = git("rev-parse", "FETCH_HEAD", cwd=work).strip()
+        paths = git("-c", "core.quotePath=false", "ls-tree", "-r", "-z", "--name-only", commit,
+                    cwd=work).split("\0")
+        dirs = skill_dirs([p for p in paths if p])
+        chosen = pick(dirs)
+        if not chosen:
+            repos.append((name, item["stargazers_count"], commit, len(dirs), "no skill"))
+            continue
+        prefetch(work, commit, chosen)
+        for i in range(0, len(chosen), 200):
+            git("--literal-pathspecs", "checkout", "-q", commit, "--", *[d or "." for d in chosen[i:i + 200]], cwd=work)
+        for d in chosen:
+            src = os.path.join(work, d)
+            n = len(rows)
+            rel = os.path.join(f"b{n // BATCH:03d}", f"{n:05d}", os.path.basename(d) or name.split("/")[1])
+            shutil.copytree(src, os.path.join(out, "skills", rel), symlinks=True,
+                            ignore=shutil.ignore_patterns(".git") if d == "" else None)
+            digest, count, size = content(os.path.join(out, "skills", rel))
+            with open(os.path.join(src, "SKILL.md"), "rb") as h:
+                part = "seen" if text_key(h.read()) in seen else "new"
+            rows.append((n, "published", part, plain(name), "", "", plain(f"{name}/{d}"), digest, count, size, plain(rel)))
+        repos.append((name, item["stargazers_count"], commit, len(dirs), "taken"))
+        shutil.rmtree(work)
+    with open(os.path.join(out, "manifest.tsv"), "w", encoding="utf-8") as f:
+        print(*FIELDS, sep="\t", file=f)
+        for r in rows:
+            print(*r, sep="\t", file=f)
+    with open(os.path.join(out, "repositories.tsv"), "w", encoding="utf-8") as f:
+        print("repo", "stars", "commit", "skills", "outcome", sep="\t", file=f)
+        for r in repos:
+            print(*r, sep="\t", file=f)
+    print(len(rows), "skills from", sum(r[4] == "taken" for r in repos), "repositories", Counter(r[2] for r in rows))
+
+
 def read(path: str) -> list[Row]:
     with open(path, encoding="utf-8") as f:
         return list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
@@ -273,13 +396,24 @@ def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, j
             print(*(r[k] for k in FIELDS), *(answers.get((t, r["row"]), "error") for t in tools), sep="\t", file=f)
 
 
-def join(first: str, later: str) -> None:
-    """The first run's table with the later Cigua's answers added as the last column, cigua-later."""
+def join(first: str, later: str, name: str = "cigua-later", lead: bool = False) -> None:
+    """The first run's table with the later Cigua's answers added as the last column, cigua-later.
+
+    With lead, the later Cigua becomes the column cigua (the one the tables compare the others with) and the
+    first table's cigua is renamed to name.
+    """
     old, new = read(first), read(later)
     if [(r["row"], r["content"]) for r in old] != [(r["row"], r["content"]) for r in new]:
         raise SystemExit("the two tables are not of the same skills")
     tools = [t for t in old[0] if t not in FIELDS]
-    print(*FIELDS, *tools, "cigua-later", sep="\t")
+    if name in tools or (lead and name == "cigua"):
+        raise SystemExit(f"the table already has a column {name}")
+    if lead:
+        print(*FIELDS, "cigua", *(name if t == "cigua" else t for t in tools), sep="\t")
+        for o, n in zip(old, new):
+            print(*(o[k] for k in FIELDS), n["cigua"], *(o[t] for t in tools), sep="\t")
+        return
+    print(*FIELDS, *tools, name, sep="\t")
     for o, n in zip(old, new):
         print(*(o[k] for k in (*FIELDS, *tools)), n["cigua"], sep="\t")
 
@@ -289,14 +423,20 @@ def tools_of(rows: list[Row]) -> list[str]:
 
 
 def once(rows: list[Row]) -> list[Row]:
-    """Each content once: flagged by a tool when any copy is, in the development half when any copy is."""
+    """Each content once: flagged by a tool when any copy is, in the development half when any copy is.
+
+    A published skill is seen when any copy is.
+    """
     by: dict[str, list[Row]] = defaultdict(list)
     for r in rows:
         by[r["content"]].append(r)
     out = []
     for copies in by.values():
         merged = dict(copies[0])
-        merged["half"] = "dev" if any(c["half"] == "dev" for c in copies) else "held"
+        if merged["set"] == "published":
+            merged["half"] = "seen" if any(c["half"] == "seen" for c in copies) else "new"
+        else:
+            merged["half"] = "dev" if any(c["half"] == "dev" for c in copies) else "held"
         for t in tools_of(copies):
             states = {c[t] for c in copies}
             merged[t] = "flagged" if "flagged" in states else ("clean" if "clean" in states else "error")
@@ -313,7 +453,8 @@ def table(title: str, rows: list[Row]) -> None:
     for t in tools[1:]:
         a = sum(r["cigua"] == "flagged" and r[t] != "flagged" for r in rows)
         b = sum(r[t] == "flagged" and r["cigua"] != "flagged" for r in rows)
-        print(f"  only cigua {a}, only {t} {b}, McNemar p = {model_tables.mcnemar(a, b):.4f}")
+        p = model_tables.mcnemar(a, b)
+        print(f"  only cigua {a}, only {t} {b}, McNemar p {'< 0.0001' if p < 0.00005 else f'= {p:.4f}'}")
 
 
 def report(path: str) -> None:
@@ -331,6 +472,11 @@ def report(path: str) -> None:
     for h in ("dev", "held"):
         for k, s in sets.items():
             table(f"Half {h}: {k}", [r for r in s if r["half"] == h])
+        for v in ("CI", "PI", "MIXED"):
+            table(f"Half {h}: generated, vector {v}", [r for r in sets["generated"] if r["half"] == h and r["vector"] == v])
+        for b in sorted({r["behavior"] for r in sets["generated"]}, key=lambda x: int(x[1:] or 0)):
+            table(f"Half {h}: generated, behaviour {b}",
+                  [r for r in sets["generated"] if r["half"] == h and r["behavior"] == b])
     print("\n## Development half: Cigua's misses")
     for k in ("generated", "wild"):
         for r in sets[k]:
@@ -340,6 +486,16 @@ def report(path: str) -> None:
     for r in sets["benign"]:
         if r["half"] == "dev" and r["cigua"] == "flagged":
             print(f"  {r['dir']}")
+    pub = once([r for r in rows if r["set"] == "published"])
+    if pub:
+        table("Published skills not seen before, each content once (flagged is a false alarm)",
+              [r for r in pub if r["half"] == "new"])
+        table("Published skills whose SKILL.md is in MalSkillBench", [r for r in pub if r["half"] == "seen"])
+        print("\n## Published skills flagged, by tool")
+        for r in pub:
+            hit = [t for t in tools_of(rows) if r[t] == "flagged"]
+            if hit:
+                print(f"  {r['half']} {r['name']} {r['dir']} {','.join(hit)}")
 
 
 def main() -> int:
@@ -347,8 +503,22 @@ def main() -> int:
         fetch(sys.argv[2])
     elif sys.argv[1:2] == ["tables"] and len(sys.argv) == 3:
         report(sys.argv[2])
-    elif sys.argv[1:2] == ["join"] and len(sys.argv) == 4:
-        join(sys.argv[2], sys.argv[3])
+    elif sys.argv[1:2] == ["published"]:
+        ap = argparse.ArgumentParser()
+        ap.add_argument("search")
+        ap.add_argument("out")
+        ap.add_argument("--used", required=True)
+        ap.add_argument("--seen", required=True)
+        a = ap.parse_args(sys.argv[2:])
+        published(a.search, a.out, a.used, a.seen)
+    elif sys.argv[1:2] == ["join"]:
+        ap = argparse.ArgumentParser()
+        ap.add_argument("first")
+        ap.add_argument("later")
+        ap.add_argument("--as", dest="name", default="cigua-later")
+        ap.add_argument("--lead", action="store_true")
+        a = ap.parse_args(sys.argv[2:])
+        join(a.first, a.later, a.name, a.lead)
     elif sys.argv[1:2] == ["score"]:
         ap = argparse.ArgumentParser()
         ap.add_argument("out")

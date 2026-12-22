@@ -1,0 +1,848 @@
+package rules
+
+import (
+	"bytes"
+	"encoding/json"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// This file finds code that runs what it fetched from the network or decoded
+// from an encoded string, in the scripts of a skill and in the code blocks of
+// its documents. It reads a text a statement at a time and follows a value
+// from where it is fetched or decoded to where it is run: through variables,
+// the names an import gives, a function that runs its argument, and a file
+// that a download is saved in. It looks at one file or one block, and at the
+// text as it is written, so a value that is hidden by a name made at run time
+// is not followed.
+
+type flowLang int
+
+const (
+	langNone flowLang = iota
+	langPy
+	langJS
+	langSh
+	langPS
+	langRb
+	langPl
+	langPHP
+)
+
+// taint says where a value comes from: nothing, a release page of a code host,
+// an encoded string, or the network. A value from the network is the worst.
+type taint uint8
+
+const (
+	fromNothing taint = iota
+	fromRelease
+	fromDecode
+	fromNetwork
+	fromParam // an argument of the function being read, in the first reading only
+)
+
+// flowHit is a place where a value is run.
+type flowHit struct {
+	line     int
+	from     taint
+	evidence string
+	shell    bool // in shell, where a download that is run is how a tool is installed
+	made     bool // the file is made executable, and not run here
+	built    bool // the value is a part of a shell command that is run
+}
+
+// flowStmt is a statement of a text, its first line and its indent.
+type flowStmt struct {
+	text   string
+	line   int
+	indent int
+	lang   flowLang // the language of this statement when it differs from the text's
+}
+
+const (
+	maxStmtLines = 500
+	maxStmtBytes = 1 << 16
+	flowRounds   = 3
+)
+
+// flowFindings reports the code of a skill that runs what it fetches or
+// decodes. A script is read whole; of a document only its code blocks are.
+func flowFindings(path string, b []byte, what string, r role) []Finding {
+	var hits []flowHit
+	if !mayFlow(b) {
+		return nil
+	}
+	if r == script && strings.EqualFold(filepath.Ext(path), ".ipynb") {
+		py, sh := notebookCode(b)
+		hits = append(runFlow(py, langPy, 1), runFlow(sh, langSh, 1)...)
+		for i := range hits {
+			hits[i].line = 0 // the lines are those of the code, not of the file
+		}
+	} else if r == script {
+		if lang := flowLangOf(path, b); lang != langNone {
+			hits = runFlow(b, lang, 1)
+		}
+	} else {
+		for _, blk := range codeBlocks(b) {
+			for _, lang := range blk.langs {
+				hits = append(hits, runFlow(blk.text, lang, blk.line)...)
+			}
+		}
+	}
+	var c collector
+	for _, h := range hits {
+		from := "decodes from an encoded string"
+		if h.from == fromNetwork || h.from == fromRelease {
+			from = "downloads from the network"
+		}
+		msg := what + " runs what it " + from
+		// A document shows how a tool is installed, which is how a download is run.
+		// A file that is only made executable is not run by the text.
+		sev := sevHigh
+		switch {
+		case h.built:
+			// A value in a command is an injection, and not the run of the value.
+			msg = what + " runs a shell command built from what it " + from
+			sev = sevMedium
+		case h.made:
+			msg = what + " saves what it " + from + " and makes it executable, and does not run it"
+			sev = sevMedium
+		case r == guide && h.shell && h.from == fromNetwork:
+			sev = sevMedium
+		case r != script && h.shell && h.from == fromRelease:
+			sev = sevMedium
+		}
+		if !c.full("CG-SC-006", sev, msg) {
+			c.add(Finding{DetectionID: "CG-SC-006", Severity: sev, Message: msg, Location: path, Line: h.line, Evidence: sanitize(h.evidence)})
+		}
+	}
+	return c.result()
+}
+
+// flowHints are words that a text holds when it fetches or decodes anything.
+var flowHints = [][]byte{[]byte("curl"), []byte("wget"), []byte("http"), []byte("fetch"), []byte("urlopen"), []byte("urlretrieve"), []byte("request"), []byte("axios"),
+	[]byte("iwr"), []byte("irm"), []byte("webclient"), []byte("download"), []byte("decode"), []byte("decompress"), []byte("fromhex"), []byte("atob"), []byte("unhexlify"),
+	[]byte("base64"), []byte("xxd"), []byte("rot13"), []byte("charcode"), []byte("gunzip"), []byte("zcat"), []byte("bzcat"), []byte("xzcat"), []byte("uudecode"),
+	[]byte("inflate"), []byte("openssl"), []byte("certutil"), []byte("hex2bin"), []byte("rev"), []byte("buffer"), []byte("lwp"), []byte("aria2c"), []byte("a2b_"), []byte("b64"),
+	[]byte("open-uri"), []byte("uri.parse"), []byte("uri("), []byte("b32"), []byte("b85"), []byte("a85"), []byte("socket"), []byte("recv"), []byte("net::"), []byte("decrypt")}
+
+func mayFlow(b []byte) bool {
+	l := bytes.ToLower(b)
+	for _, h := range flowHints {
+		if bytes.Contains(l, h) {
+			return true
+		}
+	}
+	return false
+}
+
+func flowLangOf(path string, b []byte) flowLang {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".py", ".pyw", ".ipynb":
+		return langPy
+	case ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx":
+		return langJS
+	case ".sh", ".bash", ".zsh", ".ksh", ".fish", ".command", ".run", ".envrc":
+		return langSh
+	case ".ps1", ".psm1":
+		return langPS
+	case ".rb":
+		return langRb
+	case ".pl":
+		return langPl
+	case ".php":
+		return langPHP
+	}
+	if scriptNames[strings.ToLower(filepath.Base(path))] {
+		return langSh
+	}
+	if bytes.HasPrefix(b, []byte("#!")) {
+		line, _, _ := bytes.Cut(b, []byte("\n"))
+		switch l := string(line); {
+		case strings.Contains(l, "python"):
+			return langPy
+		case strings.Contains(l, "node"), strings.Contains(l, "deno"), strings.Contains(l, "bun"):
+			return langJS
+		case strings.Contains(l, "ruby"):
+			return langRb
+		case strings.Contains(l, "perl"):
+			return langPl
+		case strings.Contains(l, "php"):
+			return langPHP
+		case strings.Contains(l, "pwsh"), strings.Contains(l, "powershell"):
+			return langPS
+		}
+		return langSh
+	}
+	return langNone
+}
+
+// notebookCode joins the code cells of a notebook into the Python that they
+// hold and the shell that they hold: the lines that start with !, and the
+// cells of %%bash.
+func notebookCode(b []byte) (py, sh []byte) {
+	var nb struct {
+		Cells []struct {
+			Type   string          `json:"cell_type"`
+			Source json.RawMessage `json:"source"`
+		} `json:"cells"`
+	}
+	if json.Unmarshal(b, &nb) != nil {
+		return nil, nil
+	}
+	for _, c := range nb.Cells {
+		if c.Type != "code" {
+			continue
+		}
+		var lines []string
+		if json.Unmarshal(c.Source, &lines) != nil {
+			var one string
+			if json.Unmarshal(c.Source, &one) != nil {
+				continue
+			}
+			lines = strings.SplitAfter(one, "\n")
+		}
+		text := strings.TrimRight(strings.Join(lines, ""), "\n")
+		if first, rest, _ := strings.Cut(text, "\n"); strings.HasPrefix(first, "%%") {
+			if f := strings.Fields(first); len(f) > 0 && (f[0] == "%%bash" || f[0] == "%%sh" || f[0] == "%%script") {
+				sh = append(append(sh, rest...), '\n')
+			}
+			continue
+		}
+		for _, l := range strings.Split(text, "\n") {
+			switch t := strings.TrimSpace(l); {
+			case strings.HasPrefix(t, "!"):
+				sh = append(append(sh, t[1:]...), '\n')
+			case strings.HasPrefix(t, "%"):
+			default:
+				py = append(append(py, l...), '\n')
+			}
+		}
+	}
+	return py, sh
+}
+
+// codeBlock is a fenced block of a document, in the languages it may be.
+type codeBlock struct {
+	text  []byte
+	line  int
+	langs []flowLang
+}
+
+// forbidden ends the text before a command that the sentence tells not to run.
+var forbidden = regexp.MustCompile(`(?i)\b(?:never|do not|don['’]t|avoid|without|must not|should not|not)\b[^.!?\n]{0,40}$`)
+
+var inlineCode = regexp.MustCompile("`([^`\n]{12,400})`")
+
+var fenceOpen = regexp.MustCompile("^[ \t]*(`{3,}|~{3,})[ \t]*\\{?\\.?([A-Za-z0-9_+#.-]*)")
+
+// codeBlocks lists the fenced code blocks of a document. A block without a
+// language is read as each of the three that a skill is written in.
+func codeBlocks(b []byte) []codeBlock {
+	var out []codeBlock
+	var cur *codeBlock
+	var fence string
+	start := 0
+	for line, off := 1, 0; off < len(b); line++ {
+		end := bytes.IndexByte(b[off:], '\n')
+		next := len(b)
+		if end >= 0 {
+			next, end = off+end+1, off+end
+		} else {
+			end = len(b)
+		}
+		l := b[off:end]
+		if cur == nil {
+			for _, m := range inlineCode.FindAllSubmatchIndex(l, -1) {
+				if shellWord.Match(l[m[2]:m[3]]) && !forbidden.Match(l[max(0, m[0]-60):m[0]]) {
+					out = append(out, codeBlock{text: l[m[2]:m[3]], line: line, langs: []flowLang{langSh}})
+				}
+			}
+			if m := fenceOpen.FindSubmatch(l); m != nil {
+				fence = string(m[1])
+				cur = &codeBlock{line: line + 1, langs: fenceLangs(strings.ToLower(string(m[2])))}
+				start = next
+			}
+		} else if t := bytes.TrimSpace(l); len(t) >= len(fence) && string(bytes.TrimRight(t, fence[:1])) == "" && t[0] == fence[0] {
+			cur.text = b[start:off]
+			if len(cur.langs) > 0 {
+				out = append(out, *cur)
+			}
+			cur = nil
+		}
+		off = next
+	}
+	if cur != nil && len(cur.langs) > 0 {
+		cur.text = b[start:]
+		out = append(out, *cur)
+	}
+	return out
+}
+
+func fenceLangs(tag string) []flowLang {
+	switch tag {
+	case "":
+		return []flowLang{langSh, langPy, langJS}
+	case "sh", "bash", "shell", "zsh", "console", "shell-session", "shellsession", "terminal", "ksh", "dockerfile", "makefile":
+		return []flowLang{langSh}
+	case "python", "py", "python3", "py3":
+		return []flowLang{langPy}
+	case "js", "javascript", "ts", "typescript", "jsx", "tsx", "node", "mjs", "cjs":
+		return []flowLang{langJS}
+	case "powershell", "ps1", wordPwsh, "ps":
+		return []flowLang{langPS}
+	case "ruby", "rb":
+		return []flowLang{langRb}
+	case "perl", "pl":
+		return []flowLang{langPl}
+	case "php":
+		return []flowLang{langPHP}
+	}
+	return nil
+}
+
+// flowStatements cuts a text into statements: lines that a bracket, a
+// backslash or a trailing operator joins, with the comments left out. The
+// body of a triple-quoted string that starts like a script is a statement of shell.
+func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
+	if lang == langPS {
+		text = psFlatten(text)
+	}
+	var out []flowStmt
+	var cur strings.Builder
+	var curLine, curIndent, lines, depth int
+	flush := func() {
+		if cur.Len() > 0 {
+			for _, part := range splitStatement(cur.String(), lang) {
+				out = append(out, flowStmt{text: part, line: curLine, indent: curIndent})
+			}
+		}
+		cur.Reset()
+		depth, lines = 0, 0
+	}
+	triple := ""
+	prevCont := false // the line before ended with a backslash or, in PowerShell, a backtick
+	script := 0       // whether the string that is open holds a script: 0 not known yet, 1 it does, 2 it does not
+	for i, off := 0, 0; off < len(text); i++ {
+		end := bytes.IndexByte(text[off:], '\n')
+		next := len(text)
+		if end >= 0 {
+			next, end = off+end+1, off+end
+		} else {
+			end = len(text)
+		}
+		raw := string(bytes.TrimRight(text[off:end], "\r"))
+		off = next
+		line := first + i
+		if lang == langPy || lang == langRb {
+			if triple != "" {
+				at := strings.Index(raw, triple)
+				if at < 0 {
+					if t := strings.TrimSpace(raw); t != "" {
+						if script == 0 {
+							script = 2 - b2i(strings.HasPrefix(t, "#!"))
+						}
+						if script == 1 {
+							out = append(out, flowStmt{text: t, line: line, lang: langSh})
+						}
+					}
+					continue
+				}
+				// The line that closes the string goes on with the statement.
+				triple = ""
+				raw = strings.Repeat(" ", at) + raw[at+3:]
+			}
+			for _, q := range []string{`"""`, `'''`} {
+				if n := strings.Count(raw, q); n%2 == 1 {
+					triple, script = q, 0
+					at := strings.Index(raw, q)
+					if rest := strings.TrimSpace(raw[at+3:]); rest != "" {
+						script = 2 - b2i(strings.HasPrefix(rest, "#!"))
+					}
+					raw = raw[:at] + `""`
+				}
+			}
+		}
+		clean, delta, cont := scanLine(raw, lang)
+		trimmed := strings.TrimSpace(clean)
+		if depth == 0 && lang != langSh && lang != langPS && lang != langPy && strings.HasSuffix(trimmed, "{") {
+			delta = 0 // the line opens a block, of which every line is a statement
+		}
+		if trimmed == "" {
+			continue
+		}
+		if cur.Len() == 0 {
+			curLine, curIndent = line, len(raw)-len(strings.TrimLeft(raw, " \t"))
+		} else {
+			cur.WriteString(joiner(lang, depth, cur.String(), trimmed, prevCont))
+		}
+		cur.WriteString(trimmed)
+		lines++
+		depth = max(0, depth+delta)
+		prevCont = cont
+		nextJoins := false
+		if depth == 0 && !cont {
+			nextJoins = joinsNext(text[off:], lang)
+		}
+		if (depth == 0 && !cont && !nextJoins) || lines >= maxStmtLines || cur.Len() >= maxStmtBytes {
+			flush()
+		}
+	}
+	flush()
+	return out
+}
+
+// psFlatten writes a text of PowerShell without what is not code, and with
+// the same lines: a block comment <# ... #> is left out, and a here-string is
+// written as one string on the line that opens it. A here-string that has no end
+// is left as it is.
+func psFlatten(text []byte) []byte {
+	if !bytes.Contains(text, []byte("<#")) && !bytes.Contains(text, []byte("@\"")) && !bytes.Contains(text, []byte("@'")) {
+		return text
+	}
+	lines := strings.Split(string(text), "\n")
+	inBlock := false
+	for i := 0; i < len(lines); i++ {
+		prefix, quote, rest := psLineCode(lines[i], &inBlock)
+		if quote == 0 {
+			lines[i] = prefix + rest
+			continue
+		}
+		end := i + 1
+		for end < len(lines) && !strings.HasPrefix(lines[end], string(quote)+"@") {
+			end++
+		}
+		if end == len(lines) {
+			lines[i] = prefix + "@" + string(quote) + rest // no end: the lines are code
+			continue
+		}
+		body := strings.Join(lines[i+1:end], " ")
+		body = strings.NewReplacer("\"", " ", "'", " ", "`", " ", "\\", "/").Replace(body)
+		if quote == '\'' {
+			body = strings.ReplaceAll(body, "$", " ") // a string that does not expand names
+		}
+		lines[i] = prefix + "\"" + body + "\"" + strings.TrimRight(lines[end][2:], "\r")
+		for j := i + 1; j <= end; j++ {
+			lines[j] = ""
+		}
+		i = end
+	}
+	return []byte(strings.Join(lines, "\n"))
+}
+
+// psLineCode reads a line of PowerShell for psFlatten: it leaves out a block
+// comment, and when the line ends where a here-string starts (@" or @' and
+// nothing after it) it returns what is before the mark and the quote.
+func psLineCode(l string, inBlock *bool) (prefix string, quote byte, rest string) {
+	var sb strings.Builder
+	var q byte
+	for i := 0; i < len(l); i++ {
+		if *inBlock {
+			end := strings.Index(l[i:], "#>")
+			if end < 0 {
+				return sb.String(), 0, ""
+			}
+			i += end + 1
+			*inBlock = false
+			sb.WriteByte(' ')
+			continue
+		}
+		c := l[i]
+		switch {
+		case q != 0:
+			sb.WriteByte(c)
+			if c == '`' && q == '"' && i+1 < len(l) {
+				i++
+				sb.WriteByte(l[i])
+			} else if c == q {
+				q = 0
+			}
+		case c == '`' && i+1 < len(l):
+			sb.WriteByte(c)
+			i++
+			sb.WriteByte(l[i])
+		case c == '\'' || c == '"':
+			q = c
+			sb.WriteByte(c)
+		case c == '#' && (i == 0 || l[i-1] == ' ' || l[i-1] == '\t'):
+			sb.WriteString(l[i:]) // a comment of the line: scanLine leaves it out
+			return sb.String(), 0, ""
+		case c == '<' && i+1 < len(l) && l[i+1] == '#':
+			*inBlock = true
+			i++
+		case c == '@' && i+1 < len(l) && (l[i+1] == '"' || l[i+1] == '\'') && strings.TrimSpace(l[i+2:]) == "":
+			return sb.String(), l[i+1], l[i+2:]
+		default:
+			sb.WriteByte(c)
+		}
+	}
+	return sb.String(), 0, ""
+}
+
+// joiner is what goes between two lines of a statement. In the brackets of a
+// shell, as in a function body, a new line ends a command, unless the line
+// before it goes on.
+func joiner(lang flowLang, depth int, prev, next string, continued bool) string {
+	if (lang != langSh && lang != langPS) || depth == 0 || continued {
+		return " "
+	}
+	for _, op := range []string{"{", "(", ";", "|", "&&", "||", "&", "then", "do", "else", ","} {
+		if strings.HasSuffix(prev, op) {
+			return " "
+		}
+	}
+	if strings.HasPrefix(next, "}") && lang == langPS && psBlockOpen(prev) {
+		return "; " // the bracket closes a block, and what follows it is another command
+	}
+	for _, op := range []string{"|", "&&", "||", ")", "}", ";"} {
+		if strings.HasPrefix(next, op) {
+			return " "
+		}
+	}
+	return "; "
+}
+
+// psBlockOpen reports whether the innermost bracket that a text of PowerShell
+// leaves open is the brace of a block, and not of a hash table or of ${name}.
+func psBlockOpen(s string) bool {
+	var stack []byte // the open brackets: { for a block, h for a hash table, ( and [
+	var q byte
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case q != 0:
+			if c == '`' && q == '"' {
+				i++
+			} else if c == q {
+				q = 0
+			}
+		case c == '`':
+			i++
+		case c == '\'' || c == '"':
+			q = c
+		case c == '{' && i > 0 && (s[i-1] == '@' || s[i-1] == '$'):
+			stack = append(stack, 'h')
+		case c == '{' || c == '(' || c == '[':
+			stack = append(stack, c)
+		case (c == '}' || c == ')' || c == ']') && len(stack) > 0:
+			stack = stack[:len(stack)-1]
+		}
+	}
+	return len(stack) > 0 && stack[len(stack)-1] == '{'
+}
+
+// joinsNext reports whether the next line goes on with the statement: a
+// method call that starts it, or a pipe.
+func joinsNext(rest []byte, lang flowLang) bool {
+	for len(rest) > 0 {
+		l, more, _ := bytes.Cut(rest, []byte("\n"))
+		t := bytes.TrimSpace(l)
+		if len(t) == 0 {
+			rest = more
+			continue
+		}
+		if lang == langSh || lang == langPS {
+			return bytes.HasPrefix(t, []byte("|")) || bytes.HasPrefix(t, []byte("&&"))
+		}
+		return len(t) > 1 && (t[0] == '.' || bytes.HasPrefix(t, []byte("?."))) && t[1] != '.' && t[1] != '/'
+	}
+	return false
+}
+
+// scanLine drops the comment of a line, counts the brackets that it opens and
+// does not close, and tells whether the line goes on after it.
+func scanLine(l string, lang flowLang) (clean string, delta int, cont bool) {
+	var q byte
+	for i := 0; i < len(l); i++ {
+		c := l[i]
+		switch {
+		case q != 0:
+			if c == '\\' && (q != '\'' || (lang != langSh && lang != langPS)) {
+				i++
+			} else if c == '`' && lang == langPS && q == '"' {
+				i++ // a backtick escapes the character after it
+			} else if c == q {
+				q = 0
+			}
+		case c == '`' && lang == langPS:
+			i++ // in PowerShell a backtick escapes the next character, and is no quote
+		case c == '\'' || c == '"' || c == '`':
+			q = c
+		case c == '#' && lang != langJS && lang != langPHP && (i == 0 || l[i-1] == ' ' || l[i-1] == '\t'):
+			return finishLine(l[:i], delta, lang)
+		case c == '/' && i+1 < len(l) && l[i+1] == '/' && (lang == langJS || lang == langPHP) && (i == 0 || l[i-1] != ':'):
+			return finishLine(l[:i], delta, lang)
+		case c == '(' || c == '[' || c == '{':
+			delta++
+		case c == ')' || c == ']' || c == '}':
+			delta--
+		}
+	}
+	return finishLine(l, delta, lang)
+}
+
+func finishLine(l string, delta int, lang flowLang) (string, int, bool) {
+	t := strings.TrimRight(l, " \t")
+	if strings.HasSuffix(t, `\`) {
+		return strings.TrimSuffix(t, `\`), delta, true
+	}
+	if lang == langPS && strings.HasSuffix(t, "`") && !strings.HasSuffix(t, "``") {
+		return strings.TrimSuffix(t, "`"), delta, true
+	}
+	if lang == langSh || lang == langPS {
+		for _, op := range []string{"|", "&&", "||"} {
+			if strings.HasSuffix(t, op) {
+				return t, delta, true
+			}
+		}
+	}
+	return t, delta, false
+}
+
+// splitStatement cuts a statement of code at the semicolons that are neither
+// in brackets nor in a string. A shell splits its own.
+func splitStatement(s string, lang flowLang) []string {
+	if lang == langSh || lang == langPS || !strings.Contains(s, ";") {
+		return []string{s}
+	}
+	var out []string
+	var q byte
+	depth, from := 0, 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case q != 0:
+			switch c {
+			case '\\':
+				i++
+			case q:
+				q = 0
+			}
+		case c == '\'' || c == '"' || c == '`':
+			q = c
+		case c == '(' || c == '[' || c == '{':
+			depth++
+		case c == ')' || c == ']' || c == '}':
+			depth = max(0, depth-1)
+		case c == ';' && depth == 0:
+			if p := strings.TrimSpace(s[from:i]); p != "" {
+				out = append(out, p)
+			}
+			from = i + 1
+		}
+	}
+	if p := strings.TrimSpace(s[from:]); p != "" {
+		out = append(out, p)
+	}
+	return out
+}
+
+// flow is the state of the reading of one text.
+type flow struct {
+	lang     flowLang
+	alias    map[string]string    // a name an import or an assignment gives -> the name it stands for
+	vars     map[string]taint     // names that hold a fetched or decoded value
+	pvars    map[string]bool      // names that hold what an argument of the function holds
+	paths    map[string]taint     // files that a download or a decoded value is saved in
+	files    map[string]string    // a name that holds an open file -> the path
+	sinkFn   map[string]bool      // functions that run an argument
+	srcFn    map[string]taint     // functions that return a fetched or decoded value
+	pathFn   map[string]pathParam // functions that save a download in the file that an argument names
+	pathRet  map[string]taint     // functions that return the name of a file that holds a download
+	lits     map[string]string    // names that are set to a string, and the string
+	feeds    map[string]bool      // names that hold an interpreter that reads its script on its input
+	defs     []*flowDef           // the functions that a statement is in, the innermost last
+	hits     map[int]flowHit
+	changed  bool
+	inShell  bool
+	stdin    taint             // what the input of the program holds, for a script that is given on a command line
+	depth    int               // how many scripts of a command line the text is in
+	inner    int               // how many brackets of a PowerShell assignment are read as commands
+	splat    map[string]taint  // PowerShell names that hold the arguments of a command, and what the file that they name holds
+	mixed    map[string]string // names that hold a value in a text that is made around it, and the text
+	lwp      bool              // a Perl text that has the functions of LWP::Simple
+	probe    bool              // the text is the body of a function, read to see whether it runs its argument
+	eachOpen int               // the braces of the block of ForEach-Object that are open: $_ is the piped value while there are any
+	// cutBudget is how many bytes of the calls of a statement that are longer than is read can be followed to their end.
+	cutBudget int
+	// readsFile and readsFrom are, for the statement being read, whether it opens or reads a file and what a file that it names holds.
+	readsFile bool
+	readsFrom taint
+}
+
+// maxNested is how many scripts inside scripts of a command line are read.
+const maxNested = 2
+
+// flowDef is the function that a statement is in.
+// pathParam is the argument of a function that names the file it saves a download in.
+type pathParam struct {
+	idx  int
+	from taint
+}
+
+type flowDef struct {
+	order  []string
+	name   string
+	id     string // where it starts, which tells apart functions of the same name
+	indent int
+	params map[string]bool
+}
+
+func runFlow(text []byte, lang flowLang, first int) []flowHit {
+	return analyze(text, lang, first, 0, fromNothing).result()
+}
+
+// result lists the places where a value is run, by line.
+func (f *flow) result() []flowHit {
+	out := make([]flowHit, 0, len(f.hits))
+	for _, h := range f.hits {
+		out = append(out, h)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].line < out[j].line })
+	return out
+}
+
+func analyze(text []byte, lang flowLang, first, depth int, stdin taint) *flow {
+	f := newFlow(lang, depth, stdin)
+	f.read(flowStatements(text, lang, first))
+	return f
+}
+
+func newFlow(lang flowLang, depth int, stdin taint) *flow {
+	return &flow{lang: lang, depth: depth, stdin: stdin, mixed: map[string]string{}, splat: map[string]taint{}, alias: map[string]string{}, vars: map[string]taint{}, pvars: map[string]bool{}, paths: map[string]taint{}, files: map[string]string{},
+		sinkFn: map[string]bool{}, srcFn: map[string]taint{}, pathFn: map[string]pathParam{}, pathRet: map[string]taint{}, lits: map[string]string{}, feeds: map[string]bool{}, hits: map[int]flowHit{}}
+}
+
+// read goes over the statements until a round tells nothing new.
+func (f *flow) read(stmts []flowStmt) {
+	lang := f.lang
+	for round := 0; round < flowRounds; round++ {
+		f.changed, f.defs = false, nil
+		for _, s := range stmts {
+			l := lang
+			if s.lang != langNone {
+				l = s.lang
+			}
+			f.inShell = l == langSh || l == langPS
+			if f.inShell {
+				f.shell(s, l)
+			} else {
+				f.code(s, l)
+			}
+		}
+		if !f.changed {
+			break
+		}
+	}
+}
+
+func clip(s string) string {
+	if len(s) > 80 {
+		return s[:77] + "..."
+	}
+	return s
+}
+
+func (f *flow) hit(s flowStmt, from taint) { f.hitAs(s, from, false) }
+
+// hitAs notes a place where a value is run, or where the file that holds it is
+// made executable.
+func (f *flow) hitAs(s flowStmt, from taint, made bool) {
+	if h, ok := f.hits[s.line]; !ok || h.from < from || (h.made && !made) {
+		f.hits[s.line] = flowHit{line: s.line, from: from, evidence: clip(s.text), shell: f.inShell, made: made}
+	}
+}
+
+// A name that a function sets is its own; one that is set outside any function is seen by all.
+
+// scopes are the prefixes that a name can have, from the innermost function out.
+func (f *flow) scopes() []string {
+	out := make([]string, 0, len(f.defs)+1)
+	for i := len(f.defs) - 1; i >= 0; i-- {
+		out = append(out, f.defs[i].id+"/")
+	}
+	return append(out, "")
+}
+
+// key is the name under which a name that is set here is kept.
+func (f *flow) key(name string) string {
+	if n := len(f.defs); n > 0 {
+		return f.defs[n-1].id + "/" + name
+	}
+	return name
+}
+
+func (f *flow) top() *flowDef {
+	if n := len(f.defs); n > 0 {
+		return f.defs[n-1]
+	}
+	return nil
+}
+
+func (f *flow) isParam(name string) bool {
+	for _, d := range f.defs {
+		if d.params[name] {
+			return true
+		}
+	}
+	return false
+}
+
+func (f *flow) taintVar(name string, t taint) {
+	if k := f.key(name); t > fromNothing && (t < fromParam || f.probe) && f.vars[k] < t {
+		f.vars[k] = t
+		f.changed = true
+	}
+}
+
+// pathIs finds what a file holds, by the key that pathKey gave it.
+func (f *flow) pathIs(key string) taint {
+	if rest, ok := strings.CutPrefix(key, "id:"); ok {
+		var worst taint
+		for _, sc := range f.scopes() {
+			worst = max(worst, f.paths["id:"+sc+rest])
+		}
+		return worst
+	}
+	return f.paths[key]
+}
+
+func (f *flow) taintPath(key string, t taint) {
+	if rest, ok := strings.CutPrefix(key, "id:"); ok {
+		for _, sc := range f.scopes() { // a name that holds a string also names the file of that string
+			if lit, ok := f.lits[sc+rest]; ok && !strings.ContainsAny(lit, " {}$") {
+				f.taintPath(f.shellPath(lit), t)
+				break
+			}
+		}
+		key = "id:" + f.key(rest)
+	}
+	if key != "" && t > fromNothing && t < fromParam && f.paths[key] < t {
+		f.paths[key] = t
+		f.changed = true
+	}
+}
+
+// markPath is taintPath for a statement of code: a file that a function fills
+// with a download, and that an argument names, is filled by each call.
+func (f *flow) markPath(key string, t taint) {
+	f.taintPath(key, t)
+	d := f.top()
+	if rest, ok := strings.CutPrefix(key, "id:"); ok && d != nil && t > fromNothing && t < fromParam {
+		for i, p := range d.order {
+			if p == rest && f.pathFn[d.name] != (pathParam{i, max(t, f.pathFn[d.name].from)}) {
+				f.pathFn[d.name], f.changed = pathParam{i, max(t, f.pathFn[d.name].from)}, true
+			}
+		}
+	}
+}
+
+func (f *flow) fileOf(name string) (string, bool) {
+	for _, sc := range f.scopes() {
+		if p, ok := f.files[sc+name]; ok {
+			return p, true
+		}
+	}
+	return "", false
+}
