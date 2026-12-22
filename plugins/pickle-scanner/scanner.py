@@ -1545,6 +1545,25 @@ def unread_archive(head: bytes) -> str:
     return ""
 
 
+# What the zstd and compress tools write, which pandas.read_pickle and others
+# open by the file's extension (.zst). The scanner cannot, and a zstd frame
+# starts with "(", a pickle opcode: walked as a pickle it would be skipped as
+# garbage and read as clean. Told apart only under the names that are walked
+# as pickles, since a .tar.zst of anything else is not a model.
+_ZSTD = b"\x28\xb5\x2f\xfd"
+
+
+def unread_stream(head: bytes) -> str:
+    """The name of a compressed stream that is named as a model and that the
+    scanner cannot open (zstd, compress), or ""."""
+    if head.startswith(_ZSTD):
+        return "zstd"
+    # compress(1): the magic, then flags with the reserved bits clear and 9 to 16 code bits.
+    if head[:2] == b"\x1f\x9d" and len(head) > 2 and head[2] & 0x60 == 0 and 9 <= head[2] & 0x1f <= 16:
+        return "compress (.Z)"
+    return ""
+
+
 def leaves_directory(name: str) -> bool:
     """Whether unpacking a member under this name writes outside the target
     directory: an absolute path, a drive, or a ".." component."""
@@ -3448,7 +3467,7 @@ def scan_bytes(location: str, name: str, data: bytes, legacy_ok: bool, depth: in
         out += each_check(location, (
             lambda: safetensors_findings(location, io.BytesIO(data), len(data), data[:HEAD_BYTES], member, name),
             lambda: structural(location, name, data, member)), member)
-    kind = unread_archive(head)
+    kind = unread_archive(head) or legacy_ok and not raw and unread_stream(head)
     if kind:
         return out + [not_scanned(location, f"{kind} archive format is not read", member)]
     is_zip = head[:4] in (b"PK\x03\x04", b"PK\x05\x06") or (name.lower().endswith((".zip", ".pt", ".pth", ".keras", ".npz", ".ckpt"))
@@ -3806,7 +3825,7 @@ def scan_open_file(path: str, f, head: bytes, size: int, legacy_ok: bool, struct
                 return scan_tar(path, path, t, 0, "")
         except Exception as exc:
             return [not_scanned(path, f"tar archive could not be opened ({type(exc).__name__})")]
-    kind = unread_archive(head)
+    kind = unread_archive(head) or legacy_ok and unread_stream(head)
     if kind:
         return [not_scanned(path, f"{kind} archive format is not read")]
     is_stream = unwrap(head)[0] is not None or head[:2] == b"\x1f\x8b" or head[:3] == b"BZh" or head[:6] == b"\xfd7zXZ\x00"

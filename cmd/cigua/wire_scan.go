@@ -17,7 +17,9 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	"github.com/ayege/cigua/adapters/outbound/registries"
 	"github.com/ayege/cigua/adapters/outbound/sys"
+	"github.com/ayege/cigua/adapters/outbound/unreadfiles"
 	"github.com/ayege/cigua/adapters/present/sarif"
+	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -101,7 +103,8 @@ func scanEngineFor(env *cli.Env, cfg pluginrt.Config, policy policyFlags) (*app.
 	if err != nil {
 		return nil, err
 	}
-	return &app.ScanArtifact{Scanners: scanners, Policy: pol, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{}}, nil
+	return &app.ScanArtifact{Scanners: scanners, Policy: pol, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{},
+		Unread: unreadfiles.Finder{}, Formats: catalog.ModelFormats()}, nil
 }
 
 // scanned is the result of scanning one or more paths.

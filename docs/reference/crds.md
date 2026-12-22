@@ -372,6 +372,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.detections[].enabled` | `boolean` |  |  | default `true` |
 | `spec.detections[].id` | `string` | yes |  | max length 64 |
 | `spec.detections[].minDetectors` | `integer` |  | MinDetectors is a k-of-n quorum: the detection fires only when at least this many distinct detectors report it at or above Threshold. Use it to run a lower threshold over two detectors without more false positives. Default 1 (any detector). | minimum 1 |
+| `spec.detections[].severity` | `string` |  | Severity is the severity the file gate (cigua scan, ci, attest scan and the worker's scan) counts a finding of this id at when it is higher than the one its scanner gave it: a profile raises a finding that is below failOn by default, such as a model file that no scanner read (CG-SC-011). It never lowers one: to accept a finding, write an action (flag or allow), which the output reports. failOn still decides what fails. The guard and the scan of a live endpoint ignore it. | one of `"info"`, `"low"`, `"medium"`, `"high"`, `"critical"` |
 | `spec.detections[].threshold` | `string` |  | Threshold is a decimal string 0..1 (e.g. "0.7"). | max length 32 |
 | `spec.detectorTimeoutMs` | `integer` |  |  |  |
 | `spec.failOn` | `string` |  |  | one of `"info"`, `"low"`, `"medium"`, `"high"`, `"critical"` |

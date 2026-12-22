@@ -41,7 +41,7 @@ func newGateRepo(t *testing.T) *gateRepo {
 	// The plugins file stays outside the repository, so that no test depends
 	// on it being committed.
 	plugins := filepath.Join(t.TempDir(), "plugins.yaml")
-	if err := os.WriteFile(plugins, []byte(fmt.Sprintf("plugins:\n  - {name: pickle, kind: Scanner, command: [%q, %q]}\n", python, scanner)), 0o600); err != nil {
+	if err := os.WriteFile(plugins, []byte(fmt.Sprintf("plugins:\n  - {name: pickle, kind: Scanner, command: [%q, %q], reads: [{extensions: [.pkl]}]}\n", python, scanner)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	dir, err := filepath.EvalSymlinks(t.TempDir())

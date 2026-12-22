@@ -203,6 +203,74 @@ class ParserParityTest(unittest.TestCase):
                 self.assertIsNone(scanner.pickle_globals(data)[1], data)
 
 
+READS = os.path.join(os.path.dirname(__file__), "testdata", "reads.json")
+
+
+class ReadSniffingParityTest(unittest.TestCase):
+    """Which files the scanner opens, by their name and first bytes. The Go
+    side (pluginrt.PickleReads, which a scan uses to list the model files that
+    no scanner read) judges the same samples in testdata/reads.json, so the
+    two cannot drift apart without a test failing."""
+
+    PARSERS = ("scan_zip", "scan_tar", "scan_bytes", "findings_for", "structural", "safetensors_problem")
+
+    def opened(self, name, data):
+        """Whether scan_file opened the file: a parser ran on it, or the
+        safetensors check, which its extension always calls, had something to
+        say."""
+        called = []
+        saved = {n: getattr(scanner, n) for n in self.PARSERS + ("safetensors_findings",)}
+
+        def spy(n):
+            def run(*a, **kw):
+                called.append(n)
+                return saved[n](*a, **kw)
+            return run
+
+        for n in self.PARSERS:
+            setattr(scanner, n, spy(n))
+        found = None
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                p = os.path.join(d, name)
+                with open(p, "wb") as f:
+                    f.write(data)
+                found = scanner.scan_file(p)
+        finally:
+            for n in self.PARSERS:
+                setattr(scanner, n, saved[n])
+        return bool(called) or bool(found) and name.endswith(".safetensors"), found
+
+    def test_the_samples_the_go_side_judges(self):
+        with open(READS) as f:
+            samples = json.load(f)
+        for s in samples:
+            opened, _ = self.opened(s["name"], bytes.fromhex(s["hex"]))
+            self.assertEqual(opened, s["read"], f"{s['name']} ({s['note']}): {s['hex'][:40]}")
+
+    def test_zstd_and_compress_are_reported_and_never_walked_as_a_pickle(self):
+        evil = EVIL_P0
+        zstd = b"\x28\xb5\x2f\xfd\x24\x08\x41\x00\x00" + evil
+        z = b"\x1f\x9d\x90" + evil
+        for name, data, kind in (("evil.pkl.zst", zstd, "zstd"), ("evil.bin.zst", zstd, "zstd"), ("evil.pkl.Z", z, "compress (.Z)"),
+                                 ("evil.pkl", zstd, "zstd"), ("weights.bin", z, "compress (.Z)")):
+            _, found = self.opened(name, data)
+            self.assertEqual([(f["detection_id"], f["severity"], f["message"]) for f in found],
+                             [("CG-SC-001", "high", f"not scanned: {kind} archive format is not read")], name)
+        # Not a model name: a .tar.zst of anything is not reported, and a file
+        # that starts like compress with flags that are none is not one.
+        for name, data in (("release.tar.zst", zstd), ("notes.txt", z), ("weights.bin", b"\x1f\x9d\xff" + evil)):
+            self.assertEqual([f for f in self.opened(name, data)[1] if "archive format" in f["message"]], [], name)
+
+    def test_a_member_that_is_raw_data_is_not_taken_for_zstd(self):
+        # Raw tensor storage has no header: a few bytes that look like one are no finding.
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("archive/data.pkl", b"\x80\x02}q\x00.")
+            zf.writestr("archive/data/0", b"\x28\xb5\x2f\xfd" + b"\x00" * 16)
+        self.assertEqual(scanner.scan_bytes("m.pt", "m.pt", buf.getvalue(), True), [])
+
+
 class ContentSniffingTest(unittest.TestCase):
     def scan(self, name, data):
         return self.scan_files({name: data})
