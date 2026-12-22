@@ -21,6 +21,10 @@ ANTHROPIC_API_KEY=... python3 -I hack/eval/skill-judge/run.py run --cigua bin/ci
 
 Arguments after `--` go to `cigua` as they are (`-- -judge-effort low`).
 
+`FROZEN.md` does not exist yet. PROTOCOL.md has it written after the tuning on
+dev, in a commit of its own, with a line `prompt_sha256: <64 hex digits>` that
+`--frozen` reads; the dev runs need a key and a cap that the owner decides.
+
 ## What each step does
 
 | Step | What it does |

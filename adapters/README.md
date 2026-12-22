@@ -32,6 +32,11 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   inventory loop keeps the AIAsset resources through, B214),
   unreadfiles (the files of a scanned folder that are of a known model format
   and that no scanner reads, `ports.UnreadFiles`, B673),
+  skillsource (the walk and the read of a skill folder's files for the LLM
+  judge, no link followed, nothing outside the folder; `ports.SkillSource`,
+  ADR-0077),
+  skilljudge (the opt-in LLM judge of skills: the Messages API without an SDK,
+  the rubric, prices and the spending ledger; `ports.SkillJudge`, ADR-0077),
   intel (OSV threat-intel source and registry-name snapshots, ADR-0011),
   registries (model fetch from Hugging Face, MLflow, Kubeflow Model Registry,
   OCI registries and https, behind `ports.ArtifactFetcher`, with OCI tar

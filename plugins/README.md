@@ -59,6 +59,10 @@ Start a new Python Detector with `cigua plugin new NAME --detection ID`; the wal
   `sandbox:` block on a command-based or non-Scanner plugin is refused,
   because a command runs on the host without a sandbox. The target must be
   readable by that uid. The images in this folder already run as 65532.
+- The skill rules of `agent-config-scanner` are the floor of the skill check.
+  An opt-in LLM pass runs after them in `cigua`, not in a plugin
+  (`--judge claude`, ADR-0077): it only adds findings (`CG-SC-012` to
+  `CG-SC-014`) and never changes what a scanner reported.
 - A Scanner states the files it reads with `reads` in the plugins file:
   `reads: [{extensions: [.pkl, .pt]}, {extensions: [.bin], content: [pickle, archive]}, {content: [archive]}]`.
   An extension is one lower-case word with its dot; `content` limits the

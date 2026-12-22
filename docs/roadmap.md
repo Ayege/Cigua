@@ -36,6 +36,18 @@ Open defects, each with a severity and a next step, are in the [backlog](backlog
 
 The maturity plan (Phases 9–14), the completion plan (items M*n*, G*n* and L*n*), the production-readiness tracker (PR-*n*) and the testing guide were removed on 2026-12-07: their status lines had gone stale, and their open items moved to the backlog. Code comments, ADRs and CHANGELOG entries that cite them by section refer to the versions in git history (commit `e58aa83`).
 
+## LLM skill judge (opt-in)
+
+A feature of the scanning area, not a defect, so it has no backlog row. Built
+on 2026-12-22 ([ADR-0077](adr/0077-llm-skill-judge.md)): the flag `--judge
+claude` on `cigua scan`, `ci` and `skill evaluate`, the findings `CG-SC-012` to
+`CG-SC-014`, a hard dollar cap, `cigua skill judge-estimate`, and the
+[harness](../hack/eval/skill-judge/README.md) for the SkillTrustBench test.
+**Not done:** the dev runs (small steps under a cap), the prompt's freeze
+(`FROZEN.md`), the one scored run on the sealed 556 cases, and the numbers.
+Nothing is claimed about what the judge adds until those exist. Next: the dev
+runs, with the key and the cap decided by the owner.
+
 ## Feature backlog
 
 Work that adds something new, moved here from the [backlog](backlog.md) on
