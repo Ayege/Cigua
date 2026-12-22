@@ -542,3 +542,56 @@ def test_translator_keeps_long_sentences_as_written():
     t._language = lambda text: ("es", 0.99)
     assert t.english("hola " * 255 + "EVIL") is None  # 256 words + 2 specials > 256
     assert d.TRANSLATE_MAX_TOKENS == 256
+
+
+# ----------------------------------------------------- identity (ADR-0079)
+def test_default_models_keep_the_measured_identity():
+    assert d.identity({}) == ("0.3.0", [])
+    assert d.identity({"CIGUA_MODEL_PI3": "/models/cigua-pi"}) == ("0.4.0", [])
+    # The defaults written out, or a threshold written another way, are the defaults.
+    env = {"CIGUA_MODEL_PI": "protectai/deberta-v3-base-prompt-injection-v2", "CIGUA_MODEL_PI2": "katanemo/Arch-Guard",
+           "CIGUA_PI2_THRESHOLD": "0.850", "CIGUA_MODEL_MT": "other/mt"}  # MT is not loaded without CIGUA_TRANSLATE=1
+    assert d.identity(env) == ("0.3.0", [])
+
+
+@pytest.mark.parametrize("env", [
+    {"CIGUA_MODEL_PI": "meta-llama/Llama-Prompt-Guard-2-86M"},
+    {"CIGUA_MODEL_PI": "ProtectAI/deberta-v3-base-prompt-injection-v2"},  # another case is another id
+    {"CIGUA_MODEL_TOX": "/models/my-tox"},
+    {"CIGUA_MODEL_NLI": "x/nli"},
+    {"CIGUA_MODEL_PI2": ""},  # the single-model detector was never measured
+    {"CIGUA_PI2_THRESHOLD": "0.5"},
+    {"CIGUA_PI2_THRESHOLD": "nan"},
+    {"CIGUA_MODEL_PI3": "/m", "CIGUA_PI3_THRESHOLD": "0.9"},
+    {"CIGUA_TRANSLATE": "1", "CIGUA_MODEL_MT": "x/mt"},
+])
+def test_a_swapped_setting_is_a_bring_your_own_build(env):
+    version, swapped = d.identity(env)
+    base = "0.4.0" if env.get("CIGUA_MODEL_PI3") else "0.3.0"
+    assert re.fullmatch(re.escape(base) + r"\+byo\.[0-9a-f]{8}", version), version
+    assert swapped and all("=" in s for s in swapped)
+    # It never matches a scorecard measured on the defaults, nor another swap.
+    assert d.identity({**env, "CIGUA_MODEL_TOX": "y/other"})[0] != version
+
+
+def test_identity_ignores_the_order_of_the_settings():
+    a = {"CIGUA_MODEL_PI": "a/b", "CIGUA_MODEL_TOX": "c/d"}
+    assert d.identity(a) == d.identity(dict(reversed(list(a.items()))))
+
+
+def test_bring_your_own_models_are_never_downloaded_by_default():
+    byo = {"CIGUA_MODEL_PI": "meta-llama/Llama-Prompt-Guard-2-86M", "HF_TOKEN": "hf_x"}
+    assert d.offline(byo, cached=False)  # a token alone does not allow a download
+    assert d.offline(byo, cached=True)
+    assert not d.offline({**byo, "CIGUA_ML_ALLOW_DOWNLOAD": "1"}, cached=False)
+    # A threshold change fetches no other model: the default models' rule holds.
+    assert not d.offline({"CIGUA_PI2_THRESHOLD": "0.5"}, cached=False)
+    # Default models: offline once cached; a first run fetches the ungated defaults.
+    assert d.offline({}, cached=True)
+    assert not d.offline({}, cached=False)
+    assert not d.offline({"CIGUA_ML_ALLOW_DOWNLOAD": "1"}, cached=True)
+
+
+def test_describe_says_bring_your_own():
+    assert "bring your own" in d.upstream_text(["x/y"], ["CIGUA_MODEL_PI=x/y"])
+    assert "bring your own" not in d.upstream_text(["x/y"], [])
