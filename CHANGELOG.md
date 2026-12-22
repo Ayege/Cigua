@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (plan: Claude, open models and rented GPUs, 2026-12-22)
+
+- `docs/live-testing-and-training.md` part 3 plans the paid work that follows the rule rounds. Nothing in it has run, and no money is spent until the maintainer sets a cap for a phase.
+  - **Phases:** the skill judge tuned and scored once; flow control on live models, with the AgentDojo test split after an outside review; the prompt-injection model cycle; an offline skill model that can only raise a verdict; one scoreboard row per mode.
+  - **Claude's role:** the plan says what Anthropic's Usage Policy and Commercial Terms allow. Claude may be a second opinion or the model under test. Training a model on Claude's outputs needs Anthropic's prior authorization, so the plan uses an open-weight teacher until that is given.
+  - **Status table:** the table now says that `cigua-models` has a remote pointing at this repository rather than its own.
+
 ### Changed (roadmap: B688, instruction-only skill attacks read as a flow, 2026-12-22)
 
 - `docs/roadmap.md`: B688 (scanning focus) plans the next skill round after the B684 round is scored: an instruction of a skill is read as a source, an action, a sink and concealment, the way the code rules follow a value, and the skill's stated purpose is compared with what it asks for (after CHABADA, ICSE 2014). Every rule-based scanner catches 4% to 17% of MalSkillBench's instruction-only attacks. The next free row is B689.
