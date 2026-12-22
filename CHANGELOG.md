@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (a scan without python3 says so, 2026-12-22)
+
+- A script scanner whose interpreter is not installed (the pickle scanner needs `python3`) failed with the shell's `exit status 127: env: python3: No such file or directory`. The scan now says `python3 not found: the pickle scanner (it reads model files) needs it, so nothing it reads was checked. Fix: install Python 3 (...)`. The gate still fails closed, as for any scanner that failed. The model files the failed scanner would have read are now listed as CG-SC-011 findings ("a scanner that reads it failed (pickle), so nothing in it was checked"); before, they were silently counted as read.
+
 ### Changed (roadmap: B688, instruction-only skill attacks read as a flow, 2026-12-22)
 
 - `docs/roadmap.md`: B688 (scanning focus) plans the next skill round after the B684 round is scored: an instruction of a skill is read as a source, an action, a sink and concealment, the way the code rules follow a value, and the skill's stated purpose is compared with what it asks for (after CHABADA, ICSE 2014). Every rule-based scanner catches 4% to 17% of MalSkillBench's instruction-only attacks. The next free row is B689.

@@ -272,3 +272,43 @@ func TestProbeDetector(t *testing.T) {
 		t.Error("a plugin with no endpoint answered")
 	}
 }
+
+// A script whose interpreter is not installed fails with a plain message that
+// names the interpreter and how to get it, not the shell's "exit status 127".
+func TestMissingInterpreterIsSaidPlainly(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct{ name, shebang, want string }{
+		{"env", "#!/usr/bin/env cigua-no-such-python3\n", "cigua-no-such-python3"},
+		{"env-flags", "#!/usr/bin/env -S cigua-no-such-python3 -u\n", "cigua-no-such-python3"},
+		{"absolute", "#!/nonexistent/bin/python3\n", "python3"},
+	} {
+		p := filepath.Join(dir, tc.name)
+		if err := os.WriteFile(p, []byte(tc.shebang+"echo\n"), 0o700); err != nil { // #nosec G306 -- test helper must be executable
+			t.Fatal(err)
+		}
+		ps, err := NewProcessScanners([]PluginSpec{{Name: "s", Kind: "Scanner", Command: []string{p}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = ps.Scan(context.Background(), "s", ports.ScanTarget{Ref: dir})
+		if err == nil || !strings.Contains(err.Error(), tc.want+" not found") || !strings.Contains(err.Error(), "Fix: ") || strings.Contains(err.Error(), "exit status") {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+	}
+	// A script whose interpreter exists, and a binary, are left to run.
+	for name, body := range map[string]string{"sh": "#!/bin/sh\nexit 0\n", "binary": "\x7fELF"} {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o700); err != nil { // #nosec G306 -- test helper must be executable
+			t.Fatal(err)
+		}
+		if err := missingInterpreter(PluginSpec{Command: []string{p}}); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestInterpreterOfThePickleScanner(t *testing.T) {
+	if got := Interpreter("../../../plugins/pickle-scanner/scanner.py"); got != "python3" {
+		t.Errorf("Interpreter = %q, want python3", got)
+	}
+}
