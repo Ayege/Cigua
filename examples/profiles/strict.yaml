@@ -8,5 +8,7 @@ spec:
   failureModes: {PROMPT: closed, RESPONSE: closed, TOOL_CALL: closed, TOOL_RESULT: closed}
   detections:
     - {id: CG-DLP-001, action: block, threshold: "0.5"}
+    # A model file that no scanner read is low by default; here it fails the build.
+    - {id: CG-SC-011, severity: medium}
   maxRiskScore: 20
   maxRiskRegression: 0

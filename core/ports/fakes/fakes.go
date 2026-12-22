@@ -65,6 +65,24 @@ func (s *Scanners) Scan(_ context.Context, name string, _ ports.ScanTarget) ([]d
 	return s.Results[name], s.Errs[name]
 }
 
+// UnreadFiles is a fake ports.UnreadFiles: it answers with Files, or Err, and
+// records the claims it was asked with.
+type UnreadFiles struct {
+	Files  []domain.UnreadFile
+	Err    error
+	Roots  []string
+	Claims []domain.ReadClaim
+}
+
+func (u *UnreadFiles) Unread(_ context.Context, root string, _ []domain.ModelFormat, claims []domain.ReadClaim, limit int) ([]domain.UnreadFile, int, error) {
+	u.Roots, u.Claims = append(u.Roots, root), claims
+	files := u.Files
+	if limit < len(files) {
+		files = files[:limit]
+	}
+	return files, len(u.Files), u.Err
+}
+
 // Policy is a fake PolicyDecider driven by a function per rule.
 type Policy struct {
 	Rules map[string]func(input map[string]any) domain.Decision

@@ -111,6 +111,22 @@ spec:
                         Default 1 (any detector).
                       minimum: 1
                       type: integer
+                    severity:
+                      description: |-
+                        Severity is the severity the file gate (cigua scan, ci, attest scan and
+                        the worker's scan) counts a finding of this id at when it is higher
+                        than the one its scanner gave it: a profile raises a finding that is
+                        below failOn by default, such as a model file that no scanner read
+                        (CG-SC-011). It never lowers one: to accept a finding, write an
+                        action (flag or allow), which the output reports. failOn still decides
+                        what fails. The guard and the scan of a live endpoint ignore it.
+                      enum:
+                      - info
+                      - low
+                      - medium
+                      - high
+                      - critical
+                      type: string
                     threshold:
                       description: Threshold is a decimal string 0..1 (e.g. "0.7").
                       maxLength: 32
@@ -374,6 +390,22 @@ spec:
                         Default 1 (any detector).
                       minimum: 1
                       type: integer
+                    severity:
+                      description: |-
+                        Severity is the severity the file gate (cigua scan, ci, attest scan and
+                        the worker's scan) counts a finding of this id at when it is higher
+                        than the one its scanner gave it: a profile raises a finding that is
+                        below failOn by default, such as a model file that no scanner read
+                        (CG-SC-011). It never lowers one: to accept a finding, write an
+                        action (flag or allow), which the output reports. failOn still decides
+                        what fails. The guard and the scan of a live endpoint ignore it.
+                      enum:
+                      - info
+                      - low
+                      - medium
+                      - high
+                      - critical
+                      type: string
                     threshold:
                       description: Threshold is a decimal string 0..1 (e.g. "0.7").
                       maxLength: 32

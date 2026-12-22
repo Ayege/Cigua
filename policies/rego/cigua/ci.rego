@@ -14,8 +14,25 @@ sev := {"unknown": 0, "info": 1, "low": 2, "medium": 3, "high": 4, "critical": 5
 
 gated contains f if {
 	some f in input.findings
-	sev[f.severity] >= sev[input.profile.fail_on]
+	sev[counted(f)] >= sev[input.profile.fail_on]
 }
+
+# The severity a finding counts at: the higher of the one the scanner gave it
+# and, in a scan of files, the one the profile's rule for its id writes
+# (severity). A profile raises a finding that is below its fail_on by default,
+# such as a model file that no scanner read (CG-SC-011); it never lowers one,
+# since a lowered finding would pass with no waiver to report. An empty
+# severity is none.
+profile_severity(f) := r.severity if {
+	on_files
+	r := input.profile.rules[f.detection_id]
+	r.enabled
+	sev[r.severity] > sev[f.severity]
+}
+
+counted(f) := s if {
+	s := profile_severity(f)
+} else := f.severity
 
 # The profile's own rule for a detection decides here as it does in the guard
 # (runtime.rego): a disabled one, or one whose action is allow or flag, reports
@@ -102,7 +119,7 @@ blocking contains f if {
 waived contains {"id": f.detection_id, "message": m} if {
 	some f in gated
 	w := waiver(f)
-	m := sprintf("%s %s at %s (%s)%s: %s", [f.severity, f.detection_id, f.location, f.source, named(f), w])
+	m := sprintf("%s %s at %s (%s)%s: %s", [counted(f), f.detection_id, f.location, f.source, named(f), w])
 }
 
 # An exception and a baseline entry name a file by its path under the
@@ -138,7 +155,7 @@ hinted(f) := "" if count(hints(f)) == 0
 
 hinted(f) := sprintf(" [%s]", [concat("; ", sort(hints(f)))]) if count(hints(f)) > 0
 
-reasons contains sprintf("%s %s at %s (%s)%s%s", [f.severity, f.detection_id, f.location, f.source, named(f), hinted(f)]) if some f in blocking
+reasons contains sprintf("%s %s at %s (%s)%s%s", [counted(f), f.detection_id, f.location, f.source, named(f), hinted(f)]) if some f in blocking
 
 # Scanners that crash fail the gate: an unscanned artifact is not a clean one.
 reasons contains sprintf("scanner %s failed", [s]) if some s in input.failed_scanners

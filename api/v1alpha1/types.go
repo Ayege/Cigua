@@ -101,6 +101,15 @@ type DetectionRule struct {
 	// the field.
 	// +kubebuilder:validation:Enum=auto
 	Detector string `json:"detector,omitempty"`
+	// Severity is the severity the file gate (cigua scan, ci, attest scan and
+	// the worker's scan) counts a finding of this id at when it is higher
+	// than the one its scanner gave it: a profile raises a finding that is
+	// below failOn by default, such as a model file that no scanner read
+	// (CG-SC-011). It never lowers one: to accept a finding, write an
+	// action (flag or allow), which the output reports. failOn still decides
+	// what fails. The guard and the scan of a live endpoint ignore it.
+	// +kubebuilder:validation:Enum=info;low;medium;high;critical
+	Severity string `json:"severity,omitempty"`
 }
 
 // SecurityProfileSpec is the single security configuration used by every surface.
