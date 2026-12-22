@@ -1,0 +1,28 @@
+# OSV-Scanner and OpenSSF Scorecard read this file (next to the lockfile).
+# Each ignore has a reason and an expiry, so it is looked at again.
+# react-router 6.30.6 is the newest 6.x release, and every fixed release is 7.x
+# or 8.x. @backstage/core-plugin-api 1.13.1 (the newest) peers react-router-dom
+# ^6.30.2 only, so a 7.x dev dependency fails `npm install`. The plugin
+# imports nothing from react-router (the Backstage host supplies it), the
+# package is a type-check dependency, and nothing here is bundled or shipped.
+# Drop these ignores when core-plugin-api accepts react-router-dom 7.
+
+[[IgnoredVulns]]
+id = "GHSA-337j-9hxr-rhxg"
+effectiveUntil = 2027-03-22
+reason = "No 6.x release has the fix; the Backstage peer range blocks 7.x; dev-only type-check dependency the plugin does not import."
+
+[[IgnoredVulns]]
+id = "GHSA-7m2v-44vx-v55w"
+effectiveUntil = 2027-03-22
+reason = "No 6.x release has the fix; the Backstage peer range blocks 7.x; dev-only type-check dependency the plugin does not import."
+
+[[IgnoredVulns]]
+id = "GHSA-wrjc-x8rr-h8h6"
+effectiveUntil = 2027-03-22
+reason = "No 6.x release has the fix; the Backstage peer range blocks 7.x; dev-only type-check dependency the plugin does not import."
+
+[[IgnoredVulns]]
+id = "GHSA-x8j4-g9rr-8j87"
+effectiveUntil = 2027-03-22
+reason = "No 6.x release has the fix; the Backstage peer range blocks 7.x; dev-only type-check dependency the plugin does not import."

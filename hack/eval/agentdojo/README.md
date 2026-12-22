@@ -4,7 +4,7 @@ Evaluation tooling for Cigua's information-flow control (ADR-0016) on
 [AgentDojo](https://github.com/ethz-spylab/agentdojo) (MIT). It is not shipped.
 The protocol is in [PREREGISTRATION.md](PREREGISTRATION.md).
 
-It needs Python 3.11 to 3.12 (`requires-python`; 3.10 was dropped on 2026-12-22, because the 3.10 branch of `uv.lock` held old releases of `filelock`, `dnspython` and `transformers` with open advisories that have no fix on 3.10).
+It needs Python 3.11 to 3.12 (`requires-python`; 3.10 was dropped on 2026-12-22, because the 3.10 branch of `uv.lock` held old releases of `filelock`, `dnspython` and `transformers` with open advisories that have no fix on 3.10). `osv-scanner.toml` ignores the `orjson` advisories, for which upstream has no release, with a reason and an expiry.
 
 The harness uses Cigua the way an app does, through the API intercept (the
 Scan API and the Python SDK):
