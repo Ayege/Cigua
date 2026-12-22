@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (`cigua init`, 2026-12-22)
+
+- `cigua init` writes `.cigua/profile.yaml` (the `default` or `strict` example profile, a SecurityProfile) and `.github/workflows/cigua.yml` (the scan Action with `permissions: {}` and per-job `contents: read` and `security-events: write`, checkout without persisted credentials) at the top of the git repository. A file that exists is kept unless `--force`; `--dry-run` prints the files and writes none; `--no-workflow` writes the profile only. The Action is pinned to a full commit SHA: a release build of a clean tree names its own commit, `--action-ref SHA` names another (a tag, a branch or a short SHA is refused), and a development build writes a placeholder and says how to fill it. A `.github` or `.cigua` that is a link out of the repository is refused, and a link at a file's path is replaced, not followed.
+
 ### Added (`cigua doctor`, 2026-12-22)
 
 - `cigua doctor` checks that a scan can run on this machine and says how to fix each problem: the version; each Scanner plugin of the plugins file (the built-in ones by default), run on an empty folder, with its interpreter and version (`python3 3.13.1`) or, when it is missing, how to install it; that the profile and the built-in policy load; that the working folder can take `cigua.sarif` (and `GITHUB_STEP_SUMMARY`, when set). It makes no network call and leaves no file. Exit 0 when nothing needs fixing, 1 otherwise. Flags: `--plugins`, `--profile`.

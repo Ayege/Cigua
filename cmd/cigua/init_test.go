@@ -1,0 +1,189 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/catalog"
+)
+
+func initRun(t *testing.T, args ...string) (int, string) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	env := &cli.Env{Out: &out, Err: &errOut, Version: "0.1.0", Catalog: catalog.Default(), Getenv: func(string) string { return "" }}
+	code := newApp().Run(context.Background(), env, append([]string{"init"}, args...))
+	return code, out.String() + errOut.String()
+}
+
+const sha = "0123456789abcdef0123456789abcdef01234567"
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestInitWritesTheProfileAndTheWorkflow(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	code, out := initRun(t, "--action-ref", sha)
+	if code != 0 || !strings.Contains(out, "wrote .cigua/profile.yaml") || !strings.Contains(out, "wrote .github/workflows/cigua.yml") || !strings.Contains(out, "Next: cigua scan") {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	w := read(t, filepath.Join(dir, ".github/workflows/cigua.yml"))
+	for _, want := range []string{"Ayege/Cigua/actions/scan@" + sha + " # v0.1.0", "permissions: {}", "contents: read", "security-events: write", "persist-credentials: false", "profile: .cigua/profile.yaml"} {
+		if !strings.Contains(w, want) {
+			t.Errorf("workflow lacks %q:\n%s", want, w)
+		}
+	}
+	if strings.Contains(w, "write-all") || strings.Contains(w, "{{") {
+		t.Errorf("workflow:\n%s", w)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".cigua/profile.yaml")); err != nil {
+		t.Error(err)
+	}
+}
+
+// The starter profile is an existing example, which loads as a SecurityProfile
+// and gates a scan; the workflow's checkout is the commit the repository's
+// own workflows use.
+func TestInitTemplatesAreTheExamples(t *testing.T) {
+	for _, name := range []string{"default", "strict"} {
+		tpl, err := initTemplates.ReadFile("templates/init/profile-" + name + ".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ex := read(t, filepath.Join("..", "..", "examples", "profiles", name+".yaml"))
+		if !strings.HasSuffix(string(tpl), ex) {
+			t.Errorf("profile-%s.yaml is not examples/profiles/%s.yaml under a comment", name, name)
+		}
+		p := filepath.Join(t.TempDir(), "p.yaml")
+		if err := os.WriteFile(p, tpl, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := cli.LoadProfile(p); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	w, _ := initTemplates.ReadFile("templates/init/workflow.yml")
+	pin := regexp.MustCompile(`actions/checkout@[0-9a-f]{40} # v[0-9.]+`).Find(w)
+	if pin == nil {
+		t.Fatal("the workflow's checkout is not pinned to a commit")
+	}
+	if !strings.Contains(read(t, filepath.Join("..", "..", ".github", "workflows", "release.yml")), string(pin)) {
+		t.Errorf("%s is not the checkout pin of the repository's own workflows", pin)
+	}
+}
+
+func TestInitNeverOverwritesWithoutForce(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.MkdirAll(filepath.Join(dir, ".cigua"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	mine := filepath.Join(dir, ".cigua/profile.yaml")
+	if err := os.WriteFile(mine, []byte("mine\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out := initRun(t, "--action-ref", sha)
+	if code != 0 || !strings.Contains(out, "kept  .cigua/profile.yaml") || !strings.Contains(out, "wrote .github/workflows/cigua.yml") {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	if read(t, mine) != "mine\n" {
+		t.Error("an existing profile was overwritten")
+	}
+	code, out = initRun(t, "--action-ref", sha)
+	if code != 0 || !strings.Contains(out, "Nothing written") || strings.Contains(out, "pin the Action") {
+		t.Errorf("second run: exit %d\n%s", code, out)
+	}
+	if code, _ := initRun(t, "--action-ref", sha, "--force"); code != 0 || read(t, mine) == "mine\n" {
+		t.Errorf("--force did not replace the profile (exit %d)", code)
+	}
+}
+
+func TestInitDryRunWritesNothing(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	code, out := initRun(t, "--dry-run", "--profile", "strict")
+	if code != 0 || !strings.Contains(out, "--- would write .cigua/profile.yaml") || !strings.Contains(out, "failOn: medium") || !strings.Contains(out, "Dry run: nothing was written") {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Errorf("dry run wrote %v", entries)
+	}
+}
+
+// A development build has no release commit to name: the workflow carries a
+// placeholder, and the output says how to pin it. A tag or a short SHA is
+// refused as the pin.
+func TestInitDoesNotPinWhatItCannotName(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	for _, bad := range []string{"main", "v0.1.0", "0123456", strings.ToUpper(sha), sha + "0"} {
+		if code, out := initRun(t, "--action-ref", bad); code != 2 || !strings.Contains(out, "40-character") {
+			t.Errorf("--action-ref %q: exit %d\n%s", bad, code, out)
+		}
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Errorf("a refused run wrote %v", entries)
+	}
+	code, out := initRun(t)
+	if code != 0 || !strings.Contains(out, "pin the Action") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+	if w := read(t, filepath.Join(dir, ".github/workflows/cigua.yml")); !regexp.MustCompile(`scan@<commit-sha-of-[^>]*>`).MatchString(w) {
+		t.Errorf("no placeholder:\n%s", w)
+	}
+	if code, _ := initRun(t, "--profile", "nope"); code != 2 {
+		t.Errorf("an unknown profile: exit %d", code)
+	}
+}
+
+// A .github or .cigua that is a link out of the repository is not written through,
+// and a link at the file's path is replaced, not followed.
+func TestInitDoesNotWriteThroughLinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks")
+	}
+	dir, outside := t.TempDir(), t.TempDir()
+	t.Chdir(dir)
+	if err := os.Symlink(outside, filepath.Join(dir, ".github")); err != nil {
+		t.Fatal(err)
+	}
+	code, out := initRun(t, "--action-ref", sha, "--force")
+	if code != 2 || !strings.Contains(out, "outside the repository") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Errorf("wrote through the link: %v", entries)
+	}
+	// The profile was written before the workflow failed; a link at its path
+	// is replaced.
+	victim := filepath.Join(outside, "victim")
+	if err := os.WriteFile(victim, []byte("keep\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	prof := filepath.Join(dir, ".cigua/profile.yaml")
+	if err := os.Remove(prof); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, prof); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"--no-workflow"}, {"--no-workflow", "--force"}} {
+		initRun(t, args...)
+		if read(t, victim) != "keep\n" {
+			t.Errorf("%v wrote through a link at the file", args)
+		}
+	}
+}
