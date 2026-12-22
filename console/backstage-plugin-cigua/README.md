@@ -110,3 +110,7 @@ store:
 ```
 
 Type-check: `npm install && npm run tsc`.
+
+## Dependency advisories
+
+`package.json` overrides `prismjs` to 1.30 (react-syntax-highlighter's `refractor` asks for 1.27, which has an open advisory). The four `react-router` 6.x advisories have no fix in the 6.x line, and `@backstage/core-plugin-api` peers `react-router-dom` ^6.30.2 only, so `osv-scanner.toml` ignores them with a reason and an expiry (this plugin imports nothing from react-router; the Backstage host supplies it, and the dependency is for type-checking only). Drop the ignores when Backstage accepts react-router-dom 7.

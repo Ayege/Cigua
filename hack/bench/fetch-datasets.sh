@@ -45,7 +45,8 @@ print(len(d["rows"]), file=sys.stderr)' "$tmp/page.json" 2>"$tmp/n")
 drift=0
 for d in "${datasets[@]}"; do
   IFS='|' read -r name ds rev license split text label positive extra <<<"$d"
-  sha=$(curl -sf "https://huggingface.co/api/datasets/$ds" | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["sha"])')
+  meta=$(curl -sf "https://huggingface.co/api/datasets/$ds")
+  sha=$(python3 -I -c 'import json,sys;print(json.load(sys.stdin)["sha"])' <<<"$meta")
   if $check; then
     if [[ "$sha" != "$rev"* ]]; then
       echo "- \`$ds\`: upstream is at \`$sha\`, pinned \`$rev\` (new samples: re-check license and labels, bump, re-run Bench)"
