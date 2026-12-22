@@ -5,6 +5,31 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (README: charts of what the fixes changed, 2026-12-22)
+
+- **Charts.**
+  - `README.md` has a section "What the fixes changed" with two charts, each in a light and a dark version (`docs/assets/charts/`).
+  - The first chart is the B669 fix on MalSkillBench's held-out half:
+    - generated attacks caught went from 17.3% to 28.8%;
+    - wild attacks caught went from 48.2% to 50.0%;
+    - safe skills flagged went from 6.4% to 6.5%;
+    - Cisco's skill-scanner and agent-audit are drawn as dashed lines.
+  - The second chart is the round-4 model-file fixes on the same 927 files: files flagged went from 54 to 37, shown by kind. It says the set is stratified and is not a false-alarm rate.
+  - Only results scored once, on files the fix was not written from, are drawn. The colours are one hue in two steps, checked against the chart surface; the other scanners are dashed lines, so no colour has to be told apart.
+- **`hack/benchcharts`** (stdlib only) draws the charts from `bench/reports/charts.json`.
+  - Each number there carries the report text it was copied from.
+  - The command refuses to draw when that text is missing from the report or its percentage is not n/of.
+  - `-check` fails on a stale chart, and its test runs in `make ci`.
+  - `make test-changed` runs the check when anything under `bench/reports/` or `docs/assets/charts/` changes.
+
+### Changed (README: the opening says what ships first, 2026-12-22)
+
+- The heading and first lines of `README.md` say what the scanner does:
+  - it catches model files that run code when loaded, MCP servers that launch more than they should, and malicious Agent Skills;
+  - one offline command gates the pull request;
+  - its SARIF goes to GitHub code scanning.
+- "Why Cigua" now opens by saying the scanner ships first. The rest of the platform works and is tested, but is a preview built from source.
+
 ### Changed (README and roadmap: what a Helm install detects, 2026-12-22)
 
 - `README.md`: the Runtime Guard row says a Helm install deploys only the Coraza + CRS detector today, so it is ✅ with the plugins and ◐ in a Helm install; a known-gaps row names the missing ML detectors, the missing decision record and the unenforced `requestsPerMinute` (B690 to B692).

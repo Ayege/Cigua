@@ -7,10 +7,11 @@
 
 ### Catch poisoned AI tooling before it merges
 
-One command scans a repository for model files that run code when loaded,<br>
-MCP servers that launch what they should not, and malicious Agent Skills, and fails the pull request.
+Cigua scans a repository for the AI tooling that can run code on your machine:<br>
+model files that execute when loaded, MCP servers that launch more than they should, and malicious Agent Skills.<br>
+One offline command gates the pull request, and its SARIF goes to GitHub code scanning.
 
-**Open source · One engine and one policy from the laptop to CI · Its weak spots published**
+**Apache-2.0 · One policy from the laptop to CI · Scored in public, losses included**
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
@@ -63,6 +64,23 @@ name the versions, the settings, the intervals and the tests. Fixes still in pro
 | Published skills flagged, 1,171 new ones, none malicious | 59 (5.0%) | agent-audit 103 (8.8%) | Ahead |
 | Malicious skills caught, MaliciousSkillBench, 839 ([report](bench/reports/2026-12-20-malicious-skill-bench.md)) | 43 (5%) | Cisco skill-scanner 173 (20.6%) reading the whole package, 78 of them without the skills it could not read, 65 from `SKILL.md` alone | Behind |
 | Harmless skills flagged, MaliciousSkillBench, 545 | 34 | Cisco skill-scanner 22 | Behind |
+
+### What the fixes changed
+
+Each fix was frozen, then scored once on files nobody had looked at, beside
+the scanner it started from on the same files. Numbers from the data a fix
+was written from are left out. `hack/benchcharts` draws the charts from the
+reports and fails when a chart and its report disagree.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/malskillbench-b669-dark.svg">
+  <img src="docs/assets/charts/malskillbench-b669.svg" alt="Bar chart. On MalSkillBench's held-out half, the B669 fix raised generated malicious skills caught from 17.3% to 28.8% (Cisco skill-scanner 49.8%, agent-audit 55.5%) and wild ones from 48.2% to 50.0% (agent-audit 55.5%, Cisco 62.7%); safe skills flagged went from 6.4% to 6.5% (Cisco 9.0%, agent-audit 15.1%)." width="800">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/model-files-round-4-dark.svg">
+  <img src="docs/assets/charts/model-files-round-4.svg" alt="Bar chart. On the same 927 model files, drawn from the kinds that failed before, the round-4 fixes cut files flagged from 54 (5.8%) to 37 (4.0%): TorchScript archives 20 to 16 of 20, templates that look up a table by a computed key 10 to 3 of 35, joblib files 14 to 9 of 94, Keras files 7 to 6 of 93. picklescan flags 1 of the 927 files and modelscan 3." width="800">
+</picture>
 
 Agent flow control has no other scanner in the same run. On AgentDojo with
 live Claude models, no attacker call that moves money, sends a message or
@@ -319,10 +337,12 @@ The scanners' own limits are in [known gaps](#known-gaps).
 
 ## Why Cigua
 
-The scanner is the first piece of a larger platform, described from here
-on. Cigua is a Kubernetes-native security platform for LLM applications and AI
-agents. It sits in the gateway path, in CI and at admission, and applies the
-same policy in each place.
+The scanner is the part of Cigua that ships first. The rest of this page
+describes the platform it belongs to, which works and is tested but is still a
+preview built from source: a Kubernetes-native security layer for LLM
+applications and AI agents. It sits in the gateway path, in CI and at
+admission, applies the same policy in each place, and enforces it with rules
+where detection alone would miss.
 
 AI applications and agents open attack surfaces that classic security tools
 do not see:
