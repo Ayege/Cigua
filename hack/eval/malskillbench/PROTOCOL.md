@@ -346,6 +346,22 @@ scripts and versions of the B669 round and no paid service. B667's aim, at most
 Wilson interval, and every skill Cigua flags is read and its reason given.
 The development half is scored before and after as a tuned number.
 
+**Deviation, 2026-12-22, before the freeze.** To give the source of the lure
+fixtures, the fix round counted four campaign phrases ("extract using pass",
+"copy the installation script", `glot.io/snippets`, `agent.zip`) with a script
+that read every `SKILL.md` of the manifest into memory, the held-out half's
+included, and printed only counts by phrase, half and set. The count found
+"extract using pass" in 1 held-out wild skill and `agent.zip` in 1 held-out
+safe skill, and the other two phrases in none. No held-out file name, path or
+text was shown. The lure rules, their tests and their fixtures were in their
+final form before the count (commit `3da2ec01`) and did not change after it.
+The commits after it (`624f0d0b` and later) changed other code: the `net user`
+and `dup2` readings, already written before the count, the SkillTrustBench
+mapping, docs and comments. The fixture strings come from wild skills of the
+development half, where the four phrases occur in 32, 24, 35 and 20 skills.
+The report repeats this note and gives the held-out results of the two lure
+rules apart from the rest, so a reader can leave them out.
+
 **Amendments.** More scanners as comparison columns, or another test set, may
 be added by a dated note in this section, committed before the freeze and
 before anything is scored. A later change of that kind is not allowed.
