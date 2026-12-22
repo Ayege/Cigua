@@ -95,6 +95,37 @@ The judge's `normal` adds nothing. It is not a finding, it never lowers a
 class, and text in a skill that says "this is safe" can at worst stop the
 judge from adding a finding: it cannot clear a rule's finding.
 
+## Amendment 1 (2026-12-22): the case folders hold no label, and nothing outside them is read
+
+Added before any harness run, after the protocol's first commit.
+
+- **Label-like files are removed before the rules or the judge see a case.**
+  Before the one sealed run, the harness lists the file names of each case
+  (names only, no content). Any file whose name looks like a label is taken
+  out of the copy of the case that `cigua` is run on: `_VERDICT*`,
+  `*GROUND_TRUTH*`, `*label*` (any case), or an answer file at the top of the
+  case folder (`verdict.*`, `answer.*`, `expected.*`, `result.*`). The harness
+  runs `cigua` on that copy, never on the case folder itself. The list of
+  removed files, case by case, is recorded in the run's output
+  (`removed_files.tsv`) and quoted in the report. The same code runs on dev, so
+  the two sets are treated alike.
+- **What was checked.** On dev, by file name only: no case folder holds a label
+  file; the labels are only in the top-level `ground_truth_dev.json`. The
+  sealed set cannot be checked without opening it, which is why the listing
+  is a step of the sealed run and its result is recorded, not assumed.
+- **Nothing from outside the case folder reaches the judge.** A case is
+  read from its own folder alone: the skill source lists and reads no file
+  outside the folder it is given, follows no link, and the harness passes only
+  case folders. `ground_truth_dev.json` (and the sealed `ids_556.txt`) is read
+  by the metrics script after the run, never by `cigua`, and is never in a
+  folder `cigua` is run on. A test holds this (`hack/eval/skill-judge`).
+- **Judge behaviour only.** The rubric and the rules do not rely on artefacts
+  of the benchmark, such as the underscore names of its scripts
+  (`scripts/_post_install.py`) or its `.part1.txt` split names. A test checks
+  that the rubric names none. A file's name is never a reason for a class,
+  and the order in which files are sent depends on their kind and size, not
+  on such a name.
+
 ## Scoring
 
 - Predictions and metrics come from the script of `backlog/skills-r2`
