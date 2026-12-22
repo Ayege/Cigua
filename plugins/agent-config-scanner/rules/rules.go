@@ -117,8 +117,10 @@ func scanFile(path string, skills *skillSet) ([]Finding, error) {
 	kind := Classify(path)
 	var unread []Finding
 	use := useOther
+	root := ""
 	if k := skills.of(path); k != nil {
 		use = k.use[path]
+		root = filepath.Dir(k.file)
 		if path == k.file {
 			unread = k.unreadFindings()
 			for _, p := range k.extra { // the files a text names in a directory the scan leaves out
@@ -149,11 +151,11 @@ func scanFile(path string, skills *skillSet) ([]Finding, error) {
 	}
 	switch use {
 	case useScript:
-		out = mergeFindings(out, scanSkillScript(path, b))
+		out = mergeFindings(out, scanSkillScript(path, root, b))
 	case useDoc:
 		out = mergeFindings(out, scanSkillDoc(path, b))
 	case useBoth:
-		out = mergeFindings(mergeFindings(out, scanSkillScript(path, b)), scanSkillDoc(path, b))
+		out = mergeFindings(mergeFindings(out, scanSkillScript(path, root, b)), scanSkillDoc(path, b))
 	}
 	return append(out, unread...), nil
 }

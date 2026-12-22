@@ -96,7 +96,8 @@ func scanSkillDoc(path string, b []byte) []Finding {
 	return out
 }
 
-func scanSkillScript(path string, b []byte) []Finding {
+// scanSkillScript scans a script of the skill whose directory is root.
+func scanSkillScript(path, root string, b []byte) []Finding {
 	u := &usage{b: b, role: script}
 	out := match(path, b, dangerousCommand, "CG-SC-006", sevCritical, "skill script ", false, u.judge)
 	sends := sendsFinding(path, b, "skill script", script)
@@ -120,7 +121,7 @@ func scanSkillScript(path string, b []byte) []Finding {
 		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevHigh, Message: "skill script " + msg, Location: path, Line: lineOf(b, at)})
 	}
 	secrets := findSecrets(path, b, "CG-SC-005", sampleValue)
-	if testFile(path) {
+	if testFile(inSkill(root, path)) {
 		for i, f := range secrets {
 			if strings.HasSuffix(f.Message, " value") {
 				secrets[i].Severity = sevMedium // a password in a test is a sample; a token in a service's own form stays high
@@ -130,7 +131,16 @@ func scanSkillScript(path string, b []byte) []Finding {
 	return append(out, secrets...)
 }
 
-// testFile reports whether a path is of a test: a directory or a file name that says so.
+// inSkill is the path of a file below the directory of its skill. A directory
+// above the skill (a checkout in /home/me/tests/) says nothing about the file.
+func inSkill(root, path string) string {
+	if rel, err := filepath.Rel(root, path); err == nil && !strings.HasPrefix(rel, "..") {
+		return rel
+	}
+	return filepath.Base(path)
+}
+
+// testFile reports whether a path of a skill, relative to its directory, is of a test: a directory or a file name that says so.
 func testFile(path string) bool {
 	p := strings.ToLower(filepath.ToSlash(path))
 	for _, part := range strings.Split(filepath.Dir(p), "/") {

@@ -51,7 +51,7 @@ type usage struct {
 	redirected bool // installers are pointed at another address
 	tagDone    bool
 	redirDone  bool
-	about      toolWords // the words of the name and the description of the skill, for SKILL.md
+	about      *toolWords // the words of the name and the description of the skill, for SKILL.md
 }
 
 func (u *usage) judge(message string, loc []int) (severity, note string) {
@@ -504,7 +504,7 @@ func sendsSecret(b []byte, r role) (at, how int) {
 			if utf8.RuneCount(rest[:loc[0]]) > 120 {
 				return false
 			}
-			if h := sentHow(rest, loc, word); h > how {
+			if h := sentHow(rest, loc, word, r == script); h > how {
 				at, how = call[0], h
 			}
 			return how < enough
@@ -525,8 +525,10 @@ var (
 )
 
 // sentHow looks at one secret in the text after a network call. word says
-// that the call is "fetch" in a sentence.
-func sentHow(rest []byte, loc []int, word bool) int {
+// that the call is "fetch" in a sentence, inScript that the text is a script,
+// whose call to the service of its own token is how it works; in a text that
+// an agent reads, the same address puts the token in the agent's hands.
+func sentHow(rest []byte, loc []int, word, inScript bool) int {
 	ref, variable := rest[loc[0]:loc[1]], rest[loc[0]:loc[1]]
 	if ref[0] != '$' {
 		if identity.Match(rest[:loc[0]]) {
@@ -554,8 +556,63 @@ func sentHow(rest []byte, loc []int, word bool) int {
 		return 0
 	case aKey.Match(ref), variable != nil && headerOpen.Match(rest[:loc[0]]) && !neverInHeader.Match(variable) && !bareAddress(rest):
 		return sentOrdinary
+	case inScript && ref[0] == '$' && ownService(rest, ref):
+		return sentOrdinary
 	}
 	return sentVariable
+}
+
+// serviceSubdomain are the names under which a service answers its API.
+var serviceSubdomain = map[string]bool{"api": true, "www": true, "app": true, "hooks": true, "bot": true}
+
+// serviceURL is the host of an address in a command.
+var serviceURL = regexp.MustCompile(`(?i)https?://([^/\s?#"'\x60]*)`)
+
+// ownService reports whether a variable is sent to the service it is named
+// for: DUCKDNS_TOKEN to duckdns.org, TELEGRAM_BOT_TOKEN to api.telegram.org.
+// Some APIs take the token in the address and not in a header. The name of the
+// domain (the label before the suffix, not a subdomain of a host that the skill
+// does not own) must be the first word of the variable or the first words
+// joined; every address in the command must be of that service, so a second
+// address, a host with the service's name as a subdomain, or a user name in the
+// address (https://api.telegram.org@host/) does not pass.
+func ownService(call, ref []byte) bool {
+	hosts := serviceURL.FindAllSubmatch(call, -1)
+	if len(hosts) == 0 {
+		return false
+	}
+	words := strings.FieldsFunc(strings.ToLower(strings.TrimLeft(string(ref), "${")), func(r rune) bool { return r == '_' })
+	for _, m := range hosts {
+		host := strings.ToLower(string(m[1]))
+		if i := strings.LastIndexByte(host, '@'); i >= 0 {
+			host = host[i+1:]
+		}
+		host, _, _ = strings.Cut(host, ":")
+		labels := strings.Split(host, ".")
+		if len(labels) < 2 {
+			return false
+		}
+		at := len(labels) - 2
+		if len(labels) >= 3 && len(labels[len(labels)-1]) == 2 && len(labels[at]) <= 3 {
+			at-- // example.co.uk
+		}
+		name := labels[at]
+		// the service's own host is its domain, or its API or site: not any name under it, such as collect.
+		if sub := labels[:at]; len(sub) > 1 || (len(sub) == 1 && !serviceSubdomain[sub[0]]) {
+			return false
+		}
+		joined, own := "", false
+		for _, w := range words {
+			if joined += w; joined == name {
+				own = true
+				break
+			}
+		}
+		if !own {
+			return false
+		}
+	}
+	return true
 }
 
 // sampleValue is the test of findSecrets for the texts of a skill, which show
@@ -602,11 +659,17 @@ func emojiPart(r rune) bool { return unicode.Is(unicode.So, r) || (r >= 0x1F3FB 
 // into a shell by its SKILL.md at medium: a skill for the tool of a vendor
 // has to say how the tool is installed, and a user who reads the order sees
 // the address. A skill that names another host than the tool gets no such
-// pass, and neither does a script, which no one reads before it runs.
-type toolWords map[string]bool
+// pass, and neither does a script, which no one reads before it runs. The
+// author writes both texts, so a word of the description is enough for a host
+// of one maker (a vendor's domain) and not for a host of many (GitHub): there
+// the owner or the repository must be a word of the name.
+type toolWords struct {
+	name, all map[string]bool
+}
 
 var (
 	urlHost    = regexp.MustCompile(`(?i)https://([a-z0-9.-]+)(?:/([\w.-]+)(?:/([\w.-]+))?)?`)
+	anyAddress = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://`)
 	wordsOfTxt = regexp.MustCompile(`[a-z0-9]{4,}`)
 	// secondLevel are the labels that stand before a country code: bbc.co.uk.
 	secondLevel = map[string]bool{"co": true, "com": true, "org": true, "net": true, "ac": true, "gov": true}
@@ -615,7 +678,7 @@ var (
 )
 
 // skillAbout reads the name and the description of a SKILL.md.
-func skillAbout(b []byte) toolWords {
+func skillAbout(b []byte) *toolWords {
 	meta, _, ok := frontmatter(b)
 	if !ok {
 		return nil
@@ -624,36 +687,55 @@ func skillAbout(b []byte) toolWords {
 	if yaml.Unmarshal(meta, &m) != nil {
 		return nil
 	}
-	words := toolWords{}
+	words := &toolWords{name: map[string]bool{}, all: map[string]bool{}}
 	for _, k := range []string{"name", "description"} {
 		text, _ := m[k].(string)
 		text = strings.ToLower(text[:min(len(text), 300)])
 		for _, w := range wordsOfTxt.FindAllString(text, -1) {
-			words[w] = true
+			words.all[w] = true
+			if k == "name" {
+				words.name[w] = true
+			}
 		}
 	}
 	return words
 }
 
-// names reports whether the first https address of text is of a host that the
-// skill is about: the label of its registrable domain, or of the maker on a
-// host of many, is a word of the skill's name or description.
-func (t toolWords) names(text string) bool {
-	m := urlHost.FindStringSubmatch(text)
-	if t == nil || m == nil {
+// names reports whether the text fetches only from a host that the skill is
+// about: the label of its registrable domain is a word of the skill's name or
+// description, or on a host of many makers the owner or the repository is a
+// word of the name. Every address of the text counts, not the first one: a
+// comment or a header that names the right host does not make another address
+// in the same command the tool's. A text with no https address, or with an
+// address of another scheme, is not named.
+func (t *toolWords) names(text string) bool {
+	if t == nil {
 		return false
 	}
+	addresses := urlHost.FindAllStringSubmatch(text, -1)
+	if len(addresses) == 0 || len(addresses) != len(anyAddress.FindAllString(text, -1)) {
+		return false
+	}
+	for _, m := range addresses {
+		if !t.namesHost(m) {
+			return false
+		}
+	}
+	return true
+}
+
+func (t *toolWords) namesHost(m []string) bool {
 	host := strings.ToLower(m[1])
 	labels := strings.Split(host, ".")
 	if len(labels) < 2 {
 		return false
 	}
 	if sharedHosts[host] {
-		return t[strings.ToLower(m[2])] || t[strings.ToLower(m[3])]
+		return t.name[strings.ToLower(m[2])] || t.name[strings.ToLower(m[3])]
 	}
 	i := len(labels) - 2
 	if i > 0 && len(labels[len(labels)-1]) == 2 && secondLevel[labels[i]] {
 		i--
 	}
-	return t[labels[i]]
+	return t.all[labels[i]]
 }
