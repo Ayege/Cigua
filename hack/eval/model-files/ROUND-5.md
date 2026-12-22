@@ -38,8 +38,9 @@ Each flagged file is read by hand, and its cause is named by the rule below. Thr
 is seen.
 
 **B685, cause (a): `restore_type_tag` in a TorchScript archive.** The finding is a call of
-`torch.jit._pickle.restore_type_tag` with a type string (the scanner's report of a call with text), in a `data.pkl` or
-`constants.pkl` of a `torch.jit.save` archive. The fix holds for TorchScript archives when the frozen scanner flags
+`torch.jit._pickle.restore_type_tag` with a type string (the scanner's report of a call with text), in a `data.pkl`, a
+`constants.pkl` or a `traced_inputs.pkl` of a `torch.jit.save` archive (the third name was added to this rule while
+fixing B685, before any file of this round was fetched: 12 of the 16 archives of round 4 carried the call there). The fix holds for TorchScript archives when the frozen scanner flags
 **none** of them for this cause, in the quota stratum and in the natural one. A TorchScript archive that is flagged
 because its type string falls outside the scanner's grammar of types is also cause (a): the report prints every distinct
 type string seen in the archives (read with `pickletools`, nothing loaded) and says which the grammar refuses and why. A
@@ -50,7 +51,10 @@ the tag `torchscript` and all now seen, so fewer than 40 fresh ones are to be ex
 
 **B686, cause (b): a class of scikit-learn or Keras that is not on the safe list.** The finding is an import of a name in
 `sklearn.*`, `keras.*` or `tensorflow.python.keras.*` (also `tf_keras.*`, which the list does not cover and which is
-reported apart) that the scanner calls unknown. It is split by the generated list's own record:
+reported apart) that the scanner calls unknown. The list covers scikit-learn 1.3.2 to 1.10.0 and Keras 3.5.0 to 3.16.0
+(Keras 3 only: Keras 2 and `tensorflow.python.keras` names are (b2)); the rule that let every capitalised `sklearn.` name
+pass was removed while fixing B686, before any file was fetched, so a name is on the list or reported. It is split by the
+generated list's own record:
 
 - (b1) the name is a class (or a `__pyx_unpickle_<Class>` helper of a class of the same module) that a pinned release of
   the generator's list defines: the list was meant to hold it. The fix holds when **none** of the joblib and Keras files
