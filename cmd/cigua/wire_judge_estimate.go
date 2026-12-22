@@ -11,6 +11,9 @@ import (
 	"github.com/ayege/cigua/core/app"
 )
 
+// formatJSON is the one machine-readable format of the estimate.
+const formatJSON = "json"
+
 func init() { registry = append(registry, estimateCommands) }
 
 func estimateCommands() []cli.Command {
@@ -58,7 +61,7 @@ func runJudgeEstimate(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, "usage: cigua skill judge-estimate [flags] PATH...")
 		return 2
 	}
-	if err := cli.CheckFormat(*format, []string{"table", "json"}); err != nil {
+	if err := cli.CheckFormat(*format, []string{"table", formatJSON}); err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
@@ -98,7 +101,7 @@ func runJudgeEstimate(ctx context.Context, env *cli.Env, args []string) int {
 		}
 	}
 	rep.WorstDollars = skilljudge.Dollars(worst)
-	if *format == "json" {
+	if *format == formatJSON {
 		enc := json.NewEncoder(env.Out)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(rep); err != nil {

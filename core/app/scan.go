@@ -113,7 +113,8 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 		// An unscanned artifact is not a clean one: fail closed.
 		rep.FailedScanners["(none)"] = "no scanner handles target kind " + t.Kind
 	}
-	if uc.Unread != nil && len(uc.Formats) > 0 && t.Kind == "path" {
+	isPath := t.Kind == "path"
+	if uc.Unread != nil && len(uc.Formats) > 0 && isPath {
 		fs, err := uc.unreadFindings(ctx, t, claims)
 		if err != nil {
 			rep.FailedScanners[UnreadCheck] = err.Error()
@@ -123,7 +124,7 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 			rep.Findings = append(rep.Findings, enrichFinding(uc.Catalog, uc.IDs, relocate(f, t), UnreadSource, now))
 		}
 	}
-	if uc.Judging != nil && t.Kind == "path" {
+	if uc.Judging != nil && isPath {
 		run := uc.Judging.Run(ctx, t, rep.Findings, files)
 		rep.Judged = run.Judgments
 		for _, f := range run.Findings {

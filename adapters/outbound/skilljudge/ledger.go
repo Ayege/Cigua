@@ -98,7 +98,7 @@ func (l *Ledger) acquire(wait time.Duration) error {
 	}
 }
 
-func (l *Ledger) release() { os.Remove(l.lock) }
+func (l *Ledger) release() { _ = os.Remove(l.lock) }
 
 // total reads the file's sum.
 func (l *Ledger) total() (int64, error) {

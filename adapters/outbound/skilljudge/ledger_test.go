@@ -186,7 +186,7 @@ func TestLedgerFailsClosed(t *testing.T) {
 	if err := l.Reserve(1); !errors.Is(err, ErrBudget) || !strings.Contains(err.Error(), "locked") {
 		t.Errorf("err = %v", err)
 	}
-	os.Remove(path + ".lock")
+	_ = os.Remove(path + ".lock")
 	// A ledger file that is not a ledger is no room to spend.
 	if err := os.WriteFile(path, []byte("reserved lots\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -211,7 +211,7 @@ func TestLedgerSettlementThatCannotBeWrittenKeepsTheReservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.Settle(500_000, 1, nil)
-	os.Remove(path + ".lock")
+	_ = os.Remove(path + ".lock")
 	b, _ := os.ReadFile(path)
 	if strings.Contains(string(b), "settled") {
 		t.Errorf("nothing was written: %q", b)

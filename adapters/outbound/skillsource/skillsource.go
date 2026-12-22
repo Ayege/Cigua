@@ -92,7 +92,6 @@ func (s Source) Skills(ctx context.Context, root string) ([]domain.SkillRef, err
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
 		if rel == "." {
-			rel = ""
 			return nil
 		}
 		if len(entries) >= maxEntries {
