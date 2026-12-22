@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (README and roadmap: what a Helm install detects, 2026-12-22)
+
+- `README.md`: the Runtime Guard row says a Helm install deploys only the Coraza + CRS detector today, so it is ✅ with the plugins and ◐ in a Helm install; a known-gaps row names the missing ML detectors, the missing decision record and the unenforced `requestsPerMinute` (B690 to B692).
+- `docs/roadmap.md`: B269 says why Granite Guardian and NeMo Guardrails matter now (the admitted route to the guard suite's gaps and to B690) and that Prompt Guard 2, Llama Guard, LlamaFirewall and LLM Guard stay comparison tools.
+
 ### Changed (backlog: B690 to B692 filed, 2026-12-22)
 
 - `docs/backlog.md`: three rows from the guard suite's coverage map (branch `backlog/guard-suite`). B690 (high): a Helm install deploys no prompt-injection, personal-data or toxicity detector, while the default profile redacts a detection no deployed detector emits. B691 (medium): `GatewayPolicy.spec.requestsPerMinute` is accepted, satisfies the protection review and appears in the compliance evidence, but nothing enforces it. B692 (medium): a chart install keeps no per-decision record. The next free row is B693. The outside-benchmarks bar for buried-injections names the five other wrappers of its pinned commit, not six.
