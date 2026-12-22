@@ -855,7 +855,7 @@ class AllowlistTest(unittest.TestCase):
         self.assertEqual(self.sev("scipy.io", "loadmat"), "critical")
 
     def test_the_bin_mapper_of_scikit_learn_and_two_keras_metrics(self):
-        # Safe files hold them (B681): a class named with an underscore, which the rule for classes does not take,
+        # Safe files hold them: a class named with an underscore, which the rule for classes does not take,
         # and metric objects that a Keras callbacks file keeps. They are listed by their whole names.
         for mod, name in (("sklearn.ensemble._hist_gradient_boosting.binning", "_BinMapper"),
                           ("tensorflow.python.keras.metrics", "CategoricalAccuracy"), ("tensorflow.python.keras.metrics", "Mean")):
@@ -4926,7 +4926,7 @@ class TemplateTableTest(unittest.TestCase):
         K, T = self.K, "{% set t = {'a': 'x'} %}"
         cls = "{'a': '_' ~ '_cla' ~ 'ss_' ~ '_'}"
         for tpl in (
-                # the second pass builds __class__ with the attribute update (a regression of B682)
+                # the second pass builds __class__ with the attribute update, which an earlier fix let through
                 T + "{% for i in range(2) %}{{ ''|attr(t[k]) }}{% set _ = t[strftime_now('update')](" + cls + ") %}{% endfor %}",
                 T + "{% for i in range(2) %}{{ ''|attr(t[k]) }}{% set _ = t[" + K("update") + "](" + cls + ") %}{% endfor %}",
                 T + "{{ t[" + K("__class__") + "].mro() }}",
