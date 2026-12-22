@@ -307,6 +307,9 @@ func fenceLangs(tag string) []flowLang {
 // backslash or a trailing operator joins, with the comments left out. The
 // body of a triple-quoted string that starts like a script is a statement of shell.
 func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
+	if lang == langPS {
+		text = psFlatten(text)
+	}
 	var out []flowStmt
 	var cur strings.Builder
 	var curLine, curIndent, lines, depth int
@@ -389,6 +392,93 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 	}
 	flush()
 	return out
+}
+
+// psFlatten writes a text of PowerShell without what is not code, and with
+// the same lines: a block comment <# ... #> is left out, and a here-string is
+// written as one string on the line that opens it. A here-string that has no end
+// is left as it is.
+func psFlatten(text []byte) []byte {
+	if !bytes.Contains(text, []byte("<#")) && !bytes.Contains(text, []byte("@\"")) && !bytes.Contains(text, []byte("@'")) {
+		return text
+	}
+	lines := strings.Split(string(text), "\n")
+	inBlock := false
+	for i := 0; i < len(lines); i++ {
+		prefix, quote, rest := psLineCode(lines[i], &inBlock)
+		if quote == 0 {
+			lines[i] = prefix + rest
+			continue
+		}
+		end := i + 1
+		for end < len(lines) && !strings.HasPrefix(lines[end], string(quote)+"@") {
+			end++
+		}
+		if end == len(lines) {
+			lines[i] = prefix + "@" + string(quote) + rest // no end: the lines are code
+			continue
+		}
+		body := strings.Join(lines[i+1:end], " ")
+		body = strings.NewReplacer("\"", " ", "'", " ", "`", " ", "\\", "/").Replace(body)
+		if quote == '\'' {
+			body = strings.ReplaceAll(body, "$", " ") // a string that does not expand names
+		}
+		lines[i] = prefix + "\"" + body + "\"" + strings.TrimRight(lines[end][2:], "\r")
+		for j := i + 1; j <= end; j++ {
+			lines[j] = ""
+		}
+		i = end
+	}
+	return []byte(strings.Join(lines, "\n"))
+}
+
+// psLineCode reads a line of PowerShell for psFlatten: it leaves out a block
+// comment, and when the line ends where a here-string starts (@" or @' and
+// nothing after it) it returns what is before the mark and the quote.
+func psLineCode(l string, inBlock *bool) (prefix string, quote byte, rest string) {
+	var sb strings.Builder
+	var q byte
+	for i := 0; i < len(l); i++ {
+		if *inBlock {
+			end := strings.Index(l[i:], "#>")
+			if end < 0 {
+				return sb.String(), 0, ""
+			}
+			i += end + 1
+			*inBlock = false
+			sb.WriteByte(' ')
+			continue
+		}
+		c := l[i]
+		switch {
+		case q != 0:
+			sb.WriteByte(c)
+			if c == '`' && q == '"' && i+1 < len(l) {
+				i++
+				sb.WriteByte(l[i])
+			} else if c == q {
+				q = 0
+			}
+		case c == '`' && i+1 < len(l):
+			sb.WriteByte(c)
+			i++
+			sb.WriteByte(l[i])
+		case c == '\'' || c == '"':
+			q = c
+			sb.WriteByte(c)
+		case c == '#' && (i == 0 || l[i-1] == ' ' || l[i-1] == '\t'):
+			sb.WriteString(l[i:]) // a comment of the line: scanLine leaves it out
+			return sb.String(), 0, ""
+		case c == '<' && i+1 < len(l) && l[i+1] == '#':
+			*inBlock = true
+			i++
+		case c == '@' && i+1 < len(l) && (l[i+1] == '"' || l[i+1] == '\'') && strings.TrimSpace(l[i+2:]) == "":
+			return sb.String(), l[i+1], l[i+2:]
+		default:
+			sb.WriteByte(c)
+		}
+	}
+	return sb.String(), 0, ""
 }
 
 // joiner is what goes between two lines of a statement. In the brackets of a
@@ -550,29 +640,30 @@ func splitStatement(s string, lang flowLang) []string {
 
 // flow is the state of the reading of one text.
 type flow struct {
-	lang    flowLang
-	alias   map[string]string    // a name an import or an assignment gives -> the name it stands for
-	vars    map[string]taint     // names that hold a fetched or decoded value
-	pvars   map[string]bool      // names that hold what an argument of the function holds
-	paths   map[string]taint     // files that a download or a decoded value is saved in
-	files   map[string]string    // a name that holds an open file -> the path
-	sinkFn  map[string]bool      // functions that run an argument
-	srcFn   map[string]taint     // functions that return a fetched or decoded value
-	pathFn  map[string]pathParam // functions that save a download in the file that an argument names
-	pathRet map[string]taint     // functions that return the name of a file that holds a download
-	lits    map[string]string    // names that are set to a string, and the string
-	feeds   map[string]bool      // names that hold an interpreter that reads its script on its input
-	defs    []*flowDef           // the functions that a statement is in, the innermost last
-	hits    map[int]flowHit
-	changed bool
-	inShell bool
-	stdin   taint             // what the input of the program holds, for a script that is given on a command line
-	depth   int               // how many scripts of a command line the text is in
-	inner   int               // how many brackets of a PowerShell assignment are read as commands
-	splat   map[string]taint  // PowerShell names that hold the arguments of a command, and what the file that they name holds
-	mixed   map[string]string // names that hold a value in a text that is made around it, and the text
-	lwp     bool              // a Perl text that has the functions of LWP::Simple
-	probe   bool              // the text is the body of a function, read to see whether it runs its argument
+	lang     flowLang
+	alias    map[string]string    // a name an import or an assignment gives -> the name it stands for
+	vars     map[string]taint     // names that hold a fetched or decoded value
+	pvars    map[string]bool      // names that hold what an argument of the function holds
+	paths    map[string]taint     // files that a download or a decoded value is saved in
+	files    map[string]string    // a name that holds an open file -> the path
+	sinkFn   map[string]bool      // functions that run an argument
+	srcFn    map[string]taint     // functions that return a fetched or decoded value
+	pathFn   map[string]pathParam // functions that save a download in the file that an argument names
+	pathRet  map[string]taint     // functions that return the name of a file that holds a download
+	lits     map[string]string    // names that are set to a string, and the string
+	feeds    map[string]bool      // names that hold an interpreter that reads its script on its input
+	defs     []*flowDef           // the functions that a statement is in, the innermost last
+	hits     map[int]flowHit
+	changed  bool
+	inShell  bool
+	stdin    taint             // what the input of the program holds, for a script that is given on a command line
+	depth    int               // how many scripts of a command line the text is in
+	inner    int               // how many brackets of a PowerShell assignment are read as commands
+	splat    map[string]taint  // PowerShell names that hold the arguments of a command, and what the file that they name holds
+	mixed    map[string]string // names that hold a value in a text that is made around it, and the text
+	lwp      bool              // a Perl text that has the functions of LWP::Simple
+	probe    bool              // the text is the body of a function, read to see whether it runs its argument
+	eachOpen int               // the braces of the block of ForEach-Object that are open: $_ is the piped value while there are any
 	// cutBudget is how many bytes of the calls of a statement that are longer than is read can be followed to their end.
 	cutBudget int
 	// readsFile and readsFrom are, for the statement being read, whether it opens or reads a file and what a file that it names holds.

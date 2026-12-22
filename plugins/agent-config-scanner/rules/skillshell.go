@@ -290,7 +290,7 @@ func (f *flow) shell(s flowStmt, lang flowLang) {
 		f.noteSplat(text)
 	}
 	if lang == langPS && f.inner == 0 {
-		defer delete(f.vars, "_")
+		defer func() { f.eachOpen = 0; delete(f.vars, "_") }()
 	}
 	segs := shellSegments(text)
 	for i := 0; i < len(segs); {
@@ -336,9 +336,9 @@ func (f *flow) noteSplat(text string) {
 // it and the brackets that close one after it: name() {, function name {, a
 // brace, and in PowerShell if (...) {, else {, try {, catch {, foreach (...) {
 // and ForEach-Object {. It says whether the block is that of ForEach-Object,
-// which is read once for each value that is piped into it, and whether it took
-// anything off the start.
-func unblock(text string, lang flowLang) (body string, each, opened bool) {
+// which is read once for each value that is piped into it, what follows the
+// brace of that block, and whether it took anything off the start.
+func unblock(text string, lang flowLang) (body string, each bool, eachRest string, opened bool) {
 	text = strings.TrimSpace(text)
 	for n := 0; n < maxNested*4; n++ {
 		t := strings.TrimLeft(text, " \t;")
@@ -352,8 +352,10 @@ func unblock(text string, lang flowLang) (body string, each, opened bool) {
 			rest = strings.TrimPrefix(t, shellBlockHead.FindString(t))
 		case lang == langPS:
 			if loc := psBlockHead.FindString(t); loc != "" {
-				each = each || psEachHead.MatchString(t)
 				rest = t[len(loc):]
+				if psEachHead.MatchString(t) {
+					each, eachRest = true, rest
+				}
 			} else if psCondHead.MatchString(t) {
 				at := strings.IndexByte(t, '(')
 				if end := bracketEnd(t, at); strings.HasPrefix(strings.TrimLeft(t[end:], " \t"), "{") {
@@ -366,7 +368,7 @@ func unblock(text string, lang flowLang) (body string, each, opened bool) {
 		}
 		text, opened = strings.TrimSpace(rest), true
 	}
-	return closeBlock(text), each, opened
+	return closeBlock(text), each, eachRest, opened
 }
 
 // closeBlock takes the brackets off the end of a text that close a block that
@@ -418,10 +420,17 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 	var addresses int // what the stages so far name: how many addresses, and whether one is no known installer
 	var unknown, judged bool
 	for k, seg := range segs {
-		body, each, opened := unblock(seg.text, lang)
+		whole := seg.text
+		body, each, eachRest, opened := unblock(whole, lang)
 		seg.text = body
-		if each && upstream > fromNothing {
-			f.vars["_"] = upstream // $_ in the block of ForEach-Object is the value that is piped
+		if each {
+			// $_ in the block of ForEach-Object is the value that is piped into it, and is nothing else in another block
+			if upstream > fromNothing {
+				f.vars["_"] = upstream
+			} else {
+				delete(f.vars, "_")
+			}
+			f.eachOpen = 1 + braceBalance(eachRest)
 		}
 		kind := f.shellKind(seg.text)
 		if m := shellAssign.FindStringSubmatch(seg.text); m != nil {
@@ -437,6 +446,7 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 			f.shell(flowStmt{text: inner, line: s.line, indent: s.indent}, lang) // the commands of ( ... ) are read as a text of their own
 			f.inner--
 			upstream = max(upstream, kind)
+			f.eachEnds(whole, each)
 			continue
 		}
 		if inner, ok := psSubexpression(seg.text); ok && lang == langPS && f.inner < maxNested {
@@ -472,6 +482,19 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 				upstream = max(upstream, f.filesTaint(args))
 			}
 		}
+		f.eachEnds(whole, each)
+	}
+}
+
+// eachEnds follows the braces of a ForEach-Object block over the commands that
+// are cut from its line, and forgets $_ where the block ends.
+func (f *flow) eachEnds(whole string, header bool) {
+	if !header && f.eachOpen > 0 {
+		f.eachOpen += braceBalance(whole)
+	}
+	if f.eachOpen <= 0 {
+		f.eachOpen = 0
+		delete(f.vars, "_")
 	}
 }
 
@@ -666,7 +689,11 @@ func (f *flow) startProcess(args []string, seg string) taint {
 	if len(list) == 0 {
 		list = positional
 	}
-	if t := max(splatted, f.scriptTaint(file)); t > fromNothing || file == "" {
+	opened := f.scriptTaint(file)
+	if documentFile(f.shellPath(file)) {
+		opened = fromNothing // a document is opened by its viewer and is not run
+	}
+	if t := max(splatted, opened); t > fromNothing || file == "" {
 		return t
 	}
 	program := strings.ToLower(strings.Trim(file, "\"'"))
@@ -675,6 +702,24 @@ func (f *flow) startProcess(args []string, seg string) taint {
 		return f.runsArgument(program, psWords(list), seg)
 	}
 	return fromNothing
+}
+
+// documentExts are the extensions of files that Start-Process and Invoke-Item
+// open in a viewer: a report that is written from what an API sends, and
+// opened, is no run.
+var documentExts = func() map[string]bool {
+	out := map[string]bool{}
+	for _, e := range strings.Fields("html htm csv pdf txt json md log xml png jpg") {
+		out["."+e] = true
+	}
+	return out
+}()
+
+// documentFile reports whether the key that shellPath gave to a file is that
+// of a document: a name that is a variable has no extension that is known.
+func documentFile(key string) bool {
+	name, ok := strings.CutPrefix(key, "lit:")
+	return ok && documentExts[strings.ToLower(path.Ext(name))]
 }
 
 // startProcessValue says whether a parameter of Start-Process takes a value

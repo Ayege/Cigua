@@ -109,7 +109,7 @@ var (
 	useLWP        = regexp.MustCompile(`^use\s+LWP::Simple\b`)
 	shellFlag     = regexp.MustCompile(`\bshell\s*[=:]\s*(?:True|true|1)\b`)
 	// executableFlag is the option of subprocess that names the program that runs, whatever the first word is.
-	executableFlag = regexp.MustCompile(`\bexecutable\s*=\s*(?:[^N\s,)]|N[^o])`)
+	executableFlag = regexp.MustCompile(`\bexecutable\s*=\s*`)
 	callMark       = regexp.MustCompile(`^\s*\(`)
 	arrowParams    = regexp.MustCompile(`(?:\(([^()]{0,200})\)|\b([A-Za-z_$][\w$]*))\s*=>|\bfunction\s*\w*\s*\(([^()]{0,200})\)`)
 	promisified    = regexp.MustCompile(`^(?:util\s*\.\s*)?promisify\s*\(\s*([\w.$]+)\s*\)$`)
@@ -503,7 +503,7 @@ const (
 
 // runs says what a sink runs: the worst value that it is given.
 func (f *flow) runs(k flowTok, expr, masked string, info exprInfo) (from taint, param bool) {
-	args, _, cut := callArgsEnd(expr, masked, k.end)
+	args, end, cut := callArgsEnd(expr, masked, k.end)
 	switch k.kind {
 	case runsText:
 		info.from = max(info.from, f.readsFrom)
@@ -515,14 +515,85 @@ func (f *flow) runs(k flowTok, expr, masked string, info exprInfo) (from taint, 
 		return info.from, info.param
 	}
 	args = programArgs(k.canon, args)
-	// A call that is not read to its end may hold what makes it a shell, or
-	// the value that is run, after what is read: with a value in it, it runs,
-	// unless the program is known from what is read and is no shell, and the
-	// call asks for no shell as far as it goes.
-	if (info.from > fromNothing || info.param) && (f.cutRuns(cut, k, expr, masked, args) || shellFlagged(args)) {
-		return info.from, info.param
+	words := commandWords(args)
+	if loc := callMark.FindStringIndex(masked[k.end:]); loc != nil && (info.from > fromNothing || info.param) {
+		// A call that is not read to its end may hold what makes it a shell, or
+		// the value that is run, after what is read: with a value in it, it runs,
+		// unless the program is known from what is read and is no shell, and the
+		// call asks for no shell as far as it goes.
+		start := k.end + loc[1]
+		if cut {
+			if end = f.followCut(masked, start-1); end < 0 {
+				return info.from, info.param // too much of the statement is in calls that are cut
+			}
+		}
+		known := len(args) > 0 && startsWithWord(args[0])
+		if exe := f.executableOf(expr[start:end], masked[start:end]); exe != "" && len(words) > 0 && listFirst(args[0]) {
+			words, known = append([]string{exe}, words[1:]...), true // the program is the one that executable= names, and the list is its arguments
+		}
+		if (cut && f.cutRuns(words, known, masked[start:end])) || shellFlagged(args) {
+			return info.from, info.param
+		}
 	}
-	return f.commandRuns(commandWords(args), info)
+	return f.commandRuns(words, info)
+}
+
+// followCut is where a call that is longer than is read ends. It is -1 when
+// the statement has spent what it may read of such calls.
+func (f *flow) followCut(masked string, open int) int {
+	if f.cutBudget <= 0 {
+		return -1
+	}
+	end := min(bracketEnd(masked, open), len(masked))
+	f.cutBudget -= end - open
+	return end
+}
+
+// executableOf is the value of the executable= option of a call, which names
+// the program that runs in place of the first word of the list. A name that
+// holds a string is read as the string.
+func (f *flow) executableOf(raw, masked string) string {
+	loc := executableFlag.FindStringIndex(masked)
+	if loc == nil {
+		return ""
+	}
+	depth, end := 0, len(masked)
+scan:
+	for i := loc[1]; i < len(masked); i++ {
+		switch masked[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth--; depth < 0 {
+				end = i
+				break scan
+			}
+		case ',':
+			if depth == 0 {
+				end = i
+				break scan
+			}
+		}
+	}
+	v := strings.TrimSpace(raw[loc[1]:end])
+	if v == "None" || v == "" {
+		return ""
+	}
+	if bareName.MatchString(v) {
+		for _, sc := range f.scopes() {
+			if lit, ok := f.lits[sc+v]; ok {
+				return lit
+			}
+		}
+	}
+	return v
+}
+
+// listFirst reports whether the first argument of a call is a list or a tuple
+// of words, the first of which is the name that the program is given.
+func listFirst(first string) bool {
+	t := strings.TrimSpace(first)
+	return strings.HasPrefix(t, "[") || strings.HasPrefix(t, "(")
 }
 
 // programArgs is the arguments of a call that starts a program, as the program
@@ -563,32 +634,17 @@ func programArgs(canon string, args []string) []string {
 // does not take its script from its arguments, runs nothing of the value. That
 // is the case of a report that is made around a fetched text and handed to a
 // tool as an argument: gh issue create --body, with the text in 4 KB.
-func (f *flow) cutRuns(cut bool, k flowTok, expr, masked string, args []string) bool {
-	if !cut {
-		return false
-	}
-	if k.kind != runsCommand || len(args) == 0 {
-		return true
-	}
-	words := commandWords(args)
-	i := 0
-	for i < len(words) && wrapperWord[unquote(strings.TrimSpace(words[i]))] {
-		i++
-	}
+func (f *flow) cutRuns(words []string, known bool, call string) bool {
+	i := programIndex(words)
 	// The program is known when its word is a string or a list that is read
 	// as far as the word after it.
-	if i+1 >= len(words) || !startsWithWord(args[0]) {
+	if i+1 >= len(words) || !known {
 		return true
 	}
 	if interpreter(unquote(strings.TrimSpace(words[i]))) && !f.fileOfInterpreter(words[i+1:]) {
 		return true // a script is in the text that is not read, or in the one that is
 	}
-	if f.cutBudget <= 0 {
-		return true
-	}
-	end := bracketEnd(masked, k.end+callMark.FindStringIndex(masked[k.end:])[1]-1)
-	f.cutBudget -= end - k.end
-	return shellFlagged([]string{masked[k.end:min(end, len(masked))]})
+	return shellFlagged([]string{call})
 }
 
 // startsWithWord reports whether the first argument of a call starts with a
@@ -618,12 +674,11 @@ func (f *flow) fileOfInterpreter(words []string) bool {
 var shellSinks = map[string]bool{"os.system": true, "os.popen": true, "commands.getoutput": true, "subprocess.getoutput": true, "child_process.exec": true,
 	"child_process.execSync": true, "asyncio.create_subprocess_shell": true}
 
-// shellFlagged says whether the arguments of a call ask for a shell, or name
-// the program that is run as something other than the first word. The text of
-// a string is not read: a report that says "never use shell=True" asks for no shell.
+// shellFlagged says whether the arguments of a call ask for a shell. The text
+// of a string is not read: a report that says "never use shell=True" asks for no shell.
 func shellFlagged(args []string) bool {
 	for _, a := range args {
-		if m := maskStrings(a); shellFlag.MatchString(m) || executableFlag.MatchString(m) {
+		if shellFlag.MatchString(maskStrings(a)) {
 			return true
 		}
 	}
@@ -717,10 +772,7 @@ func (f *flow) feedsHeld(name string) bool {
 // readsOwnInput says whether a command is an interpreter that has no script
 // and no file to read, so that it reads its script on its input.
 func readsOwnInput(words []string) bool {
-	i := 0
-	for i < len(words) && wrapperWord[unquote(strings.TrimSpace(words[i]))] {
-		i++
-	}
+	i := programIndex(words)
 	if i >= len(words) || !interpreter(unquote(strings.TrimSpace(words[i]))) {
 		return false
 	}
@@ -795,10 +847,7 @@ func commandWords(args []string) []string {
 // value that it is given: it is the value, a program that is given the value
 // as its script, or a file that holds one.
 func (f *flow) commandRuns(words []string, _ exprInfo) (from taint, param bool) {
-	i := 0
-	for i < len(words) && wrapperWord[unquote(strings.TrimSpace(words[i]))] {
-		i++
-	}
+	i := programIndex(words)
 	if i >= len(words) {
 		return fromNothing, false
 	}
@@ -827,7 +876,52 @@ func (f *flow) commandRuns(words []string, _ exprInfo) (from taint, param bool) 
 }
 
 // wrapperWord are the commands that start another one.
-var wrapperWord = map[string]bool{wordSudo: true, "env": true, "nohup": true, "time": true, wordCommand: true, wordExec: true, "setsid": true, "nice": true, "doas": true, "stdbuf": true}
+var wrapperWord = map[string]bool{wordSudo: true, "env": true, "nohup": true, "time": true, wordCommand: true, wordExec: true, "setsid": true, "nice": true, "doas": true, "stdbuf": true,
+	"timeout": true, "xargs": true, "busybox": true, "ionice": true}
+
+// wrapperFlags are the options of a wrapper that take the word after them.
+var wrapperFlags = map[string]map[string]bool{
+	"timeout": {"-s": true, "-k": true, "--signal": true, "--kill-after": true},
+	"nice":    {"-n": true, "--adjustment": true},
+	"ionice":  {"-c": true, "-n": true, "-p": true, "--class": true, "--classdata": true},
+	"xargs":   {"-n": true, "-I": true, "-P": true, "-L": true, "-s": true, "-d": true, "-E": true, "-a": true},
+	"env":     {"-u": true, "-C": true, "-S": true},
+	wordSudo:  {"-u": true, "-g": true, "-h": true, "-p": true, "-C": true, "-D": true, "-R": true, "-T": true, "-U": true},
+	"doas":    {"-u": true, "-C": true},
+	wordExec:  {"-a": true},
+}
+
+// programIndex is where the program of a command is in its words: after the
+// wrappers, the path that a wrapper is called by, its options, the words that
+// set a variable, and the time that timeout is given.
+func programIndex(words []string) int {
+	i := 0
+	for i < len(words) {
+		name := path.Base(unquote(strings.TrimSpace(words[i])))
+		if !wrapperWord[name] {
+			break
+		}
+		i++
+		for i < len(words) {
+			o := unquote(strings.TrimSpace(words[i]))
+			if o == "--" {
+				i++
+				break
+			}
+			if strings.HasPrefix(o, "-") && o != "-" {
+				i += 1 + b2i(wrapperFlags[name][o])
+			} else if assignWord.MatchString(o) {
+				i++
+			} else {
+				break
+			}
+		}
+		if name == "timeout" && i < len(words) {
+			i++ // the time that it waits
+		}
+	}
+	return min(i, len(words))
+}
 
 // scriptFlag are the options after which a program takes its script.
 var scriptFlag = map[string]bool{"-c": true, "-e": true, "-r": true, "-command": true, "-encodedcommand": true, "-enc": true, "-ec": true, "-eval": true, "-p": true, "--eval": true, "--command": true}
