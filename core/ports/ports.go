@@ -142,6 +142,69 @@ type UnreadFiles interface {
 	Unread(ctx context.Context, root string, formats []domain.ModelFormat, claims []domain.ReadClaim, limit int) (files []domain.UnreadFile, total int, err error)
 }
 
+// SkillSource finds the skills under a scanned folder and reads their files
+// for the skill judge (ADR-0077). It lists a folder with a SKILL.md as one
+// skill, with the files that are installed with it, and reads a file only when
+// it is asked to. It never follows a symbolic link and never reads past
+// the size it is given.
+type SkillSource interface {
+	Skills(ctx context.Context, root string) ([]domain.SkillRef, error)
+	// Read returns the whole file, or an error when it is no longer the
+	// regular file that the listing named or is larger than maxBytes.
+	Read(ctx context.Context, s domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error)
+}
+
+// JudgeFile is a file given to the judge, with its text.
+type JudgeFile struct {
+	Path    string
+	Content []byte
+}
+
+// JudgeFinding is a finding of the rules, as the judge is told of it: the
+// rules' own words, which can quote the skill.
+type JudgeFinding struct {
+	ID       string
+	Severity string
+	// File is relative to the skill, "" when the finding is about the skill.
+	File    string
+	Message string
+}
+
+// JudgeRequest is one skill to rate.
+type JudgeRequest struct {
+	// Skill is the skill's name, Rel its folder under the scanned one.
+	Skill, Rel string
+	Files      []JudgeFile
+	// NotSent are the files that the judge is told of by name and size only.
+	NotSent []domain.NotSent
+	// Unlisted counts files that no listing named; the judge is told how
+	// many.
+	Unlisted int
+	Findings []JudgeFinding
+}
+
+// JudgeResult is what the judge made of a request: a status, which is
+// domain.JudgeJudged only with a verdict, and a short cause that carries no
+// content of the skill.
+type JudgeResult struct {
+	Status  domain.JudgeStatus
+	Detail  string
+	Verdict domain.JudgeVerdict
+}
+
+// SkillJudge rates a skill with a language model. It owns what the rating
+// costs: a request that would pass the spending cap is not sent and answers
+// domain.JudgeBudget. Its failures are results, not errors: none of them is
+// a verdict, and none stops a scan. An error is returned only when ctx ends.
+type SkillJudge interface {
+	Judge(ctx context.Context, r JudgeRequest) (JudgeResult, error)
+	// Ledger says what the judge has spent so far.
+	Ledger() domain.JudgeLedger
+	// Overhead bounds the tokens of a request that no file or finding
+	// takes: the system prompt, the schema and the wrapper.
+	Overhead() int
+}
+
 // PolicyDecider evaluates a rule of the Rego bundle (e.g. "cigua/runtime/decision").
 // Inputs are plain maps so the contract with Rego stays visible in the use case.
 // They reach Rego as JSON, so a nil slice is null there, not an empty list:

@@ -669,3 +669,54 @@ func (a *Auditor) Record(_ context.Context, r domain.AuditRecord) error {
 }
 
 var _ ports.Auditor = (*Auditor)(nil)
+
+// SkillSource is a fake ports.SkillSource: it lists Skills, and reads the
+// text of a file from Files, keyed by the skill's Rel and "/" and the
+// file's path.
+type SkillSource struct {
+	List  []domain.SkillRef
+	Files map[string][]byte
+	Err   error
+	mu    sync.Mutex
+	Reads []string
+}
+
+func (s *SkillSource) Skills(context.Context, string) ([]domain.SkillRef, error) {
+	return s.List, s.Err
+}
+
+func (s *SkillSource) Read(_ context.Context, sk domain.SkillRef, f domain.SkillFile, _ int64) ([]byte, error) {
+	key := sk.Rel + "/" + f.Path
+	s.mu.Lock()
+	s.Reads = append(s.Reads, key)
+	s.mu.Unlock()
+	b, ok := s.Files[key]
+	if !ok {
+		return nil, fmt.Errorf("no file %s", key)
+	}
+	return b, nil
+}
+
+// SkillJudge is a fake ports.SkillJudge: it answers every request with
+// Result, or with ByRel[request.Rel] when set, and records the requests.
+type SkillJudge struct {
+	Result ports.JudgeResult
+	ByRel  map[string]ports.JudgeResult
+	mu     sync.Mutex
+	Calls  []ports.JudgeRequest
+	Cost   domain.JudgeLedger
+}
+
+func (j *SkillJudge) Judge(_ context.Context, r ports.JudgeRequest) (ports.JudgeResult, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.Calls = append(j.Calls, r)
+	if res, ok := j.ByRel[r.Rel]; ok {
+		return res, nil
+	}
+	return j.Result, nil
+}
+
+func (j *SkillJudge) Ledger() domain.JudgeLedger { return j.Cost }
+
+func (j *SkillJudge) Overhead() int { return 1000 }
