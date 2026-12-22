@@ -1899,12 +1899,15 @@ class _Value:
     "s" a string, "l" a list; lit is the one literal it is, unless it is a value
     from outside. holds: it may be a list or dict with the template's text in
     it; own: it may have text of the template in it that can build a name, a
-    letter or an underscore."""
-    __slots__ = ("text", "more", "open", "item", "keys", "val", "obj", "kind", "lit", "deep", "holds", "own")
+    letter or an underscore. table: a dict the template made of values that
+    are plain (a literal string or a value of the conversation, none a list,
+    a dict or text the reader does not compute), however many: val keeps 32
+    strings and then says "more"."""
+    __slots__ = ("text", "more", "open", "item", "keys", "val", "obj", "kind", "lit", "deep", "holds", "own", "table")
 
     def __init__(self, text=frozenset(), more=False, open=False, item=None, keys=frozenset(), val=None, obj=0,
-                 kind="", lit=None):
-        self.text, self.more, self.open, self.keys, self.obj, self.kind = text, more, open, keys, obj, kind
+                 kind="", lit=None, table=False):
+        self.text, self.more, self.open, self.keys, self.obj, self.kind, self.table = text, more, open, keys, obj, kind, table
         self.lit = None if more else lit
         item = _ANY if item is not None and item.deep >= MAX_TEMPLATE_NESTING else item
         val = _ANY if val is not None and val.deep > 2 else val
@@ -1936,10 +1939,11 @@ def _join(a: "_Value | None", b: "_Value | None") -> "_Value | None":
     item, val = _join(a.item, b.item), _join(a.val, b.val)
     open_, obj, kind = a.open or b.open, a.obj | b.obj, a.kind if a.kind == b.kind else ""
     lit = a.lit if type(a.lit) is type(b.lit) and a.lit == b.lit else None
+    table = a.table and b.table
     if text is a.text and more == a.more and open_ == a.open and keys is a.keys and item is a.item and val is a.val and \
-            obj == a.obj and kind == a.kind and lit is a.lit:
+            obj == a.obj and kind == a.kind and lit is a.lit and table == a.table:
         return a
-    return _Value(text, more, open_, item, keys, val, obj, kind, lit)
+    return _Value(text, more, open_, item, keys, val, obj, kind, lit, table)
 
 
 def _add(keys: "set | None", more) -> "set | None":
@@ -1953,7 +1957,7 @@ def _add(keys: "set | None", more) -> "set | None":
 def _outside(v: _Value) -> _Value:
     """v, or a value from outside: what a name, an attribute or an item is
     that a statement gives v, as the statement may not have run."""
-    return v if v.open else _Value(v.text, v.more, True, v.item, v.keys, v.val, v.obj, v.kind, v.lit)
+    return v if v.open else _Value(v.text, v.more, True, v.item, v.keys, v.val, v.obj, v.kind, v.lit, v.table)
 
 
 def _literal(x) -> "_Value | None":
@@ -2109,6 +2113,7 @@ class _Reader:
         self.size = sum(len(b.toks) + 1 for b in self.blocks)
         self.vars, self.cells, self.unkeyed, self.macros, self.given = {}, {}, None, {}, {}
         self.changes, self.escape, self.unsure, self.changed = False, "", False, False
+        self.mutated: "set | None" = set()  # the keys of every dict a mutator is read on; None: any
         self.toks, self.pos, self.scope, self.sinks, self.unread, self.bodies = [], 0, [], 0, 0, {}
         for name, vals in (_UNKNOWN_TOKENS if tokens is None else tokens).items():
             for x in vals:
@@ -2471,12 +2476,13 @@ class _Reader:
 
     def dict(self) -> _Value:
         """{k: v, ...}, the "{" read."""
-        keys, val = set(), None  # keys None: any
+        keys, val, plain = set(), None, True  # keys None: any
         while not self.take("}"):
             key = self.expr()
             self.need(":")
             v = self.expr()
             val = _join(val, v)
+            plain = plain and not (v.more or v.item is not None or v.val is not None or v.obj or v.keys)
             for s in key.text:
                 self.store(self.cells, s, v)
             if key.text and not key.more and not key.open:
@@ -2488,7 +2494,7 @@ class _Reader:
             if not self.take(","):
                 self.need("}")
                 break
-        return _Value(keys=keys if keys is None else frozenset(keys), val=val, obj=1)
+        return _Value(keys=keys if keys is None else frozenset(keys), val=val, obj=1, table=plain)
 
     def read_name(self, name: str) -> _Value:
         """The value of a name, a call of it read with it when the name is
@@ -2649,8 +2655,15 @@ class _Reader:
     def attr(self, v: _Value, name: str) -> _Value:
         """v.name"""
         self.listed_name(name)
-        if (name in _JINJA_MUTATORS or name.startswith("__")) and not self.changes:
-            self.changes = self.changed = True
+        if name in _JINJA_MUTATORS or name.startswith("__"):
+            if not self.changes:
+                self.changes = self.changed = True
+            # A dict that has other keys than the one it is read on is not that one: a value keeps the keys of
+            # the dict literal it came from, and a name that may hold two has the keys of both. A dict with no
+            # key written (`{}`) is any, as a name that holds it and a table has the table's keys alone.
+            hit = None if v is _ANY or v.obj and not v.keys else v.keys if v.obj else frozenset()
+            if self.mutated is not None and (hit is None or not hit <= self.mutated):
+                self.mutated, self.changed = _add(self.mutated, hit), True
         if name in ("format", "format_map"):  # its fields read attributes
             self.sinks += v.open or type(v.lit) is not str
             self.sink(v)
@@ -2731,9 +2744,11 @@ class _Reader:
         checked at its own step (a key or an attribute name it takes is read as any other). None where the table
         could hold more: a template that changes a dict in place, a value that holds text the reader does not
         compute, a list or a dict (a second step), or a value that is not a table the template made."""
-        if v is _ANY or not v.obj or v.more or v.text or self.changes:
+        if v is _ANY or not v.obj or v.more or v.text:
             return None
-        for part in (v.val, v.item):
+        if self.changes and (self.mutated is None or not v.keys or v.keys & self.mutated):
+            return None  # a dict that may be this one is changed in place
+        for part in (v.val, v.item) if not v.table else ():
             if part is not None and (part is _ANY or part.more or part.item is not None or part.val is not None or
                                      part.obj or part.keys):
                 return None

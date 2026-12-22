@@ -4619,6 +4619,43 @@ class TemplateTableTest(unittest.TestCase):
             if jinja2:  # each is a template Jinja compiles
                 jinja2.Environment().parse(tpl)
 
+    def test_a_table_of_more_than_32_values_is_read_as_the_table_it_is(self):
+        # A table of languages holds a hundred entries, and the reader keeps 32 strings a value may be: the rest
+        # is "more", though each entry is a literal of the template.
+        codes = {f"c{n}": f"Language {n}" for n in range(120)}
+        table = "{%- set languages = {" + ", ".join(f"'{k}': '{v}'" for k, v in codes.items()) + "} -%}"
+        for lookup in ("{{ languages[(messages[0]['content'][0]['source_lang_code'] | replace('_', '-'))] }}",
+                       "{%- set code = messages[0]['code'] | replace('_', '-') -%}{%- set name = languages[code] -%}{{ name }}"):
+            self.assertClean(table + lookup)
+        # what such a lookup gives is not known text: used as a name it fails closed, and a name built in the table is found
+        self.assertUnsure(table + "{{ x|attr(languages[messages[0]['code'] | replace('_', '-')]) }}")
+        self.assertEqual(self.escape(table.replace("'Language 7'", "'__glo' ~ 'bals__'") +
+                                     "{{ x|attr(languages[messages[0]['code'] | replace('_', '-')]) }}"), "__globals__")
+        # one entry the reader does not compute makes the table one that may hold more
+        self.assertUnsure(table.replace("'Language 7'", "bos_token ~ 'x'") + "{{ languages[messages[0]['code'] ~ '_'] }}")
+        self.assertUnsure(table.replace("'Language 7'", "['x']") + "{{ languages[messages[0]['code'] ~ '_'] }}")
+
+    DAYS = "{% set weekday_map = {'Monday': 'Mon', 'Tuesday': 'Tue'} %}"
+
+    def test_a_dict_changed_in_place_is_not_every_table(self):
+        # Hunyuan's template keeps a flag in another dict, which it updates, and looks up the weekday in its own.
+        flag = "{% set context = {'has_head': true} %}{% set _ = context.update({'has_head': false}) %}"
+        day = "{% set weekday_cn = weekday_map[strftime_now('%A')] %}"
+        self.assertClean(self.DAYS + day + flag)
+        self.assertClean(flag + self.DAYS + day + "{% do context.update({'x': 1}) %}")
+        # a dict that may be the table is changed: the table may hold more than was written
+        for mutation in ("{% set _ = weekday_map.update({'Monday': bos_token}) %}",
+                         "{% set alias = weekday_map %}{% set _ = alias.update({'Monday': bos_token}) %}",
+                         "{% set c = weekday_map if messages else {'x': 'y'} %}{% set _ = c.update({'Monday': bos_token}) %}",
+                         "{% set _ = weekday_map.__setitem__('Monday', bos_token) %}",
+                         "{% set c = [weekday_map, 1][0] %}{% set _ = c.update({'Monday': bos_token}) %}",
+                         "{% set _ = lipsum.update({'Monday': bos_token}) %}",
+                         "{% set d = {} %}{% set _ = d.update({'Monday': bos_token}) %}{% set _ = d.setdefault('a', 'b') %}"
+                         "{% set weekday_map = d %}"):
+            self.assertUnsure(self.DAYS + mutation + day)
+            self.assertUnsure(self.DAYS + day + mutation)
+        self.assertUnsure("{% set d = {} %}{% set _ = d.update({'Monday': bos_token}) %}{{ d[strftime_now('%A')] }}")
+
     def test_what_the_lookup_gives_is_one_of_the_values(self):
         # A name built from a value of the table is read as that value, so a table that holds a name is found.
         for tpl in ("{% set d = {'a': '__glo' ~ 'bals__'} %}{{ x|attr(d['k_' ~ messages[0].role]) }}",
