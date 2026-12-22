@@ -168,9 +168,12 @@ type SkillRef struct {
 // Not-sent reasons, said to the model and to the report.
 const (
 	NotSentSecret = "secret-like file, never sent"
-	NotSentBinary = "binary file"
-	NotSentLink   = "symbolic link"
-	NotSentSize   = "over the size limit"
+	// NotSentRuleSecret is a file that the rules found a plaintext secret in,
+	// whatever its name (a detection that the catalog marks holds_secret).
+	NotSentRuleSecret = "the rules found a secret in this file, never sent"
+	NotSentBinary     = "binary file"
+	NotSentLink       = "symbolic link"
+	NotSentSize       = "over the size limit"
 	// NotSentFolder is a folder of version control data or installed
 	// dependencies that the listing did not enter.
 	NotSentFolder = "folder not read (version control data or dependencies)"
@@ -184,16 +187,56 @@ type NotSent struct {
 	Reason string
 }
 
-// CharsPerTokenBound is the number of characters (bytes) that one token holds
-// at least, for text in the languages of code and prose: a request is never
-// larger than size/CharsPerTokenBound tokens. It prices the worst case of a
-// request and bounds what a plan may send; the real count comes from the
-// reply's usage.
-const CharsPerTokenBound = 2
+// PlanCharsPerToken is the number of bytes that the planner counts to a token
+// of ordinary code and prose. It sizes a plan (what goes into one request
+// under the size limit) and nothing else: byte-level tokenizers give up to one
+// token a byte for base64, hex, punctuation and rare Unicode, so it is an
+// estimate and no bound. What a request may cost at most is bounded by
+// PromptTokenBound.
+const PlanCharsPerToken = 2
 
-// TokenBound is the largest number of tokens that n bytes of text make.
-func TokenBound(n int64) int {
-	return int((n + CharsPerTokenBound - 1) / CharsPerTokenBound)
+// PlanTokens is the planner's token count of n bytes of text.
+func PlanTokens(n int64) int {
+	return int((n + PlanCharsPerToken - 1) / PlanCharsPerToken)
+}
+
+// What a request can hold at most, for its worst-case price (ADR-0077).
+const (
+	// MaxTokensPerByte is the most tokens that a byte of text can make: one,
+	// for byte-level tokenization of text that no merge shortens.
+	MaxTokensPerByte = 1
+	// ServerMarginTokens is a fixed margin for what the API adds that the
+	// request does not hold: the instructions it adds for a structured output,
+	// and framing. It is an allowance, not a measurement (the judge has never
+	// called the API). Thinking is output, which max_tokens bounds.
+	ServerMarginTokens = 4096
+	// JudgeHeaderBytes bounds the fixed lines of the user message (the
+	// wrapper text, the skill's name and folder), JudgeFindingsBytes the
+	// list of the rules' findings and JudgeNotSentBytes the list of the
+	// files not sent. The judge keeps to them, and says "and N more" past
+	// them, so that a request's size is known from the files' sizes.
+	JudgeHeaderBytes   = 4096
+	JudgeFindingsBytes = 12_000
+	JudgeNotSentBytes  = 16_000
+	// fileFrameBytes is what the lines around one file hold besides its path
+	// and text: two lines with a marker, and the size.
+	fileFrameBytes = 200
+)
+
+// PromptTokenBound is the most input tokens that textBytes of text can make
+// in a request: one a byte, plus ServerMarginTokens. The text is what the model
+// sees (the rubric, the schema and the user message as they are, not as JSON
+// escapes them). A request that can pass the long-prompt line is priced at
+// the long-prompt table. The run and the estimate both bound by this.
+func PromptTokenBound(textBytes int64) int64 {
+	return textBytes*MaxTokensPerByte + ServerMarginTokens
+}
+
+// FileBytesBound is the most bytes that a file of size bytes adds to the
+// user message: its text, its path written as a JSON string (at most six
+// bytes a byte, for a byte that is no UTF-8) and the lines around it.
+func FileBytesBound(path string, size int64) int64 {
+	return size + 6*int64(len(path)) + fileFrameBytes
 }
 
 // MaxJudgeListed is how many files not sent a request names one by one; the
@@ -348,7 +391,7 @@ func PlanJudgePayload(files []SkillFile, limit, spent int) JudgePlan {
 	})
 	used := spent
 	for _, f := range queue {
-		t := TokenBound(f.Size) + perFileTokens
+		t := PlanTokens(f.Size) + perFileTokens
 		if used+t > limit {
 			plan.NotSent = append(plan.NotSent, NotSent{f.Path, f.Size, NotSentSize})
 			continue
@@ -428,6 +471,10 @@ type JudgeLedger struct {
 	// Dollars is the cost of the requests of this run, from their usage;
 	// a request that failed without a reply is counted at its worst case.
 	Dollars float64
+	// OverrunDollars is what requests cost beyond their reservations, which
+	// stops the judge: the bound of a request's size did not hold. Zero when
+	// every request cost what it reserved or less.
+	OverrunDollars float64
 	// CapDollars is the cap, and CommittedDollars what the ledger holds as
 	// spent or reserved against it (the whole ledger file when it is shared).
 	CapDollars, CommittedDollars float64

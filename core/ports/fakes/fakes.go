@@ -719,4 +719,4 @@ func (j *SkillJudge) Judge(_ context.Context, r ports.JudgeRequest) (ports.Judge
 
 func (j *SkillJudge) Ledger() domain.JudgeLedger { return j.Cost }
 
-func (j *SkillJudge) Overhead() int { return 1000 }
+func (j *SkillJudge) Overhead() int { return 2000 }

@@ -384,12 +384,17 @@ default) and adds `CG-SC-012` (rated malicious) or `CG-SC-013` (rated
 suspicious) with the model's reasons. It only raises: it never removes, lowers
 or waives a finding of a rule, and a skill that the rules already flag
 critical is not sent. It is off unless you pass the flag, needs a dollar cap
-and `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, never sends secret-like
-files, binaries or links (it names them, and the skill counts as judged in
+(reserved at a worst case of one token a byte before each request; a reply that
+costs more than its reservation stops the judge, so the cap can be passed only
+by the requests already in flight) and `ANTHROPIC_API_KEY` or
+`ANTHROPIC_AUTH_TOKEN`, never sends secret-like files, files a rule found a
+secret in, binaries or links (it names them, and the skill counts as judged in
 part, `CG-SC-014`), and a refusal, a timeout or a cut reply leaves the rules'
 verdict standing and is counted. It is data egress: the skill's text leaves the
 machine. `cigua skill judge-estimate PATH` prices the worst case from file
-sizes with no key and no request. No score of the judge is published yet; the
+sizes with no key and no request (about $0.011 for a skill of 10 KB, $0.16 for
+200 KB). The judge has never called the API, so its cost is a worst case, not a
+measurement. No score of the judge is published yet; the
 [protocol](hack/eval/skill-judge/PROTOCOL.md) was written before any run.
 
 It also:

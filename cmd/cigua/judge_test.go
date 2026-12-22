@@ -224,3 +224,96 @@ func TestJudgeEstimateNeedsNoCredentialAndSendsNothing(t *testing.T) {
 		t.Errorf("a missing folder: exit %d", code)
 	}
 }
+
+// reservedDollars reads the first reservation of a ledger file.
+func reservedDollars(t *testing.T, path string) float64 {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kind string
+	var nano int64
+	if _, err := fmt.Sscanf(string(b), "%s %d", &kind, &nano); err != nil || kind != "reserved" {
+		t.Fatalf("ledger = %q", b)
+	}
+	return float64(nano) / 1e9
+}
+
+// The estimate is at least what the run reserves for the same skill, whatever
+// the text: HTML-like text, which JSON escapes to six times its size, and
+// base64, which makes a token a byte (audit finding 5).
+func TestJudgeEstimateIsAtLeastTheRunsReservation(t *testing.T) {
+	html := strings.Repeat("<div class=\"a\">&nbsp;</div>\n", 190_000/28)
+	b64 := strings.Repeat("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=", 190_000/36)
+	for name, text := range map[string]string{"html": html, "base64": b64, "plain": "# Weather\nUse the script.\n"} {
+		t.Run(name, func(t *testing.T) {
+			tree := writeTree(t, map[string]string{"s/SKILL.md": text, "s/scripts/run.sh": "#!/bin/sh\necho hi\n", "s/notes/long-name-" + strings.Repeat("é", 50) + ".md": "notes"})
+			_, plugins := judgeTree(t)
+			srv, hits, _ := judgeServer(t, "normal", "ok")
+			ledger := filepath.Join(t.TempDir(), "ledger")
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", tree, "--plugins", plugins,
+				"--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", ledger)
+			if hits.Load() != 1 {
+				t.Fatalf("exit %d, %d requests\n%s%s", code, hits.Load(), out, errs)
+			}
+			reserved := reservedDollars(t, ledger)
+			code, est, errs := runJudgeCLI(t, map[string]string{}, "skill", "judge-estimate", "-format", "json", tree)
+			if code != 0 {
+				t.Fatalf("exit %d: %s", code, errs)
+			}
+			var rep struct {
+				WorstDollars       float64 `json:"worst_dollars"`
+				WorstWithRetries   float64 `json:"worst_dollars_with_retries"`
+				AttemptsPerRequest int     `json:"attempts_per_skill"`
+			}
+			if err := json.Unmarshal([]byte(est), &rep); err != nil {
+				t.Fatal(err)
+			}
+			if rep.WorstDollars < reserved {
+				t.Errorf("the estimate $%.4f is under the run's reservation $%.4f", rep.WorstDollars, reserved)
+			}
+			if rep.AttemptsPerRequest < 2 || rep.WorstWithRetries < rep.WorstDollars*float64(rep.AttemptsPerRequest)*0.999 {
+				t.Errorf("retries are counted as the run counts them: %+v", rep)
+			}
+		})
+	}
+}
+
+// A frozen evaluation reads every setting it freezes from the binary before
+// the first request (the estimate), and again from each run's report.
+func TestJudgeSettingsAreInTheEstimateAndTheReport(t *testing.T) {
+	tree, plugins := judgeTree(t)
+	code, out, errs := runJudgeCLI(t, nil, "skill", "judge-estimate", "-format", "json", "-judge-effort", "low", "-judge-max-tokens", "4096", "-judge-max-input-tokens", "50000", tree)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	var est struct {
+		Model, Effort, Prices string
+		PromptSHA256          string `json:"prompt_sha256"`
+		MaxTokens             int    `json:"max_tokens"`
+		MaxInput              int    `json:"max_input_tokens"`
+	}
+	if err := json.Unmarshal([]byte(out), &est); err != nil || est.Effort != "low" || est.MaxTokens != 4096 || est.MaxInput != 50000 || len(est.PromptSHA256) != 64 || est.Model == "" || est.Prices == "" {
+		t.Fatalf("%v %+v", err, est)
+	}
+	if code, _, _ := runJudgeCLI(t, nil, "skill", "judge-estimate", "-judge-effort", "extreme", tree); code != 2 {
+		t.Errorf("an effort that the API does not take: exit %d", code)
+	}
+	srv, _, _ := judgeServer(t, "normal", "ok")
+	report := filepath.Join(t.TempDir(), "judge.json")
+	runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", tree, "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "0.50",
+		"--judge-url", srv.URL, "--judge-effort", "low", "--judge-max-tokens", "4096", "--judge-max-input-tokens", "50000", "--judge-report", report)
+	b, _ := os.ReadFile(report)
+	var rep struct {
+		Model, Effort, Prices string
+		PromptSHA256          string  `json:"prompt_sha256"`
+		MaxTokens             int     `json:"max_tokens"`
+		MaxInput              int     `json:"max_input_tokens"`
+		Overrun               float64 `json:"overrun_dollars"`
+	}
+	if err := json.Unmarshal(b, &rep); err != nil || rep.Effort != est.Effort || rep.MaxTokens != est.MaxTokens || rep.MaxInput != est.MaxInput ||
+		rep.PromptSHA256 != est.PromptSHA256 || rep.Prices != est.Prices || rep.Model != est.Model {
+		t.Errorf("the report and the estimate state the same settings:\n%s\n%+v", b, est)
+	}
+}

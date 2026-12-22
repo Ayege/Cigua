@@ -45,13 +45,20 @@ find.
    price rises fivefold above 100,000 prompt tokens). A file goes whole or not
    at all. Files that are secret-like by name (`.env*`, `*.pem`, `*.key`, SSH
    key names, `.netrc`, `.npmrc`, the cloud and password-store folders), files
-   that hold a private key, binaries, links and skipped folders (`.git`,
-   `node_modules`, virtual environments) are named to the judge by name and
-   size and never sent. A skill with anything left out counts as **judged in
-   part**, in the report and as `CG-SC-014`. The size bound is 2 bytes to a
-   token, which is the worst case; it is conservative and makes more skills
-   "in part", not fewer. The skill source never follows a link and never reads
-   outside the folder it was given.
+   that hold a private key, **files that a rule found a plaintext secret in**
+   (any finding of a detection the catalog marks `holds_secret: true`:
+   `CG-SC-005`, `CG-POS-003`, `CG-DLP-002`; the file is matched by the
+   finding's location, in any case; a finding at a folder holds back the files under it; the file is never read for the judge), binaries,
+   links and skipped folders (`.git`, `node_modules`, virtual environments) are
+   named to the judge by name and size, with the reason, and never sent. A
+   skill with anything left out counts as **judged in part**, in the report and
+   as `CG-SC-014`; if SKILL.md itself is withheld the skill is not judged. The
+   size limit is planned at 2 bytes to a token. That is a planning estimate,
+   not a bound: it decides which files go into one request, and a byte-level
+   tokenizer can make a token of every byte of base64, hex, punctuation or rare
+   Unicode. What a request may cost is bounded separately (decision 10). The
+   skill source never follows a link and never reads outside the folder it was
+   given.
 5. **No vendor SDK.** The adapter `adapters/outbound/skilljudge` speaks the
    Messages API with the standard library and the HTTP helpers of
    `adapters/outbound/targets` (a single attempt, no redirect, a bounded reply,
@@ -93,10 +100,28 @@ find.
     tokens up to 100,000 prompt tokens, $0.50 and $2.50 above; a cache write
     costs 1.25 times and a cache read 0.1 times the input price, read
     2026-12-22; `--judge-prices` takes another table, and another model needs
-    one). Before each request the worst case is reserved (2 bytes to a token
-    for the whole body, plus `max_tokens`) against the cap, and the reservation
-    is settled with the reply's `usage`. A request that would pass the cap
-    does not start. The sums are integers in nano-dollars, rounded up. The
+    one). Before each request the worst case is reserved against the cap, and
+    the reservation is settled with the reply's `usage`. The worst case is
+    **one token for each byte of the text the model sees** (the system prompt,
+    the schema and the user message as written, not as JSON escapes them),
+    plus a fixed margin of 4,096 tokens for what the server adds (the
+    instructions it adds for a structured output), at the dearest input rate
+    (a cache write), plus `max_tokens` of output (thinking is output). A
+    request whose bound can pass 100,000 tokens is priced at the long-prompt
+    table, five times higher. The user message keeps its two lists to byte
+    budgets (the rules' findings 12,000 bytes, the files not sent 16,000, with
+    "and N more" past them), so the bound is known from the files' sizes.
+    The margin is an allowance: the judge has never called the API, so no
+    request has measured it. A request that would pass the cap does not start.
+    **If a reply's usage costs more than its reservation, the bound failed:
+    the excess is recorded as an overrun (an `overrun` line in the ledger file,
+    `overrun_dollars` in `--judge-report`, the scan's summary), and no later
+    request is sent by this process or by any process that shares the ledger.**
+    The cap is therefore held by reservations, not by the bill: the ledger can
+    pass the cap by the cost beyond their reservations of the requests that
+    were already in flight when the first overrun settled (at most
+    `--judge-workers` of them), and by no more. With the bound intact it never
+    passes the cap. The sums are integers in nano-dollars, rounded up. The
     ledger is a file with an exclusive lock (`--judge-ledger`), shared by every
     `cigua` process that names it, so a harness that runs many processes stays
     under one cap; a lock that cannot be taken or a settlement that cannot be
@@ -104,7 +129,11 @@ find.
     requests, the tokens by kind, the dollars and the prompt's SHA-256, and
     `--judge-report` writes them with each skill's outcome as JSON.
     `cigua skill judge-estimate` prices the worst case from file sizes alone,
-    with the same planner and prices, without a key.
+    with the same planner, bound and prices, without a key: its figure is at
+    least what the run reserves for the same skill (a test holds this for HTML-like,
+    base64 and plain text), and it also gives the figure with every attempt of
+    a skill unanswered, which the run counts at the worst case each time
+    (four attempts, so four times).
 11. **Concurrency.** The skills of one scan are rated by a bounded pool
     (`--judge-workers`, default 4, at most 32). A cancelled scan records the
     skills not yet rated as unavailable.
@@ -128,18 +157,26 @@ find.
   judges a fixed sample three times and reports the agreement.
 - **Data egress is the user's decision.** The benchmark's skills are public
   research data. On a private skill the flag sends its text files to a third
-  party, and the secret list is by name: a secret in a file with an ordinary
-  name leaves with the skill. A name that dodges the list (a script named
-  `id_x.py` is sent, because it may be a script) is why a file that is
-  withheld makes the skill "judged in part".
+  party. A file is withheld by its name (the secret list), by a private key
+  block in its text, and by a rule's finding of a plaintext secret in it; a
+  secret that none of the three sees (a token in a script that no rule flags,
+  in a file with an ordinary name) leaves with the skill. A name that dodges
+  the list (a script named `id_x.py` is sent, because it may be a script) is
+  why a file that is withheld makes the skill "judged in part".
 - **The judge is not a sandbox.** A hostile skill can talk a model out of a
   verdict. The rules stay the floor, the judge only raises, and a skill that a
   rule flags critical never reaches the model.
 - **A model ID can change what it does.** A report names the model, the effort,
   the prompt's SHA-256 and the date.
-- **Cost.** At the defaults one skill reserves at most about $0.014 and
-  usually costs a small fraction of a cent; the cap is the control, not the
-  estimate.
+- **Cost.** At the defaults, with the bound of decision 10, one request
+  reserves about $0.011 for a skill of 10 KB, about $0.10 for 90 KB (which can
+  pass 100,000 tokens, so it is priced at the long table) and about $0.16 for
+  200 KB, the size limit (`cigua skill judge-estimate` on a synthetic set,
+  2026-12-22). These are worst cases: most text is far fewer than one token a
+  byte, so the cost of a request is expected to be a fraction of its
+  reservation, **but that is not measured: the judge has never called the API.**
+  A cap below one request's worst case judges nothing. The cap is the control,
+  and what it guarantees is the one of decision 10, not "never past the cap".
 
 ## Alternatives considered
 
@@ -152,6 +189,11 @@ find.
   silently. A file goes whole or is named as left out.
 - *An environment variable to turn it on.* Rejected: a CI job inherits the
   environment, and the pass sends data out.
+- *The API's `count_tokens` before each request.* Not used: it is a live call
+  (and a rate limit of its own), and this work makes none. It would replace the
+  one-token-a-byte bound with the real count and cut the worst case by an order
+  of magnitude for ordinary text; it is a later option, after a run has
+  measured the margin.
 - *Streaming and a larger `max_tokens`.* Not needed: the reply is short and the
   limit is chosen with margin; a cut reply is recorded.
 

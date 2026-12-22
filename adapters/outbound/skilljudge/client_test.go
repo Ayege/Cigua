@@ -421,7 +421,7 @@ func TestBudgetRefusesARequestThatWouldPassTheCap(t *testing.T) {
 		t.Errorf("ledger = %+v", l)
 	}
 	// A cap that fits one worst case and not two.
-	worst := DefaultPrices().Worst(int64(domain.TokenBound(int64(len(mustBody(t, j, jreq("SKILL.md")))))), int64(DefaultMaxTokens))
+	worst := j.worstFor(mustUser(t, jreq("SKILL.md")))
 	j = testJudge(t, srv.URL, func(c *Config) { c.Ledger, _ = NewLedger(Dollars(worst)*1.5, "") })
 	first, _ := j.Judge(context.Background(), jreq("SKILL.md"))
 	if first.Status != domain.JudgeJudged {
@@ -436,19 +436,6 @@ func TestBudgetRefusesARequestThatWouldPassTheCap(t *testing.T) {
 	if second.Status != domain.JudgeBudget || srv.n.Load() != 1 {
 		t.Errorf("the second request would pass the cap: %+v after %d requests", second, srv.n.Load())
 	}
-}
-
-func mustBody(t *testing.T, j *Judge, r ports.JudgeRequest) []byte {
-	t.Helper()
-	user, _, err := render(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := j.body(user)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
 }
 
 func TestLedgerSettlesWithUsage(t *testing.T) {
@@ -538,4 +525,126 @@ func TestNoCredentialInAnyOutput(t *testing.T) {
 	if strings.Contains(fmt.Sprint(res), testKey) {
 		t.Errorf("the credential is in a transport error: %+v", res)
 	}
+}
+
+// A skill of base64 text has one token for each byte or nearly: its request
+// is reserved at the long-prompt table, not at the short one that a
+// two-bytes-to-a-token bound picks (audit finding 1).
+func TestByteLevelTextIsReservedAtTheLongPromptTable(t *testing.T) {
+	srv := newFake(t, okReply(malicious, normalUsage))
+	big := ports.JudgeRequest{Skill: "demo", Rel: "demo", Files: []ports.JudgeFile{{Path: "SKILL.md", Content: []byte(strings.Repeat("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=", 4000))}}} // 148 KB
+	// The short table's worst case for 148 KB at two bytes a token is about
+	// $0.013; the long table's is about $0.1. A cap of $0.05 holds the first
+	// and not the second.
+	j := testJudge(t, srv.URL, func(c *Config) { c.Ledger, _ = NewLedger(0.05, "") })
+	res, err := j.Judge(context.Background(), big)
+	if err != nil || res.Status != domain.JudgeBudget || srv.n.Load() != 0 {
+		t.Fatalf("148 KB of base64 can pass 100,000 tokens and must be reserved at the long table: %+v %d requests", res, srv.n.Load())
+	}
+	// The reservation is of the text the model sees, not of the JSON: the
+	// same bytes escaped to six times their size do not reserve more.
+	user, _, _ := render(big)
+	j = testJudge(t, srv.URL)
+	if got, want := j.worstFor(user), DefaultPrices().Worst(domain.PromptTokenBound(int64(len(rubric)+len(schema)+len(user))), int64(DefaultMaxTokens)); got != want {
+		t.Errorf("worst %d want %d", got, want)
+	}
+	html := strings.Repeat("<a href=\"x\">&</a>\n", 8000)
+	userHTML := mustUser(t, ports.JudgeRequest{Skill: "d", Rel: "d", Files: []ports.JudgeFile{{Path: "SKILL.md", Content: []byte(html)}}})
+	if len(userHTML) > len(html)+1000 {
+		t.Errorf("the text the model sees is not the text escaped: %d bytes of %d", len(userHTML), len(html))
+	}
+	if got, want := j.worstFor(userHTML), DefaultPrices().Worst(domain.PromptTokenBound(int64(len(rubric)+len(schema)+len(userHTML))), int64(DefaultMaxTokens)); got != want {
+		t.Errorf("worst %d want %d", got, want)
+	}
+}
+
+// A list that the request holds keeps to its byte budget, which is what lets
+// the estimate bound the request from the files' sizes.
+func TestListsKeepToTheirBudgets(t *testing.T) {
+	r := ports.JudgeRequest{Skill: strings.Repeat("<", 300), Rel: strings.Repeat("\"", 300), Unlisted: 7}
+	for range 40 {
+		r.Findings = append(r.Findings, ports.JudgeFinding{ID: "CG-SC-001", Severity: "high", File: strings.Repeat("<", 200), Message: strings.Repeat("<", 300)})
+	}
+	for i := range 500 {
+		r.NotSent = append(r.NotSent, domain.NotSent{Path: fmt.Sprintf("%d/%s", i, strings.Repeat("<", 200)), Size: 1, Reason: domain.NotSentSize})
+	}
+	user := mustUser(t, r)
+	if len(user) > domain.JudgeHeaderBytes+domain.JudgeFindingsBytes+domain.JudgeNotSentBytes {
+		t.Fatalf("%d bytes over the budgets", len(user))
+	}
+	if !strings.Contains(user, "more findings") || !strings.Contains(user, "more files") {
+		t.Error("what is left out is counted")
+	}
+}
+
+func TestUsageAboveTheReservationStopsTheJudge(t *testing.T) {
+	over := `{"input_tokens":200000,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":8000}`
+	srv := newFake(t, okReply(malicious, over), okReply(malicious, normalUsage))
+	j := testJudge(t, srv.URL, func(c *Config) { c.Ledger, _ = NewLedger(1.00, "") })
+	first, err := j.Judge(context.Background(), jreq("SKILL.md"))
+	if err != nil || first.Status != domain.JudgeJudged {
+		t.Fatalf("the request that was paid for keeps its verdict: %+v %v", first, err)
+	}
+	second, _ := j.Judge(context.Background(), jreq("SKILL.md"))
+	if second.Status != domain.JudgeBudget || srv.n.Load() != 1 {
+		t.Fatalf("no request starts after an overrun: %+v after %d requests", second, srv.n.Load())
+	}
+	if !strings.Contains(second.Detail, "more than") {
+		t.Errorf("the detail says why: %q", second.Detail)
+	}
+	l := j.Ledger()
+	if l.OverrunDollars <= 0 || l.Dollars < 0.1 {
+		t.Errorf("the overrun is in the ledger: %+v", l)
+	}
+}
+
+// With several requests in flight, the ledger ends above the cap by no more
+// than the cost beyond the reservations of the requests already in flight:
+// none starts after the first overrun settles.
+func TestOverrunWithRequestsInFlightIsBounded(t *testing.T) {
+	const workers = 4
+	over := `{"input_tokens":200000,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":8000}`
+	release := make(chan struct{})
+	var arrived atomic.Int32
+	srv := newFake(t, func(w http.ResponseWriter, r *http.Request) {
+		arrived.Add(1)
+		<-release
+		okReply(malicious, over)(w, r)
+	})
+	j := testJudge(t, srv.URL)
+	worst := j.worstFor(mustUser(t, jreq("SKILL.md")))
+	capUSD := Dollars(worst) * (workers + 0.5) // room for the four reservations
+	j.cfg.Ledger, _ = NewLedger(capUSD, "")
+	var wg sync.WaitGroup
+	for range workers + 3 {
+		wg.Add(1)
+		go func() { defer wg.Done(); _, _ = j.Judge(context.Background(), jreq("SKILL.md")) }()
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for arrived.Load() < workers && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	close(release)
+	wg.Wait()
+	hits := int(srv.n.Load())
+	if hits > workers {
+		t.Errorf("%d requests were sent; the cap holds %d reservations", hits, workers)
+	}
+	one := DefaultPrices().Cost(Usage{Input: 200_000, Output: 8000})
+	l := j.Ledger()
+	if limit := capUSD + float64(hits)*Dollars(one); l.CommittedDollars > limit {
+		t.Errorf("committed $%.4f over the bound $%.4f", l.CommittedDollars, limit)
+	}
+	if l.OverrunDollars <= 0 {
+		t.Errorf("overrun not recorded: %+v", l)
+	}
+}
+
+func mustUser(t *testing.T, r ports.JudgeRequest) string {
+	t.Helper()
+	user, _, err := render(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return user
 }

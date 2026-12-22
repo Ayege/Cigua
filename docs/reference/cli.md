@@ -445,7 +445,7 @@ scan for CI: table + SARIF + GitHub step summary, exit 1 on gate failure
 | `-exceptions FILE` |  | exceptions FILE (YAML): findings accepted by id and path, each with a reason, an owner and an expiry date |
 | `-inputs-from REF` |  | git REF: read the baseline, exceptions, profile, plugins file and policy inside the repository as of REF, not from the working tree, so that the change under review cannot loosen its own gate; no findings are subtracted (implied by --new-since) |
 | `-judge claude` |  | rate each skill with a Claude model after the rules (claude); sends the skill's text files to the Anthropic API, so it is off unless you ask; needs --judge-budget-usd and ANTHROPIC\_API\_KEY or ANTHROPIC\_AUTH\_TOKEN |
-| `-judge-budget-usd USD` |  | hard spending cap USD for the judge: a request that could pass it is not sent (required with --judge) |
+| `-judge-budget-usd USD` |  | spending cap USD for the judge (required with --judge): a request whose worst case could pass it is not sent, and a reply that costs more than its reservation stops the judge; the total can pass the cap only by the cost beyond their reservations of the requests already in flight |
 | `-judge-effort LEVEL` | `"medium"` | judge effort LEVEL: low, medium, high, xhigh or max |
 | `-judge-ledger FILE` |  | spending ledger FILE, shared by every scan that names it so that they stay under one cap (default: this scan alone) |
 | `-judge-max-input-tokens N` | `100000` | size limit N of one skill's request in estimated input tokens; files that do not fit are named to the judge and the skill counts as judged in part |
@@ -914,7 +914,7 @@ scan paths: MCP configs, Agent Skills, AGENTS.md, prompts, model files
 | `-format FORMAT` | `"table"` | output FORMAT: table\|json\|ocsf\|sarif |
 | `-inputs-from REF` |  | git REF: read the baseline, exceptions, profile, plugins file and policy inside the repository as of REF, not from the working tree, so that the change under review cannot loosen its own gate; no findings are subtracted (implied by --new-since) |
 | `-judge claude` |  | rate each skill with a Claude model after the rules (claude); sends the skill's text files to the Anthropic API, so it is off unless you ask; needs --judge-budget-usd and ANTHROPIC\_API\_KEY or ANTHROPIC\_AUTH\_TOKEN |
-| `-judge-budget-usd USD` |  | hard spending cap USD for the judge: a request that could pass it is not sent (required with --judge) |
+| `-judge-budget-usd USD` |  | spending cap USD for the judge (required with --judge): a request whose worst case could pass it is not sent, and a reply that costs more than its reservation stops the judge; the total can pass the cap only by the cost beyond their reservations of the requests already in flight |
 | `-judge-effort LEVEL` | `"medium"` | judge effort LEVEL: low, medium, high, xhigh or max |
 | `-judge-ledger FILE` |  | spending ledger FILE, shared by every scan that names it so that they stay under one cap (default: this scan alone) |
 | `-judge-max-input-tokens N` | `100000` | size limit N of one skill's request in estimated input tokens; files that do not fit are named to the judge and the skill counts as judged in part |
@@ -955,7 +955,7 @@ Usage: `cigua skill evaluate SKILL_DIR`
 |---|---|---|
 | `-allow-unsigned-policy` |  | load a --policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027) |
 | `-judge claude` |  | rate each skill with a Claude model after the rules (claude); sends the skill's text files to the Anthropic API, so it is off unless you ask; needs --judge-budget-usd and ANTHROPIC\_API\_KEY or ANTHROPIC\_AUTH\_TOKEN |
-| `-judge-budget-usd USD` |  | hard spending cap USD for the judge: a request that could pass it is not sent (required with --judge) |
+| `-judge-budget-usd USD` |  | spending cap USD for the judge (required with --judge): a request whose worst case could pass it is not sent, and a reply that costs more than its reservation stops the judge; the total can pass the cap only by the cost beyond their reservations of the requests already in flight |
 | `-judge-effort LEVEL` | `"medium"` | judge effort LEVEL: low, medium, high, xhigh or max |
 | `-judge-ledger FILE` |  | spending ledger FILE, shared by every scan that names it so that they stay under one cap (default: this scan alone) |
 | `-judge-max-input-tokens N` | `100000` | size limit N of one skill's request in estimated input tokens; files that do not fit are named to the judge and the skill counts as judged in part |
@@ -981,6 +981,7 @@ Usage: `cigua skill judge-estimate [flags] PATH...`
 | Flag | Default | Description |
 |---|---|---|
 | `-format FORMAT` | `"table"` | output FORMAT: table or json |
+| `-judge-effort LEVEL` | `"medium"` | judge effort LEVEL (recorded in the estimate; it does not change the size) |
 | `-judge-max-input-tokens N` | `100000` | size limit N of one skill's request in estimated input tokens |
 | `-judge-max-tokens N` | `8192` | max\_tokens N of a reply |
 | `-judge-model ID` | `"claude-haiku-5-5"` | judge model ID |

@@ -43,6 +43,7 @@ type Ledger struct {
 	stopped   int
 	tokens    domain.JudgeTokens
 	spent     int64 // this process's cost, from usage; worst case for a request with no answer
+	overrun   int64 // this process's cost beyond reservations
 }
 
 // NewLedger makes a ledger with a cap in US dollars. path may be empty, for a
@@ -100,14 +101,18 @@ func (l *Ledger) acquire(wait time.Duration) error {
 
 func (l *Ledger) release() { _ = os.Remove(l.lock) }
 
-// total reads the file's sum.
-func (l *Ledger) total() (int64, error) {
+// kindOverrun is the ledger line that records a cost beyond a reservation.
+const kindOverrun = "overrun"
+
+// total reads the file's sum, and the cost beyond reservations that its
+// "overrun" lines record (which are not part of the sum: the settlement line
+// before them already holds that cost).
+func (l *Ledger) total() (sum, overrun int64, err error) {
 	f, err := os.Open(l.path) // #nosec G304 -- the operator's own file
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	defer f.Close()
-	var sum int64
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		fields := strings.Fields(sc.Text())
@@ -116,11 +121,20 @@ func (l *Ledger) total() (int64, error) {
 		}
 		n, err := strconv.ParseInt(fields[1], 10, 64)
 		if err != nil {
-			return 0, fmt.Errorf("ledger %s: %q is not an amount", l.path, fields[1])
+			return 0, 0, fmt.Errorf("ledger %s: %q is not an amount", l.path, fields[1])
+		}
+		if fields[0] == kindOverrun {
+			overrun += n
+			continue
 		}
 		sum += n
 	}
-	return sum, sc.Err()
+	return sum, overrun, sc.Err()
+}
+
+// overrunError is why no request starts after an overrun.
+func overrunError(nano int64) error {
+	return fmt.Errorf("%w: an earlier request cost $%.4f more than its reservation, so the size bound of a request did not hold; no later request is sent", ErrBudget, Dollars(nano))
 }
 
 func (l *Ledger) append(kind string, nano int64) error {
@@ -140,6 +154,10 @@ func (l *Ledger) append(kind string, nano int64) error {
 func (l *Ledger) Reserve(worst int64) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.overrun > 0 {
+		l.stopped++
+		return overrunError(l.overrun)
+	}
 	if l.path == "" {
 		if l.committed+worst > l.cap {
 			l.stopped++
@@ -153,10 +171,14 @@ func (l *Ledger) Reserve(worst int64) error {
 		return fmt.Errorf("%w: %v", ErrBudget, err)
 	}
 	defer l.release()
-	sum, err := l.total()
+	sum, over, err := l.total()
 	if err != nil {
 		l.stopped++
 		return fmt.Errorf("%w: %v", ErrBudget, err)
+	}
+	if over > 0 {
+		l.stopped++
+		return overrunError(over)
 	}
 	if sum+worst > l.cap {
 		l.stopped++
@@ -171,8 +193,10 @@ func (l *Ledger) Reserve(worst int64) error {
 
 // Settle replaces a reservation by what the request cost: nano is its cost,
 // which is the whole reservation when the request got no answer. tokens are
-// counted when the reply had usage.
-func (l *Ledger) Settle(reserved, nano int64, tokens *Usage) {
+// counted when the reply had usage. A reply that cost more than its
+// reservation is recorded as an overrun, which stops every later Reserve, and
+// Settle says so.
+func (l *Ledger) Settle(reserved, nano int64, tokens *Usage) (overran bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.requests++
@@ -180,30 +204,39 @@ func (l *Ledger) Settle(reserved, nano int64, tokens *Usage) {
 	if tokens != nil {
 		l.tokens = l.tokens.Add(domain.JudgeTokens{Input: tokens.Input, CacheWrite: tokens.CacheWrite, CacheRead: tokens.CacheRead, Output: tokens.Output})
 	}
+	excess := int64(0)
+	if tokens != nil && nano > reserved {
+		excess = nano - reserved
+		l.overrun += excess
+	}
 	if l.path == "" {
 		l.committed += nano - reserved
-		return
+		return excess > 0
 	}
 	if err := l.acquire(settleWait); err != nil {
-		return // the reservation stays: the worst case is counted
+		return excess > 0 // the reservation stays: the worst case is counted
 	}
 	defer l.release()
 	_ = l.append("settled", nano-reserved)
+	if excess > 0 {
+		_ = l.append(kindOverrun, excess)
+	}
+	return excess > 0
 }
 
 // Snapshot says what this process has spent, and what the ledger holds.
 func (l *Ledger) Snapshot() domain.JudgeLedger {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	committed := l.committed
+	committed, overrun := l.committed, l.overrun
 	if l.path != "" {
 		if err := l.acquire(lockWait); err == nil {
-			if sum, err := l.total(); err == nil {
-				committed = sum
+			if sum, over, err := l.total(); err == nil {
+				committed, overrun = sum, max(over, l.overrun)
 			}
 			l.release()
 		}
 	}
-	return domain.JudgeLedger{Requests: l.requests, Stopped: l.stopped, Tokens: l.tokens, Dollars: Dollars(l.spent),
+	return domain.JudgeLedger{Requests: l.requests, Stopped: l.stopped, Tokens: l.tokens, Dollars: Dollars(l.spent), OverrunDollars: Dollars(overrun),
 		CapDollars: Dollars(l.cap), CommittedDollars: Dollars(committed)}
 }

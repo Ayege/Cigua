@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -24,7 +25,7 @@ func init() { registry = append(registry, coreCommands) }
 func coreCommands() []cli.Command {
 	return []cli.Command{
 		{Name: "version", Summary: "print the version", Run: func(_ context.Context, env *cli.Env, _ []string) int {
-			fmt.Fprintf(env.Out, "cigua %s\n", env.Version)
+			fmt.Fprintf(env.Out, "cigua %s%s\n", env.Version, buildCommit())
 			return 0
 		}},
 		{Name: "catalog", Summary: "list detection ids (OWASP / ATLAS / OCSF mappings)", Run: runCatalog},
@@ -229,4 +230,30 @@ func runPluginVerify(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	fmt.Fprintln(env.Out, "RESULT: PASS")
 	return 0
+}
+
+// buildCommit says, for a binary built inside a git checkout, the commit it
+// was built from, and ", modified" when the tree had uncommitted changes
+// (Go stamps both into the binary). A binary with no stamp says nothing. The
+// evaluation harness freezes it (hack/eval/skill-judge).
+func buildCommit() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	var rev, modified string
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			if s.Value == "true" {
+				modified = ", modified"
+			}
+		}
+	}
+	if rev == "" {
+		return ""
+	}
+	return " (commit " + rev + modified + ")"
 }

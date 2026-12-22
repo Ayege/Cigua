@@ -38,6 +38,9 @@ const (
 	// maxReadBytes is the largest file that is read to be sent: a file this
 	// size cannot fit the limit anyway.
 	maxReadBytes = 1 << 20
+	// frameTokens is what the fixed lines of the request add to the planner's
+	// count.
+	frameTokens = 1500
 	// listedTokens is what the list of files not sent can take per file, in
 	// tokens.
 	listedTokens = 60
@@ -58,6 +61,10 @@ type SkillJudging struct {
 	Workers int
 	// MaxInputTokens is the size limit of one request (DefaultJudgeInputTokens).
 	MaxInputTokens int
+	// Catalog says which detections mean that a file holds a secret
+	// (CatalogEntry.HoldsSecret); a file with such a finding is never sent.
+	// ScanArtifact gives its own when this is nil.
+	Catalog *domain.Catalog
 }
 
 // JudgeRun is what the pass did on one scanned folder.
@@ -159,10 +166,16 @@ func (j *SkillJudging) rate(ctx context.Context, w skillWork, rules []domain.Fin
 		return jd
 	}
 	req := ports.JudgeRequest{Skill: w.ref.Name, Rel: w.ref.Rel, Unlisted: w.ref.Unlisted, Findings: judgeFindings(w, rules, locs)}
-	plan, _ := j.plan(w.ref, req.Findings, j.Judge.Overhead())
+	ref, withheld := j.withholdSecrets(w, rules, locs)
+	plan, _ := j.plan(ref, req.Findings, j.Judge.Overhead())
+	plan.NotSent = append(plan.NotSent, withheld...)
 	if !plan.SkillMD {
-		jd.Status, jd.Detail = domain.JudgeTooLarge, "SKILL.md was not sent: it is over the size limit, is binary, secret-like or a link"
 		jd.Left = plan.NotSent
+		if i := slices.IndexFunc(withheld, func(n domain.NotSent) bool { return domain.IsSkillMD(n.Path) }); i >= 0 {
+			jd.Status, jd.Detail = domain.JudgeUnread, "SKILL.md was not sent: "+withheld[i].Reason
+			return jd
+		}
+		jd.Status, jd.Detail = domain.JudgeTooLarge, "SKILL.md was not sent: it is over the size limit, is binary, secret-like or a link"
 		return jd
 	}
 	req.NotSent = plan.NotSent
@@ -198,11 +211,46 @@ func (j *SkillJudging) rate(ctx context.Context, w skillWork, rules []domain.Fin
 	return jd
 }
 
+// withholdSecrets takes out of a skill's files those that carry a finding of
+// a detection that the catalog says means a plaintext secret, whatever the
+// file's name: they are never read or sent, and are named with the reason. A
+// finding is matched to a file by its location under the skill's folder, in
+// any case (a disk that ignores case names the same file in either). A
+// finding located at a folder, which says that a secret is somewhere in it
+// and not where, holds back every file under it (the skill's own folder
+// holds back them all, and with SKILL.md the skill is not judged).
+func (j *SkillJudging) withholdSecrets(w skillWork, rules []domain.Finding, locs []string) (domain.SkillRef, []domain.NotSent) {
+	var held []string
+	for _, k := range w.findings {
+		if !j.Catalog.HoldsSecret(rules[k].DetectionID) {
+			continue
+		}
+		if rel, ok := strings.CutPrefix(filepath.ToSlash(filepath.Clean(locs[k]))+"/", w.dir); ok {
+			held = append(held, strings.ToLower(strings.TrimSuffix(rel, "/")))
+		}
+	}
+	if len(held) == 0 {
+		return w.ref, nil
+	}
+	ref := w.ref
+	ref.Files = nil
+	var out []domain.NotSent
+	for _, f := range w.ref.Files {
+		p := strings.ToLower(f.Path)
+		if slices.ContainsFunc(held, func(h string) bool { return h == "" || p == h || strings.HasPrefix(p, h+"/") }) {
+			out = append(out, domain.NotSent{Path: f.Path, Size: f.Size, Reason: domain.NotSentRuleSecret})
+			continue
+		}
+		ref.Files = append(ref.Files, f)
+	}
+	return ref, out
+}
+
 // plan chooses the files of one skill to send under the size limit, and
 // returns the tokens that the request holds besides them.
 func (j *SkillJudging) plan(ref domain.SkillRef, findings []ports.JudgeFinding, overhead int) (domain.JudgePlan, int) {
 	limit := cmp.Or(j.MaxInputTokens, DefaultJudgeInputTokens)
-	spent := overhead + findingsTokens(findings) + listedTokens*min(len(ref.Files), domain.MaxJudgeListed)
+	spent := domain.PlanTokens(int64(overhead)) + frameTokens + findingsTokens(findings) + listedTokens*min(len(ref.Files), domain.MaxJudgeListed)
 	return domain.PlanJudgePayload(ref.Files, limit, spent), spent
 }
 
@@ -220,8 +268,10 @@ type JudgeEstimate struct {
 	// files that no listing named.
 	Left     []domain.NotSent
 	Unlisted int
-	// PromptTokens bounds the request's input tokens. A skill whose SKILL.md
-	// does not fit is not sent at all (TooLarge) and has none.
+	// PromptTokens bounds the request's input tokens at one token a byte of
+	// the text the model sees (domain.PromptTokenBound), the same bound that
+	// the run reserves by. A skill whose SKILL.md does not fit is not sent at
+	// all (TooLarge) and has none.
 	PromptTokens int
 	TooLarge     bool
 }
@@ -229,8 +279,10 @@ type JudgeEstimate struct {
 // Estimate plans, for every skill under root, what a rating would send,
 // without reading a file or calling the judge. The rules' findings, which
 // the real request also holds, are not known here, so the bound makes room
-// for the most that a request can hold (maxJudgeFindings of them). overhead
-// is the judge's Overhead; no Judge is needed, so no credential is.
+// for the most that the request lets its lists hold (domain.JudgeFindingsBytes
+// and JudgeNotSentBytes, which the judge keeps to). overhead is the judge's
+// Overhead, in bytes; no Judge is needed, so no credential is. The bound is
+// of the text the model sees, so it is what the run's reservation is at most.
 func (j *SkillJudging) Estimate(ctx context.Context, root string, overhead int) ([]JudgeEstimate, error) {
 	skills, err := j.Source.Skills(ctx, root)
 	if err != nil {
@@ -238,11 +290,15 @@ func (j *SkillJudging) Estimate(ctx context.Context, root string, overhead int) 
 	}
 	out := make([]JudgeEstimate, 0, len(skills))
 	for _, s := range skills {
-		plan, spent := j.plan(s, nil, overhead)
+		plan, _ := j.plan(s, nil, overhead)
 		e := JudgeEstimate{Skill: skillName(s), Dir: filepath.ToSlash(filepath.Clean(filepath.Join(root, filepath.FromSlash(s.Rel)))),
 			Files: len(s.Files), Sent: len(plan.Send), Left: plan.NotSent, Unlisted: s.Unlisted, TooLarge: !plan.SkillMD}
 		if plan.SkillMD {
-			e.PromptTokens = spent + plan.Tokens + maxJudgeFindings*(maxFindingText/domain.CharsPerTokenBound+40)
+			bytes := int64(overhead) + domain.JudgeHeaderBytes + domain.JudgeFindingsBytes + domain.JudgeNotSentBytes
+			for _, f := range plan.Send {
+				bytes += domain.FileBytesBound(f.Path, f.Size)
+			}
+			e.PromptTokens = int(domain.PromptTokenBound(bytes))
 		}
 		out = append(out, e)
 	}
@@ -290,7 +346,7 @@ func judgeFindings(w skillWork, rules []domain.Finding, locs []string) []ports.J
 func findingsTokens(fs []ports.JudgeFinding) int {
 	n := 0
 	for _, f := range fs {
-		n += domain.TokenBound(int64(len(f.ID)+len(f.Severity)+len(f.File)+len(f.Message))) + 20
+		n += domain.PlanTokens(int64(len(f.ID)+len(f.Severity)+len(f.File)+len(f.Message))) + 20
 	}
 	return n
 }

@@ -28,7 +28,7 @@ type judgeFlags struct {
 
 func (j *judgeFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&j.mode, "judge", "", "rate each skill with a Claude model after the rules (`claude`); sends the skill's text files to the Anthropic API, so it is off unless you ask; needs --judge-budget-usd and ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN")
-	fs.Float64Var(&j.budget, "judge-budget-usd", 0, "hard spending cap `USD` for the judge: a request that could pass it is not sent (required with --judge)")
+	fs.Float64Var(&j.budget, "judge-budget-usd", 0, "spending cap `USD` for the judge (required with --judge): a request whose worst case could pass it is not sent, and a reply that costs more than its reservation stops the judge; the total can pass the cap only by the cost beyond their reservations of the requests already in flight")
 	fs.StringVar(&j.model, "judge-model", skilljudge.DefaultModel, "judge model `ID` (a model other than the default needs --judge-prices)")
 	fs.StringVar(&j.effort, "judge-effort", skilljudge.DefaultEffort, "judge effort `LEVEL`: low, medium, high, xhigh or max")
 	fs.IntVar(&j.maxInput, "judge-max-input-tokens", app.DefaultJudgeInputTokens, "size limit `N` of one skill's request in estimated input tokens; files that do not fit are named to the judge and the skill counts as judged in part")
@@ -146,17 +146,22 @@ func (s *judgeSession) summary(w io.Writer, skills []judgedSkill) {
 // judgeReport is the JSON that --judge-report writes. Reasons are the model's
 // words, cleaned: they are data, whoever reads this file.
 type judgeReport struct {
-	Model        string             `json:"model"`
-	Effort       string             `json:"effort"`
-	PromptSHA256 string             `json:"prompt_sha256"`
-	Prices       string             `json:"prices"`
-	Requests     int                `json:"requests"`
-	NotSent      int                `json:"requests_stopped_by_the_cap"`
-	Tokens       judgeReportTokens  `json:"tokens"`
-	Dollars      float64            `json:"dollars"`
-	CapDollars   float64            `json:"cap_dollars"`
-	Committed    float64            `json:"ledger_committed_dollars"`
-	Skills       []judgeReportSkill `json:"skills"`
+	Model        string            `json:"model"`
+	Effort       string            `json:"effort"`
+	MaxTokens    int               `json:"max_tokens"`
+	MaxInput     int               `json:"max_input_tokens"`
+	PromptSHA256 string            `json:"prompt_sha256"`
+	Prices       string            `json:"prices"`
+	Requests     int               `json:"requests"`
+	NotSent      int               `json:"requests_stopped_by_the_cap"`
+	Tokens       judgeReportTokens `json:"tokens"`
+	Dollars      float64           `json:"dollars"`
+	// Overrun is what requests cost beyond their reservations: not zero means
+	// the size bound failed and the judge stopped (ADR-0077).
+	Overrun    float64            `json:"overrun_dollars"`
+	CapDollars float64            `json:"cap_dollars"`
+	Committed  float64            `json:"ledger_committed_dollars"`
+	Skills     []judgeReportSkill `json:"skills"`
 }
 
 type judgeReportTokens struct {
@@ -192,7 +197,7 @@ func (s *judgeSession) writeReport(skills []judgedSkill) error {
 		return nil
 	}
 	l := s.judge.Ledger()
-	r := judgeReport{Model: l.Model, Effort: s.flags.effort, PromptSHA256: l.PromptSHA256, Prices: l.Prices, Requests: l.Requests, NotSent: l.Stopped,
+	r := judgeReport{Model: l.Model, Effort: s.flags.effort, MaxTokens: s.flags.maxTokens, MaxInput: s.flags.maxInput, Overrun: l.OverrunDollars, PromptSHA256: l.PromptSHA256, Prices: l.Prices, Requests: l.Requests, NotSent: l.Stopped,
 		Tokens:  judgeReportTokens{l.Tokens.Input, l.Tokens.CacheWrite, l.Tokens.CacheRead, l.Tokens.Output},
 		Dollars: l.Dollars, CapDollars: l.CapDollars, Committed: l.CommittedDollars, Skills: []judgeReportSkill{}}
 	for _, k := range skills {

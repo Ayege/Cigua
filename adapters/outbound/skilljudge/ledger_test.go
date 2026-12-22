@@ -216,7 +216,7 @@ func TestLedgerSettlementThatCannotBeWrittenKeepsTheReservation(t *testing.T) {
 	if strings.Contains(string(b), "settled") {
 		t.Errorf("nothing was written: %q", b)
 	}
-	if total, _ := l.total(); total != 500_000 {
+	if total, _, _ := l.total(); total != 500_000 {
 		t.Errorf("total = %d: the worst case stays counted", total)
 	}
 }
@@ -226,5 +226,43 @@ func TestRubricNamesNoBenchmarkArtefact(t *testing.T) {
 		if strings.Contains(strings.ToLower(Rubric()), strings.ToLower(bad)) {
 			t.Errorf("the rubric must judge behaviour only, and names %q", bad)
 		}
+	}
+}
+
+// An overrun is in the file, adds nothing twice to the sum, and stops every
+// process that shares the ledger.
+func TestOverrunStopsEveryLedgerThatSharesTheFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ledger")
+	a, err := NewLedger(1.00, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := NewLedger(1.00, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Reserve(1_000_000); err != nil {
+		t.Fatal(err)
+	}
+	if !a.Settle(1_000_000, 5_000_000, &Usage{Input: 1}) {
+		t.Fatal("a cost above the reservation is an overrun")
+	}
+	if sum, over, _ := a.total(); sum != 5_000_000 || over != 4_000_000 {
+		t.Errorf("sum %d overrun %d: the overrun line adds nothing to the sum", sum, over)
+	}
+	if err := b.Reserve(1); !errors.Is(err, ErrBudget) || !strings.Contains(err.Error(), "more than its reservation") {
+		t.Errorf("another process must stop: %v", err)
+	}
+	if err := a.Reserve(1); !errors.Is(err, ErrBudget) {
+		t.Errorf("and so must this one: %v", err)
+	}
+	if s := b.Snapshot(); s.OverrunDollars < 0.003 || s.CommittedDollars < 0.0049 {
+		t.Errorf("snapshot of the other: %+v", s)
+	}
+	// A reply without usage, or one at its reservation, is no overrun.
+	c, _ := NewLedger(1.00, "")
+	_ = c.Reserve(100)
+	if c.Settle(100, 100, nil) || c.Snapshot().OverrunDollars != 0 {
+		t.Error("a request with no answer stays at its reservation: no overrun")
 	}
 }

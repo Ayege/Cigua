@@ -125,7 +125,11 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 		}
 	}
 	if uc.Judging != nil && isPath {
-		run := uc.Judging.Run(ctx, t, rep.Findings, files)
+		judging := *uc.Judging
+		if judging.Catalog == nil {
+			judging.Catalog = uc.Catalog
+		}
+		run := judging.Run(ctx, t, rep.Findings, files)
 		rep.Judged = run.Judgments
 		for _, f := range run.Findings {
 			files = append(files, f.Resource.Location)

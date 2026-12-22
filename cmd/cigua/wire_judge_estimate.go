@@ -36,23 +36,37 @@ type estimateSkill struct {
 }
 
 type estimateReport struct {
-	Model        string          `json:"model"`
-	Prices       string          `json:"prices"`
-	MaxTokens    int             `json:"max_tokens"`
-	MaxInput     int             `json:"max_input_tokens"`
-	WorstDollars float64         `json:"worst_dollars"`
-	Skills       []estimateSkill `json:"skills"`
+	Model string `json:"model"`
+	// Effort and PromptSHA256 are the other settings that a run would use (a
+	// run's --judge-report holds the same), so that a frozen evaluation can
+	// check them before the first request.
+	Effort       string `json:"effort"`
+	PromptSHA256 string `json:"prompt_sha256"`
+	Prices       string `json:"prices"`
+	MaxTokens    int    `json:"max_tokens"`
+	MaxInput     int    `json:"max_input_tokens"`
+	// WorstDollars is every request at its bound and every reply at
+	// max_tokens, one attempt for each skill: what the run reserves at most.
+	// A request that gets no answer is counted at its worst case again for
+	// each attempt, so WorstDollarsWithRetries is that, times the attempts
+	// that a skill gets.
+	WorstDollars            float64         `json:"worst_dollars"`
+	AttemptsPerSkill        int             `json:"attempts_per_skill"`
+	WorstDollarsWithRetries float64         `json:"worst_dollars_with_retries"`
+	Skills                  []estimateSkill `json:"skills"`
 }
 
 // runJudgeEstimate plans what --judge would send for each skill under the
 // paths, with the planner the judge itself uses, and prices the worst case
-// with the price table the cap uses. It reads file names and sizes, never a
+// with the price table the cap uses and the size bound that the run reserves by
+// (domain.PromptTokenBound). It reads file names and sizes, never a
 // file's content, needs no credential and sends nothing.
 func runJudgeEstimate(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "skill judge-estimate")
 	var j judgeFlags
 	fs.StringVar(&j.model, "judge-model", skilljudge.DefaultModel, "judge model `ID`")
 	fs.StringVar(&j.prices, "judge-prices", "", "price table `FILE` (JSON) in place of the built-in Haiku 5.5 list prices")
+	fs.StringVar(&j.effort, "judge-effort", skilljudge.DefaultEffort, "judge effort `LEVEL` (recorded in the estimate; it does not change the size)")
 	fs.IntVar(&j.maxInput, "judge-max-input-tokens", app.DefaultJudgeInputTokens, "size limit `N` of one skill's request in estimated input tokens")
 	fs.IntVar(&j.maxTokens, "judge-max-tokens", skilljudge.DefaultMaxTokens, "max_tokens `N` of a reply")
 	format := fs.String("format", "table", "output `FORMAT`: table or json")
@@ -62,6 +76,10 @@ func runJudgeEstimate(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	if err := cli.CheckFormat(*format, []string{"table", formatJSON}); err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	if err := skilljudge.CheckEffort(j.effort); err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
@@ -81,10 +99,10 @@ func runJudgeEstimate(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	uc := &app.SkillJudging{Source: skillsource.Source{}, MaxInputTokens: j.maxInput}
-	rep := estimateReport{Model: j.model, Prices: prices.Source + ", read " + prices.Date, MaxTokens: j.maxTokens, MaxInput: j.maxInput, Skills: []estimateSkill{}}
+	rep := estimateReport{Model: j.model, Effort: j.effort, PromptSHA256: skilljudge.RubricSHA256(), Prices: prices.Source + ", read " + prices.Date, MaxTokens: j.maxTokens, MaxInput: j.maxInput, Skills: []estimateSkill{}}
 	var worst int64
 	for _, p := range paths {
-		ests, err := uc.Estimate(ctx, p, skilljudge.OverheadTokens())
+		ests, err := uc.Estimate(ctx, p, skilljudge.OverheadBytes())
 		if err != nil {
 			fmt.Fprintf(env.Err, "%s: %v\n", p, err)
 			return 2
@@ -101,6 +119,8 @@ func runJudgeEstimate(ctx context.Context, env *cli.Env, args []string) int {
 		}
 	}
 	rep.WorstDollars = skilljudge.Dollars(worst)
+	rep.AttemptsPerSkill = skilljudge.DefaultAttempts
+	rep.WorstDollarsWithRetries = skilljudge.Dollars(worst * skilljudge.DefaultAttempts)
 	if *format == formatJSON {
 		enc := json.NewEncoder(env.Out)
 		enc.SetIndent("", "  ")
@@ -127,5 +147,6 @@ func writeEstimate(env *cli.Env, rep estimateReport) {
 	}
 	fmt.Fprintf(env.Out, "LLM judge estimate (%s, no rule findings, no skip test): %d skills, %d would be judged in part, %d could not be sent at all\n", rep.Model, len(rep.Skills), inPart, tooLarge)
 	fmt.Fprintf(env.Out, "  prompt tokens, upper bound: %d; max_tokens per reply: %d; prices: %s\n", tokens, rep.MaxTokens, rep.Prices)
-	fmt.Fprintf(env.Out, "  worst case: $%.4f (every request at its bound, every reply at max_tokens, nothing cached)\n", rep.WorstDollars)
+	fmt.Fprintf(env.Out, "  worst case: $%.4f (every request at its bound, one token a byte of the text the model sees; every reply at max_tokens; nothing cached)\n", rep.WorstDollars)
+	fmt.Fprintf(env.Out, "  with retries: $%.4f (every skill's %d attempts get no answer, each counted at its worst case)\n", rep.WorstDollarsWithRetries, rep.AttemptsPerSkill)
 }

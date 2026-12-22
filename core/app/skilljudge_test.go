@@ -17,6 +17,9 @@ func judgeCatalog(t *testing.T) *domain.Catalog {
 	t.Helper()
 	c, err := domain.NewCatalog([]domain.CatalogEntry{
 		{ID: "CG-SC-006", Title: "Malicious or risky Agent Skill", Category: domain.CategorySupplyChain, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2002},
+		{ID: "CG-SC-005", Title: "Plaintext secret in agent or MCP configuration", Category: domain.CategorySupplyChain, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2002, HoldsSecret: true},
+		{ID: "CG-DLP-002", Title: "Secret or credential detected", Category: domain.CategorySensitiveData, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004, HoldsSecret: true},
+		{ID: "CG-POS-003", Title: "Plaintext secrets in AI workload configuration", Category: domain.CategoryPosture, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2003, HoldsSecret: true},
 		{ID: domain.DetectionJudgedMalicious, Title: "Skill rated malicious by an LLM judge", Category: domain.CategorySupplyChain, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2002},
 		{ID: domain.DetectionJudgedSuspicious, Title: "Skill rated suspicious by an LLM judge", Category: domain.CategorySupplyChain, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2002},
 		{ID: domain.DetectionNotJudged, Title: "Skill that the LLM judge did not rate in full", Category: domain.CategorySupplyChain, DefaultSeverity: domain.SeverityLow, OCSFClass: 2002},
@@ -504,5 +507,89 @@ func TestJudgeEstimateReportsAListingFailure(t *testing.T) {
 	j := &SkillJudging{Source: &fakes.SkillSource{Err: fmt.Errorf("denied")}}
 	if _, err := j.Estimate(context.Background(), "/work", 1500); err == nil {
 		t.Error("a listing failure must not read as an empty estimate")
+	}
+}
+
+// A file that the rules flag as holding a secret in plain text is never sent,
+// whatever its name, and is named with the reason (audit finding 2). The list
+// of such detections is the catalog's.
+func TestJudgeFileWithASecretFindingIsNeverSent(t *testing.T) {
+	files := []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "config/settings.json", Size: 80}, {Path: "Config/Other.JSON", Size: 80}, {Path: "notes.txt", Size: 30}, {Path: "scripts/run.sh", Size: 30}}
+	src := &fakes.SkillSource{List: []domain.SkillRef{skill("a", files...)}, Files: texts("a", "SKILL.md", "config/settings.json", "Config/Other.JSON", "notes.txt", "scripts/run.sh")}
+	judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	rules := map[string][]domain.Finding{"agent-config": {
+		ruleFinding("CG-SC-005", domain.SeverityHigh, "work/a/config/settings.json", "a token"),
+		ruleFinding("CG-POS-003", domain.SeverityHigh, "work/a/config/other.json", "a password on a case-insensitive disk"),
+		ruleFinding("CG-SC-006", domain.SeverityMedium, "work/a/notes.txt", "not a secret finding"),
+	}}
+	rep := judgeFixture{src: src, judge: judge}.scan(t, rules, 1)
+	req := judge.Calls[0]
+	sent := map[string]bool{}
+	for _, f := range req.Files {
+		sent[f.Path] = true
+	}
+	if sent["config/settings.json"] || sent["Config/Other.JSON"] || !sent["notes.txt"] || !sent["scripts/run.sh"] || !sent["SKILL.md"] {
+		t.Errorf("sent %v", sent)
+	}
+	for _, r := range src.Reads {
+		if strings.Contains(strings.ToLower(r), "config/") {
+			t.Errorf("a withheld file was read: %s", r)
+		}
+	}
+	why := map[string]string{}
+	for _, n := range req.NotSent {
+		why[n.Path] = n.Reason
+	}
+	if why["config/settings.json"] != domain.NotSentRuleSecret || why["Config/Other.JSON"] != domain.NotSentRuleSecret {
+		t.Errorf("not sent: %v", why)
+	}
+	if !rep.Judged[0].InPart() || !strings.Contains(strings.Join(msgs(rep.Findings), "|"), "config/settings.json") {
+		t.Errorf("the skill counts as judged in part, and says which file: %+v", rep.Findings)
+	}
+	// With no detection flagged in the catalog, nothing is withheld by it.
+	plain, err := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-SC-005", Title: "x", Category: domain.CategorySupplyChain, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2002}})
+	if err != nil || plain.HoldsSecret("CG-SC-005") {
+		t.Fatal("the list comes from the catalog entry")
+	}
+}
+
+// SKILL.md with a secret finding is not sent, and the skill is not rated.
+func TestJudgeSkillMDWithASecretFindingIsNotSentAndNotRated(t *testing.T) {
+	src := &fakes.SkillSource{List: []domain.SkillRef{skill("a")}, Files: texts("a", "SKILL.md", "scripts/run.sh")}
+	judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	rules := map[string][]domain.Finding{"agent-config": {ruleFinding("CG-SC-005", domain.SeverityHigh, "work/a/SKILL.md", "a token")}}
+	rep := judgeFixture{src: src, judge: judge}.scan(t, rules, 1)
+	if len(judge.Calls) != 0 || len(rep.Judged) != 1 || rep.Judged[0].Status != domain.JudgeUnread || !strings.Contains(rep.Judged[0].Detail, "SKILL.md") {
+		t.Errorf("calls %d, judged %+v", len(judge.Calls), rep.Judged)
+	}
+	for _, r := range src.Reads {
+		if strings.HasSuffix(r, "SKILL.md") {
+			t.Errorf("SKILL.md was read to be sent: %s", r)
+		}
+	}
+}
+
+// A secret finding located at a folder holds back every file under it, and
+// one located at the skill's own folder holds back the skill. A name that is
+// a prefix of another's, a link or a different skill is not caught by it.
+func TestJudgeSecretFindingAtAFolderHoldsBackTheFilesUnderIt(t *testing.T) {
+	files := []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "conf/a.json", Size: 10}, {Path: "conf/sub/b.json", Size: 10}, {Path: "conf2/c.json", Size: 10}, {Path: "conf.json", Size: 10}}
+	src := &fakes.SkillSource{List: []domain.SkillRef{skill("a", files...)}, Files: texts("a", "SKILL.md", "conf/a.json", "conf/sub/b.json", "conf2/c.json", "conf.json")}
+	judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	rules := map[string][]domain.Finding{"agent-config": {ruleFinding("CG-POS-003", domain.SeverityHigh, "work/a/conf", "a password somewhere in conf"), ruleFinding("CG-SC-005", domain.SeverityHigh, "work/a/../a/conf.json/", "dots and a slash")}}
+	judgeFixture{src: src, judge: judge}.scan(t, rules, 1)
+	sent := map[string]bool{}
+	for _, f := range judge.Calls[0].Files {
+		sent[f.Path] = true
+	}
+	if sent["conf/a.json"] || sent["conf/sub/b.json"] || sent["conf.json"] || !sent["conf2/c.json"] || !sent["SKILL.md"] {
+		t.Errorf("sent %v: conf2 only shares a prefix with conf", sent)
+	}
+	// At the skill's own folder: nothing is sent, the skill is not judged.
+	src = &fakes.SkillSource{List: []domain.SkillRef{skill("a")}, Files: texts("a", "SKILL.md", "scripts/run.sh")}
+	judge = &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	rep := judgeFixture{src: src, judge: judge}.scan(t, map[string][]domain.Finding{"agent-config": {ruleFinding("CG-DLP-002", domain.SeverityHigh, "work/a", "a token")}}, 1)
+	if len(judge.Calls) != 0 || len(src.Reads) != 0 || rep.Judged[0].Status != domain.JudgeUnread {
+		t.Errorf("calls %d reads %v judged %+v", len(judge.Calls), src.Reads, rep.Judged)
 	}
 }

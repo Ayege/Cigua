@@ -200,8 +200,8 @@ type SkillJudge interface {
 	Judge(ctx context.Context, r JudgeRequest) (JudgeResult, error)
 	// Ledger says what the judge has spent so far.
 	Ledger() domain.JudgeLedger
-	// Overhead bounds the tokens of a request that no file or finding
-	// takes: the system prompt, the schema and the wrapper.
+	// Overhead is the size in bytes of the text that every request holds
+	// besides the user message: the system prompt and the schema.
 	Overhead() int
 }
 

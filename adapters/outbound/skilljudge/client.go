@@ -55,15 +55,20 @@ const (
 	DefaultAttempts = 4
 	// DefaultTimeout is how long one request may take.
 	DefaultTimeout = 180 * time.Second
-	// wrapperTokens bounds what the request's fixed text takes beyond the
-	// rubric and the schema.
-	wrapperTokens = 1500
 
 	maxReasonsAccepted = 20
 	maxFilesAccepted   = 50
 )
 
 var efforts = []string{"low", "medium", "high", "xhigh", "max"}
+
+// CheckEffort says whether an effort level is one the API takes.
+func CheckEffort(e string) error {
+	if !slices.Contains(efforts, e) {
+		return fmt.Errorf("effort %q is not one of %s", e, strings.Join(efforts, ", "))
+	}
+	return nil
+}
 
 // Config is a judge's settings.
 type Config struct {
@@ -119,8 +124,8 @@ func New(cfg Config) (*Judge, error) {
 		cfg.Timeout = DefaultTimeout
 	}
 	switch {
-	case !slices.Contains(efforts, cfg.Effort):
-		return nil, fmt.Errorf("effort %q is not one of %s", cfg.Effort, strings.Join(efforts, ", "))
+	case CheckEffort(cfg.Effort) != nil:
+		return nil, CheckEffort(cfg.Effort)
 	case cfg.MaxTokens < 1024 || cfg.MaxTokens > 32_000:
 		return nil, fmt.Errorf("max tokens %d is not between 1024 and 32000: thinking and the answer must fit", cfg.MaxTokens)
 	case cfg.Attempts < 1 || cfg.Attempts > 10:
@@ -181,13 +186,20 @@ func checkBase(base string) error {
 }
 
 // Overhead implements ports.SkillJudge.
-func (j *Judge) Overhead() int { return OverheadTokens() }
+func (j *Judge) Overhead() int { return OverheadBytes() }
 
-// OverheadTokens bounds the tokens of what every request holds besides the
-// skill: the rubric, the answer schema and the wrapper text. An estimate
-// needs it without a credential, so it is not a method.
-func OverheadTokens() int {
-	return domain.TokenBound(int64(len(rubric)+len(schema))) + wrapperTokens
+// OverheadBytes is the size of the text that every request holds besides the
+// user message: the rubric and the answer schema. An estimate needs it
+// without a credential, so it is not a method.
+func OverheadBytes() int { return len(rubric) + len(schema) }
+
+// worstFor is the most that a request with this user message can cost before
+// its usage is known: the text the model sees, at one token a byte, plus a
+// margin (domain.PromptTokenBound), at the dearest input rate and with
+// max_tokens of output, at the long-prompt table when that bound can pass the
+// line. It reads the text, not the JSON body, so that escaping adds nothing.
+func (j *Judge) worstFor(user string) int64 {
+	return j.cfg.Prices.Worst(domain.PromptTokenBound(int64(OverheadBytes()+len(user))), int64(j.cfg.MaxTokens))
 }
 
 // Ledger implements ports.SkillJudge.
@@ -261,7 +273,7 @@ func (j *Judge) Judge(ctx context.Context, r ports.JudgeRequest) (ports.JudgeRes
 	if err != nil {
 		return failed(domain.JudgeInvalid, err.Error()), nil
 	}
-	worst := j.cfg.Prices.Worst(int64(domain.TokenBound(int64(len(body)))), int64(j.cfg.MaxTokens))
+	worst := j.worstFor(user)
 	var last ports.JudgeResult
 	for attempt := 1; attempt <= j.cfg.Attempts; attempt++ {
 		if err := j.cfg.Ledger.Reserve(worst); err != nil {
@@ -404,7 +416,10 @@ func (j *Judge) answer(raw []byte, worst int64) ports.JudgeResult {
 		return failed(domain.JudgeInvalid, "the reply is not a Messages API answer")
 	}
 	u := Usage{Input: rp.Usage.Input, CacheWrite: rp.Usage.CacheWrite, CacheRead: rp.Usage.CacheRead, Output: rp.Usage.Output}
-	j.cfg.Ledger.Settle(worst, j.cfg.Prices.Cost(u), &u)
+	if j.cfg.Ledger.Settle(worst, j.cfg.Prices.Cost(u), &u) {
+		// The bound of the request's size did not hold: no later request.
+		j.halt(domain.JudgeBudget, "a request cost more than its reservation, so the size bound did not hold; no later request is sent")
+	}
 	switch rp.StopReason {
 	case "end_turn", "stop_sequence":
 	case "refusal":

@@ -29,6 +29,8 @@ model belong here, not `.dat` or `.json`.
 (CG-POS-012/013, [ADR-0011](../docs/adr/0011-threat-intel-feed.md)): add one
 line to track a new framework or MCP SDK.
 
+`holds_secret: true` (optional) marks a detection that says a file holds a plaintext secret (`CG-DLP-002`, `CG-SC-005`, `CG-POS-003`): the skill judge never sends a file with such a finding to a model (ADR-0077), and takes the list from here.
+
 `CG-SC-012` and `CG-SC-013` are the findings of the opt-in LLM judge of the
 skill check (a skill rated malicious or suspicious; ADR-0077), and `CG-SC-014`
 says a skill was not judged, or judged in part. They are in the catalog like
