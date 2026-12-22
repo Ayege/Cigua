@@ -4872,6 +4872,20 @@ class TorchScriptTypeTagTest(unittest.TestCase):
         for call in calls[:5]:  # and the ones that reach the call as a REDUCE of two values are reported
             self.assertTrue(self.loud(b"\x80\x02" + call + b"."), call)
 
+    def test_a_value_that_is_the_result_of_a_call_is_not_one_the_pickle_built(self):
+        # torch.jit.save tags a list or a dict that the pickle itself fills; the result of a call is another object, which
+        # the tag would hand the text to, so the call is reported as a call with text
+        t = text_op("List[str]")
+        for made in (RUNNER + b")R",                                                   # a class of an unknown package
+                     ref("collections", "OrderedDict") + b")R",                        # a class of the safe list
+                     ref("torch.jit._pickle", "build_intlist") + b"](K\x01K\x02e\x85R",  # a helper TorchScript itself writes
+                     ref("builtins", "list") + b")R"):
+            with self.subTest(made):
+                data = b"\x80\x02" + TAG.encode() + made + t + b"\x86R."
+                self.assertTrue(self.loud(data), made)
+                self.assertEqual(self.loud(b"\x80\x02" + made + b"0" + TAG.encode() + b"]" + t + b"\x86R."),
+                                 self.loud(b"\x80\x02" + made + b"0."))  # the same call beside a good tag changes nothing
+
     def test_a_good_call_does_not_vouch_for_a_bad_one(self):
         good = TAG.encode() + b"]" + text_op("List[str]") + b"\x86R"
         bad = TAG.encode() + b"]" + text_op("echo harmless marker") + b"\x86R"

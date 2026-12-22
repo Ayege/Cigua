@@ -49,6 +49,16 @@ archives and none flagged the Wilson upper limit is 8.8%, with 20 it is 16.1%, w
 this is all the count can show. Round 4 found 20 TorchScript archives in all, drawn from the first 10,000 models with
 the tag `torchscript` and all now seen, so fewer than 40 fresh ones are to be expected; the list is not widened.
 
+*Amended on 2026-12-22, before any file of this round was fetched.* The frozen scanner accepts the call only in the
+three members named above, at the top of a directory that holds the archive's code, and only when the archive holds
+that name once. A type tag in any other member of a TorchScript archive (the `bytecode.pkl` of a lite-interpreter
+archive, a pickle under `extra/`, a `data.pkl` in another folder or held twice) stays a call with text and is reported.
+Such a file is **cause (a2)**, counted and listed apart from (a) with the member's name: it does not fail the fix, whose
+rule names the three members, and it is not counted as held either. A safe file flagged only for (a2) is a false alarm
+in its stratum's rate; the report says how many there are, and reads in torch's source whether its loaders read that
+member with their own unpickler. If one does, that is a proposed row for the next round; if none does, the finding is
+kept.
+
 **B686, cause (b): a class of scikit-learn or Keras that is not on the safe list.** The finding is an import of a name in
 `sklearn.*`, `keras.*` or `tensorflow.python.keras.*` (also `tf_keras.*`, which the list does not cover and which is
 reported apart) that the scanner calls unknown. The list covers scikit-learn 1.3.2 to 1.10.0 and Keras 3.5.0 to 3.16.0
