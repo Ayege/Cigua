@@ -42,7 +42,7 @@
 </section>
 <section class="grid2">
   <div class="card"><h2>Quarantines</h2>
-    {{if $d.Quarantines}}<ul class="plain">{{range $d.Quarantines}}<li><code>{{.Agent}}</code> <span class="bad">quarantined</span> {{if not .Since.IsZero}}{{template "ago" .Since}}{{end}}{{if .By}} by {{.By}}{{end}}<div class="small muted">{{.Reason}}</div></li>{{end}}</ul>
+    {{if $d.Quarantines}}<ul class="plain">{{range $d.Quarantines}}<li>{{if .HoldsAll}}<strong>Every agent</strong> <span class="bad">held</span>{{else}}<code>{{.Agent}}</code> <span class="bad">quarantined</span>{{end}} {{if not .Since.IsZero}}{{template "ago" .Since}}{{end}}{{if .By}} by {{.By}}{{end}}<div class="small muted">{{.Reason}}</div></li>{{end}}</ul>
     {{else}}<p class="empty">None of these agents is quarantined.</p>{{end}}
     <p class="foot small"><a href="/quarantines">Kill switch →</a></p></div>
   <div class="card"><h2>Live grants</h2>

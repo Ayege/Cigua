@@ -151,9 +151,9 @@ func (v SupplyView) Tables() []ExportTable {
 	for _, d := range v.Trust {
 		trust.Rows = append(trust.Rows, []string{d.Name, d.Digest, string(d.State), d.Reason, d.Actor, cellTime(d.Time)})
 	}
-	pol := ExportTable{Name: "admission-policies", Header: cols("name namespace images require_signature attestations mode")}
+	pol := ExportTable{Name: "admission-policies", Header: cols("name namespace images require_signature attestations mode enforced enforcement_reason enforcement_message")}
 	for _, p := range v.Policies {
-		pol.Rows = append(pol.Rows, []string{p.Name, p.Namespace, cellList(p.Spec.ImageReferences), cellBool(p.Spec.RequireSignature), cellList(p.Spec.RequiredAttestations), p.Spec.Mode})
+		pol.Rows = append(pol.Rows, []string{p.Name, p.Namespace, cellList(p.Spec.ImageReferences), cellBool(p.Spec.RequireSignature), cellList(p.Spec.RequiredAttestations), p.Spec.Mode, p.State, p.Reason, p.Message})
 	}
 	return []ExportTable{named("artifacts", assetRows(v.Artifacts)), trust, named("malicious", assetRows(v.Malicious)), pol, named("checks", resultRows(v.AdmissionRows))}
 }

@@ -1016,6 +1016,8 @@ web console: approvals, alerts, findings, activity, tool calls, agents, routes, 
 | `-intel DIR` | `"<user cache dir>/cigua/intel"` | DIR: the threat-intel cache (cigua intel sync); used when it exists or is given |
 | `-inventory PATH` |  | PATH: local mode: inventory this source tree and run the posture rules on it, like cigua posture (repeatable; rescanned every 5 minutes) |
 | `-listen ADDR` | `"127.0.0.1:8090"` | listen ADDR (loopback only unless --identity-header is set) |
+| `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE with the ids each plugin covers |
+| `-plugins FILE` |  | deployed plugins FILE (detectors, scanners, extractors) the guards run, so coverage rates the detectors that run: a plugin is rated as configured only, as `cigua coverage` rates one it was not asked to probe (default: plugins.yaml in the working directory, else the built-in reference scanners) |
 | `-policy-namespaces NAMESPACES` | `"cigua-system"` | cluster mode: comma-separated NAMESPACES whose SecurityProfiles, AgentPolicies, GatewayPolicies and AgentQuarantines count, as the operator's -policy-namespaces (ADR-0047); objects elsewhere are not shown |
 | `-prometheus URL` |  | Prometheus base URL for guard metrics |
 | `-scan-api URL` |  | cigua-guard Scan API URL for approvals; the approver key is read from CIGUA\_CONSOLE\_APPROVER\_KEY |

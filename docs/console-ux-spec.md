@@ -577,6 +577,15 @@ resources)."); grants in local mode ("Grants are listed in cluster mode
 memory only."); empty ("No agent is quarantined." / "No live grants.");
 errors per section ("Quarantines: MESSAGE", "Grants: MESSAGE").
 
+The hold of a guard that has not read its quarantine store (the entry for
+agent `*` with source `guard`, `domain.Quarantine.HoldsAll`) opens the
+page as an alert, whatever the filter: "**Every agent is held.** A guard
+has not read the quarantine store yet, so it blocks all agent traffic
+until it can." Its table row reads "Every agent held"; the overview's
+Needs attention says "Every agent is held" apart from the quarantined
+agents, and each agent's page lists it. It is shown with `--scan-api`;
+AgentQuarantine resources alone do not carry it.
+
 Edge cases: a quarantine with no "Until" reads "until lifted"; a grant
 without a call limit reads "no limit"; expired grants are not listed.
 
@@ -670,7 +679,7 @@ inventory is rescanned at most every 5 minutes.
 | | |
 |---|---|
 | **Goal** | See what enters the AI systems and whether it is checked |
-| **Layout** | KPI row whose tiles jump to their section (Malicious packages first). Filter bar (search over every section; trust state). Cards in order: Malicious packages in inventory; Admission policies (Policy, Covers, Signature, Attestations, Mode); Skill and MCP server trust (State, Name, Digest, Reason, By; revoked first); AI artifacts in inventory (Kind, Name, Digest, Location, Source; "not pinned" pill); Supply-chain checks |
+| **Layout** | KPI row whose tiles jump to their section (Malicious packages first). Filter bar (search over every section; trust state). Cards in order: Malicious packages in inventory; Admission policies (Policy, Covers, Signature, Attestations, Enforcement: `enforced` only for an Enforce policy whose Ready condition is True with reason `KyvernoReady` for its current spec; `audit` for such a policy in Audit mode, which admits what fails it; `not enforced` with the reason and the spec's mode otherwise, including no status yet, a status for an older spec and Ready for another reason; `not checked` for policy files in local mode); Skill and MCP server trust (State, Name, Digest, Reason, By; revoked first); AI artifacts in inventory (Kind, Name, Digest, Location, Source; "not pinned" pill); Supply-chain checks |
 
 Empty copy per card: "No inventoried package matches a malicious-package
 advisory." / "Connect threat intel (`cigua intel sync`, then `--intel DIR`)
@@ -738,7 +747,7 @@ Probe prompts are never shown or exported.
 |---|---|
 | **Goal** | Know, per detection id, whether quality is proven |
 | **Layout** | Status counts as filter links (meets target, below target, not measured, deterministic). Filter bar. Table: Id, Detection, Severity, Status, Detector · suite, F1, Recall, FPR |
-| **Lead** | "Every catalog id, rated from the best Cigua Bench scorecard against the quality target of its category in `catalog/targets.yaml` (prompt injection: F1 ≥ 90% and false-positive rate ≤ 1%). Open an id to see its target and why it has its status. An id without a scorecard is not measured, never covered (ADR-0018)." |
+| **Lead** | "Every catalog id, rated as `cigua coverage` rates it: on the detectors that run, with the Bench scorecard of the version that runs, against the quality target of its category in `catalog/targets.yaml` (prompt injection: F1 ≥ 90% and false-positive rate ≤ 1%). Open an id to see its target and why it has its status. An id no running detector has a scorecard for is not measured, never covered (ADR-0018)." |
 
 Status vocabulary (fixed): **meets target** (✓, success), **below target**
 (▲, warning), **not measured** (–, neutral, never green), **deterministic**
@@ -757,10 +766,10 @@ The summary says why the id has its status, under the status line:
 |---|---|
 | target | The quality target of the id's category, from `catalog/targets.yaml` (the targets `cigua coverage` and Bench use): "recall ≥ 95%, false-positive rate ≤ 2% for sensitive_data". Absent for a deterministic id |
 | why, meets target | "Meets its target with DETECTOR@VERSION on SUITE: F1 x, recall y, false-positive rate z." |
-| why, below target | "Below its target with its best scorecard, DETECTOR@VERSION on SUITE: recall 90% (target ≥ 95%)." Each missed metric with its value and target. When another scorecard meets the target: "D on S meets the target; the status uses the scorecard with the highest F1." |
-| why, not measured | Scorecards without an attack sample for the id: "Scored by D on S, but no suite has an attack sample labeled ID, so recall and F1 are undefined. Add labeled samples to a suite and run `cigua bench run`." No scorecard: "No Bench scorecard scores this id, so it is not counted as covered until one does (`cigua bench run`)." Then "Reported by plugin P; no scorecard measures it for this id yet." when a plugin reports it |
+| why, below target | "Below its target with its best scorecard, DETECTOR@VERSION on SUITE: recall 90% (target ≥ 95%)." Each missed metric with its value and target. When another scorecard meets the target: "D on S meets the target; the status takes the weaker scorecard of the version that runs, as `cigua coverage` does." When the numbers meet the target (a scorecard of another version, a direction no detector handles): "Below its target with D on S: REASON." |
+| why, not measured | First the coverage reason when there is one: "Not measured for what runs: plugin not verified to answer." (a detector nothing runs, a plugin not known to answer, a direction no detector handles, a coverage input the console could not read). Scorecards without an attack sample for the id: "Scored by D on S, but no suite has an attack sample labeled ID, so recall and F1 are undefined. Add labeled samples to a suite and run `cigua bench run`." No scorecard at all: "No Bench scorecard scores this id, so it is not counted as covered until one does (`cigua bench run`)." Then "Reported by plugin P; no scorecard measures it for this id yet." when a plugin reports it |
 | why, internal only | "Measured only on suites Cigua wrote itself (seed); no external suite measures this id yet." (`internalSuites` in `catalog/targets.yaml`) |
-| why, deterministic | "Decided by a rule, not a guess: an AgentPolicy authorizes every tool call, so no detector score is needed." |
+| why, deterministic | "Decided by a rule, not a guess (CONTROL), so no detector score is needed.", with the control `cigua coverage` names ("policy (AgentPolicy)", "admission (signature verification)", ...) |
 
 In Measurements, an internal suite carries a muted "internal" mark; Target
 is "meets", "below" with the missed metrics under it, or "not measured"

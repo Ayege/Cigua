@@ -71,6 +71,13 @@ type (
 		RequireSignature bool     `json:"requireSignature"`
 		Attestations     []string `json:"attestations,omitempty"`
 		Mode             string   `json:"mode,omitempty"`
+		// Enforced is false for a policy that nothing enforces:
+		// EnforcementState says why in words, Reason is the Ready
+		// condition's reason (KyvernoNotInstalled).
+		Enforced           bool   `json:"enforced"`
+		EnforcementState   string `json:"enforcementState"`
+		EnforcementReason  string `json:"enforcementReason,omitempty"`
+		EnforcementMessage string `json:"enforcementMessage,omitempty"`
 	}
 	trustOut struct {
 		Name   string `json:"name"`
@@ -130,7 +137,8 @@ func (s *Server) supplyJSON(r *http.Request, snap *Snapshot) any {
 		IntelConfigured: v.IntelOK, IntelSynced: jsonTime(v.IntelSynced)}
 	for _, p := range v.Policies {
 		out.Policies = append(out.Policies, policyOut{Name: p.Name, Namespace: p.Namespace, Images: p.Spec.ImageReferences,
-			RequireSignature: p.Spec.RequireSignature, Attestations: p.Spec.RequiredAttestations, Mode: p.Spec.Mode})
+			RequireSignature: p.Spec.RequireSignature, Attestations: p.Spec.RequiredAttestations, Mode: p.Spec.Mode,
+			Enforced: p.Enforced, EnforcementState: p.State, EnforcementReason: p.Reason, EnforcementMessage: p.Message})
 	}
 	for _, t := range v.Trust {
 		out.Trust = append(out.Trust, trustOut{Name: t.Name, Digest: t.Digest, State: string(t.State), Reason: t.Reason, Actor: t.Actor, Time: jsonTime(t.Time)})

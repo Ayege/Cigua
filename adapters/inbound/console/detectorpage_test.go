@@ -45,7 +45,7 @@ func TestCoverageRatesEachIDAgainstItsCategory(t *testing.T) {
 	for _, r := range BuildCoverage(catalog.Default(), targetSnap()).Rows {
 		rows[r.ID] = r
 	}
-	for id, want := range map[string]string{"CG-DLP-001": StatusBelow, "CG-TOX-001": StatusMeets, "CG-DLP-002": StatusUnmeasured, "CG-PI-001": StatusBelow} {
+	for id, want := range map[string]string{"CG-DLP-001": StatusBelow, "CG-TOX-001": StatusMeets, "CG-DLP-002": StatusBelow, "CG-PI-001": StatusBelow} {
 		if rows[id].Status != want {
 			t.Errorf("%s: %q, want %q", id, rows[id].Status, want)
 		}
@@ -73,10 +73,10 @@ func TestDetectorPageSaysWhy(t *testing.T) {
 				"Measured only on suites Cigua wrote itself (seed); no external suite measures this id yet."}},
 		{id: "CG-PI-001", target: "F1 ≥ 90%, false-positive rate ≤ 1%",
 			why: []string{"Below its target with its best scorecard, ml@2 on pi-a: false-positive rate 3% (target ≤ 1%).",
-				"ml@2 on pi-b meets the target; the status uses the scorecard with the highest F1."}},
+				"ml@2 on pi-b meets the target; the status takes the weaker scorecard of the version that runs, as `cigua coverage` does."}},
 		{id: "CG-DLP-002", why: []string{"Scored by dlp@1 on external-dlp, but no suite has an attack sample labeled CG-DLP-002, so recall and F1 are undefined. " +
 			"Add labeled samples to a suite and run `cigua bench run`."}},
-		{id: "CG-SPL-001", why: []string{"No Bench scorecard scores this id, so it is not counted as covered until one does (`cigua bench run`).",
+		{id: "CG-SPL-001", why: []string{"Not measured for what runs: no detector or scanner for this id.", "No Bench scorecard scores this id, so it is not counted as covered until one does (`cigua bench run`).",
 			"Reported by plugin leak-plugin; no scorecard measures it for this id yet."}},
 	} {
 		d, ok := BuildDetectorDetail(cat, nil, snap, tc.id)

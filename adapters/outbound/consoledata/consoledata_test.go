@@ -319,3 +319,59 @@ func TestAuditWithoutKeysVerifiesTheChain(t *testing.T) {
 		t.Fatalf("a modified entry must fail verification: %v %+v", err, l.Problems)
 	}
 }
+
+// fakeInputs records the bundle it is asked to rate and answers with one
+// detector source.
+type fakeInputs struct {
+	got *v1alpha1.Bundle
+	err error
+}
+
+func (f *fakeInputs) Inputs(_ context.Context, b *v1alpha1.Bundle) (app.CoverageInput, app.ProtectionConfig, error) {
+	f.got = b
+	return app.CoverageInput{Sources: []app.CoverageSource{{Name: "ml", IDs: []domain.DetectionID{"CG-PI-001"}}}}, app.ProtectionConfig{}, f.err
+}
+
+// The console rates coverage on what the operator rates: in a cluster, only
+// the ScanPolicies that are Ready count; in local mode, the files do.
+func TestCoverageInputsFollowTheOperator(t *testing.T) {
+	ready := metav1.Condition{Type: "Ready", Status: metav1.ConditionTrue, Reason: "KyvernoReady", ObservedGeneration: 2}
+	notReady := metav1.Condition{Type: "Ready", Status: metav1.ConditionFalse, Reason: "KyvernoNotInstalled", ObservedGeneration: 2}
+	rendered := metav1.Condition{Type: "Ready", Status: metav1.ConditionTrue, Reason: "Rendered", ObservedGeneration: 2}
+	sp := func(name string, gen int64, conds ...metav1.Condition) *v1alpha1.ScanPolicy {
+		return &v1alpha1.ScanPolicy{ObjectMeta: metav1.ObjectMeta{Name: name, Generation: gen}, Status: v1alpha1.ScanPolicyStatus{Conditions: conds}}
+	}
+	c := fake.NewClientBuilder().WithScheme(clusterScheme()).WithObjects(
+		sp("live", 2, ready),
+		sp("no-kyverno", 2, notReady),
+		sp("fresh", 2),
+		sp("edited", 3, ready),          // the status is for the spec before the edit
+		sp("old-operator", 2, rendered), // Ready without the Kyverno check
+		&v1alpha1.AgentPolicy{ObjectMeta: metav1.ObjectMeta{Name: "p", Namespace: "ai"}, Spec: v1alpha1.AgentPolicySpec{Agents: []string{"spiffe://x/*"}}},
+	).Build()
+	f := &fakeInputs{}
+	snap := (&Source{Cluster: c, PolicyNamespaces: []string{"ai"}, Coverage: f}).Snapshot(context.Background(), console.NeedAll)
+	if snap.Coverage == nil || len(snap.Coverage.Sources) != 1 {
+		t.Fatalf("coverage input: %+v (warnings %v)", snap.Coverage, snap.Warnings)
+	}
+	if len(f.got.ScanPolicies) != 1 || f.got.ScanPolicies[0].Name != "live" || len(f.got.AgentPolicies) != 1 {
+		t.Fatalf("a ScanPolicy nothing enforces is no control: %+v", f.got.ScanPolicies)
+	}
+
+	f = &fakeInputs{}
+	local := (&Source{ConfigDir: "../../../examples/guard/config", Coverage: f}).Snapshot(context.Background(), console.NeedConfig)
+	if local.Coverage == nil || len(f.got.Profiles) == 0 || len(f.got.Profiles) != len(local.Profiles) {
+		t.Fatalf("local profiles reach the rating: %+v", f.got)
+	}
+	// A page that reads neither configuration nor scorecards does not ask.
+	f = &fakeInputs{}
+	if got := (&Source{ConfigDir: "../../../examples/guard/config", Coverage: f}).Snapshot(context.Background(), console.NeedMetrics); got.Coverage != nil || f.got != nil {
+		t.Fatal("coverage asked for by a page that does not rate")
+	}
+	// A failure is a warning, and the console rates no id as covered.
+	f = &fakeInputs{err: errors.New("plugins file unreadable")}
+	bad := (&Source{ConfigDir: "../../../examples/guard/config", Coverage: f}).Snapshot(context.Background(), console.NeedConfig)
+	if bad.Coverage != nil || bad.CoverageError != "plugins file unreadable" || !strings.Contains(strings.Join(bad.Warnings, " "), "coverage: plugins file unreadable") {
+		t.Fatalf("failure: %q %+v", bad.CoverageError, bad.Warnings)
+	}
+}
