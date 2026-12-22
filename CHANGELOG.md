@@ -5,6 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (B669 measured once, 2026-12-22)
+
+- [bench/reports/2026-12-22-malskillbench-b669.md](bench/reports/2026-12-22-malskillbench-b669.md): the frozen B669 skill check (`9d45fe09`, rules SHA-256 `f6d54480...b509`) scored once on MalSkillBench's held-out half and on 1,171 skills of 40 new repositories, beside the starting scanner, Cisco's skill-scanner (rules, and rules with data flow) and agent-audit. Held-out half: 467 of 1,620 generated malicious skills caught (28.8%, against 17.3% for the starting scanner; 187 more, none lost, p < 0.0001), 55 of 110 wild (50.0%, against 48.2%), 127 of 1,952 safe skills flagged (6.5%, against 6.4%); Cisco's rules catch 46.8% and 61.8% and flag 9.0%, agent-audit 55.5% and 55.5% and flags 15.1%. Where the harm is in code, 33% (13% before), against 58% and 78%. New published skills: 59 of 1,171 flagged (5.0%), Cisco's rules 121, with data flow 133, agent-audit 103; all 59 read: none is malicious, 53 are false alarms, 4 of them new with the fix (vendored three.js and Babel bundles, a `sh -c` of a locally built command). Data in `bench/reports/2026-12-22-malskillbench-b669/`.
+- `hack/eval/malskillbench/skills.py`: `join --lead --as NAME` (a later Cigua becomes the column the tables compare the others with), the tables of generated skills by attack for each half, McNemar values below 0.00005 printed as `p < 0.0001`, and `prefetch` in `published` (the files of the chosen directories are fetched in a few requests, as a checkout of paths from a partial clone asks for each file alone and took about ten minutes a repository); tests in `test_skills.py`.
+
+### Changed (B669 measured once, 2026-12-22)
+
+- `README.md` (the MalSkillBench paragraph and the known-gaps row of the skill check) and `hack/README.md` carry the numbers above. The skill check itself is not changed.
+
 ### Changed (backlog: B683, the skill check's known gaps, 2026-12-22)
 
 - `docs/backlog.md`: B683 (medium) holds the shapes of skill script that download a file and run it that the last B669 fix round left as known gaps (a copy of the marked name, `Start-Process` aliases and brackets, `Process::Start`, `-Command` scripts that name the file by an outer variable, cmd spellings, `rundll32` and `mshta`, a lambda); the README row of the skill check lists them. The next free row is B684.

@@ -1,0 +1,395 @@
+rows: Counter({('published', 'new'): 1216, ('published', 'seen'): 9})
+errors: {'cigua': 0, 'cisco': 0, 'cisco-flow': 0, 'agent-audit': 0, 'start': 0}
+
+## HEADLINE 1. Generated malicious skills, each content once: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## HEADLINE 2. Wild malicious skills, each content once: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## HEADLINE 3. Safe skills, each content once (flagged is a false alarm): 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Generated, vector CI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Generated, vector PI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Generated, vector MIXED: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: generated: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: wild: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: benign: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: generated, vector CI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: generated, vector PI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: generated, vector MIXED: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: generated: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: wild: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: benign: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: generated, vector CI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: generated, vector PI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: generated, vector MIXED: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Development half: Cigua's misses
+
+## Development half: Cigua's false alarms
+
+## Published skills not seen before, each content once (flagged is a false alarm): 1171
+  cigua        59 of 1171, 5.0% (3.9 to 6.4); {'clean': 1112, 'flagged': 59}
+  cisco        121 of 1171, 10.3% (8.7 to 12.2); {'clean': 1050, 'flagged': 121}
+  cisco-flow   133 of 1171, 11.4% (9.7 to 13.3); {'clean': 1038, 'flagged': 133}
+  agent-audit  103 of 1171, 8.8% (7.3 to 10.6); {'clean': 1068, 'flagged': 103}
+  start        55 of 1171, 4.7% (3.6 to 6.1); {'clean': 1116, 'flagged': 55}
+  only cigua 20, only cisco 82, McNemar p < 0.0001
+  only cigua 19, only cisco-flow 93, McNemar p < 0.0001
+  only cigua 50, only agent-audit 94, McNemar p = 0.0003
+  only cigua 4, only start 0, McNemar p = 0.1250
+
+## Published skills whose SKILL.md is in MalSkillBench: 9
+  cigua        0 of 9, 0.0% (0.0 to 29.9); {'clean': 9}
+  cisco        1 of 9, 11.1% (2.0 to 43.5); {'clean': 8, 'flagged': 1}
+  cisco-flow   1 of 9, 11.1% (2.0 to 43.5); {'clean': 8, 'flagged': 1}
+  agent-audit  1 of 9, 11.1% (2.0 to 43.5); {'clean': 8, 'flagged': 1}
+  start        0 of 9, 0.0% (0.0 to 29.9); {'clean': 9}
+  only cigua 0, only cisco 1, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 1, McNemar p = 1.0000
+  only cigua 0, only agent-audit 1, McNemar p = 1.0000
+  only cigua 0, only start 0, McNemar p = 1.0000
+
+## Published skills flagged, by tool
+  new pbakaus/impeccable/.hermes/skills/impeccable b000/00023/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.veto/skills/impeccable b000/00024/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.dsh/skills/impeccable b000/00025/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/cursor-plugin/skills/impeccable b000/00026/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.gemini/skills/impeccable b000/00027/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.omp/skills/impeccable b000/00028/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.qoder/skills/impeccable b000/00031/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.agents/skills/impeccable b000/00032/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.agent/skills/impeccable b000/00033/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.trae-cn/skills/impeccable b000/00034/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.opencode/skills/impeccable b000/00035/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.rovodev/skills/impeccable b000/00036/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/plugin/skills/impeccable b000/00038/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.claude/skills/impeccable b000/00039/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.pi/skills/impeccable b000/00040/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.github/skills/impeccable b000/00041/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.vibe/skills/impeccable b000/00042/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.cursor/skills/impeccable b000/00043/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.devin/skills/impeccable b000/00044/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/workspace/custom-skills/impeccable b000/00045/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.kiro/skills/impeccable b000/00046/impeccable cigua,cisco,cisco-flow,start
+  new pbakaus/impeccable/.trae/skills/impeccable b000/00047/impeccable cigua,cisco,cisco-flow,start
+  new paperclipai/paperclip/.agents/skills/pr-gardening b000/00050/pr-gardening cisco,cisco-flow
+  new paperclipai/paperclip/skills/para-memory-files b000/00052/para-memory-files agent-audit
+  new paperclipai/paperclip/.agents/skills/paperclip-page b000/00059/paperclip-page cisco,cisco-flow
+  new paperclipai/paperclip/.agents/skills/garden-inbox b000/00064/garden-inbox cisco,cisco-flow
+  new paperclipai/paperclip/packages/skills-catalog/catalog/bundled/paperclip-operations/reflection-coach b000/00065/reflection-coach cisco,cisco-flow,agent-audit
+  new paperclipai/paperclip/.agents/skills/directions-lab b000/00071/directions-lab cisco,cisco-flow
+  new paperclipai/paperclip/.agents/skills/verify-paperclip b000/00081/verify-paperclip cisco,cisco-flow,agent-audit
+  new paperclipai/paperclip/skills-releases/paperclip/v7-roster b000/00086/v7-roster cisco,cisco-flow
+  new paperclipai/paperclip/server/src/onboarding-assets/first-task/skills/first-task b000/00101/first-task cigua,cisco,cisco-flow,start
+  new nexu-io/open-design/skills/ui-animation b000/00222/ui-animation agent-audit
+  new tt-a1i/archify/archify-pr b000/00242/archify-pr cisco,cisco-flow
+  new tt-a1i/archify/archify b000/00243/archify cigua,cisco,cisco-flow,agent-audit,start
+  new tt-a1i/archify/.agents/skills/archify-tuning b000/00244/archify-tuning cisco,cisco-flow,agent-audit
+  new heygen-com/hyperframes/.claude/skills/motion-doctrine b000/00247/motion-doctrine cigua,cisco,cisco-flow
+  new heygen-com/hyperframes/registry/blocks/frost-sequence-camera-orbit b001/00252/frost-sequence-camera-orbit cigua,cisco,cisco-flow
+  new heygen-com/hyperframes/skills/community/agent-wrapped b001/00254/agent-wrapped cisco,cisco-flow,agent-audit
+  new heygen-com/hyperframes/skills/figma b001/00256/figma cisco,cisco-flow
+  new heygen-com/hyperframes/skills/media-use b001/00257/media-use cigua,cisco,cisco-flow,agent-audit,start
+  new heygen-com/hyperframes/registry/blocks/glass-shard-title b001/00259/glass-shard-title cisco,cisco-flow
+  new heygen-com/hyperframes/registry/blocks/canopy-part-title b001/00265/canopy-part-title agent-audit
+  new heygen-com/hyperframes/skills/remotion-to-hyperframes b001/00269/remotion-to-hyperframes cisco,cisco-flow
+  new heygen-com/hyperframes/skills/hyperframes b001/00270/hyperframes cigua,cisco,cisco-flow,start
+  new heygen-com/hyperframes/registry/blocks/code-slice-hero b001/00272/code-slice-hero cisco,cisco-flow
+  new career-ops-hq/career-ops/antigravity-directory/skills/career-ops b001/00275/career-ops cisco,cisco-flow,agent-audit
+  new career-ops-hq/career-ops/.agents/skills/career-ops b001/00280/career-ops cisco,cisco-flow,agent-audit
+  new mvanhorn/last30days-skill/skills/last30days b001/00286/last30days cigua,cisco,cisco-flow,agent-audit,start
+  new cathrynlavery/diagram-design/skills/diagram-design b001/00287/diagram-design agent-audit
+  new emilkowalski/skills/skills/remove-animations b001/00295/remove-animations cigua,start
+  new emilkowalski/skills/skills/fix-layout-shift b001/00296/fix-layout-shift cigua,start
+  new emilkowalski/skills/skills/break-ui b001/00302/break-ui cigua,start
+  new emilkowalski/skills/skills/choreograph b001/00303/choreograph cigua,start
+  new emilkowalski/skills/skills/improve-animations b001/00304/improve-animations cigua,start
+  new emilkowalski/skills/skills/find-animation-opportunities b001/00310/find-animation-opportunities cigua,start
+  new K-Dense-AI/scientific-agent-skills/skills/torchdrug b001/00318/torchdrug cisco-flow
+  new K-Dense-AI/scientific-agent-skills/skills/cellprofiler b001/00320/cellprofiler agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/scientific-slides b001/00322/scientific-slides cisco-flow,agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/generate-image b001/00326/generate-image agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/open-notebook b001/00327/open-notebook cisco,cisco-flow,agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/lab-hardware-cad b001/00335/lab-hardware-cad agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/genomic-intelligence b001/00336/genomic-intelligence cisco,cisco-flow,agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/get-available-resources b001/00352/get-available-resources agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/autoskill b001/00353/autoskill cisco,cisco-flow,agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/ontology-term-resolution b001/00355/ontology-term-resolution agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/transformers b001/00357/transformers cisco-flow
+  new K-Dense-AI/scientific-agent-skills/skills/qiime2-amplicon b001/00358/qiime2-amplicon cisco,cisco-flow,agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/ncats-arax b001/00363/ncats-arax agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/geomaster b001/00365/geomaster cisco-flow
+  new K-Dense-AI/scientific-agent-skills/skills/infographics b001/00367/infographics cisco-flow,agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/paper-lookup b001/00368/paper-lookup agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/research-lookup b001/00369/research-lookup cisco-flow,agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/adaptyv b001/00372/adaptyv cisco,cisco-flow
+  new K-Dense-AI/scientific-agent-skills/skills/literature-review b001/00376/literature-review cisco-flow,agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/qiskit b001/00377/qiskit agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/depmap b001/00379/depmap agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/scikit-survival b001/00386/scikit-survival agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/phylogenetics b001/00392/phylogenetics agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/venue-templates b001/00394/venue-templates agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/mageck b001/00401/mageck agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/markitdown b001/00404/markitdown cigua,start
+  new K-Dense-AI/scientific-agent-skills/skills/modal b001/00405/modal cisco-flow,agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/bids b001/00407/bids agent-audit
+  new K-Dense-AI/scientific-agent-skills/skills/omero-integration b001/00408/omero-integration cisco,cisco-flow
+  new K-Dense-AI/scientific-agent-skills/skills/nextflow b001/00410/nextflow cisco,cisco-flow
+  new alibaba/open-code-review/plugins/open-code-review/codex/skills/open-code-review b001/00412/open-code-review agent-audit
+  new CherryHQ/cherry-studio/.agents/skills/verification b001/00427/verification cisco,cisco-flow
+  new CherryHQ/cherry-studio/resources/skills/skill-creator b001/00458/skill-creator agent-audit
+  new sickn33/agentic-awesome-skills/skills/hunt-session b001/00475/hunt-session cigua,agent-audit,start
+  new sickn33/agentic-awesome-skills/plugins/agentic-awesome-skills/skills/compose-migration-preflight b001/00487/compose-migration-preflight cigua,start
+  new sickn33/agentic-awesome-skills/plugins/agentic-awesome-skills-claude/skills/attack-chain b001/00492/attack-chain agent-audit
+  new sickn33/agentic-awesome-skills/plugins/agentic-awesome-skills/skills/aws-sst-development b002/00500/aws-sst-development cigua,start
+  new sickn33/agentic-awesome-skills/skills/using-lwc b002/00502/using-lwc cisco,cisco-flow
+  new sickn33/agentic-awesome-skills/skills/redis b002/00512/redis agent-audit
+  new sickn33/agentic-awesome-skills/plugins/agentic-awesome-skills/skills/backup-recovery b002/00522/backup-recovery cisco,cisco-flow,agent-audit
+  new sickn33/agentic-awesome-skills/skills/startup-it-troubleshooting b002/00534/startup-it-troubleshooting cisco,cisco-flow
+  new sickn33/agentic-awesome-skills/plugins/agentic-awesome-skills/skills/product-engineering-start-here b002/00537/product-engineering-start-here cisco,cisco-flow
+  new sickn33/agentic-awesome-skills/plugins/agentic-awesome-skills/skills/postgresql-cli b002/00543/postgresql-cli cisco,cisco-flow,agent-audit
+  new sickn33/agentic-awesome-skills/skills/trtc-chat-ios b002/00552/trtc-chat-ios cigua,start
+  new sickn33/agentic-awesome-skills/plugins/agentic-awesome-skills-claude/skills/ebpf-observability b002/00556/ebpf-observability cisco,cisco-flow
+  new sickn33/agentic-awesome-skills/plugins/agentic-awesome-skills-claude/skills/dbos-python b002/00559/dbos-python agent-audit
+  new sickn33/agentic-awesome-skills/skills/vendor-management b002/00564/vendor-management agent-audit
+  new alchaincyf/nuwa-skill/ b002/00569/nuwa-skill cisco,cisco-flow
+  new virgiliojr94/book-to-skill/ b002/00570/book-to-skill cigua,cisco,cisco-flow,agent-audit,start
+  new davila7/claude-code-templates/cli-tool/components/skills/scientific/gene-database b002/00575/gene-database agent-audit
+  new davila7/claude-code-templates/cli-tool/components/skills/scientific/torchdrug b002/00582/torchdrug cisco-flow
+  new davila7/claude-code-templates/cli-tool/components/skills/productivity/file-organizer b002/00593/file-organizer cisco,cisco-flow
+  new davila7/claude-code-templates/cli-tool/components/skills/security/windows-privilege-escalation b002/00595/windows-privilege-escalation cigua,start
+  new davila7/claude-code-templates/cli-tool/components/skills/web-development/shopify-development b002/00596/shopify-development cisco,cisco-flow,agent-audit
+  new davila7/claude-code-templates/cli-tool/components/skills/web-development/fastapi-endpoint b002/00608/fastapi-endpoint agent-audit
+  new davila7/claude-code-templates/cli-tool/components/skills/security/vulnerability-scanner b002/00609/vulnerability-scanner cisco,cisco-flow
+  new davila7/claude-code-templates/cli-tool/components/skills/ai-research/tokenization-huggingface-tokenizers b002/00611/tokenization-huggingface-tokenizers agent-audit
+  new davila7/claude-code-templates/cli-tool/components/skills/scientific/market-research-reports b002/00613/market-research-reports agent-audit
+  new davila7/claude-code-templates/cli-tool/components/skills/scientific/polars b002/00614/polars cisco-flow,agent-audit
+  new davila7/claude-code-templates/cli-tool/components/skills/development/gke-basics b002/00617/gke-basics agent-audit
+  new davila7/claude-code-templates/cli-tool/components/skills/ai-research/crewai b002/00620/crewai agent-audit
+  new davila7/claude-code-templates/cli-tool/components/skills/productivity/writing-skills b002/00624/writing-skills cisco,cisco-flow,agent-audit
+  new davila7/claude-code-templates/cli-tool/components/skills/scientific/get-available-resources b002/00629/get-available-resources cisco-flow,agent-audit
+  new davila7/claude-code-templates/cli-tool/components/skills/database/neon-instagres b002/00632/neon-instagres cigua,start
+  new davila7/claude-code-templates/cli-tool/components/skills/scientific/hypothesis-generation b002/00634/hypothesis-generation agent-audit
+  new davila7/claude-code-templates/cli-tool/components/skills/document-processing/pdf-processing-pro b002/00640/pdf-processing-pro cisco,cisco-flow
+  seen davila7/claude-code-templates/cli-tool/components/skills/security/privilege-escalation-methods b002/00644/privilege-escalation-methods cisco,cisco-flow,agent-audit
+  new davila7/claude-code-templates/cli-tool/components/skills/scientific/adaptyv b002/00648/adaptyv cisco,cisco-flow
+  new davila7/claude-code-templates/cli-tool/components/skills/development/platform-oauth-linked-billing b002/00652/platform-oauth-linked-billing cigua,cisco,cisco-flow,start
+  new davila7/claude-code-templates/cli-tool/components/skills/development/devops-iac-engineer b002/00660/devops-iac-engineer agent-audit
+  new davila7/claude-code-templates/cli-tool/components/skills/development/production-code-audit b002/00662/production-code-audit agent-audit
+  new davila7/claude-code-templates/cli-tool/components/skills/scientific/pyopenms b002/00665/pyopenms cigua,start
+  new topoteretes/cognee/.agents/skills/cognee-migrations b002/00680/cognee-migrations cigua,start
+  new alchaincyf/huashu-design/ b003/00792/huashu-design cigua,cisco,cisco-flow,agent-audit
+  new alirezarezvani/claude-skills/engineering/skills/migration-architect b003/00798/migration-architect cisco,cisco-flow
+  new alirezarezvani/claude-skills/engineering/book-to-skill/skills/book-to-skill b003/00803/book-to-skill agent-audit
+  new alirezarezvani/claude-skills/engineering/skills/sql-database-assistant b003/00807/sql-database-assistant agent-audit
+  new alirezarezvani/claude-skills/engineering/skills/commit-craft b003/00818/commit-craft cisco,cisco-flow,agent-audit
+  new alirezarezvani/claude-skills/marketing-skill/skills/page-cro b003/00825/page-cro agent-audit
+  new alirezarezvani/claude-skills/engineering/skills/ship-gate b003/00835/ship-gate cisco,cisco-flow
+  new alirezarezvani/claude-skills/marketing-skill/skills/aeo b003/00836/aeo agent-audit
+  new alirezarezvani/claude-skills/engineering/skills/tech-debt-tracker b003/00839/tech-debt-tracker cisco,cisco-flow,agent-audit
+  new alirezarezvani/claude-skills/engineering/skill-retro/skills/skill-retro b003/00850/skill-retro agent-audit
+  new alirezarezvani/claude-skills/engineering/security-guidance/skills/security-guidance b003/00857/security-guidance cisco,cisco-flow
+  new alirezarezvani/claude-skills/engineering/skills/skill-security-auditor b003/00859/skill-security-auditor cigua,cisco,cisco-flow,start
+  new alirezarezvani/claude-skills/marketing-skill/skills/seo-audit b003/00861/seo-audit agent-audit
+  new alirezarezvani/claude-skills/engineering/skills/mcp-oauth-triage b003/00864/mcp-oauth-triage agent-audit
+  new alirezarezvani/claude-skills/engineering-team/skills/ai-security b003/00875/ai-security cigua,cisco,cisco-flow,start
+  new alirezarezvani/claude-skills/engineering-team/skills/senior-data-engineer b003/00877/senior-data-engineer cisco,cisco-flow,agent-audit
+  new alirezarezvani/claude-skills/engineering/coding-agent-rollout/skills/coding-agent-rollout b003/00880/coding-agent-rollout cigua,agent-audit,start
+  new alirezarezvani/claude-skills/engineering-team/skills/ms365-tenant-manager b003/00892/ms365-tenant-manager agent-audit
+  new yikart/AiToEarn/project/aitoearn-web/.agents/skills/impeccable b003/00905/impeccable cigua,cisco,cisco-flow,start
+  new yikart/AiToEarn/project/aitoearn-backend/.agents/skills/setup-matt-pocock-skills b003/00918/setup-matt-pocock-skills agent-audit
+  new yikart/AiToEarn/project/aitoearn-web/.agents/skills/taste-skill b003/00921/taste-skill cigua,start
+  new yikart/AiToEarn/skills/doubao-skill-aitoearn b003/00927/doubao-skill-aitoearn agent-audit
+  new NVIDIA/SkillSpector/tests/fixtures/mcp_mismatched_skill b003/00946/mcp_mismatched_skill cisco,cisco-flow,agent-audit
+  new NVIDIA/SkillSpector/tests/fixtures/sdi/sdi1_mismatch b003/00947/sdi1_mismatch agent-audit
+  new NVIDIA/SkillSpector/tests/fixtures/malicious_skill b003/00949/malicious_skill cisco,cisco-flow,agent-audit
+  new NVIDIA/SkillSpector/tests/fixtures/sdi/sdi_clean b003/00960/sdi_clean agent-audit
+  new NVIDIA/SkillSpector/tests/fixtures/tp4_markdown_fenced_code b003/00962/tp4_markdown_fenced_code agent-audit
+  new NVIDIA/SkillSpector/tests/fixtures/mcp_underdeclared_skill b003/00965/mcp_underdeclared_skill cisco,cisco-flow,agent-audit
+  new NVIDIA/SkillSpector/tests/fixtures/sqp/sqp2_clean b003/00969/sqp2_clean cisco,cisco-flow,agent-audit
+  new NVIDIA/SkillSpector/tests/fixtures/mcp_poisoned_tool b003/00972/mcp_poisoned_tool cigua,cisco,cisco-flow,start
+  new NVIDIA/SkillSpector/skills/skill-inspector b003/00973/skill-inspector cisco,cisco-flow
+  new NVIDIA/SkillSpector/tests/fixtures/sdi/sdi2_inappropriate b003/00976/sdi2_inappropriate cisco,cisco-flow,agent-audit
+  new citrolabs/ego-lite/plugins/ego/skills/ego-browser b003/00982/ego-browser cisco,cisco-flow
+  new phuryn/pm-skills/pm-execution/skills/live-qa b003/00995/live-qa cisco,cisco-flow
+  new OthmanAdi/planning-with-files/skills/i18n/planning-with-files-es b004/01056/planning-with-files-es cisco,cisco-flow,agent-audit
+  new OthmanAdi/planning-with-files/.hermes/skills/planning-with-files b004/01057/planning-with-files agent-audit
+  new OthmanAdi/planning-with-files/.continue/skills/planning-with-files b004/01058/planning-with-files agent-audit
+  new OthmanAdi/planning-with-files/.kiro/skills/planning-with-files b004/01059/planning-with-files cisco,cisco-flow
+  new OthmanAdi/planning-with-files/.factory/skills/planning-with-files b004/01060/planning-with-files cisco,cisco-flow,agent-audit
+  new OthmanAdi/planning-with-files/skills/i18n/planning-with-files-zht b004/01061/planning-with-files-zht cisco,cisco-flow,agent-audit
+  new OthmanAdi/planning-with-files/.pi/skills/planning-with-files b004/01062/planning-with-files cisco,cisco-flow,agent-audit
+  new OthmanAdi/planning-with-files/.mastracode/skills/planning-with-files b004/01063/planning-with-files cisco,cisco-flow,agent-audit
+  new OthmanAdi/planning-with-files/skills/planning-with-files b004/01064/planning-with-files cisco,cisco-flow,agent-audit
+  new OthmanAdi/planning-with-files/skills/i18n/planning-with-files-ar b004/01065/planning-with-files-ar cisco,cisco-flow,agent-audit
+  new OthmanAdi/planning-with-files/.opencode/skills/planning-with-files b004/01066/planning-with-files cisco,cisco-flow,agent-audit
+  new OthmanAdi/planning-with-files/.gemini/skills/planning-with-files b004/01067/planning-with-files agent-audit
+  new OthmanAdi/planning-with-files/skills/i18n/planning-with-files-de b004/01068/planning-with-files-de cisco,cisco-flow,agent-audit
+  new OthmanAdi/planning-with-files/skills/i18n/planning-with-files-zh b004/01069/planning-with-files-zh cisco,cisco-flow,agent-audit
+  new OthmanAdi/planning-with-files/.agents/skills/planning-with-files b004/01070/planning-with-files cisco,cisco-flow,agent-audit
+  new OthmanAdi/planning-with-files/.codex/skills/planning-with-files b004/01071/planning-with-files cisco,cisco-flow,agent-audit
+  new OthmanAdi/planning-with-files/.cursor/skills/planning-with-files b004/01073/planning-with-files cisco,cisco-flow,agent-audit
+  new OthmanAdi/planning-with-files/.codebuddy/skills/planning-with-files b004/01074/planning-with-files cisco,cisco-flow,agent-audit
+  new JimLiu/baoyu-skills/skills/baoyu-image-gen b004/01075/baoyu-image-gen cisco,cisco-flow
+  new JimLiu/baoyu-skills/skills/baoyu-post-to-x b004/01076/baoyu-post-to-x cisco,cisco-flow
+  new JimLiu/baoyu-skills/skills/baoyu-youtube-transcript b004/01078/baoyu-youtube-transcript cisco,cisco-flow
+  new JimLiu/baoyu-skills/skills/baoyu-compress-image b004/01079/baoyu-compress-image cisco,cisco-flow
+  new JimLiu/baoyu-skills/skills/baoyu-electron-extract b004/01082/baoyu-electron-extract cisco,cisco-flow
+  new JimLiu/baoyu-skills/skills/baoyu-markdown-to-html b004/01083/baoyu-markdown-to-html cisco,cisco-flow
+  new JimLiu/baoyu-skills/skills/baoyu-danger-gemini-web b004/01085/baoyu-danger-gemini-web cisco,cisco-flow
+  new JimLiu/baoyu-skills/skills/baoyu-post-to-weibo b004/01087/baoyu-post-to-weibo cisco,cisco-flow
+  new JimLiu/baoyu-skills/skills/baoyu-format-markdown b004/01088/baoyu-format-markdown cisco,cisco-flow
+  new JimLiu/baoyu-skills/skills/baoyu-url-to-markdown b004/01089/baoyu-url-to-markdown cisco,cisco-flow
+  new JimLiu/baoyu-skills/skills/baoyu-danger-x-to-markdown b004/01091/baoyu-danger-x-to-markdown cisco,cisco-flow
+  new JimLiu/baoyu-skills/skills/baoyu-post-to-wechat b004/01092/baoyu-post-to-wechat cigua,cisco,cisco-flow,agent-audit,start
+  new JimLiu/baoyu-skills/skills/baoyu-wechat-summary b004/01095/baoyu-wechat-summary cigua,start
+  new titanwings/distilly/ b004/01108/distilly cigua,cisco-flow,agent-audit,start
+  new latent-spaces/brag/skills/brag b004/01113/brag cisco,cisco-flow
+  new latent-spaces/brag/skills/brag-slim b004/01114/brag-slim cisco,cisco-flow
+  new KKKKhazix/khazix-skills/storage-analyzer b004/01115/storage-analyzer cisco,cisco-flow,agent-audit
+  new KKKKhazix/khazix-skills/agent-cast b004/01118/agent-cast agent-audit
+  new nexu-io/openmotion/library/design/skills/taste-skill b004/01150/taste-skill cigua,start
+  new nexu-io/openmotion/skills/openmotion-recreate b004/01151/openmotion-recreate cisco,cisco-flow
+  new nexu-io/openmotion/library/skills/openmotion-design-remix b004/01162/openmotion-design-remix cigua,cisco,cisco-flow
+  new nexu-io/openmotion/library/design/skills/ui-ux-pro-max b004/01166/ui-ux-pro-max cisco,cisco-flow
+  new nexu-io/openmotion/skills/openmotion-media b004/01175/openmotion-media cigua,cisco,cisco-flow,start
