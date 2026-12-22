@@ -52,8 +52,8 @@ find.
    key names, `.netrc`, `.npmrc`, the cloud and password-store folders), files
    that hold a private key, **files that a rule found a plaintext secret in**
    (any finding of a detection the catalog marks `holds_secret: true`:
-   `CG-SC-005`, `CG-POS-003`, `CG-DLP-002`; the file is matched by the
-   finding's location, in any case; a finding at a folder holds back the files under it, and one at a folder above the skill's, such as the scanned folder where a scanner that could not finish says only that a secret may be in it, holds back every file of every skill under it; the file is never read for the judge), binaries,
+   `CG-SC-005`, `CG-POS-003`, `CG-DLP-002`; the file is never read for the
+   judge, and the hold-back fails closed, see below), binaries,
    links and skipped folders (`.git`, `node_modules`, virtual environments) are
    named to the judge by name and size, with the reason, and not sent. A
    skill with anything left out counts as **judged in part**, in the report and
@@ -64,6 +64,34 @@ find.
    Unicode. What a request may cost is bounded separately (decision 10). The
    skill source never follows a link and never reads outside the folder it was
    given.
+
+   *Placing a secret finding.* The plugin contract lets a location be any
+   string, so a finding is placed in every way it can be read, once per scan
+   (`core/app/skillplace.go`): backslashes become slashes; `file://` (and
+   `localhost`) is taken off, and percent escapes are read as well; a
+   trailing `:line`, `:line:col` or `#L…` is taken off, but only when what is
+   left exists or is a listed file; `~/` is the home folder; a relative
+   location is read against the working directory and against the scanned
+   folder (trivy names files relative to its target). The skill source
+   (`ports.SkillSource.Place`) follows the links of each reading as far as it
+   exists (`filepath.EvalSymlinks`, the cleaned path when it does not) and
+   gives it in Unicode NFC (`golang.org/x/text/unicode/norm`); the skills'
+   folders are placed the same way, from the scan's root and from the folder
+   the listing read, and both sides are lowercased, which on a disk that does
+   not ignore case only holds back more. Then: a finding that names a listed
+   file holds back that file; one that names a listed folder holds back the
+   files under it; one that names a skill's folder or a folder above it
+   holds back every skill under it; one that falls in a skill's folder but
+   names nothing listed holds back the whole skill (it may be a listed file
+   in a form not known here); and one that cannot be placed in or above any
+   skill holds back every skill: an empty location, a URL, an archive member
+   (`x.zip!/inner`), `~user/…`, a Windows drive path on another system, a
+   place outside the scanned folder and a file of the scanned folder outside
+   every skill. Where readings disagree, those that name a listed file or a
+   folder count first, then those inside a skill. The cost is that a secret
+   in a file outside the skills (a `.env` at the top of a repository) stops
+   the judge for every skill of that scan; scan the skills' folder alone to
+   have them rated.
 5. **No vendor SDK.** The adapter `adapters/outbound/skilljudge` speaks the
    Messages API with the standard library and the HTTP helpers of
    `adapters/outbound/targets` (a single attempt, no redirect, a bounded reply,

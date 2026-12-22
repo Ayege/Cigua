@@ -185,9 +185,13 @@ const (
 	// NotSentRuleSecret is a file that the rules found a plaintext secret in,
 	// whatever its name (a detection that the catalog marks holds_secret).
 	NotSentRuleSecret = "the rules found a secret in this file, never sent"
-	NotSentBinary     = "binary file"
-	NotSentLink       = "symbolic link"
-	NotSentSize       = "over the size limit"
+	// NotSentRuleSecretNear is a file that such a finding may be about: one
+	// under the folder that it names, or in a skill where it names no listed
+	// file, or in any skill when it cannot be placed in one.
+	NotSentRuleSecretNear = "the rules found a secret that may be in this file, never sent"
+	NotSentBinary         = "binary file"
+	NotSentLink           = "symbolic link"
+	NotSentSize           = "over the size limit"
 	// NotSentFolder is a folder of version control data or installed
 	// dependencies that the listing did not enter.
 	NotSentFolder = "folder not read (version control data or dependencies)"

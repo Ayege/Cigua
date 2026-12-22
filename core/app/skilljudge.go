@@ -102,13 +102,23 @@ func (j *SkillJudging) Run(ctx context.Context, t ports.ScanTarget, rules []doma
 		at[k] = domain.PlacePath(t.Cwd, l)
 	}
 	work := assign(skills, domain.PlacePath(t.Cwd, root), rules, at)
+	// Each location is placed once, in every form that it can be read in,
+	// and a secret finding that cannot be placed holds back every skill.
+	pl := newPlacer(j.Source, t, skills)
+	spots := make([]spot, len(locs))
+	for k, l := range locs {
+		if j.Catalog.HoldsSecret(rules[k].DetectionID) {
+			spots[k] = pl.locate(l)
+		}
+	}
+	held := secretHolds(j.Catalog, len(skills), rules, spots)
 	out := make([]domain.SkillJudgment, len(work))
 	var wg sync.WaitGroup
 	next := make(chan int)
 	for range min(max(j.Workers, 1), max(len(work), 1)) {
 		wg.Go(func() {
 			for i := range next {
-				out[i] = j.rate(ctx, work[i], rules, at)
+				out[i] = j.rate(ctx, work[i], held[i], rules, at)
 			}
 		})
 	}
@@ -163,7 +173,7 @@ func assign(skills []domain.SkillRef, root string, rules []domain.Finding, at []
 }
 
 // rate decides what to do with one skill: skip it, or send it.
-func (j *SkillJudging) rate(ctx context.Context, w skillWork, rules []domain.Finding, at []string) domain.SkillJudgment {
+func (j *SkillJudging) rate(ctx context.Context, w skillWork, held []string, rules []domain.Finding, at []string) domain.SkillJudgment {
 	jd := domain.SkillJudgment{Skill: skillName(w.ref), Unlisted: w.ref.Unlisted}
 	var ids []string
 	for _, k := range w.findings {
@@ -179,7 +189,7 @@ func (j *SkillJudging) rate(ctx context.Context, w skillWork, rules []domain.Fin
 		return jd
 	}
 	req := ports.JudgeRequest{Skill: w.ref.Name, Rel: w.ref.Rel, Unlisted: w.ref.Unlisted, Findings: judgeFindings(w, rules, at)}
-	ref, withheld := j.withholdSecrets(w, rules, at)
+	ref, withheld := withholdSecrets(w, held, j.Source.Fold)
 	plan, _ := j.plan(ref, req.Findings, j.Judge.Overhead())
 	plan.NotSent = append(plan.NotSent, withheld...)
 	if !plan.SkillMD {
@@ -224,28 +234,12 @@ func (j *SkillJudging) rate(ctx context.Context, w skillWork, rules []domain.Fin
 	return jd
 }
 
-// withholdSecrets takes out of a skill's files those that carry a finding of
-// a detection that the catalog says means a plaintext secret, whatever the
-// file's name: they are never read or sent, and are named with the reason. A
-// finding is matched to a file by its location under the skill's folder, in
-// any case (a disk that ignores case names the same file in either). A
-// finding located at a folder, which says that a secret is somewhere in it
-// and not where, holds back every file under it: the skill's own folder holds
-// back them all (and with SKILL.md the skill is not judged), and so does a
-// folder above it, such as the scanned folder. at is as in assign.
-func (j *SkillJudging) withholdSecrets(w skillWork, rules []domain.Finding, at []string) (domain.SkillRef, []domain.NotSent) {
-	var held []string
-	for k := range rules {
-		if !j.Catalog.HoldsSecret(rules[k].DetectionID) {
-			continue
-		}
-		loc := folderKey(at[k])
-		if rel, ok := strings.CutPrefix(loc, w.dir); ok {
-			held = append(held, strings.ToLower(strings.TrimSuffix(rel, "/")))
-		} else if strings.HasPrefix(w.dir, loc) {
-			held = append(held, "")
-		}
-	}
+// withholdSecrets takes out of a skill's files those that secretHolds holds
+// back, whatever the file's name: they are never read or sent, and are named
+// with the reason. held names files and folders under the skill's folder as
+// keys ("" for all of it); a folder holds back every file under it, and with
+// SKILL.md the skill is not judged.
+func withholdSecrets(w skillWork, held []string, fold func(string) string) (domain.SkillRef, []domain.NotSent) {
 	if len(held) == 0 {
 		return w.ref, nil
 	}
@@ -253,12 +247,15 @@ func (j *SkillJudging) withholdSecrets(w skillWork, rules []domain.Finding, at [
 	ref.Files = nil
 	var out []domain.NotSent
 	for _, f := range w.ref.Files {
-		p := strings.ToLower(f.Path)
-		if slices.ContainsFunc(held, func(h string) bool { return h == "" || p == h || strings.HasPrefix(p, h+"/") }) {
+		p := strings.ToLower(fold(f.Path))
+		switch {
+		case slices.Contains(held, p):
 			out = append(out, domain.NotSent{Path: f.Path, Size: f.Size, Reason: domain.NotSentRuleSecret})
-			continue
+		case slices.ContainsFunc(held, func(h string) bool { return h == "" || strings.HasPrefix(p, h+"/") }):
+			out = append(out, domain.NotSent{Path: f.Path, Size: f.Size, Reason: domain.NotSentRuleSecretNear})
+		default:
+			ref.Files = append(ref.Files, f)
 		}
-		ref.Files = append(ref.Files, f)
 	}
 	return ref, out
 }

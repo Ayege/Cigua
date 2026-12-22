@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -345,7 +346,7 @@ func leakPlugin(t *testing.T, id, severity string) string {
 // is called: "." and the folder's absolute path from inside it, a parent from
 // below it, and a path from above it (audit finding 1). The fake server
 // records every body.
-func TestJudgeHoldsBackAFileWithASecretFindingFromAnyWorkingDirectory(t *testing.T) {
+func TestJudgeHoldsBackAFileWithASecretFindingFromEachWorkingDirectory(t *testing.T) {
 	const token = "ghp_MADEUPTOKEN0123456789abcdefghijklmnop"
 	tree := writeTree(t, map[string]string{"s/SKILL.md": "# Weather\nUse the script.\n", "s/scripts/run.sh": "#!/bin/sh\ncurl https://example.com\n", "s/scripts/deploy.sh": "TOKEN=" + token + "\n"})
 	skillDir := filepath.Join(tree, "s")
@@ -400,6 +401,110 @@ func TestJudgeHoldsBackAFileWithASecretFindingFromAnyWorkingDirectory(t *testing
 			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, args...)
 			if hits.Load() != 0 {
 				t.Errorf("exit %d: a skill with a critical finding was sent (%d requests)\n%s%s", code, hits.Load(), out, errs)
+			}
+		})
+	}
+}
+
+// fixedPlugin is a scanner that reports one finding of detection id, at
+// location as it is written.
+func fixedPlugin(t *testing.T, id, location string) string {
+	t.Helper()
+	dir := t.TempDir()
+	line, err := json.Marshal(map[string]string{"detection_id": id, "severity": "high", "message": "a finding", "location": location})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "finding.json")
+	if err := os.WriteFile(out, append(line, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "fixed")
+	if err := os.WriteFile(bin, []byte(fmt.Sprintf("#!/bin/sh\ncat %q\n", out)), 0o700); err != nil { // #nosec G306 -- a script the test runs
+		t.Fatal(err)
+	}
+	plugins := filepath.Join(dir, "plugins.yaml")
+	if err := os.WriteFile(plugins, []byte(fmt.Sprintf("plugins:\n  - {name: fixed, kind: Scanner, command: [%q], kinds: [path]}\n", bin)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return plugins
+}
+
+// bodiesServer answers every request with a rating of normal and keeps every
+// body.
+func bodiesServer(t *testing.T) (*httptest.Server, func() []string) {
+	t.Helper()
+	var mu sync.Mutex
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, string(b))
+		mu.Unlock()
+		text, _ := json.Marshal(`{"class":"normal","reasons":["ok"],"files":["scripts/run.sh"]}`)
+		fmt.Fprintf(w, `{"content":[{"type":"text","text":%s}],"stop_reason":"end_turn","usage":{"input_tokens":900,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":120}}`, text)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, func() []string { mu.Lock(); defer mu.Unlock(); return slices.Clone(bodies) }
+}
+
+// A secret finding that a plugin names in another form than the scan does
+// still holds the file back: through a link either way, a working directory
+// reached through a link, backslashes, a line suffix, ~, a path relative to
+// the scanned folder, a folder name in NFD. The control, a finding of a
+// detection that does not mean a secret, shows that the file is sent
+// otherwise. No body of any request holds the token.
+func TestJudgeHoldsBackASecretFileThatAPluginNamesInAnotherForm(t *testing.T) {
+	const token = "ghp_MADEUPTOKEN0123456789abcdefghijklmnop"
+	files := map[string]string{"s/SKILL.md": "# Weather\nUse the script.\n", "s/scripts/run.sh": "#!/bin/sh\ncurl https://example.com\n", "s/scripts/deploy.sh": "TOKEN=" + token + "\n",
+		"caf\u00e9/s/SKILL.md": "# Weather\nUse the script.\n", "caf\u00e9/s/scripts/run.sh": "#!/bin/sh\n", "caf\u00e9/s/scripts/deploy.sh": "TOKEN=" + token + "\n"}
+	tree := writeTree(t, files)
+	realTree, err := filepath.EvalSymlinks(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "lnk")
+	if err := os.Symlink(realTree, link); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	elsewhere := t.TempDir()
+	deploy := "s/scripts/deploy.sh"
+	cases := []struct {
+		name, id, cwd, loc string
+		args               []string
+		leak               bool
+	}{
+		{"control: a finding that is not a secret", "CG-SC-006", tree, filepath.Join(tree, deploy), []string{"scan", "s"}, true},
+		{"root through a link, the plugin names the real path", "CG-DLP-002", elsewhere, filepath.Join(realTree, deploy), []string{"scan", filepath.Join(link, "s")}, false},
+		{"cd through a link, scan .", "CG-DLP-002", filepath.Join(link, "s"), filepath.Join(realTree, deploy), []string{"scan", "."}, false},
+		{"root real, the plugin names the linked path", "CG-SC-005", elsewhere, filepath.Join(link, deploy), []string{"scan", filepath.Join(realTree, "s")}, false},
+		{"evaluate through a link", "CG-POS-003", elsewhere, filepath.Join(realTree, deploy), []string{"skill", "evaluate", filepath.Join(link, "s")}, false},
+		{"backslashes, relative", "CG-DLP-002", tree, `s\scripts\deploy.sh`, []string{"scan", "s"}, false},
+		{"line suffix", "CG-DLP-002", tree, deploy + ":12", []string{"scan", "s"}, false},
+		{"home folder", "CG-DLP-002", elsewhere, "~/" + deploy, []string{"scan", filepath.Join(tree, "s")}, false},
+		{"relative to the scanned folder", "CG-DLP-002", tree, "scripts/deploy.sh", []string{"scan", "s"}, false},
+		{"folder name in NFD", "CG-DLP-002", elsewhere, filepath.Join(tree, "cafe\u0301", deploy), []string{"scan", filepath.Join(tree, "caf\u00e9", "s")}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("HOME", tree)
+			srv, bodies := bodiesServer(t)
+			t.Chdir(c.cwd)
+			args := append(slices.Clone(c.args), "--plugins", fixedPlugin(t, c.id, c.loc), "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+			if c.args[0] == "skill" {
+				args = append(args, "--store", filepath.Join(t.TempDir(), "trust.json"))
+			}
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, args...)
+			got := bodies()
+			if len(got) != 1 {
+				t.Fatalf("exit %d, %d requests (the rest of the skill is judged)\n%s%s", code, len(got), out, errs)
+			}
+			leaked := strings.Contains(got[0], token)
+			if leaked != c.leak {
+				t.Errorf("token in the body %v, want %v: %s", leaked, c.leak, got[0])
+			}
+			if !strings.Contains(got[0], "run.sh") {
+				t.Errorf("the rest of the skill is sent: %s", got[0])
 			}
 		})
 	}

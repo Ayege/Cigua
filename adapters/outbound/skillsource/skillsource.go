@@ -25,6 +25,8 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 )
@@ -214,6 +216,40 @@ func isText(head []byte) bool {
 func utf16BOM(b []byte) bool {
 	return len(b) >= 2 && (b[0] == 0xff && b[1] == 0xfe || b[0] == 0xfe && b[1] == 0xff)
 }
+
+// Place names p the one way the disk does (ports.SkillSource.Place). When the
+// path exists, its links are followed as the system follows them, a ".."
+// after a link included; otherwise the path is cleaned, the links of its
+// longest folder that exists are followed, and the rest is added. It only
+// looks the path up: nothing is opened.
+func (s Source) Place(p string) (string, bool) {
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return s.Fold(filepath.ToSlash(filepath.Clean(p))), false
+		}
+		p = home + p[1:]
+	}
+	p = filepath.FromSlash(p)
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		return s.Fold(filepath.ToSlash(real)), true
+	}
+	rest := ""
+	for cur := filepath.Clean(p); ; {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return s.Fold(filepath.ToSlash(filepath.Clean(p))), false
+		}
+		rest = filepath.Join(filepath.Base(cur), rest)
+		if real, err := filepath.EvalSymlinks(parent); err == nil {
+			return s.Fold(filepath.ToSlash(filepath.Join(real, rest))), false
+		}
+		cur = parent
+	}
+}
+
+// Fold is name in Unicode NFC, the form that Place gives.
+func (Source) Fold(name string) string { return norm.NFC.String(name) }
 
 // Read returns the file whole, as UTF-8. It refuses what is no longer the
 // regular file that was listed: a link, a file that grew past maxBytes, a

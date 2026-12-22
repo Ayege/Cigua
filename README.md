@@ -384,8 +384,14 @@ default) and adds `CG-SC-012` (rated malicious) or `CG-SC-013` (rated
 suspicious) with the model's reasons. It only raises: it never removes, lowers
 or waives a finding of a rule, and a skill that the rules already flag
 critical is not sent. A rule's finding is matched to its file or skill by its
-place, however the scan named the folder (`.`, a parent, an absolute path); a
-secret that no rule reports leaves with the skill. It is off unless you pass the flag, needs a dollar cap
+place: both are made absolute (against the working directory, and against the
+scanned folder for a relative location), links are followed, `~`, backslashes,
+`file://` and a line suffix (`:12`, `:12:5`, `#L12`) are read, and names are
+compared in Unicode NFC and without regard to case. A secret finding that names
+no listed file holds back the whole skill it falls in, and one that cannot be
+placed in or above any skill (an empty location, a URL, an archive member, a
+file outside every skill) holds back every skill; a secret that no rule
+reports leaves with the skill. It is off unless you pass the flag, needs a dollar cap
 (reserved at a worst case of one token a byte before each request; a reply that
 costs more than its reservation stops the judge, so the cap can be passed only
 by the requests already in flight) and `ANTHROPIC_API_KEY` or

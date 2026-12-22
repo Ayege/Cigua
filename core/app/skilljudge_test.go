@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -663,12 +664,16 @@ func TestJudgeNamesAreMatchedWhateverFormTheScanUsed(t *testing.T) {
 	}
 }
 
-// A finding of another skill, or of a folder beside, is not given to a skill
-// that only shares the start of its name, in any form of the root.
+// A finding of another skill is not given to a skill that only shares the
+// start of its name, in any form of the root: the file is held back in its
+// own skill, and the other is sent whole and told of nothing.
 func TestJudgeNamesThatOnlySharePrefixAreNotMatched(t *testing.T) {
 	files := []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "x.sh", Size: 10}}
 	for _, root := range []string{".", "/proj/s"} {
-		src := &fakes.SkillSource{List: []domain.SkillRef{skill("a", files...)}, Files: texts("a", "SKILL.md", "x.sh")}
+		src := &fakes.SkillSource{List: []domain.SkillRef{skill("a", files...), skill("a2", files...)}, Files: texts("a", "SKILL.md", "x.sh")}
+		for k, v := range texts("a2", "SKILL.md", "x.sh") {
+			src.Files[k] = v
+		}
 		judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
 		j := &SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}
 		loc := "a2/x.sh"
@@ -676,8 +681,17 @@ func TestJudgeNamesThatOnlySharePrefixAreNotMatched(t *testing.T) {
 			loc = "/proj/s/a2/x.sh"
 		}
 		j.Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/e", Root: root, Cwd: "/proj/s"}, []domain.Finding{ruleFinding("CG-SC-005", domain.SeverityHigh, loc, "x")}, []string{loc})
-		if len(judge.Calls) != 1 || len(judge.Calls[0].Files) != 2 || len(judge.Calls[0].Findings) != 0 {
-			t.Errorf("root %q: %+v", root, judge.Calls)
+		if len(judge.Calls) != 2 {
+			t.Fatalf("root %q: %d requests", root, len(judge.Calls))
+		}
+		for _, c := range judge.Calls {
+			want, told := 2, 0
+			if c.Rel == "a2" {
+				want, told = 1, 1
+			}
+			if len(c.Files) != want || len(c.Findings) != told {
+				t.Errorf("root %q, skill %s: %d files, findings %+v", root, c.Rel, len(c.Files), c.Findings)
+			}
 		}
 	}
 }
@@ -720,6 +734,118 @@ func TestJudgeSecretFindingAboveTheSkillsHoldsBackEverything(t *testing.T) {
 	judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
 	j := &SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}
 	j.Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/e", Root: "work"}, []domain.Finding{ruleFinding("CG-SC-006", domain.SeverityHigh, "work", "x")}, []string{"work"})
+	if len(judge.Calls) != 1 || len(judge.Calls[0].Files) != 2 {
+		t.Errorf("%+v", judge.Calls)
+	}
+}
+
+// A secret finding is placed whatever form its location takes, and one that
+// cannot be placed fails closed. Each case is the scan's root and working
+// directory, the location that the plugin reports for the secret in
+// s/scripts/deploy.sh, and what is held back: the file alone, the whole skill
+// s, or every skill. In none of them is the file read or sent; skill t,
+// beside s, is sent whole unless every skill is held.
+func TestJudgeSecretFindingInAnyFormIsHeld(t *testing.T) {
+	const (
+		file  = "the file"
+		whole = "skill s"
+		every = "every skill"
+	)
+	cases := []struct {
+		name, root, cwd, loc, want string
+	}{
+		{"control: exact absolute", "/proj", "/proj", "/proj/s/scripts/deploy.sh", file},
+		{"control: exact relative", "/proj", "/proj", "s/scripts/deploy.sh", file},
+		{"root through a link, plugin names the real path", "/lnk", "/", "/real/proj/s/scripts/deploy.sh", file},
+		{"cd through a link, scan .", ".", "/lnk", "/real/proj/s/scripts/deploy.sh", file},
+		{"root real, plugin names the linked path", "/real/proj", "/", "/lnk/s/scripts/deploy.sh", file},
+		{"/tmp for /private/tmp", "/tmp/proj", "/", "/private/tmp/proj/s/scripts/deploy.sh", file},
+		{"/private/tmp for /tmp", "/private/tmp/proj", "/", "/tmp/proj/s/scripts/deploy.sh", file},
+		{"evaluate through a link", "/lnk/s", "/", "/real/proj/s/scripts/deploy.sh", file},
+		{"folder case canonicalised by the plugin", "/proj", "/", "/PROJ/S/Scripts/Deploy.sh", file},
+		{"root typed in another case", "/Proj", "/", "/proj/s/scripts/deploy.sh", file},
+		{"home folder", "/home/u/proj", "/", "~/proj/s/scripts/deploy.sh", file},
+		{"folder name in NFD, NFC on disk", "/caf\u00e9/proj", "/", "/cafe\u0301/proj/s/scripts/deploy.sh", file},
+		{"Windows separators, absolute", "/proj", "/", `\proj\s\scripts\deploy.sh`, file},
+		{"Windows separators, relative", "/proj", "/proj", `s\scripts\deploy.sh`, file},
+		{"Windows separators, mixed", "/proj", "/", `/proj\s/scripts\deploy.sh`, file},
+		{"Windows drive", "/proj", "/", `C:\proj\s\scripts\deploy.sh`, every},
+		{"line suffix", "/proj", "/", "/proj/s/scripts/deploy.sh:12", file},
+		{"line and column suffix", "/proj", "/", "/proj/s/scripts/deploy.sh:12:5", file},
+		{"line anchor", "/proj", "/", "/proj/s/scripts/deploy.sh#L12", file},
+		{"line range anchor", "/proj", "/", "/proj/s/scripts/deploy.sh#L12-L14", file},
+		{"file URL", "/proj", "/", "file:///proj/s/scripts/deploy.sh", file},
+		{"file URL, localhost, escaped", "/proj", "/", "FILE://localhost/proj/s/scripts/deploy%2Esh:3", file},
+		{"relative to the scan target", "/proj", "/elsewhere", "s/scripts/deploy.sh", file},
+		{"suffix on a name that is not listed", "/proj", "/", "/proj/s/scripts/gone.sh:12", whole},
+		{"inside the skill, not listed", "/proj", "/", "/proj/s/scripts/deploy.sh.orig", whole},
+		{"the skill's folder", "/proj", "/", "/proj/s", whole},
+		{"archive member", "/proj", "/", "/proj/s/scripts/deploy.sh!/inner", every},
+		{"archive member, relative", "/proj", "/proj/s/scripts", "deploy.sh!/inner", every},
+		{"empty", "/proj", "/proj", "", every},
+		{"dot beside the skill", "/proj", "/proj2", ".", every},
+		{"a URL", "/proj", "/", "https://example.com/s/scripts/deploy.sh", every},
+		{"another user's home", "/home/u/proj", "/", "~v/proj/s/scripts/deploy.sh", every},
+		{"outside the scanned folder", "/proj", "/", "/other/s/scripts/deploy.sh", every},
+		{"in the scanned folder, in no skill", "/proj", "/", "/proj/README.md", every},
+		{"the scanned folder", "/proj", "/", "/proj", every},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sFiles := []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "scripts/deploy.sh", Size: 50}, {Path: "scripts/run.sh", Size: 50}}
+			skills := []domain.SkillRef{skill("s", sFiles...), skill("t")}
+			if strings.HasSuffix(c.root, "/s") {
+				skills = []domain.SkillRef{skill("", sFiles...)}
+			}
+			src := &fakes.SkillSource{List: skills, Files: map[string][]byte{}, Home: "/home/u",
+				Links: map[string]string{"/lnk": "/real/proj", "/tmp": "/private/tmp"}, Same: map[string]string{"cafe\u0301": "caf\u00e9"}}
+			for _, s := range skills {
+				for _, f := range s.Files {
+					src.Files[s.Rel+"/"+f.Path] = []byte("content of " + f.Path)
+				}
+			}
+			judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+			j := &SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}
+			j.Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: c.root, Cwd: c.cwd},
+				[]domain.Finding{ruleFinding("CG-DLP-002", domain.SeverityHigh, c.loc, "a token")}, []string{c.loc})
+			for _, r := range src.Reads {
+				if strings.Contains(r, "deploy.sh") {
+					t.Errorf("the file with the secret was read: %v", src.Reads)
+				}
+			}
+			byRel := map[string]ports.JudgeRequest{}
+			for _, r := range judge.Calls {
+				for _, f := range r.Files {
+					if strings.Contains(f.Path, "deploy.sh") {
+						t.Errorf("the file with the secret was sent")
+					}
+				}
+				byRel[r.Rel] = r
+			}
+			sRel := skills[0].Rel
+			s, sSent := byRel[sRel]
+			_, tSent := byRel["t"]
+			wantT := len(skills) > 1 && c.want != every
+			switch {
+			case tSent != wantT:
+				t.Errorf("skill t sent %v, want %v", tSent, wantT)
+			case c.want == file && (!sSent || len(s.Files) != 2):
+				t.Errorf("the rest of skill s is sent: %+v", judge.Calls)
+			case c.want == file:
+				if i := slices.IndexFunc(s.NotSent, func(n domain.NotSent) bool { return n.Path == "scripts/deploy.sh" }); i < 0 || s.NotSent[i].Reason != domain.NotSentRuleSecret {
+					t.Errorf("not sent: %+v", s.NotSent)
+				}
+			case sSent:
+				t.Errorf("skill s was sent: %+v", s)
+			}
+		})
+	}
+	// A finding of a detection that does not mean a secret holds nothing
+	// back, wherever it is.
+	src := &fakes.SkillSource{List: []domain.SkillRef{skill("s")}, Files: texts("s", "SKILL.md", "scripts/run.sh")}
+	judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	j := &SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}
+	j.Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/proj", Cwd: "/"}, []domain.Finding{ruleFinding("CG-SC-006", domain.SeverityHigh, "", "x")}, []string{""})
 	if len(judge.Calls) != 1 || len(judge.Calls[0].Files) != 2 {
 		t.Errorf("%+v", judge.Calls)
 	}

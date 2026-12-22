@@ -334,3 +334,58 @@ func TestReadNeverGivesMoreThanTheFilesTextBytes(t *testing.T) {
 		}
 	}
 }
+
+// Place gives two names of one place the same text: through a link, with a
+// ".." after a link as the system reads it, a path that does not exist below
+// a linked folder, ~, and a name in NFD against NFC.
+func TestPlaceNamesOnePlaceOneWay(t *testing.T) {
+	real := t.TempDir()
+	write(t, real, "s/scripts/deploy.sh", "x")
+	write(t, real, "s/SKILL.md", "# s")
+	base := t.TempDir()
+	lnk := filepath.Join(base, "lnk")
+	if err := os.Symlink(real, lnk); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	deep := filepath.Join(base, "deep")
+	if err := os.Symlink(filepath.Join(real, "s", "scripts"), deep); err != nil {
+		t.Fatal(err)
+	}
+	src := Source{}
+	want, ok := src.Place(filepath.ToSlash(filepath.Join(real, "s", "scripts", "deploy.sh")))
+	if !ok {
+		t.Fatalf("an existing file: %q", want)
+	}
+	for _, p := range []string{
+		filepath.Join(lnk, "s", "scripts", "deploy.sh"),
+		filepath.Join(deep, "deploy.sh"),
+		filepath.Join(real, "s", ".", "scripts", "..", "scripts", "deploy.sh"),
+	} {
+		if got, ok := src.Place(filepath.ToSlash(p)); got != want || !ok {
+			t.Errorf("%s: %q %v, want %q", p, got, ok, want)
+		}
+	}
+	// ".." after a link goes up from where the link points.
+	if got, _ := src.Place(filepath.ToSlash(deep) + "/../SKILL.md"); !strings.HasSuffix(got, "/s/SKILL.md") {
+		t.Errorf("dots after a link: %q", got)
+	}
+	// A path that does not exist is named through the folders that do.
+	missing, ok := src.Place(filepath.ToSlash(filepath.Join(lnk, "s", "gone.sh")))
+	wantDir, _ := src.Place(filepath.ToSlash(filepath.Join(real, "s")))
+	if ok || missing != wantDir+"/gone.sh" {
+		t.Errorf("missing: %q %v, want %q", missing, ok, wantDir+"/gone.sh")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	write(t, home, "h.txt", "z")
+	if got, ok := src.Place("~/h.txt"); !ok || !strings.HasSuffix(got, "/h.txt") || strings.HasPrefix(got, "~") {
+		t.Errorf("home: %q %v", got, ok)
+	}
+	nfc, nfd := "caf\u00e9", "cafe\u0301"
+	if src.Fold(nfd) != nfc || src.Fold("s/"+nfd+"/x") != "s/"+nfc+"/x" {
+		t.Errorf("fold %q", src.Fold(nfd))
+	}
+	if got, _ := src.Place("/no/such/" + nfd); got != "/no/such/"+nfc {
+		t.Errorf("NFD: %q", got)
+	}
+}
