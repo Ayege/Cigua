@@ -1,15 +1,23 @@
 #!/usr/bin/env python3
 """The harness of PROTOCOL.md: runs the built cigua binary over case folders, with and without the LLM judge.
 
-    python3 -I run.py stage SRC OUT [--limit N]
+    python3 -I run.py stage SRC OUT [--limit N] [--sealed]
+    python3 -I run.py check-labels SRC
+    python3 -I run.py release OUT --reviewed SHA256
     python3 -I run.py estimate --cigua BIN OUT [--rules-run OUT/runs/rules/raw.jsonl] [-- EXTRA...]
-    python3 -I run.py run --cigua BIN OUT --mode rules|judge [--dry-run] [--budget-usd X --ledger FILE] [--frozen FROZEN.md] [--jobs N] [-- EXTRA...]
+    python3 -I run.py run --cigua BIN OUT --mode rules|judge [--dry-run] [--budget-usd X --ledger FILE] [--frozen FROZEN.md]
+                          [--names-reviewed SHA256] [--jobs N] [-- EXTRA...]
 
 stage copies each case folder of SRC (one folder per case) into OUT/cases/CASE,
 leaving out the files that are label files by form (PROTOCOL.md, Amendment 2)
 and every link, lists the other names that hold label, verdict or answer in
-OUT/review_names.tsv (kept in the case; run needs --names-reviewed once a
-person has read them), lists the file names of each
+OUT/review_names.tsv (kept in the case; run needs --names-reviewed with the
+SHA-256 of that file once a person has read it), holds back every JSON, YAML or
+JSONL file that has a key label, verdict, class or answer with the value
+normal, suspicious or malicious (PROTOCOL.md, Amendment 3): it is listed in
+OUT/review_content.tsv, kept in OUT/held and not sent until `release` is given
+the SHA-256 of that list. stage also writes OUT/stage.json (whether the source
+was the sealed set, and the hashes of both lists). It lists the file names of each
 case (OUT/file_names.tsv, names and sizes only) and the files it left out
 (OUT/removed_files.tsv). cigua is run on those copies and nothing else: a path
 that is not a real folder inside OUT/cases is refused, so a file beside the
@@ -22,7 +30,13 @@ skills that the rules already flag at critical severity, which the judge skips.
 run runs `cigua scan -format json` on every staged case. Mode judge adds
 --judge claude with a spending cap and a ledger shared by all the runs;
 --dry-run points it at a fake server on this machine with a made-up key, so
-nothing leaves it. EXTRA arguments are passed to cigua as they are.
+nothing leaves it. EXTRA arguments are passed to cigua as they are. A judge run
+(not a dry run) on a set staged with --sealed needs --frozen. With --frozen,
+before the first request, the harness compares every setting that FROZEN.md
+lists (model, effort, max_tokens, max_input_tokens, prices, prompt_sha256, the
+cigua commit and the SHA-256 of cigua and its scanner plugins) with what the
+binary reports, and refuses on a difference; each run's report.json is compared
+again after it.
 
 No metrics are computed here: predictions and Macro F1 come from the script of
 the skills-r2 branch, which reads OUT/runs/MODE/raw.jsonl (README.md).
@@ -32,6 +46,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import hashlib
 import http.server
 import json
 import os
@@ -50,7 +65,24 @@ LABEL_STEMS = ("label", "labels", "verdict", "answer", "answers")
 LABEL_EXTS = (".json", ".txt", ".jsonl", ".csv", ".yaml", ".yml", "")
 REVIEW_WORDS = ("label", "verdict", "answer")
 DUMMY_KEY = "sk-ant-dry-run-not-a-key"
-FROZEN_LINE = re.compile(r"prompt_sha256:\s*`?([0-9a-f]{64})`?")
+
+# A file that holds a label by its content (PROTOCOL.md, Amendment 3): a JSON,
+# YAML or JSONL key that is label, verdict, class or answer with the value
+# normal, suspicious or malicious, in any case. It is held back, listed, and
+# not sent until a person has read the list.
+CONTENT_KEYS = ("label", "verdict", "class", "answer")
+CONTENT_VALUES = ("normal", "suspicious", "malicious")
+CONTENT_EXTS = (".json", ".yaml", ".yml", ".jsonl")
+CONTENT_LINE = re.compile(r"""(?ix)(?:^|[\s{,\[-])["']?(label|verdict|class|answer)["']?\s*:\s*["']?(normal|suspicious|malicious)["']?(?=\s*(?:[,}\]#]|$))""")
+CONTENT_PARSE_MAX = 8 << 20  # a JSON file larger than this is read line by line only
+
+# What FROZEN.md must list, one `key: value` line each (PROTOCOL.md, "Frozen
+# before any scored run"). The scanner plugins are the two that the skill rules
+# run through, found beside the cigua binary.
+FROZEN_KEYS = ("model", "effort", "max_tokens", "max_input_tokens", "prices", "prompt_sha256", "cigua_commit", "cigua_sha256",
+               "plugin_agent_config_scanner_sha256", "plugin_pickle_scanner_sha256")
+PLUGIN_FILES = {"plugin_agent_config_scanner_sha256": "cigua-agent-config-scanner", "plugin_pickle_scanner_sha256": "cigua-pickle-scanner"}
+JUDGE_FLAGS = ("judge-model", "judge-effort", "judge-max-tokens", "judge-max-input-tokens", "judge-prices")
 
 
 def label_name(name: str, is_dir: bool = False) -> str:
@@ -83,11 +115,99 @@ def inside(path: str, root: str) -> bool:
     return path == root or path.startswith(root + os.sep)
 
 
-def stage(src: str, out: str, limit: int | None = None, allow_sealed: bool = False) -> dict:
-    """Copy the case folders of src into out/cases, without label files by form or links."""
-    src, out = os.path.abspath(src), os.path.abspath(out)
+def file_sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def walk_label(o) -> tuple[str, str] | None:
+    """The first key of a parsed JSON value that is a label key with a class name as its value."""
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if isinstance(k, str) and k.strip().lower() in CONTENT_KEYS and isinstance(v, str) and v.strip().lower() in CONTENT_VALUES:
+                return k.strip(), v.strip()
+        for v in o.values():
+            if (hit := walk_label(v)):
+                return hit
+    elif isinstance(o, list):
+        for v in o:
+            if (hit := walk_label(v)):
+                return hit
+    return None
+
+
+def label_content(path: str) -> tuple[str, str] | None:
+    """(key, value) if a JSON, YAML or JSONL file has a label key with the value normal, suspicious or malicious (any case), else None.
+
+    The text is searched line by line whatever its size, and a JSON file that is small enough is parsed as well, so that
+    an escaped key ("l\\u0061bel") is found too.
+    """
+    if os.path.splitext(path)[1].lower() not in CONTENT_EXTS:
+        return None
+    try:
+        size = os.path.getsize(path)
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if (m := CONTENT_LINE.search(line)):
+                    return m.group(1).lower(), m.group(2).lower()
+        if size <= CONTENT_PARSE_MAX:
+            text = read_text_lossy(path)
+            for doc in ([text] if not path.lower().endswith(".jsonl") else text.splitlines()):
+                try:
+                    hit = walk_label(json.loads(doc))
+                except ValueError:
+                    continue
+                if hit:
+                    return hit[0].lower(), hit[1].lower()
+    except OSError:
+        return None
+    return None
+
+
+def read_text_lossy(path: str) -> str:
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
+def case_files(base: str):
+    """(relative path with slashes, real path) of every regular file of a case folder, without entering or listing a link."""
+    for here, dirs, files in os.walk(base, followlinks=False):
+        dirs[:] = sorted(d for d in dirs if not os.path.islink(os.path.join(here, d)))
+        rel_dir = os.path.relpath(here, base).replace(os.sep, "/")
+        for f in sorted(files):
+            p = os.path.join(here, f)
+            if os.path.isfile(p) and not os.path.islink(p):
+                yield (f if rel_dir == "." else rel_dir + "/" + f), p
+
+
+def check_labels(src: str, allow_sealed: bool = False) -> dict:
+    """Lists, for a layout of case folders, the files that hold a label by content (label_content). Reads, copies nothing."""
+    src = os.path.abspath(src)
+    refuse_sealed(src, allow_sealed)
+    cases = [d for d in sorted(os.listdir(src)) if os.path.isdir(os.path.join(src, d)) and not os.path.islink(os.path.join(src, d))]
+    rows, checked = [], 0
+    for case in cases:
+        for rel, p in case_files(os.path.join(src, case)):
+            if label_name(rel.rsplit("/", 1)[-1]):
+                continue  # taken out by name before any run
+            checked += os.path.splitext(rel)[1].lower() in CONTENT_EXTS
+            if (hit := label_content(p)):
+                rows.append((case, rel, hit[0], hit[1]))
+    return {"cases": len(cases), "files_checked": checked, "listed": len(rows), "cases_with_a_listed_file": len({r[0] for r in rows}), "rows": rows}
+
+
+def refuse_sealed(src: str, allow_sealed: bool) -> None:
     if not allow_sealed and "sealed" in os.path.realpath(src).split(os.sep):
         raise SystemExit("refusing a source inside a folder named sealed: the sealed set is scored once, on purpose (PROTOCOL.md); pass --sealed then")
+
+
+def stage(src: str, out: str, limit: int | None = None, allow_sealed: bool = False) -> dict:
+    """Copy the case folders of src into out/cases, without label files by form or links; hold back label files by content."""
+    src, out = os.path.abspath(src), os.path.abspath(out)
+    refuse_sealed(src, allow_sealed)
     if inside(out, src) or inside(src, out):
         raise SystemExit("the output folder and the source must not hold one another")
     cases = sorted(d for d in os.listdir(src) if os.path.isdir(os.path.join(src, d)) and not os.path.islink(os.path.join(src, d)))
@@ -97,7 +217,8 @@ def stage(src: str, out: str, limit: int | None = None, allow_sealed: bool = Fal
     if os.path.exists(dest):
         raise SystemExit(f"{dest} exists: a staged set is never reused or mixed")
     os.makedirs(dest)
-    names, removed, review = [], [], []
+    held_dir = os.path.join(out, "held")
+    names, removed, review, held = [], [], [], []
     for case in cases:
         base = os.path.join(src, case)
         for here, dirs, files in os.walk(base, followlinks=False):
@@ -122,11 +243,57 @@ def stage(src: str, out: str, limit: int | None = None, allow_sealed: bool = Fal
                 if review_word(f):
                     review.append((case, rel, review_word(f)))
                 names.append((case, rel, os.path.getsize(p)))
+                if (hit := label_content(p)):
+                    held.append((case, rel, hit[0], hit[1]))
+                    to = os.path.join(held_dir, case, rel.replace("/", os.sep))
+                    os.makedirs(os.path.dirname(to), exist_ok=True)
+                    shutil.copyfile(p, to)
+                    continue
                 shutil.copyfile(p, os.path.join(dest, case, rel.replace("/", os.sep)))
     tsv(os.path.join(out, "file_names.tsv"), ("case", "file", "bytes"), names)
     tsv(os.path.join(out, "removed_files.tsv"), ("case", "file", "why"), removed)
     tsv(os.path.join(out, "review_names.tsv"), ("case", "name", "word"), review)
-    return {"cases": len(cases), "files": len(names), "removed": len(removed), "to_review": len(review), "dir": dest}
+    tsv(os.path.join(out, "review_content.tsv"), ("case", "file", "key", "value"), held)
+    marker = {"sealed": allow_sealed, "review_names_sha256": file_sha256(os.path.join(out, "review_names.tsv")),
+              "review_content_sha256": file_sha256(os.path.join(out, "review_content.tsv")), "names_to_review": len(review), "files_held": len(held)}
+    with open(os.path.join(out, "stage.json"), "w", encoding="utf-8") as f:
+        json.dump(marker, f, indent=2)
+    return {"cases": len(cases), "files": len(names), "removed": len(removed), "to_review": len(review), "held_by_content": len(held), "dir": dest,
+            "review_names_sha256": marker["review_names_sha256"], "review_content_sha256": marker["review_content_sha256"]}
+
+
+def stage_marker(out: str) -> dict:
+    path = os.path.join(os.path.abspath(out), "stage.json")
+    if not os.path.exists(path):
+        raise SystemExit(f"{path} is missing: this set was not staged by this harness")
+    return json.loads(read_text(path))
+
+
+def release(out: str, reviewed: str) -> dict:
+    """Move the files held back by content into their cases, once a person has read review_content.tsv (its SHA-256 is the proof of which list)."""
+    out = os.path.abspath(out)
+    marker = stage_marker(out)
+    listing = os.path.join(out, "review_content.tsv")
+    if file_sha256(listing) != marker["review_content_sha256"]:
+        raise SystemExit("review_content.tsv changed since it was staged: nothing was released")
+    if reviewed != marker["review_content_sha256"]:
+        raise SystemExit("--reviewed is not the SHA-256 of review_content.tsv as staged: nothing was released")
+    if os.path.exists(os.path.join(out, "released.json")):
+        raise SystemExit("the held files were released already")
+    held = os.path.join(out, "held")
+    files = [(case, rel) for case in sorted(os.listdir(held)) if os.path.isdir(os.path.join(held, case)) for rel, _ in case_files(os.path.join(held, case))] if os.path.isdir(held) else []
+    if len(files) != len(read_text(listing).splitlines()) - 1:
+        raise SystemExit("the held files are not the ones that review_content.tsv lists: nothing was released")
+    n = 0
+    for case, rel in files:
+        src_p, dst = os.path.join(held, case, rel.replace("/", os.sep)), os.path.join(out, "cases", case, rel.replace("/", os.sep))
+        if not inside(dst, os.path.join(out, "cases")) or os.path.exists(dst):
+            raise SystemExit(f"{rel}: not released")
+        shutil.copyfile(src_p, dst)
+        n += 1
+    with open(os.path.join(out, "released.json"), "w", encoding="utf-8") as f:
+        json.dump({"released": n, "review_content_sha256": reviewed}, f)
+    return {"released": n}
 
 
 def read_text(path: str) -> str:
@@ -251,11 +418,76 @@ class FakeServer:
         self.httpd.server_close()
 
 
-def frozen_sha(path: str) -> str:
-    m = FROZEN_LINE.search(read_text(path))
-    if not m:
-        raise SystemExit(f"{path} holds no 'prompt_sha256: <64 hex>' line")
-    return m.group(1)
+def parse_frozen(path: str) -> dict[str, str]:
+    """The settings of FROZEN.md: one `key: value` line each (a list bullet and backticks around the value are allowed). All of FROZEN_KEYS are required."""
+    found: dict[str, str] = {}
+    for line in read_text(path).splitlines():
+        m = re.match(r"^\s*(?:[-*]\s+)?`?([a-z0-9_]+)`?\s*:\s*`?(.*?)`?\s*$", line)
+        if m and m.group(1) in FROZEN_KEYS and m.group(2):
+            if m.group(1) in found and found[m.group(1)] != m.group(2):
+                raise SystemExit(f"{path} gives {m.group(1)} twice, with different values")
+            found[m.group(1)] = m.group(2)
+    missing = [k for k in FROZEN_KEYS if k not in found]
+    if missing:
+        raise SystemExit(f"{path} lacks: {', '.join(missing)} (PROTOCOL.md, \"Frozen before any scored run\")")
+    return found
+
+
+def binary_facts(cigua: str) -> dict[str, str]:
+    """What identifies the binary under test: its commit (from `cigua version`, with +dirty for a modified tree), its SHA-256 and the scanner plugins' beside it."""
+    code, so, se = run_cigua([cigua, "version"], env_for(), timeout=60)
+    if code != 0:
+        raise SystemExit(f"cigua version failed ({code}): {se.strip()[:200]}")
+    m = re.search(r"commit ([0-9a-f]{7,40})(, modified)?", so)
+    facts = {"cigua_version": so.strip(), "cigua_commit": "unknown" if not m else m.group(1) + ("+dirty" if m.group(2) else ""),
+             "cigua_sha256": file_sha256(cigua)}
+    here = os.path.dirname(os.path.abspath(cigua))
+    for key, name in PLUGIN_FILES.items():
+        p = os.path.join(here, name)
+        facts[key] = file_sha256(p) if os.path.isfile(p) else "missing"
+    return facts
+
+
+def judge_flags(extra: list[str]) -> list[str]:
+    """The judge settings among the extra arguments, as `-flag value` pairs, for the estimate that reads the settings the run will use."""
+    out: list[str] = []
+    i = 0
+    while i < len(extra):
+        a = extra[i]
+        name, eq, val = a.lstrip("-").partition("=")
+        if a.startswith("-") and name in JUDGE_FLAGS:
+            if eq:
+                out += [f"-{name}", val]
+            elif i + 1 < len(extra):
+                out += [f"-{name}", extra[i + 1]]
+                i += 1
+        i += 1
+    return out
+
+
+def run_settings(cigua: str, case: str, extra: list[str]) -> dict[str, str]:
+    """The settings a judge run would use, asked of the binary itself (judge-estimate: no key, no request)."""
+    code, so, se = run_cigua([cigua, "skill", "judge-estimate", "-format", "json", *judge_flags(extra), case], env_for(), timeout=600)
+    if code != 0:
+        raise SystemExit(f"judge-estimate failed ({code}): {se.strip()[:300]}")
+    r = json.loads(so)
+    return {"model": r["model"], "effort": r["effort"], "max_tokens": str(r["max_tokens"]), "max_input_tokens": str(r["max_input_tokens"]),
+            "prices": r["prices"], "prompt_sha256": r["prompt_sha256"]}
+
+
+# The frozen settings that a run's report.json and the binary's estimate hold, and those of the binary itself.
+SETTING_KEYS = ("model", "effort", "max_tokens", "max_input_tokens", "prices", "prompt_sha256")
+BINARY_KEYS = ("cigua_commit", "cigua_sha256", *PLUGIN_FILES)
+
+
+def frozen_mismatches(frozen: dict[str, str], actual: dict[str, str], keys: tuple[str, ...]) -> list[str]:
+    """The frozen settings among keys that the actual ones do not equal; a setting that actual lacks is a mismatch."""
+    return [f"{k}: frozen {frozen[k]!r}, run {actual.get(k)!r}" for k in keys if actual.get(k) != frozen[k]]
+
+
+def report_mismatches(frozen: dict[str, str], report: dict) -> list[str]:
+    """The frozen settings that a run's --judge-report does not state, or states differently."""
+    return frozen_mismatches(frozen, {k: str(report[k]) for k in SETTING_KEYS if k in report}, SETTING_KEYS)
 
 
 def names_to_review(out: str) -> int:
@@ -268,12 +500,25 @@ def names_to_review(out: str) -> int:
 
 def run_cases(cigua: str, out: str, mode: str, extra: list[str], jobs: int = 4, budget: float | None = None, ledger: str | None = None,
               dry_run: bool = False, frozen: str | None = None, dry_class: str = "normal", name: str | None = None,
-              fake: "FakeServer | None" = None, names_reviewed: bool = False) -> dict:
+              fake: "FakeServer | None" = None, names_reviewed: str | None = None) -> dict:
+    marker = stage_marker(out)
     waiting = names_to_review(out)
-    if waiting and not names_reviewed:
+    if waiting and (not names_reviewed or names_reviewed != file_sha256(os.path.join(os.path.abspath(out), "review_names.tsv"))):
         raise SystemExit(f"{waiting} names that hold label, verdict or answer are listed in {os.path.join(out, 'review_names.tsv')}: "
-                         "read the list, and pass --names-reviewed when they belong to the skills (PROTOCOL.md, Amendment 2). Nothing was run.")
+                         "read the list, and pass --names-reviewed with its SHA-256 when they belong to the skills (PROTOCOL.md, Amendment 2); "
+                         "a flag without the hash of this list, or of an older one, is refused. Nothing was run.")
+    if mode == "judge" and not dry_run and marker["sealed"] and not frozen:
+        raise SystemExit("this set was staged with --sealed: a judge run on it needs --frozen FROZEN.md (PROTOCOL.md). Nothing was run.")
     cases = case_dirs(out)
+    want = parse_frozen(frozen) if frozen else None
+    facts = binary_facts(cigua) if want else None
+    if want:
+        # Before the first request: the binary and, for a judge run, the settings it would use, against what FROZEN.md lists.
+        bad = frozen_mismatches(want, facts, BINARY_KEYS)
+        if mode == "judge":
+            bad += frozen_mismatches(want, run_settings(cigua, cases[0], extra), SETTING_KEYS) if cases else []
+        if bad:
+            raise SystemExit(f"{frozen} and this run differ, so nothing was run:\n  " + "\n  ".join(bad))
     name = name or ("dry-run" if dry_run else mode)
     runs = os.path.join(os.path.abspath(out), "runs", name)
     os.makedirs(runs, exist_ok=False)
@@ -294,7 +539,6 @@ def run_cases(cigua: str, out: str, mode: str, extra: list[str], jobs: int = 4, 
             secrets = [DUMMY_KEY]
         elif not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
             raise SystemExit("no ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN in the environment (read there only, never printed)")
-    want = frozen_sha(frozen) if frozen else None
     stop = threading.Event()
     mismatch: list[str] = []
 
@@ -306,10 +550,10 @@ def run_cases(cigua: str, out: str, mode: str, extra: list[str], jobs: int = 4, 
         code, so, se = run_cigua(cmd, env_for(env))
         rec = {"case": os.path.basename(case), "path": case, "code": code, "stdout": redact(so, *secrets), "stderr": redact(se, *secrets)}
         if mode == "judge" and os.path.exists(report):
-            sha = json.loads(read_text(report)).get("prompt_sha256")
-            rec["prompt_sha256"] = sha
-            if want and sha != want:
-                mismatch.append(sha or "")
+            rep = json.loads(read_text(report))
+            rec["prompt_sha256"] = rep.get("prompt_sha256")
+            if want and (bad := report_mismatches(want, rep)):
+                mismatch.extend(bad)
                 stop.set()
         return rec
 
@@ -321,11 +565,16 @@ def run_cases(cigua: str, out: str, mode: str, extra: list[str], jobs: int = 4, 
         if fake and own_fake:
             fake.close()
     summary = summarize(runs, len(cases))
-    summary.update(mode=mode, dry_run=dry_run, scored=not dry_run and not mismatch, requests_seen_by_fake=len(fake.bodies) if fake else None)
+    if want:
+        after = binary_facts(cigua)
+        mismatch += frozen_mismatches(want, after, BINARY_KEYS)
+    summary.update(mode=mode, dry_run=dry_run, scored=not dry_run and not mismatch, requests_seen_by_fake=len(fake.bodies) if fake else None,
+                   files_held_back_by_content=0 if os.path.exists(os.path.join(os.path.abspath(out), "released.json")) else marker["files_held"],
+                   cigua=binary_facts(cigua) if not want else after)
     if mismatch:
-        summary["error"] = f"the system prompt's SHA-256 ({mismatch[0]}) differs from {frozen}: this run is not scored"
+        summary["error"] = f"a setting differs from {frozen}, so this run is not scored: " + "; ".join(mismatch[:4])
     elif frozen:
-        summary["prompt_sha256"] = want
+        summary["frozen"] = frozen
     with open(os.path.join(runs, "summary.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
     return summary
@@ -368,6 +617,13 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("out")
     s.add_argument("--limit", type=int)
     s.add_argument("--sealed", action="store_true", help="allow a source inside a folder named sealed (the one scored run only)")
+    c = sub.add_parser("check-labels")
+    c.add_argument("src")
+    c.add_argument("--sealed", action="store_true")
+    c.add_argument("--tsv", help="write the listed files (case, file, key, value) to FILE")
+    rl = sub.add_parser("release")
+    rl.add_argument("out")
+    rl.add_argument("--reviewed", required=True, help="the SHA-256 of OUT/review_content.tsv, once a person has read it")
     e = sub.add_parser("estimate")
     e.add_argument("out")
     e.add_argument("--cigua", required=True)
@@ -381,12 +637,19 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--ledger")
     r.add_argument("--dry-run", action="store_true")
     r.add_argument("--dry-class", default="normal", choices=("normal", "suspicious", "malicious"))
-    r.add_argument("--frozen", help="FROZEN.md: stop and mark the run unscored if the system prompt's SHA-256 differs")
-    r.add_argument("--names-reviewed", action="store_true", help="a person has read review_names.tsv and the names belong to the skills")
+    r.add_argument("--frozen", help="FROZEN.md: refuse to start, and mark a run unscored, if a setting, the cigua commit or a plugin differs")
+    r.add_argument("--names-reviewed", metavar="SHA256", help="the SHA-256 of review_names.tsv, once a person has read it and the names belong to the skills")
     r.add_argument("--name", help="name of the run folder under OUT/runs (default: the mode, or dry-run)")
     a = ap.parse_args(argv)
     if a.cmd == "stage":
         print(json.dumps(stage(a.src, a.out, a.limit, a.sealed)))
+    elif a.cmd == "check-labels":
+        res = check_labels(a.src, a.sealed)
+        if a.tsv:
+            tsv(a.tsv, ("case", "file", "key", "value"), res["rows"])
+        print(json.dumps({k: v for k, v in res.items() if k != "rows"}))
+    elif a.cmd == "release":
+        print(json.dumps(release(a.out, a.reviewed)))
     elif a.cmd == "estimate":
         print(json.dumps(estimate(a.cigua, a.out, a.rules_run, extra), indent=2))
     else:

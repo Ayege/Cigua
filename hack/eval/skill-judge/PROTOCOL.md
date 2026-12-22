@@ -35,22 +35,52 @@ It never removes, lowers or waives a finding of a rule.
 ## Frozen before any scored run
 
 These are written in a `FROZEN.md` next to this file, in a commit of their
-own, before the first scored call. After that commit none of them changes
-for a run that is scored.
+own, before the first scored call, one `key: value` line each. After that
+commit none of them changes for a run that is scored.
 
 | Setting | Value to freeze | Where it comes from |
 |---|---|---|
-| Model ID | `claude-haiku-5-5` unless a dev comparison below picks another | `--judge-model` |
-| Effort | `medium` or `low`, the one chosen on dev | `--judge-effort` |
-| System prompt | the rubric, with its SHA-256 | `adapters/outbound/skilljudge/rubric.md`; the ledger summary prints the hash of what was sent |
+| `model` | `claude-haiku-5-5` unless a dev comparison below picks another | `--judge-model` |
+| `effort` | `medium` or `low`, the one chosen on dev | `--judge-effort` |
+| `prompt_sha256` | the rubric's SHA-256 | `adapters/outbound/skilljudge/rubric.md`; the ledger summary prints the hash of what was sent |
 | Skip test | the judge is not called for a skill that already has a rule finding at severity `critical`, the highest; the skill is recorded as skipped | `core/app/skilljudge.go` |
-| Size limit | 100,000 estimated input tokens per skill, the files that do not fit are named to the judge and the skill counts as judged in part | `--judge-max-input-tokens` |
+| `max_input_tokens` | 100,000 estimated input tokens per skill, the files that do not fit are named to the judge and the skill counts as judged in part | `--judge-max-input-tokens` |
 | `max_tokens` | 8192 | `--judge-max-tokens` |
 | Combination rule | below | `core/app` and this file |
-| Prices and spending cap | the price table and its date, and the cap in dollars | `--judge-prices`, `--judge-budget-usd` |
+| `prices` | the price table's source and date, as the report prints them | `--judge-prices`; the spending cap is the maintainer's, set from the estimate, and is no setting of the result |
+| `cigua_commit` | the commit of the `cigua` binary under test, from `cigua version` (a binary built from a modified tree reads `+dirty` and never matches) | `bin/cigua` |
+| `cigua_sha256` | the SHA-256 of that binary | `bin/cigua` |
+| `plugin_agent_config_scanner_sha256`, `plugin_pickle_scanner_sha256` | the SHA-256 of the two scanner plugins that the skill rules run through, beside the binary | `bin/cigua-agent-config-scanner`, `bin/cigua-pickle-scanner` |
 
-The harness refuses to write a scored result when the hash of the system
-prompt in the ledger summary differs from the frozen one.
+The plugins are pinned by the hash of the file, which is stricter than a
+version number; a plugin rebuilt from the same source on another toolchain
+must be frozen again.
+
+**What the harness enforces** (`run.py run --frozen FROZEN.md`):
+
+- Before the first request, it asks the binary for every setting the run would
+  use (`cigua skill judge-estimate`, with the run's own `-judge-*` flags: no
+  key, no request) and compares each with `FROZEN.md`, together with the
+  commit, the binary's hash and the plugins' hashes. A difference, or a key
+  missing from `FROZEN.md`, stops the run before anything is sent. A setting
+  that the run leaves at its default is compared at that default.
+- After each case, the case's `--judge-report` (which states the same
+  settings) is compared again; a difference stops the run and marks it
+  unscored. After the run, the binary's hashes are compared once more.
+- A judge run that is not a dry run on a set staged with `--sealed` is refused
+  without `--frozen`. `stage` writes the marker (`stage.json`).
+- Each run's `summary.json` records `cigua version`, the commit and the hashes.
+
+**The rules' freeze and the judge's are two freezes.** The rules (the skill
+rules, their plugins and the three-class mapping of `backlog/skills-r2`) are
+frozen **before the judge's tuning starts**: the commit and the plugin hashes
+above are written first, and the judge is tuned on dev against that binary. A
+change to the rules after tuning has started (a new rule, a changed
+threshold, a rebuilt plugin) changes what the judge is told in each request
+(the rules' findings are in the prompt) and what it adds to, so **the judge is
+tuned again** and `FROZEN.md` is written again, with a new commit. The branch
+`backlog/skills-r2` freezes the rules first; this protocol starts from its
+frozen commit.
 
 ## Data
 
@@ -151,6 +181,32 @@ could take part of a case away and change what is scored. The rule is now:
 - The removed files stay in `removed_files.tsv`, as in Amendment 1. Everything
   else in Amendment 1 is unchanged.
 
+## Amendment 3 (2026-12-22): a file that holds a label by its content is held back, and the review is bound to the list
+
+Added before any run, in the commit of the audit's fixes. Amendments 1 and 2
+look at names only. A label can also be in a file with an ordinary name:
+
+- **Held back by content.** At `stage`, on the development layout and on the
+  sealed one alike, every `.json`, `.yaml`, `.yml` or `.jsonl` file that has a
+  key `label`, `verdict`, `class` or `answer` (any case, at any depth, found
+  in the parsed JSON and in a search of each line, so an escaped key is
+  found) with the value `normal`, `suspicious` or `malicious` (any case) is
+  not copied into the case. It is kept in `OUT/held/`, listed in
+  `OUT/review_content.tsv` (case, file, key, value), and not sent. Such a file
+  may be a real part of a skill (a UI configuration with a field `label:
+  normal`); a person reads the list, and `run.py release OUT --reviewed
+  SHA256` (the hash of that list as staged) moves the files into the cases.
+  `run.py check-labels SRC` lists them without staging anything.
+- **On dev**, 3 files of 4,964 cases are listed (`UI.yaml` in
+  `case_03257`, `case_04080` and `case_04849`, key `label`, value
+  `normal`); they are UI field configurations, not labels, and are held back
+  until a person releases them. The sealed set is not opened for this check.
+- **The review is bound to the list.** `--names-reviewed` takes the SHA-256 of
+  `review_names.tsv` as staged; a flag that is not that hash, or the hash of
+  an older list, is refused. The hash does not prove that the list was read,
+  only which list a person said they had read; the list and the date of the
+  reading are quoted in the report.
+
 ## Scoring
 
 - Predictions and metrics come from the script of `backlog/skills-r2`
@@ -177,8 +233,13 @@ could take part of a case away and change what is scored. The rule is now:
 
 ## Order of work
 
+0. The rules are frozen (`cigua_commit` and the plugin hashes), then the
+   judge is tuned. A later change to the rules restarts the tuning.
 1. The harness is tested without spending: `--dry-run` against a local fake
-   server, and `--estimate`, which prints the worst-case cost from file sizes.
+   server, and `estimate`, which prints the worst-case cost from file sizes
+   (one token a byte of the text the model sees, ADR-0077; the figure is the
+   most the run can reserve, and the figure with every attempt unanswered is
+   four times it).
 2. Dev is run in small steps under the cap. Each step's ledger is kept.
 3. The prompt and settings are frozen (`FROZEN.md`).
 4. The sealed set is scored once with the frozen judge. A run cut off by an

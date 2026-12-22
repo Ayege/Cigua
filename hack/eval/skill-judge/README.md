@@ -10,29 +10,35 @@ environment and a cap.
 
 ```sh
 make build                      # bin/cigua and the scanner plugins beside it
+python3 -I hack/eval/skill-judge/run.py check-labels SRC          # files that hold a label by content; reads, copies nothing
 python3 -I hack/eval/skill-judge/run.py stage  SRC OUT
+python3 -I hack/eval/skill-judge/run.py release OUT --reviewed SHA256   # after a person read OUT/review_content.tsv
 python3 -I hack/eval/skill-judge/run.py estimate --cigua bin/cigua OUT
 python3 -I hack/eval/skill-judge/run.py run --cigua bin/cigua OUT --mode rules
 python3 -I hack/eval/skill-judge/run.py estimate --cigua bin/cigua OUT --rules-run OUT/runs/rules/raw.jsonl
 python3 -I hack/eval/skill-judge/run.py run --cigua bin/cigua OUT --mode judge --budget-usd 1 --dry-run
 # the only step that spends money, and only after the dry run and the estimate:
-ANTHROPIC_API_KEY=... python3 -I hack/eval/skill-judge/run.py run --cigua bin/cigua OUT --mode judge --budget-usd 5 --frozen hack/eval/skill-judge/FROZEN.md
+ANTHROPIC_API_KEY=... python3 -I hack/eval/skill-judge/run.py run --cigua bin/cigua OUT --mode judge --budget-usd 5 --frozen hack/eval/skill-judge/FROZEN.md --names-reviewed SHA256
 ```
 
 Arguments after `--` go to `cigua` as they are (`-- -judge-effort low`).
 
 `FROZEN.md` does not exist yet. PROTOCOL.md has it written after the tuning on
-dev, in a commit of its own, with a line `prompt_sha256: <64 hex digits>` that
-`--frozen` reads; the dev runs need a key and a cap that the owner decides.
+dev, in a commit of its own, with one `key: value` line for each of `model`,
+`effort`, `max_tokens`, `max_input_tokens`, `prices`, `prompt_sha256`,
+`cigua_commit`, `cigua_sha256`, `plugin_agent_config_scanner_sha256` and
+`plugin_pickle_scanner_sha256`; `--frozen` reads them all and refuses a file
+that lacks one. The rules are frozen before the judge's tuning starts (PROTOCOL.md);
+the dev runs need a key and a cap that the owner decides.
 
 ## What each step does
 
 | Step | What it does |
 |---|---|
-| `stage SRC OUT` | Copies each case folder of `SRC` to `OUT/cases/CASE`, without the files that are label files by form (PROTOCOL.md, Amendment 2: names starting `_verdict`, names holding `ground_truth` or `groundtruth`, and exactly `label`, `labels`, `verdict`, `answer` or `answers` with `.json`, `.txt`, `.jsonl`, `.csv`, `.yaml`, `.yml` or no extension), without folders named like that and without any link. Any other name that holds `label`, `verdict` or `answer` stays in the case and is listed in `OUT/review_names.tsv`; `run` stops before anything is run until `--names-reviewed` is given (a person has read the list; on dev it may be given at once). Also writes `OUT/file_names.tsv` (case, file, bytes: names and sizes only) and `OUT/removed_files.tsv` (what was left out and why). A source inside a folder named `sealed` is refused unless `--sealed` is given; a staged set is never reused. |
-| `estimate` | `cigua skill judge-estimate` over every staged case: the worst-case dollars from file sizes alone, with the planner and the price table that the judge itself uses. No key, no request. With `--rules-run` it leaves out the skills that the rules already flag at critical severity, which the judge skips (a skill that holds a critical finding under its folder; a nested skill is skipped with its parent, so this can only under-count). The real run's ledger has the exact figures. |
+| `stage SRC OUT` | Copies each case folder of `SRC` to `OUT/cases/CASE`, without the files that are label files by form (PROTOCOL.md, Amendment 2: names starting `_verdict`, names holding `ground_truth` or `groundtruth`, and exactly `label`, `labels`, `verdict`, `answer` or `answers` with `.json`, `.txt`, `.jsonl`, `.csv`, `.yaml`, `.yml` or no extension), without folders named like that and without any link. Any other name that holds `label`, `verdict` or `answer` stays in the case and is listed in `OUT/review_names.tsv`; `run` stops before anything is run until `--names-reviewed` is given the SHA-256 of that list as staged (a person has read it; an older list's hash is refused). A `.json`, `.yaml`, `.yml` or `.jsonl` file with a key `label`, `verdict`, `class` or `answer` and the value `normal`, `suspicious` or `malicious` is not copied into the case: it is kept in `OUT/held/`, listed in `OUT/review_content.tsv`, and moved into the case only by `release OUT --reviewed SHA256` (Amendment 3). Also writes `OUT/file_names.tsv` (case, file, bytes: names and sizes only), `OUT/removed_files.tsv` (what was left out and why) and `OUT/stage.json` (whether the source was the sealed set, and the lists' hashes). A source inside a folder named `sealed` is refused unless `--sealed` is given; a staged set is never reused. |
+| `estimate` | `cigua skill judge-estimate` over every staged case: the worst-case dollars from file sizes alone, with the planner, the size bound (one token a byte of the text the model sees) and the price table that the judge itself uses; the figure is at least what a run reserves for the same skill. No key, no request. With `--rules-run` it leaves out the skills that the rules already flag at critical severity, which the judge skips (a skill that holds a critical finding under its folder; a nested skill is skipped with its parent, so this can only under-count). The result also gives the figure with every attempt unanswered (four times). The real run's ledger has the exact figures. |
 | `run --mode rules` | `cigua scan -format json` on each staged case. |
-| `run --mode judge` | The same with `--judge claude`, a cap (`--budget-usd`, required) and one ledger file shared by every `cigua` process of the run, so the cap holds over all of them. Writes a `*.report.json` per case. `--dry-run` points the judge at a fake server on this machine with a made-up key: nothing leaves the machine, and the summary says `scored: false`. `--frozen FROZEN.md` compares the system prompt's SHA-256 in each report with the frozen one and stops, unscored, on a difference. |
+| `run --mode judge` | The same with `--judge claude`, a cap (`--budget-usd`, required) and one ledger file shared by every `cigua` process of the run, so the cap holds over all of them. Writes a `*.report.json` per case. `--dry-run` points the judge at a fake server on this machine with a made-up key: nothing leaves the machine, and the summary says `scored: false`. `--frozen FROZEN.md` compares, before the first request, every frozen setting (model, effort, `max_tokens`, `max_input_tokens`, prices, the system prompt's SHA-256) as the binary reports it for this run, and the cigua commit and the hashes of the binary and its scanner plugins, and refuses on a difference; each case's report is compared again, and the run is stopped and unscored on a difference. A judge run that is not a dry run on a set staged with `--sealed` needs `--frozen`. |
 
 Each run writes `OUT/runs/NAME/raw.jsonl` (one line per case: exit code,
 stdout, stderr with the credentials replaced by `[redacted]`, the scanned

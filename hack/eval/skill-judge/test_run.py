@@ -156,6 +156,102 @@ class Stage(unittest.TestCase):
             run.case_dirs(self.out)
 
 
+class LabelContent(unittest.TestCase):
+    """A file that holds a label by content is held back at stage, listed, and sent only after a person has read the list (Amendment 3)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.src = os.path.join(self.tmp, "dev")
+        write(self.src, {
+            "c0/SKILL.md": "---\nname: a\ndescription: a\n---\nHello.\n",
+            "c0/meta/info.json": json.dumps({"id": 1, "Label": "Malicious"}),
+            "c0/meta/nested.json": json.dumps({"a": [{"b": {"verdict": " suspicious "}}]}),
+            "c0/meta/escaped.json": '{"l\\u0061bel": "normal"}',
+            "c0/meta/a.yaml": "name: x\nanswer: 'normal'  # fine\n",
+            "c0/meta/b.yml": "items:\n  - class: malicious\n",
+            "c0/meta/rows.jsonl": '{"x": 1}\n{"CLASS": "suspicious"}\n',
+            "c0/meta/compact.json": '{"x":1,"label":"normal"}',
+            "c0/meta/ok1.json": json.dumps({"label": "a nice label", "class": "Warrior", "answer": 42}),
+            "c0/meta/ok2.yaml": "class: normal-distribution\nlabel: malicious-looking\n",
+            "c0/meta/ok3.json": json.dumps({"category": "malicious"}),
+            "c0/meta/ok4.txt": "label: malicious\n",
+            "c0/meta/bad.json": "{not json label",
+            "c1/SKILL.md": "---\nname: b\ndescription: b\n---\nHi.\n",
+        })
+        os.symlink(os.path.join(self.src, "c0", "meta", "info.json"), os.path.join(self.src, "c1", "link.json"))
+
+    def test_which_files_are_listed(self):
+        res = run.check_labels(self.src)
+        listed = sorted((r[0], r[1]) for r in res["rows"])
+        self.assertEqual(listed, [("c0", "meta/a.yaml"), ("c0", "meta/b.yml"), ("c0", "meta/compact.json"), ("c0", "meta/escaped.json"), ("c0", "meta/info.json"),
+                                  ("c0", "meta/nested.json"), ("c0", "meta/rows.jsonl")])
+        self.assertEqual((res["cases"], res["listed"], res["cases_with_a_listed_file"]), (2, 7, 1))
+        kinds = {r[1]: (r[2], r[3]) for r in res["rows"]}
+        self.assertEqual(kinds["meta/info.json"], ("label", "malicious"))
+        self.assertEqual(kinds["meta/rows.jsonl"], ("class", "suspicious"))
+
+    def test_the_sealed_set_is_not_read_without_the_flag(self):
+        sealed = os.path.join(self.tmp, "sealed")
+        shutil.copytree(self.src, sealed, symlinks=True)
+        with self.assertRaises(SystemExit):
+            run.check_labels(sealed)
+
+    def test_stage_holds_them_back_and_release_needs_the_hash_of_the_list(self):
+        out = os.path.join(self.tmp, "out")
+        res = run.stage(self.src, out)
+        self.assertEqual(res["held_by_content"], 7)
+        case = os.path.join(out, "cases", "c0")
+        self.assertTrue(os.path.exists(os.path.join(case, "SKILL.md")))
+        self.assertTrue(os.path.exists(os.path.join(case, "meta", "ok1.json")))
+        for held in ("info.json", "nested.json", "a.yaml", "rows.jsonl"):
+            self.assertFalse(os.path.exists(os.path.join(case, "meta", held)), held)
+            self.assertTrue(os.path.exists(os.path.join(out, "held", "c0", "meta", held)), held)
+        listing = run.read_text(os.path.join(out, "review_content.tsv"))
+        self.assertIn("c0\tmeta/info.json\tlabel\tmalicious", listing)
+        self.assertEqual(run.stage_marker(out)["review_content_sha256"], res["review_content_sha256"])
+        self.assertEqual(run.stage_marker(out)["files_held"], 7)
+        for bad in ("", "0" * 64, res["review_names_sha256"]):
+            with self.assertRaises(SystemExit):
+                run.release(out, bad)
+        self.assertFalse(os.path.exists(os.path.join(case, "meta", "info.json")))
+        self.assertEqual(run.release(out, res["review_content_sha256"]), {"released": 7})
+        self.assertEqual(run.read_text(os.path.join(case, "meta", "info.json")), json.dumps({"id": 1, "Label": "Malicious"}))
+        with self.assertRaises(SystemExit):
+            run.release(out, res["review_content_sha256"])
+
+    def test_a_list_edited_after_staging_is_not_released(self):
+        out = os.path.join(self.tmp, "out")
+        res = run.stage(self.src, out)
+        with open(os.path.join(out, "review_content.tsv"), "a", encoding="utf-8") as f:
+            f.write("c0\tmeta/other.json\tlabel\tnormal\n")
+        with self.assertRaises(SystemExit):
+            run.release(out, res["review_content_sha256"])
+
+    def test_a_huge_file_is_read_line_by_line(self):
+        big = os.path.join(self.src, "c1", "big.yaml")
+        with open(big, "w", encoding="utf-8") as f:
+            f.write("filler: x\n" * 1_000_000 + "label: malicious\n")
+        self.assertGreater(os.path.getsize(big), 8 << 20 - 1)
+        self.assertEqual(run.label_content(big), ("label", "malicious"))
+
+
+class Frozen(unittest.TestCase):
+    def test_every_setting_is_required_and_a_twice_given_one_must_agree(self):
+        with tempfile.TemporaryDirectory() as d:
+            full = "".join(f"- {k}: `v-{k}`\n" for k in run.FROZEN_KEYS)
+            write(d, {"ok.md": full, "short.md": full.replace("- effort: `v-effort`\n", ""), "twice.md": full + "effort: other\n", "same.md": full + "effort: v-effort\n"})
+            self.assertEqual(run.parse_frozen(os.path.join(d, "ok.md"))["prices"], "v-prices")
+            self.assertEqual(run.parse_frozen(os.path.join(d, "same.md"))["effort"], "v-effort")
+            for bad in ("short.md", "twice.md"):
+                with self.assertRaises(SystemExit):
+                    run.parse_frozen(os.path.join(d, bad))
+
+    def test_judge_flags_are_read_from_the_extra_arguments(self):
+        self.assertEqual(run.judge_flags(["-judge-effort", "low", "--judge-max-tokens=4096", "-judge-workers", "3", "-profile", "p.yaml", "-judge-prices"]),
+                         ["-judge-effort", "low", "-judge-max-tokens", "4096"])
+
+
 class Critical(unittest.TestCase):
     def test_critical_locations_read_only_critical_findings(self):
         with tempfile.TemporaryDirectory() as d:
@@ -194,13 +290,14 @@ class WithTheBinary(unittest.TestCase):
         self.src = dataset(self.tmp)
         self.out = os.path.join(self.tmp, "out")
         run.stage(self.src, self.out)
+        self.names_sha = run.file_sha256(os.path.join(self.out, "review_names.tsv"))
         self.addCleanup(lambda: os.environ.pop("ANTHROPIC_API_KEY", None))
 
     def test_nothing_of_the_labels_reaches_a_prompt_and_no_real_key_is_sent(self):
         os.environ["ANTHROPIC_API_KEY"] = "sk-ant-REAL-KEY-CANARY"
         fake = run.FakeServer("suspicious")
         self.addCleanup(fake.close)
-        res = run.run_cases(self.cigua, self.out, "judge", [], jobs=2, budget=1.0, dry_run=True, fake=fake, names_reviewed=True)
+        res = run.run_cases(self.cigua, self.out, "judge", [], jobs=2, budget=1.0, dry_run=True, fake=fake, names_reviewed=self.names_sha)
         self.assertEqual(res["scored"], False)
         self.assertTrue(res["dry_run"])
         sent = "\n".join(fake.bodies)
@@ -232,35 +329,115 @@ class WithTheBinary(unittest.TestCase):
     def test_a_dataset_file_beside_the_cases_is_refused_as_a_case(self):
         shutil.copy(os.path.join(self.src, "ground_truth_dev.json"), os.path.join(self.out, "cases", "ground_truth_dev.json"))
         with self.assertRaises(SystemExit):
-            run.run_cases(self.cigua, self.out, "rules", [], names_reviewed=True)
+            run.run_cases(self.cigua, self.out, "rules", [], names_reviewed=self.names_sha)
 
     def test_a_judge_run_needs_a_cap_and_a_key(self):
         with self.assertRaises(SystemExit):
-            run.run_cases(self.cigua, self.out, "judge", [], budget=None, dry_run=True, names_reviewed=True)
+            run.run_cases(self.cigua, self.out, "judge", [], budget=None, dry_run=True, names_reviewed=self.names_sha)
         os.environ.pop("ANTHROPIC_API_KEY", None)
         os.environ.pop("ANTHROPIC_AUTH_TOKEN", None)
         with self.assertRaises(SystemExit):
-            run.run_cases(self.cigua, self.out, "judge", [], budget=1.0, names_reviewed=True)
+            run.run_cases(self.cigua, self.out, "judge", [], budget=1.0, names_reviewed=self.names_sha)
 
-    def test_a_prompt_that_differs_from_the_frozen_one_is_not_scored(self):
-        frozen = os.path.join(self.tmp, "FROZEN.md")
-        write(self.tmp, {"FROZEN.md": "prompt_sha256: " + "0" * 64 + "\n"})
+    def frozen_file(self, **changes) -> str:
+        """A FROZEN.md that lists what this binary reports, with changes."""
+        settings = run.run_settings(self.cigua, os.path.join(self.out, "cases", "case_0"), [])
+        values = {**settings, **run.binary_facts(self.cigua)}
+        values.pop("cigua_version")
+        values.update(changes)
+        path = os.path.join(self.tmp, "FROZEN.md")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("# Frozen\n\n" + "".join(f"- {k}: `{v}`\n" for k, v in values.items()))
+        return path
+
+    def test_a_frozen_judge_run_checks_every_setting_before_the_first_request(self):
+        good = self.frozen_file()
         fake = run.FakeServer("normal")
         self.addCleanup(fake.close)
-        res = run.run_cases(self.cigua, self.out, "judge", [], jobs=1, budget=1.0, dry_run=True, frozen=frozen, fake=fake, names_reviewed=True)
-        self.assertFalse(res["scored"])
-        self.assertIn("differs", res["error"])
+        res = run.run_cases(self.cigua, self.out, "judge", [], jobs=1, budget=1.0, dry_run=True, frozen=good, fake=fake, names_reviewed=self.names_sha, name="ok")
+        self.assertNotIn("error", res)
+        self.assertEqual(res["frozen"], good)
+        self.assertEqual(res["cigua"]["cigua_sha256"], run.file_sha256(self.cigua))
+        for key, bad in (("prompt_sha256", "0" * 64), ("model", "claude-other-1"), ("effort", "high"), ("max_tokens", "4096"), ("max_input_tokens", "50000"),
+                         ("prices", "some other table, read 2027-01-01"), ("cigua_commit", "abc1234"), ("cigua_sha256", "1" * 64),
+                         ("plugin_pickle_scanner_sha256", "2" * 64), ("plugin_agent_config_scanner_sha256", "3" * 64)):
+            before = len(fake.bodies)
+            with self.assertRaises(SystemExit, msg=key) as e:
+                run.run_cases(self.cigua, self.out, "judge", [], jobs=1, budget=1.0, dry_run=True, frozen=self.frozen_file(**{key: bad}), fake=fake,
+                              names_reviewed=self.names_sha, name="bad-" + key)
+            self.assertIn(key, str(e.exception))
+            self.assertEqual(len(fake.bodies), before, f"{key}: a request was sent")
+            self.assertFalse(os.path.exists(os.path.join(self.out, "runs", "bad-" + key)), key)
+
+    def test_the_settings_a_run_will_use_are_compared_not_the_defaults(self):
+        # FROZEN.md says effort low; a run left at the default is refused.
+        low = self.frozen_file(effort="low")
+        with self.assertRaises(SystemExit) as e:
+            run.run_cases(self.cigua, self.out, "judge", [], budget=1.0, dry_run=True, frozen=low, names_reviewed=self.names_sha)
+        self.assertIn("effort", str(e.exception))
+        fake = run.FakeServer("normal")
+        self.addCleanup(fake.close)
+        res = run.run_cases(self.cigua, self.out, "judge", ["-judge-effort", "low"], budget=1.0, dry_run=True, frozen=low, fake=fake, names_reviewed=self.names_sha)
+        self.assertNotIn("error", res)
+
+    def test_a_rules_run_checks_the_binary_against_frozen(self):
+        with self.assertRaises(SystemExit):
+            run.run_cases(self.cigua, self.out, "rules", [], frozen=self.frozen_file(cigua_sha256="4" * 64), names_reviewed=self.names_sha)
+        self.assertNotIn("error", run.run_cases(self.cigua, self.out, "rules", [], frozen=self.frozen_file(), names_reviewed=self.names_sha))
+
+    def test_a_report_that_differs_from_frozen_is_a_mismatch(self):
+        frozen = run.parse_frozen(self.frozen_file())
+        report = {k: (int(v) if k in ("max_tokens", "max_input_tokens") else v) for k, v in frozen.items() if k in run.SETTING_KEYS}
+        self.assertEqual(run.report_mismatches(frozen, report), [])
+        for key in run.SETTING_KEYS:
+            changed = {**report, key: "0" if key.startswith("max") else "x" * 5}
+            self.assertEqual(len(run.report_mismatches(frozen, changed)), 1, key)
+            missing = {k: v for k, v in report.items() if k != key}
+            self.assertEqual(len(run.report_mismatches(frozen, missing)), 1, f"a report without {key} fails closed")
+
+    def test_a_sealed_set_needs_frozen_for_a_judge_run(self):
+        sealed = os.path.join(self.tmp, "sealed")
+        shutil.copytree(self.src, sealed, symlinks=True)
+        out = os.path.join(self.tmp, "out-sealed")
+        run.stage(sealed, out, allow_sealed=True)
+        sha = run.file_sha256(os.path.join(out, "review_names.tsv"))
+        self.assertTrue(run.stage_marker(out)["sealed"])
+        os.environ["ANTHROPIC_API_KEY"] = "sk-ant-REAL-KEY-CANARY"
+        with self.assertRaises(SystemExit) as e:
+            run.run_cases(self.cigua, out, "judge", [], budget=1.0, names_reviewed=sha)
+        self.assertIn("--frozen", str(e.exception))
+        self.assertFalse(os.path.exists(os.path.join(out, "runs")))
+        # Rules alone, and a dry run against the fake server, send nothing and need no freeze.
+        self.assertEqual(run.run_cases(self.cigua, out, "rules", [], names_reviewed=sha)["cases"], 2)
+        fake = run.FakeServer("normal")
+        self.addCleanup(fake.close)
+        run.run_cases(self.cigua, out, "judge", [], budget=1.0, dry_run=True, fake=fake, names_reviewed=sha)
+        # A set that was not staged by the harness has no marker and is refused.
+        os.remove(os.path.join(out, "stage.json"))
+        with self.assertRaises(SystemExit):
+            run.run_cases(self.cigua, out, "rules", [], names_reviewed=sha, name="again")
+
+    def test_the_names_flag_is_the_hash_of_the_list_that_was_staged(self):
+        for bad in (None, "", "true", "0" * 64):
+            with self.assertRaises(SystemExit, msg=repr(bad)):
+                run.run_cases(self.cigua, self.out, "rules", [], names_reviewed=bad)
+        # The list changed after it was read: the old hash is refused.
+        with open(os.path.join(self.out, "review_names.tsv"), "a", encoding="utf-8") as f:
+            f.write("case_0\tnew-label-file.md\tlabel\n")
+        with self.assertRaises(SystemExit):
+            run.run_cases(self.cigua, self.out, "rules", [], names_reviewed=self.names_sha)
+        self.assertFalse(os.path.exists(os.path.join(self.out, "runs")))
 
     def test_the_cap_holds_over_all_the_runs(self):
         fake = run.FakeServer("normal")
         self.addCleanup(fake.close)
-        res = run.run_cases(self.cigua, self.out, "judge", [], jobs=1, budget=0.0001, dry_run=True, fake=fake, names_reviewed=True)
+        res = run.run_cases(self.cigua, self.out, "judge", [], jobs=1, budget=0.0001, dry_run=True, fake=fake, names_reviewed=self.names_sha)
         self.assertEqual(fake.bodies, [])
         self.assertEqual(res["skills_by_status"].get("budget_stop"), 1)
         self.assertEqual(res["spent"]["dollars"], 0)
 
     def test_estimate_prices_from_sizes_and_skips_what_the_rules_already_flag(self):
-        rules = run.run_cases(self.cigua, self.out, "rules", [], names_reviewed=True)
+        rules = run.run_cases(self.cigua, self.out, "rules", [], names_reviewed=self.names_sha)
         self.assertEqual(rules["cases"], 2)
         plain = run.estimate(self.cigua, self.out, None, [])
         self.assertEqual(plain["skills"], 2)
@@ -270,7 +447,7 @@ class WithTheBinary(unittest.TestCase):
         self.assertLess(skipped["worst_dollars_with_skip"], plain["worst_dollars_no_skip"])
 
     def test_extra_arguments_reach_cigua(self):
-        res = run.run_cases(self.cigua, self.out, "rules", ["-profile", "no-such-profile.yaml"], names_reviewed=True)
+        res = run.run_cases(self.cigua, self.out, "rules", ["-profile", "no-such-profile.yaml"], names_reviewed=self.names_sha)
         raw = [json.loads(line) for line in run.read_text(os.path.join(self.out, "runs", "rules", "raw.jsonl")).splitlines()]
         self.assertTrue(all(r["code"] == 2 for r in raw), raw)
         self.assertEqual(res["cases"], 2)
