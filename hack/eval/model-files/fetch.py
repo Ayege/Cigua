@@ -59,11 +59,12 @@ def curl(url: str, *args: str, timeout: int = 60) -> bytes:
 
 
 def members(data: bytes) -> list[str]:
-    """The names in a zip, or none when the bytes are not one that can be read."""
+    """The names in a zip, or none when the bytes are not one that can be read. The names of the central directory, which
+    PyTorch reads: zipfile's own name is another where a 0x7075 field gives one."""
     if data[:4] != b"PK\x03\x04":
         return []
     try:
-        return zipfile.ZipFile(io.BytesIO(data)).namelist()
+        return [i.orig_filename for i in zipfile.ZipFile(io.BytesIO(data)).infolist()]
     except (zipfile.BadZipFile, ValueError, NotImplementedError):
         return []
 

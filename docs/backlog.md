@@ -152,8 +152,23 @@ that is not yet shown.
   13 fail (1.2%, interval 0.7 to 2.1), as many as before: 6 of 442 pickles
   and 7 of 350 chat templates; picklescan and modelscan flag 2. None holds
   an attack. The causes are B681 (TorchScript code read as a pickle, two
-  safe-list gaps) and B682 (chat templates that look up a table); a fourth
-  set, picked before those fixes, measures them. On 2026-12-19 it looked done, on the files the fixes were made for:
+  safe-list gaps) and B682 (chat templates that look up a table). A fourth
+  set, with a quota for each kind and the scanner frozen first, measured those
+  fixes on 2026-12-22 ([fourth round](../bench/reports/2026-12-22-fresh-model-files-round-4.md)):
+  **37 of 927 flagged (4.0%, interval 2.9 to 5.5), which is not the false alarm
+  rate and not comparable with 1.2%** (the quotas draw the failed kinds beyond
+  their share); 6 of the 927 are attacks (proofs of concept) that Cigua flags,
+  and without them it is 31 of 921 (3.4%). By kind: TorchScript 16 of 20,
+  joblib 9 of 94, Keras 6 of 93, templates that look up a table 3 of 35,
+  other templates 1 of 150, GGUF 2 of 150, other pickles 0 of 335, other
+  formats 0 of 50. The fixes cleared 17 files that the scanner of round 3
+  flags and made no new false alarm (exact McNemar test, p = 0.00002): the
+  TorchScript source (0 of 20, against 20 of 20) and the three names hold; but
+  16 of 20 TorchScript archives are still flagged for
+  `torch.jit._pickle.restore_type_tag` called with a type string, 8 files
+  hold other scikit-learn and Keras names that are not on the safe list, and 4
+  templates that walk a tool's `$ref` schema or look up a table of
+  non-literal strings still fail closed. The item stays open. On 2026-12-19 it looked done, on the files the fixes were made for:
   1 of 230 (0.4%), the file picklescan and modelscan flag too. The scanner
   follows `torch.storage._load_from_bytes` into a bytes literal and reads
   it as `torch.load` does; it stays critical on anything it cannot follow.

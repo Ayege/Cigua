@@ -175,6 +175,10 @@ SAFE_EXACT = {
     "torchmetrics.utilities.data.dim_zero_cat", "torchmetrics.utilities.data.dim_zero_max",
     "torchmetrics.utilities.data.dim_zero_mean", "torchmetrics.utilities.data.dim_zero_min",
     "torchmetrics.utilities.data.dim_zero_sum", "torchmetrics.metric.jit_distributed_available",
+    # the bin edges of a histogram gradient boosting model (a class with a leading underscore, so no class rule takes it),
+    # and the two metric objects that a Keras callbacks.bin keeps (B681)
+    "sklearn.ensemble._hist_gradient_boosting.binning._BinMapper",
+    "tensorflow.python.keras.metrics.CategoricalAccuracy", "tensorflow.python.keras.metrics.Mean",
 }
 for _b in ("set", "frozenset", "slice", "complex", "bytearray", "range", "dict", "list", "tuple", "bytes",
            "int", "float", "str", "bool", "object", "long", "unicode"):
@@ -1574,6 +1578,17 @@ def traversal(location: str, name: str, member: str) -> dict:
                        + (f" (in {member})" if member else "")}
 
 
+def two_names(location: str, raw: str, seen: str, member: str) -> dict:
+    """A zip member that has two names: the one in the central directory, which PyTorch's reader and most others
+    use, and the one a 0x7075 "Unicode Path" extra field gives Python's zipfile instead. The archive is read by
+    one reader as one set of files and by the other as another, so what a name says of a member is not trusted."""
+    attrs = {"member": member} if member else {}
+    return {"detection_id": "CG-SC-001", "severity": "high", "location": location, "attributes": attrs,
+            "message": f"archive member has two names, {raw[:120]!r} in the central directory and {seen[:120]!r} in a "
+                       "Unicode Path field: readers disagree on what the file is, so it is walked as a pickle under "
+                       "the first" + (f" (in {member})" if member else "")}
+
+
 def not_scanned(location: str, reason: str, member: str = "") -> dict:
     """Content the scanner could not read in full. An unscanned file is not a
     clean one: high severity fails the default gate (fail closed)."""
@@ -1663,7 +1678,8 @@ TEMPLATE_UNREAD = (f"has more than {MAX_TEMPLATE_TOKENS} tokens of code, or brac
 # Text of the template reaches an attribute name in a way the reader does not
 # compute (a macro's output, a filter it does not know, a block it cannot
 # parse): it fails closed (high), as past the budget.
-TEMPLATE_UNSURE = "builds an attribute name from its own text in a way the reader does not compute: it may be a sandbox escape"
+TEMPLATE_UNSURE = ("builds an attribute name from its own text in a way the reader does not compute, or holds a block "
+                   "that is not valid Jinja: it may be a sandbox escape")
 TEMPLATE_TOO_LONG = f"is longer than the {MAX_TEMPLATE}-byte limit: it was read only to the limit"
 GGUF_MAX_STRINGS = 1 << 24  # GGUF keys and strings walked per file: about 3 s
 TEMPLATE_AFTER_STRINGS = (f"follows GGUF metadata that was not read (more than {GGUF_MAX_STRINGS} keys and strings, "
@@ -1913,12 +1929,19 @@ class _Value:
     "s" a string, "l" a list; lit is the one literal it is, unless it is a value
     from outside. holds: it may be a list or dict with the template's text in
     it; own: it may have text of the template in it that can build a name, a
-    letter or an underscore."""
-    __slots__ = ("text", "more", "open", "item", "keys", "val", "obj", "kind", "lit", "deep", "holds", "own")
+    letter or an underscore. table: a dict the template made of values that
+    are plain (a literal string or a value of the conversation, none a list,
+    a dict or text the reader does not compute), however many: val keeps 32
+    strings and then says "more". via: it may be an attribute of a table, not one of its values (`t[key]` is
+    `getattr(t, key)` where Jinja finds no such key: update, pop, __class__); it may be printed, joined and
+    compared, and is nothing else until it is read as the callable it may be (_Reader.lookedup)."""
+    __slots__ = ("text", "more", "open", "item", "keys", "val", "obj", "kind", "lit", "deep", "holds", "own", "table",
+                 "via")
 
     def __init__(self, text=frozenset(), more=False, open=False, item=None, keys=frozenset(), val=None, obj=0,
-                 kind="", lit=None):
-        self.text, self.more, self.open, self.keys, self.obj, self.kind = text, more, open, keys, obj, kind
+                 kind="", lit=None, table=False, via=False):
+        self.text, self.more, self.open, self.keys, self.obj, self.kind, self.table = text, more, open, keys, obj, kind, table
+        self.via = via
         self.lit = None if more else lit
         item = _ANY if item is not None and item.deep >= MAX_TEMPLATE_NESTING else item
         val = _ANY if val is not None and val.deep > 2 else val
@@ -1950,10 +1973,11 @@ def _join(a: "_Value | None", b: "_Value | None") -> "_Value | None":
     item, val = _join(a.item, b.item), _join(a.val, b.val)
     open_, obj, kind = a.open or b.open, a.obj | b.obj, a.kind if a.kind == b.kind else ""
     lit = a.lit if type(a.lit) is type(b.lit) and a.lit == b.lit else None
+    table, via = a.table and b.table, a.via or b.via
     if text is a.text and more == a.more and open_ == a.open and keys is a.keys and item is a.item and val is a.val and \
-            obj == a.obj and kind == a.kind and lit is a.lit:
+            obj == a.obj and kind == a.kind and lit is a.lit and table == a.table and via == a.via:
         return a
-    return _Value(text, more, open_, item, keys, val, obj, kind, lit)
+    return _Value(text, more, open_, item, keys, val, obj, kind, lit, table, via)
 
 
 def _add(keys: "set | None", more) -> "set | None":
@@ -1967,7 +1991,7 @@ def _add(keys: "set | None", more) -> "set | None":
 def _outside(v: _Value) -> _Value:
     """v, or a value from outside: what a name, an attribute or an item is
     that a statement gives v, as the statement may not have run."""
-    return v if v.open else _Value(v.text, v.more, True, v.item, v.keys, v.val, v.obj, v.kind, v.lit)
+    return v if v.open else _Value(v.text, v.more, True, v.item, v.keys, v.val, v.obj, v.kind, v.lit, v.table, v.via)
 
 
 def _literal(x) -> "_Value | None":
@@ -2123,6 +2147,8 @@ class _Reader:
         self.size = sum(len(b.toks) + 1 for b in self.blocks)
         self.vars, self.cells, self.unkeyed, self.macros, self.given = {}, {}, None, {}, {}
         self.changes, self.escape, self.unsure, self.changed = False, "", False, False
+        self.mutated: "set | None" = set()  # the keys of every dict a mutator is read on; None: any
+        self.tables = self.called_any = False  # a table is looked up by a computed key; a value not known is called
         self.toks, self.pos, self.scope, self.sinks, self.unread, self.bodies = [], 0, [], 0, 0, {}
         for name, vals in (_UNKNOWN_TOKENS if tokens is None else tokens).items():
             for x in vals:
@@ -2485,12 +2511,13 @@ class _Reader:
 
     def dict(self) -> _Value:
         """{k: v, ...}, the "{" read."""
-        keys, val = set(), None  # keys None: any
+        keys, val, plain = set(), None, True  # keys None: any
         while not self.take("}"):
             key = self.expr()
             self.need(":")
             v = self.expr()
             val = _join(val, v)
+            plain = plain and not (v.more or v.item is not None or v.val is not None or v.obj or v.keys)
             for s in key.text:
                 self.store(self.cells, s, v)
             if key.text and not key.more and not key.open:
@@ -2502,7 +2529,7 @@ class _Reader:
             if not self.take(","):
                 self.need("}")
                 break
-        return _Value(keys=keys if keys is None else frozenset(keys), val=val, obj=1)
+        return _Value(keys=keys if keys is None else frozenset(keys), val=val, obj=1, table=plain)
 
     def read_name(self, name: str) -> _Value:
         """The value of a name, a call of it read with it when the name is
@@ -2615,6 +2642,9 @@ class _Reader:
             elif self.take("["):
                 v = self.subscript(v)
             elif self.take("("):
+                if v.via or v is _ANY and self.tables:
+                    self.lookedup()
+                self.called_any = self.called_any or v is _ANY
                 v = _ANY if any(a.own for _, a in self.args()) or v.own else _OUTSIDE
             else:
                 return v
@@ -2660,11 +2690,30 @@ class _Reader:
         template changes lists or dicts in place and v may be one."""
         return v is _ANY or self.changes and v.kind not in ("s", "n")
 
+    def lookedup(self) -> None:
+        """A value that may be an attribute of a table (_Value.via) is read as an object: called, or asked for an
+        attribute, an item or a name. A call of it may be dict.update on the table, which gives it a value the
+        reader never saw, so it is a change in place of any dict, and the reader is unsure."""
+        self.unsure = True
+        if not self.changes:
+            self.changes = self.changed = True
+        if self.mutated is not None:
+            self.mutated, self.changed = None, True
+
     def attr(self, v: _Value, name: str) -> _Value:
         """v.name"""
         self.listed_name(name)
-        if (name in _JINJA_MUTATORS or name.startswith("__")) and not self.changes:
-            self.changes = self.changed = True
+        if v.via:
+            self.lookedup()
+        if name in _JINJA_MUTATORS or name.startswith("__"):
+            if not self.changes:
+                self.changes = self.changed = True
+            # A dict that has other keys than the one it is read on is not that one: a value keeps the keys of
+            # the dict literal it came from, and a name that may hold two has the keys of both. A dict with no
+            # key written (`{}`) is any, as a name that holds it and a table has the table's keys alone.
+            hit = None if v is _ANY or v.obj and not v.keys else v.keys if v.obj else frozenset()
+            if self.mutated is not None and (hit is None or not hit <= self.mutated):
+                self.mutated, self.changed = _add(self.mutated, hit), True
         if name in ("format", "format_map"):  # its fields read attributes
             self.sinks += v.open or type(v.lit) is not str
             self.sink(v)
@@ -2690,6 +2739,8 @@ class _Reader:
     def item(self, v: _Value, i: _Value) -> _Value:
         """v[i]"""
         self.charge(len(i.text))
+        if v.via:
+            self.lookedup()
         if type(i.lit) is str and not i.open:
             return self.attr(v, i.lit)
         if self.opaque(v):
@@ -2724,13 +2775,43 @@ class _Reader:
                 count += 1
             else:
                 raise _NotJinja
+        if v.via:
+            self.lookedup()
         if sliced:
             return self.slice(v, parts)
         i = parts[0] if count == 1 and parts[0] else _NUMBER  # x[a, b]: a tuple is no name
         # A name in it that holds a number now may hold text in a later reading.
         self.sinks += any(kind == "n" for kind, _ in self.toks[start:self.pos])
+        if i.more and (got := self.table(v)) is not None:
+            self.charge(len(i.text))
+            for s in i.text:  # the key may hold a listed name beside what the reader does not compute
+                self.listed_name(s)
+            return got
         self.sink(i)
         return _ANY if i.more else self.item(v, i)
+
+    def table(self, v: _Value) -> "_Value | None":
+        """What v[key] gives for any key, when v is a dict or namespace that the template made and its values are
+        plain: strings of the template, and values of the conversation (B682). It is one of those values, so it is
+        read as that, and a key built from the template's text is not an attribute name of anything the reader
+        does not see: it can reach an attribute of the table itself, and what is then done with that attribute is
+        checked at its own step (a key or an attribute name it takes is read as any other). None where the table
+        could hold more: a template that changes a dict in place, a value that holds text the reader does not
+        compute, a list or a dict (a second step), or a value that is not a table the template made."""
+        if v is _ANY or not v.obj or v.more or v.text:
+            return None
+        if self.changes and (self.mutated is None or not v.keys or v.keys & self.mutated):
+            return None  # a dict that may be this one is changed in place
+        for part in (v.val, v.item) if not v.table else ():
+            if part is not None and (part is _ANY or part.more or part.item is not None or part.val is not None or
+                                     part.obj or part.keys):
+                return None
+        out = _outside(_join(v.val, v.item) or _OUTSIDE)
+        self.tables = True
+        if self.called_any:  # a value the reader does not know was called: it may be the attribute of this table
+            self.lookedup()
+        return out if out.via else _Value(out.text, out.more, out.open, out.item, out.keys, out.val, out.obj, out.kind,
+                                          out.lit, out.table, True)
 
     def slice(self, v: _Value, bounds: list) -> _Value:
         if self.opaque(v):
@@ -2760,6 +2841,8 @@ class _Reader:
         self.attr(v, name)
         out = None
         if v.obj & 2 or v.obj and name not in _DICT_METHODS:  # what the template put there under that name
+            if self.cell(v, name).via:
+                self.lookedup()
             if self.cell(v, name).own or any(a.own for _, a in args):
                 return _ANY
             out = _OUTSIDE
@@ -2830,6 +2913,8 @@ class _Reader:
 
     def filter(self, v: _Value, name: str, args: list) -> _Value:
         names = self.names(name, args)
+        if names and (v.via or v.item is not None and v.item.via):  # attr, map(attribute=), sort(attribute=)
+            self.lookedup()
         if name in ("default", "d", "int", "float"):  # the last two give an argument where v is no number
             v = v if name in ("default", "d") else _NUMBER
             for _, a in args:
@@ -3445,20 +3530,82 @@ def could_hold_code(name: str, head: bytes) -> bool:
     return False
 
 
+MAX_SOURCE = 128 << 10  # TorchScript source is kilobytes (the largest of a real archive measured: 1.5 KB); a larger member is walked as before
+MAX_PARSE = 1 << 20     # bytes of source parsed in one archive, all members: ast.parse of 128 KiB takes 0.15 s and 120 MB, of 4 MiB 3 s and 2 GB
+
+
+def torchscript_sources(names: list[str]) -> set[str]:
+    """The members of a TorchScript archive (torch.jit.save) that are its source: `D/code/**/*.py`, in a directory D
+    that also holds `constants.pkl` and `data.pkl`. Names are the central directory's, as torch reads them, and are
+    matched in their exact case (torch's lookup folds ASCII case, so this takes less than torch does: a name in
+    another case is walked as a pickle). An empty or `.` or `..` part, a backslash or a leading slash makes a name
+    no source."""
+    parts = {n: n.split("/") for n in names}
+    roots = {p[0] for p in parts.values() if len(p) == 2 and p[1] == "data.pkl"}
+    roots &= {p[0] for p in parts.values() if len(p) == 2 and p[1] == "constants.pkl"}
+    return {n for n, p in parts.items() if len(p) >= 3 and p[0] in roots and p[1] == "code" and p[-1].endswith(".py")
+            and n.isascii() and "\\" not in n and not any(c in ("", ".", "..") for c in p)}
+
+
+def python_source(data: bytes, left: "list | None" = None) -> bool:
+    """Whether the bytes are Python source: UTF-8 that Python's parser accepts. Nothing is run. A pickle that calls
+    anything has an opcode, a name and its arguments in a form that is not Python (text after a GLOBAL on lines of its
+    own, a protocol mark, a null byte), and one that is not read as source stays a pickle here. A member over
+    MAX_SOURCE, or one that left (the bytes still to parse in this archive, [MAX_PARSE] at its start) cannot cover, is
+    not parsed and is not source: the parser costs memory and time that grow with the text, and the member is walked
+    as before."""
+    if len(data) > MAX_SOURCE or left is not None and len(data) > left[0]:
+        return False
+    if left is not None:
+        left[0] -= len(data)
+    try:
+        ast.parse(data.decode("utf-8"))
+    except Exception:  # noqa: BLE001 - a syntax error, a null byte, a nesting too deep, no memory: not source
+        return False
+    return True
+
+
+def member_name(info: zipfile.ZipInfo) -> "tuple[str, bool]":
+    """The name PyTorch's reader gives a zip member, and whether Python's zipfile reads another. The reader takes the
+    bytes of the central directory's name; zipfile decodes them as UTF-8 where flag bit 11 is set, as cp437 where not, and
+    shows the name of a 0x7075 Unicode Path field instead where there is one. The two readers disagree only where
+    the bytes of the name seen by zipfile are not those bytes: an Info-ZIP archive of a UTF-8 locale holds the UTF-8
+    bytes with bit 11 clear and a 0x7075 field of the same name, and zipfile's own name is then the one torch reads
+    (a name cut at a NUL, or a name in a local charset with a UTF-8 field, is a disagreement)."""
+    raw = info.orig_filename
+    # zipfile writes os.sep as "/" in the name it shows, on Windows: the same bytes by another spelling (an old .NET
+    # ZipFile.CreateFromDirectory wrote backslashes), not a disagreement
+    shown = raw.replace(os.sep, "/") if os.sep != "/" else raw
+    if shown == info.filename:
+        return raw, False
+    try:
+        same = shown.encode("utf-8" if info.flag_bits & 0x800 else "cp437") == info.filename.encode("utf-8")
+    except UnicodeError:
+        same = False
+    return (info.filename, False) if same else (raw, True)
+
+
 def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: str) -> list[dict]:
     out = []
     legacy = model_ext(name)
     infos = z.infolist()
     if len(infos) > MAX_MEMBERS:
         out.append(not_scanned(location, f"archive has {len(infos)} members; only the first {MAX_MEMBERS} were scanned", member))
-    slip = next((i.filename for i in infos[:MAX_MEMBERS] if leaves_directory(i.filename)), None)
+    slip = next((n for i in infos[:MAX_MEMBERS] for n in (i.orig_filename, i.filename) if leaves_directory(n)), None)
     if slip is not None:
         out.append(traversal(location, slip, member))
-    tensors = raw_tensors([i.filename for i in infos])
-    for info in infos[:MAX_MEMBERS]:
-        if info.is_dir():
+    # A name is the one in the central directory: PyTorch reads that, and a 0x7075 field gives Python another. A
+    # member with two names is walked as a pickle under the first, whatever either says of it (a directory, a
+    # source, a tensor), and is reported.
+    named = [(i, *member_name(i)) for i in infos[:MAX_MEMBERS]]
+    tensors = raw_tensors([member_name(i)[0] for i in infos if not member_name(i)[1]])
+    sources, parse = torchscript_sources([r for _, r, split in named if not split]), [MAX_PARSE]
+    for info, raw, split in named:
+        if split:
+            out.append(two_names(location, raw, info.filename, member))
+        elif raw.endswith("/"):
             continue
-        inner = f"{member}/{info.filename}" if member else info.filename
+        inner = f"{member}/{raw}" if member else raw
         if info.flag_bits & 0x1:
             out.append(not_scanned(location, "archive member is encrypted", inner))
             continue
@@ -3466,10 +3613,10 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
             try:
                 with z.open(info) as f:
                     head = f.read(HEAD_BYTES)
-                    out += safetensors_findings(location, f, info.file_size, head, inner, info.filename)
+                    out += safetensors_findings(location, f, info.file_size, head, inner, raw)
             except Exception:
                 head = b"\x80\x05"  # unreadable: assume the worst
-            if could_hold_code(info.filename, head):
+            if could_hold_code(raw, head):
                 out.append(not_scanned(location, f"archive member larger than {MAX_DECOMPRESSED} bytes", inner))
             continue
         try:
@@ -3477,10 +3624,11 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
         except Exception as exc:  # CRC mismatch, bad compression, unsupported method
             out.append(not_scanned(location, f"archive member could not be read ({type(exc).__name__})", inner))
             continue
+        if raw in sources and python_source(data, parse):
+            continue  # torch.jit.load compiles it and unpickles none of it
         out += each_check(location, [lambda: scan_bytes(
-            location, info.filename, data, legacy or model_ext(info.filename), depth + 1, inner,
-            raw=info.filename in tensors)], inner)
-    return out + shipped_in_archive(location, [i.filename for i in infos[:MAX_MEMBERS] if not i.is_dir()], member, out)
+            location, raw, data, legacy or model_ext(raw), depth + 1, inner, raw=raw in tensors)], inner)
+    return out + shipped_in_archive(location, [r for _, r, split in named if split or not r.endswith("/")], member, out)
 
 
 def scan_tar(location: str, name: str, t: tarfile.TarFile, depth: int, member: str) -> list[dict]:
