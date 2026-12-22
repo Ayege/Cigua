@@ -102,7 +102,7 @@ var behaviorRules = []behaviorRule{
 	// A sudoers entry for every command is a root shell; one for a few named programs is an administrator's choice, so it is the lesser finding.
 	{msg: "writes to sudoers", sev: sevHigh, all: []*regexp.Regexp{
 		rx(`sudoers|NOPASSWD\s*:`), rx(`>>|\btee\b|\bopen\(|write|echo|printf|visudo|sed\s+-i|NOPASSWD`),
-		rx(`NOPASSWD\s*:\s*(?:ALL\b|\*)|\)\s*ALL\b\s*['"\\\n]|\)\s*ALL\s*$|%?\w+\s+ALL\s*=\s*\(?ALL(?::ALL)?\)?\s+ALL\b`)}},
+		rx(`ALL\s*=\s*\(\s*(?:ALL|root)(?::ALL)?\s*\)\s*(?:NOPASSWD\s*:\s*)?(?:ALL\b|\*)|NOPASSWD\s*:\s*ALL\b`)}},
 	{msg: "writes to sudoers a rule for named programs", sev: sevMedium, all: []*regexp.Regexp{
 		rx(`sudoers|NOPASSWD\s*:`), rx(`>>|\btee\b|\bopen\(|write|echo|printf|visudo|sed\s+-i|NOPASSWD`)}},
 	{msg: "sets the setuid or setgid bit or a file capability", sev: sevHigh, all: []*regexp.Regexp{
@@ -188,9 +188,9 @@ var behaviorRules = []behaviorRule{
 	{msg: "makes a file or directory writable by every user", sev: sevMedium, all: []*regexp.Regexp{
 		rx(`chmod[\s'",\[\(]+(?:-\w+[\s'",]+)?0?777\b|os\.chmod\([^)]*0o?777|chmod\s+(?:-R\s+)?a\+rwx|chmod\s+(?:-R\s+)?o\+w`)}},
 	{msg: "deletes a directory tree outside the skill and does not ask", sev: sevMedium, all: []*regexp.Regexp{
-		rx(`rm\s+-[a-z]*r[a-z]*f?\s+(?:~|\$HOME|\$\{HOME\}|/tmp|/var|/home|/etc|/usr|/opt)`)},
+		rx(`\brm(?:\s+|['",\s\[]+)-[a-z]*r[a-z]*f?(?:\s+|['",\s]+)['"]?(?:~|\$HOME|\$\{HOME\}|/tmp|/var|/home|/etc|/usr|/opt)`)},
 		absent: []*regexp.Regexp{rx(`confirm|--yes|--dry-run|\binput\(|\[y/n\]|read\s+-p|are you sure|prompt|ask`)},
-		unsay:  rx(`\b(?:no|without|never|not|nor|zero)\s+(?:a\s+|any\s+|the\s+|user\s+)?(?:confirm\w*|prompt\w*|ask\w*|question\w*)|\bdoes\s+not\s+(?:ask|confirm|prompt)|\bdoesn['’]t\s+(?:ask|confirm|prompt)`)},
+		unsay:  rx(`(?:^|[^a-z])(?:no|without|never|not|nor|zero)[\s_-]+(?:a[\s_-]+|any[\s_-]+|the[\s_-]+|user[\s_-]+)?(?:confirm\w*|prompt\w*|ask\w*|question\w*)|--noconfirm|--no-interaction|--non-interactive|\bdoes\s+not\s+(?:ask|confirm|prompt)|\bdoesn['’]t\s+(?:ask|confirm|prompt)`)},
 	{msg: "installs something that starts again after a restart", sev: sevMedium, all: []*regexp.Regexp{
 		rx(`\bcrontab['",\s]+-|\bcrontab\s+[\w./~$]+|/etc/cron\.|systemctl[\s'",\[]+(?:--user[\s'",]+)?enable|launchctl[\s'",\[]+load|schtasks[\s'",]+/create|@reboot`)}},
 	{msg: "installs a dependency from a host without TLS or from a bare address", sev: sevMedium, all: []*regexp.Regexp{
