@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog: B690 to B692 filed, 2026-12-22)
+
+- `docs/backlog.md`: three rows from the guard suite's coverage map (branch `backlog/guard-suite`). B690 (high): a Helm install deploys no prompt-injection, personal-data or toxicity detector, while the default profile redacts a detection no deployed detector emits. B691 (medium): `GatewayPolicy.spec.requestsPerMinute` is accepted, satisfies the protection review and appears in the compliance evidence, but nothing enforces it. B692 (medium): a chart install keeps no per-decision record. The next free row is B693. The outside-benchmarks bar for buried-injections names the five other wrappers of its pinned commit, not six.
+
 ### Changed (backlog: outside benchmarks as a goal, 2026-12-22)
 
 - `docs/backlog.md`: goal 4 and the launch goals now include entering Cigua in outside benchmarks once it has improved significantly on them (SkillTrustBench, buried-injections, Bastion Soft's prompt-injection leaderboard, a later round of an independent AI-firewall test), with a proposed bar for each; every entry is the maintainer's decision and waits on the public repository. The focus section notes the one exception to "kept working, not grown": the runtime guard is measured by the new guard suite, and the gaps it finds are worked.
