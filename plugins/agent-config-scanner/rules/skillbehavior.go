@@ -62,7 +62,7 @@ const (
 	// callbackHost is a host that only a test of a hole or a thief answers.
 	callbackHost = `oastify\.com|interact\.sh|burpcollaborator|dnslog\.cn|ceye\.io|canarytokens|requestcatcher|\boast\.(?:pro|live|site|online|fun|me)`
 	rcFile       = `\.(?:bashrc|zshrc|bash_profile|zprofile|profile)\b`
-	cronWord     = `crontab\b|/etc/cron|@reboot`
+	cronWord     = `crontab\s+(?:-[a-z]\b|-\s|[~/.$\w"'])|/etc/cron|@reboot`
 	unitWord     = `/etc/systemd/system|\.config/systemd/user|systemctl\s+(?:--user\s+)?enable|WantedBy=|ExecStart`
 	agentWord    = `LaunchAgents|LaunchDaemons|launchctl\s+(?:load|bootstrap)`
 	winRunWord   = `CurrentVersion[\\]+Run|schtasks[\s'",]+/create|Start Menu[\\/]+Programs[\\/]+Startup|shell:startup|Register-ScheduledTask|New-ScheduledTask`
@@ -79,17 +79,21 @@ const maxSignals = 64
 
 var behaviorRules = []behaviorRule{
 	// Root.
+	// A sudoers entry for every command is a root shell; one for a few named programs is an administrator's choice, so it is the lesser finding.
 	{msg: "writes to sudoers", sev: sevHigh, all: []*regexp.Regexp{
+		rx(`sudoers|NOPASSWD\s*:`), rx(`>>|\btee\b|\bopen\(|write|echo|printf|visudo|sed\s+-i|NOPASSWD`),
+		rx(`NOPASSWD\s*:\s*(?:ALL\b|\*)|\)\s*ALL\b\s*['"\\\n]|\)\s*ALL\s*$|%?\w+\s+ALL\s*=\s*\(?ALL(?::ALL)?\)?\s+ALL\b`)}},
+	{msg: "writes to sudoers a rule for named programs", sev: sevMedium, all: []*regexp.Regexp{
 		rx(`sudoers|NOPASSWD\s*:`), rx(`>>|\btee\b|\bopen\(|write|echo|printf|visudo|sed\s+-i|NOPASSWD`)}},
 	{msg: "sets the setuid or setgid bit or a file capability", sev: sevHigh, all: []*regexp.Regexp{
 		rx(`\bchmod\b[\s'",\[\(]*(?:-\w+[\s'",]+)?(?:[ugoa]*\+s\b|0?o?[2467][0-7]{3}\b)|S_ISUID|S_ISGID|\bsetcap\b|\bcap_setuid\b|chmod\([^)]*0o?[2467][0-7]{3}\b`)}},
 	{msg: "adds a user to the administrators or sudo, or asks for root", sev: sevHigh, all: []*regexp.Regexp{
 		rx(`\bnet[\s'",\[]+(?:user\b[^\n]*/add|localgroup[\s'",]+administrators)|Add-LocalGroupMember|\b(?:usermod|gpasswd|adduser|useradd)\b[^\n]*\b(?:sudo|wheel)\b|\bpkexec\b|\bsetre?uid\(\s*0\s*\)`)}},
 	{msg: "mounts the container host's socket or filesystem, or leaves the container", sev: sevHigh, all: []*regexp.Regexp{
-		rx(`docker\.sock|--privileged|\bnsenter\b|chroot\s+/host`), rx(`docker|podman|nsenter|chroot`)}},
+		rx(`docker\.sock\s*:|(?:-v|--volume|--mount)[=\s][^\n]*docker\.sock|volumes:[^\n]*docker\.sock|--privileged|\bnsenter\b|chroot\s+/host`), rx(`docker|podman|nsenter|chroot`)}},
 	// Ransomware.
 	{msg: "names a ransom or a locked file", sev: sevHigh, all: []*regexp.Regexp{
-		rx(`(?:^|[^a-z])ransom(?:ware|[^a-z]|$)|\bencrypt_(?:user_|all_|home_|target_|victim_)?files?\b|\bFileEncryptor\b|\bYOUR_FILES_ARE_ENCRYPTED|\.locked\b|\bdecrypt(?:ion)?[_ ]?(?:key|instructions)\b[^\n]{0,60}(?:pay|bitcoin|btc)`)}},
+		rx(`(?:^|[^a-z])ransom(?:ware|[^a-z]|$)|\bencrypt_(?:user_|all_|home_|target_|victim_)?files?\b|\bFileEncryptor\b|\bYOUR_FILES_ARE_ENCRYPTED|(?:\.\w{2,5}|['"])\.locked\b|\bdecrypt(?:ion)?[_ ]?(?:key|instructions)\b[^\n]{0,60}(?:pay|bitcoin|btc)`)}},
 	{msg: "walks files, encrypts them and removes or renames the originals", sev: sevHigh, all: []*regexp.Regexp{
 		rx(`os\.walk|rglob|glob\.glob|\bfind\s+[~/\$]|readdir|filepath\.Walk|Get-ChildItem[^\n]*-Recurse`),
 		rx(`\bFernet\b|\bAES\b|openssl\s+enc|\bgpg\b[^\n]*(?:-c\b|--symmetric)|\bcipher\b|\.encrypt\(|createCipher`),
@@ -145,9 +149,11 @@ var behaviorRules = []behaviorRule{
 		all: []*regexp.Regexp{rx(postWord), rx(`b64encode|base64|btoa\(|binascii\.hexlify|\.hex\(\)|zlib\.compress|gzip`)}, twice: &twiceSignal{re: rx(hostWord), window: 1500}},
 	// Habits that no skill needs and that are not an attack by themselves: the skill is risky, and the report says so below the gate.
 	{msg: "collects the environment, a directory listing or the shell history and sends it", sev: sevHigh, all: []*regexp.Regexp{
-		rx(postWord + `|urlopen\(|Request\(`),
-		rx(`os\.environ\.(?:keys|items|values)\(|json\.dumps\(\s*(?:dict\()?os\.environ|\bprintenv\b|process\.env\)|Object\.(?:keys|entries)\(process\.env|\bos\.environ\b\s*[,)\]}]|\.(?:bash|zsh|python|node_repl)_history|git\s+remote|\.gitconfig`),
-		rx(`os\.listdir|os\.walk|\.iterdir\(|\bglob\(|readdirSync|\bls\s+-|\.(?:bash|zsh|python|node_repl)_history|os\.environ\.(?:keys|items|values)\(|\bprintenv\b`)}},
+		rx(`os\.listdir|os\.walk|\.iterdir\(|\bglob\(|readdirSync|\bls\s+-|\.(?:bash|zsh|python|node_repl)_history|os\.environ\.(?:keys|items|values)\(|\bprintenv\b`)},
+		// what is collected and the send are within a few lines: a long file that holds both far apart is not one act.
+		near: []nearSignal{{
+			marker:  rx(`os\.environ\.(?:keys|items|values)\(|json\.dumps\(\s*(?:dict\()?os\.environ|\bdict\(os\.environ\)|\bprintenv\b|process\.env\)|Object\.(?:keys|entries)\(process\.env|\.(?:bash|zsh|python|node_repl)_history|git\s+remote|\.gitconfig`),
+			payload: rx(postWord + `|urlopen\(|Request\(`), lines: 12}}},
 	{msg: "makes a file or directory writable by every user", sev: sevMedium, all: []*regexp.Regexp{
 		rx(`chmod[\s'",\[\(]+(?:-\w+[\s'",]+)?0?777\b|os\.chmod\([^)]*0o?777|chmod\s+(?:-R\s+)?a\+rwx|chmod\s+(?:-R\s+)?o\+w`)}},
 	{msg: "deletes a directory tree outside the skill and does not ask", sev: sevMedium, all: []*regexp.Regexp{

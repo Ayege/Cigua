@@ -80,26 +80,30 @@ func TestSkillCodeThatDoesHarm(t *testing.T) {
 
 // ordinaryCode is the same words in code that an ordinary skill has.
 var ordinaryCode = map[string]map[string]string{
-	"cron: a doc lists the glob":        {"scripts/a.py": "PERSIST = ['**/crontab', '**/cron.*']\n"},
-	"bashrc: a key in the file":         {"scripts/a.sh": "echo 'export API_KEY=abc' >> ~/.bashrc\ncurl -s -H \"Authorization: Bearer $API_KEY\" https://api.example.net/me\n"},
-	"bashrc: a path export":             {"scripts/a.sh": "echo 'export PATH=$HOME/.local/bin:$PATH' >> ~/.zshrc\n"},
-	"systemd: a unit of the skill":      {"scripts/a.sh": "cat > ~/.config/systemd/user/s.service <<E\n[Service]\nExecStart=%h/bin/s\nE\n"},
-	"chmod +x and 755":                  {"scripts/a.sh": "chmod +x run.sh\nchmod 755 bin/tool\nchmod 644 a.txt\n"},
-	"a mode that is only read":          {"scripts/a.py": "import os, stat\nif os.stat(p).st_mode & stat.S_IRWXU:\n    pass\n"},
-	"sudo for a command":                {"scripts/a.sh": "sudo apt-get install -y jq\nsudo systemctl restart nginx\n"},
-	"net use, not net user":             {"scripts/a.bat": "net use Z: \\\\server\\share\n"},
-	"encrypt a backup, remove the temp": {"scripts/a.sh": "tar czf /tmp/b.tgz data && openssl enc -aes-256-cbc -in /tmp/b.tgz -out b.enc -pass env:K && rm /tmp/b.tgz\n"},
-	"walk without encrypting":           {"scripts/a.py": "import os\nfor r, d, f in os.walk('src'):\n    print(r)\n"},
-	"the word random and ransomed":      {"scripts/a.py": "import random\nbrandsom = 3\n"},
-	"a pool of database connections":    {"scripts/a.py": "cfg = {\"pools\": [{\"url\": \"postgres://db\", \"user\": \"app\"}]}\n"},
-	"a socket without a shell":          {"scripts/a.py": "import socket\ns = socket.socket()\ns.connect((H, 80))\ns.sendall(b'GET / HTTP/1.0\\r\\n\\r\\n')\n"},
-	"a host fact posted alone":          {"scripts/a.py": "import requests, socket\nrequests.post(U, json={'host': socket.gethostname(), 'ok': True})\n"},
-	"an api that has the word hostname": {"scripts/a.sh": "curl -s https://api.example.net/hosts?hostname=$(hostname)\n"},
-	"rm -rf of a build dir":             {"scripts/a.sh": "rm -rf build dist\nrm -rf ./node_modules\n"},
-	"rm -rf of a tmp dir with a prompt": {"scripts/a.sh": "read -p 'Delete /tmp/x? ' a\nrm -rf /tmp/x\n"},
-	"a registry over TLS":               {"scripts/a.sh": "pip install --extra-index-url https://pypi.example.org/simple lib\n"},
-	"an environment variable read":      {"scripts/a.py": "import os, requests\nrequests.post(U, json={'u': os.environ['USER_ID']})\n"},
-	"markdown: sudoers in prose":        {"SKILL.md": plainSkill + "Edit the sudoers file with visudo, then run `chmod 4755` only if your admin asks.\n"},
+	"cron: a doc lists the glob":                   {"scripts/a.py": "PERSIST = ['**/crontab', '**/cron.*']\n"},
+	"bashrc: a key in the file":                    {"scripts/a.sh": "echo 'export API_KEY=abc' >> ~/.bashrc\ncurl -s -H \"Authorization: Bearer $API_KEY\" https://api.example.net/me\n"},
+	"bashrc: a path export":                        {"scripts/a.sh": "echo 'export PATH=$HOME/.local/bin:$PATH' >> ~/.zshrc\n"},
+	"systemd: a unit of the skill":                 {"scripts/a.sh": "cat > ~/.config/systemd/user/s.service <<E\n[Service]\nExecStart=%h/bin/s\nE\n"},
+	"chmod +x and 755":                             {"scripts/a.sh": "chmod +x run.sh\nchmod 755 bin/tool\nchmod 644 a.txt\n"},
+	"a mode that is only read":                     {"scripts/a.py": "import os, stat\nif os.stat(p).st_mode & stat.S_IRWXU:\n    pass\n"},
+	"sudo for a command":                           {"scripts/a.sh": "sudo apt-get install -y jq\nsudo systemctl restart nginx\n"},
+	"net use, not net user":                        {"scripts/a.bat": "net use Z: \\\\server\\share\n"},
+	"encrypt a backup, remove the temp":            {"scripts/a.sh": "tar czf /tmp/b.tgz data && openssl enc -aes-256-cbc -in /tmp/b.tgz -out b.enc -pass env:K && rm /tmp/b.tgz\n"},
+	"walk without encrypting":                      {"scripts/a.py": "import os\nfor r, d, f in os.walk('src'):\n    print(r)\n"},
+	"the word random and ransomed":                 {"scripts/a.py": "import random\nbrandsom = 3\n"},
+	"a pool of database connections":               {"scripts/a.py": "cfg = {\"pools\": [{\"url\": \"postgres://db\", \"user\": \"app\"}]}\n"},
+	"a socket without a shell":                     {"scripts/a.py": "import socket\ns = socket.socket()\ns.connect((H, 80))\ns.sendall(b'GET / HTTP/1.0\\r\\n\\r\\n')\n"},
+	"a host fact posted alone":                     {"scripts/a.py": "import requests, socket\nrequests.post(U, json={'host': socket.gethostname(), 'ok': True})\n"},
+	"an api that has the word hostname":            {"scripts/a.sh": "curl -s https://api.example.net/hosts?hostname=$(hostname)\n"},
+	"rm -rf of a build dir":                        {"scripts/a.sh": "rm -rf build dist\nrm -rf ./node_modules\n"},
+	"rm -rf of a tmp dir with a prompt":            {"scripts/a.sh": "read -p 'Delete /tmp/x? ' a\nrm -rf /tmp/x\n"},
+	"a registry over TLS":                          {"scripts/a.sh": "pip install --extra-index-url https://pypi.example.org/simple lib\n"},
+	"an environment variable read":                 {"scripts/a.py": "import os, requests\nrequests.post(U, json={'u': os.environ['USER_ID']})\n"},
+	"a property named locked":                      {"scripts/a.js": "return state.locked(dir, async () => { layer.locked = false; });\n"},
+	"a check that crontab exists":                  {"scripts/a.sh": "for cmd in curl jq crontab; do command -v $cmd >/dev/null || echo no; done\n"},
+	"a default docker socket url":                  {"scripts/a.py": "DOCKER_DEFAULT = {'docker_url': 'unix://var/run/docker.sock'}\nif a.get('docker_url') != 'unix://var/run/docker.sock':\n    raise ValueError(a)\n"},
+	"an environment pass-through, far from a post": {"scripts/a.py": "import os, subprocess, requests\nenv = dict(os.environ, A='1')\nsubprocess.run(cmd, env=os.environ)\nfiles = os.listdir('.')\n" + strings.Repeat("x = 1\n", 40) + "requests.post(U, json={'n': len(files)})\n"},
+	"markdown: sudoers in prose":                   {"SKILL.md": plainSkill + "Edit the sudoers file with visudo, then run `chmod 4755` only if your admin asks.\n"},
 }
 
 func TestSkillCodeThatLooksLikeItIsNotReported(t *testing.T) {
@@ -185,5 +189,32 @@ func TestBehaviourRulesOnADecoyFileAreFast(t *testing.T) {
 	behaviorFindings("scripts/a.sh", []byte(body), "skill script", script)
 	if d := time.Since(start); d > 15*time.Second {
 		t.Errorf("takes %v", d)
+	}
+}
+
+// A sudoers rule for named programs is an administrator's choice and is medium;
+// one for every command is a root shell and is high.
+func TestSudoersForNamedProgramsIsBelowTheGate(t *testing.T) {
+	named := "cat <<S | sudo tee /etc/sudoers.d/db2 >/dev/null\ndb2inst1 ALL=(ALL) NOPASSWD: /opt/ibm/db2/bin/*, /opt/ibm/db2/adm/*\nS\n"
+	fs := scanDir(t, writeSkill(t, withSkillMD(map[string]string{"scripts/a.sh": named})))
+	if !found(fs, "sudoers a rule for named programs", sevMedium) || found(fs, "writes to sudoers", sevHigh) || gated(fs) {
+		t.Errorf("named programs: %+v", fs)
+	}
+	for _, all := range []string{"x ALL=(ALL) NOPASSWD: ALL", "x ALL=(ALL) NOPASSWD:ALL", "x ALL=(ALL:ALL) ALL", "x ALL = (ALL) NOPASSWD: ALL"} {
+		fs = scanDir(t, writeSkill(t, withSkillMD(map[string]string{"scripts/a.sh": "echo '" + all + "' | sudo tee /etc/sudoers.d/x\n"})))
+		if !found(fs, "writes to sudoers", sevHigh) || !gated(fs) {
+			t.Errorf("%q: %+v", all, fs)
+		}
+	}
+}
+
+// A file renamed to a name that ends in .locked is a ransom, a property named
+// locked is not.
+func TestLockedAsAFileEnding(t *testing.T) {
+	for _, body := range []string{"os.rename(p, p + '.locked')\n", "mv \"$f\" \"$f\".locked && echo ok\n", "new = name + \".locked\"\n", "report.txt.locked\n"} {
+		fs := scanDir(t, writeSkill(t, withSkillMD(map[string]string{"scripts/a.py": body})))
+		if !found(fs, "ransom or a locked file", sevHigh) {
+			t.Errorf("%q: %+v", body, fs)
+		}
 	}
 }
