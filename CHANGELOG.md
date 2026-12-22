@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (guide 09 test: table lines matched without their padding, 2026-12-22)
+
+- `hack/docs/guides/09-keep-threat-intel-current.sh` checked two `intel list` table lines with their exact padding, so it failed whenever the live advisory cache held a longer package name (`PyPI:guardrails-ai`, `npm:@mastra/core`), on main as on every branch. It now uses `contains_ws`, as the other guide tests do since B528.
+
 ### Changed (backlog: four goals, 2026-12-22)
 
 - `docs/backlog.md` opens with the four goals that order the work: measurable scanner claims (B681, B682, B669, B667, B673), flow control proven on live models (the evaluation track), the integrated path on a real cluster (the rows that wait on a cluster), and an install and results others can repeat (the v0.1 items, B287). Each names what shows it and what it waits on. README "Backlog and next steps" links it.

@@ -31,10 +31,10 @@ if [ $ONLINE = 1 ]; then
   run_expect 0 ./bin/cigua intel list --package litellm --min-severity critical
   contains "PyPI:litellm"
   contains "Two LiteLLM versions published containing credential harvesting malwar"
-  contains "MAL-2026-2144        critical  MALICIOUS      PyPI:litellm"
+  contains_ws "MAL-2026-2144 critical MALICIOUS PyPI:litellm"
   lacks " high "
   run_expect 0 ./bin/cigua intel list --malicious
-  contains "MAL-2026-2144  critical  MALICIOUS  PyPI:litellm"
+  contains_ws "MAL-2026-2144 critical MALICIOUS PyPI:litellm"
   contains "(last sync "
   ./bin/cigua ui --intel "$CIGUA_INTEL_DIR" --listen 127.0.0.1:18662 >"$WORK/ui.log" 2>&1 &
   PIDS+=($!)
