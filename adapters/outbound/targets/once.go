@@ -38,11 +38,15 @@ func Retryable(status int) bool { return retried(status) }
 // Backoff is the wait before attempt n+1 (n counts from 1): exponential with
 // jitter, the server's Retry-After when that is longer, never above 30
 // seconds.
-func Backoff(attempt int, retryAfter time.Duration) time.Duration { return backoff(attempt, retryAfter) }
+func Backoff(attempt int, retryAfter time.Duration) time.Duration {
+	return backoff(attempt, retryAfter)
+}
 
 // Excerpt is at most 200 bytes of a reply body on one line, with the
 // credentials of o (APIKey and the values of Headers) replaced by [redacted].
 func (o Options) Excerpt(body []byte) string { return o.excerpt(body) }
 
 // IsRedirect reports whether a status is a redirect.
-func IsRedirect(status int) bool { return status >= http.StatusMultipleChoices && status < http.StatusBadRequest }
+func IsRedirect(status int) bool {
+	return status >= http.StatusMultipleChoices && status < http.StatusBadRequest
+}
