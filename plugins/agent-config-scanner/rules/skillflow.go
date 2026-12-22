@@ -580,7 +580,7 @@ func scanLine(l string, lang flowLang) (clean string, delta int, cont bool) {
 		c := l[i]
 		switch {
 		case q != 0:
-			if c == '\\' && (q != '\'' || (lang != langSh && lang != langPS)) {
+			if c == '\\' && lang != langPS && (q != '\'' || lang != langSh) {
 				i++
 			} else if c == '`' && lang == langPS && q == '"' {
 				i++ // a backtick escapes the character after it
@@ -635,10 +635,10 @@ func splitStatement(s string, lang flowLang) []string {
 		c := s[i]
 		switch {
 		case q != 0:
-			switch c {
-			case '\\':
+			switch {
+			case c == '\\' && lang != langPS:
 				i++
-			case q:
+			case c == q:
 				q = 0
 			}
 		case c == '\'' || c == '"' || c == '`':

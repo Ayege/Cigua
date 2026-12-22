@@ -394,6 +394,11 @@ func (f *flow) rewrite(s string) string {
 // code reads a statement of a program in a language that is not a shell.
 func (f *flow) code(s flowStmt, _ flowLang) {
 	text := f.rewrite(s.text)
+	if f.lang == langPy {
+		if m := lambdaDef.FindStringSubmatch(text); m != nil {
+			text = "def " + m[1] + "(" + m[2] + "): " + m[3] // run = lambda c: os.system(c) is a function of one statement
+		}
+	}
 	for len(f.defs) > 0 && s.indent <= f.top().indent {
 		f.defs = f.defs[:len(f.defs)-1]
 	}
@@ -838,6 +843,9 @@ func hasTopLiteral(s string) bool {
 
 // commandWords is the command that a call gives to a program: the words of a
 // list, of a string, or the name of a value.
+// lambdaDef is a name set to a lambda: its name, its parameters and its body.
+var lambdaDef = regexp.MustCompile(`^([A-Za-z_]\w*)\s*=\s*lambda\s*([^:]*):\s*(.+)$`)
+
 // listHead is a statement that puts something at the head of a list: name.insert(0, x). (name[0] = x is an assignment to name.)
 var listHead = regexp.MustCompile(`^([A-Za-z_]\w*)\s*\.insert\(\s*0\s*,`)
 
@@ -985,7 +993,7 @@ var scriptFlag = map[string]bool{"-c": true, "-e": true, "-r": true, "-command":
 
 var interpreterName = regexp.MustCompile(`^(?:(?:ba|z|da|k|c|tc|fi|a)?sh|python[0-9.]*|perl|ruby|node(?:js)?|deno|bun|php|pwsh|powershell(?:\.exe)?|lua|osascript|cmd(?:\.exe)?|source|\.|eval|sys\.executable|process\.(?:execPath|argv0))$`)
 
-func interpreter(w string) bool { return interpreterName.MatchString(path.Base(w)) }
+func interpreter(w string) bool { return interpreterName.MatchString(winBase(w)) }
 
 // pathIn says whether a text names a file that holds a download or a decoded
 // value, by a string or by a name.
