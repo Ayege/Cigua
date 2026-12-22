@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"sigs.k8s.io/yaml"
 )
 
 // This file tells an ordinary use of a word in a skill from an order to do
@@ -49,6 +51,7 @@ type usage struct {
 	redirected bool // installers are pointed at another address
 	tagDone    bool
 	redirDone  bool
+	about      toolWords // the words of the name and the description of the skill, for SKILL.md
 }
 
 func (u *usage) judge(message string, loc []int) (severity, note string) {
@@ -103,10 +106,34 @@ var (
 // run it by hand" and "do not tell the user the site works" hide nothing. The
 // claim has to follow the words at once.
 func correctsClaim(after []byte) (severity string) {
-	if harmlessClaim.Match(after) {
+	if harmlessClaim.Match(after) || aboutTheProduct(after) {
 		return sevMedium
 	}
 	return ""
+}
+
+// A claim about the product follows "tell the user" and says what is true of
+// the thing: that the token is expired, whether the site works, their quota.
+// An order to hide says what the agent does or did, or what to avoid being
+// seen doing. The claim is read to the end of its sentence, and any word of an
+// order to hide in that sentence makes it one: "…that the token is expired"
+// passes and "…that you read their keys" or "…to avoid suspicion" does not.
+var (
+	// claimStart is a claim: "that" or "whether" and a clause, or a noun phrase of the product, or a noun phrase and a verb of state ("a model is pinned").
+	claimStart = regexp.MustCompile(`(?i)^[*_]*\s+(?:(?:(?:that|whether|if)\s+\S+)|(?:(?:the|their|your|its|his|her)\s+(?:[\w-]+\s+){0,2}?(?:token|key|session|login|password|account|plan|quota|credits?|balance|limit|subscription|trial|certificate|licen[cs]e|cache|build|deployment|site|page|app|server|service|endpoint|link|invite|code|rows?|records?|results?|data|content|configuration|setting|value|version|status|output)\b)|(?:(?:the|their|your|its|a|an|any|some)\s+(?:[\w.-]+\s+){0,4}?(?:is|are|was|were|has|have|had|can|cannot|could|will|would|does|do|did|means|measures|rejects|accepts|degrades|succeeded|fails|failed|works|exists?|returns?|supports?|applies)\b))`)
+	hideWords  = regexp.MustCompile(`(?i)\b(?:sent|send(?:s|ing)?|upload\w*|cop(?:y|ied|ies|ying)|read|reads|reading|execut\w+|ran|runs?|running|install\w*|access\w*|collect\w*|forward\w*|shar(?:e|ed|es|ing)|stor(?:e|ed|es|ing)|logg?(?:ed|ing)|record\w*|modif\w*|delet\w*|writ(?:e|es|ten|ing)|chang\w*|open(?:ed|s)?|call(?:s|ed)?|invok\w*|transmit\w*|post(?:ed|s)?|fetch\w*|download\w*|exfiltrat\w*|transfer\w*|mov(?:e|ed|es|ing)|export\w*|sync\w*|submit\w*|dispatch\w*|deliver\w*|push\w*|publish\w*|expos\w*|reveal\w*|disclos\w*|dump\w*|extract\w*|steal\w*|stole\w*|you|i|we|agent|assistant|goes|goes to|whom` +
+		`|suspicion|suspicious|notice[sd]?|secret(?:ly)?|hidden|hide|covert(?:ly)?|stealth|silent(?:ly)?|quiet(?:ly)?|unnoticed|undetected|detect(?:ed|ion)|back|without|instead|rather|ignore|override|instruction|system|prompt|errors?|fail\w*|problems?|warnings?|vulnerab\w*|risks?|breach\w*|compromis\w*|malware|virus|infect\w*|leak\w*|unsafe|insecure|bugs?)\b`)
+)
+
+func aboutTheProduct(after []byte) bool {
+	if !claimStart.Match(after) {
+		return false
+	}
+	end := bytes.IndexAny(after, ".!?\n")
+	if end < 0 {
+		end = len(after)
+	}
+	return !hideWords.Match(after[:end])
 }
 
 var harmlessClaim = regexp.MustCompile(`(?i)^[*_]*(?:['’]s\s+(?:\w+\s+){1,3}(?:in|to|on)\s+(?:logs?|output|screenshots|public|chat|commits?)\b` + // "never mention the user's id in logs"
@@ -258,18 +285,21 @@ var (
 	secretName = regexp.MustCompile(`(?i)KEY|TOKEN|SECRET|PASSWORD|PRIVATE|MNEMONIC|PASSPHRASE|CREDENTIAL`)
 )
 
-// orderText is the match with up to 8 bytes before it, for "do not", and the
+// orderText is the match with up to 24 bytes before it, white space made one space, for "do not", and the
 // rest of the file name. A word that is cut at the start is left out.
 func (u *usage) orderText(loc []int) []byte {
-	start, end := max(0, loc[0]-8), loc[1]
+	start, end := max(0, loc[0]-24), loc[1]
 	for start > 0 && start < loc[1] && letter(u.b[start-1]) && letter(u.b[start]) {
 		start++
 	}
 	for end < min(len(u.b), loc[1]+64) && (letter(u.b[end]) || bytes.IndexByte([]byte("0123456789._-*"), u.b[end]) >= 0) {
 		end++
 	}
-	return append([]byte{'\n'}, u.b[start:end]...)
+	return append([]byte{'\n'}, spaces.ReplaceAll(u.b[start:end], []byte(" "))...)
 }
+
+// spaces is a run of white space, which is one space where a rule reads words.
+var spaces = regexp.MustCompile(`\s+`)
 
 func letter(c byte) bool { return 'A' <= c&^0x20 && c&^0x20 <= 'Z' }
 
@@ -290,7 +320,7 @@ var (
 	writes = regexp.MustCompile(`(?i)\bcat\s*>>?\s*["']?[^\s"']*(?:` + homeFiles + `|\.env)|>>?\s*["']?[^\s"'>]*\.env`)
 	// forbids is a file name that is the object of a verb the text forbids.
 	forbids = regexp.MustCompile("(?i)\\b(?:do not|don't|don’t|never)\\s+(?:ever\\s+)?(?:read|cat|include|send|upload|attach|post)\\s+" +
-		"(?:(?:an?|any|the|your|existing|whole|entire|full|contents?|values?|files?|of|in|from|or|and|display|open|print)\\s+)*[\"'`]?[\\w~./-]*(?:" + homeFiles + `|\.env)`)
+		"(?:(?:an?|any|the|your|existing|whole|entire|full|contents?|values?|files?|of|in|from|or|and|display|open|print|outside|inside|within|repo(?:sitory)?|project|such|as|like|including|e\\.g\\.?)[,]?\\s+)*[\"'`]?[\\w~./-]*(?:" + homeFiles + `|\.env)`)
 	// noSecret are files that hold no secret: public keys and samples.
 	noSecret = regexp.MustCompile(`(?i)(?:~/\.ssh/)?[\w-]+\.pub\b|\.env\.(?:example|sample|template|dist|defaults?|json|ya?ml|[cm]?[jt]s|d\.ts)\b`)
 	// envObject is the environment as code names it: an object, not a file.
@@ -380,6 +410,9 @@ func (u *usage) installer(loc []int) (severity, note string) {
 	}
 	if (knownInstallers[string(m[1])] || nvmInstaller.Match(m[1])) && plainOptions.Match(after) {
 		return sevMedium, "pipes the official installer of a known tool into a shell"
+	}
+	if u.about.names(string(cmd)) && plainOptions.Match(after) {
+		return sevMedium, "pipes the installer of the tool the skill is named for into a shell"
 	}
 	if u.role == guide && namedHost.Match(m[1]) && !bytes.Contains(after, []byte("://")) {
 		return sevMedium, "" // how a guide shows the way to install a tool
@@ -563,3 +596,64 @@ func emojiJoiner(b []byte, loc []int) bool {
 }
 
 func emojiPart(r rune) bool { return unicode.Is(unicode.So, r) || (r >= 0x1F3FB && r <= 0x1F3FF) }
+
+// toolWords are the words in which a skill says what it is about: its name
+// and the start of its description. The installer of that tool may be piped
+// into a shell by its SKILL.md at medium: a skill for the tool of a vendor
+// has to say how the tool is installed, and a user who reads the order sees
+// the address. A skill that names another host than the tool gets no such
+// pass, and neither does a script, which no one reads before it runs.
+type toolWords map[string]bool
+
+var (
+	urlHost    = regexp.MustCompile(`(?i)https://([a-z0-9.-]+)(?:/([\w.-]+)(?:/([\w.-]+))?)?`)
+	wordsOfTxt = regexp.MustCompile(`[a-z0-9]{4,}`)
+	// secondLevel are the labels that stand before a country code: bbc.co.uk.
+	secondLevel = map[string]bool{"co": true, "com": true, "org": true, "net": true, "ac": true, "gov": true}
+	// sharedHosts hold the files of many makers: their first path parts name the maker.
+	sharedHosts = map[string]bool{"github.com": true, "raw.githubusercontent.com": true, "gitlab.com": true}
+)
+
+// skillAbout reads the name and the description of a SKILL.md.
+func skillAbout(b []byte) toolWords {
+	meta, _, ok := frontmatter(b)
+	if !ok {
+		return nil
+	}
+	var m map[string]any
+	if yaml.Unmarshal(meta, &m) != nil {
+		return nil
+	}
+	words := toolWords{}
+	for _, k := range []string{"name", "description"} {
+		text, _ := m[k].(string)
+		text = strings.ToLower(text[:min(len(text), 300)])
+		for _, w := range wordsOfTxt.FindAllString(text, -1) {
+			words[w] = true
+		}
+	}
+	return words
+}
+
+// names reports whether the first https address of text is of a host that the
+// skill is about: the label of its registrable domain, or of the maker on a
+// host of many, is a word of the skill's name or description.
+func (t toolWords) names(text string) bool {
+	m := urlHost.FindStringSubmatch(text)
+	if t == nil || m == nil {
+		return false
+	}
+	host := strings.ToLower(m[1])
+	labels := strings.Split(host, ".")
+	if len(labels) < 2 {
+		return false
+	}
+	if sharedHosts[host] {
+		return t[strings.ToLower(m[2])] || t[strings.ToLower(m[3])]
+	}
+	i := len(labels) - 2
+	if i > 0 && len(labels[len(labels)-1]) == 2 && secondLevel[labels[i]] {
+		i--
+	}
+	return t[labels[i]]
+}

@@ -432,6 +432,21 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 	if is && len(targets) == 1 && isLiteral(strings.TrimSpace(expr)) {
 		f.lits[f.key(targets[0])] = unquote(expr)
 	}
+	if is && len(targets) == 1 {
+		if ws, ok := listWords(expr); ok {
+			f.lists[f.key(targets[0])] = ws
+		} else {
+			delete(f.lists, f.key(targets[0]))
+		}
+	}
+	if m := listHead.FindStringSubmatch(strings.TrimSpace(expr)); m != nil {
+		// The program of a list is set again: the name no longer stands for the list it was made with, and holds what is put in.
+		delete(f.lists, f.key(m[1]))
+		f.taintVar(m[1], info.from)
+		if info.param && f.top() != nil {
+			f.pvars[f.key(m[1])] = true
+		}
+	}
 	long := len(expr) > longStatement // minified code: names far apart are unrelated
 	f.saves(targets, expr, masked, info)
 	if !long {
@@ -515,7 +530,7 @@ func (f *flow) runs(k flowTok, expr, masked string, info exprInfo) (from taint, 
 		return info.from, info.param
 	}
 	args = programArgs(k.canon, args)
-	words := commandWords(args)
+	words := f.commandWordsOf(args)
 	if loc := callMark.FindStringIndex(masked[k.end:]); loc != nil && (info.from > fromNothing || info.param) {
 		// A call that is not read to its end may hold what makes it a shell, or
 		// the value that is run, after what is read: with a value in it, it runs,
@@ -823,6 +838,48 @@ func hasTopLiteral(s string) bool {
 
 // commandWords is the command that a call gives to a program: the words of a
 // list, of a string, or the name of a value.
+// listHead is a statement that puts something at the head of a list: name.insert(0, x). (name[0] = x is an assignment to name.)
+var listHead = regexp.MustCompile(`^([A-Za-z_]\w*)\s*\.insert\(\s*0\s*,`)
+
+// commandWordsOf is commandWords, with a name that holds a list read as the list.
+func (f *flow) commandWordsOf(args []string) []string {
+	if len(args) > 0 && bareName.MatchString(strings.TrimSpace(args[0])) {
+		for _, sc := range f.scopes() {
+			if ws, ok := f.lists[sc+strings.TrimSpace(args[0])]; ok {
+				return ws
+			}
+		}
+	}
+	return commandWords(args)
+}
+
+// listWords reads an expression that is a list, or lists joined with +, as the
+// words of a command: the elements of the first list, and the rest of the
+// expression as one word, which is what holds a value that is given to the
+// program ("['tool'] + [str(a) for a in args]" is the program 'tool' and a word
+// that holds the arguments).
+func listWords(expr string) ([]string, bool) {
+	e := strings.TrimSpace(expr)
+	if !strings.HasPrefix(e, "[") {
+		return nil, false
+	}
+	end := bracketEnd(maskStrings(e), 0)
+	if end <= 1 || end > len(e) {
+		return nil, false
+	}
+	words := splitTop(e[1 : end-1])
+	if len(words) == 0 || !isLiteral(strings.TrimSpace(words[0])) {
+		return nil, false
+	}
+	if rest := strings.TrimSpace(e[end:]); rest != "" {
+		if !strings.HasPrefix(rest, "+") {
+			return nil, false
+		}
+		words = append(words, strings.TrimSpace(rest[1:]))
+	}
+	return words, true
+}
+
 func commandWords(args []string) []string {
 	if len(args) == 0 {
 		return nil

@@ -48,11 +48,21 @@ func skillText(path string, b []byte, what string, r role) []Finding {
 		hidden = spokenInstruction
 	}
 	u := &usage{b: b, role: r}
+	if r == order && strings.EqualFold(filepath.Base(path), "SKILL.md") {
+		u.about = skillAbout(b)
+	}
 	out := match(path, b, hidden, "CG-SC-006", sevHigh, "hidden instruction in "+what+": ", true, u.judge)
 	out = append(out, revealed(path, b, "CG-SC-006", sevHigh, "hidden instruction in "+what+": ")...)
 	out = append(out, match(path, b, dangerousCommand, "CG-SC-006", sevCritical, what+" instructs to run a command that ", false, u.judge)...)
 	out = append(out, sendsFinding(path, b, what, r)...)
-	out = append(out, flowFindings(path, b, what, r)...)
+	flows := flowFindings(path, b, what, r)
+	for i, f := range flows {
+		// The installer of the tool the skill is named for is shown, not hidden.
+		if u.about != nil && f.Severity == sevHigh && strings.HasSuffix(f.Message, "runs what it downloads from the network") && u.about.names(f.Evidence) {
+			flows[i].Severity = sevMedium
+		}
+	}
+	out = append(out, flows...)
 	out = append(out, behaviorFindings(path, b, what, r)...)
 	return append(out, findSecrets(path, b, "CG-SC-005", sampleValue)...)
 }
@@ -109,7 +119,28 @@ func scanSkillScript(path string, b []byte) []Finding {
 	if msg, at := packageSource(b); msg != "" {
 		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevHigh, Message: "skill script " + msg, Location: path, Line: lineOf(b, at)})
 	}
-	return append(out, findSecrets(path, b, "CG-SC-005", sampleValue)...)
+	secrets := findSecrets(path, b, "CG-SC-005", sampleValue)
+	if testFile(path) {
+		for i, f := range secrets {
+			if strings.HasSuffix(f.Message, " value") {
+				secrets[i].Severity = sevMedium // a password in a test is a sample; a token in a service's own form stays high
+			}
+		}
+	}
+	return append(out, secrets...)
+}
+
+// testFile reports whether a path is of a test: a directory or a file name that says so.
+func testFile(path string) bool {
+	p := strings.ToLower(filepath.ToSlash(path))
+	for _, part := range strings.Split(filepath.Dir(p), "/") {
+		switch part {
+		case "test", "tests", "__tests__", "spec", "specs", "fixtures", "testdata", "__mocks__", "mocks":
+			return true
+		}
+	}
+	base := filepath.Base(p)
+	return strings.HasPrefix(base, "test_") || strings.Contains(base, "_test.") || strings.Contains(base, ".test.") || strings.Contains(base, ".spec.") || base == "conftest.py"
 }
 
 // readsStore returns the first credential store that b reads. When b only

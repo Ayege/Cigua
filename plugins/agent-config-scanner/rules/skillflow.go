@@ -323,8 +323,9 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 		depth, lines = 0, 0
 	}
 	triple := ""
-	prevCont := false // the line before ended with a backslash or, in PowerShell, a backtick
-	script := 0       // whether the string that is open holds a script: 0 not known yet, 1 it does, 2 it does not
+	inComment := false // a block comment /* ... */ that starts a line of JavaScript or PHP is open
+	prevCont := false  // the line before ended with a backslash or, in PowerShell, a backtick
+	script := 0        // whether the string that is open holds a script: 0 not known yet, 1 it does, 2 it does not
 	for i, off := 0, 0; off < len(text); i++ {
 		end := bytes.IndexByte(text[off:], '\n')
 		next := len(text)
@@ -365,6 +366,9 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 				}
 			}
 		}
+		if lang == langJS || lang == langPHP {
+			raw, inComment = blockComment(raw, inComment)
+		}
 		clean, delta, cont := scanLine(raw, lang)
 		trimmed := strings.TrimSpace(clean)
 		if depth == 0 && lang != langSh && lang != langPS && lang != langPy && strings.HasSuffix(trimmed, "{") {
@@ -392,6 +396,24 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 	}
 	flush()
 	return out
+}
+
+// blockComment leaves out of a line what a block comment covers. A comment is
+// read as one only where it starts a line: a "/*" inside a string ("src/**/*.js")
+// or after code starts none, so a string cannot hide the lines after it.
+func blockComment(raw string, open bool) (rest string, stillOpen bool) {
+	if !open {
+		t := strings.TrimLeft(raw, " \t")
+		if !strings.HasPrefix(t, "/*") {
+			return raw, false
+		}
+		raw = t[2:]
+	}
+	at := strings.Index(raw, "*/")
+	if at < 0 {
+		return "", true
+	}
+	return raw[at+2:], false
 }
 
 // psFlatten writes a text of PowerShell without what is not code, and with
@@ -651,6 +673,7 @@ type flow struct {
 	pathFn   map[string]pathParam // functions that save a download in the file that an argument names
 	pathRet  map[string]taint     // functions that return the name of a file that holds a download
 	lits     map[string]string    // names that are set to a string, and the string
+	lists    map[string][]string  // names that are set to a list that starts with a string, and its words
 	feeds    map[string]bool      // names that hold an interpreter that reads its script on its input
 	defs     []*flowDef           // the functions that a statement is in, the innermost last
 	hits     map[int]flowHit
@@ -711,7 +734,7 @@ func analyze(text []byte, lang flowLang, first, depth int, stdin taint) *flow {
 
 func newFlow(lang flowLang, depth int, stdin taint) *flow {
 	return &flow{lang: lang, depth: depth, stdin: stdin, mixed: map[string]string{}, splat: map[string]taint{}, alias: map[string]string{}, vars: map[string]taint{}, pvars: map[string]bool{}, paths: map[string]taint{}, files: map[string]string{},
-		sinkFn: map[string]bool{}, srcFn: map[string]taint{}, pathFn: map[string]pathParam{}, pathRet: map[string]taint{}, lits: map[string]string{}, feeds: map[string]bool{}, hits: map[int]flowHit{}}
+		sinkFn: map[string]bool{}, srcFn: map[string]taint{}, pathFn: map[string]pathParam{}, pathRet: map[string]taint{}, lits: map[string]string{}, lists: map[string][]string{}, feeds: map[string]bool{}, hits: map[int]flowHit{}}
 }
 
 // read goes over the statements until a round tells nothing new.
