@@ -161,7 +161,7 @@ SAFE_EXACT = {
     "numpy.core.multiarray._reconstruct", "numpy._core.multiarray._reconstruct",
     "numpy.core.multiarray.scalar", "numpy._core.multiarray.scalar",
     "numpy.core.numeric._frombuffer", "numpy._core.numeric._frombuffer",
-    "numpy.ndarray", "numpy.dtype", "numpy.ma.core.MaskedArray", "numpy.ma.core._mareconstruct",
+    "numpy.ndarray", "numpy.dtype", "numpy.ma.core.MaskedArray", "numpy.ma.MaskedArray", "numpy.ma.core._mareconstruct",
     "numpy.matrix", "numpy.random._pickle.__randomstate_ctor", "numpy.random._pickle.__generator_ctor",
     "numpy.random._pickle.__bit_generator_ctor", "numpy.random.__RandomState_ctor",
     "torch.Tensor", "torch.Size", "torch.device", "torch.dtype", "torch._tensor._rebuild_from_type_v2",
@@ -1015,6 +1015,30 @@ SAFE_CLASSES = frozenset("""
     sklearn.utils.parallel_backend
 """.split())
 # END GENERATED SAFE CLASSES
+# BEGIN GENERATED SAFE FUNCTIONS (hack/safelist/generate.py)
+# Module-level functions that the pickles of ordinary scikit-learn estimators name, found in the releases
+#   scikit-learn 1.3.2, 1.4.2, 1.5.2, 1.6.1, 1.7.2, 1.8.0, 1.9.1, 1.10.0
+# and read by hand in their source (the reasons are in FUNCTIONS of the generator).
+# SAFE_FUNCTIONS: a pickle only names them; a call of one is reported. NEWOBJ_FUNCTIONS: a pickle calls them
+# with exactly one class; a call with anything else is reported.
+# 12 names (9 named, 3 called), SHA-256 of the lines `mode name`, sorted: 836f6b782084b480462fc97b00bf8622ad6a9e261e50e06f4fcf2f920558268b
+SAFE_FUNCTIONS = frozenset("""
+    numpy.mean
+    sklearn.cluster._kmeans._kmeans_single_elkan
+    sklearn.cluster._kmeans._kmeans_single_lloyd
+    sklearn.feature_selection._mutual_info.mutual_info_classif
+    sklearn.feature_selection._mutual_info.mutual_info_regression
+    sklearn.feature_selection._univariate_selection.chi2
+    sklearn.feature_selection._univariate_selection.f_classif
+    sklearn.feature_selection._univariate_selection.f_regression
+    sklearn.feature_selection._univariate_selection.r_regression
+""".split())
+NEWOBJ_FUNCTIONS = frozenset("""
+    sklearn.metrics._dist_metrics.newObj
+    sklearn.neighbors._ball_tree.newObj
+    sklearn.neighbors._kd_tree.newObj
+""".split())
+# END GENERATED SAFE FUNCTIONS
 for _b in ("set", "frozenset", "slice", "complex", "bytearray", "range", "dict", "list", "tuple", "bytes",
            "int", "float", "str", "bool", "object", "long", "unicode"):
     SAFE_EXACT.add("builtins." + _b)
@@ -1232,7 +1256,7 @@ class _Box:
     result of a call. It knows the first command in it at any depth, and what
     to tell when one is added later: the boxes that hold it, and the names of
     the classes it was passed to."""
-    __slots__ = ("text", "odd", "refs", "deep", "command", "up", "made", "member", "pair", "tag")
+    __slots__ = ("text", "odd", "refs", "deep", "command", "up", "made", "member", "pair", "tag", "lone")
 
     def __init__(self, made: tuple = ()):
         self.text = ""      # the first text held directly
@@ -1245,6 +1269,7 @@ class _Box:
         self.member = False  # holds an enum member (_MEMBER) at any depth
         self.pair = None    # for a tuple of a global and a text: their names
         self.tag = None     # for a tuple of two values the second of which is a text: both
+        self.lone = None    # for a tuple of one global: its name
 
     def tell(self, who: "_Box | str") -> None:
         if self.up is None:
@@ -1413,6 +1438,7 @@ class Walk:
             for name in func.made:
                 self.misused[name] = "calls an object made by {}"
         names = (func.name,) if isinstance(func, _Ref) else ()
+        self.function_use(func, args)
         unread = [n for n in names if n in TEXT_TYPES or n in MAKES_TEXT and not all(
             a is None or (a.read or n in MAKES_BYTES if isinstance(a, _Literal) else a is _RAW and n in MAKES_BYTES) for a in args)]
         unread += [n for n in names if n == "numpy.dtype"
@@ -1438,6 +1464,33 @@ class Walk:
             for a in args:
                 self.pass_to(name, a)
         return out
+
+    def function_use(self, func, args: tuple) -> None:
+        """Records what a pickle does that no genuine one does with a function of SAFE_FUNCTIONS or NEWOBJ_FUNCTIONS:
+        calls a function that estimators only keep as a value, calls the helper that makes an instance with anything but
+        one class of the safe list, or hands a function to a call."""
+        if isinstance(func, _Ref):
+            if func.name in SAFE_FUNCTIONS:
+                self.misused[func.name] = "calls {}, a function that genuine pickles only name"
+            elif func.name in NEWOBJ_FUNCTIONS and not (len(args) == 1 and isinstance(args[0], _Box) and self.is_class(args[0].lone)):
+                self.misused[func.name] = "calls {} with something other than one class of the safe list"
+        for a in args:
+            if isinstance(a, _Box):
+                for name in a.refs:
+                    if name in SAFE_FUNCTIONS or name in NEWOBJ_FUNCTIONS:
+                        self.misused[name] = "hands {} to a call"
+
+    def function_made(self, func: "_Ref") -> None:
+        """NEWOBJ and NEWOBJ_EX make an object of a class; a function of the lists is not one."""
+        if func.name in SAFE_FUNCTIONS or func.name in NEWOBJ_FUNCTIONS:
+            self.misused[func.name] = "makes an object of {}, which is a function and not a class"
+
+    def is_class(self, full: "str | None") -> bool:
+        """Whether the global is a class of the safe list that is not denied."""
+        if full is None:
+            return False
+        mod, name = self.split(full)
+        return _is_class(name) and is_safe(mod, name) and not is_dangerous(mod, name)
 
     def add(self, into, items):
         """Records that items are added to the value into, with append, extend,
@@ -1596,7 +1649,7 @@ def _is_class(name: str) -> bool:
 
 def is_safe(module: str, name: str) -> bool:
     full = f"{module}.{name}"
-    if full in SAFE_EXACT or full in SAFE_CLASSES:
+    if full in SAFE_EXACT or full in SAFE_CLASSES or full in SAFE_FUNCTIONS or full in NEWOBJ_FUNCTIONS:
         return True
     ours = _in_class_packages(module) and BORROWED.isdisjoint(name.split("."))
     outer, _, last = name.rpartition(".")
@@ -2158,6 +2211,8 @@ def _one_pickle(w: Walk, stream, size: int, arrays: bool, inner: bool = False) -
                 args = w.arguments(items)
                 if name == "TUPLE1" and isinstance(items[0], _Text) and items[0].data is not None:
                     args.payload = items[0].data
+                if name == "TUPLE1" and isinstance(args, _Box) and isinstance(items[0], _Ref):
+                    args.lone = items[0].name
                 if name == "TUPLE2" and isinstance(args, _Box) and isinstance(items[0], _Ref) and type(items[1]) is str:
                     args.pair = (items[0].name, items[1])
                 if name == "TUPLE2" and isinstance(args, _Box) and type(items[1]) is str:
@@ -2184,6 +2239,7 @@ def _one_pickle(w: Walk, stream, size: int, arrays: bool, inner: bool = False) -
                     w.payloads.append(payload)
                 if name == "NEWOBJ" and isinstance(func, _Ref):
                     w.built[func.name] = w.built.get(func.name, 0) + 1
+                    w.function_made(func)
                 if name == "REDUCE" and w.type_tag(func, args):
                     stack.append(args.tag[0])  # restore_type_tag returns its first argument
                 else:
@@ -2192,6 +2248,7 @@ def _one_pickle(w: Walk, stream, size: int, arrays: bool, inner: bool = False) -
                 kwargs, args, func = _pop(stack), _pop(stack), _pop(stack)
                 if isinstance(func, _Ref):
                     w.built[func.name] = w.built.get(func.name, 0) + 1
+                    w.function_made(func)
                 stack.append(w.call(func, args, kwargs))
             elif name == "OBJ":
                 args = _above_mark(stack)

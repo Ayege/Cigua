@@ -4930,8 +4930,8 @@ class SafeClassListTest(unittest.TestCase):
 
     def test_a_function_of_those_packages_stays_reported(self):
         for module, name in (("sklearn.utils.validation", "check_array"), ("sklearn.metrics", "accuracy_score"),
-                             ("sklearn.base", "clone"), ("sklearn.neighbors._kd_tree", "newObj"),
-                             ("sklearn.feature_selection._univariate_selection", "f_classif"),
+                             ("sklearn.base", "clone"), ("sklearn.neighbors._kd_tree", "newObj2"),
+                             ("sklearn.feature_selection._univariate_selection", "f_oneway"),
                              ("sklearn.utils._joblib", "load"), ("sklearn.model_selection", "cross_val_score"),
                              ("sklearn.tree._tree", "__pyx_unpickle_NoSuchClass"), ("_loss", "__pyx_unpickle_Enum"),
                              ("View.MemoryView", "__pyx_unpickle_Enum"), ("sklearn.linear_model._cd_fast", "enet_coordinate_descent"),
@@ -5020,6 +5020,266 @@ class SafeClassListTest(unittest.TestCase):
         self.assertIn("1.10.0", head)
         self.assertIn("keras 3.5.0", head)
         self.assertIn("SHA-256 of the names one to a line, sorted: ", head)
+
+
+# Pickles that scikit-learn 1.3.2 wrote (protocol 4; made once from the library, small, never loaded here)
+REAL_KDTREE_B64 = (
+    "gASVKAMAAAAAAACMGnNrbGVhcm4ubmVpZ2hib3JzLl9rZF90cmVllIwGbmV3T2JqlJOUaACMBktEVHJlZZSTlIWUUpQojBVudW1w"
+    "eS5jb3JlLm11bHRpYXJyYXmUjAxfcmVjb25zdHJ1Y3SUk5SMBW51bXB5lIwHbmRhcnJheZSTlEsAhZRDAWKUh5RSlChLAUsESwKG"
+    "lGgKjAVkdHlwZZSTlIwCZjiUiYiHlFKUKEsDjAE8lE5OTkr/////Sv////9LAHSUYolDQAAAAAAAAAAAAAAAAAAA8D8AAAAAAAAA"
+    "QAAAAAAAAAhAAAAAAAAAEEAAAAAAAAAUQAAAAAAAABhAAAAAAAAAHECUdJRiaAloDEsAhZRoDoeUUpQoSwFLBIWUaBOMAmk4lImI"
+    "h5RSlChLA2gXTk5OSv////9K/////0sAdJRiiUMgAAAAAAAAAAABAAAAAAAAAAIAAAAAAAAAAwAAAAAAAACUdJRiaAloDEsAhZRo"
+    "DoeUUpQoSwFLAYWUaBOMA1YzMpSJiIeUUpQoSwOMAXyUTiiMCWlkeF9zdGFydJSMB2lkeF9lbmSUjAdpc19sZWFmlIwGcmFkaXVz"
+    "lHSUfZQoaC1oE4wCaTiUiYiHlFKUKEsDaBdOTk5K/////0r/////SwB0lGJLAIaUaC5oNUsIhpRoL2g1SxCGlGgwaBZLGIaUdUsg"
+    "SwFLEHSUYolDIAAAAAAAAAAABAAAAAAAAAABAAAAAAAAANls38x2+BBAlHSUYmgJaAxLAIWUaA6HlFKUKEsBSwJLAUsCh5RoFolD"
+    "IAAAAAAAAAAAAAAAAAAA8D8AAAAAAAAYQAAAAAAAABxAlHSUYksCSwFLAUsASwBLAEsAjB1za2xlYXJuLm1ldHJpY3MuX2Rpc3Rf"
+    "bWV0cmljc5SMBm5ld09iapSTlGhEjBNFdWNsaWRlYW5EaXN0YW5jZTY0lJOUhZRSlEdAAAAAAAAAAGgJaAxLAIWUaA6HlFKUKEsB"
+    "SwGFlGgWiUMIAAAAAAAAAACUdJRiaAloDEsAhZRoDoeUUpQoSwFLAUsBhpRoFolDCAAAAAAAAAAAlHSUYoeUYk50lGIu"
+)
+REAL_BALLTREE_B64 = (
+    "gASVHAMAAAAAAACMHHNrbGVhcm4ubmVpZ2hib3JzLl9iYWxsX3RyZWWUjAZuZXdPYmqUk5RoAIwIQmFsbFRyZWWUk5SFlFKUKIwV"
+    "bnVtcHkuY29yZS5tdWx0aWFycmF5lIwMX3JlY29uc3RydWN0lJOUjAVudW1weZSMB25kYXJyYXmUk5RLAIWUQwFilIeUUpQoSwFL"
+    "BEsChpRoCowFZHR5cGWUk5SMAmY4lImIh5RSlChLA4wBPJROTk5K/////0r/////SwB0lGKJQ0AAAAAAAAAAAAAAAAAAAPA/AAAA"
+    "AAAAAEAAAAAAAAAIQAAAAAAAABBAAAAAAAAAFEAAAAAAAAAYQAAAAAAAABxAlHSUYmgJaAxLAIWUaA6HlFKUKEsBSwSFlGgTjAJp"
+    "OJSJiIeUUpQoSwNoF05OTkr/////Sv////9LAHSUYolDIAAAAAAAAAAAAQAAAAAAAAACAAAAAAAAAAMAAAAAAAAAlHSUYmgJaAxL"
+    "AIWUaA6HlFKUKEsBSwGFlGgTjANWMzKUiYiHlFKUKEsDjAF8lE4ojAlpZHhfc3RhcnSUjAdpZHhfZW5klIwHaXNfbGVhZpSMBnJh"
+    "ZGl1c5R0lH2UKGgtaBOMAmk4lImIh5RSlChLA2gXTk5OSv////9K/////0sAdJRiSwCGlGguaDVLCIaUaC9oNUsQhpRoMGgWSxiG"
+    "lHVLIEsBSxB0lGKJQyAAAAAAAAAAAAQAAAAAAAAAAQAAAAAAAADZbN/MdvgQQJR0lGJoCWgMSwCFlGgOh5RSlChLAUsBSwFLAoeU"
+    "aBaJQxAAAAAAAAAIQAAAAAAAABBAlHSUYksCSwFLAUsASwBLAEsEjB1za2xlYXJuLm1ldHJpY3MuX2Rpc3RfbWV0cmljc5SMBm5l"
+    "d09iapSTlGhEjBNFdWNsaWRlYW5EaXN0YW5jZTY0lJOUhZRSlEdAAAAAAAAAAGgJaAxLAIWUaA6HlFKUKEsBSwGFlGgWiUMIAAAA"
+    "AAAAAACUdJRiaAloDEsAhZRoDoeUUpQoSwFLAUsBhpRoFolDCAAAAAAAAAAAlHSUYoeUYk50lGIu"
+)
+REAL_FEATUREAGGLOMERATION_B64 = (
+    "gASVbgIAAAAAAACMHnNrbGVhcm4uY2x1c3Rlci5fYWdnbG9tZXJhdGl2ZZSMFEZlYXR1cmVBZ2dsb21lcmF0aW9ulJOUKYGUfZQo"
+    "jApuX2NsdXN0ZXJzlEsBjBJkaXN0YW5jZV90aHJlc2hvbGSUTowGbWVtb3J5lE6MDGNvbm5lY3Rpdml0eZROjBFjb21wdXRlX2Z1"
+    "bGxfdHJlZZSMBGF1dG+UjAdsaW5rYWdllIwEd2FyZJSMCGFmZmluaXR5lIwKZGVwcmVjYXRlZJSMBm1ldHJpY5ROjBFjb21wdXRl"
+    "X2Rpc3RhbmNlc5SJjAxwb29saW5nX2Z1bmOUjAVudW1weZSMBG1lYW6Uk5SMDm5fZmVhdHVyZXNfaW5flEsCjAdfbWV0cmljlIwJ"
+    "ZXVjbGlkZWFulIwJY2hpbGRyZW5flIwVbnVtcHkuY29yZS5tdWx0aWFycmF5lIwMX3JlY29uc3RydWN0lJOUaBKMB25kYXJyYXmU"
+    "k5RLAIWUQwFilIeUUpQoSwFLAUsChpRoEowFZHR5cGWUk5SMAmk4lImIh5RSlChLA4wBPJROTk5K/////0r/////SwB0lGKJQxAA"
+    "AAAAAAAAAAEAAAAAAAAAlHSUYowXbl9jb25uZWN0ZWRfY29tcG9uZW50c1+USwGMCW5fbGVhdmVzX5RLAowLbl9jbHVzdGVyc1+U"
+    "SwGMB2xhYmVsc1+UaBtoHUsAhZRoH4eUUpQoSwFLAoWUaCeJQxAAAAAAAAAAAAAAAAAAAAAAlHSUYowPX25fZmVhdHVyZXNfb3V0"
+    "lEsBjBBfc2tsZWFybl92ZXJzaW9ulIwFMS4zLjKUdWIu"
+)
+REAL_BISECTINGKMEANS_B64 = (
+    "gASVGg8AAAAAAACMH3NrbGVhcm4uY2x1c3Rlci5fYmlzZWN0X2tfbWVhbnOUjA9CaXNlY3RpbmdLTWVhbnOUk5QpgZR9lCiMCm5f"
+    "Y2x1c3RlcnOUSwKMBGluaXSUjAZyYW5kb22UjAhtYXhfaXRlcpRNLAGMA3RvbJRHPxo24uscQy2MBm5faW5pdJRLAYwHdmVyYm9z"
+    "ZZRLAIwMcmFuZG9tX3N0YXRllE6MBmNvcHlfeJSIjAlhbGdvcml0aG2UjAVsbG95ZJSMEmJpc2VjdGluZ19zdHJhdGVneZSMD2Jp"
+    "Z2dlc3RfaW5lcnRpYZSMDm5fZmVhdHVyZXNfaW5flEsCjARfdG9slIwVbnVtcHkuY29yZS5tdWx0aWFycmF5lIwGc2NhbGFylJOU"
+    "jAVudW1weZSMBWR0eXBllJOUjAJmOJSJiIeUUpQoSwOMATyUTk5OSv////9K/////0sAdJRiQwj8qfHSTWJAP5SGlFKUjAdfbl9p"
+    "bml0lEsBjA1fcmFuZG9tX3N0YXRllIwUbnVtcHkucmFuZG9tLl9waWNrbGWUjBJfX3JhbmRvbXN0YXRlX2N0b3KUk5SMB01UMTk5"
+    "MzeUaCSMFF9fYml0X2dlbmVyYXRvcl9jdG9ylJOUhpRSlH2UKIwNYml0X2dlbmVyYXRvcpSMB01UMTk5MzeUjAVzdGF0ZZR9lCiM"
+    "A2tleZRoFIwMX3JlY29uc3RydWN0lJOUaBeMB25kYXJyYXmUk5RLAIWUQwFilIeUUpQoSwFNcAKFlGgZjAJ1NJSJiIeUUpQoSwNo"
+    "HU5OTkr/////Sv////9LAHSUYolCwAkAAPBhilh4VjXhGkFJ038sivNtLhfaGxTRyH55kiDUHvbCv8jFrrlTA762iPXXUkWHA17q"
+    "JOuVzej/7BHwlgrtX1tm58tZLv+0bIoV+bvwwAWZywhmgW6Nc39LsJCKCU78Q8jXZY7LqqavDo76JBaRw2GtxgA6hc/4+O8DRH5W"
+    "U9Q2KCuF2pP5CbNhviUyrpyMRRsxYbMBvhxhTVA2kvT+AWkCPa9xqw3GIfErJdET/cZh7tGUeiJEiJHX+VwqQFjC1YKk+BgRdFwg"
+    "1fAxXtmc+1uGWitvyPbVVA9GQ8Hg0sKd8zBeQBQMecPA5KOURueTkPLfX7pRjyyoweQq3yvMfs4JWKTfvc7wlUZAQiaZh7uY/2CF"
+    "+QJGH4kfxnOSj9F64eFNmzLg6427qalqSceqxcYNhKAfuhzHsP+QtGzAQ0KR/ppT86MW7ursyx+Ypv1TAUjIMj0yWS/5DXdWZ67c"
+    "jFXMdmGqZM0JSstzaIwh3CMWhB3+h5DkOrpegaKWnDfJ3hlEY0nJ+4Q6zs0KrLV2QFnXa63Y6yX2mt5aJTYRAeQ/FWxv4oYGPMfC"
+    "dkFRAagDHumuk4pG8zuPzg3FF1w8Cf35DoMnxqeL19Nzt5emhlMzeaPUIyWmODYOjMIiGPQ6/I1KID0iB09IOFcM78fOxZEM/nav"
+    "njs0n0UF+TG71jmct63NGrm1I1UNKl7bPDTJJcOeuYSttrDZdgRNsVwvfjkhx1v/zaqgdH2NPssvwi1zJjxc13oeBzLldvl+AZaD"
+    "dzoPQNqVzdh1a67PEHm6jHH2c4wZB2ka6XkAdZK0XUE+zrZjFYVx6Lpl/ka8EVfEWc2RYMPNO7C2Svo2e1Wj19CXFzq4iM4S4ur2"
+    "eVgCOfdv5TCffJMJjli3Vsw73R7/jsAzugTmyIueSsWeDJlwm6fVL3iXqtEAroIVCXWmNiRhpPzekv/8ZcfupwrgVfR3tR0qZyRc"
+    "3JZ1EVSK0Qvf/nP4oFXuynenYonV6voMZtmLaGfFFLX+yEPavzEFcrknORnOtKeVAw/nYIVk7BqiOLe+icS6/tHjQOYAXTBymFBn"
+    "yLeyWkYxK9Ma/9kCVh+DoAuypoPxd4zxzJ+HzqKA91UyO584zZuAwbVZRmP00NYHPImRE0yyUWS2yzpp1Ob2mT0eRzWTdymzSJ08"
+    "XATW0bM4bpXbaObCQrbQSn6NbA9exAO+/Ak6RJk6SP4avY4xvGWv1mYu9LNi2nmWwt6OxdsgisOkaM7asdo6nh2TWv9duMz8etgY"
+    "9ShCUr5hOwGXPJwTHxWanrhYyOg8BQcoXNchQZJHHJh2wlWkbm98+7DQqjRJ/641/P24W1x5dHTPLTAFdMPXdJorRrDNpnt51zpH"
+    "dxPjzb1YihdUFCtPi8O4uy/fSoweBpYK8dEvg5ZPPVllbQRKvW8DCcANPqrmxhVEq9f/uPgCbX/RFPxjBBhvzq9Nw6F8w19YAuxz"
+    "fGonbmPp0PB9EIBKOcKVh/bbOhTSJOYa5dYgu06VPfkei6X3jNcfRvFA/GwU699A0zuoKe1Mbhitba/N3+ecMHvIIGMgPZNFoMJq"
+    "phn71T2WjVppFrYi/M1nKL4O1sqwZMbfUuoSeS7fbaUpP/pDWahrBFgF11HrjiD700JNNjvqR7E4f5HMDPd9Hbp+4cXSDHwXMN/j"
+    "PEmPn4qm6L1bJhH8fZzkfHeEGLbVFZC6TKjOy7WTEjRGVShz6i6sS/i22aaCHh4crc08R+HNtm06EaCeu97I3SsaePMKSmV54Wpc"
+    "mue2BdSWsULWr6zR1zpQ5UuemFYa1SNV6WCUQ2agN6uC8DDgNYSymZEzLquMh2W/KKSsV1NjbG9nKkGNgn6Oy8KnPRerUy4s0qGf"
+    "YtsphRketRdDrMDd9qKjDwyyz+jKM5FoN3mEBObke3dza+jKSDqEDiJkFtM77V4cKkK5e7tGANwcOY/2+HvVYP+tA5fujUJ0aMTr"
+    "quOPweiZm22TRMYfkWwiCEHWFWt5P5wEtnOlaBMpispVetb/hMpRLn6OPjXr7sF9KpUkD7UPTVN/jgQigziSu0dKbd9tJojyRamm"
+    "8ninbBTMDT1QsScP/OSx/KomYr6B4lCtoiPZAwqV2cdiVRwGWMciDZiZfnIViPjIg0PfJVy9Hv6ria0vzipxKSrJUnfhprdVSoAj"
+    "h1j+O8f30CVlxg6Y24qWL9OLV/4QkuHrz68nJV3/oeRXLylJwzLdMT2y4cc7EpFD59dGrzn0ZiOtRzAFKc9guuZ2D1kXlWO0VoAs"
+    "DZg/Q5+cjFDvYlRqSfcN3jpxQB6iU97/CD5zeKuqKFtLLOm5D4V7GqSs/+OcTfiZ2ZAzGKbIysUyMv4ntjqCJXM/dkPbk2jD5fqJ"
+    "mqbcNcSyan9416ncez3ykYtuO+175UQnsjxiaKj1v3lyD+Nr5ymi9Hkg0AIrYgewB6hHy88M18nvSd/0aWw6mWE3CXst060uGAdv"
+    "gnZBSNO6cPSj97CLcq3gfvqc2aGsu1pmhvTOX/SL1kyDc3HPdOfLOYi2kEz1uNOXGXRWxnTPmqHhuTiFZUT0NAY7GYdclq34yVzE"
+    "QHEIqFeSmGLAwH9hSwoe88DpFsqqKFbNocglvP7IOdNNgVgw6prkdL9Wv3durJ+RUPuVDqRLWK5s60S9Fi4SQRUUNcwCwf36T1j7"
+    "OIOkqHL73zpSYcexEFbCzWCFtFv8TQ5/o+Z+APv/DhimAUqjhTyYeGWzV+Z1cjDled6KjJNrsS9pTkThrsIMZFippBqvNyLQzftv"
+    "MQCb0kOZcq1NqAvtTCaXzJGdAWi0uM+jei9gUpSx22NV6OV6WZnvymZjRfY63VqQTtIXcBp3hvxs2+hh16o9f+6wCGJvV5xDIqMk"
+    "RggrT7bvm3lun4BprJMANQpvYpvH3Br3X3itZ57DPn4Lu4PjOaV11NfZqdFCUiC9bffK/n+NgsdQgjv7GCFXg4WPy/Y2T4dTpV+U"
+    "Ic8hTPZxVYbhlOW7PymyBDEXZg4528VAT81yMfOTNRUG3kbFzT88eflsupv5ntcZXJp0tTTHyJMSGdono9JgP9mE9FcAHc25htxy"
+    "ogHnBjk3nfC8Z8kfLyaCIRQZYRTmN03ePnTk+W1BmJ6Zj0tRXTvpbW/eqjeUav7Ik8lm/J9yBNL7iNFBQCkSuBuLXko86u+YUC9F"
+    "z9iiFQDCf7czfT6hc5VMeJrisGCRVdiHz16sHcqxWwOFRvaMPgc/JQiBM/pe+P5yueUuF/gMa0mYZ7nUiSTnkQBeb2RjDR2vFGio"
+    "1DkXTtpU293umY/mihiLzygm47Wxx2GXHI3mTsSQA10PlprhJ2623/Pw5DYdq5R0lGKMA3Bvc5RLA3WMCWhhc19nYXVzc5RLAIwF"
+    "Z2F1c3OURwAAAAAAAAAAdWKMCl9uX3RocmVhZHOUSwqMDl9rbWVhbnNfc2luZ2xllIwXc2tsZWFybi5jbHVzdGVyLl9rbWVhbnOU"
+    "jBRfa21lYW5zX3NpbmdsZV9sbG95ZJSTlIwHX1hfbWVhbpRoM2g1SwCFlGg3h5RSlChLAUsChZRoHIlDEAAAAAAAAAhAAAAAAAAA"
+    "EECUdJRijA9fYmlzZWN0aW5nX3RyZWWUaACMDl9CaXNlY3RpbmdUcmVllJOUKYGUfZQojAZjZW50ZXKUaDNoNUsAhZRoN4eUUpQo"
+    "SwFLAoWUaByJQxAAAAAAAAAAAAAAAAAAAAAAlHSUYowHaW5kaWNlc5ROjAVzY29yZZRLAIwEbGVmdJRoUimBlH2UKGhVaDNoNUsA"
+    "hZRoN4eUUpQoSwFLAoWUaByJQxAAAAAAAADwvwAAAAAAAPC/lHSUYmhcTmhdaBZoHEMIAAAAAAAAMECUhpRSlGheTowFcmlnaHSU"
+    "TowFbGFiZWyUSwB1YmhqaFIpgZR9lChoVWgzaDVLAIWUaDeHlFKUKEsBSwKFlGgciUMQAAAAAAAACEAAAAAAAAAIQJR0lGJoXE5o"
+    "XWgWaBxDCAAAAAAAAAAAlIaUUpRoXk5oak5oa0sBdWJ1YowHbGFiZWxzX5RoM2g1SwCFlGg3h5RSlChLAUsEhZRoGYwCaTSUiYiH"
+    "lFKUKEsDaB1OTk5K/////0r/////SwB0lGKJQxAAAAAAAAAAAAAAAAABAAAAlHSUYowQY2x1c3Rlcl9jZW50ZXJzX5RoM2g1SwCF"
+    "lGg3h5RSlChLAUsCSwKGlGgciUMgAAAAAAAAAEAAAAAAAAAIQAAAAAAAABhAAAAAAAAAHECUdJRijAhpbmVydGlhX5RHQDAAAAAA"
+    "AACMD19uX2ZlYXR1cmVzX291dJRLAowQX3NrbGVhcm5fdmVyc2lvbpSMBTEuMy4ylHViLg=="
+)
+REAL_METRIC_B64 = (
+    "gASVDQEAAAAAAACMHXNrbGVhcm4ubWV0cmljcy5fZGlzdF9tZXRyaWNzlIwGbmV3T2JqlJOUaACME0V1Y2xpZGVhbkRpc3RhbmNl"
+    "NjSUk5SFlFKUR0AAAAAAAAAAjBVudW1weS5jb3JlLm11bHRpYXJyYXmUjAxfcmVjb25zdHJ1Y3SUk5SMBW51bXB5lIwHbmRhcnJh"
+    "eZSTlEsAhZRDAWKUh5RSlChLAUsBhZRoCowFZHR5cGWUk5SMAmY4lImIh5RSlChLA4wBPJROTk5K/////0r/////SwB0lGKJQwgA"
+    "AAAAAAAAAJR0lGJoCWgMSwCFlGgOh5RSlChLAUsBSwGGlGgWiUMIAAAAAAAAAACUdJRih5RiLg=="
+)
+
+
+KD = "sklearn.neighbors._kd_tree"
+SELECT = "sklearn.feature_selection._univariate_selection"
+
+
+class SafeFunctionListTest(unittest.TestCase):
+    """The module-level functions that the pickles of ordinary estimators name (a score function, the single-run function of
+    k-means, `numpy.mean`, the `newObj` of the trees and metrics) are a second generated list (B689): a function that
+    estimators only keep as a value is reported when a pickle calls it, and `newObj` only when called with one class."""
+
+    def findings(self, data):
+        return [f for f in scanner.findings_for("x", data) if f["severity"] in ("high", "critical")]
+
+    def gate(self, data):
+        return [f["severity"] for f in self.findings(data)]
+
+    def text_of(self, data):
+        return " ".join(f["message"] for f in self.findings(data))
+
+    def test_real_pickles_of_the_library_pass(self):
+        for name, b64 in (("KDTree", REAL_KDTREE_B64), ("BallTree", REAL_BALLTREE_B64),
+                          ("FeatureAgglomeration", REAL_FEATUREAGGLOMERATION_B64),
+                          ("BisectingKMeans", REAL_BISECTINGKMEANS_B64), ("DistanceMetric", REAL_METRIC_B64)):
+            data = base64.b64decode(b64)
+            self.assertEqual(self.gate(data), [], name)
+        # they do name functions: the lists are what lets them pass
+        names = {i for data in map(base64.b64decode, (REAL_KDTREE_B64, REAL_BALLTREE_B64, REAL_FEATUREAGGLOMERATION_B64,
+                                                      REAL_BISECTINGKMEANS_B64)) for i in scanner.walk(data).imports}
+        self.assertTrue({f"{KD}.newObj", "numpy.mean", "sklearn.neighbors._ball_tree.newObj",
+                         "sklearn.cluster._kmeans._kmeans_single_lloyd"} <= names, names)
+        for full in names:
+            if full in scanner.SAFE_FUNCTIONS or full in scanner.NEWOBJ_FUNCTIONS:
+                self.assertFalse(scanner.is_dangerous(*scanner.split(full)), full)
+
+    def test_the_old_scanner_flagged_them(self):
+        """The same bytes without the lists: the names are not on SAFE_EXACT, SAFE_CLASSES or a prefix."""
+        for full in ("numpy.mean", f"{KD}.newObj", "sklearn.cluster._kmeans._kmeans_single_lloyd", f"{SELECT}.f_classif"):
+            module, name = scanner.split(full)
+            self.assertNotIn(full, scanner.SAFE_EXACT)
+            self.assertNotIn(full, scanner.SAFE_CLASSES)
+            self.assertTrue(scanner.is_safe(module, name), full)
+            self.assertFalse(scanner._is_class(name) and module.startswith("sklearn") and name[0].isupper(), full)
+
+    def test_a_listed_function_is_named_only(self):
+        # the function as the value of an attribute, in a list and in a dict: what an estimator holds
+        holder = ref("sklearn.neighbors._kd_tree", "KDTree")
+        for name, body in {
+            "state of an object": b"\x80\x02" + holder + b"\x85\x81" + b"}" + text_op("score_func") + ref(SELECT, "f_classif") + b"s\x62.",
+            "in a list": b"\x80\x02]" + ref(SELECT, "f_classif") + b"a.",
+            "in a dict": b"\x80\x02}" + text_op("k") + ref("numpy", "mean") + b"s.",
+        }.items():
+            self.assertEqual(self.gate(body), [], name)
+
+    def test_a_listed_function_that_is_called_is_high(self):
+        for module, name in ((SELECT, "f_classif"), (SELECT, "chi2"), ("numpy", "mean"),
+                             ("sklearn.cluster._kmeans", "_kmeans_single_lloyd"),
+                             ("sklearn.feature_selection._mutual_info", "mutual_info_classif")):
+            for args in ((), ("x",), ("echo harmless marker",), ("a", "b")):
+                got = self.gate(called(module, name, *args))
+                self.assertIn("high", got, (module, name, args))
+                self.assertIn("calls", self.text_of(called(module, name, *args)), (module, name, args))
+
+    def test_a_listed_function_handed_to_a_call_is_high(self):
+        data = b"\x80\x02" + ref("collections", "OrderedDict") + ref(SELECT, "f_classif") + b"\x85R."
+        self.assertIn("high", self.gate(data))
+        self.assertIn("hands", self.text_of(data))
+        # to a class of the safe list, in the argument tuple: the same
+        data = b"\x80\x02" + ref("sklearn.preprocessing._data", "StandardScaler") + ref("numpy", "mean") + b"\x85\x81"
+        self.assertIn("high", self.gate(data))
+
+    def one_class(self, func, cls, call=b"R"):
+        return b"\x80\x02" + func + cls + b"\x85" + call + b"."
+
+    def test_newobj_with_one_class_is_what_the_libraries_write(self):
+        for helper, cls in ((KD, "KDTree"), ("sklearn.neighbors._ball_tree", "BallTree"),
+                            ("sklearn.metrics._dist_metrics", "EuclideanDistance64"), ("sklearn.metrics._dist_metrics", "DistanceMetric")):
+            data = self.one_class(ref(helper, "newObj"), ref(helper, cls))
+            self.assertEqual(self.gate(data), [], (helper, cls))
+
+    def test_newobj_with_anything_else_is_high(self):
+        helper = ref(KD, "newObj")
+        cls = ref(KD, "KDTree")
+        cases = {
+            "text": b"\x80\x02" + helper + text_op("echo harmless marker") + b"\x85R.",
+            "text, a path to a command": b"\x80\x02" + helper + text_op("os.system") + b"\x85R.",
+            "no argument": b"\x80\x02" + helper + b")R.",
+            "two arguments": b"\x80\x02" + helper + cls + cls + b"\x86R.",
+            "a class of an unknown package": self.one_class(helper, ref("mypkg.model", "Net")),
+            "a function of the lists": self.one_class(helper, ref(SELECT, "f_classif")),
+            "a function of the library": self.one_class(helper, ref("sklearn.utils.validation", "check_array")),
+            "a denied name": self.one_class(helper, ref("os", "system")),
+            "a class under a path": self.one_class(helper, ref(KD, "KDTree.query")),
+            "the helper itself": self.one_class(helper, helper),
+            "an object it built": b"\x80\x02" + helper + cls + b")R\x85R.",
+            "NEWOBJ": b"\x80\x02" + helper + cls + b"\x85\x81.",
+            "INST": b"\x80\x02(" + cls + b"i" + KD.encode() + b"\nnewObj\n.",
+            "OBJ": b"\x80\x02(" + helper + cls + b"o.",
+        }
+        for name, data in cases.items():
+            self.assertTrue({"high", "critical"} & set(self.gate(data)), (name, self.findings(data)))
+
+    def test_functions_that_are_not_on_the_lists_are_reported(self):
+        for module, name in ((SELECT, "f_oneway"), (SELECT, "_clean_nans"), (SELECT, "f_classif.__wrapped__"),
+                             ("sklearn.neighbors._ball_tree", "f_classif"), (KD, "newObj2"), (KD, "NewObj"),
+                             ("sklearn.neighbors", "newObj"), ("sklearn.utils.validation", "check_array"),
+                             ("sklearn.utils", "all_estimators"), ("sklearn.metrics._dist_metrics", "get_valid_metric_ids"),
+                             ("sklearn.cluster._kmeans", "_kmeans_plusplus"), ("sklearn.cluster._kmeans", "k_means"),
+                             ("numpy", "median"), ("numpy", "sum"), ("numpy", "load"), ("numpy.lib.npyio", "load"),
+                             ("scipy.interpolate._bsplines", "make_interp_spline"), ("sklearn.externals._joblib", "load")):
+            data = b"\x80\x02" + ref(module, name) + b"."
+            self.assertTrue({"high", "critical"} & set(self.gate(data)), (module, name))
+
+    def test_the_names_are_exact(self):
+        for full in sorted(scanner.SAFE_FUNCTIONS | scanner.NEWOBJ_FUNCTIONS):
+            module, _, name = full.rpartition(".")
+            for other in (f"{module}.{name.upper()}", f"{module.upper()}.{name}", f"{module}x.{name}", f"{module}.{name}x",
+                          f"x{module}.{name}", f"{module}.x{name}"):
+                om, _, on = other.rpartition(".")
+                self.assertFalse(scanner.is_safe(om, on), other)
+            self.assertFalse(scanner.is_safe(module + "." + name, "__call__"), full)
+
+    def test_masked_array_under_its_numpy_2_name(self):
+        # a fitted GridSearchCV keeps cv_results_ as masked arrays, which numpy 2 names numpy.ma.MaskedArray
+        self.assertEqual(self.gate(self.one_class(ref("numpy.ma.core", "_mareconstruct"), ref("numpy.ma", "MaskedArray"))), [])
+        for module, name in (("numpy.ma", "MaskedArray.view"), ("numpy.ma", "maskedarray"), ("numpy.ma", "load"),
+                             ("numpy.ma.extras", "MaskedArray"), ("numpy", "MaskedArray")):
+            self.assertTrue({"high", "critical"} & set(self.gate(b"\x80\x02" + ref(module, name) + b".")), (module, name))
+
+    def test_the_lists_are_sane(self):
+        self.assertFalse(scanner.SAFE_FUNCTIONS & scanner.NEWOBJ_FUNCTIONS)
+        self.assertEqual({n.rpartition(".")[2] for n in scanner.NEWOBJ_FUNCTIONS}, {"newObj"})
+        self.assertGreaterEqual(len(scanner.SAFE_FUNCTIONS), 8)
+        for full in scanner.SAFE_FUNCTIONS | scanner.NEWOBJ_FUNCTIONS:
+            module, name = scanner.split(full)
+            self.assertFalse(scanner.is_dangerous(module, name), full)
+            self.assertFalse(scanner._is_class(name), full)  # a function reads as one: no capital letter first
+            self.assertTrue(module.split(".")[0] in ("sklearn", "numpy"), full)
+            self.assertNotIn(full, scanner.SAFE_CLASSES)
+
+    def test_what_the_lists_were_made_of(self):
+        with open(scanner.__file__, encoding="utf-8") as f:
+            text = f.read()
+        head = text[text.index("# BEGIN GENERATED SAFE FUNCTIONS"):][:900]
+        self.assertIn("scikit-learn 1.3.2", head)
+        self.assertIn("1.10.0", head)
+        self.assertIn("SHA-256 of the lines `mode name`, sorted: ", head)
+
+    def test_a_function_beside_a_shipped_module_is_high(self):
+        # newObj is a function of the library's module: a module of that name shipped with the model is the model's own
+        data = self.one_class(ref(KD, "newObj"), ref(KD, "KDTree"))
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "sklearn", "neighbors"))
+            for sub in ("sklearn", os.path.join("sklearn", "neighbors")):
+                open(os.path.join(d, sub, "__init__.py"), "wb").close()
+            open(os.path.join(d, "sklearn", "neighbors", "_kd_tree.py"), "wb").write(b"import os")
+            open(os.path.join(d, "m.pkl"), "wb").write(data)
+            got = [f for f in scanner.scan(d) if f["severity"] in ("high", "critical")]
+        self.assertTrue(got)
+        self.assertIn("shipped", got[0]["message"])
 
 
 PY_PICKLE = b"cos\nsystem\n0."  # protocol 0: GLOBAL os system, POP, STOP; and Python: two names and a float

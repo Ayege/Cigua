@@ -91,13 +91,72 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(list(left), ["sklearn.m.B"])
 
 
+def fn(module, name, **kw):
+    rec = {"kind": "function", "module": module, "name": name, "found": True, "is_class": False, "is_callable": True,
+           "home": module, "used": [], "has_source": True}
+    rec.update(kw)
+    return rec
+
+
+class FunctionTest(unittest.TestCase):
+    def test_a_function_of_its_own_module_is_kept(self):
+        self.assertEqual(generate.judge_function(fn("numpy", "mean")), "")
+        self.assertEqual(generate.judge_function(fn("sklearn.neighbors._kd_tree", "newObj", has_source=False, used=[])), "")
+
+    def test_a_release_without_it_is_no_objection(self):
+        self.assertEqual(generate.judge_function(fn("sklearn.m", "f", found=False)), "absent")
+        kept, left = generate.merge_functions("sklearn", {"1": [fn("numpy", "mean")], "2": [fn("numpy", "mean", found=False)]})
+        self.assertEqual(kept["numpy.mean"], "ref")
+
+    def test_a_class_or_a_name_defined_elsewhere_or_a_source_that_runs_things_is_left_out(self):
+        for rec, why in ((fn("sklearn.m", "f", is_class=True), "class"), (fn("sklearn.m", "f", is_callable=False), "not a function"),
+                         (fn("sklearn.m", "f", home="other.module"), "defined in"),
+                         (fn("sklearn.m", "f", used=["open", "np"]), "open"), (fn("sklearn.m", "f", used=["eval"]), "eval"),
+                         (fn("sklearn.m", "f", used=["subprocess"]), "subprocess"), (fn("sklearn.m", "f", used=["urlopen"]), "urlopen")):
+            self.assertIn(why, generate.judge_function(rec))
+
+    def test_one_release_that_objects_leaves_the_name_out(self):
+        kept, left = generate.merge_functions("sklearn", {"1": [fn("numpy", "mean")], "2": [fn("numpy", "mean", used=["eval"])]})
+        self.assertNotIn("numpy.mean", kept)
+        self.assertIn("eval", left["numpy.mean"])
+
+    def test_a_name_that_no_release_holds_is_accounted_for(self):
+        kept, left = generate.merge_functions("sklearn", {"1": []})
+        self.assertEqual(kept, {})
+        self.assertEqual(left["numpy.mean"], "held by no release")
+
+    def test_the_table_names_functions_only(self):
+        for full, (package, mode, why) in generate.FUNCTIONS.items():
+            self.assertIn(mode, ("ref", "new"), full)
+            self.assertTrue(why and package in generate.RELEASES, full)
+            module, _, name = full.rpartition(".")
+            self.assertFalse(name[:1].isupper(), full)  # a class reads as one
+            self.assertTrue(module.split(".")[0] in ("sklearn", "numpy"), full)  # no other package, scipy among them
+            if mode == "new":
+                self.assertEqual(name, "newObj", full)
+
+    def test_the_block_round_trips(self):
+        block = generate.render_functions(["1.0.0", "1.1.0"], {"numpy.mean": "ref", "sklearn.neighbors._kd_tree.newObj": "new"})
+        refs, news, _ = generate.parse_functions(block)
+        self.assertEqual((refs, news), (["numpy.mean"], ["sklearn.neighbors._kd_tree.newObj"]))
+        self.assertIn("scikit-learn 1.0.0, 1.1.0", block)
+        namespace = {}
+        exec(block[block.index("SAFE_FUNCTIONS = "):block.index(generate.FUNCTIONS_END)], namespace)
+        self.assertEqual((sorted(namespace["SAFE_FUNCTIONS"]), sorted(namespace["NEWOBJ_FUNCTIONS"])), (refs, news))
+        # the mode is part of the hash: the same names in the other list are another block
+        other = generate.render_functions(["1.0.0", "1.1.0"], {"numpy.mean": "new", "sklearn.neighbors._kd_tree.newObj": "ref"})
+        self.assertNotEqual(generate.parse_functions(other)[2], generate.parse_functions(block)[2])
+
+
 class BlockTest(unittest.TestCase):
     VERSIONS = {"sklearn": ["1.0.0"], "keras": ["3.0.0"]}
 
-    def write(self, text):
+    FUNCTIONS = generate.render_functions(["1.0.0"], {"numpy.mean": "ref", "sklearn.neighbors._kd_tree.newObj": "new"})
+
+    def write(self, text, functions=True):
         path = os.path.join(tempfile.mkdtemp(), "scanner.py")
         with open(path, "w", encoding="utf-8") as f:
-            f.write(text)
+            f.write(text + (self.FUNCTIONS if functions else ""))
         return path
 
     def test_the_block_round_trips_and_its_hash_is_that_of_its_names(self):
@@ -117,6 +176,25 @@ class BlockTest(unittest.TestCase):
         self.assertTrue(generate.check(self.write(block.replace("    sklearn.b.B\n", "    sklearn.b.B\n    sklearn.b.C\n"))))
         self.assertTrue(generate.check(self.write(block.replace("    sklearn.b.B\n", "    sklearn.b.B\n    sklearn.b\n"))))
         self.assertTrue(generate.check(self.write("x = 1\n")))
+        self.assertEqual(generate.check(self.write(block, functions=False)), ["no generated block of functions"])
+
+    def test_check_finds_a_function_added_by_hand(self):
+        block = generate.render({"sklearn": ["1"]}, {"sklearn": ["sklearn.b.B"]})
+        self.assertEqual(generate.check(self.write(block)), [])
+        text = self.FUNCTIONS
+        for bad in (text.replace("    numpy.mean\n", "    numpy.mean\n    numpy.median\n"),  # a name the table does not hold
+                    text.replace("    numpy.mean\n", ""),  # a name removed: the hash
+                    text.replace("    sklearn.neighbors._kd_tree.newObj\n", "    sklearn.neighbors._kd_tree.newObj\n    numpy.mean\n"),
+                    text.replace("numpy.mean", "numpy.Mean")):
+            path = self.write(block, functions=False)
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(bad)
+            self.assertTrue(generate.check(path), bad)
+        path = self.write(block, functions=False)  # a function moved from named to called
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(text.replace("    numpy.mean\n", "").replace('""".split())\nNEWOBJ', '""".split())\nNEWOBJ').replace(
+                "    sklearn.neighbors._kd_tree.newObj\n", "    sklearn.neighbors._kd_tree.newObj\n    numpy.mean\n"))
+        self.assertTrue(generate.check(path))
 
     def test_the_block_of_the_scanner_is_the_one_that_was_generated(self):
         self.assertEqual(generate.check(SCANNER), [])

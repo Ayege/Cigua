@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes the safe list of scikit-learn and Keras classes of the pickle scanner from pinned releases (stdlib only).
 
-    python3 -I generate.py build WORKDIR [--scanner PATH] [--dump DIR] [--records DIR]   # install, read, filter, write the block
+    python3 -I generate.py build WORKDIR [--scanner PATH] [--dump DIR] [--records DIR [--refresh PKG,..]]  # install, read, filter, write the blocks
     python3 -I generate.py check [PATH]                                  # offline: the block in scanner.py matches its hash
     python3 -I generate.py probe PACKAGE                                 # internal: run by the python of one release
 
@@ -27,6 +27,14 @@ What goes in, and what stays out:
   EXCLUDED names after its source was read, stays out. Every exclusion has its reason in the output.
 * The test, example and vendored modules of a package are not read (SKIP_MODULES), nor `sklearn.datasets`, which the
   scanner denies as a whole.
+
+A second block holds the few module-level functions that the pickles of ordinary estimators name (FUNCTIONS: the score
+functions of the feature selectors, the single-run function of k-means, `numpy.mean`, the `newObj` helper of the trees
+and metrics). They were collected by pickling the estimators of every release and reading each pickle with an unpickler
+that returns stubs, and each was read by hand; the generator checks that the release holds each as a function of its own
+module and that its source uses nothing of FUNCTION_SCREEN. A function is "ref" (a pickle only names it; the scanner
+reports a call) or "new" (a pickle calls it with one class). No other function is listed, and no function of numpy or
+scipy but `numpy.mean`.
 """
 
 from __future__ import annotations
@@ -72,6 +80,38 @@ MAX_DEPTH = 3  # classes inside classes
 
 # Classes left out after their source was read, with the reason. Filled by reading the output of `build --dump`.
 EXCLUDED: "dict[str, str]" = {}
+
+FUNCTIONS_BEGIN = "# BEGIN GENERATED SAFE FUNCTIONS (hack/safelist/generate.py)"
+FUNCTIONS_END = "# END GENERATED SAFE FUNCTIONS"
+# The module-level functions that the pickles of ordinary estimators of the releases name (collected by pickling them,
+# default and fitted, and by reading each pickle with an unpickler that returns stubs, so nothing of the library runs),
+# each read by hand in the source of the oldest and the newest release. name -> (the package whose environment finds it,
+# how a pickle uses it, why it is safe to name). "ref": the pickle only names it, as a value in an estimator's attributes
+# (a score function, the single-run function of k-means); the scanner reports a call of it, so no source can be run
+# through it. "new": a pickle calls it, with exactly one class (a helper that makes an instance without its constructor,
+# `obj.__new__(obj)`); the scanner reports a call with anything else, and the class is judged by its own name.
+FUNCTIONS: "dict[str, tuple[str, str, str]]" = {
+    "sklearn.cluster._kmeans._kmeans_single_lloyd": (
+        "sklearn", "ref", "numerical loop of k-means over arrays, kept by BisectingKMeans as the function it runs"),
+    "sklearn.cluster._kmeans._kmeans_single_elkan": (
+        "sklearn", "ref", "the same for algorithm='elkan'"),
+    "sklearn.feature_selection._univariate_selection.f_classif": (
+        "sklearn", "ref", "score function of SelectKBest and the other selectors: statistics over X and y"),
+    "sklearn.feature_selection._univariate_selection.f_regression": ("sklearn", "ref", "score function, as f_classif"),
+    "sklearn.feature_selection._univariate_selection.chi2": ("sklearn", "ref", "score function, as f_classif"),
+    "sklearn.feature_selection._univariate_selection.r_regression": ("sklearn", "ref", "score function, as f_classif"),
+    "sklearn.feature_selection._mutual_info.mutual_info_classif": (
+        "sklearn", "ref", "score function, as f_classif (neighbour counts over X and y)"),
+    "sklearn.feature_selection._mutual_info.mutual_info_regression": ("sklearn", "ref", "score function, as above"),
+    "numpy.mean": ("sklearn", "ref", "default pooling_func of FeatureAgglomeration, kept as a value"),
+    "sklearn.neighbors._kd_tree.newObj": (
+        "sklearn", "new", "`def newObj(obj): return obj.__new__(obj)`, which KDTree.__reduce__ returns with its own class"),
+    "sklearn.neighbors._ball_tree.newObj": ("sklearn", "new", "the same for BallTree"),
+    "sklearn.metrics._dist_metrics.newObj": ("sklearn", "new", "the same for the distance metrics (`self.__class__`)"),
+}
+# Names that the source of a listed function must not use (it would import, run, open, write or reach the network).
+FUNCTION_SCREEN = HOOK_NAMES | {"os", "socket", "urlopen", "urlretrieve", "shutil", "requests", "urllib", "http", "Popen",
+                                "check_output", "remove", "unlink", "rmtree", "write_text", "write_bytes"}
 
 
 def probe(package: str) -> list[dict]:
@@ -144,6 +184,23 @@ def probe(package: str) -> list[dict]:
                 home = getattr(obj, "__module__", None)
                 out.append({"kind": "helper", "module": home, "name": name, "of": name[len("__pyx_unpickle_"):],
                             "class_module": getattr(cls, "__module__", None) if inspect.isclass(cls) else None})
+    for full, (home_package, _mode, _why) in sorted(FUNCTIONS.items()):
+        if home_package != package:
+            continue
+        module, _, name = full.rpartition(".")
+        rec = {"kind": "function", "module": module, "name": name, "found": False}
+        try:
+            obj = getattr(importlib.import_module(module), name)
+            rec.update(found=True, is_class=inspect.isclass(obj), is_callable=callable(obj),
+                       home=getattr(obj, "__module__", None))
+            try:
+                rec["used"] = sorted(names_used(inspect.getsource(obj)) or ())
+                rec["has_source"] = True
+            except (OSError, TypeError):
+                rec["has_source"] = False
+        except Exception:  # noqa: BLE001 - not in this release
+            pass
+        out.append(rec)
     return out
 
 
@@ -159,6 +216,8 @@ def module_allowed(package: str, module: str) -> bool:
 def judge(package: str, rec: dict) -> str:
     """"" when the record is a name to keep, else the reason it is left out."""
     module, name = rec["module"], rec["name"]
+    if rec["kind"] == "function":
+        return judge_function(rec)
     if not isinstance(module, str) or not module_allowed(package, module):
         return "module not read"
     full = f"{module}.{name}"
@@ -178,6 +237,19 @@ def judge(package: str, rec: dict) -> str:
         if used & HOOK_NAMES:
             return f"{hook} uses {', '.join(sorted(used & HOOK_NAMES))}"
     return ""
+
+
+def judge_function(rec: dict) -> str:
+    """"" when the release holds the function and its source uses nothing of FUNCTION_SCREEN, "absent" when the release
+    lacks it, else the reason it is left out."""
+    if not rec["found"]:
+        return "absent"
+    if rec["is_class"] or not rec["is_callable"]:
+        return "is a class or not a function"
+    if rec["home"] != rec["module"]:
+        return f"is defined in {rec['home']}"
+    used = set(rec.get("used", ())) & FUNCTION_SCREEN
+    return f"its source uses {', '.join(sorted(used))}" if used else ""
 
 
 def own(package: str, module: "str | None") -> bool:
@@ -210,6 +282,8 @@ def merge(package: str, releases: "dict[str, list[dict]]") -> "tuple[list[str], 
     kept, left = set(), {}
     for version, records in releases.items():
         for rec in records:
+            if rec["kind"] == "function":
+                continue
             full = f"{rec['module']}.{rec['name']}"
             why = judge(package, rec)
             if why and why != "module not read":
@@ -217,6 +291,65 @@ def merge(package: str, releases: "dict[str, list[dict]]") -> "tuple[list[str], 
             elif not why:
                 kept.add(full)
     return sorted(kept - set(left)), dict(sorted(left.items()))
+
+
+def merge_functions(package: str, releases: "dict[str, list[dict]]") -> "tuple[dict[str, str], dict[str, str]]":
+    """({name: mode} to keep, {name: reason} for each left out) over the releases of one package. A name is kept when at
+    least one release holds it as a function and none says otherwise; every name of FUNCTIONS is accounted for."""
+    held: "dict[str, set[str]]" = {}
+    bad: "dict[str, str]" = {}
+    for version, records in releases.items():
+        for rec in records:
+            if rec["kind"] != "function":
+                continue
+            full = f"{rec['module']}.{rec['name']}"
+            why = judge_function(rec)
+            if why == "":
+                held.setdefault(full, set()).add(version)
+            elif why != "absent":
+                bad[f"{full}"] = f"{why} (release {version})"
+    kept = {n: FUNCTIONS[n][1] for n in sorted(held) if n not in bad}
+    left = dict(bad)
+    for full, (home, _mode, _why) in FUNCTIONS.items():
+        if home == package and full not in kept and full not in left:
+            left[full] = "held by no release"
+    return kept, dict(sorted(left.items()))
+
+
+def render_functions(versions: "list[str]", kept: "dict[str, str]") -> str:
+    """The second block of scanner.py: the functions a pickle may name (SAFE_FUNCTIONS) and the ones it may call with one
+    class (NEWOBJ_FUNCTIONS), with the releases they were read in and the hash of the lines `mode name`, sorted."""
+    lines_hashed = sorted(f"{mode} {name}" for name, mode in kept.items())
+    digest = hashlib.sha256("\n".join(lines_hashed).encode()).hexdigest()
+    refs = sorted(n for n, m in kept.items() if m == "ref")
+    news = sorted(n for n, m in kept.items() if m == "new")
+    lines = [FUNCTIONS_BEGIN,
+             "# Module-level functions that the pickles of ordinary scikit-learn estimators name, found in the releases",
+             f"#   scikit-learn {', '.join(versions)}",
+             "# and read by hand in their source (the reasons are in FUNCTIONS of the generator).",
+             "# SAFE_FUNCTIONS: a pickle only names them; a call of one is reported. NEWOBJ_FUNCTIONS: a pickle calls them",
+             "# with exactly one class; a call with anything else is reported.",
+             f"# {len(kept)} names ({len(refs)} named, {len(news)} called), SHA-256 of the lines `mode name`, sorted: {digest}",
+             'SAFE_FUNCTIONS = frozenset("""']
+    lines += [f"    {n}" for n in refs]
+    lines += ['""".split())', 'NEWOBJ_FUNCTIONS = frozenset("""']
+    lines += [f"    {n}" for n in news]
+    lines += ['""".split())', FUNCTIONS_END]
+    return "\n".join(lines) + "\n"
+
+
+def parse_functions(text: str) -> "tuple[list[str], list[str], str] | None":
+    """(named, called, the hash in the header) of the block of functions in text, or None when there is none."""
+    m = re.search(re.escape(FUNCTIONS_BEGIN) + r"\n(.*?)\n" + re.escape(FUNCTIONS_END), text, re.S)
+    if not m:
+        return None
+    block = m.group(1)
+    h = re.search(r"SHA-256 of the lines `mode name`, sorted: ([0-9a-f]{64})", block)
+    refs = re.search(r'SAFE_FUNCTIONS = frozenset\("""\n(.*?)\n?""".split\(\)\)', block, re.S)
+    news = re.search(r'NEWOBJ_FUNCTIONS = frozenset\("""\n(.*?)\n?""".split\(\)\)', block, re.S)
+    if not (h and refs and news):
+        return None
+    return refs.group(1).split(), news.group(1).split(), h.group(1)
 
 
 def render(versions: "dict[str, list[str]]", names: "dict[str, list[str]]") -> str:
@@ -260,6 +393,19 @@ def check(path: str) -> list[str]:
     if names != sorted(set(names)):
         problems.append("the names are not sorted and unique")
     problems += [f"not a module and a name: {n}" for n in names if not re.fullmatch(r"[A-Za-z_][\w]*(\.[A-Za-z_]\w*)+", n)]
+    with open(path, encoding="utf-8") as f:
+        funcs = parse_functions(f.read())
+    if funcs is None:
+        return problems + ["no generated block of functions"]
+    refs, news, want = funcs
+    kept = {**{n: "ref" for n in refs}, **{n: "new" for n in news}}
+    if hashlib.sha256("\n".join(sorted(f"{m} {n}" for n, m in kept.items())).encode()).hexdigest() != want:
+        problems.append("the hash in the header of the functions is not the hash of the names")
+    if refs != sorted(set(refs)) or news != sorted(set(news)) or set(refs) & set(news):
+        problems.append("the functions are not sorted, unique and apart")
+    problems += [f"not a module and a name: {n}" for n in kept if not re.fullmatch(r"[A-Za-z_][\w]*(\.[A-Za-z_]\w*)+", n)]
+    problems += [f"a function that FUNCTIONS does not name as {m}: {n}" for n, m in kept.items() if n not in FUNCTIONS or FUNCTIONS[n][1] != m]
+    problems += [f"a class name on the list of functions: {n}" for n in kept if n in set(names)]
     return problems
 
 
@@ -270,11 +416,11 @@ def uv(*args: str, env: "dict | None" = None) -> str:
     return done.stdout
 
 
-def build(work: str, scanner: str, dump: str, records: str = "") -> None:
+def build(work: str, scanner: str, dump: str, records: str = "", refresh: "tuple[str, ...]" = ()) -> None:
     releases: "dict[str, dict[str, list[dict]]]" = {}
     for package, spec in RELEASES.items():
         releases[package] = {}
-        if records:  # what an earlier run dumped: the same names, with nothing installed
+        if records and package not in refresh:  # what an earlier run dumped: the same names, with nothing installed
             with open(os.path.join(records, f"{package}-records.json"), encoding="utf-8") as f:
                 dumped = json.load(f)
             if set(dumped) != set(spec["versions"]):
@@ -297,6 +443,12 @@ def build(work: str, scanner: str, dump: str, records: str = "") -> None:
     for package, by_version in releases.items():
         names[package], left[package] = merge(package, by_version)
     block = render({p: list(v) for p, v in releases.items()}, names)
+    kept_functions: "dict[str, str]" = {}
+    for package, by_version in releases.items():
+        kept, why = merge_functions(package, by_version)
+        kept_functions.update(kept)
+        left[package].update(why)
+    function_block = render_functions(list(releases["sklearn"]), kept_functions)
     if dump:
         os.makedirs(dump, exist_ok=True)
         for package in releases:
@@ -307,12 +459,16 @@ def build(work: str, scanner: str, dump: str, records: str = "") -> None:
                 json.dump(releases[package], f, indent=1, sort_keys=True)
     with open(scanner, encoding="utf-8") as f:
         text = f.read()
-    if BEGIN not in text or END not in text:
-        raise SystemExit("scanner.py has no generated block: put the two marker lines where it goes")
+    for marks in ((BEGIN, END), (FUNCTIONS_BEGIN, FUNCTIONS_END)):
+        if marks[0] not in text or marks[1] not in text:
+            raise SystemExit("scanner.py has no generated block: put the two marker lines where it goes")
     text = re.sub(re.escape(BEGIN) + r".*?" + re.escape(END) + "\n", lambda _: block, text, count=1, flags=re.S)
+    text = re.sub(re.escape(FUNCTIONS_BEGIN) + r".*?" + re.escape(FUNCTIONS_END) + "\n", lambda _: function_block, text,
+                  count=1, flags=re.S)
     with open(scanner, "w", encoding="utf-8") as f:
         f.write(text)
     print("wrote", len(parse(block)[0]), "names,", parse(block)[1], file=sys.stderr)
+    print("wrote", len(kept_functions), "functions,", parse_functions(function_block)[2], file=sys.stderr)
 
 
 def main(argv: list[str]) -> int:
@@ -330,7 +486,8 @@ def main(argv: list[str]) -> int:
         scanner = rest[rest.index("--scanner") + 1] if "--scanner" in rest else default
         dump = rest[rest.index("--dump") + 1] if "--dump" in rest else ""
         records = rest[rest.index("--records") + 1] if "--records" in rest else ""
-        build(os.path.abspath(argv[2]), scanner, dump, records)
+        refresh = tuple(rest[rest.index("--refresh") + 1].split(",")) if "--refresh" in rest else ()
+        build(os.path.abspath(argv[2]), scanner, dump, records, refresh)
         return 0
     print(__doc__)
     return 2

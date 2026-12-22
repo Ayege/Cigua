@@ -218,8 +218,18 @@ import path (`FunctionTransformer`, `TransformedTargetRegressor`, the feature se
 the scorers, `LambdaCallback`) is left out and reported, as is every name no pinned release
 defines. The 8 files of the fourth round with such names (5 joblib, 3 Keras) are flagged by
 the scanner of that round and by none now; with the TorchScript archives, 24 files that
-were flagged are not. Estimators whose pickles name a function (`newObj` of the
-KD and ball trees, `f_classif`) are still flagged.
+were flagged are not. Estimators whose pickles name a function were still flagged.
+
+B689 closed that for the functions of the same releases: round-tripping the estimators
+of the 8 scikit-learn releases (default and fitted, pipelines, neighbours, trees,
+selectors, k-means, splines; 2,000 pickles per release, read back with stubs, nothing
+run) found nine functions that estimators only keep as a value and three `newObj`
+helpers that the trees and metrics call with their own class. Each was read in the
+library's source. A second generated list holds them, with the releases and a hash.
+A call of a kept function, one handed to a call, or `newObj` with anything but one
+class of the safe list is still reported. The selector classes (`SelectKBest`,
+`FunctionTransformer`, `TransformedTargetRegressor`, the scorers) stay reported, as B686
+left them, because their constructor takes a function; scipy's `BSpline` too.
 
 Hugging Face scans public files itself. Where its answer is about the bytes
 that were scored, it catches 35 of the 38 malicious repositories it can be

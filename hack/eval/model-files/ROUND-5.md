@@ -64,7 +64,15 @@ generated list's own record:
   inside a pickle's state), and it is the measure of how far the pinned range reaches. A (b2) finding is not a failure
   of the fix and not a success of it: it shows that the list cannot catch up by being made once.
 
-A flagged name that is a function, a method (`Class.method`) or a class that the generator excludes (constructors that
+- (c) B689, added on 2026-12-22 before any file was fetched: the name is a module-level function that the pickles of
+  the pinned scikit-learn releases name (`hack/safelist/generate.py`, the second block: nine functions that estimators keep
+  as a value, and the `newObj` of the trees and distance metrics). It is judged like (b1): the fix holds when **none** of
+  the joblib files, and no other pickle, is flagged for one of those names or for a call of `newObj` with a class. A
+  function the block does not hold (a user's `numpy.median`, scipy's `BSpline`) is read and reported as the exclusion's
+  cost, like a name of (b2). The classes with a function parameter stay excluded (`SelectKBest` and the other selectors,
+  `FunctionTransformer`, `TransformedTargetRegressor`, the scorers): the report counts the files that fail only on one.
+
+A flagged name that is a function not on the lists above, a method (`Class.method`) or a class that the generator excludes (constructors that
 take code or a callable by name) is read and, if the file is safe, reported as a gap that the exclusion causes: the
 exclusion is kept, and the report says how many files it costs.
 
