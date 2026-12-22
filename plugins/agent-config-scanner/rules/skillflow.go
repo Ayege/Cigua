@@ -3,7 +3,6 @@ package rules
 import (
 	"bytes"
 	"encoding/json"
-	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -321,7 +320,8 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 		depth, lines = 0, 0
 	}
 	triple := ""
-	script := 0 // whether the string that is open holds a script: 0 not known yet, 1 it does, 2 it does not
+	prevCont := false // the line before ended with a backslash or, in PowerShell, a backtick
+	script := 0       // whether the string that is open holds a script: 0 not known yet, 1 it does, 2 it does not
 	for i, off := 0, 0; off < len(text); i++ {
 		end := bytes.IndexByte(text[off:], '\n')
 		next := len(text)
@@ -373,11 +373,12 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 		if cur.Len() == 0 {
 			curLine, curIndent = line, len(raw)-len(strings.TrimLeft(raw, " \t"))
 		} else {
-			cur.WriteString(joiner(lang, depth, cur.String(), trimmed))
+			cur.WriteString(joiner(lang, depth, cur.String(), trimmed, prevCont))
 		}
 		cur.WriteString(trimmed)
 		lines++
 		depth = max(0, depth+delta)
+		prevCont = cont
 		nextJoins := false
 		if depth == 0 && !cont {
 			nextJoins = joinsNext(text[off:], lang)
@@ -391,15 +392,19 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 }
 
 // joiner is what goes between two lines of a statement. In the brackets of a
-// shell, as in a function body, a new line ends a command.
-func joiner(lang flowLang, depth int, prev, next string) string {
-	if lang != langSh || depth == 0 {
+// shell, as in a function body, a new line ends a command, unless the line
+// before it goes on.
+func joiner(lang flowLang, depth int, prev, next string, continued bool) string {
+	if (lang != langSh && lang != langPS) || depth == 0 || continued {
 		return " "
 	}
-	for _, op := range []string{"{", "(", ";", "|", "&&", "||", "&", "then", "do", "else"} {
+	for _, op := range []string{"{", "(", ";", "|", "&&", "||", "&", "then", "do", "else", ","} {
 		if strings.HasSuffix(prev, op) {
 			return " "
 		}
+	}
+	if strings.HasPrefix(next, "}") && lang == langPS && psBlockOpen(prev) {
+		return "; " // the bracket closes a block, and what follows it is another command
 	}
 	for _, op := range []string{"|", "&&", "||", ")", "}", ";"} {
 		if strings.HasPrefix(next, op) {
@@ -407,6 +412,34 @@ func joiner(lang flowLang, depth int, prev, next string) string {
 		}
 	}
 	return "; "
+}
+
+// psBlockOpen reports whether the innermost bracket that a text of PowerShell
+// leaves open is the brace of a block, and not of a hash table or of ${name}.
+func psBlockOpen(s string) bool {
+	var stack []byte // the open brackets: { for a block, h for a hash table, ( and [
+	var q byte
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case q != 0:
+			if c == '`' && q == '"' {
+				i++
+			} else if c == q {
+				q = 0
+			}
+		case c == '`':
+			i++
+		case c == '\'' || c == '"':
+			q = c
+		case c == '{' && i > 0 && (s[i-1] == '@' || s[i-1] == '$'):
+			stack = append(stack, 'h')
+		case c == '{' || c == '(' || c == '[':
+			stack = append(stack, c)
+		case (c == '}' || c == ')' || c == ']') && len(stack) > 0:
+			stack = stack[:len(stack)-1]
+		}
+	}
+	return len(stack) > 0 && stack[len(stack)-1] == '{'
 }
 
 // joinsNext reports whether the next line goes on with the statement: a
@@ -437,9 +470,13 @@ func scanLine(l string, lang flowLang) (clean string, delta int, cont bool) {
 		case q != 0:
 			if c == '\\' && (q != '\'' || (lang != langSh && lang != langPS)) {
 				i++
+			} else if c == '`' && lang == langPS && q == '"' {
+				i++ // a backtick escapes the character after it
 			} else if c == q {
 				q = 0
 			}
+		case c == '`' && lang == langPS:
+			i++ // in PowerShell a backtick escapes the next character, and is no quote
 		case c == '\'' || c == '"' || c == '`':
 			q = c
 		case c == '#' && lang != langJS && lang != langPHP && (i == 0 || l[i-1] == ' ' || l[i-1] == '\t'):
@@ -459,6 +496,9 @@ func finishLine(l string, delta int, lang flowLang) (string, int, bool) {
 	t := strings.TrimRight(l, " \t")
 	if strings.HasSuffix(t, `\`) {
 		return strings.TrimSuffix(t, `\`), delta, true
+	}
+	if lang == langPS && strings.HasSuffix(t, "`") && !strings.HasSuffix(t, "``") {
+		return strings.TrimSuffix(t, "`"), delta, true
 	}
 	if lang == langSh || lang == langPS {
 		for _, op := range []string{"|", "&&", "||"} {
@@ -533,6 +573,8 @@ type flow struct {
 	mixed   map[string]string // names that hold a value in a text that is made around it, and the text
 	lwp     bool              // a Perl text that has the functions of LWP::Simple
 	probe   bool              // the text is the body of a function, read to see whether it runs its argument
+	// cutBudget is how many bytes of the calls of a statement that are longer than is read can be followed to their end.
+	cutBudget int
 	// readsFile and readsFrom are, for the statement being read, whether it opens or reads a file and what a file that it names holds.
 	readsFile bool
 	readsFrom taint
@@ -679,7 +721,7 @@ func (f *flow) taintPath(key string, t taint) {
 	if rest, ok := strings.CutPrefix(key, "id:"); ok {
 		for _, sc := range f.scopes() { // a name that holds a string also names the file of that string
 			if lit, ok := f.lits[sc+rest]; ok && !strings.ContainsAny(lit, " {}$") {
-				f.taintPath("lit:"+path.Base(lit), t)
+				f.taintPath(f.shellPath(lit), t)
 				break
 			}
 		}

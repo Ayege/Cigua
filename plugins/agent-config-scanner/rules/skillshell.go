@@ -14,9 +14,9 @@ import (
 // is what those do not say.
 
 var (
-	shellSource  = regexp.MustCompile(`(?i)(?:^|[\s(\x60"'<>=|;&{])(?:curl|wget|aria2c|lwp-request|iwr|irm|invoke-webrequest|invoke-restmethod)(?:\s|$|\)|\x60|")|\bDownload(?:String|Data|File)\b|\bNet\.WebClient\b`)
+	shellSource  = regexp.MustCompile(`(?i)(?:^|[\s(\x60"'<>=|;&{])(?:(?:curl|wget)(?:\.exe)?|aria2c|lwp-request|iwr|irm|invoke-webrequest|invoke-restmethod|start-bitstransfer|certutil(?:\.exe)?\s[^|;&]*-urlcache)(?:\s|$|\)|\x60|")|\bDownload(?:String|Data|File)\b|\bNet\.WebClient\b`)
 	shellDecoder = regexp.MustCompile(`(?i)(?:^|[\s(\x60"'|;&{])(?:base64\s+(?:-[a-z]*d[a-z]*|--decode)\b|xxd\s+-[a-z]*r|openssl\s+(?:enc|base64)\s[^|;&]*-d\b|(?:gunzip|zcat|bzcat|xzcat|uudecode)\b|certutil\s[^|;&]*-decode|rev(?:\s|$|\))|tr\s+['"]?A-Za-z['"]?\s+['"]?N-ZA-Mn-za-m)|\bFromBase64String\b`)
-	shellWord    = regexp.MustCompile(`(?i)\b(?:curl|wget|aria2c|iwr|irm|invoke-webrequest|invoke-restmethod)\b|base64\s+(?:-[a-z]*d|--decode)|xxd\s+-\w*r|openssl\s+(?:enc|base64)|\b(?:gunzip|zcat|bzcat|xzcat|uudecode|certutil)\b|\brev\b|FromBase64String`)
+	shellWord    = regexp.MustCompile(`(?i)\b(?:curl|wget|aria2c|iwr|irm|invoke-webrequest|invoke-restmethod|start-bitstransfer)\b|base64\s+(?:-[a-z]*d|--decode)|xxd\s+-\w*r|openssl\s+(?:enc|base64)|\b(?:gunzip|zcat|bzcat|xzcat|uudecode|certutil)\b|\brev\b|FromBase64String`)
 	shellRef     = regexp.MustCompile(`\$\{?([A-Za-z_]\w*)`)
 	shellAssign  = regexp.MustCompile(`^(?:(?:export|local|readonly|declare|typeset)\s+(?:-\w+\s+)*)?([A-Za-z_]\w*)\+?=(.*)$`)
 	// psAssign is a PowerShell assignment: an optional type, the name, an
@@ -26,8 +26,20 @@ var (
 	urlInText    = regexp.MustCompile(`https?://[^\s"'|;&)<>\x60]+`)
 	encodedBlob2 = regexp.MustCompile(`^[A-Za-z0-9+/=]{20,}$`)
 	psFileGet    = regexp.MustCompile(`\.DownloadFile\s*\(\s*[^,]+,\s*([^)]+)\)`)
-	scriptBlock  = regexp.MustCompile(`(?i)scriptblock\]\s*::\s*Create`)
-	oldEval      = dangerousCommand[5].re
+	// psFileWrite is a call of .NET that writes a text or bytes to a file: the file is group 1.
+	psFileWrite = regexp.MustCompile(`(?i)\[(?:System\.)?IO\.File\]\s*::\s*(?:WriteAllBytes|WriteAllText|WriteAllLines|AppendAllText|AppendAllLines)\s*\(\s*([^,)]+),`)
+	// fileRead is a command that reads a file in brackets or in backticks: the words after it are group 1.
+	fileRead    = regexp.MustCompile(`(?i)(?:\$\(|\(|\x60)\s*(?:get-content|gc|cat|type)\s+([^)\x60]*)`)
+	scriptBlock = regexp.MustCompile(`(?i)scriptblock\]\s*::\s*Create`)
+	oldEval     = dangerousCommand[5].re
+	// shellBlockHead is what opens a block of a shell before its first command:
+	// name() {  and  function name {  and  function name() {.
+	shellBlockHead = regexp.MustCompile(`^(?:function\s+[A-Za-z_][\w.:-]*\s*(?:\(\s*\))?|[A-Za-z_][\w.:-]*\s*\(\s*\))\s*\{`)
+	// psBlockHead is what opens a block of PowerShell and has no condition.
+	psBlockHead = regexp.MustCompile(`(?i)^(?:(?:function|filter|workflow)\s+[\w.:-]+\s*(?:\([^)]*\))?|else|try|finally|do|catch(?:\s*\[[^\]]*\])*|foreach-object|%|process|begin|end|where-object|\?)\s*\{`)
+	// psCondHead is the start of a block of PowerShell that has a condition in brackets.
+	psCondHead = regexp.MustCompile(`(?i)^(?:if|elseif|while|foreach|for|switch)\s*\(`)
+	psEachHead = regexp.MustCompile(`(?i)^(?:foreach-object|%)\s*\{`)
 	// nodesourceInstaller is the setup script of NodeSource, whose address has the version in it.
 	nodesourceInstaller = regexp.MustCompile(`^(?:deb|rpm)\.nodesource\.com/setup_[0-9a-z._]+$`)
 )
@@ -238,9 +250,15 @@ func releaseURLs(text string) bool {
 }
 
 // shellPath names a file as a command gives it: by its last part, or by the
-// name of the variable that holds it.
-func shellPath(word string) string {
+// name of the variable that holds it. In PowerShell a backslash ends a part as
+// a slash does, ".\" is no part, and the case of a name is not its own: Windows
+// opens Setup.exe as setup.exe, and Setup.exe. as the same file.
+func (f *flow) shellPath(word string) string {
 	w := strings.Trim(strings.TrimSpace(word), "\"'`")
+	win := f.lang == langPS
+	if win {
+		w = strings.ReplaceAll(w, `\`, "/")
+	}
 	switch {
 	case w == "" || w == "-" || strings.HasPrefix(w, "-") || strings.HasPrefix(w, "/dev/"):
 		return ""
@@ -251,6 +269,12 @@ func shellPath(word string) string {
 		if strings.ContainsAny(w, "$`") {
 			return ""
 		}
+	}
+	if win { // Windows drops the dots and spaces that end a name
+		if name := strings.TrimRight(strings.ToLower(path.Base(w)), ". "); name != "" {
+			return "lit:" + name
+		}
+		return ""
 	}
 	return "lit:" + path.Base(w)
 }
@@ -264,6 +288,9 @@ func (f *flow) shell(s flowStmt, lang flowLang) {
 	if lang == langPS {
 		text = psNormalize(text)
 		f.noteSplat(text)
+	}
+	if lang == langPS && f.inner == 0 {
+		defer delete(f.vars, "_")
 	}
 	segs := shellSegments(text)
 	for i := 0; i < len(segs); {
@@ -305,11 +332,97 @@ func (f *flow) noteSplat(text string) {
 	}
 }
 
+// unblock takes from a command of a shell the words that open a block before
+// it and the brackets that close one after it: name() {, function name {, a
+// brace, and in PowerShell if (...) {, else {, try {, catch {, foreach (...) {
+// and ForEach-Object {. It says whether the block is that of ForEach-Object,
+// which is read once for each value that is piped into it, and whether it took
+// anything off the start.
+func unblock(text string, lang flowLang) (body string, each, opened bool) {
+	text = strings.TrimSpace(text)
+	for n := 0; n < maxNested*4; n++ {
+		t := strings.TrimLeft(text, " \t;")
+		var rest string
+		switch {
+		case strings.HasPrefix(t, "}"):
+			rest = t[1:]
+		case t == "{" || strings.HasPrefix(t, "{ ") || strings.HasPrefix(t, "{\t"):
+			rest = t[1:]
+		case lang == langSh:
+			rest = strings.TrimPrefix(t, shellBlockHead.FindString(t))
+		case lang == langPS:
+			if loc := psBlockHead.FindString(t); loc != "" {
+				each = each || psEachHead.MatchString(t)
+				rest = t[len(loc):]
+			} else if psCondHead.MatchString(t) {
+				at := strings.IndexByte(t, '(')
+				if end := bracketEnd(t, at); strings.HasPrefix(strings.TrimLeft(t[end:], " \t"), "{") {
+					rest = strings.TrimLeft(t[end:], " \t")[1:]
+				}
+			}
+		}
+		if rest == "" || rest == t {
+			break
+		}
+		text, opened = strings.TrimSpace(rest), true
+	}
+	return closeBlock(text), each, opened
+}
+
+// closeBlock takes the brackets off the end of a text that close a block that
+// the text does not open.
+func closeBlock(text string) string {
+	for open := braceBalance(text); open < 0; open++ {
+		t := strings.TrimRight(text, " \t;")
+		if !strings.HasSuffix(t, "}") {
+			break
+		}
+		text = strings.TrimSpace(t[:len(t)-1])
+	}
+	return text
+}
+
+// braceBalance is how many braces a text opens more than it closes, outside of strings.
+func braceBalance(s string) int {
+	var q byte
+	n := 0
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case q != 0:
+			if c == q {
+				q = 0
+			}
+		case c == '\'' || c == '"':
+			q = c
+		case c == '{':
+			n++
+		case c == '}':
+			n--
+		}
+	}
+	return n
+}
+
+// subshell is the text inside of the brackets that are the whole of a command:
+// ( cd d && curl U -o f && sh f ).
+func subshell(text string) (string, bool) {
+	t := strings.TrimSpace(text)
+	if !strings.HasPrefix(t, "(") || strings.HasPrefix(t, "((") || bracketEnd(t, 0) != len(t) || !strings.HasSuffix(t, ")") {
+		return "", false
+	}
+	return strings.TrimSpace(t[1 : len(t)-1]), true
+}
+
 func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 	var upstream taint
 	var addresses int // what the stages so far name: how many addresses, and whether one is no known installer
 	var unknown, judged bool
 	for k, seg := range segs {
+		body, each, opened := unblock(seg.text, lang)
+		seg.text = body
+		if each && upstream > fromNothing {
+			f.vars["_"] = upstream // $_ in the block of ForEach-Object is the value that is piped
+		}
 		kind := f.shellKind(seg.text)
 		if m := shellAssign.FindStringSubmatch(seg.text); m != nil {
 			f.taintVar(m[1], f.shellKind(m[2]))
@@ -319,6 +432,13 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 		n, u := installerCount(seg.text)
 		addresses, unknown = addresses+n, unknown || u
 		judged = judged || pipesToInterpreter(seg.text) || (k > 0 && pipesToInterpreter(segs[k-1].text+" | "+seg.text))
+		if inner, ok := subshell(seg.text); ok && f.inner < maxNested {
+			f.inner++
+			f.shell(flowStmt{text: inner, line: s.line, indent: s.indent}, lang) // the commands of ( ... ) are read as a text of their own
+			f.inner--
+			upstream = max(upstream, kind)
+			continue
+		}
 		if inner, ok := psSubexpression(seg.text); ok && lang == langPS && f.inner < maxNested {
 			f.inner++
 			f.shell(flowStmt{text: inner, line: s.line, indent: s.indent}, lang)
@@ -330,7 +450,7 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 				f.hit(s, t)
 			}
 		}
-		if k > 0 && upstream > fromNothing {
+		if k > 0 && !opened && upstream > fromNothing {
 			if f.readsStdin(cmd, args, addresses > 0 && !unknown, judged) || f.readsStdinScript(cmd, args, upstream) {
 				f.hit(s, upstream)
 			}
@@ -345,8 +465,12 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 			f.hit(s, kind)
 		}
 		upstream = max(upstream, kind)
-		if (cmd == "cat" || cmd == "echo" || cmd == "printf") && len(args) > 0 {
-			upstream = max(upstream, f.pathTaint(args[0]))
+		if len(args) > 0 {
+			if cmd == "echo" || cmd == "printf" {
+				upstream = max(upstream, f.pathTaint(args[0]))
+			} else if f.readsFileCmd(cmd) {
+				upstream = max(upstream, f.filesTaint(args))
+			}
 		}
 	}
 }
@@ -717,9 +841,9 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 		if oldEval.MatchString(seg) {
 			return fromNothing
 		}
-		return f.shellKind(rest)
+		return f.textHolds(rest)
 	case lower == "iex" || lower == "invoke-expression":
-		return f.shellKind(rest)
+		return f.textHolds(rest)
 	case lower == "start-process" || lower == "saps" || (f.lang == langPS && (lower == "start" || lower == "invoke-item" || lower == "ii")):
 		// PowerShell runs the file it is given as -FilePath/-Path or, with no
 		// such flag, as its first word: a downloaded file run this way is run
@@ -759,7 +883,7 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 			shortScript := len(a) > 1 && a[0] == '-' && a[1] != '-' && strings.ContainsAny(a[1:], "ce") && !strings.ContainsAny(a[1:], "mn")
 			if (scriptFlag[strings.ToLower(a)] || shortScript) && i+1 < len(args) {
 				if script := strings.Trim(args[i+1], "\"'"); strings.HasPrefix(script, "$") || strings.HasPrefix(script, "`") {
-					if t := f.shellKind(strings.Join(args[i+1:], " ")); t > fromNothing {
+					if t := f.textHolds(strings.Join(args[i+1:], " ")); t > fromNothing {
 						return t
 					}
 				} else if t := f.embedded(path.Base(cmd), script); t > fromNothing {
@@ -832,8 +956,51 @@ func (f *flow) scriptTaint(word string) taint {
 	return fromNetwork
 }
 
+// readsFileCmd reports whether a command reads the files that it is given:
+// cat, and in PowerShell Get-Content, gc and type.
+func (f *flow) readsFileCmd(cmd string) bool {
+	switch strings.ToLower(cmd) {
+	case "cat", "get-content", "gc":
+		return true
+	case "type":
+		return f.lang == langPS
+	}
+	return false
+}
+
+// filesTaint is the worst of what the files that a command names hold; a word
+// that starts with a dash is an option.
+func (f *flow) filesTaint(words []string) taint {
+	var worst taint
+	for _, w := range words {
+		if !strings.HasPrefix(strings.Trim(w, "\"'"), "-") {
+			worst = max(worst, f.pathTaint(w))
+		}
+	}
+	return worst
+}
+
+// savedText is what a text holds when it reads a file that a download is saved
+// in, as in iex (Get-Content $f -Raw) and eval "$(cat f)".
+func (f *flow) savedText(text string) taint {
+	if len(f.paths) == 0 {
+		return fromNothing
+	}
+	var worst taint
+	for _, m := range fileRead.FindAllStringSubmatch(text, -1) {
+		worst = max(worst, f.filesTaint(strings.Fields(m[1])))
+	}
+	return worst
+}
+
+// textHolds is what a text that is run holds: a download, a decoded value, or
+// a file that holds one.
+func (f *flow) textHolds(text string) taint {
+	return max(f.shellKind(text), f.savedText(text))
+}
+
 func (f *flow) pathTaint(word string) taint {
-	if key := shellPath(word); key != "" {
+	if key := f.shellPath(word); key != "" {
 		return f.pathIs(key)
 	}
 	return fromNothing
@@ -848,6 +1015,8 @@ func (f *flow) savesShell(cmd string, args []string, seg string, kind taint, lan
 	if kind == fromNetwork && releaseURLs(seg) {
 		kind = fromRelease // a file of a release page: a document tells to run it as it tells to install a tool
 	}
+	name := strings.TrimSuffix(strings.ToLower(cmd), ".exe")
+	download := downloaders[name]
 	for i, a := range args {
 		a = strings.Trim(a, "\"'")
 		next := ""
@@ -856,20 +1025,22 @@ func (f *flow) savesShell(cmd string, args []string, seg string, kind taint, lan
 		}
 		switch {
 		case a == ">" || a == ">>" || a == "1>":
-			f.taintPath(shellPath(next), kind)
+			f.taintPath(f.shellPath(next), kind)
 		case strings.HasPrefix(a, ">") && len(a) > 1 && a[1] != '&':
-			f.taintPath(shellPath(strings.TrimLeft(a, ">")), kind)
-		case (cmd == wordCurl || cmd == wordWget || strings.EqualFold(cmd, "invoke-webrequest") || strings.EqualFold(cmd, "iwr")) && isOutputFlag(cmd, a):
-			f.taintPath(shellPath(next), kind)
+			f.taintPath(f.shellPath(strings.TrimLeft(a, ">")), kind)
+		case download && isOutputFlag(name, a, lang):
+			f.taintPath(f.shellPath(next), kind)
+		case download && attachedOutput(a, lang):
+			f.taintPath(f.shellPath(a[strings.IndexByte(a, ':')+1:]), kind)
 		case strings.HasPrefix(a, "--output-document=") || strings.HasPrefix(a, "--output="):
-			f.taintPath(shellPath(a[strings.IndexByte(a, '=')+1:]), kind)
+			f.taintPath(f.shellPath(a[strings.IndexByte(a, '=')+1:]), kind)
 		case cmd == "tee" && !strings.HasPrefix(a, "-"):
-			f.taintPath(shellPath(a), kind)
+			f.taintPath(f.shellPath(a), kind)
 		}
 	}
-	if cmd == wordCurl || cmd == wordWget {
+	if name == wordCurl || name == wordWget {
 		named := hasFlag(args, "O")
-		if cmd == wordCurl {
+		if name == wordCurl {
 			named = named && !hasFlag(args, "o")
 		} else {
 			named = !named
@@ -880,23 +1051,103 @@ func (f *flow) savesShell(cmd string, args []string, seg string, kind taint, lan
 				u := a[strings.Index(a, "://")+3:]
 				u, _, _ = strings.Cut(u, "?")
 				if strings.Contains(u, "/") && path.Base(u) != "" {
-					f.taintPath("lit:"+path.Base(u), kind)
+					f.taintPath(f.shellPath(path.Base(u)), kind)
 				}
 			}
 		}
 	}
 	if lang == langPS {
 		for _, m := range psFileGet.FindAllStringSubmatch(seg, -1) {
-			f.taintPath(shellPath(m[1]), kind)
+			f.taintPath(f.shellPath(m[1]), kind)
+		}
+		for _, m := range psFileWrite.FindAllStringSubmatch(seg, -1) {
+			f.taintPath(f.shellPath(m[1]), kind)
 		}
 	}
+	if dest := f.savedTo(name, args); dest != "" {
+		f.taintPath(f.shellPath(dest), kind)
+	}
+}
+
+// downloaders are the commands that fetch an address and save it in the file
+// of an option.
+var downloaders = map[string]bool{wordCurl: true, wordWget: true, "invoke-webrequest": true, "iwr": true, "invoke-restmethod": true, "irm": true}
+
+// psSwitches are the options of the commands that save a file that take no value.
+var psSwitches = map[string]bool{"-append": true, "-force": true, "-nonewline": true, "-passthru": true, "-raw": true, "-noclobber": true, "-asynchronous": true,
+	"-suspended": true, "-whatif": true, "-confirm": true, "-split": true, "-urlcache": true, "-f": true, "-usebasicparsing": true}
+
+// savedTo is the file that the arguments of a command of PowerShell or Windows
+// say it fills with what it is given or what it fetches: Start-BitsTransfer
+// -Destination, certutil -urlcache -f address file, and the commands that
+// write what they are given, Set-Content, Add-Content and Out-File.
+func (f *flow) savedTo(name string, args []string) string {
+	var dest string
+	var words []string // the words that are no option and no value of one
+	for i := 0; i < len(args); i++ {
+		a := strings.Trim(args[i], "\"'")
+		if !strings.HasPrefix(a, "-") && (name != "certutil" || !strings.HasPrefix(a, "/")) {
+			words = append(words, args[i])
+			continue
+		}
+		flag, value := strings.ToLower(a), ""
+		if at := strings.IndexByte(a, ':'); at > 0 { // -Destination:$f
+			flag, value = strings.ToLower(a[:at]), a[at+1:]
+		} else if i+1 < len(args) && !psSwitches[flag] && !strings.HasPrefix(args[i+1], "-") {
+			value = args[i+1]
+			i++
+		}
+		switch {
+		case name == "start-bitstransfer" && (psFlag(flag, "-destination", 4)):
+			dest = value
+		case (name == "set-content" || name == "sc" || name == "add-content" || name == "ac" || name == "out-file") &&
+			(psFlag(flag, "-filepath", 3) || psFlag(flag, "-path", 2) || psFlag(flag, "-literalpath", 3) || flag == "-pspath"):
+			dest = value
+		}
+	}
+	switch name {
+	case "start-bitstransfer":
+		// -Source and -Destination come first and second as words.
+		if dest == "" && len(words) >= 2 {
+			dest = words[1]
+		}
+	case "set-content", "sc", "add-content", "ac", "out-file":
+		if dest == "" && len(words) >= 1 {
+			dest = words[0]
+		}
+	case "certutil":
+		for i, w := range words {
+			if strings.Contains(w, "://") && i+1 < len(words) {
+				dest = words[i+1]
+			}
+		}
+	}
+	return dest
+}
+
+// attachedOutput reports whether a word is the option that names the file of a
+// download with the file after a colon: -OutFile:$f.
+func attachedOutput(a string, lang flowLang) bool {
+	name, _, ok := strings.Cut(strings.ToLower(a), ":")
+	return ok && psOutput(name, lang)
+}
+
+// psOutput reports whether a word is -OutFile, or in PowerShell a prefix of it.
+func psOutput(name string, lang flowLang) bool {
+	if lang != langPS {
+		return name == "-outfile"
+	}
+	return psFlag(name, "-outfile", 5)
 }
 
 // isOutputFlag reports whether a word is the option that names the file a
 // download is written to.
-func isOutputFlag(cmd, a string) bool {
+func isOutputFlag(cmd, a string, lang flowLang) bool {
+	if psOutput(strings.ToLower(a), lang) {
+		return true
+	}
 	switch strings.ToLower(a) {
-	case "-outfile", "--output", "--output-document":
+	case "--output", "--output-document":
 		return true
 	}
 	if len(a) < 2 || a[0] != '-' || a[1] == '-' {

@@ -108,26 +108,28 @@ var (
 	rubyURIRead   = regexp.MustCompile(`\bURI\s*(?:\.\s*parse\s*)?\([^()]*\)\s*\.\s*(?:read|open)\b`)
 	useLWP        = regexp.MustCompile(`^use\s+LWP::Simple\b`)
 	shellFlag     = regexp.MustCompile(`\bshell\s*[=:]\s*(?:True|true|1)\b`)
-	callMark      = regexp.MustCompile(`^\s*\(`)
-	arrowParams   = regexp.MustCompile(`(?:\(([^()]{0,200})\)|\b([A-Za-z_$][\w$]*))\s*=>|\bfunction\s*\w*\s*\(([^()]{0,200})\)`)
-	promisified   = regexp.MustCompile(`^(?:util\s*\.\s*)?promisify\s*\(\s*([\w.$]+)\s*\)$`)
-	bareName      = regexp.MustCompile(`^[A-Za-z_$][\w$]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$]*)*$`)
-	flowPyDef     = regexp.MustCompile(`^(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*(?:->[^:]*)?:?`)
-	jsDef         = regexp.MustCompile(`^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*\{?|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\s*\w*\s*)?\(([^)]*)\)\s*(?::[^=>{]*)?(?:=>)?\s*\{?|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?([A-Za-z_$][\w$]*)\s*=>\s*\{?`)
-	rbDef         = regexp.MustCompile(`^def\s+([A-Za-z_]\w*[?!]?)\s*\(?([^)]*)\)?`)
-	importPy      = regexp.MustCompile(`^import\s+([\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*)\s*$`)
-	fromPy        = regexp.MustCompile(`^from\s+([\w.]+)\s+import\s+\(?\s*([^()]+?)\s*\)?\s*$`)
-	importJS      = regexp.MustCompile(`^import\s+(?:([\w$]+)\s*,?\s*)?(?:\*\s+as\s+([\w$]+)|\{([^}]*)\})?\s*from\s*['"](?:node:)?([^'"]+)['"]`)
-	forStmt       = regexp.MustCompile(`^(?:async\s+)?for\s+(?:await\s+)?\(?\s*(?:(?:const|let|var)\s+)?([A-Za-z_$][\w$]*)\b[^;]*?\b(?:in|of)\b(.*)$`)
-	withStmt      = regexp.MustCompile(`^(?:async\s+)?with\b(.*)$`)
-	asName        = regexp.MustCompile(`\bas\s+([A-Za-z_]\w*)`)
-	destructure   = regexp.MustCompile(`^(?:const|let|var)\s+[{\[]([^}\]]*)[}\]]\s*=(?:[^=>]|$)(.*)$`)
-	tupleAssign   = regexp.MustCompile(`^([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)+)\s*=(?:[^=]|$)(.*)$`)
-	oneAssign     = regexp.MustCompile(`^(?:(?:const|let|var|final|async|export|static|global|nonlocal|my|our)\s+)*(\$?[A-Za-z_$][\w$]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$]*)*)(?:\s*\[[^\]]*\])*\s*(?::\s*[^=]{1,60}?)?(?:[-+*/%&|^]|\*\*|//|<<|>>|\?\?|\|\|)?=(?:[^=>]|$)(.*)$`)
-	writeCall     = regexp.MustCompile(`\b(?:open|fopen)\s*\(\s*([^,()]+?)\s*,\s*['"][^'"]*[wax][^'"]*['"]|\bcreateWriteStream\s*\(\s*([^,()]+?)\s*[,)]`)
-	pathlibWrite  = regexp.MustCompile(`\bPath\s*\(\s*([^()]+?)\s*\)\s*\.\s*write_(?:bytes|text)\s*\(`)
-	savesFile     = map[string]bool{"writeFileSync": true, "writeFile": true, "appendFileSync": true, "appendFile": true, "outputFile": true, "outputFileSync": true}
-	savesURL      = map[string]bool{"getstore": true, "mirror": true, "urlretrieve": true, "download": true, "DownloadFile": true, "Start-BitsTransfer": true, "DownloadFileAsync": true}
+	// executableFlag is the option of subprocess that names the program that runs, whatever the first word is.
+	executableFlag = regexp.MustCompile(`\bexecutable\s*=\s*(?:[^N\s,)]|N[^o])`)
+	callMark       = regexp.MustCompile(`^\s*\(`)
+	arrowParams    = regexp.MustCompile(`(?:\(([^()]{0,200})\)|\b([A-Za-z_$][\w$]*))\s*=>|\bfunction\s*\w*\s*\(([^()]{0,200})\)`)
+	promisified    = regexp.MustCompile(`^(?:util\s*\.\s*)?promisify\s*\(\s*([\w.$]+)\s*\)$`)
+	bareName       = regexp.MustCompile(`^[A-Za-z_$][\w$]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$]*)*$`)
+	flowPyDef      = regexp.MustCompile(`^(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*(?:->[^:]*)?:?`)
+	jsDef          = regexp.MustCompile(`^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*\{?|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\s*\w*\s*)?\(([^)]*)\)\s*(?::[^=>{]*)?(?:=>)?\s*\{?|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?([A-Za-z_$][\w$]*)\s*=>\s*\{?`)
+	rbDef          = regexp.MustCompile(`^def\s+([A-Za-z_]\w*[?!]?)\s*\(?([^)]*)\)?`)
+	importPy       = regexp.MustCompile(`^import\s+([\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*)\s*$`)
+	fromPy         = regexp.MustCompile(`^from\s+([\w.]+)\s+import\s+\(?\s*([^()]+?)\s*\)?\s*$`)
+	importJS       = regexp.MustCompile(`^import\s+(?:([\w$]+)\s*,?\s*)?(?:\*\s+as\s+([\w$]+)|\{([^}]*)\})?\s*from\s*['"](?:node:)?([^'"]+)['"]`)
+	forStmt        = regexp.MustCompile(`^(?:async\s+)?for\s+(?:await\s+)?\(?\s*(?:(?:const|let|var)\s+)?([A-Za-z_$][\w$]*)\b[^;]*?\b(?:in|of)\b(.*)$`)
+	withStmt       = regexp.MustCompile(`^(?:async\s+)?with\b(.*)$`)
+	asName         = regexp.MustCompile(`\bas\s+([A-Za-z_]\w*)`)
+	destructure    = regexp.MustCompile(`^(?:const|let|var)\s+[{\[]([^}\]]*)[}\]]\s*=(?:[^=>]|$)(.*)$`)
+	tupleAssign    = regexp.MustCompile(`^([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)+)\s*=(?:[^=]|$)(.*)$`)
+	oneAssign      = regexp.MustCompile(`^(?:(?:const|let|var|final|async|export|static|global|nonlocal|my|our)\s+)*(\$?[A-Za-z_$][\w$]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$]*)*)(?:\s*\[[^\]]*\])*\s*(?::\s*[^=]{1,60}?)?(?:[-+*/%&|^]|\*\*|//|<<|>>|\?\?|\|\|)?=(?:[^=>]|$)(.*)$`)
+	writeCall      = regexp.MustCompile(`\b(?:open|fopen)\s*\(\s*([^,()]+?)\s*,\s*['"][^'"]*[wax][^'"]*['"]|\bcreateWriteStream\s*\(\s*([^,()]+?)\s*[,)]`)
+	pathlibWrite   = regexp.MustCompile(`\bPath\s*\(\s*([^()]+?)\s*\)\s*\.\s*write_(?:bytes|text)\s*\(`)
+	savesFile      = map[string]bool{"writeFileSync": true, "writeFile": true, "appendFileSync": true, "appendFile": true, "outputFile": true, "outputFileSync": true}
+	savesURL       = map[string]bool{"getstore": true, "mirror": true, "urlretrieve": true, "download": true, "DownloadFile": true, "Start-BitsTransfer": true, "DownloadFileAsync": true}
 )
 
 // canon gives the name that a name stands for after the imports and
@@ -451,6 +453,7 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 		f.aliasOf(targets[0], strings.TrimSpace(expr))
 	}
 	budget := longBudget * len(masked) // how much of a long statement is read again, in all the windows of its sinks
+	f.cutBudget = longBudget * len(masked)
 	for _, k := range info.sinks {
 		near := info
 		// The window of a sink runs to the end of its call and as far as the
@@ -511,22 +514,116 @@ func (f *flow) runs(k flowTok, expr, masked string, info exprInfo) (from taint, 
 		}
 		return info.from, info.param
 	}
+	args = programArgs(k.canon, args)
 	// A call that is not read to its end may hold what makes it a shell, or
-	// the value that is run, after what is read: with a value in it, it runs.
-	if (info.from > fromNothing || info.param) && (cut || shellFlagged(args)) {
+	// the value that is run, after what is read: with a value in it, it runs,
+	// unless the program is known from what is read and is no shell, and the
+	// call asks for no shell as far as it goes.
+	if (info.from > fromNothing || info.param) && (f.cutRuns(cut, k, expr, masked, args) || shellFlagged(args)) {
 		return info.from, info.param
 	}
 	return f.commandRuns(commandWords(args), info)
+}
+
+// programArgs is the arguments of a call that starts a program, as the program
+// and the words after it: os.spawn takes a mode first, and os.exec and os.spawn
+// repeat the name of the program as the first word of the list or the first of
+// the words after the program.
+func programArgs(canon string, args []string) []string {
+	name, ok := strings.CutPrefix(canon, "os.")
+	if !ok || len(args) == 0 {
+		return args
+	}
+	if rest, spawn := strings.CutPrefix(name, "spawn"); spawn {
+		name, args = rest, args[1:]
+	} else if name == "posix_spawn" || name == "posix_spawnp" {
+		name = "v"
+	} else {
+		name = strings.TrimPrefix(name, "exec")
+	}
+	if len(args) < 2 || name == "" {
+		return args
+	}
+	if strings.HasPrefix(name, "l") { // the words come one by one
+		words := args[2:]
+		if strings.HasSuffix(name, "e") && len(words) > 0 { // the last is the environment
+			words = words[:len(words)-1]
+		}
+		return []string{args[0], "[" + strings.Join(words, ",") + "]"}
+	}
+	list := splitTop(strings.Trim(strings.TrimSpace(args[1]), "[]()"))
+	if len(list) < 2 {
+		return args[:1]
+	}
+	return append([]string{args[0], "[" + strings.Join(list[1:], ",") + "]"}, args[2:]...)
+}
+
+// cutRuns says whether a call that is longer than is read runs a value that it
+// holds after what is read. A call that is no shell, and starts a program that
+// does not take its script from its arguments, runs nothing of the value. That
+// is the case of a report that is made around a fetched text and handed to a
+// tool as an argument: gh issue create --body, with the text in 4 KB.
+func (f *flow) cutRuns(cut bool, k flowTok, expr, masked string, args []string) bool {
+	if !cut {
+		return false
+	}
+	if k.kind != runsCommand || len(args) == 0 {
+		return true
+	}
+	words := commandWords(args)
+	i := 0
+	for i < len(words) && wrapperWord[unquote(strings.TrimSpace(words[i]))] {
+		i++
+	}
+	// The program is known when its word is a string or a list that is read
+	// as far as the word after it.
+	if i+1 >= len(words) || !startsWithWord(args[0]) {
+		return true
+	}
+	if interpreter(unquote(strings.TrimSpace(words[i]))) && !f.fileOfInterpreter(words[i+1:]) {
+		return true // a script is in the text that is not read, or in the one that is
+	}
+	if f.cutBudget <= 0 {
+		return true
+	}
+	end := bracketEnd(masked, k.end+callMark.FindStringIndex(masked[k.end:])[1]-1)
+	f.cutBudget -= end - k.end
+	return shellFlagged([]string{masked[k.end:min(end, len(masked))]})
+}
+
+// startsWithWord reports whether the first argument of a call starts with a
+// string or a list of strings: the word that it starts with is the program.
+func startsWithWord(first string) bool {
+	t := strings.TrimLeft(strings.TrimSpace(first), "[( \t\n")
+	t = strings.TrimLeft(t, "fFbBrRuU$")
+	return t != "" && (t[0] == '"' || t[0] == '\'' || t[0] == '`')
+}
+
+// fileOfInterpreter reports whether the words after an interpreter name a file
+// before any option that takes a script: python3 tool.py --body text.
+func (f *flow) fileOfInterpreter(words []string) bool {
+	for _, w := range words {
+		w = unquote(strings.TrimSpace(w))
+		switch {
+		case scriptFlag[strings.ToLower(w)]:
+			return false
+		case !strings.HasPrefix(w, "-"):
+			return w != ""
+		}
+	}
+	return false
 }
 
 // shellSinks run a string as a command of a shell.
 var shellSinks = map[string]bool{"os.system": true, "os.popen": true, "commands.getoutput": true, "subprocess.getoutput": true, "child_process.exec": true,
 	"child_process.execSync": true, "asyncio.create_subprocess_shell": true}
 
-// shellFlagged says whether the arguments of a call ask for a shell.
+// shellFlagged says whether the arguments of a call ask for a shell, or name
+// the program that is run as something other than the first word. The text of
+// a string is not read: a report that says "never use shell=True" asks for no shell.
 func shellFlagged(args []string) bool {
 	for _, a := range args {
-		if shellFlag.MatchString(a) {
+		if m := maskStrings(a); shellFlag.MatchString(m) || executableFlag.MatchString(m) {
 			return true
 		}
 	}
