@@ -309,7 +309,7 @@ func lureFindings(c *collector, path string, b []byte, what string, r role) {
 		}
 		for i := range lureRules {
 			rule := &lureRules[i]
-			at, ok := rule.holds(l)
+			at, ok := rule.holds(l, nil)
 			if !ok {
 				continue
 			}
@@ -344,6 +344,8 @@ func behaviorFindings(path string, b []byte, what string, r role) []Finding {
 		lureFindings(&c, path, b, what, r)
 	}
 	for _, u := range units {
+		// every signal is first looked for as a plain text, once for the unit, so a file that holds none of the words of a rule costs no regular expression
+		words := fold(u.text)
 		// a high form of a behaviour comes before its medium form, and the medium form is left out when the high one is found
 		said := map[string]bool{}
 		for i := range behaviorRules {
@@ -351,7 +353,7 @@ func behaviorFindings(path string, b []byte, what string, r role) []Finding {
 			if said[rule.msg] {
 				continue
 			}
-			at, ok := rule.holds(u.text)
+			at, ok := rule.holds(u.text, words)
 			if !ok {
 				continue
 			}
@@ -374,20 +376,27 @@ func behaviorFindings(path string, b []byte, what string, r role) []Finding {
 	return c.result()
 }
 
-// holds reports whether all the signals of the rule are in text, and where the first one is.
-func (r *behaviorRule) holds(text []byte) (at []int, ok bool) {
+// holds reports whether all the signals of the rule are in text, and where the first one is. words is
+// text folded for mayMatch, or nil to run every expression: the answer is the same, only the time differs.
+func (r *behaviorRule) holds(text []byte, words folded) (at []int, ok bool) {
 	if len(r.absent) > 0 {
-		said := text
+		said, saidWords := text, words
 		if r.unsay != nil {
 			said = r.unsay.ReplaceAll(text, nil)
+			if words != nil {
+				saidWords = fold(said)
+			}
 		}
 		for _, re := range r.absent {
-			if re.Match(said) {
+			if (saidWords == nil || mayMatch(re, saidWords)) && re.Match(said) {
 				return nil, false
 			}
 		}
 	}
 	for _, re := range r.all {
+		if words != nil && !mayMatch(re, words) {
+			return nil, false
+		}
 		loc := re.FindIndex(text)
 		if loc == nil {
 			return nil, false
@@ -397,6 +406,9 @@ func (r *behaviorRule) holds(text []byte) (at []int, ok bool) {
 		}
 	}
 	for _, n := range r.near {
+		if words != nil && !mayMatch(n.marker, words) {
+			return nil, false
+		}
 		loc := n.find(text)
 		if loc == nil {
 			return nil, false
@@ -406,6 +418,9 @@ func (r *behaviorRule) holds(text []byte) (at []int, ok bool) {
 		}
 	}
 	if r.twice != nil {
+		if words != nil && !mayMatch(r.twice.re, words) {
+			return nil, false
+		}
 		loc := r.twice.find(text)
 		if loc == nil {
 			return nil, false
