@@ -84,7 +84,7 @@ dict kept in a namespace (round 3's `REFS.defs[_k]` would have fallen in
 `template`, which has no quota for it), the check of skipped members reads the
 raw central-directory names and flags members with two names, the TorchScript
 classifier reads those names too, and the three causes that "flags none of its
-files for the cause that was fixed" is judged on are named.
+files for the cause that was fixed" is judged on are named; `round4.py skipped` takes "two names" from the scanner's own `member_name`, so a name that differs only in its decoding is not one.
 
 What may be repeated or corrected is what ROUND-3.md says: a run that stops
 before any file is scored is begun again; a run that stops later for a reason

@@ -29,7 +29,9 @@ import sys
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "plugins", "pickle-scanner"))
 import fetch  # noqa: E402
+import scanner  # noqa: E402  (member_name only: what "two names" means is the scanner's, shared and not copied)
 import round2  # noqa: E402
 import round3  # noqa: E402
 
@@ -75,8 +77,10 @@ def lookup(text: str) -> bool:
 
 
 def skipped(data: bytes) -> dict:
-    """What the frozen scanner may leave unwalked in a TorchScript archive, listed without the scanner, from the names in
-    the central directory (the ones PyTorch reads; zipfile's own name is replaced by a 0x7075 field). The members under
+    """What the frozen scanner may leave unwalked in a TorchScript archive, listed without the scanner's rules, from the
+    names PyTorch reads (scanner.member_name: the bytes of the central directory, not zipfile's own name, which a 0x7075
+    field replaces, and not a difference of spelling or decoding alone). A superset: a member over the scanner's size
+    limits is listed, and it is walked. The members under
     D/code/ that end in .py, whatever their case, in a directory D with a constants.pkl and a data.pkl; of each whether it is
     UTF-8 that Python's parser accepts and no pickle (genops finds no STOP); and each member that has two names, which
     the scanner reports and never skips. Nothing is loaded."""
@@ -86,17 +90,18 @@ def skipped(data: bytes) -> dict:
         infos = z.infolist()
     except (zipfile.BadZipFile, ValueError, NotImplementedError):
         return out
-    out["two_names"] = [(i.orig_filename, i.filename) for i in infos if i.orig_filename != i.filename]
-    names = {i.orig_filename for i in infos}
+    named = [(i, *scanner.member_name(i)) for i in infos]
+    out["two_names"] = [(i.orig_filename, i.filename) for i, _, split in named if split]
+    names = {n for _, n, _ in named}
     roots = {n.split("/")[0] for n in names if n.count("/") == 1 and n.endswith("/data.pkl")}
     roots &= {n.split("/")[0] for n in names if n.count("/") == 1 and n.endswith("/constants.pkl")}
-    for i in infos:
-        parts = i.orig_filename.split("/")
+    for i, name, _ in named:
+        parts = name.split("/")
         if len(parts) < 3 or parts[0] not in roots or parts[1].lower() != "code" or not parts[-1].lower().endswith(".py"):
             continue
-        out["skipped"].append(i.orig_filename)
+        out["skipped"].append(name)
         if not source_not_pickle(z.read(i)):
-            out["not_source"].append(i.orig_filename)
+            out["not_source"].append(name)
     return out
 
 

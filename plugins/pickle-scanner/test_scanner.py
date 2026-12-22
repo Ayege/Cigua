@@ -22,6 +22,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 import uuid
 import zipfile
 
@@ -4541,11 +4542,32 @@ class TorchScriptSourceTest(unittest.TestCase):
         self.assertIn("critical", self.severities(self.archive(**{"m/code/x.py": EVIL_P0})))
 
     def test_text_that_is_not_python_source_is_walked(self):
-        for text in (b"class X(Module):\n  def (:\n", b"class X(Module):\n  x = \x00\n", TS_SOURCE + b" " * (4 << 20)):
+        for text in (b"class X(Module):\n  def (:\n", b"class X(Module):\n  x = \x00\n", TS_SOURCE + b" " * scanner.MAX_SOURCE):
             self.assertIn("high", self.severities(self.archive(**{"m/code/__torch__/m.py": text})), text[:20])
         for text in (b"class X(Module):\n  s = '\xff'\n", b"class X(" * 2000 + b")" * 2000, b"\x80\x04.", b"\xef\xbb\xbfx = 1\x00"):
             self.assertFalse(scanner.python_source(text), text[:20])
         self.assertTrue(scanner.python_source(TS_SOURCE))
+
+    def test_the_source_parsed_in_one_archive_is_bounded(self):
+        # ast.parse costs 0.15 s and 120 MB for 128 KiB of text and 3 s and 2 GB for 4 MiB: a hostile archive of many
+        # members of the largest size holds hours of it. A member over the limit, or past the archive's budget, is not
+        # parsed and is walked as before (here a pickle that starts as source does, and is found).
+        parsed = []
+        real = scanner.ast.parse
+        body = b"f(a,b)\n" * ((scanner.MAX_SOURCE - 8) // 7)
+        members = {f"m/code/__torch__/m{i}.py": body for i in range(20)}
+        members["m/code/__torch__/big.py"] = b"f(a,b)\n" * (scanner.MAX_SOURCE // 7 + 1)
+        with mock.patch.object(scanner.ast, "parse", lambda src, *a, **k: parsed.append(len(src)) or real(src, *a, **k)):
+            self.assertEqual(self.severities(self.archive(**members)), [])
+        self.assertLessEqual(sum(parsed), scanner.MAX_PARSE)
+        self.assertTrue(0 < len(parsed) < 21, parsed)
+        # Past the budget a member is walked, so a pickle that is also valid source is found once the budget is spent
+        # (the residual: within it, under an exact source name, it is read as the source it is).
+        half = scanner.MAX_SOURCE // 2
+        late = {f"m/code/__torch__/a{i}.py": b"\n" * half for i in range(scanner.MAX_PARSE // half)}
+        z = {"m/code/__torch__/z.py": PY_PICKLE + b"\n" * half}
+        self.assertEqual(self.severities(self.archive(**z)), [])
+        self.assertIn("critical", self.severities(self.archive(**late, **z)))
 
     def test_only_a_torchscript_archive_has_source_members(self):
         for members in ({"m/data.pkl": TS_PICKLES["m/data.pkl"], "m/code/m.py": TS_SOURCE},  # torch.save, no constants.pkl
@@ -4685,6 +4707,19 @@ class TwoNamesTest(unittest.TestCase):
         members = self.PICKLES + [("D/data.pkl", None, b"\x80\x02}."), (b"D/code/\xc3\xa9.py", "D/code/\u00e9.py", PY_PICKLE)]
         self.assertTrue(self.critical(members))
         self.assertFalse(self.named(members))
+
+    def test_a_backslash_that_zipfile_writes_as_a_slash_is_one_name(self):
+        # On Windows CPython shows os.sep as "/": ZipInfo("D\\x") has the filename "D/x" and the orig_filename "D\\x".
+        # That is a spelling, not a disagreement. macOS has no such separator, so the separator is patched.
+        with mock.patch.object(scanner.os, "sep", "\\"):
+            info = zipfile.ZipInfo("D\\code\\x.py")
+            self.assertEqual((info.orig_filename, info.filename), ("D\\code\\x.py", "D/code/x.py"))
+            self.assertEqual(scanner.member_name(info), ("D\\code\\x.py", False))
+            info.flag_bits |= 0x800
+            self.assertEqual(scanner.member_name(info), ("D\\code\\x.py", False))
+            info.filename = "D/other.py"  # a 0x7075 field beside it is still a disagreement
+            self.assertEqual(scanner.member_name(info), ("D\\code\\x.py", True))
+        self.assertEqual(scanner.member_name(zipfile.ZipInfo("D/x.py")), ("D/x.py", False))
 
     def test_a_name_that_leaves_the_directory_by_either_name_is_reported(self):
         for raw, other in (("D/data.pkl", "../x"), ("../x", "D/data.pkl")):

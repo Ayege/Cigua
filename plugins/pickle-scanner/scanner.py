@@ -3511,7 +3511,8 @@ def could_hold_code(name: str, head: bytes) -> bool:
     return False
 
 
-MAX_SOURCE = 4 << 20  # TorchScript source is kilobytes; a larger member is walked as before
+MAX_SOURCE = 128 << 10  # TorchScript source is kilobytes (the largest of a real archive measured: 1.5 KB); a larger member is walked as before
+MAX_PARSE = 1 << 20     # bytes of source parsed in one archive, all members: ast.parse of 128 KiB takes 0.15 s and 120 MB, of 4 MiB 3 s and 2 GB
 
 
 def torchscript_sources(names: list[str]) -> set[str]:
@@ -3527,12 +3528,17 @@ def torchscript_sources(names: list[str]) -> set[str]:
             and n.isascii() and "\\" not in n and not any(c in ("", ".", "..") for c in p)}
 
 
-def python_source(data: bytes) -> bool:
+def python_source(data: bytes, left: "list | None" = None) -> bool:
     """Whether the bytes are Python source: UTF-8 that Python's parser accepts. Nothing is run. A pickle that calls
     anything has an opcode, a name and its arguments in a form that is not Python (text after a GLOBAL on lines of its
-    own, a protocol mark, a null byte), and one that is not read as source stays a pickle here."""
-    if len(data) > MAX_SOURCE:
+    own, a protocol mark, a null byte), and one that is not read as source stays a pickle here. A member over
+    MAX_SOURCE, or one that left (the bytes still to parse in this archive, [MAX_PARSE] at its start) cannot cover, is
+    not parsed and is not source: the parser costs memory and time that grow with the text, and the member is walked
+    as before."""
+    if len(data) > MAX_SOURCE or left is not None and len(data) > left[0]:
         return False
+    if left is not None:
+        left[0] -= len(data)
     try:
         ast.parse(data.decode("utf-8"))
     except Exception:  # noqa: BLE001 - a syntax error, a null byte, a nesting too deep, no memory: not source
@@ -3548,10 +3554,13 @@ def member_name(info: zipfile.ZipInfo) -> "tuple[str, bool]":
     bytes with bit 11 clear and a 0x7075 field of the same name, and zipfile's own name is then the one torch reads
     (a name cut at a NUL, or a name in a local charset with a UTF-8 field, is a disagreement)."""
     raw = info.orig_filename
-    if raw == info.filename:
+    # zipfile writes os.sep as "/" in the name it shows, on Windows: the same bytes by another spelling (an old .NET
+    # ZipFile.CreateFromDirectory wrote backslashes), not a disagreement
+    shown = raw.replace(os.sep, "/") if os.sep != "/" else raw
+    if shown == info.filename:
         return raw, False
     try:
-        same = raw.encode("utf-8" if info.flag_bits & 0x800 else "cp437") == info.filename.encode("utf-8")
+        same = shown.encode("utf-8" if info.flag_bits & 0x800 else "cp437") == info.filename.encode("utf-8")
     except UnicodeError:
         same = False
     return (info.filename, False) if same else (raw, True)
@@ -3571,7 +3580,7 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
     # source, a tensor), and is reported.
     named = [(i, *member_name(i)) for i in infos[:MAX_MEMBERS]]
     tensors = raw_tensors([member_name(i)[0] for i in infos if not member_name(i)[1]])
-    sources = torchscript_sources([r for _, r, split in named if not split])
+    sources, parse = torchscript_sources([r for _, r, split in named if not split]), [MAX_PARSE]
     for info, raw, split in named:
         if split:
             out.append(two_names(location, raw, info.filename, member))
@@ -3596,7 +3605,7 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
         except Exception as exc:  # CRC mismatch, bad compression, unsupported method
             out.append(not_scanned(location, f"archive member could not be read ({type(exc).__name__})", inner))
             continue
-        if raw in sources and python_source(data):
+        if raw in sources and python_source(data, parse):
             continue  # torch.jit.load compiles it and unpickles none of it
         out += each_check(location, [lambda: scan_bytes(
             location, raw, data, legacy or model_ext(raw), depth + 1, inner, raw=raw in tensors)], inner)

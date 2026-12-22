@@ -503,6 +503,30 @@ class Round4(unittest.TestCase):
             self.assertEqual(round4.skipped(out.getvalue())["not_source"], ["D/code/M.PY"], body)
         self.assertEqual(round4.skipped(b"not a zip"), {"skipped": [], "not_source": [], "two_names": []})
 
+    def test_an_info_zip_archive_has_one_name_for_each_member(self):
+        # Info-ZIP of a UTF-8 locale: the UTF-8 bytes of the name, bit 11 clear, a 0x7075 field of the same name. zipfile
+        # shows the field and cp437 mojibake as orig_filename; torch reads the bytes. One name, as the scanner reads it.
+        names = ["mod\u00e8le/data.pkl", "mod\u00e8le/constants.pkl", "mod\u00e8le/code/__torch__/m.py"]
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            for k, n in enumerate(names):
+                stand_in = "ZYX"[k] * len(n.encode())
+                info = zipfile.ZipInfo(stand_in)
+                u = n.encode()
+                info.extra = struct.pack("<HHBL", 0x7075, 5 + len(u), 1, zlib.crc32(u)) + u
+                z.writestr(info, b"class M(Module):\n  x = 1\n" if n.endswith(".py") else b"x")
+        data = out.getvalue()
+        for k, n in enumerate(names):
+            data = data.replace(b"ZYX"[k:k + 1] * len(n.encode()), n.encode())
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            self.assertEqual([i.filename for i in z.infolist()], names)
+            self.assertNotEqual([i.orig_filename for i in z.infolist()], names)
+        got = round4.skipped(data)
+        self.assertEqual(got["two_names"], [])
+        self.assertEqual(got["skipped"], [names[2]])
+        self.assertEqual(got["not_source"], [])
+        self.assertTrue(round4.torchscript(data))
+
     def test_a_zip_is_known_by_the_names_torch_reads(self):
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w") as z:
