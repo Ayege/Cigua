@@ -176,6 +176,38 @@ class Score(unittest.TestCase):
                 (2, "--- Errors ---", "error"), (3, "--- Errors --- \nError 1", "error"), (3, "No issues found!", "not supported")):
             self.assertEqual(score.modelscan(code, text, ""), want, text)
 
+    def test_fickling_and_modelaudit_answer_by_exit_code(self):
+        for code, want in ((0, "clean"), (1, "flagged"), (2, "error"), (3, "error"), (-9, "error"), (127, "error")):
+            self.assertEqual(score.fickling(code, "", "Fickling failed to parse this pickle file"), want, code)
+            self.assertEqual(score.modelaudit(code, '{"issues": []}', ""), want, code)
+        # a scan error that also holds findings is an error, as the tool's own exit code says, never a flag
+        self.assertEqual(score.modelaudit(2, '{"issues": [{"severity": "critical"}]}', ""), "error")
+
+    def test_fickling_and_modelaudit_run_offline_on_the_file(self):
+        """Each is given the file (not its directory), under a sandbox that denies the network, with modelaudit's telemetry off."""
+        self.assertEqual(score.offline(["x", "y"])[:3], score.NO_NETWORK[:3])
+        self.assertEqual(score.offline(["x", "y"])[-2:], ["x", "y"])
+        self.assertIn("PROMPTFOO_DISABLE_TELEMETRY=1", score.offline(["x"]))
+        self.assertIn("NO_ANALYTICS=1", score.offline(["x"]))
+        with mock.patch.object(shutil, "which", return_value=None), self.assertRaises(SystemExit):
+            score.offline(["x"])
+        with tempfile.TemporaryDirectory() as d:
+            tool = os.path.join(d, "tool.sh")  # exit 1 when its last argument is a file and the telemetry is off, 3 otherwise
+            with open(tool, "w", encoding="utf-8") as f:
+                f.write('#!/bin/sh\nfor a; do last=$a; done\n[ -f "$last" ] && [ "$PROMPTFOO_DISABLE_TELEMETRY" = 1 ] && [ "$NO_ANALYTICS" = 1 ] && exit 1\nexit 3\n')
+            os.chmod(tool, 0o755)
+            store = fetch.Store(os.path.join(d, "files"))
+            store.keep("pickle", "me/a", "s", "x.pt", b"1")
+            store.close()
+            out = os.path.join(d, "t.tsv")
+            argv = ["score.py", store.out, out, "--cigua", shutil.which("true"), "--fickling", tool, "--modelaudit", tool, "--jobs", "1"]
+            with mock.patch.object(sys, "argv", argv), mock.patch.object(score, "NO_NETWORK", ["env"]), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(score.main(), 0)
+            got = tables.read(out)
+            raw = [json.loads(line) for line in open(out + ".raw.jsonl", encoding="utf-8")]
+        self.assertEqual([(r["fickling"], r["modelaudit"]) for r in got], [("flagged", "flagged")])
+        self.assertEqual(sorted(r["tool"] for r in raw), ["cigua", "fickling", "modelaudit"])
+
     def test_a_list_of_some_files_and_a_second_cigua(self):
         true, false = shutil.which("true"), shutil.which("false")
         with tempfile.TemporaryDirectory() as d:
