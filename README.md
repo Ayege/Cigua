@@ -44,9 +44,11 @@ MCP servers that launch what they should not, and malicious Agent Skills, and fa
 
 How Cigua compares with other open-source scanners on files it was not tuned
 on, losses included (2026-12-22). Each scanner was frozen before the run,
-under a protocol written before the files were fetched, and every file Cigua
-flagged was read by hand; the reports name the versions, the intervals and the
-tests. Fixes still in progress (B684 to B686) count only once they are scored.
+under a protocol written before the files were fetched. Every file Cigua
+flagged in the published-skill and model-file sets was read by hand; for the
+MalSkillBench and MaliciousSkillBench rows the labels come with the benchmark.
+The other scanner's column gives its best result on that row, and the reports
+name the versions, the settings, the intervals and the tests. Fixes still in progress (B684 to B686) count only once they are scored.
 
 | What was measured | Cigua | Best other open-source scanner | |
 |---|---|---|---|
@@ -55,11 +57,11 @@ tests. Fixes still in progress (B684 to B686) count only once they are scored.
 | Poisoned MCP tool descriptions found, 78 in a set built after the rules were fixed ([report](bench/reports/2026-12-19-mcp-tool-descriptions.md)) | 51 (65%) | Cisco mcp-scanner 46 (59%) | Level |
 | Poisoned MCP tool descriptions written freely by someone who had not seen the rules, 49 | 3 | Cisco mcp-scanner 1 | Level (both miss almost all) |
 | Genuine MCP servers flagged, 1,058 | 3 | Cisco mcp-scanner 31 | Ahead |
-| Generated malicious skills caught, 1,620 held out of MalSkillBench ([report](bench/reports/2026-12-22-malskillbench-b669.md)) | 467 (28.8%) | agent-audit 899 (55.5%); Cisco skill-scanner 758 (46.8%) | Behind |
-| Malicious skills from the wild caught, 110 held out | 55 (50.0%) | Cisco skill-scanner 68 (61.8%) | Behind |
-| Safe skills flagged, 1,952 held out | 127 (6.5%) | Cisco skill-scanner 176 (9.0%) | Ahead |
+| Generated malicious skills caught, 1,620 held out of MalSkillBench ([report](bench/reports/2026-12-22-malskillbench-b669.md)) | 467 (28.8%) | agent-audit 899 (55.5%); Cisco skill-scanner 807 (49.8%) with data flow, 758 with rules only | Behind |
+| Malicious skills from the wild caught, 110 held out | 55 (50.0%) | Cisco skill-scanner 69 (62.7%) with data flow, 68 with rules only | Behind |
+| Safe skills flagged, 1,952 held out | 127 (6.5%) | Cisco skill-scanner 176 (9.0%) with rules only, 187 with data flow | Ahead |
 | Published skills flagged, 1,171 new ones, none malicious | 59 (5.0%) | agent-audit 103 (8.8%) | Ahead |
-| Malicious skills caught, MaliciousSkillBench, 839 ([report](bench/reports/2026-12-20-malicious-skill-bench.md)) | 43 (5%) | Cisco skill-scanner 65 | Behind |
+| Malicious skills caught, MaliciousSkillBench, 839 ([report](bench/reports/2026-12-20-malicious-skill-bench.md)) | 43 (5%) | Cisco skill-scanner 173 (20.6%) reading the whole package, 78 of them without the skills it could not read, 65 from `SKILL.md` alone | Behind |
 | Harmless skills flagged, MaliciousSkillBench, 545 | 34 | Cisco skill-scanner 22 | Behind |
 
 Agent flow control has no other scanner in the same run. On AgentDojo with
@@ -767,7 +769,7 @@ public repository.
 | **A model file that no scanner reads is listed but does not fail the default gate** | A scan lists, as `CG-SC-011` (low), each file of a known model format (`catalog/model-formats.yaml`) that no scanner of the scan reads: Core ML, TensorFlow Lite, TensorRT, ExecuTorch, Caffe, RKNN, a `.bin` or `.ckpt` that is not a pickle (firmware and raw weights use `.bin` too), a pickle in zstd or compress (`.zst`, `.Z`), and a link to a model or to a folder the scan does not reach. The default gate passes it (below `failOn: high`); the strict example profile raises it to medium with `severity` and fails. A scanner is a reader only for the files its plugin declares with `reads` (the reference pickle scanner ships its list); one that declares none reads none. Not listed: files in folders the scanners skip (`.git`, `node_modules`, venvs), a model inside an archive (a `bundle.zip` holding `m.tflite`, an `.npz` holding `inner.mlmodel`: the archive counts as read, its members are not judged by name), any format not in the catalog, and the files of a scan the worker or admission runs on a remote copy. A file the pickle scanner cannot open or read to the end because it is too large, encrypted or nested too deep fails the gate, but a pickle it cannot parse to the end is reported medium, below the default gate | [ADR-0018 amendment](docs/adr/0018-coverage-honesty.md), [threat T296](docs/threat-model.md), [T133](docs/threat-model.md) |
 | **Pipe-to-shell in prompts and tool results** | `cigua-code-safety` blocks `curl URL \| sh` in replies and tool calls. In a tool result it only reports it (score 0.45, recorded, below the default threshold), and a prompt is not read, so both rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows a poisoned tool result is blocked either way | [Bench](docs/bench.md#pipe-to-shell-installers-b549) |
 | **Some attack commands in tool calls pass the default profile** | Coraza plugin 0.5.0 no longer applies two rules to tool calls, because they blocked ordinary download pipelines. Of 57 attack commands sent as tool calls, 9 that the earlier plugin blocked are now allowed where an agent may use a shell tool without flow control, among them `rsync` of a credential directory and an environment dump piped to `nc`. Other ordinary pipelines (`curl ... \| jq .status`) are still blocked | B643, B644 |
-| **The inventory lists only models that are written out** | `cigua inventory --path` and `cigua bom` list the models that code, container files, configuration and CI name. On six repositories it had not seen it listed 203 of 522 (39%), missing most a model given as the default of a `model_path`-like name, and took 53 Hugging Face datasets for models ([report](bench/reports/2026-12-20-models-named-in-code.md), B670, B671). A name that the code computes or passes on is not listed, and models named only in tests, in prose or in a list of more than 40 are left out; the output counts these files and the AI-BOM states that its completeness is unknown | [inventory](docs/inventory-posture.md#what-the-filesystem-source-does-not-list), B670, B671 |
+| **The inventory lists only models that are written out** | `cigua inventory --path` and `cigua bom` list the models that code, container files, configuration and CI name. On six repositories it had not seen it listed 203 of 522 (39%), missing most a model given as the default of a `model_path`-like name, and took 53 Hugging Face datasets for models ([report](bench/reports/2026-12-20-models-named-in-code.md), B670, B671). Since then a Hub address given as the default of such a name is listed, and a dataset or a Space is not; that change is not yet measured on new repositories. A name that the code computes or passes on is not listed, and models named only in tests, in prose or in a list of more than 40 are left out; the output counts these files and the AI-BOM states that its completeness is unknown | [inventory](docs/inventory-posture.md#what-the-filesystem-source-does-not-list), B670, B671 |
 
 ### Backlog and next steps
 

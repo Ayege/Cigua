@@ -5,6 +5,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (docs: the audit before the first push, 2026-12-22)
+
+- `docs/live-testing-and-training.md` no longer names the skill judge's ADR number, which exists only on its branch, so guide 19's ADR check (and `make docs-test`) passes. It says where the $38.96 estimate comes from and that the judge's audit found it can be too low. It cites the SkillTrustBench figures. It drops machine details.
+- **README scoreboard:**
+  - The other scanner's column gives its best result on each row: Cisco's skill-scanner with data flow for the caught rows (807 and 69), and with rules only for the false alarms (176).
+  - MaliciousSkillBench: Cisco reading the whole package catches 173 (78 without the skills it could not read), not 65, which is its result from `SKILL.md` alone.
+  - "Every file Cigua flagged was read by hand" now holds only for the published-skill and model-file sets, where it is true.
+- `docs/roadmap.md` (B688) and its CHANGELOG entry give the held-out figures for the attacks written only as instructions: Cigua 9%, Cisco 10% to 11%, agent-audit 3%. The "4% to 17%" was a development-half figure that the linked report does not hold.
+- The README inventory row says what B670 and B671 changed: a Hub address given as a path default is listed, a dataset or Space is not. Neither change is measured yet.
+- `deploy/README.md` documents `guard.networkPolicy.metricsFrom` and `metricsFromAnySource` (B653).
+- The fresh model-file scoring (`hack/eval/model-files/score.py`) makes a relative `FILES` path absolute, because the tools run in the root directory. That fix was not recorded before.
+
 ### Changed (backlog: B689 filed, 2026-12-22)
 
 - `docs/backlog.md`: B689 (medium). Ordinary scikit-learn pickles of `KNeighborsClassifier`, `KDTree`, `BallTree` or `SelectKBest` name one of the library's own functions (`newObj`, `f_classif`), so they still fail the gate after B686's generated class list. It is fixed before model-file round 5 is frozen. The next free row is B690.
@@ -22,7 +34,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Changed (roadmap: B688, instruction-only skill attacks read as a flow, 2026-12-22)
 
-- `docs/roadmap.md`: B688 (scanning focus) plans the next skill round after the B684 round is scored: an instruction of a skill is read as a source, an action, a sink and concealment, the way the code rules follow a value, and the skill's stated purpose is compared with what it asks for (after CHABADA, ICSE 2014). Every rule-based scanner catches 4% to 17% of MalSkillBench's instruction-only attacks. The next free row is B689.
+- `docs/roadmap.md`: B688 (scanning focus) plans the next skill round after the B684 round is scored: an instruction of a skill is read as a source, an action, a sink and concealment, the way the code rules follow a value, and the skill's stated purpose is compared with what it asks for (after CHABADA, ICSE 2014). On MalSkillBench's held-out half every rule-based scanner catches about one in ten or less of the attacks written only as instructions (Cigua 9%, Cisco's skill-scanner 10% to 11%, agent-audit 3%). The next free row is B689.
 
 ### Changed (backlog: B687 filed, 2026-12-22)
 
