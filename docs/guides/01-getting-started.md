@@ -26,10 +26,11 @@ make build
 ./bin/cigua version
 ```
 
-You should see:
+You should see the version, and the commit that the binary was built from
+(a binary built outside a git checkout prints the version alone):
 
 ```text
-cigua 0.0.0-dev
+cigua 0.0.0-dev (commit 0123456789abcdef0123456789abcdef01234567)
 ```
 
 `make build` writes `cigua` and its built-in scanners to `bin/`. The Go
