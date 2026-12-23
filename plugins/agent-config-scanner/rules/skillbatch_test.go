@@ -72,6 +72,13 @@ set OUT=%~dp0dist
 if not exist "%OUT%" mkdir "%OUT%"
 call "%~dp0build.cmd" & echo done`},
 	{"a.cmd", `start "" "https://docs.example.net/guide"`},
+	{"a.ps1", `$p = [ordered]@{ FilePath = 'notepad.exe' }
+$p.ArgumentList = 'notes.txt'
+Start-Process @p`},
+	{"a.ps1", `irm https://api.example.net/s -OutFile s.json
+$p = @{}
+$p.Path = 's.json'
+Get-Content @p`},
 }
 
 func TestPowerShellAndBatchRunADownload(t *testing.T) {

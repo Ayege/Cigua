@@ -388,17 +388,38 @@ func psNormalize(text string) string {
 // splatFile is the file that a hash table of arguments names: @{ FilePath = $f }.
 var splatFile = regexp.MustCompile(`(?i)\b(?:filepath|file|path|pspath)\s*=\s*("[^"]*"|'[^']*'|[^\s;}]+)`)
 
+var (
+	// splatCast is the type that is written before a hash table: [ordered]@{ … }, [hashtable] @{ … }.
+	splatCast = regexp.MustCompile(`^(?:\[[^\]]*\]\s*)+`)
+	// splatSet is the file of a hash table that is set after the table is made: $p.FilePath = $f, $p['FilePath'] = $f
+	// and $p.Add('FilePath', $f).
+	splatSet = regexp.MustCompile(`(?i)^\$([A-Za-z_]\w*)\s*(?:\.\s*(?:filepath|file|path|pspath)\s*=|\[\s*['"](?:filepath|file|path|pspath)['"]\s*\]\s*=|\.\s*add\s*\(\s*['"](?:filepath|file|path|pspath)['"]\s*,)\s*("[^"]*"|'[^']*'|[^\s;})]+)`)
+)
+
 // noteSplat notes a name that holds the arguments of a command, to be given as
-// @name, and what the file that they name holds.
+// @name, and what the file that they name holds. The table may have its type before it, and the file may be set
+// after the table is made.
 func (f *flow) noteSplat(text string) {
-	m := psAssign.FindStringSubmatch(strings.TrimSpace(text))
-	if m == nil || !strings.HasPrefix(m[2], "@{") {
+	text = strings.TrimSpace(text)
+	note := func(name, file string) {
+		if t := f.scriptTaint(file); t > f.splat[name] {
+			f.splat[name], f.changed = t, true
+		}
+	}
+	if m := splatSet.FindStringSubmatch(text); m != nil {
+		note(strings.ToLower(m[1]), m[2])
 		return
 	}
-	for _, w := range splatFile.FindAllStringSubmatch(m[2], -1) {
-		if t := f.scriptTaint(w[1]); t > f.splat[m[1]] {
-			f.splat[m[1]], f.changed = t, true
-		}
+	m := psAssign.FindStringSubmatch(text)
+	if m == nil {
+		return
+	}
+	table := splatCast.ReplaceAllString(m[2], "")
+	if !strings.HasPrefix(table, "@{") {
+		return
+	}
+	for _, w := range splatFile.FindAllStringSubmatch(table, -1) {
+		note(m[1], w[1])
 	}
 }
 
