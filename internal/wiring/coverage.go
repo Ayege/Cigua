@@ -109,7 +109,8 @@ func (f CoverageFiles) Detectors(ctx context.Context) (Detectors, error) {
 		default:
 			// A scanner of the plugins file cannot be asked: it is rated
 			// as configured only. One the index does not list is labelled
-			// bring your own, with no ids (ADR-0079).
+			// bring your own, with no ids (ADR-0079); no profile refuses a
+			// scanner (app.Switched).
 			listed := false
 			for _, e := range index {
 				if e.Name != p.Name {
@@ -117,11 +118,12 @@ func (f CoverageFiles) Detectors(ctx context.Context) (Detectors, error) {
 				}
 				listed = true
 				src := coverageSource(e)
-				src.Unverified, src.Acknowledged = true, p.BringYourOwn
+				src.Unverified, src.Acknowledged, src.Kind = true, p.BringYourOwn, pluginrt.KindScanner
 				d.Configured, d.listed = append(d.Configured, src), append(d.listed, true)
 			}
 			if !listed {
-				d.Configured = append(d.Configured, app.CoverageSource{Name: p.Name, Unverified: true, NotAdmitted: p.NotAdmitted, Acknowledged: p.BringYourOwn})
+				d.Configured = append(d.Configured, app.CoverageSource{Name: p.Name, Unverified: true, NotAdmitted: p.NotAdmitted,
+					Acknowledged: p.BringYourOwn, Kind: pluginrt.KindScanner})
 				d.listed = append(d.listed, false)
 			}
 		}
@@ -141,7 +143,7 @@ func (f CoverageFiles) Detectors(ctx context.Context) (Detectors, error) {
 				src = coverageSource(e)
 			}
 		}
-		src.NotAdmitted, src.Acknowledged = p.NotAdmitted, p.BringYourOwn
+		src.NotAdmitted, src.Acknowledged, src.Kind = p.NotAdmitted, p.BringYourOwn, p.Kind
 		if ref := answers[i]; ref != nil {
 			if ref.Version != "" {
 				src.Version = ref.Version
@@ -312,7 +314,7 @@ func ReferenceScanners(path string) ([]app.CoverageSource, error) {
 func referenceScanners(index []pluginrt.IndexEntry) []app.CoverageSource {
 	var out []app.CoverageSource
 	for _, e := range index {
-		if e.Kind == "Scanner" && e.Status == pluginrt.StatusReference {
+		if e.Kind == pluginrt.KindScanner && e.Status == pluginrt.StatusReference {
 			out = append(out, coverageSource(e))
 		}
 	}
@@ -322,7 +324,7 @@ func referenceScanners(index []pluginrt.IndexEntry) []app.CoverageSource {
 // coverageSource turns a plugin index entry into a coverage source, named as
 // in its Bench scorecards.
 func coverageSource(e pluginrt.IndexEntry) app.CoverageSource {
-	src := app.CoverageSource{Name: e.ScoredAs, Version: e.Version,
+	src := app.CoverageSource{Name: e.ScoredAs, Version: e.Version, Kind: e.Kind,
 		NotAdmitted: pluginrt.NotAdmitted([]pluginrt.IndexEntry{e}, e.Name)}
 	if !e.ReadsReportFloor {
 		src.ReportsFrom = e.ReportsFrom

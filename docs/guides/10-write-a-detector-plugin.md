@@ -489,7 +489,9 @@ licence, its maintenance or its quality:
   say "refused: not admitted". A recorded choice does not lift that. The
   console reads the field the same way, and compliance evidence never
   credits a bring-your-own detector: a control only it would satisfy is a
-  gap, and the evidence names it with why.
+  gap, and the evidence names it with why. The field covers detectors only:
+  a bring-your-own Scanner or Extractor plugin is labelled the same way but
+  never refused.
 - Admission goes by name and by what the plugin reports. The guard and
   `cigua coverage` look up the name on the plugins-file entry, `cigua plugin
   verify` the name your plugin gives in Describe, and the version is your

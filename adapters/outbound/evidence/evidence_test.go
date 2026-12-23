@@ -174,6 +174,37 @@ func TestDetectionCreditsOnlyAdmittedDetectors(t *testing.T) {
 	}
 }
 
+// Scanner plugins are outside spec.detectors.source (ADR-0079): under an
+// admitted-only profile a reference scanner of the plugins file, which
+// cannot be asked, is still credited, as coverage still rates it, and a
+// bring-your-own scanner is still never credited, whatever the profile.
+func TestDetectionNeverRefusesAScanner(t *testing.T) {
+	const index = "../../../plugins/index.yaml"
+	plugins := write(t, t.TempDir(), "scanners.yaml", `plugins:
+  - {name: pickle, kind: Scanner, command: [pickle]}
+  - {name: fickling, kind: Scanner, command: [fickling]}
+`)
+	d, err := wiring.CoverageFiles{Plugins: plugins, Index: index}.Detectors(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As with --no-builtin-scanners: only the plugins file counts.
+	in := DetectionSources{Index: index, Plugins: plugins, Configured: d.Beyond(nil)}
+	strict := domain.DefaultProfile()
+	strict.Name, strict.DetectorSource = "strict", domain.DetectorSourceAdmitted
+	for _, profiles := range []Profiles{nil, {strict}} {
+		ev := Detection(now, in, profiles)
+		if len(ev) != 1 {
+			t.Fatalf("evidence: %+v", ev)
+		}
+		item := ev[0]
+		if !slices.Equal(item.Covers, []domain.DetectionID{"CG-SC-001", "CG-SC-009"}) || strings.Contains(item.Detail, "refused") ||
+			!strings.Contains(item.Detail, "fickling (bring your own: listed in the plugin index as candidate") {
+			t.Errorf("%d profile(s): credited %v (%s)", len(profiles), item.Covers, item.Detail)
+		}
+	}
+}
+
 func TestScorecardsRedTeamAIBOM(t *testing.T) {
 	ev, cards, err := Scorecards(now, "../../../bench/scorecards")
 	if err != nil || len(ev) == 0 || len(cards) == 0 {

@@ -17,14 +17,16 @@ import (
 // detector that answered, with a scorecard of its exact build that meets
 // the target (its plugin also reports waf's id); waf, an admitted plugin
 // that answered; and ref, an admitted plugin the console did not ask, so
-// its build is not known. Two routes run
-// the default profile (source as given) and the admitted-only profile
-// strict.
+// its build is not known. Beside them, fickling is a bring-your-own Scanner
+// plugin, which spec.detectors.source does not cover. Two routes run the
+// default profile (source as given) and the admitted-only profile strict.
 func byoSnapshot(defaultSource string) Snapshot {
 	in := app.CoverageInput{Sources: []app.CoverageSource{
 		{Name: "mine", Version: "1.0", IDs: []domain.DetectionID{"CG-PI-001"}, NotAdmitted: "not in the plugin index"},
 		{Name: "waf", Version: "2.0", IDs: []domain.DetectionID{"CG-SQL-001"}},
 		{Name: "ref", Version: "0.5.0", IDs: []domain.DetectionID{"CG-CODE-001"}, Unverified: true},
+		{Name: "fickling", Version: "0.1.3", Kind: "Scanner", IDs: []domain.DetectionID{"CG-SC-002"}, Unverified: true,
+			NotAdmitted: "listed in the plugin index as candidate, not reference"},
 	}}
 	cards := []domain.Scorecard{
 		{Detector: "mine", Version: "1.0", Suite: "ext", Detections: []domain.DetectionScore{covScore("CG-PI-001", 0.97)}},
@@ -82,8 +84,9 @@ func agree(t *testing.T, what string, row CoverageRow, c app.CoverageRow) {
 // spec.detectors.source, as `cigua coverage` rates that profile: under
 // admitted, the bring-your-own detector and the plugin whose build the
 // console cannot see are refused, and only the admitted plugin that
-// answered rates its id. Under any, the bring-your-own detector is rated on
-// its own exact-build scorecard and labelled.
+// answered rates its id; the bring-your-own scanner is labelled and still
+// rates its id. Under any, the bring-your-own detector is rated on its own
+// exact-build scorecard and labelled.
 func TestCoverageAppliesTheDefaultProfilesDetectorSource(t *testing.T) {
 	cat := catalog.Default()
 	for _, source := range []string{"", string(domain.DetectorSourceAdmitted)} {
@@ -111,6 +114,9 @@ func TestCoverageAppliesTheDefaultProfilesDetectorSource(t *testing.T) {
 		}
 		if code := rows["CG-CODE-001"]; !code.Refused || !strings.Contains(code.Reason, app.Undescribed) {
 			t.Errorf("admitted: a plugin the console did not ask is refused, as cigua coverage without --probe refuses it: %+v", code)
+		}
+		if sc := rows["CG-SC-002"]; sc.Refused || sc.Detector != "fickling@0.1.3" || sc.BringYourOwn == "" || strings.Contains(sc.Reason, "refused") {
+			t.Errorf("admitted: a bring-your-own scanner is labelled, never refused (the switch covers detectors): %+v", sc)
 		}
 		d, _ := BuildDetectorDetail(cat, nil, snap, "CG-PI-001")
 		if why := strings.Join(d.Why, " "); !strings.Contains(why, "the default profile refuses mine@1.0") {
@@ -171,6 +177,9 @@ func TestRouteAppliesItsProfilesDetectorSource(t *testing.T) {
 		if !strings.Contains(risks, id+" has no admitted detector") {
 			t.Errorf("locked route's profile risks lack %s: %s", id, risks)
 		}
+	}
+	if strings.Contains(risks, "CG-SC-002") {
+		t.Errorf("locked route's profile risks name the id only a scanner checks, which the switch does not refuse: %s", risks)
 	}
 	if risks := strings.Join(riskMessages(open.ProfileRisks), "; "); strings.Contains(risks, "admitted") {
 		t.Errorf("open route's profile risks: %s", risks)

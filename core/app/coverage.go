@@ -68,6 +68,10 @@ type CoverageSource struct {
 	// Acknowledged is the operator's recorded reason for running a
 	// bring-your-own detector (bringYourOwn on its plugins-file entry).
 	Acknowledged string
+	// Kind is the plugin's kind: "Scanner" for a Scanner plugin; "" or
+	// "Detector" for a detector, built in or a plugin. Only a detector is
+	// under spec.detectors.source (Switched).
+	Kind string
 }
 
 // BringYourOwn returns why s is a bring-your-own detector, or "" when
