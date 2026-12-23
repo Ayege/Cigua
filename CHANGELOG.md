@@ -5,6 +5,27 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (README rewritten for a first-time reader, 2026-12-22)
+
+- `README.md` is about 40% shorter (6,000 words, was 10,000). It opens with
+  install and scan, then a `Results` section with the scoreboard, three
+  plain-words lines on what the numbers mean, the two charts and the AgentDojo
+  result. The three commitments in "Why Cigua" are numbered and keep their
+  caveats (the default flow settings, the same agent session, `explain:
+  exempt`, the prior art). Each known gap is one line with its number. The
+  repository layout has its own heading, which `docs/architecture.md` already
+  linked to. Kubernetes values, `max-probe-errors` and the JetStream setting
+  stay in the quick start and the enterprise table.
+- `docs/scanner-results.md` (new) holds the README's former "How it compares"
+  text word for word: every run, with the versions, settings, intervals and
+  tests.
+- `docs/known-gaps.md` (new) holds each known gap in full with its tracking.
+  The long skill-check row is split into paragraphs and a list. The row used
+  unescaped `|` inside code and showed broken on GitHub, and that is fixed.
+  The Helm row's last sentence was cut off and now ends: `tokensPerMinute` is
+  enforced.
+- Both pages are in `docs/README.md` and the site's navigation.
+
 ### Added (README: charts of what the fixes changed, 2026-12-22)
 
 - **Charts.**
