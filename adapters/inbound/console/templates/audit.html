@@ -1,11 +1,11 @@
-{{define "lead"}}<p class="lead">Who changed what: approvals, quarantines, grants, suppressions and policy changes. The chain and its signed checkpoints are verified each time this page loads.</p>{{end}}
+{{define "lead"}}<p class="lead">Who changed what, and is the record intact? Approvals, quarantines, grants, mutes and policy changes are recorded in a hash chain; the chain and its signed checkpoints are verified each time this page loads.</p>{{end}}
 {{define "content"}}{{$b := .Body}}{{$l := $b.Log}}
-{{if not $b.Configured}}{{template "setup" (list "Point the console at the audit log" "The audit log is a SHA-256 hash chain with signed checkpoints (ADR-0021). Give the console its location and the checkpoint public key(s), and it verifies the log on every load." "cigua ui --audit DIR --audit-key KEY.pub")}}
+{{if not $b.Configured}}{{template "setup" (list "Point the console at the audit log" "The audit log is a SHA-256 hash chain with signed checkpoints. Give the console its location and the public keys of its checkpoints, and it verifies the log on every load." "cigua ui --audit DIR --audit-key KEY.pub")}}
 {{else}}
 {{if $b.Error}}<div class="warn" role="alert">Audit log: {{$b.Error}}</div>{{else}}
 <section class="kpis small" aria-label="Verification">
-  <div class="kpi"><div class="k">Chain</div><div class="v {{if $l.OK}}good{{else}}bad{{end}}">{{if $l.OK}}verified{{else}}failed{{end}}</div><div class="s">{{$l.Total}} entries</div></div>
-  <div class="kpi"><div class="k">Signed up to</div><div class="v">{{$l.Covered}}</div><div class="s">{{if $l.KeysConfigured}}{{$l.Checkpoints}} checkpoint(s){{else}}<span class="warnc">no key: signatures not checked</span>{{end}}</div></div>
+  <div class="kpi"><div class="k">Chain</div><div class="v {{if $l.OK}}good{{else}}bad{{end}}">{{if $l.OK}}Verified{{else}}Failed{{end}}</div><div class="s">{{plural $l.Total "entry" "entries"}}</div></div>
+  <div class="kpi"><div class="k">Signed up to entry</div><div class="v">{{$l.Covered}}</div><div class="s">{{if $l.KeysConfigured}}{{plural $l.Checkpoints "checkpoint" "checkpoints"}}{{else}}<span class="warnc">no key: signatures not checked</span>{{end}}</div></div>
   <div class="kpi"><div class="k">Not yet signed</div><div class="v {{if $l.Unsigned}}warnc{{else}}good{{end}}">{{$l.Unsigned}}</div><div class="s">entries after the last checkpoint</div></div>
   <div class="kpi"><div class="k">Anchored</div><div class="v">{{$l.Anchored}}</div><div class="s">checkpoints in a transparency log</div></div>
 </section>

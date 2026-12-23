@@ -1,4 +1,4 @@
-{{define "lead"}}<p class="lead">The kill switch and runtime task grants that every guard enforces (ADR-0027). This page is read-only: change them with the commands shown, which are audited.</p>{{end}}
+{{define "lead"}}<p class="lead">Which agents has the kill switch stopped, and which hold a short-lived grant to call a tool? Every guard enforces both. This page is read-only: change them with the commands shown, which are audited.</p>{{end}}
 {{define "content"}}{{$b := .Body}}
 {{if $b.Filters.Total}}{{template "filterbar" $b.Filters}}{{end}}
 <div class="card">

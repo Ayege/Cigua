@@ -170,7 +170,7 @@ func TestFilteredPagesRender(t *testing.T) {
 		"/routes?risk=none":           "No route matches these filters",
 		"/plugins?state=not+ready":    "No plugin matches these filters",
 		"/redteam?gate=passed":        "No campaign matches these filters",
-		"/agents?q=nobody":            "No AgentPolicy matches these filters",
+		"/agents?q=nobody":            "No agent policy matches these filters",
 		"/approvals?status=denied":    "No waiting call matches these filters",
 		"/alerts?state=never":         "No rule matches these filters",
 		"/supply-chain?trust=revoked": "evil-skill",

@@ -1,4 +1,4 @@
-{{define "lead"}}{{$d := .Body}}<p class="lead"><span class="pill">{{$d.Asset.Spec.Kind}}</span> <code>{{$d.Asset.Spec.Location}}</code>{{if $d.Asset.Namespace}} <span class="muted">in {{$d.Asset.Namespace}}</span>{{end}}</p>{{end}}
+{{define "lead"}}{{$d := .Body}}<p class="lead"><span class="pill">{{words $d.Asset.Spec.Kind}}</span> <code>{{$d.Asset.Spec.Location}}</code>{{if $d.Asset.Namespace}} <span class="muted">in {{$d.Asset.Namespace}}</span>{{end}}</p>{{end}}
 {{define "content"}}{{$d := .Body}}{{$p := $d.Annotated}}
 {{if eq (index $p "malicious") "true"}}<div class="warn" role="alert"><strong>Malicious package:</strong> matches {{index $p "malicious_advisories"}}. Remove it and rotate any secret it could read.</div>{{end}}
 <div class="grid2">

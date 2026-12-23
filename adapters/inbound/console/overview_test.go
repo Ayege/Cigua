@@ -63,7 +63,7 @@ func TestRiskiestAssetsRankByWorstProblem(t *testing.T) {
 func TestAllClearSaysOnlyMeasuredGoodNews(t *testing.T) {
 	passed := true
 	o := Overview{Pending: 0, Quarantined: -1, Firing: 0, LatestPassed: &passed}
-	if got := joinAnd(allClear(o)); got != "no tool call waits for approval, no alert is firing and the latest red-team gate passed" {
+	if got := joinAnd(allClear(o)); got != "no tool call waits for approval, no alert rule is firing and the latest red-team gate passed" {
 		t.Fatalf("unknown quarantines and unmeasured posture are not good news: %q", got)
 	}
 }

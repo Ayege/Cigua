@@ -24,9 +24,9 @@ test suite nobody has tuned against.
 | Opt-in live tests | None. No `LIVE` variable or build tag exists. The one opt-in pattern is `CIGUA_SCALE_TEST=1` in `adapters/outbound/findingstore/scale_test.go` |
 | Parameter file for secrets | No convention. This change adds ignore rules for `hack/live/*.env` and a root `.env*` |
 | Prompt-injection model | `cigua-pi-distilbert-ml` v2, trained once on a laptop in 20 minutes, loaded only when `CIGUA_MODEL_PI3` is set. Not published |
-| Model repository `cigua-models` | **Its remote is the wrong repository.** On 2026-12-22 it had a remote named `Cigua-models` whose URL is this repository (`Ayege/Cigua`). The weights and logs exist on one laptop only, and the recent changes are not committed |
+| Model repository `cigua-models` | Not published. It has no remote of its own yet, so the weights and logs have no backup |
 | Skill judge (Claude; its ADR is on that branch) | Built on `backlog/skill-judge`, never run, not merged. Its audit of 2026-12-22 found that the dollar cap can be passed and that a file the rules flag for a secret is still sent; both are fixed before it is merged |
-| Flow control on live models | The AgentDojo development half ran with live Claude models on 2026-12-19 ([report](../bench/reports/2026-12-19-agentdojo-claude.md), $14.66 for 5,308 task runs), and with a local Qwen 2.5 7B on 2026-12-20 ([report](../bench/reports/2026-12-20-agentdojo-open-model.md)). The test split has not run |
+| Flow control on live models | The AgentDojo development half ran with live Claude models on 2026-12-19 ([report](../bench/reports/2026-12-19-agentdojo-claude.md), 5,308 task runs), and with a local Qwen 2.5 7B on 2026-12-20 ([report](../bench/reports/2026-12-20-agentdojo-open-model.md)). The test split has not run |
 | Test suites for the model | Too small to show the 1% false-positive target, and no longer untouched (see part 2) |
 
 ## Part 1: live tests on real cloud assets
@@ -380,7 +380,7 @@ training was not checked.
 | Claude calls | The Anthropic API, with a key limited to one model and a monthly limit at the vendor; the judge's ledger stops at its cap | The judge and the AgentDojo harness already call it. Using Bedrock or Vertex would need the judge to use the matching provider in `adapters/outbound/targets`, which was not checked |
 | GPU | Modal or Hugging Face Jobs for training, as in part 2; a rented 48 GB GPU for the open models | No quota request, and billing by the second |
 | AWS, Google Cloud, Azure | Only if part 1's sandbox accounts exist, or credits arrive | New accounts usually start with no GPU quota. Whether startup credits cover Claude on Bedrock or Vertex was not confirmed |
-| Storage | The provider's volume or bucket, not the laptop | The laptop's disk is too small for model checkpoints and data sets |
+| Storage | The provider's volume or bucket | Model checkpoints and data sets are too large to keep on a development machine |
 
 ### How each billed run goes
 
