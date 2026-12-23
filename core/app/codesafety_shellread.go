@@ -468,15 +468,53 @@ func xargsCommand(word func(int) string, j, end int) int {
 	return end
 }
 
+// templateFile reports a name that is a template of a file, not the file
+// (credentials.example, .env.sample).
+func templateFile(w string) bool {
+	for _, ext := range []string{".example", ".sample", ".template", ".tmpl", ".dist"} {
+		if strings.HasSuffix(w, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+// secretsFile reports a file that holds secrets among other text, which a
+// developer reads and copies to their own hosts but does not upload: a
+// project's .env (.env.production) and a shell's or a database client's
+// history.
+func secretsFile(w string) bool {
+	if strings.ContainsAny(w, unknownMarks) || templateFile(w) {
+		return false
+	}
+	b := lowerASCII(w[strings.LastIndexAny(w, `/\`)+1:])
+	return b == ".env" || strings.HasPrefix(b, ".env.") || strings.HasPrefix(b, ".") && strings.HasSuffix(b, "_history")
+}
+
+// publicAddress reports a URL or a host that is an address written in
+// numbers and not of this machine or a private network: no name says whose
+// it is.
+func publicAddress(w string) bool {
+	if w == "" || strings.HasPrefix(w, "-") {
+		return false
+	}
+	h := strings.Trim(curlHost(strings.Map(func(c rune) rune {
+		if strings.ContainsRune(unknownMarks, c) {
+			return 'x'
+		}
+		return c
+	}, w)), "[]")
+	a, err := netip.ParseAddr(h)
+	return err == nil && !a.IsLoopback() && !a.IsPrivate() && !a.IsLinkLocalUnicast() && !a.IsUnspecified()
+}
+
 // credentialFile reports a path among credentialPaths. A public key is not
 // one, nor a template of one (credentials.example, .netrc.sample), and
 // .npmrc and .pypirc count only in a home directory: in a project they hold
 // the registry's address.
 func credentialFile(w string) bool {
-	for _, ext := range []string{".example", ".sample", ".template", ".tmpl", ".dist"} {
-		if strings.HasSuffix(w, ext) {
-			return false
-		}
+	if templateFile(w) {
+		return false
 	}
 	for _, p := range credentialPaths {
 		i := strings.Index(w, p)
@@ -721,6 +759,9 @@ func (r *shEval) fileStream(f field, head string, redirected bool) stream {
 		}
 	default:
 		out.taint |= tOutside
+		if secretsFile(l) {
+			out.taint |= tSecret
+		}
 		out.pub = strings.HasSuffix(l, ".pub") && f.known()
 		if strings.HasSuffix(l, ".pid") && securityToolName(l) {
 			out.taint |= tToolPid
@@ -795,6 +836,9 @@ func (r *shEval) writeFile(f field, s stream) {
 			r.cs.files[p] = s2
 			continue
 		}
+		// Written over: still the download or the payload it was, since
+		// the reader does not stake the call on which write came last.
+		s.taint |= old.taint & (tFetched | tDecoded)
 		r.cs.files[p] = s
 	}
 }

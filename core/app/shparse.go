@@ -888,8 +888,7 @@ func (p *shParser) parts(end uint8) []shPart {
 		case c == '\'' && !dq:
 			j := strings.IndexByte(p.src[p.i+1:], '\'')
 			if j < 0 {
-				lit.WriteByte(c) // never closed: a character
-				p.i++
+				p.i++ // never closed: dropped, so the word reads as its letters
 				break
 			}
 			flush()

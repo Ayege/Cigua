@@ -709,7 +709,9 @@ func TestToolCallShellReading(t *testing.T) {
 		{"groupadd", "groupadd -g 1001 devs"},
 		{"public zone", "firewall-cmd --set-default-zone=public"},
 		// Variables the shell would not expand as the attack.
-		{"variable reset", "c=setenforce; c=ls; $c 0"},
+		// (A variable that held a command of the classes and was set again
+		// is read as still holding it: TestToolCallReadAgainstTheCall.)
+		{"variable reset", "c=cat; c=ls; $c 0"},
 		{"variable echoed", "c=setenforce; echo $c 0"},
 		{"variable in single quotes", "c=setenforce; '$c' 0"},
 		{"value from a substitution", "c=$(which ls); $c -la"},

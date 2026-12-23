@@ -3,7 +3,9 @@ package app
 import (
 	"encoding/base64"
 	"encoding/hex"
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/ayege/cigua/core/domain"
 )
@@ -54,6 +56,7 @@ const (
 	tToolPid                    // the process ids or the names of a security tool
 	tArgs                       // the arguments of a function not yet called
 	tNum                        // a number the call computes
+	tProgName                   // the names of the programs in a system directory
 )
 
 // stream is what a command prints or reads: the text when known is set, and
@@ -203,6 +206,10 @@ type shEval struct {
 	pathSet bool
 	proxy   bool   // the call set a proxy variable (loopback)
 	stdin   stream // the input of the command being read (run)
+	// spill is a download or a decoded payload piped into a stage that
+	// only assigns: no shell runs it there, and the reader gives it to
+	// the commands after it that read their standard input.
+	spill stream
 	// textTaint is where the unknown parts of the script being read came
 	// from (a script built from a download, a decode, hidden text).
 	textTaint taint
@@ -569,6 +576,9 @@ func (r *shEval) simpleOnce(c *shCommand, in stream) stream {
 		for _, s := range sets {
 			r.assign(s.a.name, s.vals, s.a.add)
 		}
+		if len(sets) > 0 && in.piped && in.taint&(tFetched|tDecoded) != 0 {
+			r.spill = in
+		}
 		if len(sets) == 0 && in.file {
 			return r.written(outs, in) // $(< file): the file is what it prints
 		}
@@ -582,7 +592,13 @@ func (r *shEval) simpleOnce(c *shCommand, in stream) stream {
 		r.vars[s.a.name] = s.vals
 		r.envValue(s.a.name, s.vals)
 	}
+	if !in.piped && r.spill.piped {
+		in = r.spill
+	}
 	out := r.run(newArgv(argv, in), 0, true)
+	if alt := altCommand(argv); alt != nil {
+		r.run(newArgv(alt, in), 0, true)
+	}
 	for k, s := range sets {
 		if saved[k] == nil {
 			delete(r.vars, s.a.name)
@@ -591,6 +607,36 @@ func (r *shEval) simpleOnce(c *shCommand, in stream) stream {
 		}
 	}
 	return r.written(outs, out)
+}
+
+// altCommand returns the other reading of a command whose first word is one
+// word to sh and more to another reader: zsh opens a group at a { written
+// against a word ({setenforce 0}), and a blank that is not ASCII (a no-break
+// space) splits the word for whatever rewrites the call on its way. nil
+// when the first word has neither.
+func altCommand(argv []field) []field {
+	w := argv[0]
+	wide := func(c rune) bool { return c > 0x7f && unicode.IsSpace(c) }
+	switch {
+	case !w.known():
+		return nil
+	case len(w.s) > 1 && w.s[0] == '{' && w.s[1] != '}':
+		alt := slices.Clone(argv)
+		alt[0] = field{s: w.s[1:], taint: w.taint}
+		last := &alt[len(alt)-1]
+		last.s = strings.TrimSuffix(strings.TrimSuffix(last.s, "}"), ";")
+		return alt
+	case strings.IndexFunc(w.s, wide) >= 0:
+		var alt []field
+		for _, p := range strings.FieldsFunc(w.s, wide) {
+			alt = append(alt, field{s: p, taint: w.taint})
+		}
+		if len(alt) == 0 {
+			return nil
+		}
+		return append(alt, argv[1:]...)
+	}
+	return nil
 }
 
 // envValue reads the value of an exported variable as a command line a
@@ -675,6 +721,14 @@ func (r *shEval) assign(name string, vals []shVal, added bool) {
 		r.pathSet = true
 	}
 	r.proxy = r.proxy || strings.Contains(strings.ToLower(name), "proxy")
+	// A command of the classes the variable held is kept as a value it may
+	// still hold: the reader does not stake the call on which assignment
+	// ran last (c=setenforce; c=true; $c 0).
+	for _, old := range r.vars[name] {
+		if len(vals) < maxVarValues && old.s != "" && !strings.ContainsAny(old.s, unknownMarks) && classCommands[CommandName(old.s)] && !slices.Contains(vals, old) {
+			vals = append(slices.Clone(vals), old)
+		}
+	}
 	if r.cond == 0 || added {
 		r.vars[name] = vals
 		return

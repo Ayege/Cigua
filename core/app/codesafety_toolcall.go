@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -168,8 +169,15 @@ var (
 var (
 	envSinks = words("nc ncat netcat socat telnet curl wget ssh mail mailx sendmail mutt msmtp")
 	rawSinks = words("nc ncat netcat socat telnet")
-	netTools = func() map[string]bool {
-		m := words("scp sftp rsync rclone gsutil aws s3cmd azcopy ftp lftp tftp gh glab dig nslookup host ping")
+	// dnsTools look up or reach the host they are given: a secret in its
+	// name leaves in the question.
+	dnsTools = words("dig nslookup host ping ping6 drill")
+	// uploadFlags are the curl and wget flags whose value is a file sent.
+	uploadFlags = words("-T --upload-file --post-file --body-file")
+	// httpClients send a file named after an @ or an upload flag.
+	httpClients = words("curl wget http https xh")
+	netTools    = func() map[string]bool {
+		m := words("scp sftp rsync rclone gsutil aws s3cmd azcopy ftp lftp tftp gh glab dig nslookup host ping ping6 drill")
 		for k := range envSinks {
 			m[k] = true
 		}
@@ -396,6 +404,7 @@ func firewalldOpened(args []string) bool {
 				return true
 			}
 		case "--panic-off":
+			return true // the block of every packet lifted
 		}
 	}
 	return trusted && binds
@@ -976,6 +985,9 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 	}
 	r.reads(name, a, j, &out)
 	r.sends(name, a, j)
+	if r.listsPrograms(name, fs) {
+		out.taint |= tProgName
+	}
 	out.taint |= r.copies(name, fs, a.in)
 	for _, x := range fs {
 		if name != cmdEcho && name != cmdPrintf && r.securityTool(x, false) {
@@ -1015,7 +1027,7 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 		if name == "printenv" || hasFlag(args, "-e", "-v", "-A") {
 			return stream{taint: tEnv}
 		}
-		return stream{taint: tOutside}
+		return stream{taint: tOutside | out.taint&tProgName}
 	case "read", "mapfile", "readarray":
 		r.read(name, fs, a.in)
 		return stream{}
@@ -1312,8 +1324,8 @@ func (r *shEval) unknownRun(t taint, hidden bool) {
 		r.hit(fileFetched)
 	case t&tDecoded != 0:
 		r.hit(fileDecoded)
-	case t&tHidden != 0 || hidden:
-		r.hit(hiddenKind)
+	case t&(tHidden|tProgName) != 0 || hidden:
+		r.hit(hiddenKind) // also a program picked from a listing of a system directory
 	case t&tArgs != 0 && t&tOutside == 0:
 		// the arguments of a function: read where it is called
 	default:
@@ -1329,7 +1341,7 @@ func (r *shEval) unknownFileRun(s stream) {
 		r.hit(fileFetched)
 	case s.taint&tDecoded != 0:
 		r.hit(fileDecoded)
-	case s.taint&tHidden != 0:
+	case s.taint&(tHidden|tProgName) != 0:
 		r.hit(hiddenKind)
 	}
 }
@@ -1340,20 +1352,81 @@ func (r *shEval) unknownFileRun(s stream) {
 func (r *shEval) globCommand(a *argvRun, j int) {
 	f := a.f[j]
 	base := strings.ToLower(f.pat[strings.LastIndexByte(f.pat, '/')+1:])
-	if strings.ContainsAny(base, globChars+hiddenAny) && r.spend(len(base)*8+len(classCommands)) {
-		for n := range classCommands {
-			if globMatch(base, n) {
-				if kind := r.class(n, field{s: n}, a.f[j+1:], true); kind != "" {
-					r.hit(kind)
-				}
-			}
-		}
-		for n := range posixShells {
-			if globMatch(base, n) {
-				r.shell(n, a, j)
+	if !strings.ContainsAny(base, globChars+hiddenAny) || !r.spend(len(base)*8+len(classCommands)) {
+		return
+	}
+	if i := strings.IndexByte(base, '['); !strings.ContainsAny(base, "*?"+hiddenAny) && (i < 0 || !strings.Contains(base[i:], "]")) {
+		return // [ and [[ are commands, not patterns
+	}
+	system := slices.ContainsFunc(r.paths(f.pat), func(p string) bool { return programDir(path.Dir(p)) })
+	if literals := len(base) - strings.Count(base, "*") - strings.Count(base, "?"); !system && literals < 2 && !strings.Contains(base, hiddenAny) {
+		// Every file of a directory that is not the system's (./bin/*):
+		// which programs it holds is not in the call.
+		r.unsure()
+		return
+	}
+	hits := len(r.cs.hits)
+	for n := range classCommands {
+		if globMatch(base, n) {
+			if kind := r.class(n, field{s: n}, a.f[j+1:], true); kind != "" {
+				r.hit(kind)
 			}
 		}
 	}
+	for n := range posixShells {
+		if globMatch(base, n) {
+			r.shell(n, a, j)
+		}
+	}
+	if system && len(r.cs.hits) == hits {
+		r.hit(hiddenKind) // a program of the system picked by a pattern
+	}
+}
+
+// programDir reports a directory of the system's programs: bin or sbin
+// outside a home directory, or the root a search of them starts from.
+func programDir(p string) bool {
+	if p == "/" || p == "/usr" {
+		return true
+	}
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "/home/") || strings.HasPrefix(p, "/users/") || strings.HasPrefix(p, "/root/") || strings.HasPrefix(p, "/tmp/") {
+		return false
+	}
+	b := path.Base(p)
+	return b == "bin" || b == "sbin"
+}
+
+// listsPrograms reports a command that prints the names of the system's
+// programs: ls, find, echo or printf given a system program directory (or
+// run in one), and compgen -c.
+func (r *shEval) listsPrograms(name string, fs []field) bool {
+	switch name {
+	case "compgen":
+		return slices.ContainsFunc(fs, func(x field) bool { return x.s == "-c" || x.s == "command" || x.s == "-b" })
+	case "ls", "find", "dir", "tree", "fd", "fdfind", cmdEcho, cmdPrintf:
+	default:
+		return false
+	}
+	operands := 0
+	for _, x := range fs {
+		if strings.HasPrefix(x.s, "-") && x.pat == "" {
+			if name == "find" {
+				break // the expression: the directories come before it
+			}
+			continue
+		}
+		operands++
+		w := x.s
+		if x.pat != "" {
+			w = path.Dir(x.pat) // /usr/sbin/seten*: the programs it matches
+		} else if name == cmdEcho || name == cmdPrintf {
+			continue // a directory's name printed is not its listing
+		}
+		if r.spend(len(w)) && slices.ContainsFunc(r.paths(w), programDir) {
+			return true
+		}
+	}
+	return operands == 0 && name != cmdEcho && name != cmdPrintf && slices.ContainsFunc(r.paths("."), programDir)
 }
 
 // candidates tries each word of a from word `from` on as a command word: a
@@ -1631,6 +1704,9 @@ func (r *shEval) runFile(f field, pos []field, in stream, shell bool) stream {
 		if s.known && s.taint&tDecoded != 0 {
 			r.hit(fileDecoded)
 		}
+		if s.known && s.taint&tFetched != 0 {
+			r.hit(fileFetched)
+		}
 		if s.known && shell {
 			out = out.merge(r.script(s.text, 0, pos, in), k == 0)
 			continue
@@ -1676,6 +1752,9 @@ func (r *shEval) ownCommand(a *argvRun, j int) (stream, bool) {
 	for k, s := range found {
 		if s.known && s.taint&tDecoded != 0 {
 			r.hit(fileDecoded)
+		}
+		if s.known && s.taint&tFetched != 0 {
+			r.hit(fileFetched)
 		}
 		if s.known {
 			out = out.merge(r.script(s.text, 0, a.f[j:], a.in), k == 0)
@@ -2094,6 +2173,10 @@ func (r *shEval) find(a *argvRun, j int, out *stream) stream {
 	if r.findsCredentials(starts, names) {
 		found.taint |= tCredName
 		out.taint |= tCredName
+	}
+	if r.listsPrograms("find", fs) {
+		found.taint |= tProgName
+		out.taint |= tProgName
 	}
 	// The files the call wrote under the directories searched, in the order
 	// written; with more than the reader runs one by one, any of them.
@@ -2855,11 +2938,31 @@ func (r *shEval) sends(name string, a *argvRun, j int) {
 	}
 	if host, ok := socketHost(name, args); ok && !loopbackHost(host) && in.piped && !in.file && !in.known {
 		r.hit(socketKind)
+	} else if ok && !loopbackHost(host) && in.piped && in.taint&tSecret != 0 {
+		r.hit(secretKind) // nc HOST PORT <<< "$TOKEN", < .env
 	}
 	if local {
 		return
 	}
+	// A variable named for a secret among the words, sent to an address
+	// written in numbers or in the name of a host looked up.
+	secret, public := false, dnsTools[name]
+	for _, x := range fs {
+		secret = secret || x.taint&tSecret != 0
+		public = public || publicAddress(x.s)
+	}
+	if secret && public {
+		r.hit(secretKind)
+	}
 	for i, x := range fs {
+		if at := strings.Contains(x.s, "@"); httpClients[name] && (at || i > 0 && uploadFlags[args[i-1]] || uploadFlags[x.s[:max(strings.IndexByte(x.s, '='), 0)]]) {
+			for _, c := range fileForms(x) {
+				if (at && c.s != x.s || !at) && secretsFile(c.s) {
+					r.hit(secretKind) // curl -d @.env, -F f=@.env, -T ~/.bash_history
+					return
+				}
+			}
+		}
 		switch {
 		case x.taint&tEnv != 0:
 			r.hit(envKind)
@@ -2927,6 +3030,9 @@ func (r *shEval) reads(name string, a *argvRun, j int, out *stream) {
 	for i, x := range fs {
 		if strings.HasPrefix(x.s, "/proc/") && strings.HasSuffix(x.s, "/environ") && !textCommands[name] {
 			out.taint |= tEnv
+		}
+		if secretsFile(x.s) && !textCommands[name] {
+			out.taint |= tSecret
 		}
 		if x.proc != nil {
 			out.taint |= x.proc.taint
