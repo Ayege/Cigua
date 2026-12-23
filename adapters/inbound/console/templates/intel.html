@@ -1,4 +1,4 @@
-{{define "lead"}}<p class="lead">Advisories for AI packages and MCP servers from OSV, including OpenSSF malicious packages, matched against your inventory. Packages your agents install at run time are checked by the guard against the same cache.</p>{{end}}
+{{define "lead"}}<p class="lead">Does a known advisory affect anything you run? Advisories for AI packages and MCP servers from OSV, including OpenSSF malicious packages, are matched against your inventory. Packages your agents install at run time are checked by the guard against the same cache.</p>{{end}}
 {{define "content"}}{{$v := .Body}}
 {{if not $v.Configured}}{{template "setup" (list "Sync threat intel" "Advisories are cached locally by cigua intel sync. The console reads the same cache; in a cluster, mount it and pass --intel." "cigua intel sync && cigua ui --intel DIR")}}
 {{else}}

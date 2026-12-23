@@ -228,7 +228,7 @@ after you approved it. The **After untrusted content** and **Off plan**
 cards count calls from sessions that had read untrusted input or left
 their declared plan, the signs of a hijacked agent
 ([Secure an agent](04-secure-an-agent.md) shows both). Select a row to open
-those calls in the decision log, with the control that decided each one.
+those calls in Activity, with the control that decided each one.
 
 ## 9. Check detector coverage and routes
 
@@ -236,25 +236,25 @@ Open **Coverage**. Every detection id is rated as `cigua coverage` and the
 operator rate it (`app.ComputeCoverage`): on the detectors that run (the
 built-in rules, the reference scanners and the plugins file you pass with
 `--plugins`), the Bench scorecard for the version that runs, and the controls
-your policies make deterministic, against the quality target of its category
+your policies enforce by rule, against the quality target of its category
 in `catalog/targets.yaml` (for prompt injection, F1 ≥ 90% and
 false-positive rate ≤ 1%): **meets target**, **below target**, **not measured**
-or **deterministic**. A scorecard of a detector nothing runs, of another
+or **rule-based**. A scorecard of a detector nothing runs, of another
 version than the one that runs, or of a plugin the console has not asked
 (it does not probe; `cigua coverage --probe` does) does not make an id
 covered; the id's page says why.
 
-![Coverage page: 10 meet target, 6 deterministic, 2 below target, 52 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
+![Coverage page: 10 meet target, 6 rule-based, 2 below target, 52 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
 
 Filter by **Status: not measured** and **Severity: high** to find the gaps
 that matter most. Open an id to see its OWASP and MITRE ATLAS mappings, the
-scorecards that measure it, the framework controls it serves and the profile
+scorecards that measure it, the compliance controls it gives evidence for and the profile
 rules that use it. A green status always has a scorecard behind it.
 
 Then open **Routes**. Each GatewayPolicy is a route the guard inspects. The
 example `chat` route runs the `default` profile over chat, MCP and A2A
-traffic: `3 meet · 6 deterministic · 2 below · 21 not measured`. Its
-**Risks** column starts with `medium MCP without OAuth (mcpAuth)`: the
+traffic: `3 meet · 6 rule-based · 2 below · 21 not measured`. Its
+**Risks** column starts with `Medium MCP without OAuth (mcpAuth)`: the
 route carries MCP traffic without requiring OAuth. Two low risks of the
 `default` profile follow: session assessment is off, and media no extractor
 can read passes with a flag. Open the route to see the field and the
@@ -269,21 +269,21 @@ Open **Supply chain**. It shows what enters your AI systems: the models, MCP
 servers, skills and prompts found in the inventoried repository, and
 whether each is pinned by a digest.
 
-![Supply chain page: 8 AI artifacts with 6 without a digest, 0 malicious packages (needs threat intel), 0 revoked skills, 0 admission policies; a table lists AGENTS.md, four MCP servers from .mcp.json, a model, a prompt and a skill](../assets/guides/07-supply-chain.png)
+![Supply chain page: 8 AI artifacts with 6 without a digest, malicious packages and revoked skills not measured (threat intel and the trust store are not connected), 0 admission policies; a table lists AGENTS.md, four MCP servers from .mcp.json, a model, a prompt and a skill](../assets/guides/07-supply-chain.png)
 
 | Section | What to do here |
 |---|---|
 | AI artifacts | 6 of 8 have no digest, so nothing proves they are the files you reviewed. Pin MCP server versions and sign models |
 | Malicious packages | Needs threat intel. Run `cigua intel sync` and pass `--intel` ([Keep threat intel current](09-keep-threat-intel-current.md)) |
-| Admission policies | No ScanPolicy yet: in a cluster, images and models are admitted without a signature check. Write one and render it with `cigua admission render`. With policies, the table shows whether each is enforced (its Ready condition), not only the mode in its spec: `not enforced` with a reason such as `KyvernoNotInstalled` means nothing blocks yet, `audit` means Kyverno reports images that fail and admits them; policies read from files show `not checked` |
+| Admission policies | No admission policy (ScanPolicy) yet: in a cluster, images and models are admitted without a signature check. Write one and render it with `cigua admission render`. With policies, the table shows whether each is enforced (its Ready condition), not only the mode in its spec: `not enforced` with a reason such as `KyvernoNotInstalled` means nothing blocks yet, `audit` means Kyverno reports images that fail and admits them; policies read from files show `not checked` |
 | Skill and MCP server trust | Empty until you run `cigua skill evaluate` |
 
 ## 11. Review agents
 
 Open **Agents**. The `support-agents` card shows which identities the policy
-covers and its rule counts: `3 allow · 1 approval · 1 deny`, with
-`default: block` for any tool not listed. Its risks line reads
-`low 1 setting weakens it`. Open the card: the `refund` tool needs approval
+covers and its rule counts: `3 allow · 1 need approval · 1 deny`, with
+`default action: block` for any tool not listed. Its risks line reads
+`Low 1 setting weakens it`. Open the card: the `refund` tool needs approval
 but has no `toolClasses` entry, so the console approved it in step 7
 without a confirm page. The page also shows the rules, a Protection card
 (flow control `approve`, session source, containment, tool classes), the
@@ -319,7 +319,7 @@ signed checkpoint at entry 2 (32704c30e76...)
 ```
 
 Reload the page after 15 seconds (the console caches data for that long).
-**Signed up to** is now `2` and **Not yet signed** is `0`:
+**Signed up to entry** is now `2` and **Not yet signed** is `0`:
 
 ![Audit log page: chain verified with 2 entries, signed up to entry 2, 0 not yet signed; entry 2 is oncall's approval.approve with the reason from the console](../assets/guides/07-audit.png)
 

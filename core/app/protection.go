@@ -103,7 +103,7 @@ func ReviewAgentPolicy(p domain.AgentPolicy) []ProtectionRisk {
 	if p.SessionSource == domain.SessionSourceClient {
 		add("spec.sessionSource", domain.SeverityMedium,
 			"the client's own session id counts (sessionSource: client): a hijacked agent can pick its session, "+
-				"and approvals, plans and session-bound grants follow that id (ADR-0044)",
+				"and approvals, plans and session-bound grants follow that id",
 			"use verified (the default): a session claim signed with spec.sessionKeys, the gateway's session or the Scan API key's task")
 	}
 	for _, r := range p.AllowedPeers {
@@ -156,7 +156,7 @@ func ReviewProfile(p domain.Profile) []ProtectionRisk {
 	}
 	if p.Streaming.Windowed() {
 		add("spec.streaming.mode", domain.SeverityMedium,
-			"streamed replies are released in windows: text released before a late detection has already reached the client (ADR-0031)",
+			"streamed replies are released in windows: text released before a late detection has already reached the client",
 			"use mode buffered (the default) unless the route accepts this")
 	}
 	if p.Multimodal.UnresolvedAction(domain.DirectionPrompt) == domain.ActionFlag {
@@ -166,7 +166,7 @@ func ReviewProfile(p domain.Profile) []ProtectionRisk {
 	}
 	if !p.Session.Enabled {
 		add("spec.session.enabled", domain.SeverityLow,
-			"attacks across turns are not assessed: crescendo escalation, probing after blocks, slow exfiltration (ADR-0036)",
+			"attacks across turns are not assessed: crescendo escalation, probing after blocks, slow exfiltration",
 			"set spec.session.enabled: true")
 	}
 	return sortRisks(out)

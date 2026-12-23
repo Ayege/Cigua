@@ -1,4 +1,4 @@
-{{define "lead"}}<p class="lead">This tool is classed <strong>privileged</strong> by its AgentPolicy (money, identity, deletion or code execution). Nothing has been approved yet. Check the call, then approve it or go back.</p>{{end}}
+{{define "lead"}}<p class="lead">This tool is classed <strong>privileged</strong> by its agent policy (money, identity, deletion or code execution). Nothing has been approved yet. Check the call, then approve it or go back.</p>{{end}}
 {{define "content"}}{{$c := .Body}}{{$a := $c.Approval}}
 <article class="card approval{{if urgent $a.ExpiresAt}} urgent{{end}}" aria-labelledby="ap-h">
   <div class="ah"><h2 id="ap-h"><span class="pill">{{$a.Server}}</span> {{$a.Tool}} <span class="pill warnc">privileged</span></h2><div class="small">{{if urgent $a.ExpiresAt}}<span class="pill warnc">expires {{template "until" $a.ExpiresAt}}</span>{{else}}<span class="muted">expires {{template "until" $a.ExpiresAt}}</span>{{end}}</div></div>

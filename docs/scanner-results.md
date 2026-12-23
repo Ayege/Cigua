@@ -88,6 +88,71 @@ fickling 0.1.13 and ModelAudit 0.3.3, added for comparison: fickling's
 command line reads one raw pickle and answers an error on a zip, ModelAudit
 flags 59.5% of the files.
 
+After that report B685 was fixed: the call `restore_type_tag(value, "List[str]")`
+that `torch.jit.save` writes for every typed list and dict is accepted in the
+`data.pkl`, `constants.pkl` and `traced_inputs.pkl` of a TorchScript archive,
+on a list or dict the pickle built, when its text parses in a strict grammar of
+types; any other text, and the call anywhere else, is reported as before. The 16
+archives of the fourth round, fetched again by their hashes, are flagged by the
+scanner of that round and by none now (12 of the 16 carried the call in
+`traced_inputs.pkl`, the inputs a traced module was saved with, which the row
+had not named). That is measured on new files in a fifth round, whose rules are
+written before any file is fetched ([ROUND-5.md](../hack/eval/model-files/ROUND-5.md)).
+
+B686 replaced the rule that let every capitalised `sklearn.` name pass, and the one
+hand-written Keras 3 name, with a list made from releases: `hack/safelist/generate.py`
+installs scikit-learn 1.3.2 to 1.10.0 (8 releases) and Keras 3.5.0 to 3.16.0 (6) one at
+a time, lists the classes of their modules with `inspect` (it never loads a model),
+reads the source of each in every release that defines it (as text: nothing is imported
+or run) and writes 771 names, each by the exact module and qualified name a pickle gives
+it, into `plugins/pickle-scanner/scanner.py` with the versions, a hash of the names and
+the hash of the records it read. Classes only, no package prefix, no function. A class
+whose constructor takes a function, code or an import path (`FunctionTransformer`,
+`TransformedTargetRegressor`, the scorers, `LambdaCallback`, `ImageDataGenerator`) is left out and reported,
+as is every name no pinned release defines.
+
+A load can make a listed class act: a REDUCE runs its constructor, a BUILD its
+`__setstate__`. So the generator reads each method a load runs (the constructor, Cython's
+`__cinit__`, `__setstate__`, `__setattr__`, `__getattr__`, `__setitem__`, `__del__` and
+the rest) with what it reaches in the package, across modules, and leaves the class out
+when that opens a file, lists a directory, starts a thread or a process, opens a socket,
+imports by name or changes what is global. That took out the Keras TensorBoard writer
+(which empties the file it is given), `DirectoryIterator`, `OrbaxCheckpoint`, the Keras
+metrics (their `dtype` reaches Keras's deserializer, which imports by name),
+scikit-learn's callback `Channel` (a socket listener and a thread) and `ScoringMonitor`
+(whose `__setstate__` makes one), and `parallel_backend` (its base is joblib's). A class
+that cannot be read in every pinned release is out too. scikit-learn 1.3.2 and 1.4.2 ship
+their Cython types compiled, with no `.pyx`, so the generator reads those modules from the
+release's sdist, pinned by PyPI's SHA-256, after checking that every `.py` of the wheel is
+the same in it; it is unpacked as text, never built. `Tree`, `KDTree`, `BallTree`, the
+distance metrics, the criteria, the SGD losses and the selectors were read that way and
+pass. Read with stubs, the pickles of every estimator of the 8 releases name no class or
+function that the scanner reports, except those that take a function. The records (names
+only, 425 KB) are in `hack/safelist/records/`, and `generate.py check` makes the blocks
+again from them. The two Keras 2 metric names that a
+tf.keras `callbacks.bin` keeps (`tensorflow.python.keras.metrics.CategoricalAccuracy` and
+`Mean`) stay written by hand: Keras 2 is not pinned.
+
+The 8 files of the fourth round with names missing from the safe list (5 joblib, 3
+Keras) were flagged by the scanner of that round and by none with the first list of 834
+names; with the TorchScript archives, 24 flagged files were not. The names that the
+backlog row gives for them (`_CalibratedClassifier`, `_RemainderColsList`, the meson
+`_loss` types, `Tokenizer`) are still on the list; the files themselves are not kept, so
+they were not scored again with this one.
+
+B689 closed that for the functions of the same releases: round-tripping the estimators
+of the 8 scikit-learn releases (default and fitted, pipelines, neighbours, trees,
+selectors, k-means, splines; 2,000 pickles per release, read back with stubs, nothing
+run) found nine functions that estimators only keep as a value and three `newObj`
+helpers that the trees and metrics call with their own class. Each was read in the
+library's source. A second generated list holds them, with the releases and a hash.
+A call of a kept function, one handed to a call, or `newObj` with anything but one
+class of the safe list is still reported. The seven feature selectors (`SelectKBest`
+and the rest) are allowed `score_func`: their `__init__` only stores it, and the function
+the state names is judged by its own name, so a `SelectKBest(f_classif)` pipeline whose
+`score_func` is `os.system`, or an object the pickle builds, is reported. `FunctionTransformer`,
+`TransformedTargetRegressor` and the scorers stay reported, as does scipy's `BSpline`.
+
 Hugging Face scans public files itself. Where its answer is about the bytes
 that were scored, it catches 35 of the 38 malicious repositories it can be
 compared on (Cigua 36, modelscan 37, picklescan 28), and flags 8 of 799 safe

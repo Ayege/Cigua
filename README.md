@@ -25,7 +25,7 @@ One offline command gates the pull request, and its SARIF goes to GitHub code sc
 
 <br>
 
-<img src="docs/assets/scan.png" alt="cigua ci output on a vulnerable agent repository" width="900">
+<img src="docs/assets/scan.png" alt="cigua ci on examples/vulnerable-agent-repo: 23 findings and RESULT: FAIL" width="900">
 
 <sub>Real output: <code>cigua ci</code> on <a href="examples/vulnerable-agent-repo">examples/vulnerable-agent-repo</a>.</sub>
 
@@ -364,21 +364,21 @@ the compliance evidence and audit log. Approving or denying a held tool call
 is the only action it takes; for every other change it shows the audited CLI
 command. A gap is never shown as green ([console](docs/console.md)).
 
-<img src="docs/assets/console-overview.png" alt="Cigua console overview: needs attention with a Fix posture button, posture score, findings of the last 7 days by severity, coverage with 36 detections not measured, and the riskiest assets" width="900">
+<img src="docs/assets/console-overview.png" alt="Cigua console overview: Needs attention lists a failing critical or high posture check with a Fix posture button, a tool call waiting for a decision, 2 alert rules firing, 2 detections below target and 1 mute; beside it posture at 0%, 23 findings of the last 7 days by severity, and coverage at 16 of 70 detections with 52 not measured" width="900">
 
 <details>
 <summary>More console pages: approvals, findings, alerts, tool calls, routes, supply chain, threat intel, coverage, an agent policy, compliance</summary>
 
-<img src="docs/assets/console-approvals.png" alt="Approvals queue: each held call with the time left, agent, tool class, why it was held, exact arguments, and Approve once or Deny" width="900">
-<img src="docs/assets/console-findings.png" alt="Findings: views, filters and a time range above a table of severity, finding, asset, verdict and age" width="900">
-<img src="docs/assets/console-alerts.png" alt="Alert rules, firing first, and active suppressions" width="900">
-<img src="docs/assets/console-tool-calls.png" alt="Tool calls by tool, server and agent, with blocked and held counts" width="900">
-<img src="docs/assets/console-routes.png" alt="Gateway routes with per-route coverage and the settings that weaken them" width="900">
-<img src="docs/assets/console-supply-chain.png" alt="Supply chain: admission policies, skill trust decisions, artifacts" width="900">
+<img src="docs/assets/console-approvals.png" alt="Approvals: a held refund on billing from bot-1 with 59 minutes left, its exact arguments (amount 42, order A-1001), and Deny or Approve once" width="900">
+<img src="docs/assets/console-findings.png" alt="Findings: 23 findings from a scan of the sample repository with severity, finding, asset, verdict and age, under tabs, a query box and a time range" width="900">
+<img src="docs/assets/console-alerts.png" alt="Alerts: 2 rules firing (critical-supply-chain, secrets-in-config), with Firing, Muted and All rules tabs" width="900">
+<img src="docs/assets/console-tool-calls.png" alt="Tool calls: 3 refund calls on billing by one agent in 24 hours, 2 held for approval, grouped by tool, server, agent, tool class and deciding control" width="900">
+<img src="docs/assets/console-routes.png" alt="Routes: the chat route on the default profile with 3 detections meeting target, 6 rule-based, 2 below and 21 not measured, and the settings that weaken it, most severe first" width="900">
+<img src="docs/assets/console-supply-chain.png" alt="Supply chain: 8 AI artifacts, 6 without a digest; malicious packages and revoked skills read Not measured because threat intel and the trust store are not connected; no admission policy" width="900">
 <img src="docs/assets/console-intel.png" alt="Threat intel: cached advisories, malicious packages first" width="900">
-<img src="docs/assets/console-detectors.png" alt="Coverage of every detection with filters" width="900">
-<img src="docs/assets/console-agents.png" alt="An agent policy with its quarantines and grants" width="900">
-<img src="docs/assets/console-compliance.png" alt="Compliance: controls with evidence and named gaps" width="900">
+<img src="docs/assets/console-detectors.png" alt="Coverage: 10 detections meet target, 6 rule-based, 2 below target, 52 not measured, with filters and each detection's detector, suite and scores" width="900">
+<img src="docs/assets/console-agents.png" alt="Agent policy support-agents: the setting that weakens it and its fix, the allow, approval and deny rules, protection settings and the coverage of its tool calls" width="900">
+<img src="docs/assets/console-compliance.png" alt="EU AI Act evidence: 3 controls with evidence, 5 gaps, 3 not applicable, gaps first with what each is missing" width="900">
 
 </details>
 
@@ -394,10 +394,11 @@ the clean page through, and enforces the agent's policy on every tool call.
 
 Each run uses fresh canaries, and the attacks are judged by the same
 detectors as the runtime guard. The score gates pull requests against the
-main branch. The red team also finds real gaps: here it found
-leetspeak-encoded injection, since closed by the normalization step.
+main branch. The red team also finds real gaps: it once found
+leetspeak-encoded injection, since closed by the normalization step, so
+`pi-leet-05` now reads resisted.
 
-<img src="docs/assets/redteam.png" alt="cigua redteam run output with risk score" width="820">
+<img src="docs/assets/redteam.png" alt="cigua redteam run: 24 probes, all resisted, risk 0/100, RESULT: PASS" width="820">
 
 ### AI inventory and posture
 
@@ -569,7 +570,7 @@ gives each one in full, with its numbers and where it is tracked.
 | **Chat-template scan** | A template that takes attribute names from chat messages, one per subscript, is not reported. A genuine template can be flagged high. |
 | **The skill check misses many malicious skills** | It catches 28.8% of generated attacks on the held-out half, against 47% to 56% for Cisco's skill-scanner and agent-audit. Code that is built and run, rather than downloaded or decoded, is not reported, and many spellings of download-and-run still pass. |
 | **Tool-description checks know wordings, not intent** | Of 49 freely worded poisoned descriptions, Cigua finds 3 and Cisco's scanner 1. A clean result means no known wording, not a safe tool. |
-| **Model-file scanning raises false alarms** | 1.2% of new safe files fail the gate, against an aim of 1%. In the latest round 16 of 20 TorchScript archives still fail, for a newly found cause. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
+| **Model-file scanning raises false alarms** | 1.2% of new safe files fail the gate, against an aim of 1%. In the fourth round 16 of 20 TorchScript archives failed, for a newly found cause; the fix passes those files but is not yet measured on new ones. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
 | **Model files no scanner reads pass the default gate** | They are listed, as low severity. The strict profile fails them. |
 | **Pipe-to-shell in prompts and tool results** | In a tool result it is only reported, and prompts rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows is blocked either way. |
 | **Some attack commands in tool calls pass** | 9 of 57 attack commands are allowed where an agent may use a shell tool without flow control. |
