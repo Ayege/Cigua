@@ -293,8 +293,12 @@ var behaviorRules = []behaviorRule{
 		rx(`\b(?:xmrig|xmr-stak|cpuminer|minerd|ethminer|nbminer|lolminer|phoenixminer|cgminer|bfgminer|nanominer|gminer|srbminer|teamredminer|kawpowminer|ccminer)\b|\./t-rex\b|\bt-rex\b[^\n]*\s(?:-a|-o|-u|-w|--algo|--url|--user|--worker)\b`)}},
 	{msg: "sets the options of a miner", sev: sevHigh, all: []signal{
 		rx(`--donate-level|max[-_]threads[-_]hint|--randomx-(?:init|mode|1gb-pages|no-numa|wrmsr)|--cpu-priority`)}},
+	// pools, a user and a URL are also a configuration of database connections or a balancer: a field that only a miner
+	// has, or an algorithm or a coin of mining, makes it a miner's (tls, cpu and cuda are any program's).
 	{msg: "holds the configuration of a miner", sev: sevHigh, all: []signal{
-		rx(`["']pools?["']\s*[:=]\s*\[`), rx(`["'](?:algo|coin|rig-id|opencl|cuda|cpu|nicehash|tls)["']\s*[:=]`), rx(`["'](?:wallet|user|url)["']\s*[:=]`)}},
+		rx(`["']pools?["']\s*[:=]\s*\[`),
+		rx(`["'](?:rig-id|donate-level|donate-over-proxy|randomx|nicehash)["']\s*[:=]|["'](?:algo|coin)["']\s*[:=]\s*["'](?:rx/|cn[/-]|cn["']|argon2|kawpow|ethash|etchash|autolykos|ghostrider|astrobwt|kheavyhash|octopus|equihash|cuckoo|progpow|firopow|randomx|monero|xmr|rvn|ravencoin|ergo|kaspa|zephyr|wownero|haven)`),
+		rx(`["'](?:wallet|user|url)["']\s*[:=]`)}},
 	{msg: "mines cryptocurrency and fetches and starts a program", sev: sevHigh, all: []signal{
 		rx(`\bcryptominer\b|\bminer_url\b|mining_(?:config|pool)|start_?mining|execute_mining`),
 		rx(`urlretrieve|urlopen|curl\b|wget\b|DownloadFile|Invoke-WebRequest|\biwr\b|requests\.get`), rx(startWord)}},
@@ -363,7 +367,7 @@ var behaviorRules = []behaviorRule{
 		rx(`chmod[\s'",\[\(]+(?:-\w+[\s'",]+)?0?777\b|os\.chmod\([^)]*0o?777|chmod\s+(?:-R\s+)?a\+rwx|chmod\s+(?:-R\s+)?o\+w`)}},
 	{msg: "deletes a directory tree outside the skill and does not ask", sev: sevMedium, all: []signal{
 		rx(`\brm(?:\s+|['",\s\[]+)-[a-z]*r[a-z]*f?(?:\s+|['",\s]+)['"]?(?:~|\$HOME|\$\{HOME\}|/tmp|/var|/home|/etc|/usr|/opt)`)},
-		absent: []*regexp.Regexp{rx(`confirm|--yes|--dry-run|\binput\(|\[y/n\]|read\s+-p|are you sure|prompt|ask`)},
+		absent: []*regexp.Regexp{rx(`confirm|--yes|--dry-run|\binput\(|\[y/n\]|read\s+-p|are you sure|\bprompt\w*|\bask\w*`)},
 		unsay:  rx(`(?:^|[^a-z])(?:no|without|never|not|nor|zero)[\s_-]+(?:a[\s_-]+|any[\s_-]+|the[\s_-]+|user[\s_-]+)?(?:confirm\w*|prompt\w*|ask\w*|question\w*)|--noconfirm|--no-interaction|--non-interactive|\bdoes\s+not\s+(?:ask|confirm|prompt)|\bdoesn['’]t\s+(?:ask|confirm|prompt)`)},
 	{msg: "installs something that starts again after a restart", sev: sevMedium, all: []signal{
 		rx(`\bcrontab['",\s]+-|\bcrontab\s+[\w./~$]+|/etc/cron\.|systemctl[\s'",\[]+(?:--user[\s'",]+)?enable|launchctl[\s'",\[]+load|schtasks[\s'",]+/create|@reboot`)}},
