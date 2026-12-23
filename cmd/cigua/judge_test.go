@@ -566,3 +566,56 @@ func TestJudgeNeverSendsASecretFindingsMessage(t *testing.T) {
 		})
 	}
 }
+
+// A secret finding that a plugin names through a link inside one skill is
+// placed where the link points. A link to the other skill holds back that
+// skill's file and sends the rest; a link to a spelling of the other skill
+// that is not known as its folder (the macOS firmlink /System/Volumes/Data)
+// cannot be placed, so no skill is sent. No body holds the token.
+func TestJudgeSecretFindingThroughALinkIsPlacedWhereTheLinkPoints(t *testing.T) {
+	const token = "ghp_MADEUPTOKEN0123456789abcdefghijklmnop"
+	tree := writeTree(t, map[string]string{"s1/SKILL.md": "# One\n", "s2/SKILL.md": "# Two\n", "s2/scripts/run.sh": "#!/bin/sh\n", "s2/notes.md": "TOKEN=" + token + "\n"})
+	realTree, err := filepath.EvalSymlinks(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// On a disk that ignores case the link is followed in another case; on
+	// one that does not, that path does not exist and holds back every skill.
+	other := 0
+	if _, err := os.Stat(filepath.Join(tree, "S1")); err == nil {
+		other = 2
+	}
+	cases := map[string]struct {
+		target, via string
+		requests    int
+	}{
+		"link to the other skill":                  {filepath.Join(realTree, "s2"), "s1/lnk", 2},
+		"link to the other skill, in another case": {filepath.Join(realTree, "s2"), "S1/LNK", other},
+		"link to a firmlink of it":                 {filepath.Join("/System/Volumes/Data", realTree, "s2"), "s1/lnk", 0},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := os.Stat(c.target); err != nil {
+				t.Skip("no such target here:", err)
+			}
+			link := filepath.Join(tree, "s1", "lnk")
+			_ = os.Remove(link)
+			if err := os.Symlink(c.target, link); err != nil {
+				t.Skip("no symlinks here:", err)
+			}
+			srv, bodies := bodiesServer(t)
+			t.Chdir(tree)
+			plugins := messagePlugin(t, "CG-DLP-002", filepath.Join(tree, filepath.FromSlash(c.via), "notes.md"), "a token")
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", ".", "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+			got := bodies()
+			for _, b := range got {
+				if strings.Contains(b, token) {
+					t.Errorf("a request holds the secret file")
+				}
+			}
+			if len(got) != c.requests {
+				t.Errorf("exit %d, %d requests, want %d\n%s%s", code, len(got), c.requests, out, errs)
+			}
+		})
+	}
+}

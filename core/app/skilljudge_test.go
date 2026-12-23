@@ -954,3 +954,90 @@ func TestJudgeCriticalFindingIsPlacedInAnyForm(t *testing.T) {
 		t.Errorf("%+v", judge.Calls)
 	}
 }
+
+// A location through a link that a skill lists is not a place of its own:
+// the file is where the link points. Its reading through the link never
+// outranks the reading with the link followed, so a secret behind a link to
+// another skill holds back that skill's file, and one behind a link whose
+// target is not known as any skill's folder (a firmlink or bind-mount
+// spelling) cannot be placed and holds back every skill.
+func TestJudgeReadingThroughALinkNeverOutranksTheLinkFollowed(t *testing.T) {
+	const (
+		file  = "s2's file"
+		whole = "all of s2"
+		every = "every skill"
+		s1All = "all of s1"
+	)
+	cases := []struct{ name, target, loc, want string }{
+		{"a name that only shares the link's prefix", "/System/Volumes/Data/proj/s2", "/proj/s1/lnkx/notes.md", s1All},
+		{"link to the other skill", "/proj/s2", "/proj/s1/lnk/notes.md", file},
+		{"link to the other skill, file not listed", "/proj/s2", "/proj/s1/lnk/gone.md", whole},
+		{"link to a firmlink spelling of the other skill", "/System/Volumes/Data/proj/s2", "/proj/s1/lnk/notes.md", every},
+		{"link to a bind mount of the other skill", "/mnt/bind/s2", "/proj/s1/lnk/notes.md", every},
+		{"link to the other skill, with a line suffix", "/proj/s2", "/proj/s1/lnk/notes.md:4", file},
+		{"link in another case, not followed on a disk that does not ignore case", "/proj/s2", "/proj/S1/LNK/notes.md", every},
+		{"the link itself", "/System/Volumes/Data/proj/s2", "/proj/s1/lnk", every},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s1 := domain.SkillRef{Name: "s1", Rel: "s1", Dir: "/proj/s1", Files: []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "lnk", Size: 10, Link: true}}}
+			s2 := domain.SkillRef{Name: "s2", Rel: "s2", Dir: "/proj/s2", Files: []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "notes.md", Size: 50}, {Path: "run.sh", Size: 50}}}
+			src := &fakes.SkillSource{List: []domain.SkillRef{s1, s2}, Files: map[string][]byte{}, Links: map[string]string{"/proj/s1/lnk": c.target},
+				Exists: map[string]bool{"/proj/s2/notes.md": true, c.target + "/notes.md": true}}
+			for _, s := range []domain.SkillRef{s1, s2} {
+				for _, f := range s.Files {
+					src.Files[s.Rel+"/"+f.Path] = []byte("content of " + f.Path)
+				}
+			}
+			judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+			j := &SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}
+			j.Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/proj", Cwd: "/"},
+				[]domain.Finding{ruleFinding("CG-DLP-002", domain.SeverityHigh, c.loc, "a token")}, []string{c.loc})
+			if c.want != s1All && slices.Contains(src.Reads, "s2/notes.md") {
+				t.Fatalf("the file behind the link was read: %v", src.Reads)
+			}
+			byRel := map[string]ports.JudgeRequest{}
+			for _, r := range judge.Calls {
+				byRel[r.Rel] = r
+			}
+			_, s1Sent := byRel["s1"]
+			r2, s2Sent := byRel["s2"]
+			switch c.want {
+			case file:
+				if !s1Sent || !s2Sent || len(r2.Files) != 2 {
+					t.Errorf("s1 sent %v, s2 sent %+v", s1Sent, r2)
+				}
+			case whole:
+				if !s1Sent || s2Sent {
+					t.Errorf("s1 sent %v, s2 sent %v", s1Sent, s2Sent)
+				}
+			case s1All:
+				if s1Sent || !s2Sent || len(r2.Files) != 3 {
+					t.Errorf("s1 sent %v, s2 sent %+v", s1Sent, r2)
+				}
+			case every:
+				if s1Sent || s2Sent {
+					t.Errorf("s1 sent %v, s2 sent %v: the target is not known, so nothing is sent", s1Sent, s2Sent)
+				}
+			}
+		})
+	}
+	// A critical finding behind a link to the other skill skips that skill,
+	// not the one with the link; behind a link to a target not known, it
+	// still skips the skill with the link, and the other is sent.
+	for target, skipped := range map[string]string{"/proj/s2": "s2", "/System/Volumes/Data/proj/s2": "s1"} {
+		s1 := domain.SkillRef{Name: "s1", Rel: "s1", Dir: "/proj/s1", Files: []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "lnk", Size: 10, Link: true}}}
+		s2 := domain.SkillRef{Name: "s2", Rel: "s2", Dir: "/proj/s2", Files: []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "notes.md", Size: 50}}}
+		src := &fakes.SkillSource{List: []domain.SkillRef{s1, s2}, Files: map[string][]byte{"s1/SKILL.md": []byte("x"), "s2/SKILL.md": []byte("x"), "s2/notes.md": []byte("x")},
+			Links: map[string]string{"/proj/s1/lnk": target}}
+		judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+		j := &SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}
+		const loc = "/proj/s1/lnk/notes.md"
+		run := j.Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/proj", Cwd: "/"}, []domain.Finding{ruleFinding("CG-SC-006", domain.SeverityCritical, loc, "x")}, []string{loc})
+		for _, jd := range run.Judgments {
+			if (jd.Status == domain.JudgeSkipped) != (jd.Skill == skipped) {
+				t.Errorf("link to %s: %s is %s, want only %s skipped", target, jd.Skill, jd.Status, skipped)
+			}
+		}
+	}
+}

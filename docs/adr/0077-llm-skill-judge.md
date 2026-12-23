@@ -92,7 +92,13 @@ find.
    (`x.zip!/inner`), `~user/…`, a Windows drive path on another system, a
    place outside the scanned folder and a file of the scanned folder outside
    every skill. Where readings disagree, those that name a listed file or a
-   folder count first, then those inside a skill. The cost is that a secret
+   folder count first, then those inside a skill. A reading through a link
+   that a skill lists names a place that is never read, so it counts only
+   with those inside a skill and never outranks the reading with the link
+   followed; when only such a reading places a finding (the link points to a
+   spelling of the place that is not known, such as a macOS firmlink
+   `/System/Volumes/Data/…` or a bind mount), the finding is not placed and
+   holds back every skill. The cost is that a secret
    in a file outside the skills (a `.env` at the top of a repository) stops
    the judge for every skill of that scan; scan the skills' folder alone to
    have them rated.

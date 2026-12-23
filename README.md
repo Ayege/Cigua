@@ -387,10 +387,13 @@ critical is not sent. A rule's finding is matched to its file or skill by its
 place: both are made absolute (against the working directory, and against the
 scanned folder for a relative location), links are followed, `~`, backslashes,
 `file://` and a line suffix (`:12`, `:12:5`, `#L12`) are read, and names are
-compared in Unicode NFC and without regard to case. A secret finding that names
+compared in Unicode NFC and without regard to case. A location through a link
+inside a skill is placed where the link points, and where readings disagree,
+the one with the link followed wins. A secret finding that names
 no listed file holds back the whole skill it falls in, and one that cannot be
 placed in or above any skill (an empty location, a URL, an archive member, a
-file outside every skill) holds back every skill. A critical finding is placed
+file outside every skill, a link to a place not known as any skill's) holds
+back every skill. A critical finding is placed
 the same way, and one above the skills' folders skips every skill under it;
 one that cannot be placed skips nothing. A secret finding is told to the model
 by its detection, severity and file only: the scanner's message, which can

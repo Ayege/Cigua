@@ -29,7 +29,8 @@ const (
 	// hitFolder: the location is the skill's folder itself.
 	hitFolder
 	// hitListed: a file or folder under it that the listing names, or one
-	// under a folder or a link that the listing names and that is never read.
+	// under a folder or a link that the listing names and that is never read
+	// (through a link, it only counts as inside: see locate).
 	hitListed
 	// hitInside: somewhere under it that the listing does not name. That
 	// can be a file of the skill named in a form that is not known here, so
@@ -46,7 +47,8 @@ type hit struct {
 
 // spot is where a location is among the skills: the hits of its best reading.
 // A location that cannot be placed in or above any skill has none, and placed
-// is false.
+// is false; so is one that only a reading through a link that a skill lists
+// places, which keeps those hits.
 type spot struct {
 	hits   []hit
 	placed bool
@@ -72,10 +74,10 @@ type placer struct {
 }
 
 // listing is what a skill's listing names, by key: its files and the folders
-// that hold them, and the folders and links that are listed whole and never
-// read.
+// that hold them, the folders and links that are listed whole and never
+// read, and of those the links.
 type listing struct {
-	names, closed map[string]bool
+	names, closed, links map[string]bool
 	// paths are the listed files' paths as the listing writes them.
 	paths map[string]string
 }
@@ -112,7 +114,7 @@ func newPlacer(src ports.SkillSource, t ports.ScanTarget, skills []domain.SkillR
 		}
 		slices.Sort(keys)
 		p.dirs = append(p.dirs, slices.Compact(keys))
-		l := listing{names: map[string]bool{}, closed: map[string]bool{}, paths: map[string]string{}}
+		l := listing{names: map[string]bool{}, closed: map[string]bool{}, links: map[string]bool{}, paths: map[string]string{}}
 		for _, f := range s.Files {
 			name := strings.ToLower(src.Fold(f.Path))
 			l.paths[name] = f.Path
@@ -121,6 +123,9 @@ func newPlacer(src ports.SkillSource, t ports.ScanTarget, skills []domain.SkillR
 			}
 			if f.Folder || f.Link {
 				l.closed[name] = true
+			}
+			if f.Link {
+				l.links[name] = true
 			}
 		}
 		p.files = append(p.files, l)
@@ -211,10 +216,14 @@ func (p *placer) readings(loc string) []reading {
 // name a skill's folder, a folder above one or a listed file count first;
 // only when none does, those that fall somewhere inside a skill; and when
 // none of those either, the location cannot be placed. A reading with a cut
-// line suffix counts only when what is left exists or is listed.
+// line suffix counts only when what is left exists or is listed. A reading
+// through a link that a skill lists names a place that is never read: it
+// counts with those inside a skill, so it never outranks the reading with
+// the link followed, and when only such readings place the location, it is
+// not placed (the link points where no skill is known to be).
 func (p *placer) locate(loc string) spot {
 	var best []hit
-	bestClass := 3
+	bestClass, direct := 3, false
 	for _, r := range p.readings(loc) {
 		ks, exists := p.keys(r.abs)
 		for _, k := range ks {
@@ -230,15 +239,25 @@ func (p *placer) locate(loc string) spot {
 			if class == 3 || r.cut && !exists && class != 1 {
 				continue
 			}
+			linked := p.throughLink(hs)
+			if linked {
+				class = 2
+			}
 			switch {
 			case class < bestClass:
-				best, bestClass = hs, class
+				best, bestClass, direct = hs, class, !linked
 			case class == bestClass:
-				best = append(best, hs...)
+				best, direct = append(best, hs...), direct || !linked
 			}
 		}
 	}
-	return spot{hits: best, placed: bestClass < 3}
+	return spot{hits: best, placed: bestClass < 3 && direct}
+}
+
+// throughLink says whether hs place a key at a link that its skill lists or
+// under one.
+func (p *placer) throughLink(hs []hit) bool {
+	return slices.ContainsFunc(hs, func(h hit) bool { return h.kind == hitListed && under(p.files[h.skill].links, h.rel) })
 }
 
 // hits are the skills that the key k names: those whose folder it is or is
@@ -279,12 +298,14 @@ func (p *placer) hits(k string) []hit {
 // listed says whether rel names a listed file of skill i, a folder of listed
 // files, or a place under a listed folder or link, which is never read.
 func (p *placer) listed(i int, rel string) bool {
-	l := p.files[i]
-	if l.names[rel] {
-		return true
-	}
-	for n := path.Dir(rel); n != "." && n != "/" && n != ""; n = path.Dir(n) {
-		if l.closed[n] {
+	return p.files[i].names[rel] || under(p.files[i].closed, rel)
+}
+
+// under says whether rel, a key under a skill's folder, is in set or lies
+// under a folder that is.
+func under(set map[string]bool, rel string) bool {
+	for n := rel; n != "." && n != "/" && n != ""; n = path.Dir(n) {
+		if set[n] {
 			return true
 		}
 	}
