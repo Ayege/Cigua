@@ -528,12 +528,15 @@ func (r *toolReader) pipeline(pipe []cmdStage) {
 	source, kind := -1, ""
 	finder := false // an earlier stage looks up the process of a security tool
 	shell := -1     // the last stage that is a shell reading its input
+	literal := true // every stage before this one prints only literal text
 	for k, st := range pipe {
 		if k > 0 && r.readsStdin(st) {
 			shell = k
 		}
 	}
 	for k, st := range pipe {
+		before := literal
+		literal = literal && r.literalText(st)
 		if strings.HasPrefix(r.words[st.first], "#") {
 			continue
 		}
@@ -550,7 +553,7 @@ func (r *toolReader) pipeline(pipe []cmdStage) {
 			r.hit(envKind, st.first, st.end-1)
 		}
 		r.stage(st, head, k < shell)
-		if k > 0 && r.sendsToRemoteSocket(st, head) && !r.literalText(pipe[:k]) {
+		if k > 0 && r.sendsToRemoteSocket(st, head) && !before {
 			r.hit("data piped to a remote socket", st.first, st.end-1)
 		}
 		r.fetchedFile(st, head)
@@ -567,19 +570,15 @@ func (r *toolReader) pipeline(pipe []cmdStage) {
 	}
 }
 
-// literalText reports stages that only print text written in the command
+// literalText reports a stage that only prints text written in the command
 // (`echo PING`, `printf 'HEAD / HTTP/1.0\r\n\r\n'`): no variable, no
-// substitution and so nothing of this machine's.
-func (r *toolReader) literalText(stages []cmdStage) bool {
-	for _, st := range stages {
-		if h := r.headName(st); h != "echo" && h != "printf" {
-			return false
-		}
-		if strings.ContainsAny(r.l[r.toks[st.first][0]:r.toks[st.end-1][1]], "$`") {
-			return false
-		}
+// substitution and so nothing of this machine's. pipeline keeps it as a
+// running flag, so each stage is read once.
+func (r *toolReader) literalText(st cmdStage) bool {
+	if h := r.headName(st); h != "echo" && h != "printf" {
+		return false
 	}
-	return true
+	return !strings.ContainsAny(r.l[r.toks[st.first][0]:r.toks[st.end-1][1]], "$`")
 }
 
 const (
