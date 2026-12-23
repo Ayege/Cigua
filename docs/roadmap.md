@@ -28,6 +28,13 @@ Order: engine first, then shift-left, then cluster.
 | 21 | **Privacy and model protection**: reversible pseudonymization (`TOKENIZE`), residency routing, encrypted weights, fingerprinting, output provenance | PII reaches the provider tokenized; cross-residency route denied | Proposed |
 | 22 | **Fleet control plane**: hub/spoke, GitOps distribution, tenancy + OIDC RBAC, policy simulator, console fleet view | Two clusters to one hub; simulated profile rolled out by GitOps; tenant isolation | Proposed |
 
+**Planned (Phases 7 and 20, inventory focus): asset labels, groups and scoped compliance**, proposed in [ADR-0080](adr/0080-asset-labels-groups-and-scoped-compliance.md) and not yet decided. Since 2026-12-22 the operator keeps the labels people add to an `AIAsset` (B693). Phase 1 shows labels and adds `--selector` to `cigua inventory` and the console's inventory page. Later phases add:
+
+- `AssetLabels` and `AssetGroup` documents, the same files on the CLI and as CRDs, with protected keys;
+- classification rules in Rego;
+- asset search in the ADR-0028 grammar;
+- custom frameworks as OSCAL catalogs and profiles, bound to groups by `ComplianceScope`, with reports per group.
+
 Phases 15–22 (beyond parity: complete AI protection) are in the [expansion plan](expansion-plan.md), which also pulls two bypass fixes (Content-Encoding, response exfiltration channels) into Phase 10 and proposes running 15, 17 and 20 before the v1.0 GA in Phase 14.
 
 ## Open items
@@ -35,6 +42,12 @@ Phases 15–22 (beyond parity: complete AI protection) are in the [expansion pla
 Open defects, each with a severity and a next step, are in the [backlog](backlog.md), and features not yet in a phase are in the [feature backlog](#feature-backlog); the decisions they wait on are under [Decisions](backlog.md#decisions-decided-2026-12-07).
 
 The maturity plan (Phases 9–14), the completion plan (items M*n*, G*n* and L*n*), the production-readiness tracker (PR-*n*) and the testing guide were removed on 2026-12-07: their status lines had gone stale, and their open items moved to the backlog. Code comments, ADRs and CHANGELOG entries that cite them by section refer to the versions in git history (commit `e58aa83`).
+
+## Evaluations in preparation
+
+| Evaluation | Goal | Status |
+|---|---|---|
+| Runtime-guard suite ([map](../hack/eval/guard-suite/COVERAGE.md), [protocol](../hack/eval/guard-suite/PROTOCOL.md)) | Cigua's runtime guard beside LLM Guard, NeMo Guardrails and LlamaFirewall on 32 scenarios in four groups (input, output, retrieval, false alarms), each tool at its documented defaults, on public datasets, with a held-out half kept sealed and scored once after the fixes; buried-injections and the Bastion Soft metrics as outside checks of the prompt-injection part | **Phase 1 done** (2026-12-22): coverage map and protocol written before any data was fetched, and revised after two audits. Phase 2 (cases, adapters, round 0) waits on the maintainer's decisions in the protocol (gated Prompt Guard 2, a local model for LLM rails, LMSYS and other gated sets, about 25 GB of disk) |
 
 ## LLM skill judge (opt-in)
 

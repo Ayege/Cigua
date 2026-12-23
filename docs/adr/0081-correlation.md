@@ -43,13 +43,14 @@ whose MCP server holds secrets. And nothing groups the many records of one
 attack into one incident.
 
 **The asset-labels design hands work to this one.** That design is
-`docs/adr/0080-asset-labels-groups-and-scoped-compliance.md` on branch
-`backlog/asset-labels` (Proposed, not on this branch). It owns labels,
+[ADR-0080](0080-asset-labels-groups-and-scoped-compliance.md) (Proposed, its
+decisions still open). It owns labels,
 groups, classification, scoped compliance and the query languages:
 
 - Kubernetes selectors for scope;
 - the ADR-0028 grammar for search and time windows;
-- Rego for conditions and reachability.
+- Rego for conditions. Reachability is computed in Go until the OPA pin holds
+  the fix for OPA issue #9702 (ADR-0080 §8, §3.2 below).
 
 It leaves three things to this design: the entity graph, correlation rules
 and incidents, and the bound on path search. This ADR uses those languages
@@ -308,7 +309,7 @@ already has every field below, so no version change is needed.
 | `finding_info_list[0].attack_graph` | The path or chain as an OCSF Graph object (`nodes`, `edges`, `is_directed`) |
 | `severity_id` (required) | The **maximum** over members. It is never lower than any member's |
 | `priority_id` | From the explained score (§2.6); its factors go in `unmapped.cigua.priority` |
-| `impact_id` | From the asset's register risk tier or classification labels (asset-labels design), else unknown |
+| `impact_id` | From the asset's register risk tier or its classification labels (`class.cigua.dev/risk-hint=high`, asset-labels design, ADR-0080 §3), else unknown |
 | `status_id` (required) | New, In Progress, Resolved, Closed. Set by a person with an approver key, never closed automatically |
 | `verdict_id` | Set by a person (true positive, false positive, duplicate) |
 | `tickets` | From the ADR-0030 ticket key of the incident's alert |
@@ -341,7 +342,7 @@ model, no learned weight and no hidden input.
 | A privileged or egress tool call **allowed** (a blocked or held one adds nothing) | +15 |
 | A secret on the path, or personal data that passed (`CG-DLP-*`, `CG-EXF-*`) | +10 |
 | Trust revoked or an open finding on a skill or model the agent runs | +10 |
-| Asset register risk tier high, or a classification label of `restricted` | +10 |
+| Asset register risk tier high, or the classification label `class.cigua.dev/risk-hint=high` (ADR-0080 §3) | +10 |
 
 **Invariants:**
 
