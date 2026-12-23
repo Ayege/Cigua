@@ -160,9 +160,10 @@ type SkillSource interface {
 	Read(ctx context.Context, s domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error)
 	// Place names p, an absolute path or one that starts with "~/", the one
 	// way the disk does, so that two names of one file compare equal: "~"
-	// expanded to the home folder, links followed as far as the path exists,
-	// cleaned, with forward slashes, in Unicode NFC. It says whether p
-	// exists, and reads no file.
+	// expanded to the home folder, links followed as far as the path exists
+	// (a ".." after a link climbs from where the link points, as the system
+	// reads it), cleaned, with forward slashes, in Unicode NFC. It says
+	// whether the place so named exists, and reads no file.
 	Place(p string) (place string, exists bool)
 	// Fold is name, a path under a folder, in the form that Place gives
 	// (Unicode NFC), without looking at the disk.

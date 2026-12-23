@@ -57,7 +57,9 @@ find.
    judge, and the hold-back fails closed, see below; the finding itself is
    told to the judge by its detection, its severity and the file as the
    listing names it, with a fixed message, since a scanner's message can
-   quote the match), binaries,
+   quote the match), **files with a finding of a detection that is not in the
+   catalog** (held back the same way, as a possible secret, see below),
+   binaries,
    links and skipped folders (`.git`, `node_modules`, virtual environments) are
    named to the judge by name and size, with the reason, and not sent. A
    skill with anything left out counts as **judged in part**, in the report and
@@ -77,10 +79,13 @@ find.
    left exists or is a listed file; `~/` is the home folder; a relative
    location is read against the working directory and against the scanned
    folder (trivy names files relative to its target). The skill source
-   (`ports.SkillSource.Place`) follows the links of each reading as far as it
-   exists (`filepath.EvalSymlinks`, the cleaned path when it does not) and
-   gives it in Unicode NFC (`golang.org/x/text/unicode/norm`); the skills'
-   folders are placed the same way, from the scan's root and from the folder
+   (`ports.SkillSource.Place`) follows the links of each reading as the
+   system does (`filepath.EvalSymlinks`; when part of the path is missing,
+   element by element as far as it exists, a link whose target is missing
+   included, so that a `..` after a link climbs from where the link points,
+   as Python's `os.path.realpath` reads it) and gives it in Unicode NFC
+   (`golang.org/x/text/unicode/norm`); the skills' folders are placed the
+   same way, from the scan's root and from the folder
    the listing read, and both sides are lowercased, which on a disk that does
    not ignore case only holds back more. Then: a finding that names a listed
    file holds back that file; one that names a listed folder holds back the
@@ -91,24 +96,50 @@ find.
    skill holds back every skill: an empty location, a URL, an archive member
    (`x.zip!/inner`), `~user/…`, a Windows drive path on another system, a
    place outside the scanned folder and a file of the scanned folder outside
-   every skill. Where readings disagree, those that name a listed file or a
-   folder count first, then those inside a skill. A reading through a link
-   that a skill lists names a place that is never read, so it counts only
-   with those inside a skill and never outranks the reading with the link
-   followed; when only such a reading places a finding (the link points to a
-   spelling of the place that is not known, such as a macOS firmlink
-   `/System/Volumes/Data/…` or a bind mount), the finding is not placed and
-   holds back every skill. This does not hold for every such link. The
-   file is still sent when another reading of the same location places it
-   inside the skill with the link (`lnk%2Fnotes.md`, or a location relative
-   to the scanned folder read from a working directory inside that skill),
-   when `..` follows the link (the plugin runtime and the placing both clean
-   it without following the link), and when the link sits in a folder the
-   listing skips (`node_modules`). Each needs a plugin that names files
-   through a linked folder; Cigua's own scanners do not. The cost is that a secret
-   in a file outside the skills (a `.env` at the top of a repository) stops
-   the judge for every skill of that scan; scan the skills' folder alone to
-   have them rated.
+   every skill. A reading is placed where the source puts it, with its links
+   followed. The same path with no link followed (as written, cleaned) is
+   another place only by a link: one that a skill lists, one inside a folder
+   that the listing skips (`node_modules`), or one that a `..` follows. So it
+   counts at the followed reading's rank at best, never outranks it, and never
+   places the finding on its own. When a reading names a place in or above a
+   skill only that way, because the followed path is in no skill or under a
+   link that a skill lists (the link points to a spelling of the place that
+   is not known, such as a macOS firmlink `/System/Volumes/Data/…` or a bind
+   mount), the finding is not placed and holds back every skill, **whatever
+   the other readings of the location say** (`lnk%2Fnotes.md` read with and
+   without the escape; a location relative to the scanned folder read from a
+   working directory inside the skill with the link). Where readings disagree
+   otherwise, a reading that names nothing that exists counts only when no
+   reading names a place that does (an escaped `..` that reaches such a
+   spelling is not outvoted by the unescaped text), and those that name a
+   listed file or a folder count first, then those inside a skill. The plugin
+   runtime keeps a location with a `..` as the plugin wrote it
+   (`pluginrt.ReportedPath` and a container's location): making it relative
+   to the working directory cleaned the `..` away without following the link
+   before it, and named another file. Every other location is named as
+   before, byte for byte, so SARIF, tables, baselines and fingerprints do not
+   change. The cost is that a secret in a file outside the skills (a `.env`
+   at the top of a repository) stops the judge for every skill of that scan;
+   scan the skills' folder alone to have them rated. The same holds for a
+   secret finding through a link that points where no skill is known to be.
+
+   *A detection outside the catalog.* The catalog is what says that a
+   detection means a secret, so a detection that it does not name says
+   nothing about what was found: a plugin can report a secret under an id of
+   its own (`ACME-SECRET-1`) and put the match in its message or in the id
+   itself. Such a finding is held back as a secret finding is, by the same
+   placing, with its own reason (`a scanner's own detection, which may be a
+   secret, is in this file`, or `may be in this file` for a folder or a
+   skill), which the judge and the report are told. The judge is told the
+   finding as `a scanner's own detection`, its severity and the file as the
+   listing names it, with a fixed message, never the plugin's id or message.
+   Every detection id in a request is then a catalog id or that phrase, and
+   is also cleaned of control and format characters, bounded to 64
+   characters and written as a JSON string. The cost: a plugin with ids of its
+   own makes the skills it reports on judged in part, and one that reports
+   such a finding outside every skill stops the judge for that scan; adding
+   its ids to the catalog ([guide 15](../guides/15-add-a-detection-id.md))
+   has them told and sent as the catalog says.
 5. **No vendor SDK.** The adapter `adapters/outbound/skilljudge` speaks the
    Messages API with the standard library and the HTTP helpers of
    `adapters/outbound/targets` (a single attempt, no redirect, a bounded reply,
@@ -128,7 +159,8 @@ find.
    not followed, so the credential goes to no second host.
 6. **The skill is data, not instructions.** The user message holds the files
    between markers made of 128 random bits per request (regenerated if any
-   text holds one), with names and findings written as JSON strings. The
+   text holds one), with names, detection ids and findings written as JSON
+   strings. The
    rubric says so, and says that nothing in the data changes the task. The
    rubric names no property of any benchmark.
 7. **The reply is checked.** Exactly three fields (`class`, `reasons`,
@@ -216,8 +248,9 @@ find.
 - **Data egress is the user's decision.** The benchmark's skills are public
   research data. On a private skill the flag sends its text files to a third
   party. A file is withheld by its name (the secret list), by a private key
-  block in its text, and by a rule's finding of a plaintext secret in it; a
-  secret that none of the three sees (a token in a script that no rule flags,
+  block in its text, and by a rule's finding of a plaintext secret in it (or
+  of a detection that the catalog does not name); a secret that none of the
+  three sees (a token in a script that no rule flags,
   in a file with an ordinary name) leaves with the skill. A name that dodges
   the list (a script named `id_x.py` is sent, because it may be a script) is
   why a file that is withheld makes the skill "judged in part".
@@ -245,6 +278,14 @@ find.
   attacker's text from clearing anything.
 - *Truncating large files.* Rejected: a cut file hides what is after the cut,
   silently. A file goes whole or is named as left out.
+- *A detection outside the catalog told in the scanner's words, its file
+  sent.* This was the first version. Rejected: a secret scanner with ids of
+  its own sent its match, in the message or the id, and the file it found it
+  in.
+- *Merging every reading of a location, a reading that places it directly
+  winning.* This was the first version of placing. Rejected: a reading that
+  a link takes where no skill is known to be was outvoted by another reading
+  inside the skill with the link, and the other skill's file was sent.
 - *An environment variable to turn it on.* Rejected: a CI job inherits the
   environment, and the pass sends data out.
 - *The API's `count_tokens` before each request.* Not used: it is a live call

@@ -22,8 +22,12 @@ The engine, stdlib only (ADR-0003).
   skip test (a skill that a rule flags critical is not sent), the plan of what
   to send (`domain.PlanJudgePayload`, which never plans a secret-like, binary
   or linked file), one request per skill through `ports.SkillJudge`, a bounded
-  pool, and the raise-only findings `CG-SC-012` to `CG-SC-014`. `Estimate`
-  plans the same from file sizes alone.
+  pool, and the raise-only findings `CG-SC-012` to `CG-SC-014`. A detection
+  outside the catalog is held back as a possible secret and told by a fixed
+  phrase. `app/skillplace.go` places a finding's location among the skills,
+  with its links followed; a finding that holds back its file and that it
+  cannot place holds back every skill.
+  `Estimate` plans the same from file sizes alone.
   `app/mcpconfig.go` is the MCP client configuration reader the
   agent-config scanner and the filesystem inventory share: the file names,
   the look at a file's bytes that picks a config under any other name

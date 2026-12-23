@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"path"
 	"slices"
 	"sort"
@@ -678,8 +677,10 @@ var _ ports.Auditor = (*Auditor)(nil)
 //
 // Place stands in for the disk: it expands "~" to Home, rewrites every
 // spelling in Same to the one it maps to (a stand-in for Unicode NFC, which
-// Fold applies too), follows Links (a folder to the folder that it is a link
-// to, the longest first) and says that a path exists when Exists holds it.
+// Fold applies too), follows Links element by element as the system does (a
+// path to the folder that it is a link to, so that a ".." after a link climbs
+// from where the link points; a target is taken as it is written) and says
+// that a path exists when Exists holds it.
 type SkillSource struct {
 	List   []domain.SkillRef
 	Files  map[string][]byte
@@ -712,16 +713,23 @@ func (s *SkillSource) Place(p string) (string, bool) {
 	if p == "~" || strings.HasPrefix(p, "~/") {
 		p = s.Home + p[1:]
 	}
-	p = path.Clean(s.Fold(p))
-	links := slices.Collect(maps.Keys(s.Links))
-	slices.SortFunc(links, func(a, b string) int { return len(b) - len(a) })
-	for _, l := range links {
-		if rest, ok := strings.CutPrefix(p, l); ok && (rest == "" || strings.HasPrefix(rest, "/")) {
-			p = s.Links[l] + rest
-			break
+	cur := ""
+	if strings.HasPrefix(p, "/") {
+		cur = "/"
+	}
+	for _, e := range strings.Split(s.Fold(p), "/") {
+		switch e {
+		case "", ".":
+		case "..":
+			cur = path.Dir(cur)
+		default:
+			cur = path.Join(cur, e)
+			if t, ok := s.Links[cur]; ok {
+				cur = path.Clean(t)
+			}
 		}
 	}
-	return p, s.Exists[p]
+	return cur, s.Exists[cur]
 }
 
 func (s *SkillSource) Fold(name string) string {

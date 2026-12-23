@@ -18,6 +18,7 @@ func judgeCatalog(t *testing.T) *domain.Catalog {
 	t.Helper()
 	c, err := domain.NewCatalog([]domain.CatalogEntry{
 		{ID: "CG-SC-006", Title: "Malicious or risky Agent Skill", Category: domain.CategorySupplyChain, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2002},
+		{ID: "CG-SC-007", Title: "Injection-prone instructions in AGENTS.md or system prompt", Category: domain.CategorySupplyChain, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2002},
 		{ID: "CG-SC-005", Title: "Plaintext secret in agent or MCP configuration", Category: domain.CategorySupplyChain, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2002, HoldsSecret: true},
 		{ID: "CG-DLP-002", Title: "Secret or credential detected", Category: domain.CategorySensitiveData, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004, HoldsSecret: true},
 		{ID: "CG-POS-003", Title: "Plaintext secrets in AI workload configuration", Category: domain.CategoryPosture, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2003, HoldsSecret: true},
@@ -1038,6 +1039,160 @@ func TestJudgeReadingThroughALinkNeverOutranksTheLinkFollowed(t *testing.T) {
 			if (jd.Status == domain.JudgeSkipped) != (jd.Skill == skipped) {
 				t.Errorf("link to %s: %s is %s, want only %s skipped", target, jd.Skill, jd.Status, skipped)
 			}
+		}
+	}
+}
+
+// A reading that a link takes out of the skills leaves the location not
+// placed, whatever the other readings of it say, so a secret finding through
+// a link to a spelling of a skill that is not known (the macOS firmlink
+// /System/Volumes/Data) holds back every skill. Each form was placed in the
+// skill with the link before, and the file was sent with the other skill: an
+// escaped slash that one reading takes through the link, a ".." after the
+// link, a location relative to the scanned folder read from a working
+// directory inside that skill, a link inside a folder that the listing skips,
+// and an escaped ".." to such a spelling. This holds when the other reading
+// names a file of s1 that is there too. With the link to the other skill's
+// own folder, each holds back that skill's file and sends the rest.
+func TestJudgeAReadingThatALinkTakesOutOfTheSkillsIsNotPlaced(t *testing.T) {
+	const (
+		file  = "s2's file"
+		every = "every skill"
+		fl    = "/System/Volumes/Data"
+	)
+	cases := []struct {
+		name, root, cwd, loc string
+		links                map[string]string
+		skipped              bool // s1 lists node_modules as a folder it skips, not lnk as a link
+		want                 string
+		s1File               string // a file of s1 that is there, as the other reading names it
+	}{
+		{"escaped slash, link to a spelling not known", "/proj", "/", "/proj/s1/lnk%2Fnotes.md", map[string]string{"/proj/s1/lnk": fl + "/proj/s2"}, false, every, ""},
+		{"escaped slash, link to the other skill", "/proj", "/", "/proj/s1/lnk%2Fnotes.md", map[string]string{"/proj/s1/lnk": "/proj/s2"}, false, file, ""},
+		{"escaped slash, a file of s1 by that name too", "/proj", "/", "/proj/s1/lnk%2Fnotes.md", map[string]string{"/proj/s1/lnk": fl + "/proj/s2"}, false, every, "lnk%2Fnotes.md"},
+		{"dots after a link to a spelling not known", "/proj", "/", "/proj/s1/lnk/../notes.md", map[string]string{"/proj/s1/lnk": fl + "/proj/s2/sub"}, false, every, ""},
+		{"dots after a link to the other skill", "/proj", "/", "/proj/s1/lnk/../notes.md", map[string]string{"/proj/s1/lnk": "/proj/s2/sub"}, false, file, ""},
+		{"relative to the scanned folder, from inside the skill with the link", "..", "/proj/s1", "s1/lnk/notes.md", map[string]string{"/proj/s1/lnk": fl + "/proj/s2"}, false, every, ""},
+		{"relative to the scanned folder, from inside, link to the other skill", "..", "/proj/s1", "s1/lnk/notes.md", map[string]string{"/proj/s1/lnk": "/proj/s2"}, false, file, ""},
+		{"relative to the scanned folder, from inside, a file of s1 by that name too", "..", "/proj/s1", "s1/lnk/notes.md", map[string]string{"/proj/s1/lnk": fl + "/proj/s2"}, false, every, "s1/lnk/notes.md"},
+		{"a link in a skipped folder to a spelling not known", "/proj", "/", "/proj/s1/node_modules/lnk/notes.md", map[string]string{"/proj/s1/node_modules/lnk": fl + "/proj/s2"}, true, every, ""},
+		{"a link in a skipped folder to the other skill", "/proj", "/", "/proj/s1/node_modules/lnk/notes.md", map[string]string{"/proj/s1/node_modules/lnk": "/proj/s2"}, true, file, ""},
+		{"escaped dots to a spelling not known", "/proj", "/", "/proj/s1/x%2F..%2F..%2F..%2FSystem%2FVolumes%2FData%2Fproj%2Fs2%2Fnotes.md", nil, false, every, ""},
+		{"escaped dots to the other skill", "/proj", "/", "/proj/s1/x%2F..%2F..%2Fs2%2Fnotes.md", nil, false, file, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s1Files := []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "lnk", Size: 10, Link: true}}
+			if c.skipped {
+				s1Files[1] = domain.SkillFile{Path: "node_modules", Size: 10, Folder: true}
+			}
+			exists := map[string]bool{"/proj/s2/notes.md": true, fl + "/proj/s2/notes.md": true}
+			if c.s1File != "" {
+				s1Files = append(s1Files, domain.SkillFile{Path: c.s1File, Size: 10})
+				exists["/proj/s1/"+c.s1File] = true
+			}
+			s1 := domain.SkillRef{Name: "s1", Rel: "s1", Dir: "/proj/s1", Files: s1Files}
+			s2 := domain.SkillRef{Name: "s2", Rel: "s2", Dir: "/proj/s2", Files: []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "notes.md", Size: 50}, {Path: "run.sh", Size: 50}}}
+			src := &fakes.SkillSource{List: []domain.SkillRef{s1, s2}, Files: map[string][]byte{}, Links: c.links, Exists: exists}
+			for _, s := range []domain.SkillRef{s1, s2} {
+				for _, f := range s.Files {
+					src.Files[s.Rel+"/"+f.Path] = []byte("content of " + f.Path)
+				}
+			}
+			judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+			j := &SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}
+			j.Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: c.root, Cwd: c.cwd},
+				[]domain.Finding{ruleFinding("CG-DLP-002", domain.SeverityHigh, c.loc, "a token")}, []string{c.loc})
+			if slices.Contains(src.Reads, "s2/notes.md") {
+				t.Fatalf("the file with the secret was read: %v", src.Reads)
+			}
+			byRel := map[string]ports.JudgeRequest{}
+			for _, r := range judge.Calls {
+				byRel[r.Rel] = r
+			}
+			_, s1Sent := byRel["s1"]
+			r2, s2Sent := byRel["s2"]
+			switch c.want {
+			case file:
+				i := slices.IndexFunc(r2.NotSent, func(n domain.NotSent) bool { return n.Path == "notes.md" })
+				if !s1Sent || !s2Sent || len(r2.Files) != 2 || i < 0 || r2.NotSent[i].Reason != domain.NotSentRuleSecret {
+					t.Errorf("s1 sent %v, s2 sent %+v", s1Sent, r2)
+				}
+			case every:
+				if s1Sent || s2Sent {
+					t.Errorf("s1 sent %v, s2 sent %v: where the file is, is not known, so nothing is sent", s1Sent, s2Sent)
+				}
+			}
+		})
+	}
+}
+
+// A finding of a detection that the catalog does not name may be a secret,
+// and a plugin may put the match in its message or in the id itself: it is
+// told to the judge with a fixed id and message and the file that the
+// listing names, and its file is held back as a secret finding's is, with its
+// own reason. One that cannot be placed holds back every skill. A file with
+// both kinds of finding is named for the secret.
+func TestJudgeFindingOutsideTheCatalogIsToldAndHeldAsAPossibleSecret(t *testing.T) {
+	const token = "sk-ant-api03-MADEUP-NOT-A-KEY"
+	files := []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "Config/Settings.json", Size: 80}, {Path: "scripts/run.sh", Size: 30}, {Path: "scripts/both.sh", Size: 30}, {Path: "scripts/ok.sh", Size: 30}}
+	src := &fakes.SkillSource{List: []domain.SkillRef{skill("a", files...)}, Files: texts("a", "SKILL.md", "Config/Settings.json", "scripts/run.sh", "scripts/both.sh", "scripts/ok.sh")}
+	judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	rules := map[string][]domain.Finding{"agent-config": {
+		ruleFinding("ACME-SECRET-1", domain.SeverityHigh, "work/a/config/settings.json:3", "generic-api-key: KEY="+token),
+		ruleFinding("CG-X-"+token, domain.SeverityMedium, "work/a/scripts/run.sh", "x"),
+		ruleFinding("ACME-SECRET-1", domain.SeverityHigh, "work/a/scripts/both.sh", "x"),
+		ruleFinding("CG-DLP-002", domain.SeverityHigh, "work/a/scripts/both.sh", "x"),
+	}}
+	judgeFixture{src: src, judge: judge}.scan(t, rules, 1)
+	if len(judge.Calls) != 1 {
+		t.Fatalf("calls %+v", judge.Calls)
+	}
+	call := judge.Calls[0]
+	others := 0
+	for _, f := range call.Findings {
+		if strings.Contains(strings.ToLower(f.ID+f.Message+f.File), strings.ToLower(token)) {
+			t.Errorf("the judge was told the token: %+v", f)
+		}
+		if f.ID == otherDetectionID {
+			others++
+			if f.Message != otherFindingText || (f.File != "Config/Settings.json" && f.File != "scripts/run.sh" && f.File != "scripts/both.sh") {
+				t.Errorf("a finding outside the catalog told as %+v", f)
+			}
+		} else if f.ID != "CG-DLP-002" {
+			t.Errorf("an id that is not the catalog's was told: %+v", f)
+		}
+	}
+	if others != 3 {
+		t.Errorf("findings told: %+v", call.Findings)
+	}
+	why := map[string]string{}
+	for _, n := range call.NotSent {
+		why[n.Path] = n.Reason
+	}
+	if why["Config/Settings.json"] != domain.NotSentRuleOther || why["scripts/run.sh"] != domain.NotSentRuleOther || why["scripts/both.sh"] != domain.NotSentRuleSecret {
+		t.Errorf("not sent: %+v", call.NotSent)
+	}
+	for _, r := range src.Reads {
+		if !strings.HasSuffix(r, "SKILL.md") && !strings.HasSuffix(r, "ok.sh") {
+			t.Errorf("a file with a finding outside the catalog was read: %v", src.Reads)
+		}
+	}
+	// One that cannot be placed holds back every skill.
+	src = &fakes.SkillSource{List: []domain.SkillRef{skill("a"), skill("b")}, Files: map[string][]byte{}}
+	for _, r := range []string{"a", "b"} {
+		for k, v := range texts(r, "SKILL.md", "scripts/run.sh") {
+			src.Files[k] = v
+		}
+	}
+	judge = &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	rep := judgeFixture{src: src, judge: judge}.scan(t, map[string][]domain.Finding{"agent-config": {ruleFinding("ACME-SECRET-1", domain.SeverityHigh, "", token)}}, 1)
+	if len(judge.Calls) != 0 || len(src.Reads) != 0 {
+		t.Errorf("%d requests, reads %v", len(judge.Calls), src.Reads)
+	}
+	for _, jd := range rep.Judged {
+		if jd.Status != domain.JudgeUnread || len(jd.Left) == 0 || jd.Left[0].Reason != domain.NotSentRuleOtherNear {
+			t.Errorf("%+v", jd)
 		}
 	}
 }

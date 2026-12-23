@@ -45,10 +45,10 @@ type hit struct {
 	kind  hitKind
 }
 
-// spot is where a location is among the skills: the hits of its best reading.
-// A location that cannot be placed in or above any skill has none, and placed
-// is false; so is one that only a reading through a link that a skill lists
-// places, which keeps those hits.
+// spot is where a location is among the skills: the hits of its best
+// readings. A location that cannot be placed in or above any skill has none,
+// and placed is false; so is one that a reading names only through a link
+// (see locate), which keeps its hits.
 type spot struct {
 	hits   []hit
 	placed bool
@@ -109,8 +109,11 @@ func newPlacer(src ports.SkillSource, t ports.ScanTarget, skills []domain.SkillR
 			if d == "" {
 				continue
 			}
-			ks, _ := p.keys(d)
-			keys = append(keys, ks...)
+			disk, text, _ := p.keys(d)
+			keys = append(keys, disk)
+			if text != "" {
+				keys = append(keys, text)
+			}
 		}
 		slices.Sort(keys)
 		p.dirs = append(p.dirs, slices.Compact(keys))
@@ -150,21 +153,24 @@ func isAbsText(p string) bool {
 	return path.IsAbs(p) || windowsDrive.MatchString(p) || p == "~" || strings.HasPrefix(p, "~/")
 }
 
-// keys are the keys of p, an absolute path: as written and cleaned, and as
-// the source places it; and whether it exists.
-func (p *placer) keys(abs string) ([]string, bool) {
+// keys are the keys of abs, an absolute path: disk, as the source places it
+// (its links followed as the system follows them, so that a ".." after a link
+// climbs from where the link points), and text, as written and cleaned, when
+// that is another key ("" for a path in the home folder, which only the
+// source names); and whether the place that the disk key names exists.
+func (p *placer) keys(abs string) (disk, text string, exists bool) {
 	a, ok := p.placed[abs]
 	if !ok {
 		a.place, a.exists = p.src.Place(abs)
 		p.placed[abs] = a
 	}
-	placed, exists := a.place, a.exists
-	ks := []string{strings.ToLower(placed)}
+	disk = strings.ToLower(a.place)
 	if !strings.HasPrefix(abs, "~") {
-		ks = append(ks, strings.ToLower(p.src.Fold(path.Clean(abs))))
+		if t := strings.ToLower(p.src.Fold(path.Clean(abs))); t != disk {
+			text = t
+		}
 	}
-	slices.Sort(ks)
-	return slices.Compact(ks), exists
+	return disk, text, a.exists
 }
 
 // reading is one way to read a location: as a path that is absolute, and
@@ -212,46 +218,94 @@ func (p *placer) readings(loc string) []reading {
 	return out
 }
 
-// locate places a location among the skills. Of its readings, those that
+// locate places a location among the skills. A reading is placed by its disk
+// key, where the source says the path is. Its text key, where that is
+// another, is the same path with no link followed; what separates the two is
+// a link (one that a skill lists, one in a folder that the listing skips, or
+// one that a ".." follows), so the text key counts at the disk key's class at
+// best and never places the reading on its own. Of the readings, those that
 // name a skill's folder, a folder above one or a listed file count first;
-// only when none does, those that fall somewhere inside a skill; and when
-// none of those either, the location cannot be placed. A reading with a cut
-// line suffix counts only when what is left exists or is listed. A reading
-// through a link that a skill lists names a place that is never read: it
-// counts with those inside a skill, so it never outranks the reading with
-// the link followed, and when only such readings place the location, it is
-// not placed (the link points where no skill is known to be).
+// only when none does, those that fall somewhere inside a skill. The location
+// is not placed when no reading places it in or above a skill, and when any
+// reading names such a place but its disk key does not place it there (it is
+// in no skill, or under a link that a skill lists, which is never read): a
+// link takes that reading where no skill is known to be, so where the file
+// is, is not known, whatever the other readings say. A reading that names
+// nothing that exists counts only when no reading names a place that does (a
+// relative location read against the wrong base, an escape that was none),
+// and one with a cut line suffix only when what is left exists or is listed.
 func (p *placer) locate(loc string) spot {
-	var best []hit
-	bestClass, direct := 3, false
+	type keyed struct {
+		cut, exists bool
+		disk, text  string
+	}
+	var rs []keyed
+	anyExists := false
 	for _, r := range p.readings(loc) {
-		ks, exists := p.keys(r.abs)
-		for _, k := range ks {
-			hs := p.hits(k)
-			class := 3
-			for _, h := range hs {
-				if h.kind == hitInside {
-					class = min(class, 2)
-				} else {
-					class = 1
-				}
-			}
-			if class == 3 || r.cut && !exists && class != 1 {
-				continue
-			}
-			linked := p.throughLink(hs)
-			if linked {
-				class = 2
-			}
-			switch {
-			case class < bestClass:
-				best, bestClass, direct = hs, class, !linked
-			case class == bestClass:
-				best, direct = append(best, hs...), direct || !linked
-			}
+		d, t, e := p.keys(r.abs)
+		rs = append(rs, keyed{cut: r.cut, exists: e, disk: d, text: t})
+		anyExists = anyExists || e
+	}
+	var best []hit
+	bestClass, placed := 3, true
+	add := func(hs []hit, class int) {
+		switch {
+		case class < bestClass:
+			best, bestClass = hs, class
+		case class == bestClass:
+			best = append(best, hs...)
 		}
 	}
-	return spot{hits: best, placed: bestClass < 3 && direct}
+	for _, r := range rs {
+		if anyExists && !r.exists {
+			continue
+		}
+		dh, dc := p.classify(r.disk)
+		if r.cut && !r.exists && dc != 1 {
+			continue
+		}
+		th, tc := p.classify(r.text)
+		direct := dc < 3 && !p.throughLink(dh)
+		if dc < 3 && !direct {
+			dc = 2
+		}
+		// The text key never outranks the disk key, and one through a link
+		// that a skill lists counts as inside.
+		if tc == 1 && (dc != 1 || p.throughLink(th)) {
+			tc = 2
+		}
+		if dc == 3 && tc == 3 {
+			continue
+		}
+		placed = placed && direct
+		if dc < 3 {
+			add(dh, dc)
+		}
+		if tc < 3 {
+			add(th, tc)
+		}
+	}
+	return spot{hits: best, placed: placed && bestClass < 3}
+}
+
+// classify is what the key k names among the skills: its hits, and 1 when
+// one of them is a skill's folder, a folder above one or a listed file, 2
+// when they are all places inside a skill that the listing does not name,
+// and 3 when there are none.
+func (p *placer) classify(k string) ([]hit, int) {
+	if k == "" {
+		return nil, 3
+	}
+	hs := p.hits(k)
+	class := 3
+	for _, h := range hs {
+		if h.kind == hitInside {
+			class = min(class, 2)
+		} else {
+			class = 1
+		}
+	}
+	return hs, class
 }
 
 // throughLink says whether hs place a key at a link that its skill lists or
@@ -333,26 +387,33 @@ func (p *placer) listedName(h hit) string {
 	return ""
 }
 
+// heldPlace is a file or folder under a skill's folder, as a key ("" for the
+// whole skill), that a finding holds back, and why.
+type heldPlace struct {
+	rel  string
+	kind holdKind
+}
+
 // secretHolds are, for each skill, the files and folders under its folder to
-// hold back for the findings of a detection that means a plaintext secret;
-// "" holds back the whole skill. A finding that names a listed file holds
+// hold back for the findings of a detection that means a plaintext secret or
+// that the catalog does not name. A finding that names a listed file holds
 // back that file; one that falls in a skill's folder but names nothing that
 // is listed, or names the skill's folder or one above it, holds back the
 // whole skill; one that cannot be placed in or above any skill (an empty
 // location, a URL, a member of an archive, a place outside the scanned
-// folder, a file of the scanned folder outside every skill) holds back every
-// skill: where the secret is is not known, so nothing that it could be in is
-// sent. secret[k] says whether the detection of finding k means a plaintext
-// secret.
-func secretHolds(nSkills int, secret []bool, spots []spot) [][]string {
-	held := make([][]string, nSkills)
+// folder, a file of the scanned folder outside every skill, a place that a
+// link takes out of the skills) holds back every skill: where the secret is
+// is not known, so nothing that it could be in is sent. hold[k] says why the
+// file of finding k is held back, if it is.
+func secretHolds(nSkills int, hold []holdKind, spots []spot) [][]heldPlace {
+	held := make([][]heldPlace, nSkills)
 	for k := range spots {
-		if !secret[k] {
+		if hold[k] == holdNone {
 			continue
 		}
 		if !spots[k].placed {
 			for i := range held {
-				held[i] = append(held[i], "")
+				held[i] = append(held[i], heldPlace{kind: hold[k]})
 			}
 			continue
 		}
@@ -361,7 +422,7 @@ func secretHolds(nSkills int, secret []bool, spots []spot) [][]string {
 			if h.kind == hitListed {
 				rel = h.rel
 			}
-			held[h.skill] = append(held[h.skill], rel)
+			held[h.skill] = append(held[h.skill], heldPlace{rel: rel, kind: hold[k]})
 		}
 	}
 	return held

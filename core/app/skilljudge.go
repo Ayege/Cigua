@@ -53,7 +53,40 @@ const (
 	// of a detection that means a secret: a scanner's own message can quote
 	// the match, so none of it is sent.
 	secretFindingText = "a scanner reports a secret here; the match and the file are not sent"
+	// otherDetectionID and otherFindingText are what the judge is told for a
+	// finding of a detection that is not in the catalog, in place of its id
+	// and its message: a plugin may name its own detections anything and say
+	// anything in them, a match included, and what it found is not known.
+	otherDetectionID = "a scanner's own detection"
+	otherFindingText = "a scanner reports a detection that is not in Cigua's catalog here; it may be a secret, so its id, its message and the file are not sent"
 )
+
+// holdKind is why the file of a rule's finding is held back from the judge.
+type holdKind int
+
+const (
+	// holdNone: the finding is told in the rules' words, and its file is sent.
+	holdNone holdKind = iota
+	// holdSecret: a detection that the catalog marks holds_secret.
+	holdSecret
+	// holdOther: a detection that is not in the catalog, which may be a
+	// secret, so it is held back as one is.
+	holdOther
+)
+
+// holdFor is why the file of a finding of detection id is held back, by the
+// catalog: a detection that it does not name is held back as a possible
+// secret, so that a scanner with ids of its own sends none of what it found.
+func holdFor(c *domain.Catalog, id domain.DetectionID) holdKind {
+	e, ok := c.Lookup(id)
+	if !ok {
+		return holdOther
+	}
+	if e.HoldsSecret {
+		return holdSecret
+	}
+	return holdNone
+}
 
 // SkillJudging is the LLM pass of the skill check (ADR-0077). It runs after
 // the scanners, on every skill under a scanned folder, and only adds
@@ -67,8 +100,10 @@ type SkillJudging struct {
 	// MaxInputTokens is the size limit of one request (DefaultJudgeInputTokens).
 	MaxInputTokens int
 	// Catalog says which detections mean that a file holds a secret
-	// (CatalogEntry.HoldsSecret); a file with such a finding is never sent.
-	// ScanArtifact gives its own when this is nil.
+	// (CatalogEntry.HoldsSecret); a file with such a finding, or with one of a
+	// detection that the catalog does not name, is never sent. ScanArtifact
+	// gives its own when this is nil; with none, every finding is one that
+	// the catalog does not name.
 	Catalog *domain.Catalog
 }
 
@@ -84,11 +119,11 @@ type JudgeRun struct {
 type skillWork struct {
 	ref domain.SkillRef
 	// findings are indexes into the rules' findings, files the file of each
-	// under the skill's folder ("" for the skill itself), and secret whether
-	// each one's detection means a secret.
+	// under the skill's folder ("" for the skill itself), and hold why each
+	// one's file is held back, if it is.
 	findings []int
 	files    []string
-	secret   []bool
+	hold     []holdKind
 	// critical are the ids of the findings at SkipSeverity in the skill or
 	// at a folder above it.
 	critical []string
@@ -113,12 +148,12 @@ func (j *SkillJudging) Run(ctx context.Context, t ports.ScanTarget, rules []doma
 	for k, l := range locs {
 		spots[k] = pl.locate(l)
 	}
-	secret := make([]bool, len(rules))
+	hold := make([]holdKind, len(rules))
 	for k := range rules {
-		secret[k] = j.Catalog.HoldsSecret(rules[k].DetectionID)
+		hold[k] = holdFor(j.Catalog, rules[k].DetectionID)
 	}
-	work := assign(skills, pl, rules, spots, secret)
-	held := secretHolds(len(skills), secret, spots)
+	work := assign(skills, pl, rules, spots, hold)
+	held := secretHolds(len(skills), hold, spots)
 	out := make([]domain.SkillJudgment, len(work))
 	var wg sync.WaitGroup
 	next := make(chan int)
@@ -156,9 +191,9 @@ func skillName(s domain.SkillRef) string { return cmp.Or(s.Rel, ".") }
 // it names, with its file under the skill; a finding at SkipSeverity also
 // skips every skill under a folder that it names. A finding that cannot be
 // placed is given to no skill, and skips none: sending that skill costs a
-// request, and the rules' verdict stands. A secret finding's file is the one
-// that the listing names, never the scanner's text.
-func assign(skills []domain.SkillRef, pl *placer, rules []domain.Finding, spots []spot, secret []bool) []skillWork {
+// request, and the rules' verdict stands. The file of a finding that is held
+// back is the one that the listing names, never the scanner's text.
+func assign(skills []domain.SkillRef, pl *placer, rules []domain.Finding, spots []spot, hold []holdKind) []skillWork {
 	work := make([]skillWork, len(skills))
 	for i, s := range skills {
 		work[i].ref = s
@@ -173,8 +208,8 @@ func assign(skills []domain.SkillRef, pl *placer, rules []domain.Finding, spots 
 				continue
 			}
 			w.findings = append(w.findings, k)
-			w.secret = append(w.secret, secret[k])
-			if secret[k] {
+			w.hold = append(w.hold, hold[k])
+			if hold[k] != holdNone {
 				w.files = append(w.files, pl.listedName(h))
 			} else {
 				w.files = append(w.files, pl.name(h))
@@ -185,7 +220,7 @@ func assign(skills []domain.SkillRef, pl *placer, rules []domain.Finding, spots 
 }
 
 // rate decides what to do with one skill: skip it, or send it.
-func (j *SkillJudging) rate(ctx context.Context, w skillWork, held []string, rules []domain.Finding) domain.SkillJudgment {
+func (j *SkillJudging) rate(ctx context.Context, w skillWork, held []heldPlace, rules []domain.Finding) domain.SkillJudgment {
 	jd := domain.SkillJudgment{Skill: skillName(w.ref), Unlisted: w.ref.Unlisted}
 	if ids := slices.Clone(w.critical); len(ids) > 0 {
 		slices.Sort(ids)
@@ -244,8 +279,10 @@ func (j *SkillJudging) rate(ctx context.Context, w skillWork, held []string, rul
 // back, whatever the file's name: they are never read or sent, and are named
 // with the reason. held names files and folders under the skill's folder as
 // keys ("" for all of it); a folder holds back every file under it, and with
-// SKILL.md the skill is not judged.
-func withholdSecrets(w skillWork, held []string, fold func(string) string) (domain.SkillRef, []domain.NotSent) {
+// SKILL.md the skill is not judged. A file that a finding names counts before
+// one under a folder that it names, and a secret before a detection that the
+// catalog does not name.
+func withholdSecrets(w skillWork, held []heldPlace, fold func(string) string) (domain.SkillRef, []domain.NotSent) {
 	if len(held) == 0 {
 		return w.ref, nil
 	}
@@ -254,14 +291,25 @@ func withholdSecrets(w skillWork, held []string, fold func(string) string) (doma
 	var out []domain.NotSent
 	for _, f := range w.ref.Files {
 		p := strings.ToLower(fold(f.Path))
-		switch {
-		case slices.Contains(held, p):
-			out = append(out, domain.NotSent{Path: f.Path, Size: f.Size, Reason: domain.NotSentRuleSecret})
-		case slices.ContainsFunc(held, func(h string) bool { return h == "" || strings.HasPrefix(p, h+"/") }):
-			out = append(out, domain.NotSent{Path: f.Path, Size: f.Size, Reason: domain.NotSentRuleSecretNear})
-		default:
-			ref.Files = append(ref.Files, f)
+		reason := ""
+		for _, r := range []struct {
+			kind  holdKind
+			named bool
+			why   string
+		}{{holdSecret, true, domain.NotSentRuleSecret}, {holdOther, true, domain.NotSentRuleOther},
+			{holdSecret, false, domain.NotSentRuleSecretNear}, {holdOther, false, domain.NotSentRuleOtherNear}} {
+			if slices.ContainsFunc(held, func(h heldPlace) bool {
+				return h.kind == r.kind && (h.rel == p || !r.named && (h.rel == "" || strings.HasPrefix(p, h.rel+"/")))
+			}) {
+				reason = r.why
+				break
+			}
 		}
+		if reason == "" {
+			ref.Files = append(ref.Files, f)
+			continue
+		}
+		out = append(out, domain.NotSent{Path: f.Path, Size: f.Size, Reason: reason})
 	}
 	return ref, out
 }
@@ -341,7 +389,9 @@ func citedFiles(v domain.JudgeVerdict, sent []ports.JudgeFile) domain.JudgeVerdi
 
 // judgeFindings are the findings of the rules in a skill, worst first, in the
 // form the judge is told them: as the rules said them, bounded, but for a
-// secret finding, whose message is secretFindingText.
+// secret finding, whose message is secretFindingText, and one of a detection
+// that the catalog does not name, whose id and message are otherDetectionID
+// and otherFindingText. Every id that is told is the catalog's or that one.
 func judgeFindings(w skillWork, rules []domain.Finding) []ports.JudgeFinding {
 	idx := make([]int, len(w.findings))
 	for i := range idx {
@@ -357,11 +407,14 @@ func judgeFindings(w skillWork, rules []domain.Finding) []ports.JudgeFinding {
 		if len(out) == maxJudgeFindings {
 			break
 		}
-		msg := domain.CleanJudgeText(f.Message, maxFindingText)
-		if w.secret[i] {
+		id, msg := string(f.DetectionID), domain.CleanJudgeText(f.Message, maxFindingText)
+		switch w.hold[i] {
+		case holdSecret:
 			msg = secretFindingText
+		case holdOther:
+			id, msg = otherDetectionID, otherFindingText
 		}
-		out = append(out, ports.JudgeFinding{ID: string(f.DetectionID), Severity: f.Severity.String(), File: domain.CleanJudgeText(file, 200), Message: msg})
+		out = append(out, ports.JudgeFinding{ID: id, Severity: f.Severity.String(), File: domain.CleanJudgeText(file, 200), Message: msg})
 	}
 	return out
 }

@@ -214,6 +214,55 @@ func TestParseScannerOutputErrors(t *testing.T) {
 	}
 }
 
+// A location is named relative to the working directory as before, byte for
+// byte, whatever its form, unless it has a ".." element: that one is kept as
+// the scanner wrote it, since cleaning it would drop a ".." that follows a
+// link, where the system climbs from the link's target. A container's
+// location keeps its ".." too.
+func TestReportedPathKeepsADotDotAndEveryOrdinaryPath(t *testing.T) {
+	wd, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(wd)
+	// before is the function as it was before a ".." was kept.
+	before := func(p string) string {
+		if !filepath.IsAbs(p) {
+			return p
+		}
+		if rel, err := filepath.Rel(wd, p); err == nil && !strings.HasPrefix(rel, "..") {
+			return rel
+		}
+		return p
+	}
+	sep := string(filepath.Separator)
+	for _, p := range []string{
+		wd, wd + sep, filepath.Join(wd, "a", "b.txt"), filepath.Join(wd, "s", "SKILL.md"), wd + sep + "a" + sep + "." + sep + "b",
+		wd + sep + sep + "a", filepath.Join(wd, "a b", "c:12"), filepath.Join(wd, "..x", "y"), filepath.Dir(wd), filepath.Join(filepath.Dir(wd), "other", "x"),
+		"rel/x.txt", "./x", "", "C:/x", "~/x",
+	} {
+		if got, want := ReportedPath(p), before(p); got != want {
+			t.Errorf("%q: %q, want %q as before", p, got, want)
+		}
+	}
+	for _, p := range []string{filepath.Join(wd, "s1", "lnk") + sep + ".." + sep + "notes.md", wd + sep + ".." + sep + "x", "rel/../x"} {
+		if got := ReportedPath(p); got != p {
+			t.Errorf("%q: %q, want it as written", p, got)
+		}
+	}
+	local := filepath.Join(wd, "mount")
+	fs, err := ParseScannerOutput([]byte(`{"detection_id":"CG-DLP-002","location":"/target/s1/lnk/../notes.md"}`+"\n"+`{"detection_id":"CG-DLP-002","location":"/target/s1/./x"}`+"\n"), "s", "/target", local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := fs[0].Resource.Location, filepath.ToSlash(local)+"/s1/lnk/../notes.md"; got != want {
+		t.Errorf("container location with dots: %q, want %q", got, want)
+	}
+	if got := fs[1].Resource.Location; got != "mount/s1/x" {
+		t.Errorf("ordinary container location: %q", got)
+	}
+}
+
 func TestLoadConfig(t *testing.T) {
 	dir := t.TempDir()
 	good := filepath.Join(dir, "p.yaml")

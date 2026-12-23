@@ -342,8 +342,9 @@ func TestReadNeverGivesMoreThanTheFilesTextBytes(t *testing.T) {
 }
 
 // Place gives two names of one place the same text: through a link, with a
-// ".." after a link as the system reads it, a path that does not exist below
-// a linked folder, ~, and a name in NFD against NFC.
+// ".." after a link as the system reads it (also after a link whose target is
+// missing), a path that does not exist below a linked folder, ~, and a name
+// in NFD against NFC.
 func TestPlaceNamesOnePlaceOneWay(t *testing.T) {
 	real := t.TempDir()
 	write(t, real, "s/scripts/deploy.sh", "x")
@@ -374,6 +375,18 @@ func TestPlaceNamesOnePlaceOneWay(t *testing.T) {
 	// ".." after a link goes up from where the link points.
 	if got, _ := src.Place(filepath.ToSlash(deep) + "/../SKILL.md"); !strings.HasSuffix(got, "/s/SKILL.md") {
 		t.Errorf("dots after a link: %q", got)
+	}
+	// So it does when the link's target is missing: the ".." is not cleaned
+	// away before the link, and the place exists.
+	gone := filepath.Join(base, "gone")
+	if err := os.Symlink(filepath.Join(real, "s", "sub"), gone); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := src.Place(filepath.ToSlash(gone) + "/../SKILL.md"); !strings.HasSuffix(got, "/s/SKILL.md") || !ok {
+		t.Errorf("dots after a link to a missing folder: %q %v", got, ok)
+	}
+	if got, ok := src.Place(filepath.ToSlash(gone) + "/../nothing.md"); !strings.HasSuffix(got, "/s/nothing.md") || ok {
+		t.Errorf("dots after a link to a missing folder, missing file: %q %v", got, ok)
 	}
 	// A path that does not exist is named through the folders that do.
 	missing, ok := src.Place(filepath.ToSlash(filepath.Join(lnk, "s", "gone.sh")))

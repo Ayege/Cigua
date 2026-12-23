@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -122,7 +123,12 @@ func ParseScannerOutput(out []byte, scanner, reportedRoot, localRoot string) ([]
 	return readFindings(out, scanner, nil, func(loc string, line int) domain.Resource {
 		isURL := strings.Contains(loc, "://")
 		if !isURL && reportedRoot != localRoot && strings.HasPrefix(loc, reportedRoot) {
-			loc = filepath.Join(localRoot, strings.TrimPrefix(loc, reportedRoot))
+			if rest := strings.TrimPrefix(loc, reportedRoot); dotDot(rest) {
+				// Joined as text: filepath.Join would clean the ".." away.
+				loc = strings.TrimSuffix(localRoot, string(filepath.Separator)) + "/" + strings.TrimPrefix(rest, "/")
+			} else {
+				loc = filepath.Join(localRoot, rest)
+			}
 		}
 		if !isURL {
 			loc = ReportedPath(loc)
@@ -133,16 +139,24 @@ func ParseScannerOutput(out []byte, scanner, reportedRoot, localRoot string) ([]
 
 // ReportedPath is how a finding names the absolute path p: relative to the
 // working directory when p is inside it, and as it is otherwise. A path that
-// is not absolute is returned as it is.
+// is not absolute is returned as it is, and so is one with a ".." element:
+// making it relative would clean the ".." away without following a link
+// before it, where the system climbs from the link's target, and name
+// another file (the skill judge holds back a secret finding's file by it).
 func ReportedPath(p string) string {
 	wd, err := os.Getwd()
-	if err != nil || !filepath.IsAbs(p) {
+	if err != nil || !filepath.IsAbs(p) || dotDot(p) {
 		return p
 	}
 	if rel, err := filepath.Rel(wd, p); err == nil && !strings.HasPrefix(rel, "..") {
 		return rel
 	}
 	return p
+}
+
+// dotDot says whether p, with either slash, has a ".." element.
+func dotDot(p string) bool {
+	return slices.Contains(strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == '\\' }), "..")
 }
 
 // readFindings reads JSON-lines scanner output. A line for which skip

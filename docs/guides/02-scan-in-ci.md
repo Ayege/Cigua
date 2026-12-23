@@ -160,19 +160,24 @@ that the rules already flag critical is not sent.
   unless you pass the flag, and it needs a dollar cap and `ANTHROPIC_API_KEY`
   or `ANTHROPIC_AUTH_TOKEN`.
 - **What is never sent:** secret-like files, files a rule found a secret in,
+  files that a detection outside Cigua's catalog names (it may be a secret),
   binaries and links. The judge is told their names, and the skill counts as
   judged in part (`CG-SC-014`). A secret finding is told by its detection,
-  severity and file only, since a scanner's message can quote the match.
+  severity and file only, since a scanner's message can quote the match; a
+  detection outside the catalog is told as "a scanner's own detection",
+  without its id or message.
 - **How a finding is matched to its file:** both sides are made absolute
   (against the working directory, and against the scanned folder for a
-  relative location), links are followed, `~`, backslashes, `file://` and a
-  line suffix (`:12`, `#L12`) are read, and names are compared in Unicode NFC
-  and without regard to case. A secret finding that names no listed file
-  holds back the whole skill it falls in. One that cannot be placed in or
-  above any skill (an empty location, a URL, an archive member, a file
-  outside every skill) holds back every skill. Some locations through a link
-  between skills are still placed in the wrong skill, so the file is sent
-  ([known gaps](../known-gaps.md)).
+  relative location), links are followed as the system follows them (a `..`
+  after a link climbs from where the link points), `~`, backslashes,
+  `file://` and a line suffix (`:12`, `#L12`) are read, and names are
+  compared in Unicode NFC and without regard to case. A secret finding that
+  names no listed file holds back the whole skill it falls in. One that
+  cannot be placed in or above any skill (an empty location, a URL, an
+  archive member, a file outside every skill, a place that a link inside a
+  skill takes out of the skills) holds back every skill. A location whose
+  text names two files is still placed by its start, so the other file is
+  sent ([known gaps](../known-gaps.md)).
 - **The cap:** each request is reserved at a worst case of one token a byte.
   A reply that costs more than its reservation stops the judge, so the cap
   can be passed only by the requests already in flight.
