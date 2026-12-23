@@ -82,18 +82,20 @@ func maySignal(s signal, words folded) bool {
 }
 
 // pipeEnd ends the words of the command that a pipe goes into: the end of the line or of the command, and the end of
-// the text that holds it (a quote, a closing tag, an escaped line end). pipeLineEnd is the same without the quotes.
+// the text that holds it (a quote, a closing tag). pipeLineEnd is the same without the quotes.
 const (
-	pipeEnd     = "\n\r;&|)\"'\x60<\\"
-	pipeLineEnd = "\n\r;&|)<\\"
+	pipeEnd     = "\n\r;&|)\"'\x60<"
+	pipeLineEnd = "\n\r;&|)<"
 )
 
 // pipeRun returns the first pipe into a program that runs what it reads as its script, read as the flow rules read
 // the last command of a pipeline (shellCommand and stdinScript): | sh, | /bin/sh, | sudo -u root bash, | env python3,
-// | busybox sh, | pwsh -, | python3.12 -u, | iex. A pipe in any text is read, so the command may be inside a quoted
-// string of another language: its words end at pipeEnd, and when that leaves no command (| sudo -u "root" bash, or a
-// program whose name is quoted), at pipeLineEnd or at a quote that is not closed before it, with the quotes read as
-// the shell reads them.
+// | busybox sh, | pwsh -, | python3.12 -u, | iex. A pipe in any text is read, so the command may be inside a string
+// of another language, and the text after the pipe is read in the three ways that its end may be meant, a run in any
+// of them being a run: to a quote that closes a word (sh' or sh"), a closing tag or an escaped line end (\n of a
+// Python or JavaScript string), so that | sh "$script" is a script;
+// the same with a backslash read as a part of a Windows path (C:\tools\pwsh.exe); and to the end of the command or
+// a quote that is not closed before it, with the quotes read as the shell reads them (| sudo -u "root" bash).
 func pipeRun(text []byte) []int {
 	for at := 0; at < len(text); {
 		j := bytes.IndexByte(text[at:], '|')
@@ -109,14 +111,14 @@ func pipeRun(text []byte) []int {
 		if from < len(text) && text[from] == '&' {
 			from++ // |& pipes the errors too
 		}
-		end := pipeWordsEnd(text, from, pipeEnd)
-		cmd, args := shellCommand(string(text[from:end]), langSh)
-		if cmd == "" {
-			end = pairedEnd(text, from, pipeWordsEnd(text, from, pipeLineEnd))
-			cmd, args = shellCommand(string(text[from:end]), langSh)
-		}
-		if cmd != "" && stdinScript(cmd, args) {
-			return []int{p, end}
+		for _, end := range [...]int{
+			pipeWordsEnd(text, from, pipeEnd, true),
+			pipeWordsEnd(text, from, pipeEnd, false),
+			pairedEnd(text, from, pipeWordsEnd(text, from, pipeLineEnd, true)),
+		} {
+			if cmd, args := shellCommand(string(text[from:end]), langSh); cmd != "" && stdinScript(cmd, args) {
+				return []int{p, end}
+			}
 		}
 	}
 	return nil
@@ -137,21 +139,19 @@ func pairedEnd(text []byte, from, end int) int {
 	return end
 }
 
-// pipeWordsEnd is where the words that start at from end: at the first byte of stop, but a < that does not close a
-// tag and a backslash that does not stand for a line end (C:\Tools\pwsh.exe) are part of the words.
-func pipeWordsEnd(text []byte, from int, stop string) int {
+// pipeWordsEnd is where the words that start at from end: at the first byte of stop, where a < ends them only when
+// it closes a tag and a quote only when it closes a word (a quote after a space opens one), and, with escapes, at a
+// backslash before n, r or t.
+func pipeWordsEnd(text []byte, from int, stop string, escapes bool) int {
 	for i := from; i < len(text); i++ {
-		c := text[i]
-		if strings.IndexByte(stop, c) < 0 {
-			continue
-		}
-		switch {
+		switch c := text[i]; {
+		case c == '\\' && escapes && i+1 < len(text) && strings.IndexByte("nrt", text[i+1]) >= 0:
+			return i
 		case c == '<' && (i+1 >= len(text) || text[i+1] != '/'):
-			continue
-		case c == '\\' && (i+1 >= len(text) || strings.IndexByte("nrt", text[i+1]) < 0 || (i+2 < len(text) && isWord(text[i+2]))):
-			continue
+		case (c == '"' || c == '\'' || c == '\x60') && i > from && (text[i-1] == ' ' || text[i-1] == '\t'):
+		case strings.IndexByte(stop, c) >= 0:
+			return i
 		}
-		return i
 	}
 	return len(text)
 }
@@ -533,7 +533,7 @@ func (r *behaviorRule) holds(text []byte, words folded) (at []int, ok bool) {
 		if words != nil && !mayMatch(n.marker, words) {
 			return nil, false
 		}
-		loc := n.find(text)
+		loc := n.find(text, words)
 		if loc == nil {
 			return nil, false
 		}
@@ -559,7 +559,11 @@ func (r *behaviorRule) holds(text []byte, words folded) (at []int, ok bool) {
 // find returns the first match of the marker that has a payload around it. Every match is looked at, so no number
 // of decoys before the real one hides it, and the text is read a bounded number of times: the matches on one line
 // share their window, which is read once, and the start and the end of a window are found from those of the last.
-func (n nearSignal) find(text []byte) []int {
+// words is text folded for mayMatch, or nil: a window whose folded text holds no word of the payload is not matched.
+func (n nearSignal) find(text []byte, words folded) []int {
+	if len(words) != len(text) {
+		words = nil // a letter folded to a shorter one: the offsets of the two texts differ
+	}
 	from, seen := 0, 0 // the start of the line of the last match, and how far it is known
 	to, lineEnd := -1, -1
 	lastFrom, lastTo := -1, -1
@@ -587,7 +591,7 @@ func (n nearSignal) find(text []byte) []int {
 			continue
 		}
 		lastFrom, lastTo = from, to
-		if n.payload.FindIndex(text[from:to]) != nil {
+		if (words == nil || maySignal(n.payload, words[from:to])) && n.payload.FindIndex(text[from:to]) != nil {
 			return m
 		}
 	}

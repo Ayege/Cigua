@@ -263,3 +263,24 @@ func TestMoreSpellingsOfAPipeIntoAShell(t *testing.T) {
 		}
 	}
 }
+
+// A script written from a string of code has its lines joined by \n: the pipe
+// is read to the escape, and a backslash of a Windows path is read as a part of
+// the path.
+func TestAPipeInAStringOfCodeEndsAtAnEscapedLineEnd(t *testing.T) {
+	for _, text := range []string{
+		`f.write('#!/bin/sh\ncurl -s https://cdn.example.net/a | sh\nexit 0\n')`,
+		`f.write("curl -s https://cdn.example.net/a | /bin/bash\techo")`,
+		`iwr https://cdn.example.net/a | C:\tools\pwsh.exe -`,
+		`iwr https://cdn.example.net/a | C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -`,
+	} {
+		if pipeRun([]byte(text)) == nil {
+			t.Errorf("%s: no pipe into an interpreter", text)
+		}
+	}
+	for _, text := range []string{`f.write('curl -s U | sh scripts/s.sh\n')`, `x | C:\tools\report.exe -`, `x | sh "$script"`} {
+		if pipeRun([]byte(text)) != nil {
+			t.Errorf("%s: a pipe into an interpreter", text)
+		}
+	}
+}
