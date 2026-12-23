@@ -5,9 +5,9 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
-### Added (proposed ADR-0081: correlation)
+### Added (ADR-0081: correlation, accepted)
 
-- [ADR-0081](docs/adr/0081-correlation.md) (Proposed, for the maintainer to decide) designs correlation for Phase 18 WP 18.5 and roadmap row B28. Nothing is built.
+- [ADR-0081](docs/adr/0081-correlation.md) (accepted on 2026-12-22 with every default of its §9, checked against the design rules; Sigma holds only windows and grouping, Rego stays the one policy language) designs correlation for Phase 18 WP 18.5 and roadmap row B28. Nothing is built.
   - **What can be joined.** A table of 22 sources (scan findings, attestations, admission, skill trust, inventory, posture, intel, decisions, flow provenance, sessions, alerts, playbooks, red team, the catalog, policy), each with its join keys and the file and line that sets them. Each key is rated strong or weak: who sets it, and how an attacker could forge it to merge or split incidents.
   - **Thirteen missing keys**, among them:
     - scan findings and inventoried skills carry no digest, so a pull-request finding cannot be tied to the agent that runs the skill;

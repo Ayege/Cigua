@@ -1,8 +1,8 @@
 # ADR-0081: Correlation: one entity graph, incidents as OCSF Incident Findings, and an explained priority
 
-- Status: Proposed
+- Status: Accepted (2026-12-22; nothing is built yet)
 - Date: 2026-12-22
-- Deciders: Cigua maintainers (pending)
+- Deciders: Cigua maintainer (every default of §9, 2026-12-22)
 - Related: expansion plan Phase 18 (WP 18.2, 18.5 and 18.6), roadmap row
   B28, ADR-0011 (threat intel), ADR-0016 (flow control), ADR-0018 (coverage
   honesty), ADR-0020 (standards posture), ADR-0028 (store and query),
@@ -10,8 +10,8 @@
   assessment), ADR-0037 (vendor integrations), ADR-0041 (shared flow state),
   ADR-0043 (policy inputs from the gateway), ADR-0044 (session identity),
   ADR-0045 (signed policy bundles), SEC-08,
-  T113, T114, T150, T153, the asset-labels design (below), proposed threats
-  T306 to T311
+  T113, T114, T150, T153, the asset-labels design (below), threats T306 to
+  T311 (planned)
 
 ## Context
 
@@ -333,7 +333,7 @@ A deterministic, documented formula in `core/app`, next to `ScoreRisk`
 every factor with its points and the record that earned it. There is no
 model, no learned weight and no hidden input.
 
-| Factor | Points (proposed) |
+| Factor | Points |
 |---|---|
 | Worst member severity | critical 40, high 30, medium 20, low 10 |
 | Stages involved (CI, admission, runtime, posture), each after the first | +10 |
@@ -433,7 +433,7 @@ real install, and then first through the SIEM. OCSF incidents and their
 - **Bounds.** When a bound is hit, the result says it is incomplete and
   names the bound (ADR-0018). It never drops data silently.
 
-| Bound | Value (proposed) |
+| Bound | Value |
 |---|---|
 | Nodes | 50,000 |
 | Edges | 200,000 |
@@ -526,7 +526,7 @@ Invariants that every phase keeps:
    across partitions.
 5. **Bounded** (§3.4), with "incomplete" reported, never silence.
 
-Proposed rows for the planned table of `docs/threat-model.md`: T306 to T311.
+Rows of the planned table of `docs/threat-model.md`: T306 to T311.
 They cover forged keys, floods, lowered severities, privacy, tenancy and
 cost.
 
@@ -753,48 +753,56 @@ Small and measurable.
 - Priority weights reviewed against the held-out results. A change of
   formula is versioned, never silent.
 
-### 9. Decisions for the maintainer
+### 9. Decisions (decided 2026-12-22)
+
+The maintainer took every default below on 2026-12-22, checked against
+Cigua's design rules (one engine, one finding model, one policy
+language, one taxonomy; mature dependencies only; standards adopted, not
+invented). Nothing is built yet: §8 gives the order.
 
 1. **Where it runs:** `cigua-store` and the CLI, never the guard's inline
-   path. *Default: yes.*
+   path. *Decided: yes.*
 2. **Engine:** an in-process, bounded graph in `core/app`, with no graph
-   database. *Default: yes.*
+   database. *Decided: yes.*
 3. **OPA graph built-ins:** reachability is computed in Go. `graph.reachable`
    is allowed in Rego only after pinning an OPA release with the #9704 fix,
-   and `reachable_paths` never. *Default: yes.*
+   and `reachable_paths` never. *Decided: yes.*
 4. **Rule format:** the Sigma correlation schema (four types) naming Cigua
    views and detection ids, with richer conditions in Rego. The alternative
-   is Rego only. *Default: Sigma schema.*
+   is Rego only. *Decided: Sigma schema.* It fits design rule 2, one policy
+   language: the Sigma schema holds only a rule's window, grouping and
+   count, as data, and Rego stays the one language for conditions. ADR-0020
+   prefers a published format to one of Cigua's own.
 5. **Incident record:** `domain.Incident` stored as a third collection, and
-   OCSF 2005 at the edge. *Default: yes.*
-6. **Merging:** strong keys merge; weak keys only suggest. *Default: yes.*
+   OCSF 2005 at the edge. *Decided: yes.*
+6. **Merging:** strong keys merge; weak keys only suggest. *Decided: yes.*
 7. **Severity:** an incident's severity is the maximum of its members, and
-   correlation never lowers or suppresses. *Default: yes.*
+   correlation never lowers or suppresses. *Decided: yes.*
 8. **Priority:** additive, explained and versioned, beside `ScoreRisk`, with
-   the factors in §2.6. *Default: yes.*
+   the factors in §2.6. *Decided: yes.*
 9. **Keyed digests:** content-derived keys are HMACs under the deployment
    key, and `args_digest` moves to an HMAC with a versioned prefix.
-   *Default: yes.*
+   *Decided: yes.*
 10. **Tenancy:** a partition is the deployment now, and later the tenant from
-    identity. No cross-partition joins. *Default: yes.*
-11. **Bounds:** the values in §3.4. *Default: as listed.*
+    identity. No cross-partition joins. *Decided: yes.*
+11. **Bounds:** the values in §3.4. *Decided: as listed.*
 12. **Phase-1 keys:** a digest on scan findings and on inventoried skills.
-    *Default: yes.*
+    *Decided: yes.*
 13. **Canonical MCP server id:** URL, image digest, or `stdio:` package and
-    version; `server_label` is a weak alias. *Default: yes.*
+    version; `server_label` is a weak alias. *Decided: yes.*
 14. **Trace context:** read from the gateway only, and recorded as a weak
-    key. *Default: phase 4.*
+    key. *Decided: phase 4.*
 15. **Incident lifecycle:** people set status and verdict with approver keys;
     nothing closes automatically. An incident past retention is closed as
-    `expired`, with a decision event. *Default: yes.*
+    `expired`, with a decision event. *Decided: yes.*
 16. **Playbooks on incidents:** only through strong-key members, and a dry
-    run until `enforce`. *Default: yes, phase 2.*
+    run until `enforce`. *Decided: yes, phase 2.*
 17. **Catalog ids:** each correlation rule may also emit a catalog detection
     (`CG-COR-NNN`, flag only by default), so profiles, alerts and playbooks
-    work unchanged. *Default: yes.*
-18. **STIX:** export only. *Default: phase 4.*
+    work unchanged. *Decided: yes.*
+18. **STIX:** export only. *Decided: phase 4.*
 19. **Measurement:** the AgentDojo model-free replay is phase 1's ground
-    truth, with a sealed held-out half. *Default: yes.*
+    truth, with a sealed held-out half. *Decided: yes.*
 
 ## Consequences
 
