@@ -17,9 +17,11 @@ import (
 // IDBringYourOwn is the posture id of a detector Cigua does not admit.
 const IDBringYourOwn domain.DetectionID = "CG-POS-030"
 
-// undescribed is why an admitted-only profile refuses a plugin that has not
-// described itself yet: its build, and so its admission, is not known.
-const undescribed = "it has not described itself, so its build is not known"
+// Undescribed is why an admitted-only profile refuses a plugin that has not
+// described itself yet: its build, and so its admission, is not known. A
+// surface that does not ask plugins (the console, `cigua coverage` without
+// --probe) refuses every plugin for it.
+const Undescribed = "it has not described itself, so its build is not known"
 
 // refusal returns why p refuses a detector (version, index reason
 // notAdmitted, described: it said what it is), or "" when p lets it decide.
@@ -31,7 +33,7 @@ func refusal(p domain.Profile, notAdmitted, version string, described bool) stri
 		return why
 	}
 	if !described {
-		return undescribed
+		return Undescribed
 	}
 	return ""
 }
@@ -131,9 +133,28 @@ func admittedSources(p domain.Profile, srcs []CoverageSource) (kept []CoverageSo
 	return kept, refused
 }
 
-// refusalOf is why p refuses source s ("" when it does not).
-func refusalOf(p domain.Profile, s CoverageSource) string {
+// Refusal is why p refuses source s ("" when it does not): a
+// bring-your-own detector, or, without an answer from the plugin, one whose
+// build is not known (spec.detectors.source: admitted).
+func Refusal(p domain.Profile, s CoverageSource) string {
 	return refusal(p, s.NotAdmitted, s.Version, !s.Unverified)
+}
+
+// Uncredited is why source s gives no evidence that Cigua stands behind
+// ("" when it gives some): a bring-your-own detector never does, whatever
+// the profiles say, and a source one of profiles refuses does not either.
+// Compliance evidence credits a detection on this rule, as coverage rates
+// it (ADR-0079).
+func Uncredited(s CoverageSource, profiles []domain.Profile) string {
+	if why := s.BringYourOwn(); why != "" {
+		return "bring your own: " + why
+	}
+	for _, p := range profiles {
+		if why := Refusal(p, s); why != "" {
+			return Refused(why) + " in profile " + p.Name
+		}
+	}
+	return ""
 }
 
 // ReviewDetectors returns the CG-POS-030 findings of sources: one for each
@@ -182,7 +203,7 @@ func ReviewAdmitted(cat *domain.Catalog, p domain.Profile, sources []CoverageSou
 			if e, ok := cat.Lookup(id); ok && (e.Category == domain.CategoryPosture || e.Category == domain.CategoryRedTeam) {
 				continue
 			}
-			why[id] = append(why[id], s.Name+" ("+refusalOf(p, s)+")")
+			why[id] = append(why[id], s.Name+" ("+Refusal(p, s)+")")
 		}
 	}
 	var out []ProtectionRisk

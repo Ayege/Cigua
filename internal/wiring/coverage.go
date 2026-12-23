@@ -61,61 +61,68 @@ func ProbeDetectors(ctx context.Context, sp pluginrt.PluginSpec) (ports.Detector
 	return pluginrt.ProbeDetector(ctx, sp)
 }
 
-// Inputs returns what b is rated with: the coverage input without its
-// profile (the detectors and scanners that run, their scorecards, the
-// controls b makes deterministic, the ids that cannot be covered as
-// configured), and b in domain form for the protection review
-// (app.ReviewConfig). Set Profile on the input before app.ComputeCoverage.
-// It implements k8s.PolicyReviewer.
-func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.CoverageInput, app.ProtectionConfig, error) {
-	in := app.CoverageInput{Catalog: catalog.Default(), Targets: catalog.Targets(),
-		Deterministic: map[domain.DetectionID]string{}, Unresolved: map[domain.DetectionID]string{}}
-	// Built-in rules always run in the guard.
-	in.Sources = app.DetectorSources(BuiltinDetectors("").Detectors())
-	// Deployed plugins, resolved through the index.
+// Detectors are what can produce detection ids, as coverage rates them.
+type Detectors struct {
+	// Builtin are the guard's built-in rules (always run).
+	Builtin []app.CoverageSource
+	// Scanners are the plugin index's reference scanners, which ship inside
+	// the CLI (cigua scan / ci).
+	Scanners []app.CoverageSource
+	// Configured are the plugins file's scanners, then its live detectors
+	// (shadows never decide, ADR-0035), each resolved through the index and
+	// marked with its admission (ADR-0079). A detector that answered Probe
+	// (or that a guard published) is rated on what it said: its version,
+	// detection ids and directions; any other is configured only
+	// (Unverified), with the index's version and ids. A plugin the index
+	// does not list has no ids unless it answered.
+	Configured []app.CoverageSource
+	// Extractors counts the plugins file's Extractor plugins.
+	Extractors int
+	// listed marks the scanners of Configured (they come first) that the
+	// index lists: Beyond keeps each of those once, under its scorecard name.
+	listed []bool
+}
+
+// Detectors resolves the plugins file through the plugin index: the one
+// walk `cigua coverage`, the console, the operator and the compliance
+// evidence rate detectors on.
+func (f CoverageFiles) Detectors(ctx context.Context) (Detectors, error) {
+	d := Detectors{Builtin: app.DetectorSources(BuiltinDetectors("").Detectors())}
 	cfg, _, err := pluginrt.ResolveConfig(f.Plugins)
 	if err != nil {
-		return in, app.ProtectionConfig{}, err
+		return d, err
 	}
 	index, err := readIndex(f.Index)
 	if err != nil {
-		return in, app.ProtectionConfig{}, err
+		return d, err
 	}
 	pluginrt.MarkAdmission(&cfg, index)
-	// The reference scanners ship inside the CLI (cigua scan / ci).
-	for _, e := range index {
-		if e.Kind == "Scanner" && e.Status == pluginrt.StatusReference {
-			in.Sources = append(in.Sources, coverageSource(e))
-		}
-	}
-	extractors := 0
+	d.Scanners = referenceScanners(index)
 	var live []pluginrt.PluginSpec // detectors that decide: shadows never do (ADR-0035)
 	for _, p := range cfg.Plugins {
 		switch {
 		case p.Kind == "Extractor":
-			extractors++ // extractors produce text, not detections
+			d.Extractors++ // extractors produce text, not detections
 		case p.Shadow:
 		case p.Kind == "Detector":
 			live = append(live, p)
 		default:
 			// A scanner of the plugins file cannot be asked: it is rated
-			// as configured only, unless it is the reference scanner that
-			// runs in the CLI. One the index does not list is labelled bring
-			// your own, with no ids (ADR-0079).
+			// as configured only. One the index does not list is labelled
+			// bring your own, with no ids (ADR-0079).
 			listed := false
 			for _, e := range index {
 				if e.Name != p.Name {
 					continue
 				}
 				listed = true
-				if !slices.ContainsFunc(in.Sources, func(s app.CoverageSource) bool { return s.Name == e.ScoredAs }) {
-					src := coverageSource(e)
-					src.Unverified, src.Acknowledged = true, p.BringYourOwn
-					in.Sources = append(in.Sources, src)
-				}
+				src := coverageSource(e)
+				src.Unverified, src.Acknowledged = true, p.BringYourOwn
+				d.Configured, d.listed = append(d.Configured, src), append(d.listed, true)
 			}
 			if !listed {
-				in.Sources = append(in.Sources, app.CoverageSource{Name: p.Name, Unverified: true, NotAdmitted: p.NotAdmitted, Acknowledged: p.BringYourOwn})
+				d.Configured = append(d.Configured, app.CoverageSource{Name: p.Name, Unverified: true, NotAdmitted: p.NotAdmitted, Acknowledged: p.BringYourOwn})
+				d.listed = append(d.listed, false)
 			}
 		}
 	}
@@ -145,8 +152,45 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 		} else {
 			src.Unverified = true
 		}
-		in.Sources = append(in.Sources, src)
+		d.Configured = append(d.Configured, src)
 	}
+	return d, nil
+}
+
+// Beyond returns Configured without each scanner the index lists that a
+// source of rated, or an earlier one of Configured, already rates under the
+// same scorecard name, so no scanner is rated twice.
+func (d Detectors) Beyond(rated []app.CoverageSource) []app.CoverageSource {
+	seen := slices.Clone(rated)
+	var out []app.CoverageSource
+	for i, src := range d.Configured {
+		if i < len(d.listed) && d.listed[i] && slices.ContainsFunc(seen, func(s app.CoverageSource) bool { return s.Name == src.Name }) {
+			continue
+		}
+		seen, out = append(seen, src), append(out, src)
+	}
+	return out
+}
+
+// Inputs returns what b is rated with: the coverage input without its
+// profile (the detectors and scanners that run, their scorecards, the
+// controls b makes deterministic, the ids that cannot be covered as
+// configured), and b in domain form for the protection review
+// (app.ReviewConfig). Set Profile on the input before app.ComputeCoverage.
+// It implements k8s.PolicyReviewer.
+func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.CoverageInput, app.ProtectionConfig, error) {
+	in := app.CoverageInput{Catalog: catalog.Default(), Targets: catalog.Targets(),
+		Deterministic: map[domain.DetectionID]string{}, Unresolved: map[domain.DetectionID]string{}}
+	d, err := f.Detectors(ctx)
+	if err != nil {
+		return in, app.ProtectionConfig{}, err
+	}
+	// Built-in rules always run in the guard; the reference scanners ship
+	// inside the CLI. A scanner of the plugins file that one of them already
+	// rates under its scorecard name is not rated twice.
+	in.Sources = append(slices.Clone(d.Builtin), d.Scanners...)
+	in.Sources = append(in.Sources, d.Beyond(in.Sources)...)
+	extractors := d.Extractors
 	if extractors == 0 {
 		for _, id := range []domain.DetectionID{app.IDMediaInjection, app.IDHiddenText, app.IDSensitiveInFile} {
 			in.Unresolved[id] = "no Extractor plugin configured: media parts are not inspected"
@@ -256,6 +300,23 @@ func readIndex(path string) ([]pluginrt.IndexEntry, error) {
 		return nil, nil
 	}
 	return pluginrt.LoadIndex(path)
+}
+
+// ReferenceScanners are the reference scanners of the plugin index at path
+// ("": none read), which ship inside the CLI, as coverage rates them.
+func ReferenceScanners(path string) ([]app.CoverageSource, error) {
+	index, err := readIndex(path)
+	return referenceScanners(index), err
+}
+
+func referenceScanners(index []pluginrt.IndexEntry) []app.CoverageSource {
+	var out []app.CoverageSource
+	for _, e := range index {
+		if e.Kind == "Scanner" && e.Status == pluginrt.StatusReference {
+			out = append(out, coverageSource(e))
+		}
+	}
+	return out
 }
 
 // coverageSource turns a plugin index entry into a coverage source, named as

@@ -50,9 +50,10 @@ func named(name string, t ExportTable) ExportTable {
 
 // Tables implements tabular.
 func (l CoverageList) Tables() []ExportTable {
-	t := ExportTable{Name: pageDetectors, Header: cols("id title category severity status detector suite f1 recall fpr directions")}
+	t := ExportTable{Name: pageDetectors, Header: cols("id title category severity status detector suite f1 recall fpr directions bring_your_own refused")}
 	for _, r := range l.Shown {
-		t.Rows = append(t.Rows, []string{r.ID, r.Title, r.Category, r.Severity, r.Status, r.Detector, r.Suite, cellFloat(r.F1), cellFloat(r.Recall), cellFloat(r.FPR), cellList(r.Directions)})
+		t.Rows = append(t.Rows, []string{r.ID, r.Title, r.Category, r.Severity, r.Status, r.Detector, r.Suite, cellFloat(r.F1), cellFloat(r.Recall), cellFloat(r.FPR), cellList(r.Directions),
+			r.BringYourOwn, cellBool(r.Refused)})
 	}
 	return []ExportTable{t}
 }
@@ -127,9 +128,10 @@ func (v RoutesView) Tables() []ExportTable {
 
 // Tables implements tabular.
 func (d RouteDetail) Tables() []ExportTable {
-	t := ExportTable{Name: "detections", Header: cols("id title severity enabled action threshold rating run_by deployed f1 fpr")}
+	t := ExportTable{Name: "detections", Header: cols("id title severity enabled action threshold rating run_by deployed f1 fpr bring_your_own refused")}
 	for _, r := range d.Rows {
-		t.Rows = append(t.Rows, []string{r.ID, r.Title, r.Severity, cellBool(r.Enabled), r.Action, r.Threshold, r.Status, r.ServedBy, cellBool(r.Deployed), cellFloat(r.F1), cellFloat(r.FPR)})
+		t.Rows = append(t.Rows, []string{r.ID, r.Title, r.Severity, cellBool(r.Enabled), r.Action, r.Threshold, r.Status, r.ServedBy, cellBool(r.Deployed), cellFloat(r.F1), cellFloat(r.FPR),
+			r.BringYourOwn, cellBool(r.Refused)})
 	}
 	return []ExportTable{t}
 }

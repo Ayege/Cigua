@@ -467,7 +467,8 @@ flowchart LR
   scanners are untrusted plugins: sandboxed, pinned by digest,
   conformance-tested and measured
   ([ADR-0019](docs/adr/0019-plugin-lifecycle.md)). A detector Cigua does not
-  admit runs as bring your own, labelled and unscored by Cigua, unless the
+  admit runs as bring your own, labelled and unscored by Cigua (in the
+  console too, and never credited as compliance evidence), unless the
   profile sets `spec.detectors.source: admitted`, which refuses it
   ([ADR-0079](docs/adr/0079-bring-your-own-detector.md)).
 - **Fail closed where it matters.** Tool calls, tool results and anything

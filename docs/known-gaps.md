@@ -133,9 +133,3 @@ Tracking: B643, B644
 `cigua inventory --path` and `cigua bom` list the models that code, container files, configuration and CI name. On six repositories it had not seen it listed 203 of 522 (39%), missing most a model given as the default of a `model_path`-like name, and took 53 Hugging Face datasets for models ([report](../bench/reports/2026-12-20-models-named-in-code.md), B670, B671). Since then a Hub address given as the default of such a name is listed, and a dataset or a Space is not; that change is not yet measured on new repositories. A name that the code computes or passes on is not listed, and models named only in tests, in prose or in a list of more than 40 are left out; the output counts these files and the AI-BOM states that its completeness is unknown.
 
 Tracking: [inventory](inventory-posture.md#what-the-filesystem-source-does-not-list), B670, B671
-
-## The console and compliance evidence ignore `spec.detectors.source`
-
-With `spec.detectors.source: admitted`, the guard, `cigua coverage`, `cigua plugin verify --profile` and the protection review refuse a detector Cigua does not admit. The console does not: its coverage pages rate every profile as `any`, so an id that only a refused detector checks still shows as covered, and its profile risks leave out the medium finding for each such id. Compliance evidence counts the ids of every configured plugin the index lists as passed, a rejected or candidate plugin and a `+byo` build included.
-
-Tracking: [ADR-0079](adr/0079-bring-your-own-detector.md), [threat T298](threat-model.md)

@@ -28,7 +28,6 @@ import (
 
 	"github.com/ayege/cigua/adapters/outbound/attest"
 	"github.com/ayege/cigua/adapters/outbound/audit"
-	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	"github.com/ayege/cigua/adapters/outbound/store"
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
@@ -80,13 +79,37 @@ func stamp(e domain.Evidence, now time.Time) domain.Evidence {
 	return e
 }
 
+// DetectionSources are what detection evidence is collected from: the
+// detectors and scanners as `cigua coverage` rates them
+// (wiring.CoverageFiles.Detectors), with the files they came from.
+type DetectionSources struct {
+	// Builtin are the ids of the in-process rules (always present).
+	Builtin []domain.DetectionID
+	// Index is the plugin index the sources were resolved through (""
+	// when none was read).
+	Index string
+	// Scanners are the index's reference scanners, which ship in the CLI;
+	// nil: they are not counted.
+	Scanners []app.CoverageSource
+	// Plugins is the deployment's plugins file ("": none), and Configured
+	// its detectors and scanners (shadows left out: they never decide).
+	Plugins    string
+	Configured []app.CoverageSource
+	// Asked says the live detectors were asked to describe themselves
+	// (--probe): their versions and ids are what they answered.
+	Asked bool
+}
+
 // Detection reports which catalog ids the configured detectors and scanners
-// cover. builtin are the in-process rules (always present); pluginsFile names
-// the deployed plugins, resolved through the plugin index; with
-// builtinScanners, the index's reference scanners (shipped in the CLI) count
-// too. A shadow detector (ADR-0035) never decides and is no coverage.
-// Ids a profile disables are removed.
-func Detection(now time.Time, indexPath, pluginsFile string, builtinScanners bool, builtin []domain.DetectionID, disabled map[domain.DetectionID]bool) ([]domain.Evidence, error) {
+// cover, crediting a source on the rule coverage rates it with
+// (app.Uncredited, ADR-0079): a bring-your-own detector (one the plugin
+// index does not list as reference, or a +byo build) is never Cigua's
+// evidence, and neither is one a profile refuses (spec.detectors.source:
+// admitted). Each item names what it does not count, and why, so a
+// reader sees that the deployment runs it. Ids a profile disables are
+// removed.
+func Detection(now time.Time, in DetectionSources, profiles Profiles) []domain.Evidence {
+	disabled := profiles.Disabled()
 	keep := func(ids []domain.DetectionID) []domain.DetectionID {
 		var out []domain.DetectionID
 		for _, id := range ids {
@@ -97,61 +120,59 @@ func Detection(now time.Time, indexPath, pluginsFile string, builtinScanners boo
 		return out
 	}
 	var out []domain.Evidence
-	if len(builtin) > 0 {
-		out = append(out, domain.Evidence{Kind: domain.EvidenceDetection, Source: "cigua (built-in rules)", Covers: keep(builtin), Passed: true,
-			Detail: fmt.Sprintf("built-in rules cover %d id(s)", len(keep(builtin))), Time: now})
+	if len(in.Builtin) > 0 {
+		out = append(out, domain.Evidence{Kind: domain.EvidenceDetection, Source: "cigua (built-in rules)", Covers: keep(in.Builtin), Passed: true,
+			Detail: fmt.Sprintf("built-in rules cover %d id(s)", len(keep(in.Builtin))), Time: now})
 	}
-	if indexPath == "" {
-		return out, nil
-	}
-	idx, err := pluginrt.LoadIndex(indexPath)
-	if err != nil {
-		return nil, fmt.Errorf("plugin index: %w", err)
-	}
-	byName := map[string][]domain.DetectionID{}
-	var refScanners []string
-	for _, p := range idx {
-		for _, id := range p.Detections {
-			byName[p.Name] = append(byName[p.Name], domain.DetectionID(id))
-		}
-		if p.Status == "reference" && p.Kind == "Scanner" {
-			refScanners = append(refScanners, p.Name)
-		}
-	}
-	collect := func(names []string, source, what string) {
+	collect := func(srcs []app.CoverageSource, source, what, note string) {
 		var ids []domain.DetectionID
-		var unknown []string
-		for _, n := range names {
-			if got, ok := byName[n]; ok {
-				ids = append(ids, got...)
-			} else {
-				unknown = append(unknown, n)
+		var left []string
+		for _, s := range srcs {
+			if why := app.Uncredited(s, profiles); why != "" {
+				left = append(left, s.Name+" ("+why+")")
+				continue
 			}
+			ids = append(ids, s.IDs...)
 		}
 		ids = keep(dedupe(ids))
-		detail := fmt.Sprintf("%d %s cover %d id(s)", len(names), what, len(ids))
-		if len(unknown) > 0 {
-			detail += "; not in the plugin index: " + strings.Join(unknown, ", ")
+		detail := fmt.Sprintf("%d %s cover %d id(s)", len(srcs), what, len(ids))
+		if len(left) > 0 {
+			detail += "; not counted as Cigua's evidence (ADR-0079): " + strings.Join(left, ", ")
+		}
+		if note != "" {
+			detail += "; " + note
 		}
 		out = append(out, stamp(domain.Evidence{Kind: domain.EvidenceDetection, Source: source, Covers: ids, Passed: true, Detail: detail}, now))
 	}
-	if builtinScanners && len(refScanners) > 0 {
-		collect(refScanners, indexPath, "built-in scanner(s)")
+	if len(in.Scanners) > 0 {
+		collect(in.Scanners, in.Index, "built-in scanner(s)", "")
 	}
-	if pluginsFile != "" {
-		cfg, err := pluginrt.LoadConfig(pluginsFile)
-		if err != nil {
-			return nil, err
+	if in.Plugins != "" {
+		note := ""
+		if !in.Asked {
+			note = "the detectors were not asked to describe themselves (--probe), so each is taken at the plugin index's version and ids, and a bring-your-own build of an admitted plugin (a swapped model) is not seen"
 		}
-		var names []string
-		for _, p := range cfg.Plugins {
-			if (p.Kind == "Detector" || p.Kind == "Scanner") && !p.Shadow {
-				names = append(names, p.Name)
+		collect(in.Configured, in.Plugins, "configured plugin(s)", note)
+	}
+	return out
+}
+
+// Profiles are the SecurityProfiles of a configuration directory, in domain
+// form.
+type Profiles []domain.Profile
+
+// Disabled are the ids any of ps disables: such an id is no detection
+// evidence, as some route does not check it.
+func (ps Profiles) Disabled() map[domain.DetectionID]bool {
+	out := map[domain.DetectionID]bool{}
+	for _, p := range ps {
+		for id, r := range p.Detections {
+			if !r.Enabled {
+				out[id] = true
 			}
 		}
-		collect(names, pluginsFile, "configured plugin(s)")
 	}
-	return out, nil
+	return out
 }
 
 // dedupe returns a sorted copy of ids without repeats (nil when ids is empty).
@@ -175,12 +196,13 @@ func reaching(patterns []string, wide func(string) bool, what string) string {
 	return fmt.Sprintf(" (%d reach %s)", n, what)
 }
 
-// Policy reports the runtime policy configuration in a config directory and
-// the ids its SecurityProfiles disable.
-func Policy(now time.Time, dir string) ([]domain.Evidence, map[domain.DetectionID]bool, error) {
-	disabled := map[domain.DetectionID]bool{}
+// Policy reports the runtime policy configuration in a config directory,
+// and returns its SecurityProfiles for the detection evidence (Detection
+// leaves out the ids they disable and the detectors they refuse).
+func Policy(now time.Time, dir string) ([]domain.Evidence, Profiles, error) {
+	var profiles Profiles
 	if dir == "" {
-		return nil, disabled, nil
+		return nil, profiles, nil
 	}
 	b, err := v1alpha1.LoadDir(dir)
 	if err != nil {
@@ -200,11 +222,7 @@ func Policy(now time.Time, dir string) ([]domain.Evidence, map[domain.DetectionI
 		if err != nil {
 			return nil, nil, fmt.Errorf("SecurityProfile %s: %w", n, err)
 		}
-		for id, r := range p.Detections {
-			if !r.Enabled {
-				disabled[id] = true
-			}
-		}
+		profiles = append(profiles, p)
 		add("security-profile", fmt.Sprintf("SecurityProfile %s (default action %s)", n, p.DefaultAction))
 	}
 	for _, ap := range b.AgentPolicies {
@@ -227,7 +245,7 @@ func Policy(now time.Time, dir string) ([]domain.Evidence, map[domain.DetectionI
 			add("token-budget", fmt.Sprintf("GatewayPolicy %s: %d tokens/min, %d requests/min", gp.Name, gp.Spec.TokensPerMinute, gp.Spec.RequestsPerMinute))
 		}
 	}
-	return out, disabled, nil
+	return out, profiles, nil
 }
 
 // Scorecards reports Cigua Bench scorecards: each measured id (at least

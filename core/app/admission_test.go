@@ -142,7 +142,7 @@ func TestReviewBringYourOwnDetectors(t *testing.T) {
 				rows[r.ID] = r
 			}
 			if mode == domain.DetectorSourceAny {
-				if len(risks) != 0 || strings.Contains(rows["CG-PI-001"].Reason, "refused") || rows["CG-PI-001"].BringYourOwn == "" {
+				if len(risks) != 0 || strings.Contains(rows["CG-PI-001"].Reason, "refused") || rows["CG-PI-001"].Refused || rows["CG-PI-001"].BringYourOwn == "" {
 					t.Errorf("any mode refuses or misses the label: risks %v, row %+v", risks, rows["CG-PI-001"])
 				}
 				return
@@ -154,13 +154,43 @@ func TestReviewBringYourOwnDetectors(t *testing.T) {
 				t.Errorf("risk message: %s", risks[1].Message)
 			}
 			r := rows["CG-PI-001"]
-			if r.Status != CovNotCovered || !strings.HasPrefix(r.Reason, "refused: not admitted (") {
+			if r.Status != CovNotCovered || !r.Refused || !strings.HasPrefix(r.Reason, "refused: not admitted (") {
 				t.Errorf("admitted mode, coverage: %+v", r)
 			}
-			if rows["CG-DLP-001"].Detector != "admitted" {
+			if rows["CG-DLP-001"].Detector != "admitted" || rows["CG-DLP-001"].Refused {
 				t.Errorf("the admitted detector still rates its id: %+v", rows["CG-DLP-001"])
 			}
 		})
+	}
+}
+
+// A source is Cigua's evidence only when Cigua admits it and no profile
+// refuses it: a bring-your-own detector never is, whatever the profile, and
+// under an admitted-only profile one whose build is not known is not either.
+func TestUncredited(t *testing.T) {
+	strict := domain.DefaultProfile()
+	strict.Name, strict.DetectorSource = "strict", domain.DetectorSourceAdmitted
+	srcs := map[string]CoverageSource{}
+	for _, s := range admissionSources() {
+		srcs[s.Name] = s
+	}
+	srcs["not asked"] = CoverageSource{Name: "ref", Version: "0.5.0", IDs: []domain.DetectionID{"CG-SQL-001"}, Unverified: true}
+	for _, tc := range []struct {
+		source   string
+		profiles []domain.Profile
+		want     string
+	}{
+		{"admitted", nil, ""},
+		{"admitted", []domain.Profile{domain.DefaultProfile(), strict}, ""},
+		{"not asked", nil, ""},
+		{"not asked", []domain.Profile{domain.DefaultProfile(), strict}, "refused: not admitted (" + Undescribed + "; spec.detectors.source: admitted) in profile strict"},
+		{"unlisted", nil, "bring your own: not in the plugin index"},
+		{"rejected", nil, "bring your own: rejected by the plugin index: Llama licence"},
+		{"swapped", []domain.Profile{strict}, "bring your own: bring-your-own build 0.4.0+byo.1a2b3c4d"},
+	} {
+		if got := Uncredited(srcs[tc.source], tc.profiles); !strings.HasPrefix(got, tc.want) || tc.want == "" && got != "" {
+			t.Errorf("%s under %d profile(s): %q, want %q", tc.source, len(tc.profiles), got, tc.want)
+		}
 	}
 }
 
