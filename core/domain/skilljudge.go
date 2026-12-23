@@ -161,6 +161,13 @@ type SkillFile struct {
 	// MoreNames says that the file has a name that no skill's listing gives
 	// (a hard link outside the skills, or in a folder that is not entered).
 	MoreNames bool
+	// Stamp and Sum say what the file was when it was listed, so that the
+	// read can tell that it changed since, also to the same size: Stamp from
+	// what the system records of a change, Sum from the file's bytes. Both
+	// are opaque, only given back to the source that made them, and "" when
+	// the listing did not take them. They do not group a file's names: that
+	// is ID, which a write to the file does not change.
+	Stamp, Sum string
 }
 
 // TextBytes is the most bytes of text that reading the file gives: its size,

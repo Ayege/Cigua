@@ -155,13 +155,36 @@ type skillWork struct {
 	critical []string
 }
 
-// Run rates each skill under t with the rules' findings as context. locs[i]
-// is where rules[i] is, as the scanner named it. A skill that the rules
-// already flag at SkipSeverity is not sent; one that cannot be rated is
-// recorded with the reason, and the rules' verdict stands.
-func (j *SkillJudging) Run(ctx context.Context, t ports.ScanTarget, rules []domain.Finding, locs []string) JudgeRun {
-	root := cmp.Or(t.Root, t.Ref)
+// JudgeListing is the skills under a scanned folder and their files, as they
+// were when it was taken, or why they could not be listed.
+type JudgeListing struct {
+	Skills []domain.SkillRef
+	Err    error
+}
+
+// List takes the listing that a rating reads by. A scan takes it before its
+// scanners run: each file is then listed as it was before any scanner read
+// it, and the read refuses a file that changed since (SkillFile.Stamp), so
+// a file that is swapped after a scanner read it is not sent as the file
+// that the scanner saw. A file that appears after the listing is in no
+// skill's listing and is never sent.
+func (j *SkillJudging) List(ctx context.Context, t ports.ScanTarget) JudgeListing {
 	skills, err := j.Source.Skills(ctx, t.Ref)
+	return JudgeListing{Skills: skills, Err: err}
+}
+
+// Run is RunListed on a listing that is taken now.
+func (j *SkillJudging) Run(ctx context.Context, t ports.ScanTarget, rules []domain.Finding, locs []string) JudgeRun {
+	return j.RunListed(ctx, t, j.List(ctx, t), rules, locs)
+}
+
+// RunListed rates each skill of the listing with the rules' findings as
+// context. locs[i] is where rules[i] is, as the scanner named it. A skill
+// that the rules already flag at SkipSeverity is not sent; one that cannot
+// be rated is recorded with the reason, and the rules' verdict stands.
+func (j *SkillJudging) RunListed(ctx context.Context, t ports.ScanTarget, l JudgeListing, rules []domain.Finding, locs []string) JudgeRun {
+	root := cmp.Or(t.Root, t.Ref)
+	skills, err := l.Skills, l.Err
 	if err != nil {
 		jd := domain.SkillJudgment{Skill: ".", Status: domain.JudgeUnread, Detail: "the skills could not be listed: " + domain.CleanJudgeText(err.Error(), 160)}
 		return JudgeRun{Judgments: []domain.SkillJudgment{jd}, Findings: []domain.Finding{notJudgedFinding(jd, domain.SkillRef{Name: filepath.Base(t.Ref)}, root)}}

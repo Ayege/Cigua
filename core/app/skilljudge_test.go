@@ -1797,3 +1797,57 @@ func TestJudgePlacingAFindingInADeepSkillIsBounded(t *testing.T) {
 		t.Errorf("placing takes %s for 1.9 MB of listed paths and %s for 3.85 MB", smallTook, largeTook)
 	}
 }
+
+// orderLog records what a scan did, in order.
+type orderLog struct{ events []string }
+
+type loggedSource struct {
+	*fakes.SkillSource
+	log *orderLog
+}
+
+func (s loggedSource) Skills(ctx context.Context, root string) ([]domain.SkillRef, error) {
+	s.log.events = append(s.log.events, "list")
+	return s.SkillSource.Skills(ctx, root)
+}
+
+type loggedScanners struct {
+	inner *fakes.Scanners
+	log   *orderLog
+}
+
+func (s loggedScanners) Scanners() []ports.ScannerRef { return s.inner.Scanners() }
+
+func (s loggedScanners) Scan(ctx context.Context, name string, t ports.ScanTarget) ([]domain.Finding, error) {
+	s.log.events = append(s.log.events, "scan "+name)
+	return s.inner.Scan(ctx, name, t)
+}
+
+// A scan with the judge lists the skills' files once, before any scanner
+// runs: what the judge is sent is then the files as the scanners were given
+// them, and a file that changes after the listing is refused at the read.
+// The rating uses that listing and takes no second one after the scanners.
+func TestScanListsTheSkillsForTheJudgeBeforeTheScannersRun(t *testing.T) {
+	log := &orderLog{}
+	src := &fakes.SkillSource{List: []domain.SkillRef{skill("a")}, Files: texts("a", "SKILL.md", "scripts/run.sh")}
+	judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleCIGate: gatePolicy}}
+	scanners := &fakes.Scanners{Refs: []ports.ScannerRef{{Name: "one"}, {Name: "two"}}, Results: map[string][]domain.Finding{}}
+	uc := &ScanArtifact{Scanners: loggedScanners{scanners, log}, Policy: pol, Catalog: judgeCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{},
+		Judging: &SkillJudging{Source: loggedSource{src, log}, Judge: judge, Workers: 1}}
+	if _, err := uc.Scan(context.Background(), domain.DefaultProfile(), ports.ScanTarget{Kind: "path", Ref: "/work", Root: "work"}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(log.events, []string{"list", "scan one", "scan two"}) || len(judge.Calls) != 1 {
+		t.Errorf("the scan did %q and sent %d requests", log.events, len(judge.Calls))
+	}
+	// Without the judge nothing is listed.
+	log.events = nil
+	uc.Judging = nil
+	if _, err := uc.Scan(context.Background(), domain.DefaultProfile(), ports.ScanTarget{Kind: "path", Ref: "/work", Root: "work"}); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(log.events, "list") {
+		t.Errorf("a scan without the judge listed the skills: %q", log.events)
+	}
+}

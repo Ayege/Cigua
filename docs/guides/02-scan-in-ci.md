@@ -163,8 +163,10 @@ that the rules already flag critical is not sent.
   files that a detection outside Cigua's catalog names (it may be a secret),
   binaries and links. A file that is held back is held back under every
   name that a skill lists for it (a hard link), and a file that changed
-  between the listing and the read is not sent. The judge is told their
-  names, and the skill counts as judged in part (`CG-SC-014`).
+  after the judge listed it, which it does before the scanners run (another
+  file under the name, another size, or the same size with other bytes),
+  is not sent, so a file is sent only as the scanners were given it. The
+  judge is told their names, and the skill counts as judged in part (`CG-SC-014`).
 - **What is redacted in the text that is sent:** the values that the secret
   rules' patterns match (a token in a service's own form, a key or
   password in double or single quotes, or with no quotes when it is a

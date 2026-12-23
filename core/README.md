@@ -36,6 +36,10 @@ The engine, stdlib only (ADR-0003).
   and a redaction in a file, a name or a finding makes the skill judged in
   part. The names that a skill lists from a base inside it are kept as
   hashes, so placing costs memory by the number of names, not their bytes.
+  A scan takes the judge's listing before its scanners run
+  (`SkillJudging.List`), and the read refuses a file that changed since
+  (`SkillFile.Stamp`, `SkillFile.Sum`), so what is sent is what the
+  scanners were given.
   `Estimate` plans the same from file sizes alone, and bounds the request
   by the worst fill of the files (`domain.WorstFillBytes`), which a run
   that holds back a file does not pass.

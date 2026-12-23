@@ -65,7 +65,7 @@ func TestSkillsGiveEveryNameOfAFileOneID(t *testing.T) {
 			seen[f.ID] = s.Rel + "/" + f.Path
 		}
 	}
-	if _, names := newIdentifier().of(mustStat(t, filepath.Join(root, "s1/deploy.sh"))); names == 0 {
+	if _, names := newIdentifier().of(filepath.Join(root, "s1/deploy.sh"), mustStat(t, filepath.Join(root, "s1/deploy.sh"))); names == 0 {
 		t.Skip("this system does not say how many names a file has")
 	}
 	if deploy.MoreNames || linked.MoreNames || other.MoreNames || fileOf(t, skills[0], "SKILL.md").MoreNames {
@@ -103,9 +103,8 @@ func mustStat(t *testing.T, p string) os.FileInfo {
 	return fi
 }
 
-// Read refuses a file that is not the one that was listed: another file
-// under its name (a rename over it, or a hard link put in its place), and
-// the same file at another size. The file as listed is read.
+// Read refuses a file that is at another size than when it was listed. The
+// file as listed is read.
 func TestReadRefusesAFileThatIsNotTheOneThatWasListed(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "s/SKILL.md", "# s")
@@ -118,35 +117,13 @@ func TestReadRefusesAFileThatIsNotTheOneThatWasListed(t *testing.T) {
 		t.Fatalf("skills = %+v, %v", skills, err)
 	}
 	s := skills[0]
-	// After the listing: run.sh becomes another file of the same size, by a
-	// rename over it, and grow.sh is written to.
-	write(t, root, "new.sh", "echo two\n")
-	if err := os.Rename(filepath.Join(root, "new.sh"), filepath.Join(root, "s/run.sh")); err != nil {
-		t.Fatal(err)
-	}
+	// After the listing, grow.sh is written to.
 	write(t, root, "s/grow.sh", "echo one\nTOKEN=x\n")
 	if _, err := (Source{}).Read(context.Background(), s, fileOf(t, s, "grow.sh"), 1<<20); !errors.Is(err, ports.ErrSkillFileChanged) {
 		t.Errorf("a file at another size: %v", err)
 	}
 	if b, err := (Source{}).Read(context.Background(), s, fileOf(t, s, "keep.sh"), 1<<20); err != nil || string(b) != "echo one\n" {
 		t.Errorf("the file as it was listed: %q, %v", b, err)
-	}
-	if !listed("not the id", mustStat(t, filepath.Join(root, "s/keep.sh"))) {
-		// Where a file's ID can be read again, another file under the name is
-		// refused, and so is a hard link to a file outside the skill.
-		if _, err := (Source{}).Read(context.Background(), s, fileOf(t, s, "run.sh"), 1<<20); !errors.Is(err, ports.ErrSkillFileChanged) {
-			t.Errorf("another file of the same size under the name: %v", err)
-		}
-		keep := fileOf(t, s, "keep.sh")
-		if err := os.Remove(filepath.Join(root, "s/keep.sh")); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Link(filepath.Join(root, "secret.txt"), filepath.Join(root, "s/keep.sh")); err != nil {
-			t.Skip("no hard links here:", err)
-		}
-		if _, err := (Source{}).Read(context.Background(), s, keep, 1<<20); !errors.Is(err, ports.ErrSkillFileChanged) {
-			t.Errorf("a hard link to another file put under the name: %v", err)
-		}
 	}
 	// A file that no listing gave an ID is read as before.
 	if _, err := (Source{}).Read(context.Background(), s, domain.SkillFile{Path: "grow.sh"}, 1<<20); err != nil {

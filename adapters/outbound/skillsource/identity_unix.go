@@ -4,7 +4,7 @@ package skillsource
 
 import (
 	"io/fs"
-	"strconv"
+	"os"
 	"syscall"
 )
 
@@ -14,18 +14,19 @@ type identifier struct{}
 func newIdentifier() *identifier { return &identifier{} }
 
 // of is the file's device and inode, which every name of one file shares,
-// and how many names the file has (0 when the system does not say).
-func (*identifier) of(fi fs.FileInfo) (id string, names uint64) {
+// and how many names the file has. A file whose numbers the system does not
+// give is not known (unknownFile).
+func (*identifier) of(_ string, fi fs.FileInfo) (id string, names uint64) {
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	if !ok {
-		return "", 0
+		return unknownFile, manyNames
 	}
 	// The fields' types differ between systems.
-	return strconv.FormatUint(uint64(st.Dev), 36) + ":" + strconv.FormatUint(uint64(st.Ino), 36), uint64(st.Nlink)
+	return fileID(uint64(st.Dev), uint64(st.Ino)), uint64(st.Nlink)
 }
 
 // listed says whether fi, the file as it is opened, is the file with id.
-func listed(id string, fi fs.FileInfo) bool {
-	got, _ := (*identifier)(nil).of(fi)
-	return got == id
+func listed(id string, _ *os.File, fi fs.FileInfo) bool {
+	got, _ := (*identifier)(nil).of("", fi)
+	return got == id && id != unknownFile
 }

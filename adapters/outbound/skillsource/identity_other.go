@@ -1,4 +1,4 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package skillsource
 
@@ -32,7 +32,7 @@ func newIdentifier() *identifier { return &identifier{bySize: map[int64][]known{
 // maxSameSize files of one size, the rest of that size share one name: they
 // are then held back together, which holds back more and never less. How
 // many names the file has is not known here (0).
-func (i *identifier) of(fi fs.FileInfo) (id string, names uint64) {
+func (i *identifier) of(_ string, fi fs.FileInfo) (id string, names uint64) {
 	size := fi.Size()
 	for _, k := range i.bySize[size] {
 		if os.SameFile(k.fi, fi) {
@@ -51,4 +51,4 @@ func (i *identifier) of(fi fs.FileInfo) (id string, names uint64) {
 // listed says whether fi, the file as it is opened, is the file with id.
 // The names of a walk mean nothing after it, so only the size is compared
 // here (Read does that).
-func listed(string, fs.FileInfo) bool { return true }
+func listed(id string, _ *os.File, _ fs.FileInfo) bool { return id != unknownFile }

@@ -71,7 +71,9 @@ type ScanArtifact struct {
 	Formats []domain.ModelFormat
 	// Judging, when set, adds the LLM pass to a scan of files, after the
 	// scanners: a finding for each skill that the judge rates malicious or
-	// suspicious, and one for each skill it could not rate in full. It never
+	// suspicious, and one for each skill it could not rate in full. Its
+	// listing of the files is taken before the scanners run, so that a file
+	// that changes during the scan is not sent as it has become. It never
 	// removes or lowers a finding of a scanner. Off unless the operator
 	// turns it on, since it sends the skill to a third party (ADR-0077).
 	Judging *SkillJudging
@@ -94,6 +96,13 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 	var files []string
 	var claims []domain.ReadClaim
 	var failed failedReads
+	isPath := t.Kind == "path"
+	// The judge's listing is taken before any scanner reads a file, so that
+	// what the judge is sent is what the scanners were given to read.
+	var listing JudgeListing
+	if uc.Judging != nil && isPath {
+		listing = uc.Judging.List(ctx, t)
+	}
 	for _, s := range uc.Scanners.Scanners() {
 		if !handles(s, t.Kind) {
 			continue
@@ -115,7 +124,6 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 		// An unscanned artifact is not a clean one: fail closed.
 		rep.FailedScanners["(none)"] = "no scanner handles target kind " + t.Kind
 	}
-	isPath := t.Kind == "path"
 	if uc.Unread != nil && len(uc.Formats) > 0 && isPath {
 		fs, err := uc.unreadFindings(ctx, t, claims, failed)
 		if err != nil {
@@ -131,7 +139,7 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 		if judging.Catalog == nil {
 			judging.Catalog = uc.Catalog
 		}
-		run := judging.Run(ctx, t, rep.Findings, files)
+		run := judging.RunListed(ctx, t, listing, rep.Findings, files)
 		rep.Judged = run.Judgments
 		for _, f := range run.Findings {
 			files = append(files, f.Resource.Location)

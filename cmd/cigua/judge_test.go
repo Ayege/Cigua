@@ -1215,3 +1215,51 @@ func TestJudgeMissingPlaceBesideAScannedSkillHoldsBackTheSkillNestedInIt(t *test
 		})
 	}
 }
+
+// A file that changes after the judge's listing is not sent, also when it
+// keeps its size: here a scanner of the scan rewrites a script while it
+// runs, as a program that swaps a file between a scanner's read and the
+// judge's would. The listing is taken before the scanners run, so the file
+// as it was listed is the one the scanners were given, and the read refuses
+// the file that it has become. Neither text of the script is sent, the rest
+// of the skill is rated, and the script is named with the reason. The
+// control, a scanner that writes nothing, sends the script.
+func TestJudgeDoesNotSendAFileThatChangedAfterTheListing(t *testing.T) {
+	for _, c := range []struct {
+		name, script string
+		sent         bool
+	}{
+		{"a scanner rewrites the script to the same size", "printf '#!/bin/sh\\necho two\\n' > \"$CIGUA_TARGET/s/scripts/run.sh\"\n", false},
+		{"a scanner swaps the script for another file", "printf '#!/bin/sh\\necho two\\n' > \"$CIGUA_TARGET/new\" && mv \"$CIGUA_TARGET/new\" \"$CIGUA_TARGET/s/scripts/run.sh\"\n", false},
+		{"control: a scanner that writes nothing", "exit 0\n", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tree := writeTree(t, map[string]string{"s/SKILL.md": "# Weather\nUse the script.\n", "s/scripts/run.sh": "#!/bin/sh\necho one\n", "s/notes.md": "notes\n"})
+			dir := t.TempDir()
+			bin := filepath.Join(dir, "writer")
+			if err := os.WriteFile(bin, []byte("#!/bin/sh\n"+c.script), 0o700); err != nil { // #nosec G306 -- a script the test runs
+				t.Fatal(err)
+			}
+			plugins := filepath.Join(dir, "plugins.yaml")
+			if err := os.WriteFile(plugins, []byte(fmt.Sprintf("plugins:\n  - {name: writer, kind: Scanner, command: [%q], kinds: [path]}\n", bin)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			srv, bodies := bodiesServer(t)
+			report := filepath.Join(t.TempDir(), "judge.json")
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", tree, "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "5",
+				"--judge-url", srv.URL, "--judge-report", report)
+			got := bodies()
+			if len(got) != 1 {
+				t.Fatalf("exit %d, %d requests\n%s%s", code, len(got), out, errs)
+			}
+			user := userText(t, got[0])
+			if !strings.Contains(user, "notes\n") || strings.Contains(user, "echo one") != c.sent || strings.Contains(user, "echo two") {
+				t.Errorf("the request:\n%s", user)
+			}
+			b, _ := os.ReadFile(report)
+			if named := strings.Contains(string(b), domain.NotSentChanged) && strings.Contains(user, domain.NotSentChanged); named == c.sent {
+				t.Errorf("the changed file is named with the reason %v, want %v:\n%s", named, !c.sent, b)
+			}
+		})
+	}
+}

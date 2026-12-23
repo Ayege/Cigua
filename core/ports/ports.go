@@ -150,7 +150,8 @@ type UnreadFiles interface {
 
 // ErrSkillFileChanged is the error of SkillSource.Read for a file that is
 // not, when it is read, the file that the listing named: another file under
-// that name, or the file at another size.
+// that name, or the file changed since (SkillFile.Stamp, SkillFile.Sum),
+// to another size or to the same.
 var ErrSkillFileChanged = errors.New("the file is not the one that was listed")
 
 // SkillSource finds the skills under a scanned folder and reads their files
@@ -161,8 +162,9 @@ var ErrSkillFileChanged = errors.New("the file is not the one that was listed")
 type SkillSource interface {
 	Skills(ctx context.Context, root string) ([]domain.SkillRef, error)
 	// Read returns the whole file, or an error when it is no longer the
-	// regular file that the listing named (another file by its ID, or of
-	// another size) or is larger than maxBytes.
+	// regular file that the listing named (another file by its ID, or one
+	// that changed since by its size, its Stamp or its Sum) or is larger
+	// than maxBytes.
 	Read(ctx context.Context, s domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error)
 	// Place names p, an absolute path or one that starts with "~/", the one
 	// way the disk does, so that two names of one file compare equal: "~"

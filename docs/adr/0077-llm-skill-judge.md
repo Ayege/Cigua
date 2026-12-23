@@ -194,9 +194,15 @@ find.
    a hard link, or a folder that is mounted twice inside the scanned folder,
    gives the file another, which was sent. The skill source gives each
    listed regular file an identity (`SkillFile.ID`: the device and inode on
-   Unix; elsewhere a number that files which `os.SameFile` calls one share,
-   compared among files of one size, at most 256 files a size and the rest
-   of that size as one). It is opaque to the core, which only compares it.
+   Unix; on Windows the serial number of the volume and the file's index on
+   it, read from a handle that is opened with no right to read the file and
+   that follows no link; on any other system a number that files which
+   `os.SameFile` calls one share, compared among files of one size, at most
+   256 files a size and the rest of that size as one). A file whose
+   identity the system does not give (a handle that cannot be opened) gets
+   one that all such files share and that no opened file has: they are held
+   back together, count as having a name outside the listing, and are not
+   read. It is opaque to the core, which only compares it.
    Before any skill is rated, every listed file with the identity of a file
    that is held back, by a finding or by its secret-like name, is held back
    in every skill, with the reason `the same file as one that is held back
@@ -205,17 +211,47 @@ find.
    enter, a link, a skill with files that no listing named, a location that
    cannot be placed), which file it is about is not known; then each listed
    file that has more names on the disk than the listings give
-   (`SkillFile.MoreNames`, from the link count, on Unix) is held back as
-   well, since its other name may be that place.
+   (`SkillFile.MoreNames`, from the link count, on Unix and on Windows) is
+   held back as well, since its other name may be that place.
 
    *A file that changed since the listing.* The read refuses a file that is
-   not the one that was listed: another file under the name (another
-   identity, on Unix) or the file at another size
-   (`ports.ErrSkillFileChanged`). It is named as `not the file that was
-   listed when it was read` and not sent; for SKILL.md the skill is not
-   judged. This is the listing against the read. A file that is swapped
-   after a scanner read it and before the judge lists it is listed as it
-   then is; the redaction below is what applies to it.
+   not the one that was listed (`ports.ErrSkillFileChanged`): another file
+   under the name (another identity), the file at another size, and the
+   file after any write to it, also to the same size. For that the listing
+   keeps two things of each file besides its identity, which must not
+   change with a write or two names of one file would fall apart: a stamp
+   (`SkillFile.Stamp`), the time that the system records of the file's last
+   change with its size, and the SHA-256 of its bytes (`SkillFile.Sum`,
+   for a file of at most 1 MiB, the largest that is sent). On Unix the
+   stamp is the inode's change time, which every write sets and no ordinary
+   user can set back, so setting the time of last write back hides nothing;
+   on Windows it is the time of last write, which the file's owner can set,
+   and there the sum is what tells a rewrite. A clock stamps in steps (up
+   to 10 ms on Linux), so a file that changed less than 20 ms before it was
+   listed could change again and keep its stamp: the listing waits 20 ms
+   once, looks at such files again, and a file that is still changing then
+   gets a stamp that no file has and is not read. The file is named as `not
+   the file that was listed when it was read` and not sent; for SKILL.md
+   the skill is not judged.
+
+   **The listing is taken before the scanners run** (`SkillJudging.List`,
+   called by `ScanArtifact.Scan` ahead of the first scanner, only with the
+   judge on; the rating uses that listing and takes no other). So the file
+   that the judge is sent is the file as it was before any scanner read it:
+   a swap or a rewrite at any time after the listing, between a scanner's
+   read and the judge's included, changes the identity, the stamp or the
+   sum, and the file is refused; a change before the listing is seen by the
+   scanners and the judge alike. What this costs: a file that a scanner
+   itself writes into a skill during the scan, or changes there, is not
+   sent (a new file is in no listing; a changed one is named as changed and
+   the skill is judged in part).
+
+   One case is left, on Windows and on a system with no change time of its
+   own: a program that rewrites a file, lets a scanner read it, writes the
+   first bytes back and sets the time of last write back. The bytes that
+   are sent are then those that were listed, but a scanner read others in
+   between. The system offers no record there that the file's owner cannot
+   set, so no check of the file tells it.
 
    *Redaction: a secret that no rule reported.* A file is held back only
    when a finding says so, and a rule can be off, a scanner can fail, skip a
@@ -529,6 +565,18 @@ find.
 - *Entropy alone, without the rules' patterns, or the patterns copied into
   the core.* Rejected: a password in a quoted assignment is not random, and
   a copy drifts from the rules (design rule 2: one engine).
+- *The change stamp as part of the identity.* One field less. Rejected:
+  a write between the listing of two names of one file would give them two
+  identities, and the second name of a held-back file would be sent.
+- *The time of last write as the stamp on Unix.* Rejected: `touch -d` sets
+  it back. The inode's change time cannot be set by an ordinary user.
+- *Listing after the scanners, as before, with the stamp alone.* Rejected:
+  a file swapped between a scanner's read and the listing is then listed as
+  it has become, and sent with what no scanner read.
+- *Keeping each file's bytes from the listing and sending those.* It needs
+  no check at the read. Rejected: up to 2,000 files of 1 MiB a skill in
+  memory for the length of the scan, and it does not show that a scanner
+  read the same bytes either.
 - *Identity by `os.SameFile` on every pair of files.* Rejected: quadratic
   in a folder of 200,000 files. The device and inode are read where the
   system gives them, and the comparison is bounded where it does not.

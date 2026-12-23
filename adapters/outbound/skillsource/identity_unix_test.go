@@ -29,7 +29,7 @@ func TestReadRefusesAnotherFileOfTheSameSizeUnderTheName(t *testing.T) {
 	}
 	s := skills[0]
 	run, keep := fileOf(t, s, "run.sh"), fileOf(t, s, "keep.sh")
-	if listed(run.ID, mustStat(t, filepath.Join(root, "s/keep.sh"))) || !listed(keep.ID, mustStat(t, filepath.Join(root, "s/keep.sh"))) {
+	if listed(run.ID, nil, mustStat(t, filepath.Join(root, "s/keep.sh"))) || !listed(keep.ID, nil, mustStat(t, filepath.Join(root, "s/keep.sh"))) {
 		t.Fatalf("a file is the listed one by its own ID alone: %q, %q", run.ID, keep.ID)
 	}
 	if err := os.Rename(filepath.Join(root, "new.sh"), filepath.Join(root, "s/run.sh")); err != nil {
