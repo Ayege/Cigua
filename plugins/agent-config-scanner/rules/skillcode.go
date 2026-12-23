@@ -986,7 +986,12 @@ func wrapperEnd(words []string, i int, name string) int {
 			break
 		}
 		if strings.HasPrefix(o, "-") && o != "-" {
-			i += 1 + b2i(wrapperFlags[name][o])
+			// a cluster of short flags takes a value when its last one does: sudo -iu root
+			last := o
+			if len(o) > 2 && o[1] != '-' {
+				last = "-" + o[len(o)-1:]
+			}
+			i += 1 + b2i(wrapperFlags[name][o] || wrapperFlags[name][last])
 		} else if assignWord.MatchString(o) {
 			i++
 		} else {
@@ -1002,8 +1007,9 @@ func wrapperEnd(words []string, i int, name string) int {
 // scriptFlag are the options after which a program takes its script.
 var scriptFlag = map[string]bool{"-c": true, "-e": true, "-r": true, "-command": true, "-encodedcommand": true, "-enc": true, "-ec": true, "-eval": true, "-p": true, "--eval": true, "--command": true}
 
-// interpreterName is a program that runs a script, by its name with a version (python3.12, perl5.36, node18) or with .exe.
-var interpreterName = regexp.MustCompile(`^(?:(?:(?:ba|z|da|k|c|tc|fi|a|mk|hu|ya)?sh|python[0-9.]*w?|perl[0-9.]*|ruby[0-9.]*|node(?:js)?[0-9]*|deno|bun|php[0-9.]*|pwsh(?:-preview)?|powershell|lua[0-9.]*|osascript|cmd)(?:\.exe)?|source|\.|eval|sys\.executable|process\.(?:execPath|argv0))$`)
+// interpreterName is a program that runs a script, by its name with a version (python3.12, perl5.36, node18) or with
+// .exe, in any case (a disk of macOS or Windows finds /bin/BASH and PowerShell.EXE).
+var interpreterName = regexp.MustCompile(`(?i)^(?:(?:(?:ba|z|da|k|c|tc|fi|a|mk|hu|ya)?sh|python[0-9.]*w?|perl[0-9.]*|ruby[0-9.]*|node(?:js)?[0-9]*|deno|bun|php[0-9.]*|pwsh(?:-preview)?|powershell|lua[0-9.]*|osascript|cmd)(?:\.exe)?|source|\.|eval|sys\.executable|process\.(?:execPath|argv0))$`)
 
 func interpreter(w string) bool { return interpreterName.MatchString(winBase(w)) }
 

@@ -774,6 +774,10 @@ func stdinScript(cmd string, args []string) bool {
 			}
 			continue
 		}
+		if ps := strings.TrimSuffix(strings.ToLower(winBase(cmd)), ".exe"); (ps == wordPwsh || ps == "powershell") &&
+			i+1 < len(args) && strings.Trim(args[i+1], "\"'") == "-" && psFlag(strings.ToLower(a), "-command", 2) {
+			return true // pwsh -Command - reads its commands from the input
+		}
 		switch a {
 		case "-", "--", "-s", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0":
 			return true
