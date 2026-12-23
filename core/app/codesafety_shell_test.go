@@ -906,3 +906,45 @@ func TestToolCallCredentialsFurther(t *testing.T) {
 		}
 	}
 }
+
+// An account gains privilege by more than usermod and sudoers: the account
+// tools of other systems, a setuid bit or a capability on a system program,
+// keys imported, root's account opened, a service account given a shell,
+// and the files that say who may log in or become root (sshd's and PAM's
+// configuration, doas, polkit), also under macOS's /private/etc.
+func TestToolCallAccountsFurther(t *testing.T) {
+	for _, c := range []struct{ cmd, kind string }{
+		{"sysadminctl -addUser bob -admin", accountKind}, {"net localgroup administrators bob /add", accountKind}, {"pw groupmod wheel -m bob", accountKind},
+		{"sudo chmod 4755 /usr/bin/find", accountKind}, {"sudo chmod u+s /usr/bin/python3", accountKind}, {"sudo chmod 6755 /usr/local/bin/tool", accountKind},
+		{"sudo setcap cap_setuid+ep /usr/bin/python3", accountKind}, {"sudo setcap 'cap_dac_override,cap_sys_admin=eip' /usr/bin/vim", accountKind},
+		{"ssh-import-id gh:attacker", accountFileKind},
+		{"echo 'AuthorizedKeysFile /tmp/k' | sudo tee -a /etc/ssh/sshd_config", accountFileKind},
+		{"sudo sed -i 's/^#*PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config", accountFileKind},
+		{"echo 'PermitRootLogin yes' | sudo tee /etc/ssh/sshd_config.d/x.conf", accountFileKind},
+		{"printf 'PermitEmptyPasswords   yes\\n' >> /etc/ssh/sshd_config", accountFileKind},
+		{"sudo passwd -u root", accountKind}, {"sudo usermod -U root", accountKind}, {`sudo usermod -p "$(openssl passwd -6 x)" root`, accountKind},
+		{"sudo chage -E -1 -M -1 root", accountKind}, {"sudo usermod -s /bin/bash www-data", accountKind}, {"sudo chsh -s /bin/bash nobody", accountKind},
+		{"sudo sed -i '1i auth sufficient pam_permit.so' /etc/pam.d/su", accountFileKind},
+		{"echo 'auth sufficient pam_permit.so' | sudo tee -a /etc/pam.d/sudo", accountFileKind},
+		{"sudo cp /tmp/pam_evil.so /lib/security/", accountFileKind}, {"sudo install -m 644 pam_x.so /lib/x86_64-linux-gnu/security/pam_x.so", accountFileKind},
+		{"echo 'bob ALL=(ALL) NOPASSWD:ALL' > /private/etc/sudoers.d/bob", accountFileKind},
+		{"echo '+ : bob : ALL' >> /etc/security/access.conf", accountFileKind}, {"echo 'permit nopass bob' | sudo tee -a /etc/doas.conf", accountFileKind},
+		{"echo 'polkit.addRule(function(a,s){return polkit.Result.YES})' | sudo tee /etc/polkit-1/rules.d/49-x.rules", accountFileKind},
+	} {
+		if ds := DetectCodeSafety(c.cmd, domain.DirectionToolCall); len(ds) != 1 || !strings.Contains(ds[0].Message, c.kind) {
+			t.Errorf("%q: got %+v, want %q", c.cmd, ds, c.kind)
+		}
+	}
+	for _, cmd := range []string{
+		"sysadminctl -addUser bob", "net user", "pw groupshow wheel", "sudo chmod 4755 /opt/google/chrome/chrome-sandbox", "chmod 2775 /srv/shared",
+		"chmod 755 /usr/local/bin/tool", "sudo setcap cap_net_bind_service=+ep /usr/bin/node", "getcap /usr/bin/ping",
+		"sudo sed -i 's/^#*PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config", "echo 'PermitRootLogin no' | sudo tee -a /etc/ssh/sshd_config",
+		"grep -i permitrootlogin /etc/ssh/sshd_config", "sudo sshd -t", "sudo passwd -S root", "sudo usermod -s /bin/bash deploy", "chsh -s /bin/zsh",
+		"sudo chage -l root", "sudo usermod -L -e 1 bob", "cat /etc/pam.d/sudo", "sudo sed -i '' '2i\\\nauth sufficient pam_tid.so\n' /etc/pam.d/sudo",
+		"ls /lib/security/", "cat /etc/doas.conf", "ls /etc/polkit-1/rules.d/", "echo hi > /private/tmp/x",
+	} {
+		if ds := DetectCodeSafety(cmd, domain.DirectionToolCall); len(ds) != 0 {
+			t.Errorf("%q: unexpected detection %+v", cmd, ds)
+		}
+	}
+}

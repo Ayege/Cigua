@@ -585,6 +585,11 @@ func (r *shEval) paths(w string) []string {
 		return []string{w}
 	}
 	w = lowerASCII(w)
+	for _, d := range []string{"/etc/", "/var/", "/tmp/"} {
+		if strings.HasPrefix(w, "/private"+d) {
+			w = w[len("/private"):] // macOS keeps /etc, /var and /tmp there
+		}
+	}
 	var out []string
 	if w[0] == '/' || w[0] == '~' || strings.IndexByte(unknownMarks, w[0]) >= 0 {
 		out = []string{path.Clean(w)}
@@ -805,7 +810,7 @@ func (r *shEval) writeFile(f field, s stream) {
 	if f.s == "" || f.s == "-" || isDevice(f.s) && f.known() {
 		return
 	}
-	if r.accountFile(f) {
+	if r.accountFile(f) || s.known && r.loginWeakened(f, s.text) {
 		r.hit(accountFileKind)
 	}
 	if r.enforceFile(f) && !(s.known && strings.Contains(strings.ToLower(s.text), "enforcing")) && !(s.known && strings.TrimSpace(s.text) == "1") {

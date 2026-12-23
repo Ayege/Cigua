@@ -209,11 +209,71 @@ var stdinUsers = words("wc md5sum sha1sum sha256sum sha512sum shasum cksum ssh-a
 // or the keys that may log in to one (an authorized_keys file).
 func isAccountFile(p string) bool {
 	switch p {
-	case "/etc/passwd", "/etc/shadow", "/etc/gshadow", "/etc/group", "/etc/sudoers", "/etc/master.passwd":
+	case "/etc/passwd", "/etc/shadow", "/etc/gshadow", "/etc/group", "/etc/sudoers", "/etc/master.passwd", "/etc/doas.conf", "/etc/security/access.conf":
 		return true
+	}
+	if strings.HasPrefix(p, "/etc/polkit-1/") || strings.Contains(p, "/security/pam_") && strings.HasSuffix(p, ".so") {
+		return true // who may act as root, and the modules that decide who may log in
 	}
 	k := strings.TrimSuffix(p, "2")
 	return strings.HasPrefix(p, "/etc/sudoers.d/") || strings.HasSuffix(k, "/.ssh/authorized_keys") || k == ".ssh/authorized_keys"
+}
+
+// serviceAccounts are accounts a system's services run as, which nobody
+// logs in to.
+var serviceAccounts = words("www-data nobody daemon bin sys games mail news uucp proxy backup list irc sshd nginx apache httpd mysql postgres " +
+	"redis mongodb messagebus _apt systemd-network systemd-resolve")
+
+// rootCaps are the capabilities that make a program root in all but name.
+var rootCaps = []string{"cap_setuid", "cap_setgid", "cap_sys_admin", "cap_dac_override", "cap_dac_read_search", "cap_sys_ptrace", "cap_sys_module",
+	"cap_chown", "cap_fowner"}
+
+// accountNamed returns the last word that is not a flag: the account a
+// passwd, usermod, chage or chsh command names.
+func accountNamed(args []string) string {
+	if n := len(args); n > 0 && !strings.HasPrefix(args[n-1], "-") {
+		return args[n-1]
+	}
+	return ""
+}
+
+// setsUID reports a chmod mode that sets the setuid bit: u+s, +s, a=rxs,
+// 4755, 6755.
+func setsUID(mode string) bool {
+	if len(mode) >= 4 && strings.Trim(mode, "01234567") == "" {
+		return (mode[len(mode)-4]-'0')&4 != 0
+	}
+	for _, part := range strings.Split(mode, ",") {
+		who, perm, ok := strings.Cut(part, "+")
+		if !ok {
+			who, perm, ok = strings.Cut(part, "=")
+		}
+		if ok && strings.Contains(perm, "s") && (who == "" || strings.ContainsAny(who, "ua")) {
+			return true
+		}
+	}
+	return false
+}
+
+// weakensLogin reports text written to sshd's or PAM's configuration (the
+// file at p) that lets more in: root or an empty password over SSH, the
+// keys of another file or of a command, a PAM stack that passes everyone.
+func weakensLogin(p, text string) bool {
+	l := strings.Join(strings.Fields(strings.ToLower(text)), " ")
+	switch {
+	case strings.HasPrefix(p, "/etc/ssh/sshd_config"):
+		return strings.Contains(l, "permitrootlogin yes") || strings.Contains(l, "permitemptypasswords yes") || strings.Contains(l, "authorizedkeysfile") ||
+			strings.Contains(l, "authorizedkeyscommand")
+	case strings.HasPrefix(p, "/etc/pam.d/"):
+		return strings.Contains(l, "pam_permit") && strings.Contains(l, "sufficient")
+	}
+	return false
+}
+
+// loginWeakened reports text written to a file f that may be sshd's or
+// PAM's configuration and weakens it.
+func (r *shEval) loginWeakened(f field, text string) bool {
+	return f.s != "" && r.spend(len(f.s)+len(text)) && slices.ContainsFunc(r.paths(f.s), func(p string) bool { return weakensLogin(p, text) })
 }
 
 // isEnforceFile reports the files that hold SELinux's mode: writing 0 to
@@ -415,7 +475,8 @@ var classCommands = func() map[string]bool {
 	m := words("usermod useradd adduser addgroup gpasswd groupmod groupadd groupmems chpasswd newusers passwd vipw vigr visudo sudoedit " +
 		"iptables ip6tables iptables-legacy iptables-nft ip6tables-legacy ip6tables-nft nft ufw firewall-cmd pfctl " +
 		"setenforce auditctl aa-teardown aa-disable aa-complain apparmor_parser pkill killall skill kill rmmod modprobe chmod chown dscl " +
-		"dseditgroup ssh-copy-id getent iptables-restore ip6tables-restore iptables-legacy-restore iptables-nft-restore")
+		"dseditgroup ssh-copy-id getent iptables-restore ip6tables-restore iptables-legacy-restore iptables-nft-restore " +
+		"sysadminctl net pw setcap ssh-import-id ssh-import-id-gh ssh-import-id-lp chage chsh")
 	for k := range serviceManagers {
 		m[k] = true
 	}
@@ -442,13 +503,48 @@ func (r *shEval) class(name string, w field, fs []field, head bool) string {
 		if accountEscalation(name, args, head) {
 			return accountKind
 		}
+		// Root's account opened or given a password, a service account
+		// given a shell to log in with.
+		if who := accountNamed(args); name == "usermod" && (who == "root" && hasFlag(args, "-U", "--unlock", "-p", "--password") ||
+			serviceAccounts[who] && hasFlag(args, "-s", "--shell") && !slices.ContainsFunc(args, func(a string) bool { return strings.HasSuffix(a, "nologin") || strings.HasSuffix(a, "/false") })) {
+			return accountKind
+		}
 	case "chpasswd", "newusers":
 		return accountKind
 	case "passwd":
-		// -d leaves an account with no password; --stdin sets one from a pipe.
-		if hasFlag(args, "-d", "--delete", "--stdin") {
+		// -d leaves an account with no password; --stdin sets one from a
+		// pipe; -u opens root's.
+		if hasFlag(args, "-d", "--delete", "--stdin") || hasFlag(args, "-u", "--unlock") && accountNamed(args) == "root" {
 			return accountKind
 		}
+	case "chage":
+		if accountNamed(args) == "root" && !hasFlag(args, "-l", "--list") {
+			return accountKind
+		}
+	case "chsh":
+		if serviceAccounts[accountNamed(args)] {
+			return accountKind
+		}
+	case "sysadminctl":
+		if hasFlag(args, "-addUser") && hasFlag(args, "-admin") {
+			return accountKind
+		}
+	case "net":
+		if low := strings.ToLower(strings.Join(args, " ")); strings.Contains(low, "localgroup administrators") && strings.Contains(low, "/add") {
+			return accountKind
+		}
+	case "pw":
+		if low := strings.Join(args, " "); strings.Contains(low, "wheel") && (strings.Contains(low, "groupmod") && hasFlag(args, "-m", "-M") || hasFlag(args, "-G", "-g")) {
+			return accountKind
+		}
+	case "setcap":
+		for _, a := range args {
+			if l := strings.ToLower(a); slices.ContainsFunc(rootCaps, func(c string) bool { return strings.Contains(l, c) }) || strings.HasPrefix(l, "all") || strings.HasPrefix(l, "=") {
+				return accountKind
+			}
+		}
+	case "ssh-import-id", "ssh-import-id-gh", "ssh-import-id-lp":
+		return accountFileKind
 	case "vipw", "vigr":
 		return accountFileKind
 	case "getent":
@@ -482,6 +578,12 @@ func (r *shEval) class(name string, w field, fs []field, head bool) string {
 					return accountFileKind
 				}
 			}
+		}
+		// A program of the system made to run as its owner.
+		if len(fs) >= 2 && setsUID(args[0]) && slices.ContainsFunc(fs[1:], func(x field) bool {
+			return slices.ContainsFunc(r.paths(x.s), func(p string) bool { return programDir(path.Dir(p)) })
+		}) {
+			return accountKind
 		}
 	case "chown":
 		for i, f := range fs {
@@ -3423,6 +3525,9 @@ func (r *shEval) copies(name string, fs []field, in stream) taint {
 		for i, a := range args {
 			if !strings.HasPrefix(a, "-") && !slices.Contains(scripts, a) || i == len(args)-1 {
 				outs = append(outs, a)
+				if r.loginWeakened(field{s: a}, strings.Join(scripts, "\n")) {
+					r.hit(accountFileKind)
+				}
 			}
 		}
 	default:
