@@ -152,7 +152,7 @@ var homeDir = map[string]bool{"~": true, "$HOME": true, "${HOME}": true, "%USERP
 
 // riskyWord is a word of a tool name that says the tool runs a command or
 // destroys data.
-var riskyWord = map[string]bool{"run": true, "exec": true, "execute": true, "shell": true, wordBash: true, "command": true, "cmd": true,
+var riskyWord = map[string]bool{"run": true, "exec": true, "execute": true, "shell": true, wordBash: true, wordCommand: true, "cmd": true,
 	"eval": true, "delete": true, "remove": true, "drop": true, "kill": true, "rm": true, "destroy": true, "truncate": true}
 
 var camelEdge = regexp.MustCompile(`([a-z0-9])([A-Z])`)

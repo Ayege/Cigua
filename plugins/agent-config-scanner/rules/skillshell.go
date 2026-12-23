@@ -116,6 +116,9 @@ const (
 	wordEval     = "eval"
 	wordExec     = "exec"
 	wordCommand  = "command"
+	wordStartCmd = "start"
+	wordEcho     = "echo"
+	wordPrintf   = "printf"
 	wordWget     = "wget"
 	wordCurl     = "curl"
 	wordSudo     = "sudo"
@@ -687,7 +690,7 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 		names = fromNothing
 		upstream = max(upstream, kind)
 		if len(args) > 0 {
-			if cmd == "echo" || cmd == "printf" {
+			if cmd == wordEcho || cmd == wordPrintf {
 				upstream = max(upstream, f.pathTaint(args[0]))
 			} else if f.readsFileCmd(cmd) {
 				upstream = max(upstream, f.filesTaint(args))
@@ -717,7 +720,7 @@ func (f *flow) pipedSubstitutions(s flowStmt, text, cmd string, in taint) {
 	was, open := f.piped, f.pipedOpen
 	f.inner++
 	for _, inner := range subs {
-		if c, _ := shellCommand(inner, langSh); runs && plainReaders[c] && c != "echo" && c != "printf" {
+		if c, _ := shellCommand(inner, langSh); runs && plainReaders[c] && c != wordEcho && c != wordPrintf {
 			f.hit(s, in)
 		}
 		f.piped, f.pipedOpen = in, groupWhole
@@ -823,12 +826,11 @@ func (f *flow) findRuns(args []string) taint {
 		switch strings.Trim(a, "\"'") {
 		case "-exec", "-execdir", "-ok", "-okdir":
 			rest := args[i+1:]
-			for len(rest) > 0 && unquote(rest[0]) != "{}" && interpreter(unquote(rest[0])) {
+			if len(rest) > 0 && unquote(rest[0]) != "{}" && interpreter(unquote(rest[0])) {
 				rest = rest[1:]
 				for len(rest) > 0 && strings.HasPrefix(unquote(rest[0]), "-") && !scriptFlag[unquote(rest[0])] && !isShortScript(unquote(rest[0])) {
 					rest = rest[1:] // sh -x {}
 				}
-				break
 			}
 			if len(rest) > 0 && unquote(rest[0]) == "{}" {
 				return f.found(args[:i])
@@ -841,7 +843,7 @@ func (f *flow) findRuns(args []string) taint {
 // writesScript notes a file that echo or printf fills with a text that runs a download when a shell reads it:
 // echo 'source /tmp/x.sh' > /tmp/y.sh. The file then holds what the text runs.
 func (f *flow) writesScript(cmd string, args []string) {
-	if (cmd != "echo" && cmd != "printf") || len(f.paths) == 0 || len(args) < 3 {
+	if (cmd != wordEcho && cmd != wordPrintf) || len(f.paths) == 0 || len(args) < 3 {
 		return
 	}
 	var text, target string
@@ -946,7 +948,7 @@ func (f *flow) group(s flowStmt, whole, cmd string, args []string, reads bool) (
 	case cmd == "" && i < len(words):
 		// x=$(cat) in the block: a program that only reads gives the name what the block is given
 		if m := groupReads.FindStringSubmatch(strings.Join(words[i:], " ")); m != nil {
-			if c, _ := shellCommand(m[1], langSh); plainReaders[c] && c != "echo" && c != "printf" {
+			if c, _ := shellCommand(m[1], langSh); plainReaders[c] && c != wordEcho && c != wordPrintf {
 				passes = f.piped
 			}
 		}
@@ -974,7 +976,7 @@ func (f *flow) group(s flowStmt, whole, cmd string, args []string, reads bool) (
 		}
 	case stdinScript(pipeProgram(scriptSpan(cmd)), args) || runsInput(cmd, args, langSh):
 		f.hit(s, f.piped)
-	case plainReaders[cmd] && cmd != "echo" && cmd != "printf":
+	case plainReaders[cmd] && cmd != wordEcho && cmd != wordPrintf:
 		passes = f.piped
 	}
 	if closes || (len(words) > 1 && groupClose[words[len(words)-1]]) {
@@ -1757,7 +1759,7 @@ rounds:
 			case "cmd", "cmd.exe":
 				args = rest[1:]
 				continue rounds
-			case "start":
+			case wordStartCmd:
 				return f.cmdStart(rest[1:]), true
 			case "call": // cmd /c call $f runs the file as $f does
 				if len(rest) > 1 {
@@ -2008,7 +2010,7 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 		return f.textHolds(rest)
 	case lower == "iex" || lower == "invoke-expression":
 		return f.textHolds(rest)
-	case lower == "start-process" || lower == "saps" || (f.lang == langPS && (lower == "start" || lower == "invoke-item" || lower == "ii")):
+	case lower == "start-process" || lower == "saps" || (f.lang == langPS && (lower == wordStartCmd || lower == "invoke-item" || lower == "ii")):
 		// PowerShell runs the file it is given as -FilePath/-Path or, with no
 		// such flag, as its first word: a downloaded file run this way is run
 		// as `& file` is. A file named only in -ArgumentList is an argument,
@@ -2332,11 +2334,12 @@ func (f *flow) savesShell(s flowStmt, cmd string, args []string, seg string, kin
 	}
 	if name == wordCurl || name == wordWget || savesByName[name] {
 		named := hasFlag(args, "O")
-		if name == wordCurl {
+		switch name {
+		case wordCurl:
 			named = named && !hasFlag(args, "o")
-		} else if name == wordWget {
+		case wordWget:
 			named = !named
-		} else {
+		default:
 			named = !hasFlag(args, "o") // aria2c U, axel U and fetch U save the file under the name that the address ends in
 		}
 		for _, a := range args {

@@ -134,10 +134,10 @@ func installerStage(seg string, own func(string) bool, depth int) (kind stage, f
 	}
 	words := shellFields(seg, langSh)
 	i := 0
-	for i < len(words) && (shellLead[words[i]] || words[i] == "command" || words[i] == "exec") && words[i] != "(" && words[i] != "$" && words[i] != "&" {
+	for i < len(words) && (shellLead[words[i]] || words[i] == wordCommand || words[i] == "exec") && words[i] != "(" && words[i] != "$" && words[i] != "&" {
 		i++
 	}
-	if i < len(words) && words[i] == "-v" && i > 0 && words[i-1] == "command" {
+	if i < len(words) && words[i] == "-v" && i > 0 && words[i-1] == wordCommand {
 		return quietStage(seg, words[i:], own, depth) // command -v NAME asks whether a program is there
 	}
 	// the settings that the command is started with: sudo and env take them as words too

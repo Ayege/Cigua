@@ -110,7 +110,7 @@ func batchCommand(part string) string {
 			return "" // a label of the file itself
 		}
 		return "& " + strings.Join(words[1:], " ")
-	case first == "start":
+	case first == wordStartCmd:
 		rest := words[1:]
 		if len(rest) > 0 && strings.HasPrefix(rest[0], `"`) {
 			for len(rest) > 0 && !strings.HasSuffix(rest[0], `"`) {
