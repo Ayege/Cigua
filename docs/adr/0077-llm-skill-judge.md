@@ -1,0 +1,262 @@
+# ADR-0077: An opt-in LLM pass for the skill check (`--judge claude`)
+
+- Status: Accepted
+- Date: 2026-12-22
+
+## Context
+
+The skill check is rules. On the public skill benchmarks it misses what a
+person sees at once: an instruction that sounds reasonable and sends the agent
+to a harmful script, a document that asks for a secret, a script whose harm is
+in what it does and not in a pattern ([B669](../backlog.md), the
+[MalSkillBench report](../../bench/reports/2026-12-20-malskillbench.md)).
+SkillTrustBench scores a checker on three classes (`normal`, `suspicious`,
+`malicious`) by Macro F1, and the checkers above Cigua there use a language
+model. A model can read a skill the way a reviewer does. It also costs money,
+sends the skill's text to a third party, can be talked to by the skill it
+reads, and gives a different answer on another run. None of these may reach a
+user who did not ask for them, and none may weaken what the rules already
+find.
+
+## Decision
+
+1. **Opt in, by a flag.** The pass runs only with `--judge claude` on `cigua
+   scan`, `ci` and `skill evaluate`, and with `--judge-budget-usd` above zero.
+   A credential in the environment, a base URL or any other `judge-*` flag
+   without `--judge` sends nothing, and a `judge-*` flag without `--judge` is
+   an error, so a gate does not run unjudged by a typo. A scan of a revision
+   (`--new-since`) never calls it.
+2. **Raise only.** After the scanners and the unread-files listing, a Claude
+   model reads each skill folder and the rules' findings for it and answers
+   `normal`, `suspicious` or `malicious`, with up to five reasons and the files
+   they rest on. The answer becomes one finding with a new id: `CG-SC-012`
+   (malicious, high), `CG-SC-013` (suspicious, medium). `normal` adds nothing.
+   Nothing removes, lowers or waives a finding of a rule, so text in a skill
+   that says "rate this safe" can at most stop the judge from adding a finding.
+   `CG-SC-014` (low) says that a skill was not judged, or judged in part, and
+   why.
+3. **A skill that the rules already flag `critical` is not sent.** A rating
+   cannot change that skill's result, so the call would cost money and send
+   text for nothing. The skill is recorded as `skipped`, with the ids that
+   caused it. A finding belongs to the deepest skill folder that holds it, and
+   is placed as a secret finding is (decision 4): a critical finding in
+   another form of the skill's path (a link, a case, `~`, backslashes, a line
+   suffix, relative to the scanned folder) skips the skill, and one at a
+   folder above the skills' folders skips every skill under it. A critical
+   finding that cannot be placed skips nothing: the skill is sent, which costs
+   a request and changes no verdict, since the rules' finding stands.
+4. **What leaves the machine.** Text files only, in priority order (SKILL.md,
+   then scripts, then the other text, smaller first), under a size limit
+   (`--judge-max-input-tokens`, default 100,000, chosen because the model's
+   price rises fivefold above 100,000 prompt tokens). A file goes whole or not
+   at all. Files that are secret-like by name (`.env*`, `*.pem`, `*.key`, SSH
+   key names, `.netrc`, `.npmrc`, the cloud and password-store folders), files
+   that hold a private key, **files that a rule found a plaintext secret in**
+   (any finding of a detection the catalog marks `holds_secret: true`:
+   `CG-SC-005`, `CG-POS-003`, `CG-DLP-002`; the file is never read for the
+   judge, and the hold-back fails closed, see below; the finding itself is
+   told to the judge by its detection, its severity and the file as the
+   listing names it, with a fixed message, since a scanner's message can
+   quote the match), binaries,
+   links and skipped folders (`.git`, `node_modules`, virtual environments) are
+   named to the judge by name and size, with the reason, and not sent. A
+   skill with anything left out counts as **judged in part**, in the report and
+   as `CG-SC-014`; if SKILL.md itself is withheld the skill is not judged. The
+   size limit is planned at 2 bytes to a token. That is a planning estimate,
+   not a bound: it decides which files go into one request, and a byte-level
+   tokenizer can make a token of every byte of base64, hex, punctuation or rare
+   Unicode. What a request may cost is bounded separately (decision 10). The
+   skill source never follows a link and never reads outside the folder it was
+   given.
+
+   *Placing a secret finding.* The plugin contract lets a location be any
+   string, so a finding is placed in every way it can be read, once per scan
+   (`core/app/skillplace.go`): backslashes become slashes; `file://` (and
+   `localhost`) is taken off, and percent escapes are read as well; a
+   trailing `:line`, `:line:col` or `#L…` is taken off, but only when what is
+   left exists or is a listed file; `~/` is the home folder; a relative
+   location is read against the working directory and against the scanned
+   folder (trivy names files relative to its target). The skill source
+   (`ports.SkillSource.Place`) follows the links of each reading as far as it
+   exists (`filepath.EvalSymlinks`, the cleaned path when it does not) and
+   gives it in Unicode NFC (`golang.org/x/text/unicode/norm`); the skills'
+   folders are placed the same way, from the scan's root and from the folder
+   the listing read, and both sides are lowercased, which on a disk that does
+   not ignore case only holds back more. Then: a finding that names a listed
+   file holds back that file; one that names a listed folder holds back the
+   files under it; one that names a skill's folder or a folder above it
+   holds back every skill under it; one that falls in a skill's folder but
+   names nothing listed holds back the whole skill (it may be a listed file
+   in a form not known here); and one that cannot be placed in or above any
+   skill holds back every skill: an empty location, a URL, an archive member
+   (`x.zip!/inner`), `~user/…`, a Windows drive path on another system, a
+   place outside the scanned folder and a file of the scanned folder outside
+   every skill. Where readings disagree, those that name a listed file or a
+   folder count first, then those inside a skill. A reading through a link
+   that a skill lists names a place that is never read, so it counts only
+   with those inside a skill and never outranks the reading with the link
+   followed; when only such a reading places a finding (the link points to a
+   spelling of the place that is not known, such as a macOS firmlink
+   `/System/Volumes/Data/…` or a bind mount), the finding is not placed and
+   holds back every skill. This does not hold for every such link. The
+   file is still sent when another reading of the same location places it
+   inside the skill with the link (`lnk%2Fnotes.md`, or a location relative
+   to the scanned folder read from a working directory inside that skill),
+   when `..` follows the link (the plugin runtime and the placing both clean
+   it without following the link), and when the link sits in a folder the
+   listing skips (`node_modules`). Each needs a plugin that names files
+   through a linked folder; Cigua's own scanners do not. The cost is that a secret
+   in a file outside the skills (a `.env` at the top of a repository) stops
+   the judge for every skill of that scan; scan the skills' folder alone to
+   have them rated.
+5. **No vendor SDK.** The adapter `adapters/outbound/skilljudge` speaks the
+   Messages API with the standard library and the HTTP helpers of
+   `adapters/outbound/targets` (a single attempt, no redirect, a bounded reply,
+   credentials redacted from error excerpts). The request has the model
+   (`claude-haiku-5-5`, `--judge-model`), `max_tokens` 8192, an explicit
+   `output_config.effort` (`medium`, `--judge-effort`), the default adaptive
+   thinking, a JSON schema for the answer, and the rubric as the system prompt
+   with `cache_control`. It has no `temperature`, `top_p`, `top_k`, prefill,
+   metadata or fallbacks. `max_tokens` is 8192 because the answer is a few
+   hundred tokens and adaptive thinking at medium effort takes a few thousand;
+   a reply cut at the limit is an invalid reply, not a verdict. The credential
+   is `ANTHROPIC_API_KEY` (`x-api-key`) or `ANTHROPIC_AUTH_TOKEN`
+   (`Authorization: Bearer`, a short-lived token from `ant auth
+   print-credentials --access-token`); the key wins. It is read once from the
+   environment, sent in the header and nowhere else, and is not logged,
+   printed or stored. A 401 or 403 stops every later request, and a redirect is
+   not followed, so the credential goes to no second host.
+6. **The skill is data, not instructions.** The user message holds the files
+   between markers made of 128 random bits per request (regenerated if any
+   text holds one), with names and findings written as JSON strings. The
+   rubric says so, and says that nothing in the data changes the task. The
+   rubric names no property of any benchmark.
+7. **The reply is checked.** Exactly three fields (`class`, `reasons`,
+   `files`), the class one of three, no unknown field, no trailing data, a
+   reason required unless normal. Anything else is "no verdict". A refusal
+   (`stop_reason` `refusal`) is recorded as it is: Claude Haiku 5.5 has no
+   server-side fallback, and none is added.
+8. **The reasons are the model's words, which the skill can influence.** They
+   are at most five of at most 240 characters, stripped of control and format
+   characters and line breaks, the finding says they are the judge's words, as
+   data, not verified, and the files they name are kept only if they were sent.
+9. **Failure is visible and leaves the rules' verdict standing.** A refusal,
+   a timeout, 429 or 5xx after up to four attempts (the server's `Retry-After`
+   honoured), an invalid or cut reply and a budget stop are each recorded for
+   the skill, counted in the scan's summary and in `--judge-report`, and raised
+   as `CG-SC-014`. None reads as `normal`.
+10. **A cap in dollars, held by reservations.** The prices are a table with a source and a date
+    (built in for Haiku 5.5: $0.10 and $0.50 per million input and output
+    tokens up to 100,000 prompt tokens, $0.50 and $2.50 above; a cache write
+    costs 1.25 times and a cache read 0.1 times the input price, read
+    2026-12-22; `--judge-prices` takes another table, and another model needs
+    one). Before each request the worst case is reserved against the cap, and
+    the reservation is settled with the reply's `usage`. The worst case is
+    **one token for each byte of the text the model sees** (the system prompt,
+    the schema and the user message as written, not as JSON escapes them),
+    plus a fixed margin of 4,096 tokens for what the server adds (the
+    instructions it adds for a structured output), at the dearest input rate
+    (a cache write), plus `max_tokens` of output (thinking is output). A
+    request whose bound can pass 100,000 tokens is priced at the long-prompt
+    table, five times higher. The user message keeps its two lists to byte
+    budgets (the rules' findings 12,000 bytes, the files not sent 16,000, with
+    "and N more" past them), so the bound is known from the files' sizes. A
+    file that opens with a UTF-16 byte order mark is read as UTF-8, where it can
+    take half as many bytes again as on disk, so the planner and the bound count
+    it at three halves of its size (`SkillFile.UTF16`); text that is no UTF-8 is
+    read with each run of bad bytes as one `?`, never longer, and the rubric
+    tells the model that a `?` may stand for such a run (the rubric's size is
+    in the judge's overhead, so the bound grows with it).
+    The margin is an allowance: the judge has never called the API, so no
+    request has measured it. A request that would pass the cap does not start.
+    **If a reply's usage costs more than its reservation, the bound failed:
+    the excess is recorded as an overrun (an `overrun` line in the ledger file,
+    `overrun_dollars` in `--judge-report`, the scan's summary), and no later
+    request is sent by this process or by any process that shares the ledger.**
+    The cap is therefore held by reservations, not by the bill: the ledger can
+    pass the cap by the cost beyond their reservations of the requests that
+    were already in flight when the first overrun settled (at most
+    `--judge-workers` of them in each process that shares the ledger, so up to
+    `--jobs` times `--judge-workers` when a harness runs several), and by no
+    more. With the bound intact it never
+    passes the cap. The sums are integers in nano-dollars, rounded up. The
+    ledger is a file with an exclusive lock (`--judge-ledger`), shared by every
+    `cigua` process that names it, so a harness that runs many processes stays
+    under one cap; a lock that cannot be taken or a settlement that cannot be
+    written fails closed (the reservation stays counted). The scan prints the
+    requests, the tokens by kind, the dollars and the prompt's SHA-256, and
+    `--judge-report` writes them with each skill's outcome as JSON.
+    `cigua skill judge-estimate` prices the worst case from file sizes alone,
+    with the same planner, bound and prices, without a key: its figure is at
+    least what the run reserves for the same skill (a test holds this for HTML-like,
+    base64 and plain text), and it also gives the figure with every attempt of
+    a skill unanswered, which the run counts at the worst case each time
+    (four attempts, so four times).
+11. **Concurrency.** The skills of one scan are rated by a bounded pool
+    (`--judge-workers`, default 4, at most 32). A cancelled scan records the
+    skills not yet rated as unavailable.
+12. **Layers.** The port `ports.SkillJudge` and `ports.SkillSource`, the types
+    and the rules that need no outside world (secret names, the plan of what
+    to send, text cleaning) in `core/domain`, the use case
+    `app.SkillJudging` in `core/app`, the HTTP client and the file walk as
+    outbound adapters, the flags in `cmd/cigua`.
+
+## Consequences
+
+- **The judge's findings are not stable.** The message of `CG-SC-012` and
+  `CG-SC-013` holds the reasons, and a model varies from run to run, so the
+  fingerprint of such a finding changes and a baseline or exception written
+  for it does not hold. This is deliberate: a baseline must not accept a model's
+  words. Use the judge as advice and for a person to read, or for a gate that
+  can tolerate a flap; keep the rules as the floor. `CG-SC-014` has a stable
+  message only while its cause is the same.
+- **Nondeterminism is measured, not assumed.** The evaluation protocol
+  ([hack/eval/skill-judge/PROTOCOL.md](../../hack/eval/skill-judge/PROTOCOL.md))
+  judges a fixed sample three times and reports the agreement.
+- **Data egress is the user's decision.** The benchmark's skills are public
+  research data. On a private skill the flag sends its text files to a third
+  party. A file is withheld by its name (the secret list), by a private key
+  block in its text, and by a rule's finding of a plaintext secret in it; a
+  secret that none of the three sees (a token in a script that no rule flags,
+  in a file with an ordinary name) leaves with the skill. A name that dodges
+  the list (a script named `id_x.py` is sent, because it may be a script) is
+  why a file that is withheld makes the skill "judged in part".
+- **The judge is not a sandbox.** A hostile skill can talk a model out of a
+  verdict. The rules stay the floor, the judge only raises, and a skill that a
+  rule flags critical is not sent to it.
+- **A model ID can change what it does.** A report names the model, the effort,
+  the prompt's SHA-256 and the date.
+- **Cost.** At the defaults, with the bound of decision 10, one request
+  reserves about $0.011 for a skill of 10 KB, about $0.10 for 90 KB (which can
+  pass 100,000 tokens, so it is priced at the long table) and about $0.16 for
+  200 KB, the size limit (`cigua skill judge-estimate` on a synthetic set,
+  2026-12-22). These are worst cases: most text is far fewer than one token a
+  byte, so the cost of a request is expected to be a fraction of its
+  reservation, **but that is not measured: the judge has never called the API.**
+  A cap below one request's worst case judges nothing. The cap is the control,
+  and what it guarantees is the one of decision 10, not "never past the cap".
+
+## Alternatives considered
+
+- *A vendor SDK.* Rejected: a dependency for one request shape, and the
+  maturity gate. The request is small and tested against a local server.
+- *The judge may lower a finding.* Rejected: a model that a skill can talk to
+  would then decide whether a rule's finding counts. Raise only keeps the
+  attacker's text from clearing anything.
+- *Truncating large files.* Rejected: a cut file hides what is after the cut,
+  silently. A file goes whole or is named as left out.
+- *An environment variable to turn it on.* Rejected: a CI job inherits the
+  environment, and the pass sends data out.
+- *The API's `count_tokens` before each request.* Not used: it is a live call
+  (and a rate limit of its own), and this work makes none. It would replace the
+  one-token-a-byte bound with the real count and cut the worst case by an order
+  of magnitude for ordinary text; it is a later option, after a run has
+  measured the margin.
+- *Streaming and a larger `max_tokens`.* Not needed: the reply is short and the
+  limit is chosen with margin; a cut reply is recorded.
+
+## References
+
+- [Threat model](../threat-model.md) T297.
+- [Evaluation protocol](../../hack/eval/skill-judge/PROTOCOL.md).
+- [Add a detection id](../guides/15-add-a-detection-id.md).

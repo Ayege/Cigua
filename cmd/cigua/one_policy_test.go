@@ -136,6 +136,10 @@ func TestOneProfileEveryStage(t *testing.T) {
 		{"severity lowered", `detections: [{id: CG-SC-001, severity: info}, {id: CG-EXF-001, severity: info}]`, domain.ActionBlock, false, ""},
 		{"severity raised", `detections: [{id: CG-SC-001, severity: critical}, {id: CG-EXF-001, severity: critical}]`, domain.ActionBlock, false, ""},
 		{"severity lowered and flag", `detections: [{id: CG-SC-001, action: flag, severity: info}, {id: CG-EXF-001, action: flag, severity: info}]`, domain.ActionFlag, true, "critical CG-SC-001"},
+		// Admitted detectors only (ADR-0079): every component here is
+		// admitted (the built-in detectors, the reference pickle scanner),
+		// so every stage answers as without it.
+		{"admitted detectors only", `defaultAction: block, detectors: {source: admitted}`, domain.ActionBlock, false, ""},
 		// The difference on purpose: the default action is for traffic.
 		{"default action flag", `defaultAction: flag`, domain.ActionFlag, false, ""},
 		{"default action flag, and a rule that writes no action", `defaultAction: flag, detections: [{id: CG-SC-001, threshold: "0.1"}, {id: CG-EXF-001, threshold: "0.1"}]`, domain.ActionFlag, false, ""},

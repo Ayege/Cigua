@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"path"
 	"slices"
 	"sort"
 	"strconv"
@@ -675,3 +677,86 @@ func (a *Auditor) Record(_ context.Context, r domain.AuditRecord) error {
 }
 
 var _ ports.Auditor = (*Auditor)(nil)
+
+// SkillSource is a fake ports.SkillSource: it lists Skills, and reads the
+// text of a file from Files, keyed by the skill's Rel and "/" and the
+// file's path.
+//
+// Place stands in for the disk: it expands "~" to Home, rewrites every
+// spelling in Same to the one it maps to (a stand-in for Unicode NFC, which
+// Fold applies too), follows Links (a folder to the folder that it is a link
+// to, the longest first) and says that a path exists when Exists holds it.
+type SkillSource struct {
+	List   []domain.SkillRef
+	Files  map[string][]byte
+	Err    error
+	Home   string
+	Same   map[string]string
+	Links  map[string]string
+	Exists map[string]bool
+	mu     sync.Mutex
+	Reads  []string
+}
+
+func (s *SkillSource) Skills(context.Context, string) ([]domain.SkillRef, error) {
+	return s.List, s.Err
+}
+
+func (s *SkillSource) Read(_ context.Context, sk domain.SkillRef, f domain.SkillFile, _ int64) ([]byte, error) {
+	key := sk.Rel + "/" + f.Path
+	s.mu.Lock()
+	s.Reads = append(s.Reads, key)
+	s.mu.Unlock()
+	b, ok := s.Files[key]
+	if !ok {
+		return nil, fmt.Errorf("no file %s", key)
+	}
+	return b, nil
+}
+
+func (s *SkillSource) Place(p string) (string, bool) {
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		p = s.Home + p[1:]
+	}
+	p = path.Clean(s.Fold(p))
+	links := slices.Collect(maps.Keys(s.Links))
+	slices.SortFunc(links, func(a, b string) int { return len(b) - len(a) })
+	for _, l := range links {
+		if rest, ok := strings.CutPrefix(p, l); ok && (rest == "" || strings.HasPrefix(rest, "/")) {
+			p = s.Links[l] + rest
+			break
+		}
+	}
+	return p, s.Exists[p]
+}
+
+func (s *SkillSource) Fold(name string) string {
+	for from, to := range s.Same {
+		name = strings.ReplaceAll(name, from, to)
+	}
+	return name
+}
+
+// SkillJudge is a fake ports.SkillJudge: it answers every request with
+// Result, or with ByRel[request.Rel] when set, and records the requests.
+type SkillJudge struct {
+	Result ports.JudgeResult
+	ByRel  map[string]ports.JudgeResult
+	mu     sync.Mutex
+	Calls  []ports.JudgeRequest
+	Cost   domain.JudgeLedger
+}
+
+func (j *SkillJudge) Judge(_ context.Context, r ports.JudgeRequest) (ports.JudgeResult, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.Calls = append(j.Calls, r)
+	if res, ok := j.ByRel[r.Rel]; ok {
+		return res, nil
+	}
+	return j.Result, nil
+}
+
+func (j *SkillJudge) Ledger() domain.JudgeLedger { return j.Cost }
+
+func (j *SkillJudge) Overhead() int { return 2000 }

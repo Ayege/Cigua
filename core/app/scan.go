@@ -27,6 +27,9 @@ type ScanReport struct {
 	// took out of the gate, one line each, and WaivedIDs their detections.
 	Waived    []string
 	WaivedIDs []string
+	// Judged has one entry per skill that the LLM pass looked at, whether
+	// it rated the skill or not; empty when the pass is off (SkillJudging).
+	Judged []domain.SkillJudgment
 	// Marks has one entry per finding, in the order of Findings.
 	Marks []Mark
 	// Expired are the exceptions whose day is past, and Unused those that
@@ -66,6 +69,12 @@ type ScanArtifact struct {
 	// a worker scans files it does not hold.
 	Unread  ports.UnreadFiles
 	Formats []domain.ModelFormat
+	// Judging, when set, adds the LLM pass to a scan of files, after the
+	// scanners: a finding for each skill that the judge rates malicious or
+	// suspicious, and one for each skill it could not rate in full. It never
+	// removes or lowers a finding of a scanner. Off unless the operator
+	// turns it on, since it sends the skill to a third party (ADR-0077).
+	Judging *SkillJudging
 	// Known and Exceptions are what the gate was told to let through ahead
 	// of the scan, and Since the revision Known stands for. Admission and the
 	// worker leave them empty, and the gate then decides on the findings
@@ -106,7 +115,8 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 		// An unscanned artifact is not a clean one: fail closed.
 		rep.FailedScanners["(none)"] = "no scanner handles target kind " + t.Kind
 	}
-	if uc.Unread != nil && len(uc.Formats) > 0 && t.Kind == "path" {
+	isPath := t.Kind == "path"
+	if uc.Unread != nil && len(uc.Formats) > 0 && isPath {
 		fs, err := uc.unreadFindings(ctx, t, claims, failed)
 		if err != nil {
 			rep.FailedScanners[UnreadCheck] = err.Error()
@@ -114,6 +124,18 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 		for _, f := range fs {
 			files = append(files, f.Resource.Location)
 			rep.Findings = append(rep.Findings, enrichFinding(uc.Catalog, uc.IDs, relocate(f, t), UnreadSource, now))
+		}
+	}
+	if uc.Judging != nil && isPath {
+		judging := *uc.Judging
+		if judging.Catalog == nil {
+			judging.Catalog = uc.Catalog
+		}
+		run := judging.Run(ctx, t, rep.Findings, files)
+		rep.Judged = run.Judgments
+		for _, f := range run.Findings {
+			files = append(files, f.Resource.Location)
+			rep.Findings = append(rep.Findings, enrichFinding(uc.Catalog, uc.IDs, relocate(f, t), JudgeSource, now))
 		}
 	}
 	order := make([]int, len(rep.Findings))

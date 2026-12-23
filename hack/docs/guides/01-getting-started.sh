@@ -8,7 +8,10 @@ G=docs/guides/01-getting-started.md
 step "1. install (from a clone)"
 run_expect 0 ./bin/cigua version
 contains "cigua "
-shows $G '^cigua [0-9]+\.[0-9]+\.[0-9]+-dev$'
+# the commit differs per build: the guide shows the form the program prints
+V='cigua [0-9]+\.[0-9]+\.[0-9]+-dev \(commit [0-9a-f]{40}(, modified)?\)'
+grep -Eq "^$V\$" <<<"$OUT" || fail "cigua version does not print: $V"
+grep -Eq "^$V\$" "$G" || fail "the guide does not show: $V"
 
 step "2. doctor"
 run_expect 0 ./bin/cigua doctor

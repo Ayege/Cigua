@@ -10,7 +10,7 @@ var helpGroups = []cli.Group{
 	{Title: "Scanning and gating", Names: []string{
 		"admission render", "admit", "attest scan", "catalog", "coverage", "import kubescape", "import sarif",
 		"intel list", "intel sync", "keygen", "plugin new", "plugin verify", "policy sign", "policy test", "policy verify",
-		"sign", "skill evaluate", "skill list", "skill revoke", "verify"}},
+		"sign", "skill evaluate", "skill judge-estimate", "skill list", "skill revoke", "verify"}},
 	{Title: "Runtime guard and agents", Names: []string{
 		"guard", "mcp", "agent containment", "agent grant", "agent quarantine", "agent release",
 		"approvals approve", "approvals deny", "approvals list"}},

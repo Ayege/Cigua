@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"runtime/debug"
 	"strings"
 	"time"
 
@@ -68,12 +67,8 @@ func runDoctor(ctx context.Context, env *cli.Env, args []string) int {
 
 func versionCheck(env *cli.Env) check {
 	d := fmt.Sprintf("cigua %s (%s, %s/%s", env.Version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
-	if bi, ok := debug.ReadBuildInfo(); ok {
-		for _, s := range bi.Settings {
-			if s.Key == "vcs.revision" && len(s.Value) >= 12 {
-				d += ", commit " + s.Value[:12]
-			}
-		}
+	if rev, _ := vcsStamp(); len(rev) >= 12 {
+		d += ", commit " + rev[:12]
 	}
 	return check{name: "version", ok: true, detail: d + ")"}
 }

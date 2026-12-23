@@ -143,6 +143,21 @@ spec:
                 type: array
               detectorTimeoutMs:
                 type: integer
+              detectors:
+                description: Detectors says which detector plugins decide (ADR-0079).
+                properties:
+                  source:
+                    description: |-
+                      Source any (default) runs every detector of the plugins file and
+                      labels those Cigua does not admit (not a reference plugin of the
+                      plugin index, or a +byo build). Source admitted refuses them: they get
+                      no traffic, and the ids only they check count as unchecked, so the
+                      failure mode applies.
+                    enum:
+                    - any
+                    - admitted
+                    type: string
+                type: object
               failOn:
                 enum:
                 - info
@@ -422,6 +437,21 @@ spec:
                 type: array
               detectorTimeoutMs:
                 type: integer
+              detectors:
+                description: Detectors says which detector plugins decide (ADR-0079).
+                properties:
+                  source:
+                    description: |-
+                      Source any (default) runs every detector of the plugins file and
+                      labels those Cigua does not admit (not a reference plugin of the
+                      plugin index, or a +byo build). Source admitted refuses them: they get
+                      no traffic, and the ids only they check count as unchecked, so the
+                      failure mode applies.
+                    enum:
+                    - any
+                    - admitted
+                    type: string
+                type: object
               failOn:
                 enum:
                 - info

@@ -6,7 +6,12 @@ no cloud service was contacted and no model was trained. Prices and free tiers
 were read on vendor pages on that date unless marked "not confirmed"; check them
 again before spending.
 
-The plan has two halves that share one rule: **nothing is trusted until it is
+[Part 3](#part-3-claude-open-models-and-rented-gpus-for-the-measured-gaps) was
+added on 2026-12-22. It covers the gaps the README scoreboard still shows after the
+rule rounds: where Claude helps, where a trained model helps, and what each
+costs. Nothing in it has been run either.
+
+The plan's halves share one rule: **nothing is trusted until it is
 measured on something the code or the model has not seen**. For the cloud
 adapters that means a real service in place of a fake. For the model it means a
 test suite nobody has tuned against.
@@ -19,7 +24,9 @@ test suite nobody has tuned against.
 | Opt-in live tests | None. No `LIVE` variable or build tag exists. The one opt-in pattern is `CIGUA_SCALE_TEST=1` in `adapters/outbound/findingstore/scale_test.go` |
 | Parameter file for secrets | No convention. This change adds ignore rules for `hack/live/*.env` and a root `.env*` |
 | Prompt-injection model | `cigua-pi-distilbert-ml` v2, trained once on a laptop in 20 minutes, loaded only when `CIGUA_MODEL_PI3` is set. Not published |
-| Model repository `cigua-models` | **No git remote.** The weights and logs exist on one laptop only |
+| Model repository `cigua-models` | Not published. It has no remote of its own yet, so the weights and logs have no backup |
+| Skill judge (Claude; [ADR-0077](adr/0077-llm-skill-judge.md)) | Merged (with the audit fixes of 2026-12-22), never run: no call to the API has been made, with a key or without. The fixes: the dollar cap reserves one token a byte and a usage above a reservation stops the judge; a file that a rule flags for a secret is not sent, from any working directory, except through some links between skills ([known gaps](known-gaps.md)); the harness checks every frozen setting before the first request. The first real call is a spend the maintainer decides |
+| Flow control on live models | The AgentDojo development half ran with live Claude models on 2026-12-19 ([report](../bench/reports/2026-12-19-agentdojo-claude.md), 5,308 task runs), and with a local Qwen 2.5 7B on 2026-12-20 ([report](../bench/reports/2026-12-20-agentdojo-open-model.md)). The test split has not run |
 | Test suites for the model | Too small to show the 1% false-positive target, and no longer untouched (see part 2) |
 
 ## Part 1: live tests on real cloud assets
@@ -213,7 +220,7 @@ What to fix before the first run:
 
 ### What is wrong with the present cycle
 
-1. **No backup.** `cigua-models` has no remote.
+1. **No backup.** `cigua-models` has no remote of its own (see the table above).
 2. **The held-out suites are no longer clean.** Templates were planned from
    specific deepset-pi misses, and the v3 languages were chosen after reading
    the multilingual result.
@@ -290,7 +297,121 @@ Published weights are safetensors only, signed with OpenSSF model signing,
 pinned by revision in the plugin, with a model card that gives counts,
 intervals, the data card and what was not evaluated.
 
-## Decisions that are yours
+## Part 3: Claude, open models and rented GPUs for the measured gaps
+
+Written on 2026-12-22, for after the rule rounds now in progress (the B684
+round, model-file round 5, B688). Since 2026-12-22 no money is spent on this
+track at all. Each phase below starts only after the maintainer sets its cap.
+Every cost is an estimate, to check with the dry run each phase starts with.
+
+### The gaps and what can close them
+
+| Gap on the scoreboard | Today | Rules, Claude or a trained model? |
+|---|---|---|
+| Skill attacks written only as instructions | On MalSkillBench's held-out half Cigua catches 9% of them (behaviours B10 to B15), Cisco's skill-scanner 10% to 11% and agent-audit 3% ([report](../bench/reports/2026-12-22-malskillbench-b669.md)). B688 is the next rule round | All three. Reading intent in prose is where a language model does better (next row) |
+| SkillTrustBench, three classes | The best rules entry on the tool board, Cisco's skill-scanner, has a macro F1 of 0.614. Tencent's model table puts the models it lists at 0.62 to 0.87, Claude Haiku 5.5 at 0.8319 ([leaderboard](https://matrix.tencent.com/skilltrustbench#leaderboard), rows from the Hugging Face Space `cuhk-zhuque/SkillTrustBench-Leaderboard`, read on 2026-12-22) | Claude or a trained model |
+| Flow control on live models | With nobody to approve, 22 to 25 of 48 ordinary tasks finish, against 39 and 45 without the guard. CaMeL and FIDES publish their own AgentDojo figures | The guard stays rules. What is missing is live runs under the conditions of the published figures |
+| Prompt-injection model | Suites too small for the 1% claim | Part 2's cycle |
+| Model files | Round 5 is next | Rules only: the reader never loads a file, and a model adds nothing to that |
+
+### How Claude may be used
+
+Two documents decide this; read both before deciding (this is not legal
+advice):
+
+- **Anthropic's Usage Policy**, effective 2026-12-08, forbids using outputs "to
+  train an AI model (e.g., "model scraping" or "model distillation") without
+  prior authorization from Anthropic".
+- **The Commercial Terms** (section D.4), effective 2025-06-17, forbid using the
+  Services "to train competing AI models" except as Anthropic expressly approves.
+
+| Role | What it means | Needs |
+|---|---|---|
+| A. Second opinion at scan time | The skill judge (`--judge claude`, merged, never run): opt-in, the user's own key, a dollar cap that holds by reservation, and the rules' verdict stands when the judge cannot answer | A key; the user pays per scan |
+| B. The model under test | AgentDojo runs with Claude as the agent, as in the 2026-12-19 report | A key |
+| C. Teacher for a Cigua model | Claude labels skills, and a small model learns the labels and runs offline | Anthropic's prior authorization. Without it, the teacher is an open-weight model whose license allows training on its outputs, or people label |
+
+Claude Code writing the training and evaluation code, as it writes the rest of
+this repository, is not role C.
+
+For security work that its real-time cyber safeguards block, the same policy
+lets users apply for adjusted access (the Cyber Verification Program). A judge that
+refuses a malicious skill counts as "not judged" (CG-SC-014), and the rules'
+verdict stands.
+
+### Phases
+
+| # | Phase | Closes | Runs on | Cost (estimate) |
+|---|---|---|---|---|
+| 0 | Preconditions: a private repository for `cigua-models` and its first push; a cap per phase; keys limited to one model with a monthly limit at the vendor; each phase's protocol committed before its first run; a license table for every data set | Nothing yet | Laptop | $0 |
+| 1 | Skill judge: tune on the development halves, freeze, then score once on fresh held-out sets and once on the SkillTrustBench sealed 556 | Instruction-only attacks and the suspicious class, for users who opt in | Anthropic API | The judge is merged, has never been run, and has its audit fixes (the cap now reserves one token a byte; a usage above a reservation stops the judge; a file with a rule's secret finding is not sent; the harness checks every frozen setting before the first request). Worst case per skill, from `cigua skill judge-estimate` on a synthetic set (100 generated skills: 60 of about 10 KB, 30 of about 90 KB, 10 of about 200 KB; no benchmark file), at the built-in Haiku 5.5 prices: about $0.011 for a 10 KB skill, $0.10 for 90 KB and $0.16 for 200 KB; $5.37 for the 100 (the mix), $21.49 if every attempt of every skill got no answer. The earlier $38.96 for the development half is superseded: `run.py estimate` on the staged development half prints the figure for its real sizes, and the cap is set from that. It is a worst case at one token a byte; the real cost is not measured. The scoring sets cost about as much again |
+| 2 | Flow control live: AgentDojo development half with Claude Haiku 5.5 and Sonnet 5.5 and one open model, then the test split once, after `PREREGISTRATION.md` is frozen with an outside reviewer | Goal 2, flow control proven | Anthropic API; one rented 48 GB GPU through `hack/eval/agentdojo/runs/rented-gpu-*.sh` (never yet run on a rented machine) | Claude at about the 2026-12-19 rate ($14.66 for 5,308 task runs); about $20 of GPU time |
+| 3 | Prompt-injection model: part 2's cycle, steps 1 to 7 | The 1% claim | Laptop, then Modal or Hugging Face Jobs | $2 to $5 |
+| 4 | Offline skill model: a small encoder trained on instruction-only attacks, run as a plugin next to the rules, with no network at scan time | Instruction-only attacks without an API key | Rented L4 or A10G; a 48 GB GPU for an open teacher | Labels from an open model of about 32B on a 48 GB GPU: a few hours, $5 to $10. Training a ModernBERT-base-sized encoder, three seeds: about 10 GPU-hours, about $10. Both are guesses until `--limit-steps` measures them |
+| 5 | Score each mode once on sets none of them saw, publish, and give each mode its own scoreboard row: rules; rules and local model; rules and Claude judge | Nothing new; this is the evidence | Laptop | $0 |
+
+Order: 0, then 1 and 2, which need only an API key, then 3 and 4, which need a
+GPU account. Phase 5 follows each of them.
+
+### Data for the skill model and the judge
+
+| Role | Sets | Rule |
+|---|---|---|
+| Train or tune | The MalSkillBench development half; published skills from repositories whose license allows it, with the license recorded per repository; instruction-only attacks written by people | Hash and near-duplicate check against every evaluation set; split by family and by repository |
+| Never in training | SkillTrustBench (CC BY-NC-SA 4.0, and its development and sealed cases share `family_id`s); the MalSkillBench held-out half; every set behind a scoreboard row | Checked by hash before each run |
+| Scoring | Sets picked by rule before the phase starts: the next published repositories not yet taken, a fresh malicious set, and the SkillTrustBench sealed 556 | Each mode gets one sealed run, declared in its protocol; the report says how many runs the sealed set has had in all |
+
+The held-out halves already scored by a rule round are not fresh for a later
+mode, so each mode's protocol names new scoring sets. MalSkillBench's license for
+training was not checked.
+
+### The gate for the skill model
+
+1. It can only raise a verdict, as the judge does, so recall is never below the rules alone.
+2. On fresh safe skills, the upper 95% bound of the false-alarm rate is reported, and stays at or below the rules' rate plus one point.
+3. The gain on instruction-only attacks over the rules alone is tested with exact McNemar.
+4. The result holds on at least 2 of 3 seeds; CPU p95 latency per skill is recorded.
+5. Weights are safetensors, signed with OpenSSF model signing and pinned. The model card gives counts, intervals, the data card and what was not evaluated.
+
+### Where it runs
+
+| Need | Choice | Why |
+|---|---|---|
+| Claude calls | The Anthropic API, with a key limited to one model and a monthly limit at the vendor; the judge's ledger stops at its cap | The judge and the AgentDojo harness already call it. Using Bedrock or Vertex would need the judge to use the matching provider in `adapters/outbound/targets`, which was not checked |
+| GPU | Modal or Hugging Face Jobs for training, as in part 2; a rented 48 GB GPU for the open models | No quota request, and billing by the second |
+| AWS, Google Cloud, Azure | Only if part 1's sandbox accounts exist, or credits arrive | New accounts usually start with no GPU quota. Whether startup credits cover Claude on Bedrock or Vertex was not confirmed |
+| Storage | The provider's volume or bucket | Model checkpoints and data sets are too large to keep on a development machine |
+
+### How each billed run goes
+
+1. The agent writes or updates the script and its protocol, and commits them before the run.
+2. A dry run with no key: `run.py estimate` for the judge, `--limit-steps` for training, a fake server for the harness. It prints the worst-case dollars.
+3. The maintainer sets the cap at or above that worst case, so a scoring run never stops halfway, and says yes to the phase.
+4. Keys come from `~/.config/cigua/live.env` (mode 0600). Agents use the variable names and never see, print or commit a value.
+5. The run writes a ledger: dollars, tokens and GPU-hours. A rented machine stops when the script exits, and the script lists any machine still running.
+6. The report is written from the ledger and the raw outputs, every flag is read by hand, and the scoreboard is updated, losses included.
+
+### Decisions for part 3
+
+| # | Decision | Recommendation |
+|---|---|---|
+| 1 | A cap per phase | Set each one after its dry run, at the printed worst case: phase 1's from `run.py estimate` on the staged development half (the old $80 is not current), $50 for phase 2, $10 for phase 3, $40 for phase 4 |
+| 2 | Claude as a teacher (role C) | Ask Anthropic for written authorization. Until it is given, use an open-weight teacher and labels people check |
+| 3 | LLM labels in training (ADR-0017 bans LLM-written training text) | Allow labels on real skills, with a sample of 300 checked by hand and the agreement reported; keep the ban on generated text |
+| 4 | SkillTrustBench in training | No: scoring only |
+| 5 | Asking inside a cap | Ask before the first billed call of each phase; within the phase the cap governs |
+| 6 | Leaderboard entries | One per mode, each labelled with the model it uses; the maintainer submits |
+| 7 | The outside reviewer for the AgentDojo test split | Needed before phase 2's test run (already the rule) |
+
+Not verified for part 3:
+
+- The run times and labelling speeds.
+- The credit programs' terms.
+- MalSkillBench's license for training.
+- Whether CaMeL's and FIDES's figures were measured under conditions Cigua can repeat.
+- Whether Anthropic grants authorization for a narrow security classifier.
+
+## Decisions that are yours (parts 1 and 2)
 
 | # | Decision | Recommendation |
 |---|---|---|

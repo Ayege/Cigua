@@ -61,7 +61,18 @@ type CoverageSource struct {
 	// from a floor, or lowers its floor to the guard's `report_floor`
 	// attribute.
 	ReportsFrom float64
+	// NotAdmitted is why the plugin index does not admit the source (not
+	// listed, or not reference; ADR-0079), "" when it does or for a
+	// built-in.
+	NotAdmitted string
+	// Acknowledged is the operator's recorded reason for running a
+	// bring-your-own detector (bringYourOwn on its plugins-file entry).
+	Acknowledged string
 }
+
+// BringYourOwn returns why s is a bring-your-own detector, or "" when
+// Cigua admits it (domain.BringYourOwn).
+func (s CoverageSource) BringYourOwn() string { return domain.BringYourOwn(s.NotAdmitted, s.Version) }
 
 // CoverageInput is everything the report is computed from.
 type CoverageInput struct {
@@ -91,7 +102,10 @@ type CoverageRow struct {
 	F1, Recall, FPR          float64
 	InternalOnly             bool // measured only on Cigua's own suites
 	Stale                    bool // scorecard for another version than the one running
-	Reason                   string
+	// BringYourOwn is why the rated detector is bring your own (ADR-0079),
+	// "" when Cigua admits it. Its numbers, if any, are the operator's.
+	BringYourOwn string
+	Reason       string
 }
 
 // CoverageReport is the result.
@@ -115,6 +129,8 @@ func (r CoverageReport) Counts() map[string]int {
 // handle that direction, as the guard counts them.
 func ComputeCoverage(in CoverageInput) CoverageReport {
 	in.Profile = SelectDetectors(in)
+	var refused []CoverageSource
+	in.Sources, refused = admittedSources(in.Profile, in.Sources)
 	var rep CoverageReport
 	for _, e := range in.Catalog.All() {
 		if !in.Profile.Rule(e.ID).Enabled || e.Category == domain.CategoryPosture || e.Category == domain.CategoryRedTeam {
@@ -131,6 +147,13 @@ func ComputeCoverage(in CoverageInput) CoverageReport {
 			row.Status, row.Reason = CovNotCovered, "no detector or scanner for this id"
 			if slices.ContainsFunc(in.Sources, func(s CoverageSource) bool { return hasID(s.IDs, e.ID) }) {
 				row.Reason = "no detector handles " + joinDirections(entryDirections(e))
+			}
+			for _, s := range refused {
+				if hasID(s.IDs, e.ID) {
+					row.Detector, row.Version, row.BringYourOwn = s.Name, s.Version, s.BringYourOwn()
+					row.Reason = Refused(refusalOf(in.Profile, s))
+					break
+				}
 			}
 		default:
 			row = best
@@ -215,7 +238,7 @@ func joinReason(reason, note string) string {
 // source). When the profile pins the id to a source that implements it and
 // handles d, only that source counts; otherwise every one does, as the guard
 // counts them (pinned).
-func bestEvidence(in CoverageInput, e domain.CatalogEntry, d domain.Direction, qualifies func(*domain.Scorecard) bool) (best CoverageRow, found bool) {
+func bestEvidence(in CoverageInput, e domain.CatalogEntry, d domain.Direction, qualifies func(CoverageSource, *domain.Scorecard) bool) (best CoverageRow, found bool) {
 	pin := in.Profile.Rule(e.ID).Pin()
 	if pin != "" && !slices.ContainsFunc(in.Sources, func(s CoverageSource) bool { return s.serves(e.ID, d) && s.Name == pin }) {
 		pin = ""
@@ -225,7 +248,7 @@ func bestEvidence(in CoverageInput, e domain.CatalogEntry, d domain.Direction, q
 			continue
 		}
 		row, sc := evidence(in, e, src)
-		if qualifies != nil && !qualifies(sc) || found && !better(row, best) {
+		if qualifies != nil && !qualifies(src, sc) || found && !better(row, best) {
 			continue
 		}
 		best, found = row, true
@@ -244,10 +267,18 @@ func (s CoverageSource) serves(id domain.DetectionID, d domain.Direction) bool {
 func evidence(in CoverageInput, e domain.CatalogEntry, src CoverageSource) (CoverageRow, *domain.Scorecard) {
 	target := in.Targets.For(e.Category)
 	row := CoverageRow{ID: e.ID, Detector: src.Name, Version: src.Version, Status: CovBelowTarget, Reason: "no Bench scorecard (unmeasured)"}
+	// A bring-your-own detector (ADR-0079) counts only a scorecard of its
+	// exact build: Cigua ships scorecards only for what it admits, so such a
+	// scorecard is the operator's own Bench run.
+	byo := src.BringYourOwn()
+	if byo != "" {
+		row.BringYourOwn = byo
+		row.Reason = "bring your own: no scorecard for this exact build (Cigua scores only what it admits; measure it with `cigua bench`)"
+	}
 	var sc *domain.Scorecard
 	for i := range in.Scorecards {
 		s := &in.Scorecards[i]
-		if s.Detector != src.Name {
+		if s.Detector != src.Name || byo != "" && (src.Version == "" || s.Version != src.Version) {
 			continue
 		}
 		if _, ok := s.Score(e.ID); !ok {
@@ -278,6 +309,9 @@ func evidence(in CoverageInput, e domain.CatalogEntry, src CoverageSource) (Cove
 		}
 	default:
 		row.Reason = "below target on " + sc.Suite
+	}
+	if byo != "" {
+		row.Reason = joinReason(row.Reason, "scorecard of this exact build; Cigua does not admit the detector, so the numbers are the operator's to stand behind")
 	}
 	return row, sc
 }
@@ -394,6 +428,10 @@ type QualityIndex struct {
 	Targets    domain.QualityTargets
 	// Versions are the running versions per detector name.
 	Versions func(detector string) string
+	// NotAdmitted is why the plugin index does not admit a detector ("":
+	// it does, or nil: not known); a bring-your-own detector is rated only
+	// on scorecards of its exact build (ADR-0079).
+	NotAdmitted func(detector string) string
 }
 
 // Quality returns the measured quality of detector for id.
@@ -409,7 +447,11 @@ func (q *QualityIndex) Quality(detector string, id domain.DetectionID) (domain.D
 	if q.Versions != nil {
 		ver = q.Versions(detector)
 	}
-	row, _ := evidence(CoverageInput{Scorecards: q.Scorecards, Targets: q.Targets}, e, CoverageSource{Name: detector, Version: ver})
+	src := CoverageSource{Name: detector, Version: ver}
+	if q.NotAdmitted != nil {
+		src.NotAdmitted = q.NotAdmitted(detector)
+	}
+	row, _ := evidence(CoverageInput{Scorecards: q.Scorecards, Targets: q.Targets}, e, src)
 	st := row.Status
 	if row.Suite == "" {
 		st = "unmeasured"

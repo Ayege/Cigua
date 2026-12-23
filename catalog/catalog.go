@@ -66,6 +66,7 @@ type file struct {
 		OWASPAgentic []string `json:"owasp_agentic"`
 		ATLAS        []string `json:"atlas"`
 		Directions   []string `json:"directions"`
+		HoldsSecret  bool     `json:"holds_secret"`
 	} `json:"detections"`
 }
 
@@ -140,7 +141,7 @@ func Parse(b []byte) (*domain.Catalog, error) {
 		entries = append(entries, domain.CatalogEntry{ATLASDeprecated: dep, ATLASVersion: al.Version,
 			ID: domain.DetectionID(d.ID), Title: d.Title, Category: domain.Category(d.Category),
 			DefaultSeverity: sev, OCSFClass: d.OCSFClass, OWASPLLM: d.OWASPLLM, OWASPLLM2026: d.OWASPLLM2026,
-			OWASPAgentic: d.OWASPAgentic, ATLAS: d.ATLAS, Directions: dirs,
+			OWASPAgentic: d.OWASPAgentic, ATLAS: d.ATLAS, Directions: dirs, HoldsSecret: d.HoldsSecret,
 		})
 	}
 	return domain.NewCatalog(entries)

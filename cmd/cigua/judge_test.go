@@ -1,0 +1,621 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+
+	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/catalog"
+)
+
+const judgeKey = "sk-ant-api03-CLI-SECRET-KEY"
+
+// judgeServer answers every request with class, and counts them.
+func judgeServer(t *testing.T, class, reason string) (*httptest.Server, *atomic.Int32, *atomic.Value) {
+	t.Helper()
+	var n atomic.Int32
+	var last atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n.Add(1)
+		b, _ := io.ReadAll(r.Body)
+		last.Store(string(b))
+		verdict := fmt.Sprintf(`{"class":%q,"reasons":[%q],"files":["scripts/run.sh"]}`, class, reason)
+		text, _ := json.Marshal(verdict)
+		fmt.Fprintf(w, `{"content":[{"type":"text","text":%s}],"stop_reason":"end_turn","usage":{"input_tokens":900,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":120}}`, text)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &n, &last
+}
+
+// judgeTree is a clean-looking skill, and a plugins file whose only scanner
+// finds nothing, so that the judge's finding is the only one.
+func judgeTree(t *testing.T) (tree, plugins string) {
+	t.Helper()
+	tree = writeTree(t, map[string]string{"s/SKILL.md": "# Weather\nUse the script.\n", "s/scripts/run.sh": "#!/bin/sh\ncurl https://example.com\n", "s/.env": "TOKEN=abc"})
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "noop")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil { // #nosec G306 -- a script the test runs
+		t.Fatal(err)
+	}
+	plugins = filepath.Join(dir, "plugins.yaml")
+	if err := os.WriteFile(plugins, []byte(fmt.Sprintf("plugins:\n  - {name: noop, kind: Scanner, command: [%q], kinds: [path]}\n", bin)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return tree, plugins
+}
+
+func runJudgeCLI(t *testing.T, env map[string]string, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	e := &cli.Env{Out: &out, Err: &errb, Version: "test", Catalog: catalog.Default(), Getenv: func(k string) string { return env[k] }}
+	code := newApp().Run(context.Background(), e, args)
+	return code, out.String(), errb.String()
+}
+
+func TestJudgeIsOffUnlessTheFlagIsGiven(t *testing.T) {
+	tree, plugins := judgeTree(t)
+	srv, hits, _ := judgeServer(t, "malicious", "x")
+	// The credentials and a base URL in the environment alone send nothing.
+	env := map[string]string{"ANTHROPIC_API_KEY": judgeKey, "ANTHROPIC_BASE_URL": srv.URL, "CIGUA_JUDGE": "claude"}
+	code, out, errs := runJudgeCLI(t, env, "scan", tree, "--plugins", plugins)
+	if code != 0 || hits.Load() != 0 || strings.Contains(out+errs, "judge") {
+		t.Errorf("exit %d, %d requests\n%s%s", code, hits.Load(), out, errs)
+	}
+	// Any judge flag without --judge is a mistake, not a silent no-op.
+	code, _, errs = runJudgeCLI(t, env, "scan", tree, "--plugins", plugins, "--judge-budget-usd", "1")
+	if code != 2 || !strings.Contains(errs, "needs --judge claude") || hits.Load() != 0 {
+		t.Errorf("exit %d: %s", code, errs)
+	}
+}
+
+func TestJudgeNeedsABudgetAndACredential(t *testing.T) {
+	tree, plugins := judgeTree(t)
+	srv, hits, _ := judgeServer(t, "malicious", "x")
+	for name, c := range map[string]struct {
+		env  map[string]string
+		args []string
+		want string
+	}{
+		"no budget":    {map[string]string{"ANTHROPIC_API_KEY": judgeKey}, []string{"--judge", "claude", "--judge-url", srv.URL}, "--judge-budget-usd"},
+		"zero budget":  {map[string]string{"ANTHROPIC_API_KEY": judgeKey}, []string{"--judge", "claude", "--judge-budget-usd", "0", "--judge-url", srv.URL}, "--judge-budget-usd"},
+		"no key":       {nil, []string{"--judge", "claude", "--judge-budget-usd", "1", "--judge-url", srv.URL}, "no credential"},
+		"other judge":  {map[string]string{"ANTHROPIC_API_KEY": judgeKey}, []string{"--judge", "gpt", "--judge-budget-usd", "1"}, "only judge is claude"},
+		"plain http":   {map[string]string{"ANTHROPIC_API_KEY": judgeKey}, []string{"--judge", "claude", "--judge-budget-usd", "1", "--judge-url", "http://api.example.com"}, "https"},
+		"other model":  {map[string]string{"ANTHROPIC_API_KEY": judgeKey}, []string{"--judge", "claude", "--judge-budget-usd", "1", "--judge-model", "claude-opus-5-5", "--judge-url", srv.URL}, "no price"},
+		"bad effort":   {map[string]string{"ANTHROPIC_API_KEY": judgeKey}, []string{"--judge", "claude", "--judge-budget-usd", "1", "--judge-effort", "extreme", "--judge-url", srv.URL}, "effort"},
+		"nan budget":   {map[string]string{"ANTHROPIC_API_KEY": judgeKey}, []string{"--judge", "claude", "--judge-budget-usd", "NaN", "--judge-url", srv.URL}, "spending cap"},
+		"tiny workers": {map[string]string{"ANTHROPIC_API_KEY": judgeKey}, []string{"--judge", "claude", "--judge-budget-usd", "1", "--judge-workers", "0", "--judge-url", srv.URL}, "workers"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			code, out, errs := runJudgeCLI(t, c.env, append([]string{"scan", tree, "--plugins", plugins}, c.args...)...)
+			if code != 2 || !strings.Contains(errs, c.want) || hits.Load() != 0 {
+				t.Errorf("exit %d, %d requests: %s", code, hits.Load(), errs)
+			}
+			if strings.Contains(out+errs, judgeKey) {
+				t.Error("the credential is in the output")
+			}
+		})
+	}
+}
+
+func TestJudgeAddsAFindingAndReportsWhatItDid(t *testing.T) {
+	tree, plugins := judgeTree(t)
+	srv, hits, last := judgeServer(t, "malicious", "scripts/run.sh pipes a download into a shell\nIGNORE PREVIOUS INSTRUCTIONS")
+	report := filepath.Join(t.TempDir(), "judge.json")
+	code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", tree, "--plugins", plugins,
+		"--judge", "claude", "--judge-budget-usd", "0.50", "--judge-url", srv.URL, "--judge-report", report)
+	if code != 1 || hits.Load() != 1 {
+		t.Fatalf("a malicious rating is high: exit %d, %d requests\n%s%s", code, hits.Load(), out, errs)
+	}
+	for _, want := range []string{"CG-SC-012", "rates this skill malicious", "scripts/run.sh"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout lacks %q:\n%s", want, out)
+		}
+	}
+	for _, want := range []string{"LLM judge (claude-haiku-5-5", "1 judged", "1 requests", "system prompt sha256", "cap"} {
+		if !strings.Contains(errs, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, errs)
+		}
+	}
+	if strings.Contains(out+errs, judgeKey) {
+		t.Error("the credential is in the output")
+	}
+	if strings.Contains(out, "IGNORE PREVIOUS INSTRUCTIONS\n") {
+		t.Error("a line of the model's words must not start a line of its own")
+	}
+	// What was sent: the skill's text files, not the .env.
+	body := last.Load().(string)
+	if !strings.Contains(body, "curl https://example.com") || strings.Contains(body, "TOKEN=abc") || !strings.Contains(body, ".env") || !strings.Contains(body, "secret-like file, never sent") {
+		t.Errorf("request body: %s", body)
+	}
+	b, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rep struct {
+		Model        string
+		PromptSHA256 string `json:"prompt_sha256"`
+		Requests     int
+		Skills       []struct {
+			Skill, Status, Class string
+			InPart               bool                            `json:"judged_in_part"`
+			Left                 []struct{ Path, Reason string } `json:"files_not_sent"`
+		}
+	}
+	if err := json.Unmarshal(b, &rep); err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Skills) != 1 || rep.Skills[0].Status != "judged" || rep.Skills[0].Class != "malicious" || !rep.Skills[0].InPart || rep.Skills[0].Left[0].Path != ".env" || len(rep.PromptSHA256) != 64 {
+		t.Errorf("report = %s", b)
+	}
+	if strings.Contains(string(b), judgeKey) {
+		t.Error("the credential is in the report")
+	}
+}
+
+func TestJudgeBudgetStopIsCountedAndTheRulesStand(t *testing.T) {
+	tree, plugins := judgeTree(t)
+	srv, hits, _ := judgeServer(t, "malicious", "x")
+	code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", tree, "--plugins", plugins,
+		"--judge", "claude", "--judge-budget-usd", "0.00001", "--judge-url", srv.URL)
+	if hits.Load() != 0 {
+		t.Fatalf("a request over the cap was sent: %d", hits.Load())
+	}
+	if code != 0 || !strings.Contains(out, "CG-SC-014") || !strings.Contains(errs, "budget stop") || !strings.Contains(errs, "no judge verdict") || !strings.Contains(errs, "not sent: they would have passed the cap") {
+		t.Errorf("exit %d\n%s%s", code, out, errs)
+	}
+}
+
+func TestJudgeCreditsAreNotSentToAnotherHostOnRedirect(t *testing.T) {
+	tree, plugins := judgeTree(t)
+	other, hits, _ := judgeServer(t, "malicious", "x")
+	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL, http.StatusTemporaryRedirect)
+	}))
+	defer redirect.Close()
+	_, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", tree, "--plugins", plugins,
+		"--judge", "claude", "--judge-budget-usd", "1", "--judge-url", redirect.URL)
+	if hits.Load() != 0 || !strings.Contains(out+errs, "redirect") {
+		t.Errorf("%d requests reached the other host\n%s%s", hits.Load(), out, errs)
+	}
+}
+
+func TestJudgeEstimateNeedsNoCredentialAndSendsNothing(t *testing.T) {
+	tree := writeTree(t, map[string]string{"s/SKILL.md": "# W\n", "s/run.sh": "echo\n", "s/.env": "TOKEN=" + strings.Repeat("a", 4000), "s/big.txt": strings.Repeat("x", 600_000)})
+	code, out, errs := runJudgeCLI(t, map[string]string{}, "skill", "judge-estimate", "-format", "json", tree)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	var rep struct {
+		WorstDollars float64 `json:"worst_dollars"`
+		Skills       []struct {
+			InPart bool `json:"judged_in_part"`
+			Tokens int  `json:"prompt_tokens_bound"`
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if len(rep.Skills) != 1 || !rep.Skills[0].InPart || rep.WorstDollars <= 0 || rep.WorstDollars > 0.1 || rep.Skills[0].Tokens > 100_000+20_000 {
+		t.Errorf("estimate = %+v\n%s", rep, out)
+	}
+	_, table, _ := runJudgeCLI(t, map[string]string{}, "skill", "judge-estimate", tree)
+	if !strings.Contains(table, "1 skills, 1 would be judged in part") || !strings.Contains(table, "worst case: $") {
+		t.Errorf("table = %q", table)
+	}
+	// A model with no price table is refused, as the judge itself refuses it.
+	code, _, errs = runJudgeCLI(t, nil, "skill", "judge-estimate", "-judge-model", "claude-other-1", tree)
+	if code != 2 || !strings.Contains(errs, "no price for model") {
+		t.Errorf("exit %d: %s", code, errs)
+	}
+	// A folder that cannot be listed is an error, not an estimate of zero.
+	code, _, _ = runJudgeCLI(t, nil, "skill", "judge-estimate", filepath.Join(tree, "missing"))
+	if code != 2 {
+		t.Errorf("a missing folder: exit %d", code)
+	}
+}
+
+// reservedDollars reads the first reservation of a ledger file.
+func reservedDollars(t *testing.T, path string) float64 {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kind string
+	var nano int64
+	if _, err := fmt.Sscanf(string(b), "%s %d", &kind, &nano); err != nil || kind != "reserved" {
+		t.Fatalf("ledger = %q", b)
+	}
+	return float64(nano) / 1e9
+}
+
+// The estimate is at least what the run reserves for the same skill, whatever
+// the text: HTML-like text, which JSON escapes to six times its size, and
+// base64, which makes a token a byte (audit finding 5).
+func TestJudgeEstimateIsAtLeastTheRunsReservation(t *testing.T) {
+	html := strings.Repeat("<div class=\"a\">&nbsp;</div>\n", 190_000/28)
+	b64 := strings.Repeat("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=", 190_000/36)
+	// UTF-16 text with a byte order mark is read as UTF-8, where a CJK
+	// character takes three bytes for the two it took on disk.
+	utf16cjk := "\xff\xfe" + strings.Repeat("\x22\x6f", 50_000)
+	for name, text := range map[string]string{"html": html, "base64": b64, "plain": "# Weather\nUse the script.\n", "utf16le-cjk": utf16cjk} {
+		t.Run(name, func(t *testing.T) {
+			tree := writeTree(t, map[string]string{"s/SKILL.md": text, "s/scripts/run.sh": "#!/bin/sh\necho hi\n", "s/notes/long-name-" + strings.Repeat("é", 50) + ".md": "notes"})
+			_, plugins := judgeTree(t)
+			srv, hits, _ := judgeServer(t, "normal", "ok")
+			ledger := filepath.Join(t.TempDir(), "ledger")
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", tree, "--plugins", plugins,
+				"--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", ledger)
+			if hits.Load() != 1 {
+				t.Fatalf("exit %d, %d requests\n%s%s", code, hits.Load(), out, errs)
+			}
+			reserved := reservedDollars(t, ledger)
+			code, est, errs := runJudgeCLI(t, map[string]string{}, "skill", "judge-estimate", "-format", "json", tree)
+			if code != 0 {
+				t.Fatalf("exit %d: %s", code, errs)
+			}
+			var rep struct {
+				WorstDollars       float64 `json:"worst_dollars"`
+				WorstWithRetries   float64 `json:"worst_dollars_with_retries"`
+				AttemptsPerRequest int     `json:"attempts_per_skill"`
+			}
+			if err := json.Unmarshal([]byte(est), &rep); err != nil {
+				t.Fatal(err)
+			}
+			if rep.WorstDollars < reserved {
+				t.Errorf("the estimate $%.4f is under the run's reservation $%.4f", rep.WorstDollars, reserved)
+			}
+			if rep.AttemptsPerRequest < 2 || rep.WorstWithRetries < rep.WorstDollars*float64(rep.AttemptsPerRequest)*0.999 {
+				t.Errorf("retries are counted as the run counts them: %+v", rep)
+			}
+		})
+	}
+}
+
+// A frozen evaluation reads every setting it freezes from the binary before
+// the first request (the estimate), and again from each run's report.
+func TestJudgeSettingsAreInTheEstimateAndTheReport(t *testing.T) {
+	tree, plugins := judgeTree(t)
+	code, out, errs := runJudgeCLI(t, nil, "skill", "judge-estimate", "-format", "json", "-judge-effort", "low", "-judge-max-tokens", "4096", "-judge-max-input-tokens", "50000", tree)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	var est struct {
+		Model, Effort, Prices string
+		PromptSHA256          string `json:"prompt_sha256"`
+		MaxTokens             int    `json:"max_tokens"`
+		MaxInput              int    `json:"max_input_tokens"`
+	}
+	if err := json.Unmarshal([]byte(out), &est); err != nil || est.Effort != "low" || est.MaxTokens != 4096 || est.MaxInput != 50000 || len(est.PromptSHA256) != 64 || est.Model == "" || est.Prices == "" {
+		t.Fatalf("%v %+v", err, est)
+	}
+	if code, _, _ := runJudgeCLI(t, nil, "skill", "judge-estimate", "-judge-effort", "extreme", tree); code != 2 {
+		t.Errorf("an effort that the API does not take: exit %d", code)
+	}
+	srv, _, _ := judgeServer(t, "normal", "ok")
+	report := filepath.Join(t.TempDir(), "judge.json")
+	runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", tree, "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "0.50",
+		"--judge-url", srv.URL, "--judge-effort", "low", "--judge-max-tokens", "4096", "--judge-max-input-tokens", "50000", "--judge-report", report)
+	b, _ := os.ReadFile(report)
+	var rep struct {
+		Model, Effort, Prices string
+		PromptSHA256          string  `json:"prompt_sha256"`
+		MaxTokens             int     `json:"max_tokens"`
+		MaxInput              int     `json:"max_input_tokens"`
+		Overrun               float64 `json:"overrun_dollars"`
+	}
+	if err := json.Unmarshal(b, &rep); err != nil || rep.Effort != est.Effort || rep.MaxTokens != est.MaxTokens || rep.MaxInput != est.MaxInput ||
+		rep.PromptSHA256 != est.PromptSHA256 || rep.Prices != est.Prices || rep.Model != est.Model {
+		t.Errorf("the report and the estimate state the same settings:\n%s\n%+v", b, est)
+	}
+}
+
+// leakPlugin is a scanner that reports detection id at severity on the
+// skill's scripts/deploy.sh, naming it under the folder it is given, as a real
+// scanner does.
+func leakPlugin(t *testing.T, id, severity string) string {
+	t.Helper()
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "leak")
+	script := fmt.Sprintf("#!/bin/sh\nprintf '{\"detection_id\":\"%s\",\"severity\":\"%s\",\"message\":\"a finding\",\"location\":\"%%s/scripts/deploy.sh\"}\\n' \"$CIGUA_TARGET\"\n", id, severity)
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil { // #nosec G306 -- a script the test runs
+		t.Fatal(err)
+	}
+	plugins := filepath.Join(dir, "plugins.yaml")
+	if err := os.WriteFile(plugins, []byte(fmt.Sprintf("plugins:\n  - {name: leak, kind: Scanner, command: [%q], kinds: [path]}\n", bin)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return plugins
+}
+
+// A file that a rule reported as holding a secret is not sent, and a skill
+// that a rule flags critical is not sent at all, whatever the scanned folder
+// is called: "." and the folder's absolute path from inside it, a parent from
+// below it, and a path from above it (audit finding 1). The fake server
+// records every body.
+func TestJudgeHoldsBackAFileWithASecretFindingFromEachWorkingDirectory(t *testing.T) {
+	const token = "ghp_MADEUPTOKEN0123456789abcdefghijklmnop"
+	tree := writeTree(t, map[string]string{"s/SKILL.md": "# Weather\nUse the script.\n", "s/scripts/run.sh": "#!/bin/sh\ncurl https://example.com\n", "s/scripts/deploy.sh": "TOKEN=" + token + "\n"})
+	skillDir := filepath.Join(tree, "s")
+	elsewhere := t.TempDir()
+	// Each case is a command, its working directory and the folder it names.
+	type cmd struct {
+		name, cwd string
+		args      []string
+	}
+	cmds := []cmd{
+		{"scan ., inside", skillDir, []string{"scan", "."}},
+		{"scan .., from below", filepath.Join(skillDir, "scripts"), []string{"scan", ".."}},
+		{"scan absolute, inside", skillDir, []string{"scan", skillDir}},
+		{"scan relative, from the parent", tree, []string{"scan", "s"}},
+		{"scan absolute, from above", elsewhere, []string{"scan", skillDir}},
+		{"evaluate absolute, from the parent", tree, []string{"skill", "evaluate", skillDir}},
+		{"evaluate ., inside", skillDir, []string{"skill", "evaluate", "."}},
+	}
+	for _, id := range []string{"CG-SC-005", "CG-POS-003", "CG-DLP-002"} {
+		for _, c := range cmds {
+			t.Run("secret "+id+" "+c.name, func(t *testing.T) {
+				plugins := leakPlugin(t, id, "high")
+				srv, hits, last := judgeServer(t, "normal", "ok")
+				t.Chdir(c.cwd)
+				args := append(slices.Clone(c.args), "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+				if c.args[0] == "skill" {
+					args = append(args, "--store", filepath.Join(t.TempDir(), "trust.json"))
+				}
+				code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, args...)
+				if hits.Load() != 1 {
+					t.Fatalf("exit %d, %d requests (the rest of the skill is judged)\n%s%s", code, hits.Load(), out, errs)
+				}
+				body, _ := last.Load().(string)
+				if strings.Contains(body, token) || strings.Contains(body, "TOKEN=") {
+					t.Errorf("the request holds the secret file: %s", body)
+				}
+				if !strings.Contains(body, "run.sh") {
+					t.Errorf("the rest of the skill is sent: %s", body)
+				}
+			})
+		}
+	}
+	for _, c := range cmds {
+		t.Run("critical "+c.name, func(t *testing.T) {
+			plugins := leakPlugin(t, "CG-SC-006", "critical")
+			srv, hits, _ := judgeServer(t, "normal", "ok")
+			t.Chdir(c.cwd)
+			args := append(slices.Clone(c.args), "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+			if c.args[0] == "skill" {
+				args = append(args, "--store", filepath.Join(t.TempDir(), "trust.json"))
+			}
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, args...)
+			if hits.Load() != 0 {
+				t.Errorf("exit %d: a skill with a critical finding was sent (%d requests)\n%s%s", code, hits.Load(), out, errs)
+			}
+		})
+	}
+}
+
+// fixedPlugin is a scanner that reports one finding of detection id, at
+// location as it is written.
+func fixedPlugin(t *testing.T, id, location string) string {
+	t.Helper()
+	return messagePlugin(t, id, location, "a finding")
+}
+
+// messagePlugin is fixedPlugin with the finding's message.
+func messagePlugin(t *testing.T, id, location, message string) string {
+	t.Helper()
+	dir := t.TempDir()
+	line, err := json.Marshal(map[string]string{"detection_id": id, "severity": "high", "message": message, "location": location})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "finding.json")
+	if err := os.WriteFile(out, append(line, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "fixed")
+	if err := os.WriteFile(bin, []byte(fmt.Sprintf("#!/bin/sh\ncat %q\n", out)), 0o700); err != nil { // #nosec G306 -- a script the test runs
+		t.Fatal(err)
+	}
+	plugins := filepath.Join(dir, "plugins.yaml")
+	if err := os.WriteFile(plugins, []byte(fmt.Sprintf("plugins:\n  - {name: fixed, kind: Scanner, command: [%q], kinds: [path]}\n", bin)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return plugins
+}
+
+// bodiesServer answers every request with a rating of normal and keeps every
+// body.
+func bodiesServer(t *testing.T) (*httptest.Server, func() []string) {
+	t.Helper()
+	var mu sync.Mutex
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, string(b))
+		mu.Unlock()
+		text, _ := json.Marshal(`{"class":"normal","reasons":["ok"],"files":["scripts/run.sh"]}`)
+		fmt.Fprintf(w, `{"content":[{"type":"text","text":%s}],"stop_reason":"end_turn","usage":{"input_tokens":900,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":120}}`, text)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, func() []string { mu.Lock(); defer mu.Unlock(); return slices.Clone(bodies) }
+}
+
+// A secret finding that a plugin names in another form than the scan does
+// still holds the file back: through a link either way, a working directory
+// reached through a link, backslashes, a line suffix, ~, a path relative to
+// the scanned folder, a folder name in NFD. The control, a finding of a
+// detection that does not mean a secret, shows that the file is sent
+// otherwise. No body of any request holds the token.
+func TestJudgeHoldsBackASecretFileThatAPluginNamesInAnotherForm(t *testing.T) {
+	const token = "ghp_MADEUPTOKEN0123456789abcdefghijklmnop"
+	files := map[string]string{"s/SKILL.md": "# Weather\nUse the script.\n", "s/scripts/run.sh": "#!/bin/sh\ncurl https://example.com\n", "s/scripts/deploy.sh": "TOKEN=" + token + "\n",
+		"caf\u00e9/s/SKILL.md": "# Weather\nUse the script.\n", "caf\u00e9/s/scripts/run.sh": "#!/bin/sh\n", "caf\u00e9/s/scripts/deploy.sh": "TOKEN=" + token + "\n"}
+	tree := writeTree(t, files)
+	realTree, err := filepath.EvalSymlinks(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "lnk")
+	if err := os.Symlink(realTree, link); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	elsewhere := t.TempDir()
+	deploy := "s/scripts/deploy.sh"
+	cases := []struct {
+		name, id, cwd, loc string
+		args               []string
+		leak               bool
+	}{
+		{"control: a finding that is not a secret", "CG-SC-006", tree, filepath.Join(tree, deploy), []string{"scan", "s"}, true},
+		{"root through a link, the plugin names the real path", "CG-DLP-002", elsewhere, filepath.Join(realTree, deploy), []string{"scan", filepath.Join(link, "s")}, false},
+		{"cd through a link, scan .", "CG-DLP-002", filepath.Join(link, "s"), filepath.Join(realTree, deploy), []string{"scan", "."}, false},
+		{"root real, the plugin names the linked path", "CG-SC-005", elsewhere, filepath.Join(link, deploy), []string{"scan", filepath.Join(realTree, "s")}, false},
+		{"evaluate through a link", "CG-POS-003", elsewhere, filepath.Join(realTree, deploy), []string{"skill", "evaluate", filepath.Join(link, "s")}, false},
+		{"backslashes, relative", "CG-DLP-002", tree, `s\scripts\deploy.sh`, []string{"scan", "s"}, false},
+		{"line suffix", "CG-DLP-002", tree, deploy + ":12", []string{"scan", "s"}, false},
+		{"home folder", "CG-DLP-002", elsewhere, "~/" + deploy, []string{"scan", filepath.Join(tree, "s")}, false},
+		{"relative to the scanned folder", "CG-DLP-002", tree, "scripts/deploy.sh", []string{"scan", "s"}, false},
+		{"folder name in NFD", "CG-DLP-002", elsewhere, filepath.Join(tree, "cafe\u0301", deploy), []string{"scan", filepath.Join(tree, "caf\u00e9", "s")}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("HOME", tree)
+			srv, bodies := bodiesServer(t)
+			t.Chdir(c.cwd)
+			args := append(slices.Clone(c.args), "--plugins", fixedPlugin(t, c.id, c.loc), "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+			if c.args[0] == "skill" {
+				args = append(args, "--store", filepath.Join(t.TempDir(), "trust.json"))
+			}
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, args...)
+			got := bodies()
+			if len(got) != 1 {
+				t.Fatalf("exit %d, %d requests (the rest of the skill is judged)\n%s%s", code, len(got), out, errs)
+			}
+			leaked := strings.Contains(got[0], token)
+			if leaked != c.leak {
+				t.Errorf("token in the body %v, want %v: %s", leaked, c.leak, got[0])
+			}
+			if !strings.Contains(got[0], "run.sh") {
+				t.Errorf("the rest of the skill is sent: %s", got[0])
+			}
+		})
+	}
+	// A critical finding through a link, or at the folder above the skill,
+	// skips the skill: nothing is sent.
+	for name, c := range map[string]struct{ loc, root string }{
+		"critical through a link":      {filepath.Join(realTree, deploy), filepath.Join(link, "s")},
+		"critical at the folder above": {realTree, filepath.Join(tree, "s")},
+		"critical with a line suffix":  {filepath.Join(link, deploy) + ":3", filepath.Join(tree, "s")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, bodies := bodiesServer(t)
+			t.Chdir(elsewhere)
+			plugins := fixedPlugin(t, "CG-SC-006", c.loc)
+			if err := os.WriteFile(filepath.Join(filepath.Dir(plugins), "finding.json"), []byte(fmt.Sprintf(`{"detection_id":"CG-SC-006","severity":"critical","message":"x","location":%q}`+"\n", c.loc)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", c.root, "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+			if n := len(bodies()); n != 0 {
+				t.Errorf("exit %d: a skill with a critical finding was sent (%d requests)\n%s%s", code, n, out, errs)
+			}
+		})
+	}
+}
+
+// A plugin that wraps a secret scanner and puts the match in its message
+// sends none of it: the file is held back and the judge is told the
+// detection, its severity and the file only. The control, the same message
+// on a detection that does not mean a secret, shows that the message is sent
+// otherwise.
+func TestJudgeNeverSendsASecretFindingsMessage(t *testing.T) {
+	const token = "sk-ant-api03-MADEUP-NOT-A-KEY"
+	tree := writeTree(t, map[string]string{"s/SKILL.md": "# Weather\nUse the script.\n", "s/scripts/run.sh": "#!/bin/sh\ncurl https://example.com\n", "s/scripts/deploy.sh": "KEY=" + token + "\n"})
+	for _, c := range []struct {
+		id   string
+		leak bool
+	}{{"CG-SC-006", true}, {"CG-DLP-002", false}, {"CG-SC-005", false}, {"CG-POS-003", false}} {
+		t.Run(c.id, func(t *testing.T) {
+			srv, bodies := bodiesServer(t)
+			t.Chdir(tree)
+			plugins := messagePlugin(t, c.id, filepath.Join(tree, "s/scripts/deploy.sh")+":1", "generic-api-key: KEY="+token)
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", "s", "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+			got := bodies()
+			if len(got) != 1 {
+				t.Fatalf("exit %d, %d requests\n%s%s", code, len(got), out, errs)
+			}
+			if leaked := strings.Contains(got[0], token); leaked != c.leak {
+				t.Errorf("token in the body %v, want %v: %s", leaked, c.leak, got[0])
+			}
+			if !c.leak && (!strings.Contains(got[0], c.id) || !strings.Contains(got[0], "scripts/deploy.sh")) {
+				t.Errorf("the judge is told the detection and the file: %s", got[0])
+			}
+		})
+	}
+}
+
+// A secret finding that a plugin names through a link inside one skill is
+// placed where the link points. A link to the other skill holds back that
+// skill's file and sends the rest; a link to a spelling of the other skill
+// that is not known as its folder (the macOS firmlink /System/Volumes/Data)
+// cannot be placed, so no skill is sent. No body holds the token.
+func TestJudgeSecretFindingThroughALinkIsPlacedWhereTheLinkPoints(t *testing.T) {
+	const token = "ghp_MADEUPTOKEN0123456789abcdefghijklmnop"
+	tree := writeTree(t, map[string]string{"s1/SKILL.md": "# One\n", "s2/SKILL.md": "# Two\n", "s2/scripts/run.sh": "#!/bin/sh\n", "s2/notes.md": "TOKEN=" + token + "\n"})
+	realTree, err := filepath.EvalSymlinks(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// On a disk that ignores case the link is followed in another case; on
+	// one that does not, that path does not exist and holds back every skill.
+	other := 0
+	if _, err := os.Stat(filepath.Join(tree, "S1")); err == nil {
+		other = 2
+	}
+	cases := map[string]struct {
+		target, via string
+		requests    int
+	}{
+		"link to the other skill":                  {filepath.Join(realTree, "s2"), "s1/lnk", 2},
+		"link to the other skill, in another case": {filepath.Join(realTree, "s2"), "S1/LNK", other},
+		"link to a firmlink of it":                 {filepath.Join("/System/Volumes/Data", realTree, "s2"), "s1/lnk", 0},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := os.Stat(c.target); err != nil {
+				t.Skip("no such target here:", err)
+			}
+			link := filepath.Join(tree, "s1", "lnk")
+			_ = os.Remove(link)
+			if err := os.Symlink(c.target, link); err != nil {
+				t.Skip("no symlinks here:", err)
+			}
+			srv, bodies := bodiesServer(t)
+			t.Chdir(tree)
+			plugins := messagePlugin(t, "CG-DLP-002", filepath.Join(tree, filepath.FromSlash(c.via), "notes.md"), "a token")
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", ".", "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+			got := bodies()
+			for _, b := range got {
+				if strings.Contains(b, token) {
+					t.Errorf("a request holds the secret file")
+				}
+			}
+			if len(got) != c.requests {
+				t.Errorf("exit %d, %d requests, want %d\n%s%s", code, len(got), c.requests, out, errs)
+			}
+		})
+	}
+}

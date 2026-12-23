@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime/debug"
 	"strings"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
@@ -142,7 +141,7 @@ func initFiles(version, profile, ref string, workflow bool) (files []initFile, p
 	}
 	tag := "v" + version
 	if ref == "" {
-		ref = buildCommit(version)
+		ref = releaseCommit(version)
 	}
 	pinned = ref != ""
 	if !pinned {
@@ -161,25 +160,13 @@ func isDevVersion(v string) bool {
 	return strings.Contains(v, "-dev") || strings.Contains(v, "SNAPSHOT")
 }
 
-// buildCommit is the commit this binary was built from, when it is a release
-// build of a clean tree (so it names the tag's commit); "" otherwise.
-func buildCommit(version string) string {
+// releaseCommit is the commit this binary was built from, when it is a
+// release build of a clean tree (so it names the tag's commit); "" otherwise.
+func releaseCommit(version string) string {
 	if isDevVersion(version) {
 		return ""
 	}
-	bi, ok := debug.ReadBuildInfo()
-	if !ok {
-		return ""
-	}
-	rev, modified := "", false
-	for _, s := range bi.Settings {
-		switch s.Key {
-		case "vcs.revision":
-			rev = s.Value
-		case "vcs.modified":
-			modified = s.Value == "true"
-		}
-	}
+	rev, modified := vcsStamp()
 	if modified || !fullSHA.MatchString(rev) {
 		return ""
 	}

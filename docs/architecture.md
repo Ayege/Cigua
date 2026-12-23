@@ -73,6 +73,7 @@ plugin SDK. Plugins never link into Go binaries.
 | Finding model | `core/domain.Finding` | OCSF (bus/SIEM), SARIF (code scanning), PolicyReport (K8s), CLI table |
 | Plugin runtime | `adapters/outbound/pluginrt` | Local processes and containers (CLI/CI); the reference scanners are looked for beside the binary, then on PATH, and a `go install`ed `cigua` falls back to itself for the agent-config scanner and to its embedded, hash-checked pickle script (ADR-0078); in the cluster, detector and extractor Deployments and the scanner Jobs the worker launches (`JobScanners`, B274), behind the same `DetectorRunner` and `ScannerRunner` ports |
 | Files no scanner read | `core/domain.UnreadFormat` (the name and content of a file against `ModelFormat`s and each scanner's `ReadClaim`s), `catalog/model-formats.yaml`, `adapters/outbound/unreadfiles` behind `ports.UnreadFiles`, the claims in `ports.ScannerRef.Reads` from the plugins file's `reads` | `ScanArtifact` adds `CG-SC-011` (low) to the findings of a scan of files; `severity` in a profile rule raises it in `ci.rego` ([ADR-0018](adr/0018-coverage-honesty.md)) |
+| LLM skill judge (opt-in, ADR-0077) | `core/app.SkillJudging` (skip test, plan, one request per skill, a bounded pool; raise-only findings `CG-SC-012` to `CG-SC-014`), `core/domain` (`SecretFile`, `PlanJudgePayload`, `CleanJudgeText`), `ports.SkillSource` and `ports.SkillJudge`, `core/app/skillplace.go` (a finding's location placed among the skills in every form it can be read, failing closed), `adapters/outbound/skillsource` (the walk and the read of a skill's files, no link followed; `Place` names a path with its links followed and in Unicode NFC, reading nothing), `adapters/outbound/skilljudge` (the Messages API client without an SDK, the rubric, prices, the spending ledger), `cmd/cigua/wire_judge.go` (flags, summary, report), `cigua skill judge-estimate` | `cigua scan`, `ci`, `skill evaluate` with `--judge claude`; `hack/eval/skill-judge` |
 | Risk score | `core/app.ScoreRisk` | Red-team reports, asset posture, console |
 | Protection risks | `core/app/protection.go` (`ReviewAgentPolicy`, `ReviewProfile`, `ReviewRoute`; posture id `CG-POS-028`) | `cigua coverage`, the console's agent, agents, route and routes pages |
 | Decision explanations | `adapters/present/activity.Explain` | The console's record page and timeline, `cigua decisions --format explain`, `GET /v1/export?format=explain` |
@@ -137,6 +138,13 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
   counts only the detector with the best Bench scorecard for the id whose
   measured p95 fits the profile's `detectorTimeoutMs`; the guard resolves
   it when profiles load and when a plugin describes itself or the scorecards change (`app.SelectDetectors`, B260, B489).
+  A scorecard of another version never qualifies, and a bring-your-own
+  detector (not a `reference` plugin of the plugin index, or a `+byo`
+  build) qualifies only on a scorecard of its exact build. A profile with
+  `spec.detectors.source: admitted` sends such a detector no traffic: the ids
+  only it checks are unchecked, so the failure mode applies
+  (`app.admittedRefs`, [ADR-0079](adr/0079-bring-your-own-detector.md)). The
+  guard reads the plugin index once at start (`wiring.PluginIndexPath`).
 - **Streamed replies:** buffered by default. With `streaming.mode: windowed`
   the guard switches matching token streams (SSE, Bedrock event streams, NDJSON) to
   ext_proc STREAMED mode with a per-response mode override and releases

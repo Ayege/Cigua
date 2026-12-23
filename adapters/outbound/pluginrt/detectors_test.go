@@ -71,3 +71,29 @@ func TestDescribeNameReturnsThePluginsOwnName(t *testing.T) {
 		t.Fatal("an unreachable plugin must be an error, not an empty name")
 	}
 }
+
+// The index's admission reaches the guard's refs before and after Describe,
+// and a probe's answer.
+func TestDetectorRefsCarryAdmission(t *testing.T) {
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := grpc.NewServer()
+	pluginv1.RegisterDetectorServer(s, stub{})
+	go func() { _ = s.Serve(lis) }()
+	defer s.Stop()
+	sp := PluginSpec{Name: "mine", Kind: "Detector", Endpoint: lis.Addr().String(), NotAdmitted: NotInIndex}
+	g, err := NewGRPCDetectors(context.Background(), []PluginSpec{sp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	if r := g.Detectors()[0]; r.NotAdmitted != NotInIndex {
+		t.Fatalf("ref: %+v", r)
+	}
+	ref, err := ProbeDetector(context.Background(), sp)
+	if err != nil || ref.NotAdmitted != NotInIndex {
+		t.Fatalf("probe: %+v, %v", ref, err)
+	}
+}

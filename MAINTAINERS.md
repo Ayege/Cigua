@@ -2,4 +2,4 @@
 
 | Name | GitHub | Affiliation |
 |---|---|---|
-| _to be added_ | | |
+| Ayesha Yege | [@Ayege](https://github.com/Ayege) | Independent |

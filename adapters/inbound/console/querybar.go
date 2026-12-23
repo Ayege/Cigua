@@ -135,7 +135,15 @@ func (s *Server) facetLabel(field, value string) (label, title string) {
 	case fieldAgent:
 		return agentName(value), value
 	case fieldDetection:
-		return value, s.findingTitle(value)
+		// The store keeps indexed values in lower case; catalog ids are upper case.
+		id := strings.ToUpper(value)
+		return id, s.findingTitle(id)
+	case fieldOWASP, fieldOWASP2026, fieldAgentic, fieldATLAS:
+		return strings.ToUpper(value), ""
+	case fieldCategory:
+		return kindLabel(value), ""
+	case fieldCoverage:
+		return statusLabel(value), ""
 	case fieldKind:
 		return eventLabel(value), ""
 	case fieldControl:
