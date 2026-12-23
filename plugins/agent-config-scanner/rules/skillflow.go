@@ -84,7 +84,7 @@ type shellQuote struct {
 
 const maxOpenString = 200
 
-var hereWord = regexp.MustCompile(`^<<-?\s*["']?([A-Za-z_]\w*)`)
+var hereWord = regexp.MustCompile(`^<<-?\s*["'\\]?([A-Za-z_]\w*)`)
 
 // line reads the next line and reports whether it starts inside a string.
 func (q *shellQuote) line(l string) bool {
