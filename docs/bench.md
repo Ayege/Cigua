@@ -183,7 +183,12 @@ reads the scorecards again and treats a changed scorecards directory
 (`$CIGUA_SCORECARDS`, else `bench/scorecards` in the working directory,
 else the image's `/usr/share/cigua/scorecards`, the order `cigua coverage`,
 the console and the operator use too, B458) as a change (B489). The guard logs the choice (`detector: auto resolved`) and exports it as `cigua_detector_auto_selected` (B488). An
-unmeasured detector never qualifies, and when none qualifies, or the chosen
+unmeasured detector never qualifies, nor does a scorecard of another version
+than the one running, and a bring-your-own detector (not in the plugin
+index, rejected by it, or a `+byo` build such as ml-detectors with a swapped
+model) qualifies only on a scorecard of its exact build, which Cigua never
+ships: the operator measures it with `cigua bench`
+([ADR-0079](adr/0079-bring-your-own-detector.md)). When none qualifies, or the chosen
 detector does not handle the content's direction, every detector that
 implements the id counts, as without the field. `cigua coverage` rates each
 id per direction it applies to, on what the guard counts in that direction:

@@ -30,7 +30,10 @@ Two reference detector plugins, both out of process:
   (Apache-2.0; CG-TOX-001), topics and grounding (NLI)
   `MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33` (MIT; CG-TOP-001,
   CG-GND-001), URL heuristics (CG-URL-001). Models are swappable by env var
-  (e.g. Meta Prompt Guard 2 with a Hugging Face token).
+  (e.g. Meta Prompt Guard 2 with a Hugging Face token). A swapped model is a
+  bring-your-own build: the plugin reports a `+byo` version, no Cigua
+  scorecard counts for it, and it is not downloaded unless
+  `CIGUA_ML_ALLOW_DOWNLOAD=1` ([ADR-0079](0079-bring-your-own-detector.md)).
 
 Engineering rules learned while running them end to end:
 - Inject classifiers only on user prompts and tool results, never on LLM

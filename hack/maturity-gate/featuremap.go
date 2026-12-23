@@ -68,7 +68,7 @@ func skillText(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer z.Close()
+	defer func() { _ = z.Close() }()
 	for _, f := range z.File {
 		if f.Name != "thureon/SKILL.md" {
 			continue
@@ -77,7 +77,7 @@ func skillText(path string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		defer r.Close()
+		defer func() { _ = r.Close() }()
 		b, err := io.ReadAll(io.LimitReader(r, 1<<20))
 		return string(b), err
 	}

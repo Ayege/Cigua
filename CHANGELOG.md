@@ -5,6 +5,21 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (bring your own detector, ADR-0079)
+
+- Admission is separate from use: a detector not in `plugins/index.yaml`, rejected there, or reporting a `+byo` build is "bring your own". It runs behind the plugin contract at the operator's choice and is labelled with the index's reason in `cigua coverage` (table "(bring your own)", JSON `BringYourOwn`), in `cigua plugin verify` (an `ADMISSION:` line; new `--plugin-index` and `--profile` flags) and in the protection review (new posture id `CG-POS-030`, low; information once `bringYourOwn: "<why>"` on its plugins-file entry, chart `guard.detectors[].bringYourOwn`, records the choice).
+- A bring-your-own detector is rated, picked by `detector: auto` and given verdict quality only on a scorecard of its exact build; `detector: auto` no longer picks any detector on a scorecard of another version.
+- `SecurityProfile` `spec.detectors.source: any | admitted` (default `any`; CRD, chart default profile). `admitted` refuses bring-your-own detectors: the guard sends them no traffic and the ids only they check take the failure mode (the guard still starts); `cigua coverage` and `cigua plugin verify --profile` say "refused: not admitted (reason)"; the review reports each id left without an admitted detector at medium. A recorded `bringYourOwn` does not lift it.
+- ml-detectors: any model or ensemble threshold other than the measured defaults reports `<base>+byo.<8 hex>` and says "bring your own" in Describe; such a model is never downloaded unless `CIGUA_ML_ALLOW_DOWNLOAD=1` (a Hugging Face token alone is no consent).
+- The guard reads the plugin index at start (the lookup `cigua coverage` uses); no index found means no plugin counts as admitted.
+- `plugins/index.yaml`: a `rejected` entry for Llama Guard (Llama Community License, ADR-0017); LLM Guard's note says the repository is archived.
+- Docs: ADR-0079, a "Bring your own detector" section in `plugins/README.md` and in guide 10 (Prompt Guard 2 in ml-detectors with the operator's own token and licence acceptance; an SDK wrapper sketch for LLM Guard, LlamaFirewall or Llama Guard, documentation only), `docs/one-policy.md`, `docs/bench.md`, `docs/architecture.md`, threat T298.
+
+### Changed (feature map: shipped, candidates, compared)
+
+- `docs/feature-map.md` and the design skill (`thureon.skill`): the M2 and M3 plugin columns (and Phase 17's) now say what is shipped (Coraza + CRS, ml-detectors), which candidates meet the bar (Granite Guardian, NeMo Guardrails, Presidio as its own plugin) and what is compared, not admitted (Prompt Guard 2, Llama Guard, LlamaFirewall, CodeShield, AlignmentCheck, LLM Guard), with the reason and the ADR. `make maturity-gate` fails when the column names a rejected plugin outside "compared, not admitted" or lists a plugin as shipped that is not `reference`.
+- `README.md`: the lock-in and trusted-core bullets and the Runtime Guard row say what bring your own means and that admitted-only is an option; `docs/roadmap.md` phase 10 records it.
+
 ### Changed (README and roadmap: what a Helm install detects, 2026-12-22)
 
 - `README.md`: the Runtime Guard row says a Helm install deploys only the Coraza + CRS detector today, so it is ✅ with the plugins and ◐ in a Helm install; a known-gaps row names the missing ML detectors, the missing decision record and the unenforced `requestsPerMinute` (B690 to B692).

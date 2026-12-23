@@ -386,8 +386,12 @@ It also:
   ([what differs on purpose](docs/one-policy.md));
 - **avoids lock-in:** Apache-2.0; a strict trusted core of CNCF graduated
   projects (Envoy, OPA, Kyverno, SPIFFE/SPIRE, Argo, OpenTelemetry, Falco);
-  detectors from any license-compatible project, sandboxed and admitted on
-  Bench evidence; standard outputs only: OCSF, SARIF, CycloneDX, OSCAL and
+  detectors that meet the admission bar ship signed and measured; any other
+  detector can run behind the plugin contract as "bring your own", labelled
+  with its reason, never credited with Cigua's scores, and the operator's
+  choice, and a profile set to admitted-only refuses them everywhere the
+  profile applies ([ADR-0079](docs/adr/0079-bring-your-own-detector.md));
+  standard outputs only: OCSF, SARIF, CycloneDX, OSCAL and
   OpenTelemetry ([ADR-0020](docs/adr/0020-standards-posture.md)).
 
 ## How Cigua protects an agent
@@ -506,7 +510,7 @@ archive against the signed release checksums (the pickle scanner needs
 | Module | What you get | Status |
 |---|---|---|
 | [**AI Gateway**](docs/providers.md) | Envoy Gateway integration with authN, routing and failover across OpenAI, Azure OpenAI, Anthropic, Bedrock, Gemini/Vertex, Cohere, Mistral and self-hosted models; rate limits, token budgets, cost metrics, MCP OAuth 2.1 | ✅ |
-| [**Runtime Guard**](docs/runtime-guard.md) | Prompt injection and jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topics, prompt leakage, exfiltration, malicious package installs. Network (`ext_proc`), API and local-proxy modes; traffic it cannot read is refused. A Helm install deploys only the Coraza + CRS detector today: injection, PII, toxicity, topics and grounding come from the ml-detectors plugin, which runs locally and in the e2e suites but has no published image yet ([known gaps](#known-gaps), B690) | ✅ with the plugins; ◐ in a Helm install |
+| [**Runtime Guard**](docs/runtime-guard.md) | Prompt injection and jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topics, prompt leakage, exfiltration, malicious package installs. Network (`ext_proc`), API and local-proxy modes; traffic it cannot read is refused. A Helm install deploys only the Coraza + CRS detector today: injection, PII, toxicity, topics and grounding come from the ml-detectors plugin, which runs locally and in the e2e suites but has no published image yet ([known gaps](#known-gaps), B690). Any other detector can be brought in behind the contract, labelled as bring your own, with admitted-only as an option (ADR-0079) | ✅ with the plugins; ◐ in a Helm install |
 | [**Cloud guardrails**](docs/integrations.md) (optional) | Bedrock Guardrails, Azure AI Content Safety, Google Model Armor and OpenAI Moderation behind the detector contract. Off by default, because it sends content out of the cluster | ◐ tested against fakes |
 | [**Multimodal**](docs/multimodal.md) | Images (OCR), audio (speech-to-text), PDF and Office documents, hidden text included, turned into text by sandboxed extractors so every detector covers them | ◐ mostly done |
 | [**Agent Security**](docs/agent-security.md) | SPIFFE identities, `AgentPolicy` allowlists and argument rules, information-flow control, task grants, plan conformance, single-use human approvals, credential broker, containment, kill switch, MCP and A2A inspection | ◐ mostly done |
@@ -659,7 +663,10 @@ flowchart LR
   CNCF graduated dependencies in the core (incubating only with an ADR).
   Detectors, extractors and scanners are untrusted plugins: sandboxed,
   digest-pinned, conformance-tested and measured, with support tiers and a
-  deprecation policy ([ADR-0019](docs/adr/0019-plugin-lifecycle.md)).
+  deprecation policy ([ADR-0019](docs/adr/0019-plugin-lifecycle.md)). A
+  detector Cigua does not admit runs as bring your own, labelled and unscored
+  by Cigua, unless the profile sets `spec.detectors.source: admitted`, which
+  refuses it ([ADR-0079](docs/adr/0079-bring-your-own-detector.md)).
 - **Fail closed where it matters.** Tool calls, tool results and anything
   unreadable fail closed. Chat traffic follows the profile's failure mode.
 - **A binding security baseline.** New features must meet 20 rules

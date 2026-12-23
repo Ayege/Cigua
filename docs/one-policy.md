@@ -45,6 +45,7 @@ GitHub code scanning for one, applies its own rules to it.
 | `defaultAction` | acts on every id without a rule | not used | `defaultAction: flag` is how a guard starts in watch mode. It must not open the build gate with it, so a rule that sets only a `threshold` does not either |
 | `threshold`, `minDetectors`, `detector` | decide whether a detection counts | not used | A file scanner reports a finding or does not |
 | `failureModes` | decides when a detector fails | not used: a scanner that fails always fails the gate | A scan can be repeated, a live request cannot |
+| `detectors.source` | `admitted` sends a bring-your-own detector (not in the plugin index, rejected by it, or a `+byo` build) no traffic, and the ids only it checks take the failure mode; `any` (default) runs it, labelled | not used: scans run Scanner plugins, which the field does not cover | It says which detectors decide traffic ([ADR-0079](adr/0079-bring-your-own-detector.md)). `cigua coverage`, `cigua plugin verify --profile` and the operator's review read it too and say "refused: not admitted" |
 | A rule with `action: redact` | changes the text | fails | A gate does not edit a file |
 
 More to know:
