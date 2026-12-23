@@ -706,3 +706,30 @@ func TestRubricSaysThatAQuestionMarkMayStandForUndecodableBytes(t *testing.T) {
 		t.Errorf("the rubric does not say what a %q in a file may stand for", "?")
 	}
 }
+
+// A value that was redacted from a file is shown as domain.RedactMark, and
+// the count is on the file's FILE-BEGIN line, so the rubric says what the
+// mark means and where the count is. A file with no redaction has no count.
+func TestRubricAndTheFileLineSayWhatWasRedacted(t *testing.T) {
+	r := Rubric()
+	if !strings.Contains(r, `"`+domain.RedactMark+`"`) || !strings.Contains(r, "FILE-BEGIN line says how many") || !strings.Contains(r, `"*"`) {
+		t.Errorf("the rubric does not say what %q in a file stands for", domain.RedactMark)
+	}
+	user := mustUser(t, ports.JudgeRequest{Skill: "s", Files: []ports.JudgeFile{
+		{Path: "SKILL.md", Content: []byte("# s\n")}, {Path: "config.py", Content: []byte("KEY = '" + domain.RedactMark + "'\n"), Redacted: 1}}})
+	if !strings.Contains(user, `"config.py" (19 bytes; 1 secret-like values redacted)`) || !strings.Contains(user, `"SKILL.md" (4 bytes)`) {
+		t.Errorf("user message: %s", user)
+	}
+}
+
+// The lines around a file, with the count of redacted values on them, keep
+// to what the size bound allows a file (domain.FileBytesBound), so the
+// estimate still bounds a request whose files were redacted.
+func TestAFilesLinesWithARedactionCountKeepToTheBound(t *testing.T) {
+	path := strings.Repeat("<", 100) + "\x80"
+	with := mustUser(t, ports.JudgeRequest{Skill: "s", Files: []ports.JudgeFile{{Path: path, Content: []byte(strings.Repeat("x", 1234567)), Redacted: 9_999_999}}})
+	without := mustUser(t, ports.JudgeRequest{Skill: "s"})
+	if got, bound := int64(len(with)-len(without)), domain.FileBytesBound(domain.SkillFile{Path: path, Size: 1234567}); got > bound {
+		t.Errorf("a file adds %d bytes to the request, over its bound of %d", got, bound)
+	}
+}

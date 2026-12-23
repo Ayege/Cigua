@@ -36,8 +36,9 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   unreadfiles (the files of a scanned folder that are of a known model format
   and that no scanner reads, `ports.UnreadFiles`, B673),
   skillsource (the walk and the read of a skill folder's files for the LLM
-  judge, no link followed, nothing outside the folder; `ports.SkillSource`,
-  ADR-0077),
+  judge, no link followed, nothing outside the folder, each listed file
+  with an identity that its other names share, and a read that refuses a
+  file that is not the one that was listed; `ports.SkillSource`, ADR-0077),
   skilljudge (the opt-in LLM judge of skills: the Messages API without an SDK,
   the rubric, prices and the spending ledger; `ports.SkillJudge`, ADR-0077),
   intel (OSV threat-intel source and registry-name snapshots, ADR-0011),

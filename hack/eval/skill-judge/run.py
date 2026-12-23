@@ -617,6 +617,8 @@ def summarize(runs: str, n: int) -> dict:
     classes: dict[str, int] = {}
     total = {"requests": 0, "input": 0, "cache_write": 0, "cache_read": 0, "output": 0, "dollars": 0.0, "stopped_by_the_cap": 0}
     committed = 0.0
+    part = {"files_left_out": 0, "values_redacted": 0}
+    redacted = 0
     for fn in sorted(os.listdir(runs)):
         if not fn.endswith(".report.json"):
             continue
@@ -632,8 +634,13 @@ def summarize(runs: str, n: int) -> dict:
             if s["status"] == "judged":
                 key = s["class"] + (" (in part)" if s["judged_in_part"] else "")
                 classes[key] = classes.get(key, 0) + 1
+                # The two causes of "in part", counted apart (PROTOCOL.md, Amendment 4).
+                part["files_left_out"] += bool(s.get("files_not_sent") or s.get("files_not_listed"))
+                part["values_redacted"] += bool(s.get("files_redacted"))
+                redacted += sum(f["values_redacted"] for f in s.get("files_redacted", []))
     total["dollars"] = round(total["dollars"], 6)
-    return {"cases": n, "skills_by_status": status, "judged_by_class": classes, "spent": total, "ledger_committed_dollars": committed}
+    return {"cases": n, "skills_by_status": status, "judged_by_class": classes, "judged_in_part_by_cause": part, "values_redacted": redacted,
+            "spent": total, "ledger_committed_dollars": committed}
 
 
 def main(argv: list[str] | None = None) -> int:

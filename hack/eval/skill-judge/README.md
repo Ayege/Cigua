@@ -50,7 +50,8 @@ the dev runs need a key and a cap that the owner decides.
 Each run writes `OUT/runs/NAME/raw.jsonl` (one line per case: exit code,
 stdout, stderr with the credentials replaced by `[redacted]`, the scanned
 path), the per-case reports and `summary.json` (skills by status, judged skills
-by class and "in part", tokens by kind, dollars, the ledger total).
+by class and "in part", the skills in part by cause (files left out, values
+redacted) and the values redacted, tokens by kind, dollars, the ledger total).
 
 ## What the harness guarantees
 

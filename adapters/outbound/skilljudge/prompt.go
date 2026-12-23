@@ -61,7 +61,8 @@ const maxIDLen = 64
 // the files not sent and each file sent, all between BEGIN and END lines that
 // carry the marker. Names, ids and messages are written as JSON strings, so
 // that a file name with a line break cannot start a line of its own. A file's
-// text is between lines that carry the marker as well. marker is chosen so
+// text is between lines that carry the marker as well; the first of them
+// says how many secret-like values were redacted from the text, if any. marker is chosen so
 // that no text of the request holds it.
 func userMessage(r ports.JudgeRequest, marker string) string {
 	var b strings.Builder
@@ -83,7 +84,14 @@ func userMessage(r ports.JudgeRequest, marker string) string {
 			return fmt.Sprintf("- and %d more files that are not named here and were not sent\n", n)
 		}))
 	for _, f := range r.Files {
-		fmt.Fprintf(&b, "\nFILE-BEGIN %s %s (%d bytes)\n", marker, quote(f.Path), len(f.Content))
+		// The count of redacted values is on the line with the marker, which
+		// the file's text cannot write: a "[REDACTED]" in a file whose line
+		// counts none is the file's own text.
+		size := fmt.Sprintf("%d bytes", len(f.Content))
+		if f.Redacted > 0 {
+			size += fmt.Sprintf("; %d secret-like values redacted", f.Redacted)
+		}
+		fmt.Fprintf(&b, "\nFILE-BEGIN %s %s (%s)\n", marker, quote(f.Path), size)
 		b.Write(f.Content)
 		fmt.Fprintf(&b, "\nFILE-END %s\n", marker)
 	}

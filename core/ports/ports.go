@@ -148,6 +148,11 @@ type UnreadFiles interface {
 	Unread(ctx context.Context, root string, formats []domain.ModelFormat, claims []domain.ReadClaim, limit int) (files []domain.UnreadFile, total int, err error)
 }
 
+// ErrSkillFileChanged is the error of SkillSource.Read for a file that is
+// not, when it is read, the file that the listing named: another file under
+// that name, or the file at another size.
+var ErrSkillFileChanged = errors.New("the file is not the one that was listed")
+
 // SkillSource finds the skills under a scanned folder and reads their files
 // for the skill judge (ADR-0077). It lists a folder with a SKILL.md as one
 // skill, with the files that are installed with it, and reads a file only when
@@ -156,7 +161,8 @@ type UnreadFiles interface {
 type SkillSource interface {
 	Skills(ctx context.Context, root string) ([]domain.SkillRef, error)
 	// Read returns the whole file, or an error when it is no longer the
-	// regular file that the listing named or is larger than maxBytes.
+	// regular file that the listing named (another file by its ID, or of
+	// another size) or is larger than maxBytes.
 	Read(ctx context.Context, s domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error)
 	// Place names p, an absolute path or one that starts with "~/", the one
 	// way the disk does, so that two names of one file compare equal: "~"
@@ -170,10 +176,20 @@ type SkillSource interface {
 	Fold(name string) string
 }
 
-// JudgeFile is a file given to the judge, with its text.
+// JudgeFile is a file given to the judge, with its text. Redacted counts the
+// secret-like values that were replaced by domain.RedactMark in Content.
 type JudgeFile struct {
-	Path    string
-	Content []byte
+	Path     string
+	Content  []byte
+	Redacted int
+}
+
+// SecretPatterns finds the values in a text that the secret rules match,
+// so that the skill judge sends none of them (ADR-0077). The spans are of
+// the values alone, in bytes of text; it reads nothing else and keeps
+// nothing.
+type SecretPatterns interface {
+	SecretSpans(text []byte) []domain.Span
 }
 
 // JudgeFinding is a finding of the rules, as the judge is told of it: the

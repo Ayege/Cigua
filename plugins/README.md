@@ -145,7 +145,10 @@ of it: measure it with `cigua bench` before you rely on it.
 - The skill rules of `agent-config-scanner` are the floor of the skill check.
   An opt-in LLM pass runs after them in `cigua`, not in a plugin
   (`--judge claude`, ADR-0077): it only adds findings (`CG-SC-012` to
-  `CG-SC-014`) and never changes what a scanner reported.
+  `CG-SC-014`) and never changes what a scanner reported. It redacts
+  secret-like values from the text it sends with these rules' own secret
+  patterns (`rules.Secrets`, behind `ports.SecretPatterns`), so a pattern
+  added to `secretPatterns` is redacted as well.
 - A Scanner states the files it reads with `reads` in the plugins file:
   `reads: [{extensions: [.pkl, .pt]}, {extensions: [.bin], content: [pickle, archive]}, {content: [archive]}]`.
   An extension is one lower-case word with its dot; `content` limits the

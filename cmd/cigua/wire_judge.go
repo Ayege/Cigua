@@ -15,6 +15,7 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/skillsource"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/plugins/agent-config-scanner/rules"
 )
 
 // judgeFlags are the flags of the LLM pass of the skill check (ADR-0077). The
@@ -88,7 +89,10 @@ func (j *judgeFlags) start(env *cli.Env, fs *flag.FlagSet, uc *app.ScanArtifact)
 	if j.maxInput < 2000 {
 		return nil, errors.New("--judge-max-input-tokens is at least 2000")
 	}
-	uc.Judging = &app.SkillJudging{Source: skillsource.Source{}, Judge: judge, Workers: j.workers, MaxInputTokens: j.maxInput}
+	// The values that the judge takes out of a text before sending it are
+	// matched by the secret rules' own patterns (CG-SC-005), whatever the
+	// profile turns off and whether the scanner ran or not.
+	uc.Judging = &app.SkillJudging{Source: skillsource.Source{}, Judge: judge, Workers: j.workers, MaxInputTokens: j.maxInput, Secrets: rules.Secrets{}}
 	return &judgeSession{judge: judge, flags: j}, nil
 }
 
@@ -124,7 +128,7 @@ func (s *judgeSession) summary(w io.Writer, skills []judgedSkill) {
 	l := s.judge.Ledger()
 	fmt.Fprintf(w, "\nLLM judge (%s, effort %s): %d skills: %d judged", l.Model, s.flags.effort, c.Skills, c.ByStatus[domain.JudgeJudged])
 	if c.InPart > 0 {
-		fmt.Fprintf(w, " (%d of them in part: files left out)", c.InPart)
+		fmt.Fprintf(w, " (%d of them in part: files left out or secret-like values redacted)", c.InPart)
 	}
 	for _, st := range []domain.JudgeStatus{domain.JudgeSkipped, domain.JudgeRefused, domain.JudgeUnavailable, domain.JudgeInvalid, domain.JudgeBudget, domain.JudgeTooLarge, domain.JudgeUnread} {
 		if n := c.ByStatus[st]; n > 0 {
@@ -132,6 +136,9 @@ func (s *judgeSession) summary(w io.Writer, skills []judgedSkill) {
 		}
 	}
 	fmt.Fprintln(w)
+	if c.Redacted > 0 {
+		fmt.Fprintf(w, "  %d secret-like values were redacted from the text of %d files before it was sent; a secret in another form is not found\n", c.Redacted, c.RedactedFiles)
+	}
 	if n := c.Skills - c.ByStatus[domain.JudgeJudged] - c.ByStatus[domain.JudgeSkipped]; n > 0 {
 		fmt.Fprintf(w, "  %d skills have no judge verdict: the rules' verdict stands for them (CG-SC-014)\n", n)
 	}
@@ -183,6 +190,14 @@ type judgeReportSkill struct {
 	InPart   bool                 `json:"judged_in_part"`
 	Unlisted int                  `json:"files_not_listed,omitempty"`
 	Left     []judgeReportNotSent `json:"files_not_sent,omitempty"`
+	// Redacted are the files sent with secret-like values taken out of
+	// their text, and how many in each.
+	Redacted []judgeReportRedacted `json:"files_redacted,omitempty"`
+}
+
+type judgeReportRedacted struct {
+	Path   string `json:"path"`
+	Values int    `json:"values_redacted"`
 }
 
 type judgeReportNotSent struct {
@@ -207,6 +222,9 @@ func (s *judgeSession) writeReport(skills []judgedSkill) error {
 		}
 		for _, n := range k.Left {
 			rs.Left = append(rs.Left, judgeReportNotSent{n.Path, n.Size, n.Reason})
+		}
+		for _, n := range k.Redacted {
+			rs.Redacted = append(rs.Redacted, judgeReportRedacted{n.Path, n.Values})
 		}
 		r.Skills = append(r.Skills, rs)
 	}

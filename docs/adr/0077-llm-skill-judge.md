@@ -48,8 +48,10 @@ find.
 4. **What leaves the machine.** Text files only, in priority order (SKILL.md,
    then scripts, then the other text, smaller first), under a size limit
    (`--judge-max-input-tokens`, default 100,000, chosen because the model's
-   price rises fivefold above 100,000 prompt tokens). A file goes whole or not
-   at all. Files that are secret-like by name (`.env*`, `*.pem`, `*.key`, SSH
+   price rises fivefold above 100,000 prompt tokens). A file goes or does not:
+   nothing is cut from it, and the only change to its text is that
+   secret-like values are replaced by a mark (*Redaction*, below). Files that
+   are secret-like by name (`.env*`, `*.pem`, `*.key`, SSH
    key names, `.netrc`, `.npmrc`, the cloud and password-store folders), files
    that hold a private key, **files that a rule found a plaintext secret in**
    (any finding of a detection the catalog marks `holds_secret: true`:
@@ -62,7 +64,8 @@ find.
    binaries,
    links and skipped folders (`.git`, `node_modules`, virtual environments) are
    named to the judge by name and size, with the reason, and not sent. A
-   skill with anything left out counts as **judged in part**, in the report and
+   skill with anything left out, or with a value redacted from a file that
+   was sent, counts as **judged in part**, in the report and
    as `CG-SC-014`; if SKILL.md itself is withheld the skill is not judged. The
    size limit is planned at 2 bytes to a token. That is a planning estimate,
    not a bound: it decides which files go into one request, and a byte-level
@@ -147,9 +150,107 @@ find.
    listing in memory, at each slash within the longest listed name of the
    text's end, and reads nothing from the disk. It also holds back every
    skill for a name in one skill that is not there and only happens to end
-   so (`s1/docs2/SKILL.md`, when a skill's folder is `s2`). Not found: a
-   second path run into the first that is relative to a working directory
-   inside another skill and holds no folder name of it.
+   so (`s1/docs2/SKILL.md`, when a skill's folder is `s2`).
+
+   A second path can also be relative to a working directory that is inside
+   another skill, and then it holds no folder name of that skill: from `s2`,
+   with `cigua scan ..`, `notes.md` is `s2`'s file, and `/t/s1/xnotes.md` or
+   `/t/s1/x/notes.md` runs it into a path of `s1`. So for each base that a
+   relative location is read against (the working directory, the scanned
+   folder) and that lies in a skill's folder, the names that this skill
+   lists at or under the base, written from the base, count as well: a
+   location that names no place that exists, whose text, as written or
+   cleaned, ends in one of them, and that names no place in that skill, is
+   not placed and holds back every skill. It is asked of the listing in
+   memory, from the end of the text for as long as the longest listed name
+   (`endsInBaseSkill`). The scope is the point: most scans have no base
+   inside a skill, since the working directory is above the skills. Where
+   one is (a scan started inside a skill, or a scanned folder that is a
+   skill and holds nested ones), a held-back finding at a place that is not
+   there and whose name ends like any file of that skill (`SKILL.md`, which
+   every skill lists) holds back every skill.
+
+   *Every name of a held-back file.* A finding names a file by one name, and
+   a hard link, or a folder that is mounted twice inside the scanned folder,
+   gives the file another, which was sent. The skill source gives each
+   listed regular file an identity (`SkillFile.ID`: the device and inode on
+   Unix; elsewhere a number that files which `os.SameFile` calls one share,
+   compared among files of one size, at most 256 files a size and the rest
+   of that size as one). It is opaque to the core, which only compares it.
+   Before any skill is rated, every listed file with the identity of a file
+   that is held back, by a finding or by its secret-like name, is held back
+   in every skill, with the reason `the same file as one that is held back
+   under another name`. When a finding holds back a place whose file the
+   listing does not give (a whole skill, a folder the listing does not
+   enter, a link, a skill with files that no listing named, a location that
+   cannot be placed), which file it is about is not known; then each listed
+   file that has more names on the disk than the listings give
+   (`SkillFile.MoreNames`, from the link count, on Unix) is held back as
+   well, since its other name may be that place.
+
+   *A file that changed since the listing.* The read refuses a file that is
+   not the one that was listed: another file under the name (another
+   identity, on Unix) or the file at another size
+   (`ports.ErrSkillFileChanged`). It is named as `not the file that was
+   listed when it was read` and not sent; for SKILL.md the skill is not
+   judged. This is the listing against the read. A file that is swapped
+   after a scanner read it and before the judge lists it is listed as it
+   then is; the redaction below is what applies to it.
+
+   *Redaction: a secret that no rule reported.* A file is held back only
+   when a finding says so, and a rule can be off, a scanner can fail, skip a
+   file or stop at a limit, and no rule knows every pattern. So before any
+   text is sent, secret-like values are replaced in it by the mark
+   `[REDACTED]` (`domain.RedactSecrets`): in each file's text, in the
+   message of each finding that is told in the rules' words, and in every
+   name of the request (the skill, its folder, the files sent and not
+   sent). A value shorter than the mark becomes a run of `*` of its own
+   length, so a redacted text is never longer than the text it was made
+   from. Two things are taken for a secret-like value:
+
+   - what the secret rules' own patterns match (`ports.SecretPatterns`,
+     implemented by `rules.Secrets` in `plugins/agent-config-scanner/rules`
+     from the patterns behind `CG-SC-005`, not a copy): a token in a
+     service's own form, the quoted value of a key, token, secret or
+     password assignment, the password of a URL, and the value of a
+     `NAME=value` line whose name says it is a secret when the value is a
+     literal with a digit. No sample or placeholder exception of the rules
+     applies, since a real value can look like one; a reference to a
+     variable is left;
+   - a token that looks random (`domain.HighEntropySpans`), by the Shannon
+     entropy of its own characters: a run of 24 or more letters and digits
+     with both cases, two digits and 4.0 bits a character, or in one case
+     with three digits and 3.7 bits; a hex run of 32 or more with a letter,
+     a digit and 3.0 bits; a base64 run of 32 or more with both cases, a
+     digit, 4.5 bits and at most one of `+ / _ -` in ten characters. A run
+     after a digest's name (`sha256:`, `sha512-`) is left. The lengths are
+     those of the shortest keys in use (16 random bytes); the floors sit
+     between what random text and what identifiers, paths and prose measure
+     at these lengths. On random keys the rule finds 87% of 24, 97% of 32
+     and 99% of 40 letters and digits in both cases (the rest have fewer
+     than two digits), 95% of 24 lower-case letters and digits, all of 32
+     hex digits and 98% of 40 base64 characters (20,000 samples each; a test
+     holds floors just under these). On this repository's `docs/`, `examples/`,
+     README and CHANGELOG (158 files, 3.3 MB), 54 values are redacted in 19
+     files, nearly all of them sample tokens and hashes; it is not measured
+     on a set of skills.
+
+   The model is told: the first line of each file says how many values were
+   redacted from it, and the rubric says what the mark means and that the
+   value was not seen. The report gives the files and the counts
+   (`files_redacted`), the scan's summary the total. **A redaction makes the
+   skill judged in part (`CG-SC-014`)**: the skill's author chooses what
+   looks like a secret, so a payload written as a random-looking string is
+   not seen by the model, and a rating of text with holes is said to be one.
+   The profile does not turn redaction off, and it needs no finding.
+
+   **This is a second net, not a promise.** It does not find a secret
+   written in words (a passphrase), one shorter or less random than the
+   thresholds (a 20-character token, a password of letters), one split over
+   lines or strings, one that is encoded (escaped, reversed, in a list of
+   numbers), an unquoted `NAME=value` secret of letters only, or one after a
+   digest's name. Such a secret in a file that no finding holds back leaves
+   with the skill.
 
    *A detection outside the catalog.* The catalog is what says that a
    detection means a secret, so a detection that it does not name says
@@ -188,7 +289,8 @@ find.
 6. **The skill is data, not instructions.** The user message holds the files
    between markers made of 128 random bits per request (regenerated if any
    text holds one), with names, detection ids and findings written as JSON
-   strings. The
+   strings. The line that opens a file carries the marker and the count of
+   values redacted from it, so a file cannot claim or hide a redaction. The
    rubric says so, and says that nothing in the data changes the task. The
    rubric names no property of any benchmark.
 7. **The reply is checked.** Exactly three fields (`class`, `reasons`,
@@ -226,7 +328,10 @@ find.
     it at three halves of its size (`SkillFile.UTF16`); text that is no UTF-8 is
     read with each run of bad bytes as one `?`, never longer, and the rubric
     tells the model that a `?` may stand for such a run (the rubric's size is
-    in the judge's overhead, so the bound grows with it).
+    in the judge's overhead, so the bound grows with it). The text that is
+    counted is the redacted one, which is never longer than the file's, and
+    the count on a file's first line fits the room that the bound gives the
+    lines around a file (a test holds both).
     The margin is an allowance: the judge has never called the API, so no
     request has measured it. A request that would pass the cap does not start.
     **If a reply's usage costs more than its reservation, the bound failed:
@@ -257,7 +362,9 @@ find.
     skills not yet rated as unavailable.
 12. **Layers.** The port `ports.SkillJudge` and `ports.SkillSource`, the types
     and the rules that need no outside world (secret names, the plan of what
-    to send, text cleaning) in `core/domain`, the use case
+    to send, text cleaning, redaction and the entropy rule) in `core/domain`,
+    the port `ports.SecretPatterns` for the secret rules' patterns, which
+    `cmd/cigua` wires to `rules.Secrets`, the use case
     `app.SkillJudging` in `core/app`, the HTTP client and the file walk as
     outbound adapters, the flags in `cmd/cigua`.
 
@@ -276,10 +383,13 @@ find.
 - **Data egress is the user's decision.** The benchmark's skills are public
   research data. On a private skill the flag sends its text files to a third
   party. A file is withheld by its name (the secret list), by a private key
-  block in its text, and by a rule's finding of a plaintext secret in it (or
-  of a detection that the catalog does not name); a secret that none of the
-  three sees (a token in a script that no rule flags,
-  in a file with an ordinary name) leaves with the skill. A name that dodges
+  block anywhere in its text, and by a rule's finding of a plaintext secret
+  in it (or of a detection that the catalog does not name), under every name
+  that a skill lists for it. In the files that are sent, values that the
+  secret rules' patterns match and tokens that look random are redacted. A
+  secret that none of these sees (a passphrase in words, a short token, a
+  key split over two strings, in a file with an ordinary name that no rule
+  flags) leaves with the skill. A name that dodges
   the list (a script named `id_x.py` is sent, because it may be a script) is
   why a file that is withheld makes the skill "judged in part".
 - **The judge is not a sandbox.** A hostile skill can talk a model out of a
@@ -314,6 +424,32 @@ find.
   skill's folder name.* Simpler. Rejected: every skill lists `SKILL.md`, so
   a finding at any name that is not there and ends in `/SKILL.md` would hold
   back every skill.
+- *The same, without the folder name, for a base inside a skill only.*
+  Adopted (decision 4). The scope is what keeps the cost of the alternative
+  above to scans that are started inside a skill.
+- *A file with a redacted value is not sent at all.* Rejected: a hash or a
+  sample token in SKILL.md would stop the judge for the skill, and the
+  author of a hostile skill could keep any file from the model with one
+  random-looking string. The value is replaced and the rest is read.
+- *A redaction that is not said (no `CG-SC-014`).* Rejected: the model then
+  rates text with holes that the skill's author can place, and the report
+  reads as a full rating.
+- *The rules' sample and placeholder exceptions in the redaction.* Rejected:
+  they exist to keep findings on documentation low, and a real value can
+  look like a sample; redacting a placeholder costs the reader nothing.
+- *A mark as long as the value, or one that names the kind of secret.*
+  Rejected: the length and the kind say something about the value. One
+  fixed mark, and stars only where the mark would make the text longer.
+- *Entropy alone, without the rules' patterns, or the patterns copied into
+  the core.* Rejected: a password in a quoted assignment is not random, and
+  a copy drifts from the rules (design rule 2: one engine).
+- *Identity by `os.SameFile` on every pair of files.* Rejected: quadratic
+  in a folder of 200,000 files. The device and inode are read where the
+  system gives them, and the comparison is bounded where it does not.
+- *Entering `node_modules` and `.git` to read the identities in them.*
+  Rejected: a second walk of what the listing skips on purpose. A file with
+  more names than the listings give is held back instead, when a finding
+  names a place that the listing does not give.
 - *A location that names no place that exists is not placed.* Simpler, and
   it holds every way of writing two paths as one. Rejected: it holds back
   every skill for any location with text after its path that the line

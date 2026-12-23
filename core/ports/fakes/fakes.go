@@ -768,3 +768,26 @@ func (j *SkillJudge) Judge(_ context.Context, r ports.JudgeRequest) (ports.Judge
 func (j *SkillJudge) Ledger() domain.JudgeLedger { return j.Cost }
 
 func (j *SkillJudge) Overhead() int { return 2000 }
+
+// SecretPatterns is a fake ports.SecretPatterns: every occurrence of one of
+// Values in a text is a span.
+type SecretPatterns struct {
+	Values []string
+}
+
+func (s SecretPatterns) SecretSpans(text []byte) []domain.Span {
+	var out []domain.Span
+	for _, v := range s.Values {
+		for at := 0; v != ""; {
+			i := strings.Index(string(text[at:]), v)
+			if i < 0 {
+				break
+			}
+			out = append(out, domain.Span{Start: at + i, End: at + i + len(v)})
+			at += i + len(v)
+		}
+	}
+	return out
+}
+
+var _ ports.SecretPatterns = SecretPatterns{}

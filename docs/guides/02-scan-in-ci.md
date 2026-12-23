@@ -161,8 +161,19 @@ that the rules already flag critical is not sent.
   or `ANTHROPIC_AUTH_TOKEN`.
 - **What is never sent:** secret-like files, files a rule found a secret in,
   files that a detection outside Cigua's catalog names (it may be a secret),
-  binaries and links. The judge is told their names, and the skill counts as
-  judged in part (`CG-SC-014`). A secret finding is told by its detection,
+  binaries and links. A file that is held back is held back under every
+  name that a skill lists for it (a hard link), and a file that changed
+  between the listing and the read is not sent. The judge is told their
+  names, and the skill counts as judged in part (`CG-SC-014`).
+- **What is redacted in the text that is sent:** the values that the secret
+  rules' patterns match (a token in a service's own form, a quoted key or
+  password, the password of a URL) and tokens that look random (24 or more
+  letters and digits, 32 or more hex or base64 characters), whether a rule
+  reported them or not, and whatever the profile turns off. Each becomes
+  `[REDACTED]`. The judge is told how many per file, `--judge-report` lists
+  them as `files_redacted`, and the skill counts as judged in part: a hash
+  or a sample token is redacted too, and the model did not see what was
+  there. A secret finding is told by its detection,
   severity and file only, since a scanner's message can quote the match; a
   detection outside the catalog is told as "a scanner's own detection",
   without its id or message.
@@ -176,8 +187,9 @@ that the rules already flag critical is not sent.
   cannot be placed in or above any skill (an empty location, a URL, an
   archive member, a file outside every skill, a place that a link inside a
   skill takes out of the skills, a location that holds a second path in
-  another skill, such as `s1/run.sh s2/notes.md` or `s1/xs2/notes.md`)
-  holds back every skill.
+  another skill, such as `s1/run.sh s2/notes.md` or `s1/xs2/notes.md`, or
+  `s1/xnotes.md` when the scan was started inside the skill that holds
+  `notes.md`) holds back every skill.
   What is still sent is in [known gaps](../known-gaps.md).
 - **The cap:** each request is reserved at a worst case of one token a byte.
   A reply that costs more than its reservation stops the judge, so the cap
@@ -188,8 +200,11 @@ that the rules already flag critical is not sent.
   from file sizes with no key and no request (about $0.011 for a skill of
   10 KB, $0.16 for 200 KB).
 
-A secret in a file that no rule reports leaves with the skill. No score of
-the judge is published yet; its
+The redaction is a second net, not a promise: a secret written in words (a
+passphrase), a token shorter than 24 characters, a key split over two
+strings or lines, or an encoded one, in a file that no rule reports, still
+leaves with the skill. Keep secrets out of a skill folder before you send it.
+No score of the judge is published yet; its
 [protocol](../../hack/eval/skill-judge/PROTOCOL.md) was written before any
 run.
 

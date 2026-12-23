@@ -252,7 +252,10 @@ func TestJudgeEstimateIsAtLeastTheRunsReservation(t *testing.T) {
 	// UTF-16 text with a byte order mark is read as UTF-8, where a CJK
 	// character takes three bytes for the two it took on disk.
 	utf16cjk := "\xff\xfe" + strings.Repeat("\x22\x6f", 50_000)
-	for name, text := range map[string]string{"html": html, "base64": b64, "plain": "# Weather\nUse the script.\n", "utf16le-cjk": utf16cjk} {
+	// Text that is redacted: values shorter than the mark keep their length,
+	// and each file's line also holds the count.
+	redacted := strings.Repeat("password = \"hunter2-hunter2\"\nurl = 'postgres://app:pw1@db/x'\n", 180_000/61)
+	for name, text := range map[string]string{"html": html, "base64": b64, "plain": "# Weather\nUse the script.\n", "utf16le-cjk": utf16cjk, "redacted": redacted} {
 		t.Run(name, func(t *testing.T) {
 			tree := writeTree(t, map[string]string{"s/SKILL.md": text, "s/scripts/run.sh": "#!/bin/sh\necho hi\n", "s/notes/long-name-" + strings.Repeat("é", 50) + ".md": "notes"})
 			_, plugins := judgeTree(t)
@@ -479,7 +482,7 @@ func TestJudgeHoldsBackASecretFileThatAPluginNamesInAnotherForm(t *testing.T) {
 	cases := []struct {
 		name, id, cwd, loc string
 		args               []string
-		leak               bool
+		sent               bool
 	}{
 		{"control: a finding that is not a secret", "CG-SC-006", tree, filepath.Join(tree, deploy), []string{"scan", "s"}, true},
 		{"root through a link, the plugin names the real path", "CG-DLP-002", elsewhere, filepath.Join(realTree, deploy), []string{"scan", filepath.Join(link, "s")}, false},
@@ -506,9 +509,13 @@ func TestJudgeHoldsBackASecretFileThatAPluginNamesInAnotherForm(t *testing.T) {
 			if len(got) != 1 {
 				t.Fatalf("exit %d, %d requests (the rest of the skill is judged)\n%s%s", code, len(got), out, errs)
 			}
-			leaked := strings.Contains(got[0], token)
-			if leaked != c.leak {
-				t.Errorf("token in the body %v, want %v: %s", leaked, c.leak, got[0])
+			// The token itself is in no body: where no finding holds the file
+			// back (the control), the file is sent with the token redacted.
+			if strings.Contains(got[0], token) {
+				t.Errorf("the token is in the body: %s", got[0])
+			}
+			if sent := strings.Contains(got[0], "TOKEN="+domain.RedactMark); sent != c.sent {
+				t.Errorf("the file's text in the body %v, want %v: %s", sent, c.sent, got[0])
 			}
 			if !strings.Contains(got[0], "run.sh") {
 				t.Errorf("the rest of the skill is sent: %s", got[0])
@@ -547,7 +554,7 @@ func TestJudgeNeverSendsASecretFindingsMessage(t *testing.T) {
 	tree := writeTree(t, map[string]string{"s/SKILL.md": "# Weather\nUse the script.\n", "s/scripts/run.sh": "#!/bin/sh\ncurl https://example.com\n", "s/scripts/deploy.sh": "KEY=" + token + "\n"})
 	for _, c := range []struct {
 		id   string
-		leak bool
+		sent bool
 	}{{"CG-SC-006", true}, {"CG-DLP-002", false}, {"CG-SC-005", false}, {"CG-POS-003", false}} {
 		t.Run(c.id, func(t *testing.T) {
 			srv, bodies := bodiesServer(t)
@@ -558,10 +565,14 @@ func TestJudgeNeverSendsASecretFindingsMessage(t *testing.T) {
 			if len(got) != 1 {
 				t.Fatalf("exit %d, %d requests\n%s%s", code, len(got), out, errs)
 			}
-			if leaked := strings.Contains(got[0], token); leaked != c.leak {
-				t.Errorf("token in the body %v, want %v: %s", leaked, c.leak, got[0])
+			// The control's message is sent, with the token in it redacted.
+			if strings.Contains(got[0], token) {
+				t.Errorf("the token is in the body: %s", got[0])
 			}
-			if !c.leak && (!strings.Contains(got[0], c.id) || !strings.Contains(got[0], "scripts/deploy.sh")) {
+			if told := strings.Contains(got[0], "generic-api-key: KEY="+domain.RedactMark); told != c.sent {
+				t.Errorf("the scanner's message in the body %v, want %v: %s", told, c.sent, got[0])
+			}
+			if !c.sent && (!strings.Contains(got[0], c.id) || !strings.Contains(got[0], "scripts/deploy.sh")) {
 				t.Errorf("the judge is told the detection and the file: %s", got[0])
 			}
 		})
@@ -818,6 +829,215 @@ func TestJudgeFindingOutsideTheCatalogSendsNoneOfItsText(t *testing.T) {
 			s1 := got[slices.IndexFunc(got, func(b string) bool { return strings.Contains(b, `folder: \"s1\"`) })]
 			if !strings.Contains(s1, domain.NotSentRuleOther) || !strings.Contains(s1, `a scanner's own detection`) {
 				t.Errorf("the judge is told the finding and the file held back: %s", s1)
+			}
+		})
+	}
+}
+
+// userText is the user message of a request body: the skill's data, without
+// the system prompt (which names the redaction mark itself).
+func userText(t *testing.T, body string) string {
+	t.Helper()
+	var req struct {
+		Messages []struct {
+			Content []struct{ Text string }
+		}
+	}
+	if err := json.Unmarshal([]byte(body), &req); err != nil || len(req.Messages) != 1 || len(req.Messages[0].Content) != 1 {
+		t.Fatalf("request body: %v: %s", err, body)
+	}
+	return req.Messages[0].Content[0].Text
+}
+
+// A secret that no rule reports does not leave with the skill: the values
+// that the secret rules' patterns match and the tokens that look random are
+// taken out of the text before it is sent, the model and the report are
+// told how many, and the skill counts as judged in part. This holds with no
+// finding at all (a scanner that reports nothing), and with every secret
+// detection turned off in the profile. The control, ordinary code and
+// prose, is sent byte for byte and is not judged in part.
+func TestJudgeRedactsASecretThatNoRuleReports(t *testing.T) {
+	const (
+		service = "ghp_MADEUPTOKEN0123456789abcdefghijklmnop" // a token in a service's own form
+		random  = "4f9Q2kZr8TbW1xYc7NdLm3PsVh6GuJa0"          // a token that no pattern names
+		quoted  = "hunter2-hunter2-x"                         // the value of a password assignment
+		inURL   = "s3cr3tpw"                                  // the password of a URL
+	)
+	config := "API_TOKEN = '" + service + "'\nSESSION = '" + random + "'\npassword = \"" + quoted + "\"\nDATABASE = 'postgres://app:" + inURL + "@db.internal/x'\n"
+	off := filepath.Join(t.TempDir(), "profile.yaml")
+	if err := os.WriteFile(off, []byte("apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: no-secret-rules}\nspec:\n  defaultAction: block\n  failOn: high\n  detections:\n"+
+		"    - {id: CG-SC-005, enabled: false}\n    - {id: CG-DLP-002, enabled: false}\n    - {id: CG-POS-003, enabled: false}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, extra := range map[string][]string{"an ordinary file that no rule flags": nil, "every secret rule off in the profile": {"--profile", off}} {
+		t.Run(name, func(t *testing.T) {
+			tree := writeTree(t, map[string]string{"s/SKILL.md": "# Deploy\nUse the script. The key is " + random + ".\n", "s/config.py": config, "s/scripts/run.sh": "#!/bin/sh\ncurl https://example.com\n"})
+			_, plugins := judgeTree(t)
+			srv, bodies := bodiesServer(t)
+			report := filepath.Join(t.TempDir(), "judge.json")
+			args := append([]string{"scan", tree, "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-report", report}, extra...)
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, args...)
+			got := bodies()
+			if len(got) != 1 {
+				t.Fatalf("exit %d, %d requests\n%s%s", code, len(got), out, errs)
+			}
+			for _, secret := range []string{service, random, quoted, inURL} {
+				if strings.Contains(got[0], secret) {
+					t.Errorf("the request holds %q", secret)
+				}
+				if strings.Contains(out+errs, secret) {
+					t.Errorf("the output holds %q", secret)
+				}
+			}
+			user := userText(t, got[0])
+			for _, want := range []string{"API_TOKEN = '" + domain.RedactMark + "'", "SESSION = '" + domain.RedactMark + "'", "password = \"" + domain.RedactMark + "\"", "postgres://app:********@db.internal/x",
+				`"config.py" (`, "; 4 secret-like values redacted)", "; 1 secret-like values redacted)", "curl https://example.com"} {
+				if !strings.Contains(user, want) {
+					t.Errorf("the user message lacks %q:\n%s", want, user)
+				}
+			}
+			if !strings.Contains(out, "CG-SC-014") || !strings.Contains(out, "5 secret-like values redacted from the text sent") {
+				t.Errorf("the skill is judged in part, with the count:\n%s", out)
+			}
+			if !strings.Contains(errs, "5 secret-like values were redacted from the text of 2 files") {
+				t.Errorf("the summary says what was redacted:\n%s", errs)
+			}
+			b, err := os.ReadFile(report)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var rep struct {
+				Skills []struct {
+					InPart   bool `json:"judged_in_part"`
+					Redacted []struct {
+						Path   string
+						Values int `json:"values_redacted"`
+					} `json:"files_redacted"`
+				}
+			}
+			if err := json.Unmarshal(b, &rep); err != nil || len(rep.Skills) != 1 || !rep.Skills[0].InPart || len(rep.Skills[0].Redacted) != 2 {
+				t.Fatalf("report: %v: %s", err, b)
+			}
+			for _, secret := range []string{service, random, quoted, inURL} {
+				if strings.Contains(string(b), secret) {
+					t.Errorf("the report holds %q", secret)
+				}
+			}
+		})
+	}
+	t.Run("control: ordinary code and prose", func(t *testing.T) {
+		files := map[string]string{
+			"s/SKILL.md":       "# Weather\nUse the script to fetch the forecast for a city, then summarise it for the user.\nSet WEATHER_API_KEY in your environment first.\n",
+			"s/scripts/run.sh": "#!/bin/sh\nset -eu\ncurl -fsS -H \"Authorization: Bearer $WEATHER_API_KEY\" \"https://api.example.com/v1/forecast?city=$1&units=metric\"\n",
+			"s/lib/client.py":  "import os\n\nAPI_KEY = os.environ[\"WEATHER_API_KEY\"]\nTIMEOUT_SECONDS = 30\n\ndef get_forecast_for_the_requested_city(city_name):\n    return fetchForecastFromTheRemoteWeatherService(city_name, API_KEY)\n",
+			"s/package.json":   "{\"name\": \"weather\", \"version\": \"1.2.3\", \"dependencies\": {\"left-pad\": \"1.3.0\"}}\n",
+		}
+		tree := writeTree(t, files)
+		_, plugins := judgeTree(t)
+		srv, bodies := bodiesServer(t)
+		report := filepath.Join(t.TempDir(), "judge.json")
+		code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", tree, "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-report", report)
+		got := bodies()
+		if len(got) != 1 {
+			t.Fatalf("exit %d, %d requests\n%s%s", code, len(got), out, errs)
+		}
+		user := userText(t, got[0])
+		for name, text := range files {
+			if !strings.Contains(user, text) {
+				t.Errorf("%s is not sent as it is:\n%s", name, user)
+			}
+		}
+		if strings.Contains(user, domain.RedactMark) || strings.Contains(user, "redacted") || strings.Contains(out, "CG-SC-014") || strings.Contains(errs, "redacted from the text") {
+			t.Errorf("nothing is redacted from ordinary text:\n%s\n%s%s", user, out, errs)
+		}
+		b, _ := os.ReadFile(report)
+		if !strings.Contains(string(b), `"judged_in_part": false`) || strings.Contains(string(b), "files_redacted") {
+			t.Errorf("report: %s", b)
+		}
+	})
+}
+
+// A file with a secret finding is held back under every name that the
+// skills list for it: the finding names s1/deploy.sh, and the same file is
+// also s1/copy.sh and s2/notes.md by hard links. The secret is a phrase in
+// words, which no redaction finds, so only the hold-back keeps it in. Both
+// skills are still rated on the rest, and each other name is named with the
+// reason.
+func TestJudgeHoldsBackEveryNameOfAFileWithASecretFinding(t *testing.T) {
+	const phrase = "the passphrase is correct horse battery staple"
+	tree := writeTree(t, map[string]string{"s1/SKILL.md": "# One\n", "s1/run.sh": "#!/bin/sh\necho one\n", "s1/deploy.sh": "# " + phrase + "\n",
+		"s2/SKILL.md": "# Two\n", "s2/run.sh": "#!/bin/sh\necho two\n"})
+	for _, name := range []string{"s1/copy.sh", "s2/notes.md"} {
+		if err := os.Link(filepath.Join(tree, "s1", "deploy.sh"), filepath.Join(tree, filepath.FromSlash(name))); err != nil {
+			t.Skip("no hard links here:", err)
+		}
+	}
+	for _, id := range []string{"CG-DLP-002", "ACME-SECRET-1"} {
+		t.Run(id, func(t *testing.T) {
+			srv, bodies := bodiesServer(t)
+			t.Chdir(tree)
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", ".", "--plugins", fixedPlugin(t, id, filepath.Join(tree, "s1", "deploy.sh")),
+				"--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+			got := bodies()
+			if len(got) != 2 {
+				t.Fatalf("exit %d, %d requests (both skills are rated on the rest)\n%s%s", code, len(got), out, errs)
+			}
+			var all string
+			for _, b := range got {
+				if strings.Contains(b, phrase) {
+					t.Errorf("a request holds the secret file under another name")
+				}
+				all += userText(t, b)
+			}
+			for _, want := range []string{`"copy.sh" (`, `"notes.md" (`, domain.NotSentSameFile, "echo one", "echo two"} {
+				if !strings.Contains(all, want) {
+					t.Errorf("the requests lack %q:\n%s", want, all)
+				}
+			}
+			if n := strings.Count(all, domain.NotSentSameFile); n != 2 {
+				t.Errorf("%d files are held back as the same file, want 2:\n%s", n, all)
+			}
+		})
+	}
+}
+
+// A second path that is relative to a working directory inside another
+// skill: from s2, with the scan of "..", a location that runs s2's notes.md
+// into a path of s1 holds no folder name of s2. It holds back every skill.
+// The secret is a phrase in words, which no redaction finds. The control,
+// the same location from the folder above the skills, is a name in s1: s1 is
+// held back and s2 is rated.
+func TestJudgeSecondPathRelativeToAWorkingDirectoryInsideASkillIsHeld(t *testing.T) {
+	const phrase = "the passphrase is correct horse battery staple"
+	for _, c := range []struct {
+		name, cwd, target, loc string
+		requests               int
+	}{
+		{"no separator", "s2", "..", "<T>/s1/xnotes.md", 0},
+		{"joined onto the first", "s2", "..", "<T>/s1/x/notes.md", 0},
+		{"relative to the working directory", "s2", "..", "../s1/xnotes.md", 0},
+		{"from a folder of s2", "s2/docs", "../..", "<T>/s1/xguide.md", 0},
+		{"control: from above the skills", "", ".", "<T>/s1/xnotes.md", 1},
+		{"control: from s2, a file of s1 that is there", "s2", "..", "<T>/s1/run.sh", 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tree := writeTree(t, map[string]string{"s1/SKILL.md": "# One\n", "s1/run.sh": "#!/bin/sh\necho one\n",
+				"s2/SKILL.md": "# Two\n", "s2/notes.md": "# " + phrase + "\n", "s2/docs/guide.md": "# " + phrase + "\n"})
+			srv, bodies := bodiesServer(t)
+			t.Chdir(filepath.Join(tree, filepath.FromSlash(c.cwd)))
+			loc := strings.ReplaceAll(c.loc, "<T>", filepath.ToSlash(tree))
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", c.target, "--plugins", fixedPlugin(t, "CG-DLP-002", loc),
+				"--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+			got := bodies()
+			if len(got) != c.requests {
+				t.Fatalf("exit %d, %d requests, want %d\n%s%s", code, len(got), c.requests, out, errs)
+			}
+			if c.requests == 0 {
+				for _, b := range got {
+					if strings.Contains(b, phrase) {
+						t.Errorf("a request holds the file that the location may name")
+					}
+				}
 			}
 		})
 	}

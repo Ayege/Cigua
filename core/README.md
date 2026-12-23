@@ -26,7 +26,13 @@ The engine, stdlib only (ADR-0003).
   outside the catalog is held back as a possible secret and told by a fixed
   phrase. `app/skillplace.go` places a finding's location among the skills,
   with its links followed; a finding that holds back its file and that it
-  cannot place holds back every skill.
+  cannot place holds back every skill, and a file that is held back is held
+  back under every name that a skill lists for it (`SkillFile.ID`).
+  `domain/skillredact.go` takes secret-like values out of every text before
+  it is sent (`RedactSecrets`): the values that the secret rules' patterns
+  match, given by the port `ports.SecretPatterns`, and tokens that look
+  random (`HighEntropySpans`, thresholds in the file); a redaction makes the
+  skill judged in part.
   `Estimate` plans the same from file sizes alone.
   `app/mcpconfig.go` is the MCP client configuration reader the
   agent-config scanner and the filesystem inventory share: the file names,

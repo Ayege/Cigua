@@ -49,6 +49,10 @@ func TestHoldsPrivateKey(t *testing.T) {
 	if !HoldsPrivateKey([]byte("text\n-----BEGIN OPENSSH PRIVATE KEY-----\nabc")) || !HoldsPrivateKey([]byte("-----BEGIN RSA PRIVATE KEY-----")) {
 		t.Error("a private key block must be found")
 	}
+	// A key after a certificate, as a bundle holds them.
+	if !HoldsPrivateKey([]byte("-----BEGIN CERTIFICATE-----\n" + strings.Repeat("MIIB", 30) + "\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nabc")) {
+		t.Error("a private key after another block must be seen")
+	}
 	if HoldsPrivateKey([]byte("-----BEGIN CERTIFICATE-----\nabc")) || HoldsPrivateKey([]byte("no key here")) {
 		t.Error("a certificate is not a private key")
 	}
