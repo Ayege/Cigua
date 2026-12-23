@@ -89,6 +89,33 @@ var flowShapes = map[string]struct {
 	}},
 	"many lambdas":                {"a.py", func(n int) string { return fill("run = lambda c: os.system(c)\n", n) }},
 	"many block comments in code": {"a.js", func(n int) string { return fill("/* a\n * b\n */ eval(x);\n", n) }},
+	// texts that a tokenizer could read again and again: openers with no end, deep nesting, places of doubt
+	"templates nested deep": {"a.js", func(n int) string {
+		return "fetch(u);\nconst s = " + fill("`${", n/2) + "eval(x)" + fill("}`", n/2) + ";\n"
+	}},
+	"templates nested deep with no end": {"a.js", func(n int) string { return "fetch(u);\nconst s = " + fill("`${", n) + "eval(x)\n" }},
+	"many strings with no end":          {"a.js", func(n int) string { return "fetch(u);\n" + fill("x = 'a\n", n) + "eval(x);\n" }},
+	"many comment openers with no end":  {"a.js", func(n int) string { return "fetch(u);\n" + fill("/* a\n", n) + "eval(x);\n" }},
+	"many slashes after a class opener": {"a.js", func(n int) string { return "fetch(u);\nx = [" + fill("/[", n) + "\neval(x);\n" }},
+	"many slashes on one line":          {"a.js", func(n int) string { return "fetch(u);\nx = " + fill("(/[a) ", n) + "\neval(x);\n" }},
+	"many regexes in doubt":             {"a.js", func(n int) string { return "fetch(u);\n" + fill("{} /'/ ;", n) + "\neval(x);\n" }},
+	"many tags": {"a.jsx", func(n int) string {
+		return "fetch(u);\nconst e = " + fill("<a b='c'>it's ", n) + fill("</a>", n) + ";\neval(x);\n"
+	}},
+	"many types in angle brackets": {"a.ts", func(n int) string { return "fetch(u);\n" + fill("const f = <T>(x: T) => x;\n", n) + "eval(x);\n" }},
+	"many open brackets":           {"a.js", func(n int) string { return "fetch(u);\nx = " + fill("([{", n) + "eval(x)\n" }},
+	"many PHP heredocs with no end": {"a.php", func(n int) string {
+		return "<?php\n$b = file_get_contents($u);\n" + fill("$a = <<<EOT\nx\n", n) + "eval($b);\n"
+	}},
+	"many PHP heredocs": {"a.php", func(n int) string {
+		return "<?php\n$b = file_get_contents($u);\n" + fill("$a = <<<EOT\nx\nEOT;\n", n) + "eval($b);\n"
+	}},
+	"PHP strings nested deep": {"a.php", func(n int) string {
+		return "<?php\n$b = file_get_contents($u);\n$s = " + fill("\"{$a[", n) + "eval($b);\n"
+	}},
+	"many PHP tags": {"a.php", func(n int) string {
+		return "<?php\n$b = file_get_contents($u);\n" + fill("?> ' <? ", n) + "eval($b);\n"
+	}},
 	"many functions": {"a.py", func(n int) string {
 		return "import os\n" + fill("def f(a):\n    os.system(a)\n", n) + "f(base64.b64decode(S))\n"
 	}},
@@ -128,8 +155,10 @@ func TestFlowRulesAreLinear(t *testing.T) {
 			for size := 8 << 10; size <= largest; size *= 2 {
 				cur := flowTime(shape.file, shape.make(size))
 				t.Logf("%d bytes: %v", size, cur)
-				if cur > 10*time.Millisecond && float64(cur) > 3.3*float64(prev) {
-					// A busy machine slows one of the two runs: both are timed again before the rule is blamed.
+				// A busy machine slows one of the two runs, so both are timed again, a few times,
+				// before the rule is blamed. A rule that is more than linear is slow by the same
+				// factor in every one of these pairs, and still fails.
+				for again := 0; again < 4 && cur > 10*time.Millisecond && float64(cur) > 3.3*float64(prev); again++ {
 					prev, cur = flowTime(shape.file, shape.make(size/2)), flowTime(shape.file, shape.make(size))
 				}
 				if cur > 10*time.Millisecond && float64(cur) > 3.3*float64(prev) {

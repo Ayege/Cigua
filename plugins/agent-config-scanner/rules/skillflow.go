@@ -319,7 +319,24 @@ func fenceLangs(tag string) []flowLang {
 // flowStatements cuts a text into statements: lines that a bracket, a
 // backslash or a trailing operator joins, with the comments left out. The
 // body of a triple-quoted string that starts like a script is a statement of shell.
+// A text of JavaScript or PHP is read as the tokenizer of skilllex.go writes it,
+// in its first reading.
 func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
+	return statementsOf(flowReadings(text, lang)[0], lang, first)
+}
+
+// flowStatementSets are the statements of each reading of a text: one, or two
+// where JavaScript or PHP allows the text to be read in another way.
+func flowStatementSets(text []byte, lang flowLang, first int) [][]flowStmt {
+	var out [][]flowStmt
+	for _, reading := range flowReadings(text, lang) {
+		out = append(out, statementsOf(reading, lang, first))
+	}
+	return out
+}
+
+// statementsOf cuts one reading of a text into statements.
+func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 	if lang == langPS {
 		text = psFlatten(text)
 	}
@@ -336,9 +353,8 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 		depth, lines = 0, 0
 	}
 	triple := ""
-	comments := newBlockComments(text, lang) // a block comment /* ... */ that starts a line of JavaScript or PHP
-	prevCont := false                        // the line before ended with a backslash or, in PowerShell, a backtick
-	script := 0                              // whether the string that is open holds a script: 0 not known yet, 1 it does, 2 it does not
+	prevCont := false // the line before ended with a backslash or, in PowerShell, a backtick
+	script := 0       // whether the string that is open holds a script: 0 not known yet, 1 it does, 2 it does not
 	for i, off := 0, 0; off < len(text); i++ {
 		end := bytes.IndexByte(text[off:], '\n')
 		next := len(text)
@@ -348,7 +364,6 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 			end = len(text)
 		}
 		raw := string(bytes.TrimRight(text[off:end], "\r"))
-		start := off
 		off = next
 		line := first + i
 		if lang == langPy || lang == langRb {
@@ -380,9 +395,6 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 				}
 			}
 		}
-		if lang == langJS || lang == langPHP {
-			raw = comments.strip(raw, start)
-		}
 		clean, delta, cont := scanLine(raw, lang)
 		trimmed := strings.TrimSpace(clean)
 		if depth == 0 && lang != langSh && lang != langPS && lang != langPy && strings.HasSuffix(trimmed, "{") {
@@ -410,75 +422,6 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 	}
 	flush()
 	return out
-}
-
-// blockComments leaves out of the lines of a text of JavaScript or PHP what a
-// block comment covers. A comment is read as one only where it starts a line:
-// a "/*" inside a string on that line ("src/**/*.js") or after code starts
-// none. The opener may still be inside a string that began on a line before,
-// so it fails safe and hides nothing when the line before ends with a
-// backslash (a string goes on), when no "*/" follows it anywhere, or when what
-// it would cover holds a mark that ends such a string or runs code in it: a
-// backtick or "${" in JavaScript (a template literal), a quote or a backtick
-// in PHP. A text of PHP with a heredoc has no comment hidden at all. The
-// lines are read once: the next "*/" and the next mark are found by cursors
-// that only move on.
-type blockComments struct {
-	text   []byte
-	off    bool // no comment hides anything in this text
-	open   bool
-	closes cursor
-	marks  []cursor
-	find   [][]byte
-}
-
-var commentMarks = map[flowLang][][]byte{
-	langJS:  {[]byte("`"), []byte("${")},
-	langPHP: {[]byte("`"), []byte(`"`), []byte("'")},
-}
-
-func newBlockComments(text []byte, lang flowLang) *blockComments {
-	return &blockComments{text: text, off: lang == langPHP && bytes.Contains(text, []byte("<<<")),
-		find: commentMarks[lang], marks: make([]cursor, len(commentMarks[lang]))}
-}
-
-// strip is the line of the text that starts at offset at, without what a
-// comment covers.
-func (c *blockComments) strip(raw string, at int) string {
-	if !c.open {
-		t := strings.TrimLeft(raw, " \t")
-		if c.off || !strings.HasPrefix(t, "/*") || continued(c.text, at) {
-			return raw
-		}
-		from := at + len(raw) - len(t) + 2
-		end := c.closes.next(c.text, from, []byte("*/"))
-		if end < 0 {
-			return raw // nothing closes it: an opener in a string, or a text cut short
-		}
-		for i, m := range c.find {
-			if p := c.marks[i].next(c.text, from, m); p >= 0 && p < end {
-				return raw
-			}
-		}
-		raw = t[2:]
-	}
-	i := strings.Index(raw, "*/")
-	c.open = i < 0
-	if c.open {
-		return ""
-	}
-	return raw[i+2:]
-}
-
-// continued reports whether the line before offset at ends with a backslash
-// that is not escaped, which goes on with a string.
-func continued(text []byte, at int) bool {
-	if at == 0 {
-		return false
-	}
-	prev := bytes.TrimRight(text[:at-1], "\r")
-	n := len(prev) - len(bytes.TrimRight(prev, `\`))
-	return n%2 == 1
 }
 
 // cursor is the next place of a mark at or after an offset, for offsets that
@@ -655,7 +598,8 @@ func joinsNext(rest []byte, lang flowLang) bool {
 }
 
 // scanLine drops the comment of a line, counts the brackets that it opens and
-// does not close, and tells whether the line goes on after it.
+// does not close, and tells whether the line goes on after it. A line of
+// JavaScript or PHP has no comment left: the tokenizer took it out.
 func scanLine(l string, lang flowLang) (clean string, delta int, cont bool) {
 	var q byte
 	for i := 0; i < len(l); i++ {
@@ -674,8 +618,6 @@ func scanLine(l string, lang flowLang) (clean string, delta int, cont bool) {
 		case c == '\'' || c == '"' || c == '`':
 			q = c
 		case c == '#' && lang != langJS && lang != langPHP && (i == 0 || l[i-1] == ' ' || l[i-1] == '\t'):
-			return finishLine(l[:i], delta, lang)
-		case c == '/' && i+1 < len(l) && l[i+1] == '/' && (lang == langJS || lang == langPHP) && (i == 0 || l[i-1] != ':'):
 			return finishLine(l[:i], delta, lang)
 		case c == '(' || c == '[' || c == '{':
 			delta++
@@ -794,8 +736,22 @@ type flowDef struct {
 	params map[string]bool
 }
 
+// runFlow lists the places where a text runs what it fetched or decoded, in
+// any of its readings.
 func runFlow(text []byte, lang flowLang, first int) []flowHit {
-	return analyze(text, lang, first, 0, fromNothing).result()
+	sets := flowStatementSets(text, lang, first)
+	f := newFlow(lang, 0, fromNothing)
+	f.read(sets[0])
+	for _, stmts := range sets[1:] {
+		other := newFlow(lang, 0, fromNothing)
+		other.read(stmts)
+		for line, h := range other.hits {
+			if mine, ok := f.hits[line]; !ok || mine.from < h.from {
+				f.hits[line] = h
+			}
+		}
+	}
+	return f.result()
 }
 
 // result lists the places where a value is run, by line.
@@ -806,12 +762,6 @@ func (f *flow) result() []flowHit {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].line < out[j].line })
 	return out
-}
-
-func analyze(text []byte, lang flowLang, first, depth int, stdin taint) *flow {
-	f := newFlow(lang, depth, stdin)
-	f.read(flowStatements(text, lang, first))
-	return f
 }
 
 func newFlow(lang flowLang, depth int, stdin taint) *flow {

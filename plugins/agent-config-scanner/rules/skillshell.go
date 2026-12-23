@@ -1221,11 +1221,13 @@ func (f *flow) embeddedWith(program, script string, stdin taint) taint {
 		return fromNothing
 	}
 	var worst taint
-	inner := newFlow(lang, f.depth+1, stdin)
-	f.lendTo(inner)
-	inner.read(flowStatements([]byte(script), lang, 1))
-	for _, h := range inner.result() {
-		worst = max(worst, h.from)
+	for _, stmts := range flowStatementSets([]byte(script), lang, 1) {
+		inner := newFlow(lang, f.depth+1, stdin)
+		f.lendTo(inner)
+		inner.read(stmts)
+		for _, h := range inner.hits {
+			worst = max(worst, h.from)
+		}
 	}
 	return worst
 }

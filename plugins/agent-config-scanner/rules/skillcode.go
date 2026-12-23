@@ -319,7 +319,11 @@ func (f *flow) heldBy(raw, c string) taint {
 }
 
 // maskStrings blanks the inside of the strings of a statement, except what is
-// in braces: the parts of a template that are code.
+// in braces: the parts of a template that are code. A brace in a string hides
+// nothing after the string: a string in single or double quotes ends at the
+// next quote of its kind, also inside its braces and inside a string in them,
+// so that f('{', run(x), '}') is a call of run. Only a template in backticks
+// holds templates of its own in its braces.
 func maskStrings(s string) string {
 	if !strings.ContainsAny(s, "\"'`") {
 		return s
@@ -340,6 +344,8 @@ func maskStrings(s string) string {
 				i++
 			} else if c == inner {
 				inner = 0
+			} else if c == q && q != '`' {
+				q, inner, depth = 0, 0, 0 // a string in the braces of a string does not hold its quote: the string ends
 			} else {
 				b[i] = ' '
 			}
@@ -349,8 +355,8 @@ func maskStrings(s string) string {
 				i++
 				b[i] = ' '
 			}
-		case c == q && depth == 0:
-			q = 0
+		case c == q && (depth == 0 || q != '`'):
+			q, depth = 0, 0 // a quote of its own kind ends a string also after a brace: '{' is a string
 		case c == '{':
 			depth++
 		case c == '}' && depth > 0:
@@ -502,12 +508,13 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 	f.literals(s, expr, info)
 	for _, k := range info.sinks {
 		if a := callArgs(expr, masked, k.end); len(a) > 0 && isLiteral(strings.TrimSpace(a[0])) && (shellSinks[k.canon] || k.kind == runsCommand) && len(f.paths) > 0 {
-			f.shell(flowStmt{text: unquote(a[0]), line: s.line, indent: s.indent}, langSh) // a command that names a file
+			f.shell(flowStmt{text: scriptOf(a[0]), line: s.line, indent: s.indent}, langSh) // a command that names a file
 		}
 		if a := callArgs(expr, masked, k.end); len(a) > 0 && bareName.MatchString(strings.TrimSpace(a[0])) {
 			for _, sc := range f.scopes() { // a command that is kept in a name, and run
-				if lit, ok := f.lits[sc+strings.TrimSpace(a[0])]; ok && (strings.Contains(lit, " ") || len(f.paths) > 0) {
-					f.shell(flowStmt{text: lit, line: s.line, indent: s.indent}, langSh)
+				// the name is kept without the $ that PHP and Perl write before it
+				if lit, ok := f.lits[sc+strings.TrimPrefix(strings.TrimSpace(a[0]), "$")]; ok && (strings.Contains(lit, " ") || len(f.paths) > 0) {
+					f.shell(flowStmt{text: shellLines(lit), line: s.line, indent: s.indent}, langSh)
 					break
 				}
 			}
@@ -1302,9 +1309,21 @@ func (f *flow) literals(s flowStmt, raw string, info exprInfo) {
 	}
 	for _, l := range flowLiteral.FindAllString(raw, -1) {
 		if len(l) > 8 && (shellWord.MatchString(l) || (len(f.paths) > 0 && strings.Contains(unquote(l), " "))) {
-			f.shell(flowStmt{text: unquote(l), line: s.line, indent: s.indent}, langSh)
+			f.shell(flowStmt{text: scriptOf(l), line: s.line, indent: s.indent}, langSh)
 		}
 	}
+}
+
+// scriptOf is the text of a string that a shell is given: the string without
+// its quotes, and a line end where it writes \n, which ends a command as a
+// line end of a script does.
+func scriptOf(lit string) string { return shellLines(unquote(lit)) }
+
+func shellLines(text string) string {
+	if !strings.Contains(text, `\n`) {
+		return text
+	}
+	return strings.ReplaceAll(strings.ReplaceAll(text, `\r\n`, "\n"), `\n`, "\n")
 }
 
 // executableMode is a mode of a file with a bit that lets it run.
