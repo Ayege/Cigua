@@ -702,6 +702,7 @@ type flow struct {
 	feeds    map[string]bool      // names that hold an interpreter that reads its script on its input
 	defs     []*flowDef           // the functions that a statement is in, the innermost last
 	defSeq   int                  // how many functions this round has read, for the id of the next
+	tableRow bool                 // the statement of shell that is read starts with a pipe, as a row of a table does
 	hits     map[int]flowHit
 	changed  bool
 	inShell  bool

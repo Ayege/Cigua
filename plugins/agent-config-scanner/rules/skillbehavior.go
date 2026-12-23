@@ -196,8 +196,8 @@ func (s pipedSource) find(text []byte) [][]int {
 		from := stageStart(text, t.pipe)
 		stage := string(text[from:t.pipe])
 		if !s.in.MatchString(plainShell(stage, langSh)) {
-			cmd, _ := shellCommand(stage, langSh)
-			if !s.unnamed || !unresolved(cmd) || !urlInText.MatchString(stage) {
+			cmd, args := shellCommand(stage, langSh)
+			if !s.unnamed || !unresolved(cmd) || !urlInText.MatchString(strings.Join(args, " ")) {
 				return true
 			}
 		}

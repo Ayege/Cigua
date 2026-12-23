@@ -61,13 +61,16 @@ func commandName(word string, lang flowLang) (name string, sure bool) {
 			break
 		}
 	}
+	if strings.Contains(w, "://") || oneWordSpan(w) {
+		return w, true // an address is no program, and one word in backquotes is a name in a document
+	}
 	name = w
 	if lang == langPS || windowsPath(w) {
 		name = winBase(w)
 	} else if at := lastSlash(w); at >= 0 && at+1 < len(w) {
 		name = w[at+1:]
 	}
-	if name == "" || unresolved(name) {
+	if name == "" || unresolved(name) || (name != w && (strings.ContainsAny(name, "*?") || globSet.MatchString(name))) {
 		return strings.Trim(raw, "\"'"), false
 	}
 	if l := strings.ToLower(name); l != name && (wrapperWord[l] || foldedCommands[l]) {
@@ -79,8 +82,21 @@ func commandName(word string, lang flowLang) (name string, sure bool) {
 // unresolved reports whether a command, as commandName returns it, is a word
 // whose program the text does not say.
 func unresolved(cmd string) bool {
-	return strings.ContainsAny(cmd, "$\x60*") || (len(cmd) > 1 && strings.Contains(cmd, "?") && cmd[1] != '{') || globSet.MatchString(cmd) ||
-		(len(cmd) > 2 && cmd[0] == '%' && cmd[len(cmd)-1] == '%')
+	if oneWordSpan(cmd) {
+		return false
+	}
+	if strings.ContainsAny(cmd, "$\x60") || (len(cmd) > 2 && cmd[0] == '%' && cmd[len(cmd)-1] == '%') {
+		return true
+	}
+	// a glob names a program only with its directory: /bin/b?sh. Without one it is matched against the files of the
+	// working directory, and **bold** in a document is none
+	return strings.Contains(cmd, "/") && !strings.Contains(cmd, "://") && (strings.ContainsAny(cmd, "*?") || globSet.MatchString(cmd))
+}
+
+// oneWordSpan reports whether a word is one word in backquotes with no variable in it: a name in a document. In a
+// shell it would be a command with no arguments whose output is run, which no script writes to name a program.
+func oneWordSpan(w string) bool {
+	return len(w) > 2 && w[0] == '\x60' && w[len(w)-1] == '\x60' && !strings.ContainsAny(w[1:len(w)-1], " \t$\x60")
 }
 
 // globSet is the part of a glob that names a set of bytes: /bin/[b]ash. The words [ and [[ are commands.

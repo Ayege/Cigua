@@ -338,10 +338,13 @@ func (f *flow) shellPath(word string) string {
 
 // shell reads a statement of shell or PowerShell.
 func (f *flow) shell(s flowStmt, lang flowLang) {
-	defer func(was bool) { f.inShell = was }(f.inShell)
+	defer func(was, row bool) { f.inShell, f.tableRow = was, row }(f.inShell, f.tableRow)
 	f.inShell = true
 	f.function(s)
 	text := s.text
+	// no command of a shell starts with a pipe: the statement is a row of a table, whose cells are no pipe targets
+	// unless they name a shell
+	f.tableRow = strings.HasPrefix(strings.TrimSpace(text), "|")
 	if lang == langPS {
 		text = psNormalize(text)
 		f.noteSplat(text)
@@ -498,7 +501,7 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 		if lang == langPS && strings.HasPrefix(cmd, "(") {
 			cmd = "iex" // & (gcm i*x), & ('ie'+'x'): a command that is made where it is called may be Invoke-Expression
 		}
-		if kind == fromNothing && !installerURL(seg.text) && (downloaders[cmd] || (lang != langPS && unresolved(cmd) && urlInText.MatchString(seg.text))) {
+		if kind == fromNothing && !installerURL(seg.text) && (downloaders[cmd] || (lang != langPS && unresolved(cmd) && urlInText.MatchString(strings.Join(args, " ")))) {
 			kind = fromNetwork // a downloader by another name, or a program that the text does not name and that is given an address
 		}
 		if m := shellAssign.FindStringSubmatch(seg.text); m != nil {
@@ -1146,7 +1149,7 @@ func (f *flow) cmdStart(args []string) taint {
 // piped into it, and the rules of skilluse.go do not already judge it: the
 // pipeline names only known installers, or pipes into a shell what they judge.
 func (f *flow) readsStdin(cmd string, args []string, installer, judged bool) bool {
-	if f.lang != langPS {
+	if f.lang != langPS && !f.tableRow {
 		cmd = pipeProgram(cmd) // PowerShell pipes into a command, and $_.Name after a block is no program
 	}
 	if !stdinScript(cmd, args) || installer {
@@ -1242,6 +1245,8 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 		if len(args) > 0 {
 			return f.scriptTaint(args[0])
 		}
+		return fromNothing
+	case strings.HasPrefix(cmd, "`") && f.tableRow: // a cell of a table in backquotes is a code span, and nothing is run
 		return fromNothing
 	case strings.HasPrefix(cmd, "$(") || strings.HasPrefix(cmd, "`"): // the output of a command is run
 		return f.shellKind(shellRef.ReplaceAllString(cmd, "")) // what the command itself fetches or decodes
