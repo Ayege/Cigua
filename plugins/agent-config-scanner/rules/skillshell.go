@@ -251,12 +251,16 @@ func shellFields(s string, lang flowLang) []string {
 }
 
 // shellKind says what a text of shell holds: a download, a decoded value,
-// or a name that holds one. The installer of a known tool is no download.
+// or a name that holds one. A download of the installers of known tools
+// alone (knownFetch) is told apart, for the statement that runs it.
 func (f *flow) shellKind(text string) taint {
 	var worst taint
 	plain := plainShell(text, f.lang) // /usr/bin/curl, c\url and cu''rl are curl
-	if (shellSource.MatchString(text) || (plain != text && shellSource.MatchString(plain))) && !installerURL(text) {
+	if shellSource.MatchString(text) || (plain != text && shellSource.MatchString(plain)) {
 		worst = fromNetwork
+		if knownFetch(text, f.lang) {
+			worst = fromInstaller
+		}
 	} else if shellDecoder.MatchString(text) || (plain != text && shellDecoder.MatchString(plain)) {
 		worst = fromDecode
 	}
@@ -264,26 +268,6 @@ func (f *flow) shellKind(text string) taint {
 		worst = max(worst, f.vars[m[1]])
 	}
 	return worst
-}
-
-// installerURL reports whether every address in a text is the installer of a
-// known tool.
-func installerURL(text string) bool {
-	n, unknown := installerCount(text)
-	return n > 0 && !unknown
-}
-
-// installerCount counts the addresses of a text and tells whether one of them
-// is not the installer of a known tool.
-func installerCount(text string) (n int, unknown bool) {
-	for _, u := range urlInText.FindAllString(text, -1) {
-		n++
-		u = strings.TrimRight(strings.TrimPrefix(strings.TrimPrefix(u, "https://"), "http://"), "/")
-		if !knownInstallers[u] && !nvmInstaller.MatchString(u) && !nodesourceInstaller.MatchString(u) && !knownInstallers[strings.TrimSuffix(u, ".ps1")+".sh"] {
-			unknown = true
-		}
-	}
-	return n, unknown
 }
 
 // releaseURLs reports whether every address in a text is a file of a release
@@ -485,8 +469,7 @@ func subshell(text string) (string, bool) {
 
 func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 	var upstream taint
-	var addresses int // what the stages so far name: how many addresses, and whether one is no known installer
-	var unknown, judged bool
+	var judged bool
 	for k, seg := range segs {
 		whole := seg.text
 		body, each, eachRest, opened := unblock(whole, lang)
@@ -510,7 +493,7 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 		if lang == langPS && strings.HasPrefix(cmd, "(") {
 			cmd = "iex" // & (gcm i*x), & ('ie'+'x'): a command that is made where it is called may be Invoke-Expression
 		}
-		if kind == fromNothing && !installerURL(seg.text) && (downloaders[cmd] || (lang != langPS && unresolved(cmd) && urlInText.MatchString(strings.Join(args, " ")))) {
+		if kind == fromNothing && (downloaders[cmd] || (lang != langPS && unresolved(cmd) && urlInText.MatchString(strings.Join(args, " ")))) {
 			kind = fromNetwork // a downloader by another name, or a program that the text does not name and that is given an address
 		}
 		if lang == langSh {
@@ -538,8 +521,6 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 			f.copyPath(m[1], m[2])
 		}
 		f.loopVar(whole, lang)
-		n, u := installerCount(seg.text)
-		addresses, unknown = addresses+n, unknown || u
 		judged = judged || pipesToInterpreter(seg.text) || (k > 0 && pipesToInterpreter(segs[k-1].text+" | "+seg.text))
 		if inner, ok := subshell(seg.text); ok && f.inner < maxNested {
 			was, open := f.piped, f.pipedOpen
@@ -569,7 +550,7 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 			}
 		}
 		if k > 0 && !opened && upstream > fromNothing {
-			if f.readsStdin(cmd, args, addresses > 0 && !unknown, judged) || f.readsStdinScript(cmd, args, upstream) {
+			if f.readsStdin(cmd, args, judged) || f.readsStdinScript(cmd, args, upstream) {
 				f.hit(s, upstream)
 			}
 		}
@@ -578,7 +559,12 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 		} else if t > fromNothing {
 			f.hit(s, t)
 		}
-		f.savesShell(cmd, args, seg.text, max(kind, upstream), lang)
+		saved := max(kind, upstream)
+		if len(args) > 0 && f.readsFileCmd(cmd) {
+			saved = max(saved, f.filesTaint(args)) // cat f > g, sed s/a/b/ f > g: the new file holds what the old one does
+		}
+		f.savesShell(cmd, args, seg.text, saved, lang)
+		f.copies(cmd, args)
 		if lang == langPS && kind > fromNothing && scriptBlock.MatchString(seg.text) {
 			f.hit(s, kind)
 		}
@@ -711,6 +697,43 @@ func (f *flow) group(s flowStmt, whole, cmd string, args []string, reads bool) (
 
 // copiers are the commands that give a program another name.
 var copiers = map[string]bool{"cp": true, "ln": true, "mv": true, "install": true}
+
+// copies gives the file that a command copies, moves or links another to what that other holds: cp f g, mv f g,
+// ln -s f g, install -m 755 f g, rsync f g and dd if=f of=g. A folder as the target keeps the name of the file,
+// which is the name that shellPath knows it by already.
+func (f *flow) copies(cmd string, args []string) {
+	if !copiers[cmd] && cmd != "rsync" && cmd != "dd" {
+		return
+	}
+	var files []string
+	var from, to string
+	for i := 0; i < len(args); i++ {
+		a := strings.Trim(args[i], "\"'")
+		switch {
+		case cmd == "dd":
+			if v, ok := strings.CutPrefix(a, "if="); ok {
+				from = v
+			} else if v, ok := strings.CutPrefix(a, "of="); ok {
+				to = v
+			}
+		case strings.HasPrefix(a, "-"):
+			if cmd == "install" && len(a) == 2 && strings.ContainsRune("mogtS", rune(a[1])) {
+				i++ // the option takes the next word
+			}
+		default:
+			files = append(files, a)
+		}
+	}
+	if cmd == "dd" {
+		if from != "" && to != "" {
+			f.taintPath(f.shellPath(to), f.pathTaint(from))
+		}
+		return
+	}
+	if n := len(files); n >= 2 {
+		f.taintPath(f.shellPath(files[n-1]), f.filesTaint(files[:n-1]))
+	}
+}
 
 // noteNamed notes the name that a command gives to a shell or to a
 // downloader: cp /bin/sh /tmp/x, ln -s "$(which curl)" dl, alias get='curl
@@ -1121,13 +1144,32 @@ func stdinScript(cmd string, args []string) bool {
 		switch a {
 		case "-", "--", "-s", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0":
 			return true
-		case "-u", "-x", "-E", "-l", "-i", "-q", "-w", "-B", "-I", "-O", "-S", "-T", "-NoProfile", "-NonInteractive", "-nologo", "-NoLogo", "Bypass", "Unrestricted", "-ExecutionPolicy", "-noprofile":
+		case "-u", "-x", "-l", "-i", "-q", "-w", "-B", "-I", "-O", "-S", "-T", "-NoProfile", "-NonInteractive", "-nologo", "-NoLogo", "Bypass", "Unrestricted", "-ExecutionPolicy", "-noprofile":
 			continue
 		}
-		return false
+		prog := strings.ToLower(winBase(cmd))
+		if (a == "-E" && !strings.HasPrefix(prog, "perl")) || (a == "run" && (prog == "deno" || prog == "bun")) {
+			continue // python3 -E leaves the environment out, and deno run - reads its input
+		}
+		// An option that is no script of its own leaves the program reading its input: python3 -W ignore, -X utf8
+		// and -bb, node --input-type=module, bash --rcfile FILE -i. The options of valueOption take the next word.
+		low := strings.ToLower(a)
+		if !strings.HasPrefix(a, "-") || scriptFlag[low] || isShortScript(a) || ownScript.MatchString(a) || (a == "-r" && strings.HasPrefix(prog, "php")) {
+			return false
+		}
+		if valueOption[a] {
+			i++
+		}
 	}
 	return true
 }
+
+// ownScript are the options of an interpreter that name what it runs in place of its input: a module, a file, a
+// script. valueOption are the options that take the next word and leave the interpreter reading its input.
+var (
+	ownScript   = regexp.MustCompile(`(?i)^(?:-m|-f|-file|-p|--print|--check|-h|--help|--version|-v|-V|-E|--run|--test|--script|run|eval|x)$`)
+	valueOption = map[string]bool{"-W": true, "-X": true, "--rcfile": true, "--init-file": true, "--require": true, "--import": true, "--loader": true, "-r": true}
+)
 
 // psFlag reports whether a word is a parameter of PowerShell by its name, or
 // by a prefix of it that is at least min letters long with the dash.
@@ -1342,13 +1384,10 @@ func (f *flow) cmdStart(args []string) taint {
 // readsStdin reports whether the last command of a pipeline runs what is
 // piped into it, and the rules of skilluse.go do not already judge it: the
 // pipeline names only known installers, or pipes into a shell what they judge.
-func (f *flow) readsStdin(cmd string, args []string, installer, judged bool) bool {
+func (f *flow) readsStdin(cmd string, args []string, judged bool) bool {
 	named := cmd
 	if f.lang != langPS && !f.tableRow {
 		cmd = pipeProgram(cmd) // PowerShell pipes into a command, and $_.Name after a block is no program
-	}
-	if installer {
-		return false
 	}
 	if !stdinScript(cmd, args) {
 		return f.lang != langPS && !f.tableRow && runsInput(named, args, f.lang)
@@ -1719,6 +1758,7 @@ func (f *flow) lendTo(inner *flow) {
 	for k, program := range f.named {
 		inner.named[k] = program
 	}
+	inner.envLent = f.envSet
 }
 
 // scriptTaint is pathTaint for a file that a shell or an interpreter reads as

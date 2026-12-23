@@ -37,6 +37,10 @@ type taint uint8
 
 const (
 	fromNothing taint = iota
+	// fromInstaller is the installer of a known tool, fetched with options that change nothing about where it
+	// comes from. Where it is run and nothing else (flow.installerHit) the run is medium, and anywhere else it
+	// is a download as any other.
+	fromInstaller
 	fromRelease
 	fromDecode
 	fromNetwork
@@ -51,6 +55,7 @@ type flowHit struct {
 	// statement is the whole statement that the hit is in, which evidence is the start of
 	statement string
 	shell     bool // in shell, where a download that is run is how a tool is installed
+	settings  bool // a statement before it leaves a setting that an installer is refused after
 	made      bool // the file is made executable, and not run here
 	built     bool // the value is a part of a shell command that is run
 }
@@ -109,7 +114,7 @@ func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWo
 	var c collector
 	for i, h := range hits {
 		from := "decodes from an encoded string"
-		if h.from == fromNetwork || h.from == fromRelease {
+		if h.from == fromNetwork || h.from == fromRelease || h.from == fromInstaller {
 			from = "downloads from the network"
 		}
 		msg := what + " runs what it " + from
@@ -117,6 +122,12 @@ func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWo
 		// A file that is only made executable is not run by the text.
 		sev := sevHigh
 		switch {
+		case h.from == fromInstaller && h.made:
+			continue // the installer of a known tool that is saved and not run
+		case h.from == fromInstaller && !h.built:
+			// The same installers that the rule of a pipe into a shell knows, run in another form.
+			msg = what + " runs the official installer of a known tool"
+			sev = sevMedium
 		case h.built:
 			// A value in a command is an injection, and not the run of the value.
 			msg = what + " runs a shell command built from what it " + from
@@ -128,10 +139,10 @@ func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWo
 			sev = sevMedium
 		case r != script && h.shell && h.from == fromRelease:
 			sev = sevMedium
-		case about != nil && (h.from == fromNetwork || h.from == fromRelease) && about.installs(h.statement):
+		case about != nil && !h.settings && (h.from == fromNetwork || h.from == fromRelease) && about.installs(h.statement):
 			// The installer of the tool the skill is named for is shown, not hidden.
 			sev = sevMedium
-		case about != nil && h.from == fromNetwork && !h.shell && about.fetchesOwn(h.statement):
+		case about != nil && !h.settings && h.from == fromNetwork && !h.shell && about.fetchesOwn(h.statement):
 			// The same installer, fetched by a call of Python or JavaScript.
 			sev = sevMedium
 		case about != nil && h.from == fromNetwork && h.shell && i < len(blocks) && about.installsBlock(string(blocks[i])):
@@ -334,14 +345,14 @@ func fenceLangs(tag string) []flowLang {
 // A text of JavaScript or PHP is read as the tokenizer of skilllex.go writes it,
 // in its first reading.
 func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
-	return statementsOf(flowReadings(text, lang, jsxMaybe)[0], lang, first)
+	return statementsOf(flowReadings(text, lang)[0], lang, first)
 }
 
 // flowStatementSets are the statements of each reading of a text: one, or more
 // where JavaScript or PHP allows the text to be read in another way.
 func flowStatementSets(text []byte, lang flowLang, first int, mode jsxMode) [][]flowStmt {
 	var out [][]flowStmt
-	for _, reading := range flowReadings(text, lang, mode) {
+	for _, reading := range flowReadingsOf(text, lang, mode) {
 		out = append(out, statementsOf(reading, lang, first))
 	}
 	return out
@@ -735,6 +746,15 @@ type flow struct {
 	// readsFile and readsFrom are, for the statement being read, whether it opens or reads a file and what a file that it names holds.
 	readsFile bool
 	readsFrom taint
+	// What the pass of a known installer needs to know of the statements before the one that runs it: envSet
+	// says that one of them leaves a setting that an installer is refused after, and envLent that the text this
+	// one is read inside does. seq counts the statements of a round, instAt is the statement that gave a file or
+	// a name the installer in this round, and lastDirty the last statement that is no part of the run of an
+	// installer (installerText), which may have changed the file. stmtLang is the language of the statement.
+	envSet, envLent bool
+	seq, lastDirty  int
+	instAt          map[string]int
+	stmtLang        flowLang
 }
 
 // maxNested is how many scripts inside scripts of a command line are read.
@@ -799,14 +819,23 @@ func (f *flow) read(stmts []flowStmt) {
 	for round := 0; round < flowRounds; round++ {
 		f.changed, f.defs, f.defSeq = false, nil, 0
 		f.piped, f.pipedOpen, f.blocks = fromNothing, 0, f.blocks[:0]
+		f.envSet, f.seq, f.lastDirty, f.instAt = f.envLent, 0, -1, map[string]int{}
 		for _, s := range stmts {
 			l := lang
 			if s.lang != langNone {
 				l = s.lang
 			}
 			f.inShell = l == langSh || l == langPS
+			f.seq++
+			f.stmtLang = l
+			f.envSet = f.envSet || f.setsEnv(s.text, l)
 			if f.inShell {
 				f.shell(s, l)
+				if len(f.instAt) > 0 {
+					if _, ok := installerText(s.text, l, knownAddress, 0); !ok {
+						f.lastDirty = f.seq
+					}
+				}
 			} else {
 				f.code(s, l)
 			}
@@ -829,9 +858,70 @@ func (f *flow) hit(s flowStmt, from taint) { f.hitAs(s, from, false) }
 // hitAs notes a place where a value is run, or where the file that holds it is
 // made executable.
 func (f *flow) hitAs(s flowStmt, from taint, made bool) {
-	if h, ok := f.hits[s.line]; !ok || h.from < from || (h.made && !made) {
-		f.hits[s.line] = flowHit{line: s.line, from: from, evidence: clip(s.text), statement: s.text, shell: f.inShell, made: made}
+	if from == fromInstaller && !f.installerHit(s) {
+		from = fromNetwork
 	}
+	if h, ok := f.hits[s.line]; !ok || h.from < from || (h.made && !made) {
+		f.hits[s.line] = flowHit{line: s.line, from: from, evidence: clip(s.text), statement: s.text, shell: f.inShell, made: made, settings: f.envSet}
+	}
+}
+
+// setsEnv reports whether a statement leaves a setting of the environment
+// that an installer is refused after.
+func (f *flow) setsEnv(text string, lang flowLang) bool {
+	switch lang {
+	case langSh:
+		return settingsRefused(text)
+	case langPS:
+		return psEnvSet.MatchString(text)
+	}
+	return codeEnvSet.MatchString(text)
+}
+
+// installerHit reports whether the statement that runs the installer of a
+// known tool is the run of that installer and nothing else, which is what
+// keeps the run medium. No statement before it leaves a setting that an
+// installer is refused after. A statement of shell passes installerText; when
+// it holds the download itself that is all, and when it runs a file or a
+// name that an earlier statement filled, every statement since then passes
+// installerText too, so that nothing has changed the file. A statement of
+// another language holds the addresses of known installers alone and sets
+// nothing of the environment of what it starts.
+func (f *flow) installerHit(s flowStmt) bool {
+	if f.envSet || redirectsCurl.MatchString(s.text) || redirects.MatchString(s.text) {
+		return false
+	}
+	if !f.inShell {
+		return knownFetch(s.text, langPS) && !codeRedirects.MatchString(s.text)
+	}
+	n, ok := installerText(s.text, f.stmtLang, knownAddress, 0)
+	if !ok || n > 0 || f.stmtLang == langPS {
+		return ok && n > 0 && (f.stmtLang == langPS || n == len(fetchWord.FindAllStringIndex(s.text, -1)))
+	}
+	held := false
+	for _, w := range shellFields(s.text, langSh) {
+		keys := []string{f.shellPath(w)}
+		for _, m := range shellRef.FindAllStringSubmatch(w, -1) {
+			keys = append(keys, "$"+m[1])
+		}
+		for _, key := range keys {
+			for _, sc := range f.scopes() {
+				k := key
+				if rest, ok := strings.CutPrefix(key, "id:"); ok {
+					k = "id:" + sc + rest
+				} else if rest, ok := strings.CutPrefix(key, "$"); ok {
+					k = "$" + sc + rest
+				}
+				if at, ok := f.instAt[k]; ok {
+					if f.lastDirty >= at {
+						return false
+					}
+					held = true
+				}
+			}
+		}
+	}
+	return held
 }
 
 // A name that a function sets is its own; one that is set outside any function is seen by all.
@@ -870,6 +960,7 @@ func (f *flow) isParam(name string) bool {
 }
 
 func (f *flow) taintVar(name string, t taint) {
+	f.noteInstaller("$"+f.key(name), t)
 	if k := f.key(name); t > fromNothing && (t < fromParam || f.probe) && f.vars[k] < t {
 		f.vars[k] = t
 		f.changed = true
@@ -888,6 +979,14 @@ func (f *flow) pathIs(key string) taint {
 	return f.paths[key]
 }
 
+// noteInstaller notes the statement of this round that first gives a file or
+// a name the installer of a known tool.
+func (f *flow) noteInstaller(key string, t taint) {
+	if _, ok := f.instAt[key]; t == fromInstaller && !ok && key != "" && f.instAt != nil {
+		f.instAt[key] = f.seq
+	}
+}
+
 func (f *flow) taintPath(key string, t taint) {
 	if rest, ok := strings.CutPrefix(key, "id:"); ok {
 		for _, sc := range f.scopes() { // a name that holds a string also names the file of that string
@@ -898,6 +997,7 @@ func (f *flow) taintPath(key string, t taint) {
 		}
 		key = "id:" + f.key(rest)
 	}
+	f.noteInstaller(key, t)
 	if key != "" && t > fromNothing && t < fromParam && f.paths[key] < t {
 		f.paths[key] = t
 		f.changed = true

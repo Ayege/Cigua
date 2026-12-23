@@ -69,7 +69,7 @@ func TestTokenizerIsLinear(t *testing.T) {
 				best := time.Duration(1 << 62)
 				for i := 0; i < 3; i++ {
 					start := time.Now()
-					flowReadings(text, shape.lang, jsxMaybe)
+					flowReadings(text, shape.lang)
 					best = min(best, time.Since(start))
 				}
 				return best

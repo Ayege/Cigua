@@ -54,6 +54,12 @@ type usage struct {
 	tagDone    bool
 	redirDone  bool
 	about      *toolWords // the words of the name and the description of the skill, for SKILL.md
+	// settings are the places of the lines that leave a setting which an installer is refused after, and fences
+	// those of the lines that open or close a code block.
+	settings, fences []int
+	setDone          bool
+	curlDone         bool
+	curlElsewhere    bool // curl or the shell is pointed elsewhere
 }
 
 func (u *usage) judge(message string, loc []int) (severity, note string) {
@@ -372,12 +378,12 @@ var (
 var knownInstallers = map[string]bool{
 	"aka.ms/install-azd.sh": true, "artifacts.nebius.cloud/cli/install.sh": true, "astral.sh/ruff/install.sh": true, "astral.sh/uv/install.sh": true,
 	"bun.com/install": true, "bun.sh/install": true, "claude.ai/install.sh": true, "cli.doppler.com/install.sh": true, "cli.sentry.dev/install": true,
-	"cli.stripe.com/install.sh": true, "clickhouse.com/cli": true, "code-server.dev/install.sh": true, "cursor.com/install": true,
+	"cli.stripe.com/install.sh": true, "clickhouse.com/cli": true, "code-server.dev/install.sh": true, "community.chocolatey.org/install.ps1": true, "cursor.com/install": true,
 	"deno.land/install.sh": true, "dl.dagger.io/dagger/install.sh": true, "dl.google.com/android/cli/latest/darwin_arm64/install.sh": true,
 	"dl.google.com/android/cli/latest/darwin_x86_64/install.sh": true, "dl.google.com/android/cli/latest/linux_arm64/install.sh": true,
 	"dl.google.com/android/cli/latest/linux_x86_64/install.sh": true, "downloads.slack-edge.com/slack-cli/install.sh": true,
 	"fluxcd.io/install.sh": true, "fly.io/install.sh": true, "fnm.vercel.app/install": true, "foundry.paradigm.xyz": true, "get.docker.com": true,
-	"get.k3s.io": true, "get.pnpm.io/install.sh": true, "get.pulumi.com": true, "get.sdkman.io": true, "get.volta.sh": true,
+	"get.k3s.io": true, "get.pnpm.io/install.sh": true, "get.pulumi.com": true, "get.scoop.sh": true, "get.sdkman.io": true, "get.volta.sh": true,
 	"hf.co/cli/install.sh": true, "huggingface.co/cli/install.sh": true, "install.astronomer.io": true, "install.determinate.systems/nix": true,
 	"install.duckdb.org": true, "install.julialang.org": true, "just.systems/install.sh": true, "mcp.apollo.dev/download/nix/latest": true,
 	"mise.jdx.dev/install.sh": true, "mise.run": true, "nixos.org/nix/install": true, "ollama.com/install.sh": true, "opencode.ai/install": true,
@@ -395,10 +401,7 @@ var (
 	// installCommand is a download of one address with options that change
 	// nothing about where it comes from, piped into a shell.
 	installCommand = regexp.MustCompile(`^(?:curl|wget)(?:\s+(?:-[fsSLqO]+-?|-|--proto\s+'=https'|--tlsv1\.[23]|--fail|--silent|--show-error|--location))*\s+["']?https://([^\s"'|]+?)/?["']?(?:\s+-[fsSL]+)*\s*\\?\|\s*(?:sudo\s+)?(?:ba|z)?sh$`)
-	// plainOptions is what may follow the shell: options that name no address,
-	// or the text around the command.
-	plainOptions = regexp.MustCompile(`^(?:[\x60"')&;,|#.:*\]]|\s+(?:[A-Za-z(&|;#]|[\x60"']?\s)|\s*$|(?:\s+-s)?(?:\s+--?)?(?:\s+(?:-y|--yes|--force|--quiet|--no-[\w-]+|--skip-[\w-]+|-b\s+[\w./$~{}"-]+))*\s*(?:$|[\x60"')&;,|#]|\\n))`)
-	namedHost    = regexp.MustCompile(`(?i)^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/|$)`)
+	namedHost      = regexp.MustCompile(`(?i)^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/|$)`)
 	// nothingToRun names the habit, as in "curl | sh", and no address.
 	// justHabit has no option either.
 	justHabit    = regexp.MustCompile(`^(?:curl|wget)\s+\\?\|\s*(?:sudo\s+)?(?:ba|z)?sh$`)
@@ -408,7 +411,7 @@ var (
 	scriptReads = regexp.MustCompile(`^\s+["']?[\w./-]*\w\.(?:sh|bash)\b`)
 	// redirects are the ways to point an installer at another address from
 	// outside its command, wherever the text has them.
-	redirectsCurl = regexp.MustCompile(`(?i)\b(?:https?|all)_proxy\b|\.(?:curl|wget)rc\b|\bCURL_HOME\b|\b(?:curl|wget)\s*\(\)|\bfunction\s+(?:curl|wget|sh|bash)\b|\balias\s+(?:curl|wget|sh|bash)\b|/etc/hosts\b` +
+	redirectsCurl = regexp.MustCompile(`(?i)\b(?:https?|all)_proxy\b|\.(?:curl|wget)rc\b|\bCURL_HOME\b|\b(?:curl|wget|sh|bash|zsh|dash|ksh|sudo|env)\s*\(\)|\bfunction\s+(?:curl|wget|sh|bash|zsh|dash|ksh|sudo|env)\b|\balias\s+(?:curl|wget|sh|bash|zsh|dash|ksh|sudo|env)\b|/etc/hosts\b` +
 		`|\bPATH=["']?(?:\.|\$PWD|\$\{PWD\}|\$\(pwd\))`)
 	redirects = regexp.MustCompile(`(?i:insteadOf|npm_config_registry)|\bBASE_URL\s*=|\b\w*REPOURL\b|\b(?:INSTALL_)?K3S_\w+` +
 		`|\b\w*(?:INSTALL|DOWNLOAD|MIRROR|RELEASE|GITHUB)\w*(?:URL|URI|ROOT|SERVER|REMOTE|SOURCE|MIRROR|HOST|DOMAIN|REGISTRY|REPO)\w*` +
@@ -425,7 +428,7 @@ func (u *usage) installer(loc []int) (severity, note string) {
 		if nothingToRun.Match(cmd) && comment.Match(u.b[lineStart:loc[0]]) {
 			return notReported, ""
 		}
-	} else if !redirectsCurl.Match(u.b) {
+	} else if !u.redirectsCurl() {
 		named := func(from, to int) bool { return bytes.Contains(u.b[max(0, from):min(len(u.b), to)], []byte("://")) }
 		if justHabit.Match(cmd) && !named(lineStart, loc[1]+len(after)) {
 			return notReported, ""
@@ -437,41 +440,78 @@ func (u *usage) installer(loc []int) (severity, note string) {
 	if scriptReads.Match(after) && !bareAddress(cmd) {
 		return sevMedium, "gives a download to a script as its input"
 	}
-	m := installCommand.FindSubmatch(cmd)
-	// the shell behind a wrapper or after a setting (| sudo -E bash -, | INSTALL_DIR=/opt sh): the download is judged
-	// as it is before a plain shell, and the words from the pipe on must name no address and no host
-	wrapped := false
-	if at := bytes.LastIndexByte(cmd, '|'); m == nil && at > 0 {
-		plain := append(bytes.TrimRight(cmd[:at:at], " \t\r\n\\"), " | sh"...)
-		if m = installCommand.FindSubmatch(plain); m != nil {
-			wrapped = true
-			after = append(cmd[at+1:len(cmd):len(cmd)], after...)
+	if u.role != guide && u.redirects() {
+		return "", ""
+	}
+	// The command with the options that follow its shell is read by installerText, which the flow rules use too:
+	// the download takes options of the allow-list and addresses of the installer alone, the shell is one by its
+	// plain name that the download is piped straight into, behind sudo or env or after settings that
+	// allowedSetting accepts, and no line before it leaves a setting that it refuses.
+	if tail, ok := installerTail(after); ok && !u.settingBefore(loc[0]) {
+		line := string(cmd) + tail
+		// the settings and the wrappers that the download itself is started with: HOME=/tmp/x curl ..., sudo curl ...
+		if lead := leadWords.FindIndex(u.b[lineStart:loc[0]]); lead != nil {
+			if lead[0] == 0 && lineStart > 0 && u.b[lineStart-1] != '\n' {
+				return "", "" // more of them than is read
+			}
+			line = string(u.b[lineStart+lead[0]:loc[0]]) + line
 		}
-	}
-	if m == nil || (u.role != guide && u.redirects()) {
-		return "", "" // a guide may name any address, so one more way to name it changes nothing
-	}
-	official := knownInstallers[string(m[1])] || nvmInstaller.Match(m[1]) || nodesourceInstaller.Match(m[1])
-	if official && ((!wrapped && plainOptions.Match(after)) || (wrapped && namesNoHost(string(after)))) {
-		return sevMedium, "pipes the official installer of a known tool into a shell"
-	}
-	if wrapped {
-		if u.about.installs(string(cmd[:bytes.LastIndexByte(cmd, '|')+1]) + string(after)) {
+		if u.role != script {
+			line = strings.ReplaceAll(line, `\|`, "|") // the pipe in a cell of a table
+		}
+		if installerLine(line, knownAddress) {
+			return sevMedium, "pipes the official installer of a known tool into a shell"
+		}
+		if u.about.installs(line) {
 			return sevMedium, "pipes the installer of the tool the skill is named for into a shell"
 		}
-	} else if opts := plainOptions.Find(after); opts != nil && u.about.installs(string(cmd)+string(opts)) { // sh -s -- -b evil.example names a host
-		return sevMedium, "pipes the installer of the tool the skill is named for into a shell"
 	}
-	if u.role == guide && namedHost.Match(m[1]) && !bytes.Contains(after, []byte("://")) {
-		return sevMedium, "" // how a guide shows the way to install a tool
+	if u.role == guide {
+		m := installCommand.FindSubmatch(cmd)
+		if at := bytes.LastIndexByte(cmd, '|'); m == nil && at > 0 { // the shell behind a wrapper, or by its path
+			m = installCommand.FindSubmatch(append(bytes.TrimRight(cmd[:at:at], " \t\r\n\\"), " | sh"...))
+			after = append(cmd[at+1:len(cmd):len(cmd)], after...)
+		}
+		if m != nil && namedHost.Match(m[1]) && !bytes.Contains(after, []byte("://")) {
+			return sevMedium, "" // how a guide shows the way to install a tool, and it may name any address
+		}
 	}
 	return "", ""
 }
 
-// namesNoHost reports whether the words of a command name no address and no
-// host.
-func namesNoHost(text string) bool {
-	return !strings.Contains(text, "://") && !namesHostWord(text)
+// leadWords is the settings and the wrappers that end a text, which the command after them is started with.
+var leadWords = regexp.MustCompile(`(?:(?:[A-Za-z_]\w*\+?=(?:"[^"\n]*"|'[^'\n]*'|\S*)|sudo|env|-[A-Za-z]+)[ \t]+)+$`)
+
+// proseAfter is what follows the shell of a pipe when no word after it is
+// one of the shell: the end of the line, a sign that ends the command, or a
+// word of the sentence that the command stands in.
+var proseAfter = regexp.MustCompile(`^(?:[\x60"')&;,|#.:*\]]|\s+(?:[A-Za-z(&|;#]|[\x60"']?\s)|\s*$|\\n)`)
+
+// installerTail is the options that follow the shell of a pipe on its line,
+// up to the end of the command: " -s -- -y". It reports false for what is
+// neither an option nor the end of the command, such as a redirect of the
+// input of the shell.
+func installerTail(after []byte) (tail string, ok bool) {
+	if proseAfter.Match(after) {
+		return "", true
+	}
+	t := strings.TrimLeft(string(after), " \t")
+	if len(t) == len(after) || !strings.HasPrefix(t, "-") {
+		return "", false
+	}
+	if at := strings.IndexAny(t, "\x60;&|#)"); at >= 0 {
+		t = t[:at]
+	}
+	t = strings.TrimRight(t, " \t.,:*]")
+	if strings.HasSuffix(t, `\`) {
+		return "", false // the command goes on in the next line
+	}
+	for _, q := range []string{`"`, "'"} {
+		if strings.Count(t, q)%2 == 1 {
+			t = strings.TrimSuffix(t, q)
+		}
+	}
+	return " " + t, true
 }
 
 // namesHostWord reports whether a word of a command is the name of a host
@@ -518,9 +558,18 @@ var (
 // after the command.
 func (u *usage) redirects() bool {
 	if !u.redirDone {
-		u.redirDone, u.redirected = true, redirectsCurl.Match(u.b) || redirects.Match(u.b)
+		u.redirDone, u.redirected = true, u.redirectsCurl() || redirects.Match(u.b)
 	}
 	return u.redirected
+}
+
+// redirectsCurl reports whether the text points curl or the shell elsewhere. It is looked up once for the text,
+// and not for each pipe of it.
+func (u *usage) redirectsCurl() bool {
+	if !u.curlDone {
+		u.curlDone, u.curlElsewhere = true, redirectsCurl.Match(u.b)
+	}
+	return u.curlElsewhere
 }
 
 // The parts of exfiltration, for sendsSecret.
@@ -801,22 +850,19 @@ func (t *toolWords) names(text string) bool {
 	return true
 }
 
-// installs reports whether a statement of shell fetches only the tool's own
-// installer, which is what lowers its download-and-run to medium in SKILL.md,
-// on the pipe path and on the flow path alike. Every address it names with a
-// scheme passes names; every curl and wget in it, also inside $( ), <( ) and
-// backquotes, takes only options of the allow-list below and https addresses
-// of the tool's host, with no variable in them; no other word of the
-// statement is a host name without a scheme (a file name such as i.sh is
-// not); and the text names nothing that points an installer elsewhere. A
-// download the check cannot read, of another program or another language,
-// gets no pass.
-func (t *toolWords) installs(statement string) bool {
-	if t == nil || !t.names(statement) || redirectsCurl.MatchString(statement) || redirects.MatchString(statement) {
-		return false
-	}
-	read, ok := t.ownFetches(statement, 0)
-	return ok && read > 0 && read == len(fetchWord.FindAllStringIndex(statement, -1))
+// installs reports whether a text of shell is the run of the tool's own
+// installer and nothing else, which is what lowers its download-and-run to
+// medium in SKILL.md, on the pipe path and on the flow path alike. Every
+// address it names with a scheme passes names, and the text passes
+// installerLine for the addresses of the tool: every curl and wget in it, also
+// inside $( ), <( ) and backquotes, takes only options of fetchFlags and https
+// addresses of the tool's host, with no variable in them; the shell that runs
+// the download is one by its plain name with settings that allowedSetting
+// accepts; no other word is a host name; and the text names nothing that
+// points an installer elsewhere. A download the check cannot read, of another
+// program or another language, gets no pass.
+func (t *toolWords) installs(text string) bool {
+	return t != nil && t.names(text) && installerLine(text, t.ownURL)
 }
 
 // The calls of Python and JavaScript that fetch an address, for fetchesOwn:
@@ -860,61 +906,27 @@ func (t *toolWords) fetchesOwn(statement string) bool {
 	return true
 }
 
-// blockCommands are the commands that a block may have beside the downloads
-// of the tool's installer for installsBlock: they run or move what was
-// saved and fetch nothing themselves.
-var blockCommands = func() map[string]bool {
-	m := map[string]bool{}
-	for _, c := range strings.Fields("sh bash zsh chmod cd mkdir echo printf rm mv cp tar unzip gunzip set test [ [[ true export source . exit") {
-		m[c] = true
-	}
-	return m
-}()
-
 // installsBlock is installs for a whole code block, where the installer is
-// saved on one line and run on another: the block passes installs, and each
-// of its commands is a download that installs read, a command of
-// blockCommands, or the run of a file by its name. A block with any other
-// program (nc, scp, git, python3, an interpreter with -c) gets no pass,
-// because the check does not know what it fetches.
+// saved on one line and run on another: every command of the block is a
+// download of the tool's installer, a shell that runs it, the run of a file by
+// its name, or a command of quietCommands. A block with any other program (nc,
+// scp, git, python3, an interpreter with -c) gets no pass, because the check
+// does not know what it fetches, and neither does a block with a setting that
+// allowedSetting refuses.
 func (t *toolWords) installsBlock(block string) bool {
-	if !t.installs(block) {
-		return false
-	}
-	for _, line := range strings.Split(block, "\n") {
-		if at := strings.Index(line, "#"); at >= 0 && (at == 0 || line[at-1] == ' ' || line[at-1] == '\t') {
-			line = line[:at]
-		}
-		for _, seg := range shellSegments(line, langSh) {
-			cmd, args := shellCommand(seg.text, langSh)
-			low := strings.ToLower(cmd)
-			switch {
-			case cmd == "" || low == wordCurl || low == wordWget:
-			case blockCommands[cmd]:
-				for _, a := range args {
-					if scriptFlag[strings.ToLower(strings.Trim(a, "\"'"))] || isShortScript(strings.Trim(a, "\"'")) {
-						return false // sh -c "..." is a program of its own
-					}
-				}
-			case !unresolved(cmd) && (scriptName.MatchString(cmd) || strings.HasPrefix(strings.TrimSpace(seg.text), "./")):
-			default:
-				return false
-			}
-		}
-	}
-	return true
+	return t.installs(stripComments(block))
 }
 
-// ownFetches reads the commands of a text of shell for installs: how many
-// downloads it read, and whether each is the tool's and no other word is a
-// host.
-func (t *toolWords) ownFetches(text string, depth int) (read int, ok bool) {
+// fetchesOnly reads the commands of a text of shell: how many downloads by
+// curl and wget it read, and whether each takes only options of fetchFlags
+// and addresses that own accepts, and no other word is a host.
+func fetchesOnly(text string, own func(string) bool, depth int) (read int, ok bool) {
 	if depth > maxNested {
 		return 0, false
 	}
 	for _, seg := range shellSegments(text, langSh) {
 		if inner, sub := subshell(seg.text); sub {
-			n, good := t.ownFetches(inner, depth+1)
+			n, good := fetchesOnly(inner, own, depth+1)
 			if !good {
 				return 0, false
 			}
@@ -924,7 +936,7 @@ func (t *toolWords) ownFetches(text string, depth int) (read int, ok bool) {
 		cmd, args := shellCommand(seg.text, langSh)
 		for _, w := range shellFields(seg.text, langSh) {
 			for _, inner := range substitutions(w) {
-				n, good := t.ownFetches(inner, depth+1)
+				n, good := fetchesOnly(inner, own, depth+1)
 				if !good {
 					return 0, false
 				}
@@ -933,7 +945,7 @@ func (t *toolWords) ownFetches(text string, depth int) (read int, ok bool) {
 		}
 		switch strings.ToLower(path.Base(cmd)) {
 		case wordCurl, wordWget:
-			if !t.fetchArgs(strings.ToLower(path.Base(cmd)), args) {
+			if !fetchArgs(strings.ToLower(path.Base(cmd)), args, own) {
 				return 0, false
 			}
 			read++
@@ -949,7 +961,10 @@ func (t *toolWords) ownFetches(text string, depth int) (read int, ok bool) {
 // The options of curl and wget that change nothing about where a download
 // comes from or how it is checked, and whether each takes a value. Any other
 // option, such as -x, --proxy, --connect-to, --resolve, -K, --config, -k,
-// --insecure, --url, -e, -i or --no-check-certificate, is no pass.
+// --insecure, --url, -e, -i or --no-check-certificate, is no pass. The value
+// of an option runs nothing ($( ), backquotes), and a header is written out
+// and is not Host: a Host header names another site of the same server, and
+// @FILE reads headers that the text does not show.
 var (
 	fetchFlags = map[string]map[string]bool{
 		wordCurl: {"f": false, "s": false, "S": false, "L": false, "O": false, "#": false, "o": true, "H": true, "A": true, "m": true,
@@ -968,27 +983,44 @@ var (
 )
 
 // fetchArgs reads the words after curl or wget: options of the allow-list,
-// the values they take, and addresses of the tool.
-func (t *toolWords) fetchArgs(prog string, args []string) bool {
+// the values they take, a redirect of the output to a file, and addresses
+// that own accepts.
+func fetchArgs(prog string, args []string, own func(string) bool) bool {
 	flags := fetchFlags[prog]
-	positional := false
+	positional, addresses := false, 0
 	for i := 0; i < len(args); i++ {
 		w := args[i]
-		switch {
+		switch m := outRedirect.FindStringSubmatch(w); {
+		case m != nil:
+			if m[1] == "" {
+				if i++; i >= len(args) {
+					return false
+				}
+				m[1] = strings.Trim(args[i], `"'`)
+			}
+			if !plainTarget.MatchString(m[1]) {
+				return false // > >(bash) starts a program
+			}
 		case positional || !strings.HasPrefix(w, "-") || w == "-":
-			if !t.ownURL(w) {
+			if !own(w) {
 				return false
 			}
+			addresses++
 		case w == "--":
 			positional = true
 		case strings.HasPrefix(w, "--") || w == "-nv":
-			name, _, inline := strings.Cut(w, "=")
+			name, given, inline := strings.Cut(w, "=")
 			value, known := flags[name]
 			if !known || (inline && !value) {
 				return false
 			}
 			if value && !inline {
-				i++ // the value: a file, a header, a number
+				if i++; i < len(args) {
+					given = args[i] // the value: a file, a header, a number
+				}
+			}
+			if value && !fetchValue(name, given) {
+				return false
 			}
 		default: // a group of one-letter flags, the last of which may take a value: -fsSLo FILE, -qO-
 			for k := 1; k < len(w); k++ {
@@ -997,16 +1029,39 @@ func (t *toolWords) fetchArgs(prog string, args []string) bool {
 					return false
 				}
 				if value {
+					given := w[k+1:]
 					if k == len(w)-1 {
-						i++
+						if i++; i < len(args) {
+							given = args[i]
+						}
+					}
+					if !fetchValue(w[k:k+1], given) {
+						return false
 					}
 					break
 				}
 			}
 		}
 	}
+	return addresses > 0
+}
+
+// fetchValue reports whether the value of an option of curl or wget is one
+// that the pass can read: it runs nothing, and a header is written out and
+// is not Host.
+func fetchValue(option, value string) bool {
+	v := strings.Trim(value, `"'`)
+	if strings.ContainsAny(v, "\x60") || strings.Contains(v, "$(") || strings.Contains(v, "<(") || strings.Contains(v, ">(") {
+		return false
+	}
+	if option == "H" || option == "--header" {
+		name, _, ok := strings.Cut(v, ":")
+		return ok && headerName.MatchString(name) && !strings.EqualFold(name, "host")
+	}
 	return true
 }
+
+var headerName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]*$`)
 
 // ownURL is an address that curl or wget fetches from the tool's host: https,
 // no user name, no variable, no glob, no backslash.

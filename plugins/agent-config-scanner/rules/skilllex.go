@@ -141,7 +141,10 @@ func jsxModeOf(path string) jsxMode {
 // flowReadings are the texts that the flow rules read for a text: the text
 // itself, or for JavaScript and PHP what the tokenizer writes of it, and the
 // other readings that the language allows.
-func flowReadings(text []byte, lang flowLang, mode jsxMode) [][]byte {
+func flowReadings(text []byte, lang flowLang) [][]byte { return flowReadingsOf(text, lang, jsxMaybe) }
+
+// flowReadingsOf is flowReadings for a text whose kind says what its tags can be.
+func flowReadingsOf(text []byte, lang flowLang, mode jsxMode) [][]byte {
 	if lang != langJS && lang != langPHP {
 		return [][]byte{text}
 	}

