@@ -69,6 +69,60 @@ type flowStmt struct {
 	indent int
 	lang   flowLang // the language of this statement when it differs from the text's
 	raw    string   // the lines of the text that the statement was joined from, when it is more than one
+	quoted bool     // the statement of shell starts inside a string that a line before it left open
+}
+
+// shellQuote follows the strings of a text of shell over its lines, so that a line that is the middle of a string
+// (X="first\n$(date)\nlast") is known to be text. It counts quotes and reads no more of the shell than that: a
+// comment and a here-document are passed over, and a string that stays open for more than maxOpenString lines is
+// taken for a wrong count and closed.
+type shellQuote struct {
+	open byte   // the quote of the string that the last line left open, or 0
+	here string // the word that ends the here-document that is open
+	run  int    // the lines that the string has been open for
+}
+
+const maxOpenString = 200
+
+var hereWord = regexp.MustCompile(`^<<-?\s*["']?([A-Za-z_]\w*)`)
+
+// line reads the next line and reports whether it starts inside a string.
+func (q *shellQuote) line(l string) bool {
+	if q.here != "" {
+		if strings.TrimSpace(l) == q.here {
+			q.here = ""
+		}
+		return false
+	}
+	inside := q.open != 0
+	for i := 0; i < len(l); i++ {
+		switch c := l[i]; {
+		case q.open == '\'':
+			if c == '\'' {
+				q.open = 0
+			}
+		case c == '\\':
+			i++
+		case q.open == '"':
+			if c == '"' {
+				q.open = 0
+			}
+		case c == '"' || c == '\'':
+			q.open = c
+		case c == '#' && (i == 0 || l[i-1] == ' ' || l[i-1] == '\t'):
+			i = len(l)
+		case c == '<' && strings.HasPrefix(l[i:], "<<") && !strings.HasPrefix(l[i:], "<<<"):
+			if m := hereWord.FindStringSubmatch(l[i:]); m != nil {
+				q.here = m[1]
+			}
+		}
+	}
+	if q.open == 0 {
+		q.run = 0
+	} else if q.run++; q.run > maxOpenString {
+		q.open, q.run = 0, 0
+	}
+	return inside
 }
 
 const (
@@ -378,6 +432,8 @@ func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 	var out []flowStmt
 	var cur strings.Builder
 	var curLine, curIndent, lines, depth, curOff, curEnd int
+	var quotes shellQuote
+	var curQuoted bool
 	flush := func() {
 		if cur.Len() > 0 {
 			raw := ""
@@ -385,7 +441,7 @@ func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 				raw = string(text[curOff:curEnd])
 			}
 			for _, part := range splitStatement(cur.String(), lang) {
-				out = append(out, flowStmt{text: part, line: curLine, indent: curIndent, raw: raw})
+				out = append(out, flowStmt{text: part, line: curLine, indent: curIndent, raw: raw, quoted: curQuoted})
 			}
 		}
 		cur.Reset()
@@ -435,6 +491,7 @@ func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 				}
 			}
 		}
+		inString := lang == langSh && quotes.line(raw)
 		clean, delta, cont := scanLine(raw, lang)
 		trimmed := strings.TrimSpace(clean)
 		if depth == 0 && lang != langSh && lang != langPS && lang != langPy && strings.HasSuffix(trimmed, "{") {
@@ -444,7 +501,7 @@ func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 			continue
 		}
 		if cur.Len() == 0 {
-			curLine, curIndent, curOff = line, len(raw)-len(strings.TrimLeft(raw, " \t")), lineOff
+			curLine, curIndent, curOff, curQuoted = line, len(raw)-len(strings.TrimLeft(raw, " \t")), lineOff, inString
 		} else {
 			cur.WriteString(joiner(lang, depth, cur.String(), trimmed, prevCont))
 		}
@@ -756,6 +813,7 @@ type flow struct {
 	hits      map[int]flowHit
 	changed   bool
 	inShell   bool
+	asText    bool              // the command of shell that is read is the middle of a string or a part of a [[ ]] test: a name in it is no command
 	stdin     taint             // what the input of the program holds, for a script that is given on a command line
 	depth     int               // how many scripts of a command line the text is in
 	inner     int               // how many brackets of a PowerShell assignment are read as commands
@@ -1012,15 +1070,19 @@ func (f *flow) pathIs(key string) taint {
 const maxGlobFiles = 256
 
 // globIs is what the files hold that a pattern of file names matches, of the files that a download is saved in:
-// sh /tmp/*.sh runs /tmp/p.sh.
+// sh /tmp/*.sh runs /tmp/p.sh. A word that is no pattern (the [ and [[ of a test, a bracket that is not closed) is
+// the name that it writes, as it is to a shell.
 func (f *flow) globIs(pattern string) taint {
+	if _, err := path.Match(pattern, ""); err != nil {
+		return f.paths["lit:"+pattern]
+	}
 	if len(f.paths) > maxGlobFiles {
 		return f.worstPath
 	}
 	var worst taint
 	for key, t := range f.paths {
 		if name, ok := strings.CutPrefix(key, "lit:"); ok {
-			if hit, err := path.Match(pattern, name); hit || err != nil {
+			if hit, _ := path.Match(pattern, name); hit {
 				worst = max(worst, t)
 			}
 		}

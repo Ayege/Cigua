@@ -342,7 +342,7 @@ func (f *flow) shellPath(word string) string {
 
 // shell reads a statement of shell or PowerShell.
 func (f *flow) shell(s flowStmt, lang flowLang) {
-	defer func(was, row bool) { f.inShell, f.tableRow = was, row }(f.inShell, f.tableRow)
+	defer func(was, row, text bool) { f.inShell, f.tableRow, f.asText = was, row, text }(f.inShell, f.tableRow, f.asText)
 	f.inShell = true
 	f.function(s)
 	text := s.text
@@ -360,6 +360,7 @@ func (f *flow) shell(s flowStmt, lang flowLang) {
 	if lang == langSh {
 		f.blockEnds(s, segs)
 	}
+	inTest := false
 	for i := 0; i < len(segs); {
 		j := i + 1
 		for j < len(segs) && segs[j].pipe {
@@ -368,9 +369,29 @@ func (f *flow) shell(s flowStmt, lang flowLang) {
 		if t := f.fed[blockKey(s, i)]; lang == langSh && t > fromNothing && f.piped == fromNothing {
 			f.piped, f.pipedOpen = t, 0 // the block that starts here is given a download where it closes
 		}
+		// "$x" after && or || inside [[ ]] is a value that is tested, and a line in the middle of a string is text
+		f.asText = s.quoted || (lang == langSh && inTest)
+		if lang == langSh {
+			for _, seg := range segs[i:j] {
+				inTest = testOpen(seg.text, inTest)
+			}
+		}
 		f.pipeline(s, segs[i:j], lang)
 		i = j
 	}
+}
+
+// testOpen says whether a [[ ]] test of a shell is open after a part of a statement, given whether it was before it.
+func testOpen(seg string, open bool) bool {
+	for _, w := range strings.Fields(seg) {
+		switch {
+		case w == "[[":
+			open = true
+		case strings.HasPrefix(w, "]]"):
+			open = false
+		}
+	}
+	return open
 }
 
 var (
@@ -1369,6 +1390,10 @@ func commandAt(seg string, lang flowLang) (cmd string, args []string, end int) {
 	if i >= len(words) {
 		return "", nil, len(seg)
 	}
+	if at := redirectIn(words[i]); at > 0 && lang == langSh {
+		// me>/tmp/x?v=1 is the program me, whose output goes to a file: the redirect is no part of its name
+		words = append(append(append([]string{}, words[:i]...), words[i][:at], words[i][at:]), words[i+1:]...)
+	}
 	end = len(seg)
 	if whole {
 		end = 0
@@ -1382,6 +1407,20 @@ func commandAt(seg string, lang flowLang) (cmd string, args []string, end int) {
 	}
 	cmd, _ = commandName(words[i], lang)
 	return cmd, rest, end
+}
+
+// redirectIn is where a redirect starts that is written in the word of a command with no blank before it
+// (sh>/dev/null, me</dev/stdin), or 0. A word in quotes or with a command in it is left whole, and so are a
+// redirect of a numbered stream (2>/dev/null) and a process that is started for a file name (>(sh)).
+func redirectIn(word string) int {
+	if strings.ContainsAny(word, "\"'$\x60") {
+		return 0
+	}
+	at := strings.IndexAny(word, "<>")
+	if at <= 0 || (at+1 < len(word) && word[at+1] == '(') || strings.Trim(word[:at], "0123456789&") == "" {
+		return 0
+	}
+	return at
 }
 
 // envSplit reads the words after env for -S or --split-string, whose value
@@ -1940,7 +1979,7 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 	if cmd == "" {
 		return fromNothing
 	}
-	if m := shellRef.FindStringSubmatch(cmd); m != nil && f.lang == langSh && strings.HasPrefix(cmd, "$") && f.outputs[m[1]] && !lookupLead.MatchString(seg) {
+	if m := shellRef.FindStringSubmatch(cmd); m != nil && f.lang == langSh && !f.asText && strings.HasPrefix(cmd, "$") && f.outputs[m[1]] && !lookupLead.MatchString(seg) {
 		if t := f.vars[m[1]]; t > fromNothing {
 			return t // x=$(curl U); $x: the value of the name is the command and its words
 		}
