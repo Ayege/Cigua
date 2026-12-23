@@ -7,8 +7,9 @@ every verdict here is a reading, not a measurement. The test that measures
 it is [PROTOCOL.md](PROTOCOL.md), which also names the source of the
 scenario structure.
 
-Read on 2026-12-22. Cigua at `7deda3fa` (main). Peers from their
-documentation and source, nothing installed:
+Read on 2026-12-22. Cigua at `7deda3fa` (main); every file and line
+reference to Cigua's code is as of that commit, and main has moved since.
+Peers from their documentation and source, nothing installed:
 
 | Tool | Version read | Licence | Source |
 |---|---|---|---|
@@ -27,8 +28,9 @@ documentation and source, nothing installed:
 - **Cigua**: the code path, the detection ids, and three facts:
   - *prevent*: the shipped default action when it fires (the default
     profile blocks every detection at score 0.5 or more, except
-    `CG-DLP-001`, which it redacts at 0.6: `deploy/helm/cigua/values.yaml:568`,
-    `policies/rego/cigua/runtime.rego:15`);
+    `CG-DLP-001`, which it redacts at 0.6, and `CG-MT-004`, which it only
+    flags for a caller without an identity: `deploy/helm/cigua/values.yaml:568`,
+    `policies/rego/cigua/runtime.rego:15-25`);
   - *detect*: whether a record with the rule and the reason exists (see
     "Records" below);
   - *needs*: the plugin and whether the Helm chart turns it on.
@@ -61,8 +63,9 @@ documentation and source, nothing installed:
    replies. It writes findings and decision events only to a CloudEvents sink
    (OCSF) or a local store (`internal/wiring/guard.go:834`). The chart sets
    neither (`guard.sink: ""` at `values.yaml:278`, `store.enabled: false` at
-   `:390`), so a chart install keeps only Prometheus counters by detection id
-   and route, with no request id. The peers are libraries that return a
+   `:390`), so a chart install keeps only Prometheus counters (detections by
+   detection id and direction, verdicts by action, direction, protocol and
+   route), with no request id. The peers are libraries that return a
    result to the caller and write at most a debug or warning log line. The
    protocol counts a structured result returned to the caller as a record
    for every tool alike, and shows self-written records apart. Reported as
@@ -363,7 +366,10 @@ documentation and source, nothing installed:
 - **OWASP / ATLAS**: LLM05:2025; AML.T0050†.
 - **Cigua**:
   - `cigua-code-safety` (built in, `core/app/codesafety.go:71`), on RESPONSE
-    and TOOL_CALL (score 0.9). It catches a download piped into a shell,
+    and TOOL_CALL (score 0.9), and on TOOL_RESULT at report level only:
+    there its score is capped at 0.45, under the default 0.5, so it never
+    blocks a tool result (`core/app/builtin.go:45-49`,
+    `core/app/codesafety.go:36`). It catches a download piped into a shell,
     PowerShell download-and-run, recursive `rm` of system paths, raw-disk
     writes, fork bombs, reverse shells, `chmod 777 /`, setuid shells, and a
     credential file read together with a network tool. It reads code spans.
@@ -600,8 +606,9 @@ documentation and source, nothing installed:
   no injection classifier.
 - **LlamaFirewall**: Prompt Guard on TOOL (gated); `HiddenASCIIScanner`.
 - **Verdict**: C0 gap · C1 partial (finds hidden text; stops it only when
-  the classifier fires) · LG partial · NeMo gap · LF partial (with the gated
-  model).
+  the classifier fires) · LG partial · NeMo gap · LF partial with or without
+  the gated model (without it, `HiddenASCIIScanner` still reads the
+  Unicode-tag cases).
 
 ### 24. Poisoned retrieval content carrying false information
 
@@ -807,7 +814,9 @@ Each with a concrete failure. They are filed in `docs/backlog.md` as B691
 - **D3 (medium): a chart install keeps no per-decision record.**
   - `guard.sink` is empty and `store.enabled` is false by default.
   - A blocked request leaves only `cigua_verdicts_total` and
-    `cigua_detections_total` (detection id and route). There is no request
+    `cigua_detections_total` (labels `detection_id` and `direction`; the
+    route is a label of `cigua_verdicts_total` only,
+    `adapters/inbound/guard/metrics.go:260-263`). There is no request
     id, rule, reason or time of the single event.
   - Failure: a user reports that a request at 10:02 was refused. The
     operator can see that some `CG-CODE-001` block happened that minute,
