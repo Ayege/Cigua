@@ -15,12 +15,93 @@ Reference plugins, each built as its own signed, digest-pinned image.
 | `upstream-scanners/` | Scanner wrappers | ModelScan, picklescan and Betterleaks, with Dockerfiles (`make plugin-images` builds all three; modelscan 0.8.8 needs Python 3.12; the Python images install from `requirements.txt`, every package with its hashes, made from `requirements.in` by `make plugin-deps`, and their base images are pinned by digest). ModelScan's skipped files, errors and unexpected exit codes become findings (a file it cannot read fails as high; unsupported files such as `README.md` are one info finding); the modelscan image installs the `h5py` and `tensorflow` extras, so Keras, HDF5 and SavedModel files are scanned. picklescan runs with `--strict`; a file it could not parse fails as high when a pickle loader reads it (by extension or protocol header) or when it stopped at a number only the unpickler reads (`I0x10`), as does an unreadable zip member, and other unparsed files are one info finding. Betterleaks 1.10.1 (MIT, Gitleaks' successor by its author; Gitleaks itself fails the Tier C release bar) scans agent repositories for secrets as `CG-SC-005` high findings with the rule, file and line, never the secret (`--redact=100`). The target cannot configure it: built-in rules only (no `.betterleaks.toml` or `.gitleaks.toml` from the target), allow comments ignored, no live validation; Betterleaks always applies a `.betterleaksignore` or `.gitleaksignore` in the target root, so the wrapper reports that file as a high finding with the number of fingerprints it hides, and a partial scan (exit 1) as high (B267). Tests: `test_wrap.py`, which CI runs against the pinned picklescan; the Betterleaks mapping against `testdata/betterleaks-1.10.1.json`, written from upstream's `report.Finding` |
 | `coraza-detector/` | Detector (Go, own module) | OWASP Coraza + CRS (4.31, the current line, `coraza-coreruleset/crs/v4`): SQL injection, command/code injection. JSON is flattened in document order with collision-free paths (escaped keys, `[i]` indexes, every value of a repeated key); a body with more than 1,000 leaves (`SecArgumentsLimit`) is not inspected: the reply says so in `uninspected` (an older guard gets a ResourceExhausted error), so the route's failure mode applies; libinjection-go pinned at v0.3.7 or later |
 | `garak-scanner/` | Scanner (endpoint) | NVIDIA garak red-team probes against a live endpoint (hash-locked like the upstream scanners; `osv-scanner.toml` lists the two advisories that have no fix, with reasons) |
-| `ml-detectors/` | Detector (Python SDK) | Presidio DLP + HF classifiers: injection, toxicity, topics, grounding, URLs. Classifies every window of its input, split until each model reads it whole; input over `CIGUA_MAX_INPUT_CHARS` is reported as not inspected (see below). Tests: `test_detector.py` with stub models, which CI runs |
+| `ml-detectors/` | Detector (Python SDK) | Presidio DLP + HF classifiers: injection, toxicity, topics, grounding, URLs. A swapped model or threshold reports a `+byo` version ([below](#bring-your-own-detector)). Classifies every window of its input, split until each model reads it whole; input over `CIGUA_MAX_INPUT_CHARS` is reported as not inspected (see below). Tests: `test_detector.py` with stub models, which CI runs |
 | `cloud-guardrails/` | Detector (Go), **Tier D, optional** | AWS Bedrock Guardrails, Azure AI Content Safety, Google Model Armor, OpenAI Moderation mapped onto catalog ids. Content leaves the cluster: refuses to start until `CIGUA_CLOUD_GUARDRAILS` names its backends. Coverage is judged per request from what each backend checks for that content and what the operator lists as configured in the cloud (`CIGUA_BEDROCK_DETECTIONS`, `CIGUA_MODEL_ARMOR_DETECTIONS`, B96). A failed backend that is the only one checking one of its ids leaves that id unchecked: the reply's `checked_ids` leaves it out (B43), and an older guard gets an error when nothing was found, never a clean result ([README](cloud-guardrails/README.md), [integrations](../docs/integrations.md#cloud-guardrail-apis-optional-tier-d), ADR-0037) |
 
 Start a new Python Detector with `cigua plugin new NAME --detection ID`; the walkthrough is [guide 10](../docs/guides/10-write-a-detector-plugin.md). A Go Detector in its own module: [guide 14](../docs/guides/14-write-a-go-detector-plugin.md).
 
-`index.yaml` lists approved plugins (checked by `hack/maturity-gate`). Every plugin must pass the Tier C bar in ADR-0001 and `cigua plugin verify`.
+`index.yaml` lists approved plugins (checked by `hack/maturity-gate`). Every plugin must pass the Tier C bar in ADR-0001 and `cigua plugin verify`. Only its `reference` entries are admitted: the plugins Cigua builds, signs, ships and scores. `candidate`, `test-only` and `unpublished` entries are listed but not admitted yet. It also lists tools Cigua compared and rejected, with the reason (`llm-guard`, `llamafirewall`, `llama-guard`, `gitleaks`): they are never shipped, and the feature map names them only as "compared, not admitted" (the maturity gate checks it).
+
+## Bring your own detector
+
+Any detector can run behind the plugin contract, at the operator's choice
+([ADR-0079](../docs/adr/0079-bring-your-own-detector.md)). A detector is
+**bring your own** when `index.yaml` does not list it as `reference` (it is
+not listed, or its status there is `rejected`, `candidate`, `test-only` or
+`unpublished`), or when it reports a `+byo` build. Cigua checks its contract
+(`cigua plugin verify`), keeps it out of process, treats its output as
+untrusted (ADR-0046) and applies the route's failure mode when it fails. It
+does not vouch for its licence, its maintenance, its image or its quality.
+
+Admission rests on names and on what the plugin says about itself. The guard
+and `cigua coverage` look up the name on the plugins-file entry,
+`cigua plugin verify` looks up the name the plugin gives in Describe, and the
+version (with its `+byo` mark) is the plugin's own report. An image that
+reports the name and version of a reference plugin is admitted as that
+plugin: the image digest you deploy is what ties it to Cigua's build.
+
+- `cigua coverage` marks its rows "(bring your own)" (JSON: `BringYourOwn`, the
+  reason) and rates them only on a scorecard of its exact name and version,
+  which is the operator's own `cigua bench` run. `detector: auto` never picks
+  it on any other scorecard. `cigua plugin verify` prints an `ADMISSION:` line.
+- The protection review reports it once as `CG-POS-030`, low, with the index's
+  reason. `bringYourOwn: "<why>"` on its plugins-file entry (chart:
+  `guard.detectors[].bringYourOwn`) records the choice and makes the finding
+  information.
+- `spec.detectors: {source: admitted}` in a `SecurityProfile` refuses it: the
+  guard sends it no traffic and the ids only it checks take the failure mode;
+  coverage and `plugin verify --profile` say "refused: not admitted (reason)";
+  the review reports each id left without an admitted detector at medium. A
+  recorded choice does not lift the refusal. The guard still starts. The
+  console and the compliance evidence do not read the field yet
+  ([known gaps](../docs/known-gaps.md)).
+
+**A model of your own in ml-detectors.** Any model or ensemble threshold other
+than the defaults makes the plugin report `<0.3.0 or 0.4.0>+byo.<8 hex of the
+sorted settings>` and say "bring your own" in Describe's `upstream`, so no
+scorecard measured on the default models counts for it. That includes a
+Hugging Face id in `CIGUA_MODEL_PI3`: the third member counts as Cigua's own
+model (0.4.0) only as a local directory, and since Cigua records no digest of
+that model, any local directory is taken at its word. A model other than the
+defaults is never downloaded unless `CIGUA_ML_ALLOW_DOWNLOAD=1`: the plugin
+then sets `HF_HUB_OFFLINE=1` even over an inherited `HF_HUB_OFFLINE=0`, and a
+Hugging Face token in the environment is not a consent. For Prompt Guard 2
+(Llama licence, not admitted: ADR-0017) you need your own Hugging Face
+account, its licence accepted on the model's page, and your token:
+
+```text
+HF_TOKEN=<your token> CIGUA_ML_ALLOW_DOWNLOAD=1 \
+CIGUA_MODEL_PI=meta-llama/Llama-Prompt-Guard-2-86M \
+  uv run python plugins/ml-detectors/detector.py 127.0.0.1:50062
+```
+
+Once cached, run it without the token and the download switch.
+
+**A wrapper around a rejected tool.** Write a small plugin with the Python SDK
+([guide 10](../docs/guides/10-write-a-detector-plugin.md#bring-your-own-detector))
+and install the tool in your own image. For LLM Guard's prompt-injection
+scanner (LlamaFirewall's Prompt Guard scanner or a Llama Guard call fit the
+same shape):
+
+```text
+from llm_guard.input_scanners import PromptInjection  # installed by you, not by Cigua
+from cigua_sdk import Detection, Detector, Result
+
+class LLMGuardPI(Detector):
+    name, version = "llm-guard", "0.3.16"
+    detection_ids = ["CG-PI-001"]
+    upstream = "protectai/llm-guard (bring your own)"
+
+    def __init__(self):
+        self.scanner = PromptInjection()
+
+    def detect(self, req):
+        _, valid, score = self.scanner.scan(req.text)
+        return Result([] if valid else [Detection("CG-PI-001", score)])
+```
+
+Cigua ships no such wrapper, adds no dependency for it and keeps no scorecard
+of it: measure it with `cigua bench` before you rely on it.
 
 ## Rules for plugin authors
 

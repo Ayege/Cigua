@@ -775,6 +775,8 @@ Usage: <code>cigua plugin verify --endpoint host:port &#91;--kind detector&#124;
 | `-identity IDS` |  | IDS the plugin must present over TLS: SPIFFE ids (trailing \* allowed) or DNS names, comma-separated |
 | `-kind KIND` | `"detector"` | plugin KIND: detector \| extractor |
 | `-plaintext` |  | allow plaintext to a plugin that is not on loopback or a Unix socket (development only) |
+| `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE that says whether Cigua admits the plugin |
+| `-profile FILE` |  | SecurityProfile YAML FILE: with spec.detectors.source: admitted, a plugin Cigua does not admit is refused (exit 1) |
 | `-tls` |  | mTLS to the plugin (needs --identity and the --tls-\* files) |
 | `-tls-bundle FILE` |  | trust bundle FILE that signs the plugin's certificate |
 | `-tls-cert FILE` |  | this client's certificate FILE for mTLS to the plugin (X.509-SVID or cert-manager tls.crt) |

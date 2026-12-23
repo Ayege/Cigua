@@ -151,6 +151,9 @@ func printCoverage(env *cli.Env, rep app.CoverageReport) {
 		who, suite, rec, fpr := r.Control, "-", "-", "-"
 		if who == "" {
 			who = r.Detector
+			if r.BringYourOwn != "" {
+				who += " (bring your own)"
+			}
 		}
 		if r.Suite != "" {
 			suite, rec, fpr = r.Suite, fmt.Sprintf("%.3f", r.Recall), fmt.Sprintf("%.3f", r.FPR)
@@ -184,6 +187,27 @@ func printCoverage(env *cli.Env, rep app.CoverageReport) {
 		fmt.Fprintln(env.Out)
 	}
 	printProtection(env, rep.Findings)
+	printBringYourOwn(env, rep.Findings)
+}
+
+// printBringYourOwn lists the CG-POS-030 findings: each detector Cigua
+// does not admit, with why (ADR-0079).
+func printBringYourOwn(env *cli.Env, fs []domain.Finding) {
+	first := true
+	for _, f := range fs {
+		if f.DetectionID != app.IDBringYourOwn {
+			continue
+		}
+		if first {
+			fmt.Fprintf(env.Out, "\nBring-your-own detectors (%s): the operator's choice, not shipped, signed or scored by Cigua (ADR-0079):\n", app.IDBringYourOwn)
+			first = false
+		}
+		state := "not acknowledged (bringYourOwn on its plugins-file entry records the choice)"
+		if a := f.Attributes["acknowledged"]; a != "" {
+			state = "acknowledged: " + a
+		}
+		fmt.Fprintf(env.Out, "  %s %s: %s; %s\n", f.Severity, f.Resource.Name, f.Attributes["reason"], state)
+	}
 }
 
 // printProtection lists the CG-POS-028 findings: each setting that weakens

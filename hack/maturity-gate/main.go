@@ -11,6 +11,10 @@
 //   - deploy/helm/*/Chart.yaml: every dependency "repository:" URL
 //   - plugins/index.yaml: every "image:" reference, which must also be pinned
 //     by @sha256 digest
+//   - the plugin column of docs/feature-map.md and of the design skill's
+//     feature map (thureon.skill): a plugin the index rejects is named only
+//     under "Compared, not admitted", and one under "Shipped" is a
+//     reference plugin (ADR-0079)
 //
 // Usage: go run ./hack/maturity-gate [-root .] [-allowlist hack/maturity-gate/allowlist.txt]
 package main
@@ -133,6 +137,11 @@ func run(root, allowPath string) ([]string, error) {
 		for _, w := range warns {
 			fmt.Fprintln(os.Stderr, "maturity-gate: warning: plugins/index.yaml: "+w)
 		}
+		fm, err := featureMapProblems(root, entries)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, fm...)
 	} else {
 		return nil, err
 	}

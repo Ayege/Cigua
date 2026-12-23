@@ -94,6 +94,7 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 | `CG-POS-027` | Policy directory runs without a verified signature (--allow-unsigned-policy) | high | any | 2003 Compliance Finding |  |  |  |  |
 | `CG-POS-028` | AgentPolicy, route or profile setting weakens protection | medium | any | 2003 Compliance Finding |  |  |  |  |
 | `CG-POS-029` | Hub model with risky provenance (pickle files, not gated, author not trusted) | medium | any | 2003 Compliance Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` | `AML.T0010` |
+| `CG-POS-030` | Detector plugin is bring your own (not a reference plugin of the plugin index, or a +byo build): not shipped, signed or scored by Cigua | low | any | 2003 Compliance Finding | `LLM03:2025` | `LLM04:2026` |  |  |
 
 ## grounding
 

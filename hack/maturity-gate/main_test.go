@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 )
 
 func TestParseGoMod(t *testing.T) {
@@ -374,5 +376,43 @@ func TestLinkedModulesAgainstThisRepository(t *testing.T) {
 		if i > 0 && mods[i-1] >= m {
 			t.Errorf("not sorted and unique at %q", m)
 		}
+	}
+}
+
+// The feature map's plugin column agrees with the plugin index (ADR-0079).
+func TestFeatureMapAgreesWithTheIndex(t *testing.T) {
+	index := []pluginrt.IndexEntry{{Name: "coraza-crs", Status: "reference"}, {Name: "granite-guardian", Status: "candidate"},
+		{Name: "llm-guard", Status: "rejected"}, {Name: "llamafirewall", Status: "rejected"}}
+	row := func(cell string) string {
+		return "| # | Module | Features | Core | Plugins |\n|---|---|---|---|---|\n| M2 | **Runtime** | x | y | " + cell + " |\n"
+	}
+	for cell, want := range map[string]int{
+		"**Shipped:** `coraza-crs`. **Candidates meeting the bar:** `granite-guardian`. **Compared, not admitted (bring your own possible, ADR-0079):** LLM Guard (`llm-guard`), Prompt Guard 2": 0,
+		"Coraza, LLM Guard":                           1, // a rejected tool with no part
+		"**Shipped:** `coraza-crs`, LlamaFirewall":    1, // a rejected tool shipped
+		"**Candidates meeting the bar:** `llm-guard`": 1,
+		"**Shipped:** `granite-guardian`":             1, // a candidate is not shipped
+		"**Shipped:** `my-own`":                       0, // not in the index: not this check's
+		"LLM Guardrails":                              0, // a longer word is another name
+	} {
+		if got := planProblems("fm.md", row(cell), index); len(got) != want {
+			t.Errorf("%q: %v, want %d problems", cell, got, want)
+		}
+	}
+	// A row that is not a module row is not read.
+	if got := planProblems("fm.md", "| 5 | Agent | x | y | AlignmentCheck plugin |\n", index); len(got) != 0 {
+		t.Errorf("roadmap row read: %v", got)
+	}
+}
+
+// The repository's feature map and the design skill pass the check.
+func TestRepositoryFeatureMap(t *testing.T) {
+	index, err := pluginrt.LoadIndex("../../plugins/index.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := featureMapProblems("../..", index)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("%v %v", got, err)
 	}
 }

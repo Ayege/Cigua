@@ -29,6 +29,12 @@ type DetectorRef struct {
 	// answers within its deadline. The plugin declares it in Describe and
 	// the plugin config overrides it; 0 means the guard's window.
 	MaxInputBytes int
+	// NotAdmitted is why Cigua does not admit the plugin, from the plugin
+	// index (not listed, rejected, or listed with another status than
+	// reference): "" when the index lists it as reference, or for a
+	// built-in detector. A +byo version is not admitted either
+	// (domain.BringYourOwn, ADR-0079).
+	NotAdmitted string
 }
 
 // DetectorAnswer is what a detector said in Describe and when the guard heard

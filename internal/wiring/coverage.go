@@ -77,15 +77,14 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 	if err != nil {
 		return in, app.ProtectionConfig{}, err
 	}
-	var index []pluginrt.IndexEntry
-	if f.Index != "" {
-		if index, err = pluginrt.LoadIndex(f.Index); err != nil {
-			return in, app.ProtectionConfig{}, err
-		}
+	index, err := readIndex(f.Index)
+	if err != nil {
+		return in, app.ProtectionConfig{}, err
 	}
+	pluginrt.MarkAdmission(&cfg, index)
 	// The reference scanners ship inside the CLI (cigua scan / ci).
 	for _, e := range index {
-		if e.Kind == "Scanner" && e.Status == "reference" {
+		if e.Kind == "Scanner" && e.Status == pluginrt.StatusReference {
 			in.Sources = append(in.Sources, coverageSource(e))
 		}
 	}
@@ -101,13 +100,22 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 		default:
 			// A scanner of the plugins file cannot be asked: it is rated
 			// as configured only, unless it is the reference scanner that
-			// runs in the CLI.
+			// runs in the CLI. One the index does not list is labelled bring
+			// your own, with no ids (ADR-0079).
+			listed := false
 			for _, e := range index {
-				if e.Name == p.Name && !slices.ContainsFunc(in.Sources, func(s app.CoverageSource) bool { return s.Name == e.ScoredAs }) {
+				if e.Name != p.Name {
+					continue
+				}
+				listed = true
+				if !slices.ContainsFunc(in.Sources, func(s app.CoverageSource) bool { return s.Name == e.ScoredAs }) {
 					src := coverageSource(e)
-					src.Unverified = true
+					src.Unverified, src.Acknowledged = true, p.BringYourOwn
 					in.Sources = append(in.Sources, src)
 				}
+			}
+			if !listed {
+				in.Sources = append(in.Sources, app.CoverageSource{Name: p.Name, Unverified: true, NotAdmitted: p.NotAdmitted, Acknowledged: p.BringYourOwn})
 			}
 		}
 	}
@@ -117,23 +125,27 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 	// configured only.
 	answers := f.probe(ctx, live)
 	for i, p := range live {
+		// A plugin the index does not list is rated as a bring-your-own
+		// source under its own name (ADR-0079): on what it says, or, when
+		// it does not answer, with no ids, so the review still labels it.
+		src := app.CoverageSource{Name: p.Name}
 		for _, e := range index {
-			if e.Name != p.Name {
-				continue
+			if e.Name == p.Name {
+				src = coverageSource(e)
 			}
-			src := coverageSource(e)
-			if ref := answers[i]; ref != nil {
-				if ref.Version != "" {
-					src.Version = ref.Version
-				}
-				// The guard counts the ids of Describe, not of the index: an
-				// upgrade that drops an id no longer covers it.
-				src.IDs, src.Directions = ref.Detections, ref.Directions
-			} else {
-				src.Unverified = true
-			}
-			in.Sources = append(in.Sources, src)
 		}
+		src.NotAdmitted, src.Acknowledged = p.NotAdmitted, p.BringYourOwn
+		if ref := answers[i]; ref != nil {
+			if ref.Version != "" {
+				src.Version = ref.Version
+			}
+			// The guard counts the ids of Describe, not of the index: an
+			// upgrade that drops an id no longer covers it.
+			src.IDs, src.Directions = ref.Detections, ref.Directions
+		} else {
+			src.Unverified = true
+		}
+		in.Sources = append(in.Sources, src)
 	}
 	if extractors == 0 {
 		for _, id := range []domain.DetectionID{app.IDMediaInjection, app.IDHiddenText, app.IDSensitiveInFile} {
@@ -171,7 +183,7 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 		}
 	}
 	pc := protectionConfig(b)
-	pc.Sources = in.Sources
+	pc.Sources, pc.Catalog = in.Sources, in.Catalog
 	return in, pc, nil
 }
 
@@ -237,10 +249,20 @@ func protectionConfig(b *v1alpha1.Bundle) app.ProtectionConfig {
 	return c
 }
 
+// readIndex reads the plugin index at path; nil, and no error, when path
+// is empty (none found).
+func readIndex(path string) ([]pluginrt.IndexEntry, error) {
+	if path == "" {
+		return nil, nil
+	}
+	return pluginrt.LoadIndex(path)
+}
+
 // coverageSource turns a plugin index entry into a coverage source, named as
 // in its Bench scorecards.
 func coverageSource(e pluginrt.IndexEntry) app.CoverageSource {
-	src := app.CoverageSource{Name: e.ScoredAs, Version: e.Version}
+	src := app.CoverageSource{Name: e.ScoredAs, Version: e.Version,
+		NotAdmitted: pluginrt.NotAdmitted([]pluginrt.IndexEntry{e}, e.Name)}
 	if !e.ReadsReportFloor {
 		src.ReportsFrom = e.ReportsFrom
 	}

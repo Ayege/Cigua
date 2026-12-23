@@ -154,6 +154,19 @@ type SecurityProfileSpec struct {
 	// (CG-MT-001), probing after blocks (CG-MT-002) and slow exfiltration
 	// (CG-EXF-003). Off when unset.
 	Session *SessionSpec `json:"session,omitempty"`
+	// Detectors says which detector plugins decide (ADR-0079).
+	Detectors *DetectorsSpec `json:"detectors,omitempty"`
+}
+
+// DetectorsSpec says which detectors a profile lets decide.
+type DetectorsSpec struct {
+	// Source any (default) runs every detector of the plugins file and
+	// labels those Cigua does not admit (not a reference plugin of the
+	// plugin index, or a +byo build). Source admitted refuses them: they get
+	// no traffic, and the ids only they check count as unchecked, so the
+	// failure mode applies.
+	// +kubebuilder:validation:Enum=any;admitted
+	Source string `json:"source,omitempty"`
 }
 
 // SessionSpec configures session assessment. Zero fields take the defaults.
