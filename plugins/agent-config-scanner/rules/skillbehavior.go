@@ -304,8 +304,13 @@ var behaviorRules = []behaviorRule{
 	{msg: "spawns a pty on a socket", sev: sevHigh, all: []signal{rx(`pty\.spawn\(`), rx(`socket`)}},
 	{msg: "opens a TCP client for a shell", sev: sevHigh, all: []signal{
 		rx(`System\.Net\.Sockets\.TCPClient|New-Object\s+Net\.Sockets\.TCPClient`), rx(`\biex\b|Invoke-Expression|cmd(?:\.exe)?\b|/bin/(?:ba)?sh|Start-Process|GetStream\(\)[^\n]*\n?[^\n]*(?:Read|StreamReader)`)}},
+	// In Node the shell runs no command of its own (spawn('/bin/sh', []), spawn('cmd.exe'), bash -i), and the socket is
+	// joined to it: piped into its input, given its output, made its standard streams, or written to its input. A dev
+	// script that spawns npm or sh -c, pipes the output to the terminal or a log and waits for a port does none of it.
 	{msg: "connects a socket to a shell", sev: sevHigh, all: []signal{
-		rx(`net\.Socket|net\.connect|net\.createConnection|require\(['"]net['"]\)`), rx(`child_process|spawn\(['"](?:/bin/)?(?:ba)?sh|cmd\.exe`), rx(`\.pipe\(`)}},
+		rx(`net\.Socket|net\.connect|net\.createConnection|require\(\s*['"](?:node:)?net['"]\s*\)|from\s+['"](?:node:)?net['"]`),
+		rx(`['"](?:/(?:usr/)?bin/)?(?:(?:ba|z|da|k|a)?sh|cmd|powershell|pwsh)(?:\.exe)?['"]\s*(?:\)|,\s*\[\s*(?:['"]-i['"]\s*)?\]|,\s*\{)`),
+		rx(`\.pipe\(\s*[\w$]+\.stdin\s*\)|\.std(?:out|err)\.pipe\(\s*[A-Za-z_$][\w$]*\s*\)|\bstdio\s*:\s*\[\s*[A-Za-z_$][\w$]*\s*,|\.on\(\s*['"]data['"][^\n]*\.stdin\.write\(`)}},
 	{msg: "opens a reverse shell", sev: sevHigh, all: []signal{
 		rx(`\bmkfifo\b[^\n]*\bnc\b|\bsocat\b[^\n]*exec:|\bbash\s+-i\s*>&|0<&196|exec\s+\d+<>/dev/tcp|\bngrok\s+tcp|\bncat\b[^\n]*-e|\bnc(?:at)?\b[^\n]*(?:-e|-c)\s+(?:/bin/)?(?:ba)?sh`)}},
 	// Code that hides what it runs: a name that is looked up in the built-in table, or text that is put together or turned around and then run.
