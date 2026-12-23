@@ -61,6 +61,8 @@ cites Dockerfile 'FROM python:3.13-slim AS cli'
 cites $R '{name: cigua-cli, target: cli, file: Dockerfile}'
 cites .goreleaser.yaml 'name: homebrew-tap'
 cites .goreleaser.yaml 'skip_upload: true'
+cites .goreleaser.yaml 'include Language::Python::Shebang'
+cites .goreleaser.yaml 'rewrite_shebang detected_python_shebang, bin/"cigua-pickle-scanner"'
 cites $R 'HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}'
 cites Makefile 'e2e-install:'
 [ -x hack/e2e/install-snapshot.sh ] || fail "hack/e2e/install-snapshot.sh is not executable"

@@ -35,7 +35,9 @@ ENTRYPOINT ["/usr/local/bin/cigua"]
 # above has no Python, so it cannot scan model files). Non-root; the working
 # directory is /work, where the repository to scan is mounted:
 #   docker run --rm -v "$PWD:/work" cigua-cli:dev scan .
-#   docker run --rm -v "$PWD:/work" cigua-cli:dev ci .
+#   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" cigua-cli:dev ci .
+# (ci writes cigua.sarif into /work: on Linux the mounted folder is the
+# caller's, so the run takes the caller's user; scan writes nothing.)
 FROM python:3.13-slim AS cli
 RUN useradd -u 65532 -M -s /usr/sbin/nologin cigua && mkdir /work && chown 65532:65532 /work
 COPY --from=build /out/cigua /out/cigua-agent-config-scanner /usr/local/bin/

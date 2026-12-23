@@ -28,14 +28,16 @@ Pick one. Each gives the same `cigua` with both reference scanners.
 |---|---|---|
 | Installer (Linux, macOS) | `CIGUA_VERSION=0.1.0 sh install-cigua.sh`, after downloading it from the release tag | `curl`, `cosign` |
 | Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Docker |
-| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | Go, Python 3.10 or later |
-| Homebrew | `brew install Ayege/tap/cigua`, after the first release | Homebrew |
-| From a clone | `make build` | Go, `make` |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | Go 1.21 or later (it fetches the Go 1.27 toolchain `go.mod` pins), Python 3.10 or later |
+| Homebrew | `brew install Ayege/tap/cigua`, once the tap exists (not yet: see [guide 18](18-cut-a-release.md)) | Homebrew |
+| From a clone | `make build` | Go 1.21 or later (as above), `make` |
 
 The [README](../../README.md#start-here-scan-a-repository) has the exact
 installer commands. The installer installs nothing unless the download matches
-checksums that the release workflow signed. Until v0.1.0 is tagged, only the
-last row works.
+checksums that the release workflow signed. The Docker image runs as user
+65532: on Linux, give `docker run` your user (`--user "$(id -u):$(id -g)"`)
+for `cigua ci`, which writes `cigua.sarif` into the mounted folder. Until
+v0.1.0 is tagged, only the last row works.
 
 This guide scans the example repositories of a clone, so build from it. From
 the repository root:
@@ -63,7 +65,9 @@ another way, use `cigua` where this guide says `./bin/cigua`.
 ```
 
 `cigua doctor` runs each scanner on an empty folder, loads the profile, and
-tries to write the files `cigua ci` writes. It makes no network call. A
+tries to write the files `cigua ci` writes. It makes no network call, and
+removes what it made; a `cigua` from `go install` writes its built-in pickle
+scanner into your cache folder, as its first scan would (ADR-0078). A
 healthy machine looks like this (your paths and versions differ; a `cigua`
 from `go install` has no scanner files beside it and says `built into cigua`):
 
@@ -432,7 +436,7 @@ no deterministic control behind it.
 |---|---|
 | `make build` fails with `go: command not found` | Install Go 1.21 or later from [go.dev/dl](https://go.dev/dl/) |
 | `stat <path>: no such file or directory` and exit code `2` | Run the commands from the repository root, or pass an absolute path |
-| A `scanner ... failed` line in the gate reasons | A scanner could not run, so Cigua fails the gate: an unscanned file is not a clean one. Run `cigua doctor`: it names the scanner and the fix. Without `python3` the line reads `python3 not found: the pickle scanner ... needs it`, and the model files it could not check are listed as `CG-SC-011` findings |
+| A `scanner ... failed` line in the gate reasons | A scanner could not run, so Cigua fails the gate: an unscanned file is not a clean one. Run `cigua doctor`: it names the scanner and the fix. Without `python3` the line reads `python3 not found: the pickle scanner ... needs it`, with a `python3` older than 3.10 `python3 is Python 3.9.6: the pickle scanner ... needs Python 3.10 or later`, and the model files it could not check are listed as `CG-SC-011` findings |
 | `cigua: command not found` | Use `./bin/cigua`, or add `bin/` to your `PATH`: `export PATH="$PWD/bin:$PATH"`. The installer prints the path it installed to (`./.cigua/bin/cigua`) |
 | `cigua init` says `kept` for a file | The file exists, and `init` never overwrites. Look at it, or run `cigua init --force` to replace it |
 

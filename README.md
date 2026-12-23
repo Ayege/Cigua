@@ -49,13 +49,18 @@ scanners; none sends anything anywhere, and a scan makes no network call.
 |---|---|---|
 | Installer (Linux, macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.0/actions/install-cigua.sh` then `CIGUA_VERSION=0.1.0 sh install-cigua.sh` | `curl`, `cosign`; installs nothing unless the download matches the signed checksums |
 | Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Docker; Python is in the image |
-| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | Go, and Python 3.10 or later (`python3`) for model files |
-| Homebrew | `brew install Ayege/tap/cigua`, after the first release | Homebrew |
-| From source | `make build`, then `./bin/cigua` | Go 1.21 or later, `make` |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | Go 1.21 or later (it fetches the Go 1.27 toolchain `go.mod` pins), and Python 3.10 or later (`python3`) for model files |
+| Homebrew | `brew install Ayege/tap/cigua`, once the tap exists: it does not yet, and a release publishes the formula only after a maintainer creates `Ayege/homebrew-tap` and turns its upload on ([guide 18](docs/guides/18-cut-a-release.md)) | Homebrew |
+| From source | `make build`, then `./bin/cigua` | Go 1.21 or later, which fetches the Go 1.27 toolchain `go.mod` pins; `make` |
 
-Until v0.1.0 is tagged, build from source: the other rows work once the
-release is published. Scanning model files needs Python 3.10 or later as `python3` (the pickle
-scanner is a Python script; stock macOS has 3.9); the Docker image has it.
+Until v0.1.0 is tagged, build from source: the installer, Docker and
+`go install` rows work once the release is published, and Homebrew once the
+tap exists. Scanning model files needs Python 3.10 or later as `python3` (the
+pickle scanner is a Python script; stock macOS has 3.9); the Docker image has
+it.
+The image runs as user 65532, so on Linux `cigua ci`, which writes
+`cigua.sarif` into the mounted folder, needs your user:
+`docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 ci .`
 
 The installer puts `cigua` in `./.cigua/bin`: add it to your path with
 `export PATH="$PWD/.cigua/bin:$PATH"`. Then, in the repository you want to

@@ -72,9 +72,15 @@ brews:
     license: Apache-2.0
     dependencies:
       - name: python@3.13
+    # The script's `#!/usr/bin/env python3` would run the first python3 on
+    # PATH (stock macOS has 3.9, and the pickle scanner needs 3.10): it is
+    # rewritten to the python@3.13 the formula depends on.
+    custom_block: |
+      include Language::Python::Shebang
     install: |
       bin.install "cigua", "cigua-agent-config-scanner"
       bin.install "plugins/pickle-scanner/scanner.py" => "cigua-pickle-scanner"
+      rewrite_shebang detected_python_shebang, bin/"cigua-pickle-scanner"
     caveats: |
       Check the setup with: cigua doctor
     test: |

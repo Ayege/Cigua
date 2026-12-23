@@ -255,6 +255,10 @@ works before the repository is public and v0.1.0 is tagged.
    4. After the next release, `brew install Ayege/tap/cigua` and `brew test
       cigua` on a Mac and on Linux, and check the formula in the tap.
 
+   The formula depends on `python@3.13` and rewrites the pickle scanner's
+   `#!/usr/bin/env python3` to that Python (`rewrite_shebang`), so the
+   scanner never runs the `python3` of stock macOS, which is 3.9.
+
    The formula is a formula, not a cask, on purpose: a cask arrives with the
    macOS quarantine flag and Cigua's binaries are not notarized, so
    Gatekeeper would refuse them. GoReleaser marks the `brews` block
