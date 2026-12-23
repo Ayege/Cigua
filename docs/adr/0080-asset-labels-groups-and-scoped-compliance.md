@@ -259,8 +259,12 @@ exception is a protected label used under the rules of section 5.
      same need, B410), rules are tested with `opa test`, and posture
      already runs this way.
    - **What Go would give, and why it loses:** Go would be faster and
-     typed, but adding a rule would mean a release. The cost is bounded as
-     for posture: input caps and a deadline.
+     typed, but adding a rule would mean a release. The cost must be
+     bounded by an input cap and a deadline of its own. Posture has
+     neither today: `EvaluatePosture` passes its caller's context to the
+     OPA adapter, which sets no timeout, and the operator's posture run
+     sets none either. So phase 3 adds both, for classification and for
+     posture.
 3. **When a person and a rule disagree.**
    - **Ordered keys** are data categories (a set), the risk tier
      (`prohibited` > `high` > `limited` > `minimal`) and internet-facing
@@ -530,28 +534,36 @@ exception is a protected label used under the rules of section 5.
      - endpoint → model;
      - workload → secret reference.
 
-     Rego answers "can reach" with OPA's `graph.reachable` and lists paths
-     with `graph.reachable_paths`. Neither needs a new dependency.
+     OPA has `graph.reachable` for "can reach" and `graph.reachable_paths`
+     for paths. Neither needs a new dependency, and neither is safe to use
+     on these graphs with the OPA Cigua links today.
    - **What OPA v1.23.3's code shows** (`v1/topdown/reachable.go`):
-     - `graph.reachable` is a breadth-first search. It costs about
-       O(V + E) set operations per call and returns the set of nodes it
-       reached, without paths or edge kinds. For edge kinds, use one
-       adjacency object per kind, or node ids that carry their kind.
+     - `graph.reachable` is a breadth-first search that marks a node as
+       reached only when it leaves the queue, and does not skip a node that
+       is already reached when it leaves the queue again. On a graph whose
+       paths share nodes, a node is queued once per path that leads to it,
+       so the work grows exponentially with the number of such paths
+       ([OPA issue #9702](https://github.com/open-policy-agent/opa/issues/9702)).
+       The fix ([#9704](https://github.com/open-policy-agent/opa/pull/9704),
+       merged on 2026-12-05) is not in v1.23.3, which was released later
+       from a branch without it. With the fix it is about O(V + E). It
+       returns the set of nodes reached, without paths or edge kinds; for
+       edge kinds, use one adjacency object per kind, or node ids that carry
+       their kind.
      - `graph.reachable_paths` lists every simple path from the start nodes
        by depth-first search. It copies the set of visited nodes at each
        step and has no depth or count limit. On a dense graph the number of
        paths grows exponentially.
    - **So, for correlation:**
-     - `graph.reachable` can answer reachability over the whole bounded
-       graph.
-     - `graph.reachable_paths` is safe only on a subgraph that has already
-       been cut down: the nodes `graph.reachable` found from the sources,
-       filtered to those that can reach a sink, with a cap on nodes and
-       edges in the input.
-     - When a report must show attack paths on a large graph, a bounded
-       path search in `core/app`, with a depth limit and the k shortest
-       paths, should compute them, and Rego should decide over the result.
-       Choosing between the two belongs to the correlation design.
+     - Until Cigua pins an OPA release that holds #9704, reachability is
+       computed in Go, in `core/app`, by a breadth-first search with a
+       visited set over the bounded graph, and Rego decides over the
+       result. `graph.reachable` is used only after that pin.
+     - `graph.reachable_paths` is not used. Attack paths come from a
+       bounded path search in `core/app`, with a depth limit and the k
+       shortest paths. The bounds belong to the correlation design, in
+       progress on `backlog/correlation`, which reached the same
+       conclusion.
 4. **Not adopted, and why.**
    - **CEL** is the strongest of these for small typed predicates with a
      static cost bound. Adopting it would give Cigua two condition
@@ -571,8 +583,9 @@ exception is a protected label used under the rules of section 5.
      Membership of groups and bindings is computed once per snapshot.
    - **Bounded.** A selector has at most 16 requirements of at most 64 values
      each (`MaxFilterValues`). There are at most 256 groups and 256
-     bindings. Rego input caps and a deadline apply, as for posture, and the
-     query bounds of ADR-0028 (T153) apply.
+     bindings. Rego runs under an input cap and a deadline of its own (posture has
+     neither today; phase 3 adds them), and the query bounds of ADR-0028
+     (T153) apply.
 6. **How it is tested.**
    - **Rego:** classification rules, custom controls and graph rules have
      `*_test.rego` tests, run by `cigua policy test` (which wraps `opa test`)
@@ -649,7 +662,9 @@ to select events. It defines no other language.
    - **Code:** `policies/rego/cigua/classify.rego` and its `_test.rego`;
      the provenance and conflict rule; and the posture findings for a
      person's lower value and for a register that says less than the
-     evidence.
+     evidence; an input cap and a deadline on each Rego evaluation of
+     classification and of posture, with a test that a rule past either
+     fails closed in the direction of its consumer.
    - **Threat row:** T302 is tested end to end.
 4. **Phase 4: asset query.**
    - **Code:** `app.AssetFields`, `cigua inventory --query`, the console
