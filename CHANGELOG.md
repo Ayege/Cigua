@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (tool-call command rules: a bound raised is caught, 2026-12-23)
+
+- `TestToolCallBoundsHoldTheWork` holds the four bounds on what the shell reader follows one by one (`maxRunNest`, `maxVarValues`, `maxCombos`, `maxLoopItems`) from above, as `TestToolCallBoundsFailClosed` and the ordinary commands beside it hold them from below. Each row reads an input of a size written in the test and checks the steps the reader spends, counted as its budget counts them, and the result. With a bound raised (tried at 2x to 256x and at 2^20 for each) its row fails: 80 wrappers are read through instead of reported, a variable with 12 conditional values is read value by value, 4,096 combinations of six variables cost 1.35 million steps against 18,695, and a loop over 400 items uses up the budget.
+
 ### Fixed (tool-call command rules: a download or a decoded payload that runs without a shell being given it, 2026-12-23)
 
 - **A download or a decoded payload written where the system runs it later is blocked (high).** `curl URL > ~/.bashrc`, `curl URL -o /etc/cron.d/x`, a unit under `/etc/systemd/` or `~/.config/systemd/`, a launch agent, an autostart entry, `/etc/ld.so.preload`, a git hook or git's own config file were allowed end to end. The reader now reports what a call writes to a start-up, scheduled or hook file when it is a download or a decoded payload, by a redirection, `curl -o`, `wget -P`, `tee`, `dd`, `cp`, `mv`, `install`, `scp` from another host, through a link, a variable, a `cd` or a pattern, and text of the call written there that names a file the call downloaded (`echo "source /tmp/x" >> ~/.bashrc`, an `ExecStart=` line, a cron line, `sed -i '$a ...'`). New hit: "download or decoded payload written to a start-up, scheduled or hook file".
