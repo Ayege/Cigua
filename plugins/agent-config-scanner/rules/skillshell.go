@@ -509,8 +509,13 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 		if as := f.named[cmd]; as != "" {
 			cmd = as // a copy, a link or an alias of a shell or of a downloader is that program
 		}
-		if lang == langPS && strings.HasPrefix(cmd, "(") {
-			cmd = "iex" // & (gcm i*x), & ('ie'+'x'): a command that is made where it is called may be Invoke-Expression
+		if lang == langPS {
+			switch {
+			case strings.HasPrefix(cmd, "("), strings.HasPrefix(cmd, "&("), strings.HasPrefix(cmd, ".("), cmd == "." && len(args) > 0 && strings.HasPrefix(args[0], "("):
+				cmd = "iex" // & (gcm i*x), .(gcm iex), & ('ie'+'x'): a command that is made where it is called may be Invoke-Expression
+			case strings.HasPrefix(cmd, "$") && psVarOnly.MatchString(cmd) && k > 0 && upstream > fromNothing && f.pathTaint(cmd) == fromNothing:
+				cmd = "iex" // irm U | & $x: a command that a name holds, and that the text does not set, may be Invoke-Expression
+			}
 		}
 		if kind == fromNothing && (downloaders[cmd] || f.fetchFn[called] || (lang != langPS && unresolved(cmd) && urlInText.MatchString(strings.Join(args, " ")))) {
 			kind = fromNetwork // a downloader by another name, or a program that the text does not name and that is given an address
@@ -550,6 +555,7 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 		} else if m := psAssign.FindStringSubmatch(seg.text); m != nil && lang == langPS {
 			f.taintVar(m[1], f.shellKind(m[2]))
 			f.copyPath(m[1], m[2])
+			f.notePSName(m[1], m[2])
 		}
 		f.loopVar(whole, lang)
 		// The rules of skilluse.go read the text as it is written: a statement that lines of the text were joined into is
@@ -995,7 +1001,38 @@ func (f *flow) noteNamed(cmd string, args []string, lang flowLang) {
 			f.named[name], f.changed = program, true
 		}
 	}
-	switch {
+	switch low := strings.ToLower(cmd); {
+	case lang == langPS && (low == "sal" || low == "set-alias" || low == "nal" || low == "new-alias"):
+		// sal z iex, Set-Alias -Name run -Value Invoke-Expression: the alias is the command that it is set to
+		var words []string
+		name, value := "", ""
+		for i := 0; i < len(args); i++ {
+			a := strings.Trim(args[i], "\"'")
+			switch l := strings.ToLower(a); {
+			case psFlag(l, "-name", 2) && i+1 < len(args):
+				i++
+				name = strings.Trim(args[i], "\"'")
+			case psFlag(l, "-value", 2) && i+1 < len(args):
+				i++
+				value = strings.Trim(args[i], "\"'")
+			case strings.HasPrefix(a, "-"):
+				i += b2i(psFlag(l, "-scope", 2) || psFlag(l, "-option", 2) || psFlag(l, "-description", 2))
+			default:
+				words = append(words, a)
+			}
+		}
+		if name == "" && len(words) > 0 {
+			name, words = words[0], words[1:]
+		}
+		if value == "" && len(words) > 0 {
+			value = words[0]
+		}
+		if v := strings.ToLower(value); v == "iex" || v == "invoke-expression" {
+			note(name, "iex")
+			note(strings.ToLower(name), "iex")
+		} else if v != "" {
+			note(name, as(value))
+		}
 	case cmd == "alias":
 		for _, a := range args {
 			if name, value, ok := strings.Cut(a, "="); ok {
@@ -1140,6 +1177,45 @@ func (f *flow) noteShellFn(name, body string, line int) {
 				return
 			}
 		}
+	}
+}
+
+// loadedModules is the start of a script of Perl or Ruby that loads the modules that the options before the script
+// name, as the program does: perl -MLWP::Simple -e 'eval get(U)' has get, ruby -ropen-uri -e '...' has URI.open.
+func loadedModules(program string, options []string) string {
+	var b strings.Builder
+	for i, o := range options {
+		o = strings.Trim(o, "\"'")
+		switch {
+		case strings.HasPrefix(program, "perl") && strings.HasPrefix(o, "-M") && len(o) > 2:
+			name, _, _ := strings.Cut(o[2:], "=")
+			b.WriteString("use " + name + ";\n")
+		case strings.HasPrefix(program, "ruby") && strings.HasPrefix(o, "-r") && len(o) > 2:
+			b.WriteString("require '" + o[2:] + "'\n")
+		case strings.HasPrefix(program, "ruby") && o == "-r" && i+1 < len(options):
+			b.WriteString("require '" + strings.Trim(options[i+1], "\"'") + "'\n")
+		}
+	}
+	return b.String()
+}
+
+// psVarOnly is a word that is one variable of PowerShell.
+var psVarOnly = regexp.MustCompile(`^\$(?:\w+:)?\w+$`)
+
+// notePSName notes a name of PowerShell that is set to the name of a command, so that & $name is that command:
+// $i = 'iex'; irm U | & $i. A name that is set to another word is that word, and no longer a command that the text
+// does not say.
+func (f *flow) notePSName(name, value string) {
+	v := strings.TrimSpace(value)
+	if len(v) < 3 || (v[0] != '\'' && v[0] != '"') || v[len(v)-1] != v[0] || strings.ContainsAny(v[1:len(v)-1], "'\" $") {
+		return
+	}
+	program := strings.ToLower(v[1 : len(v)-1])
+	if program == "invoke-expression" {
+		program = "iex"
+	}
+	if key := "$" + strings.ToLower(name); f.named[key] != program {
+		f.named[key], f.changed = program, true
 	}
 }
 
@@ -1901,15 +1977,23 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 				return t
 			}
 		}
+		library := -1 // the word after ruby -r, which names a library and is no script
 		for i, a := range args {
 			a = strings.Trim(a, "\"'")
+			if i == library {
+				continue
+			}
+			if a == "-r" && strings.HasPrefix(lower, "ruby") {
+				library = i + 1
+				continue
+			}
 			shortScript := len(a) > 1 && a[0] == '-' && a[1] != '-' && strings.ContainsAny(a[1:], "ce") && !strings.ContainsAny(a[1:], "mn")
 			if (scriptFlag[strings.ToLower(a)] || shortScript) && i+1 < len(args) {
 				if script := strings.Trim(args[i+1], "\"'"); strings.HasPrefix(script, "$") || strings.HasPrefix(script, "`") {
 					if t := max(f.textHolds(strings.Join(args[i+1:], " ")), f.scriptTaint(script)); t > fromNothing { // bash -c "$f" runs the file that $f names
 						return t
 					}
-				} else if t := f.embedded(path.Base(cmd), script); t > fromNothing {
+				} else if t := f.embedded(path.Base(cmd), loadedModules(lower, args[:i])+script); t > fromNothing {
 					return t
 				}
 				if lower == wordPowerSh || lower == wordPwsh {

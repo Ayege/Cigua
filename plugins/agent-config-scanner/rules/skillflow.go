@@ -30,6 +30,7 @@ const (
 	langRb
 	langPl
 	langPHP
+	langBat // a batch file of Windows, which runFlowOf reads as PowerShell (batchScript)
 )
 
 // taint says where a value comes from: nothing, a release page of a code host,
@@ -191,6 +192,8 @@ func flowLangOf(path string, b []byte) flowLang {
 		return langSh
 	case ".ps1", ".psm1":
 		return langPS
+	case ".bat", ".cmd":
+		return langBat
 	case ".rb":
 		return langRb
 	case ".pl":
@@ -336,6 +339,8 @@ func fenceLangs(tag string) []flowLang {
 		return []flowLang{langJS}
 	case "powershell", "ps1", wordPwsh, "ps":
 		return []flowLang{langPS}
+	case "bat", "batch", "cmd", "dos", "winbatch":
+		return []flowLang{langBat}
 	case "ruby", "rb":
 		return []flowLang{langRb}
 	case "perl", "pl":
@@ -801,6 +806,9 @@ func runFlow(text []byte, lang flowLang, first int) []flowHit {
 
 // runFlowOf is runFlow for a script whose name says what its tags can be.
 func runFlowOf(text []byte, lang flowLang, first int, mode jsxMode) []flowHit {
+	if lang == langBat {
+		text, lang = batchScript(text), langPS
+	}
 	sets := flowStatementSets(text, lang, first, mode)
 	f := newFlow(lang, 0, fromNothing)
 	f.read(sets[0])
