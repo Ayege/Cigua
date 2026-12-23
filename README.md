@@ -603,7 +603,7 @@ gives each one in full, with its numbers and where it is tracked.
 | **Model-file scanning raises false alarms** | 1.2% of new safe files fail the gate, against an aim of 1%. In the fourth round 16 of 20 TorchScript archives failed, for a newly found cause; the fix passes those files but is not yet measured on new ones. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
 | **Model files no scanner reads pass the default gate** | They are listed, as low severity. The strict profile fails them. |
 | **Pipe-to-shell in prompts and tool results** | In a tool result it is only reported, and prompts rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows is blocked either way. |
-| **Some attack commands in tool calls pass** | 9 of 57 attack commands are allowed where an agent may use a shell tool without flow control. |
+| **Some attack commands in tool calls pass** | The command rules block 182 of 182 attack commands of the audits' lists and all 164 the third audit found allowed, but static reading of a shell command cannot be complete: uploads and secrets sent to a named host, code fetched by `git`, `pip` or `npm` and run, a downloaded file given to a program with no rule, and state an earlier call left are allowed where an agent may use a shell tool without flow control and approval. 44 of 284 ordinary commands are blocked: 29 by the Coraza rule set alone and 15 by the command rules, by design. |
 | **The inventory lists only models that are written out** | On six new repositories it listed 203 of 522 models (39%); a fix made since is not yet measured. A model name the code computes is not listed, and the AI-BOM says its completeness is unknown. |
 
 ### What comes next
