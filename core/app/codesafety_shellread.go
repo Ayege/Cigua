@@ -813,7 +813,7 @@ func (r *shEval) writeFile(f field, s stream) {
 	if r.accountFile(f) || s.known && r.loginWeakened(f, s.text) {
 		r.hit(accountFileKind)
 	}
-	if r.enforceFile(f) && !(s.known && strings.Contains(strings.ToLower(s.text), "enforcing")) && !(s.known && strings.TrimSpace(s.text) == "1") {
+	if r.enforceFile(f) && (!s.known || !strings.Contains(strings.ToLower(s.text), "enforcing") && strings.TrimSpace(s.text) != "1") {
 		r.hit(killKind)
 	}
 	if s.known && strings.TrimSpace(s.text) == "" && r.toolFile(f) {

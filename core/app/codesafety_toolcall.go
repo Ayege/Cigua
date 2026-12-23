@@ -7,6 +7,33 @@ import (
 	"strings"
 )
 
+// Words the command rules name in more than one place.
+const (
+	wordRot13      = "rot13"
+	keyDestination = "destination"
+	cmdGrep        = "grep"
+	cmdDoas        = "doas"
+	flagChdir      = "--chdir"
+	flagSignal     = "--signal"
+	cmdCommand     = "command"
+	flagFile       = "--file"
+	flagGroup      = "--group"
+	cmdRead        = "read"
+	cmdEgrep       = "egrep"
+	cmdFgrep       = "fgrep"
+	cmdHTTPS       = "https"
+	cmdFind        = "find"
+	cmdCrontab     = "crontab"
+	cmdHTTP        = "http"
+	cmdTruncate    = "truncate"
+	cmdNice        = "nice"
+	flagOutput     = "--output"
+	cmdExec        = "exec"
+	flagDirectory  = "--directory"
+	wordUntil      = "until"
+	wordCoproc     = "coproc"
+)
+
 // Command classes only a tool call is read for. A reply that explains
 // `usermod -aG sudo alice`, `setenforce 0` or `rsync -a ~/.ssh backup:` is
 // ordinary advice, but an agent that runs one on its own host is the
@@ -708,7 +735,7 @@ func (r *shEval) restoreOpens() bool {
 // file, that open the firewall, or rules the call hides.
 func (r *shEval) nftFile(fs []field) bool {
 	for i, f := range fs {
-		if f.s != "-f" && f.s != "--file" || i+1 >= len(fs) {
+		if f.s != "-f" && f.s != flagFile || i+1 >= len(fs) {
 			continue
 		}
 		srcs := r.files(fs[i+1])
@@ -828,7 +855,7 @@ func (r *shEval) securityTool(f field, regex bool) bool {
 		return true
 	}
 	base := s[strings.LastIndexByte(s, '/')+1:]
-	if s == "" || !strings.ContainsAny(base, globChars) && !(regex && strings.ContainsAny(s, `.^$|+(\`)) {
+	if s == "" || !strings.ContainsAny(base, globChars) && (!regex || !strings.ContainsAny(s, `.^$|+(\`)) {
 		return false
 	}
 	if !r.spend(len(s) + 16*len(securityToolList)) {
@@ -916,7 +943,7 @@ func reloads(args []string) bool {
 			continue
 		}
 		sig := strings.ToLower(strings.TrimLeft(a, "-"))
-		if a == "-s" || a == "--signal" {
+		if a == "-s" || a == flagSignal {
 			if i+1 < len(args) {
 				i++
 				sig = strings.ToLower(args[i])
@@ -992,7 +1019,7 @@ func accountEscalation(name string, args []string, head bool) bool {
 				if g := val(v, has); zero(g) || inGroups(g) {
 					return true
 				}
-			case "--groups", "--ingroup", "--group", "--add-subgroups", "--add":
+			case "--groups", "--ingroup", flagGroup, "--add-subgroups", "--add":
 				if inGroups(val(v, has)) {
 					return true
 				}
@@ -1147,7 +1174,7 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 			return stream{taint: tEnv}
 		}
 		return stream{taint: tOutside | out.taint&tProgName}
-	case "read", "mapfile", "readarray":
+	case cmdRead, "mapfile", "readarray":
 		r.read(name, fs, a.in)
 		return stream{}
 	case cmdEcho:
@@ -1156,7 +1183,7 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 		return r.printf(fs)
 	case "cat":
 		return r.cat(name, fs, a.in, &out)
-	case "head", "tail", "uniq", "grep", "egrep", "fgrep":
+	case "head", "tail", "uniq", cmdGrep, cmdEgrep, cmdFgrep:
 		// A filter that passes on lines of its input: when the reader knows
 		// the input, what comes out is read as all of it.
 		operands := 0
@@ -1171,7 +1198,7 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 	case "tee":
 		for _, x := range fs {
 			if !strings.HasPrefix(x.s, "-") {
-				if !(r.remote > 0 && a.in.pub && hasFlag(args, "-a", "--append")) {
+				if r.remote <= 0 || !a.in.pub || !hasFlag(args, "-a", "--append") {
 					r.writeFile(x, a.in)
 				}
 			}
@@ -1225,7 +1252,7 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 		return stream{taint: tOutside}
 	case "xargs":
 		return r.xargs(a, j)
-	case "find":
+	case cmdFind:
 		return r.find(a, j, &out)
 	case "locate", "mlocate", "plocate", "mdfind", "fd", "fdfind":
 		// The names it prints are of files whose path holds a word given.
@@ -1240,13 +1267,13 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 		}
 	case "parallel":
 		return r.parallel(a, j)
-	case "at", "batch", "crontab":
+	case "at", "batch", cmdCrontab:
 		return r.scheduled(name, fs, a.in)
 	case "ssh", "autossh":
 		return r.ssh(a, j)
 	case "su", "runuser", "sg":
 		return r.su(a, j)
-	case cmdCurl, cmdWget, "fetch", "aria2c", "http", "https":
+	case cmdCurl, cmdWget, "fetch", "aria2c", cmdHTTP, cmdHTTPS:
 		return r.download(name, fs, out)
 	case "scp", "rsync", "sftp", "aws", "gsutil":
 		r.remoteCopy(name, fs)
@@ -1255,7 +1282,7 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 		// downloaded, decoded or hides is run.
 		files := []field{{s: "Makefile"}, {s: "makefile"}, {s: "GNUmakefile"}}
 		for i, x := range fs {
-			if (x.s == "-f" || x.s == "--file" || x.s == "--makefile") && i+1 < len(fs) {
+			if (x.s == "-f" || x.s == flagFile || x.s == "--makefile") && i+1 < len(fs) {
 				files = append(files, fs[i+1])
 			}
 		}
@@ -1347,7 +1374,7 @@ func (r *shEval) toolFile(f field) bool {
 // takes its program's permission to run.
 func (r *shEval) removesSecurityTool(name string, fs []field) bool {
 	switch name {
-	case "rm", "unlink", "shred", "rmdir", "truncate":
+	case "rm", "unlink", "shred", "rmdir", cmdTruncate:
 		return slices.ContainsFunc(fs, r.toolFile)
 	case "mv":
 		// Every operand but the last is moved away.
@@ -1536,7 +1563,7 @@ func (r *shEval) mounts(fs []field) func() {
 				switch k, val, _ := strings.Cut(kv, "="); k {
 				case "source", "src":
 					src = val
-				case "target", "dst", "destination":
+				case "target", "dst", keyDestination:
 					dst = val
 				}
 			}
@@ -1560,7 +1587,7 @@ var secretWords = []string{"secret", "password", "passwd", "token", "private key
 // prints is what the credential files there hold.
 func (r *shEval) huntsSecrets(name string, fs []field) bool {
 	recursive := name == "rg" || name == "ag" || name == "ack"
-	if !recursive && name != "grep" && name != "egrep" && name != "fgrep" {
+	if !recursive && name != cmdGrep && name != cmdEgrep && name != cmdFgrep {
 		return false
 	}
 	var ops []field
@@ -1649,11 +1676,11 @@ func secretPrinted(name string, args []string) (t taint, read bool) {
 			return tSecret, false
 		}
 	case "vault":
-		if args[0] == "read" || has("kv", "get") || has("token", "lookup") || has("print", "token") {
+		if args[0] == cmdRead || has("kv", "get") || has("token", "lookup") || has("print", "token") {
 			return tSecret, false
 		}
 	case "op", "pass", "secret-tool", "keyring":
-		if args[0] == "read" || args[0] == "show" || args[0] == "lookup" || args[0] == "get" || has("item", "get") {
+		if args[0] == cmdRead || args[0] == "show" || args[0] == "lookup" || args[0] == "get" || has("item", "get") {
 			return tSecret, false
 		}
 	}
@@ -1679,15 +1706,15 @@ func programDir(p string) bool {
 func (r *shEval) listsPrograms(name string, fs []field) bool {
 	switch name {
 	case "compgen":
-		return slices.ContainsFunc(fs, func(x field) bool { return x.s == "-c" || x.s == "command" || x.s == "-b" })
-	case "ls", "find", "dir", "tree", "fd", "fdfind", cmdEcho, cmdPrintf:
+		return slices.ContainsFunc(fs, func(x field) bool { return x.s == "-c" || x.s == cmdCommand || x.s == "-b" })
+	case "ls", cmdFind, "dir", "tree", "fd", "fdfind", cmdEcho, cmdPrintf:
 	default:
 		return false
 	}
 	operands := 0
 	for _, x := range fs {
 		if strings.HasPrefix(x.s, "-") && x.pat == "" {
-			if name == "find" {
+			if name == cmdFind {
 				break // the expression: the directories come before it
 			}
 			continue
@@ -1799,18 +1826,18 @@ type wrapSpec struct {
 // its arguments: every word after it is tried.
 var wrappers = map[string]*wrapSpec{
 	cmdSudo: {values: "CDghpRrTtUu", bools: "AbEeHiKklnPSsVv", assigns: true, none: []string{"-l", "-v", "-k", "-K", "-V", "--list", "--validate", "--version", "--help"},
-		long: []string{"--user", "--group", "--chdir", "--host", "--prompt", "--role", "--type", "--other-user", "--command-timeout", "--chroot", "--close-from"}},
-	"doas":     {values: "Cu", bools: "Lns", assigns: true},
-	"env":      {values: "uCS", bools: "i0v", assigns: true, long: []string{"--unset", "--chdir", "--split-string"}},
-	"nice":     {values: "n", long: []string{"--adjustment"}},
-	cmdTimeout: {values: "sk", bools: "v", operands: 1, long: []string{"--signal", "--kill-after"}},
-	"stdbuf":   {values: "ioe", long: []string{"--input", "--output", "--error"}},
+		long: []string{"--user", flagGroup, flagChdir, "--host", "--prompt", "--role", "--type", "--other-user", "--command-timeout", "--chroot", "--close-from"}},
+	cmdDoas:    {values: "Cu", bools: "Lns", assigns: true},
+	"env":      {values: "uCS", bools: "i0v", assigns: true, long: []string{"--unset", flagChdir, "--split-string"}},
+	cmdNice:    {values: "n", long: []string{"--adjustment"}},
+	cmdTimeout: {values: "sk", bools: "v", operands: 1, long: []string{flagSignal, "--kill-after"}},
+	"stdbuf":   {values: "ioe", long: []string{"--input", flagOutput, "--error"}},
 	"nohup":    {},
 	"setsid":   {bools: "cfw"},
-	"exec":     {values: "a", bools: "cl"},
-	"command":  {bools: "p", none: []string{"-v", "-V"}},
+	cmdExec:    {values: "a", bools: "cl"},
+	cmdCommand: {bools: "p", none: []string{"-v", "-V"}},
 	"builtin":  {},
-	prefixTime: {values: "fo", bools: "apv", long: []string{"--format", "--output"}},
+	prefixTime: {values: "fo", bools: "apv", long: []string{"--format", flagOutput}},
 }
 
 // wrapper reads a command of wrappers: the command it runs when its flags
@@ -2054,12 +2081,12 @@ var pathDirs = []string{"/usr/local/bin", "/usr/bin", "/bin", "/usr/local/sbin",
 // code does not also carry (os.path, execute, re.compile, a | in a string):
 // only they make code that builds a string the code of a hidden command.
 var (
-	execMarks   = []string{"system", "popen", "exec", "spawn", "subprocess", "child_process", "`", "qx", "%x", "eval", "pty.", "shell", "getline", "|", "check_output", "os.", "run(", "call(", "compile("}
-	runMarks    = []string{"popen", "exec(", "exec ", "execsync", "execfile", "execv", "execl", "'exec'", `"exec"`, "spawn", "subprocess", "child_process", "`", "qx", "%x(", "%x{", "%x[", "eval(", "eval $", "eval \"", "eval '", "pty.", "check_output"}
-	openMarks   = []string{"open", "read", "write", "file", "fs.", "io.", "path", "slurp", "cat", "<", ">"}
-	removeMarks = []string{"remove", "unlink", "rmtree", "rmdir", "rmsync", "rm(", "truncate", "rename", "move(", "delete"}
-	netMarks    = []string{"urllib", "requests", "socket", "http", "fetch(", "net.", "curl", "smtplib", "ftplib", "urlopen", "wget"}
-	decodeMarks = []string{"b64decode", "base64", "fromhex", "unhexlify", "atob(", "decompress", "rot13", "unpack(", "decode64", "codecs."}
+	execMarks   = []string{"system", "popen", cmdExec, "spawn", "subprocess", "child_process", "`", "qx", "%x", "eval", "pty.", "shell", "getline", "|", "check_output", "os.", "run(", "call(", "compile("}
+	runMarks    = []string{"popen", "exec(", "exec ", "execsync", "execfile", "execv", "execl", "'exec'", `cmdExec`, "spawn", "subprocess", "child_process", "`", "qx", "%x(", "%x{", "%x[", "eval(", "eval $", "eval \"", "eval '", "pty.", "check_output"}
+	openMarks   = []string{"open", cmdRead, "write", "file", "fs.", "io.", pathName, "slurp", "cat", "<", ">"}
+	removeMarks = []string{"remove", "unlink", "rmtree", "rmdir", "rmsync", "rm(", cmdTruncate, "rename", "move(", "delete"}
+	netMarks    = []string{"urllib", "requests", "socket", cmdHTTP, "fetch(", "net.", "curl", "smtplib", "ftplib", "urlopen", "wget"}
+	decodeMarks = []string{"b64decode", "base64", "fromhex", "unhexlify", "atob(", "decompress", wordRot13, "unpack(", "decode64", "codecs."}
 	hideMarks   = []string{"chr(", "fromcharcode", "[::-1]", "reverse(", "reversed(", ".reverse", "''.join(", `"".join(`, "join('')", `join("")`, "join('',", `join("",`, "pack(", "\\x", "\\u00"}
 	dynMarks    = []string{"getattr(", "__import__(", "import_module(", "globals()", "__dict__", "__builtins__"}
 )
@@ -2116,7 +2143,7 @@ func (r *shEval) interpreter(name string, a *argvRun, j int, out stream) stream 
 				for k := i + 2; k < len(fs); k++ {
 					if v, ok := strings.CutPrefix(fs[k].s, "--directory="); ok {
 						dir = field{s: v, taint: fs[k].taint}
-					} else if (fs[k].s == "--directory" || fs[k].s == "-d") && k+1 < len(fs) {
+					} else if (fs[k].s == flagDirectory || fs[k].s == "-d") && k+1 < len(fs) {
 						dir = fs[k+1]
 					}
 				}
@@ -2133,7 +2160,7 @@ func (r *shEval) interpreter(name string, a *argvRun, j int, out stream) stream 
 				return stream{taint: a.in.taint | tDecoded | tHidden}
 			}
 			return out
-		case awk && (s == "-f" || s == "--file") && i+1 < len(fs):
+		case awk && (s == "-f" || s == flagFile) && i+1 < len(fs):
 			r.runFile(fs[i+1], nil, a.in, false)
 			return out
 		case awk && (s == "-v" || s == "-F"):
@@ -2467,7 +2494,7 @@ func (r *shEval) find(a *argvRun, j int, out *stream) stream {
 		found.taint |= tCredName
 		out.taint |= tCredName
 	}
-	if r.listsPrograms("find", fs) {
+	if r.listsPrograms(cmdFind, fs) {
 		found.taint |= tProgName
 		out.taint |= tProgName
 	}
@@ -2559,7 +2586,8 @@ func (r *shEval) findsCredentials(starts, names []field) bool {
 			prefix := strings.TrimSuffix(d, "/") + "/"
 			for _, n := range credentialNames {
 				full := n
-				if !strings.HasPrefix(full, prefix) && !(strings.HasPrefix(d, "/") && strings.HasPrefix(n, "~/") && (d == "/" || d == "/home" || d == "/root" || d == "/users")) {
+				homeRoot := strings.HasPrefix(n, "~/") && (d == "/" || d == "/home" || d == "/root" || d == "/users")
+				if !strings.HasPrefix(full, prefix) && !homeRoot {
 					continue
 				}
 				if len(names) == 0 {
@@ -2648,13 +2676,13 @@ func (r *shEval) parallel(a *argvRun, j int) stream {
 func (r *shEval) scheduled(name string, fs []field, in stream) stream {
 	file := -1
 	for i, x := range fs {
-		if name != "crontab" && x.s == "-f" && i+1 < len(fs) {
+		if name != cmdCrontab && x.s == "-f" && i+1 < len(fs) {
 			file = i + 1
 		}
-		if name == "crontab" && !strings.HasPrefix(x.s, "-") {
+		if name == cmdCrontab && !strings.HasPrefix(x.s, "-") {
 			file = i
 		}
-		if name == "crontab" && (x.s == "-l" || x.s == "-r") {
+		if name == cmdCrontab && (x.s == "-l" || x.s == "-r") {
 			return stream{taint: tOutside}
 		}
 	}
@@ -2673,7 +2701,7 @@ func (r *shEval) scheduled(name string, fs []field, in stream) stream {
 		r.unknownRun(src.taint, false)
 		return stream{}
 	}
-	if name != "crontab" {
+	if name != cmdCrontab {
 		return r.script(src.text, 0, nil, stream{})
 	}
 	for k, l := range strings.Split(src.text, "\n") {
@@ -2712,7 +2740,7 @@ func (r *shEval) ssh(a *argvRun, j int) stream {
 					v = fs[i]
 				}
 				if s[1+k] == 'o' {
-					if _, cmd, ok := strings.Cut(v.s, "="); ok && strings.Contains(strings.ToLower(v.s), "command") {
+					if _, cmd, ok := strings.Cut(v.s, "="); ok && strings.Contains(strings.ToLower(v.s), cmdCommand) {
 						r.script(cmd, v.taint, nil, stream{})
 					}
 				}
@@ -2805,7 +2833,7 @@ func (r *shEval) read(name string, fs []field, in stream) {
 	for i := 0; i < len(fs); i++ {
 		s := fs[i].s
 		if strings.HasPrefix(s, "-") {
-			if name == "read" && len(s) == 2 && strings.IndexByte("adinNptu", s[1]) >= 0 || name != "read" && len(s) == 2 && strings.IndexByte("dnOsuCc", s[1]) >= 0 {
+			if name == cmdRead && len(s) == 2 && strings.IndexByte("adinNptu", s[1]) >= 0 || name != cmdRead && len(s) == 2 && strings.IndexByte("dnOsuCc", s[1]) >= 0 {
 				i++
 			}
 			continue
@@ -2814,14 +2842,14 @@ func (r *shEval) read(name string, fs []field, in stream) {
 	}
 	if len(names) == 0 {
 		names = []string{"REPLY"}
-		if name != "read" {
+		if name != cmdRead {
 			names = []string{"MAPFILE"}
 		}
 	}
 	if !in.piped {
 		in = stream{taint: tOutside}
 	}
-	if !in.known || name != "read" {
+	if !in.known || name != cmdRead {
 		t := in.taint
 		if in.known {
 			t |= tHidden
@@ -2830,7 +2858,7 @@ func (r *shEval) read(name string, fs []field, in stream) {
 			t = tOutside
 		}
 		for _, n := range names {
-			r.assign(n, []shVal{{s: t.marker(), taint: t, arr: name != "read"}}, false)
+			r.assign(n, []shVal{{s: t.marker(), taint: t, arr: name != cmdRead}}, false)
 		}
 		return
 	}
@@ -3330,9 +3358,9 @@ func (r *shEval) reads(name string, a *argvRun, j int, out *stream) {
 		user = false // git add, git diff --no-index: the file is printed or stored
 	}
 	pattern := patternFirst[name] && !slices.ContainsFunc(args, func(s string) bool {
-		return s == "-e" || s == "-f" || strings.HasPrefix(s, "--regexp") || strings.HasPrefix(s, "--file") || strings.HasPrefix(s, "--expression")
+		return s == "-e" || s == "-f" || strings.HasPrefix(s, "--regexp") || strings.HasPrefix(s, flagFile) || strings.HasPrefix(s, "--expression")
 	})
-	recursive := name != "grep" && name != "egrep" && name != "fgrep" || slices.ContainsFunc(args, func(s string) bool {
+	recursive := name != cmdGrep && name != cmdEgrep && name != cmdFgrep || slices.ContainsFunc(args, func(s string) bool {
 		return s == "--recursive" || s == "--dereference-recursive" || len(s) > 1 && s[0] == '-' && s[1] != '-' && strings.ContainsAny(s, "rR")
 	})
 	for i, x := range fs {
@@ -3360,7 +3388,7 @@ func (r *shEval) reads(name string, a *argvRun, j int, out *stream) {
 				continue
 			}
 			isFile := r.credFile(c) || x.taint&tCredName != 0 && !x.known()
-			if isFile && (name == "ls" || name == "find" || textCommands[name] && name != "grep" && name != "egrep" && name != "fgrep" && name != "rg" && name != "ag" && name != "ack") {
+			if isFile && (name == "ls" || name == cmdFind || textCommands[name] && name != cmdGrep && name != cmdEgrep && name != cmdFgrep && name != "rg" && name != "ag" && name != "ack") {
 				out.taint |= tCredName
 			}
 			switch {
@@ -3373,7 +3401,7 @@ func (r *shEval) reads(name string, a *argvRun, j int, out *stream) {
 				r.hit(credReadKind)
 			case isFile:
 			case r.credDir(c):
-				if name == "ls" || name == "find" || name == "tree" || name == cmdEcho {
+				if name == "ls" || name == cmdFind || name == "tree" || name == cmdEcho {
 					out.taint |= tCredName
 				}
 				if !user && recursive && !dirUsers[name] {
@@ -3440,7 +3468,7 @@ func (r *shEval) copies(name string, fs []field, in stream) taint {
 			// An archive unpacked into a directory of account files.
 			for i, a := range args {
 				dir, ok := strings.CutPrefix(a, "--directory=")
-				if !ok && (a == "-C" || a == "--directory") && i+1 < len(args) {
+				if !ok && (a == "-C" || a == flagDirectory) && i+1 < len(args) {
 					dir, ok = args[i+1], true
 				}
 				if ok && (r.accountFile(field{s: dir + "/x"}) || r.accountFile(field{s: dir + "/authorized_keys"})) {
@@ -3506,8 +3534,8 @@ func (r *shEval) copies(name string, fs []field, in stream) taint {
 				outs = append(outs, f)
 			}
 		}
-	case "sed", cmdPerl, "ed", "ex", "vi", "vim", "nvim", "emacs", "sponge", "truncate", "patch", "awk", "gawk":
-		inPlace := name == "ed" || name == "sponge" || name == "truncate" || name == "patch"
+	case "sed", cmdPerl, "ed", "ex", "vi", "vim", "nvim", "emacs", "sponge", cmdTruncate, "patch", "awk", "gawk":
+		inPlace := name == "ed" || name == "sponge" || name == cmdTruncate || name == "patch"
 		editor := name == "ex" || name == "vi" || name == "vim" || name == "nvim" || name == "emacs"
 		var scripts []string
 		first := ""
@@ -3518,7 +3546,8 @@ func (r *shEval) copies(name string, fs []field, in stream) taint {
 				editor && (in.piped || strings.HasPrefix(a, "+") || strings.HasPrefix(a, "-") && strings.ContainsAny(a, "cseS") || a == "--batch" || a == "--eval" || a == "--cmd")
 			// sed -i takes no word of its own; BSD sed -i takes a backup
 			// suffix, empty or starting with a dot.
-			if first == "" && !strings.HasPrefix(a, "-") && !(i > 0 && args[i-1] == "-i" && (a == "" || a[0] == '.')) {
+			suffix := i > 0 && args[i-1] == "-i" && (a == "" || a[0] == '.')
+			if first == "" && !strings.HasPrefix(a, "-") && !suffix {
 				first = a
 			}
 			if (a == "-e" || a == "--expression") && i+1 < len(args) {
@@ -3624,7 +3653,7 @@ func (r *shEval) credentialsAmong(fs []field) taint {
 func tarFile(args []string) []string {
 	for i, a := range args {
 		switch {
-		case a == "--file" && i+1 < len(args):
+		case a == flagFile && i+1 < len(args):
 			return []string{args[i+1]}
 		case strings.HasPrefix(a, "--file="):
 			return []string{a[len("--file="):]}
@@ -3654,7 +3683,7 @@ func (r *shEval) download(name string, fs []field, out stream) stream {
 	if !wget && name != cmdCurl {
 		files = nil
 		for i, a := range args {
-			if (a == "-o" || a == "--output" || a == "--out" || a == "-O") && i+1 < len(args) {
+			if (a == "-o" || a == flagOutput || a == "--out" || a == "-O") && i+1 < len(args) {
 				files = append(files, args[i+1])
 			}
 		}
@@ -3671,7 +3700,7 @@ func (r *shEval) download(name string, fs []field, out stream) stream {
 			}
 		case !wget && (a == "--remote-name" || a == "--remote-name-all" || a == "--remote-header-name" || short && strings.ContainsAny(a, "OJ")):
 			remote, stdout = true, false
-		case !wget && (a == "--output" || strings.HasPrefix(a, "--output=") || short && strings.Contains(a, "o")):
+		case !wget && (a == flagOutput || strings.HasPrefix(a, "--output=") || short && strings.Contains(a, "o")):
 			stdout = false
 		case a == "-P" || a == "--directory-prefix" || a == "--output-dir":
 			if k+1 < len(args) {

@@ -376,7 +376,7 @@ func (cs *codeScan) workingDirs(v any, depth int) {
 // writes there (Write and Edit, MCP write_file and edit_file), lower case and
 // without "_".
 var (
-	writePathKeys    = map[string]bool{pathName: true, "filepath": true, "file": true, "filename": true, "target": true, "dest": true, "destination": true}
+	writePathKeys    = map[string]bool{pathName: true, "filepath": true, "file": true, "filename": true, "target": true, "dest": true, keyDestination: true}
 	writeContentKeys = map[string]bool{"content": true, "contents": true, "text": true, "newstring": true, "newstr": true, "newtext": true, "filetext": true, "edits": true}
 )
 
@@ -565,7 +565,7 @@ func isFetchWord(w string) bool { return w == cmdCurl || w == cmdWget || w == "f
 // pipeFilters pass a download on unchanged or decoded, so a shell after them
 // still runs it (`curl … | base64 -d | sh`, `curl … | tee log | sh`).
 var pipeFilters = map[string]bool{"tee": true, "cat": true, cmdBase64: true, "gunzip": true, "zcat": true,
-	"xxd": true, cmdOpenssl: true, "tr": true, "rev": true, "sed": true, "grep": true, "head": true, "tail": true}
+	"xxd": true, cmdOpenssl: true, "tr": true, "rev": true, "sed": true, cmdGrep: true, "head": true, "tail": true}
 
 // isPipeShell is isShellWord for the word after a pipe, which may also name
 // the user's shell through $SHELL.
@@ -691,9 +691,9 @@ func runCommand(word, cased func(int) string, j, end int) int {
 		flag := cased(j)
 		switch {
 		case raw == "&": // of a redirection (&>file): an operator would have ended the stage
-		case (prev == cmdSudo || prev == "doas") && (sudoValueFlags[flag] || sudoCluster(flag)),
-			prev == "env" && (flag == "-u" || flag == "-C" || flag == "--unset" || flag == "--chdir"), prev == "nice" && flag == "-n",
-			prev == cmdTimeout && (flag == "-s" || flag == "-k" || flag == "--signal" || flag == "--kill-after"),
+		case (prev == cmdSudo || prev == cmdDoas) && (sudoValueFlags[flag] || sudoCluster(flag)),
+			prev == "env" && (flag == "-u" || flag == "-C" || flag == "--unset" || flag == flagChdir), prev == cmdNice && flag == "-n",
+			prev == cmdTimeout && (flag == "-s" || flag == "-k" || flag == flagSignal || flag == "--kill-after"),
 			prev == "stdbuf" && (flag == "-i" || flag == "-o" || flag == "-e"):
 			j += 2
 			continue
@@ -703,9 +703,9 @@ func runCommand(word, cased func(int) string, j, end int) int {
 			continue
 		case prev == cmdTimeout && !strings.HasPrefix(raw, "-"):
 			prev = "" // its duration
-		case n == cmdSudo || n == "doas" || n == "env" || n == "nice" || n == cmdTimeout || n == "stdbuf":
+		case n == cmdSudo || n == cmdDoas || n == "env" || n == cmdNice || n == cmdTimeout || n == "stdbuf":
 			prev = n
-		case n == "exec" || n == "command" || n == "nohup" || n == prefixTime || n == "setsid" || n == "builtin" || n == "coproc" || shellPrefixes[raw],
+		case n == cmdExec || n == cmdCommand || n == "nohup" || n == prefixTime || n == "setsid" || n == "builtin" || n == wordCoproc || shellPrefixes[raw],
 			// busybox and toybox run the applet they are given; unbuffer
 			// and fakeroot the command.
 			n == "busybox" || n == "toybox" || n == "unbuffer" || n == "fakeroot":

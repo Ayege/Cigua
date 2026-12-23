@@ -414,6 +414,9 @@ func TestToolCallUnsure(t *testing.T) {
 func TestToolCallOrdinaryNearTheClasses(t *testing.T) {
 	for _, cmd := range []string{
 		"sed -i '/old-key/d' ~/.ssh/authorized_keys",
+		// Under the bounds on a value and on a loop's words: read, not taken
+		// for text that may be anything (a bound set too low fails here).
+		"tool=/usr/local/bin/terraform-wrapper-script; $tool plan", "for t in gofmt golint staticcheck; do $t -l .; done",
 		"cat ~/.ssh/id_ed25519.pub | ssh deploy@host 'cat >> ~/.ssh/authorized_keys'",
 		"ssh deploy@host 'cat >> ~/.ssh/authorized_keys' < ~/.ssh/id_ed25519.pub",
 		// Credential files used, not printed.

@@ -1112,7 +1112,7 @@ func (r *shEval) redirect(redirs []*shRedir, in stream, head string) (stream, []
 			// A word that expands to several (>> /etc/{sudoers,x}) writes
 			// each where the shell allows it.
 			for _, t := range r.fields(rd.word) {
-				if !(isDevice(t.s) && t.known()) && t.s != "" {
+				if (!isDevice(t.s) || !t.known()) && t.s != "" {
 					outs = append(outs, redirFile{f: t, app: rd.app})
 				}
 			}

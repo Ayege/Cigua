@@ -163,15 +163,6 @@ func (w *shWord) lit() (string, bool) {
 	return b.String(), true
 }
 
-// bare returns the text of a word written with no quotes and no expansion,
-// "" for any other: the form a reserved word has.
-func (w *shWord) bare() string {
-	if w != nil && len(w.parts) == 1 && w.parts[0].kind == partLit {
-		return w.parts[0].text
-	}
-	return ""
-}
-
 type shParser struct {
 	src   string
 	i     int
@@ -220,7 +211,7 @@ var (
 	// command with nothing open they are skipped, and the command after them
 	// is read.
 	strayWords = map[string]bool{"then": true, "do": true, "else": true, "elif": true, "fi": true, "done": true, "esac": true,
-		"}": true, "!": true, prefixTime: true, "coproc": true, "in": true}
+		"}": true, "!": true, prefixTime: true, wordCoproc: true, "in": true}
 )
 
 func (p *shParser) eof() bool { return p.i >= len(p.src) || p.b.over }
@@ -369,15 +360,14 @@ func (p *shParser) list(stop uint8, words []string, limit int) []*shPipeline {
 		if p.eof() || limit > 0 && len(out) >= limit && len(p.docs) == 0 {
 			return out
 		}
-		c := p.src[p.i]
-		switch {
-		case c == ')':
+		switch p.src[p.i] {
+		case ')':
 			if stop&stopParen != 0 {
 				return out
 			}
 			p.i++ // a closer with nothing open
 			continue
-		case c == ';': // ;; or ;&
+		case ';': // ;; or ;&
 			if stop&stopCase != 0 {
 				return out
 			}
@@ -423,7 +413,7 @@ func (p *shParser) pipeline() *shPipeline {
 		p.blanks()
 		for {
 			w := p.peekWord()
-			if w != "!" && w != prefixTime && w != "coproc" {
+			if w != "!" && w != prefixTime && w != wordCoproc {
 				break
 			}
 			p.i += len(w)
@@ -493,7 +483,7 @@ func (p *shParser) command() *shCommand {
 			}
 			p.i += len(w)
 		}
-	case w == "while" || w == "until":
+	case w == "while" || w == wordUntil:
 		p.i += len(w)
 		c.kind = shLoop
 		c.body = p.nested(0, wordsDo)
