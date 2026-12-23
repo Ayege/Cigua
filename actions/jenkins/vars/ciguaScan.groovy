@@ -7,7 +7,7 @@
 // (the agent needs curl and cosign, and python3 for the pickle scanner).
 def call(Map args = [:]) {
     def version = args.version ?: error('ciguaScan: version is required')
-    def installerSha256 = args.installerSha256 ?: '557debd7ddda13dcdecd1c672bf0a6e9ffd370a0525284dcaca7fa601cba3b63'
+    def installerSha256 = args.installerSha256 ?: '80377ed94c5350d71b00e87e2a0dbcf539938cf66eb3a711330884e50629511f'
     def path = args.path ?: '.'
     withEnv(["CIGUA_VERSION=${version}", "CIGUA_INSTALLER_SHA256=${installerSha256}"]) {
         sh '''
