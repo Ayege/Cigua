@@ -5,6 +5,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (proposed ADR-0080: asset labels, groups and scoped compliance)
+
+- [ADR-0080](docs/adr/0080-asset-labels-groups-and-scoped-compliance.md) (Proposed, for the maintainer to decide) covers asset labels, groups, classification, custom compliance frameworks applied to chosen assets, and the asset query language. Nothing beyond B693 is built.
+  - **Labels and groups.** Labels are Kubernetes labels with their provenance (discovery, a person, a rule), and selectors mean what they mean in Kubernetes. The same `AssetLabels` and `AssetGroup` documents work on the CLI (`--config DIR`) and as CRDs in the policy namespaces.
+  - **Classification.** Rego rules in the signed bundle set labels under `class.cigua.dev/`. Where a person and a rule disagree on a sensitivity-ordered key, the stricter value is used and the disagreement is reported. The register stays the governance record.
+  - **Security.** Labels select and never grant. In a tightening consumer a missing or unprotected key counts as met, and in a loosening one as not met, so only protected labels (Namespace labels, documents in the policy namespaces, AIAsset labels behind an admission policy, files read as of the base commit in CI) can take an asset out of a stricter rule.
+  - **Compliance.** Custom frameworks are OSCAL catalogs and profiles in the signed policy bundle, bound to groups by `ComplianceScope`. An asset in no binding, or a binding with no assets, is reported, never passed.
+  - **Query languages.** Kubernetes selectors for scope, the ADR-0028 grammar for search and time windows, and Rego (with OPA's `graph.reachable`) for conditions and reachability. CEL, SQL and graph query languages are weighed and not adopted.
+  - **Plan.** Six phases and twenty decisions, each with a recommended default. It names what the correlation design takes over.
+- `docs/threat-model.md`: proposed rows T300 to T305: a forged or missing label that escapes a stricter scope, a suppression scoped by a label anyone can set, reserved prefixes and lowered classifications, labels leaking through exports, a tailored framework or an empty scope that hides controls or assets, and the cost of selectors, rules and queries.
+- `docs/roadmap.md` and `docs/feature-map.md` (M6 and M7 rows): the planned work, pointing at ADR-0080.
+
 ### Fixed (inventory: labels on AIAssets are kept; B693)
 
 - B693 (medium) is filed and closed in the same change, so its row is deleted: each inventory run replaced every label of an existing `AIAsset` with Cigua's two (`app.kubernetes.io/managed-by`, `cigua.dev/asset-kind`). A label someone added (`kubectl label aiasset … team=payments`), or a GitOps tool's tracking label, was erased silently at the next run, so `kubectl get aiassets -l team=payments` and a backup that selects by label stopped finding the asset and the register written on it. The operator now sets its two labels and keeps the others; annotations were already kept. Test: `TestAIAssetsReplaceKeepsOtherLabels` (`adapters/outbound/inventory`).

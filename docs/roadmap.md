@@ -28,6 +28,13 @@ Order: engine first, then shift-left, then cluster.
 | 21 | **Privacy and model protection**: reversible pseudonymization (`TOKENIZE`), residency routing, encrypted weights, fingerprinting, output provenance | PII reaches the provider tokenized; cross-residency route denied | Proposed |
 | 22 | **Fleet control plane**: hub/spoke, GitOps distribution, tenancy + OIDC RBAC, policy simulator, console fleet view | Two clusters to one hub; simulated profile rolled out by GitOps; tenant isolation | Proposed |
 
+**Planned (Phases 7 and 20, inventory focus): asset labels, groups and scoped compliance**, proposed in [ADR-0080](adr/0080-asset-labels-groups-and-scoped-compliance.md) and not yet decided. Since 2026-12-22 the operator keeps the labels people add to an `AIAsset` (B693). Phase 1 shows labels and adds `--selector` to `cigua inventory` and the console's inventory page. Later phases add:
+
+- `AssetLabels` and `AssetGroup` documents, the same files on the CLI and as CRDs, with protected keys;
+- classification rules in Rego;
+- asset search in the ADR-0028 grammar;
+- custom frameworks as OSCAL catalogs and profiles, bound to groups by `ComplianceScope`, with reports per group.
+
 Phases 15–22 (beyond parity: complete AI protection) are in the [expansion plan](expansion-plan.md), which also pulls two bypass fixes (Content-Encoding, response exfiltration channels) into Phase 10 and proposes running 15, 17 and 20 before the v1.0 GA in Phase 14.
 
 ## Open items
