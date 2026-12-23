@@ -123,6 +123,21 @@ func TestDoctorSaysPythonIsTooOld(t *testing.T) {
 	}
 }
 
+// A scanner with neither a command nor an image is a FAIL with the fix, as
+// the scan refuses it, and no panic.
+func TestDoctorNamesAScannerWithNothingToRun(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	p := filepath.Join(dir, "plugins.yaml")
+	if err := os.WriteFile(p, []byte("plugins: [{name: tool, kind: Scanner}]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out := doctor(t, "--plugins", p)
+	if code != 1 || !strings.Contains(out, "FAIL  tool") || !strings.Contains(out, "command or image required") || !strings.Contains(out, "fix: ") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+}
+
 // The doctor leaves nothing behind.
 func TestDoctorLeavesNoFiles(t *testing.T) {
 	dir := t.TempDir()

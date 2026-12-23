@@ -101,6 +101,13 @@ func scannerChecks(ctx context.Context, pluginsFile string) []check {
 	defer os.RemoveAll(empty) //nolint:errcheck // a folder this run made
 	var out []check
 	for _, spec := range cfg.OfKind("Scanner") {
+		// The scan's own check of the spec (a command or an image, the
+		// sandbox) comes first: describeScanner reads the command.
+		ps, err := pluginrt.NewProcessScanners([]pluginrt.PluginSpec{spec})
+		if err != nil {
+			out = append(out, check{name: spec.Name, detail: err.Error(), fix: "correct the scanner in " + source + ", or remove it"})
+			continue
+		}
 		c := check{name: spec.Name, detail: describeScanner(spec, source)}
 		if spec.Image != "" && len(spec.Command) == 0 {
 			if _, err := exec.LookPath("docker"); err != nil {
@@ -122,12 +129,9 @@ func scannerChecks(ctx context.Context, pluginsFile string) []check {
 		if version != "" {
 			c.detail += ", " + version
 		}
-		ps, err := pluginrt.NewProcessScanners([]pluginrt.PluginSpec{spec})
-		if err == nil {
-			rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			_, err = ps.Scan(rctx, spec.Name, ports.ScanTarget{Kind: doctorTarget, Ref: empty})
-			cancel()
-		}
+		rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		_, err = ps.Scan(rctx, spec.Name, ports.ScanTarget{Kind: doctorTarget, Ref: empty})
+		cancel()
 		if err != nil {
 			c.detail += ": does not run: " + err.Error()
 			c.fix = "reinstall cigua (see the README), or fix the plugin command in " + source
