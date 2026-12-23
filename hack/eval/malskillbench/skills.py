@@ -519,7 +519,9 @@ def report(path: str) -> None:
     for k in ("generated", "wild"):
         for r in sets[k]:
             if r["half"] == "dev" and r["cigua"] != "flagged":
-                print(f"  {k} {r['vector'] or '-'} {r['behavior'] or '-'} {r['dir']} cisco={r['cisco']}")
+                # A table of Cigua alone (--only-cigua) has no column of Cisco's.
+                cisco = f" cisco={r['cisco']}" if "cisco" in r else ""
+                print(f"  {k} {r['vector'] or '-'} {r['behavior'] or '-'} {r['dir']}{cisco}")
     print("\n## Development half: Cigua's false alarms")
     for r in sets["benign"]:
         if r["half"] == "dev" and r["cigua"] == "flagged":

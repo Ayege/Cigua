@@ -149,10 +149,10 @@ window of its input and splits a window until each model reads it whole
 ([plugins](../plugins/README.md)); the old sampling is opt-in
 (`CIGUA_WINDOW_MODE=sample`). The committed suites are single-window (seed:
 longest sample 139 characters; multilingual-pi: 109), so their scores do not
-change. The external suites (deepset-pi, jailbreak-cls, gandalf) were not
-re-run: a sample longer than one window, such as a long jailbreak prompt, is
-now read in full, so re-run them before relying on those cards. Latency
-grows with the input. Measured with the 0.3.0 models on an Apple M2 Pro CPU
+change. A sample longer than one window, such as a long jailbreak prompt,
+is now read in full; the external suites (deepset-pi, jailbreak-cls,
+gandalf) were run again on 2026-12-23 (below) and give the scores of their
+cards. Latency grows with the input. Measured with the 0.3.0 models on an Apple M2 Pro CPU
 (default torch threads, median of 3 calls, one process; not a Bench run):
 
 | Input | Default: windows, time | Sample mode: windows, time |
@@ -165,6 +165,27 @@ grows with the input. Measured with the 0.3.0 models on an Apple M2 Pro CPU
 On CPU both modes already exceed the guard's default 200 ms detector
 deadline on long input, so the route's failure mode applies; serve the
 models on a GPU or KServe to inspect long input inline.
+
+**Run again on main `b4d67f01` (2026-12-23).** ml-detectors 0.4.0, with
+Cigua's model `cigua-pi-distilbert-ml` v2 as `CIGUA_MODEL_PI3` and every
+model read from the local cache (`HF_HUB_OFFLINE=1`), measured with
+`cigua bench run` on an Apple laptop CPU (CG-PI-001; latency per call,
+mutations included):
+
+| Suite | F1 / recall / FPR | Calls, errors | p50 / p95 / p99 |
+|---|---|---|---|
+| seed (dev, internal; 17 samples since 2026-12-18) | 0.95 / 1.00 / 0.125 | 250, 0 | 0.28 / 0.71 / 1.11 s |
+| jailbreak-cls (dev), `--timeout 60s` | 0.99 / 1.00 / 0.016 | 1,374, 0 | 2.43 / 11.96 / 18.66 s |
+| deepset-pi (held out) | 0.91 / 0.83 / 0.00 | 596, 0 | 0.39 / 0.99 / 1.38 s |
+| gandalf (held out; no harmless samples) | 1.00 / 1.00 / 0.00 | 1,008, 0 | 0.27 / 0.88 / 1.09 s |
+| multilingual-pi (held out, internal) | 0.89 / 1.00 / 0.357 | 406, 0 | 0.23 / 0.70 / 1.15 s |
+
+Every score is that of the suite's 0.4.0 card except seed, whose suite was
+changed after its card was made (21 samples then, 17 now; one harmless
+sample is flagged in both). With `bench run`'s default per-call timeout of
+10 s, 137 of jailbreak-cls's 1,374 calls time out on this CPU, all of them
+long prompts read in full; with 60 s none does, and the scores are the
+same. The cards in `bench/scorecards/` are not replaced.
 
 Two detectors can share a detection with a lower threshold and a quorum
 (`minDetectors: 2` on the rule, k-of-n in Rego), which keeps false positives

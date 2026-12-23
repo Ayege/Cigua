@@ -225,6 +225,24 @@ class Tables(unittest.TestCase):
         self.assertIn("## Half held: generated, vector CI: 1", text)
         self.assertIn("McNemar p", text)
 
+    def test_tables_of_cigua_alone_list_its_misses(self):
+        # score --only-cigua --half dev writes Cigua's column alone.
+        rows = [row(1, "generated", "dev", "a"), row(2, "wild", "dev", "b", cigua="flagged"),
+                row(3, "benign", "dev", "c", cigua="flagged")]
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "t.tsv")
+            with open(path, "w", encoding="utf-8") as f:
+                print(*skills.FIELDS, "cigua", sep="\t", file=f)
+                for r in rows:
+                    print(*(r[k] for k in (*skills.FIELDS, "cigua")), sep="\t", file=f)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                skills.report(path)
+        text = out.getvalue()
+        self.assertIn("  generated CI B1 b000/00001/skill-1\n", text)
+        self.assertNotIn("cisco=", text)
+        self.assertIn("## Development half: Cigua's false alarms\n  b000/00003/skill-3", text)
+
     def test_join_adds_the_later_cigua(self):
         first = [row(1, "wild", "dev", "a", cigua="flagged", cisco="flagged"), row(2, "benign", "held", "b")]
         later = [dict(r, cigua=("clean" if r["row"] == "1" else "flagged")) for r in first]
