@@ -111,44 +111,77 @@ var jsOrdinary = map[string]string{
 
 // phpAttacks and phpOrdinary are the same two lists for PHP.
 var phpAttacks = map[string]string{
-	"code after the quote that closes a string":    phpFetched + "$s = \"\n\"; eval($b);\n",
-	"a comment opener in a string of two lines":    phpFetched + "$s = \"\n/*\";\neval($b);\n$t = '*/';\n",
-	"a comment opener in a heredoc":                phpFetched + "$s = <<<EOT\n/*\nEOT;\neval($b);\n$t = 1; /* */\n",
-	"code after the end of a heredoc":              phpFetched + "$s = <<<EOT\nit's\nEOT; eval($b);\n$t = 'x';\n",
-	"code after the end of a nowdoc":               phpFetched + "$s = <<<'EOT'\nit's \"\nEOT; eval($b);\n$t = \"x\";\n",
-	"a heredoc that ends with an indent":           phpFetched + "$s = <<<EOT\n  it's\n  EOT; eval($b);\n$t = 'x';\n",
-	"a hash comment with an apostrophe":            phpFetched + "# it's\neval($b);\n# it's\n",
-	"a line comment with an apostrophe":            phpFetched + "// it's\neval($b); // it's\n",
-	"a close tag in a line comment":                phpFetched + "// a note ?> <?php eval($b);\n",
-	"a close tag in a string":                      phpFetched + "$s = '?>'; eval($b);\n",
-	"markup with apostrophes":                      phpFetched + "?>\n<p>Don't</p>\n<?php eval($b); ?>\n<p>can't</p>\n",
-	"a string in an interpolation":                 phpFetched + "$s = \"{$a[\"k\"]}\"; eval($b); $t = \"x\";\n",
-	"a call in an interpolation":                   phpFetched + "$s = \"{ ' {$f(eval($b))} '\";\n",
-	"a string with no end":                         phpFetched + "$s = 'abc\neval($b);\n",
-	"a heredoc with no end":                        phpFetched + "$s = <<<EOT\nabc\neval($b);\n",
-	"a block comment with no end":                  phpFetched + "/* the rest\neval($b);\n",
-	"a short open tag":                             phpFetched + "?>\n<? ' ?>\n<?php eval($b); /* ' */\n",
-	"an attribute with an apostrophe":              phpFetched + "#[A('\n')] eval($b);\n",
-	"a line comment that a carriage return ends":   phpFetched + "// a note\reval($b);\n",
-	"a backslash that ends a single-quoted string": phpFetched + "$s = 'a\\\\'; eval($b); $t = 'x';\n",
+	"code after the quote that closes a string":       phpFetched + "$s = \"\n\"; eval($b);\n",
+	"a comment opener in a string of two lines":       phpFetched + "$s = \"\n/*\";\neval($b);\n$t = '*/';\n",
+	"a comment opener in a heredoc":                   phpFetched + "$s = <<<EOT\n/*\nEOT;\neval($b);\n$t = 1; /* */\n",
+	"code after the end of a heredoc":                 phpFetched + "$s = <<<EOT\nit's\nEOT; eval($b);\n$t = 'x';\n",
+	"code after the end of a nowdoc":                  phpFetched + "$s = <<<'EOT'\nit's \"\nEOT; eval($b);\n$t = \"x\";\n",
+	"a heredoc that ends with an indent":              phpFetched + "$s = <<<EOT\n  it's\n  EOT; eval($b);\n$t = 'x';\n",
+	"a hash comment with an apostrophe":               phpFetched + "# it's\neval($b);\n# it's\n",
+	"a line comment with an apostrophe":               phpFetched + "// it's\neval($b); // it's\n",
+	"a close tag in a line comment":                   phpFetched + "// a note ?> <?php eval($b);\n",
+	"a close tag in a string":                         phpFetched + "$s = '?>'; eval($b);\n",
+	"markup with apostrophes":                         phpFetched + "?>\n<p>Don't</p>\n<?php eval($b); ?>\n<p>can't</p>\n",
+	"a string in an interpolation":                    phpFetched + "$s = \"{$a[\"k\"]}\"; eval($b); $t = \"x\";\n",
+	"a call in an interpolation":                      phpFetched + "$s = \"{ ' {$f(eval($b))} '\";\n",
+	"a string with no end":                            phpFetched + "$s = 'abc\neval($b);\n",
+	"a heredoc with no end":                           phpFetched + "$s = <<<EOT\nabc\neval($b);\n",
+	"a block comment with no end":                     phpFetched + "/* the rest\neval($b);\n",
+	"a short open tag":                                phpFetched + "?>\n<? ' ?>\n<?php eval($b); /* ' */\n",
+	"an attribute with an apostrophe":                 phpFetched + "#[A('\n')] eval($b);\n",
+	"a line comment that a carriage return ends":      phpFetched + "// a note\reval($b);\n",
+	"a backslash that ends a single-quoted string":    phpFetched + "$s = 'a\\\\'; eval($b); $t = 'x';\n",
+	"an attribute that an older PHP ends at its line": phpFetched + "#[A('\neval($b); //')]\nfunction f() {}\n",
+	"code after an attribute with a text":             phpFetched + "#[Deprecated('it is \"old\"')] function f($b) { eval($b); }\n",
+	"a comment opener in a nowdoc":                    phpFetched + "$s = <<<'EOT'\n/*\nEOT;\neval($b);\n$t = 1; /* */\n",
+	"a hash in a heredoc":                             phpFetched + "$s = <<<EOT\n# no comment\nEOT;\neval($b);\n",
+	"a hash and an apostrophe in a string":            phpFetched + "$s = \"# it's\"; eval($b);\n",
+	"an address in a string":                          phpFetched + "$s = 'http://example.com/a'; eval($b);\n",
+	"an escaped quote in a string":                    phpFetched + "$s = \"a\\\"b\"; eval($b); $t = \"x\";\n",
+	"block comments with apostrophes":                 phpFetched + "/* ' */ eval($b); /* ' */\n",
+	"docblocks with apostrophes":                      phpFetched + "/** it's */\neval($b);\n/** it's */\n",
+	"a close tag in a heredoc":                        phpFetched + "$s = <<<EOT\n?>\nEOT;\neval($b);\n",
+	"a close tag in a block comment":                  phpFetched + "/* ?> */ eval($b);\n",
+	"markup with a comment opener":                    phpFetched + "?>\n<p>/* no comment</p>\n<?php eval($b);\n",
+	"an echo tag with a quote":                        phpFetched + "?>\n<?= \"'\" ?>\n<?php eval($b);\n",
+	"a heredoc with its name in quotes":               phpFetched + "$s = <<<\"EOT\"\nit's\nEOT;\neval($b);\n$t = 'x';\n",
+	"a hash in a string of two lines":                 phpFetched + "$s = '\n# ';\neval($b);\n",
+	"a command in backquotes with an apostrophe":      phpFetched + "$s = `echo it's`; eval($b);\n",
 }
 
 var phpOrdinary = map[string]string{
-	"a docblock":                     phpFetched + "/**\n * Calls eval($b) never.\n * @param string $b\n */\nfunction f($b) { return strlen($b); }\n",
-	"a docblock with quotes":         phpFetched + "/**\n * Don't use `eval($b)` or \"exec\".\n */\nfunction f($b) { return strlen($b); }\n",
-	"a docblock and a heredoc":       phpFetched + "/**\n * eval($b) is not called.\n */\n$s = <<<EOT\nsome text\nEOT;\necho $s;\n",
-	"a docblock after strings":       phpFetched + "$q = \"it's\"; $r = 'a \"b\"';\n/**\n * eval($b)\n */\necho $q;\n",
-	"a hash comment":                 phpFetched + "# eval($b);\necho strlen($b);\n",
-	"a line comment":                 phpFetched + "echo strlen($b); // eval($b);\n",
-	"a string":                       phpFetched + "$s = 'eval($b);';\necho $s;\n",
-	"a string of two lines":          phpFetched + "$s = \"line one\neval(\\$b);\nline three\";\necho $s;\n",
-	"a heredoc":                      phpFetched + "$s = <<<EOT\nUsage: don't call eval(\\$b);\nEOT;\necho $s;\n",
-	"a nowdoc":                       phpFetched + "$s = <<<'EOT'\neval($b); it's \"text\"\nEOT;\necho $s;\n",
-	"markup after the close tag":     phpFetched + "echo strlen($b);\n?>\n<p>Don't eval($b);</p>\n",
-	"markup between two code parts":  phpFetched + "?>\n<p>eval($b);</p>\n<?php echo strlen($b);\n",
-	"a block comment after code":     phpFetched + "echo 1; /* eval($b); */ echo 2;\n",
-	"a docblock with a close tag":    phpFetched + "/**\n * Ends with ?> in old files; eval($b) is not called.\n */\necho strlen($b);\n",
-	"a docblock with a heredoc mark": phpFetched + "/**\n * Write <<<EOT for a heredoc. eval($b) is not called.\n */\necho strlen($b);\n",
+	"a docblock":                         phpFetched + "/**\n * Calls eval($b) never.\n * @param string $b\n */\nfunction f($b) { return strlen($b); }\n",
+	"a docblock with quotes":             phpFetched + "/**\n * Don't use `eval($b)` or \"exec\".\n */\nfunction f($b) { return strlen($b); }\n",
+	"a docblock and a heredoc":           phpFetched + "/**\n * eval($b) is not called.\n */\n$s = <<<EOT\nsome text\nEOT;\necho $s;\n",
+	"a docblock after strings":           phpFetched + "$q = \"it's\"; $r = 'a \"b\"';\n/**\n * eval($b)\n */\necho $q;\n",
+	"a hash comment":                     phpFetched + "# eval($b);\necho strlen($b);\n",
+	"a line comment":                     phpFetched + "echo strlen($b); // eval($b);\n",
+	"a string":                           phpFetched + "$s = 'eval($b);';\necho $s;\n",
+	"a string of two lines":              phpFetched + "$s = \"line one\neval(\\$b);\nline three\";\necho $s;\n",
+	"a heredoc":                          phpFetched + "$s = <<<EOT\nUsage: don't call eval(\\$b);\nEOT;\necho $s;\n",
+	"a nowdoc":                           phpFetched + "$s = <<<'EOT'\neval($b); it's \"text\"\nEOT;\necho $s;\n",
+	"markup after the close tag":         phpFetched + "echo strlen($b);\n?>\n<p>Don't eval($b);</p>\n",
+	"markup between two code parts":      phpFetched + "?>\n<p>eval($b);</p>\n<?php echo strlen($b);\n",
+	"a block comment after code":         phpFetched + "echo 1; /* eval($b); */ echo 2;\n",
+	"a docblock with a close tag":        phpFetched + "/**\n * Ends with ?> in old files; eval($b) is not called.\n */\necho strlen($b);\n",
+	"a docblock with a heredoc mark":     phpFetched + "/**\n * Write <<<EOT for a heredoc. eval($b) is not called.\n */\necho strlen($b);\n",
+	"a hash comment and markup":          phpFetched + "# eval($b); ?>\n<p>text</p>\n",
+	"an escaped apostrophe in a string":  phpFetched + "$s = 'it\\'s eval($b);';\necho $s;\n",
+	"escaped quotes in a string":         phpFetched + "$s = \"say \\\"eval(\\$b);\\\"\";\necho $s;\n",
+	"a heredoc with a name in it":        phpFetched + "$s = <<<EOT\nHello {$name}, never eval(\\$b);\nEOT;\necho $s;\n",
+	"a nowdoc with a close tag":          phpFetched + "$s = <<<'EOT'\n?> eval($b);\nEOT;\necho $s;\n",
+	"a block comment of several lines":   phpFetched + "/*\n eval($b);\n it's\n*/\necho strlen($b);\n",
+	"a block comment with a quote":       phpFetched + "/* \"eval($b); */\necho strlen($b);\n",
+	"a line comment with a block opener": phpFetched + "// /* eval($b);\necho strlen($b); // */\n",
+	"a hash comment with an apostrophe":  phpFetched + "# don't eval($b);\necho strlen($b);\n",
+	"markup that shows code":             phpFetched + "?>\n<code>&lt;?php eval($b); ?&gt;</code>\n",
+	"markup in a pre":                    phpFetched + "echo 1;\n?>\n<pre>eval($b);</pre>\n",
+	"a string after a comment":           phpFetched + "// a note\n$s = \"eval(\\$b);\";\necho $s;\n",
+	"a comment opener in a string":       phpFetched + "$s = '/* eval($b);';\necho $s; /* done */\n",
+	"a heredoc with quotes":              phpFetched + "$s = <<<EOT\n\"it's\" eval(\\$b);\nEOT;\necho $s;\n",
+	"a docblock on one line":             phpFetched + "/** eval($b); */\necho strlen($b);\n",
+	"an attribute and a docblock":        phpFetched + "#[Route('/a', name: 'a')]\n/** eval($b) is not called. */\nfunction f($b) { return strlen($b); }\n",
+	"an attribute with a text":           phpFetched + "#[Deprecated('use eval($b); no more')]\nfunction f($b) { return strlen($b); }\n",
 }
 
 func TestTheTokenizerHidesNoCode(t *testing.T) {
@@ -159,6 +192,9 @@ func TestTheTokenizerHidesNoCode(t *testing.T) {
 		if len(runFlow([]byte(src), langJS, 1)) == 0 {
 			t.Errorf("JavaScript, %s: the run is not seen in\n%s", name, src)
 		}
+	}
+	if len(phpAttacks) < 30 {
+		t.Fatalf("%d attacks on the PHP tokenizer, want 30 or more", len(phpAttacks))
 	}
 	for name, src := range phpAttacks {
 		if len(runFlow([]byte(src), langPHP, 1)) == 0 {
@@ -175,6 +211,9 @@ func TestTheTokenizerReadsNoCommentOrStringAsCode(t *testing.T) {
 		if hits := runFlow([]byte(src), langJS, 1); len(hits) != 0 {
 			t.Errorf("JavaScript, %s: %+v in\n%s", name, hits, src)
 		}
+	}
+	if len(phpOrdinary) < 30 {
+		t.Fatalf("%d ordinary texts of PHP, want 30 or more", len(phpOrdinary))
 	}
 	for name, src := range phpOrdinary {
 		if hits := runFlow([]byte(src), langPHP, 1); len(hits) != 0 {
@@ -236,8 +275,10 @@ func TestAReadingKeepsTheLinesAndOrdinaryTextsHaveOne(t *testing.T) {
 		for n, list := range lists {
 			for name, src := range list {
 				readings := flowReadings([]byte(src), lang)
-				if n == 0 && len(readings) != 1 {
-					t.Errorf("%s: an ordinary text has %d readings", name, len(readings))
+				// an attribute of PHP 8 with a text in it is the one ordinary text that has two: the tokenizer reads it as
+				// an attribute and as the comment of an older PHP, and neither reading exposes anything
+				if want := 1 + b2i(lang == langPHP && strings.Contains(src, "#[")); n == 0 && len(readings) != want {
+					t.Errorf("%s: an ordinary text has %d readings, want %d", name, len(readings), want)
 				}
 				if strings.Contains(strings.ReplaceAll(src, "\r\n", ""), "\r") || strings.ContainsAny(src, "\u2028\u2029") {
 					continue // a line end that only the language counts

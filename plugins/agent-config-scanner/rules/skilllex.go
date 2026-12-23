@@ -97,6 +97,8 @@ type lexer struct {
 	scriptEnd                     bool            // the text holds "</script"
 	regexFails                    int
 	bailed                        bool
+	attrComment                   bool // #[ of PHP starts a comment, as before PHP 8
+	attrDoubt                     bool // the text has an attribute of PHP 8 that an older PHP reads as a comment with other text
 }
 
 // flowReadings are the texts that the flow rules read for a text: the text
@@ -106,7 +108,20 @@ func flowReadings(text []byte, lang flowLang) [][]byte {
 	if lang != langJS && lang != langPHP {
 		return [][]byte{text}
 	}
-	l := &lexer{src: text, lang: lang, doubtSrc: -1, lineStart: true, out: make([]byte, 0, len(text)+len(text)/8+16)}
+	l, out := lexReadings(text, lang, false)
+	if l.attrDoubt {
+		// #[ ... ] is an attribute for PHP 8 and a comment to the end of its line before it: the text is read once more
+		// with that line as a comment
+		_, older := lexReadings(text, lang, true)
+		out = append(out, older...)
+	}
+	return out
+}
+
+// lexReadings is what the tokenizer writes of a text, and the reading that exposes the text from its first place of
+// doubt on if it has one. attrComment reads #[ of PHP as the start of a comment.
+func lexReadings(text []byte, lang flowLang, attrComment bool) (*lexer, [][]byte) {
+	l := &lexer{src: text, lang: lang, doubtSrc: -1, lineStart: true, attrComment: attrComment, out: make([]byte, 0, len(text)+len(text)/8+16)}
 	if lang == langJS {
 		l.js()
 	} else {
@@ -116,11 +131,11 @@ func flowReadings(text []byte, lang flowLang) [][]byte {
 		l.bail(len(text)) // a template or a string with no end
 	}
 	if l.doubtSrc < 0 {
-		return [][]byte{l.out}
+		return l, [][]byte{l.out}
 	}
 	alt := &lexer{src: text, lang: lang, held: l.doubtHeld, out: append(make([]byte, 0, len(text)+16), l.out[:l.doubtOut]...)}
 	alt.put(l.doubtSrc, len(text), asExposed)
-	return [][]byte{l.out, alt.out}
+	return l, [][]byte{l.out, alt.out}
 }
 
 // breakLen is the length of the line end at i, or 0: a line feed, a carriage
@@ -863,7 +878,7 @@ func (l *lexer) phpCode(i int) (int, bool) {
 	case c == '?' && next == '>' && l.subs == 0:
 		l.out = append(l.out, ';', ' ') // the tag ends the statement
 		return i + 2, true
-	case (c == '#' && next != '[') || (c == '/' && next == '/'):
+	case (c == '#' && (next != '[' || l.attrComment)) || (c == '/' && next == '/'):
 		end := l.lineEnd(i)
 		if k := bytes.Index(s[i:end], []byte("?>")); k >= 0 {
 			end = i + k // the tag ends the code in a comment of one line too
@@ -873,7 +888,7 @@ func (l *lexer) phpCode(i int) (int, bool) {
 	case c == '#':
 		// An attribute of PHP 8, and a comment to the end of the line before it.
 		if end := l.lineEnd(i); !plainBytes(s[i+2:end]) || bytes.Contains(s[i:end], []byte("?>")) {
-			l.doubt(i)
+			l.attrDoubt = true
 		}
 	case c == '/' && next == '*':
 		return l.blockComment(i), false
