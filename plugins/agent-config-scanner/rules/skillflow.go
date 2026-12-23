@@ -336,9 +336,9 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 		depth, lines = 0, 0
 	}
 	triple := ""
-	inComment := false // a block comment /* ... */ that starts a line of JavaScript or PHP is open
-	prevCont := false  // the line before ended with a backslash or, in PowerShell, a backtick
-	script := 0        // whether the string that is open holds a script: 0 not known yet, 1 it does, 2 it does not
+	comments := newBlockComments(text, lang) // a block comment /* ... */ that starts a line of JavaScript or PHP
+	prevCont := false                        // the line before ended with a backslash or, in PowerShell, a backtick
+	script := 0                              // whether the string that is open holds a script: 0 not known yet, 1 it does, 2 it does not
 	for i, off := 0, 0; off < len(text); i++ {
 		end := bytes.IndexByte(text[off:], '\n')
 		next := len(text)
@@ -348,6 +348,7 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 			end = len(text)
 		}
 		raw := string(bytes.TrimRight(text[off:end], "\r"))
+		start := off
 		off = next
 		line := first + i
 		if lang == langPy || lang == langRb {
@@ -380,7 +381,7 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 			}
 		}
 		if lang == langJS || lang == langPHP {
-			raw, inComment = blockComment(raw, inComment)
+			raw = comments.strip(raw, start)
 		}
 		clean, delta, cont := scanLine(raw, lang)
 		trimmed := strings.TrimSpace(clean)
@@ -411,22 +412,90 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 	return out
 }
 
-// blockComment leaves out of a line what a block comment covers. A comment is
-// read as one only where it starts a line: a "/*" inside a string ("src/**/*.js")
-// or after code starts none, so a string cannot hide the lines after it.
-func blockComment(raw string, open bool) (rest string, stillOpen bool) {
-	if !open {
+// blockComments leaves out of the lines of a text of JavaScript or PHP what a
+// block comment covers. A comment is read as one only where it starts a line:
+// a "/*" inside a string on that line ("src/**/*.js") or after code starts
+// none. The opener may still be inside a string that began on a line before,
+// so it fails safe and hides nothing when the line before ends with a
+// backslash (a string goes on), when no "*/" follows it anywhere, or when what
+// it would cover holds a mark that ends such a string or runs code in it: a
+// backtick or "${" in JavaScript (a template literal), a quote or a backtick
+// in PHP. A text of PHP with a heredoc has no comment hidden at all. The
+// lines are read once: the next "*/" and the next mark are found by cursors
+// that only move on.
+type blockComments struct {
+	text   []byte
+	off    bool // no comment hides anything in this text
+	open   bool
+	closes cursor
+	marks  []cursor
+	find   [][]byte
+}
+
+var commentMarks = map[flowLang][][]byte{
+	langJS:  {[]byte("`"), []byte("${")},
+	langPHP: {[]byte("`"), []byte(`"`), []byte("'")},
+}
+
+func newBlockComments(text []byte, lang flowLang) *blockComments {
+	return &blockComments{text: text, off: lang == langPHP && bytes.Contains(text, []byte("<<<")),
+		find: commentMarks[lang], marks: make([]cursor, len(commentMarks[lang]))}
+}
+
+// strip is the line of the text that starts at offset at, without what a
+// comment covers.
+func (c *blockComments) strip(raw string, at int) string {
+	if !c.open {
 		t := strings.TrimLeft(raw, " \t")
-		if !strings.HasPrefix(t, "/*") {
-			return raw, false
+		if c.off || !strings.HasPrefix(t, "/*") || continued(c.text, at) {
+			return raw
+		}
+		from := at + len(raw) - len(t) + 2
+		end := c.closes.next(c.text, from, []byte("*/"))
+		if end < 0 {
+			return raw // nothing closes it: an opener in a string, or a text cut short
+		}
+		for i, m := range c.find {
+			if p := c.marks[i].next(c.text, from, m); p >= 0 && p < end {
+				return raw
+			}
 		}
 		raw = t[2:]
 	}
-	at := strings.Index(raw, "*/")
-	if at < 0 {
-		return "", true
+	i := strings.Index(raw, "*/")
+	c.open = i < 0
+	if c.open {
+		return ""
 	}
-	return raw[at+2:], false
+	return raw[i+2:]
+}
+
+// continued reports whether the line before offset at ends with a backslash
+// that is not escaped, which goes on with a string.
+func continued(text []byte, at int) bool {
+	if at == 0 {
+		return false
+	}
+	prev := bytes.TrimRight(text[:at-1], "\r")
+	n := len(prev) - len(bytes.TrimRight(prev, `\`))
+	return n%2 == 1
+}
+
+// cursor is the next place of a mark at or after an offset, for offsets that
+// only grow: each byte of the text is read once for the mark.
+type cursor struct {
+	at  int
+	set bool
+}
+
+func (c *cursor) next(text []byte, from int, mark []byte) int {
+	if !c.set || (c.at >= 0 && c.at < from) {
+		c.set, c.at = true, bytes.Index(text[from:], mark)
+		if c.at >= 0 {
+			c.at += from
+		}
+	}
+	return c.at
 }
 
 // psFlatten writes a text of PowerShell without what is not code, and with
