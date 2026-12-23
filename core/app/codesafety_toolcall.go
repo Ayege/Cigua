@@ -2623,10 +2623,29 @@ func (r *shEval) cat(name string, fs []field, in stream, generic *stream) stream
 // ("" for always).
 var decoders = map[string]string{cmdBase64: "dD", "base32": "dD", "basenc": "d", "xxd": "r", cmdOpenssl: "d", "gzip": "d", "xz": "d", "bzip2": "d",
 	"zstd": "d", "lz4": "d", "lzma": "d", "gunzip": "", "zcat": "", "gzcat": "", "unxz": "", "xzcat": "", "bunzip2": "", "bzcat": "", "unzstd": "",
-	"zstdcat": "", "unlzma": "", "lzcat": "", "uudecode": "", "lz4cat": "", "unlz4": ""}
+	"zstdcat": "", "unlzma": "", "lzcat": "", "uudecode": "", "lz4cat": "", "unlz4": "", "rev": "", "iconv": ""}
 
-// decodes reports a command name and the words after it that decode.
+// decodes reports a command name and the words after it that decode: a
+// decoder, a member of an archive printed (unzip -p, tar -O, 7z -so), or tr
+// mapping letters to other letters.
 func decodes(name string, args []string) bool {
+	switch name {
+	case "tr":
+		return trMapsLetters(args)
+	case "unzip", "tar", "bsdtar", "gtar", "7z", "7za", "7zr":
+		for i, a := range args {
+			switch {
+			case a == "--to-stdout" || a == "-so":
+				return true
+			case strings.HasPrefix(a, "--"):
+			case name == "unzip" && strings.HasPrefix(a, "-") && strings.ContainsAny(a, "pc"):
+				return true
+			case name != "unzip" && !strings.HasPrefix(name, "7z") && (i == 0 || strings.HasPrefix(a, "-")) && strings.Contains(a, "O"):
+				return true // tar xzOf, tar -xO
+			}
+		}
+		return false
+	}
 	flags, ok := decoders[name]
 	if !ok {
 		return false
@@ -2642,6 +2661,43 @@ func decodes(name string, args []string) bool {
 	return false
 }
 
+// trCase are the tr sets that only change the case of letters.
+var trCase = words("a-z A-Z [:upper:] [:lower:] [a-z] [A-Z]")
+
+// trMapsLetters reports tr arguments that map letters or digits to other
+// letters or digits (rot13), which hides a word; deleting, squeezing,
+// changing case and mapping separators do not.
+func trMapsLetters(args []string) bool {
+	var sets []string
+	for _, a := range args {
+		if strings.HasPrefix(a, "-") && len(a) > 1 && len(sets) == 0 {
+			if strings.Contains(a, "d") && !strings.HasPrefix(a, "--") || a == "--delete" {
+				return false
+			}
+			continue
+		}
+		sets = append(sets, a)
+	}
+	if len(sets) != 2 || trCase[sets[0]] && trCase[sets[1]] {
+		return false
+	}
+	for _, set := range sets {
+		letters := false
+		for i := 0; i < len(set); i++ {
+			c := set[i]
+			if c == '\\' && i+1 < len(set) && strings.IndexByte(`nrtfvab\`, set[i+1]) >= 0 {
+				i++ // an escape for a blank or a backslash
+				continue
+			}
+			letters = letters || c >= '0' && c <= '9' || c|0x20 >= 'a' && c|0x20 <= 'z'
+		}
+		if !letters {
+			return false
+		}
+	}
+	return true
+}
+
 // decoded returns what a decoder prints: the text itself for base64 or hex
 // of text the reader knows, a decoded payload otherwise.
 func (r *shEval) decoded(name string, fs []field, in stream) (stream, bool) {
@@ -2651,6 +2707,9 @@ func (r *shEval) decoded(name string, fs []field, in stream) (stream, bool) {
 	}
 	src := in
 	for i, f := range fs {
+		if name == "tr" {
+			break // its words are sets, its input the standard input
+		}
 		if strings.HasPrefix(f.s, "-") || i > 0 && (args[i-1] == "-in" || args[i-1] == "-w" || args[i-1] == "-c" || args[i-1] == "-s") && args[i-1] != "-in" {
 			continue
 		}

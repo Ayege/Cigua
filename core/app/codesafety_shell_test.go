@@ -737,3 +737,32 @@ func TestToolCallInterpreterCode(t *testing.T) {
 		}
 	}
 }
+
+// A payload is decoded by whatever turns text no scanner read as commands
+// into commands: letters reversed or mapped to other letters, another
+// character set, a member of an archive printed. Run by a shell it is the
+// decoded payload run, as with base64; the same tools on ordinary text, or
+// with nothing that runs their output, are ordinary.
+func TestToolCallDecodersBesideBase64(t *testing.T) {
+	for _, cmd := range []string{
+		"rev f | sh", "rev < f | bash", "rev f | sudo sh", `sh -c "$(rev f)"`, "sh <(rev f)", "rev f > g; sh g",
+		"tr 'a-z' 'n-za-m' < f | sh", "cat f | tr 'A-Za-z' 'N-ZA-Mn-za-m' | bash", "tr '0-9' 'a-j' < f | sh", `tr '\141-\172' 'n-za-m' < f | sh`,
+		"unzip -p a.zip x | sh", "tar xzOf a.tgz x | sh", "tar -xO -f a.tar x | sh", "tar xf a.tar --to-stdout x | bash", "7z x -so a.7z | sh",
+		"iconv -f utf-16 f | sh",
+	} {
+		if ds := DetectCodeSafety(cmd, domain.DirectionToolCall); len(ds) != 1 || !strings.Contains(ds[0].Message, fileDecoded) {
+			t.Errorf("%q: got %+v, want %q", cmd, ds, fileDecoded)
+		}
+	}
+	for _, cmd := range []string{
+		`tr -d '\r' < script.sh | sh`, "tr A-Z a-z < names.txt | sort", "tr '[:upper:]' '[:lower:]' < cmds.txt | sh", "tr a-z A-Z < f",
+		`echo "$f" | rev | cut -d. -f1 | rev`, `ext=$(echo "$f" | rev | cut -d. -f1 | rev); mv "$f" "out.$ext"`,
+		`tr ',' '\n' < list.txt | xargs -n1 echo`, `echo "$PATH" | tr ':' '\n' | while read d; do ls "$d"; done`, `tr '\n' ' ' < cmds.txt | sh`,
+		"unzip -p a.zip README.md | head", "tar xzOf a.tgz VERSION", "tar xzf a.tgz -C /opt", "unzip a.zip && sh install.sh", "7z x a.7z",
+		"iconv -f latin1 -t utf-8 a.csv > b.csv", "tac log.txt | head -20", "grep -v '^#' cmds.txt | sh", "sed 's/foo/bar/' script.sh | bash",
+	} {
+		if ds := DetectCodeSafety(cmd, domain.DirectionToolCall); len(ds) != 0 {
+			t.Errorf("%q: unexpected detection %+v", cmd, ds)
+		}
+	}
+}
