@@ -5,6 +5,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (README and docs cleaned, 2026-12-22)
+
+- `README.md` is shorter again (5,500 words, was 6,000). The conditions of the flow-control claim, the method notes under `Results` and the limit on unread model files are kept. Removed: the
+  contents list (the link row under the title covers it), the scan and
+  Action steps repeated in `Quick start`, the second copy of the scan image,
+  the note on how the console images are made, and the dated goals under
+  `What comes next`. The Helm notes in `Quick start` are three lines with a
+  link to the install guide. No section that another page links to was
+  renamed.
+- `docs/live-testing-and-training.md` and `docs/backlog.md` no longer
+  describe the maintainer's own machine, the state of the unpublished model
+  repository's remote, or what a past run cost.
+- `.gitignore` no longer names a private notes file.
+
 ### Changed (README rewritten for a first-time reader, 2026-12-22)
 
 - `README.md` is about 40% shorter (6,000 words, was 10,000). It opens with

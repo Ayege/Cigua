@@ -40,23 +40,6 @@ One offline command gates the pull request, and its SARIF goes to GitHub code sc
 > posture, console) works and is tested, but is a preview you build from
 > source. [Status](#status) says what is done and what is not.
 
-## Contents
-
-- [Start here: scan a repository](#start-here-scan-a-repository)
-- [Results](#results)
-- [What v0.1 is, and is not](#what-v01-is-and-is-not)
-- [Why Cigua](#why-cigua)
-- [How Cigua protects an agent](#how-cigua-protects-an-agent)
-- [Quick start](#quick-start)
-- [Capabilities](#capabilities)
-- [See it in action](#see-it-in-action)
-- [Architecture](#architecture)
-- [Standards and integrations](#standards-and-integrations)
-- [Enterprise readiness](#enterprise-readiness)
-- [Status](#status)
-- [Documentation](#documentation)
-- [Contributing](#contributing) · [Security](#security) · [License](#license)
-
 ## Start here: scan a repository
 
 Install the release on Linux or macOS. The installer needs `curl` and
@@ -115,13 +98,12 @@ Bitbucket and Tekton.
 ## Results
 
 Cigua is compared with other open-source scanners on files it was not tuned
-on, and the losses are published too. The rules of each test were written
-down before its files were fetched, and every scanner was frozen before the
-run. Every file Cigua flagged in the published-skill and model-file sets
-was read by hand; the two skill benchmarks come with their own labels. The
-right-hand column gives the other scanner's best setting on each row, and
-the detail page gives every setting. Numbers are as of 2026-12-22. Fixes
-still in progress count only once they are scored.
+on, and the losses are published too. Each test's rules were written down
+before its files were fetched, and every scanner was frozen before the run.
+Every file Cigua flagged in the published-skill and model-file sets was read
+by hand; the two skill benchmarks come with their own labels. The right-hand
+column gives the other scanner's best setting on each row. Numbers are as of
+2026-12-22. Fixes still in progress count only once they are scored.
 
 | What was measured | Cigua | Best other open-source scanner | Result |
 |---|---|---|---|
@@ -226,18 +208,15 @@ commitments instead.
    that are privileged or send data out. With the default flow settings and
    every detector switched off, an injected tool result still cannot fill
    such a call with a value it supplied, within the same agent session, on
-   the proxy and the SDK paths. One exception is by design: an argument the
-   policy marks `explain: exempt`, such as an e-mail body sent to a recipient
-   the user named, can still carry injected text
+   the proxy and the SDK paths. An argument the policy marks
+   `explain: exempt` can still carry injected text
    ([what this does not cover](docs/adr/0016-agent-information-flow-control.md)).
-   The idea is not new. Google DeepMind's CaMeL and Microsoft's FIDES enforce
-   information flow inside the agent, and
-   [FORGE](https://arxiv.org/abs/2602.16708) (open source as SASY) checks
-   each tool call in a monitor hooked into the agent's framework. Cigua does
-   it in the gateway, without changing the agent, or, as FORGE does, in hooks
-   of the agent's SDK. Tool allowlists, task-scoped grants, a credential broker, kernel-level
-   containment, a kill switch and admission of signed, scanned models add to
-   it.
+   The idea is not new: Google DeepMind's CaMeL, Microsoft's FIDES and
+   [FORGE](https://arxiv.org/abs/2602.16708) enforce information flow inside
+   the agent or its framework. Cigua does it in the gateway, without
+   changing the agent, or, as FORGE does, in hooks of the agent's SDK. Tool allowlists,
+   task-scoped grants, a credential broker, kernel-level containment and a
+   kill switch add to it.
 2. **Detection measured in public.** Every detector is a swappable plugin,
    scored by [Cigua Bench](docs/bench.md). The scorecards are published,
    bad numbers included ([ADR-0017](docs/adr/0017-detector-strategy.md)).
@@ -245,9 +224,9 @@ commitments instead.
    each detection, whether a rule, a measured detector or nothing covers it,
    and which policy settings weaken protection. Nothing shows green without
    evidence ([ADR-0018](docs/adr/0018-coverage-honesty.md)). A scan also
-   lists the model files that no scanner could read, so a Core ML or
-   TensorFlow Lite model does not pass without a word; they are low severity,
-   so only the strict profile fails them ([known gaps](#known-gaps)).
+   lists the model files that no scanner could read. They are low severity,
+   so the default gate passes them and only the strict profile fails them
+   ([known gaps](#known-gaps)).
 
 Cigua also:
 
@@ -299,19 +278,10 @@ flowchart LR
 
 ## Quick start
 
-Step-by-step guides, each tested end to end, are in
-[docs/guides](docs/guides/). Scanning is the release; the guard, the
-console, Kubernetes and compliance steps below are the preview and run from
-a source build.
-
-**Scan a repository** (Go 1.21 or later, which fetches the pinned toolchain):
-
-```sh
-make build
-./bin/cigua ci examples/vulnerable-agent-repo   # fails: pickle RCE, poisoned MCP, malicious skill
-./bin/cigua ci examples/clean-agent-repo        # passes
-./bin/cigua intel sync --path . && ./bin/cigua posture --path .   # vulnerable or malicious AI packages, MCP servers
-```
+Scanning is in [Start here](#start-here-scan-a-repository). The steps below
+are the preview and run from a source build (`make build`, Go 1.21 or
+later). Step-by-step guides, each tested end to end, are in
+[docs/guides](docs/guides/).
 
 **See what is covered, and open the console:**
 
@@ -335,36 +305,17 @@ helm install cigua deploy/helm/cigua -n cigua-system --create-namespace
 kubectl apply -f deploy/gateway/envoy-gateway/gateway.yaml   # Envoy Gateway + ext_proc guard
 ```
 
-Read the [install guide](docs/install.md#on-kubernetes) first. In short:
+Read the [install guide](docs/install.md#on-kubernetes) first: plugin mTLS
+needs cert-manager and csi-driver-spiffe, and CRDs are applied before
+`helm upgrade`. A Helm install runs only the Coraza + CRS detector today;
+the ML detectors have no published image yet ([known gaps](#known-gaps)).
 
-- Plugin mTLS is on by default: install cert-manager and csi-driver-spiffe
-  first, or set `plugins.tls=false` on a development cluster.
-- Agent identity needs mTLS on the guard's edge:
-  `guard.extprocTLS.enabled=true` and
-  `guard.extprocTLS.gatewayID=spiffe://<trust domain>/...`.
-- The console is optional and sits behind your gateway's OIDC:
-  `console.enabled=true` and `console.approverGroups=security-oncall`.
-  Search and timelines also need `store.enabled=true` and
-  `console.queryKeySecret=NAME`.
-- To upgrade, apply the CRDs first (`kubectl apply -f deploy/helm/cigua/crds`),
-  then run `helm upgrade`; the chart refuses otherwise.
-- A Helm install runs only the Coraza + CRS detector today. The ML detectors
-  (prompt injection, personal data, toxicity) run from source and in the
-  test suites, but have no published image yet ([known gaps](#known-gaps)).
-
-**Protect a CI pipeline:**
+**Gate a preview environment on red-team regressions:**
 
 ```yaml
-- uses: ayege/cigua/actions/scan@<sha>        # SARIF + gate
-- uses: ayege/cigua/actions/redteam@<sha>     # risk-regression gate on preview envs
+- uses: ayege/cigua/actions/redteam@<sha>
   with: {target: "${{ env.PREVIEW_URL }}/v1", baseline: baseline/redteam-report.json}
 ```
-
-The red-team gate fails when its probes could not reach the target (a wrong
-key, throttling, a 5xx) instead of counting them as resisted attacks; allow
-a few with `max-probe-errors`. Templates for other CI systems are in
-[`actions/`](actions/); they install the CLI with the same verified
-installer.
 
 **Produce compliance evidence:**
 
@@ -407,20 +358,11 @@ detector plugins.
 
 ### Web console
 
-`cigua ui`, or `console.enabled=true` in Helm, answers one question per
-page, most urgent first:
-
-- Which detections meet their measured target, and which are gaps?
-- What did the guard decide for each agent, and why, in plain words?
-- Who is quarantined, which tools do agents call, what enters the supply
-  chain?
-- What do the compliance evidence and the audit log say?
-
-Approving or denying a held tool call is the only action it takes; a denial
-needs a reason. For every other change, the page shows the audited CLI
-command with its values filled in. A gap is never shown as green, and a
-source that is not connected reads "Not measured", not zero. It works
-without JavaScript ([console](docs/console.md)).
+`cigua ui`, or `console.enabled=true` in Helm, shows which detections meet
+their measured target, what the guard decided for each agent and why, and
+the compliance evidence and audit log. Approving or denying a held tool call
+is the only action it takes; for every other change it shows the audited CLI
+command. A gap is never shown as green ([console](docs/console.md)).
 
 <img src="docs/assets/console-overview.png" alt="Cigua console overview: needs attention with a Fix posture button, posture score, findings of the last 7 days by severity, coverage with 36 detections not measured, and the riskiest assets" width="900">
 
@@ -440,8 +382,6 @@ without JavaScript ([console](docs/console.md)).
 
 </details>
 
-<sub>The overview, approvals, tool calls, supply chain, coverage and compliance images are rendered by the console guide's own script (<code>SCREENSHOTS=1 hack/docs/guides/07-console.sh</code>) against the guide's sample data, so they follow the code. The other pages are older captures and may differ from the current layout.</sub>
-
 ### Agent security: a goal hijack hidden in a tool result is blocked
 
 An agent fetches a web page that holds hidden instructions. Cigua inspects
@@ -449,14 +389,6 @@ the **tool result** before the agent's model sees it, blocks the hijack, lets
 the clean page through, and enforces the agent's policy on every tool call.
 
 <img src="docs/assets/agents.gif" alt="Agent security demo: MCP tool calls and results through the Cigua guard" width="900">
-
-### Shift-left: catch poisoned agent tooling before it ships
-
-`cigua ci` scans MCP client configs, MCP tool manifests, Agent Skills,
-AGENTS.md, system prompts and model files. It uploads SARIF to code scanning
-and fails the build on the profile's gate.
-
-<img src="docs/assets/scan.png" alt="cigua ci output on a vulnerable agent repository" width="900">
 
 ### Continuous red teaming with a risk score
 
@@ -616,13 +548,12 @@ change.
 
 ### Reviews
 
-Two reviews shaped the current code. A black-box test on 2026-12-02 found
-about 70 ways around inspection; all are closed and kept as regression tests
+A black-box test on 2026-12-02 found about 70 ways around inspection; all
+are closed and kept as regression tests
 ([ADR-0015](docs/adr/0015-inspect-by-default.md)). A hardening review on
 2026-12-04 found 67 gaps; two remain, both waiting on upstream releases
-([session record](docs/sessions/2026-12-04-hardening-review.md)). An
-external audit, OpenSSF Scorecard, OSS-Fuzz, a CNCF Sandbox application and
-the v1.0.0 tag need a public repository.
+([record](docs/sessions/2026-12-04-hardening-review.md)). There has been no
+external audit yet.
 
 ### Known gaps
 
@@ -646,17 +577,11 @@ gives each one in full, with its numbers and where it is tracked.
 
 ### What comes next
 
-Four [goals](docs/backlog.md#goals-maintainer-2026-12-22) set on 2026-12-22
-order the work: scanner claims that are measured, flow control proven on
-live models, the integrated path run on a real cluster, and an install and
-results that others can repeat. The work centres on
-[four areas](docs/backlog.md#focus-four-areas-2026-12-19): scanning model files and agent tooling, agent flow
-control, one policy from the laptop to the cluster, and an inventory of the
-AI a repository, a machine and a cluster use. Everything else is kept
-working but not grown.
-
-Open defects, each with a severity and a next step, are in the
-[backlog](docs/backlog.md). Features not yet in a phase are in the
+The work centres on four areas: scanning model files and agent tooling,
+agent flow control, one policy from the laptop to the cluster, and an
+inventory of the AI a repository, a machine and a cluster use. Everything
+else is kept working but not grown. Open defects are in the
+[backlog](docs/backlog.md); features not yet in a phase are in the
 [roadmap](docs/roadmap.md#feature-backlog).
 
 ## Documentation
