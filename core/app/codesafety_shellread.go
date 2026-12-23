@@ -168,8 +168,8 @@ func redirWords(word func(int) string, j, end int) int {
 const (
 	fileFetched  = "downloaded file run"
 	fileDecoded  = "decoded payload run by a shell"
-	fileCredDir  = "credential directory sent over the network"
-	fileCredFile = "credential file sent over the network"
+	fileCredDir  = "credential directory sent over the network" //nolint:gosec // the name of a hit, not a credential
+	fileCredFile = "credential file sent over the network"      //nolint:gosec // the name of a hit, not a credential
 )
 
 // maxCallFiles bounds the files a call's commands are remembered to write.
@@ -269,7 +269,7 @@ func globNames(p string, names []string, test func(string) bool) bool {
 var credentialNames = func() []string {
 	var out []string
 	for _, p := range credentialPaths {
-		if p == ".ssh/id_" {
+		if p == sshKeyPrefix {
 			for _, k := range []string{"rsa", "dsa", "ecdsa", "ed25519", "ecdsa_sk", "ed25519_sk"} {
 				out = append(out, "~/.ssh/id_"+k)
 			}

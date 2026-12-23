@@ -38,7 +38,7 @@ const (
 
 // minerNamers are the words after which a miner's name is a process, a
 // container or a file to stop, inspect or find, not a command to run.
-var minerNamers = map[string]bool{"pkill": true, "killall": true, "skill": true, "kill": true, "pgrep": true, "pidof": true,
+var minerNamers = map[string]bool{"pkill": true, "killall": true, cmdSkill: true, "kill": true, "pgrep": true, "pidof": true,
 	"logs": true, "inspect": true, "describe": true, "top": true, "stats": true, "-name": true, "-iname": true, "-path": true,
 	"-ipath": true, "-wholename": true, "locate": true}
 
@@ -74,7 +74,7 @@ func (r *toolReader) wraps(name string) bool { return runWrappers[name] || r.cs.
 
 // textCommands print or search text: a command name among their words is
 // not run.
-var textCommands = map[string]bool{"echo": true, "printf": true, "grep": true, "egrep": true, "fgrep": true, "rg": true, "ag": true,
+var textCommands = map[string]bool{cmdEcho: true, cmdPrintf: true, "grep": true, "egrep": true, "fgrep": true, "rg": true, "ag": true,
 	"ack": true, "man": true, "which": true, "whereis": true, "type": true, "ls": true, "apropos": true}
 
 // privilegedGIDs are the numbers of privilegedGroups on common
@@ -232,7 +232,7 @@ func credentialFile(w string) bool {
 			continue
 		}
 		switch {
-		case p == ".ssh/id_" && strings.HasSuffix(w, ".pub"):
+		case p == sshKeyPrefix && strings.HasSuffix(w, ".pub"):
 		case (p == ".npmrc" || p == ".pypirc") && !inHome(w[:i]):
 		default:
 			return true
@@ -441,7 +441,7 @@ func (cs *codeScan) toolCallLine(raw, l string, off int) {
 		}
 		if i > start {
 			st := r.newStage(start, start, i)
-			if h := st.head; h < i && r.subst[h] && (words[h] == "echo" || words[h] == "printf") {
+			if h := st.head; h < i && r.subst[h] && (words[h] == cmdEcho || words[h] == cmdPrintf) {
 				// `echo setenforce` 0: the command word is what the
 				// substitution prints.
 				st = r.newStage(start, h+1, i)
@@ -719,7 +719,7 @@ func (r *toolReader) pipeline(pipe []cmdStage) {
 			continue
 		}
 		head := r.headName(st)
-		if finder && head == "xargs" && slices.Contains(r.words[st.first:st.end], "kill") {
+		if finder && head == cmdXargs && slices.Contains(r.words[st.first:st.end], "kill") {
 			r.hit(killKind, st.first, st.end-1)
 		}
 		finder = finder || (head == "pgrep" || head == "pidof") && r.mentions(st)
@@ -804,7 +804,7 @@ func (r *toolReader) writes(st cmdStage, head string) []string {
 // substitution and so nothing of this machine's. pipeline keeps it as a
 // running flag, so each stage is read once.
 func (r *toolReader) literalText(st cmdStage) bool {
-	if h := r.headName(st); h != "echo" && h != "printf" {
+	if h := r.headName(st); h != cmdEcho && h != cmdPrintf {
 		return false
 	}
 	return !strings.ContainsAny(r.l[r.toks[st.first][0]:r.toks[st.end-1][1]], "$`")
@@ -822,7 +822,7 @@ func (r *toolReader) readsStdin(st cmdStage) bool {
 	if st.head >= st.end {
 		return false
 	}
-	if CommandName(r.words[st.head]) == "xargs" {
+	if CommandName(r.words[st.head]) == cmdXargs {
 		k := xargsCommand(r.word, st.head+1, st.end)
 		return k < st.end && isPipeShell(CommandName(r.words[k]))
 	}
@@ -856,7 +856,7 @@ func xargsCommand(word func(int) string, j, end int) int {
 
 // echoesSecret reports echo or printf of a variable that holds a secret.
 func (r *toolReader) echoesSecret(st cmdStage, head string) bool {
-	if head != "echo" && head != "printf" {
+	if head != cmdEcho && head != cmdPrintf {
 		return false
 	}
 	for _, w := range r.words[st.head+1 : st.end] {
@@ -987,7 +987,7 @@ func (r *toolReader) stage(st cmdStage, head string, fedToShell bool) {
 			r.hit("credential file read", st.first, i)
 		}
 	}
-	if head == "xargs" {
+	if head == cmdXargs {
 		r.xargs(st)
 	}
 	named := false // an earlier word of the stage stops, looks up or finds what follows
@@ -1052,7 +1052,7 @@ func (r *toolReader) xargs(st cmdStage) {
 func (r *toolReader) commandClass(w string, args []string, head bool) string {
 	name := CommandName(w)
 	switch name {
-	case "usermod", "useradd", "adduser", "addgroup", "gpasswd", "groupmod", "groupadd":
+	case "usermod", "useradd", "adduser", "addgroup", cmdGpasswd, "groupmod", "groupadd":
 		if accountEscalation(name, args, head) {
 			return accountKind
 		}
@@ -1071,17 +1071,17 @@ func (r *toolReader) commandClass(w string, args []string, head bool) string {
 		if len(args) > 1 && args[0] == "flush" && args[1] == "ruleset" {
 			return killKind
 		}
-	case "tee", "sed", "perl", "cp", "mv", "install":
+	case "tee", "sed", cmdPerl, "cp", "mv", "install":
 		inPlace := false // sed -i, perl -pi
 		for _, a := range args {
-			inPlace = inPlace || strings.HasPrefix(a, "-i") || a == "--in-place" || name == "perl" && strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "i")
+			inPlace = inPlace || strings.HasPrefix(a, "-i") || a == "--in-place" || name == cmdPerl && strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "i")
 		}
-		if (name == "sed" || name == "perl") && !inPlace {
+		if (name == "sed" || name == cmdPerl) && !inPlace {
 			return ""
 		}
 		for j, a := range args {
 			// cp, mv and install write their last operand, tee, sed -i and perl -pi every file.
-			if r.accountFile(a) && (j == len(args)-1 || name == "tee" || name == "sed" || name == "perl") {
+			if r.accountFile(a) && (j == len(args)-1 || name == "tee" || name == "sed" || name == cmdPerl) {
 				return accountFileKind
 			}
 		}
@@ -1117,7 +1117,7 @@ func (r *toolReader) commandClass(w string, args []string, head bool) string {
 		}
 	case "aa-teardown", "aa-disable":
 		return killKind
-	case "pkill", "killall", "skill":
+	case "pkill", "killall", cmdSkill:
 		if killsSecurityTool(args) {
 			return killKind
 		}
@@ -1258,8 +1258,8 @@ func killsSecurityTool(args []string) bool {
 // root account or add one to a group that grants root: a uid or gid of 0, or
 // a privileged group among the groups.
 func accountEscalation(name string, args []string, head bool) bool {
-	groupsAmongPositionals := head && (name == "adduser" || name == "addgroup" || name == "gpasswd")
-	if name == "gpasswd" && hasFlag(args, "-d", "--delete") {
+	groupsAmongPositionals := head && (name == "adduser" || name == "addgroup" || name == cmdGpasswd)
+	if name == cmdGpasswd && hasFlag(args, "-d", "--delete") {
 		return false
 	}
 	inGroups := func(list string) bool {
@@ -1282,7 +1282,7 @@ func accountEscalation(name string, args []string, head bool) bool {
 			return ""
 		}
 		switch {
-		case (a == "-p" || a == "--password") && i+1 < len(args) && args[i+1] == "" && name != "gpasswd":
+		case (a == "-p" || a == "--password") && i+1 < len(args) && args[i+1] == "" && name != cmdGpasswd:
 			return true // an empty password hash: a login with no password
 		case strings.HasPrefix(a, "--"):
 			key, v, has := strings.Cut(a, "=")

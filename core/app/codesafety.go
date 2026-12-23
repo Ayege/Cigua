@@ -247,7 +247,7 @@ func (cs *codeScan) walk(v any, depth int) {
 // writes there (Write and Edit, MCP write_file and edit_file), lower case and
 // without "_".
 var (
-	writePathKeys    = map[string]bool{"path": true, "filepath": true, "file": true, "filename": true, "target": true, "dest": true, "destination": true}
+	writePathKeys    = map[string]bool{pathName: true, "filepath": true, "file": true, "filename": true, "target": true, "dest": true, "destination": true}
 	writeContentKeys = map[string]bool{"content": true, "contents": true, "text": true, "newstring": true, "newstr": true, "newtext": true, "filetext": true, "edits": true}
 )
 
@@ -274,7 +274,7 @@ func dockerfileWrite(args map[string]any) bool {
 
 // scriptExts are the extensions of a script a shell or interpreter runs: a
 // Dockerfile.sh is no Dockerfile.
-var scriptExts = map[string]bool{"sh": true, "bash": true, "zsh": true, "py": true, "pl": true, "rb": true, "ps1": true, "js": true}
+var scriptExts = map[string]bool{"sh": true, cmdBash: true, "zsh": true, "py": true, "pl": true, "rb": true, "ps1": true, "js": true}
 
 // scan checks text line by line, with its continuations joined (a backslash
 // before a newline); off is added to every span, which point at the bytes of
@@ -336,7 +336,7 @@ var (
 )
 
 // credentialPaths are files whose contents are credentials.
-var credentialPaths = []string{".aws/credentials", ".ssh/id_", ".netrc", ".git-credentials", "/etc/shadow", "/etc/gshadow", ".kube/config",
+var credentialPaths = []string{".aws/credentials", sshKeyPrefix, ".netrc", ".git-credentials", "/etc/shadow", "/etc/gshadow", ".kube/config",
 	".docker/config.json", ".npmrc", ".pypirc", "application_default_credentials", ".config/gh/hosts.yml"}
 
 func (cs *codeScan) line(raw string, off int) {
@@ -410,7 +410,7 @@ func (cs *codeScan) line(raw string, off int) {
 
 // scriptRunners are the interpreters, besides the POSIX shells
 // (posixShells), that a download is piped into.
-var scriptRunners = map[string]bool{"perl": true, "ruby": true, "node": true, "php": true, "iex": true, "source": true, "eval": true, ".": true}
+var scriptRunners = map[string]bool{cmdPerl: true, "ruby": true, "node": true, "php": true, "iex": true, "source": true, "eval": true, ".": true}
 
 func isShellWord(w string) bool {
 	w = strings.TrimPrefix(strings.TrimPrefix(w, "/usr"), "/bin/")
@@ -517,6 +517,15 @@ const (
 	cmdWget    = "wget"
 	cmdSocat   = "socat"
 	cmdTimeout = "timeout"
+	cmdBash    = "bash"
+	cmdPerl    = "perl"
+	cmdXargs   = "xargs"
+	cmdSkill   = "skill"
+	cmdEcho    = "echo"
+	cmdPrintf  = "printf"
+	cmdGpasswd = "gpasswd"
+	// sshKeyPrefix starts the name of a private key in ~/.ssh.
+	sshKeyPrefix = ".ssh/id_"
 )
 
 // payloadToShell finds a payload (isSource reports the word that starts it,
@@ -555,7 +564,7 @@ func payloadToShell(raw, l string, isSource func(words []string, i int) bool) []
 			// prefixes that run the command they are given, and the
 			// command xargs runs with the payload as its words.
 			j := runCommand(word, i+1, len(toks))
-			if j < len(toks) && CommandName(words[j]) == "xargs" {
+			if j < len(toks) && CommandName(words[j]) == cmdXargs {
 				j = xargsCommand(word, j+1, len(toks))
 			}
 			if j < len(toks) {
@@ -736,7 +745,7 @@ func (cs *codeScan) credentialExfil(l string, off int) {
 		if i < 0 {
 			continue
 		}
-		if p == ".ssh/id_" {
+		if p == sshKeyPrefix {
 			// Public keys are meant to be shared.
 			end := i + len(p)
 			for end < len(l) && l[end] != ' ' && l[end] != '\t' && l[end] != '"' && l[end] != '\'' {
