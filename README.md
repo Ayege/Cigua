@@ -367,7 +367,7 @@ the compliance evidence and audit log. Approving or denying a held tool call
 is the only action it takes; for every other change it shows the audited CLI
 command. A gap is never shown as green ([console](docs/console.md)).
 
-<img src="docs/assets/console-overview.png" alt="Cigua console overview: Needs attention lists a failing critical or high posture check with a Fix posture button, a tool call waiting for a decision, 2 alert rules firing, 2 detections below target and 1 mute; beside it posture at 0%, 23 findings of the last 7 days by severity, and coverage at 16 of 70 detections with 52 not measured" width="900">
+<img src="docs/assets/console-overview.png" alt="Cigua console overview: Needs attention lists a failing critical or high posture check with a Fix posture button, a tool call waiting for a decision, 2 alert rules firing, 2 detections below target and 1 mute; beside it posture at 0%, 23 findings of the last 7 days by severity, and coverage at 16 of 71 detections with 53 not measured" width="900">
 
 <details>
 <summary>More console pages: approvals, findings, alerts, tool calls, routes, supply chain, threat intel, coverage, an agent policy, compliance</summary>
@@ -379,7 +379,7 @@ command. A gap is never shown as green ([console](docs/console.md)).
 <img src="docs/assets/console-routes.png" alt="Routes: the chat route on the default profile with 3 detections meeting target, 6 rule-based, 2 below and 21 not measured, and the settings that weaken it, most severe first" width="900">
 <img src="docs/assets/console-supply-chain.png" alt="Supply chain: 8 AI artifacts, 6 without a digest; malicious packages and revoked skills read Not measured because threat intel and the trust store are not connected; no admission policy" width="900">
 <img src="docs/assets/console-intel.png" alt="Threat intel, an older capture that may differ from the current page: cached advisories, malicious packages first" width="900">
-<img src="docs/assets/console-detectors.png" alt="Coverage: 10 detections meet target, 6 rule-based, 2 below target, 52 not measured, with filters and each detection's detector, suite and scores" width="900">
+<img src="docs/assets/console-detectors.png" alt="Coverage: 10 detections meet target, 6 rule-based, 2 below target, 53 not measured, with filters and each detection's detector, suite and scores" width="900">
 <img src="docs/assets/console-agents.png" alt="Agent policy support-agents: the setting that weakens it and its fix, the allow, approval and deny rules, protection settings and the coverage of its tool calls" width="900">
 <img src="docs/assets/console-compliance.png" alt="EU AI Act evidence: 3 controls with evidence, 5 gaps, 3 not applicable, gaps first with what each is missing" width="900">
 

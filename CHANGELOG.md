@@ -14,6 +14,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The guard reads the plugin index at start (the lookup `cigua coverage` uses); no index found means no plugin counts as admitted.
 - `plugins/index.yaml`: a `rejected` entry for Llama Guard (Llama Community License, ADR-0017); LLM Guard's note says the repository is archived.
 - Docs: ADR-0079, a "Bring your own detector" section in `plugins/README.md` and in guide 10 (Prompt Guard 2 in ml-detectors with the operator's own token and licence acceptance; an SDK wrapper sketch for LLM Guard, LlamaFirewall or Llama Guard, documentation only), `docs/one-policy.md`, `docs/bench.md`, `docs/architecture.md`, threat T298. They state the trust limit: admission rests on the plugins-file name (guard, coverage), the plugin's Describe name (`cigua plugin verify`) and the plugin's own version. `docs/known-gaps.md` says that the console and compliance evidence do not apply `spec.detectors.source` yet.
+- Console images re-rendered from this code (`SCREENSHOTS=1 hack/docs/guides/07-console.sh`): the overview and coverage images of guide 07 and the README (`docs/assets/guides/07-overview.png`, `07-detectors.png`, `docs/assets/console-overview.png`, `console-overview-light.png`, `console-detectors.png`) count `CG-POS-030`, 71 ids with 53 not measured, and their alt texts say so. The threat-intel image stays the older capture.
 
 ### Changed (feature map: shipped, candidates, compared)
 

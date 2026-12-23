@@ -244,7 +244,7 @@ version than the one that runs, or of a plugin the console has not asked
 (it does not probe; `cigua coverage --probe` does) does not make an id
 covered; the id's page says why.
 
-![Coverage page: 10 meet target, 6 rule-based, 2 below target, 52 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
+![Coverage page: 10 meet target, 6 rule-based, 2 below target, 53 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
 
 Filter by **Status: not measured** and **Severity: high** to find the gaps
 that matter most. Open an id to see its OWASP and MITRE ATLAS mappings, the
