@@ -231,34 +231,39 @@ func TestGuardRefusesUnadmittedPluginsWhenAdmittedOnly(t *testing.T) {
 }
 
 // `cigua plugin verify` states admission: admitted, bring your own with the
-// index's reason, or, under an admitted-only profile, refused.
+// index's reason, or, under an admitted-only profile, refused. The switch
+// covers detectors only, so an extractor Cigua does not admit is labelled
+// and never refused.
 func TestAdmissionLine(t *testing.T) {
 	index := filepath.Join("..", "..", "plugins", "index.yaml")
 	strict := domain.DefaultProfile()
 	strict.DetectorSource = domain.DetectorSourceAdmitted
+	const det, ext = "Detector", "Extractor"
 	for _, tc := range []struct {
-		name, version string
-		p             domain.Profile
-		want          string
-		refused       bool
+		kind, name, version string
+		p                   domain.Profile
+		want                string
+		refused             bool
 	}{
-		{"ml-detectors", "0.4.0", domain.DefaultProfile(), "admitted: ", false},
-		{"ml-detectors", "0.4.0", strict, "admitted: ", false},
-		{"ml-detectors", "0.4.0+byo.1a2b3c4d", domain.DefaultProfile(), "bring your own: bring-your-own build 0.4.0+byo.1a2b3c4d", false},
-		{"ml-detectors", "0.4.0+byo.1a2b3c4d", strict, "refused: not admitted (bring-your-own build", true},
-		{"my-guard", "1.0", domain.DefaultProfile(), "bring your own: not in the plugin index", false},
-		{"my-guard", "1.0", strict, "refused: not admitted (not in the plugin index", true},
-		{"llm-guard", "0.3.16", domain.DefaultProfile(), "bring your own: rejected by the plugin index: Last release 0.3.16", false},
-		{"llama-guard", "4", strict, "refused: not admitted (rejected by the plugin index: Model weights under the Llama Community License", true},
-		{"coraza-crs", "0.5.0", strict, "admitted: ", false},
-		{"presidio", "2.2", domain.DefaultProfile(), "bring your own: listed in the plugin index as candidate, not reference", false},
-		{"presidio", "2.2", strict, "refused: not admitted (listed in the plugin index as candidate, not reference", true},
-		{"toy-detector", "0.1.0", strict, "refused: not admitted (listed in the plugin index as test-only, not reference", true},
-		{"cloud-guardrails", "0.1.0", strict, "refused: not admitted (listed in the plugin index as unpublished, not reference", true},
+		{det, "ml-detectors", "0.4.0", domain.DefaultProfile(), "admitted: ", false},
+		{det, "ml-detectors", "0.4.0", strict, "admitted: ", false},
+		{det, "ml-detectors", "0.4.0+byo.1a2b3c4d", domain.DefaultProfile(), "bring your own: bring-your-own build 0.4.0+byo.1a2b3c4d", false},
+		{det, "ml-detectors", "0.4.0+byo.1a2b3c4d", strict, "refused: not admitted (bring-your-own build", true},
+		{det, "my-guard", "1.0", domain.DefaultProfile(), "bring your own: not in the plugin index", false},
+		{det, "my-guard", "1.0", strict, "refused: not admitted (not in the plugin index", true},
+		{det, "llm-guard", "0.3.16", domain.DefaultProfile(), "bring your own: rejected by the plugin index: Last release 0.3.16", false},
+		{det, "llama-guard", "4", strict, "refused: not admitted (rejected by the plugin index: Model weights under the Llama Community License", true},
+		{det, "coraza-crs", "0.5.0", strict, "admitted: ", false},
+		{det, "presidio", "2.2", domain.DefaultProfile(), "bring your own: listed in the plugin index as candidate, not reference", false},
+		{det, "presidio", "2.2", strict, "refused: not admitted (listed in the plugin index as candidate, not reference", true},
+		{det, "toy-detector", "0.1.0", strict, "refused: not admitted (listed in the plugin index as test-only, not reference", true},
+		{det, "cloud-guardrails", "0.1.0", strict, "refused: not admitted (listed in the plugin index as unpublished, not reference", true},
+		{ext, "doc-extractor", "0.1.0", strict, "bring your own: listed in the plugin index as unpublished, not reference", false},
+		{ext, "my-ocr", "1.0", strict, "bring your own: not in the plugin index", false},
 	} {
-		line, refused, err := Admission(index, tc.p, tc.name, tc.version)
+		line, refused, err := Admission(index, tc.p, tc.kind, tc.name, tc.version)
 		if err != nil || !strings.HasPrefix(line, tc.want) || refused != tc.refused {
-			t.Errorf("%s %s (%s): %q refused=%v err=%v", tc.name, tc.version, tc.p.DetectorSource, line, refused, err)
+			t.Errorf("%s %s %s (%s): %q refused=%v err=%v", tc.kind, tc.name, tc.version, tc.p.DetectorSource, line, refused, err)
 		}
 	}
 }

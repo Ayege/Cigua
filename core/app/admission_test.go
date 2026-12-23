@@ -142,7 +142,7 @@ func TestReviewBringYourOwnDetectors(t *testing.T) {
 				rows[r.ID] = r
 			}
 			if mode == domain.DetectorSourceAny {
-				if len(risks) != 0 || strings.Contains(rows["CG-PI-001"].Reason, "refused") || rows["CG-PI-001"].BringYourOwn == "" {
+				if len(risks) != 0 || strings.Contains(rows["CG-PI-001"].Reason, "refused") || rows["CG-PI-001"].Refused || rows["CG-PI-001"].BringYourOwn == "" {
 					t.Errorf("any mode refuses or misses the label: risks %v, row %+v", risks, rows["CG-PI-001"])
 				}
 				return
@@ -154,13 +154,95 @@ func TestReviewBringYourOwnDetectors(t *testing.T) {
 				t.Errorf("risk message: %s", risks[1].Message)
 			}
 			r := rows["CG-PI-001"]
-			if r.Status != CovNotCovered || !strings.HasPrefix(r.Reason, "refused: not admitted (") {
+			if r.Status != CovNotCovered || !r.Refused || !strings.HasPrefix(r.Reason, "refused: not admitted (") {
 				t.Errorf("admitted mode, coverage: %+v", r)
 			}
-			if rows["CG-DLP-001"].Detector != "admitted" {
+			if rows["CG-DLP-001"].Detector != "admitted" || rows["CG-DLP-001"].Refused {
 				t.Errorf("the admitted detector still rates its id: %+v", rows["CG-DLP-001"])
 			}
 		})
+	}
+}
+
+// A source is Cigua's evidence only when Cigua admits it and no profile
+// refuses it: a bring-your-own detector never is, whatever the profile, and
+// under an admitted-only profile one whose build is not known is not either.
+func TestUncredited(t *testing.T) {
+	strict := domain.DefaultProfile()
+	strict.Name, strict.DetectorSource = "strict", domain.DetectorSourceAdmitted
+	srcs := map[string]CoverageSource{}
+	for _, s := range admissionSources() {
+		srcs[s.Name] = s
+	}
+	srcs["not asked"] = CoverageSource{Name: "ref", Version: "0.5.0", IDs: []domain.DetectionID{"CG-SQL-001"}, Unverified: true}
+	for _, tc := range []struct {
+		source   string
+		profiles []domain.Profile
+		want     string
+	}{
+		{"admitted", nil, ""},
+		{"admitted", []domain.Profile{domain.DefaultProfile(), strict}, ""},
+		{"not asked", nil, ""},
+		{"not asked", []domain.Profile{domain.DefaultProfile(), strict}, "refused: not admitted (" + Undescribed + "; spec.detectors.source: admitted) in profile strict"},
+		{"unlisted", nil, "bring your own: not in the plugin index"},
+		{"rejected", nil, "bring your own: rejected by the plugin index: Llama licence"},
+		{"swapped", []domain.Profile{strict}, "bring your own: bring-your-own build 0.4.0+byo.1a2b3c4d"},
+	} {
+		if got := Uncredited(srcs[tc.source], tc.profiles); !strings.HasPrefix(got, tc.want) || tc.want == "" && got != "" {
+			t.Errorf("%s under %d profile(s): %q, want %q", tc.source, len(tc.profiles), got, tc.want)
+		}
+	}
+}
+
+// spec.detectors.source covers detectors only (ADR-0079, decision 9): a
+// Scanner plugin Cigua does not admit is labelled bring your own with the
+// index's reason, but an admitted-only profile never refuses it, so its id
+// is rated on it, `detector: auto` may pick it on its own exact-build
+// scorecard, and the review finds no id left without an admitted detector
+// for it. Compliance evidence still never credits it, and credits an
+// admitted scanner of the plugins file that cannot be asked. The detector
+// beside it is still refused.
+func TestAdmittedOnlyNeverRefusesAScanner(t *testing.T) {
+	cat := testCatalog(t)
+	strict := domain.DefaultProfile()
+	strict.Name, strict.DetectorSource = "strict", domain.DetectorSourceAdmitted
+	strict.Detections["CG-SC-001"] = domain.DetectionRule{Enabled: true, Detector: domain.DetectorAuto}
+	scanner := CoverageSource{Name: "fickling", Version: "0.1.3", Kind: "Scanner", IDs: []domain.DetectionID{"CG-SC-001"},
+		NotAdmitted: "listed in the plugin index as candidate, not reference", Unverified: true}
+	ref := CoverageSource{Name: "pickle", Kind: "Scanner", IDs: []domain.DetectionID{"CG-SC-001"}, Unverified: true}
+	detector := CoverageSource{Name: "unlisted", Version: "1.0", IDs: []domain.DetectionID{"CG-PI-001"}, NotAdmitted: "not in the plugin index"}
+	srcs := []CoverageSource{scanner, detector}
+	in := CoverageInput{Catalog: cat, Profile: strict, Sources: srcs, Targets: piTargets}
+	rows := map[domain.DetectionID]CoverageRow{}
+	for _, r := range ComputeCoverage(in).Rows {
+		rows[r.ID] = r
+	}
+	if r := rows["CG-SC-001"]; r.Refused || strings.Contains(r.Reason, "refused") || r.Detector != "fickling" || r.BringYourOwn != scanner.NotAdmitted {
+		t.Errorf("a bring-your-own scanner under admitted is refused or not labelled: %+v", r)
+	}
+	if r := rows["CG-PI-001"]; !r.Refused {
+		t.Errorf("the bring-your-own detector beside it is not refused: %+v", r)
+	}
+	if risks := ReviewAdmitted(cat, strict, srcs); len(risks) != 1 || !strings.HasPrefix(risks[0].Message, "CG-PI-001 has no admitted detector") {
+		t.Errorf("review under admitted: %+v", risks)
+	}
+	if why := Refusal(strict, scanner); why != "" {
+		t.Errorf("Refusal of a scanner: %q", why)
+	}
+	in.Scorecards = []domain.Scorecard{{Detector: "fickling", Version: "0.1.3", Suite: "own", P95: time.Millisecond,
+		Detections: []domain.DetectionScore{{ID: "CG-SC-001", TP: 9, FN: 1, TN: 10}}}}
+	if got := SelectDetectors(in).Detections["CG-SC-001"].Detector; got != "fickling" {
+		t.Errorf("detector: auto under admitted skips the scanner's own exact-build scorecard: %q", got)
+	}
+	if why := Uncredited(scanner, []domain.Profile{strict}); why != "bring your own: "+scanner.NotAdmitted {
+		t.Errorf("evidence credits a bring-your-own scanner: %q", why)
+	}
+	if why := Uncredited(ref, []domain.Profile{strict}); why != "" {
+		t.Errorf("evidence refuses an admitted scanner it cannot ask: %q", why)
+	}
+	fs := ReviewDetectors(srcs)
+	if len(fs) != 2 || fs[0].Resource.Name != "fickling" || strings.Contains(fs[0].Remediation, "refuses it") || !strings.Contains(fs[1].Remediation, "refuses it") {
+		t.Errorf("CG-POS-030 remediation: %+v", fs)
 	}
 }
 

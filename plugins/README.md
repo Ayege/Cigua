@@ -53,8 +53,10 @@ plugin: the image digest you deploy is what ties it to Cigua's build.
   coverage and `plugin verify --profile` say "refused: not admitted (reason)";
   the review reports each id left without an admitted detector at medium. A
   recorded choice does not lift the refusal. The guard still starts. The
-  console and the compliance evidence do not read the field yet
-  ([known gaps](../docs/known-gaps.md)).
+  console reads the field the same way, and compliance evidence never
+  credits a bring-your-own detector. The field covers detectors only: a
+  bring-your-own Scanner or Extractor plugin is labelled but never refused
+  ([ADR-0079](../docs/adr/0079-bring-your-own-detector.md)).
 
 **A model of your own in ml-detectors.** Any model or ensemble threshold other
 than the defaults makes the plugin report `<0.3.0 or 0.4.0>+byo.<8 hex of the

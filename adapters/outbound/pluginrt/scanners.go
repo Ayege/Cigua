@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -125,10 +126,16 @@ func (p *ProcessScanners) Scan(ctx context.Context, name string, t ports.ScanTar
 // ParseScannerOutput converts JSON-lines scanner output into domain findings.
 // Locations under reportedRoot are rewritten relative to the user's target.
 func ParseScannerOutput(out []byte, scanner, reportedRoot, localRoot string) ([]domain.Finding, error) {
+	root := strings.TrimSuffix(reportedRoot, "/")
 	return readFindings(out, scanner, nil, func(loc string, line int) domain.Resource {
 		isURL := strings.Contains(loc, "://")
-		if !isURL && reportedRoot != localRoot && strings.HasPrefix(loc, reportedRoot) {
-			loc = filepath.Join(localRoot, strings.TrimPrefix(loc, reportedRoot))
+		if !isURL && reportedRoot != localRoot && underRoot(loc, root) {
+			if rest := strings.TrimPrefix(loc, root); dotDot(rest) {
+				// Joined as text: filepath.Join would clean the ".." away.
+				loc = strings.TrimSuffix(localRoot, string(filepath.Separator)) + "/" + strings.TrimPrefix(rest, "/")
+			} else {
+				loc = filepath.Join(localRoot, rest)
+			}
 		}
 		if !isURL {
 			loc = ReportedPath(loc)
@@ -137,18 +144,33 @@ func ParseScannerOutput(out []byte, scanner, reportedRoot, localRoot string) ([]
 	})
 }
 
+// underRoot says whether loc is root, given without a trailing slash, or a
+// path under it: root is matched as whole path elements, so "/target" holds
+// "/target/x" and not "/targetx/x", which is another folder of the container.
+func underRoot(loc, root string) bool {
+	return loc == root || strings.HasPrefix(loc, root+"/")
+}
+
 // ReportedPath is how a finding names the absolute path p: relative to the
 // working directory when p is inside it, and as it is otherwise. A path that
-// is not absolute is returned as it is.
+// is not absolute is returned as it is, and so is one with a ".." element:
+// making it relative would clean the ".." away without following a link
+// before it, where the system climbs from the link's target, and name
+// another file (the skill judge holds back a secret finding's file by it).
 func ReportedPath(p string) string {
 	wd, err := os.Getwd()
-	if err != nil || !filepath.IsAbs(p) {
+	if err != nil || !filepath.IsAbs(p) || dotDot(p) {
 		return p
 	}
 	if rel, err := filepath.Rel(wd, p); err == nil && !strings.HasPrefix(rel, "..") {
 		return rel
 	}
 	return p
+}
+
+// dotDot says whether p, with either slash, has a ".." element.
+func dotDot(p string) bool {
+	return slices.Contains(strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == '\\' }), "..")
 }
 
 // readFindings reads JSON-lines scanner output. A line for which skip

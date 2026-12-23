@@ -18,6 +18,7 @@ import (
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
 	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/core/domain"
 )
 
 const judgeKey = "sk-ant-api03-CLI-SECRET-KEY"
@@ -615,6 +616,208 @@ func TestJudgeSecretFindingThroughALinkIsPlacedWhereTheLinkPoints(t *testing.T) 
 			}
 			if len(got) != c.requests {
 				t.Errorf("exit %d, %d requests, want %d\n%s%s", code, len(got), c.requests, out, errs)
+			}
+		})
+	}
+}
+
+// A secret finding through a link inside skill s1 to skill s2 holds back
+// s2's file in every form a plugin can name it: a link to a spelling of s2
+// that is not known as its folder (the macOS firmlink /System/Volumes/Data)
+// holds back every skill, and a link to s2's own folder holds back that file
+// and sends the rest. Each form sent the file before: an escaped slash that
+// one reading takes through the link, a ".." after the link, a location
+// relative to the scanned folder read from a working directory inside s1 (the
+// first two also when the other reading names a file of s1 that is there), a
+// link in a folder that the listing skips, an escaped ".." to such a spelling,
+// and a ".." after a link to s2's own folder, whose target is there or
+// missing (the plugin runtime made such a location relative by cleaning the
+// ".." away, and the source cleaned it before following a link whose target
+// is missing). No body holds the token.
+func TestJudgeSecretFindingThroughALinkInEveryFormIsHeld(t *testing.T) {
+	const token = "sk-ant-api03-MADEUP-NOT-A-KEY"
+	tree := writeTree(t, map[string]string{"s1/SKILL.md": "# One\n", "s1/scripts/run.sh": "#!/bin/sh\n", "s1/node_modules/x.js": "x",
+		"s2/SKILL.md": "# Two\n", "s2/run.sh": "#!/bin/sh\n", "s2/notes.md": "KEY=" + token + "\n", "s2/sub/x": "x"})
+	realTree, err := filepath.EvalSymlinks(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fl := filepath.Join("/System/Volumes/Data", realTree)
+	firmlink := true
+	if _, err := os.Stat(filepath.Join(fl, "s2", "notes.md")); err != nil {
+		firmlink = false
+	}
+	// escapedDots climbs from s1/scripts to the root and down to the
+	// firmlink spelling of s2/notes.md, every slash after s1/ escaped.
+	from := filepath.ToSlash(filepath.Join(realTree, "s1", "scripts"))
+	escapedDots := filepath.ToSlash(filepath.Join(realTree, "s1")) + "/" + strings.ReplaceAll("scripts/"+strings.Repeat("../", strings.Count(from, "/"))+strings.TrimPrefix(filepath.ToSlash(fl), "/")+"/s2/notes.md", "/", "%2F")
+	cases := []struct {
+		name, link, target, cwd, loc string
+		args                         []string
+		firmlink                     bool
+		requests                     int
+		s1File                       string // a file of s1 that the other reading names
+	}{
+		{"escaped slash", "s1/lnk", filepath.Join(fl, "s2"), tree, filepath.Join(tree, "s1") + "/lnk%2Fnotes.md", []string{"scan", "."}, true, 0, ""},
+		{"escaped slash, a file of s1 by that name too", "s1/lnk", filepath.Join(fl, "s2"), tree, filepath.Join(tree, "s1") + "/lnk%2Fnotes.md", []string{"scan", "."}, true, 0, "lnk%2Fnotes.md"},
+		{"dots after the link", "s1/lnk", filepath.Join(fl, "s2", "sub"), tree, filepath.Join(tree, "s1", "lnk") + "/../notes.md", []string{"scan", "."}, true, 0, ""},
+		{"relative to the scanned folder, from inside s1", "s1/lnk", filepath.Join(fl, "s2"), filepath.Join(tree, "s1"), "s1/lnk/notes.md", []string{"scan", ".."}, true, 0, ""},
+		{"relative to the scanned folder, from inside s1, a file of s1 by that name too", "s1/lnk", filepath.Join(fl, "s2"), filepath.Join(tree, "s1"), "s1/lnk/notes.md", []string{"scan", ".."}, true, 0, "s1/lnk/notes.md"},
+		{"a link in a skipped folder", "s1/node_modules/lnk", filepath.Join(fl, "s2"), tree, filepath.Join(tree, "s1", "node_modules", "lnk", "notes.md"), []string{"scan", "."}, true, 0, ""},
+		{"escaped dots", "", "", tree, escapedDots, []string{"scan", "."}, true, 0, ""},
+		{"dots after a link to s2's own folder", "s1/lnk", filepath.Join(realTree, "s2", "sub"), tree, filepath.Join(tree, "s1", "lnk") + "/../notes.md", []string{"scan", "."}, false, 2, ""},
+		{"dots after a link to a missing folder of s2", "s1/lnk", filepath.Join(realTree, "s2", "gone"), tree, filepath.Join(tree, "s1", "lnk") + "/../notes.md", []string{"scan", "."}, false, 2, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if c.firmlink && !firmlink {
+				t.Skip("no firmlink here")
+			}
+			if c.link != "" {
+				link := filepath.Join(tree, filepath.FromSlash(c.link))
+				_ = os.Remove(link)
+				if err := os.Symlink(c.target, link); err != nil {
+					t.Skip("no symlinks here:", err)
+				}
+				t.Cleanup(func() { _ = os.Remove(link) })
+			}
+			if c.s1File != "" {
+				p := filepath.Join(tree, "s1", filepath.FromSlash(c.s1File))
+				if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+					t.Skip("no such file name here:", err)
+				}
+				t.Cleanup(func() { _ = os.RemoveAll(filepath.Join(tree, "s1", strings.Split(c.s1File, "/")[0])) })
+			}
+			srv, bodies := bodiesServer(t)
+			t.Chdir(c.cwd)
+			args := append(slices.Clone(c.args), "--plugins", messagePlugin(t, "CG-DLP-002", c.loc, "a token"), "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, args...)
+			got := bodies()
+			for _, b := range got {
+				if strings.Contains(b, token) {
+					t.Errorf("a request holds the secret file")
+				}
+			}
+			if len(got) != c.requests {
+				t.Errorf("exit %d, %d requests, want %d\n%s%s", code, len(got), c.requests, out, errs)
+			}
+			if c.requests == 2 && !slices.ContainsFunc(got, func(b string) bool {
+				return strings.Contains(b, `\"notes.md\"`) && strings.Contains(b, domain.NotSentRuleSecret)
+			}) {
+				t.Errorf("s2's file is named as held back: %v", got)
+			}
+		})
+	}
+}
+
+// A secret finding at a location whose text holds two paths, the first in s1
+// on a name that is not there, was placed by its start, and s2's file was
+// sent. Each path that the text holds is placed too: one in s2, or a
+// spelling of s2's file that is not known as its folder, holds back every
+// skill, and so does a text that ends in s2's file with no separator before
+// s2 ("s1/xs2/notes.md"). A file name with spaces that is there holds back
+// that file, also one whose second word names s2, and so does an ordinary
+// file; a word after a path, two files of s1 and a name in s1 that is not
+// there and ends like no file of s2 hold back s1 alone. No body holds the
+// token.
+func TestJudgeSecretFindingAtALocationThatHoldsTwoPathsIsHeld(t *testing.T) {
+	const token = "sk-ant-api03-MADEUP-NOT-A-KEY"
+	cases := []struct {
+		name, secret, loc string // loc: <T> is the tree, <R> its real path, <O> a folder outside it
+		firmlink          bool
+		requests          int
+	}{
+		{"a space, then s2's file", "s2/notes.md", "<T>/s1/run.sh <T>/s2/notes.md", false, 0},
+		{"a space, both relative to the scanned folder", "s2/notes.md", "s1/run.sh s2/notes.md", false, 0},
+		{"a comma", "s2/notes.md", "<T>/s1/run.sh,<T>/s2/notes.md", false, 0},
+		{"an escaped space", "s2/notes.md", "<T>/s1/run.sh%20<T>/s2/notes.md", false, 0},
+		{"a comma, both relative", "s2/notes.md", "s1/run.sh,s2/notes.md", false, 0},
+		{"an escaped space, both relative", "s2/notes.md", "s1/run.sh%20s2/notes.md", false, 0},
+		{"a path joined onto another", "s2/notes.md", "<T>/s1/x<T>/s2/notes.md", false, 0},
+		{"a space, then a firmlink spelling of s2's file", "s2/notes.md", "<T>/s1/run.sh /System/Volumes/Data<R>/s2/notes.md", true, 0},
+		{"a space, then a hard link to s2's file outside the tree", "s2/notes.md", "<T>/s1/run.sh <O>/notes.md", false, 0},
+		{"no separator before s2", "s2/notes.md", "<T>/s1/xs2/notes.md", false, 0},
+		{"no separator, relative to the scanned folder", "s2/notes.md", "s1/xs2/notes.md", false, 0},
+		{"no separator, a deeper prefix", "s2/notes.md", "<T>/s1/a/b/cs2/notes.md", false, 0},
+		{"a name in s1 that is not there and ends like no file of s2", "s1/run.sh", "<T>/s1/x/notes.md", false, 1},
+		{"an ordinary file that is there", "s1/run.sh", "<T>/s1/run.sh", false, 2},
+		{"a file name with spaces that is there", "s2/my notes.md", "<T>/s2/my notes.md", false, 2},
+		{"a file name with spaces that names s2", "s1/see s2", "<T>/s1/see s2", false, 2},
+		{"a word after a path", "s1/run.sh", "<T>/s1/run.sh line 3", false, 1},
+		{"two files of s1", "s1/run.sh", "<T>/s1/run.sh <T>/s1/SKILL.md", false, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			files := map[string]string{"s1/SKILL.md": "# One\n", "s1/run.sh": "#!/bin/sh\n", "s1/see s2": "see\n", "s2/SKILL.md": "# Two\n", "s2/run.sh": "#!/bin/sh\n", "s2/notes.md": "notes\n", "s2/my notes.md": "notes\n"}
+			files[c.secret] = "KEY=" + token + "\n"
+			tree := writeTree(t, files)
+			realTree, err := filepath.EvalSymlinks(tree)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join("/System/Volumes/Data", realTree, "s2", "notes.md")); c.firmlink && err != nil {
+				t.Skip("no firmlink here")
+			}
+			outside := t.TempDir()
+			if strings.Contains(c.loc, "<O>") {
+				if err := os.Link(filepath.Join(tree, "s2", "notes.md"), filepath.Join(outside, "notes.md")); err != nil {
+					t.Skip("no hard links here:", err)
+				}
+			}
+			loc := strings.NewReplacer("<T>", filepath.ToSlash(tree), "<R>", filepath.ToSlash(realTree), "<O>", filepath.ToSlash(outside)).Replace(c.loc)
+			srv, bodies := bodiesServer(t)
+			t.Chdir(tree)
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", ".", "--plugins", messagePlugin(t, "CG-DLP-002", loc, "a token"),
+				"--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+			got := bodies()
+			for _, b := range got {
+				if strings.Contains(b, token) {
+					t.Errorf("a request holds the secret file")
+				}
+			}
+			if len(got) != c.requests {
+				t.Errorf("exit %d, %d requests, want %d\n%s%s", code, len(got), c.requests, out, errs)
+			}
+			if c.requests == 2 && !slices.ContainsFunc(got, func(b string) bool {
+				return strings.Contains(b, `\"`+filepath.Base(c.secret)+`\"`) && strings.Contains(b, domain.NotSentRuleSecret)
+			}) {
+				t.Errorf("the file is named as held back: %v", got)
+			}
+		})
+	}
+}
+
+// A finding of a detection that is not in the catalog sends none of the
+// scanner's text: not a match in its message, not one in its id. Its file is
+// held back as a possible secret, with the reason, and the rest is sent.
+func TestJudgeFindingOutsideTheCatalogSendsNoneOfItsText(t *testing.T) {
+	const token = "sk-ant-api03-MADEUP-NOT-A-KEY"
+	for name, c := range map[string]struct{ id, deploy, message string }{
+		"a match in its message, the file holds it": {"ACME-SECRET-1", "KEY=" + token + "\n", "generic-api-key: KEY=" + token},
+		"a match in its id":                         {"CG-X-" + token, "#!/bin/sh\n", "x"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tree := writeTree(t, map[string]string{"s1/SKILL.md": "# One\n", "s1/scripts/run.sh": "#!/bin/sh\n", "s1/scripts/deploy.sh": c.deploy,
+				"s2/SKILL.md": "# Two\n", "s2/run.sh": "#!/bin/sh\n"})
+			srv, bodies := bodiesServer(t)
+			t.Chdir(tree)
+			plugins := messagePlugin(t, c.id, filepath.Join(tree, "s1", "scripts", "deploy.sh")+":1", c.message)
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", ".", "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+			got := bodies()
+			if len(got) != 2 {
+				t.Fatalf("exit %d, %d requests\n%s%s", code, len(got), out, errs)
+			}
+			for _, b := range got {
+				if strings.Contains(b, token) || strings.Contains(b, c.id) {
+					t.Errorf("a request holds the scanner's text: %s", b)
+				}
+			}
+			s1 := got[slices.IndexFunc(got, func(b string) bool { return strings.Contains(b, `folder: \"s1\"`) })]
+			if !strings.Contains(s1, domain.NotSentRuleOther) || !strings.Contains(s1, `a scanner's own detection`) {
+				t.Errorf("the judge is told the finding and the file held back: %s", s1)
 			}
 		})
 	}

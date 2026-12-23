@@ -162,12 +162,12 @@ Guard as plugin sources, as if they were on the way to being shipped.
 - Candidates (Presidio, Granite Guardian, NeMo Guardrails), the test-only
   toy detector and unpublished Cigua plugins (cloud-guardrails) are refused
   under `spec.detectors.source: admitted` until they are `reference`.
-- The console and the compliance evidence do not apply the switch yet. The
-  console rates every profile as `any`, so an id that only a refused
-  detector checks still shows as covered there, and its profile risks leave
-  out the medium finding per such id; compliance evidence counts the ids of
-  every configured plugin the index lists as passed, rejected ones and
-  `+byo` builds included ([known gaps](../known-gaps.md), threat T298).
+- The console and the compliance evidence apply the switch and the labels
+  with the code `cigua coverage` runs, and the evidence never credits a
+  bring-your-own detector ([amendment of 2026-12-23](#amendment-2026-12-23-the-console-and-the-compliance-evidence-apply-admission)).
+  Neither asks a plugin what it runs unless told to, so a `+byo` build of
+  an admitted plugin is seen only by the guard, `cigua plugin verify`, and
+  `cigua coverage` or `cigua compliance` with `--probe` (threat T298).
 - `plugins/index.yaml` is read once when the guard starts; a change takes a
   restart.
 
@@ -189,3 +189,93 @@ Guard as plugin sources, as if they were on the way to being shipped.
 - **A field on the profile per detector for the acknowledgement.** The
   profile says what decides; which detector the operator deployed, and why,
   belongs with the deployment (the plugins file).
+
+## Amendment (2026-12-23): the console and the compliance evidence apply admission
+
+Before this amendment the console rated every profile as `any`, and
+compliance evidence counted the ids of every configured plugin the index
+listed as passed, a rejected or candidate plugin and a `+byo` build
+included. Both now go through the rule `cigua coverage` uses.
+
+1. **One walk, one rating.** `internal/wiring.CoverageFiles.Detectors`
+   resolves the plugins file through the plugin index (admission marked,
+   shadows left out, a probe's answer taken over the index's version and
+   ids) for `cigua coverage`, the operator's review, the console and
+   `cigua compliance`. `app.ComputeCoverage` applies the profile's
+   `spec.detectors.source` and labels each row; `CoverageRow.Refused` marks
+   a row whose only detectors the profile refuses.
+2. **The console.** The catalog view (Coverage, a detection's page, the
+   Overview's coverage card, the plugins page) is rated with the default
+   profile's `spec.detectors.source`, as `cigua coverage` rates the profile
+   the guard runs when a route names none; each route's page with its own
+   profile's, as `cigua coverage --profile` rates it. A row names its
+   detector as `cigua coverage` does, with "(bring your own)" and the
+   index's reason, or "refused" and why. On a route whose profile refuses a
+   plugin, that plugin serves nothing, though its CiguaPlugin is ready. A
+   profile's risks come from `app.ReviewProfileWith`, the review `cigua
+   coverage` runs, so an admitted-only profile names each id left with no
+   admitted detector (medium). The console does not ask a plugin to
+   describe itself (`cigua coverage --probe` does), so it cannot see which
+   build runs: under `admitted` it refuses every Detector plugin of the
+   plugins file with "it has not described itself, so its build is not
+   known", as `cigua coverage` refuses it without `--probe`, and a
+   detection's page says so.
+3. **The evidence. Decision: a bring-your-own detector is left out, not
+   credited as the operator's.** A detection is Cigua's evidence only when
+   `app.Uncredited` gives no reason: the detector is a `reference` entry of
+   the index, its build is not `+byo`, and no SecurityProfile of `--config`
+   refuses it. The evidence is for the deployment, not one route, so a
+   detector any profile refuses gives none, as an id any profile disables
+   gives none. A detector left out is named in the item's detail with why
+   ("not counted as Cigua's evidence (ADR-0079): llamafirewall (bring your
+   own: rejected by the plugin index: ...)"), and a control that only it
+   would satisfy is a gap ("no detection evidence for CG-PI-001"). Why not
+   an item labelled as the operator's:
+   - An OSCAL finding has one state per control. `satisfied` says "Cigua
+     found the evidence this control asks for". Credited as the operator's,
+     a control would read `satisfied` on a detector Cigua does not ship,
+     sign or score, and the label would sit only in an observation an
+     assessor has to open. Left out, `satisfied` keeps one meaning, the gap
+     says what Cigua could not evidence, and the detail shows what the
+     deployment runs instead; the operator brings their own evidence for it
+     to the assessor. That is ADR-0018 item 4: no green without evidence.
+   - A failing item (`passed: false`) for the detector was rejected too: it
+     would make a gap of every control its ids touch, also those an admitted
+     detector covers.
+4. **What the evidence cannot see.** `cigua compliance report` and
+   `compliance cards` gain `--probe`, which asks each detector of the
+   plugins file to describe itself, as `cigua coverage --probe` does: the
+   answered version and ids are credited, and a `+byo` build is left out.
+   Without it a detector is taken at the index's version and ids, a `+byo`
+   build of an admitted plugin is not seen, and the item's detail says so.
+   Under an admitted-only profile no detector plugin is credited without
+   `--probe`, since coverage refuses a detector whose build it does not
+   know.
+5. **Scanners stay outside the switch.** Until this amendment coverage, the
+   review and `detector: auto` refused a Scanner plugin under `admitted`
+   too, though decision 9 says the switch is about detectors and the guard
+   never refuses one. A source now carries its plugin's kind, and
+   `app.Switched` is the one rule that says the switch covers detectors
+   only: `app.Refusal` (coverage, the review, `detector: auto`, the console,
+   the evidence) and `cigua plugin verify --profile` ask it, and the guard
+   refuses only detectors. A Scanner plugin Cigua does not admit (the
+   modelscan, picklescan and betterleaks wrappers, `unpublished`; fickling,
+   `candidate`) is still labelled bring your own with the index's reason and
+   rated only on a scorecard of its exact build, but no profile refuses it:
+   its ids are rated on it, and the review reports no id "with no admitted
+   detector" for an id that only it checks, since nothing refuses that
+   scanner and the scan runs it. Compliance evidence still never credits it
+   (item 3); a reference scanner of the plugins file, which cannot be asked,
+   is credited under `admitted` as coverage rates it. `cigua plugin verify
+   --kind extractor --profile` labels an Extractor plugin and does not
+   refuse it, as the guard does not.
+
+Tests: `TestCoverageAppliesTheDefaultProfilesDetectorSource`,
+`TestRouteAppliesItsProfilesDetectorSource`,
+`TestPagesLabelBringYourOwnAndRefusedDetectors`,
+`TestConsoleCoverageAgreesWithCoverageCommand`,
+`TestConsoleRouteCoverageAgreesWithCoverageCommand`,
+`TestDetectionCreditsOnlyAdmittedDetectors`, `TestUncredited`,
+`TestComplianceDoesNotCreditBringYourOwnDetectors`; for scanners,
+`TestAdmittedOnlyNeverRefusesAScanner`, `TestCoverageSourcesCarryTheirKind`,
+`TestDetectionNeverRefusesAScanner` and `TestAdmissionLine`.

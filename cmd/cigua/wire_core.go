@@ -181,7 +181,7 @@ func runPluginVerify(ctx context.Context, env *cli.Env, args []string) int {
 	fixtureType := fs.String("fixture-type", "", "extractor only: media `TYPE` of --fixture")
 	expect := fs.String("expect", "", "extractor only: `TEXT` expected in the extraction of --fixture")
 	index := fs.String("plugin-index", "", "plugin index `FILE` that says whether Cigua admits the plugin (default "+wiring.PluginIndexDefault+")")
-	profile := fs.String("profile", "", "SecurityProfile YAML `FILE`: with spec.detectors.source: admitted, a plugin Cigua does not admit is refused (exit 1)")
+	profile := fs.String("profile", "", "SecurityProfile YAML `FILE`: with spec.detectors.source: admitted, a detector Cigua does not admit is refused (exit 1); an extractor is labelled, not refused")
 	if fs.Parse(args) != nil || *endpoint == "" || (*kind != "detector" && *kind != "extractor") {
 		fmt.Fprintln(env.Err, "usage: cigua plugin verify --endpoint host:port [--kind detector|extractor]")
 		return 2
@@ -232,8 +232,13 @@ func runPluginVerify(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintf(env.Out, "  %s %-40s %s\n", s, c.Name, c.Detail)
 	}
 	// The contract says the plugin works; admission says whether Cigua
-	// stands behind it (ADR-0079). Only an admitted-only profile refuses.
-	line, refused, err := wiring.Admission(*index, prof, rep.Plugin, rep.Version)
+	// stands behind it (ADR-0079). Only an admitted-only profile refuses,
+	// and only a detector.
+	pluginKind := pluginrt.KindDetector
+	if *kind == "extractor" {
+		pluginKind = pluginrt.KindExtractor
+	}
+	line, refused, err := wiring.Admission(*index, prof, pluginKind, rep.Plugin, rep.Version)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2

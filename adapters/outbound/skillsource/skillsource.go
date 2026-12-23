@@ -217,11 +217,11 @@ func utf16BOM(b []byte) bool {
 	return len(b) >= 2 && (b[0] == 0xff && b[1] == 0xfe || b[0] == 0xfe && b[1] == 0xff)
 }
 
-// Place names p the one way the disk does (ports.SkillSource.Place). When the
-// path exists, its links are followed as the system follows them, a ".."
-// after a link included; otherwise the path is cleaned, the links of its
-// longest folder that exists are followed, and the rest is added. It only
-// looks the path up: nothing is opened.
+// Place names p the one way the disk does (ports.SkillSource.Place): its
+// links are followed as the system follows them, so that a ".." after a link
+// climbs from where the link points. When the path does not exist, the same
+// is done element by element as far as it does (follow), and it says whether
+// the place so named exists. It only looks the path up: nothing is opened.
 func (s Source) Place(p string) (string, bool) {
 	if p == "~" || strings.HasPrefix(p, "~/") {
 		home, err := os.UserHomeDir()
@@ -234,18 +234,52 @@ func (s Source) Place(p string) (string, bool) {
 	if real, err := filepath.EvalSymlinks(p); err == nil {
 		return s.Fold(filepath.ToSlash(real)), true
 	}
-	rest := ""
-	for cur := filepath.Clean(p); ; {
-		parent := filepath.Dir(cur)
-		if parent == cur {
-			return s.Fold(filepath.ToSlash(filepath.Clean(p))), false
-		}
-		rest = filepath.Join(filepath.Base(cur), rest)
-		if real, err := filepath.EvalSymlinks(parent); err == nil {
-			return s.Fold(filepath.ToSlash(filepath.Join(real, rest))), false
-		}
-		cur = parent
+	if !filepath.IsAbs(p) {
+		return s.Fold(filepath.ToSlash(filepath.Clean(p))), false
 	}
+	q := follow(p)
+	_, err := os.Lstat(q)
+	return s.Fold(filepath.ToSlash(q)), err == nil
+}
+
+// maxLinks bounds the links that follow passes through, as the system does.
+const maxLinks = 255
+
+// follow is the absolute path p with each link on it followed, element by
+// element, as far as the path exists: a link is replaced by its target (also
+// one whose target is missing), a ".." climbs from where the path is at that
+// point, and an element that does not exist is kept as it is written. A ".."
+// is never cleaned away before the link that it follows, which is how a
+// program that resolves the path (Python's os.path.realpath) reads it.
+func follow(p string) string {
+	sep := string(filepath.Separator)
+	vol := filepath.VolumeName(p)
+	cur, rest := vol+sep, strings.Split(p[len(vol):], sep)
+	for links := 0; len(rest) > 0; {
+		e := rest[0]
+		rest = rest[1:]
+		switch e {
+		case "", ".":
+			continue
+		case "..":
+			cur = filepath.Dir(cur)
+			continue
+		}
+		next := filepath.Join(cur, e)
+		if fi, err := os.Lstat(next); err == nil && fi.Mode()&fs.ModeSymlink != 0 && links < maxLinks {
+			if t, err := os.Readlink(next); err == nil {
+				links++
+				if filepath.IsAbs(t) {
+					v := filepath.VolumeName(t)
+					cur, t = v+sep, t[len(v):]
+				}
+				rest = append(strings.Split(t, sep), rest...)
+				continue
+			}
+		}
+		cur = next
+	}
+	return cur
 }
 
 // Fold is name in Unicode NFC, the form that Place gives.

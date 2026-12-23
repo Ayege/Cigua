@@ -189,9 +189,14 @@ const (
 	// under the folder that it names, or in a skill where it names no listed
 	// file, or in any skill when it cannot be placed in one.
 	NotSentRuleSecretNear = "the rules found a secret that may be in this file, never sent"
-	NotSentBinary         = "binary file"
-	NotSentLink           = "symbolic link"
-	NotSentSize           = "over the size limit"
+	// NotSentRuleOther and NotSentRuleOtherNear are the same for a finding of
+	// a detection that is not in the catalog: what it found is not known, so
+	// it is taken for a possible secret.
+	NotSentRuleOther     = "a scanner's own detection, which may be a secret, is in this file, never sent"
+	NotSentRuleOtherNear = "a scanner's own detection, which may be a secret, may be in this file, never sent"
+	NotSentBinary        = "binary file"
+	NotSentLink          = "symbolic link"
+	NotSentSize          = "over the size limit"
 	// NotSentFolder is a folder of version control data or installed
 	// dependencies that the listing did not enter.
 	NotSentFolder = "folder not read (version control data or dependencies)"

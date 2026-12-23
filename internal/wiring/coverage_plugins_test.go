@@ -3,6 +3,7 @@ package wiring
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -210,5 +211,92 @@ func TestReviewRatesAnAnsweringPluginCoveredAndADownOneConfigured(t *testing.T) 
 	f.Probe = nil
 	if r := rate(); r.Status != app.CovConfigured {
 		t.Errorf("a plugin nothing asked: %+v", r)
+	}
+}
+
+// A reference scanner that runs in the CLI and is also in the plugins file
+// is rated once, as the verified reference scanner; Beyond leaves out that
+// copy for coverage and for the compliance evidence alike, and keeps it when
+// nothing else rates it.
+func TestReferenceScannerInThePluginsFileIsRatedOnce(t *testing.T) {
+	f := coverageFixture(t, `plugins:
+  - {name: ref-scan, kind: Scanner, command: ["/bin/true"]}
+  - {name: other-scan, kind: Scanner, command: ["/bin/true"]}
+`, fixtureIndex+`  - name: ref-scan
+    kind: Scanner
+    detections: [CG-SC-005]
+    status: reference
+  - name: other-scan
+    kind: Scanner
+    detections: [CG-SC-004]
+    status: candidate
+`)
+	in, _, err := f.Inputs(context.Background(), &v1alpha1.Bundle{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var refs []app.CoverageSource
+	for _, s := range in.Sources {
+		if s.Name == "ref-scan" {
+			refs = append(refs, s)
+		}
+	}
+	if len(refs) != 1 || refs[0].Unverified {
+		t.Errorf("ref-scan rated %d time(s): %+v", len(refs), refs)
+	}
+	d, err := f.Detectors(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := func(srcs []app.CoverageSource) (out []string) {
+		for _, s := range srcs {
+			out = append(out, s.Name)
+		}
+		return out
+	}
+	if got := names(d.Beyond(d.Scanners)); !slices.Equal(got, []string{"other-scan"}) {
+		t.Errorf("beyond the reference scanners: %v", got)
+	}
+	if got := names(d.Beyond(nil)); !slices.Equal(got, []string{"ref-scan", "other-scan"}) {
+		t.Errorf("with no reference scanner counted: %v", got)
+	}
+}
+
+// Each source carries the kind that runs it, so that spec.detectors.source,
+// which covers detectors only (app.Switched), never refuses a scanner: a
+// scanner of the plugins file, listed in the index or not, and a reference
+// scanner are scanners; a detector plugin is a detector.
+func TestCoverageSourcesCarryTheirKind(t *testing.T) {
+	f := coverageFixture(t, `plugins:
+  - {name: live-det, kind: Detector, endpoint: "127.0.0.1:1"}
+  - {name: listed-scan, kind: Scanner, command: ["/bin/true"]}
+  - {name: own-scan, kind: Scanner, command: ["/bin/true"]}
+`, fixtureIndex+`  - name: listed-scan
+    kind: Scanner
+    detections: [CG-SC-002]
+    status: candidate
+  - name: ref-scan
+    kind: Scanner
+    detections: [CG-SC-005]
+    status: reference
+`)
+	d, err := f.Detectors(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]string{}
+	for _, s := range append(d.Scanners, d.Configured...) {
+		kinds[s.Name] = s.Kind
+	}
+	want := map[string]string{"live-det": "Detector", "listed-scan": "Scanner", "own-scan": "Scanner", "ref-scan": "Scanner"}
+	if !maps.Equal(kinds, want) {
+		t.Errorf("kinds %v, want %v", kinds, want)
+	}
+	strict := domain.DefaultProfile()
+	strict.DetectorSource = domain.DetectorSourceAdmitted
+	for _, s := range d.Configured {
+		if refused := app.Refusal(strict, s) != ""; refused != (s.Name == "live-det") {
+			t.Errorf("%s (%s) refused=%v under admitted", s.Name, s.Kind, refused)
+		}
 	}
 }

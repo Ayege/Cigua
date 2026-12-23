@@ -78,6 +78,9 @@ type sources struct {
 	register, bench, redteam           cli.StringList
 	auditKeys, trusted, models, atts   cli.StringList
 	noBuiltinScanners                  bool
+	// probe asks each Detector plugin of --plugins to describe itself, as
+	// `cigua coverage --probe` does.
+	probe bool
 }
 
 func addSourceFlags(env *cli.Env, name string) (*sources, *flag.FlagSet) {
@@ -87,6 +90,7 @@ func addSourceFlags(env *cli.Env, name string) (*sources, *flag.FlagSet) {
 	fs.StringVar(&s.plugins, "plugins", "", "plugins `FILE` of the deployment (detection evidence, resolved via --plugin-index)")
 	fs.StringVar(&s.index, "plugin-index", "", "plugin index `FILE` with the detection ids of each plugin (default "+wiring.PluginIndexDefault+")")
 	fs.BoolVar(&s.noBuiltinScanners, "no-builtin-scanners", false, "do not count the CLI's reference scanners as detection coverage")
+	fs.BoolVar(&s.probe, "probe", false, "ask each Detector plugin of --plugins to describe itself, as cigua coverage --probe does: its answered version and ids are credited, and a bring-your-own build is seen (ADR-0079)")
 	fs.Var(&s.register, "register", "AIAsset manifests with spec.register (`PATH`, a file or directory; repeatable)")
 	fs.Var(&s.bench, "bench", "Cigua Bench scorecards (`PATH`, a file or directory; repeatable)")
 	fs.Var(&s.redteam, "redteam", "red-team report.json (`PATH`, a file or directory; repeatable)")
@@ -97,6 +101,40 @@ func addSourceFlags(env *cli.Env, name string) (*sources, *flag.FlagSet) {
 	fs.Var(&s.atts, "attestation", "DSSE attestation `FILE` that must verify (repeatable)")
 	fs.Var(&s.trusted, "trusted-key", "public key `FILE` trusted for --signed-model and --attestation (repeatable)")
 	return s, fs
+}
+
+// detectionSources resolves the plugins file through the plugin index as
+// `cigua coverage` does (wiring.CoverageFiles.Detectors), so detection
+// evidence credits a detector on the rule coverage rates it with
+// (ADR-0079). Without --plugins only the built-in rules and the reference
+// scanners count.
+func (s *sources) detectionSources(ctx context.Context, builtin []domain.DetectionID) (evidence.DetectionSources, error) {
+	in := evidence.DetectionSources{Builtin: builtin, Index: wiring.PluginIndexPath(s.index), Plugins: s.plugins, Asked: s.probe}
+	if s.plugins == "" {
+		scanners, err := wiring.ReferenceScanners(in.Index)
+		if err != nil {
+			return in, fmt.Errorf("detection evidence: %w", err)
+		}
+		if !s.noBuiltinScanners {
+			in.Scanners = scanners
+		}
+		return in, nil
+	}
+	files := wiring.CoverageFiles{Plugins: s.plugins, Index: in.Index}
+	if s.probe {
+		files.Probe = wiring.ProbeDetectors
+	}
+	d, err := files.Detectors(ctx)
+	if err != nil {
+		return in, fmt.Errorf("detection evidence: %w", err)
+	}
+	if !s.noBuiltinScanners {
+		in.Scanners = d.Scanners
+	}
+	// A scanner of the plugins file that a reference scanner already counts
+	// is not counted twice, as coverage does not rate it twice.
+	in.Configured = d.Beyond(in.Scanners)
+	return in, nil
 }
 
 // collected is everything gathered from the sources.
@@ -112,7 +150,7 @@ type collected struct {
 
 func (s *sources) collect(ctx context.Context, env *cli.Env, now time.Time) (*collected, error) {
 	c := &collected{}
-	pol, disabled, err := evidence.Policy(now, s.config)
+	pol, profiles, err := evidence.Policy(now, s.config)
 	if err != nil {
 		return nil, err
 	}
@@ -136,11 +174,11 @@ func (s *sources) collect(ctx context.Context, env *cli.Env, now time.Time) (*co
 		builtin = append(builtin, agent...)
 	}
 	builtin = append(builtin, "CG-SC-003") // cigua verify / admit (signature and attestation checks)
-	det, err := evidence.Detection(now, wiring.PluginIndexPath(s.index), s.plugins, !s.noBuiltinScanners, builtin, disabled)
+	det, err := s.detectionSources(ctx, builtin)
 	if err != nil {
 		return nil, err
 	}
-	c.evidence = append(c.evidence, det...)
+	c.evidence = append(c.evidence, evidence.Detection(now, det, profiles)...)
 	if len(s.bench) > 0 {
 		ev, scores, err := evidence.Scorecards(now, s.bench...)
 		if err != nil {

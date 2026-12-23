@@ -9,8 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/internal/wiring"
 	"github.com/ayege/cigua/policies"
 )
 
@@ -25,8 +28,34 @@ func write(t *testing.T, dir, name, body string) string {
 	return p
 }
 
+// detectionSources resolves a plugins file through the repository's plugin
+// index as `cigua compliance` does (wiring.CoverageFiles.Detectors), with
+// probe, when set, as each detector's answer.
+func detectionSources(t *testing.T, plugins string, builtin []domain.DetectionID, probe func(context.Context, pluginrt.PluginSpec) (ports.DetectorRef, error)) DetectionSources {
+	t.Helper()
+	const index = "../../../plugins/index.yaml"
+	d, err := wiring.CoverageFiles{Plugins: plugins, Index: index, Probe: probe}.Detectors(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return DetectionSources{Builtin: builtin, Index: index, Scanners: d.Scanners, Plugins: plugins, Configured: d.Beyond(d.Scanners), Asked: probe != nil}
+}
+
+// covered is every id ev credits, and every detail it gives.
+func covered(ev []domain.Evidence) ([]domain.DetectionID, string) {
+	var all []domain.DetectionID
+	var details []string
+	for _, e := range ev {
+		if e.Passed {
+			all = append(all, e.Covers...)
+		}
+		details = append(details, e.Detail)
+	}
+	return all, strings.Join(details, "; ")
+}
+
 func TestDetectionAndPolicy(t *testing.T) {
-	pol, disabled, err := Policy(now, "../../../examples/guard/config")
+	pol, profiles, err := Policy(now, "../../../examples/guard/config")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,19 +70,14 @@ func TestDetectionAndPolicy(t *testing.T) {
 			t.Errorf("policy evidence missing tag %s", want)
 		}
 	}
-	disabled["CG-DLP-001"] = true
+	if len(profiles) != 1 || profiles[0].Name != "default" {
+		t.Fatalf("profiles: %+v", profiles)
+	}
+	profiles = append(profiles, domain.Profile{Name: "strict", Detections: map[domain.DetectionID]domain.DetectionRule{"CG-DLP-001": {Enabled: false}}})
 	dir := t.TempDir()
-	plugins := write(t, dir, "plugins.yaml", "plugins:\n  - {name: toy-detector, kind: Detector, endpoint: \"x:1\", plaintext: true}\n  - {name: mystery, kind: Detector, endpoint: \"x:2\", plaintext: true}\n")
-	ev, err := Detection(now, "../../../plugins/index.yaml", plugins, true, []domain.DetectionID{"CG-EXF-001"}, disabled)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var all []domain.DetectionID
-	var details []string
-	for _, e := range ev {
-		all = append(all, e.Covers...)
-		details = append(details, e.Detail)
-	}
+	plugins := write(t, dir, "plugins.yaml", "plugins:\n  - {name: ml-detectors, kind: Detector, endpoint: \"x:1\", plaintext: true}\n  - {name: mystery, kind: Detector, endpoint: \"x:2\", plaintext: true}\n")
+	ev := Detection(now, detectionSources(t, plugins, []domain.DetectionID{"CG-EXF-001"}, nil), profiles)
+	all, details := covered(ev)
 	for _, want := range []domain.DetectionID{"CG-EXF-001", "CG-PI-001", "CG-SC-001"} {
 		if !slices.Contains(all, want) {
 			t.Errorf("coverage missing %s: %v", want, all)
@@ -62,12 +86,121 @@ func TestDetectionAndPolicy(t *testing.T) {
 	if slices.Contains(all, "CG-DLP-001") {
 		t.Error("an id a profile disables is not coverage")
 	}
-	if !strings.Contains(strings.Join(details, ";"), "not in the plugin index: mystery") {
-		t.Errorf("unknown plugins must be named: %v", details)
+	for _, want := range []string{"not counted as Cigua's evidence (ADR-0079): mystery (bring your own: not in the plugin index)",
+		"the detectors were not asked to describe themselves (--probe)"} {
+		if !strings.Contains(details, want) {
+			t.Errorf("details lack %q: %s", want, details)
+		}
 	}
 	for _, e := range ev {
 		if e.Source == plugins && !strings.HasPrefix(e.Digest, "sha256:") {
 			t.Errorf("evidence from a file needs its digest: %+v", e)
+		}
+	}
+}
+
+// Detection evidence credits a detector on the rule coverage rates it with
+// (ADR-0079): a plugin the index rejects, lists with another status than
+// reference or does not list, and a +byo build of a reference plugin, are
+// never Cigua's evidence, and each is named with why. An admitted-only
+// profile refuses a detector whose build is not known (not asked), as
+// `cigua coverage` does without --probe.
+func TestDetectionCreditsOnlyAdmittedDetectors(t *testing.T) {
+	dir := t.TempDir()
+	const base = `plugins:
+  - {name: llama-guard, kind: Detector, endpoint: "127.0.0.1:1", bringYourOwn: "accepted by legal"}
+  - {name: presidio, kind: Detector, endpoint: "127.0.0.1:2"}
+  - {name: toy-detector, kind: Detector, endpoint: "127.0.0.1:3"}
+  - {name: coraza-crs, kind: Detector, endpoint: "127.0.0.1:4"}
+`
+	only := write(t, dir, "base.yaml", base)
+	withML := write(t, dir, "ml.yaml", base+`  - {name: ml-detectors, kind: Detector, endpoint: "127.0.0.1:5"}
+`)
+	answer := func(ml string) func(context.Context, pluginrt.PluginSpec) (ports.DetectorRef, error) {
+		return func(_ context.Context, sp pluginrt.PluginSpec) (ports.DetectorRef, error) {
+			ref := map[string]ports.DetectorRef{
+				"llama-guard":  {Version: "4.0.0", Detections: []domain.DetectionID{"CG-TOX-001"}},
+				"presidio":     {Version: "2.2.0", Detections: []domain.DetectionID{"CG-DLP-002"}},
+				"toy-detector": {Version: "0.1.0", Detections: []domain.DetectionID{"CG-PI-001"}},
+				"coraza-crs":   {Version: "0.5.0", Detections: []domain.DetectionID{"CG-SQL-001", "CG-CODE-001"}},
+				"ml-detectors": {Version: ml, Detections: []domain.DetectionID{"CG-GND-001"}},
+			}[sp.Name]
+			ref.Name = sp.Name
+			return ref, nil
+		}
+	}
+	strict := domain.DefaultProfile()
+	strict.Name, strict.DetectorSource = "strict", domain.DetectorSourceAdmitted
+	coraza := []domain.DetectionID{"CG-CODE-001", "CG-SQL-001"}
+	for _, tc := range []struct {
+		name, plugins string
+		probe         func(context.Context, pluginrt.PluginSpec) (ports.DetectorRef, error)
+		profiles      Profiles
+		want          []domain.DetectionID
+		left          []string
+	}{
+		{"not asked", only, nil, nil, coraza, []string{
+			"llama-guard (bring your own: rejected by the plugin index: Model weights under the Llama Community License",
+			"presidio (bring your own: listed in the plugin index as candidate, not reference",
+			"toy-detector (bring your own: listed in the plugin index as test-only"}},
+		{"asked, default models", withML, answer("0.4.0"), nil, []domain.DetectionID{"CG-CODE-001", "CG-GND-001", "CG-SQL-001"},
+			[]string{"llama-guard (bring your own: rejected"}},
+		{"asked, a swapped model", withML, answer("0.4.0+byo.1a2b3c4d"), nil, coraza,
+			[]string{"ml-detectors (bring your own: bring-your-own build 0.4.0+byo.1a2b3c4d"}},
+		{"admitted only, not asked", only, nil, Profiles{strict}, nil,
+			[]string{"coraza-crs (refused: not admitted (it has not described itself, so its build is not known; spec.detectors.source: admitted) in profile strict)"}},
+		{"admitted only, asked", withML, answer("0.4.0"), Profiles{strict}, []domain.DetectionID{"CG-CODE-001", "CG-GND-001", "CG-SQL-001"},
+			[]string{"presidio (bring your own:"}},
+	} {
+		in := detectionSources(t, tc.plugins, nil, tc.probe)
+		in.Scanners = nil // garak, a reference scanner, lists most runtime ids
+		var item *domain.Evidence
+		for _, e := range Detection(now, in, tc.profiles) {
+			if e.Source == tc.plugins {
+				item = &e
+			}
+		}
+		if item == nil {
+			t.Fatalf("%s: no evidence item for the plugins file", tc.name)
+		}
+		if !slices.Equal(item.Covers, tc.want) {
+			t.Errorf("%s: credited %v, want %v (%s)", tc.name, item.Covers, tc.want, item.Detail)
+		}
+		for _, l := range tc.left {
+			if !strings.Contains(item.Detail, l) {
+				t.Errorf("%s: detail lacks %q: %s", tc.name, l, item.Detail)
+			}
+		}
+	}
+}
+
+// Scanner plugins are outside spec.detectors.source (ADR-0079): under an
+// admitted-only profile a reference scanner of the plugins file, which
+// cannot be asked, is still credited, as coverage still rates it, and a
+// bring-your-own scanner is still never credited, whatever the profile.
+func TestDetectionNeverRefusesAScanner(t *testing.T) {
+	const index = "../../../plugins/index.yaml"
+	plugins := write(t, t.TempDir(), "scanners.yaml", `plugins:
+  - {name: pickle, kind: Scanner, command: [pickle]}
+  - {name: fickling, kind: Scanner, command: [fickling]}
+`)
+	d, err := wiring.CoverageFiles{Plugins: plugins, Index: index}.Detectors(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As with --no-builtin-scanners: only the plugins file counts.
+	in := DetectionSources{Index: index, Plugins: plugins, Configured: d.Beyond(nil)}
+	strict := domain.DefaultProfile()
+	strict.Name, strict.DetectorSource = "strict", domain.DetectorSourceAdmitted
+	for _, profiles := range []Profiles{nil, {strict}} {
+		ev := Detection(now, in, profiles)
+		if len(ev) != 1 {
+			t.Fatalf("evidence: %+v", ev)
+		}
+		item := ev[0]
+		if !slices.Equal(item.Covers, []domain.DetectionID{"CG-SC-001", "CG-SC-009"}) || strings.Contains(item.Detail, "refused") ||
+			!strings.Contains(item.Detail, "fickling (bring your own: listed in the plugin index as candidate") {
+			t.Errorf("%d profile(s): credited %v (%s)", len(profiles), item.Covers, item.Detail)
 		}
 	}
 }
@@ -176,16 +309,11 @@ spec:
 func TestDetectionLeavesShadowDetectorsOut(t *testing.T) {
 	plugins := write(t, t.TempDir(), "plugins.yaml", `plugins:
   - {name: coraza-crs, kind: Detector, endpoint: "127.0.0.1:1"}
-  - {name: presidio, kind: Detector, endpoint: "127.0.0.1:2", shadow: true, replaces: coraza-crs}
+  - {name: ml-detectors, kind: Detector, endpoint: "127.0.0.1:2", shadow: true, replaces: coraza-crs}
 `)
-	ev, err := Detection(now, "../../../plugins/index.yaml", plugins, false, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var all []domain.DetectionID
-	for _, e := range ev {
-		all = append(all, e.Covers...)
-	}
+	in := detectionSources(t, plugins, nil, nil)
+	in.Scanners = nil
+	all, _ := covered(Detection(now, in, nil))
 	if !slices.Contains(all, "CG-SQL-001") {
 		t.Errorf("the live detector's ids are missing: %v", all)
 	}

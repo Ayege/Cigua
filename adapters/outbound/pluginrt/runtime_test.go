@@ -2,6 +2,7 @@ package pluginrt
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"os"
@@ -213,6 +214,105 @@ func TestParseScannerOutputErrors(t *testing.T) {
 	fs, err := ParseScannerOutput([]byte("\n"+`{"detection_id":"CG-PI-001","location":"https://x/v1"}`+"\n"), "garak", "", "")
 	if err != nil || fs[0].Resource.Kind != "endpoint" {
 		t.Fatalf("endpoint finding = %+v %v", fs, err)
+	}
+}
+
+// A location is named relative to the working directory as before, byte for
+// byte, whatever its form, unless it has a ".." element: that one is kept as
+// the scanner wrote it, since cleaning it would drop a ".." that follows a
+// link, where the system climbs from the link's target. A container's
+// location keeps its ".." too.
+func TestReportedPathKeepsADotDotAndEveryOrdinaryPath(t *testing.T) {
+	wd, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(wd)
+	// before is the function as it was before a ".." was kept.
+	before := func(p string) string {
+		if !filepath.IsAbs(p) {
+			return p
+		}
+		if rel, err := filepath.Rel(wd, p); err == nil && !strings.HasPrefix(rel, "..") {
+			return rel
+		}
+		return p
+	}
+	sep := string(filepath.Separator)
+	for _, p := range []string{
+		wd, wd + sep, filepath.Join(wd, "a", "b.txt"), filepath.Join(wd, "s", "SKILL.md"), wd + sep + "a" + sep + "." + sep + "b",
+		wd + sep + sep + "a", filepath.Join(wd, "a b", "c:12"), filepath.Join(wd, "..x", "y"), filepath.Dir(wd), filepath.Join(filepath.Dir(wd), "other", "x"),
+		"rel/x.txt", "./x", "", "C:/x", "~/x",
+	} {
+		if got, want := ReportedPath(p), before(p); got != want {
+			t.Errorf("%q: %q, want %q as before", p, got, want)
+		}
+	}
+	for _, p := range []string{filepath.Join(wd, "s1", "lnk") + sep + ".." + sep + "notes.md", wd + sep + ".." + sep + "x", "rel/../x"} {
+		if got := ReportedPath(p); got != p {
+			t.Errorf("%q: %q, want it as written", p, got)
+		}
+	}
+	local := filepath.Join(wd, "mount")
+	fs, err := ParseScannerOutput([]byte(`{"detection_id":"CG-DLP-002","location":"/target/s1/lnk/../notes.md"}`+"\n"+`{"detection_id":"CG-DLP-002","location":"/target/s1/./x"}`+"\n"), "s", "/target", local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := fs[0].Resource.Location, filepath.ToSlash(local)+"/s1/lnk/../notes.md"; got != want {
+		t.Errorf("container location with dots: %q, want %q", got, want)
+	}
+	if got := fs[1].Resource.Location; got != "mount/s1/x" {
+		t.Errorf("ordinary container location: %q", got)
+	}
+}
+
+// A container location is mapped to the local target only when it is the
+// reported root or under it as a whole path element: "/targetX/s2/notes.md"
+// named the local target's "X/s2/notes.md" before, a file the scanner never
+// reported. Every location under the root is mapped as before.
+func TestScannerRootIsMatchedAsAWholePathElement(t *testing.T) {
+	wd, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(wd)
+	local := filepath.Join(wd, "mount")
+	// before is the mapping as it was, for a location under the root.
+	before := func(loc string) string {
+		if strings.HasPrefix(loc, "/target") {
+			loc = filepath.Join(local, strings.TrimPrefix(loc, "/target"))
+		}
+		return ReportedPath(loc)
+	}
+	parse := func(loc string) string {
+		b, err := json.Marshal(map[string]string{"detection_id": "CG-DLP-002", "location": loc})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fs, err := ParseScannerOutput(append(b, '\n'), "s", "/target", local)
+		if err != nil || len(fs) != 1 {
+			t.Fatalf("%q: %v %v", loc, fs, err)
+		}
+		return fs[0].Resource.Location
+	}
+	for _, loc := range []string{"/target", "/target/", "/target/s1/x", "/target//s1/x", "/target/a b/c.md", "/target/s1/./x", "/target/.hidden"} {
+		if got, want := parse(loc), filepath.ToSlash(before(loc)); got != want {
+			t.Errorf("%q: %q, want %q as before", loc, got, want)
+		}
+	}
+	for _, loc := range []string{"/targetX/s2/notes.md", "/target-old/x", "/target.bak", "/targets", "/elsewhere/target/x", "rel/x"} {
+		if got := parse(loc); got != loc {
+			t.Errorf("%q is outside the root, so it is kept as written: %q", loc, got)
+		}
+	}
+	// A root given with a trailing slash holds the same places.
+	b := []byte(`{"detection_id":"CG-DLP-002","location":"/target/s1/x"}` + "\n" + `{"detection_id":"CG-DLP-002","location":"/targetX/x"}` + "\n")
+	fs, err := ParseScannerOutput(b, "s", "/target/", local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fs[0].Resource.Location != "mount/s1/x" || fs[1].Resource.Location != "/targetX/x" {
+		t.Errorf("root with a trailing slash: %q, %q", fs[0].Resource.Location, fs[1].Resource.Location)
 	}
 }
 

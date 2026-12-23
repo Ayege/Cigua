@@ -484,6 +484,7 @@ write AI system cards (Markdown + JSON) from the register, AI-BOM, scorecards, r
 | `-o DIR` | `"system-cards"` | output DIR |
 | `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE with the detection ids of each plugin |
 | `-plugins FILE` |  | plugins FILE of the deployment (detection evidence, resolved via --plugin-index) |
+| `-probe` |  | ask each Detector plugin of --plugins to describe itself, as cigua coverage --probe does: its answered version and ids are credited, and a bring-your-own build is seen (ADR-0079) |
 | `-redteam PATH` |  | red-team report.json (PATH, a file or directory; repeatable) |
 | `-register PATH` |  | AIAsset manifests with spec.register (PATH, a file or directory; repeatable) |
 | `-signed-model PATH` |  | model PATH whose PATH.sig.json must verify (repeatable) |
@@ -516,6 +517,7 @@ map a framework's controls to evidence and gaps; OSCAL assessment-results, signe
 | `-o DIR` |  | output DIR: assessment-results.json (OSCAL), report.md and, with --key, the signed attestation |
 | `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE with the detection ids of each plugin |
 | `-plugins FILE` |  | plugins FILE of the deployment (detection evidence, resolved via --plugin-index) |
+| `-probe` |  | ask each Detector plugin of --plugins to describe itself, as cigua coverage --probe does: its answered version and ids are credited, and a bring-your-own build is seen (ADR-0079) |
 | `-redteam PATH` |  | red-team report.json (PATH, a file or directory; repeatable) |
 | `-register PATH` |  | AIAsset manifests with spec.register (PATH, a file or directory; repeatable) |
 | `-signed-model PATH` |  | model PATH whose PATH.sig.json must verify (repeatable) |
@@ -799,7 +801,7 @@ Usage: <code>cigua plugin verify --endpoint host:port &#91;--kind detector&#124;
 | `-kind KIND` | `"detector"` | plugin KIND: detector \| extractor |
 | `-plaintext` |  | allow plaintext to a plugin that is not on loopback or a Unix socket (development only) |
 | `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE that says whether Cigua admits the plugin |
-| `-profile FILE` |  | SecurityProfile YAML FILE: with spec.detectors.source: admitted, a plugin Cigua does not admit is refused (exit 1) |
+| `-profile FILE` |  | SecurityProfile YAML FILE: with spec.detectors.source: admitted, a detector Cigua does not admit is refused (exit 1); an extractor is labelled, not refused |
 | `-tls` |  | mTLS to the plugin (needs --identity and the --tls-\* files) |
 | `-tls-bundle FILE` |  | trust bundle FILE that signs the plugin's certificate |
 | `-tls-cert FILE` |  | this client's certificate FILE for mTLS to the plugin (X.509-SVID or cert-manager tls.crt) |

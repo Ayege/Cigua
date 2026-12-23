@@ -15,8 +15,13 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// KindScanner is the Kind of a batch Scanner plugin.
-const KindScanner = "Scanner"
+// The Kinds of a plugin: a Detector judges traffic, an Extractor turns
+// media into text, a Scanner judges files in a batch scan.
+const (
+	KindDetector  = "Detector"
+	KindExtractor = "Extractor"
+	KindScanner   = "Scanner"
+)
 
 // PluginSpec mirrors the spec of the CiguaPlugin CRD so one file works
 // locally and in-cluster.

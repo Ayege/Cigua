@@ -6,7 +6,7 @@ not import it: `hack/arch-lint` allows `core/` to import only `core/`.
 
 | Package | Purpose | May import |
 |---|---|---|
-| `wiring` | Shared composition root for `cmd/cigua`, `cmd/cigua-guard`, `cmd/cigua-operator` and `cmd/cigua-worker`: builds the guard, policy, alerts and session keys from configuration; marks each plugin with the plugin index's admission (`pluginrt.MarkAdmission`, ADR-0079) | everything except `cmd/` |
+| `wiring` | Shared composition root for `cmd/cigua`, `cmd/cigua-guard`, `cmd/cigua-operator` and `cmd/cigua-worker`: builds the guard, policy, alerts and session keys from configuration; marks each plugin with the plugin index's admission (`pluginrt.MarkAdmission`, ADR-0079); walks the plugins file through the index once (`CoverageFiles.Detectors`) for `cigua coverage`, the operator's review, the console and compliance evidence | everything except `cmd/` |
 | `commalist` | `Split` for comma-separated flag, environment and query values: trims spaces and drops empty entries | standard library only |
 | `atomicfile` | `Write` and `Create`/`Replace`: replace a file through a synced temporary file beside it (mode 0600, created directory 0750) and a rename, so a reader or a restart sees the old file or the new one. The file stores (`store`, `feedbackfile`, `intel`, `findingstore`) all use it (B479) | standard library only |
 | `keyfile` | `Trim`: the ASCII white space dropped around a key read from a file (space, tab, LF, VT, FF, CR; other white space is key material), for the guard's session keys and the JetStream flow store's HMAC keys (B483, B512) | standard library only |

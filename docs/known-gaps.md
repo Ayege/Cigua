@@ -71,16 +71,14 @@ A call longer than 4,000 bytes (or with more than 64 arguments) that holds a fet
 
 Tracking: [report](../bench/reports/2026-12-20-malicious-skill-bench.md), [MalSkillBench](../bench/reports/2026-12-20-malskillbench.md), B667, B669
 
-## The opt-in skill judge can send a secret through some links and a plugin's own words
+## The opt-in skill judge can send a secret that no rule reports, or under a second name
 
-The skill judge (`--judge claude`, ADR-0077) never sends a file that a rule found a secret in, wherever the finding's location is read from, nor a secret finding's message, with the exceptions below. The first three need a plugin that names files through a linked folder, which Cigua's own scanners do not; the fourth needs a plugin with detection ids of its own.
+The skill judge (`--judge claude`, ADR-0077) holds back a file that a rule found a secret in, in every form of its location that the tests cover: through a link inside a skill (with an escaped slash, a `..` after the link, relative to the scanned folder from inside the skill, or in a folder the listing skips), with a link to a place that is not known as a skill's folder (a macOS firmlink) holding back every skill, and in a location that holds two paths (`s1/run.sh s2/notes.md`, a list joined by commas, one path joined onto another, a second path run into the first as in `s1/xs2/notes.md`), which holds back every skill. It sends no scanner's text for a secret finding, and treats a finding of a detection that is not in the catalog as a possible secret: its file is held back and neither its id nor its message is sent. What it still sends:
 
-- A location that reads both inside the skill holding a link and through that link (`s1/lnk%2Fnotes.md`, or a location relative to the scanned folder read from a working directory inside that skill) places the finding in the skill with the link, so the other skill's file is sent.
-- `..` after a link is cleaned without following the link, by the plugin runtime (`ReportedPath`) and by the placing, so `s1/lnk/../notes.md` is read as a file of `s1`.
-- A link inside a folder that the listing skips (`node_modules`) is not known as a link.
-- A finding of a detection that is not in the catalog keeps the scanner's message and holds back no file, and a detection id is sent as the scanner wrote it, so a plugin that puts a match in either sends it.
+- A secret in a file that no rule reports leaves with the skill.
+- The same file under two names that the walk lists (a hard link, or a bind mount inside a skill) is held back only under the name the finding gives.
 
-A secret in a file that no rule reports leaves with the skill. The judge has never called the API, so its accuracy and cost are not measured.
+A plugin with detection ids of its own makes the skills it reports on judged in part, and one such finding outside every skill stops the judge for the scan. The judge has never called the API, so its accuracy and cost are not measured.
 
 Tracking: [threat T297](threat-model.md)
 
@@ -133,9 +131,3 @@ Tracking: [bench.md](bench.md#tool-call-command-classes-b643), B644
 `cigua inventory --path` and `cigua bom` list the models that code, container files, configuration and CI name. On six repositories it had not seen it listed 203 of 522 (39%), missing most a model given as the default of a `model_path`-like name, and took 53 Hugging Face datasets for models ([report](../bench/reports/2026-12-20-models-named-in-code.md), B670, B671). Since then a Hub address given as the default of such a name is listed, and a dataset or a Space is not; that change is not yet measured on new repositories. A name that the code computes or passes on is not listed, and models named only in tests, in prose or in a list of more than 40 are left out; the output counts these files and the AI-BOM states that its completeness is unknown.
 
 Tracking: [inventory](inventory-posture.md#what-the-filesystem-source-does-not-list), B670, B671
-
-## The console and compliance evidence ignore `spec.detectors.source`
-
-With `spec.detectors.source: admitted`, the guard, `cigua coverage`, `cigua plugin verify --profile` and the protection review refuse a detector Cigua does not admit. The console does not: its coverage pages rate every profile as `any`, so an id that only a refused detector checks still shows as covered, and its profile risks leave out the medium finding for each such id. Compliance evidence counts the ids of every configured plugin the index lists as passed, a rejected or candidate plugin and a `+byo` build included.
-
-Tracking: [ADR-0079](adr/0079-bring-your-own-detector.md), [threat T298](threat-model.md)

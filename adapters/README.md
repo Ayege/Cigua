@@ -21,7 +21,8 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   AgentPolicies, AgentQuarantines and ResponsePlaybooks), and the
   web console (`console/`: server-rendered pages, no JavaScript, filters and
   CSV/JSON downloads on every list; ADR-0025,
-  ADR-0033).
+  ADR-0033; coverage rated with each profile's `spec.detectors.source`, as
+  `cigua coverage` rates it, ADR-0079).
 - `outbound/`: plugin runtime (gRPC plugins, local commands and
   containers, and `JobScanners`, which runs Scanner plugins as sandboxed
   Jobs in the cluster, B274; the plugin index's admission of each plugin,
@@ -60,7 +61,8 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   holds test fixtures and `FIPSOnly`, which runs a test again under
   `GODEBUG=fips140=only`), containment (Tetragon, Falco and NetworkPolicy
   rendering), audit (hash-chained audit log), evidence (compliance evidence
-  collectors), consoledata (the console's read model: Kubernetes, scorecards,
+  collectors; detection evidence credits only the detectors Cigua admits,
+  `app.Uncredited`, ADR-0079), consoledata (the console's read model: Kubernetes, scorecards,
   Prometheus, Scan API, findings store with alert rules and suppressions,
   compliance reports, audit log, threat-intel cache, skill trust),
   scanapi (Scan API and store client), feedbackfile (reported misses and

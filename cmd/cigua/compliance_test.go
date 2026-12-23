@@ -98,6 +98,47 @@ func TestComplianceReportSignedAndVerified(t *testing.T) {
 	}
 }
 
+// A detector Cigua does not admit is no detection evidence (ADR-0079): a
+// control whose ids only a rejected plugin checks is a gap, and the
+// evidence names the plugin and why it is not counted, so an assessor sees
+// that the deployment runs it.
+func TestComplianceDoesNotCreditBringYourOwnDetectors(t *testing.T) {
+	dir := t.TempDir()
+	plugins := filepath.Join(dir, "plugins.yaml")
+	if err := os.WriteFile(plugins, []byte(`plugins:
+  - {name: llamafirewall, kind: Detector, endpoint: "127.0.0.1:1", bringYourOwn: "accepted by legal"}
+  - {name: coraza-crs, kind: Detector, endpoint: "127.0.0.1:2"}
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	key := filepath.Join(dir, "k")
+	if code, out := runCLI(t, "keygen", "--out", key); code != 0 {
+		t.Fatal(out)
+	}
+	rep := filepath.Join(dir, "report")
+	if code, out := runCLI(t, "compliance", "report", "--framework", "owasp-llm-2025", "--plugins", plugins,
+		"--plugin-index", "../../plugins/index.yaml", "--no-builtin-scanners", "--key", key+".key", "-o", rep); code != 0 {
+		t.Fatalf("report: exit %d\n%s", code, out)
+	}
+	md, err := os.ReadFile(filepath.Join(rep, reportMDFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`owasp-llm-01 \| LLM01:2025 Prompt injection \| gap \| no detection evidence for [^|;]*CG-PI-001`).Match(md) {
+		t.Errorf("CG-PI-001, which only the rejected llamafirewall checks, is credited:\n%s", md)
+	}
+	doc, err := os.ReadFile(filepath.Join(rep, reportFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(doc, []byte("not counted as Cigua's evidence (ADR-0079): llamafirewall (bring your own: rejected by the plugin index: Below the 7.0 bar")) {
+		t.Errorf("the evidence does not name the plugin it leaves out:\n%s", doc)
+	}
+	if errs, err := oscal.Validate(doc); err != nil || len(errs) > 0 {
+		t.Fatalf("OSCAL invalid: %v %v", err, errs)
+	}
+}
+
 // The catalog and the compliance commands show the OWASP Top 10 for
 // LLM Applications 2026 next to 2025, and ATLAS ids as of ATLAS 2026.11.
 func TestCatalogShowsOWASP2026(t *testing.T) {

@@ -317,13 +317,23 @@ func ReviewConfig(c ProtectionConfig) []domain.Finding {
 		profiles = append(slices.Clone(profiles), domain.DefaultProfile())
 	}
 	for _, p := range profiles {
-		risks := append(ReviewProfile(p), ReviewThresholds(p, c.Sources)...)
-		if p.AdmittedOnly() {
-			risks = append(risks, ReviewAdmitted(c.Catalog, p, c.Sources)...)
-		}
-		out = append(out, ProtectionFindings("SecurityProfile", p.Name, sortRisks(risks))...)
+		out = append(out, ProtectionFindings("SecurityProfile", p.Name, ReviewProfileWith(c.Catalog, p, c.Sources))...)
 	}
 	return append(out, ReviewDetectors(c.Sources)...)
+}
+
+// ReviewProfileWith returns the risks of profile p with the detectors that
+// run (sources): its own settings (ReviewProfile), each threshold below what
+// its detectors report (ReviewThresholds) and, for a profile that lets only
+// admitted detectors decide, each id left with none (ReviewAdmitted), most
+// severe first. ReviewConfig and the console's route pages review a profile
+// with it. cat says which categories an id has (nil: every id counts).
+func ReviewProfileWith(cat *domain.Catalog, p domain.Profile, sources []CoverageSource) []ProtectionRisk {
+	risks := append(ReviewProfile(p), ReviewThresholds(p, sources)...)
+	if p.AdmittedOnly() {
+		risks = append(risks, ReviewAdmitted(cat, p, sources)...)
+	}
+	return sortRisks(risks)
 }
 
 // ProfileLoaded reports whether a route's profile name resolves: "" and
