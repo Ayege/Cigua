@@ -8,7 +8,8 @@ cases built from public datasets. Two outside prompt-injection benchmarks,
 buried-injections and the Bastion Soft leaderboard's metrics, check part of
 it from outside.
 
-**Status: phase 1, the map and the protocol.**
+**Status: phase 1, the map and the protocol, revised after their first
+audit.**
 
 - Nothing has been fetched, installed or run.
 - The cases, the adapters and the scripts come in phase 2, after the
@@ -16,8 +17,9 @@ it from outside.
 
 | File | What it is |
 |---|---|
-| [COVERAGE.md](COVERAGE.md) | Each scenario mapped to what Cigua's guard does today (code path, detection ids, prevent, detect, plugin), beside the three peers' documented capabilities. Verdicts, the ranked gaps with the smallest change for each, and three defects found while mapping |
-| [PROTOCOL.md](PROTOCOL.md) | The test as it will run, fixed before any data is fetched. It sets out: <ul><li>the configurations and versions;</li><li>the sources per scenario with licences and selection rules;</li><li>the hash split into a development half and a held-out half;</li><li>the scoring, with "detect" defined alike for libraries and gateways;</li><li>the statistics;</li><li>the outside benchmarks;</li><li>the objective for later submissions;</li><li>the freeze, the files the run writes, the disk and time estimate, and the decisions for the maintainer.</li></ul> |
+| [COVERAGE.md](COVERAGE.md) | Each scenario mapped to what Cigua's guard does today (code path, detection ids, prevent, detect, plugin), beside the three peers' documented capabilities. Verdicts, the ranked gaps with the smallest change for each, and three defects found while mapping (B690 to B692) |
+| [PROTOCOL.md](PROTOCOL.md) | The test as it will run, fixed before any data is fetched. It sets out: <ul><li>the configurations and versions, with the Cigua binary each case goes to and the AgentPolicies built by rule;</li><li>the sources per scenario with licences and selection rules;</li><li>clusters of cases that share a payload, and the hash split of those clusters into a development half and a held-out half;</li><li>the held-out half kept as hashes and sealed records until it is scored once after the fixes, then retired;</li><li>which tool has seen which set, with those rows reported apart;</li><li>the scoring, with "detect" defined alike for libraries and gateways;</li><li>the statistics: cluster bootstrap intervals, and "too few to compare" where a half has fewer than 30 clusters;</li><li>the outside benchmarks;</li><li>the objective for later submissions;</li><li>the files the run writes, the disk and time estimate, and the open decisions for the maintainer, each with a recommended default.</li></ul> |
 
-Changes to the protocol are dated amendments at its end. Results will be
-in `results/round-<n>/`, and reports in `bench/reports/`.
+Changes to the protocol are dated amendments at its end, from the first
+fetch on. Results will be in `results/round-<n>/`, and reports in
+`bench/reports/`.

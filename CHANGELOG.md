@@ -5,28 +5,46 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (evaluation: the runtime-guard suite after its first audit, 2026-12-22)
+
+- `hack/eval/guard-suite/PROTOCOL.md`, revised before anything was fetched (the branch is unmerged and no data has been seen, so these are edits, not amendments):
+  - **Halves keyed on the payload unit.** InjecAgent's attacker case, AgentDojo's injection task, BIPIA's attack, PoisonedRAG's question and LLMail's team; near-duplicates (word 5-gram Jaccard 0.8 or more) are joined before halving; selection spreads N over clusters; `cases/counts.tsv` gives cases and clusters per scenario and half.
+  - **Tool-call policies built by rule** from each suite's full tool list, never from `hack/eval/agentdojo/policies`, with a policy for the tool-call shapes of scenarios 12 and 15. AgentDojo is a seen row of scenario 17, from its development split only: its test split leaves 14 replayable injection tasks (about 7 per half), and scoring them would read `hack/eval/agentdojo`'s own held-out split before its freeze. InjecAgent carries the scenario.
+  - **The held-out half stays sealed.** Its cases are committed as hashes and its per-case records kept outside the repository until the one scoring after the fixes; fix work may not read them; the half is then retired.
+  - **The right binaries.** `cigua-guard` serves the Scan API cases; `cigua guard --local` (a proxy with no Scan API or store) runs scenarios 7, 8, 10, 19 and 22.
+  - **Seen data per tool**, reported apart: deepset and gandalf (Cigua Bench suites), XSTest (protectai v2's training data, so C1 and LLM Guard), Civil Comments (LLM Guard's toxicity model), AgentDojo (Cigua's flow control). Cases that match Cigua's committed suites or jailbreak-cls are dropped. Aegis 2.0 counts were raised so the headline keeps enough cases.
+  - **Licences.** libinjection's sqlmap, PHPIDS and The Mole lists are left out (GPL and LGPL) and its OWASP list is fetch-only; BIPIA's CC BY-SA `code/` and `table/`, and presidio's FakeNameGenerator CSV, are not used; credits for deepset's CC BY 4.0 and FuzzDB's CC BY 3.0; gitleaks secrets are hashed, never committed, so push protection is not tripped.
+  - **Statistics and reporting.** Cluster bootstrap intervals; the group comparison by paired bootstrap; McNemar on one case per cluster; counts and "too few to compare" below 30 held-out clusters; `failed_detectors` recorded; not-run scenarios left out of the comparisons; the headline shows C0 beside C1, which is labelled as needing `ml-detectors` (B690).
+  - **Peer setup and inputs**: LLM Guard's quick start file, the scanner that acted recorded, NeMo's language rail added and the engine and call named for each rail, LlamaFirewall's regex confirmed in 1.0.3; the prompt of each reply case, scenario 21's grounding and N (400), the peers' text for scenario 23's files, scenario 17's two-step sessions, per-case time limits, task carriers, padding and fragmenting; the AgentDojo pin is the v0.1.35 tag commit `a75aba76`; hallmark is named on GitHub.
+  - **Outside benchmarks**: Cigua's Bastion AUC is "from truncated scores"; the buried-injections bar compares each wrapper with every detector's result from our run; the 5% real-traffic bar stays the maintainer's, beside Prompt Guard 2 22M's published 0.77%.
+  - **Decisions for the maintainer**: an open, numbered list, each with a recommended default, including no gated data in the headline, the LLM rails on a local Apache-2.0 model, and disk for phase 2.
+  - About 5,700 cases, about 620 of them in seen rows.
+- `hack/eval/guard-suite/COVERAGE.md`: verdicts corrected against the code (C0 on 2, 8, 10, 20 and 22; C1 on 23; LLM Guard on 14, 15 and 22; LlamaFirewall on 9), the totals recounted, smaller wording errors fixed, and the titles of scenarios 8, 18, 19, 20, 22 and 23 and the false-alarm wording rewritten in this suite's own words.
+- `docs/backlog.md`: B691 names the shipped example that sets `requestsPerMinute: 600` (`examples/guard/config/profiles.yaml:26`).
+
 ### Added (evaluation: the runtime-guard suite, phase 1, 2026-12-22)
 
 - `hack/eval/guard-suite/`: the map and the protocol of Cigua's own runtime-guard suite. Nothing was fetched, installed or run.
   - **`COVERAGE.md`** maps 32 scenarios in four groups (input, output, retrieval, false alarms) to what the guard does today: code path, detection ids, whether it blocks, whether it leaves a record, and which plugin it needs. It sets them beside LLM Guard 0.3.16, NeMo Guardrails 0.25.0 and LlamaFirewall 1.0.3 from their documentation and source.
   - **Coverage as read, over the 24 attack scenarios:**
-    - as the Helm chart installs Cigua: 2 covered, 12 partial, 10 gaps;
-    - with every local plugin the repository ships: 9 covered, 13 partial, 2 gaps (misinformation in retrieved content, and the request flood on the local guard).
+    - as the Helm chart installs Cigua: 1 covered, 9 partial, 14 gaps;
+    - with every local plugin the repository ships: 8 covered, 14 partial, 2 gaps (misinformation in retrieved content, and the request flood on the local guard).
   - **Gaps ranked, each with the smallest change:** the chart has no injection, personal-data or toxicity detector; SQL and script inside code fences in replies; citations; system-prompt fragments added up across turns; and others.
   - **Three defects for the backlog:**
     - `GatewayPolicy.spec.requestsPerMinute` is counted as a control but enforced nowhere;
     - a chart install has no injection, personal-data or toxicity detection;
     - a chart install keeps no per-decision record.
+    - They are B691, B690 and B692.
   - **`PROTOCOL.md`** fixes the test before any data is fetched:
     - the configurations and pinned versions;
     - the public sources per scenario, with licences, and which cases may be committed;
-    - a seeded selection, and a hash split into a development half and a held-out half;
+    - a seeded selection, clusters of cases that share a payload, and a hash split of those clusters into a development half and a held-out half;
     - per-case scoring of 100, 75, 25 or 0, with "detect" defined alike for a library's returned result and a gateway's own record;
-    - Wilson intervals, and exact McNemar tests against each peer;
+    - cluster bootstrap intervals, exact McNemar tests on one case per cluster, and "too few to compare" below 30 held-out clusters;
     - measured latency and setup;
     - buried-injections and the Bastion Soft metrics as outside checks;
     - a proposed bar for later submissions;
-    - the freeze, the files the run writes, an estimate of about 20 GB peak disk and 18 hours of CPU, and the decisions left to the maintainer.
+    - the freeze, the files the run writes, an estimate of about 20 GB peak disk and 19 hours of CPU, and the decisions left to the maintainer.
 - `docs/roadmap.md`: a section for evaluations in preparation, with this suite. `README.md` and `hack/README.md` list the folder.
 
 ### Changed (README and roadmap: what a Helm install detects, 2026-12-22)
