@@ -401,9 +401,15 @@ parser and follow what each command of the call runs, prints and writes:
 quotes and escapes, redirections, pipelines, groups, loops, functions,
 substitutions, variables with every value they may hold, the working
 directory, wrappers and runners, and the files the call wrote, downloaded,
-decoded or linked. What the reader cannot read counts against the call: a
-command the call hides, a command not read beside a sensitive name, and a
-call too long or too deep to read are findings, and every bound fails closed
+decoded or linked. A download or a decoded payload is followed to where it
+runs without a shell being given it (a start-up, cron, unit or hook file, a
+loader, a debugger, an editor's script flag, a git setting, a command that
+runs the command it is given), and a secret of a vendor the reader knows is
+blocked where it is sent to a public host that is not the vendor's. What the
+reader cannot read counts against the call: a command the call hides, a
+program named by a file or by standard input the call reads, a command not
+read beside a sensitive name, and a call too long or too deep to read are
+findings, and every bound fails closed
 ([bench.md](bench.md#tool-call-command-classes-b643) lists the classes, the
 bounds and what is still allowed). There is no exemption for the content of
 a Dockerfile any more.
