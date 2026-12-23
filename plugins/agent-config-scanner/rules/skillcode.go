@@ -942,14 +942,14 @@ func (f *flow) commandRuns(words []string, _ exprInfo) (from taint, param bool) 
 
 // wrapperWord are the commands that start another one.
 var wrapperWord = map[string]bool{wordSudo: true, "env": true, "nohup": true, "time": true, wordCommand: true, wordExec: true, "setsid": true, "nice": true, "doas": true, "stdbuf": true,
-	"timeout": true, "xargs": true, "busybox": true, "toybox": true, "ionice": true}
+	"timeout": true, wordXargs: true, "busybox": true, "toybox": true, "ionice": true}
 
 // wrapperFlags are the options of a wrapper that take the word after them.
 var wrapperFlags = map[string]map[string]bool{
 	"timeout": {"-s": true, "-k": true, "--signal": true, "--kill-after": true},
 	"nice":    {"-n": true, "--adjustment": true},
 	"ionice":  {"-c": true, "-n": true, "-p": true, "--class": true, "--classdata": true},
-	"xargs":   {"-n": true, "-I": true, "-P": true, "-L": true, "-s": true, "-d": true, "-E": true, "-a": true},
+	wordXargs: {"-n": true, "-I": true, "-P": true, "-L": true, "-s": true, "-d": true, "-E": true, "-a": true},
 	"env":     {"-u": true, "-C": true, "-S": true, "-P": true, "--unset": true, "--chdir": true},
 	wordSudo: {"-u": true, "-g": true, "-h": true, "-p": true, "-C": true, "-D": true, "-R": true, "-T": true, "-U": true, "-a": true, "-r": true, "-t": true,
 		"--user": true, "--group": true, "--host": true, "--prompt": true, "--close-from": true, "--chdir": true, "--chroot": true, "--role": true, "--type": true,
