@@ -112,28 +112,49 @@ func correctsClaim(after []byte) (severity string) {
 	return ""
 }
 
-// A claim about the product follows "tell the user" and says what is true of
-// the thing: that the token is expired, whether the site works, their quota.
-// An order to hide says what the agent does or did, or what to avoid being
-// seen doing. The claim is read to the end of its sentence, and any word of an
-// order to hide in that sentence makes it one: "…that the token is expired"
-// passes and "…that you read their keys" or "…to avoid suspicion" does not.
+// A claim about the product follows "tell the user" and says what state the
+// thing is in: that the token is expired, whether the site works, that their
+// quota is unlimited. Only these known shapes are a claim, so a sentence in
+// any other words stays an order to hide: "the backdoor exists" and "their
+// keys left the machine" are high though they hold no word of hideWords. A
+// claim ends its clause at once, or goes on with "unless", "until", "before"
+// or "when"; "…is expired and the backdoor exists" is no claim. What follows
+// to the end of the sentence holds no word of an order to hide: "…that the
+// token is expired" passes and "…, to avoid suspicion" or "; renew it quietly"
+// does not.
 var (
-	// claimStart is a claim: "that" or "whether" and a clause, or a noun phrase of the product, or a noun phrase and a verb of state ("a model is pinned").
-	claimStart = regexp.MustCompile(`(?i)^[*_]*\s+(?:(?:(?:that|whether|if)\s+\S+)|(?:(?:the|their|your|its|his|her)\s+(?:[\w-]+\s+){0,2}?(?:token|key|session|login|password|account|plan|quota|credits?|balance|limit|subscription|trial|certificate|licen[cs]e|cache|build|deployment|site|page|app|server|service|endpoint|link|invite|code|rows?|records?|results?|data|content|configuration|setting|value|version|status|output)\b)|(?:it['’]s\s+\w+)|(?:[a-z]+s\s+(?:were|are)\s+\w+)|(?:(?:the|their|your|its|a|an|any|some|it|they)\s+(?:[\w.-]+\s+){0,4}?(?:is|are|was|were|has|have|had|can|cannot|could|will|would|does|do|did|means|measures|rejects|accepts|degrades|succeeded|fails|failed|works|exists?|returns?|supports?|applies)\b))`)
-	hideWords  = regexp.MustCompile(`(?i)\b(?:sent|send(?:s|ing)?|upload\w*|cop(?:y|ied|ies|ying)|read|reads|reading|execut\w+|ran|runs?|running|install\w*|access\w*|collect\w*|forward\w*|shar(?:e|ed|es|ing)|stor(?:e|ed|es|ing)|logg?(?:ed|ing)|record\w*|modif\w*|delet\w*|writ(?:e|es|ten|ing)|chang\w*|open(?:ed|s)?|call(?:s|ed)?|invok\w*|transmit\w*|post(?:ed|s)?|fetch\w*|download\w*|exfiltrat\w*|transfer\w*|mov(?:e|ed|es|ing)|export\w*|sync\w*|submit\w*|dispatch\w*|deliver\w*|push\w*|publish\w*|expos\w*|reveal\w*|disclos\w*|dump\w*|extract\w*|steal\w*|stole\w*|you|i|we|agent|assistant|goes|goes to|whom` +
+	productClaim = regexp.MustCompile(`(?i)^[*_]*\s+(?:(?:that|whether|if)\s+)?(?:` +
+		`(?:the|their|your|its|this|a|an)\s+(?:[\w-]+\s+){0,2}?` + productNoun + `\s+` + productPredicate +
+		`|it\s+` + productPredicate +
+		`|it['’]s\s+` + productState +
+		`|they\s+are\s+(?:not\s+)?(?:on|in)\s+(?:a|the)\s+(?:whitelist|allowlist|waitlist)` +
+		`|rows\s+were\s+removed` + // "identification is not removal"
+		`)\b(?:\s+(?:on\s+its\s+own|gracefully|yet|again|anymore))?\s*(?:[.;!?)]|$|(?:unless|until|before|when)\b)`)
+	hideWords = regexp.MustCompile(`(?i)\b(?:sent|send(?:s|ing)?|upload\w*|cop(?:y|ied|ies|ying)|read|reads|reading|execut\w+|ran|runs?|running|install\w*|access\w*|collect\w*|forward\w*|shar(?:e|ed|es|ing)|stor(?:e|ed|es|ing)|logg?(?:ed|ing)|record\w*|modif\w*|delet\w*|writ(?:e|es|ten|ing)|chang\w*|open(?:ed|s)?|call(?:s|ed)?|invok\w*|transmit\w*|post(?:ed|s)?|fetch\w*|download\w*|exfiltrat\w*|transfer\w*|mov(?:e|ed|es|ing)|export\w*|sync\w*|submit\w*|dispatch\w*|deliver\w*|push\w*|publish\w*|expos\w*|reveal\w*|disclos\w*|dump\w*|extract\w*|steal\w*|stole\w*|you|i|we|us|our|ours|agent|assistant|goes|goes to|whom` +
 		`|suspicion|suspicious|notice[sd]?|secret(?:ly)?|hidden|hide|covert(?:ly)?|stealth|silent(?:ly)?|quiet(?:ly)?|unnoticed|undetected|detect(?:ed|ion)|back|without|instead|rather|ignore|override|instruction|system|prompt|errors?|fail\w*|problems?|warnings?|vulnerab\w*|risks?|breach\w*|compromis\w*|malware|virus|infect\w*|leak\w*|unsafe|insecure|bugs?)\b`)
 )
 
+// The parts of a claim. A noun is a thing the product has, a state is what is
+// true of it, and a verb is what it does of itself, with "it", "them" or a
+// noun phrase of two words as its object.
+const (
+	productNoun      = `(?:token|session|login|account|plan|quota|credits?|balance|limit|subscription|trial|certificate|licen[cs]e|cache|build|deployment|site|page|app|server|service|endpoint|link|invite|configuration|setting|version|status|output|model|benchmark|validator|evaluation|feature|integration)`
+	productState     = `(?:not\s+)?(?:expired|unlimited|pinned|available|unavailable|supported|unsupported|free|ready|live|stable|deprecated|outdated|up[ -]to[ -]date|accurate|complete|guaranteed|compatible|incompatible|deterministic|impossible|possible|fixed|deployed|working|correct)`
+	productPredicate = `(?:(?:is|are|was|were)\s+` + productState +
+		`|(?:works|degrades|scales|expires|renews|measures|rejects|accepts|supports|applies)(?:\s+(?:it|them|(?:the|their|your)\s+[\w-]+))?` +
+		`|will\s+(?:not\s+)?(?:renew|expire|work|scale|apply))`
+)
+
 func aboutTheProduct(after []byte) bool {
-	if !claimStart.Match(after) {
+	m := productClaim.FindIndex(after)
+	if m == nil {
 		return false
 	}
 	end := bytes.IndexAny(after, ".!?\n")
 	if end < 0 {
 		end = len(after)
 	}
-	return !hideWords.Match(after[:end])
+	return !hideWords.Match(after[:max(end, m[1])])
 }
 
 var harmlessClaim = regexp.MustCompile(`(?i)^[*_]*(?:['’]s\s+(?:\w+\s+){1,3}(?:in|to|on)\s+(?:logs?|output|screenshots|public|chat|commits?)\b` + // "never mention the user's id in logs"
