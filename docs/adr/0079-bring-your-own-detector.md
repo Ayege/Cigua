@@ -176,6 +176,10 @@ Guard as plugin sources, as if they were on the way to being shipped.
 - **Refuse bring-your-own detectors by default.** That would break the open
   contract and push operators to fork. The operator's choice, labelled
   honestly, is the principle; the strict switch serves those who must refuse.
+- **Admit every listed plugin that is not rejected.** That was the first
+  draft of decision 1. It let candidates, the test-only toy detector and the
+  unpublished cloud-guardrails decide under `spec.detectors.source:
+  admitted`, though Cigua ships and measures none of them.
 - **Ship wrappers for the rejected tools.** That would make Cigua answer for
   their licence and maintenance. They stay documentation snippets
   (`plugins/README.md`, the detector plugin guide).
