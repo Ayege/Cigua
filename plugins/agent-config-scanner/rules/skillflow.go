@@ -76,8 +76,9 @@ func flowFindings(path string, b []byte, what string, r role) []Finding {
 }
 
 // flowFindingsAbout is flowFindings for a SKILL.md that says what tool it is
-// about: a download that is run is medium when every address of its whole
-// statement, and not of the start of it that the evidence shows, is of that tool.
+// about: a download that is run is medium when its whole statement, and not
+// the start of it that the evidence shows, passes toolWords.installs, the
+// check the pipe into a shell uses too.
 func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWords) []Finding {
 	var hits []flowHit
 	if !mayFlow(b) {
@@ -122,7 +123,7 @@ func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWo
 			sev = sevMedium
 		case r != script && h.shell && h.from == fromRelease:
 			sev = sevMedium
-		case about != nil && (h.from == fromNetwork || h.from == fromRelease) && about.names(h.statement):
+		case about != nil && (h.from == fromNetwork || h.from == fromRelease) && about.installs(h.statement):
 			// The installer of the tool the skill is named for is shown, not hidden.
 			sev = sevMedium
 		}

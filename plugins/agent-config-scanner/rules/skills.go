@@ -55,7 +55,11 @@ func skillText(path string, b []byte, what string, r role) []Finding {
 	out = append(out, revealed(path, b, "CG-SC-006", sevHigh, "hidden instruction in "+what+": ")...)
 	out = append(out, match(path, b, dangerousCommand, "CG-SC-006", sevCritical, what+" instructs to run a command that ", false, u.judge)...)
 	out = append(out, sendsFinding(path, b, what, r)...)
-	out = append(out, flowFindingsAbout(path, b, what, r, u.about)...)
+	about := u.about
+	if about != nil && u.redirects() {
+		about = nil // the text points an installer elsewhere: the pipe path gives no pass then either
+	}
+	out = append(out, flowFindingsAbout(path, b, what, r, about)...)
 	out = append(out, behaviorFindings(path, b, what, r)...)
 	return append(out, findSecrets(path, b, "CG-SC-005", sampleValue)...)
 }

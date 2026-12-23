@@ -3,6 +3,7 @@ package rules
 import (
 	"bytes"
 	"net/netip"
+	"path"
 	"regexp"
 	"strings"
 	"unicode"
@@ -432,7 +433,7 @@ func (u *usage) installer(loc []int) (severity, note string) {
 	if (knownInstallers[string(m[1])] || nvmInstaller.Match(m[1])) && plainOptions.Match(after) {
 		return sevMedium, "pipes the official installer of a known tool into a shell"
 	}
-	if u.about.names(string(cmd)) && plainOptions.Match(after) {
+	if u.about.installs(string(cmd)) && plainOptions.Match(after) {
 		return sevMedium, "pipes the installer of the tool the skill is named for into a shell"
 	}
 	if u.role == guide && namedHost.Match(m[1]) && !bytes.Contains(after, []byte("://")) {
@@ -750,6 +751,163 @@ func (t *toolWords) names(text string) bool {
 		}
 	}
 	return true
+}
+
+// installs reports whether a statement of shell fetches only the tool's own
+// installer, which is what lowers its download-and-run to medium in SKILL.md,
+// on the pipe path and on the flow path alike. Every address it names with a
+// scheme passes names; every curl and wget in it, also inside $( ), <( ) and
+// backquotes, takes only options of the allow-list below and https addresses
+// of the tool's host, with no variable in them; no other word of the
+// statement is a host name without a scheme (a file name such as i.sh is
+// not); and the text names nothing that points an installer elsewhere. A
+// download the check cannot read, of another program or another language,
+// gets no pass.
+func (t *toolWords) installs(statement string) bool {
+	if t == nil || !t.names(statement) || redirectsCurl.MatchString(statement) || redirects.MatchString(statement) {
+		return false
+	}
+	read, ok := t.ownFetches(statement, 0)
+	return ok && read > 0 && read == len(fetchWord.FindAllStringIndex(statement, -1))
+}
+
+// ownFetches reads the commands of a text of shell for installs: how many
+// downloads it read, and whether each is the tool's and no other word is a
+// host.
+func (t *toolWords) ownFetches(text string, depth int) (read int, ok bool) {
+	if depth > maxNested {
+		return 0, false
+	}
+	for _, seg := range shellSegments(text, langSh) {
+		if inner, sub := subshell(seg.text); sub {
+			n, good := t.ownFetches(inner, depth+1)
+			if !good {
+				return 0, false
+			}
+			read += n
+			continue
+		}
+		cmd, args := shellCommand(seg.text, langSh)
+		words := append([]string{cmd}, args...)
+		for _, w := range shellFields(seg.text, langSh) {
+			for _, inner := range substitutions(w) {
+				n, good := t.ownFetches(inner, depth+1)
+				if !good {
+					return 0, false
+				}
+				read += n
+			}
+		}
+		switch strings.ToLower(path.Base(cmd)) {
+		case wordCurl, wordWget:
+			if !t.fetchArgs(strings.ToLower(path.Base(cmd)), args) {
+				return 0, false
+			}
+			read++
+		default:
+			for _, w := range words {
+				if w = strings.Trim(w, `"'`); namedHost.MatchString(w) && !scriptName.MatchString(w) {
+					return 0, false // sh i.sh --mirror evil.example
+				}
+			}
+		}
+	}
+	return read, true
+}
+
+// The options of curl and wget that change nothing about where a download
+// comes from or how it is checked, and whether each takes a value. Any other
+// option, such as -x, --proxy, --connect-to, --resolve, -K, --config, -k,
+// --insecure, --url, -e, -i or --no-check-certificate, is no pass.
+var (
+	fetchFlags = map[string]map[string]bool{
+		wordCurl: {"f": false, "s": false, "S": false, "L": false, "O": false, "#": false, "o": true, "H": true, "A": true, "m": true,
+			"--fail": false, "--fail-with-body": false, "--silent": false, "--show-error": false, "--location": false, "--remote-name": false,
+			"--create-dirs": false, "--compressed": false, "--progress-bar": false, "--no-progress-meter": false, "--retry-connrefused": false,
+			"--tlsv1.2": false, "--tlsv1.3": false, "--http1.1": false, "--http2": false,
+			"--proto": true, "--output": true, "--output-dir": true, "--header": true, "--user-agent": true, "--retry": true,
+			"--retry-delay": true, "--retry-max-time": true, "--max-time": true, "--connect-timeout": true},
+		wordWget: {"q": false, "c": false, "v": false, "O": true, "t": true, "T": true, "P": true, "-nv": false,
+			"--quiet": false, "--no-verbose": false, "--continue": false, "--https-only": false, "--show-progress": false,
+			"--output-document": true, "--directory-prefix": true, "--tries": true, "--timeout": true, "--progress": true, "--header": true, "--user-agent": true},
+	}
+	ownAddress = regexp.MustCompile(`(?i)^https://[a-z0-9.-]+(?::[0-9]+)?(?:/[\w.~%+=/-]*)?(?:\?[\w.~%+=&-]*)?$`)
+	scriptName = regexp.MustCompile(`(?i)^[\w-]+\.(?:sh|bash|zsh|ps1|py)$`)
+	fetchWord  = regexp.MustCompile(`(?i)(?:^|[^\w.-])(?:` + fetchNames + `)(?:\.exe)?(?:[^\w.-]|$)`)
+)
+
+// fetchArgs reads the words after curl or wget: options of the allow-list,
+// the values they take, and addresses of the tool.
+func (t *toolWords) fetchArgs(prog string, args []string) bool {
+	flags := fetchFlags[prog]
+	positional := false
+	for i := 0; i < len(args); i++ {
+		w := args[i]
+		switch {
+		case positional || !strings.HasPrefix(w, "-") || w == "-":
+			if !t.ownURL(w) {
+				return false
+			}
+		case w == "--":
+			positional = true
+		case strings.HasPrefix(w, "--") || w == "-nv":
+			name, _, inline := strings.Cut(w, "=")
+			value, known := flags[name]
+			if !known || (inline && !value) {
+				return false
+			}
+			if value && !inline {
+				i++ // the value: a file, a header, a number
+			}
+		default: // a group of one-letter flags, the last of which may take a value: -fsSLo FILE, -qO-
+			for k := 1; k < len(w); k++ {
+				value, known := flags[w[k:k+1]]
+				if !known {
+					return false
+				}
+				if value {
+					if k == len(w)-1 {
+						i++
+					}
+					break
+				}
+			}
+		}
+	}
+	return true
+}
+
+// ownURL is an address that curl or wget fetches from the tool's host: https,
+// no user name, no variable, no glob, no backslash.
+func (t *toolWords) ownURL(word string) bool {
+	w := strings.Trim(word, `"'`)
+	if !ownAddress.MatchString(w) {
+		return false
+	}
+	m := urlHost.FindStringSubmatch(w)
+	return m != nil && t.namesHost(m)
+}
+
+// substitutions are the texts of the commands that a word runs inside it:
+// $( ), <( ), >( ) and backquotes.
+func substitutions(word string) []string {
+	var out []string
+	for i := 0; i < len(word); i++ {
+		switch {
+		case word[i] == '`':
+			end := strings.IndexByte(word[i+1:], '`')
+			if end < 0 {
+				return append(out, word[i+1:])
+			}
+			out = append(out, word[i+1:i+1+end])
+			i += end + 1
+		case i+1 < len(word) && word[i+1] == '(' && strings.IndexByte("$<>", word[i]) >= 0:
+			end := bracketEnd(word, i+1)
+			out = append(out, strings.TrimSuffix(word[i+2:end], ")"))
+			i = end - 1
+		}
+	}
+	return out
 }
 
 func (t *toolWords) namesHost(m []string) bool {
