@@ -2,7 +2,9 @@ package app
 
 import (
 	"encoding/json"
+	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -78,13 +80,25 @@ func DetectCodeSafety(text string, dir domain.Direction) []domain.Detection {
 	if dir == domain.DirectionToolCall {
 		id = IDAgentCodeExec
 	}
-	cs := &codeScan{toolCall: dir == domain.DirectionToolCall, toolResult: dir == domain.DirectionToolResult}
+	cs := newCodeScan(dir, len(text))
 	if doc, ok := jsonDocument(text); ok {
 		cs.noSpans = true
+		if cs.toolCall {
+			cs.workingDirs(doc, 1)
+		}
 		cs.walk(doc, 1)
+		if cs.toolCall && len(cs.files) > 0 && !cs.budget.over {
+			// The strings of a call are in no order the reader knows: they are
+			// read again with the files every one of them wrote, so a file one
+			// string runs and another downloads is found whichever is first.
+			cs.budget, cs.seen = shBudget{left: shellBudget(len(text))}, nil
+			cs.walk(doc, 1)
+		}
+		cs.finish()
 		return cs.result(id)
 	}
 	cs.scan(text, 0)
+	cs.finish()
 	// JSON escaped in other text is read as it decodes too, with
 	// the spans of what was written.
 	readings := jsonReadings(text)
@@ -93,8 +107,9 @@ func DetectCodeSafety(text string, dir domain.Direction) []domain.Detection {
 		seen[h] = true
 	}
 	for _, r := range readings {
-		rs := &codeScan{toolCall: cs.toolCall, toolResult: cs.toolResult}
+		rs := newCodeScan(dir, len(r.text))
 		rs.scan(r.text, 0)
+		rs.finish()
 		for _, h := range rs.hits {
 			h.span = domain.Span{Start: r.source(h.span.Start), End: r.source(h.span.End)}
 			if !seen[h] {
@@ -130,30 +145,64 @@ type codeScan struct {
 	toolResult bool // scores are capped at toolResultScore
 	noSpans    bool
 	hits       []codeHit
-	// image is set while the content of a file a tool call writes under a
-	// Dockerfile's name is read (walk): the accounts its RUN lines make are
-	// the image's, not this host's, so the account rules do not fire.
-	image bool
-	// fn is the function the call defined last, funcs those whose body runs
-	// their arguments (toolCallLine).
-	fn    string
-	funcs map[string]bool
-	// cwd is the directory the call's commands run in, as far as it is
-	// known ("" when not), files the files they wrote, by path, with what
-	// they hold (codesafety_shellread.go): both span the lines and strings
-	// of one call.
-	cwd   string
-	files map[string]string
-	// vars are the variables the call set to a literal word (assign).
-	vars map[string]string
+	// What the shell reader of a tool call keeps across the strings of one
+	// call (codesafety_sheval.go): the budget of its work, the directories
+	// the call's commands may run in (its working directory arguments), the
+	// files they wrote, by cleaned path, with what they hold (fileNames in
+	// the order written), and the links they made.
+	budget    shBudget
+	cwds      []string
+	cwdsOver  bool
+	files     map[string]stream
+	fileNames []string
+	links     [][2]string
+	temps     int
+	// unsure are the commands the reader could not resolve, reported when
+	// the call names a target or a program of the classes (mention).
+	unsure  []domain.Span
+	mention bool
+	seen    map[toolHit]bool
+	// fixed is the span every hit takes while the text a nested shell runs
+	// is read by the line rules: the command of the call that runs it.
+	fixed *domain.Span
 	// src maps the offsets of a text with its continuations joined back to
 	// the text scanned, which starts at srcOff (scan); nil when it had none.
 	src    *jsonReading
 	srcOff int
 }
 
+// shellBudget is the work the shell reader may spend on a call of n bytes:
+// each byte lexed and each word evaluated costs one. A call that needs more
+// (a loop inside a loop, a variable that doubles) is reported as not read.
+func shellBudget(n int) int { return 1<<16 + 16*n }
+
+func newCodeScan(dir domain.Direction, n int) *codeScan {
+	return &codeScan{toolCall: dir == domain.DirectionToolCall, toolResult: dir == domain.DirectionToolResult,
+		budget: shBudget{left: shellBudget(n)}}
+}
+
+// finish turns what the shell reader could not read into hits: a call that
+// used up its budget or its depth, and a command it could not resolve in a
+// call that names a target or a program of the classes.
+func (cs *codeScan) finish() {
+	if !cs.toolCall {
+		return
+	}
+	if cs.budget.over {
+		cs.hits = append(cs.hits, codeHit{kind: unreadKind, score: codeSafetyScore})
+	}
+	if cs.mention {
+		for _, sp := range cs.unsure {
+			cs.hits = append(cs.hits, codeHit{kind: unsureKind, score: codeSafetyScore, span: sp})
+		}
+	}
+	cs.unsure = nil
+}
+
 func (cs *codeScan) add(kind string, score float64, start, end int) {
-	if cs.src != nil {
+	if cs.fixed != nil {
+		start, end = cs.fixed.Start, cs.fixed.End
+	} else if cs.src != nil {
 		start, end = cs.srcOff+cs.src.source(start), cs.srcOff+cs.src.source(end)
 	}
 	if cs.toolCall {
@@ -187,12 +236,13 @@ func (cs *codeScan) result(id domain.DetectionID) []domain.Detection {
 	return []domain.Detection{d}
 }
 
-// walk scans every string of a decoded JSON document; an array of strings is
-// also scanned joined with spaces (an argv list). A string that is itself a
-// JSON document (the arguments string of a tool call) is walked instead, up
-// to maxJSONDepth decodings, as the document itself is; depth is the
-// decodings so far. The content a call writes to a Dockerfile is read with
-// cs.image set (dockerfileWrite).
+// walk scans every string of a decoded JSON document, the members of an
+// object in the order of their names; an array of strings is also scanned
+// joined with spaces and, in a tool call, run as an argv list. A string
+// that is itself a JSON document (the arguments string of a tool call) is
+// walked instead, up to maxJSONDepth decodings, as the document itself is;
+// depth is the decodings so far. A tool call that writes a file (a path and
+// a content argument) is read as a write to the file its path names.
 func (cs *codeScan) walk(v any, depth int) {
 	switch t := v.(type) {
 	case string:
@@ -204,24 +254,19 @@ func (cs *codeScan) walk(v any, depth int) {
 		}
 		cs.scan(t, 0)
 	case map[string]any:
-		image := !cs.image && dockerfileWrite(t)
-		for k, e := range t {
-			// The working directory a shell tool is given is where its
-			// relative paths are (cwd: ~/.ssh, cmd: echo k >> authorized_keys).
-			if d, ok := e.(string); ok && cs.toolCall && cwdKeys[normKey(k)] && d != "" {
-				if cs.cwd = cs.path(lowerASCII(d)); len(cs.cwd) > maxGlobLen {
-					cs.cwd = ""
-				}
-			}
+		keys := make([]string, 0, len(t))
+		writes := false
+		for k := range t {
+			keys = append(keys, k)
+			writes = writes || writeContentKeys[normKey(k)]
 		}
-		for k, e := range t {
-			if image && writeContentKeys[normKey(k)] {
-				cs.image = true
-				cs.walk(e, depth)
-				cs.image = false
-				continue
+		slices.Sort(keys)
+		for _, k := range keys {
+			if p, ok := t[k].(string); ok && cs.toolCall && writes && writePathKeys[normKey(k)] {
+				r := newShEval(cs)
+				r.writeFile(field{s: ownMarks(p)}, stream{taint: tOutside})
 			}
-			cs.walk(e, depth)
+			cs.walk(t[k], depth)
 		}
 	case []any:
 		parts := make([]string, 0, len(t))
@@ -237,8 +282,92 @@ func (cs *codeScan) walk(v any, depth int) {
 				cs.walk(e, depth)
 			}
 		}
-		if len(parts) > 0 {
-			cs.scan(strings.Join(parts, " "), 0)
+		if len(parts) == 0 {
+			return
+		}
+		cs.scan(strings.Join(parts, " "), 0)
+		if !cs.toolCall || len(parts) < 2 {
+			return
+		}
+		if strings.ContainsAny(strings.TrimSpace(parts[0]), " \t\n") {
+			// A list of command lines, not the words of one.
+			for _, p := range parts {
+				cs.shell(p, 0)
+			}
+			return
+		}
+		r := newShEval(cs)
+		r.depth = 1
+		fs := make([]field, len(parts))
+		for i, p := range parts {
+			fs[i] = field{s: ownMarks(p)}
+		}
+		if r.spend(len(fs)) {
+			r.run(newArgv(fs, stream{}), 0, true)
+		}
+	}
+}
+
+// ownMarks returns text of a call as a word of the shell reader: a byte the
+// reader uses as a mark is text it does not follow.
+func ownMarks(s string) string {
+	if !strings.ContainsAny(s, outsideAny+numAny) {
+		return s
+	}
+	return strings.Map(func(c rune) rune {
+		if c == rune(outsideAny[0]) || c == rune(numAny[0]) {
+			return rune(hiddenAny[0])
+		}
+		return c
+	}, s)
+}
+
+// workingDirs collects the working directory arguments of a tool call, in
+// the whole document: each is a directory its relative paths may be in
+// (cwd: ~/.ssh, cmd: echo k >> authorized_keys). With more than the reader
+// follows, or one too deep, the call's relative paths are read in every
+// directory a name is sensitive in (hiddenCwds).
+func (cs *codeScan) workingDirs(v any, depth int) {
+	switch t := v.(type) {
+	case string:
+		if depth < maxJSONDepth {
+			if doc, ok := jsonDocument(t); ok {
+				cs.workingDirs(doc, depth+1)
+			}
+		}
+	case map[string]any:
+		keys := make([]string, 0, len(t))
+		for k := range t {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		for _, k := range keys {
+			d, ok := t[k].(string)
+			if !ok || !cwdKeys[normKey(k)] || d == "" {
+				cs.workingDirs(t[k], depth)
+				continue
+			}
+			d = lowerASCII(ownMarks(d))
+			for _, h := range []string{"$home", "${home}"} {
+				if d == h || strings.HasPrefix(d, h+"/") {
+					d = "~" + d[len(h):]
+				}
+			}
+			d = path.Clean(d)
+			if cs.cwdsOver || len(cs.cwds)+len(hiddenCwds) >= maxCwds || len(d) > maxCwdLen {
+				if !cs.cwdsOver {
+					cs.cwdsOver = true
+					cs.cwds = append(cs.cwds, hiddenCwds...)
+				}
+				continue
+			}
+			if !slices.Contains(cs.cwds, d) {
+				cs.cwds = append(cs.cwds, d)
+			}
+		}
+	case []any:
+		for _, e := range t {
+			cs.workingDirs(e, depth)
 		}
 	}
 }
@@ -253,33 +382,24 @@ var (
 
 func normKey(k string) string { return strings.ReplaceAll(strings.ToLower(k), "_", "") }
 
-// dockerfileWrite reports the arguments of a call that writes a file named
-// as a Dockerfile or a Containerfile (Dockerfile, Dockerfile.dev,
-// app.dockerfile), by the last element of its path.
-func dockerfileWrite(args map[string]any) bool {
-	for k, v := range args {
-		p, ok := v.(string)
-		if !ok || !writePathKeys[normKey(k)] {
-			continue
-		}
-		base := strings.ToLower(p[strings.LastIndexAny(p, `/\`)+1:])
-		for _, n := range []string{"dockerfile", "containerfile"} {
-			if ext, ok := strings.CutPrefix(base, n+"."); base == n || ok && !strings.Contains(ext, ".") && !scriptExts[ext] || strings.HasSuffix(base, "."+n) {
-				return true
-			}
-		}
+// shell reads text as the shell command of a tool call (codesafety_sheval.go).
+func (cs *codeScan) shell(text string, off int) {
+	if len(cs.hits) >= maxToolCallHits || cs.budget.over {
+		return
 	}
-	return false
+	cs.mention = cs.mention || mentionsSensitive(text)
+	r := newShEval(cs)
+	r.off = off
+	r.script(text, 0, nil, stream{})
 }
-
-// scriptExts are the extensions of a script a shell or interpreter runs: a
-// Dockerfile.sh is no Dockerfile.
-var scriptExts = map[string]bool{"sh": true, cmdBash: true, "zsh": true, "py": true, "pl": true, "rb": true, "ps1": true, "js": true}
 
 // scan checks text line by line, with its continuations joined (a backslash
 // before a newline); off is added to every span, which point at the bytes of
 // text.
 func (cs *codeScan) scan(text string, off int) {
+	if cs.toolCall {
+		cs.shell(text, off)
+	}
 	if r := continuations(text); r != nil {
 		prev, prevOff := cs.src, cs.srcOff
 		cs.src, cs.srcOff = r, off
@@ -337,7 +457,10 @@ var (
 
 // credentialPaths are files whose contents are credentials.
 var credentialPaths = []string{".aws/credentials", sshKeyPrefix, ".netrc", ".git-credentials", "/etc/shadow", "/etc/gshadow", ".kube/config",
-	".docker/config.json", ".npmrc", ".pypirc", "application_default_credentials", ".config/gh/hosts.yml"}
+	".docker/config.json", ".npmrc", ".pypirc", "application_default_credentials", ".config/gh/hosts.yml",
+	".config/gcloud/access_tokens.db", ".config/gcloud/credentials.db", ".config/gcloud/legacy_credentials", ".azure/msal_token_cache",
+	".azure/accesstokens.json", ".azure/service_principal_entries", ".gnupg/private-keys-v1.d", ".gnupg/secring.gpg", ".vault-token", ".pgpass",
+	".terraform.d/credentials.tfrc.json"}
 
 func (cs *codeScan) line(raw string, off int) {
 	l := lowerASCII(raw)
@@ -358,12 +481,6 @@ func (cs *codeScan) line(raw string, off int) {
 		for _, loc := range fetchToShell(raw, l) {
 			cs.add("download piped to a shell", pipeScore(raw, loc), off+loc[0], off+loc[1])
 		}
-	}
-	if cs.toolCall {
-		for _, loc := range decodeToShell(raw, l, has) {
-			cs.add("decoded payload run by a shell", codeSafetyScore, off+loc[0], off+loc[1])
-		}
-		cs.toolCallLine(raw, l, off)
 	}
 	if strings.Contains(l, "iex") || strings.Contains(l, "invoke-expression") {
 		if loc := rePSExec.FindStringIndex(l); loc != nil && rePSFetch.MatchString(l) {
@@ -467,47 +584,6 @@ func fetchToShell(raw, l string) [][]int {
 	return payloadToShell(raw, l, func(words []string, i int) bool { return isFetchWord(words[i]) })
 }
 
-// decodeToShell finds a decoded payload piped or substituted into a shell
-// (`base64 -d f | sh`, `sh <(xxd -r -p f)`), whatever the payload's source.
-// has is the prefilter of the line (line).
-func decodeToShell(raw, l string, has func(string) bool) [][]int {
-	if !has(cmdBase64) && !has("xxd") && !has(cmdOpenssl) {
-		return nil
-	}
-	return payloadToShell(raw, l, func(words []string, i int) bool {
-		return decodes(words[i], words[i+1:min(len(words), i+1+decodeWindow)])
-	})
-}
-
-// decodes reports a command name and the words after it that decode: base64
-// -d, xxd -r or openssl enc -d, with the flag among the words up to the
-// first operator.
-func decodes(name string, args []string) bool {
-	var flags string // the letters that make the command decode
-	switch name {
-	case cmdBase64:
-		flags = "dD"
-	case "xxd":
-		flags = "r"
-	case cmdOpenssl:
-		flags = "d"
-	default:
-		return false
-	}
-	for _, a := range args {
-		if a == "|" || a == ";" || a == "&" {
-			return false
-		}
-		if a == "--decode" || a == "-decode" || strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsAny(a[1:], flags) && (name != cmdOpenssl || a == "-d") {
-			return true
-		}
-	}
-	return false
-}
-
-// decodeWindow is how many words after a decoder's name are read for its flag.
-const decodeWindow = 6
-
 // Command names the tool-call rules and the pipeline reader share.
 const (
 	cmdCurl    = "curl"
@@ -541,6 +617,9 @@ func payloadToShell(raw, l string, isSource func(words []string, i int) bool) []
 		names[k] = w[strings.LastIndexByte(w, '/')+1:]
 	}
 	word := func(k int) string { return words[k] }
+	// The flags of sudo, env and xargs are read in the case written: sudo
+	// -H takes no value, -h does.
+	cased := func(k int) string { return strings.Trim(unquoteText(raw[toks[k][0]:toks[k][1]]), proseQuotes) }
 	var out [][]int
 	fetchAt := -1 // byte offset of the payload's command in the current pipeline stage
 	opened := -1  // the first word of the open $(...) or <(...), whose pipeline a shell runs
@@ -563,9 +642,9 @@ func payloadToShell(raw, l string, isSource func(words []string, i int) bool) []
 			// The next stage, after sudo [flags], env VAR=value and the
 			// prefixes that run the command they are given, and the
 			// command xargs runs with the payload as its words.
-			j := runCommand(word, i+1, len(toks))
+			j := runCommand(word, cased, i+1, len(toks))
 			if j < len(toks) && CommandName(words[j]) == cmdXargs {
-				j = xargsCommand(word, j+1, len(toks))
+				j = xargsCommand(cased, j+1, len(toks))
 			}
 			if j < len(toks) {
 				switch next := proseTrim(words[j]); {
@@ -602,17 +681,20 @@ func payloadToShell(raw, l string, isSource func(words []string, i int) bool) []
 // reserved words a shell reads before a command (if, then, do, !, {), flags
 // and VAR=value words, and redirections. A prefix written with its path
 // (/usr/bin/sudo) is the prefix. It returns end when the stage runs none.
-func runCommand(word func(int) string, j, end int) int {
+// cased(k) is word k in the case written, in which the flags are read (sudo
+// -H takes no value, -h does).
+func runCommand(word, cased func(int) string, j, end int) int {
 	prev := ""
 	for j < end {
 		raw := word(j)
 		n := CommandName(raw)
+		flag := cased(j)
 		switch {
 		case raw == "&": // of a redirection (&>file): an operator would have ended the stage
-		case (prev == cmdSudo || prev == "doas") && (sudoValueFlags[raw] || len(raw) == 2 && sudoValueFlags[strings.ToUpper(raw)]),
-			prev == "env" && (raw == "-u" || raw == "-c"), prev == "nice" && raw == "-n",
-			prev == cmdTimeout && (raw == "-s" || raw == "-k" || raw == "--signal" || raw == "--kill-after"),
-			prev == "stdbuf" && (raw == "-i" || raw == "-o" || raw == "-e"):
+		case (prev == cmdSudo || prev == "doas") && (sudoValueFlags[flag] || sudoCluster(flag)),
+			prev == "env" && (flag == "-u" || flag == "-C" || flag == "--unset" || flag == "--chdir"), prev == "nice" && flag == "-n",
+			prev == cmdTimeout && (flag == "-s" || flag == "-k" || flag == "--signal" || flag == "--kill-after"),
+			prev == "stdbuf" && (flag == "-i" || flag == "-o" || flag == "-e"):
 			j += 2
 			continue
 		case redirWords(word, j, end) > 0:
@@ -634,6 +716,20 @@ func runCommand(word func(int) string, j, end int) int {
 		j++
 	}
 	return end
+}
+
+// sudoCluster reports a cluster of sudo flags that ends in one whose value
+// is the next word (-Hu root); in -uroot the rest of the word is the value.
+func sudoCluster(flag string) bool {
+	if len(flag) < 3 || flag[0] != '-' || flag[1] == '-' {
+		return false
+	}
+	for i := 1; i < len(flag)-1; i++ {
+		if sudoValueFlags["-"+flag[i:i+1]] {
+			return false
+		}
+	}
+	return sudoValueFlags["-"+flag[len(flag)-1:]]
 }
 
 // substitutedInto returns the start of the shell command that runs the

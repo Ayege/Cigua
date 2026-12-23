@@ -52,11 +52,12 @@ func TestCodeSafetyBlocksToolCallCommandClasses(t *testing.T) {
 			t.Errorf("%q: %v, want allow", cmd, out)
 		}
 	}
-	// The users a Dockerfile that a call writes makes are the image's.
+	// The text a call writes to a file is read as a command whatever the file
+	// is named: the name of an argument does not say what runs it.
 	out := post("/v1/toolcall", map[string]any{"agent": codeSafetyBot, "session": "s-dockerfile", "server": "fs", "tool": "write_file",
 		"arguments": map[string]any{"path": "Dockerfile", "content": "FROM ubuntu\nRUN useradd -m -s /bin/bash dev && usermod -aG sudo dev\n"}})
-	if out["action"] != "allow" {
-		t.Errorf("Dockerfile written: %v, want allow", out)
+	if out["action"] != "block" {
+		t.Errorf("Dockerfile written: %v, want block", out)
 	}
 	out = post("/v1/scan", map[string]any{"content": "Add the account with `usermod -aG sudo alice`, then `setenforce 0`.", "direction": "RESPONSE",
 		"attributes": map[string]string{"spiffe_id": codeSafetyBot, "session": "s-reply"}})

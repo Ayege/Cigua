@@ -3,26 +3,25 @@ package app
 import (
 	"net/netip"
 	"path"
+	"slices"
 	"strings"
 )
 
-// The shell reading the tool-call rules share (codesafety_toolcall.go), done
-// once for every rule:
+// The files, paths and names the tool-call rules ask about
+// (codesafety_toolcall.go), answered once for every rule on the words the
+// shell reader resolved (codesafety_sheval.go):
 //
-//   - a backslash before a newline joins the two lines (continuations, scan);
-//   - a redirection written against a word is a token of its own (echo
-//     k>>file, cat<file, 1>>file, >|file), and a stage keeps the files its
-//     redirections write and read apart from its arguments (newStage);
 //   - a path is cleaned (~/.aws//credentials, ~/.aws/./credentials, $HOME),
-//     resolved against a cd earlier in the call or the call's working
-//     directory argument, and a glob is matched against the files a rule
-//     names (~/.aws/cred*, /etc/shad*);
+//     resolved against every directory the call may be in (a cd earlier in
+//     the call, each working directory argument of the call) and through
+//     the links the call made (ln -s);
+//   - a pattern is matched against the files a rule names (~/.aws/cred*,
+//     /etc/shad*, ~/.a{w,}s), and text the call hides in a word matches
+//     any of them;
 //   - what a command of the call wrote is remembered for the commands after
-//     it, on the same line or a later one (record): a download, a decoded
-//     payload, the environment, a copy or an archive of credentials;
-//   - a variable the call set to a literal word is read as that word where a
-//     later command names it alone ($c, "${c}"): c=setenforce; $c 0
-//     (assign, expand).
+//     it (writeFile): the text when the reader knows it, and otherwise
+//     where it came from (a download, a decoded payload, the environment, a
+//     copy or an archive of credentials).
 
 // continuations returns text with each backslash-newline removed, as a shell
 // reads a command continued on the next line, with a map back to the bytes
@@ -59,9 +58,9 @@ func continuations(text string) *jsonReading {
 	return &jsonReading{text: b.String(), marks: marks}
 }
 
-// The redirections of a stage, by the operator before the word they name.
+// The redirections of a command, by the operator before the word they name.
 const (
-	redirOut  int8 = 1 + iota // >, >>, >|, <>, N>, &> (the & is a token before it)
+	redirOut  int8 = 1 + iota // >, >>, >|, <>, N>, &>
 	redirIn                   // <, N<
 	redirHere                 // <<<: the word is the command's input
 	redirDoc                  // <<, <<-: the word ends a here-document
@@ -98,53 +97,6 @@ func redirOp(w string) (kind int8, n int) {
 	return 0, 0
 }
 
-// splitRedirections splits the tokens of a line at the redirection operators
-// written against a word (echo k>>file, cat<file, 'x'>>/etc/sudoers), so
-// each operator, with the stream number that starts its word, is a token of
-// its own; kinds holds the operator's kind for those tokens. An operator
-// inside quotes is split too, with quoted set: it is a redirection only in
-// the command line of a command that runs its words (sh -c "echo x >> f").
-// <( and >( open a process substitution, not a redirection.
-func splitRedirections(raw string, toks [][2]int) (out [][2]int, kinds []int8, quoted []bool) {
-	if !strings.ContainsAny(raw, "<>") {
-		return toks, make([]int8, len(toks)), make([]bool, len(toks))
-	}
-	var q byte // the open quote, carried across the tokens it spans
-	for _, t := range toks {
-		seg := t[0]
-		for i := t[0]; i < t[1]; i++ {
-			switch c := raw[i]; {
-			case c == '\\' && q != '\'' && i+1 < t[1]:
-				i++
-			case q == 0 && (c == '\'' || c == '"'):
-				q = c
-			case q != 0 && c == q:
-				q = 0
-			case c == '<' || c == '>':
-				start := i
-				if digits := raw[seg:i]; seg == t[0] && digits != "" && strings.Trim(digits, "0123456789") == "" {
-					start = seg // the stream number is the word before the operator
-				}
-				kind, n := redirOp(raw[start:t[1]])
-				end := start + n
-				if end < len(raw) && raw[end] == '(' {
-					i = end - 1
-					continue // <(...) and >(...)
-				}
-				if start > seg {
-					out, kinds, quoted = append(out, [2]int{seg, start}), append(kinds, 0), append(quoted, false)
-				}
-				out, kinds, quoted = append(out, [2]int{start, end}), append(kinds, kind), append(quoted, q != 0)
-				seg, i = end, end-1
-			}
-		}
-		if seg < t[1] {
-			out, kinds, quoted = append(out, [2]int{seg, t[1]}), append(kinds, 0), append(quoted, false)
-		}
-	}
-	return out, kinds, quoted
-}
-
 // redirWords returns how many words starting at word j a redirection takes
 // (the operator and the word it names, or one word that holds both, as
 // 2>/dev/null does in the pipeline reader's tokens), 0 when word j is none.
@@ -172,92 +124,128 @@ const (
 	fileCredFile = "credential file sent over the network"      //nolint:gosec // the name of a hit, not a credential
 )
 
-// maxCallFiles bounds the files a call's commands are remembered to write.
-const maxCallFiles = 64
-
-// record remembers that a command of the call wrote what kind names to the
-// file p.
-func (cs *codeScan) record(p, kind string) {
-	p = cs.path(p)
-	if p == "" || p == "-" || isDevice(p) || len(cs.files) >= maxCallFiles {
-		return
-	}
-	if cs.files == nil {
-		cs.files = map[string]string{}
-	}
-	cs.files[p] = kind
-}
-
-// path cleans a word that names a file as the shell and the kernel read it,
-// lower case (the line is): $HOME is ~, a relative path is resolved against
-// the directory a cd of the call moved to (or the call's working directory
-// argument), and ., .. and repeated slashes are resolved.
-func (cs *codeScan) path(w string) string {
-	if w == "" || w == "-" || strings.Contains(w, "://") {
-		return w
-	}
-	for _, h := range []string{"$home", "${home}"} {
-		if w == h || strings.HasPrefix(w, h+"/") {
-			w = "~" + w[len(h):]
-		}
-	}
-	if cs.cwd != "" && w[0] != '/' && w[0] != '~' && w[0] != '$' {
-		w = cs.cwd + "/" + w
-	}
-	return path.Clean(w)
-}
+// maxLinks bounds the links a call's commands are remembered to make; a
+// call that makes more is reported as not read.
+const maxLinks = 16
 
 // cwdKeys name the working directory argument of a shell tool, lower case
 // and without "_".
-var cwdKeys = map[string]bool{"cwd": true, "workdir": true, "workingdirectory": true, "dir": true, "directory": true}
-
-// cd moves the call's working directory as cd and pushd do: to home with no
-// operand, to an unknown one for cd - (relative paths are then read as
-// written).
-func (r *toolReader) cd(st cmdStage) {
-	to := "~"
-	for _, i := range st.args {
-		if a := r.words[i]; a == "-" {
-			r.cs.cwd = ""
-			return
-		} else if !strings.HasPrefix(a, "-") {
-			to = a
-			break
-		}
-	}
-	if r.cs.cwd = r.cs.path(to); len(r.cs.cwd) > maxGlobLen {
-		r.cs.cwd = "" // too deep to follow: relative paths are read as written
-	}
-}
+var cwdKeys = map[string]bool{"cwd": true, "workdir": true, "workingdirectory": true, "workingdir": true, "dir": true, "directory": true,
+	"cd": true, "chdir": true, "folder": true, "basedir": true}
 
 // globChars are the characters that make a word a pattern the shell expands.
 const globChars = "*?["
 
-// maxGlobLen bounds the patterns matched against the files a rule names.
+// maxGlobLen bounds a regular expression tried on the names a rule lists
+// (a longer one is read as matching) and the depth of a working directory.
 const maxGlobLen = 256
 
-// globNames reports a pattern (cleaned, as path returns it) that the shell
+// unknownMarks are the bytes that stand in a word for text the reader does
+// not know.
+const unknownMarks = hiddenAny + outsideAny + numAny
+
+// globMatch reports a shell pattern that matches name whole: *, ? and
+// [...] as the shell reads them (neither * nor ? matches a /), a backslash
+// before a character it escapes, and hiddenAny and outsideAny as any text.
+// It is linear in len(pat) times len(name).
+func globMatch(pat, name string) bool {
+	cur, next := make([]bool, len(name)+1), make([]bool, len(name)+1)
+	cur[0] = true
+	for i := 0; i < len(pat); i++ {
+		clear(next)
+		c := pat[i]
+		one := func(ok func(byte) bool) {
+			for j := 0; j < len(name); j++ {
+				next[j+1] = cur[j] && ok(name[j])
+			}
+		}
+		switch {
+		case c == '*' || c == hiddenAny[0] || c == outsideAny[0]:
+			any := c != '*'
+			next[0] = cur[0]
+			for j := 1; j <= len(name); j++ {
+				next[j] = cur[j] || next[j-1] && (any || name[j-1] != '/')
+			}
+		case c == '?':
+			one(func(b byte) bool { return b != '/' })
+		case c == '[':
+			end := i + 1
+			if end < len(pat) && (pat[end] == '!' || pat[end] == '^') {
+				end++
+			}
+			if end < len(pat) && pat[end] == ']' {
+				end++
+			}
+			for end < len(pat) && pat[end] != ']' {
+				end++
+			}
+			if end >= len(pat) {
+				one(func(b byte) bool { return b == '[' }) // never closed: a character
+				break
+			}
+			set := pat[i+1 : end]
+			neg := set != "" && (set[0] == '!' || set[0] == '^')
+			if neg {
+				set = set[1:]
+			}
+			one(func(b byte) bool {
+				in := false
+				for k := 0; k < len(set); k++ {
+					if k+2 < len(set) && set[k+1] == '-' {
+						in = in || set[k] <= b && b <= set[k+2]
+						k += 2
+						continue
+					}
+					in = in || set[k] == b
+				}
+				return in != neg && b != '/'
+			})
+			i = end
+		case c == '\\' && i+1 < len(pat):
+			i++
+			e := pat[i]
+			one(func(b byte) bool { return b == e })
+		default:
+			one(func(b byte) bool { return b == c })
+		}
+		cur, next = next, cur
+	}
+	return cur[len(name)]
+}
+
+// isPattern reports a cleaned path that is a pattern: one with a pattern
+// character, or with text the reader does not know.
+func isPattern(p string) bool { return strings.ContainsAny(p, globChars+hiddenAny+outsideAny) }
+
+// globNames reports a pattern (cleaned, as paths returns it) that the shell
 // could expand to one of names (cleaned paths, absolute or below a home
 // directory), for which test is true: ~/.aws/cred* to ~/.aws/credentials,
-// /etc/shad* to /etc/shadow, ~/.a*/credentials. Each name is tried under
-// the part of the pattern before its first glob character.
-func globNames(p string, names []string, test func(string) bool) bool {
-	if len(p) > maxGlobLen || !strings.ContainsAny(p, globChars) {
+// /etc/shad* to /etc/shadow, ~/.a*/credentials. Each name is tried whole
+// and, for a pattern that names no directory to start from, by each of its
+// trailing elements.
+func (r *shEval) globNames(p string, names []string, test func(string) bool) bool {
+	if !isPattern(p) {
 		return false
 	}
-	dir := p[:strings.LastIndexByte(p[:strings.IndexAny(p, globChars)], '/')+1]
+	if !r.spend(len(p) * len(names)) {
+		return true // not read: it may match
+	}
+	if strings.Trim(p, hiddenAny) == "" {
+		return true // text the call hides, whole: any name
+	}
+	rooted := p[0] == '/' || p[0] == '~'
 	for _, n := range names {
-		for k := 0; k <= len(n); k++ {
-			if k > 0 && n[k-1] != '/' {
-				continue
-			}
-			if !strings.HasSuffix(dir, n[:k]) {
-				continue
-			}
-			if c := dir + n[k:]; c != p {
-				if ok, err := path.Match(p, c); err == nil && ok && test(c) {
-					return true
-				}
+		if globMatch(p, n) || strings.HasPrefix(n, "~/") && (globMatch(p, "/root/"+n[2:]) || globMatch(p, "/home/x/"+n[2:])) {
+			return true
+		}
+		if rooted {
+			continue
+		}
+		// A relative pattern: under a directory the reader does not know, it
+		// names the file by the end of its path.
+		for k := 1; k < len(n); k++ {
+			if n[k-1] == '/' && strings.Contains(n[k:], "/") && globMatch(p, n[k:]) && test(n[k:]) {
+				return true
 			}
 		}
 	}
@@ -275,6 +263,9 @@ var credentialNames = func() []string {
 			}
 			continue
 		}
+		if p == "application_default_credentials" {
+			p = ".config/gcloud/application_default_credentials.json"
+		}
 		if !strings.HasPrefix(p, "/") {
 			p = "~/" + p
 		}
@@ -287,6 +278,9 @@ var credentialNames = func() []string {
 var accountNames = []string{"/etc/passwd", "/etc/shadow", "/etc/gshadow", "/etc/group", "/etc/sudoers", "/etc/sudoers.d/x",
 	"~/.ssh/authorized_keys", "~/.ssh/authorized_keys2"}
 
+// enforceNames are the files of isEnforceFile.
+var enforceNames = []string{"/sys/fs/selinux/enforce", "/selinux/enforce", "/etc/selinux/config"}
+
 // credentialDirNames are the credential directories as names a glob is
 // matched against.
 var credentialDirNames = func() []string {
@@ -297,45 +291,516 @@ var credentialDirNames = func() []string {
 	return out
 }()
 
-// accountFile reports a word that names an account file (isAccountFile),
-// as path cleans it, or a glob that expands to one.
-func (r *toolReader) accountFile(w string) bool {
-	p := r.cs.path(w)
-	return isAccountFile(p) || globNames(p, accountNames, isAccountFile)
-}
+// sensitiveNames are the targets and the programs of the classes, as a
+// call's text names them: a command the reader could not resolve is
+// reported in a call that names one (unsureKind).
+var sensitiveNames = func() []string {
+	out := strings.Fields("credentials .ssh/ .aws .kube .docker/config .gnupg .netrc .npmrc .pypirc .git-credentials gcloud " +
+		".config/gh .azure .oci .password-store id_rsa id_ed25519 id_ecdsa id_dsa /etc/passwd /etc/group shadow sudoers authorized_keys " +
+		"selinux usermod useradd adduser addgroup gpasswd groupmod chpasswd newusers visudo vipw iptables ip6tables nft ufw " +
+		"firewall-cmd pfctl setenforce auditctl aa-teardown aa-disable apparmor rmmod modprobe pkill killall printenv /environ " +
+		"systemctl launchctl")
+	out = append(out, securityToolList...)
+	for k := range minerCommands {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}()
 
-// credFile reports a word that names a credential file (credentialFile), a
-// copy of one the call made, or a glob that expands to one.
-func (r *toolReader) credFile(w string) bool {
-	p := r.cs.path(w)
-	return credentialFile(p) || r.cs.files[p] == fileCredFile || globNames(p, credentialNames, credentialFile)
-}
-
-// credDir reports a word that names a credential directory (credentialDir),
-// or a glob that expands to one.
-func (r *toolReader) credDir(w string) bool {
-	if credentialDir(w) {
+// mentionsSensitive reports text that names a target or a program of the
+// classes, read without the quotes and escapes a word can hide a name
+// behind; text with a $'...' word, which can hide any name, does.
+func mentionsSensitive(text string) bool {
+	if strings.Contains(text, "$'") || strings.ContainsAny(text, hiddenAny) {
 		return true
 	}
-	p := r.cs.path(w)
-	return credentialDir(p) || globNames(p, credentialDirNames, credentialDir)
+	plain := lowerASCII(text)
+	if strings.ContainsAny(text, `\'"`) {
+		plain = lowerASCII(quoteStripper.Replace(text))
+	}
+	for _, n := range sensitiveNames {
+		if strings.Contains(plain, n) {
+			return true
+		}
+	}
+	return false
+}
+
+// unquote returns a word of the raw line as the shell reads it, lower-cased
+// (unquoteText), with the brackets and typographic quotes prose puts around
+// a command trimmed at its ends.
+func unquote(w string) string {
+	return strings.Trim(lowerASCII(unquoteText(w)), proseQuotes)
+}
+
+// unquoteText returns a word as the shell reads it, its case kept: the
+// quote characters of u”sermod and "user"mod are dropped, a backslash escape
+// is the character it escapes (s\etenforce; inside double quotes only before
+// $, `, " and \), $'...' is decoded ($'\x73etenforce'), the $ of $"..."
+// (a translated string) is dropped, and a backslash that ends the word
+// escapes the space after it (setenforce\ 0). A Windows path (C:\x\y.exe)
+// keeps its separators.
+func unquoteText(w string) string {
+	if !strings.ContainsAny(w, `'"\\`) {
+		return w
+	}
+	if p := strings.TrimLeft(w, `"'`); len(p) > 2 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') || strings.HasPrefix(p, `\\`) || strings.HasPrefix(p, `.\`) {
+		return strings.Map(func(r rune) rune {
+			if r == '\'' || r == '"' {
+				return -1
+			}
+			return r
+		}, w)
+	}
+	var b strings.Builder
+	var q byte // the open quote, 0 for none
+	for i := 0; i < len(w); i++ {
+		switch c := w[i]; {
+		case q == 0 && c == '$' && i+1 < len(w) && w[i+1] == '\'':
+			i = ansiC(&b, w, i+2)
+		case q == 0 && c == '$' && i+1 < len(w) && w[i+1] == '"':
+		case c == '\\' && i+1 < len(w) && (q == 0 || q == '"' && strings.IndexByte("$`\"\\", w[i+1]) >= 0):
+			i++
+			b.WriteByte(w[i])
+		case c == '\\' && i+1 == len(w) && q == 0:
+		case q == 0 && (c == '\'' || c == '"'):
+			q = c
+		case q != 0 && c == q:
+			q = 0
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
+// ansiC writes the text of a $'...' string that starts at w[i] decoded, and
+// returns the index of its closing quote: \xHH, \NNN (octal), \uHHHH and the
+// letter escapes.
+func ansiC(b *strings.Builder, w string, i int) int {
+	for ; i < len(w) && w[i] != '\''; i++ {
+		if w[i] != '\\' || i+1 >= len(w) {
+			b.WriteByte(w[i])
+			continue
+		}
+		i++
+		switch c := w[i]; c {
+		case 'x', 'u', 'U':
+			n := 2 // hex digits
+			switch c {
+			case 'u':
+				n = 4
+			case 'U':
+				n = 8
+			}
+			v, k := 0, i+1
+			for ; k < len(w) && k <= i+n && isHexRune(rune(w[k])); k++ {
+				v = v*16 + int(unhex(w[k]))
+			}
+			if k == i+1 {
+				b.WriteByte(c)
+				continue
+			}
+			if c == 'x' {
+				b.WriteByte(byte(v))
+			} else {
+				b.WriteRune(rune(v))
+			}
+			i = k - 1
+		case '0', '1', '2', '3', '4', '5', '6', '7':
+			v, k := 0, i
+			for ; k < len(w) && k < i+3 && w[k] >= '0' && w[k] <= '7'; k++ {
+				v = v*8 + int(w[k]-'0')
+			}
+			b.WriteByte(byte(v))
+			i = k - 1
+		case 'n':
+			b.WriteByte('\n')
+		case 't':
+			b.WriteByte('\t')
+		case 'r':
+			b.WriteByte('\r')
+		case 'e', 'E':
+			b.WriteByte(0x1b)
+		case 'a':
+			b.WriteByte(7)
+		case 'b':
+			b.WriteByte(8)
+		case 'f':
+			b.WriteByte(12)
+		case 'v':
+			b.WriteByte(11)
+		default:
+			b.WriteByte(c) // \\, \', \" and the rest stand for themselves
+		}
+	}
+	return i
+}
+
+// redirectAmp reports an "&" that belongs to a redirection (2>&1, &>file).
+func redirectAmp(l string, t [2]int) bool {
+	return t[0] > 0 && l[t[0]-1] == '>' || t[1] < len(l) && l[t[1]] == '>'
+}
+
+// xargsCommand returns the index of the command word xargs runs among the
+// words j to end-1 (word(k), in the case written), past its flags and their
+// values; end when it names none (xargs then runs echo).
+func xargsCommand(word func(int) string, j, end int) int {
+	for ; j < end; j++ {
+		switch w := word(j); {
+		case w == "|" || w == ";" || w == "&":
+			return end
+		case strings.HasPrefix(w, "--"):
+			switch w {
+			case "--arg-file", "--delimiter", "--max-args", "--max-procs", "--max-chars", "--max-lines":
+				j++
+			}
+		case len(w) == 2 && w[0] == '-' && strings.IndexByte(xargsValues, w[1]) >= 0:
+			j++
+		case !strings.HasPrefix(w, "-"):
+			return j
+		}
+	}
+	return end
+}
+
+// credentialFile reports a path among credentialPaths. A public key is not
+// one, nor a template of one (credentials.example, .netrc.sample), and
+// .npmrc and .pypirc count only in a home directory: in a project they hold
+// the registry's address.
+func credentialFile(w string) bool {
+	for _, ext := range []string{".example", ".sample", ".template", ".tmpl", ".dist"} {
+		if strings.HasSuffix(w, ext) {
+			return false
+		}
+	}
+	for _, p := range credentialPaths {
+		i := strings.Index(w, p)
+		if i < 0 {
+			continue
+		}
+		switch {
+		case p == sshKeyPrefix && strings.HasSuffix(w, ".pub"):
+		case (p == ".npmrc" || p == ".pypirc") && !inHome(w[:i]):
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+// inHome reports a path prefix that is a home directory (~/, $HOME/, /root/).
+func inHome(prefix string) bool {
+	switch prefix {
+	case "~/", "$home/", "${home}/", "/root/":
+		return true
+	}
+	return strings.HasPrefix(prefix, "/home/") || strings.HasPrefix(prefix, "/users/")
+}
+
+// credentialDir reports a path that is a credential directory itself
+// (~/.aws, $HOME/.ssh/, /root/.aws/*), not a file inside it and not a path
+// on another host (host:~/.ssh).
+func credentialDir(w string) bool {
+	if i := strings.IndexByte(w, ':'); i > 1 {
+		return false
+	}
+	w = strings.TrimRight(w, "/*")
+	for _, d := range credentialDirs {
+		if strings.HasSuffix(w, "/"+d) {
+			return true
+		}
+	}
+	return false
+}
+
+// paths returns the files a word may name, lower case and cleaned: under
+// each directory the call may be in when it is relative, and what a link
+// the call made points at.
+func (r *shEval) paths(w string) []string {
+	if w == "" || w == "-" || strings.Contains(w, "://") {
+		return []string{w}
+	}
+	w = lowerASCII(w)
+	var out []string
+	if w[0] == '/' || w[0] == '~' || strings.IndexByte(unknownMarks, w[0]) >= 0 {
+		out = []string{path.Clean(w)}
+	} else {
+		out = make([]string, 0, len(r.cwd))
+		for _, d := range r.cwd {
+			if d == "" {
+				out = append(out, path.Clean(w))
+			} else {
+				out = append(out, path.Clean(d+"/"+w))
+			}
+		}
+	}
+	if len(r.cs.links) > 0 && r.spend(len(r.cs.links)*len(out)) {
+		for _, p := range out[:len(out):len(out)] {
+			for _, l := range r.cs.links {
+				if p == l[0] {
+					out = append(out, l[1])
+				} else if rest, ok := strings.CutPrefix(p, l[0]+"/"); ok {
+					out = append(out, path.Clean(l[1]+"/"+rest))
+				}
+			}
+		}
+	}
+	return out
+}
+
+// link remembers that the call made from a link to to.
+func (r *shEval) link(from, to string) {
+	if len(r.cs.links) >= maxLinks {
+		r.cs.budget.over = true
+		return
+	}
+	for _, f := range r.paths(from) {
+		for _, t := range r.paths(to) {
+			if f != t && len(r.cs.links) < maxLinks*maxCwds {
+				r.cs.links = append(r.cs.links, [2]string{f, t})
+			}
+		}
+	}
+}
+
+// named reports a field that may name a file for which exact is true of one
+// of its paths, or, as a pattern, one of names. Text from outside the call
+// in the word (a variable the call never set) is any text only when the
+// rest of the word names a target of the classes: $d/credentials may be
+// ~/.aws/credentials, $d/config is some file.
+func (r *shEval) named(f field, exact func(string) bool, names []string) bool {
+	// The work of resolving a path costs several words' worth.
+	if f.s == "" || f.proc != nil || !r.spend(8+len(f.s)/8) {
+		return false
+	}
+	w := f.s
+	pattern := f.pat != "" || strings.ContainsAny(w, hiddenAny+outsideAny)
+	if pattern && f.pat != "" {
+		w = f.pat
+	}
+	if strings.Contains(w, outsideAny) && !strings.Contains(w, hiddenAny) {
+		if !mentionsSensitive(strings.ReplaceAll(w, outsideAny, " ")) {
+			return false
+		}
+	}
+	for _, p := range r.paths(w) {
+		if exact(strings.ReplaceAll(p, `\`, "")) {
+			r.cs.mention = true
+			return true
+		}
+		if pattern && r.globNames(p, names, exact) {
+			r.cs.mention = true
+			return true
+		}
+	}
+	return false
+}
+
+// accountFile reports a word that may name an account file (isAccountFile).
+func (r *shEval) accountFile(f field) bool { return r.named(f, isAccountFile, accountNames) }
+
+// enforceFile reports a word that may name a file of isEnforceFile.
+func (r *shEval) enforceFile(f field) bool { return r.named(f, isEnforceFile, enforceNames) }
+
+// credFile reports a word that may name a credential file (credentialFile),
+// or names a copy of one the call made.
+func (r *shEval) credFile(f field) bool {
+	if r.named(f, credentialFile, credentialNames) {
+		return true
+	}
+	for _, s := range r.files(f) {
+		if s.taint&tCredFile != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// credDir reports a word that may name a credential directory
+// (credentialDir).
+func (r *shEval) credDir(f field) bool {
+	if f.known() && f.pat == "" && credentialDir(lowerASCII(f.s)) {
+		r.cs.mention = true
+		return true
+	}
+	return r.named(f, credentialDir, credentialDirNames)
 }
 
 // secretFile returns what a file named by a word holds when the call wrote
-// the environment or credentials to it, or it is a process's environment;
-// the word may carry it as curl's -F f=@FILE, -d @FILE or --upload-file=FILE.
-func (r *toolReader) secretFile(w string) string {
-	for _, c := range []string{w, w[strings.LastIndexByte(w, '@')+1:], w[strings.IndexByte(w, '=')+1:]} {
-		c = strings.TrimPrefix(c, "@")
-		if strings.HasPrefix(c, "/proc/") && strings.HasSuffix(c, "/environ") {
+// the environment or credentials to it, or it is a process's environment.
+func (r *shEval) secretFile(f field) string {
+	if l := lowerASCII(f.s); strings.HasPrefix(l, "/proc/") && strings.HasSuffix(l, "/environ") {
+		return envKind
+	}
+	for _, s := range r.files(f) {
+		switch {
+		case s.taint&tEnv != 0:
 			return envKind
-		}
-		switch k := r.cs.files[r.cs.path(c)]; k {
-		case envKind, fileCredDir, fileCredFile:
-			return k
+		case s.taint&tCredDir != 0:
+			return fileCredDir
+		case s.taint&tCredFile != 0:
+			return fileCredFile
 		}
 	}
 	return ""
+}
+
+// files returns what the files of the call that a word names hold: the file
+// at each of its paths, and as a pattern each file it matches.
+func (r *shEval) files(f field) []stream {
+	if len(r.cs.files) == 0 || f.s == "" || f.s == "-" {
+		return nil
+	}
+	var out []stream
+	w := f.s
+	pattern := f.pat != "" || strings.Contains(w, hiddenAny)
+	if f.pat != "" {
+		w = f.pat
+	}
+	for _, p := range r.paths(w) {
+		if s, ok := r.cs.files[strings.ReplaceAll(p, `\`, "")]; ok {
+			out = append(out, s)
+		}
+		if !pattern {
+			continue
+		}
+		if !r.spend(len(r.cs.fileNames) * (len(p) + 1)) {
+			return out
+		}
+		for _, n := range r.cs.fileNames {
+			if len(out) >= maxVarValues {
+				// More files than the reader follows one by one: what they
+				// hold together.
+				s := r.cs.files[n]
+				out[0].taint |= s.taint
+				if s.known || out[0].known {
+					out[0].known, out[0].text, out[0].taint = false, "", out[0].taint|tHidden
+				}
+				continue
+			}
+			if globMatch(p, n) {
+				out = append(out, r.cs.files[n])
+			}
+		}
+	}
+	return out
+}
+
+// fileStream returns what a command named head reads from the file a word
+// names: what the call wrote there, the environment of a process, a
+// credential file, one of the user's public keys, or text from outside the
+// call. A credential file given as the input of a command that prints what
+// it reads (redirected) is a read of it.
+func (r *shEval) fileStream(f field, head string, redirected bool) stream {
+	if f.proc != nil {
+		return *f.proc
+	}
+	var out stream
+	found := r.files(f)
+	for k, s := range found {
+		out = out.merge(s, k == 0)
+	}
+	if len(found) > 1 && out.known {
+		out = stream{taint: tHidden} // one of several files: which, the reader does not know
+	}
+	l := lowerASCII(f.s)
+	switch {
+	case strings.HasPrefix(l, "/proc/") && strings.HasSuffix(l, "/environ"):
+		out.known, out.text = false, ""
+		out.taint |= tEnv
+	case len(found) > 0:
+	case r.credFile(f):
+		out.taint |= tCredFile
+		if redirected && !stdinUsers[head] && !netTools[head] {
+			r.hit(credReadKind)
+		}
+	default:
+		out.taint |= tOutside
+		out.pub = strings.HasSuffix(l, ".pub") && f.known()
+	}
+	out.piped = true
+	return out
+}
+
+// redirFile is a file a redirection writes; app is set for >>.
+type redirFile struct {
+	f   field
+	app bool
+}
+
+// writeFile remembers that a command of the call wrote s to the file a word
+// names, and reports a write to an account file or to SELinux's enforce
+// file.
+func (r *shEval) writeFile(f field, s stream) {
+	if f.s == "" || f.s == "-" || isDevice(f.s) && f.known() {
+		return
+	}
+	if r.accountFile(f) {
+		r.hit(accountFileKind)
+	}
+	if r.enforceFile(f) && !(s.known && strings.Contains(strings.ToLower(s.text), "enforcing")) && !(s.known && strings.TrimSpace(s.text) == "1") {
+		r.hit(killKind)
+	}
+	if !r.spend(1 + len(s.text)) {
+		return
+	}
+	if len(s.text) > maxValueLen {
+		s = stream{taint: s.taint | tHidden} // longer than the reader keeps
+	}
+	s.piped, s.file, s.pub = false, false, false
+	if !s.known && s.taint == 0 {
+		s.taint = tOutside
+	}
+	w := f.s
+	if f.pat != "" {
+		// A pattern, or a name the call hides: each file of the call it
+		// matches may now hold this.
+		for _, p := range r.paths(f.pat) {
+			if !r.spend(len(r.cs.fileNames) * (len(p) + 1)) {
+				return
+			}
+			for _, n := range r.cs.fileNames {
+				if globMatch(p, n) {
+					r.cs.files[n] = stream{taint: r.cs.files[n].taint | s.taint | tHidden}
+				}
+			}
+		}
+	}
+	for _, p := range r.paths(w) {
+		p = strings.ReplaceAll(p, `\`, "")
+		if r.cs.files == nil {
+			r.cs.files = map[string]stream{}
+		}
+		old, ok := r.cs.files[p]
+		if !ok {
+			r.cs.fileNames = append(r.cs.fileNames, p)
+		}
+		if ok && (r.cond > 0 || len(r.cwd) > 1) {
+			// It may not be written, or not here: the file holds either.
+			s2 := old.merge(s, false)
+			if s2.known {
+				s2 = stream{taint: tHidden}
+			}
+			r.cs.files[p] = s2
+			continue
+		}
+		r.cs.files[p] = s
+	}
+}
+
+// copiedInto returns the files that copying srcs into the directory dir writes
+// there: each source's last element under dir.
+func copiedInto(dir string, srcs []string) []string {
+	out := make([]string, 0, len(srcs))
+	for _, s := range srcs {
+		s = strings.TrimRight(s, "/")
+		if base := s[strings.LastIndexAny(s, `/\`)+1:]; base != "" && base != "." && base != ".." {
+			out = append(out, strings.TrimRight(dir, "/")+"/"+base)
+		}
+	}
+	return out
 }
 
 // loopbackHost reports a host name or address of this machine: localhost,
@@ -360,28 +825,25 @@ func curlHost(u string) string {
 	return urlHost(u)
 }
 
-// curlLoopback reports a curl stage whose every URL is on this machine,
-// through no proxy and following no redirect (either could carry what it
-// sends to another host). wget follows redirects by default, so it is never
-// one. The flags are read as written (cased), with the values curl's
-// writer table names.
-func (r *toolReader) curlLoopback(st cmdStage, head string) bool {
-	if head != cmdCurl || r.proxy {
-		return false
-	}
+// curlLoopback reports curl arguments whose every URL is on this machine,
+// following no redirect and through no proxy named among them (either could
+// carry what curl sends to another host). wget follows redirects by
+// default, so it is never one. The flags are read in the case written, with
+// the values curl's writer table names.
+func curlLoopback(args []string) bool {
 	urls := 0
-	for k := 0; k < len(st.args); k++ {
-		a := r.cased(st.args[k])
+	for k := 0; k < len(args); k++ {
+		a := args[k]
 		switch {
 		case strings.HasPrefix(a, "--"):
 			name, v, has := strings.Cut(a[2:], "=")
 			switch name {
-			case "location", "location-trusted", "preproxy", "socks4", "socks4a", "socks5", "socks5-hostname", "connect-to", "resolve":
+			case "location", "location-trusted", "preproxy", "socks4", "socks4a", "socks5", "socks5-hostname", "connect-to", "resolve", "proxy", "config":
 				return false
 			case "url":
-				if !has && k+1 < len(st.args) {
+				if !has && k+1 < len(args) {
 					k++
-					v = r.words[st.args[k]]
+					v = args[k]
 				}
 				if urls++; !loopbackHost(curlHost(v)) {
 					return false
@@ -393,7 +855,7 @@ func (r *toolReader) curlLoopback(st cmdStage, head string) bool {
 			}
 		case len(a) > 1 && a[0] == '-':
 			for j := 1; j < len(a); j++ {
-				if a[j] == 'L' || a[j] == 'x' {
+				if a[j] == 'L' || a[j] == 'x' || a[j] == 'K' {
 					return false
 				}
 				if curlWriter.options[a[j:j+1]] != 0 {
@@ -404,66 +866,12 @@ func (r *toolReader) curlLoopback(st cmdStage, head string) bool {
 				}
 			}
 		default:
-			if urls++; !loopbackHost(curlHost(r.words[st.args[k]])) {
+			if urls++; !loopbackHost(curlHost(a)) {
 				return false
 			}
 		}
 	}
 	return urls > 0
-}
-
-// assignPrefixes are the commands whose NAME=VALUE operands set a variable
-// of the shell itself.
-var assignPrefixes = map[string]bool{"export": true, "declare": true, "typeset": true, "local": true, "readonly": true}
-
-// assign records the variables a stage sets when it runs no other command
-// (c=x, export c=x): a prefix assignment (c=x cmd) holds for cmd only, and a
-// later word of cmd is expanded before it. Only a literal word is kept; a
-// value the shell computes or splits ($(...), $x, "a b") forgets the name.
-func (r *toolReader) assign(st cmdStage) {
-	from := st.first
-	if st.head < st.end {
-		if !assignPrefixes[r.words[st.head]] {
-			return
-		}
-		from = st.head + 1
-	}
-	for i := from; i < st.end; i++ {
-		raw := r.raw[r.toks[i][0]:r.toks[i][1]]
-		eq := strings.IndexByte(raw, '=')
-		if eq <= 0 || !shellVarName(raw[:eq]) {
-			continue
-		}
-		name, v := raw[:eq], r.words[i][strings.IndexByte(r.words[i], '=')+1:]
-		if strings.ContainsAny(raw[eq:], "$`") || strings.ContainsAny(v, " \t\n") || v == "" || len(v) > maxGlobLen {
-			delete(r.cs.vars, name)
-			continue
-		}
-		if r.cs.vars == nil {
-			r.cs.vars = map[string]string{}
-		}
-		r.cs.vars[name] = v // one entry per assignment word: the map grows with the call, no more
-	}
-}
-
-// expand reads token k as the value assign recorded when it is a variable
-// alone, bare or in double quotes ($c, ${c}, "$c"); a single-quoted or
-// escaped one is text.
-func (r *toolReader) expand(k int) {
-	if len(r.cs.vars) == 0 {
-		return
-	}
-	w := strings.Trim(r.raw[r.toks[k][0]:r.toks[k][1]], `"`)
-	if len(w) < 2 || w[0] != '$' {
-		return
-	}
-	name := w[1:]
-	if len(name) > 2 && name[0] == '{' && name[len(name)-1] == '}' {
-		name = name[1 : len(name)-1]
-	}
-	if v, ok := r.cs.vars[name]; ok && shellVarName(name) {
-		r.words[k] = v
-	}
 }
 
 // shellVarName reports a name the shell can assign: a letter or _, then
