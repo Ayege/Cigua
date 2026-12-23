@@ -435,7 +435,7 @@ func (u *usage) installer(loc []int) (severity, note string) {
 	if (knownInstallers[string(m[1])] || nvmInstaller.Match(m[1])) && plainOptions.Match(after) {
 		return sevMedium, "pipes the official installer of a known tool into a shell"
 	}
-	if u.about.installs(string(cmd)) && plainOptions.Match(after) {
+	if opts := plainOptions.Find(after); opts != nil && u.about.installs(string(cmd)+string(opts)) { // sh -s -- -b evil.example names a host
 		return sevMedium, "pipes the installer of the tool the skill is named for into a shell"
 	}
 	if u.role == guide && namedHost.Match(m[1]) && !bytes.Contains(after, []byte("://")) {
