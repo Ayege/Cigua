@@ -375,10 +375,12 @@ command. A gap is never shown as green ([console](docs/console.md)).
 <img src="docs/assets/console-tool-calls.png" alt="Tool calls: 3 refund calls on billing by one agent in 24 hours, 2 held for approval, grouped by tool, server, agent, tool class and deciding control" width="900">
 <img src="docs/assets/console-routes.png" alt="Routes: the chat route on the default profile with 3 detections meeting target, 6 rule-based, 2 below and 21 not measured, and the settings that weaken it, most severe first" width="900">
 <img src="docs/assets/console-supply-chain.png" alt="Supply chain: 8 AI artifacts, 6 without a digest; malicious packages and revoked skills read Not measured because threat intel and the trust store are not connected; no admission policy" width="900">
-<img src="docs/assets/console-intel.png" alt="Threat intel: cached advisories, malicious packages first" width="900">
+<img src="docs/assets/console-intel.png" alt="Threat intel, an older capture that may differ from the current page: cached advisories, malicious packages first" width="900">
 <img src="docs/assets/console-detectors.png" alt="Coverage: 10 detections meet target, 6 rule-based, 2 below target, 52 not measured, with filters and each detection's detector, suite and scores" width="900">
 <img src="docs/assets/console-agents.png" alt="Agent policy support-agents: the setting that weakens it and its fix, the allow, approval and deny rules, protection settings and the coverage of its tool calls" width="900">
 <img src="docs/assets/console-compliance.png" alt="EU AI Act evidence: 3 controls with evidence, 5 gaps, 3 not applicable, gaps first with what each is missing" width="900">
+
+<sub>Every console image but threat intel is rendered from the current code by <code>SCREENSHOTS=1 hack/docs/guides/07-console.sh</code>. The threat intel image is an older capture and may differ from the current page.</sub>
 
 </details>
 

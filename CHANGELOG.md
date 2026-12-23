@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (README: the older threat-intel image is marked, 2026-12-22)
+
+- `README.md`: the threat-intel console image is the one image not
+  re-rendered from the current code, so its alt text and a line under the
+  console pages say it is an older capture. The cleanup had removed the note
+  that said so, which left "every image here is real output" implying it was
+  current.
+
 ### Changed (README and docs cleaned, 2026-12-22)
 
 - `README.md` is shorter again (5,500 words, was 6,000). The conditions of the flow-control claim, the method notes under `Results` and the limit on unread model files are kept. Removed: the
