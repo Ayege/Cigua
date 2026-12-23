@@ -35,8 +35,9 @@ now owned by OpenAI). Re-check each plugin against the Tier C bar in
 [ADR-0001](adr/0001-maturity-gate.md) before adopting it.
 
 **Shipped**, **candidates** and **compared, not admitted** follow the status of
-each plugin in `plugins/index.yaml` (`reference`, `candidate`, `rejected`). A
-compared tool is measured beside Cigua, never shipped; an operator may still
+each plugin in `plugins/index.yaml` (`reference`, `candidate`, `rejected`).
+Only a shipped (`reference`) plugin is admitted; a candidate, like any other
+plugin, runs as bring your own until it is `reference`. A compared tool is measured beside Cigua, never shipped; an operator may still
 run it behind the plugin contract as a bring-your-own detector, labelled with
 the index's reason and never credited with Cigua's scores
 ([ADR-0079](adr/0079-bring-your-own-detector.md)). `make maturity-gate`

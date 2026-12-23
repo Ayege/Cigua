@@ -20,17 +20,25 @@ Reference plugins, each built as its own signed, digest-pinned image.
 
 Start a new Python Detector with `cigua plugin new NAME --detection ID`; the walkthrough is [guide 10](../docs/guides/10-write-a-detector-plugin.md). A Go Detector in its own module: [guide 14](../docs/guides/14-write-a-go-detector-plugin.md).
 
-`index.yaml` lists approved plugins (checked by `hack/maturity-gate`). Every plugin must pass the Tier C bar in ADR-0001 and `cigua plugin verify`. It also lists tools Cigua compared and rejected, with the reason (`llm-guard`, `llamafirewall`, `llama-guard`, `gitleaks`): they are never shipped, and the feature map names them only as "compared, not admitted" (the maturity gate checks it).
+`index.yaml` lists approved plugins (checked by `hack/maturity-gate`). Every plugin must pass the Tier C bar in ADR-0001 and `cigua plugin verify`. Only its `reference` entries are admitted: the plugins Cigua builds, signs, ships and scores. `candidate`, `test-only` and `unpublished` entries are listed but not admitted yet. It also lists tools Cigua compared and rejected, with the reason (`llm-guard`, `llamafirewall`, `llama-guard`, `gitleaks`): they are never shipped, and the feature map names them only as "compared, not admitted" (the maturity gate checks it).
 
 ## Bring your own detector
 
 Any detector can run behind the plugin contract, at the operator's choice
 ([ADR-0079](../docs/adr/0079-bring-your-own-detector.md)). A detector is
-**bring your own** when `index.yaml` does not list it, when its status there
-is `rejected`, or when it reports a `+byo` build. Cigua checks its contract
+**bring your own** when `index.yaml` does not list it as `reference` (it is
+not listed, or its status there is `rejected`, `candidate`, `test-only` or
+`unpublished`), or when it reports a `+byo` build. Cigua checks its contract
 (`cigua plugin verify`), keeps it out of process, treats its output as
 untrusted (ADR-0046) and applies the route's failure mode when it fails. It
 does not vouch for its licence, its maintenance, its image or its quality.
+
+Admission rests on names and on what the plugin says about itself. The guard
+and `cigua coverage` look up the name on the plugins-file entry,
+`cigua plugin verify` looks up the name the plugin gives in Describe, and the
+version (with its `+byo` mark) is the plugin's own report. An image that
+reports the name and version of a reference plugin is admitted as that
+plugin: the image digest you deploy is what ties it to Cigua's build.
 
 - `cigua coverage` marks its rows "(bring your own)" (JSON: `BringYourOwn`, the
   reason) and rates them only on a scorecard of its exact name and version,
@@ -44,16 +52,22 @@ does not vouch for its licence, its maintenance, its image or its quality.
   guard sends it no traffic and the ids only it checks take the failure mode;
   coverage and `plugin verify --profile` say "refused: not admitted (reason)";
   the review reports each id left without an admitted detector at medium. A
-  recorded choice does not lift the refusal. The guard still starts.
+  recorded choice does not lift the refusal. The guard still starts. The
+  console and the compliance evidence do not read the field yet
+  ([known gaps](../docs/known-gaps.md)).
 
 **A model of your own in ml-detectors.** Any model or ensemble threshold other
 than the defaults makes the plugin report `<0.3.0 or 0.4.0>+byo.<8 hex of the
 sorted settings>` and say "bring your own" in Describe's `upstream`, so no
-scorecard measured on the default models counts for it. A model other than
-the defaults is never downloaded unless `CIGUA_ML_ALLOW_DOWNLOAD=1`; a Hugging
-Face token in the environment is not a consent. For Prompt Guard 2 (Llama
-licence, not admitted: ADR-0017) you need your own Hugging Face account, its
-licence accepted on the model's page, and your token:
+scorecard measured on the default models counts for it. That includes a
+Hugging Face id in `CIGUA_MODEL_PI3`: the third member counts as Cigua's own
+model (0.4.0) only as a local directory, and since Cigua records no digest of
+that model, any local directory is taken at its word. A model other than the
+defaults is never downloaded unless `CIGUA_ML_ALLOW_DOWNLOAD=1`: the plugin
+then sets `HF_HUB_OFFLINE=1` even over an inherited `HF_HUB_OFFLINE=0`, and a
+Hugging Face token in the environment is not a consent. For Prompt Guard 2
+(Llama licence, not admitted: ADR-0017) you need your own Hugging Face
+account, its licence accepted on the model's page, and your token:
 
 ```text
 HF_TOKEN=<your token> CIGUA_ML_ALLOW_DOWNLOAD=1 \

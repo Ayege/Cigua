@@ -138,8 +138,8 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
   measured p95 fits the profile's `detectorTimeoutMs`; the guard resolves
   it when profiles load and when a plugin describes itself or the scorecards change (`app.SelectDetectors`, B260, B489).
   A scorecard of another version never qualifies, and a bring-your-own
-  detector (not in the plugin index, rejected by it, or a `+byo` build)
-  qualifies only on a scorecard of its exact build. A profile with
+  detector (not a `reference` plugin of the plugin index, or a `+byo`
+  build) qualifies only on a scorecard of its exact build. A profile with
   `spec.detectors.source: admitted` sends such a detector no traffic: the ids
   only it checks are unchecked, so the failure mode applies
   (`app.admittedRefs`, [ADR-0079](adr/0079-bring-your-own-detector.md)). The

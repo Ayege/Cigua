@@ -276,3 +276,80 @@ func TestQualityOfBringYourOwnDetectors(t *testing.T) {
 		}
 	}
 }
+
+// admitted mode: a shadow detector Cigua does not admit gets no traffic
+// either, and never counts as failed (a shadow never decides); an admitted
+// shadow still runs. any mode runs both.
+func TestRefusedShadowGetsNoTraffic(t *testing.T) {
+	pi := []domain.DetectionID{"CG-PI-001"}
+	for _, mode := range []domain.DetectorSource{domain.DetectorSourceAny, domain.DetectorSourceAdmitted} {
+		t.Run(string(mode), func(t *testing.T) {
+			var mu sync.Mutex
+			ran := map[string]int{}
+			run := func(n string) fakes.DetectorFunc {
+				f := detector(pi, 0.9, "")
+				return func(ctx context.Context, c domain.Content) (ports.DetectResult, error) {
+					mu.Lock()
+					ran[n]++
+					mu.Unlock()
+					return f(ctx, c)
+				}
+			}
+			refs := []ports.DetectorRef{{Name: "live", Version: "2.0", Detections: pi},
+				{Name: "byo-shadow", Version: "1.0", Detections: pi, Shadow: true, Replaces: "live", NotAdmitted: "not in the plugin index"},
+				{Name: "admitted-shadow", Version: "1.0", Detections: pi, Shadow: true}}
+			funcs := map[string]fakes.DetectorFunc{"live": run("live"), "byo-shadow": run("byo-shadow"), "admitted-shadow": run("admitted-shadow")}
+			uc, _ := newInspect(t, &fakes.Detectors{Refs: refs, Funcs: funcs}, &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleRuntimeDecision: runtimePolicy}})
+			p := domain.DefaultProfile()
+			p.DetectorSource = mode
+			p.Detections["CG-PI-001"] = domain.DetectionRule{Enabled: true, Action: domain.ActionBlock, Threshold: 0.5}
+			v, err := uc.Inspect(context.Background(), p, domain.Content{RequestID: "r", Direction: domain.DirectionPrompt, Body: []byte("x")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			uc.WaitShadow()
+			mu.Lock()
+			defer mu.Unlock()
+			want := map[string]int{"live": 1, "byo-shadow": 1, "admitted-shadow": 1}
+			if mode == domain.DetectorSourceAdmitted {
+				delete(want, "byo-shadow")
+			}
+			if len(ran) != len(want) || ran["live"] != 1 || ran["admitted-shadow"] != 1 || ran["byo-shadow"] != want["byo-shadow"] {
+				t.Fatalf("ran %v, want %v", ran, want)
+			}
+			if slices.Contains(v.FailedDetectors, "byo-shadow") || v.Action != domain.ActionBlock {
+				t.Fatalf("a refused shadow changed the live verdict: %s, failed %v", v.Action, v.FailedDetectors)
+			}
+		})
+	}
+}
+
+// `detector: auto` under an admitted-only profile never picks a refused
+// detector, not even one with the best scorecard of its exact build: it
+// picks the best admitted one, or, with none, stays auto. any mode picks
+// the bring-your-own detector on that scorecard.
+func TestAutoNeverPicksARefusedDetector(t *testing.T) {
+	pi := []domain.DetectionID{"CG-PI-001"}
+	p := domain.DefaultProfile()
+	p.Detections["CG-PI-001"] = domain.DetectionRule{Enabled: true, Threshold: 0.5, Detector: domain.DetectorAuto}
+	for _, byo := range []CoverageSource{
+		{Name: "byo", Version: "1.0", IDs: pi, NotAdmitted: "listed in the plugin index as candidate, not reference"},
+		{Name: "byo", Version: "1.0+byo.1a2b3c4d", IDs: pi},
+	} {
+		admitted := CoverageSource{Name: "admitted", Version: "2.0", IDs: pi}
+		in := CoverageInput{Catalog: testCatalog(t), Profile: p, Targets: piTargets, Sources: []CoverageSource{byo, admitted},
+			Scorecards: []domain.Scorecard{card("byo", byo.Version, "CG-PI-001", 0.99, 0.001, time.Millisecond),
+				card("admitted", "2.0", "CG-PI-001", 0.80, 0.02, time.Millisecond)}}
+		if got := SelectDetectors(in).Rule("CG-PI-001").Detector; got != "byo" {
+			t.Fatalf("%s any mode: auto picks %q, want byo on its exact build's scorecard", byo.Version, got)
+		}
+		in.Profile.DetectorSource = domain.DetectorSourceAdmitted
+		if got := SelectDetectors(in).Rule("CG-PI-001").Detector; got != "admitted" {
+			t.Fatalf("%s admitted mode: auto picks %q, want the admitted detector", byo.Version, got)
+		}
+		in.Sources = []CoverageSource{byo}
+		if got := SelectDetectors(in).Rule("CG-PI-001").Detector; got != domain.DetectorAuto {
+			t.Fatalf("%s admitted mode, no admitted detector: auto picks %q", byo.Version, got)
+		}
+	}
+}

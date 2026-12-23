@@ -176,6 +176,32 @@ func TestSecurityProfileSession(t *testing.T) {
 	}
 }
 
+// spec.detectors.source (ADR-0079): unset and any run every detector,
+// admitted refuses the others. Any other value is refused by the
+// conversion, as the CRD's enum refuses it at the API server, so a profile
+// read from a file never runs as any by mistake.
+func TestSecurityProfileDetectorSource(t *testing.T) {
+	if d, err := (&SecurityProfile{}).ToDomain(); err != nil || d.AdmittedOnly() {
+		t.Fatalf("no detectors field: %q, %v", d.DetectorSource, err)
+	}
+	for in, want := range map[string]domain.DetectorSource{"": domain.DetectorSourceAny, "any": domain.DetectorSourceAny, "admitted": domain.DetectorSourceAdmitted} {
+		d, err := (&SecurityProfile{Spec: SecurityProfileSpec{Detectors: &DetectorsSpec{Source: in}}}).ToDomain()
+		if err != nil || d.DetectorSource != want || d.AdmittedOnly() != (want == domain.DetectorSourceAdmitted) {
+			t.Errorf("source %q: %q, %v, want %q", in, d.DetectorSource, err, want)
+		}
+	}
+	for _, bad := range []string{"Admitted", "admitted ", "reference", "none", "all"} {
+		if d, err := (&SecurityProfile{Spec: SecurityProfileSpec{Detectors: &DetectorsSpec{Source: bad}}}).ToDomain(); err == nil {
+			t.Errorf("source %q accepted as %q", bad, d.DetectorSource)
+		}
+	}
+	// The API server's enum lists exactly the values the conversion takes.
+	enum, _ := child(child(crdSpec(t, "cigua.dev_securityprofiles.yaml"), "detectors"), "source")["enum"].([]any)
+	if !reflect.DeepEqual(enum, []any{"any", "admitted"}) {
+		t.Errorf("CRD enum %v, want [any admitted]", enum)
+	}
+}
+
 // ADR-0038: files written for v1alpha1 still load; other versions do not.
 func TestLoadAcceptsDeprecatedVersion(t *testing.T) {
 	dir := t.TempDir()

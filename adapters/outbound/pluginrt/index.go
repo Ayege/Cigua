@@ -74,9 +74,13 @@ func LoadIndex(path string) ([]IndexEntry, error) {
 	return out, nil
 }
 
-// Index statuses that decide admission (ADR-0079).
+// Index statuses that decide admission (ADR-0079). Only a reference plugin
+// is admitted: Cigua builds, signs, ships and scores it. Every other status
+// (candidate, test-only, unpublished) is listed but not admitted yet, and a
+// rejected plugin failed the bar.
 const (
-	StatusRejected = "rejected"
+	StatusReference = "reference"
+	StatusRejected  = "rejected"
 )
 
 // NotInIndex and NoIndex are the reasons NotAdmitted gives for a plugin the
@@ -87,9 +91,11 @@ const (
 )
 
 // NotAdmitted returns why index does not admit the plugin called name
-// (ADR-0079), or "" when it lists it with a status other than rejected.
-// The name is matched exactly, as the guard matches scorecards. A nil index
-// (none read) admits nothing: the plugin is labelled, not trusted.
+// (ADR-0079), or "" when it lists it with status reference. A rejected
+// entry gives the index's note; any other status says the plugin is listed
+// but not admitted. The name is matched exactly, as the guard matches
+// scorecards. A nil index (none read) admits nothing: the plugin is
+// labelled, not trusted.
 func NotAdmitted(index []IndexEntry, name string) string {
 	if index == nil {
 		return NoIndex
@@ -98,14 +104,21 @@ func NotAdmitted(index []IndexEntry, name string) string {
 		if e.Name != name {
 			continue
 		}
-		if e.Status == StatusRejected {
+		switch e.Status {
+		case StatusReference:
+			return ""
+		case StatusRejected:
 			why := "rejected by the plugin index"
 			if n := strings.Join(strings.Fields(e.Note), " "); n != "" {
 				why += ": " + n
 			}
 			return why
 		}
-		return ""
+		status := e.Status
+		if status == "" {
+			status = "no status"
+		}
+		return "listed in the plugin index as " + status + ", not reference (Cigua admits only the reference plugins it ships, signs and scores)"
 	}
 	return NotInIndex
 }
@@ -125,7 +138,7 @@ func LifecycleProblems(entries []IndexEntry, cat *domain.Catalog) (errs, warns [
 	supported := map[domain.Category][]string{}
 	for _, e := range entries {
 		switch e.Status {
-		case "rejected", "test-only", "candidate":
+		case StatusRejected, "test-only", "candidate":
 			continue
 		}
 		if e.Owner == "" {

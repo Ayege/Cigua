@@ -62,7 +62,8 @@ type CoverageSource struct {
 	// attribute.
 	ReportsFrom float64
 	// NotAdmitted is why the plugin index does not admit the source (not
-	// listed, rejected; ADR-0079), "" when it does or for a built-in.
+	// listed, or not reference; ADR-0079), "" when it does or for a
+	// built-in.
 	NotAdmitted string
 	// Acknowledged is the operator's recorded reason for running a
 	// bring-your-own detector (bringYourOwn on its plugins-file entry).

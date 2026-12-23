@@ -40,15 +40,22 @@ Guard as plugin sources, as if they were on the way to being shipped.
 
 ## Decision
 
-1. **Admission and use are separate.** Admission is Cigua's: a plugin in
-   `plugins/index.yaml` with a status other than `rejected` is admitted, and
-   Cigua builds, signs, ships and scores the ones it marks `reference`. Use is
-   the operator's: any detector may run behind the plugin contract. A detector
-   is **bring your own** when the index does not list it, when the index
-   rejects it, or when it reports a bring-your-own build (a `byo` identifier
-   in its version's build metadata, such as `0.4.0+byo.1a2b3c4d`). When no
-   index is found, no plugin counts as admitted. Name matching is exact, as it
-   is for scorecards.
+1. **Admission and use are separate.** Admission is Cigua's: a plugin is
+   admitted only when `plugins/index.yaml` lists it with status `reference`,
+   the plugins Cigua builds, signs, ships and scores. Every other status is
+   not admitted: `rejected` failed the bar; `candidate` meets it on paper but
+   is not wrapped, built, signed or measured; `test-only` is a fixture
+   (toy-detector); `unpublished` has no published, signed image and no
+   scorecard (cloud-guardrails, which also sends content out of the cluster).
+   "Admitted" has to mean what Cigua stands behind, and it stands behind only
+   what it ships and measures; the plugin lifecycle rules (ADR-0019,
+   `TestLifecycleProblems`) already treat candidates and test-only plugins as
+   not admitted yet. Use is the operator's: any detector may run behind the
+   plugin contract. A detector is **bring your own** when the index does not
+   list it as `reference`, or when it reports a bring-your-own build (a `byo`
+   identifier in its version's build metadata, such as
+   `0.4.0+byo.1a2b3c4d`). When no index is found, no plugin counts as
+   admitted. Name matching is exact, as it is for scorecards.
 2. **What Cigua guarantees for a bring-your-own detector.** The same as for any
    plugin, on the guard's side of the contract:
    - `cigua plugin verify` checks the contract (Describe, ids from the catalog,
@@ -78,16 +85,23 @@ Guard as plugin sources, as if they were on the way to being shipped.
    the measured defaults makes the version `<base>+byo.<8 hex>`, the first 8
    hex digits of the SHA-256 of the sorted `NAME=value` settings, and adds
    "bring your own: ..." to Describe's `upstream`. A setting that is not loaded
-   (the translation model without `CIGUA_TRANSLATE=1`) does not count. The
-   directory in `CIGUA_MODEL_PI3` is taken at its word as Cigua's own model.
+   (the translation model without `CIGUA_TRANSLATE=1`) does not count.
+   `CIGUA_MODEL_PI3` has no default: Cigua's own model is not published, so
+   it counts as Cigua's (version 0.4.0) only as a local directory. Any other
+   value, a Hugging Face id such as `meta-llama/Llama-Prompt-Guard-2-86M`
+   included, is a swap. The repository records no digest or file list of
+   Cigua's model, so any local directory is taken at its word.
 6. **Gated models are never downloaded by default.** With any model other
-   than the defaults, ml-detectors sets `HF_HUB_OFFLINE` unless
-   `CIGUA_ML_ALLOW_DOWNLOAD=1`: a bring-your-own model loads from the cache or
-   a local directory only. A Hugging Face token in the environment is not a
-   consent. The default models are ungated and are fetched on a first run
-   without a cache; once cached they load offline. A gated model needs the
-   operator's own Hugging Face account, its licence accepted on the Hub, and
-   their token: Cigua accepts no licence and holds no token for them.
+   than the defaults (a Hugging Face id in `CIGUA_MODEL_PI3` included),
+   ml-detectors sets `HF_HUB_OFFLINE=1` unless `CIGUA_ML_ALLOW_DOWNLOAD=1`,
+   over an inherited `HF_HUB_OFFLINE=0` too: a bring-your-own model loads
+   from the cache or a local directory only. A Hugging Face token in the
+   environment is not a consent. The default models are ungated and are
+   fetched on a first run without a cache; once cached they load offline,
+   unless the operator's environment sets `HF_HUB_OFFLINE` itself. A gated
+   model needs the operator's own Hugging Face account, its licence accepted
+   on the Hub, and their token: Cigua accepts no licence and holds no token
+   for them.
 7. **Labelled on every surface, never blocked by default.**
    - `cigua coverage` and its JSON: the row's detector is marked "(bring your
      own)" and `BringYourOwn` holds the reason.
@@ -138,10 +152,22 @@ Guard as plugin sources, as if they were on the way to being shipped.
   that reads the profile agrees.
 - `detector: auto` picks less often: a detector whose scorecard is for another
   version is no longer picked until it is measured again.
-- The plugin's version is the plugin's word (Describe). Cigua's own builds
-  are what the image digest pins; an operator's image that reports Cigua's
-  name and version is theirs to answer for. The plugins-file name decides
-  admission, as it decides scorecards.
+- Admission rests on names and on the plugin's own word. The guard and
+  `cigua coverage` look up the name on the plugins-file entry, as they do
+  for scorecards; `cigua plugin verify` looks up the name the plugin gives in
+  Describe; the version, with its `+byo` mark, is what the plugin reports.
+  Cigua's own builds are what the image digest pins; an operator's image
+  that reports a reference plugin's name and version is admitted as that
+  plugin, and is theirs to answer for.
+- Candidates (Presidio, Granite Guardian, NeMo Guardrails), the test-only
+  toy detector and unpublished Cigua plugins (cloud-guardrails) are refused
+  under `spec.detectors.source: admitted` until they are `reference`.
+- The console and the compliance evidence do not apply the switch yet. The
+  console rates every profile as `any`, so an id that only a refused
+  detector checks still shows as covered there, and its profile risks leave
+  out the medium finding per such id; compliance evidence counts the ids of
+  every configured plugin the index lists as passed, rejected ones and
+  `+byo` builds included ([known gaps](../known-gaps.md), threat T298).
 - `plugins/index.yaml` is read once when the guard starts; a change takes a
   restart.
 

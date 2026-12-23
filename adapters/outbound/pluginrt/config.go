@@ -70,8 +70,8 @@ type PluginSpec struct {
 	// reference pickle scanner, which ships its own (PickleReads).
 	Reads []domain.ReadClaim `json:"reads,omitempty"`
 	// BringYourOwn records why the operator runs a plugin Cigua does not
-	// admit (ADR-0079): not in the plugin index, rejected by it, or a +byo
-	// build. It turns the protection review's CG-POS-030 finding into
+	// admit (ADR-0079): not a reference plugin of the plugin index, or a
+	// +byo build. It turns the protection review's CG-POS-030 finding into
 	// information; it does not lift a profile's spec.detectors.source:
 	// admitted.
 	BringYourOwn string `json:"bringYourOwn,omitempty"`

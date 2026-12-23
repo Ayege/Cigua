@@ -50,8 +50,9 @@ func BringYourOwnBuild(version string) bool {
 }
 
 // BringYourOwn returns why a detector is bring your own, or "" when Cigua
-// admits it: notAdmitted, the plugin index's reason (not listed, rejected),
-// when there is one, else a bring-your-own build of an admitted plugin.
+// admits it: notAdmitted, the plugin index's reason (not listed, or not
+// reference), when there is one, else a bring-your-own build of an admitted
+// plugin.
 func BringYourOwn(notAdmitted, version string) string {
 	if notAdmitted != "" {
 		return notAdmitted

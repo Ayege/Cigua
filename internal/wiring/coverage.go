@@ -84,7 +84,7 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 	pluginrt.MarkAdmission(&cfg, index)
 	// The reference scanners ship inside the CLI (cigua scan / ci).
 	for _, e := range index {
-		if e.Kind == "Scanner" && e.Status == "reference" {
+		if e.Kind == "Scanner" && e.Status == pluginrt.StatusReference {
 			in.Sources = append(in.Sources, coverageSource(e))
 		}
 	}
@@ -261,10 +261,8 @@ func readIndex(path string) ([]pluginrt.IndexEntry, error) {
 // coverageSource turns a plugin index entry into a coverage source, named as
 // in its Bench scorecards.
 func coverageSource(e pluginrt.IndexEntry) app.CoverageSource {
-	src := app.CoverageSource{Name: e.ScoredAs, Version: e.Version}
-	if e.Status == pluginrt.StatusRejected {
-		src.NotAdmitted = pluginrt.NotAdmitted([]pluginrt.IndexEntry{e}, e.Name)
-	}
+	src := app.CoverageSource{Name: e.ScoredAs, Version: e.Version,
+		NotAdmitted: pluginrt.NotAdmitted([]pluginrt.IndexEntry{e}, e.Name)}
 	if !e.ReadsReportFloor {
 		src.ReportsFrom = e.ReportsFrom
 	}

@@ -161,9 +161,9 @@ type SecurityProfileSpec struct {
 // DetectorsSpec says which detectors a profile lets decide.
 type DetectorsSpec struct {
 	// Source any (default) runs every detector of the plugins file and
-	// labels those Cigua does not admit (not in the plugin index, rejected
-	// by it, or a +byo build). Source admitted refuses them: they get no
-	// traffic, and the ids only they check count as unchecked, so the
+	// labels those Cigua does not admit (not a reference plugin of the
+	// plugin index, or a +byo build). Source admitted refuses them: they get
+	// no traffic, and the ids only they check count as unchecked, so the
 	// failure mode applies.
 	// +kubebuilder:validation:Enum=any;admitted
 	Source string `json:"source,omitempty"`

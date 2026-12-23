@@ -31,20 +31,29 @@ func TestLifecycleProblems(t *testing.T) {
 }
 
 // NotAdmitted (ADR-0079): a plugin is admitted only when the index lists it
-// under its exact name with a status other than rejected; a rejected one
-// carries the index's note; no index admits nothing.
+// under its exact name with status reference; a rejected one carries the
+// index's note; a candidate, test-only or unpublished one is listed but not
+// admitted; no index admits nothing.
 func TestNotAdmitted(t *testing.T) {
-	index := []IndexEntry{{Name: "ml-detectors", Status: "reference"}, {Name: "presidio", Status: "candidate"},
+	index := []IndexEntry{{Name: "ml-detectors", Status: StatusReference}, {Name: "presidio", Status: "candidate"},
+		{Name: "toy-detector", Status: "test-only"}, {Name: "cloud-guardrails", Status: "unpublished", Note: "Content leaves the cluster."},
+		{Name: "nostatus"},
 		{Name: "llm-guard", Status: StatusRejected, Note: "Last release 0.3.16\n  on 2025-05-19."}, {Name: "bare", Status: StatusRejected}}
+	listed := func(status string) string {
+		return "listed in the plugin index as " + status + ", not reference (Cigua admits only the reference plugins it ships, signs and scores)"
+	}
 	for name, want := range map[string]string{
-		"ml-detectors":  "",
-		"presidio":      "",
-		"llm-guard":     "rejected by the plugin index: Last release 0.3.16 on 2025-05-19.",
-		"bare":          "rejected by the plugin index",
-		"ML-Detectors":  NotInIndex, // another case is another plugin, as for scorecards
-		"ml-detectors2": NotInIndex, // a name that extends an admitted one
-		"ml":            NotInIndex, // a prefix of one
-		"":              NotInIndex,
+		"ml-detectors":     "",
+		"presidio":         listed("candidate"),
+		"toy-detector":     listed("test-only"),
+		"cloud-guardrails": listed("unpublished"),
+		"nostatus":         listed("no status"),
+		"llm-guard":        "rejected by the plugin index: Last release 0.3.16 on 2025-05-19.",
+		"bare":             "rejected by the plugin index",
+		"ML-Detectors":     NotInIndex, // another case is another plugin, as for scorecards
+		"ml-detectors2":    NotInIndex, // a name that extends an admitted one
+		"ml":               NotInIndex, // a prefix of one
+		"":                 NotInIndex,
 	} {
 		if got := NotAdmitted(index, name); got != want {
 			t.Errorf("%q: %q, want %q", name, got, want)
@@ -60,8 +69,9 @@ func TestNotAdmitted(t *testing.T) {
 	}
 }
 
-// The repository's index loads with its rejected entries' reasons, and
-// every rejected detector names why.
+// The repository's index loads with its rejected entries' reasons, every
+// rejected detector names why, and only the reference detectors (the ones
+// Cigua ships, signs and scores) are admitted.
 func TestRepositoryIndexRejections(t *testing.T) {
 	index, err := LoadIndex("../../../plugins/index.yaml")
 	if err != nil {
@@ -72,7 +82,22 @@ func TestRepositoryIndexRejections(t *testing.T) {
 			t.Errorf("%s: %q", name, why)
 		}
 	}
-	if NotAdmitted(index, "ml-detectors") != "" || NotAdmitted(index, "coraza-crs") != "" {
-		t.Error("the shipped detectors are admitted")
+	for _, e := range index {
+		if e.Kind != "Detector" {
+			continue
+		}
+		if admitted := NotAdmitted(index, e.Name) == ""; admitted != (e.Status == StatusReference) {
+			t.Errorf("%s (status %s): admitted %v", e.Name, e.Status, admitted)
+		}
+	}
+	for _, name := range []string{"ml-detectors", "coraza-crs"} {
+		if why := NotAdmitted(index, name); why != "" {
+			t.Errorf("the shipped detector %s is not admitted: %s", name, why)
+		}
+	}
+	for _, name := range []string{"toy-detector", "presidio", "granite-guardian", "nemo-guardrails", "cloud-guardrails"} {
+		if why := NotAdmitted(index, name); !strings.HasPrefix(why, "listed in the plugin index as ") {
+			t.Errorf("%s is admitted, or not listed: %q", name, why)
+		}
 	}
 }

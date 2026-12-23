@@ -14,6 +14,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
+	"github.com/ayege/cigua/adapters/outbound/store"
 	"github.com/ayege/cigua/api/v1alpha1"
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 	"github.com/ayege/cigua/core/app"
@@ -167,9 +168,10 @@ func (c countingDetector) Detect(ctx context.Context, r *pluginv1.DetectRequest)
 }
 
 // The guard reads the plugin index (ADR-0079): with an admitted-only
-// profile a plugin the index does not list gets no traffic and its id is
-// unchecked (tool calls fail closed); a listed one runs. Without the
-// switch both run.
+// profile a plugin the index does not list as reference (not listed,
+// rejected, candidate, test-only, unpublished) gets no traffic and its id
+// is unchecked (tool calls fail closed); a reference one runs. Without the
+// switch all of them run.
 func TestGuardRefusesUnadmittedPluginsWhenAdmittedOnly(t *testing.T) {
 	ctx := context.Background()
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
@@ -189,9 +191,12 @@ func TestGuardRefusesUnadmittedPluginsWhenAdmittedOnly(t *testing.T) {
 		index   string
 		refused bool
 	}{
-		"unlisted": {index: "plugins: []\n", refused: true},
-		"rejected": {index: "plugins:\n  - {name: late, kind: Detector, status: rejected, note: stale}\n", refused: true},
-		"admitted": {index: "plugins:\n  - {name: late, kind: Detector, status: reference}\n"},
+		"unlisted":    {index: "plugins: []\n", refused: true},
+		"rejected":    {index: "plugins:\n  - {name: late, kind: Detector, status: rejected, note: stale}\n", refused: true},
+		"candidate":   {index: "plugins:\n  - {name: late, kind: Detector, status: candidate}\n", refused: true},
+		"test-only":   {index: "plugins:\n  - {name: late, kind: Detector, status: test-only}\n", refused: true},
+		"unpublished": {index: "plugins:\n  - {name: late, kind: Detector, status: unpublished}\n", refused: true},
+		"admitted":    {index: "plugins:\n  - {name: late, kind: Detector, status: reference}\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			index := filepath.Join(t.TempDir(), "index.yaml")
@@ -245,10 +250,73 @@ func TestAdmissionLine(t *testing.T) {
 		{"my-guard", "1.0", strict, "refused: not admitted (not in the plugin index", true},
 		{"llm-guard", "0.3.16", domain.DefaultProfile(), "bring your own: rejected by the plugin index: Last release 0.3.16", false},
 		{"llama-guard", "4", strict, "refused: not admitted (rejected by the plugin index: Model weights under the Llama Community License", true},
+		{"coraza-crs", "0.5.0", strict, "admitted: ", false},
+		{"presidio", "2.2", domain.DefaultProfile(), "bring your own: listed in the plugin index as candidate, not reference", false},
+		{"presidio", "2.2", strict, "refused: not admitted (listed in the plugin index as candidate, not reference", true},
+		{"toy-detector", "0.1.0", strict, "refused: not admitted (listed in the plugin index as test-only, not reference", true},
+		{"cloud-guardrails", "0.1.0", strict, "refused: not admitted (listed in the plugin index as unpublished, not reference", true},
 	} {
 		line, refused, err := Admission(index, tc.p, tc.name, tc.version)
 		if err != nil || !strings.HasPrefix(line, tc.want) || refused != tc.refused {
 			t.Errorf("%s %s (%s): %q refused=%v err=%v", tc.name, tc.version, tc.p.DetectorSource, line, refused, err)
 		}
+	}
+}
+
+// firingDetector is "late" reporting CG-CODE-001 on every request.
+type firingDetector struct{ lateDetector }
+
+func (firingDetector) Detect(context.Context, *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
+	return &pluginv1.DetectResponse{Detections: []*pluginv1.Detection{{DetectionId: "CG-CODE-001", Score: 0.99}}}, nil
+}
+
+// The guard rates a verdict's detection with the plugin's admission
+// (ADR-0079): a detector the index does not admit is rated only on a
+// scorecard of its exact build, so the scorecard of another version leaves
+// it unmeasured; an admitted one is rated on that scorecard.
+func TestGuardVerdictQualityKnowsAdmission(t *testing.T) {
+	ctx := context.Background()
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := grpc.NewServer()
+	pluginv1.RegisterDetectorServer(s, firingDetector{})
+	go func() { _ = s.Serve(lis) }()
+	t.Cleanup(s.Stop)
+	plugins := filepath.Join(t.TempDir(), "plugins.yaml")
+	if err := os.WriteFile(plugins, []byte("plugins:\n  - {name: late, kind: Detector, endpoint: \""+lis.Addr().String()+"\"}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cards := t.TempDir()
+	if err := (store.Scorecards{Dir: cards}).Put(ctx, domain.Scorecard{Detector: "late", Version: "0.9.0", Suite: "ext", P95: time.Millisecond,
+		Detections: []domain.DetectionScore{{ID: "CG-CODE-001", F1: 1, Recall: 1}}}); err != nil {
+		t.Fatal(err)
+	}
+	for status, unmeasured := range map[string]bool{"reference": false, "candidate": true, "rejected": true} {
+		t.Run(status, func(t *testing.T) {
+			index := filepath.Join(t.TempDir(), "index.yaml")
+			if err := os.WriteFile(index, []byte("plugins:\n  - {name: late, kind: Detector, status: "+status+"}\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			g, err := BuildGuard(ctx, GuardOptions{PluginsFile: plugins, PluginIndex: index, ScorecardDir: cards, NoBuiltinDetectors: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer g.Close()
+			if err := g.WaitReady(ctx, 20*time.Second); err != nil {
+				t.Fatal(err)
+			}
+			p := domain.DefaultProfile()
+			p.Detections["CG-CODE-001"] = domain.DetectionRule{Enabled: true, Action: domain.ActionBlock, Threshold: 0.5}
+			v, err := g.Inspect.Inspect(ctx, p, domain.Content{RequestID: "r", Direction: domain.DirectionToolCall, Body: []byte("ls")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			q, ok := v.Coverage["CG-CODE-001"]
+			if !ok || q.Detector != "late" || q.Version != "1.0.0" || (q.Status == "unmeasured") != unmeasured {
+				t.Fatalf("verdict quality %+v (present %v), want unmeasured %v", q, ok, unmeasured)
+			}
+		})
 	}
 }

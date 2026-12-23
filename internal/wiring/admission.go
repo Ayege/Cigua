@@ -18,7 +18,7 @@ func Admission(indexPath string, p domain.Profile, name, version string) (line s
 	why := domain.BringYourOwn(pluginrt.NotAdmitted(index, name), version)
 	switch {
 	case why == "":
-		return "admitted: listed in the plugin index; Cigua ships, signs and scores it", false, nil
+		return "admitted: a reference plugin of the plugin index; Cigua ships, signs and scores it", false, nil
 	case p.AdmittedOnly():
 		return app.Refused(why), true, nil
 	}

@@ -334,8 +334,8 @@ guard:
   # pins each one's identity: identity (SPIFFE ids or DNS names), else the
   # SPIFFE id of the service account named like the endpoint's Service.
   # plaintext: true reaches one plugin without TLS (development only).
-  # A detector Cigua does not admit (not in the plugin index, rejected by it,
-  # or a +byo build) runs labelled as bring your own (ADR-0079): set
+  # A detector Cigua does not admit (not a reference plugin of the plugin
+  # index, or a +byo build) runs labelled as bring your own (ADR-0079): set
   # bringYourOwn: "<why>" on its entry to record the choice, which turns
   # the review's CG-POS-030 finding into information. A profile with
   # spec.detectors.source: admitted refuses it whatever is recorded.

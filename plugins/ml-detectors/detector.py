@@ -6,7 +6,7 @@ Upstream engines (Tier C, out of process):
       prompt injection  protectai/deberta-v3-base-prompt-injection-v2 (Apache-2.0)
                         OR katanemo/Arch-Guard (MIT) at a stricter threshold
                         OR Cigua's open fine-tuned model (Apache-2.0,
-                        cigua-models; opt-in with CIGUA_MODEL_PI3=<dir>)
+                        cigua-models; opt-in with CIGUA_MODEL_PI3=<local dir>)
                         (an ensemble, ADR-0017 step 3; thresholds chosen on dev
                         suites only, see docs/bench.md)
                         -> CG-PI-001 (prompts), CG-PI-003 + CG-AG-001 (tool results)
@@ -33,15 +33,21 @@ single-model detector. CIGUA_PI2_THRESHOLD (default 0.85) and
 CIGUA_PI3_THRESHOLD (default 0.98) are the extra members' firing thresholds.
 With CIGUA_MODEL_PI3 set the plugin is 0.4.0 (three members); without it, it
 runs exactly 0.3.0's two-member ensemble and reports version 0.3.0, so
-coverage never shows numbers measured for another configuration. Any model
-or threshold other than the defaults makes a bring-your-own build (ADR-0079):
-the version becomes <base>+byo.<8 hex of the sorted settings>, which no
-scorecard Cigua measured matches, and Describe says so. A bring-your-own model
-is never downloaded unless CIGUA_ML_ALLOW_DOWNLOAD=1: a gated model also needs
-the operator's own Hugging Face token and licence acceptance. The default
-models are fetched on a first run without a cache; once cached, they load
-offline (HF_HUB_OFFLINE); set CIGUA_ML_ALLOW_DOWNLOAD=1 to refresh. CPU latency
-is typically 30-150 ms per model call; use GPU/KServe for the 50 ms p95 budget.
+coverage never shows numbers measured for another configuration. Cigua's
+model is not published, so CIGUA_MODEL_PI3 counts as Cigua's own only as a
+local directory; the repository records no digest of that model, so any
+local directory is taken at its word. Any model or threshold other than the
+defaults, a Hugging Face id in CIGUA_MODEL_PI3 included, makes a
+bring-your-own build (ADR-0079): the version becomes <base>+byo.<8 hex of the
+sorted settings>, which no scorecard Cigua measured matches, and Describe
+says so. A bring-your-own model is never downloaded unless
+CIGUA_ML_ALLOW_DOWNLOAD=1: HF_HUB_OFFLINE is forced to 1, whatever the
+environment set it to, and a Hugging Face token in the environment is no
+consent; a gated model also needs the operator's own licence acceptance. The
+default models are fetched on a first run without a cache; once cached, they
+load offline (HF_HUB_OFFLINE, unless the environment sets it); set
+CIGUA_ML_ALLOW_DOWNLOAD=1 to refresh. CPU latency is typically 30-150 ms per
+model call; use GPU/KServe for the 50 ms p95 budget.
 
 Coverage (B185, SEC-26: "not inspected" is never "clean"). By default every
 character is classified: overlapping windows of CIGUA_WINDOW_CHARS (default
@@ -73,11 +79,12 @@ import os
 import re
 import sys
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, MutableMapping
 from urllib.parse import urlparse
 
 # The models and thresholds Bench measured (bench/scorecards/ml-detectors@*).
-# CIGUA_MODEL_PI3 has no default: set, it is Cigua's own model (0.4.0).
+# CIGUA_MODEL_PI3 has no default: set to a local directory, it is Cigua's own
+# model (0.4.0, own_pi3); set to anything else, it is a swap.
 DEFAULT_MODELS = {
     "CIGUA_MODEL_PI": "protectai/deberta-v3-base-prompt-injection-v2",
     "CIGUA_MODEL_TOX": "unitary/toxic-bert",
@@ -86,6 +93,14 @@ DEFAULT_MODELS = {
     "CIGUA_MODEL_MT": "facebook/m2m100_418M",
 }
 DEFAULT_THRESHOLDS = {"CIGUA_PI2_THRESHOLD": 0.85, "CIGUA_PI3_THRESHOLD": 0.98}
+
+
+def own_pi3(value: str) -> bool:
+    """Whether CIGUA_MODEL_PI3=value is Cigua's own model: a local
+    directory. The model is not published and the repository records no
+    digest or file list of it, so any local directory is taken at its word
+    (ADR-0079); a Hugging Face id names a model Cigua did not choose."""
+    return bool(value) and os.path.isdir(value)
 
 
 def _swapped(env: Mapping[str, str]) -> tuple[list[str], list[str]]:
@@ -99,6 +114,9 @@ def _swapped(env: Mapping[str, str]) -> tuple[list[str], list[str]]:
             continue
         if k in env and env[k] != v:
             models.append(f"{k}={env[k]}")
+    pi3 = env.get("CIGUA_MODEL_PI3", "")
+    if pi3 and not own_pi3(pi3):
+        models.append(f"CIGUA_MODEL_PI3={pi3}")
     thresholds = []
     for k, v in DEFAULT_THRESHOLDS.items():
         member = env.get("CIGUA_MODEL_PI2", DEFAULT_MODELS["CIGUA_MODEL_PI2"]) if k == "CIGUA_PI2_THRESHOLD" else env.get("CIGUA_MODEL_PI3", "")
@@ -116,9 +134,11 @@ def _swapped(env: Mapping[str, str]) -> tuple[list[str], list[str]]:
 def identity(env: Mapping[str, str]) -> tuple[str, list[str]]:
     """The version the plugin reports for env, and the settings that make
     it a bring-your-own build (ADR-0079). With the measured defaults it is
-    0.3.0, or 0.4.0 with Cigua's model as CIGUA_MODEL_PI3; with any other
-    model or threshold it is that version plus +byo.<8 hex of the sorted
-    settings>, so no scorecard measured on the defaults describes it."""
+    0.3.0, or 0.4.0 with Cigua's model as CIGUA_MODEL_PI3 (a local
+    directory, own_pi3); with any other model or threshold, a Hugging Face
+    id as CIGUA_MODEL_PI3 included, it is that version plus +byo.<8 hex of
+    the sorted settings>, so no scorecard measured on the defaults
+    describes it."""
     base = "0.4.0" if env.get("CIGUA_MODEL_PI3") else "0.3.0"
     models, thresholds = _swapped(env)
     swapped = sorted(models + thresholds)
@@ -137,6 +157,20 @@ def offline(env: Mapping[str, str], cached: bool) -> bool:
     if env.get("CIGUA_ML_ALLOW_DOWNLOAD") == "1":
         return False
     return bool(_swapped(env)[0]) or cached
+
+
+def set_hub_mode(env: MutableMapping[str, str], cached: bool) -> None:
+    """Set HF_HUB_OFFLINE in env before the Hub libraries are imported. A
+    swapped model without CIGUA_ML_ALLOW_DOWNLOAD=1 forces it to 1, so an
+    inherited HF_HUB_OFFLINE=0 cannot fetch a model Cigua did not choose;
+    cached default models only default it to 1, so the operator's setting
+    stands."""
+    if not offline(env, cached):
+        return
+    if _swapped(env)[0]:
+        env["HF_HUB_OFFLINE"] = "1"
+    else:
+        env.setdefault("HF_HUB_OFFLINE", "1")
 
 
 VERSION, SWAPPED = identity(os.environ)
@@ -163,11 +197,12 @@ def _models_cached() -> bool:
 
 # Never block startup on the Hub (ADR-0012 SEC-14, air-gapped installs): with
 # the models cached, run offline; any network call that does happen is bounded.
-# These must be set before transformers / huggingface_hub are imported.
+# A bring-your-own model is never fetched without CIGUA_ML_ALLOW_DOWNLOAD=1
+# (set_hub_mode). These must be set before transformers / huggingface_hub
+# are imported.
 os.environ.setdefault("HF_HUB_ETAG_TIMEOUT", "10")
 os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "60")
-if offline(os.environ, _models_cached()):
-    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+set_hub_mode(os.environ, _models_cached())
 
 # Presidio and transformers are imported when the detector is built, so the
 # windowing and decision code can be tested with stub models.

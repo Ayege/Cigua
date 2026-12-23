@@ -545,9 +545,11 @@ def test_translator_keeps_long_sentences_as_written():
 
 
 # ----------------------------------------------------- identity (ADR-0079)
-def test_default_models_keep_the_measured_identity():
+def test_default_models_keep_the_measured_identity(tmp_path):
     assert d.identity({}) == ("0.3.0", [])
-    assert d.identity({"CIGUA_MODEL_PI3": "/models/cigua-pi"}) == ("0.4.0", [])
+    # Cigua's own model is a local directory (it is not published).
+    assert d.identity({"CIGUA_MODEL_PI3": str(tmp_path)}) == ("0.4.0", [])
+    assert d.identity({"CIGUA_MODEL_PI3": str(tmp_path), "CIGUA_PI3_THRESHOLD": "0.98"}) == ("0.4.0", [])
     # The defaults written out, or a threshold written another way, are the defaults.
     env = {"CIGUA_MODEL_PI": "protectai/deberta-v3-base-prompt-injection-v2", "CIGUA_MODEL_PI2": "katanemo/Arch-Guard",
            "CIGUA_PI2_THRESHOLD": "0.850", "CIGUA_MODEL_MT": "other/mt"}  # MT is not loaded without CIGUA_TRANSLATE=1
@@ -563,6 +565,8 @@ def test_default_models_keep_the_measured_identity():
     {"CIGUA_PI2_THRESHOLD": "0.5"},
     {"CIGUA_PI2_THRESHOLD": "nan"},
     {"CIGUA_MODEL_PI3": "/m", "CIGUA_PI3_THRESHOLD": "0.9"},
+    {"CIGUA_MODEL_PI3": "meta-llama/Llama-Prompt-Guard-2-86M"},  # a Hub id is never Cigua's model
+    {"CIGUA_MODEL_PI3": "/no/such/dir"},
     {"CIGUA_TRANSLATE": "1", "CIGUA_MODEL_MT": "x/mt"},
 ])
 def test_a_swapped_setting_is_a_bring_your_own_build(env):
@@ -572,6 +576,44 @@ def test_a_swapped_setting_is_a_bring_your_own_build(env):
     assert swapped and all("=" in s for s in swapped)
     # It never matches a scorecard measured on the defaults, nor another swap.
     assert d.identity({**env, "CIGUA_MODEL_TOX": "y/other"})[0] != version
+
+
+def test_a_hub_id_as_the_third_member_is_bring_your_own(tmp_path):
+    gated = {"CIGUA_MODEL_PI3": "meta-llama/Llama-Prompt-Guard-2-86M", "HF_TOKEN": "hf_x"}
+    version, swapped = d.identity(gated)
+    assert re.fullmatch(r"0\.4\.0\+byo\.[0-9a-f]{8}", version), version
+    assert swapped == ["CIGUA_MODEL_PI3=meta-llama/Llama-Prompt-Guard-2-86M"]
+    # It stays offline, cached or not, unless the operator allows a download.
+    assert d.offline(gated, cached=False) and d.offline(gated, cached=True)
+    assert not d.offline({**gated, "CIGUA_ML_ALLOW_DOWNLOAD": "1"}, cached=False)
+    # Cigua's own model, a local directory, keeps the default models' rule.
+    own = {"CIGUA_MODEL_PI3": str(tmp_path)}
+    assert not d.offline(own, cached=False) and d.offline(own, cached=True)
+
+
+def test_a_swap_forces_the_hub_offline():
+    # An inherited HF_HUB_OFFLINE=0 does not let a swapped model download.
+    env = {"CIGUA_MODEL_PI3": "meta-llama/Llama-Prompt-Guard-2-86M", "HF_HUB_OFFLINE": "0", "HF_TOKEN": "hf_x"}
+    d.set_hub_mode(env, cached=False)
+    assert env["HF_HUB_OFFLINE"] == "1"
+    env = {"CIGUA_MODEL_PI": "x/y", "HF_HUB_OFFLINE": "0"}
+    d.set_hub_mode(env, cached=True)
+    assert env["HF_HUB_OFFLINE"] == "1"
+    # The operator's own consent leaves the setting alone.
+    env = {"CIGUA_MODEL_PI": "x/y", "HF_HUB_OFFLINE": "0", "CIGUA_ML_ALLOW_DOWNLOAD": "1"}
+    d.set_hub_mode(env, cached=True)
+    assert env["HF_HUB_OFFLINE"] == "0"
+    # Cached default models: offline by default, the operator's setting stands.
+    env = {}
+    d.set_hub_mode(env, cached=True)
+    assert env["HF_HUB_OFFLINE"] == "1"
+    env = {"HF_HUB_OFFLINE": "0"}
+    d.set_hub_mode(env, cached=True)
+    assert env["HF_HUB_OFFLINE"] == "0"
+    # A first run of the defaults fetches them.
+    env = {}
+    d.set_hub_mode(env, cached=False)
+    assert "HF_HUB_OFFLINE" not in env
 
 
 def test_identity_ignores_the_order_of_the_settings():

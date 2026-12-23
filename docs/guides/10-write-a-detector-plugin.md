@@ -456,10 +456,13 @@ integrates projects rather than replacing them.
 
 ### Bring your own detector
 
-A plugin Cigua does not admit still runs behind the same contract. It is
-**bring your own** when it is not in the plugin index, when the index rejects
-it (Prompt Guard 2 and Llama Guard for their Llama licence, LlamaFirewall and
-LLM Guard for having no recent release), or when it reports a `+byo` build
+A plugin Cigua does not admit still runs behind the same contract. Cigua
+admits only the plugin index's `reference` entries, the ones it builds, signs,
+ships and scores. A plugin is **bring your own** when it is not in the plugin
+index, when the index lists it with another status (`rejected`: Prompt
+Guard 2 and Llama Guard for their Llama licence, LlamaFirewall and LLM Guard
+for having no recent release; `candidate`, `test-only` or `unpublished`: not
+admitted yet), or when it reports a `+byo` build
 ([ADR-0079](../adr/0079-bring-your-own-detector.md)). Cigua still checks the
 contract, keeps the plugin out of process, treats its output as untrusted and
 applies the route's failure mode when it fails. It does not vouch for its
@@ -483,7 +486,15 @@ licence, its maintenance or its quality:
   `spec.detectors: {source: admitted}` in its `SecurityProfile`. The guard
   then sends a bring-your-own detector no traffic, the ids only it checks take
   the failure mode, and `cigua coverage` and `cigua plugin verify --profile`
-  say "refused: not admitted". A recorded choice does not lift that.
+  say "refused: not admitted". A recorded choice does not lift that. The
+  console and the compliance evidence do not read the field yet
+  ([known gaps](../known-gaps.md)).
+- Admission goes by name and by what the plugin reports. The guard and
+  `cigua coverage` look up the name on the plugins-file entry, `cigua plugin
+  verify` the name your plugin gives in Describe, and the version is your
+  plugin's own report. A plugin that reports a reference plugin's name and
+  version is admitted as that plugin; the image digest you deploy is what
+  ties a plugin to Cigua's build.
 
 To try a model of your own in ml-detectors, Prompt Guard 2 for example, set
 the model variable. You need your own Hugging Face account, the model's
@@ -498,8 +509,14 @@ CIGUA_MODEL_PI=meta-llama/Llama-Prompt-Guard-2-86M \
 
 The plugin then reports `0.4.0+byo.<8 hex>` (or `0.3.0+byo...`), so no
 scorecard Cigua measured on its default models counts for it, and its
-Describe says what you swapped. After the first run the model is cached:
-drop `CIGUA_ML_ALLOW_DOWNLOAD` and the token.
+Describe says what you swapped. The same holds for a Hugging Face id in
+`CIGUA_MODEL_PI3`: the third ensemble member is Cigua's own model only as a
+local directory (any local directory is taken at its word, since Cigua
+records no digest of its model). Without `CIGUA_ML_ALLOW_DOWNLOAD=1` the
+plugin sets `HF_HUB_OFFLINE=1` for such a model, even when your environment
+sets `HF_HUB_OFFLINE=0`, so it loads from the cache or a local directory
+only. After the first run the model is cached: drop
+`CIGUA_ML_ALLOW_DOWNLOAD` and the token.
 
 To wrap a tool the index rejects, write a plugin like this one around it and
 install the tool in your own environment. A sketch for LLM Guard's prompt
