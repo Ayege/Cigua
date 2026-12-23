@@ -66,6 +66,7 @@ Generated from the `cigua` binary (`cigua help` and `cigua <command> -h`, built 
 | [`cigua scan`](#cigua-scan) | scan paths: MCP configs, Agent Skills, AGENTS.md, prompts, model files |
 | [`cigua sign`](#cigua-sign) | sign a model file or directory (OpenSSF model-signing layout, DSSE) |
 | [`cigua skill evaluate`](#cigua-skill-evaluate) | scan an Agent Skill and record trusted/revoked by content digest |
+| [`cigua skill judge-estimate`](#cigua-skill-judge-estimate) | the most that rating the skills under PATH with the LLM judge could cost, from file sizes alone (no key, no request) |
 | [`cigua skill list`](#cigua-skill-list) | list skill trust decisions |
 | [`cigua skill revoke`](#cigua-skill-revoke) | revoke trust in a skill digest |
 | [`cigua suppressions add`](#cigua-suppressions-add) | hide matching records from alerts for a while (approver key): cigua suppressions add --reason ... --ttl 24h 'agent:spiffe://acme/test' |
@@ -443,6 +444,17 @@ scan for CI: table + SARIF + GitHub step summary, exit 1 on gate failure
 | `-config DIR` |  | DIR of SecurityProfile/AgentPolicy/GatewayPolicy YAML (deterministic controls) |
 | `-exceptions FILE` |  | exceptions FILE (YAML): findings accepted by id and path, each with a reason, an owner and an expiry date |
 | `-inputs-from REF` |  | git REF: read the baseline, exceptions, profile, plugins file and policy inside the repository as of REF, not from the working tree, so that the change under review cannot loosen its own gate; no findings are subtracted (implied by --new-since) |
+| `-judge claude` |  | rate each skill with a Claude model after the rules (claude); sends the skill's text files to the Anthropic API, so it is off unless you ask; needs --judge-budget-usd and ANTHROPIC\_API\_KEY or ANTHROPIC\_AUTH\_TOKEN |
+| `-judge-budget-usd USD` |  | spending cap USD for the judge (required with --judge): a request whose worst case could pass it is not sent, and a reply that costs more than its reservation stops the judge; the total can pass the cap only by the cost beyond their reservations of the requests already in flight |
+| `-judge-effort LEVEL` | `"medium"` | judge effort LEVEL: low, medium, high, xhigh or max |
+| `-judge-ledger FILE` |  | spending ledger FILE, shared by every scan that names it so that they stay under one cap (default: this scan alone) |
+| `-judge-max-input-tokens N` | `100000` | size limit N of one skill's request in estimated input tokens; files that do not fit are named to the judge and the skill counts as judged in part |
+| `-judge-max-tokens N` | `8192` | max\_tokens N of a reply (thinking and the answer) |
+| `-judge-model ID` | `"claude-haiku-5-5"` | judge model ID (a model other than the default needs --judge-prices) |
+| `-judge-prices FILE` |  | price table FILE (JSON: model, source, date, dollars per million tokens) in place of the built-in Haiku 5.5 list prices |
+| `-judge-report FILE` |  | write what the judge did for each skill, with the ledger, as JSON to FILE |
+| `-judge-url URL` | `https://api.anthropic.com; https only, except a host on this machine` | API base URL |
+| `-judge-workers N` | `4` | skills rated at once N |
 | `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
 | `-new-since REF` |  | git REF: fail only on findings that the tree at REF did not have; the baseline, exceptions, profile, plugins file and policy inside the repository are read as of REF |
 | `-ocsf FILE` |  | also write OCSF JSON lines to FILE |
@@ -763,6 +775,8 @@ Usage: <code>cigua plugin verify --endpoint host:port &#91;--kind detector&#124;
 | `-identity IDS` |  | IDS the plugin must present over TLS: SPIFFE ids (trailing \* allowed) or DNS names, comma-separated |
 | `-kind KIND` | `"detector"` | plugin KIND: detector \| extractor |
 | `-plaintext` |  | allow plaintext to a plugin that is not on loopback or a Unix socket (development only) |
+| `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE that says whether Cigua admits the plugin |
+| `-profile FILE` |  | SecurityProfile YAML FILE: with spec.detectors.source: admitted, a plugin Cigua does not admit is refused (exit 1) |
 | `-tls` |  | mTLS to the plugin (needs --identity and the --tls-\* files) |
 | `-tls-bundle FILE` |  | trust bundle FILE that signs the plugin's certificate |
 | `-tls-cert FILE` |  | this client's certificate FILE for mTLS to the plugin (X.509-SVID or cert-manager tls.crt) |
@@ -901,6 +915,17 @@ scan paths: MCP configs, Agent Skills, AGENTS.md, prompts, model files
 | `-exceptions FILE` |  | exceptions FILE (YAML): findings accepted by id and path, each with a reason, an owner and an expiry date |
 | `-format FORMAT` | `"table"` | output FORMAT: table\|json\|ocsf\|sarif |
 | `-inputs-from REF` |  | git REF: read the baseline, exceptions, profile, plugins file and policy inside the repository as of REF, not from the working tree, so that the change under review cannot loosen its own gate; no findings are subtracted (implied by --new-since) |
+| `-judge claude` |  | rate each skill with a Claude model after the rules (claude); sends the skill's text files to the Anthropic API, so it is off unless you ask; needs --judge-budget-usd and ANTHROPIC\_API\_KEY or ANTHROPIC\_AUTH\_TOKEN |
+| `-judge-budget-usd USD` |  | spending cap USD for the judge (required with --judge): a request whose worst case could pass it is not sent, and a reply that costs more than its reservation stops the judge; the total can pass the cap only by the cost beyond their reservations of the requests already in flight |
+| `-judge-effort LEVEL` | `"medium"` | judge effort LEVEL: low, medium, high, xhigh or max |
+| `-judge-ledger FILE` |  | spending ledger FILE, shared by every scan that names it so that they stay under one cap (default: this scan alone) |
+| `-judge-max-input-tokens N` | `100000` | size limit N of one skill's request in estimated input tokens; files that do not fit are named to the judge and the skill counts as judged in part |
+| `-judge-max-tokens N` | `8192` | max\_tokens N of a reply (thinking and the answer) |
+| `-judge-model ID` | `"claude-haiku-5-5"` | judge model ID (a model other than the default needs --judge-prices) |
+| `-judge-prices FILE` |  | price table FILE (JSON: model, source, date, dollars per million tokens) in place of the built-in Haiku 5.5 list prices |
+| `-judge-report FILE` |  | write what the judge did for each skill, with the ledger, as JSON to FILE |
+| `-judge-url URL` | `https://api.anthropic.com; https only, except a host on this machine` | API base URL |
+| `-judge-workers N` | `4` | skills rated at once N |
 | `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
 | `-new-since REF` |  | git REF: fail only on findings that the tree at REF did not have; the baseline, exceptions, profile, plugins file and policy inside the repository are read as of REF |
 | `-no-fail` |  | always exit 0 (report only) |
@@ -931,12 +956,38 @@ Usage: `cigua skill evaluate SKILL_DIR`
 | Flag | Default | Description |
 |---|---|---|
 | `-allow-unsigned-policy` |  | load a --policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027) |
+| `-judge claude` |  | rate each skill with a Claude model after the rules (claude); sends the skill's text files to the Anthropic API, so it is off unless you ask; needs --judge-budget-usd and ANTHROPIC\_API\_KEY or ANTHROPIC\_AUTH\_TOKEN |
+| `-judge-budget-usd USD` |  | spending cap USD for the judge (required with --judge): a request whose worst case could pass it is not sent, and a reply that costs more than its reservation stops the judge; the total can pass the cap only by the cost beyond their reservations of the requests already in flight |
+| `-judge-effort LEVEL` | `"medium"` | judge effort LEVEL: low, medium, high, xhigh or max |
+| `-judge-ledger FILE` |  | spending ledger FILE, shared by every scan that names it so that they stay under one cap (default: this scan alone) |
+| `-judge-max-input-tokens N` | `100000` | size limit N of one skill's request in estimated input tokens; files that do not fit are named to the judge and the skill counts as judged in part |
+| `-judge-max-tokens N` | `8192` | max\_tokens N of a reply (thinking and the answer) |
+| `-judge-model ID` | `"claude-haiku-5-5"` | judge model ID (a model other than the default needs --judge-prices) |
+| `-judge-prices FILE` |  | price table FILE (JSON: model, source, date, dollars per million tokens) in place of the built-in Haiku 5.5 list prices |
+| `-judge-report FILE` |  | write what the judge did for each skill, with the ledger, as JSON to FILE |
+| `-judge-url URL` | `https://api.anthropic.com; https only, except a host on this machine` | API base URL |
+| `-judge-workers N` | `4` | skills rated at once N |
 | `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
 | `-plugins FILE` |  | plugins FILE (default: .cigua/plugins.yaml or built-in scanners) |
 | `-policy-dir DIR` |  | extra Rego directory DIR, e.g. custom rules, signed with cigua policy sign (repeatable) |
 | `-policy-key FILE` |  | public key PEM FILE trusted to sign --policy-dir bundles (repeatable) |
 | `-profile FILE` |  | SecurityProfile YAML FILE (default: built-in default profile) |
 | `-store FILE` | `.cigua/trust.json` | trust store FILE |
+
+## cigua skill judge-estimate
+
+the most that rating the skills under PATH with the LLM judge could cost, from file sizes alone (no key, no request)
+
+Usage: `cigua skill judge-estimate [flags] PATH...`
+
+| Flag | Default | Description |
+|---|---|---|
+| `-format FORMAT` | `"table"` | output FORMAT: table or json |
+| `-judge-effort LEVEL` | `"medium"` | judge effort LEVEL (recorded in the estimate; it does not change the size) |
+| `-judge-max-input-tokens N` | `100000` | size limit N of one skill's request in estimated input tokens |
+| `-judge-max-tokens N` | `8192` | max\_tokens N of a reply |
+| `-judge-model ID` | `"claude-haiku-5-5"` | judge model ID |
+| `-judge-prices FILE` |  | price table FILE (JSON) in place of the built-in Haiku 5.5 list prices |
 
 ## cigua skill list
 

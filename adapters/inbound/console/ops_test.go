@@ -98,7 +98,7 @@ func TestBuildAttention(t *testing.T) {
 	}
 	joined := strings.Join(text, "\n")
 	for _, want := range []string{"bad:1 tool call waits", "bad:1 agent is quarantined", "bad:1 agent has no policy",
-		"bad:Red-team gate failed", "bad:1 critical or high posture check fails", "warn:1 alert is firing",
+		"bad:Red-team gate failed", "bad:1 critical or high posture check fails", "warn:1 alert rule is firing",
 		"warn:1 AI system's approval has expired", "info:1 mute hides"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("missing %q in\n%s", want, joined)

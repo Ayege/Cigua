@@ -26,10 +26,11 @@ make build
 ./bin/cigua version
 ```
 
-You should see:
+You should see the version, and the commit that the binary was built from
+(a binary built outside a git checkout prints the version alone):
 
 ```text
-cigua 0.0.0-dev
+cigua 0.0.0-dev (commit 0123456789abcdef0123456789abcdef01234567)
 ```
 
 `make build` writes `cigua` and its built-in scanners to `bin/`. The Go
@@ -93,7 +94,7 @@ The brackets map each detection to public frameworks:
   Definition and Instructions)
 
 Use these ids when you report a finding to your security team or map it to
-a control. Run `./bin/cigua catalog` without `grep` to list all 70 ids.
+a control. Run `./bin/cigua catalog` without `grep` to list all 74 ids.
 
 ## 4. Understand the gate
 
@@ -180,7 +181,7 @@ things. `cigua coverage` lists every detection id and says how it is covered:
 The last lines summarize the result:
 
 ```text
-2 deterministic, 10 covered, 9 below target, 23 not covered. Nothing is shown as protected without evidence (ADR-0018).
+2 deterministic, 10 covered, 9 below target, 26 not covered. Nothing is shown as protected without evidence (ADR-0018).
 ```
 
 With no configuration, many ids are `not-covered`. Most of them are runtime
@@ -192,13 +193,13 @@ difference:
 ./bin/cigua coverage --config examples/guard/config --plugins examples/guard/plugins.yaml
 ```
 
-![Terminal output of cigua coverage with the example guard configuration: one row per detection id with status deterministic, covered, below-target or not-covered, and a summary of 6 deterministic, 10 covered, 6 below target, 14 not covered](../assets/guides/01-coverage.png)
+![Terminal output of cigua coverage with the example guard configuration: one row per detection id with status deterministic, covered, below-target or not-covered, and a summary of 6 deterministic, 10 covered, 6 below target, 17 not covered](../assets/guides/01-coverage.png)
 
 Nothing runs the two plugins of that file here, so their ids read as
 configured only:
 
 ```text
-6 deterministic, 10 covered, 6 below target, 14 not covered. Nothing is shown as protected without evidence (ADR-0018).
+6 deterministic, 10 covered, 6 below target, 17 not covered. Nothing is shown as protected without evidence (ADR-0018).
 8 more are configured only: a plugin that is not known to answer is no coverage (pass --probe to ask the Detector plugins).
 ```
 

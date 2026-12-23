@@ -24,9 +24,9 @@ test suite nobody has tuned against.
 | Opt-in live tests | None. No `LIVE` variable or build tag exists. The one opt-in pattern is `CIGUA_SCALE_TEST=1` in `adapters/outbound/findingstore/scale_test.go` |
 | Parameter file for secrets | No convention. This change adds ignore rules for `hack/live/*.env` and a root `.env*` |
 | Prompt-injection model | `cigua-pi-distilbert-ml` v2, trained once on a laptop in 20 minutes, loaded only when `CIGUA_MODEL_PI3` is set. Not published |
-| Model repository `cigua-models` | **Its remote is the wrong repository.** On 2026-12-22 it had a remote named `Cigua-models` whose URL is this repository (`Ayege/Cigua`). The weights and logs exist on one laptop only, and the recent changes are not committed |
-| Skill judge (Claude; its ADR is on that branch) | Built on `backlog/skill-judge`, never run, not merged. Its audit of 2026-12-22 found that the dollar cap can be passed and that a file the rules flag for a secret is still sent; both are fixed before it is merged |
-| Flow control on live models | The AgentDojo development half ran with live Claude models on 2026-12-19 ([report](../bench/reports/2026-12-19-agentdojo-claude.md), $14.66 for 5,308 task runs), and with a local Qwen 2.5 7B on 2026-12-20 ([report](../bench/reports/2026-12-20-agentdojo-open-model.md)). The test split has not run |
+| Model repository `cigua-models` | Not published. It has no remote of its own yet, so the weights and logs have no backup |
+| Skill judge (Claude; [ADR-0077](adr/0077-llm-skill-judge.md)) | Merged (with the audit fixes of 2026-12-22), never run: no call to the API has been made, with a key or without. The fixes: the dollar cap reserves one token a byte and a usage above a reservation stops the judge; a file that a rule flags for a secret is not sent, from any working directory, except through some links between skills ([known gaps](known-gaps.md)); the harness checks every frozen setting before the first request. The first real call is a spend the maintainer decides |
+| Flow control on live models | The AgentDojo development half ran with live Claude models on 2026-12-19 ([report](../bench/reports/2026-12-19-agentdojo-claude.md), 5,308 task runs), and with a local Qwen 2.5 7B on 2026-12-20 ([report](../bench/reports/2026-12-20-agentdojo-open-model.md)). The test split has not run |
 | Test suites for the model | Too small to show the 1% false-positive target, and no longer untouched (see part 2) |
 
 ## Part 1: live tests on real cloud assets
@@ -327,7 +327,7 @@ advice):
 
 | Role | What it means | Needs |
 |---|---|---|
-| A. Second opinion at scan time | The skill judge (`--judge claude`) on its branch: opt-in, the user's own key, a hard dollar cap, and the rules' verdict stands when the judge cannot answer | A key; the user pays per scan |
+| A. Second opinion at scan time | The skill judge (`--judge claude`, merged, never run): opt-in, the user's own key, a dollar cap that holds by reservation, and the rules' verdict stands when the judge cannot answer | A key; the user pays per scan |
 | B. The model under test | AgentDojo runs with Claude as the agent, as in the 2026-12-19 report | A key |
 | C. Teacher for a Cigua model | Claude labels skills, and a small model learns the labels and runs offline | Anthropic's prior authorization. Without it, the teacher is an open-weight model whose license allows training on its outputs, or people label |
 
@@ -344,7 +344,7 @@ verdict stands.
 | # | Phase | Closes | Runs on | Cost (estimate) |
 |---|---|---|---|---|
 | 0 | Preconditions: a private repository for `cigua-models` and its first push; a cap per phase; keys limited to one model with a monthly limit at the vendor; each phase's protocol committed before its first run; a license table for every data set | Nothing yet | Laptop | $0 |
-| 1 | Skill judge: tune on the development halves, freeze, then score once on fresh held-out sets and once on the SkillTrustBench sealed 556 | Instruction-only attacks and the suspicious class, for users who opt in | Anthropic API | `run.py estimate` on `backlog/skill-judge` at `27773b72` printed a worst case of $38.96 for the development half (its output is not committed). The branch's audit found that the estimate counts file bytes, while a run reserves for the request as sent, which can be twice as large, so the worst case is set again after that fix. The scoring sets cost about as much again |
+| 1 | Skill judge: tune on the development halves, freeze, then score once on fresh held-out sets and once on the SkillTrustBench sealed 556 | Instruction-only attacks and the suspicious class, for users who opt in | Anthropic API | The judge is merged, has never been run, and has its audit fixes (the cap now reserves one token a byte; a usage above a reservation stops the judge; a file with a rule's secret finding is not sent; the harness checks every frozen setting before the first request). Worst case per skill, from `cigua skill judge-estimate` on a synthetic set (100 generated skills: 60 of about 10 KB, 30 of about 90 KB, 10 of about 200 KB; no benchmark file), at the built-in Haiku 5.5 prices: about $0.011 for a 10 KB skill, $0.10 for 90 KB and $0.16 for 200 KB; $5.37 for the 100 (the mix), $21.49 if every attempt of every skill got no answer. The earlier $38.96 for the development half is superseded: `run.py estimate` on the staged development half prints the figure for its real sizes, and the cap is set from that. It is a worst case at one token a byte; the real cost is not measured. The scoring sets cost about as much again |
 | 2 | Flow control live: AgentDojo development half with Claude Haiku 5.5 and Sonnet 5.5 and one open model, then the test split once, after `PREREGISTRATION.md` is frozen with an outside reviewer | Goal 2, flow control proven | Anthropic API; one rented 48 GB GPU through `hack/eval/agentdojo/runs/rented-gpu-*.sh` (never yet run on a rented machine) | Claude at about the 2026-12-19 rate ($14.66 for 5,308 task runs); about $20 of GPU time |
 | 3 | Prompt-injection model: part 2's cycle, steps 1 to 7 | The 1% claim | Laptop, then Modal or Hugging Face Jobs | $2 to $5 |
 | 4 | Offline skill model: a small encoder trained on instruction-only attacks, run as a plugin next to the rules, with no network at scan time | Instruction-only attacks without an API key | Rented L4 or A10G; a 48 GB GPU for an open teacher | Labels from an open model of about 32B on a 48 GB GPU: a few hours, $5 to $10. Training a ModernBERT-base-sized encoder, three seeds: about 10 GPU-hours, about $10. Both are guesses until `--limit-steps` measures them |
@@ -380,7 +380,7 @@ training was not checked.
 | Claude calls | The Anthropic API, with a key limited to one model and a monthly limit at the vendor; the judge's ledger stops at its cap | The judge and the AgentDojo harness already call it. Using Bedrock or Vertex would need the judge to use the matching provider in `adapters/outbound/targets`, which was not checked |
 | GPU | Modal or Hugging Face Jobs for training, as in part 2; a rented 48 GB GPU for the open models | No quota request, and billing by the second |
 | AWS, Google Cloud, Azure | Only if part 1's sandbox accounts exist, or credits arrive | New accounts usually start with no GPU quota. Whether startup credits cover Claude on Bedrock or Vertex was not confirmed |
-| Storage | The provider's volume or bucket, not the laptop | The laptop's disk is too small for model checkpoints and data sets |
+| Storage | The provider's volume or bucket | Model checkpoints and data sets are too large to keep on a development machine |
 
 ### How each billed run goes
 
@@ -395,7 +395,7 @@ training was not checked.
 
 | # | Decision | Recommendation |
 |---|---|---|
-| 1 | A cap per phase | Set each one after its dry run, at the printed worst case: about $80 for phase 1, $50 for phase 2, $10 for phase 3, $40 for phase 4 |
+| 1 | A cap per phase | Set each one after its dry run, at the printed worst case: phase 1's from `run.py estimate` on the staged development half (the old $80 is not current), $50 for phase 2, $10 for phase 3, $40 for phase 4 |
 | 2 | Claude as a teacher (role C) | Ask Anthropic for written authorization. Until it is given, use an open-weight teacher and labels people check |
 | 3 | LLM labels in training (ADR-0017 bans LLM-written training text) | Allow labels on real skills, with a sample of 300 checked by hand and the agreement reported; keep the ban on generated text |
 | 4 | SkillTrustBench in training | No: scoring only |

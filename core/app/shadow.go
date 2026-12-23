@@ -29,7 +29,8 @@ func (uc *InspectContent) shadow(ctx context.Context, p domain.Profile, c domain
 		return
 	}
 	c.Attributes = withProfileAttributes(p, c.Attributes)
-	refs := slices.DeleteFunc(detectorsFor(uc.Detectors.Detectors(), p, c, true, nil), func(r ports.DetectorRef) bool {
+	admitted, _ := admittedRefs(p, uc.Detectors.Detectors()) // a refused shadow gets no traffic either
+	refs := slices.DeleteFunc(detectorsFor(admitted, p, c, true, nil), func(r ports.DetectorRef) bool {
 		return r.ShadowPercent > 0 && r.ShadowPercent < 100 && uc.roll() >= r.ShadowPercent
 	})
 	if len(refs) == 0 {

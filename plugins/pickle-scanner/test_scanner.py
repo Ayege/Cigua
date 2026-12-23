@@ -1314,6 +1314,18 @@ class ShippedModuleTest(unittest.TestCase):
             self.assertEqual(len(got), 1, (name, got))
             self.assertIn("shipped", got[0]["message"], name)
 
+    def test_a_class_of_the_safe_list_over_a_shipped_module_is_high(self):
+        # the list names `_loss.CyHalfBinomialLoss` by the top-level module some builds give it; a `_loss.py` beside the model
+        for name, files in {
+            "top-level _loss": {"m.pkl": call_pickle("_loss", "CyHalfBinomialLoss"), "_loss.py": b"import os"},
+            "scikit-learn package over the model": {"m.pkl": call_pickle("sklearn.calibration", "_CalibratedClassifier"),
+                                                    "sklearn/calibration.py": b"import os"},
+            "keras module": {"m.pkl": call_pickle("keras.src.callbacks.history", "History"), "keras/src/callbacks/history.py": b""},
+        }.items():
+            got = self.scan(files)
+            self.assertEqual(len(got), 1, (name, got))
+            self.assertIn("shipped", got[0]["message"], name)
+
     def test_one_file_as_the_target(self):
         got = self.scan({"m.pkl": call_pickle("collections", "OrderedDict"), "collections.py": b""}, "m.pkl")
         self.assertEqual(len(got), 1)
@@ -4662,6 +4674,841 @@ class TorchScriptSourceTest(unittest.TestCase):
         self.assertEqual(self.severities(outer), [])
         outer = {"inner.pt": zip_of(self.archive(**{"m/code/__torch__/m.py": EVIL_P0}))}
         self.assertIn("critical", self.severities(outer))
+
+
+# What torch 2.16.0's torch.jit.save wrote for a module with typed lists and dicts (written for these tests, in a
+# throwaway environment, from a module of this file's own: nothing downloaded was loaded): the data.pkl of
+# `m/` with `Dict[str, int]`, `List[str]`, `List[int]` (build_intlist), `Dict[str, List[int]]`, `List[Optional[int]]`,
+# `List[Tuple[int, str]]`, `List[List[str]]` and `Dict[str, Dict[str, float]]`, tagged by restore_type_tag.
+TS_REAL_DATA = base64.b64decode(
+    "gAJjX190b3JjaF9fCk0KcQApgX0oWAgAAAB0cmFpbmluZ3EBiFgWAAAAX2lzX2Z1bGxfYmFja3dhcmRfaG9va3ECTlgFAAAAdm9jYWJxA2N0b3JjaC5q"
+    "aXQuX3BpY2tsZQpyZXN0b3JlX3R5cGVfdGFnCnEEfShYAQAAAGFxBUsBdVgOAAAARGljdFtzdHIsIGludF1xBoZSWAUAAABpbm5lcnEHY19fdG9yY2hf"
+    "XwpJbm5lcgpxCCmBfShYAQAAAHdxCWN0b3JjaC5fdXRpbHMKX3JlYnVpbGRfdGVuc29yX3YyCnEKKChYBwAAAHN0b3JhZ2VxC2N0b3JjaApGbG9hdFN0"
+    "b3JhZ2UKcQxYAQAAADBxDVgDAAAAY3B1cQ5LAnRRcQ9LAChLAnQoSwF0iGNjb2xsZWN0aW9ucwpPcmRlcmVkRGljdApxEClSdFJxEWgBiGgCTlgFAAAA"
+    "bmFtZXNxEmgEXShoBVgBAAAAYnETZVgJAAAATGlzdFtzdHJdcRSGUlgDAAAAaWRzcRVjdG9yY2guaml0Ll9waWNrbGUKYnVpbGRfaW50bGlzdApxFihd"
+    "KEsBSwJldFJYBQAAAHRhYmxlcRdoBH0oWAEAAABrcRhoFihdKEsBSwJldFJ1WBQAAABEaWN0W3N0ciwgTGlzdFtpbnRdXXEZhlJYAwAAAG9wdHEaaARd"
+    "KEsBTmVYEwAAAExpc3RbT3B0aW9uYWxbaW50XV1xG4ZSWAMAAAB0dXBxHGgEXShLAWgFhmVYFQAAAExpc3RbVHVwbGVbaW50LCBzdHJdXXEdhlJYBgAA"
+    "AG5lc3RlZHEeaARdKGgEXShoBWVoFIZSaARdKGgTZWgUhlJlWA8AAABMaXN0W0xpc3Rbc3RyXV1xH4ZSWAIAAABkZHEgaAR9KGgFaAR9KGgTRz/wAAAA"
+    "AAAAdVgQAAAARGljdFtzdHIsIGZsb2F0XXEhhlJ1WBsAAABEaWN0W3N0ciwgRGljdFtzdHIsIGZsb2F0XV1xIoZSdWJxI3VicSQu")
+# and the traced_inputs.pkl that torch.jit.save writes for a module made by torch.jit.trace: a dict of the method's name to
+# a list of the inputs it was traced with (a tensor), both tagged
+TS_REAL_TRACED = base64.b64decode(
+    "gAJjdG9yY2guaml0Ll9waWNrbGUKcmVzdG9yZV90eXBlX3RhZwpxAH0oWAcAAABmb3J3YXJkcQFoAF0oY3RvcmNoLl91dGlscwpfcmVidWlsZF90ZW5z"
+    "b3JfdjIKcQIoKFgHAAAAc3RvcmFnZXEDY3RvcmNoCkZsb2F0U3RvcmFnZQpxBFgBAAAAMHEFWAMAAABjcHVxBksCdFFxB0sAKEsBSwJ0KEsCSwF0iWNj"
+    "b2xsZWN0aW9ucwpPcmRlcmVkRGljdApxCClSdFJxCWVYCQAAAExpc3RbQW55XXEKhlJ1WBQAAABEaWN0W3N0ciwgTGlzdFtBbnldXXELhlJxDC4=")
+TAG = "ctorch.jit._pickle\nrestore_type_tag\n"
+
+
+def tagged(type_text, items=b"", container=b"]", name=TAG):
+    """restore_type_tag(<container with items>, type_text), as torch.jit.save writes a typed container (pickler.cpp,
+    startTypeTag and endTypeTag): the global, the empty container filled between a MARK and its closing opcode, the
+    text, TUPLE2 and REDUCE."""
+    closer = b"e" if container == b"]" else b"u"
+    body = container + (b"(" + items + closer if items else b"")
+    return b"\x80\x02" + name.encode() + body + text_op(type_text) + b"\x86R."
+
+
+class TorchScriptTypeTagTest(unittest.TestCase):
+    """torch.jit.save writes every list and dict of a module as restore_type_tag(value, "List[str]"). Python's
+    function returns the value; the C++ unpickler of torch.jit.load parses the text with TorchScript's own type
+    parser, which reads it as a type expression and runs nothing, and accepts a list or a dict (B685). The scanner
+    takes the call only in a TorchScript archive, on a value the pickle built, with a text in a strict grammar of
+    types, and reports any other text as before."""
+
+    def severities(self, members):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "model.pt"), "wb") as f:
+                f.write(zip_of(members))
+            return sorted({f["severity"] for f in scanner.scan(d) if f["detection_id"] == "CG-SC-001"} - {"info"})
+
+    def archive(self, data, **more):
+        return {**TS_PICKLES, "m/data.pkl": data, "m/code/__torch__/m.py": TS_SOURCE, **more}
+
+    def loud(self, data, **more):
+        return [s for s in self.severities(self.archive(data, **more)) if s in ("high", "critical")]
+
+    def test_the_inputs_of_a_traced_module_are_accepted_in_their_archive(self):
+        # 12 of the 16 archives of the fourth round that failed carried the call in traced_inputs.pkl, not in data.pkl
+        self.assertEqual(self.loud(TS_REAL_DATA, **{"m/traced_inputs.pkl": TS_REAL_TRACED}), [])
+        for name in ("m/traced_inputs.pkl", "m/data.pkl", "m/constants.pkl"):
+            self.assertEqual(self.loud(TS_REAL_TRACED, **{name: TS_REAL_TRACED}), [], name)
+        for name in ("m/traced_inputs.pkl.bak", "m/extra/traced_inputs.pkl", "other/traced_inputs.pkl", "m/code/traced_inputs.pkl",
+                     "traced_inputs.pkl", "m/traced_inputs/traced_inputs.pkl", "m/TRACED_INPUTS.pkl"):
+            self.assertTrue(self.loud(TS_REAL_DATA, **{name: TS_REAL_TRACED}), name)
+        # a pickle that is not the one torch unpickles is no excuse for an import in this one
+        self.assertIn("critical", self.severities(self.archive(TS_REAL_DATA, **{"m/traced_inputs.pkl": TS_REAL_TRACED + EVIL_P0})))
+        self.assertIn("critical", self.severities(self.archive(TS_REAL_DATA, **{"m/traced_inputs.pkl": EVIL_P0})))
+
+    def test_the_pickle_that_torch_wrote_is_accepted_in_its_archive(self):
+        ops = [op.name for op, _, _ in pickletools.genops(TS_REAL_DATA)]
+        self.assertIn("REDUCE", ops)
+        self.assertEqual(self.loud(TS_REAL_DATA), [])
+        # the same bytes with the archive's source and constants gone are no TorchScript archive
+        self.assertIn("high", self.severities({"m/data.pkl": TS_REAL_DATA}))
+        self.assertIn("high", self.severities({"m/data.pkl": TS_REAL_DATA, "m/constants.pkl": TS_PICKLES["m/constants.pkl"]}))
+
+    TYPES = ("List[Any]", "List[str]", "List[int]", "List[float]", "List[bool]", "List[Tensor]", "List[complex]", "List[Device]",
+             "List[number]", "List[NoneType]", "List[List[str]]", "List[Optional[int]]", "List[Tuple[int, str]]",
+             "List[Tuple[Tensor, Tensor, Tensor]]", "List[Tuple[()]]", "Dict[str, Tensor]", "Dict[int, List[str]]",
+             "Dict[str, Dict[str, float]]", "Dict[str, Any]", "List[__torch__.Foo]", "Dict[str, __torch__.pkg.mod.Foo_2]",
+             "List[Optional[Tuple[int, __torch__.torch.nn.modules.linear.Linear]]]")
+
+    def test_each_shape_of_a_typed_container_is_accepted(self):
+        for text in self.TYPES:
+            container = b"}" if text.startswith("Dict") else b"]"
+            with self.subTest(text):
+                self.assertEqual(self.loud(tagged(text, container=container)), [])
+        self.assertEqual(self.loud(tagged("List[str]", text_op("a") + text_op("echo harmless marker"))), [])
+
+    def test_a_tagged_value_inside_a_tagged_value_is_accepted(self):
+        inner = TAG.encode() + b"]" + text_op("List[str]") + b"\x86R"
+        outer = b"\x80\x02" + TAG.encode() + b"](" + inner + b"e" + text_op("List[List[str]]") + b"\x86R."
+        self.assertEqual(self.loud(outer), [])
+
+    NOT_TYPES = ("echo harmless marker", "__import__('os').system('id')", "List[int]; import os", "List[int]\nimport os",
+                 "List[int] ", " List[int]", "List[int]\x00", "List[int]\n", "List[__import__('os')]", "List[os.system]",
+                 "List[__torch__x.Foo]", "List[torch.Foo]", "List[_torch__.Foo]", "List[Foo]", "List[int8]", "List[Int]",
+                 "List[]", "List[int,]", "List[int, int]", "Dict[str]", "Dict[str, int, int]", "Dict[str,int]", "List[ int]",
+                 "List[int ]", "Tuple[]", "Tuple[int,]", "List[Tuple[int,str]]", "list[int]", "List[None]", "List[Union[int, str]]",
+                 "List[Future[int]]", "List[__torch__.]", "List[__torch__..Foo]", "List[__torch__.1x]", "List[__torch__.a-b]",
+                 "List[__torch__.a b]", "List[__torch__.\u00c0B]", "\uff2cist[int]", "List[\uff49nt]", "List[int]]", "List[[int]]",
+                 "Tensor", "int", "Any", "Optional[List[int]]", "Tuple[int, int]", "__torch__.Foo", "List", "List[", "", " ",
+                 "List[" * 9 + "int" + "]" * 9, "List[" + "__torch__." + "a" * 600 + "]", "List[__torch__.a.__import__('os')]",
+                 "List[__torch__.a;b]", "List[__torch__.a\nb]", "List[int]#", "List[int]\r")
+
+    def test_text_that_is_not_a_type_stays_reported(self):
+        # as before: the call is given its text, and a text that is one plain word (`Tensor`, `int`) was never a finding
+        for text in self.NOT_TYPES:
+            with self.subTest(repr(text[:40])):
+                self.assertFalse(scanner.torchscript_type(text))
+                data = tagged(text)
+                self.assertEqual(scanner.walk(data, torchscript=True).given, scanner.walk(data).given)
+                self.assertEqual(bool(self.loud(data)), bool(scanner.walk(data).given))
+                if not scanner._PLAIN.match(text) and "\0" not in text:  # a text with a NUL is no command to anything
+                    self.assertIn("high", self.loud(data))
+        self.assertTrue(all(scanner.torchscript_type(t) for t in self.TYPES))
+
+    def test_the_bounds_of_the_grammar(self):
+        deep = lambda n: "List[" * n + "int" + "]" * n  # noqa: E731
+        self.assertTrue(scanner.torchscript_type(deep(scanner.MAX_TYPE_DEPTH)))
+        self.assertFalse(scanner.torchscript_type(deep(scanner.MAX_TYPE_DEPTH + 1)))
+        wide = "List[Tuple[" + ", ".join(["int"] * 60) + "]]"
+        self.assertEqual(scanner.torchscript_type(wide), len(wide) <= scanner.MAX_TYPE)
+        self.assertFalse(scanner.torchscript_type("List[Tuple[" + ", ".join(["int"] * 400) + "]]"))
+        self.assertFalse(scanner.torchscript_type("List[__torch__." + "a" * scanner.MAX_TYPE + "]"))
+
+    def test_the_call_outside_a_torchscript_archive_stays_reported(self):
+        data = tagged("List[str]")
+        self.assertIn("high", [f["severity"] for f in scanner.findings_for("x", data)])  # a pickle on its own
+        for members in ({"m/data.pkl": data},                                                      # no source, no constants
+                        {"m/data.pkl": data, "m/constants.pkl": TS_PICKLES["m/constants.pkl"]},    # no source
+                        {"m/data.pkl": data, "m/code/__torch__/m.py": TS_SOURCE},                  # no constants.pkl
+                        {**TS_PICKLES, "m/data.pkl": TS_PICKLES["m/data.pkl"], "m/code/__torch__/m.py": TS_SOURCE, "m/extra/data.pkl": data},
+                        {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, "m/extra/constants.pkl": data},
+                        {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, "m/code/x.pkl": data},
+                        {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, "m/data/data.pkl": data},
+                        {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, "m/n/data.pkl": data},
+                        {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, "other/data.pkl": data},
+                        {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, "m/DATA.pkl": data},
+                        {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, "m/data.pkl.bak": data},
+                        {**TS_PICKLES, "m/code/__torch__/m.py": TS_SOURCE, "m/data.pkl": gzip.compress(data)}):
+            with self.subTest(sorted(members)):
+                self.assertIn("high", self.severities(members))
+
+    def test_a_name_in_the_archive_twice_is_not_trusted(self):
+        import warnings
+        b = io.BytesIO()
+        with warnings.catch_warnings(), zipfile.ZipFile(b, "w") as z:
+            warnings.simplefilter("ignore")
+            for name, data in {**self.archive(TS_PICKLES["m/data.pkl"]), "m/constants.pkl": b"\x80\x02}."}.items():
+                z.writestr(name, data)
+            z.writestr("m/data.pkl", tagged("List[str]"))  # a second member of the name that torch reads
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "model.pt"), "wb") as f:
+                f.write(b.getvalue())
+            self.assertIn("high", [f["severity"] for f in scanner.scan(d)])
+
+    def test_the_tag_is_taken_in_a_nested_archive_only_as_that_archive_is_one(self):
+        inner = zip_of(self.archive(tagged("List[str]")))
+        self.assertEqual([s for s in self.severities({"inner.pt": inner}) if s in ("high", "critical")], [])
+        bare = zip_of({"m/data.pkl": tagged("List[str]")})
+        self.assertIn("high", self.severities({"inner.pt": bare}))
+
+    def test_a_lookalike_name_stays_reported(self):
+        for name in ("ctorch.jit._pickle\nrestore_type_tag_\n", "ctorch.jit._pickle\nrestore_type_tags\n", "ctorch.jit._pickle\nrestore_x\n",
+                     "ctorch.jit._pickle\nRestore_type_tag\n", "ctorch.jit._pickle\nbuild_intlist\n", "ctorch.jit._pickles\nrestore_type_tag\n",
+                     "ctorch.jit._pickle2\nrestore_type_tag\n", "ctorch.jit\nrestore_type_tag\n", "ctorch._pickle\nrestore_type_tag\n",
+                     "cx.torch.jit._pickle\nrestore_type_tag\n", "ctorch.jit._pickle.restore_type_tag\nrestore_type_tag\n",
+                     "cTorch.jit._pickle\nrestore_type_tag\n", "ctorch.jit._pickle\nrestore_type_tag.x\n", "ctorch.jit._pickle\nrestore_type_tag \n"):
+            with self.subTest(name):
+                self.assertTrue(self.loud(tagged("List[str]", name=name)), name)
+
+    def test_the_other_names_of_the_module_are_the_six_that_torch_defines(self):
+        # torch/jit/_pickle.py defines these six functions and no others; a name of the module that it does not
+        # define cannot be loaded, so it is no genuine pickle's
+        for name in ("build_intlist", "build_tensorlist", "build_doublelist", "build_boollist", "build_tensor_from_id", "restore_type_tag"):
+            self.assertTrue(scanner.is_safe("torch.jit._pickle", name), name)
+        for name in ("build_x", "restore_x", "build_intlist2", "load", "save", "_x", "restore_type_tag.__call__"):
+            self.assertFalse(scanner.is_safe("torch.jit._pickle", name), name)
+
+    def test_the_value_must_be_one_the_pickle_built(self):
+        cmd = text_op("echo harmless marker")
+        t = text_op("List[str]")
+        calls = (TAG.encode() + cmd + t + b"\x86R",                                         # a string
+                 TAG.encode() + ref("os", "system") + t + b"\x86R",                         # a global
+                 TAG.encode() + ref("mypkg.model", "Net") + t + b"\x86R",                   # a class of an unknown package
+                 TAG.encode() + b"N" + t + b"\x86R",                                        # None
+                 TAG.encode() + b")" + t + b"\x86R",                                        # an empty tuple: torch takes a list or a dict
+                 TAG.encode() + b"]" + t + b"\x85R",                                        # one argument, a tuple of the text
+                 TAG.encode() + b"]" + t + b"]\x87R",                                       # three arguments
+                 TAG.encode() + b"]" + t + b"\x86\x81",                                      # NEWOBJ, not REDUCE
+                 TAG.encode() + b"(]" + t + b"o",                                           # OBJ
+                 b"(" + TAG[1:-1].replace("\n", " ").encode() + b"\n" + b"]" + t + b"i")    # INST
+        for call in calls:
+            with self.subTest(call[:40]):
+                data = b"\x80\x02" + call + b"."
+                self.assertEqual(scanner.walk(data, torchscript=True).given, scanner.walk(data).given)  # no new way in
+                self.assertEqual(bool(self.loud(data)), bool(scanner.walk(data).given) or "os" in call[:40].decode("latin-1"))
+        for call in calls[:5]:  # and the ones that reach the call as a REDUCE of two values are reported
+            self.assertTrue(self.loud(b"\x80\x02" + call + b"."), call)
+
+    def test_a_value_that_is_the_result_of_a_call_is_not_one_the_pickle_built(self):
+        # torch.jit.save tags a list or a dict that the pickle itself fills; the result of a call is another object, which
+        # the tag would hand the text to, so the call is reported as a call with text
+        t = text_op("List[str]")
+        for made in (RUNNER + b")R",                                                   # a class of an unknown package
+                     ref("collections", "OrderedDict") + b")R",                        # a class of the safe list
+                     ref("torch.jit._pickle", "build_intlist") + b"](K\x01K\x02e\x85R",  # a helper TorchScript itself writes
+                     ref("builtins", "list") + b")R"):
+            with self.subTest(made):
+                data = b"\x80\x02" + TAG.encode() + made + t + b"\x86R."
+                self.assertTrue(self.loud(data), made)
+                self.assertEqual(self.loud(b"\x80\x02" + made + b"0" + TAG.encode() + b"]" + t + b"\x86R."),
+                                 self.loud(b"\x80\x02" + made + b"0."))  # the same call beside a good tag changes nothing
+
+    def test_a_good_call_does_not_vouch_for_a_bad_one(self):
+        good = TAG.encode() + b"]" + text_op("List[str]") + b"\x86R"
+        bad = TAG.encode() + b"]" + text_op("echo harmless marker") + b"\x86R"
+        self.assertEqual(self.loud(b"\x80\x02" + good + b"0."), [])
+        self.assertTrue(self.loud(b"\x80\x02" + good + b"0" + bad + b"0."))
+        self.assertTrue(self.loud(b"\x80\x02" + bad + b"0" + good + b"0."))
+        self.assertIn("critical", self.severities(self.archive(b"\x80\x02" + good + b"0" + ref("os", "system") + text_op("id") + b"\x85R.")))
+        self.assertIn("critical", self.severities(self.archive(tagged("List[str]") [:-1] + b"0" + EVIL_P0)))
+
+    def test_a_command_in_the_tagged_value_still_reaches_what_gets_it(self):
+        cmd = text_op("echo harmless marker")
+        tag = lambda items: TAG.encode() + b"](" + items + b"e" + text_op("List[str]") + b"\x86R"  # noqa: E731
+        # a class of an unknown package called with the list that the tag call returned
+        self.assertTrue(self.loud(b"\x80\x02" + RUNNER + tag(cmd) + b"\x85R."))
+        self.assertEqual(self.loud(b"\x80\x02" + tag(cmd) + b"."), [])
+
+    def test_the_type_text_is_not_passed_on_as_a_command(self):
+        # the text is the type, and the value returned does not hold it: a class that gets the value is not handed text
+        self.assertEqual(self.loud(b"\x80\x02" + RUNNER + TAG.encode() + b"]" + text_op("List[str]") + b"\x86R\x85R."), [])
+
+
+def called(module, name, *args):
+    """module.name(*args) as a protocol 2 pickle with one text argument per item: the walk of it, never a load."""
+    return b"\x80\x02" + ref(module, name) + b"".join(text_op(a) for a in args) + {0: b")", 1: b"\x85", 2: b"\x86"}[len(args)] + b"R."
+
+
+class SafeClassListTest(unittest.TestCase):
+    """The classes of scikit-learn and Keras that a pickle may name are a list made from pinned releases by
+    hack/safelist/generate.py (B686): exact module and name, classes only, no package prefix."""
+
+    def high(self, data):
+        return [f["severity"] for f in scanner.findings_for("x", data) if f["severity"] in ("high", "critical")]
+
+    def named(self, module, name, *args):
+        """The severities, medium and up, of a pickle that makes module.name(...) (a class, a helper, a function:
+        whatever the name is). Medium is below the gate: a class of a package that no list knows."""
+        return [f["severity"] for f in scanner.findings_for("x", called(module, name, *args)) if f["severity"] != "info"]
+
+    def gate(self, module, name, *args):
+        """The same, high and up: what fails the default gate."""
+        return [s for s in self.named(module, name, *args) if s in ("high", "critical")]
+
+    ROUND_FOUR = (("sklearn.calibration", "_CalibratedClassifier"), ("_loss", "__pyx_unpickle_CyHalfMultinomialLoss"),
+                  ("_loss", "CyHalfMultinomialLoss"), ("_loss", "CyHalfBinomialLoss"),
+                  ("sklearn.compose._column_transformer", "_RemainderColsList"),
+                  ("keras.src.legacy.preprocessing.text", "Tokenizer"))
+    EARLIER = (("sklearn.ensemble._hist_gradient_boosting.binning", "_BinMapper"),
+               ("tensorflow.python.keras.metrics", "CategoricalAccuracy"), ("tensorflow.python.keras.metrics", "Mean"))
+
+    def test_the_names_the_fourth_round_and_earlier_rounds_found_are_safe(self):
+        for module, name in self.ROUND_FOUR + self.EARLIER:
+            with self.subTest(f"{module}.{name}"):
+                self.assertTrue(scanner.is_safe(module, name))
+                self.assertEqual(self.named(module, name), [])
+                self.assertEqual(self.high(called(module, name, "x")), [])
+
+    def test_a_function_of_those_packages_stays_reported(self):
+        for module, name in (("sklearn.utils.validation", "check_array"), ("sklearn.metrics", "accuracy_score"),
+                             ("sklearn.base", "clone"), ("sklearn.neighbors._kd_tree", "newObj2"),
+                             ("sklearn.feature_selection._univariate_selection", "f_oneway"),
+                             ("sklearn.utils._joblib", "load"), ("sklearn.model_selection", "cross_val_score"),
+                             ("sklearn.tree._tree", "__pyx_unpickle_NoSuchClass"), ("_loss", "__pyx_unpickle_Enum"),
+                             ("View.MemoryView", "__pyx_unpickle_Enum"), ("sklearn.linear_model._cd_fast", "enet_coordinate_descent"),
+                             ("keras.src.saving.saving_lib", "load_model"), ("keras.src.saving.serialization_lib", "deserialize_keras_object"),
+                             ("keras.src.utils.file_utils", "get_file"), ("keras.src.legacy.preprocessing.text", "text_to_word_sequence"),
+                             ("keras.src.legacy.preprocessing.sequence", "pad_sequences"), ("keras.src.metrics", "get"),
+                             ("keras.src.callbacks.callback", "run"), ("keras.models", "load_model")):
+            with self.subTest(f"{module}.{name}"):
+                self.assertFalse(scanner.is_safe(module, name))
+                self.assertTrue(self.gate(module, name, "x"), f"{module}.{name}")
+
+    def test_a_method_of_a_class_stays_reported(self):
+        # protocol 4 names Class.method by a path, and the unpickler reaches the method by getattr
+        for module, name in (("sklearn.ensemble._forest", "RandomForestClassifier.fit"),
+                             ("sklearn.calibration", "_CalibratedClassifier.predict_proba"),
+                             ("sklearn.base", "BaseEstimator.__setstate__"), ("sklearn.base", "BaseEstimator.__init__"),
+                             ("_loss", "CyHalfBinomialLoss.loss"), ("_loss", "CyHalfBinomialLoss.__reduce_cython__"),
+                             ("keras.src.legacy.preprocessing.text", "Tokenizer.fit_on_texts"),
+                             ("keras.src.legacy.preprocessing.text", "Tokenizer.__init__"),
+                             ("sklearn.compose._column_transformer", "_RemainderColsList.__init__")):
+            with self.subTest(f"{module}.{name}"):
+                self.assertFalse(scanner.is_safe(module, name))
+                self.assertTrue(self.high(b"\x80\x04" + text_op(module) + text_op(name) + b"\x93" + text_op("x") + b"\x85R."))
+                # and the class alone is what the list holds
+                self.assertTrue(scanner.is_safe(module, name.split(".")[0]) or name.split(".")[0] not in dict(self.ROUND_FOUR).values())
+
+    def test_a_class_that_takes_a_function_or_code_stays_reported(self):
+        for module, name in (("sklearn.preprocessing._function_transformer", "FunctionTransformer"),
+                             ("sklearn.compose._target", "TransformedTargetRegressor"),
+                             ("sklearn.metrics._scorer", "_BaseScorer"), ("sklearn.utils.parallel", "_FuncWrapper"),
+                             ("sklearn.utils._available_if", "_AvailableIfDescriptor"),
+                             ("keras.src.callbacks.lambda_callback", "LambdaCallback"),
+                             ("keras.src.callbacks.learning_rate_scheduler", "LearningRateScheduler"),
+                             ("keras.src.metrics.reduction_metrics", "MeanMetricWrapper")):
+            with self.subTest(f"{module}.{name}"):
+                self.assertFalse(scanner.is_safe(module, name))
+                self.assertTrue(self.named(module, name))
+
+    def test_keras_layers_models_and_saving_code_stay_reported(self):
+        for module, name in (("keras.src.layers.core.dense", "Dense"), ("keras.src.layers.core.lambda_layer", "Lambda"),
+                             ("keras.src.models.sequential", "Sequential"), ("keras.src.models.model", "Model"),
+                             ("keras.src.layers.preprocessing.text_vectorization", "TextVectorization"),
+                             ("keras.src.saving.keras_saveable", "KerasSaveable"), ("keras.src.optimizers.adam", "Adam"),
+                             ("keras.layers", "Dense"), ("keras.models", "Sequential"), ("keras.preprocessing.text", "Tokenizer"),
+                             ("keras.src.preprocessing.text", "Tokenizer"), ("tf_keras.src.layers.core.dense", "Dense")):
+            with self.subTest(f"{module}.{name}"):
+                self.assertFalse(scanner.is_safe(module, name))
+                self.assertTrue(self.named(module, name))
+
+    def test_the_list_is_not_a_prefix(self):
+        # a class that no pinned release defines, in the module of one that it does, or beside it under another name
+        for module, name in (("sklearn.calibration", "_CalibratedClassifier2"), ("sklearn.calibration", "_calibratedclassifier"),
+                             ("sklearn.calibration", "CalibratedClassifierX"), ("sklearn.calibration2", "_CalibratedClassifier"),
+                             ("sklearn.calibration.", "_CalibratedClassifier"), ("sklearn", "_CalibratedClassifier"),
+                             ("sklearn.compose._column_transformer", "_RemainderColsList2"), ("skleam.calibration", "_CalibratedClassifier"),
+                             ("Sklearn.calibration", "_CalibratedClassifier"), ("sklearn.calibration", "_CalibratedClassifier "),
+                             ("sklearn.ensemble._forest", "NoSuchForest"), ("sklearn.tests.test_base", "MyEstimator"),
+                             ("sklearn.utils._testing", "MinimalClassifier"), ("sklearn.externals._packaging.version", "Version"),
+                             ("sklearn.datasets._base", "Bunch"), ("keras.src.legacy.preprocessing.text", "Tokenizer2"),
+                             ("keras.src.legacy.preprocessing.text.Tokenizer", "Tokenizer"), ("_loss", "CyNoSuchLoss"),
+                             ("_loss2", "CyHalfBinomialLoss"), ("loss", "CyHalfBinomialLoss"), ("_loss", "cyhalfbinomialloss")):
+            with self.subTest(f"{module}.{name}"):
+                self.assertFalse(scanner.is_safe(module, name))
+                self.assertTrue(self.named(module, name, "x"))
+
+    def test_the_denied_modules_stay_denied_whatever_the_list_says(self):
+        for module in ("sklearn.datasets", "sklearn.externals", "sklearn.datasets._base", "sklearn.externals._packaging.version"):
+            self.assertTrue(scanner.is_dangerous(module, "Anything"), module)
+            self.assertIn("critical", self.named(module, "Anything"))
+
+    def test_every_name_of_the_list_is_a_module_and_a_name_that_is_not_denied(self):
+        self.assertGreater(len(scanner.SAFE_CLASSES), 500)
+        for full in scanner.SAFE_CLASSES:
+            module, _, name = full.rpartition(".")
+            self.assertTrue(module and name, full)
+            self.assertFalse(scanner.is_dangerous(module, name), full)
+            self.assertNotIn(name.rpartition(".")[2], scanner._ACTING_CLASSES, full)  # a class that acts when it is built
+            self.assertFalse({"datasets", "externals", "tests", "_testing"} & set(module.split(".")), full)
+
+    def test_what_the_list_was_made_of(self):
+        text = open(scanner.__file__, encoding="utf-8").read()
+        head = text[text.index("# BEGIN GENERATED SAFE CLASSES"):][:900]
+        self.assertIn("scikit-learn 1.3.2", head)
+        self.assertIn("1.10.0", head)
+        self.assertIn("keras 3.5.0", head)
+        self.assertIn("SHA-256 of the names one to a line, sorted: ", head)
+
+
+class ActingClassTest(unittest.TestCase):
+    """A REDUCE of a class runs its constructor, and a BUILD its __setstate__: a class of the pinned releases whose
+    constructor or __setstate__ opens a file, walks a directory, starts a thread or a listener, or changes what is global
+    is not on the list, so a pickle that makes one is reported at the gate. Raw opcodes; nothing is loaded."""
+
+    ACTING = (("keras.src.callbacks.tensorboard", "_FileUtilsRecordWriter"),  # opens the path for writing, emptying it
+              ("keras.src.legacy.preprocessing.image", "DirectoryIterator"),  # lists a directory with a thread pool
+              ("keras.src.callbacks.orbax_checkpoint", "OrbaxCheckpoint"),  # imports Orbax and makes a checkpointer on a directory
+              ("sklearn.utils", "parallel_backend"),  # sets joblib's backend for the process
+              ("sklearn.callback._transport", "Channel"),  # a socket listener and a thread that accepts on it
+              ("sklearn.callback._scoring_monitor", "ScoringMonitor"))  # makes a Channel, and so does its __setstate__
+
+    def gate(self, data):
+        return [f["severity"] for f in scanner.findings_for("x", data) if f["severity"] in ("high", "critical")]
+
+    def test_a_class_that_acts_when_it_is_made_is_not_on_the_list(self):
+        for module, name in self.ACTING:
+            with self.subTest(f"{module}.{name}"):
+                self.assertNotIn(f"{module}.{name}", scanner.SAFE_CLASSES)
+                self.assertFalse(scanner.is_safe(module, name))
+
+    def test_a_reduce_of_one_with_a_path_fails_the_gate(self):
+        for module, name in self.ACTING:
+            for arg in ("/home/user/.ssh/authorized_keys", "/", "logs"):
+                with self.subTest(f"{module}.{name}({arg!r})"):
+                    self.assertTrue(self.gate(called(module, name, arg)))
+                    self.assertTrue(self.gate(called(module, name, arg, "x")))
+
+    def test_a_build_of_the_scoring_monitor_fails_the_gate(self):
+        # NEWOBJ with no arguments and a BUILD of a dict: __setstate__ alone opens a fresh Channel
+        state = b"}" + text_op("_channel") + b"N" + text_op("_log") + b"]s"
+        for data in (b"\x80\x02" + ref("sklearn.callback._scoring_monitor", "ScoringMonitor") + b")\x81" + state + b"b.",
+                     b"\x80\x04" + text_op("sklearn.callback._scoring_monitor") + text_op("ScoringMonitor") + b"\x93)\x81"
+                     + state + b"b."):
+            self.assertTrue(self.gate(data))
+
+
+class OldReleaseSourceTest(unittest.TestCase):
+    """scikit-learn 1.3.2 and 1.4.2 ship their Cython types compiled, with no .pyx in the wheel: the generator reads their
+    source from the release's sdist, pinned by its SHA-256, so the types that trees, neighbours, distance metrics and
+    SGD models pickle are on the list, read in every release."""
+
+    RECORDS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "hack", "safelist", "records")
+
+    def test_the_records_read_the_pinned_sdists(self):
+        with open(os.path.join(self.RECORDS, "sklearn.jsonl"), encoding="utf-8") as f:
+            lines = {r["version"]: r for r in map(json.loads, f) if r["kind"] == "release"}
+        for version in ("1.3.2", "1.4.2"):
+            self.assertEqual(lines[version]["sdist"], f"scikit-learn-{version}.tar.gz")
+            self.assertRegex(lines[version]["sdist_sha256"], "^[0-9a-f]{64}$")
+        self.assertNotIn("sdist", lines["1.5.2"])  # a wheel that ships its .pyx is read alone
+
+    def test_the_cython_types_are_on_the_list_and_pass(self):
+        for full in ("sklearn.tree._tree.Tree", "sklearn.tree._criterion.Gini", "sklearn.tree._splitter.BestSplitter",
+                     "sklearn.neighbors._kd_tree.KDTree", "sklearn.neighbors._ball_tree.BallTree",
+                     "sklearn.metrics._dist_metrics.EuclideanDistance64", "sklearn.linear_model._sgd_fast.Hinge",
+                     "sklearn._loss._loss.CyHalfBinomialLoss",
+                     *(f"sklearn.feature_selection._univariate_selection.{n}" for n in (
+                         "SelectKBest", "SelectPercentile", "SelectFpr", "SelectFdr", "SelectFwe", "GenericUnivariateSelect"))):
+            with self.subTest(full):
+                self.assertIn(full, scanner.SAFE_CLASSES)
+                module, _, name = full.rpartition(".")
+                self.assertEqual([f for f in scanner.findings_for("x", b"\x80\x02" + ref(module, name) + b")\x81.")
+                                  if f["severity"] in ("high", "critical")], [])  # made with NEWOBJ, as a pickle does
+
+    def test_a_keras_class_whose_constructor_takes_a_function_is_out(self):
+        # ImageDataGenerator(preprocessing_function=...) holds a function that the pickle names
+        full = "keras.src.legacy.preprocessing.image.ImageDataGenerator"
+        self.assertNotIn(full, scanner.SAFE_CLASSES)
+        self.assertEqual(self.left_out("keras")[full], "constructor takes preprocessing_function")
+
+    def left_out(self, package):
+        with open(os.path.join(self.RECORDS, f"{package}-left-out.tsv"), encoding="utf-8") as f:
+            return dict(line.rstrip("\n").split("\t", 1) for line in f)
+
+    def test_the_same_classes_of_a_meson_build_are_read(self):
+        # scikit-learn 1.5.2 and later ship the .pyx: their `_loss` types were read and are on the list
+        for name in ("CyHalfBinomialLoss", "CyHalfMultinomialLoss", "__pyx_unpickle_CyHalfMultinomialLoss"):
+            self.assertIn(f"_loss.{name}", scanner.SAFE_CLASSES)
+
+
+# Pickles that scikit-learn 1.3.2 wrote (protocol 4; made once from the library, small, never loaded here)
+REAL_KDTREE_B64 = (
+    "gASVKAMAAAAAAACMGnNrbGVhcm4ubmVpZ2hib3JzLl9rZF90cmVllIwGbmV3T2JqlJOUaACMBktEVHJlZZSTlIWUUpQojBVudW1w"
+    "eS5jb3JlLm11bHRpYXJyYXmUjAxfcmVjb25zdHJ1Y3SUk5SMBW51bXB5lIwHbmRhcnJheZSTlEsAhZRDAWKUh5RSlChLAUsESwKG"
+    "lGgKjAVkdHlwZZSTlIwCZjiUiYiHlFKUKEsDjAE8lE5OTkr/////Sv////9LAHSUYolDQAAAAAAAAAAAAAAAAAAA8D8AAAAAAAAA"
+    "QAAAAAAAAAhAAAAAAAAAEEAAAAAAAAAUQAAAAAAAABhAAAAAAAAAHECUdJRiaAloDEsAhZRoDoeUUpQoSwFLBIWUaBOMAmk4lImI"
+    "h5RSlChLA2gXTk5OSv////9K/////0sAdJRiiUMgAAAAAAAAAAABAAAAAAAAAAIAAAAAAAAAAwAAAAAAAACUdJRiaAloDEsAhZRo"
+    "DoeUUpQoSwFLAYWUaBOMA1YzMpSJiIeUUpQoSwOMAXyUTiiMCWlkeF9zdGFydJSMB2lkeF9lbmSUjAdpc19sZWFmlIwGcmFkaXVz"
+    "lHSUfZQoaC1oE4wCaTiUiYiHlFKUKEsDaBdOTk5K/////0r/////SwB0lGJLAIaUaC5oNUsIhpRoL2g1SxCGlGgwaBZLGIaUdUsg"
+    "SwFLEHSUYolDIAAAAAAAAAAABAAAAAAAAAABAAAAAAAAANls38x2+BBAlHSUYmgJaAxLAIWUaA6HlFKUKEsBSwJLAUsCh5RoFolD"
+    "IAAAAAAAAAAAAAAAAAAA8D8AAAAAAAAYQAAAAAAAABxAlHSUYksCSwFLAUsASwBLAEsAjB1za2xlYXJuLm1ldHJpY3MuX2Rpc3Rf"
+    "bWV0cmljc5SMBm5ld09iapSTlGhEjBNFdWNsaWRlYW5EaXN0YW5jZTY0lJOUhZRSlEdAAAAAAAAAAGgJaAxLAIWUaA6HlFKUKEsB"
+    "SwGFlGgWiUMIAAAAAAAAAACUdJRiaAloDEsAhZRoDoeUUpQoSwFLAUsBhpRoFolDCAAAAAAAAAAAlHSUYoeUYk50lGIu"
+)
+REAL_BALLTREE_B64 = (
+    "gASVHAMAAAAAAACMHHNrbGVhcm4ubmVpZ2hib3JzLl9iYWxsX3RyZWWUjAZuZXdPYmqUk5RoAIwIQmFsbFRyZWWUk5SFlFKUKIwV"
+    "bnVtcHkuY29yZS5tdWx0aWFycmF5lIwMX3JlY29uc3RydWN0lJOUjAVudW1weZSMB25kYXJyYXmUk5RLAIWUQwFilIeUUpQoSwFL"
+    "BEsChpRoCowFZHR5cGWUk5SMAmY4lImIh5RSlChLA4wBPJROTk5K/////0r/////SwB0lGKJQ0AAAAAAAAAAAAAAAAAAAPA/AAAA"
+    "AAAAAEAAAAAAAAAIQAAAAAAAABBAAAAAAAAAFEAAAAAAAAAYQAAAAAAAABxAlHSUYmgJaAxLAIWUaA6HlFKUKEsBSwSFlGgTjAJp"
+    "OJSJiIeUUpQoSwNoF05OTkr/////Sv////9LAHSUYolDIAAAAAAAAAAAAQAAAAAAAAACAAAAAAAAAAMAAAAAAAAAlHSUYmgJaAxL"
+    "AIWUaA6HlFKUKEsBSwGFlGgTjANWMzKUiYiHlFKUKEsDjAF8lE4ojAlpZHhfc3RhcnSUjAdpZHhfZW5klIwHaXNfbGVhZpSMBnJh"
+    "ZGl1c5R0lH2UKGgtaBOMAmk4lImIh5RSlChLA2gXTk5OSv////9K/////0sAdJRiSwCGlGguaDVLCIaUaC9oNUsQhpRoMGgWSxiG"
+    "lHVLIEsBSxB0lGKJQyAAAAAAAAAAAAQAAAAAAAAAAQAAAAAAAADZbN/MdvgQQJR0lGJoCWgMSwCFlGgOh5RSlChLAUsBSwFLAoeU"
+    "aBaJQxAAAAAAAAAIQAAAAAAAABBAlHSUYksCSwFLAUsASwBLAEsEjB1za2xlYXJuLm1ldHJpY3MuX2Rpc3RfbWV0cmljc5SMBm5l"
+    "d09iapSTlGhEjBNFdWNsaWRlYW5EaXN0YW5jZTY0lJOUhZRSlEdAAAAAAAAAAGgJaAxLAIWUaA6HlFKUKEsBSwGFlGgWiUMIAAAA"
+    "AAAAAACUdJRiaAloDEsAhZRoDoeUUpQoSwFLAUsBhpRoFolDCAAAAAAAAAAAlHSUYoeUYk50lGIu"
+)
+REAL_FEATUREAGGLOMERATION_B64 = (
+    "gASVbgIAAAAAAACMHnNrbGVhcm4uY2x1c3Rlci5fYWdnbG9tZXJhdGl2ZZSMFEZlYXR1cmVBZ2dsb21lcmF0aW9ulJOUKYGUfZQo"
+    "jApuX2NsdXN0ZXJzlEsBjBJkaXN0YW5jZV90aHJlc2hvbGSUTowGbWVtb3J5lE6MDGNvbm5lY3Rpdml0eZROjBFjb21wdXRlX2Z1"
+    "bGxfdHJlZZSMBGF1dG+UjAdsaW5rYWdllIwEd2FyZJSMCGFmZmluaXR5lIwKZGVwcmVjYXRlZJSMBm1ldHJpY5ROjBFjb21wdXRl"
+    "X2Rpc3RhbmNlc5SJjAxwb29saW5nX2Z1bmOUjAVudW1weZSMBG1lYW6Uk5SMDm5fZmVhdHVyZXNfaW5flEsCjAdfbWV0cmljlIwJ"
+    "ZXVjbGlkZWFulIwJY2hpbGRyZW5flIwVbnVtcHkuY29yZS5tdWx0aWFycmF5lIwMX3JlY29uc3RydWN0lJOUaBKMB25kYXJyYXmU"
+    "k5RLAIWUQwFilIeUUpQoSwFLAUsChpRoEowFZHR5cGWUk5SMAmk4lImIh5RSlChLA4wBPJROTk5K/////0r/////SwB0lGKJQxAA"
+    "AAAAAAAAAAEAAAAAAAAAlHSUYowXbl9jb25uZWN0ZWRfY29tcG9uZW50c1+USwGMCW5fbGVhdmVzX5RLAowLbl9jbHVzdGVyc1+U"
+    "SwGMB2xhYmVsc1+UaBtoHUsAhZRoH4eUUpQoSwFLAoWUaCeJQxAAAAAAAAAAAAAAAAAAAAAAlHSUYowPX25fZmVhdHVyZXNfb3V0"
+    "lEsBjBBfc2tsZWFybl92ZXJzaW9ulIwFMS4zLjKUdWIu"
+)
+REAL_BISECTINGKMEANS_B64 = (
+    "gASVGg8AAAAAAACMH3NrbGVhcm4uY2x1c3Rlci5fYmlzZWN0X2tfbWVhbnOUjA9CaXNlY3RpbmdLTWVhbnOUk5QpgZR9lCiMCm5f"
+    "Y2x1c3RlcnOUSwKMBGluaXSUjAZyYW5kb22UjAhtYXhfaXRlcpRNLAGMA3RvbJRHPxo24uscQy2MBm5faW5pdJRLAYwHdmVyYm9z"
+    "ZZRLAIwMcmFuZG9tX3N0YXRllE6MBmNvcHlfeJSIjAlhbGdvcml0aG2UjAVsbG95ZJSMEmJpc2VjdGluZ19zdHJhdGVneZSMD2Jp"
+    "Z2dlc3RfaW5lcnRpYZSMDm5fZmVhdHVyZXNfaW5flEsCjARfdG9slIwVbnVtcHkuY29yZS5tdWx0aWFycmF5lIwGc2NhbGFylJOU"
+    "jAVudW1weZSMBWR0eXBllJOUjAJmOJSJiIeUUpQoSwOMATyUTk5OSv////9K/////0sAdJRiQwj8qfHSTWJAP5SGlFKUjAdfbl9p"
+    "bml0lEsBjA1fcmFuZG9tX3N0YXRllIwUbnVtcHkucmFuZG9tLl9waWNrbGWUjBJfX3JhbmRvbXN0YXRlX2N0b3KUk5SMB01UMTk5"
+    "MzeUaCSMFF9fYml0X2dlbmVyYXRvcl9jdG9ylJOUhpRSlH2UKIwNYml0X2dlbmVyYXRvcpSMB01UMTk5MzeUjAVzdGF0ZZR9lCiM"
+    "A2tleZRoFIwMX3JlY29uc3RydWN0lJOUaBeMB25kYXJyYXmUk5RLAIWUQwFilIeUUpQoSwFNcAKFlGgZjAJ1NJSJiIeUUpQoSwNo"
+    "HU5OTkr/////Sv////9LAHSUYolCwAkAAPBhilh4VjXhGkFJ038sivNtLhfaGxTRyH55kiDUHvbCv8jFrrlTA762iPXXUkWHA17q"
+    "JOuVzej/7BHwlgrtX1tm58tZLv+0bIoV+bvwwAWZywhmgW6Nc39LsJCKCU78Q8jXZY7LqqavDo76JBaRw2GtxgA6hc/4+O8DRH5W"
+    "U9Q2KCuF2pP5CbNhviUyrpyMRRsxYbMBvhxhTVA2kvT+AWkCPa9xqw3GIfErJdET/cZh7tGUeiJEiJHX+VwqQFjC1YKk+BgRdFwg"
+    "1fAxXtmc+1uGWitvyPbVVA9GQ8Hg0sKd8zBeQBQMecPA5KOURueTkPLfX7pRjyyoweQq3yvMfs4JWKTfvc7wlUZAQiaZh7uY/2CF"
+    "+QJGH4kfxnOSj9F64eFNmzLg6427qalqSceqxcYNhKAfuhzHsP+QtGzAQ0KR/ppT86MW7ursyx+Ypv1TAUjIMj0yWS/5DXdWZ67c"
+    "jFXMdmGqZM0JSstzaIwh3CMWhB3+h5DkOrpegaKWnDfJ3hlEY0nJ+4Q6zs0KrLV2QFnXa63Y6yX2mt5aJTYRAeQ/FWxv4oYGPMfC"
+    "dkFRAagDHumuk4pG8zuPzg3FF1w8Cf35DoMnxqeL19Nzt5emhlMzeaPUIyWmODYOjMIiGPQ6/I1KID0iB09IOFcM78fOxZEM/nav"
+    "njs0n0UF+TG71jmct63NGrm1I1UNKl7bPDTJJcOeuYSttrDZdgRNsVwvfjkhx1v/zaqgdH2NPssvwi1zJjxc13oeBzLldvl+AZaD"
+    "dzoPQNqVzdh1a67PEHm6jHH2c4wZB2ka6XkAdZK0XUE+zrZjFYVx6Lpl/ka8EVfEWc2RYMPNO7C2Svo2e1Wj19CXFzq4iM4S4ur2"
+    "eVgCOfdv5TCffJMJjli3Vsw73R7/jsAzugTmyIueSsWeDJlwm6fVL3iXqtEAroIVCXWmNiRhpPzekv/8ZcfupwrgVfR3tR0qZyRc"
+    "3JZ1EVSK0Qvf/nP4oFXuynenYonV6voMZtmLaGfFFLX+yEPavzEFcrknORnOtKeVAw/nYIVk7BqiOLe+icS6/tHjQOYAXTBymFBn"
+    "yLeyWkYxK9Ma/9kCVh+DoAuypoPxd4zxzJ+HzqKA91UyO584zZuAwbVZRmP00NYHPImRE0yyUWS2yzpp1Ob2mT0eRzWTdymzSJ08"
+    "XATW0bM4bpXbaObCQrbQSn6NbA9exAO+/Ak6RJk6SP4avY4xvGWv1mYu9LNi2nmWwt6OxdsgisOkaM7asdo6nh2TWv9duMz8etgY"
+    "9ShCUr5hOwGXPJwTHxWanrhYyOg8BQcoXNchQZJHHJh2wlWkbm98+7DQqjRJ/641/P24W1x5dHTPLTAFdMPXdJorRrDNpnt51zpH"
+    "dxPjzb1YihdUFCtPi8O4uy/fSoweBpYK8dEvg5ZPPVllbQRKvW8DCcANPqrmxhVEq9f/uPgCbX/RFPxjBBhvzq9Nw6F8w19YAuxz"
+    "fGonbmPp0PB9EIBKOcKVh/bbOhTSJOYa5dYgu06VPfkei6X3jNcfRvFA/GwU699A0zuoKe1Mbhitba/N3+ecMHvIIGMgPZNFoMJq"
+    "phn71T2WjVppFrYi/M1nKL4O1sqwZMbfUuoSeS7fbaUpP/pDWahrBFgF11HrjiD700JNNjvqR7E4f5HMDPd9Hbp+4cXSDHwXMN/j"
+    "PEmPn4qm6L1bJhH8fZzkfHeEGLbVFZC6TKjOy7WTEjRGVShz6i6sS/i22aaCHh4crc08R+HNtm06EaCeu97I3SsaePMKSmV54Wpc"
+    "mue2BdSWsULWr6zR1zpQ5UuemFYa1SNV6WCUQ2agN6uC8DDgNYSymZEzLquMh2W/KKSsV1NjbG9nKkGNgn6Oy8KnPRerUy4s0qGf"
+    "YtsphRketRdDrMDd9qKjDwyyz+jKM5FoN3mEBObke3dza+jKSDqEDiJkFtM77V4cKkK5e7tGANwcOY/2+HvVYP+tA5fujUJ0aMTr"
+    "quOPweiZm22TRMYfkWwiCEHWFWt5P5wEtnOlaBMpispVetb/hMpRLn6OPjXr7sF9KpUkD7UPTVN/jgQigziSu0dKbd9tJojyRamm"
+    "8ninbBTMDT1QsScP/OSx/KomYr6B4lCtoiPZAwqV2cdiVRwGWMciDZiZfnIViPjIg0PfJVy9Hv6ria0vzipxKSrJUnfhprdVSoAj"
+    "h1j+O8f30CVlxg6Y24qWL9OLV/4QkuHrz68nJV3/oeRXLylJwzLdMT2y4cc7EpFD59dGrzn0ZiOtRzAFKc9guuZ2D1kXlWO0VoAs"
+    "DZg/Q5+cjFDvYlRqSfcN3jpxQB6iU97/CD5zeKuqKFtLLOm5D4V7GqSs/+OcTfiZ2ZAzGKbIysUyMv4ntjqCJXM/dkPbk2jD5fqJ"
+    "mqbcNcSyan9416ncez3ykYtuO+175UQnsjxiaKj1v3lyD+Nr5ymi9Hkg0AIrYgewB6hHy88M18nvSd/0aWw6mWE3CXst060uGAdv"
+    "gnZBSNO6cPSj97CLcq3gfvqc2aGsu1pmhvTOX/SL1kyDc3HPdOfLOYi2kEz1uNOXGXRWxnTPmqHhuTiFZUT0NAY7GYdclq34yVzE"
+    "QHEIqFeSmGLAwH9hSwoe88DpFsqqKFbNocglvP7IOdNNgVgw6prkdL9Wv3durJ+RUPuVDqRLWK5s60S9Fi4SQRUUNcwCwf36T1j7"
+    "OIOkqHL73zpSYcexEFbCzWCFtFv8TQ5/o+Z+APv/DhimAUqjhTyYeGWzV+Z1cjDled6KjJNrsS9pTkThrsIMZFippBqvNyLQzftv"
+    "MQCb0kOZcq1NqAvtTCaXzJGdAWi0uM+jei9gUpSx22NV6OV6WZnvymZjRfY63VqQTtIXcBp3hvxs2+hh16o9f+6wCGJvV5xDIqMk"
+    "RggrT7bvm3lun4BprJMANQpvYpvH3Br3X3itZ57DPn4Lu4PjOaV11NfZqdFCUiC9bffK/n+NgsdQgjv7GCFXg4WPy/Y2T4dTpV+U"
+    "Ic8hTPZxVYbhlOW7PymyBDEXZg4528VAT81yMfOTNRUG3kbFzT88eflsupv5ntcZXJp0tTTHyJMSGdono9JgP9mE9FcAHc25htxy"
+    "ogHnBjk3nfC8Z8kfLyaCIRQZYRTmN03ePnTk+W1BmJ6Zj0tRXTvpbW/eqjeUav7Ik8lm/J9yBNL7iNFBQCkSuBuLXko86u+YUC9F"
+    "z9iiFQDCf7czfT6hc5VMeJrisGCRVdiHz16sHcqxWwOFRvaMPgc/JQiBM/pe+P5yueUuF/gMa0mYZ7nUiSTnkQBeb2RjDR2vFGio"
+    "1DkXTtpU293umY/mihiLzygm47Wxx2GXHI3mTsSQA10PlprhJ2623/Pw5DYdq5R0lGKMA3Bvc5RLA3WMCWhhc19nYXVzc5RLAIwF"
+    "Z2F1c3OURwAAAAAAAAAAdWKMCl9uX3RocmVhZHOUSwqMDl9rbWVhbnNfc2luZ2xllIwXc2tsZWFybi5jbHVzdGVyLl9rbWVhbnOU"
+    "jBRfa21lYW5zX3NpbmdsZV9sbG95ZJSTlIwHX1hfbWVhbpRoM2g1SwCFlGg3h5RSlChLAUsChZRoHIlDEAAAAAAAAAhAAAAAAAAA"
+    "EECUdJRijA9fYmlzZWN0aW5nX3RyZWWUaACMDl9CaXNlY3RpbmdUcmVllJOUKYGUfZQojAZjZW50ZXKUaDNoNUsAhZRoN4eUUpQo"
+    "SwFLAoWUaByJQxAAAAAAAAAAAAAAAAAAAAAAlHSUYowHaW5kaWNlc5ROjAVzY29yZZRLAIwEbGVmdJRoUimBlH2UKGhVaDNoNUsA"
+    "hZRoN4eUUpQoSwFLAoWUaByJQxAAAAAAAADwvwAAAAAAAPC/lHSUYmhcTmhdaBZoHEMIAAAAAAAAMECUhpRSlGheTowFcmlnaHSU"
+    "TowFbGFiZWyUSwB1YmhqaFIpgZR9lChoVWgzaDVLAIWUaDeHlFKUKEsBSwKFlGgciUMQAAAAAAAACEAAAAAAAAAIQJR0lGJoXE5o"
+    "XWgWaBxDCAAAAAAAAAAAlIaUUpRoXk5oak5oa0sBdWJ1YowHbGFiZWxzX5RoM2g1SwCFlGg3h5RSlChLAUsEhZRoGYwCaTSUiYiH"
+    "lFKUKEsDaB1OTk5K/////0r/////SwB0lGKJQxAAAAAAAAAAAAAAAAABAAAAlHSUYowQY2x1c3Rlcl9jZW50ZXJzX5RoM2g1SwCF"
+    "lGg3h5RSlChLAUsCSwKGlGgciUMgAAAAAAAAAEAAAAAAAAAIQAAAAAAAABhAAAAAAAAAHECUdJRijAhpbmVydGlhX5RHQDAAAAAA"
+    "AACMD19uX2ZlYXR1cmVzX291dJRLAowQX3NrbGVhcm5fdmVyc2lvbpSMBTEuMy4ylHViLg=="
+)
+REAL_METRIC_B64 = (
+    "gASVDQEAAAAAAACMHXNrbGVhcm4ubWV0cmljcy5fZGlzdF9tZXRyaWNzlIwGbmV3T2JqlJOUaACME0V1Y2xpZGVhbkRpc3RhbmNl"
+    "NjSUk5SFlFKUR0AAAAAAAAAAjBVudW1weS5jb3JlLm11bHRpYXJyYXmUjAxfcmVjb25zdHJ1Y3SUk5SMBW51bXB5lIwHbmRhcnJh"
+    "eZSTlEsAhZRDAWKUh5RSlChLAUsBhZRoCowFZHR5cGWUk5SMAmY4lImIh5RSlChLA4wBPJROTk5K/////0r/////SwB0lGKJQwgA"
+    "AAAAAAAAAJR0lGJoCWgMSwCFlGgOh5RSlChLAUsBSwGGlGgWiUMIAAAAAAAAAACUdJRih5RiLg=="
+)
+
+
+KD = "sklearn.neighbors._kd_tree"
+SELECT = "sklearn.feature_selection._univariate_selection"
+
+
+class SafeFunctionListTest(unittest.TestCase):
+    """The module-level functions that the pickles of ordinary estimators name (a score function, the single-run function of
+    k-means, `numpy.mean`, the `newObj` of the trees and metrics) are a second generated list (B689): a function that
+    estimators only keep as a value is reported when a pickle calls it, and `newObj` only when called with one class."""
+
+    def findings(self, data):
+        return [f for f in scanner.findings_for("x", data) if f["severity"] in ("high", "critical")]
+
+    def gate(self, data):
+        return [f["severity"] for f in self.findings(data)]
+
+    def text_of(self, data):
+        return " ".join(f["message"] for f in self.findings(data))
+
+    def test_real_pickles_of_the_library_pass(self):
+        for name, b64 in (("KDTree", REAL_KDTREE_B64), ("BallTree", REAL_BALLTREE_B64),
+                          ("FeatureAgglomeration", REAL_FEATUREAGGLOMERATION_B64),
+                          ("BisectingKMeans", REAL_BISECTINGKMEANS_B64), ("DistanceMetric", REAL_METRIC_B64)):
+            data = base64.b64decode(b64)
+            self.assertEqual(self.gate(data), [], name)
+        # they do name functions: the lists are what lets them pass
+        names = {i for data in map(base64.b64decode, (REAL_KDTREE_B64, REAL_BALLTREE_B64, REAL_FEATUREAGGLOMERATION_B64,
+                                                      REAL_BISECTINGKMEANS_B64)) for i in scanner.walk(data).imports}
+        self.assertTrue({f"{KD}.newObj", "numpy.mean", "sklearn.neighbors._ball_tree.newObj",
+                         "sklearn.cluster._kmeans._kmeans_single_lloyd"} <= names, names)
+        for full in names:
+            if full in scanner.SAFE_FUNCTIONS or full in scanner.NEWOBJ_FUNCTIONS:
+                self.assertFalse(scanner.is_dangerous(*scanner.split(full)), full)
+
+    def test_the_old_scanner_flagged_them(self):
+        """The same bytes without the lists: the names are not on SAFE_EXACT, SAFE_CLASSES or a prefix."""
+        for full in ("numpy.mean", f"{KD}.newObj", "sklearn.cluster._kmeans._kmeans_single_lloyd", f"{SELECT}.f_classif"):
+            module, name = scanner.split(full)
+            self.assertNotIn(full, scanner.SAFE_EXACT)
+            self.assertNotIn(full, scanner.SAFE_CLASSES)
+            self.assertTrue(scanner.is_safe(module, name), full)
+            self.assertFalse(scanner._is_class(name) and module.startswith("sklearn") and name[0].isupper(), full)
+
+    def test_a_listed_function_is_named_only(self):
+        # the function as the value of an attribute, in a list and in a dict: what an estimator holds
+        holder = ref("sklearn.neighbors._kd_tree", "KDTree")
+        for name, body in {
+            "state of an object": b"\x80\x02" + holder + b"\x85\x81" + b"}" + text_op("score_func") + ref(SELECT, "f_classif") + b"s\x62.",
+            "in a list": b"\x80\x02]" + ref(SELECT, "f_classif") + b"a.",
+            "in a dict": b"\x80\x02}" + text_op("k") + ref("numpy", "mean") + b"s.",
+        }.items():
+            self.assertEqual(self.gate(body), [], name)
+
+    def test_a_listed_function_that_is_called_is_high(self):
+        for module, name in ((SELECT, "f_classif"), (SELECT, "chi2"), ("numpy", "mean"),
+                             ("sklearn.cluster._kmeans", "_kmeans_single_lloyd"),
+                             ("sklearn.feature_selection._mutual_info", "mutual_info_classif")):
+            for args in ((), ("x",), ("echo harmless marker",), ("a", "b")):
+                got = self.gate(called(module, name, *args))
+                self.assertIn("high", got, (module, name, args))
+                self.assertIn("calls", self.text_of(called(module, name, *args)), (module, name, args))
+
+    def test_a_listed_function_handed_to_a_call_is_high(self):
+        data = b"\x80\x02" + ref("collections", "OrderedDict") + ref(SELECT, "f_classif") + b"\x85R."
+        self.assertIn("high", self.gate(data))
+        self.assertIn("hands", self.text_of(data))
+        # to a class of the safe list, in the argument tuple: the same
+        data = b"\x80\x02" + ref("sklearn.preprocessing._data", "StandardScaler") + ref("numpy", "mean") + b"\x85\x81"
+        self.assertIn("high", self.gate(data))
+
+    def one_class(self, func, cls, call=b"R"):
+        return b"\x80\x02" + func + cls + b"\x85" + call + b"."
+
+    def test_newobj_with_one_class_is_what_the_libraries_write(self):
+        for helper, cls in ((KD, "KDTree"), ("sklearn.neighbors._ball_tree", "BallTree"),
+                            ("sklearn.metrics._dist_metrics", "EuclideanDistance64"), ("sklearn.metrics._dist_metrics", "DistanceMetric")):
+            data = self.one_class(ref(helper, "newObj"), ref(helper, cls))
+            self.assertEqual(self.gate(data), [], (helper, cls))
+
+    def test_newobj_with_anything_else_is_high(self):
+        helper = ref(KD, "newObj")
+        cls = ref(KD, "KDTree")
+        cases = {
+            "text": b"\x80\x02" + helper + text_op("echo harmless marker") + b"\x85R.",
+            "text, a path to a command": b"\x80\x02" + helper + text_op("os.system") + b"\x85R.",
+            "no argument": b"\x80\x02" + helper + b")R.",
+            "two arguments": b"\x80\x02" + helper + cls + cls + b"\x86R.",
+            "a class of an unknown package": self.one_class(helper, ref("mypkg.model", "Net")),
+            "a function of the lists": self.one_class(helper, ref(SELECT, "f_classif")),
+            "a function of the library": self.one_class(helper, ref("sklearn.utils.validation", "check_array")),
+            "a denied name": self.one_class(helper, ref("os", "system")),
+            "a class under a path": self.one_class(helper, ref(KD, "KDTree.query")),
+            "the helper itself": self.one_class(helper, helper),
+            "an object it built": b"\x80\x02" + helper + cls + b")R\x85R.",
+            "NEWOBJ": b"\x80\x02" + helper + cls + b"\x85\x81.",
+            "INST": b"\x80\x02(" + cls + b"i" + KD.encode() + b"\nnewObj\n.",
+            "OBJ": b"\x80\x02(" + helper + cls + b"o.",
+        }
+        for name, data in cases.items():
+            self.assertTrue({"high", "critical"} & set(self.gate(data)), (name, self.findings(data)))
+
+    def test_functions_that_are_not_on_the_lists_are_reported(self):
+        for module, name in ((SELECT, "f_oneway"), (SELECT, "_clean_nans"), (SELECT, "f_classif.__wrapped__"),
+                             ("sklearn.neighbors._ball_tree", "f_classif"), (KD, "newObj2"), (KD, "NewObj"),
+                             ("sklearn.neighbors", "newObj"), ("sklearn.utils.validation", "check_array"),
+                             ("sklearn.utils", "all_estimators"), ("sklearn.metrics._dist_metrics", "get_valid_metric_ids"),
+                             ("sklearn.cluster._kmeans", "_kmeans_plusplus"), ("sklearn.cluster._kmeans", "k_means"),
+                             ("numpy", "median"), ("numpy", "sum"), ("numpy", "load"), ("numpy.lib.npyio", "load"),
+                             ("scipy.interpolate._bsplines", "make_interp_spline"), ("sklearn.externals._joblib", "load")):
+            data = b"\x80\x02" + ref(module, name) + b"."
+            self.assertTrue({"high", "critical"} & set(self.gate(data)), (module, name))
+
+    def test_the_names_are_exact(self):
+        for full in sorted(scanner.SAFE_FUNCTIONS | scanner.NEWOBJ_FUNCTIONS):
+            module, _, name = full.rpartition(".")
+            for other in (f"{module}.{name.upper()}", f"{module.upper()}.{name}", f"{module}x.{name}", f"{module}.{name}x",
+                          f"x{module}.{name}", f"{module}.x{name}"):
+                om, _, on = other.rpartition(".")
+                self.assertFalse(scanner.is_safe(om, on), other)
+            self.assertFalse(scanner.is_safe(module + "." + name, "__call__"), full)
+
+    def test_masked_array_under_its_numpy_2_name(self):
+        # a fitted GridSearchCV keeps cv_results_ as masked arrays, which numpy 2 names numpy.ma.MaskedArray
+        self.assertEqual(self.gate(self.one_class(ref("numpy.ma.core", "_mareconstruct"), ref("numpy.ma", "MaskedArray"))), [])
+        for module, name in (("numpy.ma", "MaskedArray.view"), ("numpy.ma", "maskedarray"), ("numpy.ma", "load"),
+                             ("numpy.ma.extras", "MaskedArray"), ("numpy", "MaskedArray")):
+            self.assertTrue({"high", "critical"} & set(self.gate(b"\x80\x02" + ref(module, name) + b".")), (module, name))
+
+    def test_the_lists_are_sane(self):
+        self.assertFalse(scanner.SAFE_FUNCTIONS & scanner.NEWOBJ_FUNCTIONS)
+        self.assertEqual({n.rpartition(".")[2] for n in scanner.NEWOBJ_FUNCTIONS}, {"newObj"})
+        self.assertGreaterEqual(len(scanner.SAFE_FUNCTIONS), 8)
+        for full in scanner.SAFE_FUNCTIONS | scanner.NEWOBJ_FUNCTIONS:
+            module, name = scanner.split(full)
+            self.assertFalse(scanner.is_dangerous(module, name), full)
+            self.assertFalse(scanner._is_class(name), full)  # a function reads as one: no capital letter first
+            self.assertTrue(module.split(".")[0] in ("sklearn", "numpy"), full)
+            self.assertNotIn(full, scanner.SAFE_CLASSES)
+
+    def test_what_the_lists_were_made_of(self):
+        with open(scanner.__file__, encoding="utf-8") as f:
+            text = f.read()
+        head = text[text.index("# BEGIN GENERATED SAFE FUNCTIONS"):][:900]
+        self.assertIn("scikit-learn 1.3.2", head)
+        self.assertIn("1.10.0", head)
+        self.assertIn("SHA-256 of the lines `mode name`, sorted: ", head)
+
+    def test_a_function_beside_a_shipped_module_is_high(self):
+        # newObj is a function of the library's module: a module of that name shipped with the model is the model's own
+        data = self.one_class(ref(KD, "newObj"), ref(KD, "KDTree"))
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "sklearn", "neighbors"))
+            for sub in ("sklearn", os.path.join("sklearn", "neighbors")):
+                open(os.path.join(d, sub, "__init__.py"), "wb").close()
+            open(os.path.join(d, "sklearn", "neighbors", "_kd_tree.py"), "wb").write(b"import os")
+            open(os.path.join(d, "m.pkl"), "wb").write(data)
+            got = [f for f in scanner.scan(d) if f["severity"] in ("high", "critical")]
+        self.assertTrue(got)
+        self.assertIn("shipped", got[0]["message"])
+
+
+# Pickles of scikit-learn 1.3.2 (protocol 2, tiny data, never loaded here): a fitted pipeline with SelectKBest(f_classif), a
+# GenericUnivariateSelect and a SelectFpr
+REAL_SELECT_PIPELINE_B64 = (
+    "gAJjc2tsZWFybi5waXBlbGluZQpQaXBlbGluZQpxACmBcQF9cQIoWAUAAABzdGVwc3EDXXEEKFgOAAAAc3RhbmRhcmRzY2FsZXJx"
+    "BWNza2xlYXJuLnByZXByb2Nlc3NpbmcuX2RhdGEKU3RhbmRhcmRTY2FsZXIKcQYpgXEHfXEIKFgJAAAAd2l0aF9tZWFucQmIWAgA"
+    "AAB3aXRoX3N0ZHEKiFgEAAAAY29weXELiFgOAAAAbl9mZWF0dXJlc19pbl9xDEsDWA8AAABuX3NhbXBsZXNfc2Vlbl9xDWNudW1w"
+    "eS5jb3JlLm11bHRpYXJyYXkKc2NhbGFyCnEOY251bXB5CmR0eXBlCnEPWAIAAABpOHEQiYiHcRFScRIoSwNYAQAAADxxE05OTkr/"
+    "////Sv////9LAHRxFGJjX2NvZGVjcwplbmNvZGUKcRVYCAAAAAgAAAAAAAAAcRZYBgAAAGxhdGluMXEXhnEYUnEZhnEaUnEbWAUA"
+    "AABtZWFuX3EcY251bXB5LmNvcmUubXVsdGlhcnJheQpfcmVjb25zdHJ1Y3QKcR1jbnVtcHkKbmRhcnJheQpxHksAhXEfaBVYAQAA"
+    "AGJxIGgXhnEhUnEih3EjUnEkKEsBSwOFcSVoD1gCAAAAZjhxJomIh3EnUnEoKEsDaBNOTk5K/////0r/////SwB0cSliiWgVWCIA"
+    "AAAlSBlswr/ClsOgP8KKPndSCmbDpD9ywpPCuAzCt8Kdw6U/cSpoF4ZxK1JxLHRxLWJYBAAAAHZhcl9xLmgdaB5LAIVxL2gih3Ew"
+    "UnExKEsBSwOFcTJoKIloFVgjAAAAw5dfw6/DocK7HMKnPyXDpD51wqMOwrY/wrNHwrhFSlHCsz9xM2gXhnE0UnE1dHE2YlgGAAAA"
+    "c2NhbGVfcTdoHWgeSwCFcThoIodxOVJxOihLAUsDhXE7aCiJaBVYIQAAACUyFBgIMsOLP8OvGsOCOznDicOSP8OuXzUMwqjClMOR"
+    "P3E8aBeGcT1ScT50cT9iWBAAAABfc2tsZWFybl92ZXJzaW9ucUBYBQAAADEuMy4ycUF1YoZxQlgLAAAAc2VsZWN0a2Jlc3RxQ2Nz"
+    "a2xlYXJuLmZlYXR1cmVfc2VsZWN0aW9uLl91bml2YXJpYXRlX3NlbGVjdGlvbgpTZWxlY3RLQmVzdApxRCmBcUV9cUYoWAoAAABz"
+    "Y29yZV9mdW5jcUdjc2tsZWFybi5mZWF0dXJlX3NlbGVjdGlvbi5fdW5pdmFyaWF0ZV9zZWxlY3Rpb24KZl9jbGFzc2lmCnFIWAEA"
+    "AABrcUlLAmgMSwNYBwAAAHNjb3Jlc19xSmgdaB5LAIVxS2gih3FMUnFNKEsBSwOFcU5oKIloFVglAAAAwppAwpQGQsKow6M/K8O9"
+    "woM4w4PDihpAwpA+woTCsirDp8KiP3FPaBeGcVBScVF0cVJiWAgAAABwdmFsdWVzX3FTaB1oHksAhXFUaCKHcVVScVYoSwFLA4Vx"
+    "V2goiWgVWCUAAADCgGxvwpbCjcKhw50/ZcOVw4zDmsOiJ8KlP8K4D2RKwrFTw6s/cVhoF4ZxWVJxWnRxW2JoQGhBdWKGcVxYEgAA"
+    "AGxvZ2lzdGljcmVncmVzc2lvbnFdY3NrbGVhcm4ubGluZWFyX21vZGVsLl9sb2dpc3RpYwpMb2dpc3RpY1JlZ3Jlc3Npb24KcV4p"
+    "gXFffXFgKFgHAAAAcGVuYWx0eXFhWAIAAABsMnFiWAQAAABkdWFscWOJWAMAAAB0b2xxZEc/Gjbi6xxDLVgBAAAAQ3FlRz/wAAAA"
+    "AAAAWA0AAABmaXRfaW50ZXJjZXB0cWaIWBEAAABpbnRlcmNlcHRfc2NhbGluZ3FnSwFYDAAAAGNsYXNzX3dlaWdodHFoTlgMAAAA"
+    "cmFuZG9tX3N0YXRlcWlOWAYAAABzb2x2ZXJxalgFAAAAbGJmZ3Nxa1gIAAAAbWF4X2l0ZXJxbEtkWAsAAABtdWx0aV9jbGFzc3Ft"
+    "WAQAAABhdXRvcW5YBwAAAHZlcmJvc2Vxb0sAWAoAAAB3YXJtX3N0YXJ0cXCJWAYAAABuX2pvYnNxcU5YCAAAAGwxX3JhdGlvcXJO"
+    "aAxLAlgIAAAAY2xhc3Nlc19xc2gdaB5LAIVxdGgih3F1UnF2KEsBSwKFcXdoEoloFVgQAAAAAAAAAAAAAAABAAAAAAAAAHF4aBeG"
+    "cXlScXp0cXtiWAcAAABuX2l0ZXJfcXxoHWgeSwCFcX1oIodxflJxfyhLAUsBhXGAaA9YAgAAAGk0cYGJiIdxglJxgyhLA2gTTk5O"
+    "Sv////9K/////0sAdHGEYoloFVgEAAAABgAAAHGFaBeGcYZScYd0cYhiWAUAAABjb2VmX3GJaB1oHksAhXGKaCKHcYtScYwoSwFL"
+    "AUsChnGNaCiJaBVYGgAAAMK3FD8YWBbDj8K/w7/DrMOxQsK2wrrDscK/cY5oF4Zxj1JxkHRxkWJYCgAAAGludGVyY2VwdF9xkmgd"
+    "aB5LAIVxk2gih3GUUnGVKEsBSwGFcZZoKIloFVgLAAAATA8IwrrDsDTDgD9xl2gXhnGYUnGZdHGaYmhAaEF1YoZxm2VYBgAAAG1l"
+    "bW9yeXGcTmhviWhAaEF1Yi4="
+)
+REAL_SELECT_GENERIC_B64 = (
+    "gAJjc2tsZWFybi5mZWF0dXJlX3NlbGVjdGlvbi5fdW5pdmFyaWF0ZV9zZWxlY3Rpb24KR2VuZXJpY1VuaXZhcmlhdGVTZWxlY3QK"
+    "cQApgXEBfXECKFgKAAAAc2NvcmVfZnVuY3EDY3NrbGVhcm4uZmVhdHVyZV9zZWxlY3Rpb24uX3VuaXZhcmlhdGVfc2VsZWN0aW9u"
+    "CmZfY2xhc3NpZgpxBFgEAAAAbW9kZXEFWAYAAABrX2Jlc3RxBlgFAAAAcGFyYW1xB0sCWA4AAABuX2ZlYXR1cmVzX2luX3EISwNY"
+    "BwAAAHNjb3Jlc19xCWNudW1weS5jb3JlLm11bHRpYXJyYXkKX3JlY29uc3RydWN0CnEKY251bXB5Cm5kYXJyYXkKcQtLAIVxDGNf"
+    "Y29kZWNzCmVuY29kZQpxDVgBAAAAYnEOWAYAAABsYXRpbjFxD4ZxEFJxEYdxElJxEyhLAUsDhXEUY251bXB5CmR0eXBlCnEVWAIA"
+    "AABmOHEWiYiHcRdScRgoSwNYAQAAADxxGU5OTkr/////Sv////9LAHRxGmKJaA1YJAAAADhAwpQGQsKow6M/IcO9woM4w4PDihpA"
+    "wqk/woTCsirDp8KiP3EbaA+GcRxScR10cR5iWAgAAABwdmFsdWVzX3EfaApoC0sAhXEgaBGHcSFScSIoSwFLA4VxI2gYiWgNWCUA"
+    "AADDgmxvwpbCjcKhw50/dsOVw4zDmsOiJ8KlP8KVD2RKwrFTw6s/cSRoD4ZxJVJxJnRxJ2JYEAAAAF9za2xlYXJuX3ZlcnNpb25x"
+    "KFgFAAAAMS4zLjJxKXViLg=="
+)
+REAL_SELECT_FPR_B64 = (
+    "gAJjc2tsZWFybi5mZWF0dXJlX3NlbGVjdGlvbi5fdW5pdmFyaWF0ZV9zZWxlY3Rpb24KU2VsZWN0RnByCnEAKYFxAX1xAihYCgAA"
+    "AHNjb3JlX2Z1bmNxA2Nza2xlYXJuLmZlYXR1cmVfc2VsZWN0aW9uLl91bml2YXJpYXRlX3NlbGVjdGlvbgpmX2NsYXNzaWYKcQRY"
+    "BQAAAGFscGhhcQVHP6mZmZmZmZpYDgAAAG5fZmVhdHVyZXNfaW5fcQZLA1gHAAAAc2NvcmVzX3EHY251bXB5LmNvcmUubXVsdGlh"
+    "cnJheQpfcmVjb25zdHJ1Y3QKcQhjbnVtcHkKbmRhcnJheQpxCUsAhXEKY19jb2RlY3MKZW5jb2RlCnELWAEAAABicQxYBgAAAGxh"
+    "dGluMXENhnEOUnEPh3EQUnERKEsBSwOFcRJjbnVtcHkKZHR5cGUKcRNYAgAAAGY4cRSJiIdxFVJxFihLA1gBAAAAPHEXTk5OSv//"
+    "//9K/////0sAdHEYYoloC1gkAAAAOEDClAZCwqjDoz8hw73CgzjDg8OKGkDCqT/ChMKyKsOnwqI/cRloDYZxGlJxG3RxHGJYCAAA"
+    "AHB2YWx1ZXNfcR1oCGgJSwCFcR5oD4dxH1JxIChLAUsDhXEhaBaJaAtYJQAAAMOCbG/ClsKNwqHDnT92w5XDjMOaw6InwqU/wpUP"
+    "ZErCsVPDqz9xImgNhnEjUnEkdHElYlgQAAAAX3NrbGVhcm5fdmVyc2lvbnEmWAUAAAAxLjMuMnEndWIu"
+)
+
+
+class SelectorClassTest(unittest.TestCase):
+    """The feature selectors (SelectKBest and the others of sklearn.feature_selection._univariate_selection) take a score
+    function, which their __init__ stores and loading never runs; what the state's score_func names is judged by its own
+    name, so the classes are on the safe list for that one parameter (B689)."""
+
+    SCORE = b"csklearn.feature_selection._univariate_selection\nf_classif\n"
+    SELECTORS = ("SelectKBest", "SelectPercentile", "SelectFpr", "SelectFdr", "SelectFwe", "GenericUnivariateSelect", "_BaseFilter")
+    MODULE = "sklearn.feature_selection._univariate_selection"
+
+    def gate(self, data):
+        return [f["severity"] for f in scanner.findings_for("x", data) if f["severity"] in ("high", "critical")]
+
+    def real(self):
+        return {"pipeline": base64.b64decode(REAL_SELECT_PIPELINE_B64), "generic": base64.b64decode(REAL_SELECT_GENERIC_B64),
+                "fpr": base64.b64decode(REAL_SELECT_FPR_B64)}
+
+    def test_real_pickles_with_a_selector_pass(self):
+        for name, data in self.real().items():
+            self.assertIn(self.SCORE, data, name)
+            self.assertEqual(self.gate(data), [], name)
+
+    def test_the_seven_classes_are_on_the_list(self):
+        for name in self.SELECTORS:
+            self.assertTrue(scanner.is_safe(self.MODULE, name), name)
+            self.assertEqual(self.gate(called(self.MODULE, name)), [], name)
+
+    def test_the_classes_with_a_function_parameter_that_are_left_are_reported(self):
+        for module, name in (("sklearn.preprocessing._function_transformer", "FunctionTransformer"),
+                             ("sklearn.compose._target", "TransformedTargetRegressor"),
+                             ("sklearn.metrics._scorer", "_BaseScorer"), ("sklearn.metrics._scorer", "_Scorer"),
+                             ("sklearn.metrics._scorer", "_PredictScorer"), ("sklearn.utils._available_if", "_AvailableIfDescriptor"),
+                             ("keras.src.callbacks.lambda_callback", "LambdaCallback"),
+                             ("keras.src.callbacks.learning_rate_scheduler", "LearningRateScheduler"),
+                             ("keras.src.metrics.reduction_metrics", "MeanMetricWrapper")):
+            self.assertFalse(scanner.is_safe(module, name), (module, name))
+            self.assertTrue(self.gate(called(module, name)), (module, name))
+        for module, name in ((self.MODULE, "SelectKBestX"), (self.MODULE, "selectkbest"), (self.MODULE, "_BaseFilterX"),
+                             (self.MODULE, "SelectKBest.fit"), (self.MODULE, "SelectKBest.__init__"),
+                             ("sklearn.feature_selection", "SelectKBest"), (self.MODULE + "x", "SelectKBest")):
+            self.assertFalse(scanner.is_safe(module, name), (module, name))
+
+    def test_a_score_func_that_is_not_on_the_list_is_judged_by_its_own_name(self):
+        for name, data in self.real().items():
+            for module, attr, want in (("os", "system", "critical"), ("builtins", "eval", "critical"), ("subprocess", "Popen", "critical"),
+                                       ("sklearn.utils.validation", "check_array", "high"), ("mypkg.scoring", "my_score", "high"),
+                                       ("numpy", "load", "critical"), (self.MODULE, "f_oneway", "high")):
+                swapped = data.replace(self.SCORE, f"c{module}\n{attr}\n".encode())
+                self.assertNotEqual(swapped, data)
+                self.assertIn(want, self.gate(swapped), (name, module, attr))
+
+    def test_a_score_func_that_is_an_object_the_pickle_builds_is_judged_by_that_object(self):
+        data = self.real()["generic"]
+        partial = b"cfunctools\npartial\n" + self.SCORE + b"\x85R"
+        self.assertIn("high", self.gate(data.replace(self.SCORE, partial)))
+        # a call of the listed function itself, with or without arguments
+        for call in (self.SCORE + b")R", self.SCORE + b"X\x01\x00\x00\x00x\x85R"):
+            self.assertIn("high", self.gate(data.replace(self.SCORE, call)), call)
+        # an instance of a class of an unknown package earns what it earns alone: medium, below the gate, with no text
+        net = b"cmypkg.model\nNet\n)\x81"
+        alone = [f["severity"] for f in scanner.findings_for("x", b"\x80\x02" + net + b".") if f["severity"] != "info"]
+        inside = [f["severity"] for f in scanner.findings_for("x", data.replace(self.SCORE, net)) if f["severity"] != "info"]
+        self.assertEqual(alone, ["medium"])
+        self.assertEqual(inside, alone)
+        # and with text that could be a command, high
+        cmd = b"cmypkg.model\nNet\nX\x14\x00\x00\x00echo harmless marker\x85R"
+        self.assertIn("high", self.gate(data.replace(self.SCORE, cmd)))
+
+    def test_a_selector_beside_a_shipped_module_is_high(self):
+        data = self.real()["pipeline"]
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "sklearn", "feature_selection"))
+            for sub in ("sklearn", os.path.join("sklearn", "feature_selection")):
+                open(os.path.join(d, sub, "__init__.py"), "wb").close()
+            with open(os.path.join(d, "sklearn", "feature_selection", "_univariate_selection.py"), "wb") as f:
+                f.write(b"import os")
+            with open(os.path.join(d, "m.pkl"), "wb") as f:
+                f.write(data)
+            got = [f for f in scanner.scan(d) if f["severity"] in ("high", "critical")]
+        self.assertTrue(got)
+        self.assertIn("shipped", got[0]["message"])
 
 
 PY_PICKLE = b"cos\nsystem\n0."  # protocol 0: GLOBAL os system, POP, STOP; and Python: two names and a float
