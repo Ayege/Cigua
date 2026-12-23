@@ -145,6 +145,10 @@ func (r *ScanPolicyReconciler) apply(ctx context.Context, sp *v1alpha1.ScanPolic
 	case !metav1.IsControlledBy(existing, sp):
 		return nil, &blocked{reasonNameConflict, ClusterPolicyGVK.Kind + " " + existing.GetName() + " exists and is not controlled by this ScanPolicy"}
 	}
+	// The policy is an admission control that sp owns whole: its labels and
+	// annotations are put back as rendered, like its spec, so nothing added
+	// by hand changes how Kyverno reads it. (An AIAsset is a record people
+	// label, and keeps their labels.)
 	existing.Object["spec"] = desired.Object["spec"]
 	existing.SetLabels(desired.GetLabels())
 	existing.SetAnnotations(desired.GetAnnotations())
