@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (the easy-install audit, 2026-12-23)
+
+- `make lint` passes again: the doctor's check names are constants, so the strings `version`, `plugins`, `path`, `profile` and `output` no longer occur four times in `cmd/cigua` (goconst).
+
 ### Added (clean-machine install test of a snapshot, 2026-12-22)
 
 - `make e2e-install` (`hack/e2e/install-snapshot.sh`) builds a GoReleaser snapshot for Linux with a pinned GoReleaser and cosign (fetched into `~/.cache/cigua-e2e`, checked against the SHA-256 in the script), serves it over HTTPS from a local container, and runs the real installer in fresh Debian and Alpine containers: the signed path (a test key behind a wrapper that holds the installer to the release identity), the checksum-only path, its refusals (tampered archive, forged checksums, no cosign, a mirror without a signature), a machine without python3, and `cigua scan` and `cigua ci` on the example repositories with the documented exit codes. Written on a machine whose Docker daemon was down: it has not run yet.

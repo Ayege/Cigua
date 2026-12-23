@@ -22,6 +22,19 @@ func doctorCommands() []cli.Command {
 	return []cli.Command{{Name: "doctor", Summary: "check that scans can run here: the scanners, python3, the profile, the output paths; no network", Run: runDoctor}}
 }
 
+// The names of the doctor's checks that are not a scanner's.
+const (
+	checkVersion = "version"
+	checkPlugins = "plugins"
+	checkProfile = "profile"
+	checkOutput  = "output"
+	checkNetwork = "network"
+)
+
+// doctorTarget is the kind of target the doctor runs the scanners on: an
+// empty folder.
+const doctorTarget = "path"
+
 // check is one line of the doctor's report.
 type check struct {
 	name   string
@@ -43,7 +56,7 @@ func runDoctor(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	checks := []check{versionCheck(env)}
 	checks = append(checks, scannerChecks(ctx, *plugins)...)
-	checks = append(checks, profileCheck(*profile), outputCheck(env), check{name: "network", ok: true,
+	checks = append(checks, profileCheck(*profile), outputCheck(env), check{name: checkNetwork, ok: true,
 		detail: "not needed: a scan reads files and calls no service"})
 
 	problems := 0
@@ -70,7 +83,7 @@ func versionCheck(env *cli.Env) check {
 	if rev, _ := vcsStamp(); len(rev) >= 12 {
 		d += ", commit " + rev[:12]
 	}
-	return check{name: "version", ok: true, detail: d + ")"}
+	return check{name: checkVersion, ok: true, detail: d + ")"}
 }
 
 // scannerChecks runs each Scanner plugin of the plugins file (the built-in
@@ -79,11 +92,11 @@ func versionCheck(env *cli.Env) check {
 func scannerChecks(ctx context.Context, pluginsFile string) []check {
 	cfg, source, err := pluginrt.ResolveConfig(pluginsFile)
 	if err != nil {
-		return []check{{name: "plugins", detail: err.Error(), fix: "correct the plugins file, or run without --plugins"}}
+		return []check{{name: checkPlugins, detail: err.Error(), fix: "correct the plugins file, or run without --plugins"}}
 	}
 	empty, err := os.MkdirTemp("", "cigua-doctor-")
 	if err != nil {
-		return []check{{name: "plugins", detail: "no temporary folder: " + err.Error(), fix: "make TMPDIR writable"}}
+		return []check{{name: checkPlugins, detail: "no temporary folder: " + err.Error(), fix: "make TMPDIR writable"}}
 	}
 	defer os.RemoveAll(empty) //nolint:errcheck // a folder this run made
 	var out []check
@@ -110,7 +123,7 @@ func scannerChecks(ctx context.Context, pluginsFile string) []check {
 		ps, err := pluginrt.NewProcessScanners([]pluginrt.PluginSpec{spec})
 		if err == nil {
 			rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			_, err = ps.Scan(rctx, spec.Name, ports.ScanTarget{Kind: "path", Ref: empty})
+			_, err = ps.Scan(rctx, spec.Name, ports.ScanTarget{Kind: doctorTarget, Ref: empty})
 			cancel()
 		}
 		if err != nil {
@@ -122,7 +135,7 @@ func scannerChecks(ctx context.Context, pluginsFile string) []check {
 		out = append(out, c)
 	}
 	if len(out) == 0 {
-		out = append(out, check{name: "plugins", detail: "no scanner in " + source + ": every scan fails closed", fix: "remove the plugins file to use the built-in scanners"})
+		out = append(out, check{name: checkPlugins, detail: "no scanner in " + source + ": every scan fails closed", fix: "remove the plugins file to use the built-in scanners"})
 	}
 	return out
 }
@@ -159,16 +172,16 @@ func interpreterVersion(ctx context.Context, interpreter string) string {
 func profileCheck(path string) check {
 	p, err := cli.LoadProfile(path)
 	if err != nil {
-		return check{name: "profile", detail: err.Error(), fix: "correct the file, or run `cigua init` for a starter profile"}
+		return check{name: checkProfile, detail: err.Error(), fix: "correct the file, or run `cigua init` for a starter profile"}
 	}
 	if _, err := wiring.LoadPolicy(nil, wiring.PolicyTrust{}); err != nil {
-		return check{name: "profile", detail: "the built-in policy does not load: " + err.Error(), fix: "reinstall cigua"}
+		return check{name: checkProfile, detail: "the built-in policy does not load: " + err.Error(), fix: "reinstall cigua"}
 	}
 	src := "built-in default"
 	if path != "" {
 		src = path
 	}
-	return check{name: "profile", ok: true, detail: fmt.Sprintf("%s loads (profile %s, fail on %s)", src, p.Name, p.FailOn)}
+	return check{name: checkProfile, ok: true, detail: fmt.Sprintf("%s loads (profile %s, fail on %s)", src, p.Name, p.FailOn)}
 }
 
 // outputCheck tries to create a file where `cigua ci` writes cigua.sarif (the
@@ -176,11 +189,11 @@ func profileCheck(path string) check {
 func outputCheck(env *cli.Env) check {
 	wd, err := os.Getwd()
 	if err != nil {
-		return check{name: "output", detail: err.Error(), fix: "run from an existing folder"}
+		return check{name: checkOutput, detail: err.Error(), fix: "run from an existing folder"}
 	}
 	f, err := os.CreateTemp(wd, ".cigua-doctor-*")
 	if err != nil {
-		return check{name: "output", detail: "cannot write in " + wd + ": " + err.Error(),
+		return check{name: checkOutput, detail: "cannot write in " + wd + ": " + err.Error(),
 			fix: "run from a folder you can write to, or pass --sarif PATH (or --sarif \"\") to cigua ci"}
 	}
 	name := f.Name()
@@ -190,10 +203,10 @@ func outputCheck(env *cli.Env) check {
 	if sum := env.Getenv("GITHUB_STEP_SUMMARY"); sum != "" {
 		g, err := os.OpenFile(sum, os.O_WRONLY|os.O_APPEND, 0o600) // #nosec G304 -- the runner's own summary file
 		if err != nil {
-			return check{name: "output", detail: "cannot append to GITHUB_STEP_SUMMARY: " + err.Error(), fix: "check the runner's permissions"}
+			return check{name: checkOutput, detail: "cannot append to GITHUB_STEP_SUMMARY: " + err.Error(), fix: "check the runner's permissions"}
 		}
 		g.Close() //nolint:errcheck
 		detail += " and the step summary"
 	}
-	return check{name: "output", ok: true, detail: detail}
+	return check{name: checkOutput, ok: true, detail: detail}
 }
