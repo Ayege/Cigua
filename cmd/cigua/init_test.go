@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"runtime/debug"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -174,6 +176,50 @@ func TestInitWritesNoTagCommentForADevelopmentBuild(t *testing.T) {
 		w := read(t, filepath.Join(dir, ".github/workflows/cigua.yml"))
 		if !regexp.MustCompile(`(?m)Ayege/Cigua/actions/scan@` + sha + `$`).MatchString(w) {
 			t.Errorf("%s: the pin has a comment:\n%s", version, w)
+		}
+	}
+}
+
+// stamp gives the binary the git stamp Go writes at build time.
+func stamp(t *testing.T, rev string, modified bool) {
+	t.Helper()
+	old := buildInfo
+	t.Cleanup(func() { buildInfo = old })
+	buildInfo = func() (*debug.BuildInfo, bool) {
+		return &debug.BuildInfo{Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: rev}, {Key: "vcs.modified", Value: strconv.FormatBool(modified)}}}, true
+	}
+}
+
+// A release build of a clean tree pins the Action to the commit it was built
+// from, with its tag as the comment. A modified tree, a development build and
+// a stamp that is not a full commit are not a release commit: the workflow
+// gets the placeholder and the output says how to pin it.
+func TestInitPinsAReleaseBuildToItsOwnCommit(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	stamp(t, sha, false)
+	code, out := initRunAs(t, "0.1.0")
+	w := read(t, filepath.Join(dir, ".github/workflows/cigua.yml"))
+	if code != 0 || strings.Contains(out, "pin the Action") || !strings.Contains(w, "Ayege/Cigua/actions/scan@"+sha+" # v0.1.0\n") {
+		t.Errorf("exit %d\n%s\n%s", code, out, w)
+	}
+	for _, tc := range []struct {
+		version, rev string
+		modified     bool
+	}{
+		{"0.1.0", sha, true},
+		{"0.0.0-dev", sha, false},
+		{"0.1.0-SNAPSHOT-0123456", sha, false},
+		{"0.1.0", sha[:12], false},
+		{"0.1.0", "", false},
+	} {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		stamp(t, tc.rev, tc.modified)
+		code, out := initRunAs(t, tc.version)
+		w := read(t, filepath.Join(dir, ".github/workflows/cigua.yml"))
+		if code != 0 || !strings.Contains(out, "pin the Action") || strings.Contains(w, "@"+sha) || !strings.Contains(w, "scan@<commit-sha-of-") {
+			t.Errorf("%+v: exit %d\n%s\n%s", tc, code, out, w)
 		}
 	}
 }

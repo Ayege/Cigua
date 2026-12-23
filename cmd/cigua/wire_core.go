@@ -266,10 +266,13 @@ func buildCommit() string {
 	return " (commit " + rev + ")"
 }
 
+// buildInfo is debug.ReadBuildInfo; a test gives a binary a stamp.
+var buildInfo = debug.ReadBuildInfo
+
 // vcsStamp is the commit Go stamped into the binary and whether the tree had
 // uncommitted changes; "" when the binary has no stamp.
 func vcsStamp() (rev string, modified bool) {
-	info, ok := debug.ReadBuildInfo()
+	info, ok := buildInfo()
 	if !ok {
 		return "", false
 	}
