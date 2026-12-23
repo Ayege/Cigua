@@ -300,6 +300,28 @@ judge by lines of its table: `CG-SC-012` (judged malicious) is malicious,
 `CG-SC-013` (judged suspicious) is suspicious, and `CG-SC-014` (not judged) has
 no class of its own.
 
+**Amendment 4, 2026-12-22, before the freeze, before any scoring of the held-out
+half, the new set or the sealed subset.** How the runs of the development half
+are kept to it. A run of the record below scans the 3,639 rows whose `half`
+field in `manifest.tsv` is `dev` and no other: the rows are taken from the
+manifest by that field before any skill is opened, and each skill is scanned
+alone with `cigua scan -format json SKILL-DIR`, so no file of a held-out row is
+opened, read or scanned. Git history and the commit messages do not say how the
+runs of the record were made; they were made by a script outside the tree that
+filtered the manifest by `half == 'dev'`, scanned each of those rows and printed
+the counts by row (every earlier table of those runs that is kept holds exactly
+the 3,639 development rows). From this amendment on they are made with
+`skills.py score OUT TABLE --cigua DIR --only-cigua --half dev`, which drops the
+other rows as it reads the manifest, refuses Cisco's batches and an earlier
+run's saved outputs (both hold the two halves), writes a table of the
+development rows alone and prints their counts by row; its test (`DevHalf` in
+`test_skills.py`) shows that no file of a held-out row is opened and no
+held-out row is scanned. The last line of the record measured before this
+amendment was run again with this mode, with Cigua built at `84ae5740` (rules of
+`88465283`): 728, 66 and 116, and every one of the 3,639 rows has the answer of
+the earlier run. The counts are by row: a skill that is in the half twice is
+counted twice, where `skills.py tables` counts each content once.
+
 **Record of the development half, fix round 2** (2026-12-22; each line is a run of the
 scanner on the development half, 3,639 rows: 1,594 generated attacks, 83 wild attacks, 1,962
 safe skills; a skill that fails the gate is counted). The target set by the maintainer's
@@ -355,13 +377,28 @@ included, and printed only counts by phrase, half and set. The count found
 safe skill, and the other two phrases in none. No held-out file name, path or
 text was shown. The lure rules, their tests and their fixtures were in their
 final form before the count (commit `3da2ec01`) and did not change after it.
-The commits after it (`624f0d0b` and later) changed other code: the `net user`
-and `dup2` readings (by the developer's account written before the count; git
-shows only that they were committed after it, in `624f0d0b`), the
-SkillTrustBench mapping, docs and comments. Commit `d03664ef` made the matching
-of every behaviour rule faster, the lure rules included (they share `holds`),
-and changed no rule's result: the findings of 478 fixtures and probes, and of
-the 4,964 development cases of SkillTrustBench, are identical before and after. The fixture strings come from wild skills of the
+The commits after it (`624f0d0b` and later) changed other code, and none of
+them the lure rules (their table is the same text at `3da2ec01` and at the
+freeze): the `net user` and `dup2` readings (by the developer's account written
+before the count; git shows only that they were committed after it, in
+`624f0d0b`); the SkillTrustBench mapping (`6438b2bf`, `24909fd2`); in `88465283`,
+the installer pass of the tool a skill is named for (it reads the whole
+statement and not its clipped evidence), `ownService` (it reads a second-level
+domain as the installer pass does), `dup2` of a socket onto any descriptor and a
+socket named `sk` or `cl` (high again), a pipe into a module or a script of
+Python (no payload), a password that Windows asks for (no companion) and the
+forms of one behaviour (one finding); in the final pre-freeze audit's fixes
+(`2c3716f9`, `83f786ed`, `e690ef1e`), the pipe into an interpreter (a payload
+again with a redirect, a flag that holds no program, `-` and arguments, or
+`/dev/stdin` after it) and the flow rule's reading of a redirect there, the two
+sudoers rules as one family, and an address with a user name in the installer
+pass; and docs, comments and tests. Commit `d03664ef` made the matching of the
+behaviour rules faster (each signal is first looked for as a plain text, once
+for the unit) and changed no rule's result: the findings of 478 fixtures and
+probes, and of the 4,964 development cases of SkillTrustBench, are identical
+before and after. It did not change how the lure rules match: `lureFindings`
+calls `holds` with no folded text, so each of their expressions runs on every
+line as before. The fixture strings come from wild skills of the
 development half, where the four phrases occur in 32, 24, 35 and 20 skills.
 The report repeats this note and gives the held-out results of the two lure
 rules apart from the rest, so a reader can leave them out.
@@ -400,6 +437,8 @@ python3 -I skills.py join OUT/scores.tsv OUT/later.tsv > OUT/both.tsv
 python3 -I skills.py tables OUT/both.tsv
 python3 -I skills.py published published-search.json NEW --used ../skills/published.tsv --seen OUT
 python3 -I skills.py score NEW NEW/scores.tsv --cigua CIGUA-DIR --cisco SKILL-SCANNER --agent-audit AGENT-AUDIT
+# the development half alone, by the manifest's half field (amendment 4)
+python3 -I skills.py score OUT DEV.tsv --cigua CIGUA-DIR --only-cigua --half dev
 # the fix round: the frozen Cigua as the column cigua beside the first run's columns
 python3 -I skills.py score OUT FROZEN.tsv --cigua FROZEN-DIR --only-cigua
 python3 -I skills.py join OUT/both.tsv FROZEN.tsv --lead --as cigua-first > HELD.tsv
