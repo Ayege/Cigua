@@ -1,6 +1,9 @@
 # Governance
 
-Cigua is a pre-1.0 project aiming for CNCF Sandbox (roadmap Phase 8).
+Cigua is a pre-1.0 project owned by its copyright holder, who licenses it
+under AGPL-3.0 and sells commercial licenses
+([ADR-0082](docs/adr/0082-license-agpl-and-commercial-plan.md)). It is not
+offered to a foundation: the CNCF Sandbox goal was dropped on 2026-12-23.
 
 ## Roles
 
@@ -18,5 +21,5 @@ Cigua is a pre-1.0 project aiming for CNCF Sandbox (roadmap Phase 8).
 ## Becoming a maintainer
 
 Sustained, high-quality contributions plus nomination by an existing maintainer
-and majority approval. The goal is at least 3 maintainers from at least 2
-organizations before applying to the CNCF Sandbox.
+and majority approval. The license, the trademark and commercial terms are
+decided by the copyright holder, not by maintainer vote.

@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (license: AGPL-3.0 with a commercial license, and the CNCF Sandbox goal dropped, 2026-12-23)
+
+- **Cigua is open source under AGPL-3.0-only, no longer Apache-2.0** ([ADR-0082](docs/adr/0082-license-agpl-and-commercial-plan.md)). Running it yourself stays free. Whoever ships Cigua in a product, or lets others use a changed version over a network, must publish that work's source under AGPL-3.0, or buy a commercial license from the copyright holder. `sdk/` stays Apache-2.0 (`sdk/LICENSE`). No version was published under Apache-2.0 before the change. The README, the FAQ, the docs home page, the Helm chart, the Homebrew formula, the OpenAPI description and the console plugin's package name the new license.
+- **The CNCF Sandbox application is dropped**, with the goal of two maintainer organizations that served it. The dependency maturity gate (ADR-0001) is unchanged. `GOVERNANCE.md` says who decides the license, the trademark and commercial terms, and `CONTRIBUTING.md` says contributions come in under Apache-2.0.
+- **Commercial-license buyers have a contact**: the copyright holder's LinkedIn profile, in `MAINTAINERS.md`, the README's license section and the FAQ.
+- **A commercial plan is recorded** in [docs/strategy.md](docs/strategy.md#commercial-plan): a hosted service, team and compliance features, a detection feed, support and commercial licenses. None exists yet, and nothing in the repository today moves to a paid offering.
+
 ### Fixed (the skill judge: a file's other name on Windows, and a file that changed during the scan, 2026-12-23)
 
 - **On Windows a second name of a file in a folder that the listing does not enter was not known.** The skill source reads each file's identity there from a handle (volume serial number and file index, the link count with them; `identity_windows.go`, the standard library only, no right to read the file, no link followed), so a hard link is held back with the file it names and a file with a name outside the listing is held back as on Unix. A file whose identity the system does not give is held back with every other such file and is not read. The read compares the identity on Windows too, where it compared the size only.

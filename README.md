@@ -11,9 +11,9 @@ Cigua scans a repository for the AI tooling that can run code on your machine:<b
 model files that execute when loaded, MCP servers that launch more than they should, and malicious Agent Skills.<br>
 One offline command gates the pull request, and its SARIF goes to GitHub code scanning.
 
-**Apache-2.0 · One policy from the laptop to CI · Scored in public, losses included**
+**Open source (AGPL-3.0) · One policy from the laptop to CI · Scored in public, losses included**
 
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
 [![Status](https://img.shields.io/badge/status-pre--1.0-orange)](docs/roadmap.md)
 [![OCSF](https://img.shields.io/badge/findings-OCSF%201.8-6E56CF)](docs/adr/0002-standards.md)
@@ -257,7 +257,7 @@ Cigua also:
   bundle drive the CLI, the CI gate, Kubernetes admission and the runtime
   guard. A test gives the same profile to each and compares the answers
   ([what differs on purpose](docs/one-policy.md));
-- **avoids lock-in:** Apache-2.0, a trusted core of CNCF graduated projects
+- **avoids lock-in:** open source (AGPL-3.0), a trusted core of CNCF graduated projects
   (Envoy, OPA, Kyverno, SPIFFE/SPIRE, Argo, OpenTelemetry, Falco), detectors
   from any licence-compatible project, any other detector as "bring your
   own" behind the plugin contract (the operator's choice, labelled and never
@@ -660,7 +660,23 @@ project's own supply chain.
 
 ## License
 
-[Apache License 2.0](LICENSE).
+Cigua is open source under the [GNU Affero General Public License,
+version 3](LICENSE) (AGPL-3.0-only). Copyright 2026 Ayesha Yege.
+
+- **Running it yourself is free.** Use it inside your company, in your CI and
+  in front of your own applications, changed or unchanged.
+- **Distributing it or offering it as a service has a condition.** If you
+  ship Cigua inside a product, or let others use a changed version over a
+  network, you must publish the complete source of that work under AGPL-3.0.
+- **A commercial license removes the condition.** To put Cigua in a product
+  or service without publishing your source, buy a commercial license from
+  the copyright holder: contact Ayesha Yege on
+  [LinkedIn](https://www.linkedin.com/in/ayesha-yege/) (also in [MAINTAINERS.md](MAINTAINERS.md#commercial-licenses)).
+- **SDKs:** [`sdk/`](sdk/) stays [Apache-2.0](sdk/LICENSE), so client code and
+  plugins that link an SDK carry no such condition.
+
+The reasons are in [ADR-0082](docs/adr/0082-license-agpl-and-commercial-plan.md).
+The name Cigua and its logo are not licensed by either license.
 
 *Cigua* is named after the *cigua palmera* (palmchat), the national bird of
 the Dominican Republic. Palmchats live in communities that build one shared

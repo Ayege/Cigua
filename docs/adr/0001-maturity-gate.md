@@ -6,7 +6,8 @@
 ## Context
 
 A security platform inherits the risk of every dependency it ships. Cigua
-aims for CNCF Sandbox and enterprise adoption, so its runtime must be built on
+aims for enterprise adoption (the CNCF Sandbox aim was dropped by
+[ADR-0082](0082-license-agpl-and-commercial-plan.md); the gate is unchanged), so its runtime must be built on
 projects with proven governance, security processes and longevity.
 
 ## Decision

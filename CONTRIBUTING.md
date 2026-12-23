@@ -26,6 +26,12 @@ Security problems are not issues: report them privately, as
 ## Ground rules
 
 - **Developer Certificate of Origin.** Sign off every commit (`git commit -s`).
+- **License of contributions.** You license your contribution to the project
+  under Apache-2.0. Cigua itself is published under AGPL-3.0 and is also
+  sold under commercial licenses
+  ([ADR-0082](docs/adr/0082-license-agpl-and-commercial-plan.md)), and your
+  contribution is distributed under both. Do not contribute code you cannot
+  license this way.
 - **Architecture.** Read [docs/architecture.md](docs/architecture.md) and the
   [ADRs](docs/adr/) first. `core/` imports the Go standard library only;
   adapters depend on ports, never the reverse (enforced by `hack/arch-lint`

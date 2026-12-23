@@ -2,7 +2,7 @@
   "name": "@cigua/backstage-plugin-cigua",
   "version": "0.3.0",
   "description": "Backstage plugin for Cigua: overview, posture, AI inventory and register, red teaming, detector coverage, approvals, agents (policies, quarantines, grants), findings search, alerts, tool calls, routes, supply chain, threat intel, plugins, benchmarks and the attack library",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "main": "src/index.ts",
   "types": "src/index.ts",
   "backstage": { "role": "frontend-plugin", "pluginId": "cigua" },

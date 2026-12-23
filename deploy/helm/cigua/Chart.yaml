@@ -8,5 +8,5 @@ version: 0.1.0
 appVersion: "0.1.0"
 kubeVersion: ">=1.30.0-0"
 home: https://github.com/ayege/cigua
-license: Apache-2.0
+license: AGPL-3.0-only
 keywords: [ai-security, llm, agents, mcp, guardrails, kyverno, envoy]

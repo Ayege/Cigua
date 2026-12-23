@@ -11,7 +11,7 @@ hide:
 Cigua stops prompt injection, data leaks, hijacked agents, poisoned MCP
 servers and malicious packages, from the developer laptop to production
 traffic. One engine and one policy run in your editor, your CI and in front of
-your LLMs. Apache-2.0, no account, no data sent anywhere.
+your LLMs. Open source (AGPL-3.0), no account, no data sent anywhere.
 
 [Get started in 15 minutes](guides/01-getting-started.md){ .md-button .md-button--primary }
 [Read the FAQ](faq.md){ .md-button }

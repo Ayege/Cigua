@@ -66,11 +66,34 @@ Proof points to publish:
 
 ## Governance
 
-Neutral governance early makes Cigua easier to adopt than to compete with:
-- the CNCF Sandbox application;
+Cigua is owned by its copyright holder and is not offered to a foundation
+([ADR-0082](adr/0082-license-agpl-and-commercial-plan.md), which dropped the
+CNCF Sandbox application and the two-organization maintainer goal). What
+stays open to others:
 - the OCSF upstream proposal (ADR-0020);
-- offering the plugin contract to a neutral body;
-- at least two maintainer organizations before v1.0 (maturity plan Phase 14).
+- the plugin contract and the SDKs, which are Apache-2.0.
+
+## Commercial plan
+
+Cigua is open source under AGPL-3.0: anyone may run it for themselves, and
+whoever ships it in a product or offers a changed version as a service must
+publish that work's source. Only the copyright holder can license it without
+that condition. Revenue is planned from five offerings, in the order they will be
+tried. None exists yet.
+
+| Offering | What the customer pays for | Where it lives |
+|---|---|---|
+| Hosted service | A GitHub App that scans every pull request with no setup, and one dashboard for all of an organization's repositories | Private repository |
+| Team and compliance features | Single sign-on, roles, long retention and evidence reports for auditors | Private repository |
+| Detection feed | New rules for malicious skills, model files and MCP servers on the day they are written; this repository gets them after a delay | Private feed |
+| Pilots and support | Help with a first deployment, and answers within an agreed time | Contract |
+| Commercial license | The right to embed Cigua in a product or service without publishing its source, which AGPL-3.0 requires | Contract |
+
+Rules that keep the free version worth using:
+- nothing that is in this repository today moves to a paid offering;
+- every detection and enforcement point a single team needs stays here;
+- paid data and models are built only from sources whose licenses allow
+  commercial use. SkillTrustBench (CC BY-NC-SA) is not one of them.
 
 ## What would change this strategy
 

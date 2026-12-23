@@ -49,10 +49,30 @@ whatever upstream LLM you already call.
 
 ### Is it free? Is there a paid version I'll be pushed to?
 
-Cigua is Apache-2.0, with no account and no usage limits. Every detection,
-enforcement point and plugin kind is in the open-source project, and the
-whole platform runs on your own infrastructure. See the [roadmap](roadmap.md)
-for what exists today.
+Cigua is free to run in your own organization, with no account and no usage
+limits. Every detection, enforcement point and plugin kind that exists today
+is in the open-source project, and the whole platform runs on your own infrastructure.
+See the [roadmap](roadmap.md) for what exists today.
+
+Paid offerings are planned beside it, not instead of it: a hosted service,
+features for teams and auditors, a faster detection feed, and support
+([ADR-0082](adr/0082-license-agpl-and-commercial-plan.md)). None exists yet.
+
+### Is Cigua open source? Can I put it in my product?
+
+Yes, it is open source: the license is the GNU Affero General Public
+License, version 3 (AGPL-3.0-only).
+
+- Running Cigua yourself is free, changed or unchanged: in your company, your
+  CI and in front of your own applications.
+- If you ship Cigua inside a product, or let others use a changed version
+  over a network, you must publish the complete source of that work under
+  AGPL-3.0.
+- To do that without publishing your source, buy a commercial license from
+  the copyright holder: contact Ayesha Yege on [LinkedIn](https://www.linkedin.com/in/ayesha-yege/).
+- The SDKs in `sdk/` are Apache-2.0, so your client code and plugins carry no
+  such condition. Calling Cigua over its API or command line does not make
+  your program part of it.
 
 ### Is it production-ready?
 
