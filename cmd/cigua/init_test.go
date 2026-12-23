@@ -16,8 +16,14 @@ import (
 
 func initRun(t *testing.T, args ...string) (int, string) {
 	t.Helper()
+	return initRunAs(t, "0.1.0", args...)
+}
+
+// initRunAs is initRun by a build of the given version.
+func initRunAs(t *testing.T, version string, args ...string) (int, string) {
+	t.Helper()
 	var out, errOut bytes.Buffer
-	env := &cli.Env{Out: &out, Err: &errOut, Version: "0.1.0", Catalog: catalog.Default(), Getenv: func(string) string { return "" }}
+	env := &cli.Env{Out: &out, Err: &errOut, Version: version, Catalog: catalog.Default(), Getenv: func(string) string { return "" }}
 	code := newApp().Run(context.Background(), env, append([]string{"init"}, args...))
 	return code, out.String() + errOut.String()
 }
@@ -152,6 +158,23 @@ func TestInitDoesNotPinWhatItCannotName(t *testing.T) {
 	}
 	if code, _ := initRun(t, "--profile", "nope"); code != 2 {
 		t.Errorf("an unknown profile: exit %d", code)
+	}
+}
+
+// A development build pinned with --action-ref writes no version comment
+// after the pin: Dependabot reads it as the tag of the commit, and the build
+// has no release tag to name.
+func TestInitWritesNoTagCommentForADevelopmentBuild(t *testing.T) {
+	for _, version := range []string{"0.0.0-dev", "0.1.0-SNAPSHOT-abc1234"} {
+		dir := t.TempDir()
+		t.Chdir(dir)
+		if code, out := initRunAs(t, version, "--action-ref", sha); code != 0 {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+		w := read(t, filepath.Join(dir, ".github/workflows/cigua.yml"))
+		if !regexp.MustCompile(`(?m)Ayege/Cigua/actions/scan@` + sha + `$`).MatchString(w) {
+			t.Errorf("%s: the pin has a comment:\n%s", version, w)
+		}
 	}
 }
 

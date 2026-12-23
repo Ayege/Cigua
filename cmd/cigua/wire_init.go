@@ -139,20 +139,24 @@ func initFiles(version, profile, ref string, workflow bool) (files []initFile, p
 	if err != nil {
 		return nil, false, err
 	}
-	tag := "v" + version
+	// The comment after the pin is the tag of the commit, which Dependabot
+	// reads: a development build has none to name, so a pin it writes has
+	// no comment.
+	tag := " # v" + version
 	if ref == "" {
 		ref = releaseCommit(version)
 	}
 	pinned = ref != ""
-	if !pinned {
-		ref = "<commit-sha-of-" + tag + ">"
-		if isDevVersion(version) {
-			tag = "the Cigua release"
-			ref = "<commit-sha-of-the-release>"
-		}
+	switch {
+	case !pinned && isDevVersion(version):
+		tag, ref = " # the Cigua release", "<commit-sha-of-the-release>"
+	case !pinned:
+		ref = "<commit-sha-of-v" + version + ">"
+	case isDevVersion(version):
+		tag = ""
 	}
 	w = bytes.ReplaceAll(w, []byte("{{ACTION_REF}}"), []byte(ref))
-	w = bytes.ReplaceAll(w, []byte("{{ACTION_TAG}}"), []byte(tag))
+	w = bytes.ReplaceAll(w, []byte(" # {{ACTION_TAG}}"), []byte(tag))
 	return append(files, initFile{".github/workflows/cigua.yml", w}), pinned, nil
 }
 
