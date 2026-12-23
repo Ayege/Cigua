@@ -105,7 +105,11 @@ type CoverageRow struct {
 	// BringYourOwn is why the rated detector is bring your own (ADR-0079),
 	// "" when Cigua admits it. Its numbers, if any, are the operator's.
 	BringYourOwn string
-	Reason       string
+	// Refused marks a row whose only detectors the profile refuses
+	// (spec.detectors.source: admitted): Detector names the first of
+	// them and Reason says why.
+	Refused bool
+	Reason  string
 }
 
 // CoverageReport is the result.
@@ -150,8 +154,8 @@ func ComputeCoverage(in CoverageInput) CoverageReport {
 			}
 			for _, s := range refused {
 				if hasID(s.IDs, e.ID) {
-					row.Detector, row.Version, row.BringYourOwn = s.Name, s.Version, s.BringYourOwn()
-					row.Reason = Refused(refusalOf(in.Profile, s))
+					row.Detector, row.Version, row.BringYourOwn, row.Refused = s.Name, s.Version, s.BringYourOwn(), true
+					row.Reason = Refused(Refusal(in.Profile, s))
 					break
 				}
 			}

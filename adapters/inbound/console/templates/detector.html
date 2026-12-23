@@ -1,7 +1,7 @@
 {{define "content"}}{{$d := .Body}}{{$e := $d.Entry}}
 <div class="card">
   <h2>{{$e.Title}}</h2>
-  <div class="ag"><span class="muted">status</span> {{template "status" $d.Row.Status}}{{if $d.Row.Detector}} <span class="small muted">{{if eq $d.Row.Status "deterministic"}}enforced by{{else}}run by{{end}} {{$d.Row.Detector}}{{if $d.Row.Suite}}, measured on {{$d.Row.Suite}}{{end}}</span>{{end}}</div>
+  <div class="ag"><span class="muted">status</span> {{template "status" $d.Row.Status}}{{if $d.Row.Detector}} <span class="small muted">{{if eq $d.Row.Status "deterministic"}}enforced by{{else if $d.Row.Refused}}refused:{{else}}run by{{end}} {{$d.Row.Detector}}{{with $d.Row.BringYourOwn}}{{template "byo" .}}{{end}}{{if $d.Row.Suite}}, measured on {{$d.Row.Suite}}{{end}}</span>{{end}}</div>
   {{if ne $d.Row.Status "deterministic"}}<div class="ag"><span class="muted">target</span> {{$d.Target}} <span class="muted small">the quality target of its category</span></div>{{end}}
   {{if $d.Why}}<div class="ag"><span class="muted">why</span> <ul class="plain">{{range $d.Why}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
   <div class="ag"><span class="muted">category</span> {{words (printf "%s" $e.Category)}}</div>

@@ -7,6 +7,12 @@
 {{/* Status: one vocabulary and five tones (ok, bad, warn, off, neutral). Argument: a status word. */}}
 {{define "status"}}<span class="status t-{{tone .}}">{{statusLabel .}}</span>{{end}}
 
+{{/* A detector Cigua does not admit (ADR-0079), labelled as cigua coverage labels it, with the reason on hover and for screen readers. Argument: the reason. */}}
+{{define "byo"}} <span class="muted" title="{{.}}">(bring your own<span class="sr">: {{.}}</span>)</span>{{end}}
+
+{{/* A detector named in a coverage row: refused by the profile, bring your own, or plain. Argument: a coverage row. */}}
+{{define "rated-by"}}{{if .Refused}}<span class="st fail">refused</span> {{end}}{{.Detector}}{{with .BringYourOwn}}{{template "byo" .}}{{end}}{{end}}
+
 {{/* What the guard did. Argument: an action (allow, block, require_approval, redact, flag). */}}
 {{define "verdict"}}<span class="act {{.}}">{{verdictLabel .}}</span>{{end}}
 
