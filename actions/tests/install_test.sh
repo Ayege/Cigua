@@ -133,6 +133,10 @@ echo "==> pickle scanner"
 reset; with_python=0; run
 name="without python3 it still installs"; check installed
 name="without python3 it warns that the pickle scanner cannot run"; check grep -q "python3" "$work/err"
+reset; printf '#!/bin/sh\nexit 1\n' >"$work/python3"; run
+name="with a python3 older than 3.10 it still installs"; check installed
+name="with a python3 older than 3.10 it warns that the pickle scanner needs 3.10"; check grep -q "Python 3.10 or later" "$work/err"
+printf '#!/bin/sh\nexit 0\n' >"$work/python3"
 reset; release new nopickle; run
 name="an archive without the pickle scanner installs nothing"; check refused
 name="an archive without the pickle scanner is reported"; check grep -q "scanner.py" "$work/err"

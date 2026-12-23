@@ -40,6 +40,7 @@ Generated from the `cigua` binary (`cigua help` and `cigua <command> -h`, built 
 | [`cigua compliance verify`](#cigua-compliance-verify) | verify a signed evidence report (signature, digest, OSCAL schema) |
 | [`cigua coverage`](#cigua-coverage) | show, per detection id, whether a deterministic control or a measured detector covers it (ADR-0018) |
 | [`cigua decisions`](#cigua-decisions) | search recorded decisions: cigua decisions 'kind:tool\_call control:flow agent:spiffe://acme/\*' |
+| [`cigua doctor`](#cigua-doctor) | check that scans can run here: the scanners, python3, the profile, the output paths; no network |
 | [`cigua feedback add`](#cigua-feedback-add) | report a missed attack or a false positive (personal data and secrets are masked): cigua feedback add --label missed --detection CG-PI-001 FILE\|- |
 | [`cigua feedback export`](#cigua-feedback-export) | write accepted cases as a Bench regression suite (bench/datasets/regressions/feedback.yaml) |
 | [`cigua feedback list`](#cigua-feedback-list) | list feedback cases (--status pending\|accepted\|rejected) |
@@ -48,6 +49,7 @@ Generated from the `cigua` binary (`cigua help` and `cigua <command> -h`, built 
 | [`cigua guard`](#cigua-guard) | local guard: inspect AI assistant / agent traffic to an LLM or MCP upstream |
 | [`cigua import kubescape`](#cigua-import-kubescape) | read a Kubescape JSON report (kubescape scan --format json) into Cigua findings, one per failed control (ADR-0073) |
 | [`cigua import sarif`](#cigua-import-sarif) | read another tool's SARIF 2.1.0 log into Cigua findings (CG-EXT-001; --trust-ids keeps a Cigua id the log names) |
+| [`cigua init`](#cigua-init) | write a starter profile and a GitHub Actions workflow into this repository; never overwrites without --force |
 | [`cigua intel list`](#cigua-intel-list) | list cached advisories |
 | [`cigua intel sync`](#cigua-intel-sync) | refresh the threat-intel cache (OSV: vulnerable and malicious AI packages, MCP servers; --names: registry name lists) |
 | [`cigua inventory`](#cigua-inventory) | discover AI assets (paths, cluster, traffic, cloud) as a table, JSON or AI-BOM |
@@ -560,6 +562,15 @@ search recorded decisions: cigua decisions 'kind:tool\_call control:flow agent:s
 | `-store DIR` |  | local store DIR (cigua-guard -store-dir) |
 | `-view VIEW` |  | saved VIEW (catalog/views.yaml); the query narrows it |
 
+## cigua doctor
+
+check that scans can run here: the scanners, python3, the profile, the output paths; no network
+
+| Flag | Default | Description |
+|---|---|---|
+| `-plugins FILE` |  | plugins FILE to check (default: .cigua/plugins.yaml or the built-in scanners) |
+| `-profile FILE` |  | SecurityProfile FILE to check (default: the built-in default profile) |
+
 ## cigua feedback add
 
 report a missed attack or a false positive (personal data and secrets are masked): cigua feedback add --label missed --detection CG-PI-001 FILE\|-
@@ -678,6 +689,18 @@ read another tool's SARIF 2.1.0 log into Cigua findings (CG-EXT-001; --trust-ids
 | `-format FORMAT` | `"table"` | output FORMAT: table\|json\|ocsf\|sarif |
 | `-o FILE` |  | write findings to FILE instead of stdout |
 | `-trust-ids` |  | keep a Cigua detection id the file names (a CG-... rule id or tag) instead of CG-EXT-001: only for a file you trust, as the log is unsigned and any tool can name an id (B617) |
+
+## cigua init
+
+write a starter profile and a GitHub Actions workflow into this repository; never overwrites without --force
+
+| Flag | Default | Description |
+|---|---|---|
+| `-action-ref SHA` |  | full 40-character commit SHA of the Cigua release to pin the Action to (default: this build's commit, for a release build) |
+| `-dry-run` |  | print the files and write nothing |
+| `-force` |  | replace files that already exist |
+| `-no-workflow` |  | write the profile only |
+| `-profile NAME` | `"default"` | starter NAME: default (fail on high) or strict (fail on medium) |
 
 ## cigua intel list
 

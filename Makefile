@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: generate sdk sdk-check reference reference-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate backlog-check comment-lint test-changed fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate perf-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-deps plugin-images actions-test unicode-check test-fips-only
+.PHONY: e2e-install generate sdk sdk-check reference reference-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate backlog-check comment-lint test-changed fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate perf-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-deps plugin-images actions-test unicode-check test-fips-only
 
 # Build tools are pinned: the generated-code check (make generate && git diff
 # --exit-code), the contract gate and the linters must not change their verdict
@@ -256,6 +256,12 @@ docs-test: build
 	$(GO) build -o bin/mockmcp ./hack/mockmcp
 	cd plugins/coraza-detector && $(GO) build -o ../../bin/coraza-detector .
 	hack/docs/guides/run-all.sh
+
+# Clean-machine install of this checkout: a GoReleaser snapshot, the real
+# installer, fresh Debian and Alpine containers, the example repositories
+# (hack/e2e/install-snapshot.sh). Needs docker; about 5 minutes the first time.
+e2e-install:
+	hack/e2e/install-snapshot.sh
 
 # Builds the upstream scanner plugin images (modelscan, picklescan,
 # betterleaks) for this machine's platform, tagged cigua-<name>:dev. The

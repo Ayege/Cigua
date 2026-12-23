@@ -238,3 +238,37 @@ func TestUnreadFilesBehindNamesAndLinks(t *testing.T) {
 		t.Errorf("tf1.ckpt: %s", out)
 	}
 }
+
+// A python3 older than 3.10 is refused before the pickle scanner starts, with
+// a plain message, and the model files it would have read are listed as
+// unread, as for a machine without python3; the gate fails closed.
+func TestAnOldPythonListsTheModelFilesLeftUnchecked(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("shell scripts")
+	}
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "python3"), []byte("#!/bin/sh\necho 'Python 3.9.6'\nexit 0\n"), 0o700); err != nil { // #nosec G306 -- a script the test runs
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
+	dir := t.TempDir()
+	pickle := filepath.Join(dir, "cigua-pickle-scanner")
+	if err := os.WriteFile(pickle, []byte("#!/usr/bin/env python3\n"), 0o700); err != nil { // #nosec G306 -- a script the test runs
+		t.Fatal(err)
+	}
+	plugins := filepath.Join(dir, "plugins.yaml")
+	if err := os.WriteFile(plugins, []byte(fmt.Sprintf("plugins:\n  - {name: pickle, kind: Scanner, command: [%q]}\n", pickle)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tree := writeTree(t, map[string]string{"clf.pkl": "\x80\x04N.", "AGENTS.md": "# Agents\n"})
+	code, out := runCLI(t, "scan", tree, "--plugins", plugins)
+	for _, want := range []string{"python3 is Python 3.9.6", "needs Python 3.10 or later", "Fix: install Python 3.10 or later",
+		"clf.pkl", "a scanner that reads it failed (pickle)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+	if code != 1 || strings.Contains(out, "SyntaxError") || strings.Contains(out, "exit status") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+}

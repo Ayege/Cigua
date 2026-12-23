@@ -93,17 +93,19 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 	// is about to hide behind the origin.
 	var files []string
 	var claims []domain.ReadClaim
+	var failed failedReads
 	for _, s := range uc.Scanners.Scanners() {
 		if !handles(s, t.Kind) {
 			continue
 		}
 		ran++
-		claims = append(claims, s.Reads...)
 		fs, err := uc.Scanners.Scan(ctx, s.Name, t)
 		if err != nil {
 			rep.FailedScanners[s.Name] = err.Error()
+			failed.add(s.Name, s.Reads)
 			continue
 		}
+		claims = append(claims, s.Reads...)
 		for _, f := range fs {
 			files = append(files, f.Resource.Location)
 			rep.Findings = append(rep.Findings, enrichFinding(uc.Catalog, uc.IDs, relocate(f, t), s.Name, now))
@@ -115,7 +117,7 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 	}
 	isPath := t.Kind == "path"
 	if uc.Unread != nil && len(uc.Formats) > 0 && isPath {
-		fs, err := uc.unreadFindings(ctx, t, claims)
+		fs, err := uc.unreadFindings(ctx, t, claims, failed)
 		if err != nil {
 			rep.FailedScanners[UnreadCheck] = err.Error()
 		}

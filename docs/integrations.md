@@ -466,7 +466,7 @@ one pinned in the template. The installer puts in place `cigua` and the
 reference scanners that `cigua ci` runs by default, as the GitHub Action
 does: `cigua-agent-config-scanner` and `cigua-pickle-scanner` (B127). The
 pickle scanner is a Python script and runs on every scan, so the job needs
-`python3`: the GitLab and Bitbucket jobs install it, Azure DevOps and
+`python3`, 3.10 or later: the GitLab and Bitbucket jobs install it, Azure DevOps and
 Jenkins agents must provide it, and without it every scan with the built-in
 scanners fails rather than skipping model files. The Tekton Task runs
 `cigua` from the worker image for the same reason (the distroless image has

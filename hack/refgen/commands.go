@@ -71,20 +71,32 @@ func runHelp(bin string, args ...string) (string, error) {
 	return string(out), nil
 }
 
-// parseCommands reads the command table of `cigua help`: after
-// "Commands:", lines of two spaces, the name, at least two spaces and the
-// summary, up to the first empty line.
+// parseCommands reads the command table of `cigua help`: groups, each a
+// title line that ends in a colon and, under it, lines of two spaces, the
+// name, at least two spaces and the summary, up to the next empty line. The
+// commands come back by name. Other lines (the heading, the closing hint)
+// are not commands; a command line that cannot be split is an error.
 func parseCommands(help string) ([]command, error) {
-	_, list, _ := strings.Cut(help, "\nCommands:\n")
-	list, _, _ = strings.Cut(list, "\n\n")
 	var cmds []command
-	for _, line := range strings.Split(list, "\n") {
-		name, summary, ok := strings.Cut(strings.TrimPrefix(line, "  "), "  ")
-		if !ok || name == "" || !strings.HasPrefix(line, "  ") {
-			return nil, fmt.Errorf("cigua help: cannot split %q into name and summary", line)
+	for _, section := range strings.Split(help, "\n\n") {
+		lines := strings.Split(strings.TrimRight(section, "\n"), "\n")
+		i := slices.IndexFunc(lines, func(l string) bool { return strings.HasSuffix(l, ":") && !strings.HasPrefix(l, " ") })
+		if i < 0 {
+			continue
 		}
-		cmds = append(cmds, command{Name: name, Summary: strings.TrimSpace(summary)})
+		lines = lines[i+1:]
+		for _, line := range lines {
+			name, summary, ok := strings.Cut(strings.TrimPrefix(line, "  "), "  ")
+			if !ok || name == "" || !strings.HasPrefix(line, "  ") {
+				return nil, fmt.Errorf("cigua help: cannot split %q into name and summary", line)
+			}
+			cmds = append(cmds, command{Name: name, Summary: strings.TrimSpace(summary)})
+		}
 	}
+	if len(cmds) == 0 {
+		return nil, fmt.Errorf("cigua help: no command table")
+	}
+	slices.SortFunc(cmds, func(a, b command) int { return strings.Compare(a.Name, b.Name) })
 	return cmds, nil
 }
 

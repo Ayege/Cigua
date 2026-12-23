@@ -15,6 +15,7 @@ import (
 var version = "0.0.0-dev"
 
 func main() {
+	installBuiltins()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	code := newApp().Run(ctx, newEnv(), os.Args[1:])
 	stop()
@@ -32,7 +33,7 @@ func newApp() *cli.App {
 	for _, f := range registry {
 		cmds = append(cmds, f()...)
 	}
-	return cli.New(cmds...)
+	return cli.New(cmds...).Group(helpGroups...)
 }
 
 // registry is filled by init functions in wire_*.go.

@@ -256,23 +256,33 @@ func runPluginVerify(ctx context.Context, env *cli.Env, args []string) int {
 // (Go stamps both into the binary). A binary with no stamp says nothing. The
 // evaluation harness freezes it (hack/eval/skill-judge).
 func buildCommit() string {
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
+	rev, modified := vcsStamp()
+	if rev == "" {
 		return ""
 	}
-	var rev, modified string
+	if modified {
+		return " (commit " + rev + ", modified)"
+	}
+	return " (commit " + rev + ")"
+}
+
+// buildInfo is debug.ReadBuildInfo; a test gives a binary a stamp.
+var buildInfo = debug.ReadBuildInfo
+
+// vcsStamp is the commit Go stamped into the binary and whether the tree had
+// uncommitted changes; "" when the binary has no stamp.
+func vcsStamp() (rev string, modified bool) {
+	info, ok := buildInfo()
+	if !ok {
+		return "", false
+	}
 	for _, s := range info.Settings {
 		switch s.Key {
 		case "vcs.revision":
 			rev = s.Value
 		case "vcs.modified":
-			if s.Value == "true" {
-				modified = ", modified"
-			}
+			modified = s.Value == "true"
 		}
 	}
-	if rev == "" {
-		return ""
-	}
-	return " (commit " + rev + modified + ")"
+	return rev, modified
 }
