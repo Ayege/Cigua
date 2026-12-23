@@ -69,6 +69,11 @@ type placer struct {
 	// files its listed files and folders, by key.
 	dirs  [][]string
 	files []listing
+	// listedBy are the skills that list each name, a file or a folder under
+	// a skill's folder, by key, and longest is the longest such name: what a
+	// location's text is matched against at its end (see endsInAnother).
+	listedBy map[string][]int
+	longest  int
 	// placed keeps what the source said of each path, which many findings
 	// share.
 	placed map[string]placeAnswer
@@ -91,7 +96,7 @@ type placeAnswer struct {
 func newPlacer(src ports.SkillSource, t ports.ScanTarget, skills []domain.SkillRef) *placer {
 	cwd := domain.PlacePath(t.Cwd, ".")
 	root := absText(cwd, filepath.ToSlash(cmp.Or(t.Root, t.Ref)))
-	p := &placer{src: src, placed: map[string]placeAnswer{}}
+	p := &placer{src: src, placed: map[string]placeAnswer{}, listedBy: map[string][]int{}}
 	for _, b := range []string{cwd, root, absText(cwd, filepath.ToSlash(t.Ref))} {
 		if b != "" && !slices.Contains(p.bases, b) {
 			p.bases = append(p.bases, b)
@@ -131,6 +136,10 @@ func newPlacer(src ports.SkillSource, t ports.ScanTarget, skills []domain.SkillR
 			if f.Link {
 				l.links[name] = true
 			}
+		}
+		for n := range l.names {
+			p.listedBy[n] = append(p.listedBy[n], len(p.files))
+			p.longest = max(p.longest, len(n))
 		}
 		p.files = append(p.files, l)
 	}
@@ -243,10 +252,16 @@ func (p *placer) readings(loc string) []reading {
 // textParts): if one of them names a place that exists or a skill, and it is
 // not placed or names a skill that the location does not, the location is
 // not placed. So is one that holds more than maxTextParts of them, which
-// bounds the work that a long location costs.
+// bounds the work that a long location costs, and one whose text ends in a
+// file or folder of another skill with no separator before it (see
+// endsInAnother).
 func (p *placer) locate(loc string) spot {
 	s, exists := p.place(loc)
 	if !s.placed || exists {
+		return s
+	}
+	if p.endsInAnother(loc, s.hits) {
+		s.placed = false
 		return s
 	}
 	parts := textParts(loc)
@@ -267,6 +282,36 @@ func (p *placer) locate(loc string) spot {
 		}
 	}
 	return s
+}
+
+// endsInAnother says whether a reading of loc, as written or cleaned, ends
+// in a file or folder that a skill other than those of hits lists, written
+// under the name of that skill's folder: "s1/xs2/notes.md" ends in
+// "s2/notes.md", a second path run into the first with no separator, which
+// no part of the text names on its own. The folder's name may start
+// anywhere in the text. It looks at the listing alone, and at the end of
+// the text only as far as the longest listed name, so it reads nothing from
+// the disk and costs a lookup for each slash there.
+func (p *placer) endsInAnother(loc string, hits []hit) bool {
+	for _, r := range p.readings(loc) {
+		for _, t := range []string{r.abs, path.Clean(r.abs)} {
+			t = strings.ToLower(p.src.Fold(t))
+			for j := max(len(t)-p.longest-1, 0); j < len(t)-1; j++ {
+				if t[j] != '/' {
+					continue
+				}
+				for _, i := range p.listedBy[t[j+1:]] {
+					if slices.ContainsFunc(hits, func(h hit) bool { return h.skill == i }) {
+						continue
+					}
+					if slices.ContainsFunc(p.dirs[i], func(d string) bool { return strings.HasSuffix(t[:j], path.Base(d)) }) {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
 }
 
 // maxTextParts is the most paths in one location's text that are placed one

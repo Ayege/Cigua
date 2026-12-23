@@ -139,10 +139,17 @@ find.
    holds back every skill; so does a location that holds more than 64 such
    paths, which bounds the looks at the disk. A real file name with spaces is
    there, so it is placed as before, and so is a location with a word after
-   its path (`s1/run.sh line 3`) or two files of one skill. A second path is
-   found only after a separator or as an absolute path: a relative one run
-   into the first with neither (`s1/xs2/notes.md`) is a name in the first
-   skill.
+   its path (`s1/run.sh line 3`) or two files of one skill. A second path run
+   into the first with no separator (`s1/xs2/notes.md`) is found by the
+   listing: such a location whose text, as written or cleaned, ends in a file
+   or folder that another skill lists, under that skill's folder name, which
+   may start anywhere in the text, is not placed either. That looks at the
+   listing in memory, at each slash within the longest listed name of the
+   text's end, and reads nothing from the disk. It also holds back every
+   skill for a name in one skill that is not there and only happens to end
+   so (`s1/docs2/SKILL.md`, when a skill's folder is `s2`). Not found: a
+   second path run into the first that is relative to a working directory
+   inside another skill and holds no folder name of it.
 
    *A detection outside the catalog.* The catalog is what says that a
    detection means a secret, so a detection that it does not name says
@@ -303,6 +310,10 @@ find.
   sent.* This was the first version. Rejected: a secret scanner with ids of
   its own sent its match, in the message or the id, and the file it found it
   in.
+- *A location that ends in a name that another skill lists, without that
+  skill's folder name.* Simpler. Rejected: every skill lists `SKILL.md`, so
+  a finding at any name that is not there and ends in `/SKILL.md` would hold
+  back every skill.
 - *A location that names no place that exists is not placed.* Simpler, and
   it holds every way of writing two paths as one. Rejected: it holds back
   every skill for any location with text after its path that the line

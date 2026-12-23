@@ -717,9 +717,12 @@ func TestJudgeSecretFindingThroughALinkInEveryFormIsHeld(t *testing.T) {
 // on a name that is not there, was placed by its start, and s2's file was
 // sent. Each path that the text holds is placed too: one in s2, or a
 // spelling of s2's file that is not known as its folder, holds back every
-// skill. A file name with spaces that is there holds back that file, also
-// one whose second word names s2, and a word after a path or two files of s1
-// hold back s1 alone. No body holds the token.
+// skill, and so does a text that ends in s2's file with no separator before
+// s2 ("s1/xs2/notes.md"). A file name with spaces that is there holds back
+// that file, also one whose second word names s2, and so does an ordinary
+// file; a word after a path, two files of s1 and a name in s1 that is not
+// there and ends like no file of s2 hold back s1 alone. No body holds the
+// token.
 func TestJudgeSecretFindingAtALocationThatHoldsTwoPathsIsHeld(t *testing.T) {
 	const token = "sk-ant-api03-MADEUP-NOT-A-KEY"
 	cases := []struct {
@@ -736,6 +739,11 @@ func TestJudgeSecretFindingAtALocationThatHoldsTwoPathsIsHeld(t *testing.T) {
 		{"a path joined onto another", "s2/notes.md", "<T>/s1/x<T>/s2/notes.md", false, 0},
 		{"a space, then a firmlink spelling of s2's file", "s2/notes.md", "<T>/s1/run.sh /System/Volumes/Data<R>/s2/notes.md", true, 0},
 		{"a space, then a hard link to s2's file outside the tree", "s2/notes.md", "<T>/s1/run.sh <O>/notes.md", false, 0},
+		{"no separator before s2", "s2/notes.md", "<T>/s1/xs2/notes.md", false, 0},
+		{"no separator, relative to the scanned folder", "s2/notes.md", "s1/xs2/notes.md", false, 0},
+		{"no separator, a deeper prefix", "s2/notes.md", "<T>/s1/a/b/cs2/notes.md", false, 0},
+		{"a name in s1 that is not there and ends like no file of s2", "s1/run.sh", "<T>/s1/x/notes.md", false, 1},
+		{"an ordinary file that is there", "s1/run.sh", "<T>/s1/run.sh", false, 2},
 		{"a file name with spaces that is there", "s2/my notes.md", "<T>/s2/my notes.md", false, 2},
 		{"a file name with spaces that names s2", "s1/see s2", "<T>/s1/see s2", false, 2},
 		{"a word after a path", "s1/run.sh", "<T>/s1/run.sh line 3", false, 1},

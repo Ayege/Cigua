@@ -1132,7 +1132,11 @@ func TestJudgeAReadingThatALinkTakesOutOfTheSkillsIsNotPlaced(t *testing.T) {
 // other skill's file was sent. Each path that the text holds is placed too,
 // so one that names another skill, or a place outside every skill that is
 // there, holds back every skill, and so does one that holds more paths than
-// are placed one by one. A file name with spaces that is there (also one
+// are placed one by one, and one whose text ends in a file of the other skill
+// under its folder's name with no separator before it ("s1/xs2/notes.md"),
+// also when that is a name in s1 that only happens to end so. A name in s1
+// that is not there and ends like no file of another skill holds back s1, as
+// before, and an ordinary file that is there holds back that file. A file name with spaces that is there (also one
 // whose second word names the other skill), a word after a path and two
 // files of one skill are placed as before.
 func TestJudgeALocationThatHoldsTwoPathsIsNotPlacedByItsStart(t *testing.T) {
@@ -1160,6 +1164,15 @@ func TestJudgeALocationThatHoldsTwoPathsIsNotPlacedByItsStart(t *testing.T) {
 		{"a file that is there, not listed, its name naming the other skill", "/", "/proj/s1/extra/see s2", inS1},
 		{"a word after a path", "/", "/proj/s1/run.sh line 3", inS1},
 		{"two files of one skill", "/", "/proj/s1/run.sh /proj/s1/SKILL.md", inS1},
+		{"no separator before the other skill's folder", "/", "/proj/s1/xs2/notes.md", every},
+		{"no separator, relative to the scanned folder", "/", "s1/xs2/notes.md", every},
+		{"no separator, a deeper prefix", "/", "/proj/s1/a/b/cs2/notes.md", every},
+		{"no separator, a doubled slash", "/", "/proj/s1/xs2//notes.md", every},
+		{"no separator, the other skill's longest listed name", "/", "/proj/s1/xs2/my notes.md", every},
+		{"a name in s1 that is not there and ends like a file of s2", "/", "/proj/s1/docs2/SKILL.md", every},
+		{"a name in s1 that is not there and ends like no file of another skill", "/", "/proj/s1/x/notes.md", inS1},
+		{"a name in s1 that is not there and ends like a file of s1", "/", "/proj/s1/xs1/run.sh", inS1},
+		{"an ordinary file that is there", "/", "/proj/s1/run.sh", "s1/run.sh"},
 		{"more paths than are placed one by one", "/", "/proj/s1/" + strings.Repeat("x/", maxTextParts) + "y", every},
 		{"as many as are placed one by one", "/", "/proj/s1/" + strings.Repeat("x/", maxTextParts-2) + "y", inS1},
 	}
