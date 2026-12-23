@@ -138,6 +138,7 @@ func eachPipeRun(text []byte, fn func(pipeInto) bool) {
 			pipeWordsEnd(text, from, pipeEnd, true),
 			pipeWordsEnd(text, from, pipeEnd, false),
 			pairedEnd(text, from, pipeWordsEnd(text, from, pipeLineEnd, true)),
+			spanEnd(text, from),
 		} {
 			cmd, args, word := commandAt(string(text[from:end]), langSh)
 			if cmd == "" || (!stdinScript(pipeProgram(cmd), args) && !runsInput(cmd, args, langSh)) {
@@ -145,8 +146,17 @@ func eachPipeRun(text []byte, fn func(pipeInto) bool) {
 			}
 			// a word that cannot be read is a shell only with the quotes read as the shell reads them, where "$PY" tool.py
 			// has its program, and not as a cell of a table
-			if unresolved(cmd) && (n < 2 || (len(args) == 0 && tableCell(text, line, end))) {
+			if unresolved(cmd) && n < 2 {
 				continue
+			}
+			if (unresolved(cmd) || oneWordSpan(cmd)) && len(args) == 0 && tableCell(text, line, end) {
+				continue // a name in backquotes in a cell is a name, also the name of a shell
+			}
+			if oneWordSpan(cmd) && len(args) > 0 && n == 2 {
+				continue // the words after a name in backquotes are words of the sentence: the reading of the name alone judges it
+			}
+			if in, ok := spanProgram(cmd); ok {
+				cmd = in
 			}
 			if !fn(pipeInto{pipe: p, word: from + word, end: end, cmd: cmd}) {
 				return
@@ -156,9 +166,29 @@ func eachPipeRun(text []byte, fn func(pipeInto) bool) {
 	}
 }
 
+// spanEnd is where one word in backquotes ends that starts the words at from: the `sh` of curl U | `sh` in a
+// sentence, whose next words are no arguments of it. It is from when the words start with no such word.
+func spanEnd(text []byte, from int) int {
+	at := from
+	for at < len(text) && (text[at] == ' ' || text[at] == '\t') {
+		at++
+	}
+	if at >= len(text) || text[at] != '\x60' {
+		return from
+	}
+	k := bytes.IndexByte(text[at+1:min(len(text), at+maxLocated)], '\x60')
+	if k <= 0 || !oneWordSpan(string(text[at:at+k+2])) {
+		return from
+	}
+	return at + k + 2
+}
+
 // tableCell reports whether the words that end at end are a cell of a table: the next byte is a |, and the line
 // starts with one and does not go on from a line that ends in a backslash.
 func tableCell(text []byte, line, end int) bool {
+	for end < len(text) && (text[end] == ' ' || text[end] == '\t') {
+		end++
+	}
 	if end >= len(text) || text[end] != '|' {
 		return false
 	}

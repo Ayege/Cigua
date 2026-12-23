@@ -713,6 +713,7 @@ type flow struct {
 	alias     map[string]string    // a name an import or an assignment gives -> the name it stands for
 	vars      map[string]taint     // names that hold a fetched or decoded value
 	pvars     map[string]bool      // names that hold what an argument of the function holds
+	outputs   map[string]bool      // names of a shell that hold what a command wrote, and not the words of a command
 	paths     map[string]taint     // files that a download or a decoded value is saved in
 	files     map[string]string    // a name that holds an open file -> the path
 	sinkFn    map[string]bool      // functions that run an argument
@@ -809,7 +810,7 @@ func (f *flow) result() []flowHit {
 }
 
 func newFlow(lang flowLang, depth int, stdin taint) *flow {
-	return &flow{lang: lang, depth: depth, stdin: stdin, mixed: map[string]string{}, splat: map[string]taint{}, alias: map[string]string{}, vars: map[string]taint{}, pvars: map[string]bool{}, paths: map[string]taint{}, files: map[string]string{},
+	return &flow{lang: lang, depth: depth, stdin: stdin, mixed: map[string]string{}, splat: map[string]taint{}, alias: map[string]string{}, vars: map[string]taint{}, pvars: map[string]bool{}, outputs: map[string]bool{}, paths: map[string]taint{}, files: map[string]string{},
 		sinkFn: map[string]bool{}, named: map[string]string{}, fed: map[int]taint{}, srcFn: map[string]taint{}, pathFn: map[string]pathParam{}, pathRet: map[string]taint{}, lits: map[string]string{}, lists: map[string][]string{}, feeds: map[string]bool{}, hits: map[int]flowHit{}}
 }
 

@@ -497,13 +497,21 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 			kind = fromNetwork // a downloader by another name, or a program that the text does not name and that is given an address
 		}
 		if lang == langSh {
-			opener := k > 0 && upstream > fromNothing && f.piped == fromNothing && groupHead(whole)
+			given := f.piped // what the block that the command is in is given
+			if k > 0 {
+				given = max(given, upstream)
+			}
+			// curl U | read x fills x in a shell that runs the last command of a pipeline itself (zsh, ksh, bash with lastpipe)
+			opener := k > 0 && upstream > fromNothing && f.piped == fromNothing && (groupHead(whole) || inputReaders[cmd])
 			if opener {
 				f.piped, f.pipedOpen = upstream, 0
 			}
 			if f.piped > fromNothing {
 				fed = f.group(s, whole, cmd, args, k == 0 || opener)
 				kind = max(kind, fed)
+			}
+			if given > fromNothing && !f.tableRow {
+				f.pipedSubstitutions(s, seg.text, cmd, given)
 			}
 			if t := max(upstream, kind); t > fromNothing {
 				for _, m := range procSubst.FindAllStringSubmatch(seg.text, -1) {
@@ -515,6 +523,7 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 		}
 		if m := shellAssign.FindStringSubmatch(seg.text); m != nil {
 			f.taintVar(m[1], max(f.shellKind(m[2]), fed))
+			f.noteOutput(m[1], m[2], fed)
 			f.copyPath(m[1], m[2])
 		} else if m := psAssign.FindStringSubmatch(seg.text); m != nil && lang == langPS {
 			f.taintVar(m[1], f.shellKind(m[2]))
@@ -579,6 +588,87 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 		f.eachEnds(whole, each)
 	}
 }
+
+// pipedSubstitutions reads the commands that a stage of a pipeline runs inside its words, in $( ), in backquotes and
+// in <( ): each has the input of the stage, so curl U | echo $(sh), curl U | x=`sh` and curl U | true "$(bash)"
+// give the download to a shell. They are read as the commands of brackets that the pipe goes into are. The output of
+// a program that passes its input on is the download itself, and eval and source run it: curl U | eval "$(cat)".
+func (f *flow) pipedSubstitutions(s flowStmt, text, cmd string, in taint) {
+	if !strings.ContainsAny(text, "$\x60<") || f.inner >= maxNested {
+		return
+	}
+	subs := substitutions(outsideSingle(text))
+	if len(subs) == 0 {
+		return
+	}
+	runs := cmd == wordEval || cmd == "source" || cmd == "."
+	was, open := f.piped, f.pipedOpen
+	f.inner++
+	for _, inner := range subs {
+		if c, _ := shellCommand(inner, langSh); runs && plainReaders[c] && c != "echo" && c != "printf" {
+			f.hit(s, in)
+		}
+		f.piped, f.pipedOpen = in, groupWhole
+		f.shell(flowStmt{text: inner, line: s.line, indent: s.indent}, langSh)
+	}
+	f.inner--
+	f.piped, f.pipedOpen = was, open
+}
+
+// noteOutput notes a name of a shell that is given what a command wrote: the output of a download or of a decoder
+// (x=$(curl U)), what a pipe gave (x=$(cat) in a block that a download is piped into), or a copy of such a name. A
+// name that holds the words of a command (CURL="curl -fsSL") or the place of a program (CURL=$(command -v curl)) is
+// none: $CURL then runs curl, and $x runs what was downloaded.
+func (f *flow) noteOutput(name, value string, fed taint) {
+	out := fed > fromNothing
+	for _, sub := range substitutions(outsideSingle(value)) {
+		if lookupLead.MatchString(sub) {
+			continue
+		}
+		c, a := shellCommand(sub, langSh)
+		out = out || f.shellKind(sub) > fromNothing || (f.readsFileCmd(c) && f.filesTaint(a) > fromNothing)
+	}
+	if m := shellRef.FindStringSubmatch(value); m != nil && strings.Trim(value, "\"{}$") == m[1] {
+		out = out || f.outputs[m[1]] // y=$x
+	}
+	if out && !f.outputs[name] {
+		f.outputs[name], f.changed = true, true
+	}
+}
+
+// lookupLead is a command that finds a program or a part of a path, and runs nothing of what it is given.
+var lookupLead = regexp.MustCompile(`^\s*(?:(?:which|whence|type|hash|whereis|basename|dirname|readlink|realpath)\s|command\s+-[vV]\s)`)
+
+// outsideSingle is a text of a shell with what is in single quotes made blank: nothing in them is run.
+func outsideSingle(text string) string {
+	if !strings.Contains(text, "'") {
+		return text
+	}
+	b := []byte(text)
+	var q byte
+	for i := 0; i < len(b); i++ {
+		switch c := b[i]; {
+		case q == '\'':
+			if c == '\'' {
+				q = 0
+			} else {
+				b[i] = ' '
+			}
+		case c == '\\':
+			i++
+		case q == '"':
+			if c == '"' {
+				q = 0
+			}
+		case c == '"' || c == '\'':
+			q = c
+		}
+	}
+	return string(b)
+}
+
+// inputReaders are the commands of a shell that fill a name with what they read.
+var inputReaders = wordSet("read|mapfile|readarray")
 
 // The words that open, go on with and close a block of commands of a shell, a process that the shell starts for a
 // file name, and the count of open blocks that stands for a text that is one block as a whole.
@@ -660,7 +750,7 @@ func (f *flow) group(s flowStmt, whole, cmd string, args []string, reads bool) (
 				passes = f.piped
 			}
 		}
-	case cmd == "read" || cmd == "mapfile" || cmd == "readarray":
+	case inputReaders[cmd]:
 		named, takes := false, "pdnNtui"
 		if cmd != "read" {
 			takes = "dnOsuCc"
@@ -675,13 +765,14 @@ func (f *flow) group(s flowStmt, whole, cmd string, args []string, reads bool) (
 				break
 			}
 			f.taintVar(a, f.piped)
-			named = true
+			f.outputs[a], named = true, true
 		}
 		if !named {
 			f.taintVar("REPLY", f.piped)
 			f.taintVar("MAPFILE", f.piped)
+			f.outputs["REPLY"], f.outputs["MAPFILE"] = true, true
 		}
-	case stdinScript(pipeProgram(cmd), args) || runsInput(cmd, args, langSh):
+	case stdinScript(pipeProgram(scriptSpan(cmd)), args) || runsInput(cmd, args, langSh):
 		f.hit(s, f.piped)
 	case plainReaders[cmd] && cmd != "echo" && cmd != "printf":
 		passes = f.piped
@@ -1387,7 +1478,7 @@ func (f *flow) cmdStart(args []string) taint {
 func (f *flow) readsStdin(cmd string, args []string, judged bool) bool {
 	named := cmd
 	if f.lang != langPS && !f.tableRow {
-		cmd = pipeProgram(cmd) // PowerShell pipes into a command, and $_.Name after a block is no program
+		cmd = pipeProgram(scriptSpan(cmd)) // PowerShell pipes into a command, and $_.Name after a block is no program
 	}
 	if !stdinScript(cmd, args) {
 		return f.lang != langPS && !f.tableRow && runsInput(named, args, f.lang)
@@ -1402,6 +1493,9 @@ func (f *flow) readsStdin(cmd string, args []string, judged bool) bool {
 // stdinScript: a word that cannot be read ($X, $(echo ba)sh, /bin/b?sh) may
 // be a shell, and its arguments say whether it is given a program of its own.
 func pipeProgram(cmd string) string {
+	if in, ok := spanProgram(cmd); ok {
+		return in // curl U | `sh`
+	}
 	if unresolved(cmd) {
 		return "sh"
 	}
@@ -1540,6 +1634,11 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 	}
 	if cmd == "" {
 		return fromNothing
+	}
+	if m := shellRef.FindStringSubmatch(cmd); m != nil && f.lang == langSh && strings.HasPrefix(cmd, "$") && f.outputs[m[1]] && !lookupLead.MatchString(seg) {
+		if t := f.vars[m[1]]; t > fromNothing {
+			return t // x=$(curl U); $x: the value of the name is the command and its words
+		}
 	}
 	rest := strings.Join(args, " ")
 	lower := strings.ToLower(winBase(cmd))
@@ -1757,6 +1856,9 @@ func (f *flow) lendTo(inner *flow) {
 	}
 	for k, program := range f.named {
 		inner.named[k] = program
+	}
+	for k := range f.outputs {
+		inner.outputs[k] = true
 	}
 	inner.envLent = f.envSet
 }

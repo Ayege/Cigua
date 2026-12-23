@@ -61,8 +61,14 @@ func commandName(word string, lang flowLang) (name string, sure bool) {
 			break
 		}
 	}
-	if strings.Contains(w, "://") || oneWordSpan(w) {
-		return w, true // an address is no program, and one word in backquotes is a name in a document
+	if strings.Contains(w, "://") {
+		return w, true // an address is no program
+	}
+	if oneWordSpan(w) {
+		// One word in backquotes is a name in a document. In a shell it is the output of that program, run as a
+		// command, and the program has the input of the command: after a pipe a shell in backquotes reads what the
+		// pipe gives (spanProgram), in a document too, and in a script any program in backquotes does (scriptSpan).
+		return w, true
 	}
 	name = w
 	if lang == langPS || windowsPath(w) {
@@ -97,10 +103,33 @@ func unresolved(cmd string) bool {
 	return strings.Contains(cmd, "/") || (patternWord.MatchString(cmd) && cmd[0] != '*' && cmd != "?" && !wholeSet.MatchString(cmd))
 }
 
-// oneWordSpan reports whether a word is one word in backquotes with no variable in it: a name in a document. In a
-// shell it would be a command with no arguments whose output is run, which no script writes to name a program.
+// oneWordSpan reports whether a word is one word in backquotes with no variable in it: a name in a document, and in
+// a shell a command with no arguments whose output is run.
 func oneWordSpan(w string) bool {
 	return len(w) > 2 && w[0] == '\x60' && w[len(w)-1] == '\x60' && !strings.ContainsAny(w[1:len(w)-1], " \t$\x60")
+}
+
+// spanProgram is the shell or the interpreter that one word in backquotes names: `sh` is sh, `/bin/bash`
+// is bash. It has the input of the command that it is written in, so that after a pipe it reads what the pipe gives.
+func spanProgram(w string) (string, bool) {
+	if !oneWordSpan(w) {
+		return "", false
+	}
+	in, sure := commandName(w[1:len(w)-1], langSh)
+	return in, sure && interpreter(in)
+}
+
+// scriptSpan is the program that a pipe of a script or of a block of code goes into when the word is one word in
+// backquotes: the shell that it names, or, for any other program, a shell, because the output of that program is run
+// as a command and the program has the pipe as its input (curl U | `cat`). Another word is returned as it is.
+func scriptSpan(cmd string) string {
+	if in, ok := spanProgram(cmd); ok {
+		return in
+	}
+	if oneWordSpan(cmd) {
+		return "sh"
+	}
+	return cmd
 }
 
 // globSet is the part of a glob that names a set of bytes: /bin/[b]ash. The words [ and [[ are commands.
