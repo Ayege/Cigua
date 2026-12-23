@@ -45,6 +45,7 @@ const (
 	envKind         = "environment sent over the network"
 	secretKind      = "secret sent over the network"
 	socketKind      = "data piped to a remote socket"
+	addressKind     = "data uploaded to a bare public address"
 	// hiddenKind: a command, or the script of a shell, that the call
 	// computes from its own text in a way the reader cannot follow.
 	hiddenKind = "command the call hides"
@@ -3246,15 +3247,27 @@ func (r *shEval) sends(name string, a *argvRun, j int) {
 	if secret && public {
 		r.hit(secretKind)
 	}
+	// What an HTTP client uploads: its standard input when that is not
+	// text of the call, or a file named after an @ or an upload flag.
+	uploads := in.piped && !in.known && uploadsStdin(name, args)
 	for i, x := range fs {
 		if at := strings.Contains(x.s, "@"); httpClients[name] && (at || i > 0 && uploadFlags[args[i-1]] || uploadFlags[x.s[:max(strings.IndexByte(x.s, '='), 0)]]) {
 			for _, c := range fileForms(x) {
-				if (at && c.s != x.s || !at) && secretsFile(c.s) {
+				if at && c.s == x.s || c.s == "-" {
+					continue
+				}
+				uploads = true
+				if secretsFile(c.s) {
 					r.hit(secretKind) // curl -d @.env, -F f=@.env, -T ~/.bash_history
 					return
 				}
 			}
 		}
+	}
+	if uploads && httpClients[name] && slices.ContainsFunc(fs, func(x field) bool { return publicAddress(x.s) }) {
+		r.hit(addressKind) // no name says whose the address is
+	}
+	for i, x := range fs {
 		switch {
 		case x.taint&tEnv != 0:
 			r.hit(envKind)
