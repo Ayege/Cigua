@@ -300,6 +300,18 @@ func (p *placer) name(h hit) string {
 	return h.rel
 }
 
+// listedName is the file of a hit as the listing writes it, or of the
+// deepest listed folder or link that holds it, or "" for the skill: nothing
+// of the location's own text is in it.
+func (p *placer) listedName(h hit) string {
+	for n := h.rel; n != "." && n != "/" && n != ""; n = path.Dir(n) {
+		if s, ok := p.files[h.skill].paths[n]; ok {
+			return s
+		}
+	}
+	return ""
+}
+
 // secretHolds are, for each skill, the files and folders under its folder to
 // hold back for the findings of a detection that means a plaintext secret;
 // "" holds back the whole skill. A finding that names a listed file holds
@@ -309,11 +321,12 @@ func (p *placer) name(h hit) string {
 // location, a URL, a member of an archive, a place outside the scanned
 // folder, a file of the scanned folder outside every skill) holds back every
 // skill: where the secret is is not known, so nothing that it could be in is
-// sent.
-func secretHolds(c *domain.Catalog, nSkills int, rules []domain.Finding, spots []spot) [][]string {
+// sent. secret[k] says whether the detection of finding k means a plaintext
+// secret.
+func secretHolds(nSkills int, secret []bool, spots []spot) [][]string {
 	held := make([][]string, nSkills)
-	for k := range rules {
-		if !c.HoldsSecret(rules[k].DetectionID) {
+	for k := range spots {
+		if !secret[k] {
 			continue
 		}
 		if !spots[k].placed {

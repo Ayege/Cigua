@@ -54,7 +54,10 @@ find.
    that hold a private key, **files that a rule found a plaintext secret in**
    (any finding of a detection the catalog marks `holds_secret: true`:
    `CG-SC-005`, `CG-POS-003`, `CG-DLP-002`; the file is never read for the
-   judge, and the hold-back fails closed, see below), binaries,
+   judge, and the hold-back fails closed, see below; the finding itself is
+   told to the judge by its detection, its severity and the file as the
+   listing names it, with a fixed message, since a scanner's message can
+   quote the match), binaries,
    links and skipped folders (`.git`, `node_modules`, virtual environments) are
    named to the judge by name and size, with the reason, and not sent. A
    skill with anything left out counts as **judged in part**, in the report and

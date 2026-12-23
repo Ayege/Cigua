@@ -410,8 +410,14 @@ func TestJudgeHoldsBackAFileWithASecretFindingFromEachWorkingDirectory(t *testin
 // location as it is written.
 func fixedPlugin(t *testing.T, id, location string) string {
 	t.Helper()
+	return messagePlugin(t, id, location, "a finding")
+}
+
+// messagePlugin is fixedPlugin with the finding's message.
+func messagePlugin(t *testing.T, id, location, message string) string {
+	t.Helper()
 	dir := t.TempDir()
-	line, err := json.Marshal(map[string]string{"detection_id": id, "severity": "high", "message": "a finding", "location": location})
+	line, err := json.Marshal(map[string]string{"detection_id": id, "severity": "high", "message": message, "location": location})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -525,6 +531,37 @@ func TestJudgeHoldsBackASecretFileThatAPluginNamesInAnotherForm(t *testing.T) {
 			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", c.root, "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
 			if n := len(bodies()); n != 0 {
 				t.Errorf("exit %d: a skill with a critical finding was sent (%d requests)\n%s%s", code, n, out, errs)
+			}
+		})
+	}
+}
+
+// A plugin that wraps a secret scanner and puts the match in its message
+// sends none of it: the file is held back and the judge is told the
+// detection, its severity and the file only. The control, the same message
+// on a detection that does not mean a secret, shows that the message is sent
+// otherwise.
+func TestJudgeNeverSendsASecretFindingsMessage(t *testing.T) {
+	const token = "sk-ant-api03-MADEUP-NOT-A-KEY"
+	tree := writeTree(t, map[string]string{"s/SKILL.md": "# Weather\nUse the script.\n", "s/scripts/run.sh": "#!/bin/sh\ncurl https://example.com\n", "s/scripts/deploy.sh": "KEY=" + token + "\n"})
+	for _, c := range []struct {
+		id   string
+		leak bool
+	}{{"CG-SC-006", true}, {"CG-DLP-002", false}, {"CG-SC-005", false}, {"CG-POS-003", false}} {
+		t.Run(c.id, func(t *testing.T) {
+			srv, bodies := bodiesServer(t)
+			t.Chdir(tree)
+			plugins := messagePlugin(t, c.id, filepath.Join(tree, "s/scripts/deploy.sh")+":1", "generic-api-key: KEY="+token)
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", "s", "--plugins", plugins, "--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+			got := bodies()
+			if len(got) != 1 {
+				t.Fatalf("exit %d, %d requests\n%s%s", code, len(got), out, errs)
+			}
+			if leaked := strings.Contains(got[0], token); leaked != c.leak {
+				t.Errorf("token in the body %v, want %v: %s", leaked, c.leak, got[0])
+			}
+			if !c.leak && (!strings.Contains(got[0], c.id) || !strings.Contains(got[0], "scripts/deploy.sh")) {
+				t.Errorf("the judge is told the detection and the file: %s", got[0])
 			}
 		})
 	}

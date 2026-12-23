@@ -48,6 +48,11 @@ const (
 	// notSentUnread is the reason of a file that was listed and could not be
 	// read when its turn came.
 	notSentUnread = "could not be read"
+
+	// secretFindingText is the message that the judge is told for a finding
+	// of a detection that means a secret: a scanner's own message can quote
+	// the match, so none of it is sent.
+	secretFindingText = "a scanner reports a secret here; the match and the file are not sent"
 )
 
 // SkillJudging is the LLM pass of the skill check (ADR-0077). It runs after
@@ -78,10 +83,12 @@ type JudgeRun struct {
 // skillWork is a skill with the findings of the rules that are in it.
 type skillWork struct {
 	ref domain.SkillRef
-	// findings are indexes into the rules' findings, and files the file of
-	// each under the skill's folder ("" for the skill itself).
+	// findings are indexes into the rules' findings, files the file of each
+	// under the skill's folder ("" for the skill itself), and secret whether
+	// each one's detection means a secret.
 	findings []int
 	files    []string
+	secret   []bool
 	// critical are the ids of the findings at SkipSeverity in the skill or
 	// at a folder above it.
 	critical []string
@@ -106,8 +113,12 @@ func (j *SkillJudging) Run(ctx context.Context, t ports.ScanTarget, rules []doma
 	for k, l := range locs {
 		spots[k] = pl.locate(l)
 	}
-	work := assign(skills, pl, rules, spots)
-	held := secretHolds(j.Catalog, len(skills), rules, spots)
+	secret := make([]bool, len(rules))
+	for k := range rules {
+		secret[k] = j.Catalog.HoldsSecret(rules[k].DetectionID)
+	}
+	work := assign(skills, pl, rules, spots, secret)
+	held := secretHolds(len(skills), secret, spots)
 	out := make([]domain.SkillJudgment, len(work))
 	var wg sync.WaitGroup
 	next := make(chan int)
@@ -145,8 +156,9 @@ func skillName(s domain.SkillRef) string { return cmp.Or(s.Rel, ".") }
 // it names, with its file under the skill; a finding at SkipSeverity also
 // skips every skill under a folder that it names. A finding that cannot be
 // placed is given to no skill, and skips none: sending that skill costs a
-// request, and the rules' verdict stands.
-func assign(skills []domain.SkillRef, pl *placer, rules []domain.Finding, spots []spot) []skillWork {
+// request, and the rules' verdict stands. A secret finding's file is the one
+// that the listing names, never the scanner's text.
+func assign(skills []domain.SkillRef, pl *placer, rules []domain.Finding, spots []spot, secret []bool) []skillWork {
 	work := make([]skillWork, len(skills))
 	for i, s := range skills {
 		work[i].ref = s
@@ -161,7 +173,12 @@ func assign(skills []domain.SkillRef, pl *placer, rules []domain.Finding, spots 
 				continue
 			}
 			w.findings = append(w.findings, k)
-			w.files = append(w.files, pl.name(h))
+			w.secret = append(w.secret, secret[k])
+			if secret[k] {
+				w.files = append(w.files, pl.listedName(h))
+			} else {
+				w.files = append(w.files, pl.name(h))
+			}
 		}
 	}
 	return work
@@ -323,7 +340,8 @@ func citedFiles(v domain.JudgeVerdict, sent []ports.JudgeFile) domain.JudgeVerdi
 }
 
 // judgeFindings are the findings of the rules in a skill, worst first, in the
-// form the judge is told them: as the rules said them, bounded.
+// form the judge is told them: as the rules said them, bounded, but for a
+// secret finding, whose message is secretFindingText.
 func judgeFindings(w skillWork, rules []domain.Finding) []ports.JudgeFinding {
 	idx := make([]int, len(w.findings))
 	for i := range idx {
@@ -339,8 +357,11 @@ func judgeFindings(w skillWork, rules []domain.Finding) []ports.JudgeFinding {
 		if len(out) == maxJudgeFindings {
 			break
 		}
-		out = append(out, ports.JudgeFinding{ID: string(f.DetectionID), Severity: f.Severity.String(), File: domain.CleanJudgeText(file, 200),
-			Message: domain.CleanJudgeText(f.Message, maxFindingText)})
+		msg := domain.CleanJudgeText(f.Message, maxFindingText)
+		if w.secret[i] {
+			msg = secretFindingText
+		}
+		out = append(out, ports.JudgeFinding{ID: string(f.DetectionID), Severity: f.Severity.String(), File: domain.CleanJudgeText(file, 200), Message: msg})
 	}
 	return out
 }

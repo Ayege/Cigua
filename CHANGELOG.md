@@ -37,6 +37,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - `TestReadNeverGivesMoreThanTheFilesTextBytes` has a file of many short runs of bytes that are no UTF-8 (`a\xe9` 400 times) and checks that what is read is never longer than the file, so a replacement longer than a byte for each run (U+FFFD) fails it; the single long run did not.
 
+- **A secret finding's own message was sent.** The file was held back, but the finding was still told to the judge in the scanner's words, so a plugin that wraps gitleaks or trufflehog and puts the match in its message (`generic-api-key: KEY=sk-...`) sent the token in the request. A finding of a detection marked `holds_secret` is now told by its detection, its severity and the file as the listing names it (or the listed folder that holds it), with a fixed message; nothing of the scanner's text is sent. Tests: `TestJudgeSecretFindingIsToldWithoutTheScannersText`, `TestJudgeNeverSendsASecretFindingsMessage` (a plugin double and a fake server, the token absent from every body; with the old message, the three secret detections fail).
+
 - The rubric tells the model that each run of bytes that were not valid text is shown as one `?`, so a `?` in a file is not read as the file's own character; the byte bound is unchanged, and the rubric's size is counted in the judge's overhead, so the estimate stays at least the run's reservation. The rubric's hash (`prompt_sha256`) changes. Test: `TestRubricSaysThatAQuestionMarkMayStandForUndecodableBytes`.
 
 ### Fixed (docs: the audit before the first push, 2026-12-22)

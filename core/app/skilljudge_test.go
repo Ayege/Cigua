@@ -573,6 +573,43 @@ func TestJudgeSkillMDWithASecretFindingIsNotSentAndNotRated(t *testing.T) {
 // A secret finding located at a folder holds back every file under it, and
 // one located at the skill's own folder holds back the skill. A name that is
 // a prefix of another's, a link or a different skill is not caught by it.
+// A secret finding is told to the judge by its detection, its severity and
+// the file that the listing names, with a fixed message: a scanner that puts
+// the match in its message, or in a location under a folder that is listed
+// whole, sends none of it. The finding of a detection that does not mean a
+// secret is told in the rules' own words.
+func TestJudgeSecretFindingIsToldWithoutTheScannersText(t *testing.T) {
+	const token = "sk-ant-api03-MADEUP-NOT-A-KEY"
+	files := []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "Config/Settings.json", Size: 80}, {Path: "vendor", Size: 10, Folder: true}, {Path: "scripts/run.sh", Size: 30}}
+	src := &fakes.SkillSource{List: []domain.SkillRef{skill("a", files...)}, Files: texts("a", "SKILL.md", "Config/Settings.json", "scripts/run.sh")}
+	judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	rules := map[string][]domain.Finding{"agent-config": {
+		ruleFinding("CG-DLP-002", domain.SeverityHigh, "work/a/config/settings.json:3", "generic-api-key: KEY="+token),
+		ruleFinding("CG-SC-005", domain.SeverityHigh, "work/a/vendor/KEY="+token+"/x.json", "a token"),
+		ruleFinding("CG-SC-006", domain.SeverityMedium, "work/a/scripts/run.sh", "the rules' own words"),
+	}}
+	judgeFixture{src: src, judge: judge}.scan(t, rules, 1)
+	if len(judge.Calls) != 1 {
+		t.Fatalf("calls %+v", judge.Calls)
+	}
+	told := map[string]ports.JudgeFinding{}
+	for _, f := range judge.Calls[0].Findings {
+		if strings.Contains(strings.ToLower(f.Message+f.File+f.ID), strings.ToLower(token)) {
+			t.Errorf("the judge was told the token: %+v", f)
+		}
+		told[f.ID] = f
+	}
+	if f := told["CG-DLP-002"]; f.File != "Config/Settings.json" || f.Severity != "high" || f.Message != secretFindingText {
+		t.Errorf("secret finding told as %+v", f)
+	}
+	if f := told["CG-SC-005"]; f.File != "vendor" || f.Message != secretFindingText {
+		t.Errorf("secret finding under a folder listed whole told as %+v", f)
+	}
+	if f := told["CG-SC-006"]; f.File != "scripts/run.sh" || f.Message != "the rules' own words" {
+		t.Errorf("other finding told as %+v", f)
+	}
+}
+
 func TestJudgeSecretFindingAtAFolderHoldsBackTheFilesUnderIt(t *testing.T) {
 	files := []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "conf/a.json", Size: 10}, {Path: "conf/sub/b.json", Size: 10}, {Path: "conf2/c.json", Size: 10}, {Path: "conf.json", Size: 10}}
 	src := &fakes.SkillSource{List: []domain.SkillRef{skill("a", files...)}, Files: texts("a", "SKILL.md", "conf/a.json", "conf/sub/b.json", "conf2/c.json", "conf.json")}

@@ -392,7 +392,9 @@ no listed file holds back the whole skill it falls in, and one that cannot be
 placed in or above any skill (an empty location, a URL, an archive member, a
 file outside every skill) holds back every skill. A critical finding is placed
 the same way, and one above the skills' folders skips every skill under it;
-one that cannot be placed skips nothing. A secret that no rule reports leaves
+one that cannot be placed skips nothing. A secret finding is told to the model
+by its detection, severity and file only: the scanner's message, which can
+quote the match, is not sent. A secret that no rule reports leaves
 with the skill. It is off unless you pass the flag, needs a dollar cap
 (reserved at a worst case of one token a byte before each request; a reply that
 costs more than its reservation stops the judge, so the cap can be passed only
