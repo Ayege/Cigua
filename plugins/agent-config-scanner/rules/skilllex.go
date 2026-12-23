@@ -886,9 +886,10 @@ func (l *lexer) phpCode(i int) (int, bool) {
 		l.put(i, end, asBlank)
 		return end, false
 	case c == '#':
-		// An attribute of PHP 8, and a comment to the end of the line before it.
-		if end := l.lineEnd(i); !plainBytes(s[i+2:end]) || bytes.Contains(s[i:end], []byte("?>")) {
-			l.attrDoubt = true
+		// An attribute of PHP 8, and a comment to the end of the line before it. The
+		// line is read once: a line that is plain holds no second "#".
+		if !l.attrDoubt {
+			l.attrDoubt = !plainBytes(s[i+2 : l.lineEnd(i)])
 		}
 	case c == '/' && next == '*':
 		return l.blockComment(i), false
