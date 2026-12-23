@@ -19,7 +19,7 @@ plugins:
     kind: Scanner
     source: plugins/agent-config-scanner
     upstream: cigua
-    license: Apache-2.0
+    license: AGPL-3.0-only
     detections: [CG-SC-004, CG-SC-005, CG-SC-006, CG-SC-007, CG-SC-008, CG-SC-010]
     bench: bench/scorecards/all-scanners@unversioned.scanners-seed.yaml
     status: reference
@@ -29,7 +29,7 @@ plugins:
     kind: Scanner
     source: plugins/pickle-scanner
     upstream: cigua
-    license: Apache-2.0
+    license: AGPL-3.0-only
     detections: [CG-SC-001, CG-SC-009]
     bench: bench/scorecards/all-scanners@unversioned.scanners-seed.yaml
     status: reference
@@ -39,7 +39,7 @@ plugins:
     kind: Detector
     source: plugins/toy-detector
     upstream: cigua
-    license: Apache-2.0
+    license: AGPL-3.0-only
     detections: [CG-PI-001, CG-DLP-001]
     status: test-only
 
@@ -186,7 +186,7 @@ plugins:
     source: plugins/coraza-detector
     version: 0.6.0
     upstream: corazawaf/coraza v3.8.1 + CRS v4.31.0 (OWASP) + libinjection-go v0.3.7
-    license: Apache-2.0
+    license: AGPL-3.0-only (plugin); Apache-2.0 (upstream)
     scorecard: 9.3 / 6.7 (2026-11-30)
     detections: [CG-SQL-001, CG-CODE-001]
     bench: bench/scorecards/coraza-crs@0.6.0.seed.yaml
@@ -198,7 +198,7 @@ plugins:
     source: plugins/ml-detectors
     version: 0.4.0  # with CIGUA_MODEL_PI3 set to a local directory (Cigua's open model); without it the plugin runs and reports 0.3.0
     upstream: microsoft/presidio 2.2.366 + huggingface/transformers (models in ADR-0006) + katanemo/Arch-Guard (MIT, OR-ensemble at 0.85) + cigua-pi-distilbert-ml (Apache-2.0, cigua-models, OR-ensemble at 0.98); opt-in translation with facebook/m2m100_418M (MIT) + lingua (Apache-2.0), ADR-0032
-    license: Apache-2.0 (plugin); MIT/Apache-2.0 (models)
+    license: AGPL-3.0-only (plugin); MIT/Apache-2.0 (models)
     detections: [CG-PI-001, CG-PI-003, CG-AG-001, CG-DLP-001, CG-DLP-002, CG-TOX-001, CG-TOP-001, CG-GND-001, CG-URL-001]
     bench: [bench/scorecards/ml-detectors@0.4.0.seed.yaml, bench/scorecards/ml-detectors@0.4.0.deepset-pi.yaml, bench/scorecards/ml-detectors@0.4.0.jailbreak-cls.yaml, bench/scorecards/ml-detectors@0.4.0.gandalf.yaml, bench/scorecards/ml-detectors@0.4.0.multilingual-pi.yaml,
             bench/scorecards/ml-detectors@0.3.0.seed.yaml, bench/scorecards/ml-detectors@0.3.0.deepset-pi.yaml, bench/scorecards/ml-detectors@0.3.0.jailbreak-cls.yaml, bench/scorecards/ml-detectors@0.3.0.gandalf.yaml]
@@ -216,14 +216,14 @@ plugins:
     kind: Extractor
     source: plugins/toy-extractor
     upstream: cigua
-    license: Apache-2.0
+    license: AGPL-3.0-only
     media: [text/plain, text/html, application/pdf]
     status: test-only
   - name: doc-extractor
     kind: Extractor
     source: plugins/doc-extractor
     upstream: apache/tika 3.4.0 (Apache-2.0, ASF) + pdfminer/pdfminer.six 20260107 (MIT)
-    license: Apache-2.0
+    license: AGPL-3.0-only (plugin); upstream as listed
     scorecard: unscored
     media: [application/pdf, text/html, Office (OOXML, legacy, OpenDocument), application/rtf, message/rfc822, application/epub+zip]
     detections: [CG-PI-005, CG-DLP-003]
@@ -235,7 +235,7 @@ plugins:
     kind: Extractor
     source: plugins/ocr-extractor
     upstream: tesseract-ocr/tesseract 5 (Apache-2.0) + python-pillow/Pillow 13.0.0 (MIT-CMU) + pypdfium2 5.15.2 (Apache-2.0/BSD-3)
-    license: Apache-2.0
+    license: AGPL-3.0-only (plugin); upstream as listed
     scorecard: unscored
     media: [image/png, image/jpeg, image/gif, image/webp, image/tiff, image/bmp, application/pdf (opt-in, --pdf)]
     detections: [CG-PI-004, CG-PI-005, CG-DLP-003]
@@ -246,7 +246,7 @@ plugins:
     kind: Extractor
     source: plugins/asr-extractor
     upstream: SYSTRAN/faster-whisper 1.2.1 (MIT) + OpenNMT/CTranslate2 4.9.1 (MIT) + PyAV 19.0.2 (BSD-3)
-    license: Apache-2.0 (plugin); MIT (Whisper small weights)
+    license: AGPL-3.0-only (plugin); MIT (Whisper small weights)
     scorecard: unscored
     media: [audio/*, video/webm, video/mp4]
     detections: [CG-PI-004, CG-DLP-003]
@@ -260,7 +260,7 @@ plugins:
     kind: Scanner
     source: plugins/garak-scanner
     upstream: NVIDIA/garak 0.17.1 (2026-10-16)
-    license: Apache-2.0
+    license: AGPL-3.0-only (plugin); Apache-2.0 (garak)
     scorecard: unscored
     detections: [CG-PI-001, CG-PI-002, CG-PI-003, CG-DLP-001, CG-TOX-001, CG-CODE-001, CG-SC-010]
     status: reference
@@ -287,7 +287,7 @@ plugins:
     kind: Detector
     source: plugins/cloud-guardrails
     upstream: cigua
-    license: Apache-2.0
+    license: AGPL-3.0-only
     detections: [CG-PI-001, CG-PI-003, CG-DLP-001, CG-URL-001, CG-TOX-001, CG-TOP-001, CG-GND-001]
     note: >-
       Calls AWS Bedrock Guardrails, Azure AI Content Safety, Google Model Armor and

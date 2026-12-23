@@ -3,7 +3,7 @@ name = "cigua-doc-extractor"
 version = "0.1.0"
 description = "Cigua Extractor plugin: documents via Apache Tika (Office, e-mail, attachments) and pdfminer.six (PDF text and hidden text)"
 requires-python = ">=3.11,<3.14"
-license = "Apache-2.0"
+license = "AGPL-3.0-only"
 dependencies = [
   "cigua-sdk",
   "pdfminer.six==20260107",

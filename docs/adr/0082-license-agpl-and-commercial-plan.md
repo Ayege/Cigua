@@ -32,7 +32,7 @@ not want others to put it in a paid product without paying.
    condition to those who want Cigua in a product or service whose source
    they will not publish.
 3. **SDKs.** `sdk/` stays Apache-2.0 (`sdk/LICENSE`), and so does the plugin
-   that `cigua plugin init` generates. Client code and plugins need not be
+   that `cigua plugin new` generates. Client code and plugins need not be
    published. A program that calls Cigua over its API or command line is a
    separate work.
 4. **Contributions.** Contributors license their work to the project under

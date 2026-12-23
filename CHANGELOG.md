@@ -11,6 +11,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **The CNCF Sandbox application is dropped**, with the goal of two maintainer organizations that served it. The dependency maturity gate (ADR-0001) is unchanged. `GOVERNANCE.md` says who decides the license, the trademark and commercial terms, and `CONTRIBUTING.md` says contributions come in under Apache-2.0.
 - **Commercial-license buyers have a contact**: the copyright holder's LinkedIn profile, in `MAINTAINERS.md`, the README's license section and the FAQ.
 - **A commercial plan is recorded** in [docs/strategy.md](docs/strategy.md#commercial-plan): a hosted service, team and compliance features, a detection feed, support and commercial licenses. None exists yet, and nothing in the repository today moves to a paid offering.
+- The license fields of Cigua's own plugins (`plugins/index.yaml`, the `pyproject.toml` of `ml-detectors`, `doc-extractor`, `ocr-extractor` and `asr-extractor`), the console's package lock and the documentation site's footer say AGPL-3.0-only, and `plugins/README.md` says so; the upstream tools and models a plugin wraps keep their own, and the plugin that `cigua plugin new` writes stays Apache-2.0. The benchmark suites Cigua wrote are unchanged: each names Apache-2.0 in its `license:` line.
 
 ### Changed (the final test run on main `b4d67f01`, 2026-12-23)
 

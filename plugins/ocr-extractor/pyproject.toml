@@ -3,7 +3,7 @@ name = "cigua-ocr-extractor"
 version = "0.1.0"
 description = "Cigua Extractor plugin: images and scanned PDFs via Tesseract 5, with low-contrast and text-layer-only hidden text"
 requires-python = ">=3.11,<3.14"
-license = "Apache-2.0"
+license = "AGPL-3.0-only"
 dependencies = [
   "cigua-sdk",
   "pillow==13.0.0",
