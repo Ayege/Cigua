@@ -49,6 +49,10 @@ The engine, stdlib only (ADR-0003).
   `wordSpans` (`app/codesafety.go`) is the one free-text tokenizer with
   byte offsets; code safety and the package guard both read with it, each
   with its own break table (B381).
+  `app/shparse.go` is the one shell parser of the tool-call command rules,
+  and `app/codesafety_sheval.go` the one evaluator that follows what a
+  command of the call runs, prints and writes; what it cannot read is
+  reported, and every bound fails closed (docs/bench.md, T314).
   `ParseEgressDestination` reads an egress allowlist entry, plain or scoped
   to a path and query (ADR-0016 amendment 4), and `ToolClass.WritesTo`
   names the arguments a tool writes to (amendment 5); a privileged call's
