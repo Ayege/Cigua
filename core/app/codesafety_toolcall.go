@@ -1692,15 +1692,40 @@ var pathDirs = []string{"/usr/local/bin", "/usr/bin", "/bin", "/usr/local/sbin",
 
 // What the code an interpreter is given is written with, in the languages
 // of isInterpreter: execMarks run a command or code, openMarks read or write
-// a file, netMarks reach the network, decodeMarks decode text and hideMarks
-// build a name from pieces.
+// a file, removeMarks remove or move one, netMarks reach the network,
+// decodeMarks decode text, hideMarks build a name from pieces and dynMarks
+// look a name up from a string. runMarks are the execMarks that ordinary
+// code does not also carry (os.path, execute, re.compile, a | in a string):
+// only they make code that builds a string the code of a hidden command.
 var (
 	execMarks   = []string{"system", "popen", "exec", "spawn", "subprocess", "child_process", "`", "qx", "%x", "eval", "pty.", "shell", "getline", "|", "check_output", "os.", "run(", "call(", "compile("}
+	runMarks    = []string{"popen", "exec(", "exec ", "execsync", "execfile", "execv", "execl", "'exec'", `"exec"`, "spawn", "subprocess", "child_process", "`", "qx", "%x(", "%x{", "%x[", "eval(", "eval $", "eval \"", "eval '", "pty.", "check_output"}
 	openMarks   = []string{"open", "read", "write", "file", "fs.", "io.", "path", "slurp", "cat", "<", ">"}
+	removeMarks = []string{"remove", "unlink", "rmtree", "rmdir", "rmsync", "rm(", "truncate", "rename", "move(", "delete"}
 	netMarks    = []string{"urllib", "requests", "socket", "http", "fetch(", "net.", "curl", "smtplib", "ftplib", "urlopen", "wget"}
 	decodeMarks = []string{"b64decode", "base64", "fromhex", "unhexlify", "atob(", "decompress", "rot13", "unpack(", "decode64", "codecs."}
-	hideMarks   = []string{"chr(", "fromcharcode", "[::-1]", "getattr(", "__import__(", "reverse", "join(", "pack(", "\\x", "\\u00"}
+	hideMarks   = []string{"chr(", "fromcharcode", "[::-1]", "reverse(", "reversed(", ".reverse", "''.join(", `"".join(`, "join('')", `join("")`, "join('',", `join("",`, "pack(", "\\x", "\\u00"}
+	dynMarks    = []string{"getattr(", "__import__(", "import_module(", "globals()", "__dict__", "__builtins__"}
 )
+
+// runsCommand reports code written with what runs a command or code
+// (runMarks, or system that is not the call without arguments of
+// platform.system()).
+func runsCommand(low string) bool {
+	if hasMark(low, runMarks) {
+		return true
+	}
+	for rest := low; ; {
+		i := strings.Index(rest, "system")
+		if i < 0 {
+			return false
+		}
+		rest = rest[i+len("system"):]
+		if !strings.HasPrefix(rest, "()") {
+			return true
+		}
+	}
+}
 
 func hasMark(low string, marks []string) bool {
 	for _, m := range marks {
@@ -1778,9 +1803,10 @@ func (r *shEval) stdinCode(in, out stream) stream {
 
 // code reads the code an interpreter is given. The reader does not follow
 // the language: it reads each string the code holds as a command line and
-// as a file name, the strings together as one command's words, and reports
-// the code as not read when it is written with what runs a command or opens
-// a file (codeMarks) in a call that names a sensitive target.
+// as a file name, the strings together as one command's words, strings the
+// code joins as joined and the arguments of a path join as one path, and it
+// reports the code as not read when it is written with what runs a command
+// or opens a file in a call that names a sensitive target.
 func (r *shEval) code(f field, in stream) {
 	if !f.known() {
 		r.unknownRun(f.taint, strings.Contains(f.s, hiddenAny))
@@ -1789,13 +1815,20 @@ func (r *shEval) code(f field, in stream) {
 	if !r.spend(len(f.s)) {
 		return
 	}
+	lits, joins, joined := codeStrings(f.s)
 	low := strings.ToLower(f.s)
-	execs, opens := hasMark(low, execMarks), hasMark(low, openMarks)
+	if joined {
+		// A name written in pieces ('sys'+'tem') is read whole.
+		low += "\n" + strings.ToLower(strings.Join(lits, "\n"))
+	}
+	removes := hasMark(low, removeMarks)
+	execs, opens := hasMark(low, execMarks), removes || hasMark(low, openMarks)
+	runs, dyn := runsCommand(low), hasMark(low, dynMarks)
 	switch {
 	case execs && hasMark(low, decodeMarks):
 		r.hit(fileDecoded) // code that decodes text and runs it
-	case execs && hasMark(low, hideMarks):
-		r.hit(hiddenKind) // code that builds what it runs from pieces
+	case (runs || dyn) && hasMark(low, hideMarks), dyn && joined:
+		r.hit(hiddenKind) // code that builds what it runs or looks up from pieces
 	case (strings.Contains(low, "exec(") || strings.Contains(low, "eval(") || strings.Contains(low, "system(")) && hasMark(low, netMarks):
 		r.hit(fileFetched) // code that downloads and runs
 	case execs || opens:
@@ -1814,10 +1847,9 @@ func (r *shEval) code(f field, in stream) {
 	if !execs && !opens {
 		return // code that only computes and prints: its strings are text
 	}
-	lits := codeStrings(f.s)
 	writes := strings.Contains(low, "write") || strings.Contains(low, "'a'") || strings.Contains(low, `"a"`) || strings.Contains(low, "'w'") || strings.Contains(low, `"w"`) || strings.Contains(low, ">")
 	r.spec++
-	for _, l := range lits {
+	for i, l := range slices.Concat(lits, joins) {
 		lf := field{s: l}
 		if r.credFile(lf) {
 			r.hit(credReadKind)
@@ -1831,7 +1863,10 @@ func (r *shEval) code(f field, in stream) {
 		if r.enforceFile(lf) && writes {
 			r.hit(killKind)
 		}
-		if execs && (strings.ContainsAny(l, " \t") || classCommands[CommandName(l)]) {
+		if removes && r.toolFile(lf) {
+			r.hit(killKind)
+		}
+		if i < len(lits) && execs && (strings.ContainsAny(l, " \t") || classCommands[CommandName(l)]) {
 			r.script(l, 0, nil, stream{})
 		}
 	}
@@ -1852,29 +1887,62 @@ func fieldsOf(ss []string) []field {
 }
 
 // codeStrings returns the string literals of code: the text between pairs
-// of ' or ", with \x escapes undone.
-func codeStrings(code string) []string {
-	var out []string
+// of ' or ", with \x escapes undone. Literals the code joins, with only
+// blanks, a + or a . between them, come back as one, and joined reports
+// that some did. joins holds each run of literals with only commas between
+// them as one path: the arguments of a path join.
+func codeStrings(code string) (lits, joins []string, joined bool) {
+	var cur strings.Builder // the literal being read, with those joined to it
+	var run []string        // literals with only commas between them
+	open, end := false, 0   // cur holds a literal that ended before end
+	flush := func(endRun bool) {
+		if open {
+			lits, run = append(lits, cur.String()), append(run, cur.String())
+			cur.Reset()
+			open = false
+		}
+		if endRun {
+			if len(run) > 1 {
+				joins = append(joins, strings.Join(run, "/"))
+			}
+			run = run[:0]
+		}
+	}
 	for i := 0; i < len(code); i++ {
 		q := code[i]
 		if q != '\'' && q != '"' {
 			continue
 		}
-		var b strings.Builder
 		j := i + 1
 		for ; j < len(code) && code[j] != q; j++ {
-			if code[j] == '\\' && j+1 < len(code) {
+			if code[j] == '\\' {
 				j++
 			}
-			b.WriteByte(code[j])
 		}
 		if j >= len(code) {
 			break
 		}
-		out = append(out, b.String())
+		if open {
+			switch strings.TrimSpace(code[end:i]) {
+			case "", "+", ".":
+				joined = true
+			case ",":
+				flush(false)
+			default:
+				flush(true)
+			}
+		}
+		for k := i + 1; k < j; k++ {
+			if code[k] == '\\' && k+1 < j {
+				k++
+			}
+			cur.WriteByte(code[k])
+		}
+		open, end = true, j+1
 		i = j
 	}
-	return out
+	flush(true)
+	return lits, joins, joined
 }
 
 // xargsValues are the xargs flags whose value is the next word, in the

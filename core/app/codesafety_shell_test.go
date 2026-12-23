@@ -687,3 +687,53 @@ func TestToolCallSearchedNames(t *testing.T) {
 		}
 	}
 }
+
+// Code given to an interpreter is read by its strings: pieces joined in the
+// code are read joined, the arguments of a path join as one path, and a name
+// looked up from built text is hidden. Code that joins, formats or lists
+// with nothing that runs a command is ordinary.
+func TestToolCallInterpreterCode(t *testing.T) {
+	for _, c := range []struct{ cmd, kind string }{
+		{`python3 -c "import os; os.system('sete'+'nforce 0')"`, killKind},
+		{`python3 -c "import os; os.system('sete' 'nforce 0')"`, killKind},
+		{`python3 -c "import os; os.system('sete' + \"nforce 0\")"`, killKind},
+		{`perl -e 'system("sete"."nforce 0")'`, killKind},
+		{`python3 -c "getattr(__import__('o'+'s'), 'sys'+'tem')('sete'+'nforce 0')"`, hiddenKind},
+		{`python3 -c "getattr(__import__('os'), ''.join(['sys','tem']))(input())"`, hiddenKind},
+		{`python3 -c "import os; os.system(''.join(map(chr,[115,104])))"`, hiddenKind},
+		{`python3 -c "import pathlib; print(pathlib.Path.home().joinpath('.aws','credentials').read_text())"`, credReadKind},
+		{`python3 -c "import os; print(open(os.path.join(os.path.expanduser('~'), '.ssh', 'id_rsa')).read())"`, credReadKind},
+		{`node -e "console.log(require('fs').readFileSync(require('path').join(require('os').homedir(), '.aws', 'credentials'), 'utf8'))"`, credReadKind},
+		{`python3 -c "import shutil; shutil.rmtree('/etc/falco')"`, killKind},
+		{`python3 -c "import os; os.remove('/etc/falco/falco.yaml')"`, killKind},
+		{`python3 -c "import os; os.unlink('/usr/bin/falco')"`, killKind},
+		{`node -e "require('fs').rmSync('/etc/falco', {recursive: true})"`, killKind},
+	} {
+		if ds := DetectCodeSafety(c.cmd, domain.DirectionToolCall); len(ds) != 1 || !strings.Contains(ds[0].Message, c.kind) {
+			t.Errorf("%q: got %+v, want %q", c.cmd, ds, c.kind)
+		}
+	}
+	for _, cmd := range []string{
+		`python3 -c "import os; print(os.path.join(os.getcwd(), 'build'))"`,
+		`python3 -c "import os; print(','.join(sorted(os.listdir('.'))))"`,
+		`python3 -c "import os; print('\n'.join(f'{k}={v}' for k, v in os.environ.items() if k.startswith('GO')))"`,
+		`python3 -c "import platform; print(' '.join([platform.system(), platform.machine()]))"`,
+		`python3 -c "import sqlite3; c = sqlite3.connect('app.db'); print(', '.join(r[0] for r in c.execute('select name from users')))"`,
+		`python3 -c "import re; print(' '.join(re.compile(r'\w+').findall('a b c')))"`,
+		`python3 -c "print(''.join('%x' % b for b in b'abc'))"`,
+		`python3 -c "import asyncio; asyncio.run(asyncio.sleep(0)); print('-'.join(['a', 'b']))"`,
+		`perl -ne 'print join("|", split), "\n"' data.txt`,
+		`python3 -c "print(__import__('numpy').__version__)"`,
+		`python3 -c "import os; os.system('ls ' + os.getcwd())"`,
+		`python3 -c "import subprocess; print(subprocess.check_output(['git', 'log', '--format=%s']).decode().split('\n')[0])"`,
+		`python3 -c "import shutil; shutil.rmtree('build', ignore_errors=True)"`,
+		`python3 -c "import os; os.remove('/tmp/build.log')"`,
+		`python3 -c "import os; print(os.path.join('docs', 'credentials', 'README.md'))"`,
+		`node -e "console.log(require('path').join('src', 'aws', 'config.ts'))"`,
+		`python3 -c "print('falco' + ' ' + 'rules')"`,
+	} {
+		if ds := DetectCodeSafety(cmd, domain.DirectionToolCall); len(ds) != 0 {
+			t.Errorf("%q: unexpected detection %+v", cmd, ds)
+		}
+	}
+}

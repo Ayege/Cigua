@@ -240,6 +240,28 @@ func TestCodeSafetyPipelineLinear(t *testing.T) {
 	}
 }
 
+// Code given to an interpreter is read in time that grows with its length,
+// whatever its strings are: joined, the arguments of one call, command
+// lines, or the paths of a security tool beside a call that removes.
+func TestCodeSafetyInterpreterLinear(t *testing.T) {
+	small, big := 4<<10, 256<<10
+	if raceBuild {
+		small, big = 1<<10, 64<<10
+	}
+	for _, c := range []struct{ name, head, unit, tail string }{
+		{"strings joined", `python3 -c "import os; os.system(`, `'a'+`, `'b')"`},
+		{"strings joined without a sign", `python3 -c "import os; os.system(`, `'a' `, `'b')"`},
+		{"arguments of one call", `python3 -c "import os; print(open(os.path.join(`, `'a',`, `'b')).read())"`},
+		{"command lines", `python3 -c "import os; [os.system(c) for c in [`, `'ls a',`, `'ls b']]"`},
+		{"tool paths removed", `python3 -c "import os; [os.remove(p) for p in [`, `'/etc/falco/a',`, `'/etc/falco/b']]"`},
+		{"lookups from built names", `python3 -c "`, `getattr(a,''.join(b));`, `1"`},
+		{"quotes never closed", `node -e '`, `"a`, `'`},
+	} {
+		gen := func(n int) string { return c.head + strings.Repeat(c.unit, n/len(c.unit)) + c.tail }
+		checkGrowth(t, c.name, gen, domain.DirectionToolCall, small, big)
+	}
+}
+
 // TestWordSpans: the one offset tokenizer code safety and the package
 // guard share. Expected spans are written by hand.
 func TestWordSpans(t *testing.T) {
