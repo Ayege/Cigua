@@ -5,6 +5,36 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (proposed ADR-0081: correlation)
+
+- [ADR-0081](docs/adr/0081-correlation.md) (Proposed, for the maintainer to decide) designs correlation for Phase 18 WP 18.5 and roadmap row B28. Nothing is built.
+  - **What can be joined.** A table of 22 sources (scan findings, attestations, admission, skill trust, inventory, posture, intel, decisions, flow provenance, sessions, alerts, playbooks, red team, the catalog, policy), each with its join keys and the file and line that sets them. Each key is rated strong or weak: who sets it, and how an attacker could forge it to merge or split incidents.
+  - **Thirteen missing keys**, among them:
+    - scan findings and inventoried skills carry no digest, so a pull-request finding cannot be tied to the agent that runs the skill;
+    - no agent-to-skill or agent-to-MCP-server edge, and no shared MCP server id;
+    - red-team findings name their target by a free name;
+    - no W3C trace context, and the policy bundle digest is not on decision events.
+  - **Kinds of correlation**, each with a worked example from Cigua's records:
+    - entity resolution by digest and identity;
+    - shift-left to runtime;
+    - chains over time in the Sigma correlation schema (`event_count`, `value_count`, `temporal`, `temporal_ordered`);
+    - toxic combinations over an entity graph;
+    - OCSF Incident Findings (class 2005, already in the pinned OCSF 1.8);
+    - an explained additive priority.
+  - **Engine.** A bounded entity graph in `core/app` (stdlib), with Rego deciding over the facts it computes, run in `cigua-store` and `cigua correlate`.
+    - OPA's `graph.reachable_paths` has no limits, and `graph.reachable` is exponential on graphs with shared nodes in the OPA Cigua links (issue #9702). `graph.reachable` waits for a release with the fix.
+    - Apache AGE, Neo4j, Memgraph, Dgraph, JanusGraph and the graph query languages are weighed against the maturity gate and not adopted.
+  - **Invariants.** Strong keys merge, weak keys only suggest. A correlation never lowers a severity and never suppresses. Keys derived from content are keyed hashes. No joins across tenants.
+  - **The rest.** A measurement protocol on the model-free AgentDojo replay and red-team campaigns, with a sealed held-out half. Peers and prior art. Five phases. Nineteen decisions, each with a recommended default.
+- `docs/threat-model.md`: proposed rows T306 to T311:
+  - forged keys that merge or split incidents;
+  - a flood that hides one event;
+  - a correlation that lowers a severity or hides an alert;
+  - re-identification through unkeyed digests;
+  - joins across tenants;
+  - graph and window cost.
+- `docs/expansion-plan.md` (WP 18.5), `docs/roadmap.md` (Phase 18 and row B28), `docs/feature-map.md` (AI detection and response) and the ADR index point at ADR-0081.
+
 ### Added (README: charts of what the fixes changed, 2026-12-22)
 
 - **Charts.**
