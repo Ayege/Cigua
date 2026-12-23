@@ -66,6 +66,7 @@ type stream struct {
 	text  string
 	known bool
 	taint taint
+	fam   uint8 // the vendor whose secret it holds (familyOfVar), 0 for none
 	piped bool
 	file  bool // a file or a here-document feeds it, not a pipe
 	pub   bool
@@ -76,7 +77,7 @@ func (s stream) merge(o stream, first bool) stream {
 	if first {
 		return o
 	}
-	out := stream{taint: s.taint | o.taint, piped: s.piped || o.piped}
+	out := stream{taint: s.taint | o.taint, piped: s.piped || o.piped, fam: joinFam(s.fam, o.fam)}
 	if s.known && o.known && len(s.text)+len(o.text) <= maxValueLen {
 		out.known, out.text = true, s.text+o.text
 	} else if s.known && o.known {
@@ -106,7 +107,7 @@ func (o *outputs) add(s stream) {
 	if o.n == 2 && o.s.known {
 		o.parts, o.size = []string{o.s.text}, len(o.s.text)
 	}
-	out := stream{taint: o.s.taint | s.taint, piped: o.s.piped || s.piped}
+	out := stream{taint: o.s.taint | s.taint, piped: o.s.piped || s.piped, fam: joinFam(o.s.fam, s.fam)}
 	switch {
 	case o.s.known && s.known && o.size+len(s.text) <= maxValueLen:
 		out.known = true
@@ -147,6 +148,7 @@ func (t taint) marker() string {
 type field struct {
 	s, pat string
 	taint  taint
+	fam    uint8   // the vendor whose secret the word holds
 	proc   *stream // what the <(...) it is prints
 	out    *shScript
 }
@@ -158,6 +160,7 @@ func (f field) known() bool { return !strings.ContainsAny(f.s, unknownMarks) }
 type shVal struct {
 	s     string
 	taint taint
+	fam   uint8 // the vendor whose secret it is
 	arr   bool
 	glob  bool
 }
@@ -337,7 +340,7 @@ func (r *shEval) positional(pos []field) func() {
 	var t taint
 	for i, f := range pos {
 		k := itoa(i)
-		r.vars[k] = []shVal{{s: f.s, taint: f.taint}}
+		r.vars[k] = []shVal{{s: f.s, taint: f.taint, fam: f.fam}}
 		if i > 0 {
 			all = append(all, f.s)
 			t |= f.taint
@@ -496,7 +499,7 @@ func (r *shEval) forLoop(c *shCommand, in stream) stream {
 	var out stream
 	var all []shVal
 	for k, it := range items {
-		v := shVal{s: it.s, taint: it.taint, glob: it.pat != ""}
+		v := shVal{s: it.s, taint: it.taint, fam: it.fam, glob: it.pat != ""}
 		if v.glob {
 			v.s = it.pat
 		}
@@ -671,12 +674,13 @@ func (r *shEval) assigned(a shAssign) []shVal {
 			for _, f := range r.fields(w) {
 				parts = append(parts, f.s)
 				v.taint |= f.taint
+				v.fam = joinFam(v.fam, f.fam)
 			}
 		}
 		v.s, v.arr = strings.Join(parts, " "), true
 	} else if a.value != nil {
 		f := r.joined(a.value)
-		v.s, v.taint = f.s, f.taint
+		v.s, v.taint, v.fam = f.s, f.taint, f.fam
 	}
 	if !a.add {
 		return []shVal{v}
@@ -686,7 +690,7 @@ func (r *shEval) assigned(a shAssign) []shVal {
 	if a.isArr || old.arr {
 		sep, v.arr = " ", true
 	}
-	return []shVal{{s: old.s + sep + v.s, taint: old.taint | v.taint, arr: v.arr}}
+	return []shVal{{s: old.s + sep + v.s, taint: old.taint | v.taint, fam: joinFam(old.fam, v.fam), arr: v.arr}}
 }
 
 // collapseMarks writes a run of one mark as one: text the reader does not
@@ -769,19 +773,19 @@ func (r *shEval) lookup(name string) shVal {
 	r.spend(1)
 	vals, ok := r.vars[name]
 	if !ok || len(vals) == 0 {
-		v := shVal{s: outsideAny, taint: tOutside}
-		if n := strings.ToLower(name); name != "" && (n[0] < '0' || n[0] > '9') {
-			for _, k := range []string{"secret", "token", "password", "passwd", "_key", "apikey", "credential"} {
-				if strings.Contains(n, k) {
-					v.taint |= tSecret
-				}
-			}
+		v := shVal{s: outsideAny, taint: tOutside, fam: familyOfVar(name)}
+		if n := strings.ToLower(name); name != "" && (n[0] < '0' || n[0] > '9') && secretName(n) {
+			v.taint |= tSecret
 		}
 		return v
 	}
 	if len(vals) == 1 {
 		r.spend(len(vals[0].s) / 16)
-		return vals[0]
+		v := vals[0]
+		if v.fam == 0 {
+			v.fam = familyOfVar(name) // a variable named for a vendor's secret, whatever the call put in it
+		}
+		return v
 	}
 	if r.anyVars {
 		return shVal{s: hiddenAny, taint: tHidden}
@@ -802,6 +806,7 @@ type fieldBuilder struct {
 	glob   bool
 	open   bool
 	taint  taint
+	fam    uint8
 	proc   *stream
 	outSub *shScript
 }
@@ -835,20 +840,21 @@ func (b *fieldBuilder) end() {
 	if !b.open {
 		return
 	}
-	f := field{s: b.s.String(), taint: b.taint, proc: b.proc, out: b.outSub}
+	f := field{s: b.s.String(), taint: b.taint, fam: b.fam, proc: b.proc, out: b.outSub}
 	if b.glob || strings.Contains(f.s, hiddenAny) {
 		f.pat = b.pat.String()
 	}
 	b.out = append(b.out, f)
 	b.s.Reset()
 	b.pat.Reset()
-	b.glob, b.open, b.taint, b.proc, b.outSub = false, false, 0, nil, nil
+	b.glob, b.open, b.taint, b.fam, b.proc, b.outSub = false, false, 0, 0, nil, nil
 }
 
 // value adds an expansion's value: split at the characters of ifs when it
 // stands outside double quotes.
 func (b *fieldBuilder) value(v shVal, dq bool, ifs string) {
 	b.taint |= v.taint
+	b.fam = joinFam(b.fam, v.fam)
 	if dq && !v.arr {
 		if v.glob {
 			b.open, b.glob = true, true
@@ -871,6 +877,7 @@ func (b *fieldBuilder) value(v shVal, dq bool, ifs string) {
 		if i > 0 {
 			b.lit(rest[:i], dq)
 			b.taint |= v.taint
+			b.fam = joinFam(b.fam, v.fam)
 		}
 		b.end()
 		rest = rest[i+1:]
@@ -878,6 +885,7 @@ func (b *fieldBuilder) value(v shVal, dq bool, ifs string) {
 	if rest != "" {
 		b.lit(rest, dq)
 		b.taint |= v.taint
+		b.fam = joinFam(b.fam, v.fam)
 	}
 }
 
@@ -912,6 +920,7 @@ func (r *shEval) joined(w *shWord) field {
 	for i, f := range fs {
 		parts[i] = f.s
 		out.taint |= f.taint
+		out.fam = joinFam(out.fam, f.fam)
 		if f.proc != nil {
 			out.proc = f.proc
 		}
@@ -1009,7 +1018,7 @@ func (r *shEval) substituted(p shPart) shVal {
 	if s.taint == 0 {
 		s.taint = tOutside
 	}
-	return shVal{s: s.taint.marker(), taint: s.taint}
+	return shVal{s: s.taint.marker(), taint: s.taint, fam: s.fam}
 }
 
 // expandParam adds the value of a parameter expansion to b (nil: returns
@@ -1140,7 +1149,7 @@ func (r *shEval) redirect(redirs []*shRedir, in stream, head string) (stream, []
 			if f.known() {
 				in.known, in.text = true, f.s+"\n"
 			} else {
-				in.taint = f.taint
+				in.taint, in.fam = f.taint, f.fam
 				if in.taint == 0 {
 					in.taint = tOutside
 				}

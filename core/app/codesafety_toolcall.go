@@ -1101,7 +1101,7 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 	if out, ok := r.ownCommand(a, j); ok {
 		return out
 	}
-	out := stream{taint: a.in.taint}
+	out := stream{taint: a.in.taint, fam: a.in.fam}
 	r.stdin = a.in
 	if a.in.known && a.in.text != "" {
 		// Text of the call through a program the reader does not follow.
@@ -1165,6 +1165,9 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 		r.hit(credReadKind)
 	}
 	out.taint |= t
+	if t != 0 {
+		out.fam = joinFam(out.fam, familyOfCLI(name)) // a token the vendor's CLI prints
+	}
 	out.taint |= r.copies(name, fs, a.in)
 	for _, x := range fs {
 		if name != cmdEcho && name != cmdPrintf && r.securityTool(x, false) {
@@ -2591,7 +2594,7 @@ scan:
 		if t == 0 {
 			t = tOutside
 		}
-		given = [][]field{{{s: t.marker(), taint: t}}}
+		given = [][]field{{{s: t.marker(), taint: t, fam: in.fam}}}
 	}
 	if len(given) == 0 {
 		given = [][]field{nil}
@@ -2956,7 +2959,7 @@ func (r *shEval) declare(name string, fs []field) stream {
 		if !ok || !shellVarName(n) {
 			continue
 		}
-		val := shVal{s: v, taint: x.taint}
+		val := shVal{s: v, taint: x.taint, fam: x.fam}
 		r.assign(n, []shVal{val}, false)
 		if name == "export" || hasFlag(strs(fs), "-x") {
 			r.envValue(n, []shVal{val})
@@ -3004,7 +3007,7 @@ func (r *shEval) read(name string, fs []field, in stream) {
 			t = tOutside
 		}
 		for _, n := range names {
-			r.assign(n, []shVal{{s: t.marker(), taint: t, arr: name != cmdRead}}, false)
+			r.assign(n, []shVal{{s: t.marker(), taint: t, fam: in.fam, arr: name != cmdRead}}, false)
 		}
 		return
 	}
@@ -3035,6 +3038,7 @@ func (r *shEval) echo(fs []field) stream {
 	for i, f := range fs {
 		parts[i] = f.s
 		out.taint |= f.taint
+		out.fam = joinFam(out.fam, f.fam)
 		out.known = out.known && f.known()
 	}
 	if !out.known {
@@ -3082,6 +3086,7 @@ func (r *shEval) printf(fs []field) stream {
 	out := stream{known: true}
 	for _, f := range fs {
 		out.taint |= f.taint
+		out.fam = joinFam(out.fam, f.fam)
 		out.known = out.known && f.known()
 	}
 	if out.known {
@@ -3093,13 +3098,13 @@ func (r *shEval) printf(fs []field) stream {
 				out.taint = tDecoded // letters written as escapes
 			}
 		} else {
-			out = stream{taint: tHidden}
+			out = stream{taint: tHidden, fam: out.fam}
 		}
 	} else if out.taint == 0 {
 		out.taint = tOutside
 	}
 	if name != "" {
-		v := shVal{s: out.text, taint: out.taint}
+		v := shVal{s: out.text, taint: out.taint, fam: out.fam}
 		if !out.known {
 			v.s = out.taint.marker()
 		}
@@ -3384,7 +3389,7 @@ func keyFlag(name, flag string) bool {
 // sends reports a network tool given the environment or credentials: on
 // its standard input, as an argument a substitution filled, or as a file.
 func (r *shEval) sends(name string, a *argvRun, j int) {
-	if !netTools[name] && name != "docker" {
+	if !netTools[name] && !httpClients[name] && name != "docker" {
 		return
 	}
 	fs := a.f[j+1:]
@@ -3416,6 +3421,9 @@ func (r *shEval) sends(name string, a *argvRun, j int) {
 	}
 	if local {
 		return
+	}
+	if r.foreignSecret(name, fs, in, uploadsStdin(name, args)) {
+		r.hit(secretKind) // a vendor's secret sent to a host that is not the vendor's
 	}
 	// A variable named for a secret among the words, sent to an address
 	// written in numbers or in the name of a host looked up.
