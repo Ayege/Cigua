@@ -46,6 +46,12 @@ func TestInitWritesTheProfileAndTheWorkflow(t *testing.T) {
 			t.Errorf("workflow lacks %q:\n%s", want, w)
 		}
 	}
+	// Without the token in the checkout, the Action cannot fetch a pull
+	// request's base commit (inputs-from-base) in a private repository: the
+	// checkout must already hold it.
+	if !regexp.MustCompile(`with: \{persist-credentials: false, fetch-depth: 0\}`).MatchString(w) {
+		t.Errorf("the checkout keeps no token but does not fetch the history:\n%s", w)
+	}
 	if strings.Contains(w, "write-all") || strings.Contains(w, "{{") {
 		t.Errorf("workflow:\n%s", w)
 	}

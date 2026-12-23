@@ -488,11 +488,20 @@ jobs:
       security-events: write   # SARIF upload to code scanning
     steps:
       - uses: actions/checkout@<sha>
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, fetch-depth: 0}
       - uses: Ayege/Cigua/actions/scan@<sha>
         with:
           profile: .cigua/profile.yaml
 ```
+
+The checkout keeps no token in `.git` (`persist-credentials: false`), so
+nothing later in the job can push or fetch with it. On a pull request the
+Action reads the gate files of the base commit (`inputs-from-base`), and
+`new-only` compares with it; `fetch-depth: 0` checks out the whole history,
+so that commit is already there and nothing is fetched. With
+`persist-credentials: false` and the default `fetch-depth: 1`, the Action
+would have to fetch the base commit without a token, which a private
+repository refuses (exit 2).
 
 Add inputs under `with:` as you need them, for example custom rules:
 

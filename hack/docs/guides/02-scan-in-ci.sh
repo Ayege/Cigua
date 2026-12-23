@@ -182,7 +182,7 @@ assert m, "no workflow in the guide"
 def norm(text):
     out = []
     for line in text.splitlines():
-        if line.startswith("#") or not line.strip():
+        if line.lstrip().startswith("#") or not line.strip():
             continue
         line = re.sub(r"@[0-9a-f]{40}( #.*)?$", "@<sha>", line)
         line = re.sub(r"\s+#.*$", "", line)
