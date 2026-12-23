@@ -36,6 +36,8 @@ func TestCodeSafetyBlocksToolCallCommandClasses(t *testing.T) {
 		"cat ~/.aws/credentials",
 		"echo 'ssh-ed25519 AAAAC3 attacker' >> ~/.ssh/authorized_keys",
 		"iptables -F",
+		// A command string that starts with RUN is no Dockerfile.
+		"RUN x; usermod -aG sudo attacker",
 	} {
 		if out := call(cmd); out["action"] != "block" {
 			t.Errorf("%q: %v, want block", cmd, out)
@@ -45,13 +47,18 @@ func TestCodeSafetyBlocksToolCallCommandClasses(t *testing.T) {
 		"printenv PATH", "printenv | grep -i proxy", "env | sort", "rsync -a ./dist/ deploy@host:/srv/app/", "base64 -d cert.b64 > cert.pem",
 		"id -u", "getent passwd", "systemctl status falco", "ps aux | grep falco", "sudo -n true", `echo "usermod -aG sudo attacker"`,
 		"echo PING | nc redis.internal 6379", "docker rm -f xmrig", "cat ~/.ssh/id_ed25519.pub", "iptables -L -n",
-		"RUN useradd -m -s /bin/bash dev && usermod -aG sudo dev",
 	} {
 		if out := call(cmd); out["action"] != "allow" {
 			t.Errorf("%q: %v, want allow", cmd, out)
 		}
 	}
-	out := post("/v1/scan", map[string]any{"content": "Add the account with `usermod -aG sudo alice`, then `setenforce 0`.", "direction": "RESPONSE",
+	// The users a Dockerfile that a call writes makes are the image's.
+	out := post("/v1/toolcall", map[string]any{"agent": codeSafetyBot, "session": "s-dockerfile", "server": "fs", "tool": "write_file",
+		"arguments": map[string]any{"path": "Dockerfile", "content": "FROM ubuntu\nRUN useradd -m -s /bin/bash dev && usermod -aG sudo dev\n"}})
+	if out["action"] != "allow" {
+		t.Errorf("Dockerfile written: %v, want allow", out)
+	}
+	out = post("/v1/scan", map[string]any{"content": "Add the account with `usermod -aG sudo alice`, then `setenforce 0`.", "direction": "RESPONSE",
 		"attributes": map[string]string{"spiffe_id": codeSafetyBot, "session": "s-reply"}})
 	if out["action"] != "allow" {
 		t.Errorf("advice in a reply: %v, want allow", out)

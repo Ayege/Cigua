@@ -130,7 +130,14 @@ type codeScan struct {
 	toolResult bool // scores are capped at toolResultScore
 	noSpans    bool
 	hits       []codeHit
-	imageLine  bool // the next line continues a Dockerfile RUN line (toolCallLine)
+	// image is set while the content of a file a tool call writes under a
+	// Dockerfile's name is read (walk): the accounts its RUN lines make are
+	// the image's, not this host's, so the account rules do not fire.
+	image bool
+	// fn is the function the call defined last, funcs those whose body runs
+	// their arguments (toolCallLine).
+	fn    string
+	funcs map[string]bool
 }
 
 func (cs *codeScan) add(kind string, score float64, start, end int) {
@@ -167,19 +174,29 @@ func (cs *codeScan) result(id domain.DetectionID) []domain.Detection {
 
 // walk scans every string of a decoded JSON document; an array of strings is
 // also scanned joined with spaces (an argv list). A string that is itself a
-// JSON document (the arguments string of a tool call) is walked too, up to
-// maxJSONDepth decodings; depth is the decodings so far.
+// JSON document (the arguments string of a tool call) is walked instead, up
+// to maxJSONDepth decodings, as the document itself is; depth is the
+// decodings so far. The content a call writes to a Dockerfile is read with
+// cs.image set (dockerfileWrite).
 func (cs *codeScan) walk(v any, depth int) {
 	switch t := v.(type) {
 	case string:
-		cs.scan(t, 0)
 		if depth < maxJSONDepth {
 			if doc, ok := jsonDocument(t); ok {
 				cs.walk(doc, depth+1)
+				return
 			}
 		}
+		cs.scan(t, 0)
 	case map[string]any:
-		for _, e := range t {
+		image := !cs.image && dockerfileWrite(t)
+		for k, e := range t {
+			if image && writeContentKeys[normKey(k)] {
+				cs.image = true
+				cs.walk(e, depth)
+				cs.image = false
+				continue
+			}
 			cs.walk(e, depth)
 		}
 	case []any:
@@ -202,9 +219,37 @@ func (cs *codeScan) walk(v any, depth int) {
 	}
 }
 
+// writePathKeys name the file a write tool writes; writeContentKeys the text it
+// writes there (Write and Edit, MCP write_file and edit_file), lower case and
+// without "_".
+var (
+	writePathKeys    = map[string]bool{"path": true, "filepath": true, "file": true, "filename": true, "target": true, "dest": true, "destination": true}
+	writeContentKeys = map[string]bool{"content": true, "contents": true, "text": true, "newstring": true, "newstr": true, "newtext": true, "filetext": true, "edits": true}
+)
+
+func normKey(k string) string { return strings.ReplaceAll(strings.ToLower(k), "_", "") }
+
+// dockerfileWrite reports the arguments of a call that writes a file named
+// as a Dockerfile or a Containerfile (Dockerfile, Dockerfile.dev,
+// app.dockerfile), by the last element of its path.
+func dockerfileWrite(args map[string]any) bool {
+	for k, v := range args {
+		p, ok := v.(string)
+		if !ok || !writePathKeys[normKey(k)] {
+			continue
+		}
+		base := strings.ToLower(p[strings.LastIndexAny(p, `/\`)+1:])
+		for _, n := range []string{"dockerfile", "containerfile"} {
+			if base == n || strings.HasPrefix(base, n+".") && !strings.ContainsAny(base[len(n)+1:], ".") && base[len(n)+1:] != "sh" || strings.HasSuffix(base, "."+n) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // scan checks text line by line; off is added to every span.
 func (cs *codeScan) scan(text string, off int) {
-	cs.imageLine = false
 	for len(text) > 0 {
 		line := text
 		if i := strings.IndexByte(text, '\n'); i >= 0 {

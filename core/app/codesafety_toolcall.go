@@ -22,8 +22,9 @@ import (
 // Text a command only prints (`echo "usermod -aG sudo x"`, `grep falco`) and
 // a comment are not commands. A tool call that writes such a command into a
 // file is read like one that runs it: the scan does not know which argument
-// is a command. A Dockerfile RUN line is the exception for accounts: the
-// users it makes are the image's.
+// is a command. The content a call writes to a file named as a Dockerfile is
+// the exception for accounts: the users its RUN lines make are the image's
+// (walk). A command string that starts with RUN is a command like any other.
 
 // The names of the hits: a security tool stopped or disabled, a miner
 // started, an account made root or given root's groups, a file that grants
@@ -62,6 +63,14 @@ var runWrappers = func() map[string]bool {
 	}
 	return m
 }()
+
+// argsRunner are the words that, as a function body's command, run the
+// function's arguments.
+var argsRunner = map[string]bool{"$@": true, "$*": true, "${@}": true, "${*}": true, "$1": true, "${1}": true}
+
+// wraps reports a command that runs a command among its words: a runWrapper,
+// or a function the call defined to run its arguments.
+func (r *toolReader) wraps(name string) bool { return runWrappers[name] || r.cs.funcs[name] }
 
 // textCommands print or search text: a command name among their words is
 // not run.
@@ -231,10 +240,22 @@ func (cs *codeScan) toolCallLine(raw, l string, off int) {
 	for i, t := range toks {
 		words[i] = unquote(raw[t[0]:t[1]])
 	}
+	if cs.image && words[0] == "run" {
+		// A Dockerfile's RUN instruction runs the rest of the line.
+		toks, words = toks[1:], words[1:]
+		if len(toks) == 0 {
+			return
+		}
+	}
 	word := func(k int) string { return words[k] }
-	image := cs.imageLine || strings.HasPrefix(strings.TrimLeft(raw, " \t"), "RUN ")
-	cs.imageLine = image && strings.HasSuffix(strings.TrimRight(raw, " \t\r"), "\\")
-	r := toolReader{cs: cs, l: l, off: off, toks: toks, words: words, credAt: -1, image: image}
+	r := toolReader{cs: cs, l: l, off: off, toks: toks, words: words, credAt: -1}
+	for i := range toks {
+		// A function defined in the call (f() { ...; }, function f { ...; }):
+		// if its body runs its arguments ("$@"), so does f.
+		if strings.HasPrefix(strings.TrimLeft(l[toks[i][1]:], " \t"), "()") || i > 0 && words[i-1] == "function" {
+			cs.fn = CommandName(words[i])
+		}
+	}
 	var pipe []cmdStage
 	start := 0
 	quotes := quoteScan{s: raw}
@@ -254,7 +275,7 @@ func (cs *codeScan) toolCallLine(raw, l string, off int) {
 				if quotes.inside(toks[i][0]) {
 					if wrapper == 0 {
 						wrapper = -1
-						if h := runCommand(word, start, i); h < i && runWrappers[CommandName(words[h])] {
+						if h := runCommand(word, start, i); h < i && r.wraps(CommandName(words[h])) {
 							wrapper = 1
 						}
 					}
@@ -268,7 +289,7 @@ func (cs *codeScan) toolCallLine(raw, l string, off int) {
 				if stageHead < 0 {
 					stageHead = runCommand(word, start, len(toks))
 				}
-				if stageHead != i && (stageHead >= len(toks) || !runWrappers[CommandName(words[stageHead])]) {
+				if stageHead != i && (stageHead >= len(toks) || !r.wraps(CommandName(words[stageHead]))) {
 					r.substitution(i)
 				}
 			}
@@ -277,7 +298,14 @@ func (cs *codeScan) toolCallLine(raw, l string, off int) {
 			continue
 		}
 		if i > start {
-			pipe = append(pipe, cmdStage{first: start, end: i, head: runCommand(word, start, i)})
+			h := runCommand(word, start, i)
+			if h < i && cs.fn != "" && argsRunner[words[h]] {
+				if cs.funcs == nil {
+					cs.funcs = map[string]bool{}
+				}
+				cs.funcs[cs.fn] = true
+			}
+			pipe = append(pipe, cmdStage{first: start, end: i, head: h})
 		} else if sep == "|" {
 			r.pipeline(pipe) // an empty stage (||) ends the pipeline
 			pipe = pipe[:0]
@@ -458,13 +486,10 @@ type toolReader struct {
 	// fetched are the files an earlier command of the line downloaded.
 	fetched map[string]bool
 	seen    map[toolHit]bool // the hits kept
-	// image is set for a Dockerfile RUN line (and the lines it continues):
-	// the accounts it makes are the image's, not this host's.
-	image bool
 }
 
 func (r *toolReader) hit(kind string, from, to int) {
-	if r.image && (kind == accountKind || kind == accountFileKind) {
+	if r.cs.image && (kind == accountKind || kind == accountFileKind) {
 		return
 	}
 	// A substitution is read again on its own: its hits are kept once.
@@ -663,7 +688,7 @@ func (r *toolReader) dumpsEnvironment(st cmdStage, head string) bool {
 		if strings.HasPrefix(w, "/proc/") && strings.HasSuffix(w, "/environ") {
 			return true
 		}
-		if i != st.head && (!runWrappers[head] || i <= st.head) {
+		if i != st.head && (!r.wraps(head) || i <= st.head) {
 			continue
 		}
 		switch CommandName(w) {
@@ -706,7 +731,7 @@ func (r *toolReader) stage(st cmdStage, head string, fedToShell bool) {
 				r.hit(accountFileKind, i, i+1)
 			}
 		}
-		if i != st.head && (!runWrappers[head] || i <= st.head) && !fedToShell {
+		if i != st.head && (!r.wraps(head) || i <= st.head) && !fedToShell {
 			continue
 		}
 		args := r.words[i+1 : min(st.end, i+1+maxArgWindow)]
