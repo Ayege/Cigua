@@ -3,6 +3,7 @@ package rules
 import (
 	"bytes"
 	"encoding/json"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -66,6 +67,7 @@ type flowStmt struct {
 	line   int
 	indent int
 	lang   flowLang // the language of this statement when it differs from the text's
+	raw    string   // the lines of the text that the statement was joined from, when it is more than one
 }
 
 const (
@@ -87,8 +89,9 @@ func flowFindings(path string, b []byte, what string, r role) []Finding {
 func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWords) []Finding {
 	var hits []flowHit
 	var blocks [][]byte // the code block of each hit of a document
-	if !mayFlow(b) {
-		return nil
+	hinted := mayFlow(b)
+	if !hinted && bytes.IndexByte(b, '\x60') < 0 {
+		return nil // with no word of a download a text is read only where it has backquotes, which make a name too
 	}
 	if r == script && strings.EqualFold(filepath.Ext(path), ".ipynb") {
 		py, sh := notebookCode(b)
@@ -102,6 +105,9 @@ func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWo
 		}
 	} else {
 		for _, blk := range codeBlocks(b) {
+			if !hinted && bytes.IndexByte(blk.text, '\x60') < 0 {
+				continue
+			}
 			for _, lang := range blk.langs {
 				found := runFlow(blk.text, lang, blk.line)
 				hits = append(hits, found...)
@@ -162,7 +168,8 @@ var flowHints = [][]byte{[]byte("curl"), []byte("wget"), []byte("http"), []byte(
 	[]byte("base64"), []byte("xxd"), []byte("rot13"), []byte("charcode"), []byte("gunzip"), []byte("zcat"), []byte("bzcat"), []byte("xzcat"), []byte("uudecode"),
 	[]byte("inflate"), []byte("openssl"), []byte("certutil"), []byte("hex2bin"), []byte("rev"), []byte("buffer"), []byte("lwp"), []byte("aria2c"), []byte("a2b_"), []byte("b64"),
 	[]byte("open-uri"), []byte("uri.parse"), []byte("uri("), []byte("b32"), []byte("b85"), []byte("a85"), []byte("socket"), []byte("recv"), []byte("net::"), []byte("decrypt"),
-	[]byte("\\u")} // a name of JavaScript may spell any of these words with an escape
+	[]byte("\\u"), // a name of JavaScript may spell any of these words with an escape
+	[]byte("$(")}  // and a shell may make the name of its downloader where it calls it: $(echo c)url
 
 func mayFlow(b []byte) bool {
 	l := bytes.ToLower(b)
@@ -365,11 +372,15 @@ func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 	}
 	var out []flowStmt
 	var cur strings.Builder
-	var curLine, curIndent, lines, depth int
+	var curLine, curIndent, lines, depth, curOff, curEnd int
 	flush := func() {
 		if cur.Len() > 0 {
+			raw := ""
+			if lines > 1 {
+				raw = string(text[curOff:curEnd])
+			}
 			for _, part := range splitStatement(cur.String(), lang) {
-				out = append(out, flowStmt{text: part, line: curLine, indent: curIndent})
+				out = append(out, flowStmt{text: part, line: curLine, indent: curIndent, raw: raw})
 			}
 		}
 		cur.Reset()
@@ -387,6 +398,7 @@ func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 			end = len(text)
 		}
 		raw := string(bytes.TrimRight(text[off:end], "\r"))
+		lineOff := off
 		off = next
 		line := first + i
 		if lang == langPy || lang == langRb {
@@ -427,11 +439,12 @@ func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 			continue
 		}
 		if cur.Len() == 0 {
-			curLine, curIndent = line, len(raw)-len(strings.TrimLeft(raw, " \t"))
+			curLine, curIndent, curOff = line, len(raw)-len(strings.TrimLeft(raw, " \t")), lineOff
 		} else {
 			cur.WriteString(joiner(lang, depth, cur.String(), trimmed, prevCont))
 		}
 		cur.WriteString(trimmed)
+		curEnd = end
 		lines++
 		depth = max(0, depth+delta)
 		prevCont = cont
@@ -714,6 +727,10 @@ type flow struct {
 	vars      map[string]taint     // names that hold a fetched or decoded value
 	pvars     map[string]bool      // names that hold what an argument of the function holds
 	outputs   map[string]bool      // names of a shell that hold what a command wrote, and not the words of a command
+	worstPath taint                // the worst of what the files of paths hold
+	wrote     int                  // how many texts that echo writes into a file were read as a script in this round
+	fetchFn   map[string]bool      // functions of a shell that write a download to their output
+	saveFn    map[string]int       // functions of a shell that save a download in the file of an argument -> its place
 	paths     map[string]taint     // files that a download or a decoded value is saved in
 	files     map[string]string    // a name that holds an open file -> the path
 	sinkFn    map[string]bool      // functions that run an argument
@@ -810,7 +827,7 @@ func (f *flow) result() []flowHit {
 }
 
 func newFlow(lang flowLang, depth int, stdin taint) *flow {
-	return &flow{lang: lang, depth: depth, stdin: stdin, mixed: map[string]string{}, splat: map[string]taint{}, alias: map[string]string{}, vars: map[string]taint{}, pvars: map[string]bool{}, outputs: map[string]bool{}, paths: map[string]taint{}, files: map[string]string{},
+	return &flow{lang: lang, depth: depth, stdin: stdin, mixed: map[string]string{}, splat: map[string]taint{}, alias: map[string]string{}, vars: map[string]taint{}, pvars: map[string]bool{}, outputs: map[string]bool{}, fetchFn: map[string]bool{}, saveFn: map[string]int{}, paths: map[string]taint{}, files: map[string]string{},
 		sinkFn: map[string]bool{}, named: map[string]string{}, fed: map[int]taint{}, srcFn: map[string]taint{}, pathFn: map[string]pathParam{}, pathRet: map[string]taint{}, lits: map[string]string{}, lists: map[string][]string{}, feeds: map[string]bool{}, hits: map[int]flowHit{}}
 }
 
@@ -820,7 +837,7 @@ func (f *flow) read(stmts []flowStmt) {
 	for round := 0; round < flowRounds; round++ {
 		f.changed, f.defs, f.defSeq = false, nil, 0
 		f.piped, f.pipedOpen, f.blocks = fromNothing, 0, f.blocks[:0]
-		f.envSet, f.seq, f.lastDirty, f.instAt = f.envLent, 0, -1, map[string]int{}
+		f.envSet, f.seq, f.lastDirty, f.instAt, f.wrote = f.envLent, 0, -1, map[string]int{}, 0
 		for _, s := range stmts {
 			l := lang
 			if s.lang != langNone {
@@ -977,7 +994,30 @@ func (f *flow) pathIs(key string) taint {
 		}
 		return worst
 	}
+	if rest, ok := strings.CutPrefix(key, "lit:"); ok && strings.ContainsAny(rest, "*?[") {
+		return f.globIs(rest)
+	}
 	return f.paths[key]
+}
+
+// maxGlobFiles is how many saved files a pattern of file names is matched against; with more, it matches them all.
+const maxGlobFiles = 256
+
+// globIs is what the files hold that a pattern of file names matches, of the files that a download is saved in:
+// sh /tmp/*.sh runs /tmp/p.sh.
+func (f *flow) globIs(pattern string) taint {
+	if len(f.paths) > maxGlobFiles {
+		return f.worstPath
+	}
+	var worst taint
+	for key, t := range f.paths {
+		if name, ok := strings.CutPrefix(key, "lit:"); ok {
+			if hit, err := path.Match(pattern, name); hit || err != nil {
+				worst = max(worst, t)
+			}
+		}
+	}
+	return worst
 }
 
 // noteInstaller notes the statement of this round that first gives a file or
@@ -1001,6 +1041,7 @@ func (f *flow) taintPath(key string, t taint) {
 	f.noteInstaller(key, t)
 	if key != "" && t > fromNothing && t < fromParam && f.paths[key] < t {
 		f.paths[key] = t
+		f.worstPath = max(f.worstPath, t)
 		f.changed = true
 	}
 }

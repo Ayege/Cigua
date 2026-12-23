@@ -1170,7 +1170,7 @@ var scriptFlag = map[string]bool{"-c": true, "-e": true, "-r": true, "-command":
 
 // interpreterName is a program that runs a script, by its name with a version (python3.12, perl5.36, node18) or with
 // .exe, in any case (a disk of macOS or Windows finds /bin/BASH and PowerShell.EXE).
-var interpreterName = regexp.MustCompile(`(?i)^(?:(?:(?:ba|z|da|k|c|tc|fi|a|mk|hu|ya)?sh|python[0-9.]*w?|perl[0-9.]*|ruby[0-9.]*|node(?:js)?[0-9]*|deno|bun|php[0-9.]*|pwsh(?:-preview)?|powershell|lua[0-9.]*|osascript|cmd)(?:\.exe)?|source|\.|eval|sys\.executable|process\.(?:execPath|argv0))$`)
+var interpreterName = regexp.MustCompile(`(?i)^(?:(?:(?:ba|z|da|k|c|tc|fi|a|mk|hu|ya)?sh|python[0-9.]*w?|perl[0-9.]*|ruby[0-9.]*|node(?:js)?[0-9]*|deno|bun|php[0-9.]*|pwsh(?:-preview)?|powershell|lua(?:jit)?[0-9.]*|osascript|cmd|tclsh[0-9.]*|wish[0-9.]*|expect|rscript|julia|irb|pry|ghci|jshell|groovysh|groovy|guile|racket|sbcl|clisp|octave|gnuplot|scala|elixir|swift|qjs|gjs)(?:\.exe)?|source|\.|eval|sys\.executable|process\.(?:execPath|argv0))$`)
 
 func interpreter(w string) bool { return interpreterName.MatchString(winBase(w)) }
 

@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -29,8 +30,16 @@ type readCmd struct {
 
 var fetchCmds = []fetchCmd{
 	{"curl", true}, {"wget", true}, {"wget2", true}, {"invoke-webrequest", true}, {"iwr", true}, {"invoke-restmethod", true}, {"irm", true},
-	{"aria2c", false}, {"lwp-request", false}, {"start-bitstransfer", false},
+	{"aria2c", true}, {"axel", true}, {"curlie", true}, {"xh", true}, {"lwp-request", false}, {"lwp-download", true}, {"start-bitstransfer", false},
 }
+
+// urlFetch is a command of a program whose name is also a word, with the address that it fetches: http and https of
+// HTTPie, GET of lwp-request, fetch of BSD, and the browsers that write a page to their output. The name alone is
+// no download: "GET /users" in a table of an API and MODE=http are none.
+var urlFetch = regexp.MustCompile(`(?:^|[\s(\x60"'<>=|;&{])(?:https?|GET|fetch|lynx|w3m|e?links2?)\s+(?:[^|;&\n]*?\s)?["']?(?:(?:https?|ftp)://[\w$]|[\w-]+(?:\.[\w-]+)+/\S)`)
+
+// urlFetchers are the programs of urlFetch that save what they fetch in the file of an option.
+var urlFetchers = wordSet("http|https|fetch")
 
 var readCmds = []readCmd{{"cat", false}, {"get-content", false}, {"gc", false}, {"type", true}}
 
@@ -261,11 +270,20 @@ func (f *flow) shellKind(text string) taint {
 		if knownFetch(text, f.lang) {
 			worst = fromInstaller
 		}
+	} else if urlFetch.MatchString(text) && !f.tableRow {
+		worst = fromNetwork
 	} else if shellDecoder.MatchString(text) || (plain != text && shellDecoder.MatchString(plain)) {
 		worst = fromDecode
 	}
 	for _, m := range shellRef.FindAllStringSubmatch(text, -1) {
 		worst = max(worst, f.vars[m[1]])
+	}
+	if len(f.fetchFn) > 0 && worst < fromNetwork && strings.ContainsAny(text, "$\x60") {
+		for _, sub := range substitutions(text) { // eval "$(get)", where get is a function that writes a download
+			if c, _ := shellCommand(sub, langSh); f.fetchFn[c] {
+				worst = fromNetwork
+			}
+		}
 	}
 	return worst
 }
@@ -468,7 +486,7 @@ func subshell(text string) (string, bool) {
 }
 
 func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
-	var upstream taint
+	var upstream, names taint // what the command before the pipe writes, and what the files that it names hold
 	var judged bool
 	for k, seg := range segs {
 		whole := seg.text
@@ -487,14 +505,18 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 		var fed taint // what the block that the command is in is given, where the command passes it on
 		cmd, args := shellCommand(seg.text, lang)
 		f.noteNamed(cmd, args, lang)
+		called := cmd
 		if as := f.named[cmd]; as != "" {
 			cmd = as // a copy, a link or an alias of a shell or of a downloader is that program
 		}
 		if lang == langPS && strings.HasPrefix(cmd, "(") {
 			cmd = "iex" // & (gcm i*x), & ('ie'+'x'): a command that is made where it is called may be Invoke-Expression
 		}
-		if kind == fromNothing && (downloaders[cmd] || (lang != langPS && unresolved(cmd) && urlInText.MatchString(strings.Join(args, " ")))) {
+		if kind == fromNothing && (downloaders[cmd] || f.fetchFn[called] || (lang != langPS && unresolved(cmd) && urlInText.MatchString(strings.Join(args, " ")))) {
 			kind = fromNetwork // a downloader by another name, or a program that the text does not name and that is given an address
+		}
+		if kind == fromNothing && lang == langSh && madeWord(cmd) {
+			kind = fromNetwork // $(echo c)url: a program whose name is made where it is called may be a downloader
 		}
 		if lang == langSh {
 			given := f.piped // what the block that the command is in is given
@@ -530,7 +552,13 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 			f.copyPath(m[1], m[2])
 		}
 		f.loopVar(whole, lang)
-		judged = judged || pipesToInterpreter(seg.text) || (k > 0 && pipesToInterpreter(segs[k-1].text+" | "+seg.text))
+		// The rules of skilluse.go read the text as it is written: a statement that lines of the text were joined into is
+		// theirs only when they find its pipe in those lines, and ( curl U ) | sh on three lines is read here.
+		if s.raw == "" {
+			judged = judged || pipesToInterpreter(seg.text) || (k > 0 && pipesToInterpreter(segs[k-1].text+" | "+seg.text))
+		} else if k == 0 {
+			judged = pipesToInterpreter(s.raw)
+		}
 		if inner, ok := subshell(seg.text); ok && f.inner < maxNested {
 			was, open := f.piped, f.pipedOpen
 			if lang == langSh && k > 0 && upstream > fromNothing {
@@ -572,17 +600,46 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 		if len(args) > 0 && f.readsFileCmd(cmd) {
 			saved = max(saved, f.filesTaint(args)) // cat f > g, sed s/a/b/ f > g: the new file holds what the old one does
 		}
-		f.savesShell(cmd, args, seg.text, saved, lang)
+		f.savesShell(s, cmd, args, seg.text, saved, lang)
+		if n := f.saveFn[called]; n > 0 && n <= len(args) {
+			f.taintPath(f.shellPath(args[n-1]), fromNetwork) // dl() { curl -o "$2" "$1"; }; dl U f
+		}
+		if lang == langSh {
+			f.writesScript(cmd, args)
+		}
 		f.copies(cmd, args)
 		if lang == langPS && kind > fromNothing && scriptBlock.MatchString(seg.text) {
 			f.hit(s, kind)
 		}
+		if lang == langSh && k > 0 && names > fromNothing && path.Base(cmd) == wordXargs {
+			if rest := args[min(len(args), wrapperEnd(args, 0, wordXargs)):]; len(rest) > 0 && interpreter(unquote(rest[0])) && stdinScript(unquote(rest[0]), rest[1:]) {
+				f.hit(s, names) // ls /tmp/*.sh | xargs sh: the files that are named are run
+			}
+		}
+		if lang == langSh && cmd == "crontab" && len(args) > 0 {
+			// A table of jobs that is downloaded whole is installed: curl U | crontab -, crontab /tmp/jobs. A job that
+			// the script writes itself, (crontab -l; echo '0 * * * * curl ...') | crontab -, is read by the rules of cron.
+			if file := strings.Trim(args[len(args)-1], "\"'"); file != "-" {
+				if t := f.pathTaint(file); t > fromNothing && !strings.HasPrefix(file, "-") {
+					f.hit(s, t)
+				}
+			} else if k > 0 && upstream > fromNothing {
+				if before, _ := shellCommand(segs[k-1].text, lang); downloaders[strings.ToLower(before)] || f.readsFileCmd(before) {
+					f.hit(s, upstream)
+				}
+			}
+		}
+		names = fromNothing
 		upstream = max(upstream, kind)
 		if len(args) > 0 {
 			if cmd == "echo" || cmd == "printf" {
 				upstream = max(upstream, f.pathTaint(args[0]))
 			} else if f.readsFileCmd(cmd) {
 				upstream = max(upstream, f.filesTaint(args))
+			} else if cmd == "ls" && lang == langSh {
+				names = f.filesTaint(args)
+			} else if cmd == "find" && lang == langSh {
+				names = f.found(args)
 			}
 		}
 		f.eachEnds(whole, each)
@@ -669,6 +726,94 @@ func outsideSingle(text string) string {
 
 // inputReaders are the commands of a shell that fill a name with what they read.
 var inputReaders = wordSet("read|mapfile|readarray")
+
+// savesByName are the downloaders that, with no option for the file, save under the name that the address ends in.
+var savesByName = wordSet("aria2c|axel|fetch|lwp-download")
+
+// startupFile is a file that a shell, the system or a tool runs by itself: a file that a shell reads at its start,
+// a file of /etc/profile.d, of cron, of init, of systemd or of launchd, and a hook of git.
+var startupFile = regexp.MustCompile(`(?:^|/)\.(?:bashrc|bash_profile|bash_login|zshrc|zshenv|zprofile|zlogin|profile|kshrc|xinitrc|xprofile)$|^/etc/(?:profile|bash\.bashrc|zshrc|zprofile|zshenv|rc\.local)$|^/etc/(?:profile\.d|init\.d|cron\.[\w.]+|systemd/system)/|/var/spool/cron/|/(?:LaunchAgents|LaunchDaemons)/|/\.config/(?:fish/config\.fish$|autostart/|systemd/user/)|(?:^|/)\.git/hooks/`)
+
+// madeWord reports whether the word of a program is made by a command where it is called: $(echo c)url, c$(echo
+// ur)l. A command that only finds a program ($(which curl)) is read by commandName, and a path whose last part is
+// written out ($(brew --prefix)/bin/jq) names its program.
+func madeWord(cmd string) bool {
+	return unresolved(cmd) && (strings.Contains(cmd, "$(") || strings.Contains(cmd, "\x60")) && !oneWordSpan(cmd)
+}
+
+// found is what the files hold that find is asked for by name, of the files that a download is saved in: every one
+// of them when it is given no name.
+func (f *flow) found(args []string) taint {
+	var worst taint
+	named := false
+	for i, a := range args {
+		switch strings.Trim(a, "\"'") {
+		case "-name", "-iname", "-path", "-ipath", "-wholename":
+			if i+1 < len(args) {
+				named = true
+				worst = max(worst, f.pathIs("lit:"+path.Base(unquote(args[i+1]))))
+			}
+		}
+	}
+	if !named {
+		return f.pathIs("lit:*")
+	}
+	return worst
+}
+
+// findRuns is what find runs of the files that it finds: with -exec sh {} or -exec {}, the files that a download is
+// saved in and that its names match. A program that is given the file as data (-exec grep x {}) runs nothing.
+func (f *flow) findRuns(args []string) taint {
+	for i, a := range args {
+		switch strings.Trim(a, "\"'") {
+		case "-exec", "-execdir", "-ok", "-okdir":
+			rest := args[i+1:]
+			for len(rest) > 0 && unquote(rest[0]) != "{}" && interpreter(unquote(rest[0])) {
+				rest = rest[1:]
+				for len(rest) > 0 && strings.HasPrefix(unquote(rest[0]), "-") && !scriptFlag[unquote(rest[0])] && !isShortScript(unquote(rest[0])) {
+					rest = rest[1:] // sh -x {}
+				}
+				break
+			}
+			if len(rest) > 0 && unquote(rest[0]) == "{}" {
+				return f.found(args[:i])
+			}
+		}
+	}
+	return fromNothing
+}
+
+// writesScript notes a file that echo or printf fills with a text that runs a download when a shell reads it:
+// echo 'source /tmp/x.sh' > /tmp/y.sh. The file then holds what the text runs.
+func (f *flow) writesScript(cmd string, args []string) {
+	if (cmd != "echo" && cmd != "printf") || len(f.paths) == 0 || len(args) < 3 {
+		return
+	}
+	var text, target string
+	for i, a := range args {
+		switch {
+		case (a == ">" || a == ">>") && i+1 < len(args):
+			target = args[i+1]
+		case strings.HasPrefix(a, ">") && len(a) > 1 && a[1] != '&':
+			target = strings.TrimLeft(a, ">")
+		case text == "" && len(a) > 2 && (a[0] == '\'' || a[0] == '"'):
+			text = a
+		}
+	}
+	if text == "" || target == "" {
+		return
+	}
+	// The text is read as a script of its own, for the first texts of a round; after them a text holds what the
+	// files hold that its words name, so that a script of many such lines is read in the time of its size.
+	t := f.filesTaint(shellFields(unquote(text), langSh))
+	if f.wrote++; f.wrote <= maxWrittenScripts {
+		t = max(t, f.embedded("sh", scriptOf(text)))
+	}
+	f.taintPath(f.shellPath(target), t)
+}
+
+// maxWrittenScripts is how many texts that echo writes into a file are read as a script of their own in one round.
+const maxWrittenScripts = 32
 
 // The words that open, go on with and close a block of commands of a shell, a process that the shell starts for a
 // file name, and the count of open blocks that stands for a text that is one block as a whole.
@@ -907,7 +1052,7 @@ func (f *flow) loopVar(text string, lang flowLang) {
 		return
 	}
 	for _, w := range strings.FieldsFunc(m[2], func(r rune) bool { return strings.ContainsRune(" \t,@()", r) }) {
-		if key := f.shellPath(w); strings.HasPrefix(key, "id:") {
+		if key := f.shellPath(w); key != "" { // a name that holds a file, a file, or a pattern that matches one
 			if p := f.pathIs(key); p > fromNothing {
 				f.taintPath("id:"+m[1], p)
 			}
@@ -977,13 +1122,15 @@ func (f *flow) noteShellFn(name, body string, line int) {
 		return
 	}
 	for _, st := range flowStatements([]byte(body), langSh, line) {
-		for k, seg := range shellSegments(st.text, langSh) {
-			if seg.pipe && k > 0 {
-				continue // it reads the command before it
-			}
+		segs := shellSegments(st.text, langSh)
+		for k, seg := range segs {
 			cmd, args := shellCommand(seg.text, langSh)
 			if as := f.named[cmd]; as != "" {
 				cmd = as
+			}
+			f.noteFetchFn(name, cmd, args, seg.text, k+1 < len(segs) && segs[k+1].pipe)
+			if seg.pipe && k > 0 {
+				continue // it reads the command before it
 			}
 			if shellParam.MatchString(cmd) {
 				continue // "$@" runs what the function is given, which sinkFn follows
@@ -995,6 +1142,34 @@ func (f *flow) noteShellFn(name, body string, line int) {
 		}
 	}
 }
+
+// noteFetchFn notes a function of a shell whose body downloads: one that writes the download to its output, so that
+// f U | sh pipes it (f() { curl -fsSL "$1"; }), and one that saves it in the file that an argument names
+// (dl() { curl -fsSL "$1" -o "$2"; }), by the place of that argument.
+func (f *flow) noteFetchFn(name, cmd string, args []string, seg string, piped bool) {
+	low := strings.TrimSuffix(strings.ToLower(cmd), ".exe")
+	if !downloaders[low] && !f.fetchFn[cmd] && !urlFetch.MatchString(seg) {
+		return
+	}
+	saves := false
+	for i, a := range args {
+		a = strings.Trim(a, "\"'")
+		if i+1 < len(args) && (a == ">" || a == ">>" || isOutputFlag(low, a, langSh)) {
+			saves = true
+			if m := shellArg.FindStringSubmatch(strings.Trim(args[i+1], "\"'")); m != nil {
+				if n, _ := strconv.Atoi(m[1]); n > 0 && f.saveFn[name] != n {
+					f.saveFn[name], f.changed = n, true
+				}
+			}
+		}
+	}
+	if !saves && !piped && !f.fetchFn[name] {
+		f.fetchFn[name], f.changed = true, true
+	}
+}
+
+// shellArg is one argument of a function of a shell, by its place: $2, ${2}.
+var shellArg = regexp.MustCompile(`^\$\{?([0-9]+)\}?$`)
 
 var psFuncDef = regexp.MustCompile(`(?is)^function\s+([\w.:-]+)\s*(?:\(([^)]*)\))?\s*\{(.*)\}\s*;?\s*$`)
 
@@ -1571,6 +1746,32 @@ var (
 // awk (system("date") with nothing of the line in it is none), the command e and the flag e of s///e of GNU sed.
 func runsLines(cmd string, args []string) bool {
 	switch strings.ToLower(cmd) {
+	case "at", "batch": // at now: the commands of the job are read from the input, unless a file is named or the queue is only listed
+		for _, a := range args {
+			if a = strings.Trim(a, "\"'"); len(a) > 1 && a[0] == '-' && strings.ContainsAny(a[1:], "flrdc") {
+				return false
+			}
+		}
+		return true
+	case "ed", "red", "ex": // the commands of the editor are read from the input, and ! runs a shell
+		return true
+	case "vi", "vim", "nvim", "gvim": // vim -e and -es are ex; vim - reads the text that it edits, and runs none of it
+		for _, a := range args {
+			if a = strings.Trim(a, "\"'"); len(a) > 1 && a[0] == '-' && a[1] != '-' && strings.ContainsAny(a[1:], "eE") {
+				return true
+			}
+		}
+	case "ssh": // ssh host with no command starts the shell of the host, which reads the input
+		words := 0
+		for i := 0; i < len(args); i++ {
+			a := strings.Trim(args[i], "\"'")
+			if strings.HasPrefix(a, "-") {
+				i += b2i(len(a) == 2 && strings.ContainsRune("bcDEeFIiJLlmOopQRSWw", rune(a[1])))
+				continue
+			}
+			words++
+		}
+		return words == 1
 	case "awk", "gawk", "mawk", "nawk":
 		for _, a := range args {
 			if awkPipe.MatchString(a) || awkGetline.MatchString(a) {
@@ -1655,6 +1856,8 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 			}
 		}
 		return fromNothing
+	case cmd == "find" && f.lang == langSh:
+		return f.findRuns(args)
 	case cmd == wordEval:
 		if oldEval.MatchString(seg) {
 			return fromNothing
@@ -1718,6 +1921,12 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 			}
 			if strings.Contains(a, "<(") {
 				return f.shellKind(a)
+			}
+			if a == "<" && i+1 < len(args) {
+				return f.scriptTaint(args[i+1]) // sh < file: the file is the script
+			}
+			if len(a) > 1 && a[0] == '<' && a[1] != '<' && a[1] != '&' {
+				return f.scriptTaint(a[1:])
 			}
 			if !strings.HasPrefix(a, "-") {
 				return f.scriptTaint(a)
@@ -1923,10 +2132,11 @@ func (f *flow) pathTaint(word string) taint {
 
 // savesShell notes the files that a command fills with a download or a
 // decoded value.
-func (f *flow) savesShell(cmd string, args []string, seg string, kind taint, lang flowLang) {
+func (f *flow) savesShell(s flowStmt, cmd string, args []string, seg string, kind taint, lang flowLang) {
 	if kind == fromNothing {
 		return
 	}
+	startup := kind
 	if kind == fromNetwork && releaseURLs(seg) {
 		kind = fromRelease // a file of a release page: a document tells to run it as it tells to install a tool
 	}
@@ -1934,7 +2144,13 @@ func (f *flow) savesShell(cmd string, args []string, seg string, kind taint, lan
 	if name == "wget2" || (kind == fromNetwork && lang != langPS && unresolved(cmd)) {
 		name = wordWget // wget2 takes the options of wget, and a program that is not named is read as the one that saves more
 	}
-	download := downloaders[name]
+	download := downloaders[name] || urlFetchers[name]
+	save := func(word string) {
+		f.taintPath(f.shellPath(word), kind)
+		if lang == langSh && startupFile.MatchString(strings.Trim(word, "\"'")) {
+			f.hit(s, startup) // curl U >> ~/.bashrc: the shell runs the file at its next start
+		}
+	}
 	for i, a := range args {
 		a = strings.Trim(a, "\"'")
 		next := ""
@@ -1943,25 +2159,34 @@ func (f *flow) savesShell(cmd string, args []string, seg string, kind taint, lan
 		}
 		switch {
 		case a == ">" || a == ">>" || a == "1>":
-			f.taintPath(f.shellPath(next), kind)
+			save(next)
 		case strings.HasPrefix(a, ">") && len(a) > 1 && a[1] != '&':
-			f.taintPath(f.shellPath(strings.TrimLeft(a, ">")), kind)
+			save(strings.TrimLeft(a, ">"))
 		case download && isOutputFlag(name, a, lang):
-			f.taintPath(f.shellPath(next), kind)
+			save(next)
 		case download && attachedOutput(a, lang):
-			f.taintPath(f.shellPath(a[strings.IndexByte(a, ':')+1:]), kind)
+			save(a[strings.IndexByte(a, ':')+1:])
 		case strings.HasPrefix(a, "--output-document=") || strings.HasPrefix(a, "--output="):
-			f.taintPath(f.shellPath(a[strings.IndexByte(a, '=')+1:]), kind)
+			save(a[strings.IndexByte(a, '=')+1:])
 		case cmd == "tee" && !strings.HasPrefix(a, "-"):
-			f.taintPath(f.shellPath(a), kind)
+			save(a)
 		}
 	}
-	if name == wordCurl || name == wordWget {
+	if name == "lwp-download" { // lwp-download ADDRESS FILE
+		for i, a := range args {
+			if i > 0 && !strings.HasPrefix(a, "-") && strings.Contains(args[i-1], "://") {
+				save(a)
+			}
+		}
+	}
+	if name == wordCurl || name == wordWget || savesByName[name] {
 		named := hasFlag(args, "O")
 		if name == wordCurl {
 			named = named && !hasFlag(args, "o")
-		} else {
+		} else if name == wordWget {
 			named = !named
+		} else {
+			named = !hasFlag(args, "o") // aria2c U, axel U and fetch U save the file under the name that the address ends in
 		}
 		for _, a := range args {
 			a = strings.Trim(a, "\"'")
