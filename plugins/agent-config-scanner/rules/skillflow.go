@@ -81,6 +81,7 @@ func flowFindings(path string, b []byte, what string, r role) []Finding {
 // check the pipe into a shell uses too.
 func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWords) []Finding {
 	var hits []flowHit
+	var blocks [][]byte // the code block of each hit of a document
 	if !mayFlow(b) {
 		return nil
 	}
@@ -97,12 +98,16 @@ func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWo
 	} else {
 		for _, blk := range codeBlocks(b) {
 			for _, lang := range blk.langs {
-				hits = append(hits, runFlow(blk.text, lang, blk.line)...)
+				found := runFlow(blk.text, lang, blk.line)
+				hits = append(hits, found...)
+				for range found {
+					blocks = append(blocks, blk.text)
+				}
 			}
 		}
 	}
 	var c collector
-	for _, h := range hits {
+	for i, h := range hits {
 		from := "decodes from an encoded string"
 		if h.from == fromNetwork || h.from == fromRelease {
 			from = "downloads from the network"
@@ -125,6 +130,12 @@ func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWo
 			sev = sevMedium
 		case about != nil && (h.from == fromNetwork || h.from == fromRelease) && about.installs(h.statement):
 			// The installer of the tool the skill is named for is shown, not hidden.
+			sev = sevMedium
+		case about != nil && h.from == fromNetwork && !h.shell && about.fetchesOwn(h.statement):
+			// The same installer, fetched by a call of Python or JavaScript.
+			sev = sevMedium
+		case about != nil && h.from == fromNetwork && h.shell && i < len(blocks) && about.installsBlock(string(blocks[i])):
+			// The same installer, saved on one line of the block and run on another: every download of the block is the tool's.
 			sev = sevMedium
 		}
 		if !c.full("CG-SC-006", sev, msg) {
