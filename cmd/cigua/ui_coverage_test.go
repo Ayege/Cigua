@@ -84,9 +84,9 @@ func consoleAgrees(t *testing.T, what string, cli map[string]coverageRow, ui map
 // plugin index: with no plugins file, with the example's plugins file
 // (detectors configured, not asked), with a default profile that disables
 // an id and lets the guard pick the detector of another, with
-// bring-your-own detectors, and with a default profile that lets only
-// admitted detectors decide (neither asks a plugin, so neither knows a
-// plugin's build).
+// bring-your-own detectors and scanners, and with a default profile that
+// lets only admitted detectors decide (neither asks a plugin, so neither
+// knows a plugin's build; neither refuses a scanner).
 func TestConsoleCoverageAgreesWithCoverageCommand(t *testing.T) {
 	const bench, index = "../../bench/scorecards", "../../plugins/index.yaml"
 	config := func(profile string) string {
@@ -105,6 +105,7 @@ func TestConsoleCoverageAgreesWithCoverageCommand(t *testing.T) {
   - {name: mine, kind: Detector, endpoint: "127.0.0.1:2"}
   - {name: llama-guard, kind: Detector, endpoint: "127.0.0.1:3"}
   - {name: modelscan, kind: Scanner, command: [modelscan]}
+  - {name: fickling, kind: Scanner, command: [fickling]}
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -134,6 +135,11 @@ func TestConsoleCoverageAgreesWithCoverageCommand(t *testing.T) {
 		consoleAgrees(t, tc.name, cli, got)
 		if r := got["CG-GND-001"]; tc.name == "admitted only" && (!r.Refused || r.Status != console.StatusUnmeasured) { // only ml-detectors checks it
 			t.Errorf("%s: CG-GND-001 is rated on a detector the guard refuses: %+v", tc.name, r)
+		}
+		// Only fickling, a candidate Scanner plugin, checks CG-SC-002: the
+		// switch covers detectors, so it is labelled and never refused.
+		if r := cli["CG-SC-002"]; tc.name == "admitted only" && (r.Refused || r.Detector != "fickling" || !strings.Contains(r.BringYourOwn, "candidate")) {
+			t.Errorf("%s: cigua coverage refuses the bring-your-own scanner or drops its label: %+v", tc.name, r)
 		}
 	}
 }

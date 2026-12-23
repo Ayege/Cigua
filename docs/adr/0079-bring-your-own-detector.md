@@ -216,9 +216,10 @@ included. Both now go through the rule `cigua coverage` uses.
    coverage` runs, so an admitted-only profile names each id left with no
    admitted detector (medium). The console does not ask a plugin to
    describe itself (`cigua coverage --probe` does), so it cannot see which
-   build runs: under `admitted` it refuses every plugin of the plugins file
-   with "it has not described itself, so its build is not known", as `cigua
-   coverage` refuses it without `--probe`, and a detection's page says so.
+   build runs: under `admitted` it refuses every Detector plugin of the
+   plugins file with "it has not described itself, so its build is not
+   known", as `cigua coverage` refuses it without `--probe`, and a
+   detection's page says so.
 3. **The evidence. Decision: a bring-your-own detector is left out, not
    credited as the operator's.** A detection is Cigua's evidence only when
    `app.Uncredited` gives no reason: the detector is a `reference` entry of
@@ -247,8 +248,27 @@ included. Both now go through the rule `cigua coverage` uses.
    answered version and ids are credited, and a `+byo` build is left out.
    Without it a detector is taken at the index's version and ids, a `+byo`
    build of an admitted plugin is not seen, and the item's detail says so.
-   Under an admitted-only profile no detector is credited without `--probe`,
-   since coverage refuses a plugin whose build it does not know.
+   Under an admitted-only profile no detector plugin is credited without
+   `--probe`, since coverage refuses a detector whose build it does not
+   know.
+5. **Scanners stay outside the switch.** Until this amendment coverage, the
+   review and `detector: auto` refused a Scanner plugin under `admitted`
+   too, though decision 9 says the switch is about detectors and the guard
+   never refuses one. A source now carries its plugin's kind, and
+   `app.Switched` is the one rule that says the switch covers detectors
+   only: `app.Refusal` (coverage, the review, `detector: auto`, the console,
+   the evidence) and `cigua plugin verify --profile` ask it, and the guard
+   refuses only detectors. A Scanner plugin Cigua does not admit (the
+   modelscan, picklescan and betterleaks wrappers, `unpublished`; fickling,
+   `candidate`) is still labelled bring your own with the index's reason and
+   rated only on a scorecard of its exact build, but no profile refuses it:
+   its ids are rated on it, and the review reports no id "with no admitted
+   detector" for an id that only it checks, since nothing refuses that
+   scanner and the scan runs it. Compliance evidence still never credits it
+   (item 3); a reference scanner of the plugins file, which cannot be asked,
+   is credited under `admitted` as coverage rates it. `cigua plugin verify
+   --kind extractor --profile` labels an Extractor plugin and does not
+   refuse it, as the guard does not.
 
 Tests: `TestCoverageAppliesTheDefaultProfilesDetectorSource`,
 `TestRouteAppliesItsProfilesDetectorSource`,
@@ -256,4 +276,6 @@ Tests: `TestCoverageAppliesTheDefaultProfilesDetectorSource`,
 `TestConsoleCoverageAgreesWithCoverageCommand`,
 `TestConsoleRouteCoverageAgreesWithCoverageCommand`,
 `TestDetectionCreditsOnlyAdmittedDetectors`, `TestUncredited`,
-`TestComplianceDoesNotCreditBringYourOwnDetectors`.
+`TestComplianceDoesNotCreditBringYourOwnDetectors`; for scanners,
+`TestAdmittedOnlyNeverRefusesAScanner`, `TestCoverageSourcesCarryTheirKind`,
+`TestDetectionNeverRefusesAScanner` and `TestAdmissionLine`.

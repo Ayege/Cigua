@@ -64,7 +64,9 @@ the item's detail names it and says why, and a control only it would
 satisfy is a gap; bring the operator's own evidence for it to the assessor.
 Without `--probe` a plugin is taken at the index's version and ids, so a
 `+byo` build of an admitted plugin is not seen (the detail says so), and an
-admitted-only profile refuses every plugin, since its build is not known.
+admitted-only profile refuses every Detector plugin, since its build is not
+known. A Scanner plugin is outside `spec.detectors.source`: an admitted one
+counts under any profile, and a bring-your-own one never does.
 `--probe` asks each detector of `--plugins` to describe itself, as `cigua
 coverage --probe` does.
 
