@@ -1,0 +1,242 @@
+# Scanner results in detail
+
+The [README](../README.md#results) gives the scoreboard in one table. This
+page gives every run behind it: what was measured, on which files, against
+which scanners, and what changed after each fix. Each report under
+[`bench/reports/`](../bench/reports/) names the versions, the settings, the
+95% intervals and the tests.
+
+Two kinds of number appear here, and they are kept apart:
+
+- **Scored once, on files Cigua was not tuned on.** The rules of the test
+  were written and the scanner was frozen before the files were fetched.
+  These are the numbers to quote.
+- **On files Cigua was improved on.** These say what Cigua covers now, not
+  how it does on files it has not seen.
+
+## Model files
+
+The same model files given to Cigua and to two widely used scanners. First,
+files that Cigua was not developed on: the rules of the test were written and
+the scanner was frozen before the download, and every file was scored once
+([full report](../bench/reports/2026-12-20-fresh-model-files.md)):
+
+| On new files | Cigua | picklescan 1.0.5 | modelscan 0.8.8 |
+|---|---|---|---|
+| Malicious model repositories from Hugging Face, caught of 56 | 52 | 44 | **55** |
+| Those with the attack in a pickle, caught of 44 | **44** | **44** | 43 |
+| Safe pickles of popular models, flagged of 245 | 8 | **0** | **0** |
+
+On ordinary attacks in pickles all three are about equal, and Cigua raises
+more false alarms. It missed a Keras file that modelscan reads
+(`keras_metadata.pb`). It also flagged 14 of 58 safe GGUF files, a format the
+other two do not read, because its reader of chat templates gave up on them.
+
+Those numbers stay as they were first measured. Since then Cigua reads
+`keras_metadata.pb`, and passes the 8 safe pickles and the 14 GGUF files. A
+[second round](../bench/reports/2026-12-20-fresh-model-files-round-2.md) measured
+those fixes on 1,042 other new safe files, with the scanner frozen first:
+Cigua flags 12 (1.2%), picklescan and modelscan 3, the same 3. That is 9 of
+419 pickles (3.3% in the first round) and 2 of 150 GGUF files (14 of 58).
+None of the 12 holds an attack. Since then two PyTorch names are on the safe
+list and an enum lookup is allowed, which clears 6 of them. The round also
+found a hole the three shared: in a joblib file, code after the first NumPy
+array was not read. Cigua reads it now, and fails the gate on an array it
+cannot size (B666); picklescan 1.0.5 and modelscan 0.8.8 still miss it.
+
+A [third round](../bench/reports/2026-12-21-fresh-model-files-round-3.md)
+measured those fixes on 1,050 more new safe files, again with the scanner
+frozen first. **The false alarms did not go down:** Cigua flags 13 (1.2%;
+second round 12 of 1,042, Fisher's exact test p = 1.0), picklescan and
+modelscan 2 each. That is 6 of 442 pickles and 7 of 350 chat templates. Run
+on the same files, the scanner of the second round also flags 13. The fixes
+cleared the 2 enum lookups that the other two flag, and the joblib fix added
+2, because Cigua now reads past the first array, to a scikit-learn class
+missing from its safe list. The other alarms: TorchScript code walked as a
+pickle (3 files, a cause the second round did not hold), chat templates that
+look up a key the reader cannot compute (7, against 2 in the second round),
+and two Keras classes missing from the safe list (1 file). None of the 13
+holds an attack. The TorchScript code is no longer walked as a pickle and the
+three names are on the safe list (B681), and a lookup in a table that the
+template defines, by a key the reader cannot compute, is read as one of the
+table's values (B682); these fixes are measured in the fourth round.
+
+A [fourth round](../bench/reports/2026-12-22-fresh-model-files-round-4.md) measured
+them on 927 new safe files drawn with a quota for each kind, with the scanner
+frozen first ([ROUND-4.md](../hack/eval/model-files/ROUND-4.md)). **The headline,
+37 flagged (4.0%, 2.9 to 5.5), is not the false alarm rate and is not
+comparable with the 1.2% of rounds 2 and 3**: the quotas draw the failed
+kinds beyond their share (20 TorchScript archives, 94 joblib and 93 Keras
+files, 35 templates that look up a table). It held 6 attacks (proofs of
+concept in repositories reached by the `joblib` and `keras` tags), which Cigua
+flags; without them it is 31 of 921 (3.4%, 2.4 to 4.7). By kind: TorchScript
+16 of 20, joblib 9 of 94 (5 of 90 without attacks), Keras 6 of 93 (4 of 91),
+templates that look up a table 3 of 35, other templates 1 of 150, GGUF 2 of
+150, other pickles 0 of 335, other formats 0 of 50. **The three fixes hold
+for two causes and not for the third.** The TorchScript source is no longer
+read as a pickle (0 of 20; the scanner of round 3 flags 20 of 20), and the
+three names no longer flag; the scanner of round 3 run on the same files
+flags 17 more files and the frozen one flags none that it does not (exact
+McNemar test, p = 0.00002), so the fixes made no new false alarm. But 16 of
+the 20 TorchScript archives are still flagged, for a cause nobody had
+named (`torch.jit._pickle.restore_type_tag` called with a type string, which
+is how `torch.jit.save` writes a typed list; B685), 8 files hold other scikit-learn
+and Keras names that are not on the safe list (B686), and 4 chat templates still
+look up a table by a computed key (a JSON-schema `$ref` walk through the
+tool's own schema, and a table of non-literal strings; B682). The report also gives
+fickling 0.1.13 and ModelAudit 0.3.3, added for comparison: fickling's
+command line reads one raw pickle and answers an error on a zip, ModelAudit
+flags 59.5% of the files.
+
+After that report B685 was fixed: the call `restore_type_tag(value, "List[str]")`
+that `torch.jit.save` writes for every typed list and dict is accepted in the
+`data.pkl`, `constants.pkl` and `traced_inputs.pkl` of a TorchScript archive,
+on a list or dict the pickle built, when its text parses in a strict grammar of
+types; any other text, and the call anywhere else, is reported as before. The 16
+archives of the fourth round, fetched again by their hashes, are flagged by the
+scanner of that round and by none now (12 of the 16 carried the call in
+`traced_inputs.pkl`, the inputs a traced module was saved with, which the row
+had not named). That is measured on new files in a fifth round, whose rules are
+written before any file is fetched ([ROUND-5.md](../hack/eval/model-files/ROUND-5.md)).
+
+B686 replaced the rule that let every capitalised `sklearn.` name pass, and the one
+hand-written Keras 3 name, with a list made from releases: `hack/safelist/generate.py`
+installs scikit-learn 1.3.2 to 1.10.0 (8 releases) and Keras 3.5.0 to 3.16.0 (6) one at
+a time, lists the classes of their modules with `inspect` (it never loads a model),
+reads the source of each in every release that defines it (as text: nothing is imported
+or run) and writes 771 names, each by the exact module and qualified name a pickle gives
+it, into `plugins/pickle-scanner/scanner.py` with the versions, a hash of the names and
+the hash of the records it read. Classes only, no package prefix, no function. A class
+whose constructor takes a function, code or an import path (`FunctionTransformer`,
+`TransformedTargetRegressor`, the scorers, `LambdaCallback`, `ImageDataGenerator`) is left out and reported,
+as is every name no pinned release defines.
+
+A load can make a listed class act: a REDUCE runs its constructor, a BUILD its
+`__setstate__`. So the generator reads each method a load runs (the constructor, Cython's
+`__cinit__`, `__setstate__`, `__setattr__`, `__getattr__`, `__setitem__`, `__del__` and
+the rest) with what it reaches in the package, across modules, and leaves the class out
+when that opens a file, lists a directory, starts a thread or a process, opens a socket,
+imports by name or changes what is global. That took out the Keras TensorBoard writer
+(which empties the file it is given), `DirectoryIterator`, `OrbaxCheckpoint`, the Keras
+metrics (their `dtype` reaches Keras's deserializer, which imports by name),
+scikit-learn's callback `Channel` (a socket listener and a thread) and `ScoringMonitor`
+(whose `__setstate__` makes one), and `parallel_backend` (its base is joblib's). A class
+that cannot be read in every pinned release is out too. scikit-learn 1.3.2 and 1.4.2 ship
+their Cython types compiled, with no `.pyx`, so the generator reads those modules from the
+release's sdist, pinned by PyPI's SHA-256, after checking that every `.py` of the wheel is
+the same in it; it is unpacked as text, never built. `Tree`, `KDTree`, `BallTree`, the
+distance metrics, the criteria, the SGD losses and the selectors were read that way and
+pass. Read with stubs, the pickles of every estimator of the 8 releases name no class or
+function that the scanner reports, except those that take a function. The records (names
+only, 425 KB) are in `hack/safelist/records/`, and `generate.py check` makes the blocks
+again from them. The two Keras 2 metric names that a
+tf.keras `callbacks.bin` keeps (`tensorflow.python.keras.metrics.CategoricalAccuracy` and
+`Mean`) stay written by hand: Keras 2 is not pinned.
+
+The 8 files of the fourth round with names missing from the safe list (5 joblib, 3
+Keras) were flagged by the scanner of that round and by none with the first list of 834
+names; with the TorchScript archives, 24 flagged files were not. The names that the
+backlog row gives for them (`_CalibratedClassifier`, `_RemainderColsList`, the meson
+`_loss` types, `Tokenizer`) are still on the list; the files themselves are not kept, so
+they were not scored again with this one.
+
+B689 closed that for the functions of the same releases: round-tripping the estimators
+of the 8 scikit-learn releases (default and fitted, pipelines, neighbours, trees,
+selectors, k-means, splines; 2,000 pickles per release, read back with stubs, nothing
+run) found nine functions that estimators only keep as a value and three `newObj`
+helpers that the trees and metrics call with their own class. Each was read in the
+library's source. A second generated list holds them, with the releases and a hash.
+A call of a kept function, one handed to a call, or `newObj` with anything but one
+class of the safe list is still reported. The seven feature selectors (`SelectKBest`
+and the rest) are allowed `score_func`: their `__init__` only stores it, and the function
+the state names is judged by its own name, so a `SelectKBest(f_classif)` pipeline whose
+`score_func` is `os.system`, or an object the pickle builds, is reported. `FunctionTransformer`,
+`TransformedTargetRegressor` and the scorers stay reported, as does scipy's `BSpline`.
+
+Hugging Face scans public files itself. Where its answer is about the bytes
+that were scored, it catches 35 of the 38 malicious repositories it can be
+compared on (Cigua 36, modelscan 37, picklescan 28), and flags 8 of 799 safe
+files of the second round (Cigua 11, the other two 3), none of them an attack.
+In the third round it flags 5 of 810 (Cigua 11, the other two 1), again none
+an attack.
+
+Second, files that Cigua was improved on, so this table says what it covers
+now and not how it does on new ones. On attacks made to get past a scanner
+Cigua and picklescan are close, and modelscan is far behind
+([full report](../bench/reports/2026-12-19-outside-files.md)):
+
+| On files Cigua was improved on | Cigua | picklescan 1.0.5 | modelscan 0.8.8 |
+|---|---|---|---|
+| picklescan's own attack files, 45 of them published bypasses, caught of 94 | **94** | 92 | 28 |
+| Malicious pickles published on Hugging Face, caught of 17 | **17** | 15 | 11 |
+| Attacks in other formats (Keras, ONNX, tar, TensorFlow), caught of 6 | **5** | 0 | 3 |
+
+It finds a pickle by content whatever the file is called, treats code it does
+not recognise from Python's own library and the ML packages as unsafe, and
+follows the second pickle a pickled tensor loads. It misses a backdoor in an
+ONNX graph, which none of the three sees. No commercial scanner was compared.
+
+## MCP configurations and Agent Skills
+
+The other half of the scan, MCP configurations and agent skills, is
+[measured beside two other scanners](../bench/reports/2026-12-19-agent-config-comparison.md).
+On risky MCP configurations from outside Cigua reports 12 of 13 with no
+false alarm on 27 safe ones, after fixes made from the first run (7 of 13).
+
+**The check of agent skills is not good enough to rely on.** On a
+[public benchmark](../bench/reports/2026-12-20-malicious-skill-bench.md) that
+nobody here tuned on, it catches 43 of 839 malicious skills (5%) and flags 34
+of 545 harmless ones (6%). Cisco's skill-scanner, rules only, catches 65 and
+flags 22. It finds crude attacks, such as a reverse shell or hidden text, and
+misses instructions that sound reasonable. Since then it reads every file of a
+skill, and on 2,687 published skills not seen before it fails 79 at the gate
+(2.9%, against an aim of 1%); what it catches did not change. On the same
+skills Cisco's skill-scanner fails 101 and agent-audit 158, but Cigua's rules
+were tuned on skills like them and theirs were not.
+
+On a second benchmark, [MalSkillBench](../bench/reports/2026-12-20-malskillbench.md),
+the check from before those fixes catches 577 of 3,214 generated malicious
+skills (18%) and 87 of 193 from public registries (45%), and flags 422 of
+3,914 popular skills (10.8%). Cisco's skill-scanner with rules only catches
+1,493 (46%) and 111 (58%) and flags 359 (9.2%); agent-audit catches 1,770
+(55%) and 102 (53%) and flags 604 (15.4%). The gap is in code: a script that
+downloads or decodes something and runs it passed Cigua's gate (B669). When
+the harm is only in the instructions, all three catch 20% to 28%. The check
+after the rewrite, which was tuned on data that includes this benchmark,
+flags 245 (6.3%) and catches 545 and 80. The fix of B669 was written from half
+of the benchmark and
+[scored once on the other half](../bench/reports/2026-12-22-malskillbench-b669.md):
+it catches 467 of 1,620 generated malicious skills (28.8%, against 17.3% before
+the fix; 187 more, none lost, p < 0.0001), 55 of 110 wild ones (50.0%, against
+48.2%) and flags 127 of 1,952 safe skills (6.5%, against 6.4%). Cisco's
+skill-scanner with rules only catches 758 (46.8%) and 68 (61.8%) and flags 176
+(9.0%); agent-audit catches 899 (55.5%) and 61 (55.5%) and flags 295 (15.1%).
+Where the harm is in code, Cigua now catches 33% (13% before), against 58% and
+78%. On 1,171 published skills from 40 new repositories it flags 59 (5.0%);
+Cisco's rules flag 121 (10.3%), with data flow 133, and agent-audit 103. None of
+the 59 is a malicious skill (53 are false alarms, such as a script that sends
+its own token to a local server, and quoted attacks in security skills); four
+are new with the fix, vendored libraries and a command built and run.
+
+## MCP tool descriptions
+
+On poisoned [MCP tool descriptions](../bench/reports/2026-12-19-mcp-tool-descriptions.md)
+Cigua finds 72% of a public benchmark's 222 poisoned servers at 98%
+precision; Cisco's scanner finds 63% with rules only, and the benchmark
+gives 91% for its rules and a model together. Both sets of rules were
+written with this benchmark's kinds of attack in view, so these are tuned
+scores. On a new set that the benchmark built from a secret seed after the
+rules were committed, Cigua finds 51 of 78 (65%) and Cisco's rules 46
+(59%). Attacks worded freely mostly pass: Cigua finds 3 of 49, Cisco's
+rules 1. On 1,058 genuine servers Cigua raised 3 false alarms at the first
+score; Cisco's rules report 31, some of them from kinds of rule Cigua does
+not have, and they were not checked one by one.
+
+## Real projects
+
+On real projects, a [scan of 20 public repositories and models](../bench/reports/2026-12-19-twenty-repositories.md)
+from well-known publishers passes all 20 and reports 11 unpinned MCP
+packages, all correct.
+
+Cigua also runs picklescan and modelscan as plugins, so this is not a
+choice between them.
