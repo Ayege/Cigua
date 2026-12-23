@@ -129,6 +129,7 @@ type shPart struct {
 	kind  uint8
 	dq    bool
 	arith bool
+	esc   bool // $'...' written with escapes for letters or digits
 	text  string
 	op    string
 	index string
@@ -1025,9 +1026,10 @@ func (p *shParser) dollar(dq bool) (shPart, bool) {
 		if j >= len(p.src) {
 			return shPart{}, false
 		}
+		esc := escapesHide(p.src[p.i+2 : j])
 		p.b.spend(j - p.i)
 		p.i = j + 1
-		return shPart{kind: partQuoted, text: b.String()}, true
+		return shPart{kind: partQuoted, text: b.String(), esc: esc}, true
 	case n == '(':
 		if strings.HasPrefix(p.src[p.i:], "$((") {
 			if end := arithEnd(p.src, p.i+3); end >= 0 {

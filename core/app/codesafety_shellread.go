@@ -819,6 +819,7 @@ func (r *shEval) writeFile(f field, s stream) {
 	if s.known && strings.TrimSpace(s.text) == "" && r.toolFile(f) {
 		r.hit(killKind) // a security tool's rules or configuration emptied
 	}
+	r.startupWrite(f, s)
 	if !r.spend(1 + len(s.text)) {
 		return
 	}

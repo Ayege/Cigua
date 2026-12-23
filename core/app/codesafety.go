@@ -527,7 +527,7 @@ func (cs *codeScan) line(raw string, off int) {
 
 // scriptRunners are the interpreters, besides the POSIX shells
 // (posixShells), that a download is piped into.
-var scriptRunners = map[string]bool{cmdPerl: true, "ruby": true, "node": true, "php": true, "iex": true, "source": true, "eval": true, ".": true}
+var scriptRunners = map[string]bool{cmdPerl: true, "ruby": true, cmdNode: true, "php": true, "iex": true, "source": true, "eval": true, ".": true}
 
 func isShellWord(w string) bool {
 	w = strings.TrimPrefix(strings.TrimPrefix(w, "/usr"), "/bin/")
@@ -586,20 +586,23 @@ func fetchToShell(raw, l string) [][]int {
 
 // Command names the tool-call rules and the pipeline reader share.
 const (
-	cmdCurl    = "curl"
-	cmdBase64  = "base64"
-	cmdOpenssl = "openssl"
-	cmdSudo    = "sudo"
-	cmdWget    = "wget"
-	cmdSocat   = "socat"
-	cmdTimeout = "timeout"
-	cmdBash    = "bash"
-	cmdPerl    = "perl"
-	cmdXargs   = "xargs"
-	cmdSkill   = "skill"
-	cmdEcho    = "echo"
-	cmdPrintf  = "printf"
-	cmdGpasswd = "gpasswd"
+	cmdCurl       = "curl"
+	cmdBase64     = "base64"
+	cmdOpenssl    = "openssl"
+	cmdSudo       = "sudo"
+	cmdWget       = "wget"
+	cmdSocat      = "socat"
+	cmdTimeout    = "timeout"
+	cmdBash       = "bash"
+	cmdPerl       = "perl"
+	cmdPwsh       = "pwsh"
+	cmdPowershell = "powershell"
+	cmdNode       = "node"
+	cmdXargs      = "xargs"
+	cmdSkill      = "skill"
+	cmdEcho       = "echo"
+	cmdPrintf     = "printf"
+	cmdGpasswd    = "gpasswd"
 	// sshKeyPrefix starts the name of a private key in ~/.ssh.
 	sshKeyPrefix = ".ssh/id_"
 )
@@ -826,7 +829,7 @@ func (cs *codeScan) reverseShell(l string, off int) {
 		sock = strings.Index(l, "fsockopen")
 	}
 	if sock >= 0 {
-		for _, sh := range []string{"dup2", "pty.spawn", "/bin/sh", "/bin/bash", "cmd.exe", "powershell"} {
+		for _, sh := range []string{"dup2", "pty.spawn", "/bin/sh", "/bin/bash", "cmd.exe", cmdPowershell} {
 			if strings.Contains(l, sh) {
 				cs.add("reverse shell", codeSafetyScore, off+sock, off+len(l))
 				return

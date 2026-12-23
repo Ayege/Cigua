@@ -572,6 +572,11 @@ func (r *shEval) simpleOnce(c *shCommand, in stream) stream {
 		head = cmdName(argv[0])
 	}
 	in, outs := r.redirect(c.redirs, in, head)
+	if head == cmdExec && len(argv) == 1 && in.piped && in.taint&(tFetched|tDecoded) != 0 {
+		// exec 3< <(download): the commands after it may read it from the
+		// stream it opened (bash <&3).
+		r.spill = in
+	}
 	if len(argv) == 0 {
 		for _, s := range sets {
 			r.assign(s.a.name, s.vals, s.a.add)
@@ -647,6 +652,7 @@ func (r *shEval) envValue(name string, vals []shVal) {
 	}
 	r.proxy = r.proxy || strings.Contains(strings.ToLower(name), "proxy")
 	for _, v := range vals {
+		r.runValue(name, v)
 		if v.s == "" || strings.ContainsAny(v.s, unknownMarks) || !strings.ContainsAny(v.s, " \t;|&") {
 			continue
 		}
@@ -721,6 +727,9 @@ func (r *shEval) assign(name string, vals []shVal, added bool) {
 		r.pathSet = true
 	}
 	r.proxy = r.proxy || strings.Contains(strings.ToLower(name), "proxy")
+	for _, v := range vals {
+		r.runValue(name, v)
+	}
 	// A command of the classes the variable held is kept as a value it may
 	// still hold: the reader does not stake the call on which assignment
 	// ran last (c=setenforce; c=true; $c 0).
@@ -932,6 +941,9 @@ func (r *shEval) expand(w *shWord) []field {
 				if r.textTaint == 0 && strings.Contains(t, outsideAny) {
 					b.taint |= tOutside
 				}
+			}
+			if p.esc {
+				b.taint |= tDecoded // what the escapes spell is not what the call shows
 			}
 			b.lit(t, p.kind == partQuoted)
 		case partParam:
