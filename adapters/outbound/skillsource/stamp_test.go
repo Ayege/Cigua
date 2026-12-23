@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -156,5 +157,32 @@ func TestAFileThatChangedJustBeforeTheListingIsLookedAtAgain(t *testing.T) {
 	f.ID = unknownFile
 	if _, err := (Source{}).Read(context.Background(), s, f, 1<<20); !errors.Is(err, ports.ErrSkillFileChanged) {
 		t.Errorf("a file with no known identity: %v", err)
+	}
+}
+
+// Every file that is small enough to be sent is listed with the sum of all
+// its bytes, up to the largest that is sent, and a file that grew past that
+// between the walk and the look at its bytes is summed as it was read: no
+// read of a file that is small enough to be sent has that sum.
+func TestEveryFileSmallEnoughToBeSentHasTheSumOfItsBytes(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "s/SKILL.md", "# s")
+	mid := strings.Repeat("a", 512<<10)
+	whole := strings.Repeat("b", sumLimit)
+	write(t, root, "s/mid.md", mid)
+	write(t, root, "s/whole.md", whole)
+	s := listOne(t, filepath.Join(root, "s"))
+	if got := fileOf(t, s, "mid.md").Sum; got != sumOf([]byte(mid)) {
+		t.Errorf("a file of 512 KiB has the sum %q", got)
+	}
+	if got := fileOf(t, s, "whole.md").Sum; got != sumOf([]byte(whole)) {
+		t.Errorf("a file at the largest size that is sent has the sum %q", got)
+	}
+	grown := filepath.Join(root, "grown.md")
+	write(t, root, "grown.md", whole+"c")
+	f := domain.SkillFile{Size: 10}
+	(Source{}).inspect(&f, grown)
+	if f.Sum == "" || f.Sum == sumOf([]byte(whole)) {
+		t.Errorf("a file listed small that grew past the limit has the sum %q", f.Sum)
 	}
 }

@@ -244,8 +244,8 @@ func deepest(skillDirs []string, rel string) int {
 // inspect reads what a listing needs of the file's bytes: f.Binary and
 // f.UTF16 from its start (a NUL byte or text that is not UTF-8 is binary,
 // unless it opens with a UTF-16 byte order mark, which Read decodes), and
-// f.Sum from all of them when the file is small enough to be sent. A file
-// that cannot be opened is listed as binary, which is never sent.
+// f.Sum from all of them when the file was listed small enough to be sent.
+// A file that cannot be opened is listed as binary, which is never sent.
 func (Source) inspect(f *domain.SkillFile, p string) {
 	fh, err := os.Open(p) // #nosec G304 -- a file of the scanned folder, listed by the walk
 	if err != nil {
@@ -260,9 +260,10 @@ func (Source) inspect(f *domain.SkillFile, p string) {
 			f.Binary = true
 			return
 		}
-		if len(b) <= sumLimit {
-			f.Sum = sumOf(b)
-		}
+		// A file that grew past the limit since it was walked is summed as
+		// read, one byte past it: no read of one that is small enough to be
+		// sent has that sum, so the file is refused, never sent unsummed.
+		f.Sum = sumOf(b)
 		head = b[:min(len(b), sniffBytes)]
 	} else {
 		n, _ := io.ReadFull(fh, head)

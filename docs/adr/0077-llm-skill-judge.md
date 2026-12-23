@@ -222,7 +222,9 @@ find.
    change with a write or two names of one file would fall apart: a stamp
    (`SkillFile.Stamp`), the time that the system records of the file's last
    change with its size, and the SHA-256 of its bytes (`SkillFile.Sum`,
-   for a file of at most 1 MiB, the largest that is sent). On Unix the
+   for a file listed at 1 MiB at most, the largest that is sent; one that
+   grew past that before its bytes were read is summed as it was read, and
+   no read that may be sent has that sum). On Unix the
    stamp is the inode's change time, which every write sets and no ordinary
    user can set back, so setting the time of last write back hides nothing;
    on Windows it is the time of last write, which the file's owner can set,

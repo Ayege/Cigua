@@ -48,3 +48,21 @@ func TestReadRefusesAnotherFileOfTheSameSizeUnderTheName(t *testing.T) {
 		t.Errorf("a hard link to a file of the same size outside the skill, put under the name: %v", err)
 	}
 }
+
+// Where a file has an inode, the identifier says how many names it has: one
+// at least, and two once a hard link gives it another. A count of 0 reads as
+// not known, and a file's other names would then not be held back.
+func TestTheIdentifierSaysHowManyNamesAFileHas(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "s/run.sh", "echo one\n")
+	p := filepath.Join(root, "s/run.sh")
+	if _, names := newIdentifier().of(p, mustStat(t, p)); names != 1 {
+		t.Fatalf("a file with one name has %d", names)
+	}
+	if err := os.Link(p, filepath.Join(root, "other.sh")); err != nil {
+		t.Skip("no hard links here:", err)
+	}
+	if _, names := newIdentifier().of(p, mustStat(t, p)); names != 2 {
+		t.Errorf("a file with a second name has %d", names)
+	}
+}
