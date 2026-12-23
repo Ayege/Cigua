@@ -4,7 +4,7 @@
 // Load the library at the tag of the release you run: installerSha256 pins
 // that release's install-cigua.sh, which is checked before it runs. The
 // installer then checks the release against its checksum and cosign signature
-// (the agent needs curl and cosign, and python3 for the pickle scanner).
+// (the agent needs curl and cosign, and Python 3.10 or later for the pickle scanner).
 def call(Map args = [:]) {
     def version = args.version ?: error('ciguaScan: version is required')
     def installerSha256 = args.installerSha256 ?: '80377ed94c5350d71b00e87e2a0dbcf539938cf66eb3a711330884e50629511f'

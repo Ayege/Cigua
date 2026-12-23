@@ -143,7 +143,11 @@ func interpreterCheck(ctx context.Context, s PluginSpec, wantVersion bool) (stri
 func interpreterVersion(ctx context.Context, interpreter string) string {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, interpreter, "--version").CombinedOutput() // #nosec G204 -- the interpreter named by a scanner's first line
+	cmd := exec.CommandContext(ctx, interpreter, "--version") // #nosec G204 -- the interpreter named by a scanner's first line
+	// A wrapper script that starts a child keeps the output pipe open after
+	// it is killed; without a wait limit the deadline above would not hold.
+	cmd.WaitDelay = time.Second
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return ""
 	}

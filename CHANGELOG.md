@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (the second audit of easy-install, 2026-12-23)
+
+- `adapters/outbound/pluginrt/interpreter.go`: the 10 s limit on reading `python3 --version` now holds when `python3` is a wrapper script that starts a child process (the read waited for the child: 41 s for a scan and 80 s for `cigua doctor` with a wrapper that sleeps 40 s). The result was fail-closed before and after.
+- The Azure DevOps and Jenkins templates say Python 3.10 or later in their comments, as the other docs do.
+
 ### Fixed (the easy-install audit, 2026-12-23)
 
 - `make lint` passes again: the doctor's check names are constants, so the strings `version`, `plugins`, `path`, `profile` and `output` no longer occur four times in `cmd/cigua` (goconst).
