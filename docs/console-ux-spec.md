@@ -319,14 +319,14 @@ approver, form expired (section 6.2).
 
 1. Overview "Coverage" (its below-target and not-measured links), or
    Coverage filtered to below target or not measured.
-2. Open an id → measurements, mappings, controls it serves, profile rules.
+2. Open an id → measurements, mappings, the compliance controls it gives evidence for, profile rules.
 3. Benchmarks → find the scorecard and its trend. Plugins → check the
    plugin that reports the id is ready, verified and pinned.
 
 ### W12. Produce evidence for an audit
 
 1. Compliance → each report's gaps first.
-2. Audit log → confirm "Chain verified" and checkpoint coverage; filter by
+2. Audit log → confirm the chain reads "Verified" and checkpoint coverage; filter by
    actor or action; download entries with chain hashes.
 
 ### W13. Filter, share and download (cross-cutting)
@@ -435,7 +435,7 @@ Edge cases:
 | **Goal** | Make the approver read a privileged call once more before it runs |
 | **Entry** | "Review and approve" on a card marked privileged. No URL of its own; reloading returns to Approvals |
 | **Layout** | Breadcrumb "Approvals › Approve this call?". One card: server and tool with a "privileged" pill, expiry, agent, why held (a list when there are several reasons, as on the card), approval id, args digest, exact arguments, the reason field with what was typed |
-| **Lead** | "This tool is classed **privileged** by its AgentPolicy (money, identity, deletion or code execution). Nothing has been approved yet. Check the call, then approve it or go back." |
+| **Lead** | "This tool is classed **privileged** by its agent policy (money, identity, deletion or code execution). Nothing has been approved yet. Check the call, then approve it or go back." |
 | **Primary CTA** | "Approve this call once" |
 | **Secondary CTA** | "Back, approve nothing" (a link to Approvals) |
 | **States** | Expired or decided meanwhile: there is no confirm page; the click goes straight to the guard, and the flash says what happened |
@@ -568,7 +568,7 @@ error ("**Store:** MESSAGE").
 | **Goal** | Know which agents are stopped and which hold temporary permissions |
 | **Layout** | Filter bar (search). Card "Quarantined agents": Agent, Reason, By, Since, Until, Source. Card "Live task grants": Agent, Tools, Session, Max calls, Granted by, Expires. Command card |
 | **Commands** | `cigua agent quarantine --api URL --agent ID --reason TEXT`; `cigua agent release --api URL --agent ID`; `cigua agent grant --api URL --agent ID --tool server/tool --ttl 15m` |
-| **Lead** | "The kill switch and runtime task grants that every guard enforces (ADR-0027). This page is read-only: change them with the commands shown, which are audited." |
+| **Lead** | "Which agents has the kill switch stopped, and which hold a short-lived grant to call a tool? Every guard enforces both. This page is read-only: change them with the commands shown, which are audited." |
 
 States: quarantines not connected ("Quarantines need the guard's Scan API
 (`--scan-api` with an approver key) or cluster mode (AgentQuarantine
@@ -576,6 +576,15 @@ resources)."); grants in local mode ("Grants are listed in cluster mode
 (AgentGrant resources). A single guard with in-memory state keeps them in
 memory only."); empty ("No agent is quarantined." / "No live grants.");
 errors per section ("Quarantines: MESSAGE", "Grants: MESSAGE").
+
+The hold of a guard that has not read its quarantine store (the entry for
+agent `*` with source `guard`, `domain.Quarantine.HoldsAll`) opens the
+page as an alert, whatever the filter: "**Every agent is held.** A guard
+has not read the quarantine store yet, so it blocks all agent traffic
+until it can." Its table row reads "Every agent held"; the overview's
+Needs attention says "Every agent is held" apart from the quarantined
+agents, and each agent's page lists it. It is shown with `--scan-api`;
+AgentQuarantine resources alone do not carry it.
 
 Edge cases: a quarantine with no "Until" reads "until lifted"; a grant
 without a call limit reads "no limit"; expired grants are not listed.
@@ -585,25 +594,26 @@ without a call limit reads "no limit"; expired grants are not listed.
 | | |
 |---|---|
 | **Goal** | Confirm every agent has a policy, see what each policy allows, and find the policies whose settings weaken them |
-| **Layout** | Banner for unpolicied agents. Filter bar (search, which also matches risk text; default action; risks with or none). Policy cards: name, agents, default action, rule counts (allow, approval, deny), profile, and a "risks" line: the most severe risk's severity word and the number of risky settings ("high 4 settings weaken it"), or "none found". Card "Security profiles": Profile, Default action, Rules, Fail on, Exfiltration allowlist. The policies download adds a `risks` column |
+| **Layout** | Banner for unpolicied agents. Filter bar (search, which also matches risk text; default action; risks with or none). Policy cards: name, agents, default action, rule counts (allow, need approval, deny), profile, and a "risks" line: the most severe risk's severity word and the number of risky settings ("High 4 settings weaken it"), or "none found". Card "Security profiles": Profile, Default action, Detections, Fail on, Exfiltration allowlist. The policies download adds a `risks` column |
 | **Primary CTA** | Policy name → detail |
-| **Banner** | "**3 inventoried agent(s) have no AgentPolicy**, so their tool calls have no authorization (posture rule `CG-POS-010`)." followed by the agent list |
+| **Banner** | "**3 inventoried agents have no agent policy**, so nothing authorizes their tool calls:" followed by the agent list |
+| **Lead** | "Which tools may each agent call, and which settings weaken that? An agent policy allows a tool, holds it for a person's approval or denies it. A security profile sets which detections run and what they do. Risks come from the same review as `cigua coverage`." |
 
 Risks come from `app.ReviewAgentPolicy` (posture id `CG-POS-028`), the code
 `cigua coverage` also runs, so the console and the CLI never disagree on
 them. The severity is a word next to its color.
 
-States: empty (setup card "No AgentPolicies yet": "An AgentPolicy says which
+States: empty (setup card "No agent policies yet": "An agent policy says which
 tools an agent may call, which need a person's approval and which are
-denied."); filtered to nothing ("No AgentPolicy matches these filters. Clear
-all").
+denied. Nothing authorizes the tool calls of an agent without one.");
+filtered to nothing ("No agent policy matches these filters. Clear all").
 
 ### 6.10 Agent policy `/agents/{name}`
 
 | | |
 |---|---|
-| **Layout** | Risk box "**Settings that weaken this policy**": each risk with its severity word, what happens, and "fix `spec.FIELD`: …", then a command card (`kubectl -n NS edit agentpolicy NAME`, then `cigua coverage --config DIR`). Card "Policy": agents it names, profile, default action, rules (allow, require approval, deny). Card "Protection", with unset fields showing the guard's default: flow control mode and match, egress destinations, session source and key count, containment (none, detect only, enforced), and a tool-class table (tool, class, writes to) with the first-match and unclassified-is-privileged rule. Card "Coverage of their tool calls" (B250): the ids that inspect tool calls and results, rated under the profile the guard runs when a route names none, each count linked to Detectors filtered by that status, plus the routes that carry tool calls on another profile. Card "Quarantines". Card "Live grants". Card "Activity" with a timeline link per named agent |
-| **Empty copy** | "None of these agents is quarantined." / "No grants for these agents." / "This policy names agents by glob only. Open a timeline from the decision log." |
+| **Layout** | Risk box "**Settings that weaken this policy**": each risk with its severity word, what happens, and "Fix `spec.FIELD`: …", then a command card (`kubectl -n NS edit agentpolicy NAME`, then `cigua coverage --config DIR`). Card "Policy": agents it names, profile, default action, rules (allow, require approval, deny). Card "Protection", with unset fields showing the guard's default: flow control mode and match, egress destinations, session source and key count, containment (none, detect only, enforced), and a tool-class table (tool, class, writes to) with the first-match and unclassified-is-privileged rule. Card "Coverage of their tool calls" (B250): the ids that inspect tool calls and results, rated under the profile the guard runs when a route names none, each count linked to Detectors filtered by that status, plus the routes that carry tool calls on another profile. Card "Quarantines". Card "Live grants". Card "Activity" with a timeline link per named agent |
+| **Empty copy** | "None of these agents is quarantined." / "No grants for these agents." / "This policy names its agents only by pattern, such as `spiffe://prod/*`, so no single timeline fits. Open one from Activity." |
 
 The risk box is an alert (`role="alert"`, warning style) when a risk is
 medium or worse, and a plain card when every risk is low. The page edits
@@ -619,8 +629,8 @@ name → 404.
 | | |
 |---|---|
 | **Goal** | Find routes whose protection is weak |
-| **Layout** | Filter bar (search; protocol; risks with or none). Table: Route, Profile, Protocols, Coverage of enabled ids, Risks (the route's and its profile's, each with its severity word, most severe first). Routes are ordered by their most severe risk, then by the number of risks, then by name |
-| **Lead** | "Each GatewayPolicy is a route the guard inspects: which profile it runs, which protocols, and how well its enabled detections are measured. Risks are the route's and its profile's settings that weaken protection (posture id `CG-POS-028`, the same review as `cigua coverage`); the most severe come first." |
+| **Layout** | Filter bar (search; protocol; risks with or none). Table: Route, Profile, Protocols, Coverage of its detections, Risks (the route's and its profile's, each with its severity word, most severe first). Routes are ordered by their most severe risk, then by the number of risks, then by name |
+| **Lead** | "Which routes does the guard inspect, how well are their detections measured, and which settings weaken them? A route is a GatewayPolicy: it names the profile the guard runs and the protocols it carries. The most severe risk comes first." |
 
 Route risks come from `app.ReviewRoute` and profile risks from
 `app.ReviewProfile` (the built-in default profile when the route names none
@@ -647,11 +657,11 @@ plugins are deployed was not checked.").
 | **Layout** | Filter bar (search; kind; result; severity). Card "AI assets": Name, Kind, Namespace, Location, Exposure, Engine, Source. Card "AI system register": System, Owner, Risk tier, Data, Approval, Missing. Card "Posture results": Result, Rule, Resource, Severity, Message and remediation |
 | **Primary CTA** | Asset name → asset page |
 
-States: no inventory in local mode ("No AIAssets (start the console with
-`cigua ui --inventory PATH`, or cluster mode)."); register empty ("No AIAsset
-has a `spec.register` entry yet. The register drives EU AI Act tier checks
-(`CG-POS-017`) and compliance evidence."); posture empty ("No PolicyReport
-results.").
+States: no inventory in local mode ("No AI assets (start the console with
+`cigua ui --inventory PATH`, or cluster mode)."); register empty ("No AI asset
+is on the register yet (its `spec.register` is empty). The register drives
+the EU AI Act risk-tier checks and compliance evidence."); posture empty ("No
+posture results.").
 
 Edge cases: an approval that expired reads "expired 12d ago" with a warning
 mark; the "Missing" column lists absent register fields by name; local
@@ -670,13 +680,14 @@ inventory is rescanned at most every 5 minutes.
 | | |
 |---|---|
 | **Goal** | See what enters the AI systems and whether it is checked |
-| **Layout** | KPI row whose tiles jump to their section (Malicious packages first). Filter bar (search over every section; trust state). Cards in order: Malicious packages in inventory; Admission policies (Policy, Covers, Signature, Attestations, Mode); Skill and MCP server trust (State, Name, Digest, Reason, By; revoked first); AI artifacts in inventory (Kind, Name, Digest, Location, Source; "not pinned" pill); Supply-chain checks |
+| **Layout** | KPI row whose tiles jump to their section (Malicious packages first). Filter bar (search over every section; trust state). Cards in order: Malicious packages in inventory; Admission policies (Policy, Covers, Signature, Attestations, Enforcement: `enforced` only for an Enforce policy whose Ready condition is True with reason `KyvernoReady` for its current spec; `audit` for such a policy in Audit mode, which admits what fails it; `not enforced` with the reason and the spec's mode otherwise, including no status yet, a status for an older spec and Ready for another reason; `not checked` for policy files in local mode); Skill and MCP server trust (State, Name, Digest, Reason, By; revoked first); AI artifacts in inventory (Kind in words, Name, Digest, Location, Source; "No digest" in the warning color); Supply-chain checks. Malicious packages and Revoked skills read "Not measured" in the KPI row when threat intel or the trust store is not connected, never a green 0 |
 
 Empty copy per card: "No inventoried package matches a malicious-package
 advisory." / "Connect threat intel (`cigua intel sync`, then `--intel DIR`)
 to check inventoried packages against OSV and OpenSSF malicious-packages." /
-"No ScanPolicy: images and models are admitted without a signature or
-attestation check. Write one and render it with `cigua admission render`." /
+"No admission policy (ScanPolicy), so images and models run without a
+signature or attestation check. Write one and render it with `cigua
+admission render`." /
 "No skill has been evaluated yet." / "No AI artifacts in inventory."
 
 Edge case: an admission policy in audit mode reads "audit" in the warning
@@ -703,7 +714,7 @@ cluster, check the worker's advisory sync (`intel.syncAdvisories`)."
 | | |
 |---|---|
 | **Layout** | Filter bar (search; gate passed, failed, not run). Campaign cards or table: name, target, suites, gate, risk compared with baseline (number and ▲▼ delta), attack success rate, last run |
-| **Lead** | "Campaigns attack a target with probe suites and gate on a risk score (0 is best). Highest risk first. Browse the probes they run in the attack library." |
+| **Lead** | "Which targets did red-team attacks get through? Campaigns attack a target with probe suites and gate on a risk score from 0 (best) to 100. Highest risk first. Browse the probes they run in the attack library." |
 
 States: empty (setup card "No red-team campaigns yet", `cigua redteam run
 --target URL`); never run ("not run", risk "–"). Risk over time is on
@@ -738,35 +749,36 @@ Probe prompts are never shown or exported.
 |---|---|
 | **Goal** | Know, per detection id, whether quality is proven |
 | **Layout** | Status counts as filter links (meets target, below target, not measured, deterministic). Filter bar. Table: Id, Detection, Severity, Status, Detector · suite, F1, Recall, FPR |
-| **Lead** | "Every catalog id, rated from the best Cigua Bench scorecard against the quality target of its category in `catalog/targets.yaml` (prompt injection: F1 ≥ 90% and false-positive rate ≤ 1%). Open an id to see its target and why it has its status. An id without a scorecard is not measured, never covered (ADR-0018)." |
+| **Lead** | "Which detections are proven to work, and which are not measured? Each detection is rated as `cigua coverage` rates it: the Bench scorecard of the detector version that runs, against the quality target of its category (for prompt injection, F1 ≥ 90% and a false-positive rate (FPR) ≤ 1%). A detection with no scorecard reads Not measured and never counts as covered. Open one to see its target and why it has its status." |
 
 Status vocabulary (fixed): **meets target** (✓, success), **below target**
-(▲, warning), **not measured** (–, neutral, never green), **deterministic**
-(ℹ, info; decided by a rule, not a model).
+(▲, warning), **not measured** (–, neutral, never green), **rule-based**
+(ℹ, info; decided by a rule, not a model; `deterministic` in filters,
+downloads, the API and `cigua coverage`).
 
 ### 6.21 Detector `/detectors/{id}`
 
 Cards: summary (title, severity, OWASP and ATLAS mappings), "Measurements"
 (Detector, Suite, F1, Recall, FPR, Target), "Shadow candidates" (only when
-a shadow plugin reports the id), "Controls it serves", "Profiles"
+a shadow plugin reports the id), "Compliance controls it gives evidence for", "Security profiles"
 (Profile, Enabled, Action, Threshold).
 
 The summary says why the id has its status, under the status line:
 
 | Row | Content |
 |---|---|
-| target | The quality target of the id's category, from `catalog/targets.yaml` (the targets `cigua coverage` and Bench use): "recall ≥ 95%, false-positive rate ≤ 2% for sensitive_data". Absent for a deterministic id |
+| target | The quality target of the id's category, from `catalog/targets.yaml` (the targets `cigua coverage` and Bench use): "recall ≥ 95%, false-positive rate ≤ 2%", with "the quality target of its category". Absent for a rule-based id. The status line names what runs the id: "run by DETECTOR@VERSION, measured on SUITE", or "enforced by CONTROL" for a rule-based id; a detector of unknown version has no "@" |
 | why, meets target | "Meets its target with DETECTOR@VERSION on SUITE: F1 x, recall y, false-positive rate z." |
-| why, below target | "Below its target with its best scorecard, DETECTOR@VERSION on SUITE: recall 90% (target ≥ 95%)." Each missed metric with its value and target. When another scorecard meets the target: "D on S meets the target; the status uses the scorecard with the highest F1." |
-| why, not measured | Scorecards without an attack sample for the id: "Scored by D on S, but no suite has an attack sample labeled ID, so recall and F1 are undefined. Add labeled samples to a suite and run `cigua bench run`." No scorecard: "No Bench scorecard scores this id, so it is not counted as covered until one does (`cigua bench run`)." Then "Reported by plugin P; no scorecard measures it for this id yet." when a plugin reports it |
-| why, internal only | "Measured only on suites Cigua wrote itself (seed); no external suite measures this id yet." (`internalSuites` in `catalog/targets.yaml`) |
-| why, deterministic | "Decided by a rule, not a guess: an AgentPolicy authorizes every tool call, so no detector score is needed." |
+| why, below target | "Below its target with its best scorecard, DETECTOR@VERSION on SUITE: recall 90% (target ≥ 95%)." Each missed metric with its value and target. When another scorecard meets the target: "D on S meets the target, but the status uses the scorecard of the version that runs, as cigua coverage does." When the numbers meet the target (a scorecard of another version, a direction no detector handles): "Below its target with D on S: REASON." |
+| why, not measured | First the coverage reason when there is one: "Not measured for what runs: plugin not verified to answer." (a detector nothing runs, a plugin not known to answer, a direction no detector handles, a coverage input the console could not read). Scorecards without an attack sample for the id: "Scored by D on S, but no suite has an attack sample labeled ID, so recall and F1 are undefined. Add labeled attack samples to a suite, then run cigua bench run." No scorecard at all: "No Bench scorecard scores this detection, so it does not count as covered until one does. Run cigua bench run to measure it." Then "Reported by plugin P; no scorecard measures it for this id yet." when a plugin reports it |
+| why, internal only | "Measured only on suites Cigua wrote itself (seed); no external suite measures this detection yet." (`internalSuites` in `catalog/targets.yaml`) |
+| why, rule-based | "Enforced by a rule (CONTROL), not a model's guess, so it needs no detector score.", with the control `cigua coverage` names ("policy (AgentPolicy)", "admission (signature verification)", ...) |
 
 In Measurements, an internal suite carries a muted "internal" mark; Target
-is "meets", "below" with the missed metrics under it, or "not measured"
-with "no attack sample for this id". Footnote: "Scorecard versions are not
-compared here with the plugin versions that run; `cigua coverage --plugins
-FILE` marks a scorecard for another version as stale." The console does not
+is "Meets target", "Below target" with the missed metrics under it, or "Not
+measured" with "no attack sample for this detection". Footnote: "This table
+does not check that a scorecard's version is the version that runs; `cigua
+coverage --plugins FILE` marks a scorecard of another version as stale." The console does not
 know which plugin versions run, so it does not mark stale scorecards.
 
 Shadow candidates: one line per shadow plugin that reports the id: name,
@@ -776,17 +788,17 @@ unset), and "N disagreements with the live decision, last 7 days", a link to
 Without the findings store: "disagreements need the findings store", never
 zero. Footnote: counts cover every id the plugin reports; promotion follows
 when the disagreements show no new misses on real traffic; the agreement
-rate is `cigua_shadow_evaluations_total` (ADR-0035).
+rate is the metric `cigua_shadow_evaluations_total`.
 
-Empty copy: "No scorecard measures this id. It is not counted as covered
-until one does (`cigua bench run`)." / "No framework control maps to this
-id." / "No loaded profile has a rule for this id; profiles apply their
-default action."
+Empty copy: "No scorecard measures this detection, so it does not count as
+covered until one does. Measure it with `cigua bench run`." / "No framework
+control maps to this detection." / "No loaded profile has a rule for this
+detection, so each profile applies its default action."
 
 ### 6.22 Benchmarks `/benchmarks`
 
-Table: Detector, Suite, Run, Samples, Ids meeting target, Latency p50 / p95,
-Notes; the latest run per detector and suite carries a "latest" pill.
+Table: Detector, Suite, Run, Samples, Detections meeting target ("1 of 2"),
+Latency p50 / p95 ("–" when the scorecard has none), Notes; the latest run per detector and suite carries a "latest" pill.
 States: setup card "No scorecards loaded" (`cigua bench run --endpoint
 HOST:PORT --suite SUITE.yaml`); "**No scorecard matches the filter.**" Edge
 case: a run with errors shows the error count in Notes with a warning pill.
@@ -824,7 +836,7 @@ disagreements show no new misses on real traffic; the agreement rate is
 |---|---|
 | **Goal** | Read what evidence exists per control and what is missing |
 | **Layout** | One card per report: title, framework and version, generated, signed. KPI row: Evidence found, Gaps, Not applicable, Controls. `<details open>` "N controls, gaps first": Control, Status, Gaps, reason or note. Disclaimer |
-| **Lead** | "What Cigua can show for each control of a framework: evidence found, a gap, or not applicable. It is evidence for an assessor, never a verdict of compliance (ADR-0021)." |
+| **Lead** | "Which controls of a framework does Cigua have evidence for, and where are the gaps? Each control reads evidence found, gap or not applicable. It is evidence for an assessor, never a verdict of compliance." |
 
 States: not connected (setup card "Point the console at evidence reports");
 none found ("No evidence reports found. Write one with `cigua compliance
@@ -839,7 +851,7 @@ or a percentage score.
 | | |
 |---|---|
 | **Goal** | Confirm the log is intact and find who changed what |
-| **Layout** | KPI row: Chain (verified or failed), Signed up to, Not yet signed, Anchored. Verification problems banner. Filter bar: Subject or detail; Actor; Action. Table: #, Time, Actor, Action, Subject, Detail, Hash. Pager. Download |
+| **Layout** | KPI row: Chain ("Verified" or "Failed", with the number of entries), Signed up to entry (with the number of checkpoints), Not yet signed, Anchored. Verification problems banner. Filter bar: Subject or detail; Actor; Action. Table: #, Time, Actor, Action, Subject, Detail, Hash. Pager. Download |
 | **Footnote** | "Verify offline with `cigua audit verify`. A ✓ marks entries a signed checkpoint commits to." |
 
 States: not connected (setup card "Point the console at the audit log");
@@ -858,7 +870,7 @@ Edge case: only the newest 1,000 entries are read; the card title says
 |---|---|
 | **Goal** | See what is connected and how to connect the rest |
 | **Layout** | "N of M sources connected." Grid of source cards: name, status badge (connected, not connected, unavailable), what it shows, where it reads (credentials removed) or the connect command, warnings, "used by" page links |
-| **Lead** | "Every page reads one or more of these sources. Each is optional: a page whose source is missing says so and shows how to connect it. Keys and credentials are never shown." |
+| **Lead** | "Which data sources is the console connected to, and how do you connect the rest? Every page reads one or more of them. Each is optional: a page whose source is missing says so and shows how to connect it. Keys and credentials are never shown." |
 
 Three card states: connected (✓), not connected (neutral, shows the
 command), unavailable (✕, shows the error).
@@ -901,9 +913,15 @@ when a same-site referrer exists.
 
 ## 7. Microcopy rules
 
-- Say what the thing is, then what to do. "No ScanPolicy: images and models
-  are admitted without a signature or attestation check. Write one and
-  render it with `cigua admission render`."
+- Say what the thing is, then what to do. "No admission policy (ScanPolicy),
+  so images and models run without a signature or attestation check. Write
+  one and render it with `cigua admission render`."
+- Use the words of the pages, not resource kinds or internal names: agent
+  policy, route, admission policy, mute, Activity, rule-based. A resource
+  kind may follow in brackets once, where a reader must find it in YAML.
+  No ADR or backlog numbers in page text.
+- Every count names its unit and agrees with it ("1 agent policy", "2 of 8
+  without a digest"); never "(s)".
 - Name the source of an error in bold, then the message: "**Scan API:**
   connection refused".
 - Setup cards never say "error", "failed" or "missing".

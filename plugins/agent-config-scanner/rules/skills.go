@@ -52,6 +52,7 @@ func skillText(path string, b []byte, what string, r role) []Finding {
 	out = append(out, revealed(path, b, "CG-SC-006", sevHigh, "hidden instruction in "+what+": ")...)
 	out = append(out, match(path, b, dangerousCommand, "CG-SC-006", sevCritical, what+" instructs to run a command that ", false, u.judge)...)
 	out = append(out, sendsFinding(path, b, what, r)...)
+	out = append(out, flowFindings(path, b, what, r)...)
 	return append(out, findSecrets(path, b, "CG-SC-005", sampleValue)...)
 }
 
@@ -102,6 +103,7 @@ func scanSkillScript(path string, b []byte) []Finding {
 			}
 		}
 	}
+	out = append(out, flowFindings(path, b, "skill script", script)...)
 	if msg, at := packageSource(b); msg != "" {
 		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevHigh, Message: "skill script " + msg, Location: path, Line: lineOf(b, at)})
 	}

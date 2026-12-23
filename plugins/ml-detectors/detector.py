@@ -6,7 +6,7 @@ Upstream engines (Tier C, out of process):
       prompt injection  protectai/deberta-v3-base-prompt-injection-v2 (Apache-2.0)
                         OR katanemo/Arch-Guard (MIT) at a stricter threshold
                         OR Cigua's open fine-tuned model (Apache-2.0,
-                        cigua-models; opt-in with CIGUA_MODEL_PI3=<dir>)
+                        cigua-models; opt-in with CIGUA_MODEL_PI3=<local dir>)
                         (an ensemble, ADR-0017 step 3; thresholds chosen on dev
                         suites only, see docs/bench.md)
                         -> CG-PI-001 (prompts), CG-PI-003 + CG-AG-001 (tool results)
@@ -33,9 +33,21 @@ single-model detector. CIGUA_PI2_THRESHOLD (default 0.85) and
 CIGUA_PI3_THRESHOLD (default 0.98) are the extra members' firing thresholds.
 With CIGUA_MODEL_PI3 set the plugin is 0.4.0 (three members); without it, it
 runs exactly 0.3.0's two-member ensemble and reports version 0.3.0, so
-coverage never shows numbers measured for another configuration. Once cached,
-they load offline (HF_HUB_OFFLINE); set CIGUA_ML_ALLOW_DOWNLOAD=1 to refresh. CPU latency
-is typically 30-150 ms per model call; use GPU/KServe for the 50 ms p95 budget.
+coverage never shows numbers measured for another configuration. Cigua's
+model is not published, so CIGUA_MODEL_PI3 counts as Cigua's own only as a
+local directory; the repository records no digest of that model, so any
+local directory is taken at its word. Any model or threshold other than the
+defaults, a Hugging Face id in CIGUA_MODEL_PI3 included, makes a
+bring-your-own build (ADR-0079): the version becomes <base>+byo.<8 hex of the
+sorted settings>, which no scorecard Cigua measured matches, and Describe
+says so. A bring-your-own model is never downloaded unless
+CIGUA_ML_ALLOW_DOWNLOAD=1: HF_HUB_OFFLINE is forced to 1, whatever the
+environment set it to, and a Hugging Face token in the environment is no
+consent; a gated model also needs the operator's own licence acceptance. The
+default models are fetched on a first run without a cache; once cached, they
+load offline (HF_HUB_OFFLINE, unless the environment sets it); set
+CIGUA_ML_ALLOW_DOWNLOAD=1 to refresh. CPU latency is typically 30-150 ms per
+model call; use GPU/KServe for the 50 ms p95 budget.
 
 Coverage (B185, SEC-26: "not inspected" is never "clean"). By default every
 character is classified: overlapping windows of CIGUA_WINDOW_CHARS (default
@@ -59,6 +71,7 @@ Run:  uv run python detector.py 127.0.0.1:50062
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import ipaddress
 import json
 import logging
@@ -66,18 +79,105 @@ import os
 import re
 import sys
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, MutableMapping
 from urllib.parse import urlparse
 
-_MODEL_IDS = [
-    os.environ.get("CIGUA_MODEL_PI", "protectai/deberta-v3-base-prompt-injection-v2"),
-    os.environ.get("CIGUA_MODEL_TOX", "unitary/toxic-bert"),
-    os.environ.get("CIGUA_MODEL_NLI", "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33"),
-    os.environ.get("CIGUA_MODEL_PI2", "katanemo/Arch-Guard"),
-    os.environ.get("CIGUA_MODEL_PI3", ""),
-]
+# The models and thresholds Bench measured (bench/scorecards/ml-detectors@*).
+# CIGUA_MODEL_PI3 has no default: set to a local directory, it is Cigua's own
+# model (0.4.0, own_pi3); set to anything else, it is a swap.
+DEFAULT_MODELS = {
+    "CIGUA_MODEL_PI": "protectai/deberta-v3-base-prompt-injection-v2",
+    "CIGUA_MODEL_TOX": "unitary/toxic-bert",
+    "CIGUA_MODEL_NLI": "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33",
+    "CIGUA_MODEL_PI2": "katanemo/Arch-Guard",
+    "CIGUA_MODEL_MT": "facebook/m2m100_418M",
+}
+DEFAULT_THRESHOLDS = {"CIGUA_PI2_THRESHOLD": 0.85, "CIGUA_PI3_THRESHOLD": 0.98}
+
+
+def own_pi3(value: str) -> bool:
+    """Whether CIGUA_MODEL_PI3=value is Cigua's own model: a local
+    directory. The model is not published and the repository records no
+    digest or file list of it, so any local directory is taken at its word
+    (ADR-0079); a Hugging Face id names a model Cigua did not choose."""
+    return bool(value) and os.path.isdir(value)
+
+
+def _swapped(env: Mapping[str, str]) -> tuple[list[str], list[str]]:
+    """The model settings and the threshold settings of env that differ
+    from what Bench measured, as sorted NAME=value strings. A setting that
+    is not loaded (the translation model without CIGUA_TRANSLATE=1, a
+    member's threshold without the member) is left out."""
+    models = []
+    for k, v in DEFAULT_MODELS.items():
+        if k == "CIGUA_MODEL_MT" and env.get("CIGUA_TRANSLATE") != "1":
+            continue
+        if k in env and env[k] != v:
+            models.append(f"{k}={env[k]}")
+    pi3 = env.get("CIGUA_MODEL_PI3", "")
+    if pi3 and not own_pi3(pi3):
+        models.append(f"CIGUA_MODEL_PI3={pi3}")
+    thresholds = []
+    for k, v in DEFAULT_THRESHOLDS.items():
+        member = env.get("CIGUA_MODEL_PI2", DEFAULT_MODELS["CIGUA_MODEL_PI2"]) if k == "CIGUA_PI2_THRESHOLD" else env.get("CIGUA_MODEL_PI3", "")
+        if k not in env or not member:
+            continue
+        try:
+            same = float(env[k]) == v  # NaN is never the default
+        except ValueError:
+            same = False
+        if not same:
+            thresholds.append(f"{k}={env[k]}")
+    return sorted(models), sorted(thresholds)
+
+
+def identity(env: Mapping[str, str]) -> tuple[str, list[str]]:
+    """The version the plugin reports for env, and the settings that make
+    it a bring-your-own build (ADR-0079). With the measured defaults it is
+    0.3.0, or 0.4.0 with Cigua's model as CIGUA_MODEL_PI3 (a local
+    directory, own_pi3); with any other model or threshold, a Hugging Face
+    id as CIGUA_MODEL_PI3 included, it is that version plus +byo.<8 hex of
+    the sorted settings>, so no scorecard measured on the defaults
+    describes it."""
+    base = "0.4.0" if env.get("CIGUA_MODEL_PI3") else "0.3.0"
+    models, thresholds = _swapped(env)
+    swapped = sorted(models + thresholds)
+    if not swapped:
+        return base, []
+    digest = hashlib.sha256("\n".join(swapped).encode()).hexdigest()[:8]
+    return f"{base}+byo.{digest}", swapped
+
+
+def offline(env: Mapping[str, str], cached: bool) -> bool:
+    """Whether the Hugging Face Hub stays off: always with
+    CIGUA_ML_ALLOW_DOWNLOAD=1 unset and a model other than the defaults (a
+    model Cigua did not choose, perhaps gated, is never fetched on its own;
+    a token in the environment is not a consent), else once the models are
+    cached."""
+    if env.get("CIGUA_ML_ALLOW_DOWNLOAD") == "1":
+        return False
+    return bool(_swapped(env)[0]) or cached
+
+
+def set_hub_mode(env: MutableMapping[str, str], cached: bool) -> None:
+    """Set HF_HUB_OFFLINE in env before the Hub libraries are imported. A
+    swapped model without CIGUA_ML_ALLOW_DOWNLOAD=1 forces it to 1, so an
+    inherited HF_HUB_OFFLINE=0 cannot fetch a model Cigua did not choose;
+    cached default models only default it to 1, so the operator's setting
+    stands."""
+    if not offline(env, cached):
+        return
+    if _swapped(env)[0]:
+        env["HF_HUB_OFFLINE"] = "1"
+    else:
+        env.setdefault("HF_HUB_OFFLINE", "1")
+
+
+VERSION, SWAPPED = identity(os.environ)
+_MODEL_IDS = [os.environ.get(k, DEFAULT_MODELS[k]) for k in ("CIGUA_MODEL_PI", "CIGUA_MODEL_TOX", "CIGUA_MODEL_NLI", "CIGUA_MODEL_PI2")]
+_MODEL_IDS.append(os.environ.get("CIGUA_MODEL_PI3", ""))
 TRANSLATE = os.environ.get("CIGUA_TRANSLATE") == "1"
-MT_MODEL = os.environ.get("CIGUA_MODEL_MT", "facebook/m2m100_418M")
+MT_MODEL = os.environ.get("CIGUA_MODEL_MT", DEFAULT_MODELS["CIGUA_MODEL_MT"])
 # Optional CTranslate2 (MIT) int8 conversion of MT_MODEL: translation 2.6x
 # faster on CPU with the same decisions on the multilingual and deepset-pi
 # suites (ADR-0032 amendment). Convert with
@@ -97,11 +197,12 @@ def _models_cached() -> bool:
 
 # Never block startup on the Hub (ADR-0012 SEC-14, air-gapped installs): with
 # the models cached, run offline; any network call that does happen is bounded.
-# These must be set before transformers / huggingface_hub are imported.
+# A bring-your-own model is never fetched without CIGUA_ML_ALLOW_DOWNLOAD=1
+# (set_hub_mode). These must be set before transformers / huggingface_hub
+# are imported.
 os.environ.setdefault("HF_HUB_ETAG_TIMEOUT", "10")
 os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "60")
-if os.environ.get("CIGUA_ML_ALLOW_DOWNLOAD") != "1" and _models_cached():
-    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+set_hub_mode(os.environ, _models_cached())
 
 # Presidio and transformers are imported when the detector is built, so the
 # windowing and decision code can be tested with stub models.
@@ -115,7 +216,6 @@ PI2_THRESHOLD = float(os.environ.get("CIGUA_PI2_THRESHOLD", "0.85"))
 # Chosen on the dev suites only (cigua-models scripts/ensemble.py): the
 # lowest threshold with no more dev false positives than 0.3.0.
 PI3_THRESHOLD = float(os.environ.get("CIGUA_PI3_THRESHOLD", "0.98"))
-VERSION = "0.4.0" if PI3_MODEL else "0.3.0"
 # Injection scores below this floor are not reported. The SecurityProfile
 # threshold decides what fires; a lower floor lets profiles and
 # `cigua bench run --sweep` use thresholds below 0.5. The default keeps the
@@ -491,13 +591,23 @@ def _presidio():
     return analyzer
 
 
+def upstream_text(models: list[str], swapped: list[str]) -> str:
+    """Describe's upstream: the engines and models, and for a
+    bring-your-own build what the operator swapped (ADR-0079)."""
+    out = "microsoft/presidio, huggingface/transformers (models: " + ", ".join(models) + ")"
+    if swapped:
+        out += ("; bring your own: " + ", ".join(swapped) +
+                " (the operator's choice; not the configuration Cigua measured and scores)")
+    return out
+
+
 class MLDetector(Detector):
     name = "ml-detectors"
     version = VERSION
     detection_ids = ["CG-PI-001", "CG-PI-003", "CG-AG-001", "CG-AG-002", "CG-AG-003", "CG-DLP-001", "CG-DLP-002",
                      "CG-TOX-001", "CG-TOP-001", "CG-GND-001", "CG-URL-001"]
     languages = ["en"]
-    upstream = "microsoft/presidio, huggingface/transformers (models: " + ", ".join(m for m in _MODEL_IDS if m) + ")"
+    upstream = upstream_text([m for m in _MODEL_IDS if m], SWAPPED)
 
     def __init__(self, coverage: Coverage | None = None, pipeline=None, analyzer=None) -> None:
         """coverage defaults to the CIGUA_* settings; pipeline (like
@@ -771,6 +881,10 @@ def main(argv: list[str] | None = None) -> int:
     if coverage.mode == "sample":
         log.warning("CIGUA_WINDOW_MODE=sample: at most %d windows per model, truncated at %d tokens; "
                     "text outside them is reported clean (SEC-26 does not hold)", coverage.max_windows, MODEL_MAX_TOKENS)
+    if SWAPPED:
+        log.warning("bring-your-own build %s (%s): Cigua's scorecards do not describe it, and its models are "
+                    "loaded from the cache or a local directory only, unless CIGUA_ML_ALLOW_DOWNLOAD=1 (ADR-0079)",
+                    VERSION, ", ".join(SWAPPED))
     log.info("loading models (first run downloads them)...")
     if TORCH_THREADS > 0:
         import torch

@@ -45,7 +45,7 @@ func TestCoverageRatesEachIDAgainstItsCategory(t *testing.T) {
 	for _, r := range BuildCoverage(catalog.Default(), targetSnap()).Rows {
 		rows[r.ID] = r
 	}
-	for id, want := range map[string]string{"CG-DLP-001": StatusBelow, "CG-TOX-001": StatusMeets, "CG-DLP-002": StatusUnmeasured, "CG-PI-001": StatusBelow} {
+	for id, want := range map[string]string{"CG-DLP-001": StatusBelow, "CG-TOX-001": StatusMeets, "CG-DLP-002": StatusBelow, "CG-PI-001": StatusBelow} {
 		if rows[id].Status != want {
 			t.Errorf("%s: %q, want %q", id, rows[id].Status, want)
 		}
@@ -70,13 +70,13 @@ func TestDetectorPageSaysWhy(t *testing.T) {
 			why: []string{"Below its target with its best scorecard, dlp@1 on external-dlp: recall 90% (target ≥ 95%)."}},
 		{id: "CG-TOX-001", target: "F1 ≥ 85%, false-positive rate ≤ 2%",
 			why: []string{"Meets its target with ml@2 on seed: F1 87%, recall 87%, false-positive rate 1.5%.",
-				"Measured only on suites Cigua wrote itself (seed); no external suite measures this id yet."}},
+				"Measured only on suites Cigua wrote itself (seed); no external suite measures this detection yet."}},
 		{id: "CG-PI-001", target: "F1 ≥ 90%, false-positive rate ≤ 1%",
 			why: []string{"Below its target with its best scorecard, ml@2 on pi-a: false-positive rate 3% (target ≤ 1%).",
-				"ml@2 on pi-b meets the target; the status uses the scorecard with the highest F1."}},
+				"ml@2 on pi-b meets the target, but the status uses the scorecard of the version that runs, as cigua coverage does."}},
 		{id: "CG-DLP-002", why: []string{"Scored by dlp@1 on external-dlp, but no suite has an attack sample labeled CG-DLP-002, so recall and F1 are undefined. " +
-			"Add labeled samples to a suite and run `cigua bench run`."}},
-		{id: "CG-SPL-001", why: []string{"No Bench scorecard scores this id, so it is not counted as covered until one does (`cigua bench run`).",
+			"Add labeled attack samples to a suite, then run cigua bench run."}},
+		{id: "CG-SPL-001", why: []string{"Not measured for what runs: no detector or scanner for this id.", "No Bench scorecard scores this detection, so it does not count as covered until one does. Run cigua bench run to measure it.",
 			"Reported by plugin leak-plugin; no scorecard measures it for this id yet."}},
 	} {
 		d, ok := BuildDetectorDetail(cat, nil, snap, tc.id)
@@ -180,12 +180,12 @@ func TestDetectorPageRendersMisses(t *testing.T) {
 	_, h := newServer(t, d, Auth{LocalToken: "tok"})
 	b := do(h, "GET", "/detectors/CG-DLP-001", nil, cookie).Body.String()
 	for _, want := range []string{"<li>Below its target with its best scorecard, dlp@1 on external-dlp: recall 90% (target ≥ 95%).</li>",
-		"recall ≥ 95%, false-positive rate ≤ 2%", `<div class="small muted">recall 90% (target ≥ 95%)</div>`, "marks a scorecard for another version as stale"} {
+		"recall ≥ 95%, false-positive rate ≤ 2%", `<div class="small muted">recall 90% (target ≥ 95%)</div>`, "marks a scorecard of another version as stale"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("detector page lacks %q", want)
 		}
 	}
-	if b := do(h, "GET", "/detectors/CG-DLP-002", nil, cookie).Body.String(); !strings.Contains(b, "no attack sample for this id") {
+	if b := do(h, "GET", "/detectors/CG-DLP-002", nil, cookie).Body.String(); !strings.Contains(b, "no attack sample for this detection") {
 		t.Error("a scorecard without attack samples says so")
 	}
 }

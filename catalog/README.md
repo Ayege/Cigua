@@ -18,9 +18,23 @@ BASE.yaml` lists what a new release changes for the techniques mapped here
 and what to edit; the daily intel workflow runs it and adds the list to its
 issue (B277).
 
+`model-formats.yaml` lists the AI model file formats by name (the last
+extension; a folder format such as a Core ML package is one unit). A scan
+reports as `CG-SC-011` each file of these formats that no scanner of the scan
+reads, as its plugin declares with `reads`
+([ADR-0018](../docs/adr/0018-coverage-honesty.md)). Only names that mean a
+model belong here, not `.dat` or `.json`.
+
 `ai-packages.yaml` is the AI package watchlist for threat intel
 (CG-POS-012/013, [ADR-0011](../docs/adr/0011-threat-intel-feed.md)): add one
 line to track a new framework or MCP SDK.
+
+`holds_secret: true` (optional) marks a detection that says a file holds a plaintext secret (`CG-DLP-002`, `CG-SC-005`, `CG-POS-003`): the skill judge never sends a file with such a finding to a model (ADR-0077), and takes the list from here.
+
+`CG-SC-012` and `CG-SC-013` are the findings of the opt-in LLM judge of the
+skill check (a skill rated malicious or suspicious; ADR-0077), and `CG-SC-014`
+says a skill was not judged, or judged in part. They are in the catalog like
+any id, but the rules never report them: only `--judge claude` does.
 
 Id prefixes: `CG-PI` prompt injection, `CG-DLP` sensitive data, `CG-URL`, `CG-TOX`, `CG-CODE`, `CG-SQL`, `CG-GND` grounding, `CG-TOP` topics, `CG-SPL` system-prompt leakage, `CG-AG` agent security, `CG-SC` supply chain, `CG-POS` posture, `CG-EXF` data exfiltration, `CG-EXT` findings imported from another tool (`CG-EXT-001`, `app.DetectionImported`: `cigua import sarif` gives it to every result unless `--trust-ids` is passed, which keeps a catalog id the file names, OCSF 2002; B282, B617; `CG-EXT-002`, `app.DetectionImportedPosture`: a hardening finding, the importer sets the posture category as the Kubescape reader does, OCSF 2003; B530).
 

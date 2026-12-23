@@ -278,12 +278,19 @@ type RuleInput struct {
 	ActionSet    bool    `json:"action_set"`
 	Threshold    float64 `json:"threshold"`
 	MinDetectors int     `json:"min_detectors"`
+	// Severity is what the file gate counts the id's findings at; empty
+	// leaves the severity they carry.
+	Severity string `json:"severity"`
 }
 
 func newProfileInput(p domain.Profile, d domain.Direction) ProfileInput {
 	rules := make(map[string]RuleInput, len(p.Detections))
 	for id, r := range p.Detections {
-		rules[string(id)] = RuleInput{Enabled: r.Enabled, Action: r.Action.String(), ActionSet: r.ActionSet, Threshold: r.Threshold, MinDetectors: max(r.MinDetectors, 1)}
+		in := RuleInput{Enabled: r.Enabled, Action: r.Action.String(), ActionSet: r.ActionSet, Threshold: r.Threshold, MinDetectors: max(r.MinDetectors, 1)}
+		if r.Severity != domain.SeverityUnknown {
+			in.Severity = r.Severity.String()
+		}
+		rules[string(id)] = in
 	}
 	return ProfileInput{Name: p.Name, DefaultAction: p.DefaultAction.String(), FailureMode: string(p.FailureMode(d)), Rules: rules,
 		FailOn: p.FailOn.String(), MaxRiskScore: p.MaxRiskScore, MaxRiskRegression: p.MaxRiskRegression,

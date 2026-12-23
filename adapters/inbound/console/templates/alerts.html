@@ -52,7 +52,7 @@
   {{else}}<p class="quiet">The rules file has no rules yet.</p>{{end}}
 {{end}}
   <details class="tech foot"><summary>Change rules or mutes</summary>
-    <p class="small">This page is read-only. Rules come from the findings store's rules file. Muting needs an approver key, and every change is audited.</p>
+    <p class="small">This page is read-only. Rules come from the findings store's rules file. On the command line a mute is a suppression. Muting needs an approver key, and every change is audited.</p>
     <pre class="cmd small">cigua alerts --api URL
 cigua suppressions add --api URL --reason TEXT --ttl 24h 'QUERY'
 cigua suppressions remove --api URL ID</pre></details>

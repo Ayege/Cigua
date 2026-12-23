@@ -18,6 +18,10 @@ type DetectionRule struct {
 	// counts. Any other value names the one detector whose detections of the
 	// id count, as app.SelectDetectors resolves DetectorAuto.
 	Detector string
+	// Severity is what the file gate counts a finding of this id at when it
+	// is higher than the severity the finding carries; it never lowers one.
+	// SeverityUnknown leaves it. fail_on still decides what fails.
+	Severity Severity
 }
 
 // DetectorAuto in DetectionRule.Detector asks for the detector with the best
@@ -63,7 +67,13 @@ type Profile struct {
 	Streaming StreamingPolicy
 	// Session turns on assessment across turns (ADR-0036). Off by default.
 	Session SessionPolicy
+	// DetectorSource is which detectors decide (ADR-0079): any (also
+	// "", the default) or admitted, which refuses bring-your-own detectors.
+	DetectorSource DetectorSource
 }
+
+// AdmittedOnly reports whether p refuses detectors Cigua does not admit.
+func (p Profile) AdmittedOnly() bool { return p.DetectorSource == DetectorSourceAdmitted }
 
 // StreamMode selects buffered or windowed inspection of streamed responses.
 type StreamMode string

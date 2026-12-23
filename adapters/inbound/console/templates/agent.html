@@ -7,7 +7,7 @@
   <h2>Policy <span class="muted small">default action: {{if $p.Spec.DefaultAction}}{{$p.Spec.DefaultAction}}{{else}}block{{end}}</span></h2>
   <div class="ag"><span class="muted">agents</span> {{range $p.Spec.Agents}}<code>{{.}}</code> {{end}}</div>
   {{if $p.Spec.AllowedPeers}}<div class="ag"><span class="muted">A2A peers</span> {{range $p.Spec.AllowedPeers}}<code>{{.}}</code> {{end}}</div>{{end}}
-  {{if $p.Spec.Profile}}<div class="ag"><span class="muted">profile</span> {{$p.Spec.Profile}} {{if $d.Profile}}<span class="muted small">({{len $d.Profile.Spec.Detections}} rules)</span>{{else}}<span class="warnc small">not found</span>{{end}} <span class="muted small">· the guard does not read this field: the route's GatewayPolicy picks the profile</span></div>{{end}}
+  {{if $p.Spec.Profile}}<div class="ag"><span class="muted">profile</span> {{$p.Spec.Profile}} {{if $d.Profile}}<span class="muted small">({{plural (len $d.Profile.Spec.Detections) "detection" "detections"}})</span>{{else}}<span class="warnc small">not found</span>{{end}} <span class="muted small">· the guard does not read this field: the route's GatewayPolicy picks the profile</span></div>{{end}}
   {{if $p.Spec.RequireGrant}}<div class="ag"><span class="muted">grants</span> every tool call needs a live grant</div>{{end}}
   <div class="rules">
     <div><h3 class="good">Allow</h3>{{range $p.Spec.Allow}}<div><code>{{.Server}}/{{.Tool}}</code></div>{{else}}<div class="muted">–</div>{{end}}</div>
@@ -16,41 +16,41 @@
   </div>
 </div>
 <section class="grid2">
-  <div class="card"><h2>Protection <span class="muted small">beyond the rules; unset fields show the guard's default</span></h2>
+  <div class="card"><h2>Protection <span class="muted small">settings beyond the rules. A setting left out shows the guard's default.</span></h2>
     <div class="ag"><span class="muted">flow control</span> {{if eq $pr.FlowMode "monitor"}}<span class="warnc">monitor</span> <span class="muted small">reports only: nothing is held</span>{{else if eq $pr.FlowMode "strict"}}strict <span class="muted small">blocks a privileged or egress call that untrusted content chose or filled</span>{{else}}approve <span class="muted small">a person decides such a call</span>{{end}}</div>
-    <div class="ag"><span class="muted">flow match</span> {{$pr.FlowMatch}} {{if eq $pr.FlowMatch "explained"}}<span class="muted small">every argument needs user input, a trusted instruction or one of {{$pr.TrustedValues}} trusted value(s)</span>{{else}}<span class="muted small">holds arguments that carry values seen in untrusted content</span>{{end}}</div>
+    <div class="ag"><span class="muted">flow match</span> {{$pr.FlowMatch}} {{if eq $pr.FlowMatch "explained"}}<span class="muted small">every argument needs user input, a trusted instruction or one of {{plural $pr.TrustedValues "trusted value" "trusted values"}}</span>{{else}}<span class="muted small">holds arguments that carry values seen in untrusted content</span>{{end}}</div>
     <div class="ag"><span class="muted">egress</span> {{range $pr.Egress}}<code>{{.}}</code> {{else}}<span class="muted small">none: after untrusted content every destination is off the allowlist</span>{{end}}</div>
-    <div class="ag"><span class="muted">session</span> {{if eq $pr.SessionSource "client"}}<span class="warnc">client</span> <span class="muted small">the agent's own session id counts</span>{{else}}verified <span class="muted small">signed claim, gateway or key binding</span>{{end}}{{if $pr.SessionKeys}} · {{$pr.SessionKeys}} session key(s){{end}}</div>
+    <div class="ag"><span class="muted">session</span> {{if eq $pr.SessionSource "client"}}<span class="warnc">client</span> <span class="muted small">the agent's own session id counts</span>{{else}}verified <span class="muted small">signed claim, gateway or key binding</span>{{end}}{{if $pr.SessionKeys}} · {{plural $pr.SessionKeys "session key" "session keys"}}{{end}}</div>
     <div class="ag"><span class="muted">containment</span> {{if eq $pr.Containment "enforced"}}enforced <span class="muted small">kills violating processes, applies the NetworkPolicy</span>{{else if $pr.Containment}}<span class="warnc">detect only</span> <span class="muted small">alerts, stops nothing</span>{{else}}<span class="muted">none</span>{{end}}</div>
     <h3>Tool classes</h3>
     {{if $pr.ToolClasses}}<div class="tw" {{template "tw" "Tool classes"}}><table><caption class="sr">Tool classes, first match wins</caption>
     <thead><tr><th scope="col">Tool</th><th scope="col">Class</th><th scope="col">Writes to</th></tr></thead><tbody>
-    {{range $pr.ToolClasses}}<tr><td><code>{{if .Server}}{{.Server}}{{else}}*{{end}}/{{.Tool}}</code></td><td>{{.Class}}</td><td>{{range .WritesTo}}<code>{{.}}</code> {{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}
+    {{range $pr.ToolClasses}}<tr><td><code>{{if .Server}}{{.Server}}{{else}}*{{end}}/{{.Tool}}</code></td><td>{{classLabel .Class}}</td><td>{{range .WritesTo}}<code>{{.}}</code> {{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}
     </tbody></table></div>{{end}}
     <p class="foot small muted">The first entry that matches a tool sets its class; a tool no entry matches counts as privileged, and a provider-run (hosted) tool as egress.</p>
   </div>
   <div class="card"><h2>Coverage of their tool calls</h2>
-    <p class="small muted">Ids that inspect tool calls and results, rated under profile {{$d.CoverageProfile}}{{if $d.BuiltinProfile}} (built in){{end}}, which the guard runs when a route names none. Tool-call authorization by this policy is a rule, not a detection.</p>
+    <p class="small muted">Detections that inspect tool calls and their results, rated under profile {{$d.CoverageProfile}}{{if $d.BuiltinProfile}} (built in){{end}}, which the guard runs when a route names none. Tool-call authorization by this policy is a rule, not a detection.</p>
     <ul class="plain">
-      <li><a href="/detectors?status=meets+target"><span class="good">{{index $d.Coverage.Counts "meets target"}}</span> meet target</a> · <a href="/detectors?status=deterministic"><span class="good">{{index $d.Coverage.Counts "deterministic"}}</span> deterministic</a></li>
+      <li><a href="/detectors?status=meets+target"><span class="good">{{index $d.Coverage.Counts "meets target"}}</span> meet target</a> · <a href="/detectors?status=deterministic"><span class="good">{{index $d.Coverage.Counts "deterministic"}}</span> rule-based</a></li>
       <li><a href="/detectors?status=below+target"><span class="warnc">{{index $d.Coverage.Counts "below target"}}</span> below target</a> · <a href="/detectors?status=not+measured"><span class="muted">{{index $d.Coverage.Counts "not measured"}}</span> not measured</a></li>
       {{if or (index $d.Coverage.Counts "disabled") (index $d.Coverage.Counts "not deployed")}}<li><span class="bad">{{index $d.Coverage.Counts "disabled"}} disabled</span> in the profile · <span class="bad">{{index $d.Coverage.Counts "not deployed"}} not deployed</span> <span class="muted small">(no ready plugin)</span></li>{{end}}
     </ul>
     {{if $d.ToolRoutes}}<p class="foot small">Through {{range $i, $r := $d.ToolRoutes}}{{if $i}}, {{end}}<a href="/routes/{{$r.Name}}">{{$r.Name}}</a> ({{$r.Spec.Profile}}){{end}}, their calls run that route's profile instead.</p>{{end}}
-    <p class="foot small"><a href="/detectors">Detectors &amp; coverage →</a> · <a href="/routes">Routes →</a></p>
+    <p class="foot small"><a href="/detectors">Coverage →</a> · <a href="/routes">Routes →</a></p>
   </div>
 </section>
 <section class="grid2">
   <div class="card"><h2>Quarantines</h2>
-    {{if $d.Quarantines}}<ul class="plain">{{range $d.Quarantines}}<li><code>{{.Agent}}</code> <span class="bad">quarantined</span> {{if not .Since.IsZero}}{{template "ago" .Since}}{{end}}{{if .By}} by {{.By}}{{end}}<div class="small muted">{{.Reason}}</div></li>{{end}}</ul>
+    {{if $d.Quarantines}}<ul class="plain">{{range $d.Quarantines}}<li>{{if .HoldsAll}}<strong>Every agent</strong> <span class="bad">held</span>{{else}}<code>{{.Agent}}</code> <span class="bad">quarantined</span>{{end}} {{if not .Since.IsZero}}{{template "ago" .Since}}{{end}}{{if .By}} by {{.By}}{{end}}<div class="small muted">{{.Reason}}</div></li>{{end}}</ul>
     {{else}}<p class="empty">None of these agents is quarantined.</p>{{end}}
-    <p class="foot small"><a href="/quarantines">Kill switch →</a></p></div>
+    <p class="foot small"><a href="/quarantines">Access control →</a></p></div>
   <div class="card"><h2>Live grants</h2>
     {{if $d.Grants}}<ul class="plain">{{range $d.Grants}}<li><code>{{.Agent}}</code>: {{range .Tools}}<code>{{.}}</code> {{end}}<div class="small muted">by {{.GrantedBy}}{{if not .ExpiresAt.IsZero}} · expires {{template "until" .ExpiresAt}}{{end}}</div></li>{{end}}</ul>
     {{else}}<p class="empty">No grants for these agents.</p>{{end}}</div>
 </section>
 <div class="card"><h2>Activity</h2>
   {{if $d.Concrete}}<ul class="plain">{{range $d.Concrete}}<li><a href="/activity?agent={{.}}">Timeline of <code>{{.}}</code> →</a></li>{{end}}</ul>
-  {{else}}<p class="empty">This policy names agents by glob only. Open a timeline from <a href="/activity">Activity</a>.</p>{{end}}
+  {{else}}<p class="empty">This policy names its agents only by pattern, such as <code>spiffe://prod/*</code>, so no single timeline fits. Open one from <a href="/activity">Activity</a>.</p>{{end}}
 </div>
 {{end}}

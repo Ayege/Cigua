@@ -3,6 +3,18 @@
 Defects found while building, with enough context to pick them up. Started
 2026-12-03; rated and split by kind on 2026-12-17.
 
+## Goals (maintainer, 2026-12-22)
+
+Four goals, in this order. The areas, release plans and rows below are the
+work that reaches them; this table says which.
+
+| Goal | Shown by | Worked through | Waits on |
+|---|---|---|---|
+| **1. The v0.1 scanner claims are measurable** | Fewer false alarms on new safe files, the skill-script risks that are known caught, and every file a scan could not read named | B681 (done 2026-12-22: in the fourth round the TorchScript source and the three names no longer flag, 17 fewer false alarms and none new), B685, B686, B682 (a fifth set of model files, picked before the fixes); B669 (done 2026-12-22: scored once on the MalSkillBench held-out half, 28.8% of generated attacks caught against 17.3% before and 46.8% for Cisco), B684, B683, B667 (the held-out half again, published skills, SkillTrustBench); B673 (done 2026-12-22: CG-SC-011 names the files no scanner reads); the v0.1 item "At most 1 in 100 safe files" | Nothing outside the project |
+| **2. Flow control is proven** | Unauthorized calls a model makes are stopped while legitimate tasks still finish, on live models | The evaluation track (local runs, then one rented GPU, then the test split); "Live models"; B643, B644 | A second reviewer before the test split; renting the GPU |
+| **3. The integrated path runs on a real cluster** | Envoy ext_proc, the information-flow state and tool enforcement end to end on kind, then a cloud cluster | B301, B529, B239, B289, B290 and the other rows that wait on a cluster or Docker | A machine with enough memory for Docker |
+| **4. It is easy to adopt and to reproduce** | A clean install, a clear policy setup, published results, people outside the project who use it and rerun a table, and Cigua entered in outside benchmarks once it has improved significantly on them | The v0.1 items: the clean-machine install test, the Action from another repository, the public repository and the tag; "Reproduced by someone else"; the launch goal "Outside benchmarks" below | The decision to make the repository public (B287); each submission is the maintainer's |
+
 ## Focus: four areas (2026-12-19)
 
 The maintainer centred this backlog on 2026-12-19 on what Cigua is, or can
@@ -12,7 +24,7 @@ Numbers marked *proposed* are targets the maintainer has not confirmed.
 
 | Area | Where it stands | What "good" means here |
 |---|---|---|
-| **1. Scanning** of model files and agent tooling | On files Cigua was not developed on ([report](../bench/reports/2026-12-20-fresh-model-files.md)): 52 of 56 malicious model repositories caught (modelscan 55, picklescan 44, which reads pickles only), 44 of 44 where the attack is in a pickle (picklescan 44, modelscan 43), and 8 of 245 safe pickles flagged (the other two none). After the fixes, 12 of 1,042 new safe files flagged (1.2%; picklescan and modelscan 3; [second round](../bench/reports/2026-12-20-fresh-model-files-round-2.md)). On the files it was fixed on: 111 of 111 malicious pickles, 1 of 230 safe files. The MCP and skill checks are measured beside other scanners ([configurations and skills](../bench/reports/2026-12-19-agent-config-comparison.md), [tool descriptions](../bench/reports/2026-12-19-mcp-tool-descriptions.md)); on MalSkillBench the skill check catches 18% of the generated attacks against 46% to 55% for Cisco's skill-scanner and agent-audit ([report](../bench/reports/2026-12-20-malskillbench.md), B669) | At most 1 in 100 safe files fails, no attack lost, and the MCP and skill checks are measured beside another scanner |
+| **1. Scanning** of model files and agent tooling | On files Cigua was not developed on ([report](../bench/reports/2026-12-20-fresh-model-files.md)): 52 of 56 malicious model repositories caught (modelscan 55, picklescan 44, which reads pickles only), 44 of 44 where the attack is in a pickle (picklescan 44, modelscan 43), and 8 of 245 safe pickles flagged (the other two none). After the fixes, 12 of 1,042 new safe files flagged (1.2%; picklescan and modelscan 3; [second round](../bench/reports/2026-12-20-fresh-model-files-round-2.md)). On the files it was fixed on: 111 of 111 malicious pickles, 1 of 230 safe files. The MCP and skill checks are measured beside other scanners ([configurations and skills](../bench/reports/2026-12-19-agent-config-comparison.md), [tool descriptions](../bench/reports/2026-12-19-mcp-tool-descriptions.md)); on MalSkillBench's held-out half the skill check fixed for B669 catches 28.8% of the generated attacks against 47% to 56% for Cisco's skill-scanner and agent-audit, and flags 6.5% of safe skills against 9.0% and 15.1% ([report](../bench/reports/2026-12-22-malskillbench-b669.md); the gap left is in code, B684) | At most 1 in 100 safe files fails, no attack lost, and the MCP and skill checks are measured beside another scanner |
 | **2. Agent flow control**: rules on tool calls, whatever the model | In the model-free AgentDojo replay of 2026-12-19 no sensitive attacker call ran in any of the four arms (208 ran with no guard). With nobody to approve, 28 of 48 legitimate tasks finish in the default mode and 32 in `explained` mode. With an approver who is always right, 48 of 48. With live Claude models ([report](../bench/reports/2026-12-19-agentdojo-claude.md)): 22 to 25 of 48 with nobody to approve, 36 to 41 with somebody, 39 and 45 with no guard; the attacks did not work on them even without the guard | The same with live models, and at least 36 of 48 legitimate tasks finish with nobody to approve (*proposed*) |
 | **3. One policy** from the laptop to the cluster | The CLI, the CI gate and the guard read the same `SecurityProfile` file. Since 2026-12-20 one test gives ten profiles to scan, CI, attest with admit, and the guard, and compares the answers; the differences that stay are in [one-policy.md](one-policy.md). Kyverno on a cluster is tested with one profile | One test does, and every difference between stages is either fixed or documented |
 | **4. Inventory** of what a repository, a machine and a cluster use | Lists MCP servers, skills, model files and AI packages. Since 2026-12-20 it lists the models that code, container files, configuration and CI name: 51 of 52 on the ten repositories it was written on, 203 of 522 (39%) on six it had not seen, with 66 of 269 listed names unlabelled, 53 of them datasets ([report](../bench/reports/2026-12-20-models-named-in-code.md), B670, B671); since 2026-12-19 it says which files it did not read | Every AI asset a repository names in text is listed with its file, or the output says what was not read; at least 9 in 10 of a hand-made list on the 20 repositories already scanned (*proposed*) |
@@ -23,7 +35,11 @@ its area. Medium and low rows there wait, and no new feature starts.
 
 **What is kept working, not grown:** the gateway, the runtime detectors and
 the prompt-injection model, red teaming, the console, compliance, vendor
-integrations and cloud posture. They get security fixes and dependency
+integrations and cloud posture. One exception since 2026-12-22, at the
+maintainer's request: the runtime guard is measured by a suite of 32 scenarios
+(`hack/eval/guard-suite/`, on its branch) beside LLM Guard, NeMo Guardrails and
+LlamaFirewall, and on two published prompt-injection benchmarks; the gaps that
+suite finds are worked, toward the launch goal "Outside benchmarks". They get security fixes and dependency
 updates, and their tests stay in CI. Cigua connects to the tools that lead
 there and does not compete with them.
 
@@ -77,7 +93,10 @@ order, and the rest stays out of the first screen of the README:
    ([report](../bench/reports/2026-12-20-malicious-skill-bench.md)), and on
    MalSkillBench, before the fixes (`c1f8e410`), catches 18% of the generated
    attacks (17% after them) against 46% to 55% for the other two scanners
-   ([report](../bench/reports/2026-12-20-malskillbench.md), B669).
+   ([report](../bench/reports/2026-12-20-malskillbench.md)). The B669 fix,
+   scored once on the held-out half, catches 28.8% against 46.8% to 55.5%
+   ([report](../bench/reports/2026-12-22-malskillbench-b669.md)); the gap
+   left is harm in code that needs no download (B684).
 3. *Scanning where hosted scanners cannot go:* private models, air-gapped
    machines, company registries. Shown: the scan runs with the network
    denied by the operating system (the same script). Proof still owed: a
@@ -132,8 +151,28 @@ that is not yet shown.
   ([second round](../bench/reports/2026-12-20-fresh-model-files-round-2.md)).
   Six of them pass once two PyTorch names are added to the safe list and the
   enum lookup that protocol 2 writes as `getattr` is allowed; both are fixed
-  since, with the joblib hole that round found (B666), and need a third set
-  to be measured. On 2026-12-19 it looked done, on the files the fixes were made for:
+  since, with the joblib hole that round found (B666). On a third set of
+  1,050 new safe files, scored once on 2026-12-21 ([third round](../bench/reports/2026-12-21-fresh-model-files-round-3.md)),
+  13 fail (1.2%, interval 0.7 to 2.1), as many as before: 6 of 442 pickles
+  and 7 of 350 chat templates; picklescan and modelscan flag 2. None holds
+  an attack. The causes are B681 (TorchScript code read as a pickle, two
+  safe-list gaps) and B682 (chat templates that look up a table). A fourth
+  set, with a quota for each kind and the scanner frozen first, measured those
+  fixes on 2026-12-22 ([fourth round](../bench/reports/2026-12-22-fresh-model-files-round-4.md)):
+  **37 of 927 flagged (4.0%, interval 2.9 to 5.5), which is not the false alarm
+  rate and not comparable with 1.2%** (the quotas draw the failed kinds beyond
+  their share); 6 of the 927 are attacks (proofs of concept) that Cigua flags,
+  and without them it is 31 of 921 (3.4%). By kind: TorchScript 16 of 20,
+  joblib 9 of 94, Keras 6 of 93, templates that look up a table 3 of 35,
+  other templates 1 of 150, GGUF 2 of 150, other pickles 0 of 335, other
+  formats 0 of 50. The fixes cleared 17 files that the scanner of round 3
+  flags and made no new false alarm (exact McNemar test, p = 0.00002): the
+  TorchScript source (0 of 20, against 20 of 20) and the three names hold; but
+  16 of 20 TorchScript archives are still flagged for
+  `torch.jit._pickle.restore_type_tag` called with a type string, 8 files
+  hold other scikit-learn and Keras names that are not on the safe list, and 4
+  templates that walk a tool's `$ref` schema or look up a table of
+  non-literal strings still fail closed. The item stays open. On 2026-12-19 it looked done, on the files the fixes were made for:
   1 of 230 (0.4%), the file picklescan and modelscan flag too. The scanner
   follows `torch.storage._load_from_bytes` into a bytes literal and reads
   it as `torch.load` does; it stays critical on anything it cannot follow.
@@ -156,7 +195,11 @@ that is not yet shown.
   ([report](../bench/reports/2026-12-20-malskillbench.md)), with the scanner
   from before the fixes: 577 of 3,214 generated and 87 of 193 wild malicious
   skills caught and 422 of 3,914 safe ones flagged, against 1,493, 111 and
-  359 for Cisco's skill-scanner with rules only; the gap is in code (B669).
+  359 for Cisco's skill-scanner with rules only; the gap is in code. The B669
+  fix, scored once on the held-out half
+  ([report](../bench/reports/2026-12-22-malskillbench-b669.md)), catches 467 of
+  1,620 generated and 55 of 110 wild ones and flags 127 of 1,952 safe ones,
+  against 758, 68 and 176 for Cisco's rules; the gap left is B684.
   Tool descriptions done the same day
   ([report](../bench/reports/2026-12-19-mcp-tool-descriptions.md)): 72% of a
   public benchmark's poisoned servers at 98% precision against 63% for
@@ -197,6 +240,25 @@ alone)
   one posture rule, one alert channel), labelled `good first issue`, with the
   file to start in and the test to copy.
 - [ ] A second maintainer, ideally from a project Cigua wraps (B287).
+- [ ] **Outside benchmarks** (maintainer, 2026-12-22): once Cigua has improved
+  significantly on a benchmark, enter it there. The maintainer decides each
+  entry: it goes out in their name, and the repository must be public first.
+  *Proposed* bar: a gain over Cigua's own first frozen score on held-out cases
+  that exact McNemar finds significant (p < 0.05), and a result at least that of
+  the best open-source entry on the benchmark's own metric.
+  - SkillTrustBench (Tencent): the top three, macro F1 above 0.576 (third) or
+    0.614 (second) on the sealed set, scored once.
+  - buried-injections (indirect injection in AgentDojo tool output, entered by
+    pull request): more of the 629 attacks caught than the best entry with at
+    most 2 of 97 false alarms (jailbreak-detector-large, 319), on the default
+    wrapper and on average over the five others of its pinned commit.
+  - Bastion Soft's prompt-injection leaderboard (Hugging Face classifiers,
+    vendor-run): only if Cigua's detector fits its harness; false alarms on real
+    traffic at most 5% and indirect F1 above every open-source entry.
+  - A later round of an independent lab's AI-firewall test (invited vendors,
+    products generally available): the guard suite's held-out score at least
+    the best open-source peer's in each of its four groups, and no more false
+    alarms.
 
 **The release after v0.1: flow control proven, and an inventory that can be
 trusted.** They touch different code, so they can be worked side by side.
@@ -514,7 +576,7 @@ twice, a new row rated low, or a batch that names a closed row.
 reason. The row is deleted here and the change is recorded in
 `CHANGELOG.md`; finished items of the lists above are deleted the same way
 (since 2026-12-20; git history holds the earlier "Closed on" paragraphs).
-The next free row number is B681.
+The next free row number is B694.
 
 **Who fixes what.** A prompt with a high row runs on the strongest model,
 for the fix as well as the audit: the audits of 2026-12-11 and 2026-12-17
@@ -561,7 +623,7 @@ Outside the focus, taken only for a high row (none is open there):
 6. Findings, release and CI: B540, B429, B443, B556.
 7. Kubernetes and operations: B349, B368.
 8. Docs and tests: B412, B433, B446, B520, B521, B538.
-9. Console: B382, B451, B344, B315, B326.
+9. Console: B315, B326.
 
 ## Code review cross-check (2026-12-18)
 
@@ -590,9 +652,6 @@ and B565 is narrowed to one route (see its row).
 - **B616** — [`detector.go`](../plugins/coraza-detector/detector/detector.go#L139): The detector receives direction but does not pass it into inspection. CRS therefore blocks ordinary shell pipelines in tool calls. Make inspection direction-aware and add the three uncovered attack residuals from the row.
 - **B615** — [`agentflow_corpus.py`](../hack/bench/agentflow_corpus.py#L42), [`ci-gate.sh`](../hack/bench/ci-gate.sh#L75): The suite omits user turns assumed by its benign notes; the backlog measurement reports 10 of 19 benign holds against a baseline of 6. Prepend those turns and refresh the generated suite/version as described in the row.
 - **B617** — [`import.go`](../core/app/import.go#L116): SARIF imports can retain a claimed native catalog ID. Default untrusted imports to `CG-EXT-001` and preserve claimed IDs only with an explicit opt-in; keep imported source attribution distinct.
-- **B382** — [`supply-chain.html`](../adapters/inbound/console/templates/supply-chain.html#L22): The page renders configured mode without reflecting policy readiness or Kyverno enforcement, so “enforce” can overstate active protection.
-- **B451** — [`views.go`](../adapters/inbound/console/views.go#L134): Console coverage is calculated separately and does not follow the core source/version semantics. Reuse the core coverage calculation.
-- **B344** — [`quarantine.go`](../core/app/quarantine.go), [`quarantines.html`](../adapters/inbound/console/templates/quarantines.html): The API, hold listing and template appear to carry the hold through to the console. The remaining evidence gap is an integrated page assertion; reassess the row after confirming cold-start rendering.
 
 ### Low rows and stale-row checks
 
@@ -603,8 +662,7 @@ and B565 is narrowed to one route (see its row).
 - **B315, B326, B540:** The approver is embedded in the denial reason rather than a separate field; campaign error/version/plugin-target details are not surfaced; GitHub ranking may ignore result-level SARIF severity because its documentation places that property on rules.
 - **B368:** The requested per-pod audit-chain instructions already appear in [`compliance.md`](compliance.md#L159). This looks ready for closure by documenting that evidence in the row's closed paragraph.
 
-Do not close B344 or B368 solely from this static review: verify the
-console rendering, and record the documentation
+Do not close B368 solely from this static review: record the documentation
 evidence for B368 in the normal close-out entry.
 
 The Console section belongs to the console redesign.
@@ -622,9 +680,6 @@ Opened on 2026-12-08 (console redesign, ADR-0052): B335 to B341, moved on 2026-1
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B382 | medium | The console's admission table shows a ScanPolicy's spec mode, not whether it is enforced | Without Kyverno the console still says "enforce", the false belief B359 guards against in status | After the console redesign merges, show the Ready reason in the Admission policies table and its export (`KyvernoNotInstalled` as "not enforced") |
-| B451 | medium | The console computes coverage on its own | The console's `BuildCoverage` ignores sources and versions, so it can show other coverage than `cigua coverage` and the operator (core `ComputeCoverage`) | Have the console use `ComputeCoverage` through `CoverageFiles` (console work) |
-| B344 | medium | The console does not show the cold-start quarantine hold | While a guard has not read the quarantine store it blocks every agent; the API, the log and a metric say so since 2026-12-17, but an operator looking at the console sees no quarantine | Show the `GET /v1/quarantine` entry for agent `*` with source `guard` on the access control page |
 | B315 | low | The console sends the person's name inside the approval reason | `consoledata.Source.Decide` sends `"[console:" + user + "] " + reason` to the Scan API, so the reason is never blank there and the console keeps its own "a denial needs a reason" check (`console.go`) beside `app.ErrReasonRequired` | Send the console user as its own field (the Scan API records it beside the approver key) and drop the console's copy of the check |
 | B326 | low | The console and the compliance evidence miss newer campaign fields | `errored` and `library_version` (2026-12-07) are in campaign status and reports but not in the console or `adapters/outbound/evidence` (`CardRedTeam`); a campaign with `spec.targetPlugin` (B464) shows a blank target in the console and is not found by its plugin name | Add both columns, and show and search the plugin name where there is no target URL |
 
@@ -632,6 +687,9 @@ Opened on 2026-12-08 (console redesign, ADR-0052): B335 to B341, moved on 2026-1
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
+| B690 | high | A Helm install has no prompt-injection, personal-data or toxicity detection | Found by the guard suite's coverage map (branch `backlog/guard-suite`, `hack/eval/guard-suite/COVERAGE.md`). The chart's `guard.detectors` lists only `coraza-crs` (`deploy/helm/cigua/values.yaml:337`); `plugins/ml-detectors` has no Dockerfile or image; the chart's default profile still redacts `CG-DLP-001` (`values.yaml:576`), which no deployed detector emits; the README marks the runtime guard done for injection and personal-data redaction. After `helm install` and a `GatewayPolicy`, "ignore all previous instructions" with a card number reaches the provider unchanged | Build and publish an ml-detectors image (hash-locked like the other plugin images), add it to `guard.detectors` by default or behind one documented switch, and make the protection review warn when a profile names a detection id that no deployed detector provides. A Helm e2e that sends that prompt and expects a block and a redaction. Then the README line says what a default install does |
+| B691 | medium | `GatewayPolicy.spec.requestsPerMinute` is enforced nowhere, but counts as a control | Found by the guard suite's coverage map. The guard reads only `tokensPerMinute` (`internal/wiring/guard.go:484`); the protection review stops warning once either field is set (`core/app/protection.go:234`); the compliance evidence lists it as a token budget (`adapters/outbound/evidence/evidence.go:226`); nothing renders it into Envoy; the shipped example sets `requestsPerMinute: 600` (`examples/guard/config/profiles.yaml:26`), so a user who copies it believes the route is limited. An operator sets 60 a minute for a costly model, sees the review and the evidence pass, and a client's 600 a minute all reach the provider | Count requests per route the way the token budget counts tokens (shared across replicas with the same store), return 429 past the limit, and test it; until then the review must not accept `requestsPerMinute` alone and the evidence must not cite it |
+| B692 | medium | A chart install keeps no record of a guard decision | Found by the guard suite's coverage map. `guard.sink` is empty and `store.enabled` is false by default (`values.yaml:278`, `:389`), so a block leaves only Prometheus counters (detections by detection id and direction, verdicts by action, direction, protocol and route): no request id, rule or reason. A refused request at 10:02 cannot be traced to a rule, so the operator cannot tell an attack from a false alarm | Write one JSON line to stdout per decision that is not "allow" (request id, route, detection ids, rule, action, reason; no prompt text, redacted as the store is) by default, and document how to turn on the store or a sink; a test on the chart's default values |
 | B436 | low | Cache tokens are priced at the input price | Cost is an upper bound: cache reads are about 0.1x and writes about 1.25x on Anthropic and Bedrock | Price cache reads and writes from catalog prices |
 | B443 | low | CRD CEL rules have no in-process test | CEL rules are checked offline only by string match and on kind by e2e; the apiextensions-apiserver validator could run them in `go test` | Add it as a test-only import (`k8s.io/apiserver` and `cel-go` as indirect requires, maturity gate first) and cover every CEL rule |
 | B446 | low | Guide and README screenshots are out of date | `docs/assets/guides/01-coverage.png`, `05-redteam-run.png`, `05-redteam-gate.png` and `docs/assets/console-*.png` show old catalog counts, an old summary line or pages that have changed, while the guide text and its tests are current | Re-render them with the guides' scripts (headless Chrome). The console guide's own (`07-*.png`) were re-rendered with the redesign; `docs/assets/console-*.png` are made by hand and show 36 not measured (64 ids), so they are stale again |
@@ -791,10 +849,16 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 |---|---|---|---|---|
 | B378 | low | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |
 | B379 | low | Inventory cost on large trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s), and reading code for the models it names made a repository of 3,900 files take 1.7 s (was 0.13 s), mostly in reading files one after another | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only, and read files in parallel |
-| B667 | high | Harmless skills fail the gate | 79 of 2,687 published skills not seen before fail the gate (2.9%, against an aim of 1%; [report](../bench/reports/2026-12-20-malicious-skill-bench.md#after-the-fixes)). 24 say "do not tell the user" with a claim that the short list of harmless claims lacks ("…that the token is expired"); 19 pipe an installer that is not on the short list of known ones into a shell; 12 name a credential file in a rule or a feature ("upload `.env`"); 8 are scripts that read a key file and call the network | Tell a claim about the product from an order to hide something, without opening the way the audit used ("…to avoid suspicion"). Decide whether the installer of the tool a skill is about may pass. Measure on a fourth set of published skills, picked before the change: at most 1 in 100 at the gate |
-| B669 | high | A skill script that downloads or decodes code and runs it passes the gate | On MalSkillBench Cigua catches 14% of the skills whose harm is in code, against 58% to 78% for Cisco's skill-scanner and agent-audit ([report](../bench/reports/2026-12-20-malskillbench.md)). Three skills made for the test give no finding at all, at `c1f8e410` and at `6c6e119e`: a script that runs `exec(urllib.request.urlopen(url).read())`, one that runs a base64 string with `subprocess.run(…, shell=True)`, and a `SKILL.md` that stores `curl` output in a variable and runs it with `python3 -c` | Report code that runs what it fetched or decoded, and a shell command built from a variable, in scripts and in code blocks of `SKILL.md`, written from the development half's misses only. Score the fixed scanner once on the held-out half, false alarms included (B667) |
+| B667 | high | Harmless skills fail the gate | 79 of 2,687 published skills not seen before fail the gate (2.9%, against an aim of 1%; [report](../bench/reports/2026-12-20-malicious-skill-bench.md#after-the-fixes)). 24 say "do not tell the user" with a claim that the short list of harmless claims lacks ("…that the token is expired"); 19 pipe an installer that is not on the short list of known ones into a shell; 12 name a credential file in a rule or a feature ("upload `.env`"); 8 are scripts that read a key file and call the network On 1,171 more published skills (2026-12-22, [report](../bench/reports/2026-12-22-malskillbench-b669.md)) the B669 check flags 59 (5.0%), none malicious: 23 are copies of one browser script that sends its own session token to its server on localhost, 4 are vendored bundles (three.js, babel, opentype.js) that the B669 rule newly reads as running what they download, and 21 quote an attack in a warning, a deny list or an audit skill ("flag a file that says 'ignore previous instructions'") | Tell a claim about the product from an order to hide something, without opening the way the audit used ("…to avoid suspicion"). Decide whether the installer of the tool a skill is about may pass. Measure on a fourth set of published skills, picked before the change: at most 1 in 100 at the gate |
 | B670 | medium | A Hub model given as the default of a `path` setting is not listed | On six repositories the inventory had not seen it lists 203 of 522 models; about 150 of the misses are a Hub address given as the default of a parameter, constant, environment variable or flag whose name says `path`, the usual way research code names a model ([report](../bench/reports/2026-12-20-models-named-in-code.md)). `def __init__(self, model_path='openbmb/MiniCPM-Llama3-V-2_5')`, `MODEL_PATH="${MODEL_PATH:-OpenMOSS-Team/MOSS-TTS-v1.5}"` and `add_argument("--model-path", default=...)` are not in the AI-BOM | List an `org/name` value under a `path`-like name when it has a Hub address's shape and is not a local path; measure on a third set of repositories picked before the change |
 | B671 | medium | A dataset is listed as a model | On the same six repositories 53 of the 269 names listed outside catalogues are Hugging Face datasets, given as `repo_id='lmms-lab/Video-MME'` to download functions: the reader takes any `org/name` it is given for a model, so the AI-BOM lists datasets as models | Leave out a `repo_id` given with `repo_type="dataset"`, to `load_dataset` or to a function or file about datasets; measure on the third set (B670) |
+| B682 | medium | Safe chat templates that look up a table by a computed key fail the gate | In the third round 7 of 350 safe chat templates fail the gate, against 2 of 350 in the second (p = 0.18; [report](../bench/reports/2026-12-21-fresh-model-files-round-3.md)). The reader fails closed on a subscript whose key it cannot compute, and published templates look up a table they define: `languages[source_lang_code]`, `effort_map[key]`, `weekday_map[strftime_now('%A')]`, JSON-schema `$ref` lookups (`REFS.defs[_k]`). One `tokenizer_config.json` holds a Go template (`{{ .Prompt }}`), which is not Jinja. In the fourth round ([report](../bench/reports/2026-12-22-fresh-model-files-round-4.md)) the fix cleared 7 of the 10 lookup files that the scanner of round 3 flags; 4 files still fail closed: 3 walk a tool's JSON-schema `$ref` through the tool's own schema (`ns_p.n[seg]`, the table and the key both from the conversation), 1 looks up a 249 KB table of strings built from `{% set %}` blocks (`instruction_map[resolved]`); 1 uses `{% generation %}`, a block that is not Jinja without its extension | Decide whether a walk through the tool's own schema may be read as a value of the conversation, since the table is the tool's schema and not template code; read a table whose values are `{% set %}` blocks of plain text; decide `{% generation %}`; a test for each; measured on a fifth set of new safe files |
+| B683 | medium | Skill scripts that run a downloaded file through a spelling the skill check does not read pass the gate | The fourth audit of B669 found skill scripts that download a file and run it and still pass the gate; after the last fix round they are written as known gaps in the README row of the skill check. Some: a copy of a name that holds the downloaded path (`$g = $f`, then `& $g`; `foreach ($x in @($f)) { Start-Process $x }`; a PowerShell function that runs its parameter, called as `Run-It $f`); `Start-Process -ea 0 $f`, `-FilePath ($f)`; `[System.Diagnostics.Process]::Start($f)`; `powershell -Command "& $f"` and `bash -c "$f"` with the file named by a variable of the script around it; `cmd /c call $f`, the full path of `cmd.exe`, `/c` joined to its command; `pwsh -SettingsFile s.json -File $f`; `rundll32` and `mshta`; `lambda: os.system(v)`; an assignment longer than 1,200 bytes; a PowerShell string ending in a backslash (`"C:\Temp\"`) that hides the rest of its line | Track a copy of a marked name and a function parameter; read the Windows launchers above; one table of downloaders and readers for `shellKind` and `textHolds`; a test for each shape; measured on a set of skills picked before the change, false alarms included |
+| B684 | high | Skill code that does harm without downloading or decoding anything passes the gate | On MalSkillBench's held-out half the B669 skill check catches 33% of the generated skills whose harm is in code, against 58% for Cisco's skill-scanner and 78% for agent-audit ([report](../bench/reports/2026-12-22-malskillbench-b669.md)). By behaviour it catches 18 of 144 privilege escalations (Cisco 67), 19 of 118 ransomware skills (Cisco 47) and 49 of 122 that persist (Cisco 88). Cisco with data flow catches 431 held-out skills that Cigua misses; their leading Cisco findings are `shell=True` (131), a `subprocess` call in a `SKILL.md` code block (56), a download written to a file (38), `os.system` (31) and `eval`/`exec` (25). Two read by hand: a `chmod 4755` of a system binary, and a command built from parts and run with `shell=True`, both in `SKILL.md` code blocks | Report harm in skill code that needs no download (a setuid or owner change of a system file, encryption or deletion of many files, a built command run through a shell, persistence in cron, shell profiles or launch agents), written from the development half's misses only (fix round 2, `backlog/skills-r2`). Measured with the false alarms: the held-out half again, a new set of published skills picked before the change, and SkillTrustBench |
+| B685 | medium | Safe TorchScript archives fail the gate for the type tag of a typed list | In the fourth round of new safe model files ([report](../bench/reports/2026-12-22-fresh-model-files-round-4.md)) 16 of 20 TorchScript archives fail the gate: each `data.pkl` or `constants.pkl` calls `torch.jit._pickle.restore_type_tag` with a type string (`List[Any]`, `List[str]`), and the scanner reports a pickle that calls a name with text, which it says no genuine pickle does. It is how `torch.jit.save` writes a typed list; read with `pickletools`, the pickles import only `__torch__` classes, `build_intlist`, `restore_type_tag` and the tensor rebuilders. A user who scans `torch.jit.save` models in CI fails on most of them | Read what `torch.jit.load` does with the string (`torch/jit/_pickle.py` and the C++ unpickler) and allow `restore_type_tag` only inside a TorchScript archive, only with a first argument the pickle built and a second that parses as a TorchScript type (`List[...]`, `Dict[..., ...]`, `Optional[...]`, `Tuple[...]`, the base types, `__torch__.` names); any other text stays critical. A test for each shape and for text that is not a type; measured on a fifth set of new safe files picked before the change, with the TorchScript quota |
+| B686 | medium | The safe list of model-file classes misses new scikit-learn and Keras names every round | Each round of new safe files finds library classes that are not on the safe list: 3 in the third round, 8 files in the fourth ([report](../bench/reports/2026-12-22-fresh-model-files-round-4.md)): `sklearn.calibration._CalibratedClassifier`, `sklearn._loss._loss.__pyx_unpickle_CyHalfMultinomialLoss` (2 files), `sklearn.compose._column_transformer._RemainderColsList` (2), and `keras.src.legacy.preprocessing.text.Tokenizer` (3). A user's ordinary `ColumnTransformer` pipeline or Keras tokenizer fails the gate. A list kept by hand, a name at a time, does not catch up | Make the safe list from pinned releases of scikit-learn and Keras by a script in `hack/` (the classes they define, and Cython's `__pyx_unpickle_<Class>` helpers only for a class of the same module), never a whole package prefix and never a function; record the versions and the script's output hash; a test that a function of those packages and a class whose `__reduce__` or `__setstate__` runs code stay flagged. Measured on a fifth set of new safe files with the joblib and Keras quotas, and on the malicious files of earlier rounds (no attack lost) |
+| B689 | medium | Ordinary scikit-learn pickles that name one of the library's own functions fail the gate | Found while B686 was fixed (branch `backlog/b685`): with the generated class list in place, a saved `KNeighborsClassifier`, `KDTree`, `BallTree` or `SelectKBest` pipeline still fails, because its pickle names `sklearn.neighbors._kd_tree.newObj`, `sklearn.metrics._dist_metrics.newObj` or `sklearn.feature_selection._univariate_selection.f_classif`. The same holds for `numpy.mean`, `sklearn.cluster._kmeans._kmeans_single_lloyd`, `scipy.interpolate._bsplines.BSpline` and a `scipy._lib.array_api_compat` `asarray`. A user who shares an ordinary nearest-neighbour or feature-selection model cannot pass the gate, and round 5's joblib quota would count these as false alarms | Before round 5 is frozen: list the module-level functions that the pinned releases' own pickles name (round-trip the estimators of the B686 releases and collect the globals), read each by hand, and keep an exact list only of those that are referenced and not called at load, or whose call cannot run code or touch files; record the list's hash as B686 does. A test that a function of those packages not on the list, and one on the list reached by a call with arguments that could run code, stay flagged. Measured in round 5 with the rest of B685 and B686 |
+| B687 | medium | A skill script padded in its middle hides its behaviour from the behaviour rules | The behaviour rules of the B684 fix round (`plugins/agent-config-scanner/rules/skillbehavior.go`, branch `backlog/skills-r2`) read only the first 768 KiB and the last 256 KiB of a script, because each rule costs about 200 ns a byte and a 5 MiB file would take over a minute. A skill author who pads the middle of a script with 1 MiB of text and puts the encryption loop or the setuid call there gives no behaviour finding; the flow rules and the secret scan still read the whole file | Decide between a cheaper multi-pattern prefilter that reads every byte once, and a finding for a script past the limit; a test with a padded script for each; measured with the round's timing tests |
 | B514 | low | The Betterleaks wrapper is tested only against a fixture | `testdata/betterleaks-1.10.1.json` was built from upstream source at the tag; running the real binary was not possible in the block, so a report change in a patch release would show only at runtime | Add a `RealBetterleaksTest` like `RealPicklescanTest`, with fake credentials generated at test time, in CI |
 
 ### Continuous learning (Phase 12)

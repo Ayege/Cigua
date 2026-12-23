@@ -1,0 +1,37 @@
+language	repository	stars	kilobytes	commit	files	answer
+Python	ruc-datalab/DeepAnalyze	4887	58754			too large
+Python	dimensionalOS/dimos	4880	584398			too large
+Python	Integuru-AI/Integuru	4810	13984	b063940a23deb9ac4d4ca4452731bc479b688f87	13	too few files
+Python	intuitem/ciso-assistant-community	4801	341014			too large
+Python	ParisNeo/lollms-webui	4792	415298			too large
+Python	HarnessRouter/harnessrouter	4742	75286			too large
+Python	Anil-matcha/open-skydive	4582	167241			too large
+Python	NVIDIA/skills	4573	51741			too large
+Python	open-compass/VLMEvalKit	4522	13999			in an earlier set
+Python	gptme/gptme	4511	183682			too large
+Python	OpenMOSS/MOSS-TTS	4476	11842			in an earlier set
+Python	SwanHubX/SwanLab	4475	52629			too large
+Python	haris-musa/excel-mcp-server	4432	3334	03be8aac91ea20bd772b02161b66169b92b50096	377	taken
+Python	lintsinghua/claude-code-book	4420	10236	3c5d21aaefb9471ccdf396f5108bcf7c521203b4	5	too few files
+Python	ModelTC/LightLLM	4389	99019			too large
+Python	yifanfeng97/Hyper-Extract	4383	37745	fe950b679d1802865fb1f9895c008bf6e053f126	207	taken
+TypeScript	microsoft/poml	4963	27962			in an earlier set
+TypeScript	pguso/ai-agents-from-scratch	4944	1844	c2d74c66e97f9cb2534c70a8e8275cb165aa1df2	19	too few files
+TypeScript	Ironclad/rivet	4749	1794965			too large
+TypeScript	UditAkhourii/adhd	4724	1915	2323530f91cf9e2a490ba6c77bf6c34fbdb402dc	16	too few files
+TypeScript	CaviraOSS/LongMemory	4651	4930			in an earlier set
+TypeScript	openagents-org/openagents	4580	164327			too large
+TypeScript	synthetic-sciences/openscience	4502	88107			too large
+TypeScript	CopilotKit/OpenIntelligentUI	4491	2350	6f93d01581ac97d46ef1ac8ebc078e36c50bd4cf	96	taken
+TypeScript	simonlin1212/Vibe-Research	4337	24198	f3d4d22a714a5a536d3616cd3e34e64ebc0f8b7e	420	taken
+Go	dagucloud/dagu	4886	289951			too large
+Go	deepflowio/deepflow	4342	93660			too large
+Go	strelov1/freehire	4084	177640			too large
+Go	nextlevelbuilder/goclaw	3743	43181			too large
+Go	aoci-spec/aoci-code	3381	11601			in an earlier set
+Go	dosco/deeporg	3265	222328			too large
+Go	icereed/paperless-gpt	2911	132035			too large
+Go	postgres-ai/database-lab-engine	2825	31433			in an earlier set
+Go	Agent-Field/agentfield	2722	320680			too large
+Go	theagentrouter/agent-router	2544	34271	3db4707523635605ce51d85a7c5cc36099f50061	732	taken
+Go	voocel/ainovel-cli	2491	13863	25bd75ccf9a413c86d8ee853a6406ff7914d7b51	341	taken

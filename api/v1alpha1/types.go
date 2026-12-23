@@ -101,6 +101,15 @@ type DetectionRule struct {
 	// the field.
 	// +kubebuilder:validation:Enum=auto
 	Detector string `json:"detector,omitempty"`
+	// Severity is the severity the file gate (cigua scan, ci, attest scan and
+	// the worker's scan) counts a finding of this id at when it is higher
+	// than the one its scanner gave it: a profile raises a finding that is
+	// below failOn by default, such as a model file that no scanner read
+	// (CG-SC-011). It never lowers one: to accept a finding, write an
+	// action (flag or allow), which the output reports. failOn still decides
+	// what fails. The guard and the scan of a live endpoint ignore it.
+	// +kubebuilder:validation:Enum=info;low;medium;high;critical
+	Severity string `json:"severity,omitempty"`
 }
 
 // SecurityProfileSpec is the single security configuration used by every surface.
@@ -145,6 +154,19 @@ type SecurityProfileSpec struct {
 	// (CG-MT-001), probing after blocks (CG-MT-002) and slow exfiltration
 	// (CG-EXF-003). Off when unset.
 	Session *SessionSpec `json:"session,omitempty"`
+	// Detectors says which detector plugins decide (ADR-0079).
+	Detectors *DetectorsSpec `json:"detectors,omitempty"`
+}
+
+// DetectorsSpec says which detectors a profile lets decide.
+type DetectorsSpec struct {
+	// Source any (default) runs every detector of the plugins file and
+	// labels those Cigua does not admit (not a reference plugin of the
+	// plugin index, or a +byo build). Source admitted refuses them: they get
+	// no traffic, and the ids only they check count as unchecked, so the
+	// failure mode applies.
+	// +kubebuilder:validation:Enum=any;admitted
+	Source string `json:"source,omitempty"`
 }
 
 // SessionSpec configures session assessment. Zero fields take the defaults.

@@ -197,3 +197,62 @@ func TestLookupDefaultsDoNotDependOnTheWorkingDirectory(t *testing.T) {
 		}
 	}
 }
+
+// cigua coverage labels bring-your-own detectors in the table and the JSON
+// and lists them with the index's reason (ADR-0079); an admitted-only
+// profile refuses them.
+func TestCoverageLabelsBringYourOwn(t *testing.T) {
+	dir := t.TempDir()
+	plugins := filepath.Join(dir, "plugins.yaml")
+	if err := os.WriteFile(plugins, []byte(`plugins:
+  - {name: my-guard, kind: Detector, endpoint: "127.0.0.1:1"}
+  - {name: llamafirewall, kind: Detector, endpoint: "127.0.0.1:2", bringYourOwn: "accepted by legal"}
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	index := filepath.Join("..", "..", "plugins", "index.yaml")
+	code, out := runCLI(t, "coverage", "--plugins", plugins, "--plugin-index", index, "--bench", "")
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	for _, want := range []string{"llamafirewall (bring your own)", "Bring-your-own detectors (CG-POS-030)",
+		"low my-guard: not in the plugin index; not acknowledged", "info llamafirewall: rejected by the plugin index: Below the 7.0 bar",
+		"acknowledged: accepted by legal"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	code, out = runCLI(t, "coverage", "--plugins", plugins, "--plugin-index", index, "--bench", "", "--format", "json")
+	if code != 0 {
+		t.Fatal(out)
+	}
+	var rep struct {
+		Rows []struct {
+			ID, Detector, BringYourOwn string
+		}
+		Findings []struct{ DetectionID string }
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatal(err)
+	}
+	labelled, byo := false, 0
+	for _, r := range rep.Rows {
+		labelled = labelled || r.Detector == "llamafirewall" && strings.HasPrefix(r.BringYourOwn, "rejected by the plugin index")
+	}
+	for _, f := range rep.Findings {
+		if f.DetectionID == "CG-POS-030" {
+			byo++
+		}
+	}
+	if !labelled || byo != 2 {
+		t.Fatalf("JSON: labelled %v, %d CG-POS-030 findings:\n%s", labelled, byo, out)
+	}
+	strict := filepath.Join(dir, "strict.yaml")
+	if err := os.WriteFile(strict, []byte("apiVersion: cigua.dev/v1alpha1\nkind: SecurityProfile\nmetadata: {name: strict}\nspec:\n  detectors: {source: admitted}\n  detections:\n  - {id: CG-CODE-001}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out = runCLI(t, "coverage", "--plugins", plugins, "--plugin-index", index, "--bench", "", "--profile", strict)
+	if code != 0 || !strings.Contains(out, "refused: not admitted (") {
+		t.Fatalf("admitted-only profile: exit %d:\n%s", code, out)
+	}
+}

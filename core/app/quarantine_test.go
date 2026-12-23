@@ -504,7 +504,7 @@ func TestColdStartHoldIsListedAndReported(t *testing.T) {
 	clk.T = t0.Add(time.Second)
 	for _, l := range [][]domain.Quarantine{q.List(), q.ListWithin("spiffe://a/b*")} {
 		if len(l) != 1 || l[0].Agent != "*" || l[0].Source != "guard" || l[0].By != "cigua-guard" ||
-			!strings.Contains(l[0].Reason, "could not be read") || !l[0].Since.Equal(t0) {
+			!strings.Contains(l[0].Reason, "could not be read") || !l[0].Since.Equal(t0) || !l[0].HoldsAll() {
 			t.Fatalf("the hold must be listed as one entry for every agent since it began: %+v", l)
 		}
 	}

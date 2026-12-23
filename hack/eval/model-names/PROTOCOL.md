@@ -64,3 +64,51 @@ says so in its output.
 
 Numbers are given for each repository as well as in total, because one
 repository (goose) holds half of the development labels.
+
+## Third set: the fixes of `path` defaults and datasets
+
+Written on 2026-12-21, after the fresh set was scored and published, and
+before the reader is changed for a Hub address given as the default of a
+`path`-like setting (B670) or a dataset taken for a model (B671). Both fixes
+are fitted on the development and fresh sets, which are known now, so the
+fresh set's numbers stay the ones of the reader before the fixes.
+
+**The rule.** The same search, sort and tests as the fresh set: for each of
+Python, TypeScript and Go, `topic:llm language:LANG stars:1000..5000
+pushed:>2026-11-01 archived:false`, sorted by stars, most first, under 40,000
+KB and with at least 50 files in the language. For each language the first two
+that are not among the sixteen repositories of the development and fresh sets
+are taken. The search is run once, before the reader is changed, by
+[pick.py](pick.py), which counts files from the repository's file list at the
+commit it pins (names only, no file read). Every repository it looked at, the
+commits and the answers are committed in [third.tsv](third.tsv), in the same
+change as the search, before any change to the reader.
+
+**The order.**
+
+1. The reader is changed on the development and fresh sets only. Nobody who
+   changes it opens a repository of the third set.
+2. The reader is frozen at a commit, written here before the fetch.
+3. The six are fetched at their pinned commits (`fetch.py OUT --from
+   third.tsv`). The inventory runs on each, built at the frozen commit and at
+   `0906060c` (the reader before the fixes), before any label exists. The
+   outputs are stored and not opened until the labels are done.
+4. A labeller that has seen neither reader, nor their outputs, nor the fixes
+   labels the six by the rules above and the judgement calls written in the
+   fresh set's `notes.md`.
+5. Both readers are scored once against the same labels with `score.py`.
+
+**The numbers.** Models found and wrong names, as for the fresh set, for each
+reader, by repository and in total. When one repository holds more than half of
+the labels, the total without it is given too. Three numbers are reported
+beside them: of the misses, how many are a Hub address under a `path`-like
+name; of the wrong names, how many are datasets; and the pairs of names one
+reader lists and the other does not. The result is published whatever it is,
+and no rule of the reader is changed on the third set.
+
+**The freeze.** Written before the third set is fetched. The reader is frozen
+at `36b6f03d` (`adapters/outbound/inventory/modelnames.go` SHA-256
+`d97e978eda5e437d4c99513d71754ef2725e39863d2c9accd0f051ec2e8c33df`), after its audit. The reader before the fixes is the
+one at `0906060c` (SHA-256 `70e5778f6bf0af9734fbe4f10a4a3bc89a08e89c4e987cc9addb0364b9d6499f`).
+Both are built from a clean checkout of their commit, and `cigua inventory
+--path REPO --format json` runs on each of the six once.

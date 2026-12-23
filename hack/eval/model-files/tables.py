@@ -38,6 +38,15 @@ def mcnemar(only_a: int, only_b: int) -> float:
     return min(1.0, 2 * sum(math.comb(n, i) for i in range(k + 1)) / 2**n)
 
 
+def fisher(k1: int, n1: int, k2: int, n2: int) -> float:
+    """Fisher's exact test, two-sided, that k1 of n1 and k2 of n2 are one share: the chance, with the totals fixed,
+    of a split no likelier than this one."""
+    k, n = k1 + k2, n1 + n2
+    chance = lambda a: math.comb(n1, a) * math.comb(n2, k - a)  # noqa: E731
+    here = chance(k1)
+    return min(1.0, sum(c for a in range(max(0, k - n2), min(k, n1) + 1) if (c := chance(a)) <= here) / math.comb(n, k))
+
+
 def read(path: str) -> list[Row]:
     with open(path, encoding="utf-8") as f:
         return list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))

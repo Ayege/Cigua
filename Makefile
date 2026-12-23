@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: generate sdk sdk-check reference reference-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate backlog-check comment-lint test-changed fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate perf-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-images actions-test unicode-check test-fips-only
+.PHONY: generate sdk sdk-check reference reference-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate backlog-check comment-lint test-changed fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate perf-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-deps plugin-images actions-test unicode-check test-fips-only
 
 # Build tools are pinned: the generated-code check (make generate && git diff
 # --exit-code), the contract gate and the linters must not change their verdict
@@ -213,6 +213,7 @@ fuzz:
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzEgressScope$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./plugins/agent-config-scanner/rules/ -run '^$$' -fuzz '^FuzzScanFile$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./plugins/agent-config-scanner/rules/ -run '^$$' -fuzz '^FuzzMayMatch$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./plugins/agent-config-scanner/rules/ -run '^$$' -fuzz '^FuzzSkillFlow$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/inventory/ -run '^$$' -fuzz '^FuzzCustodianIngest$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/inventory/ -run '^$$' -fuzz '^FuzzAIBOM$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/inventory/ -run '^$$' -fuzz '^FuzzModelNames$$' -fuzztime $(FUZZTIME)
@@ -282,6 +283,14 @@ docs-serve:
 # Re-pin the site tools after editing hack/docs/site/requirements.in.
 docs-deps:
 	uv pip compile hack/docs/site/requirements.in --generate-hashes --python-version 3.12 --universal -q -o hack/docs/site/requirements.txt --custom-compile-command "make docs-deps"
+
+# Re-pin the Python plugin images after editing a requirements.in: every
+# package, transitive ones too, with its hashes (`pip install --require-hashes`
+# in the Dockerfile). The Python version is the one of the image's base.
+plugin-deps:
+	cd plugins/garak-scanner && uv pip compile requirements.in --generate-hashes --python-version 3.12 --universal -q -o requirements.txt --custom-compile-command "make plugin-deps"
+	cd plugins/upstream-scanners/modelscan && uv pip compile requirements.in --generate-hashes --python-version 3.12 --universal -q -o requirements.txt --custom-compile-command "make plugin-deps"
+	cd plugins/upstream-scanners/picklescan && uv pip compile requirements.in --generate-hashes --python-version 3.13 --universal -q -o requirements.txt --custom-compile-command "make plugin-deps"
 
 clean:
 	rm -rf bin

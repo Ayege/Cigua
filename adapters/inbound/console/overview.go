@@ -25,7 +25,8 @@ type Overview struct {
 	Chart        Chart  // the same hours as an SVG column chart
 	Top          []HBar // most frequent detections in the metrics window
 	Pending      int    // -1: approvals not configured or unreachable
-	Quarantined  int    // -1: unknown
+	Quarantined  int    // -1: unknown; the cold-start hold is not counted
+	Held         bool   // a guard holds every agent until it has read the quarantine store
 	Firing       int    // alert rules firing; -1: unknown
 	Unpolicied   int    // inventoried agents without an AgentPolicy
 	Agents       int    // inventoried agents
@@ -257,15 +258,44 @@ func riskiest(snap Snapshot, advisories []domain.Advisory, n int) []RiskyAsset {
 	return out
 }
 
-// kindLabel is an asset kind in words: "mcp_server" -> "MCP server".
+// kindLabels are kinds and categories whose words are not the key in
+// sentence case.
+var kindLabels = map[string]string{"agents_md": "AGENTS.md", "multi_turn": "Multi-turn", "builtin": "Built-in"}
+
+// acronyms are words of a key that read in capitals.
+var acronyms = map[string]string{"mcp": "MCP", "url": "URL", "sql": "SQL", "ai": "AI", "a2a": "A2A", "llm": "LLM", "api": "API"}
+
+// kindLabel is an asset kind or a category in words: "mcp_server" -> "MCP
+// server", "malicious_url" -> "Malicious URL".
 func kindLabel(k string) string {
-	switch k {
-	case "mcp_server":
-		return "MCP server"
-	case "":
-		return ""
+	if l, ok := kindLabels[k]; ok {
+		return l
 	}
-	return upperFirst(strings.ReplaceAll(k, "_", " "))
+	words := strings.Split(k, "_")
+	for i, w := range words {
+		if a, ok := acronyms[w]; ok {
+			words[i] = a
+		}
+	}
+	return upperFirst(strings.Join(words, " "))
+}
+
+// optionLabel is the word a select shows for a filter value of key. Names
+// people chose (actors, suites, detectors) are shown as written.
+func optionLabel(key, value string) string {
+	switch key {
+	case "status", keyResult:
+		return statusLabel(value)
+	case keySeverity:
+		return sevLabel(value)
+	case "kind", fieldCategory:
+		return kindLabel(value)
+	case "source": // a library name, shown as written except the built-in one
+		if l, ok := kindLabels[value]; ok {
+			return l
+		}
+	}
+	return value
 }
 
 // allClear lists the measured checks that came back zero, for one quiet
@@ -276,11 +306,11 @@ func allClear(o Overview) []string {
 	if o.Pending == 0 {
 		out = append(out, "no tool call waits for approval")
 	}
-	if o.Quarantined == 0 {
+	if o.Quarantined == 0 && !o.Held {
 		out = append(out, "no agent is quarantined")
 	}
 	if o.Firing == 0 {
-		out = append(out, "no alert is firing")
+		out = append(out, "no alert rule is firing")
 	}
 	if o.Agents > 0 && o.Unpolicied == 0 {
 		out = append(out, "every agent has a policy")
@@ -375,3 +405,17 @@ func columnsAt(bs []Bucket, layout, tickLayout string) Chart {
 
 // PeakLabel is the chart's top value, for its axis note.
 func (c Chart) PeakLabel() string { return strconv.FormatFloat(c.Peak, 'f', 0, 64) }
+
+// quarantineCounts splits the listing into the agents a person quarantined
+// and whether a guard holds every agent (the cold-start hold, which is not
+// one quarantined agent).
+func quarantineCounts(qs []domain.Quarantine) (n int, held bool) {
+	for _, q := range qs {
+		if q.HoldsAll() {
+			held = true
+		} else {
+			n++
+		}
+	}
+	return n, held
+}

@@ -55,6 +55,29 @@ func TestSecurityProfileMinDetectors(t *testing.T) {
 	}
 }
 
+// A rule's severity is the one the file gate counts its id at when it is
+// higher than the scanner's. It
+// reaches the domain rule, and a name that is no severity is refused.
+func TestSecurityProfileDetectionSeverity(t *testing.T) {
+	p := &SecurityProfile{Spec: SecurityProfileSpec{Detections: []DetectionRule{{ID: "CG-SC-011", Severity: "medium"}, {ID: "CG-SC-010"}}}}
+	d, err := p.ToDomain()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.Rule("CG-SC-011").Severity; got != domain.SeverityMedium {
+		t.Errorf("severity %v", got)
+	}
+	if got := d.Rule("CG-SC-010").Severity; got != domain.SeverityUnknown {
+		t.Errorf("a rule without one has %v", got)
+	}
+	for _, bad := range []string{"urgent", "unknown", "Medium "} {
+		p.Spec.Detections[0].Severity = bad
+		if _, err := p.ToDomain(); err == nil {
+			t.Errorf("severity %q accepted", bad)
+		}
+	}
+}
+
 // Detector auto reaches the domain rule; any other value, or auto
 // with a quorum above one, is refused as the CRD refuses it.
 func TestSecurityProfileDetectorAuto(t *testing.T) {
@@ -150,6 +173,32 @@ func TestSecurityProfileSession(t *testing.T) {
 		if _, err := p.ToDomain(); err == nil {
 			t.Fatalf("accepted %+v", bad)
 		}
+	}
+}
+
+// spec.detectors.source (ADR-0079): unset and any run every detector,
+// admitted refuses the others. Any other value is refused by the
+// conversion, as the CRD's enum refuses it at the API server, so a profile
+// read from a file never runs as any by mistake.
+func TestSecurityProfileDetectorSource(t *testing.T) {
+	if d, err := (&SecurityProfile{}).ToDomain(); err != nil || d.AdmittedOnly() {
+		t.Fatalf("no detectors field: %q, %v", d.DetectorSource, err)
+	}
+	for in, want := range map[string]domain.DetectorSource{"": domain.DetectorSourceAny, "any": domain.DetectorSourceAny, "admitted": domain.DetectorSourceAdmitted} {
+		d, err := (&SecurityProfile{Spec: SecurityProfileSpec{Detectors: &DetectorsSpec{Source: in}}}).ToDomain()
+		if err != nil || d.DetectorSource != want || d.AdmittedOnly() != (want == domain.DetectorSourceAdmitted) {
+			t.Errorf("source %q: %q, %v, want %q", in, d.DetectorSource, err, want)
+		}
+	}
+	for _, bad := range []string{"Admitted", "admitted ", "reference", "none", "all"} {
+		if d, err := (&SecurityProfile{Spec: SecurityProfileSpec{Detectors: &DetectorsSpec{Source: bad}}}).ToDomain(); err == nil {
+			t.Errorf("source %q accepted as %q", bad, d.DetectorSource)
+		}
+	}
+	// The API server's enum lists exactly the values the conversion takes.
+	enum, _ := child(child(crdSpec(t, "cigua.dev_securityprofiles.yaml"), "detectors"), "source")["enum"].([]any)
+	if !reflect.DeepEqual(enum, []any{"any", "admitted"}) {
+		t.Errorf("CRD enum %v, want [any admitted]", enum)
 	}
 }
 

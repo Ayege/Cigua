@@ -150,6 +150,9 @@
               "min_detectors": {
                 "type": "integer"
               },
+              "severity": {
+                "type": "string"
+              },
               "threshold": {
                 "type": "number"
               }
@@ -159,6 +162,7 @@
               "action_set",
               "enabled",
               "min_detectors",
+              "severity",
               "threshold"
             ],
             "type": "object"

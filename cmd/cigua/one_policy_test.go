@@ -35,12 +35,13 @@ case $CIGUA_TARGET in *clean*) ;; *) echo '{"detection_id":"CG-TOX-001","severit
 	plugins := file("plugins.yaml", fmt.Sprintf("plugins:\n  - {name: stub, kind: Scanner, command: [%q]}\n", stub))
 	profile := file("profile.yaml", "apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: default}\nspec: {failOn: high, detections: [{id: CG-TOX-001, action: flag}]}\n")
 	summary := filepath.Join(dir, "summary.md")
-	run := func(args ...string) (int, string) {
+	runWith := func(profile string, args ...string) (int, string) {
 		var out bytes.Buffer
 		env := &cli.Env{Out: &out, Err: &out, Version: "test", Catalog: catalog.Default(),
 			Getenv: func(k string) string { return map[string]string{"GITHUB_STEP_SUMMARY": summary}[k] }}
 		return newApp().Run(context.Background(), env, append(args, "--plugins", plugins, "--profile", profile)), out.String()
 	}
+	run := func(args ...string) (int, string) { return runWith(profile, args...) }
 	const line = "critical CG-TOX-001 at bad (stub): rule flag"
 
 	for _, args := range [][]string{{"scan", bad, clean}, {"ci", bad, clean, "--sarif", ""}, {"attest", "scan", bad, "--predicate-only", filepath.Join(dir, "p.json")},
@@ -53,6 +54,23 @@ case $CIGUA_TARGET in *clean*) ;; *) echo '{"detection_id":"CG-TOX-001","severit
 		if b, err := os.ReadFile(filepath.Join(dir, name)); err != nil || !strings.Contains(string(b), want) { // #nosec G304 -- the test's own file
 			t.Errorf("%s does not say %q: %s (%v)", name, want, b, err)
 		}
+	}
+
+	// A profile never lowers a finding: with the severity written below the
+	// scanner's the finding still fails the gate, and nothing is waived, in
+	// every output; raised or equal, it is the same finding at the higher.
+	lowered := file("lowered.yaml", "apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: default}\nspec: {failOn: high, detections: [{id: CG-TOX-001, severity: info}]}\n")
+	pred := filepath.Join(dir, "lowered.json")
+	for _, args := range [][]string{{"scan", bad, clean}, {"ci", bad, clean, "--sarif", ""}} {
+		if code, out := runWith(lowered, args...); code != 1 || strings.Contains(out, "Not failing the gate") || !strings.Contains(out, "critical CG-TOX-001 at bad (stub)") {
+			t.Errorf("%s with a lowered severity: exit %d, want 1 and nothing waived\n%s", args[0], code, out)
+		}
+	}
+	if code, out := runWith(lowered, "attest", "scan", bad, "--predicate-only", pred); code != 1 && code != 0 {
+		t.Errorf("attest: exit %d\n%s", code, out)
+	}
+	if b, err := os.ReadFile(pred); err != nil || !strings.Contains(string(b), `"passed": false`) || strings.Contains(string(b), "waived") { // #nosec G304 -- the test's own file
+		t.Errorf("the predicate of a lowered severity: %s (%v)", b, err)
 	}
 
 	// The same id from a live endpoint is a result about the model, and the
@@ -112,6 +130,16 @@ func TestOneProfileEveryStage(t *testing.T) {
 		{"allow", `detections: [{id: CG-SC-001, action: allow}, {id: CG-EXF-001, action: allow}]`, domain.ActionAllow, true, "rule allow"},
 		{"disabled", `detections: [{id: CG-SC-001, enabled: false}, {id: CG-EXF-001, enabled: false}]`, domain.ActionAllow, true, "rule disabled"},
 		{"a rule for another id", `detections: [{id: CG-SC-010, action: flag}, {id: CG-PI-001, action: flag}]`, domain.ActionBlock, false, ""},
+		// A severity only raises: written below the scanner's it changes
+		// nothing, and with a rule that takes the finding out it is said at the
+		// severity that counted.
+		{"severity lowered", `detections: [{id: CG-SC-001, severity: info}, {id: CG-EXF-001, severity: info}]`, domain.ActionBlock, false, ""},
+		{"severity raised", `detections: [{id: CG-SC-001, severity: critical}, {id: CG-EXF-001, severity: critical}]`, domain.ActionBlock, false, ""},
+		{"severity lowered and flag", `detections: [{id: CG-SC-001, action: flag, severity: info}, {id: CG-EXF-001, action: flag, severity: info}]`, domain.ActionFlag, true, "critical CG-SC-001"},
+		// Admitted detectors only (ADR-0079): every component here is
+		// admitted (the built-in detectors, the reference pickle scanner),
+		// so every stage answers as without it.
+		{"admitted detectors only", `defaultAction: block, detectors: {source: admitted}`, domain.ActionBlock, false, ""},
 		// The difference on purpose: the default action is for traffic.
 		{"default action flag", `defaultAction: flag`, domain.ActionFlag, false, ""},
 		{"default action flag, and a rule that writes no action", `defaultAction: flag, detections: [{id: CG-SC-001, threshold: "0.1"}, {id: CG-EXF-001, threshold: "0.1"}]`, domain.ActionFlag, false, ""},

@@ -12,7 +12,11 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/ayege/cigua/adapters/outbound/credentials/mtls"
+	"github.com/ayege/cigua/core/domain"
 )
+
+// KindScanner is the Kind of a batch Scanner plugin.
+const KindScanner = "Scanner"
 
 // PluginSpec mirrors the spec of the CiguaPlugin CRD so one file works
 // locally and in-cluster.
@@ -60,6 +64,20 @@ type PluginSpec struct {
 	// content the guard sends in one call). A timeout on larger content is
 	// the input's doing and never degrades the plugin.
 	MaxInputBytes int `json:"maxInputBytes,omitempty"`
+	// Reads are the files a Scanner reads. A scan lists the files of a known
+	// model format (catalog/model-formats.yaml) that no scanner reads
+	// (CG-SC-011); a scanner that states nothing reads none, except the
+	// reference pickle scanner, which ships its own (PickleReads).
+	Reads []domain.ReadClaim `json:"reads,omitempty"`
+	// BringYourOwn records why the operator runs a plugin Cigua does not
+	// admit (ADR-0079): not a reference plugin of the plugin index, or a
+	// +byo build. It turns the protection review's CG-POS-030 finding into
+	// information; it does not lift a profile's spec.detectors.source:
+	// admitted.
+	BringYourOwn string `json:"bringYourOwn,omitempty"`
+	// NotAdmitted is why the plugin index does not admit the plugin, set by
+	// MarkAdmission; "" when it does.
+	NotAdmitted string `json:"-"`
 }
 
 // Config is a plugins file (cigua-plugins.yaml).
@@ -123,6 +141,12 @@ func ParseConfig(path string, b []byte) (Config, error) {
 		}
 		if p.MaxInputBytes < 0 || p.MaxInputBytes != 0 && p.Kind != "Detector" {
 			return c, fmt.Errorf("%s: plugin %s: maxInputBytes applies to Detector plugins and cannot be negative", path, p.Name)
+		}
+		if len(p.Reads) > 0 && p.Kind != KindScanner {
+			return c, fmt.Errorf("%s: plugin %s: reads applies to Scanner plugins only", path, p.Name)
+		}
+		if err := domain.ValidateClaims(p.Reads); err != nil {
+			return c, fmt.Errorf("%s: plugin %s: %w", path, p.Name, err)
 		}
 		if p.Replaces == p.Name && p.Name != "" {
 			return c, fmt.Errorf("%s: plugin %s cannot replace itself", path, p.Name)

@@ -105,6 +105,7 @@ const (
 	tblQuarantines = "quarantines"
 	keyRisk        = "risk"
 	keyState       = "state"
+	keyResult      = "result"
 )
 
 // Values of the state filters.
@@ -133,6 +134,7 @@ func FilterRoutes(v RoutesView, q url.Values) RoutesView {
 	v.Filters = newFilterBar("/routes", "routes", "route, HTTPRoute, profile, risk", q,
 		FilterSelect{Key: "protocol", Label: "Protocol", Options: options(q, "protocol", string(domain.ProtocolLLMChat), string(domain.ProtocolMCP), string(domain.ProtocolA2A))},
 		FilterSelect{Key: keyRisk, Label: "Risks", Options: options(q, keyRisk, riskWith, riskNone)})
+	v.Filters.Noun, v.Filters.NounOne = "routes", "route"
 	v.Filters.Total = len(v.Routes)
 	var out []Route
 	for _, r := range v.Routes {
@@ -176,6 +178,7 @@ func FilterPlugins(v PluginsView, q url.Values) PluginsView {
 	v.Filters = newFilterBar("/plugins", "plugins", "name, image, detection id", q,
 		FilterSelect{Key: "kind", Label: "Kind", Options: options(q, "kind", kinds...)},
 		FilterSelect{Key: keyState, Label: "State", Options: options(q, keyState, stateReady, stateNotReady, stateUnverif, stateNotPinned)})
+	v.Filters.Noun, v.Filters.NounOne = "plugins", "plugin"
 	v.Filters.Total = len(v.Plugins)
 	var out []PluginRow
 	for _, r := range v.Plugins {
@@ -207,6 +210,7 @@ func FilterAgents(v AgentsView, q url.Values) AgentsView {
 	v.Filters = newFilterBar("/agents", "agent policies", "policy, agent id, profile, tool, risk", q,
 		FilterSelect{Key: keyDefault, Label: "Default action", Options: options(q, keyDefault, defs...)},
 		FilterSelect{Key: keyRisk, Label: "Risks", Options: options(q, keyRisk, riskWith, riskNone)})
+	v.Filters.Noun, v.Filters.NounOne = "agent policies", "agent policy"
 	v.Filters.Total = len(v.Policies)
 	var out []*v1alpha1.AgentPolicy
 	for _, p := range v.Policies {
@@ -255,6 +259,7 @@ func gateOf(c CampaignDetail) string {
 func FilterCampaigns(cs []CampaignDetail, q url.Values) CampaignsView {
 	v := CampaignsView{Filters: newFilterBar("/redteam", "campaigns", "name, target, suite", q,
 		FilterSelect{Key: "gate", Label: "Gate", Options: options(q, "gate", gatePassed, gateFailed, gateNotRun)})}
+	v.Filters.Noun, v.Filters.NounOne = "campaigns", "campaign"
 	v.Filters.Total = len(cs)
 	for _, c := range cs {
 		s := c.Campaign.Spec
@@ -276,12 +281,22 @@ type QuarantinesView struct {
 	GError                  string
 	Filters                 FilterBar
 	QuarantineTotal, GrantN int
+	// Hold is the cold-start hold when a guard lists it (every agent is
+	// blocked until it has read the quarantine store); it is kept whatever
+	// the filter says.
+	Hold *domain.Quarantine
 }
 
 // FilterQuarantines filters both lists by ?q= (agent, reason, tools, who).
 func FilterQuarantines(v QuarantinesView, q url.Values) QuarantinesView {
 	v.Filters = newFilterBar("/quarantines", "quarantines and grants", "agent, reason, tool, who", q)
 	v.QuarantineTotal, v.GrantN = len(v.Quarantines), len(v.Grants)
+	for i := range v.Quarantines {
+		if v.Quarantines[i].HoldsAll() {
+			v.Hold = &v.Quarantines[i]
+		}
+	}
+	v.Filters.Noun, v.Filters.NounOne = "quarantines and grants", "quarantine or grant"
 	v.Filters.Total = len(v.Quarantines) + len(v.Grants)
 	needle := q.Get("q")
 	qs := v.Quarantines[:0:0]
@@ -420,6 +435,7 @@ func FilterSupply(v SupplyView, q url.Values) SupplyView {
 	}
 	v.Filters = newFilterBar("/supply-chain", "supply chain", "name, digest, image, rule", q,
 		FilterSelect{Key: keyTrust, Label: "Trust state", Options: options(q, keyTrust, states...)})
+	v.Filters.Noun, v.Filters.NounOne = "items", "item"
 	v.Filters.Total = len(v.Trust) + len(v.Artifacts) + len(v.Malicious) + len(v.Policies) + len(v.AdmissionRows)
 	needle := q.Get("q")
 	trust := v.Trust[:0:0]

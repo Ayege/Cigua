@@ -24,20 +24,35 @@ func explainCoverage(d DetectorDetail, t domain.QualityTarget, snap Snapshot) []
 	var why []string
 	switch r.Status {
 	case StatusDeterministic:
-		return []string{"Decided by a rule, not a guess: an AgentPolicy authorizes every tool call, so no detector score is needed."}
+		return []string{"Enforced by a rule (" + r.Detector + "), not a model's guess, so it needs no detector score."}
 	case StatusMeets:
 		why = append(why, fmt.Sprintf("Meets its target with %s on %s: F1 %s, recall %s, false-positive rate %s.",
 			r.Detector, r.Suite, pct(r.F1), pct(r.Recall), pct(r.FPR)))
 	case StatusBelow:
+		for _, s := range d.Scores {
+			if s.NoPositives && s.Detector == r.Detector && s.Suite == r.Suite {
+				return unmeasured(d, snap) // the suite has no attack sample: recall 0 is no measurement
+			}
+		}
 		got := misses(t, domain.DetectionScore{F1: r.F1, Recall: r.Recall, FPR: r.FPR})
+		if len(got) == 0 { // the numbers meet it: another version's scorecard, or a direction nothing handles
+			why = append(why, fmt.Sprintf("Below its target with %s on %s: %s.", r.Detector, r.Suite, r.Reason))
+			break
+		}
 		why = append(why, fmt.Sprintf("Below its target with its best scorecard, %s on %s: %s.", r.Detector, r.Suite, strings.Join(got, "; ")))
 		for _, s := range d.Scores {
 			if s.Meets {
-				why = append(why, fmt.Sprintf("%s on %s meets the target; the status uses the scorecard with the highest F1.", s.Detector, s.Suite))
+				why = append(why, fmt.Sprintf("%s on %s meets the target, but the status uses the scorecard of the version that runs, as cigua coverage does.", s.Detector, s.Suite))
 				break
 			}
 		}
 	default:
+		switch { // the scorecards below may be of detectors that do not run
+		case r.Reason != "" && !strings.HasPrefix(r.Reason, "no Bench scorecard"):
+			why = append(why, "Not measured for what runs: "+r.Reason+".")
+		case len(d.Scores) > 0:
+			why = append(why, "Not measured for what runs: no scorecard of a detector that runs scores this id.")
+		}
 		why = append(why, unmeasured(d, snap)...)
 	}
 	if r.Status == StatusMeets || r.Status == StatusBelow {
@@ -57,10 +72,10 @@ func unmeasured(d DetectorDetail, snap Snapshot) []string {
 	}
 	id := string(d.Entry.ID)
 	if len(empty) > 0 {
-		why = append(why, fmt.Sprintf("Scored by %s, but no suite has an attack sample labeled %s, so recall and F1 are undefined. Add labeled samples to a suite and run `cigua bench run`.",
+		why = append(why, fmt.Sprintf("Scored by %s, but no suite has an attack sample labeled %s, so recall and F1 are undefined. Add labeled attack samples to a suite, then run cigua bench run.",
 			strings.Join(empty, ", "), id))
-	} else {
-		why = append(why, "No Bench scorecard scores this id, so it is not counted as covered until one does (`cigua bench run`).")
+	} else if len(d.Scores) == 0 {
+		why = append(why, "No Bench scorecard scores this detection, so it does not count as covered until one does. Run cigua bench run to measure it.")
 	}
 	var plugins []string
 	for _, p := range snap.Plugins {
@@ -91,7 +106,7 @@ func internalOnly(scores []ScoreRow) []string {
 	if len(internal) == 0 {
 		return nil
 	}
-	return []string{"Measured only on suites Cigua wrote itself (" + strings.Join(internal, ", ") + "); no external suite measures this id yet."}
+	return []string{"Measured only on suites Cigua wrote itself (" + strings.Join(internal, ", ") + "); no external suite measures this detection yet."}
 }
 
 // ShadowRow is a shadow plugin (ADR-0035): the live detector it is a

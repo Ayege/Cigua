@@ -59,6 +59,10 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 | `CG-SC-008` | MCP tool poisoning (instructions hidden in tool metadata) | critical | any | 2002 Vulnerability Finding | `LLM01:2025` | `LLM01:2026` | `ASI04` | `AML.T0110.000` |
 | `CG-SC-009` | Model file imports (inventory for custom rules) | info | any | 2002 Vulnerability Finding |  |  |  |  |
 | `CG-SC-010` | Unpinned or unverified dependency in agent tooling | medium | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` | `AML.T0109` |
+| `CG-SC-011` | Model file that no scanner read (format without a reader) | low | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` |  |
+| `CG-SC-012` | Skill rated malicious by an LLM judge | high | any | 2002 Vulnerability Finding | `LLM01:2025` | `LLM01:2026` | `ASI04` | `AML.T0110` |
+| `CG-SC-013` | Skill rated suspicious by an LLM judge | medium | any | 2002 Vulnerability Finding | `LLM01:2025` | `LLM01:2026` | `ASI04` | `AML.T0110` |
+| `CG-SC-014` | Skill that the LLM judge did not rate in full | low | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` |  |
 
 ## posture
 
@@ -90,6 +94,7 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 | `CG-POS-027` | Policy directory runs without a verified signature (--allow-unsigned-policy) | high | any | 2003 Compliance Finding |  |  |  |  |
 | `CG-POS-028` | AgentPolicy, route or profile setting weakens protection | medium | any | 2003 Compliance Finding |  |  |  |  |
 | `CG-POS-029` | Hub model with risky provenance (pickle files, not gated, author not trusted) | medium | any | 2003 Compliance Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` | `AML.T0010` |
+| `CG-POS-030` | Detector plugin is bring your own (not a reference plugin of the plugin index, or a +byo build): not shipped, signed or scored by Cigua | low | any | 2003 Compliance Finding | `LLM03:2025` | `LLM04:2026` |  |  |
 
 ## grounding
 

@@ -1,0 +1,132 @@
+# The comparison scanners added to round 4 (ROUND-4.md, "Scanners"): fickling and ModelAudit, in a uv virtual environment of their own
+# (Python 3.12.13), made on 2026-12-22 with
+#   uv venv --python 3.12 venv2
+#   uv pip install fickling "modelaudit[h5,onnx,tflite,joblib]==0.3.3" tensorflow==2.20.0
+# Neither is given torch (ModelAudit's weight_distribution scanner calls torch.load on .pt/.pth/.h5/.keras/.pb files when torch
+# is there; without it that scanner does not run) or xgboost (its scanner calls Booster.load_model in a subprocess), so neither
+# can load a file it reads. tensorflow is the version of the first round's tools.txt.
+# PyPI's SHA-256 of the two tools' files, as listed on 2026-12-22:
+#   fickling 0.1.13   fickling-0.1.13-py3-none-any.whl   3aad9f8ccf52442fa61ffaee88f51782e41a42367a161272a70be9879d50463d
+#                     fickling-0.1.13.tar.gz             9a6412409227acd0d8c9825b0bc3b0fcf6a5ccae564e527ff7f8e5fc9e92b533
+#   modelaudit 0.3.3  modelaudit-0.3.3-py3-none-any.whl  2b69f141aa91f5fa00ebe2e18c340ec7ae16287e54ea44120808acc952769ab8
+#                     modelaudit-0.3.3.tar.gz            1a32dc1894301a08d6351c64cc7e27d2a35e545d06231a5da5eaa77c5cf564eb
+#   modelaudit-picklescan 0.2.1 (ModelAudit's own native pickle reader, a dependency)
+#                     modelaudit_picklescan-0.2.1-cp310-abi3-macosx_11_0_arm64.whl  876c7b78a570c10cc0733f66428838a2548677722e8734bd31934956cb548bb8
+# Commands (score.py adds the sandbox that denies the network, `env PROMPTFOO_DISABLE_TELEMETRY=1 NO_ANALYTICS=1`, and the file):
+#   fickling --check-safety FILE
+#   modelaudit scan --no-cache --no-triage -f json FILE
+# The packages, as `uv pip freeze`:
+absl-py==2.5.1
+aiobotocore==3.10.0
+aiohappyeyeballs==2.7.1
+aiohttp==3.14.5
+aioitertools==0.13.0
+aiosignal==1.4.0
+annotated-types==0.8.0
+anyio==4.16.0
+astunparse==1.6.3
+attrs==26.1.0
+boolean-py==5.0
+botocore==1.43.117
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+click==8.5.1
+cloudpickle==3.1.3
+cryptography==51.0.1
+cyclonedx-python-lib==11.14.0
+decorator==5.3.2
+defusedxml==0.7.1
+distro==1.9.0
+fickling==0.1.13
+filelock==4.7.0
+flatbuffers==26.12.11
+frozenlist==1.8.0
+fsspec==2026.9.0
+gast==0.7.0
+gcsfs==2026.12.0
+google-api-core==2.46.2
+google-auth==2.63.7
+google-auth-oauthlib==1.6.0
+google-cloud-core==2.9.2
+google-cloud-storage==3.18.2
+google-cloud-storage-control==1.17.0
+google-crc32c==1.9.1
+google-pasta==0.2.0
+google-resumable-media==2.11.1
+googleapis-common-protos==1.76.0
+grpc-google-iam-v1==0.14.6
+grpcio==1.86.1
+grpcio-status==1.86.1
+h11==0.16.0
+h5py==3.16.0
+hf-xet==1.8.2
+httpcore2==2.18.1
+httpx2==2.18.1
+huggingface-hub==2.8.0
+idna==3.22
+jmespath==1.1.0
+joblib==1.6.0
+keras==3.16.0
+libclang==18.1.1
+license-expression==30.4.4
+markdown==3.11.4
+markdown-it-py==4.4.0
+markupsafe==3.0.4
+mdurl==0.1.2
+ml-dtypes==0.7.0
+modelaudit==0.3.3
+modelaudit-picklescan==0.2.1
+msgpack==1.2.4
+multidict==7.3.0
+namex==0.1.0
+narwhals==2.31.0
+numpy==2.5.5
+oauthlib==4.0.1
+onnx==1.24.0
+opentelemetry-api==1.46.2
+opt-einsum==3.4.0
+optree==0.20.0
+packageurl-python==0.17.6
+packaging==26.4
+pillow==13.0.0
+platformdirs==4.16.0
+posthog==8.20.1
+propcache==0.5.4
+proto-plus==1.29.0
+protobuf==7.37.1
+py-serializable==2.2.0
+pyasn1==0.6.5
+pyasn1-modules==0.4.2
+pycparser==3.12
+pydantic==2.14.4
+pydantic-core==2.50.5
+pygments==2.21.1
+python-dateutil==2.9.0.post0
+python-dotenv==1.2.4
+pyyaml==6.0.5
+requests==2.34.2
+requests-oauthlib==2.0.0
+rich==15.0.0
+s3fs==2026.9.0
+scikit-learn==1.10.0
+scipy==1.18.1
+setuptools==84.2.1
+six==1.17.0
+sortedcontainers==2.4.0
+tensorboard==2.20.0
+tensorboard-data-server==0.7.2
+tensorflow==2.20.0
+termcolor==3.4.0
+tflite==2.18.0
+threadpoolctl==3.8.0
+tqdm==4.70.2
+truststore==0.10.5
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+urllib3==2.8.1
+werkzeug==3.1.9
+wheel==0.48.0
+wrapt==2.5.2
+yarl==1.25.1
+yaspin==3.5.1

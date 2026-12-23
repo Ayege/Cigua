@@ -115,6 +115,13 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 			return out, fmt.Errorf("detection %s: detector: auto counts one detector, so minDetectors must be 1", r.ID)
 		}
 		rule.Detector = r.Detector
+		if r.Severity != "" {
+			sev, err := domain.ParseSeverity(r.Severity)
+			if err != nil || sev == domain.SeverityUnknown || r.Severity != strings.ToLower(r.Severity) {
+				return out, fmt.Errorf("detection %s: severity %q must be info, low, medium, high or critical", r.ID, r.Severity)
+			}
+			rule.Severity = sev
+		}
 		out.Detections[domain.DetectionID(r.ID)] = rule
 	}
 	// Keys and values as the CRD rules spell them, so a file refused by the
@@ -182,6 +189,13 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 			return out, err
 		}
 		out.Session = sp
+	}
+	if ds := s.Detectors; ds != nil {
+		src, ok := domain.ParseDetectorSource(ds.Source)
+		if !ok {
+			return out, fmt.Errorf("detectors.source: %q is not any or admitted", ds.Source)
+		}
+		out.DetectorSource = src
 	}
 	return out, nil
 }

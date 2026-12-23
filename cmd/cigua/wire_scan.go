@@ -17,7 +17,9 @@ import (
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	"github.com/ayege/cigua/adapters/outbound/registries"
 	"github.com/ayege/cigua/adapters/outbound/sys"
+	"github.com/ayege/cigua/adapters/outbound/unreadfiles"
 	"github.com/ayege/cigua/adapters/present/sarif"
+	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -37,6 +39,7 @@ type scanFlags struct {
 	profile, plugins, format, output, kind string
 	policy                                 policyFlags
 	accept                                 acceptFlags
+	judge                                  judgeFlags
 	noFail                                 bool
 }
 
@@ -101,7 +104,8 @@ func scanEngineFor(env *cli.Env, cfg pluginrt.Config, policy policyFlags) (*app.
 	if err != nil {
 		return nil, err
 	}
-	return &app.ScanArtifact{Scanners: scanners, Policy: pol, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{}}, nil
+	return &app.ScanArtifact{Scanners: scanners, Policy: pol, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{},
+		Unread: unreadfiles.Finder{}, Formats: catalog.ModelFormats()}, nil
 }
 
 // scanned is the result of scanning one or more paths.
@@ -121,6 +125,8 @@ type scanned struct {
 	expired, unused []string
 	// scannerFailed is set when a scanner failed on any path.
 	scannerFailed bool
+	// judged is what the LLM pass did on each skill, when it is on.
+	judged []judgedSkill
 }
 
 // writeWaived says which findings at or above failOn did not fail the gate,
@@ -203,6 +209,9 @@ func scanFetched(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, pa
 		res.marks = append(res.marks, rep.Marks...)
 		res.annotate(uc, rep)
 		res.expired = append(res.expired, rep.Expired...)
+		for _, j := range rep.Judged {
+			res.judged = append(res.judged, judgedSkill{path: path, SkillJudgment: j})
+		}
 		for _, u := range rep.Unused {
 			unused[u]++
 		}
@@ -261,6 +270,7 @@ func runScan(ctx context.Context, env *cli.Env, args []string) int {
 	fs.StringVar(&sf.format, "format", "table", "output `FORMAT`: "+strings.Join(cli.FindingFormats, "|"))
 	fs.StringVar(&sf.output, "o", "", "write findings to `FILE` instead of stdout")
 	fs.BoolVar(&sf.noFail, "no-fail", false, "always exit 0 (report only)")
+	sf.judge.register(fs)
 	paths, err := cli.Parse(fs, args)
 	if err != nil {
 		return 2
@@ -279,6 +289,13 @@ func runScan(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	profile := g.profile
+	// The judge is attached after the gate is ready: --new-since scans the
+	// base revision with the engine as prepared, and that scan is not sent.
+	judge, err := sf.judge.start(env, fs, g.uc)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
 	res, err := scanAll(ctx, g.uc, profile, paths, sf.kind)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
@@ -290,6 +307,11 @@ func runScan(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	g.writeNotes(env.Err)
 	res.writeWaived(env.Err)
+	judge.summary(env.Err, res.judged)
+	if err := judge.writeReport(res.judged); err != nil {
+		fmt.Fprintln(env.Err, "judge report:", err)
+		return 2
+	}
 	if !res.passed {
 		fmt.Fprintf(env.Err, "\nGate FAILED (profile %s, fail on %s):\n", profile.Name, profile.FailOn)
 		for _, r := range res.reasons {
@@ -312,6 +334,7 @@ func runCI(ctx context.Context, env *cli.Env, args []string) int {
 	var cov coverageOpts
 	cov.registerShared(fs)
 	fs.StringVar(&cov.require, "require-coverage", "", "fail when an id at or above this `SEVERITY` has no detector or control (ADR-0018)")
+	sf.judge.register(fs)
 	paths, err := cli.Parse(fs, args)
 	if err != nil {
 		return 2
@@ -325,6 +348,11 @@ func runCI(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	profile := g.profile
+	judge, err := sf.judge.start(env, fs, g.uc)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
 	res, err := scanAll(ctx, g.uc, profile, paths)
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
@@ -349,6 +377,11 @@ func runCI(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	g.writeNotes(env.Out)
 	res.writeWaived(env.Out)
+	judge.summary(env.Out, res.judged)
+	if err := judge.writeReport(res.judged); err != nil {
+		fmt.Fprintln(env.Err, "judge report:", err)
+		return 2
+	}
 	writeStepSummary(env, profile, g.notes, res)
 	if cov.require != "" {
 		cov.plugins, cov.profile = sf.plugins, sf.profile

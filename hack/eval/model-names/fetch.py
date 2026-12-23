@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Fetches the fresh set of PROTOCOL.md: two repositories each in Python, TypeScript and Go (stdlib and curl only).
 
-    python3 -I fetch.py OUT     # OUT/repos/OWNER_NAME, and OUT/repositories.tsv with every repository looked at
+    python3 -I fetch.py OUT                  # OUT/repos/OWNER_NAME, and OUT/repositories.tsv with every repository looked at
+    python3 -I fetch.py OUT --from PICK.tsv  # the repositories PICK.tsv answers "taken", at its commits
 
 A repository is a directory of text files that are only read: nothing in it is
 run, and links in the archive are left out.
@@ -46,7 +47,28 @@ def unpack(archive: str, out: str) -> int:
     return size
 
 
+def fetch_picked(out: str, pick: str) -> int:
+    """Fetches each taken row of pick at its commit, and fails when its file count differs from the pick's."""
+    os.makedirs(os.path.join(out, "repos"))
+    with open(pick, encoding="utf-8") as f:
+        rows = [line.rstrip("\n").split("\t") for line in f][1:]
+    for lang, name, _, _, commit, count, answer in rows:
+        if answer != "taken":
+            continue
+        tmp, to = os.path.join(out, "archive.tar.gz"), os.path.join(out, "repos", name.replace("/", "_"))
+        curl(f"https://codeload.github.com/{name}/tar.gz/{commit}", "-o", tmp)
+        with tarfile.open(tmp, "r:gz") as tar:
+            files = sum(m.isfile() and m.name.lower().endswith(ENDINGS[lang]) for m in tar)
+        if files != int(count):
+            raise ValueError(f"{name}: {files} {lang} files in the archive, {count} in the pick")
+        unpack(tmp, to)
+        os.remove(tmp)
+    return 0
+
+
 def main() -> int:
+    if len(sys.argv) == 4 and sys.argv[2] == "--from":
+        return fetch_picked(sys.argv[1], sys.argv[3])
     if len(sys.argv) != 2:
         print(__doc__, file=sys.stderr)
         return 2

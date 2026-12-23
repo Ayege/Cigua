@@ -73,6 +73,11 @@ type GuardOptions struct {
 	// $CIGUA_SCORECARDS, bench/scorecards, /usr/share/cigua/scorecards
 	// that exists (ScorecardDir).
 	ScorecardDir string
+	// PluginIndex is the plugin index that says which plugins Cigua admits
+	// (ADR-0079): the others are labelled bring your own, and a profile
+	// with spec.detectors.source: admitted sends them no traffic. Empty:
+	// PluginIndexPath's lookup; none found: no plugin counts as admitted.
+	PluginIndex string
 	// NoBuiltinDetectors disables the built-in rules (CG-EXF-001,
 	// CG-CODE-001..004, CG-AG-006, CG-SPL-001).
 	NoBuiltinDetectors bool
@@ -546,6 +551,11 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	if err != nil {
 		return nil, err
 	}
+	index, err := readIndex(PluginIndexPath(o.PluginIndex))
+	if err != nil {
+		return nil, err
+	}
+	pluginrt.MarkAdmission(&cfg, index)
 	dets, err := pluginrt.NewGRPCDetectors(ctx, cfg.OfKind("Detector"))
 	if err != nil {
 		return nil, err
@@ -579,21 +589,23 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	// `detector: auto` is resolved against the detectors that run and the
 	// scorecards of the snapshot in force (Guard.selection), and
 	// verdicts carry the measured quality from the same scorecards.
-	versionOf := func(name string) string {
+	refOf := func(name string) ports.DetectorRef {
 		for _, r := range runner.Detectors() {
 			if r.Name == name {
-				return r.Version
+				return r
 			}
 		}
-		return ""
+		return ports.DetectorRef{}
 	}
+	versionOf := func(name string) string { return refOf(name).Version }
+	notAdmitted := func(name string) string { return refOf(name).NotAdmitted }
 	var current func() *snapshot
 	inspect.Quality = func(detector string, id domain.DetectionID) (domain.DetectorQuality, bool) {
 		cards := current().cards
 		if len(cards) == 0 {
 			return domain.DetectorQuality{}, false
 		}
-		return (&app.QualityIndex{Catalog: cat, Scorecards: cards, Targets: targets, Versions: versionOf}).Quality(detector, id)
+		return (&app.QualityIndex{Catalog: cat, Scorecards: cards, Targets: targets, Versions: versionOf, NotAdmitted: notAdmitted}).Quality(detector, id)
 	}
 	pubs, err := publishers(o, cat)
 	if err != nil {

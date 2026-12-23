@@ -1,13 +1,14 @@
-{{define "lead"}}<p class="lead">The kill switch and runtime task grants that every guard enforces (ADR-0027). This page is read-only: change them with the commands shown, which are audited.</p>{{end}}
+{{define "lead"}}<p class="lead">Which agents has the kill switch stopped, and which hold a short-lived grant to call a tool? Every guard enforces both. This page is read-only: change them with the commands shown, which are audited.</p>{{end}}
 {{define "content"}}{{$b := .Body}}
 {{if $b.Filters.Total}}{{template "filterbar" $b.Filters}}{{end}}
 <div class="card">
   <h2>Quarantined agents <span class="count">{{len $b.Quarantines}}</span></h2>
   {{if not $b.QConfigured}}<p class="empty">Quarantines need the guard's Scan API (<code>--scan-api</code> with an approver key) or cluster mode (AgentQuarantine resources).</p>
   {{else}}{{if $b.QError}}<div class="warn" role="alert">Quarantines: {{$b.QError}}</div>{{end}}
+  {{with $b.Hold}}<div class="warn" role="alert"><strong>Every agent is held.</strong> A guard has not read the quarantine store yet, so it blocks all agent traffic until it can{{if not .Since.IsZero}} (since {{template "ago" .Since}}){{end}}. The hold ends by itself; if it does not, check the store the guard is configured with.<div class="small muted">{{.Reason}}</div></div>{{end}}
   {{if $b.Quarantines}}<div class="tw" {{template "tw" "Quarantined agents"}}><table><caption class="sr">Quarantined agents</caption>
   <thead><tr><th scope="col">Agent</th><th scope="col">Reason</th><th scope="col">By</th><th scope="col">Since</th><th scope="col">Until</th><th scope="col">Source</th></tr></thead><tbody>
-  {{range $b.Quarantines}}<tr><td><a href="/activity?agent={{.Agent}}"><code>{{.Agent}}</code></a></td><td>{{.Reason}}</td><td>{{.By}}</td>
+  {{range $b.Quarantines}}<tr><td>{{if .HoldsAll}}<strong>Every agent</strong> <span class="bad">held</span>{{else}}<a href="/activity?agent={{.Agent}}"><code>{{.Agent}}</code></a>{{end}}</td><td>{{.Reason}}</td><td>{{.By}}</td>
   <td class="small nowrap">{{if not .Since.IsZero}}{{template "ago" .Since}}{{end}}</td><td class="small nowrap">{{if .Until.IsZero}}until lifted{{else}}{{template "until" .Until}}{{end}}</td><td class="muted">{{.Source}}</td></tr>{{end}}
   </tbody></table></div>{{template "export" (list $.Query "quarantines" "quarantines")}}{{else if not $b.QError}}<p class="empty">{{if $b.QuarantineTotal}}No quarantine matches these filters.{{else}}No agent is quarantined.{{end}}</p>{{end}}{{end}}
   <p class="muted small foot">Quarantine: <code class="cmd">cigua agent quarantine --api URL --agent ID --reason TEXT</code><br>Lift: <code class="cmd">cigua agent release --api URL --agent ID</code>, or <code class="cmd">kubectl delete agentquarantine NAME</code> for one created as a resource.</p>

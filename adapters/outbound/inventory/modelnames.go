@@ -191,6 +191,86 @@ func isModelKey(name string) bool {
 	return model
 }
 
+// modelPathWords and pathWords are the words of a name that says where a model
+// is: model_path, MODEL_DIR, checkpointPath, lora_path, tokenizer_name_or_path;
+// "models" is left out, for a models_path is the address of a list of them.
+// notPath are the words that make the path one of something else a model has:
+// model_output_path, model_cache_dir.
+var (
+	modelPathWords = set("model checkpoint ckpt pretrained weights llm lora adapter peft vae tokenizer encoder")
+	pathWords      = set("path dir directory")
+	notPath        = set(`
+		output out save saved log logs cache tmp temp data dataset datasets train training test eval input config cfg conf image images img video audio export
+		results result dest dst store vocab`)
+)
+
+// isModelPath reports a name that says its value is where a model is, which
+// for research code is as often a Hub address as a directory: model_path,
+// CHECKPOINT_DIR, --model-path.
+func isModelPath(name string) bool {
+	model, path := false, false
+	for _, w := range words(name) {
+		switch {
+		case credential[w] || notPath[w] || notModel[w] && !pathWords[w]:
+			return false
+		case pathWords[w]:
+			path = true
+		case modelPathWords[w]:
+			model = true
+		}
+	}
+	return model && path
+}
+
+// holdsModel reports a name whose value is a model, or where one is.
+func holdsModel(name string) bool { return isModelKey(name) || isModelPath(name) }
+
+// hubPart is one part of a Hub address: an organisation or a repository.
+var hubPart = regexp.MustCompile(`^[A-Za-z0-9][\w.-]{0,95}$`)
+
+// localDirs are first parts of a path that are folders of a project or of a
+// machine and no organisation: data/train, models/base, checkpoints/tiny,
+// pretrained_models/bert, mnt/models.
+var localDirs = set(`
+	data dataset datasets model models checkpoint checkpoints ckpt ckpts weights weight pretrained saved saved_models output outputs out results result log logs runs
+	exp exps experiments work_dirs workspace cache tmp temp src lib assets resources config configs input inputs train test eval tools scripts examples example demo demos docs
+	path paths api rest static public
+	pretrained_models pretrained_weights trained_models model_zoo artifacts save saves storage download downloads local hub lora loras adapters
+	out_dir output_dir ckpt_dir model_dir nltk_data app backend server home mnt opt usr var`)
+
+// localNames are last parts of a path that name a folder or a run's file and
+// no repository: app/models, run1/best, server/checkpoints.
+var localNames = set("model models weights checkpoints checkpoint ckpt ckpts pretrained output outputs best last latest final")
+
+// pathModel is the model that v, the value of a path, names by its address on
+// the Hub, "org/name", or "": a value with a Hub address's shape that is no
+// local path.
+func pathModel(v string) string {
+	v = named(v)
+	org, name, ok := strings.Cut(v, "/")
+	if !ok || !hubPart.MatchString(org) || !hubPart.MatchString(name) || localDirs[strings.ToLower(org)] || localNames[strings.ToLower(name)] || versionOnly.MatchString(org) {
+		return ""
+	}
+	return v
+}
+
+// keyValues reads what follows a key that holds a model, or where one is: for
+// a path only a Hub address counts, never a bare name, a setting or a local
+// path.
+func keyValues(key, s string) []namedModel {
+	vs := valueModels(s)
+	if isModelKey(key) {
+		return vs
+	}
+	var out []namedModel
+	for _, m := range vs {
+		if !m.setting && pathModel(m.name) != "" {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 // notSetting are the words, beside notModel, that make a setting with MODEL
 // in its name one about a model: its cache, its options.
 var notSetting = set("import mapping settings limit enabled cache component computation")
@@ -246,9 +326,11 @@ var loaders = set(`
 // ---- code ----
 
 type token struct {
-	text string
-	line int
-	kind byte // 'n' a name, 's' a string, 'o' anything else
+	text  string
+	line  int
+	kind  byte // 'n' a name, 's' a string, 'o' anything else
+	col   int  // where it starts in its line
+	first bool // the first of its line
 }
 
 type comments struct{ line, open, close string }
@@ -314,11 +396,24 @@ func tokenize(b []byte, c comments) []token {
 	// before it stand behind a backslash, and nobody closes them either.
 	unclosed := map[byte]int{}
 	at := func(i int, s string) bool { return s != "" && bytes.HasPrefix(b[i:], []byte(s)) }
+	lineStart := 0
+	// skip counts the lines of b[from:to].
+	skip := func(from, to int) {
+		line += bytes.Count(b[from:to], []byte("\n"))
+		if n := bytes.LastIndexByte(b[from:to], '\n'); n >= 0 {
+			lineStart = from + n + 1
+		}
+	}
+	// add makes the token that starts at b[at].
+	add := func(text string, kind byte, at int) {
+		out = append(out, token{text, line, kind, at - lineStart, len(out) == 0 || out[len(out)-1].line != line})
+	}
 	for i := 0; i < len(b); {
 		switch ch := b[i]; {
 		case ch == '\n':
 			line++
 			i++
+			lineStart = i
 		case ch <= ' ':
 			i++
 		case at(i, c.line):
@@ -330,7 +425,7 @@ func tokenize(b []byte, c comments) []token {
 			if n < 0 {
 				return out
 			}
-			line += bytes.Count(b[i:i+n], []byte("\n"))
+			skip(i, i+n)
 			i += n + len(c.close)
 		case at(i, `"""`) || at(i, "'''"):
 			n := bytes.Index(b[i+3:], b[i:i+3])
@@ -338,8 +433,8 @@ func tokenize(b []byte, c comments) []token {
 				return out
 			}
 			// A text of several lines: documentation, or a prompt.
-			out = append(out, token{kind: 's', line: line})
-			line += bytes.Count(b[i:i+3+n], []byte("\n"))
+			add("", 's', i)
+			skip(i, i+3+n)
 			i += n + 6
 		case ch == '"' || ch == '\'' || ch == '`':
 			if i < unclosed[ch] {
@@ -352,15 +447,15 @@ func tokenize(b []byte, c comments) []token {
 				i++
 				continue
 			}
-			out = append(out, token{s, line, 's'})
-			line += bytes.Count(b[i:end], []byte("\n"))
+			add(s, 's', i)
+			skip(i, end)
 			i = end
 		case isName(ch):
 			start := i
 			for i < len(b) && isName(b[i]) {
 				i++
 			}
-			out = append(out, token{string(b[start:i]), line, 'n'})
+			add(string(b[start:i]), 'n', start)
 		default:
 			op := string(ch)
 			for _, o := range operators {
@@ -369,7 +464,7 @@ func tokenize(b []byte, c comments) []token {
 					break
 				}
 			}
-			out = append(out, token{op, line, 'o'})
+			add(op, 'o', i)
 			i += len(op)
 		}
 	}
@@ -440,6 +535,8 @@ func codeModels(b []byte, c comments) []namedModel {
 		if compare || slices.ContainsFunc(names, isCredential) {
 			continue
 		}
+		// A model given to a function of datasets is still one.
+		data := sync.OnceValue(func() bool { return !slices.ContainsFunc(names, holdsModel) && src.forData(i, 0) })
 		hub := strings.Contains(t.text, "://")
 		family := sync.OnceValue(func() bool { return len(t.text) <= 200 && modelFamily.MatchString(t.text) })
 		if hub || slices.ContainsFunc(names, func(n string) bool {
@@ -450,7 +547,11 @@ func codeModels(b []byte, c comments) []namedModel {
 					m.line = t.line
 					out = append(out, m)
 				}
-			} else if v := named(t.text); v != "" && (!hub || v != t.text) {
+			} else if v := named(t.text); v != "" && (!hub || v != t.text) && !data() {
+				out = append(out, namedModel{name: v, line: t.line})
+			}
+		} else if slices.ContainsFunc(names, isModelPath) {
+			if v := pathModel(t.text); v != "" && !data() {
 				out = append(out, namedModel{name: v, line: t.line})
 			}
 		}
@@ -680,6 +781,9 @@ func (c code) settings(open, end int) (out []string) {
 // model = , const X: &str = , String model = .
 func assigned(toks []token, eq int) []string {
 	for p := eq - 1; p >= 0 && p > eq-12; p-- {
+		if toks[p].line != toks[eq].line { // the colon that ends the line before: if x:
+			break
+		}
 		if toks[p].text == ":" && toks[p].kind == 'o' && p > 0 {
 			if toks[p-1].text == "?" && p > 1 { // model?: string =
 				p--
@@ -716,26 +820,66 @@ type code struct {
 	toks    []token
 	in      []int
 	setting []bool
+	// loaders are the names a function that loads a dataset is also known by,
+	// and literals the strings that names are given: both read when first needed.
+	loaders  func() map[string]bool
+	literals func() map[string]string
+	defs     func() map[string]int
+	reads    *int         // how many tokens may still be read to follow a name
+	typed    map[int]bool // by bracket: it holds the type of a repository that is no model
+	takes    map[int]bool // by bracket: the function has a parameter about datasets
+	// closer is the bracket that closes each "(", or the "(" itself, and
+	// lineCol the column where the line of each token starts.
+	closer, lineCol []int
 }
 
 func newCode(toks []token) code {
-	c := code{toks, make([]int, len(toks)), make([]bool, len(toks))}
-	open := []int{-1}
+	c := code{toks: toks, in: make([]int, len(toks)), setting: make([]bool, len(toks)), typed: map[int]bool{}, takes: map[int]bool{},
+		closer: make([]int, len(toks)), lineCol: make([]int, len(toks))}
+	c.loaders = sync.OnceValue(func() map[string]bool { return datasetLoaders(toks) })
+	c.literals = sync.OnceValue(func() map[string]string { return stringsGiven(toks, c.in) })
+	budget := 20*len(toks) + 20000
+	c.reads = &budget
+	c.defs = sync.OnceValue(func() map[string]int { return functionsOf(toks) })
+	open, col := []int{-1}, 0
 	for i, t := range toks {
 		c.in[i] = open[len(open)-1]
-		c.setting[i] = t.kind == 's' && (strings.HasPrefix(t.text, "--") || environment.MatchString(t.text))
+		c.closer[i] = i
+		if t.first {
+			col = t.col
+		}
+		c.lineCol[i] = col
+		c.setting[i] = t.kind == 's' && (strings.HasPrefix(t.text, "--") || environment.MatchString(t.text) || goFlag(toks, i))
 		if t.kind == 'o' {
 			switch t.text {
 			case "(", "[", "{":
 				open = append(open, i)
 			case ")", "]", "}":
 				if len(open) > 1 {
+					if t.text == ")" && toks[open[len(open)-1]].text == "(" {
+						c.closer[open[len(open)-1]] = i
+					}
 					open = open[:len(open)-1]
 				}
 			}
 		}
 	}
 	return c
+}
+
+// goFlags are the functions of Go's flag packages that define a flag of text:
+// flag.String("model-path", "org/name", "..."), fs.StringVar(&p, "model", ...).
+var goFlags = set("String StringP StringVar StringVarP")
+
+// goFlag reports a string at i that is the name of a flag in such a call: the
+// first string given to it, after the pointer of a Var.
+func goFlag(toks []token, i int) bool {
+	p := i - 1
+	if p >= 0 && toks[p].text == "," { // StringVar(&cfg.Model, "model", ...)
+		for p--; p >= 0 && (toks[p].kind == 'n' || toks[p].text == "." || toks[p].text == "&"); p-- {
+		}
+	}
+	return p >= 2 && toks[p].text == "(" && goFlags[toks[p-1].text] && toks[p-2].text == "."
 }
 
 // around is the bracket around toks[p], or -1.
@@ -749,25 +893,289 @@ func (c code) around(p int) int {
 	return c.in[p]
 }
 
+// ---- what is a dataset ----
+
+// aboutData matches the name of something that is about datasets: load_dataset,
+// dataset_snapshot_download, prepare_dataset, MsDataset.
+var aboutData = regexp.MustCompile(`(?i)dataset`)
+
+// otherRepos are the types of a repository on the Hub that is no model.
+var otherRepos = set("dataset datasets space spaces")
+
+// maxScan is how many tokens are read to find what a bracket holds, and
+// maxFunction how many to find what a name given a string is given to, for
+// as many as maxFollow calls.
+const (
+	maxScan     = 800
+	maxFunction = 4000
+	maxFollow   = 3 // calls that a name is followed through
+)
+
+// datasetLoaders are the names that stand for a function about datasets
+// without having its name: "from datasets import load_dataset as fetch", and
+// "get = load_dataset".
+func datasetLoaders(toks []token) map[string]bool {
+	out := map[string]bool{}
+	for i, t := range toks {
+		if t.kind != 'n' || !aboutData.MatchString(t.text) {
+			continue
+		}
+		if i+2 < len(toks) && toks[i+1].text == "as" && toks[i+2].kind == 'n' {
+			out[toks[i+2].text] = true
+		}
+		if i >= 2 && toks[i-1].text == "=" && toks[i-2].kind == 'n' && (i+1 == len(toks) || toks[i+1].text != "(") {
+			out[toks[i-2].text] = true
+		}
+	}
+	return out
+}
+
+// stringsGiven are the names that are given a string, and only that one:
+// kind = "dataset". A keyword of a call, download(repo_type="dataset"), gives
+// its string to that call only, and a name given two strings holds neither.
+func stringsGiven(toks []token, in []int) map[string]string {
+	out, two := map[string]string{}, map[string]bool{}
+	for i := 2; i < len(toks); i++ {
+		if toks[i].kind != 's' || toks[i-1].text != "=" || toks[i-2].kind != 'n' {
+			continue
+		}
+		if b := in[i]; b > 0 && toks[b].text == "(" && toks[b-1].kind == 'n' && (b < 2 || !strings.Contains(" def func function ", " "+toks[b-2].text+" ")) {
+			continue
+		}
+		name := toks[i-2].text
+		if v, ok := out[name]; ok && v != toks[i].text {
+			two[name] = true
+		}
+		out[name] = toks[i].text
+	}
+	for name := range two {
+		delete(out, name)
+	}
+	return out
+}
+
+// forData reports a string at i that is given to something about datasets,
+// or to a repository that is no model: snapshot_download(..., repo_type="dataset"),
+// load_dataset(...), prepare_dataset(self, repo_id="..."), or a name that such a
+// call is given in the function the string is in, or in the function it is
+// given to by name: download(repo_id="...") with def download(repo_id). A name
+// that a model is also loaded from there is a model's.
+func (c code) forData(i, depth int) bool {
+	toks := c.toks
+	var names []string
+	if i > 0 && toks[i-1].text == "=" {
+		names = assigned(toks, i-1)
+	}
+	b := c.in[i]
+	for up := 0; b >= 0 && up < 8; up++ {
+		if c.holdsOtherType(b) {
+			return true
+		}
+		if toks[b].text == "{" && b > 0 && (toks[b-1].text == ":" || toks[b-1].text == "=") { // an object that is the value of a key has its own type
+			break
+		}
+		if toks[b].text == "(" && b > 0 && toks[b-1].kind == 'n' && (!wrappers[strings.ToLower(toks[b-1].text)] || c.loaders()[toks[b-1].text]) {
+			if c.loadsData(b - 1) { // def get_dataset(tokenizer, repo_id="..."): what the body does with it says the rest
+				return !c.isDef(b) || len(names) == 0 || !c.usedFor(names[0], b+1, c.closer[b], toks[b-2].col+1, c.modelUse)
+			}
+			break // the call that takes the string
+		}
+		b = c.in[b]
+	}
+	if len(names) == 0 || depth > maxFollow {
+		return false
+	}
+	switch {
+	case b < 0:
+		return c.onlyForData(names[0], i+1, i, c.functionIndent(i), depth)
+	case c.isDef(b):
+		if loaders[names[0]] && c.hasParameter(b) { // load_data(self, dataset, repo_id="...")
+			return !c.usedFor(names[0], b+1, c.closer[b], toks[b-2].col+1, c.modelUse)
+		}
+		return c.onlyForData(names[0], b+1, c.closer[b], toks[b-2].col+1, depth)
+	case depth == 0 && b > 0 && toks[b].text == "(" && toks[b-1].kind == 'n':
+		// A keyword of a call to a function of the file: its body says what it is for.
+		if d, ok := c.defs()[toks[b-1].text]; ok {
+			return c.onlyForData(names[0], d+1, c.closer[d], toks[d-2].col+1, depth)
+		}
+	}
+	return false
+}
+
+// onlyForData reports a name that a call about datasets is given in its reach
+// (usedFor), and no loader of a model.
+func (c code) onlyForData(name string, from, body, indent, depth int) bool {
+	return !c.usedFor(name, from, body, indent, c.modelUse) && c.usedFor(name, from, body, indent, func(j int) bool { return c.forData(j, depth+1) })
+}
+
+// usedFor reports a name that is read, and that use(j) holds for, at a token
+// j from `from` on until a line starts left of column indent, after `body`:
+// the end of the function. What it reads counts against c.reads.
+func (c code) usedFor(name string, from, body, indent int, use func(j int) bool) bool {
+	toks := c.toks
+	for j := from; j < min(len(toks), from+maxFunction) && *c.reads > 0; j++ {
+		*c.reads--
+		switch t := toks[j]; {
+		case j > body && t.first && t.col < indent:
+			return false
+		case t.kind == 'n' && t.text == name && j+1 < len(toks) && toks[j+1].text != "=" && use(j):
+			return true
+		}
+	}
+	return false
+}
+
+// modelLoaders are the loaders that take only a model.
+var modelLoaders = set("from_pretrained SentenceTransformer CrossEncoder load_model LLM InferenceClient fromPretrained from_pretrained_model pipeline")
+
+// modelUse reports a name at j that a model is loaded from: from_pretrained(repo_id),
+// pipeline(model=repo_id), model_path = repo_id.
+func (c code) modelUse(j int) bool {
+	toks := c.toks
+	if j >= 2 && toks[j-1].text == "=" && holdsModel(toks[j-2].text) {
+		return true
+	}
+	b := c.in[j]
+	return b > 0 && toks[b].text == "(" && modelLoaders[toks[b-1].text] && (j == b+1 || toks[j-1].text == ",")
+}
+
+// functionIndent is the column that a line must start left of to be outside
+// the function that toks[i] is in: past its "def", or for a file that has none
+// before it, the block. What it reads counts against c.reads.
+func (c code) functionIndent(i int) int {
+	toks := c.toks
+	at := c.indent(i)
+	for p := i - 1; p >= 0 && p > i-maxFunction && at > 0 && *c.reads > 0; p-- {
+		*c.reads--
+		t := toks[p]
+		if !t.first || t.col >= at {
+			continue
+		}
+		if t.text == "def" || t.text == "func" || t.text == "function" || t.text == "async" && p+1 < len(toks) && toks[p+1].text == "def" {
+			return t.col + 1
+		}
+		at = t.col
+	}
+	return c.indent(i)
+}
+
+// functionsOf are the brackets that hold the parameters of the functions of a
+// file, by their names.
+func functionsOf(toks []token) map[string]int {
+	out := map[string]int{}
+	for i, t := range toks {
+		if (t.text == "def" || t.text == "func" || t.text == "function") && t.kind == 'n' && i+2 < len(toks) && toks[i+1].kind == 'n' && toks[i+2].text == "(" {
+			out[toks[i+1].text] = i + 2
+		}
+	}
+	return out
+}
+
+// hasParameter reports a function whose parameters, in the bracket at b, have
+// one about datasets.
+func (c code) hasParameter(b int) bool {
+	if v, ok := c.takes[b]; ok {
+		return v
+	}
+	found := false
+	for j := b + 1; j < len(c.toks) && j < b+maxScan && c.in[j] >= b && !found; j++ {
+		t := c.toks[j]
+		found = c.in[j] == b && t.kind == 'n' && aboutData.MatchString(t.text) && j+1 < len(c.toks) && strings.Contains("=:,)", c.toks[j+1].text)
+	}
+	c.takes[b] = found
+	return found
+}
+
+// isDef reports a bracket that holds the parameters of a function.
+func (c code) isDef(b int) bool {
+	if b < 2 || c.toks[b].text != "(" {
+		return false
+	}
+	switch c.toks[b-2].text {
+	case "def", "func", "function":
+		return true
+	}
+	return false
+}
+
+// indent is the column where the line of toks[p] starts.
+func (c code) indent(p int) int { return c.lineCol[p] }
+
+// loadsData reports a call, at the name before its bracket, that loads or
+// fetches a dataset: a function with "dataset" in its name, or such a name's
+// alias, or a method of something with "dataset" in its name (MsDataset.load).
+// Loaders of the Hub are called for models and datasets alike, and their own
+// names say nothing.
+func (c code) loadsData(p int) bool {
+	toks := c.toks
+	if c.loaders()[toks[p].text] || aboutData.MatchString(toks[p].text) {
+		return true
+	}
+	if loaders[toks[p].text] {
+		return false
+	}
+	for ; p >= 2 && (toks[p-1].text == "." || toks[p-1].text == "::") && toks[p-2].kind == 'n'; p -= 2 {
+		if aboutData.MatchString(toks[p-2].text) {
+			return true
+		}
+	}
+	return false
+}
+
+// holdsOtherType reports a bracket that gives the type of a repository, and the
+// type is no model: snapshot_download(repo_type="dataset"), {repoType: 'space'},
+// {type: "dataset", name: "..."}. A name that holds the type is read where it
+// is given a string.
+func (c code) holdsOtherType(b int) bool {
+	if v, ok := c.typed[b]; ok {
+		return v
+	}
+	toks, found := c.toks, false
+	for p := b + 1; p < len(toks) && p < b+maxScan && c.in[p] >= b && !found; p++ {
+		t := toks[p]
+		if c.in[p] != b || t.kind == 'o' || p+2 >= len(toks) || toks[p+1].kind != 'o' || toks[p+1].text != "=" && toks[p+1].text != ":" {
+			continue
+		}
+		if !strings.EqualFold(t.text, "repo_type") && !strings.EqualFold(t.text, "repotype") && t.text != "type" {
+			continue
+		}
+		v := p + 2
+		for v+2 < len(toks) && toks[v+1].text == "." && toks[v+2].kind == 'n' { // RepoType.DATASET
+			v += 2
+		}
+		text := toks[v].text
+		if toks[v].kind == 'n' {
+			if lit, ok := c.literals()[text]; ok {
+				text = lit
+			}
+		}
+		found = otherRepos[strings.ToLower(text)]
+	}
+	c.typed[b] = found
+	return found
+}
+
 // ---- configuration and scripts, line by line ----
 
 var (
-	lineKey   = regexp.MustCompile(`([A-Za-z_][\w.-]*)["']?\s*(?::=|\?=|\+=|[:=])\s*`)
-	lineFlag  = regexp.MustCompile(`(?:^|[\s"'\[,])--([a-z][\w-]*)["']?(?:[\s=,]+|$)`)
-	lineValue = regexp.MustCompile("^(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"',;)}\\]|`]+))")
-	expansion = regexp.MustCompile(`^\$\{?(?:(?:localEnv|containerEnv|env):)?(\w+)(?::?[-=]([^}]*)|:([^}]+))?\}?$`)
-	workflow  = regexp.MustCompile(`^\$\{\{(.*?)\}\}`)
-	variable  = regexp.MustCompile(`\b(?:vars|env|inputs|secrets)\.([\w-]+)`)
-	literal   = regexp.MustCompile(`'([^']+)'`)
-	fetches   = regexp.MustCompile(`\b(?:ollama\s+(?:pull|run)|vllm\s+serve|ramalama\s+(?:serve|run|pull)|(?:huggingface-cli|hf)\s+download|docker\s+model\s+(?:pull|run))\s+((?:--?[\w-]+(?:=\S+)?\s+)*)["']?([^\s"'\\;&|)]+)`)
-	imageLine = regexp.MustCompile(`(?i)^\s*(?:-\s+)?(?:FROM\s+(?:--\S+\s+)*|image\s*:\s*)["']?([^\s"'#]+)`)
-	execForm  = strings.NewReplacer(`", "`, " ", `","`, " ", `', '`, " ")
-	imageRef  = regexp.MustCompile(`^[\w.:/@+~${}-]{1,255}$`)
-	envLine   = regexp.MustCompile(`(?i)^\s*ENV\s+([A-Z_][A-Z0-9_]*)\s+([^\s=]+)$`)
-	envName   = regexp.MustCompile(`^\s*-?\s*name:\s*["']?([A-Z][A-Z0-9_]*)["']?\s*$`)
-	envValue  = regexp.MustCompile(`^\s*value:\s*`)
-	nested    = regexp.MustCompile(`^\s+(?:name|id)\s*:\s*`)
-	listItem  = regexp.MustCompile(`^\s*-\s+(?:(?:name|id)\s*:\s*)?`)
+	lineKey      = regexp.MustCompile(`([A-Za-z_][\w.-]*)["']?\s*(?::=|\?=|\+=|[:=])\s*`)
+	lineFlag     = regexp.MustCompile(`(?:^|[\s"'\[,])--([a-z][\w-]*)["']?(?:[\s=,]+|$)`)
+	lineValue    = regexp.MustCompile("^(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"',;)}\\]|`]+))")
+	expansion    = regexp.MustCompile(`^\$\{?(?:(?:localEnv|containerEnv|env):)?(\w+)(?::?[-=]([^}]*)|:([^}]+))?\}?$`)
+	workflow     = regexp.MustCompile(`^\$\{\{(.*?)\}\}`)
+	variable     = regexp.MustCompile(`\b(?:vars|env|inputs|secrets)\.([\w-]+)`)
+	literal      = regexp.MustCompile(`'([^']+)'`)
+	fetches      = regexp.MustCompile(`\b(?:ollama\s+(?:pull|run)|vllm\s+serve|ramalama\s+(?:serve|run|pull)|(?:huggingface-cli|hf)\s+download|docker\s+model\s+(?:pull|run))\s+((?:--?[\w-]+(?:=\S+)?\s+(?:(?:datasets?|spaces?|models?)\s+)?)*)["']?([^\s"'\\;&|)]+)`)
+	otherType    = regexp.MustCompile(`(?i)--repo[-_]type[=\s]+["']?(?:datasets?|spaces?)\b`)
+	endOfCommand = regexp.MustCompile(`&&|\|\||[;|\n]`)
+	imageLine    = regexp.MustCompile(`(?i)^\s*(?:-\s+)?(?:FROM\s+(?:--\S+\s+)*|image\s*:\s*)["']?([^\s"'#]+)`)
+	execForm     = strings.NewReplacer(`", "`, " ", `","`, " ", `', '`, " ")
+	imageRef     = regexp.MustCompile(`^[\w.:/@+~${}-]{1,255}$`)
+	envLine      = regexp.MustCompile(`(?i)^\s*ENV\s+([A-Z_][A-Z0-9_]*)\s+([^\s=]+)$`)
+	envName      = regexp.MustCompile(`^\s*-?\s*name:\s*["']?([A-Z][A-Z0-9_]*)["']?\s*$`)
+	envValue     = regexp.MustCompile(`^\s*value:\s*`)
+	nested       = regexp.MustCompile(`^\s+(?:name|id)\s*:\s*`)
+	listItem     = regexp.MustCompile(`^\s*-\s+(?:(?:name|id)\s*:\s*)?`)
 )
 
 // maxLine is how much of a line is read: a longer one is data.
@@ -805,14 +1213,14 @@ func lineModels(b []byte, base, ext string) []namedModel {
 			if item == "" {
 				pending = ""
 			} else {
-				add(valueModels(s[len(item):])...)
+				add(keyValues(pending, s[len(item):])...)
 				if strings.HasPrefix(pending, "--") || envValue.MatchString(s) {
 					pending = ""
 				}
 			}
 		}
-		if m := envLine.FindStringSubmatch(s); m != nil && isModelKey(m[1]) {
-			add(valueModels(m[2])...)
+		if m := envLine.FindStringSubmatch(s); m != nil && holdsModel(m[1]) {
+			add(keyValues(m[1], m[2])...)
 		}
 		if m := imageLine.FindStringSubmatch(s); m != nil && imageRef.MatchString(m[1]) {
 			switch {
@@ -822,7 +1230,7 @@ func lineModels(b []byte, base, ext string) []namedModel {
 				add(namedModel{name: m[1], server: true})
 			}
 		}
-		if m := envName.FindStringSubmatch(s); m != nil && isModelKey(m[1]) {
+		if m := envName.FindStringSubmatch(s); m != nil && holdsModel(m[1]) {
 			pending = m[1]
 			continue
 		}
@@ -839,27 +1247,32 @@ func lineModels(b []byte, base, ext string) []namedModel {
 				}
 				continue
 			}
-			if !isModelKey(key) || m[2] > 0 && strings.ContainsRune("-$", rune(s[m[2]-1])) {
+			if !holdsModel(key) || m[2] > 0 && strings.ContainsRune("-$", rune(s[m[2]-1])) {
 				continue
 			}
 			if rest := s[m[1]:]; rest == "" {
 				pending = key
 			} else {
-				add(valueModels(rest)...)
+				add(keyValues(key, rest)...)
 			}
 		}
 		for _, m := range lineFlag.FindAllStringSubmatchIndex(s, -1) {
-			if !isModelKey(s[m[2]:m[3]]) {
+			if !holdsModel(s[m[2]:m[3]]) {
 				continue
 			}
 			if rest := strings.TrimLeft(s[m[1]:], " "); rest == "" {
 				pending = "--" + s[m[2]:m[3]]
 			} else {
-				add(valueModels(rest)...)
+				add(keyValues(s[m[2]:m[3]], rest)...)
 			}
 		}
-		for _, m := range fetches.FindAllStringSubmatch(execForm.Replace(s), -1) {
-			if v := strings.TrimSpace(m[2]); identifier.MatchString(v) && !environment.MatchString(v) {
+		cmd := execForm.Replace(s)
+		for _, m := range fetches.FindAllStringSubmatchIndex(cmd, -1) {
+			tail := cmd[m[0]:]
+			if end := endOfCommand.FindStringIndex(tail); end != nil {
+				tail = tail[:end[0]]
+			}
+			if v := strings.TrimSpace(cmd[m[4]:m[5]]); identifier.MatchString(v) && !environment.MatchString(v) && !otherType.MatchString(tail) { // hf download --repo-type dataset
 				add(namedModel{name: v})
 			}
 		}
