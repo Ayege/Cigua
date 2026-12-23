@@ -28,6 +28,8 @@ type IndexEntry struct {
 	// not read it: the rule never fires.
 	ReportsFrom      float64 `json:"reportsFrom,omitempty"`
 	ReadsReportFloor bool    `json:"readsReportFloor,omitempty"`
+	// Note is the index's note: for a rejected plugin, why.
+	Note string `json:"note,omitempty"`
 	// ScoredAs is the detector name in the plugin's Bench scorecards (from
 	// its `bench:` paths, e.g. "all-scanners" for the reference scanners).
 	ScoredAs string `json:"-"`
@@ -72,6 +74,63 @@ func LoadIndex(path string) ([]IndexEntry, error) {
 	return out, nil
 }
 
+// Index statuses that decide admission (ADR-0079). Only a reference plugin
+// is admitted: Cigua builds, signs, ships and scores it. Every other status
+// (candidate, test-only, unpublished) is listed but not admitted yet, and a
+// rejected plugin failed the bar.
+const (
+	StatusReference = "reference"
+	StatusRejected  = "rejected"
+)
+
+// NotInIndex and NoIndex are the reasons NotAdmitted gives for a plugin the
+// index does not list, and for any plugin when no index was read.
+const (
+	NotInIndex = "not in the plugin index"
+	NoIndex    = "no plugin index was read, so Cigua cannot tell that it admits the plugin"
+)
+
+// NotAdmitted returns why index does not admit the plugin called name
+// (ADR-0079), or "" when it lists it with status reference. A rejected
+// entry gives the index's note; any other status says the plugin is listed
+// but not admitted. The name is matched exactly, as the guard matches
+// scorecards. A nil index (none read) admits nothing: the plugin is
+// labelled, not trusted.
+func NotAdmitted(index []IndexEntry, name string) string {
+	if index == nil {
+		return NoIndex
+	}
+	for _, e := range index {
+		if e.Name != name {
+			continue
+		}
+		switch e.Status {
+		case StatusReference:
+			return ""
+		case StatusRejected:
+			why := "rejected by the plugin index"
+			if n := strings.Join(strings.Fields(e.Note), " "); n != "" {
+				why += ": " + n
+			}
+			return why
+		}
+		status := e.Status
+		if status == "" {
+			status = "no status"
+		}
+		return "listed in the plugin index as " + status + ", not reference (Cigua admits only the reference plugins it ships, signs and scores)"
+	}
+	return NotInIndex
+}
+
+// MarkAdmission sets NotAdmitted on every plugin of c from index (nil:
+// none read).
+func MarkAdmission(c *Config, index []IndexEntry) {
+	for i := range c.Plugins {
+		c.Plugins[i].NotAdmitted = NotAdmitted(index, c.Plugins[i].Name)
+	}
+}
+
 // LifecycleProblems checks the ADR-0019 rules: every plugin that is not
 // rejected or test-only has an owner and a tier; at most two supported
 // plugins per detection category; deprecated plugins are reported (warn).
@@ -79,7 +138,7 @@ func LifecycleProblems(entries []IndexEntry, cat *domain.Catalog) (errs, warns [
 	supported := map[domain.Category][]string{}
 	for _, e := range entries {
 		switch e.Status {
-		case "rejected", "test-only", "candidate":
+		case StatusRejected, "test-only", "candidate":
 			continue
 		}
 		if e.Owner == "" {

@@ -132,6 +132,8 @@ nav:
       - Compliance: compliance.md
       - Search: query.md
       - Cigua Bench: bench.md
+      - Scanner results: scanner-results.md
+      - Known gaps: known-gaps.md
       - Operations: operations.md
       - Compatibility and upgrades: compatibility.md
       - Production support profiles (draft): production-support.md

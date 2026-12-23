@@ -1,11 +1,25 @@
 #!/usr/bin/env bash
 # Tests docs/guides/07-console.md: runs its commands in order and checks the
 # pages with curl instead of a browser.
-# SCREENSHOTS=1 also renders docs/assets/guides/07-*.png with headless Chrome
-# (CHROME=path to override the browser).
+# SCREENSHOTS=1 also renders the guide's docs/assets/guides/07-*.png and the
+# console images of the README and docs/console.md, docs/assets/console-*.png,
+# with headless Chrome (CHROME=path to override the browser). The Threat intel
+# image needs a synced cache (cigua intel sync), so it is rendered only when
+# CIGUA_INTEL_DIR names one.
 source "$(dirname "$0")/lib.sh"
 D="$WORK/cigua-console"
-if [ "${SCREENSHOTS:-0}" = 1 ]; then D=/tmp/cigua-console; rm -rf "$D"; fi # paths as the guide shows them
+if [ "${SCREENSHOTS:-0}" = 1 ]; then
+  D=/tmp/cigua-console; rm -rf "$D" # paths as the guide shows them
+  # make docs-test takes this lock for every guide; a direct run takes it here.
+  LOCK="${TMPDIR:-/tmp}/cigua-docs-test.lock"
+  until mkdir "$LOCK" 2>/dev/null; do
+    holder="$(cat "$LOCK/pid" 2>/dev/null || true)"
+    if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then rm -rf "$LOCK"; continue; fi
+    echo "waiting for another docs-test run (pid ${holder:-unknown})"; sleep 5
+  done
+  echo $$ >"$LOCK/pid"
+  trap 'cleanup; rm -rf "$LOCK"' EXIT
+fi
 mkdir -p "$D"
 G=docs/guides/07-console.md
 # The counts the console shows come from the guide's own text (the image
@@ -15,13 +29,13 @@ IDS="$(cigua catalog | wc -l | tr -d ' ')"
 read -r URGENT < <(guide_nums $G 'lists ([0-9]+) critical or high posture check')
 read -r HIGH MEDIUM < <(guide_nums $G 'posture at 0% with ([0-9]+) high and ([0-9]+) medium failing checks')
 read -r MET TOTAL NOTMEASURED < <(guide_nums $G 'coverage at ([0-9]+) of ([0-9]+) detections with ([0-9]+) not measured')
-read -r MEETS DET BELOW NOTM < <(guide_nums $G '([0-9]+) meet target, ([0-9]+) deterministic, ([0-9]+) below target, ([0-9]+) not measured')
-read -r RMEET RDET RBELOW RNOTM < <(guide_nums $G '`([0-9]+) meet · ([0-9]+) deterministic · ([0-9]+) below · ([0-9]+) not measured`')
+read -r MEETS DET BELOW NOTM < <(guide_nums $G '([0-9]+) meet target, ([0-9]+) rule-based, ([0-9]+) below target, ([0-9]+) not measured')
+read -r RMEET RDET RBELOW RNOTM < <(guide_nums $G '`([0-9]+) meet · ([0-9]+) rule-based · ([0-9]+) below · ([0-9]+) not measured`')
 read -r ARTIFACTS UNPINNED < <(guide_nums $G '([0-9]+) AI artifacts with ([0-9]+) without a digest')
 read -r EVIDENCE GAPS NA < <(guide_nums $G 'eu-ai-act: ([0-9]+) evidence, ([0-9]+) gap, ([0-9]+) not applicable')
 agree "detections in the overview text" "$IDS" "$TOTAL"
 agree "detections in the coverage page text" "$IDS" "$((MEETS + DET + BELOW + NOTM))"
-agree "meets target or deterministic" "$((MEETS + DET))" "$MET"
+agree "meets target or rule-based" "$((MEETS + DET))" "$MET"
 agree "not measured" "$NOTM" "$NOTMEASURED"
 UI=http://127.0.0.1:18900
 API=http://127.0.0.1:18901
@@ -35,6 +49,42 @@ shot() { # shot PAGE NAME: screenshot a console page into docs/assets/guides.
   echo "rendered docs/assets/guides/07-$2.png"
 }
 page() { curl -fsS -b "$WORK/jar" "$UI$1" | sed -e 's/<[^>]*>/ /g' | tr -s ' \n' ' '; }
+
+# The README and docs/console.md show console images at 900 px, so they are
+# rendered 1280 px wide (1440 for the wide Coverage table). A detail page cannot be opened with ?token=, so they
+# go through a local proxy that adds the session cookie.
+proxy() { # proxy PORT UPSTREAM JAR
+  local cookie; cookie="cigua_console=$(awk '$6 == "cigua_console" {print $7}' "$3")"
+  python3 -c '
+import http.server, sys, urllib.error, urllib.request
+up, cookie, port = sys.argv[1], sys.argv[2], int(sys.argv[3])
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        try:
+            r = urllib.request.urlopen(urllib.request.Request(up + self.path, headers={"Cookie": cookie}))
+        except urllib.error.HTTPError as e:
+            r = e
+        body = r.read()
+        self.send_response(r.status)
+        for k, v in r.headers.items():
+            if k.lower() not in ("connection", "content-length", "transfer-encoding"):
+                self.send_header(k, v)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *a): pass
+http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()' "$2" "$cookie" "$1" >"$WORK/proxy-$1.log" 2>&1 &
+  PIDS+=($!)
+  wait_port "127.0.0.1:$1"
+}
+readme_shot() { # readme_shot BASE PAGE NAME WIDTH,HEIGHT [light]
+  local mode=--force-dark-mode
+  [ "${5:-}" = light ] && mode=--blink-settings=preferredColorScheme=1 # light, whatever the system's setting
+  "$CHROME" --headless=new --disable-gpu --hide-scrollbars "$mode" \
+    --user-data-dir="$WORK/chrome-readme-$3" --window-size="$4" \
+    --screenshot="$ROOT/docs/assets/console-$3.png" "$1$2" >/dev/null 2>&1
+  echo "rendered docs/assets/console-$3.png"
+}
 toolcall() {
   curl -s -H 'Authorization: Bearer app-key-change-me-0001' \
     -d '{"agent":"spiffe://acme.dev/ns/support/bot-1","server":"billing","tool":"refund","arguments":{"order":"A-1001","amount":42}}' \
@@ -147,24 +197,24 @@ contains "CG-PI-002 Jailbreak attempt"
 shot detectors detectors
 
 OUT="$(page /routes)"
-contains "chat default LLM_CHAT MCP A2A $RMEET meet · $RDET deterministic · $RBELOW below · $RNOTM not measured medium MCP without OAuth (mcpAuth)"
+contains "chat default LLM_CHAT MCP A2A $RMEET meet · $RDET rule-based · $RBELOW below · $RNOTM not measured Medium MCP without OAuth (mcpAuth)"
 OUT="$(page /routes/chat)"
 contains "MCP OAuth not set"
 
 step "10. check the supply chain"
 OUT="$(page /supply-chain)"
-contains "AI artifacts $ARTIFACTS $UNPINNED without a digest"
-contains "No ScanPolicy"
-contains "mcp_server github none .mcp.json#github"
+contains "AI artifacts $ARTIFACTS $UNPINNED of $ARTIFACTS without a digest"
+contains "No admission policy (ScanPolicy)"
+contains "MCP server github No digest .mcp.json#github"
 shot supply-chain supply-chain
 
 step "11. review agents"
 OUT="$(page /agents)"
-contains "support-agents default: block"
-contains "3 allow · 1 approval · 1 deny"
-contains "risks low 1 setting weakens it"
+contains "support-agents default action: block"
+contains "3 allow · 1 need approval · 1 deny"
+contains "risks Low 1 setting weakens it"
 OUT="$(page /agents/support-agents)"
-contains "Settings that weaken this policy low approval tool */refund has no toolClasses entry"
+contains "Settings that weaken this policy Low approval tool */refund has no toolClasses entry"
 contains "flow control approve"
 
 step "12. compliance evidence and the audit log"
@@ -173,16 +223,100 @@ contains "Evidence found $EVIDENCE"
 contains "Gaps $GAPS"
 contains "Cigua found the evidence this control asks for."
 OUT="$(page /audit)"
-contains "Chain verified 2 entries"
+contains "Chain Verified 2 entries"
 contains "Not yet signed 1"
 contains "approval.approve"
 run_expect 0 cigua audit checkpoint --log "$D/audit" --key "$D/signer.key"
 contains "signed checkpoint at entry 2"
 sleep 16 # the console caches data for 15 seconds
 OUT="$(page /audit)"
-contains "Signed up to 2"
+contains "Signed up to entry 2"
 contains "Not yet signed 0"
 shot audit audit 520
 shot compliance compliance
+
+if [ "${SCREENSHOTS:-0}" = 1 ]; then
+  step "README images: this guide's console, then a store with findings and alert rules"
+  proxy 18907 "$UI" "$WORK/jar"
+  P=http://127.0.0.1:18907
+  readme_shot "$P" /approvals approvals 1280,760
+  readme_shot "$P" /tool-calls tool-calls 1280,900
+  readme_shot "$P" /routes routes 1280,640
+  readme_shot "$P" /supply-chain supply-chain 1280,1000
+  readme_shot "$P" /detectors detectors 1440,1000
+  readme_shot "$P" /agents/support-agents agents 1280,1000
+  readme_shot "$P" /compliance compliance 1280,1000
+  # Findings and alerts need a store that scanned something: a store-mode
+  # worker scans the sample repository, its alert rules fire to a local
+  # webhook, and one finding is muted.
+  python3 -c '
+import http.server
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("content-length", 0)))
+        self.send_response(204)
+        self.end_headers()
+    def log_message(self, *a): pass
+http.server.HTTPServer(("127.0.0.1", 18905), H).serve_forever()' >"$WORK/hook.log" 2>&1 &
+  PIDS+=($!)
+  cat >"$WORK/alerts.yaml" <<'YAML'
+rules:
+  - name: critical-supply-chain
+    view: high-severity-24h
+    query: "severity:critical"
+    threshold: 1
+    window: 1h
+    severity: critical
+    channels: [oncall]
+  - name: secrets-in-config
+    view: high-severity-24h
+    query: "detection:CG-SC-005"
+    threshold: 1
+    window: 1h
+    severity: high
+    channels: [oncall]
+  - name: blocked-tool-calls
+    view: blocked-tool-calls
+    threshold: 5
+    window: 10m
+    severity: medium
+    channels: [oncall]
+channels:
+  oncall: {type: webhook, urlEnv: ONCALL_HOOK_URL}
+YAML
+  ONCALL_HOOK_URL=http://127.0.0.1:18905/hook CIGUA_QUERY_KEYS=console=query-key-change-me-0001 \
+  CIGUA_APPROVER_KEYS=oncall=approver-key-change-me-0001 \
+    cigua-worker -listen 127.0.0.1:18904 -store-dir "$WORK/wstore" -alerts "$WORK/alerts.yaml" \
+    -alert-interval 2s >"$WORK/worker.log" 2>&1 &
+  PIDS+=($!)
+  wait_port 127.0.0.1:18904
+  curl -fsS -o /dev/null -H 'content-type: application/cloudevents+json' http://127.0.0.1:18904/ \
+    -d '{"specversion":"1.0","id":"scan-1","type":"dev.cigua.scan.requested.v1","source":"guide","data":{"kind":"path","ref":"examples/vulnerable-agent-repo"}}'
+  CIGUA_CONSOLE_APPROVER_KEY=approver-key-change-me-0001 \
+  CIGUA_CONSOLE_QUERY_KEY=query-key-change-me-0001 \
+    cigua ui --config examples/guard/config --plugins examples/guard/plugins.yaml --scan-api "$API" \
+    --store-api http://127.0.0.1:18904 --inventory examples/vulnerable-agent-repo \
+    --compliance "$D/eu-ai-act" --audit "$D/audit" --audit-key "$D/signer.pub" \
+    --listen 127.0.0.1:18906 >"$WORK/ui2.log" 2>&1 &
+  PIDS+=($!)
+  wait_log "$WORK/ui2.log" "Cigua console: "
+  curl -s -c "$WORK/jar2" -o /dev/null "http://127.0.0.1:18906/?token=$(grep -o 'token=[0-9a-f]*' "$WORK/ui2.log" | cut -d= -f2)"
+  for _ in $(seq 1 300); do # the scan stores its findings within seconds
+    curl -fsS -b "$WORK/jar2" "http://127.0.0.1:18906/findings" | grep -q 'CG-SC-' && break; sleep 0.1
+  done
+  curl -fsS -b "$WORK/jar2" "http://127.0.0.1:18906/findings" | grep -q 'CG-SC-' ||
+    fail "the worker stored no findings: build its scanner plugins with make build"
+  CIGUA_QUERY_API=http://127.0.0.1:18904 CIGUA_APPROVER_KEY=approver-key-change-me-0001 \
+    cigua suppressions add --reason "image pinning is tracked in the platform backlog" --ttl 24h 'detection:CG-SC-010' >/dev/null
+  sleep 5 # two alert evaluations
+  proxy 18908 http://127.0.0.1:18906 "$WORK/jar2"
+  P=http://127.0.0.1:18908
+  readme_shot "$P" / overview 1280,1000
+  readme_shot "$P" / overview-light 1280,1000 light
+  readme_shot "$P" /findings findings 1280,1000
+  readme_shot "$P" /alerts alerts 1280,800
+  if [ -n "${CIGUA_INTEL_DIR:-}" ]; then readme_shot "$P" /intel intel 1280,1000
+  else echo "skipped docs/assets/console-intel.png: set CIGUA_INTEL_DIR to a synced threat-intel cache"; fi
+fi
 
 pass

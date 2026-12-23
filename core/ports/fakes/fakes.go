@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"sort"
 	"strconv"
@@ -66,21 +67,27 @@ func (s *Scanners) Scan(_ context.Context, name string, _ ports.ScanTarget) ([]d
 }
 
 // UnreadFiles is a fake ports.UnreadFiles: it answers with Files, or Err, and
-// records the claims it was asked with.
+// records the claims it was asked with. When ByClaims is set, it answers with
+// what ByClaims returns for the claims instead.
 type UnreadFiles struct {
-	Files  []domain.UnreadFile
-	Err    error
-	Roots  []string
-	Claims []domain.ReadClaim
+	Files    []domain.UnreadFile
+	ByClaims func(claims []domain.ReadClaim) []domain.UnreadFile
+	Err      error
+	Roots    []string
+	Claims   []domain.ReadClaim
 }
 
 func (u *UnreadFiles) Unread(_ context.Context, root string, _ []domain.ModelFormat, claims []domain.ReadClaim, limit int) ([]domain.UnreadFile, int, error) {
 	u.Roots, u.Claims = append(u.Roots, root), claims
-	files := u.Files
+	all := u.Files
+	if u.ByClaims != nil {
+		all = u.ByClaims(claims)
+	}
+	files := all
 	if limit < len(files) {
 		files = files[:limit]
 	}
-	return files, len(u.Files), u.Err
+	return files, len(all), u.Err
 }
 
 // Policy is a fake PolicyDecider driven by a function per rule.
@@ -669,3 +676,95 @@ func (a *Auditor) Record(_ context.Context, r domain.AuditRecord) error {
 }
 
 var _ ports.Auditor = (*Auditor)(nil)
+
+// SkillSource is a fake ports.SkillSource: it lists Skills, and reads the
+// text of a file from Files, keyed by the skill's Rel and "/" and the
+// file's path.
+//
+// Place stands in for the disk: it expands "~" to Home, rewrites every
+// spelling in Same to the one it maps to (a stand-in for Unicode NFC, which
+// Fold applies too), follows Links element by element as the system does (a
+// path to the folder that it is a link to, so that a ".." after a link climbs
+// from where the link points; a target is taken as it is written) and says
+// that a path exists when Exists holds it.
+type SkillSource struct {
+	List   []domain.SkillRef
+	Files  map[string][]byte
+	Err    error
+	Home   string
+	Same   map[string]string
+	Links  map[string]string
+	Exists map[string]bool
+	mu     sync.Mutex
+	Reads  []string
+}
+
+func (s *SkillSource) Skills(context.Context, string) ([]domain.SkillRef, error) {
+	return s.List, s.Err
+}
+
+func (s *SkillSource) Read(_ context.Context, sk domain.SkillRef, f domain.SkillFile, _ int64) ([]byte, error) {
+	key := sk.Rel + "/" + f.Path
+	s.mu.Lock()
+	s.Reads = append(s.Reads, key)
+	s.mu.Unlock()
+	b, ok := s.Files[key]
+	if !ok {
+		return nil, fmt.Errorf("no file %s", key)
+	}
+	return b, nil
+}
+
+func (s *SkillSource) Place(p string) (string, bool) {
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		p = s.Home + p[1:]
+	}
+	cur := ""
+	if strings.HasPrefix(p, "/") {
+		cur = "/"
+	}
+	for _, e := range strings.Split(s.Fold(p), "/") {
+		switch e {
+		case "", ".":
+		case "..":
+			cur = path.Dir(cur)
+		default:
+			cur = path.Join(cur, e)
+			if t, ok := s.Links[cur]; ok {
+				cur = path.Clean(t)
+			}
+		}
+	}
+	return cur, s.Exists[cur]
+}
+
+func (s *SkillSource) Fold(name string) string {
+	for from, to := range s.Same {
+		name = strings.ReplaceAll(name, from, to)
+	}
+	return name
+}
+
+// SkillJudge is a fake ports.SkillJudge: it answers every request with
+// Result, or with ByRel[request.Rel] when set, and records the requests.
+type SkillJudge struct {
+	Result ports.JudgeResult
+	ByRel  map[string]ports.JudgeResult
+	mu     sync.Mutex
+	Calls  []ports.JudgeRequest
+	Cost   domain.JudgeLedger
+}
+
+func (j *SkillJudge) Judge(_ context.Context, r ports.JudgeRequest) (ports.JudgeResult, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.Calls = append(j.Calls, r)
+	if res, ok := j.ByRel[r.Rel]; ok {
+		return res, nil
+	}
+	return j.Result, nil
+}
+
+func (j *SkillJudge) Ledger() domain.JudgeLedger { return j.Cost }
+
+func (j *SkillJudge) Overhead() int { return 2000 }

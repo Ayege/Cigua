@@ -41,7 +41,7 @@ the current list (same risks, renumbered; see
 
 | Kind | Source | Flag |
 |---|---|---|
-| detection | built-in rules, posture and agent-policy rules, the CLI's reference scanners, and the plugins in the deployment's plugins file (resolved through `plugins/index.yaml`); ids a SecurityProfile disables do not count | `--plugins`, `--plugin-index`, `--config` |
+| detection | built-in rules, posture and agent-policy rules, the CLI's reference scanners, and the plugins in the deployment's plugins file (resolved through `plugins/index.yaml`); ids a SecurityProfile disables do not count, and only a detector Cigua admits counts (below) | `--plugins`, `--plugin-index`, `--config`, `--probe` |
 | policy | SecurityProfiles, AgentPolicies (tool rules, human approvals, A2A peers), GatewayPolicy token budgets | `--config` |
 | scorecard | Cigua Bench scorecards (ids with at least one true positive) | `--bench` |
 | redteam | `cigua redteam run --out` reports; a failed gate is a gap | `--redteam` |
@@ -53,6 +53,22 @@ the current list (same risks, renumbered; see
 
 Evidence records ids, counts, file paths and SHA-256 digests, never prompts,
 findings' content or model data.
+
+A detector gives detection evidence only when Cigua admits it and no
+SecurityProfile of `--config` refuses it, the rule `cigua coverage` applies
+([ADR-0079](adr/0079-bring-your-own-detector.md)): it is a `reference` entry
+of the plugin index, its build is not `+byo`, and no profile with
+`spec.detectors.source: admitted` refuses it. A bring-your-own detector (a
+rejected or unlisted plugin, a swapped model) is not credited as anyone's:
+the item's detail names it and says why, and a control only it would
+satisfy is a gap; bring the operator's own evidence for it to the assessor.
+Without `--probe` a plugin is taken at the index's version and ids, so a
+`+byo` build of an admitted plugin is not seen (the detail says so), and an
+admitted-only profile refuses every Detector plugin, since its build is not
+known. A Scanner plugin is outside `spec.detectors.source`: an admitted one
+counts under any profile, and a bring-your-own one never does.
+`--probe` asks each detector of `--plugins` to describe itself, as `cigua
+coverage --probe` does.
 
 ## Evidence report
 

@@ -1,35 +1,35 @@
 {{define "content"}}{{$d := .Body}}{{$e := $d.Entry}}
 <div class="card">
   <h2>{{$e.Title}}</h2>
-  <div class="ag"><span class="muted">status</span> <span class="st {{slug $d.Row.Status}}">{{$d.Row.Status}}</span>{{if $d.Row.Detector}} <span class="small muted">best: {{$d.Row.Detector}}{{if $d.Row.Suite}} on {{$d.Row.Suite}}{{end}}</span>{{end}}</div>
-  {{if ne $d.Row.Status "deterministic"}}<div class="ag"><span class="muted">target</span> {{$d.Target}} <span class="muted small">for {{$e.Category}} (catalog/targets.yaml)</span></div>{{end}}
+  <div class="ag"><span class="muted">status</span> {{template "status" $d.Row.Status}}{{if $d.Row.Detector}} <span class="small muted">{{if eq $d.Row.Status "deterministic"}}enforced by{{else if $d.Row.Refused}}refused:{{else}}run by{{end}} {{$d.Row.Detector}}{{with $d.Row.BringYourOwn}}{{template "byo" .}}{{end}}{{if $d.Row.Suite}}, measured on {{$d.Row.Suite}}{{end}}</span>{{end}}</div>
+  {{if ne $d.Row.Status "deterministic"}}<div class="ag"><span class="muted">target</span> {{$d.Target}} <span class="muted small">the quality target of its category</span></div>{{end}}
   {{if $d.Why}}<div class="ag"><span class="muted">why</span> <ul class="plain">{{range $d.Why}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
-  <div class="ag"><span class="muted">category</span> {{$e.Category}}</div>
-  <div class="ag"><span class="muted">severity</span> <span class="sev {{$e.DefaultSeverity.String}}">{{$e.DefaultSeverity.String}}</span> <span class="muted small">(default)</span></div>
+  <div class="ag"><span class="muted">category</span> {{words (printf "%s" $e.Category)}}</div>
+  <div class="ag"><span class="muted">severity</span> {{template "sev" $e.DefaultSeverity.String}} <span class="muted small">by default; a profile can change it</span></div>
   {{if $e.OWASPLLM}}<div class="ag"><span class="muted">OWASP LLM</span> {{range $e.OWASPLLM}}<span class="pill">{{.}}</span> {{end}}</div>{{end}}
   {{if $e.OWASPAgentic}}<div class="ag"><span class="muted">OWASP Agentic</span> {{range $e.OWASPAgentic}}<span class="pill">{{.}}</span> {{end}}</div>{{end}}
   {{if $e.ATLAS}}<div class="ag"><span class="muted">MITRE ATLAS</span> {{range $e.ATLAS}}<span class="pill">{{.}}</span> {{end}}</div>{{end}}
   {{if $e.OCSFClass}}<div class="ag"><span class="muted">OCSF class</span> {{$e.OCSFClass}}</div>{{end}}
-  <p class="foot small"><a href="/findings?q=detection%3A{{$e.ID}}+since%3A7d">Findings for this id, last 7 days →</a> · <a href="/redteam/library?q={{$e.ID}}">Red-team probes that test it →</a></p>
+  <p class="foot small"><a href="/findings?q=detection%3A{{$e.ID}}+since%3A7d">Findings for this detection, last 7 days →</a> · <a href="/redteam/library?q={{$e.ID}}">Red-team probes that test it →</a></p>
 </div>
-<div class="card"><h2>Measurements <span class="muted small">every Bench scorecard that scores this id</span></h2>
+<div class="card"><h2>Measurements <span class="muted small">every Bench scorecard that scores this detection</span></h2>
 {{if $d.Scores}}<div class="tw" {{template "tw" "Scorecard measurements"}}><table><caption class="sr">Scorecard measurements</caption><thead><tr><th scope="col">Detector</th><th scope="col">Suite</th><th scope="col" class="num"><abbr title="true positives">TP</abbr></th><th scope="col" class="num"><abbr title="false negatives">FN</abbr></th><th scope="col" class="num"><abbr title="false positives">FP</abbr></th><th scope="col" class="num">F1</th><th scope="col" class="num">Recall</th><th scope="col" class="num"><abbr title="false-positive rate">FPR</abbr></th><th scope="col">Target</th></tr></thead><tbody>
 {{range $d.Scores}}<tr><td>{{.Detector}}</td><td>{{.Suite}}{{if .Internal}} <span class="muted small" title="A suite Cigua wrote itself (internalSuites in catalog/targets.yaml)">internal</span>{{end}}</td><td class="num">{{.Score.TP}}</td><td class="num">{{.Score.FN}}</td><td class="num">{{.Score.FP}}</td><td class="num">{{pct .Score.F1}}</td><td class="num">{{pct .Score.Recall}}</td><td class="num">{{pct .Score.FPR}}</td>
-<td>{{if .Meets}}<span class="st meets-target">meets</span>{{else if .NoPositives}}<span class="st not-measured">not measured</span><div class="small muted">no attack sample for this id</div>{{else}}<span class="st below-target">below</span>{{if .Misses}}<div class="small muted">{{join .Misses "; "}}</div>{{end}}{{end}}</td></tr>{{end}}
+<td>{{if .Meets}}{{template "status" "meets target"}}{{else if .NoPositives}}{{template "status" "not measured"}}<div class="small muted">no attack sample for this detection</div>{{else}}{{template "status" "below target"}}{{if .Misses}}<div class="small muted">{{join .Misses "; "}}</div>{{end}}{{end}}</td></tr>{{end}}
 </tbody></table></div>
-<p class="muted small foot">Scorecard versions are not compared here with the plugin versions that run; <code>cigua coverage --plugins FILE</code> marks a scorecard for another version as stale.</p>
-{{else}}<p class="empty">No scorecard measures this id. It is not counted as covered until one does (<code>cigua bench run</code>).</p>{{end}}</div>
-{{if $d.Shadows}}<div class="card"><h2>Shadow candidates <span class="muted small">plugins that report this id beside the live detector and never change a verdict (ADR-0035)</span></h2>
+<p class="muted small foot">This table does not check that a scorecard's version is the version that runs; <code>cigua coverage --plugins FILE</code> marks a scorecard of another version as stale.</p>
+{{else}}<p class="empty">No scorecard measures this detection, so it does not count as covered until one does. Measure it with <code>cigua bench run</code>.</p>{{end}}</div>
+{{if $d.Shadows}}<div class="card"><h2>Shadow candidates <span class="muted small">plugins that report this detection beside the live detector and never change a verdict</span></h2>
 <ul class="plain">{{range $d.Shadows}}<li><strong>{{.Name}}</strong>{{if .Replaces}} <span class="muted small">candidate for {{.Replaces}}</span>{{end}} · sees {{.Percent}}% of inspections ·
 {{if .Counted}}<a href="{{.Href}}">{{.Disagreements}} disagreement{{if ne .Disagreements 1}}s{{end}} with the live decision, last 7 days</a>{{else}}<span class="muted">disagreements need the findings store</span>{{end}}</li>{{end}}</ul>
-<p class="muted small foot">Counts cover every id the plugin reports. Promotion follows when its disagreements show no new misses on real traffic; the agreement rate is <code>cigua_shadow_evaluations_total</code> (ADR-0035).</p></div>{{end}}
+<p class="muted small foot">Counts cover every detection the plugin reports. Promotion follows when its disagreements show no new misses on real traffic; the agreement rate is the metric <code>cigua_shadow_evaluations_total</code>.</p></div>{{end}}
 <section class="grid2">
-  <div class="card"><h2>Controls it serves</h2>
+  <div class="card"><h2>Compliance controls it gives evidence for</h2>
   {{if $d.Controls}}<ul class="plain">{{range $d.Controls}}<li><span class="pill">{{.Framework}}</span> {{.Ref}} {{.Title}}</li>{{end}}</ul>
-  {{else}}<p class="empty">No framework control maps to this id.</p>{{end}}</div>
-  <div class="card"><h2>Profiles</h2>
-  {{if $d.Profiles}}<div class="tw" {{template "tw" "Profile rules for this id"}}><table><caption class="sr">Profile rules for this id</caption><thead><tr><th scope="col">Profile</th><th scope="col">Enabled</th><th scope="col">Action</th><th scope="col">Threshold</th></tr></thead><tbody>
+  {{else}}<p class="empty">No framework control maps to this detection.</p>{{end}}</div>
+  <div class="card"><h2>Security profiles</h2>
+  {{if $d.Profiles}}<div class="tw" {{template "tw" "Profile rules for this detection"}}><table><caption class="sr">Profile rules for this detection</caption><thead><tr><th scope="col">Profile</th><th scope="col">Enabled</th><th scope="col">Action</th><th scope="col">Threshold</th></tr></thead><tbody>
   {{range $d.Profiles}}<tr><td>{{.Profile}}</td><td>{{if .Enabled}}yes{{else}}<span class="warnc">no</span>{{end}}</td><td>{{if .Action}}{{.Action}}{{else}}<span class="muted">default</span>{{end}}</td><td>{{if .Threshold}}{{.Threshold}}{{else}}<span class="muted">default</span>{{end}}</td></tr>{{end}}
-  </tbody></table></div>{{else}}<p class="empty">No loaded profile has a rule for this id; profiles apply their default action.</p>{{end}}</div>
+  </tbody></table></div>{{else}}<p class="empty">No loaded profile has a rule for this detection, so each profile applies its default action.</p>{{end}}</div>
 </section>
 {{end}}

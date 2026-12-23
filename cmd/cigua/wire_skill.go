@@ -45,6 +45,7 @@ func runSkillEvaluate(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "skill evaluate")
 	var sf scanFlags
 	sf.register(fs)
+	sf.judge.register(fs)
 	storePath := fs.String("store", "", "trust store `FILE` (default .cigua/trust.json)")
 	paths, err := cli.Parse(fs, args)
 	if err != nil || len(paths) != 1 {
@@ -67,6 +68,11 @@ func runSkillEvaluate(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
+	judge, err := sf.judge.start(env, fs, scan)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
 	uc := &app.TrustSkill{Scan: scan, Store: trustStore(*storePath), Clock: sys.Clock{}}
 	d, rep, err := uc.Evaluate(ctx, profile, filepath.Base(filepath.Clean(paths[0])), digest, ports.ScanTarget{Kind: "path", Ref: paths[0]}, actor())
 	if err != nil {
@@ -75,6 +81,15 @@ func runSkillEvaluate(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	_ = cli.WriteFindings(env, "table", "", visible(rep.Findings))
 	scanned{waived: rep.Waived}.writeWaived(env.Out)
+	var judged []judgedSkill
+	for _, j := range rep.Judged {
+		judged = append(judged, judgedSkill{path: paths[0], SkillJudgment: j})
+	}
+	judge.summary(env.Out, judged)
+	if err := judge.writeReport(judged); err != nil {
+		fmt.Fprintln(env.Err, "judge report:", err)
+		return 2
+	}
 	fmt.Fprintf(env.Out, "\nskill %s %s: %s (%s)\n", d.Name, digest[:19], d.State, d.Reason)
 	if d.State != "trusted" {
 		return 1

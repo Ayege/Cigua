@@ -1,6 +1,6 @@
-{{define "lead"}}<p class="lead">What Cigua can show for each control of a framework: evidence found, a gap, or not applicable. It is evidence for an assessor, never a verdict of compliance (ADR-0021).</p>{{end}}
+{{define "lead"}}<p class="lead">Which controls of a framework does Cigua have evidence for, and where are the gaps? Each control reads evidence found, gap or not applicable. It is evidence for an assessor, never a verdict of compliance.</p>{{end}}
 {{define "content"}}{{$b := .Body}}
-{{if not $b.Configured}}{{template "setup" (list "Point the console at evidence reports" "Evidence reports are written by cigua compliance report (ADR-0021). Start the console with a report directory, or a directory of them." "cigua compliance report --framework ID -o DIR && cigua ui --compliance DIR")}}
+{{if not $b.Configured}}{{template "setup" (list "Point the console at evidence reports" "cigua compliance report writes evidence reports. Start the console with a report directory, or a directory of them." "cigua compliance report --framework ID -o DIR && cigua ui --compliance DIR")}}
 {{else}}
 {{if $b.Error}}<div class="warn" role="alert">Compliance: {{$b.Error}}</div>{{end}}
 {{range $b.Reports}}{{$s := .Summary}}
@@ -18,7 +18,7 @@
   </section>
   <details open><summary>{{len $s.Controls}} controls, gaps first</summary>
   <div class="tw" {{template "tw" "Controls of"}}><table><caption class="sr">Controls of {{$s.Framework}}</caption><thead><tr><th scope="col">Control</th><th scope="col">Status</th><th scope="col">Gaps, reason or note</th></tr></thead><tbody>
-  {{range $s.Controls}}<tr><td>{{.Title}}<div class="small muted"><code>{{.ID}}</code></div></td><td><span class="st cs-{{.Status}}">{{.Status}}</span></td><td class="small">{{.Detail}}</td></tr>{{end}}
+  {{range $s.Controls}}<tr><td>{{.Title}}<div class="small muted"><code>{{.ID}}</code></div></td><td>{{template "status" .Status}}</td><td class="small">{{.Detail}}</td></tr>{{end}}
   </tbody></table></div></details>
   <p class="disclaimer small">{{$s.Disclaimer}}</p>
   {{end}}

@@ -163,11 +163,16 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	// Pins are checked against the refs of this inspection, not when the
 	// profile resolved: a plugin's ids and directions arrive with its
 	// Describe, which can answer after the guard started.
-	refs := uc.Detectors.Detectors()
+	// An admitted-only profile sends a refused detector no traffic; what
+	// only it would check is unchecked, so the failure mode applies
+	// (ADR-0079).
+	refs, refused := admittedRefs(p, uc.Detectors.Detectors())
 	pins := pinned(p, refs, c.Direction)
 	outcomes := uc.runSelected(ctx, p, c, detectorsFor(refs, p, c, false, pins))
 
 	dets, failed, gaps := collectOutcomes(p, pins, outcomes)
+	rgaps, rfailed, refusedWhy := refusedGaps(uc.Catalog, p, c, pins, refs, refused)
+	gaps, failed = append(gaps, rgaps...), append(failed, rfailed...)
 
 	dets = deriveMultimodal(uc.Catalog, c, dets)
 	sdets, turn, serr := uc.Sessions.Assess(ctx, p, c, dets)
@@ -187,12 +192,12 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 		} else {
 			v.Action = domain.ActionFlag
 		}
-		v.Reasons = append([]string{"policy error: " + err.Error()}, gapReasons(gaps)...)
+		v.Reasons = append(append([]string{"policy error: " + err.Error()}, gapReasons(gaps)...), refusedWhy...)
 		v.Latency = uc.Clock.Now().Sub(start)
 		return v, nil
 	}
 	v.Action, v.Reasons, v.DecisionID = dec.Action, dec.Reasons, dec.ID
-	v.Reasons = append(v.Reasons, gapReasons(gaps)...)
+	v.Reasons = append(append(v.Reasons, gapReasons(gaps)...), refusedWhy...)
 	if serr != nil {
 		v.Reasons = append(v.Reasons, serr.Error())
 	}

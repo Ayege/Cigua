@@ -53,10 +53,18 @@ type CoverageRow struct {
 	Suite    string `json:"suite,omitempty"`
 	// Reason says why a detection is not covered or is below target
 	// (app.CoverageRow.Reason).
-	Reason string  `json:"reason,omitempty"`
-	F1     float64 `json:"f1"`
-	Recall float64 `json:"recall"`
-	FPR    float64 `json:"fpr"`
+	Reason string `json:"reason,omitempty"`
+	// BringYourOwn is why the detector named is bring your own (ADR-0079),
+	// as `cigua coverage` labels it: Cigua does not ship, sign or score it,
+	// and its numbers, if any, are the operator's. "" when Cigua admits it.
+	BringYourOwn string `json:"bring_your_own,omitempty"`
+	// Refused says the profile refuses the only detectors of the id
+	// (spec.detectors.source: admitted): Detector names the first, Reason
+	// says why.
+	Refused bool    `json:"refused,omitempty"`
+	F1      float64 `json:"f1"`
+	Recall  float64 `json:"recall"`
+	FPR     float64 `json:"fpr"`
 	// Directions the id inspects (catalog); empty means every direction.
 	Directions []string `json:"directions,omitempty"`
 	// Target is the quality target of the id's category, the one Status
@@ -73,13 +81,14 @@ type CoverageTarget struct {
 }
 
 // Coverage is the per-id coverage view (ADR-0018), rated with every id
-// enabled and the detectors the default profile picks; rateProfile rates
-// a route's profile.
+// enabled, the detectors the default profile picks and the detectors it
+// lets decide (spec.detectors.source); rateProfile rates a route's profile.
 type Coverage struct {
 	Rows   []CoverageRow  `json:"rows"`
 	Counts map[string]int `json:"counts"`
 	// cat is the catalog the rows were rated with, so a profile that pins
-	// detectors can be rated again (rateProfile).
+	// detectors, or lets only admitted ones decide, can be rated again
+	// (rateProfile).
 	cat *domain.Catalog
 }
 
@@ -148,14 +157,16 @@ type CoverageInputs interface {
 
 // coverageInput is what BuildCoverage rates: the snapshot's coverage input,
 // as the operator and `cigua coverage` build it, with every catalog id
-// enabled, the detectors pins names (a profile's `detector:` rules) and the
+// enabled, the detectors rating picks (a profile's `detector:` rules),
+// the detectors it lets decide (spec.detectors.source, which
+// app.ComputeCoverage applies as it does for `cigua coverage`) and the
 // snapshot's scorecards. When the input could not be read
 // (Snapshot.CoverageError), nothing is known to run and every id is not
 // measured. A snapshot without one (a library user that set no
 // CoverageInputs) rates the detectors its scorecards name, each as running
 // whatever version scored it, and makes tool-call authorization
 // deterministic once an AgentPolicy exists.
-func coverageInput(cat *domain.Catalog, snap Snapshot, pins *domain.Profile) app.CoverageInput {
+func coverageInput(cat *domain.Catalog, snap Snapshot, rating *domain.Profile) app.CoverageInput {
 	var in app.CoverageInput
 	switch {
 	case snap.Coverage != nil:
@@ -192,15 +203,16 @@ func coverageInput(cat *domain.Catalog, snap Snapshot, pins *domain.Profile) app
 	}
 	in.Catalog, in.Targets, in.Scorecards = cat, qualityTargets, snap.Scorecards
 	// Every id is enabled (rateProfile shows the ones a profile disables);
-	// a pinned or `auto` detector is kept, since the guard counts only it.
+	// a pinned or `auto` detector is kept, since the guard counts only it,
+	// and so is which detectors may decide.
 	in.Profile = domain.DefaultProfile()
-	if pins != nil {
-		for id, r := range pins.Detections {
+	if rating != nil {
+		for id, r := range rating.Detections {
 			if r.Detector != "" {
 				in.Profile.Detections[id] = domain.DetectionRule{Enabled: true, Detector: r.Detector}
 			}
 		}
-		in.Profile.DetectorTimeout = pins.DetectorTimeout
+		in.Profile.Name, in.Profile.DetectorTimeout, in.Profile.DetectorSource = rating.Name, rating.DetectorTimeout, rating.DetectorSource
 	}
 	return in
 }
@@ -226,36 +238,40 @@ func consoleStatus(r app.CoverageRow) string {
 // BuildCoverage rates every catalog id with app.ComputeCoverage, as `cigua
 // coverage` and the operator do: on the detectors that run (sources, their
 // versions, the directions they handle), the scorecard that describes the
-// version that runs, and the controls the configuration makes
-// deterministic.
+// version that runs, the detectors the profile lets decide and the controls
+// the configuration makes deterministic. The console does not ask a plugin
+// to describe itself (`cigua coverage --probe` does), so a plugin's build is
+// not known to it: under spec.detectors.source: admitted it is refused, as
+// `cigua coverage` without --probe refuses it.
 func BuildCoverage(cat *domain.Catalog, snap Snapshot) Coverage {
-	return buildCoverage(cat, snap, picks(findProfile(snap, "")))
+	return buildCoverage(cat, snap, ratedWith(findProfile(snap, "")))
 }
 
-// picks is p in domain form when one of its rules picks a detector
-// (`detector: auto`), else nil. The catalog view keeps the picks of the
-// profile the guard runs when a route names none, as `cigua coverage`
-// rates that profile.
-func picks(p *v1alpha1.SecurityProfile) *domain.Profile {
-	if p == nil || !slices.ContainsFunc(p.Spec.Detections, func(r v1alpha1.DetectionRule) bool { return r.Detector != "" }) {
+// ratedWith is p in domain form when it changes how detectors are rated:
+// one of its rules picks a detector (`detector: auto`), or it lets only
+// admitted detectors decide (spec.detectors.source: admitted); else nil.
+// The catalog view keeps the default profile's, the one the guard runs when
+// a route names none, as `cigua coverage` rates that profile.
+func ratedWith(p *v1alpha1.SecurityProfile) *domain.Profile {
+	if p == nil {
 		return nil
 	}
 	dp, err := p.ToDomain()
-	if err != nil {
+	if err != nil || !dp.AdmittedOnly() && !slices.ContainsFunc(p.Spec.Detections, func(r v1alpha1.DetectionRule) bool { return r.Detector != "" }) {
 		return nil
 	}
 	return &dp
 }
 
-// buildCoverage is BuildCoverage with the detectors a profile picks (nil:
-// none).
-func buildCoverage(cat *domain.Catalog, snap Snapshot, pins *domain.Profile) Coverage {
+// buildCoverage is BuildCoverage with the detectors a profile picks and
+// lets decide (nil: none picked, every detector decides).
+func buildCoverage(cat *domain.Catalog, snap Snapshot, rating *domain.Profile) Coverage {
 	cov := Coverage{Counts: map[string]int{StatusMeets: 0, StatusBelow: 0, StatusUnmeasured: 0, StatusDeterministic: 0}, cat: cat}
 	if cat == nil {
 		return cov
 	}
 	rated := map[domain.DetectionID]app.CoverageRow{}
-	for _, r := range app.ComputeCoverage(coverageInput(cat, snap, pins)).Rows {
+	for _, r := range app.ComputeCoverage(coverageInput(cat, snap, rating)).Rows {
 		rated[r.ID] = r
 	}
 	for _, e := range cat.All() {
@@ -266,15 +282,13 @@ func buildCoverage(cat *domain.Catalog, snap Snapshot, pins *domain.Profile) Cov
 			row.Directions = append(row.Directions, string(d))
 		}
 		if r, ok := rated[e.ID]; ok {
-			row.Status, row.Reason = consoleStatus(r), r.Reason
+			row.Status, row.Reason, row.BringYourOwn, row.Refused = consoleStatus(r), r.Reason, r.BringYourOwn, r.Refused
 			row.F1, row.Recall, row.FPR, row.Suite = r.F1, r.Recall, r.FPR, r.Suite
 			switch {
 			case r.Control != "":
 				row.Detector = r.Control
-			case r.Detector != "" && r.Version != "":
-				row.Detector = r.Detector + "@" + r.Version
 			default:
-				row.Detector = r.Detector
+				row.Detector = versioned(r.Detector, r.Version)
 			}
 			if row.Status == StatusDeterministic {
 				row.Suite = ""
@@ -397,7 +411,7 @@ func BuildDetectorDetail(cat *domain.Catalog, controls []domain.Control, snap Sn
 	}
 	for _, sc := range snap.Scorecards {
 		if s, ok := sc.Score(e.ID); ok {
-			row := ScoreRow{Detector: sc.Detector + "@" + sc.Version, Suite: sc.Suite, Score: s,
+			row := ScoreRow{Detector: versioned(sc.Detector, sc.Version), Suite: sc.Suite, Score: s,
 				NoPositives: s.TP+s.FN == 0, Internal: qualityTargets.Internal[sc.Suite]}
 			row.Meets = !row.NoPositives && t.Met(s)
 			if !row.NoPositives {
@@ -859,4 +873,13 @@ func ago(d time.Duration) string {
 		return fmt.Sprintf("%dh ago", int(d.Hours()))
 	}
 	return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+}
+
+// versioned is a detector with its version, "name@version", or the name
+// alone when the version is unknown.
+func versioned(name, version string) string {
+	if name == "" || version == "" {
+		return name
+	}
+	return name + "@" + version
 }

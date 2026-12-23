@@ -29,6 +29,12 @@ type DetectorRef struct {
 	// answers within its deadline. The plugin declares it in Describe and
 	// the plugin config overrides it; 0 means the guard's window.
 	MaxInputBytes int
+	// NotAdmitted is why Cigua does not admit the plugin, from the plugin
+	// index (not listed, rejected, or listed with another status than
+	// reference): "" when the index lists it as reference, or for a
+	// built-in detector. A +byo version is not admitted either
+	// (domain.BringYourOwn, ADR-0079).
+	NotAdmitted string
 }
 
 // DetectorAnswer is what a detector said in Describe and when the guard heard
@@ -140,6 +146,79 @@ type ScannerRunner interface {
 // of them; Files holds the first limit.
 type UnreadFiles interface {
 	Unread(ctx context.Context, root string, formats []domain.ModelFormat, claims []domain.ReadClaim, limit int) (files []domain.UnreadFile, total int, err error)
+}
+
+// SkillSource finds the skills under a scanned folder and reads their files
+// for the skill judge (ADR-0077). It lists a folder with a SKILL.md as one
+// skill, with the files that are installed with it, and reads a file only when
+// it is asked to. It never follows a symbolic link and never reads past
+// the size it is given.
+type SkillSource interface {
+	Skills(ctx context.Context, root string) ([]domain.SkillRef, error)
+	// Read returns the whole file, or an error when it is no longer the
+	// regular file that the listing named or is larger than maxBytes.
+	Read(ctx context.Context, s domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error)
+	// Place names p, an absolute path or one that starts with "~/", the one
+	// way the disk does, so that two names of one file compare equal: "~"
+	// expanded to the home folder, links followed as far as the path exists
+	// (a ".." after a link climbs from where the link points, as the system
+	// reads it), cleaned, with forward slashes, in Unicode NFC. It says
+	// whether the place so named exists, and reads no file.
+	Place(p string) (place string, exists bool)
+	// Fold is name, a path under a folder, in the form that Place gives
+	// (Unicode NFC), without looking at the disk.
+	Fold(name string) string
+}
+
+// JudgeFile is a file given to the judge, with its text.
+type JudgeFile struct {
+	Path    string
+	Content []byte
+}
+
+// JudgeFinding is a finding of the rules, as the judge is told of it: the
+// rules' own words, which can quote the skill.
+type JudgeFinding struct {
+	ID       string
+	Severity string
+	// File is relative to the skill, "" when the finding is about the skill.
+	File    string
+	Message string
+}
+
+// JudgeRequest is one skill to rate.
+type JudgeRequest struct {
+	// Skill is the skill's name, Rel its folder under the scanned one.
+	Skill, Rel string
+	Files      []JudgeFile
+	// NotSent are the files that the judge is told of by name and size only.
+	NotSent []domain.NotSent
+	// Unlisted counts files that no listing named; the judge is told how
+	// many.
+	Unlisted int
+	Findings []JudgeFinding
+}
+
+// JudgeResult is what the judge made of a request: a status, which is
+// domain.JudgeJudged only with a verdict, and a short cause that carries no
+// content of the skill.
+type JudgeResult struct {
+	Status  domain.JudgeStatus
+	Detail  string
+	Verdict domain.JudgeVerdict
+}
+
+// SkillJudge rates a skill with a language model. It owns what the rating
+// costs: a request that would pass the spending cap is not sent and answers
+// domain.JudgeBudget. Its failures are results, not errors: none of them is
+// a verdict, and none stops a scan. An error is returned only when ctx ends.
+type SkillJudge interface {
+	Judge(ctx context.Context, r JudgeRequest) (JudgeResult, error)
+	// Ledger says what the judge has spent so far.
+	Ledger() domain.JudgeLedger
+	// Overhead is the size in bytes of the text that every request holds
+	// besides the user message: the system prompt and the schema.
+	Overhead() int
 }
 
 // PolicyDecider evaluates a rule of the Rego bundle (e.g. "cigua/runtime/decision").

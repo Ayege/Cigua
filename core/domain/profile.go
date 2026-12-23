@@ -67,7 +67,13 @@ type Profile struct {
 	Streaming StreamingPolicy
 	// Session turns on assessment across turns (ADR-0036). Off by default.
 	Session SessionPolicy
+	// DetectorSource is which detectors decide (ADR-0079): any (also
+	// "", the default) or admitted, which refuses bring-your-own detectors.
+	DetectorSource DetectorSource
 }
+
+// AdmittedOnly reports whether p refuses detectors Cigua does not admit.
+func (p Profile) AdmittedOnly() bool { return p.DetectorSource == DetectorSourceAdmitted }
 
 // StreamMode selects buffered or windowed inspection of streamed responses.
 type StreamMode string

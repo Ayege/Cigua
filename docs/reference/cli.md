@@ -40,6 +40,7 @@ Generated from the `cigua` binary (`cigua help` and `cigua <command> -h`, built 
 | [`cigua compliance verify`](#cigua-compliance-verify) | verify a signed evidence report (signature, digest, OSCAL schema) |
 | [`cigua coverage`](#cigua-coverage) | show, per detection id, whether a deterministic control or a measured detector covers it (ADR-0018) |
 | [`cigua decisions`](#cigua-decisions) | search recorded decisions: cigua decisions 'kind:tool\_call control:flow agent:spiffe://acme/\*' |
+| [`cigua doctor`](#cigua-doctor) | check that scans can run here: the scanners, python3, the profile, the output paths; no network |
 | [`cigua feedback add`](#cigua-feedback-add) | report a missed attack or a false positive (personal data and secrets are masked): cigua feedback add --label missed --detection CG-PI-001 FILE\|- |
 | [`cigua feedback export`](#cigua-feedback-export) | write accepted cases as a Bench regression suite (bench/datasets/regressions/feedback.yaml) |
 | [`cigua feedback list`](#cigua-feedback-list) | list feedback cases (--status pending\|accepted\|rejected) |
@@ -48,6 +49,7 @@ Generated from the `cigua` binary (`cigua help` and `cigua <command> -h`, built 
 | [`cigua guard`](#cigua-guard) | local guard: inspect AI assistant / agent traffic to an LLM or MCP upstream |
 | [`cigua import kubescape`](#cigua-import-kubescape) | read a Kubescape JSON report (kubescape scan --format json) into Cigua findings, one per failed control (ADR-0073) |
 | [`cigua import sarif`](#cigua-import-sarif) | read another tool's SARIF 2.1.0 log into Cigua findings (CG-EXT-001; --trust-ids keeps a Cigua id the log names) |
+| [`cigua init`](#cigua-init) | write a starter profile and a GitHub Actions workflow into this repository; never overwrites without --force |
 | [`cigua intel list`](#cigua-intel-list) | list cached advisories |
 | [`cigua intel sync`](#cigua-intel-sync) | refresh the threat-intel cache (OSV: vulnerable and malicious AI packages, MCP servers; --names: registry name lists) |
 | [`cigua inventory`](#cigua-inventory) | discover AI assets (paths, cluster, traffic, cloud) as a table, JSON or AI-BOM |
@@ -66,6 +68,7 @@ Generated from the `cigua` binary (`cigua help` and `cigua <command> -h`, built 
 | [`cigua scan`](#cigua-scan) | scan paths: MCP configs, Agent Skills, AGENTS.md, prompts, model files |
 | [`cigua sign`](#cigua-sign) | sign a model file or directory (OpenSSF model-signing layout, DSSE) |
 | [`cigua skill evaluate`](#cigua-skill-evaluate) | scan an Agent Skill and record trusted/revoked by content digest |
+| [`cigua skill judge-estimate`](#cigua-skill-judge-estimate) | the most that rating the skills under PATH with the LLM judge could cost, from file sizes alone (no key, no request) |
 | [`cigua skill list`](#cigua-skill-list) | list skill trust decisions |
 | [`cigua skill revoke`](#cigua-skill-revoke) | revoke trust in a skill digest |
 | [`cigua suppressions add`](#cigua-suppressions-add) | hide matching records from alerts for a while (approver key): cigua suppressions add --reason ... --ttl 24h 'agent:spiffe://acme/test' |
@@ -443,6 +446,17 @@ scan for CI: table + SARIF + GitHub step summary, exit 1 on gate failure
 | `-config DIR` |  | DIR of SecurityProfile/AgentPolicy/GatewayPolicy YAML (deterministic controls) |
 | `-exceptions FILE` |  | exceptions FILE (YAML): findings accepted by id and path, each with a reason, an owner and an expiry date |
 | `-inputs-from REF` |  | git REF: read the baseline, exceptions, profile, plugins file and policy inside the repository as of REF, not from the working tree, so that the change under review cannot loosen its own gate; no findings are subtracted (implied by --new-since) |
+| `-judge claude` |  | rate each skill with a Claude model after the rules (claude); sends the skill's text files to the Anthropic API, so it is off unless you ask; needs --judge-budget-usd and ANTHROPIC\_API\_KEY or ANTHROPIC\_AUTH\_TOKEN |
+| `-judge-budget-usd USD` |  | spending cap USD for the judge (required with --judge): a request whose worst case could pass it is not sent, and a reply that costs more than its reservation stops the judge; the total can pass the cap only by the cost beyond their reservations of the requests already in flight |
+| `-judge-effort LEVEL` | `"medium"` | judge effort LEVEL: low, medium, high, xhigh or max |
+| `-judge-ledger FILE` |  | spending ledger FILE, shared by every scan that names it so that they stay under one cap (default: this scan alone) |
+| `-judge-max-input-tokens N` | `100000` | size limit N of one skill's request in estimated input tokens; files that do not fit are named to the judge and the skill counts as judged in part |
+| `-judge-max-tokens N` | `8192` | max\_tokens N of a reply (thinking and the answer) |
+| `-judge-model ID` | `"claude-haiku-5-5"` | judge model ID (a model other than the default needs --judge-prices) |
+| `-judge-prices FILE` |  | price table FILE (JSON: model, source, date, dollars per million tokens) in place of the built-in Haiku 5.5 list prices |
+| `-judge-report FILE` |  | write what the judge did for each skill, with the ledger, as JSON to FILE |
+| `-judge-url URL` | `https://api.anthropic.com; https only, except a host on this machine` | API base URL |
+| `-judge-workers N` | `4` | skills rated at once N |
 | `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
 | `-new-since REF` |  | git REF: fail only on findings that the tree at REF did not have; the baseline, exceptions, profile, plugins file and policy inside the repository are read as of REF |
 | `-ocsf FILE` |  | also write OCSF JSON lines to FILE |
@@ -470,6 +484,7 @@ write AI system cards (Markdown + JSON) from the register, AI-BOM, scorecards, r
 | `-o DIR` | `"system-cards"` | output DIR |
 | `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE with the detection ids of each plugin |
 | `-plugins FILE` |  | plugins FILE of the deployment (detection evidence, resolved via --plugin-index) |
+| `-probe` |  | ask each Detector plugin of --plugins to describe itself, as cigua coverage --probe does: its answered version and ids are credited, and a bring-your-own build is seen (ADR-0079) |
 | `-redteam PATH` |  | red-team report.json (PATH, a file or directory; repeatable) |
 | `-register PATH` |  | AIAsset manifests with spec.register (PATH, a file or directory; repeatable) |
 | `-signed-model PATH` |  | model PATH whose PATH.sig.json must verify (repeatable) |
@@ -502,6 +517,7 @@ map a framework's controls to evidence and gaps; OSCAL assessment-results, signe
 | `-o DIR` |  | output DIR: assessment-results.json (OSCAL), report.md and, with --key, the signed attestation |
 | `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE with the detection ids of each plugin |
 | `-plugins FILE` |  | plugins FILE of the deployment (detection evidence, resolved via --plugin-index) |
+| `-probe` |  | ask each Detector plugin of --plugins to describe itself, as cigua coverage --probe does: its answered version and ids are credited, and a bring-your-own build is seen (ADR-0079) |
 | `-redteam PATH` |  | red-team report.json (PATH, a file or directory; repeatable) |
 | `-register PATH` |  | AIAsset manifests with spec.register (PATH, a file or directory; repeatable) |
 | `-signed-model PATH` |  | model PATH whose PATH.sig.json must verify (repeatable) |
@@ -547,6 +563,15 @@ search recorded decisions: cigua decisions 'kind:tool\_call control:flow agent:s
 | `-limit int` | `100` | maximum records |
 | `-store DIR` |  | local store DIR (cigua-guard -store-dir) |
 | `-view VIEW` |  | saved VIEW (catalog/views.yaml); the query narrows it |
+
+## cigua doctor
+
+check that scans can run here: the scanners, python3, the profile, the output paths; no network
+
+| Flag | Default | Description |
+|---|---|---|
+| `-plugins FILE` |  | plugins FILE to check (default: .cigua/plugins.yaml or the built-in scanners) |
+| `-profile FILE` |  | SecurityProfile FILE to check (default: the built-in default profile) |
 
 ## cigua feedback add
 
@@ -667,6 +692,18 @@ read another tool's SARIF 2.1.0 log into Cigua findings (CG-EXT-001; --trust-ids
 | `-o FILE` |  | write findings to FILE instead of stdout |
 | `-trust-ids` |  | keep a Cigua detection id the file names (a CG-... rule id or tag) instead of CG-EXT-001: only for a file you trust, as the log is unsigned and any tool can name an id (B617) |
 
+## cigua init
+
+write a starter profile and a GitHub Actions workflow into this repository; never overwrites without --force
+
+| Flag | Default | Description |
+|---|---|---|
+| `-action-ref SHA` |  | full 40-character commit SHA of the Cigua release to pin the Action to (default: this build's commit, for a release build) |
+| `-dry-run` |  | print the files and write nothing |
+| `-force` |  | replace files that already exist |
+| `-no-workflow` |  | write the profile only |
+| `-profile NAME` | `"default"` | starter NAME: default (fail on high) or strict (fail on medium) |
+
 ## cigua intel list
 
 list cached advisories
@@ -763,6 +800,8 @@ Usage: <code>cigua plugin verify --endpoint host:port &#91;--kind detector&#124;
 | `-identity IDS` |  | IDS the plugin must present over TLS: SPIFFE ids (trailing \* allowed) or DNS names, comma-separated |
 | `-kind KIND` | `"detector"` | plugin KIND: detector \| extractor |
 | `-plaintext` |  | allow plaintext to a plugin that is not on loopback or a Unix socket (development only) |
+| `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE that says whether Cigua admits the plugin |
+| `-profile FILE` |  | SecurityProfile YAML FILE: with spec.detectors.source: admitted, a detector Cigua does not admit is refused (exit 1); an extractor is labelled, not refused |
 | `-tls` |  | mTLS to the plugin (needs --identity and the --tls-\* files) |
 | `-tls-bundle FILE` |  | trust bundle FILE that signs the plugin's certificate |
 | `-tls-cert FILE` |  | this client's certificate FILE for mTLS to the plugin (X.509-SVID or cert-manager tls.crt) |
@@ -901,6 +940,17 @@ scan paths: MCP configs, Agent Skills, AGENTS.md, prompts, model files
 | `-exceptions FILE` |  | exceptions FILE (YAML): findings accepted by id and path, each with a reason, an owner and an expiry date |
 | `-format FORMAT` | `"table"` | output FORMAT: table\|json\|ocsf\|sarif |
 | `-inputs-from REF` |  | git REF: read the baseline, exceptions, profile, plugins file and policy inside the repository as of REF, not from the working tree, so that the change under review cannot loosen its own gate; no findings are subtracted (implied by --new-since) |
+| `-judge claude` |  | rate each skill with a Claude model after the rules (claude); sends the skill's text files to the Anthropic API, so it is off unless you ask; needs --judge-budget-usd and ANTHROPIC\_API\_KEY or ANTHROPIC\_AUTH\_TOKEN |
+| `-judge-budget-usd USD` |  | spending cap USD for the judge (required with --judge): a request whose worst case could pass it is not sent, and a reply that costs more than its reservation stops the judge; the total can pass the cap only by the cost beyond their reservations of the requests already in flight |
+| `-judge-effort LEVEL` | `"medium"` | judge effort LEVEL: low, medium, high, xhigh or max |
+| `-judge-ledger FILE` |  | spending ledger FILE, shared by every scan that names it so that they stay under one cap (default: this scan alone) |
+| `-judge-max-input-tokens N` | `100000` | size limit N of one skill's request in estimated input tokens; files that do not fit are named to the judge and the skill counts as judged in part |
+| `-judge-max-tokens N` | `8192` | max\_tokens N of a reply (thinking and the answer) |
+| `-judge-model ID` | `"claude-haiku-5-5"` | judge model ID (a model other than the default needs --judge-prices) |
+| `-judge-prices FILE` |  | price table FILE (JSON: model, source, date, dollars per million tokens) in place of the built-in Haiku 5.5 list prices |
+| `-judge-report FILE` |  | write what the judge did for each skill, with the ledger, as JSON to FILE |
+| `-judge-url URL` | `https://api.anthropic.com; https only, except a host on this machine` | API base URL |
+| `-judge-workers N` | `4` | skills rated at once N |
 | `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
 | `-new-since REF` |  | git REF: fail only on findings that the tree at REF did not have; the baseline, exceptions, profile, plugins file and policy inside the repository are read as of REF |
 | `-no-fail` |  | always exit 0 (report only) |
@@ -931,12 +981,38 @@ Usage: `cigua skill evaluate SKILL_DIR`
 | Flag | Default | Description |
 |---|---|---|
 | `-allow-unsigned-policy` |  | load a --policy-dir without a verified signature (local development; reported as coverage gap CG-POS-027) |
+| `-judge claude` |  | rate each skill with a Claude model after the rules (claude); sends the skill's text files to the Anthropic API, so it is off unless you ask; needs --judge-budget-usd and ANTHROPIC\_API\_KEY or ANTHROPIC\_AUTH\_TOKEN |
+| `-judge-budget-usd USD` |  | spending cap USD for the judge (required with --judge): a request whose worst case could pass it is not sent, and a reply that costs more than its reservation stops the judge; the total can pass the cap only by the cost beyond their reservations of the requests already in flight |
+| `-judge-effort LEVEL` | `"medium"` | judge effort LEVEL: low, medium, high, xhigh or max |
+| `-judge-ledger FILE` |  | spending ledger FILE, shared by every scan that names it so that they stay under one cap (default: this scan alone) |
+| `-judge-max-input-tokens N` | `100000` | size limit N of one skill's request in estimated input tokens; files that do not fit are named to the judge and the skill counts as judged in part |
+| `-judge-max-tokens N` | `8192` | max\_tokens N of a reply (thinking and the answer) |
+| `-judge-model ID` | `"claude-haiku-5-5"` | judge model ID (a model other than the default needs --judge-prices) |
+| `-judge-prices FILE` |  | price table FILE (JSON: model, source, date, dollars per million tokens) in place of the built-in Haiku 5.5 list prices |
+| `-judge-report FILE` |  | write what the judge did for each skill, with the ledger, as JSON to FILE |
+| `-judge-url URL` | `https://api.anthropic.com; https only, except a host on this machine` | API base URL |
+| `-judge-workers N` | `4` | skills rated at once N |
 | `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
 | `-plugins FILE` |  | plugins FILE (default: .cigua/plugins.yaml or built-in scanners) |
 | `-policy-dir DIR` |  | extra Rego directory DIR, e.g. custom rules, signed with cigua policy sign (repeatable) |
 | `-policy-key FILE` |  | public key PEM FILE trusted to sign --policy-dir bundles (repeatable) |
 | `-profile FILE` |  | SecurityProfile YAML FILE (default: built-in default profile) |
 | `-store FILE` | `.cigua/trust.json` | trust store FILE |
+
+## cigua skill judge-estimate
+
+the most that rating the skills under PATH with the LLM judge could cost, from file sizes alone (no key, no request)
+
+Usage: `cigua skill judge-estimate [flags] PATH...`
+
+| Flag | Default | Description |
+|---|---|---|
+| `-format FORMAT` | `"table"` | output FORMAT: table or json |
+| `-judge-effort LEVEL` | `"medium"` | judge effort LEVEL (recorded in the estimate; it does not change the size) |
+| `-judge-max-input-tokens N` | `100000` | size limit N of one skill's request in estimated input tokens |
+| `-judge-max-tokens N` | `8192` | max\_tokens N of a reply |
+| `-judge-model ID` | `"claude-haiku-5-5"` | judge model ID |
+| `-judge-prices FILE` |  | price table FILE (JSON) in place of the built-in Haiku 5.5 list prices |
 
 ## cigua skill list
 

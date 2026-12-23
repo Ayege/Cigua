@@ -91,6 +91,11 @@ func TestParseCommands(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
+	grouped := "cigua: x\n\nStart here:\n  scan  scan paths\n  ci    scan for CI\n\nOperations:\n  alerts  list alerts\n\nRun `cigua <command> -h` for flags.\n"
+	got, err = parseCommands(grouped)
+	if err != nil || len(got) != 3 || got[0].Name != "alerts" || got[1].Name != "ci" || got[2].Name != "scan" {
+		t.Errorf("grouped help: %+v, %v", got, err)
+	}
 	if _, err := parseCommands("Commands:\n  a-name-with-one-space summary\n"); err == nil {
 		t.Error("a line without two spaces must fail")
 	}

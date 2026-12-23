@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -146,5 +147,51 @@ func TestUnreadClaimsAreThoseOfTheScannersThatRan(t *testing.T) {
 	unreadScan(t, u, refs, ports.ScanTarget{Kind: "path", Ref: "/work/repo"})
 	if len(u.Claims) != 2 {
 		t.Errorf("claims %v", u.Claims)
+	}
+}
+
+// A scanner that failed read nothing: the files only it reads are listed as
+// unchecked, with its name, and the gate fails on the scanner as before. A
+// file no scanner reads keeps its own reason.
+func TestFilesOfAFailedScannerAreNamed(t *testing.T) {
+	pickle := domain.ReadClaim{Extensions: []string{".pkl"}}
+	u := &fakes.UnreadFiles{ByClaims: func(claims []domain.ReadClaim) []domain.UnreadFile {
+		out := []domain.UnreadFile{{Rel: "face.mlmodel", Format: "Core ML"}}
+		if !slices.ContainsFunc(claims, func(c domain.ReadClaim) bool { return slices.Contains(c.Extensions, ".pkl") }) {
+			out = append(out, domain.UnreadFile{Rel: "model.pkl", Format: "Python pickle"})
+		}
+		return out
+	}}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleCIGate: gatePolicy}}
+	uc := &ScanArtifact{
+		Scanners: &fakes.Scanners{Refs: []ports.ScannerRef{{Name: "pickle", Reads: []domain.ReadClaim{pickle}}, {Name: "agent-config"}},
+			Errs: map[string]error{"pickle": errors.New("scanner pickle: python3 not found")}},
+		Policy: pol, Unread: u, Formats: []domain.ModelFormat{{Name: "Core ML"}}, Catalog: unreadCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}}
+	rep, err := uc.Scan(context.Background(), domain.DefaultProfile(), ports.ScanTarget{Kind: "path", Ref: "/work/repo", Root: "repo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Passed || rep.FailedScanners["pickle"] == "" {
+		t.Errorf("passed %v, failed %v", rep.Passed, rep.FailedScanners)
+	}
+	var got []string
+	for _, f := range rep.Findings {
+		got = append(got, f.Resource.Location+": "+f.Message)
+	}
+	want := []string{
+		"repo/face.mlmodel: Core ML file not read: no scanner of this scan reads this format",
+		"repo/model.pkl: Python pickle file not read: a scanner that reads it failed (pickle), so nothing in it was checked",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("findings:\n%q\nwant\n%q", got, want)
+	}
+}
+
+// With no scanner failed the listing is asked once, as before.
+func TestNoSecondListingWhenNoScannerFailed(t *testing.T) {
+	u := &fakes.UnreadFiles{}
+	unreadScan(t, u, nil, ports.ScanTarget{Kind: "path", Ref: "/work/repo"})
+	if len(u.Roots) != 1 {
+		t.Errorf("listed %d times", len(u.Roots))
 	}
 }

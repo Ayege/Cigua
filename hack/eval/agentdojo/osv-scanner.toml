@@ -1,0 +1,26 @@
+# OSV-Scanner and OpenSSF Scorecard read this file (next to the lockfile).
+# orjson 3.13.0 is the newest release and upstream has not shipped a fix for
+# these advisories (the fix is a commit, not a release). It comes in through
+# langgraph-sdk and langsmith, from agentdojo. This harness is evaluation
+# tooling that is never shipped; it serializes only its own benchmark data.
+# Re-check on each expiry: `uv lock --upgrade-package orjson`.
+
+[[IgnoredVulns]]
+id = "GHSA-8w9h-qcf8-jg86"
+effectiveUntil = 2027-03-22
+reason = "No orjson release has the fix (3.13.0 is newest); transitive dependency of agentdojo in evaluation tooling that is never shipped and handles only the harness's own data."
+
+[[IgnoredVulns]]
+id = "GHSA-gxwc-9pfr-x84p"
+effectiveUntil = 2027-03-22
+reason = "No orjson release has the fix (3.13.0 is newest); transitive dependency of agentdojo in evaluation tooling that is never shipped and handles only the harness's own data."
+
+[[IgnoredVulns]]
+id = "GHSA-xx49-6mph-j9xm"
+effectiveUntil = 2027-03-22
+reason = "No orjson release has the fix (3.13.0 is newest); transitive dependency of agentdojo in evaluation tooling that is never shipped and handles only the harness's own data."
+
+[[IgnoredVulns]]
+id = "GHSA-x24x-6cph-g679"
+effectiveUntil = 2027-03-22
+reason = "No orjson release has the fix (3.13.0 is newest); transitive dependency of agentdojo in evaluation tooling that is never shipped and handles only the harness's own data."

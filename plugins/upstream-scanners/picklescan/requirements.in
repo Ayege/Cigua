@@ -1,0 +1,2 @@
+# Upstream pin; Dependabot proposes upgrades, CI re-benchmarks them.
+picklescan==1.0.5

@@ -67,6 +67,16 @@ func TestScanPolicyCreatesAndUpdatesKyvernoPolicy(t *testing.T) {
 	if err := c.Update(context.Background(), &cur); err != nil {
 		t.Fatal(err)
 	}
+	// Metadata added by hand to the generated policy is put back as
+	// rendered, like its spec: the policy is an admission control.
+	labels, notes := got.GetLabels(), got.GetAnnotations()
+	labels["team"] = "payments"
+	notes["policies.kyverno.io/scored"] = "false"
+	got.SetLabels(labels)
+	got.SetAnnotations(notes)
+	if err := c.Update(context.Background(), got); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := r.Reconcile(context.Background(), req); err != nil {
 		t.Fatal(err)
 	}
@@ -74,6 +84,12 @@ func TestScanPolicyCreatesAndUpdatesKyvernoPolicy(t *testing.T) {
 	acts := got.Object["spec"].(map[string]any)["validationActions"].([]any)
 	if acts[0] != "Audit" {
 		t.Fatalf("policy not updated: %v", acts)
+	}
+	if _, ok := got.GetLabels()["team"]; ok {
+		t.Fatalf("a label added by hand stayed on the generated policy: %v", got.GetLabels())
+	}
+	if _, ok := got.GetAnnotations()["policies.kyverno.io/scored"]; ok {
+		t.Fatalf("an annotation added by hand stayed on the generated policy: %v", got.GetAnnotations())
 	}
 }
 

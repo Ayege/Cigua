@@ -1,0 +1,27 @@
+# Written by `cigua init`: scans every pull request and every push to main,
+# uploads the findings to GitHub code scanning, and fails the check when the
+# gate (.cigua/profile.yaml) fails. Both actions are pinned to a commit.
+name: cigua
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# No token permission by default; the job asks for what it needs.
+permissions: {}
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # upload SARIF to code scanning
+    steps:
+      # The token is not kept in .git, so the scan cannot fetch; the whole
+      # history is checked out instead, so a pull request's base commit, whose
+      # gate files judge it (inputs-from-base), is already there.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: Ayege/Cigua/actions/scan@{{ACTION_REF}} # {{ACTION_TAG}}
+        with:
+          profile: .cigua/profile.yaml

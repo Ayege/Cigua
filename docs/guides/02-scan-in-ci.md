@@ -144,6 +144,55 @@ have a second person review it.
 [One profile at every stage](../one-policy.md) lists what each field does in a
 scan, at admission and in the guard.
 
+### An opt-in LLM judge for skills
+
+The skill check has an opt-in second pass, an LLM judge
+([ADR-0077](../adr/0077-llm-skill-judge.md)). It has never called the API, so
+nothing about its accuracy or cost is measured yet.
+`cigua scan --judge claude --judge-budget-usd 1 PATH` (also `ci` and
+`skill evaluate`) sends each skill's text files and the rules' findings to a
+Claude model (`claude-haiku-5-5` by default) and adds `CG-SC-012` (rated
+malicious) or `CG-SC-013` (rated suspicious) with the model's reasons. It only
+raises: it never removes, lowers or waives a finding of a rule, and a skill
+that the rules already flag critical is not sent.
+
+- **It is data egress.** The skill's text leaves the machine. It is off
+  unless you pass the flag, and it needs a dollar cap and `ANTHROPIC_API_KEY`
+  or `ANTHROPIC_AUTH_TOKEN`.
+- **What is never sent:** secret-like files, files a rule found a secret in,
+  files that a detection outside Cigua's catalog names (it may be a secret),
+  binaries and links. The judge is told their names, and the skill counts as
+  judged in part (`CG-SC-014`). A secret finding is told by its detection,
+  severity and file only, since a scanner's message can quote the match; a
+  detection outside the catalog is told as "a scanner's own detection",
+  without its id or message.
+- **How a finding is matched to its file:** both sides are made absolute
+  (against the working directory, and against the scanned folder for a
+  relative location), links are followed as the system follows them (a `..`
+  after a link climbs from where the link points), `~`, backslashes,
+  `file://` and a line suffix (`:12`, `#L12`) are read, and names are
+  compared in Unicode NFC and without regard to case. A secret finding that
+  names no listed file holds back the whole skill it falls in. One that
+  cannot be placed in or above any skill (an empty location, a URL, an
+  archive member, a file outside every skill, a place that a link inside a
+  skill takes out of the skills, a location that holds a second path in
+  another skill, such as `s1/run.sh s2/notes.md` or `s1/xs2/notes.md`)
+  holds back every skill.
+  What is still sent is in [known gaps](../known-gaps.md).
+- **The cap:** each request is reserved at a worst case of one token a byte.
+  A reply that costs more than its reservation stops the judge, so the cap
+  can be passed only by the requests already in flight.
+- **Failures:** a refusal, a timeout or a cut reply leaves the rules' verdict
+  standing and is counted.
+- **Price first:** `cigua skill judge-estimate PATH` prices the worst case
+  from file sizes with no key and no request (about $0.011 for a skill of
+  10 KB, $0.16 for 200 KB).
+
+A secret in a file that no rule reports leaves with the skill. No score of
+the judge is published yet; its
+[protocol](../../hack/eval/skill-judge/PROTOCOL.md) was written before any
+run.
+
 ## 4. Fix the finding
 
 Pin the package to a version:
@@ -415,7 +464,18 @@ The [`actions/scan`](../../actions/scan/action.yml) action builds Cigua
 from the pinned source, runs `cigua ci` (the same command as step 5),
 uploads SARIF to code scanning, and fails the job when the gate fails.
 
-Add a workflow such as `.github/workflows/cigua.yml`:
+Let `cigua init` write the workflow, from the top of your repository:
+
+```sh
+cigua init
+```
+
+It writes `.github/workflows/cigua.yml` and a starter profile,
+`.cigua/profile.yaml`, and never overwrites a file (`--force` does, and
+`--dry-run` shows the files without writing them). A release build of Cigua
+pins the Action to its own release commit; `--action-ref <40-character SHA>`
+names another. A tag or a short SHA is refused, because a tag can be moved. The
+workflow is this one, with the least permissions the job needs:
 
 ```yaml
 name: cigua
@@ -424,18 +484,34 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: read
-  security-events: write   # SARIF upload to code scanning
+permissions: {}
 
 jobs:
   scan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # SARIF upload to code scanning
     steps:
       - uses: actions/checkout@<sha>
+        with: {persist-credentials: false, fetch-depth: 0}
       - uses: Ayege/Cigua/actions/scan@<sha>
         with:
           profile: .cigua/profile.yaml
+```
+
+The checkout keeps no token in `.git` (`persist-credentials: false`), so
+nothing later in the job can push or fetch with it. On a pull request the
+Action reads the gate files of the base commit (`inputs-from-base`), and
+`new-only` compares with it; `fetch-depth: 0` checks out the whole history,
+so that commit is already there and nothing is fetched. With
+`persist-credentials: false` and the default `fetch-depth: 1`, the Action
+would have to fetch the base commit without a token, which a private
+repository refuses (exit 2).
+
+Add inputs under `with:` as you need them, for example custom rules:
+
+```yaml
           policy-dir: policies
           policy-key: .cigua/policy.pub
 ```

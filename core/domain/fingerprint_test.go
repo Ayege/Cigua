@@ -1,6 +1,10 @@
 package domain
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestFingerprintIsStableAndSeparatesFields(t *testing.T) {
 	a := Fingerprint("CG-SC-001", "m/a.pkl", "pickle", "imports os.system")
@@ -66,6 +70,27 @@ func TestRepoPathNamesAFileByItsPlaceInTheRepository(t *testing.T) {
 	} {
 		if got := RepoPath(c.cwd, c.prefix, c.root, c.loc); got != c.want {
 			t.Errorf("%s: RepoPath(%q, %q, %q, %q) = %q, want %q", c.name, c.cwd, c.prefix, c.root, c.loc, got, c.want)
+		}
+	}
+}
+
+func TestPlacePathNamesTwoSpellingsOfAPlaceTheSame(t *testing.T) {
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ cwd, in, want string }{
+		{"/proj", "s/scripts", "/proj/s/scripts"},
+		{"/proj", "s/./b/../scripts/", "/proj/s/scripts"},
+		{"/proj", ".", "/proj"},
+		{"/proj/s/scripts", "..", "/proj/s"},
+		{"/proj", "/other/x", "/other/x"},
+		{"/proj", "hf://acme/m@abc/x", "hf://acme/m@abc/x"},
+		{"", "/abs/x/../y", "/abs/y"},
+		{"", "rel/x", filepath.ToSlash(filepath.Join(wd, "rel/x"))},
+	} {
+		if got := PlacePath(c.cwd, c.in); got != c.want {
+			t.Errorf("PlacePath(%q, %q) = %q, want %q", c.cwd, c.in, got, c.want)
 		}
 	}
 }

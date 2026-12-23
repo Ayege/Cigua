@@ -1,0 +1,18 @@
+# Written by `cigua init`: the SecurityProfile that gates your scans (the same
+# file works in a cluster). `failOn` is the lowest severity that fails the gate.
+# Use it with: cigua scan --profile .cigua/profile.yaml .
+apiVersion: cigua.dev/v1beta1
+kind: SecurityProfile
+metadata:
+  name: default
+spec:
+  defaultAction: block
+  failOn: high
+  failureModes: {PROMPT: open, RESPONSE: open, TOOL_CALL: closed, TOOL_RESULT: closed}
+  detections:
+    - {id: CG-DLP-001, action: redact, threshold: "0.7"}
+    - {id: CG-TOX-001, action: flag, threshold: "0.8"}
+    - {id: CG-TOP-001, action: flag}
+  maxRiskScore: 40
+  maxRiskRegression: 5
+  detectorTimeoutMs: 200

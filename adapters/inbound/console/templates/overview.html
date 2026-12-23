@@ -2,7 +2,7 @@
 {{if and $o.Setup (not $o.SetupHidden)}}<section class="setup-strip" aria-label="Finish setup">
   <strong>Finish setup</strong>
   {{template "meter" (list (print $o.Connected " of " $o.SetupTotal " sources connected") (segs $o.SetupTotal $o.Connected "ok"))}}
-  <span>{{$o.Connected}} of {{$o.SetupTotal}} connected</span>
+  <span>{{$o.Connected}} of {{$o.SetupTotal}} sources connected</span>
   {{with index $o.Setup 0}}<span class="grow">Next: connect {{.Name}} to see {{.Shows}}.</span>
   <a class="btn btn-sm" href="/sources#src-{{.Key}}">Connect<span class="sr"> {{.Name}}</span></a>{{end}}
   <a class="btn btn-sm btn-quiet" href="/sources">All integrations</a>

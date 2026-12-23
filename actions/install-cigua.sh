@@ -98,6 +98,9 @@ for b in $bins; do
   chmod 0755 "$stage/$b"
 done
 for b in $bins; do mv -f "$stage/$b" "$dest/$b"; done
-command -v python3 >/dev/null 2>&1 ||
-  echo "install-cigua: WARNING: python3 not found: install it before running cigua ci, or every scan with the built-in scanners fails (the pickle scanner is a Python script)" >&2
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "install-cigua: WARNING: python3 not found: install Python 3.10 or later before running cigua ci, or every scan with the built-in scanners fails (the pickle scanner is a Python script)" >&2
+elif ! python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1; then
+  echo "install-cigua: WARNING: python3 is older than 3.10: the pickle scanner needs Python 3.10 or later, or every scan with the built-in scanners fails" >&2
+fi
 echo "$dest/cigua"

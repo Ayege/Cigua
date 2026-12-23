@@ -4,7 +4,7 @@
 {{if $d.ProfileRisks}}<div class="small muted">In profile {{if $d.Profile}}{{$d.Profile.Name}}{{else}}default (built in){{end}}</div>{{template "risks" $d.ProfileRisks}}
 {{if $d.Profile}}{{template "risk-fix" (list "securityprofile" $d.Profile.Namespace $d.Profile.Name)}}{{else}}<p class="foot small muted">The built-in default profile runs: apply a SecurityProfile named <code>default</code>, or name one in <code>spec.profile</code>, to change these settings.</p>{{end}}{{end}}</div>{{end}}
 <section class="kpis small" aria-label="Route coverage">
-  <div class="kpi"><div class="k">Meets target</div><div class="v good">{{index $d.Counts "meets target"}}</div><div class="s">+ {{index $d.Counts "deterministic"}} deterministic</div></div>
+  <div class="kpi"><div class="k">Meets target</div><div class="v good">{{index $d.Counts "meets target"}}</div><div class="s">+ {{index $d.Counts "deterministic"}} rule-based</div></div>
   <div class="kpi"><div class="k">Below target</div><div class="v warnc">{{index $d.Counts "below target"}}</div></div>
   <div class="kpi"><div class="k">Not measured</div><div class="v muted">{{index $d.Counts "not measured"}}</div></div>
   <div class="kpi"><div class="k">Not deployed · disabled</div><div class="v {{if or (index $d.Counts "disabled") (index $d.Counts "not deployed")}}bad{{else}}good{{end}}">{{index $d.Counts "not deployed"}} · {{index $d.Counts "disabled"}}</div><div class="s">{{if $d.PluginsKnown}}no ready plugin · off in the profile{{else}}plugins not listed: deployment not checked{{end}}</div></div>
@@ -22,11 +22,11 @@
 </div>
 <div class="card"><h2>Detections on this route <span class="muted small">disabled and weakest first</span></h2>
 <div class="tw" {{template "tw" "Detections on this route"}}><table><caption class="sr">Detections on this route</caption>
-<thead><tr><th scope="col">Id</th><th scope="col">Detection</th><th scope="col">Severity</th><th scope="col">On this route</th><th scope="col">Rating</th><th scope="col">Run by</th><th scope="col" class="num">F1</th><th scope="col" class="num">FPR</th></tr></thead><tbody>
-{{range $d.Rows}}<tr><td><a href="/detectors/{{.ID}}"><code>{{.ID}}</code></a></td><td>{{.Title}}</td><td><span class="sev {{.Severity}}">{{.Severity}}</span></td>
+<thead><tr><th scope="col">ID</th><th scope="col">Detection</th><th scope="col">Severity</th><th scope="col">On this route</th><th scope="col">Rating</th><th scope="col">Run by</th><th scope="col" class="num">F1</th><th scope="col" class="num">FPR</th></tr></thead><tbody>
+{{range $d.Rows}}<tr><td><a href="/detectors/{{.ID}}"><code>{{.ID}}</code></a></td><td>{{.Title}}</td><td>{{template "sev" .Severity}}</td>
 <td>{{if .Enabled}}{{if .Action}}{{.Action}}{{else}}<span class="muted">default action</span>{{end}}{{if .Threshold}} <span class="muted small">≥ {{.Threshold}}</span>{{end}}{{else}}<span class="st fail">disabled</span>{{end}}</td>
-<td><span class="st {{slug .Status}}">{{.Status}}</span></td><td class="small">{{if not .Deployed}}<span class="st fail">not deployed</span> <span class="muted">{{.Detector}}</span>{{else if .ServedBy}}{{.ServedBy}}{{else}}<span class="muted">–</span>{{end}}</td><td class="num">{{if .Suite}}{{pct .F1}}{{else}}<span class="muted">–</span>{{end}}</td><td class="num">{{if .Suite}}{{pct .FPR}}{{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}
+<td>{{template "status" .Status}}</td><td class="small">{{if .Refused}}{{template "rated-by" .CoverageRow}}{{else if not .Deployed}}<span class="st fail">not deployed</span> <span class="muted">{{.Detector}}</span>{{with .BringYourOwn}}{{template "byo" .}}{{end}}{{else if .ServedBy}}{{.ServedBy}}{{with .BringYourOwn}}{{template "byo" .}}{{end}}{{else}}<span class="muted">–</span>{{end}}</td><td class="num">{{if .Suite}}{{pct .F1}}{{else}}<span class="muted">–</span>{{end}}</td><td class="num">{{if .Suite}}{{pct .FPR}}{{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}
 </tbody></table></div>
 {{template "export" (list $.Query "detections" "this route's detections")}}
-{{if $d.OutOfScope}}<p class="foot small muted">{{$d.OutOfScope}} runtime {{if eq $d.OutOfScope 1}}id is{{else}}ids are{{end}} left out: {{if eq $d.OutOfScope 1}}it inspects{{else}}they inspect{{end}} only directions this route's protocols do not carry (MCP: tool calls and results; A2A: agent messages; LLM_CHAT: all).</p>{{end}}</div>
+{{if $d.OutOfScope}}<p class="foot small muted">{{plural $d.OutOfScope "runtime detection is" "runtime detections are"}} left out: {{if eq $d.OutOfScope 1}}it inspects{{else}}they inspect{{end}} only traffic this route does not carry (MCP: tool calls and results; A2A: agent messages; LLM_CHAT: all).</p>{{end}}</div>
 {{end}}
