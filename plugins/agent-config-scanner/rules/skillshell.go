@@ -382,8 +382,15 @@ var (
 // has one name in any case ($Out is $out), and an en dash or an em dash that
 // starts a parameter is a dash.
 func psNormalize(text string) string {
-	return psDash.ReplaceAllString(psVarRef.ReplaceAllStringFunc(text, strings.ToLower), "$1-")
+	text = psDash.ReplaceAllString(psVarRef.ReplaceAllStringFunc(text, strings.ToLower), "$1-")
+	if strings.Contains(text, "$(") {
+		text = psNameInBrackets.ReplaceAllString(text, "$1") // "$($f)" and $( $f ) are the name $f
+	}
+	return text
 }
+
+// psNameInBrackets is a subexpression of PowerShell that holds one name and nothing else.
+var psNameInBrackets = regexp.MustCompile(`\$\(\s*(\$(?:\w+:)?\w+)\s*\)`)
 
 // splatFile is the file that a hash table of arguments names: @{ FilePath = $f }.
 var splatFile = regexp.MustCompile(`(?i)\b(?:filepath|file|path|pspath)\s*=\s*("[^"]*"|'[^']*'|[^\s;}]+)`)
