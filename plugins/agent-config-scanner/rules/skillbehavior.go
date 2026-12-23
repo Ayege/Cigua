@@ -229,9 +229,6 @@ var lureRules = []behaviorRule{
 // maxLureLine is the longest line the lure rules read.
 const maxLureLine = 2000
 
-// maxSignals bounds the matches of one signal that are looked at in a unit, so a file of decoys costs time linear in its size.
-const maxSignals = 64
-
 // The rules are written so that a word or a command that an ordinary skill
 // also has is not a finding of high severity alone. High is a combination: the
 // capability together with a payload from outside the skill, with concealment,
@@ -550,19 +547,37 @@ func (r *behaviorRule) holds(text []byte, words folded) (at []int, ok bool) {
 	return at, at != nil
 }
 
-// find returns the first match of the marker that has a payload around it.
+// find returns the first match of the marker that has a payload around it. Every match is looked at, so no number
+// of decoys before the real one hides it, and the text is read a bounded number of times: the matches on one line
+// share their window, which is read once, and the start and the end of a window are found from those of the last.
 func (n nearSignal) find(text []byte) []int {
-	for _, m := range n.marker.FindAllIndex(text, maxSignals) {
-		from := bytes.LastIndexByte(text[:m[0]], '\n') + 1
-		to := m[1]
-		for i := 0; i <= n.lines && to < len(text); i++ {
-			next := bytes.IndexByte(text[to:], '\n')
-			if next < 0 {
-				to = len(text)
-				break
-			}
-			to += next + 1
+	from, seen := 0, 0 // the start of the line of the last match, and how far it is known
+	to, lineEnd := -1, -1
+	lastFrom, lastTo := -1, -1
+	for _, m := range n.marker.FindAllIndex(text, -1) {
+		if k := bytes.LastIndexByte(text[seen:m[0]], '\n'); k >= 0 {
+			from = seen + k + 1
 		}
+		seen = m[0]
+		if m[1] > lineEnd { // not on the line where the window of the last match starts its count
+			lineEnd, to = len(text), len(text)
+			if k := bytes.IndexByte(text[m[1]:], '\n'); k >= 0 {
+				lineEnd = m[1] + k
+				to = lineEnd + 1
+				for i := 0; i < n.lines && to < len(text); i++ {
+					next := bytes.IndexByte(text[to:], '\n')
+					if next < 0 {
+						to = len(text)
+						break
+					}
+					to += next + 1
+				}
+			}
+		}
+		if from == lastFrom && to == lastTo {
+			continue
+		}
+		lastFrom, lastTo = from, to
 		if n.payload.FindIndex(text[from:to]) != nil {
 			return m
 		}
@@ -570,18 +585,24 @@ func (n nearSignal) find(text []byte) []int {
 	return nil
 }
 
-// find returns the first of two different matches that are within the window.
+// find returns the first of two different matches that are within the window. Every match is looked at: the
+// nearest match before one that has another word is the last match, or the last one before it with another word.
 func (t twiceSignal) find(text []byte) []int {
-	var first []int
-	var firstText string
-	for _, m := range t.re.FindAllIndex(text, maxSignals) {
+	var last, other []int // the last match, and the last one whose word is not the word of last
+	var lastWord string
+	for _, m := range t.re.FindAllIndex(text, -1) {
 		word := strings.ToLower(string(text[m[0]:m[1]]))
-		if first != nil && word != firstText && m[0]-first[1] <= t.window {
-			return first
+		near := other
+		if last != nil && word != lastWord {
+			near = last
 		}
-		if first == nil || m[0]-first[1] > t.window {
-			first, firstText = m, word
+		if near != nil && m[0]-near[1] <= t.window {
+			return near
 		}
+		if last != nil && word != lastWord {
+			other = last
+		}
+		last, lastWord = m, word
 	}
 	return nil
 }
