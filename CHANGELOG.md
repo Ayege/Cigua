@@ -31,7 +31,66 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - `hack/safelist/generate.py` (new, stdlib; `build`, `check`, `probe`; tests in `hack/safelist/test_generate.py`, run by CI): installs scikit-learn 1.3.2, 1.4.2, 1.5.2, 1.6.1, 1.7.2, 1.8.0, 1.9.1, 1.10.0 and Keras 3.5.0, 3.8.0, 3.10.0, 3.12.4, 3.14.1, 3.16.0 each in its own environment, reads the classes with `inspect` (no model is loaded) and writes `SAFE_CLASSES` (834 names, SHA-256 `3cb2c49204cb91caaf0f506bee105f3f265d7ba545dcd83cea8e6329f28c4ed0`; 827 and the seven selectors of B689) between markers in `plugins/pickle-scanner/scanner.py`. Names are by the exact module a pickle gives (`_loss` for the Cython types of some meson builds) and the exact qualified name; classes only; `__pyx_unpickle_<Class>` helpers only for a class of their own module. Left out and reported as before, with the reason in the generator's dump: classes whose constructor takes `func`, `inverse_func`, `score_func`, `fn`, `function`, `schedule`, an `on_*` callback, code or an import path (`FunctionTransformer`, `TransformedTargetRegressor`, the scorers, `_AvailableIfDescriptor`, `parallel._FuncWrapper`, `LambdaCallback`, `LearningRateScheduler`, `MeanMetricWrapper`) and helpers that name no class of their module (`__pyx_unpickle_Enum`).
 - `plugins/pickle-scanner/scanner.py`: the rule that let every capitalised `sklearn.` name pass is gone, and `is_safe` reads `SAFE_CLASSES` beside `SAFE_EXACT`. The 8 files of the fourth round with such names (5 joblib, 3 Keras) flag 0; with B685, 24 flagged files of that round flag 0. On `bench/datasets/scanners/corpus`, `examples/vulnerable-agent-repo/models` and the scanner's test data no verdict changes. A pickle of a pinned class under a module shipped beside the model stays high (`test_a_class_of_the_safe_list_over_a_shipped_module_is_high`). Names tightened as a result, reported as before: `FunctionTransformer`, `TransformedTargetRegressor`, scikit-learn classes of releases before 1.3 or not in a pinned release, Keras 2 and `tf_keras` names.
-- `docs/threat-model.md` (T133), `README.md`, `plugins/README.md`, `hack/README.md`: B686 described; `.github/workflows/ci.yml` runs `hack/safelist/test_generate.py`.
+- `docs/threat-model.md` (T133), `docs/scanner-results.md` and `docs/known-gaps.md` (the README's comparison and gap text, moved there on main), `plugins/README.md`, `hack/README.md`: B686 described; `.github/workflows/ci.yml` runs `hack/safelist/test_generate.py`.
+
+### Changed (README rewritten for a first-time reader, 2026-12-22)
+
+- `README.md` is about 40% shorter (6,000 words, was 10,000). It opens with
+  install and scan, then a `Results` section with the scoreboard, three
+  plain-words lines on what the numbers mean, the two charts and the AgentDojo
+  result. The three commitments in "Why Cigua" are numbered and keep their
+  caveats (the default flow settings, the same agent session, `explain:
+  exempt`, the prior art). Each known gap is one line with its number. The
+  repository layout has its own heading, which `docs/architecture.md` already
+  linked to. Kubernetes values, `max-probe-errors` and the JetStream setting
+  stay in the quick start and the enterprise table.
+- `docs/scanner-results.md` (new) holds the README's former "How it compares"
+  text word for word: every run, with the versions, settings, intervals and
+  tests.
+- `docs/known-gaps.md` (new) holds each known gap in full with its tracking.
+  The long skill-check row is split into paragraphs and a list. The row used
+  unescaped `|` inside code and showed broken on GitHub, and that is fixed.
+  The Helm row's last sentence was cut off and now ends: `tokensPerMinute` is
+  enforced.
+- Both pages are in `docs/README.md` and the site's navigation.
+
+### Added (README: charts of what the fixes changed, 2026-12-22)
+
+- **Charts.**
+  - `README.md` has a section "What the fixes changed" with two charts, each in a light and a dark version (`docs/assets/charts/`).
+  - The first chart is the B669 fix on MalSkillBench's held-out half:
+    - generated attacks caught went from 17.3% to 28.8%;
+    - wild attacks caught went from 48.2% to 50.0%;
+    - safe skills flagged went from 6.4% to 6.5%;
+    - Cisco's skill-scanner and agent-audit are drawn as dashed lines.
+  - The second chart is the round-4 model-file fixes on the same 927 files: files flagged went from 54 to 37, shown by kind. It says the set is stratified and is not a false-alarm rate.
+  - Only results scored once, on files the fix was not written from, are drawn. The colours are one hue in two steps, checked against the chart surface; the other scanners are dashed lines, so no colour has to be told apart.
+- **`hack/benchcharts`** (stdlib only) draws the charts from `bench/reports/charts.json`.
+  - Each number there carries the report text it was copied from.
+  - The command refuses to draw when that text is missing from the report or its percentage is not n/of.
+  - `-check` fails on a stale chart, and its test runs in `make ci`.
+  - `make test-changed` runs the check when anything under `bench/reports/` or `docs/assets/charts/` changes.
+
+### Changed (README: the opening says what ships first, 2026-12-22)
+
+- The heading and first lines of `README.md` say what the scanner does:
+  - it catches model files that run code when loaded, MCP servers that launch more than they should, and malicious Agent Skills;
+  - one offline command gates the pull request;
+  - its SARIF goes to GitHub code scanning.
+- "Why Cigua" now opens by saying the scanner ships first. The rest of the platform works and is tested, but is a preview built from source.
+
+### Changed (README and roadmap: what a Helm install detects, 2026-12-22)
+
+- `README.md`: the Runtime Guard row says a Helm install deploys only the Coraza + CRS detector today, so it is ✅ with the plugins and ◐ in a Helm install; a known-gaps row names the missing ML detectors, the missing decision record and the unenforced `requestsPerMinute` (B690 to B692).
+- `docs/roadmap.md`: B269 says why Granite Guardian and NeMo Guardrails matter now (the admitted route to the guard suite's gaps and to B690) and that Prompt Guard 2, Llama Guard, LlamaFirewall and LLM Guard stay comparison tools.
+
+### Changed (backlog: B690 to B692 filed, 2026-12-22)
+
+- `docs/backlog.md`: three rows from the guard suite's coverage map (branch `backlog/guard-suite`). B690 (high): a Helm install deploys no prompt-injection, personal-data or toxicity detector, while the default profile redacts a detection no deployed detector emits. B691 (medium): `GatewayPolicy.spec.requestsPerMinute` is accepted, satisfies the protection review and appears in the compliance evidence, but nothing enforces it. B692 (medium): a chart install keeps no per-decision record. The next free row is B693. The outside-benchmarks bar for buried-injections names the five other wrappers of its pinned commit, not six.
+
+### Changed (backlog: outside benchmarks as a goal, 2026-12-22)
+
+- `docs/backlog.md`: goal 4 and the launch goals now include entering Cigua in outside benchmarks once it has improved significantly on them (SkillTrustBench, buried-injections, Bastion Soft's prompt-injection leaderboard, a later round of an independent AI-firewall test), with a proposed bar for each; every entry is the maintainer's decision and waits on the public repository. The focus section notes the one exception to "kept working, not grown": the runtime guard is measured by the new guard suite, and the gaps it finds are worked.
 
 ### Fixed (docs: the audit before the first push, 2026-12-22)
 

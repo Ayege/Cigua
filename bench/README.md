@@ -18,7 +18,7 @@ gate plugin upgrades on it ([ADR-0009](../docs/adr/0009-cigua-bench.md),
 | `datasets/external/` | Public suites fetched by `hack/bench/fetch-datasets.sh` (git-ignored) |
 | `datasets/regressions/` | Reviewed feedback regressions written by `cigua feedback export` (site data, created on first export; ADR-0035). Every accepted miss must stay caught and every accepted false positive quiet |
 | `scorecards/` | Published scorecards, one per detector, version and suite (no content, sample ids only) |
-| `reports/` | Baseline and comparison reports with findings |
+| `reports/` | Baseline and comparison reports with findings; `reports/charts.json` holds the numbers of the README charts, each with the report text it comes from (`go run ./hack/benchcharts`) |
 
 The harness is the `RunBench` use case in `core/app`; the gate is the Rego
 rule `cigua/bench/decision` in `policies/rego/cigua/bench.rego`.
