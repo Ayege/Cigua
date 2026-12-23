@@ -2,12 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
@@ -111,14 +111,16 @@ func scannerChecks(ctx context.Context, pluginsFile string) []check {
 			out = append(out, c)
 			continue
 		}
-		if in := pluginrt.Interpreter(spec.Command[0]); in != "" {
-			if !pluginrt.InterpreterFound(in) {
-				c.detail += ": " + filepath.Base(in) + " not found"
-				c.fix = pluginrt.InstallHint(in) + " (then run cigua doctor again)"
-				out = append(out, c)
-				continue
-			}
-			c.detail += ", " + interpreterVersion(ctx, in)
+		version, err := pluginrt.CheckInterpreter(ctx, spec)
+		var ie *pluginrt.InterpreterError
+		if errors.As(err, &ie) {
+			c.detail += ": " + ie.Problem
+			c.fix = ie.Fix + " (then run cigua doctor again)"
+			out = append(out, c)
+			continue
+		}
+		if version != "" {
+			c.detail += ", " + version
 		}
 		ps, err := pluginrt.NewProcessScanners([]pluginrt.PluginSpec{spec})
 		if err == nil {
@@ -154,18 +156,6 @@ func describeScanner(s pluginrt.PluginSpec, source string) string {
 		return s.Command[0]
 	}
 	return s.Command[0] + " (from " + source + ")"
-}
-
-// interpreterVersion is the first line of `<interpreter> --version`.
-func interpreterVersion(ctx context.Context, interpreter string) string {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, interpreter, "--version").CombinedOutput() // #nosec G204 -- the interpreter named by a scanner's first line
-	if err != nil {
-		return filepath.Base(interpreter) + " (version unknown)"
-	}
-	line, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
-	return line
 }
 
 // profileCheck loads the profile and the policy bundle that a scan decides with.

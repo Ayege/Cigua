@@ -1,12 +1,16 @@
 package pluginrt
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Interpreter is the program a script plugin starts with, read from its
@@ -61,28 +65,88 @@ func InterpreterFound(interpreter string) bool {
 // InstallHint says how to get an interpreter the reference scanners need.
 func InstallHint(interpreter string) string {
 	if strings.HasPrefix(filepath.Base(interpreter), "python") {
-		return "install Python 3 (Debian or Ubuntu: apt install python3; macOS: brew install python; Alpine: apk add python3; Windows: winget install Python.Python.3.13), or run the container image, which has it"
+		return "install Python 3.10 or later (Debian 12 or Ubuntu 22.04 and later: apt install python3; macOS: brew install python; Alpine: apk add python3; Windows: winget install Python.Python.3.13), or run the container image, which has it"
 	}
 	return "install " + filepath.Base(interpreter)
 }
 
-// missingInterpreter is the error for a script plugin whose interpreter is
-// not on the machine, said plainly instead of the shell's "exit status 127".
-// It returns nil when the interpreter is there, or the command is no script.
-func missingInterpreter(s PluginSpec) error {
+// pickleMinPython is the oldest Python 3 (its minor version) the pickle
+// scanner runs on: its syntax is 3.10's, and so is sys.stdlib_module_names,
+// which its ratings read (on 3.9 they change without an error).
+const pickleMinPython = 10
+
+// pythonVersion reads "Python 3.9.6" as 3, 9; ok is false for anything else.
+var pythonVersion = regexp.MustCompile(`^Python (\d+)\.(\d+)`)
+
+// InterpreterError is why the interpreter of a script plugin cannot run it:
+// it is not on the machine, or it is older than the plugin needs.
+type InterpreterError struct {
+	Problem string // "python3 not found", "python3 is Python 3.9.6"
+	Fix     string
+	needs   string // who needs what
+}
+
+func (e *InterpreterError) Error() string {
+	return fmt.Sprintf("%s: %s, so nothing it reads was checked. Fix: %s", e.Problem, e.needs, e.Fix)
+}
+
+// CheckInterpreter checks the interpreter of a script plugin: that it is on
+// the machine and, for the pickle scanner, that it is Python 3.10 or later.
+// version is the first line of `<interpreter> --version`, "" for a binary,
+// for a plugin that brings its own PATH or when nothing could be read. err is
+// an *InterpreterError.
+func CheckInterpreter(ctx context.Context, s PluginSpec) (version string, err error) {
+	return interpreterCheck(ctx, s, true)
+}
+
+// interpreterCheck is CheckInterpreter; it reads the version only when
+// wantVersion is set or the plugin has a minimum, so a scan starts the
+// interpreter once more only for the pickle scanner.
+func interpreterCheck(ctx context.Context, s PluginSpec, wantVersion bool) (string, error) {
 	if len(s.Command) == 0 {
-		return nil
+		return "", nil
 	}
 	if _, set := s.Env["PATH"]; set {
-		return nil // the plugin brings its own PATH; the shell's message stands
+		return "", nil // the plugin brings its own PATH; the shell's message stands
 	}
 	in := Interpreter(s.Command[0])
-	if in == "" || InterpreterFound(in) {
-		return nil
+	if in == "" {
+		return "", nil
 	}
 	what := "this script plugin"
-	if filepath.Base(s.Command[0]) == PickleScannerBin {
+	pickle := filepath.Base(s.Command[0]) == PickleScannerBin
+	if pickle {
 		what = "the pickle scanner (it reads model files)"
 	}
-	return fmt.Errorf("%s not found: %s needs it, so nothing it reads was checked. Fix: %s", filepath.Base(in), what, InstallHint(in))
+	if !InterpreterFound(in) {
+		return "", &InterpreterError{Problem: filepath.Base(in) + " not found", Fix: InstallHint(in), needs: what + " needs it"}
+	}
+	if !wantVersion && !pickle {
+		return "", nil
+	}
+	version := interpreterVersion(ctx, in)
+	m := pythonVersion.FindStringSubmatch(version)
+	if !pickle || m == nil {
+		return version, nil // a version that cannot be read is left to run: a scanner that fails still fails the scan
+	}
+	major, _ := strconv.Atoi(m[1])
+	minor, _ := strconv.Atoi(m[2])
+	if major < 3 || (major == 3 && minor < pickleMinPython) {
+		return version, &InterpreterError{Problem: filepath.Base(in) + " is " + version, Fix: InstallHint(in),
+			needs: fmt.Sprintf("%s needs Python 3.%d or later", what, pickleMinPython)}
+	}
+	return version, nil
+}
+
+// interpreterVersion is the first line of `<interpreter> --version`; "" when
+// it cannot be read.
+func interpreterVersion(ctx context.Context, interpreter string) string {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, interpreter, "--version").CombinedOutput() // #nosec G204 -- the interpreter named by a scanner's first line
+	if err != nil {
+		return ""
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	return line
 }

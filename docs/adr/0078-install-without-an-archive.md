@@ -45,7 +45,8 @@ Two ways to fix it were weighed:
    starts itself as a scanner. The `cigua-worker` and the guard keep the
    lookup of before: they find the scanners beside them or fail closed.
 4. **Python stays an outside requirement.** The script is the standard library
-   only, but it needs `python3`. A scan on a machine without it fails closed
+   only, but it needs `python3`, 3.10 or later. A scan on a machine without it,
+   or with an older one, fails closed
    (the scanner is part of the gate), names the interpreter and how to install
    it, and lists the model files it could not check as CG-SC-011 findings.
    `cigua doctor` checks it before a scan does.
@@ -66,4 +67,4 @@ Two ways to fix it were weighed:
 - A cache directory shared between users is refused, not trusted.
 - The embedded script always matches the binary; a stale cache entry cannot be
   used, because the hash is in its path and is checked.
-- `go install` still needs `python3` for model files; the install guides say so.
+- `go install` still needs `python3` (3.10 or later) for model files; the install guides say so.

@@ -11,7 +11,7 @@ LLM API key. A scan makes no network call.
 
 > **Time:** 20 minutes
 >
-> **You need:** one of the ways to install Cigua below, and a clone of this repository for the example repositories. Python 3 is needed to scan model files (the pickle scanner is a Python script)
+> **You need:** one of the ways to install Cigua below, and a clone of this repository for the example repositories. Python 3.10 or later (`python3`) is needed to scan model files (the pickle scanner is a Python script; the `python3` of stock macOS is 3.9)
 >
 > **You'll learn:**
 > - how to install Cigua and check the install with `cigua doctor`
@@ -28,7 +28,7 @@ Pick one. Each gives the same `cigua` with both reference scanners.
 |---|---|---|
 | Installer (Linux, macOS) | `CIGUA_VERSION=0.1.0 sh install-cigua.sh`, after downloading it from the release tag | `curl`, `cosign` |
 | Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Docker |
-| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | Go, `python3` |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | Go, Python 3.10 or later |
 | Homebrew | `brew install Ayege/tap/cigua`, after the first release | Homebrew |
 | From a clone | `make build` | Go, `make` |
 
@@ -79,11 +79,12 @@ All checks passed. Next: cigua scan .
 ```
 
 When something is wrong, the line says `FAIL` and the next line says how to
-fix it. Without `python3`, for example:
+fix it. Without `python3`, for example (a `python3` older than 3.10 gives
+`python3 is Python 3.9.6` and the same fix):
 
 ```text
 FAIL  pickle         /home/you/Cigua/bin/cigua-pickle-scanner: python3 not found
-      fix: install Python 3 (Debian or Ubuntu: apt install python3; macOS: brew install python; ...)
+      fix: install Python 3.10 or later (Debian 12 or Ubuntu 22.04 and later: apt install python3; macOS: brew install python; ...)
 ```
 
 The exit code is `0` when nothing needs fixing and `1` otherwise.

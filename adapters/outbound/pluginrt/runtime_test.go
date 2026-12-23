@@ -2,9 +2,11 @@ package pluginrt
 
 import (
 	"context"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -301,7 +303,7 @@ func TestMissingInterpreterIsSaidPlainly(t *testing.T) {
 		if err := os.WriteFile(p, []byte(body), 0o700); err != nil { // #nosec G306 -- test helper must be executable
 			t.Fatal(err)
 		}
-		if err := missingInterpreter(PluginSpec{Command: []string{p}}); err != nil {
+		if _, err := interpreterCheck(context.Background(), PluginSpec{Command: []string{p}}, false); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -310,5 +312,69 @@ func TestMissingInterpreterIsSaidPlainly(t *testing.T) {
 func TestInterpreterOfThePickleScanner(t *testing.T) {
 	if got := Interpreter("../../../plugins/pickle-scanner/scanner.py"); got != "python3" {
 		t.Errorf("Interpreter = %q, want python3", got)
+	}
+}
+
+// fakePython puts a python3 on PATH that answers --version with version and
+// runs any script as an empty scan. It returns the folder it is in.
+func fakePython(t *testing.T, version string) string {
+	t.Helper()
+	bin := t.TempDir()
+	body := "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '" + version + "'; fi\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(bin, "python3"), []byte(body), 0o700); err != nil { // #nosec G306 -- test helper must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
+	return bin
+}
+
+// The pickle scanner needs Python 3.10 or later (its syntax, and
+// sys.stdlib_module_names, which its ratings read). An older python3 is said
+// plainly, with the install hint, as a missing one is, and the scan does not
+// start it; a newer one, a version that cannot be read and another script
+// plugin are left to run.
+func TestAnOldPythonIsSaidPlainly(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell scripts")
+	}
+	for _, tc := range []struct {
+		version string
+		plugin  string
+		refused bool
+	}{
+		{"Python 3.9.6", PickleScannerBin, true},
+		{"Python 2.7.18", PickleScannerBin, true},
+		{"Python 3.10.0", PickleScannerBin, false},
+		{"Python 3.13.1+", PickleScannerBin, false},
+		{"Python 4.0.0", PickleScannerBin, false},
+		{"not a version", PickleScannerBin, false},
+		{"Python 3.9.6", "my-scanner", false},
+	} {
+		fakePython(t, tc.version)
+		dir := t.TempDir()
+		p := filepath.Join(dir, tc.plugin)
+		if err := os.WriteFile(p, []byte("#!/usr/bin/env python3\n"), 0o700); err != nil { // #nosec G306 -- test helper must be executable
+			t.Fatal(err)
+		}
+		ps, err := NewProcessScanners([]PluginSpec{{Name: "s", Kind: "Scanner", Command: []string{p}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = ps.Scan(context.Background(), "s", ports.ScanTarget{Ref: dir})
+		if !tc.refused {
+			if err != nil {
+				t.Errorf("%s %s: %v", tc.version, tc.plugin, err)
+			}
+			continue
+		}
+		var ie *InterpreterError
+		if !errors.As(err, &ie) || !strings.Contains(err.Error(), tc.version) || !strings.Contains(err.Error(), "needs Python 3.10 or later") ||
+			!strings.Contains(err.Error(), "Fix: install Python 3.10 or later") || strings.Contains(err.Error(), "exit status") {
+			t.Errorf("%s: %v", tc.version, err)
+		}
+		v, err := CheckInterpreter(context.Background(), PluginSpec{Command: []string{p}})
+		if v != tc.version || err == nil {
+			t.Errorf("CheckInterpreter %s = %q, %v", tc.version, v, err)
+		}
 	}
 }

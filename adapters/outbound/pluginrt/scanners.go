@@ -99,7 +99,7 @@ func (p *ProcessScanners) Scan(ctx context.Context, name string, t ports.ScanTar
 		reportedRoot = "/target"
 		target = mount
 	} else {
-		if err := missingInterpreter(s); err != nil {
+		if _, err := interpreterCheck(ctx, s, false); err != nil {
 			return nil, fmt.Errorf("scanner %s: %w", name, err)
 		}
 		cmd = exec.CommandContext(ctx, s.Command[0], s.Command[1:]...) // #nosec G204 -- plugin spec is operator config

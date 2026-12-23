@@ -211,7 +211,7 @@ release:
 
 - **Other installs.** `go install github.com/ayege/cigua/cmd/cigua@vX.Y.Z`
   in a machine with Go, then `cigua doctor` (both scanners run from the binary;
-  `python3` is needed for model files). The scanning image:
+  Python 3.10 or later is needed for model files). The scanning image:
   `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:X.Y.Z scan examples/vulnerable-agent-repo`
   exits 1. Homebrew, once the tap exists (below): `brew install Ayege/tap/cigua`.
 

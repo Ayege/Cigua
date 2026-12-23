@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/outbound/pluginrt"
 	"github.com/ayege/cigua/catalog"
 )
 
@@ -98,6 +99,27 @@ func TestDoctorNamesEachProblemAndHowToFixIt(t *testing.T) {
 		if code != 1 || !strings.Contains(out, "FAIL  output") || !strings.Contains(out, "--sarif") {
 			t.Errorf("read-only folder: exit %d\n%s", code, out)
 		}
+	}
+}
+
+// A python3 older than the pickle scanner needs is a FAIL with the install
+// hint, not "does not run ... reinstall cigua".
+func TestDoctorSaysPythonIsTooOld(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell scripts")
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "python3"), []byte("#!/bin/sh\necho 'Python 3.9.6'\n"), 0o700); err != nil { // #nosec G306 -- test helper must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
+	pickle := script(t, dir, pluginrt.PickleScannerBin, "#!/usr/bin/env python3")
+	code, out := doctor(t, "--plugins", pluginsFile(t, dir, pickle))
+	if code != 1 || !strings.Contains(out, "FAIL  tool") || !strings.Contains(out, "python3 is Python 3.9.6") ||
+		!strings.Contains(out, "fix: install Python 3.10 or later") || strings.Contains(out, "reinstall") {
+		t.Errorf("exit %d\n%s", code, out)
 	}
 }
 
