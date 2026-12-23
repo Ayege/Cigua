@@ -24,6 +24,8 @@
 | [inventory-posture.md](inventory-posture.md) | AI-SPM sources, posture rules, AIAssets, PolicyReports, AI-BOM, Falco |
 | [security-self-assessment.md](security-self-assessment.md) | CNCF TAG Security self-assessment (draft) |
 | [bench.md](bench.md) | Cigua Bench: metrics, suites, importing datasets, the gate, fuzzing and coverage |
+| [scanner-results.md](scanner-results.md) | Every scanner run behind the README's scoreboard: model files, MCP configurations, tool descriptions and Agent Skills, beside other open-source scanners |
+| [known-gaps.md](known-gaps.md) | What Cigua does not do yet, or not well enough, with the numbers and the tracking row of each gap |
 | [threat-model.md](threat-model.md) | Assets, trust boundaries, STRIDE threats and mitigations |
 | [credentials.md](credentials.md) | Credential broker: per-call upstream credentials, sources, guard injection, Helm |
 | [compliance.md](compliance.md) | Control frameworks, OSCAL evidence reports, AI system register, system cards, audit log |
