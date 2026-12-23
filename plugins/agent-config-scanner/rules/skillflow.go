@@ -150,7 +150,8 @@ var flowHints = [][]byte{[]byte("curl"), []byte("wget"), []byte("http"), []byte(
 	[]byte("iwr"), []byte("irm"), []byte("webclient"), []byte("download"), []byte("decode"), []byte("decompress"), []byte("fromhex"), []byte("atob"), []byte("unhexlify"),
 	[]byte("base64"), []byte("xxd"), []byte("rot13"), []byte("charcode"), []byte("gunzip"), []byte("zcat"), []byte("bzcat"), []byte("xzcat"), []byte("uudecode"),
 	[]byte("inflate"), []byte("openssl"), []byte("certutil"), []byte("hex2bin"), []byte("rev"), []byte("buffer"), []byte("lwp"), []byte("aria2c"), []byte("a2b_"), []byte("b64"),
-	[]byte("open-uri"), []byte("uri.parse"), []byte("uri("), []byte("b32"), []byte("b85"), []byte("a85"), []byte("socket"), []byte("recv"), []byte("net::"), []byte("decrypt")}
+	[]byte("open-uri"), []byte("uri.parse"), []byte("uri("), []byte("b32"), []byte("b85"), []byte("a85"), []byte("socket"), []byte("recv"), []byte("net::"), []byte("decrypt"),
+	[]byte("\\u")} // a name of JavaScript may spell any of these words with an escape
 
 func mayFlow(b []byte) bool {
 	l := bytes.ToLower(b)
@@ -349,7 +350,7 @@ func flowStatementSets(text []byte, lang flowLang, first int, mode jsxMode) [][]
 // statementsOf cuts one reading of a text into statements.
 func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 	if lang == langPS {
-		text = psFlatten(text)
+		text = psFlatten(asciiBlanks(text)) // PowerShell parts two words at any space of Unicode
 	}
 	var out []flowStmt
 	var cur strings.Builder

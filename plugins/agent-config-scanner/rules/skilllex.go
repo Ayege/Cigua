@@ -3,7 +3,10 @@ package rules
 import (
 	"bytes"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // This file reads a text of JavaScript or of PHP once, from its first byte to
@@ -358,6 +361,106 @@ func wordByte(c byte) bool {
 
 func wordStart(c byte) bool { return wordByte(c) && (c < '0' || c > '9') }
 
+// blankLen is the length of the space of Unicode at i that is no ASCII, or 0: the no-break spaces, U+1680, the
+// spaces of U+2000 to U+200A, U+205F and U+3000. JavaScript and PowerShell part two words at one as at a blank.
+func blankLen(s []byte, i int) int {
+	if s[i] < 0xC2 || i+1 >= len(s) {
+		return 0
+	}
+	switch {
+	case s[i] == 0xC2 && s[i+1] == 0xA0:
+		return 2
+	case i+2 >= len(s):
+	case s[i] == 0xE1 && s[i+1] == 0x9A && s[i+2] == 0x80,
+		s[i] == 0xE2 && s[i+1] == 0x80 && (s[i+2] <= 0x8A || s[i+2] == 0xAF),
+		s[i] == 0xE2 && s[i+1] == 0x81 && s[i+2] == 0x9F,
+		s[i] == 0xE3 && s[i+1] == 0x80 && s[i+2] == 0x80:
+		return 3
+	}
+	return 0
+}
+
+// asciiBlanks writes a text with every space of Unicode as one blank. A text with none is returned as it is.
+func asciiBlanks(text []byte) []byte {
+	at := 0
+	for at < len(text) && (text[at] < 0xC2 || blankLen(text, at) == 0) {
+		at++
+	}
+	if at == len(text) {
+		return text
+	}
+	out := append(make([]byte, 0, len(text)), text[:at]...)
+	for i := at; i < len(text); {
+		if n := blankLen(text, i); n > 0 {
+			out = append(out, ' ')
+			i += n
+			continue
+		}
+		out = append(out, text[i])
+		i++
+	}
+	return out
+}
+
+// spaceLen is the length of the blank of JavaScript at i that is no ASCII, or 0: a space of Unicode or the byte
+// order mark.
+func (l *lexer) spaceLen(i int) int {
+	s := l.src
+	if l.lang != langJS || s[i] < 0xC2 {
+		return 0
+	}
+	if i+2 < len(s) && s[i] == 0xEF && s[i+1] == 0xBB && s[i+2] == 0xBF {
+		return 3
+	}
+	return blankLen(s, i)
+}
+
+// nameByte reports whether the byte at j is a part of a name of the language: a byte of a word that starts no line
+// end and no blank.
+func (l *lexer) nameByte(j int) bool {
+	return wordByte(l.src[j]) && (l.src[j] < 0x80 || (l.breakLen(j) == 0 && l.spaceLen(j) == 0))
+}
+
+// nameEscape reads the escape of a name of JavaScript at i, \u0065 or \u{65}, and returns the letter and the
+// length of the escape, or 0: the language reads the name with the letter in it.
+func (l *lexer) nameEscape(i int) (rune, int) {
+	s := l.src
+	if l.lang != langJS || i+5 >= len(s) || s[i] != '\\' || s[i+1] != 'u' {
+		return 0, 0
+	}
+	j, end, n := i+2, i+6, 6
+	if s[j] == '{' {
+		j++
+		end = j
+		for end < len(s) && end-j < 16 && s[end] != '}' {
+			end++
+		}
+		if end >= len(s) || s[end] != '}' || end == j {
+			return 0, 0
+		}
+		n = end + 1 - i
+	}
+	var r rune
+	for k := j; k < end; k++ {
+		c := s[k] | 0x20
+		switch {
+		case s[k] >= '0' && s[k] <= '9':
+			r = r<<4 | rune(s[k]-'0')
+		case c >= 'a' && c <= 'f':
+			r = r<<4 | rune(c-'a'+10)
+		default:
+			return 0, 0
+		}
+		if r > utf8.MaxRune {
+			return 0, 0
+		}
+	}
+	if r != '_' && r != '$' && !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+		return 0, 0 // no letter of a name
+	}
+	return r, n
+}
+
 // blockComment writes the comment that opens at i and returns where it ends.
 // An opener that nothing closes is two blanks, and what follows it is code.
 func (l *lexer) blockComment(i int) int {
@@ -415,6 +518,10 @@ func (l *lexer) jsCode(i int) int {
 		l.put(i, i+n, asCode)
 		return i + n
 	}
+	if n := l.spaceLen(i); n > 0 {
+		l.out = append(l.out, ' ')
+		return i + n
+	}
 	var next byte
 	if i+1 < len(s) {
 		next = s[i+1]
@@ -457,19 +564,31 @@ func (l *lexer) jsCode(i int) int {
 		}
 	case c == '<' && !l.noTags && l.prev != prevValue && (wordStart(next) || next == '>'):
 		j := i + 1
-		for j < len(s) && (wordByte(s[j]) || s[j] == '.' || s[j] == '-' || s[j] == ':') && l.breakLen(j) == 0 {
+		for j < len(s) && (l.nameByte(j) || s[j] == '.' || s[j] == '-' || s[j] == ':') {
 			j++
 		}
 		l.push(lexFrame{kind: frTag, name: string(s[i+1 : j]), sure: l.sureTags && l.prev == prevStart})
 		l.put(i, j, asCode)
 		return j
-	case wordByte(c):
-		j := i + 1
-		for j < len(s) && wordByte(s[j]) && l.breakLen(j) == 0 {
-			j++
+	case wordByte(c) || (c == '\\' && next == 'u'):
+		// A name, with the letters that it spells as escapes written as the letters.
+		j, from, escaped := i, len(l.out), false
+		for j < len(s) {
+			if r, n := l.nameEscape(j); n > 0 {
+				l.out, j, escaped = utf8.AppendRune(l.out, r), j+n, true
+			} else if l.nameByte(j) {
+				l.out = append(l.out, s[j])
+				j++
+			} else {
+				break
+			}
 		}
-		l.put(i, j, asCode)
-		switch w := string(s[i:j]); {
+		if j == i { // a backslash that starts no name
+			break
+		}
+		switch w := string(l.out[from:]); {
+		case escaped: // a word of the language is never written with an escape
+			l.prev = prevValue
 		case afterDot || (c >= '0' && c <= '9'):
 			l.prev = prevValue
 		case jsValueWords[w]:
@@ -498,13 +617,15 @@ func (l *lexer) jsCode(i int) int {
 		}
 	case c == '}':
 		return l.jsCloseBrace(i)
+	case c == '.' && next == '.' && i+2 < len(s) && s[i+2] == '.':
+		l.prev, two = prevStart, 2 // a spread: a value follows it, and no name of a member
 	case c == '.':
 		l.afterDot = true
 	case c == '?' && next == '.':
 		l.afterDot, two = true, 1
 	case (c == '+' || c == '-') && next == c:
 		l.prev, two = prevUnsure, 1
-	case c == '!' && next != '=' && l.prev == prevValue: // x! of TypeScript is still a value
+	case c == '!' && next != '=' && l.prev == prevValue && !lineStart: // x! of TypeScript is still a value, on the line of x
 	case c == '=' && next == '>':
 		l.prev, two = prevStart, 1
 	default:
@@ -678,7 +799,7 @@ func (l *lexer) jsSlash(i int) int {
 		l.doubt(i)
 	}
 	flags := end + 1
-	for flags < len(s) && wordByte(s[flags]) && l.breakLen(flags) == 0 {
+	for flags < len(s) && l.nameByte(flags) {
 		flags++
 	}
 	l.scriptDoubt(i, end)
@@ -786,7 +907,7 @@ func (l *lexer) jsxTag(i int) int {
 		return end + 1
 	case wordByte(c) || c == '-' || c == ':' || c == '.':
 		j := i + 1
-		for j < len(s) && (wordByte(s[j]) || s[j] == '-' || s[j] == ':' || s[j] == '.') && l.breakLen(j) == 0 {
+		for j < len(s) && (l.nameByte(j) || s[j] == '-' || s[j] == ':' || s[j] == '.') {
 			j++
 		}
 		l.put(i, j, asCode)
@@ -848,7 +969,7 @@ func (l *lexer) jsxChildren(i int) int {
 		return j + end + 1
 	case wordStart(next) || next == '>':
 		k := j + 1
-		for k < len(s) && (wordByte(s[k]) || s[k] == '.' || s[k] == '-' || s[k] == ':') && l.breakLen(k) == 0 {
+		for k < len(s) && (l.nameByte(k) || s[k] == '.' || s[k] == '-' || s[k] == ':') {
 			k++
 		}
 		l.push(lexFrame{kind: frTag, name: string(s[j+1 : k]), sure: true}) // the element around it decides
@@ -899,6 +1020,10 @@ func (l *lexer) php() {
 	}
 }
 
+// xmlMark is what follows "<?" in an XML declaration or a stylesheet of XML. With short tags on, PHP reads it as code
+// and stops at its second word: nothing of the file runs. Any other "<?xml" may be code that runs.
+var xmlMark = regexp.MustCompile(`^(?i:xml[ \t\r\n]+version[ \t\r\n]*=|xml-stylesheet[ \t\r\n]+[a-z]+[ \t\r\n]*=)`)
+
 // phpMarkup blanks the markup from i to the next tag that opens code. "<?"
 // alone opens code only where short tags are on: a place of doubt.
 func (l *lexer) phpMarkup(i int) (int, bool) {
@@ -918,7 +1043,7 @@ func (l *lexer) phpMarkup(i int) (int, bool) {
 	case len(rest) > 0 && rest[0] == '=':
 		l.put(at, at+3, asBlank)
 		return at + 3, false
-	case len(rest) >= 3 && strings.EqualFold(string(rest[:3]), "xml"):
+	case xmlMark.Match(rest[:min(len(rest), 80)]):
 		l.put(at, at+2, asBlank)
 		return at + 2, true
 	}
