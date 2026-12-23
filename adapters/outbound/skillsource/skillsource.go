@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -61,6 +62,11 @@ type entry struct {
 	rel string // under the scanned folder, slashes
 	f   domain.SkillFile
 	abs string
+	// names is how many names the file has on the disk, 0 when not known.
+	names uint64
+	// fi is what the walk read of a regular file, and seen when.
+	fi   fs.FileInfo
+	seen time.Time
 }
 
 // Skills lists every folder with a SKILL.md under root, in the order of their
@@ -74,8 +80,17 @@ func (s Source) Skills(ctx context.Context, root string) ([]domain.SkillRef, err
 	if !info.IsDir() {
 		if info.Mode().IsRegular() && domain.IsSkillMD(filepath.Base(root)) {
 			dir := filepath.Dir(root)
-			f := domain.SkillFile{Path: filepath.Base(root), Size: info.Size()}
-			s.sniff(&f, root)
+			infos := []fs.FileInfo{info}
+			settled([]string{root}, infos, []time.Time{time.Now()})
+			f := domain.SkillFile{Path: filepath.Base(root), Size: info.Size(), Stamp: unsettled}
+			if infos[0] != nil {
+				f.Size, f.Stamp = infos[0].Size(), stampOf(infos[0])
+				info = infos[0]
+			}
+			var names uint64
+			f.ID, names = newIdentifier().of(root, info)
+			f.MoreNames = names > 1
+			s.inspect(&f, root)
 			return []domain.SkillRef{{Name: filepath.Base(dir), Dir: dir, Files: []domain.SkillFile{f}}}, nil
 		}
 		return nil, nil
@@ -84,6 +99,7 @@ func (s Source) Skills(ctx context.Context, root string) ([]domain.SkillRef, err
 	maxEntries := cmpOr(s.MaxEntries, DefaultMaxEntries)
 	var entries []entry
 	var skillDirs []string // rel, "" for root
+	ids := newIdentifier()
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -112,7 +128,7 @@ func (s Source) Skills(ctx context.Context, root string) ([]domain.SkillRef, err
 			if err != nil {
 				return err
 			}
-			entries = append(entries, entry{rel: rel, f: domain.SkillFile{Size: fi.Size()}, abs: p})
+			entries = append(entries, entry{rel: rel, abs: p, fi: fi, seen: time.Now()})
 			if domain.IsSkillMD(d.Name()) {
 				skillDirs = append(skillDirs, path.Dir(rel))
 			}
@@ -127,6 +143,29 @@ func (s Source) Skills(ctx context.Context, root string) ([]domain.SkillRef, err
 			skillDirs[i] = ""
 		}
 	}
+	// Each regular file is named by what it is on the disk and stamped with
+	// its last change, once that stamp can tell the next change apart.
+	var paths []string
+	var infos []fs.FileInfo
+	var seen []time.Time
+	var at []int
+	for i, e := range entries {
+		if e.fi != nil {
+			paths, infos, seen, at = append(paths, e.abs), append(infos, e.fi), append(seen, e.seen), append(at, i)
+		}
+	}
+	settled(paths, infos, seen)
+	for k, i := range at {
+		e := &entries[i]
+		fi, stamp := infos[k], unsettled
+		if fi != nil {
+			stamp = stampOf(fi)
+		} else {
+			fi = e.fi
+		}
+		id, names := ids.of(e.abs, fi)
+		e.f, e.names = domain.SkillFile{Size: fi.Size(), ID: id, Stamp: stamp}, names
+	}
 	slices.Sort(skillDirs)
 	skillDirs = slices.Compact(skillDirs)
 	refs := make([]domain.SkillRef, len(skillDirs))
@@ -134,6 +173,14 @@ func (s Source) Skills(ctx context.Context, root string) ([]domain.SkillRef, err
 		refs[i] = domain.SkillRef{Name: cmpOrName(d, root), Rel: d, Dir: filepath.Join(root, filepath.FromSlash(d))}
 	}
 	maxFiles := cmpOr(s.MaxFiles, DefaultMaxFiles)
+	// listedNames counts the names that the skills' listings give each file,
+	// and namesOf is where each listed file is in refs.
+	listedNames := map[string]uint64{}
+	type where struct {
+		skill, file int
+		names       uint64
+	}
+	var namesOf []where
 	for _, e := range entries {
 		k := deepest(skillDirs, e.rel)
 		if k < 0 {
@@ -146,10 +193,21 @@ func (s Source) Skills(ctx context.Context, root string) ([]domain.SkillRef, err
 		}
 		f := e.f
 		f.Path = strings.TrimPrefix(strings.TrimPrefix(e.rel, ref.Rel), "/")
-		if e.abs != "" && f.Size > 0 && f.Size <= sniffLimit {
-			s.sniff(&f, e.abs)
+		if e.abs != "" && f.Size <= sniffLimit {
+			s.inspect(&f, e.abs)
+		}
+		if f.ID != "" {
+			listedNames[f.ID]++
+			namesOf = append(namesOf, where{k, len(ref.Files), e.names})
 		}
 		ref.Files = append(ref.Files, f)
+	}
+	// A file with more names on the disk than the listings give has one
+	// somewhere that is not listed: outside the skills, in a folder that is
+	// not entered, or past a listing's limit.
+	for _, w := range namesOf {
+		f := &refs[w.skill].Files[w.file]
+		f.MoreNames = w.names > listedNames[f.ID]
 	}
 	return refs, nil
 }
@@ -183,10 +241,12 @@ func deepest(skillDirs []string, rel string) int {
 	return best
 }
 
-// sniff sets f.Binary from the start of the file: a NUL byte or text that is
-// not UTF-8 is binary, unless it opens with a UTF-16 byte order mark, which
-// Read decodes.
-func (Source) sniff(f *domain.SkillFile, p string) {
+// inspect reads what a listing needs of the file's bytes: f.Binary and
+// f.UTF16 from its start (a NUL byte or text that is not UTF-8 is binary,
+// unless it opens with a UTF-16 byte order mark, which Read decodes), and
+// f.Sum from all of them when the file was listed small enough to be sent.
+// A file that cannot be opened is listed as binary, which is never sent.
+func (Source) inspect(f *domain.SkillFile, p string) {
 	fh, err := os.Open(p) // #nosec G304 -- a file of the scanned folder, listed by the walk
 	if err != nil {
 		f.Binary = true
@@ -194,9 +254,23 @@ func (Source) sniff(f *domain.SkillFile, p string) {
 	}
 	defer fh.Close()
 	head := make([]byte, sniffBytes)
-	n, _ := io.ReadFull(fh, head)
-	f.Binary = !isText(head[:n])
-	f.UTF16 = !f.Binary && utf16BOM(head[:n])
+	if f.Size <= sumLimit {
+		b, err := io.ReadAll(io.LimitReader(fh, sumLimit+1))
+		if err != nil {
+			f.Binary = true
+			return
+		}
+		// A file that grew past the limit since it was walked is summed as
+		// read, one byte past it: no read of one that is small enough to be
+		// sent has that sum, so the file is refused, never sent unsummed.
+		f.Sum = sumOf(b)
+		head = b[:min(len(b), sniffBytes)]
+	} else {
+		n, _ := io.ReadFull(fh, head)
+		head = head[:n]
+	}
+	f.Binary = len(head) > 0 && !isText(head)
+	f.UTF16 = !f.Binary && utf16BOM(head)
 }
 
 func isText(head []byte) bool {
@@ -287,7 +361,12 @@ func (Source) Fold(name string) string { return norm.NFC.String(name) }
 
 // Read returns the file whole, as UTF-8. It refuses what is no longer the
 // regular file that was listed: a link, a file that grew past maxBytes, a
-// path that leaves the skill.
+// path that leaves the skill, and, by what the listing kept of the file
+// (ports.ErrSkillFileChanged), another file under its name (ID), the file
+// at another size, the file after any write to it (Stamp: the time that the
+// system records of a change) and the file with other bytes (Sum). A file that was swapped or rewritten after the
+// listing, also to the same size, is not the one that the scanners were
+// given, and is not sent.
 func (Source) Read(ctx context.Context, s domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -323,6 +402,12 @@ func (Source) Read(ctx context.Context, s domain.SkillRef, f domain.SkillFile, m
 	if !os.SameFile(li, oi) {
 		return nil, errors.New("the file was replaced")
 	}
+	if f.ID != "" && (oi.Size() != f.Size || !listed(f.ID, fh, oi)) {
+		return nil, ports.ErrSkillFileChanged
+	}
+	if f.Stamp != "" && stampOf(oi) != f.Stamp {
+		return nil, ports.ErrSkillFileChanged
+	}
 	if oi.Size() > maxBytes {
 		return nil, fmt.Errorf("%d bytes, over %d", oi.Size(), maxBytes)
 	}
@@ -332,6 +417,12 @@ func (Source) Read(ctx context.Context, s domain.SkillRef, f domain.SkillFile, m
 	}
 	if int64(len(b)) > maxBytes {
 		return nil, fmt.Errorf("grew past %d bytes", maxBytes)
+	}
+	// The bytes that were read are those of the file as it was listed: a
+	// write during the read, or one on a system whose stamp the file's
+	// owner can set, gives them another sum.
+	if f.Sum != "" && sumOf(b) != f.Sum {
+		return nil, ports.ErrSkillFileChanged
 	}
 	if utf16BOM(b) {
 		return decodeUTF16(b), nil

@@ -140,7 +140,7 @@ func scanMCPServers(path string, b []byte, servers map[string]app.MCPServer) []F
 			}
 		}
 		for k, v := range s.Headers {
-			if strings.EqualFold(k, "authorization") && !strings.Contains(v, "${") && !envCredential(v) && len(v) > 12 {
+			if strings.EqualFold(k, "authorization") && literalAuthorization(v) {
 				add("CG-SC-005", sevHigh, "literal Authorization header in config")
 			}
 		}
@@ -202,6 +202,13 @@ var envName = regexp.MustCompile(`^\$[A-Z_][A-Z0-9_]*$`)
 func envCredential(v string) bool {
 	f := strings.Fields(v)
 	return len(f) > 0 && len(f) <= 2 && envName.MatchString(f[len(f)-1])
+}
+
+// literalAuthorization reports whether v, the value of an Authorization
+// header, is a credential written into the file: it is long enough to be
+// one and names no variable.
+func literalAuthorization(v string) bool {
+	return !strings.Contains(v, "${") && !envCredential(v) && len(v) > 12
 }
 
 func lastPositional(args []string) string {

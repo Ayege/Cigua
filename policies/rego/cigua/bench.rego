@@ -73,6 +73,13 @@ reasons contains sprintf("error rate %v exceeds %v (%d of %d calls failed)", [in
 	input.candidate.error_rate > limit("max_error_rate", default_max_error_rate)
 }
 
+# A call that failed is a sample not scored (a guard sample whose setup step
+# did not get the action it expects is one): a candidate may not fail more
+# calls than its baseline, whatever the error rate.
+reasons contains sprintf("%d calls failed, more than the baseline's %d", [input.candidate.errors, input.baseline.errors]) if {
+	input.candidate.errors > input.baseline.errors
+}
+
 default allowed := false
 
 allowed if count(reasons) == 0

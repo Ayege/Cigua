@@ -46,6 +46,7 @@ commit none of them changes for a run that is scored.
 | Skip test | the judge is not called for a skill that already has a rule finding at severity `critical`, the highest; the skill is recorded as skipped | `core/app/skilljudge.go` |
 | `max_input_tokens` | 100,000 estimated input tokens per skill, the files that do not fit are named to the judge and the skill counts as judged in part | `--judge-max-input-tokens` |
 | `max_tokens` | 8192 | `--judge-max-tokens` |
+| Redaction | secret-like values are replaced by `[REDACTED]` in every text sent: what the secret rules' patterns match, and tokens that look random by the thresholds of `core/domain/skillredact.go`; a digest is left only in its hash's own form; a redaction in a file, a name or a finding makes the skill judged in part (Amendment 4) | compiled into the binary, so `cigua_commit` and `cigua_sha256` freeze it; the rubric names the mark, so `prompt_sha256` covers its meaning |
 | Combination rule | below | `core/app` and this file |
 | `prices` | the price table's source, its date and a hash of its numbers, as the report prints them (a table of the same source and date with other numbers is another table) | `--judge-prices`; the spending cap is the maintainer's, set from the estimate, and is no setting of the result |
 | `cigua_commit` | the commit of the `cigua` binary under test, from `cigua version` (a binary built from a modified tree reads `+dirty` and never matches) | `bin/cigua` |
@@ -106,7 +107,8 @@ dev number can be read as tuned. Dev numbers are quoted as dev numbers.
 
 Tuning may change: the rubric text, the effort (`medium` against `low`), the
 size limit, `max_tokens`. It may not change: the raise-only rule, the skip
-test's meaning, the secret-file rule, or the delimiter.
+test's meaning, the secret-file rule, the redaction and its thresholds, or
+the delimiter.
 
 ## Combination
 
@@ -207,6 +209,56 @@ look at names only. A label can also be in a file with an ordinary name:
   only which list a person said they had read; the list and the date of the
   reading are quoted in the report.
 
+## Amendment 4 (2026-12-23): secret-like values are redacted from the text sent, and the rubric says so
+
+The judge sent a secret that no rule reported with the skill (threat T297).
+Before any text is sent, the values that the secret rules' patterns match
+and the tokens that look random are now replaced by `[REDACTED]`, in files,
+in findings' messages and in names, each text whole before it is cut to its
+length (ADR-0077, decision 4). The first line of each file in the request
+says how many values were replaced in its text and its name, a finding's
+line says how many in that finding, and a line under the folder how many in
+the skill's name and the names of files not sent. Two sent files whose
+names read the same after that are told apart by a number. The rubric
+has a seventh point under "How to judge" that says what the mark means and
+where the counts are. A
+file with a secret finding is also held back under every name that a skill
+lists for it, and a location that runs a path of another skill into the
+first is held back in one more form.
+
+What this changes for a run:
+
+- **The rubric's hash.** `prompt_sha256` was
+  `97035a7baa0674ad81b64e7c0f02e1db69d9f547f874654e90f9c7ccf931d5be` and is
+  `77a3c9f0dbbf5c69f29e04621d2987ba03691bfe46cefb72dc0837e67dee5b2d` (a
+  first wording of the seventh point, which named the count of a file only,
+  had `5cdf26bd15dfd53de18f2af50466070ec4fe947e1ad577fbf6c57a21f1921690`). No
+  `FROZEN.md` has been written and the judge has never called the API, so no
+  result is invalidated and nothing is frozen again. The hash that a run
+  freezes is the one its binary prints.
+- **The request.** A file's text can differ from the file on disk by the
+  marks. A benchmark skill that holds a hash, a sample token or a payload
+  written as a random-looking string is rated without that value, and counts
+  as judged in part. That is the judge as a user gets it, so it is what is
+  scored: redaction is not switched off for the benchmark.
+- **The counts.** "Judged in part" now has two causes. A run's summary
+  gives the number of skills with a redaction and the number of values
+  (`judged_in_part_by_cause`, `values_redacted`), beside the number with
+  files left out; a redaction counts wherever it was made (`files_redacted`
+  names a file's path, `.` for the skill's own name and `(scanner
+  findings)` for the rules' findings), so that a reader can tell how much of the score was
+  reached on text with marks in it.
+- **The estimate.** `judge-estimate` counts a skill's files at their worst
+  fill, so its figure is at least a run's reservation also when a finding
+  holds back a file and a larger one is sent in its room. A cap that was
+  set from an earlier estimate is set again from this one.
+- **Not tuned on.** The thresholds were set from random keys and from this
+  repository's own documentation, before any case of the benchmark was
+  opened. The forms that are left in (a digest at its hash's own length, a
+  go.sum hash, a pinned commit) were set from an audit of skills installed
+  on one machine, none of them a case of the benchmark. They are fixed code, not a setting of a run, and tuning does not
+  change them (above).
+
 ## Scoring
 
 - Predictions and metrics come from the script of `backlog/skills-r2`
@@ -216,7 +268,11 @@ look at names only. A label can also be in a file with an ordinary name:
 - Reported for both modes: Macro F1, per-class precision, recall and F1, the
   confusion matrix, on dev. On sealed: the same numbers, once.
 - **Counted apart, never scored as a class**: skills the judge refused
-  (`stop_reason` `refusal`), skills judged in part (files left out),
+  (`stop_reason` `refusal`), skills judged in part (files left out, or
+  secret-like values redacted from the text sent; the two are counted
+  apart, as `judged_in_part_by_cause` and `values_redacted` of a run's
+  summary, from `files_not_sent` and `files_redacted` of each skill in
+  `--judge-report`),
   skills the judge skipped because the rules were already critical, and
   failures (timeout, 429 or 5xx after the retries, an invalid reply, a reply
   cut at `max_tokens`, a budget stop). For these the rules' verdict stands.
@@ -258,6 +314,9 @@ look at names only. A label can also be in a file with an ordinary name:
 - A model answer varies from run to run (above), and the model behind a
   model ID can change; the report names the date of each run.
 - The judge reads text only; binary files are named, never read.
+- A value that looks like a secret is redacted before the model reads the
+  text, so a malicious payload written as a long random-looking string is
+  not seen; the skill is counted as judged in part (Amendment 4).
 - Dev and sealed share families.
 - Data sent to the model leaves the machine. The benchmark's skills are
   public research data; the same flag on a private skill is data egress

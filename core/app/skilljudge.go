@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -105,6 +106,31 @@ type SkillJudging struct {
 	// gives its own when this is nil; with none, every finding is one that
 	// the catalog does not name.
 	Catalog *domain.Catalog
+	// Secrets finds the values that the secret rules match in a text. Each
+	// is taken out of every file's text, and of every finding's message,
+	// before it is sent, with the tokens that look random
+	// (domain.RedactSecrets), whether a rule reported it or not: a rule can
+	// be off in the profile, and a scanner can fail or skip a file. With
+	// none, only the tokens that look random are taken out.
+	Secrets ports.SecretPatterns
+}
+
+// redact takes the secret-like values out of a text that is about to be
+// sent, and counts them.
+func (j *SkillJudging) redact(b []byte) ([]byte, int) {
+	var known []domain.Span
+	if j.Secrets != nil {
+		known = j.Secrets.SecretSpans(b)
+	}
+	return domain.RedactSecrets(b, known)
+}
+
+// redactText is redact for a string. The whole text is redacted before it
+// is cleaned or cut to a length: a value that a cut would end in the middle
+// of is found whole.
+func (j *SkillJudging) redactText(s string) (string, int) {
+	b, n := j.redact([]byte(s))
+	return string(b), n
 }
 
 // JudgeRun is what the pass did on one scanned folder.
@@ -129,13 +155,36 @@ type skillWork struct {
 	critical []string
 }
 
-// Run rates each skill under t with the rules' findings as context. locs[i]
-// is where rules[i] is, as the scanner named it. A skill that the rules
-// already flag at SkipSeverity is not sent; one that cannot be rated is
-// recorded with the reason, and the rules' verdict stands.
-func (j *SkillJudging) Run(ctx context.Context, t ports.ScanTarget, rules []domain.Finding, locs []string) JudgeRun {
-	root := cmp.Or(t.Root, t.Ref)
+// JudgeListing is the skills under a scanned folder and their files, as they
+// were when it was taken, or why they could not be listed.
+type JudgeListing struct {
+	Skills []domain.SkillRef
+	Err    error
+}
+
+// List takes the listing that a rating reads by. A scan takes it before its
+// scanners run: each file is then listed as it was before any scanner read
+// it, and the read refuses a file that changed since (SkillFile.Stamp), so
+// a file that is swapped after a scanner read it is not sent as the file
+// that the scanner saw. A file that appears after the listing is in no
+// skill's listing and is never sent.
+func (j *SkillJudging) List(ctx context.Context, t ports.ScanTarget) JudgeListing {
 	skills, err := j.Source.Skills(ctx, t.Ref)
+	return JudgeListing{Skills: skills, Err: err}
+}
+
+// Run is RunListed on a listing that is taken now.
+func (j *SkillJudging) Run(ctx context.Context, t ports.ScanTarget, rules []domain.Finding, locs []string) JudgeRun {
+	return j.RunListed(ctx, t, j.List(ctx, t), rules, locs)
+}
+
+// RunListed rates each skill of the listing with the rules' findings as
+// context. locs[i] is where rules[i] is, as the scanner named it. A skill
+// that the rules already flag at SkipSeverity is not sent; one that cannot
+// be rated is recorded with the reason, and the rules' verdict stands.
+func (j *SkillJudging) RunListed(ctx context.Context, t ports.ScanTarget, l JudgeListing, rules []domain.Finding, locs []string) JudgeRun {
+	root := cmp.Or(t.Root, t.Ref)
+	skills, err := l.Skills, l.Err
 	if err != nil {
 		jd := domain.SkillJudgment{Skill: ".", Status: domain.JudgeUnread, Detail: "the skills could not be listed: " + domain.CleanJudgeText(err.Error(), 160)}
 		return JudgeRun{Judgments: []domain.SkillJudgment{jd}, Findings: []domain.Finding{notJudgedFinding(jd, domain.SkillRef{Name: filepath.Base(t.Ref)}, root)}}
@@ -154,13 +203,22 @@ func (j *SkillJudging) Run(ctx context.Context, t ports.ScanTarget, rules []doma
 	}
 	work := assign(skills, pl, rules, spots, hold)
 	held := secretHolds(len(skills), hold, spots)
+	// What is held back is settled for every skill before any is rated: a
+	// file that is held back in one skill is held back under each name that
+	// any skill lists for it.
+	refs := make([]domain.SkillRef, len(work))
+	withheld := make([][]domain.NotSent, len(work))
+	for i := range work {
+		refs[i], withheld[i] = withholdSecrets(work[i], held[i], j.Source.Fold)
+	}
+	pl.withholdOtherNames(skills, held, refs, withheld)
 	out := make([]domain.SkillJudgment, len(work))
 	var wg sync.WaitGroup
 	next := make(chan int)
 	for range min(max(j.Workers, 1), max(len(work), 1)) {
 		wg.Go(func() {
 			for i := range next {
-				out[i] = j.rate(ctx, work[i], held[i], rules)
+				out[i] = j.rate(ctx, work[i], refs[i], withheld[i], rules)
 			}
 		})
 	}
@@ -220,7 +278,7 @@ func assign(skills []domain.SkillRef, pl *placer, rules []domain.Finding, spots 
 }
 
 // rate decides what to do with one skill: skip it, or send it.
-func (j *SkillJudging) rate(ctx context.Context, w skillWork, held []heldPlace, rules []domain.Finding) domain.SkillJudgment {
+func (j *SkillJudging) rate(ctx context.Context, w skillWork, ref domain.SkillRef, withheld []domain.NotSent, rules []domain.Finding) domain.SkillJudgment {
 	jd := domain.SkillJudgment{Skill: skillName(w.ref), Unlisted: w.ref.Unlisted}
 	if ids := slices.Clone(w.critical); len(ids) > 0 {
 		slices.Sort(ids)
@@ -229,8 +287,8 @@ func (j *SkillJudging) rate(ctx context.Context, w skillWork, held []heldPlace, 
 		jd.Detail = "the rules already found a finding at " + SkipSeverity.String() + " severity (" + strings.Join(ids, ", ") + "), which a rating cannot change"
 		return jd
 	}
-	req := ports.JudgeRequest{Skill: w.ref.Name, Rel: w.ref.Rel, Unlisted: w.ref.Unlisted, Findings: judgeFindings(w, rules)}
-	ref, withheld := withholdSecrets(w, held, j.Source.Fold)
+	findings, inFindings := j.judgeFindings(w, rules)
+	req := ports.JudgeRequest{Skill: w.ref.Name, Rel: w.ref.Rel, Unlisted: w.ref.Unlisted, Findings: findings}
 	plan, _ := j.plan(ref, req.Findings, j.Judge.Overhead())
 	plan.NotSent = append(plan.NotSent, withheld...)
 	if !plan.SkillMD {
@@ -243,36 +301,123 @@ func (j *SkillJudging) rate(ctx context.Context, w skillWork, held []heldPlace, 
 		return jd
 	}
 	req.NotSent = plan.NotSent
+	sizes := make(map[string]int64, len(plan.Send))
 	for _, f := range plan.Send {
+		sizes[f.Path] = f.Size
 		b, err := j.Source.Read(ctx, w.ref, f, maxReadBytes)
 		switch {
 		case err != nil && domain.IsSkillMD(f.Path):
 			jd.Status, jd.Detail = domain.JudgeUnread, "SKILL.md could not be read: "+domain.CleanJudgeText(err.Error(), 120)
 			return jd
+		case errors.Is(err, ports.ErrSkillFileChanged):
+			req.NotSent = append(req.NotSent, domain.NotSent{Path: f.Path, Size: f.Size, Reason: domain.NotSentChanged})
 		case err != nil:
 			req.NotSent = append(req.NotSent, domain.NotSent{Path: f.Path, Size: f.Size, Reason: notSentUnread})
 		case domain.HoldsPrivateKey(b):
 			req.NotSent = append(req.NotSent, domain.NotSent{Path: f.Path, Size: f.Size, Reason: domain.NotSentSecret})
 		default:
-			req.Files = append(req.Files, ports.JudgeFile{Path: f.Path, Content: b})
+			// The text that is sent, and that the request's size is counted
+			// from, is the redacted one.
+			text, n := j.redact(b)
+			req.Files = append(req.Files, ports.JudgeFile{Path: f.Path, Content: text, Redacted: n})
 		}
 	}
 	if !slices.ContainsFunc(req.Files, func(f ports.JudgeFile) bool { return domain.IsSkillMD(f.Path) }) {
 		jd.Status, jd.Detail, jd.Left = domain.JudgeUnread, "SKILL.md was not sent: it holds a private key", req.NotSent
 		return jd
 	}
-	slices.SortFunc(req.NotSent, func(a, b domain.NotSent) int { return strings.Compare(a.Path, b.Path) })
+	// The names in a request are text that is sent as well: the report keeps
+	// them as they are on this machine, the model is given them redacted.
+	send := j.redactNames(&req, &jd, sizes)
+	jd.Redacted = addRedaction(jd.Redacted, domain.RedactedInFindings, inFindings)
 	jd.Sent, jd.Left = len(req.Files), req.NotSent
-	res, err := j.Judge.Judge(ctx, req)
+	res, err := j.Judge.Judge(ctx, send)
 	if err != nil {
 		jd.Status, jd.Detail = domain.JudgeUnavailable, "the scan was cancelled"
 		return jd
 	}
 	jd.Status, jd.Detail = res.Status, domain.CleanJudgeText(res.Detail, 200)
+	if res.Status == domain.JudgeBudget {
+		jd.Redacted = nil // the request did not start, so no text was sent
+	}
 	if res.Status == domain.JudgeJudged {
-		jd.Verdict = citedFiles(res.Verdict, req.Files)
+		jd.Verdict = citedFiles(res.Verdict, send.Files)
+		for i, name := range jd.Verdict.Files {
+			k := slices.IndexFunc(send.Files, func(f ports.JudgeFile) bool { return f.Path == name })
+			jd.Verdict.Files[i] = req.Files[k].Path
+		}
 	}
 	return jd
+}
+
+// addRedaction counts n values taken out of the text or the name of path.
+func addRedaction(rs []domain.Redaction, path string, n int) []domain.Redaction {
+	if n == 0 {
+		return rs
+	}
+	if i := slices.IndexFunc(rs, func(r domain.Redaction) bool { return r.Path == path }); i >= 0 {
+		rs[i].Values += n
+		return rs
+	}
+	return append(rs, domain.Redaction{Path: path, Values: n})
+}
+
+// redactNames is the request to send for r: r with the secret-like values
+// taken out of every name in it, the skill's name and folder and the names
+// of the files sent and not sent. A file can be named after a token. What
+// was taken out is counted in jd under the name as it is on this machine
+// ("." for the skill's own), with what was taken out of each sent file's
+// text, and the request says the counts.
+//
+// Two sent files must not read as one to the model, which cites files by
+// name: a name that, redacted, is another sent file's gets a number in
+// brackets at its end when that fits the length of the name as it was (a
+// request is never longer than its size was planned), and its file is not
+// sent otherwise (domain.NotSentSameName). r loses such a file too, so that
+// its files stay those of the request, one for one, and its files not sent
+// are in order; sizes are the sizes of its files as they were listed.
+func (j *SkillJudging) redactNames(r *ports.JudgeRequest, jd *domain.SkillJudgment, sizes map[string]int64) ports.JudgeRequest {
+	names, counts := make([]string, len(r.Files)), make([]int, len(r.Files))
+	used := map[string]bool{}
+	for i, f := range r.Files {
+		if names[i], counts[i] = j.redactText(f.Path); counts[i] == 0 {
+			used[names[i]] = true
+		}
+	}
+	var keep, sent []ports.JudgeFile
+	for i, f := range r.Files {
+		name := names[i]
+		if counts[i] > 0 {
+			for k := 2; used[name] && k <= len(r.Files)+1; k++ {
+				name = fmt.Sprintf("%s (%d)", names[i], k)
+			}
+			if used[name] || len(name) > len(f.Path) {
+				r.NotSent = append(r.NotSent, domain.NotSent{Path: f.Path, Size: sizes[f.Path], Reason: domain.NotSentSameName})
+				continue
+			}
+			used[name] = true
+		}
+		keep = append(keep, f)
+		jd.Redacted = addRedaction(jd.Redacted, f.Path, f.Redacted+counts[i])
+		f.Path, f.Redacted = name, f.Redacted+counts[i]
+		sent = append(sent, f)
+	}
+	r.Files = keep
+	slices.SortFunc(r.NotSent, func(a, b domain.NotSent) int { return strings.Compare(a.Path, b.Path) })
+	out := *r
+	out.Files = sent
+	name := func(s, path string) string {
+		t, n := j.redactText(s)
+		jd.Redacted = addRedaction(jd.Redacted, path, n)
+		out.NamesRedacted += n
+		return t
+	}
+	out.Skill, out.Rel = name(r.Skill, "."), name(r.Rel, ".")
+	out.NotSent = slices.Clone(r.NotSent)
+	for i, n := range out.NotSent {
+		out.NotSent[i].Path = name(n.Path, n.Path)
+	}
+	return out
 }
 
 // withholdSecrets takes out of a skill's files those that secretHolds holds
@@ -338,7 +483,7 @@ type JudgeEstimate struct {
 	Unlisted int
 	// PromptTokens bounds the request's input tokens at one token a byte of
 	// the text the model sees (domain.PromptTokenBound), the same bound that
-	// the run reserves by. A skill whose SKILL.md does not fit is not sent at
+	// the run reserves by, for whichever of the files a run sends. A skill whose SKILL.md does not fit is not sent at
 	// all (TooLarge) and has none.
 	PromptTokens int
 	TooLarge     bool
@@ -351,21 +496,27 @@ type JudgeEstimate struct {
 // and JudgeNotSentBytes, which the judge keeps to). overhead is the judge's
 // Overhead, in bytes; no Judge is needed, so no credential is. The bound is
 // of the text the model sees, so it is what the run's reservation is at most.
+// Which files a run sends is not known here either: a finding can hold back
+// a file that the plan sends, and a larger file then takes its room. So the
+// bound counts the files at their worst fill (domain.WorstFillBytes), not at
+// the plan's, and Sent and Left say what is sent when nothing is held back.
 func (j *SkillJudging) Estimate(ctx context.Context, root string, overhead int) ([]JudgeEstimate, error) {
 	skills, err := j.Source.Skills(ctx, root)
 	if err != nil {
 		return nil, err
 	}
+	limit := cmp.Or(j.MaxInputTokens, DefaultJudgeInputTokens)
 	out := make([]JudgeEstimate, 0, len(skills))
 	for _, s := range skills {
 		plan, _ := j.plan(s, nil, overhead)
 		e := JudgeEstimate{Skill: skillName(s), Dir: filepath.ToSlash(filepath.Clean(filepath.Join(root, filepath.FromSlash(s.Rel)))),
 			Files: len(s.Files), Sent: len(plan.Send), Left: plan.NotSent, Unlisted: s.Unlisted, TooLarge: !plan.SkillMD}
 		if plan.SkillMD {
-			bytes := int64(overhead) + domain.JudgeHeaderBytes + domain.JudgeFindingsBytes + domain.JudgeNotSentBytes
-			for _, f := range plan.Send {
-				bytes += domain.FileBytesBound(f)
-			}
+			// The files' part is the worst fill, with no room taken for
+			// findings or for the list of files not sent: the run takes
+			// such room, and so plans no more than this.
+			bytes := int64(overhead) + domain.JudgeHeaderBytes + domain.JudgeFindingsBytes + domain.JudgeNotSentBytes +
+				domain.WorstFillBytes(s.Files, limit, domain.PlanTokens(int64(overhead))+frameTokens)
 			e.PromptTokens = int(domain.PromptTokenBound(bytes))
 		}
 		out = append(out, e)
@@ -392,13 +543,15 @@ func citedFiles(v domain.JudgeVerdict, sent []ports.JudgeFile) domain.JudgeVerdi
 // secret finding, whose message is secretFindingText, and one of a detection
 // that the catalog does not name, whose id and message are otherDetectionID
 // and otherFindingText. Every id that is told is the catalog's or that one.
-func judgeFindings(w skillWork, rules []domain.Finding) []ports.JudgeFinding {
+// It also counts the secret-like values that it took out of them.
+func (j *SkillJudging) judgeFindings(w skillWork, rules []domain.Finding) ([]ports.JudgeFinding, int) {
 	idx := make([]int, len(w.findings))
 	for i := range idx {
 		idx[i] = i
 	}
 	slices.SortStableFunc(idx, func(a, b int) int { return cmp.Compare(rules[w.findings[b]].Severity, rules[w.findings[a]].Severity) })
 	var out []ports.JudgeFinding
+	total := 0
 	for _, i := range idx {
 		f, file := rules[w.findings[i]], w.files[i]
 		if f.Severity <= domain.SeverityInfo {
@@ -407,16 +560,25 @@ func judgeFindings(w skillWork, rules []domain.Finding) []ports.JudgeFinding {
 		if len(out) == maxJudgeFindings {
 			break
 		}
-		id, msg := string(f.DetectionID), domain.CleanJudgeText(f.Message, maxFindingText)
+		// A rule's message can quote the line it matched, and the name of a
+		// file that the listing does not give is the scanner's text: both
+		// are redacted as a file's text is, whole, before they are cut to
+		// their length.
+		id, msg, n := string(f.DetectionID), "", 0
 		switch w.hold[i] {
 		case holdSecret:
 			msg = secretFindingText
 		case holdOther:
 			id, msg = otherDetectionID, otherFindingText
+		default:
+			msg, n = j.redactText(f.Message)
+			msg = domain.CleanJudgeText(msg, maxFindingText)
 		}
-		out = append(out, ports.JudgeFinding{ID: id, Severity: f.Severity.String(), File: domain.CleanJudgeText(file, 200), Message: msg})
+		file, m := j.redactText(file)
+		total += n + m
+		out = append(out, ports.JudgeFinding{ID: id, Severity: f.Severity.String(), File: domain.CleanJudgeText(file, 200), Message: msg, Redacted: n + m})
 	}
-	return out
+	return out, total
 }
 
 func findingsTokens(fs []ports.JudgeFinding) int {
@@ -473,17 +635,30 @@ func notJudgedFinding(jd domain.SkillJudgment, s domain.SkillRef, root string) d
 		msg = "skill judged by the LLM judge in part: " + leftSummary(jd)
 	} else {
 		msg = "skill not judged by the LLM judge (" + string(jd.Status) + "): " + jd.Detail
-		if jd.InPart() {
-			msg += "; not sent: " + leftSummary(jd)
+		if files := leftFiles(jd); files != "" {
+			msg += "; not sent: " + files
+		}
+		if r := redactedSummary(jd); r != "" {
+			msg += "; " + r
 		}
 	}
 	loc := skillLocation(root, s)
 	return domain.Finding{DetectionID: domain.DetectionNotJudged, Message: msg, Resource: domain.Resource{Kind: "skill", Name: s.Name, Location: loc},
-		Attributes: map[string]string{"judge": "llm", "judge_status": string(jd.Status), "not_sent": fmt.Sprint(len(jd.Left) + jd.Unlisted)}}
+		Attributes: map[string]string{"judge": "llm", "judge_status": string(jd.Status), "not_sent": fmt.Sprint(len(jd.Left) + jd.Unlisted), "redacted": fmt.Sprint(jd.RedactedValues())}}
 }
 
-// leftSummary names the files not sent, a few of them, and counts the rest.
+// leftSummary says what the model was not shown: the files not sent
+// (leftFiles), then the values redacted from the text that was sent.
 func leftSummary(jd domain.SkillJudgment) string {
+	s, r := leftFiles(jd), redactedSummary(jd)
+	if s != "" && r != "" {
+		return s + "; " + r
+	}
+	return s + r
+}
+
+// leftFiles names the files not sent, a few of them, and counts the rest.
+func leftFiles(jd domain.SkillJudgment) string {
 	var names []string
 	for _, l := range jd.Left[:min(len(jd.Left), maxNamedLeft)] {
 		names = append(names, fmt.Sprintf("%s (%s)", domain.CleanJudgeText(l.Path, 80), l.Reason))
@@ -494,4 +669,20 @@ func leftSummary(jd domain.SkillJudgment) string {
 		s += fmt.Sprintf(" and %d more", more)
 	}
 	return s
+}
+
+// redactedSummary counts the secret-like values that were redacted, and
+// names a few of the files they were in ("." is the skill's own name).
+func redactedSummary(jd domain.SkillJudgment) string {
+	if len(jd.Redacted) == 0 {
+		return ""
+	}
+	var files []string
+	for _, r := range jd.Redacted[:min(len(jd.Redacted), maxNamedLeft)] {
+		files = append(files, domain.CleanJudgeText(r.Path, 80))
+	}
+	if n := len(jd.Redacted) - len(files); n > 0 {
+		files = append(files, fmt.Sprintf("%d more", n))
+	}
+	return fmt.Sprintf("%d secret-like values redacted from the text sent (%s)", jd.RedactedValues(), strings.Join(files, ", "))
 }

@@ -247,3 +247,16 @@ Flow control is a deterministic rule over values. It does not claim:
   above in privileged calls; a file written by another program that takes
   the path as an option (`tar`, `sed -i`, `git clone`), by a download named
   from its URL (`curl -O`), or by code the agent runs from a file is not.
+
+## Reading a shell command is the fallback, not the control
+
+`cigua-code-safety` reads the command of a shell tool call for six classes of
+harm ([bench.md](bench.md#tool-call-command-classes-b643)) and reports what
+it cannot read. Static reading of a shell command cannot be complete: a
+command may take its program, its arguments or its code from a file, a
+variable or a repository that is not in the call, and an ordinary command and
+an attack can be the same text. The controls on this page do not depend on
+reading the command: flow control decides from where the call's values came,
+and approval puts a person before a privileged call. Give an agent a shell
+tool with those on, and treat the command rules as what is left when they are
+off.

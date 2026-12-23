@@ -586,9 +586,9 @@ func TestByteLevelTextIsReservedAtTheLongPromptTable(t *testing.T) {
 // A list that the request holds keeps to its byte budget, which is what lets
 // the estimate bound the request from the files' sizes.
 func TestListsKeepToTheirBudgets(t *testing.T) {
-	r := ports.JudgeRequest{Skill: strings.Repeat("<", 300), Rel: strings.Repeat("\"", 300), Unlisted: 7}
+	r := ports.JudgeRequest{Skill: strings.Repeat("<", 300), Rel: strings.Repeat("\"", 300), Unlisted: 7, NamesRedacted: 9_999_999}
 	for range 40 {
-		r.Findings = append(r.Findings, ports.JudgeFinding{ID: "CG-SC-001", Severity: "high", File: strings.Repeat("<", 200), Message: strings.Repeat("<", 300)})
+		r.Findings = append(r.Findings, ports.JudgeFinding{ID: "CG-SC-001", Severity: "high", File: strings.Repeat("<", 200), Message: strings.Repeat("<", 300), Redacted: 9_999_999})
 	}
 	for i := range 500 {
 		r.NotSent = append(r.NotSent, domain.NotSent{Path: fmt.Sprintf("%d/%s", i, strings.Repeat("<", 200)), Size: 1, Reason: domain.NotSentSize})
@@ -704,5 +704,44 @@ func TestRubricSaysThatAQuestionMarkMayStandForUndecodableBytes(t *testing.T) {
 	r := Rubric()
 	if !strings.Contains(r, `"?"`) || !strings.Contains(r, "not valid text") {
 		t.Errorf("the rubric does not say what a %q in a file may stand for", "?")
+	}
+}
+
+// A value that was redacted is shown as domain.RedactMark, and the count is
+// on a line that the request writes: a file's FILE-BEGIN line, a finding's
+// line, and a line under the folder for the names. The rubric says what the
+// mark means and where each count is. A file, a finding and a request with
+// no redaction have no count.
+func TestRubricAndTheFileLineSayWhatWasRedacted(t *testing.T) {
+	r := Rubric()
+	if !strings.Contains(r, `"`+domain.RedactMark+`"`) || !strings.Contains(r, "FILE-BEGIN line counts those taken out of its text and its name") || !strings.Contains(r, `"*"`) ||
+		!strings.Contains(r, "a finding's line ends with the count") || !strings.Contains(r, `a line under "folder:" counts`) || !strings.Contains(r, `" (2)"`) {
+		t.Errorf("the rubric does not say what %q stands for and where the counts are", domain.RedactMark)
+	}
+	told := mustUser(t, ports.JudgeRequest{Skill: "s-" + domain.RedactMark, Rel: "s", NamesRedacted: 2, Files: []ports.JudgeFile{{Path: "SKILL.md", Content: []byte("# s\n")}},
+		Findings: []ports.JudgeFinding{{ID: "CG-SC-006", Severity: "high", File: "run.sh", Message: "runs " + domain.RedactMark, Redacted: 1}, {ID: "CG-SC-007", Severity: "low", File: "a.md", Message: "odd"}}})
+	if !strings.Contains(told, "folder: \"s\"\nsecret-like values redacted from the skill's name, its folder and the names of files not sent: 2\n") ||
+		!strings.Contains(told, `message="runs `+domain.RedactMark+`" (1 secret-like values redacted)`+"\n") || !strings.Contains(told, `message="odd"`+"\n") {
+		t.Errorf("user message: %s", told)
+	}
+	if plain := mustUser(t, ports.JudgeRequest{Skill: "s", Rel: "s"}); strings.Contains(plain, "redacted") {
+		t.Errorf("a request with no redaction speaks of one: %s", plain)
+	}
+	user := mustUser(t, ports.JudgeRequest{Skill: "s", Files: []ports.JudgeFile{
+		{Path: "SKILL.md", Content: []byte("# s\n")}, {Path: "config.py", Content: []byte("KEY = '" + domain.RedactMark + "'\n"), Redacted: 1}}})
+	if !strings.Contains(user, `"config.py" (19 bytes; 1 secret-like values redacted)`) || !strings.Contains(user, `"SKILL.md" (4 bytes)`) {
+		t.Errorf("user message: %s", user)
+	}
+}
+
+// The lines around a file, with the count of redacted values on them, keep
+// to what the size bound allows a file (domain.FileBytesBound), so the
+// estimate still bounds a request whose files were redacted.
+func TestAFilesLinesWithARedactionCountKeepToTheBound(t *testing.T) {
+	path := strings.Repeat("<", 100) + "\x80"
+	with := mustUser(t, ports.JudgeRequest{Skill: "s", Files: []ports.JudgeFile{{Path: path, Content: []byte(strings.Repeat("x", 1234567)), Redacted: 9_999_999}}})
+	without := mustUser(t, ports.JudgeRequest{Skill: "s"})
+	if got, bound := int64(len(with)-len(without)), domain.FileBytesBound(domain.SkillFile{Path: path, Size: 1234567}); got > bound {
+		t.Errorf("a file adds %d bytes to the request, over its bound of %d", got, bound)
 	}
 }
