@@ -317,3 +317,25 @@ func FuzzFlowWrappers(f *testing.F) {
 		}
 	})
 }
+
+// A bundle has its functions on one line. Each keeps its own names: a
+// download that one of them holds in $ is not what another one's $ holds, so
+// the test of a bundler for new Function("") is no run of a download. A
+// download that is run in its own function, or held outside of any, still is.
+func TestFunctionsOnOneLineKeepTheirOwnNames(t *testing.T) {
+	const feature = `function b($){return typeof $==="object"&&$!==null}var L=q(()=>{try{return new Function(""),!0}catch($){return!1}})`
+	for name, c := range map[string]struct {
+		code string
+		want int
+	}{
+		"a bundle":               {`async function a($){$=await fetch(u).then(r=>r.text());return $.length};` + feature + "\n", 0},
+		"a bundle, two lines":    {"async function a($){$=await fetch(u).then(r=>r.text());return $.length}\n" + feature + "\n", 0},
+		"run where it is held":   {`async function a(u){var $=await fetch(u).then(r=>r.text());eval($)};` + feature + "\n", 1},
+		"held outside, then run": {`var $=await fetch(u).then(r=>r.text());function b(){eval($)}` + "\n", 1},
+		"returned, then run":     {`async function a(u){return await fetch(u).then(r=>r.text())}function b(){eval(a(u))}` + "\n", 1},
+	} {
+		if got := len(runFlow([]byte(c.code), langJS, 1)); got != c.want {
+			t.Errorf("%s: %d hits, want %d", name, got, c.want)
+		}
+	}
+}

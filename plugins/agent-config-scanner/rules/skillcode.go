@@ -421,6 +421,11 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 		return
 	}
 	targets, expr, is := splitAssign(text)
+	if f.lang != langJS { // the $ of PHP, Perl and PowerShell is no part of the name; in JavaScript $ and $x are names
+		for i, t := range targets {
+			targets[i] = strings.TrimPrefix(t, "$")
+		}
+	}
 	masked := maskStrings(expr)
 	info := f.scan(masked, expr)
 	f.readsFile = len(f.paths) > 0 && (strings.Contains(masked, "open") || strings.Contains(masked, "read"))
@@ -949,15 +954,33 @@ func (f *flow) commandRuns(words []string, _ exprInfo) (from taint, param bool) 
 
 // wrapperWord are the commands that start another one.
 var wrapperWord = map[string]bool{wordSudo: true, "env": true, "nohup": true, "time": true, wordCommand: true, wordExec: true, "setsid": true, "nice": true, "doas": true, "stdbuf": true,
-	"timeout": true, wordXargs: true, "busybox": true, "toybox": true, "ionice": true}
+	"timeout": true, wordXargs: true, "busybox": true, "toybox": true, "ionice": true, "gtimeout": true, "gnice": true, "unbuffer": true, "fakeroot": true, "caffeinate": true,
+	"torsocks": true, "torify": true, "proxychains": true, "proxychains4": true, "chronic": true, "rlwrap": true, "winpty": true, "pkexec": true, "flock": true, "chroot": true,
+	"taskset": true, "arch": true, "strace": true}
+
+// wrapperTakes are the wrappers that take one word before the command: the
+// time that timeout waits, the file that flock locks, the directory of
+// chroot, the mask of taskset.
+var wrapperTakes = map[string]bool{"timeout": true, "gtimeout": true, "flock": true, "chroot": true, "taskset": true}
 
 // wrapperFlags are the options of a wrapper that take the word after them.
 var wrapperFlags = map[string]map[string]bool{
-	"timeout": {"-s": true, "-k": true, "--signal": true, "--kill-after": true},
-	"nice":    {"-n": true, "--adjustment": true},
-	"ionice":  {"-c": true, "-n": true, "-p": true, "--class": true, "--classdata": true},
-	wordXargs: {"-n": true, "-I": true, "-P": true, "-L": true, "-s": true, "-d": true, "-E": true, "-a": true},
-	"env":     {"-u": true, "-C": true, "-S": true, "-P": true, "--unset": true, "--chdir": true},
+	"timeout":      {"-s": true, "-k": true, "--signal": true, "--kill-after": true},
+	"gtimeout":     {"-s": true, "-k": true, "--signal": true, "--kill-after": true},
+	"nice":         {"-n": true, "--adjustment": true},
+	"gnice":        {"-n": true, "--adjustment": true},
+	"caffeinate":   {"-t": true, "-w": true},
+	"pkexec":       {"--user": true},
+	"flock":        {"-w": true, "--timeout": true, "-E": true, "--conflict-exit-code": true},
+	"chroot":       {"--userspec": true, "--groups": true},
+	"taskset":      {"-p": true},
+	"arch":         {"-e": true, "-d": true},
+	"strace":       {"-o": true, "-e": true, "-p": true, "-s": true, "-u": true, "-E": true, "-P": true},
+	"proxychains":  {"-f": true},
+	"proxychains4": {"-f": true},
+	"ionice":       {"-c": true, "-n": true, "-p": true, "--class": true, "--classdata": true},
+	wordXargs:      {"-n": true, "-I": true, "-P": true, "-L": true, "-s": true, "-d": true, "-E": true, "-a": true},
+	"env":          {"-u": true, "-C": true, "-S": true, "-P": true, "--unset": true, "--chdir": true},
 	wordSudo: {"-u": true, "-g": true, "-h": true, "-p": true, "-C": true, "-D": true, "-R": true, "-T": true, "-U": true, "-a": true, "-r": true, "-t": true,
 		"--user": true, "--group": true, "--host": true, "--prompt": true, "--close-from": true, "--chdir": true, "--chroot": true, "--role": true, "--type": true,
 		"--other-user": true, "--auth-type": true, "--login-class": true, "--command-timeout": true},
@@ -1005,7 +1028,7 @@ func wrapperEnd(words []string, i int, name string) int {
 			break
 		}
 	}
-	if name == "timeout" && i < len(words) {
+	if wrapperTakes[name] && i < len(words) {
 		i++ // the time that it waits
 	}
 	return i
@@ -1190,7 +1213,9 @@ func (f *flow) defOf(text string, indent, line int) *defStart {
 			}
 		}
 	}
-	d := &flowDef{name: name, id: strconv.Itoa(line), indent: indent, params: map[string]bool{}}
+	// the functions of one line have each their own names: a bundle is one line
+	f.defSeq++
+	d := &flowDef{name: name, id: strconv.Itoa(line) + "." + strconv.Itoa(f.defSeq), indent: indent, params: map[string]bool{}}
 	for _, p := range strings.Split(params, ",") {
 		p, _, _ = strings.Cut(p, "=")
 		p, _, _ = strings.Cut(p, ":")
@@ -1296,7 +1321,7 @@ func splitAssign(text string) (targets []string, expr string, is bool) {
 		return targets, m[2], true
 	}
 	if m := oneAssign.FindStringSubmatch(text); m != nil {
-		return []string{strings.TrimPrefix(strings.Join(strings.Fields(m[1]), ""), "$")}, m[2], true
+		return []string{strings.Join(strings.Fields(m[1]), "")}, m[2], true
 	}
 	return nil, text, false
 }

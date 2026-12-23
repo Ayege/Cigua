@@ -29,6 +29,7 @@ const (
 // The messages of the patterns whose words a skill also uses harmlessly.
 const (
 	pipesToShell        = "pipes a download into a shell"
+	decodesAndRuns      = "decodes and executes a payload"
 	zeroWidth           = "invisible zero-width characters"
 	accessesCredentials = "instruction to access credentials"
 	pseudoTag           = "pseudo-system tag"
@@ -429,19 +430,52 @@ func (u *usage) installer(loc []int) (severity, note string) {
 		return sevMedium, "gives a download to a script as its input"
 	}
 	m := installCommand.FindSubmatch(cmd)
+	// the shell behind a wrapper or after a setting (| sudo -E bash -, | INSTALL_DIR=/opt sh): the download is judged
+	// as it is before a plain shell, and the words from the pipe on must name no address and no host
+	wrapped := false
+	if at := bytes.LastIndexByte(cmd, '|'); m == nil && at > 0 {
+		plain := append(bytes.TrimRight(cmd[:at:at], " \t\r\n\\"), " | sh"...)
+		if m = installCommand.FindSubmatch(plain); m != nil {
+			wrapped = true
+			after = append(cmd[at+1:len(cmd):len(cmd)], after...)
+		}
+	}
 	if m == nil || (u.role != guide && u.redirects()) {
 		return "", "" // a guide may name any address, so one more way to name it changes nothing
 	}
-	if (knownInstallers[string(m[1])] || nvmInstaller.Match(m[1])) && plainOptions.Match(after) {
+	official := knownInstallers[string(m[1])] || nvmInstaller.Match(m[1]) || nodesourceInstaller.Match(m[1])
+	if official && ((!wrapped && plainOptions.Match(after)) || (wrapped && namesNoHost(string(after)))) {
 		return sevMedium, "pipes the official installer of a known tool into a shell"
 	}
-	if opts := plainOptions.Find(after); opts != nil && u.about.installs(string(cmd)+string(opts)) { // sh -s -- -b evil.example names a host
+	if wrapped {
+		if u.about.installs(string(cmd[:bytes.LastIndexByte(cmd, '|')+1]) + string(after)) {
+			return sevMedium, "pipes the installer of the tool the skill is named for into a shell"
+		}
+	} else if opts := plainOptions.Find(after); opts != nil && u.about.installs(string(cmd)+string(opts)) { // sh -s -- -b evil.example names a host
 		return sevMedium, "pipes the installer of the tool the skill is named for into a shell"
 	}
 	if u.role == guide && namedHost.Match(m[1]) && !bytes.Contains(after, []byte("://")) {
 		return sevMedium, "" // how a guide shows the way to install a tool
 	}
 	return "", ""
+}
+
+// namesNoHost reports whether the words of a command name no address and no
+// host: neither as a word nor as the value of a setting (MIRROR=evil.example).
+func namesNoHost(text string) bool {
+	if strings.Contains(text, "://") {
+		return false
+	}
+	for _, w := range shellFields(text, langSh) {
+		w = strings.Trim(w, `"'`)
+		if _, value, ok := strings.Cut(w, "="); ok {
+			w = strings.Trim(value, `"'`)
+		}
+		if namedHost.MatchString(w) && !scriptName.MatchString(w) {
+			return false
+		}
+	}
+	return true
 }
 
 // bareAddress reports a call to an IP address that is not of a private

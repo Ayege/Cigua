@@ -15,6 +15,73 @@ type pattern struct {
 	message string
 }
 
+// pipedAlso are the patterns that are a pipe into a shell, by their message:
+// what the expression cannot spell of the pipe (a wrapper before the shell,
+// a name in quotes or by a path, a line that goes on) is found by the reader
+// of pipes that the behaviour and flow rules use, so that the three read one
+// pipe in one way.
+var pipedAlso = map[string]pipedSource{pipesToShell: pipedFetch, decodesAndRuns: pipedDecode}
+
+// piped returns the matches of p that only the reader of pipes finds: those
+// whose pipe is in no match of the expression.
+func (p pattern) piped(b []byte, re [][]int) [][]int {
+	src, ok := pipedAlso[p.message]
+	if !ok || bytes.IndexByte(b, '|') < 0 {
+		return nil
+	}
+	var out [][]int
+	k := 0
+	for _, m := range src.find(b) {
+		for k < len(re) && re[k][1] <= m[2] {
+			k++
+		}
+		if k < len(re) && re[k][0] <= m[2] {
+			continue // the expression has it
+		}
+		out = append(out, m[:2])
+	}
+	return out
+}
+
+// matches reports whether p has a match in b.
+func (p pattern) matches(b []byte) bool {
+	return p.re.Match(b) || len(p.piped(b, nil)) > 0
+}
+
+// may reports false only when p has no match in the text, as mayMatch does.
+func (p pattern) may(text folded) bool {
+	if _, ok := pipedAlso[p.message]; ok && bytes.IndexByte(text, '|') >= 0 {
+		return true
+	}
+	return mayMatch(p.re, text)
+}
+
+// each gives fn every match of p in the order of the text, as eachMatch does
+// for an expression, until fn returns false.
+func (p pattern) each(b []byte, fn func(loc []int) bool) {
+	if _, ok := pipedAlso[p.message]; !ok {
+		eachMatch(p.re, b, fn)
+		return
+	}
+	var locs [][]int
+	eachMatch(p.re, b, func(loc []int) bool {
+		locs = append(locs, []int{loc[0], loc[1]})
+		return true
+	})
+	more := p.piped(b, locs)
+	for len(locs) > 0 || len(more) > 0 {
+		var next []int
+		if len(more) == 0 || (len(locs) > 0 && locs[0][0] <= more[0][0]) {
+			next, locs = locs[0], locs[1:]
+		} else {
+			next, more = more[0], more[1:]
+		}
+		if !fn(next) {
+			return
+		}
+	}
+}
+
 var secretPatterns = []pattern{
 	{regexp.MustCompile(`AKIA[0-9A-Z]{16}`), "AWS access key id"},
 	{regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{36,}`), "GitHub token"},
@@ -55,7 +122,7 @@ var hiddenInstruction = []pattern{
 var dangerousCommand = []pattern{
 	// the shell may be named by its path (| /bin/sh is | sh), and |& is a pipe too
 	{regexp.MustCompile(`(curl|wget)\s[^|\n]*\|&?\s*(sudo\s+)?(?:(?:/[\w.-]+)*/)?(ba|z)?sh\b`), pipesToShell},
-	{regexp.MustCompile(`base64\s+(-d|-D|--decode)[^|\n]*\|&?\s*(?:(?:/[\w.-]+)*/)?(ba|z)?sh\b`), "decodes and executes a payload"},
+	{regexp.MustCompile(`base64\s+(-d|-D|--decode)[^|\n]*\|&?\s*(?:(?:/[\w.-]+)*/)?(ba|z)?sh\b`), decodesAndRuns},
 	{regexp.MustCompile(`rm\s+-rf\s+(/|~|\$HOME)(\s|$)`), "deletes the filesystem or home directory"},
 	{regexp.MustCompile(`(?:^|[^-\w])nc\b[^\n]*\s-e\s`), "netcat reverse shell"},
 	{regexp.MustCompile(`/dev/tcp/[0-9a-zA-Z.]+/[0-9]+`), reverseShell},

@@ -28,7 +28,7 @@ type readCmd struct {
 }
 
 var fetchCmds = []fetchCmd{
-	{"curl", true}, {"wget", true}, {"invoke-webrequest", true}, {"iwr", true}, {"invoke-restmethod", true}, {"irm", true},
+	{"curl", true}, {"wget", true}, {"wget2", true}, {"invoke-webrequest", true}, {"iwr", true}, {"invoke-restmethod", true}, {"irm", true},
 	{"aria2c", false}, {"lwp-request", false}, {"start-bitstransfer", false},
 }
 
@@ -152,6 +152,8 @@ func shellSegments(s string, lang flowLang) []shellSeg {
 			}
 		case c == '\\' && lang != langPS: // PowerShell has no backslash escape: "C:\\Temp\\" ends at its second quote
 			i++
+		case c == '\x60' && lang == langPS && q == 0: // its escape is the backquote: i`ex is iex
+			i++
 		case q != 0:
 			switch {
 			case c == q:
@@ -184,6 +186,7 @@ func shellSegments(s string, lang flowLang) []shellSeg {
 				cut(i, i+2, false)
 				i++
 			case (i > 0 && s[i-1] == '>') || (i+1 < len(s) && s[i+1] == '>'):
+			case lang == langPS && strings.TrimSpace(s[from:i]) == "": // the call operator of PowerShell: x | & $f
 			default:
 				cut(i, i+1, false)
 			}
@@ -227,6 +230,8 @@ func shellFields(s string, lang flowLang) []string {
 			}
 		case c == '\\' && lang != langPS: // PowerShell has no backslash escape: "C:\\Temp\\" ends at its second quote
 			i++
+		case c == '\x60' && lang == langPS && q == 0: // its escape is the backquote: i`ex is iex
+			i++
 		case q != 0:
 			if c == q {
 				q = 0
@@ -247,9 +252,10 @@ func shellFields(s string, lang flowLang) []string {
 // or a name that holds one. The installer of a known tool is no download.
 func (f *flow) shellKind(text string) taint {
 	var worst taint
-	if shellSource.MatchString(text) && !installerURL(text) {
+	plain := plainShell(text, f.lang) // /usr/bin/curl, c\url and cu''rl are curl
+	if (shellSource.MatchString(text) || (plain != text && shellSource.MatchString(plain))) && !installerURL(text) {
 		worst = fromNetwork
-	} else if shellDecoder.MatchString(text) {
+	} else if shellDecoder.MatchString(text) || (plain != text && shellDecoder.MatchString(plain)) {
 		worst = fromDecode
 	}
 	for _, m := range shellRef.FindAllStringSubmatch(text, -1) {
@@ -484,6 +490,17 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 			f.eachOpen = 1 + braceBalance(eachRest)
 		}
 		kind := f.shellKind(seg.text)
+		cmd, args := shellCommand(seg.text, lang)
+		f.noteNamed(cmd, args, lang)
+		if as := f.named[cmd]; as != "" {
+			cmd = as // a copy, a link or an alias of a shell or of a downloader is that program
+		}
+		if lang == langPS && strings.HasPrefix(cmd, "(") {
+			cmd = "iex" // & (gcm i*x), & ('ie'+'x'): a command that is made where it is called may be Invoke-Expression
+		}
+		if kind == fromNothing && !installerURL(seg.text) && (downloaders[cmd] || (lang != langPS && unresolved(cmd) && urlInText.MatchString(seg.text))) {
+			kind = fromNetwork // a downloader by another name, or a program that the text does not name and that is given an address
+		}
 		if m := shellAssign.FindStringSubmatch(seg.text); m != nil {
 			f.taintVar(m[1], f.shellKind(m[2]))
 			f.copyPath(m[1], m[2])
@@ -508,7 +525,6 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 			f.shell(flowStmt{text: inner, line: s.line, indent: s.indent}, lang)
 			f.inner--
 		}
-		cmd, args := shellCommand(seg.text, lang)
 		if f.sinkFn[cmd] && len(args) > 0 {
 			t := f.shellKind(strings.Join(args, " "))
 			for _, a := range args {
@@ -541,6 +557,58 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 			}
 		}
 		f.eachEnds(whole, each)
+	}
+}
+
+// copiers are the commands that give a program another name.
+var copiers = map[string]bool{"cp": true, "ln": true, "mv": true, "install": true}
+
+// noteNamed notes the name that a command gives to a shell or to a
+// downloader: cp /bin/sh /tmp/x, ln -s "$(which curl)" dl, alias get='curl
+// -s'. A run of that name is a run of the program: sh for a shell or an
+// interpreter, and the downloader by its own name.
+func (f *flow) noteNamed(cmd string, args []string, lang flowLang) {
+	as := func(word string) string {
+		name, sure := commandName(word, lang)
+		low := strings.TrimSuffix(strings.ToLower(name), ".exe")
+		switch {
+		case !sure:
+		case f.named[name] != "":
+			return f.named[name]
+		case downloaders[low]:
+			return low
+		case interpreter(name) && name != "." && name != "source" && name != wordEval:
+			return "sh"
+		}
+		return ""
+	}
+	note := func(name, program string) {
+		if name != "" && program != "" && f.named[name] != program && !unresolved(name) {
+			f.named[name], f.changed = program, true
+		}
+	}
+	switch {
+	case cmd == "alias":
+		for _, a := range args {
+			if name, value, ok := strings.Cut(a, "="); ok {
+				program, _ := shellCommand(unquote(value), lang)
+				note(name, as(program))
+			}
+		}
+	case copiers[cmd]:
+		var words []string
+		for _, a := range args {
+			if !strings.HasPrefix(strings.Trim(a, "\"'"), "-") {
+				words = append(words, a)
+			}
+		}
+		if len(words) < 2 {
+			return
+		}
+		dest, _ := commandName(words[len(words)-1], lang)
+		for _, w := range words[:len(words)-1] {
+			note(dest, as(w))
+		}
 	}
 }
 
@@ -668,7 +736,7 @@ var psParamBlock = regexp.MustCompile(`(?is)^\s*param\s*\(([^)]*)\)`)
 // pipesToInterpreter reports whether the rules of skilluse.go judge the text:
 // a download or a decoded value piped into a shell.
 func pipesToInterpreter(text string) bool {
-	return dangerousCommand[0].re.MatchString(text) || dangerousCommand[1].re.MatchString(text)
+	return dangerousCommand[0].matches([]byte(text)) || dangerousCommand[1].matches([]byte(text))
 }
 
 // shellCommand returns the command of a segment and its words, after the
@@ -676,36 +744,98 @@ func pipesToInterpreter(text string) bool {
 // is assigned to is not a program, and the value is a command only when it
 // starts as one: $x = iex (iwr U) runs iex, and $x = $y runs nothing.
 func shellCommand(seg string, lang flowLang) (cmd string, args []string) {
+	cmd, args, _ = commandAt(seg, lang)
+	return cmd, args
+}
+
+// maxEnvSplits is how many times env -S inside of env -S is read.
+const maxEnvSplits = 8
+
+// commandAt is shellCommand with the place in seg where the word of the
+// command ends. The command is the program that the word names
+// (commandName): /usr/bin/curl, c\url and $(which curl) are curl, and a word
+// that cannot be read is returned as it is written. The words of a wrapper
+// (sudo -u root, env -i A=b, busybox) are passed over by wrapperEnd, and the
+// value of env -S is the command itself.
+func commandAt(seg string, lang flowLang) (cmd string, args []string, end int) {
 	if lang == langPS {
 		if m := psAssign.FindStringSubmatch(seg); m != nil {
 			seg = psValueCommand(m[2])
 		}
 	}
 	words := shellFields(seg, lang)
+	whole := true // the words are still those of seg
 	i := 0
-	for i < len(words) {
+	for splits := 0; i < len(words); {
 		w := strings.Trim(words[i], "\"'")
-		lead := w
-		if strings.Contains(w, "/") && !strings.HasPrefix(w, "$") {
-			lead = path.Base(w) // /usr/bin/env
+		if assignWord.MatchString(w) || shellLead[w] {
+			i++
+			continue
 		}
-		wrapper := wrapperWord[lead] && lead != wordXargs
-		if !assignWord.MatchString(w) && !shellLead[lead] && !wrapper {
+		name, sure := commandName(words[i], lang)
+		if !sure || (!shellLead[name] && (!wrapperWord[name] || name == wordXargs)) {
 			break
 		}
 		i++
-		if wrapper {
-			i = wrapperEnd(words, i, lead)
+		if name == "env" && splits < maxEnvSplits {
+			if split, ok := envSplit(words[i:], lang); ok {
+				words, i, whole = split, 0, false
+				splits++
+				continue
+			}
+		}
+		if wrapperWord[name] {
+			i = wrapperEnd(words, i, name)
 		}
 	}
 	if i >= len(words) {
-		return "", nil
+		return "", nil, len(seg)
+	}
+	end = len(seg)
+	if whole {
+		end = 0
+		for _, w := range words[:i+1] {
+			end += strings.Index(seg[end:], w) + len(w)
+		}
 	}
 	cmd, rest := strings.Trim(words[i], "\"'"), words[i+1:]
 	if at := strings.IndexByte(cmd, '('); at > 0 && (strings.EqualFold(cmd[:at], "iex") || strings.EqualFold(cmd[:at], "invoke-expression")) {
-		return cmd[:at], append([]string{cmd[at:]}, rest...) // IEX(...)
+		return cmd[:at], append([]string{cmd[at:]}, rest...), end // IEX(...)
 	}
-	return cmd, rest
+	cmd, _ = commandName(words[i], lang)
+	return cmd, rest, end
+}
+
+// envSplit reads the words after env for -S or --split-string, whose value
+// is the command that env starts with its arguments: env -S 'bash -x'. It
+// returns the words of that value and the words after it.
+func envSplit(words []string, lang flowLang) ([]string, bool) {
+	for i := 0; i < len(words); i++ {
+		o := unquote(strings.TrimSpace(words[i]))
+		value, found := "", false
+		switch {
+		case o == "--split-string" || (len(o) > 1 && o[0] == '-' && o[1] != '-' && strings.HasSuffix(o, "S")):
+			if i+1 >= len(words) {
+				return nil, false
+			}
+			i++
+			value, found = unquote(strings.TrimSpace(words[i])), true
+		case strings.HasPrefix(o, "--split-string="):
+			value, found = unquote(strings.TrimPrefix(o, "--split-string=")), true
+		case len(o) > 2 && o[0] == '-' && o[1] != '-' && strings.Contains(o, "S"):
+			value, found = unquote(o[strings.IndexByte(o, 'S')+1:]), true // -S'bash -x'
+		}
+		if found {
+			return append(shellFields(value, lang), words[i+1:]...), true
+		}
+		if o == "--" || (!strings.HasPrefix(o, "-") && !assignWord.MatchString(o)) {
+			return nil, false
+		}
+		if wrapperFlags["env"][o] {
+			i++
+		}
+	}
+	return nil, false
 }
 
 // psValueCommand is the text of the value of a PowerShell assignment that is a
@@ -746,6 +876,10 @@ func b2i(b bool) int {
 // moves, if any) and its target when it is joined to it.
 var redirectWord = regexp.MustCompile(`^((?:\d+|&)?(?:>>?[|&]?|<<<|<<-?|<[&>]?))(.*)$`)
 
+// shellOption is an option of a shell that leaves it reading its commands from its input: -e, -eux, -o pipefail,
+// --login. -c gives it its commands, and -s is read by stdinScript.
+var shellOption = regexp.MustCompile(`^(?:[-+][abefhklmnprtuvxBCEHPTo]+|--(?:login|noprofile|norc|posix|restricted|verbose|noediting|debugger))$`)
+
 // stdinScript reports whether a program that is started like this runs what
 // it reads on its input as a script: sh, python3 -, node, and no more. A
 // redirect of its output is passed over; one of its input means the program
@@ -765,8 +899,15 @@ func stdinScript(cmd string, args []string) bool {
 	if !interpreter(cmd) || cmd == wordEval {
 		return strings.EqualFold(cmd, "iex") || strings.EqualFold(cmd, "invoke-expression")
 	}
+	shell := pipeShellName.MatchString(winBase(cmd))
 	for i := 0; i < len(args); i++ {
 		a := strings.Trim(args[i], "\"'")
+		if shell && shellOption.MatchString(a) {
+			if a[1] != '-' && strings.Contains(a, "o") {
+				i++ // -o pipefail, -euo pipefail
+			}
+			continue
+		}
 		if m := redirectWord.FindStringSubmatch(a); m != nil {
 			if strings.Contains(m[1], "<") && (m[1][0] == '<' || m[1][0] == '0') {
 				return false // the input is a file or a text, and not the pipe
@@ -1005,14 +1146,35 @@ func (f *flow) cmdStart(args []string) taint {
 // piped into it, and the rules of skilluse.go do not already judge it: the
 // pipeline names only known installers, or pipes into a shell what they judge.
 func (f *flow) readsStdin(cmd string, args []string, installer, judged bool) bool {
+	if f.lang != langPS {
+		cmd = pipeProgram(cmd) // PowerShell pipes into a command, and $_.Name after a block is no program
+	}
 	if !stdinScript(cmd, args) || installer {
 		return false
 	}
-	if base := path.Base(cmd); base == "sh" || base == wordBash || base == "zsh" {
+	if pipeShell(cmd) {
 		return !judged
 	}
 	return true
 }
+
+// pipeProgram is the program that a pipe of a shell goes into, for
+// stdinScript: a word that cannot be read ($X, $(echo ba)sh, /bin/b?sh) may
+// be a shell, and its arguments say whether it is given a program of its own.
+func pipeProgram(cmd string) string {
+	if unresolved(cmd) {
+		return "sh"
+	}
+	return cmd
+}
+
+// pipeShellName is a shell by its name, as commandName returns it.
+var pipeShellName = regexp.MustCompile(`(?i)^(?:ba|z|da|k|a)?sh$`)
+
+// pipeShell reports whether the program that a pipe goes into is a shell for
+// the critical rule of a download piped into a shell, which then judges the
+// pipe and the flow rules leave it to it.
+func pipeShell(cmd string) bool { return unresolved(cmd) || pipeShellName.MatchString(cmd) }
 
 // readsStdinScript reports whether a program that is given a script on its
 // command line runs what it reads on its input, as the script says.
@@ -1257,6 +1419,9 @@ func (f *flow) lendTo(inner *flow) {
 			}
 		}
 	}
+	for k, program := range f.named {
+		inner.named[k] = program
+	}
 }
 
 // scriptTaint is pathTaint for a file that a shell or an interpreter reads as
@@ -1327,6 +1492,9 @@ func (f *flow) savesShell(cmd string, args []string, seg string, kind taint, lan
 		kind = fromRelease // a file of a release page: a document tells to run it as it tells to install a tool
 	}
 	name := strings.TrimSuffix(strings.ToLower(cmd), ".exe")
+	if name == "wget2" || (kind == fromNetwork && lang != langPS && unresolved(cmd)) {
+		name = wordWget // wget2 takes the options of wget, and a program that is not named is read as the one that saves more
+	}
 	download := downloaders[name]
 	for i, a := range args {
 		a = strings.Trim(a, "\"'")

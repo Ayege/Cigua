@@ -693,6 +693,7 @@ type flow struct {
 	paths    map[string]taint     // files that a download or a decoded value is saved in
 	files    map[string]string    // a name that holds an open file -> the path
 	sinkFn   map[string]bool      // functions that run an argument
+	named    map[string]string    // a name that a shell gives to a shell or a downloader (cp, ln, alias) -> sh or curl
 	srcFn    map[string]taint     // functions that return a fetched or decoded value
 	pathFn   map[string]pathParam // functions that save a download in the file that an argument names
 	pathRet  map[string]taint     // functions that return the name of a file that holds a download
@@ -700,6 +701,7 @@ type flow struct {
 	lists    map[string][]string  // names that are set to a list that starts with a string, and its words
 	feeds    map[string]bool      // names that hold an interpreter that reads its script on its input
 	defs     []*flowDef           // the functions that a statement is in, the innermost last
+	defSeq   int                  // how many functions this round has read, for the id of the next
 	hits     map[int]flowHit
 	changed  bool
 	inShell  bool
@@ -766,14 +768,14 @@ func (f *flow) result() []flowHit {
 
 func newFlow(lang flowLang, depth int, stdin taint) *flow {
 	return &flow{lang: lang, depth: depth, stdin: stdin, mixed: map[string]string{}, splat: map[string]taint{}, alias: map[string]string{}, vars: map[string]taint{}, pvars: map[string]bool{}, paths: map[string]taint{}, files: map[string]string{},
-		sinkFn: map[string]bool{}, srcFn: map[string]taint{}, pathFn: map[string]pathParam{}, pathRet: map[string]taint{}, lits: map[string]string{}, lists: map[string][]string{}, feeds: map[string]bool{}, hits: map[int]flowHit{}}
+		sinkFn: map[string]bool{}, named: map[string]string{}, srcFn: map[string]taint{}, pathFn: map[string]pathParam{}, pathRet: map[string]taint{}, lits: map[string]string{}, lists: map[string][]string{}, feeds: map[string]bool{}, hits: map[int]flowHit{}}
 }
 
 // read goes over the statements until a round tells nothing new.
 func (f *flow) read(stmts []flowStmt) {
 	lang := f.lang
 	for round := 0; round < flowRounds; round++ {
-		f.changed, f.defs = false, nil
+		f.changed, f.defs, f.defSeq = false, nil, 0
 		for _, s := range stmts {
 			l := lang
 			if s.lang != langNone {

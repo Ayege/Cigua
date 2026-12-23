@@ -97,12 +97,35 @@ const (
 // the same with a backslash read as a part of a Windows path (C:\tools\pwsh.exe); and to the end of the command or
 // a quote that is not closed before it, with the quotes read as the shell reads them (| sudo -u "root" bash).
 func pipeRun(text []byte) []int {
+	var found []int
+	eachPipeRun(text, func(t pipeInto) bool {
+		found = []int{t.pipe, t.end}
+		return false
+	})
+	return found
+}
+
+// pipeInto is a pipe into a program that runs what it reads: where the pipe is, where the word of the program and
+// the words of its command end, and the program as commandName reads it.
+type pipeInto struct {
+	pipe, word, end int
+	cmd             string
+}
+
+// eachPipeRun gives fn every pipe that pipeRun reads, in the order of the text, until fn returns false. A word that
+// cannot be read ($X, ${SHELL}, /bin/b?sh) may be a shell and is read as one (pipeProgram), but not when it is alone
+// in the cell of a table, where the | is no pipe.
+func eachPipeRun(text []byte, fn func(pipeInto) bool) {
+	line := 0 // where the line of the pipe starts
 	for at := 0; at < len(text); {
 		j := bytes.IndexByte(text[at:], '|')
 		if j < 0 {
-			return nil
+			return
 		}
 		p := at + j
+		if nl := bytes.LastIndexByte(text[at:p], '\n'); nl >= 0 {
+			line = at + nl + 1
+		}
 		at = p + 1
 		if (p > 0 && text[p-1] == '|') || (p+1 < len(text) && text[p+1] == '|') {
 			continue // || is an or, not a pipe
@@ -111,17 +134,101 @@ func pipeRun(text []byte) []int {
 		if from < len(text) && text[from] == '&' {
 			from++ // |& pipes the errors too
 		}
-		for _, end := range [...]int{
+		for n, end := range [...]int{
 			pipeWordsEnd(text, from, pipeEnd, true),
 			pipeWordsEnd(text, from, pipeEnd, false),
 			pairedEnd(text, from, pipeWordsEnd(text, from, pipeLineEnd, true)),
 		} {
-			if cmd, args := shellCommand(string(text[from:end]), langSh); cmd != "" && stdinScript(cmd, args) {
-				return []int{p, end}
+			cmd, args, word := commandAt(string(text[from:end]), langSh)
+			if cmd == "" || !stdinScript(pipeProgram(cmd), args) {
+				continue
+			}
+			// a word that cannot be read is a shell only with the quotes read as the shell reads them, where "$PY" tool.py
+			// has its program, and not as a cell of a table
+			if unresolved(cmd) && (n < 2 || (len(args) == 0 && tableCell(text, line, end))) {
+				continue
+			}
+			if !fn(pipeInto{pipe: p, word: from + word, end: end, cmd: cmd}) {
+				return
+			}
+			break
+		}
+	}
+}
+
+// tableCell reports whether the words that end at end are a cell of a table: the next byte is a |, and the line
+// starts with one and does not go on from a line that ends in a backslash.
+func tableCell(text []byte, line, end int) bool {
+	if end >= len(text) || text[end] != '|' {
+		return false
+	}
+	row := bytes.TrimLeft(text[line:end], " \t>#*/")
+	if len(row) == 0 || row[0] != '|' {
+		return false
+	}
+	before := bytes.TrimRight(text[max(0, line-3):line], "\r\n")
+	return len(before) == 0 || before[len(before)-1] != '\\'
+}
+
+// pipedSource is what the stage before a pipe into a shell holds for a critical rule: in finds it in the stage as
+// plainShell writes it, name is where it is in the text as it is written, and unnamed takes a program that the text
+// does not name and that is given an address.
+type pipedSource struct {
+	in, name *regexp.Regexp
+	unnamed  bool
+}
+
+var (
+	pipedFetch  = pipedSource{rx(`(?:^|[\s(\x60<>=|;&{,\[:])(?:curl|wget2?)(?:\.exe)?\s+\S`), rx(`curl|wget`), true}
+	pipedDecode = pipedSource{rx(`(?:^|[\s(\x60<>=|;&{,\[:])base64\s+(?:-[a-z]*d[a-z]*|--decode)(?:\s|$)`), rx(`base64`), false}
+)
+
+// find returns the pipes into a shell (pipeShell) whose stage before the pipe holds the source, each as where the
+// source starts, where the word of the shell ends, and where the pipe is. It reads the pipe as eachPipeRun does, so
+// the shell may be behind a wrapper (| sudo -u root bash), named by a path, in quotes or by a word that cannot be
+// read, and the stage may go on over lines that end in a backslash.
+func (s pipedSource) find(text []byte) [][]int {
+	var out [][]int
+	eachPipeRun(text, func(t pipeInto) bool {
+		if !pipeShell(t.cmd) {
+			return true
+		}
+		from := stageStart(text, t.pipe)
+		stage := string(text[from:t.pipe])
+		if !s.in.MatchString(plainShell(stage, langSh)) {
+			cmd, _ := shellCommand(stage, langSh)
+			if !s.unnamed || !unresolved(cmd) || !urlInText.MatchString(stage) {
+				return true
+			}
+		}
+		at := from + len(stage) - len(strings.TrimLeft(stage, " \t\r\n"))
+		if m := s.name.FindStringIndex(stage); m != nil {
+			at = from + m[0]
+		}
+		out = append(out, []int{at, t.word, t.pipe})
+		return true
+	})
+	return out
+}
+
+// stageStart is where the command that is piped at pipe starts: after the pipe before it or at the start of its
+// line, or of the lines before it that end in a backslash.
+func stageStart(text []byte, pipe int) int {
+	for i := pipe - 1; i >= 0; i-- {
+		switch text[i] {
+		case '|':
+			return i + 1
+		case '\n':
+			k := i
+			if k > 0 && text[k-1] == '\r' {
+				k--
+			}
+			if k == 0 || text[k-1] != '\\' {
+				return i + 1
 			}
 		}
 	}
-	return nil
+	return 0
 }
 
 // pairedEnd is where the words in text[from:end] end at a quote that is not closed in them: the quote that closes
@@ -139,6 +246,9 @@ func pairedEnd(text []byte, from, end int) int {
 	return end
 }
 
+// maxLocated is the longest $( ) that pipeWordsEnd reads as a part of a word.
+const maxLocated = 80
+
 // pipeWordsEnd is where the words that start at from end: at the first byte of stop, where a < ends them only when
 // it closes a tag and a quote only when it closes a word (a quote after a space opens one), and, with escapes, at a
 // backslash before n, r or t.
@@ -147,6 +257,10 @@ func pipeWordsEnd(text []byte, from int, stop string, escapes bool) int {
 		switch c := text[i]; {
 		case c == '\\' && escapes && i+1 < len(text) && strings.IndexByte("nrt", text[i+1]) >= 0:
 			return i
+		case c == '(' && i > from && text[i-1] == '$': // $(which bash) is one word
+			if k := bytes.IndexByte(text[i:min(len(text), i+maxLocated)], ')'); k > 0 && bytes.IndexAny(text[i+1:i+k], "(\n|") < 0 {
+				i += k
+			}
 		case c == '<' && (i+1 >= len(text) || text[i+1] != '/'):
 		case (c == '"' || c == '\'' || c == '\x60') && i > from && (text[i-1] == ' ' || text[i-1] == '\t'):
 		case strings.IndexByte(stop, c) >= 0:

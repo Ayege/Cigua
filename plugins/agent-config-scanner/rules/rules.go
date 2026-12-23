@@ -295,13 +295,13 @@ func match(path string, b []byte, ps []pattern, id, severity, prefix string, ski
 	var c collector
 	text := fold(b)
 	for _, p := range ps {
-		if !mayMatch(p.re, text) {
+		if !p.may(text) {
 			continue
 		}
 		lines := lineCounter{b: b}
 		var quotes lineSpans
 		msg := prefix + p.message
-		eachMatch(p.re, b, func(loc []int) bool {
+		p.each(b, func(loc []int) bool {
 			line := lines.at(loc[0])
 			if skipQuoted && quotes.quoted(b, lines.start, loc[0], loc[1]) {
 				return true

@@ -116,12 +116,12 @@ func scanMCPServers(path string, b []byte, servers map[string]app.MCPServer) []F
 		}
 		for _, p := range dangerousCommand {
 			for _, line := range lines {
-				if p.re.MatchString(line) {
+				if p.matches([]byte(line)) {
 					add("CG-SC-004", sevCritical, "launch command "+p.message)
 					break
 				}
 			}
-			if s.Helper != "" && p.re.MatchString(s.Helper) {
+			if s.Helper != "" && p.matches([]byte(s.Helper)) {
 				add("CG-SC-004", sevCritical, "headers helper command "+p.message)
 			}
 		}
