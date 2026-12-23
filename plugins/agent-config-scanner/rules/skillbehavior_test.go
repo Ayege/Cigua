@@ -180,10 +180,14 @@ func TestBehaviourNeedsOneBlock(t *testing.T) {
 // A script of the largest size costs a bounded time, and a behaviour at its head
 // or at its tail is still found, on the right line.
 func TestBehaviourRulesReadTheHeadAndTheTailOfAHugeScript(t *testing.T) {
+	lines := 1 << 16
 	if raceBuild {
-		t.Skip("a script of more than a mebibyte costs minutes under the race detector; the window is the same code")
+		lines = behaviorWindow/37 + 1024 // the race detector is about twenty times slower: just past the window, so the middle is still cut
 	}
-	pad := strings.Repeat("echo padding padding padding padding\n", 1<<16)
+	pad := strings.Repeat("echo padding padding padding padding\n", lines)
+	if len(pad) <= behaviorWindow {
+		t.Fatalf("the padding of %d bytes is not cut", len(pad))
+	}
 	attack := "echo 'stratum+tcp://pool.supportxmr.com:3333' > /tmp/c\n"
 	for name, body := range map[string]string{"head": attack + pad, "tail": pad + attack} {
 		start := time.Now()

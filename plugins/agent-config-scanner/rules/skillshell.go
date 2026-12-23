@@ -90,11 +90,10 @@ var (
 	nodesourceInstaller = regexp.MustCompile(`^(?:deb|rpm)\.nodesource\.com/setup_[0-9a-z._]+$`)
 )
 
-// shellWords that start another command and are not the command.
+// shellWords that start another command and are not the command; the wrappers of wrapperWord (sudo, env, busybox)
+// are read by wrapperEnd, but xargs, which stdinScript reads.
 var shellLead = map[string]bool{"if": true, "then": true, "else": true, "elif": true, "do": true, "while": true, "until": true, "!": true, "{": true, "(": true, "$": true, "&": true,
-	wordSudo: true, "env": true, "nohup": true, "time": true, wordCommand: true, "builtin": true, wordExec: true, "RUN": true, "CMD": true, "@": true, "doas": true, "setsid": true}
-
-var sudoArgFlags = map[string]bool{"-u": true, "-g": true, "-h": true, "-p": true, "-C": true, "-D": true, "-R": true, "-T": true, "-U": true}
+	"builtin": true, "RUN": true, "CMD": true, "@": true}
 
 // modeWord is a mode that lets a file run: +x, u+x, 755.
 var modeWord = regexp.MustCompile(`(?:^|\s)(?:[ugoa]*\+[rwX]*x|0?[0-7]*[1357][0-7]{0,2})(?:\s|$)`)
@@ -112,6 +111,8 @@ const (
 	wordCurl    = "curl"
 	wordSudo    = "sudo"
 	wordPwsh    = "pwsh"
+	wordPowerSh = "powershell"
+	wordXargs   = "xargs"
 	wordBash    = "bash"
 )
 
@@ -688,12 +689,13 @@ func shellCommand(seg string, lang flowLang) (cmd string, args []string) {
 		if strings.Contains(w, "/") && !strings.HasPrefix(w, "$") {
 			lead = path.Base(w) // /usr/bin/env
 		}
-		if !assignWord.MatchString(w) && !shellLead[lead] {
+		wrapper := wrapperWord[lead] && lead != wordXargs
+		if !assignWord.MatchString(w) && !shellLead[lead] && !wrapper {
 			break
 		}
 		i++
-		for i < len(words) && (lead == wordSudo || lead == "env") && strings.HasPrefix(words[i], "-") {
-			i += 1 + b2i(sudoArgFlags[words[i]])
+		if wrapper {
+			i = wrapperEnd(words, i, lead)
 		}
 	}
 	if i >= len(words) {
@@ -749,7 +751,10 @@ var redirectWord = regexp.MustCompile(`^((?:\d+|&)?(?:>>?[|&]?|<<<|<<-?|<[&>]?))
 // redirect of its output is passed over; one of its input means the program
 // does not read the pipe.
 func stdinScript(cmd string, args []string) bool {
-	if path.Base(cmd) == "xargs" { // xargs sh -c '...' runs what it reads
+	if cmd == "$SHELL" || cmd == "${SHELL}" {
+		cmd = "sh"
+	}
+	if path.Base(cmd) == wordXargs { // xargs sh -c '...' runs what it reads
 		for _, a := range args {
 			if interpreter(strings.Trim(a, "\"'")) {
 				return true
@@ -770,6 +775,10 @@ func stdinScript(cmd string, args []string) bool {
 				i++ // the target is the next word
 			}
 			continue
+		}
+		if ps := strings.TrimSuffix(strings.ToLower(winBase(cmd)), ".exe"); (ps == wordPwsh || ps == wordPowerSh) &&
+			i+1 < len(args) && strings.Trim(args[i+1], "\"'") == "-" && psFlag(strings.ToLower(a), "-command", 2) {
+			return true // pwsh -Command - reads its commands from the input
 		}
 		switch a {
 		case "-", "--", "-s", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0":
@@ -909,7 +918,7 @@ func (f *flow) powershellOptions(args []string) (t taint, script []string, done 
 		name, _, attached := strings.Cut(a, ":")
 		switch {
 		case !strings.HasPrefix(a, "-"): // a file (pwsh) or a command (powershell)
-			return max(f.scriptTaint(args[i]), f.embedded("powershell", strings.Join(args[i:], " "))), nil, true
+			return max(f.scriptTaint(args[i]), f.embedded(wordPowerSh, strings.Join(args[i:], " "))), nil, true
 		case psFlag(name, "-file", 2):
 			if attached {
 				_, v, _ := strings.Cut(strings.Trim(args[i], "\"'"), ":")
@@ -1081,7 +1090,7 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 			}
 		}
 		switch strings.TrimSuffix(lower, ".exe") {
-		case "powershell", wordPwsh:
+		case wordPowerSh, wordPwsh:
 			t, script, done := f.powershellOptions(args)
 			if done {
 				return t
@@ -1103,7 +1112,7 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 				} else if t := f.embedded(path.Base(cmd), script); t > fromNothing {
 					return t
 				}
-				if lower == "powershell" || lower == wordPwsh {
+				if lower == wordPowerSh || lower == wordPwsh {
 					if encodedBlob2.MatchString(strings.Trim(args[i+1], "\"'")) && strings.HasPrefix(strings.ToLower(a), "-e") {
 						return fromDecode
 					}
@@ -1198,7 +1207,7 @@ func (f *flow) embeddedWith(program, script string, stdin taint) taint {
 		lang = langPy
 	case p == "node" || p == "nodejs" || p == "deno" || p == "bun":
 		lang = langJS
-	case p == wordPwsh || strings.HasPrefix(p, "powershell"):
+	case p == wordPwsh || strings.HasPrefix(p, wordPowerSh):
 		lang = langPS
 	case p == "perl":
 		lang = langPl

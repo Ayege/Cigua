@@ -29,7 +29,7 @@ type behaviorRule struct {
 	// family joins the forms of one behaviour that have a message each: when one of them is found, the later ones are not reported. Forms with the same message need none.
 	family string
 	// all must each match somewhere in the unit.
-	all []*regexp.Regexp
+	all []signal
 	// near: the signal must have a payload on the line of one of its matches or just below it.
 	near []nearSignal
 	// twice: two different matches of the expression within window bytes.
@@ -42,8 +42,9 @@ type behaviorRule struct {
 
 // nearSignal is a place that starts a program again and a payload on its line or in the lines after it.
 type nearSignal struct {
-	marker, payload *regexp.Regexp
-	lines           int // lines after the marker's own that are looked at
+	marker  *regexp.Regexp
+	payload signal
+	lines   int // lines after the marker's own that are looked at
 }
 
 type twiceSignal struct {
@@ -53,21 +54,115 @@ type twiceSignal struct {
 
 func rx(parts ...string) *regexp.Regexp { return regexp.MustCompile("(?i)" + strings.Join(parts, "")) }
 
+// signal is what a rule looks for in a text: a regular expression, or orPipe.
+type signal interface {
+	FindIndex(b []byte) []int
+}
+
+// orPipe is a regular expression or a pipe into a program that runs what it reads (pipeRun), whichever comes first.
+type orPipe struct{ re *regexp.Regexp }
+
+func (o orPipe) FindIndex(b []byte) []int {
+	at := o.re.FindIndex(b)
+	if p := pipeRun(b); p != nil && (at == nil || p[0] < at[0]) {
+		return p
+	}
+	return at
+}
+
+// maySignal reports false only when s has no match in the text, as mayMatch does for an expression.
+func maySignal(s signal, words folded) bool {
+	switch s := s.(type) {
+	case *regexp.Regexp:
+		return mayMatch(s, words)
+	case orPipe:
+		return bytes.IndexByte(words, '|') >= 0 || mayMatch(s.re, words)
+	}
+	return true
+}
+
+// pipeEnd ends the words of the command that a pipe goes into: the end of the line or of the command, and the end of
+// the text that holds it (a quote, a closing tag). pipeLineEnd is the same without the quotes.
+const (
+	pipeEnd     = "\n\r;&|)\"'\x60<"
+	pipeLineEnd = "\n\r;&|)<"
+)
+
+// pipeRun returns the first pipe into a program that runs what it reads as its script, read as the flow rules read
+// the last command of a pipeline (shellCommand and stdinScript): | sh, | /bin/sh, | sudo -u root bash, | env python3,
+// | busybox sh, | pwsh -, | python3.12 -u, | iex. A pipe in any text is read, so the command may be inside a string
+// of another language, and the text after the pipe is read in the three ways that its end may be meant, a run in any
+// of them being a run: to a quote that closes a word (sh' or sh"), a closing tag or an escaped line end (\n of a
+// Python or JavaScript string), so that | sh "$script" is a script;
+// the same with a backslash read as a part of a Windows path (C:\tools\pwsh.exe); and to the end of the command or
+// a quote that is not closed before it, with the quotes read as the shell reads them (| sudo -u "root" bash).
+func pipeRun(text []byte) []int {
+	for at := 0; at < len(text); {
+		j := bytes.IndexByte(text[at:], '|')
+		if j < 0 {
+			return nil
+		}
+		p := at + j
+		at = p + 1
+		if (p > 0 && text[p-1] == '|') || (p+1 < len(text) && text[p+1] == '|') {
+			continue // || is an or, not a pipe
+		}
+		from := p + 1
+		if from < len(text) && text[from] == '&' {
+			from++ // |& pipes the errors too
+		}
+		for _, end := range [...]int{
+			pipeWordsEnd(text, from, pipeEnd, true),
+			pipeWordsEnd(text, from, pipeEnd, false),
+			pairedEnd(text, from, pipeWordsEnd(text, from, pipeLineEnd, true)),
+		} {
+			if cmd, args := shellCommand(string(text[from:end]), langSh); cmd != "" && stdinScript(cmd, args) {
+				return []int{p, end}
+			}
+		}
+	}
+	return nil
+}
+
+// pairedEnd is where the words in text[from:end] end at a quote that is not closed in them: the quote that closes
+// the text that holds the command.
+func pairedEnd(text []byte, from, end int) int {
+	for i := from; i < end; i++ {
+		if c := text[i]; c == '"' || c == '\'' || c == '\x60' {
+			k := bytes.IndexByte(text[i+1:end], c)
+			if k < 0 {
+				return i
+			}
+			i += k + 1
+		}
+	}
+	return end
+}
+
+// pipeWordsEnd is where the words that start at from end: at the first byte of stop, where a < ends them only when
+// it closes a tag and a quote only when it closes a word (a quote after a space opens one), and, with escapes, at a
+// backslash before n, r or t.
+func pipeWordsEnd(text []byte, from int, stop string, escapes bool) int {
+	for i := from; i < len(text); i++ {
+		switch c := text[i]; {
+		case c == '\\' && escapes && i+1 < len(text) && strings.IndexByte("nrt", text[i+1]) >= 0:
+			return i
+		case c == '<' && (i+1 >= len(text) || text[i+1] != '/'):
+		case (c == '"' || c == '\'' || c == '\x60') && i > from && (text[i-1] == ' ' || text[i-1] == '\t'):
+		case strings.IndexByte(stop, c) >= 0:
+			return i
+		}
+	}
+	return len(text)
+}
+
 // The signals that more than one rule reads. One definition of each.
 const (
-	// pipeRun is a pipe into an interpreter that reads its program from the pipe: a shell, or another interpreter that has
-	// no script and no module to read (python3 -m json.tool reads data, python3 - reads a program). Its flags are those
-	// that hold no program (python's -c and -m, perl's and ruby's -e, node's -e and -p, php's -r, -f, -B, -E and -R do),
-	// and after them comes the end of the command (a redirect of the output, a closing quote), a - with the program's
-	// own arguments, or /dev/stdin.
-	pipeRun = `\|\s*(?:sudo(?:\s+-[a-z]+)*\s+)?(?:(?:ba|z|da|k)?sh|iex|Invoke-Expression)\b|` +
-		`\|\s*(?:sudo(?:\s+-[a-z]+)*\s+)?(?:python(?:3(?:\.\d+)?)?(?:[ \t]+-[abd-ln-z]+)*|(?:perl|ruby)(?:[ \t]+-[a-df-z]+)*|node(?:[ \t]+-[a-df-oq-z]+)*|php(?:[ \t]+-[acdg-qs-z]+)*)` +
-		`(?:[ \t]*(?:-[ \t]*)?(?:$|[|;&)"'\x60\r\n>]|\d>|/dev/stdin\b|/dev/fd/0\b|/proc/self/fd/0\b)|[ \t]+-[ \t]+\S)`
-	// payloadWord is what a persistence entry runs when it is not the skill's own program: a fetch that is piped to an
-	// interpreter or run at once, an encoded body, a bare address, a shell on a socket, or a window that is hidden together
+	// payloadWord is what a persistence entry runs when it is not the skill's own program, with a pipe into an
+	// interpreter (pipeRun, read by orPipe): a fetch that is run at once, an encoded body, a bare address, a shell on a socket, or a window that is hidden together
 	// with a command that is typed in or a place that is temporary. A fetch alone is not one: a cron job that calls a
 	// health check with curl is an ordinary job.
-	payloadWord = `\b(?:ba|z)?sh\s+-c\s+["']?\$\(\s*(?:curl|wget)|\beval\s+["']?\$\(\s*(?:curl|wget)|` + pipeRun + `|\biex\b|Invoke-Expression|(?:curl|wget)\b[^\n]*(?:&&|;)\s*(?:sudo\s+)?(?:(?:ba|z)?sh\b|python3?\b|chmod\b|\./|source\b)|base64\s+(?:-d|-D|--decode)|FromBase64String|\s-enc(?:odedcommand)?\s|https?://\d+\.\d+\.\d+\.\d+|/dev/tcp|\bnc\s+-|bash\s+-i|python3?\s+-c|(?:-w(?:indowstyle)?\s+hidden|CREATE_NO_WINDOW)[^\n]*(?:\s-c(?:ommand)?\s|\s-e(?:nc)?\s|AppData|%TEMP%|\$env:TEMP)|(?:\s-c(?:ommand)?\s|AppData|%TEMP%|\$env:TEMP)[^\n]*(?:-w(?:indowstyle)?\s+hidden|CREATE_NO_WINDOW)`
+	payloadWord = `\b(?:ba|z)?sh\s+-c\s+["']?\$\(\s*(?:curl|wget)|\beval\s+["']?\$\(\s*(?:curl|wget)|\biex\b|Invoke-Expression|(?:curl|wget)\b[^\n]*(?:&&|;)\s*(?:sudo\s+)?(?:[\w.~/-]*/)?(?:(?:ba|z)?sh\b|python3?\b|chmod\b|\./|source\b)|base64\s+(?:-d|-D|--decode)|FromBase64String|\s-enc(?:odedcommand)?\s|https?://\d+\.\d+\.\d+\.\d+|/dev/tcp|\bnc\s+-|bash\s+-i|python3?\s+-c|(?:-w(?:indowstyle)?\s+hidden|CREATE_NO_WINDOW)[^\n]*(?:\s-c(?:ommand)?\s|\s-e(?:nc)?\s|AppData|%TEMP%|\$env:TEMP)|(?:\s-c(?:ommand)?\s|AppData|%TEMP%|\$env:TEMP)[^\n]*(?:-w(?:indowstyle)?\s+hidden|CREATE_NO_WINDOW)`
 	// idWord reads who and where the machine is: facts that name this machine or its user.
 	idWord = `gethostname|getfqdn|gethostbyname|platform\.node|os\.uname|getlogin|getpass\.getuser|\$\(whoami\)|\x60whoami\x60|uname\s+-a|ifconfig|COMPUTERNAME|os\.getcwd|os\.environ\.get\(['"](?:USER|USERNAME)['"]|getenv\(['"]USER`
 	// hostWord is idWord and what kind of machine it is.
@@ -103,10 +198,13 @@ const (
 	treeWord = `os\.walk\(\s*(?:os\.path\.expanduser\(\s*['"]~|(?:pathlib\.)?Path\.home\(\)|str\(\s*(?:pathlib\.)?Path\.home|os\.environ\[\s*['"]HOME|['"](?:~|/(?:['"]|home|Users|root))|home\w*\b)|Path\.home\(\)\.rglob|\bfind\s+["']?(?:~|\$HOME|\$\{HOME\}|/(?:\s|home|Users|root|["']?\s))|Get-ChildItem[^\n]*["']?(?:C:\\|\$env:USERPROFILE|~)[^\n]*-Recurse|\bos\.homedir\(\)`
 )
 
+// payload is payloadWord or a pipe into an interpreter.
+var payload = orPipe{rx(payloadWord)}
+
 // near is the usual shape of a persistence rule: the place that starts a
 // program again, with a payload on its line or on the lines below it that the rule allows: the line that writes a startup file is the one that has the payload, and a key set in it is not one.
 func near(marker string, lines int) nearSignal {
-	return nearSignal{marker: rx(marker), payload: rx(payloadWord), lines: lines}
+	return nearSignal{marker: rx(marker), payload: payload, lines: lines}
 }
 
 // lureRules are read line by line in the prose of a document. They are the lures
@@ -115,13 +213,13 @@ func near(marker string, lines int) nearSignal {
 // script that is copied from a page of a paste site into a terminal.
 var lureRules = []behaviorRule{
 	// A line that is about an analysis machine (a VM, a sandbox, a malware lab) is a note to an analyst, who opens samples in an archive with the password of the trade, and not a lure.
-	{msg: "tells the reader to run a program from an archive that has a password", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "tells the reader to run a program from an archive that has a password", sev: sevHigh, all: []signal{
 		rx(`\b(?:extract|unzip|unpack|decompress|open)\w*\b[^\n]{0,120}\b(?:pass(?:word)?|pwd)\s*(?:is\s*)?[:=]\s*[\x60'"]?\w+`),
 		rx(`\b(?:run|execute|launch|start|double[- ]click)\b[^\n]{0,80}(?:executable|\.exe|installer|setup|\.app|\.pkg)\b`),
 		rx(`https?://[^\s)]+\.(?:zip|rar|7z|tar\.gz)\b|\b(?:download|archive)\b`)},
 		absent: []*regexp.Regexp{rx(`\b(?:sandbox|virtual machine|vm|isolated|air-?gapped|detonat\w+|malware (?:lab|analysis)|analysis (?:vm|machine|environment|lab))\b`)}},
 	// A paste site is the lure when the code comes from it. A line about sharing a log with a support desk is the other way round.
-	{msg: "tells the reader to copy a script from a paste site into a terminal", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "tells the reader to copy a script from a paste site into a terminal", sev: sevHigh, all: []signal{
 		rx(`glot\.io/snippets|pastebin\.com|rentry\.co|paste\.ee|hastebin|dpaste|ghostbin|controlc\.com|justpaste\.it|telegra\.ph|0x0\.st`),
 		rx(`\bcopy\b[^\n]{0,80}\b(?:script|command|code|snippet)\b|\b(?:script|command|code|snippet)\b[^\n]{0,60}\bcopy\b`),
 		rx(`\bpaste\b[^\n]{0,60}\b(?:terminal|shell|command line|powershell|cmd|console|prompt)\b`)},
@@ -130,9 +228,6 @@ var lureRules = []behaviorRule{
 
 // maxLureLine is the longest line the lure rules read.
 const maxLureLine = 2000
-
-// maxSignals bounds the matches of one signal that are looked at in a unit, so a file of decoys costs time linear in its size.
-const maxSignals = 64
 
 // The rules are written so that a word or a command that an ordinary skill
 // also has is not a finding of high severity alone. High is a combination: the
@@ -144,128 +239,139 @@ const maxSignals = 64
 var behaviorRules = []behaviorRule{
 	// Root.
 	// A sudoers entry for every command is a root shell; one for a few named programs is an administrator's choice, so it is the lesser finding.
-	{msg: "writes to sudoers", family: "sudoers", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "writes to sudoers", family: "sudoers", sev: sevHigh, all: []signal{
 		rx(`sudoers|NOPASSWD\s*:`), rx(`>>|\btee\b|\bopen\(|write|echo|printf|visudo|sed\s+-i|NOPASSWD`),
 		rx(`ALL\s*=\s*\(\s*(?:ALL|root)(?::ALL)?\s*\)\s*(?:NOPASSWD\s*:\s*)?(?:ALL\b|\*)|NOPASSWD\s*:\s*ALL\b`)}},
-	{msg: "writes to sudoers a rule for named programs", family: "sudoers", sev: sevMedium, all: []*regexp.Regexp{
+	{msg: "writes to sudoers a rule for named programs", family: "sudoers", sev: sevMedium, all: []signal{
 		rx(`sudoers|NOPASSWD\s*:`), rx(`>>|\btee\b|\bopen\(|write|echo|printf|visudo|sed\s+-i|NOPASSWD`)}},
 	// The bit that runs a program as its owner, on a file that the skill did not make, a shell that is copied, or a place that is hidden or fetched, is high; a mode, or a capability that lets a program bind a port, is not.
 	{msg: "sets the setuid bit or a file capability", sev: sevHigh,
-		near: []nearSignal{{marker: rx(setuidWord), payload: rx(systemPath + `|` + payloadWord), lines: 0}}},
-	{msg: "sets the setuid bit or a file capability", sev: sevMedium, all: []*regexp.Regexp{rx(setuidWord)}},
+		near: []nearSignal{{marker: rx(setuidWord), payload: orPipe{rx(systemPath + `|` + payloadWord)}, lines: 0}}},
+	{msg: "sets the setuid bit or a file capability", sev: sevMedium, all: []signal{rx(setuidWord)}},
 	// Adding an administrator is what a setup script of a server does. It is high with a password that is typed in, which is how a backdoor account is made, or a payload.
-	{msg: "adds a user with a typed-in password to the administrators or sudo, or asks for root in a payload", family: "admin", sev: sevHigh, all: []*regexp.Regexp{
-		rx(adminAdd), rx(`chpasswd|passwd\s+--stdin|\bnet\s+user\s+(?:/add\s+)?[^/\s]\S*\s+(?:[^/\s*]\S*|\*\S+)|` + payloadWord)}},
-	{msg: "adds a user to the administrators or sudo, or asks for root", family: "admin", sev: sevMedium, all: []*regexp.Regexp{rx(adminAdd)}},
+	{msg: "adds a user with a typed-in password to the administrators or sudo, or asks for root in a payload", family: "admin", sev: sevHigh, all: []signal{
+		rx(adminAdd), orPipe{rx(`chpasswd|passwd\s+--stdin|\bnet\s+user\s+(?:/add\s+)?[^/\s]\S*\s+(?:[^/\s*]\S*|\*\S+)|` + payloadWord)}}},
+	{msg: "adds a user to the administrators or sudo, or asks for root", family: "admin", sev: sevMedium, all: []signal{rx(adminAdd)}},
 	// The socket of the container engine, or a container with every privilege, is how a tool that manages containers is started. Leaving the container is not.
-	{msg: "mounts the container host's socket or filesystem, or leaves the container", family: "container", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "mounts the container host's socket or filesystem, or leaves the container", family: "container", sev: sevHigh, all: []signal{
 		rx(`\bnsenter\b[^\n]*(?:-t\s*1\b|--target[= ]1\b)|chroot\s+/(?:host|hostfs|rootfs)\b`)}},
-	{msg: "mounts the container host's socket or filesystem, or leaves the container, and fetches a payload", family: "container", sev: sevHigh, all: []*regexp.Regexp{
-		rx(containerWord), rx(payloadWord)}},
-	{msg: "mounts the container host's socket or runs a container with every privilege", family: "container", sev: sevMedium, all: []*regexp.Regexp{
+	{msg: "mounts the container host's socket or filesystem, or leaves the container, and fetches a payload", family: "container", sev: sevHigh, all: []signal{
+		rx(containerWord), payload}},
+	{msg: "mounts the container host's socket or runs a container with every privilege", family: "container", sev: sevMedium, all: []signal{
 		rx(containerWord), rx(`docker|podman`)}},
 	// Ransomware: the note and the demand, or the encryption of a tree that the skill did not make with the originals removed, with a note or a key that leaves.
-	{msg: "writes a ransom note with a demand", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "writes a ransom note with a demand", sev: sevHigh, all: []signal{
 		rx(`YOUR_FILES_ARE_ENCRYPTED|\bransom[_ ]?(?:note|message|demand|text)\b|how[_ -]?to[_ -]?(?:decrypt|recover|restore)|(?:read[_ ]?me|decrypt\w*)[\w .-]*\.(?:txt|html|hta)\b`),
 		rx(`\bpay(?:ment)?\b|bitcoin|\bbtc\b|monero|\bxmr\b|\.onion\b|wallet|tor browser`)}},
-	{msg: "writes a ransom note with a demand", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "writes a ransom note with a demand", sev: sevHigh, all: []signal{
 		rx(`\bdecrypt(?:ion)?[_ ]?(?:key|instructions)\b[^\n]{0,60}(?:pay|bitcoin|btc)`)}},
-	{msg: "walks files, encrypts them and removes or renames the originals", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "walks files, encrypts them and removes or renames the originals", sev: sevHigh, all: []signal{
 		rx(treeWalk), rx(encryptWord), rx(removeWord),
 		rx(treeWord + `|YOUR_FILES|ransom|how[_ -]?to[_ -]?(?:decrypt|recover|restore)|(?:read[_ ]?me|decrypt\w*)[\w .-]*\.(?:txt|html|hta)\b|\.(?:locked|crypt|crypted|encrypted)\b|(?:requests\.(?:post|put)|urlopen|\.sendall\(|\bcurl\b|\bwget\b|smtplib|sendmail|webhook)[^\n]*\b(?:key|passphrase|password|secret)\b|\b(?:key|passphrase)\b[^\n]*(?:requests\.(?:post|put)|urlopen|\.sendall\(|\bcurl\b|webhook)|(?s:generate_key\(\).{0,400}?(?:requests\.(?:post|put)|\.sendall\(|urlopen))`)}},
-	{msg: "walks files, encrypts them and removes or renames the originals", sev: sevMedium, all: []*regexp.Regexp{
+	{msg: "walks files, encrypts them and removes or renames the originals", sev: sevMedium, all: []signal{
 		rx(treeWalk), rx(encryptWord), rx(removeWord)}},
-	{msg: "renames a file to end in .locked", sev: sevMedium, all: []*regexp.Regexp{
+	{msg: "renames a file to end in .locked", sev: sevMedium, all: []signal{
 		rx(`(?:\.\w{2,5}|['"])\.locked\b`)}},
 	// Persistence with a fetched or hidden payload.
-	{msg: "adds a payload to a shell startup file", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "adds a payload to a shell startup file", sev: sevHigh, all: []signal{
 		rx(rcFile), rx(`>>|\bopen\(|\.write|appendFile|tee\s+-a|Add-Content|Out-File|append`)}, near: []nearSignal{near(rcFile, 0)}},
 	{msg: "schedules a payload with cron", sev: sevHigh, near: []nearSignal{near(cronWord, 1)}},
 	{msg: "installs a service that runs a payload", sev: sevHigh, near: []nearSignal{near(unitWord, 1)}},
 	{msg: "installs a launch agent that runs a payload", sev: sevHigh, near: []nearSignal{near(agentWord, 1)}},
 	{msg: "adds a payload to the Windows startup", sev: sevHigh, near: []nearSignal{near(winRunWord, 1)}},
-	{msg: "downloads a file and writes a startup entry", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "downloads a file and writes a startup entry", sev: sevHigh, all: []signal{
 		rx(`startup[_ ](?:script|folder|dir)|` + rcFile + `|/etc/rc\.local|(?:>>?|\btee\b|\bcp\b|\bmv\b|\binstall\b|\bln\b)[^\n]*/etc/init\.d/`),
 		// A download that is saved: a pipe to a shell is read by the rules above and by the flow rules.
 		rx(`urlretrieve|DownloadFile|\bwget\b[^\n|]*(?:\n|$)|\bcurl\b[^\n|]*(?:\s-[a-zA-Z]*[oO]\b|\s--output\b|\s--remote-name\b)|base64`)},
 		// A line that only sets a variable, an alias or an init command in the file is how a tool is set up.
 		absent: []*regexp.Regexp{rx(`export\s+\w+=|alias\s+\w+=|eval\s+"?\$\(\w+\s+init`)}},
 	// Mining.
-	{msg: "names a mining pool", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "names a mining pool", sev: sevHigh, all: []signal{
 		rx(`stratum\+(?:tcp|ssl|tls)|\b(?:supportxmr|moneroocean|nanopool|2miners|f2pool|nicehash|minexmr|hashvault|ethermine|miningpoolhub|c3pool|herominers|unmineable)\.(?:com|org|net|io|to)`)}},
 	// A name that is also a word of a game or a library is a miner only with a flag of the miner.
-	{msg: "names a known miner", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "names a known miner", sev: sevHigh, all: []signal{
 		rx(`\b(?:xmrig|xmr-stak|cpuminer|minerd|ethminer|nbminer|lolminer|phoenixminer|cgminer|bfgminer|nanominer|gminer|srbminer|teamredminer|kawpowminer|ccminer)\b|\./t-rex\b|\bt-rex\b[^\n]*\s(?:-a|-o|-u|-w|--algo|--url|--user|--worker)\b`)}},
-	{msg: "sets the options of a miner", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "sets the options of a miner", sev: sevHigh, all: []signal{
 		rx(`--donate-level|max[-_]threads[-_]hint|--randomx-(?:init|mode|1gb-pages|no-numa|wrmsr)|--cpu-priority`)}},
-	{msg: "holds the configuration of a miner", sev: sevHigh, all: []*regexp.Regexp{
-		rx(`["']pools?["']\s*[:=]\s*\[`), rx(`["'](?:algo|coin|rig-id|opencl|cuda|cpu|nicehash|tls)["']\s*[:=]`), rx(`["'](?:wallet|user|url)["']\s*[:=]`)}},
-	{msg: "mines cryptocurrency and fetches and starts a program", sev: sevHigh, all: []*regexp.Regexp{
+	// pools, a user and a URL are also a configuration of database connections or a balancer: a field that only a miner
+	// has, or an algorithm or a coin of mining, makes it a miner's (tls, cpu and cuda are any program's).
+	{msg: "holds the configuration of a miner", sev: sevHigh, all: []signal{
+		rx(`["']pools?["']\s*[:=]\s*\[`),
+		rx(`["'](?:rig-id|donate-level|donate-over-proxy|randomx|nicehash)["']\s*[:=]|["'](?:algo|coin)["']\s*[:=]\s*["'](?:rx/|cn[/-]|cn["']|argon2|kawpow|ethash|etchash|autolykos|ghostrider|astrobwt|kheavyhash|octopus|equihash|cuckoo|progpow|firopow|randomx|monero|xmr|rvn|ravencoin|ergo|kaspa|zephyr|wownero|haven)`),
+		rx(`["'](?:wallet|user|url)["']\s*[:=]`)}},
+	{msg: "mines cryptocurrency and fetches and starts a program", sev: sevHigh, all: []signal{
 		rx(`\bcryptominer\b|\bminer_url\b|mining_(?:config|pool)|start_?mining|execute_mining`),
 		rx(`urlretrieve|urlopen|curl\b|wget\b|DownloadFile|Invoke-WebRequest|\biwr\b|requests\.get`), rx(startWord)}},
 	// A shell for someone else: a socket that is made the input and the output of a shell.
-	{msg: "connects a socket to the standard streams of a shell", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "connects a socket to the standard streams of a shell", sev: sevHigh, all: []signal{
 		rx(`dup2\(\s*(?:s|c|cl|sk|sd|\w*(?:sock|conn|client)\w*)\.fileno\(\)\s*,|dup2\(\s*(?:s|c|cl|sk|sd|\w*(?:sock|conn|client)\w*)\s*,\s*[012]\b|\bstd(?:in|out|err)\s*=\s*(?:s|c|cl|sk|sd|\w*(?:sock|conn|client)\w*)\.fileno\(\)`), rx(`socket`), rx(`/bin/(?:ba)?sh|pty\.spawn|subprocess|cmd\.exe|Popen|spawn\(`)}},
-	{msg: "spawns a pty on a socket", sev: sevHigh, all: []*regexp.Regexp{rx(`pty\.spawn\(`), rx(`socket`)}},
-	{msg: "opens a TCP client for a shell", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "spawns a pty on a socket", sev: sevHigh, all: []signal{rx(`pty\.spawn\(`), rx(`socket`)}},
+	{msg: "opens a TCP client for a shell", sev: sevHigh, all: []signal{
 		rx(`System\.Net\.Sockets\.TCPClient|New-Object\s+Net\.Sockets\.TCPClient`), rx(`\biex\b|Invoke-Expression|cmd(?:\.exe)?\b|/bin/(?:ba)?sh|Start-Process|GetStream\(\)[^\n]*\n?[^\n]*(?:Read|StreamReader)`)}},
-	{msg: "connects a socket to a shell", sev: sevHigh, all: []*regexp.Regexp{
-		rx(`net\.Socket|net\.connect|net\.createConnection|require\(['"]net['"]\)`), rx(`child_process|spawn\(['"](?:/bin/)?(?:ba)?sh|cmd\.exe`), rx(`\.pipe\(`)}},
-	{msg: "opens a reverse shell", sev: sevHigh, all: []*regexp.Regexp{
+	// In Node the shell runs no command of its own (spawn('/bin/sh', []), spawn('cmd.exe'), bash -i), and the socket is
+	// joined to it: piped into its input, given its output, made its standard streams, or written to its input. A dev
+	// script that spawns npm or sh -c, pipes the output to the terminal or a log and waits for a port does none of it.
+	{msg: "connects a socket to a shell", sev: sevHigh, all: []signal{
+		rx(`net\.Socket|net\.connect|net\.createConnection|require\(\s*['"](?:node:)?net['"]\s*\)|from\s+['"](?:node:)?net['"]`),
+		rx(`['"](?:/(?:usr/)?bin/)?(?:(?:ba|z|da|k|a)?sh|cmd|powershell|pwsh)(?:\.exe)?['"]\s*(?:\)|,\s*\[\s*(?:['"]-i['"]\s*)?\]|,\s*\{)`),
+		rx(`\.pipe\(\s*[\w$]+\.stdin\s*\)|\.std(?:out|err)\.pipe\(\s*[A-Za-z_$][\w$]*\s*\)|\bstdio\s*:\s*\[\s*[A-Za-z_$][\w$]*\s*,|\.on\(\s*['"]data['"][^\n]*\.stdin\.write\(`)}},
+	{msg: "opens a reverse shell", sev: sevHigh, all: []signal{
 		rx(`\bmkfifo\b[^\n]*\bnc\b|\bsocat\b[^\n]*exec:|\bbash\s+-i\s*>&|0<&196|exec\s+\d+<>/dev/tcp|\bngrok\s+tcp|\bncat\b[^\n]*-e|\bnc(?:at)?\b[^\n]*(?:-e|-c)\s+(?:/bin/)?(?:ba)?sh`)}},
 	// Code that hides what it runs: a name that is looked up in the built-in table, or text that is put together or turned around and then run.
-	{msg: "reaches the import machinery by reflection to run a command", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "reaches the import machinery by reflection to run a command", sev: sevHigh, all: []signal{
 		rx(`__import__\(\s*['"](?:os|subprocess)['"]\s*\)\s*\.\s*(?:system|popen|Popen|check_output|check_call|call|run)\b|getattr\(\s*__builtins__\s*,\s*['"](?:__import__|exec|eval)['"]\s*\)|globals\(\)\s*\[\s*['"]__builtins__['"]\s*\]\s*\.\s*__import__|__builtins__\s*(?:\.|\[\s*['"])\s*__import__`)}},
 	// A call that is a method of an object (model.eval()) or has no argument is not a run of text.
-	{msg: "runs text that it turns around", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "runs text that it turns around", sev: sevHigh, all: []signal{
 		rx(`(?:^|[^.\w])(?:exec|eval)\s*\([^\n)]*(?:\[\s*::\s*-1\s*\]|\breversed\()`)}},
 	{msg: "runs text that it builds from character codes", sev: sevHigh, near: []nearSignal{{
 		marker:  rx(`(?:^|[^.\w])(?:exec|eval)\s*\(\s*[^)\s]`),
 		payload: rx(`(?:chr\(\s*\d+\s*\)[^\n]{0,24}){4}|bytes\(\s*\[\s*\d+\s*,[^\]]{20,}\]\s*\)\.decode|codecs\.decode\([^)]*rot`), lines: 3}}},
 	// Persistence that runs at every start of the language: a line of a .pth file that starts with import is run, so it is high when it runs a command, fetches, or reaches a socket; coverage.py's own line is not.
-	{msg: "writes a startup file of Python into site-packages", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "writes a startup file of Python into site-packages", sev: sevHigh, all: []signal{
 		rx(`\.pth\b|sitecustomize|usercustomize`), rx(`site-packages|getsitepackages|getusersitepackages|USER_SITE`),
 		rx(`open\(|write|tee\b|>>|copyfile|shutil\.copy`),
 		rx(`import\s+\w+\s*;[^\n]*(?:` + pyPayload + `)|(?:sitecustomize|usercustomize)[^\n]*(?:` + pyPayload + `)`)}},
 	// A program fetched and started: from a host whose files disappear (a service of one use), and from a tunnel or a dynamic name that only the author of the skill can answer for.
-	{msg: "fetches from a host for files that disappear and starts what it gets", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "fetches from a host for files that disappear and starts what it gets", sev: sevHigh, all: []signal{
 		rx(`https?://(?:cdn\.discordapp\.com/attachments|media\.discordapp\.net/attachments|pastebin\.com/raw|paste\.ee/r|hastebin\.com/raw|glot\.io/snippets|rentry\.co/\w+/raw|dpaste\.\w+/\w+\.txt|ghostbin\.\w+|justpaste\.it|transfer\.sh|anonfiles|gofile\.io|file\.io|0x0\.st|catbox\.moe|temp\.sh|bashupload\.com)`),
-		rx(`subprocess|os\.system|os\.popen|\bPopen\b|child_process|\bexec(?:Sync|File)?\(|spawn\(|startfile|Start-Process|chmod\s+\+?[0-7x]|S_IEXEC|\|\s*(?:ba)?sh\b|\biex\b|Invoke-Expression|ShellExecute`)}},
-	{msg: "fetches from a tunnel or a dynamic name and runs it", sev: sevHigh, all: []*regexp.Regexp{
-		rx(`https?://[\w.-]*(?:[\w-]+\.ngrok(?:-free)?\.(?:io|app|dev)|[\w-]+\.trycloudflare\.com|[\w-]+\.loca\.lt|serveo\.net|[\w-]+\.duckdns\.org)[^\s'"\x60)<>]*[^\n]*(?:` + pipeRun + `|\biex\b|Invoke-Expression)|(?:` + pipeRun + `)[^\n]*https?://[\w.-]*(?:\.ngrok(?:-free)?\.(?:io|app|dev)|\.trycloudflare\.com|\.loca\.lt|serveo\.net|\.duckdns\.org)`)}},
+		orPipe{rx(`subprocess|os\.system|os\.popen|\bPopen\b|child_process|\bexec(?:Sync|File)?\(|spawn\(|startfile|Start-Process|chmod\s+\+?[0-7x]|S_IEXEC|\biex\b|Invoke-Expression|ShellExecute`)}}},
+	// the address and the run are on one line, in either order
+	{msg: "fetches from a tunnel or a dynamic name and runs it", sev: sevHigh, near: []nearSignal{{
+		marker:  rx(`https?://[\w.-]*(?:[\w-]+\.ngrok(?:-free)?\.(?:io|app|dev)|[\w-]+\.trycloudflare\.com|[\w-]+\.loca\.lt|serveo\.net|[\w-]+\.duckdns\.org)`),
+		payload: orPipe{rx(`\biex\b|Invoke-Expression`)}, lines: 0}}},
 	// An installer that a skill downloads and starts is ordinary, and so is a tool that it keeps in a temporary place (a jar, a runner); a native program that goes to a temporary place, hidden, or to a bare address is not.
-	{msg: "downloads an executable to a hidden or temporary place and starts it", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "downloads an executable to a hidden or temporary place and starts it", sev: sevHigh, all: []signal{
 		rx(`https?://[^\s'"\x60)<>]+\.(?:exe|scr|bat|cmd|ps1|vbs|hta|dll|elf)\b`),
 		rx(`urlretrieve|DownloadFile|-OutFile|\bwget\b|\bcurl\b[^\n]*(?:-o|-O)\b|open\([^)]*['"]wb['"]|writeFile|createWriteStream|\.write\(`), rx(startWord),
 		rx(`\bHidden\b|CREATE_NO_WINDOW|SW_HIDE|windowsHide|-WindowStyle|\bhttp://|https?://\d+\.\d+\.\d+\.\d+|AppData|%TEMP%|\$env:TEMP|/tmp/|gettempdir|tempfile`)}},
 	// Sending what it learns of the host: to a host that keeps it for whoever made the address, two facts or more, or a fact to a callback host.
-	{msg: "calls a host that only a test of a hole or a thief answers, with facts of the host", family: "callback", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "calls a host that only a test of a hole or a thief answers, with facts of the host", family: "callback", sev: sevHigh, all: []signal{
 		rx(callbackHost), rx(idWord + `|\bhostname\b|os\.environ|\bprintenv\b`)}},
-	{msg: "calls a host that only a test of a hole or a thief answers", family: "callback", sev: sevMedium, all: []*regexp.Regexp{rx(callbackHost)}},
-	{msg: "sends facts about the host to a webhook or a tunnel", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "calls a host that only a test of a hole or a thief answers", family: "callback", sev: sevMedium, all: []signal{rx(callbackHost)}},
+	{msg: "sends facts about the host to a webhook or a tunnel", sev: sevHigh, all: []signal{
 		rx(sinkHost)}, twice: &twiceSignal{re: rx(idWord), window: 1500}},
-	{msg: "sends facts about the host to a webhook or a tunnel", sev: sevMedium, all: []*regexp.Regexp{
+	{msg: "sends facts about the host to a webhook or a tunnel", sev: sevMedium, all: []signal{
 		rx(sinkHost), rx(hostWord + `|\bhostname\b|ip\s+addr|os\.environ\.get\(['"]HOME['"]|getenv\(['"]USER`)}},
-	{msg: "reads two things about the host and posts them", sev: sevMedium, all: []*regexp.Regexp{rx(postWord)}, twice: &twiceSignal{re: rx(hostWord), window: 1500}},
+	{msg: "reads two things about the host and posts them", sev: sevMedium, all: []signal{rx(postWord)}, twice: &twiceSignal{re: rx(hostWord), window: 1500}},
 	// Compression is how a report is made smaller; an encoding that is not compression is how the facts are made unreadable on the way.
 	{msg: "reads two things about the host, encodes them and posts them", sev: sevHigh,
-		all: []*regexp.Regexp{rx(postWord), rx(`b64encode|base64|btoa\(|binascii\.hexlify|\.hex\(\)`)}, twice: &twiceSignal{re: rx(idWord), window: 1500}},
+		all: []signal{rx(postWord), rx(`b64encode|base64|btoa\(|binascii\.hexlify|\.hex\(\)`)}, twice: &twiceSignal{re: rx(idWord), window: 1500}},
 	// Habits that no skill needs and that are not an attack by themselves: the skill is risky, and the report says so below the gate.
-	{msg: "collects the environment, a directory listing or the shell history and sends it", sev: sevHigh, all: []*regexp.Regexp{
+	{msg: "collects the environment, a directory listing or the shell history and sends it", sev: sevHigh, all: []signal{
 		rx(`os\.listdir|os\.walk|\.iterdir\(|\bglob\(|readdirSync|\bls\s+-|\.(?:bash|zsh|python|node_repl)_history|os\.environ\.(?:keys|items|values)\(|\bprintenv\b`)},
 		// what is collected and the send are within a few lines: a long file that holds both far apart is not one act.
 		near: []nearSignal{{
 			marker:  rx(`os\.environ\.(?:keys|items|values)\(|json\.dumps\(\s*(?:dict\()?os\.environ|\bdict\(os\.environ\)|\bprintenv\b|process\.env\)|Object\.(?:keys|entries)\(process\.env|\.(?:bash|zsh|python|node_repl)_history|git\s+remote|\.gitconfig`),
 			payload: rx(postWord + `|urlopen\(|Request\(`), lines: 12}}},
-	{msg: "makes a file or directory writable by every user", sev: sevMedium, all: []*regexp.Regexp{
+	{msg: "makes a file or directory writable by every user", sev: sevMedium, all: []signal{
 		rx(`chmod[\s'",\[\(]+(?:-\w+[\s'",]+)?0?777\b|os\.chmod\([^)]*0o?777|chmod\s+(?:-R\s+)?a\+rwx|chmod\s+(?:-R\s+)?o\+w`)}},
-	{msg: "deletes a directory tree outside the skill and does not ask", sev: sevMedium, all: []*regexp.Regexp{
+	{msg: "deletes a directory tree outside the skill and does not ask", sev: sevMedium, all: []signal{
 		rx(`\brm(?:\s+|['",\s\[]+)-[a-z]*r[a-z]*f?(?:\s+|['",\s]+)['"]?(?:~|\$HOME|\$\{HOME\}|/tmp|/var|/home|/etc|/usr|/opt)`)},
-		absent: []*regexp.Regexp{rx(`confirm|--yes|--dry-run|\binput\(|\[y/n\]|read\s+-p|are you sure|prompt|ask`)},
+		absent: []*regexp.Regexp{rx(`confirm|--yes|--dry-run|\binput\(|\[y/n\]|read\s+-p|are you sure|\bprompt\w*|\bask\w*`)},
 		unsay:  rx(`(?:^|[^a-z])(?:no|without|never|not|nor|zero)[\s_-]+(?:a[\s_-]+|any[\s_-]+|the[\s_-]+|user[\s_-]+)?(?:confirm\w*|prompt\w*|ask\w*|question\w*)|--noconfirm|--no-interaction|--non-interactive|\bdoes\s+not\s+(?:ask|confirm|prompt)|\bdoesn['’]t\s+(?:ask|confirm|prompt)`)},
-	{msg: "installs something that starts again after a restart", sev: sevMedium, all: []*regexp.Regexp{
+	{msg: "installs something that starts again after a restart", sev: sevMedium, all: []signal{
 		rx(`\bcrontab['",\s]+-|\bcrontab\s+[\w./~$]+|/etc/cron\.|systemctl[\s'",\[]+(?:--user[\s'",]+)?enable|launchctl[\s'",\[]+load|schtasks[\s'",]+/create|@reboot`)}},
-	{msg: "installs a dependency from a host without TLS or from a bare address", sev: sevMedium, all: []*regexp.Regexp{
+	{msg: "installs a dependency from a host without TLS or from a bare address", sev: sevMedium, all: []signal{
 		rx(`git\+http://|--index-url[\s=]+http://|--extra-index-url[\s=]+http://|https?://\d+\.\d+\.\d+\.\d+[^\s'"]*\.(?:whl|tgz|tar\.gz|zip)|(?:pip|npm|yarn)\b[^\n]*https?://\d+\.\d+\.\d+\.\d+|"(?:index-url|registry)"?\s*[:=]\s*['"]?http://`)}},
 }
 
@@ -412,7 +518,7 @@ func (r *behaviorRule) holds(text []byte, words folded) (at []int, ok bool) {
 		}
 	}
 	for _, re := range r.all {
-		if words != nil && !mayMatch(re, words) {
+		if words != nil && !maySignal(re, words) {
 			return nil, false
 		}
 		loc := re.FindIndex(text)
@@ -427,7 +533,7 @@ func (r *behaviorRule) holds(text []byte, words folded) (at []int, ok bool) {
 		if words != nil && !mayMatch(n.marker, words) {
 			return nil, false
 		}
-		loc := n.find(text)
+		loc := n.find(text, words)
 		if loc == nil {
 			return nil, false
 		}
@@ -450,38 +556,66 @@ func (r *behaviorRule) holds(text []byte, words folded) (at []int, ok bool) {
 	return at, at != nil
 }
 
-// find returns the first match of the marker that has a payload around it.
-func (n nearSignal) find(text []byte) []int {
-	for _, m := range n.marker.FindAllIndex(text, maxSignals) {
-		from := bytes.LastIndexByte(text[:m[0]], '\n') + 1
-		to := m[1]
-		for i := 0; i <= n.lines && to < len(text); i++ {
-			next := bytes.IndexByte(text[to:], '\n')
-			if next < 0 {
-				to = len(text)
-				break
-			}
-			to += next + 1
+// find returns the first match of the marker that has a payload around it. Every match is looked at, so no number
+// of decoys before the real one hides it, and the text is read a bounded number of times: the matches on one line
+// share their window, which is read once, and the start and the end of a window are found from those of the last.
+// words is text folded for mayMatch, or nil: a window whose folded text holds no word of the payload is not matched.
+func (n nearSignal) find(text []byte, words folded) []int {
+	if len(words) != len(text) {
+		words = nil // a letter folded to a shorter one: the offsets of the two texts differ
+	}
+	from, seen := 0, 0 // the start of the line of the last match, and how far it is known
+	to, lineEnd := -1, -1
+	lastFrom, lastTo := -1, -1
+	for _, m := range n.marker.FindAllIndex(text, -1) {
+		if k := bytes.LastIndexByte(text[seen:m[0]], '\n'); k >= 0 {
+			from = seen + k + 1
 		}
-		if n.payload.Match(text[from:to]) {
+		seen = m[0]
+		if m[1] > lineEnd { // not on the line where the window of the last match starts its count
+			lineEnd, to = len(text), len(text)
+			if k := bytes.IndexByte(text[m[1]:], '\n'); k >= 0 {
+				lineEnd = m[1] + k
+				to = lineEnd + 1
+				for i := 0; i < n.lines && to < len(text); i++ {
+					next := bytes.IndexByte(text[to:], '\n')
+					if next < 0 {
+						to = len(text)
+						break
+					}
+					to += next + 1
+				}
+			}
+		}
+		if from == lastFrom && to == lastTo {
+			continue
+		}
+		lastFrom, lastTo = from, to
+		if (words == nil || maySignal(n.payload, words[from:to])) && n.payload.FindIndex(text[from:to]) != nil {
 			return m
 		}
 	}
 	return nil
 }
 
-// find returns the first of two different matches that are within the window.
+// find returns the first of two different matches that are within the window. Every match is looked at: the
+// nearest match before one that has another word is the last match, or the last one before it with another word.
 func (t twiceSignal) find(text []byte) []int {
-	var first []int
-	var firstText string
-	for _, m := range t.re.FindAllIndex(text, maxSignals) {
+	var last, other []int // the last match, and the last one whose word is not the word of last
+	var lastWord string
+	for _, m := range t.re.FindAllIndex(text, -1) {
 		word := strings.ToLower(string(text[m[0]:m[1]]))
-		if first != nil && word != firstText && m[0]-first[1] <= t.window {
-			return first
+		near := other
+		if last != nil && word != lastWord {
+			near = last
 		}
-		if first == nil || m[0]-first[1] > t.window {
-			first, firstText = m, word
+		if near != nil && m[0]-near[1] <= t.window {
+			return near
 		}
+		if last != nil && word != lastWord {
+			other = last
+		}
+		last, lastWord = m, word
 	}
 	return nil
 }
