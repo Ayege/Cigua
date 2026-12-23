@@ -1,4 +1,4 @@
-{{define "lead"}}<p class="lead">Every page reads one or more of these sources. Each is optional: a page whose source is missing says so and shows how to connect it. Keys and credentials are never shown.</p>{{end}}
+{{define "lead"}}<p class="lead">Which data sources is the console connected to, and how do you connect the rest? Every page reads one or more of them. Each is optional: a page whose source is missing says so and shows how to connect it. Keys and credentials are never shown.</p>{{end}}
 {{define "content"}}{{$v := .Body}}
 <p class="muted small">{{$v.Configured}} of {{len $v.Sources}} sources connected.</p>
 <div class="cards sources">
@@ -15,5 +15,5 @@
 </article>
 {{end}}
 </div>
-<p class="muted small">Snapshot sources (policies, inventory, scorecards, Prometheus) are cached for 15 seconds. The Scan API, the store, compliance reports and the audit log are read on every page load. See <code>docs/console.md</code> for every flag.</p>
+<p class="muted small">Policies, inventory, scorecards and Prometheus are read at most every 15 seconds. The Scan API, the findings store, compliance reports and the audit log are read on every page load. <code>docs/console.md</code> lists every flag.</p>
 {{end}}

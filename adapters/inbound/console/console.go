@@ -221,6 +221,7 @@ func New(s *Server) (*Server, error) {
 		"eventLabel":   eventLabel,
 		"controlLabel": controlLabel,
 		"classLabel":   classLabel,
+		"optionLabel":  optionLabel,
 		"on":           func(active, name string) bool { return active == name || navParent[active] == name },
 	}
 	s.pages = map[string]*template.Template{}

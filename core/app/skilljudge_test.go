@@ -570,9 +570,6 @@ func TestJudgeSkillMDWithASecretFindingIsNotSentAndNotRated(t *testing.T) {
 	}
 }
 
-// A secret finding located at a folder holds back every file under it, and
-// one located at the skill's own folder holds back the skill. A name that is
-// a prefix of another's, a link or a different skill is not caught by it.
 // A secret finding is told to the judge by its detection, its severity and
 // the file that the listing names, with a fixed message: a scanner that puts
 // the match in its message, or in a location under a folder that is listed
@@ -610,6 +607,9 @@ func TestJudgeSecretFindingIsToldWithoutTheScannersText(t *testing.T) {
 	}
 }
 
+// A secret finding located at a folder holds back every file under it, and
+// one located at the skill's own folder holds back the skill. A name that is
+// a prefix of another's, a link or a different skill is not caught by it.
 func TestJudgeSecretFindingAtAFolderHoldsBackTheFilesUnderIt(t *testing.T) {
 	files := []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "conf/a.json", Size: 10}, {Path: "conf/sub/b.json", Size: 10}, {Path: "conf2/c.json", Size: 10}, {Path: "conf.json", Size: 10}}
 	src := &fakes.SkillSource{List: []domain.SkillRef{skill("a", files...)}, Files: texts("a", "SKILL.md", "conf/a.json", "conf/sub/b.json", "conf2/c.json", "conf.json")}

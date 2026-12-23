@@ -1,0 +1,100 @@
+{
+  "$comment": "The numbers behind the README charts. Each value carries the text it was copied from in its report (quote); hack/benchcharts fails when a quote is not in the report or its percentage differs from n/of. Only results scored once, on files Cigua was not tuned on, go here.",
+  "charts": [
+    {
+      "name": "malskillbench-b669",
+      "title": "Skill scanning: one fix, scored once on MalSkillBench's held-out half",
+      "subtitle": [
+        "Cigua before and after the fix of B669, frozen and scored one time on 3,682 skills nobody had read."
+      ],
+      "source": "bench/reports/2026-12-22-malskillbench-b669.md",
+      "series": ["Before the fix", "Fixed, frozen"],
+      "refKey": "Cisco skill-scanner 2.3.3 and agent-audit 0.20.0 on the same skills, at their best setting for each row",
+      "axis": {"max": 70, "step": 10},
+      "groups": [
+        {
+          "title": "Generated malicious skills caught, of 1,620",
+          "better": "higher",
+          "before": {"n": 280, "of": 1620, "quote": "280 (17.3%, 15.5 to 19.2)"},
+          "after": {"n": 467, "of": 1620, "quote": "**467** (28.8%, 26.7 to 31.1)"},
+          "refs": [
+            {"name": "Cisco", "n": 807, "of": 1620, "quote": "807 (49.8%, 47.4 to 52.2)"},
+            {"name": "agent-audit", "n": 899, "of": 1620, "quote": "899 (55.5%, 53.1 to 57.9)"}
+          ]
+        },
+        {
+          "title": "Malicious skills from the wild caught, of 110",
+          "better": "higher",
+          "before": {"n": 53, "of": 110, "quote": "53 (48.2%, 39.1 to 57.4)"},
+          "after": {"n": 55, "of": 110, "quote": "**55** (50.0%, 40.8 to 59.2)"},
+          "refs": [
+            {"name": "agent-audit", "n": 61, "of": 110, "quote": "61 (55.5%, 46.1 to 64.4)"},
+            {"name": "Cisco", "n": 69, "of": 110, "quote": "69 (62.7%, 53.4 to 71.2)"}
+          ]
+        },
+        {
+          "title": "Safe skills flagged, of 1,952",
+          "better": "lower",
+          "before": {"n": 124, "of": 1952, "quote": "124 (6.4%, 5.4 to 7.5)"},
+          "after": {"n": 127, "of": 1952, "quote": "**127** (6.5%, 5.5 to 7.7)"},
+          "refs": [
+            {"name": "Cisco", "n": 176, "of": 1952, "quote": "176 (9.0%, 7.8 to 10.4)"},
+            {"name": "agent-audit", "n": 295, "of": 1952, "quote": "295 (15.1%, 13.6 to 16.8)"}
+          ]
+        }
+      ],
+      "notes": [
+        "Generated attacks: 187 more caught and none lost (exact McNemar p < 0.0001). Wild attacks and safe skills:",
+        "no change beyond chance (p = 0.50 and p = 0.25). Cigua still catches the fewest attacks of the three."
+      ]
+    },
+    {
+      "name": "model-files-round-4",
+      "title": "Model-file scanning: the round-4 fixes, on the same 927 files",
+      "subtitle": [
+        "The scanner of round 3 and the fixed one, frozen, on new files drawn on purpose from the kinds that failed",
+        "before. The mix is not that of the Hub, so this is not a false-alarm rate (rounds 2 and 3 measured 1.2%)."
+      ],
+      "source": "bench/reports/2026-12-22-fresh-model-files-round-4.md",
+      "series": ["Round-3 scanner", "Fixed, frozen"],
+      "axis": {"max": 100, "step": 20},
+      "groups": [
+        {
+          "title": "All files flagged, of 927",
+          "better": "lower",
+          "before": {"n": 54, "of": 927, "quote": "54 (5.8%, 4.5 to 7.5)"},
+          "after": {"n": 37, "of": 927, "quote": "**37** (4.0%, 2.9 to 5.5)"}
+        },
+        {
+          "title": "TorchScript archives flagged, of 20",
+          "better": "lower",
+          "before": {"n": 20, "of": 20, "quote": "| `torchscript` | 20 (quota 40) | **16** (80.0%, 58.4 to 91.9) | 20 |"},
+          "after": {"n": 16, "of": 20, "quote": "| `torchscript` | 20 (quota 40) | **16** (80.0%, 58.4 to 91.9) | 20 |"}
+        },
+        {
+          "title": "Templates that look up a table by a computed key, of 35",
+          "better": "lower",
+          "before": {"n": 10, "of": 35, "quote": "| `lookup` | 35 (quota 80) | 3 (8.6%, 3.0 to 22.4) | 10 |"},
+          "after": {"n": 3, "of": 35, "quote": "| `lookup` | 35 (quota 80) | 3 (8.6%, 3.0 to 22.4) | 10 |"}
+        },
+        {
+          "title": "joblib files flagged, of 94",
+          "better": "lower",
+          "before": {"n": 14, "of": 94, "quote": "| `joblib` | 94 (quota 100) | 9 (9.6%, 5.1 to 17.2) | 14 |"},
+          "after": {"n": 9, "of": 94, "quote": "| `joblib` | 94 (quota 100) | 9 (9.6%, 5.1 to 17.2) | 14 |"}
+        },
+        {
+          "title": "Keras files flagged, of 93",
+          "better": "lower",
+          "before": {"n": 7, "of": 93, "quote": "| `keras` | 93 (quota 100) | 6 (6.5%, 3.0 to 13.4) | 7 |"},
+          "after": {"n": 6, "of": 93, "quote": "| `keras` | 93 (quota 100) | 6 (6.5%, 3.0 to 13.4) | 7 |"}
+        }
+      ],
+      "notes": [
+        "17 alarms cleared and none added (exact McNemar p = 0.00002). 6 of the files are attacks (4 joblib, 2 Keras); both",
+        "scanners flag them. The TorchScript cause that was fixed went from 20 to 0; 16 archives fail for a new cause.",
+        "picklescan flags 1 of the 927 files and modelscan 3."
+      ]
+    }
+  ]
+}

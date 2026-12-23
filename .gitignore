@@ -28,7 +28,6 @@ console/**/node_modules/
 
 # Feedback cases hold masked prompt reproductions (ADR-0035): never commit them.
 .cigua/feedback.jsonl
-Cigua learning path.md
 
 # Parameters of live tests hold cloud credentials (docs/live-testing-and-training.md):
 # keep them outside the repository; these rules are the second guard.

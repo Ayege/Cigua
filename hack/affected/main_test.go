@@ -100,6 +100,8 @@ func TestBuildRules(t *testing.T) {
 		{"deploy/helm/cigua/Chart.yaml", "make maturity-gate"},
 		{"sdk/python/src/cigua_sdk/x.py", "uv run pytest -q tests"},
 		{"plugins/pickle-scanner/scanner.py", "python3 -m unittest plugins/pickle-scanner/test_scanner.py"},
+		{"bench/reports/2026-12-22-malskillbench-b669.md", "go run ./hack/benchcharts -check"},
+		{"docs/assets/charts/malskillbench-b669.svg", "go run ./hack/benchcharts -check"},
 		{"catalog/detections.yaml", "make docs-test"},
 		{"docs/guides/01-getting-started.md", "make docs-test"},
 		{"hack/docs/guides/lib.sh", "make docs-test"},

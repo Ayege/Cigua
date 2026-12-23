@@ -271,10 +271,8 @@ func buildCoverage(cat *domain.Catalog, snap Snapshot, pins *domain.Profile) Cov
 			switch {
 			case r.Control != "":
 				row.Detector = r.Control
-			case r.Detector != "" && r.Version != "":
-				row.Detector = r.Detector + "@" + r.Version
 			default:
-				row.Detector = r.Detector
+				row.Detector = versioned(r.Detector, r.Version)
 			}
 			if row.Status == StatusDeterministic {
 				row.Suite = ""
@@ -397,7 +395,7 @@ func BuildDetectorDetail(cat *domain.Catalog, controls []domain.Control, snap Sn
 	}
 	for _, sc := range snap.Scorecards {
 		if s, ok := sc.Score(e.ID); ok {
-			row := ScoreRow{Detector: sc.Detector + "@" + sc.Version, Suite: sc.Suite, Score: s,
+			row := ScoreRow{Detector: versioned(sc.Detector, sc.Version), Suite: sc.Suite, Score: s,
 				NoPositives: s.TP+s.FN == 0, Internal: qualityTargets.Internal[sc.Suite]}
 			row.Meets = !row.NoPositives && t.Met(s)
 			if !row.NoPositives {
@@ -859,4 +857,13 @@ func ago(d time.Duration) string {
 		return fmt.Sprintf("%dh ago", int(d.Hours()))
 	}
 	return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+}
+
+// versioned is a detector with its version, "name@version", or the name
+// alone when the version is unknown.
+func versioned(name, version string) string {
+	if name == "" || version == "" {
+		return name
+	}
+	return name + "@" + version
 }

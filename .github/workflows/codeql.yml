@@ -1,0 +1,57 @@
+# CodeQL static analysis of the Go and Python code. OpenSSF Scorecard's SAST
+# check looks for github/codeql-action/analyze in a workflow (and for code
+# scanning results on merged pull requests); golangci-lint's gosec runs in CI
+# and in `make lint`, but Scorecard does not recognise it as SAST.
+#
+# Two limits. Like every workflow here it runs only once Actions can run on the
+# repository. And CodeQL on a private repository needs GitHub Advanced
+# Security: without it the analyze step fails, so the job is skipped there.
+# On a public repository it is free.
+name: codeql
+on:
+  push: {branches: [main]}
+  pull_request:
+  schedule: [{cron: "41 5 * * 2"}]
+permissions:
+  contents: read
+concurrency:
+  group: codeql-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+jobs:
+  analyze:
+    # Skipped on a private repository, where code scanning needs GitHub
+    # Advanced Security. Remove the condition once that is bought or the
+    # repository is public.
+    if: ${{ !github.event.repository.private }}
+    name: analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {language: go, build-mode: manual}
+          - {language: python, build-mode: none}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - if: matrix.language == 'go'
+        uses: ./.github/actions/go
+        with: {cache-name: codeql}
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+      - if: matrix.language == 'go'
+        name: Build (the main module and the Coraza plugin module)
+        run: |
+          go build ./...
+          (cd plugins/coraza-detector && go build ./...)
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}

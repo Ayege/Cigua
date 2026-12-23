@@ -1,4 +1,4 @@
-{{define "lead"}}<p class="lead">The detectors, scanners, target adapters and inventory sources Cigua runs. Each must be pinned by digest and pass the conformance kit (<code>cigua plugin verify</code>); not ready or unverified plugins come first.</p>{{end}}
+{{define "lead"}}<p class="lead">Which plugins does Cigua run, and can you trust each one? Detectors, scanners, target adapters and inventory sources must be pinned by digest and pass the conformance kit (<code>cigua plugin verify</code>). Plugins that are not ready or not verified come first.</p>{{end}}
 {{define "content"}}{{$v := .Body}}
 {{if not $v.Filters.Total}}{{template "setup" (list "No plugins listed" "CiguaPlugin resources (or plugin entries in --config DIR) declare the detectors and scanners the guard and scanners call. Built-in rules still run without them." "cigua plugin verify --endpoint HOST:PORT   # then apply its CiguaPlugin")}}
 {{else}}

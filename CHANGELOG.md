@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the skill judge joins main, its link claims narrowed, 2026-12-22)
+
+- The skill judge's README paragraph moved to [guide 02](docs/guides/02-scan-in-ci.md) ("An opt-in LLM judge for skills"); the README names the judge in the AI Supply Chain row and in its known gaps.
+- ADR-0077 §4, threat T297 and the guide no longer say that a secret finding through a link to a place not known holds back every skill in every form. Its regression audit found four forms in which the file is still sent (another reading of the location inside the skill with the link, `..` after the link, which the plugin runtime and the placing clean without following it, and a link in a skipped folder), each needing a plugin that names files through a linked folder; and that a detection outside the catalog keeps its message and a detection id is sent as written. They are in [known gaps](docs/known-gaps.md). The code is unchanged.
+- `docs/live-testing-and-training.md` says the judge is merged and never run.
+
 ### Added (an opt-in LLM judge for the skill check, 2026-12-22)
 
 - `cigua scan`, `ci` and `skill evaluate` take `--judge claude` with `--judge-budget-usd` (required): after the rules, a Claude model (`claude-haiku-5-5`, `--judge-model`) reads each skill folder's text files and the rules' findings and rates the skill `normal`, `suspicious` or `malicious`. The rating is one more finding: `CG-SC-012` (malicious, high) or `CG-SC-013` (suspicious, medium); `CG-SC-014` (low) says a skill was not judged or judged in part. It only raises: no finding of a rule is removed, lowered or waived, and a skill that the rules already flag critical is not sent. Off unless the flag is given (an environment variable alone sends nothing); the credential is `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, sent in one header and never printed, logged or stored. Secret-like files, files with a private key, binaries, links and skipped folders are named and never sent; a size limit (`--judge-max-input-tokens`) lists what does not fit and the skill counts as judged in part. A cap in dollars is reserved at the worst case before each request and settled with `usage`, in a lock-protected ledger file that several processes can share (`--judge-ledger`); `--judge-report` writes what happened to each skill. A refusal, a timeout, a cut or invalid reply and a budget stop leave the rules' verdict standing and are counted. ADR-0077, threat T297.
@@ -43,6 +49,163 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - The rubric tells the model that each run of bytes that were not valid text is shown as one `?`, so a `?` in a file is not read as the file's own character; the byte bound is unchanged, and the rubric's size is counted in the judge's overhead, so the estimate stays at least the run's reservation. The rubric's hash (`prompt_sha256`) changes. Test: `TestRubricSaysThatAQuestionMarkMayStandForUndecodableBytes`.
 
+### Fixed (README: the older threat-intel image is marked, 2026-12-22)
+
+- `README.md`: the threat-intel console image is the one image not
+  re-rendered from the current code, so its alt text and a line under the
+  console pages say it is an older capture. The cleanup had removed the note
+  that said so, which left "every image here is real output" implying it was
+  current.
+
+### Changed (README and docs cleaned, 2026-12-22)
+
+- `README.md` is shorter again (5,500 words, was 6,000). The conditions of the flow-control claim, the method notes under `Results` and the limit on unread model files are kept. Removed: the
+  contents list (the link row under the title covers it), the scan and
+  Action steps repeated in `Quick start`, the second copy of the scan image,
+  the note on how the console images are made, and the dated goals under
+  `What comes next`. The Helm notes in `Quick start` are three lines with a
+  link to the install guide. No section that another page links to was
+  renamed.
+- `docs/live-testing-and-training.md` and `docs/backlog.md` no longer
+  describe the maintainer's own machine, the state of the unpublished model
+  repository's remote, or what a past run cost.
+- `.gitignore` no longer names a private notes file.
+
+### Changed (console in plain words, re-recorded images, 2026-12-22)
+
+- **Console text** reads for a security engineer new to Cigua. No page behaviour, action, authorization, escaping or CSP changed.
+  - Every page lead is the question the page answers, most urgent first; ADR numbers, posture ids and resource kinds left the page text.
+  - One word for each thing on every page: **Rule-based** (still `deterministic` in links, downloads, the API and `cigua coverage`), **mute** (a suppression on the command line), **Activity** (the decision log), agent policy, route, admission policy. Link texts match the nav (Coverage, Access control). `docs/console.md` has the list.
+  - Kinds, categories, statuses and filter options read as words (`mcp_server` → MCP server, `prompt_injection` → Prompt injection, `gap` → Gap); detection and framework values in the filter menu are shown in upper case, with the detection's title.
+  - Every count names its unit: filter bars of Routes, Plugins, Agents, Red teaming, Access control and Supply chain; "1 entry", "1 checkpoint", "2 of 8 without a digest", "1 of 2" detections meeting target; no "(s)".
+  - Supply chain: **Malicious packages** and **Revoked skills** read **Not measured** when threat intel or the trust store is not connected, instead of a green 0.
+  - The detection page drops literal backticks and "best:", says "run by" or "enforced by", and shows no trailing `@` for a detector of unknown version. Benchmarks shows "–" when a scorecard has no latency.
+  - The risk messages of `app.ReviewAgentPolicy` and `app.ReviewProfile` (the console and `cigua coverage`) no longer cite ADR numbers.
+- **README images re-recorded** from the current binaries: `scan.png`, `guard.gif`/`guard.png`, `agents.gif`/`agents.png`, `redteam.png`, `posture.png`.
+  - The tapes wait for the output they show. `scan.tape` scans a copy of the sample repository outside git, so findings carry no `[path …]` suffix. `redteam.tape` runs one probe at a time: with four in parallel the CPU detector passed the 3 s timeout of the demo's fail-open chat route and three probes showed as breaches.
+  - `SCREENSHOTS=1 hack/docs/guides/07-console.sh` now also renders the console images of the README and `docs/console.md` (`docs/assets/console-*.png`, dark, and a light overview) from the guide's sample data, with findings and alerts from a store-mode worker that scans the sample repository. It takes the docs-test lock. The Threat intel image needs a synced cache (`CIGUA_INTEL_DIR`) and is skipped without one.
+- `README.md`: the alt text of every re-recorded image says what it now shows; the red-team paragraph says the
+  leetspeak gap was found once and closed, since `pi-leet-05` now reads resisted; the note under the console
+  images says every image but threat intel is rendered by the guide's script, and threat intel is an older
+  capture because rendering it needs a synced intel cache.
+
+### Added (ADR-0081: correlation, accepted)
+
+- [ADR-0081](docs/adr/0081-correlation.md) (accepted on 2026-12-22 with every default of its §9, checked against the design rules; Sigma holds only windows and grouping, Rego stays the one policy language) designs correlation for Phase 18 WP 18.5 and roadmap row B28. Nothing is built.
+  - **What can be joined.** A table of 22 sources (scan findings, attestations, admission, skill trust, inventory, posture, intel, decisions, flow provenance, sessions, alerts, playbooks, red team, the catalog, policy), each with its join keys and the file and line that sets them. Each key is rated strong or weak: who sets it, and how an attacker could forge it to merge or split incidents.
+  - **Thirteen missing keys**, among them:
+    - scan findings and inventoried skills carry no digest, so a pull-request finding cannot be tied to the agent that runs the skill;
+    - no agent-to-skill or agent-to-MCP-server edge, and no shared MCP server id;
+    - red-team findings name their target by a free name;
+    - no W3C trace context, and the policy bundle digest is not on decision events.
+  - **Kinds of correlation**, each with a worked example from Cigua's records:
+    - entity resolution by digest and identity;
+    - shift-left to runtime;
+    - chains over time in the Sigma correlation schema (`event_count`, `value_count`, `temporal`, `temporal_ordered`);
+    - toxic combinations over an entity graph;
+    - OCSF Incident Findings (class 2005, already in the pinned OCSF 1.8);
+    - an explained additive priority.
+  - **Engine.** A bounded entity graph in `core/app` (stdlib), with Rego deciding over the facts it computes, run in `cigua-store` and `cigua correlate`.
+    - OPA's `graph.reachable_paths` has no limits, and `graph.reachable` is exponential on graphs with shared nodes in the OPA Cigua links (issue #9702). `graph.reachable` waits for a release with the fix.
+    - Apache AGE, Neo4j, Memgraph, Dgraph, JanusGraph and the graph query languages are weighed against the maturity gate and not adopted.
+  - **Invariants.** Strong keys merge, weak keys only suggest. A correlation never lowers a severity and never suppresses. Keys derived from content are keyed hashes. No joins across tenants.
+  - **The rest.** A measurement protocol on the model-free AgentDojo replay and red-team campaigns, with a sealed held-out half. Peers and prior art. Five phases. Nineteen decisions, each with a recommended default.
+- `docs/threat-model.md`: proposed rows T306 to T311:
+  - forged keys that merge or split incidents;
+  - a flood that hides one event;
+  - a correlation that lowers a severity or hides an alert;
+  - re-identification through unkeyed digests;
+  - joins across tenants;
+  - graph and window cost.
+- `docs/expansion-plan.md` (WP 18.5), `docs/roadmap.md` (Phase 18 and row B28), `docs/feature-map.md` (AI detection and response) and the ADR index point at ADR-0081.
+
+### Fixed (B686, B689: a listed class that acts when a load makes it, found in the audit before round 5, 2026-12-22)
+
+- `hack/safelist/generate.py`: the list said "`__init__` never runs at load", which holds for BUILD and NEWOBJ and not for REDUCE, so six listed classes acted when a pickle made one: Keras's `_FileUtilsRecordWriter` (opens its path for writing, emptying the file), `DirectoryIterator` (lists any directory with a thread pool), `OrbaxCheckpoint`, scikit-learn's callback `Channel` (a socket listener and an accept thread), `ScoringMonitor` (its `__setstate__` alone makes a `Channel`) and `parallel_backend` (sets joblib's backend). The generator now reads the source of every listed class in each pinned release, as text and syntax trees (nothing imported or run; Cython `.pyx`, `.pyx.tp` and `.pxd` by their text): every method a load runs (`LOAD_METHODS`: `__new__`, `__init__`, `__cinit__`, `__post_init__`, `__setstate__`, `__setattr__`, `__getattr__`, `__setitem__`, `append`, `extend`, `__hash__`, `__eq__`, `__del__`, `__dealloc__` and the rest) that the class or a base of it in the package defines, with what it reaches in the package (its methods, the functions and classes it calls in any module, by the imports of the module and the method, the methods of an object a module makes at import). A class is left out when that reaches a name of `ACT_PREFIXES` (files, directories, threads, processes, sockets, URLs, libraries, imports and unpickling by name, signals, joblib's backend), a path method of `ACT_ATTRIBUTES` or a mark (`global`, a write to a module's attribute, to `sys.modules` or `os.environ`), and when it cannot be read: a base outside the package that is not inert, a Cython type with no `.pyx` in the wheel or the release's pinned sdist, code that reaches such a module or a name the source does not hold, a reach of more than 6,000 functions. `SAFE_CLASSES` is 771 names (SHA-256 `574f414d8ef530337f579552e1383344bd32c674d560d8081e5a390178f03b81`); the 12 functions are unchanged (`836f6b78...`). Left the list, 63 of the 834, none added: 54 Keras classes whose constructor reaches the screen (the metrics, whose `dtype` reaches `deserialize_keras_object`; `TensorBoard`, `BackupAndRestore`, `CallbackList`, `OrbaxCheckpoint`, `_FileUtilsRecordWriter`, `DirectoryIterator`), 2 that reach a socket listener (`Channel`, `ScoringMonitor`) 6 with a base outside the package (`parallel_backend` and `Parallel` of joblib, `RichProgressMonitor` of `threading.Thread`, two `LinearOperator`s, the pretty printer), and `ImageDataGenerator`, whose `preprocessing_function` is now one of `CODE_PARAMS`. Tests: `ActingClassTest` and `OldReleaseSourceTest` in `test_scanner.py` (a REDUCE of each of the six with a path is high, a BUILD of `ScoringMonitor` is high; raw opcodes), and `ScreenTest` in `hack/safelist/test_generate.py` (a made-up package tree: a constructor that opens a file, starts a thread or a pool, opens a socket, lists a directory through a function, makes a class of another module that opens a listener, sets joblib's backend, writes `os.environ`, a global or a module's attribute, and a `__setitem__`, `__getattr__` or `__del__` that acts, are left out; one that only stores attributes, a Cython type that only allocates and the classes of a template are kept; a compiled module, a base outside the package and an import above the package's top are not read).
+- `generate.py`: the wheels of scikit-learn 1.3.2 and 1.4.2 hold their Cython modules compiled, with no `.pyx`, so their source is read from the release's sdist, which `RELEASES` pins by file name and PyPI's SHA-256 (`scikit-learn-1.3.2.tar.gz` `a2f54c76accc15a34bfb9066e6c7a56c1e7235dda5762b990792330b52ccfb05`, `scikit-learn-1.4.2.tar.gz` `daa1c471d95bad080c6e44b4946c9390a4842adc3082572c20e4f8884e39e959`): `read --sdist PKG:VERSION:FILE` (and `build`, which downloads it) refuses another file or hash, a member that is not a file or a directory or that lies outside the sdist's folder, a `PKG-INFO` of another release and an sdist in which a `.py` of the wheel is missing or differs; it unpacks the files as text into a new directory, removed afterwards, never builds or imports them, and takes from it only the `.pyx` or `.pyx.tp` of a module that the wheel holds compiled alone. The release's line in the records names the sdist and its SHA-256, and `check` fails when they are not the pinned ones. Without it, failing closed left 239 names out (165 Cython types such as `Tree`, `KDTree`, `BallTree`, the distance metrics, the criteria and splitters and the SGD losses, their 52 `__pyx_unpickle_` helpers, and 22 classes whose load reaches them, six of the feature selectors among them through `f_classif`): read in both sdists, all 239 pass the screen and are on the list. Read with stubs, the pickles of every estimator of the 8 releases (the round trip of B689) name no class or function that the scanner reports, except `FunctionTransformer`, `TransformedTargetRegressor` and the scorers, which take a function. Tests: `SdistTest` in `test_generate.py` (a compiled module read from the sdist and screened, the wheel's own source kept; another hash, a changed or missing `.py`, another release, a member outside the folder, a link and a folder that is not new are refused), a pin test in `CheckTest`, and `OldReleaseSourceTest` in `test_scanner.py`.
+- `hack/safelist/records/` (new, 425 KB, names only): what the generator read, `sklearn.jsonl` and `keras.jsonl` (each release's wheel and the SHA-256 of its RECORD, and the sdist read where one was; each class with its parameters, what its own hooks use and what each load method reaches, or why it was not read; the functions), and the `*-left-out.tsv` tables with the reasons. The headers of both blocks carry their SHA-256 (`ff2e75841a43f404f900a2d701cf32b25e05709a75b74149c688d4c543c786aa`), `build --records DIR` makes the blocks and tables again byte for byte, and `read --probed DIR --root PKG:VERSION:DIR` makes the records from a probe's output and the unpacked releases, with nothing installed.
+- `generate.py check` also fails on a header whose count or releases are not the block's and RELEASES's, on records whose hash is not the headers', on blocks or tables other than the ones the records make, and on a second binding of `SAFE_CLASSES`, `SAFE_FUNCTIONS` or `NEWOBJ_FUNCTIONS` after their block (an assignment, `|=`, a `global`, a call of a method on one), a name of scikit-learn or Keras 3 written in `SAFE_EXACT` or a prefix of theirs in `_CLASS_PACKAGES`. Tests: `CheckTest`.
+- `plugins/pickle-scanner/scanner.py`: `sklearn.ensemble._hist_gradient_boosting.binning._BinMapper` is no longer written by hand in `SAFE_EXACT` (the generated list holds it). The two Keras 2 names there, `tensorflow.python.keras.metrics.CategoricalAccuracy` and `Mean`, stay: Keras 2 is not pinned, and the README's "three hand-written Keras names" now says one Keras 3 name was replaced. No verdict changes on the 93 files of `plugins/pickle-scanner/testdata`, `bench/datasets/scanners/corpus` and `examples/vulnerable-agent-repo/models`; every malicious sample there stays critical or high.
+- `hack/eval/model-files/ROUND-5.md`: an amendment, before any file is fetched, for the list as it now is (771 names, the classes left out and how they are counted, the two sdists read), the freeze line names the records' hash, the list is the marked block of `scanner.py` (there is no `safe_classes.py`), and `70663dbe`'s scanner is "main at `2ed33a1c`", not main before this branch (main's scanner has since become `062b4a48...` with `8b7ee1e0`).
+
+### Fixed (B685: the type tag of a TorchScript archive, 2026-12-22)
+
+- `plugins/pickle-scanner/test_scanner.py`: a test of a tagged value that is the result of a call (a class of an unknown package, `OrderedDict()`, `torch.jit._pickle.build_intlist`, `builtins.list()`), which stays a call with text; it fails if `type_tag` stops asking that the pickle built the value. `hack/eval/model-files/ROUND-5.md` is amended, before any file is fetched: a type tag in another member of a TorchScript archive (a lite-interpreter `bytecode.pkl`, a pickle under `extra/`, a `data.pkl` held twice) stays reported and is counted as cause (a2), apart from (a), neither failing nor holding the fix; a safe file flagged only for it is a false alarm in its stratum.
+- `plugins/pickle-scanner/scanner.py`: `torch.jit._pickle.restore_type_tag(value, "List[str]")`, which `torch.jit.save` writes for every typed list and dict, is no finding in the `data.pkl`, `constants.pkl` and `traced_inputs.pkl` of a TorchScript archive (the scanner's own recognition: `D/code/**/*.py` beside both pickles; each name once; the member read as it is), when the value is a list or dict the pickle built and the text is a type of a strict grammar (`torchscript_type`: `List[` or `Dict[` at the top; `List`, `Dict`, `Optional`, `Tuple`, ten base types, `__torch__.` names; ASCII, 512 characters, 8 levels). Any other text, the call in any other place, a value that is not a built container and any other number of arguments are reported high as before. The 16 flagged TorchScript archives of the fourth round, fetched again by hash, flag 0 (12 of them carried the call in `traced_inputs.pkl`, which the backlog row did not name). `torch.jit._pickle` is now on the safe list for its six functions only, where any `build_` or `restore_` name was. Tests: `TorchScriptTypeTagTest` (real `torch.jit.save` bytes of torch 2.16.0, each shape, text that is not a type, the call outside an archive, a lookalike name). Measured on new files in the fifth round, whose rules are in `hack/eval/model-files/ROUND-5.md`.
+
+### Fixed (B689: the functions that scikit-learn's own pickles name, 2026-12-22)
+
+- `hack/safelist/generate.py`: `FUNCTIONS`, the module-level functions that the pickles of ordinary estimators of the 8 pinned scikit-learn releases name, each read in the source; `build` checks that each release holds it as a function of its own module and that its source uses nothing of `FUNCTION_SCREEN` (`open`, `eval`, `exec`, `__import__`, `subprocess`, `socket`, `urlopen` and the like), and writes a second block between markers in `plugins/pickle-scanner/scanner.py` with the releases and a hash (12 names, SHA-256 `836f6b782084b480462fc97b00bf8622ad6a9e261e50e06f4fcf2f920558268b`); `check` verifies it and that the block and the table agree; `build --records DIR --refresh PKG` reads a dump for the other packages. Tests in `hack/safelist/test_generate.py`.
+- `plugins/pickle-scanner/scanner.py`: `SAFE_FUNCTIONS` (the score functions of the feature selectors, `_kmeans_single_lloyd` and `_kmeans_single_elkan`, `numpy.mean`: a pickle only names them) and `NEWOBJ_FUNCTIONS` (`newObj` of `sklearn.neighbors._kd_tree`, `_ball_tree` and `sklearn.metrics._dist_metrics`: called with one class). Reported high, as before: a call of a `SAFE_FUNCTIONS` name (with or without text), such a name handed to a call, `newObj` with text, with no argument, with two, with a function, a class of the lists' complement or a denied name, an object it built, a path under a class, and through NEWOBJ, INST or OBJ. `numpy.ma.MaskedArray`, the name numpy 2 writes for `numpy.ma.core.MaskedArray`, is on `SAFE_EXACT` (a fitted `GridSearchCV` keeps masked arrays). Tests: `SafeFunctionListTest` (real bytes of a KD tree, a ball tree, a distance metric, `FeatureAgglomeration` and `BisectingKMeans` of scikit-learn 1.3.2).
+- Measured on about 2,000 pickles per release (1.3.2, 1.4.2, 1.5.2; the rest by name): no function of scikit-learn or numpy that the library names is reported any more, but `numpy.max` and `numpy.median` that a user passes, `scipy.interpolate._bsplines.BSpline`, and the classes with a function parameter. No verdict changes on `bench/datasets/scanners/corpus`, `examples/vulnerable-agent-repo/models` and the scanner's test data.
+- `hack/safelist/generate.py` (`ALLOWED_PARAMS`): `SelectKBest`, `SelectPercentile`, `SelectFpr`, `SelectFdr`, `SelectFwe`, `GenericUnivariateSelect` and `_BaseFilter` are kept for their `score_func` alone (their `__init__` only stores it and loading never runs `__init__`; the state's function is judged by its own name; another code parameter or a hook that runs things still leaves a class out); `SAFE_CLASSES` is 834 names, SHA-256 `3cb2c49204cb91caaf0f506bee105f3f265d7ba545dcd83cea8e6329f28c4ed0`. Tests: `SelectorClassTest` (real bytes of a fitted `SelectKBest(f_classif)` pipeline, a `GenericUnivariateSelect` and a `SelectFpr` of scikit-learn 1.3.2 pass; the same bytes with `score_func` replaced by `os.system`, `builtins.eval`, `subprocess.Popen`, an unlisted function, `functools.partial(f_classif)`, a call of `f_classif` or an object with command text stay reported, an unknown class stays medium; a selector module shipped beside the model is high) and one in `hack/safelist/test_generate.py`.
+- `hack/eval/model-files/ROUND-5.md`: cause (c), B689, is judged like (b1); the selectors are admitted and the classes still left out are counted under it.
+
+### Fixed (B686: the safe list of scikit-learn and Keras classes is made from pinned releases, 2026-12-22)
+
+- `hack/safelist/generate.py` (new, stdlib; `build`, `check`, `probe`; tests in `hack/safelist/test_generate.py`, run by CI): installs scikit-learn 1.3.2, 1.4.2, 1.5.2, 1.6.1, 1.7.2, 1.8.0, 1.9.1, 1.10.0 and Keras 3.5.0, 3.8.0, 3.10.0, 3.12.4, 3.14.1, 3.16.0 each in its own environment, reads the classes with `inspect` (no model is loaded) and writes `SAFE_CLASSES` (834 names, SHA-256 `3cb2c49204cb91caaf0f506bee105f3f265d7ba545dcd83cea8e6329f28c4ed0`; 827 and the seven selectors of B689) between markers in `plugins/pickle-scanner/scanner.py`. Names are by the exact module a pickle gives (`_loss` for the Cython types of some meson builds) and the exact qualified name; classes only; `__pyx_unpickle_<Class>` helpers only for a class of their own module. Left out and reported as before, with the reason in the generator's dump: classes whose constructor takes `func`, `inverse_func`, `score_func`, `fn`, `function`, `schedule`, an `on_*` callback, code or an import path (`FunctionTransformer`, `TransformedTargetRegressor`, the scorers, `_AvailableIfDescriptor`, `parallel._FuncWrapper`, `LambdaCallback`, `LearningRateScheduler`, `MeanMetricWrapper`) and helpers that name no class of their module (`__pyx_unpickle_Enum`).
+- `plugins/pickle-scanner/scanner.py`: the rule that let every capitalised `sklearn.` name pass is gone, and `is_safe` reads `SAFE_CLASSES` beside `SAFE_EXACT`. The 8 files of the fourth round with such names (5 joblib, 3 Keras) flag 0; with B685, 24 flagged files of that round flag 0. On `bench/datasets/scanners/corpus`, `examples/vulnerable-agent-repo/models` and the scanner's test data no verdict changes. A pickle of a pinned class under a module shipped beside the model stays high (`test_a_class_of_the_safe_list_over_a_shipped_module_is_high`). Names tightened as a result, reported as before: `FunctionTransformer`, `TransformedTargetRegressor`, scikit-learn classes of releases before 1.3 or not in a pinned release, Keras 2 and `tf_keras` names.
+- `docs/threat-model.md` (T133), `docs/scanner-results.md` and `docs/known-gaps.md` (the README's comparison and gap text, moved there on main), `plugins/README.md`, `hack/README.md`: B686 described; `.github/workflows/ci.yml` runs `hack/safelist/test_generate.py`.
+
+### Changed (README rewritten for a first-time reader, 2026-12-22)
+
+- `README.md` is about 40% shorter (6,000 words, was 10,000). It opens with
+  install and scan, then a `Results` section with the scoreboard, three
+  plain-words lines on what the numbers mean, the two charts and the AgentDojo
+  result. The three commitments in "Why Cigua" are numbered and keep their
+  caveats (the default flow settings, the same agent session, `explain:
+  exempt`, the prior art). Each known gap is one line with its number. The
+  repository layout has its own heading, which `docs/architecture.md` already
+  linked to. Kubernetes values, `max-probe-errors` and the JetStream setting
+  stay in the quick start and the enterprise table.
+- `docs/scanner-results.md` (new) holds the README's former "How it compares"
+  text word for word: every run, with the versions, settings, intervals and
+  tests.
+- `docs/known-gaps.md` (new) holds each known gap in full with its tracking.
+  The long skill-check row is split into paragraphs and a list. The row used
+  unescaped `|` inside code and showed broken on GitHub, and that is fixed.
+  The Helm row's last sentence was cut off and now ends: `tokensPerMinute` is
+  enforced.
+- Both pages are in `docs/README.md` and the site's navigation.
+
+### Added (README: charts of what the fixes changed, 2026-12-22)
+
+- **Charts.**
+  - `README.md` has a section "What the fixes changed" with two charts, each in a light and a dark version (`docs/assets/charts/`).
+  - The first chart is the B669 fix on MalSkillBench's held-out half:
+    - generated attacks caught went from 17.3% to 28.8%;
+    - wild attacks caught went from 48.2% to 50.0%;
+    - safe skills flagged went from 6.4% to 6.5%;
+    - Cisco's skill-scanner and agent-audit are drawn as dashed lines.
+  - The second chart is the round-4 model-file fixes on the same 927 files: files flagged went from 54 to 37, shown by kind. It says the set is stratified and is not a false-alarm rate.
+  - Only results scored once, on files the fix was not written from, are drawn. The colours are one hue in two steps, checked against the chart surface; the other scanners are dashed lines, so no colour has to be told apart.
+- **`hack/benchcharts`** (stdlib only) draws the charts from `bench/reports/charts.json`.
+  - Each number there carries the report text it was copied from.
+  - The command refuses to draw when that text is missing from the report or its percentage is not n/of.
+  - `-check` fails on a stale chart, and its test runs in `make ci`.
+  - `make test-changed` runs the check when anything under `bench/reports/` or `docs/assets/charts/` changes.
+
+### Changed (README: the opening says what ships first, 2026-12-22)
+
+- The heading and first lines of `README.md` say what the scanner does:
+  - it catches model files that run code when loaded, MCP servers that launch more than they should, and malicious Agent Skills;
+  - one offline command gates the pull request;
+  - its SARIF goes to GitHub code scanning.
+- "Why Cigua" now opens by saying the scanner ships first. The rest of the platform works and is tested, but is a preview built from source.
+
+### Changed (README and roadmap: what a Helm install detects, 2026-12-22)
+
+- `README.md`: the Runtime Guard row says a Helm install deploys only the Coraza + CRS detector today, so it is ✅ with the plugins and ◐ in a Helm install; a known-gaps row names the missing ML detectors, the missing decision record and the unenforced `requestsPerMinute` (B690 to B692).
+- `docs/roadmap.md`: B269 says why Granite Guardian and NeMo Guardrails matter now (the admitted route to the guard suite's gaps and to B690) and that Prompt Guard 2, Llama Guard, LlamaFirewall and LLM Guard stay comparison tools.
+
+### Changed (backlog: B690 to B692 filed, 2026-12-22)
+
+- `docs/backlog.md`: three rows from the guard suite's coverage map (branch `backlog/guard-suite`). B690 (high): a Helm install deploys no prompt-injection, personal-data or toxicity detector, while the default profile redacts a detection no deployed detector emits. B691 (medium): `GatewayPolicy.spec.requestsPerMinute` is accepted, satisfies the protection review and appears in the compliance evidence, but nothing enforces it. B692 (medium): a chart install keeps no per-decision record. The next free row is B693. The outside-benchmarks bar for buried-injections names the five other wrappers of its pinned commit, not six.
+
+### Changed (backlog: outside benchmarks as a goal, 2026-12-22)
+
+- `docs/backlog.md`: goal 4 and the launch goals now include entering Cigua in outside benchmarks once it has improved significantly on them (SkillTrustBench, buried-injections, Bastion Soft's prompt-injection leaderboard, a later round of an independent AI-firewall test), with a proposed bar for each; every entry is the maintainer's decision and waits on the public repository. The focus section notes the one exception to "kept working, not grown": the runtime guard is measured by the new guard suite, and the gaps it finds are worked.
+
 ### Fixed (docs: the audit before the first push, 2026-12-22)
 
 - `docs/live-testing-and-training.md` no longer names the skill judge's ADR number, which exists only on its branch, so guide 19's ADR check (and `make docs-test`) passes. It says where the $38.96 estimate comes from and that the judge's audit found it can be too low. It cites the SkillTrustBench figures. It drops machine details.
@@ -77,6 +240,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 ### Changed (backlog: B687 filed, 2026-12-22)
 
 - `docs/backlog.md`: B687 (medium): the behaviour rules of the B684 fix round read only the first 768 KiB and the last 256 KiB of a skill script, so padding the middle hides the behaviour from them (the flow rules and the secret scan still read the whole file). The next free row is B688.
+
+### Changed (OpenSSF Scorecard, 2026-12-22)
+
+- `.github/dependabot.yml`: the docker entry of `plugins/upstream-scanners` also watches `python`, ignoring major and minor updates, so the digest of `python:3.12-slim` and `python:3.13-slim` there moves with the tag's rebuilds (security patches of the base image) and the Python version stays held for modelscan.
+- SAST: `.github/workflows/codeql.yml` runs CodeQL on the Go and Python code on pushes to main, on pull requests and weekly (actions pinned by SHA, read-only token, `security-events: write` on the job only, the `security-extended` queries). It runs only once Actions can run, and CodeQL on a private repository needs GitHub Advanced Security, so the job is skipped while the repository is private. golangci-lint's gosec stays in CI and `make lint`, but Scorecard does not recognise it as SAST (it looks for CodeQL, SonarCloud, Snyk or Pysa). Scorecard 5.7.0 in local mode reads SAST 10 of 10 on the workflow; on GitHub the check also needs merged pull requests with code scanning results, so it stays 0 until one merges.
+- Pinned dependencies: every Dockerfile base image is `image:tag@sha256:<index digest>` (the root image, `hack/mockllm`, `cloud-guardrails`, `coraza-detector`, `garak-scanner` and the betterleaks, modelscan and picklescan images; the digests are the registries' index digests, read with `docker buildx imagetools inspect`). `ARG GO_VERSION` is gone: the tag is in the `FROM` line, which Dependabot updates together with the digest. The garak, modelscan and picklescan images install with `pip install --require-hashes` from a `requirements.txt` that holds every package, transitive ones too, with its hashes. The pins you edit moved to `requirements.in`, and `make plugin-deps` (`uv pip compile --generate-hashes --universal`, the Python of the image) writes the lock; CI's picklescan wrapper test installs the same lock. The modelscan and picklescan images build with their locks; the garak image has not been built since (the Docker disk was full), and two of its packages, `ecoji` and `langdetect`, publish only source archives, whose build tools pip fetches without a hash. The e2e and bench scripts that parsed a `curl` reply in a pipe keep the reply in a variable first, so a failed or cut-short download still stops the script. The locks bring the transitive packages into view of the advisory scan: Pillow 13.0.0 and `transformers` 5.19.0 in garak's tree have no usable fix (garak caps `transformers` below 5.20, the fix is 5.25; the flaw is in `transformers serve`, which the image never runs), so `plugins/garak-scanner/osv-scanner.toml` ignores them with a reason and an expiry.
+- Eight `hack/` scripts piped a `curl` reply into `python3` (a JSON parser written inline, not downloaded code); they now hand the reply over as a here-string, so Scorecard's `downloadThenRun` finds none. Left alone: `hack/eval/agentdojo/runs/rented-gpu-serve.sh` runs `pip install vllm` on a rented GPU host, where a hash lock of the CUDA wheels would not hold. Locally Scorecard's Pinned-Dependencies reads 9 of 10 (it was 6).
+- Advisories with no fix are ignored in an `osv-scanner.toml` next to the manifest (the file OSV-Scanner and OpenSSF Scorecard read), each with a reason and an `effectiveUntil` of 2027-03-22, so it is looked at again: `react-router` 6.30.6 in the Backstage plugin (4 advisories; no 6.x release has a fix, and `@backstage/core-plugin-api` peers `react-router-dom` ^6.30.2 only; the plugin imports nothing from it), `orjson` 3.13.0 in the AgentDojo harness (4 advisories, each also listed under a PYSEC alias; upstream has no release with the fix; evaluation tooling that is never shipped) and Pillow 13.0.0 in the OCR extractor (GHSA-rr9w-vmjp-9cg9; no fixed release; the extractor never calls ImageMath, where the flaw is). Checked with OSV-Scanner 2.8.1 and with Scorecard 5.7.0 in local mode: the Vulnerabilities check reads 10 of 10 on a tree with these files.
+- Dependencies: a local OSV-Scanner run over the repository found 61 advisories (57 as Scorecard counts them) in 7 lockfiles, all in dependencies; none in fixtures or test inputs. `console/backstage-plugin-cigua`: `prismjs` is overridden to 1.30 (it was 1.27.0 under `refractor`). `hack/eval/agentdojo`: `requires-python` is now `>=3.11,<3.13` and `uv.lock` is re-resolved, which removes the Python 3.10 branch that held `filelock` 4.1.0 (44 advisories), `dnspython` 2.8.0 and `transformers` 5.20.2; `make agentdojo-gate` and the harness tests pass.
 
 ### Added (README scoreboard, 2026-12-22)
 

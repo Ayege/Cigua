@@ -98,7 +98,14 @@ find.
    followed; when only such a reading places a finding (the link points to a
    spelling of the place that is not known, such as a macOS firmlink
    `/System/Volumes/Data/…` or a bind mount), the finding is not placed and
-   holds back every skill. The cost is that a secret
+   holds back every skill. This does not hold for every such link. The
+   file is still sent when another reading of the same location places it
+   inside the skill with the link (`lnk%2Fnotes.md`, or a location relative
+   to the scanned folder read from a working directory inside that skill),
+   when `..` follows the link (the plugin runtime and the placing both clean
+   it without following the link), and when the link sits in a folder the
+   listing skips (`node_modules`). Each needs a plugin that names files
+   through a linked folder; Cigua's own scanners do not. The cost is that a secret
    in a file outside the skills (a `.env` at the top of a repository) stops
    the judge for every skill of that scan; scan the skills' folder alone to
    have them rated.

@@ -8,7 +8,7 @@
 # (docs/v2_migration.md upstream): wrap.py refuses it until it is ported.
 FROM ghcr.io/betterleaks/betterleaks:v1.10.1@sha256:f345c1ac502abc51ec334c3d815ad18a79fb1509555fc4496b2cb88e760681b3 AS upstream
 
-FROM python:3.13-slim
+FROM python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
 # Static (CGO_ENABLED=0 in upstream's .goreleaser.yml), so it runs on Debian.
 COPY --from=upstream /usr/bin/betterleaks /usr/local/bin/betterleaks
 RUN useradd -u 65532 -M scanner
