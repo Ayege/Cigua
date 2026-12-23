@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -1293,5 +1294,560 @@ func TestJudgeFindingOutsideTheCatalogIsToldAndHeldAsAPossibleSecret(t *testing.
 		if jd.Status != domain.JudgeUnread || len(jd.Left) == 0 || jd.Left[0].Reason != domain.NotSentRuleOtherNear {
 			t.Errorf("%+v", jd)
 		}
+	}
+}
+
+// A secret that no rule reported is taken out of every text that is sent: a
+// file's text, a rule's message that quotes it, and a finding's file name
+// that the listing does not give. The values are those that the secret
+// rules' patterns match (the port) and tokens that look random. The model is
+// told how many were taken out of each file, and the skill is judged in
+// part. The control, ordinary code and prose, is sent as it is and is not
+// judged in part.
+func TestJudgeRedactsSecretLikeValuesFromEveryTextSent(t *testing.T) {
+	const (
+		known  = "hunter2-hunter2"                  // a value only the rules' patterns match
+		random = "4f9Q2kZr8TbW1xYc7NdLm3PsVh6GuJa0" // a token no pattern names
+	)
+	files := []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "config.py", Size: 100}, {Path: "run.sh", Size: 100}}
+	src := &fakes.SkillSource{List: []domain.SkillRef{skill("a", files...), skill("clean", files...)}, Files: map[string][]byte{
+		"a/SKILL.md":      []byte("# A\nUse the script.\n"),
+		"a/config.py":     []byte("PASSWORD = \"" + known + "\"\nAPI = '" + random + "'\nAGAIN = '" + random + "'\n"),
+		"a/run.sh":        []byte("#!/bin/sh\necho hi\n"),
+		"clean/SKILL.md":  []byte("# Clean\nUse the script to fetch the forecast, then summarise it.\n"),
+		"clean/config.py": []byte("TIMEOUT_SECONDS = 30\nBASE_URL = \"https://api.example.com/v1/forecast\"\n"),
+		"clean/run.sh":    []byte("#!/bin/sh\ncurl -fsS \"https://api.example.com/v1/forecast?city=$1\"\n"),
+	}}
+	judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	j := &SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t), Secrets: fakes.SecretPatterns{Values: []string{known}}}
+	// A rule that is no secret rule quotes the line it matched, and another
+	// names a file that the listing does not give, in the scanner's text.
+	rules := []domain.Finding{
+		ruleFinding("CG-SC-006", domain.SeverityHigh, "/work/a/run.sh", "runs: curl -H 'X-Auth: "+random+"' and "+known),
+		ruleFinding("CG-SC-007", domain.SeverityMedium, "/work/a/gone-"+random+".md", "odd"),
+	}
+	run := j.Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/work", Cwd: "/"}, rules, []string{rules[0].Resource.Location, rules[1].Resource.Location})
+	if len(judge.Calls) != 2 {
+		t.Fatalf("%d requests", len(judge.Calls))
+	}
+	for _, c := range judge.Calls {
+		all := fmt.Sprintf("%+v", c)
+		for _, f := range c.Files {
+			all += string(f.Content)
+		}
+		if strings.Contains(all, known) || strings.Contains(all, random) {
+			t.Errorf("skill %s: a request holds a secret-like value: %s", c.Rel, all)
+		}
+		switch c.Rel {
+		case "a":
+			i := slices.IndexFunc(c.Files, func(f ports.JudgeFile) bool { return f.Path == "config.py" })
+			want := "PASSWORD = \"" + domain.RedactMark + "\"\nAPI = '" + domain.RedactMark + "'\nAGAIN = '" + domain.RedactMark + "'\n"
+			if i < 0 || string(c.Files[i].Content) != want || c.Files[i].Redacted != 3 {
+				t.Errorf("config.py is sent as %+v", c.Files)
+			}
+			if len(c.Findings) != 2 || !strings.Contains(c.Findings[0].Message, "X-Auth: "+domain.RedactMark) || !strings.Contains(c.Findings[1].File, "gone-"+domain.RedactMark) {
+				t.Errorf("the findings are told as %+v", c.Findings)
+			}
+			// Each finding's line can say how many values it lost.
+			if c.Findings[0].Redacted != 2 || c.Findings[1].Redacted != 1 || c.NamesRedacted != 0 {
+				t.Errorf("the findings' counts are %d and %d, the names' %d", c.Findings[0].Redacted, c.Findings[1].Redacted, c.NamesRedacted)
+			}
+		case "clean":
+			for _, f := range c.Files {
+				if f.Redacted != 0 || string(f.Content) != string(src.Files["clean/"+f.Path]) {
+					t.Errorf("ordinary text is changed: %s is sent as %q", f.Path, f.Content)
+				}
+			}
+		}
+	}
+	for _, jd := range run.Judgments {
+		switch jd.Skill {
+		case "a":
+			if !jd.InPart() || jd.RedactedValues() != 6 || len(jd.Redacted) != 2 || jd.Redacted[0] != (domain.Redaction{Path: "config.py", Values: 3}) ||
+				jd.Redacted[1] != (domain.Redaction{Path: domain.RedactedInFindings, Values: 3}) || jd.Sent != 3 {
+				t.Errorf("a: %+v", jd)
+			}
+		case "clean":
+			if jd.InPart() || len(jd.Redacted) != 0 {
+				t.Errorf("clean: %+v", jd)
+			}
+		}
+	}
+	// The skill with a redaction is judged in part, with the count and the
+	// places; the clean one adds no finding.
+	if len(run.Findings) != 1 || run.Findings[0].DetectionID != domain.DetectionNotJudged ||
+		!strings.Contains(run.Findings[0].Message, "6 secret-like values redacted from the text sent (config.py, (scanner findings))") || run.Findings[0].Attributes["redacted"] != "6" {
+		t.Errorf("findings = %+v", run.Findings)
+	}
+	// A value in a finding alone, with nothing taken out of any file, is
+	// counted too: the skill is judged in part and the report says where.
+	judge = &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	only := []domain.Finding{ruleFinding("CG-SC-006", domain.SeverityHigh, "/work/clean/run.sh", "runs: "+random)}
+	run = (&SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}).Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/work", Cwd: "/"}, only, []string{only[0].Resource.Location})
+	if jd := run.Judgments[1]; !jd.InPart() || len(jd.Redacted) != 1 || jd.Redacted[0] != (domain.Redaction{Path: domain.RedactedInFindings, Values: 1}) {
+		t.Errorf("a value taken out of a finding alone is not counted: %+v", jd)
+	}
+	// A name is text that is sent too: a file, a file not sent and a skill
+	// named after a token are named to the model without it, the report keeps
+	// the names of this machine, and a file that the model cites by the name
+	// it was given is the file on this machine.
+	named := []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "key." + random + ".py", Size: 10}, {Path: "bin-" + random + ".dat", Size: 10, Binary: true}}
+	src2 := &fakes.SkillSource{List: []domain.SkillRef{skill("x-"+random, named...)}, Files: map[string][]byte{"x-" + random + "/SKILL.md": []byte("# x\n"), "x-" + random + "/key." + random + ".py": []byte("print(1)\n")}}
+	judge = &fakes.SkillJudge{Result: ports.JudgeResult{Status: domain.JudgeJudged, Verdict: domain.JudgeVerdict{Class: domain.JudgeSuspicious, Reasons: []string{"odd"}, Files: []string{"key." + domain.RedactMark + ".py"}}}}
+	run = (&SkillJudging{Source: src2, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}).Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/work", Cwd: "/"}, nil, nil)
+	if len(judge.Calls) != 1 || strings.Contains(fmt.Sprintf("%+v", judge.Calls[0]), random) || judge.Calls[0].Files[1].Path != "key."+domain.RedactMark+".py" {
+		t.Errorf("a name is sent with the token: %+v", judge.Calls)
+	}
+	// The request counts them where the model is told: the file's own on
+	// the file, the skill's and the unsent file's for the names line.
+	if c := judge.Calls[0]; c.Files[1].Redacted != 1 || c.NamesRedacted != 3 {
+		t.Errorf("the names' counts: file %d, names %d", c.Files[1].Redacted, c.NamesRedacted)
+	}
+	if jd := run.Judgments[0]; jd.RedactedValues() != 4 || len(jd.Verdict.Files) != 1 || jd.Verdict.Files[0] != "key."+random+".py" || jd.Left[0].Path != "bin-"+random+".dat" {
+		t.Errorf("the report keeps this machine's names: %+v", jd)
+	}
+	// A request that the cap stopped sent no text, so it redacted none; one
+	// that the model refused did, and its finding says so apart from the
+	// files that were not sent.
+	for status, want := range map[domain.JudgeStatus]int{domain.JudgeBudget: 0, domain.JudgeRefused: 3} {
+		stopped := &fakes.SkillJudge{ByRel: map[string]ports.JudgeResult{"a": {Status: status, Detail: "x"}}, Result: judged(domain.JudgeNormal)}
+		run = (&SkillJudging{Source: src, Judge: stopped, Workers: 1, Catalog: judgeCatalog(t), Secrets: fakes.SecretPatterns{Values: []string{known}}}).Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/work", Cwd: "/"}, nil, nil)
+		if got := run.Judgments[0].RedactedValues(); got != want {
+			t.Errorf("%s: %d values counted as redacted, want %d", status, got, want)
+		}
+		if msg := run.Findings[0].Message; strings.Contains(msg, "not sent:") || strings.Contains(msg, "redacted from the text sent") != (want > 0) {
+			t.Errorf("%s: %q", status, msg)
+		}
+	}
+	// Without the port, the tokens that look random are still taken out.
+	judge = &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	(&SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}).Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/work", Cwd: "/"}, nil, nil)
+	for _, c := range judge.Calls {
+		for _, f := range c.Files {
+			if strings.Contains(string(f.Content), random) {
+				t.Errorf("with no patterns, %s is sent with the random token", f.Path)
+			}
+		}
+	}
+}
+
+// A file that is held back is held back under every name that a skill lists
+// for it (SkillFile.ID): the name that the finding gives, a second name in
+// the same skill and one in another skill, and so is every name of a file
+// that its own name holds back (.env). A finding that holds back a place
+// whose file the listing does not give (a whole skill, a folder that is not
+// entered) also holds back each file that has a name outside the listing.
+// The control: a file with an ID of its own is sent, and without a held-back
+// finding nothing more is held back.
+func TestJudgeFileUnderASecondNameIsHeldBackUnderEveryName(t *testing.T) {
+	mk := func() (*fakes.SkillSource, *fakes.SkillJudge, *SkillJudging) {
+		s1 := domain.SkillRef{Name: "s1", Rel: "s1", Dir: "/proj/s1", Files: []domain.SkillFile{{Path: "SKILL.md", Size: 100, ID: "1"}, {Path: "deploy.sh", Size: 50, ID: "7"},
+			{Path: "copy.sh", Size: 50, ID: "7"}, {Path: "run.sh", Size: 50, ID: "2"}, {Path: ".env", Size: 20, ID: "9"}, {Path: "node_modules", Folder: true}}}
+		s2 := domain.SkillRef{Name: "s2", Rel: "s2", Dir: "/proj/s2", Files: []domain.SkillFile{{Path: "SKILL.md", Size: 100, ID: "3"}, {Path: "notes.md", Size: 50, ID: "7"},
+			{Path: "settings.txt", Size: 20, ID: "9"}, {Path: "linked.md", Size: 50, ID: "5", MoreNames: true}, {Path: "run.sh", Size: 50, ID: "4"}}}
+		src := &fakes.SkillSource{List: []domain.SkillRef{s1, s2}, Files: map[string][]byte{}, Exists: map[string]bool{"/proj/s1/deploy.sh": true, "/proj/s1/node_modules/x/key.js": true}}
+		for _, s := range []domain.SkillRef{s1, s2} {
+			for _, f := range s.Files {
+				src.Files[s.Rel+"/"+f.Path] = []byte("content of " + f.Path)
+			}
+		}
+		judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+		return src, judge, &SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}
+	}
+	reasons := func(r ports.JudgeRequest) map[string]string {
+		m := map[string]string{}
+		for _, n := range r.NotSent {
+			m[n.Path] = n.Reason
+		}
+		return m
+	}
+	byRel := func(judge *fakes.SkillJudge) map[string]ports.JudgeRequest {
+		m := map[string]ports.JudgeRequest{}
+		for _, r := range judge.Calls {
+			m[r.Rel] = r
+		}
+		return m
+	}
+	t.Run("a finding at one name", func(t *testing.T) {
+		src, judge, j := mk()
+		const loc = "/proj/s1/deploy.sh"
+		j.Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/proj", Cwd: "/"}, []domain.Finding{ruleFinding("CG-DLP-002", domain.SeverityHigh, loc, "a token")}, []string{loc})
+		got := byRel(judge)
+		r1, r2 := reasons(got["s1"]), reasons(got["s2"])
+		if r1["deploy.sh"] != domain.NotSentRuleSecret || r1["copy.sh"] != domain.NotSentSameFile || r2["notes.md"] != domain.NotSentSameFile {
+			t.Errorf("every name of the file is held back with the reason: s1 %v, s2 %v", r1, r2)
+		}
+		// The .env's other name is held back as well, whatever the finding.
+		if r1[".env"] != domain.NotSentSecret || r2["settings.txt"] != domain.NotSentSameFile {
+			t.Errorf("the other name of a secret-like file is held back: s1 %v, s2 %v", r1, r2)
+		}
+		// The finding names a listed file, so a file with a name outside the
+		// listing is sent, and so is each file with an ID of its own.
+		if len(got["s1"].Files) != 2 || len(got["s2"].Files) != 3 {
+			t.Errorf("s1 sends %d files, s2 %d", len(got["s1"].Files), len(got["s2"].Files))
+		}
+		for _, r := range src.Reads {
+			if r == "s1/deploy.sh" || r == "s1/copy.sh" || r == "s2/notes.md" || r == "s2/settings.txt" {
+				t.Errorf("a name of a held-back file was read: %v", src.Reads)
+			}
+		}
+	})
+	t.Run("a finding in a folder that the listing does not enter", func(t *testing.T) {
+		_, judge, j := mk()
+		const loc = "/proj/s1/node_modules/x/key.js"
+		j.Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/proj", Cwd: "/"}, []domain.Finding{ruleFinding("CG-DLP-002", domain.SeverityHigh, loc, "a token")}, []string{loc})
+		got := byRel(judge)
+		if r2 := reasons(got["s2"]); r2["linked.md"] != domain.NotSentMoreNames || len(got["s2"].Files) != 3 {
+			t.Errorf("a file with a name outside the listing is held back: %v, %d files sent", r2, len(got["s2"].Files))
+		}
+	})
+	t.Run("control: no finding that holds a file back", func(t *testing.T) {
+		_, judge, j := mk()
+		const loc = "/proj/s1/deploy.sh"
+		j.Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/proj", Cwd: "/"}, []domain.Finding{ruleFinding("CG-SC-006", domain.SeverityHigh, loc, "x")}, []string{loc})
+		got := byRel(judge)
+		r2 := reasons(got["s2"])
+		if len(got["s1"].Files) != 4 || len(got["s2"].Files) != 4 || r2["settings.txt"] != domain.NotSentSameFile || len(r2) != 1 {
+			t.Errorf("s1 sends %d files, s2 %d, s2 not sent %v", len(got["s1"].Files), len(got["s2"].Files), r2)
+		}
+	})
+	t.Run("SKILL.md under a held-back name", func(t *testing.T) {
+		src, judge, j := mk()
+		src.List[1].Files[0].ID = "7"
+		const loc = "/proj/s1/deploy.sh"
+		run := j.Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/proj", Cwd: "/"}, []domain.Finding{ruleFinding("CG-DLP-002", domain.SeverityHigh, loc, "a token")}, []string{loc})
+		if _, sent := byRel(judge)["s2"]; sent || run.Judgments[1].Status != domain.JudgeUnread || !strings.Contains(run.Judgments[1].Detail, domain.NotSentSameFile) {
+			t.Errorf("s2 is not rated when its SKILL.md is a held-back file: %+v", run.Judgments[1])
+		}
+	})
+}
+
+// A file that is not, at the read, the file that was listed is not sent, and
+// the reason is named; when it is SKILL.md, the skill is not rated.
+func TestJudgeFileThatChangedSinceTheListingIsNotSent(t *testing.T) {
+	src := &changedSource{SkillSource: &fakes.SkillSource{List: []domain.SkillRef{skill("a")}, Files: texts("a", "SKILL.md", "scripts/run.sh")}, changed: "scripts/run.sh"}
+	judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	run := (&SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}).Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/work", Cwd: "/"}, nil, nil)
+	if len(judge.Calls) != 1 || len(judge.Calls[0].Files) != 1 || len(judge.Calls[0].NotSent) != 1 || judge.Calls[0].NotSent[0].Reason != domain.NotSentChanged || !run.Judgments[0].InPart() {
+		t.Errorf("requests %+v, judgments %+v", judge.Calls, run.Judgments)
+	}
+	src.changed = "SKILL.md"
+	judge = &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	run = (&SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}).Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/work", Cwd: "/"}, nil, nil)
+	if len(judge.Calls) != 0 || run.Judgments[0].Status != domain.JudgeUnread {
+		t.Errorf("requests %+v, judgments %+v", judge.Calls, run.Judgments)
+	}
+}
+
+// changedSource is a skill source whose file changed is, at the read, not
+// the file that was listed.
+type changedSource struct {
+	*fakes.SkillSource
+	changed string
+}
+
+func (s *changedSource) Read(ctx context.Context, sk domain.SkillRef, f domain.SkillFile, n int64) ([]byte, error) {
+	if f.Path == s.changed {
+		return nil, fmt.Errorf("read: %w", ports.ErrSkillFileChanged)
+	}
+	return s.SkillSource.Read(ctx, sk, f, n)
+}
+
+// A second path that is relative to a working directory inside another
+// skill holds no folder name of that skill: from s2, "notes.md" is s2's
+// file, and a location that runs it into a path of s1 was a name in s1, so
+// s1 alone was held back and s2's file was sent. With a base (the working
+// directory, or the scanned folder) inside a skill, a location that names
+// no place that exists and ends in a name that the skill lists from that
+// base is not placed, and holds back every skill. From a working directory
+// above the skills the same locations are names in s1, as before, and a
+// location that exists is placed as before from anywhere.
+func TestJudgeSecondPathRelativeToAWorkingDirectoryInsideASkill(t *testing.T) {
+	const (
+		every = "every skill"
+		inS1  = "s1"
+	)
+	cases := []struct{ name, cwd, loc, want string }{
+		{"run into the first with no separator", "/proj/s2", "/proj/s1/xnotes.md", every},
+		{"joined onto the first", "/proj/s2", "/proj/s1/x/notes.md", every},
+		{"relative to the scanned folder", "/proj/s2", "../s1/x/notes.md", every},
+		{"a file in a folder of s2, from s2", "/proj/s2", "/proj/s1/xdocs/guide.md", every},
+		{"a file in a folder of s2, from that folder", "/proj/s2/docs", "/proj/s1/xguide.md", every},
+		{"a folder of s2", "/proj/s2", "/proj/s1/xdocs", every},
+		{"a folder of s2 with a slash after it", "/proj/s2", "/proj/s1/xdocs/", every},
+		{"a name in another case", "/proj/s2", "/proj/s1/xNOTES.MD", every},
+		{"with a line suffix", "/proj/s2", "/proj/s1/xnotes.md:4", every},
+		{"the same, from a folder above the skills", "/proj", "/proj/s1/xnotes.md", inS1},
+		{"the same, from the root", "/", "/proj/s1/x/notes.md", inS1},
+		{"from s2's folder, a name of s2 that is not from that folder", "/proj/s2/docs", "/proj/s1/xnotes.md", inS1},
+		{"from s2, a name that s2 does not list", "/proj/s2", "/proj/s1/x/other.md", inS1},
+		{"from s1, a name that s1 lists", "/proj/s1", "/proj/s1/x/run.sh", inS1},
+		{"from s2, a file of s1 that is there", "/proj/s2", "/proj/s1/run.sh", "s1/run.sh"},
+		{"from s2, s2's own file", "/proj/s2", "notes.md", "s2/notes.md"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s1 := domain.SkillRef{Name: "s1", Rel: "s1", Dir: "/proj/s1", Files: []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "run.sh", Size: 10}}}
+			s2 := domain.SkillRef{Name: "s2", Rel: "s2", Dir: "/proj/s2", Files: []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "notes.md", Size: 50}, {Path: "docs/guide.md", Size: 50}}}
+			src := &fakes.SkillSource{List: []domain.SkillRef{s1, s2}, Files: map[string][]byte{},
+				Exists: map[string]bool{"/proj": true, "/proj/s1": true, "/proj/s2": true, "/proj/s2/docs": true, "/proj/s1/run.sh": true, "/proj/s1/SKILL.md": true, "/proj/s2/notes.md": true, "/proj/s2/docs/guide.md": true}}
+			for _, s := range []domain.SkillRef{s1, s2} {
+				for _, f := range s.Files {
+					src.Files[s.Rel+"/"+f.Path] = []byte("content of " + f.Path)
+				}
+			}
+			judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+			j := &SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}
+			j.Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/proj", Cwd: c.cwd},
+				[]domain.Finding{ruleFinding("CG-DLP-002", domain.SeverityHigh, c.loc, "a token")}, []string{c.loc})
+			byRel := map[string]ports.JudgeRequest{}
+			for _, r := range judge.Calls {
+				byRel[r.Rel] = r
+			}
+			r1, s1Sent := byRel["s1"]
+			r2, s2Sent := byRel["s2"]
+			switch c.want {
+			case every:
+				if s1Sent || s2Sent || len(src.Reads) != 0 {
+					t.Errorf("s1 sent %v, s2 sent %v, read %v: where the file is, is not known, so nothing is sent", s1Sent, s2Sent, src.Reads)
+				}
+			case inS1:
+				if s1Sent || !s2Sent || len(r2.Files) != 3 {
+					t.Errorf("s1 sent %v, s2 sent %+v", s1Sent, r2)
+				}
+			default:
+				rel, file, _ := strings.Cut(c.want, "/")
+				held, other, n := r1, r2, 3
+				if rel == "s2" {
+					held, other, n = r2, r1, 2
+				}
+				i := slices.IndexFunc(held.NotSent, func(n domain.NotSent) bool { return n.Path == file })
+				if !s1Sent || !s2Sent || len(other.Files) != n || i < 0 || held.NotSent[i].Reason != domain.NotSentRuleSecret {
+					t.Errorf("s1 sent %+v, s2 sent %+v", r1, r2)
+				}
+			}
+		})
+	}
+}
+
+// A text is redacted whole before it is cut to its length: a token that the
+// cut would end in the middle of sent its first characters. A finding's
+// message is cut at 300 characters and the file it names at 200; no request
+// holds any eight characters of the token, in either case.
+func TestJudgeRedactsATextBeforeItIsCut(t *testing.T) {
+	const token = "ghp_Q7xK2mP9vR4tW8yB3nC6dF1gH5jL0sAzXe4u"
+	files := []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "run.sh", Size: 100}}
+	src := &fakes.SkillSource{List: []domain.SkillRef{skill("a", files...)}, Files: texts("a", "SKILL.md", "run.sh")}
+	for name, f := range map[string]domain.Finding{
+		"the message, the token over the cut":  ruleFinding("CG-SC-006", domain.SeverityHigh, "/work/a/run.sh", strings.Repeat("y", maxFindingText-19)+" "+token),
+		"the message, the token after the cut": ruleFinding("CG-SC-006", domain.SeverityHigh, "/work/a/run.sh", strings.Repeat("y ", maxFindingText)+token),
+		"the file, the token over the cut":     ruleFinding("CG-SC-006", domain.SeverityHigh, "/work/a/"+strings.Repeat("d", 181)+"/"+token+".sh", "odd"),
+	} {
+		judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+		run := (&SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}).Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/work", Cwd: "/"}, []domain.Finding{f}, []string{f.Resource.Location})
+		if len(judge.Calls) != 1 || len(judge.Calls[0].Findings) != 1 {
+			t.Fatalf("%s: %+v", name, judge.Calls)
+		}
+		got := judge.Calls[0].Findings[0]
+		all := strings.ToLower(got.File + "\n" + got.Message)
+		for i := 0; i+8 <= len(token); i++ {
+			if strings.Contains(all, strings.ToLower(token[i:i+8])) {
+				t.Fatalf("%s: the request holds %q of the token: %q", name, token[i:i+8], all)
+			}
+		}
+		if got.Redacted != 1 || !run.Judgments[0].InPart() || len([]rune(got.Message)) > maxFindingText+3 || len([]rune(got.File)) > 203 {
+			t.Errorf("%s: %+v, judgment %+v", name, got, run.Judgments[0])
+		}
+	}
+}
+
+// Two sent files whose names read the same once the secret-like values are
+// taken out of them are told apart: the later one's name ends in a number,
+// which fits the length that its name had, and a file that the model cites
+// by that name is that file on this machine. A name that is taken as it is
+// keeps it. Where no number fits (a value shorter than the mark keeps its
+// length), the later file is not sent, with the reason.
+func TestJudgeTwoNamesThatRedactTheSameAreToldApart(t *testing.T) {
+	const (
+		a = "4f9Q2kZr8TbW1xYc7NdLm3PsVh6GuJa0"
+		b = "9xYc7NdLm3PsVh6GuJa04f9Q2kZr8TbW"
+		c = "Zr8TbW1xYc7NdLm3PsVh6GuJa04f9Q2k"
+	)
+	mark := domain.RedactMark + ".json"
+	files := []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "cache/" + a + ".json", Size: 10}, {Path: "cache/" + b + ".json", Size: 10},
+		{Path: "cache/" + c + ".json", Size: 10}, {Path: mark, Size: 10}, {Path: "p-abc12345.md", Size: 10}, {Path: "p-xyz67890.md", Size: 10}}
+	src := &fakes.SkillSource{List: []domain.SkillRef{skill("s", files...)}, Files: map[string][]byte{}}
+	for i, f := range files {
+		src.Files["s/"+f.Path] = []byte(fmt.Sprintf("file number %d\n", i))
+	}
+	judge := &fakes.SkillJudge{Result: ports.JudgeResult{Status: domain.JudgeJudged, Verdict: domain.JudgeVerdict{Class: domain.JudgeSuspicious, Reasons: []string{"odd"}, Files: []string{mark + " (3)", mark}}}}
+	run := (&SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t), Secrets: fakes.SecretPatterns{Values: []string{"abc12345", "xyz67890"}}}).
+		Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/work", Cwd: "/"}, nil, nil)
+	if len(judge.Calls) != 1 {
+		t.Fatalf("%d requests", len(judge.Calls))
+	}
+	req := judge.Calls[0]
+	sent := map[string]string{}
+	for _, f := range req.Files {
+		if _, twice := sent[f.Path]; twice {
+			t.Errorf("two sent files are named %q", f.Path)
+		}
+		sent[f.Path] = string(f.Content)
+	}
+	// The files are sent in the order of their names: a, b, c by size and path.
+	if len(req.Files) != 6 || sent[mark] != "file number 4\n" || sent[mark+" (2)"] != "file number 1\n" ||
+		sent[mark+" (3)"] != "file number 2\n" || sent[mark+" (4)"] != "file number 3\n" || sent["p-********.md"] != "file number 5\n" {
+		t.Errorf("sent %v", sent)
+	}
+	for _, f := range req.Files {
+		if strings.HasSuffix(f.Path, ")") && len(f.Path) > len("cache/"+a+".json") {
+			t.Errorf("%q is longer than the name it stands for", f.Path)
+		}
+	}
+	i := slices.IndexFunc(req.NotSent, func(n domain.NotSent) bool { return n.Reason == domain.NotSentSameName })
+	if i < 0 || req.NotSent[i].Path != "p-********.md" || req.NotSent[i].Size != 10 {
+		t.Errorf("the file whose name no number fits is not held back: %+v", req.NotSent)
+	}
+	jd := run.Judgments[0]
+	if jd.Sent != 6 || len(jd.Left) != 1 || jd.Left[0].Path != "p-xyz67890.md" || !slices.Equal(jd.Verdict.Files, []string{"cache/" + b + ".json", mark}) {
+		t.Errorf("the report: %+v", jd)
+	}
+	if slices.ContainsFunc(jd.Redacted, func(r domain.Redaction) bool { return r.Path == "p-xyz67890.md" && r.Values > 1 }) {
+		t.Errorf("a file that was not sent counts the values of its text: %+v", jd.Redacted)
+	}
+}
+
+// A finding at a relative location that names no place that exists, and no
+// name that a listing gives, is read against the working directory and
+// against the scanned folder. From above a scanned skill s2, "s1/gone.md"
+// is a place beside s2 or one inside it: s2 alone was held back, and a skill
+// nested in s2 was sent. With one reading in no skill, where the file is, is
+// not known, and every skill is held back. The controls: the same place
+// named in full inside s2 holds back s2 and sends the nested skill, and a
+// listed file holds back that file.
+func TestJudgeMissingRelativePlaceWithAReadingOutsideEverySkillHoldsBackEverySkill(t *testing.T) {
+	for _, c := range []struct {
+		name, loc string
+		sent      []string
+	}{
+		{"a place beside the scanned skill, or one inside it", "s1/gone.md", nil},
+		{"the same with a line", "s1/gone.md:3", nil},
+		{"control: a missing place inside the scanned skill, in full", "/t/s2/s1/gone.md", []string{"sub"}},
+		{"control: a listed file, relative to the working directory", "s2/notes.md", []string{"", "sub"}},
+		{"control: a listed file, relative to the scanned folder", "notes.md", []string{"", "sub"}},
+	} {
+		s2 := domain.SkillRef{Name: "s2", Rel: "", Dir: "/t/s2", Files: []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "notes.md", Size: 50}}}
+		sub := domain.SkillRef{Name: "sub", Rel: "sub", Dir: "/t/s2/sub", Files: []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "x.md", Size: 50}}}
+		src := &fakes.SkillSource{List: []domain.SkillRef{s2, sub}, Files: map[string][]byte{"/SKILL.md": []byte("# two\n"), "/notes.md": []byte("notes\n"), "sub/SKILL.md": []byte("# sub\n"), "sub/x.md": []byte("x\n")}}
+		judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+		(&SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}).Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/t/s2", Cwd: "/t"},
+			[]domain.Finding{ruleFinding("CG-DLP-002", domain.SeverityHigh, c.loc, "a token")}, []string{c.loc})
+		var got []string
+		for _, r := range judge.Calls {
+			got = append(got, r.Rel)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, c.sent) {
+			t.Errorf("%s: skills sent %q, want %q", c.name, got, c.sent)
+		}
+	}
+}
+
+// Placing a finding in a skill with many deep files costs memory and time
+// that are bounded by the listing: 2,000 files, each under 99 folders of its
+// own (200,000 names, what a listing holds at most), at about 1 KB and at
+// about 2 KB a path. The names that the skill lists from a base inside it
+// were kept byte by byte, which took a gigabyte for the first tree and four
+// times that for the second.
+func TestJudgePlacingAFindingInADeepSkillIsBounded(t *testing.T) {
+	cost := func(pathBytes int) (uint64, time.Duration) {
+		fs := []domain.SkillFile{{Path: "SKILL.md", Size: 10}}
+		for i := range 2000 {
+			var name strings.Builder
+			for range 99 {
+				fmt.Fprintf(&name, "d%04d%s/", i, strings.Repeat("a", pathBytes/100-6))
+			}
+			fs = append(fs, domain.SkillFile{Path: name.String() + "x.md", Size: 10})
+		}
+		src := &fakes.SkillSource{List: []domain.SkillRef{{Name: "a", Dir: "/work/a", Files: fs}}}
+		runtime.GC()
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		start := time.Now()
+		pl := newPlacer(src, ports.ScanTarget{Kind: "path", Ref: "/work/a", Cwd: "/"}, src.List)
+		// A place that is not there, in the skill, and one that ends in a
+		// listed name run into another path.
+		if s := pl.locate("/work/a/gone/" + strings.Repeat("q", 300) + ".md"); !s.placed {
+			t.Errorf("a missing place in the skill is not placed")
+		}
+		if s := pl.locate("/elsewhere/x" + fs[7].Path); s.placed {
+			t.Errorf("a location that ends in a listed name is placed")
+		}
+		took := time.Since(start)
+		runtime.ReadMemStats(&after)
+		return after.TotalAlloc - before.TotalAlloc, took
+	}
+	small, smallTook := cost(950)
+	large, largeTook := cost(1925)
+	t.Logf("1.9 MB of listed paths: %d MB, %s; 3.85 MB: %d MB, %s", small>>20, smallTook, large>>20, largeTook)
+	if small > 256<<20 || large > 2*small+(16<<20) {
+		t.Errorf("placing allocates %d MB for 1.9 MB of listed paths and %d MB for 3.85 MB", small>>20, large>>20)
+	}
+	if largeTook > 8*smallTook+2*time.Second {
+		t.Errorf("placing takes %s for 1.9 MB of listed paths and %s for 3.85 MB", smallTook, largeTook)
+	}
+}
+
+// orderLog records what a scan did, in order.
+type orderLog struct{ events []string }
+
+type loggedSource struct {
+	*fakes.SkillSource
+	log *orderLog
+}
+
+func (s loggedSource) Skills(ctx context.Context, root string) ([]domain.SkillRef, error) {
+	s.log.events = append(s.log.events, "list")
+	return s.SkillSource.Skills(ctx, root)
+}
+
+type loggedScanners struct {
+	inner *fakes.Scanners
+	log   *orderLog
+}
+
+func (s loggedScanners) Scanners() []ports.ScannerRef { return s.inner.Scanners() }
+
+func (s loggedScanners) Scan(ctx context.Context, name string, t ports.ScanTarget) ([]domain.Finding, error) {
+	s.log.events = append(s.log.events, "scan "+name)
+	return s.inner.Scan(ctx, name, t)
+}
+
+// A scan with the judge lists the skills' files once, before any scanner
+// runs: what the judge is sent is then the files as the scanners were given
+// them, and a file that changes after the listing is refused at the read.
+// The rating uses that listing and takes no second one after the scanners.
+func TestScanListsTheSkillsForTheJudgeBeforeTheScannersRun(t *testing.T) {
+	log := &orderLog{}
+	src := &fakes.SkillSource{List: []domain.SkillRef{skill("a")}, Files: texts("a", "SKILL.md", "scripts/run.sh")}
+	judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleCIGate: gatePolicy}}
+	scanners := &fakes.Scanners{Refs: []ports.ScannerRef{{Name: "one"}, {Name: "two"}}, Results: map[string][]domain.Finding{}}
+	uc := &ScanArtifact{Scanners: loggedScanners{scanners, log}, Policy: pol, Catalog: judgeCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{},
+		Judging: &SkillJudging{Source: loggedSource{src, log}, Judge: judge, Workers: 1}}
+	if _, err := uc.Scan(context.Background(), domain.DefaultProfile(), ports.ScanTarget{Kind: "path", Ref: "/work", Root: "work"}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(log.events, []string{"list", "scan one", "scan two"}) || len(judge.Calls) != 1 {
+		t.Errorf("the scan did %q and sent %d requests", log.events, len(judge.Calls))
+	}
+	// Without the judge nothing is listed.
+	log.events = nil
+	uc.Judging = nil
+	if _, err := uc.Scan(context.Background(), domain.DefaultProfile(), ports.ScanTarget{Kind: "path", Ref: "/work", Root: "work"}); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(log.events, "list") {
+		t.Errorf("a scan without the judge listed the skills: %q", log.events)
 	}
 }

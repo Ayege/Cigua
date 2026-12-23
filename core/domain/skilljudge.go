@@ -153,6 +153,21 @@ type SkillFile struct {
 	// read as UTF-8, where a character of two bytes can take three, so that
 	// the text sent is up to half as large again as the file on disk.
 	UTF16 bool
+	// ID names the file itself, whatever its name: two listed files with one
+	// ID are one file under two names (a hard link, or a folder mounted
+	// twice). It is opaque, only compared, and "" when the listing does not
+	// know it, which equals no other.
+	ID string
+	// MoreNames says that the file has a name that no skill's listing gives
+	// (a hard link outside the skills, or in a folder that is not entered).
+	MoreNames bool
+	// Stamp and Sum say what the file was when it was listed, so that the
+	// read can tell that it changed since, also to the same size: Stamp from
+	// what the system records of a change, Sum from the file's bytes. Both
+	// are opaque, only given back to the source that made them, and "" when
+	// the listing did not take them. They do not group a file's names: that
+	// is ID, which a write to the file does not change.
+	Stamp, Sum string
 }
 
 // TextBytes is the most bytes of text that reading the file gives: its size,
@@ -194,9 +209,23 @@ const (
 	// it is taken for a possible secret.
 	NotSentRuleOther     = "a scanner's own detection, which may be a secret, is in this file, never sent"
 	NotSentRuleOtherNear = "a scanner's own detection, which may be a secret, may be in this file, never sent"
-	NotSentBinary        = "binary file"
-	NotSentLink          = "symbolic link"
-	NotSentSize          = "over the size limit"
+	// NotSentSameFile is a file that is held back under another name: the
+	// same file (SkillFile.ID) as one that a finding or its name holds back.
+	NotSentSameFile = "the same file as one that is held back under another name, never sent"
+	// NotSentMoreNames is a file with a name outside the listing, when a
+	// finding that holds files back names a place that the listing does not
+	// give: the two may be one file.
+	NotSentMoreNames = "has another name that the listing does not give, which a held-back finding may be about, never sent"
+	// NotSentChanged is a file that was not, when it was read, the file that
+	// was listed.
+	NotSentChanged = "not the file that was listed when it was read, never sent"
+	// NotSentSameName is a file whose name, with the secret-like values
+	// taken out of it, is the name of another file that is sent, when no
+	// number fits its name to tell the two apart.
+	NotSentSameName = "its name reads as another sent file's once the secret-like values are taken out of it, never sent"
+	NotSentBinary   = "binary file"
+	NotSentLink     = "symbolic link"
+	NotSentSize     = "over the size limit"
 	// NotSentFolder is a folder of version control data or installed
 	// dependencies that the listing did not enter.
 	NotSentFolder = "folder not read (version control data or dependencies)"
@@ -366,15 +395,22 @@ func sshKeyName(name string) bool {
 	return !strings.Contains(rest, ".")
 }
 
-// HoldsPrivateKey reports whether text carries a PEM private key block: a
-// file with another name is then withheld as well.
+// HoldsPrivateKey reports whether text carries a PEM private key block,
+// anywhere in it (after a certificate, say): a file with another name is
+// then withheld as well.
 func HoldsPrivateKey(b []byte) bool {
-	i := bytes.Index(b, []byte("-----BEGIN "))
-	if i < 0 {
-		return false
+	begin := []byte("-----BEGIN ")
+	for at := 0; ; {
+		i := bytes.Index(b[at:], begin)
+		if i < 0 {
+			return false
+		}
+		at += i
+		if bytes.Contains(b[at:min(len(b), at+80)], []byte("PRIVATE KEY")) {
+			return true
+		}
+		at += len(begin)
 	}
-	end := min(len(b), i+80)
-	return bytes.Contains(b[i:end], []byte("PRIVATE KEY"))
 }
 
 // PlanJudgePayload picks the files to send within limit estimated tokens,
@@ -429,6 +465,47 @@ func PlanJudgePayload(files []SkillFile, limit, spent int) JudgePlan {
 	return plan
 }
 
+// WorstFillBytes is the most bytes that the files of one request can add to
+// the user message (FileBytesBound), whichever of files the request holds:
+// a bound of every plan that PlanJudgePayload can make of any part of files
+// within limit estimated tokens, less spent. A run does not send the plan
+// of all the files: a file that is held back for a finding makes room for a
+// larger one that the plan of all of them left out. The bound is that of
+// the files in order of bytes added for each token planned, the last one in
+// part, which no choice of whole files passes; a file that does not fit a
+// request alone is not counted.
+func WorstFillBytes(files []SkillFile, limit, spent int) int64 {
+	type cost struct{ bytes, tokens int64 }
+	var q []cost
+	room, total := int64(limit-spent), int64(0)
+	for _, f := range files {
+		if f.Folder || f.Link || f.Binary || SecretFile(f.Path) {
+			continue
+		}
+		// A file that does not fit alone is in no plan.
+		if c := (cost{FileBytesBound(f), int64(PlanTokens(f.TextBytes()) + perFileTokens)}); c.tokens <= room {
+			q = append(q, c)
+		}
+	}
+	// a adds more bytes for a token than b: a.bytes/a.tokens > b.bytes/b.tokens.
+	slices.SortFunc(q, func(a, b cost) int {
+		return cmp.Compare(float64(b.bytes)/float64(b.tokens), float64(a.bytes)/float64(a.tokens))
+	})
+	for _, c := range q {
+		if room <= 0 {
+			break
+		}
+		if c.tokens <= room {
+			total += c.bytes
+			room -= c.tokens
+			continue
+		}
+		total += (c.bytes*room + c.tokens - 1) / c.tokens
+		room = 0
+	}
+	return total
+}
+
 // SkillJudgment is what became of one skill: the status, a short cause
 // without any content of the skill, and the verdict when there is one.
 type SkillJudgment struct {
@@ -444,10 +521,39 @@ type SkillJudgment struct {
 	Left []NotSent
 	// Unlisted counts files that no listing named.
 	Unlisted int
+	// Redacted is where secret-like values were taken out of what was sent
+	// (RedactSecrets), and how many in each place: a file's text and its
+	// name, under the file's path; the skill's own name and folder, under
+	// "."; and the rules' findings as the judge was told them, under
+	// RedactedInFindings.
+	Redacted []Redaction
 }
 
-// InPart reports whether a verdict was reached without all the files.
-func (j SkillJudgment) InPart() bool { return len(j.Left) > 0 || j.Unlisted > 0 }
+// RedactedInFindings is the Path of the Redaction that counts the values
+// taken out of the rules' findings, their messages and the files they name.
+const RedactedInFindings = "(scanner findings)"
+
+// Redaction is a file, or another part of a request (SkillJudgment.Redacted),
+// that was sent with Values secret-like values replaced by RedactMark.
+type Redaction struct {
+	Path   string
+	Values int
+}
+
+// RedactedValues counts the secret-like values taken out of what was sent.
+func (j SkillJudgment) RedactedValues() int {
+	n := 0
+	for _, r := range j.Redacted {
+		n += r.Values
+	}
+	return n
+}
+
+// InPart reports whether a verdict was reached without all the text: a file
+// was left out, or a value was redacted from one that was sent. A skill's
+// author chooses what looks like a secret, so text that the model did not
+// see is said, never passed over.
+func (j SkillJudgment) InPart() bool { return len(j.Left) > 0 || j.Unlisted > 0 || len(j.Redacted) > 0 }
 
 // JudgeCounts is how many skills ended in each way, which a report gives so
 // that a gate never reads a skill as judged when it was not.
@@ -455,8 +561,13 @@ type JudgeCounts struct {
 	Skills int
 	// ByStatus counts each status; Judged includes InPart.
 	ByStatus map[JudgeStatus]int
-	// InPart counts the judged skills that had files left out.
+	// InPart counts the judged skills that had files left out or values
+	// redacted.
 	InPart int
+	// Redacted counts the secret-like values taken out of the text sent,
+	// in RedactedFiles places (SkillJudgment.Redacted): files, skills'
+	// names and skills' findings.
+	Redacted, RedactedFiles int
 }
 
 // CountJudgments tallies skills by status.
@@ -464,6 +575,8 @@ func CountJudgments(js []SkillJudgment) JudgeCounts {
 	c := JudgeCounts{Skills: len(js), ByStatus: map[JudgeStatus]int{}}
 	for _, j := range js {
 		c.ByStatus[j.Status]++
+		c.Redacted += j.RedactedValues()
+		c.RedactedFiles += len(j.Redacted)
 		if j.Status == JudgeJudged && j.InPart() {
 			c.InPart++
 		}

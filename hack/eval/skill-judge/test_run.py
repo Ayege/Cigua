@@ -312,6 +312,23 @@ class WithTheBinary(unittest.TestCase):
         self.assertEqual(res["skills_by_status"].get("skipped"), 1)
         self.assertEqual(res["judged_by_class"], {"suspicious": 1})
 
+    def test_the_two_causes_of_judged_in_part_are_counted_apart(self):
+        runs = os.path.join(self.tmp, "runs-in-part")
+        os.makedirs(runs)
+        skill = {"status": "judged", "class": "normal", "judged_in_part": True}
+        report = {"requests": 3, "dollars": 0.0, "requests_stopped_by_the_cap": 0, "ledger_committed_dollars": 0.0,
+                  "tokens": {"input": 0, "cache_write": 0, "cache_read": 0, "output": 0},
+                  "skills": [dict(skill, files_not_sent=[{"path": ".env", "size": 1, "reason": "x"}]),
+                             dict(skill, files_redacted=[{"path": "a.py", "values_redacted": 2}, {"path": "b.py", "values_redacted": 1}]),
+                             dict(skill, files_not_listed=4, files_redacted=[{"path": "c.py", "values_redacted": 5}]),
+                             {"status": "judged", "class": "normal", "judged_in_part": False}]}
+        with open(os.path.join(runs, "case_0.report.json"), "w", encoding="utf-8") as f:
+            json.dump(report, f)
+        res = run.summarize(runs, 1)
+        self.assertEqual(res["judged_in_part_by_cause"], {"files_left_out": 2, "values_redacted": 2})
+        self.assertEqual(res["values_redacted"], 8)
+        self.assertEqual(res["judged_by_class"], {"normal (in part)": 3, "normal": 1})
+
     def test_nothing_runs_until_the_names_are_reviewed(self):
         for mode in ("rules", "judge"):
             with self.assertRaises(SystemExit) as e:

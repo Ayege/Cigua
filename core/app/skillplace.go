@@ -2,6 +2,9 @@ package app
 
 import (
 	"cmp"
+	"crypto/rand"
+	"encoding/binary"
+	"math/bits"
 	"net/url"
 	"path"
 	"path/filepath"
@@ -77,6 +80,13 @@ type placer struct {
 	// placed keeps what the source said of each path, which many findings
 	// share.
 	placed map[string]placeAnswer
+	// inside are the bases that lie in a skill's folder, each with the names
+	// that the skill lists under it, as a relative location read against
+	// that base would write them (see endsInBaseSkill). It is made on first
+	// use.
+	inside     []baseNames
+	insideDone bool
+	hash       nameHash
 }
 
 // listing is what a skill's listing names, by key: its files and the folders
@@ -244,6 +254,12 @@ func (p *placer) readings(loc string) []reading {
 // nothing that exists counts only when no reading names a place that does (a
 // relative location read against the wrong base, an escape that was none),
 // and one with a cut line suffix only when what is left exists or is listed.
+// When no reading names a place that exists or that a listing names, and
+// one of them falls in no skill, the location is not placed either: a
+// relative location is read against the working directory and against the
+// scanned folder, and with nothing to tell the two apart, the place may be
+// the one outside every skill ("s1/gone.md" from above a scanned skill s2 is
+// a place beside s2, or one in s2 that holds none of a skill nested in it).
 //
 // A location that is placed but names no place that exists may be two paths
 // that a scanner wrote as one ("s1/run.sh /t/s2/notes.md", or one joined
@@ -254,13 +270,13 @@ func (p *placer) readings(loc string) []reading {
 // not placed. So is one that holds more than maxTextParts of them, which
 // bounds the work that a long location costs, and one whose text ends in a
 // file or folder of another skill with no separator before it (see
-// endsInAnother).
+// endsInAnother, and endsInBaseSkill for a base that is inside a skill).
 func (p *placer) locate(loc string) spot {
 	s, exists := p.place(loc)
 	if !s.placed || exists {
 		return s
 	}
-	if p.endsInAnother(loc, s.hits) {
+	if p.endsInAnother(loc, s.hits) || p.endsInBaseSkill(loc, s.hits) {
 		s.placed = false
 		return s
 	}
@@ -307,6 +323,173 @@ func (p *placer) endsInAnother(loc string, hits []hit) bool {
 					if slices.ContainsFunc(p.dirs[i], func(d string) bool { return strings.HasSuffix(t[:j], path.Base(d)) }) {
 						return true
 					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+// baseNames is a base that lies in a skill's folder, and the names that the
+// skill lists at or under it, written from the base: each as the hash of
+// its text with its length (nameKey), so that the set takes a few bytes a
+// name whatever the names' length, and longest, the length of the longest.
+type baseNames struct {
+	skill   int
+	keys    map[nameKey]struct{}
+	longest int
+}
+
+// nameKey is a text's length and its hash (nameHash).
+type nameKey struct {
+	hash uint64
+	n    int
+}
+
+// nameHash is a polynomial hash of a text, modulo the prime 2^61-1, at a
+// base that is drawn for each run: the hash of a text with one byte more at
+// its end or at its start is one step from the text's own, so every name on
+// the way down a listed path, and every ending of a location's text, is
+// hashed in one pass. Two texts of one length share a hash by chance about
+// once in 2^61 divided by the length, and a skill cannot choose its names
+// to meet a base that it does not know.
+type nameHash struct{ base uint64 }
+
+const hashPrime = 1<<61 - 1
+
+func newNameHash() nameHash {
+	var b [8]byte
+	_, _ = rand.Read(b[:]) // never fails (crypto/rand)
+	return nameHash{base: binary.LittleEndian.Uint64(b[:])%(hashPrime-256) + 256}
+}
+
+// mul is a*b modulo the prime, for a and b under it.
+func (nameHash) mul(a, b uint64) uint64 {
+	hi, lo := bits.Mul64(a, b)
+	// 2^64 is 8 modulo the prime, and 2^61 is 1.
+	s := hi<<3 | lo>>61
+	s += lo & hashPrime
+	s = s&hashPrime + s>>61
+	if s >= hashPrime {
+		s -= hashPrime
+	}
+	return s
+}
+
+func (nameHash) add(a, b uint64) uint64 {
+	if a += b; a >= hashPrime {
+		a -= hashPrime
+	}
+	return a
+}
+
+// addPath adds rest, a listed path written from the base, and each folder
+// on the way to it: its beginnings up to each slash.
+func (b *baseNames) addPath(h nameHash, rest string) {
+	var sum uint64
+	for i := 0; i < len(rest); i++ {
+		if rest[i] == '/' && i > 0 {
+			b.keys[nameKey{sum, i}] = struct{}{}
+		}
+		sum = h.add(h.mul(sum, h.base), uint64(rest[i])+1)
+	}
+	b.keys[nameKey{sum, len(rest)}] = struct{}{}
+	b.longest = max(b.longest, len(rest))
+}
+
+// endsIn says whether t ends in one of the names. It costs a step for each
+// byte of the longest name at most, and no memory. A text that only shares
+// a name's hash counts as ending in it: that holds back more, never less.
+func (b *baseNames) endsIn(h nameHash, t string) bool {
+	var sum uint64
+	pow := uint64(1)
+	for i := len(t) - 1; i >= 0 && len(t)-i <= b.longest; i-- {
+		sum = h.add(sum, h.mul(uint64(t[i])+1, pow))
+		pow = h.mul(pow, h.base)
+		if _, ok := b.keys[nameKey{sum, len(t) - i}]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// basesInside finds, once, the bases that lie in a skill's folder: the
+// working directory of a scan that was started inside a skill, or a scanned
+// folder that is one. A relative path is read against a base, so the files
+// of the skill around it are named from there without the skill's folder
+// name: from a working directory s2, "notes.md" is s2's file.
+func (p *placer) basesInside() []baseNames {
+	if p.insideDone {
+		return p.inside
+	}
+	p.insideDone, p.hash = true, newNameHash()
+	type at struct {
+		skill int
+		pre   string
+	}
+	var seen []at
+	for _, b := range p.bases {
+		disk, text, _ := p.keys(b)
+		for _, k := range []string{disk, text} {
+			if k == "" {
+				continue
+			}
+			// The deepest skill whose folder is the base or holds it.
+			in, inLen, pre := -1, -1, ""
+			for i, ds := range p.dirs {
+				for _, d := range ds {
+					switch {
+					case k == d && len(d) > inLen:
+						in, inLen, pre = i, len(d), ""
+					case strings.HasPrefix(k, d+"/") && len(d) > inLen:
+						in, inLen, pre = i, len(d), k[len(d)+1:]+"/"
+					}
+				}
+			}
+			if in < 0 || slices.Contains(seen, at{in, pre}) {
+				continue
+			}
+			seen = append(seen, at{in, pre})
+			// Every listed name is a listed path or a folder on the way to
+			// one, so the paths give them all.
+			bn := baseNames{skill: in, keys: map[nameKey]struct{}{}}
+			for n := range p.files[in].paths {
+				if rest, ok := strings.CutPrefix(n, pre); ok && rest != "" {
+					bn.addPath(p.hash, rest)
+				}
+			}
+			if len(bn.keys) > 0 {
+				p.inside = append(p.inside, bn)
+			}
+		}
+	}
+	return p.inside
+}
+
+// endsInBaseSkill says whether a reading of loc, as written or cleaned, ends
+// in a file or folder of a skill that a base lies in, named from that base,
+// when that skill is none of hits: from a working directory s2,
+// "/t/s1/xnotes.md" and "/t/s1/x/notes.md" end in s2's notes.md, a second
+// path, relative to the working directory, run into the first. Such a path
+// holds no folder name of its skill, so endsInAnother does not see it. This
+// is only asked of a location that names no place that exists, and only for
+// a base inside a skill (a scanned folder that is a skill, or a scan that
+// was started inside one; a scan of a folder of skills from above them has
+// none), since every skill lists a SKILL.md and such a name alone would
+// hold back every skill for any finding that ends in it. It looks at the
+// listing alone, from the end of the text for as long as the longest name.
+func (p *placer) endsInBaseSkill(loc string, hits []hit) bool {
+	bases := p.basesInside()
+	if len(bases) == 0 {
+		return false
+	}
+	for _, r := range p.readings(loc) {
+		for _, t := range []string{r.abs, path.Clean(r.abs)} {
+			t = strings.ToLower(p.src.Fold(t))
+			for i := range bases {
+				b := &bases[i]
+				if !slices.ContainsFunc(hits, func(h hit) bool { return h.skill == b.skill }) && b.endsIn(p.hash, t) {
+					return true
 				}
 			}
 		}
@@ -364,7 +547,7 @@ func (p *placer) place(loc string) (spot, bool) {
 		anyExists = anyExists || e
 	}
 	var best []hit
-	bestClass, placed := 3, true
+	bestClass, placed, nowhere := 3, true, false
 	add := func(hs []hit, class int) {
 		switch {
 		case class < bestClass:
@@ -392,6 +575,7 @@ func (p *placer) place(loc string) (spot, bool) {
 			tc = 2
 		}
 		if dc == 3 && tc == 3 {
+			nowhere = true
 			continue
 		}
 		placed = placed && direct
@@ -401,6 +585,12 @@ func (p *placer) place(loc string) (spot, bool) {
 		if tc < 3 {
 			add(th, tc)
 		}
+	}
+	// Nothing is there, and nothing that a listing names, to say which
+	// reading is meant, and one of them is in no skill: the place may be
+	// outside every skill.
+	if nowhere && !anyExists && bestClass == 2 {
+		placed = false
 	}
 	return spot{hits: best, placed: placed && bestClass < 3}, anyExists
 }
@@ -543,4 +733,63 @@ func secretHolds(nSkills int, hold []holdKind, spots []spot) [][]heldPlace {
 		}
 	}
 	return held
+}
+
+// withholdOtherNames holds back each listed file that is the same file
+// (SkillFile.ID) as one that is held back, in every skill: one that a
+// finding holds back (withheld), and one that its name holds back
+// (domain.SecretFile). A finding names a file by one name, and a hard link,
+// or a folder that is mounted twice, gives it another, which would be sent.
+// refs and withheld are each skill's files still to send and those held
+// back, and are changed in place.
+//
+// When a finding holds back a place whose file the listing does not give (a
+// whole skill, a folder that the listing does not enter, a link, a skill
+// with files that no listing named, a location that cannot be placed), the
+// file it is about is not known. Then every listed file that has a name
+// outside the listing (SkillFile.MoreNames) is held back as well: that name
+// may be the place.
+func (p *placer) withholdOtherNames(skills []domain.SkillRef, held [][]heldPlace, refs []domain.SkillRef, withheld [][]domain.NotSent) {
+	ids := map[string]bool{}
+	unknown := false
+	for i, s := range skills {
+		byPath := make(map[string]domain.SkillFile, len(s.Files))
+		for _, f := range s.Files {
+			byPath[f.Path] = f
+			if !f.Folder && !f.Link && f.ID != "" && domain.SecretFile(f.Path) {
+				ids[f.ID] = true
+			}
+		}
+		for _, n := range withheld[i] {
+			if f := byPath[n.Path]; f.Folder || f.Link || f.ID == "" {
+				unknown = true
+			} else {
+				ids[f.ID] = true
+			}
+		}
+		for _, h := range held[i] {
+			if h.rel == "" || s.Unlisted > 0 || under(p.files[i].closed, h.rel) {
+				unknown = true
+			}
+		}
+	}
+	if len(ids) == 0 && !unknown {
+		return
+	}
+	for i := range refs {
+		keep := refs[i].Files[:0:0]
+		for _, f := range refs[i].Files {
+			switch {
+			case f.Folder || f.Link:
+				keep = append(keep, f)
+			case f.ID != "" && ids[f.ID] && !domain.SecretFile(f.Path):
+				withheld[i] = append(withheld[i], domain.NotSent{Path: f.Path, Size: f.Size, Reason: domain.NotSentSameFile})
+			case unknown && f.MoreNames && !domain.SecretFile(f.Path):
+				withheld[i] = append(withheld[i], domain.NotSent{Path: f.Path, Size: f.Size, Reason: domain.NotSentMoreNames})
+			default:
+				keep = append(keep, f)
+			}
+		}
+		refs[i].Files = keep
+	}
 }

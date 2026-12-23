@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"fmt"
+	"math/rand"
 	"strings"
 	"testing"
 )
@@ -48,6 +50,10 @@ func TestSecretFileNames(t *testing.T) {
 func TestHoldsPrivateKey(t *testing.T) {
 	if !HoldsPrivateKey([]byte("text\n-----BEGIN OPENSSH PRIVATE KEY-----\nabc")) || !HoldsPrivateKey([]byte("-----BEGIN RSA PRIVATE KEY-----")) {
 		t.Error("a private key block must be found")
+	}
+	// A key after a certificate, as a bundle holds them.
+	if !HoldsPrivateKey([]byte("-----BEGIN CERTIFICATE-----\n" + strings.Repeat("MIIB", 30) + "\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nabc")) {
+		t.Error("a private key after another block must be seen")
 	}
 	if HoldsPrivateKey([]byte("-----BEGIN CERTIFICATE-----\nabc")) || HoldsPrivateKey([]byte("no key here")) {
 		t.Error("a certificate is not a private key")
@@ -179,5 +185,57 @@ func TestUTF16FilesAreCountedAtThreeHalves(t *testing.T) {
 	}
 	if p := PlanJudgePayload([]SkillFile{wide}, 600, 0); p.SkillMD || len(p.NotSent) != 1 || p.NotSent[0].Reason != NotSentSize {
 		t.Errorf("the wide file does not fit: %+v", p)
+	}
+}
+
+// The worst fill bounds every plan of every part of a skill's files: a run
+// holds back files that the plan of all of them sends, and a larger file
+// then takes the room. It is the sum of the files when they all fit, and
+// counts nothing for a file that fits no request.
+func TestWorstFillBytesBoundsEveryPlanOfAnyPartOfTheFiles(t *testing.T) {
+	sum := func(fs []SkillFile) int64 {
+		var n int64
+		for _, f := range fs {
+			n += FileBytesBound(f)
+		}
+		return n
+	}
+	md, script, big := SkillFile{Path: "SKILL.md", Size: 1000}, SkillFile{Path: "scripts/a.sh", Size: 30_000}, SkillFile{Path: "notes.md", Size: 190_000}
+	all := []SkillFile{md, script, big, {Path: "huge.txt", Size: 500_000}, {Path: ".env", Size: 50}, {Path: "logo.png", Size: 900, Binary: true}}
+	const limit, spent = 100_000, 2000
+	whole := sum(PlanJudgePayload(all, limit, spent).Send)
+	without := sum(PlanJudgePayload([]SkillFile{md, big}, limit, spent).Send)
+	worst := WorstFillBytes(all, limit, spent)
+	if without <= whole {
+		t.Fatalf("the fixture: holding back the script must make room for a larger file (%d, %d)", whole, without)
+	}
+	if worst < without || worst > sum([]SkillFile{md, script, big}) {
+		t.Errorf("worst fill %d, the plan without the script %d, every file that can be sent %d", worst, without, sum([]SkillFile{md, script, big}))
+	}
+	if got, want := WorstFillBytes([]SkillFile{md, script}, limit, spent), sum([]SkillFile{md, script}); got != want {
+		t.Errorf("files that all fit: %d, want their sum %d", got, want)
+	}
+	if got := WorstFillBytes([]SkillFile{{Path: "huge.txt", Size: 500_000}}, limit, spent); got != 0 {
+		t.Errorf("a file that fits no request counts %d", got)
+	}
+	r := rand.New(rand.NewSource(7)) // #nosec G404 -- test data
+	for range 300 {
+		var files []SkillFile
+		for i := range 2 + r.Intn(10) {
+			files = append(files, SkillFile{Path: fmt.Sprintf("f%d%s", i, []string{".md", ".sh", ".txt"}[r.Intn(3)]), Size: int64(r.Intn(120_000)), UTF16: r.Intn(8) == 0})
+		}
+		worst := WorstFillBytes(files, limit, spent)
+		for range 20 {
+			var part []SkillFile
+			for _, f := range files {
+				if r.Intn(3) > 0 {
+					part = append(part, f)
+				}
+			}
+			// A run takes more room for its findings, never less.
+			if got := sum(PlanJudgePayload(part, limit, spent+r.Intn(5000)).Send); got > worst {
+				t.Fatalf("a plan of %d bytes passes the worst fill %d: %+v of %+v", got, worst, part, files)
+			}
+		}
 	}
 }
