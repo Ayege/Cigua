@@ -11,3 +11,25 @@ vhs hack/demo/tapes/guard.tape           # also: agents, scan, redteam, posture
 ```
 
 The demo stack uses its own ports so it does not collide with the e2e suites.
+
+How the tapes record:
+- Each tape waits for the output it shows (`Wait+Screen`) before its
+  screenshot, so a slow machine records late, never early. A `Screenshot`
+  must not be a tape's last command (vhs drops it), so each ends with a
+  `Sleep`.
+- `scan.tape` copies `examples/vulnerable-agent-repo` to a temporary
+  folder outside this repository and scans the copy: a scan that starts in
+  a folder of a git repository adds ` [path …]` to each finding.
+- `redteam.tape` runs one probe at a time (`--concurrency 1`). The ML
+  detector runs on the CPU and the demo profile lets a prompt through when a
+  detector takes longer than 3 seconds, so parallel probes on a busy laptop
+  show breaches that are only timeouts.
+- vhs also writes a GIF for each tape; the README uses `guard.gif` and
+  `agents.gif`. Delete the others (`scan.gif`, `redteam.gif`, `posture.gif`)
+  before you commit.
+- Stop the stack with
+  `pkill -f 'detector.py 127.0.0.1:50072|coraza-detector|mockllm|mockmcp|cigua guard --local'`.
+
+The console images (`docs/assets/console-*.png`) come from the console
+guide instead: `SCREENSHOTS=1 hack/docs/guides/07-console.sh` (see
+[docs/console.md](../../docs/console.md)).
