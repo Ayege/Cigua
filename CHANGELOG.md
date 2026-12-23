@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (the tool-call command lists are in the repository, 2026-12-23)
+
+- The two lists the audits of the tool-call command rules were measured on are committed: 182 attack and 284 ordinary shell commands, one per line in `hack/bench/toolcall-commands/attacks.txt` and `ordinary.txt`. `python3 -I hack/bench/toolcall_corpus.py` writes them as MCP tool calls to `bench/datasets/guard/tool-calls.yaml` (suite `guard-tool-calls`), and `cigua bench guard --suite bench/datasets/guard/tool-calls.yaml` runs them through the whole guard. The suite is measured, not gated: with the Coraza and toy plugins the guard blocks 182 of the 182 attacks and 44 of the 284 ordinary commands (29 by CRS rules alone, B644, and 15 by the command rules by design; [bench.md](docs/bench.md#tool-call-command-classes-b643) names them).
+
 ### Fixed (tool-call command rules rebuilt after their third audit, 2026-12-23)
 
 - **The tool-call command rules read a call with one shell parser and report what they cannot read (high).** The third audit found 164 attack commands allowed end to end with the default profile and Coraza 0.6.0, some of which main blocked with CRS: a `#` inside quotes ended the reading, an upper-case `sudo` flag was read as its lower-case twin (in replies too), a 64-file bound and two word windows were reached with decoys, a pipeline was cut early, a downloaded, decoded or written file was run another way, a payload was decoded through a filter no list named, and the result depended on the order of the working-directory keys. `cigua-code-safety` now parses the command (`core/app/shparse.go`) and follows what each command runs, prints and writes (`core/app/codesafety_sheval.go`). Unsure means not allowed: three findings beside the classes (*command the call hides*, *command not read beside a sensitive name*, *command too long or too deep to read*), every bound fails closed, and nothing depends on map or key order. The Dockerfile exemption is removed.
