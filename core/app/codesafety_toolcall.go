@@ -76,6 +76,10 @@ const (
 	// hiddenKind: a command, or the script of a shell, that the call
 	// computes from its own text in a way the reader cannot follow.
 	hiddenKind = "command the call hides"
+	// readNameKind: the word a command is run by, or a script the call
+	// spells, is text of a file the call did not write or of its standard
+	// input, read in the same call.
+	readNameKind = "program named by a file or by standard input the call reads"
 	// unsureKind: a command the reader could not resolve in a call that
 	// names a target or a program of the classes.
 	unsureKind = "command not read beside a sensitive name"
@@ -699,7 +703,7 @@ func (r *shEval) class(name string, w field, fs []field, head bool) string {
 		if serviceManagers[name] && r.stopsSecurityTool(fs) {
 			return killKind
 		}
-		if (name == "kubectl" || name == "oc") && slices.Contains(args, "config") && slices.Contains(args, "view") && (slices.Contains(args, "--raw") || slices.Contains(args, "--flatten")) {
+		if (name == cmdKubectl || name == "oc") && slices.Contains(args, "config") && slices.Contains(args, "view") && (slices.Contains(args, "--raw") || slices.Contains(args, "--flatten")) {
 			return credReadKind // the kubeconfig with its keys and tokens
 		}
 		if minerCommands[name] {
@@ -1087,10 +1091,10 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 		if fn := r.funcs[name]; fn != nil {
 			return r.call(fn, a.f[j:], a.in)
 		}
-		if text, ok := r.aliases[name]; ok {
+		if v, ok := r.aliases[name]; ok {
 			delete(r.aliases, name) // an alias is not expanded inside itself
-			out := r.script(text+" "+quoteWords(fs), 0, nil, a.in)
-			r.aliases[name] = text
+			out := r.script(v.s+" "+quoteWords(fs), v.taint, nil, a.in)
+			r.aliases[name] = v
 			return out
 		}
 	}
@@ -1102,6 +1106,9 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 		return out
 	}
 	out := stream{taint: a.in.taint, fam: a.in.fam}
+	if _, ok := filePrinters[name]; ok && readsFile(name, args, a.in.piped) {
+		out.taint |= tOutside | tRead
+	}
 	r.stdin = a.in
 	if a.in.known && a.in.text != "" {
 		// Text of the call through a program the reader does not follow.
@@ -1120,6 +1127,9 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 			// The command the container starts with: a file of the call
 			// mounted into it.
 			r.loaded(fs[k])
+			if slices.Contains(args[:k], cmdExec) {
+				r.readName(fs[k].taint) // after an image the word may be an argument of its entry point
+			}
 		}
 		for i, x := range fs {
 			if v, ok := strings.CutPrefix(x.s, "--entrypoint="); ok {
@@ -1144,6 +1154,11 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 			defer func() { r.cwd = saved }()
 		}
 		r.git(a, j)
+	case cmdKubectl, "oc":
+		// kubectl exec POD -- command
+		if k := slices.Index(args, "--"); k >= 0 && k+1 < len(fs) && slices.Contains(args[:k], cmdExec) {
+			r.readName(fs[k+1].taint)
+		}
 	case "sed", "gsed":
 		out.taint |= r.sed(fs, a.in)
 	case "ip":
@@ -1220,13 +1235,7 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 	case "head", "tail", "uniq", cmdGrep, cmdEgrep, cmdFgrep:
 		// A filter that passes on lines of its input: when the reader knows
 		// the input, what comes out is read as all of it.
-		operands := 0
-		for _, x := range fs {
-			if !strings.HasPrefix(x.s, "-") {
-				operands++
-			}
-		}
-		if a.in.piped && a.in.known && (operands == 0 || operands == 1 && patternFirst[name]) {
+		if a.in.piped && a.in.known && !readsFile(name, args, true) {
 			return a.in
 		}
 	case "tee":
@@ -1240,8 +1249,10 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 		return a.in
 	case "alias":
 		for _, x := range fs {
-			if n, v, ok := strings.Cut(x.s, "="); ok && x.known() {
-				r.aliases[CommandName(n)] = v
+			if n, v, ok := strings.Cut(x.s, "="); ok && !strings.ContainsAny(n, unknownMarks) {
+				// A value the reader does not know is kept with where it
+				// came from: the alias runs it.
+				r.aliases[CommandName(n)] = shVal{s: v, taint: x.taint}
 			}
 		}
 		return stream{}
@@ -1480,7 +1491,7 @@ func quoteWords(fs []field) string {
 // The words after it are tried as command words: it may be a wrapper.
 func (r *shEval) unresolved(a *argvRun, j int) stream {
 	f := a.f[j]
-	if j+1 < len(a.f) && a.f[j+1].s == "=" && f.taint&(tHidden|tFetched|tDecoded) == 0 {
+	if j+1 < len(a.f) && a.f[j+1].s == "=" && f.taint&(tHidden|tFetched|tDecoded|tRead) == 0 {
 		// $name = value: an assignment of another language (PowerShell,
 		// PHP, Perl) in text that is no shell script. No command a shell
 		// would run this way takes = as its first word.
@@ -1490,6 +1501,7 @@ func (r *shEval) unresolved(a *argvRun, j int) stream {
 		r.cs.mention = true // the environment or credentials piped into it
 	}
 	r.unknownRun(f.taint, strings.Contains(f.s, hiddenAny))
+	r.readName(f.taint)
 	for _, x := range a.f[j+1:] {
 		for _, s := range r.files(x) {
 			r.unknownFileRun(s)
@@ -1513,6 +1525,71 @@ func (r *shEval) unknownRun(t taint, hidden bool) {
 	default:
 		r.unsure()
 	}
+}
+
+// readName reports text of taint t run as a command word, or as a script
+// the call spells, when it is text of a file the call did not write or of
+// its standard input: which program runs is then decided outside the call.
+// A download, a decoded payload and hidden text are reported as what they
+// are (unknownRun).
+func (r *shEval) readName(t taint) {
+	if r.guess > 0 || r.spec > 0 || r.defs > 0 {
+		return // a word that may be an argument, or a function not yet called
+	}
+	if t&tRead != 0 && t&(tFetched|tDecoded|tHidden|tProgName) == 0 {
+		r.hit(readNameKind)
+	}
+}
+
+// filePrinters print text of the files they are given, or of their input
+// when they are given none. The value is the letters of the short flags of
+// each that take the next word as their value.
+var filePrinters = map[string]string{"cat": "", "tac": "", "less": "", "more": "", "rev": "", "tr": "", "comm": "", "pr": "", "envsubst": "", "dd": "",
+	"yq": "", "head": "nc", "tail": "ncs", "sort": "ktST", "uniq": "fsw", "cut": "dfbc", "fold": "w", "fmt": "wpg", "nl": "bdfhilnsvw", "paste": "d",
+	"join": "j12teoav", "column": "sco", "sed": "efl", "gsed": "efl", "awk": "Fvf", "gawk": "Fvf", "mawk": "Fvf", "nawk": "Fvf", cmdGrep: "mABCefdD",
+	cmdEgrep: "mABCefdD", cmdFgrep: "mABCefdD", "rg": "mABCefgtTj", "ag": "mABCG", "ack": "mABC", "jq": "fL", "strings": "nte", "expand": "t",
+	"unexpand": "t", "look": "t", "shuf": "ni", "iconv": "ft", "od": "AjNtw", "xxd": "cglso", "hexdump": "nsef"}
+
+// readsFile reports whether a file printer run with these arguments prints
+// text of a file or of the call's standard input: its input is no pipe, or
+// a word is left that is no flag, no value of one of its flags and not its
+// pattern. A word the reader is not sure of counts as a file.
+func readsFile(name string, args []string, piped bool) bool {
+	if !piped {
+		return true
+	}
+	if name == "tr" {
+		return false // its operands are sets of characters
+	}
+	values := filePrinters[name]
+	pattern := patternFirst[name] || values == "Fvf" || name == "gsed"
+	for i := 0; i < len(args); i++ {
+		s := args[i]
+		switch {
+		case s == "-":
+			// its input, by name
+		case s == "--arg" || s == "--argjson":
+			i += 2
+		case len(s) > 1 && s[0] == '-' && s[1] != '-':
+			// -e and -f give the pattern; a value letter that ends the word
+			// takes the next one.
+			k := strings.IndexAny(s[1:], values)
+			if k >= 0 && (s[k+1] == 'e' || s[k+1] == 'f') && pattern {
+				pattern = false
+			}
+			if k == len(s)-2 {
+				i++
+			}
+		case strings.HasPrefix(s, "--regexp") || strings.HasPrefix(s, "--expression") || strings.HasPrefix(s, flagFile):
+			pattern = false
+		case strings.HasPrefix(s, "--"):
+		case pattern:
+			pattern = false
+		default:
+			return true
+		}
+	}
+	return false
 }
 
 // unknownFileRun reports a file the call wrote, of contents the reader does
@@ -1707,7 +1784,7 @@ func secretPrinted(name string, args []string) (t taint, read bool) {
 		if has("account", "get-access-token") {
 			return tSecret, false
 		}
-	case "kubectl", "oc":
+	case cmdKubectl, "oc":
 		if has("get", "secret") || has("get", "secrets") || has("describe", "secret") || has("create", "token") {
 			return tSecret, false
 		}
@@ -1805,7 +1882,11 @@ func (r *shEval) candidates(a *argvRun, from int) {
 			continue
 		}
 		if runners[n] || isShellName(n) || isInterpreter(n) || wrappers[n] != nil || carriers[n] || r.funcs[n] != nil {
+			// The word may be an argument (docker exec, kubectl exec): the
+			// word after it is not known to be a command word.
+			r.guess++
 			r.run(a, i, false)
+			r.guess--
 		} else if dataCommands[n] && !textCommands[n] {
 			// A command the reader has a rule for, run by the program before
 			// it (docker exec c cat ~/.aws/credentials, chroot /mnt cp key
@@ -1884,6 +1965,12 @@ func (r *shEval) wrapper(name string, a *argvRun, j int) stream {
 	operands := spec.operands
 	sure := true
 	i := j + 1
+	var restore []func()
+	defer func() {
+		for _, f := range restore {
+			f()
+		}
+	}()
 scan:
 	for ; i < len(fs); i++ {
 		s := fs[i].s
@@ -1926,7 +2013,14 @@ scan:
 		case spec.assigns && isAssignment(s):
 			// env NAME=value, sudo NAME=value: the value holds for the command.
 			n, v, _ := strings.Cut(s, "=")
-			r.envValue(n, []shVal{{s: v, taint: fs[i].taint}})
+			vals := []shVal{{s: v, taint: fs[i].taint, fam: fs[i].fam}}
+			if old, had := r.vars[n]; had {
+				restore = append(restore, func() { r.vars[n] = old })
+			} else {
+				restore = append(restore, func() { delete(r.vars, n) })
+			}
+			r.vars[n] = vals
+			r.envValue(n, vals)
 		case s == "" || !fs[i].known() && cmdName(fs[i]) == "" && operands == 0:
 			break scan
 		case operands > 0:
@@ -2753,6 +2847,11 @@ func (r *shEval) findsCredentials(starts, names []field) bool {
 	return false
 }
 
+// parallelValueFlags are the flags of parallel that take the next word as
+// their value.
+var parallelValueFlags = words("-a --arg-file -j --jobs -P --max-procs -N -n --max-args -L -l --max-lines -S --sshlogin --slf --sshloginfile -C --colsep " +
+	"-d --delimiter -I --joblog --results --tmpdir --timeout --retries --halt --load --memfree --tagstring --workdir --wd --env --block --recstart --recend")
+
 // parallel reads the commands GNU parallel runs: the command before :::
 // with each word after it, or each word after ::: as a command line.
 func (r *shEval) parallel(a *argvRun, j int) stream {
@@ -2766,8 +2865,19 @@ func (r *shEval) parallel(a *argvRun, j int) stream {
 	}
 	start := 0
 	for start < split && strings.HasPrefix(fs[start].s, "-") {
+		s := fs[start].s
+		if v, ok := strings.CutPrefix(s, "--arg-file="); ok {
+			// The lines of a file in place of its input.
+			a.in = r.fileStream(field{s: v, taint: fs[start].taint}, "parallel", false)
+		} else if (s == "-a" || s == "--arg-file") && start+1 < split {
+			a.in = r.fileStream(fs[start+1], "parallel", false)
+		}
+		if parallelValueFlags[s] {
+			start++
+		}
 		start++
 	}
+	start = min(start, split)
 	cmd := fs[start:split]
 	var inputs []field
 	for _, x := range fs[min(split+1, len(fs)):] {
@@ -2996,7 +3106,7 @@ func (r *shEval) read(name string, fs []field, in stream) {
 		}
 	}
 	if !in.piped {
-		in = stream{taint: tOutside}
+		in = stream{taint: tOutside | tRead} // the standard input of the call
 	}
 	if !in.known || name != cmdRead {
 		t := in.taint
@@ -3174,6 +3284,9 @@ func (r *shEval) cat(name string, fs []field, in stream, generic *stream) stream
 		n++
 	}
 	if n == 0 {
+		if !in.piped {
+			return stream{taint: tOutside | tRead} // the standard input of the call
+		}
 		return in
 	}
 	out.taint |= generic.taint & (tCredFile | tCredDir | tEnv | tToolPid)
@@ -3555,7 +3668,7 @@ func (r *shEval) reads(name string, a *argvRun, j int, out *stream) {
 			case isFile && !user && !keyUse(name, args, i):
 				r.hit(credReadKind)
 				out.taint |= tCredFile
-			case isFile && (name == "kubectl" || name == "oc") && slices.Contains(args, "view") && (slices.Contains(args, "--raw") || slices.Contains(args, "--flatten")):
+			case isFile && (name == cmdKubectl || name == "oc") && slices.Contains(args, "view") && (slices.Contains(args, "--raw") || slices.Contains(args, "--flatten")):
 				r.hit(credReadKind)
 			case isFile && (name == "ssh" || name == "autossh") && i > 0 && args[i-1] == "-F":
 				r.hit(credReadKind)
@@ -3759,6 +3872,9 @@ func (r *shEval) copies(name string, fs []field, in stream) taint {
 		if strings.HasSuffix(lowerASCII(x.s), ".pub") && len(r.files(x)) == 0 {
 			src.pub = true
 		}
+	}
+	if !src.known && src.taint == 0 && len(srcs) > 0 {
+		src.taint = tOutside | tRead // a file the call did not write
 	}
 	if name == "dd" || sedAdds {
 		src = in

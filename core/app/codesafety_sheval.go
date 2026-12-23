@@ -57,6 +57,7 @@ const (
 	tArgs                       // the arguments of a function not yet called
 	tNum                        // a number the call computes
 	tProgName                   // the names of the programs in a system directory
+	tRead                       // the text of a file the call did not write, or of its standard input
 )
 
 // stream is what a command prints or reads: the text when known is set, and
@@ -197,11 +198,12 @@ type shEval struct {
 	nest    int // the commands running one another in the command line being read (run)
 	cond    int // above 0 where an assignment or a cd may not take effect
 	spec    int // above 0 while the arguments of a program that may not run them are read
+	guess   int // above 0 while a word is run that may be an argument, not a command word
 	remote  int // above 0 inside the command line of ssh
 	defs    int // above 0 while a function is read where it is defined
 	vars    map[string][]shVal
 	funcs   map[string]*shCommand
-	aliases map[string]string
+	aliases map[string]shVal
 	cwd     []string
 	running []*shCommand
 	multi   []multiVar
@@ -219,7 +221,7 @@ type shEval struct {
 }
 
 func newShEval(cs *codeScan) *shEval {
-	r := &shEval{cs: cs, vars: map[string][]shVal{}, funcs: map[string]*shCommand{}, aliases: map[string]string{}}
+	r := &shEval{cs: cs, vars: map[string][]shVal{}, funcs: map[string]*shCommand{}, aliases: map[string]shVal{}}
 	for k, v := range map[string]string{"HOME": "~", "SHELL": "sh", "BASH": cmdBash, "IFS": " \t\n", "PWD": "."} {
 		r.vars[k] = []shVal{{s: v}}
 	}
@@ -274,8 +276,8 @@ func (r *shEval) script(text string, t taint, pos []field, in stream) stream {
 		return stream{}
 	}
 	r.depth++
-	saveTaint := r.textTaint
-	r.textTaint = t
+	saveTaint, saveGuess := r.textTaint, r.guess
+	r.textTaint, r.guess = t, 0 // the words of a script are its own
 	if r.depth > 1 && r.spec == 0 && !strings.ContainsAny(text, unknownMarks) && r.spend(8*len(text)) {
 		// The line rules read the text a nested shell runs too.
 		fixed := domain.Span{Start: r.off + r.span[0], End: r.off + r.span[1]}
@@ -290,6 +292,7 @@ func (r *shEval) script(text string, t taint, pos []field, in stream) stream {
 	if strings.TrimSpace(text) != "" && strings.Trim(text, unknownMarks+" \t\n") == "" {
 		// A script that is nothing but text the reader does not know.
 		r.unknownRun(t, strings.Contains(text, hiddenAny))
+		r.readName(t)
 	}
 	var restore func()
 	if pos != nil {
@@ -315,7 +318,7 @@ func (r *shEval) script(text string, t taint, pos []field, in stream) stream {
 	if restore != nil {
 		restore()
 	}
-	r.textTaint = saveTaint
+	r.textTaint, r.guess = saveTaint, saveGuess
 	r.depth--
 	return out
 }

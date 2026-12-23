@@ -776,15 +776,15 @@ func (r *shEval) fileStream(f field, head string, redirected bool) stream {
 		return stream{known: true, piped: true, file: true}
 	case strings.HasPrefix(l, "/proc/") && strings.HasSuffix(l, "/environ"):
 		out.known, out.text = false, ""
-		out.taint |= tEnv
+		out.taint |= tEnv | tRead
 	case len(found) > 0:
 	case r.credFile(f):
-		out.taint |= tCredFile
+		out.taint |= tCredFile | tRead
 		if redirected && !stdinUsers[head] && !netTools[head] {
 			r.hit(credReadKind)
 		}
 	default:
-		out.taint |= tOutside
+		out.taint |= tOutside | tRead
 		if secretsFile(l) {
 			out.taint |= tSecret
 		}

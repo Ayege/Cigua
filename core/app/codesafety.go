@@ -598,6 +598,7 @@ const (
 	cmdPwsh       = "pwsh"
 	cmdPowershell = "powershell"
 	cmdNode       = "node"
+	cmdKubectl    = "kubectl"
 	cmdXargs      = "xargs"
 	cmdSkill      = "skill"
 	cmdEcho       = "echo"

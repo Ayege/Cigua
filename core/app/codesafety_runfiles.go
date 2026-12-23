@@ -204,6 +204,9 @@ func (r *shEval) runValue(name string, v shVal) {
 		r.runsNamed(v.s, "hooks/*")
 	default:
 		r.runsNamed(v.s, "")
+		if strings.TrimSpace(v.s) != "" && strings.Trim(v.s, unknownMarks+" \t\n") == "" {
+			r.readName(v.taint) // the program or the start-up file is named by a file the call reads
+		}
 	}
 }
 
@@ -258,6 +261,9 @@ func (r *shEval) gitSetting(key string, v field) {
 		shell = shell || strings.HasPrefix(line, "/")
 	} else {
 		shell = true
+	}
+	if shell && under == "" && strings.TrimSpace(line) != "" && strings.Trim(line, unknownMarks+" \t\n") == "" {
+		r.readName(v.taint) // the command line is text of a file the call reads
 	}
 	if shell && v.known() && strings.ContainsAny(line, " \t;|&") {
 		// A command line: only a class the reader is certain of is reported.
@@ -465,11 +471,25 @@ var carriers = words("watch flock systemd-run chroot script strace ltrace nsente
 	"catchsegv dtruss trickle socksify lxc-attach machinectl wine mono qemu-x86_64 qemu-aarch64 qemu-arm box64 box86 " +
 	"sshpass softlimit envdir envuidgid setlock op doppler aws-vault dotenv direnv with-contenv s6-setuidgid")
 
+// pidCarriers work on a process already running when they are given -p, and
+// run no command then.
+var pidCarriers = words("taskset ionice chrt cpulimit prlimit")
+
+// knownCommand reports a name the reader has a rule or a table entry for.
+func (r *shEval) knownCommand(n string) bool {
+	return n != "" && (dataCommands[n] || classCommands[n] || runners[n] || isShellName(n) || isInterpreter(n) || wrappers[n] != nil || carriers[n] || r.funcs[n] != nil)
+}
+
 // carrier reads the command a carrier runs. What the carried command
 // changes of the call's state happens in another process.
 func (r *shEval) carrier(a *argvRun, j int) stream {
 	out := stream{taint: tOutside}
 	r.cond++
+	// A command the reader knows came before, or the carrier was given a
+	// process and no command: the words after are arguments.
+	named := pidCarriers[cmdName(a.f[j])] && slices.ContainsFunc(a.f[j+1:], func(x field) bool {
+		return x.s == "--pid" || len(x.s) > 1 && x.s[0] == '-' && x.s[1] != '-' && strings.Contains(x.s, "p")
+	})
 	for k := j + 1; k < len(a.f); k++ {
 		x := a.f[k]
 		if x.s == "" || strings.HasPrefix(x.s, "-") {
@@ -479,7 +499,17 @@ func (r *shEval) carrier(a *argvRun, j int) stream {
 		if x.known() && strings.ContainsAny(x.s, " \t\n;|&") {
 			s = r.script(x.s, x.taint, nil, a.in) // a command line given whole (script -c, watch 'a | b')
 		} else {
+			// An argument, or the value of a flag (strace -p $(cat
+			// app.pid)): the word is not known to be a command word.
+			arg := named || strings.HasPrefix(a.f[k-1].s, "-")
+			if arg {
+				r.guess++
+			}
 			s = r.run(a, k, false)
+			if arg {
+				r.guess--
+			}
+			named = named || r.knownCommand(cmdName(x))
 		}
 		out.taint |= s.taint
 	}
