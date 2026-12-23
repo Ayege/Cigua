@@ -99,7 +99,7 @@ server=cigua-e2e-mirror-$$
 cleanup() {
   docker rm -f "$server" >/dev/null 2>&1 || true
   docker network rm "$net" >/dev/null 2>&1 || true
-  rm -rf "$work" "$repo/dist"
+  rm -rf "$work"
 }
 trap cleanup EXIT
 
@@ -120,18 +120,21 @@ log "snapshot: goreleaser release --snapshot --clean (Linux build for the machin
 # are unchanged. A tag only names the version; nothing is created or pushed
 # (the snapshot version is the next patch plus -SNAPSHOT-<commit>). Before
 # hooks (go mod tidy) are skipped so the run leaves go.mod and go.sum alone.
-# dist/ is GoReleaser's output directory inside this checkout: --clean empties
-# it, and this script removes it when it ends.
+# GoReleaser writes to $work/dist (the config's dist), not to the checkout's
+# dist/, so a dist/ left by an earlier run is neither emptied nor removed.
 sed -e "s/^\( *\)goos: \[linux, darwin, windows\]/\1goos: [linux]/" -e "s/^\( *\)goarch: \[amd64, arm64\]/\1goarch: [$box_arch]/" \
   "$repo/.goreleaser.yaml" >"$work/goreleaser.yaml"
+! grep -q '^dist:' "$work/goreleaser.yaml" || die ".goreleaser.yaml sets dist: the snapshot would not go to $work/dist"
+printf '\ndist: %s\n' "$work/dist" >>"$work/goreleaser.yaml"
+dist=$work/dist
 grep -q "goarch: \[$box_arch\]" "$work/goreleaser.yaml" && ! grep -q "darwin" "$work/goreleaser.yaml" || die "could not cut .goreleaser.yaml to linux/$box_arch"
 (cd "$repo" && GORELEASER_CURRENT_TAG=v0.1.0 "$work/tools/goreleaser" release --config "$work/goreleaser.yaml" --snapshot --clean --skip=sign,sbom,before)
-version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$repo/dist/metadata.json" | head -n 1)
+version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$dist/metadata.json" | head -n 1)
 case $version in [0-9]*) ;; *) die "could not read the snapshot version from dist/metadata.json" ;; esac
 echo "snapshot version: $version"
 archive=cigua_${version}_linux_${box_arch}.tar.gz
-[ -f "$repo/dist/$archive" ] || die "dist/ has no $archive"
-[ -f "$repo/dist/checksums.txt" ] || die "dist/ has no checksums.txt"
+[ -f "$dist/$archive" ] || die "dist/ has no $archive"
+[ -f "$dist/checksums.txt" ] || die "dist/ has no checksums.txt"
 
 log "signing: a local cosign key pair signs checksums.txt (a second key signs the 'forged' copy)"
 export COSIGN_PASSWORD=
@@ -147,7 +150,7 @@ sign() { # sign KEY FILE BUNDLE
 srv=$work/srv
 for s in good tampered forged; do
   mkdir -p "$srv/$s"
-  cp "$repo/dist/$archive" "$repo/dist/checksums.txt" "$srv/$s/"
+  cp "$dist/$archive" "$dist/checksums.txt" "$srv/$s/"
 done
 sign "$work/keys/good.key" "$srv/good/checksums.txt" "$srv/good/checksums.txt.sigstore.json"
 # tampered: a correct signature over checksums.txt, but the archive is not the

@@ -65,6 +65,10 @@ cites $R 'HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}'
 cites Makefile 'e2e-install:'
 [ -x hack/e2e/install-snapshot.sh ] || fail "hack/e2e/install-snapshot.sh is not executable"
 cites hack/e2e/install-snapshot.sh 'GORELEASER_VERSION='
+# the snapshot goes to the script's own folder, and nothing of the checkout
+# is deleted: a dist/ of an earlier GoReleaser run stays
+cites hack/e2e/install-snapshot.sh 'dist: %s'
+! grep -nE 'rm -[a-z]*[rf][a-z]* .*\$repo' hack/e2e/install-snapshot.sh || fail "hack/e2e/install-snapshot.sh deletes files of the checkout"
 
 step "6. the signer the installer and cosign expect"
 cites actions/install-cigua.sh 'repo=Ayege/Cigua'
