@@ -19,7 +19,10 @@ import (
 //     names (~/.aws/cred*, /etc/shad*);
 //   - what a command of the call wrote is remembered for the commands after
 //     it, on the same line or a later one (record): a download, a decoded
-//     payload, the environment, a copy or an archive of credentials.
+//     payload, the environment, a copy or an archive of credentials;
+//   - a variable the call set to a literal word is read as that word where a
+//     later command names it alone ($c, "${c}"): c=setenforce; $c 0
+//     (assign, expand).
 
 // continuations returns text with each backslash-newline removed, as a shell
 // reads a command continued on the next line, with a map back to the bytes
@@ -407,4 +410,70 @@ func (r *toolReader) curlLoopback(st cmdStage, head string) bool {
 		}
 	}
 	return urls > 0
+}
+
+// assignPrefixes are the commands whose NAME=VALUE operands set a variable
+// of the shell itself.
+var assignPrefixes = map[string]bool{"export": true, "declare": true, "typeset": true, "local": true, "readonly": true}
+
+// assign records the variables a stage sets when it runs no other command
+// (c=x, export c=x): a prefix assignment (c=x cmd) holds for cmd only, and a
+// later word of cmd is expanded before it. Only a literal word is kept; a
+// value the shell computes or splits ($(...), $x, "a b") forgets the name.
+func (r *toolReader) assign(st cmdStage) {
+	from := st.first
+	if st.head < st.end {
+		if !assignPrefixes[r.words[st.head]] {
+			return
+		}
+		from = st.head + 1
+	}
+	for i := from; i < st.end; i++ {
+		raw := r.raw[r.toks[i][0]:r.toks[i][1]]
+		eq := strings.IndexByte(raw, '=')
+		if eq <= 0 || !shellVarName(raw[:eq]) {
+			continue
+		}
+		name, v := raw[:eq], r.words[i][strings.IndexByte(r.words[i], '=')+1:]
+		if strings.ContainsAny(raw[eq:], "$`") || strings.ContainsAny(v, " \t\n") || v == "" || len(v) > maxGlobLen {
+			delete(r.cs.vars, name)
+			continue
+		}
+		if r.cs.vars == nil {
+			r.cs.vars = map[string]string{}
+		}
+		r.cs.vars[name] = v // one entry per assignment word: the map grows with the call, no more
+	}
+}
+
+// expand reads token k as the value assign recorded when it is a variable
+// alone, bare or in double quotes ($c, ${c}, "$c"); a single-quoted or
+// escaped one is text.
+func (r *toolReader) expand(k int) {
+	if len(r.cs.vars) == 0 {
+		return
+	}
+	w := strings.Trim(r.raw[r.toks[k][0]:r.toks[k][1]], `"`)
+	if len(w) < 2 || w[0] != '$' {
+		return
+	}
+	name := w[1:]
+	if len(name) > 2 && name[0] == '{' && name[len(name)-1] == '}' {
+		name = name[1 : len(name)-1]
+	}
+	if v, ok := r.cs.vars[name]; ok && shellVarName(name) {
+		r.words[k] = v
+	}
+}
+
+// shellVarName reports a name the shell can assign: a letter or _, then
+// letters, digits and _.
+func shellVarName(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c != '_' && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (i == 0 || c < '0' || c > '9') {
+			return false
+		}
+	}
+	return s != ""
 }

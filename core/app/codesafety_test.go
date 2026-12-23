@@ -218,6 +218,7 @@ func TestCodeSafetyPipelineLinear(t *testing.T) {
 		{"decode stages then shells", "base64 -d | ", "sh | "},
 		{"downloads then runs", "curl -o m http://h/m ; ", "./m ; "},
 		{"cd then writes", "cd ~/.ssh ; ", "echo k >> authorized_keys ; "},
+		{"assignments then expansions", "c=sh ; ", "$c x | "},
 	} {
 		gen := func(n int) string {
 			k := n / (len(c.head) + len(c.tail))

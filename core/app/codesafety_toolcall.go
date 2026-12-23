@@ -264,6 +264,9 @@ type cmdStage struct {
 // newStage reads the tokens [first, end) as one command, its command word
 // the first one from the token from on (runCommand).
 func (r *toolReader) newStage(first, from, end int) cmdStage {
+	for i := first; i < end; i++ {
+		r.expand(i)
+	}
 	st := cmdStage{first: first, end: end, head: runCommand(r.word, from, end)}
 	for i := first; i < end; i++ {
 		if kind := r.redir[i]; kind != 0 && (!r.quotedRedir[i] || r.wraps(r.headName(st))) {
@@ -449,6 +452,7 @@ func (cs *codeScan) toolCallLine(raw, l string, off int) {
 				}
 				cs.funcs[cs.fn] = true
 			}
+			r.assign(st)
 			pipe = append(pipe, st)
 		} else if sep == "|" {
 			r.pipeline(pipe) // an empty stage (||) ends the pipeline
@@ -719,6 +723,11 @@ func (r *toolReader) pipeline(pipe []cmdStage) {
 			r.hit(killKind, st.first, st.end-1)
 		}
 		finder = finder || (head == "pgrep" || head == "pidof") && r.mentions(st)
+		if k > 0 && payload != "" && r.readsStdin(st) {
+			// A download or a decoded payload piped into a shell, as the
+			// shell reads its words ($s for sh included).
+			r.hit(payload, st.first, st.end-1)
+		}
 		if source >= 0 && (envSinks[head] && kind != secretKind || rawSinks[head] || kind == secretKind && r.uploadsStdin(st, head)) && !r.loopbackSink(st, head) {
 			r.hit(kind, source, st.end-1)
 			source = -1

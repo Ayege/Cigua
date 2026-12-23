@@ -144,6 +144,8 @@ type codeScan struct {
 	// of one call.
 	cwd   string
 	files map[string]string
+	// vars are the variables the call set to a literal word (assign).
+	vars map[string]string
 	// src maps the offsets of a text with its continuations joined back to
 	// the text scanned, which starts at srcOff (scan); nil when it had none.
 	src    *jsonReading
