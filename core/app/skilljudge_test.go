@@ -1127,6 +1127,92 @@ func TestJudgeAReadingThatALinkTakesOutOfTheSkillsIsNotPlaced(t *testing.T) {
 	}
 }
 
+// A location whose text holds two paths, of which the first falls in s1 on a
+// name that is not there, was placed by its start: s1 was held back and the
+// other skill's file was sent. Each path that the text holds is placed too,
+// so one that names another skill, or a place outside every skill that is
+// there, holds back every skill, and so does one that holds more paths than
+// are placed one by one. A file name with spaces that is there (also one
+// whose second word names the other skill), a word after a path and two
+// files of one skill are placed as before.
+func TestJudgeALocationThatHoldsTwoPathsIsNotPlacedByItsStart(t *testing.T) {
+	const (
+		every = "every skill"
+		inS1  = "s1"
+		fl    = "/System/Volumes/Data"
+	)
+	cases := []struct {
+		name, cwd, loc string
+		want           string // every, inS1, or the skill and file that is held back
+	}{
+		{"a space, then the other skill's file", "/", "/proj/s1/run.sh /proj/s2/notes.md", every},
+		{"a space, both relative to the scanned folder", "/", "s1/run.sh s2/notes.md", every},
+		{"a comma", "/", "/proj/s1/run.sh,/proj/s2/notes.md", every},
+		{"a tab and a semicolon", "/", "/proj/s1/run.sh\t;/proj/s2/notes.md", every},
+		{"an escaped space", "/", "/proj/s1/run.sh%20/proj/s2/notes.md", every},
+		{"a comma, both relative", "/", "s1/run.sh,s2/notes.md", every},
+		{"an escaped space, both relative", "/", "s1/run.sh%20s2/notes.md", every},
+		{"a path joined onto another", "/", "/proj/s1/x/proj/s2/notes.md", every},
+		{"a space, then a spelling of the file that is not known", "/", "/proj/s1/run.sh " + fl + "/proj/s2/notes.md", every},
+		{"a space, then a place outside every skill that is there", "/", "/proj/s1/run.sh /mnt/copy/notes.md", every},
+		{"a file name with spaces that is there", "/", "/proj/s2/my notes.md", "s2/my notes.md"},
+		{"a listed file name with spaces that names the other skill", "/", "/proj/s1/see s2", "s1/see s2"},
+		{"a file that is there, not listed, its name naming the other skill", "/", "/proj/s1/extra/see s2", inS1},
+		{"a word after a path", "/", "/proj/s1/run.sh line 3", inS1},
+		{"two files of one skill", "/", "/proj/s1/run.sh /proj/s1/SKILL.md", inS1},
+		{"more paths than are placed one by one", "/", "/proj/s1/" + strings.Repeat("x/", maxTextParts) + "y", every},
+		{"as many as are placed one by one", "/", "/proj/s1/" + strings.Repeat("x/", maxTextParts-2) + "y", inS1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s1 := domain.SkillRef{Name: "s1", Rel: "s1", Dir: "/proj/s1", Files: []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "run.sh", Size: 10}, {Path: "see s2", Size: 10}}}
+			s2 := domain.SkillRef{Name: "s2", Rel: "s2", Dir: "/proj/s2", Files: []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "notes.md", Size: 50}, {Path: "my notes.md", Size: 50}}}
+			exists := map[string]bool{"/proj/s1/run.sh": true, "/proj/s1/SKILL.md": true, "/proj/s2/notes.md": true, "/proj/s2/my notes.md": true, fl + "/proj/s2/notes.md": true, "/mnt/copy/notes.md": true, "/proj/s1/see s2": true, "/proj/s1/extra/see s2": true}
+			src := &fakes.SkillSource{List: []domain.SkillRef{s1, s2}, Files: map[string][]byte{}, Exists: exists}
+			for _, s := range []domain.SkillRef{s1, s2} {
+				for _, f := range s.Files {
+					src.Files[s.Rel+"/"+f.Path] = []byte("content of " + f.Path)
+				}
+			}
+			judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+			j := &SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}
+			j.Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/proj", Cwd: c.cwd},
+				[]domain.Finding{ruleFinding("CG-DLP-002", domain.SeverityHigh, c.loc, "a token")}, []string{c.loc})
+			byRel := map[string]ports.JudgeRequest{}
+			for _, r := range judge.Calls {
+				byRel[r.Rel] = r
+			}
+			r1, s1Sent := byRel["s1"]
+			r2, s2Sent := byRel["s2"]
+			switch c.want {
+			case every:
+				if s1Sent || s2Sent {
+					t.Errorf("s1 sent %v, s2 sent %v: where the file is, is not known, so nothing is sent", s1Sent, s2Sent)
+				}
+			case inS1:
+				if s1Sent || !s2Sent || len(r2.Files) != 3 {
+					t.Errorf("s1 sent %v, s2 sent %+v", s1Sent, r2)
+				}
+			default:
+				rel, file, _ := strings.Cut(c.want, "/")
+				held, other := r1, r2
+				if rel == "s2" {
+					held, other = r2, r1
+				}
+				i := slices.IndexFunc(held.NotSent, func(n domain.NotSent) bool { return n.Path == file })
+				if !s1Sent || !s2Sent || len(held.Files) != 2 || len(other.Files) != 3 || i < 0 || held.NotSent[i].Reason != domain.NotSentRuleSecret {
+					t.Errorf("s1 sent %+v, s2 sent %+v", r1, r2)
+				}
+			}
+			for _, r := range src.Reads {
+				if c.want == every || c.want == inS1 && strings.HasPrefix(r, "s1/") || r == c.want {
+					t.Errorf("a file that may hold the secret was read: %v", src.Reads)
+				}
+			}
+		})
+	}
+}
+
 // A finding of a detection that the catalog does not name may be a secret,
 // and a plugin may put the match in its message or in the id itself: it is
 // told to the judge with a fixed id and message and the file that the

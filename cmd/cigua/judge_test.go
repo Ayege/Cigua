@@ -713,6 +713,75 @@ func TestJudgeSecretFindingThroughALinkInEveryFormIsHeld(t *testing.T) {
 	}
 }
 
+// A secret finding at a location whose text holds two paths, the first in s1
+// on a name that is not there, was placed by its start, and s2's file was
+// sent. Each path that the text holds is placed too: one in s2, or a
+// spelling of s2's file that is not known as its folder, holds back every
+// skill. A file name with spaces that is there holds back that file, also
+// one whose second word names s2, and a word after a path or two files of s1
+// hold back s1 alone. No body holds the token.
+func TestJudgeSecretFindingAtALocationThatHoldsTwoPathsIsHeld(t *testing.T) {
+	const token = "sk-ant-api03-MADEUP-NOT-A-KEY"
+	cases := []struct {
+		name, secret, loc string // loc: <T> is the tree, <R> its real path, <O> a folder outside it
+		firmlink          bool
+		requests          int
+	}{
+		{"a space, then s2's file", "s2/notes.md", "<T>/s1/run.sh <T>/s2/notes.md", false, 0},
+		{"a space, both relative to the scanned folder", "s2/notes.md", "s1/run.sh s2/notes.md", false, 0},
+		{"a comma", "s2/notes.md", "<T>/s1/run.sh,<T>/s2/notes.md", false, 0},
+		{"an escaped space", "s2/notes.md", "<T>/s1/run.sh%20<T>/s2/notes.md", false, 0},
+		{"a comma, both relative", "s2/notes.md", "s1/run.sh,s2/notes.md", false, 0},
+		{"an escaped space, both relative", "s2/notes.md", "s1/run.sh%20s2/notes.md", false, 0},
+		{"a path joined onto another", "s2/notes.md", "<T>/s1/x<T>/s2/notes.md", false, 0},
+		{"a space, then a firmlink spelling of s2's file", "s2/notes.md", "<T>/s1/run.sh /System/Volumes/Data<R>/s2/notes.md", true, 0},
+		{"a space, then a hard link to s2's file outside the tree", "s2/notes.md", "<T>/s1/run.sh <O>/notes.md", false, 0},
+		{"a file name with spaces that is there", "s2/my notes.md", "<T>/s2/my notes.md", false, 2},
+		{"a file name with spaces that names s2", "s1/see s2", "<T>/s1/see s2", false, 2},
+		{"a word after a path", "s1/run.sh", "<T>/s1/run.sh line 3", false, 1},
+		{"two files of s1", "s1/run.sh", "<T>/s1/run.sh <T>/s1/SKILL.md", false, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			files := map[string]string{"s1/SKILL.md": "# One\n", "s1/run.sh": "#!/bin/sh\n", "s1/see s2": "see\n", "s2/SKILL.md": "# Two\n", "s2/run.sh": "#!/bin/sh\n", "s2/notes.md": "notes\n", "s2/my notes.md": "notes\n"}
+			files[c.secret] = "KEY=" + token + "\n"
+			tree := writeTree(t, files)
+			realTree, err := filepath.EvalSymlinks(tree)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join("/System/Volumes/Data", realTree, "s2", "notes.md")); c.firmlink && err != nil {
+				t.Skip("no firmlink here")
+			}
+			outside := t.TempDir()
+			if strings.Contains(c.loc, "<O>") {
+				if err := os.Link(filepath.Join(tree, "s2", "notes.md"), filepath.Join(outside, "notes.md")); err != nil {
+					t.Skip("no hard links here:", err)
+				}
+			}
+			loc := strings.NewReplacer("<T>", filepath.ToSlash(tree), "<R>", filepath.ToSlash(realTree), "<O>", filepath.ToSlash(outside)).Replace(c.loc)
+			srv, bodies := bodiesServer(t)
+			t.Chdir(tree)
+			code, out, errs := runJudgeCLI(t, map[string]string{"ANTHROPIC_API_KEY": judgeKey}, "scan", ".", "--plugins", messagePlugin(t, "CG-DLP-002", loc, "a token"),
+				"--judge", "claude", "--judge-budget-usd", "5", "--judge-url", srv.URL, "--judge-ledger", filepath.Join(t.TempDir(), "ledger"))
+			got := bodies()
+			for _, b := range got {
+				if strings.Contains(b, token) {
+					t.Errorf("a request holds the secret file")
+				}
+			}
+			if len(got) != c.requests {
+				t.Errorf("exit %d, %d requests, want %d\n%s%s", code, len(got), c.requests, out, errs)
+			}
+			if c.requests == 2 && !slices.ContainsFunc(got, func(b string) bool {
+				return strings.Contains(b, `\"`+filepath.Base(c.secret)+`\"`) && strings.Contains(b, domain.NotSentRuleSecret)
+			}) {
+				t.Errorf("the file is named as held back: %v", got)
+			}
+		})
+	}
+}
+
 // A finding of a detection that is not in the catalog sends none of the
 // scanner's text: not a match in its message, not one in its id. Its file is
 // held back as a possible secret, with the reason, and the rest is sent.

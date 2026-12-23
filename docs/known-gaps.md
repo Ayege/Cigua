@@ -71,12 +71,11 @@ A call longer than 4,000 bytes (or with more than 64 arguments) that holds a fet
 
 Tracking: [report](../bench/reports/2026-12-20-malicious-skill-bench.md), [MalSkillBench](../bench/reports/2026-12-20-malskillbench.md), B667, B669
 
-## The opt-in skill judge can send a secret that no rule reports or places
+## The opt-in skill judge can send a secret that no rule reports, or under a second name
 
-The skill judge (`--judge claude`, ADR-0077) holds back a file that a rule found a secret in, in every form of its location that the tests cover: through a link inside a skill (with an escaped slash, a `..` after the link, relative to the scanned folder from inside the skill, or in a folder the listing skips), with a link to a place that is not known as a skill's folder (a macOS firmlink) holding back every skill. It sends no scanner's text for a secret finding, and treats a finding of a detection that is not in the catalog as a possible secret: its file is held back and neither its id nor its message is sent. What it still sends:
+The skill judge (`--judge claude`, ADR-0077) holds back a file that a rule found a secret in, in every form of its location that the tests cover: through a link inside a skill (with an escaped slash, a `..` after the link, relative to the scanned folder from inside the skill, or in a folder the listing skips), with a link to a place that is not known as a skill's folder (a macOS firmlink) holding back every skill, and in a location that holds two paths (`s1/run.sh s2/notes.md`, a list joined by commas, one path joined onto another), which holds back every skill. It sends no scanner's text for a secret finding, and treats a finding of a detection that is not in the catalog as a possible secret: its file is held back and neither its id nor its message is sent. What it still sends:
 
 - A secret in a file that no rule reports leaves with the skill.
-- A location whose text names two places (`s1/run.sh s2/notes.md`) is read as one path and placed where its start falls, so the other file is sent. Cigua's own scanners write one path.
 - The same file under two names that the walk lists (a hard link, or a bind mount inside a skill) is held back only under the name the finding gives.
 
 A plugin with detection ids of its own makes the skills it reports on judged in part, and one such finding outside every skill stops the judge for the scan. The judge has never called the API, so its accuracy and cost are not measured.

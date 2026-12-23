@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -234,7 +235,78 @@ func (p *placer) readings(loc string) []reading {
 // nothing that exists counts only when no reading names a place that does (a
 // relative location read against the wrong base, an escape that was none),
 // and one with a cut line suffix only when what is left exists or is listed.
+//
+// A location that is placed but names no place that exists may be two paths
+// that a scanner wrote as one ("s1/run.sh /t/s2/notes.md", or one joined
+// onto the other), which is placed by its start; a real file name with
+// spaces is there. So each path that its text holds is placed too (see
+// textParts): if one of them names a place that exists or a skill, and it is
+// not placed or names a skill that the location does not, the location is
+// not placed. So is one that holds more than maxTextParts of them, which
+// bounds the work that a long location costs.
 func (p *placer) locate(loc string) spot {
+	s, exists := p.place(loc)
+	if !s.placed || exists {
+		return s
+	}
+	parts := textParts(loc)
+	if len(parts) > maxTextParts {
+		s.placed = false
+		return s
+	}
+	for _, q := range parts {
+		qs, qExists := p.place(q)
+		if len(qs.hits) == 0 && !qExists {
+			continue
+		}
+		if !qs.placed || slices.ContainsFunc(qs.hits, func(h hit) bool {
+			return !slices.ContainsFunc(s.hits, func(g hit) bool { return g.skill == h.skill })
+		}) {
+			s.placed = false
+			break
+		}
+	}
+	return s
+}
+
+// maxTextParts is the most paths in one location's text that are placed one
+// by one: a path a few folders deep holds a few, and each costs a look at
+// the disk for every folder in it.
+const maxTextParts = 64
+
+// pathSep says whether r can stand between two paths in a location's text.
+func pathSep(r rune) bool {
+	return unicode.IsSpace(r) || strings.ContainsRune(",;|", r)
+}
+
+// textParts are the paths other than itself that a location's text may hold,
+// as written and with its escapes undone: each run between spaces, commas,
+// semicolons or bars, and each absolute path that such a run ends in (a path
+// joined onto another, as filepath.Join("/scan/s1", "/t/s2/notes.md") does).
+func textParts(loc string) []string {
+	texts := []string{loc}
+	if u, err := url.PathUnescape(loc); err == nil && u != loc {
+		texts = append(texts, u)
+	}
+	var out []string
+	for _, t := range texts {
+		for _, f := range strings.FieldsFunc(t, pathSep) {
+			out = append(out, f)
+			for i := 1; i < len(f)-1; i++ {
+				if f[i] == '/' || f[i] == '\\' {
+					out = append(out, f[i:])
+				}
+			}
+		}
+	}
+	slices.Sort(out)
+	out = slices.Compact(out)
+	return slices.DeleteFunc(out, func(q string) bool { return q == loc })
+}
+
+// place is locate without the look at the paths that the text holds: the
+// spot, and whether any reading names a place that exists.
+func (p *placer) place(loc string) (spot, bool) {
 	type keyed struct {
 		cut, exists bool
 		disk, text  string
@@ -285,7 +357,7 @@ func (p *placer) locate(loc string) spot {
 			add(th, tc)
 		}
 	}
-	return spot{hits: best, placed: placed && bestClass < 3}
+	return spot{hits: best, placed: placed && bestClass < 3}, anyExists
 }
 
 // classify is what the key k names among the skills: its hits, and 1 when

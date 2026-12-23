@@ -118,10 +118,31 @@ find.
    to the working directory cleaned the `..` away without following the link
    before it, and named another file. Every other location is named as
    before, byte for byte, so SARIF, tables, baselines and fingerprints do not
-   change. The cost is that a secret in a file outside the skills (a `.env`
+   change. A container's location is mapped to the local folder only when it
+   is the mount (`/target`) or under it as a whole path element: `/targetX/…`
+   was mapped as `X/…` under the local folder, a file the scanner never
+   named. The cost is that a secret in a file outside the skills (a `.env`
    at the top of a repository) stops the judge for every skill of that scan;
    scan the skills' folder alone to have them rated. The same holds for a
    secret finding through a link that points where no skill is known to be.
+
+   *Two paths in one location.* A plugin can write two paths as one location
+   (`s1/run.sh /t/s2/notes.md`, a list joined by commas, or one path joined
+   onto another, as `filepath.Join("/scan/s1", "/t/s2/notes.md")` does). The
+   whole is then a name inside the first skill, so the first skill was held
+   back and the other file sent. A location that is placed but names no place
+   that exists is therefore also placed by each path that its text holds:
+   each run between spaces, commas, semicolons or bars, as written and with
+   its escapes undone, and each absolute path that such a run ends in. If one
+   of them names a place that exists or a skill, and it is not placed or
+   names a skill that the location does not, the finding is not placed and
+   holds back every skill; so does a location that holds more than 64 such
+   paths, which bounds the looks at the disk. A real file name with spaces is
+   there, so it is placed as before, and so is a location with a word after
+   its path (`s1/run.sh line 3`) or two files of one skill. A second path is
+   found only after a separator or as an absolute path: a relative one run
+   into the first with neither (`s1/xs2/notes.md`) is a name in the first
+   skill.
 
    *A detection outside the catalog.* The catalog is what says that a
    detection means a secret, so a detection that it does not name says
@@ -282,6 +303,11 @@ find.
   sent.* This was the first version. Rejected: a secret scanner with ids of
   its own sent its match, in the message or the id, and the file it found it
   in.
+- *A location that names no place that exists is not placed.* Simpler, and
+  it holds every way of writing two paths as one. Rejected: it holds back
+  every skill for any location with text after its path that the line
+  suffix does not cut (`SKILL.md (frontmatter)`, an archive member), where
+  only the skill it falls in was held back before.
 - *Merging every reading of a location, a reading that places it directly
   winning.* This was the first version of placing. Rejected: a reading that
   a link takes where no skill is known to be was outvoted by another reading

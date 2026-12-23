@@ -175,9 +175,9 @@ that the rules already flag critical is not sent.
   names no listed file holds back the whole skill it falls in. One that
   cannot be placed in or above any skill (an empty location, a URL, an
   archive member, a file outside every skill, a place that a link inside a
-  skill takes out of the skills) holds back every skill. A location whose
-  text names two files is still placed by its start, so the other file is
-  sent ([known gaps](../known-gaps.md)).
+  skill takes out of the skills, a location that holds a second path in
+  another skill, such as `s1/run.sh s2/notes.md`) holds back every skill.
+  What is still sent is in [known gaps](../known-gaps.md).
 - **The cap:** each request is reserved at a worst case of one token a byte.
   A reply that costs more than its reservation stops the judge, so the cap
   can be passed only by the requests already in flight.

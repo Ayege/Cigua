@@ -2,6 +2,7 @@ package pluginrt
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"os"
 	"path/filepath"
@@ -260,6 +261,56 @@ func TestReportedPathKeepsADotDotAndEveryOrdinaryPath(t *testing.T) {
 	}
 	if got := fs[1].Resource.Location; got != "mount/s1/x" {
 		t.Errorf("ordinary container location: %q", got)
+	}
+}
+
+// A container location is mapped to the local target only when it is the
+// reported root or under it as a whole path element: "/targetX/s2/notes.md"
+// named the local target's "X/s2/notes.md" before, a file the scanner never
+// reported. Every location under the root is mapped as before.
+func TestScannerRootIsMatchedAsAWholePathElement(t *testing.T) {
+	wd, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(wd)
+	local := filepath.Join(wd, "mount")
+	// before is the mapping as it was, for a location under the root.
+	before := func(loc string) string {
+		if strings.HasPrefix(loc, "/target") {
+			loc = filepath.Join(local, strings.TrimPrefix(loc, "/target"))
+		}
+		return ReportedPath(loc)
+	}
+	parse := func(loc string) string {
+		b, err := json.Marshal(map[string]string{"detection_id": "CG-DLP-002", "location": loc})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fs, err := ParseScannerOutput(append(b, '\n'), "s", "/target", local)
+		if err != nil || len(fs) != 1 {
+			t.Fatalf("%q: %v %v", loc, fs, err)
+		}
+		return fs[0].Resource.Location
+	}
+	for _, loc := range []string{"/target", "/target/", "/target/s1/x", "/target//s1/x", "/target/a b/c.md", "/target/s1/./x", "/target/.hidden"} {
+		if got, want := parse(loc), filepath.ToSlash(before(loc)); got != want {
+			t.Errorf("%q: %q, want %q as before", loc, got, want)
+		}
+	}
+	for _, loc := range []string{"/targetX/s2/notes.md", "/target-old/x", "/target.bak", "/targets", "/elsewhere/target/x", "rel/x"} {
+		if got := parse(loc); got != loc {
+			t.Errorf("%q is outside the root, so it is kept as written: %q", loc, got)
+		}
+	}
+	// A root given with a trailing slash holds the same places.
+	b := []byte(`{"detection_id":"CG-DLP-002","location":"/target/s1/x"}` + "\n" + `{"detection_id":"CG-DLP-002","location":"/targetX/x"}` + "\n")
+	fs, err := ParseScannerOutput(b, "s", "/target/", local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fs[0].Resource.Location != "mount/s1/x" || fs[1].Resource.Location != "/targetX/x" {
+		t.Errorf("root with a trailing slash: %q, %q", fs[0].Resource.Location, fs[1].Resource.Location)
 	}
 }
 

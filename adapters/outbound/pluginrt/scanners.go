@@ -120,10 +120,11 @@ func (p *ProcessScanners) Scan(ctx context.Context, name string, t ports.ScanTar
 // ParseScannerOutput converts JSON-lines scanner output into domain findings.
 // Locations under reportedRoot are rewritten relative to the user's target.
 func ParseScannerOutput(out []byte, scanner, reportedRoot, localRoot string) ([]domain.Finding, error) {
+	root := strings.TrimSuffix(reportedRoot, "/")
 	return readFindings(out, scanner, nil, func(loc string, line int) domain.Resource {
 		isURL := strings.Contains(loc, "://")
-		if !isURL && reportedRoot != localRoot && strings.HasPrefix(loc, reportedRoot) {
-			if rest := strings.TrimPrefix(loc, reportedRoot); dotDot(rest) {
+		if !isURL && reportedRoot != localRoot && underRoot(loc, root) {
+			if rest := strings.TrimPrefix(loc, root); dotDot(rest) {
 				// Joined as text: filepath.Join would clean the ".." away.
 				loc = strings.TrimSuffix(localRoot, string(filepath.Separator)) + "/" + strings.TrimPrefix(rest, "/")
 			} else {
@@ -135,6 +136,13 @@ func ParseScannerOutput(out []byte, scanner, reportedRoot, localRoot string) ([]
 		}
 		return resourceFor(loc, line)
 	})
+}
+
+// underRoot says whether loc is root, given without a trailing slash, or a
+// path under it: root is matched as whole path elements, so "/target" holds
+// "/target/x" and not "/targetx/x", which is another folder of the container.
+func underRoot(loc, root string) bool {
+	return loc == root || strings.HasPrefix(loc, root+"/")
 }
 
 // ReportedPath is how a finding names the absolute path p: relative to the
