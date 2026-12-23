@@ -115,7 +115,7 @@ var (
 	promisified    = regexp.MustCompile(`^(?:util\s*\.\s*)?promisify\s*\(\s*([\w.$]+)\s*\)$`)
 	bareName       = regexp.MustCompile(`^[A-Za-z_$][\w$]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$]*)*$`)
 	flowPyDef      = regexp.MustCompile(`^(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*(?:->[^:]*)?:?`)
-	jsDef          = regexp.MustCompile(`^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*\{?|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\s*\w*\s*)?\(([^)]*)\)\s*(?::[^=>{]*)?(?:=>)?\s*\{?|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?([A-Za-z_$][\w$]*)\s*=>\s*\{?`)
+	jsDef          = regexp.MustCompile(`^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*\{?|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?function\s*\w*\s*\(([^)]*)\)\s*(?::[^=>{]*)?\{?|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\(([^()]*)\)\s*(?::[^=>{]*)?=>\s*\{?|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?([A-Za-z_$][\w$]*)\s*=>\s*\{?`)
 	rbDef          = regexp.MustCompile(`^def\s+([A-Za-z_]\w*[?!]?)\s*\(?([^)]*)\)?`)
 	importPy       = regexp.MustCompile(`^import\s+([\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*)\s*$`)
 	fromPy         = regexp.MustCompile(`^from\s+([\w.]+)\s+import\s+\(?\s*([^()]+?)\s*\)?\s*$`)
@@ -409,6 +409,9 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 		f.defs = f.defs[:len(f.defs)-1]
 	}
 	if d := f.defOf(text, s.indent, s.line); d != nil {
+		if f.lang == langJS {
+			f.afterFunction(text[d.end:], strings.HasSuffix(strings.TrimSpace(text[:d.end]), "{"))
+		}
 		f.defs, text = append(f.defs, d.def), strings.TrimSpace(text[d.end:])
 		if text == "" || text == "{" {
 			return
@@ -478,9 +481,14 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 		}
 		if info.from > fromNothing {
 			f.callbackParams(masked)
+			f.markInner(expr, masked, info.from)
 		}
-	} else if len(targets) > 0 && len(masked) == len(expr) {
-		f.markLong(targets, expr, masked)
+	} else if len(masked) == len(expr) {
+		f.markLong(targets, expr, masked, info.from)
+	} else {
+		for _, t := range targets {
+			f.taintVar(t, info.from) // a statement that cannot be cut by its values marks its names by all that it holds
+		}
 	}
 	if is && len(targets) == 1 {
 		f.aliasOf(targets[0], strings.TrimSpace(expr))
@@ -529,24 +537,124 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 	}
 }
 
-// markLong marks the names of an assignment that is longer than a long statement by its first value, the text up to
-// the first comma outside brackets: code = requests.get(U).text + '<padding>'. A name of a bundle, whose statement
-// is a list of many values, is marked only by the value that it is set to; in JavaScript, where one value may hold
-// the functions of a whole bundle, a value of more than twice that size with a function in it is read at its start
-// and at its end.
-func (f *flow) markLong(targets []string, expr, masked string) {
-	n := len(splitTop(expr)[0])
-	var from taint
-	if f.lang != langJS || n <= 2*longStatement || (!strings.Contains(masked[:n], "function") && !strings.Contains(masked[:n], "=>")) {
-		from = f.scan(masked[:n], expr[:n]).from
-	} else {
-		from = max(f.scan(masked[:longStatement], expr[:longStatement]).from, f.scan(masked[n-longStatement:n], expr[n-longStatement:n]).from)
+// markLong marks the names of an assignment that is longer than a long statement. The name is marked by the whole
+// of its own value, whatever its length and whatever it holds: code = pad + requests.get(U).text + pad and
+// const x = [pad, (() => 1)(), await fetch(U), pad].join("") hold a download. The value of the name ends where the
+// statement sets its next name, at a comma outside brackets (const a = pad, y = await fetch(U)): a name of a bundle,
+// whose statement is a list of many values, is marked only by the value that it is set to. Any other value after a
+// comma belongs to the name, as the next item of a tuple does. The names of a tuple (a, x = pad, requests.get(U).text)
+// are each marked by all the values, since any value may be any name's.
+func (f *flow) markLong(targets []string, expr, masked string, all taint) {
+	if len(targets) == 1 {
+		end, at := len(expr), 0
+		for _, part := range splitTop(masked) {
+			if at > 0 && nextName.MatchString(part) {
+				end = at - 1
+				break
+			}
+			at += len(part) + 1
+		}
+		all = f.scan(masked[:end], expr[:end]).from
 	}
-	if from > fromNothing {
-		for _, t := range targets {
-			f.taintVar(t, from)
+	for _, t := range targets {
+		f.taintVar(t, all)
+	}
+	f.markInner(expr, masked, all)
+}
+
+// afterFunction marks the names that a statement sets after a function that it holds in a name, outside that
+// function: const f = (a) => a, y = await fetch(U). The function ends at the bracket that closes its body, or, when
+// its body is one value, at the comma after that value.
+func (f *flow) afterFunction(rest string, block bool) {
+	masked := maskStrings(rest)
+	if len(masked) != len(rest) || !strings.Contains(masked, ",") {
+		return
+	}
+	at := valueEnd(masked, 0)
+	if block {
+		at = bracketEnd("{"+masked, 0) - 1
+	}
+	if tail := strings.TrimLeft(masked[at:], " \t"); !strings.HasPrefix(tail, ",") {
+		return
+	}
+	at += strings.IndexByte(masked[at:], ',') + 1
+	if all := f.scan(masked[at:], rest[at:]).from; all > fromNothing {
+		f.markInner(rest[at:], masked[at:], all)
+	}
+}
+
+// markInner marks the names that a statement sets besides the names it starts with: the next name of a statement
+// (const a = 1, y = await fetch(U)), a name set on the way (x = y = fetch(U), run((y = fetch(U))), a name set in a
+// condition (if (y := requests.get(U).text)). In a statement that is not long each is marked by all that the
+// statement holds. In a long statement each is marked by its own value, which ends at the comma, the semicolon or the
+// bracket that closes around it; when the budget of the statement is spent, as by names set one inside the other, the
+// rest are marked by all that the statement holds. In Python a name before = inside brackets is the name of an
+// argument, and is not read.
+func (f *flow) markInner(expr, masked string, all taint) {
+	if !strings.Contains(masked, "=") {
+		return
+	}
+	names, depth := innerName, 0
+	if f.lang == langPy {
+		names = innerNamePy
+	}
+	budget := longBudget * len(masked)
+	prev := 0
+	for _, m := range names.FindAllStringSubmatchIndex(masked, -1) {
+		name, from := masked[m[2]:m[3]], all
+		if f.lang != langJS {
+			name = strings.TrimPrefix(name, "$")
+		}
+		if f.lang == langPy && masked[m[4]] != ':' {
+			for _, c := range []byte(masked[prev:m[2]]) {
+				switch c {
+				case '(', '[', '{':
+					depth++
+				case ')', ']', '}':
+					depth = max(0, depth-1)
+				}
+			}
+			if prev = m[2]; depth > 0 {
+				continue // run(cmd, input=requests.get(U).text) names an argument
+			}
+		}
+		if len(masked) > longStatement && budget > 0 {
+			end := valueEnd(masked, m[5])
+			budget -= end - m[5]
+			from = f.scan(masked[m[5]:end], expr[m[5]:end]).from
+		}
+		f.taintVar(name, from)
+	}
+}
+
+var (
+	// nextName is the name that a value of a statement sets when it is an assignment of its own: the y of a = 1, y = 2.
+	nextName = regexp.MustCompile(`^\s*\$?[A-Za-z_$][\w$]*\s*=(?:[^=>~]|$)`)
+	// innerName is a name that is set inside a statement, and the sign that sets it.
+	innerName = regexp.MustCompile(`(?:^|[(,;{\s])(\$?[A-Za-z_$][\w$]*)\s*((?:[-+.]|\|\||\?\?)?=)(?:[^=>~]|$)`)
+	// innerNamePy is the same in Python, where a name is set inside brackets only by :=.
+	innerNamePy = regexp.MustCompile(`(?:^|[(,;\s])([A-Za-z_]\w*)\s*(:=|=)(?:[^=~]|$)`)
+)
+
+// valueEnd is the end of the value that starts at s[at]: the comma or the semicolon outside its brackets, or the
+// bracket that closes around it.
+func valueEnd(s string, at int) int {
+	depth := 0
+	for i := at; i < len(s); i++ {
+		switch s[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth--; depth < 0 {
+				return i
+			}
+		case ',', ';':
+			if depth == 0 {
+				return i
+			}
 		}
 	}
+	return len(s)
 }
 
 const (
