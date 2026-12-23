@@ -51,3 +51,15 @@ test_errors_block if {
 	broken := object.union(cand({"CG-PI-001": good}), {"errors": 5, "error_rate": 0.05})
 	not bench.decision.allowed with input as {"candidate": broken, "limits": {}}
 }
+
+test_errors_above_baseline_block if {
+	one := object.union(cand({"CG-PI-001": good}), {"errors": 1, "error_rate": 0.005})
+	d := bench.decision with input as {"candidate": one, "baseline": cand({"CG-PI-001": good}), "limits": {}}
+	not d.allowed
+	count(d.reasons) == 1
+}
+
+test_errors_at_baseline_pass if {
+	one := object.union(cand({"CG-PI-001": good}), {"errors": 1, "error_rate": 0.005})
+	bench.decision.allowed with input as {"candidate": one, "baseline": one, "limits": {}}
+}

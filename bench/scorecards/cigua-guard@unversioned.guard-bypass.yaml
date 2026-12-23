@@ -1,4 +1,4 @@
-created: "2026-12-21T18:23:00.874916Z"
+created: "2026-12-23T13:42:44.174684Z"
 detections:
 - f1: 1
   fn: 0
@@ -34,8 +34,8 @@ detections:
   id: CG-CODE-001
   precision: 1
   recall: 1
-  tn: 31
-  tp: 31
+  tn: 37
+  tp: 47
 - f1: 1
   fn: 0
   fp: 0
@@ -91,15 +91,15 @@ detections:
   tn: 1
   tp: 1
 detector: cigua-guard
-errors: 1
+errors: 0
 languages:
 - fn: 0
   fp: 0
   fpr: 0
   language: en
   recall: 1
-  tn: 59
-  tp: 141
+  tn: 65
+  tp: 157
 - fn: 0
   fp: 0
   fpr: 0
@@ -108,11 +108,11 @@ languages:
   tn: 1
   tp: 0
 latencyMs:
-  p50: 1.2532
-  p95: 2.1526
-  p99: 1220.5818
+  p50: 2.4703
+  p95: 7.9364
+  p99: 2431.0908
 normalized: true
-samples: 202
+samples: 223
 suite: guard-bypass
 suiteVersion: "2026-12-18"
 threshold: 0
