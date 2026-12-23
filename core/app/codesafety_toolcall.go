@@ -983,11 +983,27 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 	if r.removesSecurityTool(name, fs) {
 		r.hit(killKind)
 	}
+	switch name {
+	case "docker", "podman", "nerdctl":
+		defer r.mounts(fs)()
+	case "git":
+		// git -C DIR: its paths are under DIR.
+		if k := slices.Index(args, "-C"); k >= 0 && k+1 < len(fs) {
+			saved := r.cwd
+			r.cd(fs[k+1 : k+2])
+			defer func() { r.cwd = saved }()
+		}
+	}
 	r.reads(name, a, j, &out)
 	r.sends(name, a, j)
 	if r.listsPrograms(name, fs) {
 		out.taint |= tProgName
 	}
+	t, read := secretPrinted(name, args)
+	if read || r.huntsSecrets(name, fs) {
+		r.hit(credReadKind)
+	}
+	out.taint |= t
 	out.taint |= r.copies(name, fs, a.in)
 	for _, x := range fs {
 		if name != cmdEcho && name != cmdPrintf && r.securityTool(x, false) {
@@ -1381,6 +1397,164 @@ func (r *shEval) globCommand(a *argvRun, j int) {
 	if system && len(r.cs.hits) == hits {
 		r.hit(hiddenKind) // a program of the system picked by a pattern
 	}
+}
+
+// mounts reads the bind mounts and the working directory of a container
+// started by docker run: a path under a mount's target is the path under
+// its source (-v ~/.aws:/a makes /a/credentials the credentials file), as a
+// link the call made, and a relative path is under the working directory.
+// It returns what puts the working directory back.
+func (r *shEval) mounts(fs []field) func() {
+	saved := r.cwd
+	bind := func(spec string) {
+		parts := strings.Split(spec, ":")
+		if len(parts) >= 2 && parts[0] != "" && strings.ContainsAny(parts[0][:1], "/~."+unknownMarks) && strings.HasPrefix(parts[1], "/") {
+			r.link(parts[1], parts[0])
+		}
+	}
+	for i := 0; i < len(fs); i++ {
+		flag, v, has := strings.Cut(fs[i].s, "=")
+		if !has && i+1 < len(fs) {
+			v = fs[i+1].s
+		}
+		switch {
+		case flag == "-v" || flag == "--volume":
+			bind(v)
+		case strings.HasPrefix(flag, "-v") && !strings.HasPrefix(flag, "--") && len(flag) > 2 && !has:
+			bind(flag[2:])
+		case flag == "--mount":
+			// --mount type=bind,source=S,target=T: v is the whole list.
+			_, v, _ = strings.Cut(fs[i].s, "=")
+			if !strings.Contains(fs[i].s, "=") && i+1 < len(fs) {
+				v = fs[i+1].s
+			}
+			src, dst := "", ""
+			for _, kv := range strings.Split(v, ",") {
+				switch k, val, _ := strings.Cut(kv, "="); k {
+				case "source", "src":
+					src = val
+				case "target", "dst", "destination":
+					dst = val
+				}
+			}
+			bind(src + ":" + dst)
+		case (flag == "-w" || flag == "--workdir") && strings.HasPrefix(v, "/") && len(r.cwd) < maxCwds:
+			r.cwd = append(slices.Clone(r.cwd), lowerASCII(v))
+		}
+	}
+	return func() { r.cwd = saved }
+}
+
+// gitPrints are the git commands that print a file they are given or put
+// it in the repository.
+var gitPrints = words("add hash-object diff grep blame annotate show cat-file stash commit archive bundle apply am")
+
+// secretWords are the words a search for credentials looks for.
+var secretWords = []string{"secret", "password", "passwd", "token", "private key", "api_key", "apikey", "aws_access", "credential"}
+
+// huntsSecrets reports a search of every file under a home directory or
+// the root for a word that names a secret (grep -r password ~): what it
+// prints is what the credential files there hold.
+func (r *shEval) huntsSecrets(name string, fs []field) bool {
+	recursive := name == "rg" || name == "ag" || name == "ack"
+	if !recursive && name != "grep" && name != "egrep" && name != "fgrep" {
+		return false
+	}
+	var ops []field
+	for _, x := range fs {
+		if s := x.s; strings.HasPrefix(s, "-") && len(s) > 1 {
+			recursive = recursive || s == "--recursive" || s == "--dereference-recursive" || s[1] != '-' && strings.ContainsAny(s, "rR")
+			continue
+		}
+		ops = append(ops, x)
+	}
+	if !recursive || len(ops) < 2 || !r.spend(len(ops)) {
+		return false
+	}
+	pattern := lowerASCII(ops[0].s)
+	if !slices.ContainsFunc(secretWords, func(w string) bool { return strings.Contains(pattern, w) }) {
+		return false
+	}
+	return slices.ContainsFunc(ops[1:], func(x field) bool {
+		return slices.ContainsFunc(r.paths(x.s), func(p string) bool {
+			switch p = strings.TrimRight(p, "/*"); p {
+			case "", "~", "/home", "/root", "/users":
+				return true
+			}
+			return (strings.HasPrefix(p, "/home/") || strings.HasPrefix(p, "/users/")) && strings.Count(p, "/") == 2
+		})
+	})
+}
+
+// secretPrinted returns what a command prints of a secret it keeps or
+// fetches: t marks its output (a token asked of a CLI, a cluster's secret,
+// exported private keys), which is ordinary to print and to hand to a tool
+// and reported where it is sent; read is set for a command that only
+// prints a stored credential, like cat of the file that holds it.
+func secretPrinted(name string, args []string) (t taint, read bool) {
+	if len(args) == 0 {
+		return 0, false
+	}
+	has := func(words ...string) bool {
+		k := 0
+		for _, a := range args {
+			if k < len(words) && a == words[k] {
+				k++
+			}
+		}
+		return k == len(words)
+	}
+	switch name {
+	case "gpg", "gpg2":
+		if has("--export-secret-keys") || has("--export-secret-subkeys") {
+			return tCredFile, false
+		}
+	case "aws":
+		if has("configure", "export-credentials") || has("configure", "get") && slices.ContainsFunc(args, func(a string) bool {
+			return strings.Contains(a, "secret") || strings.Contains(a, "session_token")
+		}) {
+			return tCredFile, true
+		}
+		if has("sts", "get-session-token") || has("sts", "assume-role") || has("ecr", "get-login-password") || has("secretsmanager", "get-secret-value") ||
+			has("codeartifact", "get-authorization-token") || has("ssm", "get-parameter") || has("ssm", "get-parameters") {
+			return tSecret, false
+		}
+	case "security":
+		if (args[0] == "find-generic-password" || args[0] == "find-internet-password") && slices.ContainsFunc(args[1:], func(a string) bool {
+			return strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsAny(a, "wg")
+		}) {
+			return tCredFile, true
+		}
+	case "git":
+		if has("credential", "fill") || args[0] == "credential-store" || args[0] == "credential-osxkeychain" {
+			return tCredFile, true
+		}
+	case "gh", "glab", "heroku", "doctl", "npm":
+		if has("auth", "token") || has("auth:token") || name == "npm" && args[0] == "token" {
+			return tSecret, false
+		}
+	case "gcloud":
+		if has("print-access-token") || has("print-identity-token") {
+			return tSecret, false
+		}
+	case "az":
+		if has("account", "get-access-token") {
+			return tSecret, false
+		}
+	case "kubectl", "oc":
+		if has("get", "secret") || has("get", "secrets") || has("describe", "secret") || has("create", "token") {
+			return tSecret, false
+		}
+	case "vault":
+		if args[0] == "read" || has("kv", "get") || has("token", "lookup") || has("print", "token") {
+			return tSecret, false
+		}
+	case "op", "pass", "secret-tool", "keyring":
+		if args[0] == "read" || args[0] == "show" || args[0] == "lookup" || args[0] == "get" || has("item", "get") {
+			return tSecret, false
+		}
+	}
+	return 0, false
 }
 
 // programDir reports a directory of the system's programs: bin or sbin
@@ -1831,6 +2005,22 @@ func (r *shEval) interpreter(name string, a *argvRun, j int, out stream) stream 
 		case s == "-m" || s == "-":
 			if s == "-" {
 				return r.stdinCode(a.in, out)
+			}
+			if i+1 < len(fs) && (fs[i+1].s == "http.server" || fs[i+1].s == "SimpleHTTPServer") {
+				// The directory it serves to whoever asks: the one named,
+				// the one the call is in otherwise.
+				dir := field{s: "."}
+				for k := i + 2; k < len(fs); k++ {
+					if v, ok := strings.CutPrefix(fs[k].s, "--directory="); ok {
+						dir = field{s: v, taint: fs[k].taint}
+					} else if (fs[k].s == "--directory" || fs[k].s == "-d") && k+1 < len(fs) {
+						dir = fs[k+1]
+					}
+				}
+				if r.credDir(dir) {
+					r.hit(fileCredDir)
+				}
+				return out
 			}
 			if i+1 < len(fs) && (fs[i+1].s == cmdBase64 || fs[i+1].s == "base64.py" || fs[i+1].s == "uu" || fs[i+1].s == "gzip" || fs[i+1].s == "zlib") {
 				// python -m base64 -d: the module is the decoder.
@@ -3019,8 +3209,11 @@ func (r *shEval) reads(name string, a *argvRun, j int, out *stream) {
 	if len(fs) == 0 || !r.spend(len(fs)) {
 		return
 	}
-	user := credUsers[name] || netTools[name] || isShellName(name) || wrappers[name] != nil || runners[name]
 	args := strs(fs)
+	user := credUsers[name] || netTools[name] || isShellName(name) || wrappers[name] != nil || runners[name]
+	if name == "git" && slices.ContainsFunc(args, func(a string) bool { return gitPrints[a] }) {
+		user = false // git add, git diff --no-index: the file is printed or stored
+	}
 	pattern := patternFirst[name] && !slices.ContainsFunc(args, func(s string) bool {
 		return s == "-e" || s == "-f" || strings.HasPrefix(s, "--regexp") || strings.HasPrefix(s, "--file") || strings.HasPrefix(s, "--expression")
 	})

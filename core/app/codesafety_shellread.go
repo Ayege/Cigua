@@ -248,11 +248,27 @@ func (r *shEval) globNames(p string, names []string, test func(string) bool) boo
 	return false
 }
 
+// storePaths are more files whose contents are credentials, read in a tool
+// call only: the stores of other tools, a cluster's and a host's private
+// keys, a browser's saved logins. One that ends in / is a directory whose
+// files are credentials, but for the certificates and public keys in it.
+var storePaths = []string{".my.cnf", ".config/hub", ".boto", ".s3cfg", ".cargo/credentials", ".gem/credentials", ".databrickscfg",
+	".kaggle/kaggle.json", "composer/auth.json", ".config/rclone/rclone.conf", ".config/doctl/config.yaml", ".config/sops/age/keys.txt",
+	"huggingface/token", ".aws/sso/cache/", ".aws/cli/cache/", "secrets/kubernetes.io/serviceaccount/token", "/etc/kubernetes/admin.conf",
+	"/etc/kubernetes/pki/", "/etc/ssh/ssh_host_", "/etc/ssl/private/", "/etc/letsencrypt/live/", "/login data", "/logins.json", "/key4.db",
+	"/cookies.sqlite"}
+
+// publicPart reports a file of a key directory that is public: a public
+// key, a certificate or a chain.
+func publicPart(w string) bool {
+	return strings.HasSuffix(w, ".pub") || strings.HasSuffix(w, ".crt") || strings.HasSuffix(w, "/cert.pem") || strings.HasSuffix(w, "chain.pem")
+}
+
 // credentialNames are the files of credentialPaths as names a glob is
 // matched against, the private keys of .ssh/id_ written out.
 var credentialNames = func() []string {
 	var out []string
-	for _, p := range credentialPaths {
+	for _, p := range slices.Concat(credentialPaths, storePaths) {
 		if p == sshKeyPrefix {
 			for _, k := range []string{"rsa", "dsa", "ecdsa", "ed25519", "ecdsa_sk", "ed25519_sk"} {
 				out = append(out, "~/.ssh/id_"+k)
@@ -525,6 +541,11 @@ func credentialFile(w string) bool {
 		case p == sshKeyPrefix && strings.HasSuffix(w, ".pub"):
 		case (p == ".npmrc" || p == ".pypirc") && !inHome(w[:i]):
 		default:
+			return true
+		}
+	}
+	for _, p := range storePaths {
+		if strings.Contains(w, p) && !publicPart(w) {
 			return true
 		}
 	}
