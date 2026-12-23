@@ -527,6 +527,9 @@ func (r *shEval) simpleOnce(c *shCommand, in stream) stream {
 		for _, s := range sets {
 			r.assign(s.a.name, s.vals, s.a.add)
 		}
+		if len(sets) == 0 && in.file {
+			return r.written(outs, in) // $(< file): the file is what it prints
+		}
 		return r.written(outs, stream{})
 	}
 	// NAME=value command: the value holds for the command, and a value that

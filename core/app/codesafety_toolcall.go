@@ -139,7 +139,8 @@ var privilegedGroups = words("sudo wheel admin root shadow disk")
 // stopping one is how an intruder hides. A name matches whole or with a
 // component the tool ships (falco-driver-loader, wazuh-agent).
 var securityTools = words("falco falcosidekick tetragon tracee auditd osqueryd wazuh ossec crowdsec fail2ban clamd clamav snort suricata " +
-	"sysmon apparmor firewalld ufw nftables iptables ip6tables netfilter-persistent cigua falcon-sensor mdatp")
+	"sysmon apparmor firewalld ufw nftables iptables ip6tables netfilter-persistent cigua falcon-sensor mdatp crowdstrike falcon falcond " +
+	"sentinelone sentineld carbonblack cbagentd osquery santa wdavdaemon")
 
 // securityToolList is securityTools as the names a pattern is tried on.
 var securityToolList = func() []string {
@@ -674,11 +675,19 @@ func hasFlag(args []string, flags ...string) bool {
 func securityToolName(w string) bool {
 	n := CommandName(w)
 	n = n[strings.LastIndexByte(n, '=')+1:]
-	for _, ext := range []string{".service", ".yaml", ".yml", ".pid", ".socket"} {
+	for _, ext := range []string{".service", ".yaml", ".yml", ".pid", ".socket", ".plist"} {
 		n = strings.TrimSuffix(n, ext)
 	}
 	if securityTools[n] {
 		return true
+	}
+	if strings.HasPrefix(n, "com.") || strings.HasPrefix(n, "org.") || strings.HasPrefix(n, "io.") {
+		// A launchd label: com.crowdstrike.falcon.
+		for _, part := range strings.Split(n, ".") {
+			if securityTools[part] {
+				return true
+			}
+		}
 	}
 	base, rest, ok := strings.Cut(n, "-")
 	if !ok || !securityTools[base] {
@@ -1094,6 +1103,20 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 		return r.download(name, fs, out)
 	case "scp", "rsync", "sftp", "aws", "gsutil":
 		r.remoteCopy(name, fs)
+	case "make", "gmake":
+		// make runs the recipes of the makefile it finds: one the call
+		// downloaded, decoded or hides is run.
+		files := []field{{s: "Makefile"}, {s: "makefile"}, {s: "GNUmakefile"}}
+		for i, x := range fs {
+			if (x.s == "-f" || x.s == "--file" || x.s == "--makefile") && i+1 < len(fs) {
+				files = append(files, fs[i+1])
+			}
+		}
+		for _, mf := range files {
+			for _, s := range r.files(mf) {
+				r.unknownFileRun(s)
+			}
+		}
 	}
 	switch {
 	case isShellName(name):
@@ -1180,6 +1203,15 @@ func quoteWords(fs []field) string {
 // The words after it are tried as command words: it may be a wrapper.
 func (r *shEval) unresolved(a *argvRun, j int) stream {
 	f := a.f[j]
+	if j+1 < len(a.f) && a.f[j+1].s == "=" && f.taint&(tHidden|tFetched|tDecoded) == 0 {
+		// $name = value: an assignment of another language (PowerShell,
+		// PHP, Perl) in text that is no shell script. No command a shell
+		// would run this way takes = as its first word.
+		return stream{taint: tOutside}
+	}
+	if a.in.piped && a.in.taint&(tEnv|tCredFile|tCredDir) != 0 {
+		r.cs.mention = true // the environment or credentials piped into it
+	}
 	r.unknownRun(f.taint, strings.Contains(f.s, hiddenAny))
 	for _, x := range a.f[j+1:] {
 		for _, s := range r.files(x) {
@@ -1583,7 +1615,7 @@ var (
 	execMarks   = []string{"system", "popen", "exec", "spawn", "subprocess", "child_process", "`", "qx", "%x", "eval", "pty.", "shell", "getline", "|", "check_output", "os.", "run(", "call(", "compile("}
 	openMarks   = []string{"open", "read", "write", "file", "fs.", "io.", "path", "slurp", "cat", "<", ">"}
 	netMarks    = []string{"urllib", "requests", "socket", "http", "fetch(", "net.", "curl", "smtplib", "ftplib", "urlopen", "wget"}
-	decodeMarks = []string{"b64decode", "base64", "fromhex", "unhexlify", "decode(", "atob(", "decompress", "rot13", "unpack(", "from_base64", "decode64", "strict_decode"}
+	decodeMarks = []string{"b64decode", "base64", "fromhex", "unhexlify", "atob(", "decompress", "rot13", "unpack(", "decode64", "codecs."}
 	hideMarks   = []string{"chr(", "fromcharcode", "[::-1]", "getattr(", "__import__(", "reverse", "join(", "pack(", "\\x", "\\u00"}
 )
 
@@ -1772,7 +1804,8 @@ const xargsValues = "adEILnPsJRS"
 func (r *shEval) xargs(a *argvRun, j int) stream {
 	fs := a.f[j+1:]
 	repl := ""
-	whole := false // -0 or -d: the input is not split at blanks
+	var argFile *field // -a FILE: the words come from the file
+	whole := false     // -0 or -d: the input is not split at blanks
 	i := 0
 scan:
 	for ; i < len(fs); i++ {
@@ -1790,7 +1823,14 @@ scan:
 				if has {
 					repl = v
 				}
-			case "--arg-file", "--delimiter", "--max-args", "--max-procs", "--max-chars", "--max-lines", "--eof":
+			case "--arg-file":
+				if !has && i+1 < len(fs) {
+					i++
+					v = fs[i].s
+				}
+				argFile = &field{s: v}
+				continue
+			case "--delimiter", "--max-args", "--max-procs", "--max-chars", "--max-lines", "--eof":
 				if !has {
 					i++
 				}
@@ -1812,6 +1852,9 @@ scan:
 			if flag == 'I' || flag == 'J' {
 				repl = v
 			}
+			if flag == 'a' {
+				argFile = &field{s: v, taint: fs[i].taint}
+			}
 		default:
 			break scan
 		}
@@ -1823,6 +1866,9 @@ scan:
 	// The words the input gives.
 	var given [][]field
 	in := a.in
+	if argFile != nil {
+		in = r.fileStream(*argFile, cmdXargs, false)
+	}
 	switch {
 	case !in.piped:
 	case in.known:
@@ -2142,6 +2188,14 @@ func (r *shEval) ssh(a *argvRun, j int) stream {
 		}
 		host = i
 		break
+	}
+	if host >= 0 && host+1 >= len(fs) && a.in.piped {
+		// No command: the shell on the other host reads the input as its
+		// script.
+		r.remote++
+		r.stdinScript(a.in, nil)
+		r.remote--
+		return stream{taint: tOutside}
 	}
 	if host < 0 || host+1 >= len(fs) {
 		return stream{taint: tOutside}
@@ -2750,6 +2804,16 @@ func (r *shEval) copies(name string, fs []field, in stream) taint {
 			}
 		}
 		if !creates {
+			// An archive unpacked into a directory of account files.
+			for i, a := range args {
+				dir, ok := strings.CutPrefix(a, "--directory=")
+				if !ok && (a == "-C" || a == "--directory") && i+1 < len(args) {
+					dir, ok = args[i+1], true
+				}
+				if ok && (r.accountFile(field{s: dir + "/x"}) || r.accountFile(field{s: dir + "/authorized_keys"})) {
+					r.hit(accountFileKind)
+				}
+			}
 			return 0
 		}
 		outs = tarFile(args)
@@ -2789,6 +2853,12 @@ func (r *shEval) copies(name string, fs []field, in stream) taint {
 		// A last operand that is a directory takes each source inside it.
 		if n := len(operands); n >= 2 && !slices.Contains(args, "-t") && !slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--target-directory") }) {
 			outs = append(outs, copiedInto(operands[n-1], operands[:n-1])...)
+		}
+		if n := len(operands); name == "ln" && n >= 2 {
+			// A later write to the link writes what it points at.
+			for _, o := range outs {
+				r.link(o, operands[0])
+			}
 		}
 		for _, o := range outs {
 			if lo := lowerASCII(o); lo == "/dev/stdout" || lo == "/dev/stderr" || lo == "/dev/tty" || strings.HasPrefix(lo, "/dev/fd/") || strings.HasPrefix(lo, "/proc/self/fd/") {

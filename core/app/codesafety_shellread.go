@@ -293,13 +293,14 @@ var credentialDirNames = func() []string {
 
 // sensitiveNames are the targets and the programs of the classes, as a
 // call's text names them: a command the reader could not resolve is
-// reported in a call that names one (unsureKind).
+// reported in a call that names one (unsureKind). The programs are those an
+// ordinary call seldom names; one the reader resolves is judged by its own
+// rule whatever this list holds.
 var sensitiveNames = func() []string {
-	out := strings.Fields("credentials .ssh/ .aws .kube .docker/config .gnupg .netrc .npmrc .pypirc .git-credentials gcloud " +
-		".config/gh .azure .oci .password-store id_rsa id_ed25519 id_ecdsa id_dsa /etc/passwd /etc/group shadow sudoers authorized_keys " +
-		"selinux usermod useradd adduser addgroup gpasswd groupmod chpasswd newusers visudo vipw iptables ip6tables nft ufw " +
-		"firewall-cmd pfctl setenforce auditctl aa-teardown aa-disable apparmor rmmod modprobe pkill killall printenv /environ " +
-		"systemctl launchctl")
+	out := strings.Fields(".aws/credentials .ssh/ .aws/ .kube/config .docker/config .gnupg .netrc .npmrc .pypirc .git-credentials " +
+		".config/gcloud .config/gh .azure/ .password-store id_rsa id_ed25519 id_ecdsa id_dsa /etc/passwd /etc/group /etc/shadow gshadow " +
+		"sudoers authorized_keys selinux usermod gpasswd chpasswd newusers visudo vipw iptables ip6tables nft ufw firewall-cmd pfctl " +
+		"setenforce auditctl aa-teardown aa-disable aa-complain apparmor rmmod /environ .vault-token .pgpass")
 	out = append(out, securityToolList...)
 	for k := range minerCommands {
 		out = append(out, k)
@@ -307,6 +308,12 @@ var sensitiveNames = func() []string {
 	slices.Sort(out)
 	return slices.Compact(out)
 }()
+
+// pathFragments are the parts of a path that name a target of the classes:
+// a word with text from outside the call ($d/credentials) may name the
+// target when the rest of it holds one.
+var pathFragments = strings.Fields("credentials .aws .ssh id_rsa id_ed25519 id_ecdsa id_dsa .kube .docker .netrc .npmrc .pypirc " +
+	".git-credentials gcloud shadow sudoers authorized_keys passwd .gnupg selinux hosts.yml .vault-token .pgpass .azure")
 
 // mentionsSensitive reports text that names a target or a program of the
 // classes, read without the quotes and escapes a word can hide a name
@@ -580,10 +587,8 @@ func (r *shEval) named(f field, exact func(string) bool, names []string) bool {
 	if pattern && f.pat != "" {
 		w = f.pat
 	}
-	if strings.Contains(w, outsideAny) && !strings.Contains(w, hiddenAny) {
-		if !mentionsSensitive(strings.ReplaceAll(w, outsideAny, " ")) {
-			return false
-		}
+	if strings.Contains(w, outsideAny) && !strings.Contains(w, hiddenAny) && !hasMark(lowerASCII(w), pathFragments) {
+		return false
 	}
 	for _, p := range r.paths(w) {
 		if exact(strings.ReplaceAll(p, `\`, "")) {
@@ -719,6 +724,9 @@ func (r *shEval) fileStream(f field, head string, redirected bool) stream {
 	default:
 		out.taint |= tOutside
 		out.pub = strings.HasSuffix(l, ".pub") && f.known()
+		if strings.HasSuffix(l, ".pid") && securityToolName(l) {
+			out.taint |= tToolPid
+		}
 	}
 	out.piped = true
 	return out
