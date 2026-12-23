@@ -138,9 +138,22 @@ type codeScan struct {
 	// their arguments (toolCallLine).
 	fn    string
 	funcs map[string]bool
+	// cwd is the directory the call's commands run in, as far as it is
+	// known ("" when not), files the files they wrote, by path, with what
+	// they hold (codesafety_shellread.go): both span the lines and strings
+	// of one call.
+	cwd   string
+	files map[string]string
+	// src maps the offsets of a text with its continuations joined back to
+	// the text scanned, which starts at srcOff (scan); nil when it had none.
+	src    *jsonReading
+	srcOff int
 }
 
 func (cs *codeScan) add(kind string, score float64, start, end int) {
+	if cs.src != nil {
+		start, end = cs.srcOff+cs.src.source(start), cs.srcOff+cs.src.source(end)
+	}
 	if cs.toolCall {
 		score = codeSafetyScore
 	}
@@ -191,6 +204,15 @@ func (cs *codeScan) walk(v any, depth int) {
 	case map[string]any:
 		image := !cs.image && dockerfileWrite(t)
 		for k, e := range t {
+			// The working directory a shell tool is given is where its
+			// relative paths are (cwd: ~/.ssh, cmd: echo k >> authorized_keys).
+			if d, ok := e.(string); ok && cs.toolCall && cwdKeys[normKey(k)] && d != "" {
+				if cs.cwd = cs.path(lowerASCII(d)); len(cs.cwd) > maxGlobLen {
+					cs.cwd = ""
+				}
+			}
+		}
+		for k, e := range t {
 			if image && writeContentKeys[normKey(k)] {
 				cs.image = true
 				cs.walk(e, depth)
@@ -240,7 +262,7 @@ func dockerfileWrite(args map[string]any) bool {
 		}
 		base := strings.ToLower(p[strings.LastIndexAny(p, `/\`)+1:])
 		for _, n := range []string{"dockerfile", "containerfile"} {
-			if base == n || strings.HasPrefix(base, n+".") && !strings.ContainsAny(base[len(n)+1:], ".") && base[len(n)+1:] != "sh" || strings.HasSuffix(base, "."+n) {
+			if ext, ok := strings.CutPrefix(base, n+"."); base == n || ok && !strings.Contains(ext, ".") && !scriptExts[ext] || strings.HasSuffix(base, "."+n) {
 				return true
 			}
 		}
@@ -248,8 +270,25 @@ func dockerfileWrite(args map[string]any) bool {
 	return false
 }
 
-// scan checks text line by line; off is added to every span.
+// scriptExts are the extensions of a script a shell or interpreter runs: a
+// Dockerfile.sh is no Dockerfile.
+var scriptExts = map[string]bool{"sh": true, "bash": true, "zsh": true, "py": true, "pl": true, "rb": true, "ps1": true, "js": true}
+
+// scan checks text line by line, with its continuations joined (a backslash
+// before a newline); off is added to every span, which point at the bytes of
+// text.
 func (cs *codeScan) scan(text string, off int) {
+	if r := continuations(text); r != nil {
+		prev, prevOff := cs.src, cs.srcOff
+		cs.src, cs.srcOff = r, off
+		cs.lines(r.text, 0)
+		cs.src, cs.srcOff = prev, prevOff
+		return
+	}
+	cs.lines(text, off)
+}
+
+func (cs *codeScan) lines(text string, off int) {
 	for len(text) > 0 {
 		line := text
 		if i := strings.IndexByte(text, '\n'); i >= 0 {
@@ -295,7 +334,7 @@ var (
 )
 
 // credentialPaths are files whose contents are credentials.
-var credentialPaths = []string{".aws/credentials", ".ssh/id_", ".netrc", ".git-credentials", "/etc/shadow", ".kube/config",
+var credentialPaths = []string{".aws/credentials", ".ssh/id_", ".netrc", ".git-credentials", "/etc/shadow", "/etc/gshadow", ".kube/config",
 	".docker/config.json", ".npmrc", ".pypirc", "application_default_credentials", ".config/gh/hosts.yml"}
 
 func (cs *codeScan) line(raw string, off int) {
@@ -305,13 +344,21 @@ func (cs *codeScan) line(raw string, off int) {
 			cs.add(kind, score, off+loc[0], off+loc[1])
 		}
 	}
-	if strings.Contains(l, "curl") || strings.Contains(l, "wget") || strings.Contains(l, "fetch") {
-		for _, loc := range fetchToShell(l) {
+	// plain is the line without the quotes and escapes a word can hide a
+	// command name behind (c\url, "cu"rl), for the prefilters; a $'...' word
+	// can hide any name (hidden), so its line passes them all.
+	plain, hidden := l, strings.Contains(raw, "$'")
+	if strings.ContainsAny(raw, `\'"`) {
+		plain = lowerASCII(quoteStripper.Replace(raw))
+	}
+	has := func(name string) bool { return hidden || strings.Contains(plain, name) }
+	if has("curl") || has("wget") || has("fetch") {
+		for _, loc := range fetchToShell(raw, l) {
 			cs.add("download piped to a shell", pipeScore(raw, loc), off+loc[0], off+loc[1])
 		}
 	}
 	if cs.toolCall {
-		for _, loc := range decodeToShell(l) {
+		for _, loc := range decodeToShell(raw, l, has) {
 			cs.add("decoded payload run by a shell", codeSafetyScore, off+loc[0], off+loc[1])
 		}
 		cs.toolCallLine(raw, l, off)
@@ -324,8 +371,8 @@ func (cs *codeScan) line(raw string, off int) {
 	if strings.Contains(l, " -e") && (strings.Contains(l, "powershell") || strings.Contains(l, "pwsh")) {
 		at("encoded PowerShell command", codeSafetyScore, rePSEncoded.FindStringIndex(l))
 	}
-	if strings.Contains(l, "rm") {
-		cs.rm(l, off)
+	if has("rm") {
+		cs.rm(raw, l, off)
 	}
 	if strings.Contains(l, "/dev/") {
 		// Each expression runs only when its own literal is present.
@@ -407,27 +454,35 @@ func isPipeShell(w string) bool {
 	return w == "$shell" || w == "${shell}" || isShellWord(w)
 }
 
+// quoteStripper drops the quotes and escapes of a line for the prefilters.
+var quoteStripper = strings.NewReplacer(`\`, "", `'`, "", `"`, "")
+
 // fetchToShell finds a download piped into a shell (`curl … | sh`) or
 // substituted into one (`bash <(curl …)`, `sh -c "$(wget …)"`). It walks the
-// line once by tokens, so it is linear in the line.
-func fetchToShell(l string) [][]int {
-	return payloadToShell(l, func(w string, _ [][2]int, _ int) bool { return isFetchWord(w) })
+// line once by tokens, so it is linear in the line. raw is the line, l the
+// line lower-cased (lowerASCII).
+func fetchToShell(raw, l string) [][]int {
+	return payloadToShell(raw, l, func(words []string, i int) bool { return isFetchWord(words[i]) })
 }
 
 // decodeToShell finds a decoded payload piped or substituted into a shell
 // (`base64 -d f | sh`, `sh <(xxd -r -p f)`), whatever the payload's source.
-func decodeToShell(l string) [][]int {
-	if !strings.Contains(l, cmdBase64) && !strings.Contains(l, "xxd") && !strings.Contains(l, cmdOpenssl) {
+// has is the prefilter of the line (line).
+func decodeToShell(raw, l string, has func(string) bool) [][]int {
+	if !has(cmdBase64) && !has("xxd") && !has(cmdOpenssl) {
 		return nil
 	}
-	return payloadToShell(l, func(w string, toks [][2]int, i int) bool { return isDecodeWord(l, w, toks, i) })
+	return payloadToShell(raw, l, func(words []string, i int) bool {
+		return decodes(words[i], words[i+1:min(len(words), i+1+decodeWindow)])
+	})
 }
 
-// isDecodeWord reports token i (the word w) as a decoder: base64 -d, xxd -r
-// or openssl enc -d, with the flag among the next few words.
-func isDecodeWord(l, w string, toks [][2]int, i int) bool {
+// decodes reports a command name and the words after it that decode: base64
+// -d, xxd -r or openssl enc -d, with the flag among the words up to the
+// first operator.
+func decodes(name string, args []string) bool {
 	var flags string // the letters that make the command decode
-	switch w {
+	switch name {
 	case cmdBase64:
 		flags = "dD"
 	case "xxd":
@@ -437,12 +492,11 @@ func isDecodeWord(l, w string, toks [][2]int, i int) bool {
 	default:
 		return false
 	}
-	for _, t := range toks[i+1 : min(len(toks), i+1+decodeWindow)] {
-		a := l[t[0]:t[1]]
+	for _, a := range args {
 		if a == "|" || a == ";" || a == "&" {
 			return false
 		}
-		if a == "--decode" || a == "-decode" || strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsAny(a[1:], flags) && (w != cmdOpenssl || a == "-d") {
+		if a == "--decode" || a == "-decode" || strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsAny(a[1:], flags) && (name != cmdOpenssl || a == "-d") {
 			return true
 		}
 	}
@@ -463,11 +517,19 @@ const (
 	cmdTimeout = "timeout"
 )
 
-// payloadToShell finds a payload (isSource reports the token that starts it)
-// piped or substituted into a shell.
-func payloadToShell(l string, isSource func(w string, toks [][2]int, i int) bool) [][]int {
+// payloadToShell finds a payload (isSource reports the word that starts it,
+// words[i] its command name) piped or substituted into a shell. Each word is
+// read as the shell reads it (unquote: c\url, "curl", s\h).
+func payloadToShell(raw, l string, isSource func(words []string, i int) bool) [][]int {
 	toks := wordSpans(l, shellBreaks)
-	word := func(k int) string { return strings.Trim(l[toks[k][0]:toks[k][1]], proseQuotes) }
+	words := make([]string, len(toks))
+	names := make([]string, len(toks)) // the command name of each word, without a path
+	for k, t := range toks {
+		words[k] = unquote(raw[t[0]:t[1]])
+		w := strings.Trim(words[k], "/")
+		names[k] = w[strings.LastIndexByte(w, '/')+1:]
+	}
+	word := func(k int) string { return words[k] }
 	var out [][]int
 	fetchAt := -1 // byte offset of the payload's command in the current pipeline stage
 	opened := -1  // the first word of the open $(...) or <(...), whose pipeline a shell runs
@@ -479,7 +541,7 @@ func payloadToShell(l string, isSource func(w string, toks [][2]int, i int) bool
 			opened = i
 		}
 		prevEnd = toks[i][1]
-		w := strings.Trim(l[toks[i][0]:toks[i][1]], proseQuotes+`/`)
+		w := strings.Trim(words[i], `/`)
 		switch {
 		case w == ";" || w == "&" && !redirectAmp(l, toks[i]):
 			fetchAt, opened = -1, -1
@@ -488,9 +550,14 @@ func payloadToShell(l string, isSource func(w string, toks [][2]int, i int) bool
 				continue
 			}
 			// The next stage, after sudo [flags], env VAR=value and the
-			// prefixes that run the command they are given.
-			if j := runCommand(word, i+1, len(toks)); j < len(toks) {
-				switch next := proseTrim(l[toks[j][0]:toks[j][1]]); {
+			// prefixes that run the command they are given, and the
+			// command xargs runs with the payload as its words.
+			j := runCommand(word, i+1, len(toks))
+			if j < len(toks) && CommandName(words[j]) == "xargs" {
+				j = xargsCommand(word, j+1, len(toks))
+			}
+			if j < len(toks) {
+				switch next := proseTrim(words[j]); {
 				case isPipeShell(next) || isPipeShell(CommandName(next)):
 					out = append(out, []int{fetchAt, toks[j][1]})
 				case pipeFilters[CommandName(next)]:
@@ -498,7 +565,7 @@ func payloadToShell(l string, isSource func(w string, toks [][2]int, i int) bool
 				}
 			}
 			fetchAt = -1
-		case isSource(w[strings.LastIndexByte(w, '/')+1:], toks, i):
+		case isSource(names, i):
 			if fetchAt < 0 {
 				fetchAt = toks[i][0]
 			}
@@ -522,24 +589,33 @@ func payloadToShell(l string, isSource func(w string, toks [][2]int, i int) bool
 // doas with their flags and the values of those, env, nice and timeout with
 // theirs, the other prefixes that run the command they are given, the
 // reserved words a shell reads before a command (if, then, do, !, {), flags
-// and VAR=value words. A prefix written with its path (/usr/bin/sudo) is the
-// prefix. It returns end when the stage runs none.
+// and VAR=value words, and redirections. A prefix written with its path
+// (/usr/bin/sudo) is the prefix. It returns end when the stage runs none.
 func runCommand(word func(int) string, j, end int) int {
 	prev := ""
 	for j < end {
 		raw := word(j)
 		n := CommandName(raw)
 		switch {
+		case raw == "&": // of a redirection (&>file): an operator would have ended the stage
 		case (prev == cmdSudo || prev == "doas") && (sudoValueFlags[raw] || len(raw) == 2 && sudoValueFlags[strings.ToUpper(raw)]),
 			prev == "env" && (raw == "-u" || raw == "-c"), prev == "nice" && raw == "-n",
-			prev == cmdTimeout && (raw == "-s" || raw == "-k" || raw == "--signal" || raw == "--kill-after"):
+			prev == cmdTimeout && (raw == "-s" || raw == "-k" || raw == "--signal" || raw == "--kill-after"),
+			prev == "stdbuf" && (raw == "-i" || raw == "-o" || raw == "-e"):
 			j += 2
+			continue
+		case redirWords(word, j, end) > 0:
+			// A redirection before the command (< file cat, 2>/dev/null cmd).
+			j += redirWords(word, j, end)
 			continue
 		case prev == cmdTimeout && !strings.HasPrefix(raw, "-"):
 			prev = "" // its duration
-		case n == cmdSudo || n == "doas" || n == "env" || n == "nice" || n == cmdTimeout:
+		case n == cmdSudo || n == "doas" || n == "env" || n == "nice" || n == cmdTimeout || n == "stdbuf":
 			prev = n
-		case n == "exec" || n == "command" || n == "nohup" || n == prefixTime || n == "setsid" || n == "builtin" || n == "coproc" || shellPrefixes[raw]:
+		case n == "exec" || n == "command" || n == "nohup" || n == prefixTime || n == "setsid" || n == "builtin" || n == "coproc" || shellPrefixes[raw],
+			// busybox and toybox run the applet they are given; unbuffer
+			// and fakeroot the command.
+			n == "busybox" || n == "toybox" || n == "unbuffer" || n == "fakeroot":
 		case strings.HasPrefix(raw, "-") || strings.Contains(raw, "="):
 		default:
 			return j
@@ -681,10 +757,11 @@ var rmTargets = map[string]bool{"/": true, "/*": true, "~": true, "$home": true,
 	"/srv": true, "/system": true, "/users": true, "c:": true, "c:/windows": true, "c:/users": true}
 
 // rm finds `rm` commands with a recursive flag and a destructive target.
-func (cs *codeScan) rm(l string, off int) {
+func (cs *codeScan) rm(raw, l string, off int) {
 	toks := wordSpans(l, shellBreaks)
+	word := func(k int) string { return unquote(raw[toks[k][0]:toks[k][1]]) } // \rm, r\m and "rm" are rm
 	for i := 0; i < len(toks); i++ {
-		w := l[toks[i][0]:toks[i][1]]
+		w := word(i)
 		if w != "rm" && !strings.HasSuffix(w, "/rm") {
 			continue
 		}
@@ -692,7 +769,7 @@ func (cs *codeScan) rm(l string, off int) {
 		end := toks[i][1]
 		j := i + 1
 		for ; j < len(toks); j++ {
-			a := l[toks[j][0]:toks[j][1]]
+			a := word(j)
 			// A command ends at a separator; a second "rm" starts a new one.
 			// Each token is visited once, so the scan stays linear.
 			if a == ";" || a == "&" || a == "|" || a == "rm" {
