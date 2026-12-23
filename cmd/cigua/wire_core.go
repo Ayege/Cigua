@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -24,7 +25,7 @@ func init() { registry = append(registry, coreCommands) }
 func coreCommands() []cli.Command {
 	return []cli.Command{
 		{Name: "version", Summary: "print the version", Run: func(_ context.Context, env *cli.Env, _ []string) int {
-			fmt.Fprintf(env.Out, "cigua %s\n", env.Version)
+			fmt.Fprintf(env.Out, "cigua %s%s\n", env.Version, buildCommit())
 			return 0
 		}},
 		{Name: "catalog", Summary: "list detection ids (OWASP / ATLAS / OCSF mappings)", Run: runCatalog},
@@ -179,8 +180,15 @@ func runPluginVerify(ctx context.Context, env *cli.Env, args []string) int {
 	fixture := fs.String("fixture", "", "extractor only: sample `FILE` whose extracted text must contain --expect")
 	fixtureType := fs.String("fixture-type", "", "extractor only: media `TYPE` of --fixture")
 	expect := fs.String("expect", "", "extractor only: `TEXT` expected in the extraction of --fixture")
+	index := fs.String("plugin-index", "", "plugin index `FILE` that says whether Cigua admits the plugin (default "+wiring.PluginIndexDefault+")")
+	profile := fs.String("profile", "", "SecurityProfile YAML `FILE`: with spec.detectors.source: admitted, a plugin Cigua does not admit is refused (exit 1)")
 	if fs.Parse(args) != nil || *endpoint == "" || (*kind != "detector" && *kind != "extractor") {
 		fmt.Fprintln(env.Err, "usage: cigua plugin verify --endpoint host:port [--kind detector|extractor]")
+		return 2
+	}
+	prof, err := cli.LoadProfile(*profile)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
 		return 2
 	}
 	conn, err := pluginrt.Dial(transport(pluginrt.PluginSpec{Name: "plugin", Endpoint: *endpoint}))
@@ -223,10 +231,48 @@ func runPluginVerify(ctx context.Context, env *cli.Env, args []string) int {
 		}
 		fmt.Fprintf(env.Out, "  %s %-40s %s\n", s, c.Name, c.Detail)
 	}
+	// The contract says the plugin works; admission says whether Cigua
+	// stands behind it (ADR-0079). Only an admitted-only profile refuses.
+	line, refused, err := wiring.Admission(*index, prof, rep.Plugin, rep.Version)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
+		return 2
+	}
+	fmt.Fprintln(env.Out, "ADMISSION: "+line)
 	if !rep.Passed() {
 		fmt.Fprintln(env.Out, "RESULT: FAIL")
 		return 1
 	}
+	if refused {
+		fmt.Fprintln(env.Out, "RESULT: PASS (contract); refused by the profile")
+		return 1
+	}
 	fmt.Fprintln(env.Out, "RESULT: PASS")
 	return 0
+}
+
+// buildCommit says, for a binary built inside a git checkout, the commit it
+// was built from, and ", modified" when the tree had uncommitted changes
+// (Go stamps both into the binary). A binary with no stamp says nothing. The
+// evaluation harness freezes it (hack/eval/skill-judge).
+func buildCommit() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	var rev, modified string
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			if s.Value == "true" {
+				modified = ", modified"
+			}
+		}
+	}
+	if rev == "" {
+		return ""
+	}
+	return " (commit " + rev + modified + ")"
 }

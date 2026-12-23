@@ -17,12 +17,12 @@
 </nav>{{else if .Total}}<p class="muted small foot">{{.Total}} shown</p>{{end}}{{end}}
 
 {{define "select"}}{{$id := index . 0}}<label for="f-{{$id}}">{{index . 1}}</label>
-<select id="f-{{$id}}" name="{{$id}}">{{range index . 2}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
+<select id="f-{{$id}}" name="{{$id}}">{{range index . 2}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{if .Value}}{{optionLabel $id .Label}}{{else}}{{.Label}}{{end}}</option>{{end}}</select>{{end}}
 
 {{/* An empty state: (list title body-html-safe-text). The body explains what to do next. */}}
 {{define "setup"}}<div class="card setup"><h2>{{index . 0}}</h2><p>{{index . 1}}</p><details class="small"><summary>Technical details</summary><p><code class="cmd">{{index . 2}}</code></p></details><p class="small"><a class="arrow" href="/sources">All integrations</a></p></div>{{end}}
 
-{{define "search-unconfigured"}}{{template "setup" (list "Connect the findings store" "Findings, the decision log and agent timelines are kept by the findings store. Connect it to see them here." "CIGUA_CONSOLE_QUERY_KEY=… cigua ui --store-api URL")}}{{end}}
+{{define "search-unconfigured"}}{{template "setup" (list "Connect the findings store" "Findings, the guard's decisions in Activity and agent timelines are kept in the findings store. Connect it to see them here." "CIGUA_CONSOLE_QUERY_KEY=… cigua ui --store-api URL")}}{{end}}
 
 {{define "search"}}{{$s := .}}
 <form class="filters" method="get" role="search" aria-label="Search {{$s.Collection}}">
@@ -40,11 +40,11 @@
 {{if $s.Named}}<p class="flash" role="note">More than one thing is named <strong>{{$s.Name}}</strong>: {{range $i, $n := $s.Named}}{{if $i}} · {{end}}<a href="{{$n.Href}}">{{$n.Label}}</a>{{end}}. The records below mention the name.</p>{{end}}
 <div class="search-grid">
   {{if $s.Facets}}<aside class="card facets" aria-label="Narrow the results">
-    {{range $s.Facets}}{{$f := .Field}}<h3>{{$f}}</h3><ul>{{range .Values}}<li><a href="{{.Href}}" title="Add {{$f}}:{{.Value}} to the query">{{short .Value 34}}</a><span class="muted num">{{.Count}}</span></li>{{end}}</ul>{{end}}
+    {{range $s.Facets}}{{$f := .Field}}<h3>{{fieldLabel $f}}</h3><ul>{{range .Values}}<li><a href="{{.Href}}" title="Add {{$f}}:{{.Value}} to the query">{{short .Value 34}}</a><span class="muted num">{{.Count}}</span></li>{{end}}</ul>{{end}}
   </aside>{{end}}
   <div class="card">
     {{if $s.Table.Rows}}
-    <div class="row head"><span class="muted small" role="status">{{len $s.Table.Rows}} record(s){{if $s.More}}, more available{{end}}</span>
+    <div class="row head"><span class="muted small" role="status">{{plural (len $s.Table.Rows) "record" "records"}}{{if $s.More}}, more available{{end}}</span>
     <span class="small">Download {{range $i, $e := $s.Exports}}{{if $i}} · {{end}}<a href="{{$e.Href}}" download>{{$e.Label}}</a>{{end}}</span></div>
     <div class="tw" {{template "tw" $s.Collection}}><table><caption class="sr">{{$s.Collection}} matching the query, newest first</caption>
     <thead><tr>{{range $i, $h := $s.Table.Header}}{{if ne $i $s.UIDCol}}<th scope="col">{{$h}}</th>{{end}}{{end}}{{if ge $s.UIDCol 0}}<th scope="col"><span class="sr">Open</span></th>{{end}}</tr></thead><tbody>

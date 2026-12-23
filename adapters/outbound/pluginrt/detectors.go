@@ -63,6 +63,7 @@ func NewGRPCDetectors(ctx context.Context, specs []PluginSpec) (*GRPCDetectors, 
 	mode := func(r ports.DetectorRef) ports.DetectorRef {
 		sp := bySpec[r.Name]
 		r.Shadow, r.Replaces, r.ShadowPercent = sp.Shadow, sp.Replaces, sp.ShadowPercent
+		r.NotAdmitted = sp.NotAdmitted
 		if sp.MaxInputBytes > 0 {
 			r.MaxInputBytes = sp.MaxInputBytes
 		}
@@ -154,6 +155,7 @@ func ProbeDetector(ctx context.Context, sp PluginSpec) (ports.DetectorRef, error
 	if len(ref.Detections) == 0 {
 		return ports.DetectorRef{}, fmt.Errorf("describe %s: the plugin names no detection id", sp.Endpoint)
 	}
+	ref.NotAdmitted = sp.NotAdmitted
 	return ref, nil
 }
 

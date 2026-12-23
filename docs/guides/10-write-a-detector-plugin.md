@@ -180,11 +180,16 @@ plugin acme-token-detector 0.1.0
   PASS robust.empty                             empty content accepted
   PASS robust.large                             768 KiB content in 8ms
   PASS latency.p95                              p95 208µs (budget 50ms)
+ADMISSION: bring your own: not in the plugin index. Cigua does not ship, sign or score it; it may run behind the plugin contract at the operator's choice, labelled (ADR-0079)
 RESULT: FAIL
 ```
 
 The kit checks the descriptor, the catalog ids, robustness (empty and very
-large content) and the latency budget. It also replays sample content for
+large content) and the latency budget. The `ADMISSION` line says whether
+Cigua admits the plugin: yours is not in
+[`plugins/index.yaml`](../../plugins/index.yaml), so it is a bring-your-own
+detector. That is fine: it runs, and every report labels it as your choice
+(see [step 8](#8-share-it-or-keep-it-private)). It also replays sample content for
 every id you claim, from
 [`conformance/fixtures/detections.yaml`](../../conformance/fixtures/detections.yaml).
 
@@ -246,6 +251,7 @@ plugin acme-token-detector 0.1.0
   PASS robust.empty                             empty content accepted
   PASS robust.large                             768 KiB content in 28ms
   PASS latency.p95                              p95 7.663ms (budget 50ms)
+ADMISSION: bring your own: not in the plugin index. Cigua does not ship, sign or score it; it may run behind the plugin contract at the operator's choice, labelled (ADR-0079)
 RESULT: PASS
 ```
 
@@ -447,6 +453,95 @@ To contribute a general-purpose plugin to Cigua, the pull request adds it to
 Read [CONTRIBUTING.md](../../CONTRIBUTING.md) before you open the pull
 request. Wrapping an existing open-source detector is welcome: Cigua
 integrates projects rather than replacing them.
+
+### Bring your own detector
+
+A plugin Cigua does not admit still runs behind the same contract. Cigua
+admits only the plugin index's `reference` entries, the ones it builds, signs,
+ships and scores. A plugin is **bring your own** when it is not in the plugin
+index, when the index lists it with another status (`rejected`: Prompt
+Guard 2 and Llama Guard for their Llama licence, LlamaFirewall and LLM Guard
+for having no recent release; `candidate`, `test-only` or `unpublished`: not
+admitted yet), or when it reports a `+byo` build
+([ADR-0079](../adr/0079-bring-your-own-detector.md)). Cigua still checks the
+contract, keeps the plugin out of process, treats its output as untrusted and
+applies the route's failure mode when it fails. It does not vouch for its
+licence, its maintenance or its quality:
+
+- `cigua coverage` marks its rows "(bring your own)" and rates them only on a
+  scorecard of its exact build, which is yours (`cigua bench`, step 7);
+  `detector: auto` never picks it on any other.
+- The review reports it once as `CG-POS-030`, low. Record your choice on its
+  plugins-file entry to make that information:
+
+  ```yaml
+  plugins:
+    - name: acme-token-detector
+      kind: Detector
+      endpoint: 127.0.0.1:18680
+      bringYourOwn: "in-house rule, owned by the security team"
+  ```
+
+- A team that must run only vetted components sets
+  `spec.detectors: {source: admitted}` in its `SecurityProfile`. The guard
+  then sends a bring-your-own detector no traffic, the ids only it checks take
+  the failure mode, and `cigua coverage` and `cigua plugin verify --profile`
+  say "refused: not admitted". A recorded choice does not lift that. The
+  console and the compliance evidence do not read the field yet
+  ([known gaps](../known-gaps.md)).
+- Admission goes by name and by what the plugin reports. The guard and
+  `cigua coverage` look up the name on the plugins-file entry, `cigua plugin
+  verify` the name your plugin gives in Describe, and the version is your
+  plugin's own report. A plugin that reports a reference plugin's name and
+  version is admitted as that plugin; the image digest you deploy is what
+  ties a plugin to Cigua's build.
+
+To try a model of your own in ml-detectors, Prompt Guard 2 for example, set
+the model variable. You need your own Hugging Face account, the model's
+licence accepted on its Hub page, and your token: Cigua never downloads a
+model it did not choose unless you allow it.
+
+```text
+HF_TOKEN=<your token> CIGUA_ML_ALLOW_DOWNLOAD=1 \
+CIGUA_MODEL_PI=meta-llama/Llama-Prompt-Guard-2-86M \
+  uv run python plugins/ml-detectors/detector.py 127.0.0.1:50062
+```
+
+The plugin then reports `0.4.0+byo.<8 hex>` (or `0.3.0+byo...`), so no
+scorecard Cigua measured on its default models counts for it, and its
+Describe says what you swapped. The same holds for a Hugging Face id in
+`CIGUA_MODEL_PI3`: the third ensemble member is Cigua's own model only as a
+local directory (any local directory is taken at its word, since Cigua
+records no digest of its model). Without `CIGUA_ML_ALLOW_DOWNLOAD=1` the
+plugin sets `HF_HUB_OFFLINE=1` for such a model, even when your environment
+sets `HF_HUB_OFFLINE=0`, so it loads from the cache or a local directory
+only. After the first run the model is cached: drop
+`CIGUA_ML_ALLOW_DOWNLOAD` and the token.
+
+To wrap a tool the index rejects, write a plugin like this one around it and
+install the tool in your own environment. A sketch for LLM Guard's prompt
+injection scanner (the same shape fits LlamaFirewall or Llama Guard):
+
+```text
+from llm_guard.input_scanners import PromptInjection  # installed by you, not by Cigua
+from cigua_sdk import Detection, Detector, Result
+
+class LLMGuardPI(Detector):
+    name = "llm-guard"              # its index entry says why it is rejected
+    version = "0.3.16"
+    detection_ids = ["CG-PI-001"]
+    upstream = "protectai/llm-guard (bring your own)"
+
+    def __init__(self):
+        self.scanner = PromptInjection()
+
+    def detect(self, req):
+        _, valid, score = self.scanner.scan(req.text)
+        return Result([] if valid else [Detection("CG-PI-001", score)])
+```
+
+Cigua ships no such wrapper, adds no dependency for it and keeps no
+scorecard of it: measure it yourself with `cigua bench` before you rely on it.
 
 ## Clean up
 

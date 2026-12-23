@@ -84,7 +84,7 @@ data:
     {{- end }}
     plugins:
     {{- range .Values.guard.detectors }}
-      - {name: {{ .name }}, kind: Detector, endpoint: {{ .endpoint | quote }}, {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" .endpoint "identity" .identity "plaintext" .plaintext) }}}
+      - {name: {{ .name }}, kind: Detector, endpoint: {{ .endpoint | quote }}, {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" .endpoint "identity" .identity "plaintext" .plaintext) }}{{ with .bringYourOwn }}, bringYourOwn: {{ . | quote }}{{ end }}}
     {{- end }}
     {{- range $name, $x := .Values.extractors }}
     {{- if $x.enabled }}

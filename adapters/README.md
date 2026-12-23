@@ -24,7 +24,8 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   ADR-0033).
 - `outbound/`: plugin runtime (gRPC plugins, local commands and
   containers, and `JobScanners`, which runs Scanner plugins as sandboxed
-  Jobs in the cluster, B274), opa, knative, otel, cosign, k8s, oci,
+  Jobs in the cluster, B274; the plugin index's admission of each plugin,
+  `pluginrt.NotAdmitted`, ADR-0079), opa, knative, otel, cosign, k8s, oci,
   inventory (the inventory sources: Kubernetes, files, OTLP traffic, Cloud
   Custodian output, which includes AWS, Azure and Google Cloud identities
   with broad roles, and the CycloneDX AI-BOMs Cisco AI BOM and k8s-aibom
@@ -33,6 +34,11 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   own labels and keeps the ones others add),
   unreadfiles (the files of a scanned folder that are of a known model format
   and that no scanner reads, `ports.UnreadFiles`, B673),
+  skillsource (the walk and the read of a skill folder's files for the LLM
+  judge, no link followed, nothing outside the folder; `ports.SkillSource`,
+  ADR-0077),
+  skilljudge (the opt-in LLM judge of skills: the Messages API without an SDK,
+  the rubric, prices and the spending ledger; `ports.SkillJudge`, ADR-0077),
   intel (OSV threat-intel source and registry-name snapshots, ADR-0011),
   registries (model fetch from Hugging Face, MLflow, Kubeflow Model Registry,
   OCI registries and https, behind `ports.ArtifactFetcher`, with OCI tar

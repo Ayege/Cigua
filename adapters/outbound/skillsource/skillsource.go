@@ -1,0 +1,324 @@
+// Package skillsource implements ports.SkillSource on a local folder: it
+// finds the skills under it (each folder with a SKILL.md) and reads their
+// files for the skill judge (ADR-0077).
+//
+// It follows no symbolic link, in the walk or when it reads: a link is listed
+// by name and never opened, so that a link to ~/.ssh/id_rsa leaves the
+// machine as nothing but its name. It enters no folder of version control
+// data or installed dependencies; each is listed as one entry so that a
+// report says it was not read. Nothing it reads is cut: a file is returned
+// whole or is an error.
+package skillsource
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
+
+	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports"
+)
+
+const (
+	// DefaultMaxEntries bounds the files a walk looks at under one scanned
+	// folder, and DefaultMaxFiles the files listed for one skill; the rest
+	// are counted in SkillRef.Unlisted.
+	DefaultMaxEntries = 200_000
+	DefaultMaxFiles   = 2000
+	// sniffBytes is how much of a file's start tells text from binary.
+	sniffBytes = 8192
+	// sniffLimit is the largest file whose start is read for that: larger
+	// ones are never sent, and are listed as text.
+	sniffLimit = 8 << 20
+)
+
+// skippedDirs are folders that hold what a tool installed or recorded, not
+// what the skill's author wrote.
+var skippedDirs = []string{".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", "venv", "site-packages", ".tox"}
+
+// Source reads skills from the file system.
+type Source struct {
+	// MaxEntries and MaxFiles bound a walk and a skill's listing; zero takes
+	// the default.
+	MaxEntries, MaxFiles int
+}
+
+var _ ports.SkillSource = Source{}
+
+type entry struct {
+	rel string // under the scanned folder, slashes
+	f   domain.SkillFile
+	abs string
+}
+
+// Skills lists every folder with a SKILL.md under root, in the order of their
+// paths. Root itself counts when it holds one. When root is a SKILL.md, the
+// skill is that file alone.
+func (s Source) Skills(ctx context.Context, root string) ([]domain.SkillRef, error) {
+	info, err := os.Lstat(root)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		if info.Mode().IsRegular() && domain.IsSkillMD(filepath.Base(root)) {
+			dir := filepath.Dir(root)
+			f := domain.SkillFile{Path: filepath.Base(root), Size: info.Size()}
+			s.sniff(&f, root)
+			return []domain.SkillRef{{Name: filepath.Base(dir), Dir: dir, Files: []domain.SkillFile{f}}}, nil
+		}
+		return nil, nil
+	}
+	root = filepath.Clean(root)
+	maxEntries := cmpOr(s.MaxEntries, DefaultMaxEntries)
+	var entries []entry
+	var skillDirs []string // rel, "" for root
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if cerr := ctx.Err(); cerr != nil {
+			return cerr
+		}
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
+		if rel == "." {
+			return nil
+		}
+		if len(entries) >= maxEntries {
+			return fmt.Errorf("more than %d files under %s: scan a smaller folder", maxEntries, filepath.Base(root))
+		}
+		switch {
+		case d.Type()&fs.ModeSymlink != 0:
+			entries = append(entries, entry{rel: rel, f: domain.SkillFile{Link: true}})
+		case d.IsDir():
+			if slices.Contains(skippedDirs, strings.ToLower(d.Name())) {
+				entries = append(entries, entry{rel: rel, f: domain.SkillFile{Folder: true}})
+				return filepath.SkipDir
+			}
+		case d.Type().IsRegular():
+			fi, err := d.Info()
+			if err != nil {
+				return err
+			}
+			entries = append(entries, entry{rel: rel, f: domain.SkillFile{Size: fi.Size()}, abs: p})
+			if domain.IsSkillMD(d.Name()) {
+				skillDirs = append(skillDirs, path.Dir(rel))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i, d := range skillDirs {
+		if d == "." {
+			skillDirs[i] = ""
+		}
+	}
+	slices.Sort(skillDirs)
+	skillDirs = slices.Compact(skillDirs)
+	refs := make([]domain.SkillRef, len(skillDirs))
+	for i, d := range skillDirs {
+		refs[i] = domain.SkillRef{Name: cmpOrName(d, root), Rel: d, Dir: filepath.Join(root, filepath.FromSlash(d))}
+	}
+	maxFiles := cmpOr(s.MaxFiles, DefaultMaxFiles)
+	for _, e := range entries {
+		k := deepest(skillDirs, e.rel)
+		if k < 0 {
+			continue
+		}
+		ref := &refs[k]
+		if len(ref.Files) >= maxFiles {
+			ref.Unlisted++
+			continue
+		}
+		f := e.f
+		f.Path = strings.TrimPrefix(strings.TrimPrefix(e.rel, ref.Rel), "/")
+		if e.abs != "" && f.Size > 0 && f.Size <= sniffLimit {
+			s.sniff(&f, e.abs)
+		}
+		ref.Files = append(ref.Files, f)
+	}
+	return refs, nil
+}
+
+func cmpOr(v, def int) int {
+	if v > 0 {
+		return v
+	}
+	return def
+}
+
+func cmpOrName(rel, root string) string {
+	if rel == "" {
+		return filepath.Base(root)
+	}
+	return path.Base(rel)
+}
+
+// deepest is the index of the longest skill folder that holds rel, or -1. A
+// skill folder's own entry belongs to its parent skill only when it is a
+// folder entry (a skipped folder); the files of a nested skill belong to it.
+func deepest(skillDirs []string, rel string) int {
+	best := -1
+	for i, d := range skillDirs {
+		if d == "" || strings.HasPrefix(rel, d+"/") {
+			if best < 0 || len(d) > len(skillDirs[best]) {
+				best = i
+			}
+		}
+	}
+	return best
+}
+
+// sniff sets f.Binary from the start of the file: a NUL byte or text that is
+// not UTF-8 is binary, unless it opens with a UTF-16 byte order mark, which
+// Read decodes.
+func (Source) sniff(f *domain.SkillFile, p string) {
+	fh, err := os.Open(p) // #nosec G304 -- a file of the scanned folder, listed by the walk
+	if err != nil {
+		f.Binary = true
+		return
+	}
+	defer fh.Close()
+	head := make([]byte, sniffBytes)
+	n, _ := io.ReadFull(fh, head)
+	f.Binary = !isText(head[:n])
+	f.UTF16 = !f.Binary && utf16BOM(head[:n])
+}
+
+func isText(head []byte) bool {
+	if utf16BOM(head) {
+		return true
+	}
+	if bytes.IndexByte(head, 0) >= 0 {
+		return false
+	}
+	// A cut at the end of the sniffed bytes may split a rune.
+	for i := 0; i < utf8.UTFMax && len(head) > 0 && !utf8.Valid(head); i++ {
+		head = head[:len(head)-1]
+	}
+	return utf8.Valid(head)
+}
+
+func utf16BOM(b []byte) bool {
+	return len(b) >= 2 && (b[0] == 0xff && b[1] == 0xfe || b[0] == 0xfe && b[1] == 0xff)
+}
+
+// Place names p the one way the disk does (ports.SkillSource.Place). When the
+// path exists, its links are followed as the system follows them, a ".."
+// after a link included; otherwise the path is cleaned, the links of its
+// longest folder that exists are followed, and the rest is added. It only
+// looks the path up: nothing is opened.
+func (s Source) Place(p string) (string, bool) {
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return s.Fold(filepath.ToSlash(filepath.Clean(p))), false
+		}
+		p = home + p[1:]
+	}
+	p = filepath.FromSlash(p)
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		return s.Fold(filepath.ToSlash(real)), true
+	}
+	rest := ""
+	for cur := filepath.Clean(p); ; {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return s.Fold(filepath.ToSlash(filepath.Clean(p))), false
+		}
+		rest = filepath.Join(filepath.Base(cur), rest)
+		if real, err := filepath.EvalSymlinks(parent); err == nil {
+			return s.Fold(filepath.ToSlash(filepath.Join(real, rest))), false
+		}
+		cur = parent
+	}
+}
+
+// Fold is name in Unicode NFC, the form that Place gives.
+func (Source) Fold(name string) string { return norm.NFC.String(name) }
+
+// Read returns the file whole, as UTF-8. It refuses what is no longer the
+// regular file that was listed: a link, a file that grew past maxBytes, a
+// path that leaves the skill.
+func (Source) Read(ctx context.Context, s domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if f.Link || f.Folder || !fs.ValidPath(f.Path) {
+		return nil, errors.New("not a file that is read")
+	}
+	p := filepath.Join(s.Dir, filepath.FromSlash(f.Path))
+	li, err := os.Lstat(p)
+	if err != nil {
+		return nil, err
+	}
+	if !li.Mode().IsRegular() {
+		return nil, errors.New("no longer a regular file")
+	}
+	// No folder of the path may have become a link since the walk.
+	if real, rerr := filepath.EvalSymlinks(p); rerr != nil {
+		return nil, rerr
+	} else if base, berr := filepath.EvalSymlinks(s.Dir); berr != nil {
+		return nil, berr
+	} else if real != filepath.Join(base, filepath.FromSlash(f.Path)) {
+		return nil, errors.New("the path leaves the skill")
+	}
+	fh, err := os.Open(p) // #nosec G304 -- checked above
+	if err != nil {
+		return nil, err
+	}
+	defer fh.Close()
+	oi, err := fh.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !os.SameFile(li, oi) {
+		return nil, errors.New("the file was replaced")
+	}
+	if oi.Size() > maxBytes {
+		return nil, fmt.Errorf("%d bytes, over %d", oi.Size(), maxBytes)
+	}
+	b, err := io.ReadAll(io.LimitReader(fh, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > maxBytes {
+		return nil, fmt.Errorf("grew past %d bytes", maxBytes)
+	}
+	if utf16BOM(b) {
+		return decodeUTF16(b), nil
+	}
+	// Text that is not UTF-8 past the start that was sniffed would be sent as
+	// the replacement character, three bytes for each one it had: each run of
+	// such bytes becomes one "?", which is never longer.
+	return bytes.ToValidUTF8(b, []byte("?")), nil
+}
+
+// decodeUTF16 turns UTF-16 text with a byte order mark into UTF-8.
+func decodeUTF16(b []byte) []byte {
+	big := b[0] == 0xfe
+	b = b[2:]
+	u := make([]uint16, 0, len(b)/2)
+	for i := 0; i+1 < len(b); i += 2 {
+		if big {
+			u = append(u, uint16(b[i])<<8|uint16(b[i+1]))
+		} else {
+			u = append(u, uint16(b[i+1])<<8|uint16(b[i]))
+		}
+	}
+	return []byte(string(utf16.Decode(u)))
+}
