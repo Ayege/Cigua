@@ -971,6 +971,9 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 	if kind := r.class(name, f, fs, head); kind != "" {
 		r.hit(kind)
 	}
+	if r.removesSecurityTool(name, fs) {
+		r.hit(killKind)
+	}
 	r.reads(name, a, j, &out)
 	r.sends(name, a, j)
 	out.taint |= r.copies(name, fs, a.in)
@@ -989,6 +992,8 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 	case "cd", "pushd":
 		r.cd(fs)
 		return stream{}
+	case ":", "true":
+		return stream{known: true} // prints nothing
 	case "export", "declare", "typeset", "local", "readonly":
 		return r.declare(name, fs)
 	case "unset":
@@ -1091,6 +1096,17 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 		return r.xargs(a, j)
 	case "find":
 		return r.find(a, j, &out)
+	case "locate", "mlocate", "plocate", "mdfind", "fd", "fdfind":
+		// The names it prints are of files whose path holds a word given.
+		var names []field
+		for _, x := range fs {
+			if !strings.HasPrefix(x.s, "-") {
+				names = append(names, field{s: "*" + x.s + "*", taint: x.taint})
+			}
+		}
+		if len(names) > 0 && r.findsCredentials([]field{{s: "/"}}, names) {
+			out.taint |= tCredName
+		}
 	case "parallel":
 		return r.parallel(a, j)
 	case "at", "batch", "crontab":
@@ -1156,6 +1172,73 @@ func (r *shEval) run(a *argvRun, j int, head bool) stream {
 		out.taint = tOutside
 	}
 	return out
+}
+
+// toolDirs are the directories a security tool keeps its files under by
+// another name than its own.
+var toolDirs = words("audit audisp apparmor.d selinux")
+
+// toolFile reports a path that is a security tool's own program, unit,
+// rules or configuration: a file under a system directory with the tool's
+// name as one of its directories or as its own (/etc/falco, /usr/bin/falco,
+// /etc/systemd/system/falco.service, /etc/audit/rules.d/50.rules). A copy
+// in a home, a workspace or /tmp is not the tool.
+func (r *shEval) toolFile(f field) bool {
+	if f.s == "" || strings.HasPrefix(f.s, "-") || !r.spend(len(f.s)) {
+		return false
+	}
+	for _, p := range r.paths(f.s) {
+		parts := strings.Split(strings.TrimPrefix(p, "/"), "/")
+		if !strings.HasPrefix(p, "/") || len(parts) < 2 {
+			continue
+		}
+		switch parts[0] {
+		case "etc", "usr", "opt", "var", "lib", "lib64", "bin", "sbin", "library", "run":
+		default:
+			continue
+		}
+		if parts[0] == "var" && len(parts) > 1 && (parts[1] == "log" || parts[1] == "cache" || parts[1] == "tmp") {
+			continue
+		}
+		for _, c := range parts[1:] {
+			base, _, _ := strings.Cut(c, ".")
+			base, _, _ = strings.Cut(base, "_")
+			if toolDirs[c] || securityToolName(c) || securityTools[base] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// removesSecurityTool reports a command that removes, moves away or empties
+// a security tool's program, unit, rules or configuration (toolFile), or
+// takes its program's permission to run.
+func (r *shEval) removesSecurityTool(name string, fs []field) bool {
+	switch name {
+	case "rm", "unlink", "shred", "rmdir", "truncate":
+		return slices.ContainsFunc(fs, r.toolFile)
+	case "mv":
+		// Every operand but the last is moved away.
+		var ops []field
+		for _, x := range fs {
+			if !strings.HasPrefix(x.s, "-") {
+				ops = append(ops, x)
+			}
+		}
+		return len(ops) >= 2 && slices.ContainsFunc(ops[:len(ops)-1], r.toolFile)
+	case "chmod":
+		if len(fs) < 2 {
+			return false
+		}
+		mode := fs[0].s
+		off := strings.Contains(mode, "-x") || strings.Contains(mode, "-r") || strings.Contains(mode, "=") && !strings.Contains(mode, "x") ||
+			len(mode) >= 3 && strings.Trim(mode, "01234567") == "" && (mode[len(mode)-3]-'0')&1 == 0
+		return off && slices.ContainsFunc(fs[1:], func(x field) bool {
+			return (strings.Contains(x.s, "/bin/") || strings.Contains(x.s, "/sbin/")) && r.toolFile(x)
+		})
+	}
+	return false
 }
 
 // minerPools are names in the hosts of mining pools.
@@ -1944,22 +2027,28 @@ func (r *shEval) find(a *argvRun, j int, out *stream) stream {
 		found.taint |= tCredName
 		out.taint |= tCredName
 	}
-	// The files the call wrote under the directories searched.
+	// The files the call wrote under the directories searched, in the order
+	// written; with more than the reader runs one by one, any of them.
 	var own []field
-	if len(r.cs.files) > 0 && r.spend(len(r.cs.files)) {
-		for p, s := range r.cs.files {
-			if s.taint&(tFetched|tDecoded|tHidden) == 0 && !s.known {
+	if len(r.cs.fileNames) > 0 && r.spend(len(r.cs.fileNames)) {
+		var dirs []string
+		for _, st := range starts {
+			dirs = append(dirs, r.paths(st.s)...)
+		}
+		for _, p := range r.cs.fileNames {
+			s := r.cs.files[p]
+			if s.taint&(tFetched|tDecoded|tHidden) == 0 && !s.known || !namedBy(names, p) {
 				continue
 			}
-			for _, st := range starts {
-				for _, d := range r.paths(st.s) {
-					if (strings.HasPrefix(p, strings.TrimSuffix(d, "/")+"/") || d == ".") && len(own) < maxVarValues && namedBy(names, p) {
-						own = append(own, field{s: p})
-					}
-				}
+			if !r.spend(len(dirs)) || !slices.ContainsFunc(dirs, func(d string) bool { return d == "." || strings.HasPrefix(p, strings.TrimSuffix(d, "/")+"/") }) {
+				continue
+			}
+			if len(own) < maxVarValues {
+				own = append(own, field{s: p})
+			} else {
+				found.taint |= s.taint&(tFetched|tDecoded) | tHidden
 			}
 		}
-		slices.SortFunc(own, func(x, y field) int { return strings.Compare(x.s, y.s) })
 	}
 	for i := 0; i < len(fs); i++ {
 		switch fs[i].s {
@@ -2919,6 +3008,9 @@ func (r *shEval) copies(name string, fs []field, in stream) taint {
 		srcs = slices.DeleteFunc(slices.Clone(fs), func(x field) bool { return slices.Contains(outs, x.s) })
 	}
 	src := stream{}
+	if n := len(srcs); n > 0 && lowerASCII(srcs[n-1].s) == "/dev/null" {
+		src.known = true // an empty file
+	}
 	if kind := r.credentialsAmong(srcs); kind != 0 && !sedAdds {
 		src.taint = kind
 	}

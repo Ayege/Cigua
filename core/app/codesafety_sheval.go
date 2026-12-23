@@ -572,7 +572,7 @@ func (r *shEval) simpleOnce(c *shCommand, in stream) stream {
 		if len(sets) == 0 && in.file {
 			return r.written(outs, in) // $(< file): the file is what it prints
 		}
-		return r.written(outs, stream{})
+		return r.written(outs, stream{known: true}) // no command: nothing is printed
 	}
 	// NAME=value command: the value holds for the command, and a value that
 	// is a command line may be run by it (PROMPT_COMMAND, GIT_SSH_COMMAND).

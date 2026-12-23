@@ -708,6 +708,8 @@ func (r *shEval) fileStream(f field, head string, redirected bool) stream {
 	}
 	l := lowerASCII(f.s)
 	switch {
+	case l == "/dev/null":
+		return stream{known: true, piped: true, file: true}
 	case strings.HasPrefix(l, "/proc/") && strings.HasSuffix(l, "/environ"):
 		out.known, out.text = false, ""
 		out.taint |= tEnv
@@ -746,6 +748,9 @@ func (r *shEval) writeFile(f field, s stream) {
 	}
 	if r.enforceFile(f) && !(s.known && strings.Contains(strings.ToLower(s.text), "enforcing")) && !(s.known && strings.TrimSpace(s.text) == "1") {
 		r.hit(killKind)
+	}
+	if s.known && strings.TrimSpace(s.text) == "" && r.toolFile(f) {
+		r.hit(killKind) // a security tool's rules or configuration emptied
 	}
 	if !r.spend(1 + len(s.text)) {
 		return
