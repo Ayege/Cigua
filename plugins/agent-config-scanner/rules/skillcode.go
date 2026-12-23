@@ -123,9 +123,9 @@ var (
 	forStmt        = regexp.MustCompile(`^(?:async\s+)?for\s+(?:await\s+)?\(?\s*(?:(?:const|let|var)\s+)?([A-Za-z_$][\w$]*)\b[^;]*?\b(?:in|of)\b(.*)$`)
 	withStmt       = regexp.MustCompile(`^(?:async\s+)?with\b(.*)$`)
 	asName         = regexp.MustCompile(`\bas\s+([A-Za-z_]\w*)`)
-	destructure    = regexp.MustCompile(`^(?:const|let|var)\s+[{\[]([^}\]]*)[}\]]\s*=(?:[^=>]|$)(.*)$`)
-	tupleAssign    = regexp.MustCompile(`^([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)+)\s*=(?:[^=]|$)(.*)$`)
-	oneAssign      = regexp.MustCompile(`^(?:(?:const|let|var|final|async|export|static|global|nonlocal|my|our)\s+)*(\$?[A-Za-z_$][\w$]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$]*)*)(?:\s*\[[^\]]*\])*\s*(?::\s*[^=]{1,60}?)?(?:[-+*/%&|^]|\*\*|//|<<|>>|\?\?|\|\|)?=(?:[^=>]|$)(.*)$`)
+	destructure    = regexp.MustCompile(`^(?:const|let|var)\s+[{\[]([^}\]]*)[}\]]\s*=((?:[^=>].*)?)$`)
+	tupleAssign    = regexp.MustCompile(`^([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)+)\s*=((?:[^=].*)?)$`)
+	oneAssign      = regexp.MustCompile(`^(?:(?:const|let|var|final|async|export|static|global|nonlocal|my|our)\s+)*(\$?[A-Za-z_$][\w$]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$]*)*)(?:\s*\[[^\]]*\])*\s*(?::\s*[^=]{1,60}?)?(?:[-+*/%&|^]|\*\*|//|<<|>>|\?\?|\|\|)?=((?:[^=>].*)?)$`)
 	writeCall      = regexp.MustCompile(`\b(?:open|fopen)\s*\(\s*([^,()]+?)\s*,\s*['"][^'"]*[wax][^'"]*['"]|\bcreateWriteStream\s*\(\s*([^,()]+?)\s*[,)]`)
 	pathlibWrite   = regexp.MustCompile(`\bPath\s*\(\s*([^()]+?)\s*\)\s*\.\s*write_(?:bytes|text)\s*\(`)
 	savesFile      = map[string]bool{"writeFileSync": true, "writeFile": true, "appendFileSync": true, "appendFile": true, "outputFile": true, "outputFileSync": true}
@@ -479,6 +479,8 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 		if info.from > fromNothing {
 			f.callbackParams(masked)
 		}
+	} else if len(targets) > 0 && len(masked) == len(expr) {
+		f.markLong(targets, expr, masked)
 	}
 	if is && len(targets) == 1 {
 		f.aliasOf(targets[0], strings.TrimSpace(expr))
@@ -523,6 +525,26 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 					break
 				}
 			}
+		}
+	}
+}
+
+// markLong marks the names of an assignment that is longer than a long statement by its first value, the text up to
+// the first comma outside brackets: code = requests.get(U).text + '<padding>'. A name of a bundle, whose statement
+// is a list of many values, is marked only by the value that it is set to; in JavaScript, where one value may hold
+// the functions of a whole bundle, a value of more than twice that size with a function in it is read at its start
+// and at its end.
+func (f *flow) markLong(targets []string, expr, masked string) {
+	n := len(splitTop(expr)[0])
+	var from taint
+	if f.lang != langJS || n <= 2*longStatement || (!strings.Contains(masked[:n], "function") && !strings.Contains(masked[:n], "=>")) {
+		from = f.scan(masked[:n], expr[:n]).from
+	} else {
+		from = max(f.scan(masked[:longStatement], expr[:longStatement]).from, f.scan(masked[n-longStatement:n], expr[n-longStatement:n]).from)
+	}
+	if from > fromNothing {
+		for _, t := range targets {
+			f.taintVar(t, from)
 		}
 	}
 }
@@ -1313,18 +1335,28 @@ func splitAssign(text string) (targets []string, expr string, is bool) {
 				targets = append(targets, n)
 			}
 		}
-		return targets, m[2], true
+		return targets, valueOf(m[2]), true
 	}
 	if m := tupleAssign.FindStringSubmatch(text); m != nil {
 		for _, n := range strings.Split(m[1], ",") {
 			targets = append(targets, strings.TrimSpace(n))
 		}
-		return targets, m[2], true
+		return targets, valueOf(m[2]), true
 	}
 	if m := oneAssign.FindStringSubmatch(text); m != nil {
-		return []string{strings.Join(strings.Fields(m[1]), "")}, m[2], true
+		return []string{strings.Join(strings.Fields(m[1]), "")}, valueOf(m[2]), true
 	}
 	return nil, text, false
+}
+
+// valueOf is the value of an assignment as the patterns take it, from the byte after the sign on, without the one
+// blank that is written there. The byte itself is a part of the value: a='x' is set to 'x', and code=fetch(u) to a
+// call.
+func valueOf(v string) string {
+	if v != "" && (v[0] == ' ' || v[0] == '\t') {
+		return v[1:]
+	}
+	return v
 }
 
 // literals reads the strings of a statement as a shell: a command that is
