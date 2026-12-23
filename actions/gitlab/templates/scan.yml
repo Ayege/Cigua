@@ -12,7 +12,7 @@ spec:
     version: {description: "Cigua release (pinned), without the v"}
     installer_sha256:
       description: "SHA-256 of actions/install-cigua.sh at that release"
-      default: "557debd7ddda13dcdecd1c672bf0a6e9ffd370a0525284dcaca7fa601cba3b63"
+      default: "80377ed94c5350d71b00e87e2a0dbcf539938cf66eb3a711330884e50629511f"
     path: {default: "."}
     profile: {default: ""}
     plugins: {default: ""}

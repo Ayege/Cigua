@@ -33,12 +33,61 @@ type Env struct {
 type Command struct {
 	Name    string // space-separated path, e.g. "policy test"
 	Summary string
-	Run     func(ctx context.Context, env *Env, args []string) int
+	// Hidden keeps the command out of the help: an internal entry point
+	// that cigua starts as a child process of itself.
+	Hidden bool
+	Run    func(ctx context.Context, env *Env, args []string) int
+}
+
+// Group is a titled list of commands in the help.
+type Group struct {
+	Title string
+	Names []string
 }
 
 // App dispatches commands.
 type App struct {
-	cmds map[string]Command
+	cmds   map[string]Command
+	groups []Group
+}
+
+// Group sets how the help lists the commands: the groups in order, each
+// with its commands in the order given. A command no group names is listed
+// last, under "Other commands", so none is ever left out of the help.
+func (a *App) Group(groups ...Group) *App {
+	a.groups = groups
+	return a
+}
+
+// Unlisted are the visible commands that no group names, sorted. A test keeps
+// it empty.
+func (a *App) Unlisted() []string {
+	named := map[string]bool{}
+	for _, g := range a.groups {
+		for _, n := range g.Names {
+			named[n] = true
+		}
+	}
+	var out []string
+	for n, c := range a.cmds {
+		if !c.Hidden && !named[n] {
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Names are the visible commands, sorted.
+func (a *App) Names() []string {
+	var out []string
+	for n, c := range a.cmds {
+		if !c.Hidden {
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // New creates an app with commands.
@@ -66,19 +115,31 @@ func (a *App) Run(ctx context.Context, env *Env, args []string) int {
 	return 2
 }
 
+// usage prints the help: the groups in order (or, with none set, one
+// alphabetical list under "Commands:"), every command with its summary.
 func (a *App) usage(w io.Writer) {
-	fmt.Fprintln(w, "cigua: open-source AI security platform\n\nCommands:")
-	names := make([]string, 0, len(a.cmds))
-	width := 0
-	for n := range a.cmds {
-		names = append(names, n)
-		width = max(width, len(n))
+	fmt.Fprintln(w, "cigua: open-source AI security platform")
+	groups := a.groups
+	if len(groups) == 0 {
+		groups = []Group{{Title: "Commands", Names: a.Names()}}
+	} else if rest := a.Unlisted(); len(rest) > 0 {
+		groups = append(slices.Clone(groups), Group{Title: "Other commands", Names: rest})
 	}
-	sort.Strings(names)
+	width := 0
+	for n, c := range a.cmds {
+		if !c.Hidden {
+			width = max(width, len(n))
+		}
+	}
 	// At least two spaces between name and summary, so the table splits
 	// unambiguously (hack/refgen reads it for docs/reference/cli.md).
-	for _, n := range names {
-		fmt.Fprintf(w, "  %-*s  %s\n", width, n, a.cmds[n].Summary)
+	for _, g := range groups {
+		fmt.Fprintf(w, "\n%s:\n", g.Title)
+		for _, n := range g.Names {
+			if c, ok := a.cmds[n]; ok && !c.Hidden {
+				fmt.Fprintf(w, "  %-*s  %s\n", width, n, c.Summary)
+			}
+		}
 	}
 	fmt.Fprintln(w, "\nRun `cigua <command> -h` for flags.")
 }

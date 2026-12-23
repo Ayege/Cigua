@@ -83,6 +83,10 @@ type PluginSpec struct {
 	// NotAdmitted is why the plugin index does not admit the plugin, set by
 	// MarkAdmission; "" when it does.
 	NotAdmitted string `json:"-"`
+
+	// unavailable, when set, is why the plugin cannot run; a scan names it
+	// and fails closed. Only BuiltinConfig sets it.
+	unavailable string
 }
 
 // Config is a plugins file (cigua-plugins.yaml).

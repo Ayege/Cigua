@@ -74,6 +74,7 @@ make fuzz            # fuzz parsers of untrusted input
 make bench-gate      # Cigua Bench regression gate (Coraza + built-in scanners)
 make perf-gate       # plugin runtime and guard overhead, as ratios to a bare gRPC call
 make docs-test       # run every guide end to end and check its output
+make e2e-install     # clean-machine install of this checkout: a GoReleaser snapshot, the real installer, fresh Debian and Alpine containers (Docker; hack/e2e/install-snapshot.sh)
 make docs-serve      # preview the documentation site at http://127.0.0.1:8000 (MkDocs, via uv)
 make generate        # protobuf stubs, deepcopy, CRDs, Scan API clients, reference pages
 make reference       # regenerate docs/reference after changing a flag, CRD, catalog entry, chart value or metric

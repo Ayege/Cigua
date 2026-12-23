@@ -67,6 +67,9 @@ func (p *ProcessScanners) Scan(ctx context.Context, name string, t ports.ScanTar
 	if !ok {
 		return nil, fmt.Errorf("unknown scanner %q", name)
 	}
+	if s.unavailable != "" {
+		return nil, fmt.Errorf("scanner %s: %s", name, s.unavailable)
+	}
 	timeout := scanTimeout(s)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -97,6 +100,9 @@ func (p *ProcessScanners) Scan(ctx context.Context, name string, t ports.ScanTar
 		reportedRoot = "/target"
 		target = mount
 	} else {
+		if _, err := interpreterCheck(ctx, s, false); err != nil {
+			return nil, fmt.Errorf("scanner %s: %w", name, err)
+		}
 		cmd = exec.CommandContext(ctx, s.Command[0], s.Command[1:]...) // #nosec G204 -- plugin spec is operator config
 		cmd.Env = append(os.Environ(), "CIGUA_TARGET="+target, "CIGUA_CONFIG="+string(cfg))
 		for k, v := range s.Env {

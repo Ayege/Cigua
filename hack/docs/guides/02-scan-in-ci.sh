@@ -171,6 +171,27 @@ fi
 step "9. GitHub Actions wraps cigua ci"
 grep -q 'args=(ci "$IN_PATH" --sarif "$IN_SARIF")' actions/scan/scan.sh || fail "actions/scan no longer runs cigua ci"
 grep -q 'scan.sh' actions/scan/action.yml || fail "actions/scan does not run scan.sh"
+# cigua init writes the workflow the guide shows (the pins and comments aside)
+R="$WORK/init-repo"; mkdir -p "$R"; git -C "$R" init -q
+(cd "$R" && "$ROOT/bin/cigua" init --action-ref 0123456789abcdef0123456789abcdef01234567 >/dev/null)
+python3 - docs/guides/02-scan-in-ci.md "$R/.github/workflows/cigua.yml" <<'PY' || fail "the workflow of the guide is not the one cigua init writes"
+import re, sys
+guide = open(sys.argv[1]).read()
+m = re.search(r"```yaml\n(name: cigua\n.*?)```", guide, re.S)
+assert m, "no workflow in the guide"
+def norm(text):
+    out = []
+    for line in text.splitlines():
+        if line.lstrip().startswith("#") or not line.strip():
+            continue
+        line = re.sub(r"@[0-9a-f]{40}( #.*)?$", "@<sha>", line)
+        line = re.sub(r"\s+#.*$", "", line)
+        out.append(line.rstrip())
+    return out
+a, b = norm(m.group(1)), norm(open(sys.argv[2]).read())
+if a != b:
+    sys.exit("guide:\n" + "\n".join(a) + "\ninit:\n" + "\n".join(b))
+PY
 for input in path profile plugins policy-dir policy-key allow-unsigned-policy baseline exceptions new-since new-only inputs-from-base sarif upload-sarif intel intel-fail-on; do
   grep -qE "^  ${input}:" actions/scan/action.yml || fail "actions/scan lacks input $input"
 done
