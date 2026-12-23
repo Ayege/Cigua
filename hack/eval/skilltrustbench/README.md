@@ -8,14 +8,24 @@ tools: by macro F1, then accuracy, malicious F1 and suspicious F1. The protocol 
 | File | What it is |
 |---|---|
 | `score.py` | `scan` runs `cigua scan -format json` on each `case_*` directory and keeps its findings; `predict` maps them to a class and writes the leaderboard's `predictions.jsonl` (one line for each ID, in the order of the ID file; `scan_error` when there is no answer); `metrics` computes accuracy, macro F1, the precision, recall and F1 of each class, and malicious recall |
-| `test_score.py` | tests on made-up data: the numbers by hand, the mapping, the files, the exit codes; with `STB_EVAL` set to the dataset's `tools/scanner_benchmark/evaluate_predictions.py` it also compares the numbers with that script |
+| `test_score.py` | tests on made-up data: the numbers by hand, the mapping, the files, the exit codes; with `STB_EVAL` set to the dataset's `tools/scanner_benchmark/evaluate_predictions.py` (which must have the pinned SHA-256, or the test fails) it also compares the numbers with that script, and with `STB_DEV_TRUTH`, `STB_DEV_PREDICTIONS` and `STB_DEV_IDS` set it compares every number on the 4,964 development cases (the IDs must hash to `DEV_IDS_SHA256`, so no sealed case is scored by it) |
+| `labelfiles.py` | the label-file check of amendment 3, run once before the sealed run: lists every file name of every `case_*` directory, then the label files by form and the names to read; with `--remove` it removes the first list. It reads names only and opens no file |
+| `test_labelfiles.py` | its tests, on made-up case directories only |
 
 ```sh
 python3 -I score.py scan CASES-DIR findings.jsonl --cigua BIN --ids IDS.txt
 python3 -I score.py predict findings.jsonl predictions.jsonl --ids IDS.txt
 python3 -I score.py metrics ground_truth.json predictions.jsonl
-python3 -I test_score.py
+python3 -I score.py official DEST/evaluate_predictions.py      # fetched at the pinned commit, written only if its SHA-256 is the pinned one
+STB_EVAL=DEST/evaluate_predictions.py STB_DEV_TRUTH=ground_truth_dev.json STB_DEV_PREDICTIONS=predictions.jsonl \
+    STB_DEV_IDS=dev-ids.txt python3 -I -m unittest            # in this folder
+python3 -I labelfiles.py CASES-DIR NEW-LIST-DIR [--remove]     # amendment 3, before the sealed run only
 ```
+
+The dataset's script is CC BY-NC-SA like its cases and is never committed: `official` writes it to a
+path outside the repository (or one that git ignores). Its pin is the dataset commit
+`ef338a55117c6039de7f408c24b3f05eedf0a6e3`, SHA-256 `2ed77861…c3c244` (git blob `8297eff9`), in
+`score.py`.
 
 Nothing in a case is run: `cigua scan` reads files. The cases are CC BY-NC-SA 4.0 and are never
 committed; this folder holds only the script, its tests and the numbers.

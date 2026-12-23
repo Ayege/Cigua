@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """Tests of score.py on made-up data (stdlib only): python3 -I test_score.py
 
-Set STB_EVAL to the dataset's own tools/scanner_benchmark/evaluate_predictions.py to also compare
-the numbers with it on the made-up cases; the test is skipped without it.
+Set STB_EVAL to the dataset's own tools/scanner_benchmark/evaluate_predictions.py (`score.py
+official DEST` fetches it and checks its SHA-256) to also compare the numbers with it on the made-up
+cases; the test is skipped without it, and fails if the file is not the pinned one. Set as well
+STB_DEV_TRUTH (ground_truth_dev.json), STB_DEV_PREDICTIONS (a predictions.jsonl of `score.py
+predict`) and STB_DEV_IDS (the IDs of the development cases) to compare them on the development
+cases; the IDs must hash to DEV_IDS_SHA256, so the sealed cases are never scored here.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import stat
@@ -14,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import score  # noqa: E402
@@ -54,10 +60,16 @@ class Metrics(unittest.TestCase):
         self.assertEqual(m["per_label"]["malicious"]["f1"], 0.0)
         self.assertAlmostEqual(m["macro_f1"], 1 / 3)
 
-    def test_the_official_script_agrees(self):
+    def official(self) -> str:
         official = os.environ.get("STB_EVAL")
         if not official:
             self.skipTest("STB_EVAL is not set")
+        with open(official, "rb") as f:
+            self.assertTrue(score.official_ok(f.read()), f"{official} is not the pinned evaluate_predictions.py")
+        return official
+
+    def test_the_official_script_agrees(self):
+        official = self.official()
         with tempfile.TemporaryDirectory() as d:
             gt, pr, tgt = (os.path.join(d, n) for n in ("gt.json", "pr.jsonl", "ids.txt"))
             with open(gt, "w") as f:
@@ -69,6 +81,46 @@ class Metrics(unittest.TestCase):
             theirs, mine = json.loads(res.stdout), score.metrics(TRUTH, PRED)
             self.assertAlmostEqual(theirs["macro_f1"], mine["macro_f1"])
             self.assertAlmostEqual(theirs["accuracy"], mine["accuracy"])
+
+    def test_the_official_script_agrees_on_the_development_cases(self):
+        official = self.official()
+        paths = [os.environ.get(k) for k in ("STB_DEV_TRUTH", "STB_DEV_PREDICTIONS", "STB_DEV_IDS")]
+        if not all(paths):
+            self.skipTest("STB_DEV_TRUTH, STB_DEV_PREDICTIONS and STB_DEV_IDS are not all set")
+        truth_path, pred_path, ids_path = paths
+        ids = score.read_ids(ids_path)
+        self.assertEqual(score.ids_hash(ids), score.DEV_IDS_SHA256, "not the development IDs")
+        res = subprocess.run([sys.executable, "-I", official, "--ground-truth", truth_path, "--predictions", pred_path, "--targets", ids_path],
+                             capture_output=True, text=True, check=True)
+        theirs = json.loads(res.stdout)
+        keep = set(ids)
+        truth = {i: c for i, c in score.load_truth(truth_path).items() if i in keep}
+        mine = score.metrics(truth, score.load_predictions(pred_path))
+        self.assertEqual(theirs["total_ground_truth"], 4964)
+        self.assertEqual((theirs["covered"], theirs["confusion"]), (mine["covered"], mine["confusion"]))
+        for k in ("macro_f1", "accuracy", "malicious_recall"):
+            self.assertAlmostEqual(theirs[k], mine[k], msg=k)
+        for c in score.LABELS:
+            for k in ("precision", "recall", "f1"):
+                self.assertAlmostEqual(theirs["per_label"][c][k], mine["per_label"][c][k], msg=(c, k))
+
+    def test_only_the_pinned_script_is_written(self):
+        with tempfile.TemporaryDirectory() as d:
+            dest = os.path.join(d, "evaluate_predictions.py")
+            with self.assertRaises(SystemExit):
+                score.fetch_official(dest, get=lambda url: b"print('not the script')\n")
+            self.assertFalse(os.path.exists(dest))
+            asked = []
+            with mock.patch.object(score, "OFFICIAL_SHA256", hashlib.sha256(b"x = 1\n").hexdigest()):
+                score.fetch_official(dest, get=lambda url: asked.append(url) or b"x = 1\n")
+            with open(dest, "rb") as f:
+                self.assertEqual(f.read(), b"x = 1\n")
+            self.assertEqual(asked, [score.OFFICIAL_URL])
+            self.assertIn("/resolve/ef338a55117c6039de7f408c24b3f05eedf0a6e3/tools/scanner_benchmark/evaluate_predictions.py", score.OFFICIAL_URL)
+
+    def test_the_hash_of_the_ids_does_not_depend_on_their_order(self):
+        self.assertEqual(score.ids_hash(["case_b", "case_a"]), score.ids_hash(["case_a", "case_b"]))
+        self.assertNotEqual(score.ids_hash(["case_a"]), score.ids_hash(["case_a", "case_b"]))
 
 
 class Mapping(unittest.TestCase):

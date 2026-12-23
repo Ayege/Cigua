@@ -4,26 +4,38 @@
     python3 -I score.py scan CASES-DIR FINDINGS.jsonl --cigua BIN [--jobs N] [--ids FILE]
     python3 -I score.py predict FINDINGS.jsonl PREDICTIONS.jsonl --ids FILE
     python3 -I score.py metrics GROUND-TRUTH.json PREDICTIONS.jsonl [--ids FILE]
+    python3 -I score.py official DEST        # the dataset's own evaluate_predictions.py, checked by its SHA-256
 
 `scan` runs `cigua scan -format json` on each directory `case_*` of CASES-DIR and keeps what it
 reports (detection, severity, message) and the exit code. Nothing in a case is run. `predict`
 maps the findings to normal, suspicious or malicious (the table CLASS_RULES below) and writes the
 file of the leaderboard: one line {"id": "case_xxxxx", "prediction": "..."} for each ID of the
 ID file, in its order. `metrics` computes the leaderboard's numbers: accuracy, macro F1 and the
-precision, recall and F1 of each class, and malicious recall.
+precision, recall and F1 of each class, and malicious recall. `official` fetches the
+dataset's own scoring script at the commit amendment 1 names and writes it to DEST only if its
+SHA-256 is the one recorded there; the tests compare `metrics` with it.
 
-The cases of the dataset (CC BY-NC-SA 4.0) are never committed; only this script is.
+The cases of the dataset (CC BY-NC-SA 4.0) are never committed, and neither is its script; only
+this script, the IDs' hash and the scores are.
 """
 
 from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+
+# The dataset's scoring script at the commit of amendment 1, and its SHA-256 (its git blob is 8297eff9).
+OFFICIAL_URL = ("https://huggingface.co/datasets/cuhk-zhuque/SkillTrustBench/resolve/"
+                "ef338a55117c6039de7f408c24b3f05eedf0a6e3/tools/scanner_benchmark/evaluate_predictions.py")
+OFFICIAL_SHA256 = "2ed77861eb0934d4d030dd9bc4e3a4e25e3144ecc1a55efce01f4ea0fac3c244"
+# The SHA-256 of the 4,964 development IDs (v1.0 without the 556 of the v1.1 subset), sorted, one a line.
+DEV_IDS_SHA256 = "f1c2a56aefff0f82aab82823fe86607efdbdbadef4da918b04ac2344bdbabbf5"
 
 LABELS = ("normal", "suspicious", "malicious")
 ORDER = {label: i for i, label in enumerate(LABELS)}
@@ -138,6 +150,26 @@ def load_predictions(path: str) -> dict[str, str]:
     return preds
 
 
+def official_ok(data: bytes) -> bool:
+    return hashlib.sha256(data).hexdigest() == OFFICIAL_SHA256
+
+
+def fetch_official(dest: str, get=None) -> None:
+    """Writes the dataset's scoring script to dest, only if it is the pinned one. Nothing is run."""
+    if get is None:
+        import urllib.request
+        get = lambda url: urllib.request.urlopen(url, timeout=60).read()  # noqa: E731
+    data = get(OFFICIAL_URL)
+    if not official_ok(data):
+        raise SystemExit(f"the script at {OFFICIAL_URL} is not the pinned one: SHA-256 {hashlib.sha256(data).hexdigest()}")
+    with open(dest, "wb") as f:
+        f.write(data)
+
+
+def ids_hash(ids: list[str]) -> str:
+    return hashlib.sha256(("\n".join(sorted(ids)) + "\n").encode()).hexdigest()
+
+
 def ratio(a: float, b: float) -> float:
     return a / b if b else 0.0
 
@@ -180,11 +212,15 @@ def main() -> int:
     m.add_argument("truth")
     m.add_argument("predictions")
     m.add_argument("--ids")
+    o = sub.add_parser("official")
+    o.add_argument("dest")
     a = ap.parse_args()
     if a.cmd == "scan":
         scan(a.cases, a.out, a.cigua, a.jobs, read_ids(a.ids) if a.ids else None)
     elif a.cmd == "predict":
         print(predict(a.findings, a.out, read_ids(a.ids)))
+    elif a.cmd == "official":
+        fetch_official(a.dest)
     else:
         truth = load_truth(a.truth)
         if a.ids:
