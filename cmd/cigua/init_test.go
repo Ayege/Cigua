@@ -224,6 +224,21 @@ func TestInitPinsAReleaseBuildToItsOwnCommit(t *testing.T) {
 	}
 }
 
+// A .github that is a file is refused before the profile is written.
+func TestInitChecksEveryFolderBeforeWriting(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.WriteFile(filepath.Join(dir, ".github"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := initRun(t, "--action-ref", sha); code != 2 || !strings.Contains(out, ".github is not a folder") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, ".cigua")); err == nil {
+		t.Error("a refused run wrote the profile")
+	}
+}
+
 // A .github or .cigua that is a link out of the repository is not written through,
 // and a link at the file's path is replaced, not followed.
 func TestInitDoesNotWriteThroughLinks(t *testing.T) {
@@ -242,16 +257,43 @@ func TestInitDoesNotWriteThroughLinks(t *testing.T) {
 	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
 		t.Errorf("wrote through the link: %v", entries)
 	}
-	// The profile was written before the workflow failed; a link at its path
-	// is replaced.
+	// Everything is checked before anything is written: the refused workflow
+	// leaves no profile behind, and a dry run says it would refuse.
+	if _, err := os.Lstat(filepath.Join(dir, ".cigua")); err == nil {
+		t.Error("a refused run wrote the profile")
+	}
+	if code, out := initRun(t, "--action-ref", sha, "--dry-run"); code != 2 || !strings.Contains(out, "outside the repository") || strings.Contains(out, "would write") {
+		t.Errorf("dry run: exit %d\n%s", code, out)
+	}
+	// A .cigua that is a link out is refused the same way, with or without
+	// the workflow.
+	if err := os.Remove(filepath.Join(dir, ".github")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, ".cigua")); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := initRun(t, "--action-ref", sha); code != 2 || !strings.Contains(out, "outside the repository") {
+		t.Errorf(".cigua link: exit %d\n%s", code, out)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, ".github")); err == nil {
+		t.Error("a refused run wrote the workflow")
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Errorf("wrote through the link: %v", entries)
+	}
+	if err := os.Remove(filepath.Join(dir, ".cigua")); err != nil {
+		t.Fatal(err)
+	}
+	// A link at the profile's path is replaced, not followed.
 	victim := filepath.Join(outside, "victim")
 	if err := os.WriteFile(victim, []byte("keep\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	prof := filepath.Join(dir, ".cigua/profile.yaml")
-	if err := os.Remove(prof); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, ".cigua"), 0o750); err != nil {
 		t.Fatal(err)
 	}
+	prof := filepath.Join(dir, ".cigua/profile.yaml")
 	if err := os.Symlink(victim, prof); err != nil {
 		t.Fatal(err)
 	}

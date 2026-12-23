@@ -75,6 +75,14 @@ func runInit(ctx context.Context, env *cli.Env, args []string) int {
 	if note != "" {
 		fmt.Fprintln(env.Out, "note:", note)
 	}
+	// Every file is checked before any is written, so a refusal leaves the
+	// repository as it was (a dry run says it would refuse).
+	for _, f := range files {
+		if err := initDirInside(root, f); err != nil {
+			fmt.Fprintf(env.Err, "init: %s: %v\n", f.rel, err)
+			return 2
+		}
+	}
 	wrote, kept, wroteWorkflow := 0, 0, false
 	for _, f := range files {
 		path := filepath.Join(root, filepath.FromSlash(f.rel))
@@ -177,6 +185,33 @@ func releaseCommit(version string) string {
 	return rev
 }
 
+// initDirInside checks the folders of f before they are made: the deepest
+// one that exists must resolve inside root, so no folder is created through
+// a link, and must be a folder.
+func initDirInside(root string, f initFile) error {
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return err
+	}
+	for existing := filepath.Dir(filepath.Join(root, filepath.FromSlash(f.rel))); ; existing = filepath.Dir(existing) {
+		if _, err := os.Lstat(existing); err != nil {
+			continue
+		}
+		real, err := filepath.EvalSymlinks(existing)
+		if err != nil {
+			return err
+		}
+		if real != realRoot && !strings.HasPrefix(real, realRoot+string(filepath.Separator)) {
+			return fmt.Errorf("%s resolves outside the repository (%s): refusing to write through it", filepath.Dir(f.rel), real)
+		}
+		if fi, err := os.Stat(real); err != nil || !fi.IsDir() {
+			rel, _ := filepath.Rel(realRoot, real)
+			return fmt.Errorf("%s is not a folder", filepath.ToSlash(rel))
+		}
+		return nil
+	}
+}
+
 // writeInitFile writes f under root and says whether it did: a file that
 // exists is kept without force. The file is created exclusively, or, with
 // force, written to a temporary name and renamed over the old one, so a link
@@ -186,24 +221,8 @@ func releaseCommit(version string) string {
 func writeInitFile(root string, f initFile, force bool) (bool, error) {
 	path := filepath.Join(root, filepath.FromSlash(f.rel))
 	dir := filepath.Dir(path)
-	realRoot, err := filepath.EvalSymlinks(root)
-	if err != nil {
+	if err := initDirInside(root, f); err != nil { // again, just before the folders are made
 		return false, err
-	}
-	// The folders are checked before they are made: the deepest one that
-	// exists must resolve inside root, so no folder is created through a link.
-	for existing := dir; ; existing = filepath.Dir(existing) {
-		if _, err := os.Lstat(existing); err != nil {
-			continue
-		}
-		real, err := filepath.EvalSymlinks(existing)
-		if err != nil {
-			return false, err
-		}
-		if real != realRoot && !strings.HasPrefix(real, realRoot+string(filepath.Separator)) {
-			return false, fmt.Errorf("%s resolves outside the repository (%s): refusing to write through it", filepath.Dir(f.rel), real)
-		}
-		break
 	}
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return false, err

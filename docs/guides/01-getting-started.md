@@ -312,7 +312,9 @@ cigua init
 ```
 
 `cigua init` never overwrites a file: one that exists is reported as `kept`,
-and `--force` replaces it. It prints what it wrote and the next command:
+and `--force` replaces it. It checks every folder before it writes anything,
+and writes nothing when `.github` or `.cigua` is a link out of the repository
+or is not a folder. It prints what it wrote and the next command:
 
 ```text
 wrote .cigua/profile.yaml
