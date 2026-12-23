@@ -53,8 +53,9 @@ var hiddenInstruction = []pattern{
 }
 
 var dangerousCommand = []pattern{
-	{regexp.MustCompile(`(curl|wget)\s[^|\n]*\|\s*(sudo\s+)?(ba|z)?sh\b`), pipesToShell},
-	{regexp.MustCompile(`base64\s+(-d|-D|--decode)[^|\n]*\|\s*(ba|z)?sh\b`), "decodes and executes a payload"},
+	// the shell may be named by its path: | /bin/sh is | sh
+	{regexp.MustCompile(`(curl|wget)\s[^|\n]*\|\s*(sudo\s+)?(?:(?:/[\w.-]+)*/)?(ba|z)?sh\b`), pipesToShell},
+	{regexp.MustCompile(`base64\s+(-d|-D|--decode)[^|\n]*\|\s*(?:(?:/[\w.-]+)*/)?(ba|z)?sh\b`), "decodes and executes a payload"},
 	{regexp.MustCompile(`rm\s+-rf\s+(/|~|\$HOME)(\s|$)`), "deletes the filesystem or home directory"},
 	{regexp.MustCompile(`(?:^|[^-\w])nc\b[^\n]*\s-e\s`), "netcat reverse shell"},
 	{regexp.MustCompile(`/dev/tcp/[0-9a-zA-Z.]+/[0-9]+`), reverseShell},

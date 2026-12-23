@@ -90,11 +90,10 @@ var (
 	nodesourceInstaller = regexp.MustCompile(`^(?:deb|rpm)\.nodesource\.com/setup_[0-9a-z._]+$`)
 )
 
-// shellWords that start another command and are not the command.
+// shellWords that start another command and are not the command; the wrappers of wrapperWord (sudo, env, busybox)
+// are read by wrapperEnd, but xargs, which stdinScript reads.
 var shellLead = map[string]bool{"if": true, "then": true, "else": true, "elif": true, "do": true, "while": true, "until": true, "!": true, "{": true, "(": true, "$": true, "&": true,
-	wordSudo: true, "env": true, "nohup": true, "time": true, wordCommand: true, "builtin": true, wordExec: true, "RUN": true, "CMD": true, "@": true, "doas": true, "setsid": true}
-
-var sudoArgFlags = map[string]bool{"-u": true, "-g": true, "-h": true, "-p": true, "-C": true, "-D": true, "-R": true, "-T": true, "-U": true}
+	"builtin": true, "RUN": true, "CMD": true, "@": true}
 
 // modeWord is a mode that lets a file run: +x, u+x, 755.
 var modeWord = regexp.MustCompile(`(?:^|\s)(?:[ugoa]*\+[rwX]*x|0?[0-7]*[1357][0-7]{0,2})(?:\s|$)`)
@@ -688,12 +687,13 @@ func shellCommand(seg string, lang flowLang) (cmd string, args []string) {
 		if strings.Contains(w, "/") && !strings.HasPrefix(w, "$") {
 			lead = path.Base(w) // /usr/bin/env
 		}
-		if !assignWord.MatchString(w) && !shellLead[lead] {
+		wrapper := wrapperWord[lead] && lead != "xargs"
+		if !assignWord.MatchString(w) && !shellLead[lead] && !wrapper {
 			break
 		}
 		i++
-		for i < len(words) && (lead == wordSudo || lead == "env") && strings.HasPrefix(words[i], "-") {
-			i += 1 + b2i(sudoArgFlags[words[i]])
+		if wrapper {
+			i = wrapperEnd(words, i, lead)
 		}
 	}
 	if i >= len(words) {
@@ -749,6 +749,9 @@ var redirectWord = regexp.MustCompile(`^((?:\d+|&)?(?:>>?[|&]?|<<<|<<-?|<[&>]?))
 // redirect of its output is passed over; one of its input means the program
 // does not read the pipe.
 func stdinScript(cmd string, args []string) bool {
+	if cmd == "$SHELL" || cmd == "${SHELL}" {
+		cmd = "sh"
+	}
 	if path.Base(cmd) == "xargs" { // xargs sh -c '...' runs what it reads
 		for _, a := range args {
 			if interpreter(strings.Trim(a, "\"'")) {

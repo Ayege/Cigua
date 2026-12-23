@@ -22,10 +22,12 @@ func prefiltered() []*regexp.Regexp {
 	out = append(out, exfiltration, genericSecret, netCall, secretRef, fileRef)
 	for _, rules := range [][]behaviorRule{behaviorRules, lureRules} {
 		for _, r := range rules {
-			out = append(out, r.all...)
+			for _, sig := range r.all {
+				out = append(out, signalRegexp(sig))
+			}
 			out = append(out, r.absent...)
 			for _, n := range r.near {
-				out = append(out, n.marker, n.payload)
+				out = append(out, n.marker, signalRegexp(n.payload))
 			}
 			if r.twice != nil {
 				out = append(out, r.twice.re)
@@ -36,6 +38,14 @@ func prefiltered() []*regexp.Regexp {
 		}
 	}
 	return out
+}
+
+// signalRegexp is the expression of a signal; the pipe of an orPipe is prefiltered by its | alone.
+func signalRegexp(s signal) *regexp.Regexp {
+	if o, ok := s.(orPipe); ok {
+		return o.re
+	}
+	return s.(*regexp.Regexp)
 }
 
 // maxSamples bounds the texts made for one node of an expression.

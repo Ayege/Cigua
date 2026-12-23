@@ -942,7 +942,7 @@ func (f *flow) commandRuns(words []string, _ exprInfo) (from taint, param bool) 
 
 // wrapperWord are the commands that start another one.
 var wrapperWord = map[string]bool{wordSudo: true, "env": true, "nohup": true, "time": true, wordCommand: true, wordExec: true, "setsid": true, "nice": true, "doas": true, "stdbuf": true,
-	"timeout": true, "xargs": true, "busybox": true, "ionice": true}
+	"timeout": true, "xargs": true, "busybox": true, "toybox": true, "ionice": true}
 
 // wrapperFlags are the options of a wrapper that take the word after them.
 var wrapperFlags = map[string]map[string]bool{
@@ -950,10 +950,14 @@ var wrapperFlags = map[string]map[string]bool{
 	"nice":    {"-n": true, "--adjustment": true},
 	"ionice":  {"-c": true, "-n": true, "-p": true, "--class": true, "--classdata": true},
 	"xargs":   {"-n": true, "-I": true, "-P": true, "-L": true, "-s": true, "-d": true, "-E": true, "-a": true},
-	"env":     {"-u": true, "-C": true, "-S": true},
-	wordSudo:  {"-u": true, "-g": true, "-h": true, "-p": true, "-C": true, "-D": true, "-R": true, "-T": true, "-U": true},
-	"doas":    {"-u": true, "-C": true},
-	wordExec:  {"-a": true},
+	"env":     {"-u": true, "-C": true, "-S": true, "-P": true, "--unset": true, "--chdir": true},
+	wordSudo: {"-u": true, "-g": true, "-h": true, "-p": true, "-C": true, "-D": true, "-R": true, "-T": true, "-U": true, "-a": true, "-r": true, "-t": true,
+		"--user": true, "--group": true, "--host": true, "--prompt": true, "--close-from": true, "--chdir": true, "--chroot": true, "--role": true, "--type": true,
+		"--other-user": true, "--auth-type": true, "--login-class": true, "--command-timeout": true},
+	"doas":   {"-u": true, "-C": true, "-a": true},
+	wordExec: {"-a": true},
+	"time":   {"-f": true, "-o": true, "--format": true, "--output": true},
+	"stdbuf": {"-i": true, "-o": true, "-e": true},
 }
 
 // programIndex is where the program of a command is in its words: after the
@@ -966,32 +970,40 @@ func programIndex(words []string) int {
 		if !wrapperWord[name] {
 			break
 		}
-		i++
-		for i < len(words) {
-			o := unquote(strings.TrimSpace(words[i]))
-			if o == "--" {
-				i++
-				break
-			}
-			if strings.HasPrefix(o, "-") && o != "-" {
-				i += 1 + b2i(wrapperFlags[name][o])
-			} else if assignWord.MatchString(o) {
-				i++
-			} else {
-				break
-			}
-		}
-		if name == "timeout" && i < len(words) {
-			i++ // the time that it waits
-		}
+		i = wrapperEnd(words, i+1, name)
 	}
 	return min(i, len(words))
+}
+
+// wrapperEnd is where the words of the wrapper name end that start at i: its
+// options, the words that set a variable, and the time that timeout is given.
+// It is the one reading of a wrapper, for a command in code and in a shell.
+func wrapperEnd(words []string, i int, name string) int {
+	for i < len(words) {
+		o := unquote(strings.TrimSpace(words[i]))
+		if o == "--" {
+			i++
+			break
+		}
+		if strings.HasPrefix(o, "-") && o != "-" {
+			i += 1 + b2i(wrapperFlags[name][o])
+		} else if assignWord.MatchString(o) {
+			i++
+		} else {
+			break
+		}
+	}
+	if name == "timeout" && i < len(words) {
+		i++ // the time that it waits
+	}
+	return i
 }
 
 // scriptFlag are the options after which a program takes its script.
 var scriptFlag = map[string]bool{"-c": true, "-e": true, "-r": true, "-command": true, "-encodedcommand": true, "-enc": true, "-ec": true, "-eval": true, "-p": true, "--eval": true, "--command": true}
 
-var interpreterName = regexp.MustCompile(`^(?:(?:ba|z|da|k|c|tc|fi|a)?sh|python[0-9.]*|perl|ruby|node(?:js)?|deno|bun|php|pwsh|powershell(?:\.exe)?|lua|osascript|cmd(?:\.exe)?|source|\.|eval|sys\.executable|process\.(?:execPath|argv0))$`)
+// interpreterName is a program that runs a script, by its name with a version (python3.12, perl5.36, node18) or with .exe.
+var interpreterName = regexp.MustCompile(`^(?:(?:(?:ba|z|da|k|c|tc|fi|a|mk|hu|ya)?sh|python[0-9.]*w?|perl[0-9.]*|ruby[0-9.]*|node(?:js)?[0-9]*|deno|bun|php[0-9.]*|pwsh(?:-preview)?|powershell|lua[0-9.]*|osascript|cmd)(?:\.exe)?|source|\.|eval|sys\.executable|process\.(?:execPath|argv0))$`)
 
 func interpreter(w string) bool { return interpreterName.MatchString(winBase(w)) }
 
