@@ -93,7 +93,7 @@ func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWo
 		}
 	} else if r == script {
 		if lang := flowLangOf(path, b); lang != langNone {
-			hits = runFlow(b, lang, 1)
+			hits = runFlowOf(b, lang, 1, jsxModeOf(path))
 		}
 	} else {
 		for _, blk := range codeBlocks(b) {
@@ -333,14 +333,14 @@ func fenceLangs(tag string) []flowLang {
 // A text of JavaScript or PHP is read as the tokenizer of skilllex.go writes it,
 // in its first reading.
 func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
-	return statementsOf(flowReadings(text, lang)[0], lang, first)
+	return statementsOf(flowReadings(text, lang, jsxMaybe)[0], lang, first)
 }
 
-// flowStatementSets are the statements of each reading of a text: one, or two
+// flowStatementSets are the statements of each reading of a text: one, or more
 // where JavaScript or PHP allows the text to be read in another way.
-func flowStatementSets(text []byte, lang flowLang, first int) [][]flowStmt {
+func flowStatementSets(text []byte, lang flowLang, first int, mode jsxMode) [][]flowStmt {
 	var out [][]flowStmt
-	for _, reading := range flowReadings(text, lang) {
+	for _, reading := range flowReadings(text, lang, mode) {
 		out = append(out, statementsOf(reading, lang, first))
 	}
 	return out
@@ -754,10 +754,15 @@ type flowDef struct {
 	params map[string]bool
 }
 
-// runFlow lists the places where a text runs what it fetched or decoded, in
-// any of its readings.
+// runFlow lists the places where a text of no known kind runs what it fetched
+// or decoded, in any of its readings.
 func runFlow(text []byte, lang flowLang, first int) []flowHit {
-	sets := flowStatementSets(text, lang, first)
+	return runFlowOf(text, lang, first, jsxMaybe)
+}
+
+// runFlowOf is runFlow for a script whose name says what its tags can be.
+func runFlowOf(text []byte, lang flowLang, first int, mode jsxMode) []flowHit {
+	sets := flowStatementSets(text, lang, first, mode)
 	f := newFlow(lang, 0, fromNothing)
 	f.read(sets[0])
 	for _, stmts := range sets[1:] {

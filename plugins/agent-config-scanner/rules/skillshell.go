@@ -1680,7 +1680,7 @@ func (f *flow) embeddedWith(program, script string, stdin taint) taint {
 		return fromNothing
 	}
 	var worst taint
-	for _, stmts := range flowStatementSets([]byte(script), lang, 1) {
+	for _, stmts := range flowStatementSets([]byte(script), lang, 1, jsxMaybe) {
 		inner := newFlow(lang, f.depth+1, stdin)
 		f.lendTo(inner)
 		inner.read(stmts)

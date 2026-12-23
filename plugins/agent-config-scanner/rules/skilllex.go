@@ -2,6 +2,7 @@ package rules
 
 import (
 	"bytes"
+	"path/filepath"
 	"strings"
 )
 
@@ -18,7 +19,10 @@ import (
 //     divides or opens a regular expression after "}", "<!--" in a script or in
 //     a module, "<?" with short tags on or off), the first place of doubt is
 //     kept, and a second reading is written in which all that follows it is
-//     code. The rules read both and report what either one finds.
+//     code. The rules read both and report what either one finds. A "<name>"
+//     that may open an element of JSX, a comparison or a type of TypeScript is
+//     read both ways as well: once with the element, whose text between the
+//     tags is no code, and once with no elements at all.
 //   - A comment is not code, wherever it stands and whatever it holds.
 //
 // The reading is linear in the text: every loop moves on, the brackets that are
@@ -56,6 +60,7 @@ type lexFrame struct {
 	nested bool   // a template or a string inside the code of another one
 	quote  byte   // the quote of a PHP string
 	name   string // the name of a JSX tag
+	sure   bool   // a JSX tag that can be nothing but the tag of an element
 	// src, out and held are where a template or a string opens, in the text and
 	// in what is written, and the lines held back there.
 	src, out, held int
@@ -97,31 +102,66 @@ type lexer struct {
 	scriptEnd                     bool            // the text holds "</script"
 	regexFails                    int
 	bailed                        bool
-	attrComment                   bool // #[ of PHP starts a comment, as before PHP 8
 	attrDoubt                     bool // the text has an attribute of PHP 8 that an older PHP reads as a comment with other text
+	tagDoubt                      bool // the text has an element of JSX that another kind of file reads as a comparison or a type
+	lexOpts
+}
+
+// lexOpts are the ways a text can be read again.
+type lexOpts struct {
+	attrComment bool // #[ of PHP starts a comment, as before PHP 8
+	noTags      bool // "<name>" of JavaScript opens no element of JSX
+	sureTags    bool // "<name>" where a value starts can only be an element: the file holds no type or comparison there
+}
+
+// jsxMode says what a "<name>" in a text of JavaScript can be.
+type jsxMode uint8
+
+const (
+	jsxMaybe jsxMode = iota // a text of no known kind: an element, a comparison or a type
+	jsxFile                 // a file that may hold JSX, and no type assertion: .js, .jsx, .tsx
+	jsxNone                 // a file of TypeScript that holds no JSX: .ts, .mts, .cts
+)
+
+// jsxModeOf is what the name of a script says about its tags. TypeScript reads "<any>x" as a type assertion in a .ts
+// file and as an element in a .tsx file, and the tools that run a script go by its name as well.
+func jsxModeOf(path string) jsxMode {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".ts", ".mts", ".cts":
+		return jsxNone
+	case ".js", ".mjs", ".cjs", ".jsx", ".tsx":
+		return jsxFile
+	}
+	return jsxMaybe
 }
 
 // flowReadings are the texts that the flow rules read for a text: the text
-// itself, or for JavaScript and PHP what the tokenizer writes of it, and a
-// second reading when the language allows one.
-func flowReadings(text []byte, lang flowLang) [][]byte {
+// itself, or for JavaScript and PHP what the tokenizer writes of it, and the
+// other readings that the language allows.
+func flowReadings(text []byte, lang flowLang, mode jsxMode) [][]byte {
 	if lang != langJS && lang != langPHP {
 		return [][]byte{text}
 	}
-	l, out := lexReadings(text, lang, false)
+	l, out := lexReadings(text, lang, lexOpts{noTags: mode == jsxNone, sureTags: mode == jsxFile})
 	if l.attrDoubt {
 		// #[ ... ] is an attribute for PHP 8 and a comment to the end of its line before it: the text is read once more
 		// with that line as a comment
-		_, older := lexReadings(text, lang, true)
+		_, older := lexReadings(text, lang, lexOpts{attrComment: true})
 		out = append(out, older...)
+	}
+	if l.tagDoubt {
+		// <name> ... </name> is an element whose text is no code for a tool that reads JSX, and a comparison or a type
+		// with code after it for one that does not: the text is read once more with no elements
+		_, plain := lexReadings(text, lang, lexOpts{noTags: true})
+		out = append(out, plain...)
 	}
 	return out
 }
 
-// lexReadings is what the tokenizer writes of a text, and the reading that exposes the text from its first place of
-// doubt on if it has one. attrComment reads #[ of PHP as the start of a comment.
-func lexReadings(text []byte, lang flowLang, attrComment bool) (*lexer, [][]byte) {
-	l := &lexer{src: text, lang: lang, doubtSrc: -1, lineStart: true, attrComment: attrComment, out: make([]byte, 0, len(text)+len(text)/8+16)}
+// lexReadings is what the tokenizer writes of a text read in one way, and the reading that exposes the text from its
+// first place of doubt on if it has one.
+func lexReadings(text []byte, lang flowLang, opts lexOpts) (*lexer, [][]byte) {
+	l := &lexer{src: text, lang: lang, doubtSrc: -1, lineStart: true, lexOpts: opts, out: make([]byte, 0, len(text)+len(text)/8+16)}
 	if lang == langJS {
 		l.js()
 	} else {
@@ -415,12 +455,12 @@ func (l *lexer) jsCode(i int) int {
 			l.prev = prevStart
 			return end
 		}
-	case c == '<' && l.prev != prevValue && (wordStart(next) || next == '>'):
+	case c == '<' && !l.noTags && l.prev != prevValue && (wordStart(next) || next == '>'):
 		j := i + 1
 		for j < len(s) && (wordByte(s[j]) || s[j] == '.' || s[j] == '-' || s[j] == ':') && l.breakLen(j) == 0 {
 			j++
 		}
-		l.push(lexFrame{kind: frTag, name: string(s[i+1 : j])})
+		l.push(lexFrame{kind: frTag, name: string(s[i+1 : j]), sure: l.sureTags && l.prev == prevStart})
 		l.put(i, j, asCode)
 		return j
 	case wordByte(c):
@@ -651,8 +691,10 @@ func (l *lexer) jsSlash(i int) int {
 	return flags
 }
 
-// closeTag reports whether the text holds a closing tag of this name. A "<T>"
-// with no "</T>" anywhere is a type of TypeScript and no element.
+// closeTag reports whether the text holds a closing tag of this name, wherever
+// it stands. A "<T>" with no "</T>" anywhere is a type of TypeScript and no
+// element. One with a "</T>" may be an element: the tag may stand in a comment
+// or a string of the other reading, which is why that reading is made too.
 func (l *lexer) closeTag(name string) bool {
 	if l.closeTags == nil {
 		l.closeTags = map[string]bool{}
@@ -698,6 +740,11 @@ func (l *lexer) jsxTag(i int) int {
 	case c == '>':
 		l.out = append(l.out, c)
 		if f := &l.stack[len(l.stack)-1]; l.closeTag(f.name) {
+			// The text to the closing tag is hidden, so the tag has to be one for sure. A type argument of
+			// TypeScript, "<T>(x: T) => x", is followed by a parenthesis in a file with JSX too.
+			if !f.sure || l.parenFollows(i+1) {
+				l.tagDoubt = true
+			}
 			f.kind = frChildren
 		} else {
 			l.pop()
@@ -728,6 +775,9 @@ func (l *lexer) jsxTag(i int) int {
 		if bytes.IndexByte(s[j:end], '\\') >= 0 { // JavaScript reads an escape here, JSX does not
 			l.doubt(i)
 		}
+		if !l.stack[len(l.stack)-1].sure {
+			l.tagDoubt = true // a string that only a tag has
+		}
 		l.scriptDoubt(j, end)
 		l.put(i, j, asCode)
 		l.out = append(l.out, s[j])
@@ -752,15 +802,26 @@ func (l *lexer) jsxTag(i int) int {
 	return i
 }
 
+// parenFollows reports whether the next thing at or after i that is no blank is a parenthesis, or a comment that may
+// stand before one.
+func (l *lexer) parenFollows(i int) bool {
+	s := l.src
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r') {
+		i++
+	}
+	return i < len(s) && (s[i] == '(' || (s[i] == '/' && i+1 < len(s) && (s[i+1] == '*' || s[i+1] == '/')))
+}
+
 // jsxChildren reads the text between the tags of an element, to the next brace
-// or tag. The text is no code and no string: it is written without its quotes.
+// or tag. The text is no code: it is written as blanks. Where the element is
+// in doubt, the reading with no elements holds the same text as code.
 func (l *lexer) jsxChildren(i int) int {
 	s := l.src
 	j := i
 	for j < len(s) && s[j] != '{' && s[j] != '<' {
 		j++
 	}
-	l.put(i, j, asExposed)
+	l.put(i, j, asBlank)
 	if j >= len(s) {
 		return j
 	}
@@ -790,7 +851,7 @@ func (l *lexer) jsxChildren(i int) int {
 		for k < len(s) && (wordByte(s[k]) || s[k] == '.' || s[k] == '-' || s[k] == ':') && l.breakLen(k) == 0 {
 			k++
 		}
-		l.push(lexFrame{kind: frTag, name: string(s[j+1 : k])})
+		l.push(lexFrame{kind: frTag, name: string(s[j+1 : k]), sure: true}) // the element around it decides
 		l.put(j, k, asCode)
 		return k
 	}
