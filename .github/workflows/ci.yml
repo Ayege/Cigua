@@ -191,6 +191,7 @@ jobs:
       - run: python3 -m unittest hack/eval/model-files/test_scripts.py
       - run: python3 -m unittest hack/eval/skills/test_scripts.py
       - run: python3 -m unittest hack/eval/malskillbench/test_skills.py
+      - run: python3 -m unittest hack/eval/skilltrustbench/test_score.py hack/eval/skilltrustbench/test_labelfiles.py
       - run: python3 -m unittest hack/eval/skill-judge/test_run.py
       - run: python3 -m unittest hack/safelist/test_generate.py
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1

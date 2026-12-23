@@ -3,6 +3,7 @@ package rules
 import (
 	"bytes"
 	"encoding/json"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -29,6 +30,7 @@ const (
 	langRb
 	langPl
 	langPHP
+	langBat // a batch file of Windows, which runFlowOf reads as PowerShell (batchScript)
 )
 
 // taint says where a value comes from: nothing, a release page of a code host,
@@ -37,6 +39,10 @@ type taint uint8
 
 const (
 	fromNothing taint = iota
+	// fromInstaller is the installer of a known tool, fetched with options that change nothing about where it
+	// comes from. Where it is run and nothing else (flow.installerHit) the run is medium, and anywhere else it
+	// is a download as any other.
+	fromInstaller
 	fromRelease
 	fromDecode
 	fromNetwork
@@ -48,9 +54,12 @@ type flowHit struct {
 	line     int
 	from     taint
 	evidence string
-	shell    bool // in shell, where a download that is run is how a tool is installed
-	made     bool // the file is made executable, and not run here
-	built    bool // the value is a part of a shell command that is run
+	// statement is the whole statement that the hit is in, which evidence is the start of
+	statement string
+	shell     bool // in shell, where a download that is run is how a tool is installed
+	settings  bool // a statement before it leaves a setting that an installer is refused after
+	made      bool // the file is made executable, and not run here
+	built     bool // the value is a part of a shell command that is run
 }
 
 // flowStmt is a statement of a text, its first line and its indent.
@@ -59,6 +68,61 @@ type flowStmt struct {
 	line   int
 	indent int
 	lang   flowLang // the language of this statement when it differs from the text's
+	raw    string   // the lines of the text that the statement was joined from, when it is more than one
+	quoted bool     // the statement of shell starts inside a string that a line before it left open
+}
+
+// shellQuote follows the strings of a text of shell over its lines, so that a line that is the middle of a string
+// (X="first\n$(date)\nlast") is known to be text. It counts quotes and reads no more of the shell than that: a
+// comment and a here-document are passed over, and a string that stays open for more than maxOpenString lines is
+// taken for a wrong count and closed.
+type shellQuote struct {
+	open byte   // the quote of the string that the last line left open, or 0
+	here string // the word that ends the here-document that is open
+	run  int    // the lines that the string has been open for
+}
+
+const maxOpenString = 200
+
+var hereWord = regexp.MustCompile(`^<<-?\s*["'\\]?([A-Za-z_]\w*)`)
+
+// line reads the next line and reports whether it starts inside a string.
+func (q *shellQuote) line(l string) bool {
+	if q.here != "" {
+		if strings.TrimSpace(l) == q.here {
+			q.here = ""
+		}
+		return false
+	}
+	inside := q.open != 0
+	for i := 0; i < len(l); i++ {
+		switch c := l[i]; {
+		case q.open == '\'':
+			if c == '\'' {
+				q.open = 0
+			}
+		case c == '\\':
+			i++
+		case q.open == '"':
+			if c == '"' {
+				q.open = 0
+			}
+		case c == '"' || c == '\'':
+			q.open = c
+		case c == '#' && (i == 0 || l[i-1] == ' ' || l[i-1] == '\t'):
+			i = len(l)
+		case c == '<' && strings.HasPrefix(l[i:], "<<") && !strings.HasPrefix(l[i:], "<<<"):
+			if m := hereWord.FindStringSubmatch(l[i:]); m != nil {
+				q.here = m[1]
+			}
+		}
+	}
+	if q.open == 0 {
+		q.run = 0
+	} else if q.run++; q.run > maxOpenString {
+		q.open, q.run = 0, 0
+	}
+	return inside
 }
 
 const (
@@ -70,9 +134,19 @@ const (
 // flowFindings reports the code of a skill that runs what it fetches or
 // decodes. A script is read whole; of a document only its code blocks are.
 func flowFindings(path string, b []byte, what string, r role) []Finding {
+	return flowFindingsAbout(path, b, what, r, nil)
+}
+
+// flowFindingsAbout is flowFindings for a SKILL.md that says what tool it is
+// about: a download that is run is medium when its whole statement, and not
+// the start of it that the evidence shows, passes toolWords.installs, the
+// check the pipe into a shell uses too.
+func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWords) []Finding {
 	var hits []flowHit
-	if !mayFlow(b) {
-		return nil
+	var blocks [][]byte // the code block of each hit of a document
+	hinted := mayFlow(b)
+	if !hinted && bytes.IndexByte(b, '\x60') < 0 {
+		return nil // with no word of a download a text is read only where it has backquotes, which make a name too
 	}
 	if r == script && strings.EqualFold(filepath.Ext(path), ".ipynb") {
 		py, sh := notebookCode(b)
@@ -82,19 +156,26 @@ func flowFindings(path string, b []byte, what string, r role) []Finding {
 		}
 	} else if r == script {
 		if lang := flowLangOf(path, b); lang != langNone {
-			hits = runFlow(b, lang, 1)
+			hits = runFlowOf(b, lang, 1, jsxModeOf(path))
 		}
 	} else {
 		for _, blk := range codeBlocks(b) {
+			if !hinted && bytes.IndexByte(blk.text, '\x60') < 0 {
+				continue
+			}
 			for _, lang := range blk.langs {
-				hits = append(hits, runFlow(blk.text, lang, blk.line)...)
+				found := runFlow(blk.text, lang, blk.line)
+				hits = append(hits, found...)
+				for range found {
+					blocks = append(blocks, blk.text)
+				}
 			}
 		}
 	}
 	var c collector
-	for _, h := range hits {
+	for i, h := range hits {
 		from := "decodes from an encoded string"
-		if h.from == fromNetwork || h.from == fromRelease {
+		if h.from == fromNetwork || h.from == fromRelease || h.from == fromInstaller {
 			from = "downloads from the network"
 		}
 		msg := what + " runs what it " + from
@@ -102,6 +183,12 @@ func flowFindings(path string, b []byte, what string, r role) []Finding {
 		// A file that is only made executable is not run by the text.
 		sev := sevHigh
 		switch {
+		case h.from == fromInstaller && h.made:
+			continue // the installer of a known tool that is saved and not run
+		case h.from == fromInstaller && !h.built:
+			// The same installers that the rule of a pipe into a shell knows, run in another form.
+			msg = what + " runs the official installer of a known tool"
+			sev = sevMedium
 		case h.built:
 			// A value in a command is an injection, and not the run of the value.
 			msg = what + " runs a shell command built from what it " + from
@@ -112,6 +199,15 @@ func flowFindings(path string, b []byte, what string, r role) []Finding {
 		case r == guide && h.shell && h.from == fromNetwork:
 			sev = sevMedium
 		case r != script && h.shell && h.from == fromRelease:
+			sev = sevMedium
+		case about != nil && !h.settings && (h.from == fromNetwork || h.from == fromRelease) && about.installs(h.statement):
+			// The installer of the tool the skill is named for is shown, not hidden.
+			sev = sevMedium
+		case about != nil && !h.settings && h.from == fromNetwork && !h.shell && about.fetchesOwn(h.statement):
+			// The same installer, fetched by a call of Python or JavaScript.
+			sev = sevMedium
+		case about != nil && h.from == fromNetwork && h.shell && i < len(blocks) && about.installsBlock(string(blocks[i])):
+			// The same installer, saved on one line of the block and run on another: every download of the block is the tool's.
 			sev = sevMedium
 		}
 		if !c.full("CG-SC-006", sev, msg) {
@@ -126,7 +222,9 @@ var flowHints = [][]byte{[]byte("curl"), []byte("wget"), []byte("http"), []byte(
 	[]byte("iwr"), []byte("irm"), []byte("webclient"), []byte("download"), []byte("decode"), []byte("decompress"), []byte("fromhex"), []byte("atob"), []byte("unhexlify"),
 	[]byte("base64"), []byte("xxd"), []byte("rot13"), []byte("charcode"), []byte("gunzip"), []byte("zcat"), []byte("bzcat"), []byte("xzcat"), []byte("uudecode"),
 	[]byte("inflate"), []byte("openssl"), []byte("certutil"), []byte("hex2bin"), []byte("rev"), []byte("buffer"), []byte("lwp"), []byte("aria2c"), []byte("a2b_"), []byte("b64"),
-	[]byte("open-uri"), []byte("uri.parse"), []byte("uri("), []byte("b32"), []byte("b85"), []byte("a85"), []byte("socket"), []byte("recv"), []byte("net::"), []byte("decrypt")}
+	[]byte("open-uri"), []byte("uri.parse"), []byte("uri("), []byte("b32"), []byte("b85"), []byte("a85"), []byte("socket"), []byte("recv"), []byte("net::"), []byte("decrypt"),
+	[]byte("\\u"), // a name of JavaScript may spell any of these words with an escape
+	[]byte("$(")}  // and a shell may make the name of its downloader where it calls it: $(echo c)url
 
 func mayFlow(b []byte) bool {
 	l := bytes.ToLower(b)
@@ -148,6 +246,8 @@ func flowLangOf(path string, b []byte) flowLang {
 		return langSh
 	case ".ps1", ".psm1":
 		return langPS
+	case ".bat", ".cmd":
+		return langBat
 	case ".rb":
 		return langRb
 	case ".pl":
@@ -285,7 +385,7 @@ func fenceLangs(tag string) []flowLang {
 	switch tag {
 	case "":
 		return []flowLang{langSh, langPy, langJS}
-	case "sh", "bash", "shell", "zsh", "console", "shell-session", "shellsession", "terminal", "ksh", "dockerfile", "makefile":
+	case "sh", wordBash, "shell", "zsh", "console", "shell-session", "shellsession", "terminal", "ksh", "dockerfile", "makefile":
 		return []flowLang{langSh}
 	case "python", "py", "python3", "py3":
 		return []flowLang{langPy}
@@ -293,6 +393,8 @@ func fenceLangs(tag string) []flowLang {
 		return []flowLang{langJS}
 	case "powershell", "ps1", wordPwsh, "ps":
 		return []flowLang{langPS}
+	case "bat", "batch", "cmd", "dos", "winbatch":
+		return []flowLang{langBat}
 	case "ruby", "rb":
 		return []flowLang{langRb}
 	case "perl", "pl":
@@ -306,17 +408,40 @@ func fenceLangs(tag string) []flowLang {
 // flowStatements cuts a text into statements: lines that a bracket, a
 // backslash or a trailing operator joins, with the comments left out. The
 // body of a triple-quoted string that starts like a script is a statement of shell.
+// A text of JavaScript or PHP is read as the tokenizer of skilllex.go writes it,
+// in its first reading.
 func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
+	return statementsOf(flowReadings(text, lang)[0], lang, first)
+}
+
+// flowStatementSets are the statements of each reading of a text: one, or more
+// where JavaScript or PHP allows the text to be read in another way.
+func flowStatementSets(text []byte, lang flowLang, first int, mode jsxMode) [][]flowStmt {
+	var out [][]flowStmt
+	for _, reading := range flowReadingsOf(text, lang, mode) {
+		out = append(out, statementsOf(reading, lang, first))
+	}
+	return out
+}
+
+// statementsOf cuts one reading of a text into statements.
+func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 	if lang == langPS {
-		text = psFlatten(text)
+		text = psFlatten(asciiBlanks(text)) // PowerShell parts two words at any space of Unicode
 	}
 	var out []flowStmt
 	var cur strings.Builder
-	var curLine, curIndent, lines, depth int
+	var curLine, curIndent, lines, depth, curOff, curEnd int
+	var quotes shellQuote
+	var curQuoted bool
 	flush := func() {
 		if cur.Len() > 0 {
+			raw := ""
+			if lines > 1 {
+				raw = string(text[curOff:curEnd])
+			}
 			for _, part := range splitStatement(cur.String(), lang) {
-				out = append(out, flowStmt{text: part, line: curLine, indent: curIndent})
+				out = append(out, flowStmt{text: part, line: curLine, indent: curIndent, raw: raw, quoted: curQuoted})
 			}
 		}
 		cur.Reset()
@@ -334,6 +459,7 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 			end = len(text)
 		}
 		raw := string(bytes.TrimRight(text[off:end], "\r"))
+		lineOff := off
 		off = next
 		line := first + i
 		if lang == langPy || lang == langRb {
@@ -365,6 +491,7 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 				}
 			}
 		}
+		inString := lang == langSh && quotes.line(raw)
 		clean, delta, cont := scanLine(raw, lang)
 		trimmed := strings.TrimSpace(clean)
 		if depth == 0 && lang != langSh && lang != langPS && lang != langPy && strings.HasSuffix(trimmed, "{") {
@@ -374,11 +501,12 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 			continue
 		}
 		if cur.Len() == 0 {
-			curLine, curIndent = line, len(raw)-len(strings.TrimLeft(raw, " \t"))
+			curLine, curIndent, curOff, curQuoted = line, len(raw)-len(strings.TrimLeft(raw, " \t")), lineOff, inString
 		} else {
 			cur.WriteString(joiner(lang, depth, cur.String(), trimmed, prevCont))
 		}
 		cur.WriteString(trimmed)
+		curEnd = end
 		lines++
 		depth = max(0, depth+delta)
 		prevCont = cont
@@ -392,6 +520,23 @@ func flowStatements(text []byte, lang flowLang, first int) []flowStmt {
 	}
 	flush()
 	return out
+}
+
+// cursor is the next place of a mark at or after an offset, for offsets that
+// only grow: each byte of the text is read once for the mark.
+type cursor struct {
+	at  int
+	set bool
+}
+
+func (c *cursor) next(text []byte, from int, mark []byte) int {
+	if !c.set || (c.at >= 0 && c.at < from) {
+		c.set, c.at = true, bytes.Index(text[from:], mark)
+		if c.at >= 0 {
+			c.at += from
+		}
+	}
+	return c.at
 }
 
 // psFlatten writes a text of PowerShell without what is not code, and with
@@ -551,14 +696,15 @@ func joinsNext(rest []byte, lang flowLang) bool {
 }
 
 // scanLine drops the comment of a line, counts the brackets that it opens and
-// does not close, and tells whether the line goes on after it.
+// does not close, and tells whether the line goes on after it. A line of
+// JavaScript or PHP has no comment left: the tokenizer took it out.
 func scanLine(l string, lang flowLang) (clean string, delta int, cont bool) {
 	var q byte
 	for i := 0; i < len(l); i++ {
 		c := l[i]
 		switch {
 		case q != 0:
-			if c == '\\' && (q != '\'' || (lang != langSh && lang != langPS)) {
+			if c == '\\' && lang != langPS && (q != '\'' || lang != langSh) {
 				i++
 			} else if c == '`' && lang == langPS && q == '"' {
 				i++ // a backtick escapes the character after it
@@ -570,8 +716,6 @@ func scanLine(l string, lang flowLang) (clean string, delta int, cont bool) {
 		case c == '\'' || c == '"' || c == '`':
 			q = c
 		case c == '#' && lang != langJS && lang != langPHP && (i == 0 || l[i-1] == ' ' || l[i-1] == '\t'):
-			return finishLine(l[:i], delta, lang)
-		case c == '/' && i+1 < len(l) && l[i+1] == '/' && (lang == langJS || lang == langPHP) && (i == 0 || l[i-1] != ':'):
 			return finishLine(l[:i], delta, lang)
 		case c == '(' || c == '[' || c == '{':
 			delta++
@@ -613,10 +757,10 @@ func splitStatement(s string, lang flowLang) []string {
 		c := s[i]
 		switch {
 		case q != 0:
-			switch c {
-			case '\\':
+			switch {
+			case c == '\\' && lang != langPS:
 				i++
-			case q:
+			case c == q:
 				q = 0
 			}
 		case c == '\'' || c == '"' || c == '`':
@@ -640,35 +784,58 @@ func splitStatement(s string, lang flowLang) []string {
 
 // flow is the state of the reading of one text.
 type flow struct {
-	lang     flowLang
-	alias    map[string]string    // a name an import or an assignment gives -> the name it stands for
-	vars     map[string]taint     // names that hold a fetched or decoded value
-	pvars    map[string]bool      // names that hold what an argument of the function holds
-	paths    map[string]taint     // files that a download or a decoded value is saved in
-	files    map[string]string    // a name that holds an open file -> the path
-	sinkFn   map[string]bool      // functions that run an argument
-	srcFn    map[string]taint     // functions that return a fetched or decoded value
-	pathFn   map[string]pathParam // functions that save a download in the file that an argument names
-	pathRet  map[string]taint     // functions that return the name of a file that holds a download
-	lits     map[string]string    // names that are set to a string, and the string
-	feeds    map[string]bool      // names that hold an interpreter that reads its script on its input
-	defs     []*flowDef           // the functions that a statement is in, the innermost last
-	hits     map[int]flowHit
-	changed  bool
-	inShell  bool
-	stdin    taint             // what the input of the program holds, for a script that is given on a command line
-	depth    int               // how many scripts of a command line the text is in
-	inner    int               // how many brackets of a PowerShell assignment are read as commands
-	splat    map[string]taint  // PowerShell names that hold the arguments of a command, and what the file that they name holds
-	mixed    map[string]string // names that hold a value in a text that is made around it, and the text
-	lwp      bool              // a Perl text that has the functions of LWP::Simple
-	probe    bool              // the text is the body of a function, read to see whether it runs its argument
-	eachOpen int               // the braces of the block of ForEach-Object that are open: $_ is the piped value while there are any
+	lang      flowLang
+	alias     map[string]string    // a name an import or an assignment gives -> the name it stands for
+	vars      map[string]taint     // names that hold a fetched or decoded value
+	pvars     map[string]bool      // names that hold what an argument of the function holds
+	outputs   map[string]bool      // names of a shell that hold what a command wrote, and not the words of a command
+	worstPath taint                // the worst of what the files of paths hold
+	wrote     int                  // how many texts that echo writes into a file were read as a script in this round
+	fetchFn   map[string]bool      // functions of a shell that write a download to their output
+	saveFn    map[string]int       // functions of a shell that save a download in the file of an argument -> its place
+	paths     map[string]taint     // files that a download or a decoded value is saved in
+	files     map[string]string    // a name that holds an open file -> the path
+	sinkFn    map[string]bool      // functions that run an argument
+	named     map[string]string    // a name that a shell gives to a shell or a downloader (cp, ln, alias) -> sh or curl
+	srcFn     map[string]taint     // functions that return a fetched or decoded value
+	pathFn    map[string]pathParam // functions that save a download in the file that an argument names
+	pathRet   map[string]taint     // functions that return the name of a file that holds a download
+	lits      map[string]string    // names that are set to a string, and the string
+	lists     map[string][]string  // names that are set to a list that starts with a string, and its words
+	feeds     map[string]bool      // names that hold an interpreter that reads its script on its input
+	defs      []*flowDef           // the functions that a statement is in, the innermost last
+	defSeq    int                  // how many functions this round has read, for the id of the next
+	tableRow  bool                 // the statement of shell that is read starts with a pipe, as a row of a table does
+	piped     taint                // what is piped into the block of commands of a shell that is read
+	pipedOpen int                  // how many blocks are open in it
+	blocks    []int                // the blocks of commands of a shell that are open, each as the key of the command that opens it
+	fed       map[int]taint        // the blocks that are given a download where they close (done < <(curl U)), by that key
+	hits      map[int]flowHit
+	changed   bool
+	inShell   bool
+	asText    bool              // the command of shell that is read is the middle of a string or a part of a [[ ]] test: a name in it is no command
+	stdin     taint             // what the input of the program holds, for a script that is given on a command line
+	depth     int               // how many scripts of a command line the text is in
+	inner     int               // how many brackets of a PowerShell assignment are read as commands
+	splat     map[string]taint  // PowerShell names that hold the arguments of a command, and what the file that they name holds
+	mixed     map[string]string // names that hold a value in a text that is made around it, and the text
+	lwp       bool              // a Perl text that has the functions of LWP::Simple
+	probe     bool              // the text is the body of a function, read to see whether it runs its argument
+	eachOpen  int               // the braces of the block of ForEach-Object that are open: $_ is the piped value while there are any
 	// cutBudget is how many bytes of the calls of a statement that are longer than is read can be followed to their end.
 	cutBudget int
 	// readsFile and readsFrom are, for the statement being read, whether it opens or reads a file and what a file that it names holds.
 	readsFile bool
 	readsFrom taint
+	// What the pass of a known installer needs to know of the statements before the one that runs it: envSet
+	// says that one of them leaves a setting that an installer is refused after, and envLent that the text this
+	// one is read inside does. seq counts the statements of a round, instAt is the statement that gave a file or
+	// a name the installer in this round, and lastDirty the last statement that is no part of the run of an
+	// installer (installerText), which may have changed the file. stmtLang is the language of the statement.
+	envSet, envLent bool
+	seq, lastDirty  int
+	instAt          map[string]int
+	stmtLang        flowLang
 }
 
 // maxNested is how many scripts inside scripts of a command line are read.
@@ -689,8 +856,30 @@ type flowDef struct {
 	params map[string]bool
 }
 
+// runFlow lists the places where a text of no known kind runs what it fetched
+// or decoded, in any of its readings.
 func runFlow(text []byte, lang flowLang, first int) []flowHit {
-	return analyze(text, lang, first, 0, fromNothing).result()
+	return runFlowOf(text, lang, first, jsxMaybe)
+}
+
+// runFlowOf is runFlow for a script whose name says what its tags can be.
+func runFlowOf(text []byte, lang flowLang, first int, mode jsxMode) []flowHit {
+	if lang == langBat {
+		text, lang = batchScript(text), langPS
+	}
+	sets := flowStatementSets(text, lang, first, mode)
+	f := newFlow(lang, 0, fromNothing)
+	f.read(sets[0])
+	for _, stmts := range sets[1:] {
+		other := newFlow(lang, 0, fromNothing)
+		other.read(stmts)
+		for line, h := range other.hits {
+			if mine, ok := f.hits[line]; !ok || mine.from < h.from {
+				f.hits[line] = h
+			}
+		}
+	}
+	return f.result()
 }
 
 // result lists the places where a value is run, by line.
@@ -703,30 +892,34 @@ func (f *flow) result() []flowHit {
 	return out
 }
 
-func analyze(text []byte, lang flowLang, first, depth int, stdin taint) *flow {
-	f := newFlow(lang, depth, stdin)
-	f.read(flowStatements(text, lang, first))
-	return f
-}
-
 func newFlow(lang flowLang, depth int, stdin taint) *flow {
-	return &flow{lang: lang, depth: depth, stdin: stdin, mixed: map[string]string{}, splat: map[string]taint{}, alias: map[string]string{}, vars: map[string]taint{}, pvars: map[string]bool{}, paths: map[string]taint{}, files: map[string]string{},
-		sinkFn: map[string]bool{}, srcFn: map[string]taint{}, pathFn: map[string]pathParam{}, pathRet: map[string]taint{}, lits: map[string]string{}, feeds: map[string]bool{}, hits: map[int]flowHit{}}
+	return &flow{lang: lang, depth: depth, stdin: stdin, mixed: map[string]string{}, splat: map[string]taint{}, alias: map[string]string{}, vars: map[string]taint{}, pvars: map[string]bool{}, outputs: map[string]bool{}, fetchFn: map[string]bool{}, saveFn: map[string]int{}, paths: map[string]taint{}, files: map[string]string{},
+		sinkFn: map[string]bool{}, named: map[string]string{}, fed: map[int]taint{}, srcFn: map[string]taint{}, pathFn: map[string]pathParam{}, pathRet: map[string]taint{}, lits: map[string]string{}, lists: map[string][]string{}, feeds: map[string]bool{}, hits: map[int]flowHit{}}
 }
 
 // read goes over the statements until a round tells nothing new.
 func (f *flow) read(stmts []flowStmt) {
 	lang := f.lang
 	for round := 0; round < flowRounds; round++ {
-		f.changed, f.defs = false, nil
+		f.changed, f.defs, f.defSeq = false, nil, 0
+		f.piped, f.pipedOpen, f.blocks = fromNothing, 0, f.blocks[:0]
+		f.envSet, f.seq, f.lastDirty, f.instAt, f.wrote = f.envLent, 0, -1, map[string]int{}, 0
 		for _, s := range stmts {
 			l := lang
 			if s.lang != langNone {
 				l = s.lang
 			}
 			f.inShell = l == langSh || l == langPS
+			f.seq++
+			f.stmtLang = l
+			f.envSet = f.envSet || f.setsEnv(s.text, l)
 			if f.inShell {
 				f.shell(s, l)
+				if len(f.instAt) > 0 {
+					if _, ok := installerText(s.text, l, knownAddress, 0); !ok {
+						f.lastDirty = f.seq
+					}
+				}
 			} else {
 				f.code(s, l)
 			}
@@ -749,9 +942,70 @@ func (f *flow) hit(s flowStmt, from taint) { f.hitAs(s, from, false) }
 // hitAs notes a place where a value is run, or where the file that holds it is
 // made executable.
 func (f *flow) hitAs(s flowStmt, from taint, made bool) {
-	if h, ok := f.hits[s.line]; !ok || h.from < from || (h.made && !made) {
-		f.hits[s.line] = flowHit{line: s.line, from: from, evidence: clip(s.text), shell: f.inShell, made: made}
+	if from == fromInstaller && !f.installerHit(s) {
+		from = fromNetwork
 	}
+	if h, ok := f.hits[s.line]; !ok || h.from < from || (h.made && !made) {
+		f.hits[s.line] = flowHit{line: s.line, from: from, evidence: clip(s.text), statement: s.text, shell: f.inShell, made: made, settings: f.envSet}
+	}
+}
+
+// setsEnv reports whether a statement leaves a setting of the environment
+// that an installer is refused after.
+func (f *flow) setsEnv(text string, lang flowLang) bool {
+	switch lang {
+	case langSh:
+		return settingsRefused(text)
+	case langPS:
+		return psEnvSet.MatchString(text)
+	}
+	return codeEnvSet.MatchString(text)
+}
+
+// installerHit reports whether the statement that runs the installer of a
+// known tool is the run of that installer and nothing else, which is what
+// keeps the run medium. No statement before it leaves a setting that an
+// installer is refused after. A statement of shell passes installerText; when
+// it holds the download itself that is all, and when it runs a file or a
+// name that an earlier statement filled, every statement since then passes
+// installerText too, so that nothing has changed the file. A statement of
+// another language holds the addresses of known installers alone and sets
+// nothing of the environment of what it starts.
+func (f *flow) installerHit(s flowStmt) bool {
+	if f.envSet || redirectsCurl.MatchString(s.text) || redirects.MatchString(s.text) {
+		return false
+	}
+	if !f.inShell {
+		return knownFetch(s.text, langPS) && !codeRedirects.MatchString(s.text)
+	}
+	n, ok := installerText(s.text, f.stmtLang, knownAddress, 0)
+	if !ok || n > 0 || f.stmtLang == langPS {
+		return ok && n > 0 && (f.stmtLang == langPS || n == len(fetchWord.FindAllStringIndex(s.text, -1)))
+	}
+	held := false
+	for _, w := range shellFields(s.text, langSh) {
+		keys := []string{f.shellPath(w)}
+		for _, m := range shellRef.FindAllStringSubmatch(w, -1) {
+			keys = append(keys, "$"+m[1])
+		}
+		for _, key := range keys {
+			for _, sc := range f.scopes() {
+				k := key
+				if rest, ok := strings.CutPrefix(key, "id:"); ok {
+					k = "id:" + sc + rest
+				} else if rest, ok := strings.CutPrefix(key, "$"); ok {
+					k = "$" + sc + rest
+				}
+				if at, ok := f.instAt[k]; ok {
+					if f.lastDirty >= at {
+						return false
+					}
+					held = true
+				}
+			}
+		}
+	}
+	return held
 }
 
 // A name that a function sets is its own; one that is set outside any function is seen by all.
@@ -790,6 +1044,7 @@ func (f *flow) isParam(name string) bool {
 }
 
 func (f *flow) taintVar(name string, t taint) {
+	f.noteInstaller("$"+f.key(name), t)
 	if k := f.key(name); t > fromNothing && (t < fromParam || f.probe) && f.vars[k] < t {
 		f.vars[k] = t
 		f.changed = true
@@ -805,7 +1060,42 @@ func (f *flow) pathIs(key string) taint {
 		}
 		return worst
 	}
+	if rest, ok := strings.CutPrefix(key, "lit:"); ok && strings.ContainsAny(rest, "*?[") {
+		return f.globIs(rest)
+	}
 	return f.paths[key]
+}
+
+// maxGlobFiles is how many saved files a pattern of file names is matched against; with more, it matches them all.
+const maxGlobFiles = 256
+
+// globIs is what the files hold that a pattern of file names matches, of the files that a download is saved in:
+// sh /tmp/*.sh runs /tmp/p.sh. A word that is no pattern (the [ and [[ of a test, a bracket that is not closed) is
+// the name that it writes, as it is to a shell.
+func (f *flow) globIs(pattern string) taint {
+	if _, err := path.Match(pattern, ""); err != nil {
+		return f.paths["lit:"+pattern]
+	}
+	if len(f.paths) > maxGlobFiles {
+		return f.worstPath
+	}
+	var worst taint
+	for key, t := range f.paths {
+		if name, ok := strings.CutPrefix(key, "lit:"); ok {
+			if hit, _ := path.Match(pattern, name); hit {
+				worst = max(worst, t)
+			}
+		}
+	}
+	return worst
+}
+
+// noteInstaller notes the statement of this round that first gives a file or
+// a name the installer of a known tool.
+func (f *flow) noteInstaller(key string, t taint) {
+	if _, ok := f.instAt[key]; t == fromInstaller && !ok && key != "" && f.instAt != nil {
+		f.instAt[key] = f.seq
+	}
 }
 
 func (f *flow) taintPath(key string, t taint) {
@@ -818,8 +1108,10 @@ func (f *flow) taintPath(key string, t taint) {
 		}
 		key = "id:" + f.key(rest)
 	}
+	f.noteInstaller(key, t)
 	if key != "" && t > fromNothing && t < fromParam && f.paths[key] < t {
 		f.paths[key] = t
+		f.worstPath = max(f.worstPath, t)
 		f.changed = true
 	}
 }

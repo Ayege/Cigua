@@ -179,8 +179,11 @@ func FuzzSkillFlow(f *testing.F) {
 			f.Add(text)
 		}
 	}
+	for _, c := range append(append([][2]string{}, windowsRuns...), windowsOrdinary...) {
+		f.Add(c[1])
+	}
 	f.Fuzz(func(t *testing.T, text string) {
-		for _, lang := range []flowLang{langPy, langJS, langSh, langPS, langRb, langPl, langPHP} {
+		for _, lang := range []flowLang{langPy, langJS, langSh, langPS, langRb, langPl, langPHP, langBat} {
 			runFlow([]byte(text), lang, 1)
 		}
 		flowFindings("SKILL.md", []byte(text), "skill", order)

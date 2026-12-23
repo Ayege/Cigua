@@ -137,8 +137,10 @@ func scanFile(path string, skills *skillSet) ([]Finding, error) {
 	kind := Classify(path)
 	var unread []Finding
 	use := useOther
+	root := ""
 	if k := skills.of(path); k != nil {
 		use = k.use[path]
+		root = filepath.Dir(k.file)
 		if path == k.file {
 			unread = k.unreadFindings()
 			for _, p := range k.extra { // the files a text names in a directory the scan leaves out
@@ -169,11 +171,11 @@ func scanFile(path string, skills *skillSet) ([]Finding, error) {
 	}
 	switch use {
 	case useScript:
-		out = mergeFindings(out, scanSkillScript(path, b))
+		out = mergeFindings(out, scanSkillScript(path, root, b))
 	case useDoc:
 		out = mergeFindings(out, scanSkillDoc(path, b))
 	case useBoth:
-		out = mergeFindings(mergeFindings(out, scanSkillScript(path, b)), scanSkillDoc(path, b))
+		out = mergeFindings(mergeFindings(out, scanSkillScript(path, root, b)), scanSkillDoc(path, b))
 	}
 	return append(out, unread...), nil
 }
@@ -313,13 +315,13 @@ func match(path string, b []byte, ps []pattern, id, severity, prefix string, ski
 	var c collector
 	text := fold(b)
 	for _, p := range ps {
-		if !mayMatch(p.re, text) {
+		if !p.may(text) {
 			continue
 		}
 		lines := lineCounter{b: b}
 		var quotes lineSpans
 		msg := prefix + p.message
-		eachMatch(p.re, b, func(loc []int) bool {
+		p.each(b, func(loc []int) bool {
 			line := lines.at(loc[0])
 			if skipQuoted && quotes.quoted(b, lines.start, loc[0], loc[1]) {
 				return true

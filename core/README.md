@@ -68,6 +68,11 @@ The engine, stdlib only (ADR-0003).
   and `app/codesafety_sheval.go` the one evaluator that follows what a
   command of the call runs, prints and writes; what it cannot read is
   reported, and every bound fails closed (docs/bench.md, T314).
+  `app/codesafety_runfiles.go` follows a download or a decoded payload to
+  where it runs without a shell (a start-up, cron or hook file, a loader, a
+  git setting, a command that runs the command it is given), and
+  `app/codesafety_secrets.go` holds the table of vendors, the names of their
+  secret variables and the hosts those secrets belong to.
   `ParseEgressDestination` reads an egress allowlist entry, plain or scoped
   to a path and query (ADR-0016 amendment 4), and `ToolClass.WritesTo`
   names the arguments a tool writes to (amendment 5); a privileged call's

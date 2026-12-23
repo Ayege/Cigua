@@ -31,7 +31,7 @@ var posixShells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash":
 // IsShell reports a command name (CommandName) that runs a command line
 // rather than a server: a POSIX shell, cmd or PowerShell.
 func IsShell(name string) bool {
-	return posixShells[name] || name == "cmd" || name == "powershell" || name == "pwsh"
+	return posixShells[name] || name == "cmd" || name == cmdPowershell || name == cmdPwsh
 }
 
 // Launch is one command a server's launch line runs.

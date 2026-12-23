@@ -19,7 +19,7 @@ const (
 var (
 	commandCut  = regexp.MustCompile(`\s*(?:&&|\|\||[;&|\n])\s*|\b(?:do|then|else)\s+`)
 	formatHole  = regexp.MustCompile(`%[-+ #0-9.]*[sdrif]|\{[A-Za-z0-9_.]*\}`)
-	commandLead = map[string]bool{wordSudo: true, "nohup": true, "start": true, "call": true, "open": true, "exec": true, "command": true, "env": true, "time": true, "nice": true,
+	commandLead = map[string]bool{wordSudo: true, "nohup": true, wordStartCmd: true, "call": true, "open": true, "exec": true, wordCommand: true, "env": true, "time": true, "nice": true,
 		"cmd": true, "cmd.exe": true, "/c": true, "/k": true, "/b": true, "/min": true, "/wait": true, "xdg-open": true, "setsid": true}
 )
 
@@ -203,7 +203,7 @@ func fetchedCommand(skeleton string) bool {
 	made := map[string]bool{} // the files that an earlier command made executable
 	for _, c := range commandCut.Split(skeleton, -1) {
 		words := strings.Fields(c)
-		if len(words) > 1 && words[0] == "chmod" && modeWord.MatchString(" "+words[1]+" ") {
+		if len(words) > 1 && words[0] == wordChmod && modeWord.MatchString(" "+words[1]+" ") {
 			for _, w := range words[2:] {
 				made[path.Clean(w)] = true
 			}

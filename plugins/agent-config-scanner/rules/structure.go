@@ -151,7 +151,7 @@ func scanClaudeSettings(path string, b []byte) []Finding {
 		}
 		cb := []byte(c)
 		for _, p := range dangerousCommand {
-			if p.re.Match(cb) {
+			if p.matches(cb) {
 				add(sevCritical, "hook command "+p.message, needle)
 			}
 		}
@@ -309,13 +309,13 @@ func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 			sev string
 		}{{spokenInstruction, severity}, {dangerousCommand, sevCritical}} {
 			for _, p := range set.ps {
-				if !mayMatch(p.re, words) {
+				if !p.may(words) {
 					continue
 				}
 				asWritten, seen := 0, 0
-				eachMatch(p.re, line, func([]int) bool { asWritten++; return true })
+				p.each(line, func([]int) bool { asWritten++; return true })
 				msg := prefix + p.message + " (" + hiddenHow + ")"
-				eachMatch(p.re, text, func(loc []int) bool {
+				p.each(text, func(loc []int) bool {
 					if p.message == hidesFromUser && id == "CG-SC-006" && correctsClaim(text[loc[1]:min(len(text), loc[1]+120)]) != "" {
 						return true // "do **not** tell the user the site works" in a skill
 					}

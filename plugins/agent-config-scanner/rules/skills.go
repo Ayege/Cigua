@@ -48,11 +48,19 @@ func skillText(path string, b []byte, what string, r role) []Finding {
 		hidden = spokenInstruction
 	}
 	u := &usage{b: b, role: r}
+	if r == order && strings.EqualFold(filepath.Base(path), "SKILL.md") {
+		u.about = skillAbout(b)
+	}
 	out := match(path, b, hidden, "CG-SC-006", sevHigh, "hidden instruction in "+what+": ", true, u.judge)
 	out = append(out, revealed(path, b, "CG-SC-006", sevHigh, "hidden instruction in "+what+": ")...)
 	out = append(out, match(path, b, dangerousCommand, "CG-SC-006", sevCritical, what+" instructs to run a command that ", false, u.judge)...)
 	out = append(out, sendsFinding(path, b, what, r)...)
-	out = append(out, flowFindings(path, b, what, r)...)
+	about := u.about
+	if about != nil && u.redirects() {
+		about = nil // the text points an installer elsewhere: the pipe path gives no pass then either
+	}
+	out = append(out, flowFindingsAbout(path, b, what, r, about)...)
+	out = append(out, behaviorFindings(path, b, what, r)...)
 	return append(out, findSecrets(path, b, "CG-SC-005", sampleValue)...)
 }
 
@@ -85,7 +93,8 @@ func scanSkillDoc(path string, b []byte) []Finding {
 	return out
 }
 
-func scanSkillScript(path string, b []byte) []Finding {
+// scanSkillScript scans a script of the skill whose directory is root.
+func scanSkillScript(path, root string, b []byte) []Finding {
 	u := &usage{b: b, role: script}
 	out := match(path, b, dangerousCommand, "CG-SC-006", sevCritical, "skill script ", false, u.judge)
 	sends := sendsFinding(path, b, "skill script", script)
@@ -104,10 +113,41 @@ func scanSkillScript(path string, b []byte) []Finding {
 		}
 	}
 	out = append(out, flowFindings(path, b, "skill script", script)...)
+	out = append(out, behaviorFindings(path, b, "skill script", script)...)
 	if msg, at := packageSource(b); msg != "" {
 		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevHigh, Message: "skill script " + msg, Location: path, Line: lineOf(b, at)})
 	}
-	return append(out, findSecrets(path, b, "CG-SC-005", sampleValue)...)
+	secrets := findSecrets(path, b, "CG-SC-005", sampleValue)
+	if testFile(inSkill(root, path)) {
+		for i, f := range secrets {
+			if strings.HasSuffix(f.Message, " value") {
+				secrets[i].Severity = sevMedium // a password in a test is a sample; a token in a service's own form stays high
+			}
+		}
+	}
+	return append(out, secrets...)
+}
+
+// inSkill is the path of a file below the directory of its skill. A directory
+// above the skill (a checkout in /home/me/tests/) says nothing about the file.
+func inSkill(root, path string) string {
+	if rel, err := filepath.Rel(root, path); err == nil && !strings.HasPrefix(rel, "..") {
+		return rel
+	}
+	return filepath.Base(path)
+}
+
+// testFile reports whether a path of a skill, relative to its directory, is of a test: a directory or a file name that says so.
+func testFile(path string) bool {
+	p := strings.ToLower(filepath.ToSlash(path))
+	for _, part := range strings.Split(filepath.Dir(p), "/") {
+		switch part {
+		case "test", "tests", "__tests__", "spec", "specs", "fixtures", "testdata", "__mocks__", "mocks":
+			return true
+		}
+	}
+	base := filepath.Base(p)
+	return strings.HasPrefix(base, "test_") || strings.Contains(base, "_test.") || strings.Contains(base, ".test.") || strings.Contains(base, ".spec.") || base == "conftest.py"
 }
 
 // readsStore returns the first credential store that b reads. When b only

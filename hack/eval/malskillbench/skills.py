@@ -5,17 +5,21 @@
     python3 -I skills.py score OUT TABLE --cigua DIR --cisco SKILL-SCANNER --agent-audit AGENT-AUDIT [--jobs N]
     python3 -I skills.py score OUT TABLE --cigua DIR --only-cigua          # one more Cigua, alone
     python3 -I skills.py score ... --reuse OLD.raw.jsonl                   # keep the runs saved there
+    python3 -I skills.py score OUT TABLE --cigua DIR --only-cigua --half dev  # the development half alone
     python3 -I skills.py join FIRST.tsv LATER.tsv > TABLE                 # LATER's Cigua as the column cigua-later
     python3 -I skills.py join FIRST.tsv LATER.tsv --lead --as NAME > TABLE # LATER's Cigua as cigua, FIRST's cigua as NAME
     python3 -I skills.py tables TABLE
-    python3 -I skills.py published SEARCH.json OUT --used PUBLISHED.tsv --seen MSB-OUT   # the new set of PROTOCOL.md
+    python3 -I skills.py published SEARCH.json OUT --used PUBLISHED.tsv [--used EARLIER/repositories.tsv] --seen MSB-OUT   # the new set of PROTOCOL.md
 
 fetch checks out the benchmark's skills at the pinned commit, with links kept as
 plain files, and copies each skill alone into OUT/skills/BATCH/ROW/NAME.
 score runs every scanner on every skill with the network denied and writes one
 answer per scanner and skill: flagged, clean or error. Every run's output is
 kept in TABLE.raw.jsonl; with --reuse, the runs saved in an earlier such file
-are read again instead of being run again. tables prints the
+are read again instead of being run again. With --half dev, the rows of the
+other half are dropped as the manifest is read, by its half field, so no file
+of theirs is opened or scanned; the table has the development rows alone and
+the counts of its rows are printed. tables prints the
 numbers of PROTOCOL.md, and the names of Cigua's misses and false alarms in the
 development half only. published fetches the new set of published skills of the
 fix round by its rule, into the same layout as fetch.
@@ -188,6 +192,17 @@ def pick(dirs: dict[str, int]) -> list[str]:
     return sorted(ok, key=lambda d: hashlib.sha256(d.encode()).hexdigest())[:PER_REPO]
 
 
+def used_repos(files: list[str]) -> set[str]:
+    """The repositories listed in the files, lower case. A `repositories.tsv` (the record of a run of this script)
+    lists the ones it tried: only those it took are used. Any other file lists used ones only."""
+    used = set()
+    for path in files:
+        for r in read(path):
+            if r.get("outcome", "taken") == "taken":
+                used.add(r["repo"].lower())
+    return used
+
+
 def blob_ids(listing: str) -> list[str]:
     """The object names of the files in the output of `git ls-tree -r -z`; a submodule is not a file."""
     ids = []
@@ -217,10 +232,10 @@ def prefetch(work: str, commit: str, dirs: list[str]) -> None:
             return
 
 
-def published(search: str, out: str, used_file: str, seen_out: str) -> None:
+def published(search: str, out: str, used_files: list[str], seen_out: str) -> None:
     with open(search, encoding="utf-8") as f:
         items = json.load(f)["items"]
-    used = {r["repo"].lower() for r in read(used_file)}
+    used = used_repos(used_files)
     seen = set()
     for root, _, files in os.walk(os.path.join(seen_out, "skills")):
         if "SKILL.md" in files:
@@ -343,9 +358,30 @@ def saved(raw: str) -> list[dict]:
     return runs
 
 
+def of_half(rows: list[Row], name: str) -> list[Row]:
+    """The rows of one half, by the manifest's half field alone: nothing of the others is opened."""
+    if name not in ("dev",):
+        raise SystemExit(f"no half {name!r}: only the development half is scored alone")
+    return [r for r in rows if r["half"] == name]
+
+
+def counts(rows: list[Row], answers: dict[tuple[str, str], str], tools: tuple[str, ...]) -> str:
+    """The rows of each set and each answer of each tool, every row counted (not each content once)."""
+    lines = [f"rows: {len(rows)} {dict(sorted(Counter(r['set'] for r in rows).items()))}"]
+    for t in tools:
+        by = Counter((r["set"], answers.get((t, r["row"]), "error")) for r in rows)
+        lines.append(f"{t}: " + ", ".join(f"{k} {a} {n}" for (k, a), n in sorted(by.items())))
+    return "\n".join(lines)
+
+
 def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, jobs: int, only_cigua: bool = False,
-            reuse: str = "") -> None:
+            reuse: str = "", half: str = "") -> None:
     rows = read(os.path.join(out, "manifest.tsv"))
+    if half:
+        # Cisco's batches and an earlier run's saved outputs hold both halves, so a run of one half has neither.
+        if not only_cigua or reuse:
+            raise SystemExit("--half scans each skill of the half alone: it needs --only-cigua and no --reuse")
+        rows = of_half(rows, half)
     tools = ("cigua",) if only_cigua else TOOLS
     skills = os.path.join(os.path.abspath(out), "skills")
     answers: dict[tuple[str, str], str] = {}
@@ -394,6 +430,8 @@ def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, j
         print(*FIELDS, *tools, sep="\t", file=f)
         for r in rows:
             print(*(r[k] for k in FIELDS), *(answers.get((t, r["row"]), "error") for t in tools), sep="\t", file=f)
+    if half:
+        print(counts(rows, answers, tools))
 
 
 def join(first: str, later: str, name: str = "cigua-later", lead: bool = False) -> None:
@@ -481,7 +519,9 @@ def report(path: str) -> None:
     for k in ("generated", "wild"):
         for r in sets[k]:
             if r["half"] == "dev" and r["cigua"] != "flagged":
-                print(f"  {k} {r['vector'] or '-'} {r['behavior'] or '-'} {r['dir']} cisco={r['cisco']}")
+                # A table of Cigua alone (--only-cigua) has no column of Cisco's.
+                cisco = f" cisco={r['cisco']}" if "cisco" in r else ""
+                print(f"  {k} {r['vector'] or '-'} {r['behavior'] or '-'} {r['dir']}{cisco}")
     print("\n## Development half: Cigua's false alarms")
     for r in sets["benign"]:
         if r["half"] == "dev" and r["cigua"] == "flagged":
@@ -507,7 +547,8 @@ def main() -> int:
         ap = argparse.ArgumentParser()
         ap.add_argument("search")
         ap.add_argument("out")
-        ap.add_argument("--used", required=True)
+        ap.add_argument("--used", required=True, action="append",
+                        help="a list of repositories left out; repeat it for each earlier list")
         ap.add_argument("--seen", required=True)
         a = ap.parse_args(sys.argv[2:])
         published(a.search, a.out, a.used, a.seen)
@@ -529,12 +570,16 @@ def main() -> int:
         ap.add_argument("--only-cigua", action="store_true")
         ap.add_argument("--jobs", type=int, default=6)
         ap.add_argument("--reuse", default="")
+        ap.add_argument("--half", choices=["dev"], default="",
+                        help="score the development half alone: the other rows are dropped from the manifest first")
         a = ap.parse_args(sys.argv[2:])
+        if a.half and (not a.only_cigua or a.reuse):
+            ap.error("--half needs --only-cigua and no --reuse: Cisco's batches and saved runs hold both halves")
         if not a.only_cigua and not (a.cisco and a.agent_audit):
             ap.error("--cisco and --agent-audit are needed unless --only-cigua")
         if a.reuse and os.path.realpath(a.reuse) == os.path.realpath(a.table + ".raw.jsonl"):
             ap.error("--reuse must name a file other than the one this run writes")
-        scoring(a.out, a.table, a.cigua, a.cisco, a.agent_audit, a.jobs, a.only_cigua, a.reuse)
+        scoring(a.out, a.table, a.cigua, a.cisco, a.agent_audit, a.jobs, a.only_cigua, a.reuse, a.half)
     else:
         print(__doc__, file=sys.stderr)
         return 2

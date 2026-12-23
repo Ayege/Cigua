@@ -776,15 +776,15 @@ func (r *shEval) fileStream(f field, head string, redirected bool) stream {
 		return stream{known: true, piped: true, file: true}
 	case strings.HasPrefix(l, "/proc/") && strings.HasSuffix(l, "/environ"):
 		out.known, out.text = false, ""
-		out.taint |= tEnv
+		out.taint |= tEnv | tRead
 	case len(found) > 0:
 	case r.credFile(f):
-		out.taint |= tCredFile
+		out.taint |= tCredFile | tRead
 		if redirected && !stdinUsers[head] && !netTools[head] {
 			r.hit(credReadKind)
 		}
 	default:
-		out.taint |= tOutside
+		out.taint |= tOutside | tRead
 		if secretsFile(l) {
 			out.taint |= tSecret
 		}
@@ -819,6 +819,7 @@ func (r *shEval) writeFile(f field, s stream) {
 	if s.known && strings.TrimSpace(s.text) == "" && r.toolFile(f) {
 		r.hit(killKind) // a security tool's rules or configuration emptied
 	}
+	r.startupWrite(f, s)
 	if !r.spend(1 + len(s.text)) {
 		return
 	}
@@ -907,50 +908,100 @@ func curlHost(u string) string {
 // curlLoopback reports curl arguments whose every URL is on this machine,
 // following no redirect and through no proxy named among them (either could
 // carry what curl sends to another host). wget follows redirects by
-// default, so it is never one. The flags are read in the case written, with
-// the values curl's writer table names.
+// default, so it is never one.
 func curlLoopback(args []string) bool {
-	urls := 0
+	d := curlTargets(args)
+	if d.follows || d.config || len(d.proxies) > 0 || len(d.repoint) > 0 || len(d.urls) == 0 {
+		return false
+	}
+	for _, u := range d.urls {
+		if !loopbackHost(curlHost(u)) {
+			return false
+		}
+	}
+	return true
+}
+
+// curlDest is where a curl command sends: its URLs, the proxies it goes
+// through, the hosts its flags point a URL's name at (--connect-to,
+// --resolve), whether it follows redirects and whether it reads more
+// arguments from a config file.
+type curlDest struct {
+	urls, proxies, repoint []string
+	follows, config        bool
+}
+
+// curlTargets reads where curl's arguments send. The flags are read in the
+// case written, with the values curl's writer table names.
+func curlTargets(args []string) curlDest {
+	var d curlDest
 	for k := 0; k < len(args); k++ {
 		a := args[k]
 		switch {
 		case strings.HasPrefix(a, "--"):
 			name, v, has := strings.Cut(a[2:], "=")
-			switch name {
-			case "location", "location-trusted", "preproxy", "socks4", "socks4a", "socks5", "socks5-hostname", "connect-to", "resolve", "proxy", "config":
-				return false
-			case "url":
+			value := func() string {
 				if !has && k+1 < len(args) {
 					k++
-					v = args[k]
+					return args[k]
 				}
-				if urls++; !loopbackHost(curlHost(v)) {
-					return false
-				}
-				continue
+				return v
 			}
-			if curlWriter.options[name] != 0 && !has {
-				k++
+			switch name {
+			case "location", "location-trusted":
+				d.follows = true
+			case "config":
+				d.config = true
+				value()
+			case "preproxy", "socks4", "socks4a", "socks5", "socks5-hostname", "proxy":
+				d.proxies = append(d.proxies, value())
+			case "connect-to":
+				// HOST1:PORT1:HOST2:PORT2: the name HOST1 is reached at HOST2.
+				if p := strings.Split(value(), ":"); len(p) >= 3 {
+					d.repoint = append(d.repoint, p[2])
+				} else {
+					d.repoint = append(d.repoint, "")
+				}
+			case "resolve":
+				// HOST:PORT:ADDRESS[,ADDRESS]
+				if p := strings.SplitN(value(), ":", 3); len(p) == 3 {
+					d.repoint = append(d.repoint, strings.Split(p[2], ",")...)
+				} else {
+					d.repoint = append(d.repoint, "")
+				}
+			case "url":
+				d.urls = append(d.urls, value())
+			default:
+				if curlWriter.options[name] != 0 && !has {
+					k++
+				}
 			}
 		case len(a) > 1 && a[0] == '-':
 			for j := 1; j < len(a); j++ {
-				if a[j] == 'L' || a[j] == 'x' || a[j] == 'K' {
-					return false
+				if a[j] == 'L' {
+					d.follows = true
+					continue
 				}
 				if curlWriter.options[a[j:j+1]] != 0 {
-					if j == len(a)-1 {
+					v := a[j+1:]
+					if j == len(a)-1 && k+1 < len(args) {
 						k++
+						v = args[k]
+					}
+					switch a[j] {
+					case 'x':
+						d.proxies = append(d.proxies, v)
+					case 'K':
+						d.config = true
 					}
 					break
 				}
 			}
 		default:
-			if urls++; !loopbackHost(curlHost(a)) {
-				return false
-			}
+			d.urls = append(d.urls, a)
 		}
 	}
-	return urls > 0
+	return d
 }
 
 // shellVarName reports a name the shell can assign: a letter or _, then

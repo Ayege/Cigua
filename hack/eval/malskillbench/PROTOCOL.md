@@ -166,6 +166,249 @@ harmless, because their makers publish them. Skills with the same files count
 once. A skill whose `SKILL.md` is the text of a MalSkillBench skill, ignoring
 case and spacing, is counted apart.
 
+## Fix round 2: code behaviours, B683 and B667, measured on a second look
+
+Written on 2026-12-22 after the B669 freeze above was scored on the held-out
+half, before any rule is changed for this round and before the new set below
+is fetched. The B669 result was this: on the held-out half Cigua caught 28.8%
+of generated malicious skills (Cisco 46.8%, agent-audit 55.5%) and flagged
+6.5% of safe skills (Cisco 9.0%). It was level with Cisco on prompt injection
+in prose (26% against 27%) and behind where the harm is in code: the code
+vector 33% against 58%, mixed 24% against 63%, and by behaviour privilege
+escalation 12%, ransomware 16%, malware delivery 42%, persistence 40%, mining
+49%, exfiltration 29%, remote code execution 55%, reverse shell 49%. The
+maintainer chose the order of this round: code behaviours, the spellings of
+B683, then the false alarms of B667.
+
+**How the rules are written.** From the development half only: the names its
+tables print and those skills' files. No held-out skill is read one by one;
+the per-skill rows of the held-out half are not opened. False alarms are
+tuned on the safe skills of the development half and on the third published
+set of `hack/eval/skills/`, never on the new set below.
+
+**The freeze.** When the round is done, the scanner is frozen as in the B669
+note: a commit, and a SHA-256 of the skill check's rules (`rules/*.go` without
+tests, sorted by name and joined), written here in a dated note. Nothing in
+the rules changes after it. Then the held-out half is scored a second time,
+with the same scripts and counting rules, beside the B669 freeze (`9d45fe09`,
+rules SHA-256 `f6d54480...`), Cisco's skill-scanner in both modes and
+agent-audit, on the same skills, with Wilson 95% intervals and an exact
+McNemar test of the new Cigua against each of the others. The report says
+plainly that **this half was scored once before, at the B669 freeze, and that
+its totals (and its tables by vector and behaviour) were seen** when this
+round was planned. The second score is therefore a weaker test than the first,
+not a number on unseen skills. It is reported as that, beside the first.
+
+**The new set of published skills.** The false alarms are measured on skills
+that no scanner or rule has seen. The set is picked now, by rule: in the order
+of `published-search.json`, the repositories that meet the rule of the B669
+set above (not a fork, not archived, not in `hack/eval/skills/published.tsv`,
+a `SKILL.md` on the default branch) and that the B669 round did not take (the
+repositories its `repositories.tsv` marks `taken`), up to 40. If fewer than 40
+remain, the report says how many; the search is not widened and nothing is
+added from elsewhere. On 2026-12-22 the repository listing of GitHub shows 86
+repositories that meet the rule, so about 46 are left after the B669 set and
+the first 40 of them are taken. The skills are taken as in the B669 set (at
+most 100 a repository, a skill being the directory of a `SKILL.md`, the
+checkout at the commit of the default branch, links as plain files). The set is
+fetched only after the freeze:
+
+```sh
+python3 -I skills.py published published-search.json NEW2 --used ../skills/published.tsv \
+    --used B669-NEW/repositories.tsv --seen OUT
+```
+
+**Amendment 1, 2026-12-22, before any rule of this round was changed and
+before anything was scored.** The maintainer's goal is the top three of
+[SkillTrustBench](https://huggingface.co/datasets/cuhk-zhuque/SkillTrustBench)'s
+leaderboard ("v1.1 Three-Class", ranked by macro F1, then accuracy, malicious
+F1, suspicious F1). The data was split before this round read any of it:
+
+- **Development data.** The 4,964 cases of SkillTrustBench v1.0
+  (`benchmark_full_v1.0.zip`, SHA-256
+  `e1d8950ef01c3b24fa80e32101844abc8c5ab3a0a38525427e8b16f00a414ae4`) whose IDs
+  are not in the 556 of the leaderboard's v1.1 subset, with their v1.0 labels
+  (2,578 malicious, 909 suspicious, 1,477 normal). They join the development
+  half of MalSkillBench as data the rules may be written and tuned from. Their
+  licence (CC BY-NC-SA 4.0) forbids committing a case, a label or a file of
+  them: only IDs, hashes and scores are committed.
+- **Test data.** The 556 cases of the v1.1 subset (316 malicious, 74
+  suspicious, 166 normal; archive SHA-256
+  `077f4c1b24bcbf9192e05265ea85c31d15335e0386cea4733fb43f3e5774cea9`) are sealed.
+  This round does not open, list or read them. They are scored once, with the
+  frozen scanner, after the freeze and the second look at the held-out half.
+- **Metrics.** The scores are the leaderboard's: three-class macro F1, accuracy,
+  and the F1 of each class, with malicious recall. They are computed by the
+  dataset's own `tools/scanner_benchmark/evaluate_predictions.py` (SHA-256
+  `2ed77861eb0934d4d030dd9bc4e3a4e25e3144ecc1a55efce01f4ea0fac3c244`, from
+  dataset commit `ef338a55117c6039de7f408c24b3f05eedf0a6e3`; a script, not a
+  case) on a `predictions.jsonl` with one line per ID. `hack/eval/skilltrustbench/`
+  writes that file and computes the same numbers locally, and is tested against
+  the formulas of that script on made-up data.
+- **The three classes.** Cigua's report is mapped to normal, suspicious or
+  malicious by one rule, written from the development cases only and recorded
+  in `hack/eval/skilltrustbench/README.md` before the freeze: a finding of high
+  or critical severity makes a skill malicious; a defined set of medium and low
+  findings makes it suspicious; nothing makes it normal. The rule is not changed
+  after the freeze.
+- **What the report must say.** The same `family_id`s appear in the development
+  cases and in the 556, so tuning on the development cases transfers to the
+  subset more than it would to new families. The sealed score is a test on
+  skills made from families Cigua was tuned on, not on new families. It is
+  reported next to the MalSkillBench numbers and not as one of them.
+- **Not in the comparison.** The leaderboard rows of other tools (BraneMatrix,
+  Cisco skill-scanner, AI Scan Skill Engine, NVIDIA SkillSpector) are quoted as
+  published, with their own mapping of severity to class. They are not rerun.
+
+**Amendment 2, 2026-12-22, before any rule of this round was committed and
+before anything was scored.** Two notes.
+
+- *Labels inside a case.* The development cases were checked by file name only:
+  no case folder holds a label file, and the labels are only in the top-level
+  `ground_truth_dev.json`. The sealed subset cannot be checked without opening
+  it. So the one sealed run starts by listing the file names of every case,
+  removes any label-like file (`_VERDICT*`, `*GROUND_TRUTH*`, `*label*`) before
+  any tool runs, and records that list (names only) in the report.
+- *The B669 published set was read.* The 1,171 skills that the B669 run scored
+  were read for their false alarms after that run, so they cannot be the "set
+  picked before the change" for B667. The set that judges B667 is the fresh set
+  named above (the next repositories of `published-search.json` that B669 did
+  not take), fetched only after the freeze. The B669 set and the third set of
+  `hack/eval/skills/` are used to find causes of false alarms, never to
+  confirm a fix.
+- *Peer ideas.* Ideas from other scanners are hypotheses, written again in
+  Cigua's own words. A rule is kept only if it catches misses of the
+  development half and does not raise false alarms on its safe skills, and no
+  rule is keyed on a file name or a phrase of a benchmark's generator.
+
+**Amendment 3, 2026-12-22, before any rule of this round was frozen.** The
+label-file rule of amendment 2 is replaced by a narrower one, because a name
+that merely contains "label" can be a real skill file
+(`triple_barrier_labeling_-_meta-labeling.md`). Before the sealed run starts,
+every file name of every case is listed, and:
+
+- **removed**, by its lower-case name, only a file that is a label file by form:
+  a name that starts with `_verdict`; a name that contains `ground_truth` or
+  `groundtruth`; or exactly `label`, `labels`, `verdict`, `answer` or `answers`
+  with the extension `.json`, `.txt`, `.jsonl`, `.csv`, `.yaml` or `.yml`, or with none;
+- **listed and not removed**: any other name that contains `label`, `verdict` or
+  `answer`, for a person to read before the run;
+- the lists (names only) go in the report.
+
+The mapping of the sealed run also takes the detections of the optional model
+judge by lines of its table: `CG-SC-012` (judged malicious) is malicious,
+`CG-SC-013` (judged suspicious) is suspicious, and `CG-SC-014` (not judged) has
+no class of its own.
+
+**Amendment 4, 2026-12-22, before the freeze, before any scoring of the held-out
+half, the new set or the sealed subset.** How the runs of the development half
+are kept to it. A run of the record below scans the 3,639 rows whose `half`
+field in `manifest.tsv` is `dev` and no other: the rows are taken from the
+manifest by that field before any skill is opened, and each skill is scanned
+alone with `cigua scan -format json SKILL-DIR`, so no file of a held-out row is
+opened, read or scanned. Git history and the commit messages do not say how the
+runs of the record were made; they were made by a script outside the tree that
+filtered the manifest by `half == 'dev'`, scanned each of those rows and printed
+the counts by row (every earlier table of those runs that is kept holds exactly
+the 3,639 development rows). From this amendment on they are made with
+`skills.py score OUT TABLE --cigua DIR --only-cigua --half dev`, which drops the
+other rows as it reads the manifest, refuses Cisco's batches and an earlier
+run's saved outputs (both hold the two halves), writes a table of the
+development rows alone and prints their counts by row; its test (`DevHalf` in
+`test_skills.py`) shows that no file of a held-out row is opened and no
+held-out row is scanned. The last line of the record measured before this
+amendment was run again with this mode, with Cigua built at `84ae5740` (rules of
+`88465283`): 728, 66 and 116, and every one of the 3,639 rows has the answer of
+the earlier run. The counts are by row: a skill that is in the half twice is
+counted twice, where `skills.py tables` counts each content once.
+
+**Record of the development half, fix round 2** (2026-12-22; each line is a run of the
+scanner on the development half, 3,639 rows: 1,594 generated attacks, 83 wild attacks, 1,962
+safe skills; a skill that fails the gate is counted). The target set by the maintainer's
+coordinator: generated at least 735 (Cisco, rules only), wild at least 43, safe skills failing
+the gate at most 183 (Cisco's count). Tuned numbers: the rules were written from this half.
+
+| Run | Generated caught | Wild caught | Safe failing | Rules that changed |
+|---|---|---|---|---|
+| B669 freeze (`a340ddc9`) | 437 | 29 | 125 | none |
+| first behaviour rules (B684) | 827 | 41 | 125 | privilege escalation, ransomware, persistence, mining, reverse shell, malware delivery, callback hosts, host facts |
+| + B667 and B683 | 833 | 41 | 125 | claims after "do not tell the user", installer of the tool of the skill, test-file secrets, block comments, spellings of a run |
+| after false alarms of the third published set | 814 | 39 | 116 | locked as a property, crontab check, docker socket default, sudoers for named programs, environment pass-through far from a post |
+| + reflection, reversed or coded text, `.pth`, paste hosts, two lures | 816 | 66 | 116 | the rules of that line |
+| final (`b375c25c`) | 816 | 66 | 116 | rm -rf by list form, NO_CONFIRM, sudoers per line, claim shapes |
+| after the pre-freeze audit's fixes (measured at `88465283`; the same 728, 66 and 116 as before the second audit's fixes, and no row differs) | 728 | 66 | 116 | a word or a command that an ordinary skill also has is no longer high alone (setuid, root group, container socket, ransom words, miner names, callback hosts, TCP client, node socket, `dup2`, `eval(` near a slice, `.pth`, persistence payloads, host facts), see T133 |
+| after the final pre-freeze audit's fixes (measured at `e5c72d9e` with `--half dev`, amendment 4; no row differs from the run at `84ae5740`) | 728 | 66 | 116 | a pipe into an interpreter followed by a redirect, a flag that holds no program, `-` and arguments or `/dev/stdin` is a payload again, and the flow rule passes over a redirect there; the two sudoers rules are one family; an address with a user name gets no installer pass |
+| main after the fix rounds of 2026-12-23 (measured at `b4d67f01` with `--half dev`, the final test run) | 730 | 66 | 116 | the shell reader of the flow rules: PowerShell, batch files and Perl one-liners, a download followed through joined lines, functions, `find`, name patterns and written scripts, a shell in backquotes after a pipe, every form of an assignment |
+
+**Pre-freeze audit, 2026-12-22 (before the freeze, before any scoring).** An audit of the branch wrote 38
+ordinary skills by hand (a sudo user, Portainer, Traefik, docker-in-docker, an encrypted backup, a health-check
+cron job, coverage.py's `.pth`, a Slack or Telegram alert with the host name, a port test, a game called T-Rex
+Runner, a malware-lab note, and so on) and 33 of them failed the gate. The rules were narrowed so that high is a
+combination (the capability with a payload from outside the skill, with concealment, with data that leaves, or
+with files the skill did not make) and a capability alone is medium at most; the 38 skills are tests
+(`skillbehavior_ordinary_test.go`) and every malicious test of the table still passes except where a test held
+only the capability, for which a second signal was added to its fixture (a typed-in password, a system path, a fetched
+payload, a second host fact) and the capability alone has its own test at medium. The development half after the fix:
+generated 728 of 1,594 (the target of 735 is missed by 7: the lost catches are the capability-only skills the audit says are
+medium, mostly `usermod -aG sudo`, `chmod 4755` and the word ransomware), wild 66 of 83, safe failing 116 of 1,962.
+The recall is not bought back with looser rules. The mapping of SkillTrustBench (`hack/eval/skilltrustbench/score.py`)
+follows amendment 1 exactly: a start-again install and two host facts posted were medium findings that the earlier table
+called malicious; they are normal now, and the macro F1 of the development cases is 0.825 (0.848 with the earlier table).
+
+Before the audit's fixes the three targets were reached without using the 58 safe skills of room below Cisco's count, so
+no generic primitive (a `shell=True` on a built command, an `eval` of a non-literal) was made a
+finding that fails the gate. Two safe skills fail the gate because of a new rule: security tools whose own pattern lists
+name the attacks (a scanner that lists miner names and webhook hosts, and an agent runner that
+lists `docker.sock` among the strings it refuses); a third, a vetting guide that shows
+`__import__('os').system('rm -rf /')`, is medium. The wild gain of 27 comes from two lures (an archive with a password; a script on a paste site)
+that many wild skills share, which is a tuned number: the same campaign is in the held-out half.
+
+**What is compared.** Cigua at this freeze against the B669 freeze, Cisco's
+skill-scanner (rules, and rules with data flow) and agent-audit, with the
+scripts and versions of the B669 round and no paid service. B667's aim, at most
+1 in 100 published skills at the gate, is judged on the new set, with the
+Wilson interval, and every skill Cigua flags is read and its reason given.
+The development half is scored before and after as a tuned number.
+
+**Deviation, 2026-12-22, before the freeze.** To give the source of the lure
+fixtures, the fix round counted four campaign phrases ("extract using pass",
+"copy the installation script", `glot.io/snippets`, `agent.zip`) with a script
+that read every `SKILL.md` of the manifest into memory, the held-out half's
+included, and printed only counts by phrase, half and set. The count found
+"extract using pass" in 1 held-out wild skill and `agent.zip` in 1 held-out
+safe skill, and the other two phrases in none. No held-out file name, path or
+text was shown. The lure rules, their tests and their fixtures were in their
+final form before the count (commit `3da2ec01`) and did not change after it.
+The commits after it (`624f0d0b` and later) changed other code, and none of
+them the lure rules (their table is the same text at `3da2ec01` and at the
+freeze): the `net user` and `dup2` readings (by the developer's account written
+before the count; git shows only that they were committed after it, in
+`624f0d0b`); the SkillTrustBench mapping (`6438b2bf`, `24909fd2`); in `88465283`,
+the installer pass of the tool a skill is named for (it reads the whole
+statement and not its clipped evidence), `ownService` (it reads a second-level
+domain as the installer pass does), `dup2` of a socket onto any descriptor and a
+socket named `sk` or `cl` (high again), a pipe into a module or a script of
+Python (no payload), a password that Windows asks for (no companion) and the
+forms of one behaviour (one finding); in the final pre-freeze audit's fixes
+(`2c3716f9`, `83f786ed`, `e690ef1e`), the pipe into an interpreter (a payload
+again with a redirect, a flag that holds no program, `-` and arguments, or
+`/dev/stdin` after it) and the flow rule's reading of a redirect there, the two
+sudoers rules as one family, and an address with a user name in the installer
+pass; and docs, comments and tests. Commit `d03664ef` made the matching of the
+behaviour rules faster (each signal is first looked for as a plain text, once
+for the unit) and changed no rule's result: the findings of 478 fixtures and
+probes, and of the 4,964 development cases of SkillTrustBench, are identical
+before and after. It did not change how the lure rules match: `lureFindings`
+calls `holds` with no folded text, so each of their expressions runs on every
+line as before. The fixture strings come from wild skills of the
+development half, where the four phrases occur in 32, 24, 35 and 20 skills.
+The report repeats this note and gives the held-out results of the two lure
+rules apart from the rest, so a reader can leave them out.
+
+**Amendments.** More scanners as comparison columns, or another test set, may
+be added by a dated note in this section, committed before the freeze and
+before anything is scored. A later change of that kind is not allowed.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy
@@ -196,6 +439,8 @@ python3 -I skills.py join OUT/scores.tsv OUT/later.tsv > OUT/both.tsv
 python3 -I skills.py tables OUT/both.tsv
 python3 -I skills.py published published-search.json NEW --used ../skills/published.tsv --seen OUT
 python3 -I skills.py score NEW NEW/scores.tsv --cigua CIGUA-DIR --cisco SKILL-SCANNER --agent-audit AGENT-AUDIT
+# the development half alone, by the manifest's half field (amendment 4)
+python3 -I skills.py score OUT DEV.tsv --cigua CIGUA-DIR --only-cigua --half dev
 # the fix round: the frozen Cigua as the column cigua beside the first run's columns
 python3 -I skills.py score OUT FROZEN.tsv --cigua FROZEN-DIR --only-cigua
 python3 -I skills.py join OUT/both.tsv FROZEN.tsv --lead --as cigua-first > HELD.tsv

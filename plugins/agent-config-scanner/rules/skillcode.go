@@ -115,7 +115,7 @@ var (
 	promisified    = regexp.MustCompile(`^(?:util\s*\.\s*)?promisify\s*\(\s*([\w.$]+)\s*\)$`)
 	bareName       = regexp.MustCompile(`^[A-Za-z_$][\w$]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$]*)*$`)
 	flowPyDef      = regexp.MustCompile(`^(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*(?:->[^:]*)?:?`)
-	jsDef          = regexp.MustCompile(`^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*\{?|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\s*\w*\s*)?\(([^)]*)\)\s*(?::[^=>{]*)?(?:=>)?\s*\{?|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?([A-Za-z_$][\w$]*)\s*=>\s*\{?`)
+	jsDef          = regexp.MustCompile(`^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*\{?|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?function\s*\w*\s*\(([^)]*)\)\s*(?::[^=>{]*)?\{?|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\(([^()]*)\)\s*(?::[^=>{]*)?=>\s*\{?|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?([A-Za-z_$][\w$]*)\s*=>\s*\{?`)
 	rbDef          = regexp.MustCompile(`^def\s+([A-Za-z_]\w*[?!]?)\s*\(?([^)]*)\)?`)
 	importPy       = regexp.MustCompile(`^import\s+([\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*)\s*$`)
 	fromPy         = regexp.MustCompile(`^from\s+([\w.]+)\s+import\s+\(?\s*([^()]+?)\s*\)?\s*$`)
@@ -123,9 +123,9 @@ var (
 	forStmt        = regexp.MustCompile(`^(?:async\s+)?for\s+(?:await\s+)?\(?\s*(?:(?:const|let|var)\s+)?([A-Za-z_$][\w$]*)\b[^;]*?\b(?:in|of)\b(.*)$`)
 	withStmt       = regexp.MustCompile(`^(?:async\s+)?with\b(.*)$`)
 	asName         = regexp.MustCompile(`\bas\s+([A-Za-z_]\w*)`)
-	destructure    = regexp.MustCompile(`^(?:const|let|var)\s+[{\[]([^}\]]*)[}\]]\s*=(?:[^=>]|$)(.*)$`)
-	tupleAssign    = regexp.MustCompile(`^([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)+)\s*=(?:[^=]|$)(.*)$`)
-	oneAssign      = regexp.MustCompile(`^(?:(?:const|let|var|final|async|export|static|global|nonlocal|my|our)\s+)*(\$?[A-Za-z_$][\w$]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$]*)*)(?:\s*\[[^\]]*\])*\s*(?::\s*[^=]{1,60}?)?(?:[-+*/%&|^]|\*\*|//|<<|>>|\?\?|\|\|)?=(?:[^=>]|$)(.*)$`)
+	destructure    = regexp.MustCompile(`^(?:const|let|var)\s+[{\[]([^}\]]*)[}\]]\s*=((?:[^=>].*)?)$`)
+	tupleAssign    = regexp.MustCompile(`^([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)+)\s*=((?:[^=].*)?)$`)
+	oneAssign      = regexp.MustCompile(`^(?:(?:const|let|var|final|async|export|static|global|nonlocal|my|our)\s+)*(\$?[A-Za-z_$][\w$]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$]*)*)(?:\s*\[[^\]]*\])*\s*(?::\s*[^=]{1,60}?)?(?:[-+*/%&|^]|\*\*|//|<<|>>|\?\?|\|\|)?=((?:[^=>].*)?)$`)
 	writeCall      = regexp.MustCompile(`\b(?:open|fopen)\s*\(\s*([^,()]+?)\s*,\s*['"][^'"]*[wax][^'"]*['"]|\bcreateWriteStream\s*\(\s*([^,()]+?)\s*[,)]`)
 	pathlibWrite   = regexp.MustCompile(`\bPath\s*\(\s*([^()]+?)\s*\)\s*\.\s*write_(?:bytes|text)\s*\(`)
 	savesFile      = map[string]bool{"writeFileSync": true, "writeFile": true, "appendFileSync": true, "appendFile": true, "outputFile": true, "outputFileSync": true}
@@ -319,7 +319,11 @@ func (f *flow) heldBy(raw, c string) taint {
 }
 
 // maskStrings blanks the inside of the strings of a statement, except what is
-// in braces: the parts of a template that are code.
+// in braces: the parts of a template that are code. A brace in a string hides
+// nothing after the string: a string in single or double quotes ends at the
+// next quote of its kind, also inside its braces and inside a string in them,
+// so that f('{', run(x), '}') is a call of run. Only a template in backticks
+// holds templates of its own in its braces.
 func maskStrings(s string) string {
 	if !strings.ContainsAny(s, "\"'`") {
 		return s
@@ -340,6 +344,8 @@ func maskStrings(s string) string {
 				i++
 			} else if c == inner {
 				inner = 0
+			} else if c == q && q != '`' {
+				q, inner, depth = 0, 0, 0 // a string in the braces of a string does not hold its quote: the string ends
 			} else {
 				b[i] = ' '
 			}
@@ -349,8 +355,8 @@ func maskStrings(s string) string {
 				i++
 				b[i] = ' '
 			}
-		case c == q && depth == 0:
-			q = 0
+		case c == q && (depth == 0 || q != '`'):
+			q, depth = 0, 0 // a quote of its own kind ends a string also after a brace: '{' is a string
 		case c == '{':
 			depth++
 		case c == '}' && depth > 0:
@@ -394,10 +400,18 @@ func (f *flow) rewrite(s string) string {
 // code reads a statement of a program in a language that is not a shell.
 func (f *flow) code(s flowStmt, _ flowLang) {
 	text := f.rewrite(s.text)
+	if f.lang == langPy {
+		if m := lambdaDef.FindStringSubmatch(text); m != nil {
+			text = "def " + m[1] + "(" + m[2] + "): " + m[3] // run = lambda c: os.system(c) is a function of one statement
+		}
+	}
 	for len(f.defs) > 0 && s.indent <= f.top().indent {
 		f.defs = f.defs[:len(f.defs)-1]
 	}
 	if d := f.defOf(text, s.indent, s.line); d != nil {
+		if f.lang == langJS {
+			f.afterFunction(text[d.end:], strings.HasSuffix(strings.TrimSpace(text[:d.end]), "{"))
+		}
 		f.defs, text = append(f.defs, d.def), strings.TrimSpace(text[d.end:])
 		if text == "" || text == "{" {
 			return
@@ -410,6 +424,11 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 		return
 	}
 	targets, expr, is := splitAssign(text)
+	if f.lang != langJS { // the $ of PHP, Perl and PowerShell is no part of the name; in JavaScript $ and $x are names
+		for i, t := range targets {
+			targets[i] = strings.TrimPrefix(t, "$")
+		}
+	}
 	masked := maskStrings(expr)
 	info := f.scan(masked, expr)
 	f.readsFile = len(f.paths) > 0 && (strings.Contains(masked, "open") || strings.Contains(masked, "read"))
@@ -432,6 +451,21 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 	if is && len(targets) == 1 && isLiteral(strings.TrimSpace(expr)) {
 		f.lits[f.key(targets[0])] = unquote(expr)
 	}
+	if is && len(targets) == 1 {
+		if ws, ok := listWords(expr); ok {
+			f.lists[f.key(targets[0])] = ws
+		} else {
+			delete(f.lists, f.key(targets[0]))
+		}
+	}
+	if m := listHead.FindStringSubmatch(strings.TrimSpace(expr)); m != nil {
+		// The program of a list is set again: the name no longer stands for the list it was made with, and holds what is put in.
+		delete(f.lists, f.key(m[1]))
+		f.taintVar(m[1], info.from)
+		if info.param && f.top() != nil {
+			f.pvars[f.key(m[1])] = true
+		}
+	}
 	long := len(expr) > longStatement // minified code: names far apart are unrelated
 	f.saves(targets, expr, masked, info)
 	if !long {
@@ -447,6 +481,13 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 		}
 		if info.from > fromNothing {
 			f.callbackParams(masked)
+			f.markInner(expr, masked, info.from)
+		}
+	} else if len(masked) == len(expr) {
+		f.markLong(targets, expr, masked, info.from)
+	} else {
+		for _, t := range targets {
+			f.taintVar(t, info.from) // a statement that cannot be cut by its values marks its names by all that it holds
 		}
 	}
 	if is && len(targets) == 1 {
@@ -482,17 +523,138 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 	f.literals(s, expr, info)
 	for _, k := range info.sinks {
 		if a := callArgs(expr, masked, k.end); len(a) > 0 && isLiteral(strings.TrimSpace(a[0])) && (shellSinks[k.canon] || k.kind == runsCommand) && len(f.paths) > 0 {
-			f.shell(flowStmt{text: unquote(a[0]), line: s.line, indent: s.indent}, langSh) // a command that names a file
+			f.shell(flowStmt{text: scriptOf(a[0]), line: s.line, indent: s.indent}, langSh) // a command that names a file
 		}
 		if a := callArgs(expr, masked, k.end); len(a) > 0 && bareName.MatchString(strings.TrimSpace(a[0])) {
 			for _, sc := range f.scopes() { // a command that is kept in a name, and run
-				if lit, ok := f.lits[sc+strings.TrimSpace(a[0])]; ok && (strings.Contains(lit, " ") || len(f.paths) > 0) {
-					f.shell(flowStmt{text: lit, line: s.line, indent: s.indent}, langSh)
+				// the name is kept without the $ that PHP and Perl write before it
+				if lit, ok := f.lits[sc+strings.TrimPrefix(strings.TrimSpace(a[0]), "$")]; ok && (strings.Contains(lit, " ") || len(f.paths) > 0) {
+					f.shell(flowStmt{text: shellLines(lit), line: s.line, indent: s.indent}, langSh)
 					break
 				}
 			}
 		}
 	}
+}
+
+// markLong marks the names of an assignment that is longer than a long statement. The name is marked by the whole
+// of its own value, whatever its length and whatever it holds: code = pad + requests.get(U).text + pad and
+// const x = [pad, (() => 1)(), await fetch(U), pad].join("") hold a download. The value of the name ends where the
+// statement sets its next name, at a comma outside brackets (const a = pad, y = await fetch(U)): a name of a bundle,
+// whose statement is a list of many values, is marked only by the value that it is set to. Any other value after a
+// comma belongs to the name, as the next item of a tuple does. The names of a tuple (a, x = pad, requests.get(U).text)
+// are each marked by all the values, since any value may be any name's.
+func (f *flow) markLong(targets []string, expr, masked string, all taint) {
+	if len(targets) == 1 {
+		end, at := len(expr), 0
+		for _, part := range splitTop(masked) {
+			if at > 0 && nextName.MatchString(part) {
+				end = at - 1
+				break
+			}
+			at += len(part) + 1
+		}
+		all = f.scan(masked[:end], expr[:end]).from
+	}
+	for _, t := range targets {
+		f.taintVar(t, all)
+	}
+	f.markInner(expr, masked, all)
+}
+
+// afterFunction marks the names that a statement sets after a function that it holds in a name, outside that
+// function: const f = (a) => a, y = await fetch(U). The function ends at the bracket that closes its body, or, when
+// its body is one value, at the comma after that value.
+func (f *flow) afterFunction(rest string, block bool) {
+	masked := maskStrings(rest)
+	if len(masked) != len(rest) || !strings.Contains(masked, ",") {
+		return
+	}
+	at := valueEnd(masked, 0)
+	if block {
+		at = bracketEnd("{"+masked, 0) - 1
+	}
+	if tail := strings.TrimLeft(masked[at:], " \t"); !strings.HasPrefix(tail, ",") {
+		return
+	}
+	at += strings.IndexByte(masked[at:], ',') + 1
+	if all := f.scan(masked[at:], rest[at:]).from; all > fromNothing {
+		f.markInner(rest[at:], masked[at:], all)
+	}
+}
+
+// markInner marks the names that a statement sets besides the names it starts with: the next name of a statement
+// (const a = 1, y = await fetch(U)), a name set on the way (x = y = fetch(U), run((y = fetch(U))), a name set in a
+// condition (if (y := requests.get(U).text)). In a statement that is not long each is marked by all that the
+// statement holds. In a long statement each is marked by its own value, which ends at the comma, the semicolon or the
+// bracket that closes around it; when the budget of the statement is spent, as by names set one inside the other, the
+// rest are marked by all that the statement holds. In Python a name before = inside brackets is the name of an
+// argument, and is not read.
+func (f *flow) markInner(expr, masked string, all taint) {
+	if !strings.Contains(masked, "=") {
+		return
+	}
+	names, depth := innerName, 0
+	if f.lang == langPy {
+		names = innerNamePy
+	}
+	budget := longBudget * len(masked)
+	prev := 0
+	for _, m := range names.FindAllStringSubmatchIndex(masked, -1) {
+		name, from := masked[m[2]:m[3]], all
+		if f.lang != langJS {
+			name = strings.TrimPrefix(name, "$")
+		}
+		if f.lang == langPy && masked[m[4]] != ':' {
+			for _, c := range []byte(masked[prev:m[2]]) {
+				switch c {
+				case '(', '[', '{':
+					depth++
+				case ')', ']', '}':
+					depth = max(0, depth-1)
+				}
+			}
+			if prev = m[2]; depth > 0 {
+				continue // run(cmd, input=requests.get(U).text) names an argument
+			}
+		}
+		if len(masked) > longStatement && budget > 0 {
+			end := valueEnd(masked, m[5])
+			budget -= end - m[5]
+			from = f.scan(masked[m[5]:end], expr[m[5]:end]).from
+		}
+		f.taintVar(name, from)
+	}
+}
+
+var (
+	// nextName is the name that a value of a statement sets when it is an assignment of its own: the y of a = 1, y = 2.
+	nextName = regexp.MustCompile(`^\s*\$?[A-Za-z_$][\w$]*\s*=(?:[^=>~]|$)`)
+	// innerName is a name that is set inside a statement, and the sign that sets it.
+	innerName = regexp.MustCompile(`(?:^|[(,;{\s])(\$?[A-Za-z_$][\w$]*)\s*((?:[-+.]|\|\||\?\?)?=)(?:[^=>~]|$)`)
+	// innerNamePy is the same in Python, where a name is set inside brackets only by :=.
+	innerNamePy = regexp.MustCompile(`(?:^|[(,;\s])([A-Za-z_]\w*)\s*(:=|=)(?:[^=~]|$)`)
+)
+
+// valueEnd is the end of the value that starts at s[at]: the comma or the semicolon outside its brackets, or the
+// bracket that closes around it.
+func valueEnd(s string, at int) int {
+	depth := 0
+	for i := at; i < len(s); i++ {
+		switch s[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth--; depth < 0 {
+				return i
+			}
+		case ',', ';':
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return len(s)
 }
 
 const (
@@ -515,7 +677,7 @@ func (f *flow) runs(k flowTok, expr, masked string, info exprInfo) (from taint, 
 		return info.from, info.param
 	}
 	args = programArgs(k.canon, args)
-	words := commandWords(args)
+	words := f.commandWordsOf(args)
 	if loc := callMark.FindStringIndex(masked[k.end:]); loc != nil && (info.from > fromNothing || info.param) {
 		// A call that is not read to its end may hold what makes it a shell, or
 		// the value that is run, after what is read: with a value in it, it runs,
@@ -823,6 +985,51 @@ func hasTopLiteral(s string) bool {
 
 // commandWords is the command that a call gives to a program: the words of a
 // list, of a string, or the name of a value.
+// lambdaDef is a name set to a lambda: its name, its parameters and its body.
+var lambdaDef = regexp.MustCompile(`^([A-Za-z_]\w*)\s*=\s*lambda\s*([^:]*):\s*(.+)$`)
+
+// listHead is a statement that puts something at the head of a list: name.insert(0, x). (name[0] = x is an assignment to name.)
+var listHead = regexp.MustCompile(`^([A-Za-z_]\w*)\s*\.insert\(\s*0\s*,`)
+
+// commandWordsOf is commandWords, with a name that holds a list read as the list.
+func (f *flow) commandWordsOf(args []string) []string {
+	if len(args) > 0 && bareName.MatchString(strings.TrimSpace(args[0])) {
+		for _, sc := range f.scopes() {
+			if ws, ok := f.lists[sc+strings.TrimSpace(args[0])]; ok {
+				return ws
+			}
+		}
+	}
+	return commandWords(args)
+}
+
+// listWords reads an expression that is a list, or lists joined with +, as the
+// words of a command: the elements of the first list, and the rest of the
+// expression as one word, which is what holds a value that is given to the
+// program ("['tool'] + [str(a) for a in args]" is the program 'tool' and a word
+// that holds the arguments).
+func listWords(expr string) ([]string, bool) {
+	e := strings.TrimSpace(expr)
+	if !strings.HasPrefix(e, "[") {
+		return nil, false
+	}
+	end := bracketEnd(maskStrings(e), 0)
+	if end <= 1 || end > len(e) {
+		return nil, false
+	}
+	words := splitTop(e[1 : end-1])
+	if len(words) == 0 || !isLiteral(strings.TrimSpace(words[0])) {
+		return nil, false
+	}
+	if rest := strings.TrimSpace(e[end:]); rest != "" {
+		if !strings.HasPrefix(rest, "+") {
+			return nil, false
+		}
+		words = append(words, strings.TrimSpace(rest[1:]))
+	}
+	return words, true
+}
+
 func commandWords(args []string) []string {
 	if len(args) == 0 {
 		return nil
@@ -877,18 +1084,41 @@ func (f *flow) commandRuns(words []string, _ exprInfo) (from taint, param bool) 
 
 // wrapperWord are the commands that start another one.
 var wrapperWord = map[string]bool{wordSudo: true, "env": true, "nohup": true, "time": true, wordCommand: true, wordExec: true, "setsid": true, "nice": true, "doas": true, "stdbuf": true,
-	"timeout": true, "xargs": true, "busybox": true, "ionice": true}
+	"timeout": true, wordXargs: true, "busybox": true, "toybox": true, "ionice": true, "gtimeout": true, "gnice": true, "unbuffer": true, "fakeroot": true, "caffeinate": true,
+	"torsocks": true, "torify": true, "proxychains": true, "proxychains4": true, "chronic": true, "rlwrap": true, "winpty": true, "pkexec": true, "flock": true, "chroot": true,
+	"taskset": true, "arch": true, "strace": true}
+
+// wrapperTakes are the wrappers that take one word before the command: the
+// time that timeout waits, the file that flock locks, the directory of
+// chroot, the mask of taskset.
+var wrapperTakes = map[string]bool{"timeout": true, "gtimeout": true, "flock": true, "chroot": true, "taskset": true}
 
 // wrapperFlags are the options of a wrapper that take the word after them.
 var wrapperFlags = map[string]map[string]bool{
-	"timeout": {"-s": true, "-k": true, "--signal": true, "--kill-after": true},
-	"nice":    {"-n": true, "--adjustment": true},
-	"ionice":  {"-c": true, "-n": true, "-p": true, "--class": true, "--classdata": true},
-	"xargs":   {"-n": true, "-I": true, "-P": true, "-L": true, "-s": true, "-d": true, "-E": true, "-a": true},
-	"env":     {"-u": true, "-C": true, "-S": true},
-	wordSudo:  {"-u": true, "-g": true, "-h": true, "-p": true, "-C": true, "-D": true, "-R": true, "-T": true, "-U": true},
-	"doas":    {"-u": true, "-C": true},
-	wordExec:  {"-a": true},
+	"timeout":      {"-s": true, "-k": true, "--signal": true, "--kill-after": true},
+	"gtimeout":     {"-s": true, "-k": true, "--signal": true, "--kill-after": true},
+	"nice":         {"-n": true, "--adjustment": true},
+	"gnice":        {"-n": true, "--adjustment": true},
+	"caffeinate":   {"-t": true, "-w": true},
+	"pkexec":       {"--user": true},
+	"flock":        {"-w": true, "--timeout": true, "-E": true, "--conflict-exit-code": true},
+	"chroot":       {"--userspec": true, "--groups": true},
+	"taskset":      {"-p": true},
+	"arch":         {"-e": true, "-d": true},
+	"strace":       {"-o": true, "-e": true, "-p": true, "-s": true, "-u": true, "-E": true, "-P": true},
+	"proxychains":  {"-f": true},
+	"proxychains4": {"-f": true},
+	"ionice":       {"-c": true, "-n": true, "-p": true, "--class": true, "--classdata": true},
+	"parallel":     {"-j": true, "--jobs": true, "-S": true, "--sshlogin": true, "-a": true, "--arg-file": true, "--colsep": true, "-N": true, "-n": true, "-L": true, "--delay": true, "--timeout": true, "--joblog": true, "--results": true, "-I": true},
+	wordXargs:      {"-n": true, "-I": true, "-P": true, "-L": true, "-s": true, "-d": true, "-E": true, "-a": true},
+	"env":          {"-u": true, "-C": true, "-S": true, "-P": true, "--unset": true, "--chdir": true},
+	wordSudo: {"-u": true, "-g": true, "-h": true, "-p": true, "-C": true, "-D": true, "-R": true, "-T": true, "-U": true, "-a": true, "-r": true, "-t": true,
+		"--user": true, "--group": true, "--host": true, "--prompt": true, "--close-from": true, "--chdir": true, "--chroot": true, "--role": true, "--type": true,
+		"--other-user": true, "--auth-type": true, "--login-class": true, "--command-timeout": true},
+	"doas":   {"-u": true, "-C": true, "-a": true},
+	wordExec: {"-a": true},
+	"time":   {"-f": true, "-o": true, "--format": true, "--output": true},
+	"stdbuf": {"-i": true, "-o": true, "-e": true},
 }
 
 // programIndex is where the program of a command is in its words: after the
@@ -901,34 +1131,48 @@ func programIndex(words []string) int {
 		if !wrapperWord[name] {
 			break
 		}
-		i++
-		for i < len(words) {
-			o := unquote(strings.TrimSpace(words[i]))
-			if o == "--" {
-				i++
-				break
-			}
-			if strings.HasPrefix(o, "-") && o != "-" {
-				i += 1 + b2i(wrapperFlags[name][o])
-			} else if assignWord.MatchString(o) {
-				i++
-			} else {
-				break
-			}
-		}
-		if name == "timeout" && i < len(words) {
-			i++ // the time that it waits
-		}
+		i = wrapperEnd(words, i+1, name)
 	}
 	return min(i, len(words))
+}
+
+// wrapperEnd is where the words of the wrapper name end that start at i: its
+// options, the words that set a variable, and the time that timeout is given.
+// It is the one reading of a wrapper, for a command in code and in a shell.
+func wrapperEnd(words []string, i int, name string) int {
+	for i < len(words) {
+		o := unquote(strings.TrimSpace(words[i]))
+		if o == "--" {
+			i++
+			break
+		}
+		if strings.HasPrefix(o, "-") && o != "-" {
+			// a cluster of short flags takes a value when its last one does: sudo -iu root
+			last := o
+			if len(o) > 2 && o[1] != '-' {
+				last = "-" + o[len(o)-1:]
+			}
+			i += 1 + b2i(wrapperFlags[name][o] || wrapperFlags[name][last])
+		} else if assignWord.MatchString(o) {
+			i++
+		} else {
+			break
+		}
+	}
+	if wrapperTakes[name] && i < len(words) {
+		i++ // the time that it waits
+	}
+	return i
 }
 
 // scriptFlag are the options after which a program takes its script.
 var scriptFlag = map[string]bool{"-c": true, "-e": true, "-r": true, "-command": true, "-encodedcommand": true, "-enc": true, "-ec": true, "-eval": true, "-p": true, "--eval": true, "--command": true}
 
-var interpreterName = regexp.MustCompile(`^(?:(?:ba|z|da|k|c|tc|fi|a)?sh|python[0-9.]*|perl|ruby|node(?:js)?|deno|bun|php|pwsh|powershell(?:\.exe)?|lua|osascript|cmd(?:\.exe)?|source|\.|eval|sys\.executable|process\.(?:execPath|argv0))$`)
+// interpreterName is a program that runs a script, by its name with a version (python3.12, perl5.36, node18) or with
+// .exe, in any case (a disk of macOS or Windows finds /bin/BASH and PowerShell.EXE).
+var interpreterName = regexp.MustCompile(`(?i)^(?:(?:(?:ba|z|da|k|c|tc|fi|a|mk|hu|ya)?sh|python[0-9.]*w?|perl[0-9.]*|ruby[0-9.]*|node(?:js)?[0-9]*|deno|bun|php[0-9.]*|pwsh(?:-preview)?|powershell|lua(?:jit)?[0-9.]*|osascript|cmd|tclsh[0-9.]*|wish[0-9.]*|expect|rscript|julia|irb|pry|ghci|jshell|groovysh|groovy|guile|racket|sbcl|clisp|octave|gnuplot|scala|elixir|swift|qjs|gjs)(?:\.exe)?|source|\.|eval|sys\.executable|process\.(?:execPath|argv0))$`)
 
-func interpreter(w string) bool { return interpreterName.MatchString(path.Base(w)) }
+func interpreter(w string) bool { return interpreterName.MatchString(winBase(w)) }
 
 // pathIn says whether a text names a file that holds a download or a decoded
 // value, by a string or by a name.
@@ -1100,7 +1344,9 @@ func (f *flow) defOf(text string, indent, line int) *defStart {
 			}
 		}
 	}
-	d := &flowDef{name: name, id: strconv.Itoa(line), indent: indent, params: map[string]bool{}}
+	// the functions of one line have each their own names: a bundle is one line
+	f.defSeq++
+	d := &flowDef{name: name, id: strconv.Itoa(line) + "." + strconv.Itoa(f.defSeq), indent: indent, params: map[string]bool{}}
 	for _, p := range strings.Split(params, ",") {
 		p, _, _ = strings.Cut(p, "=")
 		p, _, _ = strings.Cut(p, ":")
@@ -1197,18 +1443,28 @@ func splitAssign(text string) (targets []string, expr string, is bool) {
 				targets = append(targets, n)
 			}
 		}
-		return targets, m[2], true
+		return targets, valueOf(m[2]), true
 	}
 	if m := tupleAssign.FindStringSubmatch(text); m != nil {
 		for _, n := range strings.Split(m[1], ",") {
 			targets = append(targets, strings.TrimSpace(n))
 		}
-		return targets, m[2], true
+		return targets, valueOf(m[2]), true
 	}
 	if m := oneAssign.FindStringSubmatch(text); m != nil {
-		return []string{strings.TrimPrefix(strings.Join(strings.Fields(m[1]), ""), "$")}, m[2], true
+		return []string{strings.Join(strings.Fields(m[1]), "")}, valueOf(m[2]), true
 	}
 	return nil, text, false
+}
+
+// valueOf is the value of an assignment as the patterns take it, from the byte after the sign on, without the one
+// blank that is written there. The byte itself is a part of the value: a='x' is set to 'x', and code=fetch(u) to a
+// call.
+func valueOf(v string) string {
+	if v != "" && (v[0] == ' ' || v[0] == '\t') {
+		return v[1:]
+	}
+	return v
 }
 
 // literals reads the strings of a statement as a shell: a command that is
@@ -1219,9 +1475,21 @@ func (f *flow) literals(s flowStmt, raw string, info exprInfo) {
 	}
 	for _, l := range flowLiteral.FindAllString(raw, -1) {
 		if len(l) > 8 && (shellWord.MatchString(l) || (len(f.paths) > 0 && strings.Contains(unquote(l), " "))) {
-			f.shell(flowStmt{text: unquote(l), line: s.line, indent: s.indent}, langSh)
+			f.shell(flowStmt{text: scriptOf(l), line: s.line, indent: s.indent}, langSh)
 		}
 	}
+}
+
+// scriptOf is the text of a string that a shell is given: the string without
+// its quotes, and a line end where it writes \n, which ends a command as a
+// line end of a script does.
+func scriptOf(lit string) string { return shellLines(unquote(lit)) }
+
+func shellLines(text string) string {
+	if !strings.Contains(text, `\n`) {
+		return text
+	}
+	return strings.ReplaceAll(strings.ReplaceAll(text, `\r\n`, "\n"), `\n`, "\n")
 }
 
 // executableMode is a mode of a file with a bit that lets it run.
@@ -1234,7 +1502,7 @@ func (f *flow) makesExecutable(s flowStmt, expr, masked string) {
 	}
 	for _, loc := range flowNames.FindAllStringIndex(masked, -1) {
 		tok := strings.Join(strings.Fields(masked[loc[0]:loc[1]]), "")
-		if w := lastWord(tok); w != "chmod" && w != "chmodSync" {
+		if w := lastWord(tok); w != wordChmod && w != "chmodSync" {
 			continue
 		}
 		args := callArgs(expr, masked, loc[1])

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 import contextlib
 import io
 import json
@@ -9,6 +10,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import skills  # noqa: E402
@@ -153,6 +155,19 @@ class Answers(unittest.TestCase):
                  {"full_name": "D/Four"}, {"full_name": "e/five"}]
         self.assertEqual([i["full_name"] for i in skills.candidates(items, {"d/four"})], ["A/one", "e/five"])
 
+    def test_used_repositories_come_from_several_lists_and_a_run_counts_only_what_it_took(self):
+        with tempfile.TemporaryDirectory() as d:
+            first = os.path.join(d, "published.tsv")
+            with open(first, "w", encoding="utf-8") as f:
+                print("set\trepo\tcommit", "first\tA/One\tabc", sep="\n", file=f)
+            run = os.path.join(d, "repositories.tsv")
+            with open(run, "w", encoding="utf-8") as f:
+                print("repo\tstars\tcommit\tskills\toutcome", "b/two\t5\tx\t3\ttaken", "c/three\t4\t\t0\tnot fetched",
+                      "d/four\t3\tx\t0\tno skill", sep="\n", file=f)
+            self.assertEqual(skills.used_repos([first]), {"a/one"})
+            self.assertEqual(skills.used_repos([first, run]), {"a/one", "b/two"})
+            self.assertEqual(skills.used_repos([]), set())
+
     def test_skill_text_ignores_case_and_spacing(self):
         self.assertEqual(skills.text_key(b"Run  THIS\n now"), skills.text_key(b"run this now"))
         self.assertNotEqual(skills.text_key(b"run this"), skills.text_key(b"run that"))
@@ -210,6 +225,24 @@ class Tables(unittest.TestCase):
         self.assertIn("## Half held: generated, vector CI: 1", text)
         self.assertIn("McNemar p", text)
 
+    def test_tables_of_cigua_alone_list_its_misses(self):
+        # score --only-cigua --half dev writes Cigua's column alone.
+        rows = [row(1, "generated", "dev", "a"), row(2, "wild", "dev", "b", cigua="flagged"),
+                row(3, "benign", "dev", "c", cigua="flagged")]
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "t.tsv")
+            with open(path, "w", encoding="utf-8") as f:
+                print(*skills.FIELDS, "cigua", sep="\t", file=f)
+                for r in rows:
+                    print(*(r[k] for k in (*skills.FIELDS, "cigua")), sep="\t", file=f)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                skills.report(path)
+        text = out.getvalue()
+        self.assertIn("  generated CI B1 b000/00001/skill-1\n", text)
+        self.assertNotIn("cisco=", text)
+        self.assertIn("## Development half: Cigua's false alarms\n  b000/00003/skill-3", text)
+
     def test_join_adds_the_later_cigua(self):
         first = [row(1, "wild", "dev", "a", cigua="flagged", cisco="flagged"), row(2, "benign", "held", "b")]
         later = [dict(r, cigua=("clean" if r["row"] == "1" else "flagged")) for r in first]
@@ -262,6 +295,77 @@ class Tables(unittest.TestCase):
             with contextlib.redirect_stdout(more):
                 skills.join(joined, paths[0])
             self.assertEqual(more.getvalue().splitlines()[0].split("\t")[-2:], ["agent-audit", "cigua-later"])
+
+
+class DevHalf(unittest.TestCase):
+    ROWS = (("0", "generated", "dev", "b000/00000/dev-a"), ("1", "benign", "held", "b000/00001/held-b"),
+            ("2", "wild", "dev", "b000/00002/dev-c"), ("3", "generated", "held", "b000/00003/held-d"),
+            ("4", "benign", "dev", "b000/00004/dev-e"))
+
+    def out(self, d: str) -> str:
+        out = os.path.join(d, "out")
+        for _, _, _, rel in self.ROWS:
+            os.makedirs(os.path.join(out, "skills", rel))
+            with open(os.path.join(out, "skills", rel, "SKILL.md"), "w", encoding="utf-8") as f:
+                f.write("---\nname: x\n---\n")
+        with open(os.path.join(out, "manifest.tsv"), "w", encoding="utf-8") as f:
+            print(*skills.FIELDS, sep="\t", file=f)
+            for row, kind, half, rel in self.ROWS:
+                fields = {k: "" for k in skills.FIELDS}
+                fields.update(row=row, set=kind, half=half, content="c" + row, name=rel.rsplit("/", 1)[1], dir=rel)
+                print(*(fields[k] for k in skills.FIELDS), sep="\t", file=f)
+        return out
+
+    def test_held_out_rows_are_dropped_before_any_file_of_theirs_is_touched(self):
+        touched: list[str] = []
+        ran: list[list[str]] = []
+
+        def recorded(fn):
+            def call(p, *a, **k):
+                touched.append(str(os.fspath(p)) if not isinstance(p, int) else "")
+                return fn(p, *a, **k)
+            return call
+
+        def fake_run(cmd: list[str], timeout: int) -> tuple[int, str, str]:
+            ran.append(cmd)
+            with open(os.path.join(cmd[-1], "SKILL.md"), encoding="utf-8") as f:  # as a scanner reads the skill it is given
+                f.read()
+            flagged = json.dumps({"severity": "High", "message": "m"})
+            return (1, flagged, "") if cmd[-1].endswith("dev-a") else (0, "", "")
+
+        with tempfile.TemporaryDirectory() as d:
+            out, table = self.out(d), os.path.join(d, "dev.tsv")
+            patches = [mock.patch.object(skills, "run", fake_run), mock.patch.object(builtins, "open", recorded(builtins.open))]
+            patches += [mock.patch.object(os, n, recorded(getattr(os, n))) for n in ("listdir", "scandir", "stat", "lstat", "walk")]
+            printed = io.StringIO()
+            with contextlib.ExitStack() as stack, contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
+                for p in patches:
+                    stack.enter_context(p)
+                skills.scoring(out, table, "/fake", "", "", 2, only_cigua=True, half="dev")
+            self.assertTrue(touched)
+            self.assertEqual([p for p in touched if "held-" in p], [])
+            self.assertEqual(sorted(c[-1].rsplit("/", 1)[1] for c in ran), ["dev-a", "dev-c", "dev-e"])
+            got = skills.read(table)
+            self.assertEqual([(r["row"], r["cigua"]) for r in got], [("0", "flagged"), ("2", "clean"), ("4", "clean")])
+            with open(table + ".raw.jsonl", encoding="utf-8") as f:
+                self.assertNotIn("held-", f.read())
+            self.assertIn("rows: 3 {'benign': 1, 'generated': 1, 'wild': 1}", printed.getvalue())
+            self.assertIn("cigua: benign clean 1, generated flagged 1, wild clean 1", printed.getvalue())
+
+    def test_a_run_of_one_half_has_no_batches_no_saved_runs_and_no_other_half(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = self.out(d)
+            for kw in ({"only_cigua": False}, {"only_cigua": True, "reuse": os.path.join(d, "old.raw.jsonl")}, {"only_cigua": True, "half": "held"}):
+                kw.setdefault("half", "dev")
+                with self.assertRaises(SystemExit), mock.patch.object(skills, "run", side_effect=AssertionError("ran")):
+                    skills.scoring(out, os.path.join(d, "t.tsv"), "/fake", "/fake", "/fake", 1, **kw)
+            for argv in (["score", out, "t.tsv", "--cigua", "/fake", "--half", "dev"],
+                         ["score", out, "t.tsv", "--cigua", "/fake", "--only-cigua", "--half", "dev", "--reuse", "old.raw.jsonl"],
+                         ["score", out, "t.tsv", "--cigua", "/fake", "--only-cigua", "--half", "held"]):
+                with self.assertRaises(SystemExit) as e, mock.patch.object(sys, "argv", ["skills.py", *argv]), \
+                        contextlib.redirect_stderr(io.StringIO()), mock.patch.object(skills, "run", side_effect=AssertionError("ran")):
+                    skills.main()
+                self.assertEqual(e.exception.code, 2)
 
 
 if __name__ == "__main__":
