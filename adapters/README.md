@@ -30,7 +30,8 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   Custodian output, which includes AWS, Azure and Google Cloud identities
   with broad roles, and the CycloneDX AI-BOMs Cisco AI BOM and k8s-aibom
   write, `AIBOM`, B272; and `AIAssets`, the `ports.AssetStore` the operator's
-  inventory loop keeps the AIAsset resources through, B214),
+  inventory loop keeps the AIAsset resources through, B214; it sets its
+  own labels and keeps the ones others add),
   unreadfiles (the files of a scanned folder that are of a known model format
   and that no scanner reads, `ports.UnreadFiles`, B673),
   skillsource (the walk and the read of a skill folder's files for the LLM

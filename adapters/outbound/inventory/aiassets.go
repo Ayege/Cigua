@@ -2,6 +2,7 @@ package inventory
 
 import (
 	"context"
+	"maps"
 	"regexp"
 	"strings"
 
@@ -21,7 +22,9 @@ const labelAssetKind = "cigua.dev/asset-kind"
 // AIAssets keeps the inventory as AIAsset resources, labelled as the
 // operator's (ports.AssetStore). The register on an AIAsset is written
 // by people, not discovered: Replace keeps it and returns it in the asset's
-// properties, so posture sees it (CG-POS-017).
+// properties, so posture sees it (CG-POS-017). Replace sets the two labels
+// it manages and keeps every other label and annotation, so one that a
+// person or a GitOps tool put on the AIAsset is not erased.
 type AIAssets struct {
 	Client client.Client
 	// Namespace holds the assets whose "namespace" property is empty (cloud
@@ -57,8 +60,12 @@ func (s *AIAssets) Replace(ctx context.Context, assets []domain.Asset, complete 
 			return nil, err
 		default:
 			reg := cur.Spec.Register
-			cur.Spec, cur.Labels = obj.Spec, obj.Labels
+			cur.Spec = obj.Spec
 			cur.Spec.Register = reg
+			if cur.Labels == nil {
+				cur.Labels = map[string]string{}
+			}
+			maps.Copy(cur.Labels, obj.Labels)
 			out[i].Properties = v1alpha1.MergeRegister(a.Properties, reg)
 			if err := s.Client.Update(ctx, &cur); err != nil {
 				return nil, err
