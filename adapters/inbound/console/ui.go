@@ -84,8 +84,11 @@ var statusTones = map[string]string{
 }
 
 // statusWords are status labels that are not the status key in sentence case.
+// A detection decided by a deterministic control reads "Rule-based" on every
+// page; the key stays "deterministic" in links, downloads and the API.
 var statusWords = map[string]string{
 	"not-applicable": "Not applicable", "never": "Never fired", "reevaluate": "Re-evaluate", "used": "Approved and used",
+	StatusDeterministic: "Rule-based", "evidence": "Evidence found",
 }
 
 // tone is the tone of a status word; an unknown word is neutral.

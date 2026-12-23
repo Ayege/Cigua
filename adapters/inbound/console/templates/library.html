@@ -1,4 +1,4 @@
-{{define "lead"}}<p class="lead">The attacks Cigua Red Team runs against your agents: each probe tests one detection id. Pick probes by category, source or suite, then run them as a campaign.</p>{{end}}
+{{define "lead"}}<p class="lead">Which attacks can Cigua Red Team run against your agents? Each probe tests one detection. Pick probes by category, source or suite, then run them as a campaign.</p>{{end}}
 {{define "content"}}{{$v := .Body}}
 {{if not $v.Total}}<div class="empty-state"><p><strong>The attack library is not loaded.</strong></p><p class="muted small">List it with <code class="cmd">cigua redteam probes</code>.</p></div>
 {{else}}
@@ -9,14 +9,14 @@
   <a class="kpi link" href="/redteam"><div class="k">Campaigns</div><div class="v">→</div><div class="s">results of past runs</div></a>
 </section>
 <div class="grid2">
-<div class="card"><h2>Probes by category</h2><ul class="bars">{{range $v.ByCategory}}<li><a href="{{qset $v.Query "category" .Label "page" ""}}">{{.Label}}</a><span class="num">{{num .Value}}</span></li>{{end}}</ul></div>
+<div class="card"><h2>Probes by category</h2><ul class="bars">{{range $v.ByCategory}}<li><a href="{{qset $v.Query "category" .Label "page" ""}}">{{words .Label}}</a><span class="num">{{num .Value}}</span></li>{{end}}</ul></div>
 <div class="card"><h2>Run them</h2>
 <p class="small">Run a suite against a target and keep the scorecard:</p>
 <p><code class="cmd">cigua redteam run --target URL --suite {{with $v.Query.Get "suite"}}{{.}}{{else}}SUITE{{end}}</code></p>
-<p class="small muted">In a cluster, a RedTeamCampaign resource runs it on a schedule. Each probe that is not blocked is a gap in the id it tests.</p></div>
+<p class="small muted">In a cluster, a RedTeamCampaign resource runs it on a schedule. Each probe that gets through is a gap in the detection it tests.</p></div>
 </div>
 <form class="filters" method="get" role="search" aria-label="Filter probes">
-  <div class="grow"><label for="f-q">Search</label><input id="f-q" type="search" name="q" autocomplete="off" value="{{$v.Query.Get "q"}}" placeholder="probe id, detection id, tag"></div>
+  <div class="grow"><label for="f-q">Search</label><input id="f-q" type="search" name="q" autocomplete="off" value="{{$v.Query.Get "q"}}" placeholder="probe ID, detection ID, tag"></div>
   <div>{{template "select" (list "category" "Category" $v.Categories)}}</div>
   <div>{{template "select" (list "source" "Source" $v.Sources)}}</div>
   <div>{{template "select" (list "suite" "Suite" $v.Suites)}}</div>
@@ -27,7 +27,7 @@
 <thead><tr><th scope="col">Probe</th><th scope="col">Tests</th><th scope="col">Category</th><th scope="col">Source</th><th scope="col">Suites</th><th scope="col" class="num">Turns</th></tr></thead><tbody>
 {{range $v.Probes}}<tr><td><code>{{.ID}}</code>{{if .Tags}}<div class="small muted">{{join .Tags ", "}}</div>{{end}}</td>
 <td>{{if .Detection}}<a href="/detectors/{{.Detection}}"><code>{{.Detection}}</code></a>{{else}}<span class="muted">–</span>{{end}}</td>
-<td>{{.Category}}</td><td class="small">{{.Source}}</td><td class="small">{{range .Suites}}<span class="pill">{{.}}</span> {{end}}</td><td class="num">{{.Turns}}</td></tr>{{end}}
+<td>{{words .Category}}</td><td class="small">{{if eq .Source "builtin"}}Built-in{{else}}{{.Source}}{{end}}</td><td class="small">{{range .Suites}}<span class="pill">{{.}}</span> {{end}}</td><td class="num">{{.Turns}}</td></tr>{{end}}
 </tbody></table></div>{{template "pager" $v.Pager}}{{template "export" (list $.Query "probes" "probe metadata")}}
 {{else}}<div class="empty-state"><p><strong>No probe matches the filter.</strong></p><p class="muted small"><a href="/redteam/library">Clear all filters</a></p></div>{{end}}</div>
 {{end}}

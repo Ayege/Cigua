@@ -5,6 +5,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (console in plain words, re-recorded images, 2026-12-22)
+
+- **Console text** reads for a security engineer new to Cigua. No page behaviour, action, authorization, escaping or CSP changed.
+  - Every page lead is the question the page answers, most urgent first; ADR numbers, posture ids and resource kinds left the page text.
+  - One word for each thing on every page: **Rule-based** (still `deterministic` in links, downloads, the API and `cigua coverage`), **mute** (a suppression on the command line), **Activity** (the decision log), agent policy, route, admission policy. Link texts match the nav (Coverage, Access control). `docs/console.md` has the list.
+  - Kinds, categories, statuses and filter options read as words (`mcp_server` → MCP server, `prompt_injection` → Prompt injection, `gap` → Gap); detection and framework values in the filter menu are shown in upper case, with the detection's title.
+  - Every count names its unit: filter bars of Routes, Plugins, Agents, Red teaming, Access control and Supply chain; "1 entry", "1 checkpoint", "2 of 8 without a digest", "1 of 2" detections meeting target; no "(s)".
+  - Supply chain: **Malicious packages** and **Revoked skills** read **Not measured** when threat intel or the trust store is not connected, instead of a green 0.
+  - The detection page drops literal backticks and "best:", says "run by" or "enforced by", and shows no trailing `@` for a detector of unknown version. Benchmarks shows "–" when a scorecard has no latency.
+  - The risk messages of `app.ReviewAgentPolicy` and `app.ReviewProfile` (the console and `cigua coverage`) no longer cite ADR numbers.
+- **README images re-recorded** from the current binaries: `scan.png`, `guard.gif`/`guard.png`, `agents.gif`/`agents.png`, `redteam.png`, `posture.png`.
+  - The tapes wait for the output they show. `scan.tape` scans a copy of the sample repository outside git, so findings carry no `[path …]` suffix. `redteam.tape` runs one probe at a time: with four in parallel the CPU detector passed the 3 s timeout of the demo's fail-open chat route and three probes showed as breaches.
+  - `SCREENSHOTS=1 hack/docs/guides/07-console.sh` now also renders the console images of the README and `docs/console.md` (`docs/assets/console-*.png`, dark, and a light overview) from the guide's sample data, with findings and alerts from a store-mode worker that scans the sample repository. It takes the docs-test lock. The Threat intel image needs a synced cache (`CIGUA_INTEL_DIR`) and is skipped without one.
+
 ### Added (README: charts of what the fixes changed, 2026-12-22)
 
 - **Charts.**
