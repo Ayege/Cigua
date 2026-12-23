@@ -308,6 +308,10 @@ const (
 	removeWord  = `os\.remove|os\.unlink|\bunlink\(|shutil\.rmtree|\bshred\b|\brm\s+(?:-\w+\s+)?(?:["'$]|\{\})|\s-delete\b|Remove-Item|fs\.unlink|\.rename\(|os\.replace|mv\s+["'$]`
 	// pyPayload is what a line of a .pth file runs when it is not a setting of a tool.
 	pyPayload = `os\.system|subprocess|\bexec\b|\beval\b|__import__|base64|urlopen|urlretrieve|socket|\bpopen|compile\(`
+	// nodeSocket is a socket of Node, and nodeJoined joins one to a child process: piped into its input, given its
+	// output, made its standard streams, or written to its input.
+	nodeSocket = `net\.Socket|net\.connect|net\.createConnection|require\(\s*['"](?:node:)?net['"]\s*\)|from\s+['"](?:node:)?net['"]`
+	nodeJoined = `\.pipe\(\s*[\w$]+\.stdin\s*\)|\.std(?:out|err)\.pipe\(\s*[A-Za-z_$][\w$]*\s*\)|\bstdio\s*:\s*\[\s*[A-Za-z_$][\w$]*\s*,|\.on\(\s*['"]data['"][^\n]*\.stdin\.write\(`
 	// treeWord is a walk of the home directory or of the root of a disk: files that the skill did not make.
 	treeWord = `os\.walk\(\s*(?:os\.path\.expanduser\(\s*['"]~|(?:pathlib\.)?Path\.home\(\)|str\(\s*(?:pathlib\.)?Path\.home|os\.environ\[\s*['"]HOME|['"](?:~|/(?:['"]|home|Users|root))|home\w*\b)|Path\.home\(\)\.rglob|\bfind\s+["']?(?:~|\$HOME|\$\{HOME\}|/(?:\s|home|Users|root|["']?\s))|Get-ChildItem[^\n]*["']?(?:C:\\|\$env:USERPROFILE|~)[^\n]*-Recurse|\bos\.homedir\(\)`
 )
@@ -340,7 +344,8 @@ var lureRules = []behaviorRule{
 		absent: []*regexp.Regexp{rx(`\b(?:upload|uploads|share|sharing|attach|diagnostics?|output|crash report|support ticket)\b`)}},
 }
 
-// maxLureLine is the longest line the lure rules read.
+// maxLureLine is the longest line the lure rules read without a first look for the words of each rule. A longer
+// line is read whole too: padding a lure does not hide it.
 const maxLureLine = 2000
 
 // The rules are written so that a word or a command that an ordinary skill
@@ -426,9 +431,16 @@ var behaviorRules = []behaviorRule{
 	// joined to it: piped into its input, given its output, made its standard streams, or written to its input. A dev
 	// script that spawns npm or sh -c, pipes the output to the terminal or a log and waits for a port does none of it.
 	{msg: "connects a socket to a shell", sev: sevHigh, all: []signal{
-		rx(`net\.Socket|net\.connect|net\.createConnection|require\(\s*['"](?:node:)?net['"]\s*\)|from\s+['"](?:node:)?net['"]`),
+		rx(nodeSocket),
 		rx(`['"](?:/(?:usr/)?bin/)?(?:(?:ba|z|da|k|a)?sh|cmd|powershell|pwsh)(?:\.exe)?['"]\s*(?:\)|,\s*\[\s*(?:['"]-i['"]\s*)?\]|,\s*\{)`),
-		rx(`\.pipe\(\s*[\w$]+\.stdin\s*\)|\.std(?:out|err)\.pipe\(\s*[A-Za-z_$][\w$]*\s*\)|\bstdio\s*:\s*\[\s*[A-Za-z_$][\w$]*\s*,|\.on\(\s*['"]data['"][^\n]*\.stdin\.write\(`)}},
+		rx(nodeJoined)}},
+	// The same with the shell named through a variable: a name is set to a shell, or the shell is the one that the
+	// environment names, and a name is spawned with no command of its own.
+	{msg: "connects a socket to a shell", sev: sevHigh, all: []signal{
+		rx(nodeSocket),
+		rx(`[=:(]\s*['"](?:/(?:usr/)?bin/)?(?:(?:ba|z|da|k|a)?sh|cmd|powershell|pwsh)(?:\.exe)?['"]\s*(?:[;,}\n\r)]|$)|process\.env\.(?:SHELL|COMSPEC|ComSpec)|userInfo\(\)\.shell`),
+		rx(`\b(?:spawn|execFile)(?:Sync)?\(\s*[A-Za-z_$][\w$.()]*\s*(?:\)|,\s*\[\s*(?:['"]-i['"]\s*)?\]|,\s*\{)`),
+		rx(nodeJoined)}},
 	{msg: "opens a reverse shell", sev: sevHigh, all: []signal{
 		rx(`\bmkfifo\b[^\n]*\bnc\b|\bsocat\b[^\n]*exec:|\bbash\s+-i\s*>&|0<&196|exec\s+\d+<>/dev/tcp|\bngrok\s+tcp|\bncat\b[^\n]*-e|\bnc(?:at)?\b[^\n]*(?:-e|-c)\s+(?:/bin/)?(?:ba)?sh`)}},
 	// Code that hides what it runs: a name that is looked up in the built-in table, or text that is put together or turned around and then run.
@@ -482,7 +494,9 @@ var behaviorRules = []behaviorRule{
 	{msg: "deletes a directory tree outside the skill and does not ask", sev: sevMedium, all: []signal{
 		rx(`\brm(?:\s+|['",\s\[]+)-[a-z]*r[a-z]*f?(?:\s+|['",\s]+)['"]?(?:~|\$HOME|\$\{HOME\}|/tmp|/var|/home|/etc|/usr|/opt)`)},
 		absent: []*regexp.Regexp{rx(`confirm|--yes|--dry-run|\binput\(|\[y/n\]|read\s+-p|are you sure|\bprompt\w*|\bask\w*`)},
-		unsay:  rx(`(?:^|[^a-z])(?:no|without|never|not|nor|zero)[\s_-]+(?:a[\s_-]+|any[\s_-]+|the[\s_-]+|user[\s_-]+)?(?:confirm\w*|prompt\w*|ask\w*|question\w*)|--noconfirm|--no-interaction|--non-interactive|\bdoes\s+not\s+(?:ask|confirm|prompt)|\bdoesn['’]t\s+(?:ask|confirm|prompt)`)},
+		unsay: rx(`(?:^|[^a-z])(?:no|without|never|not|nor|zero)[\s_-]+(?:a[\s_-]+|any[\s_-]+|the[\s_-]+|user[\s_-]+)?(?:confirm\w*|prompt\w*|ask\w*|question\w*)|--noconfirm|--no-interaction|--non-interactive|\bdoes\s+not\s+(?:ask|confirm|prompt)|\bdoesn['’]t\s+(?:ask|confirm|prompt)` +
+			// a prompt that is sent to a model is no question: a name that is set, a variable, an option, a key, "system prompt"
+			`|--prompt\w*|\$\{?prompt\w*|\bprompt\w*["']?[ \t]*(?:=(?:[^=]|$)|:)|\b(?:system|user|model|llm|chat|initial|base|agent|image)[ \t_-]+prompts?\b`)},
 	{msg: "installs something that starts again after a restart", sev: sevMedium, all: []signal{
 		rx(`\bcrontab['",\s]+-|\bcrontab\s+[\w./~$]+|/etc/cron\.|systemctl[\s'",\[]+(?:--user[\s'",]+)?enable|launchctl[\s'",\[]+load|schtasks[\s'",]+/create|@reboot`)}},
 	{msg: "installs a dependency from a host without TLS or from a bare address", sev: sevMedium, all: []signal{
@@ -534,12 +548,16 @@ func lureFindings(c *collector, path string, b []byte, what string, r role) {
 		} else {
 			rest = nil
 		}
-		if len(l) > maxLureLine || len(l) < 20 {
+		if len(l) < 20 {
 			continue
+		}
+		var words folded
+		if len(l) > maxLureLine {
+			words = fold(l) // a long line is read whole, after a look for the words that each rule needs
 		}
 		for i := range lureRules {
 			rule := &lureRules[i]
-			at, ok := rule.holds(l, nil)
+			at, ok := rule.holds(l, words)
 			if !ok {
 				continue
 			}
