@@ -22,10 +22,11 @@ compliance frameworks apply.
   labels, `app.kubernetes.io/managed-by=cigua` and `cigua.dev/asset-kind`.
   Until B693 each inventory run erased every other label on the resource.
   Now it keeps them, and phase 1 needs that.
-- **Discovery labels.** Discovery reads three `cigua.dev/` labels and a few
-  annotations on workloads to classify them and to fill properties
-  (`adapters/outbound/inventory/k8s.go`). One is `cigua.dev/auth`, which the
-  workload's owner sets and which CG-POS-001 reads.
+- **Discovery labels.** Discovery reads three `cigua.dev/` labels
+  (`cigua.dev/asset-kind`, `cigua.dev/agent` and `cigua.dev/mcp-server`) and
+  a few annotations on workloads to classify them and to fill properties
+  (`adapters/outbound/inventory/k8s.go`). One annotation is `cigua.dev/auth`,
+  which the workload's owner sets and which CG-POS-001 reads.
 - **The register.** `spec.register` on an AIAsset is the reviewed governance
   record: owner, purpose, risk tier, data categories, approval and controls.
   It is flattened into properties for posture (CG-POS-017,
@@ -160,7 +161,11 @@ exception is a protected label used under the rules of section 5.
      `data-<category>=true` per data category.
    - **Ignored when set by someone else.** Cigua ignores a value under these
      prefixes that it did not compute, wherever it comes from, and reports
-     it. From phase 2 the operator also removes such values from the
+     it. One exemption: the workload input labels that discovery reads to
+     classify a workload (`cigua.dev/asset-kind`, `cigua.dev/agent` and
+     `cigua.dev/mcp-server`, `k8s.go` `classify`) are set by the workload's
+     owner and are taken as input, not ignored. Cigua writes its own
+     computed `cigua.dev/` labels on the AIAsset, not on the workload. From phase 2 the operator also removes such values from the
      AIAssets it writes. Every other label on an AIAsset stays (B693).
 4. **Where labels come from.**
    - **Discovery** (`discovery`):
@@ -479,8 +484,8 @@ exception is a protected label used under the rules of section 5.
 - **Scope:** which assets a group, binding or rule covers.
 - **Search:** interactive questions in the CLI and the console.
 - **Conditions:** what is true of an asset, or of a path between assets.
-- **Correlation** (the design that follows this ADR, in progress on
-  `backlog/correlation`) needs two more things from the same languages:
+- **Correlation** (the design that follows this ADR:
+  [ADR-0081](0081-correlation.md), Accepted, not built) needs two more things from the same languages:
   - **graph reachability**, for attack paths such as "internet-facing route
     → agent → MCP server that holds secrets";
   - **time windows over events.**
@@ -561,9 +566,9 @@ exception is a protected label used under the rules of section 5.
        result. `graph.reachable` is used only after that pin.
      - `graph.reachable_paths` is not used. Attack paths come from a
        bounded path search in `core/app`, with a depth limit and the k
-       shortest paths. The bounds belong to the correlation design, in
-       progress on `backlog/correlation`, which reached the same
-       conclusion.
+       shortest paths. The bounds belong to the correlation design,
+       [ADR-0081](0081-correlation.md) (Accepted, not built), which reached
+       the same conclusion.
 4. **Not adopted, and why.**
    - **CEL** is the strongest of these for small typed predicates with a
      static cost bound. Adopting it would give Cigua two condition
@@ -580,7 +585,9 @@ exception is a protected label used under the rules of section 5.
    - **A label index.** Each inventory snapshot builds postings from
      key=value to asset ids, as the findings store does (ADR-0028). Selector
      requirements and `label.` terms are answered from the postings.
-     Membership of groups and bindings is computed once per snapshot.
+     Membership of groups and bindings is computed once per snapshot (but
+     see decision 21: under section 5 membership may depend on the
+     consumer's direction).
    - **Bounded.** A selector has at most 16 requirements of at most 64 values
      each (`MaxFilterValues`). There are at most 256 groups and 256
      bindings. Rego runs under an input cap and a deadline of its own (posture has
@@ -617,7 +624,11 @@ The correlation design owns:
 
 It uses this ADR's selectors to scope correlation rules, Rego for their
 conditions over the graph and the windowed events, and the ADR-0028 grammar
-to select events. It defines no other language.
+to select events. It defines no other language. One thing sits beside the
+grammar: ADR-0081 decision 4 writes a rule's window and grouping in the Sigma
+correlation-rule schema, and the rule's events are still selected with the
+ADR-0028 grammar, so the schema is a file format for a rule and not a second
+query language.
 
 ### 9. Phases
 
@@ -739,12 +750,30 @@ Each has a recommended default.
 17. **Assets in several bindings:** assessed under each, with no merging.
     *Default: yes.*
 18. **The languages:** selectors for scope, the ADR-0028 grammar for search
-    and time windows, and Rego for conditions and graph reachability. CEL,
-    SQL and graph query languages are not adopted. *Default: yes.*
+    and time windows, and Rego for conditions. Graph reachability is
+    computed in Go until the OPA pin holds the fix for OPA issue #9702
+    (section 8, ADR-0081 §3.2); `graph.reachable` comes after that pin, and
+    `graph.reachable_paths` is never used. CEL, SQL and graph query
+    languages are not adopted. *Default: yes.*
 19. **Tests of groups and bindings:** `*_test.yaml` fixtures run by `cigua
     policy test`. *Default: yes.*
 20. **The names of the kinds:** `AssetLabels`, `AssetGroup` and
     `ComplianceScope`. *Default: these.*
+21. **Open question: is group membership one set or one per direction?**
+    Section 2 computes membership once per snapshot and stamps it as `group:`
+    on findings. Section 5 counts an unprotected or missing key as met in a
+    tightening consumer and as not met in a loosening one, so the same
+    selector can match an asset in one consumer and not in the other. Two
+    readings exist:
+    - **One set per snapshot, computed with one rule.** Membership is
+      stored once and the `group:` stamp is exact. Then section 5's
+      direction rule must be applied by each consumer on top of the stored
+      set, or the group is defined by protected keys only.
+    - **A set per direction.** Membership is computed for tightening and for
+      loosening consumers, and a finding's `group:` stamp names which one it
+      came from. This costs two sets per snapshot and a larger stamp.
+
+    *No default; the maintainer decides before phase 2.*
 
 ## Consequences
 
@@ -778,8 +807,11 @@ Each has a recommended default.
 - **CEL for conditions.** Section 8: a second condition language. Kept as the
   candidate for an inline predicate.
 - **A graph database and openCypher or GQL for attack paths.** No mature Go
-  engine, and a new service. Rejected. Rego's graph built-ins cover bounded
-  reachability, and the correlation design owns path search.
+  engine, and a new service. Rejected. Reachability is computed in Go over a
+  bounded graph until the OPA pin holds the fix for OPA issue #9702, and the
+  correlation design (ADR-0081) owns path search; Rego's `graph.reachable`
+  comes only after that pin and `graph.reachable_paths` is never used
+  (section 8).
 - **Exact Kubernetes matching for every consumer.** Then a missing or forged
   label would take an asset out of a stricter rule. Rejected for the rule in
   section 5.

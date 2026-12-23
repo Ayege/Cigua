@@ -13,9 +13,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   - **Security.** Labels select and never grant. In a tightening consumer a missing or unprotected key counts as met, and in a loosening one as not met, so only protected labels (Namespace labels, documents in the policy namespaces, AIAsset labels behind an admission policy, files read as of the base commit in CI) can take an asset out of a stricter rule.
   - **Compliance.** Custom frameworks are OSCAL catalogs and profiles in the signed policy bundle, bound to groups by `ComplianceScope`. An asset in no binding, or a binding with no assets, is reported, never passed.
   - **Query languages.** Kubernetes selectors for scope, the ADR-0028 grammar for search and time windows, and Rego for conditions over reachability computed in Go: OPA v1.23.3's `graph.reachable` does exponential work on graphs with shared nodes (OPA #9702, fixed after that release), and `graph.reachable_paths` has no bound. The ADR also notes that posture runs Rego with no input cap or deadline of its own, and phase 3 adds both. CEL, SQL and graph query languages are weighed and not adopted.
-  - **Plan.** Six phases and twenty decisions, each with a recommended default. It names what the correlation design takes over.
+  - **Plan.** Six phases and twenty-one decisions, each with a recommended default (the twenty-first, whether group membership is one set or one per direction, is an open question with no default). It names what the correlation design takes over.
 - `docs/threat-model.md`: proposed rows T300 to T305: a forged or missing label that escapes a stricter scope, a suppression scoped by a label anyone can set, reserved prefixes and lowered classifications, labels leaking through exports, a tailored framework or an empty scope that hides controls or assets, and the cost of selectors, rules and queries.
 - `docs/roadmap.md` and `docs/feature-map.md` (M6 and M7 rows): the planned work, pointing at ADR-0080.
+
+### Changed (ADR-0080 and ADR-0081 agree with each other, wording only, 2026-12-23)
+
+- ADR-0080 stays Proposed and decides nothing new. Its decision 18 and its Alternatives no longer say that Rego's graph built-ins cover reachability: they agree with section 8 and ADR-0081 §3.2 (reachability in Go until the OPA pin holds the fix for OPA issue #9702, then `graph.reachable`, never `graph.reachable_paths`).
+- ADR-0081 scores and maps `impact_id` by a label ADR-0080 defines (`class.cigua.dev/risk-hint=high`), not the undefined `restricted`, and its summary of ADR-0080 says Rego decides conditions, not reachability. Each ADR links the other (ADR-0080 as Proposed, ADR-0081 as Accepted, not built) in place of the branch names.
+- ADR-0080 names the Sigma correlation-rule schema of ADR-0081 decision 4 beside the ADR-0028 grammar, lists `cigua.dev/auth` as an annotation, states that the workload input labels `cigua.dev/asset-kind`, `cigua.dev/agent` and `cigua.dev/mcp-server` are not ignored under the reserved prefix, and adds decision 21 as an open question: group membership computed once per snapshot, or once per direction (section 5).
+- `docs/threat-model.md`: T305 and T311 point at each other (both cover OPA issue #9702).
 
 ### Fixed (inventory: labels on AIAssets are kept; B693)
 
