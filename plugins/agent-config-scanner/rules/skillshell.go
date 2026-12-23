@@ -104,16 +104,18 @@ const madeMark taint = 10
 
 // The names of commands that more than one rule looks for.
 const (
-	wordEval    = "eval"
-	wordExec    = "exec"
-	wordCommand = "command"
-	wordWget    = "wget"
-	wordCurl    = "curl"
-	wordSudo    = "sudo"
-	wordPwsh    = "pwsh"
-	wordPowerSh = "powershell"
-	wordXargs   = "xargs"
-	wordBash    = "bash"
+	wordEval     = "eval"
+	wordExec     = "exec"
+	wordCommand  = "command"
+	wordWget     = "wget"
+	wordCurl     = "curl"
+	wordSudo     = "sudo"
+	wordPwsh     = "pwsh"
+	wordPowerSh  = "powershell"
+	wordXargs    = "xargs"
+	wordBash     = "bash"
+	wordChmod    = "chmod"
+	wordParallel = "parallel"
 )
 
 type shellSeg struct {
@@ -353,10 +355,16 @@ func (f *flow) shell(s flowStmt, lang flowLang) {
 		defer func() { f.eachOpen = 0; delete(f.vars, "_") }()
 	}
 	segs := shellSegments(text, lang)
+	if lang == langSh {
+		f.blockEnds(s, segs)
+	}
 	for i := 0; i < len(segs); {
 		j := i + 1
 		for j < len(segs) && segs[j].pipe {
 			j++
+		}
+		if t := f.fed[blockKey(s, i)]; lang == langSh && t > fromNothing && f.piped == fromNothing {
+			f.piped, f.pipedOpen = t, 0 // the block that starts here is given a download where it closes
 		}
 		f.pipeline(s, segs[i:j], lang)
 		i = j
@@ -493,6 +501,7 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 			f.eachOpen = 1 + braceBalance(eachRest)
 		}
 		kind := f.shellKind(seg.text)
+		var fed taint // what the block that the command is in is given, where the command passes it on
 		cmd, args := shellCommand(seg.text, lang)
 		f.noteNamed(cmd, args, lang)
 		if as := f.named[cmd]; as != "" {
@@ -504,8 +513,25 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 		if kind == fromNothing && !installerURL(seg.text) && (downloaders[cmd] || (lang != langPS && unresolved(cmd) && urlInText.MatchString(strings.Join(args, " ")))) {
 			kind = fromNetwork // a downloader by another name, or a program that the text does not name and that is given an address
 		}
+		if lang == langSh {
+			opener := k > 0 && upstream > fromNothing && f.piped == fromNothing && groupHead(whole)
+			if opener {
+				f.piped, f.pipedOpen = upstream, 0
+			}
+			if f.piped > fromNothing {
+				fed = f.group(s, whole, cmd, args, k == 0 || opener)
+				kind = max(kind, fed)
+			}
+			if t := max(upstream, kind); t > fromNothing {
+				for _, m := range procSubst.FindAllStringSubmatch(seg.text, -1) {
+					if c, a := shellCommand(m[1], lang); stdinScript(pipeProgram(c), a) || runsInput(c, a, lang) {
+						f.hit(s, t) // tee >(bash): the shell starts the program and gives it what is written to the name
+					}
+				}
+			}
+		}
 		if m := shellAssign.FindStringSubmatch(seg.text); m != nil {
-			f.taintVar(m[1], f.shellKind(m[2]))
+			f.taintVar(m[1], max(f.shellKind(m[2]), fed))
 			f.copyPath(m[1], m[2])
 		} else if m := psAssign.FindStringSubmatch(seg.text); m != nil && lang == langPS {
 			f.taintVar(m[1], f.shellKind(m[2]))
@@ -516,9 +542,14 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 		addresses, unknown = addresses+n, unknown || u
 		judged = judged || pipesToInterpreter(seg.text) || (k > 0 && pipesToInterpreter(segs[k-1].text+" | "+seg.text))
 		if inner, ok := subshell(seg.text); ok && f.inner < maxNested {
+			was, open := f.piped, f.pipedOpen
+			if lang == langSh && k > 0 && upstream > fromNothing {
+				f.piped, f.pipedOpen = upstream, groupWhole // curl U | (read x; sh): every command of the brackets has the pipe
+			}
 			f.inner++
 			f.shell(flowStmt{text: inner, line: s.line, indent: s.indent}, lang) // the commands of ( ... ) are read as a text of their own
 			f.inner--
+			f.piped, f.pipedOpen = was, open
 			upstream = max(upstream, kind)
 			f.eachEnds(whole, each)
 			continue
@@ -561,6 +592,121 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 		}
 		f.eachEnds(whole, each)
 	}
+}
+
+// The words that open, go on with and close a block of commands of a shell, a process that the shell starts for a
+// file name, and the count of open blocks that stands for a text that is one block as a whole.
+var (
+	groupOpen  = wordSet("if|while|until|for|case|select|{")
+	groupMid   = wordSet("then|do|else|elif|!")
+	groupClose = wordSet("fi|done|esac|}")
+	groupReads = regexp.MustCompile("^[A-Za-z_]\\w*=[\"']?(?:\\$\\(|\x60)([^)\x60]*)")
+	procSubst  = regexp.MustCompile(`>\(([^()]*)\)`)
+)
+
+const groupWhole = 1 << 20
+
+// maxBlocks is how many open blocks of a shell are followed.
+const maxBlocks = 64
+
+// blockKey names a command of a statement by its line and its place in it.
+func blockKey(s flowStmt, seg int) int { return s.line<<8 | min(seg, 255) }
+
+// blockEnds follows the blocks of commands that the commands of a statement open and close, and notes the block
+// that is given a download as its input where it closes: while read l; do eval "$l"; done < <(curl U). The block is
+// then read, in this round if it is on one line and in the next one otherwise, as one that the download is piped
+// into.
+func (f *flow) blockEnds(s flowStmt, segs []shellSeg) {
+	for idx, seg := range segs {
+		words := strings.Fields(seg.text)
+		i := 0
+		for ; i < len(words) && (groupOpen[words[i]] || groupMid[words[i]]); i++ {
+			if groupOpen[words[i]] && len(f.blocks) < maxBlocks {
+				f.blocks = append(f.blocks, blockKey(s, idx))
+			}
+		}
+		closes := i < len(words) && groupClose[strings.TrimRight(words[i], ";")]
+		if !closes && (len(words) < 2 || !groupClose[words[len(words)-1]]) {
+			continue
+		}
+		if len(f.blocks) == 0 {
+			continue
+		}
+		key := f.blocks[len(f.blocks)-1]
+		f.blocks = f.blocks[:len(f.blocks)-1]
+		at := strings.IndexByte(seg.text, '<')
+		if !closes || at < 0 {
+			continue
+		}
+		t := f.shellKind(seg.text[at:])
+		for _, w := range shellFields(seg.text[at:], langSh) {
+			t = max(t, f.pathTaint(strings.TrimLeft(w, "<")))
+		}
+		if t > f.fed[key] {
+			f.fed[key], f.changed = t, true
+		}
+	}
+}
+
+// groupHead reports whether a command starts a block of commands.
+func groupHead(text string) bool {
+	words := strings.Fields(text)
+	return len(words) > 0 && groupOpen[words[0]]
+}
+
+// group reads one command of a block that a download is piped into: curl U | while read l; do eval "$l"; done, or
+// | { read x; sh; }. The first command of each pipeline of the block has the input of the block: a shell there runs
+// the download, read puts it in its names, and a program that only reads passes it on to the pipe after it, which
+// is the taint that group returns. The block ends at the word that closes the last one that is open.
+func (f *flow) group(s flowStmt, whole, cmd string, args []string, reads bool) (passes taint) {
+	words := strings.Fields(whole)
+	i := 0
+	for ; i < len(words) && (groupOpen[words[i]] || groupMid[words[i]]); i++ {
+		f.pipedOpen += b2i(groupOpen[words[i]])
+	}
+	closes := i < len(words) && groupClose[strings.TrimRight(words[i], ";")]
+	switch {
+	case !reads || closes:
+	case cmd == "" && i < len(words):
+		// x=$(cat) in the block: a program that only reads gives the name what the block is given
+		if m := groupReads.FindStringSubmatch(strings.Join(words[i:], " ")); m != nil {
+			if c, _ := shellCommand(m[1], langSh); plainReaders[c] && c != "echo" && c != "printf" {
+				passes = f.piped
+			}
+		}
+	case cmd == "read" || cmd == "mapfile" || cmd == "readarray":
+		named, takes := false, "pdnNtui"
+		if cmd != "read" {
+			takes = "dnOsuCc"
+		}
+		for j := 0; j < len(args); j++ {
+			a := strings.Trim(args[j], "\"'")
+			if strings.HasPrefix(a, "-") {
+				j += b2i(len(a) > 1 && strings.ContainsRune(takes, rune(a[len(a)-1]))) // the option takes the next word
+				continue
+			}
+			if redirectWord.MatchString(a) {
+				break
+			}
+			f.taintVar(a, f.piped)
+			named = true
+		}
+		if !named {
+			f.taintVar("REPLY", f.piped)
+			f.taintVar("MAPFILE", f.piped)
+		}
+	case stdinScript(pipeProgram(cmd), args) || runsInput(cmd, args, langSh):
+		f.hit(s, f.piped)
+	case plainReaders[cmd] && cmd != "echo" && cmd != "printf":
+		passes = f.piped
+	}
+	if closes || (len(words) > 1 && groupClose[words[len(words)-1]]) {
+		f.pipedOpen--
+	}
+	if f.pipedOpen <= 0 {
+		f.piped, f.pipedOpen = fromNothing, 0
+	}
+	return passes
 }
 
 // copiers are the commands that give a program another name.
@@ -670,6 +816,8 @@ func (f *flow) eachEnds(whole string, header bool) {
 
 var (
 	shellFuncDef = regexp.MustCompile(`^(?:function\s+([A-Za-z_][\w.:-]*)\s*(?:\(\s*\))?|([A-Za-z_][\w.:-]*)\s*\(\s*\))\s*\{(.*)\}\s*;?\s*$`)
+	// shellFuncLead is a function that is defined at the start of a line that goes on after it
+	shellFuncLead = regexp.MustCompile(`^(?:function\s+([A-Za-z_][\w.:-]*)\s*(?:\(\s*\))?|([A-Za-z_][\w.:-]*)\s*\(\s*\))\s*\{([^{}]*)\}`)
 	// shellParam is what a function of a shell is given: $1, ${1}, $@, $*.
 	shellParam = regexp.MustCompile(`\$(?:\{[0-9]+[^}]*\}|\{[@*][^}]*\}|[0-9@*])`)
 )
@@ -681,10 +829,17 @@ func (f *flow) function(s flowStmt) {
 		f.psFunction(s)
 	}
 	m := shellFuncDef.FindStringSubmatch(s.text)
-	if m == nil || f.depth >= maxNested {
+	if m == nil {
+		if lead := shellFuncLead.FindStringSubmatch(s.text); lead != nil {
+			f.noteShellFn(lead[1]+lead[2], lead[3], s.line) // f() { bash; }; curl U | f on one line
+		}
+		return
+	}
+	if f.depth >= maxNested {
 		return
 	}
 	name := m[1] + m[2]
+	f.noteShellFn(name, m[3], s.line)
 	if f.sinkFn[name] || !shellParam.MatchString(m[3]) {
 		return
 	}
@@ -696,6 +851,33 @@ func (f *flow) function(s flowStmt) {
 		if h.from == fromParam {
 			f.sinkFn[name], f.changed = true, true
 			return
+		}
+	}
+}
+
+// noteShellFn notes a function whose body starts a shell that reads the input of the function, so that a pipe into
+// the function is a pipe into that shell: f() { bash; }; curl U | f. The first command of each of its lines is read,
+// which is the one that has the input of the function; a shell that is given a script or its own input is none.
+func (f *flow) noteShellFn(name, body string, line int) {
+	if f.named[name] != "" {
+		return
+	}
+	for _, st := range flowStatements([]byte(body), langSh, line) {
+		for k, seg := range shellSegments(st.text, langSh) {
+			if seg.pipe && k > 0 {
+				continue // it reads the command before it
+			}
+			cmd, args := shellCommand(seg.text, langSh)
+			if as := f.named[cmd]; as != "" {
+				cmd = as
+			}
+			if shellParam.MatchString(cmd) {
+				continue // "$@" runs what the function is given, which sinkFn follows
+			}
+			if p := pipeProgram(cmd); (pipeShellName.MatchString(p) && stdinScript(p, args)) || carriesShell(cmd, args, langSh) {
+				f.named[name], f.changed = "sh", true
+				return
+			}
 		}
 	}
 }
@@ -891,13 +1073,25 @@ func stdinScript(cmd string, args []string) bool {
 	if cmd == "$SHELL" || cmd == "${SHELL}" {
 		cmd = "sh"
 	}
-	if path.Base(cmd) == wordXargs { // xargs sh -c '...' runs what it reads
+	if base := path.Base(cmd); base == wordXargs || base == wordParallel { // xargs sh -c '...' runs what it reads
 		for _, a := range args {
 			if interpreter(strings.Trim(a, "\"'")) {
 				return true
 			}
 		}
-		return false
+		// parallel alone runs each line that it reads as a command, and so does xargs -I{} {}
+		rest, mark := args[min(len(args), wrapperEnd(args, 0, base)):], ""
+		for i, a := range args[:len(args)-len(rest)] {
+			if a = strings.Trim(a, "\"'"); a == "-I" && i+1 < len(args) {
+				mark = strings.Trim(args[i+1], "\"'")
+			} else if strings.HasPrefix(a, "-I") {
+				mark = a[2:]
+			}
+		}
+		if len(rest) == 0 {
+			return base == wordParallel
+		}
+		return mark != "" && strings.Trim(rest[0], "\"'") == mark
 	}
 	if !interpreter(cmd) || cmd == wordEval {
 		return strings.EqualFold(cmd, "iex") || strings.EqualFold(cmd, "invoke-expression")
@@ -1149,11 +1343,15 @@ func (f *flow) cmdStart(args []string) taint {
 // piped into it, and the rules of skilluse.go do not already judge it: the
 // pipeline names only known installers, or pipes into a shell what they judge.
 func (f *flow) readsStdin(cmd string, args []string, installer, judged bool) bool {
+	named := cmd
 	if f.lang != langPS && !f.tableRow {
 		cmd = pipeProgram(cmd) // PowerShell pipes into a command, and $_.Name after a block is no program
 	}
-	if !stdinScript(cmd, args) || installer {
+	if installer {
 		return false
+	}
+	if !stdinScript(cmd, args) {
+		return f.lang != langPS && !f.tableRow && runsInput(named, args, f.lang)
 	}
 	if pipeShell(cmd) {
 		return !judged
@@ -1169,6 +1367,100 @@ func pipeProgram(cmd string) string {
 		return "sh"
 	}
 	return cmd
+}
+
+// plainReaders are programs that read their input as data and start nothing that an argument names, so that a
+// shell among their arguments is a word: grep bash, tee sh, apt-get install zsh.
+var plainReaders = wordSet(`grep|egrep|fgrep|zgrep|rg|ag|ack|awk|gawk|mawk|sed|gsed|tee|cat|tac|head|tail|sort|uniq|wc|cut|tr|jq|yq|gojq|less|more|bat|echo|printf|tar|gtar|` +
+	`bsdtar|gzip|gunzip|zcat|xz|unxz|bzip2|bunzip2|zstd|unzip|funzip|cpio|base64|base32|openssl|gpg|gpg2|sha256sum|sha1sum|sha512sum|shasum|md5sum|md5|` +
+	`cksum|dd|diff|cmp|comm|column|fold|fmt|nl|od|xxd|hexdump|strings|file|pbcopy|xclip|xsel|clip|wl-copy|pv|sponge|logger|mail|mailx|lpr|test|read|paste|` +
+	`join|split|rev|expand|iconv|dos2unix|install|cp|mv|rm|ln|mkdir|touch|chmod|chown|ls|which|type|hash|man|whereis|tldr|ps|pgrep|pkill|kill|killall|chsh|` +
+	`usermod|useradd|apt|apt-get|apt-key|dpkg|yum|dnf|zypper|pacman|apk|brew|snap|port|pip|pip3|npm|pnpm|yarn|gem`)
+
+// carriesShell reports whether a program that is no shell is given a shell to start, which then reads the input of
+// the program: script -q /dev/null sh, docker exec -i box bash, ssh host 'bash -s', $SUDO sh. The table of wrappers
+// cannot hold every program that starts another one, so a program that is not known to only read its input
+// (plainReaders) is taken to start the shell that its arguments name, where that shell would read its input.
+func carriesShell(cmd string, args []string, lang flowLang) bool {
+	if cmd == "" || plainReaders[strings.ToLower(cmd)] || interpreter(cmd) || path.Base(cmd) == wordXargs || path.Base(cmd) == wordParallel {
+		return false
+	}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if m := redirectWord.FindStringSubmatch(strings.Trim(a, "\"'")); m != nil {
+			if m[2] == "" {
+				i++ // the file of a redirect is no program
+			}
+			continue
+		}
+		words := shellFields(unquote(a), lang) // 'bash -s' is one word that holds a command
+		if len(words) == 0 || strings.HasPrefix(words[0], "-") || strings.Contains(words[0], "=") {
+			continue
+		}
+		name, sure := commandName(words[0], lang)
+		if !sure || !pipeShellName.MatchString(name) {
+			continue
+		}
+		rest := args[i+1:]
+		if len(words) > 1 {
+			rest = words[1:]
+		}
+		for len(rest) > 0 && execEnd[strings.Trim(rest[len(rest)-1], "\"'")] {
+			rest = rest[:len(rest)-1] // find . -exec sh \; ends the command that it starts with a word of its own
+		}
+		if stdinScript(name, rest) {
+			return true
+		}
+	}
+	return false
+}
+
+var execEnd = map[string]bool{";": true, `\;`: true, "+": true}
+
+// runsInput reports whether a program that is no shell runs what it reads on its input: because it is given a shell
+// to start (carriesShell), or because the program that awk or sed is given says so (runsLines).
+func runsInput(cmd string, args []string, lang flowLang) bool {
+	return carriesShell(cmd, args, lang) || runsLines(cmd, args)
+}
+
+var (
+	// awkPipe is print | "sh" of awk, and awkGetline is $0 | getline, which runs the line as a command
+	awkPipe    = regexp.MustCompile(`\|\s*&?\s*"\s*(?:[^\s"]*/)?(?:ba|z|da|k|a)?sh\b`)
+	awkGetline = regexp.MustCompile(`\$\w+\s*\|\s*getline`)
+	awkSystem  = regexp.MustCompile(`\bsystem\s*\(`)
+	awkFixed   = regexp.MustCompile(`^\s*"[^"]*"\s*\)`)
+	// sedRun is the command e of GNU sed, which runs a command or the line itself; sedFlags are the flags of s///
+	sedRun   = regexp.MustCompile(`^(?:[0-9,$]+|/[^/]*/)?\s*e(?:\s.*)?$`)
+	sedFlags = regexp.MustCompile(`^[gpIiMm0-9]*e[gpIiMmw0-9]*$`)
+)
+
+// runsLines reports whether the program that awk or sed is given runs what is read: system($0) and print | "sh" of
+// awk (system("date") with nothing of the line in it is none), the command e and the flag e of s///e of GNU sed.
+func runsLines(cmd string, args []string) bool {
+	switch strings.ToLower(cmd) {
+	case "awk", "gawk", "mawk", "nawk":
+		for _, a := range args {
+			if awkPipe.MatchString(a) || awkGetline.MatchString(a) {
+				return true
+			}
+			for _, m := range awkSystem.FindAllStringIndex(a, -1) {
+				if !awkFixed.MatchString(a[m[1]:]) {
+					return true
+				}
+			}
+		}
+	case "sed", "gsed":
+		for _, a := range args {
+			a = unquote(a)
+			if sedRun.MatchString(a) {
+				return true
+			}
+			if len(a) > 3 && a[0] == 's' && !strings.ContainsRune(" \t\\", rune(a[1])) && strings.Count(a, a[1:2]) >= 3 && sedFlags.MatchString(a[strings.LastIndex(a, a[1:2])+1:]) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // pipeShellName is a shell by its name, as commandName returns it.
@@ -1215,7 +1507,7 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 	switch {
 	case runnerCmds[strings.TrimSuffix(lower, ".exe")]:
 		return f.runner(strings.TrimSuffix(lower, ".exe"), args)
-	case cmd == "chmod":
+	case cmd == wordChmod:
 		if !modeWord.MatchString(rest) {
 			return fromNothing
 		}

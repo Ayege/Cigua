@@ -979,6 +979,7 @@ var wrapperFlags = map[string]map[string]bool{
 	"proxychains":  {"-f": true},
 	"proxychains4": {"-f": true},
 	"ionice":       {"-c": true, "-n": true, "-p": true, "--class": true, "--classdata": true},
+	"parallel":     {"-j": true, "--jobs": true, "-S": true, "--sshlogin": true, "-a": true, "--arg-file": true, "--colsep": true, "-N": true, "-n": true, "-L": true, "--delay": true, "--timeout": true, "--joblog": true, "--results": true, "-I": true},
 	wordXargs:      {"-n": true, "-I": true, "-P": true, "-L": true, "-s": true, "-d": true, "-E": true, "-a": true},
 	"env":          {"-u": true, "-C": true, "-S": true, "-P": true, "--unset": true, "--chdir": true},
 	wordSudo: {"-u": true, "-g": true, "-h": true, "-p": true, "-C": true, "-D": true, "-R": true, "-T": true, "-U": true, "-a": true, "-r": true, "-t": true,
@@ -1361,7 +1362,7 @@ func (f *flow) makesExecutable(s flowStmt, expr, masked string) {
 	}
 	for _, loc := range flowNames.FindAllStringIndex(masked, -1) {
 		tok := strings.Join(strings.Fields(masked[loc[0]:loc[1]]), "")
-		if w := lastWord(tok); w != "chmod" && w != "chmodSync" {
+		if w := lastWord(tok); w != wordChmod && w != "chmodSync" {
 			continue
 		}
 		args := callArgs(expr, masked, loc[1])

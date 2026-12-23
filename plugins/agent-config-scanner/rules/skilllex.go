@@ -462,7 +462,7 @@ func (l *lexer) jsCode(i int) int {
 // plainBytes reports whether a text reads the same as code and as a comment:
 // it holds no quote, no slash and no bracket.
 func plainBytes(b []byte) bool {
-	return bytes.IndexAny(b, "'\"`/()[]{}<>#@") < 0
+	return !bytes.ContainsAny(b, "'\"`/()[]{}<>#@")
 }
 
 // jsCloseBrace reads a "}": the end of a block, of the code in a template or of

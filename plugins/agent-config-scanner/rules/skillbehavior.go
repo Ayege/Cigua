@@ -140,7 +140,7 @@ func eachPipeRun(text []byte, fn func(pipeInto) bool) {
 			pairedEnd(text, from, pipeWordsEnd(text, from, pipeLineEnd, true)),
 		} {
 			cmd, args, word := commandAt(string(text[from:end]), langSh)
-			if cmd == "" || !stdinScript(pipeProgram(cmd), args) {
+			if cmd == "" || (!stdinScript(pipeProgram(cmd), args) && !runsInput(cmd, args, langSh)) {
 				continue
 			}
 			// a word that cannot be read is a shell only with the quotes read as the shell reads them, where "$PY" tool.py
@@ -196,8 +196,12 @@ func (s pipedSource) find(text []byte) [][]int {
 		from := stageStart(text, t.pipe)
 		stage := string(text[from:t.pipe])
 		if !s.in.MatchString(plainShell(stage, langSh)) {
-			cmd, args := shellCommand(stage, langSh)
-			if !s.unnamed || !unresolved(cmd) || !urlInText.MatchString(strings.Join(args, " ")) {
+			segs := shellSegments(stage, langSh) // the command that writes into the pipe is the last of the stage: cd /usr/bin && c?rl U
+			if !s.unnamed || len(segs) == 0 {
+				return true
+			}
+			cmd, args := shellCommand(segs[len(segs)-1].text, langSh)
+			if !unresolved(cmd) || !urlInText.MatchString(strings.Join(args, " ")) {
 				return true
 			}
 		}
@@ -258,7 +262,7 @@ func pipeWordsEnd(text []byte, from int, stop string, escapes bool) int {
 		case c == '\\' && escapes && i+1 < len(text) && strings.IndexByte("nrt", text[i+1]) >= 0:
 			return i
 		case c == '(' && i > from && text[i-1] == '$': // $(which bash) is one word
-			if k := bytes.IndexByte(text[i:min(len(text), i+maxLocated)], ')'); k > 0 && bytes.IndexAny(text[i+1:i+k], "(\n|") < 0 {
+			if k := bytes.IndexByte(text[i:min(len(text), i+maxLocated)], ')'); k > 0 && !bytes.ContainsAny(text[i+1:i+k], "(\n|") {
 				i += k
 			}
 		case c == '<' && (i+1 >= len(text) || text[i+1] != '/'):

@@ -29,7 +29,7 @@ var (
 // written; a disk that does not tell the case of a name apart (macOS,
 // Windows) starts SUDO as sudo, so these and the wrappers are read in lower case.
 var foldedCommands = func() map[string]bool {
-	m := map[string]bool{"chmod": true, "tee": true, "cat": true, "base64": true, "source": true}
+	m := map[string]bool{wordChmod: true, "tee": true, "cat": true, "base64": true, "source": true}
 	for _, c := range fetchCmds {
 		m[c.name] = true
 	}
@@ -88,9 +88,13 @@ func unresolved(cmd string) bool {
 	if strings.ContainsAny(cmd, "$\x60") || (len(cmd) > 2 && cmd[0] == '%' && cmd[len(cmd)-1] == '%') {
 		return true
 	}
-	// a glob names a program only with its directory: /bin/b?sh. Without one it is matched against the files of the
-	// working directory, and **bold** in a document is none
-	return strings.Contains(cmd, "/") && !strings.Contains(cmd, "://") && (strings.ContainsAny(cmd, "*?") || globSet.MatchString(cmd))
+	if strings.Contains(cmd, "://") || (!strings.ContainsAny(cmd, "*?") && !globSet.MatchString(cmd)) {
+		return false
+	}
+	// a pattern names the file that matches it, and without a directory the shell then finds that name on PATH: c?rl is
+	// curl where a file named curl lies. What a document writes with the same signs is no pattern: **bold**, a
+	// bullet, [1], [text](address), a question
+	return strings.Contains(cmd, "/") || (patternWord.MatchString(cmd) && cmd[0] != '*' && cmd != "?" && !wholeSet.MatchString(cmd))
 }
 
 // oneWordSpan reports whether a word is one word in backquotes with no variable in it: a name in a document. In a
@@ -100,7 +104,11 @@ func oneWordSpan(w string) bool {
 }
 
 // globSet is the part of a glob that names a set of bytes: /bin/[b]ash. The words [ and [[ are commands.
-var globSet = regexp.MustCompile(`\[[^\[\]]+\]`)
+var (
+	globSet     = regexp.MustCompile(`\[[^\[\]]+\]`)
+	patternWord = regexp.MustCompile(`^[\w.+~*?\[\]!^-]+$`) // a pattern of file names and nothing else
+	wholeSet    = regexp.MustCompile(`^\[[^\[\]]*\]$`)
+)
 
 // windowsPath reports whether a word is a path of Windows, whose backslashes
 // are a part of it and no escape: C:\tools\pwsh.exe, \\host\share\x, .\setup.exe.
@@ -145,9 +153,10 @@ func plainWord(w string, lang flowLang) string {
 		c := w[i]
 		switch {
 		case depth > 0:
-			if c == '(' {
+			switch c {
+			case '(':
 				depth++
-			} else if c == ')' {
+			case ')':
 				depth--
 			}
 		case q == '\x60':

@@ -697,34 +697,38 @@ func splitStatement(s string, lang flowLang) []string {
 
 // flow is the state of the reading of one text.
 type flow struct {
-	lang     flowLang
-	alias    map[string]string    // a name an import or an assignment gives -> the name it stands for
-	vars     map[string]taint     // names that hold a fetched or decoded value
-	pvars    map[string]bool      // names that hold what an argument of the function holds
-	paths    map[string]taint     // files that a download or a decoded value is saved in
-	files    map[string]string    // a name that holds an open file -> the path
-	sinkFn   map[string]bool      // functions that run an argument
-	named    map[string]string    // a name that a shell gives to a shell or a downloader (cp, ln, alias) -> sh or curl
-	srcFn    map[string]taint     // functions that return a fetched or decoded value
-	pathFn   map[string]pathParam // functions that save a download in the file that an argument names
-	pathRet  map[string]taint     // functions that return the name of a file that holds a download
-	lits     map[string]string    // names that are set to a string, and the string
-	lists    map[string][]string  // names that are set to a list that starts with a string, and its words
-	feeds    map[string]bool      // names that hold an interpreter that reads its script on its input
-	defs     []*flowDef           // the functions that a statement is in, the innermost last
-	defSeq   int                  // how many functions this round has read, for the id of the next
-	tableRow bool                 // the statement of shell that is read starts with a pipe, as a row of a table does
-	hits     map[int]flowHit
-	changed  bool
-	inShell  bool
-	stdin    taint             // what the input of the program holds, for a script that is given on a command line
-	depth    int               // how many scripts of a command line the text is in
-	inner    int               // how many brackets of a PowerShell assignment are read as commands
-	splat    map[string]taint  // PowerShell names that hold the arguments of a command, and what the file that they name holds
-	mixed    map[string]string // names that hold a value in a text that is made around it, and the text
-	lwp      bool              // a Perl text that has the functions of LWP::Simple
-	probe    bool              // the text is the body of a function, read to see whether it runs its argument
-	eachOpen int               // the braces of the block of ForEach-Object that are open: $_ is the piped value while there are any
+	lang      flowLang
+	alias     map[string]string    // a name an import or an assignment gives -> the name it stands for
+	vars      map[string]taint     // names that hold a fetched or decoded value
+	pvars     map[string]bool      // names that hold what an argument of the function holds
+	paths     map[string]taint     // files that a download or a decoded value is saved in
+	files     map[string]string    // a name that holds an open file -> the path
+	sinkFn    map[string]bool      // functions that run an argument
+	named     map[string]string    // a name that a shell gives to a shell or a downloader (cp, ln, alias) -> sh or curl
+	srcFn     map[string]taint     // functions that return a fetched or decoded value
+	pathFn    map[string]pathParam // functions that save a download in the file that an argument names
+	pathRet   map[string]taint     // functions that return the name of a file that holds a download
+	lits      map[string]string    // names that are set to a string, and the string
+	lists     map[string][]string  // names that are set to a list that starts with a string, and its words
+	feeds     map[string]bool      // names that hold an interpreter that reads its script on its input
+	defs      []*flowDef           // the functions that a statement is in, the innermost last
+	defSeq    int                  // how many functions this round has read, for the id of the next
+	tableRow  bool                 // the statement of shell that is read starts with a pipe, as a row of a table does
+	piped     taint                // what is piped into the block of commands of a shell that is read
+	pipedOpen int                  // how many blocks are open in it
+	blocks    []int                // the blocks of commands of a shell that are open, each as the key of the command that opens it
+	fed       map[int]taint        // the blocks that are given a download where they close (done < <(curl U)), by that key
+	hits      map[int]flowHit
+	changed   bool
+	inShell   bool
+	stdin     taint             // what the input of the program holds, for a script that is given on a command line
+	depth     int               // how many scripts of a command line the text is in
+	inner     int               // how many brackets of a PowerShell assignment are read as commands
+	splat     map[string]taint  // PowerShell names that hold the arguments of a command, and what the file that they name holds
+	mixed     map[string]string // names that hold a value in a text that is made around it, and the text
+	lwp       bool              // a Perl text that has the functions of LWP::Simple
+	probe     bool              // the text is the body of a function, read to see whether it runs its argument
+	eachOpen  int               // the braces of the block of ForEach-Object that are open: $_ is the piped value while there are any
 	// cutBudget is how many bytes of the calls of a statement that are longer than is read can be followed to their end.
 	cutBudget int
 	// readsFile and readsFrom are, for the statement being read, whether it opens or reads a file and what a file that it names holds.
@@ -780,7 +784,7 @@ func (f *flow) result() []flowHit {
 
 func newFlow(lang flowLang, depth int, stdin taint) *flow {
 	return &flow{lang: lang, depth: depth, stdin: stdin, mixed: map[string]string{}, splat: map[string]taint{}, alias: map[string]string{}, vars: map[string]taint{}, pvars: map[string]bool{}, paths: map[string]taint{}, files: map[string]string{},
-		sinkFn: map[string]bool{}, named: map[string]string{}, srcFn: map[string]taint{}, pathFn: map[string]pathParam{}, pathRet: map[string]taint{}, lits: map[string]string{}, lists: map[string][]string{}, feeds: map[string]bool{}, hits: map[int]flowHit{}}
+		sinkFn: map[string]bool{}, named: map[string]string{}, fed: map[int]taint{}, srcFn: map[string]taint{}, pathFn: map[string]pathParam{}, pathRet: map[string]taint{}, lits: map[string]string{}, lists: map[string][]string{}, feeds: map[string]bool{}, hits: map[int]flowHit{}}
 }
 
 // read goes over the statements until a round tells nothing new.
@@ -788,6 +792,7 @@ func (f *flow) read(stmts []flowStmt) {
 	lang := f.lang
 	for round := 0; round < flowRounds; round++ {
 		f.changed, f.defs, f.defSeq = false, nil, 0
+		f.piped, f.pipedOpen, f.blocks = fromNothing, 0, f.blocks[:0]
 		for _, s := range stmts {
 			l := lang
 			if s.lang != langNone {
