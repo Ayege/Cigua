@@ -51,9 +51,24 @@ const (
 	base64SymbolShare = 10
 )
 
-// digestLabels name a hash before its value: a digest is no secret, and a
-// lock file holds hundreds.
-var digestLabels = [][]byte{[]byte("sha1"), []byte("sha224"), []byte("sha256"), []byte("sha384"), []byte("sha512"), []byte("md5")}
+// digests are the hashes whose values are left in the text: a digest is no
+// secret, and a lock file holds hundreds. A value is one only in the exact
+// form of its hash: its name as a whole word, then ":", "=" or "-", then the
+// value at the hash's own length, in hex or in base64 without its padding.
+var digests = []struct {
+	name        string
+	hex, base64 int
+}{{"md5", 32, 22}, {"sha1", 40, 27}, {"sha224", 56, 38}, {"sha256", 64, 43}, {"sha384", 96, 64}, {"sha512", 128, 86}}
+
+// goSumLabel names the hash of a go.sum line, "h1:" and a SHA-256 in base64
+// with its padding, and commitPinLen is the length of a commit's hash in
+// hex, which a workflow pins an action by ("uses: owner/action@...").
+const (
+	goSumLabel   = "h1"
+	goSumLen     = 43
+	commitPinLen = 40
+	pinLineBytes = 256
+)
 
 func isAlnum(c byte) bool {
 	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
@@ -61,14 +76,71 @@ func isAlnum(c byte) bool {
 
 func isBase64(c byte) bool { return isAlnum(c) || c == '+' || c == '/' || c == '_' || c == '-' }
 
-// afterDigestLabel says whether the text before i ends in a digest's name
-// and one of ":", "=" or "-" ("sha256:", "sha512-").
-func afterDigestLabel(b []byte, i int) bool {
-	if i < 1 || b[i-1] != ':' && b[i-1] != '=' && b[i-1] != '-' {
+func isHex(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
+}
+
+func allHex(v []byte) bool {
+	return !slices.ContainsFunc(v, func(c byte) bool { return !isHex(c) })
+}
+
+// digestOf says whether v has the form of the value of the hash that name
+// names, in either case.
+func digestOf(name, v []byte) bool {
+	for _, d := range digests {
+		if bytes.EqualFold(name, []byte(d.name)) {
+			return len(v) == d.hex && allHex(v) || len(v) == d.base64
+		}
+	}
+	return false
+}
+
+// isDigest says whether the base64 run b[i:j] is a digest that is left in
+// the text, in one of four forms. The run starts with a hash's name and
+// "-", and the rest is that hash's value ("sha384-...", as a page pins a
+// script). The run is a hash's value, and before it is the hash's name as a
+// whole word, then ":" or "=", then at most two spaces or quotes
+// ("sha256:...", as an image is pinned; a name that ends a longer one, as
+// HMAC_SHA256 does, is no such word). The run is a go.sum hash: 43
+// characters after "h1:", with "=" after them. Or the run is 40 hex digits
+// after "@" on a line that holds "uses:", a commit that an action is pinned
+// by.
+func isDigest(b []byte, i, j int) bool {
+	run := b[i:j]
+	if k := bytes.IndexByte(run, '-'); k > 0 && digestOf(run[:k], run[k+1:]) {
+		return true
+	}
+	if len(run) == commitPinLen && allHex(run) && i > 0 && b[i-1] == '@' {
+		line := b[max(0, i-pinLineBytes):i]
+		if n := bytes.LastIndexByte(line, '\n'); n >= 0 {
+			line = line[n+1:]
+		}
+		if bytes.Contains(line, []byte("uses:")) {
+			return true
+		}
+	}
+	// The name before the value: back over the spaces or quotes, the sign,
+	// and the run of the name's own characters, which must be all of it.
+	e := i
+	for n := 0; n < 2 && e > 0 && (b[e-1] == ' ' || b[e-1] == '"' || b[e-1] == '\''); n++ {
+		e--
+	}
+	if e < 1 || b[e-1] != ':' && b[e-1] != '=' {
 		return false
 	}
-	head := bytes.ToLower(b[max(0, i-8) : i-1])
-	return slices.ContainsFunc(digestLabels, func(l []byte) bool { return bytes.HasSuffix(head, l) })
+	e--
+	k := e
+	for k > 0 && e-k < 8 && isBase64(b[k-1]) {
+		k--
+	}
+	if k > 0 && isBase64(b[k-1]) {
+		return false
+	}
+	name := b[k:e]
+	if e == i-1 && b[e] == ':' && string(name) == goSumLabel {
+		return len(run) == goSumLen && j < len(b) && b[j] == '='
+	}
+	return digestOf(name, run)
 }
 
 // tokenShape is what a token is made of.
@@ -108,9 +180,8 @@ func shapeOf(t []byte) tokenShape {
 
 // HighEntropySpans returns the tokens of b that look random by the
 // thresholds above, in order and not overlapping: base64 runs, and the runs
-// of letters and digits in them. A run that follows a digest's name, or
-// starts with one ("sha512-..."), is left whole. It reads b once, and each
-// run twice.
+// of letters and digits in them. A run that is a digest in its hash's own
+// form (isDigest) is left whole. It reads b once, and each run twice.
 func HighEntropySpans(b []byte) []Span {
 	var out []Span
 	for i := 0; i < len(b); i++ {
@@ -121,11 +192,7 @@ func HighEntropySpans(b []byte) []Span {
 		for j < len(b) && isBase64(b[j]) {
 			j++
 		}
-		labelled := afterDigestLabel(b, i)
-		for d := i + 3; d < min(j, i+8) && !labelled; d++ {
-			labelled = afterDigestLabel(b, d+1)
-		}
-		if !labelled && j-i >= entropyMinToken {
+		if j-i >= entropyMinToken && !isDigest(b, i, j) {
 			if s := shapeOf(b[i:j]); j-i >= entropyMinBase64 && randomBase64(s, j-i) {
 				out = append(out, Span{Start: i, End: j})
 			} else {

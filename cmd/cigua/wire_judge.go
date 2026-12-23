@@ -137,7 +137,7 @@ func (s *judgeSession) summary(w io.Writer, skills []judgedSkill) {
 	}
 	fmt.Fprintln(w)
 	if c.Redacted > 0 {
-		fmt.Fprintf(w, "  %d secret-like values were redacted from the text of %d files before it was sent; a secret in another form is not found\n", c.Redacted, c.RedactedFiles)
+		fmt.Fprintf(w, "  %d secret-like values were redacted from the text sent, in %d places (a file, a skill's name, a skill's findings); a secret in another form is not found\n", c.Redacted, c.RedactedFiles)
 	}
 	if n := c.Skills - c.ByStatus[domain.JudgeJudged] - c.ByStatus[domain.JudgeSkipped]; n > 0 {
 		fmt.Fprintf(w, "  %d skills have no judge verdict: the rules' verdict stands for them (CG-SC-014)\n", n)
@@ -190,8 +190,10 @@ type judgeReportSkill struct {
 	InPart   bool                 `json:"judged_in_part"`
 	Unlisted int                  `json:"files_not_listed,omitempty"`
 	Left     []judgeReportNotSent `json:"files_not_sent,omitempty"`
-	// Redacted are the files sent with secret-like values taken out of
-	// their text, and how many in each.
+	// Redacted is where secret-like values were taken out of what was sent,
+	// and how many in each place: a file (its text and its name), "." for
+	// the skill's own name and folder, and "(scanner findings)" for the
+	// rules' findings as the judge was told them.
 	Redacted []judgeReportRedacted `json:"files_redacted,omitempty"`
 }
 

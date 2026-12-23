@@ -212,9 +212,13 @@ const (
 	// NotSentChanged is a file that was not, when it was read, the file that
 	// was listed.
 	NotSentChanged = "not the file that was listed when it was read, never sent"
-	NotSentBinary  = "binary file"
-	NotSentLink    = "symbolic link"
-	NotSentSize    = "over the size limit"
+	// NotSentSameName is a file whose name, with the secret-like values
+	// taken out of it, is the name of another file that is sent, when no
+	// number fits its name to tell the two apart.
+	NotSentSameName = "its name reads as another sent file's once the secret-like values are taken out of it, never sent"
+	NotSentBinary   = "binary file"
+	NotSentLink     = "symbolic link"
+	NotSentSize     = "over the size limit"
 	// NotSentFolder is a folder of version control data or installed
 	// dependencies that the listing did not enter.
 	NotSentFolder = "folder not read (version control data or dependencies)"
@@ -454,6 +458,47 @@ func PlanJudgePayload(files []SkillFile, limit, spent int) JudgePlan {
 	return plan
 }
 
+// WorstFillBytes is the most bytes that the files of one request can add to
+// the user message (FileBytesBound), whichever of files the request holds:
+// a bound of every plan that PlanJudgePayload can make of any part of files
+// within limit estimated tokens, less spent. A run does not send the plan
+// of all the files: a file that is held back for a finding makes room for a
+// larger one that the plan of all of them left out. The bound is that of
+// the files in order of bytes added for each token planned, the last one in
+// part, which no choice of whole files passes; a file that does not fit a
+// request alone is not counted.
+func WorstFillBytes(files []SkillFile, limit, spent int) int64 {
+	type cost struct{ bytes, tokens int64 }
+	var q []cost
+	room, total := int64(limit-spent), int64(0)
+	for _, f := range files {
+		if f.Folder || f.Link || f.Binary || SecretFile(f.Path) {
+			continue
+		}
+		// A file that does not fit alone is in no plan.
+		if c := (cost{FileBytesBound(f), int64(PlanTokens(f.TextBytes()) + perFileTokens)}); c.tokens <= room {
+			q = append(q, c)
+		}
+	}
+	// a adds more bytes for a token than b: a.bytes/a.tokens > b.bytes/b.tokens.
+	slices.SortFunc(q, func(a, b cost) int {
+		return cmp.Compare(float64(b.bytes)/float64(b.tokens), float64(a.bytes)/float64(a.tokens))
+	})
+	for _, c := range q {
+		if room <= 0 {
+			break
+		}
+		if c.tokens <= room {
+			total += c.bytes
+			room -= c.tokens
+			continue
+		}
+		total += (c.bytes*room + c.tokens - 1) / c.tokens
+		room = 0
+	}
+	return total
+}
+
 // SkillJudgment is what became of one skill: the status, a short cause
 // without any content of the skill, and the verdict when there is one.
 type SkillJudgment struct {
@@ -469,19 +514,26 @@ type SkillJudgment struct {
 	Left []NotSent
 	// Unlisted counts files that no listing named.
 	Unlisted int
-	// Redacted are the files that were sent with secret-like values taken
-	// out of their text (RedactSecrets), and how many in each.
+	// Redacted is where secret-like values were taken out of what was sent
+	// (RedactSecrets), and how many in each place: a file's text and its
+	// name, under the file's path; the skill's own name and folder, under
+	// "."; and the rules' findings as the judge was told them, under
+	// RedactedInFindings.
 	Redacted []Redaction
 }
 
-// Redaction is a file that was sent with Values secret-like values replaced
-// by RedactMark.
+// RedactedInFindings is the Path of the Redaction that counts the values
+// taken out of the rules' findings, their messages and the files they name.
+const RedactedInFindings = "(scanner findings)"
+
+// Redaction is a file, or another part of a request (SkillJudgment.Redacted),
+// that was sent with Values secret-like values replaced by RedactMark.
 type Redaction struct {
 	Path   string
 	Values int
 }
 
-// RedactedValues counts the secret-like values taken out of the files sent.
+// RedactedValues counts the secret-like values taken out of what was sent.
 func (j SkillJudgment) RedactedValues() int {
 	n := 0
 	for _, r := range j.Redacted {
@@ -506,7 +558,8 @@ type JudgeCounts struct {
 	// redacted.
 	InPart int
 	// Redacted counts the secret-like values taken out of the text sent,
-	// in RedactedFiles files.
+	// in RedactedFiles places (SkillJudgment.Redacted): files, skills'
+	// names and skills' findings.
 	Redacted, RedactedFiles int
 }
 

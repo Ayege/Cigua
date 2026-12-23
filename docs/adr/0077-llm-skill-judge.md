@@ -163,12 +163,32 @@ find.
    cleaned, ends in one of them, and that names no place in that skill, is
    not placed and holds back every skill. It is asked of the listing in
    memory, from the end of the text for as long as the longest listed name
-   (`endsInBaseSkill`). The scope is the point: most scans have no base
-   inside a skill, since the working directory is above the skills. Where
-   one is (a scan started inside a skill, or a scanned folder that is a
-   skill and holds nested ones), a held-back finding at a place that is not
+   (`endsInBaseSkill`). A base is inside a skill whenever the scanned folder
+   is a skill (`cigua scan ./skill`, the common scan of one skill) or the
+   scan was started inside one; a scan of a folder of skills from above them
+   has none. With such a base, a held-back finding at a place that is not
    there and whose name ends like any file of that skill (`SKILL.md`, which
-   every skill lists) holds back every skill.
+   every skill lists) holds back every skill. The skill's files are
+   untrusted, so the names are kept in bounded form: each listed path, and
+   each folder on the way to it, as a hash of its text with its length (a
+   polynomial hash at a base drawn for each run, which a skill cannot
+   aim at), built in one pass over the listed paths and asked in one pass
+   over the end of the location's text. 2,000 files under 99 folders each
+   (200,000 names, the most a listing holds) take about 14 MB and 17 to
+   44 ms there, and about 55 MB and 0.2 to 0.5 s for all of the placing,
+   for 1.9 MB of listed paths as for 7.7 MB (a test bounds the memory and
+   the time). The first version kept the names byte by byte in a tree with
+   a map at each byte, which an audit measured at 1 GB for 1.9 MB of listed
+   paths and 15 GB for 7.7 MB. A text that only shares a name's hash counts
+   as ending in it, which holds back more.
+
+   *A missing place that one reading puts outside every skill.* A relative
+   location is read against the working directory and against the scanned
+   folder. When no reading names a place that exists or a name that a
+   listing gives, and one reading falls in no skill, the finding is not
+   placed and holds back every skill: from above a scanned skill `s2`,
+   `s1/gone.md` is a place beside `s2` or one inside it, and the reading
+   inside `s2` alone held back `s2` and sent a skill nested in it.
 
    *Every name of a held-back file.* A finding names a file by one name, and
    a hard link, or a folder that is mounted twice inside the scanned folder,
@@ -202,11 +222,15 @@ find.
    file or stop at a limit, and no rule knows every pattern. So before any
    text is sent, secret-like values are replaced in it by the mark
    `[REDACTED]` (`domain.RedactSecrets`): in each file's text, in the
-   message of each finding that is told in the rules' words, and in every
-   name of the request (the skill, its folder, the files sent and not
-   sent). A value shorter than the mark becomes a run of `*` of its own
-   length, so a redacted text is never longer than the text it was made
-   from. Two things are taken for a secret-like value:
+   message of each finding that is told in the rules' words, the file that
+   a finding names, and in every name of the request (the skill, its
+   folder, the files sent and not sent). A text is redacted whole, before
+   it is cleaned or cut to its length (a finding's message to 300
+   characters, a name to 200): cut first, a token that the cut ended in the
+   middle of sent its first characters. A value shorter than the mark
+   becomes a run of `*` of its own length, so a redacted text is never
+   longer than the text it was made from. Two things are taken for a
+   secret-like value:
 
    - what the secret rules' own patterns match (`ports.SecretPatterns`,
      implemented by `rules.Secrets` in `plugins/agent-config-scanner/rules`
@@ -216,14 +240,31 @@ find.
      `NAME=value` line whose name says it is a secret when the value is a
      literal with a digit. No sample or placeholder exception of the rules
      applies, since a real value can look like one; a reference to a
-     variable is left;
+     variable is left. Three forms are redacted that the rules do not
+     report from a text, so what is redacted is wider than what is
+     reported and the scanner's findings are as they were: the credential
+     of a literal `Authorization` header (the rule reads it from a parsed
+     MCP file; here it is found in the text by the rule's own test of the
+     value, when the value is one word or a scheme and a word), the value
+     of such an assignment in single quotes, and one with no quotes to the
+     end of its line (a line of YAML or of a properties file) when it is a
+     literal with a digit, as for `NAME=value`;
    - a token that looks random (`domain.HighEntropySpans`), by the Shannon
      entropy of its own characters: a run of 24 or more letters and digits
      with both cases, two digits and 4.0 bits a character, or in one case
      with three digits and 3.7 bits; a hex run of 32 or more with a letter,
      a digit and 3.0 bits; a base64 run of 32 or more with both cases, a
-     digit, 4.5 bits and at most one of `+ / _ -` in ten characters. A run
-     after a digest's name (`sha256:`, `sha512-`) is left. The lengths are
+     digit, 4.5 bits and at most one of `+ / _ -` in ten characters. A
+     digest is left only in its hash's own form: the name of the hash
+     (`md5`, `sha1`, `sha224`, `sha256`, `sha384`, `sha512`) as a whole
+     word, then `:`, `=` or `-`, then a value of exactly that hash's length
+     in hex or in base64 (`sha256:` and 64 hex digits, `sha384-` and 64
+     base64 characters). A name that ends a longer one (`HMAC_SHA256=`,
+     `MY_SHA1=`) is no such word, and a value of another length after
+     `md5=` is no digest: both are redacted. Two more forms are left: a
+     go.sum hash (`h1:`, 43 base64 characters and `=`), and 40 hex digits
+     after `@` on a line that holds `uses:`, the commit that a workflow
+     pins an action by. The lengths are
      those of the shortest keys in use (16 random bytes); the floors sit
      between what random text and what identifiers, paths and prose measure
      at these lengths. On random keys the rule finds 87% of 24, 97% of 32
@@ -231,26 +272,48 @@ find.
      than two digits), 95% of 24 lower-case letters and digits, all of 32
      hex digits and 98% of 40 base64 characters (20,000 samples each; a test
      holds floors just under these). On this repository's `docs/`, `examples/`,
-     README and CHANGELOG (158 files, 3.3 MB), 54 values are redacted in 19
-     files, nearly all of them sample tokens and hashes; it is not measured
-     on a set of skills.
+     README and CHANGELOG (171 text files, 3.4 MB), about 60 values are
+     redacted in 19 files, nearly all of them sample tokens and hashes. An audit of
+     the first version on 44 skills installed on one machine counted 24
+     values in 12 of 783 files, which made 11 of the 44 skills (25%) judged
+     in part; pinned commits (`actions/checkout@` and 40 hex digits) and
+     go.sum hashes were among them, and those two forms are left now. That
+     is the cost to expect: about one skill in four gets a `CG-SC-014` for
+     a redaction, less the two forms. It is not measured again on that set.
 
-   The model is told: the first line of each file says how many values were
-   redacted from it, and the rubric says what the mark means and that the
-   value was not seen. The report gives the files and the counts
-   (`files_redacted`), the scan's summary the total. **A redaction makes the
-   skill judged in part (`CG-SC-014`)**: the skill's author chooses what
-   looks like a secret, so a payload written as a random-looking string is
-   not seen by the model, and a rating of text with holes is said to be one.
-   The profile does not turn redaction off, and it needs no finding.
+   The model is told on lines that the request writes and the data cannot:
+   the first line of each file says how many values were redacted from its
+   text and its name, a finding's line ends with the count for its message
+   and its file, and a line under the folder counts those taken out of the
+   skill's name, its folder and the names of files not sent. The rubric
+   says what the mark means and that the value was not seen. The report
+   gives the places and the counts (`files_redacted`: a file's path, `.`
+   for the skill's own name, `(scanner findings)` for the findings), the
+   scan's summary the total. **A redaction makes the skill judged in part
+   (`CG-SC-014`)**, wherever it was made, in a file, a name or a finding:
+   the skill's author chooses what looks like a secret, so a payload
+   written as a random-looking string is not seen by the model, and a
+   rating of text with holes is said to be one. The profile does not turn
+   redaction off, and it needs no finding.
+
+   Two sent files whose names read the same once the values are taken out
+   (`cache/` and two hashes) would be one file to the model, which cites
+   files by name. The later one's name gets a number at its end (` (2)`)
+   when that fits the length its name had, so the request is never longer
+   than it was planned; where no number fits (a value shorter than the mark
+   keeps its length), the later file is not sent, with the reason `its name
+   reads as another sent file's`.
 
    **This is a second net, not a promise.** It does not find a secret
    written in words (a passphrase), one shorter or less random than the
    thresholds (a 20-character token, a password of letters), one split over
    lines or strings, one that is encoded (escaped, reversed, in a list of
-   numbers), an unquoted `NAME=value` secret of letters only, or one after a
-   digest's name. Such a secret in a file that no finding holds back leaves
-   with the skill.
+   numbers), a secret of letters only with no quotes (`NAME=value`,
+   `password: value`), a value with no quotes that is followed by more on
+   its line, an `Authorization` value of three words or more, or a value
+   that has the exact length and form of a digest after that digest's name
+   (`md5=` and 32 hex digits), of a go.sum hash or of a pinned commit. Such
+   a secret in a file that no finding holds back leaves with the skill.
 
    *A detection outside the catalog.* The catalog is what says that a
    detection means a secret, so a detection that it does not name says
@@ -354,7 +417,14 @@ find.
     `cigua skill judge-estimate` prices the worst case from file sizes alone,
     with the same planner, bound and prices, without a key: its figure is at
     least what the run reserves for the same skill (a test holds this for HTML-like,
-    base64 and plain text), and it also gives the figure with every attempt of
+    base64, plain and redacted text). Which files a run sends is not known
+    from the sizes: a finding can hold back a file that the plan of every
+    file sends, and a larger file then takes its room. So the estimate
+    counts the files at their worst fill (`domain.WorstFillBytes`): the
+    most bytes that any choice of the files within the size limit can add,
+    which is their sum when they all fit. The first version counted the
+    plan of every file, and a run with a held-back script reserved $0.1398
+    where the estimate had said $0.1223. It also gives the figure with every attempt of
     a skill unanswered, which the run counts at the worst case each time
     (four attempts, so four times).
 11. **Concurrency.** The skills of one scan are rated by a bounded pool
@@ -426,7 +496,23 @@ find.
   back every skill.
 - *The same, without the folder name, for a base inside a skill only.*
   Adopted (decision 4). The scope is what keeps the cost of the alternative
-  above to scans that are started inside a skill.
+  above to scans of one skill's folder and scans that are started inside a
+  skill.
+- *The names that a skill lists from a base, kept byte by byte in a tree.*
+  This was the first version. Rejected: a map at each byte of each name,
+  folders included, took 15 GB for 2,000 deep files, which a hostile skill
+  and one finding at a place that is not there could make any scan of it
+  pay. A set of hashes takes a few bytes a name whatever its length.
+- *A digest left after any digest's name.* This was the first version.
+  Rejected: `md5=`, `HMAC_SHA256=` or `token: md5-` before a key sent the
+  key. The value must have the hash's own length and the name must be a
+  whole word.
+- *A file whose redacted name is another sent file's is always held back.*
+  Simpler than a number. Rejected: a folder of files named by their hashes
+  would send one of them.
+- *The estimate as the plan of every file.* This was the first version.
+  Rejected: a run that holds back a file sends a larger one in its room,
+  and reserved more than the estimate had said.
 - *A file with a redacted value is not sent at all.* Rejected: a hash or a
   sample token in SKILL.md would stop the judge for the skill, and the
   author of a hostile skill could keep any file from the model with one

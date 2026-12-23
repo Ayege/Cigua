@@ -148,7 +148,11 @@ of it: measure it with `cigua bench` before you rely on it.
   `CG-SC-014`) and never changes what a scanner reported. It redacts
   secret-like values from the text it sends with these rules' own secret
   patterns (`rules.Secrets`, behind `ports.SecretPatterns`), so a pattern
-  added to `secretPatterns` is redacted as well.
+  added to `secretPatterns` is redacted as well. `rules.Secrets` also finds
+  three forms that the rules do not report from a text (a literal
+  `Authorization` header, by the MCP rule's own test of the value, and a
+  key or password value in single quotes or with no quotes): what is
+  redacted is wider than what is reported, and the findings do not change.
 - A Scanner states the files it reads with `reads` in the plugins file:
   `reads: [{extensions: [.pkl, .pt]}, {extensions: [.bin], content: [pickle, archive]}, {content: [archive]}]`.
   An extension is one lower-case word with its dot; `content` limits the

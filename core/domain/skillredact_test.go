@@ -63,17 +63,62 @@ func TestHighEntropySpansFindsTokensThatLookRandom(t *testing.T) {
 
 // What the entropy rule does not find, so that nobody reads it as more than
 // it is: a secret in words, one that is short, one split over strings, and
-// one that follows a digest's name.
+// one in a digest's own form after the digest's name.
 func TestHighEntropySpansDoesNotFindWhatItSaysItDoesNot(t *testing.T) {
 	for name, text := range map[string]string{
 		"a password in words":          `password is correct horse battery staple`,
 		"a short token":                "tok_4f9Q2kZr8TbW1x",
 		"a key split over two strings": `key = "4f9Q2kZr8TbW" + "1xYc7NdLm3Ps"`,
 		"a key split over lines":       "4f9Q2kZr8TbW1xYc\n7NdLm3PsVh6GuJa0",
-		"a key after a digest's name":  "sha256:4f9Q2kZr8TbW1xYc7NdLm3PsVh6GuJa0",
+		"32 hex digits after md5=":     "md5=9f86d081884c7d659a2feaa0c55ad015",
+		"64 hex digits after sha256:":  "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
 	} {
 		if _, n := RedactSecrets([]byte(text), nil); n != 0 {
 			t.Errorf("%s is found now: say so where the gaps are listed", name)
+		}
+	}
+}
+
+// A digest is left in the text only in its hash's own form: the name as a
+// whole word, and a value of that hash's length. A key that is only written
+// after a digest's name, or after a name that ends in one, is taken out. So
+// are a go.sum hash and a pinned commit outside their own lines' form.
+func TestOnlyADigestInItsOwnFormIsLeft(t *testing.T) {
+	const (
+		hex40 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"
+		hex64 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+		key40 = "4f9Q2kZr8TbW1xYc7NdLm3PsVh6GuJa0Zr8TbW1x"
+		sum43 = "Xr8TbW1xYc7NdLm3PsVh6GuJa0Zr8TbW1x4f9Q2kZr+"
+	)
+	for name, text := range map[string]string{
+		"a key after md5=":                       "md5=" + key40,
+		"a key after sha256: at another length":  "sha256:" + key40,
+		"a key after md5-":                       "token: md5-" + key40,
+		"a name that ends in a digest's":         "HMAC_SHA256=" + hex64,
+		"a name that ends in a digest's, sha1":   "MY_SHA1=" + hex40,
+		"a name with a dash before the digest's": "x-sha256=" + hex64,
+		"a digest's value with more after it":    "sha256:" + hex64 + "0a",
+		"h1: with no padding after it":           "h1:" + sum43 + " ",
+		"h1 after a longer name":                 "auth1:" + sum43 + "=",
+		"a commit after @ on another line":       "pip install git+https://example.com/x/y@" + hex40,
+		"a key after @ on a uses line":           "uses: owner/action@" + key40,
+	} {
+		if out, n := RedactSecrets([]byte(text), nil); n != 1 || bytes.Contains(out, []byte(key40)) || bytes.Contains(out, []byte(hex40)) || bytes.Contains(out, []byte(sum43)) {
+			t.Errorf("%s: %q is sent as %q", name, text, out)
+		}
+	}
+	for name, text := range map[string]string{
+		"a script pinned by sha384":       `integrity="sha384-oqVuAfXRKap7fdgcCY5uykM6+R9GqQ8K/uxy9rx7HNQlGYl1kPzQho1wx4JwY8wC"`,
+		"an image pinned by sha256":       "image: ghcr.io/example/app@sha256:" + hex64,
+		"a checksum in YAML, quoted":      `sha256: "` + hex64 + `"`,
+		"a checksum in upper case":        "SHA1=" + strings.ToUpper(hex40),
+		"an md5 of a file":                "md5: " + hex64[:32],
+		"a go.sum line":                   "github.com/example/mod v1.2.3 h1:" + sum43 + "=\ngithub.com/example/mod v1.2.3/go.mod h1:" + sum43 + "=",
+		"an action pinned by its commit":  "      - uses: actions/checkout@" + hex40 + " # v4.2.2",
+		"a quoted action pinned the same": `    uses: "owner/action/path@` + hex40 + `"`,
+	} {
+		if out, n := RedactSecrets([]byte(text), nil); n != 0 {
+			t.Errorf("%s: %q is sent as %q", name, text, out)
 		}
 	}
 }

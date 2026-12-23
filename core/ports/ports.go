@@ -200,6 +200,9 @@ type JudgeFinding struct {
 	// File is relative to the skill, "" when the finding is about the skill.
 	File    string
 	Message string
+	// Redacted counts the secret-like values that were taken out of File
+	// and Message.
+	Redacted int
 }
 
 // JudgeRequest is one skill to rate.
@@ -213,6 +216,9 @@ type JudgeRequest struct {
 	// many.
 	Unlisted int
 	Findings []JudgeFinding
+	// NamesRedacted counts the secret-like values that were taken out of
+	// Skill, Rel and the names of NotSent.
+	NamesRedacted int
 }
 
 // JudgeResult is what the judge made of a request: a status, which is

@@ -76,6 +76,24 @@ func TestSkillsGiveEveryNameOfAFileOneID(t *testing.T) {
 	}
 }
 
+// A scan of one SKILL.md file lists that file with its ID, so that a second
+// name of it elsewhere is known for the same file.
+func TestASkillFileScannedAloneHasItsID(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "s/SKILL.md", "# one")
+	skills, err := Source{}.Skills(context.Background(), filepath.Join(root, "s", "SKILL.md"))
+	if err != nil || len(skills) != 1 || len(skills[0].Files) != 1 {
+		t.Fatalf("skills = %+v, %v", skills, err)
+	}
+	f := skills[0].Files[0]
+	if f.ID == "" {
+		t.Errorf("the file scanned alone has no ID: %+v", f)
+	}
+	if b, err := (Source{}).Read(context.Background(), skills[0], f, 1<<20); err != nil || string(b) != "# one" {
+		t.Errorf("the file is read by that ID: %q, %v", b, err)
+	}
+}
+
 func mustStat(t *testing.T, p string) os.FileInfo {
 	t.Helper()
 	fi, err := os.Lstat(p)

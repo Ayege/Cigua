@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -1347,6 +1348,10 @@ func TestJudgeRedactsSecretLikeValuesFromEveryTextSent(t *testing.T) {
 			if len(c.Findings) != 2 || !strings.Contains(c.Findings[0].Message, "X-Auth: "+domain.RedactMark) || !strings.Contains(c.Findings[1].File, "gone-"+domain.RedactMark) {
 				t.Errorf("the findings are told as %+v", c.Findings)
 			}
+			// Each finding's line can say how many values it lost.
+			if c.Findings[0].Redacted != 2 || c.Findings[1].Redacted != 1 || c.NamesRedacted != 0 {
+				t.Errorf("the findings' counts are %d and %d, the names' %d", c.Findings[0].Redacted, c.Findings[1].Redacted, c.NamesRedacted)
+			}
 		case "clean":
 			for _, f := range c.Files {
 				if f.Redacted != 0 || string(f.Content) != string(src.Files["clean/"+f.Path]) {
@@ -1358,7 +1363,8 @@ func TestJudgeRedactsSecretLikeValuesFromEveryTextSent(t *testing.T) {
 	for _, jd := range run.Judgments {
 		switch jd.Skill {
 		case "a":
-			if !jd.InPart() || jd.RedactedValues() != 3 || len(jd.Redacted) != 1 || jd.Redacted[0].Path != "config.py" || jd.Sent != 3 {
+			if !jd.InPart() || jd.RedactedValues() != 6 || len(jd.Redacted) != 2 || jd.Redacted[0] != (domain.Redaction{Path: "config.py", Values: 3}) ||
+				jd.Redacted[1] != (domain.Redaction{Path: domain.RedactedInFindings, Values: 3}) || jd.Sent != 3 {
 				t.Errorf("a: %+v", jd)
 			}
 		case "clean":
@@ -1368,10 +1374,18 @@ func TestJudgeRedactsSecretLikeValuesFromEveryTextSent(t *testing.T) {
 		}
 	}
 	// The skill with a redaction is judged in part, with the count and the
-	// file; the clean one adds no finding.
+	// places; the clean one adds no finding.
 	if len(run.Findings) != 1 || run.Findings[0].DetectionID != domain.DetectionNotJudged ||
-		!strings.Contains(run.Findings[0].Message, "3 secret-like values redacted from the text sent (config.py)") || run.Findings[0].Attributes["redacted"] != "3" {
+		!strings.Contains(run.Findings[0].Message, "6 secret-like values redacted from the text sent (config.py, (scanner findings))") || run.Findings[0].Attributes["redacted"] != "6" {
 		t.Errorf("findings = %+v", run.Findings)
+	}
+	// A value in a finding alone, with nothing taken out of any file, is
+	// counted too: the skill is judged in part and the report says where.
+	judge = &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+	only := []domain.Finding{ruleFinding("CG-SC-006", domain.SeverityHigh, "/work/clean/run.sh", "runs: "+random)}
+	run = (&SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}).Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/work", Cwd: "/"}, only, []string{only[0].Resource.Location})
+	if jd := run.Judgments[1]; !jd.InPart() || len(jd.Redacted) != 1 || jd.Redacted[0] != (domain.Redaction{Path: domain.RedactedInFindings, Values: 1}) {
+		t.Errorf("a value taken out of a finding alone is not counted: %+v", jd)
 	}
 	// A name is text that is sent too: a file, a file not sent and a skill
 	// named after a token are named to the model without it, the report keeps
@@ -1383,6 +1397,11 @@ func TestJudgeRedactsSecretLikeValuesFromEveryTextSent(t *testing.T) {
 	run = (&SkillJudging{Source: src2, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}).Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/work", Cwd: "/"}, nil, nil)
 	if len(judge.Calls) != 1 || strings.Contains(fmt.Sprintf("%+v", judge.Calls[0]), random) || judge.Calls[0].Files[1].Path != "key."+domain.RedactMark+".py" {
 		t.Errorf("a name is sent with the token: %+v", judge.Calls)
+	}
+	// The request counts them where the model is told: the file's own on
+	// the file, the skill's and the unsent file's for the names line.
+	if c := judge.Calls[0]; c.Files[1].Redacted != 1 || c.NamesRedacted != 3 {
+		t.Errorf("the names' counts: file %d, names %d", c.Files[1].Redacted, c.NamesRedacted)
 	}
 	if jd := run.Judgments[0]; jd.RedactedValues() != 4 || len(jd.Verdict.Files) != 1 || jd.Verdict.Files[0] != "key."+random+".py" || jd.Left[0].Path != "bin-"+random+".dat" {
 		t.Errorf("the report keeps this machine's names: %+v", jd)
@@ -1555,6 +1574,7 @@ func TestJudgeSecondPathRelativeToAWorkingDirectoryInsideASkill(t *testing.T) {
 		{"a file in a folder of s2, from s2", "/proj/s2", "/proj/s1/xdocs/guide.md", every},
 		{"a file in a folder of s2, from that folder", "/proj/s2/docs", "/proj/s1/xguide.md", every},
 		{"a folder of s2", "/proj/s2", "/proj/s1/xdocs", every},
+		{"a folder of s2 with a slash after it", "/proj/s2", "/proj/s1/xdocs/", every},
 		{"a name in another case", "/proj/s2", "/proj/s1/xNOTES.MD", every},
 		{"with a line suffix", "/proj/s2", "/proj/s1/xnotes.md:4", every},
 		{"the same, from a folder above the skills", "/proj", "/proj/s1/xnotes.md", inS1},
@@ -1607,5 +1627,173 @@ func TestJudgeSecondPathRelativeToAWorkingDirectoryInsideASkill(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A text is redacted whole before it is cut to its length: a token that the
+// cut would end in the middle of sent its first characters. A finding's
+// message is cut at 300 characters and the file it names at 200; no request
+// holds any eight characters of the token, in either case.
+func TestJudgeRedactsATextBeforeItIsCut(t *testing.T) {
+	const token = "ghp_Q7xK2mP9vR4tW8yB3nC6dF1gH5jL0sAzXe4u"
+	files := []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "run.sh", Size: 100}}
+	src := &fakes.SkillSource{List: []domain.SkillRef{skill("a", files...)}, Files: texts("a", "SKILL.md", "run.sh")}
+	for name, f := range map[string]domain.Finding{
+		"the message, the token over the cut":  ruleFinding("CG-SC-006", domain.SeverityHigh, "/work/a/run.sh", strings.Repeat("y", maxFindingText-19)+" "+token),
+		"the message, the token after the cut": ruleFinding("CG-SC-006", domain.SeverityHigh, "/work/a/run.sh", strings.Repeat("y ", maxFindingText)+token),
+		"the file, the token over the cut":     ruleFinding("CG-SC-006", domain.SeverityHigh, "/work/a/"+strings.Repeat("d", 181)+"/"+token+".sh", "odd"),
+	} {
+		judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+		run := (&SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}).Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/work", Cwd: "/"}, []domain.Finding{f}, []string{f.Resource.Location})
+		if len(judge.Calls) != 1 || len(judge.Calls[0].Findings) != 1 {
+			t.Fatalf("%s: %+v", name, judge.Calls)
+		}
+		got := judge.Calls[0].Findings[0]
+		all := strings.ToLower(got.File + "\n" + got.Message)
+		for i := 0; i+8 <= len(token); i++ {
+			if strings.Contains(all, strings.ToLower(token[i:i+8])) {
+				t.Fatalf("%s: the request holds %q of the token: %q", name, token[i:i+8], all)
+			}
+		}
+		if got.Redacted != 1 || !run.Judgments[0].InPart() || len([]rune(got.Message)) > maxFindingText+3 || len([]rune(got.File)) > 203 {
+			t.Errorf("%s: %+v, judgment %+v", name, got, run.Judgments[0])
+		}
+	}
+}
+
+// Two sent files whose names read the same once the secret-like values are
+// taken out of them are told apart: the later one's name ends in a number,
+// which fits the length that its name had, and a file that the model cites
+// by that name is that file on this machine. A name that is taken as it is
+// keeps it. Where no number fits (a value shorter than the mark keeps its
+// length), the later file is not sent, with the reason.
+func TestJudgeTwoNamesThatRedactTheSameAreToldApart(t *testing.T) {
+	const (
+		a = "4f9Q2kZr8TbW1xYc7NdLm3PsVh6GuJa0"
+		b = "9xYc7NdLm3PsVh6GuJa04f9Q2kZr8TbW"
+		c = "Zr8TbW1xYc7NdLm3PsVh6GuJa04f9Q2k"
+	)
+	mark := domain.RedactMark + ".json"
+	files := []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "cache/" + a + ".json", Size: 10}, {Path: "cache/" + b + ".json", Size: 10},
+		{Path: "cache/" + c + ".json", Size: 10}, {Path: mark, Size: 10}, {Path: "p-abc12345.md", Size: 10}, {Path: "p-xyz67890.md", Size: 10}}
+	src := &fakes.SkillSource{List: []domain.SkillRef{skill("s", files...)}, Files: map[string][]byte{}}
+	for i, f := range files {
+		src.Files["s/"+f.Path] = []byte(fmt.Sprintf("file number %d\n", i))
+	}
+	judge := &fakes.SkillJudge{Result: ports.JudgeResult{Status: domain.JudgeJudged, Verdict: domain.JudgeVerdict{Class: domain.JudgeSuspicious, Reasons: []string{"odd"}, Files: []string{mark + " (3)", mark}}}}
+	run := (&SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t), Secrets: fakes.SecretPatterns{Values: []string{"abc12345", "xyz67890"}}}).
+		Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/work", Cwd: "/"}, nil, nil)
+	if len(judge.Calls) != 1 {
+		t.Fatalf("%d requests", len(judge.Calls))
+	}
+	req := judge.Calls[0]
+	sent := map[string]string{}
+	for _, f := range req.Files {
+		if _, twice := sent[f.Path]; twice {
+			t.Errorf("two sent files are named %q", f.Path)
+		}
+		sent[f.Path] = string(f.Content)
+	}
+	// The files are sent in the order of their names: a, b, c by size and path.
+	if len(req.Files) != 6 || sent[mark] != "file number 4\n" || sent[mark+" (2)"] != "file number 1\n" ||
+		sent[mark+" (3)"] != "file number 2\n" || sent[mark+" (4)"] != "file number 3\n" || sent["p-********.md"] != "file number 5\n" {
+		t.Errorf("sent %v", sent)
+	}
+	for _, f := range req.Files {
+		if strings.HasSuffix(f.Path, ")") && len(f.Path) > len("cache/"+a+".json") {
+			t.Errorf("%q is longer than the name it stands for", f.Path)
+		}
+	}
+	i := slices.IndexFunc(req.NotSent, func(n domain.NotSent) bool { return n.Reason == domain.NotSentSameName })
+	if i < 0 || req.NotSent[i].Path != "p-********.md" || req.NotSent[i].Size != 10 {
+		t.Errorf("the file whose name no number fits is not held back: %+v", req.NotSent)
+	}
+	jd := run.Judgments[0]
+	if jd.Sent != 6 || len(jd.Left) != 1 || jd.Left[0].Path != "p-xyz67890.md" || !slices.Equal(jd.Verdict.Files, []string{"cache/" + b + ".json", mark}) {
+		t.Errorf("the report: %+v", jd)
+	}
+	if slices.ContainsFunc(jd.Redacted, func(r domain.Redaction) bool { return r.Path == "p-xyz67890.md" && r.Values > 1 }) {
+		t.Errorf("a file that was not sent counts the values of its text: %+v", jd.Redacted)
+	}
+}
+
+// A finding at a relative location that names no place that exists, and no
+// name that a listing gives, is read against the working directory and
+// against the scanned folder. From above a scanned skill s2, "s1/gone.md"
+// is a place beside s2 or one inside it: s2 alone was held back, and a skill
+// nested in s2 was sent. With one reading in no skill, where the file is, is
+// not known, and every skill is held back. The controls: the same place
+// named in full inside s2 holds back s2 and sends the nested skill, and a
+// listed file holds back that file.
+func TestJudgeMissingRelativePlaceWithAReadingOutsideEverySkillHoldsBackEverySkill(t *testing.T) {
+	for _, c := range []struct {
+		name, loc string
+		sent      []string
+	}{
+		{"a place beside the scanned skill, or one inside it", "s1/gone.md", nil},
+		{"the same with a line", "s1/gone.md:3", nil},
+		{"control: a missing place inside the scanned skill, in full", "/t/s2/s1/gone.md", []string{"sub"}},
+		{"control: a listed file, relative to the working directory", "s2/notes.md", []string{"", "sub"}},
+		{"control: a listed file, relative to the scanned folder", "notes.md", []string{"", "sub"}},
+	} {
+		s2 := domain.SkillRef{Name: "s2", Rel: "", Dir: "/t/s2", Files: []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "notes.md", Size: 50}}}
+		sub := domain.SkillRef{Name: "sub", Rel: "sub", Dir: "/t/s2/sub", Files: []domain.SkillFile{{Path: "SKILL.md", Size: 100}, {Path: "x.md", Size: 50}}}
+		src := &fakes.SkillSource{List: []domain.SkillRef{s2, sub}, Files: map[string][]byte{"/SKILL.md": []byte("# two\n"), "/notes.md": []byte("notes\n"), "sub/SKILL.md": []byte("# sub\n"), "sub/x.md": []byte("x\n")}}
+		judge := &fakes.SkillJudge{Result: judged(domain.JudgeNormal)}
+		(&SkillJudging{Source: src, Judge: judge, Workers: 1, Catalog: judgeCatalog(t)}).Run(context.Background(), ports.ScanTarget{Kind: "path", Ref: "/t/s2", Cwd: "/t"},
+			[]domain.Finding{ruleFinding("CG-DLP-002", domain.SeverityHigh, c.loc, "a token")}, []string{c.loc})
+		var got []string
+		for _, r := range judge.Calls {
+			got = append(got, r.Rel)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, c.sent) {
+			t.Errorf("%s: skills sent %q, want %q", c.name, got, c.sent)
+		}
+	}
+}
+
+// Placing a finding in a skill with many deep files costs memory and time
+// that are bounded by the listing: 2,000 files, each under 99 folders of its
+// own (200,000 names, what a listing holds at most), at about 1 KB and at
+// about 2 KB a path. The names that the skill lists from a base inside it
+// were kept byte by byte, which took a gigabyte for the first tree and four
+// times that for the second.
+func TestJudgePlacingAFindingInADeepSkillIsBounded(t *testing.T) {
+	cost := func(pathBytes int) (uint64, time.Duration) {
+		fs := []domain.SkillFile{{Path: "SKILL.md", Size: 10}}
+		for i := range 2000 {
+			var name strings.Builder
+			for range 99 {
+				fmt.Fprintf(&name, "d%04d%s/", i, strings.Repeat("a", pathBytes/100-6))
+			}
+			fs = append(fs, domain.SkillFile{Path: name.String() + "x.md", Size: 10})
+		}
+		src := &fakes.SkillSource{List: []domain.SkillRef{{Name: "a", Dir: "/work/a", Files: fs}}}
+		runtime.GC()
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		start := time.Now()
+		pl := newPlacer(src, ports.ScanTarget{Kind: "path", Ref: "/work/a", Cwd: "/"}, src.List)
+		// A place that is not there, in the skill, and one that ends in a
+		// listed name run into another path.
+		if s := pl.locate("/work/a/gone/" + strings.Repeat("q", 300) + ".md"); !s.placed {
+			t.Errorf("a missing place in the skill is not placed")
+		}
+		if s := pl.locate("/elsewhere/x" + fs[7].Path); s.placed {
+			t.Errorf("a location that ends in a listed name is placed")
+		}
+		took := time.Since(start)
+		runtime.ReadMemStats(&after)
+		return after.TotalAlloc - before.TotalAlloc, took
+	}
+	small, smallTook := cost(950)
+	large, largeTook := cost(1925)
+	t.Logf("1.9 MB of listed paths: %d MB, %s; 3.85 MB: %d MB, %s", small>>20, smallTook, large>>20, largeTook)
+	if small > 256<<20 || large > 2*small+(16<<20) {
+		t.Errorf("placing allocates %d MB for 1.9 MB of listed paths and %d MB for 3.85 MB", small>>20, large>>20)
+	}
+	if largeTook > 8*smallTook+2*time.Second {
+		t.Errorf("placing takes %s for 1.9 MB of listed paths and %s for 3.85 MB", smallTook, largeTook)
 	}
 }

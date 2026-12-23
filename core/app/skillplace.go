@@ -2,6 +2,9 @@ package app
 
 import (
 	"cmp"
+	"crypto/rand"
+	"encoding/binary"
+	"math/bits"
 	"net/url"
 	"path"
 	"path/filepath"
@@ -83,6 +86,7 @@ type placer struct {
 	// use.
 	inside     []baseNames
 	insideDone bool
+	hash       nameHash
 }
 
 // listing is what a skill's listing names, by key: its files and the folders
@@ -250,6 +254,12 @@ func (p *placer) readings(loc string) []reading {
 // nothing that exists counts only when no reading names a place that does (a
 // relative location read against the wrong base, an escape that was none),
 // and one with a cut line suffix only when what is left exists or is listed.
+// When no reading names a place that exists or that a listing names, and
+// one of them falls in no skill, the location is not placed either: a
+// relative location is read against the working directory and against the
+// scanned folder, and with nothing to tell the two apart, the place may be
+// the one outside every skill ("s1/gone.md" from above a scanned skill s2 is
+// a place beside s2, or one in s2 that holds none of a skill nested in it).
 //
 // A location that is placed but names no place that exists may be two paths
 // that a scanner wrote as one ("s1/run.sh /t/s2/notes.md", or one joined
@@ -321,41 +331,82 @@ func (p *placer) endsInAnother(loc string, hits []hit) bool {
 }
 
 // baseNames is a base that lies in a skill's folder, and the names that the
-// skill lists at or under it, written from the base, reversed, in a tree of
-// bytes: node 0 is the root, next the node after a byte, and end marks a
-// node where a name ends.
+// skill lists at or under it, written from the base: each as the hash of
+// its text with its length (nameKey), so that the set takes a few bytes a
+// name whatever the names' length, and longest, the length of the longest.
 type baseNames struct {
-	skill int
-	next  []map[byte]int
-	end   []bool
+	skill   int
+	keys    map[nameKey]struct{}
+	longest int
 }
 
-func (b *baseNames) add(name string) {
-	n := 0
-	for i := len(name) - 1; i >= 0; i-- {
-		c := name[i]
-		m, ok := b.next[n][c]
-		if !ok {
-			m = len(b.next)
-			b.next = append(b.next, map[byte]int{})
-			b.end = append(b.end, false)
-			b.next[n][c] = m
-		}
-		n = m
+// nameKey is a text's length and its hash (nameHash).
+type nameKey struct {
+	hash uint64
+	n    int
+}
+
+// nameHash is a polynomial hash of a text, modulo the prime 2^61-1, at a
+// base that is drawn for each run: the hash of a text with one byte more at
+// its end or at its start is one step from the text's own, so every name on
+// the way down a listed path, and every ending of a location's text, is
+// hashed in one pass. Two texts of one length share a hash by chance about
+// once in 2^61 divided by the length, and a skill cannot choose its names
+// to meet a base that it does not know.
+type nameHash struct{ base uint64 }
+
+const hashPrime = 1<<61 - 1
+
+func newNameHash() nameHash {
+	var b [8]byte
+	_, _ = rand.Read(b[:]) // never fails (crypto/rand)
+	return nameHash{base: binary.LittleEndian.Uint64(b[:])%(hashPrime-256) + 256}
+}
+
+// mul is a*b modulo the prime, for a and b under it.
+func (nameHash) mul(a, b uint64) uint64 {
+	hi, lo := bits.Mul64(a, b)
+	// 2^64 is 8 modulo the prime, and 2^61 is 1.
+	s := hi<<3 | lo>>61
+	s += lo & hashPrime
+	s = s&hashPrime + s>>61
+	if s >= hashPrime {
+		s -= hashPrime
 	}
-	b.end[n] = true
+	return s
 }
 
-// endsIn says whether t ends in one of the names, which costs a step for
-// each byte of the longest name at most.
-func (b *baseNames) endsIn(t string) bool {
-	n := 0
-	for i := len(t) - 1; i >= 0; i-- {
-		m, ok := b.next[n][t[i]]
-		if !ok {
-			return false
+func (nameHash) add(a, b uint64) uint64 {
+	if a += b; a >= hashPrime {
+		a -= hashPrime
+	}
+	return a
+}
+
+// addPath adds rest, a listed path written from the base, and each folder
+// on the way to it: its beginnings up to each slash.
+func (b *baseNames) addPath(h nameHash, rest string) {
+	var sum uint64
+	for i := 0; i < len(rest); i++ {
+		if rest[i] == '/' && i > 0 {
+			b.keys[nameKey{sum, i}] = struct{}{}
 		}
-		if n = m; b.end[n] {
+		sum = h.add(h.mul(sum, h.base), uint64(rest[i])+1)
+	}
+	b.keys[nameKey{sum, len(rest)}] = struct{}{}
+	b.longest = max(b.longest, len(rest))
+}
+
+// endsIn says whether t ends in one of the names. It costs a step for each
+// byte of the longest name at most, and no memory. A text that only shares
+// a name's hash counts as ending in it: that holds back more, never less.
+func (b *baseNames) endsIn(h nameHash, t string) bool {
+	var sum uint64
+	pow := uint64(1)
+	for i := len(t) - 1; i >= 0 && len(t)-i <= b.longest; i-- {
+		sum = h.add(sum, h.mul(uint64(t[i])+1, pow))
+		pow = h.mul(pow, h.base)
+		if _, ok := b.keys[nameKey{sum, len(t) - i}]; ok {
 			return true
 		}
 	}
@@ -371,7 +422,7 @@ func (p *placer) basesInside() []baseNames {
 	if p.insideDone {
 		return p.inside
 	}
-	p.insideDone = true
+	p.insideDone, p.hash = true, newNameHash()
 	type at struct {
 		skill int
 		pre   string
@@ -399,13 +450,15 @@ func (p *placer) basesInside() []baseNames {
 				continue
 			}
 			seen = append(seen, at{in, pre})
-			bn := baseNames{skill: in, next: []map[byte]int{{}}, end: []bool{false}}
-			for n := range p.files[in].names {
+			// Every listed name is a listed path or a folder on the way to
+			// one, so the paths give them all.
+			bn := baseNames{skill: in, keys: map[nameKey]struct{}{}}
+			for n := range p.files[in].paths {
 				if rest, ok := strings.CutPrefix(n, pre); ok && rest != "" {
-					bn.add(rest)
+					bn.addPath(p.hash, rest)
 				}
 			}
-			if len(bn.next) > 1 {
+			if len(bn.keys) > 0 {
 				p.inside = append(p.inside, bn)
 			}
 		}
@@ -420,11 +473,11 @@ func (p *placer) basesInside() []baseNames {
 // path, relative to the working directory, run into the first. Such a path
 // holds no folder name of its skill, so endsInAnother does not see it. This
 // is only asked of a location that names no place that exists, and only for
-// a base inside a skill (most scans have none: the working directory is
-// above the skills), since every skill lists a SKILL.md and such a name
-// alone would hold back every skill for any finding that ends in it. It
-// looks at the listing alone, from the end of the text for as long as the
-// longest name.
+// a base inside a skill (a scanned folder that is a skill, or a scan that
+// was started inside one; a scan of a folder of skills from above them has
+// none), since every skill lists a SKILL.md and such a name alone would
+// hold back every skill for any finding that ends in it. It looks at the
+// listing alone, from the end of the text for as long as the longest name.
 func (p *placer) endsInBaseSkill(loc string, hits []hit) bool {
 	bases := p.basesInside()
 	if len(bases) == 0 {
@@ -435,7 +488,7 @@ func (p *placer) endsInBaseSkill(loc string, hits []hit) bool {
 			t = strings.ToLower(p.src.Fold(t))
 			for i := range bases {
 				b := &bases[i]
-				if !slices.ContainsFunc(hits, func(h hit) bool { return h.skill == b.skill }) && b.endsIn(t) {
+				if !slices.ContainsFunc(hits, func(h hit) bool { return h.skill == b.skill }) && b.endsIn(p.hash, t) {
 					return true
 				}
 			}
@@ -494,7 +547,7 @@ func (p *placer) place(loc string) (spot, bool) {
 		anyExists = anyExists || e
 	}
 	var best []hit
-	bestClass, placed := 3, true
+	bestClass, placed, nowhere := 3, true, false
 	add := func(hs []hit, class int) {
 		switch {
 		case class < bestClass:
@@ -522,6 +575,7 @@ func (p *placer) place(loc string) (spot, bool) {
 			tc = 2
 		}
 		if dc == 3 && tc == 3 {
+			nowhere = true
 			continue
 		}
 		placed = placed && direct
@@ -531,6 +585,12 @@ func (p *placer) place(loc string) (spot, bool) {
 		if tc < 3 {
 			add(th, tc)
 		}
+	}
+	// Nothing is there, and nothing that a listing names, to say which
+	// reading is meant, and one of them is in no skill: the place may be
+	// outside every skill.
+	if nowhere && !anyExists && bestClass == 2 {
+		placed = false
 	}
 	return spot{hits: best, placed: placed && bestClass < 3}, anyExists
 }

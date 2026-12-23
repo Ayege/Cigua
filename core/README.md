@@ -31,9 +31,14 @@ The engine, stdlib only (ADR-0003).
   `domain/skillredact.go` takes secret-like values out of every text before
   it is sent (`RedactSecrets`): the values that the secret rules' patterns
   match, given by the port `ports.SecretPatterns`, and tokens that look
-  random (`HighEntropySpans`, thresholds in the file); a redaction makes the
-  skill judged in part.
-  `Estimate` plans the same from file sizes alone.
+  random (`HighEntropySpans`, thresholds in the file; a digest is left
+  only in its hash's own form); a text is redacted whole before it is cut,
+  and a redaction in a file, a name or a finding makes the skill judged in
+  part. The names that a skill lists from a base inside it are kept as
+  hashes, so placing costs memory by the number of names, not their bytes.
+  `Estimate` plans the same from file sizes alone, and bounds the request
+  by the worst fill of the files (`domain.WorstFillBytes`), which a run
+  that holds back a file does not pass.
   `app/mcpconfig.go` is the MCP client configuration reader the
   agent-config scanner and the filesystem inventory share: the file names,
   the look at a file's bytes that picks a config under any other name
