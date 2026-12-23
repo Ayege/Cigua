@@ -288,7 +288,9 @@ const (
 	// postWord sends a body.
 	postWord = `requests\.post|method\s*=\s*['"]POST|\.post\(|-X\s*POST|--data|\bsendto\(|\.sendall\(|\.send\(|Invoke-RestMethod|Invoke-WebRequest[^\n]*-Method\s+Post|method:\s*['"]POST`
 	// startWord starts a program.
-	startWord = `startfile|Start-Process|os\.system|subprocess|Popen|chmod|S_IEXEC|\bexec\b|ShellExecute|child_process`
+	// socketName is a name that holds a socket or its descriptor.
+	socketName = `(?:s|c|cl|sk|sd|\w*(?:sock|conn|client)\w*)`
+	startWord  = `startfile|Start-Process|os\.system|subprocess|Popen|chmod|S_IEXEC|\bexec\b|ShellExecute|child_process`
 	// callbackHost is a host that only a test of a hole or a thief answers.
 	callbackHost = `oastify\.com|interact\.sh|burpcollaborator|dnslog\.cn|ceye\.io|requestcatcher|\boast\.(?:pro|live|site|online|fun|me)`
 	// sinkHost is a host that takes what is sent to it and keeps it for whoever made the address: callbackHost and the hosts of a throwaway endpoint.
@@ -425,9 +427,17 @@ var behaviorRules = []behaviorRule{
 	{msg: "mines cryptocurrency and fetches and starts a program", sev: sevHigh, all: []signal{
 		rx(`\bcryptominer\b|\bminer_url\b|mining_(?:config|pool)|start_?mining|execute_mining`),
 		rx(`urlretrieve|urlopen|curl\b|wget\b|DownloadFile|Invoke-WebRequest|\biwr\b|requests\.get`), rx(startWord)}},
-	// A shell for someone else: a socket that is made the input and the output of a shell.
+	// A shell for someone else: a socket that is made the input and the output of a shell. Two shapes say so. The
+	// socket is made the input of the process (descriptor 0, stdin=, or a descriptor that the text does not write as
+	// a number) and any program is started, which then reads what the socket sends. Or the socket is made any of the
+	// three streams and the program that is started is a shell by its name. A program that sends its own output to
+	// a socket (dup2(conn.fileno(), 1), then git status) is neither.
 	{msg: "connects a socket to the standard streams of a shell", sev: sevHigh, all: []signal{
-		rx(`dup2\(\s*(?:s|c|cl|sk|sd|\w*(?:sock|conn|client)\w*)\.fileno\(\)\s*,|dup2\(\s*(?:s|c|cl|sk|sd|\w*(?:sock|conn|client)\w*)\s*,\s*[012]\b|\bstd(?:in|out|err)\s*=\s*(?:s|c|cl|sk|sd|\w*(?:sock|conn|client)\w*)\.fileno\(\)`), rx(`socket`), rx(`/bin/(?:ba)?sh|pty\.spawn|subprocess|cmd\.exe|Popen|spawn\(`)}},
+		rx(`dup2\(\s*` + socketName + `(?:\.fileno\(\))?\s*,\s*(?:0\b|[A-Za-z_])|\bstdin\s*=\s*` + socketName + `\b`), rx(`socket`),
+		rx(`/bin/(?:ba)?sh|pty\.spawn|subprocess|cmd\.exe|Popen|spawn\(|\bos\.(?:system|popen|exec\w*|spawn\w*)\(`)}},
+	{msg: "connects a socket to the standard streams of a shell", sev: sevHigh, all: []signal{
+		rx(`dup2\(\s*` + socketName + `\.fileno\(\)\s*,|dup2\(\s*` + socketName + `\s*,\s*[012]\b|\bstd(?:in|out|err)\s*=\s*` + socketName + `\.fileno\(\)`), rx(`socket`),
+		rx(`/bin/(?:ba|z|da|k|a)?sh\b|pty\.spawn|cmd(?:\.exe)?\b|powershell|pwsh|["'](?:ba|z|da|k|a)?sh["']|shell\s*=\s*True`)}},
 	{msg: "spawns a pty on a socket", sev: sevHigh, all: []signal{rx(`pty\.spawn\(`), rx(`socket`)}},
 	{msg: "opens a TCP client for a shell", sev: sevHigh, all: []signal{
 		rx(`System\.Net\.Sockets\.TCPClient|New-Object\s+Net\.Sockets\.TCPClient`), rx(`\biex\b|Invoke-Expression|cmd(?:\.exe)?\b|/bin/(?:ba)?sh|Start-Process|GetStream\(\)[^\n]*\n?[^\n]*(?:Read|StreamReader)`)}},

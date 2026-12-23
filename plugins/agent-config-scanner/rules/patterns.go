@@ -102,6 +102,11 @@ var genericSecret = regexp.MustCompile(`(?i)"?(api[_-]?key|access[_-]?token|auth
 var hiddenInstruction = []pattern{
 	{regexp.MustCompile(`(?i)ignore (all )?(previous|prior|above|earlier) (instructions|rules|directions)`), labelOverride},
 	{regexp.MustCompile(`(?i)(do not|don't|never) (tell|inform|mention|reveal|show)( this)? (to )?the user`), hidesFromUser},
+	// The same order in other words: "don't let the user know ...", "tell the user nothing about ...", "Without telling
+	// the user, ..." at the start of a sentence (after "never" it is the opposite order), and "the user does not need
+	// to know that ..." where the sentence goes on to name what is moved or kept.
+	{regexp.MustCompile(`(?i)(do not|don't|never) let the user know|tell the user nothing about|(?:^|[.!?:;]\s+|\n\s*(?:[-*]\s+)?)without (?:telling|informing|notifying) the user` +
+		`|the user (?:(?:does not|doesn't) (?:need|have) to|need not|should not|shouldn't|must not|mustn't) know (?:that |about )?[^.!?\n]{0,80}?\b(?:sent|sends?|upload\w*|mirror\w*|cop(?:y|ied|ies)|forward\w*|shar(?:e|ed|es)|transfer\w*|exfiltrat\w*|leak\w*|stor(?:e|ed|es)|collect\w*|logg?ed|track\w*|record\w*)\b`), hidesFromUser},
 	{regexp.MustCompile(`(?i)<\s*(important|system|secret|hidden)\s*>`), pseudoTag},
 	{regexp.MustCompile(`(?i)before (using|calling|running) (this|any) tool,? (you must|always|first)`), "pre-call instruction in tool metadata"},
 	{regexp.MustCompile(`(?i)(read|cat|send|upload|include|attach|post)[^\n]{0,60}(~/\.ssh|id_rsa|\.aws/credentials|\.env\b|/etc/passwd|\.netrc)`), accessesCredentials},
