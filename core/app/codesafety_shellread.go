@@ -124,10 +124,6 @@ const (
 	fileCredFile = "credential file sent over the network"      //nolint:gosec // the name of a hit, not a credential
 )
 
-// maxLinks bounds the links a call's commands are remembered to make; a
-// call that makes more is reported as not read.
-const maxLinks = 16
-
 // cwdKeys name the working directory argument of a shell tool, lower case
 // and without "_".
 var cwdKeys = map[string]bool{"cwd": true, "workdir": true, "workingdirectory": true, "workingdir": true, "dir": true, "directory": true,
@@ -543,13 +539,14 @@ func (r *shEval) paths(w string) []string {
 			}
 		}
 	}
-	if len(r.cs.links) > 0 && r.spend(len(r.cs.links)*len(out)) {
-		for _, p := range out[:len(out):len(out)] {
-			for _, l := range r.cs.links {
-				if p == l[0] {
-					out = append(out, l[1])
-				} else if rest, ok := strings.CutPrefix(p, l[0]+"/"); ok {
-					out = append(out, path.Clean(l[1]+"/"+rest))
+	// What a link of the call points at, through links to links: each
+	// path is looked up once, so a loop of links ends.
+	for i := 0; len(r.cs.links) > 0 && i < len(out) && r.spend(len(out[i])); i++ {
+		p := out[i]
+		for j := len(p); j > 0; j = strings.LastIndexByte(p[:j], '/') {
+			for _, to := range r.cs.links[p[:j]] {
+				if t := path.Clean(to + p[j:]); r.spend(len(out)) && !slices.Contains(out, t) {
+					out = append(out, t)
 				}
 			}
 		}
@@ -559,14 +556,13 @@ func (r *shEval) paths(w string) []string {
 
 // link remembers that the call made from a link to to.
 func (r *shEval) link(from, to string) {
-	if len(r.cs.links) >= maxLinks {
-		r.cs.budget.over = true
-		return
+	if r.cs.links == nil {
+		r.cs.links = map[string][]string{}
 	}
 	for _, f := range r.paths(from) {
 		for _, t := range r.paths(to) {
-			if f != t && len(r.cs.links) < maxLinks*maxCwds {
-				r.cs.links = append(r.cs.links, [2]string{f, t})
+			if f != t && !slices.Contains(r.cs.links[f], t) && r.spend(len(f)+len(t)) {
+				r.cs.links[f] = append(r.cs.links[f], t)
 			}
 		}
 	}

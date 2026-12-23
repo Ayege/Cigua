@@ -84,6 +84,48 @@ func (s stream) merge(o stream, first bool) stream {
 	return out
 }
 
+// outputs joins what the commands of a list print, as merge does one pair
+// at a time, with the text joined once at the end: a list of many commands
+// costs its length, not its length for each command.
+type outputs struct {
+	s     stream
+	parts []string
+	size  int
+	n     int
+}
+
+func (o *outputs) add(s stream) {
+	o.n++
+	if o.n == 1 {
+		o.s = s
+		return
+	}
+	if o.n == 2 && o.s.known {
+		o.parts, o.size = []string{o.s.text}, len(o.s.text)
+	}
+	out := stream{taint: o.s.taint | s.taint, piped: o.s.piped || s.piped}
+	switch {
+	case o.s.known && s.known && o.size+len(s.text) <= maxValueLen:
+		out.known = true
+		o.parts, o.size = append(o.parts, s.text), o.size+len(s.text)
+	case o.s.known && s.known:
+		out.taint |= tHidden // longer than the reader keeps
+	case o.s.known && o.size > 0 || s.known && s.text != "":
+		out.taint |= tHidden // text of the call mixed with text it cannot read
+	}
+	if !out.known {
+		o.parts, o.size = nil, 0
+	}
+	o.s = out
+}
+
+func (o *outputs) stream() stream {
+	if o.n > 1 && o.s.known {
+		o.s.text = strings.Join(o.parts, "")
+	}
+	return o.s
+}
+
 // marker is the placeholder a word holds for text of this taint.
 func (t taint) marker() string {
 	switch {
@@ -244,19 +286,19 @@ func (r *shEval) script(text string, t taint, pos []field, in stream) stream {
 		restore = r.positional(pos)
 	}
 	var out stream
-	first := true
 	p := &shParser{src: text, b: &r.cs.budget, depth: r.depth, marks: r.depth > 1}
 	if r.depth == 1 {
 		// The top level is read a statement at a time, so the memory held is
 		// that of one statement, whatever the length of the script.
+		var all outputs
 		for !p.eof() {
 			lists := p.list(0, nil, 1)
 			if len(lists) == 0 {
 				break
 			}
-			out = out.merge(r.lists(lists, in), first)
-			first = false
+			all.add(r.lists(lists, in))
 		}
+		out = all.stream()
 	} else {
 		out = r.lists(p.script().lists, in)
 	}
@@ -319,8 +361,8 @@ func itoa(i int) string {
 
 // lists reads pipelines in order; what they print together is returned.
 func (r *shEval) lists(ls []*shPipeline, in stream) stream {
-	var out stream
-	for k, pl := range ls {
+	var out outputs
+	for _, pl := range ls {
 		if r.cs.budget.over {
 			break
 		}
@@ -345,9 +387,9 @@ func (r *shEval) lists(ls []*shPipeline, in stream) stream {
 		if maybe {
 			r.cond--
 		}
-		out = out.merge(s, k == 0)
+		out.add(s)
 	}
-	return out
+	return out.stream()
 }
 
 // command reads one command of a pipeline with standard input in.
@@ -506,7 +548,7 @@ func (r *shEval) simple(c *shCommand, in stream) stream {
 
 func (r *shEval) simpleOnce(c *shCommand, in stream) stream {
 	// Words are expanded before the command's own assignments apply.
-	var argv []field
+	argv := make([]field, 0, len(c.words))
 	for _, w := range c.words {
 		argv = append(argv, r.fields(w)...)
 	}
@@ -595,13 +637,38 @@ func (r *shEval) assigned(a shAssign) []shVal {
 	return []shVal{{s: old.s + sep + v.s, taint: old.taint | v.taint, arr: v.arr}}
 }
 
+// collapseMarks writes a run of one mark as one: text the reader does not
+// follow, twice, is such text.
+func collapseMarks(s string) string {
+	run := false
+	for i := 1; i < len(s) && !run; i++ {
+		run = s[i] == s[i-1] && s[i] <= numAny[0]
+	}
+	if !run {
+		return s
+	}
+	b := make([]byte, 0, len(s))
+	for i := 0; i < len(s); i++ {
+		if i > 0 && s[i] == s[i-1] && s[i] <= numAny[0] {
+			continue
+		}
+		b = append(b, s[i])
+	}
+	return string(b)
+}
+
 // assign sets a variable: to vals alone where the assignment is certain to
 // run, as further values it may hold where it is not.
 func (r *shEval) assign(name string, vals []shVal, added bool) {
-	for _, v := range vals {
+	for i, v := range vals {
+		if c := collapseMarks(v.s); len(c) != len(v.s) {
+			vals = append([]shVal(nil), vals...)
+			vals[i].s, v.s = c, c
+		}
 		if len(v.s) > maxValueLen {
-			r.cs.budget.over = true
-			return
+			// Longer than the reader keeps: it may hold anything.
+			vals = append([]shVal(nil), vals...)
+			vals[i] = shVal{s: hiddenAny, taint: v.taint | tHidden}
 		}
 	}
 	if name == "PATH" {
@@ -755,10 +822,6 @@ func (b *fieldBuilder) value(v shVal, dq bool, ifs string) {
 // alternative, split at IFS.
 func (r *shEval) fields(w *shWord) []field {
 	if w == nil {
-		return nil
-	}
-	if w.many {
-		r.cs.budget.over = true // more brace alternatives than the reader follows
 		return nil
 	}
 	if len(w.alts) > 0 {

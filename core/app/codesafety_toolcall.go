@@ -2678,8 +2678,11 @@ func (r *shEval) sends(name string, a *argvRun, j int) {
 // fileForms returns the files a word may name: the word, and what follows
 // an = or an @ in it (curl -F f=@FILE, -d @FILE, --upload-file=FILE).
 func fileForms(x field) []field {
-	out := []field{x}
 	w := x.s
+	if strings.IndexByte(w, '@') < 0 && strings.IndexByte(w, '=') < 0 {
+		return []field{x}
+	}
+	out := []field{x}
 	for _, c := range []string{w[strings.LastIndexByte(w, '@')+1:], w[strings.IndexByte(w, '=')+1:]} {
 		c = strings.TrimPrefix(c, "@")
 		if c != w && c != "" {

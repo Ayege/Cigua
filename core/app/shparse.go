@@ -26,7 +26,7 @@ import "strings"
 
 // shBudget counts the work of reading one tool call: the bytes lexed and the
 // words evaluated. left is what remains; over is set when it ran out or the
-// nesting went past maxShellDepth.
+// nesting went past maxShellDepth or maxShellNest.
 type shBudget struct {
 	left int
 	over bool
@@ -44,6 +44,11 @@ const (
 	// maxShellDepth bounds scripts inside scripts (substitutions, sh -c,
 	// eval, functions): past it the call is reported as not read.
 	maxShellDepth = 16
+	// maxShellNest bounds the groups, subshells, compound commands and
+	// substitutions open at one point of a script, with the same result. It
+	// is far above what code in any language nests, since the text of a
+	// file the call writes is read too.
+	maxShellNest = 200
 	// maxBraceAlts bounds the words brace expansion makes of one word.
 	maxBraceAlts = 64
 	// hiddenAny stands in a word for text the call computes and the reader
@@ -132,13 +137,11 @@ type shPart struct {
 }
 
 // shWord is a word: its parts, the bytes it was read from, and the words
-// brace expansion makes of it (alts; many when there are more than
-// maxBraceAlts).
+// brace expansion makes of it (alts).
 type shWord struct {
 	parts    []shPart
 	pos, end int
 	alts     []*shWord
-	many     bool
 }
 
 // lit returns the text of a word made only of literal parts, and whether it
@@ -173,7 +176,8 @@ type shParser struct {
 	src   string
 	i     int
 	b     *shBudget
-	depth int
+	depth int // scripts inside scripts
+	nest  int // what is open in this script and the ones around it
 	// marks is set for text the reader built, whose mark bytes (hiddenAny,
 	// outsideAny, numAny) are its own; in the text of a call they are bytes
 	// the reader does not follow.
@@ -189,12 +193,6 @@ type pendingDoc struct {
 	delim  string
 	quoted bool // the delimiter was quoted: the body is literal
 	tabs   bool // <<-: leading tabs are dropped
-}
-
-// parseShell reads src as a script, its work counted against b.
-func parseShell(src string, b *shBudget, depth int, marks bool) *shScript {
-	p := &shParser{src: src, b: b, depth: depth, marks: marks}
-	return p.script()
 }
 
 func (p *shParser) script() *shScript {
@@ -297,7 +295,7 @@ func (p *shParser) docBody(d pendingDoc) {
 		d.r.word = &shWord{parts: []shPart{{kind: partQuoted, text: body}}, pos: start, end: end}
 		return
 	}
-	sub := &shParser{src: body, b: p.b, depth: p.depth + 1, marks: p.marks}
+	sub := &shParser{src: body, b: p.b, depth: p.depth + 1, nest: p.nest, marks: p.marks}
 	d.r.word = &shWord{parts: sub.parts(endText), pos: start, end: end}
 }
 
@@ -475,13 +473,7 @@ func (p *shParser) command() *shCommand {
 		}
 		p.i++
 		c.kind = shSubshell
-		p.depth++
-		if p.depth > maxShellDepth {
-			p.b.over = true
-			return nil
-		}
-		c.body = p.list(stopParen, nil, 0)
-		p.depth--
+		c.body = p.nested(stopParen, nil)
 		if p.i < len(p.src) && p.src[p.i] == ')' {
 			p.i++
 		}
@@ -552,9 +544,9 @@ func (p *shParser) command() *shCommand {
 
 // nested reads a list one level deeper.
 func (p *shParser) nested(stop uint8, words []string) []*shPipeline {
-	p.depth++
-	defer func() { p.depth-- }()
-	if p.depth > maxShellDepth {
+	p.nest++
+	defer func() { p.nest-- }()
+	if p.nest > maxShellNest {
 		p.b.over = true
 		return nil
 	}
@@ -575,13 +567,13 @@ func (p *shParser) funcBody(c *shCommand) {
 	for p.blanks(); p.i < len(p.src) && p.src[p.i] == '\n'; p.blanks() {
 		p.newline()
 	}
-	p.depth++
-	if p.depth > maxShellDepth {
+	p.nest++
+	if p.nest > maxShellNest {
 		p.b.over = true
 	} else {
 		c.fn = p.command()
 	}
-	p.depth--
+	p.nest--
 	c.end = p.i
 }
 
@@ -822,10 +814,8 @@ func (p *shParser) word() *shWord {
 	}
 	w := &shWord{parts: parts, pos: start, end: p.i}
 	if raw := p.src[start:p.i]; strings.IndexByte(raw, '{') >= 0 && strings.IndexByte(raw, '}') >= 0 && (strings.IndexByte(raw, ',') >= 0 || strings.Contains(raw, "..")) {
-		alts, many := braceAlts(raw, p.b)
-		w.many = many
-		for _, a := range alts {
-			sub := &shParser{src: a, b: p.b, depth: p.depth + 1, marks: true}
+		for _, a := range braceAlts(raw, p.b) {
+			sub := &shParser{src: a, b: p.b, depth: p.depth + 1, nest: p.nest, marks: true}
 			if ps := sub.parts(endWord); len(ps) > 0 {
 				w.alts = append(w.alts, &shWord{parts: ps, pos: start, end: p.i})
 			}
@@ -958,7 +948,7 @@ func (p *shParser) parts(end uint8) []shPart {
 			}
 			p.b.spend(j - p.i)
 			flush()
-			out = append(out, shPart{kind: partCmd, dq: dq, sub: parseShell(body.String(), p.b, p.depth+1, p.marks)})
+			out = append(out, shPart{kind: partCmd, dq: dq, sub: p.inner(body.String())})
 			p.i = min(j+1, len(p.src))
 		case (c == '<' || c == '>') && !dq && p.procSubAt():
 			flush()
@@ -987,13 +977,7 @@ func (p *shParser) parts(end uint8) []shPart {
 // subScript reads a script up to its closing ")", one level deeper.
 func (p *shParser) subScript() *shScript {
 	s := &shScript{}
-	p.depth++
-	if p.depth > maxShellDepth {
-		p.b.over = true
-	} else {
-		s.lists = p.list(stopParen, nil, 0)
-	}
-	p.depth--
+	s.lists = p.nested(stopParen, nil)
 	if p.i < len(p.src) && p.src[p.i] == ')' {
 		p.i++
 	}
@@ -1003,7 +987,14 @@ func (p *shParser) subScript() *shScript {
 // arith reads the text of an arithmetic expression src[from:to] for the
 // substitutions in it: as a script in which << starts no here-document.
 func (p *shParser) arith(from, to int) *shScript {
-	sub := &shParser{src: p.src[from:to], b: p.b, depth: p.depth + 1, noDoc: true, marks: p.marks}
+	sub := &shParser{src: p.src[from:to], b: p.b, depth: p.depth + 1, nest: p.nest, noDoc: true, marks: p.marks}
+	return sub.script()
+}
+
+// inner reads text found inside this script (the body of backticks) as a
+// script of its own, one level deeper.
+func (p *shParser) inner(text string) *shScript {
+	sub := &shParser{src: text, b: p.b, depth: p.depth + 1, nest: p.nest, marks: p.marks}
 	return sub.script()
 }
 
@@ -1129,15 +1120,17 @@ func (p *shParser) braceParam(dq bool) shPart {
 // braceAlts returns the words brace expansion makes of the raw word (its
 // quotes and expansions kept): {a,b} is each alternative, {x..y} a sequence,
 // which is read as text the reader does not follow (hiddenAny). nil when the
-// word has no brace expansion; many when it has more than maxBraceAlts.
-func braceAlts(raw string, b *shBudget) (alts []string, many bool) {
+// word has no brace expansion. With more than maxBraceAlts words it is one
+// word in which each expansion is such text, so it matches every word the
+// shell would make.
+func braceAlts(raw string, b *shBudget) (alts []string) {
 	queue := []string{raw}
 	expanded := false
 	for len(queue) > 0 {
 		w := queue[0]
 		queue = queue[1:]
 		if !b.spend(len(w)) {
-			return nil, true
+			return nil
 		}
 		open, commas, shut := braceGroup(w)
 		if open < 0 {
@@ -1160,13 +1153,28 @@ func braceAlts(raw string, b *shBudget) (alts []string, many bool) {
 			from = c + 1
 		}
 		if len(queue)+len(alts) > maxBraceAlts {
-			return nil, true
+			return []string{braceAny(raw, b)}
 		}
 	}
 	if !expanded {
-		return nil, false
+		return nil
 	}
-	return alts, false
+	return alts
+}
+
+// braceAny is the raw word with each brace expansion replaced by text the
+// reader does not follow.
+func braceAny(raw string, b *shBudget) string {
+	var out strings.Builder
+	for b.spend(len(raw)) {
+		open, _, shut := braceGroup(raw)
+		if open < 0 {
+			break
+		}
+		out.WriteString(raw[:open] + hiddenAny)
+		raw = raw[shut+1:]
+	}
+	return out.String() + raw
 }
 
 // braceGroup finds the first brace expansion of a raw word: the index of its

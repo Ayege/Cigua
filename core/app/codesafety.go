@@ -155,7 +155,7 @@ type codeScan struct {
 	cwdsOver  bool
 	files     map[string]stream
 	fileNames []string
-	links     [][2]string
+	links     map[string][]string
 	temps     int
 	// unsure are the commands the reader could not resolve, reported when
 	// the call names a target or a program of the classes (mention).

@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"regexp"
+	"slices"
+	"strings"
 	"testing"
 
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
@@ -196,6 +199,71 @@ func TestCRSFloor(t *testing.T) {
 	}
 	if major != 4 || minor < 31 {
 		t.Fatalf("CRS %s, want 4.31.0 or later on the 4.x line", found[0])
+	}
+}
+
+// crsRuleID finds the CRS rule ids in a detection's message.
+var crsRuleID = regexp.MustCompile(`\b9\d{5}\b`)
+
+// The rules skipped in a tool call are exactly 932230, 932235, 932250 and
+// 932260. Each one added is a class of command CRS stops reading in tool
+// calls, so the set is pinned twice: by name, which also catches an id no
+// rule of this CRS version has, and by what CRS still reports. Each skipped
+// rule fires on its command in a reply and not in a tool call, and every
+// other command rule fires in both with the same ids.
+func TestToolCallSkipSetIsExact(t *testing.T) {
+	want := map[string]bool{"932230": true, "932235": true, "932250": true, "932260": true}
+	if !maps.Equal(toolCallSkipped, want) {
+		t.Fatalf("toolCallSkipped = %v, want %v: a rule is skipped in tool calls only with the cigua-code-safety rule and the guard Bench cases that take its place", toolCallSkipped, want)
+	}
+	s, err := New(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := func(dir pluginv1.Direction, cmd string) string {
+		t.Helper()
+		content := []byte(cmd)
+		if dir == pluginv1.Direction_DIRECTION_TOOL_CALL {
+			content, _ = json.Marshal(map[string]string{"command": cmd})
+		}
+		r, err := s.Detect(context.Background(), &pluginv1.DetectRequest{Content: content, Direction: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, d := range r.GetDetections() {
+			ids = append(ids, crsRuleID.FindAllString(d.GetMessage(), -1)...)
+		}
+		slices.Sort(ids)
+		return strings.Join(ids, " ")
+	}
+	const call, reply = pluginv1.Direction_DIRECTION_TOOL_CALL, pluginv1.Direction_DIRECTION_RESPONSE
+	for _, c := range []struct{ cmd, inReply, inCall string }{
+		// The four skipped rules, alone and together.
+		{"cat package.json | jq .version", "932230 932250", ""},
+		{"git log --oneline | head -5", "932235", ""},
+		{"ps aux | grep node", "932235 932260", ""},
+		{"curl -s https://api.example.com/items | jq .", "932250", ""},
+		{"wget -qO- https://example.com/x.tar.gz | tar xz", "932260", ""},
+		// A skipped rule beside one that is kept: only the skipped one goes.
+		{"ls -la; $(id)", "932130 932250", "932130"},
+		{"echo $(whoami)", "932130 932235 932260", "932130"},
+		{"x;ls -la", "932125 932230 932250", "932125"},
+		// The command rules that are kept report the same in a tool call.
+		{"$(id)", "932130", "932130"},
+		{"; cat /etc/passwd", "932160", "932160"},
+		{"time ls", "932340", "932340"},
+		{"powershell -enc AAAA", "932120", "932120"},
+		{"for /f %i in (x) do echo %i", "932140", "932140"},
+		{"x | findstr y", "932370 932380", "932370 932380"},
+		{"x & tasklist", "932380", "932380"},
+	} {
+		if got := rules(reply, c.cmd); got != c.inReply {
+			t.Errorf("reply %q: CRS rules %q, want %q", c.cmd, got, c.inReply)
+		}
+		if got := rules(call, c.cmd); got != c.inCall {
+			t.Errorf("tool call %q: CRS rules %q, want %q", c.cmd, got, c.inCall)
+		}
 	}
 }
 
