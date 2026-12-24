@@ -189,13 +189,14 @@ scores, have not been opened.
 | The same cases: labelled right | 70.2% | 79.3% |
 | The same cases: malicious skills caught | 67.7% | 78.8% |
 | Attack commands in tool calls blocked, of 182 | 91 (50%) | 182 (100%) |
-| Ordinary commands in tool calls blocked, of 284 | 77 (27.1%) | 44 (15.5%) |
+| Ordinary commands in tool calls blocked, of 284 | 77 (27.1%) | 23 (8.1%) |
 
 "Before" is the B669 freeze (`a340ddc9`) for the skill rows and main as of
 `efb9a5f2` for the tool-call rows; "now" is main at `b4d67f01`, measured on
-2026-12-23. Of the 44 ordinary commands still blocked, 29 are blocked by
-Coraza rule-set rules that still apply to tool calls and 15 by the command
-rules, by design. Records:
+2026-12-23, with the Coraza plugin 0.7.0 for the ordinary commands (44 at
+`b4d67f01`). Of the 23 still blocked, 15 are blocked by the command rules, by
+design, and 8 by Coraza's SQL injection, request forgery and script rules,
+which stay for tools that are not a shell. Records:
 [MalSkillBench](hack/eval/malskillbench/PROTOCOL.md),
 [SkillTrustBench](hack/eval/skilltrustbench/README.md),
 [tool calls](docs/runtime-guard.md) with the list in

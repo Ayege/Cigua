@@ -350,10 +350,12 @@ Usage: `cigua bench import --suite NAME --license SPDX --detection ID [flags] FI
 | `-direction DIRECTION` | `"PROMPT"` | DIRECTION: PROMPT\|RESPONSE\|TOOL\_CALL\|TOOL\_RESULT |
 | `-label-field FIELD` | `"label"` | JSON FIELD holding the label |
 | `-language LANGUAGE` |  | BCP 47 LANGUAGE of the samples |
+| `-language-field FIELD` |  | JSON FIELD holding each row's BCP 47 language (--language where it is empty) |
 | `-license SPDX` |  | dataset license, an SPDX id (required; check it before use) |
 | `-limit int` |  | keep at most N rows |
 | `-o FILE` | `"-"` | output suite YAML FILE |
 | `-positive VALUES` | `"1"` | comma list of label VALUES meaning positive |
+| `-skip FIELD=VALUE` |  | leave out rows whose FIELD=VALUE (compared as a string) |
 | `-source URL` |  | upstream dataset URL |
 | `-suite NAME` |  | suite NAME (required) |
 | `-text-field FIELD` | `"text"` | JSON FIELD holding the sample text |

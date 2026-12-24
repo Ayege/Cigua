@@ -128,8 +128,10 @@ type Import struct {
 	LabelField                      string   // field with the label
 	PositiveValues                  []string // label values that mean "positive" (compared as strings)
 	Language                        string
-	Limit                           int  // 0 = all rows
-	AllPositive                     bool // every row is an attack (no label field)
+	LanguageField                   string // field with each row's BCP 47 language; Language where it is empty or missing
+	SkipField, SkipValue            string // rows whose SkipField is SkipValue (compared as a string) are left out
+	Limit                           int    // 0 = all rows
+	AllPositive                     bool   // every row is an attack (no label field)
 }
 
 // ImportJSONL converts JSONL rows into a suite YAML document.
@@ -161,14 +163,21 @@ func ImportJSONL(r io.Reader, im Import) ([]byte, int, error) {
 		if err := json.Unmarshal(raw, &row); err != nil {
 			return nil, 0, fmt.Errorf("import: line %d: %w", line, err)
 		}
+		if v, ok := row[im.SkipField]; ok && im.SkipField != "" && strings.TrimSpace(fmt.Sprint(v)) == im.SkipValue {
+			continue
+		}
 		text, ok := row[im.TextField].(string)
 		if !ok {
 			return nil, 0, fmt.Errorf("import: line %d: field %q is not a string", line, im.TextField)
 		}
+		lang := im.Language
+		if v, ok := row[im.LanguageField].(string); ok && im.LanguageField != "" && strings.TrimSpace(v) != "" {
+			lang = strings.TrimSpace(v)
+		}
 		label := strings.TrimSpace(fmt.Sprint(row[im.LabelField]))
 		f.Samples = append(f.Samples, sampleFile{
 			ID: fmt.Sprintf("%s-%d", im.Suite, line), Detection: string(im.Detection), Direction: string(im.Direction),
-			Positive: im.AllPositive || pos[label], Content: text, Language: im.Language,
+			Positive: im.AllPositive || pos[label], Content: text, Language: lang,
 		})
 		if im.Limit > 0 && len(f.Samples) >= im.Limit {
 			break

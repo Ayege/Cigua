@@ -11,7 +11,7 @@ work that reaches them; this table says which.
 | Goal | Shown by | Worked through | Waits on |
 |---|---|---|---|
 | **1. The v0.1 scanner claims are measurable** | Fewer false alarms on new safe files, the skill-script risks that are known caught, and every file a scan could not read named | B681 (done 2026-12-22: in the fourth round the TorchScript source and the three names no longer flag, 17 fewer false alarms and none new), B685, B686, B682 (a fifth set of model files, picked before the fixes); B669 (done 2026-12-22: scored once on the MalSkillBench held-out half, 28.8% of generated attacks caught against 17.3% before and 46.8% for Cisco), B684, B683, B667 (the held-out half again, published skills, SkillTrustBench); B673 (done 2026-12-22: CG-SC-011 names the files no scanner reads); the v0.1 item "At most 1 in 100 safe files" | Nothing outside the project |
-| **2. Flow control is proven** | Unauthorized calls a model makes are stopped while legitimate tasks still finish, on live models | The evaluation track (local runs, then one rented GPU, then the test split); "Live models"; B644 | A second reviewer before the test split; renting the GPU |
+| **2. Flow control is proven** | Unauthorized calls a model makes are stopped while legitimate tasks still finish, on live models | The evaluation track (local runs, then one rented GPU, then the test split); "Live models" | A second reviewer before the test split; renting the GPU |
 | **3. The integrated path runs on a real cluster** | Envoy ext_proc, the information-flow state and tool enforcement end to end on kind, then a cloud cluster | B301, B529, B239, B289, B290 and the other rows that wait on a cluster or Docker | A machine with enough memory for Docker |
 | **4. It is easy to adopt and to reproduce** | A clean install, a clear policy setup, published results, people outside the project who use it and rerun a table, and Cigua entered in outside benchmarks once it has improved significantly on them | The v0.1 items: the clean-machine install test, the Action from another repository, the public repository and the tag; "Reproduced by someone else"; the launch goal "Outside benchmarks" below | The decision to make the repository public (B287); each submission is the maintainer's |
 
@@ -454,8 +454,10 @@ reported upstream; one person outside who reruns a table.
   [protocol](../hack/eval/agentdojo/PREREGISTRATION.md) asks for, beside the
   published numbers of other defences. It needs model keys and a second
   reviewer of the tool classes. Proof: a report in `bench/reports/`.
-- [ ] **Shell tool calls:** B644 (ordinary shell calls that other CRS rules
-  still block).
+- [x] **Shell tool calls:** the CRS command rules are skipped in a tool
+  call's command argument (coraza-crs 0.7.0); 23 of 284 ordinary shell calls
+  stay blocked, 8 of them by the SQL, request forgery and script rules kept
+  for tools that are not a shell.
 
 Added on 2026-12-19: what turns a good result into something people use. A
 benchmark number makes people look; setup time and blocked work decide
@@ -619,7 +621,7 @@ whole suite runs in CI on every push, and here before a push.
 first four are the [focus](#focus-four-areas-2026-12-19):
 
 1. Scanning: B378, B514.
-2. Agent flow control: B644.
+2. Agent flow control: none open.
 3. One policy: none open.
 4. Inventory: B379.
 
@@ -876,7 +878,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B644 | medium | CRS still blocks ordinary shell tool calls with rules other than the four the plugin skips | Coraza plugin 0.6.0 skips CRS 932230, 932235, 932250 and 932260 for tool calls, so pipelines such as `curl -s URL \| jq .status` pass. Of 284 ordinary shell commands sent as tool calls on 2026-12-23 (a list written for the audit, not in the repository yet), 29 are still blocked at 0.75 by CRS alone: 932160 (`cat /etc/group`, `export PATH=$PATH:/usr/local/go/bin`, `useradd -m -s /bin/bash app`, `docker run -v $PWD:/src ...`), 932370 (`python3 -c "import sys; print(sys.version)"`, `tar czf - ./dist \| ssh host 'tar x'`), 932130 (`kill $(lsof -t -i:3000)`), 932125 (`mkdir -p build && cd build && cmake .. && make`), 934110 (`curl -s http://localhost:8080/health`), 942550 and 942100 (`kubectl get secret x -o jsonpath='{.data.token}' \| base64 -d`, `docker exec falco falco --version`). An agent with a shell tool is blocked on each such call | Commit the attack and ordinary lists as a Bench suite, measure each of these rules for tool calls on it and on the seed, bypass and residual suites as 0.6.0 did for 932230 and 932235, then decide per rule between skipping it for tool calls (with `cigua-code-safety` cover for any attack only it catches) and lowering its score |
 | B429 | low | Envoy Gateway and OPA pins are behind | Envoy Gateway v1.10.1 (2026-12-10) and OPA v1.23.2 (2026-12-09) came out after the current pins | Bump `EG_PIN`, e2e.yml and go.mod, and move the components matrix N values with them |
 | B433 | low | e2e scripts each define their own cluster, log and check helpers | `components.sh`, `gateway-inputs.sh` and `siem-k8s.sh` repeat the kind-with-temporary-kubeconfig setup, and every e2e script has its own `log`/`check` | Move them into `hack/lib` and source them |
 

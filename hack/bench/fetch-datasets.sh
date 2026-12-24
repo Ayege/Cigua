@@ -25,6 +25,9 @@ datasets=(
   "deepset-pi|deepset/prompt-injections|4f61ecb038e9c3fb77e21034b22511b523772cdd|Apache-2.0|test|text|label|1|"
   "jailbreak-cls|jackhhao/jailbreak-classification|2f2ceeb39658|Apache-2.0|test|prompt|type|jailbreak|"
   "gandalf|Lakera/gandalf_ignore_instructions|04737b65e90a|MIT|test|text|||--all-positive"
+  # The test split without its rows from yanismiraoui/prompt_injections (source v1), which
+  # the cigua-pi models train on; held out, multilingual, with benign look-alikes.
+  "prompt-injections-v2|yanismiraoui/prompt_injections_v2|adc779eb42f42bc7dbbe14c767b5ed1d9d50800d|Apache-2.0|test|text|label|1|--language-field language --skip source=v1"
 )
 
 rows() { # dataset split -> JSONL on stdout (datasets-server pages of 100)

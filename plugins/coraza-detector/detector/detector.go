@@ -59,10 +59,74 @@ var ruleFamilies = []struct {
 // or too deep to read are each reported. Reading a shell command without
 // running it cannot be complete, so the control that does not depend on it
 // is flow control and approval of the call (docs/agent-security.md).
-//
-// Every other rule id applies to every direction, and
-// TestToolCallSkipSetIsExact holds the set to these four.
 var toolCallSkipped = map[string]bool{"932230": true, "932235": true, "932250": true, "932260": true}
+
+// commandArgSkipped are CRS rules not applied to the command argument of a
+// tool call (commandArgs): 932130 (a shell expression such as `$(...)`),
+// 932160 (shell code: a path or a program name such as /etc/group or
+// /bin/bash), 932125 (a PowerShell alias after a separator) and 932370
+// (Windows command injection). In a shell command they are ordinary syntax,
+// and they blocked `kill $(lsof -t -i:3000)`, `cat /etc/group`, `mkdir -p
+// build && cd build` and `python3 -c "import sys; print(sys.version)"`;
+// cigua-code-safety reads that argument as a shell command in their place.
+// In any other argument they stay, because there the same syntax has no
+// ordinary use: `$(id)` in a file name is a probe of a tool that builds a
+// shell line from its arguments, and /etc/shadow as the path of a file tool
+// is a read no other rule here reports. A rule is skipped only when every
+// value it matched is a command argument.
+//
+// Every rule not in these two sets applies to every direction and every
+// argument. The SQL injection (942), request forgery (934), script injection
+// (941) and PHP (933) rules read the arguments of tools that are not a shell,
+// such as a query or a URL, which cigua-code-safety does not read in their
+// place; they still block some ordinary shell calls, such as a JSON body sent
+// with `curl -d` or `curl -s http://localhost:8080/health` (docs/runtime-guard.md
+// lists them). TestToolCallSkipSetIsExact holds both sets.
+var commandArgSkipped = map[string]bool{"932125": true, "932130": true, "932160": true, "932370": true}
+
+// commandArgs are the argument names a shell tool gives its command, written
+// in lower case without "_" or "-": the last name of the argument's path
+// (flattenJSON) is compared, so `{"input":{"command":...}}` and
+// `{"commands":["..."]}` are command arguments too.
+var commandArgs = map[string]bool{"cmd": true, "command": true, "commands": true, "commandline": true, "script": true, "shell": true}
+
+// lastName returns the last object key of a flattenJSON path, without array
+// indexes, in lower case and without "_" or "-": "input.command" and
+// "commands[2]" give "command" and "commands".
+func lastName(path string) string {
+	for strings.HasSuffix(path, "]") {
+		i := strings.LastIndexByte(path, '[')
+		if i < 0 {
+			break
+		}
+		path = path[:i]
+	}
+	for i := len(path) - 1; i >= 0; i-- {
+		if path[i] != '.' {
+			continue
+		}
+		escapes := 0
+		for j := i - 1; j >= 0 && path[j] == '\\'; j-- {
+			escapes++
+		}
+		if escapes%2 == 0 {
+			path = path[i+1:]
+			break
+		}
+	}
+	return strings.NewReplacer("_", "", "-", "").Replace(strings.ToLower(path))
+}
+
+// inCommandArgs reports whether every value a rule matched is a command
+// argument of a tool call (commandArgs). A match with no values is not.
+func inCommandArgs(mds []types.MatchData) bool {
+	for _, md := range mds {
+		if !commandArgs[lastName(md.Key())] {
+			return false
+		}
+	}
+	return len(mds) > 0
+}
 
 // ArgumentsLimit is the most arguments (JSON leaves) one call inspects. New
 // sets it as SecArgumentsLimit, so the engine and the check in Detect use
@@ -148,7 +212,7 @@ SecResponseBodyAccess Off
 // Describe lists the catalog ids this plugin implements.
 func (s *Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	return &pluginv1.PluginDescriptor{
-		Name: "coraza-crs", Version: "0.6.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
+		Name: "coraza-crs", Version: "0.7.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
 		DetectionIds: []string{"CG-SQL-001", "CG-CODE-001"},
 		Upstream:     "corazawaf/coraza v3 + coreruleset/coreruleset v4 (OWASP)",
 	}, nil
@@ -225,7 +289,8 @@ func reply(resp *pluginv1.DetectResponse, err error, readsCoverage bool) (*plugi
 }
 
 // inspect runs args through CRS as body arguments of one transaction. dir
-// selects the rules that do not apply to that direction (toolCallSkipped).
+// selects the rules that do not apply to that direction (toolCallSkipped,
+// commandArgSkipped).
 func (s *Server) inspect(args [][2]string, dir pluginv1.Direction) (*pluginv1.DetectResponse, error) {
 	resp := &pluginv1.DetectResponse{}
 	tx := s.waf.NewTransaction()
@@ -261,7 +326,8 @@ func (s *Server) inspect(args [][2]string, dir pluginv1.Direction) (*pluginv1.De
 		if mr.Message() == "" || mr.Rule().Severity() > types.RuleSeverityWarning {
 			continue
 		}
-		if dir == pluginv1.Direction_DIRECTION_TOOL_CALL && toolCallSkipped[id] {
+		if dir == pluginv1.Direction_DIRECTION_TOOL_CALL &&
+			(toolCallSkipped[id] || commandArgSkipped[id] && inCommandArgs(mr.MatchedDatas())) {
 			continue
 		}
 		if id == "942100" {

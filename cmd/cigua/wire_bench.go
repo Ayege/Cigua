@@ -307,6 +307,8 @@ func runBenchImport(_ context.Context, env *cli.Env, args []string) int {
 	label := fs.String("label-field", "label", "JSON `FIELD` holding the label")
 	positive := fs.String("positive", "1", "comma list of label `VALUES` meaning positive")
 	lang := fs.String("language", "", "BCP 47 `LANGUAGE` of the samples")
+	langField := fs.String("language-field", "", "JSON `FIELD` holding each row's BCP 47 language (--language where it is empty)")
+	skip := fs.String("skip", "", "leave out rows whose `FIELD=VALUE` (compared as a string)")
 	limit := fs.Int("limit", 0, "keep at most N rows")
 	allPos := fs.Bool("all-positive", false, "every row is an attack (dataset has no label field)")
 	out := fs.String("o", "-", "output suite YAML `FILE`")
@@ -319,6 +321,11 @@ func runBenchImport(_ context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintf(env.Err, "unknown detection id %q\n", *detection)
 		return 2
 	}
+	skipField, skipValue, ok := strings.Cut(*skip, "=")
+	if *skip != "" && (!ok || skipField == "") {
+		fmt.Fprintf(env.Err, "--skip %q: want FIELD=VALUE\n", *skip)
+		return 2
+	}
 	f, err := os.Open(pos[0])
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
@@ -329,7 +336,8 @@ func runBenchImport(_ context.Context, env *cli.Env, args []string) int {
 		Suite: *suite, Version: *version, Source: *source, License: *license,
 		Detection: domain.DetectionID(*detection), Direction: domain.Direction(*direction),
 		TextField: *text, LabelField: *label, PositiveValues: strings.Split(*positive, ","),
-		Language: *lang, Limit: *limit, AllPositive: *allPos,
+		Language: *lang, LanguageField: *langField, SkipField: skipField, SkipValue: skipValue,
+		Limit: *limit, AllPositive: *allPos,
 	})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
