@@ -158,8 +158,9 @@ Every run, with the versions, settings, intervals and tests:
 
 Each fix was frozen, then scored once on files nobody had looked at, beside
 the version before it on the same files. Results on the data a fix was
-written from are left out. `hack/benchcharts` draws the charts from the
-reports and fails when a chart and its report disagree.
+written from are left out here; they are tracked in the next section.
+`hack/benchcharts` draws the charts from the reports and fails when a chart
+and its report disagree.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/malskillbench-b669-dark.svg">
@@ -170,6 +171,35 @@ reports and fails when a chart and its report disagree.
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/model-files-round-4-dark.svg">
   <img src="docs/assets/charts/model-files-round-4.svg" alt="Bar chart. On the same 927 model files, drawn from the kinds that failed before, the round-4 fixes cut files flagged from 54 (5.8%) to 37 (4.0%): TorchScript archives 20 to 16 of 20, templates that look up a table by a computed key 10 to 3 of 35, joblib files 14 to 9 of 94, Keras files 7 to 6 of 93. picklescan flags 1 of the 927 files and modelscan 3." width="800">
 </picture>
+
+### Progress on the practice data
+
+These are the sets the fixes were written from, so the numbers are higher
+than a set Cigua has never seen would give. They show whether a round of
+fixes did what it was meant to; they are not the claim. The held-out results
+above are. SkillTrustBench's 556 sealed cases, the ones its leaderboard
+scores, have not been opened.
+
+| What was measured (practice data) | Before | Now |
+|---|---|---|
+| Generated malicious skills caught, MalSkillBench development half, of 1,594 | 437 (27.4%) | 730 (45.8%) |
+| Malicious skills from the wild caught, the same half, of 83 | 29 (34.9%) | 66 (79.5%) |
+| Safe skills flagged, the same half, of 1,962 | 125 (6.4%) | 116 (5.9%) |
+| SkillTrustBench development cases, of 4,964: macro F1 | 0.647 | 0.758 |
+| The same cases: labelled right | 70.2% | 79.3% |
+| The same cases: malicious skills caught | 67.7% | 78.8% |
+| Attack commands in tool calls blocked, of 182 | 91 (50%) | 182 (100%) |
+| Ordinary commands in tool calls blocked, of 284 | 77 (27.1%) | 44 (15.5%) |
+
+"Before" is the B669 freeze (`a340ddc9`) for the skill rows and main as of
+`efb9a5f2` for the tool-call rows; "now" is main at `b4d67f01`, measured on
+2026-12-23. Of the 44 ordinary commands still blocked, 29 are blocked by
+Coraza rule-set rules that still apply to tool calls and 15 by the command
+rules, by design. Records:
+[MalSkillBench](hack/eval/malskillbench/PROTOCOL.md),
+[SkillTrustBench](hack/eval/skilltrustbench/README.md),
+[tool calls](docs/runtime-guard.md) with the list in
+[`bench/datasets/guard/tool-calls.yaml`](bench/datasets/guard/tool-calls.yaml).
 
 ### Agent flow control
 
