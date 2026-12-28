@@ -10,14 +10,98 @@ import (
 	"github.com/ayege/cigua/core/ports"
 )
 
-// The typed contracts of the rules (ADR-0040): the tool-call rule
-// (RuleToolCall), admission (RuleAdmission), the CI gate (RuleCIGate), the
-// red-team gate (RuleRedTeamGate) and the Bench gate (RuleBenchGate). Each
-// input's JSON Schema is policies/schemas/<name>.json (opa.InputSchemas
-// names them); the OPA adapter type-checks the Rego bundle against it, and
-// its tests check the schema against these types and the tool-call rule's
-// output against ToolCallOutput. The runtime and posture rules still take
-// maps.
+// The typed contracts of the rules (ADR-0040): the runtime rule
+// (RuleRuntimeDecision), the tool-call rule (RuleToolCall), admission
+// (RuleAdmission), the CI gate (RuleCIGate), the red-team gate
+// (RuleRedTeamGate), the Bench gate (RuleBenchGate) and posture
+// (RulePosture). Each input's JSON Schema is policies/schemas/<name>.json
+// (opa.InputSchemas names them); the OPA adapter type-checks the Rego bundle
+// against it, and its tests check the schema against these types and the
+// tool-call rule's output against ToolCallOutput.
+
+// RuntimeInput is the input of RuleRuntimeDecision. It is built on every
+// inspection, so asMap converts it, not inputMap.
+type RuntimeInput struct {
+	Profile         RuntimeProfileInput `json:"profile"`
+	Content         ContentInput        `json:"content"`
+	Detections      []DetectionInput    `json:"detections"`
+	FailedDetectors []string            `json:"failed_detectors"`
+	// Session is set when the profile turns sessions on and the content
+	// belongs to one (ADR-0036).
+	Session *SessionInput `json:"session,omitempty"`
+}
+
+// RuntimeProfileInput is the SecurityProfile as the runtime rule reads it:
+// ProfileInput with the rules that decide a detection.
+type RuntimeProfileInput struct {
+	Name              string                      `json:"name"`
+	DefaultAction     string                      `json:"default_action"`
+	FailureMode       string                      `json:"failure_mode"`
+	Rules             map[string]RuntimeRuleInput `json:"rules"`
+	FailOn            string                      `json:"fail_on"`
+	MaxRiskScore      int                         `json:"max_risk_score"`
+	MaxRiskRegression int                         `json:"max_risk_regression"`
+	AllowedTopics     []string                    `json:"allowed_topics"`
+	BlockedTopics     []string                    `json:"blocked_topics"`
+}
+
+// RuntimeRuleInput is one detection rule of the profile. It has no
+// action_set and no severity: those are for the file gate (RuleInput).
+type RuntimeRuleInput struct {
+	Enabled      bool    `json:"enabled"`
+	Action       string  `json:"action"`
+	Threshold    float64 `json:"threshold"`
+	MinDetectors int     `json:"min_detectors"`
+}
+
+// ContentInput describes the inspected content, never its text.
+type ContentInput struct {
+	Direction string `json:"direction"`
+	Protocol  string `json:"protocol"`
+	// Attributes are open: the request's own (model, route, tool, agent)
+	// and those the profile adds.
+	Attributes  map[string]string `json:"attributes"`
+	Bytes       int               `json:"bytes"`
+	WindowBytes int               `json:"window_bytes"`
+}
+
+// DetectionInput is one detection a detector reported.
+type DetectionInput struct {
+	ID       string  `json:"id"`
+	Score    float64 `json:"score"`
+	Detector string  `json:"detector"`
+	Severity string  `json:"severity"`
+	Category string  `json:"category"`
+}
+
+// SessionInput is what the session's turns so far say
+// (domain.SessionFacts); Anonymous is true for a caller with no identity.
+type SessionInput struct {
+	Turns          int     `json:"turns"`
+	Suspicious     int     `json:"suspicious"`
+	Rise           float64 `json:"rise"`
+	Blocks         int     `json:"blocks"`
+	IdentityBlocks int     `json:"identity_blocks"`
+	Exfil          int     `json:"exfil"`
+	Anonymous      bool    `json:"anonymous"`
+}
+
+// PostureInput is the input of RulePosture.
+type PostureInput struct {
+	Assets []AssetInput `json:"assets"`
+}
+
+// AssetInput is one asset of the inventory. Properties are open: each source
+// adds its own, and a rule reads them by name.
+type AssetInput struct {
+	ID         string            `json:"id"`
+	Kind       string            `json:"kind"`
+	Name       string            `json:"name"`
+	Location   string            `json:"location"`
+	Digest     string            `json:"digest"`
+	Source     string            `json:"source"`
+	Properties map[string]string `json:"properties"`
+}
 
 // ToolCallInput is the input of RuleToolCall.
 type ToolCallInput struct {
@@ -283,6 +367,77 @@ type RuleInput struct {
 	Severity string `json:"severity"`
 }
 
+func newRuntimeProfileInput(p domain.Profile, d domain.Direction) RuntimeProfileInput {
+	rules := make(map[string]RuntimeRuleInput, len(p.Detections))
+	for id, r := range p.Detections {
+		rules[string(id)] = RuntimeRuleInput{Enabled: r.Enabled, Action: r.Action.String(), Threshold: r.Threshold, MinDetectors: max(r.MinDetectors, 1)}
+	}
+	return RuntimeProfileInput{Name: p.Name, DefaultAction: p.DefaultAction.String(), FailureMode: string(p.FailureMode(d)), Rules: rules,
+		FailOn: p.FailOn.String(), MaxRiskScore: p.MaxRiskScore, MaxRiskRegression: p.MaxRiskRegression,
+		AllowedTopics: p.AllowedTopics, BlockedTopics: p.BlockedTopics}
+}
+
+// asMap is in as the map the PolicyDecider port takes, what inputMap(in)
+// gives without its JSON round trip, whose cost every inspection would pay.
+// A nil list or map is an empty one: the rule never sees null.
+// TestInputAsMapMatchesItsType fails when a field is left out.
+func (in RuntimeInput) asMap() map[string]any {
+	rules := make(map[string]any, len(in.Profile.Rules))
+	for id, r := range in.Profile.Rules {
+		rules[id] = map[string]any{"enabled": r.Enabled, "action": r.Action, "threshold": r.Threshold, "min_detectors": r.MinDetectors}
+	}
+	dets := make([]any, len(in.Detections))
+	for i, d := range in.Detections {
+		dets[i] = map[string]any{"id": d.ID, "score": d.Score, "detector": d.Detector, "severity": d.Severity, "category": d.Category}
+	}
+	p, c := in.Profile, in.Content
+	m := map[string]any{
+		"profile": map[string]any{"name": p.Name, "default_action": p.DefaultAction, "failure_mode": p.FailureMode, "rules": rules,
+			"fail_on": p.FailOn, "max_risk_score": p.MaxRiskScore, "max_risk_regression": p.MaxRiskRegression,
+			"allowed_topics": stringsToAny(p.AllowedTopics), "blocked_topics": stringsToAny(p.BlockedTopics)},
+		"content": map[string]any{"direction": c.Direction, "protocol": c.Protocol, "attributes": openMap(c.Attributes),
+			"bytes": c.Bytes, "window_bytes": c.WindowBytes},
+		"detections":       dets,
+		"failed_detectors": stringsToAny(in.FailedDetectors),
+	}
+	if s := in.Session; s != nil {
+		m["session"] = map[string]any{"turns": s.Turns, "suspicious": s.Suspicious, "rise": s.Rise, "blocks": s.Blocks,
+			"identity_blocks": s.IdentityBlocks, "exfil": s.Exfil, "anonymous": s.Anonymous}
+	}
+	return m
+}
+
+func newPostureInput(assets []domain.Asset) PostureInput {
+	in := PostureInput{Assets: make([]AssetInput, len(assets))}
+	for i, a := range assets {
+		in.Assets[i] = AssetInput{ID: a.ID, Kind: string(a.Kind), Name: a.Name, Location: a.Location, Digest: a.Digest, Source: a.Source, Properties: a.Properties}
+	}
+	return in
+}
+
+// asMap is in as the map the PolicyDecider port takes. It is not inputMap:
+// JSON replaces the bytes of an asset id that are not UTF-8 (a file name can
+// hold them), and a violation would no longer name its asset. A nil list or
+// map is an empty one. TestInputAsMapMatchesItsType fails when a field is
+// left out.
+func (in PostureInput) asMap() map[string]any {
+	assets := make([]any, len(in.Assets))
+	for i, a := range in.Assets {
+		assets[i] = map[string]any{"id": a.ID, "kind": a.Kind, "name": a.Name, "location": a.Location,
+			"digest": a.Digest, "source": a.Source, "properties": openMap(a.Properties)}
+	}
+	return map[string]any{"assets": assets}
+}
+
+// openMap converts the open string map of an input; it never returns nil.
+func openMap(m map[string]string) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
+}
+
 func newProfileInput(p domain.Profile, d domain.Direction) ProfileInput {
 	rules := make(map[string]RuleInput, len(p.Detections))
 	for id, r := range p.Detections {
@@ -356,7 +511,7 @@ func inputMap(v any) (map[string]any, error) {
 }
 
 // decideTyped asks policy for rule's decision on a typed input, converted
-// with inputMap (admission and the CI, red-team and Bench gates).
+// with inputMap (admission, the CI, red-team and Bench gates).
 func decideTyped(ctx context.Context, policy ports.PolicyDecider, rule string, in any) (domain.Decision, error) {
 	input, err := inputMap(in)
 	if err != nil {

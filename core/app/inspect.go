@@ -179,12 +179,10 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	dets = append(dets, sdets...)
 
 	input := uc.decisionInput(p, c, dets, failed)
-	if turn != nil {
-		input["session"] = sessionInput(turn)
-	}
+	input.Session = sessionInput(turn)
 	v := domain.Verdict{RequestID: c.RequestID, Detections: dets, FailedDetectors: failed, Gaps: gaps, Profile: p.Name}
 
-	dec, err := uc.Policy.Decide(ctx, RuleRuntimeDecision, input)
+	dec, err := uc.Policy.Decide(ctx, RuleRuntimeDecision, input.asMap())
 	if err != nil {
 		// Policy engine failure: apply the route's failure mode.
 		if p.FailureMode(c.Direction) == domain.FailClosed {
@@ -257,14 +255,14 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	return v, nil
 }
 
-// decisionInput is the input of the runtime decision rule.
-func (uc *InspectContent) decisionInput(p domain.Profile, c domain.Content, dets []domain.Detection, failed []string) map[string]any {
-	return map[string]any{
-		"profile": profileInput(p, c.Direction),
-		"content": map[string]any{"direction": string(c.Direction), "protocol": string(c.Protocol), "attributes": attrs(c.Attributes),
-			"bytes": len(c.Body), "window_bytes": WindowBytes},
-		"detections":       uc.detectionsInput(dets),
-		"failed_detectors": stringsToAny(failed),
+// decisionInput is the input of the runtime decision rule, without a session.
+func (uc *InspectContent) decisionInput(p domain.Profile, c domain.Content, dets []domain.Detection, failed []string) RuntimeInput {
+	return RuntimeInput{
+		Profile: newRuntimeProfileInput(p, c.Direction),
+		Content: ContentInput{Direction: string(c.Direction), Protocol: string(c.Protocol), Attributes: c.Attributes,
+			Bytes: len(c.Body), WindowBytes: WindowBytes},
+		Detections:      uc.detectionsInput(dets),
+		FailedDetectors: failed,
 	}
 }
 
@@ -329,17 +327,12 @@ func serves(p domain.Profile, pins map[domain.DetectionID]string, ref ports.Dete
 	return false
 }
 
-func (uc *InspectContent) detectionsInput(dets []domain.Detection) []any {
-	out := make([]any, 0, len(dets))
-	for _, d := range dets {
+func (uc *InspectContent) detectionsInput(dets []domain.Detection) []DetectionInput {
+	out := make([]DetectionInput, len(dets))
+	for i, d := range dets {
 		e, _ := uc.Catalog.Lookup(d.ID)
-		out = append(out, map[string]any{
-			"id":       string(d.ID),
-			"score":    d.Score,
-			"detector": d.Detector,
-			"severity": uc.Catalog.Severity(d.ID).String(),
-			"category": string(e.Category),
-		})
+		out[i] = DetectionInput{ID: string(d.ID), Score: d.Score, Detector: d.Detector,
+			Severity: uc.Catalog.Severity(d.ID).String(), Category: string(e.Category)}
 	}
 	return out
 }
@@ -428,14 +421,6 @@ func reportFloor(p domain.Profile) (float64, bool) {
 		}
 	}
 	return floor, ok
-}
-
-func attrs(m map[string]string) map[string]any {
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
-	return out
 }
 
 // firedSpans returns the non-empty spans of the fired detections, clipped

@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the runtime and posture rules have typed inputs, 2026-12-28)
+
+- `cigua.runtime` and `cigua.posture` are type-checked at load against `policies/schemas/runtime_input.json` and `posture_input.json`, generated from `app.RuntimeInput` and `app.PostureInput`, as the other rules already were ([ADR-0040](docs/adr/0040-flow-state-behind-ports.md) amendment 3). The rules get the same input as before and no verdict changes.
+- **A custom rule in one of these two packages (`--policy-dir`) that reads an input field that does not exist now stops the policy load** and names the field; before, the field was silently undefined. Any content attribute, any asset property and the optional `session` block can be read as before. Run `cigua policy test` on your rules before you upgrade.
+
 ### Changed (one bounded fan-out in the core, 2026-12-28)
 
 - The bounded parallel loops of `core/app` (a detector's windows, part extraction, the parts of a structured value, red-team campaigns, the three benches, alert rules and the skill judge) share one helper, and each names when it stops: never, at a cancellation, or after a failure. Each stops as it did before; one difference is that a cancellation now always wins over a free slot, where Go chose between the two at random. No setting changes.

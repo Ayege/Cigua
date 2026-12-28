@@ -276,8 +276,8 @@ Tests: `core/app/credentials_test.go`, `adapters/outbound/credentials/*_test.go`
   constants in Rego.
 - Typed rules read only fields of their input type: the bundle is
   type-checked at load against `policies/schemas/` (generated from
-  `core/app.ToolCallInput`; never hand-edited), and a rule's output must
-  decode into `app.ToolCallOutput` with unknown fields refused. A parse or
+  the types in `core/app/contract.go`; never hand-edited), and the tool-call
+  rule's output must decode into `app.ToolCallOutput` with unknown fields refused. A parse or
   type error stops the binary at start (`opa.New`); it never runs a
   partial bundle.
 - Rules fail closed on missing fields: a negated comparison is written

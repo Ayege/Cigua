@@ -49,7 +49,7 @@ before it merges.
 | [0037](0037-vendor-integrations.md) | Vendor integrations (Phase 11) | Accepted |
 | [0038](0038-api-versions-and-compatibility.md) | API versions, compatibility and FIPS builds (Phase 14) | Accepted (amended 2026-12-08: refusal statuses by kind; 2026-12-10: strict FIPS mode, component versions in the matrix) |
 | [0039](0039-session-bound-approvals.md) | Session-bound approvals and standing denials | Accepted |
-| [0040](0040-flow-state-behind-ports.md) | Flow state and plans behind ports; a typed policy contract | Accepted |
+| [0040](0040-flow-state-behind-ports.md) | Flow state and plans behind ports; a typed policy contract | Accepted (amended 2026-12-10, 2026-12-11 and 2026-12-28: every rule input is typed) |
 | [0041](0041-shared-flow-state.md) | Shared flow state on NATS JetStream key-value | Accepted, built 2026-12-07 |
 | [0042](0042-authenticated-guard-edge.md) | Authenticated guard edge | Accepted |
 | [0043](0043-policy-inputs-from-the-gateway.md) | Policy inputs from the gateway, not the client | Accepted |

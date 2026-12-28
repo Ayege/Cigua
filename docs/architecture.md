@@ -70,7 +70,7 @@ plugin SDK. Plugins never link into Go binaries.
 | Contracts | `contracts/proto/*.proto` + `contracts/ocsf-profile/` | Go + Python stubs (buf), JSON Schemas, docs ([plugin contract reference](reference/plugin-contract.md), generated from the descriptor set) |
 | Detection taxonomy | `catalog/detections.yaml` (id, category, severity, OCSF class, OWASP LLM Top 10 2025 and 2026, OWASP Agentic Top 10, MITRE ATLAS) | Verdicts, red-team tagging, model-scan rules, reports, console filters |
 | Security profile | CRD `SecurityProfile` | Gateway routes, Scan API, CLI `--profile`, CI action. Same file locally and in-cluster |
-| Policy logic | Rego bundle in `policies/rego/`; typed rule inputs in `core/app` (`ToolCallInput`, `ToolCallOutput`) with JSON Schemas in `policies/schemas/` generated from them | Runtime verdicts, tool-call decisions, custom model rules, posture rules, CI gates |
+| Policy logic | Rego bundle in `policies/rego/`; typed rule inputs in `core/app/contract.go` (`RuntimeInput`, `ToolCallInput`, `PostureInput` and the gates' inputs; `ToolCallOutput`) with JSON Schemas in `policies/schemas/` generated from them | Runtime verdicts, tool-call decisions, custom model rules, posture rules, CI gates |
 | Admission policy | Generated from `ScanPolicy` / `SecurityProfile` → Kyverno ClusterPolicies | Users never hand-write Kyverno |
 | Engine | `core/app` use cases | Every surface |
 | Bounded parallel work in the core | `core/app/fanout.go` (`ForEach`: every item runs, started in order, at most a limit at a time; `forEachUntil`: the same with a stop rule, `stopOnDone` at a cancellation or `stopOnError` after a failure). What started is waited for and kept; what did not start is reported as such, never as done | A detector's windows and the skill judge (`stopOnDone`), red-team campaigns (`stopOnError`), part extraction, the parts of a structured value, alert rules, the three benches (`ForEach`) |
@@ -176,8 +176,10 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
   use-case rules are prepared at load. Admission (`app.AdmissionInput`),
   the CI gate (`app.CIGateInput`), the red-team gate
   (`app.RedTeamGateInput`) and the Bench gate (`app.BenchGateInput`) have
-  typed inputs and schemas the same way (B140); the runtime and posture
-  rules still take maps. The CI gate input also carries each finding's
+  typed inputs and schemas the same way, and so do the runtime rule
+  (`app.RuntimeInput`) and posture (`app.PostureInput`), whose types are
+  converted to the rule's map without a JSON round trip; content attributes
+  and asset properties stay open string maps (B140). The CI gate input also carries each finding's
   fingerprint and path, what the Go side found accepted (`known`: the
   baseline, or existing at `--new-since`), the exceptions and the scan's
   day, and `ci.rego` decides on them ([ADR-0076](adr/0076-ci-baseline-exceptions-new-only.md)).
