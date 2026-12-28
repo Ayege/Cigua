@@ -24,6 +24,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 ### Changed (the threat table's rows line up, 2026-12-28)
 
 - **[Threat model](docs/threat-model.md) rows T174 to T178 have their "Verified by" cell**, with the tests their mitigations named in parentheses, and the pipes in row T133's code samples are escaped, so both no longer render with the wrong number of columns.
+- **The site no longer shows `\|` inside code in tables.** GitHub needs the backslash to keep a row whole; the site's build hook removes it, which fixes the same stray character on the Bench, runtime guard, test suites and CI guide pages.
 
 ### Changed (alerting on a change of unknown outcome, 2026-12-28)
 
