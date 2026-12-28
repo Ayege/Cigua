@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/httpjson"
 )
 
 // Alerting and suppressions (ADR-0030), served beside search:
@@ -52,13 +53,13 @@ func (q *QueryAPI) alerts(w http.ResponseWriter, _ *http.Request) {
 		}
 		out = append(out, m)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rules": out})
+	httpjson.Write(w, http.StatusOK, map[string]any{"rules": out})
 }
 
 func (q *QueryAPI) listSuppressions(w http.ResponseWriter, r *http.Request) {
 	all, err := q.Suppressions.Store.List(r.Context())
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		httpjson.Write(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
 	now := q.now()
@@ -68,7 +69,7 @@ func (q *QueryAPI) listSuppressions(w http.ResponseWriter, r *http.Request) {
 		m["active"] = s.Active(now)
 		out = append(out, m)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"suppressions": out})
+	httpjson.Write(w, http.StatusOK, map[string]any{"suppressions": out})
 }
 
 func (a *API) createSuppression(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +91,7 @@ func (a *API) createSuppression(w http.ResponseWriter, r *http.Request) {
 	if in.TTL != "" {
 		d, err := time.ParseDuration(in.TTL)
 		if err != nil || !in.Expires.IsZero() {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "give expires or a ttl such as 24h, not both"})
+			httpjson.Write(w, http.StatusBadRequest, map[string]any{"error": "give expires or a ttl such as 24h, not both"})
 			return
 		}
 		in.Expires = a.Query.now().Add(d)
@@ -107,7 +108,7 @@ func (a *API) createSuppression(w http.ResponseWriter, r *http.Request) {
 		}) {
 		return
 	}
-	writeJSON(w, http.StatusCreated, suppressionJSON(s))
+	httpjson.Write(w, http.StatusCreated, suppressionJSON(s))
 }
 
 func (a *API) removeSuppression(w http.ResponseWriter, r *http.Request) {
@@ -123,7 +124,7 @@ func (a *API) removeSuppression(w http.ResponseWriter, r *http.Request) {
 	if !a.audited(w, r, by, "suppression.remove", id, nil, func() error { return a.Query.Suppressions.Remove(r.Context(), id, by) }) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"removed": id})
+	httpjson.Write(w, http.StatusOK, map[string]any{"removed": id})
 }
 
 func suppressionJSON(s domain.Suppression) map[string]any {

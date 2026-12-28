@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (one JSON writer for the inbound HTTP adapters, 2026-12-28)
+
+- `internal/httpjson` writes the JSON replies of the Scan API, the console's `/api/v1/` and the credential broker, which each had their own copy. The replies are byte for byte what they were: a test per adapter pins the status, the headers and the body.
+
 ### Changed (the e2e scripts share their cluster, log and check helpers, 2026-12-28)
 
 - `hack/lib/e2e.sh` holds `log`, `check` and the kind cluster with its own kubeconfig that `hack/e2e/components.sh`, `gateway-inputs.sh` and `siem-k8s.sh` each repeated; `bash hack/e2e-lib-test.sh` (in `make actions-test`) runs them against stubs. What the scripts check and their exit codes are unchanged. Their cleanup now deletes only a cluster the run created: before, `gateway-inputs.sh` failing in its first part, or `gateway-inputs.sh` and `siem-k8s.sh` failing to create a cluster whose name was taken, deleted the cluster that was there.

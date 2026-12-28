@@ -35,6 +35,7 @@ import (
 	"github.com/ayege/cigua/adapters/present/activity"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/httpjson"
 )
 
 // Auth decides who the user is.
@@ -431,18 +432,12 @@ func (s *Server) api(h func(http.ResponseWriter, *http.Request)) http.HandlerFun
 	return func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := s.authenticate(w, r); !ok {
 			if w.Header().Get("Location") == "" { // else the token exchange already answered
-				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+				httpjson.Write(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 			}
 			return
 		}
 		h(w, r)
 	}
-}
-
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
 }
 
 // mac is an HMAC with the per-process key.
@@ -637,7 +632,7 @@ func (s *Server) detector(r *http.Request, snap *Snapshot, _ user) any {
 
 func (s *Server) coverageJSON(w http.ResponseWriter, r *http.Request) {
 	c := BuildCoverage(s.Catalog, s.Data.Snapshot(r.Context(), NeedConfig|NeedScorecards))
-	writeJSON(w, http.StatusOK, map[string]any{"targets": map[string]float64{"f1": TargetF1, "fpr": TargetFPR},
+	httpjson.Write(w, http.StatusOK, map[string]any{"targets": map[string]float64{"f1": TargetF1, "fpr": TargetFPR},
 		"counts": c.Counts, "rows": c.Rows})
 }
 
