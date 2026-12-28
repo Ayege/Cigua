@@ -283,6 +283,10 @@ func celCases() map[string]celCase {
 	const identity = "keylessIdentities: [{issuer: 'https://issuer.example', subject: s}]"
 	digest := "sha256:" + strings.Repeat("ab", 32)
 	return map[string]celCase{
+		"AgentPolicy.spec.a2a.delegateTTL: delegateTTL must be from 1m to 720h": {
+			"{agents: ['spiffe://example.org/ns/a/sa/agent'], a2a: {delegateTTL: 8h}}",
+			"{agents: ['spiffe://example.org/ns/a/sa/agent'], a2a: {delegateTTL: 30s}}",
+		},
 		"RedTeamCampaign.spec.image: image must be pinned by digest: name@sha256:<64 lowercase hex>": {
 			campaign("image: 'ghcr.io/ayege/cigua@" + digest + "'"),
 			campaign("image: 'ghcr.io/ayege/cigua:latest'"),
