@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (the Betterleaks wrapper is tested against the real tool, 2026-12-28)
+
+- **`RealBetterleaksTest`** (`plugins/upstream-scanners/test_wrap.py`) runs the pinned Betterleaks on files with fake tokens made while the test runs: they are reported with their rule and line and never appear in the report, the target's `betterleaks:allow` comment and `.betterleaks.toml` or `.gitleaks.toml` do not hide them, and its `.betterleaksignore` is reported. CI takes the binary from the image the plugin is built from, by the digest in its Dockerfile. The test is skipped where the tool is not installed.
+
 ### Changed (the filesystem inventory reads files in parallel, 2026-12-28)
 
 - **Faster on large trees.** `cigua inventory`, `bom` and `posture` read eight files at a time (on a generated tree of 3,000 files, about 460 ms before and 150 ms after). The list is in the order of the tree, and a file's MCP servers by name, so it is the same on every run; before, the servers of one file came in random order.

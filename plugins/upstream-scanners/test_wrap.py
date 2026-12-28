@@ -5,7 +5,9 @@ import contextlib
 import io
 import json
 import os
+import random
 import shutil
+import string
 import subprocess
 import sys
 import tempfile
@@ -330,6 +332,73 @@ class RealPicklescanTest(unittest.TestCase):
                                ("bad.pt", "archive/data.pkl"): "high"})
         info = [f for f in findings if f["location"] == d]
         self.assertEqual([(f["severity"], f["attributes"]["count"]) for f in info], [("info", "1")])
+
+
+def fake_github_token(seed: int) -> str:
+    """A token of GitHub's classic shape, made while the test runs, so no file
+    of the repository holds one. The seed keeps a run's result repeatable."""
+    return "gh" + "p_" + "".join(random.Random(seed).choices(string.ascii_letters + string.digits, k=36))
+
+
+@unittest.skipUnless(shutil.which("betterleaks"), "betterleaks is not installed (CI takes it from the pinned image)")
+class RealBetterleaksTest(unittest.TestCase):
+    """Runs the pinned Betterleaks for real, so a release that changes its
+    report or a flag the wrapper relies on fails here rather than passing
+    secrets silently."""
+
+    def test_real_report(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        in_config, allowed = fake_github_token(1), fake_github_token(2)
+        everything = "[extend]\nuseDefault = true\n\n[allowlist]\npaths = ['''.*''']\n"
+        files = {
+            ".mcp.json": '{\n  "mcpServers": {"gh": {"command": "gh-mcp",\n'
+                         f'    "env": {{"GITHUB_TOKEN": "{in_config}"}}}}}}\n}}\n',
+            # The target's own comment and configuration must not hide a secret.
+            "deploy.env": f"GITHUB_TOKEN={allowed} # betterleaks:allow gitleaks:allow\n",
+            ".betterleaks.toml": everything,
+            ".gitleaks.toml": everything,
+            "README.md": "Set GITHUB_TOKEN to a token of your own.\n",
+        }
+        for name, text in files.items():
+            with open(os.path.join(d, name), "w") as f:
+                f.write(text)
+
+        reports, run_report = [], wrap.run_report
+
+        def keep_report(*args, **kw):
+            ran = run_report(*args, **kw)
+            reports.append(json.dumps(ran and ran[1]))
+            return ran
+
+        def scan() -> tuple[str, list[dict]]:
+            out = io.StringIO()
+            with mock.patch.object(wrap, "run_report", keep_report), contextlib.redirect_stdout(out):
+                self.assertEqual(wrap.betterleaks(d), 0)
+            return out.getvalue(), [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
+
+        text, findings = scan()
+        rules = {(os.path.basename(f["location"]), f["line"], f["attributes"].get("rule")) for f in findings}
+        self.assertLessEqual({(".mcp.json", 3, "github-pat"), ("deploy.env", 1, "github-pat")}, rules)
+        self.assertEqual({r[0] for r in rules}, {".mcp.json", "deploy.env"})
+        for f in findings:
+            self.assertEqual((f["detection_id"], f["severity"]), ("CG-SC-005", "high"))
+        # The description comes from the report, and the value is in neither:
+        # --redact=100 keeps it out of the report itself.
+        self.assertFalse([f for f in findings if f["message"].endswith(": possible secret")])
+        for token in (in_config, allowed):
+            self.assertNotIn(token[4:], text)
+            self.assertNotIn(token[4:], reports[0])
+
+        # An ignore file of the target's still hides what it lists, which the
+        # wrapper says instead of passing the file as clean.
+        with open(os.path.join(d, ".betterleaksignore"), "w") as f:
+            f.write(f"{os.path.join(d, 'deploy.env')}:github-pat:1\n")
+        _, after = scan()
+        hidden = [f for f in after if f["attributes"].get("not_scanned")]
+        self.assertEqual([(os.path.basename(f["location"]), f["attributes"]["count"]) for f in hidden],
+                         [(".betterleaksignore", "1")])
+        self.assertNotIn("deploy.env", {os.path.basename(f["location"]) for f in after})
 
 
 if __name__ == "__main__":

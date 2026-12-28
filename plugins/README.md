@@ -212,7 +212,10 @@ of it: measure it with `cigua bench` before you rely on it.
   and signatures) and the Bench gate checks each one. A tool shipped only as
   a binary in its upstream image (Betterleaks) is pinned by that image's tag
   and digest in the Dockerfile's `FROM`, with a Dependabot `docker` entry
-  allowed to update that image only.
+  allowed to update that image only. CI copies the binary out of that image and
+  runs `RealBetterleaksTest` (`upstream-scanners/test_wrap.py`) with it, as
+  `RealPicklescanTest` runs the pinned picklescan; both are skipped where the
+  tool is not installed.
 
 Every admitted plugin in `index.yaml` has a support `tier` (`supported`,
 `community`, `deprecated`) and an `owner` (ADR-0019); the maturity gate checks

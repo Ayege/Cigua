@@ -200,7 +200,20 @@ jobs:
       # with, and joblib and NumPy, whose files the reader of arrays is compared
       # with; without them those tests fail here and are skipped elsewhere.
       - run: uv run --no-project --with-requirements plugins/pickle-scanner/test-requirements.txt python -m unittest plugins/pickle-scanner/test_scanner.py
-      # With the pinned picklescan, so RealPicklescanTest checks what it prints.
+      # The Betterleaks binary of the image the plugin is built from, by the tag
+      # and digest in its Dockerfile, so there is one pin to upgrade.
+      - name: Take Betterleaks from its pinned image
+        run: |
+          image=$(awk '$1 == "FROM" && $4 == "upstream" {print $2}' plugins/upstream-scanners/Dockerfile.betterleaks)
+          case "$image" in *@sha256:*) ;; *) echo "no pinned Betterleaks image in the Dockerfile" >&2; exit 1 ;; esac
+          id=$(docker create "$image")
+          mkdir -p "$RUNNER_TEMP/betterleaks"
+          docker cp "$id:/usr/bin/betterleaks" "$RUNNER_TEMP/betterleaks/betterleaks"
+          docker rm "$id"
+          test -x "$RUNNER_TEMP/betterleaks/betterleaks"
+          echo "$RUNNER_TEMP/betterleaks" >> "$GITHUB_PATH"
+      # With the pinned picklescan and Betterleaks, so RealPicklescanTest and
+      # RealBetterleaksTest check what they print.
       - run: uv run --no-project --with-requirements plugins/upstream-scanners/picklescan/requirements.txt python -m unittest plugins/upstream-scanners/test_wrap.py
       # ml-detectors with stub models: no weights, torch or Presidio needed;
       # pytest, grpcio and protobuf come from the SDK's lockfile.
