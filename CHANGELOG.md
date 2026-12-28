@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (stale screenshots re-rendered, 2026-12-28)
+
+- **The guide and console images that showed old output are rendered again**: coverage (guide 1), the red-team run and gate (guide 5, which now show the errored-probes count), and the console's Coverage, Compliance and Threat intel pages (guide 7 and [console](docs/console.md)). The Threat intel image now comes from a real `cigua intel sync`.
+
 ### Changed (the import rule for `internal/` is enforced, 2026-12-28)
 
 - **`hack/arch-lint` and depguard reject any import beyond the standard library** in a package under `internal/` other than `wiring` ([ADR-0003](docs/adr/0003-clean-architecture.md), amended). The existing packages already keep it.

@@ -224,7 +224,10 @@ data of [guide 7](guides/07-console.md):
 Chrome. Findings and alerts come from a store-mode worker that scans
 `examples/vulnerable-agent-repo`. The Threat intel image needs a synced
 cache: set `CIGUA_INTEL_DIR` to one (after `cigua intel sync`) or it is
-skipped.
+skipped. A connected cache also changes the other pages, and the guide's text
+describes them without one: run once without the variable for those images,
+then once with it and keep only `console-intel.png`. The image shows the
+directory as it is named.
 
 ![Approvals](assets/console-approvals.png)
 
