@@ -110,7 +110,7 @@ type Chip struct {
 var filterLabels = map[string]string{
 	"q": "Search", "kind": "Kind", "result": "Result", keySeverity: "Severity", "status": "Status", fieldCategory: "Category",
 	"protocol": "Protocol", keyRisk: "Risks", keyState: "State", keyDefault: "Default action", "gate": "Gate", keyTrust: "Trust",
-	"source": "Source", "suite": "Suite", "detector": "Detector", "actor": "Actor", "action": "Action", fieldClass: "Tool class",
+	"source": "Source", "suite": "Suite", "detector": "Detector", "actor": "Actor", fieldDecidedBy: "Decided by", "action": "Action", fieldClass: "Tool class",
 	"expires": "Expires", "agent": "Agent", "tool": "Tool", "server": "Server", "approver": "Decided by", "by": "Muted by",
 }
 

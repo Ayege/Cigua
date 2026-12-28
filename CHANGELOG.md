@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the console names the person on an approval decision in its own field, 2026-12-28)
+
+- **`POST /v1/approvals/{id}/approve` and `/deny` take `decided_by`** (B315), the person who decided through an approver key. It is recorded beside the key on the approval (`GET /v1/approvals`), its audit record and its decision event, with control characters replaced; on the shared store it is the `cigua.dev/decided-by` annotation of the `ToolApproval`. Activity and search show it as `decided_by`, the console as "alice via KEY".
+- **The console sends its signed-in user as `decided_by`** instead of writing `[console:<user>]` into the reason. A guard that does not report `approval_decided_by` in `GET /v1/status` ignores the field, so the console keeps the tag for it, and the name can no longer close the tag early.
+- **The console has no "a denial needs a reason" check of its own:** the guard refuses a blank reason and the console shows that refusal.
+
 ### Fixed (one rating of CG-AG-009 in the console and `cigua coverage`, 2026-12-28)
 
 - **The console's coverage and `cigua coverage --scan-api` take the guard's settings from one function** (B247): CG-AG-009 is rule-based only while the guard's `reasoning_bind` is on. The console had its own decoder of `GET /v1/status` and read it again for each rating; it now rates from the status its pages show.

@@ -543,6 +543,8 @@ func (a *API) decideApproval(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Reason string `json:"reason"`
+		// DecidedBy is the person behind the key, on the key holder's word.
+		DecidedBy string `json:"decided_by"`
 	}
 	// The body is optional (an approval needs no reason); a body that is
 	// there must decode.
@@ -562,9 +564,14 @@ func (a *API) decideApproval(w http.ResponseWriter, r *http.Request) {
 		refuse(w, err)
 		return
 	}
+	detail := map[string]string{"reason": in.Reason}
+	person := app.PersonName(in.DecidedBy)
+	if person != "" {
+		detail["decided_by"] = person
+	}
 	var x domain.Approval
-	if !a.audited(w, r, approver, "approval."+d, id, map[string]string{"reason": in.Reason}, func() (err error) {
-		x, err = a.Engine.Approvals.DecideWithin(r.Context(), scope, id, approve, approver, in.Reason)
+	if !a.audited(w, r, approver, "approval."+d, id, detail, func() (err error) {
+		x, err = a.Engine.Approvals.DecideWithin(r.Context(), scope, id, approve, approver, in.Reason, app.OnBehalfOf(person))
 		return err
 	}) {
 		return
@@ -584,6 +591,9 @@ func approvalJSON(x domain.Approval) map[string]any {
 	}
 	if x.Session != "" {
 		m["session"] = x.Session
+	}
+	if x.DecidedBy != "" {
+		m["decided_by"] = x.DecidedBy
 	}
 	return m
 }

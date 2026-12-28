@@ -1021,6 +1021,7 @@ components:
         require_agent_policy: {type: boolean, description: "`-require-agent-policy`."}
         response_inspection: {type: boolean, description: Replies are inspected (not `-no-response-inspection`).}
         broker_enabled: {type: boolean, description: Upstream credential injection through the broker (`-broker`).}
+        approval_decided_by: {type: boolean, description: "An approval decision records `decided_by`. A guard that leaves it out ignores that field."}
 
     ExtprocStatus:
       description: How ext_proc trusts its peer (ADR-0042, ADR-0043).
@@ -1472,6 +1473,12 @@ components:
         reason:
           description: Why. Required to deny; it is kept in the audit record.
           type: string
+        decided_by:
+          description: >-
+            The person who made the decision through this approver key, such as
+            a console user. Recorded beside the approver on the key holder's
+            word; control characters are replaced and a long value is cut.
+          type: string
 
     Approval:
       type: object
@@ -1487,6 +1494,9 @@ components:
           additionalProperties: true
         reason: {type: string}
         approver: {type: string}
+        decided_by:
+          description: The person the approver key named as deciding (see DecisionRequest). Absent when none was named.
+          type: string
         created: {type: string, format: date-time}
         decided: {type: string, format: date-time}
         expires_at: {type: string, format: date-time}

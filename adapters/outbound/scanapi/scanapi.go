@@ -41,6 +41,7 @@ type approvalJSON struct {
 	Arguments map[string]any `json:"arguments"`
 	Reason    string         `json:"reason"`
 	Approver  string         `json:"approver"`
+	DecidedBy string         `json:"decided_by"`
 	Created   time.Time      `json:"created"`
 	Decided   time.Time      `json:"decided"`
 	ExpiresAt time.Time      `json:"expires_at"`
@@ -48,7 +49,7 @@ type approvalJSON struct {
 
 func (a approvalJSON) domain() domain.Approval {
 	return domain.Approval{ID: a.ID, Status: domain.ApprovalStatus(a.Status), Agent: a.Agent, Server: a.Server, Tool: a.Tool,
-		Arguments: a.Arguments, Reason: a.Reason, Approver: a.Approver, Created: a.Created, Decided: a.Decided, ExpiresAt: a.ExpiresAt}
+		Arguments: a.Arguments, Reason: a.Reason, Approver: a.Approver, DecidedBy: a.DecidedBy, Created: a.Created, Decided: a.Decided, ExpiresAt: a.ExpiresAt}
 }
 
 // Approvals lists approvals with the given status ("" for all).
@@ -68,11 +69,22 @@ func (c *Client) Approvals(ctx context.Context, status domain.ApprovalStatus) ([
 
 // Decide approves or denies a pending approval.
 func (c *Client) Decide(ctx context.Context, id string, approve bool, reason string) (domain.Approval, error) {
+	return c.DecideFor(ctx, id, approve, "", reason)
+}
+
+// DecideFor is Decide naming the person who made the decision through the
+// key ("" for none). A guard records the name only when its status says
+// approval_decided_by; an older one ignores it.
+func (c *Client) DecideFor(ctx context.Context, id string, approve bool, person, reason string) (domain.Approval, error) {
 	d := "deny"
 	if approve {
 		d = "approve"
 	}
-	body, _ := json.Marshal(map[string]string{"reason": reason})
+	in := map[string]string{"reason": reason}
+	if person != "" {
+		in["decided_by"] = person
+	}
+	body, _ := json.Marshal(in)
 	var out approvalJSON
 	err := c.do(ctx, http.MethodPost, "/v1/approvals/"+url.PathEscape(id)+"/"+d, body, &out)
 	return out.domain(), err

@@ -195,7 +195,8 @@ Check the arguments: they are what will run. Type a reason, for example
 reason; an approval does not (Enter in the reason field denies, so select
 the button). The call moves to **Recent decisions** with `local via oncall`
 under **Decided by**, and your reason. The guard records the console's
-approver key, `oncall`, with your name in the reason; the page names both.
+approver key, `oncall`, as the approver and your name beside it in
+`decided_by`; the page names both.
 
 Back in the third terminal, run the same `curl` command again. This time the
 guard allows it:

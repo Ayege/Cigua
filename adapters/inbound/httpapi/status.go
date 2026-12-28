@@ -27,6 +27,10 @@ type DeploymentStatus struct {
 	RequireAgentPolicy bool   `json:"require_agent_policy"`
 	ResponseInspection bool   `json:"response_inspection"`
 	BrokerEnabled      bool   `json:"broker_enabled"`
+	// ApprovalDecidedBy: an approval decision takes decided_by. The API
+	// sets it; a client reads it before it relies on the field, since a
+	// guard without it ignores the field.
+	ApprovalDecidedBy bool `json:"approval_decided_by"`
 }
 
 // ExtprocStatus is how ext_proc trusts its peer (ADR-0042, ADR-0043).
@@ -117,6 +121,7 @@ func (a *API) statusAuth(h http.HandlerFunc) http.HandlerFunc {
 
 func (a *API) status(w http.ResponseWriter, _ *http.Request) {
 	s := a.Status()
+	s.ApprovalDecidedBy = true
 	if s.Policy.Bundles == nil {
 		s.Policy.Bundles = []PolicyBundleStatus{}
 	}

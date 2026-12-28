@@ -1168,6 +1168,7 @@ header name, URL or key id:
 | `state`, `flow_store` | `memory` or `kubernetes`; `memory` or `jetstream` |
 | `default_profile` | the profile routes that name none run (`-profile`, else `default`) |
 | `reasoning_bind`, `a2a_bind`, `require_agent_policy`, `response_inspection`, `broker_enabled` | as the flags set them |
+| `approval_decided_by` | `true`: a decision on an approval records `decided_by`, the person the approver key names; a guard without the field ignores it |
 
 `cigua coverage --scan-api URL` rates the profile the guard reports in
 `default_profile` (key: `CIGUA_QUERY_KEY`, else `CIGUA_APPROVER_KEY`;

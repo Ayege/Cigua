@@ -41,6 +41,8 @@ export interface Approval {
   created: string;
   expires_at: string;
   decided?: string;
+  /** The person the approver key named as deciding (see DecisionRequest). Absent when none was named. */
+  decided_by?: string;
   /** The session the call was made in; the approval covers the call in that session only. Absent for a call without a session. */
   session?: string;
 }
@@ -56,6 +58,8 @@ export type Collection = "findings" | "decisions";
 export const CollectionValues = ["findings", "decisions"] as const;
 
 export interface DecisionRequest {
+  /** The person who made the decision through this approver key, such as a console user. Recorded beside the approver on the key holder's word; control characters are replaced and a long value is cut. */
+  decided_by?: string;
   /** Why. Required to deny; it is kept in the audit record. */
   reason?: string;
 }
@@ -84,6 +88,8 @@ export interface DeploymentStatus {
   response_inspection: boolean;
   /** Upstream credential injection through the broker (`-broker`). */
   broker_enabled: boolean;
+  /** An approval decision records `decided_by`. A guard that leaves it out ignores that field. */
+  approval_decided_by?: boolean;
 }
 
 export interface Detection {

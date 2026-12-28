@@ -61,7 +61,7 @@ func activityItem(m map[string]any) console.ActivityItem {
 	it := console.ActivityItem{Type: str("type"), Kind: str("kind"), Action: str("action"), Control: str("control"),
 		Severity: str("severity"), Detection: str("detection"), Detections: strs("detections"), Server: str("server"),
 		Tool: str("tool"), Session: str("session"), Request: str("request_id"), Message: str("message"),
-		Reasons: strs("reasons"), Approval: str("approval"), Grant: str("grant"), Actor: str("actor")}
+		Reasons: strs("reasons"), Approval: str("approval"), Grant: str("grant"), Actor: activity.Doer(str("actor"), str("decided_by"))}
 	it.Time, _ = time.Parse(time.RFC3339Nano, str("time"))
 	if b, _ := m["untrusted"].(bool); b {
 		it.Flags = append(it.Flags, "untrusted content")

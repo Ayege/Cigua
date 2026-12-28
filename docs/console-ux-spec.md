@@ -399,7 +399,7 @@ Microcopy:
 | Watch line, on, a call waiting | "Reloading pauses while a call waits, so nothing you type is lost. Stop reloading" |
 | Urgent card | Accent border; the time left reads "4m" |
 | Not an approver | "You can see this call but not decide it: your account is not in an approver group." |
-| Decided by | The person, without the `[console:USER]` tag the console adds to the reason; "Nobody" with "Expired before anyone decided." for a call that expired undecided |
+| Decided by | The person (the approval's `decided_by`, or the name in the `[console:USER]` tag of a guard without that field, which is then left out of the reason), with "via KEY" when the approver key is another name; "Nobody" with "Expired before anyone decided." for a call that expired undecided |
 | Table link | "Full history" (the decision log, approvals of the last 7 days) |
 
 States:
@@ -411,7 +411,7 @@ States:
 | Filtered to nothing | "No waiting call matches these filters." [Clear all filters]; decisions: "No decided call matches these filters." |
 | Error | "**The guard did not answer.** MESSAGE" above the sections |
 | Success | Flash "Approval ID: approved" or "Approval ID: denied" |
-| Deny without a reason | Flash "Approval ID was not denied: give a reason. It is recorded with your name." The guard is not called |
+| Deny without a reason | The guard refuses it; flash "Approval ID was not denied: give a reason. It is recorded with your name." The call stays in the queue |
 | Decision failed | Flash "Could not approve ID: MESSAGE" |
 
 Edge cases:

@@ -39,6 +39,9 @@ const (
 	labelManaged = "cigua.dev/managed-by"
 	managedBy    = "cigua-guard"
 	annotationBy = "cigua.dev/quarantined-by"
+	// annotationDecidedBy is Approval.DecidedBy. An annotation, not a spec
+	// field: a cluster with an older CRD would prune an unknown field.
+	annotationDecidedBy = "cigua.dev/decided-by"
 	// annotationAt is when Put last quarantined the agent: an upsert keeps
 	// the object, so its creationTimestamp is the first quarantine's.
 	annotationAt = "cigua.dev/quarantined-at"
@@ -104,7 +107,8 @@ func conflict(err error) error {
 func toApproval(t *v1alpha1.ToolApproval) domain.Approval {
 	a := domain.Approval{ID: t.Name, CallHash: t.Spec.CallHash, Agent: t.Spec.Agent, Server: t.Spec.Server, Tool: t.Spec.Tool,
 		Session: t.Spec.Session, Status: domain.ApprovalStatus(t.Spec.Status), Reason: t.Spec.Reason, Approver: t.Spec.Approver,
-		Created: t.Spec.Created.Time, ExpiresAt: t.Spec.ExpiresAt.Time, Version: t.ResourceVersion}
+		Created: t.Spec.Created.Time, ExpiresAt: t.Spec.ExpiresAt.Time, Version: t.ResourceVersion,
+		DecidedBy: t.Annotations[annotationDecidedBy]}
 	if t.Spec.Decided != nil {
 		a.Decided = t.Spec.Decided.Time
 	}
@@ -129,6 +133,9 @@ func fromApproval(a domain.Approval, ns string) (*v1alpha1.ToolApproval, error) 
 	if !a.Decided.IsZero() {
 		d := metav1.NewTime(a.Decided)
 		t.Spec.Decided = &d
+	}
+	if a.DecidedBy != "" {
+		t.Annotations = map[string]string{annotationDecidedBy: a.DecidedBy}
 	}
 	return t, nil
 }

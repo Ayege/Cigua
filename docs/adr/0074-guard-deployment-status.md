@@ -68,6 +68,7 @@ whether unsigned policy is accepted and where the files are.
    | `require_agent_policy` | `-require-agent-policy` | `GuardOptions` |
    | `response_inspection` | not `-no-response-inspection` | `cmd/cigua-guard` |
    | `broker_enabled` | `-broker` is set (not its URL) | `cmd/cigua-guard` |
+   | `approval_decided_by` | `true`: `POST /v1/approvals/{id}/{decision}` records `decided_by`. A client reads it before it relies on the field, since a guard without it ignores the field | the Scan API |
 
    Dropped from the list researched for O1: `scan_api_authenticated`. The
    route answers only an authenticated caller (decision 2), so the field

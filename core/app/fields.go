@@ -106,6 +106,7 @@ func DecisionFields() *FieldSet[domain.DecisionEvent] {
 		F{Name: "untrusted", Desc: "true when the session had read untrusted content", Kind: FieldBool, Indexed: true, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.Untrusted) })},
 		F{Name: "off_plan", Desc: "true for a call outside the declared plan", Kind: FieldBool, Indexed: true, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.OffPlan) })},
 		F{Name: "actor", Desc: "who made a state change", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Actor })},
+		F{Name: "decided_by", Desc: "person an approver key named for an approval decision", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.DecidedBy })},
 		F{Name: "detector", Desc: "detector plugin of a shadow disagreement or Bench regression", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Detector })},
 		F{Name: "live_action", Desc: "action actually taken, for a shadow disagreement", Kind: FieldAction, Get: str(func(d domain.DecisionEvent) string {
 			if d.Kind != domain.KindShadowDisagreement {

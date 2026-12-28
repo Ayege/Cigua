@@ -164,6 +164,12 @@ func (r record) outcome() string {
 	if actor != "" {
 		by = " by " + actor
 	}
+	if person := r.str("decided_by"); person != "" {
+		by = " by " + person
+		if actor != "" && actor != person {
+			by += ", through " + actor
+		}
+	}
 	switch kind {
 	case string(domain.KindApprovalDecided):
 		verb := "denied"

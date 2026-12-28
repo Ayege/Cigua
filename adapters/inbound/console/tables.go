@@ -220,9 +220,9 @@ func (v QuarantinesView) Tables() []ExportTable {
 // may hold the data the approval protects.
 func (v ApprovalsView) Tables() []ExportTable {
 	rows := func(name string, as []domain.Approval) ExportTable {
-		t := ExportTable{Name: name, Header: cols("id agent server tool status reason approver created decided expires")}
+		t := ExportTable{Name: name, Header: cols("id agent server tool status reason approver decided_by created decided expires")}
 		for _, a := range as {
-			t.Rows = append(t.Rows, []string{a.ID, a.Agent, a.Server, a.Tool, string(a.Status), a.Reason, a.Approver, cellTime(a.Created), cellTime(a.Decided), cellTime(a.ExpiresAt)})
+			t.Rows = append(t.Rows, []string{a.ID, a.Agent, a.Server, a.Tool, string(a.Status), a.Reason, a.Approver, a.DecidedBy, cellTime(a.Created), cellTime(a.Decided), cellTime(a.ExpiresAt)})
 		}
 		return t
 	}

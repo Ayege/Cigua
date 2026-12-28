@@ -77,6 +77,8 @@ class _ApprovalRequired(TypedDict):
 
 class Approval(_ApprovalRequired, total=False):
     decided: str
+    # The person the approver key named as deciding (see DecisionRequest). Absent when none was named.
+    decided_by: str
     # The session the call was made in; the approval covers the call in that session only. Absent for a call without a session.
     session: str
 
@@ -86,13 +88,13 @@ class ApprovalList(TypedDict):
 
 
 class DecisionRequest(TypedDict, total=False):
+    # The person who made the decision through this approver key, such as a console user. Recorded beside the approver on the key holder's word; control characters are replaced and a long value is cut.
+    decided_by: str
     # Why. Required to deny; it is kept in the audit record.
     reason: str
 
 
-class DeploymentStatus(TypedDict):
-    """How the guard is deployed (ADR-0074)."""
-
+class _DeploymentStatusRequired(TypedDict):
     # The guard's build version.
     version: str
     extproc: ExtprocStatus
@@ -115,6 +117,13 @@ class DeploymentStatus(TypedDict):
     response_inspection: bool
     # Upstream credential injection through the broker (`-broker`).
     broker_enabled: bool
+
+
+class DeploymentStatus(_DeploymentStatusRequired, total=False):
+    """How the guard is deployed (ADR-0074)."""
+
+    # An approval decision records `decided_by`. A guard that leaves it out ignores that field.
+    approval_decided_by: bool
 
 
 class Detection(TypedDict):

@@ -16,8 +16,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -536,11 +538,19 @@ func (s *Source) Approvals(ctx context.Context) ([]domain.Approval, error) {
 }
 
 // Decide implements console.Data. The Scan API records the console's approver
-// key as the approver; the human is recorded in the reason and in the
-// console's audit log.
+// key as the approver and the human in decided_by. A guard whose status does
+// not say it takes decided_by, or cannot be read, gets the name inside the
+// reason instead, so it is never dropped. A blank reason on a denial goes as
+// it is: the guard refuses it.
 func (s *Source) Decide(ctx context.Context, id string, approve bool, user, reason string) (domain.Approval, error) {
 	if s.ScanAPI == nil {
 		return domain.Approval{}, fmt.Errorf("approvals are %w", console.ErrNotConfigured)
+	}
+	if st, _ := s.GuardStatus(ctx); st != nil && st.ApprovalDecidedBy {
+		return s.ScanAPI.DecideFor(ctx, id, approve, user, reason)
+	}
+	if !approve && strings.TrimSpace(reason) == "" {
+		return s.ScanAPI.Decide(ctx, id, approve, "")
 	}
 	return s.ScanAPI.Decide(ctx, id, approve, console.ApproverTag(user)+reason)
 }
@@ -599,6 +609,9 @@ func search(s console.Search) scanapi.Search {
 	return scanapi.Search{Collection: s.Collection, Query: s.Query, View: s.View, Format: s.Format, Columns: s.Columns, Limit: s.Limit}
 }
 
+// newColumn is the decision column a store may not know yet.
+const newColumn = "decided_by"
+
 // Search implements console.Data through the store's CSV export, so the
 // columns and their rendering come from the server's field registry.
 func (s *Source) Search(ctx context.Context, q console.Search) (console.Table, error) {
@@ -607,6 +620,12 @@ func (s *Source) Search(ctx context.Context, q console.Search) (console.Table, e
 	}
 	q.Format = "csv"
 	b, _, err := s.Store.Export(ctx, search(q))
+	// A store older than a column the pages ask for refuses the whole
+	// search by its name; the page does without it.
+	if err != nil && slices.Contains(q.Columns, newColumn) && strings.Contains(err.Error(), `unknown column "`+newColumn+`"`) {
+		q.Columns = slices.DeleteFunc(slices.Clone(q.Columns), func(c string) bool { return c == newColumn })
+		b, _, err = s.Store.Export(ctx, search(q))
+	}
 	if err != nil {
 		return console.Table{}, err
 	}
