@@ -9,6 +9,10 @@
 #          linked = a transitive Go module linked into cmd/cigua-guard
 #                   (`go list -deps`) that no `go` prefix covers; exact module
 #                   path, tier T, and "# via <direct dependency>" (B481)
+#          direct = one package of a reviewed module that go.mod requires
+#                   directly; exact package path, tier T, and "# ADR-NNNN:
+#                   imported only by <package dir>, linked only into <cmd dir>",
+#                   which the gate checks against the import graph (ADR-0084)
 #   prefix ending in "/" matches the whole subtree; otherwise exact match or
 #          a sub-path of it.
 #   tier   A      = CNCF Graduated
@@ -19,7 +23,8 @@
 #          G      = Go project extended stdlib
 #          L      = Linux Foundation AAIF-hosted project, approved by ADR-0004
 #          C      = Tier C detector plugin (passes the plugin admission bar)
-#          T      = reviewed transitive module, kind linked only
+#          T      = reviewed module that no foundation governs, kinds linked
+#                   and direct only
 #
 # Re-verify levels at https://www.cncf.io/projects/ before adding a line.
 
@@ -60,6 +65,9 @@ go  golang.org/x/                      G   # Go project; ADR-0001
 # --- Tier L: Agentic AI Foundation (AAIF, Linux Foundation), ADR-0004 --------
 go  github.com/modelcontextprotocol/   L   # Model Context Protocol SDKs (AAIF)
 go  github.com/a2aproject/             L   # Agent2Agent protocol SDKs (AAIF)
+
+# --- Direct: one package, one importer, one binary (ADR-0084) -----------------
+direct github.com/klauspost/compress/zstd              T   # ADR-0084: imported only by adapters/outbound/registries, linked only into cmd/cigua; decode only (zstd OCI layers)
 
 # --- chart / image entries are added with the Helm chart (Phase 3+) and
 # --- the plugin index (Phase 1+).

@@ -247,7 +247,8 @@ parameter has no default.
   gives files a tar media type whatever they hold; ORAS's packed directories
   (`io.deis.oras.content.unpack`) are unpacked. zstd and encrypted layers
   are refused: the standard library has no zstd decoder, and a compressed
-  layer stored as it is would pass a scan without being read.
+  layer stored as it is would pass a scan without being read. (zstd layers are
+  decoded since 2026-12-28, [ADR-0084](0084-zstd-layers-decode-only.md).)
 - **Docker credential helpers** are run as Docker runs them
   (`docker-credential-NAME get`, server URL on stdin), without a shell and
   with a timeout, from the docker config file Cigua already read

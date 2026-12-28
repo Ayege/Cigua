@@ -31,6 +31,7 @@ type layerPlan struct {
 	name string // the one file the layer is written as; "" when it is unpacked
 	tar  bool   // the layer is a tar archive to unpack
 	gzip bool   // the layer is gzip-compressed
+	zstd bool   // the layer is zstd-compressed
 	blob bool   // name is the layer's digest (blobs/sha256/HEX)
 	// changeset: a container image layer, which the runtime applies, so its
 	// whiteouts remove what earlier layers wrote. KitOps, ModelPack
@@ -42,19 +43,20 @@ type layerPlan struct {
 //   - a layer with an org.opencontainers.image.title annotation is one file of
 //     that name (ORAS pushes files that way, with a tar media type whatever
 //     they hold), unless ORAS marks it as a packed directory;
-//   - a tar layer (media type format "tar", compressed with gzip or not:
-//     container image layers such as a modelcar's, KitOps ModelKit and
-//     ModelPack layers) is unpacked;
+//   - a tar layer (media type format "tar", uncompressed or compressed with
+//     gzip or zstd: container image layers such as a modelcar's, KitOps
+//     ModelKit and ModelPack layers) is unpacked;
 //   - a raw layer (KitOps and ModelPack ".raw") is one file, named by its
-//     org.cncf.model.filepath annotation, gunzipped when it is "+gzip";
+//     org.cncf.model.filepath annotation, decompressed when it is "+gzip"
+//     or "+zstd";
 //   - any other layer is one file, blobs/sha256/HEX.
 //
 // Only container image layers (OCI image and Docker layer media types, not
 // packed by ORAS) are changesets whose whiteouts apply.
 //
-// zstd and encrypted tar and raw layers are refused: the standard library has
-// no zstd decoder, and storing the compressed bytes would hide the files from
-// every scanner.
+// The media type decides the compression, and the bytes must agree with it. A
+// tar or raw layer in any other compression, or encrypted, is refused: storing
+// its bytes would hide the files from every scanner.
 func planLayer(d ociDescriptor) (layerPlan, error) {
 	format, compression := layerMediaType(d.MediaType)
 	byDigest := layerPlan{name: "blobs/sha256/" + d.Digest[len(digestPrefix):], blob: true}
@@ -69,18 +71,18 @@ func planLayer(d ociDescriptor) (layerPlan, error) {
 	case format != "tar" && format != "raw":
 		return byDigest, nil
 	}
-	if compression != "" && compression != "gzip" {
-		return layerPlan{}, fmt.Errorf("%w: layer media type %q is not supported (only uncompressed and gzip layers are unpacked)",
+	if compression != "" && compression != "gzip" && compression != "zstd" {
+		return layerPlan{}, fmt.Errorf("%w: layer media type %q is not supported (only uncompressed, gzip and zstd layers are unpacked)",
 			ErrBadResponse, truncate(d.MediaType, 128))
 	}
-	p := layerPlan{tar: format == "tar", gzip: compression == "gzip"}
+	p := layerPlan{tar: format == "tar", gzip: compression == "gzip", zstd: compression == "zstd"}
 	if p.tar {
 		p.changeset = !packed && imageLayer(d.MediaType)
 		return p, nil
 	}
 	fp, named := d.Annotations[ociFilePath]
 	if !named {
-		byDigest.gzip = p.gzip
+		byDigest.gzip, byDigest.zstd = p.gzip, p.zstd
 		return byDigest, nil
 	}
 	var err error
@@ -95,8 +97,10 @@ func planLayer(d ociDescriptor) (layerPlan, error) {
 // the type) and the compression suffix ("" when none) of a layer media type.
 func layerMediaType(mt string) (format, compression string) {
 	base, compression, _ := strings.Cut(strings.ToLower(mt), "+")
-	if b, ok := strings.CutSuffix(base, ".tar.gzip"); ok && compression == "" { // Docker image layers
-		base, compression = b+".tar", "gzip"
+	for _, c := range []string{"gzip", "zstd"} { // Docker image layers
+		if b, ok := strings.CutSuffix(base, ".tar."+c); ok && compression == "" {
+			base, compression = b+".tar", c
+		}
 	}
 	return base[strings.LastIndexByte(base, '.')+1:], compression
 }
@@ -157,8 +161,22 @@ func (s *ociSession) unpack(ctx context.Context, dst *dest, l ociDescriptor, p l
 		}
 		content = zr
 	}
+	if p.zstd {
+		zr, zerr := newZstdReader(stored)
+		if zerr != nil {
+			return u, layerErr(zerr)
+		}
+		defer zr.close()
+		content = zr
+	}
 	if p.tar {
 		u, err = unpackTar(dst, content, p.changeset)
+		if err == nil && p.zstd {
+			// What follows the archive's end, so that every frame is read and
+			// its checksum checked.
+			_, err = io.Copy(io.Discard, &capReader{r: content, left: archiveBudget(dst)})
+			err = layerErr(err)
+		}
 	} else {
 		err = layerErr(dst.write(p.name, content, -1, ""))
 	}
@@ -189,8 +207,7 @@ func (s *ociSession) unpack(ctx context.Context, dst *dest, l ociDescriptor, p l
 // bounded by the remaining byte budget plus tarEntryOverhead for each entry
 // MaxFiles allows, so a flood of headers is a limit error.
 func unpackTar(dst *dest, r io.Reader, changeset bool) (u unpacked, err error) {
-	budget := dst.lim.MaxTotalBytes - dst.total + int64(dst.lim.MaxFiles)*tarEntryOverhead
-	tr := tar.NewReader(&capReader{r: r, left: budget})
+	tr := tar.NewReader(&capReader{r: r, left: archiveBudget(dst)})
 	inLayer := map[string]bool{}
 	var hides []hidden
 	for {
@@ -255,6 +272,11 @@ func unpackTar(dst *dest, r io.Reader, changeset bool) (u unpacked, err error) {
 	}
 	slices.Sort(u.removed)
 	return u, nil
+}
+
+// archiveBudget is how many decompressed bytes a layer archive may still give.
+func archiveBudget(dst *dest) int64 {
+	return dst.lim.MaxTotalBytes - dst.total + int64(dst.lim.MaxFiles)*tarEntryOverhead
 }
 
 // hidden is what one whiteout hides: the file or directory target, or with

@@ -396,7 +396,7 @@ cigua scan oci://harbor.example.com/models/fraud:v1
   spec), in the request body only. The POST is never redirected, and a
   registry that asks for Basic gets no identity token (B545).
 - OCI layers: a tar layer (a container image such as a KServe modelcar, a
-  KitOps ModelKit, a ModelPack artifact; uncompressed or gzip) is unpacked
+  KitOps ModelKit, a ModelPack artifact; uncompressed, gzip or zstd) is unpacked
   into one tree, so the scanners see the files it holds. A raw KitOps or
   ModelPack layer is written under its `org.cncf.model.filepath`, an ORAS
   file under its title, and any other layer as `blobs/sha256/HEX`. Each
@@ -411,8 +411,11 @@ cigua scan oci://harbor.example.com/models/fraud:v1
   file removed (B544). A file goes only by the exact name it was written
   under, so on a file system that ignores case (macOS, Windows) `.wh.A`
   leaves the file `a`, as the image does. KitOps, ModelPack and ORAS layers are extracted, not
-  applied, so there a `.wh.` name is an ordinary file and is scanned. zstd
-  and encrypted layers are refused.
+  applied, so there a `.wh.` name is an ordinary file and is scanned. A layer's
+  media type must match its bytes, and an encrypted layer or one in another
+  compression is refused. A zstd frame that needs a window of more than
+  128 MiB (`zstd --long=28` and up) or a dictionary is refused too
+  ([ADR-0084](adr/0084-zstd-layers-decode-only.md)).
 - Limits: `CIGUA_FETCH_MAX_BYTES` (default 20 GiB), `CIGUA_FETCH_MAX_FILES`
   (2000), `CIGUA_FETCH_TIMEOUT` (30m). A fetch that reaches a limit fails.
 - Only https. Credentials are dropped when a redirect changes host. A

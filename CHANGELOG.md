@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (zstd OCI layers can be fetched, 2026-12-28)
+
+- **`cigua` reads zstd layers** of container images, KitOps ModelKits, ModelPack and ORAS directories, under the limits and path rules of gzip layers. A frame that needs a window of more than 128 MiB or a dictionary is refused, and so is a layer whose bytes are not what its media type says. Before, such a model could not be fetched.
+- **A Docker zstd layer was stored compressed, as one file no scanner reads.** Its media type ends in `.tar.zstd` without a `+`, which was not recognized. It is now unpacked.
+- **The maturity gate has a kind `direct`** ([ADR-0084](docs/adr/0084-zstd-layers-decode-only.md), amending ADR-0001): one package of a reviewed module, with the one package that may import it and the one binary that may link it, checked against the import graph. Its first line is `github.com/klauspost/compress/zstd`, decode only, in the `cigua` CLI.
 ### Added (the skill check's second look at MalSkillBench's held-out half, 2026-12-28)
 
 - [bench/reports/2026-12-28-malskillbench-round-2.md](bench/reports/2026-12-28-malskillbench-round-2.md): the skill check frozen at `9cf11b19` (rules SHA-256 `fdb43e7a...3189`) and scored one time on the held-out half, beside the B669 freeze and the saved answers of Cisco's skill-scanner and agent-audit. **764 of 1,620 generated malicious skills caught (47.2%, against 28.8% before)**; Cisco's rules 46.8%, with data flow 49.8%, agent-audit 55.5%. Safe skills flagged: 121 of 1,952 (6.2%, against 6.5%, within chance).

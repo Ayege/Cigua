@@ -110,6 +110,10 @@ const (
 	mtDockerGzip = "application/vnd.docker.image.rootfs.diff.tar.gzip"
 	mtOCITarGzip = "application/vnd.oci.image.layer.v1.tar+gzip"
 	mtOCITar     = "application/vnd.oci.image.layer.v1.tar"
+	mtOCITarZstd = "application/vnd.oci.image.layer.v1.tar+zstd"
+	mtDockerZstd = "application/vnd.docker.image.rootfs.diff.tar.zstd"
+	mtKitZstd    = "application/vnd.kitops.modelkit.model.v1.tar+zstd"
+	mtRawZstd    = "application/vnd.kitops.modelkit.dataset.v1.raw+zstd"
 )
 
 func TestOCIUnpacksLayers(t *testing.T) {
@@ -378,9 +382,8 @@ func TestOCIHostileLayers(t *testing.T) {
 		{name: "corrupt gzip", layer: layer{mediaType: mtOCITarGzip, body: gzipped(t, ok)[:30] + "garbage-garbage-garbage"}, want: ErrBadResponse},
 		{name: "truncated tar", layer: layer{mediaType: mtOCITar, body: truncated}, want: ErrBadResponse},
 		{name: "not a tar", layer: layer{mediaType: mtOCITar, body: strings.Repeat("not a tar archive ", 40)}, want: ErrBadResponse},
-		{name: "zstd", layer: layer{mediaType: "application/vnd.oci.image.layer.v1.tar+zstd", body: ok}, want: ErrBadResponse},
 		{name: "encrypted", layer: layer{mediaType: "application/vnd.oci.image.layer.v1.tar+gzip+encrypted", body: ok}, want: ErrBadResponse},
-		{name: "kitops zstd raw", layer: layer{mediaType: "application/vnd.kitops.modelkit.model.v1.raw+zstd", body: ok}, want: ErrBadResponse},
+		{name: "encrypted zstd", layer: layer{mediaType: mtOCITarZstd + "+encrypted", body: zstded(t, ok)}, want: ErrBadResponse},
 		{name: "unknown entry type", layer: layer{mediaType: mtOCITar, body: tarball(t, false, tarEntry{name: "x", typ: 'Z'})}, want: ErrBadResponse},
 		{name: "whiteout without a name", layer: layer{mediaType: mtOCITar, body: tarball(t, false, tarEntry{name: "x/.wh."})}, want: ErrBadResponse},
 		{name: "whiteout of its directory", layer: layer{mediaType: mtOCITar, body: tarball(t, false, tarEntry{name: "x/.wh.."})}, want: ErrUnsafePath},
@@ -422,6 +425,12 @@ func TestPlanLayer(t *testing.T) {
 		{d(mtModelRaw, nil), layerPlan{name: "blobs/sha256/" + hexd, blob: true}},
 		{d("application/octet-stream", nil), layerPlan{name: "blobs/sha256/" + hexd, blob: true}},
 		{d("application/vnd.foo+zstd", nil), layerPlan{name: "blobs/sha256/" + hexd, blob: true}},
+		{d(mtOCITarZstd, nil), layerPlan{tar: true, zstd: true, changeset: true}},
+		{d(mtDockerZstd, nil), layerPlan{tar: true, zstd: true, changeset: true}},
+		{d(strings.ToUpper(mtKitZstd), nil), layerPlan{tar: true, zstd: true}},
+		{d(mtRawZstd, map[string]string{ociFilePath: "d/x.csv"}), layerPlan{name: "d/x.csv", zstd: true}},
+		{d(mtRawZstd, nil), layerPlan{name: "blobs/sha256/" + hexd, blob: true, zstd: true}},
+		{d(mtOCITarZstd, map[string]string{ociTitle: "dir", orasUnpack: "true"}), layerPlan{tar: true, zstd: true}},
 		{d(mtOCITar, map[string]string{ociTitle: "model.tar"}), layerPlan{name: "model.tar"}},
 		{d(mtOCITarGzip, map[string]string{ociTitle: "dir", orasUnpack: "true"}), layerPlan{tar: true, gzip: true}},
 	}
@@ -432,12 +441,13 @@ func TestPlanLayer(t *testing.T) {
 		}
 	}
 	for _, bad := range []ociDescriptor{
-		d("application/vnd.oci.image.layer.v1.tar+zstd", nil),
-		d("application/vnd.kitops.modelkit.model.v1.raw+zstd", nil),
+		d(mtOCITarZstd+"+encrypted", nil),
+		d(mtOCITarZstd+"+gzip", nil),
+		d(mtRawZstd[:len(mtRawZstd)-1], nil), // "+zst"
 		d("application/vnd.oci.image.layer.v1.tar+encrypted", nil),
 		d(mtOCITar, map[string]string{ociTitle: "../x"}),
 		d(mtModelRaw, map[string]string{ociFilePath: "/etc/passwd"}),
-		d(mtOCITar+"+zstd", map[string]string{ociTitle: "dir", orasUnpack: "true"}),
+		d(mtOCITar+"+lz4", map[string]string{ociTitle: "dir", orasUnpack: "true"}),
 	} {
 		if p, err := planLayer(bad); err == nil {
 			t.Errorf("planLayer(%q, %v) accepted: %+v", bad.MediaType, bad.Annotations, p)
