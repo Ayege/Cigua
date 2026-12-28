@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (verifying every guard pod's audit chain, 2026-12-28)
+
+- **[Compliance](docs/compliance.md#verify-every-pods-chain) has a loop that verifies each pod's chain**, on a volume or on S3. It fails on a chain with no entry, which `cigua audit verify` reports as `OK`, and says what it cannot see: entries past the last checkpoint and a chain removed as a whole. Nothing in the chart reads the chains together.
+
 ### Changed (the threat table's rows line up, 2026-12-28)
 
 - **[Threat model](docs/threat-model.md) rows T174 to T178 have their "Verified by" cell**, with the tests their mitigations named in parentheses, and the pipes in row T133's code samples are escaped, so both no longer render with the wrong number of columns.
