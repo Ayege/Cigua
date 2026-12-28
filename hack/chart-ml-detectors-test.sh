@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ml-detectors in the chart (B690): off by default with a warning in the
+# ml-detectors in the chart: off by default with a warning in the
 # install notes that nothing detects injection or personal data; with
 # mlDetectors.enabled its Deployment carries the plugin label (no egress), serves mTLS as
 # its own service account, and the guard registers it under the port the image
