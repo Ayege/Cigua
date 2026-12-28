@@ -66,6 +66,7 @@
     <div class="score">
       <a class="big" href="/detectors?status=meets+target,deterministic">{{$o.Covered}}<span class="unit">of {{len $c.Rows}}</span></a>
       <p class="score-note">detections meet target or are rule-based</p>
+      {{if $.Snap.DefaultProfile.NotHeld}}{{template "guard-profile" $.Snap.DefaultProfile}}{{end}}
       {{template "meter" (list (print $o.Covered " of " (len $c.Rows) " detections covered") (segs (len $c.Rows) (index $c.Counts "meets target") "ok" (index $c.Counts "deterministic") "ok" (index $c.Counts "below target") "warn" (index $c.Counts "not measured") "off"))}}
     </div>
     <ul class="legend stack">

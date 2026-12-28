@@ -282,7 +282,7 @@ flowchart LR
   appsdk -->|"POST /v1/scan, /v1/scan/message,<br/>/v1/toolcall: application key"| guard
   sec -->|"HTTPS via gateway OIDC"| gw
   gw -->|"HTTP :8090 + identity headers"| console
-  console -->|"GET and POST /v1/approvals,<br/>GET /v1/quarantine: approver key"| guard
+  console -->|"GET and POST /v1/approvals,<br/>GET /v1/quarantine, GET /v1/status:<br/>approver key"| guard
 
   classDef person fill:#245A37,stroke:#183D25,color:#FFFFFF
   classDef cigua fill:#0A6670,stroke:#074A51,color:#FFFFFF

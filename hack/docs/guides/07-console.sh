@@ -176,6 +176,10 @@ code="$(curl -s -b "$WORK/jar" -o /dev/null -w '%{http_code}' -H "Origin: $UI" \
 OUT="$(page /approvals)"
 contains "No call waits for a decision."
 contains "Approved refund on billing bot-1 local via oncall customer confirmed by phone"
+# The guard keeps the key as the approver and the console user beside it.
+OUT="$(curl -fsS -H "Authorization: Bearer approver-key-change-me-0001" "$API/v1/approvals/$id")"; printf '%s\n' "$OUT"
+contains '"approver":"oncall"'
+contains '"decided_by":"local"'
 OUT="$(toolcall)"; printf '%s\n' "$OUT"
 contains '"action":"allow"'
 contains "\"approval_id\":\"$id\""

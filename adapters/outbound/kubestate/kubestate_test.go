@@ -611,6 +611,29 @@ func TestApprovalSessionRoundTrip(t *testing.T) {
 	}
 }
 
+// Who the key holder says decided survives the shared store, in an
+// annotation so an older CRD cannot prune it.
+func TestApprovalDecidedByRoundTrip(t *testing.T) {
+	st, ctx := newStore(t), context.Background()
+	now := time.Unix(1000, 0).UTC()
+	in, err := st.Create(ctx, domain.Approval{ID: "a1", CallHash: "h", Agent: "spiffe://a/bot", Tool: "send_money",
+		Status: domain.ApprovalPending, Created: now, ExpiresAt: now.Add(time.Hour)}, now, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := st.Get(ctx, in.ID); got.DecidedBy != "" {
+		t.Fatalf("an undecided approval names %q", got.DecidedBy)
+	}
+	in.Status, in.Approver, in.DecidedBy, in.Decided = domain.ApprovalApproved, "console", "alice", now
+	if err := st.Update(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := st.Get(ctx, in.ID)
+	if err != nil || got.DecidedBy != "alice" || got.Approver != "console" {
+		t.Fatalf("Get = %+v %v", got, err)
+	}
+}
+
 // listings records the label selectors of the ToolApproval lists a client
 // serves, so a test can tell a per-agent read from a full one.
 func listings(t *testing.T) (*Store, *[]string) {

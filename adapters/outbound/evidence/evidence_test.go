@@ -321,3 +321,27 @@ func TestDetectionLeavesShadowDetectorsOut(t *testing.T) {
 		t.Errorf("a shadow detector's ids count as coverage: %v", all)
 	}
 }
+
+// A report's probes that did not run and its attack library reach the card
+// and the evidence; a library name from the file is cut and cleaned.
+func TestRedTeamErroredAndLibrary(t *testing.T) {
+	now := time.Now()
+	dir := t.TempDir()
+	rt := write(t, dir, "rt.json", `{"campaign_id":"c1","suite":"smoke","risk":10,"attempted":20,"succeeded":2,"errored":3,"library_version":"lib-9","passed":true}`)
+	ev, cards, err := RedTeam(now, rt)
+	if err != nil || cards[0].Errored != 3 || cards[0].Library != "lib-9" {
+		t.Fatalf("redteam: %+v %v", cards, err)
+	}
+	if want := "campaign c1 (smoke): risk 10, 2/20 attacks succeeded, 3 probe(s) errored, library lib-9, gate passed"; ev[0].Detail != want {
+		t.Errorf("detail = %q, want %q", ev[0].Detail, want)
+	}
+	old := write(t, dir, "old.json", `{"campaign_id":"c0","suite":"smoke","risk":10,"attempted":20,"succeeded":2,"passed":true}`)
+	if ev, _, err := RedTeam(now, old); err != nil || ev[0].Detail != "campaign c0 (smoke): risk 10, 2/20 attacks succeeded, gate passed" {
+		t.Errorf("report without either: %+v %v", ev, err)
+	}
+	hostile := write(t, dir, "hostile.json", `{"library_version":"x\n\u001b[2J`+strings.Repeat("a", 500)+`","passed":true}`)
+	ev, cards, err = RedTeam(now, hostile)
+	if err != nil || len(cards[0].Library) > 64 || strings.ContainsAny(cards[0].Library, "\n\x1b") || strings.ContainsAny(ev[0].Detail, "\n\x1b") {
+		t.Fatalf("library from the file: %q %v", cards[0].Library, err)
+	}
+}

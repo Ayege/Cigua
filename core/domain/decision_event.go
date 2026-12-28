@@ -90,6 +90,9 @@ type DecisionEvent struct {
 	// Actor is who made a state change (an approver key name or an
 	// AgentPolicy); empty for automatic decisions.
 	Actor string
+	// DecidedBy is the person an approver key names as having made an
+	// approval decision (Approval.DecidedBy); empty otherwise.
+	DecidedBy string
 
 	// Detector is the detector plugin an event is about: the shadow
 	// detector of a shadow disagreement (ADR-0035) or the detector of a

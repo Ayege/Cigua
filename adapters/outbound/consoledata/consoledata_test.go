@@ -375,3 +375,52 @@ func TestCoverageInputsFollowTheOperator(t *testing.T) {
 		t.Fatalf("failure: %q %+v", bad.CoverageError, bad.Warnings)
 	}
 }
+
+// The snapshot reads the guard's status from the Scan API and its replica
+// count from Prometheus; a guard that cannot be read is a warning, and no
+// status.
+func TestSnapshotReadsTheGuard(t *testing.T) {
+	code, calls := http.StatusOK, 0
+	guard := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte(`{"version":"1","default_profile":"strict","state":"memory","flow_store":"memory"}`))
+	}))
+	defer guard.Close()
+	series := []any{map[string]any{"metric": map[string]string{}, "value": []any{1, "3"}}}
+	prom := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		result := []any{}
+		if r.URL.Query().Get("query") == "count(cigua_policy_bundles_unsigned)" {
+			result = series
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "success", "data": map[string]any{"result": result}})
+	}))
+	defer prom.Close()
+	ctx := context.Background()
+	s := &Source{ScanAPI: &scanapi.Client{BaseURL: guard.URL, Token: "approver"}, Prometheus: prom.URL}
+	snap := s.Snapshot(ctx, console.NeedAll)
+	if snap.Guard == nil || snap.Guard.DefaultProfile != "strict" || snap.GuardError != "" || snap.Metrics == nil || snap.Metrics.GuardReplicas != 3 || len(snap.Warnings) != 0 {
+		t.Fatalf("guard %+v %q metrics %+v warnings %v", snap.Guard, snap.GuardError, snap.Metrics, snap.Warnings)
+	}
+	// Read once for every page within the cache time.
+	if s.Snapshot(ctx, console.NeedConfig); calls != 1 {
+		t.Errorf("status read %d times", calls)
+	}
+	if snap := s.Snapshot(ctx, console.NeedInventory); snap.Guard != nil || calls != 1 {
+		t.Errorf("a page without configuration reads no status: %+v", snap.Guard)
+	}
+
+	code, series = http.StatusNotFound, []any{}
+	s = &Source{ScanAPI: s.ScanAPI, Prometheus: prom.URL}
+	snap = s.Snapshot(ctx, console.NeedAll)
+	if snap.Guard != nil || !strings.Contains(snap.GuardError, "404") || snap.Metrics.GuardReplicas != 0 {
+		t.Fatalf("unreadable: %+v %q %+v", snap.Guard, snap.GuardError, snap.Metrics)
+	}
+	if len(snap.Warnings) != 1 || !strings.HasPrefix(snap.Warnings[0], "guard status: ") {
+		t.Errorf("warnings %v", snap.Warnings)
+	}
+	// Without --scan-api there is nothing to read and nothing to warn about.
+	if snap := (&Source{}).Snapshot(ctx, console.NeedAll); snap.Guard != nil || snap.GuardError != "" || len(snap.Warnings) != 0 {
+		t.Errorf("no Scan API: %+v %q %v", snap.Guard, snap.GuardError, snap.Warnings)
+	}
+}

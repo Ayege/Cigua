@@ -57,10 +57,14 @@ func TestDenyNeedsAReasonAndRefusalsExplain(t *testing.T) {
 	s, h, hdr := local(t, d)
 	csrf := s.csrf(user{Name: "local"})
 
+	// The console has no check of its own: the guard refuses the blank
+	// reason, and its refusal is what the person reads.
+	d.decideErr = errors.New("scan api: 400: deny: " + app.ErrReasonRequired.Error())
 	_, body := flashOf(t, h, hdr, "/approvals/ap-1/deny", url.Values{"csrf": {csrf}, "reason": {"  "}})
-	if len(d.decided) != 0 || !strings.Contains(body, "was not denied: give a reason") {
-		t.Fatalf("a denial without a reason must not reach the guard: %v", d.decided)
+	if len(d.decided) != 1 || d.decided[0] != "ap-1|deny|local|" || !strings.Contains(body, "ap-1 was not denied: give a reason") {
+		t.Fatalf("a refused denial: %v", d.decided)
 	}
+	d.decideErr, d.decided = nil, nil
 	// Approving needs no reason.
 	if _, body = flashOf(t, h, hdr, "/approvals/ap-1/approve", url.Values{"csrf": {csrf}}); len(d.decided) != 1 || !strings.Contains(body, "ap-1: approved") {
 		t.Fatalf("approve without a reason: %v", d.decided)

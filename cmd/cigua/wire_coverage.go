@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -66,11 +67,26 @@ func readGuard(ctx context.Context, env *cli.Env, api string) (guardSettings, er
 	if err != nil {
 		return guardSettings{}, fmt.Errorf("--scan-api: the guard's status (GET /v1/status needs a query or approver key in CIGUA_QUERY_KEY or CIGUA_APPROVER_KEY): %w", err)
 	}
+	g, err := guardSettingsOf(st)
+	if err != nil {
+		return guardSettings{}, fmt.Errorf("--scan-api: %w", err)
+	}
+	return g, nil
+}
+
+// guardSettingsOf takes from the guard's status what a coverage report
+// depends on: the one reading of it, for `cigua coverage --scan-api` and the
+// console.
+func guardSettingsOf(st *scanapi.DeploymentStatus) (guardSettings, error) {
 	if st.DefaultProfile == "" {
-		return guardSettings{}, fmt.Errorf("--scan-api: the guard's status names no default profile")
+		return guardSettings{}, errors.New("the guard's status names no default profile")
 	}
 	return guardSettings{Source: "scan-api", DefaultProfile: st.DefaultProfile, ReasoningBind: st.ReasoningBind}, nil
 }
+
+// rate applies the settings to what coverage is rated with: CG-AG-009 has a
+// control only while the guard binds reasoning items.
+func (g guardSettings) rate(f *wiring.CoverageFiles) { f.NoReasoningBinding = !g.ReasoningBind }
 
 type stringVarer interface {
 	StringVar(*string, string, string, string)
@@ -293,8 +309,8 @@ func coverageReport(ctx context.Context, env *cli.Env, o coverageOpts) (app.Cove
 	} else if name != "default" {
 		return app.CoverageReport{}, fmt.Errorf("the guard runs default profile %q, which --config does not hold: pass the guard's configuration directory", name)
 	}
-	files := wiring.CoverageFiles{Plugins: o.plugins, Index: wiring.PluginIndexPath(o.index), Scorecards: wiring.ScorecardDir(o.bench),
-		NoReasoningBinding: !gs.ReasoningBind}
+	files := wiring.CoverageFiles{Plugins: o.plugins, Index: wiring.PluginIndexPath(o.index), Scorecards: wiring.ScorecardDir(o.bench)}
+	gs.rate(&files)
 	if o.probe {
 		files.Probe = wiring.ProbeDetectors
 	}

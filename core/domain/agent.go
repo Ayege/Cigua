@@ -282,10 +282,13 @@ type Approval struct {
 	Arguments map[string]any
 	// Session is the session the call was made in ("" for none). A sessioned
 	// approval covers the call in that session only.
-	Session   string
-	Status    ApprovalStatus
-	Reason    string
-	Approver  string
+	Session  string
+	Status   ApprovalStatus
+	Reason   string
+	Approver string
+	// DecidedBy is the person the holder of the approver key says made the
+	// decision ("" when none was named). Approver stays the key's principal.
+	DecidedBy string
 	Created   time.Time
 	Decided   time.Time
 	ExpiresAt time.Time

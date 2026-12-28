@@ -32,9 +32,8 @@ var (
 )
 
 // ErrReasonRequired refuses a denial or a feedback rejection without a
-// reason: the audit record must say why. The Scan API and the CLI get it
-// from the use case; the console checks first, because it sends the
-// person's name inside the reason.
+// reason: the audit record must say why. Every surface gets it from the use
+// case.
 var ErrReasonRequired = domain.Refusal(domain.ErrInvalid, "a reason is required")
 
 // ErrApprovalLimit is returned when an agent already has MaxPending
@@ -282,22 +281,40 @@ func (uc *ApproveToolCalls) request(ctx context.Context, c domain.ToolCall, reas
 	return got, true, nil
 }
 
+// DecideOption adds to the record of a decision.
+type DecideOption func(*domain.Approval)
+
+// PersonName is the form in which the name of a person is recorded: trimmed,
+// with no control characters, and capped like every other audit field.
+func PersonName(s string) string { return domain.CapField(strings.TrimSpace(s)) }
+
+// OnBehalfOf records the person who made a decision through the approver's
+// key, such as the console's signed-in user. It is the caller's word: every
+// check stays on the approver. "" names nobody.
+func OnBehalfOf(person string) DecideOption {
+	person = PersonName(person)
+	return func(a *domain.Approval) { a.DecidedBy = person }
+}
+
 // Decide approves or denies a pending approval of any agent.
-func (uc *ApproveToolCalls) Decide(ctx context.Context, id string, approve bool, approver, reason string) (domain.Approval, error) {
-	return uc.DecideWithin(ctx, "", id, approve, approver, reason)
+func (uc *ApproveToolCalls) Decide(ctx context.Context, id string, approve bool, approver, reason string, opts ...DecideOption) (domain.Approval, error) {
+	return uc.DecideWithin(ctx, "", id, approve, approver, reason, opts...)
 }
 
 // DecideWithin is Decide for a caller bound to the identity pattern scope
 // ("" for any agent): an approval of another agent is not found.
-func (uc *ApproveToolCalls) DecideWithin(ctx context.Context, scope, id string, approve bool, approver, reason string) (domain.Approval, error) {
-	a, err := uc.decide(ctx, scope, id, approve, approver, reason)
+func (uc *ApproveToolCalls) DecideWithin(ctx context.Context, scope, id string, approve bool, approver, reason string, opts ...DecideOption) (domain.Approval, error) {
+	a, err := uc.decide(ctx, scope, id, approve, approver, reason, opts)
 	if err == nil {
 		action := domain.ActionBlock
 		if approve {
 			action = domain.ActionAllow
 		}
 		e := callEvent(domain.KindApprovalDecided, domain.ToolCall{Agent: a.Agent, Server: a.Server, Tool: a.Tool, Arguments: a.Arguments, Session: a.Session}, action)
-		e.ApprovalID, e.Actor, e.Reasons = a.ID, approver, []string{a.Reason}
+		e.ApprovalID, e.Actor, e.DecidedBy = a.ID, approver, a.DecidedBy
+		if a.Reason != "" {
+			e.Reasons = []string{a.Reason}
+		}
 		uc.Decisions.Record(ctx, e)
 		if uc.OnDecided != nil && !a.Created.IsZero() {
 			uc.OnDecided(approve, max(a.Decided.Sub(a.Created), 0))
@@ -308,16 +325,16 @@ func (uc *ApproveToolCalls) DecideWithin(ctx context.Context, scope, id string, 
 
 // decide re-reads after a conflict: a concurrent decision makes the retry
 // fail with ErrApprovalNotPending, so one approval has one decision.
-func (uc *ApproveToolCalls) decide(ctx context.Context, scope, id string, approve bool, approver, reason string) (a domain.Approval, err error) {
+func (uc *ApproveToolCalls) decide(ctx context.Context, scope, id string, approve bool, approver, reason string, opts []DecideOption) (a domain.Approval, err error) {
 	for i := 0; i < approvalAttempts; i++ {
-		if a, err = uc.decideOnce(ctx, scope, id, approve, approver, reason); !errors.Is(err, ports.ErrConflict) {
+		if a, err = uc.decideOnce(ctx, scope, id, approve, approver, reason, opts); !errors.Is(err, ports.ErrConflict) {
 			break
 		}
 	}
 	return a, err
 }
 
-func (uc *ApproveToolCalls) decideOnce(ctx context.Context, scope, id string, approve bool, approver, reason string) (domain.Approval, error) {
+func (uc *ApproveToolCalls) decideOnce(ctx context.Context, scope, id string, approve bool, approver, reason string, opts []DecideOption) (domain.Approval, error) {
 	a, now, err := uc.decidable(ctx, scope, id, approve, approver, reason)
 	if err != nil {
 		return a, err
@@ -330,7 +347,12 @@ func (uc *ApproveToolCalls) decideOnce(ctx context.Context, scope, id string, ap
 		return a, err
 	}
 	a.Approver, a.Decided = approver, now
-	if reason != "" {
+	for _, o := range opts {
+		o(&a)
+	}
+	// A named person's reason is theirs even when blank: the reason the call
+	// was held for must not read as their own.
+	if reason != "" || a.DecidedBy != "" {
 		a.Reason = reason
 	}
 	return a, uc.Store.Update(ctx, a)

@@ -71,3 +71,80 @@ func TestAlertsAndSuppressions(t *testing.T) {
 		t.Fatalf("a 404 must wrap ErrNotFound: %v", err)
 	}
 }
+
+// statusReply is a guard's GET /v1/status answer.
+const statusReply = `{"version":"1.0.0","extproc":{"mtls":true,"gateway_id_set":true,"trust_gateway_headers":false},
+"identity":{"identity_header_set":false,"session_header_set":false,"session_keys_loaded":false},
+"policy":{"allow_unsigned":false,"bundles":[]},"plugins":{"tls":true,"identities_pinned":true},
+"state":"kubernetes","flow_store":"jetstream","default_profile":"strict","reasoning_bind":true,"a2a_bind":true,
+"require_agent_policy":false,"response_inspection":true,"broker_enabled":false}`
+
+func TestStatus(t *testing.T) {
+	var auth, path string
+	reply, code := statusReply, http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth, path = r.Header.Get("Authorization"), r.URL.Path
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte(reply))
+	}))
+	defer srv.Close()
+	c := &Client{BaseURL: srv.URL + "/", Token: "k"}
+	st, err := c.Status(context.Background())
+	if err != nil || st.DefaultProfile != "strict" || !st.Extproc.Mtls || st.FlowStore != "jetstream" || auth != "Bearer k" || path != "/v1/status" {
+		t.Fatalf("status: %v %+v %q %q", err, st, auth, path)
+	}
+	// An answer that is not a guard's status is an error, never a status of
+	// zero values: a caller would read those as settings.
+	for name, bad := range map[string]struct {
+		body string
+		code int
+	}{
+		"empty object":       {`{}`, 200},
+		"another server":     {`{"status":"ready"}`, 200},
+		"not JSON":           {`<html>sign in</html>`, 200},
+		"no default profile": {strings.Replace(statusReply, `"default_profile":"strict"`, `"default_profile":""`, 1), 200},
+		"refused":            {`{"error":"the deployment status needs a query key"}`, 401},
+		"older guard":        {`404 page not found`, 404},
+		"outage":             {``, 503},
+	} {
+		reply, code = bad.body, bad.code
+		if st, err := c.Status(context.Background()); err == nil || st != nil {
+			t.Errorf("%s: %+v, %v, want an error and no status", name, st, err)
+		} else if strings.Contains(err.Error(), "Bearer") {
+			t.Errorf("%s: the error names the key header: %v", name, err)
+		}
+	}
+}
+
+// No call follows a redirect: the key goes to the configured API only, and
+// only that API answers for the guard.
+func TestNoRedirectCarriesTheKey(t *testing.T) {
+	var reached []string
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached = append(reached, r.URL.Path+" "+r.Header.Get("Authorization"))
+		_, _ = w.Write([]byte(statusReply))
+	}))
+	defer other.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+	for _, hc := range []*http.Client{nil, {}} {
+		c := &Client{BaseURL: srv.URL, Token: "secret-key", HTTP: hc}
+		if _, err := c.Status(context.Background()); err == nil {
+			t.Error("a redirected status must be an error")
+		}
+		if _, err := c.Approvals(context.Background(), ""); err == nil {
+			t.Error("a redirected listing must be an error")
+		}
+		if _, err := c.Decide(context.Background(), "a1", true, "ok"); err == nil {
+			t.Error("a redirected decision must be an error")
+		}
+		if len(reached) != 0 {
+			t.Fatalf("a redirect was followed: %v", reached)
+		}
+		if hc != nil && hc.CheckRedirect != nil {
+			t.Error("the caller's HTTP client was changed")
+		}
+	}
+}

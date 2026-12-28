@@ -110,7 +110,7 @@ var findingTabs = []queryTab{
 
 // fieldLabels name query fields in the filter bar.
 var fieldLabels = map[string]string{
-	keySeverity: "Severity", fieldDetection: "Detection", fieldCategory: "Category", "action": "Verdict", fieldControl: "Decided by",
+	keySeverity: "Severity", fieldDetection: "Detection", fieldCategory: "Category", "action": "Verdict", fieldControl: labelDecidedBy,
 	fieldCoverage: "Detector quality", "agent": "Agent", "route": "Route", "tool": "Tool", "server": "Server", "source": "Source",
 	"owasp": "OWASP LLM 2025", "owasp_2026": "OWASP LLM 2026", "agentic": "OWASP Agentic", "atlas": "MITRE ATLAS",
 	fieldKind: "Event type", fieldActor: "Person", "resource_kind": "Resource kind", "resource": "Resource", "model": "Model", fieldRequest: "Request", "uid": "Finding id", "": "Text",

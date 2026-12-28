@@ -491,8 +491,9 @@ detector plugins.
 ### Web console
 
 `cigua ui`, or `console.enabled=true` in Helm, shows which detections meet
-their measured target, what the guard decided for each agent and why, and
-the compliance evidence and audit log. Approving or denying a held tool call
+their measured target, what the guard decided for each agent and why, how
+the running guard is deployed (mTLS, signed policy, stores), and the
+compliance evidence and audit log. Approving or denying a held tool call
 is the only action it takes; for every other change it shows the audited CLI
 command. A gap is never shown as green ([console](docs/console.md)).
 

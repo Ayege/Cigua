@@ -9,6 +9,33 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - **With `mlDetectors.enabled=true` the chart's default profile waits 20 seconds for a detector instead of 1** (`mlDetectors.detectorTimeoutMs`; a higher `defaultProfile.spec.detectorTimeoutMs` wins). A prompt passes, flagged, when a detector runs out of time, and on a 4-CPU node 8,000 characters took 11 seconds, so padding hid an injection. A prompt that takes longer than 20 seconds still passes unless `failureModes.PROMPT` is `closed`. Without `mlDetectors` nothing changes. `ML=1 hack/e2e/phase8-helm.sh` sends an injection after 8,000 characters.
 
+### Changed (the backlog closes B487 as not offered, 2026-12-28)
+
+- **A profile's `detector` stays `auto` only.** A named detector has no Bench evidence, a CRD schema cannot check the name against the plugin index, and a stale name would fall back to every detector without a word. The row moves to the feature backlog only if someone needs to exclude one detector for one id.
+
+### Changed (campaign results show what did not run, and plugin targets, 2026-12-28)
+
+- **The console shows a campaign's errored probes and attack library** (B326): on the campaign cards and page, in the notes of each run in "Risk over time", and as `errored` and `library_version` columns of the export. A campaign with `spec.targetPlugin` shows "plugin NAME" as its target and is found by it.
+- **The compliance evidence and system cards carry the same two** from a `cigua redteam run --out` report: the red-team table gains "Errored" and "Library" columns, the card JSON `errored` and `library_version`, and the evidence line names them when the report has them.
+
+### Changed (the console names the person on an approval decision in its own field, 2026-12-28)
+
+- **`POST /v1/approvals/{id}/approve` and `/deny` take `decided_by`** (B315), the person who decided through an approver key. It is recorded beside the key on the approval (`GET /v1/approvals`), its audit record and its decision event, with control characters replaced; on the shared store it is the `cigua.dev/decided-by` annotation of the `ToolApproval`. Activity and search show it as `decided_by`, the console as "alice via KEY".
+- **The console sends its signed-in user as `decided_by`** instead of writing `[console:<user>]` into the reason. A guard that does not report `approval_decided_by` in `GET /v1/status` ignores the field, so the console keeps the tag for it, and the name can no longer close the tag early.
+- **The console has no "a denial needs a reason" check of its own:** the guard refuses a blank reason and the console shows that refusal.
+
+### Fixed (one rating of CG-AG-009 in the console and `cigua coverage`, 2026-12-28)
+
+- **The console's coverage and `cigua coverage --scan-api` take the guard's settings from one function** (B247): CG-AG-009 is rule-based only while the guard's `reasoning_bind` is on. The console had its own decoder of `GET /v1/status` and read it again for each rating; it now rates from the status its pages show.
+
+### Fixed (the console reads the guard's default profile, 2026-12-28)
+
+- **Route, agent and catalog coverage are rated under the profile the guard runs** for a route that names none (B309), read from its `GET /v1/status` (`--scan-api`), not under the profile named `default`: a guard started with `-profile NAME` was described by the wrong profile. Without a status the console says it assumed `default`. When the guard's default profile is not in the console's configuration, what runs it is not measured and its routes report the profile as not loaded.
+
+### Added (the console's deployment trust card, 2026-12-28)
+
+- **Settings shows how the running guard is deployed** (B306): ext_proc mTLS and the gateway id, trusted gateway headers, `guard.identityHeader`, each signed policy bundle with its signer and digest, the last refused reload, plugin mTLS and pinned identities, and the state and flow stores against the guard replicas Prometheus scrapes, from the guard's `GET /v1/status` (ADR-0074, `--scan-api`). Settings that weaken it are listed with their severity and fix (`app.ReviewDeployment`): plaintext ext_proc, an identity header, unsigned policy, plaintext or unpinned plugins, a memory store with more than one replica. A guard that cannot be read shows every setting as unknown, never as safe.
+- **The console's and `cigua approvals`' Scan API client follows no redirect**, so an approver or query key goes to the configured URL only. A Scan API reached through a redirect (for example `http://` to `https://`) is now an error: configure its final URL.
 ### Added (prompt-cache reads and writes have their own prices, 2026-12-28)
 
 - **`GatewayPolicy` providers take `costPer1kCacheRead` and `costPer1kCacheWrite`.** The guard prices the cache reads of a reply (Anthropic, Bedrock, OpenAI `cached_tokens`, Gemini `cachedContentTokenCount`) and its cache writes (Anthropic, Bedrock) at them, buffered or streamed; before, every cache token cost the input price. Unset, they still do, which for a write to a Claude cache is less than the provider bills: [providers](docs/providers.md#prices) gives the multipliers. Token counts and budgets do not change. No prices are shipped. Apply the new CRDs when you upgrade a chart install.
