@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (the skill test's script stops on missing files, 2026-12-28)
+
+- `hack/eval/malskillbench/skills.py score` compares each skill's files with the manifest before it scans, and stops when they differ. A copy without its files had been scored as clean. `skills.py lures` gives Cigua's numbers without the two lure rules, as the protocol asks, and the protocol names the join command of fix round 2 (amendment 5). Nothing was scored on the held-out half.
+
 ### Added (a Helm install can detect prompt injection and personal data; B690 narrowed, 2026-12-28)
 
 - **`mlDetectors.enabled=true` in the chart** deploys `plugins/ml-detectors` (prompt injection, personal data, secrets, toxicity, topics, grounding, URLs) with its own identity and no egress, and registers it with the guard. Off by default: a pod asks for 2 CPUs and 4 GiB. Until it is on, `helm install` prints that none of these is detected.

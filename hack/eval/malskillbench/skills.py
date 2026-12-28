@@ -9,6 +9,7 @@
     python3 -I skills.py join FIRST.tsv LATER.tsv > TABLE                 # LATER's Cigua as the column cigua-later
     python3 -I skills.py join FIRST.tsv LATER.tsv --lead --as NAME > TABLE # LATER's Cigua as cigua, FIRST's cigua as NAME
     python3 -I skills.py tables TABLE
+    python3 -I skills.py lures TABLE                                       # Cigua's numbers without the two lure rules
     python3 -I skills.py published SEARCH.json OUT --used PUBLISHED.tsv [--used EARLIER/repositories.tsv] --seen MSB-OUT   # the new set of PROTOCOL.md
 
 fetch checks out the benchmark's skills at the pinned commit, with links kept as
@@ -19,7 +20,11 @@ kept in TABLE.raw.jsonl; with --reuse, the runs saved in an earlier such file
 are read again instead of being run again. With --half dev, the rows of the
 other half are dropped as the manifest is read, by its half field, so no file
 of theirs is opened or scanned; the table has the development rows alone and
-the counts of its rows are printed. tables prints the
+the counts of its rows are printed. Before anything is scanned, every skill to
+be scored is compared with the manifest's digest of its files, and the run stops
+when one differs: a skill whose files are gone would count as clean. lures reads
+TABLE and TABLE.raw.jsonl and prints, by set and half, how many skills Cigua
+flags and how many of them it flags without the two lure rules. tables prints the
 numbers of PROTOCOL.md, and the names of Cigua's misses and false alarms in the
 development half only. published fetches the new set of published skills of the
 fix round by its rule, into the same layout as fetch.
@@ -374,6 +379,53 @@ def counts(rows: list[Row], answers: dict[tuple[str, str], str], tools: tuple[st
     return "\n".join(lines)
 
 
+def whole(skills: str, rows: list[Row]) -> None:
+    """Stop unless every skill to be scored still has the files the manifest was written from."""
+    bad = [r["dir"] for r in rows if content(os.path.join(skills, r["dir"]))[0] != r["content"]]
+    if bad:
+        raise SystemExit(f"{len(bad)} of {len(rows)} skills do not have the files of the manifest, the first: {bad[0]}")
+
+
+# The messages of the two lure rules (lureRules in plugins/agent-config-scanner/rules/skillbehavior.go).
+LURES = ("tells the reader to run a program from an archive that has a password",
+         "tells the reader to copy a script from a paste site into a terminal")
+
+
+def without_lures(code: int, out: str, err: str) -> str:
+    """Cigua's answer to a saved run with the findings of the two lure rules left out."""
+    kept, high, cut = [], 0, 0
+    for line in out.splitlines():
+        if line.startswith("{"):
+            f = json.loads(line)
+            if any(m in f["message"] for m in LURES):
+                cut += 1
+                continue
+            high += f["severity"] in ("High", "Critical")
+        kept.append(line)
+    if code == 1 and cut and not high:
+        return "clean"
+    return model_score.cigua(code, "\n".join(kept), err)
+
+
+def lures(path: str) -> None:
+    """How many skills Cigua flags, and how many it still flags without the two lure rules, each content once."""
+    rows = read(path)
+    runs = {w["unit"]: w for w in saved(path + ".raw.jsonl") if w["tool"] == "cigua"}
+    gone = [r["dir"] for r in rows if r["row"] not in runs]
+    if gone:
+        raise SystemExit(f"{len(gone)} of {len(rows)} skills have no saved run of Cigua")
+    for r in rows:
+        w = runs[r["row"]]
+        r["without"] = "error" if w["code"] == -1 else without_lures(w["code"], w["stdout"], w["stderr"])
+    for kind in sorted({r["set"] for r in rows}):
+        merged = once([r for r in rows if r["set"] == kind])
+        for h in sorted({r["half"] for r in merged}):
+            part = [r for r in merged if r["half"] == h]
+            for label, column in (("all rules", "cigua"), ("without the two lure rules", "without")):
+                n = sum(r[column] == "flagged" for r in part)
+                print(f"{kind} {h}, {label}: {model_tables.wilson(n, len(part))}")
+
+
 def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, jobs: int, only_cigua: bool = False,
             reuse: str = "", half: str = "") -> None:
     rows = read(os.path.join(out, "manifest.tsv"))
@@ -384,6 +436,7 @@ def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, j
         rows = of_half(rows, half)
     tools = ("cigua",) if only_cigua else TOOLS
     skills = os.path.join(os.path.abspath(out), "skills")
+    whole(skills, rows)
     answers: dict[tuple[str, str], str] = {}
     flow = {} if only_cigua else {"cisco": [], "cisco-flow": ["--use-behavioral"]}
     old = [w for w in saved(reuse) if w["tool"] in tools] if reuse else []
@@ -543,6 +596,8 @@ def main() -> int:
         fetch(sys.argv[2])
     elif sys.argv[1:2] == ["tables"] and len(sys.argv) == 3:
         report(sys.argv[2])
+    elif sys.argv[1:2] == ["lures"] and len(sys.argv) == 3:
+        lures(sys.argv[2])
     elif sys.argv[1:2] == ["published"]:
         ap = argparse.ArgumentParser()
         ap.add_argument("search")
