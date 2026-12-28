@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the README is easier to read, 2026-12-28)
+
+- **The README says the same things in shorter parts.** A table of what Cigua checks comes first. Install is three numbered steps that start with the source build, the only one that works before v0.1.0 is tagged, and the notes on each installer fold away. The results table is one table per area (model files, MCP servers, Agent Skills) with how the tests were run as a list. The three commitments, the reviews and the roadmap phases are lists; the known gaps are split into scanner and runtime guard, and the two longest rows are cut to what [known gaps](docs/known-gaps.md) gives in full. The practice numbers, the standards list and the enterprise table fold away. No number, claim or link target changed, except the Go badge, which said 1.26 where `go.mod` pins 1.27.
+
 ### Added (a held-out prompt-injection suite with benign look-alikes, 2026-12-23)
 
 - **`prompt-injections-v2`**, fetched by `hack/bench/fetch-datasets.sh`: the test split of yanismiraoui/prompt_injections_v2 at `adc779eb` (Apache-2.0), 807 rows, 491 attacks and 316 benign look-alikes in seven languages. The 142 test rows taken from the dataset's first version, which every cigua-pi model trains on, are left out; no remaining row overlaps the cigua-pi training build (checked by text, 13-word runs and near twins). Held out and not yet scored; the dataset card does not say how its new rows were written, so it is not used for training (`docs/bench.md`).
