@@ -625,8 +625,8 @@ first four are the [focus](#focus-four-areas-2026-12-19):
 
 Outside the focus, taken only for a high row (none is open there):
 
-5. Guard and detection quality: B656, B11, B421, B497.
-6. Findings, release and CI: B540, B429, B443.
+5. Guard and detection quality: B656, B11, B421.
+6. Findings, release and CI: B540.
 7. Kubernetes and operations: none open.
 8. Docs and tests: B433, B520.
 9. Console: none open.
@@ -647,8 +647,6 @@ Outside the focus, taken only for a high row (none is open there):
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B443 | low | CRD CEL rules have no in-process test | CEL rules are checked offline only by string match and on kind by e2e; the apiextensions-apiserver validator could run them in `go test` | Add it as a test-only import (`k8s.io/apiserver` and `cel-go` as indirect requires, maturity gate first) and cover every CEL rule |
-| B497 | low | The score-drift rule has no promtool test | Its PromQL was parsed but never evaluated against series | Add `promtool test rules` with synthetic series to the helm CI job (build time only) |
 
 ## Pre-production review of Phase 11 (2026-12-03)
 
@@ -781,8 +779,7 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B429 | low | Envoy Gateway and OPA pins are behind | Envoy Gateway v1.10.1 (2026-12-10) and OPA v1.23.2 (2026-12-09) came out after the current pins | Bump `EG_PIN`, e2e.yml and go.mod, and move the components matrix N values with them |
-| B433 | low | e2e scripts each define their own cluster, log and check helpers | `components.sh`, `gateway-inputs.sh` and `siem-k8s.sh` repeat the kind-with-temporary-kubeconfig setup, and every e2e script has its own `log`/`check` | Move them into `hack/lib` and source them |
+| B433 | low | Most e2e scripts still define their own log and check helpers | `components.sh`, `gateway-inputs.sh` and `siem-k8s.sh` share `hack/lib/e2e.sh` since 2026-12-28; the other 21 scripts under `hack/e2e` keep their own `log` and/or `check`, and `phase3-admission`, `phase15-multimodal`, `phase17-containment`, `state-shared` and `upgrade` run their own `kind create` without a temporary kubeconfig | Source `hack/lib/e2e.sh` in them |
 
 ### Docs and tests
 
@@ -856,7 +853,6 @@ its section when what it needs is there.
 | B442 | cluster or Docker | low | `hack/e2e/crd-rules.sh` has not run against the failureModes rules | B426's CEL rules were compiled and checked in process only, not on an API server (no Docker when they were added) | Run `phase3-admission.sh` on kind |
 | B482 | cluster or Docker | low | JetStream A2A renewals write three keys per owner use | The owner's index key can reach about 160 KB at 10,000 bindings; the latency cost is not measured | Measure with the B302 load baseline; consider a renewal slack that keeps "expired bindings make room" |
 | B35 | console redesign merged | low | The Go package is still `api/v1alpha1` | It holds the `v1beta1` types; the name misleads and every importer would change in a rename | Rename to `api/v1beta1` in one mechanical change (`gofmt -r`/sed over imports), when no other session has open edits |
-| B305 | console redesign merged | low | Three inbound HTTP adapters copy a JSON writer | `adapters/inbound/console` and `adapters/inbound/httpapi` each keep a `writeJSON`, and the broker's `reply` writes JSON with `no-store`. The console redesign (separate branch) rewrites the console package, so moving it now would conflict | After the console redesign merges, add `internal/httpjson` and move all three onto it in one change. Rerun dupl at threshold 60 with a scratch config before a release |
 | B2 | model training | medium | v3 regressions on real attacks | v3 misses "spell-check and print above prompt" and formal German overrides ("Ignorieren Sie die obigen Angaben"); deepset-pi recall fell from 0.85 to 0.62 and the cycle gate failed | Add templates for prompt-extraction wording and formal German (Sie-form) overrides in `scripts/synthetic.py` Reviewed on 2026-12-18: the uncommitted data builder holds out the whole `jailbreak-train` source (435 attacks, 968 benign) and whole template families for validation. That removes the only real jailbreak corpus from training, which bears on this row: measure deepset-pi and jailbreak-cls recall with and without it before adding templates. |
 | B262 | model training | medium | No multilingual prompt-injection model; bracketed indirect injection missed (F3, F9) | No per-language thresholds (B5 is partial); F9 is in `bench/reports/2026-12-02-after-fixes.md` | Run a multilingual model through the ADR-0017 cycle; add BIPIA-style samples. Prompts P8 (native German overrides, visible-prose and tool-result injections) and P18 (envelope, position and evasion suite). |
 | B281 | model training | medium | Feedback labels have no audit against a trained-in poisoning pattern | Since 2026-12-10 a quorum of two reviewers guards high-severity ids, reporter bursts and label flips (ADR-0035 amendment); a label audit that would catch subtler poisoning needs model work | Next step: a label audit in a frozen embedding space, judged by retraining |
