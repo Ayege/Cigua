@@ -20,6 +20,7 @@ func TestContractStatesTheDetectorCallCaps(t *testing.T) {
 	for field, wants := range map[string][]string{
 		"grounding_context": {fmt.Sprintf("%d KiB", app.GroundingBytes>>10), app.AttrGroundingTruncated},
 		"attributes":        {fmt.Sprintf("%d KiB", app.AttributeBytes>>10)},
+		"query":             {fmt.Sprintf("%d KiB", app.QueryBytes>>10)},
 	} {
 		for _, want := range wants {
 			if !strings.Contains(comments[field], want) {

@@ -256,6 +256,7 @@ func detectRequest(c domain.Content) *pluginv1.DetectRequest {
 		Protocol:         ProtocolToProto(c.Protocol),
 		Content:          c.Body,
 		GroundingContext: c.Grounding,
+		Query:            c.Query,
 		Attributes:       c.Attributes,
 		ReadsCoverage:    true, // checked_ids and uninspected are read (ADR-0046)
 	}

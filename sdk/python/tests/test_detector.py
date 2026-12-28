@@ -97,6 +97,8 @@ class Grounded(Detector):
 
     def detect(self, request):
         seen = f"{len(request.content)} {len(request.grounding_context)} {request.attributes.get(GROUNDING_TRUNCATED, '')}"
+        if request.query:
+            seen += " " + request.query.decode()
         return Result([Detection("CG-GND-001", 0.1, [], seen)])
 
 
@@ -115,6 +117,12 @@ def test_receives_the_largest_request_the_guard_sends():
         with pytest.raises(grpc.RpcError) as e:
             stub.Detect(pb.DetectRequest(content=b"a" * MAX_RECEIVE_BYTES))
         assert e.value.code() == grpc.StatusCode.RESOURCE_EXHAUSTED
+
+
+def test_passes_the_query_of_a_response():
+    with served(Grounded()) as stub:
+        r = stub.Detect(pb.DetectRequest(content=b"Paris.", query=b"capital of France?", direction=pb.DIRECTION_RESPONSE))
+        assert r.detections[0].message == "6 0  capital of France?"
 
 
 def test_roundtrip():

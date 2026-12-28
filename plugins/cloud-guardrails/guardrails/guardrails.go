@@ -44,6 +44,8 @@ type Input struct {
 	Direction pluginv1.Direction
 	Text      string
 	Grounding string
+	// Query is the question a response answers, when the guard has it.
+	Query string
 	// Role is the guard's "role" attribute: "system" marks trusted
 	// instructions when there is no provenance label. PartKind is its
 	// "part_kind": set for text extracted from an attachment (image, audio,
@@ -250,7 +252,8 @@ func (o *outcome) keepApplicable() {
 func (s *Server) Detect(ctx context.Context, req *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
 	attrs := req.GetAttributes()
 	in := Input{Direction: req.GetDirection(), Text: string(req.GetContent()), Grounding: string(req.GetGroundingContext()),
-		Role: attrs["role"], PartKind: attrs["part_kind"], Provenance: attrs["provenance"]}
+		Query: string(req.GetQuery()),
+		Role:  attrs["role"], PartKind: attrs["part_kind"], Provenance: attrs["provenance"]}
 	if strings.TrimSpace(in.Text) == "" {
 		return &pluginv1.DetectResponse{}, nil
 	}

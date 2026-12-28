@@ -107,6 +107,9 @@ type Meta struct {
 	Conversation string
 	Method       string // HTTP method (signing forwarded AWS requests)
 	Grounding    []byte // reference context for grounding checks
+	// Query is the request's last user message (Outcome.Query of the
+	// request): detectors judge the response against it.
+	Query []byte
 	// System is the request's system prompt (Outcome.System of the request),
 	// for the prompt-leak rule on the response.
 	System []byte
@@ -149,6 +152,9 @@ type Outcome struct {
 	Stream   bool
 	Prompt   []byte // request prompt text (for response grounding)
 	System   []byte // request system text (for the response prompt-leak rule)
+	// Query is the request's last user message as forwarded, so as redacted:
+	// pass it as Meta.Query when inspecting the response.
+	Query []byte
 	// Conversation is the request's conversation fingerprint (ADR-0036):
 	// pass it as Meta.Conversation when inspecting the response.
 	Conversation string
@@ -341,6 +347,9 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	out.Prompt = []byte(strings.Join(prompt, "\n\n"))
 	e.keepSignature(m, rt, &out)
 	e.finish(p, &out)
+	// Read from the document after the redactions: the question the model
+	// is asked.
+	out.Query = []byte(lastUserText(f, p.doc))
 	e.injectCredential(ctx, m, rt, p, body, &out)
 	if out.Mutated {
 		// The digests describe the agent's bytes, not the ones forwarded.
@@ -688,7 +697,7 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		// from the direction, protocol, role and part kind given here.
 		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs, Origins: origins, Hidden: hidden, UntrustedInputs: m.Untrusted}
 		if d == domain.DirectionResponse {
-			c.Grounding, c.System = m.Grounding, m.System
+			c.Grounding, c.System, c.Query = m.Grounding, m.System, m.Query
 		}
 		v, err := e.Inspect.Inspect(ctx, prof, c)
 		if err != nil {

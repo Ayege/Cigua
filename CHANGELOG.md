@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (detectors get the question a response answers, 2026-12-28)
+
+- **`DetectRequest.query`** (field 8 of the v1 plugin contract, additive): on a response the guard sends the text of the request's last user message, as forwarded, so after any redaction, at most its first 8 KiB, with every window of a buffered or windowed reply. User messages that hold only tool results are passed over, and a last message with no text gives no query. The Python SDK has it as `Request.query`, and a conformance fixture can set `query`. The Scan API, which scans one message, sends none. See [runtime guard](docs/runtime-guard.md).
+- **cloud-guardrails sends it to Bedrock contextual grounding** as the `query` qualifier, its first 1,000 characters, so the relevance filter judges a reply against the question instead of without one. Checked against the plugin's fake only, not on a live AWS account.
+
 ### Changed (the plugin contract states the caps on a detector call, 2026-12-28)
 
 - **`DetectRequest.grounding_context`** now says in the proto, and so in the [plugin contract reference](docs/reference/plugin-contract.md), that one call carries at most 64 KiB of it, that a longer context goes as its head with `grounding_truncated` set to its full length, and what a plugin that cannot judge against part of it does. `attributes` says that a value longer than 128 KiB goes as its head, and the Scan API's `grounding_context` description names the 64 KiB cap. No behavior changes.

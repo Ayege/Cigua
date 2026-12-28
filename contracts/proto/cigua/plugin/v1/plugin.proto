@@ -76,6 +76,12 @@ message DetectRequest {
   // these fields), a plugin that skipped part of the content, or an id, must
   // fail the call instead: that caller would read its reply as complete.
   bool reads_coverage = 7;
+  // On a response, the question it answers: the text of the last user
+  // message of the request, for contextual grounding. One call carries at
+  // most 8 KiB of it, the head of a longer message cut on a UTF-8 boundary.
+  // Empty on any other direction, and when the guard has none: a request
+  // without a chat-shaped user message, or a response scanned on its own.
+  bytes query = 8;
 }
 
 // Span is where a detection is: UTF-8 byte offsets into

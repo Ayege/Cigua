@@ -212,6 +212,12 @@ type DetectRequest struct {
 	// these fields), a plugin that skipped part of the content, or an id, must
 	// fail the call instead: that caller would read its reply as complete.
 	ReadsCoverage bool `protobuf:"varint,7,opt,name=reads_coverage,json=readsCoverage,proto3" json:"reads_coverage,omitempty"`
+	// On a response, the question it answers: the text of the last user
+	// message of the request, for contextual grounding. One call carries at
+	// most 8 KiB of it, the head of a longer message cut on a UTF-8 boundary.
+	// Empty on any other direction, and when the guard has none: a request
+	// without a chat-shaped user message, or a response scanned on its own.
+	Query         []byte `protobuf:"bytes,8,opt,name=query,proto3" json:"query,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -293,6 +299,13 @@ func (x *DetectRequest) GetReadsCoverage() bool {
 		return x.ReadsCoverage
 	}
 	return false
+}
+
+func (x *DetectRequest) GetQuery() []byte {
+	if x != nil {
+		return x.Query
+	}
+	return nil
 }
 
 // Span is where a detection is: UTF-8 byte offsets into
@@ -1155,7 +1168,7 @@ var File_cigua_plugin_v1_plugin_proto protoreflect.FileDescriptor
 
 const file_cigua_plugin_v1_plugin_proto_rawDesc = "" +
 	"\n" +
-	"\x1ccigua/plugin/v1/plugin.proto\x12\x0fcigua.plugin.v1\"\x9c\x03\n" +
+	"\x1ccigua/plugin/v1/plugin.proto\x12\x0fcigua.plugin.v1\"\xb2\x03\n" +
 	"\rDetectRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x128\n" +
@@ -1166,7 +1179,8 @@ const file_cigua_plugin_v1_plugin_proto_rawDesc = "" +
 	"\n" +
 	"attributes\x18\x06 \x03(\v2..cigua.plugin.v1.DetectRequest.AttributesEntryR\n" +
 	"attributes\x12%\n" +
-	"\x0ereads_coverage\x18\a \x01(\bR\rreadsCoverage\x1a=\n" +
+	"\x0ereads_coverage\x18\a \x01(\bR\rreadsCoverage\x12\x14\n" +
+	"\x05query\x18\b \x01(\fR\x05query\x1a=\n" +
 	"\x0fAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\".\n" +

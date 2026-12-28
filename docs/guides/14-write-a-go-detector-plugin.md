@@ -36,7 +36,7 @@ calls:
 - `Describe` returns a `PluginDescriptor`: name, version, kind and the
   catalog ids the plugin may report.
 - `Detect` receives a `DetectRequest` (the content as bytes, its direction,
-  protocol and attributes) and returns a `DetectResponse` with zero or more
+  protocol and attributes, and on a response the question it answers) and returns a `DetectResponse` with zero or more
   detections.
 
 Go plugins import the stubs that `make proto` generates into
