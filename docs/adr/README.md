@@ -4,6 +4,12 @@ One decision per file, numbered, never deleted. To change a decision, write a
 new ADR that supersedes it and update the old one's status. How to write,
 number, index and amend one: [Write an ADR](../guides/19-write-an-adr.md).
 
+**Reserving a number.** A branch reserves the next number by landing the ADR
+file, with its row below, together with its first reference: no commit cites
+`ADR-NNNN` before that file exists. When two branches take the same number,
+the one that merges second renumbers its file, title, row and every reference
+before it merges.
+
 | ADR | Title | Status |
 |---|---|---|
 | [0000](0000-template.md) | Template | — |

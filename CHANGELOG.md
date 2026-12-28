@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (ADR numbers are reserved by landing the file, 2026-12-28)
+
+- **A branch reserves the next ADR number by landing the file with its first reference**, and of two branches with the same number the one that merges second renumbers ([index](docs/adr/README.md), [guide](docs/guides/19-write-an-adr.md)).
+
 ### Changed (verifying every guard pod's audit chain, 2026-12-28)
 
 - **[Compliance](docs/compliance.md#verify-every-pods-chain) has a loop that verifies each pod's chain**, on a volume or on S3. It fails on a chain with no entry, which `cigua audit verify` reports as `OK`, and says what it cannot see: entries past the last checkpoint and a chain removed as a whole. Nothing in the chart reads the chains together.
