@@ -539,7 +539,7 @@ stays stated in the README until it is done)
   cannot be tested until the benign suite is larger (roadmap row B632).
 - External review: no audit, OpenSSF Scorecard or second maintainer until
   the repository is public (B287, B288).
-- The later decision row B140 and console/policy
+- Console/policy
   lifecycle work (roadmap rows B618 to B624 and B638 to B640): guided policy
   authoring, preview, behavior scenarios, safe provenance, and rollout status.
 
@@ -628,7 +628,7 @@ Outside the focus, taken only for a high row (none is open there):
 5. Guard and detection quality: B656, B11.
 6. Findings, release and CI: none open.
 7. Kubernetes and operations: none open.
-8. Docs and tests: B433, B520.
+8. Docs and tests: B433.
 9. Console: none open.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
@@ -728,7 +728,6 @@ The rows below wait on a decision.
 
 | # | Area | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|---|
-| B140 | runtime guard | low | The runtime and posture rules have no typed input contract | Since 2026-12-10 the tool-call, admission, CI and red-team rules, and since 2026-12-11 the Bench gate (`app.BenchGateInput`), have Go input types and schemas (ADR-0040); runtime (hot path, optional session block) and posture (open asset properties read by name) still take maps | Researched 2026-12-18: type both. The runtime input must not go through `inputMap`'s JSON round trip on each request (measured at about 70 to 80 µs and 50 KiB per decision with 60 rules, about 30% of the decision step): convert the struct to the map directly or cache the profile part. Posture uses `inputMap` as it is, with asset properties as an open string map. ADR-0040 amendment |
 
 ### Open items from the hardening review
 
@@ -779,7 +778,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B520 | low | core/app has seven hand-written bounded fan-out loops | window.go, extract.go, campaign.go, bench.go (twice), scanbench.go, alerts.go and now parts.go each write their own semaphore loop, and they stop on cancellation in different ways | One bounded fan-out helper in core/app with an explicit stop rule, used by all of them |
 
 ## Blocked rows (not counted)
 
