@@ -187,7 +187,11 @@ Rules that hold for every format:
   written: being valid base64 does not make it a payload. Remote image and
   file URLs are never fetched; such parts are unresolved and follow the
   profile's multimodal policy (flag in prompts and responses, block in tool
-  calls and results).
+  calls and results). HTML that no extractor serves is inspected as raw
+  markup and flagged with `CG-PI-006` in every direction, unless
+  `multimodal.unresolved` is stricter than `flag` or the guard cannot read
+  all of it
+  ([HTML without an extractor](multimodal.md#html-without-an-extractor)).
 - **Constants.** In the provider's envelope, a short single-token value
   under `role`, `type`, `model` or an id key is not inspected. Anything with
   a space, or under another key, is. Inside a tool result (below the object

@@ -175,7 +175,7 @@ Plugin transport (ADR-0046 decision 1). Plugins read every inspected byte, and t
 
 ## extractors
 
-Extractor plugins (Phase 15): media and documents become text for the detectors. Disabled by default; enable the ones you need. No egress (cigua-plugins NetworkPolicy). The release builds and signs the images (plugins/\*-extractor/Dockerfile) and pins them in values-digests.yaml.
+Extractor plugins (Phase 15): media and documents become text for the detectors. Disabled by default; enable the ones you need. Without one, HTML is inspected as raw markup and flagged (CG-PI-006), and other files are refused in tool results. No egress (cigua-plugins NetworkPolicy). The release builds and signs the images (plugins/\*-extractor/Dockerfile) and pins them in values-digests.yaml.
 
 | Key | Default | Description |
 |---|---|---|

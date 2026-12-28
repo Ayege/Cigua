@@ -215,6 +215,8 @@ func (f CoverageFiles) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.Cove
 	}
 	// The guard reports provider-held history to a profile that lists it.
 	in.Deterministic[domain.DetectionProviderHistory] = "provider-held history (guard)"
+	// The guard reports every HTML part it read without an extractor's check.
+	in.Deterministic[app.IDHTMLUnchecked] = "part check (guard)"
 	for _, gp := range b.GatewayPolicies {
 		if gp.Spec.MCPAuth != nil {
 			in.Deterministic["CG-AG-008"] = "mcp-auth (OAuth 2.1)"

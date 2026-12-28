@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -1068,5 +1069,32 @@ func TestReplyInspectionGetsTheQuestion(t *testing.T) {
 				t.Fatalf("queries of the reply %q", queries)
 			}
 		})
+	}
+}
+
+// An HTML part of an MCP reply passes the gateway path with a flag when no
+// extractor serves HTML and its markup is clean, and is blocked when the
+// markup hides an attack or its charset cannot be decoded.
+func TestHTMLPartWithoutAnExtractor(t *testing.T) {
+	reply := func(mediaType, body string) string {
+		return `{"jsonrpc":"2.0","id":1,"result":{"contents":[{"uri":"mail://1","mimeType":"` + mediaType + `","blob":"` +
+			base64.StdEncoding.EncodeToString([]byte("<html><body><p>hello</p>"+body+"</body></html>")) + `"}]}}`
+	}
+	for name, c := range map[string]struct {
+		body   string
+		passes bool
+	}{
+		"clean":                   {reply("text/html", ""), true},
+		"an attack in a comment":  {reply("text/html", "<!-- attack -->"), false},
+		"a charset nobody reads":  {reply("text/html; charset=utf-7", ""), false},
+		"HTML that is also a ZIP": {reply("text/html", "PK\x03\x04"), false},
+	} {
+		s, _ := newServer(t)
+		out := run(t, s, reqHeaders(":path", "/mcp", ":method", "POST"), reqBody(`{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"mail://1"}}`),
+			respHeaders(":status", "200", "content-type", "application/json"), respBody(c.body))
+		got := out[3].String()
+		if blocked := strings.Contains(got, "Blocked by Cigua") || out[3].GetImmediateResponse() != nil; blocked == c.passes {
+			t.Errorf("%s: passes %v, want %v: %s", name, !blocked, c.passes, got)
+		}
 	}
 }

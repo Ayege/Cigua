@@ -1,6 +1,6 @@
 # ADR-0015: Inspect by default, and fail closed on what cannot be read
 
-- Status: Accepted
+- Status: Accepted (amended 2026-12-28: HTML that no extractor serves)
 - Date: 2026-12-02
 
 ## Context
@@ -513,3 +513,52 @@ UTF-16 to `json.detect_encoding` and still be what a lenient reader reads.
 Tests: `TestWideRequestBodies`, FuzzUpload, whose oracle reads a body
 behind a UTF-16 byte order mark with `utf16.Decode`, and the FuzzCanary
 seed `b361-utf16-looking-bytes`.
+
+## Amendment (2026-12-28): HTML that no extractor serves (B648)
+
+Since B400 an HTML part is text for the detectors and also a part for the
+extractors, and with no extractor for HTML it was unresolved: blocked in
+every tool call and result. The chart ships every extractor off, so a
+default install blocked every HTML tool result, such as a mail body from a
+Gmail-type MCP server, with no setting to change it.
+
+Decision of the maintainer on 2026-12-28: such a part is no longer blocked
+on that ground alone when its text was inspected.
+
+- **Default.** The detectors get the whole decoded markup, as before B400,
+  hidden elements, comments and attributes included. The guard flags the
+  message and reports `CG-PI-006` (low): no extractor checked the part for
+  hidden elements.
+- **Strict keeps the block.** The existing `spec.multimodal.unresolved`
+  decides, no new field: `flag` (the default) lets the part through, any
+  stricter action blocks it in a tool call or result. The strict example
+  profile now sets `block`, which also blocks files no extractor read in
+  prompts and replies.
+- **Fails closed where the text was not read** (§3): a `data:` URL that
+  does not decode, the size and part limits, a charset the guard does not decode or
+  two declarations of which it cannot read one, another format under an HTML
+  label, an extractor that failed or has not described itself yet. A detector
+  that fails follows the failure mode, closed for tool results.
+- **Only HTML.** A PDF, an Office file, an image or audio has no text to
+  read without an extractor and stays refused.
+- **MCP resource contents.** Every one carries a `uri`, which was read as a
+  remote reference when the object also declared a media type, so
+  `resources/read` replies with a media type were blocked even with an
+  extractor. A `uri` beside a `blob` or `text` now only names it; it is
+  still inspected as text.
+
+Why: the text is still inspected, so the block bought only the check for
+hidden elements, at the price of every HTML result on a default install,
+which teaches operators to turn the guard off. The cost is that text split
+by tags, or built by the page, is weaker evidence in raw markup than in an
+extractor's text; [known gaps](../known-gaps.md#html-is-read-as-markup-when-no-extractor-serves-it)
+lists what still passes.
+
+Rejected: keeping the block and saying so in the install guide; parsing HTML
+in the guard process to find hidden elements (ADR-0014, decision 3: document
+content is parsed out of process); a new profile field, since
+`multimodal.unresolved` already says what a profile does with parts nobody
+checked. Tests: `TestHTMLWithoutAnExtractorIsReportedNotBlocked`,
+`TestHTMLTheGuardCannotReadStaysRefused`, `TestHTMLUncheckedFailsClosed`,
+`TestHTMLUncheckedFollowsTheProfile`, `TestMCPResourceURIIsNotAReference`,
+`TestHTMLMailWithoutAnExtractor`.

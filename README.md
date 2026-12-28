@@ -387,7 +387,8 @@ flowchart LR
 
 - **Every string in every message is inspected.** Anything the guard cannot
   read is refused: compressed, oversized or unknown content, and media with
-  no extractor ([ADR-0015](docs/adr/0015-inspect-by-default.md),
+  no extractor. HTML with no extractor is inspected as raw markup and
+  reported ([ADR-0015](docs/adr/0015-inspect-by-default.md),
   [multimodal](docs/multimodal.md)).
 - **Untrusted content cannot drive a risky tool call.** With the default
   settings it cannot choose or fill a privileged or data-sending call. Such
@@ -769,6 +770,7 @@ each one in full, with its numbers and where it is tracked.
 | **Prompt injection is below target on one suite** | F1 0.91 on deepset and 1.00 on gandalf, but 1.6% false alarms on jailbreak-cls, against a 1% target. The model is not published yet. |
 | **Non-English prompts** | The classifiers flag 36% of harmless non-English prompts. An opt-in translation pass cuts that to 4%, at about 0.7 s more per flagged prompt on CPU. |
 | **Windowed streaming is opt-in** | With it on, text released before a late detection has already reached the client. The default buffers instead. |
+| **HTML is read as markup when no extractor is on** | Every extractor is off by default. An HTML tool result is then inspected as raw markup, reported and let through, so a phrase split by tags is missed and hidden text is not told from visible. The strict profile refuses it. |
 | **Pipe-to-shell in prompts and tool results** | In a tool result it is only reported, and prompts rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows is blocked either way. |
 | **Some attack commands in tool calls pass** | The command rules block all 182 attack commands of the audits' lists ([`bench/datasets/guard/tool-calls.yaml`](bench/datasets/guard/tool-calls.yaml)), but reading a shell command statically cannot be complete. Where an agent may use a shell tool without flow control and approval, some forms still pass, such as code fetched by `git`, `pip` or `npm` and then run. 23 of 284 ordinary commands are blocked: 15 by the command rules, by design, and 8 by the Coraza rule set alone. |
 

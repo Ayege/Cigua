@@ -27,7 +27,7 @@ before it merges.
 | [0012](0012-expansion-security-baseline.md) | Strict security baseline for the expansion phases | Accepted (SEC-21 to SEC-27 proposed 2026-12-04) |
 | [0013](0013-kserve-ml-serving.md) | KServe as the optional serving layer for heavy ML plugins | Accepted |
 | [0014](0014-multimodal-extraction.md) | Multimodal extraction contract and extractor plugins | Accepted |
-| [0015](0015-inspect-by-default.md) | Inspect by default, and fail closed on what cannot be read | Accepted |
+| [0015](0015-inspect-by-default.md) | Inspect by default, and fail closed on what cannot be read | Accepted (amended 2026-12-28: HTML that no extractor serves) |
 | [0016](0016-agent-information-flow-control.md) | Information-flow control for agents | Accepted (amended 2026-12-04, twice, and 2026-12-07, three times: provider-run tools, scoped egress entries, written locations) |
 | [0017](0017-detector-strategy.md) | Detector strategy: measured, published, improvable | Accepted |
 | [0018](0018-coverage-honesty.md) | Coverage honesty: no silent gaps | Accepted |

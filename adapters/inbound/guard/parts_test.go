@@ -49,6 +49,7 @@ func partsEngine(t *testing.T, withExtractor bool) *Engine {
 		{ID: "CG-PI-003", Title: "IPI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityCritical, OCSFClass: 2004},
 		{ID: "CG-PI-004", Title: "Media PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
 		{ID: "CG-PI-005", Title: "Hidden text", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
+		{ID: "CG-PI-006", Title: "HTML not checked", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityLow, OCSFClass: 2004},
 		{ID: "CG-DLP-001", Title: "PII", Category: domain.CategorySensitiveData, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2004},
 		{ID: "CG-DLP-003", Title: "PII in file", Category: domain.CategorySensitiveData, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2004},
 	})

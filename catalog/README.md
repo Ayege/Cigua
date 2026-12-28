@@ -62,6 +62,9 @@ session and model) comes from the guard's reasoning binding
 `TestReasoningReplayEntry` holds the mapping. `CG-MT-003` (a request that
 continues a conversation the provider holds) is reported by the guard
 (`adapters/inbound/guard/stateful.go`, B25) only to a profile that lists it.
+`CG-PI-006` (an HTML part no extractor checked for hidden elements) is
+reported by the guard (`adapters/inbound/guard/parts.go`, ADR-0015); it says
+what was not checked, not that something was found.
 
 `views.yaml` holds the saved views every surface renders (ADR-0028),
 including `shadow-disagreements` and `bench-regressions` for the detector

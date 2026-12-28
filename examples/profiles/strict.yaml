@@ -6,6 +6,9 @@ spec:
   defaultAction: block
   failOn: medium
   failureModes: {PROMPT: closed, RESPONSE: closed, TOOL_CALL: closed, TOOL_RESULT: closed}
+  # A file no extractor read is blocked in prompts and replies too, and so is
+  # HTML that was only inspected as raw markup.
+  multimodal: {unresolved: block}
   detections:
     - {id: CG-DLP-001, action: block, threshold: "0.5"}
     # A model file that no scanner read is low by default; here it fails the build.

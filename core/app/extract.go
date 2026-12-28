@@ -39,9 +39,10 @@ func (uc *ExtractParts) Extract(ctx context.Context, pol domain.MultimodalPolicy
 	sem := make(chan struct{}, n)
 	var wg sync.WaitGroup
 	for i, p := range parts {
-		name, why := uc.route(&p, lim, refs)
+		name, why, unserved := uc.route(&p, lim, refs)
 		if why != "" {
 			out[i] = unresolved(p, why)
+			out[i].Unserved = unserved
 			continue
 		}
 		wg.Go(func() {
@@ -55,24 +56,31 @@ func (uc *ExtractParts) Extract(ctx context.Context, pol domain.MultimodalPolicy
 }
 
 // route sniffs the media type and picks an extractor, or says why the part
-// cannot be extracted.
-func (uc *ExtractParts) route(p *domain.Part, lim domain.MultimodalLimits, refs []ports.ExtractorRef) (name, why string) {
+// cannot be extracted. unserved is domain.Extraction.Unserved: an extractor
+// that lists no media types is down or has not described itself yet, so
+// whether it serves the part is not known.
+func (uc *ExtractParts) route(p *domain.Part, lim domain.MultimodalLimits, refs []ports.ExtractorRef) (name, why string, unserved bool) {
 	switch {
 	case p.Data == nil && p.Ref != "":
-		return "", "remote reference not fetched"
+		return "", "remote reference not fetched", false
 	case p.Data == nil:
-		return "", "empty part"
+		return "", "empty part", false
 	case int64(len(p.Data)) > lim.MaxBytes:
-		return "", fmt.Sprintf("part of %d bytes exceeds the %d byte budget", len(p.Data), lim.MaxBytes)
+		return "", fmt.Sprintf("part of %d bytes exceeds the %d byte budget", len(p.Data), lim.MaxBytes), false
 	}
 	p.MediaType = SniffMediaType(p.Data, p.MediaType)
 	if uc.Extractors == nil {
-		return "", "no extractor configured"
+		return "", "no extractor configured", true
 	}
 	if name = pickExtractor(refs, p.MediaType); name == "" {
-		return "", "no extractor for " + p.MediaType
+		for _, r := range refs {
+			if len(r.MediaTypes) == 0 {
+				return "", "no extractor for " + p.MediaType + " (" + r.Name + " has not answered yet)", false
+			}
+		}
+		return "", "no extractor for " + p.MediaType, true
 	}
-	return name, ""
+	return name, "", false
 }
 
 // run calls one extractor with the per-part timeout.

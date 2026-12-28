@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (an HTML tool result is no longer blocked on a default install, B648 closed, 2026-12-28)
+
+- **HTML that no extractor serves is inspected and reported, not refused.** Since B400 an HTML part of a tool call or result was blocked when no extractor for HTML was configured, and the chart ships them all off, so a default install blocked every HTML mail body and HTML resource. The detectors get its whole raw markup (tags, attributes, comments, hidden elements), and the message is flagged with the new detection `CG-PI-006` (low), which says that nothing checked it for hidden elements ([multimodal](docs/multimodal.md#html-without-an-extractor), [ADR-0015 amendment](docs/adr/0015-inspect-by-default.md)). With an extractor for HTML nothing changes.
+- **`multimodal.unresolved` decides**, with no new field: anything stricter than `flag` keeps the block in tool calls and results. **Upgrade note:** the strict example profile (`examples/profiles/strict.yaml`, `cigua init --profile strict`) now sets `multimodal: {unresolved: block}`, so it also blocks a file that no extractor read in a prompt or a reply. A profile that wants the block of B400 back sets the same.
+- **Still refused:** HTML in a `data:` URL that does not decode, HTML that is over the limits, names a charset the guard cannot decode (UTF-7, or any of its declarations), holds NUL characters or a doctype with an internal subset, or is another format under an HTML label (a PDF, a ZIP, an SVG); HTML whose extractor failed or has not answered yet; and every PDF, Office file, image and audio clip without an extractor.
+- **An MCP resource with its content is no longer a remote reference.** The `uri` that every `resources/read` item carries was read as an unfetched reference when the item declared a `mimeType`, so such replies were blocked, text and extracted files too. A `uri` with no `blob` or `text` beside it is still one.
+- The catalog has 75 ids; the counts in guides 1 and 7 follow (their pictures still show 74).
+- HTML in ISO-8859-1 or Windows-1252 reaches the detectors decoded. What still passes in raw markup is listed in [known gaps](docs/known-gaps.md#html-is-read-as-markup-when-no-extractor-serves-it).
 ### Changed (the backlog closes B487 as not offered, 2026-12-28)
 
 - **A profile's `detector` stays `auto` only.** A named detector has no Bench evidence, a CRD schema cannot check the name against the plugin index, and a stale name would fall back to every detector without a word. The row moves to the feature backlog only if someone needs to exclude one detector for one id.

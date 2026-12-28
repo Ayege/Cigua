@@ -231,7 +231,10 @@ type MultimodalSpec struct {
 	TimeoutMS int `json:"timeoutMs,omitempty"`
 	// Unresolved is the action for parts that cannot be inspected (remote
 	// URLs, unsupported types, extractor errors) in prompts and responses.
-	// Tool results are always blocked. Default flag; allow is not accepted.
+	// Tool calls and results are always blocked, except HTML that no
+	// extractor serves and whose raw markup was inspected: it is flagged
+	// (CG-PI-006) under flag and blocked there under any stricter action.
+	// Default flag; allow is not accepted.
 	// +kubebuilder:validation:Enum=flag;redact;require_approval;block
 	Unresolved string `json:"unresolved,omitempty"`
 }

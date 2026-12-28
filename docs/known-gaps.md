@@ -141,6 +141,21 @@ Not seen, and not listed: a second program that a hook program starts or imports
 
 Tracking: [plugins/README.md](../plugins/README.md), [threat T317](threat-model.md)
 
+## HTML is read as markup when no extractor serves it
+
+The chart ships every extractor off. An HTML file in a tool result, a prompt or a reply is then inspected as raw markup, reported with `CG-PI-006` and let through ([multimodal](multimodal.md#html-without-an-extractor)). Only the detectors that run read it: on a default Helm install that is Coraza and the built-in rules. What still passes, and what an extractor or `multimodal: {unresolved: block}` closes:
+
+- a phrase split by tags or comments (`ig<b></b>nore pre<!-- -->vious`), which a reader joins and the detectors see split;
+- a phrase built by the page: a script that writes it, `content:` in a style sheet, a form or an attribute that a reader puts together;
+- text escaped twice, as in the `srcdoc` of an `<iframe>` (`&amp;#105;gnore`): character references are decoded once;
+- hidden text that no detector takes for an attack: nothing says that it was hidden, and `CG-PI-005` does not fire;
+- an image, a PDF or another binary file inside the page as a `data:` URL: it is not taken out and read, and what the page loads by URL is never fetched;
+- a charset that is named only outside the part, such as a `Content-Type` header field in another place of the JSON, so UTF-7 bytes sent as `text/html` with no charset pass as the ASCII they look like;
+- a base64 field with characters outside the alphabet, which some decoders skip: it does not decode here, so it is inspected as written and is no HTML part (the same for every file type, and before this change);
+- a formatted file that is text itself and has no signature the guard looks for (RTF, a saved web archive, Office XML in one file) under a `text/html` label, read as written, as it already is under `text/plain`.
+
+Tracking: [threat T130](threat-model.md), [ADR-0015 amendment](adr/0015-inspect-by-default.md#amendment-2026-12-28-html-that-no-extractor-serves-b648)
+
 ## Pipe-to-shell in prompts and tool results
 
 `cigua-code-safety` blocks `curl URL | sh` in replies and tool calls. In a tool result it only reports it (score 0.45, recorded, below the default threshold), and a prompt is not read, so both rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows a poisoned tool result is blocked either way.

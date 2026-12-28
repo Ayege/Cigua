@@ -391,7 +391,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.multimodal.maxSeconds` | `integer` |  |  | minimum 1 |
 | `spec.multimodal.maxTextBytes` | `integer (int64)` |  |  | minimum 1 |
 | `spec.multimodal.timeoutMs` | `integer` |  |  | minimum 1 |
-| `spec.multimodal.unresolved` | `string` |  | Unresolved is the action for parts that cannot be inspected (remote URLs, unsupported types, extractor errors) in prompts and responses. Tool results are always blocked. Default flag; allow is not accepted. | one of `"flag"`, `"redact"`, `"require_approval"`, `"block"` |
+| `spec.multimodal.unresolved` | `string` |  | Unresolved is the action for parts that cannot be inspected (remote URLs, unsupported types, extractor errors) in prompts and responses. Tool calls and results are always blocked, except HTML that no extractor serves and whose raw markup was inspected: it is flagged (CG-PI-006) under flag and blocked there under any stricter action. Default flag; allow is not accepted. | one of `"flag"`, `"redact"`, `"require_approval"`, `"block"` |
 | `spec.session` | `object` |  | Session turns on assessment across turns (ADR-0036): escalation (CG-MT-001), probing after blocks (CG-MT-002) and slow exfiltration (CG-EXF-003). Off when unset. | rule <code>!has(self.minTurns) &#124;&#124; !has(self.window) &#124;&#124; self.minTurns &lt;= self.window</code>: minTurns must not exceed window |
 | `spec.session.blockWindowSeconds` | `integer` |  |  | minimum 1 |
 | `spec.session.enabled` | `boolean` |  |  |  |
