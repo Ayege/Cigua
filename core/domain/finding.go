@@ -17,6 +17,7 @@ type Content struct {
 	Protocol  Protocol
 	Body      []byte
 	Grounding []byte // reference context for contextual-grounding checks
+	Query     []byte // the question a response answers: the last user message
 	// System is the request's trusted instructions, set on responses. Only
 	// the built-in prompt-leak rule (CG-SPL-001) reads it; it is never sent
 	// to plugins.

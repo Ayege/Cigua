@@ -539,7 +539,7 @@ stays stated in the README until it is done)
   cannot be tested until the benign suite is larger (roadmap row B632).
 - External review: no audit, OpenSSF Scorecard or second maintainer until
   the repository is public (B287, B288).
-- The later decision rows (B356, B535, B543, B140) and console/policy
+- The later decision rows (B535, B543, B140) and console/policy
   lifecycle work (roadmap rows B618 to B624 and B638 to B640): guided policy
   authoring, preview, behavior scenarios, safe provenance, and rollout status.
 
@@ -625,10 +625,10 @@ first four are the [focus](#focus-four-areas-2026-12-19):
 
 Outside the focus, taken only for a high row (none is open there):
 
-5. Guard and detection quality: B656, B11, B421, B436, B497.
+5. Guard and detection quality: B656, B11, B421, B497.
 6. Findings, release and CI: B540, B429, B443.
 7. Kubernetes and operations: none open.
-8. Docs and tests: B433, B520, B521.
+8. Docs and tests: B433, B520.
 9. Console: B315, B326.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
@@ -649,10 +649,8 @@ Outside the focus, taken only for a high row (none is open there):
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B436 | low | Cache tokens are priced at the input price | Cost is an upper bound: cache reads are about 0.1x and writes about 1.25x on Anthropic and Bedrock | Price cache reads and writes from catalog prices |
 | B443 | low | CRD CEL rules have no in-process test | CEL rules are checked offline only by string match and on kind by e2e; the apiextensions-apiserver validator could run them in `go test` | Add it as a test-only import (`k8s.io/apiserver` and `cel-go` as indirect requires, maturity gate first) and cover every CEL rule |
 | B497 | low | The score-drift rule has no promtool test | Its PromQL was parsed but never evaluated against series | Add `promtool test rules` with synthetic series to the helm CI job (build time only) |
-| B521 | low | The proto comment for `grounding_context` does not state the 64 KiB cap | Since B508 detectors get at most 64 KiB of grounding per call with `grounding_truncated` set, but `contracts/proto` and the generated plugin-contract reference do not say so | Edit the comment in `contracts/proto`, then `make generate` and `make reference` |
 
 ## Pre-production review of Phase 11 (2026-12-03)
 
@@ -772,7 +770,6 @@ The rows below wait on a decision too; O1 covers B306, B247 and B309.
 | B543 | registries | medium | zstd OCI layers are refused | KitOps, ModelPack and containerd can push zstd layers, and such models cannot be fetched | Researched 2026-12-18: add decode-only zstd with `github.com/klauspost/compress/zstd` (already a reviewed transitive of NATS; only the `cigua` CLI links the registry adapter) under a new ADR that amends ADR-0001 for this module, with a gate change for a direct require of tier T. Reuse the gzip path's limits and add a cap on the frame's window (128 MiB), single-threaded decoding and a memory cap. zstd is opt-in in KitOps and ModelPack and not the default of BuildKit, Docker or Podman, so this can wait |
 | B140 | runtime guard | low | The runtime and posture rules have no typed input contract | Since 2026-12-10 the tool-call, admission, CI and red-team rules, and since 2026-12-11 the Bench gate (`app.BenchGateInput`), have Go input types and schemas (ADR-0040); runtime (hot path, optional session block) and posture (open asset properties read by name) still take maps | Researched 2026-12-18: type both. The runtime input must not go through `inputMap`'s JSON round trip on each request (measured at about 70 to 80 µs and 50 KiB per decision with 60 rules, about 30% of the decision step): convert the struct to the map directly or cache the profile part. Posture uses `inputMap` as it is, with asset properties as an open string map. ADR-0040 amendment |
 | B247 | console | low | `cigua coverage` and the console disagree on CG-AG-009 | `cigua coverage` marks CG-AG-009 deterministic for every configuration, because the guard binds reasoning items by default (`-reasoning-bind`, ADR-0049), but it cannot see whether a guard runs with `-reasoning-bind=false`; the console's Detectors page counts the same id as not measured (guide 07: 36 not measured, 1 deterministic). Found on 2026-12-07 | Read the guard's flag from the deployed config (chart values or the guard's `/coverage` endpoint) and report one rating in both places Narrowed on 2026-12-18: with `--scan-api`, `cigua coverage` rates CG-AG-009 from the guard's `reasoning_bind`; the console's Detectors page is open. |
-| B356 | cloud-guardrails | low | Bedrock contextual grounding is judged without the question | `ApplyGuardrail` gets `guard_content` and `grounding_source` but no `query`, so Bedrock's relevance filter judges a reply without the user's question. The guard sends none: `DetectRequest` carries `grounding_context` (the whole prompt) and attributes, no field for the last question | Researched 2026-12-18: option (a). Add `query` (field 8) to `DetectRequest` in plugin contract v1 (additive; `buf breaking` FILE rules pass), filled by the guard with the last user message on a response and capped; cloud-guardrails passes it as Bedrock's `query` qualifier cut to 1,000 characters (AWS: the check needs the source, the query and the content). Correct the plugin README's source limit (AWS now documents 100,000 characters). Not verified on a live account: what Bedrock does with a relevance filter and no query |
 | B487 | runtime guard | low | `detector: NAME` pinning is not offered | The domain supports a named pin, but the CRD enum allows only `auto` | Researched 2026-12-18: not offered; keep `auto` only. A name has no Bench evidence, a CRD schema cannot check it against the plugin index, and a stale name falls back to all detectors silently. Move to the feature backlog if a user needs to exclude one detector for one id |
 
 ### Open items from the hardening review

@@ -9,6 +9,22 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - **With `mlDetectors.enabled=true` the chart's default profile waits 20 seconds for a detector instead of 1** (`mlDetectors.detectorTimeoutMs`; a higher `defaultProfile.spec.detectorTimeoutMs` wins). A prompt passes, flagged, when a detector runs out of time, and on a 4-CPU node 8,000 characters took 11 seconds, so padding hid an injection. A prompt that takes longer than 20 seconds still passes unless `failureModes.PROMPT` is `closed`. Without `mlDetectors` nothing changes. `ML=1 hack/e2e/phase8-helm.sh` sends an injection after 8,000 characters.
 
+### Added (prompt-cache reads and writes have their own prices, 2026-12-28)
+
+- **`GatewayPolicy` providers take `costPer1kCacheRead` and `costPer1kCacheWrite`.** The guard prices the cache reads of a reply (Anthropic, Bedrock, OpenAI `cached_tokens`, Gemini `cachedContentTokenCount`) and its cache writes (Anthropic, Bedrock) at them, buffered or streamed; before, every cache token cost the input price. Unset, they still do, which for a write to a Claude cache is less than the provider bills: [providers](docs/providers.md#prices) gives the multipliers. Token counts and budgets do not change. No prices are shipped. Apply the new CRDs when you upgrade a chart install.
+
+### Fixed (usage an upstream reports below zero, 2026-12-28)
+
+- A negative token count in a reply, or a negative output price, made a metrics counter go down, which panics: in the ext_proc server that ends the process. Counts are now read between 0 and 2^40, and a price below zero, infinite or not a number is read as unset. The documentation spelled the price fields `costPer1KInput` and `costPer1KOutput`, which a cluster drops as unknown; they are `costPer1kInput` and `costPer1kOutput`.
+
+### Added (detectors get the question a response answers, 2026-12-28)
+
+- **`DetectRequest.query`** (field 8 of the v1 plugin contract, additive): on a response the guard sends the text of the request's last user message, as forwarded, so after any redaction, at most its first 8 KiB, with every window of a buffered or windowed reply. User messages that hold only tool results are passed over, and a last message with no text gives no query. The Python SDK has it as `Request.query`, and a conformance fixture can set `query`. The Scan API, which scans one message, sends none. See [runtime guard](docs/runtime-guard.md).
+- **cloud-guardrails sends it to Bedrock contextual grounding** as the `query` qualifier, its first 1,000 characters, so the relevance filter judges a reply against the question instead of without one. Checked against the plugin's fake only, not on a live AWS account.
+
+### Changed (the plugin contract states the caps on a detector call, 2026-12-28)
+
+- **`DetectRequest.grounding_context`** now says in the proto, and so in the [plugin contract reference](docs/reference/plugin-contract.md), that one call carries at most 64 KiB of it, that a longer context goes as its head with `grounding_truncated` set to its full length, and what a plugin that cannot judge against part of it does. `attributes` says that a value longer than 128 KiB goes as its head, and the Scan API's `grounding_context` description names the 64 KiB cap. No behavior changes.
 ### Fixed (a Helm install starts again, 2026-12-28)
 
 - **The guards of a new Helm install never started.** Since response playbooks were added (2026-12-10) the operator read `ResponsePlaybook` objects in every namespace, while the chart lets it read them in the policy namespaces only. The refused read held up the reconcile that writes the guards' configuration, so each guard stopped with `default profile "default" not found`. The operator now reads playbooks from a cache of the policy namespaces, and still starts when the CRD is not installed. Found by running `hack/e2e/phase8-helm.sh` on a cluster.

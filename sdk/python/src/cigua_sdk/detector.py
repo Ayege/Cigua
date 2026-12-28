@@ -70,6 +70,7 @@ class Request:
     content: bytes
     grounding_context: bytes
     attributes: dict[str, str]
+    query: bytes = b""  # on a RESPONSE, the question it answers: at most 8 KiB
 
     @property
     def text(self) -> str:
@@ -207,6 +208,7 @@ class _Servicer(pbg.DetectorServicer):
             content=request.content,
             grounding_context=request.grounding_context,
             attributes=dict(request.attributes),
+            query=request.query,
         )
         try:
             res = self._d.detect(req)

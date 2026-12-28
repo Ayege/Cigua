@@ -45,6 +45,10 @@ const (
 	// call. The ml-detectors NLI pipeline reads less than this anyway: the
 	// head of the context that fits beside a response window in 512 tokens.
 	GroundingBytes = WindowBytes
+	// QueryBytes is the longest query sent with one detector call, its head.
+	// A question is short, and every window carries it. Bedrock reads 1,000
+	// characters of it, at most 4,000 bytes.
+	QueryBytes = 8 << 10
 	// AttributeBytes is the longest attribute value sent with one detector
 	// call: a longer one goes as its head (capAttributes). Every
 	// window carries the attributes, so a long value, such as a model or
@@ -105,8 +109,8 @@ func deadlineFactor(n int) int {
 	return min(maxDeadlineFactor, (n+step-1)/step)
 }
 
-// capGrounding cuts the grounding context of c to its first GroundingBytes,
-// on a UTF-8 boundary, and then sets AttrGroundingTruncated to the full
+// capGrounding cuts the query of c to QueryBytes and its grounding context
+// to its first GroundingBytes, each on a UTF-8 boundary, and then sets AttrGroundingTruncated to the full
 // length; a value of the attribute that c already holds is dropped. The
 // attributes are copied before a change: detectors share them.
 //
@@ -114,6 +118,7 @@ func deadlineFactor(n int) int {
 // cut short supports fewer responses, so a grounding check flags more, not
 // less (ADR-0015 amendment).
 func capGrounding(c domain.Content) domain.Content {
+	c.Query = domain.CutUTF8(c.Query, QueryBytes)
 	_, claimed := c.Attributes[AttrGroundingTruncated]
 	cut := len(c.Grounding) > GroundingBytes
 	if !cut && !claimed {

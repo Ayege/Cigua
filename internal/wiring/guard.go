@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -513,10 +514,8 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 			}
 		}
 		for _, pr := range gp.Spec.Providers {
-			in, _ := strconv.ParseFloat(pr.CostPer1KInput, 64)
-			out, _ := strconv.ParseFloat(pr.CostPer1KOutput, 64)
-			if pr.Name != "" && (in > 0 || out > 0) {
-				sn.prices[pr.Name] = guard.Price{In: in, Out: out}
+			if price := priceOf(pr); pr.Name != "" && (price.In > 0 || price.Out > 0) {
+				sn.prices[pr.Name] = price
 			}
 		}
 	}
@@ -528,6 +527,26 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		sn.policies = append(sn.policies, dp)
 	}
 	return sn, nil
+}
+
+// priceOf is a provider's prices. One that no cost can be added with is as
+// unset: a cost counter cannot go down.
+func priceOf(pr v1alpha1.Provider) guard.Price {
+	usd := func(s string) *float64 {
+		v, err := strconv.ParseFloat(s, 64)
+		if err != nil || !(v >= 0) || math.IsInf(v, 0) {
+			return nil
+		}
+		return &v
+	}
+	p := guard.Price{CacheRead: usd(pr.CostPer1KCacheRead), CacheWrite: usd(pr.CostPer1KCacheWrite)}
+	if in := usd(pr.CostPer1KInput); in != nil {
+		p.In = *in
+	}
+	if out := usd(pr.CostPer1KOutput); out != nil {
+		p.Out = *out
+	}
+	return p
 }
 
 // routeKeys are the routes a GatewayPolicy applies to. The ext_proc server

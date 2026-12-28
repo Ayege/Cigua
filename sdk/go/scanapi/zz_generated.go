@@ -528,7 +528,7 @@ type ScanRequest struct {
 	Attributes map[string]string `json:"attributes,omitempty"`
 	// Default PROMPT. Any other value than the four is refused with 400.
 	Direction Direction `json:"direction,omitempty"`
-	// Source text a response is checked against.
+	// Source text a response is checked against. One detector call carries at most its first 64 KiB.
 	GroundingContext string `json:"grounding_context,omitempty"`
 	// The strings of one structured value, such as a tool output, in order; `content` must be them joined by two newlines (400 otherwise). The joined content is inspected and recorded once. When it does not pass, the verdict's `parts` says what may be forwarded in place of each (ADR-0072).
 	Parts []string `json:"parts,omitempty"`

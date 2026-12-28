@@ -121,6 +121,16 @@ spec:
                 items:
                   description: Provider is an upstream LLM provider route.
                   properties:
+                    costPer1kCacheRead:
+                      description: |-
+                        CostPer1KCacheRead and CostPer1KCacheWrite price the input tokens the
+                        provider reads from and writes to its prompt cache, as decimal strings
+                        in USD. Unset, they cost CostPer1KInput.
+                      maxLength: 32
+                      type: string
+                    costPer1kCacheWrite:
+                      maxLength: 32
+                      type: string
                     costPer1kInput:
                       description: CostPer1KInput/Output are decimal strings in USD
                         for cost accounting.
@@ -276,6 +286,16 @@ spec:
                 items:
                   description: Provider is an upstream LLM provider route.
                   properties:
+                    costPer1kCacheRead:
+                      description: |-
+                        CostPer1KCacheRead and CostPer1KCacheWrite price the input tokens the
+                        provider reads from and writes to its prompt cache, as decimal strings
+                        in USD. Unset, they cost CostPer1KInput.
+                      maxLength: 32
+                      type: string
+                    costPer1kCacheWrite:
+                      maxLength: 32
+                      type: string
                     costPer1kInput:
                       description: CostPer1KInput/Output are decimal strings in USD
                         for cost accounting.

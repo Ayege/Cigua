@@ -18,7 +18,12 @@ import (
 )
 
 // Price is the USD price per 1K tokens for a model.
-type Price struct{ In, Out float64 }
+type Price struct {
+	In, Out float64
+	// CacheRead and CacheWrite price the input tokens the provider read
+	// from or wrote to its prompt cache. Nil: In.
+	CacheRead, CacheWrite *float64
+}
 
 // Engine applies Cigua inspection to wire-format requests and responses.
 type Engine struct {
@@ -107,6 +112,9 @@ type Meta struct {
 	Conversation string
 	Method       string // HTTP method (signing forwarded AWS requests)
 	Grounding    []byte // reference context for grounding checks
+	// Query is the request's last user message (Outcome.Query of the
+	// request): detectors judge the response against it.
+	Query []byte
 	// System is the request's system prompt (Outcome.System of the request),
 	// for the prompt-leak rule on the response.
 	System []byte
@@ -149,6 +157,9 @@ type Outcome struct {
 	Stream   bool
 	Prompt   []byte // request prompt text (for response grounding)
 	System   []byte // request system text (for the response prompt-leak rule)
+	// Query is the request's last user message as forwarded, so as redacted:
+	// pass it as Meta.Query when inspecting the response.
+	Query []byte
 	// Conversation is the request's conversation fingerprint (ADR-0036):
 	// pass it as Meta.Conversation when inspecting the response.
 	Conversation string
@@ -341,6 +352,9 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	out.Prompt = []byte(strings.Join(prompt, "\n\n"))
 	e.keepSignature(m, rt, &out)
 	e.finish(p, &out)
+	// Read from the document after the redactions: the question the model
+	// is asked.
+	out.Query = []byte(lastUserText(f, p.doc))
 	e.injectCredential(ctx, m, rt, p, body, &out)
 	if out.Mutated {
 		// The digests describe the agent's bytes, not the ones forwarded.
@@ -688,7 +702,7 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		// from the direction, protocol, role and part kind given here.
 		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs, Origins: origins, Hidden: hidden, UntrustedInputs: m.Untrusted}
 		if d == domain.DirectionResponse {
-			c.Grounding, c.System = m.Grounding, m.System
+			c.Grounding, c.System, c.Query = m.Grounding, m.System, m.Query
 		}
 		v, err := e.Inspect.Inspect(ctx, prof, c)
 		if err != nil {
@@ -896,8 +910,24 @@ func (e *Engine) recordUsage(route string, p *parsed) {
 	e.Metrics.Tokens.WithLabelValues(label, "input", route).Add(float64(p.usageIn))
 	e.Metrics.Tokens.WithLabelValues(label, "output", route).Add(float64(p.usageOut))
 	if priced {
-		e.Metrics.CostUSD.WithLabelValues(label, route).Add(float64(p.usageIn)/1000*pr.In + float64(p.usageOut)/1000*pr.Out)
+		e.Metrics.CostUSD.WithLabelValues(label, route).Add(pr.cost(p))
 	}
+}
+
+// cost is what a message's tokens cost in USD. The cache tokens are part of
+// the input: a count that says more of them than the input holds (the counts
+// of a stream come from several events) prices no token twice.
+func (pr Price) cost(p *parsed) float64 {
+	at := func(price *float64) float64 {
+		if price == nil {
+			return pr.In
+		}
+		return *price
+	}
+	read := min(p.usageCacheRead, p.usageIn)
+	write := min(p.usageCacheWrite, p.usageIn-read)
+	return (float64(p.usageIn-read-write)*pr.In + float64(read)*at(pr.CacheRead) +
+		float64(write)*at(pr.CacheWrite) + float64(p.usageOut)*pr.Out) / 1000
 }
 
 // refuseEncoding blocks a body the guard cannot decode within limits: an

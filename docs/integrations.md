@@ -590,7 +590,10 @@ still checked
 ([what each backend checks](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md#what-each-backend-checks)).
 Each backend gets the text in overlapping chunks of at most 10,000
 characters (5,000 for Bedrock with a grounding source); text that needs
-more than 16 chunks fails the backend without a call. Model Armor's URL
+more than 16 chunks fails the backend without a call. With a grounding
+source, Bedrock also gets the request's last user message as the `query`
+its relevance filter judges the reply against, its first 1,000 characters
+(checked against the plugin's fake, not on a live account). Model Armor's URL
 filter reads the first 256 URLs of a request, so a chunk with more is sent
 again in parts of at most 256 URLs; past 16 requests CG-URL-001 alone is
 reported as not checked (B351).

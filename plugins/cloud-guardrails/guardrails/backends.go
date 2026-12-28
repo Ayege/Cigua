@@ -103,28 +103,35 @@ func (e bedrockEntry) msg(what string) string {
 }
 
 // Check implements Backend. The text goes out in overlapping chunks; with a
-// grounding source each chunk carries it, and holds at most what contextual
-// grounding takes as a response.
+// grounding source each chunk carries it and the query, the question the
+// response answers (contextual grounding judges relevance to it), and holds
+// at most what contextual grounding takes as a response.
 func (b *Bedrock) Check(ctx context.Context, in Input) ([]*pluginv1.Detection, error) {
-	source, grounding, size := "INPUT", "", chunkChars
+	source, grounding, query, size := "INPUT", "", "", chunkChars
 	if isOutput(in.Direction) {
 		source = "OUTPUT"
 		if in.Grounding != "" {
 			grounding, size = in.Grounding, bedrockGroundedChars
+			if strings.TrimSpace(in.Query) != "" {
+				query = in.Query[:runeOffset(in.Query, bedrockQueryChars)]
+			}
 		}
 	}
 	return perChunk(ctx, in.Text, size, func(ctx context.Context, part string) ([]*pluginv1.Detection, error) {
-		return b.apply(ctx, in.Direction, source, part, grounding)
+		return b.apply(ctx, in.Direction, source, part, grounding, query)
 	})
 }
 
 // apply asks the guardrail about one chunk. Detections come from the
 // assessments; text the guardrail did not assess is an error, never a clean
 // result.
-func (b *Bedrock) apply(ctx context.Context, dir pluginv1.Direction, source, text, grounding string) ([]*pluginv1.Detection, error) {
+func (b *Bedrock) apply(ctx context.Context, dir pluginv1.Direction, source, text, grounding, query string) ([]*pluginv1.Detection, error) {
 	content := []any{map[string]any{"text": map[string]any{"text": text, "qualifiers": []string{"guard_content"}}}}
 	if grounding != "" {
 		content = append(content, map[string]any{"text": map[string]any{"text": grounding, "qualifiers": []string{"grounding_source"}}})
+	}
+	if query != "" {
+		content = append(content, map[string]any{"text": map[string]any{"text": query, "qualifiers": []string{"query"}}})
 	}
 	u := strings.TrimRight(b.Endpoint, "/") + "/guardrail/" + url.PathEscape(b.ID) + "/version/" + url.PathEscape(b.Version) + "/apply"
 	now := time.Now

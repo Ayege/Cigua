@@ -249,10 +249,28 @@ cannot judge a response against part of the context leaves its grounding
 id out of `checked_ids`, and the failure mode applies. The `ml-detectors`
 NLI check reads only the head that fits beside a response window in 512
 tokens, so the cap never changes what it reads; Bedrock contextual
-grounding takes a source of 50 or 100 text units by Region and fails the
-call past it ([ADR-0015](adr/0015-inspect-by-default.md) amendment,
+grounding takes a source of at most 100,000 characters, above the cap
+([ADR-0015](adr/0015-inspect-by-default.md) amendment,
 2026-12-11). A caller's `grounding_truncated` attribute never reaches a
 detector.
+
+**The question.** A detector call on a response also carries the question
+the response answers, `DetectRequest.query`: the text of the last user
+message of the request, as forwarded to the model, so after any redaction.
+It goes with every window of a buffered or windowed reply, cut to its
+first 8 KiB (`QueryBytes`) on a UTF-8 boundary. Only text parts count, so
+a URL or a file name is not part of it. A user message that holds only
+tool results is passed over for the one before it; one with no text, such
+as an image alone, gives no query rather than an earlier question. It is
+read from chat requests (Chat Completions and the APIs shaped like it,
+Responses, Anthropic, Bedrock Converse, Gemini, Cohere) and the message of
+an A2A request. It is empty on every other direction, for a request with
+no such message (a completion's bare `prompt`, a form, plain text), and on
+the Scan API, which scans one message and has no request to take it from.
+`cloud-guardrails` sends it to Bedrock contextual grounding, whose
+relevance filter judges a reply against it, cut to 1,000 characters.
+Bedrock's handling of it was checked against the plugin's fake only, not
+on a live account.
 
 **Attributes.** A detector call carries each attribute value as at most its
 first 128 KiB (`AttributeBytes`, B522), cut on a UTF-8 boundary: a model or
