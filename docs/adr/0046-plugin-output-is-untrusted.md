@@ -179,7 +179,9 @@ decision 1 (B178), the rest of decision 4 (B43, B185), B223 and B226.
   - The `cigua-plugins` policy now admits the Bench job, which it blocked
     before.
   - `plugins.tls=false` is the development opt-out. The kind end-to-end
-    runs use it, since their clusters have no cert-manager.
+    runs use it, since their clusters have no cert-manager, except
+    `PLUGIN_TLS=true hack/e2e/phase8-helm.sh`, which installs cert-manager
+    and csi-driver-spiffe and ran on 2026-12-28.
 
 ### Decision 4: `checked_ids` and `uninspected`
 

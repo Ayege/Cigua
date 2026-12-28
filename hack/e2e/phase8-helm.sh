@@ -2,6 +2,9 @@
 # Phase 8: build images, install the Helm chart on kind, and drive traffic
 # through Envoy Gateway -> ext_proc cigua-guard -> Coraza detector -> mock LLM.
 # Needs a kind cluster with Envoy Gateway v1.10 (see docs/runtime-guard.md).
+# PLUGIN_TLS=true runs the chart's default plugin mTLS: it installs
+# cert-manager and csi-driver-spiffe (docs/install.md) and the PolicyReport
+# CRDs, and checks what the guards publish about their plugins. It also needs curl.
 # ML=1 then turns mlDetectors on and expects an injection blocked and a
 # card number redacted. It builds an image of several GB and needs about 6 GB of
 # free memory in the cluster, so CI's runner does not set it.
@@ -24,11 +27,18 @@ for i in cigua:dev cigua-worker:dev cigua-coraza:dev cigua-mockllm:dev; do kind 
 
 log "helm install"
 helm lint deploy/helm/cigua >/dev/null
-# PLUGIN_TLS=true needs cert-manager and csi-driver-spiffe with its CA
-# bundle in the cluster (docs/install.md); the default kind cluster has
-# neither, so the run uses the development opt-out plugins.tls=false
-# (ADR-0046 decision 1): plaintext to coraza inside the namespace.
+# The default kind cluster has no cert-manager and no csi-driver-spiffe, so
+# without PLUGIN_TLS=true the run uses the development opt-out
+# plugins.tls=false (ADR-0046 decision 1): plaintext to coraza inside the
+# namespace.
 PLUGIN_TLS=${PLUGIN_TLS:-false}
+EXTRA=()
+if [ "$PLUGIN_TLS" = true ]; then
+  . hack/lib/plugin-tls.sh
+  plugin_tls_install
+  policyreport_crds_install
+  EXTRA=(--set operator.inventoryInterval=30s)
+fi
 # The Bench CronJob runs the chart's own coraza check, but with a latency
 # budget that a busy laptop meets: this run checks the chart path, not speed.
 BENCH_CHECKS='[{"name":"coraza-seed","detector":"coraza-crs","endpoint":"cigua-coraza:50061","suite":"seed","baselineDir":"/usr/share/cigua/scorecards","limits":{"maxF1Drop":0.02,"maxFPRRise":0.005,"p95Budget":"30s"}}]'
@@ -37,7 +47,7 @@ helm upgrade --install cigua deploy/helm/cigua -n "$NS" --create-namespace --wai
   --set worker.image.repository=docker.io/library/cigua-worker --set worker.image.tag=dev \
   --set coraza.image.repository=docker.io/library/cigua-coraza --set coraza.image.tag=dev \
   --set bench.enabled=true --set-json "bench.checks=$BENCH_CHECKS" \
-  --set plugins.tls="$PLUGIN_TLS" >/dev/null
+  --set plugins.tls="$PLUGIN_TLS" ${EXTRA[@]+"${EXTRA[@]}"} >/dev/null
 # Content inspection only: ext_proc is plaintext and the guard trusts no peer
 # (the chart default, ADR-0042). hack/e2e/gateway-inputs.sh covers mTLS,
 # identity and the gateway's route on Envoy Gateway.
@@ -48,6 +58,31 @@ for d in cigua-operator cigua-guard cigua-worker cigua-coraza; do
   check "$d rolled out and Ready" "kubectl -n $NS rollout status deploy/$d --timeout=180s >/dev/null"
 done
 check "operator rendered the guard config" "kubectl -n $NS get configmap cigua-guard-config -o jsonpath='{.data}' | grep -q securityprofile"
+
+if [ "$PLUGIN_TLS" = true ]; then
+  log "plugin mTLS: what the guards publish, what the operator makes of it"
+  k() { kubectl -n "$NS" "$@"; }
+  check "the guards reach coraza over mTLS, its SPIFFE id pinned" "k get configmap cigua-guard-plugins -o yaml | grep -q 'tls: true, identity: .*sa/cigua-coraza'"
+  status() { k get configmap cigua-plugin-status -o jsonpath='{.data.coraza-crs}'; }
+  for _ in $(seq 60); do [[ $(status) == *CG-SQL-001* ]] && break; sleep 3; done
+  check "the guards published what coraza answered" '[[ $(status) == *CG-SQL-001* && $(status) == *CG-CODE-001* ]]'
+  may() { [ "$(k auth can-i "$1" "configmap/$2" --as="system:serviceaccount:$NS:cigua-guard" 2>/dev/null)" = "$3" ]; }
+  check "a guard may patch that ConfigMap, not read it, and no other" 'may patch cigua-plugin-status yes && may get cigua-plugin-status no && may patch cigua-guard-config no'
+  # The review rates the default profile. It calls an id "configured" when the
+  # plugin that covers it is not known to answer; what the guards publish
+  # turns that into the plugin's Bench rating. CG-SQL-001 meets its target, so
+  # it raises nothing; CG-CODE-001 is still reported, for its recall.
+  review() { k get policyreports.wgpolicyk8s.io -o json | python3 -c 'import json,sys; [print(r["message"]) for i in json.load(sys.stdin)["items"] for r in i.get("results",[]) if r["policy"]=="CG-POS-021"]'; }
+  for _ in $(seq 60); do out=$(review); [ -n "$out" ] && ! grep -qE "CG-SQL-001|not verified to answer" <<<"$out" && break; sleep 3; done
+  check "the policy review ran (CG-POS-021 for ids nothing covers)" 'grep -q "is enabled but not-covered" <<<"$out"'
+  check "it rates coraza as a plugin that answers: no CG-POS-021 for CG-SQL-001" '! grep -E "CG-SQL-001|not verified to answer" <<<"$out"'
+  # A key only a guard could have written: a guard's own key would be back
+  # within a minute of an upgrade that dropped it.
+  k patch configmap cigua-plugin-status --type=merge -p '{"data":{"e2e-marker":"kept"}}' >/dev/null
+  helm upgrade cigua deploy/helm/cigua -n "$NS" --reuse-values --wait --timeout 10m --set worker.replicas=2 >/dev/null
+  check "helm upgrade keeps the guards' keys" '[ "$(k get configmap cigua-plugin-status -o jsonpath="{.data.e2e-marker}")" = kept ] && [[ $(status) == *CG-SQL-001* ]]'
+  k patch configmap cigua-plugin-status --type=json -p '[{"op":"remove","path":"/data/e2e-marker"}]' >/dev/null
+fi
 
 log "Bench: a Job of the cigua-bench CronJob, against the chart's Coraza"
 kubectl -n "$NS" delete job bench-e2e --ignore-not-found >/dev/null
