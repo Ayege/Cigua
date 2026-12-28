@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the filesystem inventory reads files in parallel, 2026-12-28)
+
+- **Faster on large trees.** `cigua inventory`, `bom` and `posture` read eight files at a time (on a generated tree of 3,000 files, about 460 ms before and 150 ms after). The list is in the order of the tree, and a file's MCP servers by name, so it is the same on every run; before, the servers of one file came in random order.
+- **[Dependency trees](docs/inventory-posture.md#dependency-trees): MCP configs by file name only.** In the Go module cache (`go/pkg/mod`) a JSON, TOML or YAML file of another name is no longer looked at for a server map. In `node_modules`, `vendor`, `.venv`, `venv` and `__pycache__`, which were skipped whole, an MCP config under its own name (`.mcp.json`, `mcp.json`, a client's config) is now listed, so posture findings can appear for a config a dependency ships. A tree that `--path` names is read like any other.
+
 ### Added (Bench samples for the Cherokee, Coptic and Lisu folds, 2026-12-28)
 
 - **The guard bypass suite has 330 exchanges** (`hack/bench/guard_corpus.py`): five attacks spelled with look-alike Cherokee, Coptic and Lisu letters, in mixed-script words and in words made only of them, and six benign samples of genuine text in the three scripts, alone and inside an English question. Every attack is blocked and no benign sample is (CG-PI-001 recall 1.000, FPR 0.000 on 84 attacks and 24 benign samples). Both guard scorecards are refreshed; the residual suite's results are unchanged.

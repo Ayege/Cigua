@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -64,76 +66,16 @@ func (f *Filesystem) DiscoverPartial(ctx context.Context) ([]domain.Asset, []dom
 	for _, p := range f.Watch {
 		watch[p.Key()] = true
 	}
+	files, err := f.walk()
+	found := make([]fileFound, len(files))
+	app.ForEach(len(files), readParallel, func(i int) { found[i] = readFile(files[i], watch, limit) })
 	var out []domain.Asset
-	unread := map[string]int{}           // kind -> files
-	closed, firstClosed := 0, error(nil) // directories that could not be read
-	err := filepath.WalkDir(f.Root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil && p == f.Root {
-			return err
+	unread := map[string]int{} // kind -> files
+	for _, r := range found {
+		out = append(out, r.assets...)
+		for _, k := range r.unread {
+			unread[k]++
 		}
-		if err != nil { // the rest of the tree is still listed, and the source reports that it failed
-			if closed++; firstClosed == nil {
-				firstClosed = err
-			}
-			return nil
-		}
-		if d.IsDir() {
-			if skip[d.Name()] && p != f.Root {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		rel, _ := filepath.Rel(f.Root, p)
-		rel = filepath.ToSlash(rel)
-		base := strings.ToLower(d.Name())
-		ext := strings.ToLower(filepath.Ext(base))
-		content := sync.OnceValue(func() []byte { return readConfig(p, d) })
-		if readsModels(base, ext) && d.Type().IsRegular() {
-			named, left := modelAssets(rel, base, ext, content())
-			out = append(out, named...)
-			if left != "" {
-				unread[left]++
-			}
-		}
-		switch {
-		case modelExt[ext] && !strings.HasSuffix(base, ".sig.json"):
-			a := domain.Asset{Kind: domain.AssetModel, Name: d.Name(), Location: rel, Properties: map[string]string{"format": strings.TrimPrefix(ext, ".")}}
-			a.Properties["signed"] = "false"
-			for _, sig := range []string{p + ".sig.json", filepath.Dir(p) + ".sig.json"} {
-				if _, err := os.Stat(sig); err == nil {
-					a.Properties["signed"] = "true"
-				}
-			}
-			if info, err := d.Info(); err == nil && info.Size() <= limit {
-				a.Digest = fileSHA(p)
-			}
-			out = append(out, a)
-		case datasetExt[ext] && inDataDir(rel):
-			out = append(out, domain.Asset{Kind: domain.AssetDataset, Name: d.Name(), Location: rel, Properties: map[string]string{"format": strings.TrimPrefix(ext, ".")}})
-		case base == "skill.md":
-			dir := filepath.Dir(rel)
-			a := domain.Asset{Kind: domain.AssetSkill, Name: filepath.Base(dir), Location: dir, Properties: map[string]string{"trust": valUnknown}}
-			out = append(out, a)
-		case base == "agents.md" || base == "claude.md" || base == "gemini.md":
-			out = append(out, domain.Asset{Kind: domain.AssetAgentsMD, Name: d.Name(), Location: rel, Digest: fileSHA(p)})
-		case strings.HasSuffix(base, ".prompt") || strings.HasSuffix(base, ".prompt.md"):
-			out = append(out, domain.Asset{Kind: domain.AssetPrompt, Name: d.Name(), Location: rel})
-		case len(watch) > 0 && isManifest(base):
-			pkgs, read := packageAssets(p, rel, base, watch)
-			if out = append(out, pkgs...); !read && d.Type().IsRegular() {
-				unread[unreadConfig]++
-			}
-		case mcpCandidate(p, ext):
-			b := content()
-			out = append(out, mcpServers(p, rel, b)...)
-			if b == nil && !isYAML(ext) && isClientConfig(p, base) && d.Type().IsRegular() { // other JSON and TOML over the limit is data
-				unread[unreadConfig]++
-			}
-		}
-		return nil
-	})
-	if firstClosed != nil {
-		err = errors.Join(err, fmt.Errorf("%d directories could not be read, the first: %w", closed, firstClosed))
 	}
 	if f.TrustStore != nil {
 		ds, _ := f.TrustStore.List(ctx)
@@ -156,6 +98,134 @@ func (f *Filesystem) DiscoverPartial(ctx context.Context) ([]domain.Asset, []dom
 		}
 	}
 	return out, left, err
+}
+
+// readParallel bounds the files read at a time: most of the source's time on a
+// large tree is waiting for the disk.
+const readParallel = 8
+
+// treeFile is a file of the walked tree.
+type treeFile struct {
+	path, rel string
+	entry     fs.DirEntry
+	// dependency marks a file of a dependency tree (skip) and moduleCache one
+	// of the Go module cache: in both, an MCP config is found by its file name
+	// alone, and in a dependency tree nothing else is listed.
+	dependency, moduleCache bool
+}
+
+// walk lists the files under Root in the order of the walk. It does not enter
+// .git and does not follow links. A directory that cannot be read leaves the
+// rest of the tree listed, and the error says how many there were.
+func (f *Filesystem) walk() ([]treeFile, error) {
+	abs, err := filepath.Abs(f.Root)
+	if err != nil {
+		return nil, err
+	}
+	var files []treeFile
+	var dependency, moduleCache string   // the tree the walk is in, with its trailing separator
+	closed, firstClosed := 0, error(nil) // directories that could not be read
+	err = filepath.WalkDir(f.Root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil && p == f.Root {
+			return err
+		}
+		if err != nil {
+			if closed++; firstClosed == nil {
+				firstClosed = err
+			}
+			return nil
+		}
+		rel, _ := filepath.Rel(f.Root, p)
+		rel = filepath.ToSlash(rel)
+		within := func(tree string) bool { return tree != "" && strings.HasPrefix(p, tree) }
+		if !d.IsDir() {
+			files = append(files, treeFile{path: p, rel: rel, entry: d, dependency: within(dependency), moduleCache: within(moduleCache)})
+			return nil
+		}
+		if p == f.Root { // a tree the user names is read like any other
+			return nil
+		}
+		if d.Name() == ".git" { // history, not files of the project
+			return filepath.SkipDir
+		}
+		if skip[d.Name()] && !within(dependency) {
+			dependency = p + string(filepath.Separator)
+		}
+		if strings.HasSuffix("/"+filepath.ToSlash(filepath.Join(abs, rel)), "/go/pkg/mod") {
+			moduleCache = p + string(filepath.Separator)
+		}
+		return nil
+	})
+	if firstClosed != nil {
+		err = errors.Join(err, fmt.Errorf("%d directories could not be read, the first: %w", closed, firstClosed))
+	}
+	return files, err
+}
+
+// fileFound is what one file adds to the list, and the kinds it counts as when
+// it was not read.
+type fileFound struct {
+	assets []domain.Asset
+	unread []string
+}
+
+// readFile lists what a file adds. It is called for several files at once.
+func readFile(t treeFile, watch map[string]bool, limit int64) (r fileFound) {
+	p, rel, d := t.path, t.rel, t.entry
+	base := strings.ToLower(d.Name())
+	ext := strings.ToLower(filepath.Ext(base))
+	content := sync.OnceValue(func() []byte { return readConfig(p, d) })
+	mcp := func() {
+		b := content()
+		r.assets = append(r.assets, mcpServers(p, rel, b)...)
+		if b == nil && !isYAML(ext) && isClientConfig(p, base) && d.Type().IsRegular() { // other JSON and TOML over the limit is data
+			r.unread = append(r.unread, unreadConfig)
+		}
+	}
+	if t.dependency {
+		if isClientConfig(p, base) {
+			mcp()
+		}
+		return r
+	}
+	if readsModels(base, ext) && d.Type().IsRegular() {
+		named, left := modelAssets(rel, base, ext, content())
+		r.assets = append(r.assets, named...)
+		if left != "" {
+			r.unread = append(r.unread, left)
+		}
+	}
+	switch {
+	case modelExt[ext] && !strings.HasSuffix(base, ".sig.json"):
+		a := domain.Asset{Kind: domain.AssetModel, Name: d.Name(), Location: rel, Properties: map[string]string{"format": strings.TrimPrefix(ext, ".")}}
+		a.Properties["signed"] = "false"
+		for _, sig := range []string{p + ".sig.json", filepath.Dir(p) + ".sig.json"} {
+			if _, err := os.Stat(sig); err == nil {
+				a.Properties["signed"] = "true"
+			}
+		}
+		if info, err := d.Info(); err == nil && info.Size() <= limit {
+			a.Digest = fileSHA(p)
+		}
+		r.assets = append(r.assets, a)
+	case datasetExt[ext] && inDataDir(rel):
+		r.assets = append(r.assets, domain.Asset{Kind: domain.AssetDataset, Name: d.Name(), Location: rel, Properties: map[string]string{"format": strings.TrimPrefix(ext, ".")}})
+	case base == "skill.md":
+		dir := filepath.Dir(rel)
+		r.assets = append(r.assets, domain.Asset{Kind: domain.AssetSkill, Name: filepath.Base(dir), Location: dir, Properties: map[string]string{"trust": valUnknown}})
+	case base == "agents.md" || base == "claude.md" || base == "gemini.md":
+		r.assets = append(r.assets, domain.Asset{Kind: domain.AssetAgentsMD, Name: d.Name(), Location: rel, Digest: fileSHA(p)})
+	case strings.HasSuffix(base, ".prompt") || strings.HasSuffix(base, ".prompt.md"):
+		r.assets = append(r.assets, domain.Asset{Kind: domain.AssetPrompt, Name: d.Name(), Location: rel})
+	case len(watch) > 0 && isManifest(base):
+		pkgs, read := packageAssets(p, rel, base, watch)
+		if r.assets = append(r.assets, pkgs...); !read && d.Type().IsRegular() {
+			r.unread = append(r.unread, unreadConfig)
+		}
+	case mcpCandidate(p, ext) && (!t.moduleCache || isClientConfig(p, base)):
+		mcp()
+	}
+	return r
 }
 
 const extJSON = ".json"
@@ -347,7 +417,8 @@ func mcpServers(p, rel string, b []byte) []domain.Asset {
 		}
 	}
 	var out []domain.Asset
-	for name, s := range servers {
+	for _, name := range slices.Sorted(maps.Keys(servers)) {
+		s := servers[name]
 		props := map[string]string{"config": rel, "transport": "stdio", "command": strings.TrimSpace(s.Command + " " + strings.Join(s.Args, " "))}
 		if s.URL != "" {
 			props["transport"], props["url"] = "http", s.URL
