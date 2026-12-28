@@ -5,6 +5,9 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (alerting on a change of unknown outcome, 2026-12-28)
+
+- **`<action>.unknown` has a runbook and an alert rule.** [Operations](docs/operations.md#a-change-of-unknown-outcome-actionunknown) says what to read before acting on each one, and [integrations](docs/integrations.md#alert-on-a-change-of-unknown-outcome) gives a Sigma rule and a `jq` filter over the audit entries, which Cigua's SIEM pipelines do not carry.
 ### Fixed (the base of the scanning image is pinned by digest, 2026-12-28)
 
 - **`cigua-cli`'s base image is pinned.** The `cli` stage of the `Dockerfile` took `python:3.13-slim` by tag alone, where every other stage and plugin image names a digest; it now names the digest the `worker` stage already uses, so the v0.1 scanning image is built from a fixed base and Dependabot moves both together. Guide 18's check cites the stage by its name, so a digest update does not fail it.
