@@ -6,24 +6,45 @@ hide:
 
 # Cigua
 
-**Open-source security for AI applications and agents.**
+**Catch poisoned AI tooling before it merges.**
 
-Cigua stops prompt injection, data leaks, hijacked agents, poisoned MCP
-servers and malicious packages, from the developer laptop to production
-traffic. One engine and one policy run in your editor, your CI and in front of
-your LLMs. Open source (AGPL-3.0), no account, no data sent anywhere.
+Cigua scans a repository for the AI tooling that can run code on your
+machine: model files that execute when loaded, MCP servers that launch more
+than they should, and malicious Agent Skills. One offline command gates the
+pull request, and its SARIF goes to GitHub code scanning. Open source
+(AGPL-3.0), no account, and nothing leaves your machine.
 
 [Get started in 15 minutes](guides/01-getting-started.md){ .md-button .md-button--primary }
+[See the results](scanner-results.md){ .md-button }
 [Read the FAQ](faq.md){ .md-button }
 
-![The Cigua guard blocking a prompt injection, redacting personal data and letting clean traffic through](assets/guard.gif)
+![cigua ci on examples/vulnerable-agent-repo: 23 findings and RESULT: FAIL](assets/scan.png)
 
-<sub>Real output: the guard in front of an LLM, with the OWASP Coraza rules, Presidio and Hugging Face detectors.</sub>
+<sub>Real output: `cigua ci` on [examples/vulnerable-agent-repo](../examples/vulnerable-agent-repo/).</sub>
 
-## Try it on your own project
+!!! note "Pre-1.0, built from source"
 
-You need Go 1.21 or later. Cigua scans for poisoned MCP configs and tools,
-malicious Agent Skills, leaked secrets in prompts and unsafe model files:
+    v0.1 is not tagged yet, so today you build Cigua from source. v0.1 is
+    the scanner and the CI gate: the `cigua` command and the GitHub Action.
+    The runtime guard, agent security, red teaming, posture and the console
+    work and are tested, but are a preview. The [roadmap](roadmap.md) says
+    what is done, and [known gaps](known-gaps.md) says what is not.
+
+## What Cigua checks
+
+| It reads | It looks for |
+|---|---|
+| Model files | Code that runs when the file is loaded |
+| MCP configurations | Servers that launch more than they should, such as a download piped into a shell, and poisoned tool descriptions |
+| Agent Skills and `AGENTS.md` | Malicious instructions and scripts |
+| All of the above | Secrets |
+
+The scan is offline. It reads files and calls no service.
+
+## Scan your own project
+
+You need Go 1.21 or later, `git` and `make`. Scanning model files also needs
+Python 3.10 or later as `python3`.
 
 ```sh
 git clone https://github.com/Ayege/Cigua && cd Cigua
@@ -31,10 +52,41 @@ make build
 ./bin/cigua scan /path/to/your/project
 ```
 
-No findings? Run `./bin/cigua scan examples/vulnerable-agent-repo` to see
-what a bad day looks like. Then [install Cigua properly](install.md).
+The exit code is `0` when the gate passes, `1` when it fails and `2` when
+Cigua could not run. No findings? Run
+`./bin/cigua scan examples/vulnerable-agent-repo` to see what a bad day looks
+like.
 
-## What do you want to protect?
+Next: [install Cigua properly](install.md), then
+[gate pull requests in CI](guides/02-scan-in-ci.md).
+
+## How good is it?
+
+Cigua is scored beside other open-source scanners on files it was not tuned
+on, and the losses are published too. As of 2026-12-22:
+
+- **Model files.** Cigua catches about as many malicious model repositories
+  as modelscan (52 of 56, against 55) and more than picklescan (44). It
+  raises more false alarms than either: 1.2% of new safe files, against 0.2%.
+- **MCP servers.** Level with Cisco's mcp-scanner on poisoned tool
+  descriptions, with far fewer false alarms on genuine servers. Both miss
+  attacks that are worded freely.
+- **Agent Skills.** Cigua catches far fewer malicious skills than the other
+  scanners. Its false alarms are lower on two sets and higher on a third.
+  Do not rely on the skill check alone yet.
+
+Every run, with versions, settings and intervals, is in
+[scanner results](scanner-results.md). What Cigua does not do yet is in
+[known gaps](known-gaps.md).
+
+## Beyond the scanner (preview)
+
+The scanner is one part of a larger platform for LLM applications and
+agents. These parts work and are tested, and run from a source build.
+
+![The Cigua guard blocking a prompt injection, redacting personal data and letting clean traffic through](assets/guard.gif)
+
+<sub>Real output: the guard in front of an LLM, with the OWASP Coraza rules, Presidio and Hugging Face detectors.</sub>
 
 <div class="grid cards" markdown>
 
@@ -120,9 +172,9 @@ Context Protocol (MCP) and Agent2Agent (A2A).
 
 ## Project status
 
-Cigua is **pre-1.0** and not yet production-hardened. We say what works and
-what doesn't: every phase and its evidence is on the [roadmap](roadmap.md),
-and known gaps are listed, not hidden. Expect breaking changes before 1.0.
+Cigua is **pre-1.0** and not yet production-hardened. Every phase and its
+evidence is on the [roadmap](roadmap.md), and what does not work yet is in
+[known gaps](known-gaps.md). Expect breaking changes before 1.0.
 
 ## Join in
 

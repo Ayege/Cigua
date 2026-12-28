@@ -6,9 +6,18 @@ Short answers to what people ask first, with links to the details.
 
 ### What does Cigua do, in one sentence?
 
-It inspects what goes into and out of your LLMs, agents and AI supply chain,
-and blocks, redacts or flags what your policy says is dangerous, with the same
-engine on your laptop, in CI and in production.
+It scans a repository for AI tooling that can run code on your machine (model
+files, MCP servers, Agent Skills) and fails the pull request that adds it. The
+same engine and policy also inspect what goes into and out of your LLMs and
+agents at runtime; that part is a preview.
+
+### What is in v0.1, and what is a preview?
+
+v0.1 is the scanner and the CI gate: the `cigua` command and the GitHub
+Action. It is not tagged yet, so today you build from source
+([install](install.md)). The runtime guard, agent security, red teaming,
+posture and the console work and are tested, but are a preview that runs from
+a source build.
 
 ### Do I need Kubernetes?
 
@@ -79,18 +88,26 @@ License, version 3 (AGPL-3.0-only).
 Not yet. Cigua is pre-1.0: it is tested end to end against real Envoy,
 Kubernetes and detector plugins, but it is not production-hardened and the
 interfaces may change before 1.0. The [roadmap](roadmap.md) shows what is done
-with evidence, and the [backlog](backlog.md) lists every open gap.
+with evidence, [known gaps](known-gaps.md) says what does not work yet, and the
+[backlog](backlog.md) lists every open defect.
 
 ## Detection
 
 ### How good is the detection?
 
-It depends on the detector, so Cigua measures it and publishes the numbers.
-[Cigua Bench](bench.md) scores every detector on public datasets, and
-`cigua coverage` shows for each threat whether it meets its target, falls
-below it, or isn't covered. Some detections are below target today, and they
-are labeled that way. The [README status](https://github.com/Ayege/Cigua#status)
-lists the known gaps.
+It depends on the check, so Cigua measures each one and publishes the numbers,
+losses included.
+
+- **Scanners.** Scored beside other open-source scanners on files Cigua was
+  not tuned on. Model files and MCP servers are about level with the best of
+  them; the Agent Skills check is behind, so do not rely on it alone yet
+  ([scanner results](scanner-results.md)).
+- **Runtime detectors.** [Cigua Bench](bench.md) scores every detector on
+  public datasets, and `cigua coverage` shows for each threat whether it meets
+  its target, falls below it, or isn't covered. Some are below target today,
+  and are labeled that way.
+
+[Known gaps](known-gaps.md) lists what does not work yet.
 
 ### What happens when a detector misses an attack?
 

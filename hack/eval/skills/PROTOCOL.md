@@ -230,7 +230,7 @@ made on them either.
   way: a skill is the directory of a `SKILL.md`, a skill counts once per text
   of its `SKILL.md`, and it is flagged when a finding in it is high or
   critical. Whether a skill was seen before is taken from
-  [published-third.tsv](../../bench/reports/2026-12-20-malicious-skill-bench/published-third.tsv).
+  [published-third.tsv](../../../bench/reports/2026-12-20-malicious-skill-bench/published-third.tsv).
 - A skill a tool gives no answer for is scanned again alone. One still without
   an answer counts as an error, apart from the number.
 - The number: skills flagged, of the 2,687 not seen before, for each tool,

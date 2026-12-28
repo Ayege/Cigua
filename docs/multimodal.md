@@ -9,9 +9,12 @@ rules are in [ADR-0012](adr/0012-expansion-security-baseline.md).
 Tutorial: [Inspect images, documents and audio](guides/13-inspect-images-documents-and-audio.md)
 runs the whole path locally with the toy extractor.
 
-> **Status (2026-12-02): in progress.** Done: the contract, use case,
-> runtime and conformance kit (15.1–15.3), guard wire formats (15.4) and
-> profile budgets end to end (15.9). See the plugin table for 15.5–15.7.
+> **Status: mostly done** ([roadmap](roadmap.md), Phase 15). Done: the
+> contract, use case, runtime and conformance kit (15.1–15.3), guard wire
+> formats (15.4), the document, OCR and speech extractor plugins (15.5–15.7,
+> [below](#extractor-plugins)), profile budgets end to end (15.9) and the
+> multimodal Bench generator (15.11). Open: the VLM captioner (15.8) and
+> C2PA (15.10).
 
 ## Where parts come from (15.4)
 
