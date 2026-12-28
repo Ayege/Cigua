@@ -37,6 +37,10 @@ type RouteFacts struct {
 	// Disabled counts detections the profile turns off. Both are 0 when the
 	// caller does not rate coverage.
 	NotDeployed, Disabled int
+	// Unserved lists the detections the route's profile names itself and no
+	// ready plugin checks: its author expects them to act. They are not in
+	// NotDeployed. Empty when the caller does not rate coverage.
+	Unserved []domain.DetectionID
 }
 
 // ReviewAgentPolicy returns the settings of p that weaken its protection,
@@ -234,6 +238,14 @@ func ReviewRoute(r domain.GatewayRoute, f RouteFacts) []ProtectionRisk {
 	if r.RequestsPerMinute == 0 && r.TokensPerMinute == 0 {
 		add("spec.requestsPerMinute", domain.SeverityLow, "no rate or token limit",
 			"set spec.requestsPerMinute or spec.tokensPerMinute")
+	}
+	if len(f.Unserved) > 0 {
+		ids := make([]string, len(f.Unserved))
+		for i, id := range f.Unserved {
+			ids[i] = string(id)
+		}
+		add("spec.profile", domain.SeverityHigh, "profile "+r.Profile+" names "+strings.Join(ids, ", ")+", which no ready plugin checks: the rule never acts",
+			"deploy a plugin that provides it (the chart's mlDetectors.enabled for injection, personal data and toxicity), or remove the rule")
 	}
 	if f.NotDeployed > 0 {
 		add("plugins", domain.SeverityMedium, countPhrase(f.NotDeployed, "measured detection has", "measured detections have")+" no ready plugin",

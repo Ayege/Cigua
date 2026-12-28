@@ -140,6 +140,8 @@ type ProfileRating struct {
 	Counts       map[string]int // coverage status of enabled ids, plus "disabled" and "not deployed"
 	OutOfScope   int            // runtime ids none of whose directions is carried
 	PluginsKnown bool           // CiguaPlugins are listed, so deployment was checked
+	// Unserved are the ids the profile names itself that count as "not deployed".
+	Unserved []domain.DetectionID
 }
 
 // rateProfile rates each catalog runtime id under profile (nil: the
@@ -189,6 +191,9 @@ func rateProfile(cov Coverage, snap Snapshot, profile *v1alpha1.SecurityProfile,
 			pr.Counts["disabled"]++
 		case !rc.Deployed:
 			pr.Counts["not deployed"]++
+			if _, named := rules[row.ID]; named {
+				pr.Unserved = append(pr.Unserved, domain.DetectionID(row.ID))
+			}
 		default:
 			pr.Counts[row.Status]++
 		}
@@ -219,7 +224,7 @@ func buildRoute(cov Coverage, snap Snapshot, gp *v1alpha1.GatewayPolicy) RouteDe
 	pr := rateProfile(cov, snap, d.Profile, gp.Spec.Protocols)
 	d.Rows, d.Counts, d.OutOfScope, d.PluginsKnown = pr.Rows, pr.Counts, pr.OutOfScope, pr.PluginsKnown
 	d.Risks = app.ReviewRoute(gp.ToDomain(), app.RouteFacts{ProfileLoaded: !d.ProfileMissing,
-		NotDeployed: d.Counts["not deployed"], Disabled: d.Counts["disabled"]})
+		NotDeployed: d.Counts["not deployed"] - len(pr.Unserved), Disabled: d.Counts["disabled"], Unserved: pr.Unserved})
 	if d.Profile != nil || app.BuiltinProfile(gp.Spec.Profile, loaded) {
 		d.ProfileRisks = reviewProfile(cov.cat, snap, d.Profile)
 	}

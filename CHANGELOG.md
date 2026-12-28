@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (a Helm install can detect prompt injection and personal data; B690 narrowed, 2026-12-28)
+
+- **`mlDetectors.enabled=true` in the chart** deploys `plugins/ml-detectors` (prompt injection, personal data, secrets, toxicity, topics, grounding, URLs) with its own identity and no egress, and registers it with the guard. Off by default: a pod asks for 2 CPUs and 4 GiB. Until it is on, `helm install` prints that none of these is detected.
+- **An image for ml-detectors** (`plugins/ml-detectors/Dockerfile`, in the release workflow): the four default models pinned by revision and SHA-256, the CPU build of PyTorch, no download when it runs. The lock no longer carries the CUDA packages. **Not built yet:** the image and the cluster test (`ML=1 hack/e2e/phase8-helm.sh`) need Docker, and B690 stays open for them. The same detector and model files were run outside a container behind the real guard.
+- **The protection review names a rule that cannot act.** A detection that a route's profile names and no ready plugin checks is a high-severity risk with its id; before, it was only counted among the detections not deployed.
+- ml-detectors no longer tries to download the public suffix list on the first e-mail address; it uses the copy its library ships.
+
 ### Added (the third set of the inventory's model names is scored; B670, B671 closed, 2026-12-28)
 
 - [bench/reports/2026-12-28-models-named-in-code-third-set.md](bench/reports/2026-12-28-models-named-in-code-third-set.md): six repositories picked before the reader was changed, labelled blind, scored once with the reader before and after the fixes of B670 and B671. Both list the same 183 of 228 models (80%), with 2 of 202 names unlabelled. None of the six holds a Hub address as a `path` default or a dataset download, so **the set does not show that the fixes work**, only that they cost nothing there; their tests and the earlier sets are the evidence for them.

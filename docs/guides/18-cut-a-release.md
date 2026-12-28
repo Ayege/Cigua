@@ -62,6 +62,7 @@ cat > /tmp/values-digests.yaml <<'EOF'
 image: {digest: "sha256:1111", requireDigest: true}
 worker: {image: {digest: "sha256:2222"}}
 coraza: {image: {digest: "sha256:3333"}}
+mlDetectors: {image: {digest: "sha256:7777"}}
 extractors:
   doc-extractor: {image: {digest: "sha256:4444"}}
   ocr-extractor: {image: {digest: "sha256:5555"}}
@@ -78,16 +79,17 @@ image: ghcr.io/ayege/cigua-worker@sha256:2222
 image: ghcr.io/ayege/cigua@sha256:1111
 ```
 
-The extractor plugins are off by default. Turn them on to check that they
+The extractor plugins and ml-detectors are off by default. Turn them on to check that they
 are pinned too:
 
 ```sh
-helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml --set extractors.doc-extractor.enabled=true,extractors.ocr-extractor.enabled=true,extractors.asr-extractor.enabled=true | grep -oE 'image: .*-extractor.*' | sort -u
+helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml --set extractors.doc-extractor.enabled=true,extractors.ocr-extractor.enabled=true,extractors.asr-extractor.enabled=true,mlDetectors.enabled=true | grep -oE 'image: .*-(extractor|detectors)@.*' | sort -u
 ```
 
 ```text
 image: ghcr.io/ayege/cigua-asr-extractor@sha256:6666
 image: ghcr.io/ayege/cigua-doc-extractor@sha256:4444
+image: ghcr.io/ayege/cigua-ml-detectors@sha256:7777
 image: ghcr.io/ayege/cigua-ocr-extractor@sha256:5555
 ```
 
@@ -136,7 +138,7 @@ The tag starts the workflow. Its jobs:
 |---|---|
 | `check` | `hack/release-check.sh` on the tag: its shape (`vX.Y.Z` or `vX.Y.Z-rc.1`, nothing else), the chart's `appVersion`, the SDK version of a stable tag, the installer hash pinned in the four CI templates and every version written in `actions/`. Any mismatch fails the run before a binary or image exists. It also says whether the tag is a pre-release |
 | `binaries` | goreleaser (`.goreleaser.yaml`): builds `cigua` for Linux, macOS and Windows on amd64 and arm64, `cigua-guard` for Linux, and the agent-config scanner; packs the CLI archives `cigua_X.Y.Z_OS_ARCH` with the pickle scanner; writes `checksums.txt`, SBOMs (syft) and a keyless cosign signature of `checksums.txt` (`checksums.txt.sigstore.json`); creates the GitHub release. Then a build provenance attestation over every file in `checksums.txt` |
-| `images` | for `cigua`, `cigua-cli` (the image that scans a mounted folder: Python, both scanners, user 65532), `cigua-worker`, `cigua-coraza`, `cigua-cloud-guardrails` and the extractors `cigua-doc-extractor`, `cigua-ocr-extractor` and `cigua-asr-extractor`: a multi-arch build (linux/amd64, linux/arm64) pushed to `ghcr.io/ayege/NAME:X.Y.Z` with an SBOM and provenance, a keyless cosign signature by digest, a provenance attestation, and `NAME.digest` attached to the release |
+| `images` | for `cigua`, `cigua-cli` (the image that scans a mounted folder: Python, both scanners, user 65532), `cigua-worker`, `cigua-coraza`, `cigua-cloud-guardrails`, `cigua-ml-detectors` and the extractors `cigua-doc-extractor`, `cigua-ocr-extractor` and `cigua-asr-extractor`: a multi-arch build (linux/amd64, linux/arm64) pushed to `ghcr.io/ayege/NAME:X.Y.Z` with an SBOM and provenance, a keyless cosign signature by digest, a provenance attestation, and `NAME.digest` attached to the release |
 | `chart-values` | assembles `values-digests.yaml` from the digests: every Cigua image of the chart pinned by digest (the extractors too, though they are off by default), and `image.requireDigest: true` |
 | `python-sdk` | builds the package with `uv` and publishes `cigua-sdk` to PyPI with trusted publishing (no stored token; the PyPI project needs a trusted publisher for `release.yml` and the `pypi` environment, set up once). It does not run for a pre-release tag |
 

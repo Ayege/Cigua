@@ -159,6 +159,11 @@ updates:
       interval: weekly
     labels: [detector-update]
   - package-ecosystem: docker
+    directory: /plugins/ml-detectors
+    schedule:
+      interval: weekly
+    labels: [detector-update]
+  - package-ecosystem: docker
     directory: /plugins/ocr-extractor
     schedule:
       interval: weekly

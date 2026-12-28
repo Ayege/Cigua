@@ -577,6 +577,22 @@ coraza:
     digest: ""
   paranoia: 1
 
+# Prompt injection, personal data, secrets, toxicity, topics, grounding and
+# URL checks on live traffic (plugins/ml-detectors: Presidio and open
+# classifiers, on the CPU). Without it, or a detector of your own in
+# guard.detectors, none of these is detected: Coraza reads for SQL and command
+# injection only. Off by default because of its size: the image holds the
+# model weights (no egress is needed), and each pod loads all of them.
+# A long prompt takes longer than the profile's detectorTimeoutMs on a slow
+# CPU, and the default profile lets a prompt pass when a detector times out:
+# measure it on your nodes (docs/runtime-guard.md).
+mlDetectors:
+  enabled: false
+  replicas: 1
+  image: {repository: ghcr.io/ayege/cigua-ml-detectors, tag: "", digest: ""}
+  env: []              # e.g. [{name: CIGUA_TORCH_THREADS, value: "4"}]
+  resources: {requests: {cpu: "2", memory: 4Gi}, limits: {memory: 6Gi}}
+
 defaultProfile:
   create: true
   spec:

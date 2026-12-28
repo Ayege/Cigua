@@ -6,9 +6,11 @@ short. Rows named `B<number>` are tracked in the
 [backlog](https://github.com/Ayege/Cigua/blob/main/docs/backlog.md), and
 `T<number>` in the [threat model](threat-model.md).
 
-## A Helm install has no ML detectors
+## A default Helm install has no ML detectors
 
-The chart's guard lists only the Coraza + CRS detector, so prompt injection, PII, toxicity, topics and grounding are not detected after `helm install`, while the chart's default profile still asks to redact `CG-DLP-001`, which no deployed detector emits. The console's protection view reports, at medium, the measured detections that have no ready plugin.
+The chart's guard lists only the Coraza + CRS detector by default, so prompt injection, PII, toxicity, topics and grounding are not detected after `helm install`, while the chart's default profile still asks to redact `CG-DLP-001`, which no deployed detector emits. The install notes say so, and the console's protection view reports at high severity the detections a route's profile names and no ready plugin checks.
+
+`mlDetectors.enabled=true` deploys `plugins/ml-detectors` and registers it with the guard ([runtime guard](runtime-guard.md#ml-detectors-in-the-chart)). It stays off by default because of its size. Its detector ran outside a container from the image's model layout, without network, behind the real guard: an injection was blocked, and a card number and an address were redacted. **The image itself has not been built or published, and the chart switch has not run in a cluster** (`ML=1 hack/e2e/phase8-helm.sh`).
 
 Tracking: B690
 

@@ -25,6 +25,7 @@ if command -v helm >/dev/null; then
   [ -n "$CMD" ] || fail "no extractor helm template line in the guide"
   run_expect 0 bash -c "set -o pipefail; ${CMD//\/tmp\//$WORK/}"
   for x in doc ocr asr; do contains "image: ghcr.io/ayege/cigua-$x-extractor@sha256:"; done
+  contains "image: ghcr.io/ayege/cigua-ml-detectors@sha256:7777"
   lacks "-extractor:"
 else
   echo "skip: helm not installed"
@@ -46,10 +47,11 @@ cites .goreleaser.yaml '{{.Version}}'
 step "4. the jobs the tag starts"
 cites $R 'tags: ["v*"]'
 for job in binaries images chart-values python-sdk; do cites $R "  $job:"; done
-for img in cigua-cli cigua-worker cigua-coraza cigua-cloud-guardrails cigua-doc-extractor cigua-ocr-extractor cigua-asr-extractor; do cites $R "{name: $img,"; done
+for img in cigua-cli cigua-worker cigua-coraza cigua-cloud-guardrails cigua-ml-detectors cigua-doc-extractor cigua-ocr-extractor cigua-asr-extractor; do cites $R "{name: $img,"; done
 cites $R 'image: {digest: "$(cat cigua.digest)", requireDigest: true}'
 cites $R 'worker: {image: {digest: "$(cat cigua-worker.digest)"}}'
 cites $R 'coraza: {image: {digest: "$(cat cigua-coraza.digest)"}}'
+cites $R 'mlDetectors: {image: {digest: "$(cat cigua-ml-detectors.digest)"}}'
 for x in doc ocr asr; do cites $R "  $x-extractor: {image: {digest: \"\$(cat cigua-$x-extractor.digest)\"}}"; done
 cites $R 'environment: {name: pypi'
 cites .goreleaser.yaml 'name_template: "cigua_{{ .Version }}_{{ .Os }}_{{ .Arch }}"'

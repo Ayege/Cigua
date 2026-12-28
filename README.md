@@ -361,8 +361,9 @@ kubectl apply -f deploy/gateway/envoy-gateway/gateway.yaml   # Envoy Gateway + e
 
 Read the [install guide](docs/install.md#on-kubernetes) first: plugin mTLS
 needs cert-manager and csi-driver-spiffe, and CRDs are applied before
-`helm upgrade`. A Helm install runs only the Coraza + CRS detector today;
-the ML detectors have no published image yet ([known gaps](#known-gaps)).
+`helm upgrade`. A default install runs only the Coraza + CRS detector; the
+ML detectors are one switch, `mlDetectors.enabled=true`, whose image no
+release has published yet ([known gaps](#known-gaps)).
 
 **Gate a preview environment on red-team regressions:**
 
@@ -382,7 +383,7 @@ the ML detectors have no published image yet ([known gaps](#known-gaps)).
 | Module | What you get | Status |
 |---|---|---|
 | [**AI Gateway**](docs/providers.md) | Envoy Gateway with authentication, routing and failover across OpenAI, Azure OpenAI, Anthropic, Bedrock, Gemini/Vertex, Cohere, Mistral and self-hosted models; rate limits, token budgets, cost metrics, MCP OAuth 2.1 | ✅ |
-| [**Runtime Guard**](docs/runtime-guard.md) | Prompt injection and jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topics, prompt leakage, exfiltration, malicious package installs. Network, API and local-proxy modes; traffic it cannot read is refused. A Helm install has only the Coraza + CRS detector today ([known gaps](#known-gaps)). Other detectors run as bring your own, labelled, with admitted-only as an option ([ADR-0079](docs/adr/0079-bring-your-own-detector.md)) | ✅ with the plugins; ◐ in a Helm install |
+| [**Runtime Guard**](docs/runtime-guard.md) | Prompt injection and jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topics, prompt leakage, exfiltration, malicious package installs. Network, API and local-proxy modes; traffic it cannot read is refused. A default Helm install has only the Coraza + CRS detector; `mlDetectors.enabled=true` adds the others ([known gaps](#known-gaps)). Other detectors run as bring your own, labelled, with admitted-only as an option ([ADR-0079](docs/adr/0079-bring-your-own-detector.md)) | ✅ with the plugins; ◐ in a default Helm install |
 | [**Cloud guardrails**](docs/integrations.md) (optional) | Bedrock Guardrails, Azure AI Content Safety, Google Model Armor and OpenAI Moderation as detectors. Off by default, because it sends content out of the cluster | ◐ tested against fakes |
 | [**Multimodal**](docs/multimodal.md) | Images (OCR), audio (speech to text), PDF and Office documents, hidden text included, turned into text by sandboxed extractors so every detector covers them | ◐ mostly done |
 | [**Agent Security**](docs/agent-security.md) | SPIFFE identities, tool allowlists and argument rules, information-flow control, task grants, plan conformance, single-use human approvals, credential broker, containment, kill switch, MCP and A2A inspection | ◐ mostly done |
@@ -623,7 +624,7 @@ gives each one in full, with its numbers and where it is tracked.
 
 | Gap | In short |
 |---|---|
-| **A Helm install has no ML detectors** | After `helm install`, only the Coraza + CRS detector runs, so prompt injection, personal data, toxicity, topics and grounding are not detected. |
+| **A default Helm install has no ML detectors** | After `helm install`, only the Coraza + CRS detector runs, so prompt injection, personal data, toxicity, topics and grounding are not detected; the install notes and the console say so. `mlDetectors.enabled=true` adds them (CPU, 4 to 6 GiB a pod). No release has published its image yet, and it has not run in a cluster (B690). |
 | **Prompt injection is below target on one suite** | F1 0.91 on deepset and 1.00 on gandalf, but 1.6% false alarms on jailbreak-cls, against a 1% target. The model is not published yet. |
 | **Non-English prompts** | The classifiers flag 36% of harmless non-English prompts. An opt-in translation pass cuts that to 4%, at about 0.7 s more per flagged prompt on CPU. |
 | **Windowed streaming is opt-in** | With it on, text released before a late detection has already reached the client. The default buffers instead. |

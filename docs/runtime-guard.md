@@ -309,6 +309,38 @@ so it never degrades the plugin. A plugin declares in `Describe` the
 largest content it answers within its deadline (`max_input_bytes`, B226);
 `maxInputBytes` in the plugins file overrides it.
 
+### ml-detectors in the chart
+
+A default Helm install runs the Coraza + CRS detector only. For prompt
+injection, personal data, secrets, toxicity, topics, grounding and URLs, turn
+on the plugin the chart carries (B690):
+
+```sh
+helm upgrade cigua deploy/helm/cigua -n cigua-system --reuse-values --set mlDetectors.enabled=true
+```
+
+It deploys `cigua-ml-detectors` with its own service account and
+X.509-SVID, no egress, and registers it with the guard; a second
+`ml-detectors` in `guard.detectors` fails the render. The image
+(`plugins/ml-detectors/Dockerfile`) holds the four default models, pinned by
+revision and SHA-256, and downloads nothing when it runs. It reports 0.3.0:
+Cigua's own open model, which makes it 0.4.0, is not published.
+
+- **Size.** Each pod asks for 2 CPUs and 4 GiB and is limited to 6 GiB. It
+  listens once every model is loaded.
+- **Time.** Detection runs on the CPU. On a busy 10-core laptop a short prompt
+  took 60 to 230 ms and an 8,000-character one 700 ms. The first prompt after
+  the plugin had sat idle took more than the default `detectorTimeoutMs` of
+  1000, so the default profile let it pass, flagged. Measure on your nodes,
+  raise `detectorTimeoutMs`, or set `failureModes.PROMPT: closed`.
+- **False alarms.** The injection classifiers also flag harmless text: one
+  sentence about a shipping report repeated 130 times is blocked. See
+  [known gaps](known-gaps.md) and `cigua coverage` for the measured rates.
+
+`hack/chart-ml-detectors-test.sh` tests the chart. `ML=1
+hack/e2e/phase8-helm.sh` tests it in a cluster; CI does not set it, because of
+the image's size.
+
 ## Obfuscation normalization
 
 Before policy, each detector also sees a normalized copy of the text when

@@ -73,6 +73,14 @@ With the opt-out, the guard talks to its plugins in plaintext inside the
 namespace; the NetworkPolicies still limit who can reach them, and the
 install notes print a warning.
 
+**A default install does not detect prompt injection or personal data.** It
+runs the Coraza + CRS detector only. Add `--set mlDetectors.enabled=true` for
+the ml-detectors plugin (2 CPUs and 4 to 6 GiB a pod,
+[runtime guard](runtime-guard.md#ml-detectors-in-the-chart)). No release has
+published its image yet: until one does, build
+`plugins/ml-detectors/Dockerfile` from the repository root, push it to your
+registry and set `mlDetectors.image.repository` and `mlDetectors.image.tag`.
+
 The guard's NetworkPolicy admits ext_proc only from the Envoy Gateway
 namespace (`envoy-gateway-system`). If your gateway's proxies run elsewhere
 (Envoy Gateway's Gateway namespace mode, another gateway), name them:

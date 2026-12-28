@@ -237,6 +237,18 @@ Scheduled Bench checks (ADR-0035): nightly `cigua bench check` against the runni
 | `coraza.image.digest` | `""` |  |
 | `coraza.paranoia` | `1` |  |
 
+## mlDetectors
+
+Prompt injection, personal data, secrets, toxicity, topics, grounding and URL checks on live traffic (plugins/ml-detectors: Presidio and open classifiers, on the CPU). Without it, or a detector of your own in guard.detectors, none of these is detected: Coraza reads for SQL and command injection only. Off by default because of its size: the image holds the model weights (no egress is needed), and each pod loads all of them. A long prompt takes longer than the profile's detectorTimeoutMs on a slow CPU, and the default profile lets a prompt pass when a detector times out: measure it on your nodes (docs/runtime-guard.md).
+
+| Key | Default | Description |
+|---|---|---|
+| `mlDetectors.enabled` | `false` |  |
+| `mlDetectors.replicas` | `1` |  |
+| `mlDetectors.image` | `{"digest":"","repository":"ghcr.io/ayege/cigua-ml-detectors","tag":""}` |  |
+| `mlDetectors.env` | `[]` | e.g. \[{name: CIGUA\_TORCH\_THREADS, value: "4"}\] |
+| `mlDetectors.resources` | `{"limits":{"memory":"6Gi"},"requests":{"cpu":"2","memory":"4Gi"}}` |  |
+
 ## defaultProfile
 
 | Key | Default | Description |
