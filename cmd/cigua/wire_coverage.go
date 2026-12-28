@@ -10,6 +10,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/present/table"
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
@@ -172,7 +173,7 @@ func printCoverage(env *cli.Env, rep app.CoverageReport) {
 			}
 		}
 		if r.Suite != "" {
-			suite, rec, fpr = r.Suite, fmt.Sprintf("%.3f", r.Recall), fmt.Sprintf("%.3f", r.FPR)
+			suite, rec, fpr = r.Suite, table.Rate(r.Recall, !r.NoRecall), table.Rate(r.FPR, !r.NoFPR)
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, r.Severity, r.Status, dash(who), suite, rec, fpr, r.Reason)
 	}

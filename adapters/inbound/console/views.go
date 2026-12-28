@@ -65,6 +65,10 @@ type CoverageRow struct {
 	F1      float64 `json:"f1"`
 	Recall  float64 `json:"recall"`
 	FPR     float64 `json:"fpr"`
+	// NoRecall (and F1) and NoFPR mark rates no scorecard measured: their
+	// zero is no number.
+	NoRecall bool `json:"no_recall,omitempty"`
+	NoFPR    bool `json:"no_fpr,omitempty"`
 	// Directions the id inspects (catalog); empty means every direction.
 	Directions []string `json:"directions,omitempty"`
 	// Target is the quality target of the id's category, the one Status
@@ -294,6 +298,7 @@ func buildCoverage(cat *domain.Catalog, snap Snapshot, rating *domain.Profile) C
 		if r, ok := rated[e.ID]; ok {
 			row.Status, row.Reason, row.BringYourOwn, row.Refused = consoleStatus(r), r.Reason, r.BringYourOwn, r.Refused
 			row.F1, row.Recall, row.FPR, row.Suite = r.F1, r.Recall, r.FPR, r.Suite
+			row.NoRecall, row.NoFPR = r.NoRecall, r.NoFPR
 			switch {
 			case r.Control != "":
 				row.Detector = r.Control
@@ -390,6 +395,7 @@ type ScoreRow struct {
 	Meets           bool
 	Misses          []string // each metric below target, with value and target
 	NoPositives     bool     // the suite has no attack sample for the id
+	NoNegatives     bool     // the suite has no benign sample for the id
 	Internal        bool     // a suite Cigua wrote itself (internalSuites)
 }
 
@@ -422,8 +428,8 @@ func BuildDetectorDetail(cat *domain.Catalog, controls []domain.Control, snap Sn
 	for _, sc := range snap.Scorecards {
 		if s, ok := sc.Score(e.ID); ok {
 			row := ScoreRow{Detector: versioned(sc.Detector, sc.Version), Suite: sc.Suite, Score: s,
-				NoPositives: s.TP+s.FN == 0, Internal: qualityTargets.Internal[sc.Suite]}
-			row.Meets = !row.NoPositives && t.Met(s)
+				NoPositives: s.TP+s.FN == 0, NoNegatives: s.AttackOnly(), Internal: qualityTargets.Internal[sc.Suite]}
+			row.Meets = !row.NoPositives && !row.NoNegatives && t.Met(s)
 			switch {
 			case !row.NoPositives:
 				row.Misses = misses(t, s)

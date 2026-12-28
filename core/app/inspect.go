@@ -230,8 +230,12 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 			}
 			v.Coverage[f.DetectionID] = q
 			f.Attributes["coverage_status"] = q.Status
-			f.Attributes["measured_recall"] = strconv.FormatFloat(q.Recall, 'f', 4, 64)
-			f.Attributes["measured_fpr"] = strconv.FormatFloat(q.FPR, 'f', 4, 64)
+			if !q.NoRecall {
+				f.Attributes["measured_recall"] = strconv.FormatFloat(q.Recall, 'f', 4, 64)
+			}
+			if !q.NoFPR {
+				f.Attributes["measured_fpr"] = strconv.FormatFloat(q.FPR, 'f', 4, 64)
+			}
 		}
 	}
 	if v.Action == domain.ActionRedact {

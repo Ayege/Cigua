@@ -16,6 +16,7 @@ import (
 	"github.com/ayege/cigua/adapters/inbound/guard"
 	"github.com/ayege/cigua/adapters/inbound/httpapi"
 	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/core/app"
 )
 
 // statusGuard serves the real Scan API's GET /v1/status with st, for an
@@ -201,5 +202,23 @@ func TestCoverageReadsTheGuardsReasoningBinding(t *testing.T) {
 	code, out = runCLIEnv(t, key, append(base[:len(base)-2], "--scan-api", u)...)
 	if code != 0 || !strings.Contains(out, "reasoning binding off") || !strings.Contains(out, "-reasoning-bind=false") {
 		t.Fatalf("table, not bound: exit %d\n%s", code, out)
+	}
+}
+
+// `cigua coverage` prints a dash for a rate nothing measured.
+func TestPrintCoverageUnmeasuredRates(t *testing.T) {
+	var out bytes.Buffer
+	printCoverage(&cli.Env{Out: &out}, app.CoverageReport{Rows: []app.CoverageRow{
+		{ID: "CG-SQL-001", Status: app.CovBelowTarget, Detector: "d", Suite: "attacks", Recall: 1, NoFPR: true},
+		{ID: "CG-CODE-001", Status: app.CovBelowTarget, Detector: "d", Suite: "quiet", NoRecall: true, FPR: 0.5},
+	}})
+	got := map[string]string{}
+	for _, line := range strings.Split(out.String(), "\n") {
+		if f := strings.Fields(line); len(f) > 6 && strings.HasPrefix(f[0], "CG-") {
+			got[f[0]] = strings.Join(f[4:7], " ")
+		}
+	}
+	if got["CG-SQL-001"] != "attacks 1.000 -" || got["CG-CODE-001"] != "quiet - 0.500" {
+		t.Errorf("rates = %q", got)
 	}
 }

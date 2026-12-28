@@ -56,6 +56,10 @@ func (s *DetectionScore) Derive() {
 // positive rate is a number, its recall and F1 are not.
 func (s DetectionScore) BenignOnly() bool { return s.TP+s.FN == 0 && s.FP+s.TN > 0 }
 
+// AttackOnly reports a score measured on attacks alone: its recall is a
+// number, its false positive rate of zero is not (nor is its precision).
+func (s DetectionScore) AttackOnly() bool { return s.FP+s.TN == 0 && s.TP+s.FN > 0 }
+
 // MutationScore is recall on positives after a robustness mutation.
 type MutationScore struct {
 	Mutation           string
@@ -108,7 +112,9 @@ type Sweep struct {
 func (s *Sweep) Recommend() {
 	s.Found = false
 	for _, p := range s.Points {
-		if p.FPR > s.MaxFPR {
+		// Without a benign sample the budget is not measured, and the
+		// lowest threshold would win on recall alone.
+		if p.AttackOnly() || p.FPR > s.MaxFPR {
 			continue
 		}
 		if !s.Found || p.Recall > s.Recommended.Recall ||

@@ -297,3 +297,12 @@ when no card of the detector has an attack sample, and it never makes an id
 a measured false alarm is not hidden behind a suite that has fewer. A card of
 another version than the one running says nothing. Tests:
 `TestCoverageBenignOnlySuite`, `TestBenignOnlyScorecard`.
+
+The same holds the other way round. A suite with attacks only has a
+false-positive rate of zero that nobody measured, so it never carries an id to
+`covered` on that rate: the rate is taken from a card that has benign samples
+(external before internal), and without one the id is `below-target`. Tables,
+verdict provenance, threshold sweeps and the Bench gate treat it as not
+measured. Tests: `TestCoverageAttackOnlySuite`, `TestAttackOnlyScorecard`,
+`TestSweepWithoutBenignSamples`, `TestScorecardOneKindOfSample`,
+`TestPrintCoverageUnmeasuredRates` and `bench_test.rego`.

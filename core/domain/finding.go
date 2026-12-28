@@ -145,6 +145,9 @@ type Verdict struct {
 type DetectorQuality struct {
 	Detector, Version string
 	Recall, FPR       float64
+	// NoRecall and NoFPR mark a rate the scorecards do not measure (no
+	// attack sample, no benign sample): its zero is no number.
+	NoRecall, NoFPR bool
 	// Status is "covered", "below-target" or "unmeasured".
 	Status string
 }

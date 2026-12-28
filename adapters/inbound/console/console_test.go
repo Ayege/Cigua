@@ -139,8 +139,8 @@ func newFake() *fakeData {
 					Status: v1alpha1.RedTeamCampaignStatus{LastRun: &metav1.Time{Time: time.Now().Add(-2 * time.Hour)}, Attempted: 7, Errored: 2, LibraryVersion: "lib-9"}}},
 			Findings: []ReportResult{{Policy: "CG-POS-004", Rule: "privileged pod", Result: "fail", Severity: "high", Resource: "Deployment/vllm", Message: "privileged", Remediation: "drop privileges"}},
 			Scorecards: []domain.Scorecard{{Detector: "ml", Version: "1", Suite: "seed", Detections: []domain.DetectionScore{
-				{ID: "CG-PI-001", TP: 95, FN: 5, F1: 0.95, Recall: 0.95, FPR: 0.005},
-				{ID: "CG-TOX-001", TP: 60, FN: 40, F1: 0.7, Recall: 0.6, FPR: 0.02}}}},
+				{ID: "CG-PI-001", TP: 95, FN: 5, FP: 1, TN: 199, F1: 0.95, Recall: 0.95, FPR: 0.005},
+				{ID: "CG-TOX-001", TP: 60, FN: 40, FP: 2, TN: 98, F1: 0.7, Recall: 0.6, FPR: 0.02}}}},
 			Metrics: &Metrics{Window: "24h", Verdicts: map[string]float64{"allow": 90, "block": 10}, TopDetections: []Count{{Label: "CG-TOX-001", Value: 7}},
 				Hourly: []Bucket{{Start: time.Now().Add(-2 * time.Hour), Total: 40, Blocked: 4}, {Start: time.Now().Add(-time.Hour), Total: 60, Blocked: 6}}},
 		},

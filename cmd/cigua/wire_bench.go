@@ -418,16 +418,22 @@ func runBenchList(ctx context.Context, env *cli.Env, args []string) int {
 	tw := tabwriter.NewWriter(env.Out, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "DETECTOR\tVERSION\tSUITE\tCREATED\tIDS\tMEAN F1\tMAX FPR\tP95")
 	for _, s := range all {
-		f1, fpr := 0.0, 0.0
+		// An F1 needs attacks and a false-positive rate benign samples: an
+		// id measured on one kind alone is left out of the other figure.
+		f1, fpr, scored, benign := 0.0, 0.0, 0, false
 		for _, d := range s.Detections {
-			f1 += d.F1
-			fpr = max(fpr, d.FPR)
+			if !d.BenignOnly() {
+				f1, scored = f1+d.F1, scored+1
+			}
+			if !d.AttackOnly() {
+				fpr, benign = max(fpr, d.FPR), true
+			}
 		}
-		if n := len(s.Detections); n > 0 {
-			f1 /= float64(n)
+		if scored > 0 {
+			f1 /= float64(scored)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%.3f\t%.3f\t%s\n", s.Detector, s.Version, s.Suite,
-			s.Created.Format(time.DateOnly), len(s.Detections), f1, fpr, s.P95.Round(time.Microsecond*100))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\n", s.Detector, s.Version, s.Suite,
+			s.Created.Format(time.DateOnly), len(s.Detections), table.Rate(f1, scored > 0), table.Rate(fpr, benign), s.P95.Round(time.Microsecond*100))
 	}
 	return boolCode(tw.Flush() != nil)
 }

@@ -158,6 +158,16 @@ changes nothing. With only such cards, the id is `below-target` and the reason
 says no suite has an attack sample. The console and `detector: auto` rate the
 same way.
 
+A suite of attacks only is the other half: its false-positive rate of zero is
+no measurement. The rate then comes from a scorecard that has benign samples,
+an external suite before an internal one, and the reason names it; with none,
+the id is `below-target` and the reason says false alarms are not measured.
+A rate nothing measured is a dash in the tables (`cigua bench run`, `bench
+list`, `coverage`, the system card and the console), is left out of a
+verdict's `measured_recall` and `measured_fpr`, gets no `--sweep`
+recommendation, and meets no `max_fpr` target of `cigua bench gate`, which
+also refuses a candidate with no benign sample where its baseline had them.
+
 **Long input (2026-12-07, B185).** ml-detectors now classifies every
 window of its input and splits a window until each model reads it whole
 ([plugins](../plugins/README.md)); the old sampling is opt-in
