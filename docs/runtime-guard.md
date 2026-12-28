@@ -313,7 +313,7 @@ largest content it answers within its deadline (`max_input_bytes`, B226);
 
 A default Helm install runs the Coraza + CRS detector only. For prompt
 injection, personal data, secrets, toxicity, topics, grounding and URLs, turn
-on the plugin the chart carries (B690):
+on the plugin the chart carries:
 
 ```sh
 helm upgrade cigua deploy/helm/cigua -n cigua-system --reuse-values --set mlDetectors.enabled=true
@@ -326,13 +326,25 @@ X.509-SVID, no egress, and registers it with the guard; a second
 revision and SHA-256, and downloads nothing when it runs. It reports 0.3.0:
 Cigua's own open model, which makes it 0.4.0, is not published.
 
-- **Size.** Each pod asks for 2 CPUs and 4 GiB and is limited to 6 GiB. It
-  listens once every model is loaded.
-- **Time.** Detection runs on the CPU. On a busy 10-core laptop a short prompt
-  took 60 to 230 ms and an 8,000-character one 700 ms. The first prompt after
-  the plugin had sat idle took more than the default `detectorTimeoutMs` of
-  1000, so the default profile let it pass, flagged. Measure on your nodes,
-  raise `detectorTimeoutMs`, or set `failureModes.PROMPT: closed`.
+- **Size.** The image is 7.5 GB. Each pod asks for 2 CPUs and 4 GiB and is
+  limited to 6 GiB; one held 1.7 GiB at most over 32 requests sent one after
+  another. It listens once every model is loaded, 19 seconds after its start.
+- **Time.** Detection runs on the CPU. Through Envoy on a kind cluster with 4
+  CPUs (2026-12-28, one request at a time, median of 7):
+
+  | Prompt | Whole request |
+  |---|---|
+  | A short question | 0.42 s |
+  | A short injection, blocked | 0.22 s |
+  | A card number, redacted | 0.44 s |
+  | 8,000 characters | 10.9 s |
+
+  **The default profile waits 1 second (`detectorTimeoutMs`) and then lets a
+  prompt pass, flagged**, so on such a node a long prompt is not checked, and an
+  attacker can pad an injection to get there. That run used 20 seconds. Measure
+  on your nodes, raise `detectorTimeoutMs`, give the plugin more CPU, or set
+  `failureModes.PROMPT: closed`. A 10-core laptop took 0.7 s for the long one,
+  but over 1 s for its first prompt after a pause.
 - **False alarms.** The injection classifiers also flag harmless text: one
   sentence about a shipping report repeated 130 times is blocked. See
   [known gaps](known-gaps.md) and `cigua coverage` for the measured rates.

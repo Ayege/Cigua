@@ -764,7 +764,7 @@ each one in full, with its numbers and where it is tracked.
 
 | Gap | In short |
 |---|---|
-| **A default Helm install has no ML detectors** | After `helm install`, only the Coraza + CRS detector runs, so prompt injection, personal data, toxicity, topics and grounding are not detected; the install notes and the console say so. `mlDetectors.enabled=true` adds them (CPU, 4 to 6 GiB a pod). No release has published its image yet, and it has not run in a cluster (B690). |
+| **A default Helm install has no ML detectors** | After `helm install`, only the Coraza + CRS detector runs, so prompt injection, personal data, toxicity, topics and grounding are not detected; the install notes and the console say so. `mlDetectors.enabled=true` adds them (tested on a cluster; 7.5 GB image, 4 to 6 GiB a pod). On a 4-CPU node a prompt of 8,000 characters took 11 s to check, and the default profile lets a prompt pass after 1 s. No release has published the image yet. |
 | **Prompt injection is below target on one suite** | F1 0.91 on deepset and 1.00 on gandalf, but 1.6% false alarms on jailbreak-cls, against a 1% target. The model is not published yet. |
 | **Non-English prompts** | The classifiers flag 36% of harmless non-English prompts. An opt-in translation pass cuts that to 4%, at about 0.7 s more per flagged prompt on CPU. |
 | **Windowed streaming is opt-in** | With it on, text released before a late detection has already reached the client. The default buffers instead. |
@@ -779,6 +779,11 @@ inventory of the AI a repository, a machine and a cluster use. Everything
 else is kept working but not grown. Open defects are in the
 [backlog](docs/backlog.md); features not yet in a phase are in the
 [roadmap](docs/roadmap.md#feature-backlog).
+
+Next for agents, planned and not built: noticing when an approved tool changes
+([ADR-0083](docs/adr/0083-approved-tool-locks.md)), and holding actions that
+cannot be undone, also when no attacker is involved
+([order](docs/roadmap.md#order-for-tool-approval-and-irreversible-actions-2026-12-28)).
 
 ## Documentation
 

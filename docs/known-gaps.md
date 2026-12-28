@@ -10,9 +10,11 @@ short. Rows named `B<number>` are tracked in the
 
 The chart's guard lists only the Coraza + CRS detector by default, so prompt injection, PII, toxicity, topics and grounding are not detected after `helm install`, while the chart's default profile still asks to redact `CG-DLP-001`, which no deployed detector emits. The install notes say so, and the console's protection view reports at high severity the detections a route's profile names and no ready plugin checks.
 
-`mlDetectors.enabled=true` deploys `plugins/ml-detectors` and registers it with the guard ([runtime guard](runtime-guard.md#ml-detectors-in-the-chart)). It stays off by default because of its size. Its detector ran outside a container from the image's model layout, without network, behind the real guard: an injection was blocked, and a card number and an address were redacted. **The image itself has not been built or published, and the chart switch has not run in a cluster** (`ML=1 hack/e2e/phase8-helm.sh`).
+`mlDetectors.enabled=true` deploys `plugins/ml-detectors` and registers it with the guard ([runtime guard](runtime-guard.md#ml-detectors-in-the-chart)). It stays off by default because of its size (7.5 GB). On 2026-12-28 it ran on a kind cluster (`ML=1 hack/e2e/phase8-helm.sh`): an injection was blocked and a card number redacted. No release has published the image yet.
 
-Tracking: B690
+**Long prompts outlast the default time limit on a small node.** On 4 CPUs a prompt of 8,000 characters took 11 seconds to check. The default profile waits 1 second for a detector and then lets the prompt pass, flagged, so an attacker can pad an injection past it. Raise `detectorTimeoutMs`, give the plugin more CPU, or set `failureModes.PROMPT: closed`.
+
+Tracking: [runtime guard](runtime-guard.md#ml-detectors-in-the-chart)
 
 ## Prompt injection is below target on one external suite
 
@@ -137,7 +139,7 @@ A scan reads the shell, Python and Node programs that coding-assistant hooks nam
 
 Not seen, and not listed: a second program that a hook program starts or imports, and what it does with the input; a value that goes through a file, an environment variable of a child process, a class or a function's `$1` in shell; hooks of the types `http`, `prompt` and `agent`; hooks in other files than `.claude/settings.json`, `settings.local.json`, `.gemini/settings.json`, `.cursor/hooks.json`, `.codex/hooks.json` and `hooks/hooks.json`. A path given to a program that reads it as an option or a script (`make -f "$FILE"`) is not reported. A hook that lets a call through because nothing catches the parse error (Python and Node exit with 1, and a shell script goes on with an empty value) is not reported: only a handler that is written to let it through is. A value in quotes inside the command (`"prettier '$f'"`) can still break out of them and is medium, below the default gate. The rules were written on made examples and are not measured on published hooks.
 
-Tracking: [plugins/README.md](../plugins/README.md), [threat T315](threat-model.md)
+Tracking: [plugins/README.md](../plugins/README.md), [threat T317](threat-model.md)
 
 ## Pipe-to-shell in prompts and tool results
 

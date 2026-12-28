@@ -18,6 +18,8 @@ D=plugins/ml-detectors/Dockerfile
 check "off by default" '[[ -z $(doc Deployment cigua-ml-detectors) && $(doc ConfigMap cigua-guard-plugins) != *ml-detectors* ]]'
 check "a default install warns that nothing detects injection or personal data" '[[ $(notes) == *"nothing in this install detects prompt injection"* ]]'
 check "no warning with mlDetectors.enabled" '[[ $(notes "${on[@]}") != *"nothing in this install detects"* ]]'
+check "with it on, a warning that a long prompt outlasts the default time limit" '[[ $(notes "${on[@]}") == *"waits 1000 ms for a detector and then lets the"* ]]'
+check "no such warning with a longer limit, with PROMPT closed or with it off" '[[ $(notes "${on[@]}" --set defaultProfile.spec.detectorTimeoutMs=20000)$(notes "${on[@]}" --set defaultProfile.spec.failureModes.PROMPT=closed)$(notes) != *"for a detector and then lets"* ]]'
 check "no warning with a detector of your own" '[[ $(notes --set-json "guard.detectors=[{\"name\":\"mine\",\"endpoint\":\"mine:1\"}]") != *"nothing in this install detects"* ]]'
 d=$(doc Deployment cigua-ml-detectors "${on[@]}")
 p=$(doc ConfigMap cigua-guard-plugins "${on[@]}")
