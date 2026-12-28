@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the import rule for `internal/` is enforced, 2026-12-28)
+
+- **`hack/arch-lint` and depguard reject any import beyond the standard library** in a package under `internal/` other than `wiring` ([ADR-0003](docs/adr/0003-clean-architecture.md), amended). The existing packages already keep it.
+
 ### Changed (ADR numbers are reserved by landing the file, 2026-12-28)
 
 - **A branch reserves the next ADR number by landing the file with its first reference**, and of two branches with the same number the one that merges second renumbers ([index](docs/adr/README.md), [guide](docs/guides/19-write-an-adr.md)).

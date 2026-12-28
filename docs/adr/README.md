@@ -15,7 +15,7 @@ before it merges.
 | [0000](0000-template.md) | Template | — |
 | [0001](0001-maturity-gate.md) | Dependency maturity gate | Accepted |
 | [0002](0002-standards.md) | Pinned external standards | Accepted |
-| [0003](0003-clean-architecture.md) | Clean Architecture rules | Accepted (amended 2026-12-04) |
+| [0003](0003-clean-architecture.md) | Clean Architecture rules | Accepted (amended 2026-12-04, 2026-12-11 and 2026-12-28) |
 | [0004](0004-aaif-and-foundation-projects.md) | AAIF projects and toolchain baseline | Accepted |
 | [0005](0005-kyverno-imagevalidatingpolicy.md) | Kyverno ImageValidatingPolicy; attestations need Rekor | Accepted |
 | [0006](0006-runtime-detectors.md) | Runtime detector plugins | Accepted |

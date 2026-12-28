@@ -5,6 +5,10 @@
 //	core/ports  -> stdlib, core/domain
 //	core/app    -> stdlib, core/domain, core/ports
 //
+// A package under internal/ other than wiring, the shared composition root,
+// imports the standard library and no other package of this module, so any
+// adapter, presenter or binary can use it without a cycle (ADR-0003).
+//
 // It also keeps provenance labeling in the core (ADR-0016):
 // inbound adapters and presenters report facts and never name
 // the labeling API, the label types or the flow store. And it keeps the test
@@ -67,6 +71,14 @@ var labelRule = struct {
 	},
 }
 
+// internalDir holds the code shared between binaries and adapters; wiringDir,
+// the composition root inside it, is the one package there that may import
+// others. The internal-stdlib-only rule in .golangci.yml mirrors both.
+const (
+	internalDir = "internal"
+	wiringDir   = internalDir + "/wiring"
+)
+
 // testHelpers are the packages that exist for tests: the in-memory fakes of
 // the core's ports, test credentials, and the contract tests every store
 // implementation runs. A non-test file outside them that imports one is a
@@ -92,14 +104,14 @@ func main() {
 		fmt.Println(v)
 	}
 	if len(violations) > 0 {
-		fmt.Fprintf(os.Stderr, "arch-lint: %d violation(s) of the dependency, labeling or test-helper rule (see docs/adr/0003-clean-architecture.md)\n", len(violations))
+		fmt.Fprintf(os.Stderr, "arch-lint: %d violation(s) of the dependency, internal/, labeling or test-helper rule (see docs/adr/0003-clean-architecture.md)\n", len(violations))
 		os.Exit(1)
 	}
 	fmt.Println("arch-lint: ok")
 }
 
-// check returns one message per forbidden import, labeling violation or
-// test helper imported outside tests, sorted.
+// check returns one message per forbidden import (in core/ or internal/),
+// labeling violation or test helper imported outside tests, sorted.
 func check(root string) ([]string, error) {
 	var out []string
 	fset := token.NewFileSet()
@@ -142,6 +154,11 @@ func check(root string) ([]string, error) {
 			return nil, err
 		}
 	}
+	shared, err := checkInternal(root, fset)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, shared...)
 	labels, err := checkLabels(root, fset)
 	if err != nil {
 		return nil, err
@@ -154,6 +171,48 @@ func check(root string) ([]string, error) {
 	out = append(out, helpers...)
 	sort.Strings(out)
 	return out, nil
+}
+
+// checkInternal returns one message per import, in a package under
+// internalDir outside wiringDir, of anything but the standard library and
+// the package itself (which its external tests import). Test files count.
+func checkInternal(root string, fset *token.FileSet) ([]string, error) {
+	var out []string
+	dir := filepath.Join(root, internalDir)
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		return nil, nil
+	}
+	err := filepath.WalkDir(dir, func(file string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, file)
+		rel = filepath.ToSlash(rel)
+		if e.IsDir() {
+			if name := e.Name(); name == "testdata" || name == "vendor" || rel == wiringDir {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(file, ".go") {
+			return nil
+		}
+		f, err := parser.ParseFile(fset, file, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		for _, imp := range f.Imports {
+			p, err := strconv.Unquote(imp.Path.Value)
+			if err != nil {
+				return err
+			}
+			if p != modulePath+"/"+path.Dir(rel) && !isStdlib(p) {
+				out = append(out, fmt.Sprintf("%s: imports %q: a package under %s/ other than wiring imports only the standard library", rel, p, internalDir))
+			}
+		}
+		return nil
+	})
+	return out, err
 }
 
 // checkTestHelpers returns one message per non-test file, outside the test
@@ -299,7 +358,7 @@ func forbidden(importPath string, allow []string) string {
 }
 
 // isStdlib reports whether importPath looks like a standard-library package:
-// its first element has no dot. cgo ("C") is not allowed in core.
+// its first element has no dot. cgo ("C") does not count as one.
 func isStdlib(importPath string) bool {
 	if importPath == "C" {
 		return false
