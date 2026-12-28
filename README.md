@@ -779,6 +779,11 @@ else is kept working but not grown. Open defects are in the
 [backlog](docs/backlog.md); features not yet in a phase are in the
 [roadmap](docs/roadmap.md#feature-backlog).
 
+Next for agents, planned and not built: noticing when an approved tool changes
+([ADR-0083](docs/adr/0083-approved-tool-locks.md)), and holding actions that
+cannot be undone, also when no attacker is involved
+([order](docs/roadmap.md#order-for-tool-approval-and-irreversible-actions-2026-12-28)).
+
 ## Documentation
 
 | Area | Pages |
