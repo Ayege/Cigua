@@ -375,3 +375,16 @@ it is not installed or the render has no cluster) and version.
 {{- end -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+The default profile's detectorTimeoutMs: with mlDetectors on, at least
+mlDetectors.detectorTimeoutMs, because its models run on the CPU and a prompt
+the detectors do not finish passes under the default failure mode.
+*/}}
+{{- define "cigua.detectorTimeoutMs" -}}
+{{- $ms := int (default 0 .Values.defaultProfile.spec.detectorTimeoutMs) -}}
+{{- if .Values.mlDetectors.enabled -}}
+{{- $ms = max $ms (int (default 20000 .Values.mlDetectors.detectorTimeoutMs)) -}}
+{{- end -}}
+{{- $ms -}}
+{{- end -}}

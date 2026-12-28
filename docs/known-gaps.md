@@ -12,7 +12,7 @@ The chart's guard lists only the Coraza + CRS detector by default, so prompt inj
 
 `mlDetectors.enabled=true` deploys `plugins/ml-detectors` and registers it with the guard ([runtime guard](runtime-guard.md#ml-detectors-in-the-chart)). It stays off by default because of its size (7.5 GB). On 2026-12-28 it ran on a kind cluster (`ML=1 hack/e2e/phase8-helm.sh`): an injection was blocked and a card number redacted. No release has published the image yet.
 
-**Long prompts outlast the default time limit on a small node.** On 4 CPUs a prompt of 8,000 characters took 11 seconds to check. The default profile waits 1 second for a detector and then lets the prompt pass, flagged, so an attacker can pad an injection past it. Raise `detectorTimeoutMs`, give the plugin more CPU, or set `failureModes.PROMPT: closed`.
+**A very long prompt can outlast the time limit on a small node.** On 4 CPUs a prompt of 8,000 characters took 11 seconds to check. With `mlDetectors` on, the default profile waits 20 seconds for a detector and then lets the prompt pass, flagged, so an attacker can still pad an injection past it with a longer text. Give the plugin more CPU, or set `failureModes.PROMPT: closed`. A profile of your own needs its own `detectorTimeoutMs`.
 
 Tracking: [runtime guard](runtime-guard.md#ml-detectors-in-the-chart)
 

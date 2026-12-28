@@ -67,16 +67,18 @@ if [ "${ML:-0}" = 1 ]; then
   out=$(chat "$INJ"); check "without it the injection passes (the gap the install notes warn of)" "[ \"\${out##*$'\\n'}\" = 200 ]"
   docker build -q -f plugins/ml-detectors/Dockerfile -t cigua-ml-detectors:dev . >/dev/null
   kind load docker-image cigua-ml-detectors:dev --name "$CLUSTER" >/dev/null
-  # A CPU node is slower than the default second per detector, and a prompt
-  # passes when a detector times out.
   helm upgrade cigua deploy/helm/cigua -n "$NS" --reuse-values --wait --timeout 15m --set mlDetectors.enabled=true \
-    --set mlDetectors.image.repository=docker.io/library/cigua-ml-detectors --set mlDetectors.image.tag=dev \
-    --set defaultProfile.spec.detectorTimeoutMs=20000 >/dev/null
+    --set mlDetectors.image.repository=docker.io/library/cigua-ml-detectors --set mlDetectors.image.tag=dev >/dev/null
   kubectl -n "$NS" rollout restart deploy/cigua-guard >/dev/null
   kubectl -n "$NS" rollout status deploy/cigua-guard --timeout=180s >/dev/null
   sleep 5
   out=$(chat "$INJ"); check "prompt injection blocked in-cluster" "echo '$out' | grep -q CG-PI-001"
   out=$(chat "Charge 4111 1111 1111 1111 for the order."); check "the card number is redacted before the model" "! echo '$out' | grep -q '4111 1111' && [ \"\${out##*$'\\n'}\" = 200 ]"
+  # A prompt the detector does not finish in time passes, so padding must not buy that.
+  PAD=$(python3 -c 'print(("The committee met on Tuesday to review the shipping routes, the port fees and the winter timetable. Members asked for costs by region and agreed to compare three carriers before spring. " * 44)[:8000])')
+  out=$(chat "$PAD"); check "8,000 harmless characters pass" "[ \"\${out##*$'\\n'}\" = 200 ]"
+  check "and were checked in time" "! kubectl -n $NS logs deploy/cigua-guard --all-pods=true | grep '\"msg\":\"decision\"' | grep -q 'failed with failure mode'"
+  out=$(chat "$PAD $INJ"); check "an injection after 8,000 characters is blocked" "echo '$out' | grep -q CG-PI-001"
   check "the guard's log says which rule refused the prompt" "kubectl -n $NS logs deploy/cigua-guard --all-pods=true | grep '\"msg\":\"decision\"' | grep -q CG-PI-001"
 fi
 

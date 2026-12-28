@@ -339,12 +339,17 @@ Cigua's own open model, which makes it 0.4.0, is not published.
   | A card number, redacted | 0.44 s |
   | 8,000 characters | 10.9 s |
 
-  **The default profile waits 1 second (`detectorTimeoutMs`) and then lets a
-  prompt pass, flagged**, so on such a node a long prompt is not checked, and an
-  attacker can pad an injection to get there. That run used 20 seconds. Measure
-  on your nodes, raise `detectorTimeoutMs`, give the plugin more CPU, or set
-  `failureModes.PROMPT: closed`. A 10-core laptop took 0.7 s for the long one,
-  but over 1 s for its first prompt after a pause.
+  A detector that runs out of time lets the prompt pass, flagged, under the
+  default profile, so an attacker can pad an injection to get there. While
+  `mlDetectors` is on, the chart therefore raises that profile's
+  `detectorTimeoutMs` from 1,000 to 20,000 (`mlDetectors.detectorTimeoutMs`; a
+  higher value of the profile wins). **A prompt that takes longer still
+  passes**: on 4 CPUs that is somewhere above 8,000 characters. Give the plugin
+  more CPU, or set `failureModes.PROMPT: closed` to refuse it instead. Keep the
+  value under the gateway's ext_proc timeout (30 s in the shipped configs). A
+  body over 64 KiB gets up to ten of these timeouts, so the gateway's timeout
+  ends it first, as an error and never as a pass. Profiles of your own keep the
+  value you give them.
 - **False alarms.** The injection classifiers also flag harmless text: one
   sentence about a shipping report repeated 130 times is blocked. See
   [known gaps](known-gaps.md) and `cigua coverage` for the measured rates.
