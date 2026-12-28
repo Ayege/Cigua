@@ -237,7 +237,7 @@ Fetch the dependencies and build:
 ```
 
 It prints nothing, or one line saying Go switched to a newer toolchain:
-Cigua's `go.mod` asks for Go 1.26 or later.
+Cigua's `go.mod` asks for Go 1.27 or later.
 
 In a **second terminal**, start the plugin:
 

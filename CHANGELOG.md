@@ -32,6 +32,19 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **The guard's own refusals reach the decision log.** A quarantine, an unreadable body, a limit, MCP authorization, a missing upstream credential and a part nobody could inspect left a metric only; the store, the sink and the new line now get them (ADR-0029 amendment). Alert rules and views that count blocks count these too. The token budget's 429 is now in the verdict metric as well.
 - `guard.TokenBudget` is `guard.MinuteLimit`, used for both limits.
 
+### Fixed (the base of the scanning image is pinned by digest, 2026-12-28)
+
+- **`cigua-cli`'s base image is pinned.** The `cli` stage of the `Dockerfile` took `python:3.13-slim` by tag alone, where every other stage and plugin image names a digest; it now names the digest the `worker` stage already uses, so the v0.1 scanning image is built from a fixed base and Dependabot moves both together. Guide 18's check cites the stage by its name, so a digest update does not fail it.
+
+### Changed (the documentation and its site follow the README, 2026-12-28)
+
+- **The site's home page leads with the scanner**, as the README does: what Cigua checks, how to scan a project, the results in short with links to [scanner results](docs/scanner-results.md) and [known gaps](docs/known-gaps.md), and a note that v0.1 is the scanner and the CI gate. The guard, agents, supply chain and platform cards stay, under "Beyond the scanner (preview)".
+- **The site menu gains a Results tab** (scanner results, known gaps, Cigua Bench). Operations, compatibility, production support and test suites are grouped as Operate under Reference, and the plan for live tests and training moves to Project, beside a link to this changelog.
+- **[docs/README.md](docs/README.md) is grouped by the same areas** and lists three pages it left out: compatibility, providers and integrations.
+- **The FAQ** says what v0.1 is and what is a preview, answers "how good is the detection" with the scanner results as well as Bench, and points to known gaps instead of the README's status section.
+- **[Install](docs/install.md)** says that model files need Python 3.10 or later and lists the installs that come with v0.1.0 (installer, Docker, `go install`, Homebrew), as the README does.
+- **Stale lines fixed:** the status notes of [multimodal](docs/multimodal.md) and [credentials](docs/credentials.md) now agree with the roadmap (the extractor plugins and the Bench generator are built; the broker's in-cluster path runs in `hack/e2e/phase17-containment.sh`, by hand); guide 14 says `go.mod` asks for Go 1.27, not 1.26; the expansion plan's contents link to its decisions section works again; and `hack/eval/skills/PROTOCOL.md` links to `published-third.tsv` at its real path.
+
 ### Changed (the README is easier to read, 2026-12-28)
 
 - **The README says the same things in shorter parts.** A table of what Cigua checks comes first. Install is three numbered steps that start with the source build, the only one that works before v0.1.0 is tagged, and the notes on each installer fold away. The results table is one table per area (model files, MCP servers, Agent Skills) with how the tests were run as a list. The three commitments, the reviews and the roadmap phases are lists; the known gaps are split into scanner and runtime guard, and the two longest rows are cut to what [known gaps](docs/known-gaps.md) gives in full. The practice numbers, the standards list and the enterprise table fold away. No number, claim or link target changed, except the Go badge, which said 1.26 where `go.mod` pins 1.27.

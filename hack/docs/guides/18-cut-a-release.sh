@@ -59,7 +59,7 @@ cites .goreleaser.yaml 'plugins/pickle-scanner/scanner.py'
 cites .goreleaser.yaml 'signature: "${artifact}.sigstore.json"'
 
 step "5. the install paths: the scanning image, the Homebrew formula and the clean-machine test"
-cites Dockerfile 'FROM python:3.13-slim AS cli'
+cites Dockerfile ' AS cli'
 cites $R '{name: cigua-cli, target: cli, file: Dockerfile}'
 cites .goreleaser.yaml 'name: homebrew-tap'
 cites .goreleaser.yaml 'skip_upload: true'

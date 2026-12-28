@@ -106,6 +106,10 @@ nav:
       - guides/11-sign-and-verify-a-model.md
       - guides/12-search-findings-and-decisions.md
       - guides/13-inspect-images-documents-and-audio.md
+  - Results:
+      - Scanner results: scanner-results.md
+      - Known gaps: known-gaps.md
+      - Cigua Bench: bench.md
   - Contribute:
       - Write a detector plugin: guides/10-write-a-detector-plugin.md
       - Write a detector plugin in Go: guides/14-write-a-go-detector-plugin.md
@@ -131,14 +135,11 @@ nav:
       - Console UX specification: console-ux-spec.md
       - Compliance: compliance.md
       - Search: query.md
-      - Cigua Bench: bench.md
-      - Scanner results: scanner-results.md
-      - Known gaps: known-gaps.md
-      - Operations: operations.md
-      - Compatibility and upgrades: compatibility.md
-      - Production support profiles (draft): production-support.md
-      - Test suites: test-suites.md
-      - Live tests and model training (plan): live-testing-and-training.md
+      - Operate:
+          - Operations: operations.md
+          - Compatibility and upgrades: compatibility.md
+          - Production support profiles (draft): production-support.md
+          - Test suites: test-suites.md
       - Generated references:
           - reference/README.md
           - CLI: reference/cli.md
@@ -161,3 +162,5 @@ nav:
       - Decisions (ADRs): adr/README.md
   - Project:
       - Roadmap: roadmap.md
+      - Live tests and model training (plan): live-testing-and-training.md
+      - Changelog: https://github.com/Ayege/Cigua/blob/main/CHANGELOG.md
