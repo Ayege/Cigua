@@ -36,6 +36,10 @@ skill check (a skill rated malicious or suspicious; ADR-0077), and `CG-SC-014`
 says a skill was not judged, or judged in part. They are in the catalog like
 any id, but the rules never report them: only `--judge claude` does.
 
+`CG-SC-015` names the programs of coding-assistant hooks that the scan did not
+read (installed, outside the folder, or with a name made at run time). Like
+`CG-SC-011` it is coverage and not an attack.
+
 Id prefixes: `CG-PI` prompt injection, `CG-DLP` sensitive data, `CG-URL`, `CG-TOX`, `CG-CODE`, `CG-SQL`, `CG-GND` grounding, `CG-TOP` topics, `CG-SPL` system-prompt leakage, `CG-AG` agent security, `CG-SC` supply chain, `CG-POS` posture, `CG-EXF` data exfiltration, `CG-EXT` findings imported from another tool (`CG-EXT-001`, `app.DetectionImported`: `cigua import sarif` gives it to every result unless `--trust-ids` is passed, which keeps a catalog id the file names, OCSF 2002; B282, B617; `CG-EXT-002`, `app.DetectionImportedPosture`: a hardening finding, the importer sets the posture category as the Kubescape reader does, OCSF 2003; B530).
 
 `targets.yaml` holds the quality bar per detection category (ADR-0017,

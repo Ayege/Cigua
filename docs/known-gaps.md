@@ -129,6 +129,14 @@ A scan lists, as `CG-SC-011` (low), each file of a known model format (`catalog/
 
 Tracking: [ADR-0018 amendment](adr/0018-coverage-honesty.md), [threat T296](threat-model.md), [T133](threat-model.md)
 
+## A hook program is read by itself, and only in three languages
+
+A scan reads the shell, Python and Node programs that coding-assistant hooks name inside the scanned folder (`CG-SC-004`) and lists the ones it does not read as `CG-SC-015` (low): installed programs and packages (`prettier`, `npx some-hook`), `python3 -m`, a path in the home folder, a name made at run time, another language, a file over 5 MiB. The everyday tools of a shell (`jq`, `grep`, `git`, `curl`) are not listed. The findings come from reading the text, and nothing is run, so each is a risk to check and not a confirmed exploit.
+
+Not seen, and not listed: a second program that a hook program starts or imports, and what it does with the input; a value that goes through a file, an environment variable of a child process, a class or a function's `$1` in shell; hooks of the types `http`, `prompt` and `agent`; hooks in other files than `.claude/settings.json`, `settings.local.json`, `.gemini/settings.json`, `.cursor/hooks.json`, `.codex/hooks.json` and `hooks/hooks.json`. A path given to a program that reads it as an option or a script (`make -f "$FILE"`) is not reported. A hook that lets a call through because nothing catches the parse error (Python and Node exit with 1, and a shell script goes on with an empty value) is not reported: only a handler that is written to let it through is. A value in quotes inside the command (`"prettier '$f'"`) can still break out of them and is medium, below the default gate. The rules were written on made examples and are not measured on published hooks.
+
+Tracking: [plugins/README.md](../plugins/README.md), [threat T315](threat-model.md)
+
 ## Pipe-to-shell in prompts and tool results
 
 `cigua-code-safety` blocks `curl URL | sh` in replies and tool calls. In a tool result it only reports it (score 0.45, recorded, below the default threshold), and a prompt is not read, so both rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows a poisoned tool result is blocked either way.

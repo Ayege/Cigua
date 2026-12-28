@@ -54,8 +54,8 @@ Rewritten on 2026-12-18 around reachable technical goals. **v0.1 is a tool,
 not the platform:** the `cigua` CLI and the GitHub Action. They scan a
 repository's model files, MCP configurations and agent skills, fail CI on
 findings and upload the results to GitHub code scanning. Nothing is deployed.
-The next scanner slice will also cover coding-assistant hook declarations and
-the supported in-repository hook programs they reference (B675).
+Since 2026-12-28 they also read coding-assistant hooks and the shell, Python and
+Node programs of the repository that these name.
 
 **The rule for this list.** Every must-have is something the maintainer can
 finish alone and prove with a command, a green run or a committed file. What
@@ -116,8 +116,6 @@ are not release artifacts of v0.1 (maintainer to confirm).
 **Must have** (each with its proof)
 
 *1. The scanner is correct on what is known*
-
-- [ ] **Coding-assistant hooks are scanned through to their referenced source (B675).** Resolve statically named hook programs inside the scanned repository; inspect supported shell, Python and Node sources for unsafe flows from hook JSON into shell or interpreter execution and for fail-open malformed-input paths. Do not execute hook programs during the scan. Report external, dynamic or unresolved hook commands as uninspected coverage, and add malicious and benign fixtures. Keep a static risk finding distinct from a dynamically confirmed exploit.
 
 *2. It builds and passes everywhere it is tested*
 

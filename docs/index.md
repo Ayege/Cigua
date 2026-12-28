@@ -100,7 +100,8 @@ the numbers that fall short.
 whether a rule, a measured detector or nothing covers it. No detection shows
 green without evidence. A scan lists the files of a known model format that no
 scanner read (`CG-SC-011`, low, failing in the strict profile), so a model in a
-format Cigua does not read no longer passes without a word.
+format Cigua does not read no longer passes without a word. It also names the
+programs of coding-assistant hooks that it did not read (`CG-SC-015`, low).
 
 **Built on what you already trust.** Cigua wraps proven open-source projects
 (OWASP Coraza, Presidio, garak, Envoy, OPA) instead of reinventing them, and

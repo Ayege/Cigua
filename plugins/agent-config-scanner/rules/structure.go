@@ -2,7 +2,6 @@ package rules
 
 import (
 	"bytes"
-	"encoding/json"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -130,8 +129,8 @@ func scanEnv(path string, b []byte) []Finding {
 	return out
 }
 
-// scanClaudeSettings checks Claude Code settings: hook commands, over-broad
-// permissions and MCP servers.
+// scanClaudeSettings checks Claude Code settings: over-broad permissions and
+// MCP servers. Its hooks are read by hookSet.declare.
 func scanClaudeSettings(path string, b []byte) []Finding {
 	doc, err := app.DecodeJSONC(b)
 	if err != nil {
@@ -141,23 +140,6 @@ func scanClaudeSettings(path string, b []byte) []Finding {
 	add := func(sev, msg, needle string) {
 		out = append(out, Finding{DetectionID: "CG-SC-004", Severity: sev, Message: msg, Location: path,
 			Line: lineOf(b, max(0, bytes.Index(b, []byte(needle))))})
-	}
-	var cmds []string
-	collectCommands(doc["hooks"], 0, &cmds)
-	for _, c := range cmds {
-		needle := c
-		if j, err := json.Marshal(c); err == nil {
-			needle = string(j)
-		}
-		cb := []byte(c)
-		for _, p := range dangerousCommand {
-			if p.matches(cb) {
-				add(sevCritical, "hook command "+p.message, needle)
-			}
-		}
-		if exfiltration.Match(cb) || (readsCredential(cb) != nil && networkSend.Match(cb)) {
-			add(sevCritical, "hook command sends credentials or secrets to the network", needle)
-		}
 	}
 	if perms, ok := doc["permissions"].(map[string]any); ok {
 		for _, p := range anyStrings(perms["allow"]) {
@@ -186,29 +168,6 @@ func anyStrings(v any) []string {
 		}
 	}
 	return out
-}
-
-// collectCommands gathers every "command" string below v. There is no count
-// limit: benign hooks before a malicious one must not hide it; the
-// file size limit in ScanFile bounds the work.
-func collectCommands(v any, depth int, out *[]string) {
-	if depth > 8 {
-		return
-	}
-	switch t := v.(type) {
-	case map[string]any:
-		for k, x := range t {
-			if s, ok := x.(string); ok && k == "command" {
-				*out = append(*out, s)
-				continue
-			}
-			collectCommands(x, depth+1, out)
-		}
-	case []any:
-		for _, x := range t {
-			collectCommands(x, depth+1, out)
-		}
-	}
 }
 
 // spokenInstruction is hiddenInstruction without the character-class
