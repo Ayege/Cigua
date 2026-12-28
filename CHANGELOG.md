@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (Envoy Gateway v1.10.1, OPA v1.23.3 in the compatibility matrix, 2026-12-28)
+
+- The Envoy Gateway pin of `hack/e2e/gateway-inputs.sh` and the nightly e2e is v1.10.1 (Envoy 1.40.2, as before). It has not been run here, so the `compat` components job keeps v1.10.0 beside v1.9.5 until it has passed. Its security fixes and one change in behaviour (`DynamicResolver` backends no longer reach loopback or metadata addresses) are in the [Envoy Gateway release notes](https://gateway.envoyproxy.io/news/releases/notes/v1.10.1/); Cigua's manifests use no `DynamicResolver` backend.
+- The binaries already link OPA v1.23.3; the matrix and the docs named v1.23.0. `hack/compat-pins-test.sh` holds the matrix's N versions to the pins.
+
 ### Changed (one JSON writer for the inbound HTTP adapters, 2026-12-28)
 
 - `internal/httpjson` writes the JSON replies of the Scan API, the console's `/api/v1/` and the credential broker, which each had their own copy. The replies are byte for byte what they were: a test per adapter pins the status, the headers and the body.

@@ -36,7 +36,7 @@ WORK=$(mktemp -d)
 ENVOY_IMAGE=${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}
 # EG_PIN is the version the nightly e2e runs; the compat workflow runs its
 # other versions through hack/e2e/components.sh.
-EG_PIN=v1.10.0
+EG_PIN=v1.10.1
 EG_VERSION=${EG_VERSION:-$EG_PIN}
 CLUSTER=${CLUSTER:-cigua-gwin}
 KIND_NODE_IMAGE=${KIND_NODE_IMAGE:-}
