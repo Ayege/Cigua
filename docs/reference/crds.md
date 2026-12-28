@@ -226,9 +226,9 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.providers[].host` | `string` | yes |  | max length 512 |
 | `spec.providers[].name` | `string` | yes |  | max length 253 |
 | `spec.providers[].priority` | `integer` |  |  |  |
-| `spec.requestsPerMinute` | `integer` |  |  |  |
+| `spec.requestsPerMinute` | `integer` |  | RequestsPerMinute limits the route's requests over a sliding minute, per guard replica; past it the guard answers 429. Zero is no limit. |  |
 | `spec.targetRef` | `string` | yes | TargetRef names the Gateway API HTTPRoute (Envoy Gateway, agentgateway, Agent Router). | max length 253 |
-| `spec.tokensPerMinute` | `integer` |  |  |  |
+| `spec.tokensPerMinute` | `integer` |  | TokensPerMinute limits the tokens the route's requests and replies use over a sliding minute, per guard replica; past it the guard answers 429. Zero is no limit. |  |
 
 ## GrantUsage
 

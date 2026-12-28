@@ -275,6 +275,13 @@ guard:
   # With broker.enabled: routes whose upstream credential the guard injects
   # (the agent never holds it). Example: [{route: crm, audience: api.crm.example}]
   credentialRoutes: []
+  # One JSON line on the guard's standard output for every decision that is
+  # not allow (block, redact, flag, approval): request id, route, agent,
+  # detections, rule and reasons, never prompt text or argument values. Read
+  # it with `kubectl logs deploy/cigua-guard | grep '"msg":"decision"'`.
+  # "off" writes none. It is not searchable and ends with the pod's log: for
+  # a record that stays, set guard.sink or store.enabled.
+  decisionLog: stdout
   sink: ""           # CloudEvents sink for findings (Knative Broker URL)
   # Headers sent with every event to guard.sink, each value from a key of a
   # Secret: {Header: {secret: NAME, key: KEY}}. For the SIEM collector

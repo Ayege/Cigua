@@ -653,6 +653,23 @@ rewritten request carried it to the upstream (B466).
   budget still counts the call. Prompt-cache, thinking and tool-use prompt
   tokens count too ([providers](providers.md#prices), B67). The budget is
   per guard replica.
+- Per-route request limits from `GatewayPolicy.spec.requestsPerMinute` (429,
+  code `request_limit`), over a sliding minute. Every request the guard
+  forwards or inspects counts once, with a body or without one; a request
+  refused by the limit does not, so a client that retries is let through
+  as soon as the minute has room. A quarantined agent's requests and those that
+  fail MCP authorization are refused before the count. The limit is of the
+  route, not of one caller, and per guard replica: with three replicas a route
+  may take up to three times the number. For one limit across replicas, or
+  one for each client, use Envoy Gateway's global rate limiting as well.
+- One JSON line on standard output for every decision that is not allow
+  (`-decision-log=stdout`, the default; `off` writes none; the chart's
+  `guard.decisionLog`): `"msg":"decision"` with the request id, route,
+  agent, detections, flow rules, control and reasons, and no prompt text,
+  argument value, destination or header. It covers what the guard refuses on
+  its own too (a quarantine, an unreadable body, a limit, MCP
+  authorization), which the store and the sink also get. The line lasts as long
+  as the pod's log; for a searchable record use the store or a sink.
 - Request rate limits, authentication and provider failover: Envoy Gateway
   (`deploy/gateway/envoy-gateway/gateway.yaml`, validated against v1.10 CRDs).
 - Prometheus (every metric, with its labels: [metrics reference](reference/metrics.md)): `cigua_verdicts_total`, `cigua_detections_total`,

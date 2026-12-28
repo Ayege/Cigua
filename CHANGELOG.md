@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a route's request limit is enforced, and a refused request can be traced; B691, B692 closed, 2026-12-28)
+
+- **`GatewayPolicy.spec.requestsPerMinute` is enforced** (B691). Nothing read it, while the protection review and the compliance evidence counted it as a control. The guard now counts each request of a route once, with a body or without, over a sliding minute, and answers 429 (`request_limit`) past the limit; a refused request is not counted. Like `tokensPerMinute` it is per guard replica. **A route that already sets the field starts to refuse above it.**
+- **A default install says what it refused** (B692). `cigua-guard` writes one JSON line to standard output for every decision that is not allow: request id, route, agent, detections, rule and reasons, never prompt text, argument values, destinations or headers. `-decision-log=off` (chart: `guard.decisionLog`) turns it off.
+- **The guard's own refusals reach the decision log.** A quarantine, an unreadable body, a limit, MCP authorization, a missing upstream credential and a part nobody could inspect left a metric only; the store, the sink and the new line now get them (ADR-0029 amendment). Alert rules and views that count blocks count these too. The token budget's 429 is now in the verdict metric as well.
+- `guard.TokenBudget` is `guard.MinuteLimit`, used for both limits.
+
 ### Added (a held-out prompt-injection suite with benign look-alikes, 2026-12-23)
 
 - **`prompt-injections-v2`**, fetched by `hack/bench/fetch-datasets.sh`: the test split of yanismiraoui/prompt_injections_v2 at `adc779eb` (Apache-2.0), 807 rows, 491 attacks and 316 benign look-alikes in seven languages. The 142 test rows taken from the dataset's first version, which every cigua-pi model trains on, are left out; no remaining row overlaps the cigua-pi training build (checked by text, 13-word runs and near twins). Held out and not yet scored; the dataset card does not say how its new rows were written, so it is not used for training (`docs/bench.md`).

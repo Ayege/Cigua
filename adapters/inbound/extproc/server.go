@@ -224,6 +224,12 @@ func (s *Server) onRequestHeaders(ctx context.Context, x *exchange, h *extprocv3
 	if out, refused := s.Engine.RefuseTunnel(x.meta, headerList(hm, "upgrade"), headerList(hm, ":protocol")); refused {
 		return requestBodyResponse(out)
 	}
+	if h.GetEndOfStream() {
+		// No body message follows, so Request never counts this one.
+		if out, refused := s.Engine.RefuseRate(x.meta); refused {
+			return requestBodyResponse(out)
+		}
+	}
 	cred := s.Engine.CredentialHeaders(ctx, x.meta, h.GetEndOfStream())
 	if cred.Action == domain.ActionBlock {
 		return requestBodyResponse(cred)

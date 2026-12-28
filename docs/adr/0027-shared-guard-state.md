@@ -76,8 +76,8 @@ take a minute or more. That misses the 5-second target.
   namespace is not merged, because it lags and would keep a lifted
   quarantine alive. Those of the other policy namespaces come from the
   rendered config (amendment of 2026-12-11, B342).
-- Token budgets remain per replica. Use Envoy Gateway global rate limiting
-  for a fleet-wide token ceiling (documented in `docs/operations.md`).
+- Token budgets, and since 2026-12-28 request limits, remain per replica. Use Envoy Gateway global rate limiting
+  for a fleet-wide ceiling (documented in `docs/operations.md`).
 
 ## Alternatives considered
 

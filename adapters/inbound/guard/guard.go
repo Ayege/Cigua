@@ -44,7 +44,13 @@ type Engine struct {
 	// (opt-in: payload retention).
 	OnBlockedPrompt func(domain.Content, domain.Verdict)
 	// Budget enforces per-route tokens-per-minute limits (GatewayPolicy).
-	Budget *TokenBudget
+	Budget *MinuteLimit
+	// Requests enforces per-route requests-per-minute limits (GatewayPolicy).
+	Requests *MinuteLimit
+	// Decisions records what the guard refuses on its own, outside the use
+	// cases that record theirs: quarantine, an unreadable body, a limit, MCP
+	// authorization, a missing credential. Nil records nothing.
+	Decisions *app.DecisionLog
 	// Approvals implements human-in-the-loop for require_approval decisions.
 	Approvals *app.ApproveToolCalls
 	// Decode bounds Content-Encoding decompression (zero value: defaults).
@@ -257,6 +263,9 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	if out, ok := e.quarantined(m, domain.DirectionPrompt); ok {
 		return out
 	}
+	if out, refused := e.RefuseRate(m); refused {
+		return out
+	}
 	// One limit, as received and decoded, whatever the adapter.
 	lim := e.Decode.requests()
 	if err := lim.bound(len(body)); err != nil {
@@ -294,11 +303,9 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	out.Model, out.Stream = p.model, p.stream
 	prof := rt.Profile
 	if e.Budget != nil && !e.Budget.Allow(m.Route) {
-		out.Action, out.Status = domain.ActionBlock, http.StatusTooManyRequests
-		out.Reasons = append(out.Reasons, "token budget exceeded for route "+m.Route)
-		b, _ := json.Marshal(map[string]any{"error": map[string]any{"message": "Cigua: token budget exceeded", "type": "rate_limit_exceeded", "code": "token_budget"}})
-		out.Body = b
-		return out
+		ref := e.refuseLimit(m, f, "token budget exceeded", "token_budget")
+		ref.Decoded, ref.Model, ref.Stream = out.Decoded, out.Model, out.Stream
+		return ref
 	}
 	if m.Session == "" && m.Conversation == "" {
 		m.Conversation = e.conversation(ctx, m, prof, p, &out)
@@ -342,6 +349,24 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	return out
 }
 
+// RefuseRate counts one request of m's route and refuses it with a 429 when
+// the route is past its requests per minute. Request calls it for every
+// request it inspects; an adapter calls it for a request that never reaches
+// Request because it has no body.
+func (e *Engine) RefuseRate(m Meta) (Outcome, bool) {
+	if e.Requests == nil || e.Requests.Take(m.Route) {
+		return Outcome{}, false
+	}
+	return e.refuseLimit(m, DetectFormat(m.Path, nil), "request limit exceeded", "request_limit"), true
+}
+
+// refuseLimit is the 429 of a route past one of its limits.
+func (e *Engine) refuseLimit(m Meta, f Format, what, code string) Outcome {
+	out := e.refuse(m, f, domain.DirectionPrompt, http.StatusTooManyRequests, what+" for route "+m.Route)
+	out.Body, _ = json.Marshal(map[string]any{"error": map[string]any{"message": "Cigua: " + what, "type": "rate_limit_exceeded", "code": code}})
+	return out
+}
+
 // keepSignature blocks a redaction of a body the agent signed: the
 // signature covers the body's hash, so the upstream would refuse the
 // changed body, and the decision would claim a redaction that never
@@ -354,7 +379,7 @@ func (e *Engine) keepSignature(m Meta, rt Route, out *Outcome) {
 	if e.injects(rt) {
 		return
 	}
-	out.block(m.RequestID, "the agent signed the request body (AWS SigV4) and the guard holds no credential to sign it again; a redaction would break the signature, so the request is blocked")
+	e.blockRequest(m, out, "the agent signed the request body (AWS SigV4) and the guard holds no credential to sign it again; a redaction would break the signature, so the request is blocked")
 }
 
 // guardVerdict adds a verdict the guard decided itself on c: action, for
@@ -368,16 +393,28 @@ func (e *Engine) guardVerdict(ctx context.Context, m Meta, c domain.Content, id 
 		}
 	}
 	e.observe(m.Route, c.Protocol, c.Direction, v)
+	e.record(ctx, m, c.Protocol, c.Direction, v)
 	out.Verdicts = append(out.Verdicts, v)
 	out.Reasons = append(out.Reasons, v.Reasons...)
 	out.Action = domain.Stricter(out.Action, action)
 }
 
-// block makes out a block for reason, recorded as a verdict of its own.
-func (o *Outcome) block(requestID, reason string) {
-	o.Action = domain.ActionBlock
-	o.Reasons = append(o.Reasons, reason)
-	o.Verdicts = append(o.Verdicts, domain.Verdict{RequestID: requestID, Action: domain.ActionBlock, Reasons: []string{reason}})
+// blockRequest makes out a block of m's request for reason, recorded as a
+// verdict of its own.
+func (e *Engine) blockRequest(m Meta, out *Outcome, reason string) {
+	v := domain.Verdict{RequestID: m.RequestID, Action: domain.ActionBlock, Reasons: []string{reason}}
+	out.Action = domain.ActionBlock
+	out.Reasons = append(out.Reasons, reason)
+	out.Verdicts = append(out.Verdicts, v)
+	e.record(context.Background(), m, protocolOf(out.Format), domain.DirectionPrompt, v)
+}
+
+// record writes a verdict the guard reached itself to the decision log. The
+// use cases (InspectContent, DecideToolCall) record their own.
+func (e *Engine) record(ctx context.Context, m Meta, proto domain.Protocol, d domain.Direction, v domain.Verdict) {
+	c := contentFor(m)
+	c.Protocol, c.Direction = proto, d
+	e.Decisions.RecordVerdict(ctx, c, v)
 }
 
 // jsonRPC is what a route's configuration says about JSON-RPC.
@@ -656,6 +693,7 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		v, err := e.Inspect.Inspect(ctx, prof, c)
 		if err != nil {
 			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{"inspection error: " + err.Error()}}
+			e.record(ctx, m, proto, d, v)
 		}
 		e.observe(m.Route, proto, d, v)
 		out.Verdicts = append(out.Verdicts, v)
@@ -776,6 +814,7 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 		v, err := e.ToolCalls.Decide(ctx, prof, pol, call)
 		if err != nil {
 			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{err.Error()}}
+			e.record(ctx, m, protocolOf(p.format), domain.DirectionToolCall, v)
 		}
 		if v.Action == domain.ActionRequireApproval && v.ApprovalID != "" {
 			out.ApprovalIDs = append(out.ApprovalIDs, v.ApprovalID)
@@ -873,6 +912,7 @@ func (e *Engine) refuse(m Meta, f Format, d domain.Direction, status int, reason
 	out.Reasons = []string{reason}
 	out.Verdicts = []domain.Verdict{{RequestID: m.RequestID, Action: domain.ActionBlock, Reasons: out.Reasons}}
 	e.observe(m.Route, protocolOf(f), d, out.Verdicts[0])
+	e.record(context.Background(), m, protocolOf(f), d, out.Verdicts[0])
 	_, out.Body = blockReply(&parsed{format: f}, &out)
 	out.Status = status
 	return out

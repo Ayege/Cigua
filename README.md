@@ -623,7 +623,7 @@ gives each one in full, with its numbers and where it is tracked.
 
 | Gap | In short |
 |---|---|
-| **A Helm install has no ML detectors** | After `helm install`, only the Coraza + CRS detector runs, so prompt injection, personal data, toxicity, topics and grounding are not detected. A block leaves only metrics, with no record of why, unless a sink or the store is set. The per-minute request limit is accepted but not enforced. |
+| **A Helm install has no ML detectors** | After `helm install`, only the Coraza + CRS detector runs, so prompt injection, personal data, toxicity, topics and grounding are not detected. |
 | **Prompt injection is below target on one suite** | F1 0.91 on deepset and 1.00 on gandalf, but 1.6% false alarms on jailbreak-cls, against a 1% target. The model is not published yet. |
 | **Non-English prompts** | The classifiers flag 36% of harmless non-English prompts. An opt-in translation pass cuts that to 4%, at about 0.7 s more per flagged prompt on CPU. |
 | **Windowed streaming is opt-in** | With it on, text released before a late detection has already reached the client. The default buffers instead. |

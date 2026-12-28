@@ -1015,3 +1015,28 @@ func TestActionHeaderIsTheStricterOfBothLegs(t *testing.T) {
 		})
 	}
 }
+
+// A request without a body gets no body message, so it is counted at its
+// headers; one with a body is counted once, when the body is inspected.
+func TestRequestLimitCountsEveryRequestOnce(t *testing.T) {
+	s, _ := newServer(t)
+	s.Engine.Requests = &guard.MinuteLimit{Limits: map[string]int{"r": 2}}
+	s.TrustGatewayHeaders = true
+	h := []string{":path", chatPath, "x-cigua-route", "r"}
+	refused := func(out []*extprocv3.ProcessingResponse) bool {
+		im := out[len(out)-1].GetImmediateResponse()
+		return im != nil && im.GetStatus().GetCode() == 429
+	}
+	if refused(run(t, s, reqHeadersOnly(h...))) {
+		t.Fatal("first request (no body) refused")
+	}
+	if refused(run(t, s, reqHeaders(h...), reqBody(`{"messages":[{"role":"user","content":"hi"}]}`))) {
+		t.Fatal("second request refused: a request with a body was counted twice")
+	}
+	if !refused(run(t, s, reqHeadersOnly(h...))) {
+		t.Fatal("third request without a body passed the limit")
+	}
+	if !refused(run(t, s, reqHeaders(h...), reqBody(`{"messages":[{"role":"user","content":"hi"}]}`))) {
+		t.Fatal("fourth request passed the limit")
+	}
+}

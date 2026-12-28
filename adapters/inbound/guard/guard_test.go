@@ -3,10 +3,12 @@ package guard
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -276,7 +278,7 @@ func TestFormats(t *testing.T) {
 
 func TestTokenBudget(t *testing.T) {
 	now := time.Unix(1000, 0)
-	b := &TokenBudget{Limits: map[string]int{"r": 100}, Now: func() time.Time { return now }}
+	b := &MinuteLimit{Limits: map[string]int{"r": 100}, Now: func() time.Time { return now }}
 	if !b.Allow("r") {
 		t.Fatal("fresh budget must allow")
 	}
@@ -333,4 +335,104 @@ func TestRequireApprovalFlow(t *testing.T) {
 	if out := e.Request(context.Background(), m, []byte(call)); out.Action != domain.ActionRequireApproval {
 		t.Fatalf("approval is single use: %v", out.Action)
 	}
+}
+
+func TestRequestLimitCountsAndRecovers(t *testing.T) {
+	now := time.Unix(1000, 0)
+	b := &MinuteLimit{Limits: map[string]int{"r": 3}, Now: func() time.Time { return now }}
+	for i := range 3 {
+		if !b.Take("r") {
+			t.Fatalf("request %d of 3 refused", i+1)
+		}
+		now = now.Add(time.Second)
+	}
+	for range 5 {
+		if b.Take("r") {
+			t.Fatal("a fourth request in the minute must be refused")
+		}
+	}
+	now = time.Unix(1060, 1) // the first request left the window, refused ones never entered it
+	if !b.Take("r") || b.Take("r") {
+		t.Fatal("exactly one place must be free after the first request left the window")
+	}
+	if !b.Take("other") {
+		t.Fatal("a route without a limit is unlimited")
+	}
+}
+
+func TestRequestLimitIsExactUnderConcurrencyAndBounded(t *testing.T) {
+	now := time.Unix(1000, 0)
+	b := &MinuteLimit{Limits: map[string]int{"r": 500}, Now: func() time.Time { return now }}
+	var ok atomic.Int64
+	var wg sync.WaitGroup
+	for range 2000 {
+		wg.Go(func() {
+			if b.Take("r") {
+				ok.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if ok.Load() != 500 {
+		t.Fatalf("%d requests passed a limit of 500", ok.Load())
+	}
+	if n := len(b.usage["r"]); n != 1 {
+		t.Fatalf("%d stamps kept for uses at one moment, want 1", n)
+	}
+}
+
+func TestRequestLimitRefusesWith429AndIsRecorded(t *testing.T) {
+	e, _ := newEngine(t)
+	log := &recorded{}
+	e.Decisions = &app.DecisionLog{Publisher: log}
+	e.Requests = &MinuteLimit{Limits: map[string]int{"r": 1}}
+	m := Meta{Path: "/v1/chat/completions", Route: "r", Agent: "a", RequestID: "q2"}
+	body := []byte(`{"model":"m","messages":[{"role":"user","content":"hello"}]}`)
+	if out := e.Request(context.Background(), m, body); out.Status == http.StatusTooManyRequests {
+		t.Fatalf("first request refused: %v", out.Reasons)
+	}
+	out := e.Request(context.Background(), m, body)
+	if out.Action != domain.ActionBlock || out.Status != http.StatusTooManyRequests || !strings.Contains(string(out.Body), "request_limit") {
+		t.Fatalf("second request: %v %d %s", out.Action, out.Status, out.Body)
+	}
+	last := log.events[len(log.events)-1]
+	if last.RequestID != "q2" || last.Route != "r" || last.Agent != "a" || last.Control != domain.ControlPolicy ||
+		last.Action != domain.ActionBlock || !strings.Contains(strings.Join(last.Reasons, " "), "request limit exceeded") {
+		t.Fatalf("recorded %+v", last)
+	}
+}
+
+func TestGuardRefusalsAreRecorded(t *testing.T) {
+	for name, tc := range map[string]struct {
+		set  func(*Engine)
+		body string
+		want string
+	}{
+		"unreadable body": {func(*Engine) {}, `{"messages":[`, "uninspectable body"},
+		"token budget": {func(e *Engine) {
+			e.Budget = &MinuteLimit{Limits: map[string]int{"r": 1}}
+			e.Budget.Add("r", 2)
+		}, `{"messages":[{"role":"user","content":"hello"}]}`, "token budget exceeded"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, _ := newEngine(t)
+			log := &recorded{}
+			e.Decisions = &app.DecisionLog{Publisher: log}
+			tc.set(e)
+			out := e.Request(context.Background(), Meta{Path: "/v1/chat/completions", Route: "r", RequestID: "q"}, []byte(tc.body))
+			if out.Action != domain.ActionBlock || len(log.events) != 1 {
+				t.Fatalf("action %v, %d events", out.Action, len(log.events))
+			}
+			if ev := log.events[0]; ev.RequestID != "q" || !strings.Contains(strings.Join(ev.Reasons, " "), tc.want) {
+				t.Fatalf("recorded %+v", ev)
+			}
+		})
+	}
+}
+
+type recorded struct{ events []domain.DecisionEvent }
+
+func (r *recorded) PublishDecisions(_ context.Context, es ...domain.DecisionEvent) error {
+	r.events = append(r.events, es...)
+	return nil
 }

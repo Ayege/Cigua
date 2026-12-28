@@ -789,7 +789,7 @@ flowchart TB
 | Decoding | `encoding.go`, `eventstream.go`, `protocol.go` | Content-Encoding under `DecodeLimits`; AWS event stream, SSE and NDJSON. What cannot be read is refused ([ADR-0015](adr/0015-inspect-by-default.md)) |
 | `Stream` | `stream.go` | Windowed inspection of OpenAI chat, Responses, Anthropic, Gemini and Cohere SSE and Bedrock event streams ([ADR-0031](adr/0031-windowed-streaming-inspection.md)) |
 | `MCPAuthPolicy` | `mcpauth.go` | MCP OAuth 2.1 resource-server checks with offline JWKS, RFC 9728 metadata, client token stripped before forwarding |
-| `TokenBudget` | `budget.go` | Per-route tokens per minute, per replica; 429 when over |
+| `MinuteLimit` | `budget.go` | Per-route tokens and requests per minute, per replica; 429 when over |
 | Credential injection | `credentials.go`, `sigv4.go` | Removes the agent's own credential headers, mints through the broker, sets the header or SigV4-signs |
 | `httpapi.API` | `adapters/inbound/httpapi` | Scan API. Key roles: `agentAuth` (application keys only), `auth` (any key but query keys), `queryAuth` (query or approver keys). Locked when there are no keys and it listens beyond loopback. Audits state changes before making them |
 | `Metrics` | `metrics.go` | Verdicts, latency, detections, failed calls, tokens, cost, shadow results, store errors |

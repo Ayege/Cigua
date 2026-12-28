@@ -140,6 +140,7 @@ spec:
             {{- if .Values.guard.sessionKeysSecret }}
             - -session-keys=/var/run/cigua/session-keys
             {{- end }}
+            - -decision-log={{ .Values.guard.decisionLog }}
             - -require-agent-policy={{ .Values.guard.requireAgentPolicy }}
             - -state={{ .Values.guard.state }}
             {{- if eq .Values.guard.state "kubernetes" }}

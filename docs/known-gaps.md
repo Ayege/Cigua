@@ -6,11 +6,11 @@ short. Rows named `B<number>` are tracked in the
 [backlog](https://github.com/Ayege/Cigua/blob/main/docs/backlog.md), and
 `T<number>` in the [threat model](threat-model.md).
 
-## A Helm install has no ML detectors and keeps no decision record
+## A Helm install has no ML detectors
 
-The chart's guard lists only the Coraza + CRS detector, so prompt injection, PII, toxicity, topics and grounding are not detected after `helm install`, while the chart's default profile still asks to redact `CG-DLP-001`, which no deployed detector emits. The console's protection view reports, at medium, the measured detections that have no ready plugin. A block leaves Prometheus counters only (no request id, rule or reason) unless `guard.sink` or the store is set. `GatewayPolicy.spec.requestsPerMinute` is accepted and counted as a control but not enforced; `tokensPerMinute` is enforced.
+The chart's guard lists only the Coraza + CRS detector, so prompt injection, PII, toxicity, topics and grounding are not detected after `helm install`, while the chart's default profile still asks to redact `CG-DLP-001`, which no deployed detector emits. The console's protection view reports, at medium, the measured detections that have no ready plugin.
 
-Tracking: B690, B691, B692
+Tracking: B690
 
 ## Prompt injection is below target on one external suite
 

@@ -144,6 +144,9 @@ spec:
                 maxItems: 32
                 type: array
               requestsPerMinute:
+                description: |-
+                  RequestsPerMinute limits the route's requests over a sliding minute, per
+                  guard replica; past it the guard answers 429. Zero is no limit.
                 type: integer
               targetRef:
                 description: TargetRef names the Gateway API HTTPRoute (Envoy Gateway,
@@ -151,6 +154,10 @@ spec:
                 maxLength: 253
                 type: string
               tokensPerMinute:
+                description: |-
+                  TokensPerMinute limits the tokens the route's requests and replies use
+                  over a sliding minute, per guard replica; past it the guard answers 429.
+                  Zero is no limit.
                 type: integer
             required:
             - profile
@@ -292,6 +299,9 @@ spec:
                 maxItems: 32
                 type: array
               requestsPerMinute:
+                description: |-
+                  RequestsPerMinute limits the route's requests over a sliding minute, per
+                  guard replica; past it the guard answers 429. Zero is no limit.
                 type: integer
               targetRef:
                 description: TargetRef names the Gateway API HTTPRoute (Envoy Gateway,
@@ -299,6 +309,10 @@ spec:
                 maxLength: 253
                 type: string
               tokensPerMinute:
+                description: |-
+                  TokensPerMinute limits the tokens the route's requests and replies use
+                  over a sliding minute, per guard replica; past it the guard answers 429.
+                  Zero is no limit.
                 type: integer
             required:
             - profile

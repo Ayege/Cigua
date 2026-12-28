@@ -23,6 +23,8 @@ camount='{name: sink-ca, mountPath: /var/run/cigua/sink-ca, readOnly: true}'
 cavol='{name: sink-ca, configMap: {name: cigua-siem-ca, items: [{key: "ca.pem", path: ca.crt}]}}'
 
 echo "==> guard"
+g=$(doc Deployment cigua-guard)
+check "a default install writes its decisions to the log" '[[ $g == *"-decision-log=stdout"* ]]'
 g=$(doc Deployment cigua-guard --set guard.sink=$SIEM --set-json "guard.sinkHeaders=$AUTH")
 check "the header comes from its Secret key" '[[ $g == *"{name: K_SINK, value: \"$SIEM\"}"* && $g == *"$header"* && $g == *"$named"* ]]'
 g=$(doc Deployment cigua-guard --set guard.sink=$SIEM)

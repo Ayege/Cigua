@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -75,6 +76,7 @@ func main() {
 	rekorURL := flag.String("rekor", "", "Rekor `URL`: anchor every audit checkpoint in the transparency log")
 	reloadEvery := flag.Duration("reload-interval", 2*time.Second, "how often the config and policy directories are checked for changes")
 	storeDir := flag.String("store-dir", os.Getenv("CIGUA_STORE_DIR"), "keep findings and decisions in a local store `DIR` searchable through the Scan API (/v1/findings; single replica or local use; in a cluster the worker stores)")
+	decisionLog := flag.String("decision-log", "stdout", "write one JSON line per decision that is not allow (block, redact, flag, approval) to `WHERE`: stdout or off; it names the request, route, rule and reason and never holds prompt text or argument values")
 	retention := flag.Duration("retention", 30*24*time.Hour, "how long the local store keeps findings and decisions")
 	approvalMaxPending := flag.Int("approval-max-pending", 100, "approvals of one agent that may wait for a decision; a call beyond it is held without a new approval")
 	approvalRetention := flag.Duration("approval-retention", 24*time.Hour, "how long a denied, used or expired approval is kept (the decision log keeps the history)")
@@ -162,8 +164,18 @@ func main() {
 		}
 		tickets = chans
 	}
+	var decisionLines io.Writer
+	switch *decisionLog {
+	case "stdout":
+		decisionLines = os.Stdout
+	case "off":
+	default:
+		log.Error("-decision-log must be stdout or off", "value", *decisionLog)
+		os.Exit(2)
+	}
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{
-		StoreDir: *storeDir, Retention: *retention,
+		DecisionLines: decisionLines,
+		StoreDir:      *storeDir, Retention: *retention,
 		ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile,
 		PolicyDirs: policyDirs, PolicyTrust: wiring.PolicyTrust{Keys: policyKeys, AllowUnsigned: *allowUnsigned}, PolicyState: *policyState,
 		RequireAgentPolicy: *requireAgent, Registry: reg,

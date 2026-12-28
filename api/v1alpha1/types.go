@@ -368,9 +368,14 @@ type GatewayPolicySpec struct {
 	// +kubebuilder:validation:MaxLength=253
 	Profile string `json:"profile"`
 	// +kubebuilder:validation:MaxItems=32
-	Providers         []Provider `json:"providers,omitempty"`
-	RequestsPerMinute int        `json:"requestsPerMinute,omitempty"`
-	TokensPerMinute   int        `json:"tokensPerMinute,omitempty"`
+	Providers []Provider `json:"providers,omitempty"`
+	// RequestsPerMinute limits the route's requests over a sliding minute, per
+	// guard replica; past it the guard answers 429. Zero is no limit.
+	RequestsPerMinute int `json:"requestsPerMinute,omitempty"`
+	// TokensPerMinute limits the tokens the route's requests and replies use
+	// over a sliding minute, per guard replica; past it the guard answers 429.
+	// Zero is no limit.
+	TokensPerMinute int `json:"tokensPerMinute,omitempty"`
 	// +kubebuilder:validation:Enum=open;closed
 	FailureMode string `json:"failureMode,omitempty"`
 	// Protocols inspected on this route: LLM_CHAT, MCP, A2A. The guard

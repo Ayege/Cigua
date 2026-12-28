@@ -51,6 +51,7 @@ func (e *Engine) extractParts(ctx context.Context, m Meta, prof domain.Profile, 
 			reason := fmt.Sprintf("%s part %d (%s) not inspected: %s", kind, part.Index, mediaOr(part.MediaType), ex.Unresolved)
 			v := domain.Verdict{RequestID: m.RequestID, Action: act, Profile: prof.Name, Reasons: []string{reason}}
 			e.observe(m.Route, proto, part.Direction, v)
+			e.record(ctx, m, proto, part.Direction, v)
 			out.Verdicts = append(out.Verdicts, v)
 			out.Reasons = append(out.Reasons, reason)
 			out.Action = domain.Stricter(out.Action, act)
