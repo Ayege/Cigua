@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the threat table's rows line up, 2026-12-28)
+
+- **[Threat model](docs/threat-model.md) rows T174 to T178 have their "Verified by" cell**, with the tests their mitigations named in parentheses, and the pipes in row T133's code samples are escaped, so both no longer render with the wrong number of columns.
+
 ### Changed (alerting on a change of unknown outcome, 2026-12-28)
 
 - **`<action>.unknown` has a runbook and an alert rule.** [Operations](docs/operations.md#a-change-of-unknown-outcome-actionunknown) says what to read before acting on each one, and [integrations](docs/integrations.md#alert-on-a-change-of-unknown-outcome) gives a Sigma rule and a `jq` filter over the audit entries, which Cigua's SIEM pipelines do not carry.
