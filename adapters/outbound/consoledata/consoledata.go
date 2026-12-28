@@ -34,6 +34,7 @@ import (
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	sdk "github.com/ayege/cigua/sdk/go/scanapi"
 )
 
 // DefaultCacheTTL is how long a snapshot source is reused across pages.
@@ -61,7 +62,7 @@ type Source struct {
 
 	Scorecards    ports.ScorecardStore // optional (bench/scorecards)
 	ScorecardsDir string               // where Scorecards reads, for the sources page
-	ScanAPI       *scanapi.Client      // optional: approvals and quarantines (approver key)
+	ScanAPI       *scanapi.Client      // optional: approvals, quarantines and the guard's status (approver key)
 	Store         *scanapi.Client      // optional: findings and decisions search (query key)
 	Prometheus    string               // optional Prometheus base URL
 	HTTP          *http.Client         // for Prometheus (default 5s timeout)
@@ -193,6 +194,15 @@ func (s *Source) Snapshot(ctx context.Context, need console.Need) console.Snapsh
 		use(c)
 		snap.Scorecards = c.v.([]domain.Scorecard)
 	}
+	if s.ScanAPI != nil && need&console.NeedConfig != 0 {
+		c := s.guard(ctx)
+		use(c)
+		r := c.v.(guardResult)
+		snap.Guard = r.status
+		if r.err != nil {
+			snap.GuardError = r.err.Error()
+		}
+	}
 	if s.Coverage != nil && need&(console.NeedConfig|console.NeedScorecards) != 0 {
 		c := s.get("coverage", func() (any, []string) { return s.coverageInput(ctx) })
 		use(c)
@@ -211,6 +221,24 @@ func (s *Source) Snapshot(ctx context.Context, need console.Need) console.Snapsh
 		snap.Metrics = c.v.(*console.Metrics)
 	}
 	return snap
+}
+
+// guardResult is the guard's status, or why it could not be read.
+type guardResult struct {
+	status *sdk.DeploymentStatus
+	err    error
+}
+
+// guard reads how the guard behind ScanAPI is deployed, once per cache
+// time, for every page and for coverage.
+func (s *Source) guard(ctx context.Context) cached {
+	return s.get("guard", func() (any, []string) {
+		st, err := s.ScanAPI.Status(ctx)
+		if err != nil {
+			return guardResult{err: err}, []string{"guard status: " + err.Error()}
+		}
+		return guardResult{status: st}, nil
+	})
 }
 
 // coverageResult is what coverageInput read: the input, or why there is
@@ -383,7 +411,19 @@ func (s *Source) metrics(ctx context.Context) (*console.Metrics, error) {
 	m.TopDetections = top
 	// The hourly series is a nicety: the page works without it.
 	m.Hourly, _ = s.hourly(ctx)
+	m.GuardReplicas = s.guardReplicas(ctx)
 	return m, nil
+}
+
+// guardReplicas counts the guards Prometheus scrapes, by a gauge every
+// guard exports; 0 when it cannot tell. A Prometheus that scrapes through a
+// Service rather than each pod sees one series however many replicas run.
+func (s *Source) guardReplicas(ctx context.Context) int {
+	c, err := s.query(ctx, `count(cigua_policy_bundles_unsigned)`, "")
+	if err != nil || len(c) != 1 || !(c[0].Value >= 1 && c[0].Value <= 1e6) {
+		return 0
+	}
+	return int(c[0].Value)
 }
 
 type promResponse struct {

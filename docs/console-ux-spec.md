@@ -871,11 +871,21 @@ Edge case: only the newest 1,000 entries are read; the card title says
 | | |
 |---|---|
 | **Goal** | See what is connected and how to connect the rest |
-| **Layout** | "N of M sources connected." Grid of source cards: name, status badge (connected, not connected, unavailable), what it shows, where it reads (credentials removed) or the connect command, warnings, "used by" page links |
+| **Layout** | "N of M sources connected." Grid of source cards: name, status badge (connected, not connected, unavailable), what it shows, where it reads (credentials removed) or the connect command, warnings, "used by" page links. Below, section "**Deployment trust**" ("The settings of the running guard that decide whether identity, policy and flow state can be trusted, as the guard reports them."): a risk box "**Settings that weaken this deployment**" (the route page's pattern: severity word, what happens, "Fix `CHART VALUE`: …", then "Change them in the chart values (or the guard's flags), then run `helm upgrade`."; an alert when a risk is medium or worse), and a card with one line per setting: ext_proc mTLS, Gateway id, Gateway headers, Identity header, Signed policy bundle (one per bundle, with signer, digest and signing time), Last refused reload, Plugin mTLS, Plugin identities, Guard replicas, State store, Flow store |
 | **Lead** | "Which data sources is the console connected to, and how do you connect the rest? Every page reads one or more of them. Each is optional: a page whose source is missing says so and shows how to connect it. Keys and credentials are never shown." |
 
 Three card states: connected (✓), not connected (neutral, shows the
 command), unavailable (✕, shows the error).
+
+Deployment trust states, never green for what was not read:
+
+| State | Text |
+|---|---|
+| No `--scan-api` | "No guard is connected: start the console with --scan-api to read how it is deployed." and every line "unknown" |
+| Status not read (refused, older guard, outage) | "The guard's status could not be read: ERROR" and every line "unknown"; the Scan API source card reads unavailable |
+| Replicas not known | "Guard replicas unknown (read from Prometheus (--prometheus))"; a memory store reads "memory, replicas unknown" |
+| One replica seen, memory store | "memory, one replica seen" with no mark: "safe only if that is every replica; lost when it restarts" |
+| Backend the console does not know | "unknown backend \"NAME\"" |
 
 ### 6.27 Sign-in exchange (local mode)
 
@@ -1017,7 +1027,7 @@ when a same-site referrer exists.
 | 19 | More facets | Findings, Activity | Built (2026-12-07): indexed fields only (B249) |
 | 20 | Your own saved views | Findings, Activity, alert rules | Built (2026-12-07): `--views-file` and the Helm `views:` value (B253) |
 | 21 | Trends | Campaign, Benchmarks | Built (2026-12-07) for risk over time and Bench history; posture drift is open (B252) |
-| 22 | Deployment trust card (guard edge mTLS, signed policy, plugin mTLS, flow store) | Settings or Overview | Waits on a maintainer decision (B306, O1 in the backlog) |
+| 22 | Deployment trust card (guard edge mTLS, signed policy, plugin mTLS, flow store) | Settings or Overview | Built (2026-12-28) on Settings, from `GET /v1/status` (ADR-0074), with the replica count from Prometheus |
 
 One proposal is still open on the 401 and 404 pages: a "Go back" link when a
 same-site referrer exists. The console sends `Referrer-Policy: no-referrer`,

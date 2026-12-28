@@ -93,8 +93,8 @@ whether unsigned policy is accepted and where the files are.
 ## Consequences
 
 - `cigua coverage --scan-api URL` reads `default_profile` and
-  `reasoning_bind` from the guard (B309, B247); the console's deployment
-  trust card (B306) reads the same answer in a later change. The report
+  `reasoning_bind` from the guard (B309, B247); the console reads the same
+  answer for its deployment trust card on Settings (B306). The report
   trusts the guard it is pointed at, which https authenticates: a server
   that answers in its place can pick which profile of `--config` is rated,
   though never one `--config` does not hold, and `reasoning_bind: true`

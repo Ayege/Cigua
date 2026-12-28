@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (the console's deployment trust card, 2026-12-28)
+
+- **Settings shows how the running guard is deployed** (B306): ext_proc mTLS and the gateway id, trusted gateway headers, `guard.identityHeader`, each signed policy bundle with its signer and digest, the last refused reload, plugin mTLS and pinned identities, and the state and flow stores against the guard replicas Prometheus scrapes, from the guard's `GET /v1/status` (ADR-0074, `--scan-api`). Settings that weaken it are listed with their severity and fix (`app.ReviewDeployment`): plaintext ext_proc, an identity header, unsigned policy, plaintext or unpinned plugins, a memory store with more than one replica. A guard that cannot be read shows every setting as unknown, never as safe.
+- **The console's and `cigua approvals`' Scan API client follows no redirect**, so an approver or query key goes to the configured URL only. A Scan API reached through a redirect (for example `http://` to `https://`) is now an error: configure its final URL.
 ### Added (prompt-cache reads and writes have their own prices, 2026-12-28)
 
 - **`GatewayPolicy` providers take `costPer1kCacheRead` and `costPer1kCacheWrite`.** The guard prices the cache reads of a reply (Anthropic, Bedrock, OpenAI `cached_tokens`, Gemini `cachedContentTokenCount`) and its cache writes (Anthropic, Bedrock) at them, buffered or streamed; before, every cache token cost the input price. Unset, they still do, which for a write to a Claude cache is less than the provider bills: [providers](docs/providers.md#prices) gives the multipliers. Token counts and budgets do not change. No prices are shipped. Apply the new CRDs when you upgrade a chart install.

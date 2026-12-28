@@ -1,8 +1,9 @@
 // Package scanapi is a client for the cigua-guard Scan API: the approval and
-// quarantine endpoints (approver key) and the search endpoints of a guard or
-// the cigua-store worker (query key, ADR-0028), including its alert rules and
-// suppressions (ADR-0030). The `cigua approvals` commands and the console
-// use it.
+// quarantine endpoints (approver key), the guard's deployment status
+// (ADR-0074) and the search endpoints of a guard or the cigua-store worker
+// (query key, ADR-0028), including its alert rules and suppressions
+// (ADR-0030). The `cigua approvals` commands and the console use it. No call
+// follows a redirect: the key goes to BaseURL only.
 package scanapi
 
 import (
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
+	sdk "github.com/ayege/cigua/sdk/go/scanapi"
 )
 
 // Client calls a Scan API.
@@ -96,6 +98,32 @@ func (c *Client) Quarantines(ctx context.Context) ([]domain.Quarantine, error) {
 		qs = append(qs, domain.Quarantine{Agent: q.Agent, Reason: q.Reason, By: q.By, Since: q.Since, Until: q.Until, Source: q.Source})
 	}
 	return qs, nil
+}
+
+// Status reads how the guard is deployed (GET /v1/status, ADR-0074; a query
+// or approver key) with the SDK's client, so one decoder reads the answer. An
+// answer that does not name the version, the default profile and both stores
+// is not a guard's status: it is an error, never settings at their zero
+// values.
+func (c *Client) Status(ctx context.Context) (*sdk.DeploymentStatus, error) {
+	// The SDK client refuses redirects; BaseURL already carries the key for
+	// every other call, so its scheme is taken as given.
+	opts := []sdk.Option{sdk.WithAPIKey(c.Token), sdk.WithInsecureHTTP()}
+	if c.HTTP != nil {
+		opts = append(opts, sdk.WithHTTPClient(c.HTTP))
+	}
+	sc, err := sdk.New(c.BaseURL, opts...)
+	if err != nil {
+		return nil, err
+	}
+	st, err := sc.DeploymentStatus(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("scan api GET /v1/status: %w", err)
+	}
+	if st.Version == "" || st.DefaultProfile == "" || st.State == "" || st.FlowStore == "" {
+		return nil, errors.New("scan api GET /v1/status: the answer is not a guard's status")
+	}
+	return st, nil
 }
 
 // ErrNotFound wraps a 404: the server does not serve the route (for
@@ -246,10 +274,11 @@ func (c *Client) raw(ctx context.Context, method, path string, body []byte, head
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
-	hc := c.HTTP
-	if hc == nil {
-		hc = &http.Client{Timeout: 10 * time.Second}
+	hc := http.Client{Timeout: 10 * time.Second}
+	if c.HTTP != nil {
+		hc = *c.HTTP
 	}
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, 0, "", err

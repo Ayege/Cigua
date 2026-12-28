@@ -44,10 +44,10 @@ turns it on.
 | `--config DIR` | Local mode: SecurityProfile, AgentPolicy, RedTeamCampaign, GatewayPolicy, ScanPolicy and CiguaPlugin YAML |
 | `--cluster` | Cluster mode: CRDs (including GatewayPolicies, ScanPolicies, CiguaPlugins and SkillTrusts), PolicyReports, AgentQuarantines and AgentGrants through your kubeconfig (read-only) |
 | `--policy-namespaces NS[,NS]` | Cluster mode: the namespaces whose SecurityProfiles, AgentPolicies, GatewayPolicies and AgentQuarantines count, as the operator's `-policy-namespaces` (default `cigua-system`; ADR-0047, B217). The console reads these four kinds only there, so it shows what the guards enforce. The chart passes `operator.policyNamespaces` |
-| `--scan-api URL` | A cigua-guard Scan API, for approvals and the quarantine list. Set `CIGUA_CONSOLE_APPROVER_KEY` to an approver key (`CIGUA_APPROVER_KEYS` on the guard) |
+| `--scan-api URL` | A cigua-guard Scan API, for approvals, the quarantine list and how the guard is deployed (`GET /v1/status`, [ADR-0074](adr/0074-guard-deployment-status.md): the deployment trust card on Settings, and what coverage is rated with). Set `CIGUA_CONSOLE_APPROVER_KEY` to an approver key (`CIGUA_APPROVER_KEYS` on the guard) |
 | `--store-api URL` | The findings store (a guard with `-store-dir`, or `cigua-store`), for findings, the decision log, agent timelines, and alert rules and suppressions (store-mode worker with `-alerts`, ADR-0030). Set `CIGUA_CONSOLE_QUERY_KEY` to a read-only query key (`CIGUA_QUERY_KEYS` on the store) |
 | `--views-file FILE` | Your own saved views, added after `catalog/views.yaml` in its format (`views:` with `name`, `collection`, `query`, `columns`). A shipped name is refused, and each query and column is checked at start-up; an error names the file and stops the console. Give the store the same file (`cigua-worker -views-file`) so alert rules can name your views. Env `CIGUA_CONSOLE_VIEWS_FILE`; Helm `views:` (B253) |
-| `--prometheus URL` | Guard verdict and detection counts, and verdicts per hour, for the last 24 hours |
+| `--prometheus URL` | Guard verdict and detection counts, and verdicts per hour, for the last 24 hours, and how many guard replicas it scrapes (`count(cigua_policy_bundles_unsigned)`), for the deployment trust card |
 | `--scorecards DIR` | Bench scorecards for the coverage pages (default `$CIGUA_SCORECARDS`, else `bench/scorecards` in the working directory, else the image's `/usr/share/cigua/scorecards`, as `cigua coverage` finds them, B458). Used only if it is a directory |
 | `--intel DIR` | The threat-intel cache written by `cigua intel sync` (default: the same directory `cigua intel` uses). Used only if it exists or the flag is given |
 | `--inventory PATH` | Local mode: inventory this source tree and run the posture rules on it, as `cigua inventory` and `cigua posture` do (repeatable). Fills Inventory, Supply chain, Threat intel matches and asset pages without a cluster. Rescanned at most every 5 minutes |
@@ -80,7 +80,29 @@ turns it on.
 | Plugins | CiguaPlugins: ready, verified by the conformance kit, pinned by digest, and the detection ids each reports with how many meet target. Not ready or unverified first. Shadow plugins ([ADR-0035](adr/0035-detector-lifecycle.md)) are listed again with the live detector each is a candidate for, the share of inspections it sees, and its disagreements with the live decision over 7 days, linked to them in the decision log (the count needs the findings store) |
 | Compliance | Each report's controls as evidence, gap or not applicable, with the gaps named, whether it is signed, and the disclaimer. It never says "compliant" ([ADR-0021](adr/0021-oscal-compliance-evidence.md)) |
 | Audit log | Whether the hash chain verifies, how far signed checkpoints cover it, transparency-log anchors, and the newest 1,000 entries, filterable by actor, action and text |
-| Settings | Each source: connected or not, where it reads (credentials removed), its errors, the pages that use it, and the flag that connects it |
+| Settings | Each source: connected or not, where it reads (credentials removed), its errors, the pages that use it, and the flag that connects it. Below, **Deployment trust**: how the running guard says it is deployed, with the settings that weaken it ([below](#deployment-trust)) |
+
+### Deployment trust
+
+With `--scan-api`, Settings shows the running guard's settings from its
+`GET /v1/status` ([ADR-0074](adr/0074-guard-deployment-status.md)): ext_proc
+mTLS and whether a gateway id is set, whether gateway headers are trusted and
+an identity header is set (`guard.identityHeader`; the status never names
+it), each signed policy bundle with its signer, digest and signing time, the
+last refused reload, plugin mTLS and pinned identities, and the state and
+flow stores against the number of guard replicas. A box above the settings
+lists what weakens the deployment, each with its severity and the chart value
+that fixes it (the review is `app.ReviewDeployment`): plaintext ext_proc, an
+identity header, unsigned policy or a refused reload, plaintext or unpinned
+plugins, and a store in process memory with more than one replica.
+
+Nothing is shown as safe that was not read. Without `--scan-api`, or when the
+status cannot be read (no approver key, an older guard without the route, an
+outage), every setting reads **unknown**, and the reason is shown. The replica
+count comes from Prometheus, which must scrape each guard pod: a scrape
+through a Service sees one series however many replicas run, so a memory
+store with one replica seen carries no green mark, and without Prometheus the
+count is unknown.
 
 ### Words on the pages
 
@@ -326,7 +348,8 @@ sign-in.
 | Copied commands | Values put into a command (agent id, detection id, record or suppression id) are limited to printable ASCII, never start with `-`, and are single-quoted unless they are in a small safe set; otherwise the placeholder stays (T174) |
 | Downloads | Same sign-in as the pages (API tokens cannot download). Approval arguments, probe prompts and credentials are never exported; CSV cells are neutralized against formula injection; at most 10,000 rows |
 | Framing, caching | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` |
-| Keys | The approver and query keys stay on the server. The query key is read-only |
+| Keys | The approver and query keys stay on the server. The query key is read-only. The console follows no redirect with either, so a key goes to the configured URL only |
+| Deployment status | Every signed-in user sees on Settings what the guard's `GET /v1/status` says, weak settings included (T277): restrict who the gateway admits |
 | Audit | Every decision is logged with the console user. The Scan API records the console's approver key, with the user in the reason (`[console:<user>]`) |
 
 ## Limits

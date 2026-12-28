@@ -15,5 +15,18 @@
 </article>
 {{end}}
 </div>
-<p class="muted small">Policies, inventory, scorecards and Prometheus are read at most every 15 seconds. The Scan API, the findings store, compliance reports and the audit log are read on every page load. <code>docs/console.md</code> lists every flag.</p>
+{{with $v.Deployment}}
+<section aria-labelledby="deployment">
+<h2 id="deployment">Deployment trust</h2>
+<p class="small muted">The settings of the running guard that decide whether identity, policy and flow state can be trusted, as the guard reports them.</p>
+{{if .Risks}}<div class="{{if .Urgent}}warn{{else}}card{{end}}"{{if .Urgent}} role="alert"{{end}}><strong>Settings that weaken this deployment</strong>
+{{template "risks" .Risks}}<p class="foot small muted">Change them in the chart values (or the guard's flags), then run <code class="cmd">helm upgrade</code>.</p></div>{{end}}
+<div class="card">
+{{if .Why}}<p class="small">{{.Why}}</p>{{end}}
+{{range .Rows}}<div class="ag"><span class="muted">{{.Name}}</span> {{if .State}}<span class="st {{.State}}">{{.Value}}</span>{{else}}{{.Value}}{{end}}{{if .Note}} <span class="muted small">{{.Note}}</span>{{end}}</div>
+{{end}}
+</div>
+</section>
+{{end}}
+<p class="muted small">Policies, the guard's status, inventory, scorecards and Prometheus are read at most every 15 seconds. The Scan API's approvals and quarantines, the findings store, compliance reports and the audit log are read on every page load. <code>docs/console.md</code> lists every flag.</p>
 {{end}}
