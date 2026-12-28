@@ -151,6 +151,9 @@ type parsed struct {
 	rpcIDs   []any
 	usageIn  int
 	usageOut int
+	// usageCacheRead and usageCacheWrite are the tokens of usageIn read
+	// from and written to the provider's prompt cache.
+	usageCacheRead, usageCacheWrite int
 	// a2aRefs are the A2A contexts and tasks the document names;
 	// a2aListed those a ListTasks reply lists, checked but not bound.
 	a2aRefs, a2aListed []domain.A2ARef
@@ -1819,9 +1822,11 @@ func (p *parsed) hostedResults(v any) {
 }
 
 func (p *parsed) addUsage(u map[string]any) {
-	in, out := usageOf(u)
-	p.usageIn += in
-	p.usageOut += out
+	n := usageOf(u)
+	p.usageIn += n.in
+	p.usageOut += n.out
+	p.usageCacheRead += n.cacheRead
+	p.usageCacheWrite += n.cacheWrite
 }
 
 // usageFields name the token counts of a usage object, whatever the
@@ -1829,34 +1834,59 @@ func (p *parsed) addUsage(u map[string]any) {
 // and the cost: prompt-cache reads and writes, which Anthropic and
 // Bedrock report beside the input instead of in it, Gemini's thinking and
 // tool-use prompt tokens, and Ollama's counts, which sit at the root of its
-// reply. Counts that are part of another are not listed: Gemini's
-// cachedContentTokenCount (in promptTokenCount), OpenAI's cached and
-// reasoning tokens (in prompt_tokens and completion_tokens).
-var usageFields = struct{ in, out []string }{
+// reply. Counts that are part of another are not listed in in and out:
+// Gemini's cachedContentTokenCount (in promptTokenCount), OpenAI's cached and
+// reasoning tokens (in prompt_tokens and completion_tokens). The cache reads
+// among them are named apart (cachedUsage), for their price.
+var usageFields = struct{ in, out, cacheRead, cacheWrite []string }{
 	in: []string{"prompt_tokens", "input_tokens", "promptTokenCount", "inputTokens", "inputTokenCount",
-		"cache_creation_input_tokens", "cache_read_input_tokens", // Anthropic
-		"cacheReadInputTokens", "cacheWriteInputTokens", "cacheReadInputTokenCount", "cacheWriteInputTokenCount", // Bedrock
 		"toolUsePromptTokenCount", "prompt_eval_count"}, // Gemini, Ollama
 	out: []string{"completion_tokens", "output_tokens", "candidatesTokenCount", "outputTokens", "outputTokenCount",
 		"thoughtsTokenCount", "eval_count"}, // Gemini, Ollama
+	// Beside the input, so counted into it too: Anthropic, then Bedrock.
+	cacheRead:  []string{"cache_read_input_tokens", "cacheReadInputTokens", "cacheReadInputTokenCount"},
+	cacheWrite: []string{"cache_creation_input_tokens", "cacheWriteInputTokens", "cacheWriteInputTokenCount"},
 }
 
+// cachedUsage is the cache reads a usage object counts inside its input:
+// OpenAI's Chat Completions and Responses details, and Gemini.
+func cachedUsage(u map[string]any) int {
+	return tokensOf(obj(u["prompt_tokens_details"])["cached_tokens"]) +
+		tokensOf(obj(u["input_tokens_details"])["cached_tokens"]) +
+		tokensOf(u["cachedContentTokenCount"])
+}
+
+// tokenUsage is the token counts of a message: in every input token,
+// cacheRead and cacheWrite those among them of the provider's prompt cache.
+type tokenUsage struct{ in, out, cacheRead, cacheWrite int }
+
 // usageOf reads the token counts of a usage object (usageFields).
-func usageOf(u map[string]any) (in, out int) {
+func usageOf(u map[string]any) tokenUsage {
 	if u == nil {
-		return 0, 0
+		return tokenUsage{}
 	}
-	for _, k := range usageFields.in {
-		in += intOf(u[k])
+	sum := func(keys []string) (n int) {
+		for _, k := range keys {
+			n += tokensOf(u[k])
+		}
+		return n
 	}
-	for _, k := range usageFields.out {
-		out += intOf(u[k])
-	}
-	if in == 0 && out == 0 {
+	read, write := sum(usageFields.cacheRead), sum(usageFields.cacheWrite)
+	// A read reported both beside and inside the input is one read.
+	n := tokenUsage{in: sum(usageFields.in) + read + write, out: sum(usageFields.out), cacheRead: max(read, cachedUsage(u)), cacheWrite: write}
+	if n.in == 0 && n.out == 0 {
 		return usageOf(obj(u["tokens"])) // Cohere v2: usage.tokens.{input,output}_tokens
 	}
-	return in, out
+	return n
 }
+
+// maxTokens bounds one count an upstream reports, far past any message's, so
+// that a sum of them cannot overflow.
+const maxTokens = 1 << 40
+
+// tokensOf is a token count an upstream reports, between 0 and maxTokens: a
+// count below zero would lower a counter, which stops the process.
+func tokensOf(v any) int { return min(max(intOf(v), 0), maxTokens) }
 
 func intOf(v any) int {
 	switch n := v.(type) {
@@ -2199,8 +2229,9 @@ func (s *stream) finish() (*parsed, error) {
 // same tokens again (running totals, a final summary, invocation metrics),
 // so adding them up would count a token more than once.
 func (s *stream) usage(u map[string]any) {
-	in, out := usageOf(u)
-	s.p.usageIn, s.p.usageOut = max(s.p.usageIn, in), max(s.p.usageOut, out)
+	n := usageOf(u)
+	s.p.usageIn, s.p.usageOut = max(s.p.usageIn, n.in), max(s.p.usageOut, n.out)
+	s.p.usageCacheRead, s.p.usageCacheWrite = max(s.p.usageCacheRead, n.cacheRead), max(s.p.usageCacheWrite, n.cacheWrite)
 }
 
 func (s *stream) dir() domain.Direction {

@@ -358,6 +358,13 @@ type Provider struct {
 	CostPer1KInput string `json:"costPer1kInput,omitempty"`
 	// +kubebuilder:validation:MaxLength=32
 	CostPer1KOutput string `json:"costPer1kOutput,omitempty"`
+	// CostPer1KCacheRead and CostPer1KCacheWrite price the input tokens the
+	// provider reads from and writes to its prompt cache, as decimal strings
+	// in USD. Unset, they cost CostPer1KInput.
+	// +kubebuilder:validation:MaxLength=32
+	CostPer1KCacheRead string `json:"costPer1kCacheRead,omitempty"`
+	// +kubebuilder:validation:MaxLength=32
+	CostPer1KCacheWrite string `json:"costPer1kCacheWrite,omitempty"`
 }
 
 // GatewayPolicySpec binds a gateway route to a SecurityProfile and limits.

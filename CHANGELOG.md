@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (prompt-cache reads and writes have their own prices, 2026-12-28)
+
+- **`GatewayPolicy` providers take `costPer1kCacheRead` and `costPer1kCacheWrite`.** The guard prices the cache reads of a reply (Anthropic, Bedrock, OpenAI `cached_tokens`, Gemini `cachedContentTokenCount`) and its cache writes (Anthropic, Bedrock) at them, buffered or streamed; before, every cache token cost the input price. Unset, they still do, which for a write to a Claude cache is less than the provider bills: [providers](docs/providers.md#prices) gives the multipliers. Token counts and budgets do not change. No prices are shipped. Apply the new CRDs when you upgrade a chart install.
+
+### Fixed (usage an upstream reports below zero, 2026-12-28)
+
+- A negative token count in a reply, or a negative output price, made a metrics counter go down, which panics: in the ext_proc server that ends the process. Counts are now read between 0 and 2^40, and a price below zero, infinite or not a number is read as unset. The documentation spelled the price fields `costPer1KInput` and `costPer1KOutput`, which a cluster drops as unknown; they are `costPer1kInput` and `costPer1kOutput`.
+
 ### Added (detectors get the question a response answers, 2026-12-28)
 
 - **`DetectRequest.query`** (field 8 of the v1 plugin contract, additive): on a response the guard sends the text of the request's last user message, as forwarded, so after any redaction, at most its first 8 KiB, with every window of a buffered or windowed reply. User messages that hold only tool results are passed over, and a last message with no text gives no query. The Python SDK has it as `Request.query`, and a conformance fixture can set `query`. The Scan API, which scans one message, sends none. See [runtime guard](docs/runtime-guard.md).

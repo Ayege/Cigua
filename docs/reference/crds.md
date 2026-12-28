@@ -221,6 +221,8 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.profile` | `string` | yes |  | max length 253 |
 | `spec.protocols` | `[]string` |  | Protocols inspected on this route: LLM\_CHAT, MCP, A2A. The guard uses them to read JSON-RPC: on a route that lists MCP or A2A, an object that names a method without "jsonrpc" is refused, and a route that lists exactly one of the two reads every JSON-RPC message as that protocol. | max items 8 |
 | `spec.providers` | `[]object` |  |  | max items 32 |
+| `spec.providers[].costPer1kCacheRead` | `string` |  | CostPer1KCacheRead and CostPer1KCacheWrite price the input tokens the provider reads from and writes to its prompt cache, as decimal strings in USD. Unset, they cost CostPer1KInput. | max length 32 |
+| `spec.providers[].costPer1kCacheWrite` | `string` |  |  | max length 32 |
 | `spec.providers[].costPer1kInput` | `string` |  | CostPer1KInput/Output are decimal strings in USD for cost accounting. | max length 32 |
 | `spec.providers[].costPer1kOutput` | `string` |  |  | max length 32 |
 | `spec.providers[].host` | `string` | yes |  | max length 512 |
