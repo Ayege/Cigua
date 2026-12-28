@@ -23,6 +23,7 @@
 {{template "risks" .Risks}}<p class="foot small muted">Change them in the chart values (or the guard's flags), then run <code class="cmd">helm upgrade</code>.</p></div>{{end}}
 <div class="card">
 {{if .Why}}<p class="small">{{.Why}}</p>{{end}}
+{{template "guard-profile" $.Snap.DefaultProfile}}
 {{range .Rows}}<div class="ag"><span class="muted">{{.Name}}</span> {{if .State}}<span class="st {{.State}}">{{.Value}}</span>{{else}}{{.Value}}{{end}}{{if .Note}} <span class="muted small">{{.Note}}</span>{{end}}</div>
 {{end}}
 </div>

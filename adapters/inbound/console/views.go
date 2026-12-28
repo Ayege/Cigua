@@ -244,7 +244,11 @@ func consoleStatus(r app.CoverageRow) string {
 // not known to it: under spec.detectors.source: admitted it is refused, as
 // `cigua coverage` without --probe refuses it.
 func BuildCoverage(cat *domain.Catalog, snap Snapshot) Coverage {
-	return buildCoverage(cat, snap, ratedWith(findProfile(snap, "")))
+	def := snap.DefaultProfile()
+	if def.NotHeld {
+		return buildCoverage(cat, unrated(snap, def), nil)
+	}
+	return buildCoverage(cat, snap, ratedWith(def.Profile))
 }
 
 // ratedWith is p in domain form when it changes how detectors are rated:
@@ -585,8 +589,8 @@ type AgentDetail struct {
 	// profile the guard runs when a route names none: the guard picks
 	// a profile per route, not per agent.
 	Coverage ProfileRating
-	// CoverageProfile names that profile; BuiltinProfile is true when no
-	// SecurityProfile named default is loaded.
+	// CoverageProfile names that profile; BuiltinProfile is true when it is
+	// the built-in default, no SecurityProfile of that name being loaded.
 	CoverageProfile string
 	BuiltinProfile  bool
 	// ToolRoutes are the routes that carry tool calls and name another
@@ -661,11 +665,11 @@ func BuildAgentDetail(cat *domain.Catalog, snap Snapshot, name string, qs []doma
 		}
 	}
 	d.Risks = reviewAgent(d.Policy)
-	def := findProfile(snap, "")
-	d.CoverageProfile, d.BuiltinProfile = "default", def == nil
-	d.Coverage = rateProfile(BuildCoverage(cat, snap), snap, def, []string{string(domain.ProtocolMCP)})
+	def := snap.DefaultProfile()
+	d.CoverageProfile, d.BuiltinProfile = def.Name, def.Profile == nil && !def.NotHeld
+	d.Coverage = rateProfile(BuildCoverage(cat, snap), snap, def.Profile, []string{string(domain.ProtocolMCP)})
 	for _, gp := range snap.Routes {
-		if p := gp.Spec.Profile; p != "" && p != "default" && protocolDirections(gp.Spec.Protocols)[string(domain.DirectionToolCall)] {
+		if routeProfile(snap, gp.Spec.Profile).Name != def.Name && protocolDirections(gp.Spec.Protocols)[string(domain.DirectionToolCall)] {
 			d.ToolRoutes = append(d.ToolRoutes, gp)
 		}
 	}

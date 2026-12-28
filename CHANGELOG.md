@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (the console reads the guard's default profile, 2026-12-28)
+
+- **Route, agent and catalog coverage are rated under the profile the guard runs** for a route that names none (B309), read from its `GET /v1/status` (`--scan-api`), not under the profile named `default`: a guard started with `-profile NAME` was described by the wrong profile. Without a status the console says it assumed `default`. When the guard's default profile is not in the console's configuration, what runs it is not measured and its routes report the profile as not loaded.
+
 ### Added (the console's deployment trust card, 2026-12-28)
 
 - **Settings shows how the running guard is deployed** (B306): ext_proc mTLS and the gateway id, trusted gateway headers, `guard.identityHeader`, each signed policy bundle with its signer and digest, the last refused reload, plugin mTLS and pinned identities, and the state and flow stores against the guard replicas Prometheus scrapes, from the guard's `GET /v1/status` (ADR-0074, `--scan-api`). Settings that weaken it are listed with their severity and fix (`app.ReviewDeployment`): plaintext ext_proc, an identity header, unsigned policy, plaintext or unpinned plugins, a memory store with more than one replica. A guard that cannot be read shows every setting as unknown, never as safe.

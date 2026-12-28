@@ -104,6 +104,20 @@ through a Service sees one series however many replicas run, so a memory
 store with one replica seen carries no green mark, and without Prometheus the
 count is unknown.
 
+### The guard's default profile
+
+A route that names no profile runs the guard's default profile: the one named
+`default`, or another when the guard was started with `-profile NAME` (chart
+`guard.defaultProfile`). With `--scan-api` the console reads its name from the
+guard's `GET /v1/status` and rates such routes, an agent's coverage and the
+Coverage pages under it. Without a guard it can read, it assumes the profile
+named `default` and says so on those pages. When the guard's default profile
+is not in the console's configuration (`--config`, or the policy namespaces),
+nothing that runs it is rated: its ids read **not measured** with that
+reason, and its routes carry the risk that the profile is not loaded, as
+`cigua coverage --scan-api` refuses to report in that case. A route that names
+a loaded profile is rated as that profile.
+
 ### Words on the pages
 
 The pages use plain words; the command line, the API, filters in links and

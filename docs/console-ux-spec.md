@@ -624,6 +624,17 @@ warning color, and a named profile carries the note that the guard does not
 read `spec.profile` (the route's GatewayPolicy picks the profile); unknown
 name → 404.
 
+The guard's default profile (the guard-profile note, on Routes, a route that
+names no profile, an agent's coverage card, Coverage, a detection's page, the
+deployment trust card, and the Overview's coverage panel when the profile is
+not held):
+
+| State | Text |
+|---|---|
+| Read from the status | "Default profile `NAME`, read from the guard: a route that names no profile runs it." |
+| Status not read | "Assumed default profile: `default`. The guard's status was not read (`--scan-api`), so a guard started with `-profile` may run another." |
+| Not in the configuration | "The guard's default profile `NAME`, read from the guard, is one which this configuration does not hold: what runs it is not rated. Point the console at the guard's configuration." Every id rated under it reads not measured |
+
 ### 6.11 Routes `/routes`
 
 | | |
@@ -633,9 +644,9 @@ name → 404.
 | **Lead** | "Which routes does the guard inspect, how well are their detections measured, and which settings weaken them? A route is a GatewayPolicy: it names the profile the guard runs and the protocols it carries. The most severe risk comes first." |
 
 Route risks come from `app.ReviewRoute` and profile risks from
-`app.ReviewProfile` (the built-in default profile when the route names none
-and no profile named `default` is loaded); the console has no risk rules of
-its own. A route on the built-in default profile therefore lists that
+`app.ReviewProfile` (the built-in default profile when the route names none,
+the guard's default is `default` and no profile of that name is loaded); the
+console has no risk rules of its own. A route on the built-in default profile therefore lists that
 profile's low risks (session assessment off, unreadable media flagged).
 
 States: empty (setup card "No routes yet"); filtered to nothing; no plugin

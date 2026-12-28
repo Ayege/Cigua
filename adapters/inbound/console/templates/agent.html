@@ -31,6 +31,7 @@
   </div>
   <div class="card"><h2>Coverage of their tool calls</h2>
     <p class="small muted">Detections that inspect tool calls and their results, rated under profile {{$d.CoverageProfile}}{{if $d.BuiltinProfile}} (built in){{end}}, which the guard runs when a route names none. Tool-call authorization by this policy is a rule, not a detection.</p>
+    {{template "guard-profile" .Snap.DefaultProfile}}
     <ul class="plain">
       <li><a href="/detectors?status=meets+target"><span class="good">{{index $d.Coverage.Counts "meets target"}}</span> meet target</a> · <a href="/detectors?status=deterministic"><span class="good">{{index $d.Coverage.Counts "deterministic"}}</span> rule-based</a></li>
       <li><a href="/detectors?status=below+target"><span class="warnc">{{index $d.Coverage.Counts "below target"}}</span> below target</a> · <a href="/detectors?status=not+measured"><span class="muted">{{index $d.Coverage.Counts "not measured"}}</span> not measured</a></li>

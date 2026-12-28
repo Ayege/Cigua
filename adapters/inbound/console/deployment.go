@@ -26,6 +26,7 @@ func (c DeploymentCard) Urgent() bool { return urgent(c.Risks) }
 
 // The card's rows.
 const (
+	rowProfile    = "Default profile"
 	rowExtproc    = "ext_proc mTLS"
 	rowGatewayID  = "Gateway id"
 	rowHeaders    = "Gateway headers"
@@ -45,7 +46,7 @@ const (
 	backendMemory = "memory"
 )
 
-var deploymentRows = []string{rowExtproc, rowGatewayID, rowHeaders, rowIdentity, rowPolicy, rowPluginTLS, rowPluginIDs, rowReplicas, rowState, rowFlowStore}
+var deploymentRows = []string{rowProfile, rowExtproc, rowGatewayID, rowHeaders, rowIdentity, rowPolicy, rowPluginTLS, rowPluginIDs, rowReplicas, rowState, rowFlowStore}
 
 // BuildDeployment is the deployment trust card of snap. Without a status
 // every setting is unknown: nothing is shown as safe that was not read.
@@ -75,6 +76,11 @@ func BuildDeployment(snap Snapshot) DeploymentCard {
 		} else {
 			row(name, no, "", stateFail)
 		}
+	}
+	if def := snap.DefaultProfile(); def.NotHeld {
+		row(rowProfile, def.Name, "not in this configuration", stateWarn)
+	} else {
+		row(rowProfile, def.Name, "what a route that names no profile runs", "")
 	}
 	onOff(rowExtproc, g.Extproc.Mtls, "on", "off")
 	onOff(rowGatewayID, g.Extproc.GatewayIDSet, "set", valueNotSet)
