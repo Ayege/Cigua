@@ -549,6 +549,22 @@ type A2APolicy struct {
 	// +kubebuilder:validation:items:MaxLength=2048
 	// +kubebuilder:validation:items:Pattern=`^spiffe://[a-z0-9._-]{1,255}((/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*(/\*)?|(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))+\*)$`
 	Delegates []string `json:"delegates,omitempty"`
+	// DelegateTTL is how long a delegate may use a context or task, from the
+	// moment it was first bound to its owner: hours, minutes and seconds
+	// ("8h", "1h30m"), 1m to 720h. The owner's later use does not extend it.
+	// A later use by a delegate is refused as CG-AG-005; the owner's never
+	// is. Unset: as long as the owner holds the id.
+	// +kubebuilder:validation:MaxLength=32
+	// +kubebuilder:validation:Pattern=`^([0-9]{1,6}[hms])+$`
+	// +kubebuilder:validation:XValidation:rule="duration(self) >= duration('1m') && duration(self) <= duration('720h')",message="delegateTTL must be from 1m to 720h"
+	DelegateTTL string `json:"delegateTTL,omitempty"`
+	// RequireActorClaim lets a delegate use a context or task only in a
+	// session whose signed claim names the owner in its actor chain (act,
+	// or an earlier actor in it), so a delegate the owner did not start is
+	// refused as CG-AG-005. Both agents' policies must name the claim's key
+	// in sessionKeys. With a2aBinding: session the claim names the owner's
+	// session too. Unset: being listed is enough.
+	RequireActorClaim bool `json:"requireActorClaim,omitempty"`
 }
 
 // AgentPolicy authorizes agent tool calls and A2A peers.

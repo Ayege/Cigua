@@ -5,6 +5,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (limits on A2A delegates, 2026-12-28)
+
+- **`spec.a2a.delegateTTL` on an AgentPolicy** (1m to 720h) ends a delegate's use of an A2A context or task that long after it was first bound to its owner. The owner's later use does not extend it and is never held to it. A later use by the delegate is refused as `CG-AG-005`. Unset, nothing changes.
+- **`spec.a2a.requireActorClaim`** lets a delegate use them only in a session whose signed claim names the owner in its actor chain. Off by default.
+- **The `a2a-delegated` saved view** lists the uses that passed in the last seven days. No alert rule is on by default ([ADR-0048 amendment 5](docs/adr/0048-a2a-ids-bound-to-identity.md)).
+- **Upgrade note:** apply the CRDs before `helm upgrade`. An API server with the old AgentPolicy CRD drops both fields, and a delegate then has no limit.
+
+### Fixed (a signed parent session counts in a scanned message, 2026-12-28)
+
+- `POST /v1/scan/message` dropped the actor chain of a session claim, so a tool call in the message was decided without the parent's flow state, which `/v1/toolcall` counts. It is read now. As on `/v1/toolcall`, a claim whose parent is an agent the API key may not act for is answered 403.
+
 ### Added (zstd OCI layers can be fetched, 2026-12-28)
 
 - **`cigua` reads zstd layers** of container images, KitOps ModelKits, ModelPack and ORAS directories, under the limits and path rules of gzip layers. A frame that needs a window of more than 128 MiB or a dictionary is refused, and so is a layer whose bytes are not what its media type says. Before, such a model could not be fetched.

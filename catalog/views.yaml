@@ -38,6 +38,11 @@ views:
     query: "kind:playbook_run,playbook_dry_run,playbook_limited since:7d"
     columns: [kind, action, agent, detection, actor]
     description: Response playbook runs, dry runs and runs refused by the rate limit (Phase 18.6); an alert rule on it with kind:playbook_run opens tickets from the store
+  - name: a2a-delegated
+    collection: decisions
+    query: "kind:a2a_delegated since:7d"
+    columns: [agent, a2a_delegated_by, session, server, route, direction]
+    description: A2A contexts and tasks used by a delegate their owner's AgentPolicy lists (spec.a2a.delegates, ADR-0048); no alert rule watches it until you add one
   - name: shadow-disagreements
     collection: decisions
     query: "kind:shadow_disagreement since:7d"

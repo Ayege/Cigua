@@ -358,11 +358,12 @@ func (a *API) message(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess, ok := a.session(w, r, in.Agent, app.SessionSources{Client: in.Session})
-	if !ok {
+	if !ok || (sess.ParentAgent != "" && sess.ParentAgent != in.Agent && refuseActingFor(w, r, sess.ParentAgent)) {
 		return
 	}
-	m := guard.Meta{RequestID: a.IDs.NewID(), Path: in.Path, Route: in.Route, Agent: in.Agent, Peer: in.Peer, Session: sess.ID, SessionSource: sess.Origin,
+	m := guard.Meta{RequestID: a.IDs.NewID(), Path: in.Path, Route: in.Route, Agent: in.Agent, Peer: in.Peer,
 		System: []byte(in.System), Model: in.Model}
+	m.SetSession(sess)
 	var out guard.Outcome
 	if in.Direction == "response" {
 		out = a.Engine.Reply(r.Context(), m, in.ContentType, body) // no request to take the format from

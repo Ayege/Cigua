@@ -237,3 +237,153 @@ func TestA2ADelegation(t *testing.T) {
 		t.Fatalf("no policy lookup: %v", got)
 	}
 }
+
+// TestA2ADelegateTTL (ADR-0048 amendment 5): with a delegateTTL a delegate may
+// use an id for that long after it was first bound. Nothing a delegate or the
+// owner sends moves that time, and the owner is never held to it.
+func TestA2ADelegateTTL(t *testing.T) {
+	ctx := context.Background()
+	const owner, worker, other = "spiffe://x/supervisor", "spiffe://x/worker", "spiffe://x/other"
+	pol := domain.AgentPolicy{Name: "supervisors", A2ADelegates: []string{worker}, A2ADelegateTTL: 2 * time.Hour}
+	task := []domain.A2ARef{{Kind: domain.A2ATask, ID: "t1"}}
+	st := &memBindings{}
+	clk := &stepClock{t: t0}
+	sink := &decisionSink{}
+	uc := &A2ABindings{Store: st, Clock: clk, Decisions: &DecisionLog{Publisher: sink},
+		Policy: func(agent string) (domain.AgentPolicy, bool) { return pol, agent == owner }}
+	use := func(agent string) []A2ARefused {
+		t.Helper()
+		got, err := uc.Claim(ctx, A2ACaller{Agent: agent, Session: "s"}, task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed, err := uc.Check(ctx, A2ACaller{Agent: agent, Session: "s"}, task)
+		if err != nil || len(listed) != len(got) {
+			t.Fatalf("a list is checked as a use is: %v %v, use %v", listed, err, got)
+		}
+		return got
+	}
+	if got := use(owner); len(got) != 0 {
+		t.Fatalf("the owner's first use: %v", got)
+	}
+	// The owner's use, a replay of its first message, the delegate's use and
+	// the policy loaded again: none is a new start.
+	for _, at := range []time.Duration{time.Hour, 2*time.Hour - time.Second} {
+		clk.t = t0.Add(at)
+		pol = domain.AgentPolicy{Name: "supervisors", A2ADelegates: []string{worker}, A2ADelegateTTL: 2 * time.Hour}
+		for _, agent := range []string{worker, owner, worker} {
+			if got := use(agent); len(got) != 0 {
+				t.Fatalf("%s after %s: %v", agent, at, got)
+			}
+		}
+	}
+	events := len(sink.events)
+	for _, at := range []time.Duration{2 * time.Hour, 20 * time.Hour} {
+		clk.t = t0.Add(at)
+		if got := use(worker); len(got) != 1 || got[0].Agent != owner || got[0].Delegate != DelegateLapsed {
+			t.Fatalf("the delegate after %s: %+v", at, got)
+		}
+		if got := use(owner); len(got) != 0 {
+			t.Fatalf("the owner after %s: %v", at, got)
+		}
+	}
+	if got := use(other); len(got) != 1 || got[0].Delegate != "" {
+		t.Fatalf("an identity no policy lists: %+v", got)
+	}
+	if len(sink.events) != events {
+		t.Fatalf("a refused use was recorded as delegated: %+v", sink.events[events:])
+	}
+	// Unset, a delegate has no limit, as before.
+	pol.A2ADelegateTTL = 0
+	if got := use(worker); len(got) != 0 {
+		t.Fatalf("without a delegateTTL: %v", got)
+	}
+	// A record without a creation time is past any limit.
+	pol.A2ADelegateTTL = 2 * time.Hour
+	b := st.m[task[0]]
+	b.Created = time.Time{}
+	st.m[task[0]] = b
+	if got := use(worker); len(got) != 1 {
+		t.Fatal("a binding of unknown age passed")
+	}
+	st.err = errors.New("down")
+	if _, err := uc.Claim(ctx, A2ACaller{Agent: worker, Session: "s"}, task); !errors.Is(err, ErrA2ABindingStore) {
+		t.Fatalf("store down: %v", err)
+	}
+}
+
+// TestA2ADelegateTTLOfARacingBind: a delegate that finds the binding only when
+// it binds, because the owner took the id since the check, is held to the TTL
+// of that binding too.
+func TestA2ADelegateTTLOfARacingBind(t *testing.T) {
+	task := domain.A2ARef{Kind: domain.A2ATask, ID: "t1"}
+	st := &racingBindings{memBindings{m: map[domain.A2ARef]domain.A2ABinding{
+		task: {Ref: task, Agent: "spiffe://x/a", Created: t0.Add(-2 * time.Hour), ExpiresAt: t0.Add(time.Hour)}}}}
+	uc := &A2ABindings{Store: st, Clock: &stepClock{t: t0}, Policy: func(string) (domain.AgentPolicy, bool) {
+		return domain.AgentPolicy{A2ADelegates: []string{"spiffe://x/b"}, A2ADelegateTTL: time.Hour}, true
+	}}
+	if got, err := uc.Claim(context.Background(), A2ACaller{Agent: "spiffe://x/b"}, []domain.A2ARef{task}); err != nil || len(got) != 1 {
+		t.Fatalf("%v %v", got, err)
+	}
+}
+
+// racingBindings has no binding at Get and one at Bind.
+type racingBindings struct{ memBindings }
+
+func (*racingBindings) Get(context.Context, domain.A2ARef, time.Time) (domain.A2ABinding, bool, error) {
+	return domain.A2ABinding{}, false, nil
+}
+
+// TestA2ADelegateActorClaim (ADR-0048 amendment 5): with requireActorClaim a
+// delegate's use passes only when the signed claim of its session names the
+// owner as the parent or an earlier actor. A parent the client or the
+// gateway's session gave does not count.
+func TestA2ADelegateActorClaim(t *testing.T) {
+	ctx := context.Background()
+	const owner, worker = "spiffe://x/supervisor", "spiffe://x/worker"
+	pol := domain.AgentPolicy{Name: "supervisors", A2ADelegates: []string{worker}, A2ARequireActorClaim: true}
+	task := []domain.A2ARef{{Kind: domain.A2ATask, ID: "t1"}}
+	uc := &A2ABindings{Store: &memBindings{}, Clock: &stepClock{t: t0},
+		Policy: func(agent string) (domain.AgentPolicy, bool) { return pol, agent == owner }}
+	if got, err := uc.Claim(ctx, A2ACaller{Agent: owner, Session: "s1"}, task); err != nil || len(got) != 0 {
+		t.Fatalf("the owner needs no claim: %v %v", got, err)
+	}
+	parent := func(agent, session string, src domain.SessionOrigin, before ...domain.ProvenanceKey) domain.Lineage {
+		return domain.Lineage{ParentAgent: agent, ParentSession: session, ParentSource: src, Ancestors: before}
+	}
+	const claim = domain.SessionFromClaim
+	for _, tc := range []struct {
+		name               string
+		lineage            domain.Lineage
+		identity, sessions bool // passes with a2aBinding identity, session
+	}{
+		{"no parent", domain.Lineage{}, false, false},
+		{"the owner is the parent", parent(owner, "s1", claim), true, true},
+		{"the owner in another session", parent(owner, "s2", claim), true, false},
+		{"the owner is an earlier actor", parent("spiffe://x/mid", "m", claim, domain.ProvenanceKey{Agent: owner, Session: "s1"}), true, true},
+		{"another parent", parent("spiffe://x/mid", "s1", claim), false, false},
+		{"itself", parent(worker, "s1", claim), false, false},
+		{"a name that starts with the owner's", parent(owner+"2", "s1", claim), false, false},
+		{"the client's own word", parent(owner, "s1", domain.SessionFromClient), false, false},
+		{"a gateway session's parent", parent(owner, "s1", domain.ParentIfSeen), false, false},
+		{"ancestors without a claim", parent("", "", "", domain.ProvenanceKey{Agent: owner, Session: "s1"}), false, false},
+		{"the owner's name as the root only", domain.Lineage{Root: owner}, false, false},
+	} {
+		for scope, want := range map[string]bool{domain.A2ABindIdentity: tc.identity, domain.A2ABindSession: tc.sessions} {
+			pol.A2ABinding = scope
+			got, err := uc.Claim(ctx, A2ACaller{Agent: worker, Session: "w", Lineage: tc.lineage}, task)
+			if err != nil || (len(got) == 0) != want {
+				t.Errorf("%s (a2aBinding %s): refused %v %v, want passes=%v", tc.name, scope, got, err, want)
+			}
+			if !want && len(got) == 1 && got[0].Delegate != DelegateNoActor {
+				t.Errorf("%s: reason %q", tc.name, got[0].Delegate)
+			}
+		}
+	}
+	// Both limits hold together.
+	pol.A2ABinding, pol.A2ADelegateTTL = "", time.Hour
+	uc.Clock = &stepClock{t: t0.Add(time.Hour)}
+	if got, _ := uc.Claim(ctx, A2ACaller{Agent: worker, Session: "w", Lineage: parent(owner, "s1", claim)}, task); len(got) != 1 || got[0].Delegate != DelegateLapsed {
+		t.Fatalf("a claim past the TTL: %+v", got)
+	}
+}

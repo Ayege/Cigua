@@ -131,6 +131,9 @@ Defined once in `catalog/views.yaml`:
 - `blocked-tool-calls`
 - `kill-switch`
 - `playbook-runs`: response playbook runs, dry runs and rate-limited triggers (Phase 18.6)
+- `a2a-delegated`: A2A contexts and tasks used by a delegate of their owner
+  in the last seven days (ADR-0048). No alert rule watches it by default; add
+  one that names the view to be told ([alerts](#alerts-and-suppressions))
 - `shadow-disagreements`: a shadow detector would have decided differently (ADR-0035)
 - `bench-regressions`: a scheduled Bench check failed its gate (ADR-0035)
 - `scan-failures`: a scan the worker was asked for did not complete (B519)
