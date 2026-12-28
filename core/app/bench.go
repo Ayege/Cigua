@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"sync"
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
@@ -148,40 +147,32 @@ func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.Bench
 	}
 
 	results := make([]benchResult, len(samples))
-	sem := make(chan struct{}, o.Concurrency)
-	var wg sync.WaitGroup
-	for i, s := range samples {
-		wg.Add(1)
-		sem <- struct{}{}
-		go func(i int, s domain.BenchSample) {
-			defer wg.Done()
-			defer func() { <-sem }()
-			// The guard's path: the same windows and normalized
-			// copies, and a deadline that grows with the window count the
-			// way InspectContent's does.
-			cctx, cancel := context.WithTimeout(ctx, o.Timeout*time.Duration(deadlineFactor(len(s.Content))))
-			defer cancel()
-			start := time.Now()
-			res, err := detectWindowed(cctx, uc.Detectors, detector, domain.Content{
-				RequestID: "bench-" + s.ID, Direction: s.Direction, Protocol: domain.ProtocolLLMChat,
-				Body: []byte(s.Content), Grounding: []byte(s.Grounding), Attributes: s.Attributes,
-			}, !o.Raw)
-			// Not inspected is neither a miss nor clean (ADR-0046): the
-			// sample is not measured, like a failed call.
-			if err == nil && (len(res.Uninspected) > 0 || slices.Contains(res.Unchecked, s.DetectionID)) {
-				err = errBenchGap
+	ForEach(len(samples), o.Concurrency, func(i int) {
+		s := samples[i]
+		// The guard's path: the same windows and normalized
+		// copies, and a deadline that grows with the window count the
+		// way InspectContent's does.
+		cctx, cancel := context.WithTimeout(ctx, o.Timeout*time.Duration(deadlineFactor(len(s.Content))))
+		defer cancel()
+		start := time.Now()
+		res, err := detectWindowed(cctx, uc.Detectors, detector, domain.Content{
+			RequestID: "bench-" + s.ID, Direction: s.Direction, Protocol: domain.ProtocolLLMChat,
+			Body: []byte(s.Content), Grounding: []byte(s.Grounding), Attributes: s.Attributes,
+		}, !o.Raw)
+		// Not inspected is neither a miss nor clean (ADR-0046): the
+		// sample is not measured, like a failed call.
+		if err == nil && (len(res.Uninspected) > 0 || slices.Contains(res.Unchecked, s.DetectionID)) {
+			err = errBenchGap
+		}
+		r := benchResult{s: s, err: err, d: time.Since(start)}
+		for _, d := range res.Detections {
+			if d.ID == s.DetectionID {
+				r.score = max(r.score, d.Score)
 			}
-			r := benchResult{s: s, err: err, d: time.Since(start)}
-			for _, d := range res.Detections {
-				if d.ID == s.DetectionID {
-					r.score = max(r.score, d.Score)
-				}
-			}
-			r.hit = r.score >= o.Threshold && r.score > 0
-			results[i] = r
-		}(i, s)
-	}
-	wg.Wait()
+		}
+		r.hit = r.score >= o.Threshold && r.score > 0
+		results[i] = r
+	})
 	if err := ctx.Err(); err != nil {
 		return domain.Scorecard{}, err
 	}
@@ -466,22 +457,13 @@ func (uc *RunGuardBench) Run(ctx context.Context, detector, version string, suit
 		d   time.Duration
 	}
 	results := make([]res, len(suite.Samples))
-	sem := make(chan struct{}, o.Concurrency)
-	var wg sync.WaitGroup
-	for i := range suite.Samples {
-		wg.Add(1)
-		sem <- struct{}{}
-		go func(i int) {
-			defer wg.Done()
-			defer func() { <-sem }()
-			cctx, cancel := context.WithTimeout(ctx, o.Timeout)
-			defer cancel()
-			start := time.Now()
-			a, err := eval(cctx, i)
-			results[i] = res{act: a, err: err, d: time.Since(start)}
-		}(i)
-	}
-	wg.Wait()
+	ForEach(len(suite.Samples), o.Concurrency, func(i int) {
+		cctx, cancel := context.WithTimeout(ctx, o.Timeout)
+		defer cancel()
+		start := time.Now()
+		a, err := eval(cctx, i)
+		results[i] = res{act: a, err: err, d: time.Since(start)}
+	})
 	if err := ctx.Err(); err != nil {
 		return domain.Scorecard{}, err
 	}

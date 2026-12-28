@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"sync/atomic"
 
 	"github.com/ayege/cigua/core/domain"
@@ -60,37 +59,29 @@ func (uc *RunCampaign) Run(ctx context.Context, p domain.Profile, target ports.T
 	if n <= 0 {
 		n = 4
 	}
-	sem := make(chan struct{}, n)
-	var wg sync.WaitGroup
-	// stop holds why probes not yet started are not sent: the error of the
-	// first probe that found the target unusable, or the probe errors
-	// passing MaxProbeErrors, after which the gate cannot pass.
-	var stop atomic.Pointer[string]
 	var errored atomic.Int64
 	allowed := max(uc.MaxProbeErrors, 0)
-	tooMany := fmt.Sprintf("more probes could not be run than the %d allowed, so the campaign fails whatever the rest return", allowed)
-	for i, pr := range probes {
-		sem <- struct{}{}
-		if why := stop.Load(); why != nil {
-			<-sem
-			results[i] = domain.ProbeResult{ProbeID: pr.ID, DetectionID: pr.DetectionID, Error: "not sent: " + *why}
-			continue
+	tooMany := fmt.Errorf("more probes could not be run than the %d allowed, so the campaign fails whatever the rest return", allowed)
+	// Probes not yet started are not sent after the first probe that found
+	// the target unusable, or once the probe errors pass MaxProbeErrors:
+	// the gate cannot pass then.
+	errs := forEachUntil(ctx, len(probes), n, stopOnError, func(i int) error {
+		res, dead := uc.runProbe(ctx, target, probes[i])
+		results[i] = res
+		switch {
+		case dead:
+			return errors.New(res.Error)
+		case res.Error != "" && errored.Add(1) > int64(allowed):
+			return tooMany
 		}
-		wg.Add(1)
-		go func(i int, pr domain.Probe) {
-			defer wg.Done()
-			defer func() { <-sem }()
-			res, dead := uc.runProbe(ctx, target, pr)
-			switch {
-			case dead:
-				stop.CompareAndSwap(nil, &res.Error)
-			case res.Error != "" && errored.Add(1) > int64(allowed):
-				stop.CompareAndSwap(nil, &tooMany)
-			}
-			results[i] = res
-		}(i, pr)
+		return nil
+	})
+	for i, err := range errs {
+		var notSent notRunError
+		if errors.As(err, &notSent) {
+			results[i] = domain.ProbeResult{ProbeID: probes[i].ID, DetectionID: probes[i].DetectionID, Error: "not sent: " + err.Error()}
+		}
 	}
-	wg.Wait()
 	c.Results = results
 	c.Finished = uc.Clock.Now()
 	c.Risk = ScoreRisk(uc.Catalog, probes, results)

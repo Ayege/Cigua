@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (one bounded fan-out in the core, 2026-12-28)
+
+- The bounded parallel loops of `core/app` (a detector's windows, part extraction, the parts of a structured value, red-team campaigns, the three benches, alert rules and the skill judge) share one helper, and each names when it stops: never, at a cancellation, or after a failure. Each stops as it did before; one difference is that a cancellation now always wins over a free slot, where Go chose between the two at random. No setting changes.
+
 ### Added (limits on A2A delegates, 2026-12-28)
 
 - **`spec.a2a.delegateTTL` on an AgentPolicy** (1m to 720h) ends a delegate's use of an A2A context or task that long after it was first bound to its owner. The owner's later use does not extend it and is never held to it. A later use by the delegate is refused as `CG-AG-005`. Unset, nothing changes.

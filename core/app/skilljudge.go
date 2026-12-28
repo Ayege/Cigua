@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -213,24 +212,15 @@ func (j *SkillJudging) RunListed(ctx context.Context, t ports.ScanTarget, l Judg
 	}
 	pl.withholdOtherNames(skills, held, refs, withheld)
 	out := make([]domain.SkillJudgment, len(work))
-	var wg sync.WaitGroup
-	next := make(chan int)
-	for range min(max(j.Workers, 1), max(len(work), 1)) {
-		wg.Go(func() {
-			for i := range next {
-				out[i] = j.rate(ctx, work[i], refs[i], withheld[i], rules)
-			}
-		})
-	}
-	for i := range work {
-		select {
-		case next <- i:
-		case <-ctx.Done():
+	errs := forEachUntil(ctx, len(work), j.Workers, stopOnDone, func(i int) error {
+		out[i] = j.rate(ctx, work[i], refs[i], withheld[i], rules)
+		return nil
+	})
+	for i, err := range errs {
+		if err != nil { // not started
 			out[i] = domain.SkillJudgment{Skill: skillName(work[i].ref), Status: domain.JudgeUnavailable, Detail: "the scan was cancelled"}
 		}
 	}
-	close(next)
-	wg.Wait()
 	run := JudgeRun{Judgments: out}
 	for i, jd := range out {
 		if f, ok := judgeFinding(jd, work[i].ref, root); ok {

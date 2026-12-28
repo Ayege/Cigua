@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -36,8 +35,12 @@ func (uc *ExtractParts) Extract(ctx context.Context, pol domain.MultimodalPolicy
 		n = 4
 	}
 	out := make([]domain.Extraction, len(parts))
-	sem := make(chan struct{}, n)
-	var wg sync.WaitGroup
+	type job struct {
+		i    int // the part's index
+		name string
+		part domain.Part
+	}
+	var jobs []job
 	for i, p := range parts {
 		name, why, unserved := uc.route(&p, lim, refs)
 		if why != "" {
@@ -45,13 +48,14 @@ func (uc *ExtractParts) Extract(ctx context.Context, pol domain.MultimodalPolicy
 			out[i].Unserved = unserved
 			continue
 		}
-		wg.Go(func() {
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			out[i] = uc.run(ctx, lim, name, p)
-		})
+		jobs = append(jobs, job{i, name, p})
 	}
-	wg.Wait()
+	// A part whose extractor fails is unresolved; the others still run, and
+	// run gives up on its own when the context ends.
+	ForEach(len(jobs), n, func(k int) {
+		j := jobs[k]
+		out[j.i] = uc.run(ctx, lim, j.name, j.part)
+	})
 	return out
 }
 
