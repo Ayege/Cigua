@@ -5,6 +5,9 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the plugin contract states the caps on a detector call, 2026-12-28)
+
+- **`DetectRequest.grounding_context`** now says in the proto, and so in the [plugin contract reference](docs/reference/plugin-contract.md), that one call carries at most 64 KiB of it, that a longer context goes as its head with `grounding_truncated` set to its full length, and what a plugin that cannot judge against part of it does. `attributes` says that a value longer than 128 KiB goes as its head, and the Scan API's `grounding_context` description names the 64 KiB cap. No behavior changes.
 ### Fixed (a Helm install starts again, 2026-12-28)
 
 - **The guards of a new Helm install never started.** Since response playbooks were added (2026-12-10) the operator read `ResponsePlaybook` objects in every namespace, while the chart lets it read them in the policy namespaces only. The refused read held up the reconcile that writes the guards' configuration, so each guard stopped with `default profile "default" not found`. The operator now reads playbooks from a cache of the policy namespaces, and still starts when the CRD is not installed. Found by running `hack/e2e/phase8-helm.sh` on a cluster.

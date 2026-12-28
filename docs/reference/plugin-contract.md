@@ -51,8 +51,8 @@ Extractor turns non-text content (images, audio, documents) into text segments o
 | `direction` | 2 | [`Direction`](#direction) |  |
 | `protocol` | 3 | [`Protocol`](#protocol) |  |
 | `content` | 4 | `bytes` |  |
-| `grounding_context` | 5 | `bytes` | for contextual grounding |
-| `attributes` | 6 | map from `string` to `string` | spiffe\_id, model, tool, tenant, language, format |
+| `grounding_context` | 5 | `bytes` | Source text a response is checked against (contextual grounding). One call carries at most 64 KiB of it: the guard sends the head of a longer context, cut on a UTF-8 boundary, and sets the attribute grounding\_truncated to the context's full length in bytes (a caller's value of that attribute is dropped). A plugin that cannot judge a response against part of the context treats its grounding id as not checked: left out of DetectResponse.checked\_ids, or a failed call when reads\_coverage is false. |
+| `attributes` | 6 | map from `string` to `string` | spiffe\_id, model, tool, tenant, language, format. A value longer than 128 KiB is sent as its head, cut on a UTF-8 boundary. |
 | `reads_coverage` | 7 | `bool` | True when the caller reads DetectResponse.checked\_ids and DetectResponse.uninspected (ADR-0046). When false (a guard from before these fields), a plugin that skipped part of the content, or an id, must fail the call instead: that caller would read its reply as complete. |
 
 #### Span

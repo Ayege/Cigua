@@ -396,7 +396,7 @@ export interface ScanRequest {
   attributes?: Record<string, string>;
   /** Default PROMPT. Any other value than the four is refused with 400. */
   direction?: Direction;
-  /** Source text a response is checked against. */
+  /** Source text a response is checked against. One detector call carries at most its first 64 KiB. */
   grounding_context?: string;
   /** The strings of one structured value, such as a tool output, in order; `content` must be them joined by two newlines (400 otherwise). The joined content is inspected and recorded once. When it does not pass, the verdict's `parts` says what may be forwarded in place of each (ADR-0072). */
   parts?: string[];

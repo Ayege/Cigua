@@ -1129,7 +1129,9 @@ components:
           description: Default LLM_CHAT. Any other value than the three is refused with 400.
           $ref: "#/components/schemas/Protocol"
         grounding_context:
-          description: Source text a response is checked against.
+          description: |
+            Source text a response is checked against. One detector call
+            carries at most its first 64 KiB.
           type: string
         attributes:
           description: |

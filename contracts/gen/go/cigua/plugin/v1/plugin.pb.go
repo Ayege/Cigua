@@ -190,13 +190,23 @@ func (PluginKind) EnumDescriptor() ([]byte, []int) {
 }
 
 type DetectRequest struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	RequestId        string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	Direction        Direction              `protobuf:"varint,2,opt,name=direction,proto3,enum=cigua.plugin.v1.Direction" json:"direction,omitempty"`
-	Protocol         Protocol               `protobuf:"varint,3,opt,name=protocol,proto3,enum=cigua.plugin.v1.Protocol" json:"protocol,omitempty"`
-	Content          []byte                 `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`
-	GroundingContext []byte                 `protobuf:"bytes,5,opt,name=grounding_context,json=groundingContext,proto3" json:"grounding_context,omitempty"`                                       // for contextual grounding
-	Attributes       map[string]string      `protobuf:"bytes,6,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // spiffe_id, model, tool, tenant, language, format
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	RequestId string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Direction Direction              `protobuf:"varint,2,opt,name=direction,proto3,enum=cigua.plugin.v1.Direction" json:"direction,omitempty"`
+	Protocol  Protocol               `protobuf:"varint,3,opt,name=protocol,proto3,enum=cigua.plugin.v1.Protocol" json:"protocol,omitempty"`
+	Content   []byte                 `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`
+	// Source text a response is checked against (contextual grounding). One
+	// call carries at most 64 KiB of it: the guard sends the head of a longer
+	// context, cut on a UTF-8 boundary, and sets the attribute
+	// grounding_truncated to the context's full length in bytes (a caller's
+	// value of that attribute is dropped). A plugin that cannot judge a
+	// response against part of the context treats its grounding id as not
+	// checked: left out of DetectResponse.checked_ids, or a failed call when
+	// reads_coverage is false.
+	GroundingContext []byte `protobuf:"bytes,5,opt,name=grounding_context,json=groundingContext,proto3" json:"grounding_context,omitempty"`
+	// spiffe_id, model, tool, tenant, language, format. A value longer than
+	// 128 KiB is sent as its head, cut on a UTF-8 boundary.
+	Attributes map[string]string `protobuf:"bytes,6,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// True when the caller reads DetectResponse.checked_ids and
 	// DetectResponse.uninspected (ADR-0046). When false (a guard from before
 	// these fields), a plugin that skipped part of the content, or an id, must
