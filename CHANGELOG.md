@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (the third set of the inventory's model names is scored; B670, B671 closed, 2026-12-28)
+
+- [bench/reports/2026-12-28-models-named-in-code-third-set.md](bench/reports/2026-12-28-models-named-in-code-third-set.md): six repositories picked before the reader was changed, labelled blind, scored once with the reader before and after the fixes of B670 and B671. Both list the same 183 of 228 models (80%), with 2 of 202 names unlabelled. None of the six holds a Hub address as a `path` default or a dataset download, so **the set does not show that the fixes work**, only that they cost nothing there; their tests and the earlier sets are the evidence for them.
+
 ### Fixed (a route's request limit is enforced, and a refused request can be traced; B691, B692 closed, 2026-12-28)
 
 - **`GatewayPolicy.spec.requestsPerMinute` is enforced** (B691). Nothing read it, while the protection review and the compliance evidence counted it as a control. The guard now counts each request of a route once, with a body or without, over a sliding minute, and answers 429 (`request_limit`) past the limit; a refused request is not counted. Like `tokensPerMinute` it is per guard replica. **A route that already sets the field starts to refuse above it.**

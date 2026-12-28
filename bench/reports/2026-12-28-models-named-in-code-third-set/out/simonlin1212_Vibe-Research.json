@@ -1,0 +1,404 @@
+[
+  {
+    "ID": "agents_md-cab99bec0a54",
+    "Kind": "agents_md",
+    "Name": "CLAUDE.md",
+    "Location": "CLAUDE.md",
+    "Digest": "sha256:336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49",
+    "Source": "filesystem",
+    "Properties": null,
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "agents_md-e51f4b61ed5f",
+    "Kind": "agents_md",
+    "Name": "AGENTS.md",
+    "Location": "AGENTS.md",
+    "Digest": "sha256:2dbbbb64f345dea59212b41e4a9f3d2a96ea341ee479a710af7b5fd7738f8131",
+    "Source": "filesystem",
+    "Properties": null,
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-1d5fc4d6943f",
+    "Kind": "endpoint",
+    "Name": "qwen3.8-max",
+    "Location": "desktop/src/verticals/finance/lib/ai-models.ts#qwen3.8-max",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "desktop/src/verticals/finance/lib/ai-models.ts",
+      "line": "76",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-25660d3c8fef",
+    "Kind": "endpoint",
+    "Name": "llama-3.3-70b-versatile",
+    "Location": "desktop/src/verticals/finance/lib/ai-models.ts#llama-3.3-70b-versatile",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "desktop/src/verticals/finance/lib/ai-models.ts",
+      "line": "82",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-3165fcf2db06",
+    "Kind": "endpoint",
+    "Name": "deepseek-flash",
+    "Location": "desktop/src/verticals/finance/lib/ai-models.ts#deepseek-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "desktop/src/verticals/finance/lib/ai-models.ts",
+      "line": "70",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-33fae2b33ccf",
+    "Kind": "endpoint",
+    "Name": "claude-code",
+    "Location": "desktop/src/verticals/finance/lib/ai-models.ts#claude-code",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "desktop/src/verticals/finance/lib/ai-models.ts",
+      "line": "66",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-5c974632e534",
+    "Kind": "endpoint",
+    "Name": "mimo-v2.6-flash",
+    "Location": "desktop/src/verticals/finance/lib/ai-models.ts#mimo-v2.6-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "desktop/src/verticals/finance/lib/ai-models.ts",
+      "line": "72",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-6720da267149",
+    "Kind": "endpoint",
+    "Name": "glm-5.3",
+    "Location": "providers/glm.json#glm-5.3",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "providers/glm.json",
+      "line": "6",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-6815cdc69297",
+    "Kind": "endpoint",
+    "Name": "glm-5.3",
+    "Location": "desktop/src/verticals/finance/lib/ai-models.ts#glm-5.3",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "desktop/src/verticals/finance/lib/ai-models.ts",
+      "line": "74",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-6a9e6bc29770",
+    "Kind": "endpoint",
+    "Name": "deepseek-flash",
+    "Location": "providers/deepseek.json#deepseek-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "providers/deepseek.json",
+      "line": "6",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-734a075f830e",
+    "Kind": "endpoint",
+    "Name": "mimo-v2.6-pro",
+    "Location": "desktop/src/verticals/finance/lib/ai-models.ts#mimo-v2.6-pro",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "desktop/src/verticals/finance/lib/ai-models.ts",
+      "line": "73",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-74e5be914f37",
+    "Kind": "endpoint",
+    "Name": "mimo-v2.6-flash",
+    "Location": "providers/mimo.json#mimo-v2.6-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "providers/mimo.json",
+      "line": "6",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-74f019e5996d",
+    "Kind": "endpoint",
+    "Name": "deepseek-ai/DeepSeek-V3",
+    "Location": "desktop/src/verticals/finance/lib/ai-models.ts#deepseek-ai/DeepSeek-V3",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "desktop/src/verticals/finance/lib/ai-models.ts",
+      "line": "79",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-794c3b2a2249",
+    "Kind": "endpoint",
+    "Name": "gpt-5.4",
+    "Location": "desktop/src/verticals/finance/lib/ai-models.ts#gpt-5.4",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "desktop/src/verticals/finance/lib/ai-models.ts",
+      "line": "77",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-8402d63d5150",
+    "Kind": "endpoint",
+    "Name": "MiniMax-M2",
+    "Location": "desktop/src/verticals/finance/lib/ai-models.ts#MiniMax-M2",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "desktop/src/verticals/finance/lib/ai-models.ts",
+      "line": "80",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-9bc1de789a74",
+    "Kind": "endpoint",
+    "Name": "qwen3.8-max",
+    "Location": "providers/qwen.json#qwen3.8-max",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "providers/qwen.json",
+      "line": "6",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-b05f23ca409f",
+    "Kind": "endpoint",
+    "Name": "kimi-k3",
+    "Location": "providers/kimi.json#kimi-k3",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "providers/kimi.json",
+      "line": "6",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-c719182aa6e9",
+    "Kind": "endpoint",
+    "Name": "deepseek-v4-pro",
+    "Location": "desktop/src/verticals/finance/lib/ai-models.ts#deepseek-v4-pro",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "desktop/src/verticals/finance/lib/ai-models.ts",
+      "line": "71",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-d30f7f52c882",
+    "Kind": "endpoint",
+    "Name": "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    "Location": "desktop/src/verticals/finance/lib/ai-models.ts#meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "desktop/src/verticals/finance/lib/ai-models.ts",
+      "line": "83",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-d749426a3f20",
+    "Kind": "endpoint",
+    "Name": "gpt-5.4",
+    "Location": "providers/openai-api.json#gpt-5.4",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "providers/openai-api.json",
+      "line": "6",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-d83ab6276e03",
+    "Kind": "endpoint",
+    "Name": "kimi-k3",
+    "Location": "desktop/src/verticals/finance/lib/ai-models.ts#kimi-k3",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "desktop/src/verticals/finance/lib/ai-models.ts",
+      "line": "75",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "endpoint-dcb514c86aca",
+    "Kind": "endpoint",
+    "Name": "openai/gpt-4o",
+    "Location": "desktop/src/verticals/finance/lib/ai-models.ts#openai/gpt-4o",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "desktop/src/verticals/finance/lib/ai-models.ts",
+      "line": "81",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "package-9fed6772ce7a",
+    "Kind": "package",
+    "Name": "@modelcontextprotocol/sdk",
+    "Location": "orchestrator/package.json#@modelcontextprotocol/sdk",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "npm",
+      "manifest": "orchestrator/package.json",
+      "package": "@modelcontextprotocol/sdk",
+      "version": ""
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "package-d87b94fc1c57",
+    "Kind": "package",
+    "Name": "@modelcontextprotocol/sdk",
+    "Location": "orchestrator/package-lock.json#@modelcontextprotocol/sdk",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "npm",
+      "manifest": "orchestrator/package-lock.json",
+      "package": "@modelcontextprotocol/sdk",
+      "version": "1.30.0"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "skill-09d467a7d4ce",
+    "Kind": "skill",
+    "Name": "industry-chain",
+    "Location": ".agents/skills/industry-chain",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "skill-492cde77db68",
+    "Kind": "skill",
+    "Name": "company-research",
+    "Location": ".agents/skills/company-research",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "skill-60bbe2b77a08",
+    "Kind": "skill",
+    "Name": "catalyst-risk",
+    "Location": ".agents/skills/catalyst-risk",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "skill-ae22ec5c1233",
+    "Kind": "skill",
+    "Name": "earnings-analysis",
+    "Location": ".agents/skills/earnings-analysis",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "skill-d7e532a53175",
+    "Kind": "skill",
+    "Name": "valuation",
+    "Location": ".agents/skills/valuation",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  },
+  {
+    "ID": "skill-e15c6f3b4355",
+    "Kind": "skill",
+    "Name": "data-access",
+    "Location": ".agents/skills/data-access",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-28T16:22:57.031129-04:00"
+  }
+]
