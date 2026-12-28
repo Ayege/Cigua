@@ -62,7 +62,7 @@ AgentPolicies print one. Remove the field from your files
    ```
    If you skip this step, `helm upgrade` stops before it changes anything and
    prints this command: the chart checks that the installed CRDs serve
-   `v1beta1` (`hack/chart-crd-guard-test.sh` tests the check). New fields
+   `v1beta1` (`hack/chart-crd-guard-test.sh` tests the check, `hack/e2e/upgrade.sh` on a cluster). New fields
    are additive, in both served versions. One example is RedTeamCampaign
    `status.recentRuns` (added 2026-12-07), the run history behind the
    console's risk-over-time chart. Under older CRDs the API server drops a new
