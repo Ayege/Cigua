@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (model files, round 5: the script, before the freeze, 2026-12-28)
+
+- `hack/eval/model-files/round5.py` (with tests): the two safe strata of [ROUND-5.md](hack/eval/model-files/ROUND-5.md), the natural draw first and the quota draw after it, each counted apart; `split`, `tables` (Fisher's test against each earlier round and pooled) and `tags` (the type strings of `restore_type_tag` in a TorchScript archive, read with `pickletools`). `score.py --cigua-r4` adds the scanner of round 4 as a column. The malicious stratum is not in the script.
+- `hack/eval/model-files/fetch.py`: a request that the Hub answers with 429 (too many requests) is waited for and asked again. Over HTTP/2 curl exits 56 for a 429, a 404 and a file over the size limit alike, so the earlier rounds wrote a rate-limited candidate down as left out. In the fourth round that hit 15,867 chat-template and 505 `training_args.bin` candidates, files of a few KB; 12 of 12 of those `training_args.bin` asked again were there and small. Requests are now paced under the Hub's 3,000 in 5 minutes, and a file that is too large is told from an HTTP error.
+
 ### Added (a held-out prompt-injection suite with benign look-alikes, 2026-12-23)
 
 - **`prompt-injections-v2`**, fetched by `hack/bench/fetch-datasets.sh`: the test split of yanismiraoui/prompt_injections_v2 at `adc779eb` (Apache-2.0), 807 rows, 491 attacks and 316 benign look-alikes in seven languages. The 142 test rows taken from the dataset's first version, which every cigua-pi model trains on, are left out; no remaining row overlaps the cigua-pi training build (checked by text, 13-word runs and near twins). Held out and not yet scored; the dataset card does not say how its new rows were written, so it is not used for training (`docs/bench.md`).
