@@ -108,22 +108,22 @@ const readParallel = 8
 type treeFile struct {
 	path, rel string
 	entry     fs.DirEntry
-	// dependency marks a file of a dependency tree (skip) and moduleCache one
-	// of the Go module cache: in both, an MCP config is found by its file name
-	// alone, and in a dependency tree nothing else is listed.
-	dependency, moduleCache bool
+	// moduleCache marks a file of the Go module cache, where an MCP config is
+	// found by its file name alone.
+	moduleCache bool
 }
 
 // walk lists the files under Root in the order of the walk. It does not enter
-// .git and does not follow links. A directory that cannot be read leaves the
-// rest of the tree listed, and the error says how many there were.
+// a directory of skip below Root and does not follow links. A directory that
+// cannot be read leaves the rest of the tree listed, and the error says how
+// many there were.
 func (f *Filesystem) walk() ([]treeFile, error) {
 	abs, err := filepath.Abs(f.Root)
 	if err != nil {
 		return nil, err
 	}
 	var files []treeFile
-	var dependency, moduleCache string   // the tree the walk is in, with its trailing separator
+	moduleCache := ""                    // the Go module cache the walk is in, with its trailing separator
 	closed, firstClosed := 0, error(nil) // directories that could not be read
 	err = filepath.WalkDir(f.Root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil && p == f.Root {
@@ -137,19 +137,16 @@ func (f *Filesystem) walk() ([]treeFile, error) {
 		}
 		rel, _ := filepath.Rel(f.Root, p)
 		rel = filepath.ToSlash(rel)
-		within := func(tree string) bool { return tree != "" && strings.HasPrefix(p, tree) }
 		if !d.IsDir() {
-			files = append(files, treeFile{path: p, rel: rel, entry: d, dependency: within(dependency), moduleCache: within(moduleCache)})
+			cached := moduleCache != "" && strings.HasPrefix(p, moduleCache)
+			files = append(files, treeFile{path: p, rel: rel, entry: d, moduleCache: cached})
 			return nil
 		}
 		if p == f.Root { // a tree the user names is read like any other
 			return nil
 		}
-		if d.Name() == ".git" { // history, not files of the project
+		if skip[d.Name()] { // history and dependencies, not files of the project
 			return filepath.SkipDir
-		}
-		if skip[d.Name()] && !within(dependency) {
-			dependency = p + string(filepath.Separator)
 		}
 		if strings.HasSuffix("/"+filepath.ToSlash(filepath.Join(abs, rel)), "/go/pkg/mod") {
 			moduleCache = p + string(filepath.Separator)
@@ -181,12 +178,6 @@ func readFile(t treeFile, watch map[string]bool, limit int64) (r fileFound) {
 		if b == nil && !isYAML(ext) && isClientConfig(p, base) && d.Type().IsRegular() { // other JSON and TOML over the limit is data
 			r.unread = append(r.unread, unreadConfig)
 		}
-	}
-	if t.dependency {
-		if isClientConfig(p, base) {
-			mcp()
-		}
-		return r
 	}
 	if readsModels(base, ext) && d.Type().IsRegular() {
 		named, left := modelAssets(rel, base, ext, content())
