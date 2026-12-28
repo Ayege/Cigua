@@ -205,8 +205,11 @@ not a number on unseen skills. It is reported as that, beside the first.
 > The scanner is `cigua 0.0.0-dev`, built with `make build` from the commit that adds this
 > note, which changes this file and no code. Before it was written, all 7,321 skills had
 > the files of the manifest, and the development half gave 730, 66 and 116 with no error.
-> After the B669 freeze was scored, the held-out half was opened once, for the phrase count
-> of the deviation note below, and it has not been scored again. The answers of the B669
+> What is known to have been seen of the held-out half before this freeze: the totals and
+> tables of the first test and of the B669 round (which scored this half with three earlier
+> versions of Cigua), the B669 report's count of Cisco's findings on the held-out skills
+> that Cigua missed, with the code lines of five of them, and the phrase count of the
+> deviation note below. No record says that it was scored after that. The answers of the B669
 > freeze and of the other scanners are those saved in the B669 round's `scores.tsv`, for the
 > same files. This step scores MalSkillBench only: the new set of published skills is not
 > fetched and the sealed cases of SkillTrustBench are not opened, so B667's aim is not
