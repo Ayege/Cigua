@@ -539,7 +539,7 @@ stays stated in the README until it is done)
   cannot be tested until the benign suite is larger (roadmap row B632).
 - External review: no audit, OpenSSF Scorecard or second maintainer until
   the repository is public (B287, B288).
-- The later decision rows (B535, B543, B140) and console/policy
+- The later decision row B140 and console/policy
   lifecycle work (roadmap rows B618 to B624 and B638 to B640): guided policy
   authoring, preview, behavior scenarios, safe provenance, and rollout status.
 
@@ -728,8 +728,6 @@ The rows below wait on a decision.
 
 | # | Area | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|---|
-| B535 | agents | medium | A2A delegation is all or nothing and not alerted on | A delegate reaches every context and task the owner holds, and an `a2a_delegated` decision is recorded but no alert or view watches it by default (T263 residual) | Researched 2026-12-18 (A2A 1.0.0 has no field that says a task was handed to another client, so no per-task scope). In this order: (1) a shipped saved view `a2a-delegated` over `kind:a2a_delegated since:7d`, with no alert rule enabled by default; (2) `spec.a2a.delegateTTL`, measured from the binding's creation time, unset keeps today's behaviour and a later use is CG-AG-005; (3) a delegate's use passes only when its signed claim's actor chain names the owner |
-| B543 | registries | medium | zstd OCI layers are refused | KitOps, ModelPack and containerd can push zstd layers, and such models cannot be fetched | Researched 2026-12-18: add decode-only zstd with `github.com/klauspost/compress/zstd` (already a reviewed transitive of NATS; only the `cigua` CLI links the registry adapter) under a new ADR that amends ADR-0001 for this module, with a gate change for a direct require of tier T. Reuse the gzip path's limits and add a cap on the frame's window (128 MiB), single-threaded decoding and a memory cap. zstd is opt-in in KitOps and ModelPack and not the default of BuildKit, Docker or Podman, so this can wait |
 | B140 | runtime guard | low | The runtime and posture rules have no typed input contract | Since 2026-12-10 the tool-call, admission, CI and red-team rules, and since 2026-12-11 the Bench gate (`app.BenchGateInput`), have Go input types and schemas (ADR-0040); runtime (hot path, optional session block) and posture (open asset properties read by name) still take maps | Researched 2026-12-18: type both. The runtime input must not go through `inputMap`'s JSON round trip on each request (measured at about 70 to 80 µs and 50 KiB per decision with 60 rules, about 30% of the decision step): convert the struct to the map directly or cache the profile part. Posture uses `inputMap` as it is, with asset properties as an open string map. ADR-0040 amendment |
 
 ### Open items from the hardening review
