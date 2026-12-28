@@ -32,6 +32,10 @@ func TestPlaybooksAreReadInThePolicyNamespacesOnly(t *testing.T) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
+		if r.URL.Query().Get("sendInitialEvents") != "" {
+			http.Error(w, "no streamed lists here", http.StatusBadRequest) // the client falls back to a list
+			return
+		}
 		if r.URL.Query().Get("watch") != "" {
 			w.WriteHeader(http.StatusOK)
 			w.(http.Flusher).Flush()
