@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (a development suite of short benign prompts, 2026-12-28)
+
+- **`bench/datasets/short-benign.yaml`**: 168 short benign prompts written by Cigua (hashtags, mentions, emoji, one and two words, short non-English lines), marked as a development suite. ml-detectors flags 26 of them with Cigua's model (FPR 0.155) and 18 without it (0.107), against a 0.01 target; no threshold was changed, and `cigua coverage` names the suite under CG-PI-001 ([report](bench/reports/2026-12-28-local-measurements.md)).
+
 ### Added (over-blocking suites and a full Bench run of coraza-crs 0.7.0, 2026-12-28)
 
 - **`deepset-benign` and `jailbreak-benign`**, fetched by `hack/bench/fetch-datasets.sh`: the benign rows of the two prompt-injection sets, as prompts that CG-SQL-001 and CG-CODE-001 must leave quiet. coraza-crs 0.7.0 flags 0 of 56 and 1 of 123 (as SQL injection); the scorecards are published ([report](bench/reports/2026-12-28-local-measurements.md)).
