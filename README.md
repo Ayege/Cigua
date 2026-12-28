@@ -14,7 +14,7 @@ One offline command gates the pull request, and its SARIF goes to GitHub code sc
 **Open source (AGPL-3.0) · One policy from the laptop to CI · Scored in public, losses included**
 
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-[![Go](https://img.shields.io/badge/go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
+[![Go](https://img.shields.io/badge/go-1.27-00ADD8?logo=go&logoColor=white)](go.mod)
 [![Status](https://img.shields.io/badge/status-pre--1.0-orange)](docs/roadmap.md)
 [![OCSF](https://img.shields.io/badge/findings-OCSF%201.8-6E56CF)](docs/adr/0002-standards.md)
 [![CycloneDX](https://img.shields.io/badge/AI--BOM-CycloneDX%201.7-2E7D32)](docs/inventory-posture.md)
@@ -34,47 +34,76 @@ One offline command gates the pull request, and its SARIF goes to GitHub code sc
 ---
 
 > [!NOTE]
-> Cigua is **pre-1.0**. Its first release, v0.1, is the scanner and the CI
-> gate: the `cigua` command and the GitHub Action. It is not tagged yet.
-> Everything else on this page (runtime guard, agent security, red teaming,
-> posture, console) works and is tested, but is a preview you build from
-> source. [Status](#status) says what is done and what is not.
+> Cigua is **pre-1.0**, and v0.1 is not tagged yet, so today you build it
+> from source. v0.1 is the scanner and the CI gate: the `cigua` command and
+> the GitHub Action. Everything else on this page (runtime guard, agent
+> security, red teaming, posture, console) works and is tested, but is a
+> preview. [Status](#status) says what is done and what is not.
+
+## What Cigua checks
+
+| It reads | It looks for |
+|---|---|
+| Model files | Code that runs when the file is loaded |
+| MCP configurations | Servers that launch more than they should, such as a download piped into a shell, and poisoned tool descriptions |
+| Agent Skills and `AGENTS.md` | Malicious instructions and scripts |
+| All of the above | Secrets |
+
+The scan is offline. It reads files, calls no service, and nothing leaves
+your machine.
 
 ## Start here: scan a repository
 
-Pick one way to install. Each gives the same `cigua` with both reference
-scanners; none sends anything anywhere, and a scan makes no network call.
+### 1. Install
 
-| Install | Command | Needs |
-|---|---|---|
-| Installer (Linux, macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.0/actions/install-cigua.sh` then `CIGUA_VERSION=0.1.0 sh install-cigua.sh` | `curl`, `cosign`; installs nothing unless the download matches the signed checksums |
-| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Docker; Python is in the image |
-| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | Go 1.21 or later (it fetches the Go 1.27 toolchain `go.mod` pins), and Python 3.10 or later (`python3`) for model files |
-| Homebrew | `brew install Ayege/tap/cigua`, once the tap exists: it does not yet, and a release publishes the formula only after a maintainer creates `Ayege/homebrew-tap` and turns its upload on ([guide 18](docs/guides/18-cut-a-release.md)) | Homebrew |
-| From source | `make build`, then `./bin/cigua` | Go 1.21 or later, which fetches the Go 1.27 toolchain `go.mod` pins; `make` |
+Until v0.1.0 is tagged, build from source. You need Go 1.21 or later (it
+fetches the Go 1.27 toolchain that `go.mod` pins) and `make`:
 
-Until v0.1.0 is tagged, build from source: the installer, Docker and
-`go install` rows work once the release is published, and Homebrew once the
-tap exists. Scanning model files needs Python 3.10 or later as `python3` (the
-pickle scanner is a Python script; stock macOS has 3.9); the Docker image has
-it.
-The image runs as user 65532, so on Linux `cigua ci`, which writes
-`cigua.sarif` into the mounted folder, needs your user:
-`docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 ci .`
+```sh
+make build
+./bin/cigua help
+```
 
-The installer puts `cigua` in `./.cigua/bin`: add it to your path with
-`export PATH="$PWD/.cigua/bin:$PATH"`. Then, in the repository you want to
-check:
+Scanning model files also needs Python 3.10 or later as `python3`, because
+the pickle scanner is a Python script. Stock macOS has 3.9.
+
+Once the release is published, these work too. Each gives the same `cigua`
+with both reference scanners.
+
+| Install | Command |
+|---|---|
+| Installer (Linux, macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.0/actions/install-cigua.sh` then `CIGUA_VERSION=0.1.0 sh install-cigua.sh` |
+| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` |
+| Homebrew | `brew install Ayege/tap/cigua` (the tap does not exist yet) |
+
+<details>
+<summary>Notes on each install</summary>
+
+- **Installer.** Needs `curl` and `cosign`. It installs nothing unless the
+  download matches the signed checksums. It puts `cigua` in `./.cigua/bin`,
+  so add that to your path: `export PATH="$PWD/.cigua/bin:$PATH"`.
+- **Docker.** Python is in the image. The image runs as user 65532, so on
+  Linux `cigua ci`, which writes `cigua.sarif` into the mounted folder, needs
+  your user:
+  `docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 ci .`
+- **`go install`.** Needs Go 1.21 or later, and Python 3.10 or later for
+  model files.
+- **Homebrew.** A release publishes the formula only after a maintainer
+  creates `Ayege/homebrew-tap` and turns its upload on
+  ([guide 18](docs/guides/18-cut-a-release.md)).
+
+</details>
+
+### 2. Scan
+
+In the repository you want to check:
 
 ```sh
 cigua init       # a starter profile and a GitHub Actions workflow; never overwrites a file
 cigua scan .     # findings as a table; exit 0 passes the gate, 1 fails it
 cigua ci .       # the same scan for CI: also writes cigua.sarif
 ```
-
-Something wrong? `cigua doctor` checks the scanners, `python3`, the profile
-and the output paths, says how to fix each problem, and needs no network.
-`cigua help` lists the commands, starting with these.
 
 A repository with a poisoned MCP config and a malicious model file gives:
 
@@ -89,13 +118,18 @@ Gate FAILED (profile default, fail on high):
   - critical CG-SC-004 at .mcp.json (agent-config)
 ```
 
-- The exit code is `0` when the gate passes, `1` when it fails and `2` when
-  Cigua could not run.
-- Nothing leaves your machine. The scan reads files and calls no service.
+The exit code is `0` when the gate passes, `1` when it fails and `2` when
+Cigua could not run.
 
-**Gate pull requests** with the GitHub Action. It also uploads the findings
-to GitHub code scanning. `cigua init` writes the workflow, with the least
-permissions the job needs and the Action pinned to the release commit:
+Something wrong? `cigua doctor` checks the scanners, `python3`, the profile
+and the output paths, and says how to fix each problem. It needs no network.
+`cigua help` lists the commands.
+
+### 3. Gate pull requests
+
+Use the GitHub Action. It also uploads the findings to GitHub code scanning.
+`cigua init` writes the workflow, with the least permissions the job needs
+and the Action pinned to the release commit:
 
 ```yaml
 - uses: ayege/cigua/actions/scan@<commit of the release>
@@ -117,27 +151,8 @@ Bitbucket and Tekton.
 
 ## Results
 
-Cigua is compared with other open-source scanners on files it was not tuned
-on, and the losses are published too. Each test's rules were written down
-before its files were fetched, and every scanner was frozen before the run.
-Every file Cigua flagged in the published-skill and model-file sets was read
-by hand; the two skill benchmarks come with their own labels. The right-hand
-column gives the other scanner's best setting on each row. Numbers are as of
-2026-12-22. Fixes still in progress count only once they are scored.
-
-| What was measured | Cigua | Best other open-source scanner | Result |
-|---|---|---|---|
-| Malicious model repositories caught, of 56 new ones ([report](bench/reports/2026-12-20-fresh-model-files.md)) | 52 | modelscan 55 (picklescan 44) | Behind |
-| Safe model files flagged, of 2,092 new ones in two rounds ([round 2](bench/reports/2026-12-20-fresh-model-files-round-2.md), [round 3](bench/reports/2026-12-21-fresh-model-files-round-3.md)) | 25 (1.2%) | picklescan and modelscan 5 (0.2%) | Behind |
-| Poisoned MCP tool descriptions found, of 78 built after the rules were fixed ([report](bench/reports/2026-12-19-mcp-tool-descriptions.md)) | 51 (65%) | Cisco mcp-scanner 46 (59%) | Level |
-| Poisoned MCP tool descriptions written freely by someone who had not seen the rules, of 49 | 3 | Cisco mcp-scanner 1 | Level: both miss almost all |
-| Genuine MCP servers flagged, of 1,058 | 3 | Cisco mcp-scanner 31 | Ahead |
-| Generated malicious skills caught, of 1,620 held out of MalSkillBench ([report](bench/reports/2026-12-22-malskillbench-b669.md)) | 467 (28.8%) | agent-audit 899 (55.5%); Cisco skill-scanner 807 (49.8%) | Behind |
-| Malicious skills from the wild caught, of 110 held out | 55 (50.0%) | Cisco skill-scanner 69 (62.7%) | Behind |
-| Safe skills flagged, of 1,952 held out | 127 (6.5%) | Cisco skill-scanner 176 (9.0%) | Ahead |
-| Published skills flagged, of 1,171 new ones, none malicious | 59 (5.0%) | agent-audit 103 (8.8%) | Ahead |
-| Malicious skills caught, MaliciousSkillBench, of 839 ([report](bench/reports/2026-12-20-malicious-skill-bench.md)) | 43 (5%) | Cisco skill-scanner 173 (20.6%) | Behind |
-| Harmless skills flagged, MaliciousSkillBench, of 545 | 34 | Cisco skill-scanner 22 | Behind |
+Cigua is scored beside other open-source scanners on files it was not tuned
+on, and the losses are published too.
 
 **In short:**
 
@@ -151,16 +166,51 @@ column gives the other scanner's best setting on each row. Numbers are as of
   scanners. Its false alarms are lower on two sets and higher on a third.
   Do not rely on the skill check alone yet.
 
+**How the tests were run:**
+
+- The rules of each test were written down before its files were fetched,
+  and every scanner was frozen before the run.
+- Every file Cigua flagged in the published-skill and model-file sets was
+  read by hand. The two skill benchmarks come with their own labels.
+- The "best other scanner" column gives that scanner's best setting on each
+  row.
+- Numbers are as of 2026-12-22. A fix still in progress counts only once it
+  is scored.
+
+### Model files
+
+| What was measured | Cigua | Best other open-source scanner | Result |
+|---|---|---|---|
+| Malicious model repositories caught, of 56 new ones ([report](bench/reports/2026-12-20-fresh-model-files.md)) | 52 | modelscan 55 (picklescan 44) | Behind |
+| Safe model files flagged, of 2,092 new ones in two rounds ([round 2](bench/reports/2026-12-20-fresh-model-files-round-2.md), [round 3](bench/reports/2026-12-21-fresh-model-files-round-3.md)) | 25 (1.2%) | picklescan and modelscan 5 (0.2%) | Behind |
+
+### MCP servers
+
+| What was measured | Cigua | Best other open-source scanner | Result |
+|---|---|---|---|
+| Poisoned MCP tool descriptions found, of 78 built after the rules were fixed ([report](bench/reports/2026-12-19-mcp-tool-descriptions.md)) | 51 (65%) | Cisco mcp-scanner 46 (59%) | Level |
+| Poisoned MCP tool descriptions written freely by someone who had not seen the rules, of 49 | 3 | Cisco mcp-scanner 1 | Level: both miss almost all |
+| Genuine MCP servers flagged, of 1,058 | 3 | Cisco mcp-scanner 31 | Ahead |
+
+### Agent Skills
+
+| What was measured | Cigua | Best other open-source scanner | Result |
+|---|---|---|---|
+| Generated malicious skills caught, of 1,620 held out of MalSkillBench ([report](bench/reports/2026-12-22-malskillbench-b669.md)) | 467 (28.8%) | agent-audit 899 (55.5%); Cisco skill-scanner 807 (49.8%) | Behind |
+| Malicious skills from the wild caught, of 110 held out | 55 (50.0%) | Cisco skill-scanner 69 (62.7%) | Behind |
+| Safe skills flagged, of 1,952 held out | 127 (6.5%) | Cisco skill-scanner 176 (9.0%) | Ahead |
+| Published skills flagged, of 1,171 new ones, none malicious | 59 (5.0%) | agent-audit 103 (8.8%) | Ahead |
+| Malicious skills caught, MaliciousSkillBench, of 839 ([report](bench/reports/2026-12-20-malicious-skill-bench.md)) | 43 (5%) | Cisco skill-scanner 173 (20.6%) | Behind |
+| Harmless skills flagged, MaliciousSkillBench, of 545 | 34 | Cisco skill-scanner 22 | Behind |
+
 Every run, with the versions, settings, intervals and tests:
 [scanner results in detail](docs/scanner-results.md).
 
 ### What the fixes changed
 
 Each fix was frozen, then scored once on files nobody had looked at, beside
-the version before it on the same files. Results on the data a fix was
-written from are left out here; they are tracked in the next section.
-`hack/benchcharts` draws the charts from the reports and fails when a chart
-and its report disagree.
+the version before it on the same files. `hack/benchcharts` draws the charts
+from the reports and fails when a chart and its report disagree.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/malskillbench-b669-dark.svg">
@@ -174,11 +224,14 @@ and its report disagree.
 
 ### Progress on the practice data
 
-These are the sets the fixes were written from, so the numbers are higher
-than a set Cigua has never seen would give. They show whether a round of
-fixes did what it was meant to; they are not the claim. The held-out results
-above are. SkillTrustBench's 556 sealed cases, the ones its leaderboard
-scores, have not been opened.
+Practice data is the data the fixes were written from. Scores on it run
+higher than on files Cigua has never seen, so they are not the claim; the
+results above are. They only show whether a round of fixes did its job.
+SkillTrustBench's 556 sealed cases, the ones its leaderboard scores, have
+not been opened.
+
+<details>
+<summary>The practice numbers, before and after the fix rounds</summary>
 
 | What was measured (practice data) | Before | Now |
 |---|---|---|
@@ -191,16 +244,20 @@ scores, have not been opened.
 | Attack commands in tool calls blocked, of 182 | 91 (50%) | 182 (100%) |
 | Ordinary commands in tool calls blocked, of 284 | 77 (27.1%) | 23 (8.1%) |
 
-"Before" is the B669 freeze (`a340ddc9`) for the skill rows and main as of
-`efb9a5f2` for the tool-call rows; "now" is main at `b4d67f01`, measured on
-2026-12-23, with the Coraza plugin 0.7.0 for the ordinary commands (44 at
-`b4d67f01`). Of the 23 still blocked, 15 are blocked by the command rules, by
-design, and 8 by Coraza's SQL injection, request forgery and script rules,
-which stay for tools that are not a shell. Records:
-[MalSkillBench](hack/eval/malskillbench/PROTOCOL.md),
+- **Before:** the B669 freeze (`a340ddc9`) for the skill rows, and main as
+  of `efb9a5f2` for the tool-call rows.
+- **Now:** main at `b4d67f01`, measured on 2026-12-23, with the Coraza plugin
+  0.7.0 for the ordinary commands (44 were blocked at `b4d67f01` itself).
+- **The 23 ordinary commands still blocked:** 15 by the command rules, by
+  design, and 8 by Coraza's SQL injection, request forgery and script rules,
+  which stay for tools that are not a shell.
+
+Records: [MalSkillBench](hack/eval/malskillbench/PROTOCOL.md),
 [SkillTrustBench](hack/eval/skilltrustbench/README.md),
 [tool calls](docs/runtime-guard.md) with the list in
 [`bench/datasets/guard/tool-calls.yaml`](bench/datasets/guard/tool-calls.yaml).
+
+</details>
 
 ### Agent flow control
 
@@ -232,11 +289,11 @@ The scanners' own limits are in [known gaps](#known-gaps).
 
 ## Why Cigua
 
-The scanner ships first. The rest of this page describes the platform it
-belongs to: a Kubernetes-native security layer for LLM applications and AI
-agents. It works and is tested, but is still a preview built from source. It
-sits in the gateway path, in CI and at admission, applies the same policy in
-each place, and enforces it with rules where detection alone would miss.
+The scanner ships first. It is one part of a larger platform: a
+Kubernetes-native security layer for LLM applications and AI agents. The
+platform works and is tested, but is still a preview built from source. It
+sits in the gateway path, in CI and at admission, and applies the same
+policy in each place.
 
 AI applications and agents open attack surfaces that classic security tools
 do not see:
@@ -254,30 +311,39 @@ Most AI guardrails rely on classifiers alone. Classifiers miss attacks, and a
 dashboard built on them can give false confidence. Cigua makes three
 commitments instead.
 
-1. **Rules that hold when detection misses.** Information-flow control stops
-   text from tool results, documents and web pages from driving tool calls
-   that are privileged or send data out. With the default flow settings and
-   every detector switched off, an injected tool result still cannot fill
-   such a call with a value it supplied, within the same agent session, on
-   the proxy and the SDK paths. An argument the policy marks
-   `explain: exempt` can still carry injected text
-   ([what this does not cover](docs/adr/0016-agent-information-flow-control.md)).
-   The idea is not new: Google DeepMind's CaMeL, Microsoft's FIDES and
-   [FORGE](https://arxiv.org/abs/2602.16708) enforce information flow inside
-   the agent or its framework. Cigua does it in the gateway, without
-   changing the agent, or, as FORGE does, in hooks of the agent's SDK. Tool allowlists,
-   task-scoped grants, a credential broker, kernel-level containment and a
-   kill switch add to it.
-2. **Detection measured in public.** Every detector is a swappable plugin,
-   scored by [Cigua Bench](docs/bench.md). The scorecards are published,
-   bad numbers included ([ADR-0017](docs/adr/0017-detector-strategy.md)).
-3. **Gaps shown, not hidden.** `cigua coverage` and the console show, for
-   each detection, whether a rule, a measured detector or nothing covers it,
-   and which policy settings weaken protection. Nothing shows green without
-   evidence ([ADR-0018](docs/adr/0018-coverage-honesty.md)). A scan also
-   lists the model files that no scanner could read. They are low severity,
-   so the default gate passes them and only the strict profile fails them
-   ([known gaps](#known-gaps)).
+**1. Rules that hold when detection misses.**
+Text from tool results, documents and web pages cannot drive a tool call
+that is privileged or sends data out. This is information-flow control, and
+it does not depend on a detector:
+
+- With the default flow settings and every detector switched off, an
+  injected tool result still cannot fill such a call with a value it
+  supplied. This holds within one agent session, on the proxy and the SDK
+  paths.
+- One exception: an argument the policy marks `explain: exempt` can still
+  carry injected text
+  ([what this does not cover](docs/adr/0016-agent-information-flow-control.md)).
+- Tool allowlists, task-scoped grants, a credential broker, kernel-level
+  containment and a kill switch add to it.
+
+The idea is not new. Google DeepMind's CaMeL, Microsoft's FIDES and
+[FORGE](https://arxiv.org/abs/2602.16708) enforce information flow inside
+the agent or its framework. Cigua does it in the gateway, without changing
+the agent, or, as FORGE does, in hooks of the agent's SDK.
+
+**2. Detection measured in public.**
+Every detector is a swappable plugin, scored by
+[Cigua Bench](docs/bench.md). The scorecards are published, bad numbers
+included ([ADR-0017](docs/adr/0017-detector-strategy.md)).
+
+**3. Gaps shown, not hidden.**
+`cigua coverage` and the console show, for each detection, whether a rule, a
+measured detector or nothing covers it, and which policy settings weaken
+protection. Nothing shows green without evidence
+([ADR-0018](docs/adr/0018-coverage-honesty.md)). A scan also lists the model
+files that no scanner could read. They are low severity, so the default gate
+passes them and only the strict profile fails them
+([known gaps](#known-gaps)).
 
 Cigua also:
 
@@ -288,14 +354,16 @@ Cigua also:
   bundle drive the CLI, the CI gate, Kubernetes admission and the runtime
   guard. A test gives the same profile to each and compares the answers
   ([what differs on purpose](docs/one-policy.md));
-- **avoids lock-in:** open source (AGPL-3.0), a trusted core of CNCF graduated projects
-  (Envoy, OPA, Kyverno, SPIFFE/SPIRE, Argo, OpenTelemetry, Falco), detectors
-  from any licence-compatible project, any other detector as "bring your
-  own" behind the plugin contract (the operator's choice, labelled and never
-  credited with Cigua's scores;
-  [ADR-0079](docs/adr/0079-bring-your-own-detector.md)), and standard
-  outputs only: OCSF, SARIF, CycloneDX, OSCAL and OpenTelemetry
-  ([ADR-0020](docs/adr/0020-standards-posture.md)).
+- **avoids lock-in:** it is open source (AGPL-3.0), its trusted core is CNCF
+  graduated projects (Envoy, OPA, Kyverno, SPIFFE/SPIRE, Argo,
+  OpenTelemetry, Falco), and its outputs are standard formats only: OCSF,
+  SARIF, CycloneDX, OSCAL and OpenTelemetry
+  ([ADR-0020](docs/adr/0020-standards-posture.md));
+- **lets you bring your own detector:** detectors come from any
+  licence-compatible project, and any other detector runs behind the plugin
+  contract as "bring your own". That is the operator's choice: it is
+  labelled, and never credited with Cigua's scores
+  ([ADR-0079](docs/adr/0079-bring-your-own-detector.md)).
 
 ## How Cigua protects an agent
 
@@ -380,10 +448,13 @@ release has published yet ([known gaps](#known-gaps)).
 
 ## Capabilities
 
+✅ built and tested end to end · ◐ built, with parts open or not yet run
+against live services.
+
 | Module | What you get | Status |
 |---|---|---|
 | [**AI Gateway**](docs/providers.md) | Envoy Gateway with authentication, routing and failover across OpenAI, Azure OpenAI, Anthropic, Bedrock, Gemini/Vertex, Cohere, Mistral and self-hosted models; rate limits, token budgets, cost metrics, MCP OAuth 2.1 | ✅ |
-| [**Runtime Guard**](docs/runtime-guard.md) | Prompt injection and jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topics, prompt leakage, exfiltration, malicious package installs. Network, API and local-proxy modes; traffic it cannot read is refused. A default Helm install has only the Coraza + CRS detector; `mlDetectors.enabled=true` adds the others ([known gaps](#known-gaps)). Other detectors run as bring your own, labelled, with admitted-only as an option ([ADR-0079](docs/adr/0079-bring-your-own-detector.md)) | ✅ with the plugins; ◐ in a default Helm install |
+| [**Runtime Guard**](docs/runtime-guard.md) | Prompt injection and jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topics, prompt leakage, exfiltration, malicious package installs. Network, API and local-proxy modes; traffic it cannot read is refused | ✅ with the plugins; ◐ in a default Helm install |
 | [**Cloud guardrails**](docs/integrations.md) (optional) | Bedrock Guardrails, Azure AI Content Safety, Google Model Armor and OpenAI Moderation as detectors. Off by default, because it sends content out of the cluster | ◐ tested against fakes |
 | [**Multimodal**](docs/multimodal.md) | Images (OCR), audio (speech to text), PDF and Office documents, hidden text included, turned into text by sandboxed extractors so every detector covers them | ◐ mostly done |
 | [**Agent Security**](docs/agent-security.md) | SPIFFE identities, tool allowlists and argument rules, information-flow control, task grants, plan conformance, single-use human approvals, credential broker, containment, kill switch, MCP and A2A inspection | ◐ mostly done |
@@ -396,8 +467,14 @@ release has published yet ([known gaps](#known-gaps)).
 | [**Integrations**](docs/integrations.md) | SIEM pipelines (Splunk, Elastic, Datadog, Sentinel, SecOps, Security Lake), OCSF CloudEvents, Prometheus and Grafana, SARIF in and out, Kubescape reports in, PolicyReports | ✅ |
 | [**Developer surface**](docs/guides/README.md) | CLI, pre-commit hooks, GitHub Actions and templates for five other CI systems, Scan API clients with agent-framework hooks, a local guard for AI coding assistants, the Cigua MCP server | ✅ |
 
-✅ built and tested end to end · ◐ built, with parts open or not yet run
-against live services. Every feature, with the engine behind it, is in the
+Two notes on the runtime guard:
+
+- A default Helm install has only the Coraza + CRS detector
+  ([known gaps](#known-gaps)).
+- Other detectors run as bring your own, labelled, with admitted-only as an
+  option ([ADR-0079](docs/adr/0079-bring-your-own-detector.md)).
+
+Every feature, with the engine behind it, is in the
 [feature map](docs/feature-map.md).
 
 ## See it in action
@@ -567,6 +644,12 @@ docs/        guides, reference (docs/reference: generated by hack/refgen), ADRs,
 
 ## Standards and integrations
 
+The LLM APIs, agent frameworks, CI systems, SIEMs, protocols and standards
+that Cigua supports.
+
+<details>
+<summary>The full list, by area</summary>
+
 | Area | Supported |
 |---|---|
 | LLM APIs | OpenAI Chat Completions and embeddings, Open Responses, Azure OpenAI, Anthropic Messages (also on Vertex), Bedrock Converse and InvokeModel, Gemini and Vertex `generateContent`, Cohere v2, SSE and NDJSON streams, any OpenAI-compatible endpoint ([providers](docs/providers.md)) |
@@ -581,16 +664,33 @@ docs/        guides, reference (docs/reference: generated by hack/refgen), ADRs,
 | Frameworks mapped | OWASP Top 10 for LLM Applications 2025 and 2026, OWASP Top 10 for Agentic Applications, MITRE ATLAS (2026.11), NIST AI RMF, ISO/IEC 42001, EU AI Act |
 | Operations | Prometheus, Grafana, OpenTelemetry, Falco, Tetragon, Argo Workflows, KEDA, Knative Eventing, Backstage, Cloud Custodian, Kubescape |
 
+</details>
+
 ## Enterprise readiness
+
+What is in place for running Cigua in a cluster: a signed supply chain,
+Kubernetes-native configuration, shared state across replicas, metrics and
+an audit log, and end-to-end tests. Cigua is still pre-1.0
+([status](#status)).
+
+<details>
+<summary>What each of those means</summary>
 
 | | |
 |---|---|
 | **Secure supply chain** | SHA-pinned CI actions, dependency maturity gates, keyless-signed images with SLSA provenance and SBOMs, digest-pinned release values, govulncheck on every shipped binary, an installer that refuses an archive it cannot verify, FIPS 140-3 builds ([self-assessment](docs/security-self-assessment.md)) |
 | **Kubernetes-native** | CRDs (`SecurityProfile`, `AgentPolicy`, `AgentQuarantine`, `ResponsePlaybook`, `ScanPolicy`, `RedTeamCampaign`, `AIAsset`, ...), hot-reloaded guard configuration, least-privilege RBAC generated from code, NetworkPolicies, versioned APIs with a [compatibility and upgrade policy](docs/compatibility.md) |
-| **Highly available** | Guard replicas share approvals, grants and the kill switch through Kubernetes, and flow state through NATS JetStream with `guard.flowStore.backend: jetstream` ([ADR-0027](docs/adr/0027-shared-guard-state.md), [ADR-0041](docs/adr/0041-shared-flow-state.md); the default memory store needs one replica). PodDisruptionBudgets, topology spread, optional autoscaling, and fail closed when no guard answers ([operations](docs/operations.md)) |
+| **Highly available** | Guard replicas share approvals, grants and the kill switch through Kubernetes, and flow state through NATS JetStream. PodDisruptionBudgets, topology spread, optional autoscaling, and fail closed when no guard answers ([operations](docs/operations.md)) |
 | **Observable and auditable** | Metrics for verdicts, detections, latency, tokens, cost, flow control and approvals; alert rules and Grafana; OCSF findings to your SIEM; a hash-chained audit log of approvals, grants and quarantines |
 | **Measured** | [Cigua Bench](docs/bench.md) publishes detector and scanner scorecards and gates regressions in CI |
 | **Tested end to end** | 31 suites run the real binaries against real Envoy, kind, Kyverno, Tetragon, NATS and detector plugins, each proving one claim ([test suites](docs/test-suites.md)) |
+
+Shared flow state needs `guard.flowStore.backend: jetstream`; the default
+memory store needs one replica
+([ADR-0027](docs/adr/0027-shared-guard-state.md),
+[ADR-0041](docs/adr/0041-shared-flow-state.md)).
+
+</details>
 
 ## Status
 
@@ -601,26 +701,66 @@ change.
 
 ### Roadmap phases
 
-| State | Phases |
-|---|---|
-| **Done** | 0–8: engine, shift-left, admission, runtime guard, agent security, red teaming, posture, console and shipping · 9: Bench, for the reference plugins · 20: compliance evidence |
-| **Mostly done** | 11: vendor integrations, tested against fakes but not yet against a live vendor account · 15: multimodal (open: an image captioner and C2PA) · 17: agent credentials and containment (open: the end-to-end run on a cluster with SPIRE, Tetragon and the broker, and shared flow state on a NATS cluster) |
-| **Started** | 10: detector completion · 12: continuous learning · 13: ecosystem adapters (SARIF import) · 14: v1.0 hardening (`v1beta1` CRDs, upgrade policy and tests, chaos test, FIPS builds) · 18: detection and response (session assessment, response playbooks) |
-| **Planned** | 16: RAG and data security · 19: workforce AI · 21: privacy · 22: fleet ([expansion plan](docs/expansion-plan.md)) |
+**Done**
+
+- 0–8: engine, shift-left, admission, runtime guard, agent security, red
+  teaming, posture, console and shipping
+- 9: Bench, for the reference plugins
+- 20: compliance evidence
+
+**Mostly done**
+
+- 11: vendor integrations. Tested against fakes, not yet against a live
+  vendor account.
+- 15: multimodal. Open: an image captioner and C2PA.
+- 17: agent credentials and containment. Open: the end-to-end run on a
+  cluster with SPIRE, Tetragon and the broker, and shared flow state on a
+  NATS cluster.
+
+**Started**
+
+- 10: detector completion
+- 12: continuous learning
+- 13: ecosystem adapters (SARIF import)
+- 14: v1.0 hardening (`v1beta1` CRDs, upgrade policy and tests, chaos test,
+  FIPS builds)
+- 18: detection and response (session assessment, response playbooks)
+
+**Planned**
+
+- 16: RAG and data security
+- 19: workforce AI
+- 21: privacy
+- 22: fleet ([expansion plan](docs/expansion-plan.md))
 
 ### Reviews
 
-A black-box test on 2026-12-02 found about 70 ways around inspection; all
-are closed and kept as regression tests
-([ADR-0015](docs/adr/0015-inspect-by-default.md)). A hardening review on
-2026-12-04 found 67 gaps; two remain, both waiting on upstream releases
-([record](docs/sessions/2026-12-04-hardening-review.md)). There has been no
-external audit yet.
+- A black-box test on 2026-12-02 found about 70 ways around inspection. All
+  are closed and kept as regression tests
+  ([ADR-0015](docs/adr/0015-inspect-by-default.md)).
+- A hardening review on 2026-12-04 found 67 gaps. Two remain, both waiting
+  on upstream releases
+  ([record](docs/sessions/2026-12-04-hardening-review.md)).
+- There has been no external audit yet.
 
 ### Known gaps
 
-The biggest limits today, in one line each. [Known gaps](docs/known-gaps.md)
-gives each one in full, with its numbers and where it is tracked.
+The biggest limits today, in short. [Known gaps](docs/known-gaps.md) gives
+each one in full, with its numbers and where it is tracked.
+
+**Scanner (v0.1)**
+
+| Gap | In short |
+|---|---|
+| **The skill check misses many malicious skills** | It catches 28.8% of generated attacks on the held-out half, against 47% to 56% for Cisco's skill-scanner and agent-audit. Rules written since are not yet scored on held-out files. |
+| **Tool-description checks know wordings, not intent** | Of 49 freely worded poisoned descriptions, Cigua finds 3 and Cisco's scanner 1. A clean result means no known wording, not a safe tool. |
+| **Model-file scanning raises false alarms** | 1.2% of new safe files fail the gate, against an aim of 1%. In the fourth round 16 of 20 TorchScript archives failed; the fix is not yet measured on new files. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
+| **Model files no scanner reads pass the default gate** | They are listed, as low severity. The strict profile fails them. |
+| **Chat-template scan** | A template that takes attribute names from chat messages, one per subscript, is not reported. A genuine template can be flagged high. |
+| **The opt-in skill judge can still send some secrets** | It redacts what the secret rules match and tokens that look random, and holds back files with a secret finding. A passphrase, a short token, or a split or encoded key, in a file that no rule reports, still leaves with the skill. |
+| **The inventory lists only models that are written out** | On six new repositories it listed 203 of 522 models (39%), on six others 183 of 228 (80%); the fix made between them had nothing to act on in the second six, so it is not shown to help. A model name the code computes is not listed, and the AI-BOM says its completeness is unknown. |
+
+**Runtime guard (preview)**
 
 | Gap | In short |
 |---|---|
@@ -628,15 +768,8 @@ gives each one in full, with its numbers and where it is tracked.
 | **Prompt injection is below target on one suite** | F1 0.91 on deepset and 1.00 on gandalf, but 1.6% false alarms on jailbreak-cls, against a 1% target. The model is not published yet. |
 | **Non-English prompts** | The classifiers flag 36% of harmless non-English prompts. An opt-in translation pass cuts that to 4%, at about 0.7 s more per flagged prompt on CPU. |
 | **Windowed streaming is opt-in** | With it on, text released before a late detection has already reached the client. The default buffers instead. |
-| **Chat-template scan** | A template that takes attribute names from chat messages, one per subscript, is not reported. A genuine template can be flagged high. |
-| **The skill check misses many malicious skills** | It catches 28.8% of generated attacks on the held-out half, against 47% to 56% for Cisco's skill-scanner and agent-audit. Rules written since, for code that does harm without a download and for more spellings of download-and-run, are not yet scored on held-out files. |
-| **The opt-in skill judge can still send a secret that is written in words, short or encoded** | It redacts what the secret rules' patterns match and tokens that look random, in files, names and findings, each text whole before it is cut, holds back every name of a file with a secret finding, and refuses a file that changed after it listed the files, which it does before the scanners run. A passphrase, a short token, a split or encoded key, or a value in the exact form of a digest after the digest's name, in a file that no rule reports, still leaves with the skill. A redaction makes the skill judged in part. |
-| **Tool-description checks know wordings, not intent** | Of 49 freely worded poisoned descriptions, Cigua finds 3 and Cisco's scanner 1. A clean result means no known wording, not a safe tool. |
-| **Model-file scanning raises false alarms** | 1.2% of new safe files fail the gate, against an aim of 1%. In the fourth round 16 of 20 TorchScript archives failed, for a newly found cause; the fix passes those files but is not yet measured on new ones. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
-| **Model files no scanner reads pass the default gate** | They are listed, as low severity. The strict profile fails them. |
 | **Pipe-to-shell in prompts and tool results** | In a tool result it is only reported, and prompts rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows is blocked either way. |
-| **Some attack commands in tool calls pass** | The command rules block 182 of 182 attack commands of the audits' lists ([`bench/datasets/guard/tool-calls.yaml`](bench/datasets/guard/tool-calls.yaml), measured and not gated) and all 164 the third audit found allowed, but static reading of a shell command cannot be complete: uploads and a secret of no known vendor sent to a named host, code fetched by `git`, `pip` or `npm` and run, a downloaded package given to a package installer, a program named by a variable the call never set, and state an earlier call left are allowed where an agent may use a shell tool without flow control and approval. Since 2026-12-23 a download written to a start-up, cron or hook file or run without a shell, a known vendor's secret sent to another public host, and a program named by a file the call reads are blocked (173, 19 and 158 forms, each of them blocked). 44 of 284 ordinary commands are blocked: 29 by the Coraza rule set alone and 15 by the command rules, by design. |
-| **The inventory lists only models that are written out** | On six new repositories it listed 203 of 522 models (39%), on six others 183 of 228 (80%); the fix made between them had nothing to act on in the second six, so it is not shown to help. A model name the code computes is not listed, and the AI-BOM says its completeness is unknown. |
+| **Some attack commands in tool calls pass** | The command rules block all 182 attack commands of the audits' lists ([`bench/datasets/guard/tool-calls.yaml`](bench/datasets/guard/tool-calls.yaml)), but reading a shell command statically cannot be complete. Where an agent may use a shell tool without flow control and approval, some forms still pass, such as code fetched by `git`, `pip` or `npm` and then run. 23 of 284 ordinary commands are blocked: 15 by the command rules, by design, and 8 by the Coraza rule set alone. |
 
 ### What comes next
 
