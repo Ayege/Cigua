@@ -25,8 +25,10 @@ const (
 	sevMedium     = "medium"
 	kindMCPConfig = "mcp_config"
 	kindMCPTools  = "mcp_tools"
-	gitDir        = ".git"
-	labelOverride = "instruction override"
+	// kindClaudeSettings is a settings file of Claude Code.
+	kindClaudeSettings = "claude_settings"
+	gitDir             = ".git"
+	labelOverride      = "instruction override"
 )
 
 // Finding follows the scanner output contract (contracts/schemas/scanner-finding.schema.json).
@@ -52,7 +54,7 @@ func Classify(path string) string {
 	lower := strings.ToLower(base)
 	switch {
 	case (lower == "settings.json" || lower == "settings.local.json") && strings.Contains(filepath.ToSlash(path), ".claude/"):
-		return "claude_settings"
+		return kindClaudeSettings
 	case app.IsMCPConfigName(path): // the inventory's list too
 		return kindMCPConfig
 	case strings.HasSuffix(lower, ".mcp-tools.json"):
@@ -99,7 +101,7 @@ func ScanPath(root string) ([]Finding, error) {
 	if !info.IsDir() {
 		return ScanFile(root)
 	}
-	skills := newSkillSet(root)
+	skills, hooks := newSkillSet(root), newHookSet(root)
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -110,11 +112,11 @@ func ScanPath(root string) ([]Finding, error) {
 			}
 			return nil
 		}
-		fs, err := scanFile(p, skills)
-		fs = describeMore(fs)
-		out = append(out, fs...)
+		fs, err := scanFile(p, skills, hooks)
+		out = append(out, describeMore(fs)...)
 		return err
 	})
+	out = append(out, describeMore(hooks.findings())...)
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Location != out[j].Location {
 			return out[i].Location < out[j].Location
@@ -129,11 +131,12 @@ func ScanPath(root string) ([]Finding, error) {
 // how many more there are (attribute more_matches).
 func ScanFile(path string) ([]Finding, error) {
 	path = filepath.Clean(path)
-	fs, err := scanFile(path, newSkillSet(filepath.Dir(filepath.Dir(path))))
-	return describeMore(fs), err
+	hooks := newHookSet("")
+	fs, err := scanFile(path, newSkillSet(filepath.Dir(filepath.Dir(path))), hooks)
+	return describeMore(append(fs, hooks.findings()...)), err
 }
 
-func scanFile(path string, skills *skillSet) ([]Finding, error) {
+func scanFile(path string, skills *skillSet, hooks *hookSet) ([]Finding, error) {
 	kind := Classify(path)
 	var unread []Finding
 	use := useOther
@@ -144,7 +147,7 @@ func scanFile(path string, skills *skillSet) ([]Finding, error) {
 		if path == k.file {
 			unread = k.unreadFindings()
 			for _, p := range k.extra { // the files a text names in a directory the scan leaves out
-				fs, err := scanFile(p, skills)
+				fs, err := scanFile(p, skills, hooks)
 				if err != nil {
 					return nil, err
 				}
@@ -167,7 +170,7 @@ func scanFile(path string, skills *skillSet) ([]Finding, error) {
 	// file or an MCP configuration, and with the skill.
 	var out []Finding
 	if byKind {
-		out = scanKind(path, b, kind)
+		out = append(scanKind(path, b, kind), hooks.declare(path, b)...)
 	}
 	switch use {
 	case useScript:
@@ -220,7 +223,7 @@ func scanKind(path string, b []byte, kind string) []Finding {
 		return scanSkill(path, b)
 	case "env":
 		return scanEnv(path, b)
-	case "claude_settings":
+	case kindClaudeSettings:
 		return scanClaudeSettings(path, b)
 	case "markdown":
 		return scanMarkdownComments(path, b)
