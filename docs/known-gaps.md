@@ -143,7 +143,7 @@ Tracking: [plugins/README.md](../plugins/README.md), [threat T317](threat-model.
 
 ## HTML is read as markup when no extractor serves it
 
-The chart ships every extractor off. An HTML file in a tool result, a prompt or a reply is then inspected as raw markup, reported with `CG-PI-006` and let through ([multimodal](multimodal.md#html-without-an-extractor)). Only the detectors that run read it: on a default Helm install that is Coraza and the built-in rules. What still passes, and what an extractor or `multimodal: {unresolved: block}` closes:
+The chart ships every extractor off. An HTML file in a tool result, a prompt or a reply is then inspected as raw markup, reported with `CG-PI-006` and let through ([multimodal](multimodal.md#html-without-an-extractor)). Only the detectors that run read it: on a default Helm install that is Coraza and the built-in rules. What still passes, and what an extractor closes (a rule `{id: CG-PI-006, action: block}`, as in the strict example profile, refuses such HTML in tool calls and results; `multimodal: {unresolved: block}` refuses it everywhere, with every other file no extractor read):
 
 - a phrase split by tags or comments (`ig<b></b>nore pre<!-- -->vious`), which a reader joins and the detectors see split;
 - a phrase built by the page: a script that writes it, `content:` in a style sheet, a form or an attribute that a reader puts together;

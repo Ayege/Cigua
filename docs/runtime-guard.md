@@ -189,8 +189,9 @@ Rules that hold for every format:
   profile's multimodal policy (flag in prompts and responses, block in tool
   calls and results). HTML that no extractor serves is inspected as raw
   markup and flagged with `CG-PI-006` in every direction, unless
-  `multimodal.unresolved` is stricter than `flag` or the guard cannot read
-  all of it
+  `multimodal.unresolved` is stricter than `flag`, a rule for `CG-PI-006`
+  blocks it in tool calls and results (the strict example profile has one) or
+  the guard cannot read all of it
   ([HTML without an extractor](multimodal.md#html-without-an-extractor)).
 - **Constants.** In the provider's envelope, a short single-token value
   under `role`, `type`, `model` or an id key is not inspected. Anything with

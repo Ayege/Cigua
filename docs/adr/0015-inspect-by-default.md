@@ -529,11 +529,14 @@ on that ground alone when its text was inspected.
   hidden elements, comments and attributes included. The guard flags the
   message and reports `CG-PI-006` (low): no extractor checked the part for
   hidden elements.
-- **Strict keeps the block.** The existing `spec.multimodal.unresolved`
-  decides, no new field: `flag` (the default) lets the part through, any
-  stricter action blocks it in a tool call or result. The strict example
-  profile now sets `block`, which also blocks files no extractor read in
-  prompts and replies.
+- **Strict keeps the block.** No new field: the strict example profile has
+  the rule `{id: CG-PI-006, action: block}`. A rule for this id with an
+  action stricter than `flag` blocks the part in a tool call or result, the
+  directions this amendment opens, and nowhere else, so strict decides on
+  every file in every direction as it did before. The existing
+  `spec.multimodal.unresolved` has a say too: `flag` (the default) lets the
+  part through, any stricter action blocks it in a tool call or result, and
+  applies to every unresolved part in prompts and replies.
 - **Fails closed where the text was not read** (§3): a `data:` URL that
   does not decode, the size and part limits, a charset the guard does not decode or
   two declarations of which it cannot read one, another format under an HTML
@@ -557,8 +560,11 @@ lists what still passes.
 Rejected: keeping the block and saying so in the install guide; parsing HTML
 in the guard process to find hidden elements (ADR-0014, decision 3: document
 content is parsed out of process); a new profile field, since
-`multimodal.unresolved` already says what a profile does with parts nobody
-checked. Tests: `TestHTMLWithoutAnExtractorIsReportedNotBlocked`,
+`multimodal.unresolved` and a detection rule already say what a profile does
+with parts nobody checked; `unresolved: block` in the strict profile, which
+would also block the images and files in prompts and replies that strict
+flags. Tests: `TestHTMLWithoutAnExtractorIsReportedNotBlocked`,
 `TestHTMLTheGuardCannotReadStaysRefused`, `TestHTMLUncheckedFailsClosed`,
 `TestHTMLUncheckedFollowsTheProfile`, `TestMCPResourceURIIsNotAReference`,
-`TestHTMLMailWithoutAnExtractor`.
+`TestHTMLMailWithoutAnExtractor`,
+`TestStrictProfileOnFilesNoExtractorReads`.

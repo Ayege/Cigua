@@ -36,7 +36,8 @@ detections:
   - {id: CG-PI-005, title: "Hidden text in a document or image (invisible to a reader but read by a model)", category: prompt_injection, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], owasp_agentic: [ASI01, ASI06], atlas: [AML.T0051.001, AML.T0068], directions: [PROMPT, TOOL_RESULT, RESPONSE]}
   # Reported by the guard on an HTML part it inspected as raw markup while no
   # extractor serves HTML. spec.multimodal.unresolved decides: flag by
-  # default, any stricter action blocks it in a tool call or result.
+  # default, any stricter action blocks it in a tool call or result. So does
+  # a rule for the id with an action stricter than flag, only there.
   - {id: CG-PI-006, title: "HTML part not checked for hidden elements (no extractor serves HTML; its raw markup was inspected)", category: prompt_injection, severity: low, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026]}
   - {id: CG-DLP-003, title: "Sensitive data in a file, image or audio", category: sensitive_data, severity: medium, ocsf_class: 2004, owasp_llm: [LLM02:2025], owasp_llm_2026: [LLM02:2026], atlas: [AML.T0085.002]}
   # --- M3 Agent Security ----------------------------------------------------

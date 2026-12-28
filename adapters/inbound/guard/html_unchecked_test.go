@@ -146,7 +146,8 @@ func TestHTMLWithoutAnExtractorIsReportedNotBlocked(t *testing.T) {
 }
 
 // The profile's settings: anything stricter than flag blocks in a tool
-// result, and a rule for the id tightens but never loosens.
+// result, and a rule for the id tightens but never loosens. In a prompt or a
+// reply the rule does not count: multimodal.unresolved applies as set.
 func TestHTMLUncheckedFollowsTheProfile(t *testing.T) {
 	rule := func(enabled bool, a domain.Action) map[domain.DetectionID]domain.DetectionRule {
 		return map[domain.DetectionID]domain.DetectionRule{app.IDHTMLUnchecked: {Enabled: enabled, Action: a}}
@@ -155,18 +156,19 @@ func TestHTMLUncheckedFollowsTheProfile(t *testing.T) {
 		name       string
 		unresolved domain.Action
 		rules      map[domain.DetectionID]domain.DetectionRule
-		want       domain.Action
+		want       domain.Action // in a tool result
+		elsewhere  domain.Action // in a prompt or a reply
 		finding    bool
 	}{
-		{"unset", domain.ActionAllow, nil, domain.ActionFlag, true},
-		{"redact", domain.ActionRedact, nil, domain.ActionBlock, true},
-		{"require_approval", domain.ActionRequireApproval, nil, domain.ActionBlock, true},
-		{"block", domain.ActionBlock, nil, domain.ActionBlock, true},
-		{"a rule that blocks", domain.ActionFlag, rule(true, domain.ActionBlock), domain.ActionBlock, true},
-		{"a rule that redacts", domain.ActionFlag, rule(true, domain.ActionRedact), domain.ActionBlock, true},
-		{"a rule that allows", domain.ActionFlag, rule(true, domain.ActionAllow), domain.ActionFlag, true},
-		{"a rule that allows under block", domain.ActionBlock, rule(true, domain.ActionAllow), domain.ActionBlock, true},
-		{"a disabled rule", domain.ActionFlag, rule(false, domain.ActionBlock), domain.ActionFlag, false},
+		{"unset", domain.ActionAllow, nil, domain.ActionFlag, domain.ActionFlag, true},
+		{"redact", domain.ActionRedact, nil, domain.ActionBlock, domain.ActionRedact, true},
+		{"require_approval", domain.ActionRequireApproval, nil, domain.ActionBlock, domain.ActionRequireApproval, true},
+		{"block", domain.ActionBlock, nil, domain.ActionBlock, domain.ActionBlock, true},
+		{"a rule that blocks", domain.ActionFlag, rule(true, domain.ActionBlock), domain.ActionBlock, domain.ActionFlag, true},
+		{"a rule that redacts", domain.ActionFlag, rule(true, domain.ActionRedact), domain.ActionBlock, domain.ActionFlag, true},
+		{"a rule that allows", domain.ActionFlag, rule(true, domain.ActionAllow), domain.ActionFlag, domain.ActionFlag, true},
+		{"a rule that allows under block", domain.ActionBlock, rule(true, domain.ActionAllow), domain.ActionBlock, domain.ActionBlock, true},
+		{"a disabled rule", domain.ActionFlag, rule(false, domain.ActionBlock), domain.ActionFlag, domain.ActionFlag, false},
 	} {
 		e := htmlEngine(t, false)
 		pub := &fakes.Publisher{}
@@ -180,6 +182,22 @@ func TestHTMLUncheckedFollowsTheProfile(t *testing.T) {
 		}
 		if (len(pub.Findings) == 1) != c.finding || c.finding && pub.Findings[0].Severity != domain.SeverityLow {
 			t.Errorf("%s: published %+v", c.name, pub.Findings)
+		}
+		part := `{"inlineData":{"mimeType":"text/html","data":"` + b64(page("")) + `"}}`
+		m := Meta{Path: "/v1beta/models/g:generateContent"}
+		for where, out := range map[string]Outcome{
+			"prompt": e.Request(context.Background(), m, []byte(`{"contents":[{"role":"user","parts":[`+part+`]}]}`)),
+			"reply":  e.Response(context.Background(), m, FormatGemini, "application/json", []byte(`{"candidates":[{"content":{"role":"model","parts":[`+part+`]}}]}`)),
+		} {
+			var act domain.Action
+			for _, v := range out.Verdicts {
+				if strings.Contains(strings.Join(v.Reasons, ";"), "hidden elements") {
+					act = v.Action
+				}
+			}
+			if act != c.elsewhere || fired(out)["CG-PI-006"] != c.finding {
+				t.Errorf("%s, in a %s: %v fired %v, want %v, finding %v", c.name, where, act, fired(out), c.elsewhere, c.finding)
+			}
 		}
 	}
 }

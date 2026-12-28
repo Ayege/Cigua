@@ -87,14 +87,18 @@ func (e *Engine) extractParts(ctx context.Context, m Meta, prof domain.Profile, 
 // detectors read and which no extractor checked for hidden elements. The
 // profile's multimodal.unresolved decides (flag by default; anything
 // stricter blocks in a tool call or result). A rule the profile gives the id
-// only tightens that (an action stricter than flag blocks) or, disabled,
-// drops the finding: the verdict and its reason stay.
+// with an action stricter than flag blocks the part in a tool call or result
+// alone, where every other unresolved part is refused; in a prompt or a reply
+// multimodal.unresolved applies as set. A disabled rule drops the finding:
+// the verdict and its reason stay.
 func (e *Engine) htmlUnchecked(ctx context.Context, m Meta, prof domain.Profile, proto domain.Protocol, ex domain.Extraction, kind string, out *Outcome) {
 	part := ex.Part
 	act := prof.Multimodal.HTMLUncheckedAction(part.Direction)
 	rule, listed := prof.Detections[app.IDHTMLUnchecked]
 	if listed && rule.Enabled && !rule.Action.Passes() {
-		act = domain.ActionBlock
+		// The action every unresolved part gets there: a block in a tool call
+		// or result, the profile's own setting elsewhere.
+		act = prof.Multimodal.UnresolvedAction(part.Direction)
 	}
 	c := contentFor(m)
 	c.Direction, c.Protocol = part.Direction, proto

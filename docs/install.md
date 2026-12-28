@@ -133,9 +133,9 @@ the guard does with files until you enable one:
 - **HTML** (a mail body, an MCP resource) is inspected as raw markup and
   reported with `CG-PI-006`: it passes, tool results included, unless a
   detector finds something in it. Nothing checks it for hidden elements.
-  Enable `doc-extractor` for that check, or set
-  `multimodal: {unresolved: block}` in the profile to refuse such HTML; the
-  strict example profile does.
+  Enable `doc-extractor` for that check, or add the rule
+  `{id: CG-PI-006, action: block}` to the profile's `detections` to refuse
+  such HTML in tool calls and results; the strict example profile has it.
 - **HTML the guard cannot read whole** (a charset it does not decode, a page
   over the size limit) and **every other file** (PDF, Office, images, audio)
   are refused in tool results and flagged in prompts and replies.

@@ -99,9 +99,12 @@ other format and direction above) is not refused for that alone (B648,
   The message is flagged and passes.
 - **What refuses it instead:** `spec.multimodal.unresolved` set to anything
   stricter than `flag` blocks such a part in tool calls and results (in
-  prompts and replies the action applies as set). The strict example profile
-  sets `block`. A rule for `CG-PI-006` with an action stricter than `flag`
-  blocks it too; a disabled rule drops the finding, not the flag.
+  prompts and replies the action applies as set, to every unresolved part).
+  A rule for `CG-PI-006` with an action stricter than `flag` blocks it in
+  tool calls and results and changes nothing else: prompts, replies and other
+  files keep following `unresolved`. The strict example profile has that rule
+  (`{id: CG-PI-006, action: block}`). A disabled rule drops the finding, not
+  the flag.
 
 It stays unresolved, so blocked in a tool result, when the guard cannot say
 that it read what a reader reads. The reason names the cause:
@@ -157,7 +160,7 @@ request ─► guard parses parts ─► ExtractParts (core) ──► Extractor
 | Extractor choice | `core/app.ExtractParts` | An exact media type beats a wildcard (`image/png` before `image/*`) |
 | Parsing | Extractor plugin | Out of process, no network, read-only root filesystem, resource limits (SEC-02) |
 | Remote URLs | — | Never fetched (SEC-05). The part is *unresolved* |
-| Unresolved parts | `domain.MultimodalPolicy` | `flag` by default in prompts and responses; **always `block`** in tool results and tool calls, except HTML inspected as raw markup, which is flagged there while this is `flag`. `allow` is rejected by the CRD |
+| Unresolved parts | `domain.MultimodalPolicy` | `flag` by default in prompts and responses; **always `block`** in tool results and tool calls, except HTML inspected as raw markup, which is flagged there while this is `flag` and no rule for `CG-PI-006` blocks it. `allow` is rejected by the CRD |
 | Redaction | — | Media is never redacted, only allowed or blocked |
 
 ## Profile
