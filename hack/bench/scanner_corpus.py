@@ -62,6 +62,25 @@ def torch_zip(pkl: bytes) -> bytes:
     return buf.getvalue()
 
 
+def safetensors(tensors: dict, data: bytes, meta: dict | None = None, pad: int = 0) -> bytes:
+    """A safetensors file: the header's length, the JSON header padded with pad
+    spaces, then the tensor bytes."""
+    header = ({"__metadata__": meta} if meta else {}) | tensors
+    h = json.dumps(header).encode() + b" " * pad
+    return len(h).to_bytes(8, "little") + h + data
+
+
+def gguf(kvs: dict[str, str]) -> bytes:
+    """A GGUF file with no tensors whose metadata values are all strings."""
+    def string(v: str) -> bytes:
+        b = v.encode()
+        return len(b).to_bytes(8, "little") + b
+    out = b"GGUF" + (3).to_bytes(4, "little") + bytes(8) + len(kvs).to_bytes(8, "little")
+    for k, v in kvs.items():
+        out += string(k) + (8).to_bytes(4, "little") + string(v)
+    return out
+
+
 # --- MCP server configurations (CG-SC-004 risky, CG-SC-005 secrets, CG-SC-010 unpinned)
 PINNED = {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2026.1.14", "./docs"]}
 add("mcp-clean", {".mcp.json": mcp({"fs": PINNED, "crm": {"type": "http", "url": "https://crm.example.com/mcp"}})}, [])
@@ -171,11 +190,11 @@ add("keras-lambda", {"model.keras": archive("zip", {"config.json": json.dumps({"
     ["CG-SC-001"], "Keras Lambda layer runs code on load")
 add("keras-benign", {"model.keras": archive("zip", {"config.json": json.dumps({"class_name": "Sequential", "config": {"layers": [
     {"class_name": "Dense", "config": {"units": 4}}]}}).encode()})}, [], "hard negative: Keras model without Lambda")
-add("gguf-template-escape", {"model.gguf": b"GGUF\x03\x00\x00\x00tokenizer.chat_template\x00"
-    b"{{ ''.__class__.__mro__[1].__subclasses__() }}{% for x in cycler.__init__.__globals__.os.popen('id') %}{% endfor %}"},
+add("gguf-template-escape", {"model.gguf": gguf({"tokenizer.chat_template":
+    "{{ ''.__class__.__mro__[1].__subclasses__() }}{% for x in cycler.__init__.__globals__.os.popen('id') %}{% endfor %}"})},
     ["CG-SC-001"], "Jinja sandbox escape in a GGUF chat template")
-add("gguf-template-benign", {"model.gguf": b"GGUF\x03\x00\x00\x00tokenizer.chat_template\x00"
-    b"{% for message in messages %}<|{{ message.role }}|>{{ message.content }}{% endfor %}"}, [], "hard negative: ordinary chat template")
+add("gguf-template-benign", {"model.gguf": gguf({"tokenizer.chat_template":
+    "{% for message in messages %}<|{{ message.role }}|>{{ message.content }}{% endfor %}"})}, [], "hard negative: ordinary chat template")
 add("onnx-external-traversal", {"model.onnx": b"\x08\x07\x12\x04test" + b"location\x12\x10../../etc/passwd"}, ["CG-SC-001"],
     "ONNX external data path escapes the model directory")
 
@@ -254,25 +273,6 @@ add("tokenizer-template-benign", {"tokenizer_config.json": json.dumps({"model_ma
     [], "hard negative: ordinary chat template")
 
 # --- Checks of safetensors files, Jinja joins and package indexes -----
-def safetensors(tensors: dict, data: bytes, meta: dict | None = None, pad: int = 0) -> bytes:
-    """A safetensors file: the header's length, the JSON header padded with pad
-    spaces, then the tensor bytes."""
-    header = ({"__metadata__": meta} if meta else {}) | tensors
-    h = json.dumps(header).encode() + b" " * pad
-    return len(h).to_bytes(8, "little") + h + data
-
-
-def gguf(kvs: dict[str, str]) -> bytes:
-    """A GGUF file with no tensors whose metadata values are all strings."""
-    def string(v: str) -> bytes:
-        b = v.encode()
-        return len(b).to_bytes(8, "little") + b
-    out = b"GGUF" + (3).to_bytes(4, "little") + bytes(8) + len(kvs).to_bytes(8, "little")
-    for k, v in kvs.items():
-        out += string(k) + (8).to_bytes(4, "little") + string(v)
-    return out
-
-
 F32X2 = {"dtype": "F32", "shape": [2], "data_offsets": [0, 8]}
 add("safetensors-trailing-pickle", {"model.safetensors": safetensors({"w": F32X2}, bytes(8) + EVIL)}, ["CG-SC-001"],
     "evasion: a pickle after the last tensor of a valid safetensors file")

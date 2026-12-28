@@ -259,12 +259,12 @@ look-alike). Pickles are written opcode by opcode and never loaded. The
 scanners from before B224 and B264 miss six of those cases, and the gate
 fails on them.
 
-The committed scorecard (99 samples, 2026-12-28) has one miss: CG-SC-001
-recall 34 of 35 with no false positive, and 1.000 for the other six ids. The
-miss is `gguf-template-escape`, whose GGUF file is only the magic, the version
-and loose template text, not the metadata structure a loader reads; the pickle
-scanner has read GGUF metadata by its structure since 2026-12-20. The samples
-added since are well-formed GGUF files.
+The committed scorecard (99 samples, 2026-12-28) has recall 1.000 and no
+false positive for the seven ids. The pickle scanner reads GGUF metadata by
+its structure since 2026-12-20, so every GGUF sample is a well-formed file;
+before 2026-12-28 two of them were only the magic, the version and loose
+template text, which no loader reads, and the escape in one of them was not
+reported.
 
 ## Guard suites (whole guard, wire formats)
 

@@ -1,16 +1,14 @@
-created: "2026-12-28T21:23:12.131113Z"
+created: "2026-12-28T22:41:39.88304Z"
 detections:
-- f1: 0.9855
-  fn: 1
+- f1: 1
+  fn: 0
   fp: 0
   fpr: 0
   id: CG-SC-001
-  misses:
-  - gguf-template-escape
   precision: 1
-  recall: 0.9714
+  recall: 1
   tn: 64
-  tp: 34
+  tp: 35
 - f1: 1
   fn: 0
   fp: 0
@@ -68,9 +66,9 @@ detections:
 detector: all-scanners
 errors: 0
 latencyMs:
-  p50: 102.4695
-  p95: 120.9414
-  p99: 438.1017
+  p50: 1062.2194
+  p95: 2056.191
+  p99: 2371.8641
 normalized: false
 samples: 99
 suite: scanners-seed
