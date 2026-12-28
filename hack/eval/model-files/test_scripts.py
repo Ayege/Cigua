@@ -191,10 +191,12 @@ class Score(unittest.TestCase):
 
     def test_fickling_and_modelaudit_run_offline_on_the_file(self):
         """Each is given the file (not its directory), under a sandbox that denies the network, with modelaudit's telemetry off."""
-        self.assertEqual(score.offline(["x", "y"])[:3], score.NO_NETWORK[:3])
-        self.assertEqual(score.offline(["x", "y"])[-2:], ["x", "y"])
-        self.assertIn("PROMPTFOO_DISABLE_TELEMETRY=1", score.offline(["x"]))
-        self.assertIn("NO_ANALYTICS=1", score.offline(["x"]))
+        with mock.patch.object(shutil, "which", return_value="/usr/bin/sandbox-exec"):  # only macOS has it; CI runs on Linux
+            cmd = score.offline(["x", "y"])
+        self.assertEqual(cmd[:3], score.NO_NETWORK[:3])
+        self.assertEqual(cmd[-2:], ["x", "y"])
+        self.assertIn("PROMPTFOO_DISABLE_TELEMETRY=1", cmd)
+        self.assertIn("NO_ANALYTICS=1", cmd)
         with mock.patch.object(shutil, "which", return_value=None), self.assertRaises(SystemExit):
             score.offline(["x"])
         with tempfile.TemporaryDirectory() as d:

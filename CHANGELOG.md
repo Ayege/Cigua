@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a model-file test that only passed on macOS, 2026-12-28)
+
+- The test of how `hack/eval/model-files/score.py` runs fickling and ModelAudit without a network needed macOS's `sandbox-exec` and failed in CI's plugins job on Linux. It now checks the command on any system; the script still refuses to run those tools where the sandbox is missing.
+
 ### Changed (more time for the ML detectors in the chart, 2026-12-28)
 
 - **With `mlDetectors.enabled=true` the chart's default profile waits 20 seconds for a detector instead of 1** (`mlDetectors.detectorTimeoutMs`; a higher `defaultProfile.spec.detectorTimeoutMs` wins). A prompt passes, flagged, when a detector runs out of time, and on a 4-CPU node 8,000 characters took 11 seconds, so padding hid an injection. A prompt that takes longer than 20 seconds still passes unless `failureModes.PROMPT` is `closed`. Without `mlDetectors` nothing changes. `ML=1 hack/e2e/phase8-helm.sh` sends an injection after 8,000 characters.
