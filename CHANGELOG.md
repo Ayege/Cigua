@@ -5,6 +5,9 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Tested (end-to-end scripts on kind, 2026-12-28)
+
+- **The CRD rules ran on an API server.** `hack/e2e/phase3-admission.sh` passes on kind (Kubernetes 1.36.1, Kyverno 1.20.0, chart 3.10.0): `crd-rules.sh` 46 of 46, among them the `failureModes` cases (a key in lower case and a value other than `open` or `closed` are refused), and the 3 admission denials. The run showed that its "clean" model was random bytes, which the scan fails as an invalid safetensors file; the script printed that and went on. It now writes a valid file and stops unless the clean model's scan passes and the malicious one's fails. It also says that the failed-scan image is denied for its missing Rekor entry, not for the failed result, and the roadmap, ADR-0005 and the test-suites page no longer claim more. `REG_NAME` names the registry container, so a run can leave an existing `kind-registry` alone (B442).
 ### Fixed (a model-file test that only passed on macOS, 2026-12-28)
 
 - The test of how `hack/eval/model-files/score.py` runs fickling and ModelAudit without a network needed macOS's `sandbox-exec` and failed in CI's plugins job on Linux. It now checks the command on any system; the script still refuses to run those tools where the sandbox is missing.
