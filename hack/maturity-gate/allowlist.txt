@@ -25,6 +25,7 @@
 
 # --- Tier A: CNCF Graduated -------------------------------------------------
 go  k8s.io/                            A   # Kubernetes
+go  k8s.io/apiserver                   A   # Kubernetes: the CEL environment the API server runs CRD rules in; api/v1alpha1 tests only, linked into no binary. Its indirect github.com/google/cel-go stays off this list, so no code may require it directly
 go  sigs.k8s.io/                       A   # Kubernetes SIGs (controller-runtime, yaml)
 go  github.com/envoyproxy/             A   # Envoy, go-control-plane (ext_proc API), Envoy Gateway
 go  istio.io/                          A   # Istio

@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a ScanPolicy that enforces nothing is refused with the rule's message, 2026-12-28)
+
+- **The "nothing to enforce" rule of the `ScanPolicy` CRD read `requireSignature` without `has()`**, so a policy that left it out, as a Go client does for `false`, was refused with `no such key: requireSignature evaluating rule`. It now gets the rule's own message. What is accepted does not change. Apply the new CRDs when you upgrade a chart install.
+- **Every CEL rule of the CRDs runs in `go test`** (`api/v1alpha1`), with the schema and CEL validators of the API server: one accepted and one refused object a rule in every served version, a failure when a CRD gains a rule with no case, and a failure when a CRD would be refused at install (a rule that does not compile or costs too much). `k8s.io/apiserver` and `cel-go` are test-only: no binary links them.
+
 ### Fixed (the score-drift rules load in Prometheus, 2026-12-28)
 
 - **With `prometheusRule.enabled` and the score-drift rules on (the default), Prometheus could not load the chart's rule file**, so none of its alerts existed: `group_left` in the report-rate recording rule took the parenthesis after it as its label list. It is now `group_left ()`.

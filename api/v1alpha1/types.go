@@ -260,7 +260,7 @@ type SecurityProfileList struct {
 
 // ScanPolicySpec declares supply-chain requirements; the operator renders it
 // into Kyverno ClusterPolicies (users never hand-write Kyverno).
-// +kubebuilder:validation:XValidation:rule="self.requireSignature || (has(self.requiredAttestations) && size(self.requiredAttestations) > 0)",message="nothing to enforce: set requireSignature or requiredAttestations"
+// +kubebuilder:validation:XValidation:rule="(has(self.requireSignature) && self.requireSignature) || (has(self.requiredAttestations) && size(self.requiredAttestations) > 0)",message="nothing to enforce: set requireSignature or requiredAttestations"
 // +kubebuilder:validation:XValidation:rule="(has(self.publicKeys) && size(self.publicKeys) > 0) || (has(self.keylessIdentities) && size(self.keylessIdentities) > 0)",message="set publicKeys or keylessIdentities"
 type ScanPolicySpec struct {
 	// ImageReferences are glob patterns of images/modelcars the policy covers.

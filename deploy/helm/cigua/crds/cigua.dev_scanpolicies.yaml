@@ -144,8 +144,8 @@ spec:
             type: object
             x-kubernetes-validations:
             - message: 'nothing to enforce: set requireSignature or requiredAttestations'
-              rule: self.requireSignature || (has(self.requiredAttestations) && size(self.requiredAttestations)
-                > 0)
+              rule: (has(self.requireSignature) && self.requireSignature) || (has(self.requiredAttestations)
+                && size(self.requiredAttestations) > 0)
             - message: set publicKeys or keylessIdentities
               rule: (has(self.publicKeys) && size(self.publicKeys) > 0) || (has(self.keylessIdentities)
                 && size(self.keylessIdentities) > 0)
@@ -349,8 +349,8 @@ spec:
             type: object
             x-kubernetes-validations:
             - message: 'nothing to enforce: set requireSignature or requiredAttestations'
-              rule: self.requireSignature || (has(self.requiredAttestations) && size(self.requiredAttestations)
-                > 0)
+              rule: (has(self.requireSignature) && self.requireSignature) || (has(self.requiredAttestations)
+                && size(self.requiredAttestations) > 0)
             - message: set publicKeys or keylessIdentities
               rule: (has(self.publicKeys) && size(self.publicKeys) > 0) || (has(self.keylessIdentities)
                 && size(self.keylessIdentities) > 0)
