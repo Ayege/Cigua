@@ -38,7 +38,7 @@ ENTRYPOINT ["/usr/local/bin/cigua"]
 #   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" cigua-cli:dev ci .
 # (ci writes cigua.sarif into /work: on Linux the mounted folder is the
 # caller's, so the run takes the caller's user; scan writes nothing.)
-FROM python:3.13-slim AS cli
+FROM python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS cli
 RUN useradd -u 65532 -M -s /usr/sbin/nologin cigua && mkdir /work && chown 65532:65532 /work
 COPY --from=build /out/cigua /out/cigua-agent-config-scanner /usr/local/bin/
 COPY plugins/pickle-scanner/scanner.py /usr/local/bin/cigua-pickle-scanner

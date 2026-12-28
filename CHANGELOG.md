@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (the base of the scanning image is pinned by digest, 2026-12-28)
+
+- **`cigua-cli`'s base image is pinned.** The `cli` stage of the `Dockerfile` took `python:3.13-slim` by tag alone, where every other stage and plugin image names a digest; it now names the digest the `worker` stage already uses, so the v0.1 scanning image is built from a fixed base and Dependabot moves both together. Guide 18's check cites the stage by its name, so a digest update does not fail it.
+
 ### Changed (the documentation and its site follow the README, 2026-12-28)
 
 - **The site's home page leads with the scanner**, as the README does: what Cigua checks, how to scan a project, the results in short with links to [scanner results](docs/scanner-results.md) and [known gaps](docs/known-gaps.md), and a note that v0.1 is the scanner and the CI gate. The guard, agents, supply chain and platform cards stay, under "Beyond the scanner (preview)".
