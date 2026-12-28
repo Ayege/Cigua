@@ -765,7 +765,10 @@ Probe prompts are never shown or exported.
 Status vocabulary (fixed): **meets target** (✓, success), **below target**
 (▲, warning), **not measured** (–, neutral, never green), **rule-based**
 (ℹ, info; decided by a rule, not a model; `deterministic` in filters,
-downloads, the API and `cigua coverage`).
+downloads, the API and `cigua coverage`). CG-AG-009 is rule-based only while
+the guard's status says it binds reasoning items (`reasoning_bind`), as
+`cigua coverage --scan-api` rates it; with a status that cannot be read it
+reads not measured and its page says why.
 
 ### 6.21 Detector `/detectors/{id}`
 

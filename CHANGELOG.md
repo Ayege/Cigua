@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (one rating of CG-AG-009 in the console and `cigua coverage`, 2026-12-28)
+
+- **The console's coverage and `cigua coverage --scan-api` take the guard's settings from one function** (B247): CG-AG-009 is rule-based only while the guard's `reasoning_bind` is on. The console had its own decoder of `GET /v1/status` and read it again for each rating; it now rates from the status its pages show.
+
 ### Fixed (the console reads the guard's default profile, 2026-12-28)
 
 - **Route, agent and catalog coverage are rated under the profile the guard runs** for a route that names none (B309), read from its `GET /v1/status` (`--scan-api`), not under the profile named `default`: a guard started with `-profile NAME` was described by the wrong profile. Without a status the console says it assumed `default`. When the guard's default profile is not in the console's configuration, what runs it is not measured and its routes report the profile as not loaded.

@@ -241,6 +241,17 @@ func (s *Source) guard(ctx context.Context) cached {
 	})
 }
 
+// GuardStatus is how the guard behind ScanAPI is deployed, as the pages
+// show it: the same reading within the cache time, so a caller that rates
+// from it agrees with them. Both are nil without a Scan API.
+func (s *Source) GuardStatus(ctx context.Context) (*sdk.DeploymentStatus, error) {
+	if s.ScanAPI == nil {
+		return nil, nil
+	}
+	r := s.guard(ctx).v.(guardResult)
+	return r.status, r.err
+}
+
 // coverageResult is what coverageInput read: the input, or why there is
 // none.
 type coverageResult struct {
