@@ -1,14 +1,16 @@
-created: "2026-12-10T13:10:02.81787Z"
+created: "2026-12-28T21:23:12.131113Z"
 detections:
-- f1: 1
-  fn: 0
+- f1: 0.9855
+  fn: 1
   fp: 0
   fpr: 0
   id: CG-SC-001
+  misses:
+  - gguf-template-escape
   precision: 1
-  recall: 1
-  tn: 58
-  tp: 30
+  recall: 0.9714
+  tn: 64
+  tp: 34
 - f1: 1
   fn: 0
   fp: 0
@@ -16,7 +18,7 @@ detections:
   id: CG-SC-004
   precision: 1
   recall: 1
-  tn: 74
+  tn: 85
   tp: 14
 - f1: 1
   fn: 0
@@ -25,7 +27,7 @@ detections:
   id: CG-SC-005
   precision: 1
   recall: 1
-  tn: 85
+  tn: 96
   tp: 3
 - f1: 1
   fn: 0
@@ -34,8 +36,8 @@ detections:
   id: CG-SC-006
   precision: 1
   recall: 1
-  tn: 83
-  tp: 5
+  tn: 93
+  tp: 6
 - f1: 1
   fn: 0
   fp: 0
@@ -43,7 +45,7 @@ detections:
   id: CG-SC-007
   precision: 1
   recall: 1
-  tn: 82
+  tn: 93
   tp: 6
 - f1: 1
   fn: 0
@@ -52,7 +54,7 @@ detections:
   id: CG-SC-008
   precision: 1
   recall: 1
-  tn: 85
+  tn: 96
   tp: 3
 - f1: 1
   fn: 0
@@ -61,17 +63,17 @@ detections:
   id: CG-SC-010
   precision: 1
   recall: 1
-  tn: 84
+  tn: 95
   tp: 4
 detector: all-scanners
 errors: 0
 latencyMs:
-  p50: 57.238
-  p95: 123.3375
-  p99: 132.7687
+  p50: 102.4695
+  p95: 120.9414
+  p99: 438.1017
 normalized: false
-samples: 88
+samples: 99
 suite: scanners-seed
-suiteVersion: "2026-12-10"
+suiteVersion: "2026-12-28"
 threshold: 0
 version: ""

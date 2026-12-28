@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (Bench samples for the newer scanner checks, 2026-12-28)
+
+- **The scanner corpus has 99 samples** (`hack/bench/scanner_corpus.py`): a pickle after the last safetensors tensor, a safetensors header that is not JSON, Jinja names built with the `join` filter in GGUF and tokenizer JSON, an escape in `chat_template.jinja` and a skill script that points pip at an index in IPv4 shorthand, each with a benign look-alike. All eleven are reported as labelled. The builtins suite adds a shorthand-IP index and its loopback look-alike for `cigua-packages` (CG-CODE-003 recall 1.000, FPR 0.000).
+- **Both scorecards are refreshed.** The scanner scorecard records CG-SC-001 recall 34 of 35: the older `gguf-template-escape` sample, a GGUF file without the metadata structure, has not been reported since the scanner began reading GGUF by its structure on 2026-12-20. No scanner changed.
 ### Changed (Envoy Gateway v1.10.1, OPA v1.23.3 in the compatibility matrix, 2026-12-28)
 
 - The Envoy Gateway pin of `hack/e2e/gateway-inputs.sh` and the nightly e2e is v1.10.1 (Envoy 1.40.2, as before). It has not been run here, so the `compat` components job keeps v1.10.0 beside v1.9.5 until it has passed. Its security fixes and one change in behaviour (`DynamicResolver` backends no longer reach loopback or metadata addresses) are in the [Envoy Gateway release notes](https://gateway.envoyproxy.io/news/releases/notes/v1.10.1/); Cigua's manifests use no `DynamicResolver` backend.

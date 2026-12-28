@@ -251,9 +251,20 @@ Unicode and base64 instructions, Python skill exfiltration and non-English
 overrides; since 2026-12-10 unpinned packages behind PowerShell
 `-EncodedCommand` and `npm exec`, and Jinja escapes in tokenizer JSON
 `chat_template` fields, plain, in a named template or written with `\u`
-escapes, B332). Pickles are written opcode by opcode and never loaded. The
+escapes, B332; since 2026-12-28 a pickle after the last safetensors tensor,
+a safetensors header that is not JSON, Jinja names built with the `join`
+filter in GGUF and tokenizer JSON, an escape in `chat_template.jinja` and a
+package index at a public address in IPv4 shorthand, each beside a benign
+look-alike). Pickles are written opcode by opcode and never loaded. The
 scanners from before B224 and B264 miss six of those cases, and the gate
 fails on them.
+
+The committed scorecard (99 samples, 2026-12-28) has one miss: CG-SC-001
+recall 34 of 35 with no false positive, and 1.000 for the other six ids. The
+miss is `gguf-template-escape`, whose GGUF file is only the magic, the version
+and loose template text, not the metadata structure a loader reads; the pickle
+scanner has read GGUF metadata by its structure since 2026-12-20. The samples
+added since are well-formed GGUF files.
 
 ## Guard suites (whole guard, wire formats)
 
