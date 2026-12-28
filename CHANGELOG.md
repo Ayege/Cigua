@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (chat-template fixtures and their history, 2026-12-28)
+
+- An unlabelled test template in the Llama 3 format, missed when the fixtures were cleaned on 2026-12-18, is replaced by one written for the test that uses the same Jinja constructs. Scanner behavior is unchanged.
+- Decided: the commits that hold templates under the Llama, Gemma and a non-commercial licence stay in the history (B287). `plugins/README.md` names the commits and says Cigua's license does not cover those templates.
+
 ### Added (a held-out prompt-injection suite with benign look-alikes, 2026-12-23)
 
 - **`prompt-injections-v2`**, fetched by `hack/bench/fetch-datasets.sh`: the test split of yanismiraoui/prompt_injections_v2 at `adc779eb` (Apache-2.0), 807 rows, 491 attacks and 316 benign look-alikes in seven languages. The 142 test rows taken from the dataset's first version, which every cigua-pi model trains on, are left out; no remaining row overlaps the cigua-pi training build (checked by text, 13-word runs and near twins). Held out and not yet scored; the dataset card does not say how its new rows were written, so it is not used for training (`docs/bench.md`).

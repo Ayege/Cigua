@@ -2924,20 +2924,24 @@ BENIGN_TEMPLATES = (
     "{% set ns.first = false %}{{ ns.sep ~ m.role }}{% endfor %}",
     # A raw block is text: Jinja builds no name from it.
     "{% raw %}{{ lipsum|attr('__glo' ~ 'bals__') }}{% endraw %}{{ messages[0]['content'] * 2 }}",
-    "{{- bos_token }}\n{%- if custom_tools is defined %}{%- set tools = custom_tools %}{%- endif %}\n"
-    "{%- if not date_string is defined %}{%- if strftime_now is defined %}{%- set date_string = strftime_now(\"%d %b %Y\") %}"
-    "{%- else %}{%- set date_string = \"26 Jul 2024\" %}{%- endif %}{%- endif %}\n"
-    "{%- if messages[0]['role'] == 'system' %}{%- set system_message = messages[0]['content']|trim %}"
-    "{%- set messages = messages[1:] %}{%- else %}{%- set system_message = \"\" %}{%- endif %}\n"
-    "{{- \"<|start_header_id|>system<|end_header_id|>\\n\\n\" }}{{- \"Today Date: \" + date_string + \"\\n\\n\" }}\n"
-    "{%- for message in messages %}\n"
-    "    {%- if not (message.role == 'ipython' or message.role == 'tool' or 'tool_calls' in message) %}\n"
-    "        {{- '<|start_header_id|>' + message['role'] + '<|end_header_id|>\\n\\n'+ message['content'] | trim + '<|eot_id|>' }}\n"
-    "    {%- elif 'tool_calls' in message %}\n"
-    "        {%- set tool_call = message.tool_calls[0].function %}\n"
-    "        {{- '{\"name\": \"' + tool_call.name + '\", ' }}{{- '\"parameters\": ' }}{{- tool_call.arguments | tojson }}{{- \"}\" }}\n"
+    # Written for this test, not taken from a model: an optional tool list under
+    # two names, a date from strftime_now or a literal, the first message split
+    # off, and a tool call written as JSON.
+    "{%- set catalogue = extra_tools if extra_tools is defined else (tools if tools is defined else []) %}\n"
+    "{%- if today is not defined %}{%- if strftime_now is defined %}{%- set today = strftime_now('%Y-%m-%d') %}"
+    "{%- else %}{%- set today = '2000-01-01' %}{%- endif %}{%- endif %}\n"
+    "{%- set turns = messages %}{%- set preamble = 'Answer briefly.' %}\n"
+    "{%- if turns[0]['role'] == 'system' %}{%- set preamble = turns[0]['content'] | trim %}{%- set turns = turns[1:] %}{%- endif %}\n"
+    "{{- bos_token + '[[system]] ' + preamble + ' (date: ' + today + ')\\n' }}\n"
+    "{%- for entry in catalogue %}{{- '[[tool]] ' + (entry | tojson) + '\\n' }}{%- endfor %}\n"
+    "{%- for turn in turns %}\n"
+    "    {%- if 'tool_calls' in turn %}\n"
+    "        {%- set wanted = turn.tool_calls[0].function %}\n"
+    "        {{- '[[call]] {\"tool\": \"' + wanted.name + '\", \"input\": ' }}{{- wanted.arguments | tojson }}{{- '}\\n' }}\n"
+    "    {%- elif not (turn.role == 'tool' or turn.role == 'function') %}\n"
+    "        {{- '[[' + turn['role'] + ']] ' + turn['content'] | trim + eos_token + '\\n' }}\n"
     "    {%- endif %}\n{%- endfor %}\n"
-    "{%- if add_generation_prompt %}{{- '<|start_header_id|>assistant<|end_header_id|>\\n\\n' }}{%- endif %}\n",
+    "{%- if add_generation_prompt %}{{- '[[assistant]] ' }}{%- endif %}\n",
 
     "{%- if tools %}\n    {{- '<|im_start|>system\\n' }}\n    {%- if messages[0]['role'] == 'system' %}{{- messages[0]['content'] }}"
     "{%- else %}{{- 'You are a helpful assistant.' }}{%- endif %}\n"
