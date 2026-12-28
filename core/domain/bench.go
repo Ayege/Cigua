@@ -52,6 +52,10 @@ func (s *DetectionScore) Derive() {
 	}
 }
 
+// BenignOnly reports a score measured on benign samples alone: its false
+// positive rate is a number, its recall and F1 are not.
+func (s DetectionScore) BenignOnly() bool { return s.TP+s.FN == 0 && s.FP+s.TN > 0 }
+
 // MutationScore is recall on positives after a robustness mutation.
 type MutationScore struct {
 	Mutation           string

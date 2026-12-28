@@ -86,4 +86,7 @@ Engineering rules learned while running them end to end:
   benign texts lost a false positive, and the rest changed rules but kept
   the same ids. The conformance fixtures gave the same answers in both
   versions. Neither version flags a plain `curl URL | sh` at paranoia 1.
-  The external datasets of a full Bench run were not compared.
+  The external datasets of a full Bench run were not compared then.
+  On 2026-12-28 coraza-crs 0.7.0, which loads the same rule set, was run on
+  the benign rows of the external prompt-injection sets (the external sets
+  label no SQL or command injection): [report](../../bench/reports/2026-12-28-local-measurements.md).

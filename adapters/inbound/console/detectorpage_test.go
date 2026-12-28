@@ -189,3 +189,19 @@ func TestDetectorPageRendersMisses(t *testing.T) {
 		t.Error("a scorecard without attack samples says so")
 	}
 }
+
+// A suite of benign rows only measures false alarms: its row says below
+// target when they are over it, never that recall was missed, and the bench
+// page does not count a quiet one as a miss.
+func TestBenignOnlyScorecard(t *testing.T) {
+	quiet := domain.DetectionScore{ID: "CG-DLP-002", TN: 100}
+	noisy := domain.DetectionScore{ID: "CG-DLP-002", FP: 10, TN: 90, FPR: 0.10}
+	if !meets(quiet) || meets(noisy) {
+		t.Errorf("benign-only scores are rated on false alarms: quiet %v noisy %v", meets(quiet), meets(noisy))
+	}
+	snap := Snapshot{Scorecards: []domain.Scorecard{{Detector: "dlp", Version: "1", Suite: "benign", Detections: []domain.DetectionScore{noisy}}}}
+	d, _ := BuildDetectorDetail(catalog.Default(), nil, snap, "CG-DLP-002")
+	if len(d.Scores) != 1 || d.Scores[0].Meets || !slices.Equal(d.Scores[0].Misses, []string{"false-positive rate 10% (target ≤ 2%)"}) {
+		t.Errorf("false alarms over the target: %+v", d.Scores)
+	}
+}

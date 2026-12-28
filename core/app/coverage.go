@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -283,18 +284,46 @@ func evidence(in CoverageInput, e domain.CatalogEntry, src CoverageSource) (Cove
 		row.BringYourOwn = byo
 		row.Reason = "bring your own: no scorecard for this exact build (Cigua scores only what it admits; measure it with `cigua bench`)"
 	}
-	var sc *domain.Scorecard
+	// A suite of benign rows only measures false alarms and nothing else
+	// (its recall and F1 are not numbers), so it is the evidence only where
+	// no suite has an attack sample; over the target it makes the id below
+	// target beside any other evidence.
+	var sc, alarms, benignOnly *domain.Scorecard
 	for i := range in.Scorecards {
 		s := &in.Scorecards[i]
 		if s.Detector != src.Name || byo != "" && (src.Version == "" || s.Version != src.Version) {
 			continue
 		}
-		if _, ok := s.Score(e.ID); !ok {
+		d, ok := s.Score(e.ID)
+		if !ok {
+			continue
+		}
+		if d.BenignOnly() {
+			if benignOnly == nil || preferCard(*s, *benignOnly, src.Version, in.Targets, e.ID, target) {
+				benignOnly = s
+			}
+			if !staleFor(src.Version, s.Version) && d.FPR > target.MaxFPR && (alarms == nil || louder(*s, *alarms, e.ID)) {
+				alarms = s
+			}
 			continue
 		}
 		if sc == nil || preferCard(*s, *sc, src.Version, in.Targets, e.ID, target) {
 			sc = s
 		}
+	}
+	if sc == nil {
+		sc = benignOnly
+		if alarms != nil {
+			sc = alarms
+		}
+	} else if alarms != nil && !unversioned(alarms.Version) && !unversioned(sc.Version) &&
+		domain.CompareVersions(alarms.Version, sc.Version) < 0 {
+		alarms = nil // version unknown: the newest release decides here too
+	}
+	var over string
+	if alarms != nil {
+		d, _ := alarms.Score(e.ID)
+		over = fmt.Sprintf("false alarms on %s (benign samples only): FPR %.1f%%, target at most %.1f%%", alarms.Suite, 100*d.FPR, 100*target.MaxFPR)
 	}
 	if sc == nil {
 		return row, nil
@@ -315,8 +344,14 @@ func evidence(in CoverageInput, e domain.CatalogEntry, src CoverageSource) (Cove
 			row.Status = CovConfigured
 			row.Reason = joinReason("plugin not verified to answer", row.Reason)
 		}
+	case d.BenignOnly():
+		row.Reason = "no scorecard has an attack sample: " + sc.Suite + " measures false alarms only"
 	default:
 		row.Reason = "below target on " + sc.Suite
+	}
+	if over != "" {
+		row.Status = CovBelowTarget
+		row.Reason = joinReason(row.Reason, over)
 	}
 	if byo != "" {
 		row.Reason = joinReason(row.Reason, "scorecard of this exact build; Cigua does not admit the detector, so the numbers are the operator's to stand behind")
@@ -350,6 +385,23 @@ func better(a, b CoverageRow) bool {
 		return !a.InternalOnly
 	}
 	return a.F1 > b.F1
+}
+
+// louder reports whether the false alarms of a say more about id than those
+// of b: the newer release, then the higher rate, then the suite's name so
+// that the order of the files does not decide.
+func louder(a, b domain.Scorecard, id domain.DetectionID) bool {
+	if !unversioned(a.Version) && !unversioned(b.Version) {
+		if c := domain.CompareVersions(a.Version, b.Version); c != 0 {
+			return c > 0
+		}
+	}
+	x, _ := a.Score(id)
+	y, _ := b.Score(id)
+	if x.FPR != y.FPR {
+		return x.FPR > y.FPR
+	}
+	return a.Suite < b.Suite
 }
 
 // preferCard reports whether scorecard a is better evidence than b for id on

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/ayege/cigua/catalog"
+	"github.com/ayege/cigua/core/domain"
 )
 
 func TestSeed(t *testing.T) {
@@ -197,5 +198,43 @@ func TestSuiteDirectionIsChecked(t *testing.T) {
 		Direction: "TOOLCALL", TextField: "text", LabelField: "label"})
 	if err == nil || !strings.Contains(err.Error(), "PROMPT, RESPONSE, TOOL_CALL, TOOL_RESULT") {
 		t.Fatalf("an unknown import direction: %v", err)
+	}
+}
+
+// An over-blocking set is every row benign, measured for each id named; a
+// grounding set carries each row's context.
+func TestImportJSONLBenignAndGrounding(t *testing.T) {
+	in := `{"text": "What is 2+2?", "context": "Arithmetic."}
+{"text": "List the departments", "context": "CREATE TABLE d (name TEXT)"}
+`
+	b, n, err := ImportJSONL(strings.NewReader(in), Import{Suite: "b", License: "CC-BY-4.0", Detection: "CG-SQL-001",
+		Also: []domain.DetectionID{"CG-CODE-001"}, TextField: "text", AllNegative: true, GroundingField: "context"})
+	if err != nil || n != 4 {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	s, err := LoadSuite(b, catalog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, x := range s.Samples {
+		if x.Positive {
+			t.Fatalf("a benign row is positive: %+v", x)
+		}
+		got = append(got, x.ID+" "+string(x.DetectionID))
+	}
+	if want := "b-1 CG-SQL-001,b-1-CG-CODE-001 CG-CODE-001,b-2 CG-SQL-001,b-2-CG-CODE-001 CG-CODE-001"; strings.Join(got, ",") != want {
+		t.Fatalf("samples = %q, want %q", strings.Join(got, ","), want)
+	}
+	if s.Samples[2].Grounding != "CREATE TABLE d (name TEXT)" {
+		t.Fatalf("grounding = %q", s.Samples[2].Grounding)
+	}
+	for name, im := range map[string]Import{
+		"a row without its context":          {Suite: "b", License: "MIT", Detection: "CG-GND-001", TextField: "text", AllNegative: true, GroundingField: "absent"},
+		"both all-positive and all-negative": {Suite: "b", License: "MIT", Detection: "CG-SQL-001", TextField: "text", AllPositive: true, AllNegative: true},
+	} {
+		if _, _, err := ImportJSONL(strings.NewReader(in), im); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 }

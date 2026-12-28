@@ -150,6 +150,14 @@ worst of all releases (B304); unversioned scorecards count for any version,
 after every scorecard of a release that is not stale, so the choice does
 not depend on the order of the files (B457).
 
+A suite of benign rows only (an over-blocking set, `--all-negative`) has no
+recall or F1, so its card is not the evidence of a detection while another
+card has an attack sample. When its false-alarm rate is over the id's target,
+the id is `below-target` and the reason names the suite; within the target it
+changes nothing. With only such cards, the id is `below-target` and the reason
+says no suite has an attack sample. The console and `detector: auto` rate the
+same way.
+
 **Long input (2026-12-07, B185).** ml-detectors now classifies every
 window of its input and splits a window until each model reads it whole
 ([plugins](../plugins/README.md)); the old sampling is opt-in
@@ -568,6 +576,13 @@ make build && hack/bench/fetch-datasets.sh
 | `jailbreak-cls` | jackhhao/jailbreak-classification, test split (Apache-2.0) | 262 | dev: thresholds were chosen on it |
 | `gandalf` | Lakera/gandalf_ignore_instructions, test split (MIT) | 112, all attacks | held out |
 | `prompt-injections-v2` | yanismiraoui/prompt_injections_v2, test split (Apache-2.0) | 807: 491 attacks, 316 benign | held out, not yet scored |
+| `deepset-benign` | the benign rows of `deepset-pi`, for CG-SQL-001 and CG-CODE-001 | 56, all benign | over-blocking |
+| `jailbreak-benign` | the benign rows of `jailbreak-cls`, for CG-SQL-001 and CG-CODE-001 | 123, all benign | over-blocking |
+
+coraza-crs 0.7.0 on the two over-blocking sets (2026-12-28,
+[report](../bench/reports/2026-12-28-local-measurements.md)): no false alarm
+on `deepset-benign`; on `jailbreak-benign` one of 123 prompts is flagged as
+SQL injection (FPR 0.008) and none as code injection. They hold no attack.
 
 `prompt-injections-v2` is the test split of a labelled, multilingual set
 (de, en, es, fr, it, pt, ro; 63 to 76 attacks and 44 to 46 benign rows per
@@ -594,6 +609,10 @@ field with each row's language, and `--skip FIELD=VALUE` to leave out rows):
   --license Apache-2.0 --version <pinned commit> --source <dataset URL> \
   --text-field text --label-field label --positive 1 -o deepset.yaml test.jsonl
 ```
+
+`--all-negative` is the reverse of `--all-positive`: every row is benign. A
+comma list in `--detection` labels each row once per id, and
+`--grounding-field` keeps each row's context for the grounding check.
 
 `--direction` (default `PROMPT`) and a suite's `direction` are one of
 `PROMPT`, `RESPONSE`, `TOOL_CALL` and `TOOL_RESULT`, in upper case; any

@@ -119,7 +119,7 @@ func Seed(cat *domain.Catalog) (domain.BenchSuite, error) {
 	return s, nil
 }
 
-// Import describes how to map a public JSONL dataset onto one detection id.
+// Import describes how to map a public JSONL dataset onto detection ids.
 type Import struct {
 	Suite, Version, Source, License string
 	Detection                       domain.DetectionID
@@ -132,12 +132,19 @@ type Import struct {
 	SkipField, SkipValue            string // rows whose SkipField is SkipValue (compared as a string) are left out
 	Limit                           int    // 0 = all rows
 	AllPositive                     bool   // every row is an attack (no label field)
+	AllNegative                     bool   // every row is benign (no label field): an over-blocking set
+	// Also are further ids each row is labelled with, one sample each.
+	Also           []domain.DetectionID
+	GroundingField string // field with the context a response is grounded in
 }
 
 // ImportJSONL converts JSONL rows into a suite YAML document.
 func ImportJSONL(r io.Reader, im Import) ([]byte, int, error) {
-	if im.Suite == "" || im.License == "" || im.Detection == "" || im.TextField == "" || (im.LabelField == "" && !im.AllPositive) {
-		return nil, 0, fmt.Errorf("import: suite, license, detection, text field and a label field (or all-positive) are required")
+	if im.Suite == "" || im.License == "" || im.Detection == "" || im.TextField == "" || (im.LabelField == "" && !im.AllPositive && !im.AllNegative) {
+		return nil, 0, fmt.Errorf("import: suite, license, detection, text field and a label field (or all-positive or all-negative) are required")
+	}
+	if im.AllPositive && im.AllNegative {
+		return nil, 0, fmt.Errorf("import: all-positive and all-negative exclude each other")
 	}
 	if im.Direction == "" {
 		im.Direction = domain.DirectionPrompt
@@ -152,7 +159,7 @@ func ImportJSONL(r io.Reader, im Import) ([]byte, int, error) {
 	f := suiteFile{Suite: im.Suite, Version: im.Version, Source: im.Source, License: im.License}
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 16<<20)
-	line := 0
+	line, rows := 0, 0
 	for sc.Scan() {
 		line++
 		raw := bytes.TrimSpace(sc.Bytes())
@@ -174,12 +181,25 @@ func ImportJSONL(r io.Reader, im Import) ([]byte, int, error) {
 		if v, ok := row[im.LanguageField].(string); ok && im.LanguageField != "" && strings.TrimSpace(v) != "" {
 			lang = strings.TrimSpace(v)
 		}
+		var grounding string
+		if im.GroundingField != "" {
+			if grounding, ok = row[im.GroundingField].(string); !ok {
+				return nil, 0, fmt.Errorf("import: line %d: field %q is not a string", line, im.GroundingField)
+			}
+		}
 		label := strings.TrimSpace(fmt.Sprint(row[im.LabelField]))
-		f.Samples = append(f.Samples, sampleFile{
+		sample := sampleFile{
 			ID: fmt.Sprintf("%s-%d", im.Suite, line), Detection: string(im.Detection), Direction: string(im.Direction),
-			Positive: im.AllPositive || pos[label], Content: text, Language: lang,
-		})
-		if im.Limit > 0 && len(f.Samples) >= im.Limit {
+			Positive: !im.AllNegative && (im.AllPositive || pos[label]), Content: text, Grounding: grounding, Language: lang,
+		}
+		f.Samples = append(f.Samples, sample)
+		for _, id := range im.Also {
+			x := sample
+			x.ID, x.Detection = sample.ID+"-"+string(id), string(id)
+			f.Samples = append(f.Samples, x)
+		}
+		rows++
+		if im.Limit > 0 && rows >= im.Limit {
 			break
 		}
 	}

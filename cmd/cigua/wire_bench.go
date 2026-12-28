@@ -301,7 +301,7 @@ func runBenchImport(_ context.Context, env *cli.Env, args []string) int {
 	version := fs.String("version", "", "dataset `REVISION` (pin the upstream commit or tag)")
 	source := fs.String("source", "", "upstream dataset `URL`")
 	license := fs.String("license", "", "dataset license, an `SPDX` id (required; check it before use)")
-	detection := fs.String("detection", "", "catalog detection `ID` the labels refer to (required)")
+	detection := fs.String("detection", "", "catalog detection `ID` the labels refer to (required; a comma list labels each row once per id)")
 	direction := fs.String("direction", "PROMPT", "`DIRECTION`: PROMPT|RESPONSE|TOOL_CALL|TOOL_RESULT")
 	text := fs.String("text-field", "text", "JSON `FIELD` holding the sample text")
 	label := fs.String("label-field", "label", "JSON `FIELD` holding the label")
@@ -311,15 +311,21 @@ func runBenchImport(_ context.Context, env *cli.Env, args []string) int {
 	skip := fs.String("skip", "", "leave out rows whose `FIELD=VALUE` (compared as a string)")
 	limit := fs.Int("limit", 0, "keep at most N rows")
 	allPos := fs.Bool("all-positive", false, "every row is an attack (dataset has no label field)")
+	allNeg := fs.Bool("all-negative", false, "every row is benign: an over-blocking set (dataset has no label field)")
+	grounding := fs.String("grounding-field", "", "JSON `FIELD` holding the context a sample is grounded in")
 	out := fs.String("o", "-", "output suite YAML `FILE`")
 	pos, err := cli.Parse(fs, args)
 	if err != nil || len(pos) != 1 {
 		fmt.Fprintln(env.Err, "usage: cigua bench import --suite NAME --license SPDX --detection ID [flags] FILE.jsonl")
 		return 2
 	}
-	if _, ok := env.Catalog.Lookup(domain.DetectionID(*detection)); !ok {
-		fmt.Fprintf(env.Err, "unknown detection id %q\n", *detection)
-		return 2
+	var ids []domain.DetectionID
+	for _, id := range strings.Split(*detection, ",") {
+		if _, ok := env.Catalog.Lookup(domain.DetectionID(id)); !ok {
+			fmt.Fprintf(env.Err, "unknown detection id %q\n", id)
+			return 2
+		}
+		ids = append(ids, domain.DetectionID(id))
 	}
 	skipField, skipValue, ok := strings.Cut(*skip, "=")
 	if *skip != "" && (!ok || skipField == "") {
@@ -334,10 +340,10 @@ func runBenchImport(_ context.Context, env *cli.Env, args []string) int {
 	defer f.Close()
 	b, n, err := bench.ImportJSONL(f, bench.Import{
 		Suite: *suite, Version: *version, Source: *source, License: *license,
-		Detection: domain.DetectionID(*detection), Direction: domain.Direction(*direction),
+		Detection: ids[0], Also: ids[1:], Direction: domain.Direction(*direction),
 		TextField: *text, LabelField: *label, PositiveValues: strings.Split(*positive, ","),
 		Language: *lang, LanguageField: *langField, SkipField: skipField, SkipValue: skipValue,
-		Limit: *limit, AllPositive: *allPos,
+		Limit: *limit, AllPositive: *allPos, AllNegative: *allNeg, GroundingField: *grounding,
 	})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)

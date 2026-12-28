@@ -189,7 +189,7 @@ plugins:
     license: AGPL-3.0-only (plugin); Apache-2.0 (upstream)
     scorecard: 9.3 / 6.7 (2026-11-30)
     detections: [CG-SQL-001, CG-CODE-001]
-    bench: bench/scorecards/coraza-crs@0.7.0.seed.yaml
+    bench: [bench/scorecards/coraza-crs@0.7.0.seed.yaml, bench/scorecards/coraza-crs@0.7.0.deepset-benign.yaml, bench/scorecards/coraza-crs@0.7.0.jailbreak-benign.yaml]
     status: reference
     tier: supported  # deterministic rule engine (OWASP CRS); per-id quality shown by `cigua coverage`
     owner: cigua-maintainers

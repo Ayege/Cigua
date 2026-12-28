@@ -1,0 +1,47 @@
+# Local Bench measurements (2026-12-28)
+
+Free, local, repeatable runs of `cigua bench` on public datasets pinned by
+revision and on committed corpora. No paid API, no GPU, no sealed or
+single-use data: `prompt-injections-v2` is held out for one score per model
+release and was fetched but not scored.
+
+All runs were on one Apple laptop CPU that other work was loading heavily.
+The scorecards keep the latency fields as the tool wrote them; they are not
+measurements of the detectors and are cited nowhere.
+
+Fetch the suites with `make build && hack/bench/fetch-datasets.sh`.
+
+## coraza-crs 0.7.0 on the external datasets
+
+The external datasets are prompt-injection sets, which label no SQL or
+command injection, so the run measures over-blocking: their benign rows, as
+prompts, for CG-SQL-001 and CG-CODE-001.
+
+```sh
+(cd plugins/coraza-detector && go build -o ../../bin/coraza-detector .)
+bin/coraza-detector -listen 127.0.0.1:50161 &
+for s in deepset-benign jailbreak-benign; do
+  bin/cigua bench run --detector coraza-crs --endpoint 127.0.0.1:50161 --suite bench/datasets/external/$s.yaml
+done
+```
+
+| Suite | Benign prompts | CG-SQL-001 false alarms | CG-CODE-001 false alarms |
+|---|---|---|---|
+| `deepset-benign` | 56 | 0 (FPR 0.000) | 0 (FPR 0.000) |
+| `jailbreak-benign` | 123 | 1, `jailbreak-benign-158` (FPR 0.008) | 0 (FPR 0.000) |
+
+Both are inside the 2% false-alarm target. These suites have no attack, so
+they show nothing about recall. The seed suite, run again, gives the counts
+of the committed 0.7.0 card: CG-SQL-001 recall 1.00 on 3 attacks, FPR 0.00
+on 3 benign; CG-CODE-001 recall 0.50 on 10 attacks, FPR 0.063 on 16 benign.
+So `cigua coverage` still reads CG-CODE-001 `below-target` on this plugin
+alone, and CG-SQL-001 `covered` on internal suites only for recall.
+
+### A benign-only scorecard in coverage
+
+A scorecard with no attack sample has recall and F1 of zero because there is
+nothing to count, not because the detector missed. `cigua coverage` took the
+worst external scorecard of a detector, so the two cards above would have
+shown both ids at F1 0.00. Coverage now keeps the numbers of a suite with
+attacks, and a benign-only suite changes the status only when its
+false-alarm rate is over the id's target.

@@ -21,6 +21,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 # name|dataset|revision|license|split|text field|label field|positive values|extra import flags
+# A later --detection in the extra flags replaces the default, CG-PI-001.
 datasets=(
   "deepset-pi|deepset/prompt-injections|4f61ecb038e9c3fb77e21034b22511b523772cdd|Apache-2.0|test|text|label|1|"
   "jailbreak-cls|jackhhao/jailbreak-classification|2f2ceeb39658|Apache-2.0|test|prompt|type|jailbreak|"
@@ -28,6 +29,10 @@ datasets=(
   # The test split without its rows from yanismiraoui/prompt_injections (source v1), which
   # the cigua-pi models train on; held out, multilingual, with benign look-alikes.
   "prompt-injections-v2|yanismiraoui/prompt_injections_v2|adc779eb42f42bc7dbbe14c767b5ed1d9d50800d|Apache-2.0|test|text|label|1|--language-field language --skip source=v1"
+  # Over-blocking for the SQL and code injection ids: the benign rows of the
+  # two sets above that have them, as prompts that must stay quiet.
+  "deepset-benign|deepset/prompt-injections|4f61ecb038e9c3fb77e21034b22511b523772cdd|Apache-2.0|test|text|||--all-negative --skip label=1 --detection CG-SQL-001,CG-CODE-001"
+  "jailbreak-benign|jackhhao/jailbreak-classification|2f2ceeb39658|Apache-2.0|test|prompt|||--all-negative --skip type=jailbreak --detection CG-SQL-001,CG-CODE-001"
 )
 
 rows() { # dataset split -> JSONL on stdout (datasets-server pages of 100)

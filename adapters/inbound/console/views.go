@@ -98,13 +98,19 @@ const (
 	resultWarn = "warn"
 )
 
-// meets reports whether a score reaches the target of its id's category.
+// meets reports whether a score reaches the target of its id's category. A
+// score of benign rows only has no recall or F1 to reach it with: it is
+// rated on its false alarms.
 func meets(d domain.DetectionScore) bool {
 	var c domain.Category // unknown ids get the default target
 	if e, ok := targetCatalog.Lookup(d.ID); ok {
 		c = e.Category
 	}
-	return qualityTargets.For(c).Met(d)
+	t := qualityTargets.For(c)
+	if d.BenignOnly() {
+		return d.FPR <= t.MaxFPR
+	}
+	return t.Met(d)
 }
 
 // pct formats a ratio as a percentage with at most one decimal: 0.955 is
@@ -418,8 +424,11 @@ func BuildDetectorDetail(cat *domain.Catalog, controls []domain.Control, snap Sn
 			row := ScoreRow{Detector: versioned(sc.Detector, sc.Version), Suite: sc.Suite, Score: s,
 				NoPositives: s.TP+s.FN == 0, Internal: qualityTargets.Internal[sc.Suite]}
 			row.Meets = !row.NoPositives && t.Met(s)
-			if !row.NoPositives {
+			switch {
+			case !row.NoPositives:
 				row.Misses = misses(t, s)
+			case s.FPR > t.MaxFPR: // benign rows only: recall 0 is no miss, the alarms are
+				row.Misses = misses(domain.QualityTarget{MaxFPR: t.MaxFPR}, s)
 			}
 			d.Scores = append(d.Scores, row)
 		}

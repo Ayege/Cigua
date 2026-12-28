@@ -319,3 +319,39 @@ func TestCoverageConfiguredOnlyIsNotCovered(t *testing.T) {
 		t.Errorf("weak evidence of an unverified plugin: %+v", r)
 	}
 }
+
+// An over-blocking suite has benign rows only: its recall and F1 are no
+// measurement, its false-alarm rate is.
+func TestCoverageBenignOnlySuite(t *testing.T) {
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{
+		{ID: "CG-SQL-001", Title: "sqli", Category: domain.CategoryDatabaseAttack, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	targets := domain.QualityTargets{ByCategory: map[domain.Category]domain.QualityTarget{"default": {MinF1: 0.85, MaxFPR: 0.02}},
+		Internal: map[string]bool{"seed": true}}
+	card := func(ver, suite string, tp, fn, fp, tn int) domain.Scorecard {
+		s := domain.DetectionScore{ID: "CG-SQL-001", TP: tp, FN: fn, FP: fp, TN: tn}
+		s.Derive()
+		return domain.Scorecard{Detector: "d", Version: ver, Suite: suite, Detections: []domain.DetectionScore{s}}
+	}
+	mixed := card("1.0.0", "external", 10, 0, 0, 10)
+	quiet := card("1.0.0", "quiet", 0, 0, 0, 200)
+	noisy := card("1.0.0", "noisy", 0, 0, 10, 90)
+	oldNoisy := card("0.9.0", "noisy", 0, 0, 10, 90)
+	for _, tc := range []struct {
+		name, running, status, suite, reason string
+		cards                                []domain.Scorecard
+	}{
+		{"a quiet benign-only card is not the F1 evidence", "1.0.0", CovCovered, "external", "", []domain.Scorecard{mixed, quiet}},
+		{"false alarms over the target are below target", "1.0.0", CovBelowTarget, "external", "noisy", []domain.Scorecard{mixed, quiet, noisy}},
+		{"a benign-only card alone measures no detection", "1.0.0", CovBelowTarget, "quiet", "attack sample", []domain.Scorecard{quiet}},
+		{"a benign-only card alone that alarms says so", "1.0.0", CovBelowTarget, "noisy", "false alarms on noisy", []domain.Scorecard{quiet, noisy}},
+		{"a stale benign-only card says nothing", "1.0.0", CovCovered, "external", "", []domain.Scorecard{mixed, oldNoisy}},
+		{"version unknown: an older release's alarms do not count", "", CovCovered, "external", "", []domain.Scorecard{mixed, oldNoisy}},
+	} {
+		in := CoverageInput{Catalog: cat, Profile: domain.DefaultProfile(), Targets: targets, Scorecards: tc.cards,
+			Sources: []CoverageSource{{Name: "d", Version: tc.running, IDs: []domain.DetectionID{"CG-SQL-001"}}}}
+		r := ComputeCoverage(in).Rows[0]
+		if r.Status != tc.status || r.Suite != tc.suite || !strings.Contains(r.Reason, tc.reason) {
+			t.Errorf("%s: status %q suite %q reason %q; want %q %q containing %q", tc.name, r.Status, r.Suite, r.Reason, tc.status, tc.suite, tc.reason)
+		}
+	}
+}
