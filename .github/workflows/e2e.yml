@@ -6,7 +6,7 @@ on:
   schedule: [{cron: "30 3 * * *"}]
   push:
     branches: [main]
-    paths: ["deploy/otel/siem/**", "hack/e2e/siem.sh", "hack/e2e/siem-k8s.sh"]
+    paths: ["deploy/otel/siem/**", "hack/e2e/siem.sh", "hack/e2e/siem-k8s.sh", "hack/lib/e2e.sh"]
 permissions: {contents: read}
 jobs:
   local:

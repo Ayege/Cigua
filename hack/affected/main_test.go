@@ -95,6 +95,8 @@ func TestBuildRules(t *testing.T) {
 		{"actions/install-cigua.sh", "make actions-test"},
 		{".github/workflows/ci.yml", "make actions-test"},
 		{"hack/ci-changes.sh", "make actions-test"},
+		{"hack/lib/e2e.sh", "make actions-test"},
+		{"hack/e2e/siem-k8s.sh", "make actions-test"},
 		{"deploy/helm/cigua/values.yaml", "hack/chart-a-test.sh"},
 		{"deploy/helm/cigua/values.yaml", "make reference-check sdk-check"},
 		{"deploy/helm/cigua/Chart.yaml", "make maturity-gate"},

@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the e2e scripts share their cluster, log and check helpers, 2026-12-28)
+
+- `hack/lib/e2e.sh` holds `log`, `check` and the kind cluster with its own kubeconfig that `hack/e2e/components.sh`, `gateway-inputs.sh` and `siem-k8s.sh` each repeated; `bash hack/e2e-lib-test.sh` (in `make actions-test`) runs them against stubs. What the scripts check and their exit codes are unchanged. Their cleanup now deletes only a cluster the run created: before, `gateway-inputs.sh` failing in its first part, or `gateway-inputs.sh` and `siem-k8s.sh` failing to create a cluster whose name was taken, deleted the cluster that was there.
+
 ### Fixed (a ScanPolicy that enforces nothing is refused with the rule's message, 2026-12-28)
 
 - **The "nothing to enforce" rule of the `ScanPolicy` CRD read `requireSignature` without `has()`**, so a policy that left it out, as a Go client does for `false`, was refused with `no such key: requireSignature evaluating rule`. It now gets the rule's own message. What is accepted does not change. Apply the new CRDs when you upgrade a chart install.
