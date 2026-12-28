@@ -32,6 +32,10 @@ Enforcement:
 - `hack/arch-lint` (stdlib-only Go tool, part of `make ci`) and golangci-lint
   `depguard` rules in `.golangci.yml` reject outward or third-party imports in
   `core/`, and any import of `cmd/`.
+- Both tools reject anything but the standard library in a package under
+  `internal/` other than `wiring`, so any adapter, presenter or binary can
+  use one without a cycle ([ADR-0003](adr/0003-clean-architecture.md),
+  amendment of 2026-12-28).
 - Provenance labels are decided in the core only. `hack/arch-lint` rejects a
   non-test file under `adapters/inbound` or `adapters/present` that names
   `app.ProvenanceOf`, `app.ProvenanceTracker`, `app.FlowFacts`,

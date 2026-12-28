@@ -70,3 +70,19 @@ the fakes). The list of helpers is `testHelpers` in `hack/arch-lint`; a test
 fails when a listed helper no longer exists, and a new helper package is
 added there. depguard mirrors it (`no-test-helpers` in `.golangci.yml`),
 and a test fails when the two lists differ.
+
+## Amendment (2026-12-28): `internal/` imports only the standard library
+
+A package under `internal/` holds code that two or more adapters, presenters
+or binaries share. One that imported another package of this module could
+close an import cycle or pull an adapter into every user of a small helper,
+so the rule `internal/README.md` states is now
+enforced: a package under `internal/` other than `wiring`, the shared
+composition root, imports the standard library and no other package of this
+module, third-party modules included. `hack/arch-lint` checks every file
+there, tests too (an external test may import its own package). depguard
+mirrors it for the non-test files (`internal-stdlib-only` in
+`.golangci.yml`), and a test fails when its files or allowed list differ.
+There is no gRPC exception: the shutdown drain that needs gRPC is in
+`sdk/go/pluginserve`, which a plugin module can import.
+

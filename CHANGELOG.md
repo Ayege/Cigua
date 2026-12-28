@@ -32,6 +32,31 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **The guard's own refusals reach the decision log.** A quarantine, an unreadable body, a limit, MCP authorization, a missing upstream credential and a part nobody could inspect left a metric only; the store, the sink and the new line now get them (ADR-0029 amendment). Alert rules and views that count blocks count these too. The token budget's 429 is now in the verdict metric as well.
 - `guard.TokenBudget` is `guard.MinuteLimit`, used for both limits.
 
+### Changed (stale screenshots re-rendered, 2026-12-28)
+
+- **The guide and console images that showed old output are rendered again**: coverage (guide 1), the red-team run and gate (guide 5, which now show the errored-probes count), and the console's Coverage, Compliance and Threat intel pages (guide 7 and [console](docs/console.md)). The Threat intel image now comes from a real `cigua intel sync`.
+
+### Changed (the import rule for `internal/` is enforced, 2026-12-28)
+
+- **`hack/arch-lint` and depguard reject any import beyond the standard library** in a package under `internal/` other than `wiring` ([ADR-0003](docs/adr/0003-clean-architecture.md), amended). The existing packages already keep it.
+
+### Changed (ADR numbers are reserved by landing the file, 2026-12-28)
+
+- **A branch reserves the next ADR number by landing the file with its first reference**, and of two branches with the same number the one that merges second renumbers ([index](docs/adr/README.md), [guide](docs/guides/19-write-an-adr.md)).
+
+### Changed (verifying every guard pod's audit chain, 2026-12-28)
+
+- **[Compliance](docs/compliance.md#verify-every-pods-chain) has a loop that verifies each pod's chain**, on a volume or on S3. It fails on a chain with no entry, which `cigua audit verify` reports as `OK`, and says what it cannot see: entries past the last checkpoint and a chain removed as a whole. Nothing in the chart reads the chains together.
+
+### Changed (the threat table's rows line up, 2026-12-28)
+
+- **[Threat model](docs/threat-model.md) rows T174 to T178 have their "Verified by" cell**, with the tests their mitigations named in parentheses, and the pipes in row T133's code samples are escaped, so both no longer render with the wrong number of columns.
+- **The site no longer shows `\|` inside code in tables.** GitHub needs the backslash to keep a row whole; the site's build hook removes it, which fixes the same stray character on the Bench, runtime guard, test suites and CI guide pages.
+
+### Changed (alerting on a change of unknown outcome, 2026-12-28)
+
+- **`<action>.unknown` has a runbook and an alert rule.** [Operations](docs/operations.md#a-change-of-unknown-outcome-actionunknown) says what to read before acting on each one, and [integrations](docs/integrations.md#alert-on-a-change-of-unknown-outcome) gives a Sigma rule and a `jq` filter over the audit entries, which Cigua's SIEM pipelines do not carry.
+
 ### Fixed (the base of the scanning image is pinned by digest, 2026-12-28)
 
 - **`cigua-cli`'s base image is pinned.** The `cli` stage of the `Dockerfile` took `python:3.13-slim` by tag alone, where every other stage and plugin image names a digest; it now names the digest the `worker` stage already uses, so the v0.1 scanning image is built from a fixed base and Dependabot moves both together. Guide 18's check cites the stage by its name, so a digest update does not fail it.

@@ -157,6 +157,79 @@ func TestCheckTestHelpers(t *testing.T) {
 	}
 }
 
+// A package under internal/ imports the standard library and itself, and
+// nothing else; internal/wiring, the shared composition root, is exempt.
+func TestCheckInternal(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, src string) {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	imports := func(rel, pkg, path string) {
+		write(rel, "package "+pkg+"\nimport _ "+strconv.Quote(path)+"\n")
+	}
+	imports("internal/commalist/ok.go", "commalist", "strings")
+	imports("internal/commalist/x_test.go", "commalist_test", modulePath+"/internal/commalist")
+	imports("internal/wiring/ok.go", "wiring", modulePath+"/adapters/outbound/opa")
+	imports("internal/wiring/sub/ok.go", "sub", "google.golang.org/grpc")
+	imports("internal/x/testdata/ignored.go", "x", modulePath+"/core/domain")
+	imports("hack/internal/x/ok.go", "x", modulePath+"/core/domain")
+	imports("internal/top.go", "internal", modulePath+"/core/domain")
+	imports("internal/atomicfile/bad.go", "atomicfile", modulePath+"/core/domain")
+	imports("internal/commalist/bad_test.go", "commalist", modulePath+"/adapters/outbound/opa")
+	imports("internal/keyfile/bad.go", "keyfile", modulePath+"/internal/commalist")
+	imports("internal/keyfile/sub/bad.go", "sub", modulePath+"/internal/keyfile")
+	imports("internal/prefix/bad.go", "prefix", modulePath+"/internal/prefixed")
+	imports("internal/wiringx/bad.go", "wiringx", "google.golang.org/grpc")
+	imports("internal/x/wiring/bad.go", "wiring", modulePath)
+	imports("internal/x/cgo.go", "x", "C")
+
+	got, err := check(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"internal/atomicfile/bad.go: imports",
+		"internal/commalist/bad_test.go: imports",
+		"internal/keyfile/bad.go: imports",
+		"internal/keyfile/sub/bad.go: imports",
+		"internal/prefix/bad.go: imports",
+		"internal/top.go: imports",
+		"internal/wiringx/bad.go: imports",
+		"internal/x/cgo.go: imports",
+		"internal/x/wiring/bad.go: imports",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d violations, want %d:\n%s", len(got), len(want), strings.Join(got, "\n"))
+	}
+	for i := range want {
+		if !strings.HasPrefix(got[i], want[i]) {
+			t.Errorf("violation %d = %q, want prefix %q", i, got[i], want[i])
+		}
+	}
+}
+
+// TestDepguardMirrorsInternal: .golangci.yml's internal-stdlib-only rule
+// covers the module's internal/ and exempts what arch-lint exempts.
+func TestDepguardMirrorsInternal(t *testing.T) {
+	rule, ok := depguardRules(t)["internal-stdlib-only"]
+	if !ok {
+		t.Fatal(".golangci.yml has no depguard rule internal-stdlib-only")
+	}
+	if rule.ListMode != "strict" || !slices.Equal(rule.Allow, []string{"$gostd"}) || len(rule.Deny) != 0 {
+		t.Errorf("internal-stdlib-only: list-mode %q, allow %v, deny %v: want strict, the standard library only", rule.ListMode, rule.Allow, rule.Deny)
+	}
+	want := []string{"${base-path}/" + internalDir + "/**", "!${base-path}/" + wiringDir + "/**", "!$test"}
+	if !slices.Equal(rule.Files, want) {
+		t.Errorf("internal-stdlib-only files %v, want %v", rule.Files, want)
+	}
+}
+
 // TestTestHelpersExist fails when a listed test helper is moved or renamed,
 // so the rule cannot silently stop matching.
 func TestTestHelpersExist(t *testing.T) {
@@ -167,10 +240,18 @@ func TestTestHelpersExist(t *testing.T) {
 	}
 }
 
-// TestDepguardMirrorsTestHelpers: the no-test-helpers rule in .golangci.yml
-// denies exactly testHelpers and exempts the files of each, so a helper
-// added to one list and not the other fails here.
-func TestDepguardMirrorsTestHelpers(t *testing.T) {
+type depguardRule struct {
+	ListMode string   `json:"list-mode"`
+	Files    []string `json:"files"`
+	Allow    []string `json:"allow"`
+	Deny     []struct {
+		Pkg string `json:"pkg"`
+	} `json:"deny"`
+}
+
+// depguardRules reads the depguard rules of the repository's .golangci.yml.
+func depguardRules(t *testing.T) map[string]depguardRule {
+	t.Helper()
 	b, err := os.ReadFile(filepath.Join("..", "..", ".golangci.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -179,12 +260,7 @@ func TestDepguardMirrorsTestHelpers(t *testing.T) {
 		Linters struct {
 			Settings struct {
 				Depguard struct {
-					Rules map[string]struct {
-						Files []string `json:"files"`
-						Deny  []struct {
-							Pkg string `json:"pkg"`
-						} `json:"deny"`
-					} `json:"rules"`
+					Rules map[string]depguardRule `json:"rules"`
 				} `json:"depguard"`
 			} `json:"settings"`
 		} `json:"linters"`
@@ -192,7 +268,14 @@ func TestDepguardMirrorsTestHelpers(t *testing.T) {
 	if err := yaml.Unmarshal(b, &cfg); err != nil {
 		t.Fatal(err)
 	}
-	rule, ok := cfg.Linters.Settings.Depguard.Rules["no-test-helpers"]
+	return cfg.Linters.Settings.Depguard.Rules
+}
+
+// TestDepguardMirrorsTestHelpers: the no-test-helpers rule in .golangci.yml
+// denies exactly testHelpers and exempts the files of each, so a helper
+// added to one list and not the other fails here.
+func TestDepguardMirrorsTestHelpers(t *testing.T) {
+	rule, ok := depguardRules(t)["no-test-helpers"]
 	if !ok {
 		t.Fatal(".golangci.yml has no depguard rule no-test-helpers")
 	}

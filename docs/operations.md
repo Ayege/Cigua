@@ -388,6 +388,27 @@ made yourself stays until you delete it; the guard only marks it
 With `guard.state: kubernetes`, one `--api` is enough: every replica shares
 the quarantine. With memory state, repeat `--api` for every replica.
 
+### A change of unknown outcome (`<action>.unknown`)
+The guard writes the audit record before it makes a change. When the store
+then fails without refusing it (a timeout after the write reached the API
+server, for example), the guard writes a second record, `<action>.unknown`,
+with the same `subject` and the failure in `detail.error`, and answers 503
+with "the change may have been made". `<action>.refused` is different: the
+change was not made. [Alert on the `.unknown`
+records](integrations.md#alert-on-a-change-of-unknown-outcome), and read the
+resource before you retry or undo anything.
+
+| Record | `subject` | Read the state with | Then |
+|---|---|---|---|
+| `agent.quarantine.unknown` | agent | `GET /v1/quarantine` with an approver key (the guard's cache, which may lag), or `kubectl -n cigua-system get agentquarantines` | no entry of the agent with `source: api`: quarantine again |
+| `agent.release.unknown`, `agent.quarantine.end.unknown` | agent | the same | an entry with `source: api` is still there: release again (a `source: crd` entry is lifted only by deleting its resource) |
+| `agent.grant.unknown` | agent | `kubectl -n cigua-system get agentgrants` (`guard.state: kubernetes`); no API lists runtime grants, so with memory state take it as made until its `ttl` | listed and not wanted: delete the `AgentGrant` |
+| `approval.approve.unknown`, `approval.deny.unknown` | approval id | `GET /v1/approvals/<id>` with an approver key (`status`) | still `pending`: decide again |
+
+With `guard.state: memory` each replica holds its own state: read every one.
+The store-mode worker keeps no audit log, so its suppression and feedback
+writes leave no record either way.
+
 ### A response playbook quarantined an agent
 A `ResponsePlaybook` (Phase 18.6) quarantines with `by: playbook <name>`
 and an `until` at most 24 hours away. To undo one at once:

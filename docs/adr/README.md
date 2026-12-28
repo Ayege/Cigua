@@ -4,12 +4,18 @@ One decision per file, numbered, never deleted. To change a decision, write a
 new ADR that supersedes it and update the old one's status. How to write,
 number, index and amend one: [Write an ADR](../guides/19-write-an-adr.md).
 
+**Reserving a number.** A branch reserves the next number by landing the ADR
+file, with its row below, together with its first reference: no commit cites
+`ADR-NNNN` before that file exists. When two branches take the same number,
+the one that merges second renumbers its file, title, row and every reference
+before it merges.
+
 | ADR | Title | Status |
 |---|---|---|
 | [0000](0000-template.md) | Template | — |
 | [0001](0001-maturity-gate.md) | Dependency maturity gate | Accepted |
 | [0002](0002-standards.md) | Pinned external standards | Accepted |
-| [0003](0003-clean-architecture.md) | Clean Architecture rules | Accepted (amended 2026-12-04) |
+| [0003](0003-clean-architecture.md) | Clean Architecture rules | Accepted (amended 2026-12-04, 2026-12-11 and 2026-12-28) |
 | [0004](0004-aaif-and-foundation-projects.md) | AAIF projects and toolchain baseline | Accepted |
 | [0005](0005-kyverno-imagevalidatingpolicy.md) | Kyverno ImageValidatingPolicy; attestations need Rekor | Accepted |
 | [0006](0006-runtime-detectors.md) | Runtime detector plugins | Accepted |
