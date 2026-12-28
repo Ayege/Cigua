@@ -162,7 +162,8 @@ Closes backlog items B12 (API part), B14 to B18:
   without containers (16 checks).
 
 Still open (see `docs/backlog.md`): a console page and a one-step "report
-this decision" action (B12, B13), a kind run of the Helm CronJob (B17).
+this decision" action (B12, B13). The Helm CronJob ran on kind on
+2026-12-28 (`hack/e2e/phase8-helm.sh`).
 
 ## Amendment (2026-12-07): no sample store
 

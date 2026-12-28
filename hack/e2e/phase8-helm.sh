@@ -29,10 +29,14 @@ helm lint deploy/helm/cigua >/dev/null
 # neither, so the run uses the development opt-out plugins.tls=false
 # (ADR-0046 decision 1): plaintext to coraza inside the namespace.
 PLUGIN_TLS=${PLUGIN_TLS:-false}
+# The Bench CronJob runs the chart's own coraza check, but with a latency
+# budget that a busy laptop meets: this run checks the chart path, not speed.
+BENCH_CHECKS='[{"name":"coraza-seed","detector":"coraza-crs","endpoint":"cigua-coraza:50061","suite":"seed","baselineDir":"/usr/share/cigua/scorecards","limits":{"maxF1Drop":0.02,"maxFPRRise":0.005,"p95Budget":"30s"}}]'
 helm upgrade --install cigua deploy/helm/cigua -n "$NS" --create-namespace --wait --timeout 5m \
   --set image.repository=docker.io/library/cigua --set image.tag=dev --set image.pullPolicy=Never \
   --set worker.image.repository=docker.io/library/cigua-worker --set worker.image.tag=dev \
   --set coraza.image.repository=docker.io/library/cigua-coraza --set coraza.image.tag=dev \
+  --set bench.enabled=true --set-json "bench.checks=$BENCH_CHECKS" \
   --set plugins.tls="$PLUGIN_TLS" >/dev/null
 # Content inspection only: ext_proc is plaintext and the guard trusts no peer
 # (the chart default, ADR-0042). hack/e2e/gateway-inputs.sh covers mTLS,
@@ -44,6 +48,17 @@ for d in cigua-operator cigua-guard cigua-worker cigua-coraza; do
   check "$d rolled out and Ready" "kubectl -n $NS rollout status deploy/$d --timeout=180s >/dev/null"
 done
 check "operator rendered the guard config" "kubectl -n $NS get configmap cigua-guard-config -o jsonpath='{.data}' | grep -q securityprofile"
+
+log "Bench: a Job of the cigua-bench CronJob, against the chart's Coraza"
+kubectl -n "$NS" delete job bench-e2e --ignore-not-found >/dev/null
+kubectl -n "$NS" create job bench-e2e --from=cronjob/cigua-bench >/dev/null
+for _ in $(seq $((${BENCH_WAIT:-600} / 3))); do
+  state=$(kubectl -n "$NS" get job bench-e2e -o jsonpath='{range .status.conditions[?(@.status=="True")]}{.type} {end}')
+  case "$state" in *Complete*|*Failed*) break ;; esac
+  sleep 3
+done
+out=$(kubectl -n "$NS" logs job/bench-e2e 2>&1 || true)
+check "the scheduled Bench check runs and passes its gates" '[[ $state == *Complete* && $out == *"PASS  coraza-seed"* ]] || { tail -20 <<<"$out"; false; }'
 
 log "Envoy Gateway -> cigua-guard (ext_proc) -> Coraza -> mock LLM"
 kubectl apply -f hack/e2e/manifests/gateway-e2e.yaml >/dev/null

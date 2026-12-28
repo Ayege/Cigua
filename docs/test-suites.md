@@ -22,6 +22,7 @@ claim. Suites marked "by hand" or "not yet run" are tracked in the
 | `hack/e2e/phase17-containment.sh` | Real guard binary: flow control with no detectors, task grants, the kill switch stops an agent in well under 5 s, every change audited; Tetragon on kind accepts the rendered containment policies |
 | `hack/e2e/phase6-redteam.sh` | Red-team PR gate fails on risk regression; nightly CronWorkflow |
 | `hack/e2e/phase7-posture.sh` | AIAssets and PolicyReports on kind; AI-BOM; Falco rules |
+| `hack/e2e/phase8-helm.sh` | Helm install; a Job of the scheduled Bench check (`bench.enabled`) gates the chart's Coraza against its scorecard; Envoy Gateway → guard → detectors in-cluster (passed on 2026-12-28, Kubernetes 1.36.1, Envoy Gateway 1.10.0) |
 | `hack/e2e/phase8-helm.sh` | Helm install; Envoy Gateway → guard → detectors in-cluster. `ML=1` adds `mlDetectors.enabled`: an injection blocked, alone and after 8,000 characters, and a card number redacted (not in CI: the image is 7.5 GB) |
 | `hack/e2e/state-shared.sh` | Two guard replicas on kind share state: an approval requested on one, decided on the other, is used once; a quarantine reaches the other replica in under a second; `maxCalls` holds across both |
 | `hack/e2e/phase15-multimodal.sh` | Through real Envoy: an image with a rendered injection and a PDF with white-text instructions are blocked (`CG-PI-004`, `CG-PI-005`), benign media passes; a spoken injection is blocked through the Scan API |
