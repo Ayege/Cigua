@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the backlog closes B487 as not offered, 2026-12-28)
+
+- **A profile's `detector` stays `auto` only.** A named detector has no Bench evidence, a CRD schema cannot check the name against the plugin index, and a stale name would fall back to every detector without a word. The row moves to the feature backlog only if someone needs to exclude one detector for one id.
+
 ### Changed (campaign results show what did not run, and plugin targets, 2026-12-28)
 
 - **The console shows a campaign's errored probes and attack library** (B326): on the campaign cards and page, in the notes of each run in "Risk over time", and as `errored` and `library_version` columns of the export. A campaign with `spec.targetPlugin` shows "plugin NAME" as its target and is found by it.

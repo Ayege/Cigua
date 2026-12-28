@@ -629,7 +629,7 @@ Outside the focus, taken only for a high row (none is open there):
 6. Findings, release and CI: B540, B429, B443.
 7. Kubernetes and operations: none open.
 8. Docs and tests: B433, B520.
-9. Console: B315, B326.
+9. Console: none open.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
 
@@ -642,8 +642,6 @@ Outside the focus, taken only for a high row (none is open there):
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B315 | low | The console sends the person's name inside the approval reason | `consoledata.Source.Decide` sends `"[console:" + user + "] " + reason` to the Scan API, so the reason is never blank there and the console keeps its own "a denial needs a reason" check (`console.go`) beside `app.ErrReasonRequired` | Send the console user as its own field (the Scan API records it beside the approver key) and drop the console's copy of the check |
-| B326 | low | The console and the compliance evidence miss newer campaign fields | `errored` and `library_version` (2026-12-07) are in campaign status and reports but not in the console or `adapters/outbound/evidence` (`CardRedTeam`); a campaign with `spec.targetPlugin` (B464) shows a blank target in the console and is not found by its plugin name | Add both columns, and show and search the plugin name where there is no target URL |
 
 ## Runtime guard
 
@@ -728,49 +726,14 @@ Smaller choices, decided the same day:
 
 These wait on the maintainer. Each gives the options and a recommendation.
 
-**O1. Where the console reads the guard's deployment settings (B306).** The
-console UI/UX work of 2026-12-07 shows agent, route and profile risks from
-the CRDs. It cannot show the settings that live only in guard flags and
-chart values: ext_proc mTLS and the gateway id, the signed policy bundle
-and its live version, plugin mTLS, the flow store backend against the
-replica count, and `guard.identityHeader`. The options:
-
-| Option | Gains | Costs |
-|---|---|---|
-| (a) `GET /v1/status` on the Scan API: read-only, for query and approver keys; booleans, identifiers and versions only, no secrets or paths | The guard reports its real settings, so they cannot drift; works in local and cluster mode; the console already calls the Scan API for approvals | New API surface: an ADR, an OpenAPI entry, the SDK clients regenerated, and a threat-model row for what a key holder learns about the deployment |
-| (b) In cluster mode, the console reads the guard Deployment's args through the Kubernetes API | No new guard API | Cluster mode only; needs `get deployments` RBAC; parses flags, which breaks when a flag is renamed |
-| (c) The chart writes the relevant values into a ConfigMap the console reads | Simple; no new API or RBAC | Shows what the chart asked for, not what the guard runs; drifts when someone edits the Deployment |
-
-Recommendation: (a), with a short ADR. It is the only option that reports
-what is actually running, and the fields are the same facts `/readyz`
-already exposes in part (the CG-POS-027 policy gap). Each field it returns
-then becomes a CG-POS-028 risk line through the same core review the agent
-and route pages use.
-
-Researched on 2026-12-18: option (a) stands, for query and approver keys only
-(an application key is refused: the agent is the adversary), with booleans,
-enumerations, identifiers and versions and no paths, header names or key
-ids. The fields: the build version; ext_proc mTLS, gateway id set and trusted
-gateway headers; identity header set, session header set and session keys
-loaded; `allow_unsigned` and, per bundle, signed, signer, digest and signing
-time; plugin TLS and pinned identities; the state store and the flow store;
-the default profile's name (B309); `reasoning_bind` (B247) and `a2a_bind`;
-require agent policy; response inspection; Scan API authenticated; broker
-enabled. The replica count comes from the console's Prometheus source. It is
-built after the open defect rows, with B625.
-
-The rows below wait on a decision too; O1 covers B306, B247 and B309.
+The rows below wait on a decision.
 
 | # | Area | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|---|
-| B306 | console | medium | The console cannot show how the guard is deployed | The guard settings that decide whether identity, policy and flow state can be trusted are flags and chart values, which no console source reads. They are: ext_proc mTLS and the gateway id (ADR-0042), a signed policy bundle and its live version (ADR-0045), plugin mTLS and pinned identities (ADR-0046), the flow store backend against the replica count (ADR-0041: memory with more than one replica splits flow state), and `guard.identityHeader`. A "deployment trust" card on Data sources or the Overview was proposed on 2026-12-07 and deferred, because each way of getting the data needs a maintainer decision ([O1](#open-decisions-2026-12-07)) | Researched 2026-12-18: option (a), with the field list under O1; then build the card with risk lines like the route page's The API exists since 2026-12-18 (`GET /v1/status`, ADR-0074, query and approver keys); the card needs a `Status` call in the console's Scan API client. |
-| B309 | console | medium | The console and `cigua coverage` assume the profile named `default` | A guard started with `-default-profile NAME` runs another profile for routes that name none, so route and agent coverage and risks can describe the wrong profile | Read the guard's default profile from its deployed config, with the same source as B247 and B306 Narrowed on 2026-12-18: the CLI half is done (`cigua coverage --scan-api URL` reads `default_profile` from `GET /v1/status`, ADR-0074); the console half is open. |
 | B648 | runtime guard | medium | A tool result with an HTML file is blocked on a default install | Since B400 an HTML part goes to an extractor, and with no extractor for HTML the part is blocked in a tool result. The chart ships every extractor disabled, so a Gmail-type MCP server that returns a base64url HTML body in `structuredContent`, or an MCP resource blob of HTML, has every such result blocked with "not inspected: no extractor configured"; before B400 it was allowed and its text was inspected. The block is not configurable. Found by the audit of B400 on 2026-12-18 | Needs a maintainer decision: keep the block (the B400 decision as recorded), or treat an HTML part whose text was inspected but which no extractor checked for hidden elements as flag-only; either way say it in the install guide's defaults |
 | B535 | agents | medium | A2A delegation is all or nothing and not alerted on | A delegate reaches every context and task the owner holds, and an `a2a_delegated` decision is recorded but no alert or view watches it by default (T263 residual) | Researched 2026-12-18 (A2A 1.0.0 has no field that says a task was handed to another client, so no per-task scope). In this order: (1) a shipped saved view `a2a-delegated` over `kind:a2a_delegated since:7d`, with no alert rule enabled by default; (2) `spec.a2a.delegateTTL`, measured from the binding's creation time, unset keeps today's behaviour and a later use is CG-AG-005; (3) a delegate's use passes only when its signed claim's actor chain names the owner |
 | B543 | registries | medium | zstd OCI layers are refused | KitOps, ModelPack and containerd can push zstd layers, and such models cannot be fetched | Researched 2026-12-18: add decode-only zstd with `github.com/klauspost/compress/zstd` (already a reviewed transitive of NATS; only the `cigua` CLI links the registry adapter) under a new ADR that amends ADR-0001 for this module, with a gate change for a direct require of tier T. Reuse the gzip path's limits and add a cap on the frame's window (128 MiB), single-threaded decoding and a memory cap. zstd is opt-in in KitOps and ModelPack and not the default of BuildKit, Docker or Podman, so this can wait |
 | B140 | runtime guard | low | The runtime and posture rules have no typed input contract | Since 2026-12-10 the tool-call, admission, CI and red-team rules, and since 2026-12-11 the Bench gate (`app.BenchGateInput`), have Go input types and schemas (ADR-0040); runtime (hot path, optional session block) and posture (open asset properties read by name) still take maps | Researched 2026-12-18: type both. The runtime input must not go through `inputMap`'s JSON round trip on each request (measured at about 70 to 80 µs and 50 KiB per decision with 60 rules, about 30% of the decision step): convert the struct to the map directly or cache the profile part. Posture uses `inputMap` as it is, with asset properties as an open string map. ADR-0040 amendment |
-| B247 | console | low | `cigua coverage` and the console disagree on CG-AG-009 | `cigua coverage` marks CG-AG-009 deterministic for every configuration, because the guard binds reasoning items by default (`-reasoning-bind`, ADR-0049), but it cannot see whether a guard runs with `-reasoning-bind=false`; the console's Detectors page counts the same id as not measured (guide 07: 36 not measured, 1 deterministic). Found on 2026-12-07 | Read the guard's flag from the deployed config (chart values or the guard's `/coverage` endpoint) and report one rating in both places Narrowed on 2026-12-18: with `--scan-api`, `cigua coverage` rates CG-AG-009 from the guard's `reasoning_bind`; the console's Detectors page is open. |
-| B487 | runtime guard | low | `detector: NAME` pinning is not offered | The domain supports a named pin, but the CRD enum allows only `auto` | Researched 2026-12-18: not offered; keep `auto` only. A name has no Bench evidence, a CRD schema cannot check it against the plugin index, and a stale name falls back to all detectors silently. Move to the feature backlog if a user needs to exclude one detector for one id |
 
 ### Open items from the hardening review
 
