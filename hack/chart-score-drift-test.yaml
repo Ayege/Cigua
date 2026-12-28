@@ -1,0 +1,160 @@
+# `promtool test rules` for the chart's score-drift group at its default
+# values. hack/chart-score-drift-test.sh renders rules.yaml from the chart and
+# runs this file beside it.
+#
+# Every series is one sample a minute. A baseline of 24h (1440 samples) stands
+# in for the 7-day average; `a+bxn` is n+1 samples from a in steps of b.
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  # Ten scores a minute whose mean moves from 0.6 to 0.9 after 24h.
+  - name: a move of the mean score fires, not before it has held for 30m
+    interval: 1m
+    input_series:
+      - series: 'cigua_detection_score_sum{detection_id="CG-PI-001", route="chat", pod="guard-a"}'
+        values: '0+6x1440 8649+9x179'
+      - series: 'cigua_detection_score_count{detection_id="CG-PI-001", route="chat", pod="guard-a"}'
+        values: '0+10x1620'
+    alert_rule_test:
+      - {eval_time: 23h59m, alertname: CiguaDetectionScoreDrift, exp_alerts: []}
+      - {eval_time: 24h30m, alertname: CiguaDetectionScoreDrift, exp_alerts: []}
+      - eval_time: 26h
+        alertname: CiguaDetectionScoreDrift
+        exp_alerts:
+          - exp_labels: {severity: warning, detection_id: CG-PI-001, route: chat}
+            exp_annotations:
+              summary: "Detector scores for CG-PI-001 on route chat moved more than 0.1 from their 7-day mean"
+              description: "Score drift: recall and false positives may have moved. Re-run cigua bench check, then cigua bench run --sweep and cigua bench calibrate for the affected id."
+
+  - name: a steady score and report rate fire nothing
+    interval: 1m
+    input_series:
+      - series: 'cigua_detection_score_sum{detection_id="CG-PI-001", route="chat", pod="guard-a"}'
+        values: '0+6x1620'
+      - series: 'cigua_detection_score_count{detection_id="CG-PI-001", route="chat", pod="guard-a"}'
+        values: '0+10x1620'
+      - series: 'cigua_verdicts_total{action="allow", route="chat", pod="guard-a"}'
+        values: '0+100x1620'
+    alert_rule_test:
+      - {eval_time: 1h30m, alertname: CiguaDetectionScoreDrift, exp_alerts: []}
+      - {eval_time: 26h, alertname: CiguaDetectionScoreDrift, exp_alerts: []}
+      - {eval_time: 1h30m, alertname: CiguaDetectionReportRateDrift, exp_alerts: []}
+      - {eval_time: 26h, alertname: CiguaDetectionReportRateDrift, exp_alerts: []}
+
+  # The mean moves by 0.05 (under maxShift, 0.1) and the reports per verdict
+  # by 20% (under maxRateShift, 50%).
+  - name: a move under the limits fires nothing
+    interval: 1m
+    input_series:
+      - series: 'cigua_detection_score_sum{detection_id="CG-PI-001", route="chat", pod="guard-a"}'
+        values: '0+6x1440 8647.8+7.8x179'
+      - series: 'cigua_detection_score_count{detection_id="CG-PI-001", route="chat", pod="guard-a"}'
+        values: '0+10x1440 14412+12x179'
+      - series: 'cigua_verdicts_total{action="allow", route="chat", pod="guard-a"}'
+        values: '0+100x1620'
+    alert_rule_test:
+      - {eval_time: 26h, alertname: CiguaDetectionScoreDrift, exp_alerts: []}
+      - {eval_time: 26h, alertname: CiguaDetectionReportRateDrift, exp_alerts: []}
+
+  - name: no score and no verdict series fire nothing
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - {eval_time: 26h, alertname: CiguaDetectionScoreDrift, exp_alerts: []}
+      - {eval_time: 26h, alertname: CiguaDetectionReportRateDrift, exp_alerts: []}
+
+  - name: verdicts without any score series fire nothing
+    interval: 1m
+    input_series:
+      - series: 'cigua_verdicts_total{action="allow", route="chat", pod="guard-a"}'
+        values: '0+100x1620'
+    alert_rule_test:
+      - {eval_time: 26h, alertname: CiguaDetectionScoreDrift, exp_alerts: []}
+      - {eval_time: 26h, alertname: CiguaDetectionReportRateDrift, exp_alerts: []}
+
+  # The guard restarts at 24h: every counter starts again from zero, and a
+  # second pod appears with counters of its own. rate() and increase() read
+  # the fall as a reset, so neither the mean nor the report rate moves.
+  - name: a counter reset and a new pod fire nothing
+    interval: 1m
+    input_series:
+      - series: 'cigua_detection_score_sum{detection_id="CG-PI-001", route="chat", pod="guard-a"}'
+        values: '0+6x1440 0+6x179'
+      - series: 'cigua_detection_score_count{detection_id="CG-PI-001", route="chat", pod="guard-a"}'
+        values: '0+10x1440 0+10x179'
+      - series: 'cigua_verdicts_total{action="allow", route="chat", pod="guard-a"}'
+        values: '0+100x1440 0+100x179'
+      - series: 'cigua_detection_score_sum{detection_id="CG-PI-001", route="chat", pod="guard-b"}'
+        values: '_x1440 0+6x179'
+      - series: 'cigua_detection_score_count{detection_id="CG-PI-001", route="chat", pod="guard-b"}'
+        values: '_x1440 0+10x179'
+      - series: 'cigua_verdicts_total{action="allow", route="chat", pod="guard-b"}'
+        values: '_x1440 0+100x179'
+    alert_rule_test:
+      - {eval_time: 24h45m, alertname: CiguaDetectionScoreDrift, exp_alerts: []}
+      - {eval_time: 26h, alertname: CiguaDetectionScoreDrift, exp_alerts: []}
+      - {eval_time: 24h45m, alertname: CiguaDetectionReportRateDrift, exp_alerts: []}
+      - {eval_time: 26h, alertname: CiguaDetectionReportRateDrift, exp_alerts: []}
+
+  # Traffic stops from 12h to 15h. Those hours record no sample, not 0/0, so
+  # the 7-day average stays a number and the move at 24h still fires.
+  - name: a move still fires after quiet hours
+    interval: 1m
+    input_series:
+      - series: 'cigua_detection_score_sum{detection_id="CG-PI-001", route="chat", pod="guard-a"}'
+        values: '0+6x720 4320+0x179 4326+6x539 7569+9x179'
+      - series: 'cigua_detection_score_count{detection_id="CG-PI-001", route="chat", pod="guard-a"}'
+        values: '0+10x720 7200+0x179 7210+10x719'
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: CiguaDetectionScoreDrift
+        exp_alerts:
+          - exp_labels: {severity: warning, detection_id: CG-PI-001, route: chat}
+            exp_annotations:
+              summary: "Detector scores for CG-PI-001 on route chat moved more than 0.1 from their 7-day mean"
+              description: "Score drift: recall and false positives may have moved. Re-run cigua bench check, then cigua bench run --sweep and cigua bench calibrate for the affected id."
+
+  # Thirty scores an hour, under minScores (50): the same move stays silent.
+  - name: a move on too few scores fires nothing
+    interval: 1m
+    input_series:
+      - series: 'cigua_detection_score_sum{detection_id="CG-PI-001", route="chat", pod="guard-a"}'
+        values: '0+0.3x1440 432.45+0.45x179'
+      - series: 'cigua_detection_score_count{detection_id="CG-PI-001", route="chat", pod="guard-a"}'
+        values: '0+0.5x1620'
+    alert_rule_test:
+      - {eval_time: 26h, alertname: CiguaDetectionScoreDrift, exp_alerts: []}
+
+  # One report per ten verdicts, then none: a detector whose scores fell below
+  # its floor. No score is left for the mean, so only the report rate shows it.
+  - name: a detector that stops reporting fires the report-rate alert
+    interval: 1m
+    input_series:
+      - series: 'cigua_detection_score_sum{detection_id="CG-PI-001", route="chat", pod="guard-a"}'
+        values: '0+6x1440 8640+0x179'
+      - series: 'cigua_detection_score_count{detection_id="CG-PI-001", route="chat", pod="guard-a"}'
+        values: '0+10x1440 14400+0x179'
+      - series: 'cigua_verdicts_total{action="allow", route="chat", pod="guard-a"}'
+        values: '0+100x1620'
+    alert_rule_test:
+      - {eval_time: 24h, alertname: CiguaDetectionReportRateDrift, exp_alerts: []}
+      - eval_time: 26h
+        alertname: CiguaDetectionReportRateDrift
+        exp_alerts:
+          - exp_labels: {severity: warning, detection_id: CG-PI-001, route: chat}
+            exp_annotations:
+              summary: "Detections of CG-PI-001 on route chat are reported 50% more or less often than their 7-day rate"
+              description: "Report-rate drift: a detector reports only above its floor, so scores that fall below it show here and not in the mean. The traffic may have changed, or a model or plugin version moved recall. Re-run cigua bench check, then cigua bench run --sweep for the affected id."
+      - {eval_time: 26h, alertname: CiguaDetectionScoreDrift, exp_alerts: []}
+
+  # The same fall on a route with 120 verdicts an hour, under minVerdicts (200).
+  - name: a report-rate move on too few verdicts fires nothing
+    interval: 1m
+    input_series:
+      - series: 'cigua_detection_score_count{detection_id="CG-PI-001", route="chat", pod="guard-a"}'
+        values: '0+1x1440 1440+0x179'
+      - series: 'cigua_verdicts_total{action="allow", route="chat", pod="guard-a"}'
+        values: '0+2x1620'
+    alert_rule_test:
+      - {eval_time: 26h, alertname: CiguaDetectionReportRateDrift, exp_alerts: []}

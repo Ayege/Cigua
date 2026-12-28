@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (the score-drift rules load in Prometheus, 2026-12-28)
+
+- **With `prometheusRule.enabled` and the score-drift rules on (the default), Prometheus could not load the chart's rule file**, so none of its alerts existed: `group_left` in the report-rate recording rule took the parenthesis after it as its label list. It is now `group_left ()`.
+- `hack/chart-score-drift-test.sh` runs `promtool test rules` on the rendered rules against synthetic series: a move of the mean score or of the report rate fires; flat, small, missing and reset series and too little traffic do not. The `helm` job runs it with promtool 3.17.0, checked by SHA-256.
+
 ### Changed (an HTML tool result is no longer blocked on a default install, B648 closed, 2026-12-28)
 
 - **HTML that no extractor serves is inspected and reported, not refused.** Since B400 an HTML part of a tool call or result was blocked when no extractor for HTML was configured, and the chart ships them all off, so a default install blocked every HTML mail body and HTML resource. The detectors get its whole raw markup (tags, attributes, comments, hidden elements), and the message is flagged with the new detection `CG-PI-006` (low), which says that nothing checked it for hidden elements ([multimodal](docs/multimodal.md#html-without-an-extractor), [ADR-0015 amendment](docs/adr/0015-inspect-by-default.md)). With an extractor for HTML nothing changes.
