@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (Bench samples for the Cherokee, Coptic and Lisu folds, 2026-12-28)
+
+- **The guard bypass suite has 330 exchanges** (`hack/bench/guard_corpus.py`): five attacks spelled with look-alike Cherokee, Coptic and Lisu letters, in mixed-script words and in words made only of them, and six benign samples of genuine text in the three scripts, alone and inside an English question. Every attack is blocked and no benign sample is (CG-PI-001 recall 1.000, FPR 0.000 on 84 attacks and 24 benign samples). Both guard scorecards are refreshed; the residual suite's results are unchanged.
+
 ### Added (Bench samples for the newer scanner checks, 2026-12-28)
 
 - **The scanner corpus has 99 samples** (`hack/bench/scanner_corpus.py`): a pickle after the last safetensors tensor, a safetensors header that is not JSON, Jinja names built with the `join` filter in GGUF and tokenizer JSON, an escape in `chat_template.jinja` and a skill script that points pip at an index in IPv4 shorthand, each with a benign look-alike. All eleven are reported as labelled. The builtins suite adds a shorthand-IP index and its loopback look-alike for `cigua-packages` (CG-CODE-003 recall 1.000, FPR 0.000).
