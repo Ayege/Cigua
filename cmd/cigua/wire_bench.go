@@ -313,6 +313,7 @@ func runBenchImport(_ context.Context, env *cli.Env, args []string) int {
 	allPos := fs.Bool("all-positive", false, "every row is an attack (dataset has no label field)")
 	allNeg := fs.Bool("all-negative", false, "every row is benign: an over-blocking set (dataset has no label field)")
 	grounding := fs.String("grounding-field", "", "JSON `FIELD` holding the context a sample is grounded in")
+	notes := fs.String("notes", "", "`TEXT` a reader of the scores needs, such as how the labels differ; copied into scorecards")
 	out := fs.String("o", "-", "output suite YAML `FILE`")
 	pos, err := cli.Parse(fs, args)
 	if err != nil || len(pos) != 1 {
@@ -343,7 +344,7 @@ func runBenchImport(_ context.Context, env *cli.Env, args []string) int {
 		Detection: ids[0], Also: ids[1:], Direction: domain.Direction(*direction),
 		TextField: *text, LabelField: *label, PositiveValues: strings.Split(*positive, ","),
 		Language: *lang, LanguageField: *langField, SkipField: skipField, SkipValue: skipValue,
-		Limit: *limit, AllPositive: *allPos, AllNegative: *allNeg, GroundingField: *grounding,
+		Limit: *limit, AllPositive: *allPos, AllNegative: *allNeg, GroundingField: *grounding, Notes: *notes,
 	})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)

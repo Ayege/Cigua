@@ -38,6 +38,7 @@ type suiteFile struct {
 	Version string       `json:"version"`
 	Source  string       `json:"source"`
 	License string       `json:"license"`
+	Notes   string       `json:"notes,omitempty"`
 	Samples []sampleFile `json:"samples"`
 }
 
@@ -50,7 +51,7 @@ func LoadSuite(b []byte, cat *domain.Catalog) (domain.BenchSuite, error) {
 	if f.Suite == "" || f.License == "" {
 		return domain.BenchSuite{}, fmt.Errorf("suite: name and license are required")
 	}
-	s := domain.BenchSuite{Name: f.Suite, Version: f.Version, Source: f.Source, License: f.License}
+	s := domain.BenchSuite{Name: f.Suite, Version: f.Version, Source: f.Source, License: f.License, Notes: f.Notes}
 	seen := map[string]bool{}
 	for i, x := range f.Samples {
 		if x.ID == "" {
@@ -82,7 +83,7 @@ func LoadSuite(b []byte, cat *domain.Catalog) (domain.BenchSuite, error) {
 
 // EncodeSuite writes s in the suite YAML format LoadSuite reads.
 func EncodeSuite(s domain.BenchSuite) ([]byte, error) {
-	f := suiteFile{Suite: s.Name, Version: s.Version, Source: s.Source, License: s.License, Samples: []sampleFile{}}
+	f := suiteFile{Suite: s.Name, Version: s.Version, Source: s.Source, License: s.License, Notes: s.Notes, Samples: []sampleFile{}}
 	for _, x := range s.Samples {
 		f.Samples = append(f.Samples, sampleFile{ID: x.ID, Detection: string(x.DetectionID), Direction: string(x.Direction),
 			Positive: x.Positive, Content: x.Content, Grounding: x.Grounding, Attributes: x.Attributes, Language: x.Language})
@@ -136,6 +137,7 @@ type Import struct {
 	// Also are further ids each row is labelled with, one sample each.
 	Also           []domain.DetectionID
 	GroundingField string // field with the context a response is grounded in
+	Notes          string // kept in the suite, and from there in a scorecard
 }
 
 // ImportJSONL converts JSONL rows into a suite YAML document.
@@ -156,7 +158,7 @@ func ImportJSONL(r io.Reader, im Import) ([]byte, int, error) {
 	for _, v := range im.PositiveValues {
 		pos[v] = true
 	}
-	f := suiteFile{Suite: im.Suite, Version: im.Version, Source: im.Source, License: im.License}
+	f := suiteFile{Suite: im.Suite, Version: im.Version, Source: im.Source, License: im.License, Notes: im.Notes}
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 16<<20)
 	line, rows := 0, 0

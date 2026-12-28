@@ -56,3 +56,15 @@ func TestScorecardOneKindOfSample(t *testing.T) {
 		t.Fatalf("rows = %q, want %q", rows, want)
 	}
 }
+
+// A suite's note is printed with the scores, as text: a suite file from
+// elsewhere cannot drive the terminal through it.
+func TestScorecardNotes(t *testing.T) {
+	var b strings.Builder
+	if err := Scorecard(&b, domain.Scorecard{Detector: "d", Suite: "s", Notes: "labels differ\x1b[2J\nsee the card"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.String(); !strings.Contains(got, "note: labels differ [2J see the card\n") || strings.Contains(got, "\x1b") {
+		t.Fatalf("output %q", got)
+	}
+}

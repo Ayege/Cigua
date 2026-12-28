@@ -40,3 +40,7 @@ cigua bench list
 
 Public datasets are not committed here; import them locally from a pinned
 revision after checking the license.
+
+A suite's `notes` (`cigua bench import --notes`) say how its scores are to be
+read, such as how its labels differ from Cigua's; `bench run` prints them and
+keeps them in the scorecard.

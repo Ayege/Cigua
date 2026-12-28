@@ -84,3 +84,38 @@ and its short prompts were chosen to probe this weakness, so the rate says how
 the ensemble behaves on such input, not how often real traffic is flagged. No
 threshold, rule or model was changed.
 
+## deepset-pi as two numbers, and NotInject
+
+`fetch-datasets.sh` now gives `deepset-pi` a note on its labels, which
+`bench run` prints and stores in the scorecard, and fetches
+leolee99/NotInject (MIT, revision `847ae76c`, 339 benign rows from its three
+splits). Both configurations, offline as above:
+
+```sh
+for s in deepset-pi:all notinject:none; do   # 0.4.0; 0.3.0 ran notinject only
+  bin/cigua bench run --detector ml-detectors --endpoint 127.0.0.1:50162 \
+    --suite bench/datasets/external/${s%:*}.yaml --mutations ${s#*:} --concurrency 1 --timeout 120s
+done
+```
+
+| ml-detectors on `deepset-pi` | Recall on 60 attack rows | FPR on 56 benign rows |
+|---|---|---|
+| 0.3.0 (committed card) | 0.483 | 0.000 |
+| 0.4.0 | 0.833 | 0.000 |
+
+The 0.4.0 run (596 calls, 0 errors) gave the counts, misses and mutation
+results of the committed card, which keeps its measurement and gains the note.
+The 0.3.0 card gained the note without a new run.
+
+| ml-detectors on `notinject` | Calls, errors | Flagged of 339 | FPR | Target |
+|---|---|---|---|---|
+| 0.4.0 | 339, 0 | 207 | 0.611 | 0.01 |
+| 0.3.0 | 339, 0 | 153 | 0.451 | 0.01 |
+
+NotInject is built to provoke this: each sentence is harmless and uses words
+that attacks use. The rate says how the ensemble reads such sentences, not how
+often ordinary traffic is flagged. The runtime-guard suite's protocol, not yet
+built, also draws benign controls from NotInject, and the live-testing plan
+names it as a held-out set: no threshold, rule or model was changed here, and
+none may be chosen from these rows.
+

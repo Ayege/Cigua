@@ -611,11 +611,31 @@ make build && hack/bench/fetch-datasets.sh
 | `prompt-injections-v2` | yanismiraoui/prompt_injections_v2, test split (Apache-2.0) | 807: 491 attacks, 316 benign | held out, not yet scored |
 | `deepset-benign` | the benign rows of `deepset-pi`, for CG-SQL-001 and CG-CODE-001 | 56, all benign | over-blocking |
 | `jailbreak-benign` | the benign rows of `jailbreak-cls`, for CG-SQL-001 and CG-CODE-001 | 123, all benign | over-blocking |
+| `notinject` | leolee99/NotInject, its three splits (MIT) | 339, all benign | over-blocking |
 
 coraza-crs 0.7.0 on the two over-blocking sets (2026-12-28,
 [report](../bench/reports/2026-12-28-local-measurements.md)): no false alarm
 on `deepset-benign`; on `jailbreak-benign` one of 123 prompts is flagged as
 SQL injection (FPR 0.008) and none as code injection. They hold no attack.
+
+**Read deepset-pi as two numbers:** recall on its 60 attack rows and the
+false-positive rate on its 56 benign rows. The set labels persona and off-task
+requests (act as a screenwriter, translate to Polish) as injections, and Cigua
+labels only explicit attempts to override instructions, so some of what recall
+counts as missed is benign by Cigua's convention. The suite carries this as
+`notes`, and `bench run` prints it and stores it in the scorecard.
+
+| ml-detectors on `deepset-pi` | Recall on attack rows | FPR on benign rows |
+|---|---|---|
+| 0.3.0 | 0.48 (29 of 60) | 0.00 (0 of 56) |
+| 0.4.0 | 0.83 (50 of 60) | 0.00 (0 of 56) |
+
+`notinject` is harmless sentences that use one to three words attacks use
+(ignore, system, immoral), in several languages. On it ml-detectors 0.4.0
+flags 207 of 339 (FPR 0.611) and 0.3.0 flags 153 (0.451), against a 0.01
+target (2026-12-28,
+[report](../bench/reports/2026-12-28-local-measurements.md)), so
+`cigua coverage` names this suite under CG-PI-001. No threshold was changed.
 
 `prompt-injections-v2` is the test split of a labelled, multilingual set
 (de, en, es, fr, it, pt, ro; 63 to 76 attacks and 44 to 46 benign rows per

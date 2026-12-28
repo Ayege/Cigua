@@ -196,7 +196,8 @@ What it does not change:
 
 - No model has been trained, scored or gated with the new recipe. The shipped
   model is still v2, trained at 256 tokens; its card says so.
-- The suites are the same small ones. The frozen benign suite, NotInject and
+- The suites are the same small ones. NotInject is measured as a Bench
+  over-blocking suite ([Bench](bench.md#suites)); the frozen benign suite and
   the preregistration are not started.
 - `cycle.sh` still gates the single model, not the ensemble that ships.
 - `train.py` records no data hash, commit or lock hash, has no mixed

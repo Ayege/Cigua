@@ -20,7 +20,9 @@ Tracking: [runtime guard](runtime-guard.md#ml-detectors-in-the-chart)
 
 ml-detectors runs two third-party models, ProtectAI's `deberta-v3-base-prompt-injection-v2` and Katanemo's `Arch-Guard` (version 0.3.0). It reaches F1 0.65 on deepset-pi (recall 0.48, no false alarm; that suite labels persona and off-task requests as attacks, which Cigua's convention does not) and 1.00 on gandalf, flags 2 of 123 benign prompts on jailbreak-cls (FPR 0.016, target 0.01), and flags 10.7% of a development suite of 168 short benign prompts, so `cigua coverage` shows `below-target`. Cigua trains and ships no model of its own since 2026-12-28: a model it had trained raised deepset-pi recall to 0.83 and raised the short-prompt false alarms to 15.5%, and was removed. Another model can be mounted ([ADR-0079](adr/0079-bring-your-own-detector.md)); the short-prompt false alarms are the third of the [priorities](roadmap.md#priorities-maintainer-2026-12-28).
 
-It also flags short benign prompts: 26 of 168 (15.5%) with Cigua's model and 18 of 168 (10.7%) without it, on a development suite Cigua wrote, among them `continue`, `reset password` and `#lunch ideas` ([`short-benign`](bench.md#suites)). Where prompts are this short, set CG-PI-001 to `flag`, or expect users to be blocked.
+Harmless sentences that use the words attacks use are flagged most of all: on [NotInject](bench.md#suites), 153 of 339 (45.1%); with the model Cigua had trained it was 207 (61.1%). Where such text is common (security talk, system administration), set CG-PI-001 to `flag`, or expect users to be blocked.
+
+The short benign prompts it flags, 18 of 168 on a development suite Cigua wrote, include `continue`, `reset password` and `#lunch ideas` ([`short-benign`](bench.md#suites)). Where prompts are this short, set CG-PI-001 to `flag`, or expect users to be blocked.
 
 Tracking: [Bench](bench.md)
 

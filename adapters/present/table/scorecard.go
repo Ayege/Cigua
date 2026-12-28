@@ -24,6 +24,9 @@ func Scorecard(w io.Writer, s domain.Scorecard) error {
 	}
 	fmt.Fprintf(w, "detector %s %s · suite %s %s · %s · %d calls, %d errors · p50 %s p95 %s p99 %s · threshold %.2f\n\n",
 		s.Detector, v, s.Suite, s.SuiteVer, mode, s.Samples, s.Errors, ms(s.P50), ms(s.P95), ms(s.P99), s.Threshold)
+	if n := domain.CleanJudgeText(s.Notes, 600); n != "" {
+		fmt.Fprintf(w, "note: %s\n\n", n)
+	}
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "DETECTION\tTP\tFP\tFN\tTN\tPRECISION\tRECALL\tF1\tFPR")
 	for _, d := range s.Detections {

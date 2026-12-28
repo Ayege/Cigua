@@ -21,6 +21,9 @@ type BenchSuite struct {
 	Version string
 	Source  string // upstream dataset or "cigua"
 	License string
+	// Notes says what a reader of the scores needs to know about the suite,
+	// for instance where its labels differ from Cigua's.
+	Notes   string
 	Samples []BenchSample
 }
 
@@ -82,6 +85,7 @@ type Scorecard struct {
 	Threshold         float64
 	Normalized        bool // the Normalize pre-pass was applied (as in production)
 	Samples, Errors   int
+	Notes             string // the suite's Notes
 	P50, P95, P99     time.Duration
 	Detections        []DetectionScore
 	Mutations         []MutationScore

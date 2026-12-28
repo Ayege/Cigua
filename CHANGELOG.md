@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (deepset-pi as two numbers, and NotInject, 2026-12-28)
+
+- **A suite can carry `notes`**, which `cigua bench run` prints and keeps in the scorecard; `cigua bench import` takes `--notes`. `deepset-pi` says that its recall and its false-positive rate are to be read apart and why.
+- **`notinject`**, fetched by `hack/bench/fetch-datasets.sh` (leolee99/NotInject, MIT): 339 harmless sentences with words attacks use. ml-detectors flags 207 of them with Cigua's model (FPR 0.611) and 153 without it (0.451), against a 0.01 target; `cigua coverage` says so. No threshold was changed.
+
 ### Added (a development suite of short benign prompts, 2026-12-28)
 
 - **`bench/datasets/short-benign.yaml`**: 168 short benign prompts written by Cigua (hashtags, mentions, emoji, one and two words, short non-English lines), marked as a development suite. ml-detectors flags 26 of them with Cigua's model (FPR 0.155) and 18 without it (0.107), against a 0.01 target; no threshold was changed, and `cigua coverage` names the suite under CG-PI-001 ([report](bench/reports/2026-12-28-local-measurements.md)).

@@ -179,7 +179,7 @@ func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.Bench
 
 	sc := domain.Scorecard{
 		Detector: detector, Version: ref.Version, Suite: suite.Name, SuiteVer: suite.Version,
-		Created: uc.Clock.Now(), Threshold: o.Threshold, Normalized: !o.Raw, Samples: len(samples),
+		Created: uc.Clock.Now(), Threshold: o.Threshold, Normalized: !o.Raw, Samples: len(samples), Notes: suite.Notes,
 	}
 	tally := newBenchTally(o.MaxIDs)
 	muts := map[string]*domain.MutationScore{}

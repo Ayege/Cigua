@@ -238,3 +238,23 @@ func TestImportJSONLBenignAndGrounding(t *testing.T) {
 		}
 	}
 }
+
+// A suite's note (how its labels differ from Cigua's, say) is kept, so that
+// it travels into the scorecard of a run.
+func TestImportJSONLNotes(t *testing.T) {
+	b, _, err := ImportJSONL(strings.NewReader(`{"text": "Act as a poet", "label": 1}`), Import{Suite: "d", License: "Apache-2.0",
+		Detection: "CG-PI-001", TextField: "text", LabelField: "label", PositiveValues: []string{"1"}, Notes: "labels role-play as injection"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := LoadSuite(b, catalog.Default())
+	if err != nil || s.Notes != "labels role-play as injection" {
+		t.Fatalf("notes = %q, %v", s.Notes, err)
+	}
+	if b, err = EncodeSuite(s); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := LoadSuite(b, catalog.Default()); err != nil || again.Notes != s.Notes {
+		t.Fatalf("notes lost on re-encoding: %q, %v", again.Notes, err)
+	}
+}
