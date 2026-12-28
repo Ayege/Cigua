@@ -15,10 +15,10 @@ import (
 // taken for part of the question.
 func lastUserText(f Format, doc any) string {
 	root := obj(doc)
-	switch {
-	case f == FormatMCP:
+	switch f {
+	case FormatMCP:
 		return ""
-	case f == FormatA2A:
+	case FormatA2A:
 		text, _ := messageText(obj(obj(root["params"])["message"]))
 		return text
 	}
