@@ -475,18 +475,28 @@ systems run the same `cigua ci`:
 
 In the SARIF `cigua ci` writes, each result's `level` is `error` for high
 and critical, `warning` for medium and `note` for low and info, and its
-`severity` property is Cigua's own. Each rule carries GitHub's
-`security-severity` for the detection's catalog severity: 9.5 critical,
-8.0 high, 5.5 medium, 3.0 low. Info gets none, because GitHub reads any
-score of 3.9 or less as low; its results show as notes (B491). Each
-result carries the same value for its own finding's severity, and an info
-finding under a rule that has a score gets 0.0 (B540), for SARIF readers
-that take a result's value before its rule's (`cigua` reads its own SARIF
-back that way). GitHub documents `security-severity` on rules only
+`severity` property is Cigua's own. GitHub documents its
+`security-severity` on rules only
 ([SARIF support for code scanning](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/sarif-support-for-code-scanning),
-read 2026-12-18), so in GitHub a finding with a severity of its own
-(CG-EXT-001 from Kubescape or a SARIF import) may still be ranked at the
-catalog default; its `level` and `severity` property are its own.
+read 2026-12-18), and ranks an alert by it: 9.5 critical, 8.0 high, 5.5
+medium, 3.0 low. Info gets none, because GitHub reads any score of 3.9 or
+less as low; its results show as notes.
+
+A finding at its detection's catalog severity is under the rule named by the
+detection id. A finding with another severity (an imported finding keeps its
+tool's, and a scanner raises or lowers some) is under a rule of its own,
+named by the id and the severity (`CG-EXT-001.critical`), whose
+`properties.detection` is the detection id, so GitHub ranks it by its own
+severity. **Alert identity:** code scanning takes another rule id for another
+alert. Alerts of catalog-severity findings are unchanged; a finding of
+another severity shows once as a new alert after upgrading (the old one
+closes as fixed, and its dismissal does not carry over), and again whenever
+its severity changes. Baselines, exceptions and `partialFingerprints` name
+the detection id and are unchanged.
+
+Each result also carries the `security-severity` of its own finding, for
+SARIF readers that take a result's value before its rule's; an info finding
+of a detection that has a score gets 0.0.
 
 The release image is distroless (no shell), so the shell-based systems
 install a pinned release with `actions/install-cigua.sh`. It requires both
@@ -525,7 +535,8 @@ cigua import sarif --fail-on high tool.sarif                 # exit 1 at high or
   called Cigua: a log is unsigned and the name comes from the same file, so
   no id it claims is kept (B617). `--trust-ids` (off by default) keeps today's
   mapping instead: the first catalog id among the rule id and the tags of
-  the rule and the result, so Cigua's own SARIF round-trips. It **trusts the
+  the rule and the result, so Cigua's own SARIF round-trips (a rule for one
+  severity of a detection reads back as the detection id). It **trusts the
   file**: use it only for a log you wrote or fetched from a source you
   verified, since any tool can then raise an alert, a SIEM rule or a code
   scanning rule keyed on a Cigua detection id.

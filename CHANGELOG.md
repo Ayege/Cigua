@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (SARIF has a rule per severity, so code scanning ranks each alert by its finding, 2026-12-28)
+
+- **A finding whose severity is not its detection's catalog severity is under a rule of its own**, `CG-EXT-001.critical` for example, with that severity's `security-severity`. GitHub ranks an alert by its rule, so an imported finding or one a scanner raised or lowered showed the catalog default.
+- **Alert identity changes for those findings only:** code scanning opens a new alert under the new rule id and closes the old one as fixed, without its dismissal, and does so again if the severity changes. Rules of catalog-severity findings keep their id. Detection ids, fingerprints, baselines and exceptions are unchanged, and `cigua import sarif --trust-ids` reads Cigua's own log back to the same detection ids.
+
 ### Added (the Betterleaks wrapper is tested against the real tool, 2026-12-28)
 
 - **`RealBetterleaksTest`** (`plugins/upstream-scanners/test_wrap.py`) runs the pinned Betterleaks on files with fake tokens made while the test runs: they are reported with their rule and line and never appear in the report, the target's `betterleaks:allow` comment and `.betterleaks.toml` or `.gitleaks.toml` do not hide them, and its `.betterleaksignore` is reported. CI takes the binary from the image the plugin is built from, by the digest in its Dockerfile. The test is skipped where the tool is not installed.
