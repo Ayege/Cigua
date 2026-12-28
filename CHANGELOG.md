@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (the skill check's second look at MalSkillBench's held-out half, 2026-12-28)
+
+- [bench/reports/2026-12-28-malskillbench-round-2.md](bench/reports/2026-12-28-malskillbench-round-2.md): the skill check frozen at `9cf11b19` (rules SHA-256 `fdb43e7a...3189`) and scored one time on the held-out half, beside the B669 freeze and the saved answers of Cisco's skill-scanner and agent-audit. **764 of 1,620 generated malicious skills caught (47.2%, against 28.8% before)**; Cisco's rules 46.8%, with data flow 49.8%, agent-audit 55.5%. Safe skills flagged: 121 of 1,952 (6.2%, against 6.5%, within chance).
+- **What did not move:** wild malicious skills (56 of 110, against 55; Cisco 68 to 69) and the behaviours that exist only as instructions, B10 to B15 (43 of 472, against 42). On the practice half the wild number had gone from 29 to 66 of 83.
+- It is a weaker test than a first score: this half's earlier totals were seen before the rules were written, and part of the gain is the wording of the generator that made both halves. The fresh set of published skills was not fetched and SkillTrustBench's sealed cases were not opened, so false alarms on new published skills are not measured with these rules.
+- The README, the scanner results and the known gaps give these numbers, and say which skill rows were measured with earlier rules.
+
 ### Changed (SARIF has a rule per severity, so code scanning ranks each alert by its finding, 2026-12-28)
 
 - **A finding whose severity is not its detection's catalog severity is under a rule of its own**, `CG-EXT-001.critical` for example, with that severity's `security-severity`. GitHub ranks an alert by its rule, so an imported finding or one a scanner raised or lowered showed the catalog default.
