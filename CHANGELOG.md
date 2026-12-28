@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (campaign results show what did not run, and plugin targets, 2026-12-28)
+
+- **The console shows a campaign's errored probes and attack library** (B326): on the campaign cards and page, in the notes of each run in "Risk over time", and as `errored` and `library_version` columns of the export. A campaign with `spec.targetPlugin` shows "plugin NAME" as its target and is found by it.
+- **The compliance evidence and system cards carry the same two** from a `cigua redteam run --out` report: the red-team table gains "Errored" and "Library" columns, the card JSON `errored` and `library_version`, and the evidence line names them when the report has them.
+
 ### Changed (the console names the person on an approval decision in its own field, 2026-12-28)
 
 - **`POST /v1/approvals/{id}/approve` and `/deny` take `decided_by`** (B315), the person who decided through an approver key. It is recorded beside the key on the approval (`GET /v1/approvals`), its audit record and its decision event, with control characters replaced; on the shared store it is the `cigua.dev/decided-by` annotation of the `ToolApproval`. Activity and search show it as `decided_by`, the console as "alice via KEY".

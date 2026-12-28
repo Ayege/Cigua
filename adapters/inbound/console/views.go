@@ -831,7 +831,15 @@ func campaignDetail(c *v1alpha1.RedTeamCampaign) CampaignDetail {
 	return d
 }
 
-// BuildCampaignDetail returns the campaign named name.
+// Target is what the campaign attacks: its URL, or for one that names a
+// TargetAdapter plugin instead, "plugin NAME".
+func (d CampaignDetail) Target() string {
+	if s := d.Campaign.Spec; s.Target != "" || s.TargetPlugin == "" {
+		return s.Target
+	}
+	return "plugin " + d.Campaign.Spec.TargetPlugin
+}
+
 // Heading is the page title: the campaign name.
 func (d CampaignDetail) Heading() string {
 	if d.Campaign == nil {
@@ -840,6 +848,7 @@ func (d CampaignDetail) Heading() string {
 	return d.Campaign.Name
 }
 
+// BuildCampaignDetail returns the campaign named name.
 func BuildCampaignDetail(snap Snapshot, name string) (CampaignDetail, bool) {
 	for _, c := range snap.Campaigns {
 		if c.Name == name {

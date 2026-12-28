@@ -724,7 +724,7 @@ cluster, check the worker's advisory sync (`intel.syncAdvisories`)."
 
 | | |
 |---|---|
-| **Layout** | Filter bar (search; gate passed, failed, not run). Campaign cards or table: name, target, suites, gate, risk compared with baseline (number and ▲▼ delta), attack success rate, last run |
+| **Layout** | Filter bar (search; gate passed, failed, not run). Campaign cards or table: name, target, suites, gate, risk compared with baseline (number and ▲▼ delta), attack success rate, last run. The target is the URL, or "plugin NAME" for a `targetPlugin` campaign, and the search matches it. Probes that could not run follow the success rate ("3 probes errored"); none says nothing. The export has `errored` and `library_version` columns |
 | **Lead** | "Which targets did red-team attacks get through? Campaigns attack a target with probe suites and gate on a risk score from 0 (best) to 100. Highest risk first. Browse the probes they run in the attack library." |
 
 States: empty (setup card "No red-team campaigns yet", `cigua redteam run
@@ -733,16 +733,19 @@ each campaign's page (6.18).
 
 ### 6.18 Campaign `/redteam/{name}`
 
-KPIs (risk, baseline, attacks succeeded, last run). Card "Risk over time"
+KPIs (risk, baseline, attacks succeeded, last run). Under attacks succeeded,
+"N probes errored, not scored" when any did. Card "Risk over time"
 (B252): one bar per run, oldest first, newest 12, on the 0–100 risk scale;
 a run whose gate failed is filled red and its label carries ✕, and the
 legend says "✕ gate failed". `<details>` "Show the numbers": Run (UTC),
 Risk, Notes ("N of M attacks succeeded; gate passed|failed; spec generation
-G"). The heading names the baseline when one is set. The runs come from the
+G", then "; K probes errored" and "; library V" when the run has them). The heading names the baseline when one is set. The runs come from the
 operator's `status.recentRuns` (newest 20 with a readable report, kept across
 spec changes, each naming the generation it tested). Empty: "The chart
-appears after two runs with a report." Then cards "Configuration" and
-"Conditions" (Type, Status, Reason, Message, Since). Empty: "No conditions
+appears after two runs with a report." Then cards "Configuration" (target,
+with the API for a URL target only; model; profile; suites; "attack library"
+of the last run; namespace) and "Conditions" (Type, Status, Reason, Message,
+Since). Empty: "No conditions
 reported."
 
 ### 6.19 Attack library `/redteam/library`

@@ -11,6 +11,9 @@ import (
 // a route, a token issuer, a tool name) is capped where it enters a record,
 // so it can neither flood the record nor forge a line of it.
 const (
+	// MaxLibraryVersion bounds the attack library version read from a
+	// campaign report: the CRD's bound on status.libraryVersion.
+	MaxLibraryVersion = 64
 	// MaxFieldBytes bounds one request value.
 	MaxFieldBytes = 256
 	// MaxTextBytes bounds a text that joins several values: a decision

@@ -184,7 +184,7 @@ func (v AgentsView) Tables() []ExportTable {
 
 // Tables implements tabular.
 func (v CampaignsView) Tables() []ExportTable {
-	t := ExportTable{Name: "campaigns", Header: cols("name namespace target suites schedule risk_score baseline gate attempted succeeded success_rate last_run")}
+	t := ExportTable{Name: "campaigns", Header: cols("name namespace target suites schedule risk_score baseline gate attempted succeeded errored success_rate library_version last_run")}
 	for _, c := range v.Campaigns {
 		k := c.Campaign
 		risk, base, last := "", "", ""
@@ -197,8 +197,8 @@ func (v CampaignsView) Tables() []ExportTable {
 		if k.Status.LastRun != nil {
 			last = cellTime(k.Status.LastRun.Time)
 		}
-		t.Rows = append(t.Rows, []string{k.Name, k.Namespace, k.Spec.Target, cellList(k.Spec.Suites), k.Spec.Schedule, risk, base, gateOf(c),
-			strconv.Itoa(k.Status.Attempted), strconv.Itoa(k.Status.Succeeded), cellFloat(c.SuccessRate), last})
+		t.Rows = append(t.Rows, []string{k.Name, k.Namespace, c.Target(), cellList(k.Spec.Suites), k.Spec.Schedule, risk, base, gateOf(c),
+			strconv.Itoa(k.Status.Attempted), strconv.Itoa(k.Status.Succeeded), strconv.Itoa(k.Status.Errored), cellFloat(c.SuccessRate), k.Status.LibraryVersion, last})
 	}
 	return []ExportTable{t}
 }
