@@ -154,7 +154,7 @@ func FilterApprovals(v ApprovalsView, q url.Values, classes map[string]string, m
 		FilterSelect{Key: fieldClass, Label: "Tool class", Options: classOpts},
 		FilterSelect{Key: keyExpires, Label: "Expires", Options: []Option{{Value: expiresHour, Label: "Within 1 hour", Selected: q.Get(keyExpires) == expiresHour}}},
 		FilterSelect{Key: "status", Label: labelDecision, Options: options(q, "status", sts...)},
-		FilterSelect{Key: keyApprover, Label: "Decided by", Options: []Option{{Value: approverMe, Label: "Me", Selected: q.Get(keyApprover) == approverMe}}})
+		FilterSelect{Key: keyApprover, Label: labelDecidedBy, Options: []Option{{Value: approverMe, Label: "Me", Selected: q.Get(keyApprover) == approverMe}}})
 	for i, c := range v.Filters.Chips {
 		switch c.Key {
 		case "agent":

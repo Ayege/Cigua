@@ -138,8 +138,10 @@ const (
 const (
 	since24h      = "since:24h"
 	labelDecision = "Decision"
-	iconApproval  = "ev-approval"
-	iconAlert     = "ev-alert"
+	// labelDecidedBy names who or what made a decision.
+	labelDecidedBy = "Decided by"
+	iconApproval   = "ev-approval"
+	iconAlert      = "ev-alert"
 )
 
 // eventKinds name each kind (label, noun for one and for many) and its
