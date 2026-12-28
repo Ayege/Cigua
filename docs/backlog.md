@@ -628,54 +628,10 @@ first four are the [focus](#focus-four-areas-2026-12-19):
 Outside the focus, taken only for a high row (none is open there):
 
 5. Guard and detection quality: B656, B11, B421, B436, B497.
-6. Findings, release and CI: B540, B429, B443, B556.
-7. Kubernetes and operations: B349, B368.
-8. Docs and tests: B412, B433, B446, B520, B521, B538.
+6. Findings, release and CI: B540, B429, B443.
+7. Kubernetes and operations: none open.
+8. Docs and tests: B433, B520, B521.
 9. Console: B315, B326.
-
-## Code review cross-check (2026-12-18)
-
-Static review of the open rows against the current code. This records where the
-gap appears and flags rows whose implementation may have caught up; it does not
-close a row or replace its failure scenario and next step. No tests were run
-for this review. `go run ./hack/backlog stats` reports 1 high, 15 medium and
-22 low open rows; 13 `Area` and 73 `Needs` rows are held separately and are not
-all code defects.
-
-Since this review was written, the batch of 2026-12-18 closed B415, B418,
-B561, B625, B626, B549, B615, B616 and B617 (see the closed paragraphs below);
-their entries here describe the code before those fixes. B377 is closed too,
-and B565 is narrowed to one route (see its row).
-
-### High and medium rows
-
-- **B565** — [`scanner.py`](../plugins/pickle-scanner/scanner.py#L520): The evaluator folds many literal Jinja constructs, but an unmodeled computed value becomes unknown and can pass without CG-SC-001. Track values derived from literals separately from context values, then fail closed at dangerous sinks while preserving benign context subscripts.
-- **B377** — [`scanner.py`](../plugins/pickle-scanner/scanner.py#L1580): Archive members recurse through `scan_bytes`, but safetensors header checking is separate from that path. Hidden archive members can escape the header check.
-- **B415** — [`launch.go`](../core/app/launch.go#L672), [`pkgguard.go`](../core/app/pkgguard.go#L570): The runtime guard reads `argWith`; `Launch.Packages` does not. Static agent-config scanning and inventory can therefore miss `uvx --with`, `uv run --with` and create-command `-p` packages.
-- **B418** — [`launch.go`](../core/app/launch.go#L340), [`pkgguard.go`](../core/app/pkgguard.go#L471): `--index` is recognized as a source in part of the parser but is still read as an install by the general command parser. This can name the index URL as a package and lose source context for following packages.
-- **B561** — [`launch.go`](../core/app/launch.go#L70), [`shellwrites.go`](../core/app/shellwrites.go): Launch reading stops at 32 commands or four wrapper levels without reporting truncation, and misses shell branches, assignments and substitutions. The scanner can miss a launch and the inventory can appear complete when it is not.
-- **B625** — [`api.go`](../adapters/inbound/httpapi/api.go#L101), [`policy.go`](../internal/wiring/policy.go#L447): Unauthenticated `/readyz` returns detailed readiness data that includes policy deployment and reload state. Limit readiness output and expose operational detail through authenticated status. O1 is still marked as a recommendation, although B625 describes the endpoint choice as decided; reconcile that decision state.
-- **B626** — [`guard credentials.go`](../adapters/inbound/guard/credentials.go#L62), [`core credentials.go`](../core/app/credentials.go#L62): Sessionless requests use each request ID as the cache task key, so each request misses the cache and can exhaust the broker's mint rate limit. Use a stable sessionless key while continuing to check each grant.
-- **B549** — [`builtin.go`](../core/app/builtin.go#L45): Code safety runs on replies and tool calls, not tool results. Tool-result text is left to CRS, which the recorded measurements show misses some pipe-to-shell cases. Add the measured report-level tool-result path and session test.
-- **B616** — [`detector.go`](../plugins/coraza-detector/detector/detector.go#L139): The detector receives direction but does not pass it into inspection. CRS therefore blocks ordinary shell pipelines in tool calls. Make inspection direction-aware and add the three uncovered attack residuals from the row.
-- **B615** — [`agentflow_corpus.py`](../hack/bench/agentflow_corpus.py#L42), [`ci-gate.sh`](../hack/bench/ci-gate.sh#L75): The suite omits user turns assumed by its benign notes; the backlog measurement reports 10 of 19 benign holds against a baseline of 6. Prepend those turns and refresh the generated suite/version as described in the row.
-- **B617** — [`import.go`](../core/app/import.go#L116): SARIF imports can retain a claimed native catalog ID. Default untrusted imports to `CG-EXT-001` and preserve claimed IDs only with an explicit opt-in; keep imported source attribution distinct.
-
-### Low rows and stale-row checks
-
-- **B11, B378, B379, B514:** Training can leave no record after a crash; scanner corpus coverage is missing for newer checks; content-based inventory recognition costs about 3× on the Go module cache; Betterleaks is tested against a fixture rather than its real binary.
-- **B421, B436, B471, B497:** The Bench lacks examples for the named Unicode folds; cached-token pricing uses ordinary input pricing; the AgentDojo baseline predates later changes; PromQL is parsed but not evaluated against synthetic series.
-- **B443, B429, B433, B520, B556:** CEL rules lack in-process validation; Envoy Gateway and OPA pins are behind as recorded in the row; e2e scripts duplicate cluster/log/check helpers; bounded fan-out loops have inconsistent cancellation; the internal-package architecture rule is not enforced.
-- **B446, B349, B412, B521, B538:** Screenshots are stale; alert/runbook examples lack re-read-before-action guidance; ADR numbers have no reservation process; the proto comment omits the 64 KiB cap; threat-model rows omit the final verification column.
-- **B315, B326, B540:** The approver is embedded in the denial reason rather than a separate field; campaign error/version/plugin-target details are not surfaced; GitHub ranking may ignore result-level SARIF severity because its documentation places that property on rules.
-- **B368:** The requested per-pod audit-chain instructions already appear in [`compliance.md`](compliance.md#L159). This looks ready for closure by documenting that evidence in the row's closed paragraph.
-
-Do not close B368 solely from this static review: record the documentation
-evidence for B368 in the normal close-out entry.
-
-The Console section belongs to the console redesign.
-
-Opened on 2026-12-08 (console redesign, ADR-0052): B335 to B341, moved on 2026-12-18 to the [feature backlog](roadmap.md#feature-backlog), since none is a defect: B335, B336, B337, B339 and B341 are there; B338 is decided by B624 (the console writes nothing beyond approvals and feedback reviews) and B340 is B620.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
 
@@ -700,7 +656,6 @@ Opened on 2026-12-08 (console redesign, ADR-0052): B335 to B341, moved on 2026-1
 | B692 | medium | A chart install keeps no record of a guard decision | Found by the guard suite's coverage map. `guard.sink` is empty and `store.enabled` is false by default (`values.yaml:278`, `:389`), so a block leaves only Prometheus counters (detections by detection id and direction, verdicts by action, direction, protocol and route): no request id, rule or reason. A refused request at 10:02 cannot be traced to a rule, so the operator cannot tell an attack from a false alarm | Write one JSON line to stdout per decision that is not "allow" (request id, route, detection ids, rule, action, reason; no prompt text, redacted as the store is) by default, and document how to turn on the store or a sink; a test on the chart's default values |
 | B436 | low | Cache tokens are priced at the input price | Cost is an upper bound: cache reads are about 0.1x and writes about 1.25x on Anthropic and Bedrock | Price cache reads and writes from catalog prices |
 | B443 | low | CRD CEL rules have no in-process test | CEL rules are checked offline only by string match and on kind by e2e; the apiextensions-apiserver validator could run them in `go test` | Add it as a test-only import (`k8s.io/apiserver` and `cel-go` as indirect requires, maturity gate first) and cover every CEL rule |
-| B446 | low | Guide and README screenshots are out of date | `docs/assets/guides/01-coverage.png`, `05-redteam-run.png`, `05-redteam-gate.png` and `docs/assets/console-*.png` show old catalog counts, an old summary line or pages that have changed, while the guide text and its tests are current | Re-render them with the guides' scripts (headless Chrome). The console guide's own (`07-*.png`) were re-rendered with the redesign; `docs/assets/console-*.png` are made by hand and show 36 not measured (64 ids), so they are stale again |
 | B497 | low | The score-drift rule has no promtool test | Its PromQL was parsed but never evaluated against series | Add `promtool test rules` with synthetic series to the helm CI job (build time only) |
 | B521 | low | The proto comment for `grounding_context` does not state the 64 KiB cap | Since B508 detectors get at most 64 KiB of grounding per call with `grounding_truncated` set, but `contracts/proto` and the generated plugin-contract reference do not say so | Edit the comment in `contracts/proto`, then `make generate` and `make reference` |
 
@@ -710,9 +665,6 @@ Deferred fixes, then problems noticed while fixing the review's findings and lef
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B349 | low | SIEM rules and runbooks do not mention `<action>.unknown` | Since B91 a Scan API write that fails after its audit record is recorded as `<action>.unknown`, meaning the change may have been made. `docs/compliance.md` explains it, but the alert-rule examples and `docs/operations.md` have no step for it | Add an `.unknown` example to the alert rules and a runbook step in `docs/operations.md` (re-read the resource before acting) |
-| B538 | low | Threat rows T174 to T178 have no "Verified by" column | They have one cell fewer than the table header, so the table renders misaligned and the rows name no tests | Add the column with the tests each mitigation already has |
-| B556 | low | The import rule for `internal/` is not enforced | `internal/README.md` and `docs/architecture.md` say packages under `internal/` other than `wiring` import no other package of this module (standard library only, gRPC for `drain`), but neither arch-lint nor depguard checks it | Add the rule to arch-lint and depguard, with an ADR-0003 amendment |
 
 ## Hardening review (2026-12-04)
 
@@ -840,7 +792,6 @@ Found while checking the [C4 model](c4-model.md) against the code.
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B368 | low | Nothing in the chart reads the guard's per-pod audit chains together | With `guard.auditLog` each guard pod writes its own hash chain, so verifying the log means one `cigua audit verify` per pod prefix | Add a verify job or a console reader over all per-pod chains, or document the per-prefix verify in `docs/compliance.md` |
 
 ## Carried over from the removed plans (2026-12-07)
 
@@ -885,7 +836,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B412 | low | ADR numbers can collide across parallel branches | Nothing reserves numbers, and the guide 19 docs-test fails when a file cites an `ADR-NNNN` whose file has not landed | A reservation rule in docs/adr/README.md, and land each ADR file with its first reference |
 | B520 | low | core/app has seven hand-written bounded fan-out loops | window.go, extract.go, campaign.go, bench.go (twice), scanbench.go, alerts.go and now parts.go each write their own semaphore loop, and they stop on cancellation in different ways | One bounded fan-out helper in core/app with an explicit stop rule, used by all of them |
 | B540 | low | SARIF rule security-severity follows the catalog default, not the finding | Each result's level uses the finding's severity, but GitHub ranks by the rule's security-severity, so imported findings with their own severity (CG-EXT-001 from SARIF imports, CG-EXT-002 from Kubescape) all show the catalog default. Since 2026-12-17 each result carries its own security-severity too, but GitHub's SARIF page documents the property on rules only (read 2026-12-18), so that is not known to change GitHub's ranking | Split the rules by severity (a rule per id and severity where a finding's differs from the catalog's; its alert identity then changes with the severity), or show on a live upload that GitHub reads a result's value |
 
