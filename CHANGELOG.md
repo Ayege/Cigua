@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a Helm install starts again, 2026-12-28)
+
+- **The guards of a new Helm install never started.** Since response playbooks were added (2026-12-10) the operator read `ResponsePlaybook` objects in every namespace, while the chart lets it read them in the policy namespaces only. The refused read held up the reconcile that writes the guards' configuration, so each guard stopped with `default profile "default" not found`. The operator now reads playbooks from a cache of the policy namespaces, and still starts when the CRD is not installed. Found by running `hack/e2e/phase8-helm.sh` on a cluster.
+
 ### Fixed (the skill test's script stops on missing files, 2026-12-28)
 
 - `hack/eval/malskillbench/skills.py score` compares each skill's files with the manifest before it scans, and stops when they differ. A copy without its files had been scored as clean. `skills.py lures` gives Cigua's numbers without the two lure rules, as the protocol asks, and the protocol names the join command of fix round 2 (amendment 5). Nothing was scored on the held-out half.
