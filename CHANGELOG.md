@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the cosign pins of Kyverno and SPIRE at the first release, 2026-12-29)
+
+- Decided by the maintainer: the first release keeps the pinned Kyverno and SPIRE charts, whose cosign is older than the fixed v3.1.6, with restricted registry write access as the mitigation and the deadline of 2027-01-31 that the two e2e scripts enforce. `docs/known-gaps.md` has a section on it.
+
 ### Fixed (an order hidden in an MCP tool description could pass the guard, 2026-12-29)
 
 - The guard no longer hands the detectors the words that JSON Schema repeats for every argument of a tool (`string`, `object`, and the `required` names of declared arguments). Read beside the description, they lowered the injection model's score, and `hack/e2e/phase5-agents.sh` failed: its poisoned tool list went through. Any other value in those places is still inspected.
