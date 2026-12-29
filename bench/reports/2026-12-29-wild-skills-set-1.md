@@ -11,7 +11,10 @@ rules of the test are in
 
 - **Unseen skills: 11 of 69 caught (15.9%, 95% interval 9.1 to 26.3).** By
   campaign: 11.1% over 52 campaigns (5.1 to 22.5). The 63% that the next round
-  uses as its minimum is far above the whole interval.
+  uses as its minimum was set on MalSkillBench's wild half, where Cisco's
+  skill-scanner reaches it; on this set Cisco reaches 31.9%. The whole interval
+  is far below 63%, and whether that figure stays the minimum on this set is the
+  maintainer's decision.
 - **Seen campaigns: 5 of 62 (8.1%, 3.5 to 17.5).** That is mostly one kind of
   lure: 39 skills that tell the reader to install a program from an outside
   address before use, all confirmed by hand, and Cigua catches none of them.
@@ -19,7 +22,7 @@ rules of the test are in
 - **Cigua is behind every other scanner run on the unseen skills.** Cisco's
   skill-scanner catches 21 with rules and 22 with data flow, SkillSpector 21 at
   its own gate, agent-audit 18. SkillSpector catches 38 when any high finding
-  counts. No scanner reaches 63%.
+  counts. No scanner reaches 63% on this set.
 - **The ground truth is Datadog's label alone** for 92 of the 131, and the
   unseen set is small. Read the limits below before quoting a number.
 
