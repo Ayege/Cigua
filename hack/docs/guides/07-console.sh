@@ -6,7 +6,7 @@
 # with headless Chrome through hack/console-shot.mjs (Node 22 or later;
 # CHROME=path to override the browser). The Threat intel
 # image needs a synced cache (cigua intel sync), so it is rendered only when
-# CIGUA_INTEL_DIR names one. make console-shots builds what this needs and
+# CIGUA_INTEL_DIR names one. hack/console-shots.sh builds what this needs and
 # renders them all.
 source "$(dirname "$0")/lib.sh"
 # Only the Threat intel image reads a threat-intel cache: the guide's text and

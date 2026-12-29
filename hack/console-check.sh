@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# The console in a real browser (make console-check): the states that handler
+# The console in a real browser: the states that handler
 # and template tests cannot see. It starts a guard and a console on loopback
 # with the example guard configuration, classes refund as privileged in a copy
 # of it, and runs hack/console-check.mjs against them with headless Chrome:
 # the Menu toggle closed and open, watch mode, and the confirm page of a held
 # privileged call. SHOTS=DIR also saves a picture of each state there.
-# Needs Node 22 or later and Chrome (CHROME=path to override). Not in CI.
+# Needs Node 22 or later and Chrome (CHROME=path to override). It builds the
+# binaries it runs. Not in CI.
 source "$(dirname "$0")/docs/guides/lib.sh"
 
 API=127.0.0.1:${CHECK_API_PORT:-19311}
 EXTPROC=127.0.0.1:${CHECK_EXTPROC_PORT:-19312}
 METRICS=127.0.0.1:${CHECK_METRICS_PORT:-19313}
+
+go build -ldflags "-X main.version=0.0.0-dev" -o bin/cigua ./cmd/cigua
+go build -o bin/cigua-guard ./cmd/cigua-guard
 
 step "1. a copy of the example policy that classes refund as privileged"
 cp -R examples/guard/config "$WORK/config"

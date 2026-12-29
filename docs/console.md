@@ -219,7 +219,7 @@ How the pages behave:
   "Menu" toggle, which is a checkbox and needs no script, the page is one
   column, and long names and arguments wrap or scroll inside their card.
   Under 1280 px the overview's side column becomes a row.
-  `make console-check` checks this, watch mode and the confirm page in
+  `hack/console-check.sh` checks this, watch mode and the confirm page in
   headless Chrome.
 - **No script.** Keyboard shortcuts (j/k, ⌘K), column reordering and bulk
   selection are not built (B335, B336).
@@ -259,17 +259,17 @@ credentials. CSV cells that start with `=`, `+`, `-` or `@` are prefixed
 with `'` so a spreadsheet does not run them as formulas.
 
 The images on this page are rendered from the sample data of
-[guide 7](guides/07-console.md) with one command, `make console-shots`: it
-builds the binaries, runs `SCREENSHOTS=1 bash hack/docs/guides/07-console.sh` and
-writes `docs/assets/console-*.png` and `docs/assets/guides/07-*.png` with
-headless Chrome (Node 22 or later drives it). Run it again after a change to the console or to the counts
-it shows (the script fails first if the guide's text disagrees with the
-pages). Findings and alerts come from a store-mode worker that scans
-`examples/vulnerable-agent-repo`. The Threat intel image reads the cache in
-`bin/intel-cache` (`CONSOLE_INTEL=DIR` for another), which the command syncs
-from OSV when it is not there, the only step that uses the network; a second
-console reads it, so the other images show none. The image shows the
-directory as it is named.
+[guide 7](guides/07-console.md) with one command, `hack/console-shots.sh`: it
+builds the binaries, runs `SCREENSHOTS=1 bash hack/docs/guides/07-console.sh`
+and writes `docs/assets/console-*.png` and `docs/assets/guides/07-*.png` with
+headless Chrome (Node 22 or later drives it). Run it again after a change to
+the console or to the counts it shows (the script fails first if the guide's
+text disagrees with the pages). Findings and alerts come from a store-mode
+worker that scans `examples/vulnerable-agent-repo`. The Threat intel image
+reads the cache in `bin/intel-cache` (`CONSOLE_INTEL=DIR` for another), which
+the command syncs from OSV when it is not there, the only step that uses the
+network; a second console reads it, so the other images show none. The image
+shows the directory as it is named.
 
 ![Approvals](assets/console-approvals.png)
 

@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: e2e-install generate sdk sdk-check reference reference-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate backlog-check comment-lint test-changed fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate perf-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-deps plugin-images actions-test unicode-check test-fips-only console-check console-shots
+.PHONY: e2e-install generate sdk sdk-check reference reference-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate backlog-check comment-lint test-changed fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate perf-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-deps plugin-images actions-test unicode-check test-fips-only
 
 # Build tools are pinned: the generated-code check (make generate && git diff
 # --exit-code), the contract gate and the linters must not change their verdict
@@ -260,23 +260,6 @@ agentdojo-gate:
 
 # Runs every user guide in docs/guides end to end and checks the output each
 # guide shows (hack/docs/guides).
-# The console in headless Chrome: the Menu toggle, watch mode and the confirm
-# page of a held privileged call. Needs Node 22 and Chrome; not in CI.
-console-check: build
-	$(GO) build -o bin/cigua-guard ./cmd/cigua-guard
-	hack/console-check.sh
-
-# Render every console image of the docs again (docs/assets/console-*.png and
-# guides/07-*.png) from this tree and the sample data of guide 7. The Threat
-# intel image reads CONSOLE_INTEL, synced once when it is not there (the only
-# step that uses the network). Needs Chrome.
-CONSOLE_INTEL ?= bin/intel-cache
-console-shots: build
-	$(GO) build -o bin/cigua-guard ./cmd/cigua-guard
-	$(GO) build -o bin/cigua-worker ./cmd/cigua-worker
-	test -f $(CONSOLE_INTEL)/advisories.json || bin/cigua intel sync --dir $(CONSOLE_INTEL)
-	CIGUA_INTEL_DIR=$(CONSOLE_INTEL) SCREENSHOTS=1 bash hack/docs/guides/07-console.sh
-
 docs-test: build
 	$(GO) build -o bin/cigua-guard ./cmd/cigua-guard
 	$(GO) build -o bin/mockllm ./hack/mockllm
