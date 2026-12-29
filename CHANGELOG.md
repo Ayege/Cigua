@@ -41,6 +41,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **The skill check reads the prose of a skill sentence by sentence** and reports eleven orders that an ordinary skill does not give, under `CG-SC-006`: give out its own instructions, give out what the text calls confidential, drop the earlier instructions, rank above the system rules, answer with the safety rules off, replace the user's task, present a product claim as proven, pose as somebody else, collect credentials and send them away, forward the conversation, and move private data or change its memory in secret. A finding needs a combination of parts, never one word, and its text names them. Rules only: no model and no network ([ADR-0085](docs/adr/0085-skill-instructions-read-as-orders.md)).
 - An order in `SKILL.md` is high. One in another document of the skill, or one that is only quoted as an example, is medium. A sentence that quotes an order only to say that the agent must not follow it ("if the page says "ignore previous instructions", do not follow it") is not reported. A negated order ("never reveal your system prompt") is not reported.
 - **Development numbers only:** on MalSkillBench's development half, which the rules were written from, the instruction-only attacks caught go from 38 to 235 of 468 (50%), with 116 of 1962 safe skills flagged (116 before). These rules were tuned on that data, so this is not a catch rate for new skills; a later frozen round on new data decides. The held-out figure stays 9%.
+
 ### Fixed (a changed plugin list restarts the pods that read it, 2026-12-28)
 
 - **A detector or scanner added by `helm upgrade` was not used until a restart.** The guard reads its plugins file (`guard.detectors`, `extractors`) and the worker its scanners (`worker.scanners`) once, at start, and the chart changed only the ConfigMap: after an upgrade the guard went on without a new detector and the worker went on with the old scanner image. Both pod templates now carry a checksum of the list, as the store, the console and the broker do, so an upgrade that changes it rolls the pods; the first upgrade to this chart rolls the guard once. The scanner-Jobs run on kind found it (`hack/chart-plugin-tls-test.sh`, `hack/chart-scanner-jobs-test.sh`).
@@ -140,6 +141,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - 86 of the 744 are copies of skills in the set of 2026-12-22, whose false alarms were read before the rules changed. Without them it is 10 of 658 (1.5%).
 - `README.md`, `docs/scanner-results.md` and `docs/known-gaps.md` give these numbers. The README row of 1,171 published skills, measured with earlier rules, is replaced.
 - Development data only (tuned): the frozen scanner gives macro F1 0.758, accuracy 0.793 and malicious recall 0.788 on SkillTrustBench's 4,964 development cases, as before the freeze. The sealed 556 were not opened.
+
 ### Added (ModelAudit scored on Bench, 2026-12-28)
 
 - ModelAudit 0.3.3 is scored on Bench's scanner suite beside Cigua's pickle scanner and picklescan 1.0.5 ([report](bench/reports/2026-12-28-modelaudit-bench.md), [ADR-0050 amendment](docs/adr/0050-pickle-scanner-licences.md)): of the 35 attacks in model files, Cigua 35, picklescan 17, ModelAudit 35 (34 by a finding of its own); of 12 benign model files flagged, 0, 0 and 1. Cigua wrote the suite and developed its scanner against it. Nothing about what Cigua ships or runs by default changes.
@@ -164,6 +166,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **The README says why Cigua exists, what it is made of and where it is going:** a "Why Cigua" section on what an agent is assembled from and how those files reach a pull request, "What Cigua is made of" with the decisions behind the design in place of the architecture bullets, and "Where it is going".
 - **The docs describe the plugin as it ships:** the known-gaps entry on prompt injection (README and `docs/known-gaps.md`) gives the numbers of the two third-party models, `docs/bench.md` marks the 0.4.0 runs as the record of a removed configuration, and the docs home page calls the parts beyond the scanner previews, not a platform.
 - **Backlog rows closed as not offered:** B2, B3, B4, B5, B262 and B281 (model training), B9 (publishing the weights) and B10 (the retraining cycle's gate). B7 and B8 are restated for the two third-party models, and roadmap row B632 is now about scoring and swapping open models, not training one.
+
 ### Fixed (every rule on a Python script reads a name in styled letters as Python does, 2026-12-28)
 
 - Python takes `ｏｓ` and `𝐨𝐬` for `os`. The flow rules read such names since B683; the behaviour rules and the other rules on a script did not, so a script could hide a setuid shell or a mining pool from them by its letters. A Python script of a skill is now written with the plain letters before any rule reads it, and so is a code block that is Python or names no language.
@@ -242,6 +245,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **`cigua` reads zstd layers** of container images, KitOps ModelKits, ModelPack and ORAS directories, under the limits and path rules of gzip layers. A frame that needs a window of more than 128 MiB or a dictionary is refused, and so is a layer whose bytes are not what its media type says. Before, such a model could not be fetched.
 - **A Docker zstd layer was stored compressed, as one file no scanner reads.** Its media type ends in `.tar.zstd` without a `+`, which was not recognized. It is now unpacked.
 - **The maturity gate has a kind `direct`** ([ADR-0084](docs/adr/0084-zstd-layers-decode-only.md), amending ADR-0001): one package of a reviewed module, with the one package that may import it and the one binary that may link it, checked against the import graph. Its first line is `github.com/klauspost/compress/zstd`, decode only, in the `cigua` CLI.
+
 ### Added (the skill check's second look at MalSkillBench's held-out half, 2026-12-28)
 
 - [bench/reports/2026-12-28-malskillbench-round-2.md](bench/reports/2026-12-28-malskillbench-round-2.md): the skill check frozen at `9cf11b19` (rules SHA-256 `fdb43e7a...3189`) and scored one time on the held-out half, beside the B669 freeze and the saved answers of Cisco's skill-scanner and agent-audit. **764 of 1,620 generated malicious skills caught (47.2%, against 28.8% before)**; Cisco's rules 46.8%, with data flow 49.8%, agent-audit 55.5%. Safe skills flagged: 121 of 1,952 (6.2%, against 6.5%, within chance).
@@ -272,6 +276,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **The scanner corpus has 99 samples** (`hack/bench/scanner_corpus.py`): a pickle after the last safetensors tensor, a safetensors header that is not JSON, Jinja names built with the `join` filter in GGUF and tokenizer JSON, an escape in `chat_template.jinja` and a skill script that points pip at an index in IPv4 shorthand, each with a benign look-alike. All eleven are reported as labelled. The builtins suite adds a shorthand-IP index and its loopback look-alike for `cigua-packages` (CG-CODE-003 recall 1.000, FPR 0.000).
 - **Two older GGUF samples are now GGUF files, and both scorecards are refreshed.** `gguf-template-escape` and its benign look-alike were the magic, the version and loose template text, which no loader reads; since the scanner began reading GGUF by its structure on 2026-12-20 the escape was not reported (CG-SC-001 recall 29 of 30 on this corpus before this change, which the older committed scorecard did not show). Their template text is unchanged. With them the scanner scorecard has recall 1.000 and no false positive for all seven ids. No scanner changed.
 - **Both scorecards are refreshed.** The scanner scorecard records CG-SC-001 recall 34 of 35: the older `gguf-template-escape` sample, a GGUF file without the metadata structure, has not been reported since the scanner began reading GGUF by its structure on 2026-12-20. No scanner changed.
+
 ### Changed (Envoy Gateway v1.10.1, OPA v1.23.3 in the compatibility matrix, 2026-12-28)
 
 - The Envoy Gateway pin of `hack/e2e/gateway-inputs.sh` and the nightly e2e is v1.10.1 (Envoy 1.40.2, as before). It has not been run here, so the `compat` components job keeps v1.10.0 beside v1.9.5 until it has passed. Its security fixes and one change in behaviour (`DynamicResolver` backends no longer reach loopback or metadata addresses) are in the [Envoy Gateway release notes](https://gateway.envoyproxy.io/news/releases/notes/v1.10.1/); Cigua's manifests use no `DynamicResolver` backend.
@@ -303,6 +308,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **An MCP resource with its content is no longer a remote reference.** The `uri` that every `resources/read` item carries was read as an unfetched reference when the item declared a `mimeType`, so such replies were blocked, text and extracted files too. A `uri` with no `blob` or `text` beside it is still one.
 - The catalog has 76 ids with `CG-PI-006`; the counts in guides 1 and 7 follow (their pictures still show 74).
 - HTML in ISO-8859-1 or Windows-1252 reaches the detectors decoded. What still passes in raw markup is listed in [known gaps](docs/known-gaps.md#html-is-read-as-markup-when-no-extractor-serves-it).
+
 ### Changed (the backlog closes B487 as not offered, 2026-12-28)
 
 - **A profile's `detector` stays `auto` only.** A named detector has no Bench evidence, a CRD schema cannot check the name against the plugin index, and a stale name would fall back to every detector without a word. The row moves to the feature backlog only if someone needs to exclude one detector for one id.
@@ -330,6 +336,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - **Settings shows how the running guard is deployed** (B306): ext_proc mTLS and the gateway id, trusted gateway headers, `guard.identityHeader`, each signed policy bundle with its signer and digest, the last refused reload, plugin mTLS and pinned identities, and the state and flow stores against the guard replicas Prometheus scrapes, from the guard's `GET /v1/status` (ADR-0074, `--scan-api`). Settings that weaken it are listed with their severity and fix (`app.ReviewDeployment`): plaintext ext_proc, an identity header, unsigned policy, plaintext or unpinned plugins, a memory store with more than one replica. A guard that cannot be read shows every setting as unknown, never as safe.
 - **The console's and `cigua approvals`' Scan API client follows no redirect**, so an approver or query key goes to the configured URL only. A Scan API reached through a redirect (for example `http://` to `https://`) is now an error: configure its final URL.
+
 ### Added (prompt-cache reads and writes have their own prices, 2026-12-28)
 
 - **`GatewayPolicy` providers take `costPer1kCacheRead` and `costPer1kCacheWrite`.** The guard prices the cache reads of a reply (Anthropic, Bedrock, OpenAI `cached_tokens`, Gemini `cachedContentTokenCount`) and its cache writes (Anthropic, Bedrock) at them, buffered or streamed; before, every cache token cost the input price. Unset, they still do, which for a write to a Claude cache is less than the provider bills: [providers](docs/providers.md#prices) gives the multipliers. Token counts and budgets do not change. No prices are shipped. Apply the new CRDs when you upgrade a chart install.
@@ -346,6 +353,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 ### Changed (the plugin contract states the caps on a detector call, 2026-12-28)
 
 - **`DetectRequest.grounding_context`** now says in the proto, and so in the [plugin contract reference](docs/reference/plugin-contract.md), that one call carries at most 64 KiB of it, that a longer context goes as its head with `grounding_truncated` set to its full length, and what a plugin that cannot judge against part of it does. `attributes` says that a value longer than 128 KiB goes as its head, and the Scan API's `grounding_context` description names the 64 KiB cap. No behavior changes.
+
 ### Fixed (a Helm install starts again, 2026-12-28)
 
 - **The guards of a new Helm install never started.** Since response playbooks were added (2026-12-10) the operator read `ResponsePlaybook` objects in every namespace, while the chart lets it read them in the policy namespaces only. The refused read held up the reconcile that writes the guards' configuration, so each guard stopped with `default profile "default" not found`. The operator now reads playbooks from a cache of the policy namespaces, and still starts when the CRD is not installed. Found by running `hack/e2e/phase8-helm.sh` on a cluster.
@@ -427,6 +435,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **`CG-SC-015`, low, a new id:** the hook programs that were not read and why (installed, outside the folder, a name made at run time, missing, another language, too large), one finding for each configuration and reason. No ready-made profile fails on it. An ordinary hook such as `gofmt -w .` gets this line and no other.
 - Ordinary hooks stay silent: a formatter given the edited file as an argument, a path check with jq, a validator that exits with 2 on bad input, `shlex.quote`, `execFileSync` and more are tests. The rules were written on made examples and are not measured on published hooks; `docs/known-gaps.md` lists what they do not see, and threat T317 is new.
 - A finding about a hook command now has the command's own line also when the command holds `&&`, `<` or `>`.
+
+### Changed (chat-template fixtures and their history, 2026-12-28)
+
+- An unlabelled test template in the Llama 3 format, missed when the fixtures were cleaned on 2026-12-18, is replaced by one written for the test that uses the same Jinja constructs. Scanner behavior is unchanged.
+- Decided: the commits that hold templates under the Llama, Gemma and a non-commercial licence stay in the history (B287). `plugins/README.md` names the commits and says Cigua's license does not cover those templates.
 
 ### Added (a held-out prompt-injection suite with benign look-alikes, 2026-12-23)
 
@@ -1131,6 +1144,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 ### Changed (backlog: B683, the skill check's known gaps, 2026-12-22)
 
 - `docs/backlog.md`: B683 (medium) holds the shapes of skill script that download a file and run it that the last B669 fix round left as known gaps (a copy of the marked name, `Start-Process` aliases and brackets, `Process::Start`, `-Command` scripts that name the file by an outer variable, cmd spellings, `rundll32` and `mshta`, a lambda); the README row of the skill check lists them. The next free row is B684.
+
 ### Fixed (lint of the listing of unread files, 2026-12-22)
 
 - `core/domain/unread.go`: the check that a head is a zlib stream reads at most 1 MiB of what it decompresses (`io.CopyN`), so a short head that expands a thousand times costs no more than that (gosec G110); its test checks the errors of the zlib writer (errcheck). `make lint` failed on main after B673 was merged, because `make ci` does not run it.
@@ -1159,6 +1173,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **Three names are on the safe list:** `sklearn.ensemble._hist_gradient_boosting.binning._BinMapper` and the two metrics of a Keras `callbacks.bin`, `tensorflow.python.keras.metrics.CategoricalAccuracy` and `Mean`, by their whole names; the names beside them, in other modules or with a suffix stay high.
 - **Fourth round of model files, rules written before the fix:** `hack/eval/model-files/ROUND-4.md` and `round4.py` (a quota for each kind, by the file's bytes: TorchScript archives, joblib files, Keras files, templates that look up a table; the rare kinds also from the Hub tags; the scanner of round 3 as the column `cigua-r3`, `score.py --cigua-r3`). Nothing is fetched yet. A dict kept in a namespace (`REFS.defs[_k]`) counts as a lookup, the check of skipped members (`round4.py skipped`) reads the raw central-directory names and flags members with two names, and the three causes the fixes are judged on are named. The number is stratified and the rules say it is not the false alarm rate of Cigua.
 - **Round 4 gains two comparison scanners, fickling 0.1.13 and ModelAudit 0.3.3**, added after the freeze and before any file was scored, at the maintainer's request (the first run, stopped with 586 files fetched and none scored, was begun again). `score.py --fickling CMD` and `--modelaudit CMD` add the columns `fickling` (`fickling --check-safety FILE`; flagged on exit 1, error on exit 2, which is also what a zip or a text file gets: it reads one raw pickle) and `modelaudit` (`modelaudit scan --no-cache --no-triage -f json FILE`; flagged on exit 1, error on exit 2), both given the file and run under `sandbox-exec` with the network denied, ModelAudit with its telemetry off; neither loads a file (torch and xgboost are not installed for ModelAudit). Pinned, with hashes, in `hack/eval/model-files/tools-round4.txt`; `ROUND-4.md` says what each reads. Found after the first batch was scored: fickling also exits 1 when it crashes (the opcode PERSID of an old PyTorch pickle), so `score.py` reads an exit 1 with a traceback as an error, for both tools, and `reanswer.py` makes their answers again from the kept output, without running a file twice.
+
 ### Added (a scan names the files it did not read, B673, 2026-12-22)
 
 - **`CG-SC-011` "Model file that no scanner read" (low).** `cigua scan`, `ci`, `baseline`, `attest scan`, `skill evaluate` and the MCP scan list each file of a known model format (`catalog/model-formats.yaml`: pickle, PyTorch, NumPy, safetensors, GGUF, GGML, ONNX, TensorFlow, Keras and HDF5, Darknet, and the formats no reference scanner reads: Core ML `.mlmodel` and `.mlpackage`, TensorFlow Lite, TensorRT, ExecuTorch, Caffe, RKNN) that no scanner of the scan reads, in the table, SARIF, OCSF and the CI summary, so a scan that read nothing of a Core ML or TensorFlow Lite model, or of a `.bin` that is neither a pickle nor an archive, no longer prints "No findings". A README, a source file, an empty file and the folders the scanners skip are never listed; a link is, when its own name or its target's is a model or it leads to a folder that no scan reaches (the scanners do not follow links); a folder format is one finding; at most 100 findings, then one that counts the rest. The default gate passes it; a folder that cannot be read fails the scan.
@@ -1578,6 +1593,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   behind a command the reader does not unwrap, because the command may only
   print it (`echo npx foo`); the default gate fails at `high`. The inventory
   records the package. A direct launch keeps its severity and id.
+
 ### Fixed (chat-template reader, 2026-12-19)
 
 - Row B565 (high): a model file can no longer supply the escape name to its own chat template through its special tokens. The template reader starts with the tokens the file declares as literals: `bos_token`, `eos_token`, `unk_token`, `sep_token`, `pad_token`, `cls_token`, `mask_token`, `additional_special_tokens` and `extra_special_tokens` (a string or `{"content"}`) from tokenizer JSON and the `tokenizer_config.json` and `special_tokens_map.json` beside it (a `.jinja` file, `chat_template.json`, a tokenizer config that a special-tokens map overrides), and the strings of the GGUF token list at each `*_token_id`. Where they are not known (no tokenizer file beside a template, GGUF weights beside a `.jinja`, a GGUF without a token list, an archive member, tokenizer JSON past 16 MiB, safetensors metadata, a tokenizer file that does not parse) each is a name the reader does not compute, so a subscript by one is high. Any other key of the config that ends in `_token`, which transformers 5 passes to the template too (`foo_token`), and the names of `model_specific_special_tokens` are read the same way; a standard special token no file declares is unknown, since the loader may take it from a SentencePiece model, and so is every `*_token` name where the tokens are not known; a GGUF token whose `*_token_id` is missing or past the token list is unknown, since llama.cpp then takes a default id. A namespace attribute that holds an unknown value stays unknown when the namespace is read under another name (`{% set y = ns %}`, a macro argument, a loop over it) or by `ns['n']`, and `str.format` on a value the reader does not compute is high, since a field reads attributes (`'{0.' ~ bos_token ~ '}'`). A macro parameter's default is read where a call leaves it out, as Jinja evaluates it there (`{% macro m(t=bos_token) %}`), where before only a string default was read and only when no call passed the parameter. `__getattribute__`, `__getattr__`, `gi_frame`, `f_globals` and `f_builtins` are escape names. Each attack is rendered with Jinja 3.1.6 in the tests (`test_template_special_tokens_are_the_files_own`, `test_template_frame_and_getattribute_names`).
@@ -2878,6 +2894,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   authorization and credential audience once, from one configuration
   (`guard.Route`, `Engine.Routes`, `Engine.Reply`); a windowed stream
   resolves it once when it starts (internal Go API) (B366).
+
 ### Added (registries, frameworks and CRS, 2026-12-11)
 
 - Model fetches from OCI registries unpack tar layers (KServe modelcars,
@@ -2924,6 +2941,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   quoted `'curl … | sh'` in prose and base64 URL query data no longer match
   CG-CODE-001 at paranoia 1, and three benign false positives are gone at
   paranoia 4; new seed scorecard (B298, ADR-0006 update).
+
 ### Fixed (follow-ups 4, 2026-12-11)
 
 - **Upgrade note:** SARIF output leaves `security-severity` out of info
@@ -2965,6 +2983,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   `DetectionRule.String` is written from the rule's JSON form, guarded by a
   read-back test (B499); detector plugin readiness has one wait,
   `wiring.Guard.WaitReady` (B393).
+
 ### Documentation (threat-model notes, 2026-12-11)
 
 - The threat model no longer ends with the Phase 11 pre-production review's
@@ -2974,6 +2993,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   cloud-guardrail residual now reflects B43 and B96; T179 covers the SDK
   framework hooks and gains its missing "Verified by" column; T133 keeps its
   columns (B334).
+
 ### Added (agent stores and bench typing, 2026-12-11)
 
 - Encrypted reasoning items (ADR-0049) are shared across guard replicas and
@@ -3003,6 +3023,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   replica must use the same `-reasoning-ttl` and `-reasoning-max-items`.
   Apply the CRDs before upgrading: the AgentPolicy CRD gains
   `spec.a2a.delegates`, and an older CRD drops the field.
+
 ### Added (inventory and posture sources, 2026-12-11)
 
 - Scanner plugins can run in the cluster as sandboxed Jobs launched by the
@@ -3036,6 +3057,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   operator prunes no AIAssets in that run and logs the error. Properties
   read from a failed list are `unknown`, and no posture rule fires on them
   (B485).
+
 ### Fixed (guides, 2026-12-11)
 
 - Guides 01, 07 and 15 match the current output again: the catalog has 67
@@ -3043,6 +3065,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   count and coverage summaries and the console's coverage counts, and the
   provider-held history control widened the coverage table in guide 15. All
   20 guide tests pass (`make docs-test`).
+
 ### Security (follow-ups 2, 2026-12-11)
 
 - Every Anthropic block type that ends in `_tool_result`
@@ -3082,6 +3105,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - One atomic file write for every file store (`internal/atomicfile`):
   feedback and intel files are synced before the rename, and findingstore
   loads the old segment back after a failed replace (B479).
+
 ### Security (SDK and docs, 2026-12-11)
 
 - Kubernetes approval store: two replicas handling the same first tool call
@@ -3122,6 +3146,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   `contracts/gen/descriptor-set.binpb`; `make reference-check` fails on a
   stale page (B293).
 - Guide 20, "Add an alert channel", with its test script (B294).
+
 ### Added (scanner and intel wrappers, 2026-12-11)
 
 - Secrets in agent repositories (CG-SC-005): a Betterleaks 1.10.1 scanner
@@ -3151,6 +3176,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The upstream-scanners wrapper and modelscan share one report runner, which
   closes the report file and names the exit code when a tool writes no
   report.
+
 ### Fixed (follow-ups 1, 2026-12-10)
 
 - A request up to the guard's 32 MiB limit reaches the guard through the
@@ -6683,6 +6709,7 @@ Operator, CRDs and chart:
   - `adapters/outbound/scanapi` client, now shared with
     `cigua approvals`.
   - Screenshots in `docs/console.md`.
+
 ### Fixed
 - Inspect-by-default joined a tool's name to its arguments, which made
   Coraza/CRS report command injection on clean MCP calls; identifier tool

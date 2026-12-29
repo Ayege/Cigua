@@ -338,3 +338,10 @@ licence:
 
 Templates of models under the Llama, Gemma or a non-commercial licence are not
 copied into the repository; test against those from a local download.
+
+Earlier commits do hold some: seven templates (Llama 3, 3.1 and 3.2, Gemma 2
+and 3, a Hermes template from a Llama-licensed repository, and Cohere's
+Command R) in the three commits from `83908307` to `bcb20847` of 2026-12-18,
+and a shortened template in the Llama 3 format from `be21fdf0` (2026-12-09)
+until 2026-12-28. They stay under their own licences; Cigua's license does not
+cover them.
