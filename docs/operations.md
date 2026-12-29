@@ -675,9 +675,9 @@ render and are never read as any source. With `networkPolicies.enabled=false`
 nothing changes. The broker's readiness and liveness probes are on 9090 too:
 the kubelet probes from the pod's own node, which a NetworkPolicy does not
 block, and under Istio ambient from `169.254.7.127`, which
-`networkPolicies.ambient` admits. Under ambient, with the Scan API open to the
-cluster (no `scanAPIFrom`), a meshed pod still reaches the guard's 9090
-through HBONE ([install](install.md)).
+`networkPolicies.ambient` admits. Under ambient the peers of `scanAPIFrom`
+reach the guard's 9090 through HBONE too, and the chart refuses ambient with
+no `scanAPIFrom`, where any meshed pod would ([install](install.md)).
 
 ## Air-gapped installs
 

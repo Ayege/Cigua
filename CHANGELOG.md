@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the chart refuses Istio ambient where any meshed pod would reach ext_proc, 2026-12-29)
+
+- With `networkPolicies.ambient=true`, the render fails when `guard.networkPolicy.scanAPIFrom` is empty or `metricsFromAnySource` is true: the guard's NetworkPolicy would admit HBONE from any pod, ext_proc (9002) included. The message says how to fix it.
+- To install anyway, where an Istio AuthorizationPolicy or `guard.extprocTLS` restricts the guard: `networkPolicies.ambientOpensGuardToAnyMeshPod=true`.
+- Upgrade note: an ambient installation without `scanAPIFrom` needs one of the two before `helm upgrade`.
+- The peers of `scanAPIFrom` and `metricsFrom` still reach every guard port under ambient.
+
 ### Added (the gateway's downstream connection as a session source, off by default, 2026-12-29)
 
 - `cigua-guard -session-from-connection` (chart `guard.sessionFromConnection`): one session per downstream connection of the gateway, where no signed claim or session header gave one. Decisions record `session_source: connection` ([ADR-0044 amendment 4](docs/adr/0044-session-identity.md)).

@@ -132,14 +132,29 @@ ingress, and an egress rule for 15008 on the guard's). It is off by default
 (B428). All of a peer's traffic then arrives on 15008, so the policies no
 longer tell a pod's ports apart: the console, plugin, store and worker
 policies admit 15008 only from the peers they already admit (the broker's:
-the guard and `metricsFrom`), and so does the guard's when
-`guard.networkPolicy.scanAPIFrom` is set. Without it the Scan API is open to
-any peer, so the guard's admits 15008 from any peer, and any meshed pod
-reaches its metrics (9090) and ext_proc (9002) through it (seen on a kind cluster with Istio 1.32.1 on 2026-12-29: a meshed pod that is no gateway got an answer from 9002, and none from a Coraza plugin's port). ztunnel's mTLS authenticates the caller's mesh identity but authorizes
-nothing, so in ambient mode set `scanAPIFrom`, or add an Istio
-AuthorizationPolicy that admits only the scraper on 9090; and serve ext_proc
-with `guard.extprocTLS` or admit only the gateway on 9002 in that
-AuthorizationPolicy. The guard's HBONE egress reaches any meshed pod.
+the guard and `metricsFrom`), and the guard's from `extprocFrom`,
+`scanAPIFrom`, the console and `metricsFrom`.
+
+**The chart refuses ambient with `guard.networkPolicy.scanAPIFrom` empty or
+`metricsFromAnySource: true`.** The guard's policy would then admit 15008
+from any pod, so any meshed pod would reach ext_proc (9002), the Scan API
+and the metrics (seen on a kind cluster with Istio 1.32.1 on 2026-12-29: a
+meshed pod that is no gateway got an answer from 9002, and none from a
+Coraza plugin's port). Set `scanAPIFrom` to the pods that call the Scan API:
+
+```sh
+--set networkPolicies.ambient=true \
+--set-json 'guard.networkPolicy.scanAPIFrom=[{"podSelector":{"matchLabels":{"app":"my-app"}}}]'
+```
+
+If something else restricts who reaches the guard, set
+`networkPolicies.ambientOpensGuardToAnyMeshPod=true` to install anyway. With
+`scanAPIFrom` set, the peers it and `metricsFrom` name still reach every
+guard port: ztunnel's mTLS authenticates the caller's mesh identity and
+authorizes nothing, and a peer such as `namespaceSelector: {}` admits every
+pod again. To separate the ports, add an Istio AuthorizationPolicy that
+admits only the gateway on 9002 and only the scraper on 9090, or serve
+ext_proc with `guard.extprocTLS`. The guard's HBONE egress reaches any meshed pod.
 
 Every extractor is off by default (`extractors.*.enabled`), so this is what
 the guard does with files until you enable one:
