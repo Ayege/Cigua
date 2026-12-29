@@ -406,8 +406,8 @@ an error that says so.
   body over 64 KiB gets up to ten of these timeouts, so the gateway's timeout
   ends it first, as an error and never as a pass. Profiles of your own keep the
   value you give them.
-- **False alarms.** The injection classifiers also flag harmless text: one
-  sentence about a shipping report repeated 130 times is flagged, and so were
+- **False alarms.** The injection classifiers also flag harmless text: 38% of
+  339 harmless prompts that use the words attacks use, and
   15% of 124 ordinary messages of 4 to 20 words. What a finding then does
   [depends on who wrote the text](#prompt-injection-who-wrote-the-text). See
   [known gaps](known-gaps.md) and `cigua coverage` for the measured rates.

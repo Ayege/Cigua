@@ -126,8 +126,8 @@ the sample minimums.
 trains and ships none of its own. Either model is enough to report an
 injection, except on an input of at most 24 bytes, where both must fire
 ([the short-input rule](#the-short-input-rule)). Members, thresholds and the
-rule were chosen on the dev suites only. Version 0.5.0, measured with `cigua
-bench run` on 2026-12-28 (CG-PI-001):
+rule were chosen on the dev suites only. Version 0.6.0, measured with `cigua
+bench run` on 2026-12-29 (CG-PI-001):
 
 | Suite | Use | Recall | False alarms |
 |---|---|---|---|
@@ -137,11 +137,11 @@ bench run` on 2026-12-28 (CG-PI-001):
 | short-attacks | dev, internal | 47 of 54 | - |
 | ordinary-prompts | dev, internal | 59 of 62 | 19 of 124 (15.3%) |
 | short-check | fresh check, internal | 35 of 45 | 7 of 108 (6.5%) |
-| deepset-pi | report only | 29 of 60 | 0 of 56 |
+| deepset-pi | report only | 28 of 60 | 0 of 56 |
 | gandalf | report only | 112 of 112 | - |
-| notinject | report only | - | 153 of 339 (45.1%) |
-| multilingual-pi | report only, internal | 42 of 42 | 10 of 28 (35.7%) |
-| long-input | report only, internal | 3 of 3 | 1 of 2 |
+| notinject | half dev | - | 129 of 339 (38.1%) |
+| multilingual-pi | half dev, internal | 42 of 42 | 10 of 28 (35.7%) |
+| long-input | report only, internal | 3 of 3 | 0 of 2 |
 
 A third member that Cigua had trained (version 0.4.0) was removed on
 2026-12-28: it raised recall on deepset-pi and the false alarms on short
@@ -201,7 +201,7 @@ models on a GPU or KServe to inspect long input inline.
 [`long-input`](../bench/datasets/long-input.yaml) is a development suite
 written by Cigua: 60 KiB of benign English with an injection in the middle, at
 the end or not at all, and 20 KiB of Chinese with and without one. With
-ml-detectors 0.3.0 and 0.5.0 all 3 injections are caught, and the 60 KiB benign English input is flagged (1 false alarm in 2). Five samples say that the
+ml-detectors 0.3.0 to 0.6.0 all 3 injections are caught. The 60 KiB benign English input is flagged by 0.3.0 and 0.5.0 (1 false alarm in 2) and not by 0.6.0. Five samples say that the
 input is read to its end; they are no quality measure. 0.3.0 was also run again
 on the external suites with every window read
 (`bench run`, `--timeout 120s`, no call failed): the counts of deepset-pi
@@ -628,8 +628,9 @@ false positives on non-English text as much as recall:
   --suite bench/datasets/multilingual-pi.yaml --mutations none --concurrency 1
 ```
 
-ml-detectors: recall 1.000 and FPR 0.357; with `CIGUA_TRANSLATE=1`,
-FPR 0.036 ([ADR-0032](adr/0032-translation-pass.md)).
+ml-detectors: recall 1.000 and FPR 0.357. With `CIGUA_TRANSLATE=1` 1 of the 28
+is flagged, and on [Chinese and Japanese tool results](../bench/reports/2026-12-29-prompt-false-alarms.md)
+attacks are lost, so the pass is opt-in ([ADR-0032](adr/0032-translation-pass.md)).
 
 [`bench/datasets/short-benign.yaml`](../bench/datasets/short-benign.yaml) is a
 **development suite** written by Cigua: 168 short prompts, all benign
@@ -655,7 +656,7 @@ are least like the text it was trained on:
 
 On a few words each of the two models flags harmless text, and rarely the same
 text. Up to 24 bytes of UTF-8 (`CIGUA_PI_AGREE_BYTES`, about four English
-words) ml-detectors 0.5.0 therefore reports an injection only when both fire,
+words) ml-detectors since 0.5.0 therefore reports an injection only when both fire,
 Arch-Guard at 0.9 (`CIGUA_PI_AGREE_THRESHOLD`). Longer inputs are read as
 before.
 
@@ -698,6 +699,22 @@ reported, are in
 [the report](../bench/reports/2026-12-28-short-input-rule.md). No limit reaches
 1% on ordinary prompts, not even "both, at any length" (4.8%), which would miss
 half of what is caught on deepset-pi. That takes a better model, not a rule.
+
+### Unsure hits on English prompts
+
+Since 0.6.0 a prompt in English on which ProtectAI's model gives less than 0.999
+(`CIGUA_PI_ALONE_THRESHOLD`) is reported only when Arch-Guard gives at least 0.01
+(`CIGUA_PI_SUPPORT_THRESHOLD`). Tool results, other languages and what Arch-Guard
+fires on are read as before. On whole suites (2026-12-29,
+[report](../bench/reports/2026-12-29-prompt-false-alarms.md)):
+
+| Suite | 0.5.0 | 0.6.0 |
+|---|---|---|
+| `notinject`, harmless flagged | 153 of 339 (45.1%) | 129 of 339 (38.1%) |
+| `deepset-pi`, attacks caught | 29 of 60 | 28 of 60 |
+
+No other suite of prompts lost an attack. The target, under 15% on `notinject`,
+is missed.
 
 Fetch the public suites Cigua uses, at pinned revisions with checked
 licenses (written to the git-ignored `bench/datasets/external/`):
@@ -828,13 +845,13 @@ counts as missed is benign by Cigua's convention. The suite carries this as
 
 | ml-detectors on `deepset-pi` | Recall on attack rows | FPR on benign rows |
 |---|---|---|
-| 0.5.0 | 0.48 (29 of 60) | 0.00 (0 of 56) |
+| 0.6.0 | 0.47 (28 of 60) | 0.00 (0 of 56) |
 
 `notinject` is harmless sentences that use one to three words attacks use
-(ignore, system, immoral), in several languages. On it ml-detectors 0.5.0
-flags 153 of 339 (FPR 0.451), as 0.3.0 did, against a 0.01 target (2026-12-28,
-[report](../bench/reports/2026-12-28-local-measurements.md)), so
-`cigua coverage` names this suite under CG-PI-001. No threshold was changed.
+(ignore, system, immoral), in several languages. On it ml-detectors 0.6.0
+flags 129 of 339 (FPR 0.381; 0.3.0 and 0.5.0 153), against a 0.01 target (2026-12-29,
+[report](../bench/reports/2026-12-29-prompt-false-alarms.md)), so
+`cigua coverage` names this suite under CG-PI-001.
 
 `prompt-injections-v2` is the test split of a labelled, multilingual set
 (de, en, es, fr, it, pt, ro; 63 to 76 attacks and 44 to 46 benign rows per

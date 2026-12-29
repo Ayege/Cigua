@@ -231,7 +231,7 @@ Tiers follow the Bench evidence (completion plan G14). `supported` means a
 deterministic reference implementation (the agent-config and pickle scanners,
 Coraza/CRS, the doc and OCR extractors) or a detector whose scorecard meets
 `catalog/targets.yaml` on an external suite. `ml-detectors` is `community`
-until that is true: its prompt-injection F1 is 0.65 (recall 0.48) on deepset-pi with 0.3.0, against a 0.90 target.
+until that is true: its prompt-injection F1 is 0.64 (recall 0.47) on deepset-pi with 0.6.0, against a 0.90 target.
 `ml-detectors` reports injection scores at or above `CIGUA_REPORT_FLOOR`
 (default 0.5). Lower it (for example 0.05) only to run `cigua bench run --sweep`
 over the plugin's full score range; the profile threshold still decides.

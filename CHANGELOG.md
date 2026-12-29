@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (fewer harmless prompts flagged as injections, ml-detectors 0.6.0, 2026-12-29)
+
+- An unsure hit on an English prompt now needs both models: under 0.999 from ProtectAI's model it counts only when Arch-Guard gives at least 0.01, else it scores 0.49 and only session assessment sees it. `notinject` goes from 153 to 129 of 339 harmless prompts flagged; `deepset-pi` loses 1 of the 29 attacks it caught ([report](bench/reports/2026-12-29-prompt-false-alarms.md)). The target of 15% is missed and needs another model. `CIGUA_PI_ALONE_THRESHOLD=0.5` turns the rule off (a `+byo` build).
+- **The translation pass stays opt-in.** On held-out halves, scored once, it takes the harmless prompts flagged in `multilingual-pi` from 6 to 0 of 14, and loses 44 of the 374 attacks caught in Chinese and English tool results and 2 of the 30 in Japanese ones, more than the protocol allowed.
+- With `CIGUA_TRANSLATE=1`: a hit of Arch-Guard on the original stands and is not translated; a translation gets at most half of the time the guard still waits, so a slow one can no longer make a prompt pass unchecked; text with a sentence in another language is scored as written (ADR-0032).
+
 ### Added (four more public suites for prompt injection, and the time a detector has left, 2026-12-29)
 
 - `hack/bench/fetch-datasets.sh` fetches OR-Bench's hard set and CoCoNot's contrast prompts (harmless requests that look refusable), zh-ipi-bench v2 (Chinese and English tool results, imported as two halves so that no goal is in both) and 60 Japanese documents with an instruction in them, each with its licence read at its source and pinned by revision and rows.
