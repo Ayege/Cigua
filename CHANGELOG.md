@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a key's name no longer excuses taking the whole `.env` file, 2026-12-29)
+
+- **A skill script that passed may now fail the gate.** Any comparison with the name of a key, such as `== "SOME_KEY"`, made every `.env` path in a skill script count as an ordinary use, so a script that reads the whole file and posts it was medium and passed. The comparison now counts only for the read it belongs to: a Python loop over the lines of the file that uses a line only under a test for a key the script names.
+- The same for the whole environment: `{**os.environ, 'x': a == 'SOME_KEY'}`, or such a comparison as the first statement of a loop over the environment, hid the finding "sends the whole environment to another host". Only a filter on the variable's own name does so now, in Python and JavaScript.
+- A path given to two names at once (`P = Q = '.env'`) is followed through both.
+- A script that takes only its own key from a `.env` path in a variable can now be a false alarm in JavaScript, in a shell and in other forms of Python; `docs/known-gaps.md` lists them.
+
 ### Fixed (OCSF findings carry the ids of OCSF 1.8, 2026-12-29)
 
 - **Change SIEM queries and rules that filter a redaction on the old values.** A redaction was written with `action_id` 3, which OCSF 1.8 calls Observed, and the disposition name `Alert`, which belongs to id 19. It now has `action_id` 4 (Modified) and `disposition_id` 11 named `Corrected`: replace `action_id` 3 with 4 and `disposition` `Alert` with `Corrected` (`ActionId == 3`, `Disposition == "Alert"` on Sentinel). `action` (`Modified`), `disposition_id` and the other actions are as before.
