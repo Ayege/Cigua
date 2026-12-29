@@ -484,6 +484,8 @@ export interface Verdict {
   /** The text to use instead, on a redact verdict. */
   redacted?: string;
   request_id?: string;
+  /** Set on the verdict of an image, audio clip or file that nothing could inspect (no extractor, a type none reads, over the budget, a failed extraction): the profile's multimodal policy decided, not a detector. */
+  uninspected?: boolean;
 }
 
 export interface View {

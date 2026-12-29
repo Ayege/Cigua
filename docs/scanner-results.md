@@ -319,6 +319,27 @@ come from one generator.
 Of the 23 published skills, 17 are false alarms and 6 are right about what a
 harmless skill does; the aim of 1 in 100 is missed.
 
+Fix round 4 (rules that follow what the code of a skill does, and narrow
+exemptions for ordinary skills) was frozen at `b5c44b88` and had a
+[fourth look at the same half](../bench/reports/2026-12-29-malskillbench-round-4.md)
+on the same day, weaker evidence again.
+
+| | Cigua, fourth look | Cigua, third look | Cisco, data flow | agent-audit | SkillSpector, any high finding |
+|---|---|---|---|---|---|
+| Generated malicious skills caught, of 1,620 | 1,071 (66.1%) | 971 (59.9%) | 807 (49.8%) | 899 (55.5%) | 1,036 (64.0%) |
+| Of those, 975 with harm in code | 689 (70.7%) | 589 (60%) | 630 (65%) | 773 (79%) | 732 (75%) |
+| Of those, 472 with behaviours that exist only as instructions | 237 (50%) | 237 (50%) | 50 (11%) | 12 (3%) | 161 (34%) |
+| Wild malicious skills caught, of 110 | 61 (55.5%) | 61 (55.5%) | 69 (62.7%) | 61 (55.5%) | 85 (77.3%) |
+| Safe skills flagged, of 1,952 | 87 (4.5%) | 127 (6.5%) | 187 (9.6%) | 295 (15.1%) | 491 (25.2%) |
+| New published skills flagged, of 662 | 24 (3.6%) | 25 (3.8%) | not run | not run | not run |
+| New SkillHub skills flagged, of 1,438 | 33 (2.3%) | 36 (2.5%) | not run | not run | not run |
+
+Of the 24 published skills, 20 are false alarms and 4 are right about what a
+harmless skill does; of the 33 of SkillHub, 17 and 16. SkillHub (Xu et al.,
+arXiv 2612.31936) leaves out skills that need an account or a key, so its rate
+is a lower bound. The aim of 1 in 100 is missed on both, and the fewer false
+alarms on the benchmark did not carry over to them.
+
 The lists below are those of the second look.
 
 - **What moved:** harm in code. Privilege escalation, reverse shells and mining

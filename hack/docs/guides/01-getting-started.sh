@@ -31,8 +31,8 @@ contains "fix: install Python 3"
 
 step "3. scan a vulnerable repository"
 run_expect 1 ./bin/cigua scan examples/vulnerable-agent-repo
-agree "findings" "$(grep -c '^[a-z]' <<<"$OUT")" "$(guide_nums $G 'You should see ([0-9]+) findings')"
-agree "findings in the image text" "$(grep -c '^[a-z]' <<<"$OUT")" "$(guide_nums $G 'a table of ([0-9]+) findings')"
+agree "findings" "$(grep -cE '^(critical|high|medium|low) ' <<<"$OUT")" "$(guide_nums $G 'You should see ([0-9]+) findings')"
+agree "findings in the image text" "$(grep -cE '^(critical|high|medium|low) ' <<<"$OUT")" "$(guide_nums $G 'a table of ([0-9]+) findings')"
 contains_ws "critical  CG-SC-001  examples/vulnerable-agent-repo/models/classifier.pkl"
 contains "pickle imports os.system: arbitrary code execution when loaded"
 contains "Gate FAILED (profile default, fail on high):"
@@ -50,6 +50,7 @@ contains "exit code: 1"
 step "6. scan a clean repository"
 run_expect 0 bash -c './bin/cigua scan examples/clean-agent-repo; echo "exit code: $?"'
 contains "No findings."
+shows $G '^note: there is no skill indicator feed' 1
 contains "exit code: 0"
 
 step "7. read a finding in your own project, and fix it"

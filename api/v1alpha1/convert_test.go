@@ -591,6 +591,18 @@ func TestAgentPolicyGrantIDHoldsNamespace(t *testing.T) {
 	}
 }
 
+func TestAgentPolicyToolClassArguments(t *testing.T) {
+	d, err := (&AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, ToolClasses: []ToolClass{
+		{Server: "lab", Tool: "run", Class: "privileged", WritesTo: []string{"path"}, ProgramArguments: []string{"cell_body"}}}}}).ToDomain()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []domain.ToolClass{{Server: "lab", Tool: "run", Class: domain.ClassPrivileged, WritesTo: []string{"path"}, ProgramArguments: []string{"cell_body"}}}
+	if !reflect.DeepEqual(d.ToolClasses, want) {
+		t.Errorf("got %+v", d.ToolClasses)
+	}
+}
+
 func TestSecurityProfileInjection(t *testing.T) {
 	for name, c := range map[string]struct {
 		in                    *InjectionSpec

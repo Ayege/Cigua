@@ -190,10 +190,14 @@ Every match is `CG-SC-016` and names the campaign and the source:
 | A text file with almost the same wording | High |
 | An address of the campaign, in code that opens a connection. An address that is only mentioned is not reported | High |
 
-`cigua scan` and `cigua ci` compare with the cached feed, offline. They print one line
-that says which feed was used. With no feed, or one past its last day, the line
-says that the skills were checked by the rules alone, and the gate is not
-affected. `--no-indicators` leaves the comparison out.
+Every command that scans files compares with the cached feed, offline, and
+prints one line that says which feed was used. With no feed, or one past its
+last day, the line says that the skills were checked by the rules alone. The
+line is a `note:` on stderr, once per run however many skills there are. It is
+never on stdout, in a report or in the step summary, it is no finding, and it
+does not change the exit code. `--no-indicators` on `cigua scan` and `cigua ci`
+leaves out the comparison and the line. `cigua attest scan` and `cigua skill
+evaluate` have no such flag, because others trust what they record.
 
 ### Which feed is accepted
 
@@ -225,6 +229,69 @@ A record holds digests and no text of the skill. `-own` is for files the
 campaign wrote itself. `-benign` leaves out, and names, whatever a harmless
 skill has too. The cache holds one feed, so add your records to the project's
 in one build if you want both.
+
+### Publishing the project's feed
+
+This part is for the maintainer of the project, or of a fork that publishes its
+own feed. The maintainer reviews every record and issues every feed. The
+workflow `skill-feed` signs only in the GitHub environment `skill-feed`, where
+each run waits for a required reviewer.
+
+**Once, before the first feed** (needs administrator rights on the repository):
+
+1. Make the repository public first. On the Free, Pro and Team plans GitHub
+   offers required reviewers on public repositories only.
+2. Open **Settings**, **Environments**, **New environment**, and name it
+   `skill-feed`.
+3. Tick **Required reviewers**, add the maintainer, and save the protection
+   rules. Leave **Prevent self-review** off while one person both starts and
+   approves the runs; turn it on when there is a second reviewer.
+4. Untick **Allow administrators to bypass configured protection rules**.
+5. Under **Deployment branches and tags** choose **Selected branches and
+   tags** and add the branch `main`.
+
+Steps 2, 3 and 5 as a command. GitHub documents no field for step 4, so do that
+one on the page:
+
+```sh
+gh api --method PUT repos/Ayege/Cigua/environments/skill-feed --input - <<JSON
+{
+  "reviewers": [{"type": "User", "id": $(gh api users/Ayege --jq .id)}],
+  "prevent_self_review": false,
+  "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}
+}
+JSON
+gh api --method POST repos/Ayege/Cigua/environments/skill-feed/deployment-branch-policies \
+  -f name=main -f type=branch
+```
+
+**Check it**, at any time:
+
+```sh
+sh hack/skill-feed-protection.sh            # or: ... OWNER/REPO
+```
+
+It exits `0` when a reviewer is required and administrators cannot bypass it,
+`1` when not, with the reason, and `2` when it cannot tell. It needs `jq` and a
+signed-in `gh` with read access to the repository, not administrator rights. On
+a public repository anybody can read the same answer without an account, at
+`https://api.github.com/repos/Ayege/Cigua/environments/skill-feed`.
+
+**For each feed:**
+
+1. Merge the records, reviewed as
+   [the list for reviewers](../hack/skill-feed/records/README.md) says.
+2. Start the workflow: `gh workflow run skill-feed.yml --ref main -f days=90`.
+3. Open the run, check that its commit is the one you reviewed, and approve it
+   under **Review deployments**.
+4. Start it again before the last day of the feed. Clients stop using a feed
+   that is past it.
+
+The first step of the run makes the same check and stops the run when the job is
+not in the environment `skill-feed`, or no reviewer is required. That matters
+because GitHub creates an environment that a workflow names and nobody set up,
+with no protection at all. With one maintainer the approval is a second look by
+the same person, not by a second one.
 
 ## Keeping the cache fresh
 

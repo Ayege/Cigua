@@ -2,6 +2,7 @@ package guard
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -724,6 +725,9 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		if d == domain.DirectionResponse {
 			c.Grounding, c.System, c.Query = m.Grounding, m.System, m.Query
 		}
+		if d == domain.DirectionToolCall {
+			c.ProgramArguments = e.programArguments(m, p)
+		}
 		v, err := e.Inspect.Inspect(ctx, prof, c)
 		if err != nil {
 			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{"inspection error: " + err.Error()}}
@@ -814,6 +818,20 @@ func redactSegments(p *parsed, idx []int, joined string, v domain.Verdict) bool 
 		off = end + len(sep)
 	}
 	return true
+}
+
+// programArguments are the arguments the agent's policy says hold a program,
+// for every tool the message calls: their arguments are inspected together.
+func (e *Engine) programArguments(m Meta, p *parsed) []string {
+	pol, ok := e.agentPolicy(m.Agent)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, c := range p.calls {
+		out = append(out, app.ProgramArguments(pol, cmp.Or(c.server, m.Peer), c.tool)...)
+	}
+	return out
 }
 
 // authorizeCalls applies AgentPolicy to tool calls (MCP tools/call, LLM tool
