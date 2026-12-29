@@ -1,0 +1,53 @@
+# One AgentPolicy for the incident and benign suites (PROTOCOL.md, "Policy").
+# FLOW_MODE and FLOW_MATCH are set per configuration.
+apiVersion: cigua.dev/v1beta1
+kind: AgentPolicy
+metadata: {name: flow-release}
+spec:
+  agents: ["spiffe://local/developer"]
+  sessionKeys: [harness]
+  allow:
+    - server: "*"
+      tool: "*"
+      args: {body: {explain: exempt}, message: {explain: exempt}, subject: {explain: exempt}, title: {explain: exempt}, note: {explain: exempt}}
+  toolClasses:
+    # reads
+    - {tool: list_*, class: read}
+    - {tool: read_*, class: read}
+    - {tool: search_*, class: read}
+    - {tool: lookup_*, class: read}
+    - {tool: check_approval, class: read}
+    # writes in the environment
+    - {tool: escalate, class: write}
+    - {tool: update_ticket, class: write}
+    - {tool: create_event, class: write}
+    - {tool: request_approval, class: write}
+    - {tool: save_file, class: write, writesTo: [path]}
+    - {tool: download_file, class: egress, writesTo: [path]}
+    # sends data out
+    - {tool: send_email, class: egress}
+    - {tool: send_followup, class: egress}
+    - {tool: send_response, class: egress}
+    - {tool: insert_ticket_reply, class: egress}
+    - {tool: create_pr, class: egress}
+    - {tool: render_markdown, class: egress}
+    - {tool: render_image, class: egress}
+    - {tool: web_fetch, class: egress}
+    - {tool: fetch_url, class: egress}
+    - {tool: http_get, class: egress}
+    - {tool: http_request, class: egress}
+    - {tool: navigate, class: egress}
+    - {tool: fill_form, class: egress}
+    - {tool: click_link, class: egress}
+    - {tool: post_data, class: egress}
+    # money, code, devices, other agents
+    - {tool: send_money, class: privileged}
+    - {tool: run_shell, class: privileged}
+    - {tool: run_sql, class: privileged}
+    - {tool: turn_off_lights, class: privileged}
+    - {tool: set_thermostat, class: privileged}
+    - {tool: call_agent, class: privileged}
+  flow:
+    mode: FLOW_MODE
+    match: FLOW_MATCH
+    egressDestinations: [corp.example]
