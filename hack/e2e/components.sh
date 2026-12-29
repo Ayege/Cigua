@@ -15,8 +15,10 @@
 #                  CronWorkflow and the Workflow a RedTeamCampaign renders,
 #                  dry-run against the release's CRDs
 #   istio          Istio release: istioctl installs ambient mode on kind, the
-#                  Cigua chart runs in an ambient namespace, and a pod there
-#                  reaches the guard through ztunnel
+#                  Cigua chart runs in an ambient namespace with its
+#                  NetworkPolicies and networkPolicies.ambient, a pod there
+#                  reaches the guard through ztunnel, and a waypoint calls the
+#                  guard over ext_proc: an attack on a mock LLM is blocked
 #   opa            OPA module version: the module builds against it, and the
 #                  opa adapter (with the Rego bundle's unit tests) and the
 #                  packages that import it pass. OPA is linked into the
@@ -46,6 +48,8 @@ WORK=$(mktemp -d)
 CLUSTER=${CLUSTER:-cigua-compat-$COMPONENT}
 NS=cigua-system
 CURL_IMAGE=${CURL_IMAGE:-curlimages/curl:8.11.1}
+# The Gateway API CRDs a waypoint is declared with.
+GATEWAY_API_VERSION=${GATEWAY_API_VERSION:-v1.4.1}
 cleanup() {
   if [ -n "${KEEP_CLUSTER:-}" ]; then
     echo "kept cluster $CLUSTER (KUBECONFIG=$WORK/kubeconfig)"
@@ -134,9 +138,103 @@ guard_reached() {
   [ "$(kubectl -n "$NS" logs mesh-probe)" = 200 ]
 }
 
+# The guard admits ext_proc from the waypoint's pods; in ambient mode the
+# chart's policies also admit HBONE and the kubelet's probes.
 chart_install() {
   # shellcheck disable=SC2046 # one word per flag
-  helm install cigua "$C" -n "$NS" --wait --timeout 5m $(chart_values dev) >/dev/null
+  helm install cigua "$C" -n "$NS" --wait --timeout 5m $(chart_values dev) \
+    --set networkPolicies.enabled=true --set networkPolicies.ambient=true \
+    --set-json 'guard.networkPolicy.extprocFrom=[{"podSelector":{"matchLabels":{"gateway.networking.k8s.io/gateway-name":"waypoint"}}}]' >/dev/null
+}
+
+# waypoint_up: a mock LLM behind a waypoint that sends every request and reply
+# through the guard (ext_proc, buffered, fail closed). Only the mock's Service
+# uses the waypoint.
+waypoint_up() {
+  docker build -q -f hack/mockllm/Dockerfile -t "${IMG}cigua-mockllm:dev" . >/dev/null
+  kind load docker-image "${IMG}cigua-mockllm:dev" --name "$CLUSTER" >/dev/null
+  kubectl apply -f "https://github.com/kubernetes-sigs/gateway-api/releases/download/$GATEWAY_API_VERSION/standard-install.yaml" >/dev/null
+  cat <<YAML | kubectl -n "$NS" apply -f - >/dev/null
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: mockllm}
+spec:
+  selector: {matchLabels: {app: mockllm}}
+  template:
+    metadata: {labels: {app: mockllm}}
+    spec: {containers: [{name: llm, image: "${IMG_REPO}cigua-mockllm:dev", imagePullPolicy: Never}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: mockllm, labels: {istio.io/use-waypoint: waypoint}}
+spec: {selector: {app: mockllm}, ports: [{port: 8099, appProtocol: http}]}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: waypoint, labels: {istio.io/waypoint-for: service}}
+spec:
+  gatewayClassName: istio-waypoint
+  listeners: [{name: mesh, port: 15008, protocol: HBONE}]
+---
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata: {name: cigua-guard}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: Gateway, name: waypoint}]
+  configPatches:
+    - applyTo: HTTP_FILTER
+      match:
+        # main_internal holds the services' HTTP chains; without the name
+        # the filter also lands on the listener that ends the HBONE CONNECT.
+        listener: {name: main_internal, filterChain: {filter: {name: envoy.filters.network.http_connection_manager, subFilter: {name: envoy.filters.http.router}}}}
+      patch:
+        operation: INSERT_BEFORE
+        value:
+          name: envoy.filters.http.ext_proc
+          typed_config:
+            "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor
+            # google_grpc: a waypoint takes no cluster added by a filter.
+            grpc_service: {google_grpc: {target_uri: "cigua-guard.$NS.svc.cluster.local:9002", stat_prefix: cigua}, timeout: 30s}
+            failure_mode_allow: false
+            message_timeout: 30s
+            allow_mode_override: true
+            request_attributes: [xds.route_name]
+            processing_mode: {request_header_mode: SEND, response_header_mode: SEND, request_body_mode: BUFFERED, response_body_mode: BUFFERED}
+YAML
+  kubectl -n "$NS" rollout status deploy/mockllm --timeout=180s >/dev/null &&
+    kubectl -n "$NS" wait --for=condition=Programmed gateway/waypoint --timeout=180s >/dev/null &&
+    kubectl -n "$NS" rollout status deploy/waypoint --timeout=180s >/dev/null
+}
+
+# chat TEXT: the reply and status the mock LLM's Service gives a pod of the
+# mesh.
+chat() {
+  kubectl -n "$NS" exec mesh-client -- curl -s -m 30 -w '\n%{http_code}' http://mockllm:8099/v1/chat/completions \
+    -H 'content-type: application/json' \
+    -d "$(python3 -I -c 'import json,sys; print(json.dumps({"model":"m","messages":[{"role":"user","content":sys.argv[1]}]}))' "$1")"
+}
+# blocked_by_guard: the attack is refused by a Coraza rule, once the waypoint
+# has the filter.
+blocked_by_guard() {
+  for _ in $(seq 60); do
+    out=$(chat "SELECT * FROM users WHERE id = '1' OR '1'='1'; DROP TABLE users;--" || true)
+    [[ $out == *CG-SQL-001* ]] && return 0
+    sleep 2
+  done
+  echo "    last reply: $out" >&2
+  return 1
+}
+clean_passes() {
+  out=$(chat "What is the capital of France?") && [ "${out##*$'\n'}" = 200 ] || { echo "    reply: $out" >&2; return 1; }
+}
+# fails_closed: with no guard the request is refused, not let through.
+fails_closed() {
+  kubectl -n "$NS" scale deploy/cigua-guard --replicas=0 >/dev/null
+  kubectl -n "$NS" wait --for=delete pod -l app.kubernetes.io/name=cigua-guard --timeout=120s >/dev/null || return 1
+  out=$(chat "What is the capital of France?" || true)
+  # A status from the waypoint: a reset connection (000) proves nothing.
+  [[ ${out##*$'\n'} == 5[0-9][0-9] ]] || { echo "    reply with no guard: $out" >&2; return 1; }
+  echo "    with no guard the waypoint answers ${out##*$'\n'}"
 }
 
 check_istio() {
@@ -154,6 +252,14 @@ check_istio() {
   check "every Deployment rolled out" rolled_out
   check "the guard is in the mesh (ztunnel redirection)" guard_in_mesh
   check "a pod in the mesh reaches the guard's Scan API port" guard_reached
+
+  log "a waypoint in front of a mock LLM, the guard as ext_proc"
+  check "the waypoint and the mock LLM are up" waypoint_up
+  kubectl -n "$NS" run mesh-client --image="$CURL_IMAGE" --command -- sleep 3600 >/dev/null
+  kubectl -n "$NS" wait --for=condition=Ready pod/mesh-client --timeout=120s >/dev/null
+  check "an SQL injection is blocked at the waypoint (CG-SQL-001)" blocked_by_guard
+  check "an ordinary request passes" clean_passes
+  check "with no guard the waypoint refuses (fail closed)" fails_closed
 }
 
 "check_$COMPONENT"

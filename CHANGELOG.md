@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (backlog row B430 closed: Istio ambient with its NetworkPolicies and a waypoint, 2026-12-29)
+
+- `hack/e2e/components.sh istio` installs the chart with `networkPolicies.enabled` and `networkPolicies.ambient` in an ambient namespace, then puts a waypoint in front of a mock LLM with the guard as ext_proc: an SQL injection is blocked (CG-SQL-001), an ordinary request passes and, with no guard, the waypoint answers 500. It passed with Istio 1.31.5 and 1.32.1 on Kubernetes 1.37.0 (by hand; the `compat` job has not run it on a runner).
+- [Runtime guard](docs/runtime-guard.md#other-gateways-aaif) says what an `EnvoyFilter` on a waypoint needs (the `main_internal` listener and `google_grpc`), and that the waypoint reaches the guard in plain gRPC. Production support for Istio ambient moves from unsupported to Preview.
+
 ### Added (backlog row B279 closed: the calibration loop runs end to end on a cluster, 2026-12-29)
 
 - `hack/e2e/calibration.sh` runs the Phase 12 exit criterion on kind: a sentence the guard blocks is reported as a false positive, two people accept it, `cigua bench calibrate` raises the profile's threshold to 0.75 where the labelled suite alone asks for 0.60, the sentence passes and the attacks stay blocked, and the exported case runs as a Job of the chart's Bench CronJob. It runs nightly in a `calibration` job (15 checks passed on an Ubuntu host with 4 CPUs; the workflow itself has not run on a GitHub runner yet). The detector is the test fixture `hack/gradeddetector`, so the run proves the loop, not a shipped detector.
