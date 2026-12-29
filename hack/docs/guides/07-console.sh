@@ -145,7 +145,7 @@ contains "1 call waits for a person. The next expires in"
 contains "Why was this held? Held for approval by the AgentPolicy. Tool billing/refund requires human approval"
 contains "Agent bot-1"
 contains "Agent id spiffe://acme.dev/ns/support/bot-1"
-shot approvals approvals 760
+shot approvals approvals 1000
 html="$(curl -fsS -b "$WORK/jar" "$UI/approvals")"
 csrf="$(grep -o 'name="csrf" value="[^"]*"' <<<"$html" | head -1 | sed 's/.*value="//;s/"$//')"
 id="$(grep -o '/approvals/[^/"]*/approve' <<<"$html" | head -1 | cut -d/ -f3)"
@@ -222,7 +222,7 @@ shot compliance compliance
 if [ "${SCREENSHOTS:-0}" = 1 ]; then
   step "README images: this guide's console, then a store with findings and alert rules"
   P="$UI/?token=$TOKEN"
-  readme_shot "$P" /approvals approvals 1280,760
+  readme_shot "$P" /approvals approvals 1280,1100
   readme_shot "$P" /tool-calls tool-calls 1280,900
   readme_shot "$P" /routes routes 1280,640
   readme_shot "$P" /supply-chain supply-chain 1280,1000
