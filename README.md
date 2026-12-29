@@ -311,13 +311,17 @@ Cisco's range is its rules alone and its rules with data flow.
 | | Cigua | Cisco skill-scanner | agent-audit |
 |---|---|---|---|
 | Safe skills flagged (lower is better) | **6.2%** | 9.0% to 9.6% | 15.1% |
+| Published skills flagged, of 744 fetched after the freeze (lower is better) | **1.5%** | 4.7% to 5.0% | 5.9% |
 | Generated attacks caught | 47.2% | 46.8% to 49.8% | **55.5%** |
 | Wild attacks caught | 50.9% | **61.8% to 62.7%** | 55.5% |
 | Instruction-only attacks caught | 9% | 10% to 11% | 3% |
 
-- **Ahead:** the fewest false alarms on safe skills of the three. That is this
-  set only: on MaliciousSkillBench, Cigua flagged more harmless skills than
-  Cisco's scanner ([results](#agent-skills)).
+- **Ahead:** the fewest false alarms of the three, here and on 744 published
+  skills that were fetched after the scanner was frozen, where 11 failed the
+  gate and none was an attack
+  ([report](bench/reports/2026-12-28-published-skills.md)). Not everywhere:
+  on MaliciousSkillBench, Cigua flagged more harmless skills than Cisco's
+  scanner ([results](#agent-skills)).
 - **Level:** with Cisco's rules on generated attacks.
 - **Behind:** agent-audit on generated attacks, and Cisco on wild ones.
   agent-audit caught more wild ones too, within chance.
