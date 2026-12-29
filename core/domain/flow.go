@@ -27,6 +27,10 @@ type ToolClass struct {
 	// location becomes an untrusted value of the session (ADR-0016
 	// amendment 5).
 	WritesTo []string
+	// ProgramArguments names the arguments that hold a program the tool runs,
+	// beside the usual names (code, source): what the program does is judged,
+	// not its form (ADR-0089).
+	ProgramArguments []string
 }
 
 // Flow modes.

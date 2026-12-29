@@ -29,12 +29,6 @@ import (
 // So the reader can only take a finding away where it has an answer of its
 // own, and an argument that is merely named "code" gains nothing by its name.
 
-// AttrProgramArgs is the content attribute with the argument names that an
-// AgentPolicy declares to hold a program (toolClasses[].programArguments),
-// separated by commas. Adapters set it from the policy only, never from what
-// a caller sent.
-const AttrProgramArgs = "program_arguments"
-
 // IDSQLInjection is CG-SQL-001: SQL injection.
 const IDSQLInjection domain.DetectionID = "CG-SQL-001"
 
@@ -51,9 +45,19 @@ var programArgs = map[string]bool{"code": true, "pythoncode": true, "pycode": tr
 var languageArgs = map[string]bool{"language": true, "lang": true, "runtime": true, "interpreter": true, "kernel": true, "kernelname": true, "engine": true,
 	"syntax": true}
 
+// ProgramArguments are the arguments of a tool that the policy's class for it
+// says hold a program (toolClasses[].programArguments).
+func ProgramArguments(pol domain.AgentPolicy, server, tool string) []string {
+	tc, _ := toolClassOf(pol.ToolClasses, server, tool)
+	return tc.ProgramArguments
+}
+
 // maxPrograms bounds the programs of one call that are read. The arguments
 // after them are judged as any other.
 const maxPrograms = 8
+
+// normArg folds the name of an argument: programArguments, program-arguments.
+func normArg(k string) string { return normKey(strings.ReplaceAll(k, "-", "_")) }
 
 // programRead is what the programs of a tool call do.
 type programRead struct {
@@ -139,7 +143,7 @@ func programSpans(body string, extra []string) []programSpan {
 			names[k] = true
 		}
 		for _, k := range extra {
-			names[normKey(strings.TrimSpace(k))] = true
+			names[normArg(k)] = true
 		}
 	}
 	// object is an open object: its programs, and the text it would write to a
@@ -199,7 +203,7 @@ func programSpans(body string, extra []string) []programSpan {
 			continue
 		}
 		if o.isKey {
-			o.key, o.isKey = normKey(strings.ReplaceAll(s, "-", "_")), false
+			o.key, o.isKey = normArg(s), false
 			continue
 		}
 		o.isKey = true
@@ -245,7 +249,7 @@ func programView(c domain.Content) domain.Content {
 	if c.Direction != domain.DirectionToolCall {
 		return c
 	}
-	if read := readPrograms(string(c.Body), domainList(c.Attributes[AttrProgramArgs])); read.body != string(c.Body) {
+	if read := readPrograms(string(c.Body), c.ProgramArguments); read.body != string(c.Body) {
 		c.Body = []byte(read.body)
 	}
 	return c

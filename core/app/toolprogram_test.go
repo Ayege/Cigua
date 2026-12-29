@@ -9,6 +9,7 @@ import (
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 const (
@@ -198,5 +199,26 @@ func TestProgramNamesAreFolded(t *testing.T) {
 	}
 	if slices.Contains([]bool{programArgs["script"], programArgs["command"]}, true) {
 		t.Error("a shell command is read as Python")
+	}
+}
+
+// A tool call that comes without its message (the Scan API) has the policy's
+// program arguments too.
+func TestDecideReadsThePolicysPrograms(t *testing.T) {
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleToolCall: func(map[string]any) domain.Decision {
+		return domain.Decision{Action: domain.ActionAllow, Allowed: true}
+	}, RuleRuntimeDecision: runtimePolicy}}
+	var got []string
+	insp, _ := newInspect(t, &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "x"}}, Funcs: map[string]fakes.DetectorFunc{"x": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+		got = c.ProgramArguments
+		return ports.DetectResult{}, nil
+	}}}, pol)
+	uc := &DecideToolCall{Policy: pol, Inspect: insp}
+	ap := domain.AgentPolicy{Name: "p", ToolClasses: []domain.ToolClass{{Tool: "run", Class: domain.ClassPrivileged, ProgramArguments: []string{"cell-body"}}}}
+	if _, err := uc.Decide(t.Context(), domain.DefaultProfile(), ap, domain.ToolCall{Tool: "run", Server: "lab", Agent: "spiffe://a", Arguments: map[string]any{"cell_body": "x = 1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []string{"cell-body"}) {
+		t.Errorf("program arguments %q", got)
 	}
 }

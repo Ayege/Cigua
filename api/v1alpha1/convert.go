@@ -271,7 +271,8 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 	conv := ToolRulesToDomain
 	out.Allow, out.Deny, out.RequireApproval = conv(p.Spec.Allow), conv(p.Spec.Deny), conv(p.Spec.RequireApproval)
 	for _, c := range p.Spec.ToolClasses {
-		out.ToolClasses = append(out.ToolClasses, domain.ToolClass{Server: c.Server, Tool: c.Tool, Class: domain.ToolClassName(c.Class), WritesTo: c.WritesTo})
+		out.ToolClasses = append(out.ToolClasses, domain.ToolClass{Server: c.Server, Tool: c.Tool, Class: domain.ToolClassName(c.Class), WritesTo: c.WritesTo,
+			ProgramArguments: c.ProgramArguments})
 	}
 	out.FlowMode = domain.FlowApprove
 	if f := p.Spec.Flow; f != nil {
