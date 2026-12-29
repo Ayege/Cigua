@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (e2e cleanups under the bash that macOS ships, 2026-12-29)
+
+- Fifteen scripts under `hack/e2e` stopped in their cleanup with "unbound variable" when they failed before starting any process, on bash 3.2, and left their temporary folder behind. The loops now skip an empty list, and `hack/e2e-lib-test.sh` refuses a loop written the old way.
+
 ### Fixed (what a real agent behind the guard ran into, 2026-12-29)
 
 Found by putting a release build between two real agents, a local model and an MCP server ([report](bench/reports/2026-12-29-real-use-round-2.md)).
