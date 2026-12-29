@@ -365,9 +365,17 @@ Cisco's range is its rules alone and its rules with data flow.
   `deberta-v3-base-prompt-injection-v2` and Katanemo's `Arch-Guard`, and you
   can [bring your own](docs/adr/0079-bring-your-own-detector.md).
 
-**Not offered:** a model of Cigua's own, scorecards of paid cloud guardrails,
-paid judges, or the breadth and support of a commercial platform. Cigua has
-one maintainer.
+The other runtime detections were first scored on public sets on 2026-12-29
+([report](bench/reports/2026-12-29-external-suites.md)), and none meets its
+target: the guard preview flags 31 of 50 ordinary emails read as tool results
+as injected, CG-SQL-001 flags pasted SQL that attacks nothing, and the
+detectors for personal data, toxicity, grounding and command injection catch
+between 47% and 78% of what those sets label. A scheduled workflow is written to score these nightly; it has not run on GitHub yet.
+
+**Not offered:** a model of Cigua's own, recurring scorecards of paid cloud
+guardrails (one Bedrock configuration was
+[measured once](bench/reports/2026-12-29-bedrock-guardrail.md)), paid judges,
+or the breadth and support of a commercial platform. Cigua has one maintainer.
 
 ### Where it is going
 
@@ -412,8 +420,9 @@ It ships without:
 
 - **The previews below as release artifacts.** You build them from source,
   and some of their checks still wait on an end-to-end run on a cluster.
-- **Any run against a live vendor.** SIEM pipelines, cloud guardrails and
-  cloud posture are tested against fakes.
+- **Live vendor runs.** SIEM pipelines, cloud guardrails and cloud posture are
+  tested against fakes. One Bedrock guardrail was run once, for its
+  [scorecard](bench/reports/2026-12-29-bedrock-guardrail.md).
 - **An external review.** No audit, OpenSSF Scorecard or second maintainer
   yet.
 
