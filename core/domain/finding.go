@@ -34,6 +34,9 @@ type Content struct {
 	// because no authenticated gateway set them ("name=value", ADR-0043).
 	// The decision event records them; they are never sent to plugins.
 	UntrustedInputs []string
+	// ProgramArguments are the arguments of a tool call that the AgentPolicy
+	// says hold a program (ADR-0089). Only the built-in reader uses them.
+	ProgramArguments []string
 }
 
 // Detection is what a detector plugin reports for one catalog id.

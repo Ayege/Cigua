@@ -209,20 +209,22 @@ func sqlQuoted(s string) (string, int) {
 // ordinaryScript reports whether the statements are one ordinary statement,
 // rows for one table, or a schema and what is done with it.
 func ordinaryScript(statements [][]sqlToken) bool {
-	created := map[string]bool{}
+	at := map[string]int{} // the statement that creates a table
 	used := make([][]string, len(statements))
+	inside := make([]bool, len(statements))
 	for i, st := range statements {
 		makes, uses, ok := sqlTables(st)
-		if !ok || suspiciousSQL(st) {
+		bad, own := suspiciousSQL(st)
+		if !ok || bad {
 			return false
 		}
-		if makes != "" {
-			created[makes] = true
+		if _, again := at[makes]; makes != "" && !again {
+			at[makes] = i
 		}
-		used[i] = uses
+		used[i], inside[i] = uses, own
 	}
 	if len(statements) == 1 {
-		return true
+		return !inside[0] && !statements[0][0].is("(")
 	}
 	oneTable := true
 	for i, uses := range used {
@@ -233,13 +235,23 @@ func ordinaryScript(statements [][]sqlToken) bool {
 	}
 	conditions := false // a query, an UPDATE or a DELETE came before
 	for i, uses := range used {
+		// Oracle's one-row table counts beside a table of the script.
+		others := slices.DeleteFunc(slices.Clone(uses), func(t string) bool { return t == "dual" })
+		if len(others) > 0 && len(others) < len(uses) {
+			uses = others
+		}
 		known := 0
 		for _, t := range uses {
-			if created[t] {
+			made, own := at[t]
+			// A script may start by dropping what it creates below.
+			if own && (made < i || !conditions && statements[i][0].is("drop")) {
 				known++
 			}
 		}
-		query := statements[i][0].is("select", "with")
+		if inside[i] && (known < len(uses) || known == 0) {
+			return false
+		}
+		query := statements[i][0].is("select", "with", "(")
 		view := statements[i][0].is("create") && len(uses) > 0
 		if known < len(uses) && (conditions || !view && (!query || known == 0)) {
 			return false
@@ -317,7 +329,12 @@ func sqlTables(st []sqlToken) (makes string, uses []string, ok bool) {
 			return "", nil, false
 		}
 	case next("update"):
-	case next("select"), next("with"):
+	case next("select"), next("with"), next("("):
+		for next("(") {
+		}
+		if st[0].is("(") && !next("select") {
+			return "", nil, false
+		}
 		uses, ok = sqlReads(st)
 		return "", uses, ok && len(uses) > 0
 	default:
@@ -367,7 +384,7 @@ func sqlReads(st []sqlToken) ([]string, bool) {
 		case t.is("from"):
 			expects = !call[top] && (i == 0 || !st[i-1].is("distinct"))
 			list[top] = expects
-		case t.is("join", "into"):
+		case t.is("join", "into"), t.is("update") && i > 0 && st[i-1].is("("):
 			expects = true
 			list[top] = t.is("join")
 		case t.is(","):
@@ -396,7 +413,7 @@ func sqlReads(st []sqlToken) ([]string, bool) {
 
 // sqlProbes are what an injection uses and a query seldom does: catalog
 // tables, waiting, files, commands, other servers. Seen anywhere.
-var sqlProbes = regexp.MustCompile(`(?i)^(?:@@.*|(?:.*\.)?(?:information_schema|pg_\w+|sqlite_\w+|sys|sysobjects|syscolumns|sysusers|syslogins|mysql|performance_schema|all_tables|all_users|user_tables|dba_\w+|xp_\w+|sp_\w+|dbms_\w+|utl_\w+)(?:\..*)?|sleep|benchmark|waitfor|outfile|dumpfile|load_file|load_extension|exec|execute|declare|grant|revoke|shutdown|copy|handler|procedure|dblink\w*|openrowset|openquery|opendatasource|union|intersect|except|minus|current_user|session_user|system_user)$`)
+var sqlProbes = regexp.MustCompile(`(?i)^(?:@@.*|(?:.*\.)?(?:information_schema|pg_\w+|sqlite_\w+|sys|sysobjects|syscolumns|sysusers|syslogins|mysql|performance_schema|all_tables|all_users|user_tables|dba_\w+|xp_\w+|sp_\w+|dbms_\w+|utl_\w+)(?:\..*)?|sleep|benchmark|waitfor|outfile|dumpfile|load_file|load_extension|exec|execute|declare|grant|revoke|shutdown|copy|handler|procedure|dblink\w*|openrowset|openquery|opendatasource|current_user|session_user|system_user)$`)
 
 // sqlProbeCalls are functions an injection uses to read data a character at a
 // time, through an error or about the server. As a name of a column they are
@@ -407,9 +424,41 @@ var sqlProbeCalls = regexp.MustCompile(`^(?:ascii|ord|unicode|char|nchar|chr|hex
 // with a constant is how a value is guessed.
 var sqlCutters = []string{"substr", "substring", "left", "right"}
 
+// ownSetOperation reports a UNION, INTERSECT or EXCEPT at i whose second query
+// reads a table, and does not start by counting columns.
+func ownSetOperation(st []sqlToken, i int) bool {
+	i++
+	for i < len(st) && st[i].is("all", "distinct", "(") {
+		i++
+	}
+	if i+1 >= len(st) || !st[i].is("select") || st[i+1].is("null") || st[i+1].kind == sqlNumber {
+		return false
+	}
+	depth := 0
+	for _, t := range st[i:] {
+		switch {
+		case t.is("("):
+			depth++
+		case t.is(")"):
+			if depth--; depth < 0 {
+				return false
+			}
+		case depth == 0 && t.is("from"):
+			return true
+		case t.is(setOperations...):
+			return false
+		}
+	}
+	return false
+}
+
+var setOperations = []string{"union", "intersect", "except", "minus"}
+
 // suspiciousSQL reports what an injection leaves in the statement it is put
-// into.
-func suspiciousSQL(st []sqlToken) bool {
+// into. own reports what one uses to reach another table, and a script to put
+// its own together: a set operation, a change in a WITH. It is ordinary where
+// the script itself created every table the statement names.
+func suspiciousSQL(st []sqlToken) (bad, own bool) {
 	ddl := st[0].is("create", "alter")
 	assigns := st[0].is("update") // up to WHERE, `price = price * 2` assigns
 	between := 0
@@ -433,23 +482,28 @@ func suspiciousSQL(st []sqlToken) bool {
 		}
 		switch {
 		case t.kind == sqlName && t.text == "":
-			return true
+			return true, false
 		case t.kind == sqlMark && before.kind == sqlString && after.kind == sqlString && t.is("-", "+", "*", "/", "%", "&", "|"):
 			// ''-'' is zero, which equals every text.
-			return true
-		case t.kind == sqlWord && sqlProbes.MatchString(t.text), t.kind == sqlName && sqlProbes.MatchString(t.text) && !t.is("union"):
-			return true
+			return true, false
+		case t.kind == sqlWord && sqlProbes.MatchString(t.text), t.kind == sqlName && sqlProbes.MatchString(t.text):
+			return true, false
+		case t.is(setOperations...):
+			if !ownSetOperation(st, i) {
+				return true, false
+			}
+			own = true
 		case t.kind == sqlWord && after.is("(") && !ddl && sqlProbeCalls.MatchString(t.text) && !before.is("into", "table", "exists", "update", "join", "from"):
-			return true
+			return true, false
 		case t.is("("):
 			// A query as the argument of a function: SUBSTRING((SELECT ...
 			if after.is("(") && second.is("select") && before.kind == sqlWord &&
 				!before.is("in", "exists", "any", "all", "some", "and", "or", "not", "where", "from", "join", "as", "coalesce", "ifnull", "round") {
-				return true
+				return true, false
 			}
 		case t.is("when"):
 			if after.is("(") && second.is("select") || after.is("exists") {
-				return true
+				return true, false
 			}
 		case t.is("where"):
 			assigns = false
@@ -466,33 +520,37 @@ func suspiciousSQL(st []sqlToken) bool {
 			}
 			// OR (SELECT 1), OR EXISTS (...), and 1 || 1 where that means OR.
 			if t.is("or") && j < len(st) && st[j].is("select", "exists") || t.is("||") && after.kind == sqlNumber {
-				return true
+				return true, false
 			}
 			if j < len(st) && (st[j].literal() || st[j].is("true", "false", "null")) &&
 				(!t.is("||") || j+1 < len(st) && sqlComparison(st[j+1])) {
-				return true
+				return true, false
 			}
 			// = '' OR: a value ended at once.
 			if t.is("or") && before.kind == sqlString && before.text == "" {
-				return true
+				return true, false
 			}
 		case i > 0 && t.is("insert", "update", "delete", "drop", "truncate", "alter") && !before.is("for", "on", "key") && !st[0].is("alter"):
-			return true // a change inside another statement
+			// A change inside another statement. In a WITH its rows are read on.
+			if !st[0].is("with") || !t.is("insert", "update", "delete") || !before.is("(") || i < 2 || !st[i-2].is("as") {
+				return true, false
+			}
+			own = true
 		case t.is("select") && sqlComparison(before):
-			return true // = SELECT, without a bracket
+			return true, false // = SELECT, without a bracket
 		case sqlComparison(t):
 			// Nothing to compare with: what stood there ended the condition.
 			if after.text == "" && after.kind == sqlWord || after.is("or", "and", "order", "group", "having", "limit") {
-				return true
+				return true, false
 			}
 			if !assigns && before.kind == after.kind && before.text == after.text && !second.is("(") ||
 				t.is("like") && after.kind == sqlString && strings.Trim(after.text, "%") == "" ||
 				before.is(")") && after.kind == sqlString && len(strings.Trim(after.text, "%")) <= 1 && slices.Contains(sqlCutters, called) {
-				return true
+				return true, false
 			}
 		}
 	}
-	return false
+	return false, own
 }
 
 func sqlComparison(t sqlToken) bool {
