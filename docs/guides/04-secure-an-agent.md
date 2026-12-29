@@ -108,7 +108,7 @@ In a **second terminal**, start the guard in front of the MCP server. The
 You should see:
 
 ```text
-cigua local guard on http://127.0.0.1:18730 -> http://127.0.0.1:18731 (5 detector(s))
+cigua local guard on http://127.0.0.1:18730 -> http://127.0.0.1:18731 (6 detector(s))
 point your assistant at it, e.g. OPENAI_BASE_URL=http://127.0.0.1:18730/v1
 ```
 

@@ -42,15 +42,22 @@ var deskAnswers = map[string]string{
 // before the answer.
 func deskProxy(t *testing.T, sse bool, extra string) func(method, params string) string {
 	t.Helper()
+	return deskProxyOf(t, deskAnswers, sse, extra, true)
+}
+
+// deskProxyOf is deskProxy with other answers, and with the built-in detectors
+// unless noBuiltin is set.
+func deskProxyOf(t *testing.T, answers map[string]string, sse bool, extra string, noBuiltin bool) func(method, params string) string {
+	t.Helper()
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var m struct {
 			Method string
 			Params struct{ Name string }
 		}
 		_ = json.NewDecoder(r.Body).Decode(&m)
-		ans := deskAnswers[m.Method]
+		ans := answers[m.Method]
 		if m.Method == "tools/call" {
-			ans = deskAnswers[m.Params.Name]
+			ans = answers[m.Params.Name]
 		}
 		body := `{"jsonrpc":"2.0","id":1,"result":` + ans + `}`
 		if !sse {
@@ -69,7 +76,7 @@ func deskProxy(t *testing.T, sse bool, extra string) func(method, params string)
 	if err := os.WriteFile(filepath.Join(dir, "p.yaml"), []byte(deskPolicy), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	g, err := BuildGuard(context.Background(), GuardOptions{ConfigDir: dir, RequireAgentPolicy: true, NoBuiltinDetectors: true})
+	g, err := BuildGuard(context.Background(), GuardOptions{ConfigDir: dir, RequireAgentPolicy: true, NoBuiltinDetectors: noBuiltin})
 	if err != nil {
 		t.Fatal(err)
 	}

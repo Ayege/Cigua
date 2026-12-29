@@ -78,3 +78,4 @@ before it merges.
 | [0084](0084-zstd-layers-decode-only.md) | zstd OCI layers are decoded, never encoded, with one package of `klauspost/compress` that only the registry adapter imports and only the `cigua` CLI links; frames over a 128 MiB window are refused; the gate checks it (amends ADR-0001) | Proposed (built 2026-12-28) |
 | [0085](0085-skill-instructions-read-as-orders.md) | The instructions of a skill are read as orders, by rules: classes of words, a finding only for a combination, no model | Proposed (built 2026-12-28) |
 | [0086](0086-skill-indicator-feed.md) | A signed, offline feed of indicators for known malicious skills (content digests, near copies, addresses), matched in the core; it catches copies and reuse, not new campaigns | Proposed (not built) |
+| [0087](0087-tool-descriptions-by-rules-in-the-guard.md) | The guard reads live MCP tool definitions with the scan's own rules, beside the injection model | Accepted |

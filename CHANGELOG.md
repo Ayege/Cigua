@@ -7,7 +7,9 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (an order hidden in an MCP tool description could pass the guard, 2026-12-29)
 
-- The guard no longer hands the detectors the words that JSON Schema repeats for every argument of a tool (`string`, `object`, and the `required` names of declared arguments). Read beside the description, they lowered the injection model's score, and `hack/e2e/phase5-agents.sh` failed: its poisoned tool list went through. Any other value in those places is still inspected. On 12 poisoned and 24 ordinary tool lists written for this check, 10 are blocked instead of 8, and the same 3 ordinary ones are.
+- The guard no longer hands the detectors the words that JSON Schema repeats for every argument of a tool (`string`, `object`, and the `required` names of declared arguments). Read beside the description, they lowered the injection model's score, and `hack/e2e/phase5-agents.sh` failed: its poisoned tool list went through. Any other value in those places is still inspected.
+- New built-in detector `cigua-tool-descriptions` ([ADR-0087](docs/adr/0087-tool-descriptions-by-rules-in-the-guard.md)): the guard reads tool definitions, and only those, with the rules `cigua scan` uses on a saved list, and reports `CG-PI-003`. It needs no plugin.
+- On 12 poisoned and 24 ordinary tool lists written for this check, a guard with both detector plugins blocks all 12 (8 before) and the same 3 ordinary ones, which the injection model flags.
 
 ### Fixed (backlog row B423 closed: window times on a kind node, 2026-12-29)
 
