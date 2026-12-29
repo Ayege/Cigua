@@ -523,15 +523,16 @@ seen=() n=0
 for ip in $proxies; do
   n=$((n + 1))
   U="http://$ip:10080/mcp"
-  # The same client port to both proxies: only the proxy differs in what
-  # the two connections send besides connection.id.
-  kubectl -n envoy-gateway-system exec dialer -- curl -s -m 20 --local-port 40001 -H 'content-type: application/json' -d "$DELETE" "$U" "$U" >/dev/null
-  kubectl -n envoy-gateway-system exec dialer -- curl -s -m 20 --local-port 40002 -H 'content-type: application/json' -d "$DELETE" "$U" >/dev/null
+  # Fixed client ports, so that the id can be recomputed; new ones for each
+  # proxy, since curl cannot bind a port still in TIME_WAIT.
+  p1=$((40000 + n * 10 + 1)) p2=$((40000 + n * 10 + 2))
+  kubectl -n envoy-gateway-system exec dialer -- curl -s -m 20 --local-port "$p1" -H 'content-type: application/json' -d "$DELETE" "$U" "$U" >/dev/null
+  kubectl -n envoy-gateway-system exec dialer -- curl -s -m 20 --local-port "$p2" -H 'content-type: application/json' -d "$DELETE" "$U" >/dev/null
   sleep 2
   kubectl -n cigua-system logs deploy/cigua-guard >"$WORK/k8s-guard.log"
   read -r one two three <<<"$(denied_sessions "$WORK/k8s-guard.log" 3)"
   connection_checks "proxy $n" "$one" "$two" "$three"
-  r=$(instance_of "$one" "$ip" 40001)
+  r=$(instance_of "$one" "$ip" "$p1")
   has "proxy $n: the session is that of this proxy pod's address" "connection.id" "$r"
   printf '       (proxy %s: %s, %s)\n' "$ip" "$r" "$one"
   seen+=("$one" "$three")
