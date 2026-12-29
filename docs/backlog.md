@@ -175,10 +175,9 @@ are not release artifacts of v0.1 (maintainer to confirm).
   (`make e2e-install`, 2026-12-22) rehearses it before any release, on a
   GoReleaser snapshot served from a local HTTPS server, in Debian and Alpine
   containers, on the signed path (a test key) and the checksum-only path, with
-  the installer's refusals and a machine without python3. Written on a
-  machine whose Docker daemon was down, so it has not run yet. Proof: a
-  passing `make e2e-install`, then `clean-install.sh` against the first
-  pre-release tag.
+  the installer's refusals and a machine without python3. `make e2e-install`
+  passed on 2026-12-29 on a Debian 13 machine, in both containers. Proof still
+  missing: `clean-install.sh` against the first pre-release tag.
 - [ ] **The Action works from another repository.** A second repository of
   the maintainer's uses the Action at the release ref, fails on a planted
   finding and uploads SARIF. Proof: that repository's run.

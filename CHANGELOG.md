@@ -5,6 +5,21 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (what a real agent behind the guard ran into, 2026-12-29)
+
+Found by putting a release build between two real agents, a local model and an MCP server ([report](bench/reports/2026-12-29-real-use-round-2.md)).
+
+- coraza-crs 0.8.0: in a prompt, a reply and a tool result a line break no longer counts as a command separator. `Dear Dana,` followed by a line `Sort out the invoice please` was refused as a command, and so was the tool list of an ordinary MCP server, so no agent could connect with `defaultAction: block`. Tool calls are read as before. The seed suite's scores are the same; the one false alarm on 123 harmless public prompts is gone.
+- The reply to an MCP handshake, tool list or ping no longer marks the session as having read untrusted content, so the first tool call of a session is not held; values it plants still count ([ADR-0016](docs/adr/0016-agent-information-flow-control.md), amendment 12).
+- `cigua guard --local` prints a JSON line on standard error for every decision that is not allow, as `cigua-guard` does: which detection or rule, never the text.
+- ml-detectors stops working on a text the guard gave up on. After one 5 MB prompt it was busy for minutes, and other prompts passed unchecked. New in the Python SDK: `check_caller()` and `CallerGone`.
+- A refusal names what refused: not a detection that was only flagged beside a detector that failed. The local guard says which upstream did not answer instead of an empty 502.
+- Guide 4, the example policy and the goose example classify their read tools (`toolClasses`), and the goose example matches goose's tool names (`crm__lookup_customer`). goose was run behind Cigua for the first time.
+
+### Added (known gaps found in the same run, 2026-12-29)
+
+- `docs/known-gaps.md`: ordinary tool results flagged by the injection model, a large prompt that keeps a small node busy, two local guards that do not share what the user said, and commands on a line of their own.
+
 ### Changed (backlog row B683 closed, 2026-12-29)
 
 - B683 (a run, a module or a file that a skill script names indirectly) is closed: its rules were scored once in the frozen third round ([report](bench/reports/2026-12-29-malskillbench-round-3.md)), where harm in code went from 580 to 589 of 975 on the held-out half. The harm in code that is still missed is the work of fix round 4 in `hack/eval/malskillbench/PROTOCOL.md`, not of this row.

@@ -6,8 +6,10 @@ package proxy
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httputil"
@@ -46,6 +48,15 @@ func (p *Proxy) Handler() http.Handler {
 			pr.Out.Host = p.Upstream.Host
 		},
 		ModifyResponse: p.modifyResponse,
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			// The client shows the body and little else, so it says that the
+			// guard is up and what behind it is not.
+			slog.Warn("the upstream did not answer", "upstream", p.Upstream.Host, "err", err)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadGateway)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{
+				"message": "Cigua: the upstream " + p.Upstream.Host + " did not answer", "type": "upstream_error", "code": "upstream_unreachable"}})
+		},
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Every line of a list header is read, as the upstream reads them
@@ -110,6 +121,7 @@ func (p *Proxy) Handler() http.Handler {
 		m.System = out.System
 		m.Query = out.Query
 		m.Conversation = out.Conversation
+		m.Listing = out.Listing
 		m.Model = out.Model // reasoning items of the reply bind to it
 		if r.Header.Get("X-Cigua-Grounding") == "prompt" {
 			m.Grounding = out.Prompt

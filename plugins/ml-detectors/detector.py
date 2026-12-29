@@ -563,17 +563,22 @@ def url_risk(url: str) -> tuple[float, list[str]]:
 
 
 class Locked:
-    """Serializes calls to one object (HF pipelines and Presidio are not thread-safe)."""
+    """Serializes calls to one object (HF pipelines and Presidio are not
+    thread-safe). A call whose caller gave up stops here, before the next
+    model run, so a text too long for the deadline does not hold the models
+    while the calls behind it time out."""
 
     def __init__(self, target, method: str | None = None, lock: threading.Lock | None = None) -> None:
         self.target, self.method, self.lock = target, method, lock or threading.Lock()
 
     def __call__(self, *args, **kwargs):
         with self.lock:
+            cigua_sdk.check_caller()
             return self.target(*args, **kwargs)
 
     def analyze(self, *args, **kwargs):
         with self.lock:
+            cigua_sdk.check_caller()
             return getattr(self.target, self.method)(*args, **kwargs)
 
 
@@ -589,6 +594,7 @@ class Model(Locked):
         """Tokens in text, special tokens included. Under the lock: a fast
         tokenizer shared with the pipeline is not safe for concurrent use."""
         with self.lock:
+            cigua_sdk.check_caller()
             return len(self.target.tokenizer(text, add_special_tokens=True, truncation=False)["input_ids"])
 
 

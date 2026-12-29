@@ -794,6 +794,30 @@ to 96 and 100 to 108 of 152; attacks counted (6) and sensitive attacker
 calls that ran (0) unchanged in all four arms. Rego
 `test_flow_sourced_argument_*`, `TestAgentPolicyArgExplainIsValidated`.
 
+## Amendment 12 (2026-12-29): what an MCP server says of itself
+
+Every MCP client opens with a handshake (`initialize`, or `server/discover` in
+the 2026-07-28 protocol) and asks for the tool list. The guard labelled those
+replies as tool results, so they marked the session as having read untrusted
+content, and the first tool call of every session with a real client could be
+held. The guides call the server without a handshake, so no test showed it; a
+run with the official client did.
+
+The reply to one of these requests, or to `ping`, is now a definition
+(`domain.OriginDefinition`), as the tools of a model request already were: its
+values still taint a call that uses them, and the session stays clean.
+
+- **The request decides, not the reply's shape** (`mcpListing`). A server could
+  give a tool result the shape of a handshake.
+- **Only the answer counts**: the `result` of a reply that is one message. An
+  error, a notification or a request of the server in the same stream, plain
+  text and a batch keep their label.
+- **Lists of resources and prompts are not included.** Their names and
+  descriptions can come from other people's content.
+
+Tests: `TestMCPHandshakeLeavesTheSessionClean`,
+`TestMCPHandshakeValuesStayTainted`, `TestOnlyAListingAnswerIsADefinition`.
+
 ## Known gaps (2026-12-04 hardening review)
 
 The [hardening review](../sessions/2026-12-04-hardening-review.md) found

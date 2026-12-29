@@ -1,11 +1,13 @@
 import contextlib
+import threading
+import time
 
 import grpc
 import pytest
 
 from cigua.plugin.v1 import plugin_pb2 as pb
 from cigua.plugin.v1 import plugin_pb2_grpc as pbg
-from cigua_sdk import Detection, Detector, Request, Result, Span, Uninspected
+from cigua_sdk import Detection, Detector, Request, Result, Span, Uninspected, check_caller
 from cigua_sdk.detector import GROUNDING_TRUNCATED, MAX_RECEIVE_BYTES, build_server
 
 
@@ -211,3 +213,48 @@ def test_coverage_outside_the_declaration_is_refused():
         for content in (b"bad-id", b"bad-span"):
             with pytest.raises(grpc.RpcError):
                 stub.Detect(pb.DetectRequest(content=content, reads_coverage=True))
+
+
+class Steps(Detector):
+    """Works in short steps, as a detector that reads a long text in windows does."""
+
+    name = "steps"
+    detection_ids = ["CG-PI-001"]
+
+    def __init__(self):
+        self.steps = 0
+        self.ended = threading.Event()
+
+    def detect(self, request):
+        try:
+            for _ in range(int(request.text)):
+                check_caller()
+                self.steps += 1
+                time.sleep(0.02)
+        finally:
+            self.ended.set()
+        return Result()
+
+
+def test_a_call_nobody_waits_for_stops():
+    det = Steps()
+    server, port = build_server(det, "127.0.0.1:0", workers=1)
+    server.start()
+    try:
+        with grpc.insecure_channel(f"127.0.0.1:{port}") as ch:
+            stub = pbg.DetectorStub(ch)
+            stub.Detect(pb.DetectRequest(content=b"3"), timeout=10)
+            assert det.steps == 3  # a call in time is not touched
+            det.ended.clear()
+            with pytest.raises(grpc.RpcError) as e:
+                stub.Detect(pb.DetectRequest(content=b"1500"), timeout=0.2)  # 30 s of work
+            assert e.value.code() == grpc.StatusCode.DEADLINE_EXCEEDED
+            # The only worker is free again for the next call, long before 30 s.
+            stub.Detect(pb.DetectRequest(content=b"1"), timeout=10)
+            assert det.ended.is_set() and det.steps < 1000
+    finally:
+        server.stop(None)
+
+
+def test_check_caller_outside_a_call_does_nothing():
+    check_caller()
