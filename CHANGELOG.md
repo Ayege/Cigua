@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog rows after the third round of skill rules, 2026-12-29)
+
+- Backlog: B687 is closed (a script over 1 MiB is read in the pieces that hold the rules' words, and one too dense to read is reported). B683 and B667 are restated with what the round read and cleared; what is left for both is a count on skills picked after the change.
+
 ### Changed (backlog rows closed after the cluster runs and the short-input rule, 2026-12-28)
 
 - Backlog: B442, B53, B17, B239, B386, B299, B529, B434, B439, B22, B47, B367 and B286 are closed: their e2e scripts ran on kind or Docker on 2026-12-28 (`docs/test-suites.md` has each run). B7 is closed: the ensemble rule it asked for was tested in 22 forms and one ships in ml-detectors 0.5.0. B245 and B8 are restated with what was measured after it: 6.5% of short benign prompts, 15.3% of ordinary messages and 45.1% of NotInject are still flagged against a 1% target, and what is left needs a better third-party model (roadmap B632).

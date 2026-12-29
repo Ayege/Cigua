@@ -52,7 +52,7 @@ development data and judged by one frozen round on data nobody tuned on.
 | Order | Priority | Goal | Rows |
 |---|---|---|---|
 | 1 | Instruction-only skill attacks | Lead on catch rate where every rule-based scanner catches about one in ten, without more false alarms on safe skills | B688 |
-| 2 | The wild-attack gap | As many wild malicious skills caught as Cisco's skill-scanner (now 51% against 62%), with the safe-skill false-alarm rate still the lowest | B683, B687, B667 in the [backlog](backlog.md) |
+| 2 | The wild-attack gap | As many wild malicious skills caught as Cisco's skill-scanner (now 51% against 62%), with the safe-skill false-alarm rate still the lowest | B683, B667 in the [backlog](backlog.md) |
 | 3 | Short-prompt false alarms in the guard | The two-model ensemble near its 1% target on short benign prompts, with the recall cost measured. **Rule shipped 2026-12-28** ([ml-detectors 0.5.0](bench.md#the-short-input-rule)): up to 24 bytes both models must agree. Target not reached: 0.6% on the suite it was tuned on, 6.5% on a fresh check (28.7% before), 15.3% on ordinary messages of 4 to 20 words, which no rule on this pair fixes without losing attacks. What is left needs a better third-party model (B632) | B245, B7, B8 in the [backlog](backlog.md) |
 
 After these: the model-file false alarms (B682, B685, B686, B689), then the
