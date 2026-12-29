@@ -608,6 +608,8 @@ mlDetectors:
   resources: {requests: {cpu: "2", memory: 4Gi}, limits: {memory: 6Gi}}
 
 defaultProfile:
+  # false: apply your own SecurityProfile named as guard.defaultProfile; the
+  # guard pods do not start until it exists.
   create: true
   spec:
     defaultAction: block

@@ -256,7 +256,7 @@ Prompt injection, personal data, secrets, toxicity, topics, grounding and URL ch
 
 | Key | Default | Description |
 |---|---|---|
-| `defaultProfile.create` | `true` |  |
+| `defaultProfile.create` | `true` | false: apply your own SecurityProfile named as guard.defaultProfile; the guard pods do not start until it exists. |
 | `defaultProfile.spec.defaultAction` | `"block"` |  |
 | `defaultProfile.spec.failOn` | `"high"` |  |
 | `defaultProfile.spec.failureModes` | `{"PROMPT":"open","RESPONSE":"open","TOOL_CALL":"closed","TOOL_RESULT":"closed"}` |  |
